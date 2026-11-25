@@ -18,10 +18,10 @@ const {
 
 const SETTING_KEY = 'studio.agent.tools';
 const SETTING_VERSION_KEY = 'studio.agent.tools.version';
-const SETTING_VERSION = 6;
+const SETTING_VERSION = 7;
 const MCP_RULES_KEY = 'studio.mcp.methodRules.v1';
 const DEFAULT_AGENT_TOOLS = Object.freeze([
-  'read', 'write', 'edit', 'bash', 'grep', 'find', 'ls', 'todo', 'tool_search',
+  'read', 'write', 'edit', 'bash', 'grep', 'find', 'ls', 'todo', 'tool_search', 'workbench_refresh',
   'browser_tabs', 'browser_open', 'browser_navigate', 'browser_snapshot', 'browser_screenshot',
   'browser_click', 'browser_type', 'browser_scroll', 'browser_wait', 'browser_select',
   'browser_dialog', 'browser_download', 'browser_highlight',
@@ -155,6 +155,11 @@ function readAgentToolSelection(db = getStudioDatabase()) {
     if (version < 6) {
       if (!selection.enabled.some((pattern) => matches(pattern, 'browser_highlight'))) {
         if (selection.enabled.length < MAX_AGENT_TOOLS) selection.enabled.push('browser_highlight');
+      }
+    }
+    if (version < 7) {
+      if (!selection.enabled.some((pattern) => matches(pattern, 'workbench_refresh'))) {
+        if (selection.enabled.length < MAX_AGENT_TOOLS) selection.enabled.push('workbench_refresh');
       }
     }
     const migrated = normalizeSelection(selection);

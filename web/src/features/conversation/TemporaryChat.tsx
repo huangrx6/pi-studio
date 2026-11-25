@@ -47,6 +47,11 @@ export function TemporaryChat({ id, selection, onManage }: { id: string; selecti
       .catch(error => { if (request === modelRequest.current) updateTemporary(id, { error: errorText(error) }); })
       .finally(() => { initializingModel.current = false; });
   }, [id, state.selection.modelRef]);
+  useEffect(() => {
+    if (!state.autoSubmit || !state.draft.trim() || state.busy || !state.selection.modelRef || state.selection.unavailable) return;
+    updateTemporary(id, { autoSubmit: false });
+    void sendTemporary(id);
+  }, [id, state.autoSubmit, state.busy, state.draft, state.selection.modelRef, state.selection.unavailable]);
   function cancelAutoScroll() {
     if (autoScrollFrame.current === null) return;
     cancelAnimationFrame(autoScrollFrame.current);

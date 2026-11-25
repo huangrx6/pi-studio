@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useMemo, useRef } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef } from 'react';
 import type { CSSProperties } from 'react';
 import { ExtensionSlot } from './features/extensions/ExtensionSlot';
 import { ExtensionSummaries } from './features/extensions/ExtensionSummaries';
@@ -433,6 +433,7 @@ export function App() {
       onOpenSettings={onSidebarOpenSettings}
       workspace={workspace}
       sessionId={session?.id}
+      isNewConversation={!session && !settingsOpen}
       workspaces={workspaces}
       allExpanded={allExpanded}
       onToggleAllExpanded={toggleAllExpanded}
@@ -861,6 +862,16 @@ export function App() {
     openLink: (url: string) => markdownLinkRef.current(url),
   }), [panelWorkspace, session?.id, handleOpenFile, openFile]);
 
+  const extensionWorkspaces = useMemo(
+    () => workspaces.map(item => ({ name: item.name, path: item.cwd })),
+    [workspaces],
+  );
+  useEffect(() => (
+    window.piApi.onWorkbenchRefresh?.(event => {
+      if (event.scope === 'all' || event.scope === 'sessions') void loadState();
+    })
+  ), [loadState]);
+
   return (
     <GitRepositoryContext.Provider value={repositories}>
     <MarkdownActions.Provider value={markdownActionsValue}>
@@ -917,11 +928,13 @@ export function App() {
           tab={tab}
           session={session}
           preferences={preferences}
+          workspaces={extensionWorkspaces}
           modelSelection={modelSelection}
           progress={progressContent}
           trace={workbenchTrace}
           subagents={subagentWorkspace}
           extensions={extensionPicker}
+          onOpenTemporaryChat={openTemporaryChat}
           onOpenProgress={workbench.openProgressTab}
           onOpenGit={openGit}
           onOpenGitFile={openGitFile}
@@ -933,11 +946,13 @@ export function App() {
         onLauncherOrderChange={(order) => foundation.updatePreference('workbenchLauncherOrder', order)}
         showTrace={preferences.showCodeView}
         workspace={workspace}
+        workspaces={workspaces}
         session={session}
         modelSelection={modelSelection}
         workspaceName={panelWorkspaceName}
         dragPreviewRef={dragPreviewRef}
         makeDragPreview={makeDragPreview}
+        onSelectWorkspace={selectDraftWorkspace}
         onChooseWorkspace={chooseFile}
         onOpenSettings={(page) => { void openSettings(page); }}
         terminalAppearance={terminalAppearance}

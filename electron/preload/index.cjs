@@ -50,6 +50,7 @@ contextBridge.exposeInMainWorld('piApi', {
   windowState: () => ipcRenderer.invoke('pi:window-state'),
   deviceStorage: () => ipcRenderer.invoke('pi:device-storage'),
   deviceStorageLocation: (id, action) => ipcRenderer.invoke('pi:device-storage-location', id, action),
+  deviceStorageCleanup: () => ipcRenderer.invoke('pi:device-storage-cleanup'),
   onWindowState: (listener) => {
     const handler = (_event, state) => listener(state);
     ipcRenderer.on('pi:window-state', handler);
@@ -108,6 +109,11 @@ contextBridge.exposeInMainWorld('piApi', {
     const handler = (_event, keys) => listener(keys);
     ipcRenderer.on('pi:files-changed', handler);
     return () => ipcRenderer.removeListener('pi:files-changed', handler);
+  },
+  onWorkbenchRefresh: (listener) => {
+    const handler = (_event, payload) => listener(payload);
+    ipcRenderer.on('pi:workbench-refresh', handler);
+    return () => ipcRenderer.removeListener('pi:workbench-refresh', handler);
   },
   undoTurnDiff: (payload) => ipcRenderer.invoke('pi:undo-turn-diff', payload),
   turnDiffFile: (payload) => ipcRenderer.invoke('pi:turn-diff-file', payload),
@@ -316,8 +322,7 @@ contextBridge.exposeInMainWorld('piApi', {
   extensionsUi: (cwd) => ipcRenderer.invoke('pi:extensions-ui', cwd),
   openExtensionDataView: (payload) => ipcRenderer.invoke('pi:extension-data-view-open', payload),
   closeExtensionDataView: (subscriptionId) => ipcRenderer.invoke('pi:extension-data-view-close', subscriptionId),
-  writeExtensionCanvas: (payload) => ipcRenderer.invoke('pi:extension-canvas-write', payload),
-  writeExtensionTaskBoard: (payload) => ipcRenderer.invoke('pi:extension-task-board-write', payload),
+  invokeExtensionView: (payload) => ipcRenderer.invoke('pi:extension-view-invoke', payload),
   onExtensionPanelRequested: (listener) => {
     const handler = (_event, payload) => listener(payload);
     ipcRenderer.on('pi:extension-panel-requested', handler);

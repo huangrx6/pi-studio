@@ -2,7 +2,6 @@ import {
   ArchiveRestore, BarChart3, Bot, Code2, Cpu, HardDrive, Info, Keyboard, KeyRound,
   GitBranch, Globe, Package, Monitor, Settings, ShieldCheck, Wrench, AppWindow, Plug, FileCode2, Layers3,
 } from 'lucide-react';
-import appIcon from '../../../assets/icon.png';
 
 // Keep navigation to the noun labels users need to scan; each page's controls
 // and layout carry the detail rather than repeating it as a sidebar subtitle.
@@ -58,8 +57,9 @@ export function resolveSettingsDestination(tab: SettingsTab): SettingsDestinatio
   }
   if (tab === 'harness-compaction') return { tab: 'harness', anchor: tab };
   if (tab === 'subagent-worktrees') return { tab: 'subagents', anchor: tab };
-  // Keep the last remembered hub section when opening 插件 from the sidebar.
-  if (tab === 'plugins') return { tab: 'plugins' };
+  // Always land on the default 插件 tab when opening 插件 from navigation;
+  // mcp / skills / extensions deep links resolve above to their target tab.
+  if (tab === 'plugins') return { tab: 'plugins', pluginSection: 'plugins' };
   return { tab };
 }
 
@@ -102,5 +102,5 @@ export function permissionScopeKey(cwd: string, sessionId?: string): string {
 }
 
 export function BrandMark({ className = '' }: { className?: string }) {
-  return <img className={`brand-mark ${className}`} src={appIcon} alt="" draggable={false} />;
+  return <span className={`brand-mark pi-mark ${className}`.trim()} aria-hidden="true" />;
 }

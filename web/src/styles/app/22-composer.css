@@ -5,6 +5,7 @@
 
 .composer {
   border-radius: var(--radius-card);
+  transition: border-color var(--transition), box-shadow var(--transition), background var(--transition);
 }
 
 .composer-editor {
@@ -18,8 +19,8 @@
   outline: 0;
   color: var(--text);
   caret-color: var(--text);
-  font-size: var(--text-base);
-  line-height: 1.85;
+  font-size: var(--chat-font-size, 15px);
+  line-height: 1.8;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -31,13 +32,18 @@
   pointer-events: none;
 }
 
-.composer:has(.composer-editor:focus) {
+.composer:has(.composer-editor:focus),
+.composer.is-drag-over {
   border-color: var(--accent);
-  box-shadow: none;
+  box-shadow: inset 0 1px 0 var(--composer-highlight), var(--composer-focus-shadow);
+}
+
+.composer-mode.is-permission-full .pi-select-leading {
+  color: var(--warning);
 }
 
 .composer-bar {
-  padding: 2px 8px 6px;
+  padding: 2px 9px 6px;
 }
 
 /* 框内附件：一行小方块，不撑高输入框。 */
@@ -76,9 +82,9 @@
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  gap: 10px;
+  gap: 8px;
   width: max-content;
-  max-width: min(85%, 640px);
+  max-width: min(85%, 680px);
   min-width: 0;
   overflow-wrap: break-word;
   word-break: normal;

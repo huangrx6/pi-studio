@@ -58,10 +58,12 @@ test('official registry installs both workbench plugins and loads their declared
   const db = getStudioDatabase();
   const row = db.getExtension('user:studio.excalidraw');
   assert.ok(row.source.endsWith('/extension/pi-studio.extension.json'));
-  assert.equal(row.manifest.contributes.panels[0].canvas.sourceId, 'user:studio.excalidraw/scene');
+  assert.equal(row.manifest.contributes.panels[0].view.sourceId, 'user:studio.excalidraw/scene');
+  assert.equal(row.manifest.contributes.panels[0].view.entry, 'ui/index.html');
+  assert.equal(row.manifest.contributes.panels[0].view.scope, 'session');
   const active = await loadRuntimeExtension(row, directory);
   assert.deepEqual(active.extension.tools.map(tool => tool.name), ['excalidraw_draw', 'excalidraw_read']);
-  assert.equal(typeof active.dataSources.get('scene').writeCanvas, 'function');
+  assert.equal(typeof active.dataSources.get('scene').invoke, 'function');
   assert.ok(readAgentToolSelection(db).enabled.includes('excalidraw_draw'));
 
   const afterInstall = await pluginMarketSnapshot({ query: 'excalidraw' });
@@ -78,13 +80,29 @@ test('official registry installs both workbench plugins and loads their declared
   const taskPreview = await preparePluginInstall(taskSource.source, { expectedSha256: taskSource.expectedSha256 });
   assert.deepEqual(installPreparedPlugin(taskPreview.token).installed.extension, ['user:studio.task-board']);
   const taskRow = db.getExtension('user:studio.task-board');
-  assert.equal(taskRow.manifest.contributes.panels[0].taskBoard.sourceId, 'user:studio.task-board/board-data');
+  assert.equal(taskRow.manifest.contributes.panels[0].view.sourceId, 'user:studio.task-board/board-data');
+  assert.equal(taskRow.manifest.contributes.panels[0].view.scope, 'global');
   const taskRuntime = await loadRuntimeExtension(taskRow, directory);
   try {
     const provider = taskRuntime.dataSources.get('board-data');
-    assert.equal(typeof provider.writeTaskBoard, 'function');
-    assert.deepEqual(taskRuntime.extension.tools.map(tool => tool.name), ['task_board_list', 'task_board_get']);
-    assert.ok(fs.existsSync(path.join(directory, 'plugin-data', taskBoard.id, taskBoard.id, 'tasks.sqlite')));
+    assert.equal(typeof provider.invoke, 'function');
+    assert.deepEqual(
+      taskRuntime.extension.tools.map(tool => tool.name),
+      [
+        'task_board_list',
+        'task_board_get',
+        'task_board_summary',
+        'task_board_create',
+        'task_board_update',
+        'task_board_add_note',
+        'task_board_archive',
+      ],
+    );
+    assert.deepEqual(
+      taskRuntime.extension.tools.filter(tool => tool.replay === 'safe').map(tool => tool.name),
+      ['task_board_list', 'task_board_get', 'task_board_summary'],
+    );
+    assert.ok(fs.existsSync(path.join(directory, 'data', 'plugin-data', taskBoard.id, taskBoard.id, 'tasks.sqlite')));
   } finally {
     await taskRuntime.cleanup();
   }

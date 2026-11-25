@@ -80,6 +80,7 @@ function toolTitle(call: ToolCallBlock, kind: ThinkingMapNodeKind): string {
   if (kind === 'explore') {
     return ({ read: '读取文件', grep: '搜索内容', find: '查找文件', ls: '浏览目录' } as Record<string, string>)[call.name] || '探索';
   }
+  if (call.name === 'workbench_refresh') return '刷新视图';
   return call.name.split('__').at(-1) || call.name;
 }
 

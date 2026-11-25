@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Pi Studio 文档 — 使用、扩展开发与架构</title>
   <meta name="description" content="Pi Studio 完整文档：安装、工作区、会话、长期目标、子智能体、模型、Harness、权限、技能、MCP、扩展开发、Durable 运行时、安全边界、构建发布与故障排查。">
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%23111110'/%3E%3Ctext x='32' y='43' font-size='34' font-family='Georgia,serif' fill='%23f1efe8' text-anchor='middle'%3E%CF%80%3C/text%3E%3C/svg%3E">
+  <link rel="icon" type="image/svg+xml" href="assets/pi-mark.svg">
   <link rel="stylesheet" href="styles/docs.css">
 </head>
 <body>
@@ -14,7 +14,7 @@
   <header class="site-nav">
     <div class="nav-inner">
       <a class="brand" href="index.html" aria-label="返回 Pi Studio 产品首页">
-        <span class="brand-mark">π</span>
+        <img class="brand-mark" src="assets/pi-mark.svg" width="24" height="24" alt="">
         <span>Pi Studio</span>
       </a>
       <nav class="nav-links" aria-label="站点导航">
@@ -760,8 +760,8 @@ builtin:studio-subagents/subagent</code></pre>
               </table>
             </div>
             <div class="callout">
-              <strong>实时数据从可见时开始</strong>
-              <p><code>dataView</code> 只在已经挂载且可见时订阅。切换会话、关闭窗口、停用、重载或组件卸载时都会执行 provider 清理；扩展不能自行绘制浮层或后台全量推送。</p>
+              <strong>实时数据与沙箱自定义视图（panel.view）</strong>
+              <p><code>dataView</code> 只在已经挂载且可见时订阅；需要独立交互界面的侧栏面板可在 manifest 中声明 <code>view</code>（<code>entry</code> 位于插件 <code>ui/</code> 目录），由主进程通过 <code>pi-ext://</code> 协议与 <code>iframe sandbox</code> 隔离加载，经 JSON <code>postMessage</code> 桥读写数据，不与宿主渲染进程耦合。</p>
             </div>
             <div class="reference-grid">
               <a class="ref-link" href="https://github.com/huangrx6/pi-studio/blob/main/docs/extensions/ui.md"><span>UI Block 与示例</span><span>↗</span></a>
@@ -964,7 +964,7 @@ Model provider</code></pre>
             </ul>
             <div class="callout danger">
               <strong>安装原则</strong>
-              <p>只安装能够审查或确实信任的 Agent 扩展。声明式 UI 不执行 HTML、CSS 或 JS，但项目扩展仍可能来自不受信任仓库；信任前应检查 manifest、文件树、权限和运行入口。</p>
+              <p>只安装能够审查或确实信任的 Agent 扩展。声明式 UI 与沙箱 <code>panel.view</code> 都不会把插件脚本注入主渲染进程，但项目扩展仍可能来自不受信任仓库；信任前应检查 manifest、文件树、权限和运行入口。</p>
             </div>
           </div>
         </section>

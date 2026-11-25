@@ -117,29 +117,43 @@ body { background: var(--bg); color: var(--text); }
 hover，媒体查询里让操作常显并隐藏时间/箭头。 */
 
 .sidebar-row-shell { position: relative; min-width: 0; }
-.sidebar-row-actions { position: absolute; right: 5px; top: 50%; transform: translateY(-50%); display: flex; align-items: center; gap: 5px; padding: 0; background: var(--transparent); opacity: 0; visibility: hidden; }
+.sidebar-row-actions { position: absolute; right: 5px; top: 50%; transform: translateY(-50%); display: flex; align-items: center; gap: 4px; padding: 0; background: var(--transparent); opacity: 0; visibility: hidden; pointer-events: none; transition: opacity var(--transition-fast); }
 /* 行按钮被鼠标点击后仍会持有焦点；只在 hover、键盘可见焦点或操作栏自身
 有焦点/浮层时显示，避免操作栏粘在选中行上并遮住运行状态。 */
 .sidebar-row-shell:hover > .sidebar-row-actions,
 .sidebar-row-shell:has(> :is(.workspace-row, .session-row):focus-visible) > .sidebar-row-actions,
 .sidebar-row-actions:focus-within,
-.sidebar-row-actions.is-open { opacity: 1; visibility: visible; }
+.sidebar-row-actions.is-open { opacity: 1; visibility: visible; pointer-events: auto; }
 .sidebar-row-actions > button { display: grid; place-items: center; width: 24px; height: 28px; padding: 0; color: var(--faint); border-radius: var(--radius-tag); background: var(--transparent); }
-.sidebar-row-actions > button:hover, .sidebar-row-actions > button:focus-visible { background: var(--transparent); color: var(--text); }
+.sidebar-row-actions > button:hover, .sidebar-row-actions > button:focus-visible { background: var(--surface-active); color: var(--text); }
 .sidebar-row-actions > button svg { width: var(--icon-sm); height: var(--icon-sm); }
 .sidebar-confirm-name { margin: 0; color: var(--text); font-size: var(--text-md); font-weight: var(--weight-medium); overflow-wrap: anywhere; }
-.sidebar-row-shell:hover > .workspace-row,
-.workspace-row-shell:has(> .workspace-row:focus-visible) > .workspace-row,
-.workspace-row-shell:has(> .sidebar-row-actions:is(:focus-within, .is-open)) > .workspace-row { padding-right: 62px; }
-.sidebar-row-shell:hover > .session-row,
-.session-row-shell:has(> .session-row:focus-visible) > .session-row,
-.session-row-shell:has(> .sidebar-row-actions:is(:focus-within, .is-open)) > .session-row { padding-right: 88px; }
+/* Keep horizontal padding constant on hover so labels never jump; fade tail smoothly behind actions. */
+.workspace-row .chevron,
+.workspace-row .workspace-count,
+.workspace-row .workspace-running-dot,
+.session-row .session-meta { transition: opacity var(--transition-fast); }
+.sidebar-row-shell:hover .workspace-label,
+.workspace-row-shell:has(> .workspace-row:focus-visible) .workspace-label,
+.workspace-row-shell:has(> .sidebar-row-actions:is(:focus-within, .is-open)) .workspace-label {
+  -webkit-mask-image: linear-gradient(to right, var(--text) calc(100% - 62px), transparent calc(100% - 36px));
+  mask-image: linear-gradient(to right, var(--text) calc(100% - 62px), transparent calc(100% - 36px));
+}
+.sidebar-row-shell:hover .session-title,
+.session-row-shell:has(> .session-row:focus-visible) .session-title,
+.session-row-shell:has(> .sidebar-row-actions:is(:focus-within, .is-open)) .session-title {
+  -webkit-mask-image: linear-gradient(to right, var(--text) calc(100% - 86px), transparent calc(100% - 58px));
+  mask-image: linear-gradient(to right, var(--text) calc(100% - 86px), transparent calc(100% - 58px));
+}
 .sidebar-row-shell:hover .session-meta,
 .sidebar-row-shell:has(> :is(.workspace-row, .session-row):focus-visible) .session-meta,
 .sidebar-row-shell:has(> .sidebar-row-actions:is(:focus-within, .is-open)) .session-meta,
-.workspace-row-shell:hover .chevron,
-.workspace-row-shell:has(> .workspace-row:focus-visible) .chevron,
-.workspace-row-shell:has(> .sidebar-row-actions:is(:focus-within, .is-open)) .chevron { display: none; }
+.workspace-row-shell:hover :is(.chevron, .workspace-count, .workspace-running-dot),
+.workspace-row-shell:has(> .workspace-row:focus-visible) :is(.chevron, .workspace-count, .workspace-running-dot),
+.workspace-row-shell:has(> .sidebar-row-actions:is(:focus-within, .is-open)) :is(.chevron, .workspace-count, .workspace-running-dot) {
+  opacity: 0;
+  pointer-events: none;
+}
 .session-pin-mark { color: var(--faint); font-size: var(--text-xs); line-height: 16px; text-align: center; white-space: nowrap; }
 .sidebar-action-menu { position: fixed; z-index: 250; width: 200px; padding: 5px; border: 1px solid var(--border); border-radius: var(--radius-card); background: var(--surface); box-shadow: var(--shadow-popover); }
 .sidebar-action-menu button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 36px; padding: 7px 10px; text-align: left; border-radius: var(--radius-control); color: var(--text); }
@@ -295,10 +309,12 @@ hover，媒体查询里让操作常显并隐藏时间/箭头。 */
 .file-panel:not(.is-fullscreen) .file-panel-inner { width: var(--panel-w, 700px); min-width: var(--panel-w, 700px); }
 .file-panel.is-split:not(.is-fullscreen) .file-panel-inner { width: min(760px, 64vw); min-width: min(760px, 64vw); }
 .file-panel.is-resizing { transition: none; user-select: none; }
-.panel-resize-handle { position: absolute; left: 0; top: 0; bottom: 0; width: 7px; z-index: 60; cursor: col-resize; touch-action: none; }
-.panel-resize-handle::after { content: ""; position: absolute; inset: 0 auto 0 0; width: 1px; background: var(--border); }
+.panel-resize-handle { position: absolute; left: -3px; top: 0; bottom: 0; width: 7px; z-index: 60; cursor: col-resize; touch-action: none; }
+.panel-resize-handle::after { content: ""; position: absolute; inset: 0 auto 0 3px; width: 1px; background: var(--divider); transition: background var(--transition-fast), width var(--transition-fast), left var(--transition-fast); }
+.panel-resize-handle:hover::after,
+.file-panel.is-resizing .panel-resize-handle::after { left: 2px; width: 2px; background: var(--accent); }
 .panel-resize-handle:focus-visible { outline: none; }
-.panel-resize-handle:focus-visible::after { background: var(--focus-color); }
+.panel-resize-handle:focus-visible::after { left: 2px; width: 2px; background: var(--focus-color); }
 
 /* A round of changes shares one scroll surface, with lightweight file disclosures. */
 .changes-view { flex: 1; width: 100%; min-width: 0; height: 100%; min-height: 0; display: flex; flex-direction: column; background: var(--surface); }
@@ -345,7 +361,9 @@ hover，媒体查询里让操作常显并隐藏时间/箭头。 */
 .changes-file-head { display: flex; align-items: center; gap: 8px; min-height: 46px; padding: 5px 12px; background: var(--surface); }
 .changes-file-toggle { display: flex; align-items: center; min-width: 0; flex: 1; gap: 8px; border: 0; padding: 7px 0; background: var(--transparent); color: var(--text); text-align: left; cursor: pointer; font: var(--text-sm) var(--font); }
 .changes-file-toggle > svg { width: var(--icon-md); height: var(--icon-md); color: var(--muted); flex: none; }
-.changes-file-toggle > svg:first-child { width: var(--icon-xs); }
+.changes-file-toggle > svg:first-child { width: var(--icon-xs); transition: transform var(--motion-switch); }
+.changes-file-toggle[aria-expanded="true"] > svg:first-child { transform: rotate(90deg); }
+.changes-file > :not(.changes-file-head) { animation: pi-disclosure-in var(--motion-enter) both; }
 .changes-file-toggle > span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .changes-file-toggle small { color: var(--muted); font: inherit; }
 .changes-file-head .icon-button { width: var(--icon-button-compact); height: var(--icon-button-compact); background: var(--transparent); }

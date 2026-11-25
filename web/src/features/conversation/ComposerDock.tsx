@@ -229,6 +229,7 @@ function ComposerDockComponent({
   // 而不是把用户挡在输入框外。
   const hasUsableModel = Boolean(modelSelection.modelRef) && !modelSelection.unavailable;
   const [modelHintOpen, setModelHintOpen] = useState(false);
+  const [dragOver, setDragOver] = useState(false);
   const extensionContext = {
     surface: extensionSurface,
     cwd: session?.cwd || workspace,
@@ -240,8 +241,32 @@ function ComposerDockComponent({
     onOpenPanel: openExtensionPanel,
   };
 
-  function backToCapabilityCategories() {
+  function moveWithinMcpMenu(server: ComposerMenuState['mcpServer'], query: string) {
+    if (!composerMenu) return;
+    const { start, end } = composerMenu;
+    const caret = start + 1 + query.length;
+    const editor = composerEditorRef.current;
+    if (composerMenu.query !== query && editor) {
+      editor.replaceText(editor.value.slice(0, start + 1) + query + editor.value.slice(end), caret);
+    }
+    setComposerMenu({ ...composerMenu, mcpServer: server, query, end: caret });
+    setComposerMenuIndex(0);
+    editor?.focus();
+  }
+
+  function openMcpMethods(index: number) {
+    const item = composerMentionOptions[index];
+    if (composerMenu?.capabilityType === 'mcp' && item?.type === 'mcp-server') {
+      moveWithinMcpMenu({ id: item.id, name: item.name, parentQuery: composerMenu.query }, '');
+    }
+  }
+
+  function backInCapabilityMenu() {
     if (composerMenu?.kind !== 'capability') return;
+    if (composerMenu.mcpServer) {
+      moveWithinMcpMenu(undefined, composerMenu.mcpServer.parentQuery);
+      return;
+    }
     setComposerMenu({ ...composerMenu, capabilityType: undefined });
     setComposerMenuIndex(0);
   }
@@ -282,7 +307,8 @@ function ComposerDockComponent({
             composerEditorRef.current?.setSelectionRange(end, end);
           });
         }}
-        onBack={backToCapabilityCategories}
+        onBack={backInCapabilityMenu}
+        onOpenMethods={openMcpMethods}
         onRetry={retryComposerSuggestions}
       />}
       {session?.id && compaction.active && <div className="compaction-banner" role="status"><LoadingIndicator /><span>正在压缩我们的对话内容，以便继续对话…</span></div>}
@@ -308,14 +334,22 @@ function ComposerDockComponent({
         onDismiss={() => setComposerFeedback(null)}
       />}
       <div
-        className="composer"
+        className={`composer${dragOver ? ' is-drag-over' : ''}`}
+        onDragEnter={(event) => {
+          if (event.dataTransfer.types.includes('Files')) setDragOver(true);
+        }}
         onDragOver={(event) => {
           if (event.dataTransfer.types.includes('Files')) {
             event.preventDefault();
             event.dataTransfer.dropEffect = 'copy';
+            if (!dragOver) setDragOver(true);
           }
         }}
+        onDragLeave={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget as Node)) setDragOver(false);
+        }}
         onDrop={(event) => {
+          setDragOver(false);
           const dropped = Array.from(event.dataTransfer.files);
           if (dropped.length > 0) {
             event.preventDefault();
@@ -405,6 +439,7 @@ function ComposerDockComponent({
                 busy: turnActive,
                 menuOpen: Boolean(composerMenu),
                 optionCount: composerOptionsCount,
+                canOpenMethods: composerMentionOptions[composerMenuIndex]?.type === 'mcp-server',
                 pending: composerMenuLoading || Boolean(composerMenuError || composerMenu?.capabilityType),
               });
               if (action === 'none') return;
@@ -412,8 +447,9 @@ function ComposerDockComponent({
               if (action === 'previous') setComposerMenuIndex(index => (index - 1 + composerOptionsCount) % composerOptionsCount);
               else if (action === 'next') setComposerMenuIndex(index => (index + 1) % composerOptionsCount);
               else if (action === 'select') selectComposerOption(composerMenuIndex);
+              else if (action === 'methods') openMcpMethods(composerMenuIndex);
               else if (action === 'close') {
-                if (composerMenu?.capabilityType) backToCapabilityCategories();
+                if (composerMenu?.capabilityType) backInCapabilityMenu();
                 else setComposerMenu(null);
               }
               else if (action === 'queue') void send(undefined, 'queue');
@@ -431,12 +467,12 @@ function ComposerDockComponent({
             className={queuedPrompts.length > 0 ? 'has-queued' : undefined}
             aria-expanded={Boolean(composerMenu)}
             placeholder={compaction.active
-              ? '正在压缩我们的对话内容，以便继续对话…'
+              ? '正在压缩上下文…'
               : queuedEditContext
-                ? `编辑排队消息 · ${formatShortcut('Mod+Enter')} 放回原位置 · Shift+Enter 换行`
+                ? `编辑排队消息，${formatShortcut('Mod+Enter')} 保存`
                 : turnActive
-                  ? `Enter 补充当前任务 · ${formatShortcut('Mod+Enter')} 排队 · Shift+Enter 换行`
-                  : '输入问题，或用 @ 引用文件、# 引用智能体、$ 引用能力…'}
+                  ? `补充当前任务，或 ${formatShortcut('Mod+Enter')} 排队`
+                  : '输入消息…'}
           />
         </div>
         <ComposerToolbar
@@ -459,7 +495,10 @@ function ComposerDockComponent({
           context={<>
             {isNewConversation && <WorkspacePicker value={workspace} workspaces={workspaces} onChange={selectDraftWorkspace} onBrowse={chooseFile} />}
             {visiblePermission?.status === 'ready' && visiblePermission.available && (
-              <span className="composer-mode" title="Studio 工具权限模式">
+              <span
+                className={`composer-mode${visiblePermission.mode === 'full' ? ' is-permission-full' : ''}`}
+                title={visiblePermission.mode === 'full' ? '完全权限：操作将直接执行，不再询问' : 'Studio 工具权限模式'}
+              >
                 <Select
                   label="权限模式"
                   className="composer-mode-select"

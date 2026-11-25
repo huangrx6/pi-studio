@@ -67,6 +67,11 @@
 .agent-tool-group-trigger svg { width: var(--icon-sm); height: var(--icon-sm); color: var(--muted); transition: transform var(--settings-dialog-enter) var(--settings-motion-out); }
 .agent-tool-group-trigger[aria-expanded=true] svg { transform: rotate(90deg); }
 .agent-tool-list, .agent-tool-rule-list { margin: 0; padding: 0; list-style: none; }
+.agent-tool-list { animation: pi-disclosure-in var(--motion-expand) both; }
+@media (prefers-reduced-motion: reduce) {
+  .agent-tool-group-trigger svg { transition: none; }
+  .agent-tool-list { animation: none; }
+}
 .agent-tool-row {
   display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--settings-row-gap); min-height: var(--settings-row-height);
   padding-block: var(--settings-row-padding); border-top: 1px solid var(--divider);

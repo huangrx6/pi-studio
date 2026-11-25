@@ -5,17 +5,43 @@ import type { StepCollapse, StepDisplay } from '../../shared/preferences';
 import type { ChatMessage, RequestTrace, TurnDiff, TurnDiffFile } from '../../types/chat-types';
 import { ConversationError } from './ConversationError';
 import { ConversationMarkdownImage } from './ConversationMarkdownImage';
-import { ConversationImageGallery } from './ConversationImageGallery';
+import { ConversationImageGallery, type ConversationImage } from './ConversationImageGallery';
 import { FileChangeSummary } from './FileChangeSummary';
 import { collectFileChanges } from './file-changes';
 import { formatTime } from './message-content';
 import { MessageActions } from './MessageActions';
 import { TurnActivity, ToolResultImages } from './TurnActivity';
-import { buildTurnContent, type BuiltTurnContent } from './turn-content';
+import { buildTurnContent, type ActivityEntry, type BuiltTurnContent } from './turn-content';
 import { ThinkingMap } from './ThinkingMap';
 import { collectActivityEntries } from './thinking-map-model.ts';
 import { WebSources } from './WebSources';
 import './styles/execution-trace.css';
+
+type TurnSegment = BuiltTurnContent['segments'][number];
+type DisplaySegment =
+  | Exclude<TurnSegment, { kind: 'activity' }>
+  | { kind: 'activity'; key: string; entries: ActivityEntry[]; toolImages: Map<string, ConversationImage[]> };
+
+/** Keep exact chronological order while folding screenshots onto the exact tool step that produced them. */
+function combineChronologicalSegments(segments: TurnSegment[]): DisplaySegment[] {
+  const output: DisplaySegment[] = [];
+  for (const segment of segments) {
+    const previous = output.at(-1);
+    if (segment.kind === 'activity') {
+      if (previous?.kind === 'activity') {
+        previous.entries.push(...segment.entries);
+      } else {
+        output.push({ kind: 'activity', key: segment.key, entries: [...segment.entries], toolImages: new Map() });
+      }
+    } else if (segment.kind === 'tool-images' && previous?.kind === 'activity') {
+      const existing = previous.toolImages.get(segment.callId) ?? [];
+      previous.toolImages.set(segment.callId, [...existing, ...segment.images]);
+    } else {
+      output.push(segment);
+    }
+  }
+  return output;
+}
 
 type AssistantTurnViewProps = {
   messages: ChatMessage[];
@@ -59,8 +85,10 @@ function AssistantTurnViewComponent({ messages, toolResults, requestTraces = [],
   const codeFiles = showCodeView && !live ? collectFileChanges(messages, toolResults, cwd) : [];
   const turnDiff = showCodeView && !live ? gitDiff : undefined;
 
+  const displaySegments = combineChronologicalSegments(segments);
+
   return <div id={id} className={`assistant-turn ${live ? 'is-live' : ''} ${retry ? 'is-retrying' : ''} ${failed ? 'has-error' : ''} is-steps-${stepDisplay}`}>
-    <div className="assistant-turn-rail"><span className="assistant-orb">π</span></div>
+    <div className="assistant-turn-rail" aria-hidden="true"><span className="assistant-orb"><span className="pi-mark" /></span></div>
     <div className="assistant-turn-main">
       {/* 头部状态只在整轮结束后变为已完成，工具之间的等待仍是运行中。 */}
       <div className="assistant-turn-head">
@@ -70,10 +98,11 @@ function AssistantTurnViewComponent({ messages, toolResults, requestTraces = [],
       </div>
 
       <MarkdownImageRenderer.Provider value={ConversationMarkdownImage}>
-        {segments.map((segment, segmentIndex) => {
-          const isTail = segmentIndex === segments.length - 1;
+        {displaySegments.map((segment, segmentIndex) => {
+          const isTail = segmentIndex === displaySegments.length - 1;
           if (segment.kind === 'activity') return <TurnActivity key={segment.key} entries={segment.entries}
-            results={toolResults} live={live} active={isTail || segment.entries.some(entry => entry.live)}
+            results={toolResults} toolImages={segment.toolImages} live={live}
+            active={isTail || segment.entries.some(entry => entry.live)}
             policy={stepCollapse} density={stepDisplay} onOpenFile={onOpenFile} />;
           if (segment.kind === 'tool-images') return <ToolResultImages key={segment.key} callId={segment.callId} images={segment.images} />;
           if (segment.kind === 'images') return <ConversationImageGallery key={segment.key} images={segment.images} />;

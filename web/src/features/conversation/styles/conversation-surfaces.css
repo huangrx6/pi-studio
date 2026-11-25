@@ -2,16 +2,21 @@
  * rules to the conversation so file editors and floating dialogs remain legible. */
 .app :is(.chat-scroll, .temporary-scroll) :is(.user-bubble, .message-edit) {
   background: var(--conversation-control-surface);
-  border-color: var(--border);
+  border-color: var(--divider);
   box-shadow: none;
 }
 
 .app :is(.chat-scroll, .temporary-scroll, .composer-dock) :is(
-  .attachment-card, .conversation-image-tile, .file-change-summary, .assistant-orb,
-  .activity-tool-code:not(.is-error), .request-inspector pre, .composer-model-hint
+  .attachment-card, .conversation-image-tile, .file-change-summary,
+  .activity-code-block:not(.is-error), .request-inspector pre, .composer-model-hint
 ) {
   background: var(--conversation-reading-surface);
-  border-color: var(--border);
+  border-color: var(--divider);
+}
+
+.app :is(.chat-scroll, .temporary-scroll) .assistant-orb {
+  background: var(--conversation-inset-surface);
+  border-color: var(--divider);
 }
 
 /* Nested elements tint the existing surface instead of adding another solid card. */
@@ -51,7 +56,7 @@
 
 /* Preserve semantic foregrounds and borders; only soften their tinted panels. */
 .app :is(.chat-scroll, .temporary-scroll, .composer-dock) :is(
-  .conversation-error, .message-error, .activity-tool-code.is-error,
+  .conversation-error, .message-error, .activity-code-block.is-error,
   .activity-tool.is-error .activity-tool-status, .message-edit-error
 ) {
   background: color-mix(in srgb, var(--error) 9%, var(--conversation-reading-surface));

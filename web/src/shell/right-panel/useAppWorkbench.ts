@@ -7,7 +7,7 @@ import type {
   PanelFileSource,
   PanelTab,
 } from '../app-types';
-import { destroyTemporary } from '../../features/conversation/temporary-chat-store';
+import { destroyTemporary, seedTemporaryChat } from '../../features/conversation/temporary-chat-store';
 import type { BrowserLibraryView } from '../../features/browser/browser-history';
 import { errorText } from '../../shared/error-text';
 import { createPanelFileCache, panelFileKey } from './panel-file-cache';
@@ -163,9 +163,12 @@ export function useAppWorkbenchController(deps: AppWorkbenchDependencies) {
     }, 300);
   }
 
-  function openTemporaryChat() {
+  function openTemporaryChat(options?: { prompt?: string; autoSubmit?: boolean; title?: string }) {
     const id = crypto.randomUUID();
-    setPanelTabs(current => [...current, { id, kind: 'temporary', title: '临时聊天' }]);
+    if (options?.prompt) {
+      seedTemporaryChat(id, options.prompt, options.autoSubmit === true);
+    }
+    setPanelTabs(current => [...current, { id, kind: 'temporary', title: options?.title || '临时聊天' }]);
     setActivePanelTabId(id);
     if (filesOpen) setPanelEntered(true); else openPanel();
   }
@@ -259,8 +262,8 @@ export function useAppWorkbenchController(deps: AppWorkbenchDependencies) {
     openToolTab({ id: `git:${cwd}`, kind: 'git', title: 'Git', cwd, ...(gitPage && { gitPage }) });
   }
 
-  function openExtensionTab(item: Pick<ExtensionUiItem, 'id' | 'extensionId' | 'extensionName' | 'taskBoard'>) {
-    const global = Boolean(item.taskBoard);
+  function openExtensionTab(item: Pick<ExtensionUiItem, 'id' | 'extensionId' | 'extensionName' | 'view'>) {
+    const global = item.view?.scope === 'global';
     openToolTab({
       id: JSON.stringify(global ? ['extension', item.id] : ['extension', cwd, sessionId ?? null, item.extensionId]),
       kind: 'extension',
@@ -635,6 +638,26 @@ export function useAppWorkbenchController(deps: AppWorkbenchDependencies) {
   // openBrowserTab closes over latest setters; mount once.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  const workbenchRefreshRef = useRef<(scope: string) => void>(() => {});
+  workbenchRefreshRef.current = scope => {
+    if (scope !== 'all' && scope !== 'files') return;
+    if (treeVisible && workspaceRef.current) void loadTree('');
+    const activeTab = panelTabsRef.current.find(tab => tab.id === activePanelTabIdRef.current);
+    if (activeTab?.kind === 'file' && activeTab.path && (!activeTab.source || activeTab.source !== 'attachment')) {
+      fileCacheRef.current.drop(panelFileKey({
+        path: activeTab.path,
+        source: activeTab.source || 'workspace',
+        cwd: activeTab.cwd,
+        sessionId: activeTab.sessionId,
+      }));
+      if (filesOpen) void loadFileToTab(activeTab);
+      else deferredFileRefreshRef.current = activeTab.id;
+    }
+  };
+  useEffect(() => (
+    window.piApi.onWorkbenchRefresh?.(event => workbenchRefreshRef.current(event.scope))
+  ), []);
 
   useEffect(() => () => {
     ++fileReadRef.current;

@@ -300,7 +300,7 @@ MCP 文本结果超过 20 KiB 时会保留首尾，并把完整输出写到临�
 | `user` | `<Studio userData>/extensions/<id>/<version>` | 信任 | 所有工作区 |
 | `project` | `<workspace>/.pi-studio/extensions/<id>/<version>` | 不信任 | 当前精确工作区 |
 
-受管安装的活动版本指针、回滚状态和逐文件摘要放在 `<userData>/extension-state`；跨版本运行数据放在 `<userData>/extension-data`；quarantine 位于 `<userData>/extension-cache/quarantine`。直接放在扩展目录中的非受管扩展使用自身目录下的 `.data`。
+受管安装的活动版本指针、回滚状态和逐文件摘要放在 `<userData>/data/extension-state`；跨版本运行数据放在 `<userData>/data/extension-data`；quarantine 位于 `<userData>/cache/quarantine/extensions`。直接放在扩展目录中的非受管扩展使用自身目录下的 `.data`。
 
 用户扩展和项目扩展可以使用相同 manifest ID，因为它们拥有不同的稳定 ID：
 
@@ -345,9 +345,9 @@ core → system → optional → user → project
 
 在「设置 → 子智能体」中新建或编辑角色时，可以从女生、男生、动物三组内置头像中选择，每组 16 张。角色可以单独配置职责、工作指令、模型、MCP 服务、技能和 Harness。
 
-对话输入框里，`@` 查找工作区文件和目录，`#` 引用子智能体，`$` 查找技能和 MCP 方法。引用菜单顶部可以切换类别。同一插件提供的技能和 MCP 方法分别列出，输入插件名可以找到这两类资源。一条消息可以混用多种引用。
+对话输入框里，`@` 查找工作区文件和目录，`#` 引用子智能体，`$` 查找技能、MCP 和插件。一条消息可以混用多种引用。进入「$ → MCP」后，点击服务名称或按回车可引用整个服务。点击右侧的方法数量或按右方向键可查看该服务的方法；也可以在 MCP 列表直接输入方法名搜索。
 
-发送后，角色由已启用的 `subagent` 工具调用，所选技能的正文加入本轮上下文，MCP 引用指明具体服务和方法。工具调用遵循当前权限策略。旧草稿中的角色引用和原有的 `/skill:名称` 命令仍然可用。
+发送后，角色由已启用的 `subagent` 工具调用，所选技能的正文加入本轮上下文。引用 MCP 服务时，模型会根据任务从该服务当前可用的方法中选择；引用具体方法时，模型会收到该方法的名称。工具调用遵循当前权限策略。旧草稿中的角色引用和原有的 `/skill:名称` 命令仍然可用。
 
 角色库在 Studio 用户范围内共享，存于 SQLite 的 `studio.subagentProfiles.v1`。草稿以固定角色 ID 建立引用。新调用读取最新配置，历史子会话记录启动时的角色名称、头像和配置版本。MCP 服务选择在父会话已获准的方法中取交集，具体方法开关由 MCP 设置管理。技能选择按调用工作区的实际资源和信任状态解析。模型与 Harness 均可继承，显式指定的配置失效时会提示重新选择。
 
@@ -386,11 +386,12 @@ Pi Studio userData/
 │   ├── mcp_servers           # 应用级 MCP 配置
 │   ├── studio_extensions     # 扩展登记与信任状态
 │   └── project_resource_trust # 项目 Skill 等资源的路径 + 内容指纹
+├── plugins/                  # Studio 用户级插件包
 ├── skills/                   # Studio 用户级 Skill
 ├── extensions/               # Studio 用户级扩展代码
-├── extension-state/          # 受管安装、活动版本与回滚状态
-├── extension-data/           # 受管扩展跨版本运行数据
-└── extension-cache/          # 导入 quarantine 等缓存
+├── downloads/                # 浏览器下载（按需创建）
+├── data/                     # 应用托管数据（attachments、background-media、worktrees、plugin-data、extension-data、extension-state）
+└── cache/                    # 可安全清空的缓存与临时隔离区（model-catalogs、quarantine）
 
 <home>/.agents/skills/        # 跨客户端通用用户 Skill
 

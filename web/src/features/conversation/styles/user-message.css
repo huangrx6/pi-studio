@@ -8,7 +8,10 @@
 .user-text-toggle {
   display: flex; align-items: center; gap: 5px; margin-top: 8px;
   padding: 3px 0; border: 0; background: transparent; color: var(--muted);
-  font: var(--text-xs)/var(--leading-normal) var(--font); cursor: pointer;
+  font-family: var(--font);
+  font-size: max(var(--text-13), calc(var(--chat-font-size, 15px) * 0.85));
+  line-height: var(--leading-normal);
+  cursor: pointer;
 }
 .user-text-toggle:hover { color: var(--text); }
 .user-text-toggle:focus-visible { outline: 2px solid var(--focus-color); outline-offset: 3px; border-radius: var(--radius-control); }

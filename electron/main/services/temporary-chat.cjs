@@ -17,10 +17,46 @@ const {
 const { getDurableRuntime } = require('../runtime/durable-runtime.cjs');
 const durableView = require('../runtime/view.cjs');
 const { releaseProviderSession } = require('../runtime/provider-session.cjs');
+const { temporarySafeExtensions } = require('./studio-extensions.cjs');
 
 const chats = new Map();
 let memoryRuntime;
 let memoryOpening;
+
+function buildInstructions(hasTools) {
+  return [
+    'You are Pi in a temporary chat inside Pi Studio.',
+    hasTools
+      ? 'Answer directly in the user language. No workspace files are attached, but read-only user plugin tools are available when helpful.'
+      : 'Answer directly in the user language. No workspace is attached and no tools are available.',
+    'Messages, images, and transcript state exist only in process memory and disappear when the chat or app closes.',
+  ].join('\n');
+}
+
+function syncTemporarySafeExtensions(runtime) {
+  const desired = temporarySafeExtensions();
+  const previous = runtime.installedExtensions || new Map();
+  const desiredNames = new Set(desired.map((entry) => entry.extension.name));
+  for (const [name, ext] of previous.entries()) {
+    if (desiredNames.has(name)) continue;
+    try { runtime.registry?.uninstall?.(ext); } catch { /* ignore */ }
+    previous.delete(name);
+  }
+  const extensionNames = [];
+  const toolNames = [];
+  for (const entry of desired) {
+    try {
+      runtime.registry.install(entry.extension);
+      previous.set(entry.extension.name, entry.extension);
+      extensionNames.push(entry.extension.name);
+      toolNames.push(...entry.toolNames);
+    } catch {
+      // Ignore conflicting or unloaded optional plugin tools in temporary chat.
+    }
+  }
+  runtime.installedExtensions = previous;
+  return { extensionNames, toolNames };
+}
 
 async function openMemoryRuntime() {
   if (memoryRuntime) return memoryRuntime;
@@ -56,6 +92,7 @@ async function openMemoryRuntime() {
       context: durableRuntime.context,
       cleanupSessionResources: durableRuntime.cleanupSessionResources,
       harness,
+      registry,
       storage,
     };
     return memoryRuntime;
@@ -143,8 +180,10 @@ function content(input) {
   ];
 }
 
-function assistantMessage(message) {
-  return message?.role === 'assistant' ? serializeMessage(message) : undefined;
+function chatMessage(message) {
+  return message?.role === 'assistant' || message?.role === 'toolResult'
+    ? serializeMessage(message)
+    : undefined;
 }
 
 async function temporaryPrompt(owner, payload, send) {
@@ -163,19 +202,18 @@ async function temporaryPrompt(owner, payload, send) {
   }
 
   if (!entry) {
+    const safeTools = syncTemporarySafeExtensions(runtime);
+    const hasTools = safeTools.toolNames.length > 0;
+    const extensionSignature = JSON.stringify(safeTools);
     const conversation = await runtime.harness.createConversation({
       ownership: { kind: 'ownerless' },
       agent: {
         model: { provider: model.provider, modelId: model.id },
         thinkingLevel: selection.effectiveThinkingLevel,
         cwd: os.tmpdir(),
-        extensions: [],
-        tools: [],
-        instructions: [
-          'You are Pi in a temporary chat inside Pi Studio.',
-          'Answer directly in the user language. No workspace is attached and no tools are available.',
-          'Messages, images, and transcript state exist only in process memory and disappear when the chat or app closes.',
-        ].join('\n'),
+        extensions: safeTools.extensionNames,
+        tools: safeTools.toolNames,
+        instructions: buildInstructions(hasTools),
       },
     }, runtime.context);
     // 1.5.0：watchEvents() 已移除，临时聊天同样走会话视图 watch。
@@ -186,6 +224,7 @@ async function temporaryPrompt(owner, payload, send) {
       busy: false,
       cancelled: false,
       conversation,
+      extensionSignature,
       hadImages: false,
       partial: initial.generation?.message,
       live: initial,
@@ -198,7 +237,7 @@ async function temporaryPrompt(owner, payload, send) {
       if (call.kind !== 'value') return;
       const live = durableView.liveFromView(call.value);
       for (const record of durableView.appendedEntries(entry.entryIds, call.value.entries)) {
-        const message = assistantMessage(record.model?.[0]);
+        const message = chatMessage(record.model?.[0]);
         if (!message) continue;
         entry.partial = undefined;
         send({ type: 'message', message });
@@ -206,7 +245,7 @@ async function temporaryPrompt(owner, payload, send) {
       const streamed = live.generation?.message;
       if (streamed && streamed !== entry.live?.generation?.message) {
         entry.partial = streamed;
-        const message = assistantMessage(streamed);
+        const message = chatMessage(streamed);
         if (message) send({ type: 'message', message: { ...message, streaming: true } });
       }
       if (live.runFailure && live.runFailure !== entry.live?.runFailure) {
@@ -218,9 +257,18 @@ async function temporaryPrompt(owner, payload, send) {
       entry.live = live;
     });
   } else {
+    const safeTools = syncTemporarySafeExtensions(runtime);
+    const nextSignature = JSON.stringify(safeTools);
+    const toolsChanged = nextSignature !== entry.extensionSignature;
+    if (toolsChanged) entry.extensionSignature = nextSignature;
     await entry.conversation.configure({
       model: { provider: model.provider, modelId: model.id },
       thinkingLevel: selection.effectiveThinkingLevel,
+      ...(toolsChanged ? {
+        extensions: safeTools.extensionNames,
+        tools: safeTools.toolNames,
+        instructions: buildInstructions(safeTools.toolNames.length > 0),
+      } : {}),
     }, runtime.context);
   }
 

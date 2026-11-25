@@ -18,7 +18,7 @@ import type { ConcreteThinkingLevel, ModelCatalog, ModelSelection, ThinkingLevel
 import type { AgentToolCatalog, AgentToolSelection } from './agent-tool-types';
 import type { ManagedWorktree, SubagentBudgetSnapshot, SubagentChild, SubagentConfig, SubagentProfile, SubagentProfileResources, SubagentSettingsSnapshot, SubagentTranscript } from './subagent-types';
 import type { NetworkSettings, NetworkRoute, NetworkTestResult } from './network-types';
-import type { DeviceStorageSnapshot } from './device-storage';
+import type { DeviceStorageCleanupResult, DeviceStorageSnapshot } from './device-storage';
 import type {
   HarnessProfileDraft,
   HarnessSettingsSnapshot,
@@ -42,7 +42,6 @@ import type {
 } from './durable-types';
 import type { BackgroundMedia } from '../shared/preferences';
 import type { FilePreviewResult } from './file-preview-types';
-import type { TaskBoardMutation, TaskBoardTask } from './task-board';
 import type { UpdateSnapshot } from './update-types';
 import type { RuntimeRefreshSnapshot, StudioRuntimeVersions } from './runtime-types';
 import type { GitAction, GitHead, GitReadParams, GitReadResult, GitRepository, GitWorkspaceStatus, WorktreeInputs, WorktreeResults } from './git-types';
@@ -55,8 +54,6 @@ import type {
 import type { UsageAnalyticsSnapshot, UsageModelMix, UsageProjectScope } from './usage-types';
 import type {
   ExtensionCommandResult,
-  ExtensionCanvasScene,
-  ExtensionCanvasSnapshot,
   ExtensionDataViewEvent,
   ExtensionDataViewOpenRequest,
   ExtensionDataViewOpenResult,
@@ -551,6 +548,7 @@ declare global {
       windowState(): Promise<NativeWindowState>;
       deviceStorage(): Promise<DeviceStorageSnapshot>;
       deviceStorageLocation(id: string, action: 'open' | 'copy'): Promise<void>;
+      deviceStorageCleanup(): Promise<DeviceStorageCleanupResult>;
       /** Follow native fullscreen changes; returns an unsubscribe function. */
       onWindowState(listener: (state: NativeWindowState) => void): () => void;
       /** Read the current updater snapshot. */
@@ -712,6 +710,11 @@ declare global {
       /** 读取有大小上限、可直接交给统一预览组件的数据。 */
       filePreview(cwd: string, path: string): Promise<FilePreviewResult>;
       onFilesChanged(listener: (keys: string[]) => void): () => void;
+      onWorkbenchRefresh?(listener: (event: {
+        scope: 'all' | 'extensions' | 'files' | 'git' | 'sessions';
+        extensionId?: string;
+        sourceId?: string;
+      }) => void): () => void;
       writeFile(payload: { cwd: string; path: string; text: string; expectedText: string }): Promise<{ ok: boolean; path: string; size: number }>;
       /** 只读打开当前会话已记录的轮次变更文件。 */
       temporaryModel(payload?: { modelRef?: string; thinkingLevel?: import('./model-types').ThinkingLevel }): Promise<import('./model-types').ModelSelection>;
@@ -1223,12 +1226,12 @@ declare global {
       closeExtensionDataView(subscriptionId: string): Promise<{ closed: boolean }>;
       /** 扩展实时数据更新；调用方按 subscriptionId 或 sourceId 过滤。 */
       onExtensionDataView(listener: (event: ExtensionDataViewEvent) => void): () => void;
-      writeExtensionCanvas(payload: {
+      /** 通用插件视图 RPC 调用；输入和输出都必须可序列化为 JSON。 */
+      invokeExtensionView(payload: {
         subscriptionId: string;
-        revision: number;
-        scene: ExtensionCanvasScene;
-      }): Promise<ExtensionCanvasSnapshot>;
-      writeExtensionTaskBoard(payload: { subscriptionId: string; mutation: TaskBoardMutation }): Promise<TaskBoardTask>;
+        method: string;
+        params?: unknown;
+      }): Promise<unknown>;
       onExtensionPanelRequested(listener: (event: { sessionId: string; panelId: string }) => void): () => void;
       /** 执行扩展命令；命令内声明的 UI 动作仍由白名单校验。 */
       runExtensionCommand(payload: {

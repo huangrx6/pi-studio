@@ -112,6 +112,7 @@ type AppSettingsDependencies = {
   setMcpTestResult: Setter<McpTestResult | null>;
   setMcpTesting: Setter<boolean>;
   setModelQuery: Setter<string>;
+  setModelView: Setter<'all' | 'provider'>;
   setExpandedProvider: Setter<string | null>;
   setProviderModels: Setter<Record<string, ProviderModelInfo[]>>;
   setModelRefreshError: Setter<string | null>;
@@ -131,6 +132,7 @@ type AppSettingsDependencies = {
   setCustomModel: Setter<CustomModelDraft>;
   setTokenUnits: Setter<Record<TokenField, TokenUnit>>;
   setMcpDetailState: Setter<McpInfo | null>;
+  closeMcpDetail: () => void;
   setSkillDetail: (value: SkillInfo | null) => void;
   setCompaction: Setter<{ active: boolean; reason?: string }>;
   setContextPolicy: Setter<ContextPolicy | null>;
@@ -222,6 +224,7 @@ export function useAppSettingsController(deps: AppSettingsDependencies) {
     setMcpTestResult,
     setMcpTesting,
     setModelQuery,
+    setModelView,
     expandedProvider,
     setExpandedProvider,
     providerModels,
@@ -261,6 +264,7 @@ export function useAppSettingsController(deps: AppSettingsDependencies) {
     tokenUnits,
     setTokenUnits,
     setMcpDetailState,
+    closeMcpDetail,
     mcpDetailRef,
     mcpDetailGenerationRef,
     skillDetailRef,
@@ -313,11 +317,21 @@ export function useAppSettingsController(deps: AppSettingsDependencies) {
     return allowed;
   }
 
+  function resetTransientSettingsUi() {
+    setModelView('all');
+    setModelQuery('');
+    setExpandedProvider(null);
+    for (const [id, request] of providerDiscoveryRequestsRef.current) {
+      providerDiscoveryRequestsRef.current.set(id, request + 1);
+    }
+    setProviderDiscovery({});
+  }
+
   function applySettingsDestination(tab: SettingsTab) {
     const destination = resolveSettingsDestination(tab);
     setSettingsTab(destination.tab);
     setSettingsAnchor(destination.anchor);
-    if (destination.pluginSection) setPluginSection(destination.pluginSection);
+    setPluginSection(destination.pluginSection ?? 'plugins');
   }
 
   async function selectSettingsTab(tab: SettingsTab) {
@@ -328,13 +342,21 @@ export function useAppSettingsController(deps: AppSettingsDependencies) {
     // Switching plugin hub sections stays on the same page; only leave-check when the nav tab changes.
     if (!sameTab && !await canLeaveSettings()) return;
     applySettingsDestination(tab);
-    if (!sameTab) setModelQuery('');
+    if (!sameTab) resetTransientSettingsUi();
   }
 
   async function closeSettings({ restoreFocus = true }: { restoreFocus?: boolean } = {}) {
     if (!await canLeaveSettings()) return false;
     if (!restoreFocus) settingsReturnFocusRef.current = null;
     setSettingsAnchor(undefined);
+    setSettingsTab('general');
+    setPluginSection('plugins');
+    resetTransientSettingsUi();
+    setExtensionDetail(null);
+    setExtensionInstallerOpen(false);
+    setExtensionInstallPreview(null);
+    closeSkillDetail();
+    closeMcpDetail();
     setSettingsOpen(false);
     return true;
   }
@@ -346,9 +368,13 @@ export function useAppSettingsController(deps: AppSettingsDependencies) {
       if (leavingPage && !await canLeaveSettings()) return;
       if (!settingsOpen) settingsReturnFocusRef.current = document.activeElement as HTMLElement;
       applySettingsDestination(tab);
+      if (leavingPage) resetTransientSettingsUi();
     } else if (!settingsOpen) {
       settingsReturnFocusRef.current = document.activeElement as HTMLElement;
+      setSettingsTab('general');
+      setPluginSection('plugins');
       setSettingsAnchor(undefined);
+      resetTransientSettingsUi();
     }
     setSettingsOpen(true);
     setSettingsError(null);
@@ -1595,9 +1621,12 @@ export function useAppSettingsController(deps: AppSettingsDependencies) {
 
   async function selectPluginSection(section: PluginWorkspaceSection) {
     if (section === pluginSection && settingsTab === 'plugins') return;
-    if (settingsTab !== 'plugins' && !await canLeaveSettings()) return;
-    applySettingsDestination('plugins');
+    const leavingPage = settingsTab !== 'plugins';
+    if (leavingPage && !await canLeaveSettings()) return;
+    setSettingsTab('plugins');
+    setSettingsAnchor(undefined);
     setPluginSection(section);
+    if (leavingPage) resetTransientSettingsUi();
   }
 
   return {
