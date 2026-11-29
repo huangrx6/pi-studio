@@ -182,6 +182,7 @@ export type SettingsOverlayProps = {
   onOpenGitChanges: () => void;
   onChooseWorkspace: () => void;
   onOpenBrowser: (url?: string) => void;
+  onOpenLogs?: () => void;
   workspaceRef: RefObject<string>;
   sessionId?: string;
   activeWorkspaceName?: string;
@@ -213,6 +214,7 @@ export function SettingsOverlay({
   onOpenGitChanges,
   onChooseWorkspace,
   onOpenBrowser,
+  onOpenLogs,
   workspaceRef,
   sessionId,
   activeWorkspaceName,
@@ -574,7 +576,7 @@ export function SettingsOverlay({
               />
             )}
             {tab === 'archives' && <ArchivedConversationsSettings {...archives} />}
-            {tab === 'storage' && <DeviceStorageSettings onOpenArchives={() => select('archives')} onOpenWorktrees={() => select('subagent-worktrees')} />}
+            {tab === 'storage' && <DeviceStorageSettings onOpenArchives={() => select('archives')} onOpenWorktrees={() => select('subagent-worktrees')} onOpenLogs={onOpenLogs} />}
             {data && tab === 'tools' && (
               <AgentToolsSettings
                 cwd={skills.workspace}

@@ -1,6 +1,7 @@
 import { ProviderQuotaPanel } from '../features/models/ProviderQuotaView';
 import { QUOTA_EXTENSION_ID } from '../types/provider-quota';
 import { useLayoutEffect, useRef, type ReactNode } from 'react';
+import { AlertCircle } from 'lucide-react';
 import { ExtensionStatusIcon } from '../features/extensions/ExtensionStatusIcon';
 import { ExtensionSlot } from '../features/extensions/ExtensionSlot';
 import { ExtensionSummaries, type ExtensionSummaryContext } from '../features/extensions/ExtensionSummaries';
@@ -22,11 +23,13 @@ type StatusBarProps = {
   panel?: ExtensionUiItem;
   workspace?: string;
   workspaces: ExtensionViewWorkspace[];
+  unreadErrorCount?: number;
+  onOpenLogs?: () => void;
   onOpenTemporaryChat: (options?: OpenTemporaryChatOptions) => void;
   onClose: () => void;
 };
 
-export function StudioStatusBar({ loading, gitControls, extensions, items, panel: current, workspace, workspaces, onOpenTemporaryChat, onClose }: StatusBarProps) {
+export function StudioStatusBar({ loading, gitControls, extensions, items, panel: current, workspace, workspaces, unreadErrorCount = 0, onOpenLogs, onOpenTemporaryChat, onClose }: StatusBarProps) {
   const { surface, rendered: panel, phase } = useStatusBarPopover(current);
   const returnFocus = useRef<HTMLElement | null>(null);
   const compactSize = useRef<ExtensionViewSize>();
@@ -74,6 +77,18 @@ export function StudioStatusBar({ loading, gitControls, extensions, items, panel
     <div className="studio-statusbar-controls" aria-busy={loading}>
       {gitControls}
       <ExtensionSummaries {...extensions} items={items} slot="status.chip" placement="statusbar" openPanelId={panelId} />
+      {unreadErrorCount > 0 && onOpenLogs && (
+        <button
+          type="button"
+          className="studio-log-badge"
+          aria-label={`查看应用日志（${unreadErrorCount} 条未读错误）`}
+          title={`有 ${unreadErrorCount} 条未读错误日志，点击查看`}
+          onClick={onOpenLogs}
+        >
+          <AlertCircle aria-hidden="true" />
+          <span>日志 {unreadErrorCount > 99 ? '99+' : unreadErrorCount}</span>
+        </button>
+      )}
       <RuntimeServicesStatus cwd={extensions.cwd} workspace={workspace} />
       <ToolPanelLauncher />
     </div>

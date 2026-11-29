@@ -56,6 +56,10 @@ const WorkbenchPane = lazy(async () => {
   const module = await preloadWorkbenchPane();
   return { default: module.WorkbenchPane };
 });
+const LogViewerModal = lazy(async () => {
+  const module = await import('./features/logs/LogViewerModal');
+  return { default: module.LogViewerModal };
+});
 const ComparisonFileDialog = lazy(() => import('./shell/right-panel/WorkspaceFiles').then(module => ({ default: module.ComparisonFileDialog })));
 
 /** Application composition root: foundation state, conversation runtime, then layout. */
@@ -180,6 +184,26 @@ export function App() {
     retryComposerSuggestions,
     queuedEditContext,
   } = foundation;
+  const [logsOpen, setLogsOpen] = useState(false);
+  const [unreadLogErrors, setUnreadLogErrors] = useState(0);
+  useEffect(() => {
+    let active = true;
+    window.piApi.logsStatus?.().then(
+      (status) => { if (active) setUnreadLogErrors(status.unreadErrorCount || 0); },
+      () => {},
+    );
+    const unsubscribeEvents = window.piApi.onLogsEvent?.((event) => {
+      if (active && event?.status) setUnreadLogErrors(event.status.unreadErrorCount || 0);
+    });
+    const unsubscribeOpen = window.piApi.onOpenLogs?.(() => {
+      if (active) setLogsOpen(true);
+    });
+    return () => {
+      active = false;
+      unsubscribeEvents?.();
+      unsubscribeOpen?.();
+    };
+  }, []);
   const { setOuterReady, setInnerSettled } = useLaunchScreen(
     foundation.initialStateSettled && foundation.composerPersistenceReady
       && (visiblePermission?.status === 'ready' || visiblePermission?.status === 'error'),
@@ -1147,6 +1171,7 @@ export function App() {
         onOpenGitChanges={() => openGit('changes')}
         onChooseWorkspace={chooseFile}
         onOpenBrowser={(url) => openBrowserTab(url || '')}
+        onOpenLogs={() => setLogsOpen(true)}
         sidebar={{ collapsed: sidebarCollapsed, setCollapsed: setSidebarCollapsed }}
         workspace={workspace}
         workspaces={workspaces}
@@ -1224,6 +1249,8 @@ export function App() {
         panel={conversationExtensions.statusPanels.find(item => item.id === statusPanelId)}
         workspace={workspace}
         workspaces={extensionWorkspaces}
+        unreadErrorCount={unreadLogErrors}
+        onOpenLogs={() => setLogsOpen(true)}
         onOpenTemporaryChat={options => { void runInWorkbench(() => openTemporaryChat(options)); }}
         onClose={closeStatusPanel}
       />
@@ -1300,6 +1327,12 @@ export function App() {
         shortcuts={{ open: shortcutsOpen, close: () => setShortcutsOpen(false) }}
         controller={settingsWorkspace.controller}
       />
+
+      {logsOpen && (
+        <Suspense fallback={null}>
+          <LogViewerModal open={logsOpen} onClose={() => setLogsOpen(false)} />
+        </Suspense>
+      )}
 
     </div>
     </ExtensionAppearanceContext.Provider>

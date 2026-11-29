@@ -32,6 +32,7 @@ const {
   resolveWindowBounds,
 } = require('./core/window-bounds.cjs');
 const { getStudioDatabase } = require('./core/studio-db.cjs');
+const { logsDirectory } = require('./core/studio-paths.cjs');
 const { themeBackground } = require('./theme.cjs');
 const { publishMenuBarEvent } = require('./services/menu-bar/events.cjs');
 const { isAllowedLocalHtmlUrl } = require('./services/local-html.cjs');
@@ -283,6 +284,26 @@ function installMenu({ onCheckForUpdates } = {}) {
     { label: '编辑', submenu: [{ role: 'undo' }, { role: 'redo' }, { type: 'separator' }, { role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { role: 'selectAll' }] },
     { label: '视图', submenu: [{ role: 'reload' }, { role: 'toggleDevTools' }, { type: 'separator' }, { role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' }, { type: 'separator' }, { role: 'togglefullscreen' }] },
     { label: '窗口', submenu: [{ role: 'minimize' }, { role: 'zoom' }, { type: 'separator' }, { label: '重置窗口位置', click: () => resetWindowBounds() }, { type: 'separator' }, { role: 'front' }] },
+    {
+      label: '帮助',
+      submenu: [
+        {
+          label: '查看应用日志…',
+          click: () => {
+            const win = showMainWindow();
+            win?.webContents.send('pi:open-logs');
+          },
+        },
+        {
+          label: '打开日志目录',
+          click: () => {
+            const dir = logsDirectory();
+            try { fs.mkdirSync(dir, { recursive: true, mode: 0o700 }); } catch { /* best effort */ }
+            void shell.openPath(dir);
+          },
+        },
+      ],
+    },
   ];
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
 }

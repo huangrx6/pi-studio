@@ -66,6 +66,23 @@
 }
 .studio-statusbar :is(.extension-summary-item[data-global-status], .runtime-status-trigger) > svg { width: var(--icon-sm); height: var(--icon-sm); }
 .studio-statusbar .runtime-status-trigger > span:last-child { min-inline-size: 2ch; text-align: center; }
+.studio-statusbar .studio-log-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  height: var(--icon-button-compact);
+  padding: 0 var(--space-2);
+  border: 1px solid var(--error-border);
+  border-radius: var(--radius-control);
+  background: var(--error-soft);
+  color: var(--error);
+  font-size: var(--text-caption);
+  font-weight: var(--weight-medium);
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+.studio-statusbar .studio-log-badge > svg { width: var(--icon-xs); height: var(--icon-xs); flex-shrink: 0; }
+.studio-statusbar .studio-log-badge:hover { border-color: var(--error); }
 .studio-statusbar .tools-window-entry {
   width: var(--icon-button-compact);
   height: var(--icon-button-compact);
