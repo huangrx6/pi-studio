@@ -92,7 +92,12 @@ function createPermissionsExtension(durable) {
             } catch (error) {
               // The tool was approved for this call. A failed convenience rule
               // must not turn the approved action into a denial.
-              console.warn('Unable to remember tool approval:', error);
+              try {
+                require('../../services/app-logger.cjs').getAppLogger().warn('permissions', 'permissions.approval_save_failed', 'Unable to remember tool approval', {
+                  ctx: { sessionId: String(sessionId ?? '') },
+                  err: error,
+                });
+              } catch { /* best effort */ }
             }
           }
           // Durable checkpoints hook arguments. Expansion belongs exclusively

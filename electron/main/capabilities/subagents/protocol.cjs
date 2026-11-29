@@ -234,7 +234,12 @@ function createProtocol(durable) {
               status: outcome === 'completed' ? 'finished' : 'failed',
               error: outcome === 'completed' ? '' : report,
             }).catch((error) => {
-              console.warn('Unable to settle managed worktree:', error);
+              try {
+                require('../../services/app-logger.cjs').getAppLogger().warn('subagents', 'subagents.worktree_settle_failed', 'Unable to settle managed worktree', {
+                  ctx: { worktreeId: String(worktreeId) },
+                  err: error,
+                });
+              } catch { /* best effort */ }
             });
           }
         }

@@ -370,16 +370,22 @@ async function publishRequestTrace(durable, request, api, context) {
         const pending = listener(trace);
         if (pending && typeof pending.then === 'function') {
           pending.catch((error) => {
-            console.warn('[pi-studio] request trace listener failed', error);
+            try {
+              require('../../services/app-logger.cjs').getAppLogger().warn('conversation', 'request_trace.listener_failed', 'Request trace listener failed', { err: error });
+            } catch { /* best effort */ }
           });
         }
       } catch (error) {
-        console.warn('[pi-studio] request trace listener failed', error);
+        try {
+          require('../../services/app-logger.cjs').getAppLogger().warn('conversation', 'request_trace.listener_failed', 'Request trace listener failed', { err: error });
+        } catch { /* best effort */ }
       }
     }
   } catch (error) {
     // Observability must never change the provider request.
-    console.warn('[pi-studio] request trace capture failed', error);
+    try {
+      require('../../services/app-logger.cjs').getAppLogger().warn('conversation', 'request_trace.capture_failed', 'Request trace capture failed', { err: error });
+    } catch { /* best effort */ }
   }
 }
 

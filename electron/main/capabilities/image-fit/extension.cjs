@@ -133,23 +133,26 @@ function createStudioImageFitExtension(durable, { codec, cache } = {}) {
             if (!result.changed) return undefined;
             for (const item of result.applied) {
               if (item.cached) continue;
-              console.warn(
-                '[pi-studio] 请求图片已适配',
-                JSON.stringify({
-                  reason: item.reason,
-                  from: item.from,
-                  to: item.to,
-                  width: item.width,
-                  height: item.height,
-                  fromBytes: item.fromBytes,
-                  slices: item.slices,
-                }),
-              );
+              try {
+                require('../../services/app-logger.cjs').getAppLogger().info('conversation', 'image_fit.adapted', 'Request image adapted for model limits', {
+                  meta: {
+                    reason: item.reason,
+                    from: item.from,
+                    to: item.to,
+                    width: item.width,
+                    height: item.height,
+                    fromBytes: item.fromBytes,
+                    slices: item.slices,
+                  },
+                });
+              } catch { /* best effort */ }
             }
             return { messages: result.messages };
           } catch (error) {
             // 图片适配失败时保持原请求，不因为它让整次对话发不出去。
-            console.warn('[pi-studio] image-fit hook failed', error);
+            try {
+              require('../../services/app-logger.cjs').getAppLogger().warn('conversation', 'image_fit.hook_failed', 'Image-fit hook failed; keeping original request', { err: error });
+            } catch { /* best effort */ }
             return undefined;
           }
         },

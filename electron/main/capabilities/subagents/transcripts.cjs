@@ -334,7 +334,12 @@ async function listSubagentChildren(parentId) {
     || Number(left.index) - Number(right.index)
   )).map((child, index) => ({ ...child, index }));
   await reconcileManagedWorktreesForChildren(sorted).catch((error) => {
-    console.warn('Unable to reconcile managed worktrees:', error);
+    try {
+      require('../../services/app-logger.cjs').getAppLogger().warn('subagents', 'subagents.worktree_reconcile_failed', 'Unable to reconcile managed worktrees', {
+        ctx: { sessionId: String(parentId ?? '') },
+        err: error,
+      });
+    } catch { /* best effort */ }
   });
   return sorted;
 }

@@ -153,14 +153,24 @@ async function finishForeground({ api, context, protocol, parentConversationId, 
     } catch (error) {
       // The owning Durable task remains the authoritative fallback in
       // the read-only child projection.
-      console.warn('Unable to persist subagent terminal status:', error);
+      try {
+        require('../../services/app-logger.cjs').getAppLogger().warn('subagents', 'subagents.terminal_status_save_failed', 'Unable to persist subagent terminal status', {
+          ctx: { sessionId: String(parentConversationId ?? ''), childId: String(childId?.name ?? '') },
+          err: error,
+        });
+      } catch { /* best effort */ }
     }
     if (worktreeId) {
       await completeManagedWorktree(worktreeId, {
         status: lastStatus === 'failed' ? 'failed' : 'finished',
         error: lastError || '',
       }).catch((error) => {
-        console.warn('Unable to settle managed worktree:', error);
+        try {
+          require('../../services/app-logger.cjs').getAppLogger().warn('subagents', 'subagents.worktree_settle_failed', 'Unable to settle managed worktree', {
+            ctx: { worktreeId: String(worktreeId) },
+            err: error,
+          });
+        } catch { /* best effort */ }
       });
     }
   }
@@ -325,7 +335,9 @@ function createSubagentChannelExtension(durable, piAi) {
               tasks: [durable.runEndTask(protocol.AnswerCapture, { answer: String(run.answer) })],
             };
           } catch (error) {
-            console.warn('[pi-studio] subagent answer capture hook failed', error);
+            try {
+              require('../../services/app-logger.cjs').getAppLogger().warn('subagents', 'subagents.answer_capture_failed', 'Subagent answer capture hook failed', { err: error });
+            } catch { /* best effort */ }
             return undefined;
           }
         },
