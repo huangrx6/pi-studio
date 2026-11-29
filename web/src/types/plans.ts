@@ -63,6 +63,8 @@ export type PlanInput = {
   misfirePolicy?: PlanMisfirePolicy;
   permissionPolicy?: PlanPermissionPolicy;
   modelRef?: string;
+  acknowledgeRisk?: boolean;
+  riskAckFingerprint?: string;
   retentionCount?: number;
   retentionDays?: number;
   retentionMaxMb?: number;
@@ -81,10 +83,15 @@ export type StudioPlan = {
   misfirePolicy: PlanMisfirePolicy;
   permissionPolicy: PlanPermissionPolicy;
   modelRef: string;
-  status: 'active' | 'paused' | 'completed';
+  status: 'active' | 'paused' | 'completed' | 'needs_confirmation';
   nextAt: number | null;
   consecutiveFailures: number;
   pauseReason: string;
+  riskAckFingerprint?: string;
+  riskAckAt?: number | null;
+  riskPolicyVersion?: number;
+  riskFingerprint?: string;
+  needsConfirmation?: boolean;
   retentionCount: number;
   retentionDays: number;
   retentionMaxMb: number;

@@ -4,6 +4,12 @@ const { randomUUID } = require('node:crypto');
 const { normalizeSchedule, occurrence, pastEndDate } = require('./plan-schedule.cjs');
 const { normalizePlanPermissionPolicy } = require('./plan-permission-policy.cjs');
 const {
+  RISK_POLICY_VERSION,
+  computePlanRiskFingerprint,
+  verifyPlanRiskAcknowledgment,
+} = require('./plan-risk-fingerprint.cjs');
+const { validatePlanReadRoots } = require('./plan-path-boundary.cjs');
+const {
   DEFAULT_RETENTION_COUNT,
   DEFAULT_RETENTION_DAYS,
   DEFAULT_RETENTION_MAX_MB,
@@ -88,8 +94,8 @@ function directoryExists(dir) {
   return Boolean(stat?.isDirectory());
 }
 
-function mapPlanRow(row) {
-  return {
+function mapPlanRow(row, options = {}) {
+  const mapped = {
     id: row.id,
     projectCwd: row.projectCwd ?? null,
     workspace: row.workspace || row.projectCwd || row.workdir || '',
@@ -106,11 +112,20 @@ function mapPlanRow(row) {
     nextAt: row.nextAt ?? null,
     consecutiveFailures: Number(row.consecutiveFailures) || 0,
     pauseReason: row.pauseReason || '',
+    riskAckFingerprint: row.riskAckFingerprint || '',
+    riskAckAt: row.riskAckAt ?? null,
+    riskPolicyVersion: Number(row.riskPolicyVersion) || 0,
     retentionCount: Number(row.retentionCount) || DEFAULT_RETENTION_COUNT,
     retentionDays: Number(row.retentionDays) || DEFAULT_RETENTION_DAYS,
     retentionMaxMb: Number(row.retentionMaxMb) || DEFAULT_RETENTION_MAX_MB,
     activeRunId: row.activeRunId ?? null,
     runStatus: row.runStatus ?? null,
+  };
+  const verification = verifyPlanRiskAcknowledgment(mapped, options);
+  return {
+    ...mapped,
+    riskFingerprint: verification.expectedFingerprint,
+    needsConfirmation: mapped.status === 'needs_confirmation' || verification.needsConfirmation,
   };
 }
 
@@ -148,10 +163,18 @@ class PlanStore {
     this.studio = studio;
     this.db = studio.db;
     this.storageRoot = options.storageRoot;
+    this.policyVersion = Number(options.policyVersion) || RISK_POLICY_VERSION;
   }
 
   storageOptions() {
     return this.storageRoot ? { root: this.storageRoot } : undefined;
+  }
+
+  riskOptions() {
+    return {
+      policyVersion: this.policyVersion,
+      storageOptions: this.storageOptions(),
+    };
   }
 
   plan(id) {
@@ -221,15 +244,22 @@ class PlanStore {
       const normalizedReadRoots = input.readRoots !== undefined
         ? normalizeReadRoots(input.readRoots)
         : parseJson(existing?.read_roots, []);
+      const readRootsCheck = validatePlanReadRoots(normalizedReadRoots, {
+        storageOptions: this.storageOptions(),
+      });
+      if (!readRootsCheck.ok) {
+        throw new Error(readRootsCheck.error);
+      }
       const readRoots = JSON.stringify(normalizedReadRoots);
       const finalMisfire = misfirePolicy ?? existing?.misfire_policy ?? 'coalesce';
       const rawPermissionPolicy = input.permissionPolicy !== undefined
         ? input.permissionPolicy
         : parseJson(existing?.permission_policy, { mode: 'safe' });
-      const permissionPolicy = JSON.stringify(normalizePermissionPolicy(rawPermissionPolicy, {
+      const normalizedPolicyObject = normalizePermissionPolicy(rawPermissionPolicy, {
         readRoots: normalizedReadRoots,
         storageOptions: this.storageOptions(),
-      }));
+      });
+      const permissionPolicy = JSON.stringify(normalizedPolicyObject);
       const modelRef = input.modelRef !== undefined
         ? (typeof input.modelRef === 'string' ? input.modelRef.trim().slice(0, 200) : '')
         : (existing?.model_ref || '');
@@ -252,11 +282,46 @@ class PlanStore {
         102_400,
       );
 
+      const riskInfo = computePlanRiskFingerprint({
+        projectCwd,
+        workdir,
+        outputDir,
+        readRoots: normalizedReadRoots,
+        prompt,
+        modelRef,
+        permissionPolicy: normalizedPolicyObject,
+      }, this.riskOptions());
+
+      let riskAckFingerprint = existing?.risk_ack_fingerprint || '';
+      let riskAckAt = existing?.risk_ack_at ?? null;
+      let riskPolicyVersion = Number(existing?.risk_policy_version) || 0;
+      const explicitAckMatches = input.acknowledgeRisk === true
+        || (typeof input.riskAckFingerprint === 'string' && input.riskAckFingerprint.trim() === riskInfo.fingerprint);
+      if (explicitAckMatches) {
+        riskAckFingerprint = riskInfo.fingerprint;
+        riskAckAt = now;
+        riskPolicyVersion = riskInfo.policyVersion;
+      }
+
+      const riskMismatch = riskInfo.requiresConfirmation
+        && (riskAckFingerprint !== riskInfo.fingerprint || riskPolicyVersion !== riskInfo.policyVersion);
+
       const changed = !existing || existing.schedule !== schedule;
-      const next = changed ? futureTime(rule, now) : existing.next_at;
-      const status = existing?.status === 'paused' ? 'paused' : changed ? 'active' : existing.status;
+      const next = changed || existing?.status === 'needs_confirmation' ? futureTime(rule, now) : existing.next_at;
+      let status;
+      if (riskMismatch) {
+        status = 'needs_confirmation';
+      } else if (existing?.status === 'paused') {
+        status = 'paused';
+      } else if (existing?.status === 'needs_confirmation' || changed) {
+        status = 'active';
+      } else {
+        status = existing.status;
+      }
       const workdirChanged = Boolean(existing && existing.workdir !== workdir);
-      const pauseReason = workdirChanged ? '' : (existing?.pause_reason || '');
+      const pauseReason = riskMismatch
+        ? '计划风险指纹未确认或已变更，请重新确认风险后启用定时执行'
+        : (workdirChanged || existing?.status === 'needs_confirmation' ? '' : (existing?.pause_reason || ''));
       const workspaceDisplay = projectCwd || workdir;
 
       this.db.prepare(`
@@ -264,8 +329,9 @@ class PlanStore {
           id, project_cwd, workspace, workdir, output_dir, read_roots,
           name, prompt, schedule, misfire_policy, permission_policy, model_ref,
           status, next_at, consecutive_failures, pause_reason,
+          risk_ack_fingerprint, risk_ack_at, risk_policy_version,
           retention_count, retention_days, retention_max_mb
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(id) DO UPDATE SET
           project_cwd=excluded.project_cwd,
           workspace=excluded.workspace,
@@ -281,6 +347,9 @@ class PlanStore {
           status=excluded.status,
           next_at=excluded.next_at,
           pause_reason=excluded.pause_reason,
+          risk_ack_fingerprint=excluded.risk_ack_fingerprint,
+          risk_ack_at=excluded.risk_ack_at,
+          risk_policy_version=excluded.risk_policy_version,
           retention_count=excluded.retention_count,
           retention_days=excluded.retention_days,
           retention_max_mb=excluded.retention_max_mb
@@ -301,10 +370,20 @@ class PlanStore {
         status === 'active' ? next : null,
         existing?.consecutive_failures ?? 0,
         pauseReason,
+        riskAckFingerprint,
+        riskAckAt,
+        riskPolicyVersion,
         retentionCount,
         retentionDays,
         retentionMaxMb,
       );
+      if (riskMismatch) {
+        this.db.prepare(`
+          UPDATE plan_runs
+          SET status='cancelled', finished_at=?, detail='计划风险指纹变更，已进入待风险确认状态'
+          WHERE plan_id=? AND status='queued' AND trigger='scheduled'
+        `).run(now, id);
+      }
       return id;
     });
   }
@@ -314,6 +393,10 @@ class PlanStore {
       const plan = this.plan(id);
       if ((paused && plan.status === 'paused') || (!paused && plan.status === 'active')) return;
       if (!paused) {
+        const verification = verifyPlanRiskAcknowledgment(plan, this.riskOptions());
+        if (verification.needsConfirmation) {
+          throw new Error(verification.reason || '计划风险指纹未确认或已变更，请先确认风险后再恢复');
+        }
         const workdir = plan.workdir || plan.workspace;
         if (workdir && !isManagedPlanPath(workdir, this.storageOptions()) && !directoryExists(workdir)) {
           throw new Error('工作目录不存在，请先重新指定工作目录');
@@ -334,6 +417,56 @@ class PlanStore {
           WHERE plan_id=? AND status='queued' AND trigger='scheduled'
         `).run(now, id);
       }
+    });
+  }
+
+  confirmRisk(id, expectedFingerprint, now = Date.now()) {
+    return this.studio.transaction(() => {
+      const plan = this.plan(id);
+      const riskInfo = computePlanRiskFingerprint(plan, this.riskOptions());
+      if (expectedFingerprint && String(expectedFingerprint).trim() !== riskInfo.fingerprint) {
+        throw new Error('风险确认指纹已过期，请刷新计划配置后重新确认');
+      }
+      const shouldActivate = plan.status === 'needs_confirmation';
+      const next = shouldActivate ? futureTime(JSON.parse(plan.schedule), now) : plan.next_at;
+      const nextStatus = shouldActivate ? 'active' : plan.status;
+      this.db.prepare(`
+        UPDATE plans
+        SET risk_ack_fingerprint=?, risk_ack_at=?, risk_policy_version=?,
+            status=?, next_at=?, pause_reason=CASE WHEN ? = 1 THEN '' ELSE pause_reason END
+        WHERE id=?
+      `).run(
+        riskInfo.fingerprint,
+        now,
+        riskInfo.policyVersion,
+        nextStatus,
+        nextStatus === 'active' ? next : null,
+        shouldActivate ? 1 : 0,
+        id,
+      );
+      return {
+        id,
+        fingerprint: riskInfo.fingerprint,
+        policyVersion: riskInfo.policyVersion,
+        status: nextStatus,
+      };
+    });
+  }
+
+  markNeedsConfirmation(id, reason, now = Date.now()) {
+    this.studio.transaction(() => {
+      const plan = this.db.prepare('SELECT id FROM plans WHERE id = ?').get(id);
+      if (!plan) return;
+      const msg = String(reason || '计划风险指纹失配，请重新确认风险后再启用定时执行');
+      this.db.prepare(`
+        UPDATE plans SET status='needs_confirmation', next_at=NULL, pause_reason=?
+        WHERE id=?
+      `).run(msg, id);
+      this.db.prepare(`
+        UPDATE plan_runs
+        SET status='cancelled', finished_at=?, detail=?
+        WHERE plan_id=? AND status='queued' AND trigger='scheduled'
+      `).run(now, msg, id);
     });
   }
 
@@ -376,6 +509,15 @@ class PlanStore {
       parseJson(plan.permission_policy, { mode: 'safe' }),
       { readRoots: parsedReadRoots, storageOptions: this.storageOptions() },
     );
+    const riskInfo = computePlanRiskFingerprint({
+      projectCwd,
+      workdir,
+      outputDir,
+      readRoots: parsedReadRoots,
+      prompt: plan.prompt,
+      modelRef: plan.model_ref || '',
+      permissionPolicy: normalizedPolicy,
+    }, this.riskOptions());
     const configSnapshot = JSON.stringify({
       projectCwd,
       workdir,
@@ -385,6 +527,8 @@ class PlanStore {
       schedule: parseJson(plan.schedule, null),
       misfirePolicy: plan.misfire_policy || 'coalesce',
       permissionPolicy: normalizedPolicy,
+      riskFingerprint: riskInfo.fingerprint,
+      riskPolicyVersion: riskInfo.policyVersion,
     });
     this.db.prepare(`
       INSERT INTO plan_runs(
@@ -427,6 +571,14 @@ class PlanStore {
     if (!due.length) return false;
     this.studio.transaction(() => {
       for (const plan of due) {
+        const verification = verifyPlanRiskAcknowledgment(plan, this.riskOptions());
+        if (verification.needsConfirmation) {
+          this.db.prepare(`
+            UPDATE plans SET status='needs_confirmation', next_at=NULL, pause_reason=?
+            WHERE id=?
+          `).run(verification.reason, plan.id);
+          continue;
+        }
         const rule = JSON.parse(plan.schedule);
         const next = occurrence(rule, now, { anchor: plan.next_at });
         if (!this.activeRun(plan.id) && !pastEndDate(rule, now)) {
@@ -533,16 +685,19 @@ class PlanStore {
   }
 
   listPlans() {
+    const riskOpts = this.riskOptions();
     return this.db.prepare(`
       SELECT p.id, p.project_cwd AS projectCwd, p.workspace, p.workdir, p.output_dir AS outputDir,
         p.read_roots AS readRoots, p.name, p.prompt, p.schedule,
         p.misfire_policy AS misfirePolicy, p.permission_policy AS permissionPolicy, p.model_ref AS modelRef,
         p.status, p.next_at AS nextAt, p.consecutive_failures AS consecutiveFailures, p.pause_reason AS pauseReason,
+        p.risk_ack_fingerprint AS riskAckFingerprint, p.risk_ack_at AS riskAckAt,
+        p.risk_policy_version AS riskPolicyVersion,
         p.retention_count AS retentionCount, p.retention_days AS retentionDays, p.retention_max_mb AS retentionMaxMb,
         r.id AS activeRunId, r.status AS runStatus
       FROM plans p LEFT JOIN plan_runs r ON r.plan_id=p.id AND r.status IN ('queued','running')
       ORDER BY p.next_at IS NULL, p.next_at, p.name, p.id
-    `).all().map(mapPlanRow);
+    `).all().map((row) => mapPlanRow(row, riskOpts));
   }
 
   week(boundaries, now) {

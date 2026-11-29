@@ -11,6 +11,7 @@ const {
   MANUAL_PLAN_CONFIRM_TIMEOUT_MS,
   evaluateUnattendedScheduledGuard,
 } = require('../../core/unattended-plan-guard.cjs');
+const { validatePlanToolPathCall } = require('../../core/plan-path-boundary.cjs');
 const { requestPolicyConfirmation } = require('../../services/confirmations.cjs');
 const {
   redactToolSecrets,
@@ -184,6 +185,13 @@ function createPermissionsExtension(durable, { getDatabase = getStudioDatabase }
             });
             if (guarded) {
               return blockAndAudit(guarded.block);
+            }
+            const pathBlocked = validatePlanToolPathCall(evaluatedCall, {
+              configSnapshot: frozenSnapshot,
+              effectiveOutputDir,
+            });
+            if (pathBlocked) {
+              return blockAndAudit(pathBlocked.block);
             }
           }
           if (evaluation.decision !== 'allow') {

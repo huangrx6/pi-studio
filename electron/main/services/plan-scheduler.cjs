@@ -4,6 +4,7 @@ const {
   isPlanRunLockedForReview,
   reconcileInterruptedPlanRuns,
 } = require('../core/plan-action-audit.cjs');
+const { verifyPlanRiskAcknowledgment } = require('../core/plan-risk-fingerprint.cjs');
 const {
   isManagedPlanPath,
   prunePlanRunDirectories,
@@ -80,6 +81,31 @@ class PlanScheduler {
   launch(run) {
     const workdir = run.workdir || run.workspace;
     const storageOptions = typeof this.store.storageOptions === 'function' ? this.store.storageOptions() : undefined;
+    if (run.trigger === 'scheduled' && run.plan_id && this.store?.db) {
+      const plan = this.store.db.prepare('SELECT * FROM plans WHERE id = ?').get(run.plan_id);
+      if (plan) {
+        const riskOptions = typeof this.store.riskOptions === 'function'
+          ? this.store.riskOptions()
+          : { storageOptions };
+        const verification = verifyPlanRiskAcknowledgment(plan, riskOptions);
+        if (verification.needsConfirmation) {
+          if (typeof this.store.markNeedsConfirmation === 'function') {
+            this.store.markNeedsConfirmation(run.plan_id, verification.reason, this.now());
+          }
+          this.store.finish(run.id, 'cancelled', verification.reason, this.now());
+          this.notifyUser({
+            kind: 'plan_needs_confirmation',
+            planId: run.plan_id,
+            planName: run.name,
+            title: `计划「${run.name}」需要重新确认风险`,
+            body: verification.reason,
+          });
+          this.notify();
+          this.tick();
+          return;
+        }
+      }
+    }
     if (workdir && !isManagedPlanPath(workdir, storageOptions)) {
       const stat = fs.statSync(workdir, { throwIfNoEntry: false });
       if (!stat?.isDirectory()) {

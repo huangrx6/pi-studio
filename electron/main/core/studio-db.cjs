@@ -32,7 +32,7 @@ const { activeProjectIds, addDailyUsage, listUsageProjects, migrateUsageProjects
 const DATABASE_NAME = 'pi-studio.sqlite';
 const { migrateWorktreeLayouts } = require('./worktree-layout-migration.cjs');
 const { migrateInstalledPluginPanels } = require('./installed-plugin-panels.cjs');
-const SCHEMA_VERSION = 36;
+const SCHEMA_VERSION = 37;
 const USAGE_REQUEST_LEDGER_LIMIT = 8_192;
 const USAGE_REQUEST_PRUNE_BATCH = 256;
 const METRIC_REQUEST_HISTORY_LIMIT = 8;
@@ -430,7 +430,7 @@ class StudioDatabase {
       ? currentVersion
       : Number(this.db.prepare('PRAGMA user_version').get().user_version) || 0;
     if (current >= SCHEMA_VERSION) return;
-    const needsTableRebuild = current > 0 && current < 36;
+    const needsTableRebuild = current > 0 && current < 37;
     if (needsTableRebuild) this.db.exec('PRAGMA foreign_keys = OFF');
     try {
       this.transaction(() => {
@@ -475,10 +475,13 @@ class StudioDatabase {
           misfire_policy TEXT NOT NULL DEFAULT 'coalesce' CHECK(misfire_policy IN ('coalesce', 'skip')),
           permission_policy TEXT NOT NULL DEFAULT '{}',
           model_ref TEXT NOT NULL DEFAULT '',
-          status TEXT NOT NULL CHECK(status IN ('active', 'paused', 'completed')),
+          status TEXT NOT NULL CHECK(status IN ('active', 'paused', 'completed', 'needs_confirmation')),
           next_at INTEGER,
           consecutive_failures INTEGER NOT NULL DEFAULT 0,
           pause_reason TEXT NOT NULL DEFAULT '',
+          risk_ack_fingerprint TEXT NOT NULL DEFAULT '',
+          risk_ack_at INTEGER,
+          risk_policy_version INTEGER NOT NULL DEFAULT 0,
           retention_count INTEGER NOT NULL DEFAULT 30,
           retention_days INTEGER NOT NULL DEFAULT 90,
           retention_max_mb INTEGER NOT NULL DEFAULT 512
@@ -1299,6 +1302,64 @@ class StudioDatabase {
           this.db.exec('ALTER TABLE plan_run_actions ADD COLUMN settlement_interrupted INTEGER NOT NULL DEFAULT 0');
         }
         this.db.exec('CREATE INDEX IF NOT EXISTS plan_run_actions_call_idx ON plan_run_actions(run_id, tool_call_id)');
+      }
+      if (current < 37) {
+        const planCols = new Set(
+          this.db.prepare('PRAGMA table_info(plans)').all().map((row) => row.name),
+        );
+        if (!planCols.has('risk_ack_fingerprint')) {
+          const oldPlansCount = Number(this.db.prepare('SELECT COUNT(*) AS count FROM plans').get().count);
+          this.db.exec(`
+            CREATE TABLE plans_v37 (
+              id TEXT PRIMARY KEY,
+              project_cwd TEXT REFERENCES workspaces(cwd) ON DELETE SET NULL,
+              workspace TEXT NOT NULL DEFAULT '',
+              workdir TEXT NOT NULL DEFAULT '',
+              output_dir TEXT NOT NULL DEFAULT '',
+              read_roots TEXT NOT NULL DEFAULT '[]',
+              name TEXT NOT NULL,
+              prompt TEXT NOT NULL,
+              schedule TEXT NOT NULL,
+              misfire_policy TEXT NOT NULL DEFAULT 'coalesce' CHECK(misfire_policy IN ('coalesce', 'skip')),
+              permission_policy TEXT NOT NULL DEFAULT '{}',
+              model_ref TEXT NOT NULL DEFAULT '',
+              status TEXT NOT NULL CHECK(status IN ('active', 'paused', 'completed', 'needs_confirmation')),
+              next_at INTEGER,
+              consecutive_failures INTEGER NOT NULL DEFAULT 0,
+              pause_reason TEXT NOT NULL DEFAULT '',
+              risk_ack_fingerprint TEXT NOT NULL DEFAULT '',
+              risk_ack_at INTEGER,
+              risk_policy_version INTEGER NOT NULL DEFAULT 0,
+              retention_count INTEGER NOT NULL DEFAULT 30,
+              retention_days INTEGER NOT NULL DEFAULT 90,
+              retention_max_mb INTEGER NOT NULL DEFAULT 512
+            );
+            INSERT INTO plans_v37 (
+              id, project_cwd, workspace, workdir, output_dir, read_roots,
+              name, prompt, schedule, misfire_policy, permission_policy, model_ref,
+              status, next_at, consecutive_failures, pause_reason,
+              risk_ack_fingerprint, risk_ack_at, risk_policy_version,
+              retention_count, retention_days, retention_max_mb
+            )
+            SELECT
+              id, project_cwd, workspace, workdir, output_dir, read_roots,
+              name, prompt, schedule, misfire_policy, permission_policy, model_ref,
+              status, next_at, consecutive_failures, pause_reason,
+              '', NULL, 0,
+              retention_count, retention_days, retention_max_mb
+            FROM plans;
+          `);
+          const newPlansCount = Number(this.db.prepare('SELECT COUNT(*) AS count FROM plans_v37').get().count);
+          if (newPlansCount !== oldPlansCount) {
+            throw new Error(`计划表 v37 迁移行数不一致：plans ${oldPlansCount}->${newPlansCount}`);
+          }
+          this.db.exec(`
+            DROP TABLE plans;
+            ALTER TABLE plans_v37 RENAME TO plans;
+            CREATE INDEX IF NOT EXISTS plans_due_idx ON plans(next_at) WHERE status = 'active';
+            CREATE INDEX IF NOT EXISTS plans_project_idx ON plans(project_cwd);
+          `);
+        }
       }
       this.db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`);
       });
