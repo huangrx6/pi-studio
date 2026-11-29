@@ -339,11 +339,18 @@ function managedWorktreeRow(row) {
   };
 }
 
+function logDbWarn(event, msg, error) {
+  try {
+    const { getAppLogger } = require('../services/app-logger.cjs');
+    getAppLogger().warn('app', event, msg, { err: error });
+  } catch { /* avoid recursive startup errors if logger is unavailable */ }
+}
+
 class StudioDatabase {
   constructor(filename) {
     fs.mkdirSync(path.dirname(filename), { recursive: true });
     try { organizeDatabaseBackups(filename); }
-    catch (error) { console.warn('[pi-studio] 旧备份归档未完成', error.message); }
+    catch (error) { logDbWarn('db.backup_archive_failed', 'Failed to archive legacy database backups', error); }
     this.filename = filename;
     this.usageLedgerWrites = 0;
     const isFreshDatabase = (() => {
@@ -376,9 +383,9 @@ class StudioDatabase {
       throw error;
     }
     try { pruneDatabaseBackups(filename); }
-    catch (error) { console.warn('[pi-studio] 过期迁移备份清理未完成', error.message); }
+    catch (error) { logDbWarn('db.backup_prune_failed', 'Failed to prune expired migration backups', error); }
     try { this.reclaimIdleDatabaseSpace(); }
-    catch (error) { console.warn('[pi-studio] 数据库空闲页回收未完成', error.message); }
+    catch (error) { logDbWarn('db.vacuum_failed', 'Failed to reclaim idle SQLite pages', error); }
   }
 
   backupBeforeMigration(current) {

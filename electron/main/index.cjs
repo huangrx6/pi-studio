@@ -136,6 +136,11 @@ if (primaryInstance) {
       shutdownMenuBar();
       shutdownUpdater();
     },
+    report: (message, error) => {
+      try {
+        getAppLogger().error('app', 'lifecycle.shutdown_error', String(message || 'Shutdown step failed'), { err: error });
+      } catch { /* best effort */ }
+    },
     steps: [
       [{ label: 'scheduled plans', run: stopPlanScheduler, timeoutMs: 8_000 }],
       [
@@ -200,6 +205,11 @@ if (primaryInstance) {
   });
 
   startupGate = createStartupGate({
+    report: (message, error) => {
+      try {
+        getAppLogger().error('app', 'lifecycle.startup_error', String(message || 'Startup gate error'), { err: error });
+      } catch { /* best effort */ }
+    },
     initialize: async () => {
       await app.whenReady();
       if (app.isQuitting) return;
@@ -234,17 +244,19 @@ if (primaryInstance) {
       try {
         const cleanup = cleanupOrphanedAttachmentDirectories(getStudioDatabase().attachmentSessionIds());
         if (cleanup.failed > 0) {
-          console.warn(`[pi-studio] ${cleanup.failed} orphaned attachment directories could not be cleaned`);
+          getAppLogger().warn('app', 'startup.attachment_cleanup_partial', 'Some orphaned attachment directories could not be cleaned', {
+            meta: { failedCount: cleanup.failed },
+          });
         }
       } catch (error) {
         // Attachment cleanup is best effort and must not make saved chat data
         // or an otherwise healthy startup unavailable.
-        console.warn('[pi-studio] attachment cleanup skipped', error);
+        getAppLogger().warn('app', 'startup.attachment_cleanup_skipped', 'Attachment cleanup skipped', { err: error });
       }
       try {
         flushConversationFileCleanup(getStudioDatabase());
       } catch (error) {
-        console.warn('[pi-studio] 会话文件清理将在下次启动时重试', error.code || error.name);
+        getAppLogger().warn('conversation', 'startup.file_cleanup_deferred', 'Conversation file cleanup deferred until next startup', { err: error });
       }
       await initializeDurableRuntime();
       if (!app.isQuitting) startPlanScheduler(require('electron').powerMonitor);
@@ -260,7 +272,10 @@ if (primaryInstance) {
     },
     failed: (error) => {
       const detail = error instanceof Error ? error.message : String(error);
-      console.error('[pi-studio] startup failed', error);
+      try {
+        getAppLogger().fatal('app', 'startup.failed', 'Application startup failed', { err: error });
+        getAppLogger().flushSync();
+      } catch { /* best effort */ }
       try {
         dialog.showErrorBox(
           'Pi Studio 无法启动',
