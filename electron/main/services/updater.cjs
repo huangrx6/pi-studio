@@ -174,9 +174,24 @@ function initializeUpdater() {
   autoUpdater.allowDowngrade = false;
   autoUpdater.fullChangelog = true;
   autoUpdater.logger = {
-    info: (message) => console.info('[updater]', message),
-    warn: (message) => console.warn('[updater]', message),
-    error: (message) => console.error('[updater]', message),
+    info: (message) => {
+      try { require('./app-logger.cjs').getAppLogger().info('updater', 'updater.info', String(message ?? '')); }
+      catch { /* best effort */ }
+    },
+    warn: (message) => {
+      try { require('./app-logger.cjs').getAppLogger().warn('updater', 'updater.warn', String(message ?? '')); }
+      catch { /* best effort */ }
+    },
+    error: (message) => {
+      try {
+        const logger = require('./app-logger.cjs').getAppLogger();
+        if (message instanceof Error) {
+          logger.error('updater', 'updater.error', 'Updater error', { err: message });
+        } else {
+          logger.error('updater', 'updater.error', String(message ?? 'Updater error'));
+        }
+      } catch { /* best effort */ }
+    },
   };
 
   attachBuildAwareUpdateCheck(autoUpdater, {

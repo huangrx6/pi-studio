@@ -48,7 +48,11 @@ async function archiveNextEntry(studio, root = studioDataDirectory()) {
 function startAssetArchive(studio) {
   let prepared = false;
   try { prepareAssetArchive(studio); prepared = true; }
-  catch (error) { console.warn('[pi-studio] 附件归档初始化将重试', error.code || error.name); }
+  catch (error) {
+    try {
+      require('./app-logger.cjs').getAppLogger().warn('conversation', 'conversation.asset_archive_init_failed', 'Asset archive initialization failed; will retry', { err: error });
+    } catch { /* best effort */ }
+  }
   let timer;
   let running;
   let stopped = false;
@@ -76,7 +80,9 @@ function startAssetArchive(studio) {
       schedule(16);
     } catch (error) {
       if (Date.now() - lastWarning > 60_000) {
-        console.warn('[pi-studio] 会话附件归档将重试', error.code || error.name);
+        try {
+          require('./app-logger.cjs').getAppLogger().warn('conversation', 'conversation.asset_archive_retry', 'Conversation asset archiving failed; will retry', { err: error });
+        } catch { /* best effort */ }
         lastWarning = Date.now();
       }
       schedule(1200);

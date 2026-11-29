@@ -814,7 +814,13 @@ async function loadRuntimeExtension(row, cwd, options = {}) {
           action.label,
         );
       } catch (error) {
-        console.warn(`Extension cleanup failed (${action.label}):`, error);
+        try {
+          require('./app-logger.cjs').getAppLogger().warn('plugins', 'extension.cleanup_failed', 'Extension cleanup action failed', {
+            ctx: { extensionId: String(row?.id ?? '') },
+            meta: { label: String(action?.label ?? '') },
+            err: error,
+          });
+        } catch { /* best effort */ }
       }
     }
   });

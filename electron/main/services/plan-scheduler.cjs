@@ -43,7 +43,9 @@ class PlanScheduler {
       const next = Math.min(this.store.nextAlarm() ?? Infinity, deadline);
       if (Number.isFinite(next)) this.arm(next - this.now());
     } catch (error) {
-      console.error('[pi-studio] 无法读取计划调度状态', error);
+      try {
+        require('./app-logger.cjs').getAppLogger().error('plans', 'plans.scheduler_state_read_failed', 'Unable to read plan scheduler state', { err: error });
+      } catch { /* best effort */ }
       this.arm(30000);
     }
   }
@@ -78,7 +80,12 @@ class PlanScheduler {
       this.active = null;
       this.clearTimer(this.alarm);
       this.alarm = null;
-      console.error('[pi-studio] 无法保存计划运行结果', error);
+      try {
+        require('./app-logger.cjs').getAppLogger().error('plans', 'plans.run_result_save_failed', 'Unable to save plan run result', {
+          ctx: { planId: String(run?.plan_id ?? ''), runId: String(run?.id ?? '') },
+          err: error,
+        });
+      } catch { /* best effort */ }
       if (this.started) this.arm(30000);
     });
     this.notify();

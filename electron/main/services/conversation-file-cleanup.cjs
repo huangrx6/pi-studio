@@ -111,7 +111,9 @@ function flushConversationFileCleanup(studio, ids = null, root = studioDataDirec
       done.run(id);
     } catch (error) {
       pendingFileCleanups += 1;
-      console.warn('[pi-studio] 会话文件将在下次启动时重试清理', error.code || error.name);
+      try {
+        require('./app-logger.cjs').getAppLogger().warn('conversation', 'conversation.file_cleanup_deferred', 'Conversation file cleanup failed; will retry on next startup', { err: error });
+      } catch { /* best effort */ }
     }
   }
   return { attachmentsRemoved, pendingFileCleanups };

@@ -107,7 +107,14 @@ function discardTurn(requestId) {
   if (!snap) return;
   snapshots.delete(requestId);
   try { fs.rmSync(snap.dir, { recursive: true, force: true }); }
-  catch (error) { console.warn('[pi-studio] 无法清理回合临时快照', error.code || error.name); }
+  catch (error) {
+    try {
+      require('./app-logger.cjs').getAppLogger().warn('conversation', 'conversation.turn_diff_cleanup_failed', 'Unable to clean temporary turn snapshot', {
+        ctx: { requestId: String(requestId ?? '') },
+        err: error,
+      });
+    } catch { /* best effort */ }
+  }
 }
 
 /**

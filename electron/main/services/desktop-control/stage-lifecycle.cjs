@@ -39,10 +39,21 @@ function createDesktopStageLifecycle({ release, onClose }) {
         } catch {
           // An acknowledgement can be lost. Restoring a window is idempotent.
           try { result = await release(options); }
-          catch (error) { console.warn('[pi-studio] 后台窗口恢复失败', windowId, error.code || error.message); }
+          catch (error) {
+            try {
+              require('../app-logger.cjs').getAppLogger().warn('desktop-control', 'desktop_control.window_restore_failed', 'Failed to restore background window', {
+                meta: { windowId },
+                err: error,
+              });
+            } catch { /* best effort */ }
+          }
         }
         if (result?.reason === 'window_geometry_changed') {
-          console.warn('[pi-studio] 后台窗口结束时的位置或尺寸有变化', windowId, result.originalBounds, result.windowBounds);
+          try {
+            require('../app-logger.cjs').getAppLogger().warn('desktop-control', 'desktop_control.window_geometry_changed', 'Background window geometry changed on restore', {
+              meta: { windowId },
+            });
+          } catch { /* best effort */ }
         }
       }
     });
