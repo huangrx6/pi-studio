@@ -60,12 +60,14 @@ const {
   migrateStudioLayout,
   pruneEmptyManagedDirectories,
 } = require('./core/user-data.cjs');
-const { STUDIO_DATA_DIRECTORY } = require('./core/studio-paths.cjs');
-const studioData = path.join(os.homedir(), STUDIO_DATA_DIRECTORY);
+const { studioDataDirectory } = require('./core/studio-paths.cjs');
+const studioData = studioDataDirectory();
 if (process.env.PI_STUDIO_USER_DATA) {
   const override = path.resolve(process.env.PI_STUDIO_USER_DATA);
   fs.mkdirSync(override, { recursive: true });
   app.setPath('userData', override);
+} else if (process.env.PI_STUDIO_DEV === '1') {
+  fs.mkdirSync(studioData, { recursive: true });
 } else {
   try {
     // 首次升级：把旧 userData 里的 Studio 条目复制过来（旧目录保留）。

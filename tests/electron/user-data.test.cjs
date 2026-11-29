@@ -11,7 +11,11 @@ const {
   migrateStudioLayout,
   pruneEmptyManagedDirectories,
 } = require('../../electron/main/core/user-data.cjs');
-const { STUDIO_DATA_DIRECTORY, studioDataDirectory } = require('../../electron/main/core/studio-paths.cjs');
+const {
+  STUDIO_DATA_DIRECTORY,
+  STUDIO_DEV_DATA_DIRECTORY,
+  studioDataDirectory,
+} = require('../../electron/main/core/studio-paths.cjs');
 
 function sandbox() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'pi-studio-data-'));
@@ -35,14 +39,23 @@ function seedLegacy(legacy) {
   fs.writeFileSync(path.join(legacy, 'SingletonLock'), 'lock');
 }
 
-test('默认数据目录是家目录下的 .pi-studio，环境变量优先', () => {
-  const saved = process.env.PI_STUDIO_USER_DATA;
-  delete process.env.PI_STUDIO_USER_DATA;
-  assert.equal(studioDataDirectory(), path.join(os.homedir(), STUDIO_DATA_DIRECTORY));
-  process.env.PI_STUDIO_USER_DATA = '/tmp/qa-profile';
-  assert.equal(studioDataDirectory(), '/tmp/qa-profile');
-  if (saved === undefined) delete process.env.PI_STUDIO_USER_DATA;
-  else process.env.PI_STUDIO_USER_DATA = saved;
+test('默认数据目录是家目录下的 .pi-studio，开发模式隔离到 .pi-studio-dev，环境变量优先', () => {
+  const savedUserData = process.env.PI_STUDIO_USER_DATA;
+  const savedDev = process.env.PI_STUDIO_DEV;
+  try {
+    delete process.env.PI_STUDIO_USER_DATA;
+    delete process.env.PI_STUDIO_DEV;
+    assert.equal(studioDataDirectory(), path.join(os.homedir(), STUDIO_DATA_DIRECTORY));
+    process.env.PI_STUDIO_DEV = '1';
+    assert.equal(studioDataDirectory(), path.join(os.homedir(), STUDIO_DEV_DATA_DIRECTORY));
+    process.env.PI_STUDIO_USER_DATA = '/tmp/qa-profile';
+    assert.equal(studioDataDirectory(), '/tmp/qa-profile');
+  } finally {
+    if (savedUserData === undefined) delete process.env.PI_STUDIO_USER_DATA;
+    else process.env.PI_STUDIO_USER_DATA = savedUserData;
+    if (savedDev === undefined) delete process.env.PI_STUDIO_DEV;
+    else process.env.PI_STUDIO_DEV = savedDev;
+  }
 });
 
 test('只搬 Studio 自己的条目，Chromium 文件留在原处', () => {

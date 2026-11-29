@@ -1,0 +1,77 @@
+# 应用日志与清理架构
+
+Pi Studio 的应用日志由主进程统一采集、脱敏、落盘与清理，数据存储在 Studio 托管目录下，与 Electron `userData` 和旧版 `~/.pi` 目录隔离。
+
+## 1. 数据根隔离与单写者约束
+
+- **数据根归属**（`electron/main/core/studio-paths.cjs`）：
+  - 打包版默认使用 `~/.pi-studio`；
+  - 开发模式（`PI_STUDIO_DEV=1` 且未显式指定 `PI_STUDIO_USER_DATA`）默认隔离到 `~/.pi-studio-dev`，避免开发实例与打包版并发写入同一个 `pi-studio.sqlite` 与日志目录；
+  - 测试、QA 或临时指定数据目录时，`PI_STUDIO_USER_DATA` 优先级最高，并与 Electron `userData` 合一。
+- **单写者模型**：结合 Electron 的单实例锁（`electron/main/core/single-instance.cjs`），每个数据根同一时刻仅有一个主进程写入 SQLite 与日志目录。日志模块按单写者顺序追加设计，不引入跨进程心跳或 PID 存活猜测。
+
+## 2. 存储位置与文件命名
+
+- 日志目录：`<studio-data-root>/logs/`（由 `logsDirectory()` 提供）。
+- 目录与文件权限（POSIX）：目录 `0o700`，日志文件 `0o600`；拒绝符号链接目录。
+- 文件名格式：`app-YYYY-MM-DD[.<seq>].jsonl`
+  - 文件名日期采用**本地自然日**，与界面“今天/最近 N 天”筛选口径一致；
+  - 记录中的 `ts` 统一采用 **UTC ISO-8601**（`...Z`）；
+  - 同日重启时读取现有顺序分片并继续向最新未满文件追加，不覆盖历史记录。
+
+## 3. 记录格式、脱敏与单调时间戳
+
+核心实现位于 `electron/main/core/log-redaction.cjs` 与 `electron/main/services/app-logger.cjs`：
+
+- 字段结构：`ts`、`level`（`error | warn | info | debug`）、`process`、`scope`、`event`、`msg`（稳定英文兜底）、可选 `fatal`、`redaction`、`ctx`、`meta`、`err`、`repeated`。
+- **事件名格式校验**：`log()` 入口强制校验 `event` 满足 `/^[a-z]+(?:\.[a-z0-9_]+)+$/` 且不超过 64 字符；不合法值（例如误拼入用户输入或凭据的字符串）在进入预热缓冲与骨架落盘前即替换为 `invalid.event`。
+- **字段脱敏与截断**：
+  - `ctx` 仅允许 14 个白名单键（`sessionId`、`childId`、`runId`、`requestId`、`taskId`、`channel`、`pluginId`、`extensionId`、`serverName`、`provider`、`model`、`worktreeId`、`planId`、`action`）。
+  - `meta` 浅层清理：敏感键名替换为 `[REDACTED]`，嵌套对象折叠为 `[Object]`，UTF-8 上限 `1536 B`。
+  - 模型供应商错误只保留 `name`、HTTP `status` 与 `code`，丢弃可能包含用户提示词的原始消息。
+  - 字符串脱敏覆盖 `secret-vault` 同步缓存中的已存凭据、常见 Token 正则、URL 凭据，以及基于 `os.homedir()` 和 `fs.realpathSync()` 解析的用户主目录路径匿名化（含 Windows 盘符大小写与正反斜杠边界）。
+  - 单行 JSONL 按 UTF-8 字节截断至 `<= 4 KiB`；截断后缀使用纯 ASCII `...`，避免触发 V8 将纯 ASCII 堆栈升级为双字节 UTF-16 字符串。
+- **进程内单调 `ts`**：写入侧将时间戳钳制为 `ts = max(now, lastEmittedMs)`；预热完成时先排空 `pendingBeforeSecrets` 再放行新日志；队列原地合并保留原 `ts`，配额告警复用触发条目 `ts`。保证单文件与同日顺序分片按 `ts` 单调不减。
+
+## 4. 密钥缓存预热与 Fail-Closed 策略
+
+- `electron/main/services/secret-vault.cjs` 维护同步只读缓存，并暴露 `isSecretRedactionCacheReady()` 与 `isSecretRedactionCacheFailed()`。
+- **预热中（`warming`）**：日志暂存入有界缓冲 `pendingBeforeSecrets`（最多 256 条且 `<= 512 KiB`），溢出优先淘汰非致命的 `debug`/`info` 并计入 `pendingDropped`；预热完成后先排空缓冲再放行新日志，若有丢弃则输出 `logger.pending_dropped`。
+- **独立超时定时器（`unref`）**：创建 logger 时若缓存尚未就绪，立即启动独立的 `secretWarmupTimer`（默认 30 秒，`unref()` 不阻止进程退出）。即使启动后没有任何新 `log()` 调用，超时或密钥库显式报错仍会主动切换 `secretCacheState = 'failed'`、排出安全骨架、写入 `logger.secret_cache_failed` 并通知订阅方（供界面展示钥匙串异常横幅）。
+- **Fail-Closed 骨架模式**：处于 `failed` 或预热前调用 `flushSync()` 时，仅写入 `ts`、`level`、`fatal`、`process`、`scope`、`event`（已校验）、`redaction: "skeleton"` 与 `msg: ""`，不包含 `ctx`/`meta`/`err` 自由文本。若后续 `refreshSecretRedactionCache()` 恢复成功，自动切回 `ready` 并恢复完整脱敏日志。
+
+## 5. 磁盘配额与三层单日预算
+
+在单写者模型下，`dailyBytesWritten` 在启动/跨日扫描一次当日目录后即在进程内精确维护：
+
+| 配额项 | 默认值 | 说明 |
+| --- | --- | --- |
+| 单文件轮转上限 | `10 MiB` | 超限顺序切分至 `.seq+1` |
+| **单日总上限** | **`50 MiB`** | 计入目录总容量上限 |
+| ├ 常规级别（`debug`/`info`/`warn`/`error`/`fatal`） | `0 .. 45 MiB` | 达到 `45 MiB` 后写入一条 `logger.quota_reached` 并停止非 `error` 落盘 |
+| ├ 普通 `error` 预留 | `45 .. 49.75 MiB`（`4.75 MiB`） | 普通 `error` 风暴在此停止，无法侵占致命崩溃空间 |
+| └ `fatal` 崩溃专用预留 | `49.75 .. 50 MiB`（`256 KiB`） | 仅允许 `logger.fatal()`（`uncaughtException` 等）写入 |
+| 保留天数 | `14 天`（可选 7/14/30） | 持久化于 `studio.app.logging` |
+| 日志目录总容量上限 | `100 MiB`（可选 50/100/250/500） | 超限按最旧非保护文件淘汰 |
+
+- **调试模式钳位**：`debugUntil` 在读写时钳制在 `now + 30 分钟` 内，运行期同时用单调时钟（`process.hrtime.bigint()`）强制到期。
+- **清理保护与查询**：`protectedActiveFiles()` 保护当前活跃写入文件；删除遇 `EBUSY`/`EPERM`/`EACCES` 时当轮去重跳过、下轮重试，若因保护或锁定仍超总容量则记录 `logger.quota_protected`。`queryLogs()` 按 `(date DESC, seq DESC)` 倒序扫描，使用 `{ file, offset }` 字节偏移游标，默认限定最近 1 天、最多扫描 `10 MiB` 或 `20,000` 行。
+
+## 6. 内存总预算（四缓冲合并上限 `5.0 MiB`）
+
+| 内部结构 | 条目上限 | UTF-8 字节上限 | 稳态占用 |
+| --- | --- | --- | --- |
+| 环形缓冲 `ring` | `500` | `2.0 MiB` | `<= 2.0 MiB` |
+| 异步写队列 `writeQueue` | `1,000` | `2.0 MiB` | 正常每 250ms 排空趋近 `0` |
+| 预热缓冲 `pendingBeforeSecrets` | `256` | `0.5 MiB` | 预热完成后为 `0` |
+| 刷屏折叠表 `foldMap` | `256` 键 | `0.5 MiB` | 按 5 秒窗口过期释放 |
+| **最坏情况合并上限** | — | **`5.0 MiB`** | 稳态通常 `<= 2.5 MiB` |
+
+`tests/electron/app-logger.test.cjs` 通过 5 轮独立 `--expose-gc` 子进程覆盖三种形态（均要求中位堆增量 `<= 1.25x` 跟踪字节数）：
+1. 500 条满载 4 KiB 互异中文 `ring` 缓冲；
+2. 四缓冲联合满载（中文 + 阻塞写队列 + 折叠表 + 预热缓冲，`<= 5 MiB`）；
+3. 5,000 次 28 帧 ASCII 长堆栈同指纹高频折叠负载。
+
+## 7. 发布前未完成验证项
+
+- **原生 Windows 宿主机 / Windows CI 验证（未完成）**：Windows 路径匿名化（盘符大小写、反斜杠）与文件占用 `EBUSY` 跳过目前仅在 macOS 上通过跨平台单元测试覆盖，正式发布前必须在 Windows CI 或真机上实跑完整测试套件。

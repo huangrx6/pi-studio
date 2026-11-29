@@ -6,6 +6,48 @@ const {
   secretReferences,
 } = require('../core/secret-vault.cjs');
 
+const cachedSecrets = new Map();
+let cacheWarmed = false;
+let cacheFailed = false;
+
+function isSecretRedactionCacheReady() {
+  return cacheWarmed;
+}
+
+function isSecretRedactionCacheFailed() {
+  return cacheFailed;
+}
+
+function getCachedSecretValues() {
+  return [...cachedSecrets.values()];
+}
+
+async function refreshSecretRedactionCache() {
+  try {
+    const secrets = await getStudioDatabase().readSecretValuesAsync();
+    cachedSecrets.clear();
+    for (const [name, value] of Object.entries(secrets || {})) {
+      if (typeof value === 'string' && value.length > 0) {
+        cachedSecrets.set(name, value);
+      }
+    }
+    cacheWarmed = true;
+    cacheFailed = false;
+  } catch {
+    // Keep cacheWarmed=false (fail-closed) and record explicit failure state
+    // so the logger transitions to fail-closed skeleton mode instead of hanging forever.
+    cacheWarmed = false;
+    cacheFailed = true;
+  }
+  return getCachedSecretValues().length;
+}
+
+function clearSecretRedactionCache() {
+  cachedSecrets.clear();
+  cacheWarmed = false;
+  cacheFailed = false;
+}
+
 function listSecrets() {
   return getStudioDatabase().listSecretNames();
 }
@@ -19,12 +61,24 @@ async function writeSecret({ name, value } = {}) {
   if (!normalizedValue || Buffer.byteLength(normalizedValue, 'utf8') > 64 * 1024) {
     throw new Error('凭据值不能为空，且不能超过 64KB');
   }
-  return getStudioDatabase().writeSecretValueAsync(normalizedName, normalizedValue);
+  // Synchronously populate cache before the async write completes so concurrent
+  // logs emitted during or right after writeSecret never leak the new value.
+  const hadPrevious = cachedSecrets.has(normalizedName);
+  const previous = cachedSecrets.get(normalizedName);
+  cachedSecrets.set(normalizedName, normalizedValue);
+  try {
+    return await getStudioDatabase().writeSecretValueAsync(normalizedName, normalizedValue);
+  } catch (error) {
+    if (hadPrevious) cachedSecrets.set(normalizedName, previous);
+    else cachedSecrets.delete(normalizedName);
+    throw error;
+  }
 }
 
 function removeSecret(name) {
   if (!isValidSecretName(name)) throw new Error('凭据名称无效');
   getStudioDatabase().deleteSecretValue(name);
+  cachedSecrets.delete(name);
 }
 
 async function resolveToolSecrets(argumentsValue) {
@@ -52,8 +106,13 @@ async function redactToolSecrets(value) {
 }
 
 module.exports = {
+  clearSecretRedactionCache,
+  getCachedSecretValues,
+  isSecretRedactionCacheFailed,
+  isSecretRedactionCacheReady,
   listSecrets,
   redactToolSecrets,
+  refreshSecretRedactionCache,
   removeSecret,
   resolveToolSecrets,
   writeSecret,

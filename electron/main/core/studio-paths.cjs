@@ -14,18 +14,23 @@ const os = require('node:os');
 const path = require('node:path');
 
 const STUDIO_DATA_DIRECTORY = '.pi-studio';
+const STUDIO_DEV_DATA_DIRECTORY = '.pi-studio-dev';
 const STUDIO_MANAGED_DATA_DIR = 'data';
 const STUDIO_CACHE_DIR = 'cache';
+const STUDIO_LOGS_DIR = 'logs';
 const DOWNLOADS_DIRECTORY = 'downloads';
 const PLUGIN_INSTALL_DIRECTORY = 'plugins';
 const PLUGIN_DATA_DIRECTORY = 'plugin-data';
 
-/** Studio 业务数据根目录。 */
+/** Studio 业务数据根目录。开发模式默认隔离到 `~/.pi-studio-dev`，保证每个数据根单写者。 */
 function studioDataDirectory() {
   if (process.env.PI_STUDIO_USER_DATA) {
     return path.resolve(process.env.PI_STUDIO_USER_DATA);
   }
-  return path.join(os.homedir(), STUDIO_DATA_DIRECTORY);
+  const dirName = process.env.PI_STUDIO_DEV === '1'
+    ? STUDIO_DEV_DATA_DIRECTORY
+    : STUDIO_DATA_DIRECTORY;
+  return path.join(os.homedir(), dirName);
 }
 
 function attachmentsDirectory(root = studioDataDirectory()) {
@@ -50,6 +55,10 @@ function downloadsDirectory(root = studioDataDirectory()) {
 
 function modelCatalogsDirectory(root = studioDataDirectory()) {
   return path.join(root, STUDIO_CACHE_DIR, 'model-catalogs');
+}
+
+function logsDirectory(root = studioDataDirectory()) {
+  return path.join(root, STUDIO_LOGS_DIR);
 }
 
 function quarantineDirectory(kind, root = studioDataDirectory()) {
@@ -109,6 +118,8 @@ module.exports = {
   PLUGIN_INSTALL_DIRECTORY,
   STUDIO_CACHE_DIR,
   STUDIO_DATA_DIRECTORY,
+  STUDIO_DEV_DATA_DIRECTORY,
+  STUDIO_LOGS_DIR,
   STUDIO_MANAGED_DATA_DIR,
   attachmentsDirectory,
   downloadsDirectory,
@@ -116,6 +127,7 @@ module.exports = {
   extensionStateDirectory,
   globalInstructionFile,
   globalInstructionStatus,
+  logsDirectory,
   managedDataSubdirectory,
   modelCatalogsDirectory,
   pluginDataDirectory,
