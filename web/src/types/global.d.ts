@@ -27,6 +27,13 @@ import type { ManagedWorktree, SubagentBudgetSnapshot, SubagentChild, SubagentCo
 import type { NetworkSettings, NetworkRoute, NetworkTestResult } from './network-types';
 import type { DeviceStorageCleanupResult, DeviceStorageSnapshot } from './device-storage';
 import type {
+  LogQueryParams,
+  LogQueryResult,
+  LogStatusSummary,
+  RendererLogReportPayload,
+  RendererLogReportResult,
+} from './log-types';
+import type {
   HarnessProfileDraft,
   HarnessSettingsSnapshot,
   RuntimePolicy,
@@ -1450,6 +1457,14 @@ declare global {
       onConversationListChanged(listener: () => void): () => void;
       /** Durable 会话的已提交事件；只能处理已订阅的 conversationId。 */
       onConversationEvent(listener: (event: ConversationEvent) => void): () => void;
+
+      // ---- 应用日志（阶段 2a：受控上报与只读二次脱敏查询） ----
+      /** 渲染进程错误/告警上报；主进程按不可信输入校验、按来源限流并脱敏。 */
+      logsReport?(payload: RendererLogReportPayload): Promise<RendererLogReportResult>;
+      /** 只读日志分页查询；默认近 1 天，主进程读侧二次脱敏且在密钥未就绪时 fail-closed。 */
+      logsQuery?(params?: LogQueryParams): Promise<LogQueryResult>;
+      /** 只读日志状态摘要（不含任何本地文件路径）。 */
+      logsStatus?(): Promise<LogStatusSummary>;
     };
   }
 }

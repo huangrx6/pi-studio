@@ -1,20 +1,32 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
+import { AppErrorBoundary } from './shared/AppErrorBoundary';
 import { desktopPlatform } from './shared/desktop-platform';
+import { getRendererLogReporter, installGlobalRendererErrorLogging } from './shared/renderer-log-reporter';
 import { SettingsToastProvider } from './shared/SettingsToast';
 import './styles/dsh-scrollbar.css';
 import './styles/app.css';
 import './shell/styles/session-view.css';
 
 document.documentElement.dataset.platform = desktopPlatform();
+installGlobalRendererErrorLogging({ sourceLabel: 'main' });
 
 async function start() {
   try {
     const [{ App }] = await Promise.all([import('./App'), window.piApi.waitForStartup?.()]);
     ReactDOM.createRoot(document.getElementById('root')!).render(<React.StrictMode>
-      <SettingsToastProvider><App /></SettingsToastProvider>
+      <AppErrorBoundary surface="main">
+        <SettingsToastProvider><App /></SettingsToastProvider>
+      </AppErrorBoundary>
     </React.StrictMode>);
   } catch (error) {
+    getRendererLogReporter().reportError({
+      level: 'error',
+      event: 'renderer.startup_failed',
+      msg: 'Renderer startup failed',
+      error,
+      meta: { surface: 'main' },
+    });
     console.error('[pi-studio] renderer startup failed', error);
     document.getElementById('launch-screen')?.remove();
     const root = document.getElementById('root')!;

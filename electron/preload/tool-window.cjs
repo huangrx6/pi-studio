@@ -27,6 +27,7 @@ if (process.isMainFrame) {
     runExtensionCommand: invoke('pi:extensions-command'),
     onBrowserCommand: subscribe('pi:browser-command'),
     onBrowserEvent: subscribe('pi:browser-event'),
+    logsReport: invoke('pi:logs-report'),
   };
   for (const [name, channel] of Object.entries({
     browserDownloads: 'downloads', browserDownloadCancel: 'download-cancel',

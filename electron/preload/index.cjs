@@ -65,6 +65,9 @@ contextBridge.exposeInMainWorld('piApi', {
   deviceStorage: () => ipcRenderer.invoke('pi:device-storage'),
   deviceStorageLocation: (id, action) => ipcRenderer.invoke('pi:device-storage-location', id, action),
   deviceStorageCleanup: () => ipcRenderer.invoke('pi:device-storage-cleanup'),
+  logsReport: (payload) => ipcRenderer.invoke('pi:logs-report', payload),
+  logsQuery: (params) => ipcRenderer.invoke('pi:logs-query', params),
+  logsStatus: () => ipcRenderer.invoke('pi:logs-status'),
   onWindowState: (listener) => {
     const handler = (_event, state) => listener(state);
     ipcRenderer.on('pi:window-state', handler);
