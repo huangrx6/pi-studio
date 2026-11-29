@@ -12,6 +12,7 @@ const {
   databasePath,
   getStudioDatabase,
 } = require('../core/studio-db.cjs');
+const { reconcileInterruptedPlanRuns } = require('../core/plan-action-audit.cjs');
 const { getRuntimePolicy } = require('../core/app-settings.cjs');
 const { openDurableStorage } = require('./durable-storage.cjs');
 const { autoCompactOverrides } = require('../core/context-policy.cjs');
@@ -250,6 +251,11 @@ async function createRuntime() {
     createLidControl: process.platform === 'darwin' ? createMacLidControl : undefined,
   });
   keepAwake.addHarness(harness, context);
+  try {
+    reconcileInterruptedPlanRuns(db);
+  } catch (error) {
+    console.warn('[pi-studio] 计划中断动作状态修复未完成', error?.message || error);
+  }
   harness.resume();
   const runtime = {
     durable,

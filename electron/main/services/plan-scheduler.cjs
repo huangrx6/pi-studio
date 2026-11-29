@@ -1,6 +1,10 @@
 const fs = require('node:fs');
 const { PlanStore } = require('../core/plan-store.cjs');
 const {
+  isPlanRunLockedForReview,
+  reconcileInterruptedPlanRuns,
+} = require('../core/plan-action-audit.cjs');
+const {
   isManagedPlanPath,
   prunePlanRunDirectories,
 } = require('../core/plan-storage.cjs');
@@ -32,6 +36,13 @@ class PlanScheduler {
   }
 
   start() {
+    if (this.store?.studio) {
+      try {
+        reconcileInterruptedPlanRuns(this.store.studio, { now: this.now() });
+      } catch (error) {
+        console.warn('[pi-studio] 计划调度启动前中断核对未完成', error?.message || error);
+      }
+    }
     this.started = true;
     this.tick();
   }
@@ -112,6 +123,10 @@ class PlanScheduler {
         const reason = controller.signal.reason?.message;
         status = reason && reason !== TIMEOUT_REASON ? 'cancelled' : 'failed';
         detail = reason || error?.message || '计划执行失败';
+      }
+      if (this.store?.studio && isPlanRunLockedForReview(this.store.studio, run.id) && status !== 'needs_review') {
+        status = 'needs_review';
+        if (!detail) detail = '本次运行存在未确认或恢复中断的外部动作，请人工核对后决定是否重新执行';
       }
       this.store.finish(run.id, status, detail, this.now(), extras);
       if (run.plan_id) {

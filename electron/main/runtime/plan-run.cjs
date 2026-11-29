@@ -1,6 +1,11 @@
 const fs = require('node:fs');
 const { getStudioDatabase } = require('../core/studio-db.cjs');
 const {
+  isPlanRunLockedForReview,
+  listPlanRunActions,
+  reconcileInterruptedPlanRuns,
+} = require('../core/plan-action-audit.cjs');
+const {
   collectRunArtifacts,
   ensurePlanRunDirectories,
   ensurePlanWorkdir,
@@ -106,6 +111,7 @@ async function executePlanRun(run, { signal, bindSession, storageRoot } = {}) {
 
   try {
     bindSession(sessionId);
+    reconcileInterruptedPlanRuns(studio, { runId: run.id });
     // Recover using the Durable receipt before deciding whether to submit. This
     // also lets a completed run publish its actual outcome after an unclean exit.
     const previous = await storage.submissionByRequest(conversation.id, run.id, context);
@@ -145,9 +151,13 @@ async function executePlanRun(run, { signal, bindSession, storageRoot } = {}) {
     }
     const text = typeof answer?.content === 'string' ? answer.content
       : answer?.content?.filter(block => block.type === 'text').map(block => block.text).join('\n') || '';
-    finalStatus = 'succeeded';
+    const lockedForReview = isPlanRunLockedForReview(studio, run.id);
+    const actions = listPlanRunActions(studio, run.id);
+    finalStatus = lockedForReview ? 'needs_review' : 'succeeded';
     finalReport = text;
-    finalDetail = text;
+    finalDetail = lockedForReview
+      ? (text ? `【待核对】本次运行存在未确认或中断的外部动作，请人工核对。\n\n${text}` : '本次运行存在未确认或中断的外部动作，请人工核对。')
+      : text;
     const toolMutations = await extractToolMutations(storage, conversation.id, context);
     const artifacts = collectRunArtifacts({
       workdir,
@@ -166,6 +176,8 @@ async function executePlanRun(run, { signal, bindSession, storageRoot } = {}) {
         name: run.name,
         trigger: run.trigger,
         status: finalStatus,
+        needsReview: lockedForReview,
+        actions,
         dueAt: run.due_at,
         queuedAt: run.queued_at,
         startedAt,
@@ -186,9 +198,13 @@ async function executePlanRun(run, { signal, bindSession, storageRoot } = {}) {
       artifacts,
       modelRef,
       runDir: runDirs.runDir,
+      needsReview: lockedForReview,
+      actions,
     };
   } catch (error) {
     finalDetail = error?.message || '计划执行失败';
+    const lockedForReview = isPlanRunLockedForReview(studio, run.id);
+    const actions = listPlanRunActions(studio, run.id);
     writeRunDeliverables(runDirs.runDir, {
       report: finalReport,
       meta: {
@@ -198,7 +214,9 @@ async function executePlanRun(run, { signal, bindSession, storageRoot } = {}) {
         sessionId,
         name: run.name,
         trigger: run.trigger,
-        status: signal?.aborted ? 'cancelled' : 'failed',
+        status: lockedForReview ? 'needs_review' : (signal?.aborted ? 'cancelled' : 'failed'),
+        needsReview: lockedForReview,
+        actions,
         dueAt: run.due_at,
         queuedAt: run.queued_at,
         startedAt,

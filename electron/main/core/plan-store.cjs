@@ -131,6 +131,7 @@ function mapRunRow(row) {
     modelRef: row.modelRef || '',
     runDir: row.runDir || '',
     legacy,
+    needsReviewLock: Boolean(row.needsReviewLock),
     sessionId: row.sessionId ?? null,
   };
 }
@@ -459,27 +460,35 @@ class PlanStore {
     const runDir = typeof extras.runDir === 'string' ? extras.runDir : undefined;
 
     return this.studio.transaction(() => {
-      const current = this.db.prepare('SELECT plan_id, artifacts, model_ref, run_dir FROM plan_runs WHERE id=? AND status=\'running\'').get(id);
+      const current = this.db.prepare('SELECT plan_id, artifacts, model_ref, run_dir, needs_review_lock FROM plan_runs WHERE id=? AND status=\'running\'').get(id);
       if (!current) return null;
+      const hasReviewTrigger = Boolean(current.needs_review_lock) || Boolean(this.db.prepare(`
+        SELECT 1 AS found FROM plan_run_actions
+        WHERE run_id = ? AND (status IN ('pending', 'unknown') OR settlement_interrupted = 1)
+        LIMIT 1
+      `).get(id));
+      const effectiveStatus = status === 'succeeded' && hasReviewTrigger ? 'needs_review' : status;
       this.db.prepare(`
         UPDATE plan_runs
         SET status=?, detail=?, report_summary=?, finished_at=?,
-            artifacts=?, model_ref=?, run_dir=?
+            artifacts=?, model_ref=?, run_dir=?,
+            needs_review_lock=CASE WHEN ? = 1 THEN 1 ELSE needs_review_lock END
         WHERE id=? AND status='running'
       `).run(
-        status,
+        effectiveStatus,
         clippedDetail,
         summary,
         now,
         artifacts ?? current.artifacts ?? '[]',
         modelRef ?? current.model_ref ?? '',
         runDir ?? current.run_dir ?? '',
+        hasReviewTrigger ? 1 : 0,
         id,
       );
       if (current.plan_id) {
-        if (status === 'succeeded') {
+        if (effectiveStatus === 'succeeded') {
           this.db.prepare('UPDATE plans SET consecutive_failures = 0 WHERE id = ?').run(current.plan_id);
-        } else if (status === 'failed') {
+        } else if (effectiveStatus === 'failed') {
           this.db.prepare('UPDATE plans SET consecutive_failures = consecutive_failures + 1 WHERE id = ?').run(current.plan_id);
         }
         const updated = this.db.prepare('SELECT consecutive_failures FROM plans WHERE id = ?').get(current.plan_id);
@@ -573,7 +582,7 @@ class PlanStore {
         r.due_at AS dueAt, r.queued_at AS queuedAt, r.started_at AS startedAt,
         r.finished_at AS finishedAt, r.status, r.detail, r.report_summary AS reportSummary,
         r.config_snapshot AS configSnapshot, r.artifacts, r.model_ref AS modelRef,
-        r.run_dir AS runDir, r.legacy, c.public_id AS sessionId
+        r.run_dir AS runDir, r.legacy, r.needs_review_lock AS needsReviewLock, c.public_id AS sessionId
       FROM plan_runs r LEFT JOIN conversations c ON c.public_id=r.session_id
       ${clauses.length ? 'WHERE ' + clauses.join(' AND ') : ''}
       ORDER BY r.queued_at DESC, r.id DESC LIMIT 51

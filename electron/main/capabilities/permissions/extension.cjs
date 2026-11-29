@@ -1,5 +1,12 @@
 const { getStudioDatabase } = require('../../core/studio-db.cjs');
 const {
+  beginPlanActionAudit,
+  checkPlanActionLock,
+  completePlanActionAudit,
+  isAuditedExternalAction,
+  recordBlockedPlanAction,
+} = require('../../core/plan-action-audit.cjs');
+const {
   MANUAL_PLAN_CONFIRM_TIMEOUT_MS,
   evaluateUnattendedScheduledGuard,
 } = require('../../core/unattended-plan-guard.cjs');
@@ -14,17 +21,46 @@ const {
   rememberApproval,
 } = require('./mode.cjs');
 
-function activePlanRunForHook(sessionId, parentConversationId) {
+async function resolveActivePlanRun(db, api, protocol, context, initialChild) {
+  if (!db || api?.conversationId === undefined || api?.conversationId === null) return null;
   try {
-    const db = getStudioDatabase();
-    if (parentConversationId) {
-      const parentRun = db.activePlanRunForConversation(String(parentConversationId));
-      if (parentRun) return parentRun;
+    const direct = db.activePlanRunForConversation(String(api.conversationId));
+    if (direct) return direct;
+    const visited = new Set([String(api.conversationId)]);
+    let child = initialChild;
+    if (child === undefined && typeof api.snapshot === 'function') {
+      child = await api.snapshot(protocol.ChildContext, api.conversationId, context).catch(() => undefined);
     }
-    return db.activePlanRunForConversation(String(sessionId));
+    let parentId = child?.parentConversationId;
+    for (let depth = 0; parentId && depth < 16; depth += 1) {
+      const key = String(parentId);
+      if (visited.has(key)) break;
+      visited.add(key);
+      const found = db.activePlanRunForConversation(key);
+      if (found) return found;
+      if (typeof api.snapshot !== 'function') break;
+      const nextChild = await api.snapshot(protocol.ChildContext, parentId, context).catch(() => undefined);
+      parentId = nextChild?.parentConversationId;
+    }
+    return null;
   } catch {
     return null;
   }
+}
+
+function extractResultDetail(result) {
+  const diagnostics = Array.isArray(result?.diagnostics) ? result.diagnostics : [];
+  const diagMessages = diagnostics.map((item) => item?.message).filter(Boolean);
+  if (diagMessages.length) return diagMessages.join('; ');
+  if (result?.isError === true && Array.isArray(result?.output)) {
+    const text = result.output
+      .filter((item) => item?.type === 'text' && typeof item.text === 'string')
+      .map((item) => item.text)
+      .join('\n')
+      .trim();
+    if (text) return text;
+  }
+  return '';
 }
 
 function stricterPermission(left, right) {
@@ -32,7 +68,7 @@ function stricterPermission(left, right) {
   return rank[right.decision] > rank[left.decision] ? right : left;
 }
 
-function createPermissionsExtension(durable) {
+function createPermissionsExtension(durable, { getDatabase = getStudioDatabase } = {}) {
   const protocol = createProtocol(durable);
   return durable.defineExtension({
     name: 'studio-permissions',
@@ -45,12 +81,56 @@ function createPermissionsExtension(durable) {
             : call;
           const sessionId = String(api.conversationId);
           const child = await api.snapshot(protocol.ChildContext, api.conversationId, context);
+          let db = null;
+          try { db = getDatabase(); }
+          catch { db = null; }
+          const activePlanRun = await resolveActivePlanRun(db, api, protocol, context, child);
+          const auditInfo = activePlanRun ? isAuditedExternalAction(evaluatedCall) : { audited: false };
+          const redactedSummary = auditInfo.audited ? secrets.redact(auditInfo.summary) : '';
+
+          const blockAndAudit = (message, { skipRecord = false } = {}) => {
+            const redacted = secrets.redact(message);
+            if (!skipRecord && db && activePlanRun && auditInfo.audited) {
+              recordBlockedPlanAction(db, {
+                runId: activePlanRun.id,
+                conversationId: sessionId,
+                toolCallId: call.id,
+                toolName: call.name,
+                category: auditInfo.category,
+                summary: redactedSummary,
+                detail: redacted,
+              });
+            }
+            return { block: redacted };
+          };
+
+          // Hard invariant: once a run is locked for review, has an unknown action,
+          // or retries a previously audited toolCallId (Breakpoint A), immediately
+          // block any external action across parent and all nested subagent levels.
+          if (db && activePlanRun && auditInfo.audited) {
+            const lock = checkPlanActionLock(db, {
+              runId: activePlanRun.id,
+              toolCallId: call.id,
+            });
+            if (lock.blocked) {
+              return blockAndAudit(lock.message, {
+                skipRecord: lock.reason === 'duplicate_tool_call_id',
+              });
+            }
+          }
+
           const childEvaluation = await evaluateToolCall({
             sessionId,
             call: evaluatedCall,
             ...(child?.workspace ? { cwd: child.workspace } : {}),
             ...(child?.permissionProfileId ? { profileId: child.permissionProfileId } : {}),
           });
+          const parentHasStudioRow = Boolean(
+            child?.parentConversationId && db?.getConversation(String(child.parentConversationId)),
+          );
+          const parentChild = child?.parentConversationId && !parentHasStudioRow
+            ? await api.snapshot(protocol.ChildContext, child.parentConversationId, context).catch(() => undefined)
+            : undefined;
           // A child may run in a subdirectory while its parent policy is keyed
           // to the owning workspace. Evaluate both frames: omitting cwd resolves
           // the parent conversation workspace, while the explicit child cwd
@@ -60,6 +140,7 @@ function createPermissionsExtension(durable) {
               evaluateToolCall({
                 sessionId: String(child.parentConversationId),
                 call: evaluatedCall,
+                ...(parentChild?.workspace ? { cwd: parentChild.workspace } : {}),
               }),
               evaluateToolCall({
                 sessionId: String(child.parentConversationId),
@@ -75,79 +156,160 @@ function createPermissionsExtension(durable) {
             ? stricterPermission(childEvaluation, parentEvaluation)
             : childEvaluation;
           if (evaluation.decision === 'deny') {
-            return {
-              block: secrets.redact(
-                `${evaluation.hardProtection?.title || '操作被权限策略拒绝'}：${evaluation.explanation}`,
-              ),
-            };
+            return blockAndAudit(
+              `${evaluation.hardProtection?.title || '操作被权限策略拒绝'}：${evaluation.explanation}`,
+            );
           }
-          const activePlanRun = activePlanRunForHook(sessionId, child?.parentConversationId);
           if (activePlanRun?.trigger === 'scheduled') {
             const guarded = evaluateUnattendedScheduledGuard(evaluatedCall);
             if (guarded) {
-              return { block: secrets.redact(guarded.block) };
+              return blockAndAudit(guarded.block);
             }
           }
-          if (evaluation.decision === 'allow') return;
-          const targetSessionId = child?.parentConversationId ? String(child.parentConversationId) : sessionId;
-          if (activePlanRun?.trigger === 'scheduled') {
-            const detail = evaluation.explanation || '当前权限策略未预先授权此操作';
-            return {
-              block: secrets.redact(
+          if (evaluation.decision !== 'allow') {
+            const targetSessionId = child?.parentConversationId ? String(child.parentConversationId) : sessionId;
+            if (activePlanRun?.trigger === 'scheduled') {
+              const detail = evaluation.explanation || '当前权限策略未预先授权此操作';
+              return blockAndAudit(
                 `无人值守定时计划已自动拒绝需要人工确认的工具调用（${call.name}）：${detail}`,
-              ),
-            };
-          }
-          const confirmOptions = activePlanRun?.trigger === 'manual'
-            ? { timeoutMs: MANUAL_PLAN_CONFIRM_TIMEOUT_MS }
-            : undefined;
-          const response = await requestPolicyConfirmation(secrets.redact({
-            sessionId: targetSessionId,
-            cwd: evaluation.cwd,
-            tool: call.name,
-            decision: evaluation.decision,
-            explanation: evaluation.explanation,
-            risk: evaluation.risk,
-            rememberScopes: evaluation.rememberScopes,
-            title: evaluation.risk?.title || '允许执行这个工具？',
-            message: call.name === 'bash'
-              ? `执行命令 · ${String(call.arguments?.command || '')}${secrets.expanded ? `\n\n使用凭据：${secrets.referenced.join('、')}` : ''}`
-              : call.arguments?.path
-                ? `${call.name} → ${String(call.arguments.path)}${secrets.expanded ? `\n\n使用凭据：${secrets.referenced.join('、')}` : ''}`
-                : `${call.name}\n\n${JSON.stringify(call.arguments, null, 2).slice(0, 4_000)}${secrets.expanded ? `\n\n使用凭据：${secrets.referenced.join('、')}` : ''}`,
-          }), context?.abortSignal, confirmOptions);
-          if (!response.accepted) {
-            return {
-              block: response.timedOut
-                ? '等待人工确认超时，已自动拒绝这次工具调用。'
-                : '用户拒绝了这次工具调用。',
-            };
-          }
-          if (response.remember) {
-            try {
-              rememberApproval({
-                sessionId,
-                cwd: evaluation.cwd,
-                remember: response.remember,
-                call,
-                label: secrets.redact(`${call.name}：${evaluation.risk?.detail || '已批准'}`),
-              });
-            } catch (error) {
-              // The tool was approved for this call. A failed convenience rule
-              // must not turn the approved action into a denial.
+              );
+            }
+            const confirmOptions = activePlanRun?.trigger === 'manual'
+              ? { timeoutMs: MANUAL_PLAN_CONFIRM_TIMEOUT_MS }
+              : undefined;
+            const response = await requestPolicyConfirmation(secrets.redact({
+              sessionId: targetSessionId,
+              cwd: evaluation.cwd,
+              tool: call.name,
+              decision: evaluation.decision,
+              explanation: evaluation.explanation,
+              risk: evaluation.risk,
+              rememberScopes: evaluation.rememberScopes,
+              title: evaluation.risk?.title || '允许执行这个工具？',
+              message: call.name === 'bash'
+                ? `执行命令 · ${String(call.arguments?.command || '')}${secrets.expanded ? `\n\n使用凭据：${secrets.referenced.join('、')}` : ''}`
+                : call.arguments?.path
+                  ? `${call.name} → ${String(call.arguments.path)}${secrets.expanded ? `\n\n使用凭据：${secrets.referenced.join('、')}` : ''}`
+                  : `${call.name}\n\n${JSON.stringify(call.arguments, null, 2).slice(0, 4_000)}${secrets.expanded ? `\n\n使用凭据：${secrets.referenced.join('、')}` : ''}`,
+            }), context?.abortSignal, confirmOptions);
+            if (!response.accepted) {
+              return blockAndAudit(
+                response.timedOut
+                  ? '等待人工确认超时，已自动拒绝这次工具调用。'
+                  : '用户拒绝了这次工具调用。',
+              );
+            }
+            if (response.remember) {
               try {
-                require('../../services/app-logger.cjs').getAppLogger().warn('permissions', 'permissions.approval_save_failed', 'Unable to remember tool approval', {
-                  ctx: { sessionId: String(sessionId ?? '') },
-                  err: error,
+                rememberApproval({
+                  sessionId,
+                  cwd: evaluation.cwd,
+                  remember: response.remember,
+                  call,
+                  label: secrets.redact(`${call.name}：${evaluation.risk?.detail || '已批准'}`),
                 });
-              } catch { /* best effort */ }
+              } catch (error) {
+                // The tool was approved for this call. A failed convenience rule
+                // must not turn the approved action into a denial.
+                try {
+                  require('../../services/app-logger.cjs').getAppLogger().warn('permissions', 'permissions.approval_save_failed', 'Unable to remember tool approval', {
+                    ctx: { sessionId: String(sessionId ?? '') },
+                    err: error,
+                  });
+                } catch { /* best effort */ }
+              }
+            }
+          }
+
+          // Two-phase audit Phase 1: commit `pending` synchronously to SQLite
+          // before Durable commits `intent` and executes the tool.
+          if (db && activePlanRun && auditInfo.audited) {
+            const started = beginPlanActionAudit(db, {
+              runId: activePlanRun.id,
+              conversationId: sessionId,
+              toolCallId: call.id,
+              toolName: call.name,
+              category: auditInfo.category,
+              summary: redactedSummary,
+            });
+            if (started.blocked) {
+              return blockAndAudit(started.message, {
+                skipRecord: started.reason === 'duplicate_tool_call_id',
+              });
             }
           }
           // Durable checkpoints hook arguments. Expansion belongs exclusively
           // to the execution wrapper, after that checkpoint has been written.
         },
-        async afterTool(_call, result) {
-          return redactToolSecrets(result);
+        async afterTool(call, result, api, context) {
+          const redacted = await redactToolSecrets(result);
+          if (api?.conversationId !== undefined && api?.conversationId !== null) {
+            let db = null;
+            try { db = getDatabase(); }
+            catch { db = null; }
+            if (db) {
+              const auditInfo = isAuditedExternalAction(call);
+              if (auditInfo.audited) {
+                const activePlanRun = await resolveActivePlanRun(db, api, protocol, context);
+                if (activePlanRun) {
+                  const diagnostics = Array.isArray(redacted?.diagnostics) ? redacted.diagnostics : [];
+                  const codes = new Set(diagnostics.map((item) => item?.code).filter(Boolean));
+                  const summary = await redactToolSecrets(auditInfo.summary);
+                  const detail = await redactToolSecrets(extractResultDetail(redacted));
+                  if (
+                    codes.has('blocked')
+                    || codes.has('invalid_arguments')
+                    || codes.has('tool_unavailable')
+                    || codes.has('abandoned')
+                  ) {
+                    recordBlockedPlanAction(db, {
+                      runId: activePlanRun.id,
+                      conversationId: String(api.conversationId),
+                      toolCallId: call.id,
+                      toolName: call.name,
+                      category: auditInfo.category,
+                      summary,
+                      detail,
+                    });
+                  } else if (codes.has('interrupted') || codes.has('restart_limit')) {
+                    completePlanActionAudit(db, {
+                      runId: activePlanRun.id,
+                      conversationId: String(api.conversationId),
+                      toolCallId: call.id,
+                      toolName: call.name,
+                      category: auditInfo.category,
+                      summary,
+                      interrupted: true,
+                      detail,
+                    });
+                  } else if (codes.has('aborted')) {
+                    completePlanActionAudit(db, {
+                      runId: activePlanRun.id,
+                      conversationId: String(api.conversationId),
+                      toolCallId: call.id,
+                      toolName: call.name,
+                      category: auditInfo.category,
+                      summary,
+                      status: 'unknown',
+                      detail: detail || '外部动作在执行中被中止，结果未知，需人工核对',
+                    });
+                  } else {
+                    completePlanActionAudit(db, {
+                      runId: activePlanRun.id,
+                      conversationId: String(api.conversationId),
+                      toolCallId: call.id,
+                      toolName: call.name,
+                      category: auditInfo.category,
+                      summary,
+                      status: redacted?.isError === true ? 'failed' : 'succeeded',
+                      detail,
+                    });
+                  }
+                }
+              }
+            }
+          }
+          return redacted;
         },
       }),
     ],

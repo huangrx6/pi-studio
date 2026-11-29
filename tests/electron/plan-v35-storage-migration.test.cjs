@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { DatabaseSync } = require('node:sqlite');
-const { createStudioDatabase } = require('../../electron/main/core/studio-db.cjs');
+const { createStudioDatabase, SCHEMA_VERSION } = require('../../electron/main/core/studio-db.cjs');
 const { PlanStore } = require('../../electron/main/core/plan-store.cjs');
 const { PlanScheduler } = require('../../electron/main/services/plan-scheduler.cjs');
 const {
@@ -99,7 +99,7 @@ test('v34 to v35 migration rebuilds plans and plan_runs, preserves row counts, c
   const studio = createStudioDatabase(dbPath);
   t.after(() => studio.close());
 
-  assert.equal(Number(studio.db.prepare('PRAGMA user_version').get().user_version), 35);
+  assert.equal(Number(studio.db.prepare('PRAGMA user_version').get().user_version), SCHEMA_VERSION);
   assert.deepEqual(studio.db.prepare('PRAGMA foreign_key_check').all(), []);
   assert.ok(studio.migrationBackupPath && fs.existsSync(studio.migrationBackupPath));
 
@@ -477,7 +477,7 @@ test('older v34 read queries tolerate a v35 database while v35 remains strictly 
 
   // Simulate older v34 read queries against the v35 database.
   const raw = new DatabaseSync(dbPath, { readOnly: true });
-  assert.equal(Number(raw.prepare('PRAGMA user_version').get().user_version), 35);
+  assert.equal(Number(raw.prepare('PRAGMA user_version').get().user_version), SCHEMA_VERSION);
   const legacyPlanRows = raw.prepare(`
     SELECT p.id,p.workspace,p.name,p.prompt,p.schedule,p.status,p.next_at AS nextAt,
       r.id AS activeRunId, r.status AS runStatus

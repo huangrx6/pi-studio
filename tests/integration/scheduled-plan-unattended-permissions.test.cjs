@@ -156,6 +156,7 @@ test('scheduled runs deny ask and high-risk capability categories while manual r
     id: queuedRunId,
     trigger: 'scheduled',
     status: 'queued',
+    needsReviewLock: false,
   });
 
   const scheduledRun = store.claim(dueAt);

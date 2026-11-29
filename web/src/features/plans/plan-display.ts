@@ -4,7 +4,7 @@ import { addPickerDays, parseIsoDay } from '../../shared/date-picker';
 export const weekdayNames = ['日', '一', '二', '三', '四', '五', '六'];
 export const workingDays = [1, 2, 3, 4, 5];
 export const runStatus: Record<PlanRun['status'], string> = {
-  queued: '排队中', running: '运行中', succeeded: '已完成', failed: '失败', cancelled: '已停止',
+  queued: '排队中', running: '运行中', succeeded: '已完成', failed: '失败', cancelled: '已停止', needs_review: '待核对',
 };
 
 export function localZone() { return Intl.DateTimeFormat().resolvedOptions().timeZone; }

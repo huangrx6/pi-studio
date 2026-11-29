@@ -32,7 +32,7 @@ const { activeProjectIds, addDailyUsage, listUsageProjects, migrateUsageProjects
 const DATABASE_NAME = 'pi-studio.sqlite';
 const { migrateWorktreeLayouts } = require('./worktree-layout-migration.cjs');
 const { migrateInstalledPluginPanels } = require('./installed-plugin-panels.cjs');
-const SCHEMA_VERSION = 35;
+const SCHEMA_VERSION = 36;
 const USAGE_REQUEST_LEDGER_LIMIT = 8_192;
 const USAGE_REQUEST_PRUNE_BATCH = 256;
 const METRIC_REQUEST_HISTORY_LIMIT = 8;
@@ -430,7 +430,7 @@ class StudioDatabase {
       ? currentVersion
       : Number(this.db.prepare('PRAGMA user_version').get().user_version) || 0;
     if (current >= SCHEMA_VERSION) return;
-    const needsTableRebuild = current > 0 && current < 35;
+    const needsTableRebuild = current > 0 && current < 36;
     if (needsTableRebuild) this.db.exec('PRAGMA foreign_keys = OFF');
     try {
       this.transaction(() => {
@@ -495,7 +495,7 @@ class StudioDatabase {
           prompt TEXT NOT NULL,
           trigger TEXT NOT NULL CHECK(trigger IN ('scheduled', 'manual')),
           due_at INTEGER NOT NULL, queued_at INTEGER NOT NULL, started_at INTEGER, finished_at INTEGER,
-          status TEXT NOT NULL CHECK(status IN ('queued', 'running', 'succeeded', 'failed', 'cancelled')),
+          status TEXT NOT NULL CHECK(status IN ('queued', 'running', 'succeeded', 'failed', 'cancelled', 'needs_review')),
           stop_reason TEXT NOT NULL DEFAULT '',
           detail TEXT NOT NULL DEFAULT '',
           report_summary TEXT NOT NULL DEFAULT '',
@@ -504,6 +504,7 @@ class StudioDatabase {
           model_ref TEXT NOT NULL DEFAULT '',
           run_dir TEXT NOT NULL DEFAULT '',
           legacy INTEGER NOT NULL DEFAULT 0,
+          needs_review_lock INTEGER NOT NULL DEFAULT 0,
           session_id TEXT
         );
         CREATE UNIQUE INDEX IF NOT EXISTS plan_runs_active_idx ON plan_runs(plan_id) WHERE status IN ('queued','running');
@@ -513,16 +514,19 @@ class StudioDatabase {
         CREATE TABLE IF NOT EXISTS plan_run_actions (
           id TEXT PRIMARY KEY,
           run_id TEXT NOT NULL REFERENCES plan_runs(id) ON DELETE CASCADE,
+          conversation_id TEXT NOT NULL DEFAULT '',
           tool_call_id TEXT NOT NULL DEFAULT '',
           tool_name TEXT NOT NULL,
           category TEXT NOT NULL,
           summary TEXT NOT NULL DEFAULT '',
           status TEXT NOT NULL CHECK(status IN ('pending', 'succeeded', 'failed', 'blocked', 'unknown')),
+          settlement_interrupted INTEGER NOT NULL DEFAULT 0,
           created_at INTEGER NOT NULL,
           finished_at INTEGER,
           detail TEXT NOT NULL DEFAULT ''
         );
         CREATE INDEX IF NOT EXISTS plan_run_actions_run_idx ON plan_run_actions(run_id, created_at);
+        CREATE INDEX IF NOT EXISTS plan_run_actions_call_idx ON plan_run_actions(run_id, tool_call_id);
 
         CREATE TABLE IF NOT EXISTS team_room_bots (
           room_id TEXT NOT NULL REFERENCES team_rooms(id) ON DELETE CASCADE,
@@ -1226,6 +1230,76 @@ class StudioDatabase {
         }
         this.db.exec('CREATE INDEX IF NOT EXISTS plans_project_idx ON plans(project_cwd)');
       }
+      if (current < 36) {
+        const runCols = new Set(
+          this.db.prepare('PRAGMA table_info(plan_runs)').all().map((row) => row.name),
+        );
+        if (!runCols.has('needs_review_lock')) {
+          const oldRunsCount = Number(this.db.prepare('SELECT COUNT(*) AS count FROM plan_runs').get().count);
+          this.db.exec(`
+            CREATE TABLE plan_runs_v36 (
+              id TEXT PRIMARY KEY,
+              plan_id TEXT REFERENCES plans(id) ON DELETE SET NULL,
+              project_cwd TEXT,
+              workspace TEXT NOT NULL DEFAULT '',
+              workdir TEXT NOT NULL DEFAULT '',
+              output_dir TEXT NOT NULL DEFAULT '',
+              name TEXT NOT NULL,
+              prompt TEXT NOT NULL,
+              trigger TEXT NOT NULL CHECK(trigger IN ('scheduled', 'manual')),
+              due_at INTEGER NOT NULL,
+              queued_at INTEGER NOT NULL,
+              started_at INTEGER,
+              finished_at INTEGER,
+              status TEXT NOT NULL CHECK(status IN ('queued', 'running', 'succeeded', 'failed', 'cancelled', 'needs_review')),
+              stop_reason TEXT NOT NULL DEFAULT '',
+              detail TEXT NOT NULL DEFAULT '',
+              report_summary TEXT NOT NULL DEFAULT '',
+              config_snapshot TEXT NOT NULL DEFAULT '',
+              artifacts TEXT NOT NULL DEFAULT '[]',
+              model_ref TEXT NOT NULL DEFAULT '',
+              run_dir TEXT NOT NULL DEFAULT '',
+              legacy INTEGER NOT NULL DEFAULT 0,
+              needs_review_lock INTEGER NOT NULL DEFAULT 0,
+              session_id TEXT
+            );
+            INSERT INTO plan_runs_v36 (
+              id, plan_id, project_cwd, workspace, workdir, output_dir,
+              name, prompt, trigger, due_at, queued_at, started_at, finished_at,
+              status, stop_reason, detail, report_summary, config_snapshot,
+              artifacts, model_ref, run_dir, legacy, needs_review_lock, session_id
+            )
+            SELECT
+              id, plan_id, project_cwd, workspace, workdir, output_dir,
+              name, prompt, trigger, due_at, queued_at, started_at, finished_at,
+              status, stop_reason, detail, report_summary, config_snapshot,
+              artifacts, model_ref, run_dir, legacy, 0, session_id
+            FROM plan_runs;
+          `);
+          const newRunsCount = Number(this.db.prepare('SELECT COUNT(*) AS count FROM plan_runs_v36').get().count);
+          if (newRunsCount !== oldRunsCount) {
+            throw new Error(`计划表 v36 迁移行数不一致：plan_runs ${oldRunsCount}->${newRunsCount}`);
+          }
+          this.db.exec(`
+            DROP TABLE plan_runs;
+            ALTER TABLE plan_runs_v36 RENAME TO plan_runs;
+            CREATE UNIQUE INDEX IF NOT EXISTS plan_runs_active_idx ON plan_runs(plan_id) WHERE status IN ('queued','running');
+            CREATE INDEX IF NOT EXISTS plan_runs_queue_idx ON plan_runs(status, queued_at);
+            CREATE INDEX IF NOT EXISTS plan_runs_history_idx ON plan_runs(queued_at DESC, id DESC);
+            CREATE INDEX IF NOT EXISTS plan_runs_plan_history_idx ON plan_runs(plan_id, queued_at DESC, id DESC);
+          `);
+        }
+        const actionCols = new Set(
+          this.db.prepare('PRAGMA table_info(plan_run_actions)').all().map((row) => row.name),
+        );
+        if (!actionCols.has('conversation_id')) {
+          this.db.exec("ALTER TABLE plan_run_actions ADD COLUMN conversation_id TEXT NOT NULL DEFAULT ''");
+        }
+        if (!actionCols.has('settlement_interrupted')) {
+          this.db.exec('ALTER TABLE plan_run_actions ADD COLUMN settlement_interrupted INTEGER NOT NULL DEFAULT 0');
+        }
+        this.db.exec('CREATE INDEX IF NOT EXISTS plan_run_actions_call_idx ON plan_run_actions(run_id, tool_call_id)');
+      }
       this.db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`);
       });
     } finally {
@@ -1234,7 +1308,7 @@ class StudioDatabase {
     if (needsTableRebuild) {
       const fkViolations = this.db.prepare('PRAGMA foreign_key_check').all();
       if (fkViolations.length > 0) {
-        throw new Error(`计划表 v35 迁移外键校验失败：${JSON.stringify(fkViolations.slice(0, 5))}`);
+        throw new Error(`计划表迁移外键校验失败：${JSON.stringify(fkViolations.slice(0, 5))}`);
       }
     }
   }
@@ -1900,9 +1974,16 @@ class StudioDatabase {
     const direct = this.getConversation(key);
     const rootPublicId = direct?.publicId || key;
     const directRow = this.db.prepare(
-      "SELECT id, trigger, status FROM plan_runs WHERE (session_id = ? OR id = ?) AND status IN ('queued', 'running') LIMIT 1",
-    ).get(rootPublicId, rootPublicId);
-    if (directRow) return { id: directRow.id, trigger: directRow.trigger, status: directRow.status };
+      "SELECT id, trigger, status, needs_review_lock FROM plan_runs WHERE (session_id = ? OR id = ? OR session_id = ? OR id = ?) AND status IN ('queued', 'running') LIMIT 1",
+    ).get(rootPublicId, rootPublicId, key, key);
+    if (directRow) {
+      return {
+        id: directRow.id,
+        trigger: directRow.trigger,
+        status: directRow.status,
+        needsReviewLock: Boolean(directRow.needs_review_lock),
+      };
+    }
     const numericId = Number(direct?.id ?? key);
     if (!Number.isSafeInteger(numericId) || numericId <= 0 || !this.hasDurableConversations()) {
       return null;
@@ -1916,13 +1997,23 @@ class StudioDatabase {
         JOIN ancestors AS child ON parent.id = child.owner_id
         WHERE child.owner_id IS NOT NULL
       )
-      SELECT r.id, r.trigger, r.status
+      SELECT r.id, r.trigger, r.status, r.needs_review_lock
       FROM ancestors a
-      JOIN conversations c ON c.id = CAST(a.id AS TEXT)
-      JOIN plan_runs r ON (r.session_id = c.public_id OR r.id = c.public_id) AND r.status IN ('queued', 'running')
+      LEFT JOIN conversations c ON c.id = CAST(a.id AS TEXT)
+      JOIN plan_runs r ON (
+        r.session_id = c.public_id
+        OR r.id = c.public_id
+        OR r.session_id = CAST(a.id AS TEXT)
+        OR r.id = CAST(a.id AS TEXT)
+      ) AND r.status IN ('queued', 'running')
       LIMIT 1
     `).get(numericId);
-    return inheritedRow ? { id: inheritedRow.id, trigger: inheritedRow.trigger, status: inheritedRow.status } : null;
+    return inheritedRow ? {
+      id: inheritedRow.id,
+      trigger: inheritedRow.trigger,
+      status: inheritedRow.status,
+      needsReviewLock: Boolean(inheritedRow.needs_review_lock),
+    } : null;
   }
 
   isActivePlanRunConversation(id) {

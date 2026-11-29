@@ -91,7 +91,7 @@ export type PlanRun = {
   queuedAt: number;
   startedAt: number | null;
   finishedAt: number | null;
-  status: 'queued' | 'running' | 'succeeded' | 'failed' | 'cancelled';
+  status: 'queued' | 'running' | 'succeeded' | 'failed' | 'cancelled' | 'needs_review';
   detail: string;
   reportSummary: string;
   configSnapshot: PlanConfigSnapshot | null;
@@ -99,6 +99,7 @@ export type PlanRun = {
   modelRef: string;
   runDir: string;
   legacy: boolean;
+  needsReviewLock?: boolean;
   sessionId: string | null;
 };
 
