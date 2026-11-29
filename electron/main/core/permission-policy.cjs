@@ -1181,6 +1181,7 @@ module.exports = {
   normalizePolicy,
   normalizePolicyStore,
   normalizeToolPattern,
+  parseShell,
   presetDefault,
   ruleMatches,
   toolMatches,

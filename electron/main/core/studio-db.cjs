@@ -1701,6 +1701,45 @@ class StudioDatabase {
     ).get(id, id));
   }
 
+  /**
+   * 查询指定会话（或其祖先会话）关联的活跃计划运行（queued / running）。
+   * 仅检查活跃状态，计划结束后用户手动打开历史会话继续对话不受影响。
+   */
+  activePlanRunForConversation(id) {
+    const key = String(id || '').trim();
+    if (!key) return null;
+    const direct = this.getConversation(key);
+    const rootPublicId = direct?.publicId || key;
+    const directRow = this.db.prepare(
+      "SELECT id, trigger, status FROM plan_runs WHERE (session_id = ? OR id = ?) AND status IN ('queued', 'running') LIMIT 1",
+    ).get(rootPublicId, rootPublicId);
+    if (directRow) return { id: directRow.id, trigger: directRow.trigger, status: directRow.status };
+    const numericId = Number(direct?.id ?? key);
+    if (!Number.isSafeInteger(numericId) || numericId <= 0 || !this.hasDurableConversations()) {
+      return null;
+    }
+    const inheritedRow = this.db.prepare(`
+      WITH RECURSIVE ancestors(id, owner_id) AS (
+        SELECT id, owner_conversation_id FROM durable_conversations WHERE id = ?
+        UNION ALL
+        SELECT parent.id, parent.owner_conversation_id
+        FROM durable_conversations AS parent
+        JOIN ancestors AS child ON parent.id = child.owner_id
+        WHERE child.owner_id IS NOT NULL
+      )
+      SELECT r.id, r.trigger, r.status
+      FROM ancestors a
+      JOIN conversations c ON c.id = CAST(a.id AS TEXT)
+      JOIN plan_runs r ON (r.session_id = c.public_id OR r.id = c.public_id) AND r.status IN ('queued', 'running')
+      LIMIT 1
+    `).get(numericId);
+    return inheritedRow ? { id: inheritedRow.id, trigger: inheritedRow.trigger, status: inheritedRow.status } : null;
+  }
+
+  isActivePlanRunConversation(id) {
+    return Boolean(this.activePlanRunForConversation(id));
+  }
+
   attachmentSessionIds() {
     const ids = this.db.prepare('SELECT id, public_id FROM conversations').all().flatMap(row => [row.id, row.public_id]);
     if (this.hasDurableConversations()) {

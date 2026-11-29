@@ -47,8 +47,11 @@ function requestPolicyConfirmation({
   rememberScopes,
   title,
   message,
-}, signal) {
+}, signal, options = {}) {
   if (signal?.aborted) return Promise.resolve({ accepted: false });
+  const timeoutMs = Number.isFinite(options?.timeoutMs) && options.timeoutMs > 0
+    ? Math.min(options.timeoutMs, CONFIRM_TIMEOUT_MS)
+    : CONFIRM_TIMEOUT_MS;
   return new Promise((resolve) => {
     const request = {
       id: randomUUID(),
@@ -61,6 +64,7 @@ function requestPolicyConfirmation({
       rememberScopes,
       title,
       message,
+      timeoutMs,
       resolve(result) {
         signal?.removeEventListener('abort', onAbort);
         resolve(result);
@@ -90,7 +94,7 @@ function pump() {
   active = queue.shift();
   active.win = win;
   const id = active.id;
-  active.timer = setTimeout(() => settle(id, { accepted: false, timedOut: true }), CONFIRM_TIMEOUT_MS);
+  active.timer = setTimeout(() => settle(id, { accepted: false, timedOut: true }), active.timeoutMs || CONFIRM_TIMEOUT_MS);
   active.onClosed = () => settle(active.id, { accepted: false, windowClosed: true });
   win.once('closed', active.onClosed);
   if (active.sessionId) {
