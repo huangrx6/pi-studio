@@ -802,7 +802,11 @@ declare global {
       planList(): Promise<import('./plans').StudioPlan[]>;
       planWeek(boundaries: number[]): Promise<import('./plans').PlanWeek>;
       planHistory(cursor?: import('./plans').PlanCursor, planId?: string): Promise<import('./plans').PlanHistory>;
+      planRunDetails(runId: string): Promise<import('./plans').PlanRunDetails>;
       planPreview(rule: import('./plans').PlanSchedule, id?: string): Promise<number | null>;
+      planRiskPreview(input: Partial<import('./plans').PlanInput>): Promise<import('./plans').PlanRiskPreview>;
+      planConfirmRisk(id: string, fingerprint?: string): Promise<{ id: string; fingerprint: string; policyVersion: number; status: string }>;
+      planOpenArtifact(runId: string, targetPath?: string): Promise<boolean>;
       planSave(input: import('./plans').PlanInput): Promise<string>;
       planAction(action: import('./plans').PlanAction, id: string): Promise<void>;
       onPlansChanged(listener: () => void): () => void;

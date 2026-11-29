@@ -8,7 +8,8 @@ const {
   computePlanRiskFingerprint,
   verifyPlanRiskAcknowledgment,
 } = require('./plan-risk-fingerprint.cjs');
-const { validatePlanReadRoots } = require('./plan-path-boundary.cjs');
+const { readPlanFileSafely, validatePlanReadRoots } = require('./plan-path-boundary.cjs');
+const { listPlanRunActions } = require('./plan-action-audit.cjs');
 const {
   DEFAULT_RETENTION_COUNT,
   DEFAULT_RETENTION_DAYS,
@@ -22,6 +23,7 @@ const {
 
 /** Grace window before a scheduled slot is treated as a misfire under `skip` policy. */
 const MISFIRE_GRACE_MS = 5 * 60_000;
+const CONSECUTIVE_FAILURE_AUTO_PAUSE_THRESHOLD = 3;
 const VALID_MISFIRE_POLICIES = new Set(['coalesce', 'skip']);
 
 function requiredText(value, max, label) {
@@ -154,6 +156,7 @@ function mapRunRow(row) {
     runDir: row.runDir || '',
     legacy,
     needsReviewLock: Boolean(row.needsReviewLock),
+    policyBlockedCount: Number(row.policyBlockedCount) || 0,
     sessionId: row.sessionId ?? null,
   };
 }
@@ -655,15 +658,35 @@ class PlanStore {
         id,
       );
       if (current.plan_id) {
+        let autoPaused = false;
+        let pauseReason = '';
         if (effectiveStatus === 'succeeded') {
           this.db.prepare('UPDATE plans SET consecutive_failures = 0 WHERE id = ?').run(current.plan_id);
         } else if (effectiveStatus === 'failed') {
           this.db.prepare('UPDATE plans SET consecutive_failures = consecutive_failures + 1 WHERE id = ?').run(current.plan_id);
         }
-        const updated = this.db.prepare('SELECT consecutive_failures FROM plans WHERE id = ?').get(current.plan_id);
-        return { planId: current.plan_id, consecutiveFailures: Number(updated?.consecutive_failures || 0) };
+        const updated = this.db.prepare('SELECT status, consecutive_failures FROM plans WHERE id = ?').get(current.plan_id);
+        const consecutiveFailures = Number(updated?.consecutive_failures || 0);
+        if (
+          effectiveStatus === 'failed'
+          && updated?.status === 'active'
+          && consecutiveFailures >= CONSECUTIVE_FAILURE_AUTO_PAUSE_THRESHOLD
+        ) {
+          pauseReason = `连续失败 ${consecutiveFailures} 次，计划已自动暂停，请检查配置或运行日志后手动恢复`;
+          this.db.prepare(`
+            UPDATE plans SET status='paused', next_at=NULL, pause_reason=?
+            WHERE id=? AND status='active'
+          `).run(pauseReason, current.plan_id);
+          this.db.prepare(`
+            UPDATE plan_runs
+            SET status='cancelled', finished_at=?, detail=?
+            WHERE plan_id=? AND status='queued' AND trigger='scheduled'
+          `).run(now, pauseReason, current.plan_id);
+          autoPaused = true;
+        }
+        return { planId: current.plan_id, consecutiveFailures, autoPaused, pauseReason };
       }
-      return { planId: null, consecutiveFailures: 0 };
+      return { planId: null, consecutiveFailures: 0, autoPaused: false, pauseReason: '' };
     });
   }
 
@@ -754,7 +777,8 @@ class PlanStore {
         r.due_at AS dueAt, r.queued_at AS queuedAt, r.started_at AS startedAt,
         r.finished_at AS finishedAt, r.status, r.detail, r.report_summary AS reportSummary,
         r.config_snapshot AS configSnapshot, r.artifacts, r.model_ref AS modelRef,
-        r.run_dir AS runDir, r.legacy, r.needs_review_lock AS needsReviewLock, c.public_id AS sessionId
+        r.run_dir AS runDir, r.legacy, r.needs_review_lock AS needsReviewLock,
+        r.policy_blocked_count AS policyBlockedCount, c.public_id AS sessionId
       FROM plan_runs r LEFT JOIN conversations c ON c.public_id=r.session_id
       ${clauses.length ? 'WHERE ' + clauses.join(' AND ') : ''}
       ORDER BY r.queued_at DESC, r.id DESC LIMIT 51
@@ -763,6 +787,54 @@ class PlanStore {
     const last = items.at(-1);
     return { items, cursor: rows.length > items.length ? { at: last.queuedAt, id: last.id } : null };
   }
+
+  runDetails(runId) {
+    if (typeof runId !== 'string' || !runId.trim()) throw new Error('运行记录不存在');
+    const row = this.db.prepare(`
+      SELECT r.id, r.plan_id AS planId, r.project_cwd AS projectCwd, r.workspace,
+        r.workdir, r.output_dir AS outputDir, r.name, r.prompt, r.trigger,
+        r.due_at AS dueAt, r.queued_at AS queuedAt, r.started_at AS startedAt,
+        r.finished_at AS finishedAt, r.status, r.detail, r.report_summary AS reportSummary,
+        r.config_snapshot AS configSnapshot, r.artifacts, r.model_ref AS modelRef,
+        r.run_dir AS runDir, r.legacy, r.needs_review_lock AS needsReviewLock,
+        r.policy_blocked_count AS policyBlockedCount, c.public_id AS sessionId
+      FROM plan_runs r LEFT JOIN conversations c ON c.public_id=r.session_id
+      WHERE r.id = ?
+      LIMIT 1
+    `).get(runId.trim());
+    if (!row) throw new Error('运行记录不存在');
+    const run = mapRunRow(row);
+    let report = run.detail || '';
+    let meta = null;
+    if (run.runDir) {
+      const storageOptions = this.storageOptions();
+      const readOpts = {
+        workdir: run.runDir,
+        outputDir: run.runDir,
+        readRoots: [],
+        permissionPolicy: { mode: 'safe' },
+        storageOptions,
+      };
+      const reportPath = path.join(run.runDir, 'report.md');
+      if (fs.existsSync(reportPath)) {
+        try {
+          report = readPlanFileSafely(reportPath, readOpts);
+        } catch {
+          // Keep run.detail fallback if report file cannot be opened safely.
+        }
+      }
+      const metaPath = path.join(run.runDir, 'meta.json');
+      if (fs.existsSync(metaPath)) {
+        try {
+          meta = parseJson(readPlanFileSafely(metaPath, readOpts), null);
+        } catch {
+          meta = null;
+        }
+      }
+    }
+    const actions = listPlanRunActions(this.studio, run.id);
+    return { run, report, meta, actions };
+  }
 }
 
-module.exports = { MISFIRE_GRACE_MS, PlanStore };
+module.exports = { CONSECUTIVE_FAILURE_AUTO_PAUSE_THRESHOLD, MISFIRE_GRACE_MS, PlanStore };

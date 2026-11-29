@@ -32,7 +32,7 @@ const { activeProjectIds, addDailyUsage, listUsageProjects, migrateUsageProjects
 const DATABASE_NAME = 'pi-studio.sqlite';
 const { migrateWorktreeLayouts } = require('./worktree-layout-migration.cjs');
 const { migrateInstalledPluginPanels } = require('./installed-plugin-panels.cjs');
-const SCHEMA_VERSION = 37;
+const SCHEMA_VERSION = 38;
 const USAGE_REQUEST_LEDGER_LIMIT = 8_192;
 const USAGE_REQUEST_PRUNE_BATCH = 256;
 const METRIC_REQUEST_HISTORY_LIMIT = 8;
@@ -508,6 +508,7 @@ class StudioDatabase {
           run_dir TEXT NOT NULL DEFAULT '',
           legacy INTEGER NOT NULL DEFAULT 0,
           needs_review_lock INTEGER NOT NULL DEFAULT 0,
+          policy_blocked_count INTEGER NOT NULL DEFAULT 0,
           session_id TEXT
         );
         CREATE UNIQUE INDEX IF NOT EXISTS plan_runs_active_idx ON plan_runs(plan_id) WHERE status IN ('queued','running');
@@ -521,6 +522,7 @@ class StudioDatabase {
           tool_call_id TEXT NOT NULL DEFAULT '',
           tool_name TEXT NOT NULL,
           category TEXT NOT NULL,
+          target TEXT NOT NULL DEFAULT '',
           summary TEXT NOT NULL DEFAULT '',
           status TEXT NOT NULL CHECK(status IN ('pending', 'succeeded', 'failed', 'blocked', 'unknown')),
           settlement_interrupted INTEGER NOT NULL DEFAULT 0,
@@ -530,6 +532,7 @@ class StudioDatabase {
         );
         CREATE INDEX IF NOT EXISTS plan_run_actions_run_idx ON plan_run_actions(run_id, created_at);
         CREATE INDEX IF NOT EXISTS plan_run_actions_call_idx ON plan_run_actions(run_id, tool_call_id);
+        CREATE INDEX IF NOT EXISTS plan_run_actions_created_idx ON plan_run_actions(created_at);
 
         CREATE TABLE IF NOT EXISTS team_room_bots (
           room_id TEXT NOT NULL REFERENCES team_rooms(id) ON DELETE CASCADE,
@@ -1360,6 +1363,21 @@ class StudioDatabase {
             CREATE INDEX IF NOT EXISTS plans_project_idx ON plans(project_cwd);
           `);
         }
+      }
+      if (current < 38) {
+        const runCols = new Set(
+          this.db.prepare('PRAGMA table_info(plan_runs)').all().map((row) => row.name),
+        );
+        if (!runCols.has('policy_blocked_count')) {
+          this.db.exec('ALTER TABLE plan_runs ADD COLUMN policy_blocked_count INTEGER NOT NULL DEFAULT 0');
+        }
+        const actionCols = new Set(
+          this.db.prepare('PRAGMA table_info(plan_run_actions)').all().map((row) => row.name),
+        );
+        if (!actionCols.has('target')) {
+          this.db.exec("ALTER TABLE plan_run_actions ADD COLUMN target TEXT NOT NULL DEFAULT ''");
+        }
+        this.db.exec('CREATE INDEX IF NOT EXISTS plan_run_actions_created_idx ON plan_run_actions(created_at)');
       }
       this.db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`);
       });

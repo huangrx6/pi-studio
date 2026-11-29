@@ -101,6 +101,39 @@ export type StudioPlan = {
 
 export type PlanAction = 'run' | 'pause' | 'resume' | 'delete' | 'stop';
 
+export type PlanRunActionRecord = {
+  id: string;
+  runId: string;
+  conversationId: string;
+  toolCallId: string;
+  toolName: string;
+  category: string;
+  target: string;
+  summary: string;
+  status: 'pending' | 'succeeded' | 'failed' | 'blocked' | 'unknown';
+  settlementInterrupted: boolean;
+  createdAt: number;
+  finishedAt: number | null;
+  detail: string;
+};
+
+export type PlanRunDetails = {
+  run: PlanRun;
+  report: string;
+  meta: Record<string, unknown> | null;
+  actions: PlanRunActionRecord[];
+};
+
+export type PlanRiskPreview = {
+  fingerprint: string;
+  policyVersion: number;
+  requiresConfirmation: boolean;
+  riskReasons: string[];
+  shellAutoDisabledReason: string;
+  shellFullAccountWarning: string;
+  exfiltrationBlocked: boolean;
+};
+
 export type PlanRun = {
   id: string;
   planId: string | null;
@@ -124,6 +157,7 @@ export type PlanRun = {
   runDir: string;
   legacy: boolean;
   needsReviewLock?: boolean;
+  policyBlockedCount?: number;
   sessionId: string | null;
 };
 

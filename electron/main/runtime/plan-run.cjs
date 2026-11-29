@@ -157,6 +157,9 @@ async function executePlanRun(run, { signal, bindSession, storageRoot } = {}) {
       : answer?.content?.filter(block => block.type === 'text').map(block => block.text).join('\n') || '';
     const lockedForReview = isPlanRunLockedForReview(studio, run.id);
     const actions = listPlanRunActions(studio, run.id);
+    const policyBlockedCount = Number(
+      studio.db.prepare('SELECT policy_blocked_count FROM plan_runs WHERE id = ?').get(run.id)?.policy_blocked_count || 0,
+    );
     finalStatus = lockedForReview ? 'needs_review' : 'succeeded';
     finalReport = text;
     finalDetail = lockedForReview
@@ -181,6 +184,7 @@ async function executePlanRun(run, { signal, bindSession, storageRoot } = {}) {
         trigger: run.trigger,
         status: finalStatus,
         needsReview: lockedForReview,
+        policyBlockedCount,
         actions,
         dueAt: run.due_at,
         queuedAt: run.queued_at,
@@ -203,6 +207,7 @@ async function executePlanRun(run, { signal, bindSession, storageRoot } = {}) {
       modelRef,
       runDir: runDirs.runDir,
       needsReview: lockedForReview,
+      policyBlockedCount,
       actions,
     };
   } catch (error) {

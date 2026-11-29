@@ -75,7 +75,16 @@ function isManagedPlanPath(targetPath, { root = studioDataDirectory() } = {}) {
   if (typeof targetPath !== 'string' || !targetPath) return false;
   const resolvedRoot = path.resolve(plansRoot(root));
   const resolvedTarget = path.resolve(targetPath);
-  return resolvedTarget === resolvedRoot || resolvedTarget.startsWith(`${resolvedRoot}${path.sep}`);
+  if (resolvedTarget === resolvedRoot || resolvedTarget.startsWith(`${resolvedRoot}${path.sep}`)) {
+    return true;
+  }
+  try {
+    const realRoot = fs.realpathSync(resolvedRoot);
+    const realTarget = fs.existsSync(resolvedTarget) ? fs.realpathSync(resolvedTarget) : resolvedTarget;
+    return realTarget === realRoot || realTarget.startsWith(`${realRoot}${path.sep}`);
+  } catch {
+    return false;
+  }
 }
 
 function ensurePlanRunDirectories(planId, runId, { root = studioDataDirectory() } = {}) {

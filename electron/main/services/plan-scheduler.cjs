@@ -2,6 +2,7 @@ const fs = require('node:fs');
 const { PlanStore } = require('../core/plan-store.cjs');
 const {
   isPlanRunLockedForReview,
+  pruneExpiredPlanRunActions,
   reconcileInterruptedPlanRuns,
 } = require('../core/plan-action-audit.cjs');
 const { verifyPlanRiskAcknowledgment } = require('../core/plan-risk-fingerprint.cjs');
@@ -40,6 +41,7 @@ class PlanScheduler {
     if (this.store?.studio) {
       try {
         reconcileInterruptedPlanRuns(this.store.studio, { now: this.now() });
+        pruneExpiredPlanRunActions(this.store.studio, { now: this.now() });
       } catch (error) {
         console.warn('[pi-studio] 计划调度启动前中断核对未完成', error?.message || error);
       }
@@ -154,7 +156,24 @@ class PlanScheduler {
         status = 'needs_review';
         if (!detail) detail = '本次运行存在未确认或恢复中断的外部动作，请人工核对后决定是否重新执行';
       }
-      this.store.finish(run.id, status, detail, this.now(), extras);
+      const finishResult = this.store.finish(run.id, status, detail, this.now(), extras);
+      if (finishResult?.autoPaused) {
+        this.notifyUser({
+          kind: 'plan_auto_paused_failures',
+          planId: run.plan_id,
+          planName: run.name,
+          consecutiveFailures: finishResult.consecutiveFailures,
+          title: `计划「${run.name}」已自动暂停`,
+          body: finishResult.pauseReason || `连续失败 ${finishResult.consecutiveFailures} 次，计划已自动暂停，请检查配置或运行记录后手动恢复。`,
+        });
+      }
+      if (this.store?.studio) {
+        try {
+          pruneExpiredPlanRunActions(this.store.studio, { now: this.now() });
+        } catch (actionPruneError) {
+          console.warn('[pi-studio] 计划动作审计清理未完成', actionPruneError?.message || actionPruneError);
+        }
+      }
       if (run.plan_id) {
         try {
           const plan = this.store.db.prepare(

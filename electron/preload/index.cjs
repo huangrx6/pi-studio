@@ -114,7 +114,11 @@ contextBridge.exposeInMainWorld('piApi', {
   planList: () => ipcRenderer.invoke('pi:plan-list'),
   planWeek: boundaries => ipcRenderer.invoke('pi:plan-week', boundaries),
   planHistory: (cursor, planId) => ipcRenderer.invoke('pi:plan-history', cursor, planId),
+  planRunDetails: runId => ipcRenderer.invoke('pi:plan-run-details', runId),
   planPreview: (rule, id) => ipcRenderer.invoke('pi:plan-preview', rule, id),
+  planRiskPreview: input => ipcRenderer.invoke('pi:plan-risk-preview', input),
+  planConfirmRisk: (id, fingerprint) => ipcRenderer.invoke('pi:plan-confirm-risk', id, fingerprint),
+  planOpenArtifact: (runId, targetPath) => ipcRenderer.invoke('pi:plan-open-artifact', runId, targetPath),
   planSave: input => ipcRenderer.invoke('pi:plan-save', input),
   planAction: (action, id) => ipcRenderer.invoke('pi:plan-action', action, id),
   onPlansChanged: listener => {

@@ -4,6 +4,7 @@ const {
   beginPlanActionAudit,
   checkPlanActionLock,
   completePlanActionAudit,
+  extractRedactedActionTarget,
   isAuditedExternalAction,
   recordBlockedPlanAction,
 } = require('../../core/plan-action-audit.cjs');
@@ -87,19 +88,42 @@ function createPermissionsExtension(durable, { getDatabase = getStudioDatabase }
           try { db = getDatabase(); }
           catch { db = null; }
           const activePlanRun = await resolveActivePlanRun(db, api, protocol, context, child);
-          const auditInfo = activePlanRun ? isAuditedExternalAction(evaluatedCall) : { audited: false };
+          const runContext = activePlanRun && db?.getPlanRunExecutionContext
+            ? db.getPlanRunExecutionContext(activePlanRun.id)
+            : null;
+          const frozenSnapshot = runContext?.configSnapshot && typeof runContext.configSnapshot === 'object'
+            ? runContext.configSnapshot
+            : (runContext
+                ? {
+                    projectCwd: runContext.projectCwd ?? null,
+                    workdir: runContext.workdir || '',
+                    outputDir: runContext.outputDir || '',
+                    readRoots: [],
+                    permissionPolicy: { mode: 'safe' },
+                  }
+                : null);
+          const effectiveOutputDir = runContext?.outputDir
+            || (runContext?.runDir ? path.join(runContext.runDir, 'files') : '');
+          const auditInfo = activePlanRun ? isAuditedExternalAction(evaluatedCall) : { audited: false, category: 'local_read', summary: '' };
           const redactedSummary = auditInfo.audited ? secrets.redact(auditInfo.summary) : '';
+          const redactedTarget = activePlanRun
+            ? secrets.redact(extractRedactedActionTarget(evaluatedCall, {
+                workdir: frozenSnapshot?.workdir || '',
+                outputDir: effectiveOutputDir,
+              }))
+            : '';
 
-          const blockAndAudit = (message, { skipRecord = false } = {}) => {
+          const blockAndAudit = (message, { skipRecord = false, recordPolicyBlock = false } = {}) => {
             const redacted = secrets.redact(message);
-            if (!skipRecord && db && activePlanRun && auditInfo.audited) {
+            if (!skipRecord && db && activePlanRun && (auditInfo.audited || recordPolicyBlock)) {
               recordBlockedPlanAction(db, {
                 runId: activePlanRun.id,
                 conversationId: sessionId,
                 toolCallId: call.id,
                 toolName: call.name,
-                category: auditInfo.category,
-                summary: redactedSummary,
+                category: auditInfo.category || 'unknown',
+                target: redactedTarget,
+                summary: redactedSummary || secrets.redact(`${call.name} [${auditInfo.category || 'blocked'}]`),
                 detail: redacted,
               });
             }
@@ -160,38 +184,27 @@ function createPermissionsExtension(durable, { getDatabase = getStudioDatabase }
           if (evaluation.decision === 'deny') {
             return blockAndAudit(
               `${evaluation.hardProtection?.title || '操作被权限策略拒绝'}：${evaluation.explanation}`,
+              { recordPolicyBlock: true },
             );
           }
           if (activePlanRun?.trigger === 'scheduled') {
-            const runContext = db?.getPlanRunExecutionContext?.(activePlanRun.id) || null;
-            const frozenSnapshot = runContext?.configSnapshot && typeof runContext.configSnapshot === 'object'
-              ? runContext.configSnapshot
-              : {
-                  projectCwd: runContext?.projectCwd ?? null,
-                  workdir: runContext?.workdir || '',
-                  outputDir: runContext?.outputDir || '',
-                  readRoots: [],
-                  permissionPolicy: { mode: 'safe' },
-                };
-            const effectiveOutputDir = runContext?.outputDir
-              || (runContext?.runDir ? path.join(runContext.runDir, 'files') : '');
             const availableTools = typeof api?.agent === 'function'
               ? await api.agent(context).then((agent) => agent?.tools || []).catch(() => [])
               : [];
             const guarded = evaluateUnattendedScheduledGuard(evaluatedCall, {
-              configSnapshot: frozenSnapshot,
+              configSnapshot: frozenSnapshot || { permissionPolicy: { mode: 'safe' } },
               effectiveOutputDir,
               availableTools,
             });
             if (guarded) {
-              return blockAndAudit(guarded.block);
+              return blockAndAudit(guarded.block, { recordPolicyBlock: true });
             }
             const pathBlocked = validatePlanToolPathCall(evaluatedCall, {
-              configSnapshot: frozenSnapshot,
+              configSnapshot: frozenSnapshot || { permissionPolicy: { mode: 'safe' } },
               effectiveOutputDir,
             });
             if (pathBlocked) {
-              return blockAndAudit(pathBlocked.block);
+              return blockAndAudit(pathBlocked.block, { recordPolicyBlock: true });
             }
           }
           if (evaluation.decision !== 'allow') {
@@ -200,6 +213,7 @@ function createPermissionsExtension(durable, { getDatabase = getStudioDatabase }
               const detail = evaluation.explanation || '当前权限策略未预先授权此操作';
               return blockAndAudit(
                 `无人值守定时计划已自动拒绝需要人工确认的工具调用（${call.name}）：${detail}`,
+                { recordPolicyBlock: true },
               );
             }
             const confirmOptions = activePlanRun?.trigger === 'manual'
@@ -258,6 +272,7 @@ function createPermissionsExtension(durable, { getDatabase = getStudioDatabase }
               toolCallId: call.id,
               toolName: call.name,
               category: auditInfo.category,
+              target: redactedTarget,
               summary: redactedSummary,
             });
             if (started.blocked) {
@@ -284,6 +299,11 @@ function createPermissionsExtension(durable, { getDatabase = getStudioDatabase }
                   const codes = new Set(diagnostics.map((item) => item?.code).filter(Boolean));
                   const summary = await redactToolSecrets(auditInfo.summary);
                   const detail = await redactToolSecrets(extractResultDetail(redacted));
+                  const runCtx = db?.getPlanRunExecutionContext?.(activePlanRun.id) || null;
+                  const target = await redactToolSecrets(extractRedactedActionTarget(call, {
+                    workdir: runCtx?.workdir || '',
+                    outputDir: runCtx?.outputDir || (runCtx?.runDir ? path.join(runCtx.runDir, 'files') : ''),
+                  }));
                   if (
                     codes.has('blocked')
                     || codes.has('invalid_arguments')
@@ -296,6 +316,7 @@ function createPermissionsExtension(durable, { getDatabase = getStudioDatabase }
                       toolCallId: call.id,
                       toolName: call.name,
                       category: auditInfo.category,
+                      target,
                       summary,
                       detail,
                     });
@@ -306,6 +327,7 @@ function createPermissionsExtension(durable, { getDatabase = getStudioDatabase }
                       toolCallId: call.id,
                       toolName: call.name,
                       category: auditInfo.category,
+                      target,
                       summary,
                       interrupted: true,
                       detail,
@@ -317,6 +339,7 @@ function createPermissionsExtension(durable, { getDatabase = getStudioDatabase }
                       toolCallId: call.id,
                       toolName: call.name,
                       category: auditInfo.category,
+                      target,
                       summary,
                       status: 'unknown',
                       detail: detail || '外部动作在执行中被中止，结果未知，需人工核对',
@@ -328,6 +351,7 @@ function createPermissionsExtension(durable, { getDatabase = getStudioDatabase }
                       toolCallId: call.id,
                       toolName: call.name,
                       category: auditInfo.category,
+                      target,
                       summary,
                       status: redacted?.isError === true ? 'failed' : 'succeeded',
                       detail,
