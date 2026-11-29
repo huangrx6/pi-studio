@@ -64,7 +64,7 @@ Pi Studio 的应用日志由主进程统一采集、脱敏、落盘与清理，�
 - **Pi Durable `onReport` 只读观察者**（`electron/main/runtime/durable-runtime.cjs`）：不 `await`、不修改报告内容与顺序，日志异常静默降级。
 - **设备存储集成**（`electron/main/services/device-storage.cjs`）：维护统计包含 `logBytes`、`cleanableLogBytes` 与 `logFileCount`，清理时复用 `protectedActiveFiles()` 跳过当前活跃日志文件。
 
-## 5. 磁盘配额与三层单日预算
+## 6. 磁盘配额与三层单日预算
 
 在单写者模型下，`dailyBytesWritten` 在启动/跨日扫描一次当日目录后即在进程内精确维护：
 
@@ -79,9 +79,9 @@ Pi Studio 的应用日志由主进程统一采集、脱敏、落盘与清理，�
 | 日志目录总容量上限 | `100 MiB`（可选 50/100/250/500） | 超限按最旧非保护文件淘汰 |
 
 - **调试模式钳位**：`debugUntil` 在读写时钳制在 `now + 30 分钟` 内，运行期同时用单调时钟（`process.hrtime.bigint()`）强制到期。
-- **清理保护与查询**：`protectedActiveFiles()` 保护当前活跃写入文件；删除遇 `EBUSY`/`EPERM`/`EACCES` 时当轮去重跳过、下轮重试，若因保护或锁定仍超总容量则记录 `logger.quota_protected`。`queryLogs()` 按 `(date DESC, seq DESC)` 倒序扫描，使用 `{ file, offset }` 字节偏移游标，默认限定最近 1 天、最多扫描 `10 MiB` 或 `20,000` 行。
+- **清理保护与查询**：`protectedActiveFiles()` 保护当前活跃写入文件；删除遇 `EBUSY`/`EPERM`/`EACCES` 时当轮去重跳过、下轮重试，若因保护或锁定仍超总容量则记录 `logger.quota_protected`。`queryLogs()` 按 `(date DESC, seq DESC)` 倒序扫描，使用 `{ file, offset }` 字节偏移游标，默认限定最近 1 天、最多扫描 `10 MiB` 或 `20,000` 行；解析 JSONL 后在筛选与返回前均执行二次脱敏（`redactExportValue`），若密钥缓存未就绪（`warming`/`slow`/`failed`）则读侧同样 fail-closed 只返回骨架。
 
-## 6. 内存总预算（四缓冲合并上限 `5.0 MiB`）
+## 7. 内存总预算（四缓冲合并上限 `5.0 MiB`）
 
 | 内部结构 | 条目上限 | UTF-8 字节上限 | 稳态占用 |
 | --- | --- | --- | --- |
@@ -96,6 +96,33 @@ Pi Studio 的应用日志由主进程统一采集、脱敏、落盘与清理，�
 2. 四缓冲联合满载（中文 + 阻塞写队列 + 折叠表 + 预热缓冲，`<= 5 MiB`）；
 3. 5,000 次 28 帧 ASCII 长堆栈同指纹高频折叠负载。
 
-## 7. 发布前未完成验证项
+## 8. 阶段 2a 主进程上报与查询边界
 
+- **不可信渲染进程上报**（`electron/main/core/renderer-log-intake.cjs`、`electron/main/ipc/logs.cjs`）：
+  - 先以早停遍历限制入参 UTF-8 体积（`<= 16 KiB`）、嵌套深度（`<= 6`）、节点数（`<= 128`）与循环引用；`level` 仅允许 `error`/`warn`，禁止置 `fatal: true`。
+  - 防伪造归因：来自 `pi-ext://view/<scope>/<manifestId>/...` 子帧的上报由 `parseExtensionViewUrl()` 强制覆写 `extensionId` 并归入 `scope: 'plugins'`（畸形 `pi-ext:` 直接 fail-closed 拒绝）；同时在 `electron/main/window.cjs` 的 `will-frame-navigate` 中阻止扩展子帧跨 `extensionId` 导航或逃逸协议，配合 `ExtensionViewPanel.tsx` 不含 `allow-same-origin` 的 `sandbox="allow-scripts allow-downloads"` 维持不透明源隔离。
+  - 按来源独立限流与去重：每个 `pluginId`/`extensionId` 与宿主 `senderId` 各自独立窗口桶（插件桶数上限 `128`，超出落入收紧的 `plugin:__overflow__` 桶），单插件洪泛不影响其他插件与宿主。
+- **只读日志查询**（`pi:logs-query`、`pi:logs-status`）：校验并钳制 `days`（默认 `1`，上限 `30`）、`limit`（上限 `500`）与 `cursor.file` 正则，所有返回结果经主进程二次脱敏后才进入筛选与返回。
+
+## 9. 验证记录与发布前未完成项
+
+### macOS 真机冒烟记录（2026-11-29 ~ 2026-11-30，基线提交 `c1b9245b`，备份分支 `backup/logging-1b` 位于 `4ecab871`）
+
+原始 stdout、目录快照、日志与截图已归档至忽略提交的本地目录 `.qa/smoke-1b/`；冒烟全程未复制或读取 `~/.pi-studio`，未改动任何已有钥匙串项，测试专属钥匙串项 `pi-studio-smoke Safe Storage` 已在测后删除并复核 `could not be found`（正式项 `pi-studio Safe Storage` 的 `cdat`/`mdat` 维持 `20261029170503Z` 未变）。
+
+| 步骤 | 应用身份 / 探针 | 钥匙串项与时间 | 退出码 | 核对结果与产物 |
+| --- | --- | --- | --- | --- |
+| **第 0 步：命名探针** | `name=pi-studio`, `packaged=false`, `userData=~/Library/Application Support/pi-studio`, `encAvail=true` | `svce="pi-studio Safe Storage"`, `acct="pi-studio Key"`, `cdat/mdat=20261029170503Z`（无 `Pi Studio Safe Storage`） | `0` | 无钥匙串弹窗；确认开发版启动提示正常输出（`.qa/smoke-1b/smoke-probe.out`） |
+| **第 3 步：单写者 60 秒隔离** | `name=pi-studio`, `packaged=false` | 未访问 | `0` | 运行 60 秒前后 `stat` diff：`~/.pi-studio` **完全未改动**，仅 `~/.pi-studio-dev` 有写入；stdout 含 `开发模式使用独立数据目录` 提示（`.qa/smoke-1b/smoke-dev-3.out`、`smoke-snap-{before,after}.txt`） |
+| **第 2 步：原生崩溃弹窗 A/B**（空数据根，无凭据） | `name=pi-studio`, `packaged=false`, `userData=/tmp/pi-studio-smoke-crash-{a,b}` | 未访问（无钥匙串弹窗） | A=`0`，B=`0` | 两组原生对话框完全一致（标题 `A JavaScript error occurred in the main process`，按钮 `好`，截图 `.qa/smoke-1b/crash-dialog.png`）；A 组落盘 `crash.uncaught_exception` 1 条（`fatal: true`，目录 `0700` / 文件 `0600`），B 组 0 条；两组 `rg -a -F "$HOME"` 均无命中 |
+| **第 1a 步：35 秒慢预热确定性模拟** | `name=pi-studio-smoke`, `packaged=false`, `PI_STUDIO_SMOKE_SLOW_MS=35000` | 测试专属项 `pi-studio-smoke Safe Storage`（`cdat/mdat=20261129163041Z`，测后已删） | seed=`0`，run=`0` | 30 秒后落盘 `logger.secret_cache_slow`（无 `failed`），35 秒预热完成后回放 `smoke.pre_warmup` 且测试明文脱敏为 `[REDACTED]`；顺带验证东八区跨午夜文件名 `app-2026-11-30.jsonl`（UTC `ts=2026-11-29T16:31:11.893Z`）；`rg` 核对：`root clean`、`stdout clean`、`no home path in logs` |
+| **第 1b 步：真实钥匙串授权弹窗** | `name=pi-studio-smoke`, `packaged=false` | `pi-studio-smoke Safe Storage`（仅对该测试项尝试设 ACL，测后已删） | `0` | **未触发**（未签名开发版 Electron 启动后约 5 秒直接解密完成、未弹出系统授权框；日志 `smoke.pre_warmup` 正常脱敏为 `[REDACTED]`，`root clean` / `stdout clean`）。按约定不记为通过，需在打包签名变更场景复测 |
+
+#### 冒烟暴露出的两个实机结论（进入 2a UI / 打包前决策）
+1. **开发模式 `userData` 尚未独立**：第 0 步探针显示 `isDevDataRoot()` 仅将 `studioData` 迁至 `~/.pi-studio-dev`，Electron `userData` 仍指向 `~/Library/Application Support/pi-studio`（与 `/Applications/Pi Studio.app` 共享 Chromium 缓存与 `requestSingleInstanceLock()` 锁目录），导致开发版与打包版不能同时运行。如需允许并发运行，需在 `isDevDataRoot()` 中同步隔离 `app.setPath('userData', ...)`。
+2. **`app.getName()` 与钥匙串项名固定为 `pi-studio`**：实机核实无论开发版还是现有 `/Applications/Pi Studio.app` 均使用 `pi-studio Safe Storage`（从未创建过 `Pi Studio Safe Storage`）。后续打包前须保持 `app.getName() === 'pi-studio'`（或在变更前明确凭据迁移方案），避免破坏既有 `~/.pi-studio` 凭据解密。
+
+### 发布前未完成验证项
+
+- **macOS 真实钥匙串授权弹窗（1b 未触发）**：真实系统弹窗停顿 > 30 秒的 `slow → ready` 与点击「拒绝」的 `failed → 骨架模式` 尚未在真实弹窗上触发，需在重新签名的打包版（`.app`）上补测。
 - **原生 Windows 宿主机 / Windows CI 验证（未完成）**：Windows 路径匿名化（盘符大小写、反斜杠）与文件占用 `EBUSY` 跳过目前仅在 macOS 上通过跨平台单元测试覆盖，正式发布前必须在 Windows CI 或真机上实跑完整测试套件。
