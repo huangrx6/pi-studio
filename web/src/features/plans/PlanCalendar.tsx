@@ -37,8 +37,9 @@ export function PlanCalendar({ dates, entries, selected, today, next, onSelect }
           const current = day === today;
           const marked = items.length > 0;
           const status = items.some(item => item.status === 'failed') ? 'failed'
+            : items.some(item => item.status === 'needs_review') ? 'needs_review'
             : items.some(item => item.status !== 'cancelled') ? 'active' : 'cancelled';
-          const label = shortDate.format(date) + ' 周' + weekdayNames[date.getDay()] + (current ? '，今天' : '') + (marked ? '，有安排' : '') + (status === 'failed' ? '，有执行失败' : '');
+          const label = shortDate.format(date) + ' 周' + weekdayNames[date.getDay()] + (current ? '，今天' : '') + (marked ? '，有安排' : '') + (status === 'failed' ? '，有执行失败' : status === 'needs_review' ? '，有待核对记录' : '');
           return <button type="button" key={day} data-date={day} aria-label={label} title={label} aria-pressed={day === selected}
             aria-current={current ? 'date' : undefined} tabIndex={day === selected ? 0 : -1}
             onClick={() => onSelect(day)} onKeyDown={event => {

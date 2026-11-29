@@ -71,6 +71,7 @@
   background: var(--text-2);
 }
 .plan-date-mark.mark-failed { background: var(--error); }
+.plan-date-mark.mark-needs_review { background: var(--warning); }
 .plan-date-mark.mark-cancelled { background: var(--text-3); }
 .plan-upcoming {
   display: flex;
@@ -106,8 +107,19 @@
 .plan-upcoming-name { overflow-wrap: anywhere; }
 .plan-upcoming button:hover .plan-upcoming-name { text-decoration: underline; text-underline-offset: 3px; }
 
-.plan-day-layout { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(272px, 1fr); gap: var(--space-10); align-items: start; }
-.plan-day-layout.is-fullwidth { grid-template-columns: minmax(0, 1fr); }
+.plan-browse {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: var(--icon-button);
+  padding-inline: 0;
+  color: var(--text-2);
+  font-size: var(--text-label);
+}
+.plan-browse svg { width: var(--icon-xs); height: var(--icon-xs); }
+.plan-browse:hover { color: var(--text); }
+
+.plan-day-layout { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; }
 .plan-day-empty { display: grid; align-items: center; }
 .plan-hour-ruler, .plan-empty-note { grid-area: 1 / 1; }
 .plan-hour-ruler {
@@ -145,7 +157,6 @@
 .plan-day-item .plan-state { grid-column: 2; grid-row: 1; }
 
 @container plans (max-width: 700px) {
-  .plan-day-layout { grid-template-columns: minmax(0, 1fr); gap: var(--space-8); }
   .plan-calendar { grid-template-columns: minmax(0, 2fr) minmax(160px, 1fr); padding-block: var(--space-4); }
   .plan-calendar-week, .plan-upcoming { padding-inline: var(--space-4); }
 }

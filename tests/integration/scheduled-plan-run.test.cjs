@@ -17,7 +17,13 @@ test('scheduled project runs use Durable admission, recover committed answers an
   const durable = await import('@earendil-works/pi-durable');
   const { BACKGROUND_CONTEXT: context } = await import('@earendil-works/chord/context');
   const { createModels, fauxProvider, fauxAssistantMessage } = await import('@earendil-works/pi-ai');
-  const faux = fauxProvider({ provider: 'faux', models: [{ id: 'project-model', name: 'Project model' }] });
+  const faux = fauxProvider({
+    provider: 'faux',
+    models: [
+      { id: 'project-model', name: 'Project model' },
+      { id: 'pinned-model', name: 'Pinned model' },
+    ],
+  });
   const models = createModels();
   models.setProvider(faux.provider);
   const registry = durable.createRegistry();
@@ -110,4 +116,46 @@ test('scheduled project runs use Durable admission, recover committed answers an
   assert.notEqual(released.at(-1), providerId);
   const after = await harness.inspect(context);
   assert.deepEqual(after.tasks, []);
+
+  // Pinned modelRef on a plan is explicitly honored by createConversation and overrides the default workspace model.
+  store.finish(next, 'cancelled', 'cancel fixture', now + 3);
+  const pinnedPlanId = store.save({
+    name: 'Pinned model plan',
+    workspace: dir,
+    prompt: 'Run with pinned model',
+    modelRef: 'faux/pinned-model',
+    schedule: { kind: 'daily', time: '09:00', zone: 'UTC' },
+    acknowledgeRisk: true,
+  }, now + 4);
+  const pinnedRunId = store.runNow(pinnedPlanId, now + 4);
+  const pinnedRun = store.claim(now + 4);
+  faux.setResponses([() => fauxAssistantMessage('Pinned model reply.')]);
+  const pinnedAnswer = await executePlanRun(pinnedRun, {
+    signal: new AbortController().signal,
+    bindSession: sid => store.bindSession(pinnedRunId, sid),
+    storageRoot: dir,
+  });
+  assert.equal(pinnedAnswer.status, 'succeeded');
+  assert.equal(pinnedAnswer.modelRef, 'faux/pinned-model');
+  store.finish(pinnedRunId, pinnedAnswer.status, pinnedAnswer.detail, now + 5, pinnedAnswer);
+
+  // Missing pinned model fails explicitly rather than silently falling back to another model.
+  const badModelPlanId = store.save({
+    name: 'Invalid pinned model',
+    workspace: dir,
+    prompt: 'Should fail on missing model',
+    modelRef: 'faux/does-not-exist',
+    schedule: { kind: 'daily', time: '09:00', zone: 'UTC' },
+    acknowledgeRisk: true,
+  }, now + 6);
+  const badRunId = store.runNow(badModelPlanId, now + 6);
+  const badRun = store.claim(now + 6);
+  await assert.rejects(
+    executePlanRun(badRun, {
+      signal: new AbortController().signal,
+      bindSession: sid => store.bindSession(badRunId, sid),
+      storageRoot: dir,
+    }),
+    /计划指定的模型不可用或未启用：faux\/does-not-exist/,
+  );
 });

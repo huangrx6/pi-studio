@@ -44,27 +44,11 @@
 .plans-empty-log > svg { width: calc(var(--icon-xl) - 4px); height: calc(var(--icon-xl) - 4px); }
 .plans-empty-log h2 { color: var(--text); font-size: var(--text-heading); margin: 12px 0 6px; }
 .plans-empty-log p { margin: 0; }
-.plan-log { border-block-start: 1px solid var(--border); }
-.plan-log-entry { border-bottom: 1px solid var(--divider); }
-.plan-log-entry summary { display: flex; align-items: center; gap: 14px; padding: 16px 4px; list-style: none; cursor: pointer; }
-.plan-log-entry summary::-webkit-details-marker { display: none; }
-.plan-log-entry summary:hover { background: var(--surface-hover); }
-.plan-log-entry[open] summary > svg { transform: rotate(180deg); }
-.plan-log-name { flex: 1; display: grid; gap: 4px; min-width: 0; overflow-wrap: anywhere; }
-.plan-log-name small, .plan-log-entry time, .plan-log-times, .plan-pagination { color: var(--muted); font-size: var(--text-description); }
-.plan-log-entry time { font-variant-numeric: tabular-nums; }
 .plan-state { display: inline-flex; align-items: center; gap: var(--space-2); white-space: nowrap; color: var(--text-2); font-size: var(--text-description); }
 .plan-state::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--text-3); }
 .plan-state:is(.state-active, .state-running, .state-succeeded)::before { background: var(--success); }
+.plan-state:is(.state-needs_review, .state-needs_confirmation)::before { background: var(--warning); }
 .plan-state.state-failed::before { background: var(--error); }
-.plan-log-detail { padding: 0 12px 16px; }
-.plan-log-times, .plan-log-actions { display: flex; flex-wrap: wrap; gap: 6px 16px; }
-.plan-log-detail p { margin: 12px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.6; }
-.plan-log-actions:not(:empty) { margin-top: 12px; }
-.plan-pagination { display: flex; align-items: center; justify-content: flex-end; gap: 12px; padding-top: 16px; }
+.plan-pagination { display: flex; align-items: center; justify-content: flex-end; gap: 12px; padding-top: 16px; color: var(--muted); font-size: var(--text-description); }
 .plan-pagination button { display: inline-flex; align-items: center; height: var(--control); }
 .plan-pagination svg { width: var(--icon-md); }
-@container (max-width: 410px) {
-  .plan-log-entry summary { flex-wrap: wrap; gap: 6px; }
-  .plan-log-name { min-width: 110px; }
-}

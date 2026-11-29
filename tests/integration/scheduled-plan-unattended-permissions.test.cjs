@@ -6,9 +6,19 @@ const path = require('node:path');
 const { PlanStore } = require('../../electron/main/core/plan-store.cjs');
 const {
   MANUAL_PLAN_CONFIRM_TIMEOUT_MS,
-  classifyToolCapability,
-  evaluateUnattendedScheduledGuard,
-} = require('../../electron/main/core/unattended-plan-guard.cjs');
+  classifyToolForPlan: classifyToolCapability,
+  evaluateUnattendedPlanPolicy,
+} = require('../../electron/main/core/plan-permission-policy.cjs');
+
+function evaluateUnattendedScheduledGuard(call, options = {}) {
+  const verdict = evaluateUnattendedPlanPolicy({
+    call,
+    configSnapshot: options.configSnapshot,
+    effectiveOutputDir: options.effectiveOutputDir,
+    availableTools: options.availableTools,
+  });
+  return verdict.allowed ? null : verdict;
+}
 const { openDurableStorage } = require('../../electron/main/runtime/durable-storage.cjs');
 const { getStudioDatabase, closeStudioDatabase } = require('../../electron/main/core/studio-db.cjs');
 

@@ -10,8 +10,8 @@ const {
 } = require('../../core/plan-action-audit.cjs');
 const {
   MANUAL_PLAN_CONFIRM_TIMEOUT_MS,
-  evaluateUnattendedScheduledGuard,
-} = require('../../core/unattended-plan-guard.cjs');
+  evaluateUnattendedPlanPolicy,
+} = require('../../core/plan-permission-policy.cjs');
 const { validatePlanToolPathCall } = require('../../core/plan-path-boundary.cjs');
 const { requestPolicyConfirmation } = require('../../services/confirmations.cjs');
 const {
@@ -191,13 +191,14 @@ function createPermissionsExtension(durable, { getDatabase = getStudioDatabase }
             const availableTools = typeof api?.agent === 'function'
               ? await api.agent(context).then((agent) => agent?.tools || []).catch(() => [])
               : [];
-            const guarded = evaluateUnattendedScheduledGuard(evaluatedCall, {
+            const verdict = evaluateUnattendedPlanPolicy({
+              call: evaluatedCall,
               configSnapshot: frozenSnapshot || { permissionPolicy: { mode: 'safe' } },
               effectiveOutputDir,
               availableTools,
             });
-            if (guarded) {
-              return blockAndAudit(guarded.block, { recordPolicyBlock: true });
+            if (!verdict.allowed) {
+              return blockAndAudit(verdict.block, { recordPolicyBlock: true });
             }
             const pathBlocked = validatePlanToolPathCall(evaluatedCall, {
               configSnapshot: frozenSnapshot || { permissionPolicy: { mode: 'safe' } },

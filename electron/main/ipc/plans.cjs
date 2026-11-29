@@ -58,7 +58,7 @@ function registerPlanIpc() {
       access: 'read',
       workdir: run.workdir || baseDir,
       outputDir: run.outputDir || run.runDir || baseDir,
-      readRoots: [],
+      readRoots: run.runDir ? [run.runDir] : [],
       permissionPolicy: { mode: 'safe' },
       storageOptions: store.storageOptions(),
     });

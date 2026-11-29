@@ -254,7 +254,9 @@ async function createRuntime() {
   try {
     reconcileInterruptedPlanRuns(db);
   } catch (error) {
-    console.warn('[pi-studio] 计划中断动作状态修复未完成', error?.message || error);
+    try {
+      getAppLogger().warn('plans', 'plans.startup_reconcile_failed', 'Failed to reconcile interrupted plan runs before resume', { err: error });
+    } catch { /* best effort */ }
   }
   harness.resume();
   const runtime = {

@@ -160,7 +160,7 @@ export function PlanEditor({ initial, workspaces, currentWorkspace, onChooseWork
     const timer = window.setTimeout(() => {
       void window.piApi.planRiskPreview({
         projectCwd: projectCwd || null,
-        workdir: projectCwd || initial.workdir || '',
+        workdir: projectCwd || '',
         outputDir,
         readRoots,
         prompt,
@@ -183,7 +183,7 @@ export function PlanEditor({ initial, workspaces, currentWorkspace, onChooseWork
       active = false;
       window.clearTimeout(timer);
     };
-  }, [projectCwd, initial.workdir, initial.riskAckFingerprint, outputDir, readRoots, prompt, modelRef, permissionPolicy]);
+  }, [projectCwd, initial.riskAckFingerprint, outputDir, readRoots, prompt, modelRef, permissionPolicy]);
 
   function addReadRoot(value: string) {
     const trimmed = value.trim();

@@ -1,5 +1,5 @@
 import { ChevronDown, ChevronUp } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { parseIsoDay } from '../../shared/date-picker';
 import { LoadingState } from '../../shared/LoadingState';
 import type { PlanDayEntry, StudioPlan } from '../../types/plans';
@@ -13,6 +13,7 @@ export function PlanDayAgenda({ day, today, entries, plans, workspaceName, onEdi
   onEdit: (draft: Partial<StudioPlan>) => void; onHistory: (id: string | null) => void;
 }) {
   const [expanded, setExpanded] = useState(false);
+  useEffect(() => { setExpanded(false); }, [day]);
   const date = parseIsoDay(day)!;
   const isPast = day < today;
   const label = `${date.getMonth() + 1} 月 ${date.getDate()} 日`;
@@ -21,7 +22,7 @@ export function PlanDayAgenda({ day, today, entries, plans, workspaceName, onEdi
   const visibleEntries = hasOverflow && !expanded ? list.slice(0, INITIAL_DAY_ENTRIES_LIMIT) : list;
 
   return (
-    <div className="plan-day-layout is-fullwidth">
+    <div className="plan-day-layout">
       <section className="plan-day" aria-labelledby="plan-day-heading">
         <header className="plan-list-heading">
           <h2 className="plan-section-label" id="plan-day-heading">

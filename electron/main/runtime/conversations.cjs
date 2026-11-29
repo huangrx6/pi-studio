@@ -840,7 +840,7 @@ function validateWorkspace(cwd) {
   return path.resolve(cwd);
 }
 
-async function createConversation({ cwd, title = '新会话', goal = '', adoptDraftTools = false } = {}, { scheduledRunId } = {}) {
+async function createConversation({ cwd, title = '新会话', goal = '', adoptDraftTools = false, modelRef = '' } = {}, { scheduledRunId } = {}) {
   const workspace = validateWorkspace(cwd);
   const cleanGoal = String(goal || '').trim();
   const runtime = await getDurableRuntime();
@@ -851,9 +851,16 @@ async function createConversation({ cwd, title = '新会话', goal = '', adoptDr
     cwd: workspace,
   });
   const modelSelection = await modelInfo(workspace);
-  const ref = splitModelRef(modelSelection.modelRef);
+  const pinnedModelRef = typeof modelRef === 'string' ? modelRef.trim() : '';
+  const ref = pinnedModelRef ? splitModelRef(pinnedModelRef) : splitModelRef(modelSelection.modelRef);
   const model = runtimeModelFor(modelRuntime.models, ref);
-  if (!model) throw new Error('没有可用模型，请先在设置中配置模型来源与 API Key');
+  if (!model) {
+    throw new Error(
+      pinnedModelRef
+        ? `计划指定的模型不可用或未启用：${pinnedModelRef}`
+        : '没有可用模型，请先在设置中配置模型来源与 API Key',
+    );
+  }
   const thinkingLevel = modelSelection.effectiveThinkingLevel;
   const longTaskContract = createLongTaskContract(runtime.durable);
   const conversation = await runtime.harness.createConversation({

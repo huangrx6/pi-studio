@@ -17,6 +17,15 @@ const RUN_LIMIT_MS = 60 * 60 * 1000;
 const TIMEOUT_REASON = '运行超过 60 分钟，已停止';
 const MAX_DELAY = 2 ** 31 - 1;
 
+function logPlanWarn(event, message, error, ctx) {
+  try {
+    require('./app-logger.cjs').getAppLogger().warn('plans', event, message, {
+      ...(ctx ? { ctx } : {}),
+      err: error,
+    });
+  } catch { /* best effort */ }
+}
+
 function defaultNotifyUser({ title, body }) {
   try {
     const { Notification } = require('electron');
@@ -43,7 +52,7 @@ class PlanScheduler {
         reconcileInterruptedPlanRuns(this.store.studio, { now: this.now() });
         pruneExpiredPlanRunActions(this.store.studio, { now: this.now() });
       } catch (error) {
-        console.warn('[pi-studio] 计划调度启动前中断核对未完成', error?.message || error);
+        logPlanWarn('plans.startup_reconcile_failed', 'Failed to reconcile interrupted plan runs on scheduler start', error);
       }
     }
     this.started = true;
@@ -171,7 +180,10 @@ class PlanScheduler {
         try {
           pruneExpiredPlanRunActions(this.store.studio, { now: this.now() });
         } catch (actionPruneError) {
-          console.warn('[pi-studio] 计划动作审计清理未完成', actionPruneError?.message || actionPruneError);
+          logPlanWarn('plans.action_audit_prune_failed', 'Failed to prune expired plan action audit rows', actionPruneError, {
+            planId: String(run?.plan_id ?? ''),
+            runId: String(run?.id ?? ''),
+          });
         }
       }
       if (run.plan_id) {
@@ -203,7 +215,10 @@ class PlanScheduler {
             }
           }
         } catch (pruneError) {
-          console.warn('[pi-studio] 计划旧运行目录清理未完成', pruneError?.message || pruneError);
+          logPlanWarn('plans.run_dir_prune_failed', 'Failed to prune expired plan run directories', pruneError, {
+            planId: String(run?.plan_id ?? ''),
+            runId: String(run?.id ?? ''),
+          });
         }
       }
     }).then(() => {
