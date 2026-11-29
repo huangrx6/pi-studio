@@ -6,7 +6,7 @@ Pi Studio 的应用日志由主进程统一采集、脱敏、落盘与清理，�
 
 - **数据根归属**（`electron/main/core/studio-paths.cjs`）：
   - 打包版默认使用 `~/.pi-studio`；
-  - 开发模式（`PI_STUDIO_DEV=1` 或未打包 Electron，即 `pnpm dev`、`pnpm start` 与直接执行 `electron .`，且未显式指定 `PI_STUDIO_USER_DATA`）默认隔离到 `~/.pi-studio-dev`，避免开发实例与打包版并发写入同一个 `pi-studio.sqlite` 与日志目录；启动时会在控制台输出当前数据目录提示；
+  - 开发模式（`PI_STUDIO_DEV=1` 或未打包 Electron，即 `pnpm dev`、`pnpm start` 与直接执行 `electron .`，且未显式指定 `PI_STUDIO_USER_DATA`）默认将 Studio 数据隔离到 `~/.pi-studio-dev`，并同步将 Electron `userData` 隔离到 `<appData>/pi-studio-dev`（单实例锁与 Chromium 缓存亦独立），避免开发实例与打包版冲突；启动时会在控制台输出当前数据目录提示；
   - 测试、QA 或临时指回正式数据目录时，`PI_STUDIO_USER_DATA` 优先级最高（例如 `PI_STUDIO_USER_DATA=~/.pi-studio pnpm dev`，注意先退出打包版以保持单写者），并与 Electron `userData` 合一。
 - **开发数据初始化**：`~/.pi-studio-dev` 默认从零起步；如需一次性克隆生产数据用于本地调试，须先**完全退出**打包版与开发版，再使用 SQLite `.backup`（确保包含 WAL 提交记录，切勿只复制 `.sqlite` 主文件）：
   ```sh
@@ -119,7 +119,7 @@ Pi Studio 的应用日志由主进程统一采集、脱敏、落盘与清理，�
 | **第 1b 步：真实钥匙串授权弹窗** | `name=pi-studio-smoke`, `packaged=false` | `pi-studio-smoke Safe Storage`（仅对该测试项尝试设 ACL，测后已删） | `0` | **未触发**（未签名开发版 Electron 启动后约 5 秒直接解密完成、未弹出系统授权框；日志 `smoke.pre_warmup` 正常脱敏为 `[REDACTED]`，`root clean` / `stdout clean`）。按约定不记为通过，需在打包签名变更场景复测 |
 
 #### 冒烟暴露出的两个实机结论（进入 2a UI / 打包前决策）
-1. **开发模式 `userData` 尚未独立**：第 0 步探针显示 `isDevDataRoot()` 仅将 `studioData` 迁至 `~/.pi-studio-dev`，Electron `userData` 仍指向 `~/Library/Application Support/pi-studio`（与 `/Applications/Pi Studio.app` 共享 Chromium 缓存与 `requestSingleInstanceLock()` 锁目录），导致开发版与打包版不能同时运行。如需允许并发运行，需在 `isDevDataRoot()` 中同步隔离 `app.setPath('userData', ...)`。
+1. **开发模式 `userData` 隔离已补齐**：第 0 步探针暴露 `isDevDataRoot()` 原仅将 `studioData` 迁至 `~/.pi-studio-dev`，Electron `userData` 仍指向 `~/Library/Application Support/pi-studio`（与 `/Applications/Pi Studio.app` 共享单实例锁与 Chromium 缓存）。已在后续提交中将开发态 `app.setPath('userData', ...)` 一并隔离至 `<appData>/pi-studio-dev`。
 2. **`app.getName()` 与钥匙串项名固定为 `pi-studio`**：实机核实无论开发版还是现有 `/Applications/Pi Studio.app` 均使用 `pi-studio Safe Storage`（从未创建过 `Pi Studio Safe Storage`）。后续打包前须保持 `app.getName() === 'pi-studio'`（或在变更前明确凭据迁移方案），避免破坏既有 `~/.pi-studio` 凭据解密。
 
 ### 发布前未完成验证项

@@ -277,6 +277,19 @@ test('pi-ext subframe navigation guard blocks cross-extension navigation so send
   }
 });
 
+test('ExtensionViewPanel iframe sandbox never grants allow-same-origin (preserves opaque origin isolation for pi-ext://view)', () => {
+  const panelPath = path.resolve(__dirname, '../../web/src/features/extensions/ExtensionViewPanel.tsx');
+  const src = fs.readFileSync(panelPath, 'utf8');
+  const matches = [...src.matchAll(/sandbox\s*=\s*["']([^"']*)["']/g)];
+  assert.ok(matches.length >= 1, 'ExtensionViewPanel.tsx must explicitly set iframe sandbox attribute');
+  for (const match of matches) {
+    assert.ok(
+      !match[1].split(/\s+/).includes('allow-same-origin'),
+      `ExtensionViewPanel iframe sandbox must NEVER include allow-same-origin (found: "${match[1]}")`,
+    );
+  }
+});
+
 test('per-source rate limiting isolates rogue plugins from other plugins, host renderer, and fake-pluginId floods', async () => {
   const dir = freshDir('intake-ratelimit');
   let clock = 1_000;

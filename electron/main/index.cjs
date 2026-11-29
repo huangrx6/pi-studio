@@ -72,8 +72,11 @@ if (process.env.PI_STUDIO_USER_DATA) {
   app.setPath('userData', override);
 } else if (isDevDataRoot()) {
   fs.mkdirSync(studioData, { recursive: true });
+  const devUserData = path.join(app.getPath('appData'), 'pi-studio-dev');
+  fs.mkdirSync(devUserData, { recursive: true });
+  app.setPath('userData', devUserData);
   console.info(
-    `[pi-studio] 开发模式使用独立数据目录：${studioData}（如需临时指向正式数据，可设置 PI_STUDIO_USER_DATA=~/.pi-studio）`,
+    `[pi-studio] 开发模式使用独立数据目录：${studioData}（userData：${devUserData}；如需临时指向正式数据，可设置 PI_STUDIO_USER_DATA=~/.pi-studio）`,
   );
 } else {
   try {
