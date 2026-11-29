@@ -17,6 +17,8 @@ const {
   installIpcLogging,
   isSlowCallExcluded,
 } = require('../../electron/main/ipc/logging-wrapper.cjs');
+const { createDurableReportHandler } = require('../../electron/main/runtime/durable-runtime.cjs');
+const { openDurableStorage } = require('../../electron/main/runtime/durable-storage.cjs');
 
 function freshDir(label) {
   const dir = path.join(temporary, `${label}-${Math.random().toString(36).slice(2, 8)}`);
@@ -152,5 +154,78 @@ test('every registered ipcMain channel in electron/main is classified and every 
   }
   for (const excluded of SLOW_CALL_EXCLUDED_CHANNELS) {
     assert.ok(discovered.has(excluded), `stale slow-call exclusion not found in electron/main: ${excluded}`);
+  }
+});
+
+test('real Pi Durable Harness onReport observer is invisible and normalizes numeric conversationId without changing reports projection', async () => {
+  const durable = await import('@earendil-works/pi-durable');
+  const piAi = await import('@earendil-works/pi-ai');
+  const chordContext = await import('@earendil-works/chord/context');
+  const ctx = chordContext.BACKGROUND_CONTEXT;
+
+  async function runRealHarnessWithLogger(logger) {
+    const dbFile = path.join(freshDir('durable-report'), 'durable.sqlite');
+    const storage = await openDurableStorage(dbFile, { prefix: 'durable_', busyTimeoutMs: 5_000 });
+    const reports = [];
+    const onReport = createDurableReportHandler({ reports, getLogger: () => logger });
+    const harness = await durable.Harness.open(storage, {
+      models: () => piAi.createModels([]),
+      registry: durable.createRegistry(),
+      onReport,
+    }, ctx);
+    try {
+      const conv = await harness.createConversation({ ownership: { kind: 'ownerless' } }, ctx);
+      assert.equal(typeof conv.id, 'number', 'Pi Durable conversation IDs are integers');
+      const sampleReports = [
+        { kind: 'stream_error', conversationId: conv.id, error: new Error('First failure sk-abcdef1234567890') },
+        { kind: 'tool_error', conversationId: conv.id, error: new Error('Second failure') },
+        { kind: 'runtime_warning', error: 'Plain string warning' },
+      ];
+      const returnValues = sampleReports.map((r) => onReport(r));
+      const fetched = await harness.conversation(conv.id, ctx);
+      assert.equal(fetched?.id, conv.id);
+      return {
+        convId: conv.id,
+        returnValues,
+        projected: reports.map(({ kind, message, report }) => ({ kind, message, rawKind: report.kind })),
+      };
+    } finally {
+      await harness.close(ctx).catch(() => {});
+      await storage.close().catch(() => {});
+    }
+  }
+
+  const logDir = freshDir('durable-report-logs');
+  const realLogger = createAppLogger({
+    logsDir: logDir,
+    now: () => Date.parse('2026-11-29T12:00:00.000Z'),
+    timeZone: 'UTC',
+    foldWindowMs: 0,
+    isSecretCacheReady: () => true,
+    getSettings: () => ({ ...DEFAULT_LOGGING_SETTINGS }),
+  });
+
+  const throwingLogger = {
+    error() { throw new Error('Simulated logger failure inside onReport'); },
+  };
+
+  try {
+    const baseline = await runRealHarnessWithLogger(null);
+    const withRealLogger = await runRealHarnessWithLogger(realLogger);
+    const withThrowingLogger = await runRealHarnessWithLogger(throwingLogger);
+
+    assert.deepEqual(withThrowingLogger.returnValues, baseline.returnValues);
+    assert.deepEqual(withThrowingLogger.projected, baseline.projected);
+    assert.deepEqual(withRealLogger.projected, baseline.projected);
+    assert.deepEqual(baseline.returnValues, [undefined, undefined, undefined]);
+
+    await realLogger.flush();
+    const raw = fs.readFileSync(path.join(logDir, 'app-2026-11-29.jsonl'), 'utf8');
+    assert.ok(!raw.includes('sk-abcdef1234567890'));
+    const records = raw.trim().split('\n').map((line) => JSON.parse(line));
+    assert.equal(records.filter((r) => r.event === 'durable.report').length, 3);
+    assert.equal(records[0].ctx?.sessionId, String(withRealLogger.convId));
+  } finally {
+    realLogger.close();
   }
 });

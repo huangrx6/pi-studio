@@ -51,11 +51,50 @@ const {
 } = require('../capabilities/subagents/index.cjs');
 const { createSecretAwareRegistry } = require('../services/secret-tool-runtime.cjs');
 const { publishFileChanges } = require('../services/file-change-events.cjs');
+const { getAppLogger } = require('../services/app-logger.cjs');
 
 const DURABLE_PREFIX = 'durable_';
 
 let state;
 let initialization;
+let reportLoggerOverride;
+
+function setDurableReportLoggerForTests(logger) {
+  reportLoggerOverride = logger;
+}
+
+function createDurableReportHandler({ reports, getLogger = () => (reportLoggerOverride !== undefined ? reportLoggerOverride : getAppLogger()) }) {
+  return function onReport(report) {
+    // 1.5.0：单个 `Report`，按 `kind` 标记（1.4.0 是 `(error, info)`）。
+    const entry = {
+      at: Date.now(),
+      kind: report.kind,
+      message: report.error instanceof Error
+        ? report.error.message
+        : String(report.error),
+      report,
+    };
+    reports.push(entry);
+    if (reports.length > 100) reports.shift();
+    // Read-only observer: never await, never mutate report/entry, silently degrade on throw.
+    try {
+      const logger = typeof getLogger === 'function' ? getLogger() : null;
+      if (logger && typeof logger.error === 'function') {
+        const rawId = report?.conversationId;
+        const sessionId = (typeof rawId === 'string' && rawId) || (Number.isInteger(rawId) && rawId > 0)
+          ? String(rawId)
+          : undefined;
+        logger.error('durable', 'durable.report', 'Durable runtime reported an issue', {
+          ...(sessionId ? { ctx: { sessionId } } : {}),
+          meta: { kind: String(report?.kind || 'unknown') },
+          err: report?.error,
+        });
+      }
+    } catch {
+      // Observer errors must never interfere with Durable report delivery.
+    }
+  };
+}
 
 function sanitizedShellEnv() {
   const allowed = new Set([
@@ -198,20 +237,7 @@ async function createRuntime() {
       cwd: cwd || process.cwd(),
       shellEnv,
     }),
-    onReport(report) {
-      // 1.5.0：单个 `Report`，按 `kind` 标记（1.4.0 是 `(error, info)`）。
-      const entry = {
-        at: Date.now(),
-        kind: report.kind,
-        message: report.error instanceof Error
-          ? report.error.message
-          : String(report.error),
-        report,
-      };
-      reports.push(entry);
-      if (reports.length > 100) reports.shift();
-      console.error('[pi-durable]', report.kind, entry.message);
-    },
+    onReport: createDurableReportHandler({ reports }),
   }, context).catch(async error => {
     metricsRuntime.close();
     await storage.close().catch(() => {});
@@ -392,6 +418,7 @@ async function latestEntry(conversation) {
 module.exports = {
   DURABLE_PREFIX,
   closeDurableRuntime,
+  createDurableReportHandler,
   durableHarnessSettings,
   getDurableRuntime,
   initializeDurableRuntime,
@@ -399,5 +426,6 @@ module.exports = {
   reconcileRuntimeForWorkspace,
   refreshExtensionRuntime,
   sanitizedShellEnv,
+  setDurableReportLoggerForTests,
   syncMetricsExtensionRuntime,
 };
