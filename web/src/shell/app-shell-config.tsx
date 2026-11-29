@@ -50,7 +50,7 @@ export const settingsPages = [
   { id: 'network', group: '数据与应用', label: '网络代理', icon: Globe, keywords: ['proxy', '代理', '网络', 'VPN', '连接', 'HTTP', 'SOCKS', '超时'] },
   { id: 'secrets', group: '数据与应用', label: '测试凭据', icon: KeyRound, keywords: ['密钥', '令牌', '占位符', 'secret', 'token', '凭据引用'] },
   { id: 'archives', group: '数据与应用', label: '归档会话', icon: ArchiveRestore },
-  { id: 'storage', group: '数据与应用', label: '设备存储', icon: HardDrive, keywords: ['storage', '磁盘', '硬盘', '空间', '占用', '缓存', '附件', '工作树', '数据目录', '数据库', '文件夹'] },
+  { id: 'storage', group: '数据与应用', label: '存储与日志', icon: HardDrive, keywords: ['storage', '磁盘', '硬盘', '空间', '占用', '缓存', '附件', '工作树', '数据目录', '数据库', '文件夹', '日志', 'logs', '诊断', '导出', '调试', '清理', '保留'] },
   { id: 'about', group: '数据与应用', label: '关于', icon: Info, keywords: ['版本', '更新', '许可', '诊断'] },
 ] as const;
 

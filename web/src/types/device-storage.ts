@@ -15,6 +15,9 @@ export type StorageMaintenanceSummary = {
   oldBackupBytes: number;
   reclaimableDatabaseBytes: number;
   cacheBytes: number;
+  logBytes?: number;
+  cleanableLogBytes?: number;
+  logFileCount?: number;
   totalCleanableBytes: number;
 };
 
@@ -33,6 +36,7 @@ export type DeviceStorageCleanupResult = {
     freedBytes: number;
     removedBackups: number;
     removedEmptyDirs: number;
+    removedLogFiles?: number;
     prunedTraces: number;
   };
 };
