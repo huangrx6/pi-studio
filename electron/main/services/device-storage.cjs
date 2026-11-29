@@ -9,7 +9,9 @@ const {
   PLUGIN_INSTALL_DIRECTORY,
   STUDIO_CACHE_DIR,
   STUDIO_DATA_DIRECTORY,
+  STUDIO_LOGS_DIR,
   STUDIO_MANAGED_DATA_DIR,
+  logsDirectory,
 } = require('../core/studio-paths.cjs');
 const { CHROMIUM_ENTRIES, cleanLegacyChromiumData, pruneEmptyManagedDirectories } = require('../core/user-data.cjs');
 const { listDatabaseBackups, pruneDatabaseBackups } = require('../core/database-backups.cjs');
@@ -305,7 +307,50 @@ async function clearDirectoryContents(target) {
   return freed;
 }
 
-async function measureMaintenance(sources, getDatabaseStats) {
+async function inspectStudioLogs(studio, protectedLogFiles) {
+  const dir = logsDirectory(studio);
+  const protectedNames = protectedLogFiles instanceof Set ? protectedLogFiles : new Set();
+  let stat;
+  try { stat = await fs.lstat(dir); } catch { return { logBytes: 0, cleanableLogBytes: 0, logFileCount: 0, cleanableFiles: [] }; }
+  if (!stat.isDirectory() || stat.isSymbolicLink()) {
+    return { logBytes: 0, cleanableLogBytes: 0, logFileCount: 0, cleanableFiles: [] };
+  }
+  let entries;
+  try { entries = await fs.readdir(dir, { withFileTypes: true }); } catch { return { logBytes: 0, cleanableLogBytes: 0, logFileCount: 0, cleanableFiles: [] }; }
+  let logBytes = 0;
+  let cleanableLogBytes = 0;
+  let logFileCount = 0;
+  const cleanableFiles = [];
+  for (const entry of entries) {
+    if (!entry.name.endsWith('.jsonl')) continue;
+    const child = path.join(dir, entry.name);
+    try {
+      const childStat = await fs.lstat(child);
+      if (!childStat.isFile() || childStat.isSymbolicLink()) continue;
+      logBytes += childStat.size;
+      logFileCount += 1;
+      if (!protectedNames.has(entry.name)) {
+        cleanableLogBytes += childStat.size;
+        cleanableFiles.push({ name: entry.name, path: child, bytes: childStat.size });
+      }
+    } catch {
+      // Ignore vanished entries.
+    }
+  }
+  return { logBytes, cleanableLogBytes, logFileCount, cleanableFiles };
+}
+
+async function resolveProtectedLogFiles(getProtectedLogFiles) {
+  if (typeof getProtectedLogFiles !== 'function') return new Set();
+  try {
+    const result = await getProtectedLogFiles();
+    return result instanceof Set ? result : new Set(Array.isArray(result) ? result : []);
+  } catch {
+    return new Set();
+  }
+}
+
+async function measureMaintenance(sources, getDatabaseStats, getProtectedLogFiles) {
   let oldBackupCount = 0;
   let oldBackupBytes = 0;
   if (typeof sources.database === 'string' && path.isAbsolute(sources.database)) {
@@ -327,28 +372,39 @@ async function measureMaintenance(sources, getDatabaseStats) {
     }
   }
   let cacheBytes = 0;
+  let logBytes = 0;
+  let cleanableLogBytes = 0;
+  let logFileCount = 0;
   if (typeof sources.studio === 'string' && path.isAbsolute(sources.studio)) {
     for (const segments of CLEANABLE_CACHE_DIRS) {
       cacheBytes += await directoryBytes(path.join(sources.studio, ...segments));
     }
+    const protectedNames = await resolveProtectedLogFiles(getProtectedLogFiles);
+    const logsInfo = await inspectStudioLogs(sources.studio, protectedNames);
+    logBytes = logsInfo.logBytes;
+    cleanableLogBytes = logsInfo.cleanableLogBytes;
+    logFileCount = logsInfo.logFileCount;
   }
   return {
     oldBackupCount,
     oldBackupBytes,
     reclaimableDatabaseBytes,
     cacheBytes,
-    totalCleanableBytes: oldBackupBytes + reclaimableDatabaseBytes + cacheBytes,
+    logBytes,
+    cleanableLogBytes,
+    logFileCount,
+    totalCleanableBytes: oldBackupBytes + reclaimableDatabaseBytes + cacheBytes + cleanableLogBytes,
   };
 }
 
-function createDeviceStorageService({ getSources, shell, clipboard, getDatabaseStats, compactDatabase }) {
+function createDeviceStorageService({ getSources, shell, clipboard, getDatabaseStats, compactDatabase, getProtectedLogFiles }) {
   let inFlight;
   let cleanupInFlight;
   let targets = new Map();
   async function takeSnapshot() {
     const sources = await getSources();
     const result = await measureStorage(sources);
-    const maintenance = await measureMaintenance(sources, getDatabaseStats);
+    const maintenance = await measureMaintenance(sources, getDatabaseStats, getProtectedLogFiles);
     targets = result.targets;
     return { ...result.snapshot, maintenance };
   }
@@ -363,6 +419,7 @@ function createDeviceStorageService({ getSources, shell, clipboard, getDatabaseS
         let freedBytes = 0;
         let removedBackups = 0;
         let removedEmptyDirs = 0;
+        let removedLogFiles = 0;
         let prunedTraces = 0;
 
         if (typeof sources.database === 'string' && path.isAbsolute(sources.database)) {
@@ -378,6 +435,17 @@ function createDeviceStorageService({ getSources, shell, clipboard, getDatabaseS
         if (typeof sources.studio === 'string' && path.isAbsolute(sources.studio)) {
           for (const segments of CLEANABLE_CACHE_DIRS) {
             freedBytes += await clearDirectoryContents(path.join(sources.studio, ...segments));
+          }
+          const protectedNames = await resolveProtectedLogFiles(getProtectedLogFiles);
+          const logsInfo = await inspectStudioLogs(sources.studio, protectedNames);
+          for (const logFile of logsInfo.cleanableFiles) {
+            try {
+              await fs.unlink(logFile.path);
+              freedBytes += logFile.bytes;
+              removedLogFiles += 1;
+            } catch {
+              // Skip locked or vanished log files (e.g. Windows EBUSY).
+            }
           }
           try { cleanLegacyChromiumData({ target: sources.studio }); } catch { /* best effort */ }
           try { removedEmptyDirs = pruneEmptyManagedDirectories({ target: sources.studio }).length; } catch { /* best effort */ }
@@ -396,7 +464,7 @@ function createDeviceStorageService({ getSources, shell, clipboard, getDatabaseS
         const snapshot = await takeSnapshot();
         return {
           snapshot,
-          summary: { freedBytes, removedBackups, removedEmptyDirs, prunedTraces },
+          summary: { freedBytes, removedBackups, removedEmptyDirs, removedLogFiles, prunedTraces },
         };
       })().finally(() => { cleanupInFlight = undefined; });
       return cleanupInFlight;

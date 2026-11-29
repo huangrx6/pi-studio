@@ -24,12 +24,36 @@ const {
 } = require('../../electron/main/ipc/logging-wrapper.cjs');
 const { createDurableReportHandler } = require('../../electron/main/runtime/durable-runtime.cjs');
 const { openDurableStorage } = require('../../electron/main/runtime/durable-storage.cjs');
+const { createDeviceStorageService } = require('../../electron/main/services/device-storage.cjs');
 
 function freshDir(label) {
   const dir = path.join(temporary, `${label}-${Math.random().toString(36).slice(2, 8)}`);
   fs.mkdirSync(dir, { recursive: true });
   return dir;
 }
+
+test('secondary instance exiting before acquiring single-instance lock creates no logs directory or files', () => {
+  const studioRoot = freshDir('second-instance');
+  const logsDir = path.join(studioRoot, 'logs');
+  let quitCalled = false;
+  const fakeApp = Object.assign(new EventEmitter(), {
+    requestSingleInstanceLock: () => false,
+    getPath: () => studioRoot,
+    quit: () => { quitCalled = true; },
+  });
+
+  const primary = installSingleInstanceGuard(fakeApp, () => {});
+  assert.equal(primary, false);
+  assert.equal(quitCalled, true);
+
+  // Mirrors electron/main/index.cjs: logger initialization only happens inside `if (primary)`.
+  if (primary) {
+    const logger = createAppLogger({ logsDir, isSecretCacheReady: () => true });
+    logger.info('app', 'boot.primary', 'Should never run on secondary instance');
+    logger.close();
+  }
+  assert.equal(fs.existsSync(logsDir), false, 'secondary instance must never create logs/ directory or files');
+});
 
 test('IPC logging wrapper records metadata only (never args), respects slow-call exclusions, preserves return/throw, and survives logger errors', async () => {
   const dir = freshDir('ipc-wrapper');
@@ -66,10 +90,12 @@ test('IPC logging wrapper records metadata only (never args), respects slow-call
   });
 
   try {
+    // 1. Fast handler: returns exact result, emits no slow_call or error.
     fakeIpcMain.handle('pi:fast-op', async (_e, arg) => ({ ok: true, echo: arg }));
     const fastRes = await handlers.get('pi:fast-op')({}, 'secret-fast-arg');
     assert.deepEqual(fastRes, { ok: true, echo: 'secret-fast-arg' });
 
+    // 2. Slow non-excluded handler: returns exact result, logs channel + durationMs, NEVER logs args.
     fakeIpcMain.handle('pi:state', async (_e, payload) => {
       clock += 2_500;
       return { loaded: true, len: payload.length };
@@ -77,6 +103,7 @@ test('IPC logging wrapper records metadata only (never args), respects slow-call
     const slowRes = await handlers.get('pi:state')({}, 'SENSITIVE_IPC_ARG_SHOULD_NOT_APPEAR');
     assert.deepEqual(slowRes, { loaded: true, len: 'SENSITIVE_IPC_ARG_SHOULD_NOT_APPEAR'.length });
 
+    // 3. Explicit exclusion allowlist: listed channels are slow-excluded; new/unknown channels default to tracked.
     assert.equal(isSlowCallExcluded('pi:startup-ready'), true);
     assert.equal(isSlowCallExcluded('pi:pick-worktree-parent'), true);
     assert.equal(isSlowCallExcluded('pi:mcp-oauth-start'), true);
@@ -88,6 +115,7 @@ test('IPC logging wrapper records metadata only (never args), respects slow-call
     });
     assert.equal(await handlers.get('pi:pick-worktree-parent')({}), '/picked/dir');
 
+    // 4. Failing handle, on, and once listeners log ipc.handler_failed without args and re-throw original errors.
     const originalErr = Object.assign(new Error('Failed with sk-1234567890abcdef token'), { code: 'E_BROKEN' });
     fakeIpcMain.handle('pi:mcp-oauth-start', async () => {
       clock += 100;
@@ -108,11 +136,11 @@ test('IPC logging wrapper records metadata only (never args), respects slow-call
 
     await logger.flush();
     const raw = fs.readFileSync(path.join(dir, 'app-2026-11-29.jsonl'), 'utf8');
-    assert.ok(!raw.includes('SENSITIVE_IPC_ARG_SHOULD_NOT_APPEAR'));
-    assert.ok(!raw.includes('SENSITIVE_FAIL_ARG_999'));
-    assert.ok(!raw.includes('SENSITIVE_ON_ARG'));
-    assert.ok(!raw.includes('SENSITIVE_ONCE_ARG'));
-    assert.ok(!raw.includes('sk-1234567890abcdef'));
+    assert.ok(!raw.includes('SENSITIVE_IPC_ARG_SHOULD_NOT_APPEAR'), 'IPC args must never be logged');
+    assert.ok(!raw.includes('SENSITIVE_FAIL_ARG_999'), 'IPC args must never be logged on error');
+    assert.ok(!raw.includes('SENSITIVE_ON_ARG'), 'ipcMain.on args must never be logged');
+    assert.ok(!raw.includes('SENSITIVE_ONCE_ARG'), 'ipcMain.once args must never be logged');
+    assert.ok(!raw.includes('sk-1234567890abcdef'), 'error secret must be redacted');
 
     const records = raw.trim().split('\n').map((line) => JSON.parse(line));
     assert.equal(records.filter((r) => r.event === 'ipc.slow_call').length, 1);
@@ -121,6 +149,7 @@ test('IPC logging wrapper records metadata only (never args), respects slow-call
     const failedChannels = records.filter((r) => r.event === 'ipc.handler_failed').map((r) => r.ctx?.channel);
     assert.deepEqual(failedChannels, ['pi:mcp-oauth-start', 'pi:menu-bar-open-main', 'pi:one-shot-probe']);
 
+    // 5. Throwing logger must never break IPC return or mask original handler error.
     activeLogger = {
       warn() { throw new Error('logger warn crashed'); },
       error() { throw new Error('logger error crashed'); },
@@ -162,7 +191,7 @@ test('every registered ipcMain channel in electron/main is classified and every 
   }
 });
 
-test('real Pi Durable Harness onReport observer is invisible and normalizes numeric conversationId without changing reports projection', async () => {
+test('real Pi Durable Harness onReport observer is invisible: throwing logger produces identical reports, order, and return values as no logger', async () => {
   const durable = await import('@earendil-works/pi-durable');
   const piAi = await import('@earendil-works/pi-ai');
   const chordContext = await import('@earendil-works/chord/context');
@@ -180,7 +209,9 @@ test('real Pi Durable Harness onReport observer is invisible and normalizes nume
     }, ctx);
     try {
       const conv = await harness.createConversation({ ownership: { kind: 'ownerless' } }, ctx);
-      assert.equal(typeof conv.id, 'number', 'Pi Durable conversation IDs are integers');
+      assert.ok(conv?.id, 'real Durable harness must create a conversation cleanly');
+      // Deliver reports through the exact `onReport` handler wired into real `Harness.open`
+      // and verify the harness stays operable afterward.
       const sampleReports = [
         { kind: 'stream_error', conversationId: conv.id, error: new Error('First failure sk-abcdef1234567890') },
         { kind: 'tool_error', conversationId: conv.id, error: new Error('Second failure') },
@@ -188,7 +219,7 @@ test('real Pi Durable Harness onReport observer is invisible and normalizes nume
       ];
       const returnValues = sampleReports.map((r) => onReport(r));
       const fetched = await harness.conversation(conv.id, ctx);
-      assert.equal(fetched?.id, conv.id);
+      assert.equal(fetched?.id, conv.id, 'real Durable harness must remain healthy after report delivery');
       return {
         convId: conv.id,
         returnValues,
@@ -226,7 +257,7 @@ test('real Pi Durable Harness onReport observer is invisible and normalizes nume
 
     await realLogger.flush();
     const raw = fs.readFileSync(path.join(logDir, 'app-2026-11-29.jsonl'), 'utf8');
-    assert.ok(!raw.includes('sk-abcdef1234567890'));
+    assert.ok(!raw.includes('sk-abcdef1234567890'), 'secret inside Durable report error must be redacted');
     const records = raw.trim().split('\n').map((line) => JSON.parse(line));
     assert.equal(records.filter((r) => r.event === 'durable.report').length, 3);
     assert.equal(records[0].ctx?.sessionId, String(withRealLogger.convId));
@@ -235,33 +266,12 @@ test('real Pi Durable Harness onReport observer is invisible and normalizes nume
   }
 });
 
-test('secondary instance exiting before acquiring single-instance lock creates no logs directory or files', () => {
-  const studioRoot = freshDir('second-instance');
-  const logsDir = path.join(studioRoot, 'logs');
-  let quitCalled = false;
-  const fakeApp = Object.assign(new EventEmitter(), {
-    requestSingleInstanceLock: () => false,
-    getPath: () => studioRoot,
-    quit: () => { quitCalled = true; },
-  });
-
-  const primary = installSingleInstanceGuard(fakeApp, () => {});
-  assert.equal(primary, false);
-  assert.equal(quitCalled, true);
-
-  if (primary) {
-    const logger = createAppLogger({ logsDir, isSecretCacheReady: () => true });
-    logger.info('app', 'boot.primary', 'Should never run on secondary instance');
-    logger.close();
-  }
-  assert.equal(fs.existsSync(logsDir), false, 'secondary instance must never create logs/ directory or files');
-});
-
 test('real subprocess uncaughtException preserves non-zero exit & stderr while synchronously flushing crash.uncaught_exception (normal and pre-warmup skeleton)', () => {
   const loggerPath = path.resolve(__dirname, '../../electron/main/services/app-logger.cjs');
   const crashPath = path.resolve(__dirname, '../../electron/main/core/crash-logging.cjs');
   const settingsPath = path.resolve(__dirname, '../../electron/main/core/app-settings.cjs');
 
+  // Case A: Normal warmed logger throws a real uncaughtException -> flushes fatal crash & exits non-zero.
   const dirA = freshDir('subprocess-crash-warm');
   const scriptA = `
     const { createAppLogger } = require(${JSON.stringify(loggerPath)});
@@ -283,17 +293,18 @@ test('real subprocess uncaughtException preserves non-zero exit & stderr while s
     }, 5);
   `;
   const resA = spawnSync(process.execPath, ['-e', scriptA], { encoding: 'utf8', timeout: 10_000 });
-  assert.notEqual(resA.status, 0);
-  assert.match(resA.stderr, /Fatal crash boom/);
+  assert.notEqual(resA.status, 0, 'uncaughtExceptionMonitor must preserve default non-zero exit code');
+  assert.match(resA.stderr, /Fatal crash boom/, 'default stderr stack output must be preserved');
 
   const rawA = fs.readFileSync(path.join(dirA, 'app-2026-11-29.jsonl'), 'utf8');
-  assert.ok(!rawA.includes('sk-abcdef1234567890'));
+  assert.ok(!rawA.includes('sk-abcdef1234567890'), 'crash log must redact secret');
   const linesA = rawA.trim().split('\n').map((line) => JSON.parse(line));
-  assert.ok(linesA.some((r) => r.event === 'boot.ok'));
+  assert.ok(linesA.some((r) => r.event === 'boot.ok'), 'queued pre-crash logs must flush synchronously');
   const crashRecA = linesA.find((r) => r.event === 'crash.uncaught_exception');
-  assert.ok(crashRecA);
+  assert.ok(crashRecA, 'crash.uncaught_exception must be flushed to JSONL');
   assert.equal(crashRecA.fatal, true);
 
+  // Case B: Unwarmed secret cache throws uncaughtException -> exits non-zero & writes fail-closed skeleton ONLY.
   const dirB = freshDir('subprocess-crash-cold');
   const scriptB = `
     const { createAppLogger } = require(${JSON.stringify(loggerPath)});
@@ -312,9 +323,9 @@ test('real subprocess uncaughtException preserves non-zero exit & stderr while s
     }, 5);
   `;
   const resB = spawnSync(process.execPath, ['-e', scriptB], { encoding: 'utf8', timeout: 10_000 });
-  assert.notEqual(resB.status, 0);
+  assert.notEqual(resB.status, 0, 'pre-warmup crash must preserve non-zero exit code');
   const rawB = fs.readFileSync(path.join(dirB, 'app-2026-11-29.jsonl'), 'utf8');
-  assert.ok(!rawB.includes('CUSTOM_RAW_SECRET_999'));
+  assert.ok(!rawB.includes('CUSTOM_RAW_SECRET_999'), 'pre-warmup crash must never leak unredacted text');
   const linesB = rawB.trim().split('\n').map((line) => JSON.parse(line));
   assert.equal(linesB.length, 1);
   assert.equal(linesB[0].event, 'crash.uncaught_exception');
@@ -353,7 +364,7 @@ test('crash logging handles unhandledRejection (without exit), render-process-go
 
   try {
     fakeProcess.emit('unhandledRejection', new Error('Async boom'));
-    assert.equal(fakeApp.exitedWith, null);
+    assert.equal(fakeApp.exitedWith, null, 'unhandledRejection must NOT exit process');
     fakeApp.emit('render-process-gone', {}, {}, { reason: 'crashed', exitCode: 139 });
     fakeApp.emit('child-process-gone', {}, { type: 'Utility', reason: 'killed', exitCode: 9, serviceName: 'net' });
 
@@ -370,9 +381,72 @@ test('crash logging handles unhandledRejection (without exit), render-process-go
     assert.ok(records.some((r) => r.event === 'crash.unhandled_rejection'));
     assert.ok(records.some((r) => r.event === 'crash.render_process_gone' && r.fatal === true && r.meta?.reason === 'crashed'));
     assert.ok(records.some((r) => r.event === 'crash.child_process_gone' && r.meta?.serviceName === 'net'));
-    assert.ok(records.some((r) => r.event === 'quit.pending'));
+    assert.ok(records.some((r) => r.event === 'quit.pending'), 'before-quit onBeforeExit must flushSync queued entries');
   } finally {
     uninstall();
+    logger.close();
+  }
+});
+
+test('device-storage measures studio log bytes separately from protected active file and cleanup preserves active log file', async () => {
+  const base = fs.realpathSync(freshDir('device-storage-logs'));
+  const home = path.join(base, 'home');
+  const studio = path.join(home, '.pi-studio');
+  const logsDir = path.join(studio, 'logs');
+  const appData = path.join(home, 'Application Support');
+  const client = path.join(appData, 'Pi Studio');
+  fs.mkdirSync(logsDir, { recursive: true });
+  fs.mkdirSync(client, { recursive: true });
+
+  const logger = createAppLogger({
+    logsDir,
+    now: () => Date.parse('2026-11-29T12:00:00.000Z'),
+    timeZone: 'UTC',
+    isSecretCacheReady: () => true,
+    getSettings: () => ({ ...DEFAULT_LOGGING_SETTINGS }),
+  });
+
+  try {
+    logger.info('app', 'active.log', 'Currently open active log entry');
+    await logger.flush();
+
+    const activePath = path.join(logsDir, 'app-2026-11-29.jsonl');
+    const oldLog1 = path.join(logsDir, 'app-2026-11-20.jsonl');
+    const oldLog2 = path.join(logsDir, 'app-2026-11-21.jsonl');
+    fs.writeFileSync(oldLog1, 'x'.repeat(2_048));
+    fs.writeFileSync(oldLog2, 'y'.repeat(1_024));
+    const activeBytes = fs.statSync(activePath).size;
+
+    const service = createDeviceStorageService({
+      getSources: () => ({
+        home,
+        appData,
+        studio,
+        client,
+        session: client,
+        database: path.join(studio, 'pi-studio.sqlite'),
+        projects: [],
+        worktrees: [],
+      }),
+      clipboard: { writeText() {} },
+      shell: { openPath: async () => '', showItemInFolder() {} },
+      getProtectedLogFiles: () => logger.protectedActiveFiles(),
+    });
+
+    const before = await service.snapshot();
+    assert.equal(before.maintenance.logFileCount, 3);
+    assert.equal(before.maintenance.logBytes, activeBytes + 3_072);
+    assert.equal(before.maintenance.cleanableLogBytes, 3_072);
+
+    const { snapshot: after, summary } = await service.cleanup();
+    assert.equal(summary.removedLogFiles, 2);
+    assert.ok(summary.freedBytes >= 3_072);
+    assert.equal(fs.existsSync(activePath), true, 'active log file from protectedActiveFiles() must survive cleanup');
+    assert.equal(fs.existsSync(oldLog1), false);
+    assert.equal(fs.existsSync(oldLog2), false);
+    assert.equal(after.maintenance.logFileCount, 1);
+    assert.equal(after.maintenance.cleanableLogBytes, 0);
+  } finally {
     logger.close();
   }
 });

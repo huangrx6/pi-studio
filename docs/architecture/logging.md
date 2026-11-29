@@ -6,9 +6,14 @@ Pi Studio 的应用日志由主进程统一采集、脱敏、落盘与清理，�
 
 - **数据根归属**（`electron/main/core/studio-paths.cjs`）：
   - 打包版默认使用 `~/.pi-studio`；
-  - 开发模式（`PI_STUDIO_DEV=1` 且未显式指定 `PI_STUDIO_USER_DATA`）默认隔离到 `~/.pi-studio-dev`，避免开发实例与打包版并发写入同一个 `pi-studio.sqlite` 与日志目录；
+  - 开发模式（`PI_STUDIO_DEV=1` 或未打包 Electron，即 `pnpm dev`、`pnpm start` 与直接执行 `electron .`，且未显式指定 `PI_STUDIO_USER_DATA`）默认隔离到 `~/.pi-studio-dev`，避免开发实例与打包版并发写入同一个 `pi-studio.sqlite` 与日志目录；
   - 测试、QA 或临时指定数据目录时，`PI_STUDIO_USER_DATA` 优先级最高，并与 Electron `userData` 合一。
-- **单写者模型**：结合 Electron 的单实例锁（`electron/main/core/single-instance.cjs`），每个数据根同一时刻仅有一个主进程写入 SQLite 与日志目录。日志模块按单写者顺序追加设计，不引入跨进程心跳或 PID 存活猜测。
+- **开发数据初始化**：`~/.pi-studio-dev` 默认从零起步；如需一次性克隆生产数据用于本地调试，须先**完全退出**打包版与开发版，再使用 SQLite `.backup`（确保包含 WAL 提交记录，切勿只复制 `.sqlite` 主文件）：
+  ```sh
+  mkdir -p ~/.pi-studio-dev
+  sqlite3 ~/.pi-studio/pi-studio.sqlite ".backup ~/.pi-studio-dev/pi-studio.sqlite"
+  ```
+- **单写者模型**：结合 Electron 的单实例锁（`electron/main/core/single-instance.cjs`），每个数据根同一时刻仅有一个主进程写入 SQLite 与日志目录；日志初始化严格位于 `requestSingleInstanceLock()` 成功之后。日志模块按单写者顺序追加设计，不引入跨进程心跳或 PID 存活猜测。
 
 ## 2. 存储位置与文件命名
 
@@ -37,8 +42,22 @@ Pi Studio 的应用日志由主进程统一采集、脱敏、落盘与清理，�
 
 - `electron/main/services/secret-vault.cjs` 维护同步只读缓存，并暴露 `isSecretRedactionCacheReady()` 与 `isSecretRedactionCacheFailed()`。
 - **预热中（`warming`）**：日志暂存入有界缓冲 `pendingBeforeSecrets`（最多 256 条且 `<= 512 KiB`），溢出优先淘汰非致命的 `debug`/`info` 并计入 `pendingDropped`；预热完成后先排空缓冲再放行新日志，若有丢弃则输出 `logger.pending_dropped`。
-- **独立超时定时器（`unref`）**：创建 logger 时若缓存尚未就绪，立即启动独立的 `secretWarmupTimer`（默认 30 秒，`unref()` 不阻止进程退出）。即使启动后没有任何新 `log()` 调用，超时或密钥库显式报错仍会主动切换 `secretCacheState = 'failed'`、排出安全骨架、写入 `logger.secret_cache_failed` 并通知订阅方（供界面展示钥匙串异常横幅）。
-- **Fail-Closed 骨架模式**：处于 `failed` 或预热前调用 `flushSync()` 时，仅写入 `ts`、`level`、`fatal`、`process`、`scope`、`event`（已校验）、`redaction: "skeleton"` 与 `msg: ""`，不包含 `ctx`/`meta`/`err` 自由文本。若后续 `refreshSecretRedactionCache()` 恢复成功，自动切回 `ready` 并恢复完整脱敏日志。
+- **独立超时定时器（`unref`）、耗时测量与 `slow` / `failed` 分态**：`refreshSecretRedactionCache()` 在 `app.whenReady()` 后立即异步启动（不阻塞首屏窗口绘制，通过 Electron `safeStorage.decryptStringAsync` 非阻塞解密），并同时通过独立 `secretWarmupTimer`（默认 30 秒，`unref()`）与调用前后耗时测量识别慢预热：
+  - 超过 30 秒且密钥库尚未报错（例如首次访问 macOS 钥匙串授权弹窗等待用户点击，或同步回退路径耗时过长）：切换/记录 `logger.secret_cache_slow`，继续保持 fail-closed 缓冲等待（**不触发**界面异常横幅）；用户确认授权后正常切回 `ready` 并脱敏回放预热期间日志。
+  - 仅当密钥库读取明确报错、拒绝，或数据库中存在已加密凭据却返回不完整解密结果（`SECURE_STORAGE_UNAVAILABLE` 降级）时：切换为 `secretCacheState = 'failed'`，排出安全骨架、写入 `logger.secret_cache_failed` 与 `logger.pending_dropped`，并供界面展示钥匙串异常横幅。
+- **Fail-Closed 骨架模式**：处于 `failed` 或预热前调用 `flushSync()`（含早期启动崩溃）时，仅写入 `ts`、`level`、`fatal`、`process`、`scope`、`event`（已校验）、`redaction: "skeleton"` 与 `msg: ""`，不包含 `ctx`/`meta`/`err` 自由文本。若后续 `refreshSecretRedactionCache()` 恢复成功，自动切回 `ready` 并恢复完整脱敏日志。
+
+## 5. 主进程运行时采集（阶段 1B）
+
+- **单实例门禁**：崩溃监听、IPC 包装与日志后台维护均在 `installSingleInstanceGuard()` 返回 `true` 后安装；次实例退出前不创建 `logs/` 目录或文件。
+- **崩溃与退出落盘**（`electron/main/core/crash-logging.cjs`、`electron/main/core/app-lifecycle.cjs`）：
+  - 使用 Node 的 `uncaughtExceptionMonitor` 记录 `crash.uncaught_exception`（`fatal: true`）并在 `try/catch` + 重入保护内执行 `flushSync()`，保留 Node / Electron 原有的错误提示与非零退出行为；
+  - `unhandledRejection` 仅记录 `crash.unhandled_rejection`，不触发退出；
+  - 监听 `render-process-gone`（`fatal`）与 `child-process-gone` 并同步刷盘；
+  - `before-quit` 清理结束后在退出前执行最终同步刷盘。
+- **IPC 元信息拦截**（`electron/main/ipc/logging-wrapper.cjs`）：统一包装 `ipcMain.handle`、`ipcMain.on` 与 `ipcMain.once`，仅记录 `channel`、耗时与脱敏后的错误 `code`/`message`，绝不记录 `args`；长耗时通道使用显式白名单 `SLOW_CALL_EXCLUDED_CHANNELS` 排除慢调用告警（新增通道默认纳入监控），原样透传返回值与异常。
+- **Pi Durable `onReport` 只读观察者**（`electron/main/runtime/durable-runtime.cjs`）：不 `await`、不修改报告内容与顺序，日志异常静默降级。
+- **设备存储集成**（`electron/main/services/device-storage.cjs`）：维护统计包含 `logBytes`、`cleanableLogBytes` 与 `logFileCount`，清理时复用 `protectedActiveFiles()` 跳过当前活跃日志文件。
 
 ## 5. 磁盘配额与三层单日预算
 

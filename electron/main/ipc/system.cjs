@@ -9,6 +9,7 @@ const { studioDataDirectory } = require('../core/studio-paths.cjs');
 const { databasePath, getStudioDatabase } = require('../core/studio-db.cjs');
 const { externalWorktreeStorageRoots } = require('../capabilities/subagents/index.cjs');
 const { createDeviceStorageService, updateCacheDirectory } = require('../services/device-storage.cjs');
+const { getAppLogger } = require('../services/app-logger.cjs');
 const { listWorkspaces, refreshRuntimeState } = require('../runtime/conversations.cjs');
 const { DEFAULT_CWD, modelInfo } = require('../services/models.cjs');
 const { applyAppearance, windowState } = require('../window.cjs');
@@ -52,6 +53,7 @@ function registerSystemIpc(waitForStartup) {
     getSources: deviceStorageSources,
     getDatabaseStats: () => getStudioDatabase().databaseStorageStats(),
     compactDatabase: () => getStudioDatabase().compactDatabase(),
+    getProtectedLogFiles: () => getAppLogger().protectedActiveFiles(),
   });
   ipcMain.handle('pi:device-storage', async () => {
     try { return await storage.snapshot(); }
