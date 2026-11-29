@@ -1,7 +1,15 @@
 /** One quit boundary for Dock, application menu and tray. Window close is separate. */
-function installApplicationShutdown({ app, updaterOwnsQuit, stopUi, steps, report = console.error }) {
+function installApplicationShutdown({ app, updaterOwnsQuit, stopUi, steps, onBeforeExit, report = console.error }) {
   let closing;
   let complete = false;
+
+  function flushFinal() {
+    try {
+      onBeforeExit?.();
+    } catch {
+      // Final sync flush must never block process exit.
+    }
+  }
 
   async function runStep({ label, run, timeoutMs }) {
     let timer;
@@ -22,7 +30,10 @@ function installApplicationShutdown({ app, updaterOwnsQuit, stopUi, steps, repor
   app.on('before-quit', event => {
     app.isQuitting = true;
     // Updating must retain the updater's native quit/install path.
-    if (complete || updaterOwnsQuit()) return;
+    if (complete || updaterOwnsQuit()) {
+      flushFinal();
+      return;
+    }
     event.preventDefault();
     if (closing) return;
     closing = (async () => {
@@ -33,6 +44,7 @@ function installApplicationShutdown({ app, updaterOwnsQuit, stopUi, steps, repor
       } catch (error) {
         report('[pi-studio] shutdown failed', error);
       } finally {
+        flushFinal();
         complete = true;
         app.exit(0);
       }

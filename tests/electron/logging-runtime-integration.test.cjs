@@ -1,4 +1,6 @@
 const assert = require('node:assert/strict');
+const { spawnSync } = require('node:child_process');
+const { EventEmitter } = require('node:events');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -9,6 +11,9 @@ test.after(() => {
   fs.rmSync(temporary, { recursive: true, force: true });
 });
 
+const { installSingleInstanceGuard } = require('../../electron/main/core/single-instance.cjs');
+const { installApplicationShutdown } = require('../../electron/main/core/app-lifecycle.cjs');
+const { installCrashLogging } = require('../../electron/main/core/crash-logging.cjs');
 const { DEFAULT_LOGGING_SETTINGS } = require('../../electron/main/core/app-settings.cjs');
 const { createAppLogger } = require('../../electron/main/services/app-logger.cjs');
 const {
@@ -227,5 +232,147 @@ test('real Pi Durable Harness onReport observer is invisible and normalizes nume
     assert.equal(records[0].ctx?.sessionId, String(withRealLogger.convId));
   } finally {
     realLogger.close();
+  }
+});
+
+test('secondary instance exiting before acquiring single-instance lock creates no logs directory or files', () => {
+  const studioRoot = freshDir('second-instance');
+  const logsDir = path.join(studioRoot, 'logs');
+  let quitCalled = false;
+  const fakeApp = Object.assign(new EventEmitter(), {
+    requestSingleInstanceLock: () => false,
+    getPath: () => studioRoot,
+    quit: () => { quitCalled = true; },
+  });
+
+  const primary = installSingleInstanceGuard(fakeApp, () => {});
+  assert.equal(primary, false);
+  assert.equal(quitCalled, true);
+
+  if (primary) {
+    const logger = createAppLogger({ logsDir, isSecretCacheReady: () => true });
+    logger.info('app', 'boot.primary', 'Should never run on secondary instance');
+    logger.close();
+  }
+  assert.equal(fs.existsSync(logsDir), false, 'secondary instance must never create logs/ directory or files');
+});
+
+test('real subprocess uncaughtException preserves non-zero exit & stderr while synchronously flushing crash.uncaught_exception (normal and pre-warmup skeleton)', () => {
+  const loggerPath = path.resolve(__dirname, '../../electron/main/services/app-logger.cjs');
+  const crashPath = path.resolve(__dirname, '../../electron/main/core/crash-logging.cjs');
+  const settingsPath = path.resolve(__dirname, '../../electron/main/core/app-settings.cjs');
+
+  const dirA = freshDir('subprocess-crash-warm');
+  const scriptA = `
+    const { createAppLogger } = require(${JSON.stringify(loggerPath)});
+    const { installCrashLogging } = require(${JSON.stringify(crashPath)});
+    const { DEFAULT_LOGGING_SETTINGS } = require(${JSON.stringify(settingsPath)});
+    const logger = createAppLogger({
+      logsDir: ${JSON.stringify(dirA)},
+      now: () => Date.parse('2026-11-29T12:00:00.000Z'),
+      timeZone: 'UTC',
+      batchSize: 100,
+      flushIntervalMs: 60_000,
+      isSecretCacheReady: () => true,
+      getSettings: () => ({ ...DEFAULT_LOGGING_SETTINGS }),
+    });
+    installCrashLogging({ processObj: process, getLogger: () => logger });
+    logger.info('app', 'boot.ok', 'Buffered log before crash');
+    setTimeout(() => {
+      throw new Error('Fatal crash boom with sk-abcdef1234567890');
+    }, 5);
+  `;
+  const resA = spawnSync(process.execPath, ['-e', scriptA], { encoding: 'utf8', timeout: 10_000 });
+  assert.notEqual(resA.status, 0);
+  assert.match(resA.stderr, /Fatal crash boom/);
+
+  const rawA = fs.readFileSync(path.join(dirA, 'app-2026-11-29.jsonl'), 'utf8');
+  assert.ok(!rawA.includes('sk-abcdef1234567890'));
+  const linesA = rawA.trim().split('\n').map((line) => JSON.parse(line));
+  assert.ok(linesA.some((r) => r.event === 'boot.ok'));
+  const crashRecA = linesA.find((r) => r.event === 'crash.uncaught_exception');
+  assert.ok(crashRecA);
+  assert.equal(crashRecA.fatal, true);
+
+  const dirB = freshDir('subprocess-crash-cold');
+  const scriptB = `
+    const { createAppLogger } = require(${JSON.stringify(loggerPath)});
+    const { installCrashLogging } = require(${JSON.stringify(crashPath)});
+    const { DEFAULT_LOGGING_SETTINGS } = require(${JSON.stringify(settingsPath)});
+    const logger = createAppLogger({
+      logsDir: ${JSON.stringify(dirB)},
+      now: () => Date.parse('2026-11-29T12:00:00.000Z'),
+      timeZone: 'UTC',
+      isSecretCacheReady: () => false,
+      getSettings: () => ({ ...DEFAULT_LOGGING_SETTINGS }),
+    });
+    installCrashLogging({ processObj: process, getLogger: () => logger });
+    setTimeout(() => {
+      throw new Error('Early boot crash containing CUSTOM_RAW_SECRET_999');
+    }, 5);
+  `;
+  const resB = spawnSync(process.execPath, ['-e', scriptB], { encoding: 'utf8', timeout: 10_000 });
+  assert.notEqual(resB.status, 0);
+  const rawB = fs.readFileSync(path.join(dirB, 'app-2026-11-29.jsonl'), 'utf8');
+  assert.ok(!rawB.includes('CUSTOM_RAW_SECRET_999'));
+  const linesB = rawB.trim().split('\n').map((line) => JSON.parse(line));
+  assert.equal(linesB.length, 1);
+  assert.equal(linesB[0].event, 'crash.uncaught_exception');
+  assert.equal(linesB[0].fatal, true);
+  assert.equal(linesB[0].redaction, 'skeleton');
+  assert.equal(linesB[0].msg, '');
+  assert.equal(linesB[0].err, undefined);
+});
+
+test('crash logging handles unhandledRejection (without exit), render-process-gone, child-process-gone, and before-quit flushSync', async () => {
+  const dir = freshDir('crash-events-quit');
+  const logger = createAppLogger({
+    logsDir: dir,
+    now: () => Date.parse('2026-11-29T12:00:00.000Z'),
+    timeZone: 'UTC',
+    batchSize: 100,
+    flushIntervalMs: 60_000,
+    isSecretCacheReady: () => true,
+    getSettings: () => ({ ...DEFAULT_LOGGING_SETTINGS }),
+  });
+  const fakeProcess = new EventEmitter();
+  const fakeApp = Object.assign(new EventEmitter(), {
+    isQuitting: false,
+    exitedWith: null,
+    exit(code) { this.exitedWith = code; },
+  });
+
+  const uninstall = installCrashLogging({ processObj: fakeProcess, app: fakeApp, getLogger: () => logger });
+  installApplicationShutdown({
+    app: fakeApp,
+    updaterOwnsQuit: () => false,
+    stopUi: () => {},
+    steps: [[{ label: 'noop', run: () => {}, timeoutMs: 1_000 }]],
+    onBeforeExit: () => logger.flushSync(),
+  });
+
+  try {
+    fakeProcess.emit('unhandledRejection', new Error('Async boom'));
+    assert.equal(fakeApp.exitedWith, null);
+    fakeApp.emit('render-process-gone', {}, {}, { reason: 'crashed', exitCode: 139 });
+    fakeApp.emit('child-process-gone', {}, { type: 'Utility', reason: 'killed', exitCode: 9, serviceName: 'net' });
+
+    logger.info('app', 'quit.pending', 'Queued right before quit');
+    const quitEvent = { prevented: false, preventDefault() { this.prevented = true; } };
+    fakeApp.emit('before-quit', quitEvent);
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    assert.equal(fakeApp.exitedWith, 0);
+
+    const records = fs.readFileSync(path.join(dir, 'app-2026-11-29.jsonl'), 'utf8')
+      .trim()
+      .split('\n')
+      .map((line) => JSON.parse(line));
+    assert.ok(records.some((r) => r.event === 'crash.unhandled_rejection'));
+    assert.ok(records.some((r) => r.event === 'crash.render_process_gone' && r.fatal === true && r.meta?.reason === 'crashed'));
+    assert.ok(records.some((r) => r.event === 'crash.child_process_gone' && r.meta?.serviceName === 'net'));
+    assert.ok(records.some((r) => r.event === 'quit.pending'));
+  } finally {
+    uninstall();
+    logger.close();
   }
 });

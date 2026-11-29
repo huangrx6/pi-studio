@@ -22,12 +22,27 @@ const DOWNLOADS_DIRECTORY = 'downloads';
 const PLUGIN_INSTALL_DIRECTORY = 'plugins';
 const PLUGIN_DATA_DIRECTORY = 'plugin-data';
 
-/** Studio 业务数据根目录。开发模式默认隔离到 `~/.pi-studio-dev`，保证每个数据根单写者。 */
+function isUnpackagedElectron() {
+  if (!process.versions?.electron) return false;
+  try {
+    const { app } = require('electron');
+    return Boolean(app && app.isPackaged === false);
+  } catch {
+    return false;
+  }
+}
+
+function isDevDataRoot() {
+  if (process.env.PI_STUDIO_USER_DATA) return false;
+  return process.env.PI_STUDIO_DEV === '1' || isUnpackagedElectron();
+}
+
+/** Studio 业务数据根目录。开发模式或未打包 Electron 默认隔离到 `~/.pi-studio-dev`，保证每个数据根单写者。 */
 function studioDataDirectory() {
   if (process.env.PI_STUDIO_USER_DATA) {
     return path.resolve(process.env.PI_STUDIO_USER_DATA);
   }
-  const dirName = process.env.PI_STUDIO_DEV === '1'
+  const dirName = isDevDataRoot()
     ? STUDIO_DEV_DATA_DIRECTORY
     : STUDIO_DATA_DIRECTORY;
   return path.join(os.homedir(), dirName);
@@ -127,6 +142,7 @@ module.exports = {
   extensionStateDirectory,
   globalInstructionFile,
   globalInstructionStatus,
+  isDevDataRoot,
   logsDirectory,
   managedDataSubdirectory,
   modelCatalogsDirectory,

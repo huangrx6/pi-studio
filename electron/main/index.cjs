@@ -16,12 +16,15 @@
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { app, dialog, protocol } = require('electron');
+const { app, dialog, ipcMain, protocol } = require('electron');
 const { installApplicationShutdown } = require('./core/app-lifecycle.cjs');
+const { installCrashLogging } = require('./core/crash-logging.cjs');
 const { installSingleInstanceGuard } = require('./core/single-instance.cjs');
 const { createStartupGate } = require('./core/startup-gate.cjs');
 const { initializeStudioModels } = require('./core/studio-models.cjs');
 const { getStudioDatabase } = require('./core/studio-db.cjs');
+const { getAppLogger } = require('./services/app-logger.cjs');
+const { installIpcLogging } = require('./ipc/logging-wrapper.cjs');
 const { closeDurableRuntime, initializeDurableRuntime } = require('./runtime/durable-runtime.cjs');
 const { closeConversationWatches } = require('./runtime/conversations.cjs');
 const { cleanupOrphanedAttachmentDirectories } = require('./services/attachments.cjs');
@@ -60,13 +63,13 @@ const {
   migrateStudioLayout,
   pruneEmptyManagedDirectories,
 } = require('./core/user-data.cjs');
-const { studioDataDirectory } = require('./core/studio-paths.cjs');
+const { isDevDataRoot, studioDataDirectory } = require('./core/studio-paths.cjs');
 const studioData = studioDataDirectory();
 if (process.env.PI_STUDIO_USER_DATA) {
   const override = path.resolve(process.env.PI_STUDIO_USER_DATA);
   fs.mkdirSync(override, { recursive: true });
   app.setPath('userData', override);
-} else if (process.env.PI_STUDIO_DEV === '1') {
+} else if (isDevDataRoot()) {
   fs.mkdirSync(studioData, { recursive: true });
 } else {
   try {
@@ -91,6 +94,11 @@ const primaryInstance = installSingleInstanceGuard(app, () => {
 });
 
 if (primaryInstance) {
+  // Single-writer guarantee: crash logging, IPC observation, and logger file I/O
+  // are installed strictly AFTER `requestSingleInstanceLock()` succeeds.
+  installCrashLogging({ processObj: process, app, getLogger: getAppLogger });
+  installIpcLogging(ipcMain, { getLogger: getAppLogger });
+
   // IPC registration is synchronous. It happens before any asynchronous
   // database/runtime work so activation cannot expose a renderer without
   // handlers.
@@ -131,6 +139,13 @@ if (primaryInstance) {
       ],
       [{ label: 'Durable runtime', run: closeDurableRuntime, timeoutMs: 8_000 }],
     ],
+    onBeforeExit: () => {
+      try {
+        getAppLogger().close();
+      } catch {
+        // Final log flush must never block application exit.
+      }
+    },
   });
 
   // macOS norm: closing every window leaves Pi Studio running.
