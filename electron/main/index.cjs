@@ -72,6 +72,9 @@ if (process.env.PI_STUDIO_USER_DATA) {
   app.setPath('userData', override);
 } else if (isDevDataRoot()) {
   fs.mkdirSync(studioData, { recursive: true });
+  console.info(
+    `[pi-studio] 开发模式使用独立数据目录：${studioData}（如需临时指向正式数据，可设置 PI_STUDIO_USER_DATA=~/.pi-studio）`,
+  );
 } else {
   try {
     // 首次升级：把旧 userData 里的 Studio 条目复制过来（旧目录保留）。

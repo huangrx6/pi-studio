@@ -1,13 +1,22 @@
 /**
  * Metadata-only IPC error & slow-call observer.
  *
- * Wraps `ipcMain.handle`, `ipcMain.on`, and `ipcMain.once` once during
- * primary-instance boot so every registered IPC channel logs handler failures
- * (`ipc.handler_failed`) and unexpected slow calls (`ipc.slow_call` > 2000ms)
- * without ever logging IPC arguments or payloads.
+ * Wraps `ipcMain.handle`, `ipcMain.on`, `ipcMain.once`, and their listener
+ * removal counterparts (`removeListener`, `off`, `removeAllListeners`) once
+ * during primary-instance boot so every registered IPC channel logs handler
+ * failures (`ipc.handler_failed`) and unexpected slow calls (`ipc.slow_call`
+ * > 2000ms) without ever logging IPC arguments or payloads.
+ *
+ * Compatibility guarantees:
+ * - Duplicate `ipcMain.handle(channel, ...)` delegates to Electron natively.
+ * - Original `event` object is passed untouched (preserving `event.returnValue`
+ *   for synchronous IPC and `event.reply(...)`).
+ * - `removeListener` / `off` / `removeAllListeners` resolve wrapped listeners
+ *   by the caller's original function reference.
  *
  * Slow-call exclusions use an explicit channel allowlist so any newly added
- * channel defaults to monitored (`tracked`).
+ * channel defaults to monitored (`tracked`). Code reviewers adding a new
+ * long-running or streaming channel must explicitly declare it here.
  */
 
 const DEFAULT_SLOW_THRESHOLD_MS = 2_000;
@@ -101,11 +110,52 @@ function installIpcLogging(ipcMain, {
   const originalHandle = ipcMain.handle.bind(ipcMain);
   const originalOn = typeof ipcMain.on === 'function' ? ipcMain.on.bind(ipcMain) : null;
   const originalOnce = typeof ipcMain.once === 'function' ? ipcMain.once.bind(ipcMain) : null;
+  const originalRemoveListener = typeof ipcMain.removeListener === 'function'
+    ? ipcMain.removeListener.bind(ipcMain)
+    : null;
+  const originalOff = typeof ipcMain.off === 'function' ? ipcMain.off.bind(ipcMain) : null;
+  const originalRemoveAllListeners = typeof ipcMain.removeAllListeners === 'function'
+    ? ipcMain.removeAllListeners.bind(ipcMain)
+    : null;
   const extraExclusions = Array.isArray(excludeSlowChannels)
     ? new Set(excludeSlowChannels)
     : excludeSlowChannels instanceof Set
       ? excludeSlowChannels
       : null;
+
+  // Map<channel, Map<originalListener, wrappedListener[]>> so removeListener/off work by original ref.
+  const listenerMap = new Map();
+
+  function trackListener(channel, original, wrapped) {
+    let byFn = listenerMap.get(channel);
+    if (!byFn) {
+      byFn = new Map();
+      listenerMap.set(channel, byFn);
+    }
+    let list = byFn.get(original);
+    if (!list) {
+      list = [];
+      byFn.set(original, list);
+    }
+    list.push(wrapped);
+  }
+
+  function untrackListener(channel, original, specificWrapped) {
+    const byFn = listenerMap.get(channel);
+    if (!byFn) return undefined;
+    const list = byFn.get(original);
+    if (!list || list.length === 0) return undefined;
+    let removed;
+    if (specificWrapped) {
+      const idx = list.indexOf(specificWrapped);
+      if (idx !== -1) removed = list.splice(idx, 1)[0];
+    } else {
+      removed = list.shift();
+    }
+    if (list.length === 0) byFn.delete(original);
+    if (byFn.size === 0) listenerMap.delete(channel);
+    return removed;
+  }
 
   function logFailure(channel, startedAt, error) {
     const durationMs = Math.max(0, Math.round(now() - startedAt));
@@ -153,11 +203,13 @@ function installIpcLogging(ipcMain, {
     });
   };
 
-  function wrapEventListener(channel, listener) {
+  function wrapEventListener(channel, listener, { once = false } = {}) {
     const skipSlow = isSlowCallExcluded(channel, extraExclusions);
-    return function wrappedEventListener(event, ...args) {
+    const wrapped = function wrappedEventListener(event, ...args) {
+      if (once) untrackListener(channel, listener, wrapped);
       const startedAt = now();
       try {
+        // Pass the original `event` object untouched so `event.returnValue` and `event.reply` work natively.
         const result = listener(event, ...args);
         if (result && typeof result.then === 'function') {
           result.then(
@@ -173,19 +225,46 @@ function installIpcLogging(ipcMain, {
         throw error;
       }
     };
+    return wrapped;
   }
 
   if (originalOn) {
     ipcMain.on = function wrappedOn(channel, listener) {
       if (typeof listener !== 'function') return originalOn(channel, listener);
-      return originalOn(channel, wrapEventListener(channel, listener));
+      const wrapped = wrapEventListener(channel, listener, { once: false });
+      trackListener(channel, listener, wrapped);
+      return originalOn(channel, wrapped);
     };
   }
 
   if (originalOnce) {
     ipcMain.once = function wrappedOnce(channel, listener) {
       if (typeof listener !== 'function') return originalOnce(channel, listener);
-      return originalOnce(channel, wrapEventListener(channel, listener));
+      const wrapped = wrapEventListener(channel, listener, { once: true });
+      trackListener(channel, listener, wrapped);
+      return originalOnce(channel, wrapped);
+    };
+  }
+
+  if (originalRemoveListener) {
+    ipcMain.removeListener = function wrappedRemoveListener(channel, listener) {
+      const target = untrackListener(channel, listener) || listener;
+      return originalRemoveListener(channel, target);
+    };
+  }
+
+  if (originalOff) {
+    ipcMain.off = function wrappedOff(channel, listener) {
+      const target = untrackListener(channel, listener) || listener;
+      return originalOff(channel, target);
+    };
+  }
+
+  if (originalRemoveAllListeners) {
+    ipcMain.removeAllListeners = function wrappedRemoveAllListeners(channel) {
+      if (channel === undefined) listenerMap.clear();
+      else listenerMap.delete(channel);
+      return originalRemoveAllListeners(channel);
     };
   }
 
@@ -193,6 +272,10 @@ function installIpcLogging(ipcMain, {
     ipcMain.handle = originalHandle;
     if (originalOn) ipcMain.on = originalOn;
     if (originalOnce) ipcMain.once = originalOnce;
+    if (originalRemoveListener) ipcMain.removeListener = originalRemoveListener;
+    if (originalOff) ipcMain.off = originalOff;
+    if (originalRemoveAllListeners) ipcMain.removeAllListeners = originalRemoveAllListeners;
+    listenerMap.clear();
   };
 }
 

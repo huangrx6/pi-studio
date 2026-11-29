@@ -6,8 +6,8 @@ Pi Studio 的应用日志由主进程统一采集、脱敏、落盘与清理，�
 
 - **数据根归属**（`electron/main/core/studio-paths.cjs`）：
   - 打包版默认使用 `~/.pi-studio`；
-  - 开发模式（`PI_STUDIO_DEV=1` 或未打包 Electron，即 `pnpm dev`、`pnpm start` 与直接执行 `electron .`，且未显式指定 `PI_STUDIO_USER_DATA`）默认隔离到 `~/.pi-studio-dev`，避免开发实例与打包版并发写入同一个 `pi-studio.sqlite` 与日志目录；
-  - 测试、QA 或临时指定数据目录时，`PI_STUDIO_USER_DATA` 优先级最高，并与 Electron `userData` 合一。
+  - 开发模式（`PI_STUDIO_DEV=1` 或未打包 Electron，即 `pnpm dev`、`pnpm start` 与直接执行 `electron .`，且未显式指定 `PI_STUDIO_USER_DATA`）默认隔离到 `~/.pi-studio-dev`，避免开发实例与打包版并发写入同一个 `pi-studio.sqlite` 与日志目录；启动时会在控制台输出当前数据目录提示；
+  - 测试、QA 或临时指回正式数据目录时，`PI_STUDIO_USER_DATA` 优先级最高（例如 `PI_STUDIO_USER_DATA=~/.pi-studio pnpm dev`，注意先退出打包版以保持单写者），并与 Electron `userData` 合一。
 - **开发数据初始化**：`~/.pi-studio-dev` 默认从零起步；如需一次性克隆生产数据用于本地调试，须先**完全退出**打包版与开发版，再使用 SQLite `.backup`（确保包含 WAL 提交记录，切勿只复制 `.sqlite` 主文件）：
   ```sh
   mkdir -p ~/.pi-studio-dev
@@ -43,7 +43,8 @@ Pi Studio 的应用日志由主进程统一采集、脱敏、落盘与清理，�
 - `electron/main/services/secret-vault.cjs` 维护同步只读缓存，并暴露 `isSecretRedactionCacheReady()` 与 `isSecretRedactionCacheFailed()`。
 - **预热中（`warming`）**：日志暂存入有界缓冲 `pendingBeforeSecrets`（最多 256 条且 `<= 512 KiB`），溢出优先淘汰非致命的 `debug`/`info` 并计入 `pendingDropped`；预热完成后先排空缓冲再放行新日志，若有丢弃则输出 `logger.pending_dropped`。
 - **独立超时定时器（`unref`）、耗时测量与 `slow` / `failed` 分态**：`refreshSecretRedactionCache()` 在 `app.whenReady()` 后立即异步启动（不阻塞首屏窗口绘制，通过 Electron `safeStorage.decryptStringAsync` 非阻塞解密），并同时通过独立 `secretWarmupTimer`（默认 30 秒，`unref()`）与调用前后耗时测量识别慢预热：
-  - 超过 30 秒且密钥库尚未报错（例如首次访问 macOS 钥匙串授权弹窗等待用户点击，或同步回退路径耗时过长）：切换/记录 `logger.secret_cache_slow`，继续保持 fail-closed 缓冲等待（**不触发**界面异常横幅）；用户确认授权后正常切回 `ready` 并脱敏回放预热期间日志。
+  - 异步路径超过 30 秒且密钥库尚未报错（例如首次访问 macOS 钥匙串授权弹窗等待用户点击）：切换为 `secretCacheState = 'slow'` 并记录 `logger.secret_cache_slow`，继续保持 fail-closed 缓冲等待（**不触发**界面异常横幅）；用户确认授权后正常切回 `ready` 并脱敏回放预热期间日志。
+  - **同步回退路径限制**：若运行在无异步 API 的同步 `safeStorage.decryptString` 回退路径且阻塞主线程，`logger.secret_cache_slow` 只能在阻塞结束后事后记录，阻塞期间没有任何可见状态。
   - 仅当密钥库读取明确报错、拒绝，或数据库中存在已加密凭据却返回不完整解密结果（`SECURE_STORAGE_UNAVAILABLE` 降级）时：切换为 `secretCacheState = 'failed'`，排出安全骨架、写入 `logger.secret_cache_failed` 与 `logger.pending_dropped`，并供界面展示钥匙串异常横幅。
 - **Fail-Closed 骨架模式**：处于 `failed` 或预热前调用 `flushSync()`（含早期启动崩溃）时，仅写入 `ts`、`level`、`fatal`、`process`、`scope`、`event`（已校验）、`redaction: "skeleton"` 与 `msg: ""`，不包含 `ctx`/`meta`/`err` 自由文本。若后续 `refreshSecretRedactionCache()` 恢复成功，自动切回 `ready` 并恢复完整脱敏日志。
 
@@ -51,11 +52,15 @@ Pi Studio 的应用日志由主进程统一采集、脱敏、落盘与清理，�
 
 - **单实例门禁**：崩溃监听、IPC 包装与日志后台维护均在 `installSingleInstanceGuard()` 返回 `true` 后安装；次实例退出前不创建 `logs/` 目录或文件。
 - **崩溃与退出落盘**（`electron/main/core/crash-logging.cjs`、`electron/main/core/app-lifecycle.cjs`）：
-  - 使用 Node 的 `uncaughtExceptionMonitor` 记录 `crash.uncaught_exception`（`fatal: true`）并在 `try/catch` + 重入保护内执行 `flushSync()`，保留 Node / Electron 原有的错误提示与非零退出行为；
+  - `fatal: true` 语义为**“进程可能处于不一致状态”**（而非“进程已退出”，因为 Electron 主进程未捕获异常弹窗关闭后进程仍可能存活）；
+  - 使用 Node 的 `uncaughtExceptionMonitor` 记录 `crash.uncaught_exception`（`fatal: true`）并在 `try/catch` + 重入保护内执行 `flushSync()`，保持与未接入时一致的错误提示框与退出码行为；
   - `unhandledRejection` 仅记录 `crash.unhandled_rejection`，不触发退出；
-  - 监听 `render-process-gone`（`fatal`）与 `child-process-gone` 并同步刷盘；
+  - 监听 `render-process-gone`（`fatal: true`）与 `child-process-gone` 并同步刷盘；
   - `before-quit` 清理结束后在退出前执行最终同步刷盘。
-- **IPC 元信息拦截**（`electron/main/ipc/logging-wrapper.cjs`）：统一包装 `ipcMain.handle`、`ipcMain.on` 与 `ipcMain.once`，仅记录 `channel`、耗时与脱敏后的错误 `code`/`message`，绝不记录 `args`；长耗时通道使用显式白名单 `SLOW_CALL_EXCLUDED_CHANNELS` 排除慢调用告警（新增通道默认纳入监控），原样透传返回值与异常。
+- **IPC 元信息拦截**（`electron/main/ipc/logging-wrapper.cjs`）：
+  - 统一包装 `ipcMain.handle`、`ipcMain.on`、`ipcMain.once` 及 `removeListener`/`off`/`removeAllListeners`，保持重复 `handle` 报错、原始 `event`（含 `event.returnValue` 与 `event.reply`）及原函数引用移除的原生兼容；
+  - 仅记录 `channel`、耗时与脱敏后的错误 `code`/`message`，绝不记录 `args`；
+  - 长耗时或流式通道必须在代码评审阶段**显式声明**进 `SLOW_CALL_EXCLUDED_CHANNELS`，新增未声明通道默认纳入慢调用监控。
 - **Pi Durable `onReport` 只读观察者**（`electron/main/runtime/durable-runtime.cjs`）：不 `await`、不修改报告内容与顺序，日志异常静默降级。
 - **设备存储集成**（`electron/main/services/device-storage.cjs`）：维护统计包含 `logBytes`、`cleanableLogBytes` 与 `logFileCount`，清理时复用 `protectedActiveFiles()` 跳过当前活跃日志文件。
 

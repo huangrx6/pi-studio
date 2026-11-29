@@ -165,7 +165,106 @@ test('IPC logging wrapper records metadata only (never args), respects slow-call
   }
 });
 
-test('every registered ipcMain channel in electron/main is classified and every explicit exclusion matches a real channel', () => {
+test('IPC logging wrapper preserves native duplicate-handle errors, sync event.returnValue/reply, and listener removal by original ref', async () => {
+  const dir = freshDir('ipc-compat');
+  const logger = createAppLogger({
+    logsDir: dir,
+    now: () => Date.parse('2026-11-29T12:00:00.000Z'),
+    timeZone: 'UTC',
+    foldWindowMs: 0,
+    isSecretCacheReady: () => true,
+    getSettings: () => ({ ...DEFAULT_LOGGING_SETTINGS }),
+  });
+
+  // Model Electron's ipcMain: an EventEmitter with native handle/removeHandler semantics.
+  const handlers = new Map();
+  const fakeIpcMain = Object.assign(new EventEmitter(), {
+    handle(channel, listener) {
+      if (handlers.has(channel)) {
+        throw new Error(`Attempted to register a second handler for '${channel}'`);
+      }
+      handlers.set(channel, listener);
+    },
+    removeHandler(channel) {
+      handlers.delete(channel);
+    },
+  });
+
+  const uninstall = installIpcLogging(fakeIpcMain, {
+    getLogger: () => logger,
+    slowThresholdMs: 2_000,
+  });
+
+  try {
+    // 1. Duplicate ipcMain.handle throws identically to native Electron; removeHandler allows re-registration.
+    fakeIpcMain.handle('pi:dup-test', async () => 'first');
+    assert.throws(
+      () => fakeIpcMain.handle('pi:dup-test', async () => 'second'),
+      /Attempted to register a second handler for 'pi:dup-test'/,
+    );
+    fakeIpcMain.removeHandler('pi:dup-test');
+    fakeIpcMain.handle('pi:dup-test', async () => 're-registered');
+    assert.equal(await handlers.get('pi:dup-test')({}), 're-registered');
+
+    // 2. ipcMain.on preserves the exact original `event` object for sync `event.returnValue` and `event.reply`.
+    const replies = [];
+    let seenEvent = null;
+    const syncListener = (event, query) => {
+      seenEvent = event;
+      event.returnValue = `sync:${query}`;
+      event.reply('pi:sync-ack', { ok: true });
+    };
+    fakeIpcMain.on('pi:sync-channel', syncListener);
+    const nativeEvent = {
+      returnValue: undefined,
+      reply(ch, payload) { replies.push({ ch, payload }); },
+    };
+    fakeIpcMain.emit('pi:sync-channel', nativeEvent, 'hello');
+    assert.equal(seenEvent, nativeEvent, 'wrapper must pass original event instance untouched');
+    assert.equal(nativeEvent.returnValue, 'sync:hello', 'sync event.returnValue must be preserved');
+    assert.deepEqual(replies, [{ ch: 'pi:sync-ack', payload: { ok: true } }]);
+
+    // 3. removeListener / off / removeAllListeners resolve wrapped listeners by the caller's original function ref.
+    let countA = 0;
+    let countB = 0;
+    const listenerA = () => { countA += 1; };
+    const listenerB = () => { countB += 1; };
+    fakeIpcMain.on('pi:remove-test', listenerA);
+    fakeIpcMain.on('pi:remove-test', listenerB);
+    fakeIpcMain.emit('pi:remove-test', {});
+    assert.equal(countA, 1);
+    assert.equal(countB, 1);
+
+    fakeIpcMain.removeListener('pi:remove-test', listenerA);
+    fakeIpcMain.emit('pi:remove-test', {});
+    assert.equal(countA, 1, 'removeListener(ch, originalFn) must stop invoking removed listener');
+    assert.equal(countB, 2);
+
+    fakeIpcMain.off('pi:remove-test', listenerB);
+    fakeIpcMain.emit('pi:remove-test', {});
+    assert.equal(countB, 2, 'off(ch, originalFn) must stop invoking removed listener');
+    assert.equal(fakeIpcMain.listenerCount('pi:remove-test'), 0);
+
+    // removeAllListeners clears all wrapped listeners on a channel.
+    fakeIpcMain.on('pi:clear-all', listenerA);
+    fakeIpcMain.once('pi:clear-all', listenerB);
+    fakeIpcMain.removeAllListeners('pi:clear-all');
+    assert.equal(fakeIpcMain.listenerCount('pi:clear-all'), 0);
+    fakeIpcMain.emit('pi:clear-all', {});
+    assert.equal(countA, 1);
+    assert.equal(countB, 2);
+  } finally {
+    uninstall();
+    logger.close();
+  }
+});
+
+// NOTE: This static scan discovers string-literal `ipcMain.handle/on/once('pi:...')`
+// registrations only. Dynamically constructed channel names (for example helper-based
+// or concatenated names) still run through the runtime wrapper and default to `tracked`;
+// if any dynamic channel is intentionally long-running/streaming, it must be explicitly
+// declared in `SLOW_CALL_EXCLUDED_CHANNELS` during code review.
+test('every static string-literal ipcMain channel in electron/main is classified and every explicit exclusion matches a real channel', () => {
   const mainRoot = path.resolve(__dirname, '../../electron/main');
   const discovered = new Set();
   function walk(dir) {
