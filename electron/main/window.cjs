@@ -10,6 +10,7 @@ const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { DEV, getWindow, setWindow } = require('./core/state.cjs');
 const { normalizeExternalHttpUrl } = require('./core/external-url.cjs');
+const { allowExtensionSubframeNavigation } = require('./core/extension-view.cjs');
 const {
   isTrustedRendererUrl,
   rendererContentSecurityPolicy,
@@ -62,6 +63,22 @@ function installRendererSecurity(contents, rendererUrl) {
       productionUrl: rendererUrl,
     })) {
       event.preventDefault();
+    }
+  });
+  contents.on('will-frame-navigate', (details) => {
+    if (details.isMainFrame) {
+      if (!isTrustedRendererUrl(details.url, {
+        dev: DEV,
+        devUrl: 'http://127.0.0.1:5180/',
+        productionUrl: rendererUrl,
+      })) {
+        details.preventDefault();
+      }
+      return;
+    }
+    const currentUrl = typeof details.frame?.url === 'string' ? details.frame.url : '';
+    if (!allowExtensionSubframeNavigation({ currentUrl, targetUrl: details.url })) {
+      details.preventDefault();
     }
   });
   contents.setWindowOpenHandler(({ url }) => {

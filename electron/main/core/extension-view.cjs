@@ -174,11 +174,43 @@ function sanitizeJsonPayload(value, label = '插件数据', maxBytes = MAX_VIEW_
   return JSON.parse(serialized);
 }
 
+function allowExtensionSubframeNavigation({ currentUrl = '', targetUrl = '' } = {}) {
+  const current = String(currentUrl || '');
+  const target = String(targetUrl || '');
+  const currentIsExt = /^pi-ext:/i.test(current);
+  const targetIsExt = /^pi-ext:/i.test(target);
+
+  if (currentIsExt) {
+    // Once a subframe belongs to an extension, it may NEVER navigate to a
+    // different extensionId or escape to another scheme.
+    try {
+      const currentParsed = parseExtensionViewUrl(current);
+      if (!targetIsExt) return false;
+      const targetParsed = parseExtensionViewUrl(target);
+      return targetParsed.extensionId === currentParsed.extensionId;
+    } catch {
+      return false;
+    }
+  }
+
+  if (targetIsExt) {
+    try {
+      parseExtensionViewUrl(target);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  return true;
+}
+
 module.exports = {
   EXTENSION_VIEW_HOST,
   EXTENSION_VIEW_SCHEME,
   MAX_VIEW_PAYLOAD_BYTES,
   VIEW_SCOPES,
+  allowExtensionSubframeNavigation,
   extensionViewContentSecurityPolicy,
   extensionViewUrl,
   mimeTypeForViewAsset,

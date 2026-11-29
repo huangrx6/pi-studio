@@ -10,6 +10,7 @@ test.after(() => {
 });
 
 const { DEFAULT_LOGGING_SETTINGS } = require('../../electron/main/core/app-settings.cjs');
+const { allowExtensionSubframeNavigation } = require('../../electron/main/core/extension-view.cjs');
 const {
   createRendererLogIntake,
   extractExtensionIdFromFrameUrl,
@@ -159,23 +160,32 @@ test('renderer intake prevents scope/event/fatal spoofing and attributes plugin 
     assert.equal(pluginRes.accepted, true);
     assert.equal(pluginRes.scope, 'plugins');
 
-    // 4. Sandboxed `pi-ext://` frame URL forcibly attributes extensionId even if payload omits or lies about it.
-    assert.equal(extractExtensionIdFromFrameUrl('pi-ext://task-board/ui/index.html'), 'task-board');
+    // 4. Sandboxed `pi-ext://view/<scope>/<manifestId>/...` frame URL forcibly attributes canonical extensionId,
+    //    rejects malformed `pi-ext:` URLs fail-closed, and overrides payload spoofing.
+    const validExtFrameUrl = 'pi-ext://view/user/task-board/index.html';
+    assert.equal(extractExtensionIdFromFrameUrl(validExtFrameUrl), 'user:task-board');
+    assert.deepEqual(
+      intake.ingest(
+        { level: 'error', event: 'extension.ui_error', msg: 'malformed frame' },
+        { senderId: 7, senderFrameUrl: 'pi-ext://evil-host/index.html' },
+      ),
+      { accepted: false, reason: 'invalid_extension_frame' },
+    );
     assert.deepEqual(
       intake.ingest(
         { level: 'error', event: 'renderer.error', msg: 'iframe trying to spoof host' },
-        { senderId: 7, senderFrameUrl: 'pi-ext://task-board/ui/index.html' },
+        { senderId: 7, senderFrameUrl: validExtFrameUrl },
       ),
       { accepted: false, reason: 'forbidden_event' },
     );
     const frameRes = intake.ingest(
       {
         level: 'error',
-        extensionId: 'other-victim-ext',
+        extensionId: 'user:other-victim-ext',
         event: 'extension.ui_error',
         msg: 'Sandbox view failed',
       },
-      { senderId: 7, senderFrameUrl: 'pi-ext://task-board/ui/index.html' },
+      { senderId: 7, senderFrameUrl: validExtFrameUrl },
     );
     assert.equal(frameRes.accepted, true);
     assert.equal(frameRes.scope, 'plugins');
@@ -202,7 +212,66 @@ test('renderer intake prevents scope/event/fatal spoofing and attributes plugin 
 
     assert.equal(frameRec.process, 'renderer');
     assert.equal(frameRec.scope, 'plugins');
-    assert.equal(frameRec.ctx?.extensionId, 'task-board', 'pi-ext frame URL must override claimed extensionId');
+    assert.equal(frameRec.ctx?.extensionId, 'user:task-board', 'pi-ext frame URL must override claimed extensionId');
+  } finally {
+    logger.close();
+  }
+});
+
+test('pi-ext subframe navigation guard blocks cross-extension navigation so senderFrameUrl attribution cannot be forged', async () => {
+  const dir = freshDir('intake-frame-nav');
+  const logger = makeTestLogger(dir);
+  const intake = createRendererLogIntake({ getLogger: () => logger });
+
+  try {
+    const plugAIndex = 'pi-ext://view/user/plug-a/index.html';
+    const plugADetail = 'pi-ext://view/user/plug-a/detail.html';
+    const plugBIndex = 'pi-ext://view/user/plug-b/index.html';
+
+    // Host mounting an initial extension frame or FilePreview frame is allowed.
+    assert.equal(allowExtensionSubframeNavigation({ currentUrl: '', targetUrl: plugAIndex }), true);
+    assert.equal(allowExtensionSubframeNavigation({ currentUrl: 'about:blank', targetUrl: plugAIndex }), true);
+    assert.equal(allowExtensionSubframeNavigation({ currentUrl: '', targetUrl: 'about:srcdoc' }), true);
+    assert.equal(allowExtensionSubframeNavigation({ currentUrl: '', targetUrl: 'pi-ext://evil/a.html' }), false);
+
+    // Same-extension navigation inside the iframe is allowed.
+    assert.equal(allowExtensionSubframeNavigation({ currentUrl: plugAIndex, targetUrl: plugADetail }), true);
+
+    // Cross-extension navigation and scheme escapes are blocked.
+    assert.equal(allowExtensionSubframeNavigation({ currentUrl: plugAIndex, targetUrl: plugBIndex }), false);
+    assert.equal(allowExtensionSubframeNavigation({ currentUrl: plugAIndex, targetUrl: 'https://example.com/' }), false);
+    assert.equal(allowExtensionSubframeNavigation({ currentUrl: plugAIndex, targetUrl: 'file:///etc/passwd' }), false);
+    assert.equal(allowExtensionSubframeNavigation({ currentUrl: plugAIndex, targetUrl: 'about:blank' }), false);
+
+    // End-to-end simulation: plug-a frame attempts to navigate to plug-b; guard denies it so
+    // frame.url remains on plug-a and any subsequent report stays attributed to `user:plug-a`.
+    let currentFrameUrl = plugAIndex;
+    let prevented = false;
+    if (!allowExtensionSubframeNavigation({ currentUrl: currentFrameUrl, targetUrl: plugBIndex })) {
+      prevented = true;
+    } else {
+      currentFrameUrl = plugBIndex;
+    }
+    assert.equal(prevented, true);
+    assert.equal(currentFrameUrl, plugAIndex);
+
+    const res = intake.ingest(
+      {
+        level: 'error',
+        extensionId: 'user:plug-b',
+        event: 'extension.ui_error',
+        msg: 'Attempted cross-extension attribution',
+      },
+      { senderId: 9, senderFrameUrl: currentFrameUrl },
+    );
+    assert.equal(res.accepted, true);
+    await logger.flush();
+    const records = fs.readFileSync(path.join(dir, 'app-2026-11-29.jsonl'), 'utf8')
+      .trim()
+      .split('\n')
+      .map((line) => JSON.parse(line));
+    assert.equal(records.length, 1);
+    assert.equal(records[0].ctx?.extensionId, 'user:plug-a');
   } finally {
     logger.close();
   }

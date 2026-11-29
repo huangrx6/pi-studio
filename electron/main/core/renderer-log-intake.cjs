@@ -26,6 +26,7 @@ const {
   normalizeEvent,
   truncateUtf8,
 } = require('./log-redaction.cjs');
+const { parseExtensionViewUrl } = require('./extension-view.cjs');
 
 const ALLOWED_RENDERER_LEVELS = Object.freeze(new Set(['error', 'warn']));
 const ALLOWED_RENDERER_CTX_KEYS = Object.freeze(new Set([
@@ -128,12 +129,15 @@ function normalizeSourceIdentifier(raw) {
   return trimmed;
 }
 
+function isExtensionFrameUrl(frameUrl) {
+  return typeof frameUrl === 'string' && /^pi-ext:/i.test(frameUrl.trim());
+}
+
 function extractExtensionIdFromFrameUrl(frameUrl) {
-  if (typeof frameUrl !== 'string' || !frameUrl) return '';
+  if (!isExtensionFrameUrl(frameUrl)) return '';
   try {
-    const parsed = new URL(frameUrl);
-    if (parsed.protocol !== 'pi-ext:') return '';
-    return normalizeSourceIdentifier(decodeURIComponent(parsed.hostname || ''));
+    const parsed = parseExtensionViewUrl(frameUrl.trim());
+    return normalizeSourceIdentifier(parsed.extensionId);
   } catch {
     return '';
   }
@@ -366,8 +370,12 @@ function createRendererLogIntake({
     }
 
     // Determine source identity & attribution.
-    // Trusted `senderFrameUrl` (`pi-ext://<extId>/...`) always overrides payload claims.
+    // Trusted `senderFrameUrl` (`pi-ext://view/<scope>/<manifestId>/...`) always overrides payload claims.
+    const senderFrameIsExt = isExtensionFrameUrl(senderContext.senderFrameUrl);
     const frameExtensionId = extractExtensionIdFromFrameUrl(senderContext.senderFrameUrl);
+    if (senderFrameIsExt && !frameExtensionId) {
+      return { accepted: false, reason: 'invalid_extension_frame' };
+    }
     const rawPluginId = payload.pluginId ?? payload.ctx?.pluginId;
     const rawExtensionId = payload.extensionId ?? payload.ctx?.extensionId;
 
