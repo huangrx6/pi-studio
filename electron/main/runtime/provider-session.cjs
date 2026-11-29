@@ -6,9 +6,14 @@ async function releaseProviderSession(runtime, conversationId) {
     if (typeof state?.sessionId === 'string' && state.sessionId) {
       runtime.cleanupSessionResources(state.sessionId);
     }
-  } catch {
+  } catch (error) {
     // Cache eviction is best-effort. A failed provider cleanup must not block storage teardown.
-    console.warn('[pi-studio] unable to release provider session resources');
+    try {
+      require('../services/app-logger.cjs').getAppLogger().warn('model', 'model.provider_session_release_failed', 'Unable to release provider session resources', {
+        ctx: { sessionId: String(conversationId ?? '') },
+        err: error,
+      });
+    } catch { /* best effort */ }
   }
 }
 

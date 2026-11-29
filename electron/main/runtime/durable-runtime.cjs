@@ -311,7 +311,9 @@ async function installRuntimeResources(runtime, db) {
       updated: [],
       error: message,
     };
-    console.error('[official-extensions] startup auto-update failed', message);
+    try {
+      getAppLogger().error('plugins', 'extension.official_auto_update_failed', 'Official extensions startup auto-update failed', { err: error });
+    } catch { /* best effort */ }
   }
   await reloadMcpServers(runtime);
   await reloadStudioExtensions(runtime, '');

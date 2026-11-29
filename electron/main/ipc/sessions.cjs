@@ -176,7 +176,9 @@ function registerExtensionDataViewIpc(options = {}) {
     cleanupTargets.add(target);
     target.once('destroyed', () => {
       void dataViewService().closeForRenderer(target).catch((error) => {
-        console.error('[pi-studio] failed to close extension data view', error);
+        try {
+          require('../services/app-logger.cjs').getAppLogger().error('plugins', 'extension.data_view_close_failed', 'Failed to close extension data view on renderer destroy', { err: error });
+        } catch { /* best effort */ }
       });
     });
   };

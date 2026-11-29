@@ -1707,7 +1707,12 @@ async function abortConversation(id, options = {}) {
     // task completion. Do not hold the IPC request open while a slow provider
     // or tool is unwinding; the event stream will publish the terminal state.
     void settle().catch((error) => {
-      console.warn('[pi-studio] conversation abort did not settle cleanly', error);
+      try {
+        require('../services/app-logger.cjs').getAppLogger().warn('conversation', 'conversation.abort_settle_failed', 'Conversation abort did not settle cleanly', {
+          ctx: { sessionId: String(id ?? '') },
+          err: error,
+        });
+      } catch { /* best effort */ }
     });
   } else {
     await settle();
@@ -2072,7 +2077,12 @@ async function finishRunDiff(entry, conversation, emit) {
       payload: { diff: value },
     });
   } catch (error) {
-    console.error('[pi-studio] turn diff failed', error);
+    try {
+      require('../services/app-logger.cjs').getAppLogger().error('conversation', 'conversation.turn_diff_failed', 'Turn diff computation failed', {
+        ctx: { sessionId: String(conversation?.id ?? '') },
+        err: error,
+      });
+    } catch { /* best effort */ }
   }
 }
 
@@ -2323,7 +2333,12 @@ async function ensureWatch(id, emit) {
         revision: entry.revision,
         payload: { reason },
       }).catch((error) => {
-        console.warn('[pi-studio] unable to publish conversation stream closure', error);
+        try {
+          require('../services/app-logger.cjs').getAppLogger().warn('conversation', 'conversation.stream_close_publish_failed', 'Unable to publish conversation stream closure', {
+            ctx: { sessionId: String(key ?? '') },
+            err: error,
+          });
+        } catch { /* best effort */ }
       });
     },
   });
