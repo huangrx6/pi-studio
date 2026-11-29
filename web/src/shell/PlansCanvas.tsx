@@ -18,6 +18,7 @@ import type { PiWorkspace } from './app-types';
 import './styles/plans-canvas.css';
 import '../features/plans/styles/agenda.css';
 import '../features/plans/styles/plans.css';
+import '../features/plans/styles/runs.css';
 
 export function PlansCanvas({ view, onViewChange, workspaces, currentWorkspace, onReloadProjects, onOpenSession, onExpandSidebar }: {
   view: PlansView; onViewChange: (view: PlansView) => void;
@@ -118,7 +119,7 @@ export function PlansCanvas({ view, onViewChange, workspaces, currentWorkspace, 
   return <>
     <ShellHeader className="chat-header" onExpandSidebar={onExpandSidebar} />
     <main className="main shell-canvas plans-canvas" aria-label={view === 'runs' ? '运行记录' : '计划列表'}>
-      <div className="plans-page">
+      <div className={`plans-page${view === 'runs' ? ' is-runs' : ''}`}>
         <header className="plans-heading">
           <h1>{view === 'runs' ? '运行记录' : '执行日程'}</h1>
           {view === 'plans' ? <button type="button" className="secondary-button" aria-haspopup="dialog" onClick={createPlan}>
@@ -146,7 +147,7 @@ export function PlansCanvas({ view, onViewChange, workspaces, currentWorkspace, 
                     {plan.schedule.zone !== localZone() && ` · ${plan.schedule.zone}`}</small>
                 </button>
                 <span className={`plan-state state-${plan.runStatus ?? plan.status}`}>{plan.runStatus ? runStatus[plan.runStatus] :
-                  plan.status === 'active' ? '已启用' : plan.status === 'paused' ? '已暂停' : '已结束'}</span>
+                  plan.status === 'active' ? '已启用' : plan.status === 'paused' ? '已暂停' : plan.status === 'needs_confirmation' ? '待确认风险' : '已结束'}</span>
                 <div className="plan-row-actions">
                   <button className="icon-button" disabled={pending} aria-label={`${plan.activeRunId ? '停止' : '立即运行'} ${plan.name}`}
                     title={plan.activeRunId ? '停止本次运行' : '立即运行'} onClick={() => void act(plan.activeRunId ? 'stop' : 'run', plan.activeRunId || plan.id)}>
