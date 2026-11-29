@@ -21,7 +21,7 @@
 const fs = require('node:fs');
 const fsp = require('node:fs/promises');
 const path = require('node:path');
-const { logsDirectory } = require('../core/studio-paths.cjs');
+const { isDevDataRoot, logsDirectory } = require('../core/studio-paths.cjs');
 const {
   DEFAULT_LOGGING_SETTINGS,
   MAX_DEBUG_DURATION_MS,
@@ -138,6 +138,26 @@ function fingerprintFor(record) {
   ].join('|');
 }
 
+function defaultConsoleMirrorEnabled() {
+  if (process.env.PI_STUDIO_LOG_CONSOLE === '0') return false;
+  if (process.env.PI_STUDIO_LOG_CONSOLE === '1') return true;
+  if (process.env.NODE_TEST_CONTEXT) return false;
+  return isDevDataRoot();
+}
+
+function formatConsoleLine(record) {
+  const parts = [`[pi-studio:${record.scope}]`, record.event];
+  if (record.msg) parts.push(record.msg);
+  if (record.err?.message) {
+    parts.push(`| ${record.err.name || 'Error'}: ${record.err.message}`);
+  } else if (record.err?.code) {
+    parts.push(`| ${record.err.name || 'Error'} [${record.err.code}]`);
+  }
+  if (record.redaction === 'skeleton') parts.push('[skeleton]');
+  if (record.repeated) parts.push(`(x${record.repeated})`);
+  return parts.join(' ');
+}
+
 function createAppLogger(options = {}) {
   const getLogsDir = typeof options.logsDir === 'function'
     ? options.logsDir
@@ -217,6 +237,10 @@ function createAppLogger(options = {}) {
   const maxFoldKeys = Math.max(8, Number(options.maxFoldKeys) || DEFAULT_MAX_FOLD_KEYS);
   const maxFoldBytes = Math.max(4_096, Number(options.maxFoldBytes) || DEFAULT_FOLD_BYTES);
   const pruneIntervalMs = Math.max(1_000, Number(options.pruneIntervalMs) || DEFAULT_PRUNE_INTERVAL_MS);
+  const consoleMirror = options.consoleMirror !== undefined
+    ? Boolean(options.consoleMirror)
+    : defaultConsoleMirrorEnabled();
+  const consoleWriter = options.consoleWriter || console;
 
   let fileEnabled = options.fileEnabled !== false;
   let closed = false;
@@ -572,6 +596,21 @@ function createAppLogger(options = {}) {
     }
 
     pushRing(formatted.record, formatted.bytes);
+    if (consoleMirror) {
+      try {
+        const line = formatConsoleLine(formatted.record);
+        const method = formatted.record.level === 'error'
+          ? consoleWriter.error
+          : formatted.record.level === 'warn'
+            ? consoleWriter.warn
+            : formatted.record.level === 'debug'
+              ? (consoleWriter.debug || consoleWriter.log)
+              : (consoleWriter.info || consoleWriter.log);
+        method?.call(consoleWriter, line);
+      } catch {
+        // Console mirroring is strictly best effort and must never disrupt logging.
+      }
+    }
     enqueueForDisk({
       line: formatted.line,
       bytes: formatted.bytes,

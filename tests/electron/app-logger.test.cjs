@@ -879,6 +879,66 @@ test('flushSync writes queued and folded entries synchronously and per-process t
   }
 });
 
+test('dev consoleMirror emits only redacted or fail-closed skeleton lines after warmup and stays silent when disabled', () => {
+  const dir = freshDir('console-mirror');
+  let ready = false;
+  const lines = [];
+  const writer = {
+    info: (line) => lines.push(['info', line]),
+    warn: (line) => lines.push(['warn', line]),
+    error: (line) => lines.push(['error', line]),
+    debug: (line) => lines.push(['debug', line]),
+  };
+
+  const logger = createAppLogger({
+    logsDir: dir,
+    fileEnabled: false,
+    foldWindowMs: 0,
+    homeDirs: ['/Users/alice'],
+    platform: 'darwin',
+    isSecretCacheReady: () => ready,
+    getSecretValues: () => (ready ? ['CONSOLE_VAULT_SECRET_123456'] : []),
+    getSettings: () => ({ ...DEFAULT_LOGGING_SETTINGS }),
+    consoleMirror: true,
+    consoleWriter: writer,
+  });
+
+  try {
+    // Before warmup: buffered in pendingBeforeSecrets, NEVER printed raw to console.
+    logger.warn('app', 'mirror.pending', 'Secret CONSOLE_VAULT_SECRET_123456 at /Users/alice/a.txt');
+    assert.equal(lines.length, 0, 'pre-warmup log must not print before secret cache is ready');
+
+    // Warmup completes -> buffered entry prints redacted to console.
+    ready = true;
+    logger.flushPendingSecrets();
+    assert.equal(lines.length, 1);
+    assert.equal(lines[0][0], 'warn');
+    assert.ok(!lines[0][1].includes('CONSOLE_VAULT_SECRET_123456'));
+    assert.ok(!lines[0][1].includes('/Users/alice'));
+    assert.ok(lines[0][1].includes('[REDACTED]') && lines[0][1].includes('~/a.txt'));
+
+    // Disabled consoleMirror writes zero lines.
+    const quietLines = [];
+    const prodLogger = createAppLogger({
+      logsDir: dir,
+      fileEnabled: false,
+      isSecretCacheReady: () => true,
+      getSettings: () => ({ ...DEFAULT_LOGGING_SETTINGS }),
+      consoleMirror: false,
+      consoleWriter: {
+        info: (line) => quietLines.push(line),
+        warn: (line) => quietLines.push(line),
+        error: (line) => quietLines.push(line),
+      },
+    });
+    prodLogger.error('app', 'mirror.prod_silent', 'Should not echo in production');
+    assert.equal(quietLines.length, 0);
+    prodLogger.close();
+  } finally {
+    logger.close();
+  }
+});
+
 test('monotonic clock prevents wall-clock rollback from extending an active in-process debug session beyond 30 minutes', () => {
   let wall = Date.UTC(2026, 10, 29, 12, 0, 0);
   let mono = 1_000;
