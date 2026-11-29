@@ -8,8 +8,25 @@ export type PlanSchedule = { zone: string; endDate?: string } & (
 
 export type PlanMisfirePolicy = 'coalesce' | 'skip';
 
+export type PlanCapabilityAllowMap = {
+  local_read?: boolean;
+  local_write?: boolean;
+  orchestration?: boolean;
+  external_read?: boolean;
+  external_write?: boolean;
+  messaging?: boolean;
+  shell?: boolean;
+  browser_interact?: boolean;
+  browser_external?: boolean;
+  desktop_read?: boolean;
+  desktop_control?: boolean;
+};
+
 export type PlanPermissionPolicy = {
   mode: 'safe' | 'workspace' | 'custom' | string;
+  allow?: PlanCapabilityAllowMap;
+  draftFallback?: boolean;
+  allowUnmanagedReadWithShell?: boolean;
   [key: string]: unknown;
 };
 

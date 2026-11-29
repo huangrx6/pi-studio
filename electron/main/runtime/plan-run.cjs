@@ -54,12 +54,15 @@ async function extractToolMutations(storage, conversationId, context) {
   return mutations;
 }
 
-function buildRunPrompt(prompt, outputDir) {
+function buildRunPrompt(prompt, outputDir, { scheduled = false } = {}) {
   if (!outputDir) return prompt;
   return [
     '[计划运行环境]',
     `- 本次产出文件目录：${outputDir}`,
     '- 如任务需要生成报告、数据、草稿或其它文件，请直接写入上述目录。',
+    ...(scheduled
+      ? ['- 若无人值守策略拦截了外部发送或写入，请在上述目录生成可审阅的草稿文件并在报告中注明待人工确认。']
+      : []),
     '',
     prompt,
   ].join('\n');
@@ -111,6 +114,7 @@ async function executePlanRun(run, { signal, bindSession, storageRoot } = {}) {
 
   try {
     bindSession(sessionId);
+    studio.db.prepare("UPDATE plan_runs SET run_dir = ? WHERE id = ? AND run_dir = ''").run(runDirs.runDir, run.id);
     reconcileInterruptedPlanRuns(studio, { runId: run.id });
     // Recover using the Durable receipt before deciding whether to submit. This
     // also lets a completed run publish its actual outcome after an unclean exit.
@@ -118,7 +122,7 @@ async function executePlanRun(run, { signal, bindSession, storageRoot } = {}) {
     if (!previous || !['done', 'unanswered'].includes(previous.status)) signal.throwIfAborted();
     const id = previous?.id ?? Number((await submitConversation({
       id: sessionId,
-      text: buildRunPrompt(run.prompt, effectiveOutputDir),
+      text: buildRunPrompt(run.prompt, effectiveOutputDir, { scheduled: run.trigger === 'scheduled' }),
       requestId: run.id,
       whenBusy: 'reject',
     }, { signal })).submissionId);

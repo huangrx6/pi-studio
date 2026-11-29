@@ -151,7 +151,10 @@ test('unaffiliated plans work without a project, detect missing workdir on disk,
   assert.ok(standalone.workdir.includes(path.join('plans', standaloneId, 'workspace')));
   assert.ok(fs.existsSync(standalone.workdir));
   assert.equal(standalone.misfirePolicy, 'skip');
-  assert.deepEqual(standalone.permissionPolicy, { mode: 'safe' });
+  assert.equal(standalone.permissionPolicy.mode, 'safe');
+  assert.equal(standalone.permissionPolicy.allow.local_read, true);
+  assert.equal(standalone.permissionPolicy.allow.shell, false);
+  assert.equal(standalone.permissionPolicy.draftFallback, true);
 
   // Misfire skip policy: waking up 2 hours late skips the missed slot instead of backfilling.
   const twoHoursLate = Date.parse('2026-01-01T11:00:00Z');

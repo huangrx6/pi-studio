@@ -2020,6 +2020,31 @@ class StudioDatabase {
     return Boolean(this.activePlanRunForConversation(id));
   }
 
+  getPlanRunExecutionContext(runId) {
+    const id = String(runId || '').trim();
+    if (!id) return null;
+    const row = this.db.prepare(`
+      SELECT id, plan_id, project_cwd, workdir, output_dir, run_dir,
+             trigger, status, needs_review_lock, config_snapshot
+      FROM plan_runs
+      WHERE id = ?
+      LIMIT 1
+    `).get(id);
+    if (!row) return null;
+    return {
+      id: row.id,
+      planId: row.plan_id ?? null,
+      projectCwd: row.project_cwd ?? null,
+      workdir: row.workdir || '',
+      outputDir: row.output_dir || '',
+      runDir: row.run_dir || '',
+      trigger: row.trigger,
+      status: row.status,
+      needsReviewLock: Boolean(row.needs_review_lock),
+      configSnapshot: json(row.config_snapshot, null),
+    };
+  }
+
   attachmentSessionIds() {
     const ids = this.db.prepare('SELECT id, public_id FROM conversations').all().flatMap(row => [row.id, row.public_id]);
     if (this.hasDurableConversations()) {

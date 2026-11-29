@@ -18,10 +18,11 @@
  */
 
 const { randomUUID } = require('node:crypto');
-const { classifyToolCapability } = require('./unattended-plan-guard.cjs');
+const { classifyToolForPlan } = require('./plan-permission-policy.cjs');
 
 const AUDITED_BROWSER_MUTATING_TOOLS = new Set([
   'browser_click',
+  'browser_hover',
   'browser_type',
   'browser_press',
   'browser_drag',
@@ -38,6 +39,7 @@ const AUDITED_ACTION_CATEGORIES = new Set([
   'desktop_control',
   'browser_external',
   'browser_interact',
+  'unknown',
 ]);
 
 const LOCK_BLOCK_MESSAGE = '计划运行存在未确认或恢复中断的外部动作，已进入待核对锁定状态，禁止继续执行新的外部动作。';
@@ -74,17 +76,10 @@ function summarizeActionCall(call, category) {
 function isAuditedExternalAction(call) {
   const rawName = String(call?.name || '').trim();
   const key = rawName.toLowerCase();
-  if (!key) return { audited: false, category: 'local', summary: '' };
+  if (!key) return { audited: false, category: 'local_read', summary: '' };
 
-  if (AUDITED_BROWSER_MUTATING_TOOLS.has(key)) {
-    return {
-      audited: true,
-      category: 'browser_interact',
-      summary: summarizeActionCall(call, 'browser_interact'),
-    };
-  }
-  const classified = classifyToolCapability(call);
-  if (AUDITED_ACTION_CATEGORIES.has(classified.category)) {
+  const classified = classifyToolForPlan(call);
+  if (classified.requiresAudit || AUDITED_ACTION_CATEGORIES.has(classified.category)) {
     return {
       audited: true,
       category: classified.category,

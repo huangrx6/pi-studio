@@ -1,3 +1,4 @@
+const path = require('node:path');
 const { getStudioDatabase } = require('../../core/studio-db.cjs');
 const {
   beginPlanActionAudit,
@@ -161,7 +162,26 @@ function createPermissionsExtension(durable, { getDatabase = getStudioDatabase }
             );
           }
           if (activePlanRun?.trigger === 'scheduled') {
-            const guarded = evaluateUnattendedScheduledGuard(evaluatedCall);
+            const runContext = db?.getPlanRunExecutionContext?.(activePlanRun.id) || null;
+            const frozenSnapshot = runContext?.configSnapshot && typeof runContext.configSnapshot === 'object'
+              ? runContext.configSnapshot
+              : {
+                  projectCwd: runContext?.projectCwd ?? null,
+                  workdir: runContext?.workdir || '',
+                  outputDir: runContext?.outputDir || '',
+                  readRoots: [],
+                  permissionPolicy: { mode: 'safe' },
+                };
+            const effectiveOutputDir = runContext?.outputDir
+              || (runContext?.runDir ? path.join(runContext.runDir, 'files') : '');
+            const availableTools = typeof api?.agent === 'function'
+              ? await api.agent(context).then((agent) => agent?.tools || []).catch(() => [])
+              : [];
+            const guarded = evaluateUnattendedScheduledGuard(evaluatedCall, {
+              configSnapshot: frozenSnapshot,
+              effectiveOutputDir,
+              availableTools,
+            });
             if (guarded) {
               return blockAndAudit(guarded.block);
             }

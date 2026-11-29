@@ -17,7 +17,7 @@ test('capability guard classifies interactive, messaging, desktop, and bash exte
   assert.equal(classifyToolCapability({ name: 'AskUserQuestion', arguments: {} }).category, 'interactive');
   assert.equal(classifyToolCapability({ name: 'enter_plan_mode', arguments: {} }).category, 'interactive');
   assert.equal(classifyToolCapability({ name: 'long_task', arguments: { action: 'block', reason: 'need input' } }).category, 'interactive');
-  assert.equal(classifyToolCapability({ name: 'long_task', arguments: { action: 'progress', summary: 'ok' } }).category, 'local');
+  assert.equal(classifyToolCapability({ name: 'long_task', arguments: { action: 'progress', summary: 'ok' } }).category, 'local_read');
 
   assert.equal(classifyToolCapability({ name: 'mcp_feishu_send_message', arguments: {} }).category, 'messaging');
   assert.equal(classifyToolCapability({ name: 'bash', arguments: { command: 'sendmail user@example.com < body.txt' } }).category, 'messaging');
@@ -30,10 +30,23 @@ test('capability guard classifies interactive, messaging, desktop, and bash exte
   assert.equal(classifyToolCapability({ name: 'desktop_click', arguments: {} }).category, 'desktop_control');
   assert.equal(classifyToolCapability({ name: 'browser_external', arguments: { action: 'attach', targetId: 't1' } }).category, 'browser_external');
 
-  // Read-only / local tools are not blocked by the unattended capability guard.
+  // Read-only local tools pass the default `safe` allowlist; external_read requires explicit opt-in.
   assert.equal(evaluateUnattendedScheduledGuard({ name: 'read', arguments: { path: 'README.md' } }), null);
-  assert.equal(evaluateUnattendedScheduledGuard({ name: 'browser_snapshot', arguments: {} }), null);
-  assert.equal(evaluateUnattendedScheduledGuard({ name: 'mcp_docs_search', arguments: { q: 'test' } }), null);
+  assert.match(
+    evaluateUnattendedScheduledGuard({ name: 'browser_snapshot', arguments: {} }).block,
+    /白名单策略拦截.*external_read/,
+  );
+  assert.match(
+    evaluateUnattendedScheduledGuard({ name: 'mcp_docs_search', arguments: { q: 'test' } }).block,
+    /白名单策略拦截.*external_read/,
+  );
+  assert.equal(
+    evaluateUnattendedScheduledGuard(
+      { name: 'mcp_docs_search', arguments: { q: 'test' } },
+      { configSnapshot: { permissionPolicy: { mode: 'custom', allow: { external_read: true } } } },
+    ),
+    null,
+  );
   assert.match(
     evaluateUnattendedScheduledGuard({ name: 'contact_supervisor', arguments: {} }).block,
     /交互式工具.*暂不可用/,
@@ -177,7 +190,7 @@ test('scheduled runs deny ask and high-risk capability categories while manual r
   });
   assert.equal(confirmationCalls.length, 0);
   assert.equal(bashExecuted, 0);
-  assert.match(smartScheduledToolResult, /无人值守定时计划已自动拒绝/);
+  assert.match(smartScheduledToolResult, /无人值守定时计划按白名单策略拦截|无人值守定时计划已自动拒绝/);
   assert.equal(scheduledAnswer.status, 'succeeded');
   assert.equal(scheduledAnswer.detail, 'Done after smart block.');
 

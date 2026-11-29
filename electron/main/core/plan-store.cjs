@@ -2,6 +2,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
 const { normalizeSchedule, occurrence, pastEndDate } = require('./plan-schedule.cjs');
+const { normalizePlanPermissionPolicy } = require('./plan-permission-policy.cjs');
 const {
   DEFAULT_RETENTION_COUNT,
   DEFAULT_RETENTION_DAYS,
@@ -62,11 +63,17 @@ function normalizeReadRoots(value) {
   return result;
 }
 
-function normalizePermissionPolicy(value) {
-  if (value === undefined || value === null) return { mode: 'safe' };
-  if (typeof value !== 'object' || Array.isArray(value)) throw new Error('计划权限配置无效');
-  const mode = typeof value.mode === 'string' && value.mode.trim() ? value.mode.trim() : 'safe';
-  return { ...value, mode };
+function normalizePermissionPolicy(value, context = {}) {
+  if (value !== undefined && value !== null && (typeof value !== 'object' || Array.isArray(value))) {
+    throw new Error('计划权限配置无效');
+  }
+  const normalized = normalizePlanPermissionPolicy(value, context);
+  return {
+    mode: normalized.mode,
+    allow: normalized.allow,
+    draftFallback: normalized.draftFallback,
+    allowUnmanagedReadWithShell: normalized.allowUnmanagedReadWithShell,
+  };
 }
 
 function futureTime(rule, now) {
@@ -211,13 +218,18 @@ class PlanStore {
       const outputDir = input.outputDir !== undefined
         ? normalizeOptionalAbsoluteDir(input.outputDir, '输出目录')
         : (existing?.output_dir || '');
-      const readRoots = input.readRoots !== undefined
-        ? JSON.stringify(normalizeReadRoots(input.readRoots))
-        : (existing?.read_roots || '[]');
+      const normalizedReadRoots = input.readRoots !== undefined
+        ? normalizeReadRoots(input.readRoots)
+        : parseJson(existing?.read_roots, []);
+      const readRoots = JSON.stringify(normalizedReadRoots);
       const finalMisfire = misfirePolicy ?? existing?.misfire_policy ?? 'coalesce';
-      const permissionPolicy = input.permissionPolicy !== undefined
-        ? JSON.stringify(normalizePermissionPolicy(input.permissionPolicy))
-        : (existing?.permission_policy || JSON.stringify({ mode: 'safe' }));
+      const rawPermissionPolicy = input.permissionPolicy !== undefined
+        ? input.permissionPolicy
+        : parseJson(existing?.permission_policy, { mode: 'safe' });
+      const permissionPolicy = JSON.stringify(normalizePermissionPolicy(rawPermissionPolicy, {
+        readRoots: normalizedReadRoots,
+        storageOptions: this.storageOptions(),
+      }));
       const modelRef = input.modelRef !== undefined
         ? (typeof input.modelRef === 'string' ? input.modelRef.trim().slice(0, 200) : '')
         : (existing?.model_ref || '');
@@ -359,15 +371,20 @@ class PlanStore {
     const projectCwd = plan.project_cwd ?? null;
     const outputDir = plan.output_dir || '';
     const workspaceDisplay = projectCwd || workdir;
+    const parsedReadRoots = parseJson(plan.read_roots, []);
+    const normalizedPolicy = normalizePermissionPolicy(
+      parseJson(plan.permission_policy, { mode: 'safe' }),
+      { readRoots: parsedReadRoots, storageOptions: this.storageOptions() },
+    );
     const configSnapshot = JSON.stringify({
       projectCwd,
       workdir,
       outputDir,
-      readRoots: parseJson(plan.read_roots, []),
+      readRoots: parsedReadRoots,
       modelRef: plan.model_ref || '',
       schedule: parseJson(plan.schedule, null),
       misfirePolicy: plan.misfire_policy || 'coalesce',
-      permissionPolicy: parseJson(plan.permission_policy, { mode: 'safe' }),
+      permissionPolicy: normalizedPolicy,
     });
     this.db.prepare(`
       INSERT INTO plan_runs(
