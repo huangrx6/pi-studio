@@ -1,6 +1,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
-const { ipcMain, shell } = require('electron');
+const { dialog, ipcMain, shell } = require('electron');
+const { getWindow } = require('../core/state.cjs');
 const { planScheduler } = require('../services/plan-scheduler.cjs');
 const { computePlanRiskFingerprint } = require('../core/plan-risk-fingerprint.cjs');
 const { evaluatePlanExfiltrationRisk } = require('../core/plan-permission-policy.cjs');
@@ -65,6 +66,18 @@ function registerPlanIpc() {
     if (!fs.existsSync(check.realPath)) throw new Error('文件或目录已不存在');
     shell.showItemInFolder(check.realPath);
     return true;
+  });
+  ipcMain.handle('pi:plan-pick-directory', async (_event, title = '选择目录') => {
+    const win = getWindow();
+    const options = {
+      title: typeof title === 'string' && title.trim() ? title.trim() : '选择目录',
+      properties: ['openDirectory', 'createDirectory'],
+    };
+    const result = win && !win.isDestroyed()
+      ? await dialog.showOpenDialog(win, options)
+      : await dialog.showOpenDialog(options);
+    if (result.canceled || !result.filePaths.length) return undefined;
+    return result.filePaths[0];
   });
   ipcMain.handle('pi:plan-save', (_event, input) => {
     const scheduler = planScheduler();

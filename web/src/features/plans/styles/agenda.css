@@ -107,6 +107,7 @@
 .plan-upcoming button:hover .plan-upcoming-name { text-decoration: underline; text-underline-offset: 3px; }
 
 .plan-day-layout { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(272px, 1fr); gap: var(--space-10); align-items: start; }
+.plan-day-layout.is-fullwidth { grid-template-columns: minmax(0, 1fr); }
 .plan-day-empty { display: grid; align-items: center; }
 .plan-hour-ruler, .plan-empty-note { grid-area: 1 / 1; }
 .plan-hour-ruler {
