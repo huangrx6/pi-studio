@@ -121,3 +121,42 @@ export type LogStatusSummary = {
   retentionDays: number;
   maxTotalMb: number;
 };
+
+export type LogSettingsPatch = {
+  retentionDays?: number;
+  maxTotalMb?: number;
+  debugEnabled?: boolean;
+};
+
+export type LogClearResult = {
+  removedCount: number;
+  freedBytes: number;
+  busySkippedCount: number;
+  status: LogStatusSummary;
+};
+
+export type LogExportPreview = {
+  defaultFilename: string;
+  entryCount: number;
+  daysIncluded: number;
+  maxEntries: number;
+  estimatedBytes: number;
+  truncated: boolean;
+  secretCacheState: SecretCacheState;
+  errorCount: number;
+  warnCount: number;
+  fatalCount: number;
+  sections: string[];
+};
+
+export type LogExportResult = {
+  saved: boolean;
+  canceled: boolean;
+  bytes: number;
+  entryCount: number;
+  filename?: string;
+};
+
+export type LogPushEvent =
+  | { kind: 'entry'; record: LogRecord; status: LogStatusSummary }
+  | { kind: 'status'; status: LogStatusSummary };

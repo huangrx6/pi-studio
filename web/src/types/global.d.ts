@@ -27,8 +27,13 @@ import type { ManagedWorktree, SubagentBudgetSnapshot, SubagentChild, SubagentCo
 import type { NetworkSettings, NetworkRoute, NetworkTestResult } from './network-types';
 import type { DeviceStorageCleanupResult, DeviceStorageSnapshot } from './device-storage';
 import type {
+  LogClearResult,
+  LogExportPreview,
+  LogExportResult,
+  LogPushEvent,
   LogQueryParams,
   LogQueryResult,
+  LogSettingsPatch,
   LogStatusSummary,
   RendererLogReportPayload,
   RendererLogReportResult,
@@ -1458,13 +1463,29 @@ declare global {
       /** Durable 会话的已提交事件；只能处理已订阅的 conversationId。 */
       onConversationEvent(listener: (event: ConversationEvent) => void): () => void;
 
-      // ---- 应用日志（阶段 2a：受控上报与只读二次脱敏查询） ----
+      // ---- 应用日志（阶段 2a/3：受控上报、只读脱敏查询、清理与诊断导出） ----
       /** 渲染进程错误/告警上报；主进程按不可信输入校验、按来源限流并脱敏。 */
       logsReport?(payload: RendererLogReportPayload): Promise<RendererLogReportResult>;
       /** 只读日志分页查询；默认近 1 天，主进程读侧二次脱敏且在密钥未就绪时 fail-closed。 */
       logsQuery?(params?: LogQueryParams): Promise<LogQueryResult>;
       /** 只读日志状态摘要（不含任何本地文件路径）。 */
       logsStatus?(): Promise<LogStatusSummary>;
+      /** 更新日志保留天数、容量上限或 30 分钟调试模式。 */
+      logsSaveSettings?(patch: LogSettingsPatch): Promise<LogStatusSummary>;
+      /** 手动清空日志（默认清空全部，可传 keepToday 保留今日）。 */
+      logsClear?(options?: { keepToday?: boolean }): Promise<LogClearResult>;
+      /** 将未读错误计数清零。 */
+      logsMarkRead?(): Promise<LogStatusSummary>;
+      /** 在系统文件管理器中打开日志目录。 */
+      logsOpenDir?(): Promise<{ ok: boolean }>;
+      /** 导出前预览诊断包条目数、体积估算与脱敏状态。 */
+      logsExportPreview?(): Promise<LogExportPreview>;
+      /** 弹出系统保存对话框并导出经二次脱敏的诊断日志包。 */
+      logsExport?(): Promise<LogExportResult>;
+      /** 主进程实时推送新日志条目与未读错误数变化。 */
+      onLogsEvent?(listener: (event: LogPushEvent) => void): () => void;
+      /** 应用帮助菜单「查看应用日志…」被点击。 */
+      onOpenLogs?(listener: () => void): () => void;
     };
   }
 }

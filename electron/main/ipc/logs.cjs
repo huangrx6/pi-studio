@@ -1,13 +1,18 @@
 /**
- * Main-process IPC handlers for untrusted renderer error reporting and
- * read-only, second-pass-redacted log queries.
- *
- * Preload / UI integration is intentionally deferred until macOS real-machine
- * smoke verification completes; this module establishes the main-process IPC
- * contract, input validation, per-source rate limiting, and read-side redaction.
+ * Main-process IPC handlers for untrusted renderer error reporting,
+ * read-only second-pass-redacted log queries, settings/cleanup management,
+ * live log push events, and bounded diagnostic bundle export.
  */
 
-const { ipcMain: defaultIpcMain } = require('electron');
+const fs = require('node:fs');
+const path = require('node:path');
+const {
+  BrowserWindow: DefaultBrowserWindow,
+  app: defaultApp,
+  dialog: defaultDialog,
+  ipcMain: defaultIpcMain,
+  shell: defaultShell,
+} = require('electron');
 const {
   LOG_LEVELS,
   LOG_SCOPES,
@@ -15,10 +20,15 @@ const {
   truncateUtf8,
 } = require('../core/log-redaction.cjs');
 const { createRendererLogIntake } = require('../core/renderer-log-intake.cjs');
+const { logsDirectory } = require('../core/studio-paths.cjs');
 const {
   LOG_FILE_PATTERN,
   getAppLogger,
 } = require('../services/app-logger.cjs');
+const {
+  buildDiagnosticBundle,
+  writeDiagnosticBundleFile,
+} = require('../services/log-export.cjs');
 
 const MAX_QUERY_DAYS = 30;
 const DEFAULT_QUERY_DAYS = 1;
@@ -112,11 +122,53 @@ function normalizeQueryParams(raw) {
   };
 }
 
+function normalizeSettingsPatch(raw) {
+  if (!isPlainObject(raw)) return {};
+  const patch = {};
+  if (raw.retentionDays !== undefined) patch.retentionDays = raw.retentionDays;
+  if (raw.maxTotalMb !== undefined) patch.maxTotalMb = raw.maxTotalMb;
+  if (raw.debugEnabled !== undefined) patch.debugEnabled = Boolean(raw.debugEnabled);
+  return patch;
+}
+
+function buildStatusSummary(logger) {
+  const stats = logger.stats();
+  const settings = logger.getSettings();
+  return {
+    secretCacheState: stats.secretCacheState,
+    unreadErrorCount: stats.unreadErrorCount,
+    dailyQuotaReached: stats.dailyQuotaReached,
+    level: settings.level,
+    debugUntil: settings.debugUntil,
+    retentionDays: settings.retentionDays,
+    maxTotalMb: settings.maxTotalMb,
+  };
+}
+
 function createLogsIpcHandlers({
   getLogger = getAppLogger,
   intake,
+  getLogsDir = logsDirectory,
+  app = defaultApp,
+  dialog = defaultDialog,
+  shell = defaultShell,
+  BrowserWindow = DefaultBrowserWindow,
+  exportOptions = {},
 } = {}) {
   const reportIntake = intake || createRendererLogIntake({ getLogger });
+
+  function broadcastEvent(payload) {
+    try {
+      if (!BrowserWindow || typeof BrowserWindow.getAllWindows !== 'function') return;
+      for (const win of BrowserWindow.getAllWindows()) {
+        if (win && !win.isDestroyed() && win.webContents && !win.webContents.isDestroyed()) {
+          win.webContents.send('pi:logs-event', payload);
+        }
+      }
+    } catch {
+      // Broadcast failure must never disrupt logger writes.
+    }
+  }
 
   function handleReport(event, payload) {
     try {
@@ -142,8 +194,6 @@ function createLogsIpcHandlers({
         secretCacheState: logger.stats().secretCacheState,
       };
     }
-    // `queryLogs()` performs second-pass redaction (and fail-closed skeleton projection
-    // when secret cache is not ready) before matching filters or returning items.
     const result = await logger.queryLogs(normalized.params);
     return {
       items: result.items,
@@ -156,25 +206,109 @@ function createLogsIpcHandlers({
   }
 
   function handleStatus() {
+    return buildStatusSummary(getLogger());
+  }
+
+  async function handleSaveSettings(_event, rawPatch) {
     const logger = getLogger();
-    const stats = logger.stats();
-    const settings = logger.getSettings();
+    const patch = normalizeSettingsPatch(rawPatch);
+    logger.saveSettings(patch);
+    await logger.pruneLogs().catch(() => {});
+    const status = buildStatusSummary(logger);
+    broadcastEvent({ kind: 'status', status });
+    return status;
+  }
+
+  async function handleClear(_event, rawOptions) {
+    const logger = getLogger();
+    const keepToday = isPlainObject(rawOptions) ? rawOptions.keepToday === true : false;
+    const summary = await logger.clearLogs({ keepToday });
+    const status = buildStatusSummary(logger);
+    broadcastEvent({ kind: 'status', status });
+    return { ...summary, status };
+  }
+
+  function handleMarkRead() {
+    const logger = getLogger();
+    logger.markErrorsRead();
+    const status = buildStatusSummary(logger);
+    broadcastEvent({ kind: 'status', status });
+    return status;
+  }
+
+  async function handleOpenDir() {
+    const dir = getLogsDir();
+    fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+    const message = await shell.openPath(dir);
+    if (message) throw new Error(message);
+    return { ok: true };
+  }
+
+  async function handleExportPreview() {
+    const logger = getLogger();
+    const { preview } = await buildDiagnosticBundle({
+      logger,
+      appVersion: typeof app?.getVersion === 'function' ? app.getVersion() : 'unknown',
+      ...exportOptions,
+    });
+    return preview;
+  }
+
+  async function handleExport(event) {
+    const logger = getLogger();
+    const { preview, content } = await buildDiagnosticBundle({
+      logger,
+      appVersion: typeof app?.getVersion === 'function' ? app.getVersion() : 'unknown',
+      ...exportOptions,
+    });
+    const parentWindow = BrowserWindow && typeof BrowserWindow.fromWebContents === 'function' && event?.sender
+      ? BrowserWindow.fromWebContents(event.sender)
+      : undefined;
+    const defaultDir = typeof app?.getPath === 'function'
+      ? (app.getPath('downloads') || app.getPath('desktop') || '')
+      : '';
+    const defaultPath = defaultDir
+      ? path.join(defaultDir, preview.defaultFilename)
+      : preview.defaultFilename;
+    const dialogResult = await dialog.showSaveDialog(parentWindow || undefined, {
+      title: '导出诊断日志包',
+      defaultPath,
+      filters: [{ name: 'JSON', extensions: ['json'] }],
+    });
+    if (dialogResult.canceled || !dialogResult.filePath) {
+      return { saved: false, canceled: true, bytes: 0, entryCount: preview.entryCount };
+    }
+    const bytes = await writeDiagnosticBundleFile(dialogResult.filePath, content);
     return {
-      secretCacheState: stats.secretCacheState,
-      unreadErrorCount: stats.unreadErrorCount,
-      dailyQuotaReached: stats.dailyQuotaReached,
-      level: settings.level,
-      debugUntil: settings.debugUntil,
-      retentionDays: settings.retentionDays,
-      maxTotalMb: settings.maxTotalMb,
+      saved: true,
+      canceled: false,
+      bytes,
+      entryCount: preview.entryCount,
+      filename: path.basename(dialogResult.filePath),
     };
+  }
+
+  function attachLivePush() {
+    const logger = getLogger();
+    if (typeof logger.subscribe !== 'function') return () => {};
+    return logger.subscribe((record) => {
+      const status = buildStatusSummary(logger);
+      broadcastEvent({ kind: 'entry', record, status });
+    });
   }
 
   return {
     intake: reportIntake,
+    attachLivePush,
     handleReport,
     handleQuery,
     handleStatus,
+    handleSaveSettings,
+    handleClear,
+    handleMarkRead,
+    handleOpenDir,
+    handleExportPreview,
+    handleExport,
   };
 }
 
@@ -182,11 +316,33 @@ function registerLogsIpc({
   ipcMain = defaultIpcMain,
   getLogger = getAppLogger,
   intake,
+  getLogsDir = logsDirectory,
+  app = defaultApp,
+  dialog = defaultDialog,
+  shell = defaultShell,
+  BrowserWindow = DefaultBrowserWindow,
+  exportOptions,
 } = {}) {
-  const handlers = createLogsIpcHandlers({ getLogger, intake });
+  const handlers = createLogsIpcHandlers({
+    getLogger,
+    intake,
+    getLogsDir,
+    app,
+    dialog,
+    shell,
+    BrowserWindow,
+    exportOptions,
+  });
   ipcMain.handle('pi:logs-report', handlers.handleReport);
   ipcMain.handle('pi:logs-query', handlers.handleQuery);
   ipcMain.handle('pi:logs-status', handlers.handleStatus);
+  ipcMain.handle('pi:logs-settings-save', handlers.handleSaveSettings);
+  ipcMain.handle('pi:logs-clear', handlers.handleClear);
+  ipcMain.handle('pi:logs-mark-read', handlers.handleMarkRead);
+  ipcMain.handle('pi:logs-open-dir', handlers.handleOpenDir);
+  ipcMain.handle('pi:logs-export-preview', handlers.handleExportPreview);
+  ipcMain.handle('pi:logs-export', handlers.handleExport);
+  handlers.detachLivePush = handlers.attachLivePush();
   return handlers;
 }
 

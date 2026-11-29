@@ -47,6 +47,8 @@ const SLOW_CALL_EXCLUDED_CHANNELS = Object.freeze(new Set([
   'pi:add-skill',
   'pi:add-extension',
   'pi:extension-publisher-trust',
+  'pi:logs-export',
+  'pi:logs-open-dir',
   // Interactive OAuth / browser / terminal / confirmation channels
   'pi:mcp-oauth-start',
   'pi:browser-clear-data',

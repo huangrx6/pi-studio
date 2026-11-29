@@ -610,3 +610,135 @@ test('pi:logs-query performs second-pass redaction on manually edited JSONL, blo
     logger.close();
   }
 });
+
+test('Stage 3 log management IPC supports settings, clear, mark-read, live push, and bounded second-pass redacted diagnostic export', async () => {
+  const dir = freshDir('stage3-mgmt-export');
+  let storedSettings = { ...DEFAULT_LOGGING_SETTINGS };
+  const logger = makeTestLogger(dir, {
+    getSettings: () => storedSettings,
+    saveSettings: (patch) => {
+      storedSettings = {
+        ...storedSettings,
+        ...(patch.retentionDays ? { retentionDays: Number(patch.retentionDays) } : {}),
+        ...(patch.maxTotalMb ? { maxTotalMb: Number(patch.maxTotalMb) } : {}),
+        ...(patch.debugEnabled === true
+          ? { level: 'debug', debugUntil: Date.parse('2026-11-29T12:30:00.000Z') }
+          : patch.debugEnabled === false
+            ? { level: 'info', debugUntil: null }
+            : {}),
+      };
+      return storedSettings;
+    },
+  });
+
+  const sentEvents = [];
+  const openedDirs = [];
+  const exportTarget = path.join(freshDir('export-out'), 'diag.json');
+  const fakeWindow = {
+    isDestroyed: () => false,
+    webContents: {
+      isDestroyed: () => false,
+      send(channel, payload) { sentEvents.push({ channel, payload }); },
+    },
+  };
+  const fakeBrowserWindow = {
+    getAllWindows: () => [fakeWindow],
+    fromWebContents: () => fakeWindow,
+  };
+
+  const registered = new Map();
+  const fakeIpcMain = {
+    handle(channel, listener) { registered.set(channel, listener); },
+  };
+
+  const handlers = registerLogsIpc({
+    ipcMain: fakeIpcMain,
+    getLogger: () => logger,
+    getLogsDir: () => dir,
+    app: { getVersion: () => '0.0.20', getPath: () => path.dirname(exportTarget) },
+    dialog: { showSaveDialog: async () => ({ canceled: false, filePath: exportTarget }) },
+    shell: { openPath: async (target) => { openedDirs.push(target); return ''; } },
+    BrowserWindow: fakeBrowserWindow,
+    exportOptions: {
+      now: () => Date.parse('2026-11-29T12:05:00.000Z'),
+      timeZone: 'UTC',
+      maxEntries: 5,
+      getSecretValues: () => ['MY_VAULT_SECRET_999888'],
+    },
+  });
+
+  try {
+    // 1. Live push + unread error count + mark-read.
+    for (let i = 0; i < 8; i += 1) {
+      logger.error('mcp', 'mcp.test_err', `Failure ${i} with MY_VAULT_SECRET_999888`);
+    }
+    await logger.flush();
+    assert.ok(sentEvents.some((e) => e.channel === 'pi:logs-event' && e.payload.kind === 'entry'));
+    assert.equal(registered.get('pi:logs-status')({}).unreadErrorCount, 8);
+
+    const afterRead = registered.get('pi:logs-mark-read')({});
+    assert.equal(afterRead.unreadErrorCount, 0);
+
+    // 2. Tamper with JSONL on disk and verify export preview + export enforce maxEntries=5 & second-pass redaction.
+    const logFile = path.join(dir, 'app-2026-11-29.jsonl');
+    fs.appendFileSync(
+      logFile,
+      `${JSON.stringify({
+        ts: '2026-11-29T12:00:09.000Z',
+        level: 'error',
+        process: 'main',
+        scope: 'app',
+        event: 'app.tampered_export',
+        msg: 'Manual leak MY_VAULT_SECRET_999888 sk-exportleak1234567890 /Users/alice/id_rsa',
+      })}\n`,
+      'utf8',
+    );
+    // Also place a 10-day-old file outside the 3-day export window.
+    fs.writeFileSync(
+      path.join(dir, 'app-2026-11-10.jsonl'),
+      `${JSON.stringify({ ts: '2026-11-10T10:00:00.000Z', level: 'info', process: 'main', scope: 'app', event: 'app.ancient', msg: 'Too old' })}\n`,
+      'utf8',
+    );
+
+    const preview = await registered.get('pi:logs-export-preview')({});
+    assert.equal(preview.entryCount, 5, 'export must respect maxEntries cap');
+    assert.equal(preview.truncated, true);
+    assert.equal(preview.daysIncluded, 3);
+    assert.ok(preview.estimatedBytes > 100);
+    assert.equal(preview.defaultFilename, 'pi-studio-diagnostics-2026-11-29.json');
+
+    const exported = await registered.get('pi:logs-export')({});
+    assert.equal(exported.saved, true);
+    assert.equal(exported.entryCount, 5);
+    assert.equal(exported.filename, 'diag.json');
+    const exportedRaw = fs.readFileSync(exportTarget, 'utf8');
+    assert.ok(!exportedRaw.includes('MY_VAULT_SECRET_999888'), 'export must redact vault secret');
+    assert.ok(!exportedRaw.includes('sk-exportleak1234567890'), 'export must redact sk- token');
+    assert.ok(!exportedRaw.includes('/Users/alice'), 'export must anonymize home paths');
+    assert.ok(!exportedRaw.includes('app.ancient'), 'export must exclude logs older than 3 days');
+    if (process.platform !== 'win32') {
+      assert.equal(fs.statSync(exportTarget).mode & 0o777, 0o600);
+    }
+
+    // 3. Settings save immediately prunes files older than new retentionDays (7d), open-dir, and clear(keepToday).
+    const saved = await registered.get('pi:logs-settings-save')({}, { retentionDays: 7, maxTotalMb: 50, debugEnabled: true });
+    assert.equal(saved.retentionDays, 7);
+    assert.equal(saved.maxTotalMb, 50);
+    assert.equal(saved.level, 'debug');
+    assert.equal(fs.existsSync(path.join(dir, 'app-2026-11-10.jsonl')), false, 'reducing retentionDays must prune expired files');
+
+    const opened = await registered.get('pi:logs-open-dir')({});
+    assert.deepEqual(opened, { ok: true });
+    assert.deepEqual(openedDirs, [dir]);
+
+    const recentOld = path.join(dir, 'app-2026-11-27.jsonl');
+    fs.writeFileSync(recentOld, `${JSON.stringify({ ts: '2026-11-27T10:00:00.000Z', level: 'info', process: 'main', scope: 'app', event: 'app.prev_day', msg: 'Two days ago' })}\n`, 'utf8');
+    const cleared = await registered.get('pi:logs-clear')({}, { keepToday: true });
+    assert.equal(cleared.removedCount, 1, 'keepToday must remove non-today files while keeping today');
+    assert.equal(fs.existsSync(recentOld), false);
+    assert.equal(fs.existsSync(logFile), true);
+  } finally {
+    handlers.detachLivePush?.();
+    logger.close();
+  }
+});

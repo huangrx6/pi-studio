@@ -68,6 +68,18 @@ contextBridge.exposeInMainWorld('piApi', {
   logsReport: (payload) => ipcRenderer.invoke('pi:logs-report', payload),
   logsQuery: (params) => ipcRenderer.invoke('pi:logs-query', params),
   logsStatus: () => ipcRenderer.invoke('pi:logs-status'),
+  logsSaveSettings: (patch) => ipcRenderer.invoke('pi:logs-settings-save', patch),
+  logsClear: (options) => ipcRenderer.invoke('pi:logs-clear', options),
+  logsMarkRead: () => ipcRenderer.invoke('pi:logs-mark-read'),
+  logsOpenDir: () => ipcRenderer.invoke('pi:logs-open-dir'),
+  logsExportPreview: () => ipcRenderer.invoke('pi:logs-export-preview'),
+  logsExport: () => ipcRenderer.invoke('pi:logs-export'),
+  onLogsEvent: (listener) => {
+    const handler = (_event, payload) => listener(payload);
+    ipcRenderer.on('pi:logs-event', handler);
+    return () => ipcRenderer.removeListener('pi:logs-event', handler);
+  },
+  onOpenLogs: navigationEvent('pi:open-logs'),
   onWindowState: (listener) => {
     const handler = (_event, state) => listener(state);
     ipcRenderer.on('pi:window-state', handler);
