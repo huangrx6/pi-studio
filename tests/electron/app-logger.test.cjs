@@ -683,33 +683,78 @@ test('real secret-vault cache is fail-closed before warmup, redacts after warmup
   }
 });
 
-test('standalone unref timer transitions secretCacheState to failed with zero new log calls', async () => {
+test('standalone unref timer transitions secretCacheState to slow (not failed) with zero new log calls and recovers when cache warms after timeout', async () => {
   const dir = freshDir('warmup-idle-timer');
   const observed = [];
+  let ready = false;
   const logger = createAppLogger({
     logsDir: dir,
     now: () => Date.parse('2026-11-29T12:00:00.000Z'),
     timeZone: 'UTC',
     secretWarmupTimeoutMs: 40,
-    isSecretCacheReady: () => false,
+    isSecretCacheReady: () => ready,
+    getSecretValues: () => ['LATE_KEYCHAIN_SECRET_42'],
     getSettings: () => ({ ...DEFAULT_LOGGING_SETTINGS }),
   });
   const unsubscribe = logger.subscribe((record) => observed.push(record));
 
   try {
     assert.equal(logger.stats().secretCacheState, 'warming');
-    // Intentionally emit ZERO log() calls and wait for the standalone timer to fire.
+    logger.info('app', 'early.waiting', 'Buffered while Keychain prompt is open: LATE_KEYCHAIN_SECRET_42');
+    // Intentionally emit ZERO new log() calls and wait past warmup timeout.
     await new Promise((resolve) => setTimeout(resolve, 90));
-    assert.equal(logger.stats().secretCacheState, 'failed');
-    assert.ok(observed.some((r) => r.event === 'logger.secret_cache_failed' && r.meta?.reason === 'warmup_timeout'));
+    // Must transition to `slow` (diagnostic only, NOT `failed` banner) while staying fail-closed.
+    assert.equal(logger.stats().secretCacheState, 'slow');
+    assert.ok(observed.some((r) => r.event === 'logger.secret_cache_slow' && r.meta?.timeoutMs === 40));
+    assert.ok(!observed.some((r) => r.event === 'logger.secret_cache_failed'));
+    assert.equal(logger.stats().pendingBeforeSecrets, 1);
+
+    // User clicks Allow on Keychain prompt after > timeout -> transitions slow -> ready and drains redacted pending.
+    ready = true;
+    logger.flushPendingSecrets();
+    await logger.flush();
+    assert.equal(logger.stats().secretCacheState, 'ready');
+    const raw = fs.readFileSync(path.join(dir, 'app-2026-11-29.jsonl'), 'utf8');
+    assert.ok(!raw.includes('LATE_KEYCHAIN_SECRET_42'));
+    assert.ok(raw.includes('early.waiting'));
+    assert.ok(raw.includes('[REDACTED]'));
   } finally {
     unsubscribe();
     logger.close();
   }
+
+  // Synchronous-blocking fallback path: even if main thread was blocked > timeout before
+  // timer could fire, `getSecretWarmupDurationMs()` still triggers `logger.secret_cache_slow`.
+  const syncDir = freshDir('warmup-sync-slow');
+  let syncReady = false;
+  let measuredDuration = 0;
+  const syncLogger = createAppLogger({
+    logsDir: syncDir,
+    now: () => Date.parse('2026-11-29T12:00:00.000Z'),
+    timeZone: 'UTC',
+    secretWarmupTimeoutMs: 30_000,
+    isSecretCacheReady: () => syncReady,
+    getSecretWarmupDurationMs: () => measuredDuration,
+    getSettings: () => ({ ...DEFAULT_LOGGING_SETTINGS }),
+  });
+  try {
+    syncReady = true;
+    measuredDuration = 35_000;
+    syncLogger.flushPendingSecrets();
+    await syncLogger.flush();
+    assert.equal(syncLogger.stats().secretCacheState, 'ready');
+    const records = fs.readFileSync(path.join(syncDir, 'app-2026-11-29.jsonl'), 'utf8')
+      .trim()
+      .split('\n')
+      .map((line) => JSON.parse(line));
+    assert.ok(records.some((r) => r.event === 'logger.secret_cache_slow' && r.meta?.durationMs >= 35_000));
+  } finally {
+    syncLogger.close();
+  }
 });
 
-test('secret warmup timeout stays fail-closed, emits logger.pending_dropped, and recovers when cache warms', async () => {
-  const dir = freshDir('secret-warmup-timeout');
+test('explicit secret-cache failure stays fail-closed in skeleton mode, emits logger.pending_dropped, and recovers when cache warms', async () => {
+  const dir = freshDir('secret-warmup-failed');
   let wall = Date.parse('2026-11-29T12:00:00.000Z');
   let mono = 1_000;
   let ready = false;
@@ -737,9 +782,16 @@ test('secret warmup timeout stays fail-closed, emits logger.pending_dropped, and
     assert.equal(logger.stats().pendingBeforeSecrets, 4);
     assert.equal(logger.stats().pendingDropped.info, 2);
 
+    // Passing 30s without explicit failure -> `slow`, NOT `failed`.
     mono += 31_000;
     wall += 31_000;
-    logger.error('app', 'after.timeout', 'Still contains SUPER_SECRET_TOKEN_XYZ');
+    logger.info('app', 'still.waiting', 'Still waiting on Keychain');
+    assert.equal(logger.stats().secretCacheState, 'slow');
+
+    // Explicit Keychain denial / safeStorage error -> `failed` skeleton mode.
+    failed = true;
+    wall += 1_000;
+    logger.error('app', 'after.failed', 'Still contains SUPER_SECRET_TOKEN_XYZ');
     await logger.flush();
 
     assert.equal(logger.stats().secretCacheState, 'failed');
@@ -748,11 +800,12 @@ test('secret warmup timeout stays fail-closed, emits logger.pending_dropped, and
     assert.ok(!rawBeforeRecovery.includes('SUPER_SECRET_TOKEN_XYZ'));
 
     const linesBefore = rawBeforeRecovery.trim().split('\n').map((line) => JSON.parse(line));
-    assert.ok(linesBefore.some((r) => r.event === 'logger.secret_cache_failed' && r.meta?.reason === 'warmup_timeout'));
-    assert.ok(linesBefore.some((r) => r.event === 'logger.pending_dropped' && r.meta?.total === 2 && r.meta?.mode === 'fail_closed'));
-    const afterTimeoutLine = linesBefore.find((r) => r.event === 'after.timeout');
-    assert.equal(afterTimeoutLine?.redaction, 'skeleton');
-    assert.equal(afterTimeoutLine?.msg, '');
+    assert.ok(linesBefore.some((r) => r.event === 'logger.secret_cache_slow'));
+    assert.ok(linesBefore.some((r) => r.event === 'logger.secret_cache_failed' && r.meta?.reason === 'load_failed'));
+    assert.ok(linesBefore.some((r) => r.event === 'logger.pending_dropped' && r.meta?.total >= 2 && r.meta?.mode === 'fail_closed'));
+    const afterFailedLine = linesBefore.find((r) => r.event === 'after.failed');
+    assert.equal(afterFailedLine?.redaction, 'skeleton');
+    assert.equal(afterFailedLine?.msg, '');
 
     ready = true;
     failed = false;

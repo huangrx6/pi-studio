@@ -9,6 +9,7 @@ const {
 const cachedSecrets = new Map();
 let cacheWarmed = false;
 let cacheFailed = false;
+let lastWarmupDurationMs = 0;
 
 function isSecretRedactionCacheReady() {
   return cacheWarmed;
@@ -18,26 +19,43 @@ function isSecretRedactionCacheFailed() {
   return cacheFailed;
 }
 
+function getLastSecretWarmupDurationMs() {
+  return lastWarmupDurationMs;
+}
+
 function getCachedSecretValues() {
   return [...cachedSecrets.values()];
 }
 
 async function refreshSecretRedactionCache() {
+  const startedNs = process.hrtime.bigint();
   try {
-    const secrets = await getStudioDatabase().readSecretValuesAsync();
-    cachedSecrets.clear();
-    for (const [name, value] of Object.entries(secrets || {})) {
-      if (typeof value === 'string' && value.length > 0) {
+    const db = getStudioDatabase();
+    const expectedNames = typeof db.listSecretNames === 'function' ? db.listSecretNames() : [];
+    const secrets = await db.readSecretValuesAsync();
+    const entries = Object.entries(secrets || {}).filter(([, value]) => typeof value === 'string' && value.length > 0);
+    // If encrypted secrets exist in SQLite but safeStorage silently degraded to
+    // empty projections (SECURE_STORAGE_UNAVAILABLE), stay fail-closed instead
+    // of falsely marking the redaction cache as ready.
+    if (expectedNames.length > 0 && entries.length < expectedNames.length) {
+      cachedSecrets.clear();
+      cacheWarmed = false;
+      cacheFailed = true;
+    } else {
+      cachedSecrets.clear();
+      for (const [name, value] of entries) {
         cachedSecrets.set(name, value);
       }
+      cacheWarmed = true;
+      cacheFailed = false;
     }
-    cacheWarmed = true;
-    cacheFailed = false;
   } catch {
     // Keep cacheWarmed=false (fail-closed) and record explicit failure state
     // so the logger transitions to fail-closed skeleton mode instead of hanging forever.
     cacheWarmed = false;
     cacheFailed = true;
+  } finally {
+    lastWarmupDurationMs = Number((process.hrtime.bigint() - startedNs) / 1_000_000n);
   }
   return getCachedSecretValues().length;
 }
@@ -46,6 +64,7 @@ function clearSecretRedactionCache() {
   cachedSecrets.clear();
   cacheWarmed = false;
   cacheFailed = false;
+  lastWarmupDurationMs = 0;
 }
 
 function listSecrets() {
@@ -108,6 +127,7 @@ async function redactToolSecrets(value) {
 module.exports = {
   clearSecretRedactionCache,
   getCachedSecretValues,
+  getLastSecretWarmupDurationMs,
   isSecretRedactionCacheFailed,
   isSecretRedactionCacheReady,
   listSecrets,

@@ -24,6 +24,7 @@ const { createStartupGate } = require('./core/startup-gate.cjs');
 const { initializeStudioModels } = require('./core/studio-models.cjs');
 const { getStudioDatabase } = require('./core/studio-db.cjs');
 const { getAppLogger } = require('./services/app-logger.cjs');
+const { refreshSecretRedactionCache } = require('./services/secret-vault.cjs');
 const { installIpcLogging } = require('./ipc/logging-wrapper.cjs');
 const { closeDurableRuntime, initializeDurableRuntime } = require('./runtime/durable-runtime.cjs');
 const { closeConversationWatches } = require('./runtime/conversations.cjs');
@@ -196,6 +197,14 @@ if (primaryInstance) {
     initialize: async () => {
       await app.whenReady();
       if (app.isQuitting) return;
+      // Start async secret-vault redaction cache warmup immediately after app.whenReady
+      // (non-blocking via Electron's async safeStorage API) so early startup logs from
+      // network/models/runtime are redacted instead of waiting in skeleton/pending mode.
+      const secretWarmup = refreshSecretRedactionCache()
+        .then(() => {
+          try { getAppLogger().flushPendingSecrets(); } catch { /* best effort */ }
+        })
+        .catch(() => {});
       // macOS 开发模式下 Dock 图标取自项目资源
       if (process.platform === 'darwin') {
         app.dock.setIcon(path.join(__dirname, '../../assets/icon.png'));
@@ -208,6 +217,14 @@ if (primaryInstance) {
       await initializeNetwork();
       // Database and credential paths depend on app.getPath('userData').
       await initializeStudioModels();
+      await secretWarmup;
+      try {
+        const logger = getAppLogger();
+        logger.flushPendingSecrets();
+        logger.startBackgroundMaintenance();
+      } catch {
+        // Logging startup must never block application startup.
+      }
       try {
         const cleanup = cleanupOrphanedAttachmentDirectories(getStudioDatabase().attachmentSessionIds());
         if (cleanup.failed > 0) {

@@ -38,6 +38,7 @@ const {
 } = require('../core/log-redaction.cjs');
 const {
   getCachedSecretValues,
+  getLastSecretWarmupDurationMs,
   isSecretRedactionCacheFailed,
   isSecretRedactionCacheReady,
 } = require('./secret-vault.cjs');
@@ -165,6 +166,11 @@ function createAppLogger(options = {}) {
     : ((hasCustomSecrets || typeof options.isSecretCacheReady === 'function')
       ? () => false
       : isSecretRedactionCacheFailed);
+  const getSecretWarmupDurationMs = typeof options.getSecretWarmupDurationMs === 'function'
+    ? options.getSecretWarmupDurationMs
+    : ((hasCustomSecrets || typeof options.isSecretCacheReady === 'function')
+      ? () => 0
+      : getLastSecretWarmupDurationMs);
   const homeMatchers = options.homeDirs || options.platform
     ? buildHomeMatchers({ homeDirs: options.homeDirs, platform: options.platform })
     : undefined;
@@ -233,6 +239,7 @@ function createAppLogger(options = {}) {
   let lastPendingCapturedMs = 0;
   const warmupStartedMonotonicMs = monotonicNowMs();
   let secretCacheMode = isSecretCacheReady() ? 'ready' : 'warming';
+  let slowNoticeEmitted = false;
   const dropped = { debug: 0, info: 0, warn: 0, error: 0 };
   const pendingDropped = { debug: 0, info: 0, warn: 0, error: 0 };
   const foldMap = new Map();
@@ -949,16 +956,36 @@ function createAppLogger(options = {}) {
   function evaluateSecretCacheState({ forceTimeout = false } = {}) {
     if (isSecretCacheReady()) {
       clearSecretWarmupTimer();
+      const wasReady = secretCacheMode === 'ready';
       secretCacheMode = 'ready';
       if (pendingBeforeSecrets.length > 0) {
         drainPendingBeforeSecrets({ failClosed: false });
+      }
+      if (!wasReady && !slowNoticeEmitted) {
+        const elapsedMs = Math.max(
+          Number(getSecretWarmupDurationMs()) || 0,
+          monotonicNowMs() - warmupStartedMonotonicMs,
+        );
+        if (elapsedMs >= secretWarmupTimeoutMs) {
+          slowNoticeEmitted = true;
+          emitEntry(
+            {
+              timestamp: now(),
+              level: 'warn',
+              scope: 'app',
+              event: 'logger.secret_cache_slow',
+              msg: 'Secret redaction cache warmup completed slowly',
+              meta: { durationMs: Math.round(elapsedMs), timeoutMs: secretWarmupTimeoutMs },
+            },
+            { skipFold: true },
+          );
+        }
       }
       emitPendingDroppedNotice('ready');
       return 'ready';
     }
     const failedExplicitly = isSecretCacheFailed();
-    const timedOut = forceTimeout || (monotonicNowMs() - warmupStartedMonotonicMs >= secretWarmupTimeoutMs);
-    if (secretCacheMode === 'failed' || failedExplicitly || timedOut) {
+    if (secretCacheMode === 'failed' || failedExplicitly) {
       clearSecretWarmupTimer();
       if (secretCacheMode !== 'failed') {
         secretCacheMode = 'failed';
@@ -970,16 +997,33 @@ function createAppLogger(options = {}) {
             scope: 'app',
             event: 'logger.secret_cache_failed',
             msg: 'Secret redaction cache unavailable; staying fail-closed in skeleton mode',
-            meta: {
-              reason: failedExplicitly ? 'load_failed' : 'warmup_timeout',
-              timeoutMs: secretWarmupTimeoutMs,
-            },
+            meta: { reason: 'load_failed' },
           },
           { skipFold: true },
         );
         emitPendingDroppedNotice('fail_closed');
       }
       return 'failed';
+    }
+    const timedOut = forceTimeout || (monotonicNowMs() - warmupStartedMonotonicMs >= secretWarmupTimeoutMs);
+    if (secretCacheMode === 'slow' || timedOut) {
+      clearSecretWarmupTimer();
+      if (secretCacheMode !== 'slow') {
+        secretCacheMode = 'slow';
+        slowNoticeEmitted = true;
+        emitEntry(
+          {
+            timestamp: now(),
+            level: 'warn',
+            scope: 'app',
+            event: 'logger.secret_cache_slow',
+            msg: 'Secret redaction cache warmup is taking longer than expected',
+            meta: { timeoutMs: secretWarmupTimeoutMs },
+          },
+          { skipFold: true },
+        );
+      }
+      return 'slow';
     }
     return 'warming';
   }
@@ -1054,7 +1098,7 @@ function createAppLogger(options = {}) {
       const event = normalizeEvent(input.event);
       const sanitizedInput = { ...input, level, event, fatal: input.fatal === true };
       const mode = evaluateSecretCacheState();
-      if (mode === 'warming') {
+      if (mode === 'warming' || mode === 'slow') {
         const timestamp = capturePendingTimestampMs(input.timestamp);
         bufferBeforeSecretsReady({ ...sanitizedInput, timestamp });
         return undefined;
