@@ -17,6 +17,7 @@
  *  - git-workspace 当前目录的 Git 分支、提交、改动与 worktree
  *  - browser       内嵌浏览器下载与站点数据
  *  - desktop-control macOS 电脑操控设置、权限与活动日志
+ *  - logs          渲染进程错误上报与只读脱敏日志查询
  */
 
 const { registerSystemIpc } = require('./system.cjs');
@@ -39,6 +40,7 @@ const { registerGitWorkspaceIpc } = require('./git-workspace.cjs');
 
 const { registerBrowserIpc } = require('./browser.cjs');
 const { registerDesktopControlIpc } = require('./desktop-control.cjs');
+const { registerLogsIpc } = require('./logs.cjs');
 
 function registerIpc(waitForStartup) {
   registerSystemIpc(waitForStartup);
@@ -60,6 +62,7 @@ function registerIpc(waitForStartup) {
   registerGitWorkspaceIpc();
   registerBrowserIpc();
   registerDesktopControlIpc();
+  registerLogsIpc();
 }
 
 module.exports = { registerIpc };

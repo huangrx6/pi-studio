@@ -30,11 +30,18 @@ const {
 } = require('../core/app-settings.cjs');
 const {
   LOG_LEVELS,
+  MAX_ERROR_MESSAGE_BYTES,
+  MAX_ERROR_STACK_BYTES,
   MAX_LINE_BYTES,
+  MAX_MSG_BYTES,
   buildHomeMatchers,
   formatLogEntry,
   normalizeEvent,
   normalizeLevel,
+  normalizeScope,
+  redactExportValue,
+  redactString,
+  truncateUtf8,
 } = require('../core/log-redaction.cjs');
 const {
   getCachedSecretValues,
@@ -1338,12 +1345,80 @@ function createAppLogger(options = {}) {
     return true;
   }
 
+  function sanitizeQueriedRecord(rawRecord, readOptions, secretsReady) {
+    if (!rawRecord || typeof rawRecord !== 'object' || Array.isArray(rawRecord)) return null;
+    const ts = typeof rawRecord.ts === 'string' && rawRecord.ts.length <= 64 ? rawRecord.ts : '';
+    const level = normalizeLevel(rawRecord.level);
+    const proc = rawRecord.process === 'renderer' || rawRecord.process === 'worker' ? rawRecord.process : 'main';
+    const scope = normalizeScope(rawRecord.scope);
+    const event = normalizeEvent(rawRecord.event);
+    const fatal = rawRecord.fatal === true ? true : undefined;
+    const repeated = Number.isInteger(rawRecord.repeated) && rawRecord.repeated > 1 ? rawRecord.repeated : undefined;
+
+    // Fail-closed on read: if the secret cache is not ready (warming/slow/failed),
+    // never return or search free text from JSONL files (which could be manually edited).
+    if (!secretsReady) {
+      return {
+        ts,
+        level,
+        process: proc,
+        scope,
+        event,
+        msg: '',
+        redaction: 'skeleton',
+        ...(fatal ? { fatal } : {}),
+        ...(repeated ? { repeated } : {}),
+      };
+    }
+
+    const msg = truncateUtf8(redactString(rawRecord.msg ?? '', readOptions), MAX_MSG_BYTES);
+    const redaction = rawRecord.redaction === 'skeleton' ? 'skeleton' : undefined;
+    const ctx = rawRecord.ctx && typeof rawRecord.ctx === 'object' && !Array.isArray(rawRecord.ctx)
+      ? redactExportValue(rawRecord.ctx, readOptions)
+      : undefined;
+    const meta = rawRecord.meta && typeof rawRecord.meta === 'object' && !Array.isArray(rawRecord.meta)
+      ? redactExportValue(rawRecord.meta, readOptions)
+      : undefined;
+    let err;
+    if (rawRecord.err && typeof rawRecord.err === 'object' && !Array.isArray(rawRecord.err)) {
+      const redactedErr = redactExportValue(rawRecord.err, readOptions);
+      if (redactedErr && typeof redactedErr === 'object') {
+        if (typeof redactedErr.message === 'string') {
+          redactedErr.message = truncateUtf8(redactedErr.message, MAX_ERROR_MESSAGE_BYTES);
+        }
+        if (typeof redactedErr.stack === 'string') {
+          redactedErr.stack = truncateUtf8(redactedErr.stack, MAX_ERROR_STACK_BYTES);
+        }
+        err = redactedErr;
+      }
+    }
+
+    return {
+      ts,
+      level,
+      process: proc,
+      scope,
+      event,
+      msg,
+      ...(fatal ? { fatal } : {}),
+      ...(redaction ? { redaction } : {}),
+      ...(ctx && Object.keys(ctx).length > 0 ? { ctx } : {}),
+      ...(meta && Object.keys(meta).length > 0 ? { meta } : {}),
+      ...(err && Object.keys(err).length > 0 ? { err } : {}),
+      ...(repeated ? { repeated } : {}),
+    };
+  }
+
   /**
    * Reverse chronological bounded query across sequential single-writer files
    * (`date DESC, seq DESC`) using byte-offset cursor `{ file, offset }`.
+   * Re-redacts every parsed record on read before filtering/returning so
+   * manually edited JSONL files can never leak secrets or serve as a search oracle.
    */
   async function queryLogs(params = {}) {
     await flush();
+    const secretsReady = evaluateSecretCacheState() === 'ready';
+    const readOptions = formatOptions();
     const limit = Math.max(1, Math.min(MAX_QUERY_LIMIT, Number(params.limit) || DEFAULT_QUERY_LIMIT));
     const maxScanBytes = Math.max(4_096, Number(params.maxScanBytes) || DEFAULT_QUERY_MAX_SCAN_BYTES);
     const maxScanLines = Math.max(10, Number(params.maxScanLines) || DEFAULT_QUERY_MAX_SCAN_LINES);
@@ -1377,7 +1452,14 @@ function createAppLogger(options = {}) {
     if (params.cursor && typeof params.cursor.file === 'string') {
       const idx = allFiles.findIndex((file) => file.name === params.cursor.file);
       if (idx === -1) {
-        return { items: [], nextCursor: null, truncatedByScanLimit: false, scannedBytes: 0, scannedLines: 0 };
+        return {
+          items: [],
+          nextCursor: null,
+          truncatedByScanLimit: false,
+          scannedBytes: 0,
+          scannedLines: 0,
+          secretCacheState: secretCacheMode,
+        };
       }
       startIndex = idx;
       const requested = Number(params.cursor.offset);
@@ -1446,13 +1528,14 @@ function createAppLogger(options = {}) {
             scannedBytes += lineBytes;
             scannedLines += 1;
 
-            let record = null;
+            let rawRecord = null;
             try {
-              record = JSON.parse(line.buf.toString('utf8'));
+              rawRecord = JSON.parse(line.buf.toString('utf8'));
             } catch {
               continue;
             }
-            if (matchesQuery(record, filters)) {
+            const record = sanitizeQueriedRecord(rawRecord, readOptions, secretsReady);
+            if (record && matchesQuery(record, filters)) {
               items.push(record);
               if (items.length >= limit) {
                 if (line.lineStartOffset > 0) {
@@ -1477,12 +1560,13 @@ function createAppLogger(options = {}) {
           } else {
             scannedBytes += lineBytes;
             scannedLines += 1;
-            let record = null;
+            let rawRecord = null;
             try {
-              record = JSON.parse(trailing.toString('utf8'));
+              rawRecord = JSON.parse(trailing.toString('utf8'));
             } catch {
-              record = null;
+              rawRecord = null;
             }
+            const record = sanitizeQueriedRecord(rawRecord, readOptions, secretsReady);
             if (record && matchesQuery(record, filters)) {
               items.push(record);
               if (items.length >= limit) {
@@ -1505,6 +1589,7 @@ function createAppLogger(options = {}) {
       truncatedByScanLimit,
       scannedBytes,
       scannedLines,
+      secretCacheState: secretCacheMode,
     };
   }
 
