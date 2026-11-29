@@ -25,6 +25,7 @@ function navigationEvent(channel) {
   };
 }
 
+if (process.isMainFrame !== false) {
 contextBridge.exposeInMainWorld('piApi', {
   // 平台是编译期就确定的事实，交给主进程给，渲染层不用靠 navigator 猜。
   platform: process.platform,
@@ -415,3 +416,4 @@ contextBridge.exposeInMainWorld('piApi', {
     return () => ipcRenderer.removeListener('pi:conversation-event', handler);
   },
 });
+}

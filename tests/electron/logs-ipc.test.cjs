@@ -651,14 +651,16 @@ test('Stage 3 log management IPC supports settings, clear, mark-read, live push,
     handle(channel, listener) { registered.set(channel, listener); },
   };
 
+  let getLoggerCalls = 0;
   const handlers = registerLogsIpc({
     ipcMain: fakeIpcMain,
-    getLogger: () => logger,
+    getLogger: () => { getLoggerCalls += 1; return logger; },
     getLogsDir: () => dir,
     app: { getVersion: () => '0.0.20', getPath: () => path.dirname(exportTarget) },
     dialog: { showSaveDialog: async () => ({ canceled: false, filePath: exportTarget }) },
     shell: { openPath: async (target) => { openedDirs.push(target); return ''; } },
     BrowserWindow: fakeBrowserWindow,
+    livePushIntervalMs: 25,
     exportOptions: {
       now: () => Date.parse('2026-11-29T12:05:00.000Z'),
       timeZone: 'UTC',
@@ -668,12 +670,20 @@ test('Stage 3 log management IPC supports settings, clear, mark-read, live push,
   });
 
   try {
-    // 1. Live push + unread error count + mark-read.
+    // 0. registerLogsIpc must NOT prematurely call getLogger() before app.whenReady().
+    assert.equal(getLoggerCalls, 0, 'registerLogsIpc must remain lazy until attachLivePush or first IPC call');
+    handlers.attachLivePush();
+
+    // 1. Live push coalesces bursts into bounded batches (<= 64) + unread error count + mark-read.
     for (let i = 0; i < 8; i += 1) {
       logger.error('mcp', 'mcp.test_err', `Failure ${i} with MY_VAULT_SECRET_999888`);
     }
     await logger.flush();
-    assert.ok(sentEvents.some((e) => e.channel === 'pi:logs-event' && e.payload.kind === 'entry'));
+    handlers.flushLiveBatch();
+    assert.ok(
+      sentEvents.some((e) => e.channel === 'pi:logs-event' && e.payload.kind === 'batch' && e.payload.records.length === 8),
+      'burst logs must coalesce into a single batched pi:logs-event push',
+    );
     assert.equal(registered.get('pi:logs-status')({}).unreadErrorCount, 8);
 
     const afterRead = registered.get('pi:logs-mark-read')({});

@@ -159,4 +159,5 @@ export type LogExportResult = {
 
 export type LogPushEvent =
   | { kind: 'entry'; record: LogRecord; status: LogStatusSummary }
+  | { kind: 'batch'; records: LogRecord[]; status: LogStatusSummary }
   | { kind: 'status'; status: LogStatusSummary };

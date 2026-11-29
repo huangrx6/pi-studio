@@ -103,6 +103,11 @@ Pi Studio 的应用日志由主进程统一采集、脱敏、落盘与清理，�
   - 防伪造归因：来自 `pi-ext://view/<scope>/<manifestId>/...` 子帧的上报由 `parseExtensionViewUrl()` 强制覆写 `extensionId` 并归入 `scope: 'plugins'`（畸形 `pi-ext:` 直接 fail-closed 拒绝）；同时在 `electron/main/window.cjs` 的 `will-frame-navigate` 中阻止扩展子帧跨 `extensionId` 导航或逃逸协议，配合 `ExtensionViewPanel.tsx` 不含 `allow-same-origin` 的 `sandbox="allow-scripts allow-downloads"` 维持不透明源隔离。
   - 按来源独立限流与去重：每个 `pluginId`/`extensionId` 与宿主 `senderId` 各自独立窗口桶（插件桶数上限 `128`，超出落入收紧的 `plugin:__overflow__` 桶），单插件洪泛不影响其他插件与宿主。
 - **只读日志查询**（`pi:logs-query`、`pi:logs-status`）：校验并钳制 `days`（默认 `1`，上限 `30`）、`limit`（上限 `500`）与 `cursor.file` 正则，所有返回结果经主进程二次脱敏后才进入筛选与返回。
+- **阶段 2b 开发态控制台镜像与全仓迁移**：`app-logger.cjs` 在开发态默认开启脱敏单行控制台镜像（生产态与 Node 测试默认关闭），严格在 `formatLogEntry()` 脱敏及密钥缓存就绪后输出，避免控制台明文泄露；`electron/main/` 锁后运行态 `console.*` 已按域全部迁至结构化日志。
+- **阶段 3 界面、管理与诊断导出**：
+  - `electron/main/services/log-export.cjs` 构造有界诊断包（`min(近 3 天, 2,000 条)`），导出前二次脱敏并以 `0o600` 原子写入，支持先预览条目数与体积估算再保存；
+  - `electron/main/ipc/logs.cjs` 的实时推送采用 `150ms` 合批限流（单批最多 64 条、热路径不重复查 SQLite）且延迟至 `app.whenReady()` 之后挂载，避免提前启动预热定时器；
+  - 设置「存储与日志」、独立 `LogViewerModal`（含过期请求序号防竞态）、状态栏未读错误徽标（`> 0` 才显示）与「帮助」菜单入口均已打通；仅在 `secretCacheState === 'failed'` 时显示钥匙串异常提示。
 
 ## 9. 验证记录与发布前未完成项
 

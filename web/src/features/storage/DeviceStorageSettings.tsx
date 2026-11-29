@@ -112,6 +112,7 @@ export function DeviceStorageSettings({
   const [snapshot, setSnapshot] = useState<DeviceStorageSnapshot | undefined>(cachedStorageSnapshot);
   const [logStatus, setLogStatus] = useState<LogStatusSummary | undefined>();
   const [logBusy, setLogBusy] = useState(false);
+  const [, setDebugTick] = useState(0);
   const [busy, setBusy] = useState(!cachedStorageSnapshot);
   const [cleaning, setCleaning] = useState(false);
   const [error, setError] = useState('');
@@ -139,6 +140,17 @@ export function DeviceStorageSettings({
       if (event?.status) setLogStatus(event.status);
     });
   }, []);
+
+  useEffect(() => {
+    if (logStatus?.level !== 'debug' || !logStatus.debugUntil) return undefined;
+    const timer = window.setInterval(() => {
+      setDebugTick((n) => n + 1);
+      if (logStatus.debugUntil && Date.now() >= logStatus.debugUntil) {
+        window.piApi.logsStatus?.().then(setLogStatus, () => {});
+      }
+    }, 30_000);
+    return () => window.clearInterval(timer);
+  }, [logStatus?.level, logStatus?.debugUntil]);
 
   const maintenance = snapshot?.maintenance;
   const cleanable = maintenance?.totalCleanableBytes || 0;
@@ -206,9 +218,12 @@ export function DeviceStorageSettings({
     setLogBusy(true);
     try {
       const preview = await window.piApi.logsExportPreview();
+      const skeletonNotice = preview.secretCacheState !== 'ready'
+        ? ' 注意：系统安全存储当前未就绪，导出条目仅为不含自由文本的安全骨架。'
+        : '';
       const accepted = await confirmation.confirm({
         title: '导出诊断日志包？',
-        description: `将导出最近 ${preview.daysIncluded} 天内共 ${preview.entryCount} 条已脱敏日志（错误 ${preview.errorCount} / 警告 ${preview.warnCount}，预计体积 ${formatFileSize(preview.estimatedBytes)}）。导出前会执行二次脱敏，不包含本地路径与凭据。`,
+        description: `将导出最近 ${preview.daysIncluded} 天内共 ${preview.entryCount} 条已脱敏日志（错误 ${preview.errorCount} / 警告 ${preview.warnCount}，预计体积 ${formatFileSize(preview.estimatedBytes)}）。导出前会执行二次脱敏，不包含本地路径与凭据。${skeletonNotice}`,
         confirmLabel: '选择保存位置',
       });
       if (!accepted) return;

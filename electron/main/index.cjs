@@ -26,6 +26,7 @@ const { getStudioDatabase } = require('./core/studio-db.cjs');
 const { getAppLogger } = require('./services/app-logger.cjs');
 const { refreshSecretRedactionCache } = require('./services/secret-vault.cjs');
 const { installIpcLogging } = require('./ipc/logging-wrapper.cjs');
+const { attachLogsLivePush } = require('./ipc/logs.cjs');
 const { closeDurableRuntime, initializeDurableRuntime } = require('./runtime/durable-runtime.cjs');
 const { closeConversationWatches } = require('./runtime/conversations.cjs');
 const { cleanupOrphanedAttachmentDirectories } = require('./services/attachments.cjs');
@@ -238,6 +239,7 @@ if (primaryInstance) {
         const logger = getAppLogger();
         logger.flushPendingSecrets();
         logger.startBackgroundMaintenance();
+        attachLogsLivePush();
       } catch {
         // Logging startup must never block application startup.
       }

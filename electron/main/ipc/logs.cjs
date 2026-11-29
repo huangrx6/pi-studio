@@ -35,6 +35,8 @@ const DEFAULT_QUERY_DAYS = 1;
 const MAX_QUERY_LIMIT = 500;
 const DEFAULT_QUERY_LIMIT = 200;
 const MAX_QUERY_STRING_BYTES = 256;
+const DEFAULT_LIVE_PUSH_INTERVAL_MS = 150;
+const MAX_LIVE_BATCH_ENTRIES = 64;
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 const LEVEL_SET = new Set(LOG_LEVELS);
 const SCOPE_SET = new Set(LOG_SCOPES);
@@ -154,8 +156,28 @@ function createLogsIpcHandlers({
   shell = defaultShell,
   BrowserWindow = DefaultBrowserWindow,
   exportOptions = {},
+  livePushIntervalMs = DEFAULT_LIVE_PUSH_INTERVAL_MS,
 } = {}) {
   const reportIntake = intake || createRendererLogIntake({ getLogger });
+  let livePushDetach = null;
+  let liveBatchTimer = null;
+  let pendingRecords = [];
+  let cachedSettings = null;
+
+  function buildCachedStatusSummary(logger) {
+    const stats = logger.stats();
+    const settings = cachedSettings || logger.getSettings();
+    cachedSettings = settings;
+    return {
+      secretCacheState: stats.secretCacheState,
+      unreadErrorCount: stats.unreadErrorCount,
+      dailyQuotaReached: stats.dailyQuotaReached,
+      level: settings.level,
+      debugUntil: settings.debugUntil,
+      retentionDays: settings.retentionDays,
+      maxTotalMb: settings.maxTotalMb,
+    };
+  }
 
   function broadcastEvent(payload) {
     try {
@@ -170,6 +192,57 @@ function createLogsIpcHandlers({
     }
   }
 
+  function flushLiveBatch() {
+    if (liveBatchTimer) {
+      clearTimeout(liveBatchTimer);
+      liveBatchTimer = null;
+    }
+    if (pendingRecords.length === 0) return;
+    const records = pendingRecords;
+    pendingRecords = [];
+    try {
+      const logger = getLogger();
+      const status = buildCachedStatusSummary(logger);
+      if (records.length === 1) {
+        broadcastEvent({ kind: 'entry', record: records[0], status });
+      } else {
+        broadcastEvent({ kind: 'batch', records, status });
+      }
+    } catch {
+      // Best-effort live push must never throw.
+    }
+  }
+
+  function attachLivePush() {
+    if (livePushDetach) return livePushDetach;
+    const logger = getLogger();
+    if (typeof logger.subscribe !== 'function') return () => {};
+    const unsubscribe = logger.subscribe((record) => {
+      pendingRecords.push(record);
+      if (pendingRecords.length > MAX_LIVE_BATCH_ENTRIES) {
+        pendingRecords.splice(0, pendingRecords.length - MAX_LIVE_BATCH_ENTRIES);
+      }
+      if (livePushIntervalMs <= 0) {
+        flushLiveBatch();
+        return;
+      }
+      if (!liveBatchTimer) {
+        liveBatchTimer = setTimeout(flushLiveBatch, livePushIntervalMs);
+        liveBatchTimer.unref?.();
+      }
+    });
+    livePushDetach = () => {
+      unsubscribe();
+      if (liveBatchTimer) {
+        clearTimeout(liveBatchTimer);
+        liveBatchTimer = null;
+      }
+      pendingRecords = [];
+      livePushDetach = null;
+    };
+    return livePushDetach;
+  }
+
   function handleReport(event, payload) {
     try {
       const senderId = event?.sender?.id;
@@ -182,6 +255,7 @@ function createLogsIpcHandlers({
   }
 
   async function handleQuery(_event, rawParams) {
+    attachLivePush();
     const logger = getLogger();
     const normalized = normalizeQueryParams(rawParams);
     if (!normalized.ok) {
@@ -206,13 +280,17 @@ function createLogsIpcHandlers({
   }
 
   function handleStatus() {
-    return buildStatusSummary(getLogger());
+    attachLivePush();
+    const logger = getLogger();
+    cachedSettings = logger.getSettings();
+    return buildStatusSummary(logger);
   }
 
   async function handleSaveSettings(_event, rawPatch) {
+    attachLivePush();
     const logger = getLogger();
     const patch = normalizeSettingsPatch(rawPatch);
-    logger.saveSettings(patch);
+    cachedSettings = logger.saveSettings(patch);
     await logger.pruneLogs().catch(() => {});
     const status = buildStatusSummary(logger);
     broadcastEvent({ kind: 'status', status });
@@ -220,18 +298,21 @@ function createLogsIpcHandlers({
   }
 
   async function handleClear(_event, rawOptions) {
+    attachLivePush();
     const logger = getLogger();
     const keepToday = isPlainObject(rawOptions) ? rawOptions.keepToday === true : false;
     const summary = await logger.clearLogs({ keepToday });
+    cachedSettings = logger.getSettings();
     const status = buildStatusSummary(logger);
     broadcastEvent({ kind: 'status', status });
     return { ...summary, status };
   }
 
   function handleMarkRead() {
+    attachLivePush();
     const logger = getLogger();
     logger.markErrorsRead();
-    const status = buildStatusSummary(logger);
+    const status = buildCachedStatusSummary(logger);
     broadcastEvent({ kind: 'status', status });
     return status;
   }
@@ -288,18 +369,11 @@ function createLogsIpcHandlers({
     };
   }
 
-  function attachLivePush() {
-    const logger = getLogger();
-    if (typeof logger.subscribe !== 'function') return () => {};
-    return logger.subscribe((record) => {
-      const status = buildStatusSummary(logger);
-      broadcastEvent({ kind: 'entry', record, status });
-    });
-  }
-
   return {
     intake: reportIntake,
     attachLivePush,
+    flushLiveBatch,
+    detachLivePush: () => { livePushDetach?.(); },
     handleReport,
     handleQuery,
     handleStatus,
@@ -312,6 +386,12 @@ function createLogsIpcHandlers({
   };
 }
 
+let activeLogsHandlers = null;
+
+function attachLogsLivePush() {
+  return activeLogsHandlers?.attachLivePush?.() || (() => {});
+}
+
 function registerLogsIpc({
   ipcMain = defaultIpcMain,
   getLogger = getAppLogger,
@@ -322,6 +402,7 @@ function registerLogsIpc({
   shell = defaultShell,
   BrowserWindow = DefaultBrowserWindow,
   exportOptions,
+  livePushIntervalMs,
 } = {}) {
   const handlers = createLogsIpcHandlers({
     getLogger,
@@ -332,7 +413,11 @@ function registerLogsIpc({
     shell,
     BrowserWindow,
     exportOptions,
+    livePushIntervalMs,
   });
+  activeLogsHandlers = handlers;
+  // Intentionally do NOT call `getLogger()` synchronously during IPC registration
+  // so `app-logger` and its 30s secret-warmup timer start only after `app.whenReady()`.
   ipcMain.handle('pi:logs-report', handlers.handleReport);
   ipcMain.handle('pi:logs-query', handlers.handleQuery);
   ipcMain.handle('pi:logs-status', handlers.handleStatus);
@@ -342,16 +427,18 @@ function registerLogsIpc({
   ipcMain.handle('pi:logs-open-dir', handlers.handleOpenDir);
   ipcMain.handle('pi:logs-export-preview', handlers.handleExportPreview);
   ipcMain.handle('pi:logs-export', handlers.handleExport);
-  handlers.detachLivePush = handlers.attachLivePush();
   return handlers;
 }
 
 module.exports = {
+  DEFAULT_LIVE_PUSH_INTERVAL_MS,
   DEFAULT_QUERY_DAYS,
   DEFAULT_QUERY_LIMIT,
+  MAX_LIVE_BATCH_ENTRIES,
   MAX_QUERY_DAYS,
   MAX_QUERY_LIMIT,
   MAX_QUERY_STRING_BYTES,
+  attachLogsLivePush,
   createLogsIpcHandlers,
   normalizeQueryParams,
   registerLogsIpc,

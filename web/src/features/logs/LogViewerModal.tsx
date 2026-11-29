@@ -51,6 +51,8 @@ export function LogViewerModal({ open, onClose }: LogViewerModalProps) {
   const [error, setError] = useState('');
   const [expandedKey, setExpandedKey] = useState<string | null>(null);
   const [refreshToken, setRefreshToken] = useState(0);
+  const requestSeqRef = useRef(0);
+  const markReadTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -64,12 +66,22 @@ export function LogViewerModal({ open, onClose }: LogViewerModalProps) {
   }, [open]);
 
   useEffect(() => {
+    return () => {
+      if (markReadTimerRef.current !== null) {
+        window.clearTimeout(markReadTimerRef.current);
+        markReadTimerRef.current = null;
+      }
+    };
+  }, []);
+
+  useEffect(() => {
     const timer = window.setTimeout(() => setQuery(queryInput), 180);
     return () => window.clearTimeout(timer);
   }, [queryInput]);
 
   const fetchLogs = useCallback(async (cursor?: LogQueryCursor | null) => {
     if (typeof window.piApi.logsQuery !== 'function') return;
+    const seq = ++requestSeqRef.current;
     const append = Boolean(cursor);
     if (append) setLoadingMore(true);
     else setLoading(true);
@@ -83,14 +95,18 @@ export function LogViewerModal({ open, onClose }: LogViewerModalProps) {
         ...(query.trim() ? { query: query.trim() } : {}),
         ...(cursor ? { cursor } : {}),
       });
+      if (seq !== requestSeqRef.current) return;
       setSecretCacheState(res.secretCacheState);
       setNextCursor(res.nextCursor);
       setItems((prev) => (append ? [...prev, ...res.items] : res.items));
     } catch (cause) {
+      if (seq !== requestSeqRef.current) return;
       setError(errorText(cause));
     } finally {
-      if (append) setLoadingMore(false);
-      else setLoading(false);
+      if (seq === requestSeqRef.current) {
+        if (append) setLoadingMore(false);
+        else setLoading(false);
+      }
     }
   }, [days, level, scope, query]);
 
@@ -102,17 +118,33 @@ export function LogViewerModal({ open, onClose }: LogViewerModalProps) {
 
   useEffect(() => {
     if (!open || typeof window.piApi.onLogsEvent !== 'function') return undefined;
+    const scheduleMarkRead = () => {
+      if (markReadTimerRef.current !== null) return;
+      markReadTimerRef.current = window.setTimeout(() => {
+        markReadTimerRef.current = null;
+        void window.piApi.logsMarkRead?.().catch(() => {});
+      }, 300);
+    };
     return window.piApi.onLogsEvent((event) => {
       if (event.status?.secretCacheState) {
         setSecretCacheState(event.status.secretCacheState);
       }
-      if (event.kind === 'entry' && event.record) {
-        if (matchesLiveLogFilter(event.record, { level, scope, query })) {
-          setItems((prev) => mergeLiveLogEntry(prev, event.record, 500));
-        }
-        if (event.record.level === 'error') {
-          void window.piApi.logsMarkRead?.().catch(() => {});
-        }
+      const incoming = event.kind === 'entry' && event.record
+        ? [event.record]
+        : event.kind === 'batch' && Array.isArray(event.records)
+          ? event.records
+          : [];
+      if (incoming.length === 0) return;
+      const matching = incoming.filter((rec) => matchesLiveLogFilter(rec, { level, scope, query }));
+      if (matching.length > 0) {
+        setItems((prev) => {
+          let next = prev;
+          for (const rec of matching) next = mergeLiveLogEntry(next, rec, 500);
+          return next;
+        });
+      }
+      if (incoming.some((rec) => rec.level === 'error')) {
+        scheduleMarkRead();
       }
     });
   }, [open, level, scope, query]);
@@ -122,9 +154,12 @@ export function LogViewerModal({ open, onClose }: LogViewerModalProps) {
     setExporting(true);
     try {
       const preview = await window.piApi.logsExportPreview();
+      const skeletonNotice = preview.secretCacheState !== 'ready'
+        ? ' 注意：系统安全存储当前未就绪，导出条目仅为不含自由文本的安全骨架。'
+        : '';
       const accepted = await confirmation.confirm({
         title: '导出诊断日志包？',
-        description: `将导出最近 ${preview.daysIncluded} 天内共 ${preview.entryCount} 条已脱敏日志（错误 ${preview.errorCount} / 警告 ${preview.warnCount}，预计体积 ${formatFileSize(preview.estimatedBytes)}）。导出前已执行二次脱敏，不包含本地路径与凭据。`,
+        description: `将导出最近 ${preview.daysIncluded} 天内共 ${preview.entryCount} 条已脱敏日志（错误 ${preview.errorCount} / 警告 ${preview.warnCount}，预计体积 ${formatFileSize(preview.estimatedBytes)}）。导出前已执行二次脱敏，不包含本地路径与凭据。${skeletonNotice}`,
         confirmLabel: '选择保存位置',
       });
       if (!accepted) return;
