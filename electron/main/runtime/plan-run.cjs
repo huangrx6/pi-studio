@@ -1,11 +1,85 @@
+const fs = require('node:fs');
 const { getStudioDatabase } = require('../core/studio-db.cjs');
+const {
+  collectRunArtifacts,
+  ensurePlanRunDirectories,
+  ensurePlanWorkdir,
+  isManagedPlanPath,
+  summarizeReport,
+  writeRunDeliverables,
+} = require('../core/plan-storage.cjs');
 const { createConversation, submitConversation } = require('./conversations.cjs');
 const { getDurableRuntime } = require('./durable-runtime.cjs');
 const { releaseProviderSession } = require('./provider-session.cjs');
 const { endBrowserSession } = require('../services/browser/queue.cjs');
 
-/** One archived project chat per occurrence. A stable request ID also covers a crash after admission. */
-async function executePlanRun(run, { signal, bindSession }) {
+function parseSnapshot(raw) {
+  if (typeof raw !== 'string' || !raw) return null;
+  try { return JSON.parse(raw); }
+  catch { return null; }
+}
+
+async function extractToolMutations(storage, conversationId, context) {
+  const mutations = [];
+  if (!storage?.scanEntries) return mutations;
+  let cursor;
+  do {
+    const page = await storage.scanEntries({ conversationId, order: 'ascending' }, 128, cursor, context);
+    for (const item of page.items || []) {
+      const messages = item.entry?.model;
+      if (!Array.isArray(messages)) continue;
+      for (const message of messages) {
+        if (message?.role !== 'assistant' || !Array.isArray(message.content)) continue;
+        for (const block of message.content) {
+          if (block?.type !== 'toolCall') continue;
+          const toolName = String(block.name || '').toLowerCase();
+          if (toolName !== 'write' && toolName !== 'edit') continue;
+          const targetPath = block.arguments?.path;
+          if (typeof targetPath === 'string' && targetPath.trim()) {
+            mutations.push({
+              path: targetPath.trim(),
+              kind: toolName === 'write' ? 'created' : 'modified',
+            });
+          }
+        }
+      }
+    }
+    cursor = page.next;
+  } while (cursor);
+  return mutations;
+}
+
+function buildRunPrompt(prompt, outputDir) {
+  if (!outputDir) return prompt;
+  return [
+    '[计划运行环境]',
+    `- 本次产出文件目录：${outputDir}`,
+    '- 如任务需要生成报告、数据、草稿或其它文件，请直接写入上述目录。',
+    '',
+    prompt,
+  ].join('\n');
+}
+
+/** One archived project/managed chat per occurrence. A stable request ID also covers a crash after admission. */
+async function executePlanRun(run, { signal, bindSession, storageRoot } = {}) {
+  const storageOpts = storageRoot ? { root: storageRoot } : undefined;
+  const planBucketId = run.plan_id || run.id;
+  let workdir = run.workdir || run.workspace || '';
+  if (!workdir || isManagedPlanPath(workdir, storageOpts)) {
+    workdir = ensurePlanWorkdir(planBucketId, storageOpts);
+  } else {
+    const stat = fs.statSync(workdir, { throwIfNoEntry: false });
+    if (!stat?.isDirectory()) {
+      throw new Error('工作目录不存在，请重新指定工作目录');
+    }
+  }
+
+  const runDirs = ensurePlanRunDirectories(planBucketId, run.id, storageOpts);
+  const effectiveOutputDir = run.output_dir || runDirs.filesDir;
+  if (run.output_dir) {
+    fs.mkdirSync(run.output_dir, { recursive: true });
+  }
+
   const runtime = await getDurableRuntime();
   const { context, harness, storage } = runtime;
   const { withAbortSignal } = await import('@earendil-works/chord/context');
@@ -16,12 +90,20 @@ async function executePlanRun(run, { signal, bindSession }) {
   if (!row) {
     signal.throwIfAborted();
     if (run.session_id) throw new Error('本次运行的会话已被删除');
-    await createConversation({ cwd: run.workspace, title: run.name }, { scheduledRunId: sessionId });
+    await createConversation({ cwd: workdir, title: run.name }, { scheduledRunId: sessionId });
     row = studio.getConversation(sessionId);
   }
   if (!row) throw new Error('计划会话不存在');
   const conversation = await harness.conversation(Number(row.id), context);
   if (!conversation) throw new Error('计划会话不存在');
+
+  const configSnapshot = parseSnapshot(run.config_snapshot);
+  const startedAt = Number(run.started_at || Date.now());
+  let finalStatus = 'failed';
+  let finalDetail = '';
+  let finalReport = '';
+  let modelRef = run.model_ref || '';
+
   try {
     bindSession(sessionId);
     // Recover using the Durable receipt before deciding whether to submit. This
@@ -29,7 +111,10 @@ async function executePlanRun(run, { signal, bindSession }) {
     const previous = await storage.submissionByRequest(conversation.id, run.id, context);
     if (!previous || !['done', 'unanswered'].includes(previous.status)) signal.throwIfAborted();
     const id = previous?.id ?? Number((await submitConversation({
-      id: sessionId, text: run.prompt, requestId: run.id, whenBusy: 'reject',
+      id: sessionId,
+      text: buildRunPrompt(run.prompt, effectiveOutputDir),
+      requestId: run.id,
+      whenBusy: 'reject',
     }, { signal })).submissionId);
     let settled = previous;
     if (!settled || !['done', 'unanswered'].includes(settled.status)) {
@@ -38,18 +123,96 @@ async function executePlanRun(run, { signal, bindSession }) {
       settled = await submission.wait(waiting);
     }
     if (settled.status !== 'done') {
-      if (settled.reason === 'aborted') return { status: 'cancelled', detail: '执行已停止' };
+      if (settled.reason === 'aborted') {
+        finalStatus = 'cancelled';
+        finalDetail = '执行已停止';
+        return { status: finalStatus, detail: finalDetail, runDir: runDirs.runDir };
+      }
       throw new Error(typeof settled.detail?.message === 'string' ? settled.detail.message : `执行未完成（${settled.reason}）`);
     }
     // Allow foreground completion hooks to settle before closing owned background work.
     if (!signal.aborted) await conversation.waitForIdle(waiting);
     const receipt = await storage.entry(conversation.id, settled.answer, context);
     const answer = receipt?.entry.model?.findLast(message => message.role === 'assistant');
+    if (answer?.provider && answer?.model) {
+      modelRef = `${answer.provider}/${answer.model}`;
+    }
     if (answer?.stopReason === 'error') throw new Error(answer.errorMessage || '模型请求失败');
-    if (answer?.stopReason === 'aborted') return { status: 'cancelled', detail: '执行已停止' };
+    if (answer?.stopReason === 'aborted') {
+      finalStatus = 'cancelled';
+      finalDetail = '执行已停止';
+      return { status: finalStatus, detail: finalDetail, runDir: runDirs.runDir };
+    }
     const text = typeof answer?.content === 'string' ? answer.content
       : answer?.content?.filter(block => block.type === 'text').map(block => block.text).join('\n') || '';
-    return { status: 'succeeded', detail: text };
+    finalStatus = 'succeeded';
+    finalReport = text;
+    finalDetail = text;
+    const toolMutations = await extractToolMutations(storage, conversation.id, context);
+    const artifacts = collectRunArtifacts({
+      workdir,
+      outputDir: effectiveOutputDir,
+      startedAt,
+      toolMutations,
+    });
+    const reportSummary = summarizeReport(text);
+    writeRunDeliverables(runDirs.runDir, {
+      report: text,
+      meta: {
+        version: 1,
+        runId: run.id,
+        planId: run.plan_id ?? null,
+        sessionId,
+        name: run.name,
+        trigger: run.trigger,
+        status: finalStatus,
+        dueAt: run.due_at,
+        queuedAt: run.queued_at,
+        startedAt,
+        finishedAt: Date.now(),
+        modelRef,
+        workdir,
+        outputDir: effectiveOutputDir,
+        prompt: run.prompt,
+        configSnapshot,
+        artifacts,
+        reportSummary,
+      },
+    });
+    return {
+      status: finalStatus,
+      detail: finalDetail,
+      reportSummary,
+      artifacts,
+      modelRef,
+      runDir: runDirs.runDir,
+    };
+  } catch (error) {
+    finalDetail = error?.message || '计划执行失败';
+    writeRunDeliverables(runDirs.runDir, {
+      report: finalReport,
+      meta: {
+        version: 1,
+        runId: run.id,
+        planId: run.plan_id ?? null,
+        sessionId,
+        name: run.name,
+        trigger: run.trigger,
+        status: signal?.aborted ? 'cancelled' : 'failed',
+        dueAt: run.due_at,
+        queuedAt: run.queued_at,
+        startedAt,
+        finishedAt: Date.now(),
+        modelRef,
+        workdir,
+        outputDir: effectiveOutputDir,
+        prompt: run.prompt,
+        configSnapshot,
+        error: finalDetail,
+        artifacts: [],
+      },
+    });
+    throw error;
   } finally {
     // Wait for cancellation, including owned background tools, before freeing a slot.
     // Keep Durable's transcript on disk for the run history and later review.
@@ -63,4 +226,4 @@ async function executePlanRun(run, { signal, bindSession }) {
   }
 }
 
-module.exports = { executePlanRun };
+module.exports = { buildRunPrompt, executePlanRun };

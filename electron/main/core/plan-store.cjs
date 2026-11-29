@@ -1,10 +1,72 @@
+const fs = require('node:fs');
+const path = require('node:path');
 const { randomUUID } = require('node:crypto');
 const { normalizeSchedule, occurrence, pastEndDate } = require('./plan-schedule.cjs');
+const {
+  DEFAULT_RETENTION_COUNT,
+  DEFAULT_RETENTION_DAYS,
+  DEFAULT_RETENTION_MAX_MB,
+  assertSafePlanEntityId,
+  ensurePlanWorkdir,
+  isManagedPlanPath,
+  managedPlanWorkdirPath,
+  summarizeReport,
+} = require('./plan-storage.cjs');
+
+/** Grace window before a scheduled slot is treated as a misfire under `skip` policy. */
+const MISFIRE_GRACE_MS = 5 * 60_000;
+const VALID_MISFIRE_POLICIES = new Set(['coalesce', 'skip']);
 
 function requiredText(value, max, label) {
   const text = typeof value === 'string' ? value.trim() : '';
   if (!text || text.length > max) throw new Error(`${label}须为 1 至 ${max} 个字符`);
   return text;
+}
+
+function parseJson(raw, fallback) {
+  if (typeof raw !== 'string' || !raw) return fallback;
+  try { return JSON.parse(raw); }
+  catch { return fallback; }
+}
+
+function normalizePositiveInt(value, fallback, min, max) {
+  if (value === undefined || value === null || value === '') return fallback;
+  const num = Number(value);
+  if (!Number.isSafeInteger(num) || num < min || num > max) {
+    throw new Error(`数值须在 ${min} 至 ${max} 之间`);
+  }
+  return num;
+}
+
+function normalizeOptionalAbsoluteDir(value, label) {
+  if (value === undefined || value === null || value === '') return '';
+  if (typeof value !== 'string') throw new Error(`${label}必须是绝对路径`);
+  const trimmed = value.trim();
+  if (!trimmed) return '';
+  if (!path.isAbsolute(trimmed)) throw new Error(`${label}必须是绝对路径`);
+  return path.resolve(trimmed);
+}
+
+function normalizeReadRoots(value) {
+  if (value === undefined || value === null) return [];
+  if (!Array.isArray(value)) throw new Error('额外可读目录必须是路径列表');
+  const seen = new Set();
+  const result = [];
+  for (const item of value) {
+    const dir = normalizeOptionalAbsoluteDir(item, '额外可读目录');
+    if (!dir || seen.has(dir)) continue;
+    seen.add(dir);
+    result.push(dir);
+    if (result.length >= 32) break;
+  }
+  return result;
+}
+
+function normalizePermissionPolicy(value) {
+  if (value === undefined || value === null) return { mode: 'safe' };
+  if (typeof value !== 'object' || Array.isArray(value)) throw new Error('计划权限配置无效');
+  const mode = typeof value.mode === 'string' && value.mode.trim() ? value.mode.trim() : 'safe';
+  return { ...value, mode };
 }
 
 function futureTime(rule, now) {
@@ -13,10 +75,75 @@ function futureTime(rule, now) {
   return at;
 }
 
+function directoryExists(dir) {
+  if (typeof dir !== 'string' || !dir) return false;
+  const stat = fs.statSync(dir, { throwIfNoEntry: false });
+  return Boolean(stat?.isDirectory());
+}
+
+function mapPlanRow(row) {
+  return {
+    id: row.id,
+    projectCwd: row.projectCwd ?? null,
+    workspace: row.workspace || row.projectCwd || row.workdir || '',
+    workdir: row.workdir || row.workspace || '',
+    outputDir: row.outputDir || '',
+    readRoots: parseJson(row.readRoots, []),
+    name: row.name,
+    prompt: row.prompt,
+    schedule: parseJson(row.schedule, null),
+    misfirePolicy: row.misfirePolicy || 'coalesce',
+    permissionPolicy: parseJson(row.permissionPolicy, { mode: 'safe' }),
+    modelRef: row.modelRef || '',
+    status: row.status,
+    nextAt: row.nextAt ?? null,
+    consecutiveFailures: Number(row.consecutiveFailures) || 0,
+    pauseReason: row.pauseReason || '',
+    retentionCount: Number(row.retentionCount) || DEFAULT_RETENTION_COUNT,
+    retentionDays: Number(row.retentionDays) || DEFAULT_RETENTION_DAYS,
+    retentionMaxMb: Number(row.retentionMaxMb) || DEFAULT_RETENTION_MAX_MB,
+    activeRunId: row.activeRunId ?? null,
+    runStatus: row.runStatus ?? null,
+  };
+}
+
+function mapRunRow(row) {
+  const legacy = Boolean(row.legacy);
+  return {
+    id: row.id,
+    planId: row.planId ?? null,
+    projectCwd: row.projectCwd ?? null,
+    workspace: row.workspace || row.projectCwd || row.workdir || '',
+    workdir: row.workdir || row.workspace || '',
+    outputDir: row.outputDir || '',
+    name: row.name,
+    prompt: row.prompt || '',
+    trigger: row.trigger,
+    dueAt: row.dueAt,
+    queuedAt: row.queuedAt,
+    startedAt: row.startedAt ?? null,
+    finishedAt: row.finishedAt ?? null,
+    status: row.status,
+    detail: row.detail || '',
+    reportSummary: row.reportSummary || '',
+    configSnapshot: legacy || !row.configSnapshot ? null : parseJson(row.configSnapshot, null),
+    artifacts: parseJson(row.artifacts, []),
+    modelRef: row.modelRef || '',
+    runDir: row.runDir || '',
+    legacy,
+    sessionId: row.sessionId ?? null,
+  };
+}
+
 class PlanStore {
-  constructor(studio) {
+  constructor(studio, options = {}) {
     this.studio = studio;
     this.db = studio.db;
+    this.storageRoot = options.storageRoot;
+  }
+
+  storageOptions() {
+    return this.storageRoot ? { root: this.storageRoot } : undefined;
   }
 
   plan(id) {
@@ -37,32 +164,179 @@ class PlanStore {
   save(input, now) {
     const name = requiredText(input.name, 100, '计划名称');
     const prompt = requiredText(input.prompt, 32000, '执行指令');
-    if (typeof input.workspace !== 'string' || !this.studio.getWorkspace(input.workspace)) throw new Error('请选择已打开的项目');
     const rule = normalizeSchedule(input.schedule);
     const schedule = JSON.stringify(rule);
+    const misfirePolicy = input.misfirePolicy === undefined
+      ? undefined
+      : VALID_MISFIRE_POLICIES.has(input.misfirePolicy)
+        ? input.misfirePolicy
+        : (() => { throw new Error('无效的错过执行策略'); })();
+
     return this.studio.transaction(() => {
       const existing = input.id ? this.plan(input.id) : null;
-      const id = existing?.id || randomUUID();
+      const id = assertSafePlanEntityId(existing?.id || randomUUID(), ' ID');
+
+      // Resolve optional project attribution (projectCwd).
+      let projectCwd = null;
+      if (input.projectCwd !== undefined) {
+        if (input.projectCwd !== null && input.projectCwd !== '') {
+          if (typeof input.projectCwd !== 'string' || !this.studio.getWorkspace(input.projectCwd)) {
+            throw new Error('请选择已打开的项目');
+          }
+          projectCwd = input.projectCwd;
+        }
+      } else if (typeof input.workspace === 'string' && input.workspace.trim()) {
+        const candidate = input.workspace.trim();
+        if (!this.studio.getWorkspace(candidate)) {
+          throw new Error('请选择已打开的项目');
+        }
+        projectCwd = candidate;
+      } else if (existing && input.workspace === undefined && input.workdir === undefined) {
+        projectCwd = existing.project_cwd ?? null;
+      }
+
+      // Resolve workdir: explicit workdir > projectCwd > managed per-plan workspace.
+      let workdir = normalizeOptionalAbsoluteDir(input.workdir, '工作目录');
+      if (workdir) {
+        if (!isManagedPlanPath(workdir, this.storageOptions()) && !directoryExists(workdir)) {
+          throw new Error('工作目录不存在，请重新选择');
+        }
+      } else if (projectCwd) {
+        workdir = projectCwd;
+      } else {
+        workdir = ensurePlanWorkdir(id, this.storageOptions());
+      }
+
+      const outputDir = input.outputDir !== undefined
+        ? normalizeOptionalAbsoluteDir(input.outputDir, '输出目录')
+        : (existing?.output_dir || '');
+      const readRoots = input.readRoots !== undefined
+        ? JSON.stringify(normalizeReadRoots(input.readRoots))
+        : (existing?.read_roots || '[]');
+      const finalMisfire = misfirePolicy ?? existing?.misfire_policy ?? 'coalesce';
+      const permissionPolicy = input.permissionPolicy !== undefined
+        ? JSON.stringify(normalizePermissionPolicy(input.permissionPolicy))
+        : (existing?.permission_policy || JSON.stringify({ mode: 'safe' }));
+      const modelRef = input.modelRef !== undefined
+        ? (typeof input.modelRef === 'string' ? input.modelRef.trim().slice(0, 200) : '')
+        : (existing?.model_ref || '');
+      const retentionCount = normalizePositiveInt(
+        input.retentionCount,
+        existing?.retention_count ?? DEFAULT_RETENTION_COUNT,
+        1,
+        1000,
+      );
+      const retentionDays = normalizePositiveInt(
+        input.retentionDays,
+        existing?.retention_days ?? DEFAULT_RETENTION_DAYS,
+        1,
+        3650,
+      );
+      const retentionMaxMb = normalizePositiveInt(
+        input.retentionMaxMb,
+        existing?.retention_max_mb ?? DEFAULT_RETENTION_MAX_MB,
+        16,
+        102_400,
+      );
+
       const changed = !existing || existing.schedule !== schedule;
       const next = changed ? futureTime(rule, now) : existing.next_at;
       const status = existing?.status === 'paused' ? 'paused' : changed ? 'active' : existing.status;
+      const workdirChanged = Boolean(existing && existing.workdir !== workdir);
+      const pauseReason = workdirChanged ? '' : (existing?.pause_reason || '');
+      const workspaceDisplay = projectCwd || workdir;
+
       this.db.prepare(`
-        INSERT INTO plans(id, workspace, name, prompt, schedule, status, next_at) VALUES (?, ?, ?, ?, ?, ?, ?)
-        ON CONFLICT(id) DO UPDATE SET workspace=excluded.workspace, name=excluded.name, prompt=excluded.prompt,
-          schedule=excluded.schedule, status=excluded.status, next_at=excluded.next_at
-      `).run(id, input.workspace, name, prompt, schedule, status, status === 'active' ? next : null);
+        INSERT INTO plans(
+          id, project_cwd, workspace, workdir, output_dir, read_roots,
+          name, prompt, schedule, misfire_policy, permission_policy, model_ref,
+          status, next_at, consecutive_failures, pause_reason,
+          retention_count, retention_days, retention_max_mb
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(id) DO UPDATE SET
+          project_cwd=excluded.project_cwd,
+          workspace=excluded.workspace,
+          workdir=excluded.workdir,
+          output_dir=excluded.output_dir,
+          read_roots=excluded.read_roots,
+          name=excluded.name,
+          prompt=excluded.prompt,
+          schedule=excluded.schedule,
+          misfire_policy=excluded.misfire_policy,
+          permission_policy=excluded.permission_policy,
+          model_ref=excluded.model_ref,
+          status=excluded.status,
+          next_at=excluded.next_at,
+          pause_reason=excluded.pause_reason,
+          retention_count=excluded.retention_count,
+          retention_days=excluded.retention_days,
+          retention_max_mb=excluded.retention_max_mb
+      `).run(
+        id,
+        projectCwd,
+        workspaceDisplay,
+        workdir,
+        outputDir,
+        readRoots,
+        name,
+        prompt,
+        schedule,
+        finalMisfire,
+        permissionPolicy,
+        modelRef,
+        status,
+        status === 'active' ? next : null,
+        existing?.consecutive_failures ?? 0,
+        pauseReason,
+        retentionCount,
+        retentionDays,
+        retentionMaxMb,
+      );
       return id;
     });
   }
 
-  setPaused(id, paused, now) {
+  setPaused(id, paused, now, reason = '') {
     this.studio.transaction(() => {
       const plan = this.plan(id);
       if ((paused && plan.status === 'paused') || (!paused && plan.status === 'active')) return;
+      if (!paused) {
+        const workdir = plan.workdir || plan.workspace;
+        if (workdir && !isManagedPlanPath(workdir, this.storageOptions()) && !directoryExists(workdir)) {
+          throw new Error('工作目录不存在，请先重新指定工作目录');
+        }
+      }
       const next = paused ? null : futureTime(JSON.parse(plan.schedule), now);
-      this.db.prepare('UPDATE plans SET status=?, next_at=? WHERE id=?').run(paused ? 'paused' : 'active', next, id);
-      if (paused) this.db.prepare(`UPDATE plan_runs SET status='cancelled', finished_at=?, detail='计划已暂停', prompt=''
-        WHERE plan_id=? AND status='queued' AND trigger='scheduled'`).run(now, id);
+      const pauseReason = paused ? String(reason || '') : '';
+      this.db.prepare(`
+        UPDATE plans
+        SET status=?, next_at=?, pause_reason=?,
+            consecutive_failures=CASE WHEN ? = 0 THEN 0 ELSE consecutive_failures END
+        WHERE id=?
+      `).run(paused ? 'paused' : 'active', next, pauseReason, paused ? 1 : 0, id);
+      if (paused) {
+        this.db.prepare(`
+          UPDATE plan_runs
+          SET status='cancelled', finished_at=?, detail='计划已暂停'
+          WHERE plan_id=? AND status='queued' AND trigger='scheduled'
+        `).run(now, id);
+      }
+    });
+  }
+
+  pauseForMissingWorkdir(id, reason, now) {
+    this.studio.transaction(() => {
+      const plan = this.db.prepare('SELECT id FROM plans WHERE id = ?').get(id);
+      if (!plan) return;
+      this.db.prepare(`
+        UPDATE plans SET status='paused', next_at=NULL, pause_reason=?
+        WHERE id=?
+      `).run(String(reason || '工作目录不存在，请重新指定后恢复'), id);
+      this.db.prepare(`
+        UPDATE plan_runs
+        SET status='cancelled', finished_at=?, detail=?
+        WHERE plan_id=? AND status='queued' AND trigger='scheduled'
+      `).run(now, String(reason || '工作目录不存在'), id);
     });
   }
 
@@ -79,9 +353,42 @@ class PlanStore {
   }
 
   enqueue(plan, trigger, due, now) {
-    const id = randomUUID();
-    this.db.prepare(`INSERT INTO plan_runs(id, plan_id, workspace, name, prompt, trigger, due_at, queued_at, status)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'queued')`).run(id, plan.id, plan.workspace, plan.name, plan.prompt, trigger, due, now);
+    const id = assertSafePlanEntityId(randomUUID(), '运行 ID');
+    const workdir = plan.workdir || plan.workspace || managedPlanWorkdirPath(plan.id, this.storageOptions());
+    const projectCwd = plan.project_cwd ?? null;
+    const outputDir = plan.output_dir || '';
+    const workspaceDisplay = projectCwd || workdir;
+    const configSnapshot = JSON.stringify({
+      projectCwd,
+      workdir,
+      outputDir,
+      readRoots: parseJson(plan.read_roots, []),
+      modelRef: plan.model_ref || '',
+      schedule: parseJson(plan.schedule, null),
+      misfirePolicy: plan.misfire_policy || 'coalesce',
+      permissionPolicy: parseJson(plan.permission_policy, { mode: 'safe' }),
+    });
+    this.db.prepare(`
+      INSERT INTO plan_runs(
+        id, plan_id, project_cwd, workspace, workdir, output_dir,
+        name, prompt, trigger, due_at, queued_at, status,
+        config_snapshot, model_ref, legacy
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'queued', ?, ?, 0)
+    `).run(
+      id,
+      plan.id,
+      projectCwd,
+      workspaceDisplay,
+      workdir,
+      outputDir,
+      plan.name,
+      plan.prompt,
+      trigger,
+      due,
+      now,
+      configSnapshot,
+      plan.model_ref || '',
+    );
     return id;
   }
 
@@ -106,7 +413,12 @@ class PlanStore {
         const next = occurrence(rule, now, { anchor: plan.next_at });
         if (!this.activeRun(plan.id) && !pastEndDate(rule, now)) {
           const latest = occurrence(rule, now, { previous: true, anchor: plan.next_at });
-          this.enqueue(plan, 'scheduled', latest ?? plan.next_at, now);
+          const targetDue = latest ?? plan.next_at;
+          const misfirePolicy = plan.misfire_policy || 'coalesce';
+          const skippedMisfire = misfirePolicy === 'skip' && (now - targetDue) > MISFIRE_GRACE_MS;
+          if (!skippedMisfire) {
+            this.enqueue(plan, 'scheduled', targetDue, now);
+          }
         }
         this.db.prepare('UPDATE plans SET next_at=?, status=? WHERE id=?').run(next, next === null ? 'completed' : 'active', plan.id);
       }
@@ -132,23 +444,79 @@ class PlanStore {
   requestStop(id, reason, now) {
     this.db.prepare(`UPDATE plan_runs SET stop_reason=?, detail=?,
       finished_at=CASE WHEN status='queued' THEN ? ELSE finished_at END,
-      prompt=CASE WHEN status='queued' THEN '' ELSE prompt END,
       status=CASE WHEN status='queued' THEN 'cancelled' ELSE status END
       WHERE id=? AND status IN ('running','queued') AND stop_reason=''`).run(reason, reason, now, id);
   }
 
-  finish(id, status, detail, now) {
+  finish(id, status, detail, now, extras = {}) {
     const result = String(detail || '');
-    this.db.prepare(`UPDATE plan_runs SET status=?, detail=?, finished_at=?, prompt='' WHERE id=? AND status='running'`)
-      .run(status, result.length > 2000 ? result.slice(0, 1999) + '…' : result, now, id);
+    const clippedDetail = result.length > 2000 ? result.slice(0, 1999) + '…' : result;
+    const summary = typeof extras.reportSummary === 'string' && extras.reportSummary
+      ? extras.reportSummary
+      : summarizeReport(result);
+    const artifacts = Array.isArray(extras.artifacts) ? JSON.stringify(extras.artifacts) : undefined;
+    const modelRef = typeof extras.modelRef === 'string' ? extras.modelRef : undefined;
+    const runDir = typeof extras.runDir === 'string' ? extras.runDir : undefined;
+
+    return this.studio.transaction(() => {
+      const current = this.db.prepare('SELECT plan_id, artifacts, model_ref, run_dir FROM plan_runs WHERE id=? AND status=\'running\'').get(id);
+      if (!current) return null;
+      this.db.prepare(`
+        UPDATE plan_runs
+        SET status=?, detail=?, report_summary=?, finished_at=?,
+            artifacts=?, model_ref=?, run_dir=?
+        WHERE id=? AND status='running'
+      `).run(
+        status,
+        clippedDetail,
+        summary,
+        now,
+        artifacts ?? current.artifacts ?? '[]',
+        modelRef ?? current.model_ref ?? '',
+        runDir ?? current.run_dir ?? '',
+        id,
+      );
+      if (current.plan_id) {
+        if (status === 'succeeded') {
+          this.db.prepare('UPDATE plans SET consecutive_failures = 0 WHERE id = ?').run(current.plan_id);
+        } else if (status === 'failed') {
+          this.db.prepare('UPDATE plans SET consecutive_failures = consecutive_failures + 1 WHERE id = ?').run(current.plan_id);
+        }
+        const updated = this.db.prepare('SELECT consecutive_failures FROM plans WHERE id = ?').get(current.plan_id);
+        return { planId: current.plan_id, consecutiveFailures: Number(updated?.consecutive_failures || 0) };
+      }
+      return { planId: null, consecutiveFailures: 0 };
+    });
+  }
+
+  runsForRetention(planId) {
+    return this.db.prepare(`
+      SELECT id, status, queued_at AS queuedAt, finished_at AS finishedAt, run_dir AS runDir
+      FROM plan_runs
+      WHERE plan_id = ?
+      ORDER BY queued_at DESC, id DESC
+    `).all(planId);
+  }
+
+  clearPrunedRunDirs(runIds) {
+    if (!Array.isArray(runIds) || !runIds.length) return;
+    this.studio.transaction(() => {
+      const stmt = this.db.prepare("UPDATE plan_runs SET run_dir = '' WHERE id = ?");
+      for (const runId of runIds) stmt.run(runId);
+    });
   }
 
   listPlans() {
-    return this.db.prepare(`SELECT p.id,p.workspace,p.name,p.prompt,p.schedule,p.status,p.next_at AS nextAt,
+    return this.db.prepare(`
+      SELECT p.id, p.project_cwd AS projectCwd, p.workspace, p.workdir, p.output_dir AS outputDir,
+        p.read_roots AS readRoots, p.name, p.prompt, p.schedule,
+        p.misfire_policy AS misfirePolicy, p.permission_policy AS permissionPolicy, p.model_ref AS modelRef,
+        p.status, p.next_at AS nextAt, p.consecutive_failures AS consecutiveFailures, p.pause_reason AS pauseReason,
+        p.retention_count AS retentionCount, p.retention_days AS retentionDays, p.retention_max_mb AS retentionMaxMb,
         r.id AS activeRunId, r.status AS runStatus
       FROM plans p LEFT JOIN plan_runs r ON r.plan_id=p.id AND r.status IN ('queued','running')
-      ORDER BY p.next_at IS NULL,p.next_at,p.name,p.id`).all()
-      .map(row => ({ ...row, schedule: JSON.parse(row.schedule) }));
+      ORDER BY p.next_at IS NULL, p.next_at, p.name, p.id
+    `).all().map(mapPlanRow);
   }
 
   week(boundaries, now) {
@@ -160,7 +528,7 @@ class PlanStore {
     }
     const plans = this.listPlans();
     const latestRuns = this.db.prepare(`
-      SELECT plan_id AS planId, name, workspace, status, MAX(queued_at) AS at, COUNT(*) AS runs
+      SELECT plan_id AS planId, name, workspace, project_cwd AS projectCwd, status, MAX(queued_at) AS at, COUNT(*) AS runs
       FROM plan_runs WHERE trigger='scheduled' AND queued_at>=? AND queued_at<?
       GROUP BY plan_id, CASE WHEN plan_id IS NULL THEN workspace END, CASE WHEN plan_id IS NULL THEN name END`);
     // SQLite takes the ungrouped columns from the row containing MAX(queued_at).
@@ -175,7 +543,15 @@ class PlanStore {
       for (let day = 0; at !== null && at < end && day < 7; day++) {
         const midnight = boundaries[day + 1];
         if (at >= midnight) continue;
-        days[day].push({ planId: plan.id, name: plan.name, workspace: plan.workspace, at, status: 'scheduled', runs: 0 });
+        days[day].push({
+          planId: plan.id,
+          name: plan.name,
+          workspace: plan.workspace,
+          projectCwd: plan.projectCwd,
+          at,
+          status: 'scheduled',
+          runs: 0,
+        });
         if (day < 6) at = occurrence(plan.schedule, midnight - 1, { anchor: plan.nextAt });
       }
     }
@@ -191,16 +567,21 @@ class PlanStore {
       params.push(cursor.at, cursor.id);
     }
     if (planId) { clauses.push('r.plan_id=?'); params.push(planId); }
-    const rows = this.db.prepare(`SELECT r.id,r.plan_id AS planId,r.name,r.workspace,r.trigger,r.due_at AS dueAt,
-        r.queued_at AS queuedAt,r.started_at AS startedAt,r.finished_at AS finishedAt,r.status,r.detail,
-        c.public_id AS sessionId
+    const rows = this.db.prepare(`
+      SELECT r.id, r.plan_id AS planId, r.project_cwd AS projectCwd, r.workspace,
+        r.workdir, r.output_dir AS outputDir, r.name, r.prompt, r.trigger,
+        r.due_at AS dueAt, r.queued_at AS queuedAt, r.started_at AS startedAt,
+        r.finished_at AS finishedAt, r.status, r.detail, r.report_summary AS reportSummary,
+        r.config_snapshot AS configSnapshot, r.artifacts, r.model_ref AS modelRef,
+        r.run_dir AS runDir, r.legacy, c.public_id AS sessionId
       FROM plan_runs r LEFT JOIN conversations c ON c.public_id=r.session_id
       ${clauses.length ? 'WHERE ' + clauses.join(' AND ') : ''}
-      ORDER BY r.queued_at DESC,r.id DESC LIMIT 51`).all(...params);
-    const items = rows.slice(0, 50);
+      ORDER BY r.queued_at DESC, r.id DESC LIMIT 51
+    `).all(...params);
+    const items = rows.slice(0, 50).map(mapRunRow);
     const last = items.at(-1);
     return { items, cursor: rows.length > items.length ? { at: last.queuedAt, id: last.id } : null };
   }
 }
 
-module.exports = { PlanStore };
+module.exports = { MISFIRE_GRACE_MS, PlanStore };

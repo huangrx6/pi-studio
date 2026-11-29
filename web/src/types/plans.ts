@@ -6,20 +6,108 @@ export type PlanSchedule = { zone: string; endDate?: string } & (
   | { kind: 'monthly'; day: number | 'last'; time: string }
 );
 
-export type PlanInput = { id?: string; workspace: string; name: string; prompt: string; schedule: PlanSchedule };
-export type StudioPlan = PlanInput & {
-  id: string; status: 'active' | 'paused' | 'completed'; nextAt: number | null;
-  activeRunId: string | null; runStatus: 'queued' | 'running' | null;
+export type PlanMisfirePolicy = 'coalesce' | 'skip';
+
+export type PlanPermissionPolicy = {
+  mode: 'safe' | 'workspace' | 'custom' | string;
+  [key: string]: unknown;
 };
+
+export type PlanArtifact = {
+  path: string;
+  relativePath: string;
+  name: string;
+  kind: 'created' | 'modified';
+  size: number;
+  source: 'tool' | 'mtime';
+};
+
+export type PlanConfigSnapshot = {
+  projectCwd: string | null;
+  workdir: string;
+  outputDir: string;
+  readRoots: string[];
+  modelRef: string;
+  schedule: PlanSchedule | null;
+  misfirePolicy: PlanMisfirePolicy;
+  permissionPolicy: PlanPermissionPolicy;
+};
+
+export type PlanInput = {
+  id?: string;
+  workspace?: string;
+  projectCwd?: string | null;
+  workdir?: string;
+  outputDir?: string;
+  readRoots?: string[];
+  name: string;
+  prompt: string;
+  schedule: PlanSchedule;
+  misfirePolicy?: PlanMisfirePolicy;
+  permissionPolicy?: PlanPermissionPolicy;
+  modelRef?: string;
+  retentionCount?: number;
+  retentionDays?: number;
+  retentionMaxMb?: number;
+};
+
+export type StudioPlan = {
+  id: string;
+  projectCwd: string | null;
+  workspace: string;
+  workdir: string;
+  outputDir: string;
+  readRoots: string[];
+  name: string;
+  prompt: string;
+  schedule: PlanSchedule;
+  misfirePolicy: PlanMisfirePolicy;
+  permissionPolicy: PlanPermissionPolicy;
+  modelRef: string;
+  status: 'active' | 'paused' | 'completed';
+  nextAt: number | null;
+  consecutiveFailures: number;
+  pauseReason: string;
+  retentionCount: number;
+  retentionDays: number;
+  retentionMaxMb: number;
+  activeRunId: string | null;
+  runStatus: 'queued' | 'running' | null;
+};
+
 export type PlanAction = 'run' | 'pause' | 'resume' | 'delete' | 'stop';
+
 export type PlanRun = {
-  id: string; planId: string | null; name: string; workspace: string; trigger: 'manual' | 'scheduled';
-  dueAt: number; queuedAt: number; startedAt: number | null; finishedAt: number | null;
-  status: 'queued' | 'running' | 'succeeded' | 'failed' | 'cancelled'; detail: string; sessionId: string | null;
+  id: string;
+  planId: string | null;
+  projectCwd: string | null;
+  workspace: string;
+  workdir: string;
+  outputDir: string;
+  name: string;
+  prompt: string;
+  trigger: 'manual' | 'scheduled';
+  dueAt: number;
+  queuedAt: number;
+  startedAt: number | null;
+  finishedAt: number | null;
+  status: 'queued' | 'running' | 'succeeded' | 'failed' | 'cancelled';
+  detail: string;
+  reportSummary: string;
+  configSnapshot: PlanConfigSnapshot | null;
+  artifacts: PlanArtifact[];
+  modelRef: string;
+  runDir: string;
+  legacy: boolean;
+  sessionId: string | null;
 };
+
 export type PlanCursor = { at: number; id: string };
 export type PlanHistory = { items: PlanRun[]; cursor: PlanCursor | null };
 export type PlanDayEntry = Pick<PlanRun, 'planId' | 'name' | 'workspace'> & {
-  at: number; status: PlanRun['status'] | 'scheduled'; runs: number;
+  projectCwd?: string | null;
+  at: number;
+  status: PlanRun['status'] | 'scheduled';
+  runs: number;
 };
 export type PlanWeek = { plans: StudioPlan[]; days: PlanDayEntry[][] };

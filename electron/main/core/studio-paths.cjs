@@ -56,6 +56,10 @@ function worktreesDirectory(root = studioDataDirectory()) {
   return path.join(root, STUDIO_MANAGED_DATA_DIR, 'worktrees');
 }
 
+function plansDirectory(root = studioDataDirectory()) {
+  return path.join(root, STUDIO_MANAGED_DATA_DIR, 'plans');
+}
+
 function extensionStateDirectory(root = studioDataDirectory()) {
   return path.join(root, STUDIO_MANAGED_DATA_DIR, 'extension-state');
 }
@@ -146,6 +150,7 @@ module.exports = {
   logsDirectory,
   managedDataSubdirectory,
   modelCatalogsDirectory,
+  plansDirectory,
   pluginDataDirectory,
   quarantineDirectory,
   studioDataDirectory,

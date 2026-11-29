@@ -32,7 +32,7 @@ const { activeProjectIds, addDailyUsage, listUsageProjects, migrateUsageProjects
 const DATABASE_NAME = 'pi-studio.sqlite';
 const { migrateWorktreeLayouts } = require('./worktree-layout-migration.cjs');
 const { migrateInstalledPluginPanels } = require('./installed-plugin-panels.cjs');
-const SCHEMA_VERSION = 34;
+const SCHEMA_VERSION = 35;
 const USAGE_REQUEST_LEDGER_LIMIT = 8_192;
 const USAGE_REQUEST_PRUNE_BATCH = 256;
 const METRIC_REQUEST_HISTORY_LIMIT = 8;
@@ -430,8 +430,11 @@ class StudioDatabase {
       ? currentVersion
       : Number(this.db.prepare('PRAGMA user_version').get().user_version) || 0;
     if (current >= SCHEMA_VERSION) return;
-    this.transaction(() => {
-      this.db.exec(`
+    const needsTableRebuild = current > 0 && current < 35;
+    if (needsTableRebuild) this.db.exec('PRAGMA foreign_keys = OFF');
+    try {
+      this.transaction(() => {
+        this.db.exec(`
         CREATE TABLE IF NOT EXISTS settings (
           key TEXT PRIMARY KEY,
           value TEXT NOT NULL,
@@ -461,18 +464,33 @@ class StudioDatabase {
 
         CREATE TABLE IF NOT EXISTS plans (
           id TEXT PRIMARY KEY,
-          workspace TEXT NOT NULL REFERENCES workspaces(cwd) ON DELETE CASCADE,
+          project_cwd TEXT REFERENCES workspaces(cwd) ON DELETE SET NULL,
+          workspace TEXT NOT NULL DEFAULT '',
+          workdir TEXT NOT NULL DEFAULT '',
+          output_dir TEXT NOT NULL DEFAULT '',
+          read_roots TEXT NOT NULL DEFAULT '[]',
           name TEXT NOT NULL,
           prompt TEXT NOT NULL,
           schedule TEXT NOT NULL,
+          misfire_policy TEXT NOT NULL DEFAULT 'coalesce' CHECK(misfire_policy IN ('coalesce', 'skip')),
+          permission_policy TEXT NOT NULL DEFAULT '{}',
+          model_ref TEXT NOT NULL DEFAULT '',
           status TEXT NOT NULL CHECK(status IN ('active', 'paused', 'completed')),
-          next_at INTEGER
+          next_at INTEGER,
+          consecutive_failures INTEGER NOT NULL DEFAULT 0,
+          pause_reason TEXT NOT NULL DEFAULT '',
+          retention_count INTEGER NOT NULL DEFAULT 30,
+          retention_days INTEGER NOT NULL DEFAULT 90,
+          retention_max_mb INTEGER NOT NULL DEFAULT 512
         );
         CREATE INDEX IF NOT EXISTS plans_due_idx ON plans(next_at) WHERE status = 'active';
         CREATE TABLE IF NOT EXISTS plan_runs (
           id TEXT PRIMARY KEY,
           plan_id TEXT REFERENCES plans(id) ON DELETE SET NULL,
-          workspace TEXT NOT NULL REFERENCES workspaces(cwd) ON DELETE CASCADE,
+          project_cwd TEXT,
+          workspace TEXT NOT NULL DEFAULT '',
+          workdir TEXT NOT NULL DEFAULT '',
+          output_dir TEXT NOT NULL DEFAULT '',
           name TEXT NOT NULL,
           prompt TEXT NOT NULL,
           trigger TEXT NOT NULL CHECK(trigger IN ('scheduled', 'manual')),
@@ -480,12 +498,31 @@ class StudioDatabase {
           status TEXT NOT NULL CHECK(status IN ('queued', 'running', 'succeeded', 'failed', 'cancelled')),
           stop_reason TEXT NOT NULL DEFAULT '',
           detail TEXT NOT NULL DEFAULT '',
+          report_summary TEXT NOT NULL DEFAULT '',
+          config_snapshot TEXT NOT NULL DEFAULT '',
+          artifacts TEXT NOT NULL DEFAULT '[]',
+          model_ref TEXT NOT NULL DEFAULT '',
+          run_dir TEXT NOT NULL DEFAULT '',
+          legacy INTEGER NOT NULL DEFAULT 0,
           session_id TEXT
         );
         CREATE UNIQUE INDEX IF NOT EXISTS plan_runs_active_idx ON plan_runs(plan_id) WHERE status IN ('queued','running');
         CREATE INDEX IF NOT EXISTS plan_runs_queue_idx ON plan_runs(status, queued_at);
         CREATE INDEX IF NOT EXISTS plan_runs_history_idx ON plan_runs(queued_at DESC, id DESC);
         CREATE INDEX IF NOT EXISTS plan_runs_plan_history_idx ON plan_runs(plan_id, queued_at DESC, id DESC);
+        CREATE TABLE IF NOT EXISTS plan_run_actions (
+          id TEXT PRIMARY KEY,
+          run_id TEXT NOT NULL REFERENCES plan_runs(id) ON DELETE CASCADE,
+          tool_call_id TEXT NOT NULL DEFAULT '',
+          tool_name TEXT NOT NULL,
+          category TEXT NOT NULL,
+          summary TEXT NOT NULL DEFAULT '',
+          status TEXT NOT NULL CHECK(status IN ('pending', 'succeeded', 'failed', 'blocked', 'unknown')),
+          created_at INTEGER NOT NULL,
+          finished_at INTEGER,
+          detail TEXT NOT NULL DEFAULT ''
+        );
+        CREATE INDEX IF NOT EXISTS plan_run_actions_run_idx ON plan_run_actions(run_id, created_at);
 
         CREATE TABLE IF NOT EXISTS team_room_bots (
           room_id TEXT NOT NULL REFERENCES team_rooms(id) ON DELETE CASCADE,
@@ -1055,8 +1092,151 @@ class StudioDatabase {
           WHERE surface = 'center' AND owner GLOB 'worktree:*' AND json_type(layout, '$.inspector') IS NOT NULL;
         `);
       }
+      if (current < 35) {
+        const planCols = new Set(
+          this.db.prepare('PRAGMA table_info(plans)').all().map((row) => row.name),
+        );
+        if (!planCols.has('project_cwd')) {
+          const oldPlansCount = Number(this.db.prepare('SELECT COUNT(*) AS count FROM plans').get().count);
+          const oldRunsCount = Number(this.db.prepare('SELECT COUNT(*) AS count FROM plan_runs').get().count);
+          this.db.exec(`
+            CREATE TABLE plans_v35 (
+              id TEXT PRIMARY KEY,
+              project_cwd TEXT REFERENCES workspaces(cwd) ON DELETE SET NULL,
+              workspace TEXT NOT NULL DEFAULT '',
+              workdir TEXT NOT NULL DEFAULT '',
+              output_dir TEXT NOT NULL DEFAULT '',
+              read_roots TEXT NOT NULL DEFAULT '[]',
+              name TEXT NOT NULL,
+              prompt TEXT NOT NULL,
+              schedule TEXT NOT NULL,
+              misfire_policy TEXT NOT NULL DEFAULT 'coalesce' CHECK(misfire_policy IN ('coalesce', 'skip')),
+              permission_policy TEXT NOT NULL DEFAULT '{}',
+              model_ref TEXT NOT NULL DEFAULT '',
+              status TEXT NOT NULL CHECK(status IN ('active', 'paused', 'completed')),
+              next_at INTEGER,
+              consecutive_failures INTEGER NOT NULL DEFAULT 0,
+              pause_reason TEXT NOT NULL DEFAULT '',
+              retention_count INTEGER NOT NULL DEFAULT 30,
+              retention_days INTEGER NOT NULL DEFAULT 90,
+              retention_max_mb INTEGER NOT NULL DEFAULT 512
+            );
+            INSERT INTO plans_v35 (
+              id, project_cwd, workspace, workdir, output_dir, read_roots,
+              name, prompt, schedule, misfire_policy, permission_policy, model_ref,
+              status, next_at, consecutive_failures, pause_reason,
+              retention_count, retention_days, retention_max_mb
+            )
+            SELECT
+              p.id,
+              CASE WHEN EXISTS (SELECT 1 FROM workspaces w WHERE w.cwd = p.workspace) THEN p.workspace ELSE NULL END,
+              p.workspace,
+              p.workspace,
+              '',
+              '[]',
+              p.name,
+              p.prompt,
+              p.schedule,
+              'coalesce',
+              '{}',
+              '',
+              p.status,
+              p.next_at,
+              0,
+              '',
+              30,
+              90,
+              512
+            FROM plans p;
+
+            CREATE TABLE plan_runs_v35 (
+              id TEXT PRIMARY KEY,
+              plan_id TEXT REFERENCES plans(id) ON DELETE SET NULL,
+              project_cwd TEXT,
+              workspace TEXT NOT NULL DEFAULT '',
+              workdir TEXT NOT NULL DEFAULT '',
+              output_dir TEXT NOT NULL DEFAULT '',
+              name TEXT NOT NULL,
+              prompt TEXT NOT NULL,
+              trigger TEXT NOT NULL CHECK(trigger IN ('scheduled', 'manual')),
+              due_at INTEGER NOT NULL,
+              queued_at INTEGER NOT NULL,
+              started_at INTEGER,
+              finished_at INTEGER,
+              status TEXT NOT NULL CHECK(status IN ('queued', 'running', 'succeeded', 'failed', 'cancelled')),
+              stop_reason TEXT NOT NULL DEFAULT '',
+              detail TEXT NOT NULL DEFAULT '',
+              report_summary TEXT NOT NULL DEFAULT '',
+              config_snapshot TEXT NOT NULL DEFAULT '',
+              artifacts TEXT NOT NULL DEFAULT '[]',
+              model_ref TEXT NOT NULL DEFAULT '',
+              run_dir TEXT NOT NULL DEFAULT '',
+              legacy INTEGER NOT NULL DEFAULT 0,
+              session_id TEXT
+            );
+            INSERT INTO plan_runs_v35 (
+              id, plan_id, project_cwd, workspace, workdir, output_dir,
+              name, prompt, trigger, due_at, queued_at, started_at, finished_at,
+              status, stop_reason, detail, report_summary, config_snapshot,
+              artifacts, model_ref, run_dir, legacy, session_id
+            )
+            SELECT
+              r.id,
+              CASE WHEN r.plan_id IS NOT NULL AND EXISTS (SELECT 1 FROM plans_v35 p WHERE p.id = r.plan_id) THEN r.plan_id ELSE NULL END,
+              r.workspace,
+              r.workspace,
+              r.workspace,
+              '',
+              r.name,
+              r.prompt,
+              r.trigger,
+              r.due_at,
+              r.queued_at,
+              r.started_at,
+              r.finished_at,
+              r.status,
+              r.stop_reason,
+              r.detail,
+              substr(r.detail, 1, 320),
+              '',
+              '[]',
+              '',
+              '',
+              1,
+              r.session_id
+            FROM plan_runs r;
+          `);
+          const newPlansCount = Number(this.db.prepare('SELECT COUNT(*) AS count FROM plans_v35').get().count);
+          const newRunsCount = Number(this.db.prepare('SELECT COUNT(*) AS count FROM plan_runs_v35').get().count);
+          if (newPlansCount !== oldPlansCount || newRunsCount !== oldRunsCount) {
+            throw new Error(`计划表 v35 迁移行数不一致：plans ${oldPlansCount}->${newPlansCount}, plan_runs ${oldRunsCount}->${newRunsCount}`);
+          }
+          this.db.exec(`
+            DROP TABLE plan_runs;
+            DROP TABLE plans;
+            ALTER TABLE plans_v35 RENAME TO plans;
+            ALTER TABLE plan_runs_v35 RENAME TO plan_runs;
+            CREATE INDEX IF NOT EXISTS plans_due_idx ON plans(next_at) WHERE status = 'active';
+            CREATE INDEX IF NOT EXISTS plans_project_idx ON plans(project_cwd);
+            CREATE UNIQUE INDEX IF NOT EXISTS plan_runs_active_idx ON plan_runs(plan_id) WHERE status IN ('queued','running');
+            CREATE INDEX IF NOT EXISTS plan_runs_queue_idx ON plan_runs(status, queued_at);
+            CREATE INDEX IF NOT EXISTS plan_runs_history_idx ON plan_runs(queued_at DESC, id DESC);
+            CREATE INDEX IF NOT EXISTS plan_runs_plan_history_idx ON plan_runs(plan_id, queued_at DESC, id DESC);
+          `);
+        }
+        this.db.exec('CREATE INDEX IF NOT EXISTS plans_project_idx ON plans(project_cwd)');
+      }
       this.db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`);
-    });
+      });
+    } finally {
+      if (needsTableRebuild) this.db.exec('PRAGMA foreign_keys = ON');
+    }
+    if (needsTableRebuild) {
+      const fkViolations = this.db.prepare('PRAGMA foreign_key_check').all();
+      if (fkViolations.length > 0) {
+        throw new Error(`计划表 v35 迁移外键校验失败：${JSON.stringify(fkViolations.slice(0, 5))}`);
+      }
+    }
   }
 
   async migrateSecureValuesAsync() {
@@ -1571,6 +1751,15 @@ class StudioDatabase {
         INSERT OR REPLACE INTO usage_project_names(workspace, name)
         SELECT cwd, name FROM workspaces WHERE cwd = ? AND EXISTS (SELECT 1 FROM usage_daily WHERE workspace = ?)
       `).run(cwd, cwd);
+      // Removing a workspace detaches and pauses associated plans rather than cascading deletion of plans and run history.
+      this.db.prepare(`
+        UPDATE plans
+        SET project_cwd = NULL,
+            status = CASE WHEN status = 'active' THEN 'paused' ELSE status END,
+            next_at = NULL,
+            pause_reason = CASE WHEN pause_reason = '' THEN '关联的项目已移除，请重新指定工作目录后恢复' ELSE pause_reason END
+        WHERE project_cwd = ?
+      `).run(cwd);
       this.db.prepare('DELETE FROM workspaces WHERE cwd = ?').run(cwd);
     });
   }

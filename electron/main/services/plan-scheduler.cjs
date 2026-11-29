@@ -1,4 +1,9 @@
+const fs = require('node:fs');
 const { PlanStore } = require('../core/plan-store.cjs');
+const {
+  isManagedPlanPath,
+  prunePlanRunDirectories,
+} = require('../core/plan-storage.cjs');
 const { getStudioDatabase } = require('../core/studio-db.cjs');
 const { getWindow } = require('../core/state.cjs');
 
@@ -6,9 +11,20 @@ const RUN_LIMIT_MS = 60 * 60 * 1000;
 const TIMEOUT_REASON = '运行超过 60 分钟，已停止';
 const MAX_DELAY = 2 ** 31 - 1;
 
+function defaultNotifyUser({ title, body }) {
+  try {
+    const { Notification } = require('electron');
+    if (Notification && typeof Notification.isSupported === 'function' && Notification.isSupported()) {
+      new Notification({ title, body }).show();
+    }
+  } catch {
+    // Non-Electron test environment or notification unavailable.
+  }
+}
+
 class PlanScheduler {
-  constructor({ store, execute, notify = () => {}, now = Date.now, setTimer = setTimeout, clearTimer = clearTimeout }) {
-    Object.assign(this, { store, execute, notify, now, setTimer, clearTimer });
+  constructor({ store, execute, notify = () => {}, notifyUser = defaultNotifyUser, now = Date.now, setTimer = setTimeout, clearTimer = clearTimeout }) {
+    Object.assign(this, { store, execute, notify, notifyUser, now, setTimer, clearTimer });
     this.started = false;
     this.holds = 0;
     this.alarm = null;
@@ -51,17 +67,43 @@ class PlanScheduler {
   }
 
   launch(run) {
+    const workdir = run.workdir || run.workspace;
+    const storageOptions = typeof this.store.storageOptions === 'function' ? this.store.storageOptions() : undefined;
+    if (workdir && !isManagedPlanPath(workdir, storageOptions)) {
+      const stat = fs.statSync(workdir, { throwIfNoEntry: false });
+      if (!stat?.isDirectory()) {
+        const reason = '工作目录不存在，计划已自动暂停，请重新指定工作目录后恢复';
+        if (run.plan_id && typeof this.store.pauseForMissingWorkdir === 'function') {
+          this.store.pauseForMissingWorkdir(run.plan_id, reason, this.now());
+        }
+        this.store.finish(run.id, 'failed', reason, this.now());
+        this.notify();
+        this.tick();
+        return;
+      }
+    }
     const controller = new AbortController();
     if (run.stop_reason) controller.abort(new Error(run.stop_reason));
-    const active = { id: run.id, workspace: run.workspace, deadline: run.started_at + RUN_LIMIT_MS, controller };
+    const active = {
+      id: run.id,
+      planId: run.plan_id || null,
+      workspace: run.workspace,
+      projectCwd: run.project_cwd ?? null,
+      workdir,
+      deadline: run.started_at + RUN_LIMIT_MS,
+      controller,
+    };
     this.active = active;
     active.done = Promise.resolve().then(async () => {
-      let status, detail;
+      let status, detail, extras;
       try {
-        ({ status, detail } = await this.execute(run, {
+        const outcome = await this.execute(run, {
           signal: controller.signal,
           bindSession: id => this.store.bindSession(run.id, id),
-        }));
+        });
+        status = outcome.status;
+        detail = outcome.detail;
+        extras = outcome;
         if (status === 'cancelled' && controller.signal.aborted) {
           detail = controller.signal.reason.message;
           if (detail === TIMEOUT_REASON) status = 'failed';
@@ -71,7 +113,39 @@ class PlanScheduler {
         status = reason && reason !== TIMEOUT_REASON ? 'cancelled' : 'failed';
         detail = reason || error?.message || '计划执行失败';
       }
-      this.store.finish(run.id, status, detail, this.now());
+      this.store.finish(run.id, status, detail, this.now(), extras);
+      if (run.plan_id) {
+        try {
+          const plan = this.store.db.prepare(
+            'SELECT retention_count, retention_days, retention_max_mb FROM plans WHERE id = ?',
+          ).get(run.plan_id);
+          if (plan) {
+            const pruned = prunePlanRunDirectories({
+              planId: run.plan_id,
+              runs: this.store.runsForRetention(run.plan_id),
+              retentionCount: plan.retention_count,
+              retentionDays: plan.retention_days,
+              retentionMaxMb: plan.retention_max_mb,
+              now: this.now(),
+              recordMetaRunDir: extras?.runDir || '',
+              ...(storageOptions || {}),
+            });
+            if (pruned.prunedRunIds.length) this.store.clearPrunedRunDirs(pruned.prunedRunIds);
+            if (pruned.diskCapOverride?.triggered) {
+              this.notifyUser({
+                kind: 'retention_disk_cap_override',
+                planId: run.plan_id,
+                planName: run.name,
+                title: `计划「${run.name}」触发磁盘上限应急清理`,
+                body: `因运行产物目录超过 ${pruned.diskCapOverride.maxMb} MiB 上限，已按应急覆盖策略提前清理 ${pruned.diskCapOverride.prunedRunIds.length} 条较早运行目录（列表记录仍保留）。`,
+                override: pruned.diskCapOverride,
+              });
+            }
+          }
+        } catch (pruneError) {
+          console.warn('[pi-studio] 计划旧运行目录清理未完成', pruneError?.message || pruneError);
+        }
+      }
     }).then(() => {
       this.active = null;
       this.notify();
@@ -100,7 +174,7 @@ class PlanScheduler {
   async removingWorkspace(cwd, remove) {
     this.holds++;
     try {
-      if (this.active?.workspace === cwd) {
+      if (this.active && (this.active.projectCwd === cwd || this.active.workspace === cwd || this.active.workdir === cwd)) {
         this.cancel(this.active.id, '项目已移除');
         await this.active.done;
       }

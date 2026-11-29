@@ -168,7 +168,7 @@ test('one alarm serves all plans, no timer survives idle or shutdown, cancellati
   assert.equal(store.history(undefined, second).items[0].status, 'cancelled');
 });
 
-test('queued instructions are immutable, history is bounded per page, and removing a workspace clears its schedules', async t => {
+test('queued instructions are immutable, history is bounded per page, and removing a workspace detaches and pauses its schedules while keeping history', async t => {
   const { studio, store, cwd, input } = fixture(t);
   const id = store.save(input, start);
   const first = store.runNow(id, start);
@@ -197,8 +197,14 @@ test('queued instructions are immutable, history is bounded per page, and removi
     assert.equal(store.history(undefined, id).items.find(r => r.id === run).status, 'cancelled');
     studio.removeWorkspace(cwd);
   });
-  assert.deepEqual(store.listPlans(), []);
-  assert.equal(store.history().items.length, 0);
+  const detachedPlans = store.listPlans();
+  assert.equal(detachedPlans.length, 1);
+  assert.equal(detachedPlans[0].id, id);
+  assert.equal(detachedPlans[0].projectCwd, null);
+  assert.equal(detachedPlans[0].status, 'paused');
+  assert.equal(detachedPlans[0].nextAt, null);
+  assert.match(detachedPlans[0].pauseReason, /关联的项目已移除/);
+  assert.equal(store.history(undefined, id).items.length, 50);
   assert.equal(scheduler.alarm, null);
   await scheduler.stop();
 });
