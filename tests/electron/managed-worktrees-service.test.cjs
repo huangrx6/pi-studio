@@ -19,7 +19,9 @@ const {
   inspectManagedWorktree,
   listManagedWorktrees,
   reactivateManagedWorktree,
-} = require('../../electron/main/capabilities/subagents/index.cjs');
+  acquireManagedWorktree,
+  reconcileManagedWorktreesForChildren,
+} = require('../../electron/main/domains/subagents/index.cjs');
 
 installElectronSafeStorage(test);
 
@@ -64,6 +66,25 @@ test('concurrent creation respects capacity and repeated IDs reuse one tree', as
     ]);
     assert.ok(results.every((result) => result.status === 'rejected' && /待处理工作树/.test(result.reason.message)));
     assert.equal(database.listManagedWorktrees().length, 1);
+  } finally { database.close(); }
+});
+
+test('a stale completed child snapshot cannot clean a new worktree allocated to its follow-up', async () => {
+  const workspace = createRepository('stale-inspector');
+  const userDataPath = path.join(temporary, 'user-data-stale-inspector');
+  const database = createStudioDatabase(path.join(userDataPath, 'studio.sqlite'));
+  const options = { database, userDataPath };
+  const owner = { workspace, parentConversationId: '8', childConversationId: '9', limit: 1 };
+  try {
+    const first = await acquireManagedWorktree('', { ...owner, id: 'tree-one' }, options);
+    const stale = [{ key: 'conversation:9', worktreeId: first.id, status: 'completed' }];
+    await completeManagedWorktree(first.id, {}, options);
+    const next = await acquireManagedWorktree(first.id, { ...owner, id: 'tree-two' }, options);
+    await reconcileManagedWorktreesForChildren(stale, options);
+    // A poll can also read the new child context alongside the old reporter's end time.
+    await reconcileManagedWorktreesForChildren([{ ...stale[0], worktreeId: next.id, updatedAt: next.updatedAt - 1 }], options);
+    assert.equal(database.getManagedWorktree(next.id).status, 'active');
+    assert.ok(fs.existsSync(next.path));
   } finally { database.close(); }
 });
 
@@ -251,4 +272,26 @@ test('worktree cleanup never follows a replaced root into another disk', async t
   fs.symlinkSync(external, path.join(dir, 'data', 'worktrees'), 'junction');
   await assert.rejects(cleanupManagedWorktrees({ database, userDataPath: dir }), /根目录已被替换/);
   assert.equal(fs.existsSync(saved), true);
+});
+
+test('a full machine retains dirty worktrees and releases capacity only when an owner settles one', async () => {
+  const workspace = createRepository('retained-repo');
+  const other = createRepository('second-repo');
+  const userDataPath = path.join(temporary, 'user-data-retention');
+  const database = createStudioDatabase(path.join(userDataPath, 'studio.sqlite'));
+  const options = { database, userDataPath };
+  try {
+    const input = { parentConversationId: '12', name: 'retained', workspace };
+    const dirty = await createManagedWorktree({ ...input, id: 'dirty' }, options);
+    fs.writeFileSync(path.join(dirty.path, 'tracked.txt'), 'keep me\n');
+    await completeManagedWorktree(dirty.id, {}, options);
+    // Represent 31 other retained trees in the host's authoritative inventory.
+    for (let i = 1; i < 32; i++) database.insertManagedWorktree({ ...dirty, id: 'older-' + i,
+      path: path.join(userDataPath, 'older-' + i), status: 'finished' });
+    const next = { ...input, id: 'new', workspace: other };
+    await assert.rejects(createManagedWorktree(next, options), /32 个工作树/);
+    assert.equal(fs.readFileSync(path.join(dirty.path, 'tracked.txt'), 'utf8'), 'keep me\n');
+    await discardManagedWorktree(dirty.id, { force: true }, options);
+    assert.equal((await createManagedWorktree(next, options)).status, 'active');
+  } finally { database.close(); }
 });

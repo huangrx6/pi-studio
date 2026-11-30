@@ -9,7 +9,7 @@ import {
   resolveLiveFollow,
   shouldCorrectReadingPin,
   shouldReleaseFollowOnWheel,
-} from '../../web/src/features/conversation/chat-scroll.ts';
+} from '../../web/src/features/conversation/transcript/chat-scroll.ts';
 
 test('distance and follow threshold use the rendered viewport, not a 2px clamp', () => {
   const metrics = { scrollTop: 664, clientHeight: 300, scrollHeight: 1000 };

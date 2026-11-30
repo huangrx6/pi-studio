@@ -5,7 +5,7 @@ import { chromium } from 'playwright-core';
 import { installPerformanceFixture } from './fixtures/performance.mjs';
 import { serveProductionRenderer } from './fixtures/production-renderer-server.mjs';
 
-const root = new URL('../../', import.meta.url);
+const root = new URL('../..', import.meta.url);
 const output = new URL('.qa/screenshots/file-change-summary/', root);
 await mkdir(output, { recursive: true });
 const server = await serveProductionRenderer(fileURLToPath(root));

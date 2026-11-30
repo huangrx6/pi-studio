@@ -133,3 +133,154 @@
   background: var(--surface-soft);
   font-size: var(--text-description);
 }
+
+.assistant-continue-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  flex: none;
+  padding: 0 7px;
+  margin-inline-start: -4px;
+  border: 0;
+  border-radius: var(--radius-tag);
+  background: transparent;
+  color: var(--text-2);
+  font-size: var(--chat-text-detail);
+  font-weight: var(--weight-medium);
+  transition: background var(--transition-fast), color var(--transition-fast);
+}
+.assistant-continue-button:hover:not(:disabled) {
+  background: var(--surface-hover);
+  color: var(--text-1);
+}
+.assistant-continue-button:focus-visible {
+  outline: 2px solid var(--focus-color);
+  outline-offset: 2px;
+}
+.assistant-continue-button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.assistant-continue-button svg {
+  width: var(--icon-xs);
+  height: var(--icon-xs);
+  stroke-width: 1.8;
+  color: var(--text-3);
+  flex: none;
+}
+.assistant-continue-button:hover:not(:disabled) svg {
+  color: var(--text-1);
+}
+
+.assistant-superseded-attempt {
+  margin: var(--space-1) 0 var(--space-2);
+  color: var(--text-3);
+  font-size: var(--chat-text-detail);
+  line-height: var(--leading-body);
+}
+.assistant-superseded-summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 30px;
+  padding: 2px 0;
+  list-style: none;
+  color: var(--text-3);
+  cursor: pointer;
+  user-select: none;
+  transition: color var(--transition-fast);
+}
+.assistant-superseded-summary::-webkit-details-marker {
+  display: none;
+}
+.assistant-superseded-summary:hover,
+.assistant-superseded-attempt[open] > .assistant-superseded-summary {
+  color: var(--text-2);
+}
+.assistant-superseded-summary:focus-visible,
+.assistant-superseded-thinking-summary:focus-visible {
+  outline: 2px solid var(--focus-color);
+  outline-offset: 2px;
+  border-radius: var(--radius-tag);
+}
+.assistant-superseded-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+  flex: none;
+  color: var(--text-3);
+}
+.assistant-superseded-icon svg {
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+  stroke-width: 1.75;
+}
+.assistant-superseded-title {
+  font-weight: var(--weight-medium);
+}
+.assistant-superseded-chevron {
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+  flex: none;
+  color: var(--text-3);
+  transition: transform var(--transition-fast), color var(--transition-fast);
+}
+.assistant-superseded-attempt[open] > .assistant-superseded-summary .assistant-superseded-chevron,
+.assistant-superseded-thinking[open] > .assistant-superseded-thinking-summary .assistant-superseded-chevron {
+  transform: rotate(90deg);
+}
+.assistant-superseded-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: var(--space-1) 0 var(--space-2) 6px;
+  padding: 4px 0 4px var(--space-4);
+  border-left: 1px solid var(--divider);
+}
+.assistant-superseded-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.assistant-superseded-meta {
+  color: var(--faint);
+  font-size: var(--text-label);
+}
+.assistant-superseded-text {
+  color: var(--text-2);
+  font-size: var(--chat-text-detail);
+}
+.assistant-superseded-thinking {
+  margin-top: 2px;
+}
+.assistant-superseded-thinking-summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 24px;
+  list-style: none;
+  color: var(--text-3);
+  font-size: var(--text-caption);
+  cursor: pointer;
+  user-select: none;
+  transition: color var(--transition-fast);
+}
+.assistant-superseded-thinking-summary::-webkit-details-marker {
+  display: none;
+}
+.assistant-superseded-thinking-summary:hover,
+.assistant-superseded-thinking[open] > .assistant-superseded-thinking-summary {
+  color: var(--text-2);
+}
+.assistant-superseded-thinking-body {
+  margin: 4px 0 2px 4px;
+  padding: 2px 0 2px 12px;
+  border-left: 1px solid var(--divider);
+  color: var(--text-2);
+  font-size: var(--chat-text-detail);
+  max-height: 200px;
+  overflow: auto;
+}

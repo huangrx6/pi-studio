@@ -51,3 +51,44 @@ test('the Studio radius preset is persisted for native surfaces and menu-bar UI'
     round: 0,
   });
 });
+
+test('Dock follows appearance changes and lets a native icon catalog take over on macOS 26+', t => {
+  const { EventEmitter } = require('node:events');
+  const Module = require('node:module');
+  const nativeTheme = new EventEmitter();
+  nativeTheme.shouldUseDarkColors = false;
+  const received = [];
+  const app = { isPackaged: false, dock: { setIcon: file => received.push(path.basename(file)) } };
+  const modulePath = require.resolve('../../electron/main/services/window/index.cjs');
+  const originalLoad = Module._load;
+  const stub = t.mock.method(Module, '_load', function(request, parent, isMain) {
+    if (request === 'electron' && parent?.filename === modulePath) return { app, nativeTheme };
+    return originalLoad.call(this, request, parent, isMain);
+  });
+  const { watchSystemTheme } = require(modulePath);
+  stub.mock.restore();
+
+  function switchThemes() {
+    nativeTheme.removeAllListeners('updated');
+    nativeTheme.shouldUseDarkColors = false;
+    received.length = 0;
+    watchSystemTheme();
+    nativeTheme.emit('updated');
+    nativeTheme.shouldUseDarkColors = true;
+    nativeTheme.emit('updated');
+    return [...received];
+  }
+  const fallback = ['icon-light.png', 'icon.png'];
+  assert.deepEqual(switchThemes(), fallback);
+  app.isPackaged = true;
+  process.resourcesPath = temporary;
+  process.getSystemVersion = () => '26.0';
+  t.after(() => { delete process.resourcesPath; delete process.getSystemVersion; });
+  assert.deepEqual(switchThemes(), fallback);
+  fs.writeFileSync(path.join(temporary, 'Assets.car'), '');
+  assert.deepEqual(switchThemes(), []);
+  process.getSystemVersion = () => '15.7';
+  assert.deepEqual(switchThemes(), fallback);
+  app.dock = undefined;
+  assert.deepEqual(switchThemes(), []);
+});

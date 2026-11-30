@@ -4,8 +4,8 @@ import {
   composerDraftMatches,
   retainedComposerRequestId,
   snapshotComposerDraft,
-} from '../../web/src/features/conversation/composer-preparation.ts';
-import { moveComposerDraft, readComposerDraft, saveComposerDraft } from '../../web/src/features/conversation/composer-drafts.ts';
+} from '../../web/src/features/conversation/composer/composer-preparation.ts';
+import { moveComposerDraft, readComposerDraft, saveComposerDraft } from '../../web/src/features/conversation/composer/composer-drafts.ts';
 
 const file = id => ({ id, kind: 'file', name: `${id}.txt`, mime: 'text/plain', bytes: 2, path: `/fixture/${id}` });
 

@@ -1,11 +1,11 @@
-import { Accordion } from '../../shared/Accordion';
+import { Accordion } from '../../shared/ui/Accordion';
 import { useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import type { SettingsSnapshot } from '../../types/global.d';
 import type { CommittedProjection } from '../../types/mutation-types';
-import { errorText } from '../../shared/error-text';
-import { DetailDialog } from '../../shared/DetailDialog';
-import { SettingsToast, useSettingsToast } from '../../shared/SettingsToast';
+import { errorText } from '../../shared/lib/error-text';
+import { DetailDialog } from '../../shared/ui/DetailDialog';
+import { SettingsToast, useSettingsToast } from '../../shared/settings/SettingsToast';
 import { mcpConnectionStatus } from './mcp-status';
 import './styles/mcp-detail.css';
 

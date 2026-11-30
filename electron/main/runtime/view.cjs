@@ -112,6 +112,7 @@ function diffLive(previous, next) {
 
   const previousRun = previous.run;
   const nextRun = next.run;
+  const failure = !sameJson(previous.runFailure, next.runFailure) ? next.runFailure : undefined;
 
   // A queued follow-up can replace one run with another in a single commit.
   // The first input survives tool rounds and Goal handovers within the same run.
@@ -123,7 +124,7 @@ function diffLive(previous, next) {
     changes.push({ type: 'run.started', payload: { inputs: nextRun.inputs || [] } });
   }
 
-  if (previousRun && !nextRun) {
+  if (previousRun && !nextRun && !failure) {
     changes.push({ type: 'run.completed', payload: { inputs: previousRun.inputs || [] } });
   }
 
@@ -215,8 +216,7 @@ function diffLive(previous, next) {
 
   // 运行级失败：1.5.0 用 `pi.live.runFailure` 取代了 1.4 的 `task_failed`
   // 事件。`reason` 是新契约的核心信息，保留给渲染层做文案。
-  if (next.runFailure && !sameJson(previous.runFailure, next.runFailure)) {
-    const failure = next.runFailure;
+  if (failure) {
     changes.push({
       type: 'run.failed',
       payload: {

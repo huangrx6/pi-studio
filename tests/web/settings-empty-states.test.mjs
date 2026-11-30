@@ -24,7 +24,9 @@ function compile(path, stubs) {
       if (id.endsWith('.css')) return {};
       if (id.endsWith('.webp')) return id;
       if (id.endsWith('/Accordion')) return { Accordion };
-      if (id.endsWith('/SettingsSpotlight')) return compile('../shared/SettingsSpotlight.tsx', {});
+      if (id.endsWith('/SettingsSpotlight')) return compile('../shared/settings/SettingsSpotlight.tsx', {});
+      if (id.endsWith('/SettingsEmptyState')) return compile('../shared/settings/SettingsEmptyState.tsx', {});
+      if (id.endsWith('/SettingsEmptyVisuals')) return compile('../shared/settings/SettingsEmptyVisuals.tsx', {});
       if (id in stubs) return stubs[id];
       return require(id);
     },
@@ -45,13 +47,13 @@ test('archive with no sessions hides a useless search and count, leaving one exp
   const { ArchivedConversationsSettings } = compile('archives/ArchivedConversationsSettings.tsx', {
     react: SafeReact,
     'lucide-react': require('lucide-react'),
-    '../../shared/Select': { Select: () => null },
-    '../../shared/ActionMenu': { ActionMenu: () => null },
-    '../../shared/LoadingState': { LoadingIndicator: () => null },
-    '../../shared/SettingsPageHeader': { SettingsPageHeader: Header },
-    '../../shared/SettingsToast': { useSettingsToast: () => () => {} },
-    '../../shared/error-text': { errorText: error => String(error) },
-    '../../shared/keyboard-navigation': { isComposingKey: () => false },
+    '../../shared/ui/Select': { Select: () => null },
+    '../../shared/ui/ActionMenu': { ActionMenu: () => null },
+    '../../shared/ui/LoadingState': { LoadingIndicator: () => null },
+    '../../shared/settings/SettingsPageHeader': { SettingsPageHeader: Header },
+    '../../shared/settings/SettingsToast': { useSettingsToast: () => () => {} },
+    '../../shared/lib/error-text': { errorText: error => String(error) },
+    '../../shared/lib/keyboard-navigation': { isComposingKey: () => false },
     './archive-filter': require('../../web/src/features/archives/archive-filter.ts'),
   });
   const empty = renderToStaticMarkup(React.createElement(ArchivedConversationsSettings, {
@@ -74,9 +76,9 @@ test('installed skills render one empty state and only populated groups', () => 
   const { InstalledSkills } = compile('skills/InstalledSkills.tsx', {
     react: React,
     'lucide-react': require('lucide-react'),
-    '../../shared/DetailDialog': { DetailDialog: () => null },
-    '../../shared/StatusGlyph': { StatusGlyph: () => null },
-    '../../shared/plugin-ownership.ts': {
+    '../../shared/ui/DetailDialog': { DetailDialog: () => null },
+    '../../shared/ui/StatusGlyph': { StatusGlyph: () => null },
+    '../../shared/lib/plugin-ownership.ts': {
       isPluginOwnedResource: (skill) => skill?.origin === 'plugin' && Boolean(skill?.ownerPluginId),
       pluginOwnershipBadge: (skill) => (
         skill?.origin === 'plugin' && skill?.ownerPluginId
@@ -137,10 +139,10 @@ test('MCP zero state relies on the primary add action without a redundant zero c
   const { McpSettings } = compile('mcp/McpSettings.tsx', {
     react: React,
     'lucide-react': { ChevronRight: () => null, Pencil: () => null, Plug: () => null, Plus: () => null, Trash2: () => null },
-    '../../shared/StatusGlyph': { StatusGlyph: () => null },
+    '../../shared/ui/StatusGlyph': { StatusGlyph: () => null },
 
-    '../../shared/InfoHint': { InfoHint: ({ label }) => React.createElement('span', null, label) },
-    '../../shared/SettingsPageHeader': { SettingsPageHeader: Header },
+    '../../shared/ui/InfoHint': { InfoHint: ({ label }) => React.createElement('span', null, label) },
+    '../../shared/settings/SettingsPageHeader': { SettingsPageHeader: Header },
     './mcp-ownership': require('../../web/src/features/mcp/mcp-ownership.ts'),
     './mcp-status': { mcpConnectionStatus: () => ({ label: '未连接', state: 'disabled' }) },
   });
@@ -165,13 +167,13 @@ test('zero usage hides empty charts and zero-value workbench behind one first-ru
   };
   const resource = { value: snapshot, pending: false, error: null };
   const { UsageSettings } = compile('usage/UsageSettings.tsx', {
-    '../../shared/LoadingState': compile('../shared/LoadingState.tsx', {}),
+    '../../shared/ui/LoadingState': compile('../shared/ui/LoadingState.tsx', {}),
     react: React,
     'lucide-react': EmptyIcons,
-    '../../shared/DatePicker': { DatePicker: () => null },
-    '../../shared/Select': { Select: () => null },
-    '../../shared/InfoHint': { InfoHint: ({ label }) => React.createElement('span', null, label) },
-    '../../shared/SettingsPageHeader': { SettingsPageHeader: Header },
+    '../../shared/ui/DatePicker': { DatePicker: () => null },
+    '../../shared/ui/Select': { Select: () => null },
+    '../../shared/ui/InfoHint': { InfoHint: ({ label }) => React.createElement('span', null, label) },
+    '../../shared/settings/SettingsPageHeader': { SettingsPageHeader: Header },
     './UsageSparkline': { UsageSparkline: () => null },
     './usage-presentation': {
       ALL_MODELS: 'all', dayFromToday: () => '2026-11-06', dayKey: () => '2026-11-06',

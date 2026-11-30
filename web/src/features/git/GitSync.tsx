@@ -1,7 +1,7 @@
 import { useEffect, useId, useState } from 'react';
 import { ArrowDown, ArrowDownToLine, ArrowLeftRight, ArrowUp, ChevronRight, Cloud, CloudOff, Settings2 } from 'lucide-react';
 import { BranchIcon } from './git-icons';
-import { Select } from '../../shared/Select';
+import { Select } from '../../shared/ui/Select';
 import type { GitAction, GitRemoteInfo, GitState, GitSyncKind } from '../../types/git-types';
 import { GitRemoteEditor } from './GitRemoteEditor';
 import { GitSyncReview } from './GitSyncReview';

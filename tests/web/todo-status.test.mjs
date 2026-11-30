@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { historyTaskStatus, matchesTaskFilter } from '../../web/src/features/conversation/todo-status.ts';
+import { historyTaskStatus, matchesTaskFilter } from '../../web/src/features/conversation/tasks/todo-status.ts';
 
 test('task history distinguishes the owner ending from task completion and explicit closure', () => {
   const tasks = [

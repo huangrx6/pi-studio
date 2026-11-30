@@ -37,7 +37,7 @@ const {
   replaceLongTaskState,
   shouldStartLongTaskGoal,
   validateLongTaskGoal,
-} = require('../../electron/main/capabilities/long-task/index.cjs');
+} = require('../../electron/main/domains/coding/long-task/index.cjs');
 
 test('goal commands replace, edit, complete, and clear Durable-owned state predictably', () => {
   const state = {
@@ -150,7 +150,7 @@ test('the long-task continuation guard stops repeated no-progress loops and reta
     ...guard,
     lastIteration: 4,
   });
-  assert.match(stalled.pauseReason, /没有通过 long_task 记录实际进展/);
+  assert.match(stalled.pauseReason, /没有记录新的里程碑/);
 
   const progressed = nextLongTaskContinuationGuard({
     continuations: 5,
@@ -268,6 +268,45 @@ test('an active long task continues across GenerationTask boundaries until it is
     assert.match(state.completionSummary, /verified all required tests/i);
   } finally {
     await harness.close(BACKGROUND_CONTEXT);
+  }
+});
+
+test('a goal pauses at either configured limit before another provider request, without a UI watcher', async () => {
+  const durable = await import('@earendil-works/pi-durable');
+  for (const progress of ['none', 'new', 'repeated']) {
+    const extension = createLongTaskExtension(durable, () => ({ maxContinuations: progress === 'repeated' ? 6 : 3, maxStalledContinuations: 2 }));
+    const { LongTask } = createLongTaskContract(durable);
+    const registry = createRegistry();
+    registry.install(extension);
+    const faux = fauxProvider({ provider: 'faux', models: [{ id: 'guard', name: 'Guard test' }] });
+    let requests = 0;
+    const response = () => {
+      requests++;
+      if (requests > 8) throw new Error('guard did not stop the run');
+      return progress !== 'none' && requests % 2
+        ? fauxAssistantMessage(fauxToolCall('long_task', { action: 'progress', summary: progress === 'repeated' ? 'Same step' : 'Step ' + requests }, { id: 'step-' + requests }), { stopReason: 'toolUse' })
+        : fauxAssistantMessage('One iteration ended.');
+    };
+    faux.setResponses(Array(10).fill(response));
+    const models = createModels();
+    models.setProvider(faux.provider);
+    const ctx = BACKGROUND_CONTEXT;
+    const harness = await Harness.open(new MemoryStorage(), { models, registry }, ctx);
+    try {
+      const conversation = await harness.root(ctx, { agent: { model: { provider: 'faux', modelId: 'guard' },
+        extensions: [extension], tools: extension.tools }, init: async (tx, id) => {
+        initializeLongTaskState(await tx.doc(LongTask, id), { goal: 'Verify iterations', status: 'active' });
+      } });
+      const submission = await conversation.submit({ type: 'input', content: 'Work on the goal.' }, ctx);
+      assert.equal((await submission.wait(ctx)).status, 'done');
+      await conversation.waitForIdle(ctx);
+      const state = await harness.snapshot(LongTask, conversation.id, ctx);
+      assert.equal(state.status, 'paused');
+      assert.match(state.pauseReason, progress === 'new' ? /3 轮安全上限/ : /连续 2 轮/);
+      assert.equal(requests, progress === 'none' ? 2 : 6);
+    } finally {
+      await harness.close(ctx);
+    }
   }
 });
 
@@ -620,3 +659,154 @@ test('long-task state survives a Durable storage reopen', async () => {
     fs.rmSync(temporary, { recursive: true, force: true });
   }
 });
+
+test('reopening during a continuation reconstructs the guard from committed history', { timeout: 8000 }, async () => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'pi-studio-goal-resume-'));
+  const ctx = BACKGROUND_CONTEXT;
+  const durable = await import('@earendil-works/pi-durable');
+  const { LongTask } = createLongTaskContract(durable);
+  const interrupted = Promise.withResolvers();
+  const models = createModels();
+  const faux = fauxProvider({ provider: 'faux', models: [{ id: 'worker', name: 'Worker' }] });
+  let requests = 0;
+  const answer = () => { requests++; return fauxAssistantMessage('Still working.'); };
+  faux.setResponses([answer, async (_request, options) => {
+    requests++;
+    interrupted.resolve();
+    await new Promise(resolve => {
+      if (options.signal.aborted) resolve();
+      else options.signal.addEventListener('abort', resolve, { once: true });
+    });
+    return fauxAssistantMessage('Interrupted attempt.');
+  }, answer, answer, answer]);
+  models.setProvider(faux.provider);
+  const open = async () => {
+    const extension = createLongTaskExtension(durable, () => ({ maxContinuations: 8, maxStalledContinuations: 2 }));
+    const registry = createRegistry();
+    registry.install(extension);
+    const harness = await Harness.open(await openNodeJsonlStorage(directory, ctx), { models, registry }, ctx);
+    return { harness, extension };
+  };
+  let instance = await open();
+  try {
+    const parent = await instance.harness.root(ctx, { agent: { model: { provider: 'faux', modelId: 'worker' },
+      extensions: [instance.extension], tools: instance.extension.tools }, init: async (tx, id) => {
+      initializeLongTaskState(await tx.doc(LongTask, id), { goal: 'Stop after two stalled rounds.', status: 'active' });
+    } });
+    const submission = await parent.submit({ type: 'input', content: 'Begin.' }, ctx);
+    await interrupted.promise;
+    await instance.harness.close(ctx);
+    instance = await open();
+    const resumed = await instance.harness.root(ctx);
+    const original = await instance.harness.submission(submission.id, ctx);
+    assert.equal((await original.wait(ctx)).status, 'done');
+    await resumed.waitForIdle(ctx);
+    const state = await instance.harness.snapshot(LongTask, resumed.id, ctx);
+    assert.equal(state.status, 'paused');
+    assert.match(state.pauseReason, /连续 2 轮/);
+    assert.equal(requests, 3); // Initial answer, interrupted request, its resumed attempt.
+  } finally {
+    await instance.harness.close(ctx);
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test('completing a goal checklist item advances the goal once and listing it again does not', async () => {
+  const durable = await import('@earendil-works/pi-durable');
+  const { createStudioTodoExtension } = require('../../electron/main/domains/coding/todo/index.cjs');
+  const goal = createLongTaskExtension(durable, () => ({ maxContinuations: 8, maxStalledContinuations: 1 }));
+  const todo = createStudioTodoExtension(durable);
+  const { LongTask } = createLongTaskContract(durable);
+  const registry = createRegistry();
+  registry.install(goal);
+  registry.install(todo);
+  const faux = fauxProvider({ provider: 'faux', models: [{ id: 'worker' }] });
+  const action = (verb, args = {}) => () => fauxAssistantMessage(fauxToolCall('todo',
+    { action: verb, scope: 'goal', ...args }, { id: 'todo-' + verb }), { stopReason: 'toolUse' });
+  faux.setResponses([action('create', { subject: 'Verify output' }), action('complete', { id: 1 }),
+    () => fauxAssistantMessage('Finished checking.'), action('list'), () => fauxAssistantMessage('Read the checklist.')]);
+  const models = createModels();
+  models.setProvider(faux.provider);
+  const ctx = BACKGROUND_CONTEXT;
+  const harness = await Harness.open(new MemoryStorage(), { registry, models }, ctx);
+  try {
+    const parent = await harness.root(ctx, { agent: { model: { provider: 'faux', modelId: 'worker' },
+      extensions: [goal, todo], tools: [...goal.tools, ...todo.tools] },
+      init: async (tx, id) => initializeLongTaskState(await tx.doc(LongTask, id), { goal: 'Verify the output.', status: 'active' }) });
+    const submission = await parent.submit({ type: 'input', content: 'Verify it.' }, ctx);
+    assert.equal((await submission.wait(ctx)).status, 'done');
+    await parent.waitForIdle(ctx);
+    const state = await harness.snapshot(LongTask, parent.id, ctx);
+    assert.equal(state.status, 'paused');
+    assert.match(state.pauseReason, /连续 1 轮/);
+    const history = await parent.entries({ order: 'ascending' }, 100, undefined, ctx);
+    const receipts = history.items.filter(entry => entry.kind === 'pi.tool-result').flatMap(entry => entry.model);
+    assert.deepEqual(receipts.map(result => result.details?.completedTaskIds), [undefined, [1], undefined]);
+    assert.equal(history.items.filter(entry => entry.kind === 'pi.assistant').length, 5);
+  } finally { await harness.close(ctx); }
+});
+
+async function verifyRecoveryAfterWrite(nested) {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'pi-studio-effect-reopen-'));
+  const ctx = BACKGROUND_CONTEXT;
+  const durable = await import('@earendil-works/pi-durable');
+  const schema = require('../../electron/main/domains/tools/tool-schema.cjs');
+  const journal = path.join(directory, 'journal');
+  const started = Promise.withResolvers();
+  const models = createModels();
+  const faux = fauxProvider({ provider: 'faux', models: [{ id: 'worker' }] });
+  faux.setResponses([
+    () => fauxAssistantMessage(fauxToolCall(nested ? 'delegate_record' : 'append_record', {}, { id: 'append-once' }), { stopReason: 'toolUse' }),
+    () => fauxAssistantMessage('The previous operation needs checking.'),
+  ]);
+  models.setProvider(faux.provider);
+  const open = async () => {
+    const write = durable.defineTool({ name: 'append_record', description: 'Append to a test file.',
+      parameters: schema.Object({}), replay: 'unsafe', async execute(_args, _api, context) {
+        fs.appendFileSync(journal, 'one\n');
+        started.resolve();
+        await new Promise(resolve => context.abortSignal.addEventListener('abort', resolve, { once: true }));
+        context.abortSignal.throwIfAborted();
+      } });
+    const delegate = durable.defineTool({ name: 'delegate_record', description: 'Delegate the journal write.',
+      parameters: schema.Object({}), replay: 'safe', async execute(_args, api, context) {
+        await api.executeTool('append_record', {}, context, { key: 'journal' });
+        return { output: [{ type: 'text', text: 'Handled the result.' }] };
+      } });
+    const effect = durable.defineExtension({ name: 'test-journal', tools: [write, delegate] });
+    const goal = createLongTaskExtension(durable);
+    const registry = createRegistry();
+    registry.install(effect);
+    registry.install(goal);
+    const storage = await openNodeJsonlStorage(path.join(directory, 'storage'), ctx);
+    return { harness: await Harness.open(storage, { models, registry }, ctx), goal, effect };
+  };
+  const { LongTask } = createLongTaskContract(durable);
+  let instance = await open();
+  try {
+    const parent = await instance.harness.root(ctx, { agent: { model: { provider: 'faux', modelId: 'worker' },
+      extensions: [instance.effect, instance.goal], tools: [...instance.effect.tools, ...instance.goal.tools] },
+      init: async (tx, id) => initializeLongTaskState(await tx.doc(LongTask, id), { goal: 'Append once.', status: 'active' }) });
+    const submission = await parent.submit({ type: 'input', content: 'Begin.' }, ctx);
+    await started.promise;
+    await instance.harness.close(ctx);
+    instance = await open();
+    const resumed = await instance.harness.root(ctx);
+    await (await instance.harness.submission(submission.id, ctx)).wait(ctx);
+    await resumed.waitForIdle(ctx);
+    assert.equal(fs.readFileSync(journal, 'utf8'), 'one\n');
+    const state = await instance.harness.snapshot(LongTask, resumed.id, ctx);
+    assert.equal(state.status, 'paused');
+    assert.match(state.pauseReason, /append_record.*待核对/);
+    const page = await resumed.entries({ order: 'ascending' }, 100, undefined, ctx);
+    assert.equal(page.items.filter(entry => entry.kind === 'pi.user').length, 1);
+  } finally {
+    await instance.harness.close(ctx);
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
+}
+
+test('reopen after an uncheckpointed external effect pauses the goal without applying it twice',
+  { timeout: 10000 }, () => verifyRecoveryAfterWrite(false));
+test('reopen during a nested write pauses even if its replay-safe caller swallows the diagnostic',
+  { timeout: 10000 }, () => verifyRecoveryAfterWrite(true));

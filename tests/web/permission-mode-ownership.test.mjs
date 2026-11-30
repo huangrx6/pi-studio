@@ -4,7 +4,7 @@ import vm from 'node:vm';
 import test from 'node:test';
 import ts from 'typescript';
 
-const source = fs.readFileSync(new URL('../../web/src/shell/usePermissionControl.ts', import.meta.url), 'utf8');
+const source = fs.readFileSync(new URL('../../web/src/shell/hooks/usePermissionControl.ts', import.meta.url), 'utf8');
 const tree = ts.createSourceFile('usePermissionControl.ts', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
 const wanted = new Set([
   'acceptPermissionState',

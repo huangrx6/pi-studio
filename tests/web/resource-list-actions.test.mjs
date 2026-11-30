@@ -5,7 +5,7 @@ import test from 'node:test';
 import ts from 'typescript';
 
 // Execute the actual App closures; only React state/refs and IPC are supplied by the harness.
-const source = fs.readFileSync(new URL('../../web/src/shell/useAppSettings.ts', import.meta.url), 'utf8');
+const source = fs.readFileSync(new URL('../../web/src/shell/hooks/useAppSettings.ts', import.meta.url), 'utf8');
 const tree = ts.createSourceFile('useAppSettings.ts', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
 const names = new Set(['toggleProvider', 'deleteProvider', 'deleteCustomModel', 'importProviderModels', 'toggleMcp', 'deleteMcp', 'setEnabled', 'invalidateProviderCatalog', 'runResourceWrite', 'invalidateResourceReads', 'invalidateModelRefresh', 'invalidateMcpRefresh', 'modelProjectionOwner', 'acceptModelResources', 'acceptMcpResources', 'refreshSavedModelConfiguration', 'refreshSavedMcpConfiguration', 'runEditorWrite', 'editorOwner', 'finishEditorRefresh', 'writeModelSelection', 'saveDefaultSelection', 'selectDefaultModel', 'selectDefaultThinking']);
 const functions = [];

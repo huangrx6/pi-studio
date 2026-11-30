@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { mergeComposerAttachments, planComposerPaste, recoverComposerPaste } from '../../web/src/features/conversation/composer-paste.ts';
-import { readComposerDraft, saveComposerDraft } from '../../web/src/features/conversation/composer-drafts.ts';
+import { mergeComposerAttachments, planComposerPaste, recoverComposerPaste } from '../../web/src/features/conversation/composer/composer-paste.ts';
+import { readComposerDraft, saveComposerDraft } from '../../web/src/features/conversation/composer/composer-drafts.ts';
 
 const attachment = id => ({ id, kind: 'file', name: `${id}.txt`, mime: 'text/plain', bytes: 1, path: `/fixture/${id}.txt` });
 

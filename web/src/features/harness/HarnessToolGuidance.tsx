@@ -1,7 +1,7 @@
 import { useId, useMemo, useRef, useState, type RefObject } from 'react';
 import { ChevronDown, ChevronRight, ChevronUp, Plus, Search, Terminal, Trash2, X } from 'lucide-react';
-import { Accordion } from '../../shared/Accordion';
-import { isComposingKey, menuFocusIndex } from '../../shared/keyboard-navigation';
+import { Accordion } from '../../shared/ui/Accordion';
+import { isComposingKey, menuFocusIndex } from '../../shared/lib/keyboard-navigation';
 import { toolGuidanceNameError, type GuidanceRow } from './harness-state';
 import './styles/harness-tool-guidance.css';
 

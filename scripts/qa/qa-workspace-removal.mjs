@@ -5,7 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { launchTestDesktop } from './fixtures/isolated-desktop.mjs';
 
-const output = fileURLToPath(new URL('../../.qa/workspace-removal/', import.meta.url));
+const output = fileURLToPath(new URL('../../.qa/workspace-removal', import.meta.url));
 await mkdir(output, { recursive: true });
 const profile = await mkdtemp(path.join(output, 'profile-'));
 const target = path.join(profile, 'remove-me');
@@ -38,7 +38,7 @@ try {
   await app.evaluate(({ ipcMain }, root) => {
     const require = process.getBuiltinModule('module').createRequire(`${root}/package.json`);
     const { listWorkspaces } = require(`${root}/electron/main/runtime/conversations.cjs`);
-    const { DEFAULT_CWD, modelInfo } = require(`${root}/electron/main/services/models.cjs`);
+    const { DEFAULT_CWD, modelInfo } = require(`${root}/electron/main/domains/models/models.cjs`);
     const refresh = new Promise((resolve) => { globalThis.releaseWorkspaceQaRead = resolve; });
     ipcMain.removeHandler('pi:state');
     ipcMain.handle('pi:state', async (_event, cwd) => {

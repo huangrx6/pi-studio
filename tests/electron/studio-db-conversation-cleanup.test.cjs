@@ -349,3 +349,44 @@ test('workspace removal clears only project extensions bound to that workspace',
     fs.rmSync(directory, { recursive: true, force: true });
   }
 });
+
+test('deleting a conversation prunes stale references from session_layouts while keeping unrelated tabs', () => {
+  const { database, directory } = fixture();
+  const workspace = database.getConversation('parent-public').workspace;
+  const worktreeOwner = `worktree:${JSON.stringify([workspace, 'directory', ''])}`;
+  try {
+    database.setSessionLayout('conversation:parent-public', 'tools', { active: 't1', tabs: [{ id: 't1', kind: 'terminal' }] });
+    database.setSessionLayout('studio', 'navigation', { section: 'conversations', sessionId: 'parent-public' });
+    database.setSessionLayout(worktreeOwner, 'center', {
+      tabs: [
+        { kind: 'conversation', id: 'conversation:parent-public', sessionId: 'parent-public', title: 'Parent' },
+        { kind: 'diff', id: 'diff:parent', sessionId: 'parent-public', turnAt: 10, path: 'a.ts', title: 'a.ts' },
+        { kind: 'file', id: 'file:ws', cwd: workspace, path: path.join(workspace, 'b.ts'), source: 'workspace', sessionId: 'parent-public', title: 'b.ts' },
+        { kind: 'conversation', id: 'conversation:unrelated-public', sessionId: 'unrelated-public', title: 'Unrelated' },
+      ],
+      active: 'diff:parent',
+      right: {
+        tabs: [
+          { kind: 'file', id: 'att:parent', cwd: workspace, path: '/tmp/att.txt', source: 'attachment', sessionId: 'parent-public', title: 'att.txt' },
+        ],
+        active: 'att:parent',
+      },
+      lastConversationId: 'parent-public',
+    });
+
+    database.deleteConversationTrees([10]);
+
+    assert.equal(database.getSessionLayout('conversation:parent-public', 'tools'), null);
+    const nav = database.getSessionLayout('studio', 'navigation');
+    assert.equal(nav.sessionId, undefined);
+    const rawCenterRow = database.db.prepare("SELECT layout FROM session_layouts WHERE owner = ? AND surface = 'center'").get(worktreeOwner);
+    const persistedCenter = JSON.parse(rawCenterRow.layout);
+    assert.deepEqual(persistedCenter.tabs.map((tab) => tab.id), ['file:ws', 'conversation:unrelated-public']);
+    assert.equal(persistedCenter.active, 'file:ws');
+    assert.equal(persistedCenter.right, undefined);
+    assert.equal(persistedCenter.lastConversationId, 'unrelated-public');
+  } finally {
+    database.close();
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
+});

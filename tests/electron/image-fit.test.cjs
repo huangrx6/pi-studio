@@ -7,7 +7,7 @@ const {
   fitMessages,
   imageSize,
   inspectImage,
-} = require('../../electron/main/capabilities/image-fit/fit.cjs');
+} = require('../../electron/main/domains/coding/image-fit/fit.cjs');
 
 /** 只带签名与 IHDR 的 PNG 头，够图片尺寸解析用。 */
 function pngOf(width, height) {
@@ -148,7 +148,7 @@ test('长图可以被拆成多段发送，顺序和数量都保留', () => {
   assert.equal(result.applied[0].slices, 3);
 });
 
-test('编码器只要有一段不合格，就整组放弃', () => {
+test('编码器返回不完整结果时省略超限图片，不再让每次请求都硬失败', () => {
   const messages = [userMessage([{ type: 'image', mimeType: 'image/png', data: pngOf(1976, 10663) }])];
   const result = fitMessages(messages, {
     codec: {
@@ -159,8 +159,11 @@ test('编码器只要有一段不合格，就整组放弃', () => {
     },
   });
 
-  assert.equal(result.changed, false);
-  assert.equal(result.messages, messages);
+  // 单边超过视觉接口上限的图发出去一定被拒：宁可省略并说明，也不把原图放回去。
+  assert.equal(result.changed, true);
+  assert.equal(result.applied[0].reason, 'too-long');
+  assert.equal(result.messages[0].content[0].type, 'text');
+  assert.match(result.messages[0].content[0].text, /超过模型视觉接口/);
 });
 
 test('不支持的格式转码失败时省略图片并留下说明，避免会话被卡死', () => {
@@ -183,14 +186,15 @@ test('改后缀的“图片”转码失败时同样省略，不再让请求硬�
   assert.match(result.messages[0].content[1].text, /数据无法识别/);
 });
 
-test('编码器抛错时保持原样，不计为改动', () => {
+test('编码器抛错时超限图片同样省略，避免中毒的会话无法再发消息', () => {
   const messages = [userMessage([{ type: 'image', mimeType: 'image/png', data: pngOf(1976, 10663) }])];
   const result = fitMessages(messages, {
     codec: { refit: () => { throw new Error('decode failed'); } },
   });
 
-  assert.equal(result.changed, false);
-  assert.equal(result.messages, messages);
+  assert.equal(result.changed, true);
+  assert.equal(result.applied[0].reason, 'too-long');
+  assert.equal(result.messages[0].content[0].type, 'text');
 });
 
 test('同一张图片只缩放一次，后续请求复用缓存', () => {
@@ -211,4 +215,35 @@ test('同一张图片只缩放一次，后续请求复用缓存', () => {
   assert.equal(first.changed, true);
   assert.deepEqual(second.messages, first.messages);
   assert.equal(second.applied[0].cached, true);
+});
+
+test('同尺寸、同字节数的不同图片不会互相顶替缓存结果', () => {
+  // 真实 PNG 的头（签名+IHDR）和尾（IEND）都相同：只比首尾 64 字符会把另一张图发出去。
+  const buffer = Buffer.alloc(40);
+  buffer.writeUInt32BE(0x89504e47, 0);
+  buffer.writeUInt32BE(0x0d0a1a0a, 4);
+  buffer.write('IHDR', 12, 'latin1');
+  buffer.writeUInt32BE(1976, 16);
+  buffer.writeUInt32BE(10663, 20);
+  const first = buffer.toString('base64');
+  const mutated = Buffer.from(buffer);
+  mutated[24] = 2; // 同长度、同首尾，仅中间一个字节不同
+  const second = mutated.toString('base64');
+  assert.equal(first.length, second.length);
+  assert.notEqual(first, second);
+  const cache = new Map();
+  let calls = 0;
+  const codec = {
+    refit() {
+      calls += 1;
+      return { data: Buffer.from(`fitted-${calls}`).toString('base64'), mimeType: 'image/png' };
+    },
+  };
+
+  const a = fitMessages([userMessage([{ type: 'image', mimeType: 'image/png', data: first }])], { codec, cache });
+  const b = fitMessages([userMessage([{ type: 'image', mimeType: 'image/png', data: second }])], { codec, cache });
+
+  assert.equal(calls, 2, 'each distinct image needs its own refit');
+  assert.equal(b.applied[0].cached, false);
+  assert.notDeepEqual(a.messages[0].content[0].data, b.messages[0].content[0].data);
 });

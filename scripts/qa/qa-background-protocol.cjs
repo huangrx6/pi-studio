@@ -9,8 +9,8 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { app, BrowserWindow, protocol } = require('electron');
-const { BACKGROUND_HOST, BACKGROUND_SCHEME } = require('../../electron/main/background-media.cjs');
-const { registerBackgroundProtocol } = require('../../electron/main/services/background.cjs');
+const { BACKGROUND_HOST, BACKGROUND_SCHEME } = require('../../electron/main/domains/appearance/background-media.cjs');
+const { registerBackgroundProtocol } = require('../../electron/main/domains/appearance/background.cjs');
 
 const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'pi-studio-background-protocol-'));
 process.once('exit', () => fs.rmSync(userData, { recursive: true, force: true }));

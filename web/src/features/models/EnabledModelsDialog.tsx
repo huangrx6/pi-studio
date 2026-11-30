@@ -1,6 +1,6 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Check, ChevronLeft, ChevronRight, Search, X } from 'lucide-react';
-import { DetailDialog } from '../../shared/DetailDialog';
+import { DetailDialog } from '../../shared/ui/DetailDialog';
 import type { ModelOption } from '../../types/model-types';
 import type { ModelSettingsActions } from './model-settings-types';
 import { ModelCapabilities } from './ModelCapabilities';

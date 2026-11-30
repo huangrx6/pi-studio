@@ -59,7 +59,7 @@ import type {
   ConversationTaskGraph,
   LongTaskState,
 } from './durable-types';
-import type { BackgroundMedia } from '../shared/preferences';
+import type { BackgroundMedia } from '../shared/lib/preferences';
 import type { FilePreviewResult } from './file-preview-types';
 import type { UpdateSnapshot } from './update-types';
 import type { RuntimeRefreshSnapshot, StudioRuntimeVersions } from './runtime-types';
@@ -70,7 +70,22 @@ import type {
   TerminalEvent,
   TerminalSessionSnapshot,
 } from './runtime-panel-types';
-import type { UsageAnalyticsSnapshot, UsageModelMix, UsageProjectScope } from './usage-types';
+import type {
+  BillingMode,
+  EffectiveModelPricing,
+  ModelPricingConfig,
+  RequestEventDetailResponse,
+  RequestEventFilterOptions,
+  RequestEventRecordedNotice,
+  RequestEventsPage,
+  RequestEventsQuery,
+  TurnRequestsResponse,
+  UsageAnalyticsSnapshot,
+  UsageCurrency,
+  UsageCurrencySettings,
+  UsageModelMix,
+  UsageProjectScope,
+} from './usage-types';
 import type {
   ExtensionCommandResult,
   ExtensionDataViewEvent,
@@ -340,6 +355,7 @@ export type PluginMarketItem = {
 };
 
 export type PluginMarketSnapshot = {
+  expiresAt: number;
   sources: PluginMarketSource[];
   catalogs: Array<{
     source: PluginMarketSource;
@@ -591,7 +607,7 @@ declare global {
       /** 切换原生窗口、菜单栏与全局组件圆角。 */
       setAppearance(
         theme: 'light' | 'dark' | 'system',
-        palette: import('../shared/preferences').PalettePreference,
+        palette: import('../shared/lib/preferences').PalettePreference,
         radiusStyle: 'square' | 'compact' | 'standard' | 'soft',
       ): Promise<void>;
       /** Read the native window chrome state used by the shell layout. */
@@ -733,6 +749,8 @@ declare global {
       conversationSubmit(payload: ConversationSubmitInput): Promise<ConversationSubmitResult>;
       /** 原位编辑一条用户消息，并重新生成该分支。 */
       conversationEdit(payload: ConversationEditInput): Promise<ConversationEditResult>;
+      /** 从当前上下文断点继续回答，不新增用户消息。 */
+      conversationContinue(payload: { id: string; requestId?: string }): Promise<ConversationSubmitResult>;
       /** 热切换模型与 thinking；繁忙时只影响下一请求。 */
       conversationConfigure(payload: {
         id: string;
@@ -939,7 +957,7 @@ declare global {
       browserExternalAttach(payload: { targetId: string }): Promise<{ ok: boolean; session?: unknown; warning?: string }>;
       browserExternalDetach(payload?: { sessionId?: string }): Promise<{ ok: boolean; sessionId?: string; detached?: string; error?: string }>;
       browserExternalSessions(): Promise<{ sessions: Array<{ sessionId: string; targetId: string; title: string; url: string; attachedAt?: number }> }>;
-      browserPasswords(): Promise<{ ok: boolean; available?: boolean; passwords: Array<{ id: string; origin: string; username: string; note?: string; updatedAt?: number }> }>;
+      browserPasswords(): Promise<{ ok: boolean; available?: boolean; locked?: boolean; passwords: Array<{ id: string; origin: string; username: string; note?: string; updatedAt?: number }> }>;
       browserPasswordUpsert(payload: { id?: string; origin: string; username: string; password?: string; note?: string }): Promise<{ ok: boolean; passwords?: unknown }>;
       browserPasswordRemove(payload: { id: string }): Promise<{ ok: boolean; passwords?: unknown }>;
       browserPasswordReveal(payload: { id: string }): Promise<{ ok: boolean; password?: { id: string; origin: string; username: string; password: string } }>;
@@ -1063,14 +1081,48 @@ declare global {
         newTab?: boolean;
         viewport?: { width: number; height: number; label?: string } | null;
       }) => void): () => void;
+      /** 探测当前系统可用的 Shell 列表与默认 Shell。 */
+      terminalShells(): Promise<{
+        defaultShell: string;
+        shells: {
+          path: string;
+          name: string;
+          label: string;
+          isDefault: boolean;
+          integrationSupported: boolean;
+        }[];
+      }>;
+      /** 读取工作区可供一键运行的脚本（package.json scripts / Makefile）。 */
+      terminalWorkspaceScripts(payload: { cwd?: string } | string): Promise<{
+        cwd: string;
+        packageManager: string | null;
+        scripts: {
+          name: string;
+          command: string;
+          detail: string;
+          source: 'package.json' | 'Makefile';
+        }[];
+      }>;
+      /** 将当前终端输出内容保存为本地日志文件。 */
+      terminalExportLog(payload: {
+        content: string;
+        suggestedName?: string;
+        cwd?: string;
+      }): Promise<{ ok: boolean; canceled?: boolean; path?: string }>;
       /** 创建或重新连接当前窗口独占的 PTY 会话。 */
       terminalCreate(payload: {
         id: string;
         cwd: string;
         cols: number;
         rows: number;
-        /** 是否注入 OSC 133 shell 集成钩子（目前仅 zsh）。 */
+        /** 是否注入 OSC 133 shell 集成钩子（支持 zsh / bash / fish）。 */
         shellIntegration?: boolean;
+        /** 可选自定义 Shell 绝对路径；为空时使用系统默认。 */
+        shell?: string;
+        /** 可选附加启动参数。 */
+        shellArgs?: string | string[];
+        /** 可选附加环境变量。 */
+        env?: Record<string, string>;
       }): Promise<TerminalSessionSnapshot>;
       /** 单向写入 PTY，不阻塞按键路径。 */
       terminalWrite(id: string, data: string): void;
@@ -1124,8 +1176,30 @@ declare global {
       usageSummary(payload?: UsageProjectScope & { days?: number }): Promise<UsageAnalyticsSnapshot>;
       /** Read the model mix for an explicit window: every stored day, a N-day window, or an inclusive local-day range. */
       usageModels(payload?: UsageProjectScope & { all?: boolean; days?: number; sinceDay?: string; untilDay?: string }): Promise<UsageModelMix>;
+      /** 读取和保存费用展示币种与参考汇率。 */
+      usageCurrencySettings(): Promise<UsageCurrencySettings>;
+      saveUsageCurrencySettings(payload: Partial<UsageCurrencySettings>): Promise<UsageCurrencySettings>;
+      /** 分页查询全局请求事件流水与筛选汇总。 */
+      usageRequestEvents(payload?: RequestEventsQuery): Promise<RequestEventsPage>;
+      /** 读取单条请求事件详情及可选脱敏载荷快照。 */
+      usageRequestEventDetail(payload: { requestId: string; includeTrace?: boolean }): Promise<RequestEventDetailResponse | undefined>;
+      /** 读取请求事件筛选下拉选项（模型、会话、项目）。 */
+      usageRequestEventFilters(payload?: { workspace?: string; conversationQuery?: string }): Promise<RequestEventFilterOptions>;
+      /** 读取某轮回答关联的所有模型请求事件。 */
+      usageTurnRequests(payload: { conversationId: string; taskIds?: string[]; fromAt?: number; toAt?: number }): Promise<TurnRequestsResponse>;
+      /** 读取当前会话的累计统计与实时吞吐摘要。 */
+      usageSessionMetrics(payload: { conversationId: string }): Promise<import('./usage-types').ConversationMetricsSummary>;
+      /** 按新配置单价重算指定模型的历史请求事件费用。 */
+      usageRecalculateModelCost(payload: { providerId: string; modelId: string; onlyUnpriced?: boolean }): Promise<{ updatedCount: number }>;
+      /** 导出当前筛选下的请求事件为 CSV 或 JSON。 */
+      usageRequestEventsExport(payload: { filter?: RequestEventsQuery; format: 'csv' | 'json' }): Promise<{ canceled: boolean; path?: string; count: number }>;
+      /** 快速保存某个模型的单价配置并可选重算历史记录。 */
+      saveModelPricing(payload: { providerId: string; modelId: string; pricing: ModelPricingConfig | null; recalculate?: 'none' | 'unpriced' | 'all' }): Promise<{ ok: boolean; pricing: ModelPricingConfig | null; recalculatedCount: number }>;
+      modelPricingOverview(options?: { forceRefresh?: boolean }): Promise<import('./usage-types').ModelPricingOverviewSnapshot>;
+      /** 订阅轻量级新请求事件到达通知。 */
+      onRequestEventRecorded(listener: (notice: RequestEventRecordedNotice) => void): () => void;
       /** 读取某来源下可选模型及启用状态。 */
-      providerModels(providerId: string): Promise<{ models: Array<{ id: string; model: string; name: string; enabled: boolean; contextWindow?: number; maxTokens?: number; supportsImages?: boolean; reasoning?: boolean; thinkingLevels?: ConcreteThinkingLevel[]; origin: 'builtin' | 'configured' | 'override'; deletable: boolean }> }>;
+      providerModels(providerId: string): Promise<{ models: Array<{ id: string; model: string; name: string; enabled: boolean; contextWindow?: number; maxTokens?: number; supportsImages?: boolean; reasoning?: boolean; thinkingLevels?: ConcreteThinkingLevel[]; pricing?: ModelPricingConfig | null; effectivePricing?: EffectiveModelPricing; origin: 'builtin' | 'configured' | 'override'; deletable: boolean }> }>;
       /** 从来源的 /models 接口读取模型，不保存到 Pi 配置。 */
       discoverProviderModels(providerId: string): Promise<{ endpoint: string; models: Array<{ id: string; name: string; contextWindow?: number; maxTokens?: number; supportsImages: boolean; reasoning: boolean; thinkingLevels: ConcreteThinkingLevel[] }> }>;
       /** 把发现的模型合并到来源，已有模型保持不变。 */
@@ -1135,7 +1209,7 @@ declare global {
       onProviderQuotaInvalidated(listener: (providerId: string) => void): () => void;
       providerQuotaFields(input: Pick<ProviderQuotaConfig, 'endpoint' | 'auth' | 'authName' | 'headers'> & { providerId: string; apiKey?: string }): Promise<QuotaFieldSuggestion[]>;
       previewQuotaMapping(input: QuotaPreviewInput): Promise<QuotaMetric[]>;
-      providerConfig(providerId: string): Promise<{ providerId: string; name: string; baseUrl: string; api: string; icon: string; modelsUrl: string; mediaModels?: { speech: string[]; image: string[] }; quota: ProviderQuotaConfig | null; builtin: boolean; enabled: boolean }>;
+      providerConfig(providerId: string): Promise<{ providerId: string; name: string; baseUrl: string; api: string; icon: string; modelsUrl: string; mediaModels?: { speech: string[]; image: string[] }; quota: ProviderQuotaConfig | null; billingMode?: BillingMode; pricingMultiplier?: number; pricingCurrency?: UsageCurrency | ''; allowInferredPricing?: boolean; builtin: boolean; enabled: boolean }>;
       /** 切换模型，返回新的选择快照。 */
       setModel(modelRef: string, cwd?: string): Promise<ModelSelection>;
       /** 设置 Studio 新对话的默认模型。 */
@@ -1147,7 +1221,7 @@ declare global {
       /** 设置启用的模型 id 列表。 */
       setEnabledModels(payload: { models: string[]; cwd?: string }): Promise<CommittedProjection<ModelResourceSnapshot>>;
       /** 添加或编辑自定义模型，成功后返回最新设置快照。 */
-      addCustomModel(payload: { providerId: string; modelId: string; name: string; contextWindow?: number; maxTokens?: number; supportsImages?: boolean; reasoning?: boolean; thinkingLevels?: ConcreteThinkingLevel[]; editing?: boolean; origin?: 'builtin' | 'configured' | 'override'; cwd?: string }): Promise<CommittedProjection<ModelResourceSnapshot>>;
+      addCustomModel(payload: { providerId: string; modelId: string; name: string; contextWindow?: number; maxTokens?: number; supportsImages?: boolean; reasoning?: boolean; thinkingLevels?: ConcreteThinkingLevel[]; pricing?: ModelPricingConfig | null; editing?: boolean; origin?: 'builtin' | 'configured' | 'override'; cwd?: string }): Promise<CommittedProjection<ModelResourceSnapshot>>;
       /** 删除自定义模型。 */
       removeCustomModel(payload: { providerId: string; modelId: string; cwd?: string }): Promise<CommittedProjection<ModelResourceSnapshot>>;
 
@@ -1158,6 +1232,12 @@ declare global {
       conversationExtensionUiPreferences(): Promise<ConversationExtensionUiPreferences>;
       /** 保存扩展的全局显示顺序。 */
       saveConversationExtensionUiPreferences(payload: { globalOrder: string[] }): Promise<ConversationExtensionUiPreferences>;
+      /** 读取会话自动命名设置。 */
+      conversationTitleSettings(): Promise<{ enabled: boolean; modelRef: string; customPrompt: string }>;
+      /** 保存会话自动命名设置。 */
+      saveConversationTitleSettings(payload: { enabled?: boolean; modelRef?: string; customPrompt?: string }): Promise<{ enabled: boolean; modelRef: string; customPrompt: string }>;
+      /** 使用指定模型与提示词测试生成一条会话标题。 */
+      testConversationTitle(payload?: { modelRef?: string; customPrompt?: string; question?: string }): Promise<{ ok: boolean; title: string; modelRef: string; modelName: string; error?: string }>;
       /** 扫描当前工作区可用的核心、扩展包与本地扩展工具。 */
       agentToolCatalog(payload?: { cwd?: string; refresh?: boolean }): Promise<AgentToolCatalog>;
       /** 保存智能体工具白名单与来源快照。 */
@@ -1245,7 +1325,7 @@ declare global {
       /** 保存某来源的 API Key。 */
       setKey(payload: { providerId: string; apiKey: string; cwd?: string }): Promise<CommittedProjection<ModelResourceSnapshot>>;
       /** 保存来源配置（baseUrl、API 类型、首个模型、可选 API Key）。 */
-      addProvider(payload: { providerId: string; name: string; baseUrl: string; api: string; apiKey?: string; icon?: string; modelsUrl?: string; mediaModels?: { speech: string[]; image: string[] }; quota?: ProviderQuotaConfig | null; editing?: boolean; cwd?: string }): Promise<CommittedProjection<ModelResourceSnapshot>>;
+      addProvider(payload: { providerId: string; name: string; baseUrl: string; api: string; apiKey?: string; icon?: string; modelsUrl?: string; mediaModels?: { speech: string[]; image: string[] }; quota?: ProviderQuotaConfig | null; billingMode?: BillingMode; pricingMultiplier?: number; pricingCurrency?: UsageCurrency | ''; allowInferredPricing?: boolean; editing?: boolean; cwd?: string }): Promise<CommittedProjection<ModelResourceSnapshot>>;
       /** Retry runtime/catalog refresh without writing provider metadata or credentials. */
       refreshModels(cwd?: string): Promise<ModelResourceSnapshot>;
       /** 启用或停用一个模型来源；停用后其模型不会进入新的模型目录。 */
@@ -1352,7 +1432,7 @@ declare global {
       uninstallPlugin(payload: { id: string; cwd?: string; keepOverrides?: boolean }): Promise<{ id: string; removed: unknown; settings: SettingsSnapshot }>;
       setPluginEnabled(payload: { id: string; enabled: boolean; cwd?: string }): Promise<{ plugin: StudioPluginSummary; settings: SettingsSnapshot }>;
       listPlugins(): Promise<StudioPluginSummary[]>;
-      pluginMarket(payload?: { query?: string; category?: string; sourceId?: string }): Promise<PluginMarketSnapshot>;
+      pluginMarket(payload?: { query?: string; category?: string; sourceId?: string; refresh?: boolean; localOnly?: boolean; cachedOnly?: boolean }): Promise<PluginMarketSnapshot>;
       pluginSources(): Promise<PluginMarketSource[]>;
       addPluginSource(payload: { name?: string; type: 'registry' | 'directory'; location: string }): Promise<PluginMarketSource>;
       setPluginSourceEnabled(payload: { id: string; enabled: boolean }): Promise<PluginMarketSource>;
@@ -1416,7 +1496,7 @@ declare global {
       /** 保存 registry 地址；仅接受 HTTPS 与本机回环 HTTP。 */
       setExtensionRegistryUrl(url: string): Promise<{ extensionRegistryUrl: string }>;
       /** 删除扩展。 */
-      removeExtension(payload: { id: string; cwd?: string }): Promise<ExtensionMutationResult>;
+      removeExtension(payload: { id: string; cwd?: string; preserveData?: boolean }): Promise<ExtensionMutationResult>;
       /** 读取扩展宿主与声明式 UI contribution 快照。 */
       extensionsSnapshot(cwd?: string): Promise<ExtensionHostSnapshot>;
       /** 重新扫描并热加载用户、项目与 MCP 扩展。 */
@@ -1468,29 +1548,27 @@ declare global {
       /** Durable 会话的已提交事件；只能处理已订阅的 conversationId。 */
       onConversationEvent(listener: (event: ConversationEvent) => void): () => void;
 
-      // ---- 应用日志（阶段 2a/3：受控上报、只读脱敏查询、清理与诊断导出） ----
+      // ---- 应用日志（受控上报、只读二次脱敏查询、导出与实时推送） ----
       /** 渲染进程错误/告警上报；主进程按不可信输入校验、按来源限流并脱敏。 */
       logsReport?(payload: RendererLogReportPayload): Promise<RendererLogReportResult>;
       /** 只读日志分页查询；默认近 1 天，主进程读侧二次脱敏且在密钥未就绪时 fail-closed。 */
       logsQuery?(params?: LogQueryParams): Promise<LogQueryResult>;
       /** 只读日志状态摘要（不含任何本地文件路径）。 */
       logsStatus?(): Promise<LogStatusSummary>;
-      /** 更新日志保留天数、容量上限或 30 分钟调试模式。 */
-      logsSaveSettings?(patch: LogSettingsPatch): Promise<LogStatusSummary>;
-      /** 手动清空日志（默认清空全部，可传 keepToday 保留今日）。 */
-      logsClear?(options?: { keepToday?: boolean }): Promise<LogClearResult>;
-      /** 将未读错误计数清零。 */
+      /** 保存日志保留天数、容量上限或临时调试级别。 */
+      logsSettingsSave?(patch: LogSettingsPatch): Promise<LogStatusSummary>;
+      /** 清理本地历史日志文件。 */
+      logsClear?(): Promise<LogClearResult>;
+      /** 标记未读错误日志为已读。 */
       logsMarkRead?(): Promise<LogStatusSummary>;
       /** 在系统文件管理器中打开日志目录。 */
       logsOpenDir?(): Promise<{ ok: boolean }>;
-      /** 导出前预览诊断包条目数、体积估算与脱敏状态。 */
+      /** 预览诊断包导出摘要。 */
       logsExportPreview?(): Promise<LogExportPreview>;
-      /** 弹出系统保存对话框并导出经二次脱敏的诊断日志包。 */
+      /** 导出脱敏诊断包文件。 */
       logsExport?(): Promise<LogExportResult>;
-      /** 主进程实时推送新日志条目与未读错误数变化。 */
+      /** 订阅主进程日志实时推送与状态摘要。 */
       onLogsEvent?(listener: (event: LogPushEvent) => void): () => void;
-      /** 应用帮助菜单「查看应用日志…」被点击。 */
-      onOpenLogs?(listener: () => void): () => void;
     };
   }
 }

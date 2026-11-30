@@ -21,20 +21,20 @@ const {
   setSkillTrusted,
   sharedUserSkillsDirectory,
   skillInstructions,
-} = require('../../electron/main/capabilities/skills/index.cjs');
+} = require('../../electron/main/domains/skills/index.cjs');
 const {
   DEFAULT_AGENT_TOOLS,
   matches,
   normalizeSelection,
   readAgentToolSelection,
-} = require('../../electron/main/runtime/tool-selection.cjs');
+} = require('../../electron/main/domains/tools/tool-selection.cjs');
 const {
   mcpSnapshot,
   reloadMcpServers,
   toolExposureFor,
   toolName,
   __test: mcpTest,
-} = require('../../electron/main/integrations/mcp/index.cjs');
+} = require('../../electron/main/domains/mcp/index.cjs');
 
 after(() => {
   closeStudioDatabase();

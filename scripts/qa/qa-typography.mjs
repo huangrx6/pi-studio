@@ -8,7 +8,7 @@ import { startChecklistModel } from './fixtures/checklist-model.mjs';
 import { configureTestModel, launchTestDesktop } from './fixtures/isolated-desktop.mjs';
 import { hideToolPanel, openPluginCatalog, openPluginTool, openToolPanel, resizeToolHost } from './fixtures/tool-panel.mjs';
 
-const output = fileURLToPath(new URL('../../.qa/screenshots/typography/', import.meta.url));
+const output = fileURLToPath(new URL('../../.qa/screenshots/typography', import.meta.url));
 const profile = await mkdtemp(path.join(tmpdir(), 'pi-studio-type-'));
 const workspace = path.join(profile, '示例项目');
 await Promise.all([mkdir(workspace), mkdir(output, { recursive: true })]);
@@ -130,8 +130,8 @@ try {
   assert.equal(await fontSize(install.locator('h2').first()), 17);
   await install.getByRole('button', { name: '确认安装', exact: true }).click();
   await install.waitFor({ state: 'detached' });
-  const details = page.getByRole('dialog', { name: '插件 任务看板' });
-  await details.getByRole('button', { name: '关闭', exact: true }).click();
+  const details = page.getByRole('region', { name: '插件 任务看板' });
+  await details.getByRole('button', { name: '返回插件目录', exact: true }).click();
   await details.waitFor({ state: 'detached' });
   const board = await openPluginTool(app, page, '任务看板');
   const add = board.frame.locator('[data-action="new-task"]:enabled').first();

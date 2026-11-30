@@ -11,7 +11,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
-const { beginTurn, endTurn } = require('../../electron/main/services/turn-diff.cjs');
+const { beginTurn, discardStaleSnapshots, endTurn } = require('../../electron/main/domains/conversation/turn-diff.cjs');
 
 function git(dir, args) {
   return execFileSync('git', ['-C', dir, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
@@ -90,14 +90,14 @@ function storedTurnApi() {
     },
   };
   const module = { exports: {} };
-  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../../electron/main/services/turn-diff.cjs'), 'utf8'), {
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../../electron/main/domains/conversation/turn-diff.cjs'), 'utf8'), {
     module,
     exports: module.exports,
     process,
-    require: name => name === '../core/studio-db.cjs'
+    require: name => name === '../../core/studio-db.cjs'
       ? { getStudioDatabase: () => database }
-      : name.startsWith('./')
-        ? require(path.join(__dirname, '../../electron/main/services', name))
+      : name.startsWith('.')
+        ? require(path.join(__dirname, '../../electron/main/domains/conversation', name))
         : require(name),
   });
   return module.exports;
@@ -158,14 +158,14 @@ test('absolute file preview is limited to files recorded by that session', async
     },
   };
   const module = { exports: {} };
-  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../../electron/main/services/turn-diff.cjs'), 'utf8'), {
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../../electron/main/domains/conversation/turn-diff.cjs'), 'utf8'), {
     module,
     exports: module.exports,
     process,
     Buffer,
     require(name) {
-      if (name === '../core/studio-db.cjs') return { getStudioDatabase: () => database };
-      if (name.startsWith('./')) return require(path.join('../../electron/main/services', name));
+      if (name === '../../core/studio-db.cjs') return { getStudioDatabase: () => database };
+      if (name.startsWith('.')) return require(path.join(__dirname, '../../electron/main/domains/conversation', name));
       return require(name);
     },
   });
@@ -244,6 +244,36 @@ test('rebuilds empty tree patches from blob contents for added text files', asyn
     assert.ok(plan, 'plan file recorded');
     assert.ok(plan.patch && plan.patch.includes('+# Plan'), plan.patch);
     assert.ok(plan.added >= 3, plan.added);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('abandoned turn snapshots expire instead of holding temp indexes forever', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pi-turn-sweep-'));
+  try {
+    git(dir, ['init', '-q']);
+    git(dir, ['config', 'user.email', 'test@example.com']);
+    git(dir, ['config', 'user.name', 'Test']);
+    fs.writeFileSync(path.join(dir, 'keep.txt'), 'keep\n');
+    git(dir, ['add', './']);
+    git(dir, ['commit', '-qm', 'init']);
+
+    // A turn that never reaches endTurn (deleted conversation, cancelled send).
+    const abandoned = await beginTurn(dir, 'abandoned-turn');
+    assert.ok(abandoned);
+    fs.writeFileSync(path.join(dir, 'keep.txt'), 'keep changed\n');
+    discardStaleSnapshots(Date.now() + 61 * 60 * 1000);
+    assert.equal(await endTurn(abandoned), null, 'the abandoned snapshot must be swept');
+
+    // A snapshot still inside the window keeps working.
+    const live = await beginTurn(dir, 'live-turn');
+    assert.ok(live);
+    fs.writeFileSync(path.join(dir, 'keep.txt'), 'keep changed twice\n');
+    discardStaleSnapshots(Date.now());
+    const diff = await endTurn(live);
+    assert.ok(diff, 'a fresh snapshot survives the sweep');
+    assert.equal(diff.files.find((file) => file.label === 'keep.txt')?.added, 1);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

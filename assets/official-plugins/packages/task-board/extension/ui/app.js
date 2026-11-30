@@ -33,6 +33,7 @@ const shortDateFmt = new Intl.DateTimeFormat('zh-CN', {
 
 const state = {
   view: 'board', // 'board' | 'archive'
+  filtersOpen: false,
   typeFilter: '',
   projectFilter: '',
   boardDay: '',
@@ -427,57 +428,102 @@ function renderCardHtml(task) {
   `;
 }
 
+const typeOptions = [
+  { value: '', label: '全部类型' },
+  ...TYPES.map(value => ({ value, label: TYPE_LABELS[value] })),
+];
+
+function projectFilterOptions() {
+  return [{ value: '', label: '全部项目' }, ...allKnownProjects().map(value => ({ value, label: value }))];
+}
+
+function activeFilterCount() {
+  const date = state.view === 'board' ? state.boardDay : state.archiveFrom || state.archiveTo;
+  return [state.typeFilter, state.projectFilter, date].filter(Boolean).length;
+}
+
+function renderFilterFields() {
+  const root = document.getElementById('tb-filter-panel');
+  const focusedId = root.contains(document.activeElement) ? document.activeElement.id : '';
+  const projects = projectFilterOptions();
+  const dateField = (id, label, value) => `<div class="tb-filter-field">
+    <span>${label}</span>${renderDateTriggerHtml({ id, label, value, placeholder: '不限日期' })}
+  </div>`;
+  root.innerHTML = `
+      <div class="tb-filter-heading">
+        <strong>筛选条件</strong>
+        <button type="button" id="tb-clear-filters" ${activeFilterCount() ? '' : 'disabled'}>清除筛选</button>
+      </div>
+      <div class="tb-filter-field"><span>任务类型</span>${renderSelectTriggerHtml({
+        id: 'tb-type-filter', label: '任务类型', options: typeOptions, value: state.typeFilter,
+      })}</div>
+      <div class="tb-filter-field"><span>关联项目</span>${renderSelectTriggerHtml({
+        id: 'tb-project-filter', label: '关联项目', options: projects, value: state.projectFilter,
+      })}</div>
+      ${state.view === 'board'
+        ? dateField('tb-board-date', '创建日期', state.boardDay)
+        : dateField('tb-archive-from', '完成起始日', state.archiveFrom) + dateField('tb-archive-to', '完成截止日', state.archiveTo)}
+  `;
+  mountSelect(root.querySelector('#tb-type-filter'), {
+    label: '任务类型', value: state.typeFilter, options: typeOptions,
+    onChange: value => { state.typeFilter = value; refreshFilters(); },
+  });
+  mountSelect(root.querySelector('#tb-project-filter'), {
+    label: '关联项目', value: state.projectFilter, options: projects,
+    onChange: value => { state.projectFilter = value; refreshFilters(); },
+  });
+
+  mountDatePicker(root.querySelector('#tb-board-date'), {
+    label: '创建日期',
+    value: state.boardDay,
+    placeholder: '不限日期',
+    onChange: (value) => {
+      state.boardDay = value;
+      refreshFilters();
+    },
+  });
+
+  mountDatePicker(root.querySelector('#tb-archive-from'), {
+    label: '完成起始日',
+    value: state.archiveFrom,
+    max: state.archiveTo,
+    placeholder: '不限日期',
+    onChange: (value) => {
+      state.archiveFrom = value;
+      refreshFilters();
+    },
+  });
+
+  mountDatePicker(root.querySelector('#tb-archive-to'), {
+    label: '完成截止日',
+    value: state.archiveTo,
+    min: state.archiveFrom,
+    placeholder: '不限日期',
+    onChange: (value) => {
+      state.archiveTo = value;
+      refreshFilters();
+    },
+  });
+
+  root.querySelector('#tb-clear-filters').addEventListener('click', clearFilters);
+  if (focusedId) document.getElementById(focusedId)?.focus({ preventScroll: true });
+}
+
 function renderBoardBody() {
   const snap = state.snapshot;
-  const today = localDay();
-  const projects = allKnownProjects();
-  const counts = snap?.counts ?? { active: 0, doneActive: 0, archived: 0 };
-  const hasFilters = Boolean(state.typeFilter || state.projectFilter || state.boardDay);
-
-  const projectOptions = [
-    { value: '', label: '全部项目' },
-    ...projects.map((p) => ({ value: p, label: p })),
-  ];
-
-  const filterBar = `
-    <div class="tb-filters">
-      <div class="tb-pills" role="group" aria-label="按类型筛选">
-        <button type="button" class="tb-pill" data-filter-type="" aria-pressed="${!state.typeFilter}">全部</button>
-        ${TYPES.map((t) => `<button type="button" class="tb-pill" data-filter-type="${t}" aria-pressed="${state.typeFilter === t}">${esc(TYPE_SHORT[t])}</button>`).join('')}
-      </div>
-      ${renderSelectTriggerHtml({
-        id: 'tb-project-filter',
-        label: '按关联项目筛选',
-        value: state.projectFilter,
-        placeholder: '全部项目',
-        options: projectOptions,
-      })}
-      <div class="tb-segments" role="group" aria-label="按创建日期筛选">
-        <button type="button" data-board-day="" aria-pressed="${!state.boardDay}">全部</button>
-        <button type="button" data-board-day="${today}" aria-pressed="${state.boardDay === today}">今天</button>
-      </div>
-      ${renderDateTriggerHtml({
-        id: 'tb-board-date',
-        label: '创建日期',
-        value: state.boardDay,
-        placeholder: '选择日期',
-      })}
-    </div>
-  `;
+  const counts = snap?.counts ?? { doneActive: 0 };
+  const hasFilters = activeFilterCount() > 0;
 
   if (state.loading && !snap) {
-    return `${filterBar}<div class="tb-empty"><p>正在读取任务…</p></div>`;
+    return `<div class="tb-empty"><p>正在读取任务…</p></div>`;
   }
 
   if (snap && snap.total === 0) {
     return `
-      ${filterBar}
       <div class="tb-empty">
         <h3>${hasFilters ? '当前筛选下没有任务' : '还没有任务'}</h3>
-        <p>${hasFilters ? '可以切换类型、项目或日期条件后再看看。' : '点击右上角「新增任务」开始记录，新建时只填标题即可保存。'}</p>
-        ${hasFilters
-          ? '<button type="button" class="tb-subtle-btn" data-action="reset-board-filters">查看全部任务</button>'
-          : `<button type="button" class="tb-primary-btn" data-action="new-task" ${!state.invocable ? 'disabled' : ''}>+ 新增任务</button>`}
+        <p>${hasFilters ? '调整筛选条件，或查看全部任务。' : '使用右上角的加号创建第一个任务。'}</p>
+        ${hasFilters ? '<button type="button" class="tb-subtle-btn" data-action="clear-filters">查看全部任务</button>' : ''}
       </div>
     `;
   }
@@ -505,47 +551,14 @@ function renderBoardBody() {
     `;
   }).join('');
 
-  return `${filterBar}<div class="tb-board-scroll"><div class="tb-columns">${columnsHtml}</div></div>${renderPagination(snap)}`;
+  return `<div class="tb-board-scroll"><div class="tb-columns">${columnsHtml}</div></div>${renderPagination(snap)}`;
 }
 
 function renderArchiveBody() {
   const snap = state.snapshot;
-  const projects = allKnownProjects();
-  const hasFilters = Boolean(state.archiveSearch.trim() || state.typeFilter || state.projectFilter || state.archiveFrom || state.archiveTo);
-  const projectOptions = [
-    { value: '', label: '全部项目' },
-    ...projects.map((p) => ({ value: p, label: p })),
-  ];
-  const bar = `
-    <div class="tb-archive-bar">
-      <input type="search" class="tb-input tb-archive-search" id="tb-archive-search" aria-label="搜索归档任务" placeholder="按标题、详情或项目搜索归档…" value="${esc(state.archiveSearch)}" />
-      <div class="tb-pills" role="group" aria-label="按类型筛选归档">
-        <button type="button" class="tb-pill" data-filter-type="" aria-pressed="${!state.typeFilter}">全部</button>
-        ${TYPES.map((t) => `<button type="button" class="tb-pill" data-filter-type="${t}" aria-pressed="${state.typeFilter === t}">${esc(TYPE_SHORT[t])}</button>`).join('')}
-      </div>
-      ${renderSelectTriggerHtml({
-        id: 'tb-project-filter',
-        label: '按项目筛选归档',
-        value: state.projectFilter,
-        placeholder: '全部项目',
-        options: projectOptions,
-      })}
-      ${renderDateTriggerHtml({
-        id: 'tb-archive-from',
-        label: '完成开始日期',
-        value: state.archiveFrom,
-        placeholder: '开始日期',
-      })}
-      <span style="color:var(--muted);font-size:var(--text-description)">至</span>
-      ${renderDateTriggerHtml({
-        id: 'tb-archive-to',
-        label: '完成结束日期',
-        value: state.archiveTo,
-        placeholder: '结束日期',
-      })}
-      ${hasFilters ? '<button type="button" class="tb-subtle-btn" data-action="reset-archive-filters">重置</button>' : ''}
-    </div>
-  `;
+  const hasFilters = Boolean(state.archiveSearch.trim() || activeFilterCount());
+  const bar = `<input type="search" class="tb-input tb-archive-search" id="tb-archive-search"
+    aria-label="搜索归档任务" placeholder="搜索归档任务…" value="${esc(state.archiveSearch)}" />`;
 
   if (state.loading && !snap) {
     return `<div class="tb-archive">${bar}<div class="tb-empty"><p>正在读取归档…</p></div></div>`;
@@ -694,10 +707,10 @@ function renderEditorBody() {
           </div>` : ''}
         <div class="tb-editor-layout">
           <div class="tb-editor-content">
-            <label class="tb-title-label" for="tb-ed-title">任务标题</label>
+            <label class="tb-field-label" for="tb-ed-title">任务标题</label>
             <textarea class="tb-field-title" id="tb-ed-title" rows="1" required ${ed.error === missingTitle ? 'aria-invalid="true" aria-describedby="tb-ed-error"' : ''} placeholder="输入任务标题" maxlength="160">${esc(ed.form.title)}</textarea>
-            <label class="tb-section-title" for="tb-ed-details">任务描述</label>
-            <textarea class="tb-textarea" id="tb-ed-details" rows="4" placeholder="添加任务详情、背景或对接说明…" maxlength="4000">${esc(ed.form.details)}</textarea>
+            <label class="tb-field-label" for="tb-ed-details">任务描述</label>
+            <textarea class="tb-textarea" id="tb-ed-details" rows="3" placeholder="添加任务详情、背景或对接说明…" maxlength="4000">${esc(ed.form.details)}</textarea>
             ${renderProjectFields(ed, projectsExpanded)}
           </div>
           <div class="tb-editor-meta">
@@ -822,57 +835,77 @@ function renderEditorBody() {
 }
 
 function render() {
-  if (!state.editor) closeActivePopover();
-  const root = document.getElementById('app');
-  if (!root) return;
-  const counts = state.snapshot?.counts ?? { active: 0, doneActive: 0, archived: 0 };
-  const activeSearchEl = document.activeElement?.id === 'tb-archive-search';
-  const searchSelectionStart = activeSearchEl ? document.activeElement.selectionStart : null;
+  const counts = state.snapshot?.counts;
+  for (const button of document.querySelectorAll('.tb-view-switch > button')) {
+    button.setAttribute('aria-pressed', String(button.dataset.view === state.view));
+    button.querySelector('.tb-badge-count').textContent = (button.dataset.view === 'board' ? counts?.active : counts?.archived) ?? 0;
+  }
+  const create = document.querySelector('[data-action="new-task"]');
+  create.hidden = state.view !== 'board';
+  create.disabled = !state.invocable;
+  const filter = document.getElementById('tb-filter-toggle');
+  const count = activeFilterCount();
+  const label = count ? `筛选（已选 ${count} 项）` : '筛选';
+  filter.title = label;
+  filter.setAttribute('aria-label', label);
+  filter.dataset.active = String(count > 0);
+  const badge = filter.querySelector('.tb-filter-count');
+  badge.hidden = !count;
+  badge.textContent = count;
 
+  const root = document.getElementById('tb-content');
+  const search = document.activeElement;
+  const selection = search?.id === 'tb-archive-search' ? [search.selectionStart, search.selectionEnd] : null;
   root.innerHTML = `
-    <header class="tb-header">
-      <div class="tb-header-left">
-        <h2 class="tb-title">全局任务</h2>
-        <div class="tb-segments" role="tablist" aria-label="任务视图">
-          <button type="button" data-view="board" aria-pressed="${state.view === 'board'}">
-            看板 <span class="tb-badge-count">${counts.active}</span>
-          </button>
-          <button type="button" data-view="archive" aria-pressed="${state.view === 'archive'}">
-            归档 <span class="tb-badge-count">${counts.archived}</span>
-          </button>
-        </div>
-      </div>
-      <div class="tb-header-right">
-        <button type="button" class="tb-subtle-btn" id="tb-ai-summary-btn">✦ AI 总结</button>
-        ${state.view === 'board'
-          ? `<button type="button" class="tb-primary-btn" data-action="new-task" ${!state.invocable ? 'disabled' : ''}>+ 新增任务</button>`
-          : ''}
-      </div>
-    </header>
     ${state.error ? `<div class="tb-feedback" role="status"><span>无法读取任务看板：${esc(state.error)}</span><button type="button" class="tb-subtle-btn" data-action="retry">重试</button></div>` : ''}
     ${state.actionError ? `<div class="tb-feedback" role="alert"><span>${esc(state.actionError)}</span><button type="button" class="tb-icon-btn" data-action="clear-error">✕</button></div>` : ''}
     ${state.view === 'board' ? renderBoardBody() : renderArchiveBody()}
   `;
 
-  if (activeSearchEl) {
+  if (selection) {
     const input = document.getElementById('tb-archive-search');
-    if (input) {
-      input.focus();
-      if (searchSelectionStart !== null) input.setSelectionRange(searchSelectionStart, searchSelectionStart);
-    }
+    input?.focus({ preventScroll: true });
+    input?.setSelectionRange(...selection);
   }
-
   bindEvents(root);
 }
 
 let searchTimer;
 
-function bindEvents(root) {
+function refreshFilters() {
+  if (state.filtersOpen) renderFilterFields();
+  state.offset = 0;
+  syncQuery();
+  render();
+}
+
+function clearFilters() {
+  state.typeFilter = '';
+  state.projectFilter = '';
+  if (state.view === 'board') {
+    state.boardDay = '';
+  } else {
+    state.archiveFrom = '';
+    state.archiveTo = '';
+  }
+  refreshFilters();
+}
+
+function setFiltersOpen(open) {
+  if (open) renderFilterFields();
+  else if (state.filtersOpen) closeActivePopover();
+  state.filtersOpen = open;
+  document.getElementById('tb-filter-panel').hidden = !open;
+  document.getElementById('tb-filter-toggle').setAttribute('aria-expanded', String(open));
+}
+
+function bindToolbar(root) {
   root.querySelectorAll('[data-view]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const next = btn.getAttribute('data-view');
       if (next === state.view) return;
       state.view = next;
+      setFiltersOpen(false);
       state.offset = 0;
       closeMenu();
       syncQuery();
@@ -882,6 +915,7 @@ function bindEvents(root) {
 
   root.querySelector('#tb-ai-summary-btn')?.addEventListener('click', (e) => {
     e.stopPropagation();
+    setFiltersOpen(false);
     showMenu(e.currentTarget, [
       { label: '临时会话 · 生成今日日报', run: () => openTemporarySummary('daily') },
       { label: '临时会话 · 生成本周周报', run: () => openTemporarySummary('weekly') },
@@ -889,63 +923,23 @@ function bindEvents(root) {
     ]);
   });
 
-  root.querySelectorAll('[data-action="new-task"]').forEach((btn) => {
-    btn.addEventListener('click', () => openEditor(null, 'todo'));
+  root.querySelector('[data-action="new-task"]').addEventListener('click', () => {
+    setFiltersOpen(false);
+    openEditor(null, 'todo');
   });
+  root.querySelector('#tb-filter-toggle').addEventListener('click', () => {
+    closeMenu();
+    setFiltersOpen(!state.filtersOpen);
+  });
+}
+
+function bindEvents(root) {
   root.querySelectorAll('[data-action="add-in-column"]').forEach((btn) => {
     btn.addEventListener('click', () => openEditor(null, btn.getAttribute('data-status') || 'todo'));
   });
   root.querySelector('[data-action="archive-done"]')?.addEventListener('click', () => void handleBatchArchiveDone());
   root.querySelector('[data-action="retry"]')?.addEventListener('click', () => post({ type: 'view:retry' }));
   root.querySelector('[data-action="clear-error"]')?.addEventListener('click', () => { state.actionError = ''; render(); });
-
-  root.querySelectorAll('[data-filter-type]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const next = btn.getAttribute('data-filter-type') || '';
-      state.typeFilter = state.typeFilter === next ? '' : next;
-      state.offset = 0;
-      syncQuery();
-      render();
-    });
-  });
-
-  const projects = allKnownProjects();
-  const projectOptions = [
-    { value: '', label: '全部项目' },
-    ...projects.map((p) => ({ value: p, label: p })),
-  ];
-  mountSelect(root.querySelector('#tb-project-filter'), {
-    label: state.view === 'archive' ? '按项目筛选归档' : '按关联项目筛选',
-    value: state.projectFilter,
-    options: projectOptions,
-    onChange: (value) => {
-      state.projectFilter = value;
-      state.offset = 0;
-      syncQuery();
-      render();
-    },
-  });
-
-  root.querySelectorAll('[data-board-day]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      state.boardDay = btn.getAttribute('data-board-day') || '';
-      state.offset = 0;
-      syncQuery();
-      render();
-    });
-  });
-
-  mountDatePicker(root.querySelector('#tb-board-date'), {
-    label: '创建日期',
-    value: state.boardDay,
-    placeholder: '选择日期',
-    onChange: (value) => {
-      state.boardDay = value;
-      state.offset = 0;
-      syncQuery();
-      render();
-    },
-  });
 
   root.querySelector('#tb-archive-search')?.addEventListener('input', (e) => {
     state.archiveSearch = e.target.value;
@@ -954,51 +948,7 @@ function bindEvents(root) {
     searchTimer = setTimeout(syncQuery, 180);
   });
 
-  mountDatePicker(root.querySelector('#tb-archive-from'), {
-    label: '完成开始日期',
-    value: state.archiveFrom,
-    max: state.archiveTo,
-    placeholder: '开始日期',
-    onChange: (value) => {
-      state.archiveFrom = value;
-      state.offset = 0;
-      syncQuery();
-      render();
-    },
-  });
-
-  mountDatePicker(root.querySelector('#tb-archive-to'), {
-    label: '完成结束日期',
-    value: state.archiveTo,
-    min: state.archiveFrom,
-    placeholder: '结束日期',
-    onChange: (value) => {
-      state.archiveTo = value;
-      state.offset = 0;
-      syncQuery();
-      render();
-    },
-  });
-
-  root.querySelector('[data-action="reset-board-filters"]')?.addEventListener('click', () => {
-    state.typeFilter = '';
-    state.projectFilter = '';
-    state.boardDay = '';
-    state.offset = 0;
-    syncQuery();
-    render();
-  });
-
-  root.querySelector('[data-action="reset-archive-filters"]')?.addEventListener('click', () => {
-    state.archiveSearch = '';
-    state.typeFilter = '';
-    state.projectFilter = '';
-    state.archiveFrom = '';
-    state.archiveTo = '';
-    state.offset = 0;
-    syncQuery();
-    render();
-  });
+  root.querySelector('[data-action="clear-filters"]')?.addEventListener('click', clearFilters);
 
   root.querySelector('[data-action="prev-page"]')?.addEventListener('click', () => {
     state.offset = Math.max(0, state.offset - PAGE_SIZE);
@@ -1080,6 +1030,12 @@ function bindEvents(root) {
   });
 }
 
+document.addEventListener('pointerdown', (e) => {
+  if (state.filtersOpen && !e.target.closest('.tb-filter-panel, #tb-filter-toggle') && !isPopoverEventTarget(e.target)) {
+    setFiltersOpen(false);
+  }
+});
+
 document.addEventListener('click', (e) => {
   if (!isPopoverEventTarget(e.target)) closeActivePopover();
   if (state.menu && !e.target?.closest?.('#tb-floating-menu')) closeMenu();
@@ -1089,6 +1045,10 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
     if (closeActivePopover(true)) { e.preventDefault(); return; }
     if (state.menu) closeMenu();
+    else if (state.filtersOpen && !state.editor) {
+      setFiltersOpen(false);
+      document.getElementById('tb-filter-toggle').focus();
+    }
   }
 });
 document.getElementById('tb-editor-dialog').addEventListener('cancel', (event) => {
@@ -1144,6 +1104,7 @@ window.addEventListener('message', (event) => {
   }
 });
 
+bindToolbar(document.querySelector('.tb-header'));
 render();
 post({ type: 'view:ready' });
 syncQuery();

@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, CalendarClock, Clock3, FolderOpen, Plus, Shield, X } from 'lucide-react';
-import { DatePicker } from '../../shared/DatePicker';
-import { addPickerDays, todayIsoDay } from '../../shared/date-picker';
-import { errorText } from '../../shared/error-text';
-import { Select } from '../../shared/Select';
-import { SettingsDialog } from '../../shared/SettingsDialog';
+import { DatePicker } from '../../shared/ui/DatePicker';
+import { addPickerDays, todayIsoDay } from '../../shared/ui/date-picker';
+import { errorText } from '../../shared/lib/error-text';
+import { Select } from '../../shared/ui/Select';
+import { TimePicker } from '../../shared/ui/TimePicker';
+import { SettingsDialog } from '../../shared/settings/SettingsDialog';
 import type { ModelOption } from '../../types/model-types';
 import type {
   PlanCapabilityAllowMap,
@@ -300,10 +301,10 @@ export function PlanEditor({ initial, workspaces, currentWorkspace, onChooseWork
                 <input type="number" min="1" max="10080" required value={minutes} onChange={(e) => setMinutes(e.target.value)} />
               </label>
             ) : (
-              <label className="settings-field">
+              <div className="settings-field">
                 <span>执行时间</span>
-                <input type="time" required value={time} onChange={(e) => setTime(e.target.value)} />
-              </label>
+                <TimePicker value={time} label="执行时间" onChange={setTime} />
+              </div>
             )}
           </div>
           {cadence === 'weekly' && (

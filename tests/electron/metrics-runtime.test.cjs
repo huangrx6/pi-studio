@@ -14,7 +14,7 @@ const {
   METRICS_SOURCE_ID,
   compactFooterDuration,
   createMetricsRuntime,
-} = require('../../electron/main/capabilities/metrics/index.cjs');
+} = require('../../electron/main/domains/usage/index.cjs');
 
 function flatten(value) {
   if (Array.isArray(value)) return value.flatMap(flatten);

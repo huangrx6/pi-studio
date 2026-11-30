@@ -4,7 +4,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 const { EventEmitter } = require('node:events');
 const test = require('node:test');
-const { createExtensionInstallRecovery } = require('../../electron/main/services/extension-install-recovery.cjs');
+const { createExtensionInstallRecovery } = require('../../electron/main/domains/extensions/extension-install-recovery.cjs');
 
 const installed = { id: 'qa', version: '2', contentChanged: true, activeCodePath: '/private/code', dataPath: '/private/data' };
 function ipcFixture() {
@@ -24,16 +24,17 @@ function ipcFixture() {
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../../electron/main/ipc/settings.cjs'), 'utf8'), {
     module, exports: module.exports, console,
     require(id) {
+      if (id === '../domains/extensions/extension-consent.cjs') return require('../../electron/main/domains/extensions/extension-consent.cjs');
       if (id.startsWith('node:')) return require(id);
       if (id === 'electron') return { ipcMain: { handle: (channel, callback) => handlers.set(channel, callback) }, webContents: { getAllWebContents: () => [] } };
       if (id === '../core/state.cjs') return { DEFAULT_CWD: '/default' };
       if (id === '../core/studio-db.cjs') return { getStudioDatabase: () => db };
-      if (id === '../services/extension-install-recovery.cjs') return { createExtensionInstallRecovery };
-      if (id === '../services/studio-extensions.cjs') return {
+      if (id === '../domains/extensions/extension-install-recovery.cjs') return { createExtensionInstallRecovery };
+      if (id === '../domains/extensions/studio-extensions.cjs') return {
         stableExtensionId: (scope, name) => `${scope}:${name}`,
         extensionDistributionService: () => ({ installPrepared: async (token, options) => { calls.install.push({ token, options }); if (fail.install) throw new Error('not committed'); return installed; } }),
       };
-      if (id === './sessions.cjs') return { closeExtensionDataViews: async id => { calls.views.push(id); if (fail.views) throw new Error('apiKey=secret'); } };
+      if (id === '../domains/conversation/ipc-sessions.cjs') return { closeExtensionDataViews: async id => { calls.views.push(id); if (fail.views) throw new Error('apiKey=secret'); } };
       if (id === '../runtime/durable-runtime.cjs') return { refreshExtensionRuntime: async cwd => { calls.runtime.push(cwd); if (fail.runtime) throw new Error('token=secret'); } };
       if (id === '../services/settings.cjs') return { settingsSnapshot: async cwd => { calls.settings.push(cwd); if (fail.settings) throw new Error('/private/settings'); return { skills: [], extensions: [] }; } };
       return {};

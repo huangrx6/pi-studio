@@ -2,8 +2,8 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { createZipArchive, sha256 } from '../../electron/main/core/extension-archive.cjs';
-import { inspectSingleSkillDirectory } from '../../electron/main/capabilities/skills/index.cjs';
+import { createZipArchive, sha256 } from '../../electron/main/domains/extensions/extension-archive.cjs';
+import { inspectSingleSkillDirectory } from '../../electron/main/domains/skills/index.cjs';
 
 function print(value, json) {
   if (json) console.log(JSON.stringify(value, null, 2));

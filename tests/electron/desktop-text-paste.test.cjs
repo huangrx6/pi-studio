@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const test = require('node:test');
 const vm = require('node:vm');
 
-const { typeDesktop } = require('../../electron/main/services/desktop-control/act.cjs');
+const { typeDesktop } = require('../../electron/main/domains/desktop-control/service/act.cjs');
 
 function objcArray(items) {
   return { get count() { return items.length; }, objectAtIndex: i => items[i], addObject: item => items.push(item) };

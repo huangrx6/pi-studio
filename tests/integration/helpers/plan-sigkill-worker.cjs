@@ -7,12 +7,12 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { openDurableStorage } = require('../../../electron/main/runtime/durable-storage.cjs');
 const { closeStudioDatabase, getStudioDatabase } = require('../../../electron/main/core/studio-db.cjs');
-const { PlanStore } = require('../../../electron/main/core/plan-store.cjs');
+const { PlanStore } = require('../../../electron/main/domains/plans/plan-store.cjs');
 const {
   isPlanRunLockedForReview,
   listPlanRunActions,
   reconcileInterruptedPlanRuns,
-} = require('../../../electron/main/core/plan-action-audit.cjs');
+} = require('../../../electron/main/domains/plans/plan-action-audit.cjs');
 
 async function main() {
   const cfg = JSON.parse(process.env.WORKER_CONFIG || '{}');
@@ -45,8 +45,8 @@ async function main() {
     fauxToolCall,
   } = await import('@earendil-works/pi-ai');
 
-  const { createPermissionsExtension } = require('../../../electron/main/capabilities/permissions/extension.cjs');
-  const { writeMode } = require('../../../electron/main/capabilities/permissions/mode.cjs');
+  const { createPermissionsExtension } = require('../../../electron/main/domains/permissions/extension.cjs');
+  const { writeMode } = require('../../../electron/main/domains/permissions/mode.cjs');
   writeMode('full', { scope: 'workspace', cwd: workdir });
 
   const faux = fauxProvider({

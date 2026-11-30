@@ -1,9 +1,10 @@
-import { CheckCircle2, CircleStop, CircleX, MessageSquare, Pause } from 'lucide-react';
-import { LoadingIndicator } from '../../shared/LoadingState';
+import { CheckCircle2, CircleStop, CircleX, Clock3, MessageSquare, Pause } from 'lucide-react';
+import { LoadingIndicator } from '../../shared/ui/LoadingState';
 import type { SubagentChild } from '../../types/subagent-types';
 
 export const STATUS_LABEL: Record<SubagentChild['status'], string> = {
   pending: '等待启动',
+  queued: '排队中',
   running: '运行中',
   completed: '已完成',
   failed: '失败',
@@ -39,6 +40,7 @@ export function tokenCount(value?: number): string {
 }
 
 export function statusIcon(status: SubagentChild['status']) {
+  if (status === 'queued') return <Clock3 />;
   if (status === 'running' || status === 'pending') return <LoadingIndicator />;
   if (status === 'waiting') return <MessageSquare />;
   if (status === 'failed') return <CircleX />;

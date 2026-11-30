@@ -4,7 +4,7 @@ import vm from 'node:vm';
 import test from 'node:test';
 import ts from 'typescript';
 
-const source = fs.readFileSync(new URL('../../web/src/shell/useAppSettings.ts', import.meta.url), 'utf8');
+const source = fs.readFileSync(new URL('../../web/src/shell/hooks/useAppSettings.ts', import.meta.url), 'utf8');
 const tree = ts.createSourceFile('useAppSettings.ts', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
 let open;
 function visit(node) { if (ts.isFunctionDeclaration(node) && node.name?.text === 'openEditor') open = node.getText(tree); else ts.forEachChild(node, visit); }

@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 
 import {
   normalizeContentList,
-} from '../../electron/main/services/studio-extension-ui.cjs';
+} from '../../electron/main/domains/extensions/studio-extension-ui.cjs';
 
 const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const schema = JSON.parse(fs.readFileSync(

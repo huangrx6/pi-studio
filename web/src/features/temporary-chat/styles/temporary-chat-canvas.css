@@ -1,0 +1,49 @@
+.temporary-chat > .extension-summaries.is-statusbar {
+  flex: none;
+  min-height: var(--statusbar-height);
+  padding-inline: var(--space-3);
+  border-top: 1px solid var(--divider);
+}
+
+.temporary-chat.is-empty {
+  position: relative;
+  isolation: isolate;
+}
+
+.temporary-chat.is-empty .transcript-viewport {
+  position: relative;
+  z-index: 1;
+}
+
+.temporary-chat.is-empty .temporary-composer-dock {
+  position: relative;
+  z-index: 1;
+  background: var(--transparent);
+}
+
+.temporary-main-canvas .temporary-chat.is-empty {
+  justify-content: safe center;
+  overflow-y: auto;
+  padding-block: var(--space-4);
+}
+
+.temporary-main-canvas .temporary-chat.is-empty .transcript-viewport {
+  flex: 0 0 auto;
+}
+
+.temporary-main-canvas .temporary-chat.is-empty .temporary-scroll {
+  overflow: visible;
+  padding: 0;
+  scrollbar-gutter: auto;
+}
+
+.temporary-main-canvas .temporary-chat.is-empty .temporary-composer-dock {
+  padding-block: 0;
+  padding-inline: var(--session-gutter);
+}
+
+@media (max-height: 560px) {
+  .temporary-main-canvas .temporary-chat.is-empty {
+    padding-block: var(--space-3);
+  }
+}

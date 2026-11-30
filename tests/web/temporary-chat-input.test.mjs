@@ -3,7 +3,7 @@ import test from 'node:test';
 import {
   temporaryChatCanSubmit,
   temporaryChatEnterAction,
-} from '../../web/src/features/conversation/temporary-chat-input.ts';
+} from '../../web/src/features/temporary-chat/temporary-chat-input.ts';
 
 const ready = {
   draft: '只在内存里的消息',

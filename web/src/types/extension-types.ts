@@ -351,6 +351,8 @@ export interface ExtensionHostItem {
   manifest: ExtensionManifest;
   enabled: boolean;
   trusted: boolean;
+  trustSource?: 'install' | 'settings';
+  trustedAt?: number;
   contentHash: string;
   installedAt: number;
   updatedAt: number;
@@ -549,6 +551,9 @@ export interface OfficialExtensionCatalogSnapshot {
 export interface ExtensionHostError {
   path: string;
   id?: string;
+  code?: string;
+  name?: string;
+  limit?: number;
   message: string;
 }
 

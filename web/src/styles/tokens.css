@@ -2,8 +2,15 @@
 @import './typography.css';
 @import './icon-sizes.css';
 
+@property --pi-glow-angle {
+  syntax: '<angle>';
+  initial-value: 0deg;
+  inherits: false;
+}
+
 /* Shared dimensions and surfaces for the whole desktop workspace. */
 :root {
+  --pi-glow-angle: 0deg;
   /* 间距：以 4px 为基础，1–6 依次为 4/8/12/16/20/24，8/10 为 32/40；数字是档位名
   而不是像素数。布局内边距、卡片间距和表单行距都从这里取。
    */
@@ -17,18 +24,28 @@
   --space-7: 28px;
   --space-8: 32px;
   --space-10: 40px;
-  /* 圆角：四档递进——tag 4 用于标签和小徽章，control 8 用于按钮和输入框，card 12
-  用于卡片，panel 16 用于面板、对话框和大浮层；round 999 用于胶囊和开关。50%
-  正圆留给头像，不占用这四档。sm 只是 tag 的别名。
+  /* 圆角：六档基础阶梯 + 五个全局语义角色，统一管理全应用几何语言。
+  基础阶梯：tag(4) 用于微型标签与角标，inner(6) 用于控件/浮层内的同心子项
+  （下拉选项、日历格、分段内项），control(8) 用于输入框、下拉框与按钮，card(12)
+  用于卡片与浮层菜单，panel(16) 用于对话框与大面板，round(999) 仅用于纯胶囊、
+  开关轨道与进度条。50% 正圆留给头像与状态圆点。sm 为 tag 的别名。
    */
 
   --radius-tag: 4px;
   --radius-sm: var(--radius-tag);
+  --radius-inner: 6px;
   --radius-control: 8px;
   --field-border-width: 1.5px;
   --radius-card: 12px;
   --radius-panel: 16px;
   --radius-round: 999px;
+
+  /* 语义圆角角色：按组件类别一处绑定，避免同一工具栏混用胶囊与方圆角。 */
+  --radius-field: var(--radius-control);
+  --radius-button: var(--radius-control);
+  --radius-chip: var(--radius-round);
+  --radius-popover: var(--radius-card);
+  --radius-dialog: var(--radius-panel);
   /* 控件与布局高度：sm 30 用于图标按钮和小控件，control 34 是标准输入高度，
   row 36 是列表行，header/toolbar 分别 48/36。侧栏和右栏宽度、正文列宽、设置
   内容列宽也在这里；响应式断点会覆盖侧栏和右栏宽度。

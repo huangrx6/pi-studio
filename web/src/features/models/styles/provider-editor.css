@@ -6,6 +6,82 @@
 .provider-media-kind textarea { box-sizing: border-box; width: 100%; min-width: 0; resize: vertical; font-family: var(--mono); }
 .provider-editor-fields .provider-editor-note { margin: 0; color: var(--muted); font: var(--font-description); overflow-wrap: anywhere; }
 .provider-editor-advanced { min-width: 0; margin-top: var(--space-4); border-top: 1px solid var(--divider); padding-top: var(--space-2); }
+.provider-billing-checkbox-field { justify-content: flex-end; }
+.provider-billing-checkbox-label { display: inline-flex; align-items: center; gap: var(--space-2); cursor: pointer; }
+.provider-billing-checkbox-label input[type="checkbox"] { width: var(--space-4); height: var(--space-4); margin: 0; accent-color: var(--accent); }
+.provider-inline-billing-block { display: grid; gap: var(--space-3); margin-top: var(--space-4); padding-top: var(--space-4); border-top: 1px solid var(--divider); }
+.provider-inline-billing-block h4 { margin: 0; color: var(--text); font-size: var(--text-label); font-weight: var(--weight-semibold); }
+
+.provider-preset-section { display: grid; gap: var(--space-3); padding-bottom: var(--space-3); border-bottom: 1px solid var(--divider); }
+.provider-preset-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--space-2); }
+.provider-preset-head h3 { margin: 0; color: var(--text); font-size: var(--text-subtitle); font-weight: var(--weight-semibold); }
+.provider-preset-search { width: 14rem; max-width: 100%; }
+.provider-preset-groups { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+.provider-preset-group-pill {
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-chip);
+  background: var(--surface);
+  color: var(--muted);
+  font-size: var(--text-caption);
+  font-weight: var(--weight-medium);
+  cursor: pointer;
+  transition: background-color var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast);
+}
+.provider-preset-group-pill:hover { background: var(--surface-hover); color: var(--text); }
+.provider-preset-group-pill.is-active { background: var(--surface-active); border-color: var(--border-strong); color: var(--text); }
+.provider-preset-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: var(--space-2);
+  max-height: 14.5rem;
+  overflow-y: auto;
+  padding: 2px;
+}
+.provider-preset-tile {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--text);
+  text-align: start;
+  cursor: pointer;
+  transition: background-color var(--transition-fast), border-color var(--transition-fast);
+}
+.provider-preset-tile:hover:not(:disabled) { background: var(--surface-hover); border-color: var(--border-strong); }
+.provider-preset-tile.is-selected { background: var(--surface-active); border-color: var(--accent); }
+.provider-preset-tile-copy { display: grid; min-width: 0; gap: 1px; }
+.provider-preset-tile-copy strong {
+  color: var(--text);
+  font-size: var(--text-label);
+  font-weight: var(--weight-medium);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.provider-preset-tile-copy small { color: var(--muted); font-size: var(--text-caption); }
+.provider-preset-empty { grid-column: 1 / -1; padding: var(--space-2) 0; }
+
+.provider-protocol-bar { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); margin-bottom: var(--space-3); }
+.provider-protocol-label { color: var(--muted); font-size: var(--text-caption); font-weight: var(--weight-medium); }
+.provider-protocol-pills { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+.provider-protocol-pill {
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-chip);
+  background: var(--surface);
+  color: var(--muted);
+  font-size: var(--text-caption);
+  font-weight: var(--weight-medium);
+  cursor: pointer;
+  transition: background-color var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast);
+}
+.provider-protocol-pill:hover:not(:disabled) { background: var(--surface-hover); color: var(--text); }
+.provider-protocol-pill.is-active { background: var(--surface-active); border-color: var(--accent); color: var(--text); }
 
 .quota-editor { min-width: 0; }
 .quota-editor-heading, .quota-mapping-heading { display: flex; align-items: center; gap: 10px; }

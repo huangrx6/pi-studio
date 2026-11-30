@@ -4,7 +4,7 @@ import {
   createRendererLogReporter,
   extractRendererError,
   installGlobalRendererErrorLogging,
-} from '../../web/src/shared/renderer-log-reporter.ts';
+} from '../../web/src/shared/lib/renderer-log-reporter.ts';
 
 function createFakeWindow() {
   const listeners = new Map();

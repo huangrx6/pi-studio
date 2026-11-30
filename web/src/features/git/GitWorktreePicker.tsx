@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Check, Settings2 } from 'lucide-react';
 import { worktreeIcon } from './git-icons';
-import { errorText } from '../../shared/error-text';
+import { errorText } from '../../shared/lib/error-text';
 import type { GitWorkspaceStatus } from '../../types/git-types';
 import { GitContextPicker, useGitPickerData } from './GitContextPicker';
 import { worktreeAvailability, worktreeHint, worktreeName, worktreeRef } from './worktree-label';
@@ -28,8 +28,8 @@ export function GitWorktreePicker(props: PickerProps) {
   </>;
 }
 
-function WorktreeOptions({ cwd, repository, status, onOpen, query, close, onManage }: PickerProps & {
-  query: string; close: () => void; onManage: () => void;
+export function WorktreeOptions({ cwd, repository, status, onOpen, query, close, onManage, showManage = true }: PickerProps & {
+  query: string; close: () => void; onManage: () => void; showManage?: boolean;
 }) {
   const { data, loading, error } = useGitPickerData(cwd, repository, listWorktrees);
   const [busy, setBusy] = useState(false);
@@ -73,7 +73,7 @@ function WorktreeOptions({ cwd, repository, status, onOpen, query, close, onMana
       })}
       {!matches.length && <p className="git-branch-empty" role={error ? 'alert' : 'status'}>{error || (loading ? '正在读取工作树…' : '没有匹配的工作树')}</p>}
     </div>
-    <button type="button" className="git-branch-open-workbench" disabled={busy} onClick={onManage}><Settings2 aria-hidden="true" />管理工作树…</button>
+    {showManage && <button type="button" className="git-branch-open-workbench" disabled={busy} onClick={onManage}><Settings2 aria-hidden="true" />管理工作树…</button>}
     {notice && <p role="alert">{notice}</p>}
   </>;
 }

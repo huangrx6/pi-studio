@@ -1,14 +1,15 @@
-import { FolderOpen, RotateCw, Settings2 } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { FolderOpen, Plus, RotateCw, Settings2 } from 'lucide-react';
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
-import { ActionMenu } from '../../shared/ActionMenu';
-import { useActionConfirmation } from '../../shared/ConfirmDialog';
-import { useSettingsToast } from '../../shared/SettingsToast';
-import { errorText } from '../../shared/error-text';
-import type { ModalDismiss } from '../../shared/useModalDialog';
-import type { PluginInstallPreview, PluginMarketItem, PluginMarketSnapshot, SettingsSnapshot, StudioPluginSummary } from '../../types/global';
-import { PluginDetail, PluginInstallReview, type OpenPluginResource } from './PluginDetails';
+import { ActionMenu } from '../../shared/ui/ActionMenu';
+import { useActionConfirmation } from '../../shared/ui/ConfirmDialog';
+import { useSettingsToast } from '../../shared/settings/SettingsToast';
+import { errorText } from '../../shared/lib/error-text';
+import type { ModalDismiss } from '../../shared/ui/useModalDialog';
+import type { PluginInstallPreview, PluginMarketItem, SettingsSnapshot, StudioPluginSummary } from '../../types/global';
+import { PluginDetail, PluginInstallReview, type OpenPluginResource, type PluginSection } from './PluginDetails';
 import { PluginCatalog } from './PluginCatalog';
+import { getPluginMarket, loadPluginMarket, subscribePluginMarket } from './plugin-market';
 import { PluginSources } from './PluginSources';
 import { PluginWorkspaceAction } from './PluginWorkspaceHeader';
 import './styles/plugin-workspace.css';
@@ -16,13 +17,12 @@ import './styles/plugin-settings.css';
 
 type Operation = 'prepare' | 'install' | 'toggle' | 'uninstall';
 
-let cachedPluginMarket: PluginMarketSnapshot | undefined;
-
 export function PluginSettings({
   plugins,
   busy,
   cwd,
   toolbar,
+  catalogVisit,
   showStatusFilter = false,
   openablePanels,
   onOpenApp,
@@ -33,6 +33,7 @@ export function PluginSettings({
   busy: boolean;
   cwd: string;
   toolbar: HTMLDivElement | null;
+  catalogVisit?: number;
   showStatusFilter?: boolean;
   openablePanels?: ReadonlyMap<string, string>;
   onOpenApp?: (panelId: string) => void;
@@ -49,14 +50,13 @@ export function PluginSettings({
   const reviewOrigin = useRef<HTMLButtonElement>();
   const reviewSource = useRef<string>();
   const [localMenu, setLocalMenu] = useState<HTMLButtonElement>();
-  const [detail, setDetail] = useState<{ id: string; sourceId?: string }>();
+  const [detail, setDetail] = useState<{ id: string; sourceId?: string; section?: PluginSection }>();
+  const pageRef = useRef<HTMLDivElement>(null);
+  const returnPosition = useRef<{ top: number; origin: HTMLElement | null }>();
   const [review, setReview] = useState<PluginInstallPreview>();
   const [installError, setInstallError] = useState('');
   const [sourcesOpen, setSourcesOpen] = useState(false);
-  const [catalog, setCatalog] = useState<PluginMarketSnapshot | undefined>(() => cachedPluginMarket);
-  const [catalogLoading, setCatalogLoading] = useState(!cachedPluginMarket);
-  const [catalogError, setCatalogError] = useState('');
-  const [catalogRevision, setCatalogRevision] = useState(0);
+  const { catalog, loading: catalogLoading, error: catalogError } = useSyncExternalStore(subscribePluginMarket, getPluginMarket);
   const locked = busy || operation !== undefined;
   const catalogUnavailable = (!catalog && catalogLoading) || Boolean(catalogError);
   const installed = detail && plugins.find(plugin => plugin.id === detail.id);
@@ -72,20 +72,29 @@ export function PluginSettings({
   }, []);
 
   useEffect(() => {
-    let current = true;
-    setCatalogLoading(true);
-    setCatalogError('');
-    void window.piApi.pluginMarket().then(
-      value => {
-        cachedPluginMarket = value;
-        if (current) setCatalog(value);
-      },
-      error => { if (current) setCatalogError(errorText(error)); },
-    ).finally(() => { if (current) setCatalogLoading(false); });
-    return () => { current = false; };
-  }, [catalogRevision]);
+    void loadPluginMarket();
+    setDetail(undefined);
+  }, [catalogVisit]);
 
-  const refreshCatalog = () => setCatalogRevision(value => value + 1);
+  function rememberCatalog() {
+    const scroller = pageRef.current?.closest('.settings-content');
+    returnPosition.current = { top: scroller?.scrollTop ?? 0, origin: document.activeElement as HTMLElement | null };
+  }
+
+  useLayoutEffect(() => {
+    const scroller = pageRef.current?.closest('.settings-content');
+    if (detailItem) {
+      if (scroller) scroller.scrollTop = 0;
+      pageRef.current?.querySelector<HTMLButtonElement>('.plugin-detail-back')?.focus({ preventScroll: true });
+    } else if (returnPosition.current) {
+      if (scroller) scroller.scrollTop = returnPosition.current.top;
+      const origin = returnPosition.current.origin;
+      if (origin?.isConnected) origin.focus({ preventScroll: true });
+      returnPosition.current = undefined;
+    }
+  }, [detailItem?.id]);
+
+  const refreshCatalog = () => { void loadPluginMarket(true); };
 
   function disposeReview() {
     const token = reviewToken.current;
@@ -166,6 +175,10 @@ export function PluginSettings({
     try {
       const result = await window.piApi.installPlugin({ token: review.token, cwd });
       reviewToken.current = '';
+      if (!detailItem) {
+        rememberCatalog();
+        if (returnPosition.current) returnPosition.current.origin = reviewOrigin.current ?? null;
+      }
       reviewOrigin.current = undefined;
       onChanged(result.settings, review.existingVersion ? '插件已更新' : '插件已安装');
       await dismiss(() => {
@@ -213,15 +226,15 @@ export function PluginSettings({
     }
   }
 
-  return <div className="plugin-settings-page">
-    {toolbar && createPortal(<>
+  return <div className="plugin-settings-page" ref={pageRef}>
+    {toolbar && !detailItem && createPortal(<>
       <button type="button" className="icon-button" aria-label="刷新目录" title="刷新目录" disabled={catalogLoading || locked}
         onClick={refreshCatalog}><RotateCw className={catalogLoading ? 'spin' : undefined} aria-hidden="true" /></button>
-      <PluginWorkspaceAction label="管理插件源" icon={<Settings2 aria-hidden="true" />} disabled={locked} onClick={() => setSourcesOpen(true)} />
-      <PluginWorkspaceAction label="本地安装" icon={<FolderOpen aria-hidden="true" />} primary disabled={locked}
+      {!showStatusFilter && <PluginWorkspaceAction label="管理插件源" icon={<Settings2 aria-hidden="true" />} disabled={locked} onClick={() => setSourcesOpen(true)} />}
+      <PluginWorkspaceAction label={showStatusFilter ? "添加" : "本地安装"} icon={showStatusFilter ? <Plus /> : <FolderOpen />} primary disabled={locked}
         aria-haspopup="menu" aria-expanded={Boolean(localMenu)} onClick={event => setLocalMenu(localMenu ? undefined : event.currentTarget)} />
     </>, toolbar)}
-    <PluginCatalog
+    <div hidden={Boolean(detailItem)}><PluginCatalog
       plugins={plugins}
       catalog={catalog}
       loading={catalogLoading}
@@ -234,14 +247,20 @@ export function PluginSettings({
       onOpenApp={onOpenApp}
       onToggle={toggle}
       onInstall={prepareMarket}
-      onOpen={({ item }) => setDetail({ id: item.id, sourceId: 'sourceId' in item ? item.sourceId : undefined })}
-    />
+      onOpen={({ item }, section) => {
+        rememberCatalog();
+        setDetail({ id: item.id, sourceId: 'sourceId' in item ? item.sourceId : undefined, section });
+      }}
+    /></div>
     {localMenu && <ActionMenu anchor={localMenu} placement="below" align="end" onClose={() => setLocalMenu(undefined)} items={[
       { label: '选择插件目录…', run: () => prepareLocal('directory', localMenu) },
       { label: '选择插件包…', run: () => prepareLocal('package', localMenu) },
+      ...(showStatusFilter ? [{ label: '管理插件源', icon: Settings2, dividerBefore: true, run: () => setSourcesOpen(true) }] : []),
     ]} />}
     {detailItem && <PluginDetail
       key={detailItem.id}
+      initialSection={detail?.section}
+      onToggle={toggle}
       item={detailItem}
       installed={installed}
       busy={locked}

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { contextUsagePresentation } from '../../web/src/features/conversation/context-usage.ts';
+import { contextUsagePresentation } from '../../web/src/features/conversation/composer/context-usage.ts';
 const usage = { usedTokens: 40_000, contextWindow: 100_000, percent: 40 };
 const policy = { modelRef: 'qa/model', contextWindow: 200_000, autoCompactPercent: 85, compactAtTokens: 170_000 };
 

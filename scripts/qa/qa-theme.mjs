@@ -28,7 +28,7 @@ import assert from 'node:assert/strict';
 // 1. 浏览器初始化与错误收集
 // ---------------------------------------------------------------------------
 // QA 截图输出到 .qa/screenshots/themes/，不会污染文档资产。
-const output = new URL('../../.qa/screenshots/themes/', import.meta.url).pathname;
+const output = new URL('../../.qa/screenshots/themes', import.meta.url).pathname;
 await fs.mkdir(output, { recursive: true });
 const browser = await chromium.launch({
   executablePath: process.env.CHROME_BIN || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',

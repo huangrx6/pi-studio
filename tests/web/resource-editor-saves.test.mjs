@@ -5,7 +5,7 @@ import test from 'node:test';
 import ts from 'typescript';
 import { quotaExtensionAvailable } from '../../web/src/types/provider-quota.ts';
 
-const source = fs.readFileSync(new URL('../../web/src/shell/useAppSettings.ts', import.meta.url), 'utf8');
+const source = fs.readFileSync(new URL('../../web/src/shell/hooks/useAppSettings.ts', import.meta.url), 'utf8');
 const tree = ts.createSourceFile('useAppSettings.ts', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
 const names = new Set(['reportSkillRefresh', 'acceptSkillResources', 'invalidateResourceReads', 'invalidateMcpRefresh', 'modelProjectionOwner', 'saveProvider', 'saveCustomModel', 'importSkillResource', 'runEditorWrite', 'editorOwner', 'finishEditorRefresh', 'retryEditorRefresh', 'modelEditorRecovery', 'acceptModelResources', 'refreshSavedModelConfiguration', 'invalidateModelRefresh']);
 const functions = [];

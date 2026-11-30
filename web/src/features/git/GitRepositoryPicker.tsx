@@ -1,5 +1,5 @@
 import { FolderGit2 } from 'lucide-react';
-import { Select } from '../../shared/Select';
+import { Select } from '../../shared/ui/Select';
 import { useGitRepositories } from './useWorkspaceRepositories';
 
 export function GitRepositoryPicker({ label = '选择项目仓库' }: { label?: string }) {

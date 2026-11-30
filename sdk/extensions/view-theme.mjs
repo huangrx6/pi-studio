@@ -17,7 +17,8 @@ export const studioViewTokens = Object.freeze([
   '--icon-2xs', '--icon-xs', '--icon-sm', '--icon-md', '--icon-lg', '--icon-xl',
   '--weight-regular', '--weight-medium', '--weight-semibold', '--weight-bold',
   '--leading-tight', '--leading-normal', '--leading-body', '--leading-relaxed',
-  '--radius-control', '--radius-card', '--radius-panel', '--radius-tag',
+  '--radius-inner', '--radius-control', '--radius-card', '--radius-panel', '--radius-tag',
+  '--radius-field', '--radius-button', '--radius-chip', '--radius-popover', '--radius-dialog',
 ]);
 
 /** Apply a context received from the parent Studio window to the plugin document. */

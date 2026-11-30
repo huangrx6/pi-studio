@@ -26,12 +26,12 @@ test('official registry installs workbench plugins and loads their declared UI a
     pluginMarketSnapshot,
     resolveMarketInstallSource,
     officialPluginsRoot,
-  } = require('../../electron/main/services/plugin-catalog.cjs');
+  } = require('../../electron/main/domains/plugins/plugin-catalog.cjs');
   const {
     preparePluginInstall,
     installPreparedPlugin,
     uninstallPlugin,
-  } = require('../../electron/main/services/plugin-distribution.cjs');
+  } = require('../../electron/main/domains/plugins/plugin-distribution.cjs');
 
   assert.equal(officialPluginsRoot(), officialRoot);
   const snapshot = await pluginMarketSnapshot();
@@ -49,12 +49,12 @@ test('official registry installs workbench plugins and loads their declared UI a
   const preview = await preparePluginInstall(resolved.source, { expectedSha256: resolved.expectedSha256 });
   assert.equal(preview.version, resolved.version);
   assert.equal(preview.canInstall, true);
-  const installed = installPreparedPlugin(preview.token);
+  const installed = installPreparedPlugin(preview.token, { confirmExecution: () => true });
   assert.equal(installed.plugin.id, item.id);
   assert.deepEqual(installed.installed.extension, ['user:studio.excalidraw']);
   const { getStudioDatabase } = require('../../electron/main/core/studio-db.cjs');
-  const { loadRuntimeExtension } = require('../../electron/main/services/studio-extensions.cjs');
-  const { readAgentToolSelection } = require('../../electron/main/runtime/tool-selection.cjs');
+  const { loadRuntimeExtension } = require('../../electron/main/domains/extensions/studio-extensions.cjs');
+  const { readAgentToolSelection } = require('../../electron/main/domains/tools/tool-selection.cjs');
   const db = getStudioDatabase();
   const row = db.getExtension('user:studio.excalidraw');
   assert.ok(row.source.endsWith('/extension/pi-studio.extension.json'));
@@ -78,7 +78,7 @@ test('official registry installs workbench plugins and loads their declared UI a
   assert.ok(taskBoard);
   const taskSource = await resolveMarketInstallSource(taskBoard.id);
   const taskPreview = await preparePluginInstall(taskSource.source, { expectedSha256: taskSource.expectedSha256 });
-  assert.deepEqual(installPreparedPlugin(taskPreview.token).installed.extension, ['user:studio.task-board']);
+  assert.deepEqual(installPreparedPlugin(taskPreview.token, { confirmExecution: () => true }).installed.extension, ['user:studio.task-board']);
   const taskRow = db.getExtension('user:studio.task-board');
   assert.equal(taskRow.manifest.contributes.panels[0].view.sourceId, 'user:studio.task-board/board-data');
   assert.equal(taskRow.manifest.contributes.panels[0].view.scope, 'global');
@@ -111,7 +111,7 @@ test('official registry installs workbench plugins and loads their declared UI a
   assert.equal(notes.name, '知识库');
   const notesSource = await resolveMarketInstallSource(notes.id);
   const notesPreview = await preparePluginInstall(notesSource.source, { expectedSha256: notesSource.expectedSha256 });
-  assert.deepEqual(installPreparedPlugin(notesPreview.token).installed.extension, ['user:studio.notes-library']);
+  assert.deepEqual(installPreparedPlugin(notesPreview.token, { confirmExecution: () => true }).installed.extension, ['user:studio.notes-library']);
   const notesRow = db.getExtension('user:studio.notes-library');
   assert.equal(notesRow.manifest.name, '知识库');
   assert.equal(notesRow.manifest.contributes.panels[0].title, '知识库');
@@ -144,7 +144,7 @@ test('directory source lists nested plugin packages', async (t) => {
   const {
     addPluginSource,
     pluginMarketSnapshot,
-  } = require('../../electron/main/services/plugin-catalog.cjs');
+  } = require('../../electron/main/domains/plugins/plugin-catalog.cjs');
 
   const examples = path.join(repoRoot, 'examples/plugins');
   addPluginSource({
@@ -168,9 +168,76 @@ test('search filters by category and keyword', async (t) => {
     delete process.env.PI_STUDIO_OFFICIAL_PLUGINS;
     fs.rmSync(directory, { recursive: true, force: true });
   });
-  const { pluginMarketSnapshot } = require('../../electron/main/services/plugin-catalog.cjs');
+  const { pluginMarketSnapshot } = require('../../electron/main/domains/plugins/plugin-catalog.cjs');
   const hit = await pluginMarketSnapshot({ query: 'mermaid' });
   assert.ok(hit.plugins.some((item) => item.id === 'studio.excalidraw'));
   const miss = await pluginMarketSnapshot({ category: 'nonexistent-category' });
   assert.equal(miss.plugins.length, 0);
+});
+
+test('remote catalog reads share a request, expire, retain offline results and invalidate removed sources', async t => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'pi-studio-catalog-cache-'));
+  process.env.PI_STUDIO_USER_DATA = directory;
+  const { closeStudioDatabase } = require('../../electron/main/core/studio-db.cjs');
+  closeStudioDatabase();
+  t.after(() => {
+    closeStudioDatabase();
+    delete process.env.PI_STUDIO_USER_DATA;
+    fs.rmSync(directory, { recursive: true, force: true });
+  });
+  const modulePath = require.resolve('../../electron/main/domains/plugins/plugin-catalog.cjs');
+  let market = require(modulePath);
+  const registry = { plugins: [{
+    id: 'unit.example', name: 'Example', publisher: 'test', versions: [{ version: '1.0.0', download: './one.zip' }],
+  }] };
+  let now = Date.now();
+  t.mock.method(Date, 'now', () => now);
+  let requests = 0;
+  let offline = false;
+  t.mock.method(globalThis, 'fetch', async () => {
+    requests++;
+    if (offline) throw new Error('offline');
+    return new Response(JSON.stringify(registry));
+  });
+  const input = { name: 'Cache Test', type: 'registry', location: 'https://plugins.example.org/registry.json' };
+  const { id: sourceId } = market.addPluginSource(input);
+  const local = await market.pluginMarketSnapshot({ localOnly: true });
+  assert.ok(local.plugins.some(item => item.sourceId === 'official'));
+  assert.ok(local.sources.some(item => item.id === sourceId));
+  assert.ok(!local.catalogs.some(item => item.source.id === sourceId));
+  assert.equal(requests, 0);
+  const read = (options = {}) => market.pluginMarketSnapshot({ sourceId, ...options });
+  const [first, filtered] = await Promise.all([read(), read({ query: 'missing' })]);
+  assert.equal(first.plugins[0].id, 'unit.example');
+  assert.equal(filtered.plugins.length, 0);
+  now += 4 * 60_000;
+  assert.equal((await read()).expiresAt, first.expiresAt, 'opening the directory does not renew the TTL');
+  assert.equal(requests, 1);
+  now = first.expiresAt;
+  registry.plugins[0].name = 'Updated example';
+  assert.equal((await read()).plugins[0].name, 'Updated example');
+  assert.equal(requests, 2);
+  // Reloading the service discards all in-memory entries, as on application restart.
+  delete require.cache[modulePath];
+  market = require(modulePath);
+  offline = true;
+  assert.equal((await read()).plugins[0].name, 'Updated example');
+  assert.equal(requests, 2, 'a fresh disk snapshot opens without a network request');
+  now += 5 * 60_000 + 1;
+  const preview = await read({ cachedOnly: true });
+  assert.equal(preview.plugins[0].name, 'Updated example');
+  assert.ok(preview.expiresAt < now);
+  assert.equal(requests, 2, 'show expired disk contents before attempting to connect');
+  const fallback = await read();
+  assert.equal(fallback.plugins[0].name, 'Updated example');
+  assert.match(fallback.errors[0].message, /上次.*offline/);
+  await assert.rejects(market.resolveMarketInstallSource('unit.example', { sourceId }), /无法确认插件源中的安装版本/);
+  await read();
+  assert.equal(requests, 3);
+  market.removePluginSource(sourceId);
+  assert.equal(market.addPluginSource(input).id, sourceId);
+  assert.equal((await read()).plugins.length, 0);
+  assert.equal(requests, 4);
+  offline = false;
+  assert.deepEqual((await read({ refresh: true })).errors, []);
 });

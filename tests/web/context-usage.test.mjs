@@ -1,7 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { compactTokens, contextUsage, usageTokens } from '../../web/src/features/conversation/context-usage.ts';
+import {
+  buildContextBreakdown,
+  compactTokens,
+  contextCacheUsage,
+  contextUsage,
+  usageTokens,
+} from '../../web/src/features/conversation/composer/context-usage.ts';
 
 test('a request\'s context size adds input, cache and output', () => {
   assert.equal(usageTokens({ input: 1_000, output: 200, cacheRead: 3_000, cacheWrite: 50 }), 4_250);
@@ -56,4 +62,56 @@ test('token labels stay compact across magnitudes', () => {
   assert.equal(compactTokens(1_048_576), '1.0M');
   assert.equal(compactTokens(12_000_000), '12M');
   assert.equal(compactTokens(undefined), '0');
+});
+
+test('contextCacheUsage splits reused cache from new step input', () => {
+  const split = contextCacheUsage([
+    { role: 'assistant', usage: { input: 3_000, cacheRead: 95_000, cacheWrite: 2_000, output: 500 } },
+  ]);
+  assert.deepEqual(split, {
+    inputTokens: 3_000,
+    cacheReadTokens: 95_000,
+    cacheWriteTokens: 2_000,
+    outputTokens: 500,
+    newInputTokens: 5_000,
+    promptTokens: 100_000,
+    cacheReusePercent: 95,
+    newInputPercent: 5,
+  });
+  assert.equal(contextCacheUsage([{ role: 'user' }]), null);
+});
+
+test('buildContextBreakdown scales real trace sections to used tokens and remaining space', () => {
+  const rows = buildContextBreakdown(100_000, 200_000, {
+    userChars: 10_000,
+    assistantChars: 40_000,
+    toolResultChars: 10_000,
+    systemChars: 20_000,
+    toolDefinitionCount: 15,
+    estimatedChars: 100_000,
+    breakdown: {
+      systemPromptChars: 8_000,
+      rulesChars: 6_000,
+      skillsChars: 4_000,
+      subagentsChars: 2_000,
+      systemToolsChars: 12_000,
+      systemToolCount: 10,
+      mcpToolsChars: 5_000,
+      mcpToolCount: 3,
+      extensionToolsChars: 3_000,
+      extensionToolCount: 2,
+      otherOverheadChars: 0,
+    },
+  });
+  const byKey = new Map(rows.map((row) => [row.key, row]));
+  assert.equal(byKey.get('messages')?.tokens, 60_000);
+  assert.equal(byKey.get('systemPrompt')?.tokens, 8_000);
+  assert.equal(byKey.get('rules')?.tokens, 6_000);
+  assert.equal(byKey.get('skills')?.tokens, 4_000);
+  assert.equal(byKey.get('subagents')?.tokens, 2_000);
+  assert.equal(byKey.get('systemTools')?.count, 10);
+  assert.equal(byKey.get('mcpTools')?.count, 3);
+  assert.equal(byKey.get('plugins')?.count, 2);
+  assert.equal(byKey.get('remaining')?.tokens, 100_000);
+  assert.equal(byKey.get('remaining')?.percent, 50);
 });

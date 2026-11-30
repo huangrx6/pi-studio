@@ -1,7 +1,7 @@
 import { useContext, useId, useState } from 'react';
 import { ChevronRight, RotateCcw } from 'lucide-react';
-import { colorLabels, iconLabels, statusAppearance, statusIconDataUrl, type StatusAppearance, type StatusPanel } from '../../shared/extension-appearance';
-import { PackageIcon } from '../../shared/PackageIcon';
+import { colorLabels, iconLabels, statusAppearance, statusIconDataUrl, type StatusAppearance, type StatusPanel } from '../../shared/lib/extension-appearance';
+import { PackageIcon } from '../../shared/ui/PackageIcon';
 import { ExtensionAppearanceContext, ExtensionStatusIcon, StatusGlyph } from './ExtensionStatusIcon';
 
 export type ChangePanelAppearance = (id: string, override?: Partial<StatusAppearance>) => void;

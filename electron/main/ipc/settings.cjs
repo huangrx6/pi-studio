@@ -11,33 +11,37 @@ const os = require('node:os');
 const path = require('node:path');
 const { dialog, ipcMain, shell, webContents } = require('electron');
 const { DEFAULT_CWD } = require('../core/state.cjs');
+const { nativeExtensionConsent } = require('../domains/extensions/extension-consent.cjs');
 const {
   normalizeExternalHttpUrl,
   normalizeSecureHttpUrl,
 } = require('../core/external-url.cjs');
 const { getStudioDatabase } = require('../core/studio-db.cjs');
 const {
-  deleteHarnessProfile,
   getConversationExtensionUiPreferences,
+  getConversationTitleSettings,
   getExtensionRegistryUrl,
-  getHarnessSettings,
-  resetHarnessProfile,
   saveConversationExtensionUiPreferences,
-  saveHarnessProfile,
-  saveRuntimePolicy,
-  selectHarnessProfile,
+  saveConversationTitleSettings,
   setExtensionRegistryUrl,
 } = require('../core/app-settings.cjs');
+const { getStudioModelsRuntime } = require('../domains/models/studio-models.cjs');
 const {
-  refreshExtensionRuntime,
+  enabledRuntimeModel,
+  modelInfo,
+  runtimeModelFor,
+} = require('../domains/models/models.cjs');
+const { testConversationTitle } = require('../domains/conversation/conversation-title.cjs');
+const {
   reconcileRuntimeForWorkspace,
+  refreshExtensionRuntime,
 } = require('../runtime/durable-runtime.cjs');
 const {
   closeReloadableExtensionDataViews,
   closeExtensionDataViews,
-} = require('./sessions.cjs');
+} = require('../domains/conversation/ipc-sessions.cjs');
 const { settingsSnapshot } = require('../services/settings.cjs');
-const { createExtensionInstallRecovery } = require('../services/extension-install-recovery.cjs');
+const { createExtensionInstallRecovery } = require('../domains/extensions/extension-install-recovery.cjs');
 const {
   preparePluginInstall,
   installPreparedPlugin,
@@ -45,7 +49,7 @@ const {
   setPluginEnabled,
   disposePreparedPlugin,
   listInstalledPlugins,
-} = require('../services/plugin-distribution.cjs');
+} = require('../domains/plugins/plugin-distribution.cjs');
 const {
   pluginMarketSnapshot,
   addPluginSource,
@@ -53,33 +57,15 @@ const {
   removePluginSource,
   resolveMarketInstallSource,
   listPluginSources,
-} = require('../services/plugin-catalog.cjs');
-const { createExtensionMutationRecovery } = require('../services/extension-mutation-recovery.cjs');
-const {
-  invalidateMcpConnection,
-  mcpSnapshot,
-  testMcpConnection,
-} = require('../integrations/mcp/index.cjs');
+} = require('../domains/plugins/plugin-catalog.cjs');
+const { createExtensionMutationRecovery } = require('../domains/extensions/extension-mutation-recovery.cjs');
 const {
   authorizeMcpServer,
   clearMcpOAuth,
-} = require('../integrations/mcp/index.cjs');
-const {
-  agentToolCatalog,
-  deleteToolProfile,
-  getToolProfilesSnapshot,
-  resetToolProfile,
-  saveInstalledToolSelection,
-  saveToolProfile,
-  selectToolProfile,
-  temporaryCapabilitiesSnapshot,
-} = require('../runtime/tool-selection.cjs');
-const {
-  listSubagentProfiles, removeSubagentProfile, roleResources, saveSubagentProfile,
-  saveSubagentSettings,
-  subagentBudgetSnapshot,
-  subagentSettings,
-} = require('../capabilities/subagents/index.cjs');
+  invalidateMcpConnection,
+  mcpSnapshot,
+  testMcpConnection,
+} = require('../domains/mcp/index.cjs');
 const {
   autoUpdateOfficialExtensions,
   extensionHostSnapshot,
@@ -92,34 +78,20 @@ const {
   setStudioExtensionEnabled,
   setStudioExtensionTrusted,
   stableExtensionId,
-} = require('../services/studio-extensions.cjs');
-const {
-  importSkill,
-  removeSkill,
-  setSkillTrusted,
-} = require('../capabilities/skills/index.cjs');
+} = require('../domains/extensions/studio-extensions.cjs');
 const {
   disposePreparedSkill,
+  importSkill,
   installPreparedSkill,
   prepareSkillInstall,
   pruneSkillPrepared,
+  removeSkill,
   removeSkillSource,
   addSkillSource,
   setSkillSourceEnabled,
+  setSkillTrusted,
   skillHubSnapshot,
-} = require('../capabilities/skills/index.cjs');
-const {
-  listSecrets,
-  removeSecret,
-  writeSecret,
-} = require('../services/secret-vault.cjs');
-const {
-  applyManagedWorktree,
-  cleanupManagedWorktrees,
-  discardManagedWorktree,
-  inspectManagedWorktree,
-  listManagedWorktrees,
-} = require('../capabilities/subagents/index.cjs');
+} = require('../domains/skills/index.cjs');
 
 function runtimeRefresh(reason, status = 'ready', message = '配置已热更新') {
   return {
@@ -142,16 +114,17 @@ function notifyExtensionsChanged() {
   }
 }
 
-function revokeInstalledProjectTrust({ scope, installed, trustBaseline }) {
+function revokeInstalledProjectTrust({ scope, cwd, installed, trustBaseline }) {
   if (scope !== 'project' || !installed.contentChanged || !trustBaseline?.trusted) return false;
   const id = stableExtensionId(scope, installed.id);
-  const current = getStudioDatabase().getExtension(id);
+  const db = getStudioDatabase();
+  const current = db.getExtension(id);
   if (!current) return false;
   // A previous attempt may have committed the revoke before its follow-up read
   // failed. Do not write again, and never revoke a later explicit trust grant.
   if (!current.trusted) return true;
   if (current.contentHash !== trustBaseline.contentHash) return false;
-  getStudioDatabase().setExtensionTrusted(id, false, '');
+  db.setExtensionTrusted(id, false, '', undefined, cwd);
   return true;
 }
 
@@ -378,147 +351,45 @@ function registerSettingsIpc() {
     saveConversationExtensionUiPreferences(payload)
   ));
 
-  ipcMain.handle('pi:agent-tool-catalog', async (_event, { cwd, refresh } = {}) => {
-    const workspace = typeof cwd === 'string' ? cwd : DEFAULT_CWD;
-    await reconcileRuntimeForWorkspace(workspace);
-    return agentToolCatalog(Boolean(refresh));
-  });
-
-  ipcMain.handle('pi:set-agent-tools', async (_event, { tools, cwd } = {}) => {
-    saveInstalledToolSelection(tools);
-    return settingsWithRuntime(
-      typeof cwd === 'string' ? cwd : DEFAULT_CWD,
-      '智能体工具权限',
-    );
-  });
-
-  ipcMain.handle('pi:tool-profiles-get', (_event, cwd) => (
-    getToolProfilesSnapshot(typeof cwd === 'string' ? cwd : DEFAULT_CWD)
+  ipcMain.handle('pi:conversation-title-settings', () => (
+    getConversationTitleSettings()
   ));
 
-  ipcMain.handle('pi:save-tool-profile', async (_event, payload = {}) => {
-    const cwd = typeof payload.cwd === 'string' ? payload.cwd : DEFAULT_CWD;
-    const toolProfiles = saveToolProfile({ ...payload, cwd });
-    const temporaryCapabilities = await temporaryCapabilitiesSnapshot();
-    return { toolProfiles, temporaryCapabilities, runtimeRefresh: runtimeRefresh('智能体工具') };
-  });
+  ipcMain.handle('pi:save-conversation-title-settings', (_event, payload = {}) => (
+    saveConversationTitleSettings(payload)
+  ));
 
-  ipcMain.handle('pi:select-tool-profile', async (_event, payload = {}) => {
-    if (!['global', 'workspace', 'inherit', 'temporary'].includes(payload.scope)) {
-      throw new Error('工具方案应用范围无效');
+  ipcMain.handle('pi:test-conversation-title', async (_event, payload = {}) => {
+    const input = payload && typeof payload === 'object' && !Array.isArray(payload) ? payload : {};
+    const saved = getConversationTitleSettings();
+    const modelRef = typeof input.modelRef === 'string' ? input.modelRef.trim() : saved.modelRef;
+    const customPrompt = typeof input.customPrompt === 'string' ? input.customPrompt : saved.customPrompt;
+    const modelRuntime = await getStudioModelsRuntime();
+    let model;
+    if (modelRef) {
+      model = enabledRuntimeModel(modelRuntime.models, modelRef);
+      if (!model) {
+        return { ok: false, title: '', modelRef, modelName: '', error: '所选命名模型已停用或不可用，请重新选择。' };
+      }
+    } else {
+      const current = await modelInfo();
+      model = current?.modelRef ? runtimeModelFor(modelRuntime.models, current.modelRef) : undefined;
+      if (!model) {
+        return { ok: false, title: '', modelRef: '', modelName: '', error: '当前没有可用的默认模型，请先在「模型」中启用模型。' };
+      }
     }
-    const cwd = typeof payload.cwd === 'string' ? payload.cwd : '';
-    const toolProfiles = selectToolProfile({ ...payload, cwd });
-    const temporaryCapabilities = await temporaryCapabilitiesSnapshot();
-    return { toolProfiles, temporaryCapabilities, runtimeRefresh: runtimeRefresh('智能体工具') };
-  });
-
-  ipcMain.handle('pi:reset-tool-profile', async (_event, payload = {}) => {
-    const cwd = typeof payload.cwd === 'string' ? payload.cwd : DEFAULT_CWD;
-    const toolProfiles = resetToolProfile({ ...payload, cwd });
-    const temporaryCapabilities = await temporaryCapabilitiesSnapshot();
-    return { toolProfiles, temporaryCapabilities, runtimeRefresh: runtimeRefresh('智能体工具') };
-  });
-
-  ipcMain.handle('pi:delete-tool-profile', async (_event, payload = {}) => {
-    const cwd = typeof payload.cwd === 'string' ? payload.cwd : DEFAULT_CWD;
-    const toolProfiles = deleteToolProfile({ ...payload, cwd });
-    const temporaryCapabilities = await temporaryCapabilitiesSnapshot();
-    return { toolProfiles, temporaryCapabilities, runtimeRefresh: runtimeRefresh('智能体工具') };
-  });
-
-  ipcMain.handle('pi:temporary-capabilities', async () => temporaryCapabilitiesSnapshot());
-
-  ipcMain.handle('pi:subagent-settings', async (_event, cwd) => (
-    subagentSettings(typeof cwd === 'string' ? cwd : DEFAULT_CWD)
-  ));
-  ipcMain.handle('pi:subagent-profiles', () => listSubagentProfiles());
-  ipcMain.handle('pi:subagent-profile-resources', async (_event, cwd) => {
-    const workspace = typeof cwd === 'string' ? cwd : '';
-    await reconcileRuntimeForWorkspace(workspace);
-    return roleResources(workspace);
-  });
-  ipcMain.handle('pi:save-subagent-profile', (_event, profile) => saveSubagentProfile(profile));
-  ipcMain.handle('pi:remove-subagent-profile', (_event, payload) => removeSubagentProfile(payload));
-
-  ipcMain.handle('pi:subagent-budget', async (_event, { id, cwd } = {}) => (
-    subagentBudgetSnapshot(id, typeof cwd === 'string' ? cwd : DEFAULT_CWD)
-  ));
-
-  ipcMain.handle('pi:save-subagent-settings', async (_event, { cwd, scope, settings } = {}) => {
-    const snapshot = await saveSubagentSettings(
-      typeof cwd === 'string' ? cwd : DEFAULT_CWD,
-      scope,
-      settings,
-    );
-    return { ...snapshot, runtimeRefresh: runtimeRefresh('子智能体配置') };
-  });
-
-  ipcMain.handle('pi:managed-worktrees', async (_event, { cwd, includeTerminal } = {}) => (
-    listManagedWorktrees({
-      workspace: typeof cwd === 'string' ? cwd : '',
-      includeTerminal: includeTerminal === true,
-    })
-  ));
-
-  ipcMain.handle('pi:managed-worktree', async (_event, id) => (
-    inspectManagedWorktree(String(id || ''))
-  ));
-
-  ipcMain.handle('pi:apply-managed-worktree', async (_event, id) => (
-    applyManagedWorktree(String(id || ''))
-  ));
-
-  ipcMain.handle('pi:discard-managed-worktree', async (_event, { id, force } = {}) => (
-    discardManagedWorktree(String(id || ''), { force: force === true })
-  ));
-
-  ipcMain.handle('pi:cleanup-managed-worktrees', async () => cleanupManagedWorktrees());
-
-  ipcMain.handle('pi:reveal-managed-worktree', async (_event, id) => {
-    const worktree = await inspectManagedWorktree(String(id || ''));
-    if (!worktree.directoryExists) throw new Error('托管工作树目录不存在');
-    shell.showItemInFolder(worktree.path);
-    return { ok: true };
-  });
-
-  ipcMain.handle('pi:harness-settings', async (_event, cwd) => (
-    getHarnessSettings(typeof cwd === 'string' ? cwd : DEFAULT_CWD)
-  ));
-
-  ipcMain.handle('pi:save-harness-profile', async (_event, payload = {}) => {
-    const cwd = typeof payload.cwd === 'string' ? payload.cwd : DEFAULT_CWD;
-    const harness = saveHarnessProfile({ ...payload, cwd });
-    return { ...harness, runtimeRefresh: runtimeRefresh('编码 Harness') };
-  });
-
-  ipcMain.handle('pi:select-harness-profile', async (_event, payload = {}) => {
-    if (!['global', 'workspace', 'inherit', 'temporary'].includes(payload.scope)) {
-      throw new Error('Harness 应用范围无效');
-    }
-    const cwd = typeof payload.cwd === 'string' ? payload.cwd : '';
-    const harness = selectHarnessProfile({ ...payload, cwd });
-    return { ...harness, runtimeRefresh: runtimeRefresh('编码 Harness') };
-  });
-
-  ipcMain.handle('pi:reset-harness-profile', async (_event, payload = {}) => {
-    const cwd = typeof payload.cwd === 'string' ? payload.cwd : DEFAULT_CWD;
-    const harness = resetHarnessProfile({ ...payload, cwd });
-    return { ...harness, runtimeRefresh: runtimeRefresh('编码 Harness') };
-  });
-
-  ipcMain.handle('pi:delete-harness-profile', async (_event, payload = {}) => {
-    const cwd = typeof payload.cwd === 'string' ? payload.cwd : DEFAULT_CWD;
-    const harness = deleteHarnessProfile({ ...payload, cwd });
-    return { ...harness, runtimeRefresh: runtimeRefresh('编码 Harness') };
-  });
-
-  ipcMain.handle('pi:save-runtime-policy', async (_event, payload = {}) => {
-    const cwd = typeof payload.cwd === 'string' ? payload.cwd : DEFAULT_CWD;
-    saveRuntimePolicy(payload.policy);
+    const result = await testConversationTitle({
+      question: typeof input.question === 'string' ? input.question : undefined,
+      model,
+      customPrompt,
+      complete: (selectedModel, context, requestOptions) => (
+        modelRuntime.models.completeSimple(selectedModel, context, requestOptions)
+      ),
+    });
     return {
-      ...getHarnessSettings(cwd),
-      runtimeRefresh: runtimeRefresh('Durable 运行策略'),
+      ...result,
+      modelRef: `${model.provider}/${model.id}`,
+      modelName: model.name || model.id,
     };
   });
 
@@ -542,13 +413,6 @@ function registerSettingsIpc() {
       timeoutSeconds: server.timeoutSeconds,
       enabled: server.enabled,
     };
-  });
-
-  ipcMain.handle('pi:secrets-list', () => listSecrets());
-  ipcMain.handle('pi:secret-set', (_event, payload = {}) => writeSecret(payload));
-  ipcMain.handle('pi:secret-remove', (_event, name) => {
-    removeSecret(name);
-    return { ok: true };
   });
 
   ipcMain.handle('pi:test-mcp', async (_event, input = {}) => {
@@ -693,11 +557,6 @@ function registerSettingsIpc() {
     readSkillSettingsWithRuntime(typeof cwd === 'string' ? cwd : DEFAULT_CWD)
   ));
 
-  ipcMain.handle('pi:pick-worktree-parent', async () => {
-    const result = await dialog.showOpenDialog({ title: '选择新工作树的父目录', properties: ['openDirectory'] });
-    return result.canceled ? undefined : result.filePaths[0];
-  });
-
   ipcMain.handle('pi:pick-skill-source-directory', async () => {
     const result = await dialog.showOpenDialog({ properties: ['openDirectory'] });
     return result.canceled ? undefined : result.filePaths[0];
@@ -758,13 +617,14 @@ function registerSettingsIpc() {
     return committedSkillProjection(workspace);
   });
 
-  ipcMain.handle('pi:add-extension', async (_event, { scope, cwd } = {}) => {
+  ipcMain.handle('pi:add-extension', async (event, { scope, cwd } = {}) => {
     const result = await dialog.showOpenDialog({ properties: ['openDirectory'] });
     if (result.canceled || !result.filePaths[0]) return undefined;
     importStudioExtension(
       result.filePaths[0],
       scope === 'project' ? 'project' : 'user',
       typeof cwd === 'string' ? cwd : DEFAULT_CWD,
+      nativeExtensionConsent(event, 'install'),
     );
     await closeReloadableExtensionDataViews();
     return settingsWithRuntime(
@@ -791,10 +651,10 @@ function registerSettingsIpc() {
     return preparePluginInstall(source, payload);
   });
 
-  ipcMain.handle('pi:plugin-install', async (_event, payload = {}) => {
+  ipcMain.handle('pi:plugin-install', async (event, payload = {}) => {
     const token = typeof payload.token === 'string' ? payload.token : '';
     if (!token) throw new Error('缺少安装预览');
-    const result = installPreparedPlugin(token, payload);
+    const result = installPreparedPlugin(token, { enabled: payload.enabled, confirmExecution: nativeExtensionConsent(event, 'install') });
     const cwd = typeof payload.cwd === 'string' ? payload.cwd : DEFAULT_CWD;
     try {
       await refreshExtensionRuntime(cwd);
@@ -973,6 +833,7 @@ function registerSettingsIpc() {
           : [],
         acceptedRequirements: payload.acceptedRequirements === true,
         acceptedExecution: payload.acceptedExecution === true,
+        confirmExecution: nativeExtensionConsent(event, 'install'),
         acceptedPublisherKey: payload.acceptedPublisherKey === true,
         trusted: scope === 'user',
       }),
@@ -1053,18 +914,19 @@ function registerSettingsIpc() {
   });
 
   ipcMain.handle('pi:extensions-trust', async (event, { id, trusted, cwd } = {}) => {
+    if (typeof trusted !== 'boolean') throw new Error('扩展信任状态无效。');
     const workspace = typeof cwd === 'string' ? cwd : DEFAULT_CWD;
     return extensionMutationRecovery().mutate({
       ownerId: mutationOwner(event.sender), action: 'trust', id, cwd: workspace, needsCloseViews: !trusted,
-      mutate: () => setStudioExtensionTrusted(id, trusted, workspace),
+      mutate: () => setStudioExtensionTrusted(id, trusted, workspace, nativeExtensionConsent(event, 'settings')),
     });
   });
 
-  ipcMain.handle('pi:remove-extension', async (event, { id, cwd } = {}) => {
+  ipcMain.handle('pi:remove-extension', async (event, { id, cwd, preserveData } = {}) => {
     const workspace = typeof cwd === 'string' ? cwd : DEFAULT_CWD;
     return extensionMutationRecovery().mutate({
       ownerId: mutationOwner(event.sender), action: 'remove', id, cwd: workspace, needsCloseViews: true,
-      mutate: () => removeStudioExtension(id, workspace),
+      mutate: () => removeStudioExtension(id, workspace, { preserveData: preserveData !== false }),
     });
   });
 }

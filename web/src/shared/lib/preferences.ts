@@ -1,0 +1,633 @@
+/**
+ * 渲染进程的偏好设置：类型、默认值、localStorage 持久化与主题解析。
+ *
+ * 状态流：App 用 useState 持有 Preferences；偏好变化时统一调用
+ * savePreferences + setActivePreferences，并把主题、字号、圆角写成 CSS 变量。
+ * 非 React 树里的代码（例如 Markdown 的链接渲染器）通过 getActivePreferences()
+ * 读取同一份最新值，避免层层传 props。
+ *
+ * 与主进程的关系：本文件只写 localStorage，不直接走 IPC；原生窗口主题由 App
+ * 调用 `window.piApi.setAppearance` 同步给 electron 主进程（见 App.tsx 的偏好 effect）。
+ */
+
+import { normalizeAppearanceOverrides, type AppearanceOverrides } from './extension-appearance.ts';
+
+/** 主题偏好；system 表示跟随 macOS 外观。 */
+export type ThemePreference = 'light' | 'dark' | 'system';
+/** ID 用于主窗口和菜单栏的持久化偏好。更新色板时沿用已有 ID。 */
+export const PALETTE_PRESETS = [
+  { id: 'ocean', label: '海蓝', description: '清澈沉稳的海蓝色' },
+  { id: 'teal', label: '松青', description: '冷冽通透的松石青' },
+  { id: 'jade', label: '翠绿', description: '沉静耐看的翡翠绿' },
+  { id: 'gold', label: '琥珀', description: '温润内敛的古铜金' },
+  { id: 'amber', label: '珊瑚', description: '带橙调的暖珊瑚红' },
+  { id: 'rose', label: '绯樱', description: '柔雅克制的玫瑰绯红' },
+  { id: 'berry', label: '鸢尾', description: '带蓝调的冷艳鸢尾紫' },
+  { id: 'slate', label: '钛灰', description: '极简无彩感的石墨钛灰' },
+] as const;
+export type PalettePreference = typeof PALETTE_PRESETS[number]['id'];
+/** 工作步骤（工具调用/思考）的展示密度。 */
+export type StepDisplay = 'compact' | 'standard' | 'detailed';
+/** 工作步骤的自动收起时机。 */
+export type StepCollapse = 'after-answer' | 'keep-open' | 'manual';
+/** 对话内网页链接的打开方式：系统浏览器或应用内窗口。 */
+export type LinkPreference = 'external' | 'window';
+export type ExtensionPlacement = 'above' | 'below' | 'statusbar' | 'hidden';
+/** 全局圆角风格，映射到 RADIUS_PRESETS。 */
+export type RadiusStyle = 'square' | 'compact' | 'standard' | 'soft';
+/** 工作流光配色：跟随主题强调色及 7 套克制渐变色板。 */
+export const GLOW_PALETTES = [
+  { id: 'accent', label: '主题色', description: '跟随当前强调色，最克制耐看' },
+  { id: 'aurora', label: '柔极光', description: '海蓝、松青与鸢尾的柔和流光' },
+  { id: 'glacier', label: '冰川蓝', description: '清透冷冽的冰川海蓝渐变' },
+  { id: 'emerald', label: '森屿青', description: '松青与翡翠绿交织的自然光晕' },
+  { id: 'warm', label: '暖琥珀', description: '珊瑚与古铜金交融的日落暖光' },
+  { id: 'sakura', label: '绯樱霞', description: '绯樱、鸢尾与暖珊瑚的暮霞渐层' },
+  { id: 'dusk', label: '暮紫星', description: '鸢尾、绯樱与深海蓝的星夜流光' },
+  { id: 'prism', label: '微棱镜', description: '海蓝、翠绿与绯樱的克制全谱光' },
+] as const;
+export type GlowPalette = typeof GLOW_PALETTES[number]['id'];
+/** 思考强度滑块视觉样式：简洁（无特效）+ 9 种 MetalForge 风格光效。 */
+export const THINKING_SLIDER_STYLES = [
+  { id: 'none', label: '简洁', description: '关闭光效，采用原生纯色进度条' },
+  { id: 'bands', label: '阶梯光带', description: '9 条错落金属光带，前缘锐利高光与分层残影' },
+  { id: 'threads', label: '纤光丝束', description: '高密度水平光纤丝束，针状错落锐利锋面' },
+  { id: 'hex', label: '蜂巢矩阵', description: '六边形蜂巢光学点阵，前缘高能脉动衰减' },
+  { id: 'diamond', label: '棋盘光砖', description: '交错菱格光砖阵列，逐块呼吸渐灭' },
+  { id: 'drops', label: '微粒雨滴', description: '像素微粒雨阵，前缘自然稀薄散射' },
+  { id: 'grain', label: '星尘颗粒', description: '细腻雾化星尘颗粒云，柔滑溶入暗槽' },
+  { id: 'slosh', label: '液态弧波', description: '饱满弧面液态光幕，前缘柔和曲面折射' },
+  { id: 'spring', label: '柔波曲线', description: '多峰弹性柔波光墙，切换档位顺滑摇曳' },
+  { id: 'smoke', label: '轻烟流雾', description: '丝绒光雾与飘散烟缕，边缘柔和扩散' },
+] as const;
+export type ThinkingSliderStyle = typeof THINKING_SLIDER_STYLES[number]['id'];
+/** 思考强度滑块配色：默认跟随主题，亦可跟随工作流光或指定专属色板。 */
+export const THINKING_SLIDER_PALETTES = [
+  { id: 'theme', label: '跟随主题', description: '默认不单独配色，随界面强调色实时变化' },
+  { id: 'glow', label: '跟随流光', description: '与工作流光配色保持一致' },
+  { id: 'aurora', label: '柔极光', description: '海蓝 × 松青 × 鸢尾渐层光效' },
+  { id: 'glacier', label: '冰川蓝', description: '冰川海蓝与松青冷光' },
+  { id: 'emerald', label: '森屿青', description: '松青与翠绿深邃光效' },
+  { id: 'warm', label: '暖琥珀', description: '珊瑚红与古铜金暖光' },
+  { id: 'sakura', label: '绯樱霞', description: '绯樱与鸢尾柔和霞光' },
+  { id: 'dusk', label: '暮紫星', description: '深邃鸢尾与星夜紫红' },
+  { id: 'prism', label: '微棱镜', description: '全谱克制折射微彩' },
+  { id: 'mono', label: '钛银单色', description: '无彩感高级冷银金属单色' },
+] as const;
+export type ThinkingSliderPalette = typeof THINKING_SLIDER_PALETTES[number]['id'];
+/** 欢迎页氛围背景风格：流动暗光（WebGL ShaderArt）/ 微光点阵 / 静谧极光 / 极简纯色。 */
+export const WELCOME_BACKDROP_STYLES = [
+  { id: 'shader', label: '流动暗光', description: 'WebGL 活体流雾与柔和主题光晕，随指针轻柔牵引' },
+  { id: 'spotlight', label: '微光点阵', description: '精密工程点阵叠加指针聚光灯，清爽极客风' },
+  { id: 'aurora', label: '静谧极光', description: '纯 CSS 缓动极光与柔光层，极省电且温润耐看' },
+  { id: 'minimal', label: '极简纯色', description: '关闭氛围背景，仅保留纯色画布与问候语' },
+] as const;
+export type WelcomeBackdropStyle = typeof WELCOME_BACKDROP_STYLES[number]['id'];
+/** 终端光标形状。 */
+export type TerminalCursorStyle = 'bar' | 'block' | 'underline';
+/** 终端背景来源：跟随主题 / 跟随界面明暗 / 自定义纯色。 */
+export type TerminalBackgroundMode = 'theme' | 'system' | 'custom';
+/** 终端右键行为：弹出菜单 / 有选区复制无选区粘贴。 */
+export type TerminalRightClickBehavior = 'menu' | 'copy-paste';
+/** 终端响铃提示方式。 */
+export type TerminalBellStyle = 'none' | 'visual' | 'sound';
+/** 终端内边距密度。 */
+export type TerminalPadding = 'compact' | 'comfortable';
+/** 由主进程复制到应用私有目录的背景媒体。 */
+export type BackgroundMedia = {
+  kind: 'image' | 'video';
+  url: string;
+  name: string;
+  mime: string;
+  bytes: number;
+};
+
+import { DEFAULT_SHORTCUTS, normalizeShortcuts } from './shortcuts.ts';
+
+export type KeyValueStorage = Pick<Storage, 'getItem' | 'setItem'>;
+
+/** 用户可调整的全部偏好。 */
+export type Preferences = {
+  schemaVersion: 1;
+  /** 主题偏好。 */
+  theme: ThemePreference;
+  /** 全局配色方案；只改变品牌强调色，不改变中性背景与语义状态色。 */
+  palette: PalettePreference;
+  /** null 跟随全局正文字号，数字是用户选择的对话字号（px）。 */
+  fontSize: number | null;
+  /** 终端字号（px），独立于对话正文；终端需要比正文更紧凑的等宽排版。 */
+  terminalFontSize: number;
+  /** 终端配色主题 id；studio 表示跟随界面明暗。 */
+  terminalTheme: string;
+  /** 终端背景模式：跟随所选主题、跟随界面明暗或使用自定义纯色。 */
+  terminalBackgroundMode: TerminalBackgroundMode;
+  /** 自定义终端背景色（#rrggbb），仅在 terminalBackgroundMode === 'custom' 时生效。 */
+  terminalCustomBackground: string;
+  /** 终端字体族；空串表示跟随系统的等宽字体栈。 */
+  terminalFontFamily: string;
+  /** 终端行高倍数。 */
+  terminalLineHeight: number;
+  /** 终端光标形状。 */
+  terminalCursorStyle: TerminalCursorStyle;
+  /** 终端光标是否闪烁。 */
+  terminalCursorBlink: boolean;
+  /** 终端字间距（px）。 */
+  terminalLetterSpacing: number;
+  /** 终端内边距密度。 */
+  terminalPadding: TerminalPadding;
+  /** 是否在划选文本后自动复制到剪贴板。 */
+  terminalCopyOnSelect: boolean;
+  /** 终端右键行为。 */
+  terminalRightClickBehavior: TerminalRightClickBehavior;
+  /** macOS 上是否将 Option 键映射为 Meta 键。 */
+  terminalMacOptionIsMeta: boolean;
+  /** 多行或长文本粘贴前是否弹出确认框。 */
+  terminalConfirmMultiLinePaste: boolean;
+  /** 终端滚屏回溯行数。 */
+  terminalScrollback: number;
+  /** 终端响铃提示方式。 */
+  terminalBellStyle: TerminalBellStyle;
+  /** 自定义默认 Shell 路径；空串表示跟随系统默认。 */
+  terminalShellPath: string;
+  /** 自定义 Shell 附加启动参数。 */
+  terminalShellArgs: string;
+  /** 自定义附加环境变量（新开终端时注入）。 */
+  terminalEnvVars: Record<string, string>;
+  /** 是否给终端注入 OSC 133 shell 集成（支持 zsh / bash / fish）。 */
+  terminalShellIntegration: boolean;
+  /** 步骤展示密度。 */
+  stepDisplay: StepDisplay;
+  /** 步骤收起时机。 */
+  stepCollapse: StepCollapse;
+  /** 是否展示「代码工作视图」文件清单。 */
+  showCodeView: boolean;
+  gitDiffLayout: 'auto' | 'unified' | 'split';
+  gitDiffWrap: boolean;
+  usageIncludeRemovedProjects: boolean;
+  /** 网页链接打开方式。 */
+  linkOpen: LinkPreference;
+  /** 圆角风格。 */
+  radiusStyle: RadiusStyle;
+  /** 智能体工作时输入框是否显示微光流光边。 */
+  composerGlow: boolean;
+  /** 侧栏运行中会话是否显示底部柔扫光。 */
+  sidebarGlow: boolean;
+  /** 工作流光配色。 */
+  glowPalette: GlowPalette;
+  /** 思考强度滑块视觉风格；none 表示简洁无特效。 */
+  thinkingSliderStyle: ThinkingSliderStyle;
+  /** 思考强度滑块配色；theme 表示默认跟随主题强调色。 */
+  thinkingSliderPalette: ThinkingSliderPalette;
+  /** 新聊天与临时聊天欢迎页的氛围背景风格。 */
+  welcomeBackdrop: WelcomeBackdropStyle;
+  /** 当前背景媒体；null 表示使用纯色背景。 */
+  backgroundMedia: BackgroundMedia | null;
+  /** 背景媒体自身可见度，0–100。 */
+  backgroundOpacity: number;
+  /** 背景媒体柔化强度，0–100%；渲染时映射为有上限的模糊像素值。 */
+  backgroundBlur: number;
+  /** 窗口四周留白的壁纸遮罩强度，0–100%。 */
+  backgroundSurfaceOpacity: number;
+  /** 窗口内的壁纸可见度，0–100；0 表示窗口内完全用纯色，只在四周留白看到壁纸。 */
+  backgroundInsideVisibility: number;
+  /** 可配置的快捷键：动作 id → 规范化的按键组合。 */
+  shortcuts: Record<string, string>;
+  /** 扩展落点偏好：panel contribution id → 落点；缺省时采用该摘要的默认位置。 */
+  extensionPlacements: Record<string, ExtensionPlacement>;
+  extensionAppearances: AppearanceOverrides;
+};
+
+export type GitDiffPreferences = Pick<Preferences, 'gitDiffLayout' | 'gitDiffWrap'>;
+
+/** localStorage 键名；改动会导致旧用户偏好失效，需谨慎。 */
+const STORAGE_KEY = 'pi-studio:preferences';
+export const CHAT_FONT_SIZE_RANGE = { min: 10, max: 20 } as const;
+
+/** 首次启动或存储损坏时使用的默认偏好。 */
+export const DEFAULT_PREFERENCES: Preferences = {
+  schemaVersion: 1,
+  theme: 'light',
+  palette: 'ocean',
+  fontSize: null,
+  terminalFontSize: 12,
+  terminalTheme: 'studio',
+  terminalBackgroundMode: 'theme',
+  terminalCustomBackground: '',
+  terminalFontFamily: '',
+  terminalLineHeight: 1.25,
+  terminalCursorStyle: 'bar',
+  terminalCursorBlink: true,
+  terminalLetterSpacing: 0,
+  terminalPadding: 'comfortable',
+  terminalCopyOnSelect: false,
+  terminalRightClickBehavior: 'menu',
+  terminalMacOptionIsMeta: true,
+  terminalConfirmMultiLinePaste: true,
+  terminalScrollback: 8_000,
+  terminalBellStyle: 'none',
+  terminalShellPath: '',
+  terminalShellArgs: '',
+  terminalEnvVars: {},
+  terminalShellIntegration: false,
+  stepDisplay: 'standard',
+  stepCollapse: 'after-answer',
+  showCodeView: false,
+  gitDiffLayout: 'auto',
+  gitDiffWrap: false,
+  usageIncludeRemovedProjects: true,
+  linkOpen: 'external',
+  radiusStyle: 'standard',
+  composerGlow: true,
+  sidebarGlow: true,
+  glowPalette: 'accent',
+  thinkingSliderStyle: 'bands',
+  thinkingSliderPalette: 'theme',
+  welcomeBackdrop: 'shader',
+  backgroundMedia: null,
+  backgroundOpacity: 68,
+  backgroundBlur: 0,
+  backgroundSurfaceOpacity: 88,
+  backgroundInsideVisibility: 8,
+  shortcuts: { ...DEFAULT_SHORTCUTS },
+  extensionPlacements: {},
+  extensionAppearances: {},
+};
+
+const THEMES = new Set<ThemePreference>(['light', 'dark', 'system']);
+const STEP_DISPLAYS = new Set<StepDisplay>(['compact', 'standard', 'detailed']);
+const STEP_COLLAPSES = new Set<StepCollapse>(['after-answer', 'keep-open', 'manual']);
+const LINK_PREFERENCES = new Set<LinkPreference>(['external', 'window']);
+const RADIUS_STYLES = new Set<RadiusStyle>(['square', 'compact', 'standard', 'soft']);
+const GLOW_PALETTE_IDS = new Set<GlowPalette>(GLOW_PALETTES.map((item) => item.id));
+const THINKING_SLIDER_STYLE_IDS = new Set<ThinkingSliderStyle>(THINKING_SLIDER_STYLES.map((item) => item.id));
+const THINKING_SLIDER_PALETTE_IDS = new Set<ThinkingSliderPalette>(THINKING_SLIDER_PALETTES.map((item) => item.id));
+const WELCOME_BACKDROP_STYLE_IDS = new Set<WelcomeBackdropStyle>(WELCOME_BACKDROP_STYLES.map((item) => item.id));
+const EXTENSION_PLACEMENTS = new Set<ExtensionPlacement>(['above', 'below', 'statusbar', 'hidden']);
+const TERMINAL_CURSOR_STYLES = new Set<TerminalCursorStyle>(['bar', 'block', 'underline']);
+const TERMINAL_BACKGROUND_MODES = new Set<TerminalBackgroundMode>(['theme', 'system', 'custom']);
+const TERMINAL_RIGHT_CLICK_BEHAVIORS = new Set<TerminalRightClickBehavior>(['menu', 'copy-paste']);
+const TERMINAL_BELL_STYLES = new Set<TerminalBellStyle>(['none', 'visual', 'sound']);
+const TERMINAL_PADDINGS = new Set<TerminalPadding>(['compact', 'comfortable']);
+const MAX_MEDIA_FIELD_LENGTH = 4_096;
+
+function normalizeTerminalEnvVars(value: unknown): Record<string, string> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+  const result: Record<string, string> = {};
+  let count = 0;
+  for (const [rawKey, rawValue] of Object.entries(value as Record<string, unknown>)) {
+    if (count >= 64) break;
+    const key = rawKey.trim();
+    if (!/^[A-Za-z_][A-Za-z0-9_]{0,127}$/.test(key)) continue;
+    if (typeof rawValue !== 'string') continue;
+    result[key] = rawValue.slice(0, 4_096);
+    count += 1;
+  }
+  return result;
+}
+
+function normalizeTerminalCustomBackground(value: unknown): string {
+  if (typeof value !== 'string') return '';
+  const trimmed = value.trim().toLowerCase();
+  if (/^#[\da-f]{6}$/.test(trimmed)) return trimmed;
+  if (/^#[\da-f]{3}$/.test(trimmed)) {
+    return `#${trimmed[1]}${trimmed[1]}${trimmed[2]}${trimmed[2]}${trimmed[3]}${trimmed[3]}`;
+  }
+  return '';
+}
+
+function cloneDefaults(): Preferences {
+  return {
+    ...DEFAULT_PREFERENCES,
+    shortcuts: { ...DEFAULT_SHORTCUTS },
+  };
+}
+
+function clampNumber<T extends number | null>(
+  value: unknown,
+  fallback: T,
+  min: number,
+  max: number,
+): number | T {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return fallback;
+  return Math.min(max, Math.max(min, Math.round(value)));
+}
+
+/** 保留两位小数：行高这类步进不是整数的偏好不能四舍五入到整数。 */
+function clampDecimal(
+  value: unknown,
+  fallback: number,
+  min: number,
+  max: number,
+): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return fallback;
+  return Math.min(max, Math.max(min, Math.round(value * 100) / 100));
+}
+
+function normalizePalette(value: unknown): PalettePreference {
+  return PALETTE_PRESETS.some((preset) => preset.id === value)
+    ? value as PalettePreference
+    : DEFAULT_PREFERENCES.palette;
+}
+
+function normalizeBackgroundMedia(value: unknown): BackgroundMedia | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const media = value as Partial<BackgroundMedia>;
+  if (media.kind !== 'image' && media.kind !== 'video') return null;
+  const url = typeof media.url === 'string' ? media.url.trim() : '';
+  const name = typeof media.name === 'string' ? media.name.trim() : '';
+  const mime = typeof media.mime === 'string' ? media.mime.trim() : '';
+  if (
+    !url
+    || url.length > MAX_MEDIA_FIELD_LENGTH
+    || !url.startsWith('pi-media://background/')
+    || !name
+    || name.length > MAX_MEDIA_FIELD_LENGTH
+    || !mime
+    || mime.length > MAX_MEDIA_FIELD_LENGTH
+  ) return null;
+  const bytes = typeof media.bytes === 'number'
+    && Number.isSafeInteger(media.bytes)
+    && media.bytes >= 0
+    ? media.bytes
+    : 0;
+  return {
+    kind: media.kind,
+    url,
+    name,
+    mime,
+    bytes,
+  };
+}
+
+/** Validate every persisted field and return a fresh JSON-safe preference object. */
+export function normalizePreferences(value: unknown): Preferences {
+  const source = value && typeof value === 'object' && !Array.isArray(value)
+    ? value as Partial<Preferences>
+    : {};
+  return {
+    schemaVersion: 1,
+    theme: THEMES.has(source.theme as ThemePreference)
+      ? source.theme as ThemePreference
+      : DEFAULT_PREFERENCES.theme,
+    palette: normalizePalette(source.palette),
+    // 旧版启动时会把默认的 15 px 一并保存。迁移一次后，用户仍可显式选回 15。
+    fontSize: source.schemaVersion === undefined && source.fontSize === 15
+      ? null : clampNumber(source.fontSize, null, CHAT_FONT_SIZE_RANGE.min, CHAT_FONT_SIZE_RANGE.max),
+    terminalFontSize: clampNumber(
+      source.terminalFontSize,
+      DEFAULT_PREFERENCES.terminalFontSize,
+      11,
+      20,
+    ),
+    terminalTheme: typeof source.terminalTheme === 'string' && source.terminalTheme.length <= 64
+      ? source.terminalTheme
+      : DEFAULT_PREFERENCES.terminalTheme,
+    terminalBackgroundMode: TERMINAL_BACKGROUND_MODES.has(source.terminalBackgroundMode as TerminalBackgroundMode)
+      ? source.terminalBackgroundMode as TerminalBackgroundMode
+      : DEFAULT_PREFERENCES.terminalBackgroundMode,
+    terminalCustomBackground: normalizeTerminalCustomBackground(source.terminalCustomBackground),
+    terminalFontFamily: typeof source.terminalFontFamily === 'string' && source.terminalFontFamily.length <= 120
+      ? source.terminalFontFamily
+      : DEFAULT_PREFERENCES.terminalFontFamily,
+    terminalLineHeight: clampDecimal(
+      source.terminalLineHeight,
+      DEFAULT_PREFERENCES.terminalLineHeight,
+      1,
+      1.8,
+    ),
+    terminalCursorStyle: TERMINAL_CURSOR_STYLES.has(source.terminalCursorStyle as TerminalCursorStyle)
+      ? source.terminalCursorStyle as TerminalCursorStyle
+      : DEFAULT_PREFERENCES.terminalCursorStyle,
+    terminalCursorBlink: typeof source.terminalCursorBlink === 'boolean'
+      ? source.terminalCursorBlink
+      : DEFAULT_PREFERENCES.terminalCursorBlink,
+    terminalLetterSpacing: clampDecimal(
+      source.terminalLetterSpacing,
+      DEFAULT_PREFERENCES.terminalLetterSpacing,
+      -1,
+      3,
+    ),
+    terminalPadding: TERMINAL_PADDINGS.has(source.terminalPadding as TerminalPadding)
+      ? source.terminalPadding as TerminalPadding
+      : DEFAULT_PREFERENCES.terminalPadding,
+    terminalCopyOnSelect: typeof source.terminalCopyOnSelect === 'boolean'
+      ? source.terminalCopyOnSelect
+      : DEFAULT_PREFERENCES.terminalCopyOnSelect,
+    terminalRightClickBehavior: TERMINAL_RIGHT_CLICK_BEHAVIORS.has(source.terminalRightClickBehavior as TerminalRightClickBehavior)
+      ? source.terminalRightClickBehavior as TerminalRightClickBehavior
+      : DEFAULT_PREFERENCES.terminalRightClickBehavior,
+    terminalMacOptionIsMeta: typeof source.terminalMacOptionIsMeta === 'boolean'
+      ? source.terminalMacOptionIsMeta
+      : DEFAULT_PREFERENCES.terminalMacOptionIsMeta,
+    terminalConfirmMultiLinePaste: typeof source.terminalConfirmMultiLinePaste === 'boolean'
+      ? source.terminalConfirmMultiLinePaste
+      : DEFAULT_PREFERENCES.terminalConfirmMultiLinePaste,
+    terminalScrollback: clampNumber(
+      source.terminalScrollback,
+      DEFAULT_PREFERENCES.terminalScrollback,
+      1_000,
+      50_000,
+    ),
+    terminalBellStyle: TERMINAL_BELL_STYLES.has(source.terminalBellStyle as TerminalBellStyle)
+      ? source.terminalBellStyle as TerminalBellStyle
+      : DEFAULT_PREFERENCES.terminalBellStyle,
+    terminalShellPath: typeof source.terminalShellPath === 'string' && source.terminalShellPath.length <= 512
+      ? source.terminalShellPath.trim()
+      : DEFAULT_PREFERENCES.terminalShellPath,
+    terminalShellArgs: typeof source.terminalShellArgs === 'string' && source.terminalShellArgs.length <= 512
+      ? source.terminalShellArgs
+      : DEFAULT_PREFERENCES.terminalShellArgs,
+    terminalEnvVars: normalizeTerminalEnvVars(source.terminalEnvVars),
+    terminalShellIntegration: typeof source.terminalShellIntegration === 'boolean'
+      ? source.terminalShellIntegration
+      : DEFAULT_PREFERENCES.terminalShellIntegration,
+    stepDisplay: STEP_DISPLAYS.has(source.stepDisplay as StepDisplay)
+      ? source.stepDisplay as StepDisplay
+      : DEFAULT_PREFERENCES.stepDisplay,
+    stepCollapse: STEP_COLLAPSES.has(source.stepCollapse as StepCollapse)
+      ? source.stepCollapse as StepCollapse
+      : DEFAULT_PREFERENCES.stepCollapse,
+    showCodeView: typeof source.showCodeView === 'boolean'
+      ? source.showCodeView
+      : DEFAULT_PREFERENCES.showCodeView,
+    gitDiffLayout: source.gitDiffLayout === 'split' || source.gitDiffLayout === 'unified'
+      ? source.gitDiffLayout : DEFAULT_PREFERENCES.gitDiffLayout,
+    usageIncludeRemovedProjects: source.usageIncludeRemovedProjects !== false,
+    gitDiffWrap: typeof source.gitDiffWrap === 'boolean' ? source.gitDiffWrap : DEFAULT_PREFERENCES.gitDiffWrap,
+    linkOpen: LINK_PREFERENCES.has(source.linkOpen as LinkPreference)
+      ? source.linkOpen as LinkPreference
+      : DEFAULT_PREFERENCES.linkOpen,
+    radiusStyle: RADIUS_STYLES.has(source.radiusStyle as RadiusStyle)
+      ? source.radiusStyle as RadiusStyle
+      : DEFAULT_PREFERENCES.radiusStyle,
+    composerGlow: typeof source.composerGlow === 'boolean'
+      ? source.composerGlow
+      : DEFAULT_PREFERENCES.composerGlow,
+    sidebarGlow: typeof source.sidebarGlow === 'boolean'
+      ? source.sidebarGlow
+      : DEFAULT_PREFERENCES.sidebarGlow,
+    glowPalette: GLOW_PALETTE_IDS.has(source.glowPalette as GlowPalette)
+      ? source.glowPalette as GlowPalette
+      : DEFAULT_PREFERENCES.glowPalette,
+    thinkingSliderStyle: THINKING_SLIDER_STYLE_IDS.has(source.thinkingSliderStyle as ThinkingSliderStyle)
+      ? source.thinkingSliderStyle as ThinkingSliderStyle
+      : DEFAULT_PREFERENCES.thinkingSliderStyle,
+    thinkingSliderPalette: THINKING_SLIDER_PALETTE_IDS.has(source.thinkingSliderPalette as ThinkingSliderPalette)
+      ? source.thinkingSliderPalette as ThinkingSliderPalette
+      : DEFAULT_PREFERENCES.thinkingSliderPalette,
+    welcomeBackdrop: WELCOME_BACKDROP_STYLE_IDS.has(source.welcomeBackdrop as WelcomeBackdropStyle)
+      ? source.welcomeBackdrop as WelcomeBackdropStyle
+      : DEFAULT_PREFERENCES.welcomeBackdrop,
+    backgroundMedia: normalizeBackgroundMedia(source.backgroundMedia),
+    backgroundOpacity: clampNumber(
+      source.backgroundOpacity,
+      DEFAULT_PREFERENCES.backgroundOpacity,
+      0,
+      100,
+    ),
+    backgroundBlur: clampNumber(
+      source.backgroundBlur,
+      DEFAULT_PREFERENCES.backgroundBlur,
+      0,
+      100,
+    ),
+    backgroundSurfaceOpacity: clampNumber(
+      source.backgroundSurfaceOpacity,
+      DEFAULT_PREFERENCES.backgroundSurfaceOpacity,
+      0,
+      100,
+    ),
+    backgroundInsideVisibility: clampNumber(
+      source.backgroundInsideVisibility,
+      DEFAULT_PREFERENCES.backgroundInsideVisibility,
+      0,
+      100,
+    ),
+    shortcuts: normalizeShortcuts(source.shortcuts) as Record<string, string>,
+    extensionPlacements: normalizeExtensionPlacements(source.extensionPlacements),
+    extensionAppearances: normalizeAppearanceOverrides(source.extensionAppearances),
+  };
+}
+
+/**
+ * 只保存非默认的落点：chip 等于「产品默认 / 没用过这个设置」，不写进存储。
+ * 用户显式选择 both / footer / hidden 时才持久化。
+ */
+function normalizeExtensionPlacements(value: unknown): Record<string, ExtensionPlacement> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+  return Object.fromEntries(
+    Object.entries(value as Record<string, unknown>)
+      .filter(([key, item]) => key.length > 0 && EXTENSION_PLACEMENTS.has(item as ExtensionPlacement))
+      .map(([key, item]) => [key, item as ExtensionPlacement]),
+  );
+}
+
+function browserStorage(): KeyValueStorage | null {
+  try {
+    return typeof globalThis.localStorage === 'undefined'
+      ? null
+      : globalThis.localStorage;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * 圆角风格到各组件的像素预设。
+ * tag/control/card/panel 分别对应标签、输入控件、卡片、浮层面板，
+ * round 是胶囊类元素（999 表示完全圆角）。App 会把这些值写成 CSS 变量。
+ */
+export const RADIUS_PRESETS: Record<RadiusStyle, { tag: number; control: number; card: number; panel: number; round: number }> = {
+  square: { tag: 0, control: 0, card: 0, panel: 0, round: 0 },
+  compact: { tag: 3, control: 6, card: 9, panel: 12, round: 999 },
+  standard: { tag: 4, control: 8, card: 12, panel: 16, round: 999 },
+  soft: { tag: 6, control: 10, card: 16, panel: 22, round: 999 },
+};
+
+/** 最近一次生效的偏好；供 React 树外的工具函数同步读取。 */
+let activePreferences = DEFAULT_PREFERENCES;
+
+/**
+ * 从 localStorage 读取偏好，并与默认值合并。
+ *
+ * 每个字段都经过类型与取值校验。读取到非法 JSON 或需要纠正的值时，会把
+ * 规范化结果最佳努力写回一次；缺失、合法且规范的值不会产生写操作。
+ */
+export function loadPreferences(
+  storage: KeyValueStorage | null = browserStorage(),
+): Preferences {
+  if (!storage) return cloneDefaults();
+  let raw: string | null;
+  try {
+    raw = storage.getItem(STORAGE_KEY);
+  } catch {
+    return cloneDefaults();
+  }
+  if (raw === null) return cloneDefaults();
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    parsed = undefined;
+  }
+  const normalized = normalizePreferences(parsed);
+  const canonical = JSON.stringify(normalized);
+  if (canonical !== raw) {
+    try { storage.setItem(STORAGE_KEY, canonical); } catch {
+      // Corrupt storage still degrades safely when the browser refuses writes.
+    }
+  }
+  return normalized;
+}
+
+/**
+ * 持久化偏好。
+ * 存储不可用时返回 false，应用仍可在当前窗口使用偏好。
+ */
+export function savePreferences(
+  preferences: Preferences,
+  storage: KeyValueStorage | null = browserStorage(),
+): boolean {
+  if (!storage) return false;
+  try {
+    storage.setItem(STORAGE_KEY, JSON.stringify(normalizePreferences(preferences)));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** 更新模块级偏好缓存；应在每次偏好变化且保存后调用。 */
+export function setActivePreferences(preferences: Preferences): void {
+  activePreferences = normalizePreferences(preferences);
+}
+
+/** 读取模块级偏好缓存，供 Markdown 等非 React 上下文使用。 */
+export function getActivePreferences(): Preferences {
+  return activePreferences;
+}
+
+/**
+ * 把主题偏好解析成实际配色。
+ * system 通过 matchMedia 读取当前系统外观；返回的只可能是 light / dark。
+ */
+export function resolveTheme(theme: ThemePreference): 'light' | 'dark' {
+  if (theme === 'system') return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  return theme;
+}
+
+export function applyWindowAppearance(preferences: Preferences, root = document.documentElement) {
+  root.dataset.theme = resolveTheme(preferences.theme);
+  root.dataset.palette = preferences.palette;
+  root.dataset.composerGlow = preferences.composerGlow ? 'on' : 'off';
+  root.dataset.sidebarGlow = preferences.sidebarGlow ? 'on' : 'off';
+  root.dataset.glowPalette = preferences.glowPalette;
+  root.dataset.thinkingStyle = preferences.thinkingSliderStyle;
+  root.dataset.thinkingPalette = preferences.thinkingSliderPalette;
+  root.dataset.welcomeBackdrop = preferences.welcomeBackdrop;
+  const radii = RADIUS_PRESETS[preferences.radiusStyle] || RADIUS_PRESETS.standard;
+  for (const [role, radius] of Object.entries(radii)) {
+    root.style.setProperty(`--radius-${role}`, `${radius}px`);
+  }
+}

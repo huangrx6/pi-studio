@@ -1,13 +1,15 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ExtensionStatusIcon } from '../extensions/ExtensionStatusIcon';
-import type { StatusPanel } from '../../shared/extension-appearance';
-import { CircleAlert, Gauge, RefreshCw, X } from 'lucide-react';
-import { DetailDialog } from '../../shared/DetailDialog';
-import { LoadingIndicator, LoadingState } from '../../shared/LoadingState';
-import { errorText } from '../../shared/error-text';
+import type { StatusPanel } from '../../shared/lib/extension-appearance';
+import { CircleAlert, Clock, Gauge, RefreshCw, X } from 'lucide-react';
+import { DetailDialog } from '../../shared/ui/DetailDialog';
+import { LoadingIndicator, LoadingState } from '../../shared/ui/LoadingState';
+import { errorText } from '../../shared/lib/error-text';
 import type { ProviderQuotaSnapshot, QuotaMetric } from '../../types/provider-quota';
-import { useSurfaceActive } from '../../shared/surface-visibility';
+import { useSurfaceActive } from '../../shared/lib/surface-visibility';
 import './styles/provider-quota.css';
+
+export type QuotaProviderItem = { id: string; name: string };
 
 function useProviderQuota(id: string) {
   const active = useSurfaceActive();
@@ -78,6 +80,48 @@ function displayMetric({ label, value }: QuotaMetric) {
   return { label: currencyLabel ? '余额' : label, value };
 }
 
+function percentTone(percent: number): 'normal' | 'warning' | 'critical' {
+  if (percent >= 95) return 'critical';
+  if (percent >= 80) return 'warning';
+  return 'normal';
+}
+
+function isTimeLike(metric: QuotaMetric): boolean {
+  if (/(?:重置|reset|到期|过期|刷新|时间)/i.test(metric.label)) return true;
+  return Boolean(metric.value && /\d{2}\/\d{2}\s+\d{2}:\d{2}|\d{4}[/-]\d{2}[/-]\d{2}/.test(metric.value));
+}
+
+/** 尝试将独立的时间/重置字段就近归属到同窗口的百分比限额项下方，其余保留在统计行。 */
+function partitionQuotaMetrics(metrics: QuotaMetric[]) {
+  const barMetrics: Array<{ metric: QuotaMetric; meta: QuotaMetric[] }> = [];
+  const otherMetrics: QuotaMetric[] = [];
+  const remainingExtras: QuotaMetric[] = [];
+
+  for (const metric of metrics) {
+    if (metric.percent !== undefined) {
+      barMetrics.push({ metric, meta: [] });
+    } else {
+      remainingExtras.push(metric);
+    }
+  }
+
+  for (const extra of remainingExtras) {
+    const extraLower = extra.label.toLowerCase();
+    const matched = barMetrics.length > 0 && barMetrics.find((entry) => {
+      const key = entry.metric.label.toLowerCase().replace(/(?:限额|额度|用量|使用率|usage|limit)/g, '').trim();
+      if (!key || key.length < 2) return false;
+      return extraLower.includes(key) && isTimeLike(extra);
+    });
+    if (matched) {
+      matched.meta.push(extra);
+    } else {
+      otherMetrics.push(extra);
+    }
+  }
+
+  return { barMetrics, otherMetrics };
+}
+
 export function quotaSummary(metrics: QuotaMetric[]) {
   if (!metrics.some(metric => metric.value !== null)) return noMappedFields;
   return metrics.filter(metric => metric.summary && metric.value !== null).map(displayMetric).map(metric => `${metric.label} ${metric.value}`).join(' · ') || `查看全部 ${metrics.length} 项额度`;
@@ -104,22 +148,85 @@ export function ProviderQuotaStatus({ id, name, item }: { id: string; name: stri
 }
 
 export function QuotaMetricList({ metrics, emphasize = false }: { metrics: QuotaMetric[]; emphasize?: boolean }) {
-  const featured = emphasize ? metrics.filter(metric => metric.summary && metric.value !== null).slice(0, 2) : [];
-  if (emphasize && !featured.length) {
-    const first = metrics.find(metric => metric.value !== null);
-    if (first) featured.push(first);
+  const { barMetrics, otherMetrics } = useMemo(() => partitionQuotaMetrics(metrics), [metrics]);
+
+  if (!emphasize) {
+    return <dl className="quota-detail-metrics">
+      {metrics.map((metric, index) => {
+        const { label, value } = displayMetric(metric);
+        const pct = metric.percent !== undefined ? Math.max(0, Math.min(100, metric.percent)) : undefined;
+        return <div key={index}>
+          <dt title={metric.label}>{label}</dt>
+          <dd>{value ?? <small>{metric.issue || '暂无数据'}</small>}</dd>
+          {pct !== undefined && (
+            <div className="quota-progress-track" role="progressbar" aria-label={label} aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
+              <span className={`quota-progress-fill is-${percentTone(pct)}`} style={{ width: `${pct}%` }} />
+            </div>
+          )}
+        </div>;
+      })}
+    </dl>;
   }
-  const ordered = featured.length ? [...featured, ...metrics.filter(metric => !featured.includes(metric))] : metrics;
-  return <dl className={`quota-detail-metrics${emphasize ? ' quota-readings' : ''}`} data-featured-count={featured.length}>
-    {ordered.map((metric, index) => {
-      const { label, value } = displayMetric(metric);
-      return <div key={index} className={index < featured.length ? 'quota-featured' : undefined}>
-        <dt title={metric.label}>{label}</dt>
-        <dd>{value ?? <small>{metric.issue || '暂无数据'}</small>}</dd>
-        {metric.percent !== undefined && <progress aria-label={label} max={100} value={metric.percent} />}
-      </div>;
-    })}
-  </dl>;
+
+  return <div className="quota-readings-stack">
+    {barMetrics.length > 0 && (
+      <div className={`quota-limit-grid${barMetrics.length === 1 ? ' is-single' : ''}`}>
+        {barMetrics.map(({ metric, meta }, index) => {
+          const { label, value } = displayMetric(metric);
+          const pct = Math.max(0, Math.min(100, metric.percent ?? 0));
+          const tone = percentTone(pct);
+          return (
+            <div className="quota-limit-item" key={`${metric.label}-${index}`}>
+              <div className="quota-limit-head">
+                <span className="quota-limit-label" title={metric.label}>{label}</span>
+                <strong className={`quota-limit-value is-${tone}`}>
+                  {value ?? <small>{metric.issue || '—'}</small>}
+                </strong>
+              </div>
+              <div
+                className="quota-progress-track"
+                role="progressbar"
+                aria-label={label}
+                aria-valuenow={pct}
+                aria-valuemin={0}
+                aria-valuemax={100}
+              >
+                <span className={`quota-progress-fill is-${tone}`} style={{ width: `${pct}%` }} />
+              </div>
+              {meta.length > 0 && (
+                <div className="quota-limit-meta">
+                  {meta.map((item, metaIdx) => {
+                    const formatted = displayMetric(item);
+                    return (
+                      <span className="quota-limit-meta-item" key={metaIdx} title={item.label}>
+                        <Clock aria-hidden="true" />
+                        <span>{formatted.value ?? '—'}</span>
+                      </span>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    )}
+
+    {otherMetrics.length > 0 && (
+      <dl className={`quota-stat-grid${barMetrics.length > 0 ? ' has-divider' : ''}`}>
+        {otherMetrics.map((metric, index) => {
+          const { label, value } = displayMetric(metric);
+          const isSingleHero = barMetrics.length === 0 && otherMetrics.length === 1;
+          return (
+            <div className={`quota-stat-item${isSingleHero ? ' is-hero' : ''}`} key={`${metric.label}-${index}`}>
+              <dt title={metric.label}>{label}</dt>
+              <dd>{value ?? <small>{metric.issue || '暂无数据'}</small>}</dd>
+            </div>
+          );
+        })}
+      </dl>
+    )}
+  </div>;
 }
 
 function QuotaMetrics({ snapshot }: { snapshot: ProviderQuotaSnapshot | null }) {
@@ -147,11 +254,110 @@ function QuotaFooter({ snapshot, busy, refresh }: {
   </footer>;
 }
 
-export function ProviderQuotaPanel({ id }: { id: string }) {
-  const { snapshot, busy, read } = useProviderQuota(id);
+function ProviderQuotaCard({
+  provider,
+  isCurrent,
+  refreshToken,
+  onReportMeta,
+}: {
+  provider: QuotaProviderItem;
+  isCurrent: boolean;
+  refreshToken: number;
+  onReportMeta?: (id: string, meta: { updatedAt?: number; busy: boolean; status?: ProviderQuotaSnapshot['status'] }) => void;
+}) {
+  const { snapshot, busy, read } = useProviderQuota(provider.id);
+  const lastToken = useRef(0);
+
+  useEffect(() => {
+    if (refreshToken > 0 && refreshToken !== lastToken.current) {
+      lastToken.current = refreshToken;
+      void read(true);
+    }
+  }, [refreshToken, read]);
+
+  useEffect(() => {
+    onReportMeta?.(provider.id, {
+      updatedAt: snapshot?.updatedAt,
+      busy,
+      status: snapshot?.status,
+    });
+  }, [provider.id, snapshot?.updatedAt, snapshot?.status, busy, onReportMeta]);
+
+  return (
+    <section className={`quota-provider-card${isCurrent ? ' is-current' : ''}`} aria-label={provider.name}>
+      <header className="quota-provider-card-head">
+        <h3>{provider.name}</h3>
+        {isCurrent && <span className="quota-provider-badge">当前来源</span>}
+      </header>
+      <QuotaMetrics snapshot={snapshot} />
+    </section>
+  );
+}
+
+export function ProviderQuotaPanel({
+  id,
+  name,
+  providers,
+}: {
+  id: string;
+  name?: string;
+  providers?: QuotaProviderItem[];
+}) {
+  const orderedProviders = useMemo<QuotaProviderItem[]>(() => {
+    const list = Array.isArray(providers) && providers.length > 0
+      ? providers
+      : [{ id, name: name || id }];
+    const current = list.find((item) => item.id === id) || { id, name: name || id };
+    const others = list.filter((item) => item.id !== id);
+    return [current, ...others];
+  }, [id, name, providers]);
+
+  const [refreshToken, setRefreshToken] = useState(0);
+  const [metaMap, setMetaMap] = useState<Record<string, { updatedAt?: number; busy: boolean; status?: ProviderQuotaSnapshot['status'] }>>({});
+
+  const reportMeta = useCallback(
+    (providerId: string, meta: { updatedAt?: number; busy: boolean; status?: ProviderQuotaSnapshot['status'] }) => {
+      setMetaMap((prev) => {
+        const existing = prev[providerId];
+        if (existing && existing.updatedAt === meta.updatedAt && existing.busy === meta.busy && existing.status === meta.status) {
+          return prev;
+        }
+        return { ...prev, [providerId]: meta };
+      });
+    },
+    [],
+  );
+
+  const anyBusy = orderedProviders.some((item) => metaMap[item.id]?.busy);
+  const latestUpdatedAt = orderedProviders.reduce<number | undefined>((max, item) => {
+    const ts = metaMap[item.id]?.updatedAt;
+    if (!ts) return max;
+    return max === undefined || ts > max ? ts : max;
+  }, undefined);
+  const anyStale = orderedProviders.some((item) => metaMap[item.id]?.status === 'stale');
+  const allDisabled = orderedProviders.every((item) => metaMap[item.id]?.status === 'disabled');
+
+  const aggregateSnapshot: ProviderQuotaSnapshot | null = latestUpdatedAt || allDisabled
+    ? { status: allDisabled ? 'disabled' : anyStale ? 'stale' : 'ready', metrics: [], updatedAt: latestUpdatedAt }
+    : null;
+
   return <div className="provider-quota-panel">
-    <div className="quota-detail-body"><QuotaMetrics snapshot={snapshot} /></div>
-    <QuotaFooter snapshot={snapshot} busy={busy} refresh={() => void read(true)} />
+    <div className="quota-detail-body">
+      {orderedProviders.map((provider) => (
+        <ProviderQuotaCard
+          key={provider.id}
+          provider={provider}
+          isCurrent={provider.id === id && orderedProviders.length > 1}
+          refreshToken={refreshToken}
+          onReportMeta={reportMeta}
+        />
+      ))}
+    </div>
+    <QuotaFooter
+      snapshot={aggregateSnapshot}
+      busy={anyBusy}
+      refresh={() => setRefreshToken((value) => value + 1)}
+    />
   </div>;
 }
 
@@ -163,7 +369,12 @@ export function ProviderQuotaDialog({ id, name, item, onClose }: { id: string; n
       <div><h2>额度监控</h2><p>{name}</p></div></div>
       <button type="button" className="icon-button" aria-label="关闭额度详情" onClick={close}><X /></button></header>
     <div className="quota-detail-body">
-      <QuotaMetrics snapshot={snapshot} />
+      <section className="quota-provider-card">
+        <header className="quota-provider-card-head">
+          <h3>{name}</h3>
+        </header>
+        <QuotaMetrics snapshot={snapshot} />
+      </section>
     </div>
     <QuotaFooter snapshot={snapshot} busy={busy} refresh={() => void read(true)} />
     </>}

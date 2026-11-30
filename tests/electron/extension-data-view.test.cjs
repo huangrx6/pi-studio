@@ -7,15 +7,15 @@ const {
   closeConversationDataViewServices,
   closeExtensionDataViewServices,
   registerExtensionDataViewService,
-} = require('../../electron/main/services/extension-data-view.cjs');
+} = require('../../electron/main/domains/extensions/extension-data-view.cjs');
 const {
   registerExtensionDataViewIpc,
-} = require('../../electron/main/ipc/sessions.cjs');
+} = require('../../electron/main/domains/conversation/ipc-sessions.cjs');
 const {
   extensionViewUrl,
   parseExtensionViewUrl,
   normalizeViewEntry,
-} = require('../../electron/main/core/extension-view.cjs');
+} = require('../../electron/main/domains/extensions/extension-view.cjs');
 
 const owner = { manifestId: 'metrics', scope: 'builtin' };
 const normalizeAction = () => undefined;

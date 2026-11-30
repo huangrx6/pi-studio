@@ -5,7 +5,7 @@ import test from 'node:test';
 import ts from 'typescript';
 
 // Execute the real mutation/read boundary with independently delayed IPC calls.
-const source = fs.readFileSync(new URL('../../web/src/shell/useSidebarActions.ts', import.meta.url), 'utf8');
+const source = fs.readFileSync(new URL('../../web/src/shell/hooks/useSidebarActions.ts', import.meta.url), 'utf8');
 const tree = ts.createSourceFile('sidebar-action-recovery.ts', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
 const wanted = new Set(['sidebarAction', 'refreshConversationList']);
 const functions = [];

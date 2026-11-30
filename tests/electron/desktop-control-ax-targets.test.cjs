@@ -1,8 +1,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const vm = require('node:vm');
-const { captureDesktopSnapshot } = require('../../electron/main/services/desktop-control/observe.cjs');
-const { typeDesktop, clickDesktop } = require('../../electron/main/services/desktop-control/act.cjs');
+const { captureDesktopSnapshot } = require('../../electron/main/domains/desktop-control/service/observe.cjs');
+const { typeDesktop, clickDesktop } = require('../../electron/main/domains/desktop-control/service/act.cjs');
 
 const app = { name: 'AX fixture', bundleId: 'example.fixture' };
 const windowId = 630;
@@ -95,8 +95,8 @@ test('a second conversation cannot rebind the first conversation’s path on the
   const path = require('node:path');
   const os = require('node:os');
   const { createStudioDatabase } = require('../../electron/main/core/studio-db.cjs');
-  const { setDesktopControlPreferences } = require('../../electron/main/services/desktop-control/policy.cjs');
-  const { createDesktopControlService } = require('../../electron/main/services/desktop-control/index.cjs');
+  const { setDesktopControlPreferences } = require('../../electron/main/domains/desktop-control/service/policy.cjs');
+  const { createDesktopControlService } = require('../../electron/main/domains/desktop-control/service/index.cjs');
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'studio-ax-sessions-'));
   const db = createStudioDatabase(path.join(temp, 'studio.sqlite'));
   t.after(() => { db.close(); fs.rmSync(temp, { recursive: true, force: true }); });

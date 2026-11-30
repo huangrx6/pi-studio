@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import archive from '../../electron/main/core/extension-archive.cjs';
+import archive from '../../electron/main/domains/extensions/extension-archive.cjs';
 import { configureTestModel, launchTestDesktop, selectTestSession } from './fixtures/isolated-desktop.mjs';
 
 const temp = await realpath(await mkdtemp(path.join(os.tmpdir(), 'pi-git-projects-')));
@@ -132,8 +132,8 @@ try {
   const settings = page.locator('.git-settings');
   await choose('设置中的项目仓库', 'services/api');
   await settings.getByRole('button', { name: '打开工作树 api-main', exact: true }).waitFor();
+  await settings.locator('.git-repo-metrics').getByText('api-main', { exact: true }).waitFor();
   await settings.getByRole('region', { name: '仓库状态' }).locator('summary').click();
-  await settings.locator('.git-settings-refs').getByText('api-main', { exact: true }).waitFor();
   const changed = settings.getByRole('list', { name: '变更文件', exact: true });
   await changed.waitFor();
   assert.equal(await changed.getByText(image, { exact: true }).count(), 0);

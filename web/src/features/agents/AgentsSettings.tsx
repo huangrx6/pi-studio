@@ -1,27 +1,24 @@
 import { useEffect, useId, useState } from 'react';
 import { ChevronRight, RotateCcw } from 'lucide-react';
-import { Accordion } from '../../shared/Accordion';
-import { errorText } from '../../shared/error-text';
-import { LoadingState } from '../../shared/LoadingState';
-import { runtimeRefreshFailure } from '../../shared/runtime-refresh';
-import { Select, type SelectOption } from '../../shared/Select';
-import { SettingsPageHeader } from '../../shared/SettingsPageHeader';
-import { SettingsTabs } from '../../shared/SettingsTabs';
-import { useSettingsToast } from '../../shared/SettingsToast';
-import type { AgentConfigSection, SettingsTab } from '../../shell/app-shell-config';
-import type { PiWorkspace } from '../../shell/app-types';
+import { Accordion } from '../../shared/ui/Accordion';
+import { errorText } from '../../shared/lib/error-text';
+import { LoadingState } from '../../shared/ui/LoadingState';
+import { runtimeRefreshFailure } from '../../shared/lib/runtime-refresh';
+import { Select, type SelectOption } from '../../shared/ui/Select';
+import { SettingsPageHeader } from '../../shared/settings/SettingsPageHeader';
+import { SettingsTabs } from '../../shared/settings/SettingsTabs';
+import { useSettingsToast } from '../../shared/settings/SettingsToast';
+import type { AgentConfigSection, SettingsTab } from '../../shell/layout/app-shell-config';
+import type { PiWorkspace } from '../../shell/layout/app-types';
 import type { TemporaryCapabilitiesSnapshot, ToolProfilesSnapshot } from '../../types/agent-tool-types';
 import type { HarnessSettingsSnapshot } from '../../types/harness-types';
-import type { ModelOption } from '../../types/model-types';
 import type { PermissionProfilesSnapshot } from '../../types/permission-types';
 import { PermissionPresetGlyph } from '../permissions/PermissionPresetGlyph';
-import { SubagentSettings } from '../subagents/SubagentSettings';
 import './styles/agents-settings.css';
 
 const AGENT_SECTIONS: ReadonlyArray<{ value: AgentConfigSection; label: string }> = [
   { value: 'main', label: '主对话' },
   { value: 'temporary', label: '临时对话' },
-  { value: 'subagents', label: '子智能体' },
 ];
 
 const EXTENSION_MODE_LABEL: Record<string, string> = {
@@ -163,7 +160,6 @@ export function AgentsSettings({
   onSectionChange,
   cwd,
   workspaces,
-  models,
   toolProfiles,
   permissionProfiles,
   harness,
@@ -172,13 +168,11 @@ export function AgentsSettings({
   onPermissionProfilesChange,
   onHarnessChange,
   onOpenTab,
-  onWorktreesRevealed,
 }: {
   section: AgentConfigSection;
   onSectionChange: (section: AgentConfigSection) => void;
   cwd: string;
   workspaces: PiWorkspace[];
-  models?: Pick<ModelOption, 'id' | 'name'>[];
   toolProfiles?: ToolProfilesSnapshot;
   permissionProfiles?: PermissionProfilesSnapshot;
   harness?: HarnessSettingsSnapshot;
@@ -187,7 +181,6 @@ export function AgentsSettings({
   onPermissionProfilesChange: (permissionProfiles: PermissionProfilesSnapshot) => void;
   onHarnessChange: (harness: HarnessSettingsSnapshot) => void;
   onOpenTab: (tab: SettingsTab) => void;
-  onWorktreesRevealed?: () => void;
 }) {
   const showToast = useSettingsToast();
   const tabsId = useId();
@@ -212,7 +205,6 @@ export function AgentsSettings({
     return () => { active = false; };
   }, [section, toolProfiles?.temporaryProfileId]);
 
-  const activeMainToolProfile = toolProfiles?.profiles.find(item => item.id === toolProfiles.activeMainProfileId);
   const workspaceName = workspaces.find(item => item.cwd === cwd)?.name || cwd;
 
   async function selectToolBinding(id: string, scope: 'global' | 'workspace' | 'inherit' | 'temporary') {
@@ -280,7 +272,7 @@ export function AgentsSettings({
   const header = <SettingsPageHeader
     title="智能体配置"
     iconPosition="end"
-    meta="为主对话、临时对话与子智能体装配工具、权限与 Harness 方案。"
+    meta="为主对话与临时对话装配工具、权限与 Harness 方案。"
     icon={<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <rect x="6" y="8" width="20" height="17" rx="5" />
       <path d="M16 4v4M12 15.5h.01M20 15.5h.01" />
@@ -297,24 +289,6 @@ export function AgentsSettings({
       onChange={onSectionChange}
     />
   </div>;
-
-  if (section === 'subagents') {
-    return <div className="settings-preference-page agents-settings agents-subagents-pane">
-      {header}
-      {tabs}
-      <div key={section} id={`${tabsId}-panel`} className="agents-workspace-panel" role="tabpanel" aria-labelledby={`${tabsId}-${section}`}>
-        <SubagentSettings
-          cwd={cwd}
-          workspaces={workspaces}
-          models={models}
-          embedded
-          enabledAgentTools={activeMainToolProfile?.enabled}
-          onOpenAgentTools={() => onOpenTab('tools')}
-          onWorktreesRevealed={onWorktreesRevealed}
-        />
-      </div>
-    </div>;
-  }
 
   const ready = Boolean(toolProfiles && permissionProfiles && harness);
   const toolOptions = profileOptions(toolProfiles?.profiles);

@@ -1,0 +1,393 @@
+/* 分级「思考强度」主题自适应分层光带滑块（MetalForge Bands 质感）：
+ * - 9 条独立滞后弹簧的水平金属光带，色阶 100% 从当前主题 --accent 与底色实时派生
+ * - 随档位逐级提升错落层深、拖尾残影、前缘高光与柔和漫射光晕
+ * - 无杂色冲突、无卡通图标、点击拖拽零抖动 */
+
+.thinking-effort {
+  --stop-pos: 0;
+  --plain-pos: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 4px;
+  padding: 11px 10px 8px;
+  border-top: 1px solid var(--divider);
+  transition: opacity var(--transition-fast);
+}
+
+.thinking-effort.is-disabled {
+  opacity: 0.56;
+  pointer-events: none;
+}
+
+.thinking-effort-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.thinking-effort-heading {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+
+.thinking-effort-label {
+  color: var(--muted);
+  font-size: var(--text-label);
+  font-weight: var(--weight-medium);
+}
+
+.thinking-effort-value {
+  color: var(--text);
+  font-size: var(--text-label);
+  font-weight: var(--weight-semibold);
+  font-variant-numeric: tabular-nums;
+  transition: color var(--transition-fast);
+}
+
+.thinking-effort-value[data-tier="off"] {
+  color: var(--muted);
+}
+
+.thinking-effort-value[data-tier="high"],
+.thinking-effort-value[data-tier="max"] {
+  color: var(--accent-foreground);
+}
+
+.thinking-effort-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.thinking-default-chip {
+  height: 20px;
+  padding: 0 7px;
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-chip);
+  background: var(--transparent);
+  color: var(--faint);
+  font-size: var(--text-caption);
+  font-weight: var(--weight-medium);
+  cursor: pointer;
+  transition: background-color var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast);
+}
+
+.thinking-default-chip:hover:not(:disabled) {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.thinking-default-chip.is-active {
+  border-color: var(--border-strong);
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+/* 44px 圆角矩形光带舞台（内嵌 9 条全幅水平光带 + 底部微刻度） */
+.thinking-bands-stage {
+  position: relative;
+  height: 44px;
+  border-radius: var(--radius-control);
+  background: var(--thinking-stage-bg);
+  box-shadow: inset 0 0 0 1px var(--thinking-stage-border);
+  overflow: hidden;
+  cursor: ew-resize;
+  touch-action: none;
+  user-select: none;
+  transition: box-shadow var(--transition), transform var(--transition-fast);
+}
+
+.thinking-bands-stage::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px var(--thinking-stage-border);
+  pointer-events: none;
+  z-index: 2;
+  transition: box-shadow var(--transition);
+}
+
+.thinking-bands-stage:hover::after {
+  box-shadow: inset 0 0 0 1px var(--border-hover);
+}
+
+.thinking-effort[data-tier="high"] .thinking-bands-stage {
+  box-shadow:
+    inset 0 0 0 1px var(--thinking-stage-border-active),
+    0 0 12px var(--thinking-stage-glow);
+}
+
+.thinking-effort[data-tier="max"] .thinking-bands-stage {
+  box-shadow:
+    inset 0 0 0 1px var(--thinking-stage-border-active),
+    0 0 18px var(--thinking-stage-glow-max);
+}
+
+.thinking-effort[data-tier="high"] .thinking-bands-stage::after,
+.thinking-effort[data-tier="max"] .thinking-bands-stage::after {
+  box-shadow: inset 0 0 0 1px var(--thinking-stage-border-active);
+}
+
+.thinking-bands-stage:focus-visible {
+  outline: none;
+  box-shadow:
+    inset 0 0 0 1px var(--focus-color),
+    0 0 0 2px var(--settings-focus-halo);
+}
+
+.thinking-bands-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+/* 舞台底部极简离散刻度 */
+.thinking-bands-ticks {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.thinking-band-tick {
+  position: absolute;
+  bottom: 0;
+  left: calc(var(--stop-pos) * 100%);
+  width: 1.5px;
+  height: 5px;
+  border-radius: var(--radius-round);
+  background: var(--border-strong);
+  transform: translateX(-50%);
+  opacity: 0.6;
+  transition: height var(--transition-fast), opacity var(--transition-fast), background-color var(--transition-fast);
+}
+
+.thinking-band-tick.is-default {
+  height: 8px;
+  opacity: 0.78;
+}
+
+.thinking-band-tick.is-passed {
+  background: var(--on-button);
+  opacity: 0.48;
+}
+
+.thinking-band-tick.is-current {
+  height: 9px;
+  background: var(--on-button);
+  opacity: 0.92;
+}
+
+/* 光带下方离散档位快捷标签栏（可点击，也可拖动上方光带） */
+.thinking-level-tabs {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2px;
+}
+
+.thinking-level-tab {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  height: 22px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: var(--radius-tag);
+  background: var(--transparent);
+  color: var(--faint);
+  font-size: var(--text-caption);
+  font-weight: var(--weight-medium);
+  text-align: center;
+  cursor: pointer;
+  transition: color var(--transition-fast), background-color var(--transition-fast);
+}
+
+.thinking-level-tab > span {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.thinking-level-tab:hover:not(:disabled) {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.thinking-level-tab.is-active {
+  background: var(--accent-tint);
+  color: var(--accent-foreground);
+  font-weight: var(--weight-semibold);
+}
+
+.thinking-effort[data-tier="off"] .thinking-level-tab.is-active {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.thinking-level-tab.is-default:not(.is-active)::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: 2px;
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: var(--border-strong);
+  transform: translateX(-50%);
+}
+
+.thinking-level-tab:focus-visible {
+  outline: 2px solid var(--focus-color);
+  outline-offset: -2px;
+}
+
+/* 底部单行固定高度说明 */
+.thinking-effort-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-height: 18px;
+  padding-inline: 2px;
+  color: var(--faint);
+  font-size: var(--text-caption);
+  line-height: var(--leading-tight);
+}
+
+.thinking-effort-desc {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.thinking-effort-rec {
+  flex: none;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+/* 简洁模式（关闭特效）：纯粹、克制的原生主题进度条 */
+.thinking-plain-stage {
+  position: relative;
+  height: 26px;
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+}
+
+.thinking-plain-stage:focus-visible {
+  outline: none;
+}
+
+.thinking-plain-stage:focus-visible .thinking-plain-thumb {
+  box-shadow: 0 0 0 2px var(--focus-color), 0 0 0 4px var(--settings-focus-halo);
+}
+
+.thinking-plain-track {
+  position: relative;
+  width: 100%;
+  height: 5px;
+  border-radius: var(--radius-round);
+  background: var(--surface-hover);
+  box-shadow: inset 0 0 0 1px var(--divider);
+  overflow: hidden;
+}
+
+.thinking-plain-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: calc(var(--plain-pos) * 100%);
+  border-radius: var(--radius-round);
+  background: var(--accent);
+  transition: width 200ms cubic-bezier(.22, 1, .36, 1);
+}
+
+.thinking-effort.is-dragging .thinking-plain-fill,
+.thinking-effort.is-dragging .thinking-plain-thumb {
+  transition: none;
+}
+
+.thinking-effort[data-tier="off"] .thinking-plain-fill {
+  width: 0;
+}
+
+.thinking-plain-thumb {
+  position: absolute;
+  top: 50%;
+  left: calc(7px + var(--plain-pos) * (100% - 14px));
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--surface-canvas);
+  border: 2px solid var(--accent);
+  transform: translate(-50%, -50%);
+  transition: left 200ms cubic-bezier(.22, 1, .36, 1), transform var(--transition-fast);
+}
+
+.thinking-effort[data-tier="off"] .thinking-plain-thumb {
+  border-color: var(--border-strong);
+}
+
+.thinking-plain-stage:hover .thinking-plain-thumb,
+.thinking-effort.is-dragging .thinking-plain-thumb {
+  transform: translate(-50%, -50%) scale(1.12);
+}
+
+/* 设置页样式缩略图舞台 */
+.thinking-style-swatch {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 36px;
+  border-radius: var(--radius-inner);
+  background: var(--thinking-stage-bg);
+  box-shadow: inset 0 0 0 1px var(--divider);
+  overflow: hidden;
+}
+
+.thinking-style-swatch--none {
+  display: flex;
+  align-items: center;
+  padding: 0 10px;
+}
+
+.thinking-style-swatch-bar {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 5px;
+  border-radius: var(--radius-round);
+  background: var(--surface-hover);
+  box-shadow: inset 0 0 0 1px var(--divider);
+  overflow: hidden;
+}
+
+.thinking-style-swatch-fill {
+  display: block;
+  width: 62%;
+  height: 100%;
+  border-radius: var(--radius-round);
+  background: var(--accent);
+}
+
+/* 底部输入栏模型胶囊内的强度微标（完全跟随当前主题强调色） */
+.model-label > .thinking-label[data-thinking-tier="high"] {
+  color: var(--accent-foreground);
+  font-weight: var(--weight-medium);
+}
+
+.model-label > .thinking-label[data-thinking-tier="max"] {
+  color: var(--accent-foreground);
+  font-weight: var(--weight-semibold);
+}

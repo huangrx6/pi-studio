@@ -6,6 +6,11 @@
   overscroll-behavior: contain;
   scroll-padding-block: var(--space-3);
 }
+.settings-dialog .dialog-body:has(> fieldset > .sidebar-confirm-name:only-child) {
+  display: flex;
+  align-items: center;
+  padding-block: var(--space-4);
+}
 
 .settings-dialog .dialog-header {
   padding: var(--space-4) var(--settings-group-gap);

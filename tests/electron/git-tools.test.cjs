@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
-const { gitRead, gitWrite } = require('../../electron/main/services/git-tools.cjs');
+const { gitRead, gitWrite } = require('../../electron/main/domains/git/git-tools.cjs');
 
 process.env.GIT_CONFIG_GLOBAL = os.devNull;
 process.env.GIT_CONFIG_NOSYSTEM = '1';
@@ -35,7 +35,7 @@ function seed(repo) {
 
 test('workspace repositories distinguish independent roots, initialized submodules and linked worktrees', async t => {
   const { repo, base } = fixture(t);
-  const { listGitRepositories, resolveGitRepository } = require('../../electron/main/services/git-repositories.cjs');
+  const { listGitRepositories, resolveGitRepository } = require('../../electron/main/domains/git/git-repositories.cjs');
   seed(repo);
   const a = 'apps/client', b = 'services/client';
   for (const id of [a, b]) {
@@ -380,4 +380,80 @@ test('first pull previews an existing branch and preserves an overlapping untrac
   fs.renameSync(local, path.join(repo, 'saved.txt'));
   await write('pull', { remote: 'origin' });
   assert.equal(cli(repo, 'rev-parse', 'HEAD'), cli(source, 'rev-parse', 'HEAD'));
+});
+
+test('IDEA-style Git operations: rollback, gitignore, stash, amend, smartSwitch, rename/delete, cherry-pick, revert, reset, and branch history filter', async t => {
+  const { repo, read, write } = fixture(t);
+  seed(repo);
+
+  // 1. rollback tracked & untracked (via trashItem) + addToGitignore
+  fs.writeFileSync(path.join(repo, 'tracked.txt'), 'dirty edit\n');
+  fs.writeFileSync(path.join(repo, 'scratch.tmp'), 'temp\n');
+  const trashed = [];
+  await gitWrite(repo, { kind: 'rollback', paths: ['tracked.txt', 'scratch.tmp'], ...(await read('state')) }, {
+    trashItem: async (target) => { trashed.push(path.basename(target)); fs.unlinkSync(target); },
+  });
+  assert.equal(fs.readFileSync(path.join(repo, 'tracked.txt'), 'utf8'), 'initial\n');
+  assert.deepEqual(trashed, ['scratch.tmp']);
+
+  await write('addToGitignore', { paths: ['dist/', '.env.local'] });
+  const ignoreText = fs.readFileSync(path.join(repo, '.gitignore'), 'utf8');
+  assert.match(ignoreText, /dist\//);
+  assert.match(ignoreText, /\.env\.local/);
+
+  // 2. commit + amend
+  await write('stage', { paths: ['.gitignore'] });
+  const beforeCommit = await read('state');
+  await write('commit', { message: 'add gitignore', indexVersion: beforeCommit.indexVersion });
+  const afterCommit = await read('state');
+  assert.equal(afterCommit.lastCommitMessage, 'add gitignore');
+  await write('commit', { message: 'chore: add gitignore', indexVersion: afterCommit.indexVersion, amend: true });
+  assert.equal((await read('state')).lastCommitMessage, 'chore: add gitignore');
+
+  // 3. stashPush / stashList / stashPop
+  fs.writeFileSync(path.join(repo, 'tracked.txt'), 'wip stash\n');
+  await write('stashPush', { message: 'my wip' });
+  const stashes = await read('stashList');
+  assert.equal(stashes.entries.length, 1);
+  assert.match(stashes.entries[0].message, /my wip/);
+  assert.equal(fs.readFileSync(path.join(repo, 'tracked.txt'), 'utf8'), 'initial\n');
+  await write('stashPop', { ref: 'stash@{0}' });
+  assert.equal(fs.readFileSync(path.join(repo, 'tracked.txt'), 'utf8'), 'wip stash\n');
+
+  // 4. smartSwitch carries dirty changes across branches + rename & delete
+  await write('create', { name: 'feat/demo' });
+  await write('smartSwitch', { name: 'main' });
+  assert.equal((await read('state')).branch, 'main');
+  assert.equal(fs.readFileSync(path.join(repo, 'tracked.txt'), 'utf8'), 'wip stash\n');
+  await write('rollback', { paths: ['tracked.txt'] });
+  await write('branchRename', { oldName: 'feat/demo', newName: 'feat/renamed' });
+  const branchNames = (await read('branches')).branches.map(b => b.name);
+  assert.ok(branchNames.includes('feat/renamed'));
+  assert.ok(!branchNames.includes('feat/demo'));
+
+  // 5. branch history filter, cherry-pick, revertCommit, resetBranch
+  await write('switch', { name: 'feat/renamed' });
+  fs.writeFileSync(path.join(repo, 'feature.txt'), 'feature work\n');
+  await write('stage', { paths: ['feature.txt'] });
+  await write('commit', { message: 'feat: add feature', indexVersion: (await read('state')).indexVersion });
+  const featHead = (await read('state')).head;
+
+  await write('switch', { name: 'main' });
+  const mainOnly = await read('history', { branch: '__current__' });
+  assert.ok(!mainOnly.rows.some(r => r.hash === featHead));
+  const allBranches = await read('history', { branch: '__all__' });
+  assert.ok(allBranches.rows.some(r => r.hash === featHead));
+
+  await write('cherryPick', { hash: featHead });
+  assert.equal(fs.readFileSync(path.join(repo, 'feature.txt'), 'utf8'), 'feature work\n');
+  const pickedHead = (await read('state')).head;
+
+  await write('revertCommit', { hash: pickedHead });
+  assert.equal(fs.existsSync(path.join(repo, 'feature.txt')), false);
+
+  await write('resetBranch', { hash: pickedHead, mode: 'hard' });
+  assert.equal((await read('state')).head, pickedHead);
+
+  await write('branchDelete', { name: 'feat/renamed', force: true });
+  assert.ok(!(await read('branches')).branches.some(b => b.name === 'feat/renamed'));
 });

@@ -10,7 +10,7 @@ const {
   recordNetworkComplete,
   recordNetworkError,
   recordNetworkStart,
-} = require('../../electron/main/services/browser/telemetry.cjs');
+} = require('../../electron/main/domains/browser/service/telemetry.cjs');
 
 test('console telemetry captures, filters, summarizes and clears bounded entries', () => {
   const wcId = 9901;

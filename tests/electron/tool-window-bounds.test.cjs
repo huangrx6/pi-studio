@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
-const { dragToolBounds, fitToolBounds, placementForBounds } = require('../../electron/main/services/tool-window-bounds.cjs');
+const { dragToolBounds, fitToolBounds, placementForBounds } = require('../../electron/main/services/tool-window/bounds.cjs');
 
 const area = { x: 190, y: 44, width: 1400, height: 900, zoom: 1 };
 const initial = { offsetX: 0, offsetY: 0 };

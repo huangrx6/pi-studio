@@ -9,16 +9,15 @@
 ## 目录归属
 
 - `electron/main/index.cjs`：应用生命周期与主进程模块组装。桌面后端在本地 Electron 中运行。
-- `electron/main/core/`：应用状态、SQLite、模型、扩展契约和共享基础能力。
-- `electron/main/runtime/`：Pi Durable 组合、显式内置能力注册表与运行时辅助代码。
-- `electron/main/capabilities/`：按职责组织的 Agent 能力；每个能力拥有自己的清单和唯一公共入口 `index.cjs`。
-- `electron/main/integrations/`：MCP、模型提供商等外部系统适配。
-- `electron/main/services/`：更新、终端、窗口、发行等不拥有 Agent 能力的应用服务。
-- `electron/main/ipc/`：按领域划分的主进程 IPC 处理器。
+- `electron/main/core/`：应用状态、SQLite、路径与共享基础能力。
+- `electron/main/runtime/`：Pi Durable 组合、显式内置能力注册表与会话运行时核心代码。
+- `electron/main/domains/`：按业务领域垂直内聚的主进程能力包（`appearance`、`browser`、`coding`、`conversation`、`desktop-control`、`extensions`、`git`、`harness`、`keep-awake`、`logs`、`mcp`、`models`、`network`、`permissions`、`plans`、`plugins`、`runtime-services`、`secrets`、`skills`、`storage`、`subagents`、`team`、`temporary-chat`、`terminal`、`tools`、`updates`、`usage`、`workspace`）；每个领域将自身的内置能力（`manifest.cjs` / `extension.cjs` / `index.cjs`）、服务实现与 `ipc.cjs` 收口在同一目录内，前后端保持同名对齐。
+- `electron/main/services/`：仅保留跨领域桌面壳层与设置基础服务，聚合为 `window/`、`menu-bar/`、`tool-window/` 三个子目录与 `settings.cjs`。
+- `electron/main/ipc/`：仅保留主进程 IPC 汇总入口（`index.cjs`）、通用设置（`settings.cjs`）与系统操作（`system.cjs`）；所有业务领域 IPC 放在对应 `domains/<domain>/ipc*.cjs`。
 - `electron/preload/`：主窗口与菜单栏窗口的隔离桥接，不承载后端服务逻辑。
-- `web/src/shell/`：应用框架、导航和公共页面容器。
-- `web/src/features/`：按功能组织的组件、hooks、样式和纯函数。
-- `web/src/shared/`：被多个功能使用的小型组件与前端辅助函数。
+- `web/src/shell/`：应用框架与导航容器，按职责聚合为 `layout/`、`sidebar/`、`settings/`、`session/`、`hooks/`、`right-panel/`、`styles/`。
+- `web/src/features/`：按业务领域垂直组织的功能目录（与 `electron/main/domains/` 对齐，含独立出的 `temporary-chat/`、`mobile/`、`plans/`、`plugins/`、`secrets/`、`shortcuts/`、`team/` 等）；其中 `features/conversation/` 进一步聚合为 `composer/`、`transcript/`、`outline/`、`tasks/`、`diff-and-trace/`、`actions/`、`hooks/`、`styles/`。
+- `web/src/shared/`：跨功能复用的基础层，聚合为 `ui/`、`settings/`、`markdown/`、`files/`、`lib/`、`styles/`。
 - `web/src/types/`：前端类型、渲染进程契约与 `window.piApi` 声明。
 - `web/src/styles/`：全局样式入口、主题、配色与设计变量。
 - `web/menubar/`：不经过 Vite 打包的菜单栏前端；HTML 放在根层，脚本与样式分别放入 `scripts/`、`styles/`。
@@ -39,7 +38,7 @@
 ## 文件格式
 
 - `web/src/` 中含 JSX 的组件使用 `.tsx`，hooks、数据与纯函数使用 `.ts`。功能、框架和共享组件的样式放在所属目录的 `styles/`；全局样式放在 `web/src/styles/`。
-- Electron 主进程和预加载模块使用 `.cjs`。菜单栏页面放在 `web/menubar/`，桥接放在 `electron/preload/menu-bar.cjs`，原生窗口服务放在 `electron/main/services/menu-bar.cjs`。
+- Electron 主进程和预加载模块使用 `.cjs`。菜单栏页面放在 `web/menubar/`，桥接放在 `electron/preload/menu-bar.cjs`，原生窗口服务放在 `electron/main/services/menu-bar/`。
 - Node 测试和维护脚本使用其运行器支持的模块格式。测试直接导入前端 TypeScript 时，显式保留 `.ts` 后缀。
 - Schema 的公开 `$id` 保持稳定；文件目录调整不改变协议身份。修改官方扩展文件后，更新并验证对应完整性清单。
 

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { chromium } from 'playwright-core';
 
-const output = new URL('../../.qa/screenshots/request-trace/', import.meta.url).pathname;
+const output = new URL('../../.qa/screenshots/request-trace', import.meta.url).pathname;
 await mkdir(output, { recursive: true });
 const browser = await chromium.launch({
   executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
@@ -88,7 +88,7 @@ try {
             role: 'assistant',
             content: [
               { type: 'thinking', thinking: '先读取组件与样式。' },
-              { type: 'toolCall', id: 'read-1', name: 'read', arguments: { path: 'web/src/features/conversation/ChatMessage.tsx' } },
+              { type: 'toolCall', id: 'read-1', name: 'read', arguments: { path: 'web/src/features/conversation/transcript/ChatMessage.tsx' } },
             ],
           },
           {
@@ -113,7 +113,7 @@ try {
         timestamp: 2000,
         content: [
           { type: 'thinking', thinking: '先读取实际 provider 请求，确认当前轨迹组件和样式结构。' },
-          { type: 'toolCall', id: 'read-1', name: 'read', arguments: { path: 'web/src/features/conversation/ChatMessage.tsx' } },
+          { type: 'toolCall', id: 'read-1', name: 'read', arguments: { path: 'web/src/features/conversation/transcript/ChatMessage.tsx' } },
           { type: 'toolCall', id: 'bash-1', name: 'bash', arguments: { command: 'pnpm test --filter request-trace' } },
           { type: 'text', text: '第一次请求返回了读取与验证步骤。' },
         ],

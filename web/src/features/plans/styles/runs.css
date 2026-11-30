@@ -1,5 +1,98 @@
 .plans-page.is-runs {
-  max-width: 1240px;
+  max-width: 72rem;
+}
+
+.plan-runs-empty-stage {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--settings-card-bg);
+  box-shadow: var(--settings-card-shadow);
+  padding: var(--space-6) var(--space-6);
+}
+
+.plan-runs-empty-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-5) var(--space-8);
+}
+
+.plan-runs-empty-copy {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.plan-runs-empty-copy h2 {
+  margin: 0;
+  color: var(--text);
+  font-size: var(--text-subtitle);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-tight);
+}
+
+.plan-runs-empty-copy p {
+  margin: 0;
+  max-width: 48ch;
+  color: var(--muted);
+  font: var(--font-description);
+  line-height: var(--leading-body);
+}
+
+.plan-runs-empty-pillars {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: var(--space-1) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.plan-runs-empty-pillars li {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px var(--space-2);
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-inner);
+  background: var(--settings-page-bg);
+  color: var(--text-2);
+  font-size: var(--text-caption);
+}
+
+.plan-runs-empty-art {
+  flex: none;
+  display: grid;
+  place-items: center;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-card);
+  background: var(--settings-page-bg);
+}
+
+.plan-runs-empty-svg {
+  width: 184px;
+  height: 92px;
+}
+
+.plan-runs-empty-filter {
+  margin-top: var(--space-1);
+}
+
+@container plans (max-width: 640px) {
+  .plan-runs-empty-stage {
+    padding: var(--space-5);
+  }
+
+  .plan-runs-empty-body {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-4);
+  }
+
+  .plan-runs-empty-art {
+    justify-self: start;
+  }
 }
 
 .plan-runs-shell {
@@ -30,7 +123,7 @@
   height: var(--control-sm);
   padding: 0 12px;
   border: 1px solid var(--border);
-  border-radius: var(--radius-round);
+  border-radius: var(--radius-chip);
   background: transparent;
   color: var(--text-2);
   font-size: var(--text-description);
@@ -77,12 +170,13 @@
   pointer-events: none;
 }
 
+.settings-content .plan-runs-search input,
 .plan-runs-search input {
   width: 100%;
-  height: var(--control-sm);
+  height: var(--settings-control-height);
   padding: 0 28px 0 30px;
   border: 1px solid var(--border);
-  border-radius: var(--radius-control);
+  border-radius: var(--radius-field);
   background: var(--surface-raised);
   color: var(--text);
   font-size: var(--text-description);

@@ -3,9 +3,9 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import test from 'node:test';
 import ts from 'typescript';
-import { errorText } from '../../web/src/shared/error-text.ts';
-import { composerKeyAction } from '../../web/src/features/conversation/composer-submit.ts';
-import { composerMenuAt } from '../../web/src/features/conversation/composer-menu.ts';
+import { errorText } from '../../web/src/shared/lib/error-text.ts';
+import { composerKeyAction } from '../../web/src/features/conversation/composer/composer-submit.ts';
+import { composerMenuAt } from '../../web/src/features/conversation/composer/composer-menu.ts';
 
 function harness(api, profiles = []) {
   const states = []; let cursor = 0, previousDeps, effect, cleanup, timer;
@@ -15,16 +15,16 @@ function harness(api, profiles = []) {
     useEffect(next, deps) { if (!previousDeps || deps.some((value, index) => !Object.is(value, previousDeps[index]))) { previousDeps = deps; effect = next; } },
   };
   const module = { exports: {} };
-  const source = fs.readFileSync(new URL('../../web/src/features/conversation/useComposerSuggestions.ts', import.meta.url), 'utf8');
+  const source = fs.readFileSync(new URL('../../web/src/features/conversation/composer/useComposerSuggestions.ts', import.meta.url), 'utf8');
   vm.runInNewContext(ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, {
     module, exports: module.exports, window: { piApi: api },
     setTimeout(fn) { timer = fn; return 1; }, clearTimeout() { timer = undefined; },
     require(name) {
       if (name === 'react') return react;
-      if (name === '../subagents/useSubagentProfiles') return {
+      if (name === '../../subagents/useSubagentProfiles') return {
         useSubagentProfiles: () => ({ rows: profiles, ready: true, error: '' }), refreshSubagentProfiles: async () => {},
       };
-      assert.equal(name, '../../shared/error-text');
+      assert.equal(name, '../../../shared/lib/error-text');
       return { errorText };
     },
   });

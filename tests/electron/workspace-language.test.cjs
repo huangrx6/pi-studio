@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { queryWorkspaceLanguage } = require('../../electron/main/services/workspace-language.cjs');
+const { queryWorkspaceLanguage } = require('../../electron/main/domains/workspace/workspace-language.cjs');
 
 function fixture(t) {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'studio-language-'));

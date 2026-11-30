@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { errorText } from '../../web/src/shared/error-text.ts';
-import { conversationErrorPresentation } from '../../web/src/features/conversation/error-presentation.ts';
+import { errorText } from '../../web/src/shared/lib/error-text.ts';
+import { conversationErrorPresentation } from '../../web/src/features/conversation/transcript/error-presentation.ts';
 
 test('short errors display the actual reason once without IPC wrappers or unnecessary details', () => {
   assert.deepEqual(conversationErrorPresentation(errorText(new Error("Error invoking remote method 'pi:test': Error: 文件不存在"))), { summary: '文件不存在', details: null });

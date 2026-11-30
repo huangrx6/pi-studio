@@ -1,13 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ExternalLink, ListTree, Monitor, Plus, RefreshCw, ShieldCheck, Trash2, X } from 'lucide-react';
-import { PreferenceGroup } from '../../shared/PreferenceGroup';
-import { SettingsPageHeader } from '../../shared/SettingsPageHeader';
-import { useSettingsToast } from '../../shared/SettingsToast';
-import { LoadingState } from '../../shared/LoadingState';
-import { useDeferredEnter } from '../../shared/useDeferredEnter';
-import { useActionConfirmation } from '../../shared/ConfirmDialog';
-import { errorText } from '../../shared/error-text';
-import { isComposingKey } from '../../shared/keyboard-navigation';
+import { PreferenceGroup } from '../../shared/settings/PreferenceGroup';
+import { SettingsEmptyState } from '../../shared/settings/SettingsEmptyState';
+import { DesktopActivityBadge, DesktopAppBadge } from '../../shared/settings/SettingsEmptyVisuals';
+import { SettingsPageHeader } from '../../shared/settings/SettingsPageHeader';
+import { useSettingsToast } from '../../shared/settings/SettingsToast';
+import { LoadingState } from '../../shared/ui/LoadingState';
+import { useDeferredEnter } from '../../shared/ui/useDeferredEnter';
+import { useActionConfirmation } from '../../shared/ui/ConfirmDialog';
+import { errorText } from '../../shared/lib/error-text';
+import { isComposingKey } from '../../shared/lib/keyboard-navigation';
 import './styles/desktop-control-settings.css';
 
 type DesktopAllowApp = {
@@ -608,9 +610,13 @@ export function DesktopControlSettings() {
           </div>}>
           {installedError && <p className="desktop-load-error" role="alert">{installedError}</p>}
           {!pickerOpen && (status.alwaysAllow.length === 0 ? (
-            <div className="desktop-control-row">
-              <p className="desktop-control-empty">还没有始终允许的应用。</p>
-            </div>
+            <SettingsEmptyState
+              variant="inline"
+              bare
+              className="desktop-control-empty-state"
+              visual={<DesktopAppBadge />}
+              title="还没有始终允许的应用"
+            />
           ) : (
             <div className="desktop-control-app-grid">
               {status.alwaysAllow.map((app) => (
@@ -699,9 +705,13 @@ export function DesktopControlSettings() {
             </div>
           </div>
           {activity.length === 0 ? (
-            <div className="desktop-control-row">
-              <p className="desktop-control-empty">还没有活动记录。</p>
-            </div>
+            <SettingsEmptyState
+              variant="inline"
+              bare
+              className="desktop-control-empty-state"
+              visual={<DesktopActivityBadge />}
+              title="还没有活动记录"
+            />
           ) : (
             <>
               <div className="desktop-control-list desktop-activity-list">

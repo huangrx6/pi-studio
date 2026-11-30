@@ -50,10 +50,15 @@
   object-fit: contain;
 }
 
-.settings-page-header.has-trailing-icon {
+.settings-page-header.has-trailing-icon,
+.settings-page-header.hub-page-header {
   margin-bottom: var(--settings-group-gap);
   padding-bottom: var(--space-4);
   border-bottom: 1px solid var(--divider);
+}
+.settings-page-header.hub-page-header {
+  align-items: center;
+  margin-bottom: 0;
 }
 .settings-page-header.has-trailing-icon .settings-page-header-copy {
   flex-direction: row-reverse;

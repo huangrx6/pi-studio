@@ -1,6 +1,6 @@
 import { useRef, type PointerEvent, type ReactNode } from 'react';
-import { errorText } from '../../shared/error-text';
-import { useSettingsToast } from '../../shared/SettingsToast';
+import { errorText } from '../../shared/lib/error-text';
+import { useSettingsToast } from '../../shared/settings/SettingsToast';
 import type { ToolWindowDrag, ToolWindowDragHandle } from '../../types/tool-window';
 
 const edges = ['n', 'ne', 'e', 'se', 's', 'sw', 'w', 'nw'] as const;

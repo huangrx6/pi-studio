@@ -6,7 +6,7 @@ import {
   STREAMING_MARKDOWN_LIVE_CHARS,
   shouldFlushStreamingMarkdown,
   splitStreamingMarkdown,
-} from '../../web/src/shared/streaming-markdown-text.ts';
+} from '../../web/src/shared/markdown/streaming-markdown-text.ts';
 
 test('first streaming paint flushes immediately', () => {
   assert.deepEqual(shouldFlushStreamingMarkdown(0, 10), { flush: true, waitMs: 0 });

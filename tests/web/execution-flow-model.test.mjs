@@ -5,7 +5,7 @@ import {
   buildExecutionPhases,
   buildWrappedPhaseFlow,
   summarizeTurnPhases,
-} from '../../web/src/features/conversation/execution-flow-model.ts';
+} from '../../web/src/features/conversation/tasks/execution-flow-model.ts';
 
 const thinkingEntry = (key, text, live = false) => ({
   kind: 'thinking',

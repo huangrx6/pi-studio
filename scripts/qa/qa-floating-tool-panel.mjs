@@ -11,7 +11,7 @@ import { configureTestModel, launchTestDesktop, selectTestSession } from './fixt
 import { getToolPanel } from './fixtures/tool-panel.mjs';
 import { prepareAtlasWorkspace } from './fixtures/atlas-workspace.mjs';
 
-const root = fileURLToPath(new URL('../../', import.meta.url));
+const root = fileURLToPath(new URL('../..', import.meta.url));
 const output = path.join(root, '.qa', 'floating-tool-panel');
 const directory = await realpath(await mkdtemp(path.join(os.tmpdir(), 'pi-floating-tools-')));
 const mainTree = path.join(directory, 'Atlas Notes');

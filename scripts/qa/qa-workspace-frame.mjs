@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { prepareAtlasWorkspace } from './fixtures/atlas-workspace.mjs';
 import { configureTestModel, launchTestDesktop, selectTestSession } from './fixtures/isolated-desktop.mjs';
 
-const output = fileURLToPath(new URL('../../.qa/workspace-titlebar/', import.meta.url));
+const output = fileURLToPath(new URL('../../.qa/workspace-titlebar', import.meta.url));
 const scratch = await realpath(await mkdtemp(path.join(os.tmpdir(), 'pi-workspace-frame-')));
 const mainTree = path.join(scratch, 'Atlas Notes');
 const feature = path.join(scratch, 'tag-search');

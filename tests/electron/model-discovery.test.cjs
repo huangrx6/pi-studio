@@ -4,7 +4,7 @@ const {
   fetchProviderModelDiscovery,
   modelListEndpoint,
   normalizeDiscoveredModels,
-} = require('../../electron/main/model-discovery.cjs');
+} = require('../../electron/main/domains/models/model-discovery.cjs');
 
 test('model discovery derives /models and accepts an explicit endpoint', () => {
   assert.equal(modelListEndpoint('https://api.example.test/v1/'), 'https://api.example.test/v1/models');
@@ -13,8 +13,30 @@ test('model discovery derives /models and accepts an explicit endpoint', () => {
     modelListEndpoint('https://ignored.example/v1', 'https://catalog.example.test/models?account=one'),
     'https://catalog.example.test/models?account=one',
   );
+  assert.equal(
+    modelListEndpoint('https://api.anthropic.com', '', 'anthropic-messages'),
+    'https://api.anthropic.com/v1/models',
+  );
   assert.throws(() => modelListEndpoint('file:///tmp/models.json'), /服务地址无效/);
   assert.throws(() => modelListEndpoint('https://api.example.test/v1', 'javascript:alert(1)'), /HTTP/);
+});
+
+test('model discovery normalizes Google Gemini models/ prefixes and camelCase token limits', () => {
+  const models = normalizeDiscoveredModels({
+    models: [
+      {
+        name: 'models/gemini-2.5-pro',
+        displayName: 'Gemini 2.5 Pro',
+        inputTokenLimit: 1048576,
+        outputTokenLimit: 65536,
+      },
+    ],
+  });
+  assert.equal(models.length, 1);
+  assert.equal(models[0].id, 'gemini-2.5-pro');
+  assert.equal(models[0].name, 'Gemini 2.5 Pro');
+  assert.equal(models[0].contextWindow, 1048576);
+  assert.equal(models[0].maxTokens, 65536);
 });
 
 test('model discovery normalizes common OpenAI and gateway response shapes', () => {

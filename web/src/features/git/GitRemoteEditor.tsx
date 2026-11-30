@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { Select } from '../../shared/Select';
-import { SettingsDialog } from '../../shared/SettingsDialog';
+import { Select } from '../../shared/ui/Select';
+import { SettingsDialog } from '../../shared/settings/SettingsDialog';
 import type { GitAction, GitRemoteInfo } from '../../types/git-types';
 
 export function GitRemoteEditor({ info, busy, disabled, error, execute, close, choose }: {

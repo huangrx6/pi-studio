@@ -44,6 +44,9 @@ export type SubagentConfig = {
   defaultMode: 'foreground' | 'background';
   supervisorEnabled: boolean;
   maxConcurrent: number;
+  globalMaxConcurrent: number;
+  taskTimeoutMs: number;
+  supervisorTimeoutMs: number;
   maxSpawns: number;
   waitTimeoutMs: number;
   /** off shares the parent tree; background isolates background children; always isolates every child. */
@@ -58,7 +61,7 @@ export type SubagentConfig = {
   budgetAction: 'warn' | 'stop';
 };
 
-export type SubagentRuntimeOverrides = Partial<Omit<SubagentConfig, 'defaultModel' | 'defaultProvider' | 'allowedTools'>> & {
+export type SubagentRuntimeOverrides = Partial<Omit<SubagentConfig, 'defaultModel' | 'defaultProvider' | 'allowedTools' | 'globalMaxConcurrent'>> & {
   allowedTools?: 'read-only' | 'read-write' | 'parent' | string[];
 };
 
@@ -94,6 +97,11 @@ export type SubagentBudgetSnapshot = {
   budgetCostUsd: number;
   budgetAction: 'warn' | 'stop';
   exceeded: boolean;
+  warnings?: string[];
+  reservedTokens: number;
+  reservedCostUsd: number;
+  unconfirmedTokens: number;
+  unconfirmedCostUsd: number;
 };
 
 export type ManagedWorktree = {
@@ -128,7 +136,7 @@ export type ManagedWorktree = {
   inspectionError?: string;
 };
 
-export type SubagentStatus = 'pending' | 'running' | 'completed' | 'failed' | 'stopped' | 'paused' | 'waiting';
+export type SubagentStatus = 'pending' | 'queued' | 'running' | 'completed' | 'failed' | 'stopped' | 'paused' | 'waiting';
 
 /** 主会话中的一张子智能体卡片。key 由主进程生成，渲染层只把它当作稳定句柄。 */
 export type SubagentChild = {

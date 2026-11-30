@@ -5,6 +5,51 @@ const {
   shouldPresentBackgroundNotification,
 } = require('../../electron/main/services/menu-bar/state.cjs');
 
+test('stopping from the tray publishes one cancellation from the terminal conversation event', async t => {
+  const Module = require('node:module');
+  const { EventEmitter } = require('node:events');
+  const { subscribeMenuBarEvent } = require('../../electron/main/services/menu-bar/events.cjs');
+  const handlers = new Map();
+  const events = [];
+  t.after(subscribeMenuBarEvent(event => events.push(event)));
+  let broadcast;
+  const conversations = {
+    subscribeConversation: async (_id, _owner, emit) => { broadcast = emit; return {}; },
+    conversationSnapshot: async () => ({ title: 'Demo', requestId: 'request' }),
+    abortConversation: async () => ({ wasRunning: true }),
+  };
+  const electron = {
+    ipcMain: { handle: (name, handler) => handlers.set(name, handler) },
+    webContents: { getAllWebContents: () => [] },
+  };
+  const originalLoad = Module._load;
+  const stub = t.mock.method(Module, '_load', function(request, parent, isMain) {
+    if (parent?.filename === require.resolve('../../electron/main/domains/conversation/ipc-sessions.cjs')) {
+      if (request === 'electron') return electron;
+      if (request === '../../runtime/conversations.cjs') return conversations;
+    }
+    return originalLoad.call(this, request, parent, isMain);
+  });
+  const { registerConversationIpc, interruptConversation } = require('../../electron/main/domains/conversation/ipc-sessions.cjs');
+  stub.mock.restore();
+  registerConversationIpc();
+  const id = '17';
+  const sender = Object.assign(new EventEmitter(), { id: 2 });
+  await handlers.get('pi:conversation-subscribe')({ sender }, id);
+  const emit = type => broadcast({ type, conversationId: id, payload: { running: type === 'run.started' } });
+  emit('run.started');
+  await Promise.resolve();
+  await interruptConversation(id);
+  assert.deepEqual(events.map(event => event.type), ['started']);
+  emit('run.completed');
+  emit('run.completed');
+  await new Promise(resolve => setImmediate(resolve));
+  emit('run.started');
+  emit('run.completed');
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(events.filter(event => event.type === 'finished').map(event => event.status), ['cancelled', 'done']);
+});
+
 test('completion notifications stay quiet while the main window is in front', () => {
   const window = (input = {}) => ({
     isDestroyed: () => input.destroyed ?? false,

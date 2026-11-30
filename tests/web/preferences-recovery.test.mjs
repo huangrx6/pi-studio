@@ -6,13 +6,13 @@ const {
   loadPreferences,
   normalizePreferences,
   savePreferences,
-} = await import('../../web/src/shared/preferences.ts');
+} = await import('../../web/src/shared/lib/preferences.ts');
 const {
   loadStoredSessionOrder,
   loadStoredWorkspaceOrder,
   normalizeStoredSessionOrder,
-} = await import('../../web/src/shared/stored-ui-state.ts');
-const { DEFAULT_SHORTCUTS } = await import('../../web/src/shared/shortcuts.ts');
+} = await import('../../web/src/shared/lib/stored-ui-state.ts');
+const { DEFAULT_SHORTCUTS } = await import('../../web/src/shared/lib/shortcuts.ts');
 
 function memoryStorage(initial = {}) {
   const values = new Map(Object.entries(initial));
@@ -36,6 +36,8 @@ test('preferences validate every field and repair malformed storage once', () =>
       theme: 'sepia',
       palette: 'violet',
       fontSize: '17',
+      terminalBackgroundMode: 'wallpaper',
+      terminalCustomBackground: 'blue',
       stepDisplay: 'full',
       stepCollapse: 'never',
       showCodeView: 'false',
@@ -182,4 +184,25 @@ test('missing UI state returns defaults without creating storage entries', () =>
   assert.deepEqual(loadStoredSessionOrder(storage), {});
   assert.equal(storage.writes.length, 0);
   assert.equal(storage.values.size, 0);
+});
+
+test('terminal background mode and custom hex color normalize and persist across reloads', () => {
+  const storage = memoryStorage();
+  savePreferences({
+    ...DEFAULT_PREFERENCES,
+    terminalTheme: 'tokyo-night',
+    terminalBackgroundMode: 'custom',
+    terminalCustomBackground: ' #1A2 ',
+  }, storage);
+
+  const loaded = loadPreferences(storage);
+  assert.equal(loaded.terminalTheme, 'tokyo-night');
+  assert.equal(loaded.terminalBackgroundMode, 'custom');
+  assert.equal(loaded.terminalCustomBackground, '#11aa22');
+
+  savePreferences({
+    ...loaded,
+    terminalBackgroundMode: 'system',
+  }, storage);
+  assert.equal(loadPreferences(storage).terminalBackgroundMode, 'system');
 });

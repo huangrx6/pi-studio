@@ -21,9 +21,11 @@ function compile(relative, imports = {}) {
 }
 
 const { ModelSettings } = compile('../../web/src/features/models/ModelSettings.tsx', {
-  '../../shared/LoadingState': compile('../../web/src/shared/LoadingState.tsx'),
-  '../../shared/ActionMenu': { ActionMenu: () => null },
-  '../../shared/SettingsPageHeader': {
+  '../../shared/ui/LoadingState': compile('../../web/src/shared/ui/LoadingState.tsx'),
+  '../../shared/settings/SettingsEmptyState': compile('../../web/src/shared/settings/SettingsEmptyState.tsx'),
+  '../../shared/settings/SettingsEmptyVisuals': compile('../../web/src/shared/settings/SettingsEmptyVisuals.tsx'),
+  '../../shared/ui/ActionMenu': { ActionMenu: () => null },
+  '../../shared/settings/SettingsPageHeader': {
     SettingsPageHeader: ({ title, actions }) => React.createElement(
       'header',
       { className: 'settings-page-header' },
@@ -31,12 +33,21 @@ const { ModelSettings } = compile('../../web/src/features/models/ModelSettings.t
       actions,
     ),
   },
-  '../../shared/Select': { Select: () => null },
-  '../../shared/InfoHint': { InfoHint: () => null },
-  './EnabledModelsDialog': { ENABLED_MODELS_PAGE_SIZE: 24, EnabledModelsDialog: () => null },
-  './ModelCapabilities': { ModelCapabilities: () => null },
+  '../../shared/ui/Select': { Select: () => null },
+  '../../shared/ui/InfoHint': { InfoHint: () => null },
+  '../../shared/settings/SettingsTabs': { SettingsTabs: () => null },
+  '../../shared/lib/token-units': { tokenLabel: (n) => `${n}` },
   './ProviderIcon': { ProviderIcon: () => null },
-  './ProviderQuotaView': { ProviderQuotaDialog: () => null },
+  './ModelPricingPanel': { ModelPricingPanel: () => null },
+  './ProviderInlineSettings': { ProviderInlineSettings: () => null },
+  './model-pricing-presentation': {
+    formatCompactRateGlance: () => ({ text: '-', tone: 'unpriced', title: '' }),
+    reasoningLevelPills: () => [],
+  },
+  './provider-presets': {
+    apiSpecShortLabel: () => 'OpenAI',
+    isLocalProviderBaseUrl: () => false,
+  },
   '../../types/model-types': { thinkingLabels: {} },
   './model-settings-catalog.ts': {
     discoverySelection: () => ({}),

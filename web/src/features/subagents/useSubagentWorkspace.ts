@@ -5,10 +5,10 @@ import type {
   SubagentChild,
   SubagentTranscript,
 } from '../../types/subagent-types';
-import { errorText } from '../../shared/error-text';
+import { errorText } from '../../shared/lib/error-text';
 import { mergeSubagentChild, mergeSubagentChildren } from './subagent-state.ts';
 import type { SubagentOverviewMode } from './SubagentViews';
-import type { SessionStateForPersistence } from '../conversation/useMessageDelivery';
+import type { SessionStateForPersistence } from '../conversation/hooks/useMessageDelivery';
 
 type SubagentWorkspaceDependencies = {
   session: SessionStateForPersistence;
@@ -138,7 +138,7 @@ export function useSubagentWorkspace({
         });
     };
     read();
-    const timer = ['pending', 'running', 'waiting', 'paused'].includes(activeChild.status)
+    const timer = ['pending', 'queued', 'running', 'waiting', 'paused'].includes(activeChild.status)
       ? window.setInterval(read, 900) : undefined;
     return () => {
       if (request === subagentRequestRef.current) ++subagentRequestRef.current;
@@ -154,7 +154,7 @@ export function useSubagentWorkspace({
   ]);
 
   const hasActiveSubagents = subagentChildren.some((child) => (
-    child.status === 'running' || child.status === 'pending' || child.status === 'waiting'
+    child.status === 'running' || child.status === 'queued' || child.status === 'pending' || child.status === 'waiting'
   ));
 
   useEffect(() => {
@@ -179,7 +179,7 @@ export function useSubagentWorkspace({
   async function deleteSubagent(child: SubagentChild) {
     const sessionId = session?.id;
     if (!sessionId || subagentDeletingKey) return;
-    const active = ['pending', 'running', 'waiting', 'paused'].includes(child.status);
+    const active = ['pending', 'queued', 'running', 'waiting', 'paused'].includes(child.status);
     const accepted = await actionConfirmation.confirm({
       title: '永久删除这个子智能体？',
       description: `${active ? '它会先被停止。' : ''}它的独立会话、消息、工具记录、任务和附件都会从 Pi Studio 删除，无法恢复。父会话和其他子智能体不受影响。`,

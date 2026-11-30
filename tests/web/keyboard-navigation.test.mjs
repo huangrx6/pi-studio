@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { isComposingKey, menuFocusIndex } from '../../web/src/shared/keyboard-navigation.ts';
+import { isComposingKey, menuFocusIndex } from '../../web/src/shared/lib/keyboard-navigation.ts';
 
 test('IME ownership includes native composition and legacy keycode 229', () => {
   assert.equal(isComposingKey({ isComposing: true }), true);

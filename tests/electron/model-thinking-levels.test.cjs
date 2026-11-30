@@ -10,7 +10,7 @@ const {
   normalizeThinkingLevels,
   thinkingLevelMapForLevels,
   thinkingLevelsFromMap,
-} = require('../../electron/main/core/thinking-levels.cjs');
+} = require('../../electron/main/domains/models/thinking-levels.cjs');
 const { createStudioDatabase } = require('../../electron/main/core/studio-db.cjs');
 
 test('thinking levels normalize vendor aliases into Pi order', () => {

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { collectFileChanges } from '../../web/src/features/conversation/file-changes.ts';
+import { buildChangeReview, collectFileChanges, withChangeReview } from '../../web/src/features/conversation/diff-and-trace/file-changes.ts';
 const call = (id, name, path) => ({ type: 'toolCall', id, name, arguments: { path } });
 const message = content => ({ role: 'assistant', content });
 const result = (id, details, isError = false) => [id, { role: 'toolResult', toolCallId: id, content: [], details, isError }];
@@ -24,7 +24,7 @@ test('unified diff headers are excluded but plus-prefixed source lines still cou
 });
 
 test('turn diffs match by answer timestamp, and legacy end-of-run stamps fall back to the turn window', async () => {
-  const { findTurnDiff } = await import('../../web/src/features/conversation/file-changes.ts');
+  const { findTurnDiff } = await import('../../web/src/features/conversation/diff-and-trace/file-changes.ts');
   const diff = (at) => ({ at, files: [], totalAdded: 0, totalRemoved: 0 });
 
   // 新数据：diff.at 就是本轮最后一条助手消息的 timestamp。
@@ -41,7 +41,7 @@ test('turn diffs match by answer timestamp, and legacy end-of-run stamps fall ba
 });
 
 test('a whole-file write records its line count for the fallback label', async () => {
-  const { writtenLineCount } = await import('../../web/src/features/conversation/file-changes.ts');
+  const { writtenLineCount } = await import('../../web/src/features/conversation/diff-and-trace/file-changes.ts');
   assert.equal(writtenLineCount('a\nb\nc\n'), 3);
   assert.equal(writtenLineCount('a\r\nb'), 2);
   assert.equal(writtenLineCount(''), 0);
@@ -65,7 +65,7 @@ test('the last whole-file write wins when a path is written twice', () => {
 });
 
 test('indexTurnDiffs maps each assistant turn once', async () => {
-  const { indexTurnDiffs } = await import('../../web/src/features/conversation/file-changes.ts');
+  const { indexTurnDiffs } = await import('../../web/src/features/conversation/diff-and-trace/file-changes.ts');
   const diff = (at) => ({ at, files: [], totalAdded: 0, totalRemoved: 0 });
   const turns = [
     { kind: 'user', message: { timestamp: 1 } },
@@ -81,7 +81,7 @@ test('indexTurnDiffs maps each assistant turn once', async () => {
 
 
 test('path matching aligns tool labels with git snapshot paths', async () => {
-  const { sameChangePath, synthesizeWritePatch, toolFilePatch } = await import('../../web/src/features/conversation/file-changes.ts');
+  const { sameChangePath, synthesizeWritePatch, toolFilePatch } = await import('../../web/src/features/conversation/diff-and-trace/file-changes.ts');
   assert.equal(sameChangePath({ path: '/repo/docs/PLAN.md', label: 'docs/PLAN.md' }, { path: '/work/docs/PLAN.md', label: 'PLAN.md' }), true);
   assert.equal(sameChangePath({ label: 'dsh-workbench/docs/PLAN.md' }, { label: 'PLAN.md' }), true);
   assert.equal(sameChangePath({ label: 'src/a.ts' }, { label: 'lib/a.ts' }), false);
@@ -98,4 +98,20 @@ test('path matching aligns tool labels with git snapshot paths', async () => {
   const synthesized = toolFilePatch(file);
   assert.match(synthesized, /\+hello/);
   assert.match(synthesized, /\+world/);
+});
+
+test('a mixed review keeps Git files and the numbered edit output outside the snapshot', () => {
+  const gitFile = { path: '/project/a.ts', label: 'a.ts', status: 'modified', added: 3, removed: 2 };
+  const git = { at: 20, snapshot: { before: 'old', after: 'new', root: '/project' }, files: [gitFile] };
+  const diff = '-1 before\n+1 after';
+  const tools = collectFileChanges([message([call('edit', 'edit', '/other/b.ts')])], new Map([result('edit', { diff })]));
+  const { review } = buildChangeReview(git, tools, 18, 10);
+  assert.equal(review.at, 20);
+  assert.equal(review.sourceEntry, 10);
+  assert.deepEqual([review.totalAdded, review.totalRemoved], [4, 3]);
+  assert.equal(review.files[0].toolOnly, undefined);
+  assert.equal(review.files[1].toolOnly, true);
+  assert.equal(review.files[1].patch, diff);
+  assert.deepEqual(withChangeReview([git], review), [review]);
+  assert.deepEqual(withChangeReview([], review), [review]);
 });

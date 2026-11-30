@@ -1,5 +1,5 @@
 import type { ExtensionInstallPreview, ExtensionInstallScope } from '../../types/extension-types';
-import { errorText } from '../../shared/error-text';
+import { errorText } from '../../shared/lib/error-text';
 
 type Api = Pick<Window['piApi'], 'pickExtensionSource' | 'prepareExtensionInstall' | 'installExtension' | 'disposeExtensionInstall' | 'refreshExtensionInstall' | 'disposeExtensionInstallRecovery'>;
 type Installed = Awaited<ReturnType<Api['installExtension']>>;

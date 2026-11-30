@@ -270,6 +270,19 @@ export type RequestTrace = {
     toolCallCount: number;
     toolDefinitionCount: number;
     estimatedChars: number;
+    breakdown?: {
+      systemPromptChars: number;
+      rulesChars: number;
+      skillsChars: number;
+      subagentsChars: number;
+      systemToolsChars: number;
+      systemToolCount: number;
+      mcpToolsChars: number;
+      mcpToolCount: number;
+      extensionToolsChars: number;
+      extensionToolCount: number;
+      otherOverheadChars: number;
+    };
   };
   truncated: boolean;
 };
@@ -318,6 +331,8 @@ export type ComposerMentionOption = ComposerFile | ComposerCapability | {
 
 /** 一轮对话中单个文件的 Git 变更；patch 为统一 diff 文本。 */
 export type TurnDiffFile = {
+  /** This file is backed only by a transcript edit/write, even in a mixed Git review. */
+  toolOnly?: boolean;
   /** 文件绝对路径。 */
   path: string;
   /** 相对会话工作区的展示路径。 */
@@ -336,6 +351,8 @@ export type TurnDiffFile = {
 
 /** 一轮对话结束后的 Git 变更汇总。 */
 export type TurnDiff = {
+  /** Durable transcript entry used to restore a review assembled by the renderer. */
+  sourceEntry?: number;
   undone?: boolean;
   snapshot?: { root: string; before: string; after: string };
   /** 该轮最后一条助手消息的时间戳，用于和回合配对。 */

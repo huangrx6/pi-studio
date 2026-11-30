@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { buildTurnContent, groupTranscript } from '../../web/src/features/conversation/turn-content.ts';
+import { buildTurnContent, groupTranscript } from '../../web/src/features/conversation/transcript/turn-content.ts';
 
 function assistant(content) {
   return { role: 'assistant', content, timestamp: 1 };

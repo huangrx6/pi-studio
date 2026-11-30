@@ -16,6 +16,9 @@
   z-index: 45;
   display: none;
   width: 272px;
+  max-height: min(360px, calc(100dvh - var(--header-height) - 24px));
+  overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 10px 12px;
   border: 1px solid var(--border);
   border-radius: var(--radius-control);

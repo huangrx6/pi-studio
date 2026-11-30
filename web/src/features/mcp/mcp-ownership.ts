@@ -2,7 +2,7 @@ import {
   isPluginOwnedResource,
   pluginOwnershipLabel,
   type ResourceOwnershipFields,
-} from '../../shared/plugin-ownership.ts';
+} from '../../shared/lib/plugin-ownership.ts';
 
 export type McpOwnershipOrigin = 'plugin' | 'user' | 'builtin';
 

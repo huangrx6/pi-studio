@@ -4,13 +4,13 @@ import { mkdir } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
-import quotaMapping from '../../electron/main/core/provider-quota.cjs';
-import quotaService from '../../electron/main/services/provider-quota.cjs';
+import quotaMapping from '../../electron/main/domains/models/provider-quota-config.cjs';
+import quotaService from '../../electron/main/domains/models/provider-quota.cjs';
 import { serveProductionRenderer } from './fixtures/production-renderer-server.mjs';
 import { installPerformanceFixture } from './fixtures/performance.mjs';
 import { installSettingsResourcesFixture } from './fixtures/settings-resources.mjs';
 
-const output = new URL('../../.qa/provider-quota/', import.meta.url);
+const output = new URL('../../.qa/provider-quota', import.meta.url);
 const root = fileURLToPath(new URL('../..', import.meta.url));
 await mkdir(output, { recursive: true });
 const server = await serveProductionRenderer(root);

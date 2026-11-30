@@ -1,9 +1,9 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
 import { ChevronDown, ChevronRight } from 'lucide-react';
-import { FileKindIcon, FolderKindIcon } from '../../shared/FileKindIcon';
-import { ActionMenu, type MenuAction } from '../../shared/ActionMenu';
-import { errorText } from '../../shared/error-text';
-import { workspaceFilePath } from '../session-layout';
+import { FileKindIcon, FolderKindIcon } from '../../shared/files/FileKindIcon';
+import { ActionMenu, type MenuAction } from '../../shared/ui/ActionMenu';
+import { errorText } from '../../shared/lib/error-text';
+import { workspaceFilePath } from '../session/session-layout';
 
 type Entry = Awaited<ReturnType<typeof window.piApi.files>>['entries'][number];
 type Directory = { entries: Entry[] } | { error: string };

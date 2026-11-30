@@ -1,13 +1,13 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
 
-const { parseKeyCombo, resolveViewportSpec } = require('../../electron/main/services/browser/actions.cjs');
+const { parseKeyCombo, resolveViewportSpec } = require('../../electron/main/domains/browser/service/actions.cjs');
 const {
   buildAgentCursorScript,
   buildAgentCursorStatusScript,
   buildClearOverlayScript,
   buildOverlayVisibilityScript,
-} = require('../../electron/main/services/browser/overlay.cjs');
+} = require('../../electron/main/domains/browser/service/overlay.cjs');
 const {
   beginBrowserActivity,
   beginBrowserSession,
@@ -17,7 +17,7 @@ const {
   hasActiveBrowserSession,
   setBrowserControlPaused,
   subscribeBrowserControl,
-} = require('../../electron/main/services/browser/queue.cjs');
+} = require('../../electron/main/domains/browser/service/queue.cjs');
 
 test('parseKeyCombo normalizes aliases and modifiers', () => {
   assert.deepEqual(parseKeyCombo('Esc'), { raw: 'Esc', keyCode: 'Escape', domKey: 'Escape', modifiers: [] });

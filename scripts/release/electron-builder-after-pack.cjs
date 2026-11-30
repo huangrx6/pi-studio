@@ -34,6 +34,7 @@ exports.default = async function preparePackagedApp(context) {
   if (!keychain) {
     throw new Error('PI_STUDIO_SIGNING_KEYCHAIN is required for a signed macOS package.');
   }
+  require('../icons/install-mac-icon.cjs').installMacIcon(app);
   ensurePtyHelpers(path.join(resources, 'app.asar.unpacked', 'node_modules', 'node-pty'));
 
   const targetArch = path.basename(context.appOutDir).includes('arm64')

@@ -31,7 +31,7 @@ import { serveProductionRenderer } from './fixtures/production-renderer-server.m
 // 1. 浏览器初始化与全局错误收集
 // ---------------------------------------------------------------------------
 // 产物目录固定为 .qa/screenshots/ui-refinement/（整个 .qa 已被 Git 忽略）。
-const output = new URL('../../.qa/screenshots/ui-refinement/', import.meta.url).pathname;
+const output = new URL('../../.qa/screenshots/ui-refinement', import.meta.url).pathname;
 await mkdir(output, { recursive: true });
 const browser = await chromium.launch({
   executablePath: process.env.CHROME_BIN || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',

@@ -8,7 +8,7 @@ import {
   readComposerDraft,
   saveComposerDraft,
   subscribeComposerDraftStore,
-} from '../../web/src/features/conversation/composer-drafts.ts';
+} from '../../web/src/features/conversation/composer/composer-drafts.ts';
 
 const image = {
   id: 'image-1',

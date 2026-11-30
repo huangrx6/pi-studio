@@ -1,7 +1,7 @@
 import { useEffect, useId, useMemo, useState } from 'react';
-import { Accordion } from '../../shared/Accordion';
-import { SettingsTabs } from '../../shared/SettingsTabs';
-import { errorText } from '../../shared/error-text';
+import { Accordion } from '../../shared/ui/Accordion';
+import { SettingsTabs } from '../../shared/settings/SettingsTabs';
+import { errorText } from '../../shared/lib/error-text';
 import type { QuotaField, QuotaMetric, QuotaPreviewInput } from '../../types/provider-quota';
 import { QuotaMetricList, quotaSummary } from './ProviderQuotaView';
 import { quotaExampleInput } from './quota-example';

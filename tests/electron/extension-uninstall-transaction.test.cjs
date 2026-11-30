@@ -16,13 +16,13 @@ Module._load = function(request, parent, isMain) {
   if (request === 'electron') return { app: { getPath: () => userRoot } };
   return originalLoad.call(this, request, parent, isMain);
 };
-const studio = require('../../electron/main/services/studio-extensions.cjs');
+const studio = require('../../electron/main/domains/extensions/studio-extensions.cjs');
 Module._load = originalLoad;
 const { getStudioDatabase } = require('../../electron/main/core/studio-db.cjs');
 const {
   ExtensionDistributionService,
   removeManagedExtensionPaths,
-} = require('../../electron/main/services/extension-distribution.cjs');
+} = require('../../electron/main/domains/extensions/extension-distribution.cjs');
 after(() => fs.rmSync(userRoot, { recursive: true, force: true }));
 let nextId = 0;
 
@@ -51,6 +51,135 @@ async function fixture(t, managed = true) {
   return { root, cwd, id, stableId, service, db, installed, code, state };
 }
 function tombstones(parent) { return fs.readdirSync(parent).filter(name => name.startsWith('.uninstall-')); }
+
+for (const scope of ['project', 'user']) {
+  test(`bare ${scope} extension reopens its original SQLite data after migration, uninstall and reinstall`, async t => {
+    const { DatabaseSync } = require('node:sqlite');
+    const f = await fixture(t, false);
+    await studio.removeStudioExtension(f.stableId, f.cwd);
+    const stableId = `${scope}:${f.id}`;
+    const source = path.join(f.root, 'source');
+    const manifestFile = path.join(source, 'pi-studio.extension.json');
+    const manifest = JSON.parse(fs.readFileSync(manifestFile));
+    manifest.permissions = ['ui.commands'];
+    manifest.runtime = { durableEntry: 'extension.mjs' };
+    manifest.contributes = { commands: [{ id: 'read', title: 'Read' }, { id: 'write', title: 'Write' }] };
+    fs.writeFileSync(manifestFile, JSON.stringify(manifest));
+    fs.writeFileSync(path.join(source, 'extension.mjs'), `
+      import { DatabaseSync } from 'node:sqlite';
+      import { join } from 'node:path';
+      export function activate({ dataDirectory }) {
+        const db = new DatabaseSync(join(dataDirectory, 'notes.sqlite'));
+        db.exec('CREATE TABLE IF NOT EXISTS notes (body TEXT)');
+        return {
+          commands: {
+            read: () => JSON.stringify(db.prepare('SELECT body FROM notes ORDER BY rowid').all().map(row => row.body)),
+            write: ({ input }) => db.prepare('INSERT INTO notes VALUES (?)').run(input),
+          },
+          cleanup: () => db.close(),
+        };
+      }
+    `);
+    const imported = studio.importStudioExtension(source, scope, f.cwd, () => true);
+    const code = path.dirname(imported.source);
+    const legacy = path.join(code, '.data');
+    fs.mkdirSync(legacy);
+    const oldDb = new DatabaseSync(path.join(legacy, 'notes.sqlite'));
+    oldDb.exec("CREATE TABLE notes (body TEXT); INSERT INTO notes VALUES ('迁移前的笔记')");
+    oldDb.close();
+    const data = f.service.dataDirectory(scope, f.cwd, f.id, false);
+    const runtime = { registry: { install() {}, uninstall() {} } };
+    t.after(() => studio.uninstallStudioExtensions());
+    async function activate() {
+      studio.setStudioExtensionTrusted(stableId, true, f.cwd, () => true);
+      await studio.reloadStudioExtensions(runtime, f.cwd);
+    }
+    const run = (id, input) => studio.executeStudioExtensionCommand({ commandId: `${stableId}/${id}`, input });
+    const readNotes = async () => JSON.parse((await run('read')).message);
+    await activate();
+    assert.deepEqual(await readNotes(), ['迁移前的笔记']);
+    await run('write', '卸载前的新笔记');
+    assert.equal(fs.existsSync(legacy), false);
+    await studio.removeStudioExtension(stableId, f.cwd);
+    await studio.reloadStudioExtensions(runtime, f.cwd);
+    assert.equal(fs.existsSync(code), false);
+    assert.ok(fs.existsSync(path.join(data, 'notes.sqlite')));
+    studio.importStudioExtension(source, scope, f.cwd, () => true);
+    await activate();
+    assert.deepEqual(await readNotes(), ['迁移前的笔记', '卸载前的新笔记']);
+    const remove = f.db.removeExtension;
+    f.db.removeExtension = () => { throw new Error('failed to commit active uninstall'); };
+    try { await assert.rejects(studio.removeStudioExtension(stableId, f.cwd, { preserveData: false }), /failed to commit active uninstall/); }
+    finally { f.db.removeExtension = remove; }
+    assert.deepEqual(await readNotes(), ['迁移前的笔记', '卸载前的新笔记']);
+    const otherScope = scope === 'project' ? 'user' : 'project';
+    const other = f.service.dataDirectory(otherScope, f.cwd, f.id);
+    fs.writeFileSync(path.join(other, 'keep'), 'other scope');
+    await studio.removeStudioExtension(stableId, f.cwd, { preserveData: false });
+    assert.equal(fs.existsSync(data), false);
+    assert.equal(fs.readFileSync(path.join(other, 'keep'), 'utf8'), 'other scope');
+    fs.mkdirSync(path.join(source, '.data'));
+    fs.writeFileSync(path.join(source, '.data', 'stale'), 'data from package source');
+    studio.importStudioExtension(source, scope, f.cwd, () => true);
+    await activate();
+    assert.deepEqual(await readNotes(), []);
+    assert.equal(fs.existsSync(path.join(data, 'stale')), false);
+    await studio.removeStudioExtension(stableId, f.cwd, { preserveData: false });
+  });
+}
+
+test('preserving a disabled bare extension rejects conflicting files and safely retries a partial migration', async t => {
+  const f = await fixture(t, false);
+  studio.setStudioExtensionEnabled(f.stableId, false, f.cwd);
+  const legacy = path.join(f.code, '.data');
+  const data = f.service.dataDirectory('project', f.cwd, f.id);
+  fs.mkdirSync(legacy);
+  fs.writeFileSync(path.join(legacy, 'note'), 'original');
+  fs.writeFileSync(path.join(legacy, 'extra'), 'legacy addition');
+  fs.writeFileSync(path.join(data, 'note'), 'different');
+  fs.writeFileSync(path.join(data, 'keep'), 'current addition');
+  await assert.rejects(studio.removeStudioExtension(f.stableId, f.cwd), /迁移遇到冲突/);
+  assert.equal(fs.readFileSync(path.join(legacy, 'note'), 'utf8'), 'original');
+  assert.equal(fs.readFileSync(path.join(data, 'note'), 'utf8'), 'different');
+  fs.writeFileSync(path.join(data, 'note'), 'original');
+  await studio.removeStudioExtension(f.stableId, f.cwd);
+  assert.equal(fs.existsSync(f.code), false);
+  assert.deepEqual(fs.readdirSync(data).sort(), ['extra', 'keep', 'note']);
+  assert.equal(fs.readFileSync(path.join(data, 'extra'), 'utf8'), 'legacy addition');
+});
+
+test('cross-device migration keeps the original on copy failure and retries before uninstall', async t => {
+  const f = await fixture(t, false);
+  const legacy = path.join(f.code, '.data');
+  const data = f.service.dataDirectory('project', f.cwd, f.id, false);
+  fs.mkdirSync(legacy);
+  fs.writeFileSync(path.join(legacy, 'note'), 'original');
+  fs.symlinkSync('note', path.join(legacy, 'latest'));
+  const rename = fs.renameSync, copy = fs.cpSync;
+  let failCopy = true;
+  fs.renameSync = (from, to) => {
+    if (to === data && path.basename(from) === '.data') throw Object.assign(new Error('cross-device'), { code: 'EXDEV' });
+    return rename(from, to);
+  };
+  fs.cpSync = (from, to, options) => {
+    if (failCopy && path.basename(from) === '.data') throw new Error('copy interrupted');
+    return copy(from, to, options);
+  };
+  try {
+    await assert.rejects(studio.removeStudioExtension(f.stableId, f.cwd), /copy interrupted/);
+    assert.equal(fs.readFileSync(path.join(legacy, 'note'), 'utf8'), 'original');
+    assert.equal(fs.existsSync(data), false);
+    failCopy = false;
+    await studio.removeStudioExtension(f.stableId, f.cwd);
+  } finally {
+    fs.renameSync = rename;
+    fs.cpSync = copy;
+  }
+  assert.equal(fs.readFileSync(path.join(data, 'note'), 'utf8'), 'original');
+  assert.equal(fs.readlinkSync(path.join(data, 'latest')), 'note');
+  assert.equal(fs.readFileSync(path.join(data, 'latest'), 'utf8'), 'original');
+  assert.equal(fs.existsSync(f.code), false);
+});
 
 function directInstall(root, id) {
   root = fs.realpathSync(root);
@@ -88,7 +217,7 @@ function directInstall(root, id) {
 }
 
 function crashAfterStaging(root, id) {
-  const distributionModule = require.resolve('../../electron/main/services/extension-distribution.cjs');
+  const distributionModule = require.resolve('../../electron/main/domains/extensions/extension-distribution.cjs');
   const source = `
     const { createExtensionDistributionService } = require(${JSON.stringify(distributionModule)});
     const service = createExtensionDistributionService({
@@ -114,6 +243,8 @@ function distributionFor(root, installed) {
 for (const managed of [false, true]) {
   test(`${managed ? 'managed' : 'bare'} uninstall rolls back files and a real SQLite deletion when metadata commit fails`, async t => {
     const f = await fixture(t, managed);
+    const dataPath = f.service.dataDirectory('project', f.cwd, f.id);
+    if (!managed) fs.writeFileSync(path.join(dataPath, 'keep.txt'), 'original data');
     const original = f.db.removeExtension;
     f.db.removeExtension = function(id) { original.call(this, id); if (id === f.stableId) throw new Error('injected metadata failure after DELETE'); };
     try { await assert.rejects(studio.removeStudioExtension(f.stableId, f.cwd, { preserveData: false }), /metadata failure/); }
@@ -121,14 +252,14 @@ for (const managed of [false, true]) {
     assert.ok(f.db.getExtension(f.stableId), 'SQLite transaction restores metadata');
     assert.equal(fs.readFileSync(path.join(managed ? f.installed.activeCodePath : f.code, 'original.txt'), 'utf8'), 'original code');
     assert.equal(tombstones(path.dirname(f.code)).length, 0);
+    assert.equal(fs.readFileSync(path.join(dataPath, 'keep.txt'), 'utf8'), 'original data');
     if (managed) {
       assert.equal(f.service.getInstalled(f.id, 'project', f.cwd).version, '1.0.0');
-      assert.equal(fs.readFileSync(path.join(f.installed.dataPath, 'keep.txt'), 'utf8'), 'original data');
       assert.ok(fs.existsSync(f.state));
     }
     const result = await studio.removeStudioExtension(f.stableId, f.cwd);
     assert.equal(result.removed, true); assert.equal(f.db.getExtension(f.stableId), undefined); assert.equal(fs.existsSync(f.code), false);
-    if (managed) assert.equal(fs.readFileSync(path.join(f.installed.dataPath, 'keep.txt'), 'utf8'), 'original data');
+    assert.equal(fs.readFileSync(path.join(dataPath, 'keep.txt'), 'utf8'), 'original data');
   });
 
   test(`${managed ? 'managed' : 'bare'} postcommit cleanup failure preserves success and cannot resurrect a hidden tombstone`, async t => {

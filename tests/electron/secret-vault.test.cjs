@@ -9,7 +9,7 @@ const {
   redactSecretValues,
   secretReferences,
   createSecretRedactor,
-} = require('../../electron/main/core/secret-vault.cjs');
+} = require('../../electron/main/domains/secrets/vault-store.cjs');
 const { createStudioDatabase } = require('../../electron/main/core/studio-db.cjs');
 
 const temporary = fs.mkdtempSync(path.join(os.tmpdir(), 'pi-studio-secret-vault-'));

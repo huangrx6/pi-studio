@@ -1,4 +1,4 @@
-import { Accordion } from '../../shared/Accordion';
+import { Accordion } from '../../shared/ui/Accordion';
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   ChevronRight,
@@ -9,10 +9,10 @@ import {
   Trash2,
   Undo2,
 } from 'lucide-react';
-import { SettingsDialog } from '../../shared/SettingsDialog';
-import { isComposingKey } from '../../shared/keyboard-navigation';
-import type { ModalDismiss } from '../../shared/useModalDialog';
-import { revealFileLabel } from '../../shared/desktop-platform';
+import { SettingsDialog } from '../../shared/settings/SettingsDialog';
+import { isComposingKey } from '../../shared/lib/keyboard-navigation';
+import type { ModalDismiss } from '../../shared/ui/useModalDialog';
+import { revealFileLabel } from '../../shared/lib/desktop-platform';
 import type { AgentToolInfo, AgentToolSource } from '../../types/agent-tool-types';
 import type { ModelOption } from '../../types/model-types';
 import type {
@@ -20,14 +20,14 @@ import type {
   SubagentSettingsSnapshot,
   SubagentThinking,
 } from '../../types/subagent-types';
-import { InfoHint } from '../../shared/InfoHint';
-import { Select } from '../../shared/Select';
+import { InfoHint } from '../../shared/ui/InfoHint';
+import { Select } from '../../shared/ui/Select';
 import { SubagentProfileLibrary } from './SubagentProfileLibrary';
 import './styles/subagent-profiles.css';
-import { runtimeRefreshFailure } from '../../shared/runtime-refresh';
-import { useActionConfirmation } from '../../shared/ConfirmDialog';
-import { SettingsToast, useSettingsToast } from '../../shared/SettingsToast';
-import { useSettingsDraftGuard } from '../../shared/SettingsDraftGuard';
+import { runtimeRefreshFailure } from '../../shared/lib/runtime-refresh';
+import { useActionConfirmation } from '../../shared/ui/ConfirmDialog';
+import { SettingsToast, useSettingsToast } from '../../shared/settings/SettingsToast';
+import { useSettingsDraftGuard } from '../../shared/settings/SettingsDraftGuard';
 import { createSubagentSettingsOwner, createSubagentSettingsWrites, toggleSubagentAllowedTool } from './subagent-settings-state';
 import './styles/subagent-settings.css';
 
@@ -64,14 +64,17 @@ function emptyConfig(): SubagentConfig {
     defaultMode: 'foreground',
     supervisorEnabled: true,
     maxConcurrent: 4,
+    globalMaxConcurrent: 4,
+    taskTimeoutMs: 1_800_000,
+    supervisorTimeoutMs: 600_000,
     maxSpawns: 32,
     waitTimeoutMs: 30_000,
     worktreeIsolation: 'background',
     worktreeLimit: 8,
     worktreeParent: '',
-    budgetTokens: 0,
-    budgetCostUsd: 0,
-    budgetAction: 'warn',
+    budgetTokens: 100_000,
+    budgetCostUsd: 1,
+    budgetAction: 'stop',
   };
 }
 
@@ -614,9 +617,19 @@ function SubagentDefaultsDialog({
             <section className="role-runtime-group">
               <h4>后台与调度</h4>
               <div className="role-runtime-fields">
+                {scope === 'user' && <div className="subagent-field">
+                  <label htmlFor={`${inputPrefix}-globalConcurrent`}>本机子智能体请求并发</label>
+                  <div className="role-number"><input id={`${inputPrefix}-globalConcurrent`} type="number" min={1} max={32}
+                    value={draft.globalMaxConcurrent} onChange={event => setDraft(current => ({ ...current, globalMaxConcurrent: Number(event.target.value) }))} /><small>个</small></div>
+                </div>}
+                {([['taskTimeoutMs', '任务时限'], ['supervisorTimeoutMs', '监督回复时限']] as const).map(([field, label]) =>
+                  <div className="subagent-field" key={field}><label htmlFor={`${inputPrefix}-${field}`}>{label}</label>
+                    <div className="role-number"><input id={`${inputPrefix}-${field}`} type="number" min={1} max={86400}
+                      value={draft[field] / 1000} onChange={event => setDraft(current => ({ ...current, [field]: Number(event.target.value) * 1000 }))} /><small>秒</small></div>
+                  </div>)}
                 <div className="subagent-field">
-                  <div className="subagent-label"><label htmlFor={`${inputPrefix}-maxConcurrent`}>最大并发</label>
-                    <InfoHint label="当前主会话中可以同时运行的后台任务数量。" /></div>
+                  <div className="subagent-label"><label htmlFor={`${inputPrefix}-maxConcurrent`}>每会话后台并发</label>
+                    <InfoHint label="当前主会话中可以同时运行的后台任务数量。其余任务排队，有空位时按提交顺序启动。" /></div>
                   <div className="role-number">
                     <input id={`${inputPrefix}-maxConcurrent`} type="number" inputMode="numeric" min={1} max={16}
                       aria-describedby={`${inputPrefix}-maxConcurrent-unit`} value={draft.maxConcurrent}
@@ -661,9 +674,9 @@ function SubagentDefaultsDialog({
                 </div>
                 <div className={`subagent-field ${draft.worktreeIsolation === 'off' ? 'is-disabled' : ''}`}>
                   <div className="subagent-label"><label htmlFor={`${inputPrefix}-worktreeLimit`}>工作树保留上限</label>
-                    <InfoHint label="达到上限后会阻止新建隔离任务，直到合并或丢弃已有改动。" /></div>
+                    <InfoHint label="每个仓库计入运行中或待处理的树。本机总上限为 32 个，达到上限后可先合并或丢弃已有工作树。" /></div>
                   <div className="role-number">
-                    <input id={`${inputPrefix}-worktreeLimit`} type="number" inputMode="numeric" min={1} max={50}
+                    <input id={`${inputPrefix}-worktreeLimit`} type="number" inputMode="numeric" min={1} max={32}
                       aria-describedby={`${inputPrefix}-worktreeLimit-unit`} disabled={draft.worktreeIsolation === 'off'} value={draft.worktreeLimit}
                       onChange={event => setDraft(current => ({ ...current, worktreeLimit: Number(event.target.value) }))} />
                     <small id={`${inputPrefix}-worktreeLimit-unit`}>个</small>
@@ -692,7 +705,7 @@ function SubagentDefaultsDialog({
               <div className="role-runtime-fields">
                 <div className="subagent-field">
                   <div className="subagent-label"><label htmlFor={`${inputPrefix}-budgetTokens`}>Token 预算</label>
-                    <InfoHint label="按当前会话内所有子智能体的模型请求累计；0 表示不限制。" /></div>
+                    <InfoHint label="按本次父会话累计，发送请求前计入在途估算。填 0 关闭 Token 限制。" /></div>
                   <div className="role-number">
                     <input id={`${inputPrefix}-budgetTokens`} type="number" inputMode="numeric" min={0} max={100_000_000} step={1_000}
                       aria-describedby={`${inputPrefix}-budgetTokens-unit`} value={draft.budgetTokens} placeholder="0 · 不限制"
@@ -701,8 +714,8 @@ function SubagentDefaultsDialog({
                   </div>
                 </div>
                 <div className="subagent-field">
-                  <div className="subagent-label"><label htmlFor={`${inputPrefix}-budgetCostUsd`}>参考成本预算</label>
-                    <InfoHint label="使用模型返回的参考价格；没有返回价格时不会估算。" /></div>
+                  <div className="subagent-label"><label htmlFor={`${inputPrefix}-budgetCostUsd`}>费用预算（估算）</label>
+                    <InfoHint label="发送前按模型价格预估。缺少价格时按每百万输入 $1、输出 $5 估算。填 0 关闭费用限制。" /></div>
                   <div className="role-number">
                     <input id={`${inputPrefix}-budgetCostUsd`} type="number" inputMode="decimal" min={0} max={100_000} step={0.01}
                       aria-describedby={`${inputPrefix}-budgetCostUsd-unit`} value={draft.budgetCostUsd} placeholder="0 · 不限制"

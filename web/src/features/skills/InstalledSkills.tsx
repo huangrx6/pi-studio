@@ -1,13 +1,15 @@
 import { useState } from 'react';
 import { BookOpen, Folder, FolderOpen, Folders, Library, Puzzle, Trash2, X } from 'lucide-react';
-import { Accordion } from '../../shared/Accordion';
-import { DetailDialog } from '../../shared/DetailDialog';
-import { StatusGlyph } from '../../shared/StatusGlyph';
+import { Accordion } from '../../shared/ui/Accordion';
+import { DetailDialog } from '../../shared/ui/DetailDialog';
+import { SettingsEmptyState } from '../../shared/settings/SettingsEmptyState';
+import { SkillDocBadge } from '../../shared/settings/SettingsEmptyVisuals';
+import { StatusGlyph } from '../../shared/ui/StatusGlyph';
 import {
   isPluginOwnedResource,
   pluginOwnershipBadge,
   pluginOwnershipLabel,
-} from '../../shared/plugin-ownership.ts';
+} from '../../shared/lib/plugin-ownership.ts';
 import { installedSkillStatus } from './installed-skill-status';
 import './styles/skill-library.css';
 import './styles/installed-skills.css';
@@ -60,10 +62,13 @@ export function InstalledSkills<T extends InstalledSkill>({ skills, errors, path
         <FolderOpen aria-hidden="true" />技能目录
       </button>}
     </header>
-    {!skills.length ? <div className="installed-skills-empty">
-      <p>还没有已安装技能</p>
-      <span>可以从技能源安装，也可以把技能放进工作区的技能目录。</span>
-    </div> : <div className="skill-library-list">
+    {!skills.length ? <SettingsEmptyState
+      variant="inline"
+      className="installed-skills-empty"
+      visual={<SkillDocBadge />}
+      title="还没有已安装技能"
+      aside={<code className="empty-state-pill">SKILL.md</code>}
+    /> : <div className="skill-library-list">
       {groups.map(group => {
         const { key, title, icon: Icon, scope, items } = group;
         return <section className="installed-skill-group" aria-label={title} key={key}>

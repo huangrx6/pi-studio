@@ -10,7 +10,7 @@ const { getStudioDatabase, closeStudioDatabase } = require('../../electron/main/
 const {
   DEFAULT_NETWORK_SETTINGS, NETWORK_SETTINGS_KEY, normalizeNetworkSettings,
   normalizeProxyUrl, getNetworkSettings, saveNetworkSettings, proxyConfig,
-} = require('../../electron/main/core/network-settings.cjs');
+} = require('../../electron/main/domains/network/network-settings.cjs');
 
 test.after(() => { closeStudioDatabase(); fs.rmSync(directory, { recursive: true, force: true }); });
 

@@ -142,22 +142,50 @@ test('capability internals are imported only through their public index', () => 
   const violations = [];
   let checked = 0;
 
+  // Built-in capability roots (each owns manifest.cjs / extension.cjs behind index.cjs).
+  const capabilityRoots = [
+    'domains/browser',
+    'domains/desktop-control',
+    'domains/harness',
+    'domains/keep-awake',
+    'domains/permissions',
+    'domains/skills',
+    'domains/subagents',
+    'domains/tools',
+    'domains/usage',
+    'domains/coding/coding-tools',
+    'domains/coding/filesystem',
+    'domains/coding/image-fit',
+    'domains/coding/long-task',
+    'domains/coding/request-trace',
+    'domains/coding/todo',
+    'domains/coding/workbench',
+  ];
+
+  const capabilityRootFor = (relPosix) => capabilityRoots.find(
+    (root) => relPosix === root || relPosix.startsWith(`${root}/`),
+  );
+
+  const PRIVATE_CAPABILITY_FILES = new Set(['manifest.cjs', 'extension.cjs']);
+
   for (const file of electronSources()) {
     const source = fs.readFileSync(file, 'utf8');
-    const sourceParts = path.relative(ELECTRON_DIR, file).split(path.sep);
-    const sourceCapability = sourceParts[0] === 'capabilities' ? sourceParts[1] : undefined;
+    const sourceRel = path.relative(ELECTRON_DIR, file).split(path.sep).join('/');
+    const sourceRoot = capabilityRootFor(sourceRel);
 
     for (const match of source.matchAll(ANY_LOCAL_REQUIRE_PATTERN)) {
       const resolved = resolveLocal(file, match[2]);
       if (!resolved) continue;
-      const targetParts = path.relative(ELECTRON_DIR, resolved).split(path.sep);
-      if (targetParts[0] !== 'capabilities' || !targetParts[1]) continue;
+      const targetRel = path.relative(ELECTRON_DIR, resolved).split(path.sep).join('/');
+      const targetRoot = capabilityRootFor(targetRel);
+      if (!targetRoot) continue;
 
-      checked += 1;
-      const targetCapability = targetParts[1];
-      const sameCapability = sourceCapability === targetCapability;
-      const publicEntry = targetParts.slice(2).join(path.sep) === 'index.cjs';
-      if (!sameCapability && !publicEntry) {
+      const subPath = targetRel.slice(targetRoot.length + 1);
+      if (subPath === 'index.cjs') {
+        checked += 1;
+        continue;
+      }
+      if (sourceRoot !== targetRoot && PRIVATE_CAPABILITY_FILES.has(subPath)) {
         violations.push(
           `${path.relative(ROOT, file)} -> ${path.relative(ROOT, resolved)}`,
         );

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { isLongTaskDetailLong, longTaskPresentation } from '../../web/src/features/conversation/long-task-presentation.ts';
+import { isLongTaskDetailLong, longTaskPresentation } from '../../web/src/features/conversation/tasks/long-task-presentation.ts';
 
 const state = (overrides = {}) => ({
   enabled: true, goal: '改进交互体验', completionCriteria: '', status: 'active', iteration: 3,

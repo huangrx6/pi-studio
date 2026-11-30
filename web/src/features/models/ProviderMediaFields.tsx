@@ -1,6 +1,6 @@
 import { Images, Mic } from 'lucide-react';
-import { Select } from '../../shared/Select';
-import { Accordion } from '../../shared/Accordion';
+import { Select } from '../../shared/ui/Select';
+import { Accordion } from '../../shared/ui/Accordion';
 import type { MediaModelCandidate, ProviderMediaModels } from './model-settings-types';
 
 export function ProviderMediaFields({ models, catalog, onChange }: {

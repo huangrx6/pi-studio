@@ -1,7 +1,7 @@
-import { Accordion } from '../../shared/Accordion';
+import { Accordion } from '../../shared/ui/Accordion';
 import { ExtensionStatusIcon } from './ExtensionStatusIcon';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useSurfaceActive } from '../../shared/surface-visibility';
+import { useSurfaceActive } from '../../shared/lib/surface-visibility';
 import {
   Activity,
   AlertTriangle,
@@ -19,7 +19,7 @@ import {
   WifiOff,
   XCircle,
 } from 'lucide-react';
-import { LoadingIndicator, LoadingState } from '../../shared/LoadingState';
+import { LoadingIndicator, LoadingState } from '../../shared/ui/LoadingState';
 import type {
   ExtensionContent,
   ExtensionMetric,

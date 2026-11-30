@@ -16,7 +16,7 @@
  *   createRequire(import.meta.resolve('vite')) 从 Vite 的依赖树里加载，
  *   这样在 pnpm 的严格 node_modules 布局下也能找到；
  * - web/src 下的 CSS / TSX 源码；
- * - electron/main/theme.cjs（原生窗口背景色）。
+ * - electron/main/domains/appearance/theme.cjs（原生窗口背景色）。
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -24,7 +24,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { runInNewContext } from 'node:vm';
-import { normalizePreferences, PALETTE_PRESETS } from '../../web/src/shared/preferences.ts';
+import { normalizePreferences, PALETTE_PRESETS } from '../../web/src/shared/lib/preferences.ts';
 import { applyStudioTheme, studioViewTokens } from '../../sdk/extensions/view-theme.mjs';
 const require = createRequire(import.meta.resolve('vite'));
 const postcss = require('postcss');
@@ -113,9 +113,21 @@ function luminance(value) {
   return r * 0.2126 + g * 0.7152 + b * 0.0722;
 }
 
-// 圆角只有 tokens.css 里那一套阶梯：4 tag / 8 control / 12 card / 16 panel / 999 round。
-// 组件各自写 6px、10px、14px 时，同一屏里会出现三种半径，看起来像不同组件拼起来的。
+// 圆角只有 tokens.css 里那一套阶梯与语义角色：
+// 基础阶梯：4 tag / 6 inner / 8 control / 12 card / 16 panel / 999 round；
+// 语义角色：--radius-field / --radius-button / --radius-chip / --radius-popover / --radius-dialog。
+// 组件各自写独立像素值时，同一屏会出现不协调的半径。
 test('all CSS border radii come from the shared scale', () => {
+  // 确保全局语义圆角角色都在 tokens.css 中集中声明。
+  const tokenDefs = new Set();
+  postcss.parse(fs.readFileSync('web/src/styles/tokens.css', 'utf8'))
+    .walkDecls((decl) => { if (decl.prop.startsWith('--radius-')) tokenDefs.add(decl.prop); });
+  for (const required of [
+    '--radius-tag', '--radius-inner', '--radius-control', '--radius-card', '--radius-panel', '--radius-round',
+    '--radius-field', '--radius-button', '--radius-chip', '--radius-popover', '--radius-dialog',
+  ]) {
+    assert.ok(tokenDefs.has(required), `web/src/styles/tokens.css missing ${required}`);
+  }
   // 派生圆角只允许在同一条阶梯上做小幅加减（控件内更小的同心圆角），
   // 或按图标尺寸取比例；不允许出现与阶梯无关的独立数值。
   const derived = /^calc\(var\(--(?:radius-[a-z-]+|provider-icon-size)\) .+\)$/;
@@ -184,7 +196,7 @@ test('all referenced design tokens resolve', () => {
 test('all page typography consumes shared size and weight tokens', () => {
   const styles = sourceFiles.filter(item => item.endsWith('.css')).concat(
     'web/menubar/styles/popover.css',
-    'electron/main/capabilities/keep-awake/ui/styles.css',
+    'electron/main/domains/keep-awake/ui/styles.css',
     'scripts/build/notes-plugin-ui/styles.css',
     'scripts/build/excalidraw-plugin-ui/styles.css',
     'assets/official-plugins/packages/task-board/extension/ui/styles.css',
@@ -310,7 +322,7 @@ test('the workbench uses only canvas and sidebar fills for its resting surfaces'
 // Electron 侧从同一份 palette.css 读取外框的 --surface-chrome：窗口四角、边缘
 // 与首帧都属于外框，不能是中间那块内容画布的 --bg。
 test('Electron reads the shell frame colour from the same palette', () => {
-  const { themeBackground } = createRequire(import.meta.url)('../../electron/main/theme.cjs');
+  const { themeBackground } = createRequire(import.meta.url)('../../electron/main/domains/appearance/theme.cjs');
   assert.equal(themeBackground('light', true), tokens('light')['--surface-chrome']);
   assert.equal(themeBackground('dark', false), tokens('dark')['--surface-chrome']);
   assert.equal(themeBackground('system', true), tokens('dark')['--surface-chrome']);

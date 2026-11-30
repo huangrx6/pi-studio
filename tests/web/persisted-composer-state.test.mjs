@@ -4,7 +4,7 @@ import {
   RESTORED_QUEUE_NOTICE,
   buildPersistedComposerInputState,
   restoreComposerInputState,
-} from '../../web/src/features/conversation/persisted-composer-state.ts';
+} from '../../web/src/features/conversation/composer/persisted-composer-state.ts';
 
 const image = {
   id: 'image-1',

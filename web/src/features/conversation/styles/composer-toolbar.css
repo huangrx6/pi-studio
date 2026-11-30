@@ -74,3 +74,9 @@
   width: var(--icon-sm);
   height: var(--icon-sm);
 }
+
+.composer-toolbar .send-button.is-continue svg {
+  width: 13px;
+  height: 13px;
+  transform: translateX(0.5px);
+}

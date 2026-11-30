@@ -13,7 +13,7 @@ import { pathToFileURL } from 'node:url';
 import { chromium } from 'playwright-core';
 
 const { menuBarPopoverHeight } = createRequire(import.meta.url)('../../electron/main/services/menu-bar/state.cjs');
-const output = new URL('../../.qa/screenshots/menu-bar/', import.meta.url).pathname;
+const output = new URL('../../.qa/screenshots/menu-bar', import.meta.url).pathname;
 mkdirSync(output, { recursive: true });
 
 const browser = await chromium.launch({

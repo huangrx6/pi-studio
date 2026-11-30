@@ -1,5 +1,5 @@
 import type { FilePreviewResult } from '../../types/file-preview-types';
-import { errorText } from '../../shared/error-text';
+import { errorText } from '../../shared/lib/error-text';
 
 type Entry = { name: string; path: string; type: 'file' | 'directory'; size: number };
 export type SkillDetailResourceState = {

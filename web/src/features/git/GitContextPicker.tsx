@@ -1,9 +1,9 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Search, type LucideIcon } from 'lucide-react';
-import { HintButton } from '../../shared/HintButton';
-import { PopoverSurface } from '../../shared/PopoverSurface';
-import { isComposingKey, menuFocusIndex } from '../../shared/keyboard-navigation';
-import { errorText } from '../../shared/error-text';
+import { HintButton } from '../../shared/ui/HintButton';
+import { PopoverSurface } from '../../shared/ui/PopoverSurface';
+import { isComposingKey, menuFocusIndex } from '../../shared/lib/keyboard-navigation';
+import { errorText } from '../../shared/lib/error-text';
 import { useGitRevision } from './useGitTools';
 import './styles/git-branch.css';
 
@@ -43,6 +43,7 @@ export function GitContextPicker({ label, value, title, icon: Icon, iconOnly = f
       const bounds = anchor.current.getBoundingClientRect();
       menu.current.style.left = Math.max(8, Math.min(bounds.left, innerWidth - 8 - menu.current.offsetWidth)) + 'px';
       menu.current.style.bottom = innerHeight - bounds.top + 6 + 'px';
+      menu.current.style.maxHeight = Math.max(160, Math.floor(bounds.top - 16)) + 'px';
     };
     align();
     window.addEventListener('resize', align);

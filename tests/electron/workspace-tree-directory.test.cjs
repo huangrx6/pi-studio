@@ -5,7 +5,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const { createStudioDatabase } = require('../../electron/main/core/studio-db.cjs');
-const { describeWorkspaceTrees } = require('../../electron/main/services/workspace-tree-directory.cjs');
+const { describeWorkspaceTrees } = require('../../electron/main/domains/workspace/workspace-tree-directory.cjs');
 
 test('only registered checkout roots are grouped; a removed checkout keeps its own identity after restart', async t => {
   const directory = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'studio-sidebar-projects-')));

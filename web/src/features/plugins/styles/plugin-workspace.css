@@ -19,29 +19,23 @@
   display: grid;
   gap: var(--settings-group-gap);
 }
-.plugin-workspace > .settings-page-header.has-trailing-icon {
-  margin-block-end: 0;
-}
-.plugin-workspace .settings-page-header-icon > svg {
-  stroke-width: 1.4;
-}
 .plugin-workspace-panel {
   min-width: 0;
 }
-.plugin-workspace-toolbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-}
-.plugin-workspace-toolbar > .settings-tabs {
-  min-width: 0;
+.plugin-workspace :is(.settings-sections, .settings-card, .settings-error) {
+  width: 100%;
+  max-width: none;
+  margin-inline: 0;
 }
 .plugin-workspace-actions {
   display: flex;
   flex: none;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
+}
+.plugin-workspace-actions:empty {
+  display: none;
 }
 .plugin-workspace-actions svg {
   width: var(--icon-sm);
@@ -78,7 +72,7 @@
 }
 
 @container settings-preferences (max-width: 550px) {
-  .plugin-workspace-toolbar .plugin-workspace-actions > .settings-outline {
+  .plugin-workspace-actions > .settings-outline {
     inline-size: var(--control-sm);
     padding-inline: 0;
   }
@@ -88,13 +82,7 @@
 }
 
 @container settings-preferences (max-width: 420px) {
-  .plugin-workspace-toolbar {
-    gap: var(--space-2);
-  }
-  .plugin-workspace-toolbar .settings-tabs > button {
-    padding-inline: var(--space-1);
-  }
-  .plugin-workspace-toolbar .plugin-workspace-actions > .settings-add-button {
+  .plugin-workspace-actions > .settings-add-button {
     inline-size: var(--control-sm);
     padding-inline: 0;
   }

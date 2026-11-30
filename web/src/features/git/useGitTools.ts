@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
-import { errorText } from '../../shared/error-text';
-import { useSurfaceActive } from '../../shared/surface-visibility';
+import { errorText } from '../../shared/lib/error-text';
+import { useSurfaceActive } from '../../shared/lib/surface-visibility';
 import type { GitAction, GitHead, GitReadParams, GitReadResult, GitState } from '../../types/git-types';
 import { useGitRepositories } from './useWorkspaceRepositories';
 

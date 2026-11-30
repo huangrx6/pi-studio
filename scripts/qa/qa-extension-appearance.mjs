@@ -5,7 +5,7 @@ import { chromium } from 'playwright-core';
 import { installPerformanceFixture } from './fixtures/performance.mjs';
 import { serveProductionRenderer } from './fixtures/production-renderer-server.mjs';
 
-const root = new URL('../../', import.meta.url);
+const root = new URL('../..', import.meta.url);
 const output = new URL('.qa/extension-appearance/', root);
 const quota = JSON.parse(await readFile(new URL('extensions/pi-quota-status/pi-studio.extension.json', root), 'utf8'));
 function installAppearanceFixture(quotaManifest) {

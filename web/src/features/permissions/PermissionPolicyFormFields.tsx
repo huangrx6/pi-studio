@@ -1,11 +1,11 @@
 import { useMemo, useState } from 'react';
 import { Check, Plus, Trash2 } from 'lucide-react';
-import { Accordion } from '../../shared/Accordion';
-import { useActionConfirmation } from '../../shared/ConfirmDialog';
-import { errorText } from '../../shared/error-text';
-import { isComposingKey } from '../../shared/keyboard-navigation';
-import { Select } from '../../shared/Select';
-import { useSettingsToast } from '../../shared/SettingsToast';
+import { Accordion } from '../../shared/ui/Accordion';
+import { useActionConfirmation } from '../../shared/ui/ConfirmDialog';
+import { errorText } from '../../shared/lib/error-text';
+import { isComposingKey } from '../../shared/lib/keyboard-navigation';
+import { Select } from '../../shared/ui/Select';
+import { useSettingsToast } from '../../shared/settings/SettingsToast';
 import type {
   PermissionDecision,
   PermissionEvaluation,

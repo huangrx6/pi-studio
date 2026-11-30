@@ -13,9 +13,9 @@ async function main() {
   const out = fs.mkdtempSync(path.join(qa, 'desktop-search-'));
   process.env.PI_STUDIO_USER_DATA = out;
   process.env.PI_STUDIO_DB = path.join(out, 'fixture.sqlite');
-  const { createComputerUseHelperClient } = require('../../electron/main/services/desktop-control/helper-client.cjs');
-  const { createDesktopControlService } = require('../../electron/main/services/desktop-control/index.cjs');
-  const { setDesktopControlPreferences } = require('../../electron/main/services/desktop-control/policy.cjs');
+  const { createComputerUseHelperClient } = require('../../electron/main/domains/desktop-control/service/helper-client.cjs');
+  const { createDesktopControlService } = require('../../electron/main/domains/desktop-control/service/index.cjs');
+  const { setDesktopControlPreferences } = require('../../electron/main/domains/desktop-control/service/policy.cjs');
   const handle = createComputerUseHelperClient();
   let fixture;
   try {

@@ -7,16 +7,16 @@ import {
   Plug,
   X,
 } from 'lucide-react';
-import { PopoverSurface } from '../../shared/PopoverSurface';
-import { useStatusBarPopover } from '../../shared/useStatusBarPopover';
-import { LoadingIndicator, LoadingState } from '../../shared/LoadingState';
+import { PopoverSurface } from '../../shared/ui/PopoverSurface';
+import { useStatusBarPopover } from '../../shared/ui/useStatusBarPopover';
+import { LoadingIndicator, LoadingState } from '../../shared/ui/LoadingState';
 import type {
   RuntimeService,
   RuntimeServiceOwnership,
   RuntimeServiceSnapshot,
 } from '../../types/runtime-panel-types';
-import { errorText } from '../../shared/error-text';
-import { useActionConfirmation } from '../../shared/ConfirmDialog';
+import { errorText } from '../../shared/lib/error-text';
+import { useActionConfirmation } from '../../shared/ui/ConfirmDialog';
 import './styles/runtime-services-panel.css';
 
 const OWNERSHIP_LABEL: Record<RuntimeServiceOwnership, string> = {
@@ -101,16 +101,21 @@ function ServiceRow({
   </article>;
 }
 
-function ServicesPopover({ open, onOpenChange, count, loading, children }: {
+function ServicesPopover({ open, onOpenChange, count, partial, loading, children }: {
   open: boolean;
   onOpenChange: (next: boolean) => void;
   count: number | null;
+  partial: boolean;
   loading: boolean;
   children: ReactNode;
 }) {
   const trigger = useRef<HTMLButtonElement>(null);
   const { surface, rendered, phase } = useStatusBarPopover(open ? children : undefined);
   const id = useId();
+  const status = count === null ? '运行服务' : partial
+    ? `运行服务，已确认 ${count} 个相关服务，扫描范围有限`
+    : `运行服务，${count} 个相关服务`;
+  const countLabel = partial && count !== null ? `已确认 ${count}` : count ?? '–';
   const close = () => { onOpenChange(false); trigger.current?.focus({ preventScroll: true }); };
   useLayoutEffect(() => {
     if (!open || !surface.current || !trigger.current) return;
@@ -142,13 +147,13 @@ function ServicesPopover({ open, onOpenChange, count, loading, children }: {
   }, [open, onOpenChange, surface]);
   return <>
     <button type="button" ref={trigger} className="runtime-status-trigger" aria-busy={loading}
-      aria-label={count === null ? '运行服务' : `运行服务，${count} 个相关服务`}
-      title={count === null ? '查看正在运行的服务' : `查看运行服务，当前有 ${count} 个相关服务`} aria-haspopup="dialog" aria-expanded={open} aria-controls={open ? id : undefined}
+      aria-label={status}
+      title={status} aria-haspopup="dialog" aria-expanded={open} aria-controls={open ? id : undefined}
       onKeyDown={event => {
         if (open && event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); onOpenChange(false); }
       }}
       onClick={() => onOpenChange(!open)}>
-      <Plug aria-hidden="true" /><span>相关服务</span><span>{count ?? '–'}</span>
+      <Plug aria-hidden="true" /><span>相关服务</span><span>{countLabel}</span>
     </button>
     {rendered && <PopoverSurface topLayer ref={surface} id={id} className="runtime-status-popover" data-status-popover={phase}
       role="dialog" aria-label="运行服务" tabIndex={-1} onKeyDown={event => {
@@ -260,6 +265,18 @@ function RuntimeServicesScope({ cwd, workspace }: Props) {
     : services;
   const taskCount = snapshot?.summary.related ?? 0;
   const allCount = snapshot?.summary.total ?? 0;
+  const coverage = snapshot?.coverage;
+  const showWorkspaces = Boolean(coverage && coverage.totalWorkspaces > 12);
+  const outsideScope = coverage ? coverage.totalWorkspaces - coverage.scannedWorkspaces : 0;
+  const missingCwds = coverage?.unreadablePidCwds ?? 0;
+  const partial = (showWorkspaces && outsideScope > 0) || missingCwds > 0;
+  const coverageNotes = [];
+  if (coverage && showWorkspaces) {
+    coverageNotes.push(`已扫描 ${coverage.scannedWorkspaces}/${coverage.totalWorkspaces} 个工作区，${outsideScope} 个在当前范围外未扫描。`);
+  }
+  if (coverage && (coverage.totalPids > 80 || missingCwds > 0)) {
+    coverageNotes.push(`已检查 ${coverage.totalPids} 个监听 PID，${missingCwds} 个未读到工作目录。`);
+  }
   const portsByPid = useMemo(() => {
     const ports = new Map<number, number[]>();
     for (const service of services) {
@@ -295,7 +312,7 @@ function RuntimeServicesScope({ cwd, workspace }: Props) {
       : `将停止端口 ${service.port} 并断开它当前的连接。`;
     const accepted = await actionConfirmation.confirm({
       title: `终止 ${service.processName}？`,
-      description: `${service.ownership === 'other' ? '这是当前工作区以外的本机服务。' : ''}将结束 PID ${service.pid}。${affectedText}如果进程没有及时退出，Studio 会强制结束它。`,
+      description: `${service.ownership === 'other' ? (service.cwd ? '这是当前工作区以外的本机服务。' : '此服务的工作区归属尚未确认。') : ''}将结束 PID ${service.pid} 及其子进程。${affectedText}未及时退出的进程将被强制结束。`,
       confirmLabel: '终止服务',
       tone: 'danger',
     });
@@ -326,7 +343,7 @@ function RuntimeServicesScope({ cwd, workspace }: Props) {
   }
 
   return <>
-    <ServicesPopover open={open} onOpenChange={setOpen} loading={loading}
+    <ServicesPopover open={open} onOpenChange={setOpen} loading={loading} partial={partial}
       count={snapshot?.supported ? taskCount : null}>
     {open && <section className="runtime-services-panel" aria-label="监听端口">
     <header className="runtime-services-toolbar">
@@ -358,6 +375,7 @@ function RuntimeServicesScope({ cwd, workspace }: Props) {
     </header>
 
     {snapshot?.warning && <div className="runtime-services-notice">{snapshot.warning}</div>}
+    {coverageNotes.length > 0 && <div className="runtime-services-coverage" role="status">{coverageNotes.join(' ')}</div>}
     {error && <div className="runtime-services-error" role="alert">
       <span>{error}{snapshot && <small>以下显示上次扫描结果</small>}</span>
       <button type="button" onClick={() => void scan('manual')}>重试</button>
@@ -386,7 +404,8 @@ function RuntimeServicesScope({ cwd, workspace }: Props) {
       />)}
       {!loading && !error && snapshot && visibleServices.length === 0 && snapshot.supported !== false && <div className="runtime-services-empty">
         <Activity aria-hidden="true" />
-        <strong>{view === 'task' ? '暂无相关服务' : '没有发现监听端口'}</strong>
+        <strong>{partial ? (view === 'task' ? '已扫描范围内未确认相关服务' : '已扫描范围内未发现监听端口')
+          : (view === 'task' ? '暂无相关服务' : '没有发现监听端口')}</strong>
         {view === 'task' && allCount > 0 && <button type="button" onClick={() => setView('all')}>查看本机其他服务</button>}
       </div>}
     </div>

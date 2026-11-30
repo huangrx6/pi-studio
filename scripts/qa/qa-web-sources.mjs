@@ -63,7 +63,7 @@ function installWebFixture() {
   }, { get: (target, key) => key in target ? target[key] : api[key] });
 }
 
-const root = new URL('../../', import.meta.url);
+const root = new URL('../..', import.meta.url);
 const output = new URL('.qa/screenshots/web-sources/', root);
 
 await mkdir(output, { recursive: true });

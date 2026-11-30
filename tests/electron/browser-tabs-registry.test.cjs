@@ -38,9 +38,9 @@ const {
   setActiveBrowserTab,
   unregisterBrowserTab,
   updateBrowserTab,
-} = require('../../electron/main/services/browser/tabs.cjs');
-const { getBrowserSession } = require('../../electron/main/services/browser/session.cjs');
-const { readConsoleEntries } = require('../../electron/main/services/browser/telemetry.cjs');
+} = require('../../electron/main/domains/browser/service/tabs.cjs');
+const { getBrowserSession } = require('../../electron/main/domains/browser/service/session.cjs');
+const { readConsoleEntries } = require('../../electron/main/domains/browser/service/telemetry.cjs');
 
 test('the Studio guest captures its current document console before tab registration', () => {
   const app = new EventEmitter();

@@ -4,7 +4,7 @@ import http from 'node:http';
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { launchTestDesktop, configureTestModel, selectTestSession } from './fixtures/isolated-desktop.mjs';
-const output = new URL('../../.qa/live-metrics/', import.meta.url).pathname;
+const output = new URL('../../.qa/live-metrics', import.meta.url).pathname;
 await mkdir(output, { recursive: true });
 const profile = await mkdtemp(path.join(output, 'profile-'));
 const workspace = path.join(profile, 'workspace');

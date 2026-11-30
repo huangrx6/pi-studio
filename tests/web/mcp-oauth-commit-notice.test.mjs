@@ -4,7 +4,7 @@ import vm from 'node:vm';
 import test from 'node:test';
 import ts from 'typescript';
 
-const source = fs.readFileSync(new URL('../../web/src/shell/AppDialogs.tsx', import.meta.url), 'utf8');
+const source = fs.readFileSync(new URL('../../web/src/shell/layout/AppDialogs.tsx', import.meta.url), 'utf8');
 const ast = ts.createSourceFile('AppDialogs.tsx', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
 const callbacks = {};
 function visit(node) {

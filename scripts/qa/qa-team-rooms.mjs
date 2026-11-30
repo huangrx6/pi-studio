@@ -4,7 +4,7 @@ import path from 'node:path';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
-import team from '../../electron/main/core/team-project.cjs';
+import team from '../../electron/main/domains/team/team-project.cjs';
 import studio from '../../electron/main/core/studio-db.cjs';
 import { installConversationFixture } from './fixtures/conversation-refinement.mjs';
 import { serveProductionRenderer } from './fixtures/production-renderer-server.mjs';

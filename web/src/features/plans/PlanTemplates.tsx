@@ -1,6 +1,6 @@
 import { GitPullRequest, Newspaper } from 'lucide-react';
 import { useId, useState } from 'react';
-import { SettingsDialog } from '../../shared/SettingsDialog';
+import { SettingsDialog } from '../../shared/settings/SettingsDialog';
 import type { StudioPlan } from '../../types/plans';
 import { scheduleLabel } from './plan-display';
 import { planTemplates, templateDraft, type PlanTemplate } from './plan-templates';

@@ -5,8 +5,8 @@ const os = require('node:os');
 const path = require('node:path');
 const { DatabaseSync } = require('node:sqlite');
 const { createStudioDatabase, SCHEMA_VERSION } = require('../../electron/main/core/studio-db.cjs');
-const { PlanStore } = require('../../electron/main/core/plan-store.cjs');
-const { PlanScheduler } = require('../../electron/main/services/plan-scheduler.cjs');
+const { PlanStore } = require('../../electron/main/domains/plans/plan-store.cjs');
+const { PlanScheduler } = require('../../electron/main/domains/plans/scheduler.cjs');
 const {
   assertSafePlanEntityId,
   collectRunArtifacts,
@@ -16,7 +16,7 @@ const {
   readRunReport,
   resolveManagedRunDir,
   writeRunDeliverables,
-} = require('../../electron/main/core/plan-storage.cjs');
+} = require('../../electron/main/domains/plans/plan-storage.cjs');
 
 const START = Date.parse('2026-01-01T00:00:00Z');
 const DAILY = { kind: 'daily', zone: 'UTC', time: '09:00' };

@@ -1,17 +1,17 @@
 import { useEffect, useState } from 'react';
 import { Copy, Download, FileText, FolderOpen, HardDrive, RotateCw, Trash2 } from 'lucide-react';
-import { useActionConfirmation } from '../../shared/ConfirmDialog';
-import { PreferenceGroup, PreferenceRow } from '../../shared/PreferenceGroup';
-import { Select } from '../../shared/Select';
-import { SettingsPageHeader } from '../../shared/SettingsPageHeader';
-import { LoadingState } from '../../shared/LoadingState';
-import { useDeferredEnter } from '../../shared/useDeferredEnter';
-import { useSettingsToast } from '../../shared/SettingsToast';
-import { errorText } from '../../shared/error-text';
-import { formatFileSize } from '../../shared/filesize';
-import { revealFileLabel } from '../../shared/desktop-platform';
+import { useActionConfirmation } from '../../shared/ui/ConfirmDialog';
+import { PreferenceGroup, PreferenceRow } from '../../shared/settings/PreferenceGroup';
+import { Select } from '../../shared/ui/Select';
+import { SettingsPageHeader } from '../../shared/settings/SettingsPageHeader';
+import { LoadingState } from '../../shared/ui/LoadingState';
+import { useDeferredEnter } from '../../shared/ui/useDeferredEnter';
+import { useSettingsToast } from '../../shared/settings/SettingsToast';
+import { errorText } from '../../shared/lib/error-text';
+import { formatFileSize } from '../../shared/files/filesize';
+import { revealFileLabel } from '../../shared/lib/desktop-platform';
 import type { DeviceStorageSnapshot, StorageCategory, StorageLocation } from '../../types/device-storage';
-import type { LogStatusSummary } from '../../types/log-types';
+import type { LogSettingsPatch, LogStatusSummary } from '../../types/log-types';
 import './styles/device-storage.css';
 
 const RETENTION_OPTIONS = [
@@ -116,9 +116,11 @@ export function DeviceStorageSettings({
   const [busy, setBusy] = useState(!cachedStorageSnapshot);
   const [cleaning, setCleaning] = useState(false);
   const [error, setError] = useState('');
+
   useEffect(() => {
     if (snapshot) cachedStorageSnapshot = snapshot;
   }, [snapshot]);
+
   useEffect(() => {
     let active = true;
     setBusy(true);
@@ -164,11 +166,11 @@ export function DeviceStorageSettings({
     ? `当前可释放 ${formatFileSize(cleanable)}（${maintenanceParts.join('、')}）`
     : '空间紧凑，可手动清理缓存并压缩数据库';
 
-  async function updateLogSettings(patch: { retentionDays?: number; maxTotalMb?: number; debugEnabled?: boolean }) {
-    if (logBusy || typeof window.piApi.logsSaveSettings !== 'function') return;
+  async function updateLogSettings(patch: LogSettingsPatch) {
+    if (logBusy || typeof window.piApi.logsSettingsSave !== 'function') return;
     setLogBusy(true);
     try {
-      const next = await window.piApi.logsSaveSettings(patch);
+      const next = await window.piApi.logsSettingsSave(patch);
       setLogStatus(next);
       setRevision(value => value + 1);
       if (patch.debugEnabled === true) toast('已开启调试日志，将在 30 分钟后自动恢复默认级别。');
@@ -191,7 +193,7 @@ export function DeviceStorageSettings({
     if (!accepted) return;
     setLogBusy(true);
     try {
-      const result = await window.piApi.logsClear({ keepToday: true });
+      const result = await window.piApi.logsClear();
       setLogStatus(result.status);
       setRevision(value => value + 1);
       toast(result.removedCount > 0
@@ -270,13 +272,17 @@ export function DeviceStorageSettings({
   }
 
   const revealData = useDeferredEnter(Boolean(snapshot));
-  const debugActive = logStatus?.level === 'debug';
-  const logUsageDesc = maintenance?.logFileCount
-    ? `已占用 ${formatFileSize(maintenance.logBytes || 0)}（${maintenance.logFileCount} 个文件）${logStatus?.dailyQuotaReached ? ' · 今日常规日志已达 45 MB 配额（仅继续记录错误）' : ''}`
-    : '暂无落盘日志文件，发生告警或错误时自动记录';
+  const debugActive = logStatus?.level === 'debug' && (!logStatus.debugUntil || logStatus.debugUntil > Date.now());
+  const logBytes = maintenance?.logBytes ?? 0;
+  const logFileCount = maintenance?.logFileCount ?? 0;
+  const logUsageDesc = [
+    logFileCount > 0 ? `当前共 ${logFileCount} 个日志文件，占用 ${formatFileSize(logBytes)}` : '尚无持久化日志文件',
+    logStatus?.unreadErrorCount ? `${logStatus.unreadErrorCount} 条未读错误` : '',
+    logStatus?.dailyQuotaReached ? '今日写入已达上限（仅保留错误日志）' : '',
+  ].filter(Boolean).join(' · ');
 
   return <div className="settings-preference-page device-storage-settings">
-    <SettingsPageHeader title="存储与日志" icon={<HardDrive />} iconPosition="end" meta="查看应用数据占用、管理日志自动清理策略与诊断导出。" />
+    <SettingsPageHeader title="存储与日志" icon={<HardDrive />} iconPosition="end" meta="查看 Pi Studio 在这台设备上的数据占用、应用日志策略与诊断导出。" />
     <div className="settings-preference-groups">
       <PreferenceGroup title="已用空间" actions={<button type="button" className="settings-outline" disabled={busy || cleaning}
         onClick={() => setRevision(value => value + 1)}><RotateCw className={busy ? 'spin' : ''} aria-hidden="true" />{busy ? '统计中' : '刷新'}</button>}>
@@ -284,8 +290,8 @@ export function DeviceStorageSettings({
         {error && <p className="storage-error" role="alert">{error}{snapshot ? ' 当前显示上次统计结果。' : ''}</p>}
         {snapshot && <div className={revealData ? 'settings-async-ready' : undefined}><UsageBreakdown snapshot={snapshot} /></div>}
       </PreferenceGroup>
-      <PreferenceGroup title="应用日志" description="所有日志自动脱敏并受单日 50 MB 与总容量配额保护">
-        {logStatus?.secretCacheState === 'failed' && (
+      <PreferenceGroup title="应用日志与诊断" description="所有日志在写入与导出前均自动脱敏，不包含敏感凭据与消息正文">
+        {logStatus && logStatus.secretCacheState !== 'ready' && (
           <p className="storage-error" role="alert">
             系统安全存储当前不可用，日志已切换为安全骨架模式（仅保留时间与事件名，不记录自由文本）。
           </p>

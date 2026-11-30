@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef } from 'react';
 import { Blocks, Globe, SquareTerminal, X } from 'lucide-react';
-import { ScrollableTabList } from '../../shared/ScrollableTabList';
+import { ScrollableTabList } from '../../shared/ui/ScrollableTabList';
 import type { ToolTab } from '../../types/tool-window';
 
 const icons = { browser: Globe, terminal: SquareTerminal, extension: Blocks };

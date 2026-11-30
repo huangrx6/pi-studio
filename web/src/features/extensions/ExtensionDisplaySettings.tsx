@@ -1,4 +1,4 @@
-import type { Preferences } from '../../shared/preferences';
+import type { Preferences } from '../../shared/lib/preferences';
 import type { ExtensionHostItem } from '../../types/extension-types';
 import { ExtensionAppearancePicker, type ChangePanelAppearance } from './ExtensionAppearancePicker';
 import {

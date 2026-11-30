@@ -129,3 +129,66 @@ test('命令表按落点记录，失败计数只算真正失败的', async () =>
   tracker.reset();
   assert.equal(tracker.list().length, 0);
 });
+
+test('命令输出区间与发往 AI 对话的终端片段格式化保持有界且带元信息', async () => {
+  const {
+    CommandTracker,
+    commandLineRange,
+    formatTerminalSnippetForChat,
+    lastCompletedCommand,
+  } = await import('../../web/src/features/terminal/terminal-commands.ts');
+  const tracker = new CommandTracker();
+  tracker.start(10);
+  const done = tracker.end(1, 25);
+  assert.equal(done?.endRow, 25);
+  assert.equal(lastCompletedCommand(tracker.list())?.row, 10);
+  assert.deepEqual(commandLineRange(done, 100), { start: 10, end: 25 });
+  assert.deepEqual(commandLineRange({ row: 0, endRow: 500, done: true }, 600, 100), { start: 401, end: 500 });
+
+  const diagnose = formatTerminalSnippetForChat({
+    cwd: '/repo/demo',
+    output: 'Error: ECONNREFUSED',
+    exitCode: 1,
+    mode: 'diagnose',
+  });
+  assert.match(diagnose, /排查/);
+  assert.match(diagnose, /\/repo\/demo/);
+  assert.match(diagnose, /退出码：`1`/);
+  assert.match(diagnose, /Error: ECONNREFUSED/);
+
+  const nestedFence = formatTerminalSnippetForChat({
+    output: '```js\nconsole.log(1)\n```',
+    mode: 'attach',
+  });
+  assert.match(nestedFence, /````text/);
+});
+
+test('新增终端交互、Shell 与环境变量偏好会被安全归一化', async () => {
+  const { normalizePreferences } = await import('../../web/src/shared/lib/preferences.ts');
+  const prefs = normalizePreferences({
+    terminalCursorBlink: false,
+    terminalLetterSpacing: 99,
+    terminalPadding: 'compact',
+    terminalCopyOnSelect: true,
+    terminalRightClickBehavior: 'copy-paste',
+    terminalMacOptionIsMeta: false,
+    terminalConfirmMultiLinePaste: false,
+    terminalScrollback: 999999,
+    terminalBellStyle: 'visual',
+    terminalShellPath: ' /bin/zsh ',
+    terminalShellArgs: '-i',
+    terminalEnvVars: { EDITOR: 'code', '1BAD': 'drop', EMPTY: '' },
+  });
+  assert.equal(prefs.terminalCursorBlink, false);
+  assert.equal(prefs.terminalLetterSpacing, 3);
+  assert.equal(prefs.terminalPadding, 'compact');
+  assert.equal(prefs.terminalCopyOnSelect, true);
+  assert.equal(prefs.terminalRightClickBehavior, 'copy-paste');
+  assert.equal(prefs.terminalMacOptionIsMeta, false);
+  assert.equal(prefs.terminalConfirmMultiLinePaste, false);
+  assert.equal(prefs.terminalScrollback, 50_000);
+  assert.equal(prefs.terminalBellStyle, 'visual');
+  assert.equal(prefs.terminalShellPath, '/bin/zsh');
+  assert.equal(prefs.terminalShellArgs, '-i');
+  assert.deepEqual(prefs.terminalEnvVars, { EDITOR: 'code', EMPTY: '' });
+});

@@ -4,7 +4,7 @@ const os = require('node:os');
 const path = require('node:path');
 const test = require('node:test');
 const { getStudioDatabase, closeStudioDatabase } = require('../../electron/main/core/studio-db.cjs');
-const { teamProject, teamCreateBot, teamCreateRoom, teamSetRoomBots } = require('../../electron/main/core/team-project.cjs');
+const { teamProject, teamCreateBot, teamCreateRoom, teamSetRoomBots } = require('../../electron/main/domains/team/team-project.cjs');
 
 function fixture(t) {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'pi-studio-team-'));

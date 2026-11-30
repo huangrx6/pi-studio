@@ -19,8 +19,8 @@ const {
   saveSkillSource,
   skillHubSnapshot,
   __test,
-} = require('../../electron/main/capabilities/skills/index.cjs');
-const { parseGithubLink } = require('../../electron/main/capabilities/skills/linked-source.cjs');
+} = require('../../electron/main/domains/skills/index.cjs');
+const { parseGithubLink } = require('../../electron/main/domains/skills/linked-source.cjs');
 
 test.after(() => {
   closeStudioDatabase();

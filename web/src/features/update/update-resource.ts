@@ -1,5 +1,5 @@
 import type { UpdateSnapshot } from '../../types/update-types';
-import { errorText } from '../../shared/error-text';
+import { errorText } from '../../shared/lib/error-text';
 
 type UpdateAction = 'check' | 'download' | 'install';
 type UpdateApi = Pick<Window['piApi'], 'updateState' | 'onUpdateState' | 'onOpenUpdate' | 'checkForUpdates' | 'downloadUpdate' | 'installUpdate'>;

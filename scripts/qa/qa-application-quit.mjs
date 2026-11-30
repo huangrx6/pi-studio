@@ -38,7 +38,7 @@ for (const scenario of ['visible', 'hidden-with-popover', 'native-terminate']) {
         main.close();
         if (main.isDestroyed() || main.isVisible()) throw Error('Window close must only hide');
         const require = process.getBuiltinModule('module').createRequire(`${repo}/package.json`);
-        await require(`${repo}/electron/main/services/menu-bar.cjs`).showMenuBarPopover();
+        await require(`${repo}/electron/main/services/menu-bar/index.cjs`).showMenuBarPopover();
       }, root);
     }
     tracked = [...new Set([...tracked, ...descendants(proc.pid)])];

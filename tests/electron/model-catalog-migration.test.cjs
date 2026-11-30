@@ -15,7 +15,7 @@ const {
 } = require('../../electron/main/core/studio-db.cjs');
 const {
   retireAutoSeededCatalog,
-} = require('../../electron/main/core/studio-models.cjs');
+} = require('../../electron/main/domains/models/studio-models.cjs');
 
 test.after(() => {
   closeStudioDatabase();

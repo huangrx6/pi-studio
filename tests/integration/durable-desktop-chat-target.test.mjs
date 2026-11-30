@@ -9,7 +9,7 @@ const require = createRequire(import.meta.url);
 
 test('desktop chat tools keep focus, distinguish popup coordinates and check recipients before dispatch', async t => {
   t.mock.method(require('../../electron/main/core/studio-db.cjs'), 'getStudioDatabase', () => ({ getConversation: () => null }));
-  const service = require('../../electron/main/services/desktop-control/index.cjs');
+  const service = require('../../electron/main/domains/desktop-control/service/index.cjs');
   const shot = { windowId: 10, mimeType: 'image/png', data: 'TUFJTg==', imageWidth: 300, imageHeight: 200, bytes: 4,
     panels: [{ windowId: 12, mimeType: 'image/png', data: 'UEFORUw=', imageWidth: 80, imageHeight: 120, bytes: 5 }] };
   const app = { appName: '示例应用', bundleId: 'studio.fixture.localized', windowId: 10 };
@@ -35,7 +35,7 @@ test('desktop chat tools keep focus, distinguish popup coordinates and check rec
     name: 'bash', description: 'Fixture', parameters: { type: 'object', properties: { command: { type: 'string' } } },
     async execute() { shells++; return { output: [{ type: 'text', text: 'ok' }] }; },
   });
-  const desktop = require('../../electron/main/capabilities/desktop-control/index.cjs').createDesktopControlTools(durable);
+  const desktop = require('../../electron/main/domains/desktop-control/index.cjs').createDesktopControlTools(durable);
   const shell = durable.defineExtension({ name: 'fixture-shell', tools: [bash] });
   const registry = durable.createRegistry();
   registry.install(desktop);
@@ -128,7 +128,7 @@ test('desktop chat tools keep focus, distinguish popup coordinates and check rec
 });
 
 test('chat addresses use complete delimited names and all public Enter forms', async () => {
-  const { checkChatTarget } = require('../../electron/main/capabilities/desktop-control/chat-target.cjs');
+  const { checkChatTarget } = require('../../electron/main/domains/desktop-control/chat-target.cjs');
   function check(request, target, key = 'Enter', extra = {}) {
     const api = {
       conversationId: 1,

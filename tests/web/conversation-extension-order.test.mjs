@@ -4,7 +4,7 @@ import test from 'node:test';
 import {
   moveConversationExtension,
   orderConversationExtensionItems,
-} from '../../web/src/features/conversation/conversation-extension-order.ts';
+} from '../../web/src/features/conversation/actions/conversation-extension-order.ts';
 
 function item(extensionId, id, sourceOrder) {
   return {

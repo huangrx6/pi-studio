@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { ChevronRight } from 'lucide-react';
-import { Accordion } from '../../shared/Accordion';
+import { Accordion } from '../../shared/ui/Accordion';
 import type { HarnessProfile, HarnessSectionDefinition, HarnessSectionId } from '../../types/harness-types';
 
 export function HarnessPromptSections({ definitions, draft, onToggle, onOverride }: {

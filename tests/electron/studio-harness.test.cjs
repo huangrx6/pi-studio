@@ -37,7 +37,7 @@ const {
   projectRoot,
   sectionOverride,
   toolGuidance,
-} = require('../../electron/main/capabilities/harness/index.cjs');
+} = require('../../electron/main/domains/harness/index.cjs');
 const {
   durableHarnessSettings,
 } = require('../../electron/main/runtime/durable-runtime.cjs');

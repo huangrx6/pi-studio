@@ -4,7 +4,7 @@ const test = require('node:test');
 const vm = require('node:vm');
 const {
   JXA_DESKTOP_HELPERS, captureDesktopScreenshot, captureDesktopSnapshot, listDesktopWindowsForApp,
-} = require('../../electron/main/services/desktop-control/observe.cjs');
+} = require('../../electron/main/domains/desktop-control/service/observe.cjs');
 
 const target = { name: 'Fixture', bundleId: 'test.observation' };
 const frame = { x: 80, y: 90, width: 300, height: 200 };

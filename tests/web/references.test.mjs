@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { composerDraftKeyForSession, readComposerDraft, saveComposerDraft } from '../../web/src/features/conversation/composer-drafts.ts';
+import { composerDraftKeyForSession, readComposerDraft, saveComposerDraft } from '../../web/src/features/conversation/composer/composer-drafts.ts';
 import {
   REFERENCE_GAP,
   extractComposerMentions,
@@ -13,7 +13,7 @@ import {
   readableComposerReferences,
   splitComposerText,
   splitMessageText,
-} from '../../web/src/features/conversation/references.ts';
+} from '../../web/src/features/conversation/composer/references.ts';
 
 test('role references round-trip as atomic chips alongside files, including escaped names', () => {
   const id = '81a1c938-91b8-4a09-9622-ae1b2ec32ef5';

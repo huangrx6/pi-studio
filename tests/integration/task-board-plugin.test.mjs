@@ -6,8 +6,8 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import { activate } from '../../assets/official-plugins/packages/task-board/extension/extension.mjs';
-import manifestContract from '../../electron/main/core/extension-manifest.cjs';
-import dataView from '../../electron/main/services/extension-data-view.cjs';
+import manifestContract from '../../electron/main/domains/extensions/extension-manifest.cjs';
+import dataView from '../../electron/main/domains/extensions/extension-data-view.cjs';
 
 const sourceId = 'user:studio.task-board/board-data';
 const localTime = (year, month, date, hour, minute = 0) => new Date(year, month - 1, date, hour, minute);

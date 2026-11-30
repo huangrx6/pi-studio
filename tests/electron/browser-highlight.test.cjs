@@ -5,7 +5,7 @@ const path = require('node:path');
 
 test('highlight script builder is present in actions module source', () => {
   const source = fs.readFileSync(
-    path.join(__dirname, '../../electron/main/services/browser/actions.cjs'),
+    path.join(__dirname, '../../electron/main/domains/browser/service/actions.cjs'),
     'utf8',
   );
   assert.match(source, /data-pi-highlight/);

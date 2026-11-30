@@ -5,11 +5,11 @@ import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { configureTestModel, launchTestDesktop, selectTestSession } from './fixtures/isolated-desktop.mjs';
 
-const root = fileURLToPath(new URL('../../', import.meta.url));
+const root = fileURLToPath(new URL('../..', import.meta.url));
 const output = path.join(root, '.qa', 'source-editor');
 const scratch = await realpath(await mkdtemp(path.join(os.tmpdir(), 'pi-studio-source-')));
 const cwd = path.join(scratch, 'workspace'), profile = path.join(scratch, 'profile');
-const caller = 'sdk/cli/pi-studio-extension.mjs', definition = 'electron/main/core/extension-package.cjs';
+const caller = 'sdk/cli/pi-studio-extension.mjs', definition = 'electron/main/domains/extensions/extension-package.cjs';
 const symbol = 'validateExtensionDirectory';
 const modifier = process.platform === 'darwin' ? 'Meta' : 'Control';
 let app, page;

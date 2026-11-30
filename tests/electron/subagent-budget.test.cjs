@@ -7,7 +7,7 @@ const test = require('node:test');
 const temporary = fs.mkdtempSync(path.join(os.tmpdir(), 'pi-studio-subagent-budget-'));
 process.env.PI_STUDIO_DB = path.join(temporary, 'studio.sqlite');
 
-const { evaluateSubagentBudget } = require('../../electron/main/core/subagent-budget.cjs');
+const { evaluateSubagentBudget } = require('../../electron/main/domains/subagents/subagent-budget.cjs');
 const {
   closeStudioDatabase,
   getStudioDatabase,
@@ -119,4 +119,61 @@ test('metric ledger aggregates actual child requests once without estimating cos
     { budgetTokens: 0, budgetCostUsd: 1, budgetAction: 'warn' },
     db.metricTotalsForConversation(73),
   ).exceeded, false);
+});
+
+test('unconfirmed requests survive a host restart, child deletion and repeated settlement', () => {
+  const { requestEstimate, reserveRequest, settleRequest, subagentUsage } = require('../../electron/main/domains/subagents/index.cjs');
+  const account = { tokens: 0, costUsd: 0, requests: 0, unconfirmedTokens: 0, unconfirmedCostUsd: 0, profileId: 'review', pending: {} };
+  const state = { agents: {}, budgetAccounts: { '12': account } };
+  const model = { maxTokens: 500, cost: { input: 1, output: 5 } };
+  const estimate = requestEstimate(model, { systemPrompt: 'rules', tools: [{ name: 'read' }], messages: [] });
+  assert.ok(estimate.tokens > 500);
+  reserveRequest(account, 'interrupted', estimate);
+  assert.equal(subagentUsage(state).reservedTokens, estimate.tokens);
+  account.pending.interrupted.instance = 'previous-process';
+  assert.equal(subagentUsage(state).unconfirmedTokens, estimate.tokens);
+  reserveRequest(account, 'second', estimate);
+  settleRequest(account, 'second', { stopReason: 'stop', usage: { input: 0, output: 0 } });
+  settleRequest(account, 'second');
+  const usage = subagentUsage(state, undefined, 'review');
+  assert.equal(usage.reservedTokens, 0);
+  assert.equal(usage.unconfirmedTokens, 2 * estimate.tokens);
+  assert.equal(usage.costUsd, 0);
+  assert.equal(evaluateSubagentBudget({ budgetCostUsd: 2 * estimate.costUsd }, usage).exceeded, true);
+});
+
+test('pre-generation provider errors release reservations and base64 images do not explode token estimates', () => {
+  const { requestEstimate, reserveRequest, settleRequest, subagentUsage } = require('../../electron/main/domains/subagents/index.cjs');
+  const model = { maxTokens: 500, cost: { input: 1, output: 5 } };
+  const hugeImage = 'A'.repeat(1_500_000);
+  const estimate = requestEstimate(model, {
+    systemPrompt: 'inspect screenshot',
+    tools: [],
+    messages: [{ role: 'user', content: [{ type: 'image', mimeType: 'image/png', data: hugeImage }] }],
+  });
+  assert.ok(estimate.tokens < 5_000, `expected bounded image estimate, got ${estimate.tokens}`);
+
+  const account = { tokens: 0, costUsd: 0, requests: 0, unconfirmedTokens: 0, unconfirmedCostUsd: 0, profileId: '', pending: {} };
+  const state = { agents: {}, budgetAccounts: { '21': account } };
+  reserveRequest(account, 'rate-limit', estimate);
+  settleRequest(account, 'rate-limit', {
+    stopReason: 'error',
+    content: [],
+    errorMessage: '429 Too Many Requests',
+    usage: { input: 0, output: 0 },
+  });
+  assert.equal(subagentUsage(state).unconfirmedTokens, 0);
+  assert.equal(subagentUsage(state).reservedTokens, 0);
+
+  reserveRequest(account, 'transport-throw', estimate);
+  settleRequest(account, 'transport-throw', undefined, { discard: true });
+  assert.equal(subagentUsage(state).unconfirmedTokens, 0);
+
+  reserveRequest(account, 'mid-stream-error', estimate);
+  settleRequest(account, 'mid-stream-error', {
+    stopReason: 'error',
+    content: [{ type: 'text', text: 'partial output' }],
+    usage: { input: 0, output: 0 },
+  });
+  assert.equal(subagentUsage(state).unconfirmedTokens, estimate.tokens);
 });

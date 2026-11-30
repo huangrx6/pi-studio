@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const { EventEmitter } = require('node:events');
 const test = require('node:test');
-const { createKeepAwake, createMacLidControl } = require('../../electron/main/capabilities/keep-awake/index.cjs');
+const { createKeepAwake, createMacLidControl } = require('../../electron/main/domains/keep-awake/index.cjs');
 
 const id = 'builtin:studio-keep-awake';
 const nextTick = () => new Promise(resolve => setImmediate(resolve));

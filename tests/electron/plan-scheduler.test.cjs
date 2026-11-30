@@ -4,9 +4,9 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { createStudioDatabase } = require('../../electron/main/core/studio-db.cjs');
-const { normalizeSchedule, occurrence } = require('../../electron/main/core/plan-schedule.cjs');
-const { PlanStore } = require('../../electron/main/core/plan-store.cjs');
-const { PlanScheduler } = require('../../electron/main/services/plan-scheduler.cjs');
+const { normalizeSchedule, occurrence } = require('../../electron/main/domains/plans/plan-schedule.cjs');
+const { PlanStore } = require('../../electron/main/domains/plans/plan-store.cjs');
+const { PlanScheduler } = require('../../electron/main/domains/plans/scheduler.cjs');
 
 const start = Date.parse('2026-01-01T00:00:00Z');
 const minute = 60_000;

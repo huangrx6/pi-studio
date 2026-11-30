@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Bot, Plus } from 'lucide-react';
-import { errorText } from '../../shared/error-text';
-import { LoadingState } from '../../shared/LoadingState';
-import { SettingsDialog } from '../../shared/SettingsDialog';
+import { errorText } from '../../shared/lib/error-text';
+import { LoadingState } from '../../shared/ui/LoadingState';
+import { SettingsDialog } from '../../shared/settings/SettingsDialog';
 import type { TeamBot, TeamProjectState, TeamRoom } from '../../types/team';
 import { TeamProjectRooms } from './TeamProjectRooms';
 

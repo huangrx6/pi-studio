@@ -7,8 +7,8 @@ import { chromium } from 'playwright-core';
 import { fileURLToPath } from 'node:url';
 import { serveProductionRenderer } from './fixtures/production-renderer-server.mjs';
 
-const output = new URL('../../.qa/screenshots/composer-persistence/', import.meta.url).pathname;
-const server = process.env.PI_STUDIO_QA_BASE_URL ? null : await serveProductionRenderer(fileURLToPath(new URL('../../', import.meta.url)));
+const output = new URL('../../.qa/screenshots/composer-persistence', import.meta.url).pathname;
+const server = process.env.PI_STUDIO_QA_BASE_URL ? null : await serveProductionRenderer(fileURLToPath(new URL('../..', import.meta.url)));
 const baseUrl = process.env.PI_STUDIO_QA_BASE_URL || server.origin;
 await mkdir(output, { recursive: true });
 

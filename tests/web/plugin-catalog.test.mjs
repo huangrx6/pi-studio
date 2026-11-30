@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { matchesPluginQuery, pluginCatalogEntries } from '../../web/src/features/plugins/plugin-catalog.ts';
+import { getPluginMarket, loadPluginMarket } from '../../web/src/features/plugins/plugin-market.ts';
 
 const installed = { id: 'studio.canvas', name: 'Canvas Local', version: '1', enabled: false, provides: { skills: [{ name: 'draw-map', path: 'skills/maps' }] } };
 const localOnly = { id: 'studio.local', name: 'Local tools', provides: { cli: [{ name: 'Translate', id: 'translate' }] } };
@@ -24,4 +25,41 @@ test('a unified card is searchable by both its catalog metadata and its installe
   for (const query of ['canvas local', 'render-board', 'draw-map', 'skills/maps']) assert.ok(matchesPluginQuery(entry, query), query);
   assert.equal(matchesPluginQuery(entry, 'unrelated'), false);
   assert.ok(matchesPluginQuery({ item: localOnly, installed: localOnly }, 'translate'));
+});
+
+test('reopening shares pending and fresh snapshots; expired and manual reads keep visible cards', async t => {
+  let now = 1000;
+  t.mock.method(Date, 'now', () => now);
+  const calls = [];
+  const previous = globalThis.window;
+  globalThis.window = { piApi: { pluginMarket(options) {
+    return new Promise((resolve, reject) => calls.push({ options, resolve, reject }));
+  } } };
+  t.after(() => { if (previous === undefined) delete globalThis.window; else globalThis.window = previous; });
+  const first = loadPluginMarket();
+  await loadPluginMarket();
+  assert.deepEqual(calls.map(call => call.options), [{ cachedOnly: true }]);
+  const old = { plugins: [official], expiresAt: 0 };
+  calls[0].resolve(old);
+  await Promise.resolve();
+  assert.equal(getPluginMarket().catalog, old);
+  assert.deepEqual(calls[1].options, { refresh: false });
+  const fresh = { plugins: [mirror], expiresAt: 2000 };
+  calls[1].resolve(fresh);
+  await first;
+  now = 1999;
+  await loadPluginMarket();
+  assert.equal(calls.length, 2);
+  now = 2000;
+  const expired = loadPluginMarket();
+  assert.equal(getPluginMarket().catalog, fresh);
+  assert.deepEqual(calls[2].options, { refresh: false });
+  const manual = loadPluginMarket(true);
+  assert.deepEqual(calls[3].options, { refresh: true });
+  const replacement = { plugins: [], expiresAt: 3000 };
+  calls[3].resolve(replacement);
+  await manual;
+  calls[2].resolve(old);
+  await expired;
+  assert.equal(getPluginMarket().catalog, replacement, 'late reads cannot restore a removed source');
 });

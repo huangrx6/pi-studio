@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
-import { BarChart3, Folder, RefreshCw } from 'lucide-react';
-import { LoadingState } from '../../shared/LoadingState';
-import type { UsageAnalyticsSnapshot, UsageProject, UsageTotals } from '../../types/usage-types';
-import { DatePicker } from '../../shared/DatePicker';
-import { InfoHint } from '../../shared/InfoHint';
-import { Select } from '../../shared/Select';
-import { SettingsPageHeader } from '../../shared/SettingsPageHeader';
+import { Folder, RefreshCw } from 'lucide-react';
+import { LoadingState } from '../../shared/ui/LoadingState';
+import { UsageEmptyVisual } from '../../shared/settings/SettingsEmptyVisuals';
+import type { UsageAnalyticsSnapshot, UsageCurrency, UsageProject, UsageTotals } from '../../types/usage-types';
+import type { RequestEventsInitialFilter } from './RequestEventsSettings';
+import { DatePicker } from '../../shared/ui/DatePicker';
+import { InfoHint } from '../../shared/ui/InfoHint';
+import { Select } from '../../shared/ui/Select';
+import { SettingsPageHeader } from '../../shared/settings/SettingsPageHeader';
 import {
   ALL_MODELS, dayFromToday, dayKey, heatLevel, heatmapDates, heatmapNavigation,
   modelKey, shareLabel, shareOf, tokenParts, usageModelWindow, type ModelRange,
@@ -25,10 +27,12 @@ const exactNumber = (value: number) => new Intl.NumberFormat('zh-CN').format(val
 function tokenNumber(value: number): string {
   return new Intl.NumberFormat('zh-CN', { notation: value >= 10_000 ? 'compact' : 'standard', maximumFractionDigits: value >= 1_000_000 ? 2 : 1 }).format(value || 0);
 }
-function costNumber(value: number): string {
-  if (!value) return '$0';
-  if (value > 0 && value < .0001) return '<$0.0001';
-  return `$${value.toFixed(value < .01 ? 4 : 2)}`;
+function costNumber(value: number, currency: UsageCurrency = 'USD', fxRate = 7.2): string {
+  const scaled = currency === 'CNY' ? (value || 0) * fxRate : (value || 0);
+  const symbol = currency === 'CNY' ? '¥' : '$';
+  if (!scaled) return `${symbol}0`;
+  if (scaled > 0 && scaled < .0001) return `<${symbol}0.0001`;
+  return `${symbol}${scaled.toFixed(scaled < .01 ? 4 : 2)}`;
 }
 function dateLabel(value: string): string {
   return new Intl.DateTimeFormat('zh-CN', { year: 'numeric', month: 'short', day: 'numeric', weekday: 'short' }).format(new Date(`${value}T00:00:00`));
@@ -50,8 +54,11 @@ function ResourceStatus({ pending, error, hasData, onRetry, label }: {
   return null;
 }
 
-function UsageHeatmap({ snapshot, modelFilter, onModelFilterChange }: {
-  snapshot: UsageAnalyticsSnapshot; modelFilter: string; onModelFilterChange: (key: string) => void;
+function UsageHeatmap({ snapshot, modelFilter, onModelFilterChange, onOpenDayEvents }: {
+  snapshot: UsageAnalyticsSnapshot;
+  modelFilter: string;
+  onModelFilterChange: (key: string) => void;
+  onOpenDayEvents?: (day: string) => void;
 }) {
   const [selectedDay, setSelectedDay] = useState<string | null>(null);
   const [hoveredDay, setHoveredDay] = useState<string | null>(null);
@@ -142,21 +149,27 @@ function UsageHeatmap({ snapshot, modelFilter, onModelFilterChange }: {
           <span>缓存 {tokenNumber((selected?.cacheRead || 0) + (selected?.cacheWrite || 0))}</span>
         </div></div>
         <div className="usage-day-value"><strong title={exactNumber(selected?.totalTokens || 0)}>{tokenNumber(selected?.totalTokens || 0)} tokens</strong>
-          <span>{exactNumber(selected?.requests || 0)} 次请求</span></div>
+          {onOpenDayEvents && (selected?.requests || 0) > 0
+            ? <button type="button" className="settings-text-button" onClick={() => onOpenDayEvents(detailDay)}>{exactNumber(selected?.requests || 0)} 次请求 →</button>
+            : <span>{exactNumber(selected?.requests || 0)} 次请求</span>}</div>
       </> : <span>暂无每日数据</span>}
     </div>
   </section>;
 }
 
-export function UsageSettings({ active, includeRemoved, onIncludeRemovedChange, onOpenExtensions }: {
+export function UsageSettings({ active, includeRemoved, onIncludeRemovedChange, onOpenExtensions, onOpenRequestEvents, onOpenModelPricing }: {
   active: boolean;
   includeRemoved: boolean;
   onIncludeRemovedChange: (value: boolean) => void;
   onOpenExtensions?: () => void;
+  onOpenRequestEvents?: (filter?: RequestEventsInitialFilter) => void;
+  onOpenModelPricing?: (modelRef?: string) => void;
 }) {
   const [days, setDays] = useState<number>(365);
   const [project, setProject] = useState('all');
   const [projects, setProjects] = useState<UsageProject[]>([]);
+  const [displayCurrency, setDisplayCurrency] = useState<UsageCurrency>('USD');
+  const [usdToCnyRate, setUsdToCnyRate] = useState<number>(7.2);
   const projectOptions = useMemo(() => {
     const visible = projects.filter(p => includeRemoved || !p.removed);
     const names = new Set<string>(), duplicates = new Set<string>();
@@ -182,8 +195,21 @@ export function UsageSettings({ active, includeRemoved, onIncludeRemovedChange, 
   useEffect(() => {
     if (!snapshot) return;
     setProjects(snapshot.projects);
+    if (snapshot.currency) {
+      setDisplayCurrency(snapshot.currency.displayCurrency);
+      setUsdToCnyRate(snapshot.currency.usdToCnyRate);
+    }
     if (project !== 'all' && !snapshot.projects.some(p => p.workspace === project && (includeRemoved || !p.removed))) setProject('all');
   }, [snapshot, project, includeRemoved]);
+  async function toggleDisplayCurrency() {
+    const next: UsageCurrency = displayCurrency === 'USD' ? 'CNY' : 'USD';
+    setDisplayCurrency(next);
+    try {
+      const saved = await window.piApi.saveUsageCurrencySettings({ displayCurrency: next });
+      setDisplayCurrency(saved.displayCurrency);
+      setUsdToCnyRate(saved.usdToCnyRate);
+    } catch { /* keep optimistic toggle */ }
+  }
   useEffect(() => {
     if (snapshot && modelFilter !== ALL_MODELS && !snapshot.filterModels.some(item => modelKey(item.providerId, item.modelId) === modelFilter)) setModelFilter(ALL_MODELS);
   }, [snapshot, modelFilter]);
@@ -214,6 +240,24 @@ export function UsageSettings({ active, includeRemoved, onIncludeRemovedChange, 
         </label>}
         <div className="usage-refresh">
           {snapshot && <span>更新于 {new Date(snapshot.generatedAt).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false })}</span>}
+          {onOpenModelPricing && (
+            <button
+              type="button"
+              className="settings-outline"
+              title="查看和校准各模型的每百万 Token 单价与汇率"
+              onClick={() => onOpenModelPricing()}
+            >
+              模型价格
+            </button>
+          )}
+          <button
+            type="button"
+            className="settings-outline"
+            title={`点击切换费用显示币种（当前 ${displayCurrency}，参考汇率 1 USD = ${usdToCnyRate} CNY）`}
+            onClick={() => void toggleDisplayCurrency()}
+          >
+            {displayCurrency === 'CNY' ? '¥ CNY' : '$ USD'}
+          </button>
           <button type="button" className="settings-outline" disabled={refreshing} onClick={refresh}><RefreshCw aria-hidden="true" className={refreshing ? 'spin' : undefined} />刷新</button>
         </div>
       </div>
@@ -225,7 +269,9 @@ export function UsageSettings({ active, includeRemoved, onIncludeRemovedChange, 
         <ResourceStatus label="用量" pending={summary.pending} error={summary.error} hasData={Boolean(snapshot)} onRetry={() => setSummaryRequest(value => value + 1)} />
         {snapshot && (empty
           ? <div className="usage-empty-state" role="status">
-              <span className="usage-empty-icon" aria-hidden="true"><BarChart3 /></span>
+              <div className="usage-empty-visual" aria-hidden="true">
+                <UsageEmptyVisual paused={!snapshot.collection.enabled} />
+              </div>
               <strong>{snapshot.collection.enabled ? '还没有使用记录' : '用量采集已关闭'}</strong>
               <span>{snapshot.collection.enabled
                 ? '开始对话后，这里会显示按本地日期汇总的 Token 和请求。'
@@ -246,7 +292,7 @@ export function UsageSettings({ active, includeRemoved, onIncludeRemovedChange, 
                   <div className="usage-stat"><dt>Token 总量</dt><dd title={`${exactNumber(snapshot.range.totalTokens)} tokens`}>{tokenNumber(snapshot.range.totalTokens)}</dd></div>
                   <div className="usage-stat"><dt>请求</dt><dd>{exactNumber(snapshot.range.requests)}</dd></div>
                   <div className="usage-stat"><dt>活跃天数</dt><dd>{snapshot.range.activeDays} 天</dd></div>
-                  <div className="usage-stat"><dt>估算成本 <InfoHint label="以美元汇总已记录的请求成本。未提供价格的请求可能不计入。" /></dt><dd>{costNumber(snapshot.range.cost)}</dd></div>
+                  <div className="usage-stat"><dt>估算成本 <InfoHint label={`以 ${displayCurrency} 汇总已记录的按量请求成本（参考汇率 1 USD = ${usdToCnyRate} CNY）。套餐内和未定价请求不计入。`} /></dt><dd>{costNumber(snapshot.range.cost, displayCurrency, usdToCnyRate)}</dd></div>
                 </dl>
                 <div className="usage-composition">
                   <TokenSplit totals={snapshot.range} />
@@ -254,9 +300,18 @@ export function UsageSettings({ active, includeRemoved, onIncludeRemovedChange, 
                 </div>
               </div>
               <p className="usage-cumulative">
-                <span>累计 {tokenNumber(snapshot.allTime.totalTokens)} tokens</span> · <span>{exactNumber(snapshot.allTime.requests)} 次请求</span> · <span>估算成本 {costNumber(snapshot.allTime.cost)}</span> · <span>当前连续 {snapshot.allTime.currentStreak} 天</span>，<span>最长 {snapshot.allTime.longestStreak} 天</span>
+                <span>累计 {tokenNumber(snapshot.allTime.totalTokens)} tokens</span> · <span>{exactNumber(snapshot.allTime.requests)} 次请求</span> · <span>估算成本 {costNumber(snapshot.allTime.cost, displayCurrency, usdToCnyRate)}</span> · <span>当前连续 {snapshot.allTime.currentStreak} 天</span>，<span>最长 {snapshot.allTime.longestStreak} 天</span>
               </p>
-              <UsageHeatmap snapshot={snapshot} modelFilter={modelFilter} onModelFilterChange={setModelFilter} />
+              <UsageHeatmap
+                snapshot={snapshot}
+                modelFilter={modelFilter}
+                onModelFilterChange={setModelFilter}
+                onOpenDayEvents={onOpenRequestEvents ? (day) => onOpenRequestEvents({
+                  day,
+                  modelKey: modelFilter !== ALL_MODELS ? modelFilter : undefined,
+                  workspace: project !== 'all' ? project : undefined,
+                }) : undefined}
+              />
             </>)}
       </section>
       {!empty && <section className="settings-preference-card usage-models-card" aria-labelledby="usage-models-title" aria-busy={Boolean(modelWindow) && mixState.pending}>
@@ -277,9 +332,17 @@ export function UsageSettings({ active, includeRemoved, onIncludeRemovedChange, 
         {mix && <>
           {mix.models.length ? <div className="usage-model-list">{mix.models.map(model => {
             const share = shareOf(model.totalTokens, mix.totals.totalTokens);
-            return <article className="usage-model-row" key={modelKey(model.providerId, model.modelId)}>
+            return <article
+              className={`usage-model-row${onOpenRequestEvents ? ' is-interactive' : ''}`}
+              key={modelKey(model.providerId, model.modelId)}
+              onClick={onOpenRequestEvents ? () => onOpenRequestEvents({
+                modelKey: modelKey(model.providerId, model.modelId),
+                workspace: project !== 'all' ? project : undefined,
+              }) : undefined}
+              title={onOpenRequestEvents ? '点击查看该模型的请求事件明细' : undefined}
+            >
               <div className="usage-model-title"><strong>{model.displayName}</strong><span>{model.providerName} · {model.modelId}</span></div>
-              <div className="usage-model-numbers"><strong title={`${exactNumber(model.totalTokens)} tokens`}>{tokenNumber(model.totalTokens)} tokens</strong><span>{shareLabel(share)} · {exactNumber(model.requests)} 次请求</span></div>
+              <div className="usage-model-numbers"><strong title={`${exactNumber(model.totalTokens)} tokens`}>{tokenNumber(model.totalTokens)} tokens</strong><span>{shareLabel(share)} · {exactNumber(model.requests)} 次请求{model.cost > 0 ? ` · ${costNumber(model.cost, displayCurrency, usdToCnyRate)}` : ''}</span></div>
               <div className="usage-model-track" aria-hidden="true"><i style={{ width: `${share * 100}%` }} /></div>
             </article>;
           })}</div> : <p className="usage-empty">这个时间范围内没有模型请求。</p>}

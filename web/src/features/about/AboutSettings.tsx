@@ -3,47 +3,34 @@ import { BookOpen, Code2, ExternalLink, MessageSquare, RotateCw } from 'lucide-r
 import appIcon from '../../../../assets/icon.png';
 import type { UpdateSnapshot } from '../../types/update-types';
 import type { StudioRuntimeVersions } from '../../types/runtime-types';
-import { useSettingsToast } from '../../shared/SettingsToast';
-import { errorText } from '../../shared/error-text';
-import { revealFileLabel } from '../../shared/desktop-platform';
-import { PreferenceGroup, PreferenceRow } from '../../shared/PreferenceGroup';
-import { SettingsPageHeader } from '../../shared/SettingsPageHeader';
+import { useSettingsToast } from '../../shared/settings/SettingsToast';
+import { errorText } from '../../shared/lib/error-text';
+import { PreferenceGroup, PreferenceRow } from '../../shared/settings/PreferenceGroup';
+import { SettingsPageHeader } from '../../shared/settings/SettingsPageHeader';
 import './styles/about-settings.css';
 
-export function AboutSettings({ snapshot, paths, runtime, onOpenUpdates, onOpenBrowserSettings }: {
+export function AboutSettings({
+  snapshot,
+  runtime,
+  onOpenUpdates,
+  onOpenStorage,
+}: {
   snapshot: UpdateSnapshot;
-  paths: { attachmentsPath: string; backupsPath: string; databasePath: string; skillsPath: string; extensionsPath: string };
   runtime?: StudioRuntimeVersions;
   onOpenUpdates: () => void;
-  onOpenBrowserSettings?: () => void;
+  onOpenStorage?: () => void;
 }) {
   const showToast = useSettingsToast();
   const active = useRef(false);
   const request = useRef(0);
   useEffect(() => { active.current = true; return () => { active.current = false; request.current++; }; }, []);
+
   async function openLink(url: string) {
     const id = ++request.current;
     try { await window.piApi.openExternal(url); }
     catch (cause) { if (active.current && id === request.current) showToast(errorText(cause), 'error'); }
   }
-  async function revealPath(target: string) {
-    const id = ++request.current;
-    try {
-      await window.piApi.revealFile({ path: target, source: 'external' });
-    } catch (cause) {
-      if (active.current && id === request.current) showToast(errorText(cause), 'error');
-    }
-  }
 
-  async function copyPath(target: string, label: string) {
-    const id = ++request.current;
-    try {
-      await navigator.clipboard.writeText(target);
-      if (active.current && id === request.current) showToast(`已复制${label}路径`);
-    } catch (cause) {
-      if (active.current && id === request.current) showToast(errorText(cause), 'error');
-    }
-  }
   const updateLabel = snapshot.state === 'downloaded' ? '重启与更新'
     : snapshot.state === 'downloading' ? '查看下载进度'
       : snapshot.state === 'available' ? snapshot.updateKind === 'same-version' ? '查看新构建' : '查看更新'
@@ -58,6 +45,7 @@ export function AboutSettings({ snapshot, paths, runtime, onOpenUpdates, onOpenB
     { label: '源代码', url: 'https://github.com/huangrx6/pi-studio', Icon: Code2 },
     { label: '问题反馈', url: 'https://github.com/huangrx6/pi-studio/issues', Icon: MessageSquare },
   ] as const;
+
   return <div className="settings-preference-page about-page">
     <SettingsPageHeader icon={<img src={appIcon} alt="" />} iconPosition="end"
       title="Pi Studio" meta="基于 Pi Durable 的桌面智能体工作台。" />
@@ -78,32 +66,18 @@ export function AboutSettings({ snapshot, paths, runtime, onOpenUpdates, onOpenB
         {runtime ? <dl className="about-versions">{versions.map(([label, value]) => <div key={label}>
           <dt>{label}</dt><dd>{value || '未提供'}</dd>
         </div>)}</dl> : <p className="about-unavailable">运行环境信息尚未加载</p>}
-        {onOpenBrowserSettings && <PreferenceRow title="内嵌浏览器" description="管理工作台浏览器的站点数据、历史和权限。"
-          control={<button type="button" className="settings-outline" onClick={onOpenBrowserSettings}>浏览器设置</button>} />}
-      </PreferenceGroup>
-      <PreferenceGroup title="本地存储与诊断信息">
-        <dl className="about-facts">
-          {snapshot.currentBuildId && <div><dt>构建标识</dt><dd><code className="about-path-code">{snapshot.currentBuildId}</code></dd></div>}
-          {([
-            ['SQLite 数据库', paths.databasePath],
-            ['会话附件与输出', paths.attachmentsPath],
-            ['数据库升级备份', paths.backupsPath],
-            ['技能目录', paths.skillsPath],
-            ['扩展目录', paths.extensionsPath],
-          ] as const).map(([label, target]) => (
-            <div key={label}>
-              <dt>{label}</dt>
-              <dd className="about-path-row">
-                <code className="about-path-code" title={target}>{target}</code>
-                <span className="about-path-actions">
-                  <button type="button" disabled={!target} className="settings-text-button about-copy-path" aria-label={`复制${label}路径`}
-                    onClick={() => void copyPath(target, label)}>复制</button>
-                  <button type="button" disabled={!target} className="settings-text-button" aria-label={`${revealFileLabel()} ${label}`} onClick={() => void revealPath(target)}>{revealFileLabel()}</button>
-                </span>
-              </dd>
-            </div>
-          ))}
-        </dl>
+        {snapshot.currentBuildId && (
+          <dl className="about-facts">
+            <div><dt>构建标识</dt><dd><code className="about-path-code">{snapshot.currentBuildId}</code></dd></div>
+          </dl>
+        )}
+        {onOpenStorage && (
+          <PreferenceRow
+            title="本地存储与诊断日志"
+            description="在「存储与日志」中查看数据目录、清理缓存与导出脱敏诊断包。"
+            control={<button type="button" className="settings-outline" onClick={onOpenStorage}>存储与日志</button>}
+          />
+        )}
       </PreferenceGroup>
     </div>
   </div>;

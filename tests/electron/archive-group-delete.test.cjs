@@ -4,8 +4,8 @@ const os = require('node:os');
 const path = require('node:path');
 const test = require('node:test');
 const { pluginDataDirectory } = require('../../electron/main/core/studio-paths.cjs');
-const { uploadDirectory } = require('../../electron/main/services/conversation-assets.cjs');
-const { flushConversationFileCleanup } = require('../../electron/main/services/conversation-file-cleanup.cjs');
+const { uploadDirectory } = require('../../electron/main/domains/conversation/conversation-assets.cjs');
+const { flushConversationFileCleanup } = require('../../electron/main/domains/conversation/conversation-file-cleanup.cjs');
 
 test('group deletion validates the confirmed archived IDs and preserves the project and all other sessions', async (t) => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'pi-studio-archive-'));

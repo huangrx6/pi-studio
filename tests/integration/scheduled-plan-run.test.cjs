@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { PlanStore } = require('../../electron/main/core/plan-store.cjs');
+const { PlanStore } = require('../../electron/main/domains/plans/plan-store.cjs');
 const { openDurableStorage } = require('../../electron/main/runtime/durable-storage.cjs');
 const { getStudioDatabase, closeStudioDatabase } = require('../../electron/main/core/studio-db.cjs');
 
@@ -27,7 +27,7 @@ test('scheduled project runs use Durable admission, recover committed answers an
   const models = createModels();
   models.setProvider(faux.provider);
   const registry = durable.createRegistry();
-  const longTask = require('../../electron/main/capabilities/long-task/index.cjs').createLongTaskExtension(durable);
+  const longTask = require('../../electron/main/domains/coding/long-task/index.cjs').createLongTaskExtension(durable);
   registry.install(longTask);
   const released = [];
   let harness, storage;
@@ -44,14 +44,14 @@ test('scheduled project runs use Durable admission, recover committed answers an
     durable, context, storage, harness, cleanupSessionResources: id => released.push(id),
   }));
   const reconciled = t.mock.method(source, 'reconcileRuntimeForWorkspace', async () => {});
-  t.mock.method(require('../../electron/main/runtime/tool-selection.cjs'), 'runtimeSelection', async () => ({ extensions: [], tools: [] }));
-  t.mock.method(require('../../electron/main/core/studio-models.cjs'), 'getStudioModelsRuntime', async () => ({ models }));
+  t.mock.method(require('../../electron/main/domains/tools/tool-selection.cjs'), 'runtimeSelection', async () => ({ extensions: [], tools: [] }));
+  t.mock.method(require('../../electron/main/domains/models/studio-models.cjs'), 'getStudioModelsRuntime', async () => ({ models }));
   const model = { modelRef: 'faux/project-model', thinkingLevel: 'default', effectiveThinkingLevel: 'off' };
-  const service = require('../../electron/main/services/models.cjs');
+  const service = require('../../electron/main/domains/models/models.cjs');
   t.mock.method(service, 'modelInfo', async cwd => { assert.equal(cwd, dir); return model; });
   t.mock.method(service, 'sessionModelInfo', async () => model);
 
-  const { executePlanRun } = require('../../electron/main/runtime/plan-run.cjs');
+  const { executePlanRun } = require('../../electron/main/domains/plans/plan-run.cjs');
   const now = Date.now();
   const planId = store.save({ name: 'Weekly notes', workspace: dir, prompt: 'Summarize the project',
     schedule: { kind: 'daily', time: '09:00', zone: 'UTC' } }, now);

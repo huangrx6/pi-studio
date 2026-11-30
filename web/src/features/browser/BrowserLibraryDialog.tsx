@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ExternalLink, FolderOpen, Search, Trash2, X } from 'lucide-react';
-import { DetailDialog } from '../../shared/DetailDialog';
-import { LoadingState } from '../../shared/LoadingState';
-import { useActionConfirmation } from '../../shared/ConfirmDialog';
-import { useSettingsToast } from '../../shared/SettingsToast';
-import { errorText } from '../../shared/error-text';
-import { formatFileSize } from '../../shared/filesize';
+import { DetailDialog } from '../../shared/ui/DetailDialog';
+import { LoadingState } from '../../shared/ui/LoadingState';
+import { useActionConfirmation } from '../../shared/ui/ConfirmDialog';
+import { useSettingsToast } from '../../shared/settings/SettingsToast';
+import { errorText } from '../../shared/lib/error-text';
+import { formatFileSize } from '../../shared/files/filesize';
 import {
   BROWSER_HISTORY_CLEARED,
   BROWSER_HISTORY_UPDATED,

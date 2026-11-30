@@ -21,26 +21,30 @@
  */
 
 const { registerSystemIpc } = require('./system.cjs');
-const { registerNetworkIpc } = require('./network.cjs');
-const { registerConversationIpc } = require('./sessions.cjs');
-const { registerTeamIpc } = require('./team.cjs');
-const { registerPlanIpc } = require('./plans.cjs');
-const { registerFilesIpc } = require('./files.cjs');
-const { registerAttachmentsIpc } = require('./attachments.cjs');
-const { registerModelsIpc } = require('./models.cjs');
-const { registerUsageIpc } = require('./usage.cjs');
+const { registerNetworkIpc } = require('../domains/network/ipc.cjs');
+const { registerConversationIpc } = require('../domains/conversation/ipc-sessions.cjs');
+const { registerTeamIpc } = require('../domains/team/ipc.cjs');
+const { registerPlanIpc } = require('../domains/plans/ipc.cjs');
+const { registerFilesIpc } = require('../domains/workspace/ipc.cjs');
+const { registerAttachmentsIpc } = require('../domains/conversation/ipc-attachments.cjs');
+const { registerModelsIpc } = require('../domains/models/ipc.cjs');
+const { registerUsageIpc } = require('../domains/usage/ipc.cjs');
 const { registerSettingsIpc } = require('./settings.cjs');
-const { registerModeIpc } = require('./mode.cjs');
-const { registerTemporaryChatIpc } = require('./temporary-chat.cjs');
-const { registerConfirmIpc } = require('./confirm.cjs');
-const { registerUpdatesIpc } = require('./updates.cjs');
-const { registerTerminalIpc } = require('./terminal.cjs');
-const { registerRuntimeServicesIpc } = require('./runtime-services.cjs');
-const { registerGitWorkspaceIpc } = require('./git-workspace.cjs');
+const { registerToolsIpc } = require('../domains/tools/ipc.cjs');
+const { registerHarnessIpc } = require('../domains/harness/ipc.cjs');
+const { registerSubagentsIpc } = require('../domains/subagents/ipc.cjs');
+const { registerSecretsIpc } = require('../domains/secrets/ipc.cjs');
+const { registerModeIpc } = require('../domains/permissions/ipc-mode.cjs');
+const { registerTemporaryChatIpc } = require('../domains/temporary-chat/ipc.cjs');
+const { registerConfirmIpc } = require('../domains/permissions/ipc-confirm.cjs');
+const { registerUpdatesIpc } = require('../domains/updates/ipc.cjs');
+const { registerTerminalIpc } = require('../domains/terminal/ipc.cjs');
+const { registerRuntimeServicesIpc } = require('../domains/runtime-services/ipc.cjs');
+const { registerGitWorkspaceIpc } = require('../domains/git/ipc.cjs');
 
-const { registerBrowserIpc } = require('./browser.cjs');
-const { registerDesktopControlIpc } = require('./desktop-control.cjs');
-const { registerLogsIpc } = require('./logs.cjs');
+const { registerBrowserIpc } = require('../domains/browser/ipc.cjs');
+const { registerDesktopControlIpc } = require('../domains/desktop-control/ipc.cjs');
+const { registerLogsIpc } = require('../domains/logs/ipc.cjs');
 
 function registerIpc(waitForStartup) {
   registerSystemIpc(waitForStartup);
@@ -53,6 +57,10 @@ function registerIpc(waitForStartup) {
   registerModelsIpc();
   registerUsageIpc();
   registerSettingsIpc();
+  registerToolsIpc();
+  registerHarnessIpc();
+  registerSubagentsIpc();
+  registerSecretsIpc();
   registerModeIpc();
   registerTemporaryChatIpc();
   registerConfirmIpc();

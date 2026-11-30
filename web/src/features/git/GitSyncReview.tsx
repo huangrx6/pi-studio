@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { ArrowRight } from 'lucide-react';
-import { SettingsDialog } from '../../shared/SettingsDialog';
-import { LoadingState } from '../../shared/LoadingState';
-import { Select } from '../../shared/Select';
+import { SettingsDialog } from '../../shared/settings/SettingsDialog';
+import { LoadingState } from '../../shared/ui/LoadingState';
+import { Select } from '../../shared/ui/Select';
 import type { GitAction, GitRemoteInfo, GitSyncKind } from '../../types/git-types';
 import { useGitRead } from './useGitTools';
 

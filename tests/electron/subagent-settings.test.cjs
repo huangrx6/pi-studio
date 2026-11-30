@@ -12,7 +12,7 @@ const {
   normalizeConfig,
   saveSubagentSettings,
   subagentSettings,
-} = require('../../electron/main/capabilities/subagents/index.cjs');
+} = require('../../electron/main/domains/subagents/index.cjs');
 const {
   getSubagentConfig,
   setSubagentConfig,
@@ -41,14 +41,17 @@ test('subagent config accepts supported values and rejects contradictory limits'
     defaultMode: 'foreground',
     supervisorEnabled: true,
     maxConcurrent: 4,
+    globalMaxConcurrent: 4,
     maxSpawns: 32,
     waitTimeoutMs: 30_000,
+    taskTimeoutMs: 1_800_000,
+    supervisorTimeoutMs: 600_000,
     worktreeIsolation: 'background',
     worktreeParent: '',
     worktreeLimit: 8,
-    budgetTokens: 0,
-    budgetCostUsd: 0,
-    budgetAction: 'warn',
+    budgetTokens: 100_000,
+    budgetCostUsd: 1,
+    budgetAction: 'stop',
   });
   assert.throws(
     () => normalizeConfig({ defaultThinking: 'high', maxThinking: 'low' }),
@@ -174,8 +177,11 @@ test('subagent runtime controls are normalized and bounded', () => {
     defaultMode: 'foreground',
     supervisorEnabled: false,
     maxConcurrent: 6,
+    globalMaxConcurrent: 4,
     maxSpawns: 12,
     waitTimeoutMs: 45_000,
+    taskTimeoutMs: 1_800_000,
+    supervisorTimeoutMs: 600_000,
     worktreeIsolation: 'background',
     worktreeParent: '',
     worktreeLimit: 8,
@@ -191,6 +197,11 @@ test('subagent runtime controls are normalized and bounded', () => {
     () => normalizeConfig({ waitTimeoutMs: 601_000 }),
     /整数/,
   );
+  assert.throws(
+    () => normalizeConfig({ worktreeLimit: 33 }),
+    /整数/,
+  );
+  assert.equal(normalizeConfig({ worktreeLimit: 50 }, { strict: false }).worktreeLimit, 32);
 });
 
 test('project subagent settings reject a relative workspace', () => {

@@ -19,7 +19,7 @@ import {
   fauxProvider,
   fauxToolCall,
 } from '@earendil-works/pi-ai';
-import Type from '../../electron/main/runtime/tool-schema.cjs';
+import Type from '../../electron/main/domains/tools/tool-schema.cjs';
 
 const require = createRequire(import.meta.url);
 const temporary = fs.mkdtempSync(path.join(os.tmpdir(), 'pi-studio-durable-resources-'));
@@ -31,7 +31,7 @@ const {
 } = require('../../electron/main/core/studio-db.cjs');
 const {
   skillInstructions,
-} = require('../../electron/main/capabilities/skills/index.cjs');
+} = require('../../electron/main/domains/skills/index.cjs');
 
 after(() => {
   closeStudioDatabase();

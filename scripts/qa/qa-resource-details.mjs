@@ -216,11 +216,15 @@ try {
     window.piApi.runtimeServices = async input => {
       const snapshot = await scan(input);
       const sample = snapshot.services[0];
-      const services = Array.from({ length: 32 }, (_, index) => {
+      const coverage = window.__serviceCoverageQa;
+      const total = coverage?.totalPids ?? 32;
+      const readable = total - (coverage?.unreadablePidCwds ?? 0);
+      const services = Array.from({ length: total }, (_, index) => {
         const port = 47000 + index;
-        return { ...sample, id: String(port), port, url: `http://localhost:${port}`, ownership: 'other' };
+        return { ...sample, id: String(port), pid: port, port, url: `http://localhost:${port}`, ownership: 'other',
+          cwd: index < readable ? '/other' : undefined };
       });
-      return { ...snapshot, services, summary: { agent: 0, workspace: 0, related: 0, other: services.length, total: services.length } };
+      return { ...snapshot, coverage, services, summary: { agent: 0, workspace: 0, related: 0, other: services.length, total: services.length } };
     };
   });
   await services().getByRole('button', { name: '刷新运行服务' }).click();
@@ -241,11 +245,12 @@ try {
   const longListBounds = await services().boundingBox();
   assert.ok(longListBounds.height >= 448, 'preserve the expanded long-list height');
   await qa('hold', 'runtimeServices', 'B');
-  await switchScope('perf-1');
-  const loading = services().getByRole('status').filter({ hasText: '正在读取运行服务…' });
-  await loading.locator('.loading-pi').waitFor();
-  assert.deepEqual(await services().boundingBox(), longListBounds, 'initial scan keeps the full panel bounds');
+  await qa('open', 'perf-1');
+  await services().waitFor({ state: 'detached' });
+  await pending('runtimeServices', 'B');
+  await page.getByRole('status', { name: '正在加载状态栏' }).waitFor();
   await qa('release', 'runtimeServices', 'B');
+  await trigger.click();
   const empty = services().getByText('暂无相关服务', { exact: true });
   await empty.waitFor();
   assert.deepEqual(await services().boundingBox(), longListBounds, 'empty filter keeps the full panel bounds');
@@ -266,7 +271,19 @@ try {
   await services().getByRole('button', { name: /^相关服务/ }).click();
   await empty.waitFor();
   assert.deepEqual(await services().boundingBox(), shortBounds, 'short-window empty and full bounds match');
-  result.checks.push('initial scan, empty filter, and 32 services share the same anchored bounds; short windows shrink the popover and scroll only the list');
+  for (const [coverage, expected] of [
+    [{ totalWorkspaces: 13, scannedWorkspaces: 12, totalPids: 1, unreadablePidCwds: 0 }, '1 个在当前范围外未扫描'],
+    [{ totalWorkspaces: 1, scannedWorkspaces: 1, totalPids: 81, unreadablePidCwds: 1 }, '1 个未读到工作目录'],
+  ]) {
+    await page.evaluate(value => { window.__serviceCoverageQa = value; }, coverage);
+    await services().getByRole('button', { name: '刷新运行服务' }).click();
+    await services().getByRole('status').filter({ hasText: expected }).waitFor();
+    await services().getByText('已扫描范围内未确认相关服务', { exact: true }).waitFor();
+    assert.equal(await empty.count(), 0);
+    assert.match(await trigger.getAttribute('aria-label'), /已确认 0 个相关服务/);
+  }
+  result.checks.push('13 workspaces and 81 PIDs separately show incomplete coverage and a qualified empty result');
+  result.checks.push('the status bar indicates the initial scan; empty and populated lists share anchored bounds and scroll inside short windows');
   result.checks.push('synthetic runtime scope A/B held scan isolation, first failure vs stale projection retry, filters, outside/multiport confirmation, pre-confirm scope invalidation, late stop rejection isolation, stop error survives scans, pre-stop read cannot resurrect rows, hidden poll pauses/visible refresh, PID timestamp contract');
   assert.deepEqual(result.pageErrors, []); assert.deepEqual(result.blockedRequests, []);
   result.calls = await page.evaluate(() => window.__resourceDetailsQa.calls); assert.equal(result.calls.some(call => call.method === 'conversationSubmit'), false);

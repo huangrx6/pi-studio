@@ -1,6 +1,6 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useRef } from 'react';
-import { addPickerDays, isoDay, parseIsoDay } from '../../shared/date-picker';
+import { addPickerDays, isoDay, parseIsoDay } from '../../shared/ui/date-picker';
 import type { PlanWeek, StudioPlan } from '../../types/plans';
 import { timeLabel, weekdayNames } from './plan-display';
 

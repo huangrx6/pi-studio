@@ -3,10 +3,10 @@ import { mkdir } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import { serveProductionRenderer } from './fixtures/production-renderer-server.mjs';
-const output = new URL('../../.qa/screenshots/changes-workbench/', import.meta.url).pathname;
+const output = new URL('../../.qa/screenshots/changes-workbench', import.meta.url).pathname;
 await mkdir(output,{recursive:true});
 const browser=await chromium.launch({executablePath:'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',headless:true});
-const server=await serveProductionRenderer(fileURLToPath(new URL('../../', import.meta.url)));
+const server=await serveProductionRenderer(fileURLToPath(new URL('../..', import.meta.url)));
 try {
  const page=await browser.newPage({viewport:{width:1500,height:1000}}); page.setDefaultTimeout(8000);
  const errors=[];page.on('pageerror',error=>{errors.push(error.message);console.error(error);});

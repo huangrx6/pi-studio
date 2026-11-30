@@ -176,10 +176,10 @@ test('模型报错时投影出 run.failed 并带上 reason', async () => {
       previous = next;
     }
 
-    const failed = events.filter((event) => event.type === 'run.failed');
-    assert.equal(failed.length, 1, '失败必须恰好通知一次');
-    assert.equal(failed[0].payload.reason, 'model_error');
-    assert.equal(typeof failed[0].payload.taskId, 'string');
+    const terminal = events.filter(event => ['run.completed', 'run.failed'].includes(event.type));
+    assert.deepEqual(terminal.map(event => event.type), ['run.failed']);
+    assert.equal(terminal[0].payload.reason, 'model_error');
+    assert.equal(typeof terminal[0].payload.taskId, 'string');
   } finally {
     await harness.close(BACKGROUND_CONTEXT);
   }

@@ -21,7 +21,7 @@
   height: 30px;
   padding: 0 10px;
   border: var(--field-border-width) solid var(--border);
-  border-radius: var(--radius-round);
+  border-radius: var(--radius-field);
   background: var(--surface-soft);
   transition: border-color var(--transition), box-shadow var(--transition);
 }
@@ -139,9 +139,12 @@
   font-size: var(--text-description);
 }
 .browser-popover-list {
+  flex: 1 1 auto;
+  min-height: 0;
   margin: 0;
   padding: 6px;
   overflow: auto;
+  overscroll-behavior: contain;
   list-style: none;
 }
 .browser-popover-list li button,

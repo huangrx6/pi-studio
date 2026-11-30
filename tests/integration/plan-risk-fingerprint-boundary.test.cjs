@@ -11,20 +11,20 @@ const {
   createStudioDatabase,
   getStudioDatabase,
 } = require('../../electron/main/core/studio-db.cjs');
-const { PlanStore } = require('../../electron/main/core/plan-store.cjs');
-const { PlanScheduler } = require('../../electron/main/services/plan-scheduler.cjs');
+const { PlanStore } = require('../../electron/main/domains/plans/plan-store.cjs');
+const { PlanScheduler } = require('../../electron/main/domains/plans/scheduler.cjs');
 const {
   RISK_POLICY_VERSION,
   computePlanRiskFingerprint,
   verifyPlanRiskAcknowledgment,
-} = require('../../electron/main/core/plan-risk-fingerprint.cjs');
+} = require('../../electron/main/domains/plans/plan-risk-fingerprint.cjs');
 const {
   openPlanFileSafely,
   readPlanFileSafely,
   resolveAndValidatePlanPath,
   validatePlanReadRoots,
   writePlanFileSafely,
-} = require('../../electron/main/core/plan-path-boundary.cjs');
+} = require('../../electron/main/domains/plans/plan-path-boundary.cjs');
 const { openDurableStorage } = require('../../electron/main/runtime/durable-storage.cjs');
 
 const DAILY = { kind: 'daily', time: '09:00', zone: 'UTC' };
@@ -341,8 +341,8 @@ test('runtime beforeTool enforces path boundary and symlink escape guards for sc
   const { BACKGROUND_CONTEXT: context } = await import('@earendil-works/chord/context');
   const { createModels, fauxAssistantMessage, fauxProvider, fauxToolCall } = await import('@earendil-works/pi-ai');
 
-  const { createPermissionsExtension } = require('../../electron/main/capabilities/permissions/extension.cjs');
-  const { writeMode } = require('../../electron/main/capabilities/permissions/mode.cjs');
+  const { createPermissionsExtension } = require('../../electron/main/domains/permissions/extension.cjs');
+  const { writeMode } = require('../../electron/main/domains/permissions/mode.cjs');
   writeMode('full', { scope: 'workspace', cwd: ws });
 
   const executed = [];

@@ -40,12 +40,13 @@ async function start(method) {
   await row.getByRole('button', { name: /^打开 .* 设置$/ }).click();
   const detail = page.locator('.extension-detail-dialog');
   if (method === 'setExtensionEnabled') { await twice(detail.getByRole('switch')); return; }
+  if (project) { await twice(detail.getByRole('button', { name: '信任扩展', exact: true })); return; }
   if (method === 'removeExtension') await detail.getByRole('button', { name: /^卸载 / }).click();
   else {
-    if (!project) await detail.locator('details.extension-detail-technical > summary').click();
-    await detail.getByRole('button', { name: project ? '信任扩展' : '回滚版本', exact: true }).click();
+    await detail.locator('details.extension-detail-technical > summary').click();
+    await detail.getByRole('button', { name: '回滚版本', exact: true }).click();
   }
-  await twice(page.getByRole('alertdialog').or(page.getByRole('dialog').filter({ has: page.getByRole('heading', { name: method === 'removeExtension' ? '卸载扩展？' : project ? '信任扩展？' : '回滚扩展版本？', exact: true }) })).getByRole('button', { name: method === 'removeExtension' ? '卸载扩展' : project ? '信任并启用' : '回滚版本', exact: true }));
+  await twice(page.getByRole('alertdialog').or(page.getByRole('dialog').filter({ has: page.getByRole('heading', { name: '回滚扩展版本？', exact: true }) })).getByRole('button', { name: method === 'removeExtension' ? '卸载扩展' : '回滚版本', exact: true }));
 }
 async function closeDetail() { const close = page.getByRole('button', { name: '关闭扩展详情', exact: true }); if (await close.isVisible()) await close.click(); }
 async function capture(name, dark = false) {

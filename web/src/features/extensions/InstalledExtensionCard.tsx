@@ -1,4 +1,4 @@
-import { pluginOwnershipSourceLine } from '../../shared/plugin-ownership.ts';
+import { pluginOwnershipSourceLine } from '../../shared/lib/plugin-ownership.ts';
 import type { ExtensionHostItem } from '../../types/extension-types';
 import { ExtensionStatusIcon } from './ExtensionStatusIcon';
 import { configurablePanels } from './extension-placement';

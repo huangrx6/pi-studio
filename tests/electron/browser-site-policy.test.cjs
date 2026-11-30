@@ -13,12 +13,12 @@ const {
   upsertSitePolicy,
   removeSitePolicy,
   readSitePolicies,
-} = require('../../electron/main/services/browser/site-policy.cjs');
+} = require('../../electron/main/domains/browser/service/site-policy.cjs');
 const {
   enqueueBrowserAction,
   setBrowserControlPaused,
   getBrowserControlState,
-} = require('../../electron/main/services/browser/queue.cjs');
+} = require('../../electron/main/domains/browser/service/queue.cjs');
 
 test.after(() => {
   closeStudioDatabase();

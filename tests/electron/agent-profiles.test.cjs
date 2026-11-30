@@ -12,7 +12,7 @@ process.env.PI_STUDIO_DB = dbFile;
 process.env.PI_STUDIO_USER_DATA = userData;
 
 const { closeStudioDatabase, getStudioDatabase } = require('../../electron/main/core/studio-db.cjs');
-const { runtimeToolFilter } = require('../../electron/main/runtime/tool-selection.cjs');
+const { runtimeToolFilter } = require('../../electron/main/domains/tools/tool-selection.cjs');
 const {
   MAIN_DEFAULT_PROFILE_ID,
   TEMPORARY_DEFAULT_PROFILE_ID,
@@ -25,7 +25,7 @@ const {
   saveInstalledToolSelection,
   saveToolProfile,
   selectToolProfile,
-} = require('../../electron/main/core/tool-profiles.cjs');
+} = require('../../electron/main/domains/tools/tool-profiles.cjs');
 const {
   DEFAULT_PERMISSION_PROFILE_IDS,
   deleteHarnessProfile,
@@ -46,12 +46,12 @@ const {
 const {
   evaluateTemporaryToolCall,
   previewProfileToolCall,
-} = require('../../electron/main/capabilities/permissions/mode.cjs');
+} = require('../../electron/main/domains/permissions/mode.cjs');
 const {
   listSubagentProfiles,
   removeSubagentProfile,
   saveSubagentProfile,
-} = require('../../electron/main/capabilities/subagents/profiles.cjs');
+} = require('../../electron/main/domains/subagents/profiles.cjs');
 
 test.after(() => {
   closeStudioDatabase();
@@ -150,6 +150,33 @@ test('tool profiles support create, workspace override, temporary binding, legac
   const reset = resetToolProfile({ id: MAIN_DEFAULT_PROFILE_ID });
   const restored = reset.profiles.find((p) => p.id === MAIN_DEFAULT_PROFILE_ID);
   assert.ok(restored.enabled.includes('bash'));
+});
+
+test('a builtin permission profile keeps its own mode', () => {
+  const before = getPermissionProfilesSnapshot('');
+  const main = before.profiles.find((profile) => profile.id === before.mainProfileId);
+  assert.equal(main.policy.preset, 'smart');
+
+  // 读路径会把内置方案自愈回它代表的模式，写入必须直接拒绝而不是静默丢弃。
+  assert.throws(
+    () => savePermissionProfile({
+      mode: 'edit',
+      profile: { ...main, policy: { ...main.policy, preset: 'full', default: 'allow' } },
+    }),
+    /内置权限方案的模式固定/,
+  );
+  const after = getPermissionProfilesSnapshot('');
+  assert.equal(after.mainProfileId, 'smart-default');
+  assert.equal(getPermissionProfilesSnapshot('').profiles.find((p) => p.id === 'smart-default').policy.preset, 'smart');
+  assert.equal(after.profiles.find((profile) => profile.id === 'strict-ask').policy.preset, 'ask');
+
+  // 自定义方案不受限制。
+  const custom = savePermissionProfile({
+    mode: 'create',
+    profile: { id: 'my-full', name: '我的完全权限', policy: { version: 1, preset: 'full' } },
+  });
+  assert.equal(custom.profiles.find((profile) => profile.id === 'my-full').policy.preset, 'full');
+  deletePermissionProfile({ id: 'my-full' });
 });
 
 test('permission profiles support CRUD, bindings, preview, temporary evaluation, and workspace deletion', async () => {

@@ -10,7 +10,7 @@ const temporary = await realpath(await mkdtemp(path.join(os.tmpdir(), 'pi-usage-
 const profile = path.join(temporary, 'profile');
 const active = path.join(temporary, '编辑器');
 const removed = path.join(temporary, '配色实验');
-const output = fileURLToPath(new URL('../../.qa/usage-projects/', import.meta.url));
+const output = fileURLToPath(new URL('../../.qa/usage-projects', import.meta.url));
 
 let app;
 try {

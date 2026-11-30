@@ -72,9 +72,15 @@ try {
   await detail.getByRole('switch', { name: `停用 ${longName}`, checked: true }).waitFor();
   await detail.getByRole('button', { name: `卸载 ${longName}` }).click();
   const confirm = page.getByRole('alertdialog', { name: '卸载扩展？' });
+  const eraseData = confirm.getByRole('checkbox', { name: '同时永久删除扩展数据' });
+  assert.equal(await eraseData.isChecked(), false);
+  await eraseData.check();
   await confirm.getByRole('button', { name: '取消' }).click();
   await confirm.waitFor({ state: 'detached' });
-  await detail.waitFor();
+  await detail.getByRole('button', { name: `卸载 ${longName}` }).click();
+  assert.equal(await eraseData.isChecked(), false);
+  await confirm.getByRole('button', { name: '取消' }).click();
+  await confirm.waitFor({ state: 'detached' });
   await close();
   result.checks.push('card status updates, keyboard focus returns, cancellation preserves the extension and its settings');
 
@@ -82,7 +88,7 @@ try {
   await opener('项目来源扩展').click();
   await detail.getByText('项目扩展尚未信任，主进程代码不会加载。', { exact: true }).waitFor();
   await detail.getByRole('button', { name: '信任扩展', exact: true }).click();
-  await page.getByRole('dialog', { name: '信任扩展？' }).getByRole('button', { name: '取消' }).click();
+  await page.waitForFunction(() => window.__extensionQa.calls.some(call => call.method === 'setExtensionTrusted'));
   await detail.waitFor();
   await close();
   await opener('图表工作台').click();

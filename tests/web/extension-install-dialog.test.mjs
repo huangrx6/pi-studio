@@ -7,7 +7,7 @@ import vm from 'node:vm';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import ts from 'typescript';
-import { errorText } from '../../web/src/shared/error-text.ts';
+import { errorText } from '../../web/src/shared/lib/error-text.ts';
 
 const require = createRequire(import.meta.url);
 function compile(path, imports = {}) {
@@ -21,12 +21,12 @@ function compile(path, imports = {}) {
   }).outputText, context);
   return context.exports;
 }
-const helper = compile('../../web/src/features/extensions/extension-install-session.ts', { '../../shared/error-text': { errorText } });
+const helper = compile('../../web/src/features/extensions/extension-install-session.ts', { '../../shared/lib/error-text': { errorText } });
 const { ExtensionInstallDialog } = compile('../../web/src/features/extensions/ExtensionInstallDialog.tsx', {
   './extension-install-session': helper,
-  '../../shared/SettingsToast': { useSettingsToast: () => () => {} },
-  '../../shared/InfoHint': { InfoHint: () => null },
-  '../../shared/SettingsDialog': { SettingsDialog: ({ title, action, unavailable, children, footerHint }) => React.createElement('section', null,
+  '../../shared/settings/SettingsToast': { useSettingsToast: () => () => {} },
+  '../../shared/ui/InfoHint': { InfoHint: () => null },
+  '../../shared/settings/SettingsDialog': { SettingsDialog: ({ title, action, unavailable, children, footerHint }) => React.createElement('section', null,
     React.createElement('h2', null, title), children, footerHint && React.createElement('p', null, footerHint), React.createElement('button', { disabled: unavailable }, action)) },
 });
 const initialPreview = {
@@ -49,7 +49,7 @@ test('installation consent, source, execution boundary, dependencies and publish
     'complete-key-fingerprint-0123456789', '我了解并接受这些能力', '可执行能力发生变化']) assert.ok(visible.includes(text), text);
   assert.match(html, /<input type="checkbox"\/>/);
   assert.match(html, /<button disabled="">升级到 v2.0.0<\/button>/);
-  assert.match(html, /撤销旧信任/);
+  assert.match(visible, /系统确认框/);
 });
 
 test('technical identity and full integrity hashes remain accessible in a closed details element', () => {

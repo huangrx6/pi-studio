@@ -10,7 +10,7 @@ const {
   preferWorkbenchForKind,
   resolveBrowserOpenUrl,
   shouldBlockSystemBrowserOpen,
-} = require('../../electron/main/services/browser/open-target.cjs');
+} = require('../../electron/main/domains/browser/service/open-target.cjs');
 
 test('resolveBrowserOpenUrl accepts http, blank, file URL and absolute HTML path', () => {
   assert.equal(resolveBrowserOpenUrl('https://example.com/a'), 'https://example.com/a');
@@ -101,7 +101,7 @@ test('resolveOpenDestination is the single settings→target decision', () => {
   const {
     resolveOpenDestination,
     isWorkbenchBrowsableTarget,
-  } = require('../../electron/main/services/browser/open-target.cjs');
+  } = require('../../electron/main/domains/browser/service/open-target.cjs');
 
   assert.deepEqual(
     resolveOpenDestination('https://example.com', { webLinkOpenTarget: 'workbench', localLinkOpenTarget: 'workbench' }),
@@ -129,7 +129,7 @@ test('block message and instructions never offer chat-wording bypass', () => {
   const {
     systemBrowserOpenBlockMessage,
     browserPreferenceInstructions,
-  } = require('../../electron/main/services/browser/open-target.cjs');
+  } = require('../../electron/main/domains/browser/service/open-target.cjs');
   const message = systemBrowserOpenBlockMessage('open https://example.com', {
     webLinkOpenTarget: 'workbench',
     localLinkOpenTarget: 'workbench',

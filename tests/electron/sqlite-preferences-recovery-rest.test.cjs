@@ -15,18 +15,18 @@ const {
   DEFAULT_AGENT_TOOLS,
   readAgentToolSelection,
   saveInstalledToolSelection,
-} = require('../../electron/main/runtime/tool-selection.cjs');
+} = require('../../electron/main/domains/tools/tool-selection.cjs');
 const {
   OfficialExtensionService,
-} = require('../../electron/main/services/official-extensions.cjs');
+} = require('../../electron/main/domains/extensions/official-extensions.cjs');
 const {
   rememberSessionExemptions,
   sessionExemptions,
-} = require('../../electron/main/services/sensitive-input-guard.cjs');
+} = require('../../electron/main/domains/secrets/sensitive-input-guard.cjs');
 const {
   defaultModelRef,
   modelInfoFor,
-} = require('../../electron/main/services/models.cjs');
+} = require('../../electron/main/domains/models/models.cjs');
 
 const MODEL_REF_KEY = 'studio.models.defaultModelRef';
 const THINKING_BY_MODEL_KEY = 'studio.models.thinkingByModel';

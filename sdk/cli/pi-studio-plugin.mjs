@@ -10,7 +10,7 @@ const require = createRequire(import.meta.url);
 const {
   MANIFEST_NAME,
   validatePluginDirectory,
-} = require('../../electron/main/core/plugin-package.cjs');
+} = require('../../electron/main/domains/plugins/plugin-package.cjs');
 
 function usage() {
   return `Pi Studio Plugin Toolkit

@@ -15,7 +15,7 @@ import react from '@vitejs/plugin-react';
 
 const rootDir = fileURLToPath(new URL('./excalidraw-plugin-ui', import.meta.url));
 const outDir = fileURLToPath(new URL('../../assets/official-plugins/packages/excalidraw/extension/ui', import.meta.url));
-const fontsDir = fileURLToPath(new URL('../../node_modules/@excalidraw/excalidraw/dist/prod/fonts/', import.meta.url));
+const fontsDir = fileURLToPath(new URL('../../node_modules/@excalidraw/excalidraw/dist/prod/fonts', import.meta.url));
 const excalidrawModule = /[/\\]@excalidraw[/\\]excalidraw[/\\]dist[/\\].+\.js$/;
 const desktopCloseGuard = /\b\w+\s*&&\s*((?:\/\* @__PURE__ \*\/\s*)?\w+\(\s*"button",\s*\{\s*className:\s*"Dialog__close")/;
 

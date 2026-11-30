@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import test from 'node:test';
 import ts from 'typescript';
-import * as shortcuts from '../../web/src/shared/shortcuts.ts';
+import * as shortcuts from '../../web/src/shared/lib/shortcuts.ts';
 
 // Drive the real component's effect and handlers. Native focus movement remains
 // a browser QA responsibility; these tests verify it is never prevented.
@@ -29,7 +29,7 @@ function harness() {
     removeEventListener(type, fn) { listeners.get(type)?.delete(fn); },
   };
   const module = { exports: {} };
-  const source = fs.readFileSync(new URL('../../web/src/shell/ShortcutSettings.tsx', import.meta.url), 'utf8');
+  const source = fs.readFileSync(new URL('../../web/src/features/shortcuts/ShortcutSettings.tsx', import.meta.url), 'utf8');
   vm.runInNewContext(ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX } }).outputText, {
     window, module, exports: module.exports,
     require(name) {

@@ -3,12 +3,12 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import test from 'node:test';
 import ts from 'typescript';
-import { composerDraftMatches, snapshotComposerDraft } from '../../web/src/features/conversation/composer-preparation.ts';
-import { clearComposerDraft, readComposerDraft, saveComposerDraft } from '../../web/src/features/conversation/composer-drafts.ts';
+import { composerDraftMatches, snapshotComposerDraft } from '../../web/src/features/conversation/composer/composer-preparation.ts';
+import { clearComposerDraft, readComposerDraft, saveComposerDraft } from '../../web/src/features/conversation/composer/composer-drafts.ts';
 
 // Run the actual App command functions with controlled IPC promises. Private UI
 // dependencies are stubs; ownership checks and await boundaries remain production code.
-const source = fs.readFileSync(new URL('../../web/src/features/conversation/useComposerCommands.ts', import.meta.url), 'utf8');
+const source = fs.readFileSync(new URL('../../web/src/features/conversation/composer/useComposerCommands.ts', import.meta.url), 'utf8');
 const parsed = ts.createSourceFile('useComposerCommands.ts', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
 const names = ['executeBuiltinCommand', 'executeExtensionCommand', 'applyExtensionCommandResult'];
 const found = new Map();

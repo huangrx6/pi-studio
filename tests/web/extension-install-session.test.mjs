@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import test from 'node:test';
 import vm from 'node:vm';
 import ts from 'typescript';
-import { errorText } from '../../web/src/shared/error-text.ts';
+import { errorText } from '../../web/src/shared/lib/error-text.ts';
 
 const source = fs.readFileSync(new URL('../../web/src/features/extensions/extension-install-session.ts', import.meta.url), 'utf8');
 const context = { exports: {}, setTimeout, clearTimeout, require: () => ({ errorText }) };

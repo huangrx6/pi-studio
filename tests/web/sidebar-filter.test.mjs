@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { filterSidebarWorkspaces } from '../../web/src/shell/sidebar-filter.ts';
+import { filterSidebarWorkspaces } from '../../web/src/shell/sidebar/sidebar-filter.ts';
 
 const workspaces = [
   { name: 'Studio', cwd: '/projects/studio', sessionCount: 101, sessions: [
@@ -37,7 +37,7 @@ test('archived titles cannot create matches and empty workspaces only survive un
 });
 
 test('checkout groups keep the exact execution directory and display the main tree first', async () => {
-  const { groupSidebarProjects, sidebarProjectKey } = await import('../../web/src/shell/sidebar-projects.ts');
+  const { groupSidebarProjects, sidebarProjectKey } = await import('../../web/src/shell/sidebar/sidebar-projects.ts');
   const main = { cwd: '/repo', name: '我的项目', worktree: { projectRoot: '/repo', branch: 'main', main: true } };
   const secondary = { cwd: '/w/fix', name: 'fix', worktree: { projectRoot: '/repo', branch: 'feat/search', main: false } };
   const folder = { cwd: '/notes', name: '笔记' };
@@ -58,7 +58,7 @@ test('checkout groups keep the exact execution directory and display the main tr
 });
 
 test('a filtered project retains its registered worktree hierarchy and main display name', async () => {
-  const { groupSidebarProjects } = await import('../../web/src/shell/sidebar-projects.ts');
+  const { groupSidebarProjects } = await import('../../web/src/shell/sidebar/sidebar-projects.ts');
   const main = { cwd: '/repo', name: '设计工具', worktree: { projectRoot: '/repo', branch: 'dev', main: true }, sessions: [] };
   const other = { cwd: '/w/fix', name: 'fix', worktree: { projectRoot: '/repo', branch: 'fix', main: false },
     sessions: [{ title: '按钮对齐' }, { title: '检查构建' }] };
@@ -74,7 +74,7 @@ test('a filtered project retains its registered worktree hierarchy and main disp
 });
 
 test('switching branches updates the worktree label while keeping its project, directory and sessions', async () => {
-  const { groupSidebarProjects, workspaceRowTitle } = await import('../../web/src/shell/sidebar-projects.ts');
+  const { groupSidebarProjects, workspaceRowTitle } = await import('../../web/src/shell/sidebar/sidebar-projects.ts');
   const cwd = '/work/notes';
   const sessions = [{ title: '索引测试' }];
   const describe = branch => groupSidebarProjects([{ cwd, name: '笔记', sessions, worktree: { projectRoot: cwd, main: true, branch, detached: false } }])[0];

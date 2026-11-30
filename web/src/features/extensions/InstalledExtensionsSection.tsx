@@ -1,12 +1,14 @@
 import { useState, type ReactNode } from 'react';
-import { ArrowDown, ArrowUp, Layers3, ListOrdered, X } from 'lucide-react';
-import { Accordion } from '../../shared/Accordion';
-import { DetailDialog } from '../../shared/DetailDialog';
-import { errorText } from '../../shared/error-text';
-import { LoadingState } from '../../shared/LoadingState';
-import { useSettingsToast } from '../../shared/SettingsToast';
-import type { ExtensionHostItem, ExtensionUiItem } from '../../types/extension-types';
-import { moveConversationExtension } from '../conversation/conversation-extension-order';
+import { ArrowDown, ArrowUp, ListOrdered, Plus, X } from 'lucide-react';
+import { Accordion } from '../../shared/ui/Accordion';
+import { DetailDialog } from '../../shared/ui/DetailDialog';
+import { SettingsEmptyState } from '../../shared/settings/SettingsEmptyState';
+import { ExtensionEmptyVisual } from '../../shared/settings/SettingsEmptyVisuals';
+import { errorText } from '../../shared/lib/error-text';
+import { LoadingState } from '../../shared/ui/LoadingState';
+import { useSettingsToast } from '../../shared/settings/SettingsToast';
+import type { ExtensionHostError, ExtensionHostItem, ExtensionUiItem } from '../../types/extension-types';
+import { moveConversationExtension } from '../conversation/actions/conversation-extension-order';
 import { ExtensionStatusIcon } from './ExtensionStatusIcon';
 import { InstalledExtensionCard } from './InstalledExtensionCard';
 import './styles/extension-lists.css';
@@ -59,14 +61,24 @@ function ExtensionDisplayOrder({ items, order, saving, onSave, onRetry }: Extens
   </>;
 }
 
-export function InstalledExtensionsSection({ items, displayOrder, publisherSettings, onOpenDetail }: {
+export function InstalledExtensionsSection({ items, errors = [], displayOrder, publisherSettings, onOpenDetail, onInstall, installDisabled = false, onBrowsePlugins }: {
   items: ExtensionHostItem[];
+  errors?: ExtensionHostError[];
   displayOrder: ExtensionDisplayOrderProps;
   publisherSettings?: ReactNode;
   onOpenDetail: (item: ExtensionHostItem) => void;
+  onInstall?: () => void;
+  installDisabled?: boolean;
+  onBrowsePlugins?: () => void;
 }) {
   const installed = items.filter(item => item.scope !== 'builtin');
   const builtins = items.filter(item => item.scope === 'builtin');
+  const skipped = errors.filter(error => error.code === 'extension-limit');
+  const diagnostics = errors.filter(error => error.code !== 'extension-limit');
+  const installedIds = new Set(installed.map(item => item.id));
+  for (const error of skipped) {
+    if (error.id) installedIds.add(error.id);
+  }
   function collection(entries: ExtensionHostItem[]) {
     return <div className="extension-library-items">
       {entries.map(item => <InstalledExtensionCard key={`${item.scope}:${item.id}`} item={item} onOpenDetail={onOpenDetail} />)}
@@ -75,17 +87,27 @@ export function InstalledExtensionsSection({ items, displayOrder, publisherSetti
   return <>
     <section className="installed-extension-section" aria-label="已安装扩展">
       <header className="extension-library-heading">
-        <h2>已安装扩展 <span>{installed.length}</span></h2>
+        <h2>已安装扩展 <span>{installedIds.size}</span></h2>
         <div className="extension-library-actions">
           {publisherSettings}
           {displayOrder.items.length > 1 && <ExtensionDisplayOrder {...displayOrder} />}
         </div>
       </header>
-      {installed.length ? collection(installed) : <div className="plugin-hub-empty extension-library-empty">
-        <span className="plugin-hub-empty-mark" aria-hidden="true"><Layers3 /></span>
-        <h3>还没有安装扩展</h3>
-        <p>可从本地目录、扩展包或插件市场安装界面与智能体能力模块。</p>
-      </div>}
+      {skipped.length > 0 && <aside className="extension-limit-notice" aria-label="扩展加载上限">
+        <strong>已达到 {skipped[0].limit} 个扩展的加载上限，{skipped.length} 个未加载</strong>
+        <ul>{skipped.map(error => <li key={error.path}>{error.name} <code>{error.id}</code></li>)}</ul>
+      </aside>}
+      {installed.length ? collection(installed) : installedIds.size === 0 && <SettingsEmptyState
+        className="extension-library-empty"
+        heading="h3"
+        title="还没有安装扩展"
+        description="从本地目录、扩展包或插件市场安装界面与能力模块。"
+        visual={<ExtensionEmptyVisual />}
+        actions={(onInstall || onBrowsePlugins) && <>
+          {onInstall && <button type="button" className="settings-save" disabled={installDisabled} onClick={onInstall}><Plus aria-hidden="true" />安装扩展</button>}
+          {onBrowsePlugins && <button type="button" className="settings-outline" onClick={onBrowsePlugins}>浏览插件</button>}
+        </>}
+      />}
     </section>
     {builtins.length > 0 && <Accordion
       className="extension-disclosure-card builtin-extension-section"
@@ -96,5 +118,14 @@ export function InstalledExtensionsSection({ items, displayOrder, publisherSetti
       compact
       defaultOpen={builtins.some(item => !item.enabled)}
     >{collection(builtins)}</Accordion>}
+    {diagnostics.length > 0 && <div className="settings-error-list" role="group" aria-label="扩展诊断">
+      {diagnostics.map(error => {
+        const extension = items.find(item => item.id === error.id || item.source === error.path);
+        return <details key={`${error.path}:${error.message}`}>
+          <summary><strong>{extension?.name || error.id || '扩展'}</strong> <span>{error.message}</span></summary>
+          <code>{error.path}</code>
+        </details>;
+      })}
+    </div>}
   </>;
 }

@@ -111,15 +111,12 @@
 .installed-skill-actions { display: flex; align-items: center; gap: var(--space-1); }
 .installed-skill-actions .settings-text-button { white-space: nowrap; }
 .installed-skills-empty {
-  display: grid;
-  gap: var(--space-1);
-  padding: var(--space-5);
-  border: 1px solid var(--border);
+  border-style: solid;
   border-radius: var(--radius-card);
   background: var(--settings-card-bg);
+  box-shadow: var(--settings-card-shadow);
+  padding: var(--space-4) var(--settings-group-inset);
 }
-.installed-skills-empty p { margin: 0; color: var(--text); font: var(--font-label); }
-.installed-skills-empty span { color: var(--muted); font: var(--font-description); }
 .installed-skill-diagnostics {
   margin-top: var(--settings-heading-gap);
   padding: var(--space-3) var(--space-4);

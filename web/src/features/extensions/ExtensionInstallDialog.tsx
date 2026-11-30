@@ -1,4 +1,4 @@
-import { Accordion } from '../../shared/Accordion';
+import { Accordion } from '../../shared/ui/Accordion';
 import { useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
@@ -15,9 +15,9 @@ import type {
   ExtensionInstallScope,
   ExtensionPermission,
 } from '../../types/extension-types';
-import { InfoHint } from '../../shared/InfoHint';
-import { SettingsDialog } from '../../shared/SettingsDialog';
-import { useSettingsToast } from '../../shared/SettingsToast';
+import { InfoHint } from '../../shared/ui/InfoHint';
+import { SettingsDialog } from '../../shared/settings/SettingsDialog';
+import { useSettingsToast } from '../../shared/settings/SettingsToast';
 import { createExtensionInstallSession, extensionInstallOwnerKey, type InstallSessionState } from './extension-install-session';
 import './styles/extension-install.css';
 
@@ -184,7 +184,7 @@ export function ExtensionInstallDialog({
             onClick={() => setScope('user')}
           >
             <Globe2 />
-            <span><strong>全局扩展</strong><small>所有工作区可用，安装后默认信任</small></span>
+            <span><strong>全局扩展</strong><small>可在所有工作区使用</small></span>
             {scope === 'user' && <Check />}
           </button>
           <button
@@ -422,10 +422,10 @@ export function ExtensionInstallDialog({
         </span>
       </label>}
 
-      {preview.scope === 'project' && <p className="extension-project-trust-note">
-        {preview.alreadyInstalled
-          ? '当前内容与已安装版本完全一致，现有项目信任状态保持不变。'
-          : '安装、升级或回滚到新内容后都会撤销旧信任；回到设置页重新审查并信任后才会加载可执行代码。'}
+      {preview.executable ? <p className="extension-project-trust-note">
+        继续后，Pi Studio 会打开系统确认框，请核对来源并授权此版本运行。
+      </p> : preview.scope === 'project' && <p className="extension-project-trust-note">
+        项目扩展可在设置中审查并信任。
       </p>}
 
       {!committed && <button type="button" className="settings-text-button extension-preview-back" disabled={busy} onClick={back}>

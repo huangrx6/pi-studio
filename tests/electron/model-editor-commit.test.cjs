@@ -30,11 +30,11 @@ function harness(t) {
   // Load the real credential queue/store implementation, without building a
   // provider runtime or contacting a service. Runtime rebuilds are controlled IPC
   // dependencies below; all transaction/credential persistence uses real SQLite.
-  const corePath = path.resolve(__dirname, '../../electron/main/core/studio-models.cjs');
+  const corePath = path.resolve(__dirname, '../../electron/main/domains/models/studio-models.cjs');
   const coreModule = { exports: {} }, coreRequire = Module.createRequire(corePath);
   vm.runInNewContext(fs.readFileSync(corePath, 'utf8') + '\nmodule.exports.testCredentialStore = createCredentialStore;', {
     module: coreModule, exports: coreModule.exports,
-    require(id) { if (id === './studio-db.cjs') return { getStudioDatabase: () => db }; if (id === './model-metadata.cjs') return {}; return coreRequire(id); },
+    require(id) { if (id === '../../core/studio-db.cjs') return { getStudioDatabase: () => db }; if (id === './model-metadata.cjs') return {}; return coreRequire(id); },
   }, { filename: corePath });
   const credentials = coreModule.exports.testCredentialStore(db);
   const fail = stage => { if (control.fail === stage) throw new Error(`${stage}: ${SECRET}`); };
@@ -43,21 +43,21 @@ function harness(t) {
   const window = { isDestroyed: () => false, webContents: {
     isDestroyed: () => false, send: (...args) => { notifications.push(args); },
   } };
-  const ipcPath = path.resolve(__dirname, '../../electron/main/ipc/models.cjs'), ipcRequire = Module.createRequire(ipcPath), ipcModule = { exports: {} };
+  const ipcPath = path.resolve(__dirname, '../../electron/main/domains/models/ipc.cjs'), ipcRequire = Module.createRequire(ipcPath), ipcModule = { exports: {} };
   const dependencies = {
     electron: { ipcMain: { handle: (name, action) => handlers.set(name, action) } },
-    '../core/studio-db.cjs': { getStudioDatabase: () => db },
-    '../core/app-settings.cjs': {}, '../core/context-policy.cjs': {},
-    '../core/studio-models.cjs': {
+    '../../core/studio-db.cjs': { getStudioDatabase: () => db },
+    '../../core/app-settings.cjs': {}, '../harness/context-policy.cjs': {},
+    './studio-models.cjs': {
       getStudioModelsRuntime: async () => ({ credentials }),
       rebuildStudioModels: async () => { control.rebuilds++; fail('rebuild'); },
       withProviderCredentialLock: coreModule.exports.withProviderCredentialLock,
       invalidateProviderCredentials: coreModule.exports.invalidateProviderCredentials,
     },
-    '../services/models.cjs': { availableModels: async () => { fail('models'); return { models: db.listModels().map(row => ({ id: `${row.providerId}/${row.modelId}` })) }; } },
-    '../services/settings.cjs': { settingsSnapshot: async cwd => { fail('settings'); return { cwd, providers: db.listProviders() }; } },
-    '../core/state.cjs': { DEFAULT_CWD: '/synthetic/default', getWindow: () => window },
-    '../core/model-metadata.cjs': {},
+    './models.cjs': { availableModels: async () => { fail('models'); return { models: db.listModels().map(row => ({ id: `${row.providerId}/${row.modelId}` })) }; } },
+    '../../services/settings.cjs': { settingsSnapshot: async cwd => { fail('settings'); return { cwd, providers: db.listProviders() }; } },
+    '../../core/state.cjs': { DEFAULT_CWD: '/synthetic/default', getWindow: () => window },
+    './model-metadata.cjs': {},
   };
   vm.runInNewContext(fs.readFileSync(ipcPath, 'utf8'), {
     module: ipcModule, exports: ipcModule.exports,

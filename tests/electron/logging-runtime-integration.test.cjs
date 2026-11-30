@@ -13,18 +13,18 @@ test.after(() => {
 
 const { installSingleInstanceGuard } = require('../../electron/main/core/single-instance.cjs');
 const { installApplicationShutdown } = require('../../electron/main/core/app-lifecycle.cjs');
-const { installCrashLogging } = require('../../electron/main/core/crash-logging.cjs');
+const { installCrashLogging } = require('../../electron/main/domains/logs/crash-logging.cjs');
 const { DEFAULT_LOGGING_SETTINGS } = require('../../electron/main/core/app-settings.cjs');
-const { createAppLogger } = require('../../electron/main/services/app-logger.cjs');
+const { createAppLogger } = require('../../electron/main/domains/logs/app-logger.cjs');
 const {
   SLOW_CALL_EXCLUDED_CHANNELS,
   classifyIpcChannel,
   installIpcLogging,
   isSlowCallExcluded,
-} = require('../../electron/main/ipc/logging-wrapper.cjs');
+} = require('../../electron/main/domains/logs/ipc-logging-wrapper.cjs');
 const { createDurableReportHandler } = require('../../electron/main/runtime/durable-runtime.cjs');
 const { openDurableStorage } = require('../../electron/main/runtime/durable-storage.cjs');
-const { createDeviceStorageService } = require('../../electron/main/services/device-storage.cjs');
+const { createDeviceStorageService } = require('../../electron/main/domains/storage/device-storage.cjs');
 
 function freshDir(label) {
   const dir = path.join(temporary, `${label}-${Math.random().toString(36).slice(2, 8)}`);
@@ -366,8 +366,8 @@ test('real Pi Durable Harness onReport observer is invisible: throwing logger pr
 });
 
 test('real subprocess uncaughtException preserves non-zero exit & stderr while synchronously flushing crash.uncaught_exception (normal and pre-warmup skeleton)', () => {
-  const loggerPath = path.resolve(__dirname, '../../electron/main/services/app-logger.cjs');
-  const crashPath = path.resolve(__dirname, '../../electron/main/core/crash-logging.cjs');
+  const loggerPath = path.resolve(__dirname, '../../electron/main/domains/logs/app-logger.cjs');
+  const crashPath = path.resolve(__dirname, '../../electron/main/domains/logs/crash-logging.cjs');
   const settingsPath = path.resolve(__dirname, '../../electron/main/core/app-settings.cjs');
 
   // Case A: Normal warmed logger throws a real uncaughtException -> flushes fatal crash & exits non-zero.

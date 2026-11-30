@@ -9,7 +9,7 @@ import { chromium } from 'playwright-core';
 import { mkdir } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 
-const output = new URL('../../.qa/screenshots/updates/', import.meta.url).pathname;
+const output = new URL('../../.qa/screenshots/updates', import.meta.url).pathname;
 await mkdir(output, { recursive: true });
 const browser = await chromium.launch({
   executablePath: process.env.CHROME_BIN || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',

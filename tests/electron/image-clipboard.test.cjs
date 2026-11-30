@@ -5,7 +5,7 @@ const path = require('node:path');
 
 const {
   copyImageToClipboard,
-} = require('../../electron/main/services/image-clipboard.cjs');
+} = require('../../electron/main/domains/conversation/image-clipboard.cjs');
 
 function recordingAdapter({ decode } = {}) {
   const items = [];

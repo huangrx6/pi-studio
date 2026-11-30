@@ -1,4 +1,4 @@
-import { Accordion } from '../../shared/Accordion';
+import { Accordion } from '../../shared/ui/Accordion';
 import type { ReactNode } from 'react';
 import {
   AlertTriangle,
@@ -19,10 +19,10 @@ import {
   extensionStateTone,
   extensionTierLabel,
 } from './extension-presentation';
-import { DetailDialog } from '../../shared/DetailDialog';
-import { PackageIcon } from '../../shared/PackageIcon';
-import { SettingsToast } from '../../shared/SettingsToast';
-import { isPluginOwnedResource } from '../../shared/plugin-ownership.ts';
+import { DetailDialog } from '../../shared/ui/DetailDialog';
+import { PackageIcon } from '../../shared/ui/PackageIcon';
+import { SettingsToast } from '../../shared/settings/SettingsToast';
+import { isPluginOwnedResource } from '../../shared/lib/plugin-ownership.ts';
 import './styles/extension-detail.css';
 
 export type BuiltinExtensionSettingsTab = 'browser' | 'desktop-control';
@@ -108,6 +108,7 @@ export function ExtensionDetailDialog({
   const publisher = installation?.publisher || item.manifest?.publisher || item.manifest?.author;
   const source = installation?.source || item.source || item.manifest?.source;
   const disableBlocked = item.enabled && !item.canDisable;
+  const revokeBlocked = item.trusted && !item.canDisable;
   const pluginOwned = isPluginOwnedResource(item);
   const pluginManaged = pluginOwned && item.managed && !item.userOverride && !item.canRemove;
   const trustStatus = item.trusted ? '已信任' : '未信任';
@@ -231,10 +232,12 @@ export function ExtensionDetailDialog({
           </div>
         </Accordion>}
         <Accordion className="extension-detail-source" summary="来源与权限" badge={`${trustStatus} · ${permissionSummary}`}
-          compact defaultOpen={item.scope === 'project' && !item.trusted}>
+          compact defaultOpen={!item.trusted}>
           <div className="extension-detail-disclosure-body">
             <dl className="extension-detail-code-facts">
               <div><dt>安装来源</dt><dd>{source ? <code>{source}</code> : <span>未注明</span>}</dd></div>
+              {item.trustSource && <div><dt>信任来源</dt><dd>{item.trustSource === 'install' ? '安装时确认' : '设置页手动确认'}
+                {item.trustedAt && ` · ${dateText(item.trustedAt)}`}</dd></div>}
               {pluginOwned && <div><dt>所属插件</dt><dd><code>{item.ownerPluginId}</code>{item.managed && !item.userOverride ? <span className="extension-detail-pill">插件托管</span> : null}</dd></div>}
             </dl>
             <section className="extension-detail-subsection">
@@ -297,11 +300,11 @@ export function ExtensionDetailDialog({
             onClick={() => onDelete(item.id, item.name)}><Trash2 aria-hidden="true" />卸载</button>}
       </div>
       <div className="extension-detail-footer-end">
-        {item.scope === 'project' && <button
+        {(item.scope === 'project' || (item.scope === 'user' && item.manifest.runtime?.durableEntry)) && <button
           type="button"
           className="settings-outline"
-          disabled={busy || (item.enabled && !item.canDisable)}
-          title={item.enabled && !item.canDisable ? item.disableBlockedReason : undefined}
+          disabled={busy || revokeBlocked}
+          title={revokeBlocked ? item.disableBlockedReason : undefined}
           onClick={() => onTrust(item, !item.trusted)}
         >{item.trusted ? <ShieldX aria-hidden="true" /> : <ShieldCheck aria-hidden="true" />}{item.trusted ? '撤销信任' : '信任扩展'}</button>}
         <button type="button" className="settings-outline extension-detail-done" onClick={close}>完成</button>

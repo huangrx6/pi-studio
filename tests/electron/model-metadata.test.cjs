@@ -10,10 +10,10 @@ const {
   mergeDiscoveredModelMetadata,
   resolveOfficialModel,
   storedModelMetadata,
-} = require('../../electron/main/core/model-metadata.cjs');
+} = require('../../electron/main/domains/models/model-metadata.cjs');
 const {
   normalizeDiscoveredModels,
-} = require('../../electron/main/model-discovery.cjs');
+} = require('../../electron/main/domains/models/model-discovery.cjs');
 
 test('official metadata resolves a custom provider by its base URL', async () => {
   const catalog = await loadOfficialCatalog();

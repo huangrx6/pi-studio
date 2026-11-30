@@ -7,7 +7,7 @@ const { createRequire } = require('node:module');
 
 function loadResolver() {
   const calls = [];
-  const filename = path.join(__dirname, '../../electron/main/ipc/files.cjs');
+  const filename = path.join(__dirname, '../../electron/main/domains/workspace/ipc.cjs');
   const loadDependency = createRequire(filename);
   const source = fs.readFileSync(filename, 'utf8');
   const module = { exports: {} };
@@ -26,11 +26,17 @@ function loadResolver() {
           shell: {},
         };
       }
-      if (name === '../core/studio-db.cjs') {
-        return { getStudioDatabase: () => ({ upsertWorkspace: () => {} }) };
+      if (name === '../../core/studio-db.cjs') {
+        return {
+          getStudioDatabase: () => ({
+            upsertWorkspace: () => {},
+            // Only this workspace is open; anything else must be refused as a root.
+            getWorkspace: (cwd) => (cwd === '/workspace' ? { cwd } : undefined),
+          }),
+        };
       }
-      if (name === '../core/state.cjs') return { getWindow: () => undefined };
-      if (name === '../services/workspace.cjs') {
+      if (name === '../../core/state.cjs') return { getWindow: () => undefined, DEFAULT_CWD: '/default-cwd' };
+      if (name === './workspace.cjs') {
         return {
           workspaceFile: (cwd, requested) => {
             calls.push({ source: 'workspace', cwd, requested });
@@ -42,10 +48,10 @@ function loadResolver() {
           readFilePreview: () => ({ kind: 'text', text: '' }),
         };
       }
-      if (name === '../services/file-preview.cjs') {
+      if (name === './file-preview.cjs') {
         return { readFilePreview: () => ({ kind: 'text', text: '' }), readFilePreviewAt: () => ({ kind: 'text', text: '' }) };
       }
-      if (name === '../services/file-target.cjs') {
+      if (name === './file-target.cjs') {
         return {
           resolveUserTarget: (requested, { cwd } = {}) => {
             calls.push({ source: 'external', cwd, requested });
@@ -53,7 +59,7 @@ function loadResolver() {
           },
         };
       }
-      if (name === '../services/attachments.cjs') {
+      if (name === '../conversation/attachments.cjs') {
         return {
           resolveAttachmentFile: (requested) => {
             calls.push({ source: 'attachment', requested });
@@ -61,7 +67,7 @@ function loadResolver() {
           },
         };
       }
-      if (name === '../services/turn-diff.cjs') {
+      if (name === '../conversation/turn-diff.cjs') {
         return {
           resolveTurnDiffAbsoluteFile: ({ sessionId, path: requested }) => {
             calls.push({ source: 'diff', sessionId, requested });
@@ -69,8 +75,8 @@ function loadResolver() {
           },
         };
       }
-      if (name === '../core/external-url.cjs') return { normalizeExternalHttpUrl: (url) => url };
-      if (name === '../services/mac-apps.cjs') return {};
+      if (name === '../../core/external-url.cjs') return { normalizeExternalHttpUrl: (url) => url };
+      if (name === './mac-apps.cjs') return {};
       return loadDependency(name);
     },
   }, { filename });
@@ -104,6 +110,14 @@ test('file operations route workspace, attachment, turn-diff, and external paths
     () => resolveFileRequest({ path: '/tmp/file', source: 'guess' }),
     /文件来源无效/,
   );
+  // An unopened root would turn the same channel into a general file reader.
+  for (const cwd of ['/', '/tmp', '', undefined, 'relative/path']) {
+    assert.throws(
+      () => resolveFileRequest({ cwd, path: 'etc/hosts' }),
+      /请选择已打开的工作区/,
+      `expected workspace source to reject cwd ${String(cwd)}`,
+    );
+  }
   assert.deepEqual(calls, [
     { source: 'workspace', cwd: '/workspace', requested: 'src/app.ts' },
     { source: 'attachment', requested: '/app/attachments/a.txt' },

@@ -5,10 +5,10 @@ const os = require('node:os');
 const path = require('node:path');
 const { promisify } = require('node:util');
 const test = require('node:test');
-const { guardPlist, startGuard } = require('../../electron/main/capabilities/keep-awake/mac-lid.cjs');
+const { guardPlist, startGuard } = require('../../electron/main/domains/keep-awake/mac-lid.cjs');
 
 const mac = { skip: process.platform !== 'darwin', timeout: 8000 };
-const worker = path.resolve(__dirname, '../../electron/main/capabilities/keep-awake/lid-guard.pl');
+const worker = path.resolve(__dirname, '../../electron/main/domains/keep-awake/lid-guard.pl');
 const run = promisify(execFile);
 
 test('the launchd recovery job survives crashes and its embedded worker compiles', mac, () => {

@@ -2,6 +2,7 @@
 
 Run: python3 scripts/icons/build-icon.py
 Requires Pillow, CairoSVG and its native Cairo library.
+macOS release builds compile the generated AppIcon.icon using Xcode 26 or later.
 """
 
 from shutil import copyfile

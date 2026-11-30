@@ -14,17 +14,17 @@ import {
   X,
   Trash2,
 } from 'lucide-react';
-import { Accordion } from '../../shared/Accordion';
-import { ActionMenu } from '../../shared/ActionMenu';
-import { useActionConfirmation } from '../../shared/ConfirmDialog';
-import { DetailDialog } from '../../shared/DetailDialog';
-import { InfoHint } from '../../shared/InfoHint';
-import { LoadingIndicator } from '../../shared/LoadingState';
-import { SettingsDialog } from '../../shared/SettingsDialog';
-import { useSettingsDraftGuard } from '../../shared/SettingsDraftGuard';
-import { useSettingsToast } from '../../shared/SettingsToast';
-import type { ModalDismiss } from '../../shared/useModalDialog';
-import { isComposingKey } from '../../shared/keyboard-navigation';
+import { Accordion } from '../../shared/ui/Accordion';
+import { ActionMenu } from '../../shared/ui/ActionMenu';
+import { useActionConfirmation } from '../../shared/ui/ConfirmDialog';
+import { DetailDialog } from '../../shared/ui/DetailDialog';
+import { InfoHint } from '../../shared/ui/InfoHint';
+import { LoadingIndicator } from '../../shared/ui/LoadingState';
+import { SettingsDialog } from '../../shared/settings/SettingsDialog';
+import { useSettingsDraftGuard } from '../../shared/settings/SettingsDraftGuard';
+import { useSettingsToast } from '../../shared/settings/SettingsToast';
+import type { ModalDismiss } from '../../shared/ui/useModalDialog';
+import { isComposingKey } from '../../shared/lib/keyboard-navigation';
 import type {
   AgentToolCatalog,
   AgentToolCommand,

@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
 
-const { trimSnapshot } = require('../../electron/main/services/browser/snapshot.cjs');
+const { trimSnapshot } = require('../../electron/main/domains/browser/service/snapshot.cjs');
 
 test('trimSnapshot keeps small payloads intact', () => {
   const snapshot = trimSnapshot({
@@ -33,7 +33,7 @@ test('trimSnapshot compacts oversized trees', () => {
   assert.ok(snapshot.warnings.some((item) => /truncat|compact/i.test(item)));
 });
 
-const { buildSnapshotScript, formatSnapshotOutline } = require('../../electron/main/services/browser/snapshot.cjs');
+const { buildSnapshotScript, formatSnapshotOutline } = require('../../electron/main/domains/browser/service/snapshot.cjs');
 
 test('buildSnapshotScript compiles valid JS across all modes and options', () => {
   const domLite = buildSnapshotScript({ mode: 'dom_lite', maxNodes: 50 });

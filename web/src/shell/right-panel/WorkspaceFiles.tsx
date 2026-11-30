@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { CaseSensitive, ChevronDown, ChevronRight, FileSearch, ListFilter, Regex, Search, TextSearch, WholeWord, X } from 'lucide-react';
-import { DetailDialog } from '../../shared/DetailDialog';
-import { FileKindIcon } from '../../shared/FileKindIcon';
-import { PanelViewSwitcher } from '../../shared/PanelViewSwitcher';
-import { errorText } from '../../shared/error-text';
+import { DetailDialog } from '../../shared/ui/DetailDialog';
+import { FileKindIcon } from '../../shared/files/FileKindIcon';
+import { PanelViewSwitcher } from '../../shared/ui/PanelViewSwitcher';
+import { errorText } from '../../shared/lib/error-text';
 import type { FileContentMatches, FileContentResults, FileSearchOptions } from '../../types/workspace';
-import { isComposingKey, menuFocusIndex } from '../../shared/keyboard-navigation';
-import type { FileTab, FileTreeState, SessionLayout } from '../session-layout';
+import { isComposingKey, menuFocusIndex } from '../../shared/lib/keyboard-navigation';
+import type { FileTab, FileTreeState, SessionLayout } from '../session/session-layout';
 import { WorkspaceFileTree } from './WorkspaceFileTree';
 import './styles/workspace-files.css';
 
@@ -121,7 +121,7 @@ export function ComparisonFileDialog({ source, layout, onChoose, onClose }: {
 }
 
 export function WorkspaceFiles({ cwd, selected, open, state, update, actions }: {
-  actions: (path: string) => import('../../shared/ActionMenu').MenuAction[];
+  actions: (path: string) => import('../../shared/ui/ActionMenu').MenuAction[];
   cwd: string; selected?: string; open: Open; state?: FileTreeState; update: (patch: Partial<FileTreeState>) => void;
 }) {
   const { mode = 'name', query = '', expanded = defaultExpanded, options = defaultOptions } = state ?? {};

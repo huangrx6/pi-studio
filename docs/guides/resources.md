@@ -301,7 +301,9 @@ MCP 文本结果超过 20 KiB 时会保留首尾，并把完整输出写到临�
 | `user` | `<Studio userData>/extensions/<id>/<version>` | 信任 | 所有工作区 |
 | `project` | `<workspace>/.pi-studio/extensions/<id>/<version>` | 不信任 | 当前精确工作区 |
 
-受管安装的活动版本指针、回滚状态和逐文件摘要放在 `<userData>/data/extension-state`；跨版本运行数据放在 `<userData>/data/extension-data`；quarantine 位于 `<userData>/cache/quarantine/extensions`。直接放在扩展目录中的非受管扩展使用自身目录下的 `.data`。
+受管安装的活动版本指针、回滚状态和逐文件摘要放在 `<userData>/data/extension-state`，quarantine 位于 `<userData>/cache/quarantine/extensions`。
+
+受管与非托管扩展均通过 `activate(context)` 的 `dataDirectory` 访问运行数据。Studio 按安装范围和扩展 ID 将数据保存在 `<userData>/data/extension-data` 下，各项目独立。同步已安装扩展时，Studio 会自动迁移旧代码目录里的 `.data`。如果目标已有内容不同的同名文件，会保留两份并提示冲突。卸载默认保留数据，在原范围重新安装相同 ID 的扩展即可继续使用。要清空数据，勾选「同时永久删除扩展数据」并确认卸载。
 
 用户扩展和项目扩展可以使用相同 manifest ID，因为它们拥有不同的稳定 ID：
 
@@ -327,9 +329,9 @@ core → system → optional → user → project
 ### 10.3 信任与安全
 
 - builtin 默认启用并信任，`core` 不能停用。
-- 用户扩展安装后默认信任。
-- 项目扩展默认不信任，声明式 UI 扩展也不例外。设置页必须展示来源、版本、真实路径、权限和贡献，再由用户信任。
-- 项目扩展的信任绑定完整内容指纹。升级、回滚或直接修改代码、入口、依赖和链接后，如果内容变化，旧信任会被撤销。
+- 安装带有 Node.js 入口的扩展时，主窗口会弹出原生确认框，显示扩展 ID、版本、来源、范围和内容摘要。目录导入和插件附带的扩展也使用此确认。官方可执行扩展更新等待手动确认。
+- 手动放入扩展目录的可执行扩展、旧版本中缺少主进程授权记录的可执行扩展，均需在设置中确认后才会加载。纯声明式用户扩展可直接使用，纯声明式项目扩展需手动信任。
+- 主进程将授权方式、时间、安装位置和内容指纹保存在 Studio SQLite 中。「来源与权限」显示本次授权来自安装确认或设置页。授权按项目隔离，内容发生变化后需要重新确认。
 - 有活动依赖者的扩展不能被停用、撤销信任或卸载；应先处理依赖链。
 - UI 扩展只提交清洗后的 JSON-safe DTO，renderer 不执行扩展 HTML、CSS、JavaScript、React 或任意 IPC。
 - Agent 扩展在 Electron 主进程执行受信任 Node 代码。manifest 权限用于契约校验、来源展示和同意流程，不是 OS 沙箱；`network` 标记也不能阻止网络访问。
@@ -381,9 +383,11 @@ studio.subagents.projects[精确 cwd]
 
 - **模型与思考强度**可分别继承。角色也可以指定模型、直接跟随父智能体，或单独设置思考强度及其上限。
 - **工具权限**可以继承共用默认值，也可以直接跟随父智能体、选用文件预设，或自选工具。只读文件允许读取、列目录和搜索，读写文件额外允许新建和编辑。两种文件预设都关闭终端和 MCP。自选模式可以逐项勾选本地工具，MCP 另按所选服务提供。工具范围始终与父智能体当前可用的工具取交集。自选留空表示关闭所有本地工具。
-- **后台与调度**可以覆盖运行模式、后台开关、联系主智能体、最大并发、最多创建数和等待时间。自定义并发与创建数按同一主会话内该角色的实例计数。
-- **工作树**可以覆盖隔离模式、存放位置和保留数量。保留上限按整个仓库计数。
-- **运行预算**可以覆盖 token、参考成本和超限处理。自定义预算按同一主会话内该角色的用量累计，填 0 表示该项不限。
+- **后台与调度**支持用一次 `subagent` 调用提交整批后台任务（`action: "spawn"`，`tasks: [{name, task}, …]`）。会话检视列出运行和排队的任务。每个主会话默认最多同时运行 4 项。有空位时，按提交顺序启动符合角色并发限制的任务。排队期间可以按名称停止任务。单独提交的后台任务沿用同一队列。最多创建数包含已排队的子会话，角色的创建额度单独计数。
+- **本机请求并发**仅在用户设置中配置，所有父会话的前后台子智能体共同使用，默认最多 4 个在途模型请求。
+- **任务与监督时限**分别从任务登记和问题提出时开始，默认 30 分钟和 10 分钟。停止父会话会取消其排队项、待答问题和正在执行的子任务。
+- **工作树**可以覆盖隔离模式、存放位置和每个仓库的保留数量。整机最多保留 32 个，达到上限时需处理已有工作树。
+- **运行预算**按父会话汇总所有子会话，同时检查角色显式设置的额度。新安装默认启用 100,000 tokens 和 1 美元的停止阈值。每项填 0 关闭本层的对应限制，已有安装保留原设置。检视中会显示在途预留和未确认估算。[预算与治理](../architecture/subagent-governance.md)
 
 创建任务时解析完整配置。已有后台角色收到下一条消息或监督回复时，重新解析模型、思考强度、工具、MCP、技能和 Harness，并沿用已有会话和工作目录。子智能体的每次工具调用仍遵循自身与父会话的权限策略。
 
@@ -410,7 +414,7 @@ studio.subagents.projects[精确 cwd]
 ├── extensions/               # Studio 用户级扩展代码
 ├── downloads/                # 浏览器下载（按需创建）
 ├── data/                     # 应用托管数据（attachments、background-media、worktrees、plugin-data、extension-data、extension-state）
-└── cache/                    # 可安全清空的缓存与临时隔离区（model-catalogs、quarantine）
+└── cache/                    # 清理缓存时清空 model-catalogs，保留 quarantine 中的隔离文件
 
 <home>/.agents/skills/        # 跨客户端通用用户 Skill
 
@@ -433,7 +437,7 @@ studio.subagents.projects[精确 cwd]
 | 指令 | 明确显示全局路径与项目加载链，后加载规则透明 | 项目文件会自动进入提示；不存在自动信任批准 |
 | Skill | 项目完整目录指纹、工作区内 realpath、用户显式信任 | Markdown 仍可影响模型行为；指纹只检测变化，不做签名审计 |
 | MCP | Secret envelope 加密、最小环境继承、HTTPS / loopback 规则 | server 是外部进程或服务，不是沙箱 |
-| Agent 扩展 | 默认信任策略、项目指纹、manifest / 入口 / 链接 containment | 受信任 Node 代码拥有主进程能力 |
+| Agent 扩展 | 主进程原生授权、按安装位置与内容指纹保存的信任记录、入口路径检查 | 受信任 Node 代码拥有主进程能力 |
 | UI 扩展 | JSON-safe DTO、递归清洗、固定组件与 token | 不能直接访问文件、数据库、凭据或任意 IPC |
 | 权限 | 多 scope 显式规则、硬保护、逐工具复核 | Bash 静态分析覆盖有限，不是 OS 沙箱 |
 | 凭据 | Electron `safeStorage`、主进程 capability、renderer 脱敏 | 获得 capability 的受信任扩展仍可按授权读取对应 provider |

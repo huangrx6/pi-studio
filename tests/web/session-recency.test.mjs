@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createRecencyClock, nextRelativeTimeTick, relativeTime } from '../../web/src/shell/session-recency.ts';
+import { createRecencyClock, nextRelativeTimeTick, relativeTime } from '../../web/src/shell/session/session-recency.ts';
 
 test('relative labels preserve second, minute, hour and day boundaries', () => {
   for (const [elapsed, expected] of [

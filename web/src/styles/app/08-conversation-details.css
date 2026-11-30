@@ -107,19 +107,19 @@ Markdown 在这里被重新调大行高，标题改用衬线展示字体。 */
 
 /* Open execution canvas: dot grid, vertical thread, colored nodes, soft log rows. */
 
-/* 会话缩略导航：每一次提问一枚刻度，左缘与标题栏、标签栏共用同一条竖线。
-   刻度全量渲染，超过最大高度时在轨道内滚动（隐藏滚动条，上下渐隐）。 */
+/* 会话缩略导航：每一次提问一枚极简圆点，紧贴主区域左缘。
+   超过最大高度时在轨道内滚动（隐藏滚动条，上下渐隐）。 */
 .conversation-outline {
-  --outline-width: 44px;
-  /* The centered reading column and the scroll gutter determine the room on its left. */
+  --outline-width: 22px;
   --outline-gutter: max(var(--session-gutter), calc((100cqw - var(--content) - var(--dsh-scrollbar-width)) / 2));
   position: absolute;
   z-index: 9;
   inset-block: 0;
-  left: clamp(0px, calc(var(--outline-gutter) - var(--outline-width)), var(--space-4));
+  left: 4px;
   display: flex;
   width: min(var(--outline-width), var(--outline-gutter));
   align-items: center;
+  justify-content: center;
   pointer-events: none;
 }
 .outline-track {
@@ -128,42 +128,50 @@ Markdown 在这里被重新调大行高，标题改用衬线展示字体。 */
   width: 100%;
   max-height: min(100%, 56vh, 520px);
   flex-direction: column;
-  align-items: flex-start;
-  padding: 4px 0;
+  align-items: center;
+  padding: 6px 0;
   overflow-y: auto;
   overscroll-behavior: contain;
   pointer-events: auto;
   scrollbar-width: none;
-  mask-image: linear-gradient(180deg, transparent 0, var(--mask-opaque) 18px, var(--mask-opaque) calc(100% - 18px), transparent 100%);
+  mask-image: linear-gradient(180deg, transparent 0, var(--mask-opaque) 14px, var(--mask-opaque) calc(100% - 14px), transparent 100%);
 }
 .outline-track::-webkit-scrollbar { display: none; }
 .outline-track.is-virtualized { overflow-anchor: none; }
 .outline-spacer { flex: none; width: 100%; pointer-events: none; }
 .outline-track.is-virtualized .outline-item,
 .outline-track.is-virtualized .outline-tick {
-  min-height: 10px;
-  height: 10px;
+  min-height: 14px;
+  height: 14px;
 }
-.outline-item { position: relative; z-index: 1; display: flex; width: 100%; min-height: 10px; flex: none; align-items: center; }
+.outline-item { position: relative; z-index: 1; display: flex; width: 100%; min-height: 14px; height: 14px; flex: none; align-items: center; justify-content: center; }
 .outline-item.is-hovered { z-index: 4; }
 .outline-tick {
   display: flex;
   width: 100%;
-  height: 10px;
-  min-height: 10px;
+  height: 14px;
+  min-height: 14px;
   align-items: center;
-  padding: 0 0 0 var(--space-1);
-  border-radius: var(--radius-control);
+  justify-content: center;
+  padding: 0;
+  border-radius: var(--radius-round);
   cursor: pointer;
 }
 .outline-tick:focus-visible { outline: 1px solid var(--focus-color); outline-offset: -2px; }
-.outline-line { flex: none; width: min(11px, 50%); height: 2px; border-radius: var(--radius-tag); background: var(--border); transition: width 140ms ease, background 140ms ease; }
-.outline-tick:hover .outline-line { width: min(16px, 75%); background: var(--accent); }
-.outline-tick.is-active .outline-line { width: min(21px, 100%); background: var(--accent); }
+.outline-line {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: var(--radius-round);
+  background: var(--border-strong);
+  transition: background 140ms ease;
+}
+.outline-tick:hover .outline-line { background: var(--text-2); }
+.outline-tick.is-active .outline-line { background: var(--accent); }
 .outline-preview {
   position: absolute;
   z-index: 40;
-  left: 100%;
+  left: calc(100% + 6px);
   transform: translateY(-50%);
   pointer-events: auto;
   width: min(340px, calc(100cqw - var(--outline-width) - var(--space-6)));
@@ -179,17 +187,17 @@ Markdown 在这里被重新调大行高，标题改用衬线展示字体。 */
 .outline-preview:hover { border-color: var(--border-hover); }
 .outline-preview:focus-visible { outline: 1px solid var(--focus-color); outline-offset: 2px; }
 .outline-preview-role { display: flex; align-items: center; gap: 6px; color: var(--faint); font-size: var(--text-caption); letter-spacing: 0; }
-.outline-preview-role::before { content: ''; width: 5px; height: 5px; border-radius: 50%; background: var(--accent); }
+.outline-preview-role::before { content: ''; width: 5px; height: 5px; border-radius: var(--radius-round); background: var(--accent); }
 .outline-preview-role > span { margin-left: auto; color: var(--faint); font-variant-numeric: tabular-nums; }
 .outline-preview-text { display: -webkit-box; margin-top: 7px; overflow: hidden; color: var(--muted); font-size: var(--text-description); line-height: var(--leading-relaxed); -webkit-line-clamp: 4; -webkit-box-orient: vertical; }
 @media (max-height: 560px) {
-  .outline-item, .outline-tick { min-height: 8px; height: 8px; }
+  .outline-item, .outline-tick { min-height: 12px; height: 12px; }
   .outline-preview { padding-block: 10px; }
   /* Virtualized tracks keep a stable row height so scroll math stays exact. */
   .outline-track.is-virtualized .outline-item,
   .outline-track.is-virtualized .outline-tick {
-    min-height: 10px;
-    height: 10px;
+    min-height: 14px;
+    height: 14px;
   }
 }
 

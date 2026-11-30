@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { readDocumentFile } from '../../web/src/shell/session-file.ts';
+import { readDocumentFile } from '../../web/src/shell/session/session-file.ts';
 import {
   emptySessionLayout,
   restoreSessionLayout,
   workspaceFileTab,
   showContentTab, presentConversation, removeContentTab, removeContentTabs, worktreeLayoutOwner,
-} from '../../web/src/shell/session-layout.ts';
-import { tabCloseActions } from '../../web/src/shared/tab-close-actions.ts';
+} from '../../web/src/shell/session/session-layout.ts';
+import { tabCloseActions } from '../../web/src/shared/lib/tab-close-actions.ts';
 
 function file(id, overrides = {}) {
   return { id, kind: 'file', title: id, path: id, cwd: '/A', source: 'workspace', ...overrides };
@@ -106,7 +106,7 @@ test('when a file is absent from the selected turn, ask the authorized absolute-
 });
 
 test('split editors retain independent tabs, previews and selections through a layout round trip', async () => {
-  const { showFileInGroup, removeRightTab, workspaceFileTab } = await import('../../web/src/shell/session-layout.ts');
+  const { showFileInGroup, removeRightTab, workspaceFileTab } = await import('../../web/src/shell/session/session-layout.ts');
   const a = workspaceFileTab('/project','a.ts'), b = workspaceFileTab('/project','b.ts');
   let layout = showFileInGroup(emptySessionLayout(), a, 'left');
   layout = showFileInGroup(layout, b, 'left');

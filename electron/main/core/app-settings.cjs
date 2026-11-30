@@ -12,7 +12,7 @@ const { normalizeWindowBounds } = require('./window-bounds.cjs');
 const {
   DEFAULT_AUTO_COMPACT_PERCENT,
   normalizeAutoCompactPercent,
-} = require('./context-policy.cjs');
+} = require('../domains/harness/context-policy.cjs');
 const {
   globalInstructionFile,
   globalInstructionStatus,
@@ -22,12 +22,12 @@ const {
   normalizePolicy: normalizePermissionPolicy,
   normalizePolicyStore: normalizePermissionStore,
   presetDefault: permissionPresetDefault,
-} = require('./permission-policy.cjs');
+} = require('../domains/permissions/permission-policy.cjs');
 const {
   THINKING_LEVELS: SUBAGENT_THINKING_LEVELS,
   normalizeConfig: normalizeSubagentConfig,
-} = require('./subagent-config.cjs');
-const { deleteWorkspaceToolProfile } = require('./tool-profiles.cjs');
+} = require('../domains/subagents/subagent-config.cjs');
+const { deleteWorkspaceToolProfile } = require('../domains/tools/tool-profiles.cjs');
 
 const KEYS = Object.freeze({
   theme: 'studio.app.theme',
@@ -43,12 +43,13 @@ const KEYS = Object.freeze({
   runtimePolicy: 'studio.runtime.policy',
   extensionRegistryUrl: 'studio.extensions.registryUrl',
   conversationExtensionUi: 'studio.extensions.conversationUi',
+  conversationTitle: 'studio.conversation.title',
   logging: 'studio.app.logging',
 });
 
 const THEMES = new Set(['light', 'dark', 'system']);
 const DEFAULT_PALETTE = 'ocean';
-const PALETTES = new Set([DEFAULT_PALETTE, 'amber', 'berry']);
+const PALETTES = new Set([DEFAULT_PALETTE, 'teal', 'jade', 'gold', 'amber', 'rose', 'berry', 'slate']);
 const RADIUS_STYLES = new Set(['square', 'compact', 'standard', 'soft']);
 const RADIUS_PRESETS = Object.freeze({
   square: Object.freeze({ tag: 0, control: 0, card: 0, panel: 0, round: 0 }),
@@ -177,11 +178,20 @@ const MAX_EXTENSION_ORDER = 256;
 const EXTENSION_ORDER_ID = /^(?:builtin|user|project):[a-z0-9][a-z0-9._-]{1,63}$/;
 const RESERVED_OBJECT_KEYS = new Set(['__proto__', 'prototype', 'constructor']);
 const SUBAGENT_MODEL_REF = /^[A-Za-z0-9][A-Za-z0-9._-]*\/.+$/;
+const CONVERSATION_TITLE_MODEL_REF = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}\/\S{1,155}$/;
+const MAX_CONVERSATION_TITLE_PROMPT = 2_000;
+const DEFAULT_CONVERSATION_TITLE_SETTINGS = Object.freeze({
+  enabled: true,
+  modelRef: '',
+  customPrompt: '',
+});
 const SUBAGENT_TOOL_NAME = /^[A-Za-z0-9_.:-]{1,120}$/;
 const SUBAGENT_INTEGER_BOUNDS = Object.freeze({
   maxConcurrent: [1, 16],
   maxSpawns: [1, 100],
   waitTimeoutMs: [1_000, 600_000],
+  taskTimeoutMs: [1_000, 86_400_000],
+  supervisorTimeoutMs: [1_000, 86_400_000],
   worktreeLimit: [1, 50],
   budgetTokens: [0, 100_000_000],
 });
@@ -438,6 +448,40 @@ function saveConversationExtensionUiPreferences(input) {
   const normalized = normalizeConversationExtensionUiPreferences(input);
   getStudioDatabase().setSetting(KEYS.conversationExtensionUi, normalized);
   return normalized;
+}
+
+function normalizeConversationTitleModelRef(value) {
+  if (typeof value !== 'string') return '';
+  const trimmed = value.trim();
+  return CONVERSATION_TITLE_MODEL_REF.test(trimmed) ? trimmed : '';
+}
+
+function normalizeConversationTitleSettings(value, fallback = DEFAULT_CONVERSATION_TITLE_SETTINGS) {
+  const source = value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+  const enabled = typeof source.enabled === 'boolean' ? source.enabled : fallback.enabled;
+  const modelRef = typeof source.modelRef === 'string'
+    ? normalizeConversationTitleModelRef(source.modelRef)
+    : fallback.modelRef;
+  const customPrompt = typeof source.customPrompt === 'string'
+    ? source.customPrompt.trim().slice(0, MAX_CONVERSATION_TITLE_PROMPT)
+    : fallback.customPrompt;
+  return { enabled, modelRef, customPrompt };
+}
+
+function getConversationTitleSettings() {
+  return readSettingWithRecovery(
+    KEYS.conversationTitle,
+    DEFAULT_CONVERSATION_TITLE_SETTINGS,
+    normalizeConversationTitleSettings,
+  );
+}
+
+function saveConversationTitleSettings(input = {}) {
+  const current = getConversationTitleSettings();
+  const patch = input && typeof input === 'object' && !Array.isArray(input) ? input : {};
+  const next = normalizeConversationTitleSettings(patch, current);
+  getStudioDatabase().setSetting(KEYS.conversationTitle, next);
+  return next;
 }
 
 function defaultHarnessStore() {
@@ -727,6 +771,13 @@ function isBuiltinPermissionProfileId(id) {
     || id === DEFAULT_PERMISSION_PROFILE_IDS.full;
 }
 
+/** 内置方案与自己代表的模式绑定；读路径会「自愈」漂移，因此写入必须直接拒绝。 */
+const BUILTIN_PROFILE_PRESETS = Object.freeze({
+  [DEFAULT_PERMISSION_PROFILE_IDS.smart]: 'smart',
+  [DEFAULT_PERMISSION_PROFILE_IDS.ask]: 'ask',
+  [DEFAULT_PERMISSION_PROFILE_IDS.full]: 'full',
+});
+
 function normalizePermissionProfile(value, fallback, { strict = false } = {}) {
   const source = value && typeof value === 'object' && !Array.isArray(value) ? value : {};
   const base = fallback || builtinPermissionProfiles()[DEFAULT_PERMISSION_PROFILE_IDS.smart];
@@ -945,6 +996,10 @@ function savePermissionProfile(input = {}) {
     };
     assertSafePermissionPolicy(source.policy);
     const next = normalizePermissionProfile({ ...fallback, ...source, id }, fallback, { strict: true });
+    if (isBuiltinPermissionProfileId(id) && next.policy.preset !== BUILTIN_PROFILE_PRESETS[id]) {
+      // 读路径会把内置方案重置回它代表的模式，静默写库只会让用户的修改凭空消失。
+      throw new Error('内置权限方案的模式固定，请另存为自定义方案，或在顶部快速切换模式');
+    }
     if (!isBuiltinPermissionProfileId(id)) next.builtin = false;
     store.profiles[id] = next;
     db.setSetting(KEYS.permissionProfiles, store);
@@ -1822,6 +1877,7 @@ function setExtensionRegistryUrl(value) {
 
 module.exports = {
   canonicalPermissionSessionId,
+  DEFAULT_CONVERSATION_TITLE_SETTINGS,
   DEFAULT_HARNESS_PROFILE,
   DEFAULT_HARNESS_SECTIONS,
   DEFAULT_LOGGING_SETTINGS,
@@ -1848,14 +1904,15 @@ module.exports = {
   getHarnessProfile,
   getHarnessSettings,
   getHarnessStore,
-  getLoggingSettings,
   getPermissionProfileById,
   getPermissionProfilesSnapshot,
   getPermissionProfilesStore,
   getTemporaryHarnessProfile,
   getTemporaryPermissionPolicy,
   getConversationExtensionUiPreferences,
+  getConversationTitleSettings,
   getExtensionRegistryUrl,
+  getLoggingSettings,
   getMenuBarEnabled,
   getPalette,
   getWindowBounds,
@@ -1866,6 +1923,7 @@ module.exports = {
   getRuntimePolicy,
   getSubagentConfig,
   getTheme,
+  normalizeConversationTitleSettings,
   normalizeHarnessProfile,
   normalizeHarnessSections,
   normalizeHarnessStore,
@@ -1882,6 +1940,7 @@ module.exports = {
   savePermissionProfile,
   saveRuntimePolicy,
   saveConversationExtensionUiPreferences,
+  saveConversationTitleSettings,
   selectHarnessProfile,
   selectPermissionProfile,
   setPermissionMode,

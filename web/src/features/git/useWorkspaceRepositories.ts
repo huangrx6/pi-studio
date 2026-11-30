@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
-import { errorText } from '../../shared/error-text';
+import { errorText } from '../../shared/lib/error-text';
 import type { GitRepository } from '../../types/git-types';
 
 export function useWorkspaceRepositories(cwd = '') {

@@ -17,8 +17,8 @@ Module._load = function (request, parent, isMain) {
   return originalLoad.call(this, request, parent, isMain);
 };
 const { getStudioDatabase, closeStudioDatabase } = require('../../electron/main/core/studio-db.cjs');
-const skills = require('../../electron/main/capabilities/skills/index.cjs');
-const cleanup = require('../../electron/main/capabilities/skills/cleanup.cjs');
+const skills = require('../../electron/main/domains/skills/index.cjs');
+const cleanup = require('../../electron/main/domains/skills/cleanup.cjs');
 const workspace = path.join(temporary, 'project'); fs.mkdirSync(workspace, { recursive: true });
 test.after(() => {
   closeStudioDatabase(); Module._load = originalLoad;
@@ -45,8 +45,8 @@ function ipcHarness() {
     '../core/state.cjs': { DEFAULT_CWD: workspace }, '../core/studio-db.cjs': { getStudioDatabase },
     '../runtime/durable-runtime.cjs': { refreshExtensionRuntime: async () => { failure('runtime'); } },
     '../services/settings.cjs': { settingsSnapshot: async cwd => { failure('snapshot'); return { cwd, skills: skills.discoverSkills(cwd).skills }; } },
-    '../services/extension-install-recovery.cjs': { createExtensionInstallRecovery: () => ({}) },
-    '../capabilities/skills/index.cjs': { ...skills, ...Object.fromEntries(['importSkill', 'removeSkill', 'setSkillTrusted', 'installPreparedSkill'].map(name => [name, (...args) => { calls.push({ name, args }); return skills[name](...args); }])) },
+    '../domains/extensions/extension-install-recovery.cjs': { createExtensionInstallRecovery: () => ({}) },
+    '../domains/skills/index.cjs': { ...skills, ...Object.fromEntries(['importSkill', 'removeSkill', 'setSkillTrusted', 'installPreparedSkill'].map(name => [name, (...args) => { calls.push({ name, args }); return skills[name](...args); }])) },
   };
   vm.runInNewContext(source, { module, exports: module.exports, require: id => dependencies[id] || (id.startsWith('node:') ? require(id) : {}) });
   module.exports.registerSettingsIpc();

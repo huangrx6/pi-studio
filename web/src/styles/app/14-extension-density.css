@@ -95,7 +95,7 @@
 .extension-tabs { min-width: 0; }
 .extension-tab-list { display: flex; gap: 2px; overflow-x: auto; padding: 2px; border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--surface-soft); scrollbar-width: none; }
 .extension-tab-list::-webkit-scrollbar { display: none; }
-.extension-tab-list button { min-height: 28px; flex: none; padding: 0 10px; border-radius: calc(var(--radius-control) - 2px); color: var(--faint); font-size: var(--text-label); font-weight: var(--weight-semibold); white-space: nowrap; transition: color var(--transition), background var(--transition); }
+.extension-tab-list button { min-height: 28px; flex: none; padding: 0 10px; border-radius: var(--radius-inner); color: var(--faint); font-size: var(--text-label); font-weight: var(--weight-semibold); white-space: nowrap; transition: color var(--transition), background var(--transition); }
 .extension-tab-list button:hover { color: var(--text); }
 .extension-tab-list button.is-active { background: var(--surface); color: var(--text); box-shadow: 0 0 0 1px var(--border); }
 .extension-tab-panel { padding-top: var(--space-2); }

@@ -19,12 +19,12 @@ const {
   isBlockedApp,
   normalizePreferences,
   matchesEntry,
-} = require('../../electron/main/services/desktop-control/policy.cjs');
+} = require('../../electron/main/domains/desktop-control/service/policy.cjs');
 const {
   getDesktopPermissionStatus,
   assertDesktopPermissions,
-} = require('../../electron/main/services/desktop-control/permissions.cjs');
-const { createDesktopControlService } = require('../../electron/main/services/desktop-control/index.cjs');
+} = require('../../electron/main/domains/desktop-control/service/permissions.cjs');
+const { createDesktopControlService } = require('../../electron/main/domains/desktop-control/service/index.cjs');
 
 test.after(() => {
   closeStudioDatabase();
@@ -617,7 +617,7 @@ test('click requires window ownership and stays inside window bounds', async () 
 });
 
 test('desktop_type validates text and never logs body', async () => {
-  const { normalizeTypeText, DEFAULT_MAX_TYPE_CHARS } = require('../../electron/main/services/desktop-control/act.cjs');
+  const { normalizeTypeText, DEFAULT_MAX_TYPE_CHARS } = require('../../electron/main/domains/desktop-control/service/act.cjs');
 
   assert.equal(normalizeTypeText('hello'), 'hello');
   assert.throws(
@@ -732,7 +732,7 @@ test('desktop_scroll validates delta and stays inside window', async () => {
   const {
     normalizeScrollDelta,
     MAX_SCROLL_AMOUNT,
-  } = require('../../electron/main/services/desktop-control/act.cjs');
+  } = require('../../electron/main/domains/desktop-control/service/act.cjs');
 
   assert.deepEqual(normalizeScrollDelta({ direction: 'down' }), {
     dx: 0,
@@ -844,7 +844,7 @@ test('desktop_drag requires in-window endpoints and records metadata only', asyn
   const {
     normalizeDragSteps,
     MAX_DRAG_STEPS,
-  } = require('../../electron/main/services/desktop-control/act.cjs');
+  } = require('../../electron/main/domains/desktop-control/service/act.cjs');
 
   assert.equal(normalizeDragSteps(undefined), 12);
   assert.throws(
@@ -999,7 +999,7 @@ test('desktop_drag requires in-window endpoints and records metadata only', asyn
 test('desktop_hotkey normalizes chords and blocks dangerous system shortcuts', async () => {
   const {
     normalizeHotkey,
-  } = require('../../electron/main/services/desktop-control/act.cjs');
+  } = require('../../electron/main/domains/desktop-control/service/act.cjs');
 
   assert.deepEqual(normalizeHotkey({ key: 's', modifiers: ['cmd'] }), {
     key: 's',

@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const { normalizeProviderQuota, previewQuota, quotaFieldPaths } = require('../../electron/main/core/provider-quota.cjs');
-const { createProviderQuotaMonitor } = require('../../electron/main/services/provider-quota.cjs');
+const { normalizeProviderQuota, previewQuota, quotaFieldPaths } = require('../../electron/main/domains/models/provider-quota-config.cjs');
+const { createProviderQuotaMonitor } = require('../../electron/main/domains/models/provider-quota.cjs');
 const { quotaExampleInput } = require('../../web/src/features/models/quota-example.ts');
 
 const field = (label, path, format = 'number', options = {}) => ({ label, path, format, unit: '', translations: '', ...options });

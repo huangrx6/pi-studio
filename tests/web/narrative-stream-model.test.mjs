@@ -9,8 +9,8 @@ import {
   extractThoughtHeadline,
   formatTurnDuration,
   resolveTurnFilePath,
-} from '../../web/src/features/conversation/narrative-stream-model.ts';
-import { buildTurnContent } from '../../web/src/features/conversation/turn-content.ts';
+} from '../../web/src/features/conversation/transcript/narrative-stream-model.ts';
+import { buildTurnContent } from '../../web/src/features/conversation/transcript/turn-content.ts';
 
 const text = (value) => ({ type: 'text', text: value });
 const thinking = (value, redacted = false) => ({ type: 'thinking', thinking: value, redacted });

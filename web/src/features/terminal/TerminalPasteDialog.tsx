@@ -1,6 +1,6 @@
 import { useRef } from 'react';
 import { ClipboardPaste, CornerDownLeft } from 'lucide-react';
-import { ConfirmShell } from '../../shared/ConfirmDialog';
+import { ConfirmShell } from '../../shared/ui/ConfirmDialog';
 
 export function TerminalPasteDialog({ text, onConfirm, onCancel }: {
   text: string;

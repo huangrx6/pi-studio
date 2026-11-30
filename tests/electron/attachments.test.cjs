@@ -7,7 +7,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 function loadAttachments(userData, { randomUUID, now } = {}) {
-  const filename = path.join(__dirname, '../../electron/main/services/attachments.cjs');
+  const filename = path.join(__dirname, '../../electron/main/domains/conversation/attachments.cjs');
   const source = fs.readFileSync(filename, 'utf8');
   const nativeRequire = createRequire(filename);
   const NativeDate = Date;
@@ -38,7 +38,7 @@ function loadAttachments(userData, { randomUUID, now } = {}) {
       if (name === 'node:crypto' && randomUUID) {
         return { randomUUID };
       }
-      if (name === '../core/studio-paths.cjs') {
+      if (name === '../../core/studio-paths.cjs') {
         return {
           studioDataDirectory: () => userData,
           attachmentsDirectory: (root = userData) => path.join(root, 'data', 'attachments'),
@@ -265,6 +265,71 @@ test('startup cleanup removes only inactive managed session directories', () => 
     fs.rmSync(userData, { recursive: true, force: true });
     fs.rmSync(linkedUserData, { recursive: true, force: true });
     fs.rmSync(outside, { recursive: true, force: true });
+  }
+});
+
+test('attachment context clips by bytes and says what did not fit', async () => {
+  const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'pi-studio-attachment-budget-'));
+  const session = path.join(userData, 'data', 'attachments', 'session-budget');
+  fs.mkdirSync(session, { recursive: true });
+  const files = ['a', 'b', 'c'].map((name) => {
+    const file = path.join(session, `${name}.txt`);
+    fs.writeFileSync(file, name.repeat(200_000));
+    return file;
+  });
+  try {
+    const api = loadAttachments(userData);
+    const blocks = await api.attachmentContext(files);
+    const content = blocks.filter((block) => block.text.startsWith('<attachment'));
+    const delivered = content.reduce((sum, block) => sum + Buffer.byteLength(block.text, 'utf8'), 0);
+    // 预算按字节计：240000 字节以内，超出的部分截断并标注。
+    assert.ok(delivered <= 240_000 + 1_000, `delivered ${delivered} bytes`);
+    assert.equal(content.length, 2);
+    assert.equal(content.filter((block) => block.text.includes('已按本次预算截断')).length, 1);
+    // 没进上下文的那一个必须点名，而不是静默消失。
+    assert.equal(blocks.length, 3);
+    assert.match(blocks.at(-1).text, /另有 1 个附件未纳入本次上下文/);
+  } finally {
+    fs.rmSync(userData, { recursive: true, force: true });
+  }
+});
+
+test('a CJK attachment cannot exceed the byte budget', async () => {
+  const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'pi-studio-attachment-cjk-'));
+  const session = path.join(userData, 'data', 'attachments', 'session-cjk');
+  fs.mkdirSync(session, { recursive: true });
+  const file = path.join(session, 'long.txt');
+  fs.writeFileSync(file, '汉'.repeat(100_000));
+  try {
+    const api = loadAttachments(userData);
+    const blocks = await api.attachmentContext([file]);
+    const delivered = blocks.reduce((sum, block) => sum + Buffer.byteLength(block.text, 'utf8'), 0);
+    assert.ok(delivered <= 240_000 + 1_000, `delivered ${delivered} bytes`);
+    assert.match(blocks[0].text, /已按本次预算截断/);
+    // 截断点不能切坏 UTF-8 字符。
+    assert.equal(blocks[0].text.includes('\uFFFD'), false);
+  } finally {
+    fs.rmSync(userData, { recursive: true, force: true });
+  }
+});
+
+test('small attachments are all delivered without a truncation note', async () => {
+  const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'pi-studio-attachment-small-'));
+  const session = path.join(userData, 'data', 'attachments', 'session-small');
+  fs.mkdirSync(session, { recursive: true });
+  const files = ['one', 'two', 'three'].map((name) => {
+    const file = path.join(session, `${name}.txt`);
+    fs.writeFileSync(file, `${name}\n`);
+    return file;
+  });
+  try {
+    const api = loadAttachments(userData);
+    const blocks = await api.attachmentContext(files);
+    assert.equal(blocks.length, 3);
+    assert.equal(blocks.some((block) => block.text.includes('截断')), false);
+    assert.equal(blocks.some((block) => block.text.includes('未纳入')), false);
+  } finally {
+    fs.rmSync(userData, { recursive: true, force: true });
   }
 });
 

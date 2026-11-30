@@ -1,8 +1,8 @@
-const { discoverSkills, readSkillBlock, skillReferenceId } = require('../capabilities/skills/index.cjs');
+const { discoverSkills, readSkillBlock, skillReferenceId } = require('../domains/skills/index.cjs');
 const { getStudioDatabase } = require('../core/studio-db.cjs');
-const { mcpSnapshot } = require('../integrations/mcp/runtime.cjs');
-const { readPluginIcon } = require('../services/plugin-icon.cjs');
-const { runtimeExtensionName } = require('../services/studio-extensions.cjs');
+const { mcpSnapshot } = require('../domains/mcp/runtime.cjs');
+const { readPluginIcon } = require('../domains/plugins/plugin-icon.cjs');
+const { runtimeExtensionName } = require('../domains/extensions/studio-extensions.cjs');
 
 // Another chip can contain punctuation in its filename or its role label.
 const MENTION = /(?<![A-Za-z0-9_])(?:@"(?:\\.|[^"\\])*"|[@#]\[agent:[a-f0-9-]{36}\|[a-z0-9-]+\|[^\]\r\n|]+\]|\$\[(skill|mcp|mcp-server|plugin):([^|\]\s]+)\|([^|\]\s]+)\])/gu;

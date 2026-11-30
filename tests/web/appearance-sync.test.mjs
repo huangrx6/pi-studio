@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { nativeAppearanceChange, nativeAppearanceKey } from '../../web/src/shared/appearance-sync.ts';
+import { nativeAppearanceChange, nativeAppearanceKey } from '../../web/src/shared/lib/appearance-sync.ts';
 
 const base = { theme: 'light', palette: 'ocean', radiusStyle: 'standard' };
 

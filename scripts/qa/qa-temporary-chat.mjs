@@ -3,7 +3,7 @@ import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
-import metrics from '../../electron/main/capabilities/metrics/index.cjs';
+import metrics from '../../electron/main/domains/usage/index.cjs';
 import { serveProductionRenderer } from './fixtures/production-renderer-server.mjs';
 
 async function checkWelcomePosition(canvas) {

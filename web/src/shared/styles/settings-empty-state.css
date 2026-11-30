@@ -1,0 +1,275 @@
+/* 统一设置页空状态体系：stage（独立主卡片）与 inline（分组内嵌态）。
+ * 使用独立的 .empty-state-* 前缀，避免与旧版全局 .settings-empty 规则冲突。
+ * 所有颜色、圆角与字号均取自 palette.css / tokens.css / typography.css。
+ */
+
+.empty-state {
+  min-width: 0;
+  text-align: start;
+}
+
+/* 1. 独立主卡片空状态（stage） */
+.empty-state-stage {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-4) var(--space-6);
+  padding: var(--space-5) var(--settings-group-inset);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--settings-card-bg);
+  box-shadow: var(--settings-card-shadow);
+}
+
+.empty-state-copy {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.empty-state-copy :is(h2, h3) {
+  margin: 0;
+  color: var(--text);
+  font-size: var(--text-subtitle);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-tight);
+}
+
+.empty-state-copy p {
+  margin: 0;
+  color: var(--muted);
+  font: var(--font-description);
+}
+
+.empty-state-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+
+.empty-state-actions svg {
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+  flex: none;
+}
+
+.empty-state-visual {
+  flex: none;
+  display: grid;
+  place-items: center;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-control);
+  background: var(--settings-page-bg);
+  color: var(--text-2);
+}
+
+.empty-state-visual svg {
+  display: block;
+}
+
+/* 2. 分组内嵌空状态（inline） */
+.empty-state-inline {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--settings-page-bg);
+}
+
+.empty-state-inline.is-bare {
+  padding: var(--space-3) 0;
+  border: 0;
+  border-top: 1px solid var(--divider);
+  border-radius: 0;
+  background: transparent;
+}
+
+.empty-state-inline-glyph {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: var(--settings-compact-control-height);
+  height: var(--settings-compact-control-height);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--settings-card-bg);
+  color: var(--text-2);
+}
+
+.empty-state-inline.is-bare .empty-state-inline-glyph {
+  background: var(--settings-page-bg);
+}
+
+.empty-state-inline-glyph svg {
+  display: block;
+  width: 20px;
+  height: 20px;
+}
+
+.empty-state-inline-copy {
+  flex: 1 1 12rem;
+  min-width: 0;
+  display: grid;
+  justify-items: start;
+  gap: 2px;
+}
+
+.empty-state-inline-copy strong {
+  color: var(--text);
+  font: var(--font-label);
+}
+
+.empty-state-inline.is-single-line .empty-state-inline-copy strong {
+  color: var(--muted);
+  font: var(--font-description);
+}
+
+.empty-state-inline-copy p {
+  margin: 0;
+  color: var(--muted);
+  font: var(--font-description);
+}
+
+.empty-state-inline-aside {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.empty-state-pill {
+  padding: 2px var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-tag);
+  background: var(--settings-card-bg);
+  color: var(--text-2);
+  font: var(--font-code);
+  font-size: var(--text-caption);
+  white-space: nowrap;
+}
+
+.empty-state-inline.is-bare .empty-state-pill {
+  background: var(--settings-page-bg);
+}
+
+/* 矢量示意图共享语义着色 */
+.empty-art-svg {
+  width: 148px;
+  height: 74px;
+}
+
+.empty-art-svg.is-wide {
+  width: min(360px, 100%);
+  height: 68px;
+}
+
+.empty-art-surface {
+  fill: var(--settings-card-bg);
+  stroke: var(--border);
+  stroke-width: 1;
+}
+
+.empty-art-canvas {
+  fill: var(--settings-page-bg);
+  stroke: var(--border);
+  stroke-width: 1;
+}
+
+.empty-art-wire {
+  fill: none;
+  stroke: var(--border-strong);
+  stroke-width: 1.25;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.empty-art-wire-soft {
+  fill: none;
+  stroke: var(--border);
+  stroke-width: 1;
+  stroke-linecap: round;
+  stroke-dasharray: 2.5 2.5;
+}
+
+.empty-art-accent-stroke {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.empty-art-accent-fill {
+  fill: var(--accent);
+}
+
+.empty-art-accent-soft {
+  fill: color-mix(in srgb, var(--accent) 14%, transparent);
+  stroke: color-mix(in srgb, var(--accent) 42%, var(--border));
+  stroke-width: 1;
+}
+
+.empty-art-accent-halo {
+  fill: color-mix(in srgb, var(--accent) 18%, transparent);
+}
+
+.empty-art-muted-fill {
+  fill: var(--border-strong);
+}
+
+.empty-art-cell {
+  fill: var(--divider);
+}
+
+.empty-art-cell-mid {
+  fill: var(--border);
+}
+
+.empty-art-cell-soft {
+  fill: color-mix(in srgb, var(--accent) 22%, var(--settings-card-bg));
+}
+
+.empty-art-glyph-stroke {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.45;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.empty-art-glyph-soft {
+  fill: none;
+  stroke: var(--border-strong);
+  stroke-width: 1.25;
+  stroke-linecap: round;
+}
+
+.empty-art-glyph-accent {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+@container settings-preferences (max-width: 560px) {
+  .empty-state-stage {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-4);
+  }
+
+  .empty-state-visual {
+    justify-self: start;
+  }
+
+  .empty-state-inline {
+    flex-wrap: wrap;
+  }
+}

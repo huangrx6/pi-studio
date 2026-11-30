@@ -18,43 +18,43 @@ const os = require('node:os');
 const path = require('node:path');
 const { app, dialog, ipcMain, protocol } = require('electron');
 const { installApplicationShutdown } = require('./core/app-lifecycle.cjs');
-const { installCrashLogging } = require('./core/crash-logging.cjs');
+const { installCrashLogging } = require('./domains/logs/crash-logging.cjs');
 const { installSingleInstanceGuard } = require('./core/single-instance.cjs');
 const { createStartupGate } = require('./core/startup-gate.cjs');
-const { initializeStudioModels } = require('./core/studio-models.cjs');
+const { initializeStudioModels } = require('./domains/models/studio-models.cjs');
 const { getStudioDatabase } = require('./core/studio-db.cjs');
-const { getAppLogger } = require('./services/app-logger.cjs');
-const { refreshSecretRedactionCache } = require('./services/secret-vault.cjs');
-const { installIpcLogging } = require('./ipc/logging-wrapper.cjs');
-const { attachLogsLivePush } = require('./ipc/logs.cjs');
+const { getAppLogger } = require('./domains/logs/app-logger.cjs');
+const { refreshSecretRedactionCache } = require('./domains/secrets/secret-vault.cjs');
+const { installIpcLogging } = require('./domains/logs/ipc-logging-wrapper.cjs');
 const { closeDurableRuntime, initializeDurableRuntime } = require('./runtime/durable-runtime.cjs');
 const { closeConversationWatches } = require('./runtime/conversations.cjs');
-const { cleanupOrphanedAttachmentDirectories } = require('./services/attachments.cjs');
-const { flushConversationFileCleanup } = require('./services/conversation-file-cleanup.cjs');
-const { shutdownTemporaryChats } = require('./services/temporary-chat.cjs');
-const { startPlanScheduler, stopPlanScheduler } = require('./services/plan-scheduler.cjs');
+const { cleanupOrphanedAttachmentDirectories } = require('./domains/conversation/attachments.cjs');
+const { flushConversationFileCleanup } = require('./domains/conversation/conversation-file-cleanup.cjs');
+const { shutdownTemporaryChats } = require('./domains/temporary-chat/temporary-chat.cjs');
+const { startPlanScheduler, stopPlanScheduler } = require('./domains/plans/scheduler.cjs');
 const { registerIpc } = require('./ipc/index.cjs');
-const { shutdownTerminalSessions } = require('./ipc/terminal.cjs');
-const { stopDesktopControlHelper } = require('./services/desktop-control/index.cjs');
-const { createWindow, showMainWindow, installMenu, watchSystemTheme } = require('./window.cjs');
-const { BACKGROUND_SCHEME } = require('./background-media.cjs');
-const { EXTENSION_VIEW_SCHEME } = require('./core/extension-view.cjs');
-const { registerBackgroundProtocol } = require('./services/background.cjs');
-const { registerExtensionViewProtocol } = require('./services/extension-view-protocol.cjs');
-const { initializeBrowserService } = require('./services/browser/index.cjs');
-const { initializeNetwork } = require('./services/network.cjs');
-const { isAllowedLocalHtmlUrl } = require('./services/local-html.cjs');
+const { attachLogsLivePush } = require('./domains/logs/ipc.cjs');
+const { shutdownTerminalSessions } = require('./domains/terminal/ipc.cjs');
+const { stopDesktopControlHelper } = require('./domains/desktop-control/service/index.cjs');
+const { createWindow, showMainWindow, installMenu, watchSystemTheme } = require('./services/window/index.cjs');
+const { BACKGROUND_SCHEME } = require('./domains/appearance/background-media.cjs');
+const { EXTENSION_VIEW_SCHEME } = require('./domains/extensions/extension-view.cjs');
+const { registerBackgroundProtocol } = require('./domains/appearance/background.cjs');
+const { registerExtensionViewProtocol } = require('./domains/extensions/extension-view-protocol.cjs');
+const { initializeBrowserService } = require('./domains/browser/service/index.cjs');
+const { initializeNetwork } = require('./domains/network/network.cjs');
+const { isAllowedLocalHtmlUrl } = require('./domains/browser/local-html.cjs');
 const {
   initializeMenuBar,
   registerMenuBarIpc,
   shutdownMenuBar,
-} = require('./services/menu-bar.cjs');
+} = require('./services/menu-bar/index.cjs');
 const {
   initializeUpdater,
   openAndCheckForUpdates,
   shutdownUpdater,
   updaterOwnsApplicationQuit,
-} = require('./services/updater.cjs');
+} = require('./domains/updates/updater.cjs');
 
 // Electron 的 userData（Chromium 缓存、Cookies、单实例锁）留在系统默认位置；
 // Studio 自己的数据放在 ~/.pi-studio，由 core/studio-paths.cjs 统一提供。
@@ -115,7 +115,7 @@ if (primaryInstance) {
     if (startupGate.status !== 'ready' || app.isQuitting) throw new Error('Pi Studio 未能完成启动');
   });
   registerMenuBarIpc();
-  require('./services/tool-window.cjs').registerToolWindowIpc();
+  require('./services/tool-window/index.cjs').registerToolWindowIpc();
 
   // Must be registered before app.ready so <img>/<video> can treat these URLs
   // as secure, streamable resources in development and packaged builds.
@@ -136,11 +136,6 @@ if (primaryInstance) {
     stopUi: () => {
       shutdownMenuBar();
       shutdownUpdater();
-    },
-    report: (message, error) => {
-      try {
-        getAppLogger().error('app', 'lifecycle.shutdown_error', String(message || 'Shutdown step failed'), { err: error });
-      } catch { /* best effort */ }
     },
     steps: [
       [{ label: 'scheduled plans', run: stopPlanScheduler, timeoutMs: 8_000 }],
@@ -206,11 +201,6 @@ if (primaryInstance) {
   });
 
   startupGate = createStartupGate({
-    report: (message, error) => {
-      try {
-        getAppLogger().error('app', 'lifecycle.startup_error', String(message || 'Startup gate error'), { err: error });
-      } catch { /* best effort */ }
-    },
     initialize: async () => {
       await app.whenReady();
       if (app.isQuitting) return;
@@ -222,15 +212,12 @@ if (primaryInstance) {
           try { getAppLogger().flushPendingSecrets(); } catch { /* best effort */ }
         })
         .catch(() => {});
-      // macOS 开发模式下 Dock 图标取自项目资源
-      if (process.platform === 'darwin') {
-        app.dock.setIcon(path.join(__dirname, '../../assets/icon.png'));
-      }
       // Paint the launch screen in the actual window while its runtime starts.
       registerBackgroundProtocol();
       registerExtensionViewProtocol();
       initializeBrowserService();
       createWindow();
+      watchSystemTheme();
       await initializeNetwork();
       // Database and credential paths depend on app.getPath('userData').
       await initializeStudioModels();
@@ -246,27 +233,23 @@ if (primaryInstance) {
       try {
         const cleanup = cleanupOrphanedAttachmentDirectories(getStudioDatabase().attachmentSessionIds());
         if (cleanup.failed > 0) {
-          getAppLogger().warn('app', 'startup.attachment_cleanup_partial', 'Some orphaned attachment directories could not be cleaned', {
-            meta: { failedCount: cleanup.failed },
-          });
+          console.warn(`[pi-studio] ${cleanup.failed} orphaned attachment directories could not be cleaned`);
         }
       } catch (error) {
         // Attachment cleanup is best effort and must not make saved chat data
         // or an otherwise healthy startup unavailable.
-        getAppLogger().warn('app', 'startup.attachment_cleanup_skipped', 'Attachment cleanup skipped', { err: error });
+        console.warn('[pi-studio] attachment cleanup skipped', error);
       }
       try {
         flushConversationFileCleanup(getStudioDatabase());
       } catch (error) {
-        getAppLogger().warn('conversation', 'startup.file_cleanup_deferred', 'Conversation file cleanup deferred until next startup', { err: error });
+        console.warn('[pi-studio] 会话文件清理将在下次启动时重试', error.code || error.name);
       }
       await initializeDurableRuntime();
       if (!app.isQuitting) startPlanScheduler(require('electron').powerMonitor);
     },
     ready: ({ requestedBeforeReady }) => {
       if (app.isQuitting) return;
-      // 系统外观变化时同步窗口底色
-      watchSystemTheme();
       installMenu({ onCheckForUpdates: openAndCheckForUpdates });
       if (requestedBeforeReady) showMainWindow();
       initializeMenuBar();
@@ -274,10 +257,7 @@ if (primaryInstance) {
     },
     failed: (error) => {
       const detail = error instanceof Error ? error.message : String(error);
-      try {
-        getAppLogger().fatal('app', 'startup.failed', 'Application startup failed', { err: error });
-        getAppLogger().flushSync();
-      } catch { /* best effort */ }
+      console.error('[pi-studio] startup failed', error);
       try {
         dialog.showErrorBox(
           'Pi Studio 无法启动',

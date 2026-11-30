@@ -1,10 +1,10 @@
-import { Accordion } from '../../shared/Accordion';
+import { Accordion } from '../../shared/ui/Accordion';
 import { useEffect, useId, useRef, useState } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
-import { InfoHint } from '../../shared/InfoHint';
-import { LoadingState } from '../../shared/LoadingState';
-import { Select } from '../../shared/Select';
-import { errorText } from '../../shared/error-text';
+import { InfoHint } from '../../shared/ui/InfoHint';
+import { LoadingState } from '../../shared/ui/LoadingState';
+import { Select } from '../../shared/ui/Select';
+import { errorText } from '../../shared/lib/error-text';
 import { QuotaMappingPreview } from './QuotaMappingPreview';
 import { emptyQuotaField, type ProviderQuotaConfig, type QuotaField, type QuotaFieldSuggestion } from '../../types/provider-quota';
 

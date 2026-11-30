@@ -4,7 +4,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { chromium } from 'playwright-core';
 import { serveProductionRenderer } from './fixtures/production-renderer-server.mjs';
 import { installPerformanceFixture } from './fixtures/performance.mjs';
-const output = new URL('../../.qa/shell-reflow/', import.meta.url).pathname;
+const output = new URL('../../.qa/shell-reflow', import.meta.url).pathname;
 await mkdir(output, { recursive: true });
 const server = await serveProductionRenderer(process.cwd());
 const browser = await chromium.launch({ executablePath: process.env.CHROME_BIN || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: true });

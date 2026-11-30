@@ -8,7 +8,7 @@
       "id": "studio.excalidraw",
       "name": "Excalidraw",
       "publisher": "Pi Studio",
-      "summary": "在悬浮工具面板中观看实时绘图，完成后可以继续编辑。",
+      "summary": "在聊天旁画出想法，接着编辑和导出。",
       "description": "完全独立的实时画布插件：聊天绘图、手动画布和本地导出。支持架构图、依赖图、流程图、状态图、拓扑图及思维导图。",
       "category": "productivity",
       "icon": "assets/icon.png",
@@ -40,7 +40,7 @@
       "id": "studio.task-board",
       "name": "任务看板",
       "publisher": "Pi Studio",
-      "summary": "完全独立的全局任务看板，支持分类、多项目关联、进展记录、归档与 AI 总结日报周报。",
+      "summary": "跨项目跟踪任务，把本周进展整理成周报。",
       "description": "按需求、Bug、优化与常规任务分类管理，支持关联单个或多个项目、记录进展时间线与归档恢复，并通过只读工具和技能在临时会话或任意会话中梳理日报与周报。",
       "category": "productivity",
       "icon": "assets/icon.png",
@@ -62,10 +62,10 @@
       },
       "versions": [
         {
-          "version": "2.1.4",
+          "version": "2.1.6",
           "packagePath": "packages/task-board",
-          "sha256": "76022bbadf372aaf195e2960ce35290ccf805725de1235fcd7f5c82085cf7183",
-          "publishedAt": "2026-11-28T00:00:00.000Z"
+          "sha256": "99a37993fbabe3b6d21ba090ac94d6cebc59b637ff823d744c288fae457f6000",
+          "publishedAt": "2026-11-29T00:00:00.000Z"
         }
       ]
     },
@@ -73,7 +73,7 @@
       "id": "studio.notes-library",
       "name": "知识库",
       "publisher": "Pi Studio",
-      "summary": "一个可在各工作区使用的本地 PARA 阅读与编辑工作台。",
+      "summary": "搜索本地笔记，在同一处阅读和编辑。",
       "description": "连接已有笔记目录，搜索与编辑 Markdown 和 HTML。可切换整页主题、调整大纲宽度，支持 AI 检索和按版本写入。",
       "category": "productivity",
       "icon": "assets/icon.png",

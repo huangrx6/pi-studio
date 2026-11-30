@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Copy, Download, FileText, FolderOpen, RotateCw, Search, X } from 'lucide-react';
-import { useActionConfirmation } from '../../shared/ConfirmDialog';
-import { errorText } from '../../shared/error-text';
-import { formatFileSize } from '../../shared/filesize';
-import { LoadingState } from '../../shared/LoadingState';
-import { Select } from '../../shared/Select';
-import { useSettingsToast } from '../../shared/SettingsToast';
+import { useActionConfirmation } from '../../shared/ui/ConfirmDialog';
+import { errorText } from '../../shared/lib/error-text';
+import { formatFileSize } from '../../shared/files/filesize';
+import { LoadingState } from '../../shared/ui/LoadingState';
+import { JsonViewer } from '../../shared/ui/JsonViewer';
+import { Select } from '../../shared/ui/Select';
+import { useSettingsToast } from '../../shared/settings/SettingsToast';
 import type { LogLevel, LogQueryCursor, LogRecord, LogScope, SecretCacheState } from '../../types/log-types';
 import {
   LOG_DAYS_OPTIONS,
@@ -311,7 +312,7 @@ export function LogViewerModal({ open, onClose }: LogViewerModalProps) {
                           <Copy aria-hidden="true" />复制 JSON
                         </button>
                       </div>
-                      <pre className="log-viewer-pre">{JSON.stringify(record, null, 2)}</pre>
+                      <JsonViewer value={record} collapsed={3} maxHeight={320} />
                     </div>
                   )}
                 </li>

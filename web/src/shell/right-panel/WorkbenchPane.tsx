@@ -2,7 +2,7 @@ import { useEffect, useRef, type CSSProperties, type RefObject } from 'react';
 import { Files } from 'lucide-react';
 import { BranchIcon } from '../../features/git/git-icons';
 import GitWorkspacePage from '../../features/git/GitWorkspacePage';
-import { restoreDismissedFocus } from '../../shared/keyboard-navigation';
+import { restoreDismissedFocus } from '../../shared/lib/keyboard-navigation';
 import { WorkspaceFiles } from './WorkspaceFiles';
 import type { SessionWorkbench } from './useAppWorkbench';
 

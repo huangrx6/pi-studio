@@ -25,7 +25,7 @@ const {
   reloadMcpServers,
   testMcpConnection,
   toolName,
-} = require('../../electron/main/integrations/mcp/index.cjs');
+} = require('../../electron/main/domains/mcp/index.cjs');
 
 const serverFile = path.join(temporary, 'mcp-server.mjs');
 fs.writeFileSync(serverFile, String.raw`

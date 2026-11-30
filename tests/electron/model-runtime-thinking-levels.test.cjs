@@ -14,8 +14,8 @@ const {
 const {
   closeStudioModelsRuntime,
   getStudioModelsRuntime,
-} = require('../../electron/main/core/studio-models.cjs');
-const { availableModels } = require('../../electron/main/services/models.cjs');
+} = require('../../electron/main/domains/models/studio-models.cjs');
+const { availableModels } = require('../../electron/main/domains/models/models.cjs');
 
 test.after(() => {
   closeStudioModelsRuntime();

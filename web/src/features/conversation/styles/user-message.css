@@ -59,7 +59,7 @@
 .user-attachments .conversation-image-tile img {
   min-width: 0;
   min-height: 0;
-  border-radius: calc(var(--radius-control) - 2px);
+  border-radius: var(--radius-inner);
 }
 
 .user-attachments .attachment-card {

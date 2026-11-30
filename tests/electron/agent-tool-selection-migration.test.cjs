@@ -16,7 +16,7 @@ const {
   enabledMcpMethodNames,
   readAgentToolSelection,
   saveInstalledToolSelection,
-} = require('../../electron/main/runtime/tool-selection.cjs');
+} = require('../../electron/main/domains/tools/tool-selection.cjs');
 
 test.after(() => {
   closeStudioDatabase();

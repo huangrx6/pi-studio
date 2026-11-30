@@ -14,7 +14,7 @@ const {
 const {
   persistDefaultModel,
   persistDefaultThinkingLevel,
-} = require('../../electron/main/services/models.cjs');
+} = require('../../electron/main/domains/models/models.cjs');
 
 const reasoningModel = {
   provider: 'fixture',

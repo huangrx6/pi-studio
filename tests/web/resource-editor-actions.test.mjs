@@ -5,8 +5,8 @@ import test from 'node:test';
 import ts from 'typescript';
 
 const source = [
-  fs.readFileSync(new URL('../../web/src/shell/useAppSettings.ts', import.meta.url), 'utf8'),
-  fs.readFileSync(new URL('../../web/src/shell/useSettingsWorkspace.ts', import.meta.url), 'utf8'),
+  fs.readFileSync(new URL('../../web/src/shell/hooks/useAppSettings.ts', import.meta.url), 'utf8'),
+  fs.readFileSync(new URL('../../web/src/shell/hooks/useSettingsWorkspace.ts', import.meta.url), 'utf8'),
 ].join('\n');
 const tree = ts.createSourceFile('useAppSettings.ts', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
 const names = new Set(['invalidateResourceReads', 'invalidateMcpRefresh', 'modelProjectionOwner', 'invalidateModelRefresh', 'acceptMcpResources', 'editorOwner', 'discardEditor', 'runEditorWrite', 'finishEditorRefresh', 'retryEditorRefresh', 'testCurrentMcp', 'currentMcpPayload', 'setMcpDraft', 'saveMcp']);

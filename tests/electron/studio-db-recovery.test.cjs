@@ -15,7 +15,7 @@ const {
 } = require('../../electron/main/core/studio-db.cjs');
 const {
   getStudioModelsRuntime,
-} = require('../../electron/main/core/studio-models.cjs');
+} = require('../../electron/main/domains/models/studio-models.cjs');
 
 const originalLoad = Module._load;
 Module._load = function loadWithElectronStub(request, parent, isMain) {

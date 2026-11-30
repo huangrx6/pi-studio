@@ -21,7 +21,7 @@ const {
   refreshSecretRedactionCache,
   removeSecret,
   writeSecret,
-} = require('../../electron/main/services/secret-vault.cjs');
+} = require('../../electron/main/domains/secrets/secret-vault.cjs');
 const {
   DEFAULT_LOGGING_SETTINGS,
   MAX_DEBUG_DURATION_MS,
@@ -39,12 +39,12 @@ const {
   redactExportValue,
   sanitizeProviderError,
   truncateUtf8,
-} = require('../../electron/main/core/log-redaction.cjs');
+} = require('../../electron/main/domains/logs/log-redaction.cjs');
 const {
   createAppLogger,
   formatLocalDate,
   parseLogFilename,
-} = require('../../electron/main/services/app-logger.cjs');
+} = require('../../electron/main/domains/logs/app-logger.cjs');
 
 test.before(async () => {
   await refreshSecretRedactionCache();
@@ -976,7 +976,7 @@ test('monotonic clock prevents wall-clock rollback from extending an active in-p
 
 test('500 full 4 KiB Chinese ring-buffer entries stay within 1.25x ringBytes heap delta across 5 --expose-gc runs', (t) => {
   const probeScript = `
-    const { createAppLogger } = require(${JSON.stringify(path.resolve(__dirname, '../../electron/main/services/app-logger.cjs'))});
+    const { createAppLogger } = require(${JSON.stringify(path.resolve(__dirname, '../../electron/main/domains/logs/app-logger.cjs'))});
     const { DEFAULT_LOGGING_SETTINGS } = require(${JSON.stringify(path.resolve(__dirname, '../../electron/main/core/app-settings.cjs'))});
     const chars = '甲乙丙丁戊己庚辛壬癸子丑寅卯辰巳午未申酉戌亥日志缓存内存测试校验';
     function uniqueChinese(seed, length) {
@@ -1054,7 +1054,7 @@ test('500 full 4 KiB Chinese ring-buffer entries stay within 1.25x ringBytes hea
 
 test('combined worst-case memory (ring + blocked writeQueue + foldMap + pendingBuffer) stays within 5 MiB tracked and 1.25x heap delta', (t) => {
   const probeScript = `
-    const { createAppLogger } = require(${JSON.stringify(path.resolve(__dirname, '../../electron/main/services/app-logger.cjs'))});
+    const { createAppLogger } = require(${JSON.stringify(path.resolve(__dirname, '../../electron/main/domains/logs/app-logger.cjs'))});
     const { DEFAULT_LOGGING_SETTINGS } = require(${JSON.stringify(path.resolve(__dirname, '../../electron/main/core/app-settings.cjs'))});
     const chars = '甲乙丙丁戊己庚辛壬癸子丑寅卯辰巳午未申酉戌亥日志缓存内存测试校验';
     function uniqueChinese(seed, length) {
@@ -1160,7 +1160,7 @@ test('combined worst-case memory (ring + blocked writeQueue + foldMap + pendingB
 
 test('ASCII long stack traces under heavy same-fingerprint spam folding stay within 1.25x tracked heap delta across 5 --expose-gc runs', (t) => {
   const probeScript = `
-    const { createAppLogger } = require(${JSON.stringify(path.resolve(__dirname, '../../electron/main/services/app-logger.cjs'))});
+    const { createAppLogger } = require(${JSON.stringify(path.resolve(__dirname, '../../electron/main/domains/logs/app-logger.cjs'))});
     const { DEFAULT_LOGGING_SETTINGS } = require(${JSON.stringify(path.resolve(__dirname, '../../electron/main/core/app-settings.cjs'))});
     const round = Number(process.argv[1] || 0);
     (() => {

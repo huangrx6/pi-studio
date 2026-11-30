@@ -225,3 +225,29 @@ test('new databases enable incremental auto_vacuum and compress request traces t
     studio.close();
   }
 });
+
+test('new installs have stop budgets while upgrading preserves implicit zero, explicit values and sparse project settings', () => {
+  const { normalizeConfig } = require('../../electron/main/domains/subagents/subagent-config.cjs');
+  const key = 'studio.subagents';
+  for (const [name, previous, expected] of [
+    ['implicit', undefined, [0, 0, 'warn']],
+    ['explicit', { version: 2, user: { budgetTokens: 0, budgetCostUsd: 2.5, budgetAction: 'stop' },
+      projects: { '/project': { budgetCostUsd: 0 } } }, [0, 2.5, 'stop']],
+  ]) {
+    const file = path.join(temporary, name + '.sqlite');
+    let db = createStudioDatabase(file);
+    try {
+      const fresh = normalizeConfig(db.getSetting(key, {}).user);
+      assert.deepEqual([fresh.budgetTokens, fresh.budgetCostUsd, fresh.budgetAction], [100000, 1, 'stop']);
+      if (previous) db.setSetting(key, previous);
+      db.db.exec('PRAGMA user_version = 34');
+    } finally { db.close(); }
+    db = createStudioDatabase(file);
+    try {
+      const saved = db.getSetting(key);
+      const config = normalizeConfig(saved.user);
+      assert.deepEqual([config.budgetTokens, config.budgetCostUsd, config.budgetAction], expected);
+      assert.deepEqual(saved.projects, previous?.projects || {});
+    } finally { db.close(); }
+  }
+});

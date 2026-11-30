@@ -1,15 +1,28 @@
 import { useRef, useState, type ReactNode } from 'react';
-import { PreferenceGroup, PreferenceRow } from '../../shared/PreferenceGroup';
-import { Accordion } from '../../shared/Accordion';
-import { LoadingIndicator } from '../../shared/LoadingState';
-import { desktopPlatform } from '../../shared/desktop-platform';
-import { SettingsPageHeader } from '../../shared/SettingsPageHeader';
-import { Select } from '../../shared/Select';
-import { Stepper } from '../../shared/Stepper';
-import { RangeControl } from '../../shared/RangeControl';
-import { CHAT_FONT_SIZE_RANGE, DEFAULT_PREFERENCES, PALETTE_PRESETS, type BackgroundMedia, type Preferences } from '../../shared/preferences';
-import { BackgroundMediaPreview } from '../../shell/BackgroundLayer';
-import { TERMINAL_THEMES, STUDIO_TERMINAL_THEME } from '../terminal/terminal-themes';
+import { PreferenceGroup, PreferenceRow } from '../../shared/settings/PreferenceGroup';
+import { Accordion } from '../../shared/ui/Accordion';
+import { LoadingIndicator } from '../../shared/ui/LoadingState';
+import { desktopPlatform } from '../../shared/lib/desktop-platform';
+import { SettingsPageHeader } from '../../shared/settings/SettingsPageHeader';
+import { Select } from '../../shared/ui/Select';
+import { Stepper } from '../../shared/ui/Stepper';
+import { RangeControl } from '../../shared/ui/RangeControl';
+import {
+  CHAT_FONT_SIZE_RANGE,
+  DEFAULT_PREFERENCES,
+  GLOW_PALETTES,
+  PALETTE_PRESETS,
+  THINKING_SLIDER_PALETTES,
+  THINKING_SLIDER_STYLES,
+  WELCOME_BACKDROP_STYLES,
+  type BackgroundMedia,
+  type Preferences,
+} from '../../shared/lib/preferences';
+import { WelcomeBackdrop } from '../../shared/ui/WelcomeBackdrop';
+import { BackgroundMediaPreview } from '../../shell/layout/BackgroundLayer';
+import type { ConcreteThinkingLevel, ModelOption, ThinkingLevel } from '../../types/model-types';
+import { ThinkingIntensitySlider, ThinkingStyleSwatch } from '../models/ThinkingIntensitySlider';
+import { ConversationTitleSettings } from './ConversationTitleSettings';
 import { ThemeModePicker } from './ThemeModePicker';
 import './styles/general-settings.css';
 
@@ -23,21 +36,8 @@ type Props = {
   menuBar: { available: boolean; enabled: boolean };
   menuBarBusy: boolean;
   onMenuBarChange: (enabled: boolean) => void;
-  /** Jump to Settings → Browser open-target controls. */
-  onOpenBrowserSettings?: () => void;
+  models?: ModelOption[];
 };
-
-/** 常用等宽字体；空值表示跟随系统。字体不在机器上时浏览器会自动回退。 */
-const TERMINAL_FONT_OPTIONS = [
-  { value: '', label: '系统等宽' },
-  ...(desktopPlatform() === 'win32' ? ['Cascadia Mono', 'Consolas'].map(value => ({ value, label: value })) : []),
-  { value: 'SF Mono', label: 'SF Mono' },
-  { value: 'Menlo', label: 'Menlo' },
-  { value: 'JetBrains Mono', label: 'JetBrains Mono' },
-  { value: 'Fira Code', label: 'Fira Code' },
-  { value: 'Berkeley Mono', label: 'Berkeley Mono' },
-  { value: 'IBM Plex Mono', label: 'IBM Plex Mono' },
-];
 
 function SettingRow({ label, description, children }: { label: string; description?: string; children: ReactNode }) {
   return <PreferenceRow title={label} description={description} control={children}
@@ -50,11 +50,6 @@ const STEP_DISPLAY_OPTIONS = [
   { value: 'standard', label: '标准' },
   { value: 'detailed', label: '详细' },
 ] as const;
-
-const TERMINAL_THEME_OPTIONS = [
-  { value: STUDIO_TERMINAL_THEME, label: '跟随界面' },
-  ...TERMINAL_THEMES.map(theme => ({ value: theme.id, label: theme.label })),
-];
 
 function SegmentedOptions<T extends string>({
   label,
@@ -102,6 +97,8 @@ function BackgroundAdjustments({ media, initiallyOpen, onUnavailable, children }
   </Accordion>;
 }
 
+const PREVIEW_THINKING_LEVELS: ThinkingLevel[] = ['off', 'low', 'medium', 'high', 'max'];
+
 /** Preference persistence and native media operations remain owned by App. */
 export function GeneralSettings({
   preferences,
@@ -113,8 +110,9 @@ export function GeneralSettings({
   menuBar,
   menuBarBusy,
   onMenuBarChange,
-  onOpenBrowserSettings,
+  models,
 }: Props) {
+  const [previewThinkingLevel, setPreviewThinkingLevel] = useState<ConcreteThinkingLevel>('high');
   const media = preferences.backgroundMedia;
   const defaultChatFontSize = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--text-body'));
   const chatFontSize = preferences.fontSize ?? defaultChatFontSize;
@@ -122,7 +120,6 @@ export function GeneralSettings({
   const windows = desktopPlatform() === 'win32';
   const trayLabel = windows ? '系统托盘图标' : '菜单栏图标';
   const stepDisplay = STEP_DISPLAY_OPTIONS.find(option => option.value === preferences.stepDisplay)?.label ?? '标准';
-  const terminalTheme = TERMINAL_THEME_OPTIONS.find(option => option.value === preferences.terminalTheme)?.label ?? '跟随界面';
   const backgroundAdjusted = Boolean(media) && (
     preferences.backgroundOpacity !== DEFAULT_PREFERENCES.backgroundOpacity
     || preferences.backgroundBlur !== DEFAULT_PREFERENCES.backgroundBlur
@@ -150,15 +147,20 @@ export function GeneralSettings({
         </svg>
       }
       title="通用"
-      meta="调整窗口外观、对话阅读和终端偏好。"
+      meta="调整窗口外观、对话阅读与桌面驻留偏好。"
     />
     <div className="settings-preference-groups general-settings">
       <PreferenceGroup title="外观">
         <ThemeModePicker value={preferences.theme} onChange={value => onChange('theme', value)} />
-        <SettingRow label="强调色" description="用于按钮、开关和选中项。">
-          <div className="settings-segments" role="radiogroup" aria-label="强调色">
+        <SettingRow label="强调色" description="用于按钮、开关和选中项，亮暗双模式均已校准对比度。">
+          <div className="general-swatch-grid" role="radiogroup" aria-label="强调色">
             {PALETTE_PRESETS.map((preset) => (
-              <label key={preset.id} className="general-palette-option" data-palette-choice={preset.id} title={preset.description}>
+              <label
+                key={preset.id}
+                className={`general-swatch-chip general-palette-option${preferences.palette === preset.id ? ' is-selected' : ''}`}
+                data-palette-choice={preset.id}
+                title={preset.description}
+              >
                 <input
                   type="radio"
                   name="palette"
@@ -186,6 +188,176 @@ export function GeneralSettings({
             ]}
           />
         </SettingRow>
+        <SettingRow label="欢迎页氛围" description="用于新聊天与临时聊天欢迎页；启用自定义壁纸时自动柔和避让。">
+          <SegmentedOptions
+            label="欢迎页氛围"
+            className="general-welcome-options"
+            value={preferences.welcomeBackdrop}
+            onChange={(value) => onChange('welcomeBackdrop', value)}
+            options={WELCOME_BACKDROP_STYLES.map((item) => ({ value: item.id, label: item.label }))}
+          />
+        </SettingRow>
+        <div className="general-welcome-preview" aria-label="欢迎页氛围实时预览">
+          <WelcomeBackdrop styleOverride={preferences.welcomeBackdrop} variant="conversation" preview />
+          <div className="general-welcome-preview-content">
+            <span className="general-welcome-preview-badge">
+              <i aria-hidden="true" />
+              <span>新对话 · 保存会话历史</span>
+            </span>
+            <strong>早安，今天从哪件事开始？</strong>
+            <small>
+              {WELCOME_BACKDROP_STYLES.find((item) => item.id === preferences.welcomeBackdrop)?.description}
+            </small>
+          </div>
+        </div>
+      </PreferenceGroup>
+
+      <PreferenceGroup
+        title="工作动效"
+        description="智能体运行时给出轻盈的视觉反馈，空闲自动淡出零占用。"
+      >
+        <SettingRow label="输入框流光边" description="回答生成或工具执行期间沿输入框边缘缓慢流转。">
+          <button
+            type="button"
+            className={`switch ${preferences.composerGlow ? 'is-on' : ''}`}
+            role="switch"
+            aria-checked={preferences.composerGlow}
+            aria-label="开启输入框工作流光"
+            onClick={() => onChange('composerGlow', !preferences.composerGlow)}
+          >
+            <span />
+          </button>
+        </SettingRow>
+        <SettingRow label="侧栏运行扫光" description="在侧边栏运行中的会话底部呈现柔和扫光提示。">
+          <button
+            type="button"
+            className={`switch ${preferences.sidebarGlow ? 'is-on' : ''}`}
+            role="switch"
+            aria-checked={preferences.sidebarGlow}
+            aria-label="开启侧栏运行扫光"
+            onClick={() => onChange('sidebarGlow', !preferences.sidebarGlow)}
+          >
+            <span />
+          </button>
+        </SettingRow>
+        {(preferences.composerGlow || preferences.sidebarGlow) && (
+          <>
+            <SettingRow label="流光配色" description="选择克制的运行渐变色板。">
+              <div className="general-swatch-grid" role="radiogroup" aria-label="流光配色">
+                {GLOW_PALETTES.map((preset) => (
+                  <label
+                    key={preset.id}
+                    className={`general-swatch-chip general-palette-option general-glow-palette-option${preferences.glowPalette === preset.id ? ' is-selected' : ''}`}
+                    data-glow-choice={preset.id}
+                    title={preset.description}
+                  >
+                    <input
+                      type="radio"
+                      name="glow-palette"
+                      value={preset.id}
+                      checked={preferences.glowPalette === preset.id}
+                      onChange={() => onChange('glowPalette', preset.id)}
+                    />
+                    <span className="general-glow-swatch" aria-hidden="true" />
+                    <span>{preset.label}</span>
+                  </label>
+                ))}
+              </div>
+            </SettingRow>
+            <div className="general-glow-preview" aria-label="工作流光效果预览">
+              {preferences.composerGlow && (
+                <div className="composer general-glow-preview-composer is-working">
+                  <span>输入框运行流光预览</span>
+                  <small>运行中</small>
+                </div>
+              )}
+              {preferences.sidebarGlow && (
+                <div className="general-glow-preview-session is-running">
+                  <span>侧栏进行中的会话</span>
+                  <span className="general-glow-preview-pill">运行中</span>
+                </div>
+              )}
+            </div>
+          </>
+        )}
+      </PreferenceGroup>
+
+      <PreferenceGroup
+        title="思考滑块"
+        description="自定义模型思考强度滑块的视觉光效与配色，可选择「简洁」关闭特效，或保持默认跟随主题色。"
+      >
+        <div className="general-thinking-style-block">
+          <div className="general-thinking-subhead">
+            <span>滑块样式</span>
+            <small>悬停或选中卡片可预览实时动态效果</small>
+          </div>
+          <div className="general-thinking-style-grid" role="radiogroup" aria-label="思考滑块样式">
+            {THINKING_SLIDER_STYLES.map((preset) => {
+              const selected = preferences.thinkingSliderStyle === preset.id;
+              return (
+                <label
+                  key={preset.id}
+                  className={`general-thinking-style-card${selected ? ' is-selected' : ''}`}
+                  title={preset.description}
+                >
+                  <input
+                    type="radio"
+                    name="thinking-slider-style"
+                    value={preset.id}
+                    checked={selected}
+                    onChange={() => onChange('thinkingSliderStyle', preset.id)}
+                  />
+                  <ThinkingStyleSwatch
+                    style={preset.id}
+                    palette={preferences.thinkingSliderPalette}
+                    active={selected}
+                  />
+                  <span className="general-thinking-style-name">{preset.label}</span>
+                </label>
+              );
+            })}
+          </div>
+        </div>
+
+        {preferences.thinkingSliderStyle !== 'none' && (
+          <SettingRow label="光效配色" description="默认跟随当前主题强调色，也可单独选用渐变色板。">
+            <div className="general-swatch-grid" role="radiogroup" aria-label="思考滑块配色">
+              {THINKING_SLIDER_PALETTES.map((preset) => (
+                <label
+                  key={preset.id}
+                  className={`general-swatch-chip general-palette-option general-thinking-palette-option${preferences.thinkingSliderPalette === preset.id ? ' is-selected' : ''}`}
+                  data-thinking-palette-choice={preset.id}
+                  title={preset.description}
+                >
+                  <input
+                    type="radio"
+                    name="thinking-slider-palette"
+                    value={preset.id}
+                    checked={preferences.thinkingSliderPalette === preset.id}
+                    onChange={() => onChange('thinkingSliderPalette', preset.id)}
+                  />
+                  <span className="general-thinking-swatch" aria-hidden="true" />
+                  <span>{preset.label}</span>
+                </label>
+              ))}
+            </div>
+          </SettingRow>
+        )}
+
+        <div className="general-thinking-live-preview" aria-label="思考滑块交互预览">
+          <ThinkingIntensitySlider
+            title="实时试用"
+            levels={PREVIEW_THINKING_LEVELS}
+            value={previewThinkingLevel}
+            effectiveLevel={previewThinkingLevel}
+            defaultLevel="medium"
+            styleOverride={preferences.thinkingSliderStyle}
+            paletteOverride={preferences.thinkingSliderPalette}
+            onSelect={(next) => {
+              if (next !== 'default') setPreviewThinkingLevel(next);
+            }}
+          />
+        </div>
       </PreferenceGroup>
 
       <PreferenceGroup
@@ -273,14 +445,14 @@ export function GeneralSettings({
             ]}
           />
         </SettingRow>
-        <SettingRow label="代码工作视图" description="显示对话轨迹和本轮代码差异。">
+        <SettingRow label="代码工作视图" description="显示本轮代码差异与文件变更审阅。">
           <button
             type="button"
             className={`switch ${preferences.showCodeView ? 'is-on' : ''}`}
             role="switch"
             aria-checked={preferences.showCodeView}
             aria-label="显示代码工作视图"
-            title={preferences.showCodeView ? '隐藏轨迹与代码差异' : '显示轨迹与代码差异'}
+            title={preferences.showCodeView ? '隐藏本轮代码差异' : '显示本轮代码差异'}
             onClick={() => onChange('showCodeView', !preferences.showCodeView)}
           >
             <span />
@@ -288,79 +460,9 @@ export function GeneralSettings({
         </SettingRow>
       </PreferenceGroup>
 
-      <PreferenceGroup title="终端" summary={`${terminalTheme} · ${preferences.terminalFontSize} px`} defaultOpen>
-        <figure className="general-terminal-preview" data-terminal-theme={preferences.terminalTheme}>
-          <figcaption className="general-terminal-chrome">
-            <span className="general-terminal-dots" aria-hidden="true"><i /><i /><i /></span>
-            <span className="general-terminal-caption">终端预览</span>
-            <span className="general-terminal-meta">{terminalTheme} · {preferences.terminalFontSize}px</span>
-          </figcaption>
-          <samp style={{
-            fontFamily: preferences.terminalFontFamily ? `"${preferences.terminalFontFamily.replaceAll('"', '')}", var(--mono)` : 'var(--mono)',
-            fontSize: preferences.terminalFontSize,
-            lineHeight: preferences.terminalLineHeight,
-          }}>
-            <span><b aria-hidden="true">❯ </b>echo "Pi Studio"</span>
-            <span>Pi Studio</span>
-            <span aria-hidden="true"><b>❯ </b><i className="general-terminal-cursor" data-shape={preferences.terminalCursorStyle} /></span>
-          </samp>
-        </figure>
-        <div className="general-terminal-grid">
-          <label className="general-terminal-field">
-            <span>配色主题</span>
-            <Select label="终端配色主题" value={preferences.terminalTheme} options={TERMINAL_THEME_OPTIONS}
-              onChange={value => onChange('terminalTheme', value)} />
-          </label>
-          <label className="general-terminal-field">
-            <span>字体</span>
-            <Select
-              label="终端字体"
-              value={preferences.terminalFontFamily}
-              onChange={(value) => onChange('terminalFontFamily', value)}
-              options={TERMINAL_FONT_OPTIONS}
-            />
-          </label>
-          <div className="general-terminal-field">
-            <span>字号</span>
-            <Stepper label="终端字号" value={preferences.terminalFontSize} min={11} max={20} unit=" px" onChange={(value) => onChange('terminalFontSize', value)} />
-          </div>
-          <div className="general-terminal-field">
-            <span>行高</span>
-            <Stepper label="终端行高" value={preferences.terminalLineHeight} min={1} max={1.8} step={0.05} unit="" onChange={(value) => onChange('terminalLineHeight', value)} />
-          </div>
-        </div>
-        <SettingRow label="光标形状">
-          <SegmentedOptions
-            label="终端光标形状"
-            value={preferences.terminalCursorStyle}
-            onChange={(value) => onChange('terminalCursorStyle', value)}
-            options={[
-              { value: 'bar', label: '竖线' },
-              { value: 'block', label: '方块' },
-              { value: 'underline', label: '下划线' },
-            ]}
-          />
-        </SettingRow>
-        {!windows && (
-          <SettingRow
-            label="Shell 集成"
-            description="在 Studio 目录写入 zsh 钩子，标记命令起点与退出码。新建或重连终端后生效。"
-          >
-            <button
-              type="button"
-              className={`switch ${preferences.terminalShellIntegration ? 'is-on' : ''}`}
-              role="switch"
-              aria-checked={preferences.terminalShellIntegration}
-              aria-label="Shell 集成"
-              onClick={() => onChange('terminalShellIntegration', !preferences.terminalShellIntegration)}
-            >
-              <span />
-            </button>
-          </SettingRow>
-        )}
-      </PreferenceGroup>
+      <ConversationTitleSettings models={models} />
 
-      <PreferenceGroup title="应用" summary={menuBar.available ? `${trayLabel}${menuBar.enabled ? '已开启' : '已关闭'}` : '链接打开位置'} defaultOpen>
+      <PreferenceGroup title="桌面驻留" summary={menuBar.available ? `${trayLabel}${menuBar.enabled ? '已开启' : '已关闭'}` : '当前平台不可用'} defaultOpen>
         <SettingRow
           label={trayLabel}
           description={windows ? '开启后，关闭主窗口会收起到托盘，后台任务可继续运行。' : '在菜单栏显示 Studio 图标，便于快速回到会话。'}
@@ -377,18 +479,6 @@ export function GeneralSettings({
           >
             <span />
           </button>
-        </SettingRow>
-        <SettingRow
-          label="链接打开位置"
-          description="选择在工作台或系统应用中打开网页与本地链接。"
-        >
-          {onOpenBrowserSettings ? (
-            <button type="button" className="settings-outline" onClick={onOpenBrowserSettings}>
-              浏览器设置
-            </button>
-          ) : (
-            <span className="general-setting-description">请打开设置 → 浏览器</span>
-          )}
         </SettingRow>
       </PreferenceGroup>
     </div>

@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { shellIntegrationEnvironment, SUPPORTED_SHELLS } = require('../../electron/main/services/shell-integration.cjs');
+const { shellIntegrationEnvironment, SUPPORTED_SHELLS } = require('../../electron/main/domains/terminal/shell-integration.cjs');
 
 function sandbox() {
   return fs.mkdtempSync(path.join(os.tmpdir(), 'pi-studio-shell-'));
@@ -46,11 +46,25 @@ test('启动文件回源用户配置，钩子用 add-zsh-hook 叠加', () => {
   }
 });
 
-test('非 zsh 与写盘失败都不影响终端启动', () => {
+test('bash 和 fish 会写出对应的 Shell 集成脚本', () => {
   const dataDirectory = sandbox();
   try {
-    assert.deepEqual(shellIntegrationEnvironment({ dataDirectory, shell: '/bin/bash', environment: {} }), {});
-    assert.deepEqual(shellIntegrationEnvironment({ dataDirectory, shell: '/usr/local/bin/fish', environment: {} }), {});
+    assert.equal(SUPPORTED_SHELLS.has('bash'), true);
+    assert.equal(SUPPORTED_SHELLS.has('fish'), true);
+    const bashEnv = shellIntegrationEnvironment({ dataDirectory, shell: '/bin/bash', environment: {} });
+    assert.ok(bashEnv.PI_STUDIO_SHELL_INTEGRATION && fs.existsSync(bashEnv.PI_STUDIO_SHELL_INTEGRATION));
+    const fishEnv = shellIntegrationEnvironment({ dataDirectory, shell: '/usr/local/bin/fish', environment: {} });
+    assert.ok(fishEnv.PI_STUDIO_SHELL_INTEGRATION && fs.existsSync(fishEnv.PI_STUDIO_SHELL_INTEGRATION));
+  } finally {
+    fs.rmSync(dataDirectory, { recursive: true, force: true });
+  }
+});
+
+test('不支持的 shell 与写盘失败都不影响终端启动', () => {
+  const dataDirectory = sandbox();
+  try {
+    assert.deepEqual(shellIntegrationEnvironment({ dataDirectory, shell: '/bin/sh', environment: {} }), {});
+    assert.deepEqual(shellIntegrationEnvironment({ dataDirectory, shell: '/bin/tcsh', environment: {} }), {});
     // 把数据目录做成一个文件，mkdtemp 里的子路径无法创建
     const blocked = path.join(dataDirectory, 'blocked');
     fs.writeFileSync(blocked, '');

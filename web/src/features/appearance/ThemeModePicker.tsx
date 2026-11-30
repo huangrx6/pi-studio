@@ -1,5 +1,5 @@
 import { Check } from 'lucide-react';
-import type { ThemePreference } from '../../shared/preferences';
+import type { ThemePreference } from '../../shared/lib/preferences';
 import './styles/theme-mode-picker.css';
 
 const MODES = [

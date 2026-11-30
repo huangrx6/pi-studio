@@ -36,7 +36,7 @@ test.after(() => {
 const {
   isRiskyFilename,
   uniqueSavePath,
-} = require('../../electron/main/services/browser/downloads.cjs');
+} = require('../../electron/main/domains/browser/service/downloads.cjs');
 
 test('flags executable-looking downloads', () => {
   assert.equal(isRiskyFilename('Setup.dmg'), true);

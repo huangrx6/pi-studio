@@ -10,7 +10,7 @@ const {
   optimizeImportedBackgroundImage,
   resolveBackgroundDisplayFile,
   shouldAttemptDisplayFit,
-} = require('../../electron/main/services/background-display.cjs');
+} = require('../../electron/main/domains/appearance/background-display.cjs');
 
 test('displayScale only shrinks when the long edge exceeds the cap', () => {
   assert.equal(displayScale(1920, 1080, 2560), null);

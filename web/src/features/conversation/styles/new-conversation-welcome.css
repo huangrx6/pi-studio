@@ -1,86 +1,20 @@
-.main.is-new-conversation { overflow-y: auto; }
-.main.is-new-conversation > .composer-dock {
-  margin-block: auto;
+.main.is-new-conversation {
+  position: relative;
+  isolation: isolate;
+  justify-content: safe center;
+  overflow-y: auto;
   padding-block: var(--space-4);
 }
 
-.new-conversation-welcome {
+.main.is-new-conversation > .composer-dock {
   position: relative;
-  isolation: isolate;
-  width: min(var(--content), 100%);
-  display: grid;
-  justify-items: center;
-  padding-inline: var(--space-4);
-  margin: 0 auto;
-  text-align: center;
+  z-index: 1;
+  padding-block: 0;
+  background: var(--transparent);
 }
 
-.new-conversation-welcome .welcome-art {
-  --welcome-shape: url('../../../../../assets/pi-mark-contours.svg');
-  grid-area: 1 / 1;
-  position: relative;
-  z-index: -1;
-  width: min(440px, 71%, 45vh);
-  /* The visible contours occupy the middle 45 units of the square SVG. */
-  aspect-ratio: 64 / 45;
-}
-
-/* 右下角的小方块呼应标题笔触，主体的线条向输入框淡出。 */
-.new-conversation-welcome .welcome-art::after {
-  mask-size: 100% auto;
-  background:
-    radial-gradient(ellipse 14% 14% at 94% 79%, color-mix(in srgb, var(--theme-accent) 32%, transparent) 50%, transparent),
-    linear-gradient(165deg,
-      color-mix(in srgb, var(--welcome-ink) 68%, transparent) 17%,
-      color-mix(in srgb, var(--welcome-ink) 42%, transparent) 41%,
-      color-mix(in srgb, var(--welcome-ink) 12%, transparent) 78%);
-}
-
-.new-conversation-welcome h1 {
-  grid-area: 1 / 1;
-  align-self: end;
-  margin: 0 0 var(--space-8);
-  color: var(--text-1);
-  font: var(--weight-semibold) var(--text-display)/var(--leading-tight) var(--font);
-  letter-spacing: -.02em;
-  text-wrap: balance;
-  animation: welcome-title-in 260ms cubic-bezier(.2, 0, 0, 1) both;
-}
-
-/* 负外边距让笔触跟随最后一行文字，同时保持问候语居中。 */
-.new-conversation-welcome h1::after {
-  --welcome-underline-width: 3.6em;
-  content: "";
-  display: inline-block;
-  inline-size: var(--welcome-underline-width);
-  block-size: .34em;
-  margin-inline-start: calc(-1 * var(--welcome-underline-width));
-  vertical-align: -.51em;
-  border-block-start: .15em solid color-mix(in srgb, var(--theme-accent) 82%, var(--text-1));
-  border-radius: 50%;
-  transform: rotate(-3deg);
-  pointer-events: none;
-}
-
-.new-conversation-welcome .loading-state {
-  position: absolute;
-  inset-block-end: var(--space-1);
-  justify-self: center;
-}
-
-@keyframes welcome-title-in {
-  from {
-    opacity: 0;
-    transform: translateY(6px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .new-conversation-welcome h1 {
-    animation: none;
+@media (max-height: 560px) {
+  .main.is-new-conversation {
+    padding-block: var(--space-3);
   }
 }

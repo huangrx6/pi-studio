@@ -6,7 +6,7 @@ const {
   pluginOwnershipBadge,
   pluginOwnershipLabel,
   pluginOwnershipSourceLine,
-} = await import('../../web/src/shared/plugin-ownership.ts');
+} = await import('../../web/src/shared/lib/plugin-ownership.ts');
 
 test('plugin ownership labels prefer the last dotted segment', () => {
   assert.equal(pluginOwnershipLabel('com.example.excalidraw'), 'excalidraw');

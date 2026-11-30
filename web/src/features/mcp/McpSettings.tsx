@@ -1,5 +1,7 @@
-import { Accordion } from '../../shared/Accordion';
-import { Pencil, Plug, Plus, Trash2 } from 'lucide-react';
+import { Accordion } from '../../shared/ui/Accordion';
+import { Pencil, Plus, Trash2 } from 'lucide-react';
+import { SettingsEmptyState } from '../../shared/settings/SettingsEmptyState';
+import { McpEmptyVisual } from '../../shared/settings/SettingsEmptyVisuals';
 import { groupMcpServersByOwnership, type McpOwnershipFields } from './mcp-ownership';
 import { mcpConnectionStatus } from './mcp-status';
 import './styles/mcp-settings.css';
@@ -125,28 +127,16 @@ export function McpSettings<T extends McpSettingsServer>({ servers, busy, recove
           </ul>
         </section>;
       })}
-    </div> : <div className="mcp-empty-deck">
-      <div className="mcp-empty-head">
-        <span className="mcp-empty-mark" aria-hidden="true"><Plug /></span>
-        <div className="mcp-empty-copy">
-          <h3>还没有 MCP 服务器</h3>
-          <p>接入外部工具与数据源，支持本机进程或远程 HTTP 服务。</p>
-        </div>
-        <div className="mcp-empty-actions">
-          <button type="button" className="settings-save" disabled={busy || refreshBusy} aria-label="添加 MCP 服务器" onClick={onAdd}><Plus aria-hidden="true" />添加服务器</button>
-          {onBrowsePlugins && <button type="button" className="settings-outline" onClick={onBrowsePlugins}>浏览插件</button>}
-        </div>
-      </div>
-      <div className="mcp-empty-protocols" aria-hidden="true">
-        <div>
-          <code>STDIO</code>
-          <span>本地命令行进程（如 npx / uvx / node）</span>
-        </div>
-        <div>
-          <code>HTTP</code>
-          <span>远程 Streamable HTTP 与 OAuth 服务</span>
-        </div>
-      </div>
-    </div>}
+    </div> : <SettingsEmptyState
+      className="mcp-empty-deck"
+      heading="h3"
+      title="还没有 MCP 服务器"
+      description="支持本机 STDIO 进程与远程 HTTP 服务，扩展外部工具与数据源。"
+      visual={<McpEmptyVisual />}
+      actions={<>
+        <button type="button" className="settings-save" disabled={busy || refreshBusy} aria-label="添加 MCP 服务器" onClick={onAdd}><Plus aria-hidden="true" />添加服务器</button>
+        {onBrowsePlugins && <button type="button" className="settings-outline" onClick={onBrowsePlugins}>浏览插件</button>}
+      </>}
+    />}
   </div>;
 }

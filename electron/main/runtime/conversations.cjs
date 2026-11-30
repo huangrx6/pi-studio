@@ -13,14 +13,14 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
-const { describeWorkspaceTrees } = require('../services/workspace-tree-directory.cjs');
+const { describeWorkspaceTrees } = require('../domains/workspace/workspace-tree-directory.cjs');
 const { chatAttachments, parseAttachmentMarkers } = require('../core/attachment-markers.cjs');
 const { getStudioDatabase } = require('../core/studio-db.cjs');
 const {
   deleteWorkspaceScopedSettings,
-  getRuntimePolicy,
+  getConversationTitleSettings,
 } = require('../core/app-settings.cjs');
-const { getStudioModelsRuntime } = require('../core/studio-models.cjs');
+const { getStudioModelsRuntime } = require('../domains/models/studio-models.cjs');
 const durableView = require('./view.cjs');
 const { releaseProviderSession } = require('./provider-session.cjs');
 const { readHistoryPage, validatePosition } = require('./history-page.cjs');
@@ -32,7 +32,7 @@ const {
 const {
   trackConversationStream,
 } = require('./conversation-stream-lifecycle.cjs');
-const { guardSensitiveInput } = require('../services/sensitive-input-guard.cjs');
+const { guardSensitiveInput } = require('../domains/secrets/sensitive-input-guard.cjs');
 const {
   concreteThinkingLevel,
   enabledRuntimeModel,
@@ -41,39 +41,39 @@ const {
   sessionModelInfo,
   splitModelRef,
   validateThinkingLevel,
-} = require('../services/models.cjs');
-const { bindConversationUploads } = require('../services/conversation-assets.cjs');
-const { waitForAssetArchive } = require('../services/conversation-asset-archive.cjs');
-const { endBrowserSession } = require('../services/browser/queue.cjs');
-const { flushConversationFileCleanup, queueConversationFileCleanup } = require('../services/conversation-file-cleanup.cjs');
-const { closeConversationDataViewServices } = require('../services/extension-data-view.cjs');
-const { fileReferenceContext } = require('../services/workspace.cjs');
+} = require('../domains/models/models.cjs');
+const { bindConversationUploads } = require('../domains/conversation/conversation-assets.cjs');
+const { waitForAssetArchive } = require('../domains/conversation/conversation-asset-archive.cjs');
+const { endBrowserSession } = require('../domains/browser/service/queue.cjs');
+const { flushConversationFileCleanup, queueConversationFileCleanup } = require('../domains/conversation/conversation-file-cleanup.cjs');
+const { closeConversationDataViewServices } = require('../domains/extensions/extension-data-view.cjs');
+const { fileReferenceContext } = require('../domains/workspace/workspace.cjs');
 const {
   attachmentContext,
   attachmentSize,
-} = require('../services/attachments.cjs');
+} = require('../domains/conversation/attachments.cjs');
 const {
   beginTurn,
   discardTurn,
   endTurn,
   saveTurnDiff,
-} = require('../services/turn-diff.cjs');
-const { publishFileChanges } = require('../services/file-change-events.cjs');
-const { runtimeSelection } = require('./tool-selection.cjs');
+} = require('../domains/conversation/turn-diff.cjs');
+const { publishFileChanges } = require('../domains/workspace/file-change-events.cjs');
+const { runtimeSelection } = require('../domains/tools/tool-selection.cjs');
 const { composerCapabilityCatalog, readableCapabilityReferences, resolveCapabilityReferences } = require('./composer-capabilities.cjs');
 const {
   extensionComposerCommands,
   purgeProjectWorkspaceState,
-} = require('../services/studio-extensions.cjs');
+} = require('../domains/extensions/studio-extensions.cjs');
 const {
   composerSkills,
   discoverSkills,
   expandSkillCommand,
-} = require('../capabilities/skills/index.cjs');
+} = require('../domains/skills/index.cjs');
 const {
-  generateConversationTitleAfterIdle,
+  generateConversationTitleAsync,
   temporaryTitle,
-} = require('../services/conversation-title.cjs');
+} = require('../domains/conversation/conversation-title.cjs');
 const {
   clearLongTaskState,
   completeLongTaskState,
@@ -83,22 +83,21 @@ const {
   emptyLongTaskState,
   initializeLongTaskState,
   isLongTaskContinuation,
-  nextLongTaskContinuationGuard,
   normalizeLongTaskState,
   publicLongTaskState,
   readLongTaskState,
   replaceLongTaskState,
   shouldStartLongTaskGoal,
   validateLongTaskGoal,
-} = require('../capabilities/long-task/index.cjs');
+} = require('../domains/coding/long-task/index.cjs');
 const {
   onRequestTrace,
-} = require('../capabilities/request-trace/index.cjs');
+} = require('../domains/coding/request-trace/index.cjs');
 const {
-  discardManagedWorktreesForConversations,
+  stopParentWork, discardManagedWorktreesForConversations,
   resolveProfileMentions,
   readableRoleMentions,
-} = require('../capabilities/subagents/index.cjs');
+} = require('../domains/subagents/index.cjs');
 
 /**
  * 文件路径输出规范。模型经常写 `~/Downloads/a.xlsx` 或 `out/a.xlsx`；
@@ -127,7 +126,7 @@ const BROWSER_WORKBENCH_INSTRUCTIONS = [
 function studioAgentInstructions() {
   const parts = [PATH_OUTPUT_INSTRUCTIONS];
   try {
-    const { getBrowserPreferences } = require('../services/browser/settings.cjs');
+    const { getBrowserPreferences } = require('../domains/browser/service/settings.cjs');
     const preferences = getBrowserPreferences();
     if (preferences.linkOpenInstructAgent !== false) {
       parts.push(BROWSER_WORKBENCH_INSTRUCTIONS);
@@ -153,7 +152,9 @@ const messageCounts = new Map();
 const runningConversations = new Set();
 const editRangesCache = new Map();
 const deletingConversations = new Set();
+const pendingTitleGenerations = new Set();
 const conversationMutations = new Map();
+const inFlightContinues = new Map();
 let purgeQueue = Promise.resolve();
 const REQUEST_TRACE_PAGE_LIMIT = 16;
 
@@ -359,7 +360,6 @@ function messageToChat(message, entry) {
   if (!message || !['user', 'assistant', 'toolResult'].includes(message.role)) return [];
   const data = entry.data && typeof entry.data === 'object' ? entry.data : {};
   if (message.role === 'user') {
-    if (isLongTaskContinuation(message.content)) return [];
     const images = contentToChat(message.content).filter((block) => block.type === 'image');
     const displayContent = typeof data.displayText === 'string'
       ? [
@@ -410,7 +410,20 @@ function messageToChat(message, entry) {
 
 function entryToMessages(entry) {
   if (!['pi.user', 'studio.user', 'pi.assistant', 'pi.tool-result'].includes(entry.kind)) return [];
+  if (isLongTaskContinuationEntry(entry) || isLegacySubagentEntry(entry)) return [];
   return (entry.model || []).flatMap((message) => messageToChat(message, entry));
+}
+
+function isLegacySubagentEntry(entry) {
+  return entry?.kind === 'pi.user' && getStudioDatabase().isLegacySubagentInput(entry.conversationId, entry.id);
+}
+
+// Explicit goal starts use studio.user metadata. Automatically appended prompts use pi.user.
+function isLongTaskContinuationEntry(entry) {
+  if (entry?.kind !== 'pi.user' && !entry?.data?.studioGoalId) return false;
+  return (entry?.model || []).some((message) => (
+    message?.role === 'user' && isLongTaskContinuation(message.content)
+  ));
 }
 
 function partialMessage(message) {
@@ -470,17 +483,6 @@ async function loadEditRanges(conversation) {
 function entryIsHidden(entryId, ranges) {
   const id = Number(entryId);
   return ranges.some((range) => id >= range.from && id <= range.through);
-}
-
-/**
- * 一次历史扫描的停止条件。
- *
- * @returns {'complete' | 'limit' | 'continue' | 'exhausted'}
- */
-function scanStopReason({ count, messageLimit, hasMoreEntries }) {
-  // 扫描上限等于页大小：凑满一页就先停下，剩下的交给游标。
-  if (count >= messageLimit) return 'limit';
-  return hasMoreEntries ? 'continue' : 'exhausted';
 }
 
 async function scanEntries(conversation, options = {}) {
@@ -601,19 +603,16 @@ async function reconcileWatchSnapshot(entry, conversation) {
   // closing the live entry; background tasks are still part of this Studio
   // conversation even though they do not keep Durable's parent run busy.
   await refreshRuntimeState();
-  if (entry.snapshot !== previous) return entry.snapshot;
-  applyMetricsView(entry, conversation.id, previous, fresh, durableView.diffLive(previous, fresh));
-  entry.snapshot = fresh;
-  entry.partial = fresh?.generation?.message;
-  entry.running = false;
-  return fresh;
+  // Reads may see the terminal frame before the subscription. Only the stream
+  // advances its cursor, so it can still publish that transition to every window.
+  return entry.snapshot === previous ? fresh : entry.snapshot;
 }
 
 async function conversationTodo(id) {
   const row = await getConversationRow(id);
   if (!row) return undefined;
   const runtime = await getDurableRuntime();
-  const { readTodoDetails } = require('../capabilities/todo/index.cjs');
+  const { readTodoDetails } = require('../domains/coding/todo/index.cjs');
   const current = await readTodoDetails(runtime.durable, runtime.harness, Number(row.id), runtime.context);
   return current && { ...current, conversationId: conversationKey(row) };
 }
@@ -622,9 +621,75 @@ async function conversationTodoHistory({ id, cursor, limit } = {}) {
   const row = await getConversationRow(id);
   if (!row) throw new Error('会话不存在');
   const runtime = await getDurableRuntime();
-  const { readTodoHistory } = require('../capabilities/todo/index.cjs');
+  const { readTodoHistory } = require('../domains/coding/todo/index.cjs');
   const page = await readTodoHistory(runtime.durable, runtime.harness, Number(row.id), { cursor, limit }, runtime.context);
   return { ...page, items: page.items.map(plan => ({ ...plan, conversationId: conversationKey(row) })) };
+}
+
+function deriveContinueState(contextView, liveSnapshot, running = false) {
+  if (running) {
+    return { canContinue: false, continueReason: undefined };
+  }
+  const messages = Array.isArray(contextView?.messages) ? contextView.messages : [];
+  let lastNonSystem;
+  for (let index = messages.length - 1; index >= 0; index -= 1) {
+    const candidate = messages[index];
+    if (candidate && candidate.role !== 'system') {
+      lastNonSystem = candidate;
+      break;
+    }
+  }
+  if (!lastNonSystem || (lastNonSystem.role !== 'user' && lastNonSystem.role !== 'toolResult')) {
+    return { canContinue: false, continueReason: undefined };
+  }
+
+  let continueReason;
+  const failureReason = liveSnapshot?.runFailure?.reason;
+  if (typeof failureReason === 'string' && failureReason) {
+    if (failureReason === 'aborted') continueReason = 'aborted';
+    else if (failureReason === 'turn_limit') continueReason = 'turn_limit';
+    else continueReason = 'error';
+  } else {
+    const entries = Array.isArray(contextView?.entries) ? contextView.entries : [];
+    for (let index = entries.length - 1; index >= 0; index -= 1) {
+      const entry = entries[index];
+      if (entry?.kind === 'pi.user' || entry?.kind === 'studio.user') break;
+      if (entry?.kind === 'pi.tool-result') {
+        const resultMsg = entry.model?.[0];
+        const diagnostics = Array.isArray(entry.data?.diagnostics) ? entry.data.diagnostics : [];
+        if (
+          resultMsg?.isError
+          && (resultMsg?.details?.reason === 'aborted'
+            || diagnostics.some((item) => item?.code === 'aborted' || item?.code === 'abandoned'))
+        ) {
+          continueReason = 'aborted';
+          break;
+        }
+        continue;
+      }
+      if (entry?.kind !== 'pi.assistant') continue;
+      const stopReason = entry.model?.[0]?.stopReason;
+      if (stopReason === 'aborted') continueReason = 'aborted';
+      else if (stopReason === 'error') continueReason = 'error';
+      break;
+    }
+  }
+  return {
+    canContinue: true,
+    continueReason: continueReason || 'unanswered',
+  };
+}
+
+async function readContinueState(conversation, liveSnapshot, running, runtime) {
+  if (running || typeof conversation?.context !== 'function') {
+    return { canContinue: false, continueReason: undefined };
+  }
+  try {
+    const contextView = await conversation.context(runtime.context);
+    return deriveContinueState(contextView, liveSnapshot, running);
+  } catch {
+    return { canContinue: false, continueReason: undefined };
+  }
 }
 
 async function conversationSnapshot(id) {
@@ -637,12 +702,17 @@ async function conversationSnapshot(id) {
   const snapshot = entry
     ? await reconcileWatchSnapshot(entry, conversation)
     : await temporarySnapshot(conversation);
-  const agent = await conversation.agent((await getDurableRuntime()).context);
+  const runtime = await getDurableRuntime();
+  const agent = await conversation.agent(runtime.context);
+  const running = Boolean(snapshot?.run) || runningConversations.has(key);
+  const continueState = await readContinueState(conversation, snapshot, running, runtime);
   const dto = liveSnapshotDto(row, snapshot, {
     durableSessionId: String(row.id),
     model: await sessionModelInfo(agent),
     turnDiffs: getStudioDatabase().readTurnDiffs(key),
     longTask: await longTaskDto(row),
+    canContinue: continueState.canContinue,
+    ...(continueState.continueReason ? { continueReason: continueState.continueReason } : {}),
     requestTraces: getStudioDatabase().listRequestTraces(key, {
       limit: REQUEST_TRACE_PAGE_LIMIT,
       summary: true,
@@ -701,12 +771,15 @@ async function conversationPage(id, options = {}) {
       boundary,
     });
   }
-  const agent = await conversation.agent((await getDurableRuntime()).context);
+  const runtime = await getDurableRuntime();
+  const agent = await conversation.agent(runtime.context);
   const key = conversationKey(row);
   const entry = watches.get(key);
   const snapshot = entry
     ? await reconcileWatchSnapshot(entry, conversation)
     : await temporarySnapshot(conversation);
+  const running = Boolean(snapshot?.run) || runningConversations.has(key);
+  const continueState = await readContinueState(conversation, snapshot, running, runtime);
   const turnDiffs = getStudioDatabase().readTurnDiffs(key);
   rememberMessageCount(key, Math.max(
     messageCounts.get(key) || 0,
@@ -717,6 +790,8 @@ async function conversationPage(id, options = {}) {
     model: await sessionModelInfo(agent),
     turnDiffs,
     longTask: await longTaskDto(row),
+    canContinue: continueState.canContinue,
+    ...(continueState.continueReason ? { continueReason: continueState.continueReason } : {}),
     requestTraces: getStudioDatabase().listRequestTraces(key, {
       limit: REQUEST_TRACE_PAGE_LIMIT,
       summary: true,
@@ -822,6 +897,7 @@ async function conversationSearch(id, query, options = {}) {
   for (const entry of entries) {
     let parsed;
     try { parsed = JSON.parse(entry.record); } catch { parsed = null; }
+    if (isLegacySubagentEntry(parsed) || isLongTaskContinuationEntry(parsed)) continue;
     const text = recordSearchText(parsed);
     const index = text.toLowerCase().indexOf(lowered);
     // 结构化文本里没有就丢掉：LIKE 也会命中图片 base64 里的巧合字符串。
@@ -902,7 +978,7 @@ async function createConversation({ cwd, title = '新会话', goal = '', adoptDr
     if (adoptDraftTools === true) db.adoptDraftTools(workspace, row.publicId);
     return row;
   });
-  if (adoptDraftTools === true) require('../services/tool-window.cjs').adoptDraftTools(workspace, row.publicId, row.title);
+  if (adoptDraftTools === true) require('../services/tool-window/index.cjs').adoptDraftTools(workspace, row.publicId, row.title);
   return conversationDto(row, {
     messages: [],
     model: await sessionModelInfo({
@@ -1039,6 +1115,71 @@ function submissionReferences(text, cwd, selection) {
   };
 }
 
+async function generateFirstQuestionTitle(row, conversation, runtime, firstQuestion) {
+  const question = firstQuestion || readableReferences(await firstUserQuestion(conversation));
+  if (!question) return '';
+  const provider = await runtime.harness.snapshot(runtime.durable.ProviderDoc, Number(row.id), runtime.context);
+  return generateConversationTitleAsync({
+    conversation,
+    context: runtime.context,
+    question,
+    sessionId: provider?.sessionId || conversationKey(row),
+    customPrompt: () => getConversationTitleSettings().customPrompt,
+    getModel: async () => {
+      const settings = getConversationTitleSettings();
+      if (!settings.enabled) return undefined;
+      const { models } = await getStudioModelsRuntime();
+      if (settings.modelRef) {
+        const preferred = enabledRuntimeModel(models, settings.modelRef);
+        if (preferred) return preferred;
+      }
+      const agent = await conversation.agent(runtime.context);
+      return runtimeModelFor(models, agent.model);
+    },
+    complete: async (model, context, options) => {
+      const { models } = await getStudioModelsRuntime();
+      return models.completeSimple(model, context, options);
+    },
+    onAttemptError: ({ attempt, model, error }) => {
+      console.warn('[pi-studio] 会话自动命名失败:', {
+        conversationId: row.id, attempt, model: `${model.provider}/${model.id}`, error,
+      });
+    },
+  });
+}
+
+async function generatePendingConversationTitle(conversation, runtime, onTitleUpdated, firstQuestion) {
+  const id = String(conversation.id);
+  if (pendingTitleGenerations.has(id)) return;
+  pendingTitleGenerations.add(id);
+  try {
+    const db = getStudioDatabase();
+    const row = db.getConversation(id);
+    if (!row || !['auto-fallback', 'auto-pending'].includes(row.titleSource)) return;
+    if (!getConversationTitleSettings().enabled) return;
+    if (row.titleSource === 'auto-fallback') {
+      db.updateConversation(id, { titleSource: 'auto-pending', updatedAt: row.updatedAt });
+    }
+    const title = await generateFirstQuestionTitle(row, conversation, runtime, firstQuestion).catch(() => '');
+    const latest = db.getConversation(id);
+    if (latest?.titleSource !== 'auto-pending') return;
+    const enabled = getConversationTitleSettings().enabled;
+    if (!title || !enabled) {
+      db.updateConversation(id, {
+        titleSource: enabled ? 'auto-fallback' : 'auto',
+        updatedAt: latest.updatedAt,
+      });
+      return;
+    }
+    db.updateConversation(id, { title, titleSource: 'auto-generated', updatedAt: latest.updatedAt });
+    await onTitleUpdated?.({ id: conversationKey(latest), title });
+  } catch {
+    // An optional title or notification must never interrupt a chat or its teardown.
+  } finally {
+    pendingTitleGenerations.delete(id);
+  }
+}
+
 async function submitConversation(input = {}, options = {}) {
   const row = await getConversationRow(input.id || input.sessionId);
   if (row) validateWorkspace(row.workspace);
@@ -1131,80 +1272,24 @@ async function admitConversation(row, conversation, runtime, originalText, input
     postCommitError = '消息已提交，但会话状态暂时无法读取。';
   }
 
-  const repairingFallbackTitle = row.titleSource === 'auto-fallback';
-  const needsInitialTitle = row.title === '新会话';
-  const shouldGenerateTitle = (
-    !options.edit
-    &&
-    (needsInitialTitle || repairingFallbackTitle)
-    && Boolean(displayText)
-  );
-  const nextTitle = needsInitialTitle ? temporaryTitle(readable) : row.title;
   try {
-    getStudioDatabase().updateConversation(row.id, {
-      ...(options.edit ? {} : { title: nextTitle }),
-      ...(options.edit ? {} : {
-        titleSource: shouldGenerateTitle ? 'auto-pending' : row.titleSource,
-      }),
+    const db = getStudioDatabase();
+    const current = db.getConversation(row.id);
+    const needsInitialTitle = !options.edit && Boolean(readable)
+      && current?.titleSource === 'auto' && current.title === '新会话';
+    db.updateConversation(row.id, {
+      ...(needsInitialTitle ? {
+        title: temporaryTitle(readable),
+        titleSource: getConversationTitleSettings().enabled ? 'auto-pending' : 'auto',
+      } : {}),
       lastRequestId: requestId,
       updatedAt: Date.now(),
     });
+    if (!options.edit && readable) {
+      void generatePendingConversationTitle(conversation, runtime, options.onTitleUpdated, needsInitialTitle ? readable : undefined);
+    }
   } catch {
     postCommitError ||= '消息已提交，但会话摘要暂时无法更新。';
-  }
-  if (shouldGenerateTitle) {
-    void (async () => {
-      const db = getStudioDatabase();
-      let generated = '';
-      try {
-        const titleQuestion = repairingFallbackTitle
-          ? readableReferences(await firstUserQuestion(conversation) || displayText)
-          : readable;
-        const modelRuntime = await getStudioModelsRuntime();
-        generated = await generateConversationTitleAfterIdle({
-          conversation,
-          context: runtime.context,
-          question: titleQuestion,
-          getModel: async () => {
-            const agent = await conversation.agent(runtime.context);
-            return runtimeModelFor(modelRuntime.models, agent.model);
-          },
-          complete: (selectedModel, context, requestOptions) => (
-            modelRuntime.models.completeSimple(
-              selectedModel,
-              context,
-              requestOptions,
-            )
-          ),
-        });
-      } catch {
-        // Naming is optional and must never affect the submitted prompt.
-      }
-      const latest = db.getConversation(row.id);
-      if (!latest || latest.titleSource !== 'auto-pending') return;
-      if (!generated) {
-        db.updateConversation(row.id, {
-          titleSource: 'auto-fallback',
-          updatedAt: latest.updatedAt,
-        });
-        return;
-      }
-      db.updateConversation(row.id, {
-        title: generated,
-        titleSource: 'auto-generated',
-        updatedAt: latest.updatedAt,
-      });
-      try {
-        await options.onTitleUpdated?.({
-          id: conversationKey(latest),
-          title: generated,
-        });
-      } catch {
-        // Sidebar/menu-bar presentation failure does not invalidate the title.
-      }
-    })().catch(() => {
-      // Database shutdown while the app exits is not a user-facing failure.
-    });
   }
   return {
     conversationId: conversationKey(row),
@@ -1215,6 +1300,102 @@ async function admitConversation(row, conversation, runtime, originalText, input
     whenBusy,
     ...(postCommitError ? { postCommitError } : {}),
   };
+}
+
+/**
+ * Continue an interrupted, failed, or unanswered conversation on its current
+ * Durable context without appending a duplicate user message.
+ */
+async function continueConversation(input = {}) {
+  const id = input.id || input.sessionId;
+  const row = await getConversationRow(id);
+  if (row) validateWorkspace(row.workspace);
+  const conversation = await getConversationHandle(id, {
+    verifyExtensionIntegrity: true,
+  });
+  if (!row || !conversation) throw new Error('会话不存在');
+  const runtime = await getDurableRuntime();
+  const requestId = typeof input.requestId === 'string' && input.requestId
+    ? input.requestId
+    : randomUUID();
+  const flightKey = `${row.id}:${requestId}`;
+  const existingFlight = inFlightContinues.get(flightKey);
+  if (existingFlight) return existingFlight;
+
+  const execution = withConversationMutation(row.id, async () => {
+    const projectedGoal = Boolean(row.goal);
+    const selection = await runtimeSelection({ kind: row.kind, longTask: projectedGoal, cwd: row.workspace });
+    await conversation.configure({
+      extensions: selection.extensions,
+      tools: selection.tools,
+      instructions: studioAgentInstructions(),
+    }, runtime.context);
+
+    if (typeof conversation.context === 'function') {
+      const contextView = await conversation.context(runtime.context);
+      const continueState = deriveContinueState(contextView, undefined, false);
+      if (!continueState.canContinue) {
+        throw new Error('当前对话没有可继续的未完成步骤');
+      }
+    }
+
+    let submission;
+    try {
+      submission = await conversation.submit({
+        type: 'continue',
+        requestId,
+      }, runtime.context);
+    } catch (error) {
+      if (error?.name === 'ConversationBusy') {
+        throw new Error('当前会话仍在运行，请等待停止完成后再继续');
+      }
+      throw error;
+    }
+
+    let postCommitError = '';
+    let status = 'unknown';
+    try {
+      const record = await submission.status(runtime.context);
+      if (record?.status === 'unanswered' && record?.reason === 'nothing_to_answer') {
+        throw new Error('当前对话没有可继续的未完成步骤');
+      }
+      if (['queued', 'placed', 'done', 'unanswered'].includes(record?.status)) {
+        status = record.status;
+      } else {
+        postCommitError = '已发起重新生成，但会话状态暂时无法确认。';
+      }
+    } catch (error) {
+      if (error instanceof Error && error.message === '当前对话没有可继续的未完成步骤') {
+        throw error;
+      }
+      postCommitError = '已发起重新生成，但会话状态暂时无法读取。';
+    }
+
+    try {
+      getStudioDatabase().updateConversation(row.id, {
+        lastRequestId: requestId,
+        updatedAt: Date.now(),
+      });
+    } catch {
+      postCommitError ||= '已发起重新生成，但会话摘要暂时无法更新。';
+    }
+
+    return {
+      conversationId: conversationKey(row),
+      submissionId: String(submission.id),
+      requestId,
+      admitted: true,
+      status,
+      ...(postCommitError ? { postCommitError } : {}),
+    };
+  }).finally(() => {
+    if (inFlightContinues.get(flightKey) === execution) {
+      inFlightContinues.delete(flightKey);
+    }
+  });
+
+  inFlightContinues.set(flightKey, execution);
+  return execution;
 }
 
 /**
@@ -1457,60 +1638,6 @@ async function submitLongTaskContinuation(row, conversation, state, requestPrefi
   return true;
 }
 
-async function pauseLongTaskForContinuationGuard(entry, row, reason) {
-  if (entry.longTaskGuardTriggered) return;
-  entry.longTaskGuardTriggered = true;
-  const runtime = await getDurableRuntime();
-  const conversation = await runtime.harness.conversation(
-    Number(row.id),
-    runtime.context,
-  );
-  if (!conversation) return;
-  const { LongTask } = createLongTaskContract(runtime.durable);
-  await conversation.commit(async (tx) => {
-    const stored = await tx.doc(LongTask, Number(row.id));
-    const state = normalizeLongTaskState(stored);
-    if (state.status !== 'active') return;
-    state.status = 'paused';
-    state.pauseReason = reason;
-    state.updatedAt = Date.now();
-    Object.assign(stored, state);
-  }, runtime.context);
-  await conversation.abort(runtime.context, { background: true });
-  await refreshRuntimeState();
-}
-
-async function guardLongTaskContinuation(entry, row) {
-  if (entry.longTaskGuardTriggered) return;
-  const runtime = await getDurableRuntime();
-  const state = await readLongTaskState(
-    runtime.durable,
-    runtime.harness,
-    Number(row.id),
-    runtime.context,
-  );
-  if (state.status !== 'active') return;
-  const policy = getRuntimePolicy();
-  const decision = nextLongTaskContinuationGuard({
-    continuations: entry.longTaskContinuations,
-    stalledContinuations: entry.longTaskStalledContinuations,
-    iteration: state.iteration,
-    lastIteration: entry.longTaskLastIteration,
-    maxContinuations: policy.longTask.maxContinuations,
-    maxStalledContinuations: policy.longTask.maxStalledContinuations,
-  });
-  entry.longTaskContinuations = decision.continuations;
-  entry.longTaskStalledContinuations = decision.stalledContinuations;
-  entry.longTaskLastIteration = decision.iteration;
-  if (decision.pauseReason) {
-    await pauseLongTaskForContinuationGuard(
-      entry,
-      row,
-      decision.pauseReason,
-    );
-  }
-}
-
 async function longTaskPause(id) {
   const row = await getConversationRow(id);
   const conversation = await getConversationHandle(id);
@@ -1529,7 +1656,7 @@ async function longTaskPause(id) {
   await refreshRuntimeState();
   const state = await setLongTaskStatus(row, conversation, 'paused');
   const wasRunning = runningConversations.has(conversationKey(row));
-  await conversation.abort(runtime.context, { background: true });
+  await stopParentWork(runtime.durable, runtime.harness, conversation, runtime.context);
   await refreshRuntimeState();
   return { ok: true, wasRunning, longTask: state };
 }
@@ -1606,7 +1733,7 @@ async function longTaskSetGoal(id, options = {}) {
     Object.assign(stored, next);
     return publicLongTaskState(next);
   }, runtime.context);
-  await conversation.abort(runtime.context, { background: true });
+  await stopParentWork(runtime.durable, runtime.harness, conversation, runtime.context);
 
   const state = shouldStart
     ? await setLongTaskStatus(row, conversation, 'active')
@@ -1648,7 +1775,7 @@ async function longTaskComplete(id, summary = '') {
     });
     return publicLongTaskState(next);
   }, runtime.context);
-  await conversation.abort(runtime.context, { background: true });
+  await stopParentWork(runtime.durable, runtime.harness, conversation, runtime.context);
   getStudioDatabase().updateConversation(row.id, {
     goal: state.goal,
     updatedAt: Date.now(),
@@ -1670,7 +1797,7 @@ async function longTaskClear(id) {
     const next = clearLongTaskState(stored);
     return publicLongTaskState(next);
   }, runtime.context);
-  await conversation.abort(runtime.context, { background: true });
+  await stopParentWork(runtime.durable, runtime.harness, conversation, runtime.context);
   getStudioDatabase().updateConversation(row.id, {
     goal: '',
     updatedAt: Date.now(),
@@ -1702,7 +1829,7 @@ async function abortConversation(id, options = {}) {
     // Mark the Durable tasks aborted first. A long-task status commit can be
     // queued behind a busy conversation line; it must never delay the actual
     // provider/tool cancellation signal.
-    await conversation.abort(runtime.context, { background: true });
+    await stopParentWork(runtime.durable, runtime.harness, conversation, runtime.context);
     // Persist the paused goal after cancellation has been requested. This is
     // still part of the background settle path and therefore cannot delay the
     // stop IPC response.
@@ -1714,12 +1841,7 @@ async function abortConversation(id, options = {}) {
     // task completion. Do not hold the IPC request open while a slow provider
     // or tool is unwinding; the event stream will publish the terminal state.
     void settle().catch((error) => {
-      try {
-        require('../services/app-logger.cjs').getAppLogger().warn('conversation', 'conversation.abort_settle_failed', 'Conversation abort did not settle cleanly', {
-          ctx: { sessionId: String(id ?? '') },
-          err: error,
-        });
-      } catch { /* best effort */ }
+      console.warn('[pi-studio] conversation abort did not settle cleanly', error);
     });
   } else {
     await settle();
@@ -1846,6 +1968,8 @@ async function purgeConversationDataUnlocked(rootIds, options) {
       runningConversations.delete(key);
       messageCounts.delete(key);
       editRangesCache.delete(key);
+      try { endBrowserSession(key); } catch { /* ignore */ }
+      try { require('../domains/desktop-control/service/policy.cjs').clearSessionAllowApps(key); } catch { /* ignore */ }
     }
 
     const removed = db.deleteConversationTrees(roots, {
@@ -1857,7 +1981,7 @@ async function purgeConversationDataUnlocked(rootIds, options) {
         queueConversationFileCleanup(db, selected, rows, finalTree);
       },
     });
-    require('../services/tool-window.cjs').forgetToolWindowOwners(removed.publicIds.map(id => 'conversation:' + id));
+    require('../services/tool-window/index.cjs').forgetToolWindowOwners(removed.publicIds.map(id => 'conversation:' + id));
     await waitForAssetArchive(db);
     return {
       ...removed,
@@ -1933,7 +2057,7 @@ async function conversationAction(input = {}) {
       await purgeProjectWorkspaceState(input.id, await getDurableRuntime());
       const rooms = db.db.prepare('SELECT id FROM team_rooms WHERE workspace = ?').all(input.id);
       db.removeWorkspace(input.id);
-      require('../services/tool-window.cjs').forgetToolWindowOwners(['draft:' + input.id, ...rooms.map(room => 'room:' + room.id)]);
+      require('../services/tool-window/index.cjs').forgetToolWindowOwners(['draft:' + input.id, ...rooms.map(room => 'room:' + room.id)]);
       return {
         ok: true,
         deletedSessions: sessions.length,
@@ -2079,17 +2203,12 @@ async function finishRunDiff(entry, conversation, emit) {
     publishFileChanges(value.files.map(file => file.path));
     await emit({
       type: 'turn.diff',
-      conversationId: String(conversation.id),
+      conversationId: conversationKey(conversation),
       revision: entry.revision,
       payload: { diff: value },
     });
   } catch (error) {
-    try {
-      require('../services/app-logger.cjs').getAppLogger().error('conversation', 'conversation.turn_diff_failed', 'Turn diff computation failed', {
-        ctx: { sessionId: String(conversation?.id ?? '') },
-        err: error,
-      });
-    } catch { /* best effort */ }
+    console.error('[pi-studio] turn diff failed', error);
   }
 }
 
@@ -2130,11 +2249,6 @@ async function applyView(view, entry, conversation, emit) {
   for (const record of durableView.appendedEntries(entry.entryIds, view.entries)) {
     const messages = entryToMessages(record);
     if (messages.length === 0) continue;
-    if (messages.some((message) => (
-      message.role === 'user' && isLongTaskContinuation(message.content)
-    ))) {
-      await guardLongTaskContinuation(entry, conversation);
-    }
     const assistant = messages.find((message) => message.role === 'assistant');
     if (assistant) {
       // 对应 1.4.0 的 `message_end`：流式消息落定成正式消息。
@@ -2169,9 +2283,6 @@ async function applyView(view, entry, conversation, emit) {
     if (change.type === 'run.started') {
       entry.running = true;
       entry.runStartedAt ||= Date.now();
-      entry.longTaskContinuations = 0;
-      entry.longTaskStalledContinuations = 0;
-      entry.longTaskGuardTriggered = false;
       runningConversations.add(key);
       await beginRunDiff(entry, conversation, change.payload.inputs);
       await emit({
@@ -2183,41 +2294,24 @@ async function applyView(view, entry, conversation, emit) {
       continue;
     }
 
-    if (change.type === 'run.completed') {
+    if (change.type === 'run.completed' || change.type === 'run.failed') {
       const endedAt = Date.now();
-      const lastDurationMs = entry.runStartedAt === undefined
-        ? undefined
-        : Math.max(0, endedAt - entry.runStartedAt);
-      entry.running = false;
-      entry.runStartedAt = undefined;
-      entry.partial = undefined;
+      entry.running = Boolean(next.run);
+      let lastDurationMs;
+      if (!entry.running) {
+        if (entry.runStartedAt !== undefined) lastDurationMs = Math.max(0, endedAt - entry.runStartedAt);
+        entry.runStartedAt = undefined;
+        entry.partial = undefined;
+      }
       await refreshEndedConversation(conversation);
-      await finishRunDiff(entry, conversation, emit);
+      if (!entry.running) await finishRunDiff(entry, conversation, emit);
       getStudioDatabase().updateConversation(key, {
         updatedAt: endedAt,
         ...(lastDurationMs === undefined ? {} : { lastDurationMs }),
+        ...(change.type === 'run.failed' ? { lastError: change.payload.message } : {}),
       });
       await emit({
-        type: 'run.completed',
-        conversationId: key,
-        revision: entry.revision,
-        payload: {
-          inputs: change.payload.inputs,
-          running: runningConversations.has(key),
-        },
-      });
-      continue;
-    }
-
-    if (change.type === 'run.failed') {
-      entry.running = false;
-      await refreshEndedConversation(conversation);
-      getStudioDatabase().updateConversation(key, {
-        lastError: change.payload.message,
-        updatedAt: Date.now(),
-      });
-      await emit({
-        type: 'run.failed',
+        type: change.type,
         conversationId: key,
         revision: entry.revision,
         payload: { ...change.payload, running: runningConversations.has(key) },
@@ -2258,10 +2352,15 @@ async function ensureWatch(id, emit) {
   const runtime = await getDurableRuntime();
   // 1.5.0：watchEvents() 已移除，实时状态来自会话视图的序列化 watch。
   const watch = await conversation.watch(runtime.context);
-  const initialLongTask = await longTaskDto(row);
   if (!conversationAvailable(row.id)) {
     await watch.stop().catch(() => {});
     throw new Error('会话不存在');
+  }
+  // A second renderer may have subscribed while this watch was opening.
+  const active = watches.get(key);
+  if (active) {
+    await watch.stop().catch(() => {});
+    return active;
   }
   const snapshot = durableView.liveFromView(watch.value);
   const entry = {
@@ -2277,12 +2376,6 @@ async function ensureWatch(id, emit) {
     emit,
     diffKey: undefined,
     closeWhenIdle: false,
-    // The safety budget belongs to one live run. User resume starts a new run
-    // and resets it, so historical continuations never consume a new budget.
-    longTaskContinuations: 0,
-    longTaskStalledContinuations: 0,
-    longTaskLastIteration: initialLongTask?.iteration || 0,
-    longTaskGuardTriggered: false,
     runStartedAt: snapshot.run ? Date.now() : undefined,
   };
   watches.set(key, entry);
@@ -2340,19 +2433,14 @@ async function ensureWatch(id, emit) {
         revision: entry.revision,
         payload: { reason },
       }).catch((error) => {
-        try {
-          require('../services/app-logger.cjs').getAppLogger().warn('conversation', 'conversation.stream_close_publish_failed', 'Unable to publish conversation stream closure', {
-            ctx: { sessionId: String(key ?? '') },
-            err: error,
-          });
-        } catch { /* best effort */ }
+        console.warn('[pi-studio] unable to publish conversation stream closure', error);
       });
     },
   });
   return entry;
 }
 
-async function subscribeConversation(id, owner, emit) {
+async function subscribeConversation(id, owner, emit, onTitleUpdated) {
   const row = await getConversationRow(id);
   if (!row) throw new Error('会话不存在');
   const key = conversationKey(row);
@@ -2364,11 +2452,17 @@ async function subscribeConversation(id, owner, emit) {
   entry.closeWhenIdle = false;
   const conversation = await getConversationHandle(row.id);
   if (!conversation) throw new Error('会话不存在');
-  const agent = await conversation.agent((await getDurableRuntime()).context);
+  const runtime = await getDurableRuntime();
+  const agent = await conversation.agent(runtime.context);
+  void generatePendingConversationTitle(conversation, runtime, onTitleUpdated);
   const snapshot = await reconcileWatchSnapshot(entry, conversation);
+  const running = Boolean(snapshot?.run) || runningConversations.has(key);
+  const continueState = await readContinueState(conversation, snapshot, running, runtime);
   return liveSnapshotDto(row, snapshot, {
     model: await sessionModelInfo(agent),
     longTask: await longTaskDto(row),
+    canContinue: continueState.canContinue,
+    ...(continueState.continueReason ? { continueReason: continueState.continueReason } : {}),
     requestTraces: getStudioDatabase().listRequestTraces(key, {
       limit: REQUEST_TRACE_PAGE_LIMIT,
     }),
@@ -2490,11 +2584,11 @@ async function closeConversationWatches() {
 
 module.exports = {
   abortConversation,
-  scanStopReason,
   closeConversationWatches,
   compactConversation,
   composerResources,
   configureConversation,
+  continueConversation,
   conversationMessageSummary,
   conversationAction,
   conversationAvailable,
@@ -2505,10 +2599,12 @@ module.exports = {
   conversationTodo,
   conversationTodoHistory,
   createConversation,
+  deriveContinueState,
   editConversation,
   fullDisplayMessages,
   forkConversation,
   getConversationHandle,
+  isLongTaskContinuationEntry,
   listWorkspaces,
   outline,
   purgeConversationData,

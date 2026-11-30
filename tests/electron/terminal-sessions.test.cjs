@@ -6,7 +6,7 @@ const test = require('node:test');
 const {
   createTerminalSessionManager,
   shellArgsForPlatform,
-} = require('../../electron/main/services/terminal-sessions.cjs');
+} = require('../../electron/main/domains/terminal/terminal-sessions.cjs');
 
 class FakePty {
   constructor() {
@@ -190,4 +190,72 @@ test('batched terminal output merges PTY chunks without losing sequence metadata
   ]);
   manager.closeOwner(3);
   fs.rmSync(cwd, { recursive: true, force: true });
+});
+
+test('shell integration supports zsh, bash, and fish without modifying user dotfiles', () => {
+  const { shellIntegrationSetup } = require('../../electron/main/domains/terminal/shell-integration.cjs');
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pi-studio-shell-int-'));
+  try {
+    const zsh = shellIntegrationSetup({ dataDirectory: dataDir, shell: '/bin/zsh', shellArgs: ['-l'], environment: {} });
+    assert.ok(zsh.env.ZDOTDIR.startsWith(dataDir));
+    assert.ok(fs.existsSync(path.join(zsh.env.ZDOTDIR, 'integration.zsh')));
+    assert.deepEqual(zsh.args, ['-l']);
+
+    const bash = shellIntegrationSetup({ dataDirectory: dataDir, shell: '/bin/bash', shellArgs: ['-l', '-i'], environment: {} });
+    assert.equal(bash.args[0], '--init-file');
+    assert.ok(fs.existsSync(bash.args[1]));
+    assert.ok(!bash.args.includes('-l'), 'bash --init-file must strip -l so init script actually runs');
+    assert.ok(bash.args.includes('-i'));
+
+    const fish = shellIntegrationSetup({ dataDirectory: dataDir, shell: '/opt/homebrew/bin/fish', shellArgs: ['-l'], environment: {} });
+    assert.ok(fish.args.includes('--init-command'));
+    assert.ok(fs.existsSync(fish.env.PI_STUDIO_SHELL_INTEGRATION));
+  } finally {
+    fs.rmSync(dataDir, { recursive: true, force: true });
+  }
+});
+
+test('custom terminal env sanitizes keys, blocks reserved vars, and detects available shells', () => {
+  const {
+    detectAvailableShells,
+    normalizeCustomEnv,
+    normalizeCustomShellArgs,
+  } = require('../../electron/main/domains/terminal/terminal-sessions.cjs');
+  const env = normalizeCustomEnv({
+    EDITOR: 'vim',
+    'BAD-KEY': 'nope',
+    PI_STUDIO_TERMINAL: '0',
+    ZDOTDIR: '/tmp/hijack',
+    LANG: 'zh_CN.UTF-8',
+  });
+  assert.deepEqual(env, { EDITOR: 'vim', LANG: 'zh_CN.UTF-8' });
+  assert.deepEqual(normalizeCustomShellArgs(' -i   --norc '), ['-i', '--norc']);
+  const detected = detectAvailableShells('darwin', { SHELL: '/bin/zsh' });
+  assert.equal(typeof detected.defaultShell, 'string');
+  assert.ok(Array.isArray(detected.shells));
+});
+
+test('readWorkspaceScripts parses package.json scripts with lockfile manager detection and Makefile targets', () => {
+  const { readWorkspaceScripts } = require('../../electron/main/domains/terminal/workspace-scripts.cjs');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pi-studio-ws-scripts-'));
+  try {
+    fs.writeFileSync(path.join(dir, 'pnpm-lock.yaml'), 'lockfileVersion: 9\n');
+    fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({
+      scripts: { dev: 'vite', test: 'node --test' },
+    }));
+    fs.writeFileSync(path.join(dir, 'Makefile'), '.PHONY: build\nbuild:\n\techo build\nlint:\n\techo lint\n');
+    const result = readWorkspaceScripts(dir);
+    assert.equal(result.packageManager, 'pnpm');
+    assert.deepEqual(
+      result.scripts.map((item) => ({ name: item.name, command: item.command, source: item.source })),
+      [
+        { name: 'dev', command: 'pnpm run dev', source: 'package.json' },
+        { name: 'test', command: 'pnpm run test', source: 'package.json' },
+        { name: 'build', command: 'make build', source: 'Makefile' },
+        { name: 'lint', command: 'make lint', source: 'Makefile' },
+      ],
+    );
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });

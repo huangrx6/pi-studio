@@ -1,0 +1,267 @@
+/* Floating slide-over drawer for inspecting one assistant turn's model requests.
+ * Consumes only shared Pi Studio semantic palette, radius, and typography tokens. */
+
+.turn-requests-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 95;
+  display: flex;
+  justify-content: flex-end;
+  padding: var(--space-3);
+  background: var(--scrim);
+  backdrop-filter: blur(3px);
+  opacity: 1;
+  transition: opacity 220ms cubic-bezier(.22, 1, .36, 1);
+}
+
+.turn-requests-backdrop[data-drawer-phase="entering"] {
+  opacity: 0;
+}
+
+.turn-requests-backdrop[data-drawer-phase="closing"] {
+  opacity: 0;
+  transition: opacity 170ms cubic-bezier(.4, 0, 1, 1);
+  pointer-events: none;
+}
+
+.turn-requests-drawer {
+  width: min(600px, calc(100vw - var(--space-6)));
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-dialog);
+  background: var(--surface-floating);
+  box-shadow: var(--shadow-shell);
+  font-variant-numeric: tabular-nums;
+  transform: translate3d(0, 0, 0);
+  opacity: 1;
+  will-change: transform, opacity;
+  transition:
+    transform 240ms cubic-bezier(.22, 1, .36, 1),
+    opacity 200ms cubic-bezier(.22, 1, .36, 1);
+}
+
+.turn-requests-backdrop[data-drawer-phase="entering"] .turn-requests-drawer {
+  transform: translate3d(28px, 0, 0);
+  opacity: 0;
+}
+
+.turn-requests-backdrop[data-drawer-phase="closing"] .turn-requests-drawer {
+  transform: translate3d(24px, 0, 0);
+  opacity: 0;
+  transition:
+    transform 180ms cubic-bezier(.4, 0, 1, 1),
+    opacity 160ms cubic-bezier(.4, 0, 1, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .turn-requests-backdrop,
+  .turn-requests-drawer {
+    transition: none;
+  }
+}
+
+.turn-requests-header {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-4) var(--space-5) var(--space-3);
+  border-bottom: 1px solid var(--divider);
+}
+
+.turn-requests-heading {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.turn-requests-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--accent-border);
+  border-radius: var(--radius-control);
+  background: var(--accent-tint);
+  color: var(--accent);
+  flex: none;
+}
+
+.turn-requests-icon svg {
+  width: var(--icon-md);
+  height: var(--icon-md);
+}
+
+.turn-requests-heading strong {
+  display: block;
+  font-size: var(--text-subtitle);
+  font-weight: var(--weight-semibold);
+  color: var(--text);
+  line-height: var(--leading-tight);
+}
+
+.turn-requests-heading small {
+  display: block;
+  margin-top: 2px;
+  color: var(--muted);
+  font: var(--font-description);
+}
+
+.turn-requests-header > .icon-button {
+  width: var(--icon-button);
+  height: var(--icon-button);
+  border-radius: var(--radius-button);
+  color: var(--muted);
+  transition: background-color var(--transition-fast), color var(--transition-fast);
+}
+
+.turn-requests-header > .icon-button:hover {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.turn-requests-steps {
+  flex: none;
+  display: flex;
+  gap: 6px;
+  padding: var(--space-2) var(--space-5);
+  overflow-x: auto;
+  border-bottom: 1px solid var(--divider);
+  background: var(--surface-soft);
+}
+
+.turn-request-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-button);
+  background: var(--surface);
+  color: var(--text-2);
+  font: var(--font-description);
+  white-space: nowrap;
+  cursor: pointer;
+  flex: none;
+  transition: background-color var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast);
+}
+
+.turn-request-step:hover:not(.is-selected) {
+  background: var(--surface-hover);
+  border-color: var(--border);
+  color: var(--text);
+}
+
+.turn-request-step.is-selected {
+  border-color: var(--accent-border);
+  background: var(--accent-tint);
+  color: var(--text);
+}
+
+.turn-request-step-index {
+  font-weight: var(--weight-semibold);
+  color: var(--accent);
+}
+
+.turn-request-step-stop {
+  font-weight: var(--weight-medium);
+}
+
+.turn-request-step.is-danger .turn-request-step-stop { color: var(--error); }
+.turn-request-step.is-warning .turn-request-step-stop { color: var(--warning); }
+
+.turn-request-step-meta {
+  color: var(--muted);
+}
+
+.turn-requests-body {
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.turn-requests-state {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-6);
+  color: var(--muted);
+  font: var(--font-body);
+}
+
+.turn-requests-fallback {
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.turn-requests-fallback > .req-detail-note {
+  flex: none;
+  padding: var(--space-3) var(--space-5) 0;
+}
+
+.turn-requests-footer {
+  flex: none;
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  padding: var(--space-2) var(--space-5);
+  border-top: 1px solid var(--divider);
+  background: var(--surface-soft);
+}
+
+.turn-requests-open-all {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: var(--control-sm);
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-button);
+  color: var(--text-2);
+  font: var(--font-description);
+  transition: background-color var(--transition-fast), color var(--transition-fast);
+}
+
+.turn-requests-open-all:hover {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.turn-requests-open-all svg {
+  width: 13px;
+  height: 13px;
+}
+
+/* Smooth fade-in for settled AssistantTurn footer */
+.assistant-turn .message-actions {
+  animation: message-actions-enter 120ms ease-out;
+}
+
+@keyframes message-actions-enter {
+  from { opacity: 0; transform: translateY(2px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@media (max-width: 640px) {
+  .turn-requests-backdrop {
+    padding: 0;
+  }
+
+  .turn-requests-drawer {
+    width: 100vw;
+    border-radius: 0;
+    border: 0;
+  }
+}

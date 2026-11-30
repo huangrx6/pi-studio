@@ -1,0 +1,225 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { StudioDatabase } = require('../../electron/main/core/studio-db.cjs');
+const {
+  handleCompletedModelRequest,
+  listRequestEventFilterOptions,
+  listTurnRequests,
+  queryRequestEventsPage,
+  readConversationMetricsSummary,
+  readRequestEventDetail,
+  recalculateModelCosts,
+  serializeRequestEventsExport,
+} = require('../../electron/main/domains/usage/request-events.cjs');
+
+function createTempDb() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pi-studio-req-events-'));
+  const file = path.join(dir, 'pi-studio.sqlite');
+  const db = new StudioDatabase(file);
+  return {
+    db,
+    cleanup: () => {
+      db.close();
+      fs.rmSync(dir, { recursive: true, force: true });
+    },
+  };
+}
+
+test('request_events persists, correlates 1:1 with request traces, filters, paginates, and survives conversation deletion', () => {
+  const { db, cleanup } = createTempDb();
+  try {
+    db.upsertWorkspace({ cwd: '/tmp/demo-app', name: 'Demo App' });
+    db.upsertProvider({
+      id: 'bailian',
+      name: '阿里百炼',
+      baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
+      api: 'openai-completions',
+      billingMode: 'auto',
+      pricingMultiplier: 1,
+      pricingCurrency: 'CNY',
+    });
+    db.upsertModel({
+      providerId: 'bailian',
+      modelId: 'qwen-max',
+      name: 'Qwen Max',
+      api: 'openai-completions',
+      pricing: {
+        billingMode: 'auto',
+        currency: 'CNY',
+        input: 4,
+        output: 12,
+        cacheRead: 0.4,
+        cacheWrite: 0,
+      },
+    });
+    const conv = db.insertConversation({
+      id: '101',
+      workspace: '/tmp/demo-app',
+      kind: 'durable',
+      title: '实现请求事件页面',
+    });
+
+    // Save a redacted request trace keyed by taskId:attempt = "42:1"
+    db.saveRequestTrace(conv.publicId, {
+      id: '42:1',
+      requestId: '42:1',
+      conversationId: conv.publicId,
+      taskId: '42',
+      attempt: 1,
+      createdAt: 1_760_000_000_000,
+      model: { provider: 'bailian', modelId: 'qwen-max' },
+      messages: [{ index: 0, role: 'user', content: [{ type: 'text', text: 'hello' }] }],
+      tools: [],
+      stats: { messageCount: 1, systemChars: 0, userChars: 20, assistantChars: 0, toolResultChars: 0, imageCount: 0, toolCallCount: 0, toolDefinitionCount: 0, estimatedChars: 20 },
+      truncated: false,
+    });
+
+    // Record 3 requests: success with trace, length-stopped, and failed
+    handleCompletedModelRequest({
+      requestId: 'span-1',
+      at: 1_760_000_000_000,
+      finishedAt: 1_760_000_008_000,
+      conversationId: '101',
+      status: 'done',
+      stopReason: 'stop',
+      providerId: 'bailian',
+      modelId: 'qwen-max',
+      api: 'openai-completions',
+      reasoning: 'high',
+      taskId: '42',
+      attempt: 1,
+      tps: 150,
+      ttftMs: 1200,
+      durationMs: 8000,
+      input: 100_000,
+      output: 10_000,
+      cacheRead: 900_000,
+      cacheWrite: 0,
+      cost: 0,
+    }, { database: db, allCatalogs: [], broadcast: false });
+
+    handleCompletedModelRequest({
+      requestId: 'span-2',
+      at: 1_760_000_010_000,
+      finishedAt: 1_760_000_020_000,
+      conversationId: '101',
+      status: 'done',
+      stopReason: 'length',
+      providerId: 'bailian',
+      modelId: 'unpriced-model',
+      api: 'openai-completions',
+      taskId: '43',
+      attempt: 2,
+      tps: 80,
+      ttftMs: 500,
+      durationMs: 10000,
+      input: 20_000,
+      output: 4_000,
+      cacheRead: 0,
+      cacheWrite: 0,
+      cost: 0,
+    }, { database: db, allCatalogs: [], broadcast: false });
+
+    handleCompletedModelRequest({
+      requestId: 'span-3',
+      at: 1_760_000_030_000,
+      finishedAt: 1_760_000_032_000,
+      conversationId: '101',
+      status: 'failed',
+      stopReason: 'error',
+      errorMessage: '429 rate_limit_exceeded',
+      providerId: 'bailian',
+      modelId: 'qwen-max',
+      taskId: '44',
+      attempt: 1,
+      tps: 0,
+      ttftMs: undefined,
+      durationMs: 2000,
+      input: 1_000,
+      output: 0,
+      cacheRead: 0,
+      cacheWrite: 0,
+      cost: 0,
+    }, { database: db, allCatalogs: [], broadcast: false });
+
+    // Page 1 with limit 2
+    const page1 = queryRequestEventsPage({ limit: 2 }, { database: db });
+    assert.equal(page1.totalCount, 3);
+    assert.equal(page1.items.length, 2);
+    assert.equal(page1.items[0].requestId, 'span-3');
+    assert.equal(page1.items[0].outcome, 'failed');
+    assert.equal(page1.items[1].requestId, 'span-2');
+    assert.equal(page1.items[1].outcome, 'length');
+    assert.equal(page1.items[1].pricingStatus, 'unpriced');
+    assert.ok(page1.nextCursor);
+
+    // Page 2 via cursor
+    const page2 = queryRequestEventsPage({ limit: 2, cursor: page1.nextCursor }, { database: db });
+    assert.equal(page2.items.length, 1);
+    assert.equal(page2.items[0].requestId, 'span-1');
+    assert.equal(page2.items[0].hasTrace, true);
+    assert.equal(page2.items[0].costCurrency, 'CNY');
+    assert.equal(page2.items[0].pricingStatus, 'user_override');
+    assert.equal(page2.items[0].cacheHitRatio, 0.9);
+    assert.equal(page2.nextCursor, null);
+
+    // 1:1 detail + lazy trace read
+    const detail = readRequestEventDetail({ requestId: 'span-1', includeTrace: true }, { database: db });
+    assert.ok(detail.trace);
+    assert.equal(detail.trace.requestId, '42:1');
+
+    // Turn lookup by taskId
+    const turn = listTurnRequests({ conversationId: conv.publicId, taskIds: ['42'] }, { database: db });
+    assert.equal(turn.items.length, 1);
+    assert.equal(turn.items[0].requestId, 'span-1');
+
+    // Filters
+    const failedOnly = queryRequestEventsPage({ outcome: 'failed' }, { database: db });
+    assert.equal(failedOnly.totalCount, 1);
+    const retriesOnly = queryRequestEventsPage({ retriesOnly: true }, { database: db });
+    assert.equal(retriesOnly.totalCount, 1);
+    assert.equal(retriesOnly.items[0].requestId, 'span-2');
+    const filterOpts = listRequestEventFilterOptions({}, { database: db });
+    assert.equal(filterOpts.conversations.length, 1);
+    assert.equal(filterOpts.conversations[0].requests, 3);
+
+    // Recalculate unpriced model after setting a new custom price
+    db.upsertModel({
+      providerId: 'bailian',
+      modelId: 'unpriced-model',
+      name: 'Unpriced Model',
+      api: 'openai-completions',
+      pricing: { billingMode: 'auto', currency: 'USD', input: 1, output: 2, cacheRead: 0, cacheWrite: 0 },
+    });
+    const recalc = recalculateModelCosts({ providerId: 'bailian', modelId: 'unpriced-model', onlyUnpriced: true }, { database: db, allCatalogs: [] });
+    assert.equal(recalc.updatedCount, 1);
+    const updatedSpan2 = readRequestEventDetail({ requestId: 'span-2' }, { database: db });
+    assert.equal(updatedSpan2.event.pricingStatus, 'user_override');
+    // 20k * 1/1M + 4k * 2/1M = 0.02 + 0.008 = 0.028
+    assert.equal(updatedSpan2.event.costUsd, 0.028);
+
+    // Conversation metrics summary reads cost_breakdown_json without SQL error
+    const summary = readConversationMetricsSummary({ conversationId: conv.publicId }, { database: db });
+    assert.equal(summary.hasData, true);
+    assert.equal(summary.steps, 3);
+    assert.ok(summary.billedCostUsd > 0);
+    assert.ok(summary.referenceCostUsd >= summary.billedCostUsd);
+
+    // Export CSV
+    const csv = serializeRequestEventsExport(page1.items, 'csv');
+    assert.ok(csv.includes('started_at,day,provider'));
+    assert.ok(csv.includes('span-3'));
+
+    // Deleting the conversation preserves request_events while marking conversationExists = false
+    db.deleteConversation(conv.id);
+    const afterDelete = readRequestEventDetail({ requestId: 'span-1' }, { database: db });
+    assert.ok(afterDelete);
+    assert.equal(afterDelete.event.conversationExists, false);
+    assert.equal(afterDelete.event.conversationTitle, '实现请求事件页面');
+  } finally {
+    cleanup();
+  }
+});

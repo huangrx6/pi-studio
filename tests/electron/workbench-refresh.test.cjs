@@ -1,8 +1,8 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const dataView = require('../../electron/main/services/extension-data-view.cjs');
+const dataView = require('../../electron/main/domains/extensions/extension-data-view.cjs');
 const state = require('../../electron/main/core/state.cjs');
-const { createWorkbenchTools } = require('../../electron/main/capabilities/workbench/index.cjs');
+const { createWorkbenchTools } = require('../../electron/main/domains/coding/workbench/index.cjs');
 
 test('workbench_refresh re-reads active extension data views and notifies main window scopes', async () => {
   const emitted = [];

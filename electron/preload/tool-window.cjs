@@ -10,6 +10,9 @@ if (process.isMainFrame) {
   const invoke = channel => (...args) => ipcRenderer.invoke(channel, ...args);
   const api = {
     platform: process.platform,
+    terminalShells: invoke('pi:terminal-shells'),
+    terminalWorkspaceScripts: invoke('pi:terminal-workspace-scripts'),
+    terminalExportLog: invoke('pi:terminal-export-log'),
     terminalCreate: invoke('pi:terminal-create'),
     terminalWrite: (id, data) => ipcRenderer.send('pi:terminal-write', { id, data }),
     terminalResize: (id, cols, rows) => ipcRenderer.send('pi:terminal-resize', { id, cols, rows }),

@@ -5,13 +5,13 @@ const path = require('node:path');
 const test = require('node:test');
 const {
   createExtensionDistributionService,
-} = require('../../electron/main/services/extension-distribution.cjs');
+} = require('../../electron/main/domains/extensions/extension-distribution.cjs');
 const {
   createOfficialExtensionService,
-} = require('../../electron/main/services/official-extensions.cjs');
+} = require('../../electron/main/domains/extensions/official-extensions.cjs');
 const {
   normalizeManifest,
-} = require('../../electron/main/core/extension-manifest.cjs');
+} = require('../../electron/main/domains/extensions/extension-manifest.cjs');
 
 function temporaryRoot(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'pi-studio-official-'));
@@ -83,6 +83,7 @@ function setup(t) {
   fs.mkdirSync(officialRoot, { recursive: true });
   const distribution = createExtensionDistributionService({
     userDataPath: path.join(root, 'user-data'),
+    recordExecutionTrust: t.mock.fn(),
     appVersion: '0.0.3',
     officialRoot,
     normalizeManifest,
@@ -178,6 +179,7 @@ test('official auto-update pauses for newly expanded capabilities', async (t) =>
     (error) => error?.code === 'PROVIDER_ACCESS_CONSENT_REQUIRED',
   );
   const installed = await context.distribution.installPrepared(expansion.token, {
+    confirmExecution: () => true,
     scope: 'user',
     acceptedPermissions: expansion.addedPermissions,
     acceptedProviderAccess: ['deepseek'],
@@ -187,7 +189,7 @@ test('official auto-update pauses for newly expanded capabilities', async (t) =>
   assert.equal(installed.version, '1.1.0');
 });
 
-test('official auto-update repairs a legacy manifest rejected by the current schema', async (t) => {
+test('an executable update repairing a legacy manifest waits for native confirmation', async (t) => {
   const root = temporaryRoot(t);
   const officialRoot = path.join(root, 'official');
   const userDataPath = path.join(root, 'user-data');
@@ -222,6 +224,7 @@ test('official auto-update repairs a legacy manifest rejected by the current sch
 
   const permissiveDistribution = createExtensionDistributionService({
     userDataPath,
+    recordExecutionTrust: t.mock.fn(),
     appVersion: '0.0.3',
     officialRoot,
     normalizeManifest: (raw) => raw,
@@ -231,6 +234,7 @@ test('official auto-update repairs a legacy manifest rejected by the current sch
     { scope: 'user' },
   );
   await permissiveDistribution.installPrepared(legacyPreview.token, {
+    confirmExecution: () => true,
     scope: 'user',
     acceptedPermissions: legacyPreview.permissions,
     acceptedProviderAccess: legacyPreview.providerAccess,
@@ -259,6 +263,7 @@ test('official auto-update repairs a legacy manifest rejected by the current sch
   });
   const distribution = createExtensionDistributionService({
     userDataPath,
+    recordExecutionTrust: t.mock.fn(),
     appVersion: '0.0.3',
     officialRoot,
     normalizeManifest,
@@ -275,9 +280,14 @@ test('official auto-update repairs a legacy manifest rejected by the current sch
   assert.deepEqual(catalog.errors, []);
   const current = catalog.extensions[0];
   assert.equal(current.updateAvailable, true);
-  assert.equal(current.requiresCapabilityConsent, false);
+  assert.equal(current.requiresCapabilityConsent, true);
   const update = await official.autoUpdate();
-  assert.deepEqual(update.updated, [legacyManifest.id]);
+  assert.deepEqual(update.updated, []);
+  assert.equal(update.results[0].status, 'consent-required');
+  const preview = await official.prepare(legacyManifest.id);
+  await distribution.installPrepared(preview.token, {
+    scope: 'user', acceptedPermissions: preview.addedPermissions, confirmExecution: () => true,
+  });
   assert.equal(distribution.getInstalled(legacyManifest.id).version, '0.6.0');
   assert.deepEqual(
     distribution.getInstalledCapabilityManifest(legacyManifest.id).providerAccess,

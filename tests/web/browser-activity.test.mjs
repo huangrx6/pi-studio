@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { activityKind } from '../../web/src/features/conversation/turn-content.ts';
+import { activityKind } from '../../web/src/features/conversation/transcript/turn-content.ts';
 
 function tool(name, args = {}) {
   return { kind: 'tool', key: name, live: false, call: { type: 'toolCall', id: name, name, arguments: args } };

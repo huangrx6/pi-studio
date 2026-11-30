@@ -1,0 +1,232 @@
+/* 实时指标（会话统计）弹层：基于 Pi Studio 语义令牌，固定头尾、正文可纵向滚动。 */
+
+.studio-statusbar .studio-status-details:has(.studio-metrics-panel) {
+  width: min(328px, calc(100% - var(--space-4)));
+}
+
+.studio-metrics-panel {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.studio-metrics-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--space-3) var(--space-4);
+}
+
+.studio-metrics-loading {
+  color: var(--muted);
+}
+
+.studio-metrics-empty {
+  padding: var(--space-4) 0;
+  color: var(--muted);
+  font-size: var(--text-description);
+  line-height: var(--leading-body);
+}
+
+.studio-metrics-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+}
+
+.studio-metrics-list--compact {
+  gap: 8px;
+}
+
+.studio-metrics-list--more {
+  margin-top: var(--space-2);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--divider);
+}
+
+.studio-metrics-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: 20px;
+}
+
+.studio-metrics-row dt {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-label);
+  font-weight: var(--weight-regular);
+  min-width: 0;
+}
+
+.studio-metrics-row dd {
+  margin: 0;
+  color: var(--text);
+  font-size: var(--text-label);
+  font-weight: var(--weight-semibold);
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+  white-space: nowrap;
+}
+
+.studio-metrics-row dd.is-positive {
+  color: var(--success);
+}
+
+.studio-metrics-live-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: var(--radius-chip);
+  background: var(--accent-soft);
+  color: var(--accent-foreground);
+  font-size: var(--text-caption);
+  font-weight: var(--weight-medium);
+  line-height: var(--leading-normal);
+}
+
+.studio-metrics-trend {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: 10px 12px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface-soft);
+}
+
+.studio-metrics-trend-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+  font-size: var(--text-caption);
+  color: var(--muted);
+}
+
+.studio-metrics-trend-meta {
+  color: var(--faint);
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+
+.studio-metrics-trend-svg {
+  display: block;
+  width: 100%;
+  height: 74px;
+  overflow: visible;
+}
+
+.studio-metrics-avg-line {
+  stroke: var(--border-strong);
+  stroke-width: 1;
+  stroke-dasharray: 4 3;
+}
+
+.studio-metrics-spline {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.studio-metrics-area-top {
+  stop-color: var(--accent);
+  stop-opacity: 0.18;
+}
+
+.studio-metrics-area-bottom {
+  stop-color: var(--accent);
+  stop-opacity: 0;
+}
+
+.studio-metrics-dot-halo {
+  fill: var(--accent);
+  opacity: 0.22;
+}
+
+.studio-metrics-dot {
+  fill: var(--accent);
+}
+
+.studio-metrics-trend-empty {
+  display: grid;
+  place-items: center;
+  min-height: 54px;
+  color: var(--faint);
+  font-size: var(--text-caption);
+}
+
+.studio-metrics-more {
+  display: flex;
+  flex-direction: column;
+}
+
+.studio-metrics-more-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  align-self: flex-start;
+  padding: 2px 0;
+  border: 0;
+  border-radius: var(--radius-tag);
+  background: transparent;
+  color: var(--text);
+  font-size: var(--text-label);
+  font-weight: var(--weight-medium);
+  cursor: pointer;
+  transition: color var(--transition-fast);
+}
+
+.studio-metrics-more-toggle:hover {
+  color: var(--accent-foreground);
+}
+
+.studio-metrics-more-toggle svg {
+  width: var(--icon-xs);
+  height: var(--icon-xs);
+  color: var(--faint);
+  transition: transform var(--transition-fast);
+}
+
+.studio-metrics-more-toggle.is-open svg {
+  transform: rotate(90deg);
+}
+
+.studio-metrics-footer {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 8px var(--space-4);
+  border-top: 1px solid var(--divider);
+}
+
+.studio-metrics-footer .text-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--text-caption);
+  color: var(--muted);
+}
+
+.studio-metrics-footer .text-button:hover {
+  color: var(--text);
+}
+
+.studio-metrics-footer .text-button svg {
+  width: var(--icon-xs);
+  height: var(--icon-xs);
+}

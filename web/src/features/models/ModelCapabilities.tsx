@@ -1,5 +1,5 @@
 import { Fragment } from 'react';
-import { tokenLabel } from '../../shared/token-units';
+import { tokenLabel } from '../../shared/lib/token-units';
 import type { ModelOption } from '../../types/model-types';
 
 export function ModelCapabilities({ item }: { item: Pick<ModelOption, 'contextWindow' | 'maxTokens' | 'supportsImages' | 'reasoning' | 'thinkingLevels'> }) {

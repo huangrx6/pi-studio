@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const { createNetworkService } = require('../../electron/main/services/network.cjs');
+const { createNetworkService } = require('../../electron/main/domains/network/network.cjs');
 const system = { mode: 'system', proxyUrl: '', bypassRules: '' };
 const manual = { mode: 'manual', proxyUrl: 'http://127.0.0.1:7897', bypassRules: '*.local' };
 const direct = { ...system, mode: 'direct' };

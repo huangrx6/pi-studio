@@ -1,17 +1,41 @@
 .plans-heading-actions {
   display: flex;
+  flex: none;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
 }
 
-.plans-heading-actions > .secondary-button {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: var(--control-sm);
-  border-color: var(--border);
+.plans-heading-actions svg {
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+  flex: none;
+}
+
+.settings-content .plans-heading-actions > .settings-outline {
+  border-color: transparent;
   background: transparent;
+  color: var(--muted);
+}
+
+.settings-content .plans-heading-actions > .settings-outline:hover:not(:disabled) {
+  border-color: var(--divider);
+  background: var(--surface-hover);
   color: var(--text);
+}
+
+.settings-content .plans-heading-actions > .settings-add-button {
+  border-color: var(--text);
+  background: var(--text);
+  color: var(--bg);
+  font-weight: var(--weight-medium);
+}
+
+.settings-content .plans-heading-actions > .settings-add-button:hover:not(:disabled) {
+  border-color: var(--text);
+  background: var(--text);
+  color: var(--bg);
+  opacity: 0.88;
 }
 
 .plans-list-toolbar {
@@ -57,7 +81,7 @@
   height: var(--icon-button-lg);
   padding: 0 10px;
   border: 1px solid var(--warning-border);
-  border-radius: var(--radius-control);
+  border-radius: var(--radius-button);
   background: var(--warning-soft);
   color: var(--warning);
   font-size: var(--text-caption);

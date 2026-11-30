@@ -45,7 +45,7 @@ function installActivityFixture() {
   }, { get: (target, key) => key in target ? target[key] : api[key] });
 }
 
-const root = new URL('../../', import.meta.url);
+const root = new URL('../..', import.meta.url);
 const output = new URL('.qa/screenshots/inline-activity/', root);
 await mkdir(output, { recursive: true });
 const server = await serveProductionRenderer(fileURLToPath(root));

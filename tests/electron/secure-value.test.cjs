@@ -68,7 +68,7 @@ test('credential storage encrypts at the SQLite boundary and reads legacy values
 
 test('credential storage fails closed when Electron safeStorage is unavailable', (t) => {
   mockElectron(t, {});
-  const { encryptValue, SECURE_STORAGE_UNAVAILABLE } = require('../../electron/main/core/secure-value.cjs');
+  const { encryptValue, SECURE_STORAGE_UNAVAILABLE } = require('../../electron/main/domains/secrets/secure-value.cjs');
   const value = { type: 'api_key', key: 'headless-secret' };
   assert.throws(
     () => encryptValue(value),

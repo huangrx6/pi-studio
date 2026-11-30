@@ -7,7 +7,7 @@ const { test, after } = require('node:test');
 const { installElectronSafeStorage } = require('./helpers/electron-safe-storage.cjs');
 installElectronSafeStorage({ after });
 const { createStudioDatabase } = require('../../electron/main/core/studio-db.cjs');
-const { createExtensionInstallRecovery } = require('../../electron/main/services/extension-install-recovery.cjs');
+const { createExtensionInstallRecovery } = require('../../electron/main/domains/extensions/extension-install-recovery.cjs');
 const source = fs.readFileSync(path.join(__dirname, '../../electron/main/ipc/settings.cjs'), 'utf8');
 
 function fixture(t) {
@@ -31,7 +31,7 @@ function fixture(t) {
     if (id.startsWith('node:')) return require(id);
     if (id === 'electron') return { ipcMain: { handle: (name, callback) => handlers.set(name, callback) }, webContents: { getAllWebContents: () => [] } };
     if (id === '../core/external-url.cjs') return require('../../electron/main/core/external-url.cjs');
-    if (id === '../integrations/mcp/index.cjs') return {
+    if (id === '../domains/mcp/index.cjs') return {
       authorizeMcpServer: async server => {
         if (fail.credential) throw new Error('private access_token=synthetic-secret');
         db.writeMcpOAuthState(server.url, { serverUrl: server.url, tokens: { access_token: 'synthetic-secret', token_type: 'Bearer' } });
@@ -47,7 +47,7 @@ function fixture(t) {
     };
     if (id === '../core/state.cjs') return { DEFAULT_CWD: '/synthetic/default' };
     if (id === '../core/studio-db.cjs') return { getStudioDatabase: () => db };
-    if (id === '../services/extension-install-recovery.cjs') return { createExtensionInstallRecovery };
+    if (id === '../domains/extensions/extension-install-recovery.cjs') return { createExtensionInstallRecovery };
     if (id === '../runtime/durable-runtime.cjs') return { refreshExtensionRuntime: async cwd => {
       runtime.push(cwd); if (fail.runtime) throw new Error('Authorization=synthetic-secret /private/runtime');
     } };

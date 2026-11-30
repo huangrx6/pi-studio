@@ -22,21 +22,50 @@ const {
   isEncryptedEnvelope,
   secureStorageAsyncAvailable,
   SECURE_STORAGE_UNAVAILABLE,
-} = require('./secure-value.cjs');
+} = require('../domains/secrets/secure-value.cjs');
 const {
   normalizeThinkingLevels,
-} = require('./thinking-levels.cjs');
+} = require('../domains/models/thinking-levels.cjs');
 
-const { activeProjectIds, addDailyUsage, listUsageProjects, migrateUsageProjects, usageWorkspace } = require('./usage-projects.cjs');
+const { activeProjectIds, addDailyUsage, listUsageProjects, migrateUsageProjects, usageWorkspace } = require('../domains/usage/usage-projects.cjs');
+const {
+  DEFAULT_USD_TO_CNY_RATE,
+  PRICING_STATUSES,
+  normalizeCurrency,
+  normalizeFxRate,
+  normalizeModelPricingConfig,
+  normalizeProviderBillingConfig,
+} = require('../domains/usage/pricing-engine.cjs');
 
 const DATABASE_NAME = 'pi-studio.sqlite';
-const { migrateWorktreeLayouts } = require('./worktree-layout-migration.cjs');
-const { migrateInstalledPluginPanels } = require('./installed-plugin-panels.cjs');
-const SCHEMA_VERSION = 38;
+const { migrateWorktreeLayouts } = require('../domains/git/worktree-layout-migration.cjs');
+const { migrateInstalledPluginPanels } = require('../domains/extensions/installed-plugin-panels.cjs');
+const SCHEMA_VERSION = 39;
+
+// Uninstall stages the code directory before deleting its database row.
+// Resolve the surviving parent so workspace aliases still revoke the same grant.
+function extensionTrustPath(file) {
+  const absolute = path.resolve(file);
+  if (fs.existsSync(absolute)) return fs.realpathSync(absolute);
+  const parent = path.dirname(absolute);
+  return parent === absolute ? absolute : path.join(extensionTrustPath(parent), path.basename(absolute));
+}
 const USAGE_REQUEST_LEDGER_LIMIT = 8_192;
 const USAGE_REQUEST_PRUNE_BATCH = 256;
 const METRIC_REQUEST_HISTORY_LIMIT = 8;
 const REQUEST_TRACE_HISTORY_LIMIT = 48;
+const REQUEST_EVENTS_LIMIT = 50_000;
+const REQUEST_EVENTS_PRUNE_BATCH = 256;
+const REQUEST_EVENT_SOURCE_KINDS = new Set([
+  'conversation',
+  'temporary',
+  'subagent',
+  'plan',
+  'compaction',
+  'title',
+  'other',
+]);
+const PRICING_STATUS_SET = new Set(PRICING_STATUSES);
 
 
 const OWNERSHIP_ORIGINS = new Set(['plugin', 'user', 'builtin']);
@@ -218,6 +247,7 @@ function normalizeConversationRow(row) {
 
 function normalizeProviderRow(row) {
   if (!row) return undefined;
+  const billing = normalizeProviderBillingConfig(row);
   return {
     id: row.id,
     name: row.name,
@@ -227,6 +257,10 @@ function normalizeProviderRow(row) {
     modelsUrl: row.models_url || '',
     quota: json(row.quota_config, null),
     mediaModels: json(row.media_models, { speech: [], image: [] }),
+    billingMode: billing.billingMode,
+    pricingMultiplier: billing.pricingMultiplier,
+    pricingCurrency: billing.pricingCurrency,
+    allowInferredPricing: billing.allowInferredPricing,
     builtin: Boolean(row.builtin),
     enabled: Boolean(row.enabled),
     createdAt: row.created_at,
@@ -249,6 +283,7 @@ function normalizeModelRow(row) {
       ? undefined
       : normalizeThinkingLevels(json(row.thinking_levels, []), Boolean(row.reasoning)),
     metadataSource: row.metadata_source || 'legacy',
+    pricing: normalizeModelPricingConfig(row.pricing_json),
     enabled: Boolean(row.enabled),
     source: row.source,
     createdAt: row.created_at,
@@ -319,6 +354,65 @@ function normalizeMetricRequestRow(row) {
   };
 }
 
+function normalizeRequestEventRow(row) {
+  if (!row) return undefined;
+  const status = row.status === 'failed' ? 'failed' : 'done';
+  const stopReason = typeof row.stop_reason === 'string' ? row.stop_reason : '';
+  const outcome = status === 'failed' || stopReason === 'error'
+    ? 'failed'
+    : stopReason === 'aborted'
+      ? 'aborted'
+      : stopReason === 'length'
+        ? 'length'
+        : 'done';
+  return {
+    requestId: row.request_id,
+    startedAt: Number(row.started_at) || 0,
+    finishedAt: Number(row.finished_at) || 0,
+    day: row.day || usageDay(undefined, Number(row.started_at) || 0),
+    conversationId: row.conversation_id || '',
+    conversationPublicId: row.conversation_public_id || '',
+    conversationTitle: row.live_conversation_title || row.conversation_title || '',
+    conversationExists: row.conversation_exists !== undefined
+      ? Boolean(row.conversation_exists)
+      : Boolean(row.conversation_public_id),
+    workspace: row.workspace || '',
+    sourceKind: REQUEST_EVENT_SOURCE_KINDS.has(row.source_kind) ? row.source_kind : 'conversation',
+    providerId: row.provider_id || 'unknown',
+    modelId: row.model_id || 'unknown',
+    api: row.api || '',
+    reasoning: row.reasoning || '',
+    serviceTier: row.service_tier || '',
+    status,
+    stopReason,
+    outcome,
+    errorMessage: row.error_message || '',
+    providerResponseId: row.provider_response_id || '',
+    tps: metricNumber(row.tps),
+    ttftMs: row.ttft_ms === null || row.ttft_ms === undefined ? null : metricNumber(row.ttft_ms),
+    durationMs: metricNumber(row.duration_ms),
+    inputTokens: tokenCount(row.input_tokens),
+    outputTokens: tokenCount(row.output_tokens),
+    cacheReadTokens: tokenCount(row.cache_read_tokens),
+    cacheWriteTokens: tokenCount(row.cache_write_tokens),
+    cacheWrite1hTokens: tokenCount(row.cache_write_1h_tokens),
+    usageIncomplete: Boolean(row.usage_incomplete),
+    costUsd: usageCost(row.cost_usd),
+    costNative: usageCost(row.cost_native),
+    costCurrency: normalizeCurrency(row.cost_currency, 'USD'),
+    fxRateToUsd: Number.isFinite(Number(row.fx_rate_to_usd)) && Number(row.fx_rate_to_usd) > 0
+      ? Number(row.fx_rate_to_usd)
+      : 1,
+    pricingStatus: PRICING_STATUS_SET.has(row.pricing_status) ? row.pricing_status : 'unpriced',
+    costBreakdown: json(row.cost_breakdown_json, null),
+    durableTaskId: row.durable_task_id || '',
+    attempt: Number.isSafeInteger(Number(row.attempt)) && Number(row.attempt) > 0 ? Number(row.attempt) : 1,
+    traceConversationKey: row.trace_conversation_key || '',
+    traceRequestId: row.trace_request_id || '',
+    hasTrace: Boolean(row.has_trace),
+  };
+}
+
 function managedWorktreeRow(row) {
   if (!row) return undefined;
   return {
@@ -339,20 +433,14 @@ function managedWorktreeRow(row) {
   };
 }
 
-function logDbWarn(event, msg, error) {
-  try {
-    const { getAppLogger } = require('../services/app-logger.cjs');
-    getAppLogger().warn('app', event, msg, { err: error });
-  } catch { /* avoid recursive startup errors if logger is unavailable */ }
-}
-
 class StudioDatabase {
   constructor(filename) {
     fs.mkdirSync(path.dirname(filename), { recursive: true });
     try { organizeDatabaseBackups(filename); }
-    catch (error) { logDbWarn('db.backup_archive_failed', 'Failed to archive legacy database backups', error); }
+    catch (error) { console.warn('[pi-studio] 旧备份归档未完成', error.message); }
     this.filename = filename;
     this.usageLedgerWrites = 0;
+    this.requestEventWrites = 0;
     const isFreshDatabase = (() => {
       const stat = fs.statSync(filename, { throwIfNoEntry: false });
       return !stat || stat.size === 0;
@@ -383,9 +471,9 @@ class StudioDatabase {
       throw error;
     }
     try { pruneDatabaseBackups(filename); }
-    catch (error) { logDbWarn('db.backup_prune_failed', 'Failed to prune expired migration backups', error); }
+    catch (error) { console.warn('[pi-studio] 过期迁移备份清理未完成', error.message); }
     try { this.reclaimIdleDatabaseSpace(); }
-    catch (error) { logDbWarn('db.vacuum_failed', 'Failed to reclaim idle SQLite pages', error); }
+    catch (error) { console.warn('[pi-studio] 数据库空闲页回收未完成', error.message); }
   }
 
   backupBeforeMigration(current) {
@@ -430,7 +518,7 @@ class StudioDatabase {
       ? currentVersion
       : Number(this.db.prepare('PRAGMA user_version').get().user_version) || 0;
     if (current >= SCHEMA_VERSION) return;
-    const needsTableRebuild = current > 0 && current < 37;
+    const needsTableRebuild = current > 0 && current < 39;
     if (needsTableRebuild) this.db.exec('PRAGMA foreign_keys = OFF');
     try {
       this.transaction(() => {
@@ -806,6 +894,65 @@ class StudioDatabase {
         );
         CREATE INDEX IF NOT EXISTS conversation_request_traces_conversation_idx
           ON conversation_request_traces(conversation_id, created_at DESC);
+
+        CREATE TABLE IF NOT EXISTS request_events (
+          request_id TEXT PRIMARY KEY,
+          started_at INTEGER NOT NULL,
+          finished_at INTEGER NOT NULL,
+          day TEXT NOT NULL,
+          conversation_id TEXT NOT NULL DEFAULT '',
+          conversation_public_id TEXT NOT NULL DEFAULT '',
+          conversation_title TEXT NOT NULL DEFAULT '',
+          workspace TEXT NOT NULL DEFAULT '',
+          source_kind TEXT NOT NULL DEFAULT 'conversation'
+            CHECK (source_kind IN (
+              'conversation', 'temporary', 'subagent', 'plan', 'compaction', 'title', 'other'
+            )),
+          provider_id TEXT NOT NULL DEFAULT 'unknown',
+          model_id TEXT NOT NULL DEFAULT 'unknown',
+          api TEXT NOT NULL DEFAULT '',
+          reasoning TEXT NOT NULL DEFAULT '',
+          service_tier TEXT NOT NULL DEFAULT '',
+          status TEXT NOT NULL CHECK (status IN ('done', 'failed')),
+          stop_reason TEXT NOT NULL DEFAULT '',
+          error_message TEXT NOT NULL DEFAULT '',
+          provider_response_id TEXT NOT NULL DEFAULT '',
+          tps REAL NOT NULL DEFAULT 0,
+          ttft_ms REAL,
+          duration_ms REAL NOT NULL DEFAULT 0,
+          input_tokens INTEGER NOT NULL DEFAULT 0,
+          output_tokens INTEGER NOT NULL DEFAULT 0,
+          cache_read_tokens INTEGER NOT NULL DEFAULT 0,
+          cache_write_tokens INTEGER NOT NULL DEFAULT 0,
+          cache_write_1h_tokens INTEGER NOT NULL DEFAULT 0,
+          usage_incomplete INTEGER NOT NULL DEFAULT 0,
+          cost_usd REAL NOT NULL DEFAULT 0,
+          cost_native REAL NOT NULL DEFAULT 0,
+          cost_currency TEXT NOT NULL DEFAULT 'USD'
+            CHECK (cost_currency IN ('USD', 'CNY')),
+          fx_rate_to_usd REAL NOT NULL DEFAULT 1.0,
+          pricing_status TEXT NOT NULL DEFAULT 'unpriced'
+            CHECK (pricing_status IN (
+              'provider_reported', 'user_override', 'catalog_exact',
+              'catalog_inferred', 'plan', 'free', 'unpriced'
+            )),
+          cost_breakdown_json TEXT NOT NULL DEFAULT '',
+          durable_task_id TEXT NOT NULL DEFAULT '',
+          attempt INTEGER NOT NULL DEFAULT 1,
+          trace_conversation_key TEXT NOT NULL DEFAULT '',
+          trace_request_id TEXT NOT NULL DEFAULT ''
+        );
+        CREATE INDEX IF NOT EXISTS request_events_finished_idx
+          ON request_events(finished_at DESC, request_id DESC);
+        CREATE INDEX IF NOT EXISTS request_events_conversation_idx
+          ON request_events(conversation_public_id, finished_at DESC);
+        CREATE INDEX IF NOT EXISTS request_events_model_idx
+          ON request_events(provider_id, model_id, finished_at DESC);
+        CREATE INDEX IF NOT EXISTS request_events_day_idx
+          ON request_events(day, finished_at DESC);
+        CREATE INDEX IF NOT EXISTS request_events_task_idx
+          ON request_events(conversation_public_id, durable_task_id)
+          WHERE durable_task_id <> '';
       `);
 
       const conversationColumns = new Set(
@@ -934,6 +1081,16 @@ class StudioDatabase {
       addExtensionColumn('origin', "TEXT NOT NULL DEFAULT 'user'");
       addExtensionColumn('managed', 'INTEGER NOT NULL DEFAULT 0');
       addExtensionColumn('user_override', 'INTEGER NOT NULL DEFAULT 0');
+      this.db.exec(`CREATE TABLE IF NOT EXISTS studio_extension_trust (
+        extension_id TEXT NOT NULL, workspace TEXT NOT NULL, manifest_path TEXT NOT NULL, content_hash TEXT NOT NULL,
+        grant_source TEXT NOT NULL, granted_at INTEGER NOT NULL,
+        PRIMARY KEY (extension_id, workspace)
+      )`);
+      if (current < 36) {
+        this.db.exec(`UPDATE studio_extensions SET trusted = 0
+          WHERE scope != 'builtin' AND json_valid(manifest) AND json_extract(manifest, '$.runtime.durableEntry') != ''
+          AND NOT EXISTS (SELECT 1 FROM studio_extension_trust WHERE extension_id = studio_extensions.id)`);
+      }
       // Builtin-scoped rows are product-owned, not marketplace plugins.
       this.db.exec("UPDATE studio_extensions SET origin = 'builtin' WHERE scope = 'builtin' AND (origin = '' OR origin = 'user')");
 
@@ -1102,7 +1259,20 @@ class StudioDatabase {
           WHERE surface = 'center' AND owner GLOB 'worktree:*' AND json_type(layout, '$.inspector') IS NOT NULL;
         `);
       }
-      if (current < 35) {
+      if (current > 0 && current < 35) {
+        // A missing field in an existing installation meant unlimited. Materialize
+        // that choice once; a new database picks up the current product defaults.
+        const old = this.getSetting('studio.subagents', { version: 2, projects: {} });
+        if (old && typeof old === 'object' && !Array.isArray(old)) {
+          const legacyBudget = { budgetTokens: 0, budgetCostUsd: 0, budgetAction: 'warn' };
+          const projects = { ...old.projects };
+          if (!(old.version >= 2)) {
+            for (const key of Object.keys(projects)) projects[key] = { ...legacyBudget, ...projects[key] };
+          }
+          this.setSetting('studio.subagents', { ...old, user: { ...legacyBudget, ...old.user }, projects });
+        }
+      }
+      if (current < 39) {
         const planCols = new Set(
           this.db.prepare('PRAGMA table_info(plans)').all().map((row) => row.name),
         );
@@ -1236,12 +1406,13 @@ class StudioDatabase {
         }
         this.db.exec('CREATE INDEX IF NOT EXISTS plans_project_idx ON plans(project_cwd)');
       }
-      if (current < 36) {
+      if (current < 39) {
         const runCols = new Set(
           this.db.prepare('PRAGMA table_info(plan_runs)').all().map((row) => row.name),
         );
         if (!runCols.has('needs_review_lock')) {
           const oldRunsCount = Number(this.db.prepare('SELECT COUNT(*) AS count FROM plan_runs').get().count);
+          const hasPolicyBlocked = runCols.has('policy_blocked_count');
           this.db.exec(`
             CREATE TABLE plan_runs_v36 (
               id TEXT PRIMARY KEY,
@@ -1267,19 +1438,20 @@ class StudioDatabase {
               run_dir TEXT NOT NULL DEFAULT '',
               legacy INTEGER NOT NULL DEFAULT 0,
               needs_review_lock INTEGER NOT NULL DEFAULT 0,
+              policy_blocked_count INTEGER NOT NULL DEFAULT 0,
               session_id TEXT
             );
             INSERT INTO plan_runs_v36 (
               id, plan_id, project_cwd, workspace, workdir, output_dir,
               name, prompt, trigger, due_at, queued_at, started_at, finished_at,
               status, stop_reason, detail, report_summary, config_snapshot,
-              artifacts, model_ref, run_dir, legacy, needs_review_lock, session_id
+              artifacts, model_ref, run_dir, legacy, needs_review_lock, policy_blocked_count, session_id
             )
             SELECT
               id, plan_id, project_cwd, workspace, workdir, output_dir,
               name, prompt, trigger, due_at, queued_at, started_at, finished_at,
               status, stop_reason, detail, report_summary, config_snapshot,
-              artifacts, model_ref, run_dir, legacy, 0, session_id
+              artifacts, model_ref, run_dir, legacy, 0, ${hasPolicyBlocked ? 'COALESCE(policy_blocked_count, 0)' : '0'}, session_id
             FROM plan_runs;
           `);
           const newRunsCount = Number(this.db.prepare('SELECT COUNT(*) AS count FROM plan_runs_v36').get().count);
@@ -1306,7 +1478,7 @@ class StudioDatabase {
         }
         this.db.exec('CREATE INDEX IF NOT EXISTS plan_run_actions_call_idx ON plan_run_actions(run_id, tool_call_id)');
       }
-      if (current < 37) {
+      if (current < 39) {
         const planCols = new Set(
           this.db.prepare('PRAGMA table_info(plans)').all().map((row) => row.name),
         );
@@ -1364,7 +1536,7 @@ class StudioDatabase {
           `);
         }
       }
-      if (current < 38) {
+      if (current < 39) {
         const runCols = new Set(
           this.db.prepare('PRAGMA table_info(plan_runs)').all().map((row) => row.name),
         );
@@ -1378,6 +1550,83 @@ class StudioDatabase {
           this.db.exec("ALTER TABLE plan_run_actions ADD COLUMN target TEXT NOT NULL DEFAULT ''");
         }
         this.db.exec('CREATE INDEX IF NOT EXISTS plan_run_actions_created_idx ON plan_run_actions(created_at)');
+      }
+      const providerBillingColumns = new Set(
+        this.db.prepare('PRAGMA table_info(model_providers)').all().map((row) => row.name),
+      );
+      if (!providerBillingColumns.has('billing_mode')) {
+        this.db.exec("ALTER TABLE model_providers ADD COLUMN billing_mode TEXT NOT NULL DEFAULT 'auto'");
+      }
+      if (!providerBillingColumns.has('pricing_multiplier')) {
+        this.db.exec('ALTER TABLE model_providers ADD COLUMN pricing_multiplier REAL NOT NULL DEFAULT 1.0');
+      }
+      if (!providerBillingColumns.has('pricing_currency')) {
+        this.db.exec("ALTER TABLE model_providers ADD COLUMN pricing_currency TEXT NOT NULL DEFAULT ''");
+      }
+      if (!providerBillingColumns.has('allow_inferred_pricing')) {
+        this.db.exec('ALTER TABLE model_providers ADD COLUMN allow_inferred_pricing INTEGER NOT NULL DEFAULT 1');
+      }
+      const modelPricingColumns = new Set(
+        this.db.prepare('PRAGMA table_info(model_catalog)').all().map((row) => row.name),
+      );
+      if (!modelPricingColumns.has('pricing_json')) {
+        this.db.exec("ALTER TABLE model_catalog ADD COLUMN pricing_json TEXT NOT NULL DEFAULT ''");
+      }
+      if (current < 38) {
+        this.db.exec(`
+          INSERT OR IGNORE INTO request_events(
+            request_id, started_at, finished_at, day,
+            conversation_id, conversation_public_id, conversation_title, workspace, source_kind,
+            provider_id, model_id, api, reasoning, service_tier,
+            status, stop_reason, error_message, provider_response_id,
+            tps, ttft_ms, duration_ms,
+            input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, cache_write_1h_tokens,
+            usage_incomplete,
+            cost_usd, cost_native, cost_currency, fx_rate_to_usd, pricing_status, cost_breakdown_json,
+            durable_task_id, attempt, trace_conversation_key, trace_request_id
+          )
+          SELECT
+            m.request_id,
+            m.started_at,
+            m.finished_at,
+            date(m.started_at / 1000, 'unixepoch', 'localtime'),
+            m.conversation_id,
+            COALESCE(c.public_id, ''),
+            COALESCE(c.title, ''),
+            COALESCE(c.workspace, ''),
+            'conversation',
+            m.provider_id,
+            m.model_id,
+            '',
+            '',
+            '',
+            m.status,
+            CASE WHEN m.status = 'failed' THEN 'error' ELSE 'stop' END,
+            '',
+            '',
+            m.tps,
+            m.ttft_ms,
+            m.duration_ms,
+            m.input_tokens,
+            m.output_tokens,
+            m.cache_read_tokens,
+            m.cache_write_tokens,
+            0,
+            0,
+            m.cost,
+            m.cost,
+            'USD',
+            1.0,
+            CASE WHEN m.cost > 0 THEN 'catalog_exact' ELSE 'unpriced' END,
+            '',
+            '',
+            1,
+            COALESCE(c.public_id, ''),
+            ''
+          FROM conversation_metric_requests m
+          LEFT JOIN conversations c
+            ON c.id = m.conversation_id OR c.public_id = m.conversation_id;
+        `);
       }
       this.db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`);
       });
@@ -1925,6 +2174,7 @@ class StudioDatabase {
    */
   removeProjectExtensionsForWorkspace(cwd) {
     const workspace = path.resolve(cwd);
+    this.db.prepare('DELETE FROM studio_extension_trust WHERE workspace = ?').run(extensionTrustPath(cwd));
     const rows = this.db.prepare(
       "SELECT id, source FROM studio_extensions WHERE scope = 'project'",
     ).all();
@@ -2123,7 +2373,6 @@ class StudioDatabase {
       configSnapshot: json(row.config_snapshot, null),
     };
   }
-
   attachmentSessionIds() {
     const ids = this.db.prepare('SELECT id, public_id FROM conversations').all().flatMap(row => [row.id, row.public_id]);
     if (this.hasDurableConversations()) {
@@ -2139,6 +2388,17 @@ class StudioDatabase {
   hasDurableConversation(id) {
     return this.hasDurableConversations()
       && Boolean(this.db.prepare('SELECT 1 FROM durable_conversations WHERE id = ?').get(id));
+  }
+
+  // Older subagent reporters submitted ordinary pi.user input to the parent.
+  // The reserved submission ID identifies the sender even when a user quotes the same text.
+  isLegacySubagentInput(conversationId, entryId) {
+    if (!this.db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'durable_submissions'").get()) return false;
+    return Boolean(this.db.prepare(`
+      SELECT 1 FROM durable_submissions WHERE conversation_id = ?
+        AND (request_id GLOB '"subagent-report:[0-9]*"' OR request_id GLOB '"subagent-supervisor-request:supervisor:[0-9]*"')
+        AND json_extract(record, '$.entry') = ? LIMIT 1
+    `).get(conversationId, entryId));
   }
 
   insertConversation(input) {
@@ -2237,6 +2497,90 @@ class StudioDatabase {
         changed = true;
       }
       if (changed) this.setSetting(key, setting);
+    }
+    this.pruneConversationLayouts(ids);
+  }
+
+  pruneConversationLayouts(ids = []) {
+    const removed = new Set(ids.map(String).filter(Boolean));
+    if (!removed.size) return;
+    const hasTable = this.db.prepare(
+      "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'session_layouts'",
+    ).get();
+    if (!hasTable) return;
+    const rows = this.db.prepare(`
+      SELECT owner, surface, layout FROM session_layouts
+      WHERE (surface = 'center' AND owner GLOB 'worktree:*')
+         OR (owner = 'studio' AND surface = 'navigation')
+    `).all();
+    const update = this.db.prepare('UPDATE session_layouts SET layout = ? WHERE owner = ? AND surface = ?');
+    const isRemovedTab = (tab) => (
+      typeof tab?.sessionId === 'string'
+      && removed.has(tab.sessionId)
+      && !(tab.kind === 'file' && tab.source === 'workspace')
+    );
+    const pruneTabGroup = (tabs, active, fallbackActive) => {
+      if (!Array.isArray(tabs)) return null;
+      const removedIds = new Set();
+      const nextTabs = [];
+      for (const tab of tabs) {
+        if (isRemovedTab(tab)) {
+          if (typeof tab.id === 'string') removedIds.add(tab.id);
+        } else {
+          nextTabs.push(tab);
+        }
+      }
+      if (!removedIds.size) return null;
+      let nextActive = active;
+      if (typeof active === 'string' && removedIds.has(active)) {
+        const oldIndex = tabs.findIndex((tab) => tab?.id === active);
+        const after = tabs.find((tab, index) => index > oldIndex && typeof tab?.id === 'string' && !removedIds.has(tab.id));
+        nextActive = after?.id ?? nextTabs.at(-1)?.id ?? fallbackActive;
+      }
+      return { tabs: nextTabs, active: nextActive };
+    };
+    for (const row of rows) {
+      let parsed;
+      try {
+        parsed = JSON.parse(row.layout);
+      } catch {
+        continue;
+      }
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) continue;
+      let changed = false;
+      if (row.owner === 'studio' && row.surface === 'navigation') {
+        if (typeof parsed.sessionId === 'string' && removed.has(parsed.sessionId)) {
+          delete parsed.sessionId;
+          changed = true;
+        }
+      } else if (row.surface === 'center') {
+        const left = pruneTabGroup(parsed.tabs, parsed.active, 'chat');
+        if (left) {
+          parsed.tabs = left.tabs;
+          parsed.active = left.active;
+          changed = true;
+        }
+        if (parsed.right && typeof parsed.right === 'object' && Array.isArray(parsed.right.tabs)) {
+          const right = pruneTabGroup(parsed.right.tabs, parsed.right.active, undefined);
+          if (right) {
+            if (right.tabs.length) {
+              parsed.right = { ...parsed.right, tabs: right.tabs, active: right.active };
+            } else {
+              delete parsed.right;
+            }
+            changed = true;
+          }
+        }
+        if (typeof parsed.lastConversationId === 'string' && removed.has(parsed.lastConversationId)) {
+          const fallback = Array.isArray(parsed.tabs)
+            ? parsed.tabs.find((tab) => tab?.kind === 'conversation' && typeof tab.sessionId === 'string')?.sessionId
+            : undefined;
+          if (fallback) parsed.lastConversationId = fallback;
+          else delete parsed.lastConversationId;
+          changed = true;
+        }
+      }
+      if (changed) update.run(JSON.stringify(parsed), row.owner, row.surface);
     }
   }
 
@@ -2437,6 +2781,12 @@ class StudioDatabase {
   upsertProvider(input) {
     const at = Date.now();
     const current = this.getProvider(input.id);
+    const billing = normalizeProviderBillingConfig({
+      billingMode: input.billingMode ?? current?.billingMode,
+      pricingMultiplier: input.pricingMultiplier ?? current?.pricingMultiplier,
+      pricingCurrency: input.pricingCurrency ?? current?.pricingCurrency,
+      allowInferredPricing: input.allowInferredPricing ?? current?.allowInferredPricing,
+    });
     const next = {
       id: input.id,
       name: input.name || current?.name || input.id,
@@ -2446,13 +2796,19 @@ class StudioDatabase {
       modelsUrl: input.modelsUrl ?? current?.modelsUrl ?? '',
       quota: input.quota === undefined ? current?.quota : input.quota,
       mediaModels: input.mediaModels ?? current?.mediaModels,
+      billingMode: billing.billingMode,
+      pricingMultiplier: billing.pricingMultiplier,
+      pricingCurrency: billing.pricingCurrency,
+      allowInferredPricing: billing.allowInferredPricing,
       builtin: input.builtin ?? current?.builtin ?? false,
       enabled: input.enabled ?? current?.enabled ?? true,
     };
     this.db.prepare(`
       INSERT INTO model_providers(
-        id, name, base_url, api, icon, models_url, quota_config, media_models, builtin, enabled, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        id, name, base_url, api, icon, models_url, quota_config, media_models,
+        billing_mode, pricing_multiplier, pricing_currency, allow_inferred_pricing,
+        builtin, enabled, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(id) DO UPDATE SET
         name = excluded.name,
         base_url = excluded.base_url,
@@ -2461,6 +2817,10 @@ class StudioDatabase {
         models_url = excluded.models_url,
         quota_config = excluded.quota_config,
         media_models = excluded.media_models,
+        billing_mode = excluded.billing_mode,
+        pricing_multiplier = excluded.pricing_multiplier,
+        pricing_currency = excluded.pricing_currency,
+        allow_inferred_pricing = excluded.allow_inferred_pricing,
         builtin = excluded.builtin,
         enabled = excluded.enabled,
         updated_at = excluded.updated_at
@@ -2473,6 +2833,10 @@ class StudioDatabase {
       next.modelsUrl,
       next.quota ? encode(next.quota) : null,
       next.mediaModels?.speech.length || next.mediaModels?.image.length ? encode(next.mediaModels) : null,
+      next.billingMode,
+      next.pricingMultiplier,
+      next.pricingCurrency,
+      next.allowInferredPricing ? 1 : 0,
       next.builtin ? 1 : 0,
       next.enabled ? 1 : 0,
       current?.createdAt || at,
@@ -2525,6 +2889,9 @@ class StudioDatabase {
     const thinkingLevels = input.thinkingLevels === undefined
       ? current?.thinkingLevels
       : normalizeThinkingLevels(input.thinkingLevels, reasoning);
+    const pricing = input.pricing === undefined
+      ? current?.pricing ?? null
+      : normalizeModelPricingConfig(input.pricing);
     const next = {
       providerId: input.providerId,
       modelId: input.modelId,
@@ -2536,15 +2903,16 @@ class StudioDatabase {
       reasoning,
       thinkingLevels,
       metadataSource: input.metadataSource || current?.metadataSource || 'manual',
+      pricing,
       enabled: input.enabled ?? current?.enabled ?? true,
       source: input.source || current?.source || 'custom',
     };
     this.db.prepare(`
       INSERT INTO model_catalog(
         provider_id, model_id, name, api, context_window, max_tokens,
-        supports_images, reasoning, thinking_levels, metadata_source, enabled, source,
+        supports_images, reasoning, thinking_levels, metadata_source, pricing_json, enabled, source,
         created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(provider_id, model_id) DO UPDATE SET
         name = excluded.name,
         api = excluded.api,
@@ -2554,6 +2922,7 @@ class StudioDatabase {
         reasoning = excluded.reasoning,
         thinking_levels = excluded.thinking_levels,
         metadata_source = excluded.metadata_source,
+        pricing_json = excluded.pricing_json,
         enabled = excluded.enabled,
         source = excluded.source,
         updated_at = excluded.updated_at
@@ -2568,6 +2937,7 @@ class StudioDatabase {
       next.reasoning ? 1 : 0,
       next.thinkingLevels === undefined ? null : encode(next.thinkingLevels),
       next.metadataSource,
+      next.pricing ? encode(next.pricing) : '',
       next.enabled ? 1 : 0,
       next.source,
       current?.createdAt || at,
@@ -3024,6 +3394,505 @@ class StudioDatabase {
   }
 
   /**
+   * Persist one durable, content-free request event for the global Request Events log.
+   */
+  recordRequestEvent(input = {}) {
+    const requestId = typeof input.requestId === 'string' ? input.requestId.trim() : '';
+    if (!requestId) return false;
+    const startedAt = Number.isFinite(input.startedAt ?? input.at)
+      ? Number(input.startedAt ?? input.at)
+      : Date.now();
+    const durationMs = metricNumber(input.durationMs);
+    const finishedAt = Number.isFinite(input.finishedAt)
+      ? Number(input.finishedAt)
+      : startedAt + durationMs;
+    const day = usageDay(input.day, startedAt);
+    const providerId = typeof input.providerId === 'string' && input.providerId.trim()
+      ? input.providerId.trim().slice(0, 160)
+      : 'unknown';
+    const modelId = typeof input.modelId === 'string' && input.modelId.trim()
+      ? input.modelId.trim().slice(0, 240)
+      : 'unknown';
+    const sourceKind = REQUEST_EVENT_SOURCE_KINDS.has(input.sourceKind) ? input.sourceKind : 'conversation';
+    const status = input.status === 'failed' ? 'failed' : 'done';
+    const pricingStatus = PRICING_STATUS_SET.has(input.pricingStatus) ? input.pricingStatus : 'unpriced';
+    const costCurrency = normalizeCurrency(input.costCurrency, 'USD');
+    const fxRateToUsd = costCurrency === 'CNY'
+      ? normalizeFxRate(input.fxRateToUsd)
+      : 1;
+    const ttftMs = Number.isFinite(input.ttftMs) && input.ttftMs >= 0 ? Number(input.ttftMs) : null;
+    const attempt = Number.isSafeInteger(Number(input.attempt)) && Number(input.attempt) > 0
+      ? Number(input.attempt)
+      : 1;
+    const costBreakdownJson = input.costBreakdown && typeof input.costBreakdown === 'object'
+      ? encode(input.costBreakdown)
+      : (typeof input.costBreakdownJson === 'string' ? input.costBreakdownJson.slice(0, 4_000) : '');
+
+    return this.transaction(() => {
+      const inserted = this.db.prepare(`
+        INSERT OR IGNORE INTO request_events(
+          request_id, started_at, finished_at, day,
+          conversation_id, conversation_public_id, conversation_title, workspace, source_kind,
+          provider_id, model_id, api, reasoning, service_tier,
+          status, stop_reason, error_message, provider_response_id,
+          tps, ttft_ms, duration_ms,
+          input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, cache_write_1h_tokens,
+          usage_incomplete,
+          cost_usd, cost_native, cost_currency, fx_rate_to_usd, pricing_status, cost_breakdown_json,
+          durable_task_id, attempt, trace_conversation_key, trace_request_id
+        ) VALUES (
+          ?, ?, ?, ?,
+          ?, ?, ?, ?, ?,
+          ?, ?, ?, ?, ?,
+          ?, ?, ?, ?,
+          ?, ?, ?,
+          ?, ?, ?, ?, ?,
+          ?,
+          ?, ?, ?, ?, ?, ?,
+          ?, ?, ?, ?
+        )
+      `).run(
+        requestId.slice(0, 320),
+        startedAt,
+        finishedAt,
+        day,
+        String(input.conversationId ?? '').trim().slice(0, 120),
+        String(input.conversationPublicId ?? '').trim().slice(0, 160),
+        String(input.conversationTitle ?? '').trim().slice(0, 240),
+        String(input.workspace ?? '').trim().slice(0, 4_096),
+        sourceKind,
+        providerId,
+        modelId,
+        String(input.api ?? '').trim().slice(0, 80),
+        String(input.reasoning ?? '').trim().slice(0, 40),
+        String(input.serviceTier ?? '').trim().slice(0, 40),
+        status,
+        String(input.stopReason ?? '').trim().slice(0, 40),
+        String(input.errorMessage ?? '').trim().slice(0, 500),
+        String(input.providerResponseId ?? '').trim().slice(0, 200),
+        metricNumber(input.tps),
+        ttftMs,
+        durationMs,
+        tokenCount(input.inputTokens ?? input.input),
+        tokenCount(input.outputTokens ?? input.output),
+        tokenCount(input.cacheReadTokens ?? input.cacheRead),
+        tokenCount(input.cacheWriteTokens ?? input.cacheWrite),
+        tokenCount(input.cacheWrite1hTokens ?? input.cacheWrite1h),
+        input.usageIncomplete ? 1 : 0,
+        usageCost(input.costUsd ?? input.cost),
+        usageCost(input.costNative ?? input.costUsd ?? input.cost),
+        costCurrency,
+        fxRateToUsd,
+        pricingStatus,
+        costBreakdownJson,
+        String(input.durableTaskId ?? input.taskId ?? '').trim().slice(0, 120),
+        attempt,
+        String(input.traceConversationKey ?? '').trim().slice(0, 160),
+        String(input.traceRequestId ?? '').trim().slice(0, 200),
+      );
+      if (Number(inserted.changes) === 0) return false;
+      this.requestEventWrites += 1;
+      if (this.requestEventWrites >= REQUEST_EVENTS_PRUNE_BATCH) {
+        this.pruneRequestEvents();
+        this.requestEventWrites = 0;
+      }
+      return true;
+    });
+  }
+
+  pruneRequestEvents({ maxTotal = REQUEST_EVENTS_LIMIT } = {}) {
+    const limit = Number.isInteger(maxTotal) && maxTotal >= 0 ? maxTotal : REQUEST_EVENTS_LIMIT;
+    const result = this.db.prepare(`
+      DELETE FROM request_events
+      WHERE request_id IN (
+        SELECT request_id
+        FROM request_events
+        ORDER BY finished_at DESC, request_id DESC
+        LIMIT -1 OFFSET ?
+      )
+    `).run(limit);
+    return Number(result?.changes) || 0;
+  }
+
+  buildRequestEventsWhere(filter = {}) {
+    const clauses = [];
+    const params = [];
+    if (typeof filter.providerId === 'string' && filter.providerId.trim()) {
+      clauses.push('e.provider_id = ?');
+      params.push(filter.providerId.trim());
+    }
+    if (typeof filter.modelId === 'string' && filter.modelId.trim()) {
+      clauses.push('e.model_id = ?');
+      params.push(filter.modelId.trim());
+    }
+    if (typeof filter.conversationId === 'string' && filter.conversationId.trim()) {
+      const cid = filter.conversationId.trim();
+      clauses.push('(e.conversation_public_id = ? OR e.conversation_id = ?)');
+      params.push(cid, cid);
+    }
+    if (typeof filter.workspace === 'string' && filter.workspace !== '__all__') {
+      clauses.push('e.workspace = ?');
+      params.push(filter.workspace);
+    }
+    if (typeof filter.sourceKind === 'string' && REQUEST_EVENT_SOURCE_KINDS.has(filter.sourceKind)) {
+      clauses.push('e.source_kind = ?');
+      params.push(filter.sourceKind);
+    }
+    if (typeof filter.sinceDay === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(filter.sinceDay)) {
+      clauses.push('e.day >= ?');
+      params.push(filter.sinceDay);
+    }
+    if (typeof filter.untilDay === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(filter.untilDay)) {
+      clauses.push('e.day <= ?');
+      params.push(filter.untilDay);
+    }
+    if (filter.outcome === 'failed') {
+      clauses.push("(e.status = 'failed' OR e.stop_reason = 'error')");
+    } else if (filter.outcome === 'aborted') {
+      clauses.push("(e.status = 'done' AND e.stop_reason = 'aborted')");
+    } else if (filter.outcome === 'length') {
+      clauses.push("(e.status = 'done' AND e.stop_reason = 'length')");
+    } else if (filter.outcome === 'done') {
+      clauses.push("(e.status = 'done' AND e.stop_reason NOT IN ('aborted', 'length', 'error'))");
+    }
+    if (filter.pricingGroup === 'billed') {
+      clauses.push("e.pricing_status IN ('provider_reported', 'user_override', 'catalog_exact', 'catalog_inferred')");
+    } else if (filter.pricingGroup === 'plan') {
+      clauses.push("e.pricing_status = 'plan'");
+    } else if (filter.pricingGroup === 'free') {
+      clauses.push("e.pricing_status = 'free'");
+    } else if (filter.pricingGroup === 'unpriced') {
+      clauses.push("e.pricing_status = 'unpriced'");
+    }
+    if (filter.lowCacheOnly) {
+      clauses.push('(e.cache_read_tokens + e.cache_write_tokens > 0 AND CAST(e.cache_read_tokens AS REAL) / MAX(1, e.input_tokens + e.cache_read_tokens + e.cache_write_tokens) < 0.5)');
+    }
+    if (filter.retriesOnly) {
+      clauses.push('e.attempt > 1');
+    }
+    if (filter.hasTraceOnly) {
+      clauses.push(`EXISTS (
+        SELECT 1 FROM conversation_request_traces t
+        WHERE t.conversation_id = e.trace_conversation_key
+          AND t.request_id = e.trace_request_id
+      )`);
+    }
+    if (typeof filter.query === 'string' && filter.query.trim()) {
+      const needle = `%${filter.query.trim().replace(/[\\%_]/g, (m) => `\\${m}`)}%`;
+      clauses.push(`(
+        e.model_id LIKE ? ESCAPE '\\'
+        OR e.provider_id LIKE ? ESCAPE '\\'
+        OR e.conversation_title LIKE ? ESCAPE '\\'
+        OR COALESCE(c.title, '') LIKE ? ESCAPE '\\'
+        OR e.workspace LIKE ? ESCAPE '\\'
+        OR e.error_message LIKE ? ESCAPE '\\'
+        OR e.request_id LIKE ? ESCAPE '\\'
+        OR e.provider_response_id LIKE ? ESCAPE '\\'
+        OR COALESCE(mc.name, '') LIKE ? ESCAPE '\\'
+        OR COALESCE(mp.name, '') LIKE ? ESCAPE '\\'
+      )`);
+      for (let i = 0; i < 10; i += 1) params.push(needle);
+    }
+    return { clauses, params };
+  }
+
+  queryRequestEvents(filter = {}) {
+    const limit = Number.isSafeInteger(filter.limit)
+      ? Math.max(1, Math.min(200, filter.limit))
+      : 50;
+    const { clauses, params } = this.buildRequestEventsWhere(filter);
+    const baseWhere = clauses.length ? `WHERE ${clauses.join(' AND ')}` : '';
+    const joins = `
+      LEFT JOIN conversations c ON c.public_id = e.conversation_public_id
+      LEFT JOIN model_catalog mc ON mc.provider_id = e.provider_id AND mc.model_id = e.model_id
+      LEFT JOIN model_providers mp ON mp.id = e.provider_id
+    `;
+
+    const summaryRow = this.db.prepare(`
+      SELECT
+        COUNT(*) AS total_count,
+        SUM(CASE WHEN e.status = 'done' AND e.stop_reason NOT IN ('aborted', 'error') THEN 1 ELSE 0 END) AS success_count,
+        SUM(CASE WHEN e.status = 'failed' OR e.stop_reason = 'error' THEN 1 ELSE 0 END) AS failed_count,
+        SUM(CASE WHEN e.pricing_status = 'plan' THEN 1 ELSE 0 END) AS plan_count,
+        SUM(CASE WHEN e.pricing_status = 'unpriced' THEN 1 ELSE 0 END) AS unpriced_count,
+        SUM(CASE WHEN e.pricing_status = 'catalog_inferred' THEN 1 ELSE 0 END) AS inferred_count,
+        COALESCE(SUM(e.input_tokens), 0) AS total_input,
+        COALESCE(SUM(e.cache_read_tokens), 0) AS total_cache_read,
+        COALESCE(SUM(e.cache_write_tokens), 0) AS total_cache_write,
+        COALESCE(SUM(e.output_tokens), 0) AS total_output,
+        COALESCE(SUM(CASE WHEN e.pricing_status IN ('provider_reported', 'user_override', 'catalog_exact', 'catalog_inferred') THEN e.cost_usd ELSE 0 END), 0) AS total_cost_usd,
+        COALESCE(SUM(CASE WHEN e.pricing_status IN ('provider_reported', 'user_override', 'catalog_exact', 'catalog_inferred') AND e.cost_currency = 'CNY' THEN e.cost_native ELSE 0 END), 0) AS total_native_cny,
+        COALESCE(SUM(CASE WHEN e.pricing_status IN ('provider_reported', 'user_override', 'catalog_exact', 'catalog_inferred') AND e.cost_currency = 'USD' THEN e.cost_usd ELSE 0 END), 0) AS total_native_usd,
+        COALESCE(SUM(CASE WHEN (e.cache_read_tokens + e.cache_write_tokens) > 0 THEN e.cache_read_tokens ELSE 0 END), 0) AS cache_eligible_read,
+        COALESCE(SUM(CASE WHEN (e.cache_read_tokens + e.cache_write_tokens) > 0 THEN (e.input_tokens + e.cache_read_tokens + e.cache_write_tokens) ELSE 0 END), 0) AS cache_eligible_total
+      FROM request_events e
+      ${joins}
+      ${baseWhere}
+    `).get(...params);
+
+    const totalCount = Number(summaryRow?.total_count) || 0;
+    let medianDurationMs = null;
+    if (totalCount > 0) {
+      const midOffset = Math.floor(totalCount / 2);
+      const midRow = this.db.prepare(`
+        SELECT e.duration_ms
+        FROM request_events e
+        ${joins}
+        ${baseWhere}
+        ORDER BY e.duration_ms ASC
+        LIMIT 1 OFFSET ?
+      `).get(...params, midOffset);
+      if (midRow && Number.isFinite(Number(midRow.duration_ms))) {
+        medianDurationMs = Number(midRow.duration_ms);
+      }
+    }
+
+    const pageClauses = [...clauses];
+    const pageParams = [...params];
+    if (
+      filter.cursor
+      && Number.isFinite(Number(filter.cursor.finishedAt))
+      && typeof filter.cursor.requestId === 'string'
+      && filter.cursor.requestId
+    ) {
+      pageClauses.push('(e.finished_at < ? OR (e.finished_at = ? AND e.request_id < ?))');
+      pageParams.push(Number(filter.cursor.finishedAt), Number(filter.cursor.finishedAt), filter.cursor.requestId);
+    }
+    const pageWhere = pageClauses.length ? `WHERE ${pageClauses.join(' AND ')}` : '';
+    const rows = this.db.prepare(`
+      SELECT
+        e.*,
+        c.title AS live_conversation_title,
+        (c.public_id IS NOT NULL) AS conversation_exists,
+        EXISTS (
+          SELECT 1 FROM conversation_request_traces t
+          WHERE t.conversation_id = e.trace_conversation_key
+            AND t.request_id = e.trace_request_id
+        ) AS has_trace
+      FROM request_events e
+      ${joins}
+      ${pageWhere}
+      ORDER BY e.finished_at DESC, e.request_id DESC
+      LIMIT ?
+    `).all(...pageParams, limit + 1);
+
+    const hasMore = rows.length > limit;
+    const sliced = hasMore ? rows.slice(0, limit) : rows;
+    const items = sliced.map(normalizeRequestEventRow);
+    const last = items.at(-1);
+    const cacheEligibleTotal = Number(summaryRow?.cache_eligible_total) || 0;
+
+    return {
+      items,
+      nextCursor: hasMore && last ? { finishedAt: last.finishedAt, requestId: last.requestId } : null,
+      totalCount,
+      summary: {
+        totalRequests: totalCount,
+        successCount: Number(summaryRow?.success_count) || 0,
+        failedCount: Number(summaryRow?.failed_count) || 0,
+        planCount: Number(summaryRow?.plan_count) || 0,
+        unpricedCount: Number(summaryRow?.unpriced_count) || 0,
+        inferredCount: Number(summaryRow?.inferred_count) || 0,
+        avgCacheHitRatio: cacheEligibleTotal > 0
+          ? Math.min(1, Math.max(0, (Number(summaryRow?.cache_eligible_read) || 0) / cacheEligibleTotal))
+          : null,
+        medianDurationMs,
+        totalInputTokens: tokenCount(summaryRow?.total_input),
+        totalCacheReadTokens: tokenCount(summaryRow?.total_cache_read),
+        totalCacheWriteTokens: tokenCount(summaryRow?.total_cache_write),
+        totalOutputTokens: tokenCount(summaryRow?.total_output),
+        totalCostUsd: usageCost(summaryRow?.total_cost_usd),
+        totalNativeCny: usageCost(summaryRow?.total_native_cny),
+        totalNativeUsd: usageCost(summaryRow?.total_native_usd),
+      },
+    };
+  }
+
+  getRequestEvent(requestId) {
+    const id = typeof requestId === 'string' ? requestId.trim() : '';
+    if (!id) return undefined;
+    const row = this.db.prepare(`
+      SELECT
+        e.*,
+        c.title AS live_conversation_title,
+        (c.public_id IS NOT NULL) AS conversation_exists,
+        EXISTS (
+          SELECT 1 FROM conversation_request_traces t
+          WHERE t.conversation_id = e.trace_conversation_key
+            AND t.request_id = e.trace_request_id
+        ) AS has_trace
+      FROM request_events e
+      LEFT JOIN conversations c ON c.public_id = e.conversation_public_id
+      WHERE e.request_id = ?
+    `).get(id);
+    return normalizeRequestEventRow(row);
+  }
+
+  listTurnRequestEvents({ conversationId, taskIds = [], fromAt, toAt, limit = 32 } = {}) {
+    const cid = typeof conversationId === 'string' ? conversationId.trim() : '';
+    if (!cid) return [];
+    const safeLimit = Number.isSafeInteger(limit) ? Math.max(1, Math.min(100, limit)) : 32;
+    const cleanTaskIds = Array.isArray(taskIds)
+      ? [...new Set(taskIds.map((v) => String(v ?? '').trim()).filter(Boolean))]
+      : [];
+    if (cleanTaskIds.length > 0) {
+      const placeholders = cleanTaskIds.map(() => '?').join(', ');
+      const byTask = this.db.prepare(`
+        SELECT
+          e.*,
+          c.title AS live_conversation_title,
+          (c.public_id IS NOT NULL) AS conversation_exists,
+          EXISTS (
+            SELECT 1 FROM conversation_request_traces t
+            WHERE t.conversation_id = e.trace_conversation_key
+              AND t.request_id = e.trace_request_id
+          ) AS has_trace
+        FROM request_events e
+        LEFT JOIN conversations c ON c.public_id = e.conversation_public_id
+        WHERE (e.conversation_public_id = ? OR e.conversation_id = ?)
+          AND e.durable_task_id IN (${placeholders})
+        ORDER BY e.started_at ASC, e.request_id ASC
+        LIMIT ?
+      `).all(cid, cid, ...cleanTaskIds, safeLimit);
+      if (byTask.length > 0) return byTask.map(normalizeRequestEventRow);
+    }
+    if (Number.isFinite(Number(fromAt)) && Number.isFinite(Number(toAt))) {
+      const byWindow = this.db.prepare(`
+        SELECT
+          e.*,
+          c.title AS live_conversation_title,
+          (c.public_id IS NOT NULL) AS conversation_exists,
+          EXISTS (
+            SELECT 1 FROM conversation_request_traces t
+            WHERE t.conversation_id = e.trace_conversation_key
+              AND t.request_id = e.trace_request_id
+          ) AS has_trace
+        FROM request_events e
+        LEFT JOIN conversations c ON c.public_id = e.conversation_public_id
+        WHERE (e.conversation_public_id = ? OR e.conversation_id = ?)
+          AND e.started_at >= ?
+          AND e.started_at <= ?
+        ORDER BY e.started_at ASC, e.request_id ASC
+        LIMIT ?
+      `).all(cid, cid, Number(fromAt) - 2_000, Number(toAt) + 5_000, safeLimit);
+      return byWindow.map(normalizeRequestEventRow);
+    }
+    return [];
+  }
+
+  listRequestEventConversations({ query = '', workspace, limit = 80 } = {}) {
+    const safeLimit = Number.isSafeInteger(limit) ? Math.max(1, Math.min(200, limit)) : 80;
+    const clauses = ["e.conversation_public_id <> ''"];
+    const params = [];
+    if (typeof workspace === 'string' && workspace !== '__all__') {
+      clauses.push('e.workspace = ?');
+      params.push(workspace);
+    }
+    if (typeof query === 'string' && query.trim()) {
+      const needle = `%${query.trim().replace(/[\\%_]/g, (m) => `\\${m}`)}%`;
+      clauses.push("(COALESCE(c.title, e.conversation_title) LIKE ? ESCAPE '\\' OR e.workspace LIKE ? ESCAPE '\\')");
+      params.push(needle, needle);
+    }
+    return this.db.prepare(`
+      SELECT
+        e.conversation_public_id AS id,
+        COALESCE(c.title, MAX(e.conversation_title)) AS title,
+        MAX(e.workspace) AS workspace,
+        (c.public_id IS NOT NULL) AS conversation_exists,
+        COALESCE(c.archived, 0) AS archived,
+        COUNT(*) AS requests,
+        MAX(e.finished_at) AS last_at
+      FROM request_events e
+      LEFT JOIN conversations c ON c.public_id = e.conversation_public_id
+      WHERE ${clauses.join(' AND ')}
+      GROUP BY e.conversation_public_id
+      ORDER BY last_at DESC
+      LIMIT ?
+    `).all(...params, safeLimit).map((row) => ({
+      id: row.id,
+      title: row.title || '未命名会话',
+      workspace: row.workspace || '',
+      exists: Boolean(row.conversation_exists),
+      archived: Boolean(row.archived),
+      requests: Number(row.requests) || 0,
+      lastAt: Number(row.last_at) || 0,
+    }));
+  }
+
+  listRequestEventModels({ workspace } = {}) {
+    const clauses = [];
+    const params = [];
+    if (typeof workspace === 'string' && workspace !== '__all__') {
+      clauses.push('workspace = ?');
+      params.push(workspace);
+    }
+    const where = clauses.length ? `WHERE ${clauses.join(' AND ')}` : '';
+    return this.db.prepare(`
+      SELECT provider_id, model_id, COUNT(*) AS requests
+      FROM request_events
+      ${where}
+      GROUP BY provider_id, model_id
+      ORDER BY requests DESC
+    `).all(...params).map((row) => ({
+      providerId: row.provider_id,
+      modelId: row.model_id,
+      requests: Number(row.requests) || 0,
+    }));
+  }
+
+  recalculateModelRequestEventCosts({ providerId, modelId, onlyUnpriced = true, calculate }) {
+    if (!providerId || !modelId || typeof calculate !== 'function') return 0;
+    const where = onlyUnpriced
+      ? "WHERE provider_id = ? AND model_id = ? AND pricing_status IN ('unpriced', 'catalog_inferred')"
+      : "WHERE provider_id = ? AND model_id = ? AND pricing_status <> 'provider_reported'";
+    const rows = this.db.prepare(`
+      SELECT * FROM request_events ${where}
+    `).all(providerId, modelId);
+    if (!rows.length) return 0;
+    const update = this.db.prepare(`
+      UPDATE request_events
+      SET cost_usd = ?, cost_native = ?, cost_currency = ?, fx_rate_to_usd = ?,
+          pricing_status = ?, cost_breakdown_json = ?
+      WHERE request_id = ?
+    `);
+    let updated = 0;
+    this.transaction(() => {
+      for (const raw of rows) {
+        const event = normalizeRequestEventRow(raw);
+        const settled = calculate(event);
+        if (!settled) continue;
+        update.run(
+          usageCost(settled.costUsd),
+          usageCost(settled.costNative),
+          normalizeCurrency(settled.costCurrency, 'USD'),
+          settled.costCurrency === 'CNY' ? normalizeFxRate(settled.fxRateToUsd) : 1,
+          PRICING_STATUS_SET.has(settled.pricingStatus) ? settled.pricingStatus : 'unpriced',
+          settled.costBreakdown ? encode(settled.costBreakdown) : '',
+          event.requestId,
+        );
+        updated += 1;
+      }
+    });
+    return updated;
+  }
+
+  findMatchingRequestTraceByTime(conversationKey, startedAt) {
+    if (!conversationKey || !Number.isFinite(startedAt)) return undefined;
+    const rows = this.db.prepare(`
+      SELECT request_id, created_at, payload
+      FROM conversation_request_traces
+      WHERE conversation_id = ?
+        AND ABS(created_at - ?) <= 5000
+      ORDER BY ABS(created_at - ?) ASC
+      LIMIT 1
+    `).all(String(conversationKey), startedAt, startedAt);
+    const row = rows[0];
+    if (!row) return undefined;
+    const trace = decodeRequestTracePayload(row.payload);
+    return trace && typeof trace === 'object' && !Array.isArray(trace) ? trace : undefined;
+  }
+
+  /**
    * Keep durable totals by workspace, local day and model. Only a bounded request-id
    * ledger is retained to make replayed Durable completions idempotent.
    */
@@ -3291,8 +4160,11 @@ class StudioDatabase {
     });
   }
 
-  setExtensionTrusted(id, trusted, contentHash) {
+  setExtensionTrusted(id, trusted, contentHash, grantSource, cwd) {
     return this.transaction(() => {
+      const current = this.getExtension(id);
+      if (trusted) this.recordExtensionTrust(id, current.source, contentHash, grantSource, cwd);
+      if (!trusted && current) this.forgetExtensionTrust(id, current.source, cwd);
       this.db.prepare(`
         UPDATE studio_extensions
         SET trusted = ?, content_hash = ?, updated_at = ?
@@ -3307,7 +4179,36 @@ class StudioDatabase {
     });
   }
 
-  removeExtension(id) {
+  extensionTrust(id, source, cwd) {
+    if (id.startsWith('project:') && !cwd) return undefined;
+    const file = extensionTrustPath(source);
+    return this.db.prepare(`SELECT content_hash AS contentHash, grant_source AS source, granted_at AS grantedAt
+      FROM studio_extension_trust WHERE extension_id = ? AND workspace = ? AND manifest_path = ?`)
+      .get(id, id.startsWith('project:') ? extensionTrustPath(cwd) : '', file);
+  }
+
+  recordExtensionTrust(id, source, contentHash, grantSource, cwd) {
+    if (!['install', 'settings'].includes(grantSource) || !/^[0-9a-f]{64}$/.test(contentHash)) {
+      throw new Error('扩展信任记录无效');
+    }
+    this.db.prepare(`INSERT OR REPLACE INTO studio_extension_trust
+      (extension_id, workspace, manifest_path, content_hash, grant_source, granted_at) VALUES (?, ?, ?, ?, ?, ?)`)
+      .run(id, id.startsWith('project:') ? fs.realpathSync(cwd) : '', fs.realpathSync(source), contentHash, grantSource, Date.now());
+  }
+
+  forgetExtensionTrust(id, source, cwd) {
+    const file = extensionTrustPath(source);
+    if (id.startsWith('project:') && cwd) {
+      this.db.prepare('DELETE FROM studio_extension_trust WHERE extension_id = ? AND manifest_path = ? AND workspace = ?')
+        .run(id, file, extensionTrustPath(cwd));
+      return;
+    }
+    this.db.prepare('DELETE FROM studio_extension_trust WHERE extension_id = ? AND manifest_path = ?').run(id, file);
+  }
+
+  removeExtension(id, cwd) {
+    const row = this.getExtension(id);
+    if (row) this.forgetExtensionTrust(id, row.source, cwd);
     this.db.prepare('DELETE FROM studio_extensions WHERE id = ?').run(id);
   }
 

@@ -1,7 +1,7 @@
 import { ChevronDown, ChevronUp } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { parseIsoDay } from '../../shared/date-picker';
-import { LoadingState } from '../../shared/LoadingState';
+import { parseIsoDay } from '../../shared/ui/date-picker';
+import { LoadingState } from '../../shared/ui/LoadingState';
 import type { PlanDayEntry, StudioPlan } from '../../types/plans';
 import { runStatus, scheduleLabel, timeLabel, weekdayNames } from './plan-display';
 

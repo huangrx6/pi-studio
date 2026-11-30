@@ -1,12 +1,14 @@
-import { ArrowUpRight, ChevronRight, Download, ExternalLink, Trash2, X } from 'lucide-react';
-import type { ReactNode } from 'react';
-import { DetailDialog } from '../../shared/DetailDialog';
-import { LoadingIndicator } from '../../shared/LoadingState';
-import { SettingsDialog } from '../../shared/SettingsDialog';
-import { useSettingsToast } from '../../shared/SettingsToast';
-import { errorText } from '../../shared/error-text';
-import { PackageIcon } from '../../shared/PackageIcon';
-import type { ModalDismiss } from '../../shared/useModalDialog';
+import { ArrowLeft, ChevronRight, Copy, Ellipsis, ExternalLink, MessageSquareText } from 'lucide-react';
+import { useId, useState, type ReactNode } from 'react';
+import { ActionMenu, type MenuAction } from '../../shared/ui/ActionMenu';
+import { SettingsTabs } from '../../shared/settings/SettingsTabs';
+import { catalogCover, PluginPreview } from './PluginPreview';
+import { LoadingIndicator } from '../../shared/ui/LoadingState';
+import { SettingsDialog } from '../../shared/settings/SettingsDialog';
+import { useSettingsToast } from '../../shared/settings/SettingsToast';
+import { errorText } from '../../shared/lib/error-text';
+import { PackageIcon } from '../../shared/ui/PackageIcon';
+import type { ModalDismiss } from '../../shared/ui/useModalDialog';
 import type { PluginInstallPreview, PluginMarketItem, StudioPluginSummary } from '../../types/global';
 import type { PluginCatalogEntry } from './plugin-catalog';
 
@@ -188,19 +190,14 @@ function PackageResources({
   </div>;
 }
 
+export type PluginSection = 'overview' | 'resources';
+const sections = [{ value: 'overview', label: '概览' }, { value: 'resources', label: '能力' }] as const;
+
 export function PluginDetail({
-  item,
-  installed,
-  busy,
-  preparing,
-  catalogUnavailable,
-  openablePanelId,
-  onOpenApp,
-  onClose,
-  onOpenResource,
-  onInstall,
-  onUninstall,
+  item, installed, initialSection, busy, preparing, catalogUnavailable, openablePanelId,
+  onOpenApp, onClose, onOpenResource, onInstall, onToggle, onUninstall,
 }: PluginCatalogEntry & {
+  initialSection?: PluginSection;
   busy: boolean;
   preparing: boolean;
   catalogUnavailable: boolean;
@@ -209,60 +206,105 @@ export function PluginDetail({
   onClose: () => void;
   onOpenResource?: OpenPluginResource;
   onInstall: (listing: PluginMarketItem, origin: HTMLButtonElement) => void;
+  onToggle: (plugin: StudioPluginSummary) => void;
   onUninstall: (plugin: StudioPluginSummary) => void;
 }) {
   const showToast = useSettingsToast();
+  const id = useId();
+  const [section, setSection] = useState<PluginSection>(initialSection ?? 'overview');
+  const [menu, setMenu] = useState<HTMLButtonElement>();
   const listing = 'sourceId' in item ? item : undefined;
   const version = installed?.version || listing?.latestVersion;
-  const description = item.description || listing?.summary || installed?.description;
+  const description = listing?.summary || item.description;
+  const cover = catalogCover(item);
   const provides = installed?.provides ?? item.provides;
-  const fallbackProvides = installed && listing ? listing.provides : undefined;
-  const canOpenApp = Boolean(installed?.enabled && openablePanelId && onOpenApp);
-  return <DetailDialog className="plugin-package-dialog" label={`插件 ${item.name}`}
-    dismissable={!busy} onClose={onClose}>{close => <>
-    <header className="detail-header">
-      <div className="detail-heading">
-        <span className="detail-icon"><PackageIcon source={item.iconDataUrl || installed?.iconDataUrl} name={item.name} /></span>
-        <div><h2>{item.name}</h2><p>{[item.publisher, version && `v${version}`].filter(Boolean).join(' · ')}</p></div>
+  const badges = pluginResourceBadges(provides);
+  const actions: MenuAction[] = [];
+  if (item.homepage) actions.push({ label: '项目主页', icon: ExternalLink,
+    run: () => void window.piApi.openExternal(item.homepage).catch(error => showToast(errorText(error), 'error')) });
+  if (installed) {
+    if (installed.enabled) actions.push({ label: '停用插件', run: () => onToggle(installed) });
+    if (listing && menu) actions.push({ label: installed.version === listing.latestVersion ? '重新安装' : '更换版本',
+      disabled: catalogUnavailable, run: () => onInstall(listing, menu) });
+    actions.push({ label: '卸载插件', destructive: true, dividerBefore: true, run: () => onUninstall(installed) });
+  }
+  return <section className="plugin-detail-page" aria-label={`插件 ${item.name}`}>
+    <button className="plugin-detail-back" type="button" onClick={onClose} disabled={busy}><ArrowLeft />返回插件目录</button>
+
+    <div className="settings-preference-card plugin-detail-hero-card">
+      <header className="plugin-detail-header">
+        <span className="plugin-package-icon plugin-detail-icon"><PackageIcon source={item.iconDataUrl || installed?.iconDataUrl} name={item.name} /></span>
+        <div className="plugin-detail-title">
+          <div className="plugin-detail-heading-row">
+            <h2>{item.name}</h2>
+            {version && <span className="plugin-detail-pill">v{version}</span>}
+            {installed && (
+              <span className={`plugin-detail-pill ${installed.enabled ? 'is-enabled' : 'is-disabled'}`}>
+                {installed.enabled ? '已启用' : '已停用'}
+              </span>
+            )}
+          </div>
+          {description && <p className="plugin-detail-summary">{description}</p>}
+        </div>
+        <div className="plugin-detail-actions">
+          {!installed && listing && <button className="settings-save" disabled={busy || catalogUnavailable} aria-busy={preparing || undefined}
+            onClick={event => onInstall(listing, event.currentTarget)}>{preparing && <LoadingIndicator />}安装</button>}
+          {installed && !installed.enabled && <button className="settings-save" disabled={busy} onClick={() => onToggle(installed)}>启用</button>}
+          {installed?.enabled && openablePanelId && onOpenApp && <button className="settings-save" disabled={busy}
+            onClick={() => onOpenApp(openablePanelId)}>打开应用</button>}
+          {actions.length > 0 && <button type="button" className="icon-button" aria-haspopup="menu" aria-expanded={Boolean(menu)}
+            aria-label="更多插件操作" title="更多插件操作" disabled={busy}
+            onClick={event => setMenu(menu ? undefined : event.currentTarget)}><Ellipsis /></button>}
+          {menu && <ActionMenu items={actions} anchor={menu} placement="below" align="end" onClose={() => setMenu(undefined)} />}
+        </div>
+      </header>
+      <div className="plugin-detail-subbar">
+        <SettingsTabs tabs={sections} id={id} label="插件详情" value={section} onChange={setSection} />
+        {badges.length > 0 && (
+          <div className="plugin-detail-badges" aria-label="包含能力">
+            {badges.map(badge => <span className="plugin-detail-badge" key={badge.kind}>{badge.label}</span>)}
+          </div>
+        )}
       </div>
-      <button type="button" className="icon-button" aria-label="关闭" disabled={busy} onClick={close}><X aria-hidden="true" /></button>
-    </header>
-    <div className="detail-body plugin-package-body">
-      {description && <p>{description}</p>}
-      <dl className="detail-list">
-        <div><dt>插件 ID</dt><dd><code>{item.id}</code></dd></div>
-        {listing && <div><dt>目录来源</dt><dd>{listing.sourceName}</dd></div>}
-        {installed && <div><dt>已装版本</dt><dd>v{installed.version} · {installed.enabled ? '已启用' : '已停用'}</dd></div>}
-        {listing && installed && listing.latestVersion !== installed.version && <div><dt>来源版本</dt><dd>v{listing.latestVersion}</dd></div>}
-      </dl>
-      {pluginResourceLabels(provides).length > 0 && <section>
-        <h3>{installed ? '已安装的资源' : '附带资源'}</h3>
-        <PackageResources provides={provides} fallbackProvides={fallbackProvides} onOpen={installed ? onOpenResource : undefined} />
-      </section>}
     </div>
-    <footer className="detail-footer plugin-package-footer">
-      {installed && <button type="button" className="settings-outline plugin-remove-button" disabled={busy} onClick={() => onUninstall(installed)}>
-        <Trash2 aria-hidden="true" />卸载插件
-      </button>}
-      {item.homepage && <button type="button" className="settings-outline" disabled={busy}
-        onClick={() => void window.piApi.openExternal(item.homepage).catch(error => showToast(errorText(error), 'error'))}>
-        <ExternalLink aria-hidden="true" />项目主页
-      </button>}
-      <span />
-      {listing && <button type="button" className={installed ? 'settings-outline' : 'settings-save'} disabled={busy || catalogUnavailable}
-        aria-busy={preparing || undefined}
-        onClick={event => onInstall(listing, event.currentTarget)}>
-        {preparing ? <LoadingIndicator /> : <Download aria-hidden="true" />}{!installed ? '安装' : installed.version === listing.latestVersion ? '重新安装' : '更换版本'}
-      </button>}
-      {canOpenApp && <button type="button" className="settings-save" disabled={busy} onClick={() => {
-        close();
-        onOpenApp!(openablePanelId!);
-      }}>
-        <ArrowUpRight aria-hidden="true" />打开应用
-      </button>}
-      {installed && !canOpenApp && <button type="button" className="settings-outline" disabled={busy} onClick={close}>完成</button>}
-    </footer>
-  </>}</DetailDialog>;
+
+    <div role="tabpanel" id={id + '-panel'} aria-labelledby={id + '-' + section} className="settings-preference-card plugin-detail-content">
+      {section === 'overview' ? <>
+        {cover && <PluginPreview item={item} screenshot />}
+        {cover && (
+          <section className="plugin-example">
+            <span className="plugin-example-icon" aria-hidden="true"><MessageSquareText /></span>
+            <div className="plugin-example-copy">
+              <h3>在会话中试试</h3>
+              <p>{cover.example}</p>
+            </div>
+            <button
+              type="button"
+              className="icon-button"
+              aria-label="复制示例提示词"
+              title="复制提示词"
+              onClick={() => void navigator.clipboard.writeText(cover.example).then(() => showToast('已复制示例提示词'), () => showToast('复制失败', 'error'))}
+            >
+              <Copy aria-hidden="true" />
+            </button>
+          </section>
+        )}
+        {item.description && item.description !== description && <p className="plugin-detail-prose">{item.description}</p>}
+        <div className="plugin-detail-meta">
+          <div className="plugin-detail-facts">
+            {item.publisher && <span>{item.publisher}</span>}
+            {listing && <span>{listing.sourceName}</span>}
+            {installed && listing && installed.version !== listing.latestVersion && <span>来源版本 v{listing.latestVersion}</span>}
+          </div>
+          <div className="plugin-detail-id">
+            <code>{item.id}</code>
+            <button type="button" className="icon-button" aria-label="复制插件 ID" title="复制插件 ID"
+              onClick={() => void navigator.clipboard.writeText(item.id).then(() => showToast('已复制插件 ID'), () => showToast('复制失败', 'error'))}><Copy /></button>
+          </div>
+        </div>
+      </> : <PackageResources provides={provides} fallbackProvides={listing?.provides} onOpen={installed ? onOpenResource : undefined} />}
+    </div>
+  </section>;
 }
 
 export function PluginInstallReview({ preview, busy, error, onClose, onSubmit }: {

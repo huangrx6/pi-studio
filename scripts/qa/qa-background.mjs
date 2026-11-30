@@ -11,7 +11,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import { chromium } from 'playwright-core';
 
-const outputRoot = process.env.QA_OUTPUT_DIR || new URL('../../.qa/screenshots/background/', import.meta.url).pathname;
+const outputRoot = process.env.QA_OUTPUT_DIR || new URL('../../.qa/screenshots/background', import.meta.url).pathname;
 const output = outputRoot.endsWith('/') ? outputRoot : `${outputRoot}/`;
 const backgroundFixture = process.env.QA_BACKGROUND_PATH;
 await fs.mkdir(output, { recursive: true });

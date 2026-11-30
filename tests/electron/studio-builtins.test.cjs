@@ -15,10 +15,10 @@ const {
   createFilesystemTools,
   resolveWorkspacePath,
   walkFiles,
-} = require('../../electron/main/capabilities/filesystem/index.cjs');
+} = require('../../electron/main/domains/coding/filesystem/index.cjs');
 const {
   normalizeManifest,
-} = require('../../electron/main/core/extension-manifest.cjs');
+} = require('../../electron/main/domains/extensions/extension-manifest.cjs');
 const { setSubagentConfig } = require('../../electron/main/core/app-settings.cjs');
 const {
   closeStudioDatabase,
@@ -36,6 +36,7 @@ function fakeDurable(configured) {
     ToolTask: { name: 'ToolTask' },
     GenerationTask: { name: 'GenerationTask' },
     LiveDoc: { kind: 'pi.live' },
+    ProviderDoc: { kind: 'pi.provider', initial: () => ({ sessionId: require('node:crypto').randomUUID() }) },
     defineDoc: (definition) => definition,
     defineDocFamily: (definition) => definition,
     defineTask: (definition) => definition,
@@ -282,11 +283,11 @@ test('a task-owned subagent is configured inside the creating transaction', asyn
   assert.deepEqual(configured[0].change.model, { provider: 'child', modelId: 'fast' });
   assert.equal(configured[0].change.thinkingLevel, 'high');
   assert.equal(configured[0].change.extensions[0].name, 'studio-subagent-channel');
-  assert.deepEqual(configured[0].change.modelTools.map((item) => item.name), ['read', 'contact_supervisor']);
-  assert.deepEqual(configured[0].change.tools.map((item) => item.name), ['read', 'contact_supervisor']);
+  assert.deepEqual(configured[0].change.modelTools.map((item) => item.name), ['read']);
+  assert.deepEqual(configured[0].change.tools.map((item) => item.name), ['read']);
   assert.match(configured[0].change.instructions, /^Report only verified facts\./);
   assert.match(configured[0].change.instructions, /Cannot spawn children|spawn children/);
-  assert.equal(result.output[0].text, 'child result');
+  assert.equal(JSON.parse(result.output[0].text).messages[0].content, 'child result');
   const registry = documents.inspect({ kind: 'studio.subagents' }, 12);
   assert.equal(registry.agents['foreground-41'].lastStatus, 'completed');
 });
@@ -610,8 +611,8 @@ test('parallel subagent tool calls own separate conversations while replay stays
     tool.execute({ task: 'left' }, apiFor(501, 'left result'), {}),
     tool.execute({ task: 'right' }, apiFor(502, 'right result'), {}),
   ]);
-  assert.equal(left.output[0].text, 'left result');
-  assert.equal(right.output[0].text, 'right result');
+  assert.equal(JSON.parse(left.output[0].text).messages[0].content, 'left result');
+  assert.equal(JSON.parse(right.output[0].text).messages[0].content, 'right result');
   assert.notEqual(left.details.conversationId, right.details.conversationId);
   assert.equal(owned.size, 2);
 
@@ -789,7 +790,7 @@ test('background subagents use a conversation-owned anchor, reporter, supervisor
     apiFor(402, 501),
     {},
   );
-  assert.match(sent.output[0].text, /自动回传/);
+  assert.equal(sent.details.reporterTaskId, '703');
   assert.equal(documents.inspect({ kind: 'studio.subagents' }, 501).agents.reader.avatarId, readerAvatar);
   assert.equal(tasks.get(703).input.name, 'reader');
   assert.equal(tasks.get(703).input.followUp, true);
@@ -802,21 +803,35 @@ test('background subagents use a conversation-owned anchor, reporter, supervisor
   assert.match(waited.output[0].text, /已结束/);
   assert.equal(waited.details.timedOut, false);
 
+  const timeoutApi = apiFor(403, 501);
+  timeoutApi.waitForTask = (_id, waiting) => new Promise((resolve, reject) => {
+    const timer = setTimeout(resolve, 2000);
+    waiting.abortSignal.addEventListener('abort', () => {
+      clearTimeout(timer);
+      reject(waiting.abortSignal.reason);
+    }, { once: true });
+  });
+  const expired = await wait.execute({ runId: '702', timeoutMs: 1000 }, timeoutApi, {});
+  assert.equal(expired.details.timedOut, true);
+  assert.equal(expired.details.terminal, false);
+  assert.deepEqual(aborts, []);
+
   const childApi = apiFor(404, 901);
   await contact.execute(
     { question: 'Should I modify tests too?' },
     childApi,
     {},
   );
-  assert.match(parentSubmissions[0].content, /Should I modify tests too/);
-  assert.equal(parentSubmissions[0].requestId, 'subagent-supervisor-request:supervisor:404');
+  assert.deepEqual(parentSubmissions, []);
+  assert.equal(documents.inspect({ kind: 'studio.subagents' }, 501).supervisorRequests['supervisor:404'].question, 'Should I modify tests too?');
 
   const pending = await supervisor.execute(
     { action: 'pending' },
     apiFor(405, 501),
     {},
   );
-  assert.match(pending.output[0].text, /reader: Should I modify tests too/);
+  assert.equal(pending.details.messages[0].kind, 'studio.subagent-question');
+  assert.equal(pending.details.messages[0].content, 'Should I modify tests too?');
   const replied = await supervisor.execute(
     {
       action: 'reply',
@@ -827,8 +842,8 @@ test('background subagents use a conversation-owned anchor, reporter, supervisor
     {},
   );
   assert.match(replied.output[0].text, /已回复 reader/);
-  assert.equal(tasks.get(704).input.followUp, true);
-  assert.match(tasks.get(704).input.message, /Yes, add one focused test/);
+  assert.equal(tasks.get(Number(replied.details.reporterTaskId)).input.followUp, true);
+  assert.match(tasks.get(Number(replied.details.reporterTaskId)).input.message, /Yes, add one focused test/);
 
   const stopped = await stop.execute(
     { name: 'reader' },
@@ -982,7 +997,7 @@ test('built-in responsibilities use independent runtimes and explicit dependency
   );
   assert.deepEqual(
     BUILTIN_MANIFESTS.find((manifest) => manifest.id === 'studio-long-task').permissions,
-    ['agent.tools', 'agent.sections', 'agent.hooks'],
+    ['agent.tools', 'agent.sections', 'agent.hooks', 'agent.tasks'],
   );
   assert.equal(
     BUILTIN_MANIFESTS.find((manifest) => manifest.id === 'studio-metrics').tier,

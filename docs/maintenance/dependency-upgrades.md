@@ -30,3 +30,11 @@ Pi Studio 的执行、存储与模型接口依赖 Pi Durable 生态。升级时�
 升级可能改变 Durable 文档版本，即使 SQLite 表结构未变，旧依赖也不一定能读取新文档。验证必须使用独立数据目录。对真实数据升级前关闭应用并备份 Studio 数据根目录；回退时确认旧版能够读取数据，必要时恢复升级前的备份。
 
 默认数据根目录是 `~/.pi-studio/`。`PI_STUDIO_USER_DATA` 可指定隔离目录，`PI_STUDIO_DB` 可单独指定数据库文件。不得操作旧版 `~/.pi` 数据。
+
+## 运行时依赖与构建期依赖
+
+electron-builder 会把 `dependencies` 里的每个包复制进 `app.asar`，因此只有主进程在运行时 `require` 或动态 `import` 的包才放在 `dependencies`：Pi Durable 家族、`electron-updater`、`node-pty`、`@vscode/ripgrep`、`typescript` 与 `yaml`。
+
+渲染层由 Vite 打包进 `dist/renderer`，插件界面由 `scripts/build/` 单独打包进 `assets/official-plugins`，两者的库都只属于构建期，放在 `devDependencies`。误放进 `dependencies` 的渲染层或插件构建库会完整进入安装包：`@excalidraw/excalidraw` 曾因此连同 `mermaid`、`cytoscape`、`sass` 等依赖一起分发，仅这部分就有约 172 MiB；连同渲染层库一起，安装包曾达 397 MiB。
+
+新增或升级依赖后运行 `pnpm run release:notices` 重新生成 [THIRD_PARTY_NOTICES.md](../../THIRD_PARTY_NOTICES.md)，该文件按 `pnpm list --prod` 的依赖图列出随包分发的组件与许可证全文，并随应用一起安装。

@@ -8,25 +8,25 @@ const {
   createZipArchive,
   inspectZipEntries,
   sha256,
-} = require('../../electron/main/core/extension-archive.cjs');
+} = require('../../electron/main/domains/extensions/extension-archive.cjs');
 const {
   createExtensionPackage,
   INTEGRITY_NAME,
   MANIFEST_NAME,
-} = require('../../electron/main/core/extension-package.cjs');
+} = require('../../electron/main/domains/extensions/extension-package.cjs');
 const {
   publicKeyFingerprint,
   signExtensionDirectory,
-} = require('../../electron/main/core/extension-signature.cjs');
+} = require('../../electron/main/domains/extensions/extension-signature.cjs');
 const {
   createExtensionDistributionService,
-} = require('../../electron/main/services/extension-distribution.cjs');
+} = require('../../electron/main/domains/extensions/extension-distribution.cjs');
 const {
   normalizeManifest: normalizeCoreManifest,
-} = require('../../electron/main/core/extension-manifest.cjs');
+} = require('../../electron/main/domains/extensions/extension-manifest.cjs');
 const {
   normalizeManifest: normalizeRuntimeManifest,
-} = require('../../electron/main/services/studio-extensions.cjs');
+} = require('../../electron/main/domains/extensions/studio-extensions.cjs');
 
 function temporaryRoot(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'pi-studio-distribution-'));
@@ -84,6 +84,7 @@ function service(root, options = {}) {
     userDataPath: path.join(root, 'user-data'),
     appVersion: '0.0.3',
     requestTimeoutMs: 2_000,
+    recordExecutionTrust() {},
     ...options,
   });
 }
@@ -152,6 +153,45 @@ function signedRegistryFixture(t, root, overrides = {}) {
     keyId: publicKeyFingerprint(publicPem),
   };
 }
+
+test('a signed install cannot be silently replaced by an unsigned upgrade', async (t) => {
+  const root = temporaryRoot(t);
+  const distribution = service(root);
+  const source = writeExtension(path.join(root, 'signed-source'));
+  const keys = crypto.generateKeyPairSync('ed25519');
+  const publicPem = keys.publicKey.export({ format: 'pem', type: 'spki' });
+  signExtensionDirectory(source.root, { privateKey: keys.privateKey });
+
+  const first = await distribution.prepare(source.root);
+  assert.equal(first.signatureStatus, 'valid');
+  assert.equal(first.signatureDowngrade, false);
+  await distribution.installPrepared(first.token, {
+    acceptedPermissions: first.permissions,
+    acceptedPublisherKey: true,
+  });
+
+  // 新版本去掉 signature.json 再发布：已确认过的发布者签名不能就这样消失。
+  fs.rmSync(path.join(source.root, 'signature.json'), { force: true });
+  fs.writeFileSync(path.join(source.root, MANIFEST_NAME), JSON.stringify(manifest({ version: '1.0.1' }), null, 2));
+
+  const second = await distribution.prepare(source.root);
+  assert.equal(second.signatureStatus, 'unsigned');
+  assert.equal(second.signatureDowngrade, true);
+  await assert.rejects(
+    () => distribution.installPrepared(second.token, { acceptedPermissions: second.permissions }),
+    (error) => error && error.code === 'SIGNATURE_DOWNGRADE',
+  );
+  assert.equal(distribution.getInstalled('demo.extension').version, '1.0.0');
+
+  // 用户明确确认后仍然可以降级安装。
+  const third = await distribution.prepare(source.root);
+  const installed = await distribution.installPrepared(third.token, {
+    acceptedPermissions: third.permissions,
+    acceptedSignatureDowngrade: true,
+  });
+  assert.equal(installed.version, '1.0.1');
+  assert.equal(installed.signatureStatus, 'unsigned');
+});
 
 test('local directory install separates code and data and is idempotent', async (t) => {
   const root = temporaryRoot(t);
@@ -1107,6 +1147,7 @@ test('provider access and executable expansion each require their own consent', 
   await distribution.installPrepared(executablePreview.token, {
     acceptedPermissions: executablePreview.addedPermissions,
     acceptedExecution: true,
+    confirmExecution: () => true,
   });
 
   const credentialSource = writeExtension(path.join(root, 'credential'), {
@@ -1132,6 +1173,7 @@ test('provider access and executable expansion each require their own consent', 
     (error) => error?.code === 'PROVIDER_ACCESS_CONSENT_REQUIRED',
   );
   const installed = await distribution.installPrepared(credentialPreview.token, {
+    confirmExecution: () => true,
     acceptedPermissions: credentialPreview.addedPermissions,
     acceptedProviderAccess: ['deepseek'],
   });
@@ -1211,6 +1253,7 @@ test('combined runtime, provider and dependency expansion requires every consent
   const installed = await distribution.installPrepared(preview.token, {
     acceptedPermissions: preview.addedPermissions,
     acceptedRequirements: true,
+    confirmExecution: () => true,
     acceptedProviderAccess: preview.addedProviderAccess,
     acceptedExecution: true,
   });

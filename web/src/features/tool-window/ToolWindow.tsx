@@ -1,14 +1,14 @@
 import { lazy, Suspense, useCallback, useEffect, useId, useRef, useState, type Ref } from 'react';
 import { AppWindow, Globe, House, Maximize2, Minus, Minimize2, Plus, SquareTerminal } from 'lucide-react';
-import { ActionMenu, type MenuAction } from '../../shared/ActionMenu';
-import { TabActionsButton } from '../../shared/ScrollableTabList';
-import { tabCloseActions } from '../../shared/tab-close-actions';
-import { desktopPlatform } from '../../shared/desktop-platform';
-import { trackDismissFocus } from '../../shared/keyboard-navigation';
-import { useSettingsToast } from '../../shared/SettingsToast';
-import { errorText } from '../../shared/error-text';
-import { SurfaceActiveContext } from '../../shared/surface-visibility';
-import { applyWindowAppearance, loadPreferences, savePreferences, setActivePreferences, type Preferences } from '../../shared/preferences';
+import { ActionMenu, type MenuAction } from '../../shared/ui/ActionMenu';
+import { TabActionsButton } from '../../shared/ui/ScrollableTabList';
+import { tabCloseActions } from '../../shared/lib/tab-close-actions';
+import { desktopPlatform } from '../../shared/lib/desktop-platform';
+import { trackDismissFocus } from '../../shared/lib/keyboard-navigation';
+import { useSettingsToast } from '../../shared/settings/SettingsToast';
+import { errorText } from '../../shared/lib/error-text';
+import { SurfaceActiveContext } from '../../shared/lib/surface-visibility';
+import { applyWindowAppearance, loadPreferences, savePreferences, setActivePreferences, type Preferences } from '../../shared/lib/preferences';
 import type { ToolTab, ToolWindowCommand, ToolWindowGroup, ToolWindowState } from '../../types/tool-window';
 import type { ExtensionUiSnapshot } from '../../types/extension-types';
 import { useExtensionUiSnapshot } from '../extensions/use-extension-ui';
@@ -43,12 +43,25 @@ export function ToolWindow() {
   useEffect(() => {
     let live = true;
     let received = false;
-    const off = window.toolWindowApi.onState(next => { received = true; setState(next); });
+    const refresh = () => setPreferences(loadPreferences());
+    const onVisibility = () => { if (!document.hidden) refresh(); };
+    const off = window.toolWindowApi.onState(next => {
+      received = true;
+      setState(next);
+      if (next.visible) refresh();
+    });
     void window.toolWindowApi.state().then(next => { if (live && !received) setState(next); })
       .catch(error => { if (live) toast(errorText(error), 'error'); });
-    const refresh = () => setPreferences(loadPreferences());
     window.addEventListener('storage', refresh);
-    return () => { live = false; off(); window.removeEventListener('storage', refresh); };
+    window.addEventListener('focus', refresh);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      live = false;
+      off();
+      window.removeEventListener('storage', refresh);
+      window.removeEventListener('focus', refresh);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
   }, [toast]);
   useEffect(() => {
     setActivePreferences(preferences);
@@ -181,11 +194,34 @@ function ToolContent({ context, tab, snapshot, active, command, preferences: p, 
   return <div className="tool-content" hidden={!active}>
     <SurfaceActiveContext.Provider value={active}><Suspense fallback={<div className="tool-message" role="status">正在打开工具…</div>}>
       {tab.kind === 'terminal' && <TerminalPanel id={tab.id} cwd={context.cwd || ''} active={active} focusRef={active ? focusTerminal : undefined} onTitle={title}
-        appearance={{ fontSize: p.terminalFontSize, fontFamily: p.terminalFontFamily, lineHeight: p.terminalLineHeight,
-          cursorStyle: p.terminalCursorStyle, themeId: p.terminalTheme }}
+        appearance={{
+          fontSize: p.terminalFontSize,
+          fontFamily: p.terminalFontFamily,
+          lineHeight: p.terminalLineHeight,
+          letterSpacing: p.terminalLetterSpacing,
+          cursorStyle: p.terminalCursorStyle,
+          cursorBlink: p.terminalCursorBlink,
+          padding: p.terminalPadding,
+          themeId: p.terminalTheme,
+          backgroundMode: p.terminalBackgroundMode,
+          customBackground: p.terminalCustomBackground,
+        }}
+        behavior={{
+          copyOnSelect: p.terminalCopyOnSelect,
+          rightClickBehavior: p.terminalRightClickBehavior,
+          macOptionIsMeta: p.terminalMacOptionIsMeta,
+          confirmMultiLinePaste: p.terminalConfirmMultiLinePaste,
+          scrollback: p.terminalScrollback,
+          bellStyle: p.terminalBellStyle,
+          shellPath: p.terminalShellPath,
+          shellArgs: p.terminalShellArgs,
+          envVars: p.terminalEnvVars,
+        }}
         shellIntegration={p.terminalShellIntegration} onFontSizeChange={onFontSizeChange}
         onNewTerminal={() => command({ kind: 'open', request: { kind: 'terminal' } })}
         onRestartTerminal={() => command({ kind: 'restart', id: tab.id })}
+        onSendToChat={prompt}
+        onOpenSettings={() => command({ kind: 'action', action: { kind: 'settings', page: 'terminal' } })}
         onOpenFile={path => command({ kind: 'action', action: { kind: 'file', path } })} onOpenUrl={browser}/>}
       {tab.kind === 'browser' && <BrowserPanel id={tab.id} url={tab.url || 'about:blank'} visible={active}
         onTitleChange={title} onUrlChange={url} onNewTab={browser} onClose={close}

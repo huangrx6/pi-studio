@@ -10,14 +10,16 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 // A tray or menu command can arrive before the workspace has mounted and recovered its drafts.
+const MAX_PENDING_NAVIGATION = 32;
 let workspaceReady = false;
-let pendingNavigation;
+// 启动期可能连发多条导航（连点两个会话、先会话后设置）：必须排队保序，只留最后一条会丢事件。
+const pendingNavigation = [];
 function navigationEvent(channel) {
   const listeners = new Set();
   ipcRenderer.on(channel, (_event, payload) => {
     const deliver = () => { for (const listener of listeners) listener(payload); };
     if (workspaceReady) deliver();
-    else pendingNavigation = deliver;
+    else if (pendingNavigation.length < MAX_PENDING_NAVIGATION) pendingNavigation.push(deliver);
   });
   return (listener) => {
     listeners.add(listener);
@@ -25,7 +27,6 @@ function navigationEvent(channel) {
   };
 }
 
-if (process.isMainFrame !== false) {
 contextBridge.exposeInMainWorld('piApi', {
   // 平台是编译期就确定的事实，交给主进程给，渲染层不用靠 navigator 猜。
   platform: process.platform,
@@ -48,9 +49,7 @@ contextBridge.exposeInMainWorld('piApi', {
   testNetworkConnection: (settings) => ipcRenderer.invoke('pi:network-test', settings),
   workspaceReady: () => {
     workspaceReady = true;
-    const deliver = pendingNavigation;
-    pendingNavigation = undefined;
-    deliver?.();
+    for (const deliver of pendingNavigation.splice(0)) deliver();
   },
   temporaryHistory: () => ipcRenderer.invoke('pi:temporary-history'),
   temporaryRead: (id) => ipcRenderer.invoke('pi:temporary-read', id),
@@ -66,11 +65,12 @@ contextBridge.exposeInMainWorld('piApi', {
   deviceStorage: () => ipcRenderer.invoke('pi:device-storage'),
   deviceStorageLocation: (id, action) => ipcRenderer.invoke('pi:device-storage-location', id, action),
   deviceStorageCleanup: () => ipcRenderer.invoke('pi:device-storage-cleanup'),
+  terminalShells: () => ipcRenderer.invoke('pi:terminal-shells'),
   logsReport: (payload) => ipcRenderer.invoke('pi:logs-report', payload),
   logsQuery: (params) => ipcRenderer.invoke('pi:logs-query', params),
   logsStatus: () => ipcRenderer.invoke('pi:logs-status'),
-  logsSaveSettings: (patch) => ipcRenderer.invoke('pi:logs-settings-save', patch),
-  logsClear: (options) => ipcRenderer.invoke('pi:logs-clear', options),
+  logsSettingsSave: (patch) => ipcRenderer.invoke('pi:logs-settings-save', patch),
+  logsClear: () => ipcRenderer.invoke('pi:logs-clear'),
   logsMarkRead: () => ipcRenderer.invoke('pi:logs-mark-read'),
   logsOpenDir: () => ipcRenderer.invoke('pi:logs-open-dir'),
   logsExportPreview: () => ipcRenderer.invoke('pi:logs-export-preview'),
@@ -80,7 +80,6 @@ contextBridge.exposeInMainWorld('piApi', {
     ipcRenderer.on('pi:logs-event', handler);
     return () => ipcRenderer.removeListener('pi:logs-event', handler);
   },
-  onOpenLogs: navigationEvent('pi:open-logs'),
   onWindowState: (listener) => {
     const handler = (_event, state) => listener(state);
     ipcRenderer.on('pi:window-state', handler);
@@ -149,6 +148,7 @@ contextBridge.exposeInMainWorld('piApi', {
   conversationSnapshot: (id) => ipcRenderer.invoke('pi:conversation-snapshot', id),
   conversationSubmit: (payload) => ipcRenderer.invoke('pi:conversation-submit', payload),
   conversationEdit: (payload) => ipcRenderer.invoke('pi:conversation-edit', payload),
+  conversationContinue: (payload) => ipcRenderer.invoke('pi:conversation-continue', payload),
   conversationConfigure: (payload) => ipcRenderer.invoke('pi:conversation-configure', payload),
   conversationInterrupt: (id) => ipcRenderer.invoke('pi:conversation-interrupt', { id }),
   conversationCompact: (payload) => ipcRenderer.invoke('pi:conversation-compact', payload),
@@ -259,6 +259,22 @@ contextBridge.exposeInMainWorld('piApi', {
   contextPolicy: (payload) => ipcRenderer.invoke('pi:context-policy', payload),
   usageSummary: (payload) => ipcRenderer.invoke('pi:usage-summary', payload),
   usageModels: (payload) => ipcRenderer.invoke('pi:usage-models', payload),
+  usageCurrencySettings: () => ipcRenderer.invoke('pi:usage-currency-settings'),
+  saveUsageCurrencySettings: (payload) => ipcRenderer.invoke('pi:usage-currency-save', payload),
+  usageRequestEvents: (payload) => ipcRenderer.invoke('pi:usage-request-events', payload),
+  usageRequestEventDetail: (payload) => ipcRenderer.invoke('pi:usage-request-event-detail', payload),
+  usageRequestEventFilters: (payload) => ipcRenderer.invoke('pi:usage-request-event-filters', payload),
+  usageTurnRequests: (payload) => ipcRenderer.invoke('pi:usage-turn-requests', payload),
+  usageSessionMetrics: (payload) => ipcRenderer.invoke('pi:usage-session-metrics', payload),
+  usageRecalculateModelCost: (payload) => ipcRenderer.invoke('pi:usage-recalculate-model-cost', payload),
+  usageRequestEventsExport: (payload) => ipcRenderer.invoke('pi:usage-request-events-export', payload),
+  saveModelPricing: (payload) => ipcRenderer.invoke('pi:save-model-pricing', payload),
+  modelPricingOverview: (options) => ipcRenderer.invoke('pi:model-pricing-overview', options),
+  onRequestEventRecorded: (listener) => {
+    const handler = (_event, payload) => listener(payload);
+    ipcRenderer.on('pi:request-event-recorded', handler);
+    return () => ipcRenderer.removeListener('pi:request-event-recorded', handler);
+  },
   providerModels: (providerId) => ipcRenderer.invoke('pi:provider-models', providerId),
   discoverProviderModels: (providerId) => ipcRenderer.invoke('pi:discover-provider-models', { providerId }),
   importProviderModels: (payload) => ipcRenderer.invoke('pi:import-provider-models', payload),
@@ -284,6 +300,9 @@ contextBridge.exposeInMainWorld('piApi', {
   settings: (cwd) => ipcRenderer.invoke('pi:settings', cwd),
   conversationExtensionUiPreferences: () => ipcRenderer.invoke('pi:conversation-extension-ui-preferences'),
   saveConversationExtensionUiPreferences: (payload) => ipcRenderer.invoke('pi:save-conversation-extension-ui-preferences', payload),
+  conversationTitleSettings: () => ipcRenderer.invoke('pi:conversation-title-settings'),
+  saveConversationTitleSettings: (payload) => ipcRenderer.invoke('pi:save-conversation-title-settings', payload),
+  testConversationTitle: (payload) => ipcRenderer.invoke('pi:test-conversation-title', payload),
   agentToolCatalog: (payload) => ipcRenderer.invoke('pi:agent-tool-catalog', payload),
   setAgentTools: (payload) => ipcRenderer.invoke('pi:set-agent-tools', payload),
   toolProfiles: (cwd) => ipcRenderer.invoke('pi:tool-profiles-get', cwd),
@@ -421,4 +440,3 @@ contextBridge.exposeInMainWorld('piApi', {
     return () => ipcRenderer.removeListener('pi:conversation-event', handler);
   },
 });
-}

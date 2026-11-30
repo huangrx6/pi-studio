@@ -1,6 +1,6 @@
 import { useEffect, useSyncExternalStore } from 'react';
 import type { SubagentProfile } from '../../types/subagent-types';
-import { errorText } from '../../shared/error-text';
+import { errorText } from '../../shared/lib/error-text';
 
 type Library = { rows: SubagentProfile[]; ready: boolean; error: string };
 let library: Library = { rows: [], ready: false, error: '' };

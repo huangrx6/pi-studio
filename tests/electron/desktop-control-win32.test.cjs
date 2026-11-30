@@ -14,13 +14,13 @@ const {
   getDesktopPlatformAdapter,
   assertSupportedDesktopPlatform,
   win32Adapter,
-} = require('../../electron/main/services/desktop-control/platform/index.cjs');
+} = require('../../electron/main/domains/desktop-control/service/platform/index.cjs');
 const {
   setDesktopControlPreferences,
   isBlockedApp,
   normalizeAllowEntry,
-} = require('../../electron/main/services/desktop-control/policy.cjs');
-const { createDesktopControlService } = require('../../electron/main/services/desktop-control/index.cjs');
+} = require('../../electron/main/domains/desktop-control/service/policy.cjs');
+const { createDesktopControlService } = require('../../electron/main/domains/desktop-control/service/index.cjs');
 
 test.after(() => {
   closeStudioDatabase();

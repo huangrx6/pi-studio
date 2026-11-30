@@ -5,7 +5,7 @@ import {
   OUTLINE_ROW_HEIGHT,
   OUTLINE_VIRTUAL_THRESHOLD,
   visibleOutlineRange,
-} from '../../web/src/features/conversation/outline-virtualization.ts';
+} from '../../web/src/features/conversation/outline/outline-virtualization.ts';
 
 test('short outlines mount every tick', () => {
   assert.deepEqual(

@@ -1,9 +1,9 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
-import { AppErrorBoundary } from './shared/AppErrorBoundary';
-import { desktopPlatform } from './shared/desktop-platform';
-import { getRendererLogReporter, installGlobalRendererErrorLogging } from './shared/renderer-log-reporter';
-import { SettingsToastProvider } from './shared/SettingsToast';
+import { AppErrorBoundary } from './shared/ui/AppErrorBoundary';
+import { desktopPlatform } from './shared/lib/desktop-platform';
+import { getRendererLogReporter, installGlobalRendererErrorLogging } from './shared/lib/renderer-log-reporter';
+import { SettingsToastProvider } from './shared/settings/SettingsToast';
 import './styles/dsh-scrollbar.css';
 import './styles/app.css';
 import './shell/styles/session-view.css';

@@ -73,6 +73,12 @@
 .session-inspector-body > .conversation-progress { overflow-y: auto; overscroll-behavior: contain; }
 
 .transcript-viewport:has(> .inspection-stage) { isolation: isolate; }
+/* Anchor the maximized card to the conversation canvas while preserving transcript layout. */
+.transcript-viewport:has(> .inspection-stage > [data-maximized]) {
+  position: static;
+  isolation: auto;
+}
+.transcript-viewport:has(> .inspection-stage > [data-maximized]) ~ .composer-dock { visibility: hidden; }
 .inspection-stage {
   position: absolute;
   inset: var(--space-3);
@@ -80,7 +86,7 @@
   pointer-events: none;
 }
 .inspection-stage:has(> [data-maximized]) ~ :is(.chat-scroll, .conversation-outline, .jump-to-latest) { visibility: hidden; }
-.main:has(> .conversation-search) .inspection-stage { top: 56px; }
+.main:has(> .conversation-search) .inspection-stage:not(:has(> [data-maximized])) { top: 56px; }
 .inspection-card {
   position: absolute;
   display: flex;

@@ -19,7 +19,7 @@ try {
   await page.route('**/__icon_audit', route => route.fulfill({ contentType: 'text/html', body: '<!doctype html><main></main>' }));
   await page.goto(server.resolvedUrls.local[0] + '__icon_audit');
   const result = await page.evaluate(async ({ tracked, names, extensions }) => {
-    const { fileIconId } = await import('/src/shared/file-icon.ts');
+    const { fileIconId } = await import('/src/shared/files/file-icon.ts');
     const { urls, lightIcons } = await import('/@id/__x00__virtual:studio-file-icons');
     const missing = path => fileIconId(path) === 'file' || !urls[fileIconId(path)];
     const unknownFiles = tracked.filter(missing);

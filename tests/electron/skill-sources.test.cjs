@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { createZipArchive, inspectZipEntries, sha256 } = require('../../electron/main/core/extension-archive.cjs');
+const { createZipArchive, inspectZipEntries, sha256 } = require('../../electron/main/domains/extensions/extension-archive.cjs');
 const { installElectronSafeStorage } = require('./helpers/electron-safe-storage.cjs');
 
 installElectronSafeStorage(test);
@@ -26,7 +26,7 @@ const {
   skillHubSnapshot,
   setSkillSourceEnabled,
   __test,
-} = require('../../electron/main/capabilities/skills/index.cjs');
+} = require('../../electron/main/domains/skills/index.cjs');
 
 test.after(() => {
   closeStudioDatabase();
@@ -130,7 +130,7 @@ test('GitHub sources ignore unrelated repository symlinks while rejecting symlin
   assert.ok(catalog.diagnostics.some((diag) => diag.path === 'skills/symlink-skill/link.md' && /符号链接/.test(diag.message)));
   const preview = await prepareSkillInstall({ sourceId: source.id, listingId: 'github:skills/clean-skill', scope: 'user' });
   assert.equal(preview.name, 'clean-skill');
-  require('../../electron/main/capabilities/skills/index.cjs').disposePreparedSkill(preview.token);
+  require('../../electron/main/domains/skills/index.cjs').disposePreparedSkill(preview.token);
 });
 
 test('failed source additions do not persist and can be retried', async (t) => {

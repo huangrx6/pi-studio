@@ -156,7 +156,7 @@ html:is([data-platform='win32'], [data-window-fullscreen='true']) :is(.app.has-c
 }
 .app-hub-frame {
   width: 100%;
-  max-width: var(--content);
+  max-width: 64rem;
   margin-inline: auto;
   display: grid;
   gap: var(--space-5);
@@ -180,12 +180,7 @@ html:is([data-platform='win32'], [data-window-fullscreen='true']) :is(.app.has-c
   letter-spacing: -.4px;
   line-height: var(--leading-tight);
 }
-.app-hub-heading p {
-  margin: var(--space-2) 0 0;
-  color: var(--muted);
-  font-size: var(--text-description);
-  line-height: var(--leading-normal);
-}
+.app-hub-frame:has(.plugin-detail-page) > .app-hub-header { display: none; }
 .app-hub-toolbar {
   display: flex;
   align-items: center;

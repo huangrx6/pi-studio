@@ -9,7 +9,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { configureTestModel, launchTestDesktop, selectTestSession } from './fixtures/isolated-desktop.mjs';
 
-const root = fileURLToPath(new URL('../../', import.meta.url));
+const root = fileURLToPath(new URL('../..', import.meta.url));
 const output = path.join(root, '.qa', 'worktree-tabs');
 const directory = await realpath(await mkdtemp(path.join(os.tmpdir(), 'pi-worktree-tabs-')));
 const cwd = path.join(directory, 'workspace');

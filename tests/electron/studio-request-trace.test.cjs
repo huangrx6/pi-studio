@@ -9,7 +9,7 @@ const {
   boundMessages,
   normalizeRequestMessages,
   sanitizeValue,
-} = require('../../electron/main/capabilities/request-trace/index.cjs');
+} = require('../../electron/main/domains/coding/request-trace/index.cjs');
 const {
   createStudioDatabase,
 } = require('../../electron/main/core/studio-db.cjs');

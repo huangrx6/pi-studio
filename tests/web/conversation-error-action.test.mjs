@@ -7,10 +7,10 @@ import vm from 'node:vm';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import ts from 'typescript';
-import { errorText } from '../../web/src/shared/error-text.ts';
+import { errorText } from '../../web/src/shared/lib/error-text.ts';
 
 const require = createRequire(import.meta.url);
-const source = fs.readFileSync(new URL('../../web/src/features/conversation/ConversationError.tsx', import.meta.url), 'utf8');
+const source = fs.readFileSync(new URL('../../web/src/features/conversation/transcript/ConversationError.tsx', import.meta.url), 'utf8');
 const compiled = ts.transpileModule(source, {
   compilerOptions: { jsx: ts.JsxEmit.ReactJSX, module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
 }).outputText;

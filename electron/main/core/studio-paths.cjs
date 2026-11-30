@@ -17,6 +17,7 @@ const STUDIO_DATA_DIRECTORY = '.pi-studio';
 const STUDIO_DEV_DATA_DIRECTORY = '.pi-studio-dev';
 const STUDIO_MANAGED_DATA_DIR = 'data';
 const STUDIO_CACHE_DIR = 'cache';
+const PLUGIN_CATALOG_CACHE_DIR = 'plugin-catalogs';
 const STUDIO_LOGS_DIR = 'logs';
 const DOWNLOADS_DIRECTORY = 'downloads';
 const PLUGIN_INSTALL_DIRECTORY = 'plugins';
@@ -133,6 +134,7 @@ function globalInstructionStatus() {
 
 module.exports = {
   DOWNLOADS_DIRECTORY,
+  PLUGIN_CATALOG_CACHE_DIR,
   PLUGIN_DATA_DIRECTORY,
   PLUGIN_INSTALL_DIRECTORY,
   STUDIO_CACHE_DIR,

@@ -7,13 +7,13 @@ const { getWindow } = require('../core/state.cjs');
 const { app, clipboard, ipcMain, shell } = require('electron');
 const { studioDataDirectory } = require('../core/studio-paths.cjs');
 const { databasePath, getStudioDatabase } = require('../core/studio-db.cjs');
-const { externalWorktreeStorageRoots } = require('../capabilities/subagents/index.cjs');
-const { createDeviceStorageService, updateCacheDirectory } = require('../services/device-storage.cjs');
-const { getAppLogger } = require('../services/app-logger.cjs');
+const { externalWorktreeStorageRoots } = require('../domains/subagents/index.cjs');
+const { createDeviceStorageService, updateCacheDirectory } = require('../domains/storage/device-storage.cjs');
+const { getAppLogger } = require('../domains/logs/app-logger.cjs');
 const { listWorkspaces, refreshRuntimeState } = require('../runtime/conversations.cjs');
-const { DEFAULT_CWD, modelInfo } = require('../services/models.cjs');
-const { applyAppearance, windowState } = require('../window.cjs');
-const { chooseBackgroundMedia, removeBackgroundMedia } = require('../services/background.cjs');
+const { DEFAULT_CWD, modelInfo } = require('../domains/models/models.cjs');
+const { applyAppearance, windowState } = require('../services/window/index.cjs');
+const { chooseBackgroundMedia, removeBackgroundMedia } = require('../domains/appearance/background.cjs');
 
 async function deviceStorageSources() {
   const sources = {

@@ -7,7 +7,7 @@ import { configureTestModel, launchTestDesktop, preferenceLayout, selectTestSess
 
 const temp = await realpath(await mkdtemp(path.join(os.tmpdir(), 'pi-agent-tools-')));
 const workspace = path.join(temp, 'workspace'), profile = path.join(temp, 'profile');
-const output = fileURLToPath(new URL('../../.qa/agent-tools/', import.meta.url));
+const output = fileURLToPath(new URL('../../.qa/agent-tools', import.meta.url));
 const serverFile = fileURLToPath(new URL('../../examples/plugins/toolkit-starter/mcp-server.mjs', import.meta.url));
 let app, page;
 try {

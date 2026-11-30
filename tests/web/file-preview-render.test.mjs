@@ -7,10 +7,10 @@ import vm from 'node:vm';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import ts from 'typescript';
-import * as helpers from '../../web/src/shared/file-preview.ts';
+import * as helpers from '../../web/src/shared/files/file-preview.ts';
 
 const require = createRequire(import.meta.url);
-const source = fs.readFileSync(new URL('../../web/src/shared/FilePreview.tsx', import.meta.url), 'utf8');
+const source = fs.readFileSync(new URL('../../web/src/shared/files/FilePreview.tsx', import.meta.url), 'utf8');
 const compiled = ts.transpileModule(source, {
   compilerOptions: { jsx: ts.JsxEmit.ReactJSX, module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
 }).outputText;
@@ -25,22 +25,22 @@ function fixture() {
     exports: {},
     require(id) {
       if (id.endsWith('.css')) return {};
-      if (id === './editor-state') return require('../../web/src/shared/editor-state.ts');
+      if (id === './editor-state') return require('../../web/src/shared/files/editor-state.ts');
       if (id === 'react') return { ...React, lazy: () => props => {
         sourceViews.push(props);
         return React.createElement('code', null, props.text);
       } };
-      if (id === './Accordion') return { Accordion };
+      if (id === '../ui/Accordion') return { Accordion };
       if (id === './FilePreviewMenu') return { FilePreviewMenu: () => null };
       if (id === './ArchivePreview') return { ArchivePreview: ({ data }) => React.createElement('div', null, data.format) };
-      if (id === './LoadingState') return { LoadingIndicator: () => null, LoadingState: ({ children }) => React.createElement('span', null, children) };
+      if (id === '../ui/LoadingState') return { LoadingIndicator: () => null, LoadingState: ({ children }) => React.createElement('span', null, children) };
       if (id === './file-preview.ts') return {
         ...helpers,
         prettyJson(text) { calls.json++; return helpers.prettyJson(text); },
         markdownCodeFence(text, language) { calls.fence++; return helpers.markdownCodeFence(text, language); },
         parseDelimitedPreview(text, delimiter) { calls.table++; return helpers.parseDelimitedPreview(text, delimiter); },
       };
-      if (id === './Markdown') return { Markdown: ({ children, codeChrome }) => {
+      if (id === '../markdown/Markdown') return { Markdown: ({ children, codeChrome }) => {
         markdownChrome.push(codeChrome ?? true);
         return React.createElement('pre', null, children);
       } };

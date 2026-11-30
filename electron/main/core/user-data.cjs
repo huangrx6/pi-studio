@@ -182,6 +182,8 @@ function cleanLegacyChromiumData({ target } = {}) {
     if (!existingEntries.has(entry)) continue;
     const candidate = path.join(root, entry);
     try {
+      // On case-insensitive volumes Studio's cache can retain Chromium's original spelling.
+      if (entry === 'Cache' && fs.lstatSync(path.join(candidate, 'quarantine'), { throwIfNoEntry: false })) continue;
       fs.rmSync(candidate, { recursive: true, force: true });
       removed.push(entry);
     } catch {
@@ -264,7 +266,7 @@ const LAYOUT_V2_MOVES = [
 /**
  * 将 v1 平铺在 `~/.pi-studio/` 根层的应用托管数据与缓存目录幂等收敛到 v2 结构：
  * - `data/`：应用托管数据（attachments、background-media、worktrees、plugin-data、extension-data、extension-state、shell）
- * - `cache/`：可安全清空的缓存与临时隔离区（model-catalogs、quarantine）
+ * - `cache/`：模型目录缓存（model-catalogs）与清理缓存时保留的隔离文件（quarantine）
  * - `downloads/`：浏览器下载目录（非空时保留，空目录不占根层）
  */
 function migrateStudioLayout({ target } = {}) {
@@ -322,7 +324,7 @@ const PRUNABLE_EMPTY_TRANSIENT_DIRS = [
  * 清理 Studio 数据目录下由历史版本或已移除工作区留下的空托管目录。
  * 只删除确认为空的普通目录，绝不跟随软链接，也绝不删除含任何文件的目录。
  */
-function pruneEmptyManagedDirectories({ target } = {}) {
+function pruneEmptyManagedDirectories({ target, preserveQuarantine = false } = {}) {
   if (typeof target !== 'string') return [];
   const root = path.resolve(target);
   const rootStat = fs.lstatSync(root, { throwIfNoEntry: false });
@@ -353,7 +355,8 @@ function pruneEmptyManagedDirectories({ target } = {}) {
     }
   }
 
-  for (const dirParts of PRUNABLE_EMPTY_TRANSIENT_DIRS) {
+  const transientDirs = preserveQuarantine ? [[STUDIO_CACHE_DIR]] : PRUNABLE_EMPTY_TRANSIENT_DIRS;
+  for (const dirParts of transientDirs) {
     const candidate = path.join(root, ...dirParts);
     const stat = fs.lstatSync(candidate, { throwIfNoEntry: false });
     if (!stat?.isDirectory()) continue;

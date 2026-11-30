@@ -4,20 +4,20 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 
-const { PlanStore } = require('../../electron/main/core/plan-store.cjs');
-const { managedPlanWorkdirPath } = require('../../electron/main/core/plan-storage.cjs');
+const { PlanStore } = require('../../electron/main/domains/plans/plan-store.cjs');
+const { managedPlanWorkdirPath } = require('../../electron/main/domains/plans/plan-storage.cjs');
 const {
   auditRuntimeToolRegistry,
   classifyToolForPlan,
   evaluatePlanExfiltrationRisk,
   evaluateUnattendedPlanPolicy,
   normalizePlanPermissionPolicy,
-} = require('../../electron/main/core/plan-permission-policy.cjs');
-const { listPlanRunActions } = require('../../electron/main/core/plan-action-audit.cjs');
+} = require('../../electron/main/domains/plans/plan-permission-policy.cjs');
+const { listPlanRunActions } = require('../../electron/main/domains/plans/plan-action-audit.cjs');
 const { openDurableStorage } = require('../../electron/main/runtime/durable-storage.cjs');
 const { closeStudioDatabase, getStudioDatabase } = require('../../electron/main/core/studio-db.cjs');
 const { createStudioBuiltins } = require('../../electron/main/runtime/builtin-registry.cjs');
-const toolSchema = require('../../electron/main/runtime/tool-schema.cjs');
+const toolSchema = require('../../electron/main/domains/tools/tool-schema.cjs');
 
 const DAILY = { kind: 'daily', time: '09:00', zone: 'UTC' };
 
@@ -201,8 +201,8 @@ test('runtime beforeTool enforces strict allowlist on dynamically loaded unannot
   const { BACKGROUND_CONTEXT: context } = await import('@earendil-works/chord/context');
   const { createModels, fauxAssistantMessage, fauxProvider, fauxToolCall } = await import('@earendil-works/pi-ai');
 
-  const { createPermissionsExtension } = require('../../electron/main/capabilities/permissions/extension.cjs');
-  const { writeMode } = require('../../electron/main/capabilities/permissions/mode.cjs');
+  const { createPermissionsExtension } = require('../../electron/main/domains/permissions/extension.cjs');
+  const { writeMode } = require('../../electron/main/domains/permissions/mode.cjs');
   // Even with workspace mode set to `full`, scheduled run MUST still enforce its frozen allowlist!
   writeMode('full', { scope: 'workspace', cwd: dir });
 
@@ -358,8 +358,8 @@ test('draft-fallback E2E: blocked external send guides model to write reviewable
   const { BACKGROUND_CONTEXT: context } = await import('@earendil-works/chord/context');
   const { createModels, fauxAssistantMessage, fauxProvider, fauxToolCall } = await import('@earendil-works/pi-ai');
 
-  const { createPermissionsExtension } = require('../../electron/main/capabilities/permissions/extension.cjs');
-  const { writeMode } = require('../../electron/main/capabilities/permissions/mode.cjs');
+  const { createPermissionsExtension } = require('../../electron/main/domains/permissions/extension.cjs');
+  const { writeMode } = require('../../electron/main/domains/permissions/mode.cjs');
   writeMode('full', { scope: 'workspace', cwd: dir });
 
   let externalSendCount = 0;
@@ -419,17 +419,17 @@ test('draft-fallback E2E: blocked external send guides model to write reviewable
     durable, context, storage, harness, cleanupSessionResources: () => {},
   }));
   t.mock.method(source, 'reconcileRuntimeForWorkspace', async () => {});
-  t.mock.method(require('../../electron/main/runtime/tool-selection.cjs'), 'runtimeSelection', async () => ({
+  t.mock.method(require('../../electron/main/domains/tools/tool-selection.cjs'), 'runtimeSelection', async () => ({
     extensions: [permissionsExt, testToolsExt],
     tools: [...testToolsExt.tools],
   }));
-  t.mock.method(require('../../electron/main/core/studio-models.cjs'), 'getStudioModelsRuntime', async () => ({ models }));
+  t.mock.method(require('../../electron/main/domains/models/studio-models.cjs'), 'getStudioModelsRuntime', async () => ({ models }));
   const model = { modelRef: 'faux/draft-model', thinkingLevel: 'default', effectiveThinkingLevel: 'off' };
-  const service = require('../../electron/main/services/models.cjs');
+  const service = require('../../electron/main/domains/models/models.cjs');
   t.mock.method(service, 'modelInfo', async () => model);
   t.mock.method(service, 'sessionModelInfo', async () => model);
 
-  const { executePlanRun } = require('../../electron/main/runtime/plan-run.cjs');
+  const { executePlanRun } = require('../../electron/main/domains/plans/plan-run.cjs');
   const start = Date.parse('2026-01-01T00:00:00Z');
   const planId = store.save({
     name: 'Weekly Digest Sender',

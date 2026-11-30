@@ -7,8 +7,8 @@ import {
   configurablePanels,
   placementFor,
 } from '../../web/src/features/extensions/extension-placement.ts';
-import { normalizePreferences } from '../../web/src/shared/preferences.ts';
-import { statusAppearance, statusIconDataUrl } from '../../web/src/shared/extension-appearance.ts';
+import { normalizePreferences } from '../../web/src/shared/lib/preferences.ts';
+import { statusAppearance, statusIconDataUrl } from '../../web/src/shared/lib/extension-appearance.ts';
 
 function extension(panels, { id = 'pi-metrics', scope = 'user' } = {}) {
   return {

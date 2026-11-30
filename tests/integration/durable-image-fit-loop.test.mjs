@@ -22,7 +22,7 @@ const temporary = fs.mkdtempSync(path.join(os.tmpdir(), 'pi-studio-image-fit-'))
 process.env.PI_STUDIO_DB = path.join(temporary, 'studio.sqlite');
 
 const { closeStudioDatabase } = require('../../electron/main/core/studio-db.cjs');
-const { createStudioImageFitExtension } = require('../../electron/main/capabilities/image-fit/index.cjs');
+const { createStudioImageFitExtension } = require('../../electron/main/domains/coding/image-fit/index.cjs');
 
 test.after(() => {
   closeStudioDatabase();

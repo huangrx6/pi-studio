@@ -18,7 +18,7 @@ import {
   fauxProvider,
   fauxToolCall,
 } from '@earendil-works/pi-ai';
-import Type from '../../electron/main/runtime/tool-schema.cjs';
+import Type from '../../electron/main/domains/tools/tool-schema.cjs';
 
 const require = createRequire(import.meta.url);
 const temporary = fs.mkdtempSync(path.join(os.tmpdir(), 'pi-studio-request-trace-'));
@@ -28,7 +28,7 @@ const { closeStudioDatabase } = require('../../electron/main/core/studio-db.cjs'
 const {
   createStudioRequestTraceExtension,
   onRequestTrace,
-} = require('../../electron/main/capabilities/request-trace/index.cjs');
+} = require('../../electron/main/domains/coding/request-trace/index.cjs');
 
 test.after(() => {
   closeStudioDatabase();

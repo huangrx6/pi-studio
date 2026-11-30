@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { createServer } from 'vite';
 import { chromium } from 'playwright-core';
-const output = new URL('../../.qa/message-disclosures/', import.meta.url).pathname;
+const output = new URL('../../.qa/message-disclosures', import.meta.url).pathname;
 await mkdir(output, { recursive: true });
 const server = await createServer({ server: { host: '127.0.0.1', port: 5191, strictPort: false }, logLevel: 'error' });
 await server.listen();

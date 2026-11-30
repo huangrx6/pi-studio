@@ -3,7 +3,7 @@ const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
 const test = require('node:test');
-const { createDeviceStorageService, storageLocations, updateCacheDirectory } = require('../../electron/main/services/device-storage.cjs');
+const { createDeviceStorageService, storageLocations, updateCacheDirectory } = require('../../electron/main/domains/storage/device-storage.cjs');
 
 async function fixture(t) {
   const base = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'studio-storage-')));
@@ -213,30 +213,52 @@ test('reports maintenance estimates and cleans old backups, caches, empty dirs a
   assert.equal(await fs.stat(path.join(sources.studio, 'attachments/keep.txt')).then(s => s.size), 100);
 });
 
-test('categorizes v2 data/ and cache/ layout accurately and cleans v2 cache', async t => {
-  const { sources, file } = await fixture(t);
+test('clears catalog caches and preserves current and legacy quarantine files byte for byte', async t => {
+  const { sources, file, service } = await fixture(t);
   await file(sources.studio, 'data/attachments/file.bin', 210);
   await file(sources.studio, 'data/background-media/wall.png', 310);
   await file(sources.studio, 'data/worktrees/wt.txt', 110);
   await file(sources.studio, 'data/plugin-data/demo/a.db', 410);
   await file(sources.studio, 'downloads/report.pdf', 150);
-  await file(sources.studio, 'cache/model-catalogs/models.dev.json', 250);
-  await file(sources.studio, 'cache/quarantine/plugins/tmp.zip', 50);
-
-  const service = createDeviceStorageService({
-    getSources: () => sources,
-    clipboard: { writeText() {} },
-    shell: { openPath: async () => '', showItemInFolder() {} },
-  });
+  const cachedFiles = await Promise.all([
+    file(sources.studio, 'cache/plugin-catalogs/example.json', 100),
+    file(sources.studio, 'cache/model-catalogs/models.dev.json', 250),
+    file(sources.studio, 'model-catalogs/models.dev.json', 62),
+  ]);
+  const quarantines = [
+    'cache/quarantine/plugins', 'cache/quarantine/extensions', 'cache/quarantine/skills',
+    'plugin-quarantine', 'extension-cache/quarantine', 'skill-quarantine',
+  ];
+  for (const dir of quarantines) {
+    const folder = path.join(sources.studio, dir, 'pending');
+    await fs.mkdir(folder, { recursive: true });
+    await fs.writeFile(path.join(folder, 'artifact.zip'), Buffer.from(dir));
+  }
   const before = await service.snapshot();
   assert.equal(before.categories.attachments, 210);
   assert.equal(before.categories.worktrees, 110);
   assert.equal(before.categories.media, 460);
-  assert.equal(before.categories.resources, 710);
-  assert.equal(before.maintenance.cacheBytes, 300);
+  const retainedBytes = quarantines.reduce((sum, dir) => sum + Buffer.byteLength(dir), 0);
+  assert.equal(before.categories.resources, 410 + 412 + retainedBytes);
+  assert.equal(before.maintenance.cacheBytes, 412);
 
   const cleaned = await service.cleanup();
   assert.equal(cleaned.snapshot.maintenance.cacheBytes, 0);
+  assert.equal(cleaned.summary.freedBytes, 412);
+  for (const cached of cachedFiles) await assert.rejects(fs.stat(cached), { code: 'ENOENT' });
+  assert.equal((await service.cleanup()).summary.freedBytes, 0);
+  for (const dir of quarantines) {
+    assert.deepEqual(await fs.readFile(path.join(sources.studio, dir, 'pending/artifact.zip')), Buffer.from(dir));
+  }
   assert.equal(await fs.stat(path.join(sources.studio, 'data/attachments/file.bin')).then(s => s.size), 210);
   assert.equal(await fs.stat(path.join(sources.studio, 'downloads/report.pdf')).then(s => s.size), 150);
+});
+
+test('manual cleanup preserves the three quarantine directories even when empty', async t => {
+  const { sources, service } = await fixture(t);
+  const quarantine = path.join(sources.studio, 'cache', 'quarantine');
+  const kinds = ['extensions', 'plugins', 'skills'];
+  for (const kind of kinds) await fs.mkdir(path.join(quarantine, kind), { recursive: true });
+  await service.cleanup();
+  assert.deepEqual((await fs.readdir(quarantine)).sort(), kinds);
 });

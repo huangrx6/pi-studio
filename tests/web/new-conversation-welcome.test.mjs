@@ -16,19 +16,23 @@ function compile(relative, imports = {}) {
   return context.exports;
 }
 
-const { NewConversationWelcome, resolveWelcomeGreeting } = compile('../../web/src/features/conversation/NewConversationWelcome.tsx', {
-  '../../shared/LoadingState': compile('../../web/src/shared/LoadingState.tsx'),
+const { NewConversationWelcome, resolveWelcomeGreeting } = compile('../../web/src/features/conversation/transcript/NewConversationWelcome.tsx', {
+  '../../../shared/ui/LoadingState': compile('../../web/src/shared/ui/LoadingState.tsx'),
+  '../../../shared/ui/WelcomeHero': compile('../../web/src/shared/ui/WelcomeHero.tsx'),
 });
 const render = overrides => renderToStaticMarkup(React.createElement(NewConversationWelcome, {
   loading: false,
   ...overrides,
 }));
 
-test('idle welcome shows only the time-of-day greeting', () => {
+test('idle welcome uses the unified hero badge, greeting, and quiet subtitle', () => {
   const html = render({ now: new Date(2026, 10, 25, 23, 15, 0) });
-  assert.match(html, /<h1>夜深了，记得早点休息<\/h1>/);
-  assert.equal(html.replace(/<[^>]+>/g, ''), '夜深了，记得早点休息');
-  assert.match(html, /class="welcome-art" aria-hidden="true"/);
+  assert.match(html, /class="welcome-hero new-conversation-welcome"/);
+  assert.match(html, /class="welcome-hero-badge"/);
+  assert.match(html, /<h1 class="welcome-hero-title">夜深了，记得早点休息<\/h1>/);
+  assert.match(html, /class="welcome-hero-subtitle"/);
+  assert.equal(html.replace(/<[^>]+>/g, ''), '新对话 · 保存会话历史夜深了，记得早点休息支持工作区文件、终端与工具调用，自动保存对话记录。');
+  assert.doesNotMatch(html, /pi-mark|welcome-art/);
   assert.doesNotMatch(html, /new-conversation-lede|new-conversation-suggestion|任务示例/);
   assert.doesNotMatch(html, /选择工作区|配置模型|new-conversation-setup/);
 });

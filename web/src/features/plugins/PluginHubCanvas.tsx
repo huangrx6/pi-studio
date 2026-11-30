@@ -1,0 +1,371 @@
+import { lazy, memo, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from 'react';
+import { BookOpen, Plus, RotateCw } from 'lucide-react';
+import { ShellHeader } from '../../shell/layout/ShellLayout';
+import { LoadingState } from '../../shared/ui/LoadingState';
+import { SettingsToast, useSettingsToast } from '../../shared/settings/SettingsToast';
+import { errorText } from '../../shared/lib/error-text';
+import type { ExtensionUiItem } from '../../types/extension-types';
+import type { PiWorkspace } from '../../shell/layout/app-types';
+import type { PluginWorkspaceSection } from '../../shell/layout/app-shell-config';
+import type { SettingsWorkspace } from '../../shell/hooks/useSettingsWorkspace';
+import type { InstalledExtensionsSection as InstalledExtensionsSectionType } from '../extensions/InstalledExtensionsSection';
+import { PluginWorkspaceAction, PluginWorkspaceHeader } from './PluginWorkspaceHeader';
+
+const loadPluginSettings = () => import('./PluginSettings');
+const loadMcpSettings = () => import('../mcp/McpSettings');
+const loadInstalledSkills = () => import('../skills/InstalledSkills');
+const loadSkillHub = () => import('../skills/SkillHub');
+const loadInstalledExtensionsSection = () => import('../extensions/InstalledExtensionsSection');
+const loadPublisherTrustSettings = () => import('../extensions/PublisherTrustSettings');
+
+export function preloadPluginHub() {
+  return Promise.all([
+    loadPluginSettings(),
+    loadMcpSettings(),
+    loadInstalledSkills(),
+    loadSkillHub(),
+    loadInstalledExtensionsSection(),
+    loadPublisherTrustSettings(),
+  ]);
+}
+
+const PluginSettings = lazy(async () => {
+  const module = await loadPluginSettings();
+  return { default: module.PluginSettings };
+}) as typeof import('./PluginSettings').PluginSettings;
+const McpSettings = lazy(async () => {
+  const module = await loadMcpSettings();
+  return { default: module.McpSettings };
+}) as typeof import('../mcp/McpSettings').McpSettings;
+const InstalledSkills = lazy(async () => {
+  const module = await loadInstalledSkills();
+  return { default: module.InstalledSkills };
+}) as typeof import('../skills/InstalledSkills').InstalledSkills;
+const SkillHub = lazy(async () => {
+  const module = await loadSkillHub();
+  return { default: module.SkillHub };
+});
+const InstalledExtensionsSection = lazy(async () => {
+  const module = await loadInstalledExtensionsSection();
+  return { default: module.InstalledExtensionsSection };
+});
+const PublisherTrustSettings = lazy(async () => {
+  const module = await loadPublisherTrustSettings();
+  return { default: module.PublisherTrustSettings };
+});
+
+type PluginHubCanvasProps = {
+  section: PluginWorkspaceSection;
+  onSectionChange: (section: PluginWorkspaceSection) => void;
+  catalogVisit: number;
+  cwd: string;
+  workspace: string;
+  workspaces: PiWorkspace[];
+  workspaceRef: React.RefObject<string>;
+  activeWorkspaceName?: string;
+  settings: SettingsWorkspace;
+  settingsError: string | null;
+  panels: readonly ExtensionUiItem[];
+  extensionOrder: ComponentProps<typeof InstalledExtensionsSectionType>['displayOrder'];
+  sidebarCollapsed: boolean;
+  onExpandSidebar: () => void;
+  onOpenApp: (panelId: string) => void;
+};
+
+/**
+ * Unified first-class Plugins & Ecosystem hub permanently pinned in the main sidebar.
+ * Hosts Plugins catalog, MCP servers, Skills, and Extensions in one cohesive workspace.
+ */
+function PluginHubCanvasComponent({
+  section,
+  onSectionChange,
+  catalogVisit,
+  cwd,
+  workspace,
+  workspaces,
+  workspaceRef,
+  activeWorkspaceName,
+  settings,
+  settingsError,
+  panels,
+  extensionOrder,
+  sidebarCollapsed,
+  onExpandSidebar,
+  onOpenApp,
+}: PluginHubCanvasProps) {
+  const showToast = useSettingsToast();
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const [pluginToolbar, setPluginToolbar] = useState<HTMLDivElement | null>(null);
+  const { state, controller } = settings;
+  const {
+    settingsData: data,
+    resourceWriteBusy,
+    mcpRefreshError,
+    mcpRefreshSummary,
+    mcpRefreshBusy,
+    extensionRefreshError,
+    extensionRefreshBusy,
+    skillRefreshError,
+    skillRefreshSummary,
+    skillRefreshBusy,
+    resourcePendingRef,
+    openMcpDetail,
+    skillRefreshRequestRef,
+    setExtensionDetail,
+    setExtensionInstallerOpen,
+    setExtensionInstallPreview,
+    openSkillDetail,
+    deleteSkill,
+    toggleSkillTrust,
+  } = state;
+
+  useEffect(() => {
+    void controller.refreshSettingsSnapshot();
+  }, [controller, cwd]);
+
+  useLayoutEffect(() => {
+    if (scrollRef.current) scrollRef.current.scrollTop = 0;
+  }, [section]);
+
+  const openablePanels = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const panel of panels) {
+      if (panel.slot !== 'tool.view') continue;
+      const bareId = panel.extensionId.replace(/^(?:user|project|builtin):/, '');
+      if (!map.has(bareId)) map.set(bareId, panel.id);
+    }
+    return map;
+  }, [panels]);
+
+  const waitingForSnapshot = !data && !settingsError;
+
+  let actions: ReactNode;
+  if (section === 'mcp' && data?.mcp.length) {
+    actions = <>
+      <PluginWorkspaceAction
+        label={mcpRefreshBusy ? '正在刷新…' : '刷新状态'}
+        ariaLabel="刷新 MCP 服务器状态"
+        icon={<RotateCw className={mcpRefreshBusy ? 'spin' : undefined} aria-hidden="true" />}
+        disabled={resourceWriteBusy || mcpRefreshBusy || resourcePendingRef.current.mcp}
+        onClick={() => void controller.refreshSavedMcpConfiguration()}
+      />
+      <PluginWorkspaceAction
+        label="添加服务器"
+        ariaLabel="添加 MCP 服务器"
+        icon={<Plus aria-hidden="true" />}
+        primary
+        disabled={resourceWriteBusy || mcpRefreshBusy}
+        onClick={() => void controller.openEditor('mcp')}
+      />
+    </>;
+  } else if (section === 'skills') {
+    actions = (
+      <PluginWorkspaceAction
+        label="添加技能"
+        icon={<Plus aria-hidden="true" />}
+        primary
+        onClick={() => void controller.openEditor('skill')}
+      />
+    );
+  } else if (section === 'extensions') {
+    actions = <>
+      <PluginWorkspaceAction
+        label="开发与发布"
+        icon={<BookOpen aria-hidden="true" />}
+        onClick={() => void window.piApi.openExternal('https://github.com/huangrx6/pi-studio/blob/main/docs/extensions/distribution.md')}
+      />
+      <PluginWorkspaceAction
+        label="重新加载"
+        icon={<RotateCw className={extensionRefreshBusy ? 'spin' : undefined} aria-hidden="true" />}
+        disabled={resourceWriteBusy || extensionRefreshBusy}
+        onClick={() => void controller.reloadExtensions()}
+      />
+      <PluginWorkspaceAction
+        label="安装扩展"
+        icon={<Plus aria-hidden="true" />}
+        primary
+        disabled={resourceWriteBusy || extensionRefreshBusy || Boolean(extensionRefreshError)}
+        onClick={() => {
+          setExtensionInstallPreview(null);
+          setExtensionInstallerOpen(true);
+        }}
+      />
+    </>;
+  }
+
+  return (
+    <>
+      <ShellHeader
+        className="chat-header main-app-header"
+        onExpandSidebar={sidebarCollapsed ? onExpandSidebar : undefined}
+      >
+        <div className="main-app-heading">
+          {sidebarCollapsed && <span className="main-app-title">插件</span>}
+        </div>
+      </ShellHeader>
+      <main className="main shell-canvas app-hub-canvas" aria-label="插件与生态">
+        <div className="app-hub-scroll settings-content" ref={scrollRef}>
+          <div className="app-hub-frame settings-preference-page plugin-workspace" data-section={section}>
+            <PluginWorkspaceHeader
+              section={section}
+              actions={actions}
+              actionsRef={section === 'plugins' ? setPluginToolbar : undefined}
+            />
+            {settingsError && <div className="settings-error" role="alert">{settingsError}</div>}
+            {section === 'mcp' && mcpRefreshError && (
+              <SettingsToast tone="error" message={`${mcpRefreshSummary}，刷新尚未完成。${mcpRefreshError}`}>
+                <button
+                  type="button"
+                  className="settings-outline"
+                  disabled={mcpRefreshBusy || resourceWriteBusy}
+                  onClick={() => void controller.refreshSavedMcpConfiguration()}
+                >
+                  {mcpRefreshBusy ? '正在刷新…' : '刷新 MCP 状态'}
+                </button>
+              </SettingsToast>
+            )}
+            {section === 'extensions' && extensionRefreshError && (
+              <SettingsToast tone="error" message={extensionRefreshError}>
+                <button
+                  type="button"
+                  className="settings-outline"
+                  disabled={extensionRefreshBusy || resourceWriteBusy}
+                  onClick={() => void controller.refreshSavedExtensionConfiguration()}
+                >
+                  {extensionRefreshBusy ? '正在刷新…' : '刷新扩展状态'}
+                </button>
+              </SettingsToast>
+            )}
+            {section === 'skills' && skillRefreshError && (
+              <SettingsToast tone="error" message={`${skillRefreshSummary}，刷新尚未完成。${skillRefreshError}`}>
+                <button
+                  type="button"
+                  className="settings-outline"
+                  disabled={skillRefreshBusy || resourceWriteBusy}
+                  onClick={() => void controller.refreshSavedSkillConfiguration()}
+                >
+                  {skillRefreshBusy ? '正在刷新…' : '刷新技能状态'}
+                </button>
+              </SettingsToast>
+            )}
+            {waitingForSnapshot ? (
+              <div className="settings-loading-panel">
+                <LoadingState variant="panel">正在加载插件生态…</LoadingState>
+              </div>
+            ) : data && (
+              <div
+                className="plugin-workspace-panel"
+                key={section}
+              >
+                <Suspense fallback={<LoadingState variant="section">正在加载…</LoadingState>}>
+                  {section === 'plugins' && (
+                    <PluginSettings
+                      toolbar={pluginToolbar}
+                      plugins={data.plugins || []}
+                      busy={resourceWriteBusy}
+                      cwd={cwd}
+                      catalogVisit={catalogVisit}
+                      showStatusFilter
+                      openablePanels={openablePanels}
+                      onOpenApp={onOpenApp}
+                      onOpenResource={onSectionChange}
+                      onChanged={(snapshot, message) => {
+                        controller.invalidateResourceReads();
+                        controller.acceptRuntimeSnapshot(snapshot, message);
+                      }}
+                    />
+                  )}
+                  {section === 'mcp' && (
+                    <McpSettings
+                      servers={data.mcp}
+                      busy={resourceWriteBusy}
+                      recoveryPending={resourcePendingRef.current.mcp}
+                      refreshBusy={mcpRefreshBusy}
+                      onAdd={() => void controller.openEditor('mcp')}
+                      onOpen={openMcpDetail}
+                      onEdit={(name) => void controller.openEditor('mcp', name)}
+                      onToggle={(name, enabled) => void controller.toggleMcp(name, enabled)}
+                      onDelete={(name) => void controller.deleteMcp(name)}
+                      onBrowsePlugins={() => onSectionChange('plugins')}
+                    />
+                  )}
+                  {section === 'skills' && (
+                    <div className="settings-sections">
+                      <InstalledSkills
+                        skills={data.skills}
+                        errors={data.skillErrors}
+                        paths={{
+                          userStudio: data.skillsPath,
+                          userAgents: data.agentsSkillsPath,
+                          projectStudio: data.projectSkillsPath,
+                          projectAgents: data.projectAgentsSkillsPath,
+                        }}
+                        workspaceName={activeWorkspaceName}
+                        busy={resourceWriteBusy || resourcePendingRef.current.skills}
+                        onOpen={openSkillDetail}
+                        onTrust={(skill) => toggleSkillTrust(skill, true)}
+                        onDelete={(skill) => deleteSkill(skill)}
+                      />
+                      <SkillHub
+                        workspace={workspace}
+                        workspaces={workspaces}
+                        userSkillsPath={data.skillsPath}
+                        sharedSkillsPath={data.agentsSkillsPath}
+                        onCommitted={(result, targetCwd) => {
+                          controller.invalidateResourceReads();
+                          controller.reportSkillRefresh(
+                            targetCwd,
+                            `技能「${result.installed.name}」已安装`,
+                            result.projection.status === 'error' ? result.projection.message : '请刷新当前技能状态。',
+                          );
+                        }}
+                        onInstalled={async (result, targetCwd) => {
+                          if (workspace !== workspaceRef.current) return;
+                          if (result.projection.status !== 'ready') throw new Error(result.projection.message);
+                          const revision = skillRefreshRequestRef.current;
+                          try {
+                            const snapshot = targetCwd === workspace
+                              ? result.projection.value
+                              : await window.piApi.settings(workspace);
+                            if (workspace !== workspaceRef.current || revision !== skillRefreshRequestRef.current) return;
+                            controller.acceptSkillResources(snapshot, targetCwd);
+                            showToast(`技能「${result.installed.name}」已安装`, 'success');
+                          } catch (cause) {
+                            if (workspace === workspaceRef.current && revision === skillRefreshRequestRef.current) {
+                              controller.reportSkillRefresh(targetCwd, `技能「${result.installed.name}」已安装`, errorText(cause));
+                            }
+                            throw cause;
+                          }
+                        }}
+                        onNotify={(message, tone = 'info') => showToast(message, tone)}
+                      />
+                    </div>
+                  )}
+                  {section === 'extensions' && (
+                    <div className="settings-sections extensions-settings">
+                      <InstalledExtensionsSection
+                        items={data.extensions}
+                        errors={data.extensionErrors}
+                        displayOrder={extensionOrder}
+                        publisherSettings={<PublisherTrustSettings />}
+                        onOpenDetail={setExtensionDetail}
+                        installDisabled={resourceWriteBusy || extensionRefreshBusy || Boolean(extensionRefreshError)}
+                        onInstall={() => {
+                          setExtensionInstallPreview(null);
+                          setExtensionInstallerOpen(true);
+                        }}
+                        onBrowsePlugins={() => onSectionChange('plugins')}
+                      />
+                    </div>
+                  )}
+                </Suspense>
+              </div>
+            )}
+          </div>
+        </div>
+      </main>
+    </>
+  );
+}
+
+export const PluginHubCanvas = memo(PluginHubCanvasComponent);

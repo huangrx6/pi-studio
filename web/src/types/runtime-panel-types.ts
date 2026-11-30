@@ -67,6 +67,12 @@ export type RuntimeServiceSnapshot = {
   scannedAt: number;
   supported: boolean;
   warning: string;
+  coverage?: {
+    totalWorkspaces: number;
+    scannedWorkspaces: number;
+    totalPids: number;
+    unreadablePidCwds: number;
+  };
   services: RuntimeService[];
   summary: {
     total: number;

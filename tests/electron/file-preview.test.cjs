@@ -6,9 +6,9 @@ const path = require('node:path');
 const {
   MAX_TEXT_BYTES,
   readFilePreview,
-} = require('../../electron/main/services/file-preview.cjs');
-const { writeFileText } = require('../../electron/main/services/workspace.cjs');
-const { fileChangeKey, publishFileChanges } = require('../../electron/main/services/file-change-events.cjs');
+} = require('../../electron/main/domains/workspace/file-preview.cjs');
+const { writeFileText } = require('../../electron/main/domains/workspace/workspace.cjs');
+const { fileChangeKey, publishFileChanges } = require('../../electron/main/domains/workspace/file-change-events.cjs');
 const { setWindow } = require('../../electron/main/core/state.cjs');
 
 test('file preview returns bounded text and inlines allowlisted images', (t) => {
@@ -92,8 +92,8 @@ test('file preview clips large text and rejects binary or escaped paths', (t) =>
 });
 
 test('archive previews expose bounded file lists and only relevant Office parts', () => {
-  const { createZipArchive } = require('../../electron/main/core/extension-archive.cjs');
-  const { previewFromBytes, previewReadSize } = require('../../electron/main/services/file-preview.cjs');
+  const { createZipArchive } = require('../../electron/main/domains/extensions/extension-archive.cjs');
+  const { previewFromBytes, previewReadSize } = require('../../electron/main/domains/workspace/file-preview.cjs');
   const contents = createZipArchive([
     { path: 'word/document.xml', content: '<doc>示例</doc>' },
     { path: 'word/media/image.png', content: 'picture' },

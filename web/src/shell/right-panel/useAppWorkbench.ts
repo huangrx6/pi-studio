@@ -1,23 +1,23 @@
-import { previews, documentDrafts } from '../session-file';
+import { previews, documentDrafts } from '../session/session-file';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { forgetEditorView } from '../../shared/editor-state';
+import { forgetEditorView } from '../../shared/files/editor-state';
 import type { CodeLocation, PiWorkspace } from '../../types/workspace';
 import type { TurnDiff, TurnDiffFile } from '../../types/chat-types';
 import type { GitDiffSource, GitTab } from '../../types/git-types';
-import type { PanelFileSource } from '../app-types';
-import { errorText } from '../../shared/error-text';
-import type { MenuAction } from '../../shared/ActionMenu';
+import type { PanelFileSource } from '../layout/app-types';
+import { errorText } from '../../shared/lib/error-text';
+import type { MenuAction } from '../../shared/ui/ActionMenu';
 import {
   emptySessionLayout,
   restoreSessionLayout,
-  showContentTab, showFileInGroup, presentConversation, removeContentTab, removeContentTabs, worktreeLayoutOwner, workspaceFileTab,
+  showContentTab, showFileInGroup, presentConversation, removeContentTabs, worktreeLayoutOwner, workspaceFileTab,
   type EditorGroup, type FileTab,
   type ReadingPosition,
   type ContentTab,
   type FileTreeState,
   type SessionLayout,
-} from '../session-layout';
-import { useLayoutStores } from '../layout-store';
+} from '../session/session-layout';
+import { useLayoutStores } from '../layout/layout-store';
 import { usePanelWidth } from './usePanelWidth';
 
 export function useAppWorkbenchController({
@@ -59,11 +59,24 @@ export function useAppWorkbenchController({
   function forgetConversations(ids: string[]) {
     if (!ids.length) return;
     const removed = new Set(ids);
+    const shouldForgetTab = (tab: ContentTab) => (
+      Boolean(tab.sessionId && removed.has(tab.sessionId) && !(tab.kind === 'file' && tab.source === 'workspace'))
+    );
     for (const [key, group] of stores.current) {
       if (!key.startsWith('worktree:')) continue;
-      group.update(x => x.tabs.reduce((next, tab) =>
-        tab.sessionId && removed.has(tab.sessionId) && !(tab.kind === 'file' && tab.source === 'workspace')
-          ? removeContentTab(next, tab.id) : next, x));
+      group.update((x) => {
+        const leftIds = x.tabs.filter(shouldForgetTab).map(tab => tab.id);
+        const rightIds = (x.right?.tabs ?? []).filter(shouldForgetTab).map(tab => tab.id);
+        let next = leftIds.length ? removeContentTabs(x, new Set(leftIds), 'left') : x;
+        if (rightIds.length) next = removeContentTabs(next, new Set(rightIds), 'right');
+        if (next.lastConversationId && removed.has(next.lastConversationId)) {
+          next = {
+            ...next,
+            lastConversationId: next.tabs.find(tab => tab.kind === 'conversation')?.sessionId,
+          };
+        }
+        return next;
+      });
     }
   }
   const widths = usePanelWidth(sidebarCollapsed);
@@ -181,22 +194,28 @@ export function useAppWorkbenchController({
     }
     return actions;
   }
+  const [lastReview, setLastReview] = useState<{ sessionId: string; turn: TurnDiff }>();
   function openChangesTab(file: TurnDiffFile | undefined, turn: TurnDiff, session: { id: string }) {
+    setLastReview({ sessionId: session.id, turn });
     show({
       id: JSON.stringify(['changes', session.id, turn.at]),
       kind: 'changes',
       sessionId: session.id,
       turnAt: turn.at,
+      sourceEntry: turn.sourceEntry,
       path: file?.path ?? '',
       title: '回合变更',
     });
   }
-  function openDiffTab(file: TurnDiffFile, turnAt: number, id: string) {
+  function openDiffTab(file: TurnDiffFile, turn: TurnDiff, id: string) {
+    setLastReview({ sessionId: id, turn });
+    const turnAt = turn.at;
     show({
       id: JSON.stringify(['diff', id, turnAt, file.path]),
       kind: 'diff',
       sessionId: id,
       turnAt,
+      sourceEntry: turn.sourceEntry,
       path: file.path,
       title: file.label.split('/').pop() || file.path,
     });
@@ -307,6 +326,7 @@ export function useAppWorkbenchController({
     fileJump, openRight, fileActions, navigateCode, goBack, canGoBack,
     treeActions: (path: string) => fileActions(workspaceFileTab(cwd, path)),
     activateRight: (id: string) => update(x => x.right ? { ...x, right: { ...x.right, active: id } } : x),
+    lastReview,
     openChangesTab,
     openDiffTab,
     openGitDiff,

@@ -18,6 +18,7 @@ let conversationModule;
 function databaseFacade() {
   return {
     getConversation: (...args) => studioDatabase.getConversation(...args),
+    isLegacySubagentInput: (...args) => studioDatabase.isLegacySubagentInput(...args),
     updateConversation: (...args) => {
       if (behavior.failProjection) throw new Error('synthetic projection failure');
       return studioDatabase.updateConversation(...args);
@@ -93,10 +94,10 @@ Module._load = function loadConversationFixture(request, parent, isMain) {
       reconcileRuntimeForWorkspace: async () => {},
     };
   }
-  if (request === '../services/sensitive-input-guard.cjs') {
+  if (request.endsWith('/sensitive-input-guard.cjs')) {
     return { guardSensitiveInput: async () => ({ accepted: true }) };
   }
-  if (request === './tool-selection.cjs') {
+  if (request.endsWith('/tool-selection.cjs')) {
     return { runtimeSelection: async () => ({ extensions: [], tools: [] }) };
   }
   if (request === '../services/workspace.cjs') {
@@ -109,13 +110,13 @@ Module._load = function loadConversationFixture(request, parent, isMain) {
       removeAttachmentDirectory: async () => {},
     };
   }
-  if (request === '../capabilities/skills/index.cjs') {
+  if (request.endsWith('/skills/index.cjs')) {
     return {
       composerSkills: () => [],
       expandSkillCommand: text => text,
     };
   }
-  if (request === '../capabilities/long-task/index.cjs') {
+  if (request.endsWith('/long-task/index.cjs')) {
     return {
       clearLongTaskState: target => target,
       completeLongTaskState: target => target,
@@ -138,10 +139,10 @@ Module._load = function loadConversationFixture(request, parent, isMain) {
       validateLongTaskGoal: value => value,
     };
   }
-  if (request === '../capabilities/request-trace/index.cjs') {
+  if (request.endsWith('/request-trace/index.cjs')) {
     return { onRequestTrace: () => () => {} };
   }
-  if (request === '../capabilities/subagents/index.cjs') {
+  if (request.endsWith('/subagents/index.cjs')) {
     return {
       discardManagedWorktreesForConversations: async () => {},
       readableRoleMentions: text => text,
@@ -151,7 +152,7 @@ Module._load = function loadConversationFixture(request, parent, isMain) {
   if (request === '../services/turn-diff.cjs') {
     return { beginTurn: () => {}, endTurn: () => {}, saveTurnDiff: () => {} };
   }
-  if (request === '../services/studio-extensions.cjs') {
+  if (request.endsWith('/studio-extensions.cjs')) {
     return {
       extensionComposerCommands: () => [],
       purgeProjectWorkspaceState: () => {},
@@ -160,6 +161,7 @@ Module._load = function loadConversationFixture(request, parent, isMain) {
   if (request === '../services/conversation-title.cjs') {
     return {
       generateConversationTitleAfterIdle: async () => '',
+      generateConversationTitleAsync: async () => '',
       temporaryTitle: value => value || '新会话',
     };
   }
@@ -196,6 +198,24 @@ function createFixture(t, { title = 'Ready conversation' } = {}) {
   });
   return durable;
 }
+
+test('history and turn pagination distinguish legacy automatic reports from identical user quotations', async t => {
+  createFixture(t);
+  const labels = ['subagent-report:44', 'subagent-supervisor-request:supervisor:55', 'human-request', 'another-human'];
+  const report = '[subagent audit-core answered]\nDone.';
+  const question = '[subagent supervisor request]\nWhich format?';
+  const user = (id, kind, content) => ({ id, conversationId: 1, kind, model: [{ role: 'user', content }] });
+  const entries = [user(1, 'pi.user', report), user(2, 'pi.user', question),
+    user(3, 'pi.user', report), user(4, 'studio.user', question)];
+  studioDatabase.db.exec('CREATE TABLE durable_submissions(conversation_id INTEGER, request_id TEXT, record TEXT)');
+  const save = studioDatabase.db.prepare('INSERT INTO durable_submissions VALUES (1, ?, ?)');
+  labels.forEach((label, index) => save.run(JSON.stringify(label), JSON.stringify({ entry: index + 1 })));
+  durableConversation.entries = async () => ({ items: entries });
+  const displayed = await conversationModule.fullDisplayMessages(durableConversation);
+  assert.deepEqual(displayed.map(message => message.sourceIndex), [3, 4]);
+  const page = await conversationModule.scanEntries(durableConversation, { order: 'ascending', turnLimit: 1 });
+  assert.deepEqual(page.messages.map(message => message.sourceIndex), [3]);
+});
 
 test('pre-admission rejection throws and never invokes admitted presentation callbacks', async (t) => {
   const durable = createFixture(t);

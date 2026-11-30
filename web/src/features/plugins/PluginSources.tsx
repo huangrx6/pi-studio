@@ -1,12 +1,12 @@
 import { FolderOpen, Globe2, Plus, Trash2, X } from 'lucide-react';
 import { useEffect, useId, useState } from 'react';
-import { useActionConfirmation } from '../../shared/ConfirmDialog';
-import { DetailDialog } from '../../shared/DetailDialog';
-import { LoadingState } from '../../shared/LoadingState';
-import { SettingsDialog } from '../../shared/SettingsDialog';
-import { useSettingsToast } from '../../shared/SettingsToast';
-import { errorText } from '../../shared/error-text';
-import type { ModalDismiss } from '../../shared/useModalDialog';
+import { useActionConfirmation } from '../../shared/ui/ConfirmDialog';
+import { DetailDialog } from '../../shared/ui/DetailDialog';
+import { LoadingState } from '../../shared/ui/LoadingState';
+import { SettingsDialog } from '../../shared/settings/SettingsDialog';
+import { useSettingsToast } from '../../shared/settings/SettingsToast';
+import { errorText } from '../../shared/lib/error-text';
+import type { ModalDismiss } from '../../shared/ui/useModalDialog';
 import type { PluginMarketSource } from '../../types/global';
 
 export function PluginSources({ onClose, onChanged }: { onClose: () => void; onChanged: () => void }) {

@@ -16,10 +16,12 @@
  */
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { Check, ChevronLeft, ChevronRight, ChevronUp, TriangleAlert } from 'lucide-react';
-import { LoadingState } from '../../shared/LoadingState';
+import { LoadingState } from '../../shared/ui/LoadingState';
 import { thinkingLabels, type ModelCatalog, type ModelOption, type ModelSelection, type ThinkingLevel } from '../../types/model-types';
-import { InfoHint } from '../../shared/InfoHint';
+import { InfoHint } from '../../shared/ui/InfoHint';
+import { computeAnchoredPopoverPlacement } from '../../shared/ui/PopoverSurface';
 import { createModelPickerRequests } from './model-picker-requests';
+import { ThinkingIntensitySlider, resolveThinkingVisualTier } from './ThinkingIntensitySlider';
 import './styles/model-picker.css';
 
 /** 浮层当前显示的视图。 */
@@ -154,16 +156,16 @@ export function ModelPicker({ selection, scope, contextKey = scope, disabled, hi
 
   /**
    * 执行一次保存动作（选模型或选等级）。
-   * saving 期间忽略重复点击；成功后关闭浮层，失败则保留浮层并展示错误，
-   * 让用户能直接换一个模型重试。
+   * saving 期间忽略重复点击；成功后可按需关闭浮层（滑块调档保留打开方便连续感受），
+   * 失败则保留浮层并展示错误。
    */
-  async function choose(action: () => Promise<void>) {
+  async function choose(action: () => Promise<void>, closeOnSuccess = true) {
     const ticket = requests.beginSave(contextKey);
     if (!ticket) return;
     setSaving(true); setError(null);
     try {
       await action();
-      if (mountedRef.current && requests.canPublish(ticket, contextRef.current)) close();
+      if (closeOnSuccess && mountedRef.current && requests.canPublish(ticket, contextRef.current)) close();
     } catch (error) {
       if (mountedRef.current && requests.canPublish(ticket, contextRef.current)) setError(error instanceof Error ? error.message : String(error));
     } finally {
@@ -205,19 +207,21 @@ export function ModelPicker({ selection, scope, contextKey = scope, disabled, hi
     return () => document.removeEventListener('pointerdown', onPointer);
   }, [open]);
 
-  // 计算展开方向：above/below 是触发按钮上方/下方的可用高度（各留 20px 边距）。
-  // 浮层默认样式在按钮上方；只有上方明显不够（< 300）且下方更宽裕时才向下，
-  // 高度取可用空间并封顶 480，确保面板始终留在视口内。
+  // 计算展开方向：沿祖先链扣除最近裁剪容器边界、浮层 10px 偏移与 12px 视觉留白，
+  // 确保面板绝不顶出顶栏或底栏，且内部列表在空间不足时正常滚动。
   // 依赖 view 是因为切换视图会改变面板内容高度，需要重新评估。
   useLayoutEffect(() => {
     if (!open) return;
     const update = () => {
-      const rect = triggerRef.current?.getBoundingClientRect();
-      if (!rect) return;
-      const above = rect.top - 20;
-      const below = window.innerHeight - rect.bottom - 20;
-      const useBelow = above < 300 && below > above;
-      setPlacement({ below: useBelow, height: Math.min(480, useBelow ? below : above) });
+      if (!triggerRef.current) return;
+      const next = computeAnchoredPopoverPlacement(triggerRef.current, {
+        prefer: 'above',
+        gap: 10,
+        edgePadding: 12,
+        maxHeight: 480,
+        minPreferredHeight: 320,
+      });
+      setPlacement({ below: next.below, height: next.maxHeight });
     };
     update();
     window.addEventListener('resize', update);
@@ -275,7 +279,7 @@ export function ModelPicker({ selection, scope, contextKey = scope, disabled, hi
   }}>
     {/* 触发按钮：title 展示“模型 · modelRef”，支持推理时额外显示当前等级。 */}
     <button ref={triggerRef} className={`model-label ${open ? 'is-active' : ''} ${selection.pending ? 'is-pending' : ''} ${selection.unavailable ? 'is-unavailable' : ''}`} disabled={disabled || hidden} aria-label={selection.pending ? `${scopeTitle}，下一轮生效` : scopeTitle} aria-haspopup="dialog" aria-expanded={open} aria-controls={open ? panelId : undefined} title={`${scopeTitle}：${selection.label} · ${selection.modelRef}${selection.pending ? ' · 下一轮生效' : ''}`} onClick={() => void show()}>
-      {selection.unavailable && <TriangleAlert aria-hidden="true" />}<span>{selection.label || '选择模型'}</span>{selection.pending && <span className="model-pending-label">下轮生效</span>}{supportsThinking && <span className="thinking-label">{thinkingLabels[selection.thinkingLevel]}</span>}<ChevronUp className={open ? 'is-open' : ''} />
+      {selection.unavailable && <TriangleAlert aria-hidden="true" />}<span>{selection.label || '选择模型'}</span>{selection.pending && <span className="model-pending-label">下轮生效</span>}{supportsThinking && <span className="thinking-label" data-thinking-tier={resolveThinkingVisualTier(selection.thinkingLevel === 'default' ? selection.effectiveThinkingLevel : selection.thinkingLevel)}>{thinkingLabels[selection.thinkingLevel]}</span>}<ChevronUp className={open ? 'is-open' : ''} />
     </button>
     {/* 浮层方向由 is-below 切换，maxHeight 为上方/下方可用空间的较小值。 */}
     {open && <div ref={panelRef} id={panelId} tabIndex={-1} className={`model-popover model-popover--${view} ${placement.below ? 'is-below' : ''}`} style={{ maxHeight: placement.height }} role="dialog" aria-label={view === 'main' ? '模型与推理设置' : view === 'models' ? '选择模型' : '推理等级'} aria-describedby={`${panelId}-scope`} aria-busy={saving} onKeyDown={onKeyDown}>
@@ -285,10 +289,26 @@ export function ModelPicker({ selection, scope, contextKey = scope, disabled, hi
         {selection.pending && <small className="model-picker-pending">下一轮生效；当前回复继续使用原模型</small>}
       </div>
       {selection.unavailable && <div className="model-picker-warning" role="alert"><TriangleAlert aria-hidden="true" />{selection.unavailableReason || '原来的模型已不可用，请重新选择。'}</div>}
-      {/* 主菜单：模型页加载中也允许进入；推理页要求模型支持多等级。 */}
+      {/* 主菜单：切换模型 + 内嵌分级思考强度拖杆。 */}
       {view === 'main' && <div role="menu" aria-label="模型设置">
         <button className="model-menu-row" role="menuitem" onClick={() => setView('models')}><span>{scope === 'session' ? '切换会话模型' : '修改默认模型'}</span><span className="menu-value">{selection.label || '选择模型'}</span><ChevronRight /></button>
-        <button className="model-menu-row" role="menuitem" disabled={loading || !supportsThinking || selection.unavailable || !selection.modelRef} title={!supportsThinking ? '此模型不支持调整推理等级' : undefined} onClick={() => setView('thinking')}><span>{scope === 'session' ? '会话思考强度' : '默认思考强度'}</span><span className="menu-value">{supportsThinking ? thinkingLabels[selection.thinkingLevel] : '不支持'}</span><ChevronRight /></button>
+        {supportsThinking ? (
+          <ThinkingIntensitySlider
+            title={scope === 'session' ? '会话思考强度' : '默认思考强度'}
+            levels={selection.thinkingLevels}
+            value={selection.thinkingLevel}
+            effectiveLevel={selection.effectiveThinkingLevel}
+            defaultLevel={selection.defaultThinkingLevel}
+            disabled={loading || selection.unavailable || !selection.modelRef}
+            saving={saving}
+            onSelect={(level) => void choose(() => onSelectThinking(level), false)}
+          />
+        ) : (
+          <div className="model-menu-row is-static" aria-disabled="true" title="此模型不支持调整推理等级">
+            <span>{scope === 'session' ? '会话思考强度' : '默认思考强度'}</span>
+            <span className="menu-value">不支持</span>
+          </div>
+        )}
       </div>}
       {/* 模型页：搜索 + 按来源分组；loading 期间列表整体替换为状态行。 */}
       {view === 'models' && <>
@@ -303,26 +323,34 @@ export function ModelPicker({ selection, scope, contextKey = scope, disabled, hi
         {/* 管理入口：先关闭浮层（不归还焦点），再打开设置面板的模型页。 */}
         <button className="model-manage" onClick={() => { close(false); onManage(); }}>管理常用模型<ChevronRight /></button>
       </>}
-      {/* 推理等级：只展示当前模型允许的等级，Default 的含义在页脚解释。 */}
+      {/* `/thinking` 斜杠命令直达视图：复用同一分级触感拖杆。 */}
       {view === 'thinking' && <>
-        <div className="model-picker-section-title">
-          <strong>推理等级</strong>
-          <InfoHint
-            align="end"
-            label={`Default 跟随 Pi 配置，当前为 ${thinkingLabels[selection.defaultThinkingLevel]}。`}
+        <div className="model-search-bar">
+          <button className="icon-button" aria-label="返回模型设置" onClick={() => setView('main')}><ChevronLeft /></button>
+          <span className="model-picker-section-title"><strong>{scope === 'session' ? '会话思考强度' : '默认思考强度'}</strong></span>
+        </div>
+        {supportsThinking ? (
+          <ThinkingIntensitySlider
+            title="拖拽或点击档位"
+            levels={selection.thinkingLevels}
+            value={selection.thinkingLevel}
+            effectiveLevel={selection.effectiveThinkingLevel}
+            defaultLevel={selection.defaultThinkingLevel}
+            disabled={loading || selection.unavailable || !selection.modelRef}
+            saving={saving}
+            onSelect={(level) => void choose(() => onSelectThinking(level), false)}
           />
-        </div>
-        <div className="model-list" role="menu" aria-label="推理等级">
-          {selection.thinkingLevels.map((level) => <button key={level} role="menuitemradio" aria-checked={selection.thinkingLevel === level} aria-disabled={saving} disabled={selection.unavailable || !selection.modelRef} className={`model-option ${selection.thinkingLevel === level ? 'is-selected' : ''}`} onClick={() => void choose(() => onSelectThinking(level))}><span>{thinkingLabels[level]}</span>{selection.thinkingLevel === level && <Check />}</button>)}
-        </div>
+        ) : (
+          <div className="model-picker-note">当前模型不支持调整思考强度。</div>
+        )}
       </>}
-      {/* 错误与保存中状态固定在浮层底部，不遮挡上面的列表。 */}
+      {/* 错误与保存中状态固定在浮层底部；仅切模型视图显示“正在应用…”，避免拖杆调档时浮层高度跳动。 */}
       {catalogError && <div className="model-picker-load-error">
         <div className="model-picker-error" role="alert">模型列表加载失败：{catalogError}</div>
         <button type="button" className="model-picker-retry" onClick={() => void refreshCatalog()}>重新加载</button>
       </div>}
       {error && <div className="model-picker-error" role="alert">{error}</div>}
-      {saving && <LoadingState className="model-picker-note">正在应用…</LoadingState>}
+      {saving && view === 'models' && <LoadingState className="model-picker-note">正在应用…</LoadingState>}
     </div>}
   </div>;
 }

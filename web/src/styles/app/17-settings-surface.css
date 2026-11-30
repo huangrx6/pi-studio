@@ -128,7 +128,7 @@
 .settings-content :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="color"], [type="hidden"]), select, .pi-select-trigger) {
   min-width: 0;
   height: var(--settings-control-height);
-  border-radius: var(--radius-control);
+  border-radius: var(--radius-field);
   color: var(--text);
   font: var(--font-label);
 }
@@ -153,7 +153,7 @@
 
 .settings-content .pi-select-menu {
   border-color: var(--border);
-  border-radius: var(--radius-control);
+  border-radius: var(--radius-popover);
   background: var(--dialog-surface);
 }
 
@@ -162,7 +162,7 @@
   height: auto;
   padding: var(--space-1) var(--space-3);
   border: 1px solid var(--text);
-  border-radius: var(--radius-control);
+  border-radius: var(--radius-button);
   background: var(--text);
   color: var(--bg);
   font-size: var(--text-label);

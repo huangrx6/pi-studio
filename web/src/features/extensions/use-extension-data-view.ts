@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useSurfaceActive } from '../../shared/surface-visibility';
+import { useSurfaceActive } from '../../shared/lib/surface-visibility';
 import type { ExtensionDataViewOpenRequest, ExtensionDataViewSnapshot } from '../../types/extension-types';
 import { acceptsExtensionDataViewSnapshot, type OwnedExtensionDataViewSnapshot } from './extension-data-view-state';
 

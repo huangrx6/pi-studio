@@ -20,7 +20,7 @@ const {
   refreshSkillCatalog,
   saveSkillSource,
   skillHubSnapshot,
-} = require('../../electron/main/capabilities/skills/index.cjs');
+} = require('../../electron/main/domains/skills/index.cjs');
 
 test.after(() => {
   closeStudioDatabase();

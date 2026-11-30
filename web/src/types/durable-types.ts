@@ -46,6 +46,9 @@ export type ConversationSummary = {
   longTask?: LongTaskState;
 };
 
+/** 现有数据行可能仍保留历史 kind；新逻辑不区分。 */
+export type ContinueReason = 'aborted' | 'error' | 'turn_limit' | 'unanswered';
+
 export type ConversationPageCursor = string;
 export type ConversationPosition = { entryId: number; offset: number };
 export type TranscriptPageState = { sessionId: string; page: { hasOlder?: boolean; hasNewer?: boolean; nextCursor?: string; olderCursor?: string } };
@@ -63,6 +66,8 @@ export type ConversationPage = ConversationSummary & {
   };
   messageStart: number;
   running: boolean;
+  canContinue?: boolean;
+  continueReason?: ContinueReason;
   requestId: string;
   compacting: boolean;
   generation?: ChatMessage;
@@ -79,6 +84,8 @@ export type ConversationSnapshot = ConversationSummary & {
   requestTraces: RequestTrace[];
   turnDiffs?: TurnDiff[];
   running: boolean;
+  canContinue?: boolean;
+  continueReason?: ContinueReason;
   requestId: string;
   compacting: boolean;
   generation?: ChatMessage;

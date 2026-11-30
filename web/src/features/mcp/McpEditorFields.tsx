@@ -1,12 +1,12 @@
-import { Accordion } from '../../shared/Accordion';
+import { Accordion } from '../../shared/ui/Accordion';
 import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
-import { LoadingIndicator } from '../../shared/LoadingState';
-import { errorText } from '../../shared/error-text';
-import { SettingsToast, useSettingsToast } from '../../shared/SettingsToast';
+import { LoadingIndicator } from '../../shared/ui/LoadingState';
+import { errorText } from '../../shared/lib/error-text';
+import { SettingsToast, useSettingsToast } from '../../shared/settings/SettingsToast';
 import type { McpConnectionTestResult, SettingsSnapshot } from '../../types/global.d';
 import type { CommittedProjection } from '../../types/mutation-types';
-import { InfoHint } from '../../shared/InfoHint';
-import { Select } from '../../shared/Select';
+import { InfoHint } from '../../shared/ui/InfoHint';
+import { Select } from '../../shared/ui/Select';
 import './styles/mcp-editor.css';
 
 export type McpEditorDraft = {

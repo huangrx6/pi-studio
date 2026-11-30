@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { studioViewTokens, type PiStudioViewHostContext, type PiStudioViewTheme } from '../../../../sdk/extensions/view-theme.mjs';
-import { errorText } from '../../shared/error-text';
-import { LoadingState } from '../../shared/LoadingState';
+import { errorText } from '../../shared/lib/error-text';
+import { LoadingState } from '../../shared/ui/LoadingState';
 import type { ExtensionViewUiDescriptor } from '../../types/extension-types';
 import type { ExtensionNotice } from './ExtensionSlot';
 import { useExtensionDataView } from './use-extension-data-view';

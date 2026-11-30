@@ -1,0 +1,80 @@
+/* 全局结构化 JSON 查看器：基于 @uiw/react-json-view，所有配色与字体均绑定 Pi Studio 语义令牌。 */
+
+.pi-json-viewer {
+  --w-rjv-font-family: var(--mono);
+  --w-rjv-color: var(--text);
+  --w-rjv-background-color: var(--transparent);
+  --w-rjv-line-color: var(--divider);
+  --w-rjv-arrow-color: var(--faint);
+  --w-rjv-info-color: var(--faint);
+  --w-rjv-key-string: var(--syntax-function);
+  --w-rjv-key-number: var(--syntax-number);
+  --w-rjv-quotes-color: var(--faint);
+  --w-rjv-quotes-string-color: var(--syntax-string);
+  --w-rjv-colon-color: var(--muted);
+  --w-rjv-brackets-color: var(--muted);
+  --w-rjv-curlybraces-color: var(--muted);
+  --w-rjv-ellipsis-color: var(--muted);
+  --w-rjv-type-string-color: var(--syntax-string);
+  --w-rjv-type-url-color: var(--accent-foreground);
+  --w-rjv-type-int-color: var(--syntax-number);
+  --w-rjv-type-float-color: var(--syntax-number);
+  --w-rjv-type-bigint-color: var(--syntax-number);
+  --w-rjv-type-boolean-color: var(--syntax-keyword);
+  --w-rjv-type-null-color: var(--syntax-keyword);
+  --w-rjv-type-undefined-color: var(--faint);
+  --w-rjv-type-nan-color: var(--warning);
+  --w-rjv-type-date-color: var(--info);
+  --w-rjv-copied-color: var(--muted);
+  --w-rjv-copied-success-color: var(--success);
+  --w-rjv-update-color: var(--accent-soft);
+
+  padding: 10px 12px;
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-control);
+  background: var(--surface-canvas);
+  overflow: auto;
+  overscroll-behavior: contain;
+  font-family: var(--mono);
+  font-size: var(--text-description);
+  line-height: var(--leading-body);
+  word-break: break-word;
+}
+
+.pi-json-viewer.is-embedded {
+  border: 0;
+  border-radius: 0;
+  background: var(--transparent);
+}
+
+.pi-json-viewer .w-json-view-container {
+  background: var(--transparent);
+  font-family: var(--mono);
+  font-size: var(--text-description);
+  line-height: var(--leading-body);
+}
+
+.pi-json-viewer .w-rjv-object-key-val,
+.pi-json-viewer .w-rjv-value {
+  word-break: break-word;
+  overflow-wrap: anywhere;
+}
+
+.pi-json-viewer .w-rjv-copied {
+  opacity: 0.65;
+  transition: opacity var(--transition-fast);
+}
+
+.pi-json-viewer .w-rjv-copied:hover {
+  opacity: 1;
+}
+
+.pi-json-fallback {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-family: var(--mono);
+  font-size: var(--text-description);
+  line-height: var(--leading-body);
+  color: var(--text);
+}

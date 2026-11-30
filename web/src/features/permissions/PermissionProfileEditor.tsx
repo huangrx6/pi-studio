@@ -1,12 +1,12 @@
 import { useId, useState } from 'react';
 import { Check, ChevronUp, Copy, RotateCcw } from 'lucide-react';
-import { ActionMenu } from '../../shared/ActionMenu';
-import { useActionConfirmation } from '../../shared/ConfirmDialog';
-import { InfoHint } from '../../shared/InfoHint';
-import { SettingsDialog } from '../../shared/SettingsDialog';
-import { useSettingsDraftGuard } from '../../shared/SettingsDraftGuard';
-import { useSettingsToast } from '../../shared/SettingsToast';
-import type { ModalDismiss } from '../../shared/useModalDialog';
+import { ActionMenu } from '../../shared/ui/ActionMenu';
+import { useActionConfirmation } from '../../shared/ui/ConfirmDialog';
+import { InfoHint } from '../../shared/ui/InfoHint';
+import { SettingsDialog } from '../../shared/settings/SettingsDialog';
+import { useSettingsDraftGuard } from '../../shared/settings/SettingsDraftGuard';
+import { useSettingsToast } from '../../shared/settings/SettingsToast';
+import type { ModalDismiss } from '../../shared/ui/useModalDialog';
 import type {
   PermissionPolicyState,
   PermissionProfile,

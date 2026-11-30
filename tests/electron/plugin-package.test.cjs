@@ -5,14 +5,14 @@ const path = require('node:path');
 const { test, after } = require('node:test');
 const { installElectronSafeStorage } = require('./helpers/electron-safe-storage.cjs');
 installElectronSafeStorage({ after });
-const { validatePluginDirectory } = require('../../electron/main/core/plugin-package.cjs');
+const { validatePluginDirectory } = require('../../electron/main/domains/plugins/plugin-package.cjs');
 const {
   preparePluginInstall,
   installPreparedPlugin,
   uninstallPlugin,
   pluginPathEnvPrefixes,
   listInstalledPlugins,
-} = require('../../electron/main/services/plugin-distribution.cjs');
+} = require('../../electron/main/domains/plugins/plugin-distribution.cjs');
 
 const example = path.resolve(__dirname, '../../examples/plugins/toolkit-starter');
 
@@ -72,7 +72,7 @@ test('prepare and install plugin registers mcp skill cli with ownership', async 
   assert.equal(preview.id, 'example.toolkit-starter');
   assert.ok(preview.provides.mcp.some((item) => item.name === 'toolkit-demo'));
 
-  const installed = installPreparedPlugin(preview.token);
+  const installed = installPreparedPlugin(preview.token, { confirmExecution: () => true });
   assert.equal(installed.plugin.id, 'example.toolkit-starter');
   assert.deepEqual(installed.installed.mcp, ['toolkit-demo']);
   assert.ok(installed.installed.skills.some((item) => item.name === 'toolkit-demo'));
@@ -89,7 +89,7 @@ test('prepare and install plugin registers mcp skill cli with ownership', async 
   assert.equal(skill.origin, 'plugin');
   assert.equal(skill.ownerPluginId, 'example.toolkit-starter');
 
-  const { discoverSkills } = require('../../electron/main/capabilities/skills/index.cjs');
+  const { discoverSkills } = require('../../electron/main/domains/skills/index.cjs');
   const discovered = discoverSkills(directory).skills.find((item) => item.name === 'toolkit-demo');
   assert.ok(discovered);
   assert.equal(discovered.origin, 'plugin');
@@ -120,14 +120,14 @@ test('soft-disable hides plugin skills from discovery but keeps package files', 
   });
 
   const preview = await preparePluginInstall(example);
-  installPreparedPlugin(preview.token);
-  const { setPluginEnabled } = require('../../electron/main/services/plugin-distribution.cjs');
+  installPreparedPlugin(preview.token, { confirmExecution: () => true });
+  const { setPluginEnabled } = require('../../electron/main/domains/plugins/plugin-distribution.cjs');
   setPluginEnabled('example.toolkit-starter', false);
 
   const mcp = getStudioDatabase().getMcpServer('toolkit-demo');
   assert.equal(mcp.enabled, false);
 
-  const { discoverSkills } = require('../../electron/main/capabilities/skills/index.cjs');
+  const { discoverSkills } = require('../../electron/main/domains/skills/index.cjs');
   const listed = discoverSkills(directory);
   const names = listed.skills.map((item) => item.name);
   assert.ok(!names.includes('toolkit-demo'), `disabled plugin skill still listed: ${JSON.stringify(names)}`);
@@ -139,7 +139,7 @@ test('soft-disable hides plugin skills from discovery but keeps package files', 
 });
 
 test('plugin distribution extracts skill descriptions and extension tool/panel/command details', () => {
-  const { readSkillMeta, readExtensionSummaryFromDisk } = require('../../electron/main/services/plugin-distribution.cjs');
+  const { readSkillMeta, readExtensionSummaryFromDisk } = require('../../electron/main/domains/plugins/plugin-distribution.cjs');
   const taskBoardRoot = path.join(__dirname, '../../assets/official-plugins/packages/task-board');
   const skill = readSkillMeta(path.join(taskBoardRoot, 'skills/task-board-reporting'));
   assert.equal(skill.name, 'task-board-reporting');

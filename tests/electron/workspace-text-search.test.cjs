@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
-const { searchFileContents } = require('../../electron/main/services/workspace-text-search.cjs');
+const { searchFileContents } = require('../../electron/main/domains/workspace/workspace-text-search.cjs');
 
 async function workspace(t) {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'studio-text-search-'));

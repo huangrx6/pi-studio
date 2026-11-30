@@ -4,10 +4,10 @@ import type {
   ExtensionPublisherTrustKey,
   ExtensionPublisherTrustSnapshot,
 } from '../../types/extension-types';
-import { useSettingsToast } from '../../shared/SettingsToast';
-import { SettingsDialog } from '../../shared/SettingsDialog';
-import { DetailDialog } from '../../shared/DetailDialog';
-import { SettingsResourceCard } from '../../shared/SettingsResourceCard';
+import { useSettingsToast } from '../../shared/settings/SettingsToast';
+import { SettingsDialog } from '../../shared/settings/SettingsDialog';
+import { DetailDialog } from '../../shared/ui/DetailDialog';
+import { SettingsResourceCard } from '../../shared/settings/SettingsResourceCard';
 
 function errorText(error: unknown) {
   return error instanceof Error ? error.message : String(error);

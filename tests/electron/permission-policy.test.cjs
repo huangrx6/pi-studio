@@ -16,7 +16,7 @@ const {
   narrowApprovalRule,
   normalizePolicy,
   normalizePolicyStore,
-} = require('../../electron/main/capabilities/permissions/index.cjs');
+} = require('../../electron/main/domains/permissions/index.cjs');
 const {
   deletePermissionPoliciesForWorkspace,
   getPermissionMode,
@@ -35,13 +35,13 @@ const {
   resetPolicy,
   writeMode,
   writePolicy,
-} = require('../../electron/main/capabilities/permissions/index.cjs');
+} = require('../../electron/main/domains/permissions/index.cjs');
 const { createStudioBuiltins } = require('../../electron/main/runtime/builtin-registry.cjs');
 
 test('aborting an approval removes only that request and immediately advances the desktop queue', async t => {
   const { EventEmitter } = require('node:events');
   const { setWindow } = require('../../electron/main/core/state.cjs');
-  const { registerConfirmationIpc, requestPolicyConfirmation } = require('../../electron/main/services/confirmations.cjs');
+  const { registerConfirmationIpc, requestPolicyConfirmation } = require('../../electron/main/domains/permissions/confirmations.cjs');
   const ipc = new EventEmitter();
   const win = new EventEmitter();
   const sent = [];
@@ -162,6 +162,68 @@ test('command prefixes are literal and respect command boundaries', () => {
   assert.equal(
     evaluatePermission(safe, call('bash', { command: 'git statusx' }), { cwd: workspace }).decision,
     'ask',
+  );
+  // A prefix rule approves one command. Any shell operator that starts a second
+  // command, or a redirection, must fall back to the policy default instead of
+  // matching through the whitespace-normalized text.
+  for (const command of [
+    'git status\nrm -rf build',
+    'git status; rm -rf build',
+    'git status && rm -rf build',
+    'git status || rm -rf build',
+    'git status | sh',
+    'git status > notes.txt',
+    'git status &',
+  ]) {
+    assert.equal(
+      evaluatePermission(safe, call('bash', { command }), { cwd: workspace }).decision,
+      'ask',
+      `expected the prefix rule to ignore ${JSON.stringify(command)}`,
+    );
+  }
+  // Quoting is not a second command: the shell lexer keeps it inside one segment.
+  assert.equal(
+    evaluatePermission(safe, call('bash', { command: 'git status --format="a|b"' }), { cwd: workspace }).decision,
+    'allow',
+  );
+
+  const exact = policy('ask', {
+    rules: [{
+      id: 'git-push',
+      label: '允许推送当前分支',
+      decision: 'allow',
+      match: { tool: 'bash', commandExact: 'git push origin main' },
+    }],
+  });
+  assert.equal(
+    evaluatePermission(exact, call('bash', { command: 'git push origin main' }), { cwd: workspace }).decision,
+    'allow',
+  );
+  assert.equal(
+    evaluatePermission(exact, call('bash', { command: 'git push origin main\necho hi' }), { cwd: workspace }).decision,
+    'ask',
+  );
+});
+
+test('compound commands cannot be remembered as one approval rule', () => {
+  const compound = call('bash', { command: 'npm test\necho done' });
+  assert.deepEqual(approvalScopesFor(compound, { cwd: workspace }), ['once']);
+  assert.throws(
+    () => narrowApprovalRule(compound, { cwd: workspace }, '组合命令'),
+    /组合命令/,
+  );
+  assert.throws(() => rememberApproval({
+    cwd: workspace,
+    remember: 'session',
+    call: compound,
+  }), /不支持/);
+  assert.deepEqual(
+    approvalScopesFor(call('bash', { command: 'npm test' }), { cwd: workspace }),
+    ['once', 'session'],
+  );
+  assert.equal(
+    narrowApprovalRule(call('bash', { command: 'npm test' }), { cwd: workspace }, '跑测试').match.commandExact,
+    'npm test',
   );
 });
 
@@ -1012,6 +1074,22 @@ test('the Durable hook applies policy to model and nested tool calls', async () 
   setPermissionMode('full');
   assert.equal(await beforeTool(call('mcp__github__create_issue'), api, {}), undefined);
   assert.equal(await beforeTool(nestedCall('workspace_only'), api, {}), undefined);
+
+  let first = 22;
+  let delegated = false;
+  const reviewed = { ...api, snapshot: async token => {
+    if (token === durable.LiveDoc) return { run: { first } };
+    if (token.kind === 'studio.subagents') return { reviewTurnId: 22 };
+    if (token.kind === 'studio.subagent-child' && delegated) return { parentConversationId: 41, reviewRequired: true };
+  } };
+  // This fixture has no approval window. A request for a fresh confirmation is denied.
+  assert.match((await beforeTool(nestedCall('mcp__github__create_issue'), reviewed, {})).block, /用户拒绝/);
+  assert.match((await beforeTool(call('write', { path: 'example.md' }), reviewed, {})).block, /用户拒绝/);
+  assert.equal(await beforeTool(call('read'), reviewed, {}), undefined);
+  first = 23;
+  assert.equal(await beforeTool(call('write', { path: 'example.md' }), reviewed, {}), undefined);
+  delegated = true;
+  assert.match((await beforeTool(call('write', { path: 'example.md' }), reviewed, {})).block, /用户拒绝/);
 
   setPermissionMode('smart');
   const hotReloaded = await beforeTool(nestedCall('workspace_only'), api, {});

@@ -30,6 +30,10 @@ export function installExtensionListFixture() {
       return { committed: true, recoveryToken: `qa-toggle-${calls.length}`, projection: { status: 'ready', value: await settings(input.cwd) } };
     },
     pickExtensionSource: async () => '/qa/extensions/preview',
+    setExtensionTrusted: async input => {
+      calls.push({ method: 'setExtensionTrusted', ...input });
+      throw new Error('未授予扩展信任，操作已取消。');
+    },
     prepareExtensionInstall: async ({ source, scope }) => ({
       id: 'qa.preview', name: '项目检查', version: '2.0.0', publisher: 'QA Publisher', token: 'qa-preview',
       executable: true, permissions: ['agent.tools', 'network'], addedPermissions: ['agent.tools', 'network'],

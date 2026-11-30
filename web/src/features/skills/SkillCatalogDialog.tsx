@@ -1,9 +1,9 @@
-import { Accordion } from '../../shared/Accordion';
+import { Accordion } from '../../shared/ui/Accordion';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronRight, FileCode2, Folder, Globe2, Layers3, Search, X } from 'lucide-react';
 import type { SkillCatalogItem } from '../../types/global.d';
-import { DetailDialog } from '../../shared/DetailDialog';
-import { SettingsResourceCard, SettingsResourceCardIcon, SettingsResourceCardMain } from '../../shared/SettingsResourceCard';
+import { DetailDialog } from '../../shared/ui/DetailDialog';
+import { SettingsResourceCard, SettingsResourceCardIcon, SettingsResourceCardMain } from '../../shared/settings/SettingsResourceCard';
 import { invocationLabel, sourceStatusLabel, sourceTypeLabel, type SkillSourceCatalog } from './skill-catalog';
 
 const SKILL_PAGE_SIZE = 24;

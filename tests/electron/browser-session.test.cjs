@@ -24,7 +24,7 @@ test.after(() => {
   else delete Module._cache[electronPath];
 });
 
-const { isAllowedRequest } = require('../../electron/main/services/browser/session.cjs');
+const { isAllowedRequest } = require('../../electron/main/domains/browser/service/session.cjs');
 
 test('allows http(s) and about:blank, refuses odd schemes', () => {
   assert.equal(isAllowedRequest('https://example.com', 'mainFrame', 1), true);

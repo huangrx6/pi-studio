@@ -7,7 +7,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { configureTestModel, launchTestDesktop, selectTestSession } from './fixtures/isolated-desktop.mjs';
 
-const output = fileURLToPath(new URL('../../.qa/task-board/', import.meta.url));
+const output = fileURLToPath(new URL('../../.qa/task-board', import.meta.url));
 const scratch = await realpath(await mkdtemp(path.join(os.tmpdir(), 'studio-task-board-qa-')));
 const profile = path.join(scratch, 'profile');
 const workspaceA = path.join(scratch, 'workspace-a');
@@ -119,6 +119,86 @@ async function seedExamples() {
   await board().getByRole('button', { name: tasks[0].title, exact: true }).waitFor();
 }
 
+async function checkCompactToolbar() {
+  const frame = board();
+  const toolbar = frame.locator('.tb-header');
+  const filter = frame.locator('#tb-filter-toggle');
+  const panel = frame.getByRole('region', { name: '筛选条件' });
+  const iframe = tool.page.locator('.tool-content:visible iframe');
+  const initialWidth = await iframe.evaluate(el => el.style.maxWidth);
+  // Exercise a small plugin viewport inside the real desktop host.
+  await iframe.evaluate(el => { el.style.maxWidth = '320px'; });
+  try {
+    const layout = await toolbar.evaluate(el => {
+      const tabs = el.querySelector('.tb-view-switch').getBoundingClientRect();
+      const actions = el.querySelector('.tb-header-right').getBoundingClientRect();
+      return { width: innerWidth, oneRow: Math.abs(tabs.top - actions.top) <= 1,
+        fits: tabs.right <= actions.left && actions.right <= innerWidth };
+    });
+    assert.deepEqual(layout, { width: 320, oneRow: true, fits: true });
+    assert.equal(await panel.isVisible(), false);
+    await frame.locator('body').screenshot({ path: path.join(output, 'toolbar-320.png'), scale: 'css' });
+    await filter.click();
+    await frame.getByRole('button', { name: '任务类型', exact: true }).click();
+    await frame.getByRole('option', { name: 'Bug', exact: true }).click();
+    await frame.getByRole('button', { name: editorTitle, exact: true }).waitFor();
+    await frame.getByRole('button', { name: title, exact: true }).waitFor({ state: 'hidden' });
+    await frame.getByRole('button', { name: '关联项目', exact: true }).click();
+    await frame.getByRole('option', { name: '报表', exact: true }).click();
+    await frame.locator('#tb-board-date').click();
+    await frame.getByRole('button', { name: '今天', exact: true }).click();
+    await frame.getByRole('button', { name: '筛选（已选 3 项）' }).waitFor();
+    assert.equal(await panel.isVisible(), true);
+    assert.ok(await panel.evaluate(el => el.getBoundingClientRect().left >= 0 && el.getBoundingClientRect().right <= innerWidth));
+    await frame.locator('body').screenshot({ path: path.join(output, 'filters-320.png'), scale: 'css' });
+    await filter.press('Escape');
+    assert.equal(await panel.isVisible(), false);
+    await frame.locator('[data-view="archive"]').click();
+    await frame.getByRole('searchbox', { name: '搜索归档任务' }).fill('验收');
+    await filter.click();
+    await frame.locator('#tb-archive-from').click();
+    await frame.getByRole('button', { name: '今天', exact: true }).click();
+    await frame.locator('#tb-archive-to').click();
+    await frame.getByRole('button', { name: '今天', exact: true }).click();
+    await panel.getByRole('button', { name: '清除筛选' }).click();
+    assert.equal(await frame.getByRole('searchbox').inputValue(), '验收');
+    await frame.locator('[data-view="board"]').click();
+    assert.equal(await panel.isVisible(), false);
+    await filter.click();
+    await panel.getByRole('button', { name: '清除筛选' }).click();
+    await frame.getByRole('button', { name: title, exact: true }).waitFor();
+    await frame.getByRole('button', { name: 'AI 总结' }).click();
+    await frame.getByRole('menuitem').first().waitFor();
+    assert.equal(await panel.isVisible(), false);
+    await frame.getByRole('button', { name: 'AI 总结' }).press('Escape');
+    await checkNewTaskDialog(true);
+  } finally {
+    await iframe.evaluate((el, width) => { el.style.maxWidth = width; }, initialWidth);
+  }
+}
+
+async function checkNewTaskDialog(narrow) {
+  await board().getByRole('button', { name: '新增任务', exact: true }).click();
+  const dialog = board().getByRole('dialog', { name: '新增任务' });
+  await checkEditorLayout(dialog, !narrow);
+  const expected = await tool.page.evaluate(() => {
+    const style = getComputedStyle(document.documentElement);
+    return ['--text-subtitle', '--text-label', '--weight-regular', '--control-sm'].map(key => style.getPropertyValue(key).trim());
+  });
+  const title = dialog.getByRole('textbox', { name: '任务标题' });
+  assert.deepEqual(await title.evaluate(el => {
+    const field = getComputedStyle(el);
+    const heading = getComputedStyle(document.getElementById('tb-editor-heading'));
+    return [heading.fontSize, field.fontSize, field.fontWeight, field.height];
+  }), expected);
+  await board().locator('body').screenshot({ path: path.join(output, narrow ? 'new-task-320.png' : 'new-task-wide.png'), scale: 'css' });
+  if (narrow) {
+    await title.fill(editorTitle);
+    assert.ok(await title.evaluate(el => el.offsetHeight > parseFloat(getComputedStyle(el).minHeight) && el.scrollHeight === el.clientHeight));
+  }
+  await dialog.getByRole('button', { name: '关闭', exact: true }).click();
+}
+
 async function checkEditorLayout(dialog, wide) {
   await dialog.evaluate(async (element, wide) => {
     const content = element.querySelector('.tb-editor-content');
@@ -131,7 +211,7 @@ async function checkEditorLayout(dialog, wide) {
       const side = meta.getBoundingClientRect();
       const actions = footer.getBoundingClientRect();
       const positioned = wide
-        ? side.left >= left.right && Math.abs(side.top - left.top) < 1 && element.clientWidth > 850
+        ? side.left >= left.right && Math.abs(side.top - left.top) < 1 && element.getBoundingClientRect().width === 800
         : side.top >= left.bottom && Math.abs(side.left - left.left) < 1;
       if (positioned && body.scrollWidth === body.clientWidth && actions.bottom <= innerHeight) return;
       await new Promise(requestAnimationFrame);
@@ -192,7 +272,7 @@ async function checkTaskEditor() {
   await wheelDown(description);
   await description.evaluate(el => { el.scrollTop = 0; });
   const sidebarTop = (await sidebar.boundingBox()).y;
-  await wheelDown(body, dialog.locator('.tb-title-label'));
+  await wheelDown(body, dialog.locator('label[for="tb-ed-title"]'));
   assert.ok(Math.abs((await sidebar.boundingBox()).y - sidebarTop) <= 1, 'The properties and dates stay pinned');
   await dialog.screenshot({ path: path.join(shots, 'scrolled.png'), scale: 'css' });
   await body.evaluate(el => { el.scrollTop = 0; });
@@ -291,6 +371,7 @@ try {
     }), columns);
     await tool.page.screenshot({ path: path.join(output, 'board-' + width + '.png'), scale: 'css' });
   }
+  await checkCompactToolbar();
   const canvasShots = path.join(output, 'canvas');
   await mkdir(canvasShots, { recursive: true });
   await tool.page.getByRole('button', { name: '放大工具面板' }).click();
@@ -305,6 +386,7 @@ try {
   await checkPluginTheme(tool.page, board(), [
     ['body', '--surface-canvas'], ['.tb-column', '--surface-canvas'], ['.tb-card', '--surface-raised'],
   ], canvasShots);
+  await checkNewTaskDialog(false);
   await checkTaskEditor();
 
   await page.evaluate(async ({ id, day }) => {

@@ -139,6 +139,12 @@
 }
 [data-status-popover] .loading-state--panel { animation: none; }
 .studio-status-details .extension-view-frame { transition: none; }
-.studio-status-details > .extension-page { padding: var(--space-3); }
+.studio-status-details > .extension-view-panel { flex: 1 1 0; min-height: 0; }
+.studio-status-details-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.studio-status-details-body > .extension-page { padding: var(--space-3); }
 .studio-status-details .extension-page-body { padding: 0; }
-.studio-status-details > :last-child { min-height: 0; overflow-y: auto; }

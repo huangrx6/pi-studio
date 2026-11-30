@@ -2,11 +2,12 @@
 import assert from 'node:assert/strict';
 import os from 'node:os';
 import path from 'node:path';
-import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { launchTestDesktop, preferenceLayout } from './fixtures/isolated-desktop.mjs';
+import { modelCatalogsDirectory, quarantineDirectory } from '../../electron/main/core/studio-paths.cjs';
 
-const output = fileURLToPath(new URL('../../.qa/device-storage/', import.meta.url));
+const output = fileURLToPath(new URL('../../.qa/device-storage', import.meta.url));
 const temp = await realpath(await mkdtemp(path.join(os.tmpdir(), 'pi-studio-storage-')));
 const workspace = path.join(temp, 'workspace');
 const profile = path.join(temp, 'profile');
@@ -17,6 +18,17 @@ try {
   const desktop = await launchTestDesktop(workspace, profile, 1240, 850);
   app = desktop.app;
   const { page } = desktop;
+  await page.evaluate(() => window.piApi.waitForStartup());
+  const quarantineKinds = ['extensions', 'plugins', 'skills'];
+  for (const kind of quarantineKinds) {
+    const dir = quarantineDirectory(kind, profile);
+    await mkdir(dir, { recursive: true });
+    await writeFile(path.join(dir, 'storage-qa.bin'), kind);
+  }
+  const catalog = modelCatalogsDirectory(profile);
+  await mkdir(catalog, { recursive: true });
+  const cached = path.join(catalog, 'storage-qa.json');
+  await writeFile(cached, '{"models":[]}');
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   // Exercise the native action handoff without opening Finder/Explorer or replacing the user's clipboard.
@@ -63,6 +75,14 @@ try {
   await open('storage');
   await search.fill('');
   await attachmentSize.filter({ hasText: /^1 KB$/ }).waitFor();
+  await storage.getByRole('button', { name: '清理与优化' }).click();
+  await page.getByRole('button', { name: '开始整理', exact: true }).click();
+  await page.getByText(/^存储整理完成，已释放/).waitFor();
+  for (const kind of quarantineKinds) {
+    assert.equal(await readFile(path.join(quarantineDirectory(kind, profile), 'storage-qa.bin'), 'utf8'), kind);
+  }
+  await assert.rejects(readFile(cached), { code: 'ENOENT' });
+  console.log('Storage cleanup preserved all three quarantine files and removed the model catalog cache file.');
   const storageLayout = await preferenceLayout(storage, { section: '.preference-group-head h2',
     control: '.preference-group-actions button', description: '.preference-group-head p' });
   assert.deepEqual(storageLayout, generalLayout);

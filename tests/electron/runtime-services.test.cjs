@@ -11,9 +11,9 @@ const {
   pathWithin,
   processIsAlive,
   redactCommand,
-  selectRegisteredRoots,
+  selectRegisteredWorkspaceScope,
   terminateProcess,
-} = require('../../electron/main/services/runtime-services.cjs');
+} = require('../../electron/main/domains/runtime-services/service.cjs');
 
 test('lsof listener parsing handles localhost, wildcard and IPv6 listeners', () => {
   const listeners = parseLsofListeners([
@@ -85,10 +85,10 @@ test('descendant and path ownership avoid prefix false positives', () => {
 });
 
 test('service ownership roots must match a Studio-registered workspace', () => {
-  assert.deepEqual(selectRegisteredRoots(
+  assert.deepEqual(selectRegisteredWorkspaceScope(
     ['/workspace/project', '/workspace/project/child', '/workspace/unregistered'],
     ['/workspace/project', '/workspace/other'],
-  ), ['/workspace/project']);
+  ), { roots: ['/workspace/project'], registeredWorkspaceCount: 2 });
 });
 
 test('scanner distinguishes task-owned listeners and marks newly observed ports', async () => {
@@ -177,6 +177,107 @@ test('redactCommand removes common shell and API credentials', () => {
   );
   assert.doesNotMatch(command, /plain-token|hunter2|ghp_abcdefghijk|sk-livevalue123/);
   assert.match(command, /\[redacted]/);
+});
+
+test('scan includes late listeners, PIDs and registered workspaces', async () => {
+  const pids = Array.from({ length: 136 }, (_, i) => 1000 + i);
+  const roots = Array.from({ length: 19 }, (_, i) => '/work/project-' + i);
+  const lastRoot = roots.at(-1);
+  const batches = [];
+  const scanner = createRuntimeServiceScanner({
+    platform: 'darwin', processId: 10, userId: 501,
+    execute: async (command, args) => {
+      if (command === 'ps') return pids.map(pid => pid + ' 1 501 00:30 server').join('\n');
+      if (!args.includes('-d')) return pids.map(pid => `p${pid}\nn*:${pid}`).join('\n');
+      const batch = args[args.indexOf('-p') + 1].split(',').map(Number);
+      batches.push(batch);
+      const stdout = batch.map(pid => `p${pid}\nn${pid === pids.at(-1) ? lastRoot : '/tmp'}`).join('\n');
+      throw Object.assign(new Error('partial lsof result'), { code: 1, stdout });
+    },
+  });
+  const snapshot = await scanner.scan(selectRegisteredWorkspaceScope(roots, roots));
+  assert.equal(snapshot.summary.total, pids.length);
+  assert.equal(snapshot.summary.workspace, 1);
+  assert.equal(snapshot.services[0].pid, pids.at(-1));
+  assert.deepEqual(snapshot.coverage, {
+    totalWorkspaces: 19, scannedWorkspaces: 19, totalPids: 136, unreadablePidCwds: 0,
+  });
+  assert.deepEqual(batches.flat(), pids);
+  assert.ok(batches.every(batch => batch.length <= 80));
+});
+
+test('stop checks the entire subtree, reports child ports and forces surviving helpers only', async () => {
+  const processes = ['100 1 501 02:00 studio', '200 100 501 01:00 server',
+    '201 200 501 00:50 worker', '202 201 501 00:40 helper', '203 201 501 00:35 helper'];
+  const signals = [];
+  const alive = new Set([200, 201, 202, 203]);
+  const scanner = createRuntimeServiceScanner({
+    platform: 'darwin', processId: 100, userId: 501, now: () => 100_000,
+    execute: async (command, args) => {
+      if (command === 'lsof') return 'p200\nn*:6000\np201\nn*:6001\np300\nn*:7000';
+      if (args.includes('pid=,uid=,etime=,stat=')) {
+        return '202 501 00:40 S\n203 501 00:01 S'; // PID 203 was reused.
+      }
+      return processes.join('\n');
+    },
+    stopProcess: (pid, options) => terminateProcess(pid, {
+      ...options, wait: async () => {}, isAlive: target => alive.has(target),
+      killProcess: (target, signal) => {
+        signals.push([target, signal]);
+        if (target <= 201 || signal === 'SIGKILL') alive.delete(target);
+      },
+    }),
+  });
+  const target = { pid: 200, port: 6000, startedAt: 40_000 };
+  processes.push('204 202 0 00:01 other-user-child');
+  await assert.rejects(scanner.stop(target), /子进程 PID 204/);
+  assert.deepEqual(signals, []);
+  processes.pop();
+  const result = await scanner.stop(target);
+  assert.deepEqual(result.affectedPorts, [6000, 6001]);
+  assert.equal(result.forced, true);
+  assert.deepEqual(signals, [[203, 'SIGTERM'], [202, 'SIGTERM'], [201, 'SIGTERM'],
+    [200, 'SIGTERM'], [202, 'SIGKILL']]);
+});
+
+test('Windows termination passes the selected PID and tree flag to taskkill', async () => {
+  const calls = [];
+  await terminateProcess(321, { platform: 'win32', execute: async (...args) => calls.push(args) });
+  assert.deepEqual(calls, [['taskkill', ['/PID', '321', '/T', '/F']]]);
+});
+
+test('a slow listener scan does not change the process identity used for stop', async () => {
+  let now = 100_000;
+  const scanner = createRuntimeServiceScanner({
+    platform: 'darwin', processId: 100, userId: 501, now: () => now,
+    async execute(command, args) {
+      if (command === 'ps') return '200 1 501 00:30 server';
+      if (args.includes('-d')) return '';
+      await new Promise(resolve => setImmediate(resolve));
+      now += 3_000;
+      return 'p200\nn127.0.0.1:6000';
+    },
+  });
+  const { services } = await scanner.scan();
+  assert.equal(services[0].startedAt, 70_000);
+});
+
+test('stop waits for a signalled child that takes more than one poll to exit', async () => {
+  let childAlive = true;
+  let forced = false;
+  let pollsAfterKill = 0;
+  const result = await terminateProcess(200, {
+    platform: 'linux', descendantPids: [201],
+    killProcess(pid, signal) {
+      if (pid === 201 && signal === 'SIGKILL') forced = true;
+    },
+    isAlive: pid => pid === 201 && childAlive,
+    async wait() {
+      if (forced && ++pollsAfterKill === 3) childAlive = false;
+    },
+  });
+  assert.equal(result.forced, true);
+  assert.equal(childAlive, false);
 });
 
 test('local services can be stopped without granting control over system, other-user or Studio helper processes', async () => {

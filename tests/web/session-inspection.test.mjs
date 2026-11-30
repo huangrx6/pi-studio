@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { dragInspectionBounds, emptyInspection, inspectionActivityListener, inspectionSummary, noticeInspection, restoreInspection } from '../../web/src/shell/session-inspection.ts';
+import { dragInspectionBounds, emptyInspection, inspectionActivityListener, inspectionSummary, noticeInspection, restoreInspection } from '../../web/src/shell/session/session-inspection.ts';
 
 test('activity opens a compact card once per turn and respects subsequent user actions', () => {
   const first = noticeInspection(emptyInspection(), 'turn-1');

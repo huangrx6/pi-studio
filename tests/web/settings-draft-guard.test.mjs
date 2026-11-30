@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createSettingsDraftGuard } from '../../web/src/shared/settings-draft-guard.ts';
+import { createSettingsDraftGuard } from '../../web/src/shared/settings/settings-draft-guard.ts';
 
 test('guards only unsaved edits; saving one domain does not hide another dirty domain', async () => {
   const guard = createSettingsDraftGuard();

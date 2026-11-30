@@ -6,7 +6,7 @@ import vm from 'node:vm';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import ts from 'typescript';
-import { splitMessageText, splitComposerText } from '../../web/src/features/conversation/references.ts';
+import { splitMessageText, splitComposerText } from '../../web/src/features/conversation/composer/references.ts';
 
 const require = createRequire(import.meta.url);
 function compile(file, dependencies = {}) {
@@ -24,12 +24,12 @@ const theme = {
   urls: Object.fromEntries(Object.entries(manifest.iconDefinitions).map(([id, value]) => [id, value.iconPath])),
   lightIcons: { toml: 'toml_light' },
 };
-const resolver = compile('shared/file-icon.ts', { 'virtual:studio-file-icons': theme });
-const icons = compile('shared/FileKindIcon.tsx', { './file-icon': resolver, 'virtual:studio-file-icons': theme });
-const { ReferenceChip } = compile('features/conversation/ReferenceChip.tsx', {
-  './styles/reference-chip.css': {},
-  '../../shared/FileKindIcon': icons,
-  '../subagents/SubagentAvatar': { SubagentAvatar: ({ id }) => React.createElement('img', { alt: '', 'data-portrait': id }) },
+const resolver = compile('shared/files/file-icon.ts', { 'virtual:studio-file-icons': theme });
+const icons = compile('shared/files/FileKindIcon.tsx', { './file-icon': resolver, 'virtual:studio-file-icons': theme });
+const { ReferenceChip } = compile('features/conversation/composer/ReferenceChip.tsx', {
+  '../styles/reference-chip.css': {},
+  '../../../shared/files/FileKindIcon': icons,
+  '../../subagents/SubagentAvatar': { SubagentAvatar: ({ id }) => React.createElement('img', { alt: '', 'data-portrait': id }) },
 });
 const render = reference => renderToStaticMarkup(React.createElement(ReferenceChip, { reference }));
 

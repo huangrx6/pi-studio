@@ -18,10 +18,10 @@ test('temporary chat restores its own transcript, images and model context after
   ]);
   const models = createModels();
   models.setProvider(faux.provider);
-  const studioModels = require('../../electron/main/core/studio-models.cjs');
+  const studioModels = require('../../electron/main/domains/models/studio-models.cjs');
   t.mock.method(studioModels, 'getStudioModelsRuntime', async () => ({ models }));
   t.mock.method(studioModels, 'getStudioModelsRuntimeSync', () => ({ models }));
-  const modelService = require('../../electron/main/services/models.cjs');
+  const modelService = require('../../electron/main/domains/models/models.cjs');
   t.mock.method(modelService, 'modelInfo', async () => ({ modelRef: 'faux/probe', thinkingLevel: 'default' }));
   t.mock.method(modelService, 'modelInfoFor', () => ({ modelRef: 'faux/probe', thinkingLevel: 'default', effectiveThinkingLevel: 'off' }));
   t.mock.method(require('../../electron/main/runtime/durable-runtime.cjs'), 'getDurableRuntime',
@@ -32,10 +32,10 @@ test('temporary chat restores its own transcript, images and model context after
       async execute() { return { output: [{ type: 'text', text: 'ok' }] }; },
     }],
   };
-  t.mock.method(require('../../electron/main/services/studio-extensions.cjs'), 'temporarySafeExtensions',
+  t.mock.method(require('../../electron/main/domains/extensions/studio-extensions.cjs'), 'temporarySafeExtensions',
     () => [{ extension, toolNames: ['summary'] }]);
   const { getStudioDatabase, closeStudioDatabase } = require('../../electron/main/core/studio-db.cjs');
-  const chat = require('../../electron/main/services/temporary-chat.cjs');
+  const chat = require('../../electron/main/domains/temporary-chat/temporary-chat.cjs');
   t.after(async () => {
     await chat.shutdownTemporaryChats();
     closeStudioDatabase();

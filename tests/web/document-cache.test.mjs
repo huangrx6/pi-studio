@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createDocumentCache } from '../../web/src/shell/document-cache.ts';
+import { createDocumentCache } from '../../web/src/shell/layout/document-cache.ts';
 
 test('closing and reopening a preview invalidates old responses and releases cached payloads', () => {
   const cache = createDocumentCache(); const old = cache.begin('A');
@@ -59,7 +59,7 @@ test('replacement, close and clear release exact estimates; stale results cannot
 });
 
 test('payload estimate uses retained strings including media, not original file length', async () => {
-  const { estimatePreviewBytes, DOCUMENT_CACHE_MAX_BYTES } = await import('../../web/src/shell/document-cache.ts');
+  const { estimatePreviewBytes, DOCUMENT_CACHE_MAX_BYTES } = await import('../../web/src/shell/layout/document-cache.ts');
   const text = { path: 'a.txt', size: 10, text: '中文🙂' };
   assert.equal(estimatePreviewBytes({ ...text, size: 10_000_000_000 }), estimatePreviewBytes(text));
   assert.equal(estimatePreviewBytes({ text: '中文🙂' }) - estimatePreviewBytes({ text: '' }), 8);

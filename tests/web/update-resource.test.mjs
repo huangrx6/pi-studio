@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import test from 'node:test';
 import ts from 'typescript';
-import { errorText } from '../../web/src/shared/error-text.ts';
+import { errorText } from '../../web/src/shared/lib/error-text.ts';
 
 const module = { exports: {} };
 const source = fs.readFileSync(new URL('../../web/src/features/update/update-resource.ts', import.meta.url), 'utf8');

@@ -4,7 +4,7 @@ import { cp, mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile } from '
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import archive from '../../electron/main/core/extension-archive.cjs';
+import archive from '../../electron/main/domains/extensions/extension-archive.cjs';
 import officialRegistry from '../../assets/official-plugins/registry.json' with { type: 'json' };
 import { assertSettingsRowLinkHover, launchTestDesktop } from './fixtures/isolated-desktop.mjs';
 
@@ -12,8 +12,8 @@ const base = await realpath(await mkdtemp(path.join(os.tmpdir(), 'pi-studio-plug
 const profile = path.join(base, 'profile');
 const workspace = path.join(base, 'workspace');
 const sourceDirectory = path.join(base, 'catalog');
-const output = fileURLToPath(new URL('../../.qa/plugin-settings/', import.meta.url));
-const example = fileURLToPath(new URL('../../examples/plugins/toolkit-starter/', import.meta.url));
+const output = fileURLToPath(new URL('../../.qa/plugin-settings', import.meta.url));
+const example = fileURLToPath(new URL('../../examples/plugins/toolkit-starter', import.meta.url));
 const zip = path.join(base, 'toolkit-starter.pi-plugin.zip');
 const originalName = 'Toolkit Starter';
 const updateName = 'Toolkit Starter Local';
@@ -68,14 +68,13 @@ try {
       const bounds = grid.getBoundingClientRect();
       const cards = [...grid.children].map(element => {
         const card = element.getBoundingClientRect();
-        const heading = element.querySelector('.plugin-card-heading').getBoundingClientRect();
+        const heading = element.querySelector('h2').getBoundingClientRect();
         const footer = element.querySelector('.plugin-card-footer').getBoundingClientRect();
-        const badge = element.querySelector('.plugin-installed-status')?.getBoundingClientRect();
-        const name = element.querySelector('h2').getBoundingClientRect();
+        const preview = element.querySelector('.plugin-preview').getBoundingClientRect();
         return {
           left: card.left, width: card.width,
-          inside: heading.left > card.left && footer.right < card.right && footer.top > heading.bottom
-            && (!badge || name.right <= badge.left),
+          inside: heading.left > card.left && footer.right < card.right && footer.top >= heading.bottom
+            && preview.bottom <= heading.top,
           border: getComputedStyle(element).borderStyle,
         };
       });
@@ -167,7 +166,7 @@ try {
   assert.equal(await content.getByRole('tablist').count(), 1, 'resource tabs are the only tab strip');
   assert.equal(await content.getByRole('button', { name: '浏览市场' }).count(), 0);
   await checkResourceToolbar('插件', 3, 2);
-  await checkCards(2);
+  await checkCards(3);
   await checkCatalogSpacing();
   await shot(workspacePage, 'catalog-single-light');
   await theme('深色', 'dark');
@@ -182,22 +181,25 @@ try {
   await pickLocal('选择插件目录…', example);
   await review.getByRole('heading', { name: '附带资源', exact: true }).waitFor();
   await click(review, '确认安装');
-  const details = dialog('插件 ' + originalName);
+  const details = page.getByRole('region', { name: '插件 ' + originalName });
   await details.waitFor();
   assert.equal((await snapshot())[0].version, '0.1.0');
+  await details.getByRole('tab', { name: '能力' }).click();
   await click(details, '查看MCP 服务器');
   await content.getByRole('heading', { name: 'MCP 服务器', level: 1, exact: true }).waitFor();
   await content.getByRole('button', { name: '查看 MCP toolkit-demo 详情' }).waitFor();
   await tab('插件');
-  const enable = catalog.getByRole('switch', { name: `启用插件 ${originalName}`, exact: true });
-  await enable.click();
-  await catalog.getByRole('switch', { name: `启用插件 ${originalName}`, checked: false }).waitFor();
+  await detailButton(catalog, originalName).click();
+  await click(details, '更多插件操作');
+  await page.getByRole('menuitem', { name: '停用插件' }).click();
+  await click(details, '返回插件目录');
+  await card(originalName).getByText('已停用', { exact: true }).waitFor();
   assert.equal((await snapshot())[0].enabled, false);
-  await card(originalName).getByText('已安装', { exact: true }).waitFor();
-  await enable.click();
-  await catalog.getByRole('switch', { name: `启用插件 ${originalName}`, checked: true }).waitFor();
+  await click(card(originalName), '启用 ' + originalName);
+  await card(originalName).getByText('已启用', { exact: true }).waitFor();
+  assert.equal((await snapshot())[0].enabled, true);
   await theme('深色', 'dark');
-  await checkCards(2);
+  await checkCards(3);
   await shot(workspacePage, 'installed-dark');
 
   await checkResourceToolbar('MCP', 2);
@@ -260,7 +262,7 @@ try {
   await search.fill('mermaid');
   await detailButton(catalog, 'Excalidraw').waitFor();
   await search.fill('无此插件');
-  await catalog.getByText('没有匹配的插件。').waitFor();
+  await catalog.getByText('没有匹配的应用或插件。').waitFor();
   await search.clear();
   await click(toolbar, '管理插件源');
   await click(sources, '添加来源');
@@ -280,8 +282,7 @@ try {
   const expectedNames = [...officialRegistry.plugins.map(plugin => plugin.name), updateName, otherName];
   assert.deepEqual((await catalog.locator('.plugin-card-open').allTextContents()).sort(), expectedNames.sort());
   assert.equal(await detailButton(catalog, originalName).count(), 0, 'the installed copy and its listing share one card');
-  await card(updateName).getByText('已安装', { exact: true }).waitFor();
-  await card(updateName).getByRole('button', { name: '更换 ' + updateName + ' 的版本' }).waitFor();
+  await card(updateName).getByText('有其他版本', { exact: true }).waitFor();
   await shot(workspacePage, 'catalog-dark');
   await theme('浅色', 'light');
   await detailButton(catalog, updateName).waitFor();
@@ -302,7 +303,7 @@ try {
   await review.waitFor({ state: 'detached' });
   await choose(catalog, '按分类筛选', '全部分类');
   await detailButton(catalog, updateName).waitFor();
-  await checkCards(2);
+  await checkCards(3);
   const link = detailButton(catalog, otherName);
   const otherCard = card(otherName);
   await page.mouse.move(0, 0);
@@ -311,7 +312,7 @@ try {
   await page.mouse.move(body.x + body.width / 2, body.y + body.height / 2);
   assert.ok(await link.evaluate(node => node.matches(':hover')), 'clicking the card body targets its detail button');
   assert.notEqual(await otherCard.evaluate(node => getComputedStyle(node).borderColor), baseBorder);
-  await checkCards(2);
+  await checkCards(3);
   await link.press('Tab');
   await page.keyboard.press('Shift+Tab');
   assert.ok(await link.evaluate(node => node.matches(':focus-visible') && getComputedStyle(node, '::after').outlineStyle === 'solid'),
@@ -324,33 +325,37 @@ try {
     const [source, category] = [...node.querySelectorAll('.pi-select-trigger')].map(select => select.getBoundingClientRect());
     return search.bottom < source.top && source.top === category.top && Math.abs(source.width - category.width) < 1;
   }), 'filters share an evenly spaced row below search in narrow windows');
-  await checkCards(1);
+  await checkCards(2);
   await checkCatalogSpacing();
   await checkResourceToolbar('插件', 3, 1);
   await shot(workspacePage, 'catalog-narrow');
   await detailButton(catalog, updateName).click();
-  const listing = dialog('插件 ' + updateName);
-  await click(listing, '更换版本');
+  const listing = page.getByRole('region', { name: '插件 ' + updateName });
+  async function detailAction(label) {
+    await click(listing, '更多插件操作');
+    await page.getByRole('menuitem', { name: label, exact: true }).click();
+  }
+  await detailAction('更换版本');
   await review.waitFor();
   await page.keyboard.press('Escape');
   await review.waitFor({ state: 'detached' });
-  await listing.getByRole('button', { name: '更换版本', exact: true }).evaluate(element => new Promise((resolve, reject) => {
+  await listing.getByRole('button', { name: '更多插件操作', exact: true }).evaluate(element => new Promise((resolve, reject) => {
     requestAnimationFrame(() => {
       if (document.activeElement === element) resolve();
       else reject(new Error('Cancelling the review did not restore focus to the install action'));
     });
   }));
-  await click(listing, '更换版本');
+  await detailAction('更换版本');
   await review.getByText('v0.1.0', { exact: true }).waitFor();
   await review.getByText('v0.2.0', { exact: true }).waitFor();
   await shot(review, 'update-review-dark');
   await click(review, '安装此版本');
-  const updated = dialog('插件 ' + updateName);
+  const updated = listing;
   await review.waitFor({ state: 'detached' });
-  await updated.getByRole('button', { name: '重新安装' }).waitFor();
+  await updated.getByText(/v0\.2\.0/).first().waitFor();
   assert.equal((await snapshot())[0].version, '0.2.0');
   await cdp.send('Emulation.clearDeviceMetricsOverride');
-  await click(updated, '完成');
+  await click(updated, '返回插件目录');
   await page.reload();
   await settings();
   await click(nav, '插件');
@@ -361,14 +366,14 @@ try {
   await sourceSwitch.click();
   await sources.getByRole('switch', { name: `启用来源 ${sourceName}`, checked: false }).waitFor();
   await click(sources, '完成');
-  await card(updateName).getByText('本机', { exact: true }).waitFor();
-  await card(updateName).getByText('已安装', { exact: true }).waitFor();
+  await card(updateName).getByText('已启用', { exact: true }).waitFor();
   await click(toolbar, '管理插件源');
   await sourceSwitch.click();
   await click(sources, '完成');
-  await card(updateName).getByText(sourceName, { exact: true }).waitFor();
+  await detailButton(catalog, updateName).waitFor();
   await detailButton(catalog, updateName).click();
-  await click(updated, '卸载插件');
+  await listing.getByText(sourceName, { exact: true }).waitFor();
+  await detailAction('卸载插件');
   const confirm = page.getByRole('alertdialog', { name: `卸载插件「${updateName}」？` });
   await click(confirm, '卸载插件');
   await updated.waitFor({ state: 'detached' });

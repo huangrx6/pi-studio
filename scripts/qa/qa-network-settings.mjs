@@ -80,7 +80,7 @@ try {
   await configureTestModel(page, workspace, 'http://proxy-qa.invalid/v1');
   const completion = await app.evaluate(async (_electron, root) => {
     const require = process.getBuiltinModule('module').createRequire(`${root}/package.json`);
-    const runtime = await require(`${root}/electron/main/core/studio-models.cjs`).getStudioModelsRuntime();
+    const runtime = await require(`${root}/electron/main/domains/models/studio-models.cjs`).getStudioModelsRuntime();
     const model = runtime.models.getModel('desktop-qa', 'check');
     const result = await runtime.models.completeSimple(model, { messages: [{ role: 'user', content: 'Synthetic QA request', timestamp: Date.now() }] }, { maxRetries: 0, timeoutMs: 5000 });
     return { stopReason: result.stopReason, errorMessage: result.errorMessage, text: result.content.filter(part => part.type === 'text').map(part => part.text).join('') };
@@ -92,7 +92,7 @@ try {
 
   const streaming = await app.evaluate(async (_electron, root) => {
     const require = process.getBuiltinModule('module').createRequire(`${root}/package.json`);
-    const network = require(`${root}/electron/main/services/network.cjs`).networkService();
+    const network = require(`${root}/electron/main/domains/network/network.cjs`).networkService();
     const response = await fetch('http://proxy-qa.invalid/slow');
     const body = response.text();
     await network.save({ mode: 'direct', proxyUrl: '', bypassRules: '' });

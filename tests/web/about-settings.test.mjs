@@ -6,7 +6,7 @@ import vm from 'node:vm';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import ts from 'typescript';
-import { errorText } from '../../web/src/shared/error-text.ts';
+import { errorText } from '../../web/src/shared/lib/error-text.ts';
 
 const require = createRequire(import.meta.url);
 function compile(relative) {
@@ -16,9 +16,9 @@ function compile(relative) {
 }
 const compiled = compile('../../web/src/features/about/AboutSettings.tsx');
 const header = { exports: {}, require: id => id.endsWith('.css') ? {} : require(id) };
-vm.runInNewContext(compile('../../web/src/shared/SettingsPageHeader.tsx'), header);
+vm.runInNewContext(compile('../../web/src/shared/settings/SettingsPageHeader.tsx'), header);
 const groups = { exports: {}, require: id => id.endsWith('.css') ? {} : require(id) };
-vm.runInNewContext(compile('../../web/src/shared/PreferenceGroup.tsx'), groups);
+vm.runInNewContext(compile('../../web/src/shared/settings/PreferenceGroup.tsx'), groups);
 function component(react = React, api = {}, showToast = () => {}) {
   const context = { exports: {}, window: { piApi: api }, navigator: { clipboard: api.clipboard }, require(id) {
     if (id.endsWith('.css')) return {};
@@ -43,11 +43,11 @@ const paths = {
   skillsPath: '/synthetic/user-data/skills/complete-directory',
   extensionsPath: '/synthetic/user-data/extensions/complete-directory',
 };
-const render = overrides => renderToStaticMarkup(React.createElement(component(), { snapshot: { ...snapshot, ...overrides }, paths, runtime, onOpenUpdates() {} }));
-const nodes = value => !value || typeof value !== 'object' ? [] : [value, ...[value.props?.children, value.props?.actions].flat(Infinity).flatMap(nodes)];
+const render = overrides => renderToStaticMarkup(React.createElement(component(), { snapshot: { ...snapshot, ...overrides }, runtime, onOpenUpdates() {}, onOpenStorage() {} }));
+const nodes = value => !value || typeof value !== 'object' ? [] : [value, ...[value.props?.children, value.props?.actions, value.props?.control].flat(Infinity).flatMap(nodes)];
 const tick = async () => { await Promise.resolve(); await Promise.resolve(); };
 function harness(overrides = {}) {
-  let cursor = 0, tree, setup, cleanup, initialized = false, opens = 0;
+  let cursor = 0, tree, setup, cleanup, initialized = false, opens = 0, storageOpens = 0;
   const slots = [], requests = [], toasts = [];
   const Component = component({
     useRef(initial) { const index = cursor++; return slots[index] ??= { current: initial }; },
@@ -59,7 +59,7 @@ function harness(overrides = {}) {
   }, (...args) => toasts.push(args));
   function refresh() {
     cursor = 0;
-    tree = Component({ snapshot: { ...snapshot, ...overrides }, paths, runtime, onOpenUpdates() { opens++; } });
+    tree = Component({ snapshot: { ...snapshot, ...overrides }, runtime, onOpenUpdates() { opens++; }, onOpenStorage() { storageOpens++; } });
     if (!initialized) { initialized = true; cleanup = setup(); }
   }
   refresh();
@@ -69,7 +69,7 @@ function harness(overrides = {}) {
     alerts() { return nodes(tree).filter(node => node.props?.role === 'alert').map(node => node.props.children); },
     unmount() { cleanup(); },
     strictReplay() { cleanup(); cleanup = setup(); },
-    counts() { return { opens }; },
+    counts() { return { opens, storageOpens }; },
   };
 }
 
@@ -89,14 +89,13 @@ test('update entry names match state and open the update dialog without starting
   }
 });
 
-test('runtime versions, full build identity and storage paths are immediately readable', () => {
+test('runtime versions, full build identity and storage shortcut are immediately readable', () => {
   const html = render();
   assert.doesNotMatch(html, /<details/);
   assert.match(html, /<h2[^>]*>运行环境<\/h2>/);
   for (const value of [runtime.durable, runtime.electron, runtime.chromium, runtime.node, runtime.sqlite, 'macOS · arm64']) assert.ok(html.includes(value));
-  const diagnostics = html.split('<section ').find(section => section.includes('本地存储与诊断信息'));
-  assert.ok(diagnostics);
-  for (const text of [snapshot.currentBuildId, ...Object.values(paths)]) assert.ok(diagnostics.includes(text), text);
+  assert.ok(html.includes(snapshot.currentBuildId));
+  assert.match(html, /存储与日志/);
   assert.match(html, /v1\.2\.3/);
   const unknown = render({ currentVersion: '', currentBuildId: undefined });
   assert.match(unknown, /版本信息尚未加载/);
@@ -119,18 +118,10 @@ test('all documentation and author links use the existing external-open API with
   }
 });
 
-test('copying or revealing a storage location uses its complete path', async () => {
+test('storage & logs shortcut routes to device storage settings', () => {
   const h = harness();
-  h.button('复制会话附件与输出路径').props.onClick();
-  assert.equal(h.requests[0].path, paths.attachmentsPath);
-  h.requests[0].resolve(); await tick(); h.refresh();
-  assert.equal(h.button('复制会话附件与输出路径').props.children, '复制');
-  assert.deepEqual(h.toasts, [['已复制会话附件与输出路径']]);
-  h.button('在访达中显示 SQLite 数据库').props.onClick();
-  assert.equal(h.requests[1].payload.path, paths.databasePath);
-  h.requests[1].reject(new Error('无法显示路径')); await tick(); h.refresh();
-  assert.deepEqual(h.toasts.at(-1), ['无法显示路径', 'error']);
-  assert.deepEqual(h.alerts(), []);
+  h.button('存储与日志').props.onClick();
+  assert.equal(h.counts().storageOpens, 1);
 });
 
 test('external-open rejections use a toast owned by the latest request', async () => {

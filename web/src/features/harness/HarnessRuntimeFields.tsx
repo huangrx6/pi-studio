@@ -1,6 +1,6 @@
 import type { Dispatch, Ref, SetStateAction } from 'react';
-import { Accordion } from '../../shared/Accordion';
-import { Select } from '../../shared/Select';
+import { Accordion } from '../../shared/ui/Accordion';
+import { Select } from '../../shared/ui/Select';
 import type { RuntimePolicy } from '../../types/harness-types';
 
 const timeoutChoices = [0, 60_000, 120_000, 300_000, 600_000, 1_200_000, 1_800_000];

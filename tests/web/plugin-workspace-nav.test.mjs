@@ -6,7 +6,7 @@ import vm from 'node:vm';
 import ts from 'typescript';
 
 const require = createRequire(import.meta.url);
-const sourcePath = new URL('../../web/src/shell/app-shell-config.tsx', import.meta.url);
+const sourcePath = new URL('../../web/src/shell/layout/app-shell-config.tsx', import.meta.url);
 
 function loadConfig() {
   const source = fs.readFileSync(sourcePath, 'utf8');
@@ -25,7 +25,7 @@ function loadConfig() {
       if (id.endsWith('.png') || id.endsWith('.css')) return 'data:image/png;base64,';
       if (id === 'react/jsx-runtime' || id === 'react/jsx-dev-runtime') return require(id);
       if (id === 'react') return require('react');
-      if (id === 'lucide-react' || id === '../features/git/git-icons') {
+      if (id === 'lucide-react' || id === '../../features/git/git-icons') {
         return new Proxy({}, { get: () => () => null });
       }
       return require(id);
@@ -38,20 +38,28 @@ function loadConfig() {
 
 const mod = loadConfig();
 
-test('settingsPages group plugins, browser, and desktop-control under 插件与扩展 while keeping mcp/skills/extensions inside hub', () => {
+test('settingsPages organize capabilities cleanly and move plugins ecosystem to permanent sidebar hub', () => {
   const ids = mod.settingsPages.map((page) => page.id);
-  assert.ok(ids.includes('plugins'));
-  assert.ok(ids.includes('browser'));
-  assert.ok(ids.includes('desktop-control'));
-  assert.equal(mod.settingsPages.find((page) => page.id === 'plugins')?.group, '插件与扩展');
-  assert.equal(mod.settingsPages.find((page) => page.id === 'browser')?.group, '插件与扩展');
-  assert.equal(mod.settingsPages.find((page) => page.id === 'desktop-control')?.group, '插件与扩展');
+  // Plugins ecosystem is hosted in the permanent sidebar hub, not duplicated in settings.
+  assert.equal(ids.includes('plugins'), false);
   assert.equal(ids.includes('extensions'), false);
   assert.equal(ids.includes('mcp'), false);
   assert.equal(ids.includes('skills'), false);
+  assert.deepEqual(Array.from(mod.pluginMenu, (item) => item.id), ['plugins', 'mcp', 'skills', 'extensions']);
+
+  // Workbench capabilities are grouped together.
+  assert.equal(mod.settingsPages.find((page) => page.id === 'terminal')?.group, '工作台能力');
+  assert.equal(mod.settingsPages.find((page) => page.id === 'browser')?.group, '工作台能力');
+  assert.equal(mod.settingsPages.find((page) => page.id === 'desktop-control')?.group, '工作台能力');
+  assert.equal(mod.settingsPages.find((page) => page.id === 'git')?.group, '工作台能力');
+
+  // Agent & security settings place agents & subagents alongside tools, permissions, harness, secrets.
+  assert.equal(mod.settingsPages.find((page) => page.id === 'agents')?.group, '智能体与安全');
+  assert.equal(mod.settingsPages.find((page) => page.id === 'subagents')?.group, '智能体与安全');
+  assert.equal(mod.settingsPages.find((page) => page.id === 'secrets')?.group, '智能体与安全');
 });
 
-test('resolveSettingsDestination maps mcp/skills deep links into plugin hub and resets plugins entry to default tab', () => {
+test('resolveSettingsDestination maps plugin ecosystem deep links to plugin hub and subagents to top-level tab', () => {
   const mcp = mod.resolveSettingsDestination('mcp');
   assert.equal(mcp.tab, 'plugins');
   assert.equal(mcp.pluginSection, 'mcp');
@@ -64,6 +72,13 @@ test('resolveSettingsDestination maps mcp/skills deep links into plugin hub and 
   const plugins = mod.resolveSettingsDestination('plugins');
   assert.equal(plugins.tab, 'plugins');
   assert.equal(plugins.pluginSection, 'plugins');
+
+  const subagents = mod.resolveSettingsDestination('subagents');
+  assert.equal(subagents.tab, 'subagents');
+  const worktrees = mod.resolveSettingsDestination('subagent-worktrees');
+  assert.equal(worktrees.tab, 'subagents');
+  assert.equal(worktrees.anchor, 'subagent-worktrees');
+
   const general = mod.resolveSettingsDestination('general');
   assert.equal(general.tab, 'general');
   assert.equal(general.pluginSection, undefined);
@@ -77,12 +92,13 @@ test('isPluginWorkspaceTab covers hub destinations', () => {
   assert.equal(mod.isPluginWorkspaceTab('models'), false);
 });
 
-test('closing settings or leaving a page resets plugin tabs and transient model views', async () => {
-  const settingsSource = fs.readFileSync(new URL('../../web/src/shell/useAppSettings.ts', import.meta.url), 'utf8');
+test('plugin deep links route to sidebar hub while settings close resets transient views', async () => {
+  const settingsSource = fs.readFileSync(new URL('../../web/src/shell/hooks/useAppSettings.ts', import.meta.url), 'utf8');
   const tree = ts.createSourceFile('useAppSettings.ts', settingsSource, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
   const names = new Set([
     'resetTransientSettingsUi',
     'applySettingsDestination',
+    'refreshSettingsSnapshot',
     'selectSettingsTab',
     'selectPluginSection',
     'selectAgentSection',
@@ -103,7 +119,9 @@ test('closing settings or leaving a page resets plugin tabs and transient model 
 
   let skillClosed = 0;
   let mcpClosed = 0;
+  const hubOpens = [];
   const h = {
+    isPluginWorkspaceTab: mod.isPluginWorkspaceTab,
     resolveSettingsDestination: mod.resolveSettingsDestination,
     settingsOpen: false,
     settingsTab: 'general',
@@ -129,6 +147,7 @@ test('closing settings or leaving a page resets plugin tabs and transient model 
     workspaceRef: { current: '/A' },
     document: { activeElement: null },
     canLeaveSettings: async () => true,
+    onOpenPluginHub: (section) => { hubOpens.push(section); },
     closeSkillDetail: () => { skillClosed += 1; },
     closeMcpDetail: () => { mcpClosed += 1; },
     errorText: (error) => String(error),
@@ -153,48 +172,43 @@ test('closing settings or leaving a page resets plugin tabs and transient model 
   }
   vm.runInNewContext(code, h);
 
-  // Enter 插件 -> switch to MCP -> close -> re-enter 插件: must reset to 插件 tab.
-  await h.openSettings('plugins');
-  await h.selectPluginSection('mcp');
-  assert.equal(h.settingsTab, 'plugins');
+  // Opening settings normally lands on general.
+  await h.openSettings();
+  assert.equal(h.settingsOpen, true);
+  assert.equal(h.settingsTab, 'general');
+
+  // Deep link to MCP closes settings and routes directly to sidebar plugin hub on mcp tab.
+  await h.openSettings('mcp');
+  assert.equal(h.settingsOpen, false);
   assert.equal(h.pluginSection, 'mcp');
+  assert.deepEqual(hubOpens, ['mcp']);
 
-  // Clicking 插件 in settings sidebar while on MCP also returns to 插件 default tab.
-  await h.selectSettingsTab('plugins');
-  assert.equal(h.pluginSection, 'plugins');
+  // Deep link to extensions routes to plugin hub extensions section.
+  await h.openSettings('extensions');
+  assert.equal(h.settingsOpen, false);
+  assert.equal(h.pluginSection, 'extensions');
+  assert.deepEqual(hubOpens, ['mcp', 'extensions']);
 
-  // Switch to 扩展, then return home; reopening 设置 lands on 通用, reopening 插件 lands on 插件.
-  await h.selectPluginSection('extensions');
+  // Subagents opens its dedicated top-level settings tab.
+  await h.openSettings('subagents');
+  assert.equal(h.settingsOpen, true);
+  assert.equal(h.settingsTab, 'subagents');
+
+  // Agents switches between main and temporary and resets on close.
+  await h.selectSettingsTab('temporary-chat');
+  assert.equal(h.settingsTab, 'agents');
+  assert.equal(h.agentSection, 'temporary');
   h.extensionDetail = { id: 'demo' };
   await h.closeSettings();
   assert.equal(h.settingsOpen, false);
   assert.equal(h.settingsTab, 'general');
-  assert.equal(h.pluginSection, 'plugins');
+  assert.equal(h.agentSection, 'main');
   assert.equal(h.extensionDetail, null);
   assert.equal(skillClosed, 1);
   assert.equal(mcpClosed, 1);
 
-  await h.openSettings();
-  assert.equal(h.settingsTab, 'general');
-  assert.equal(h.pluginSection, 'plugins');
-
-  // Deep link to extensions still lands on 扩展 directly.
-  await h.openSettings('extensions');
-  assert.equal(h.settingsTab, 'plugins');
-  assert.equal(h.pluginSection, 'extensions');
-
-  // Agents hub deep links and section switching work and reset on close.
-  await h.openSettings('subagents');
-  assert.equal(h.settingsTab, 'agents');
-  assert.equal(h.agentSection, 'subagents');
-  await h.selectAgentSection('temporary');
-  assert.equal(h.agentSection, 'temporary');
-  await h.closeSettings();
-  assert.equal(h.agentSection, 'main');
-
   // Model page transient view/filter/expansion resets when leaving page or closing settings.
-  await h.selectSettingsTab('models');
-  assert.equal(h.pluginSection, 'plugins');
+  await h.openSettings('models');
   h.modelView = 'provider';
   h.modelQuery = 'gpt';
   h.expandedProvider = 'openai';

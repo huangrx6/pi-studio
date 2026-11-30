@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { Globe, Laptop, RefreshCw, SlidersHorizontal, Wifi } from 'lucide-react';
-import { PreferenceGroup } from '../../shared/PreferenceGroup';
-import { SettingsPageHeader } from '../../shared/SettingsPageHeader';
-import { LoadingState } from '../../shared/LoadingState';
-import { useDeferredEnter } from '../../shared/useDeferredEnter';
-import { useSettingsDraftGuard } from '../../shared/SettingsDraftGuard';
-import { useSettingsToast } from '../../shared/SettingsToast';
-import { errorText } from '../../shared/error-text';
+import { PreferenceGroup } from '../../shared/settings/PreferenceGroup';
+import { SettingsPageHeader } from '../../shared/settings/SettingsPageHeader';
+import { LoadingState } from '../../shared/ui/LoadingState';
+import { useDeferredEnter } from '../../shared/ui/useDeferredEnter';
+import { useSettingsDraftGuard } from '../../shared/settings/SettingsDraftGuard';
+import { useSettingsToast } from '../../shared/settings/SettingsToast';
+import { errorText } from '../../shared/lib/error-text';
 import type { NetworkSettings as Settings, NetworkRoute } from '../../types/network-types';
 import './styles/network-settings.css';
 

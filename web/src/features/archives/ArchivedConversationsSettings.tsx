@@ -1,14 +1,15 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Ellipsis, FolderClosed, ListFilter, Search, Trash2, X } from 'lucide-react';
-import { ActionMenu } from '../../shared/ActionMenu';
-import { Select } from '../../shared/Select';
-import { LoadingIndicator } from '../../shared/LoadingState';
+import { ActionMenu } from '../../shared/ui/ActionMenu';
+import { Select } from '../../shared/ui/Select';
+import { LoadingIndicator } from '../../shared/ui/LoadingState';
 import type { ConversationSummary } from '../../types/durable-types';
-import { SettingsPageHeader } from '../../shared/SettingsPageHeader';
-import { SettingsSpotlight } from '../../shared/SettingsSpotlight';
-import { useSettingsToast } from '../../shared/SettingsToast';
-import { errorText } from '../../shared/error-text';
-import { isComposingKey } from '../../shared/keyboard-navigation';
+import { SettingsPageHeader } from '../../shared/settings/SettingsPageHeader';
+import { SettingsEmptyState } from '../../shared/settings/SettingsEmptyState';
+import { ArchiveEmptyVisual } from '../../shared/settings/SettingsEmptyVisuals';
+import { useSettingsToast } from '../../shared/settings/SettingsToast';
+import { errorText } from '../../shared/lib/error-text';
+import { isComposingKey } from '../../shared/lib/keyboard-navigation';
 import { filterArchivedWorkspaces, workspaceLabel, type ArchivedWorkspace, type PinFilter } from './archive-filter';
 import './styles/archived-conversations.css';
 
@@ -139,7 +140,13 @@ export function ArchivedConversationsSettings({ workspaces, onRestore, onDelete,
         <span className="sr-only" role="status">{matched} 个归档会话</span>
       </div>}
       {total === 0
-        ? <SettingsSpotlight className="archive-spotlight settings-preference-card" compact art="archives" title="还没有归档会话" description="归档的会话会保留在这里，可随时恢复。" />
+        ? <SettingsEmptyState
+            className="archive-empty settings-preference-card"
+            heading="h2"
+            title="还没有归档会话"
+            description="归档的会话会保留在这里，可随时恢复。"
+            visual={<ArchiveEmptyVisual />}
+          />
         : groups.length === 0
         ? <div className="settings-preference-card archive-settings-empty">
             <p>没有匹配的归档会话</p>

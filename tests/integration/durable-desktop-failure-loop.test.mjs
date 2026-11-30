@@ -8,7 +8,7 @@ import { createModels, fauxProvider, fauxToolCall, fauxAssistantMessage } from '
 const require = createRequire(import.meta.url);
 
 test('desktop errors preserve completed steps, restrict the failing input to a report and restore tools on the next input', async t => {
-  const service = require('../../electron/main/services/desktop-control/index.cjs');
+  const service = require('../../electron/main/domains/desktop-control/service/index.cjs');
   const failedStep = { index: 2, type: 'type', code: 'desktop_keyboard_permission', error: '键盘输入权限受阻' };
   let submits = 0;
   const screenshotError = { code: 'desktop_screenshot_failed', message: '截图失败' };
@@ -36,7 +36,7 @@ test('desktop errors preserve completed steps, restrict the failing input to a r
     desktopRuns++;
     return { value: observation.value, detach() { observation.detach(); activeDesktopRuns--; } };
   };
-  const desktop = require('../../electron/main/capabilities/desktop-control/index.cjs').createDesktopControlTools(durable, observeRun);
+  const desktop = require('../../electron/main/domains/desktop-control/index.cjs').createDesktopControlTools(durable, observeRun);
   let shells = 0;
   const bash = durable.defineTool({
     name: 'bash', description: 'Fixture', parameters: { type: 'object', properties: {} },
@@ -130,7 +130,7 @@ test('desktop errors preserve completed steps, restrict the failing input to a r
 });
 
 test('a recoverable window error cannot replay a submission completed earlier in its batch', async () => {
-  const { createDesktopFailureHandling } = require('../../electron/main/capabilities/desktop-control/tool-failures.cjs');
+  const { createDesktopFailureHandling } = require('../../electron/main/domains/desktop-control/tool-failures.cjs');
   const { wrap } = createDesktopFailureHandling(durable);
   const stop = {};
   const api = {
@@ -152,7 +152,7 @@ test('a recoverable window error cannot replay a submission completed earlier in
 });
 
 test('a foreground interruption allows a background alternative and stops repeated physical attempts', async () => {
-  const { createDesktopFailureHandling } = require('../../electron/main/capabilities/desktop-control/tool-failures.cjs');
+  const { createDesktopFailureHandling } = require('../../electron/main/domains/desktop-control/tool-failures.cjs');
   const { wrap } = createDesktopFailureHandling(durable);
   const state = {};
   let input = 42;
@@ -172,7 +172,7 @@ test('a foreground interruption allows a background alternative and stops repeat
 });
 
 test('a background press with no confirming image keeps its successful dispatch and cannot be replayed', async () => {
-  const { createDesktopFailureHandling } = require('../../electron/main/capabilities/desktop-control/tool-failures.cjs');
+  const { createDesktopFailureHandling } = require('../../electron/main/domains/desktop-control/tool-failures.cjs');
   const { wrap } = createDesktopFailureHandling(durable);
   const state = {};
   const api = {

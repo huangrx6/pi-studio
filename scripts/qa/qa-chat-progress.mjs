@@ -7,7 +7,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { configureTestModel, launchTestDesktop, selectTestSession } from './fixtures/isolated-desktop.mjs';
 
-const root = fileURLToPath(new URL('../../', import.meta.url));
+const root = fileURLToPath(new URL('../..', import.meta.url));
 const out = path.join(root, '.qa', 'chat-progress');
 const temporary = await realpath(await mkdtemp(path.join(os.tmpdir(), 'pi-studio-chat-progress-')));
 const workspace = path.join(temporary, 'desktop-workbench');
@@ -127,7 +127,8 @@ try {
   await preview.getByRole('button', { name: '编辑文件', exact: true }).click();
   const draft = '/* 尚未保存的备注 */';
   await replaceSourceText(editor, draft);
-  await append(result('edit-css', 'edit', [text('已修改 composer.css。')]));
+  await append({ ...result('edit-css', 'edit', [text('已修改 composer.css。')]),
+    details: { diff: '-1 min-width: 280px;\n+1 min-width: 0;' } });
   const relatedFiles = Array.from({ length: 14 }, (_, index) => call('component-' + index, 'read', { path: 'components/input-' + index + '.tsx' }));
   await assistant(relatedFiles);
   await assertTabs(fileTab);
@@ -194,6 +195,30 @@ try {
   assert.equal(await visibleSourceText(preview), draft, 'completed runs and history inspection preserve the document draft');
   await preview.getByRole('button', { name: '取消编辑', exact: true }).click();
   await preview.getByText(/min-width/).first().waitFor();
+  await chatTab.click();
+  const groupSummary = turn.locator('.narrative-stream-summary').filter({ has: page.locator('.narrative-inline-diff') }).first();
+  const groupToggle = groupSummary.getByRole('button');
+  const aggregate = groupSummary.locator('.narrative-inline-diff');
+  const expandedBeforeClick = await groupToggle.getAttribute('aria-expanded');
+  assert.equal(await aggregate.evaluate(node => node.closest('button, [role="button"], [tabindex]') === null), true);
+  await aggregate.click();
+  assert.equal(await groupToggle.getAttribute('aria-expanded'), expandedBeforeClick);
+  await assertTabs(chatTab);
+  const editCounts = turn.locator('.narrative-step.is-edit .narrative-inline-diff').first();
+  if (!await editCounts.isVisible()) {
+    for (const group of await turn.locator('.narrative-group-trigger[aria-expanded="false"]').all()) await group.click();
+  }
+  await editCounts.click();
+  const changes = page.getByRole('region', { name: '轮次变更' });
+  const changedFile = changes.locator('.changes-file').filter({ hasText: sourceFile });
+  await changedFile.locator('.diff-tool-output').filter({ hasText: 'min-width: 0;' }).first().waitFor();
+  assert.equal(await changes.locator('.changes-round .diff-view-counts').textContent(), '+1−1');
+  await changes.getByRole('button', { name: '刷新变更' }).click();
+  await changedFile.getByRole('button', { name: '在新标签页打开 ' + sourceFile }).click();
+  await page.locator('.session-document .diff-tool-output').filter({ hasText: 'min-width: 0;' }).first().waitFor();
+  await tabs.getByRole('tab', { name: '回合变更', exact: true }).click();
+  await page.reload();
+  await changedFile.locator('.diff-tool-output').filter({ hasText: 'min-width: 0;' }).first().waitFor();
   assert.deepEqual(errors, []);
   console.log('Chat progress passed: live action, streamed findings, retries, history, errors, image preview and preserved document tabs and edits.');
 } catch (error) {

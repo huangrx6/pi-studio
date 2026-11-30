@@ -109,7 +109,7 @@ try {
   const adoption = await app.evaluate(({app},{owner,old,guest})=>{
     const require=process.getBuiltinModule('module').createRequire(app.getAppPath()+'/package.json');
     const db=require('./electron/main/core/studio-db.cjs').getStudioDatabase();
-    const registry=require('./electron/main/services/browser/tabs.cjs');
+    const registry=require('./electron/main/domains/browser/service/tabs.cjs');
     return {old:db.getSessionLayout(old,'tools'),tabs:db.getSessionLayout(owner,'tools')?.tabs.length,
       guest:registry.withBrowserOwner({key:owner},()=>registry.getBrowserTab(guest)?.webContentsId)};
   },{owner,old:'draft:'+a,guest:initialGroup.tabs.find(tab=>tab.kind==='browser').id});

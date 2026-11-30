@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { conversationActions, filterConversationActions } from '../../web/src/features/conversation/conversation-actions.ts';
+import { conversationActions, filterConversationActions } from '../../web/src/features/conversation/actions/conversation-actions.ts';
 
 const context = { sessionId: 'chat-a', workspace: '/project', running: false, loading: false, hasMessages: true, hasChildren: true, hasExtensions: true };
 

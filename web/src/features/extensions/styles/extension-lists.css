@@ -50,6 +50,25 @@
 .extension-library-tool:hover { background: var(--surface-hover); color: var(--text); }
 .extension-library-tool > svg { width: var(--icon-sm); height: var(--icon-sm); }
 
+.extension-limit-notice {
+  margin-bottom: var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--warning-border);
+  border-radius: var(--radius-control);
+  background: var(--warning-soft);
+  color: var(--text);
+  font-size: var(--text-label);
+}
+.extension-limit-notice strong { color: var(--warning); font-weight: var(--weight-semibold); }
+.extension-limit-notice ul {
+  margin: var(--space-1) 0 0;
+  padding-inline-start: var(--space-5);
+  max-height: 10em;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+.extension-limit-notice code { color: var(--muted); font: var(--text-caption)/var(--leading-normal) var(--mono); }
+
 .extension-library-items {
   display: grid;
   min-width: 0;

@@ -16,12 +16,12 @@ const {
 const {
   getStudioModelsRuntime,
   rebuildStudioModels,
-} = require('../../electron/main/core/studio-models.cjs');
+} = require('../../electron/main/domains/models/studio-models.cjs');
 const {
   availableModels,
   modelInfo,
   resolveProviderApiKey,
-} = require('../../electron/main/services/models.cjs');
+} = require('../../electron/main/domains/models/models.cjs');
 
 test.after(() => {
   closeStudioDatabase();

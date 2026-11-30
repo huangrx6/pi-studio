@@ -4,8 +4,8 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
-const { getGitWorkspaceStatus } = require('../../electron/main/services/git-workspace.cjs');
-const { listGitChanges } = require('../../electron/main/services/git-tools.cjs');
+const { getGitWorkspaceStatus } = require('../../electron/main/domains/git/git-workspace.cjs');
+const { listGitChanges } = require('../../electron/main/domains/git/git-tools.cjs');
 
 function git(cwd, args) {
   return execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();

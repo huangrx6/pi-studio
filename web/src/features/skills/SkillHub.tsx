@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  BookOpen,
   CheckCircle2,
   ChevronRight,
   Download,
@@ -14,24 +13,26 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { LoadingIndicator, LoadingState } from '../../shared/LoadingState';
+import { SettingsEmptyState } from '../../shared/settings/SettingsEmptyState';
+import { SkillSourceEmptyVisual } from '../../shared/settings/SettingsEmptyVisuals';
+import { LoadingIndicator, LoadingState } from '../../shared/ui/LoadingState';
 import type {
   SkillCatalogItem,
   SkillHubSnapshot,
   SkillInstallPreview,
   SkillSource,
 } from '../../types/global.d';
-import { useSettingsToast } from '../../shared/SettingsToast';
-import { errorText } from '../../shared/error-text';
-import { formatFileSize } from '../../shared/filesize';
+import { useSettingsToast } from '../../shared/settings/SettingsToast';
+import { errorText } from '../../shared/lib/error-text';
+import { formatFileSize } from '../../shared/files/filesize';
 import './styles/skill-library.css';
 import './styles/skill-hub.css';
 import { createSkillInstallSession, type SkillInstallState } from './skill-install-session';
-import { DetailDialog } from '../../shared/DetailDialog';
-import { InfoHint } from '../../shared/InfoHint';
-import { Select } from '../../shared/Select';
-import { SettingsDialog } from '../../shared/SettingsDialog';
-import { Accordion } from '../../shared/Accordion';
+import { DetailDialog } from '../../shared/ui/DetailDialog';
+import { InfoHint } from '../../shared/ui/InfoHint';
+import { Select } from '../../shared/ui/Select';
+import { SettingsDialog } from '../../shared/settings/SettingsDialog';
+import { Accordion } from '../../shared/ui/Accordion';
 import { SkillCatalogDialog } from './SkillCatalogDialog';
 import { invocationLabel, skillSourceCatalogs, sourceStatusLabel, sourceTypeLabel } from './skill-catalog';
 
@@ -153,14 +154,16 @@ function SkillHubScope({
           <RefreshCw />重新加载
         </button>
       </div>
-      : !snapshot?.sources.length ? <div className="plugin-hub-empty">
-        <span className="plugin-hub-empty-mark" aria-hidden="true"><BookOpen /></span>
-        <h3>还没有技能源</h3>
-        <p>添加 GitHub 仓库、本地目录或清单后，即可浏览并安装其中的技能。</p>
-        <div className="plugin-hub-empty-actions">
+      : !snapshot?.sources.length ? <SettingsEmptyState
+        className="skill-hub-empty-stage"
+        heading="h3"
+        title="还没有技能源"
+        description="添加 GitHub 仓库、本地目录或清单，浏览并安装技能。"
+        visual={<SkillSourceEmptyVisual />}
+        actions={
           <button type="button" className="settings-outline" onClick={() => setManagerOpen(true)}><Plus aria-hidden="true" />添加技能源</button>
-        </div>
-      </div>
+        }
+      />
       : <div className="skill-library-list skill-hub-overview" role="group" aria-label="技能源列表">
         {sourceRows.map(({ source, count }) => <button
           type="button"

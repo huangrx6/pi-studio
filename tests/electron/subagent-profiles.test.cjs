@@ -9,7 +9,7 @@ process.env.PI_STUDIO_USER_DATA = directory;
 process.env.PI_STUDIO_DB = path.join(directory, 'studio.sqlite');
 const { closeStudioDatabase } = require('../../electron/main/core/studio-db.cjs');
 const { listSubagentProfiles, removeSubagentProfile, resolveProfileMentions, roleHarness, saveSubagentProfile } =
-  require('../../electron/main/capabilities/subagents/index.cjs');
+  require('../../electron/main/domains/subagents/index.cjs');
 after(() => { closeStudioDatabase(); fs.rmSync(directory, { recursive: true, force: true }); });
 
 test('saved roles survive reopen, rename, concurrent editing and deletion without stale draft routing', () => {
@@ -65,7 +65,7 @@ test('the three portrait families each ship sixteen different selectable assets'
 });
 
 test('role overrides stay sparse across save, legacy edits and changes to workspace defaults', () => {
-  const { normalizeRoleOverrides, resolveRoleDefaults } = require('../../electron/main/core/subagent-config.cjs');
+  const { normalizeRoleOverrides, resolveRoleDefaults } = require('../../electron/main/domains/subagents/subagent-config.cjs');
   const draft = { name: '值继承检查', avatarId: 'indigo-bob', model: 'parent', description: '配置验证', instructions: '',
     mcpServers: null, skills: null, harnessId: '' };
   const shared = { allowedTools: ['read'], budgetTokens: 2000, defaultThinking: 'high', maxSpawns: 6 };
@@ -93,8 +93,8 @@ test('role overrides stay sparse across save, legacy edits and changes to worksp
 });
 
 test('role tools intersect every parent tool surface, including deferred MCP and shadowed file tools', () => {
-  const { childToolsFor, childExtensionsFor } = require('../../electron/main/capabilities/subagents/role-runtime.cjs');
-  const { resolveRoleDefaults } = require('../../electron/main/core/subagent-config.cjs');
+  const { childToolsFor, childExtensionsFor } = require('../../electron/main/domains/subagents/role-runtime.cjs');
+  const { resolveRoleDefaults } = require('../../electron/main/domains/subagents/subagent-config.cjs');
   const tool = name => ({ name });
   const docs = { name: 'mcp__docs__lookup', deferred: true };
   const other = { name: 'mcp__other__create', deferred: true };
@@ -123,10 +123,22 @@ test('role tools intersect every parent tool surface, including deferred MCP and
   const channel = { name: 'studio-subagent-channel' };
   assert.ok(!childExtensionsFor(parent, { runtimeOverrides: { allowedTools: 'read-only' } }, channel)
     .some(extension => extension.name.startsWith('studio-mcp')));
+  const withLongTask = {
+    ...parent,
+    extensions: [...extensions, { name: 'studio-long-task', tools: [tool('long_task')] }],
+    tools: [...parent.tools, tool('long_task')],
+  };
+  assert.ok(!childExtensionsFor(withLongTask, null, channel).some(extension => extension.name === 'studio-long-task'));
+  const supervisor = tool('contact_supervisor');
+  const fg = childToolsFor(withLongTask, resolveRoleDefaults({ supervisorEnabled: true }, {}), supervisor, null, { background: false });
+  assert.ok(!fg.enabledTools.some(item => item.name === 'long_task' || item.name === 'contact_supervisor'));
+  const bg = childToolsFor(withLongTask, resolveRoleDefaults({ supervisorEnabled: true }, {}), supervisor, null, { background: true });
+  assert.ok(!bg.enabledTools.some(item => item.name === 'long_task'));
+  assert.ok(bg.enabledTools.some(item => item.name === 'contact_supervisor'));
 });
 
 test('role budget and spawn overrides count that role in the invoking conversation', () => {
-  const { assertBudgetAvailable, assertSpawnAvailable } = require('../../electron/main/capabilities/subagents/role-runtime.cjs');
+  const { assertBudgetAvailable, assertSpawnAvailable } = require('../../electron/main/domains/subagents/role-runtime.cjs');
   const { getStudioDatabase } = require('../../electron/main/core/studio-db.cjs');
   const state = { agents: { a: { profileId: 'review', conversationId: 31 }, b: { profileId: 'write', conversationId: 32 } } };
   const db = getStudioDatabase();
@@ -134,11 +146,49 @@ test('role budget and spawn overrides count that role in the invoking conversati
   db.recordMetricRequest({ requestId: 'role-write', conversationId: '32', input: 200 });
   const defaults = { budgetTokens: 10, budgetAction: 'stop', maxSpawns: 2 };
   const profile = { id: 'review', name: '审阅', runtimeOverrides: defaults };
-  assert.equal(assertBudgetAvailable(1, defaults, state, profile).tokens, 5);
+  const parent = { budgetTokens: 300, budgetCostUsd: 0, budgetAction: 'stop' };
+  assert.equal(assertBudgetAvailable(1, defaults, state, profile, parent).tokens, 5);
   assert.doesNotThrow(() => assertSpawnAvailable(defaults, state, profile));
-  assert.throws(() => assertBudgetAvailable(1, defaults, state, null), /预算已用尽/);
+  assert.throws(() => assertSpawnAvailable(defaults, state, profile, { maxSpawns: 2 }), /最多创建 2 个子智能体/);
+  assert.doesNotThrow(() => assertSpawnAvailable(defaults, state, profile, { maxSpawns: 3 }));
+  assert.throws(() => assertBudgetAvailable(1, defaults, state, profile, { ...parent, budgetTokens: 100 }), /子智能体预算已用尽/);
+  const unlimited = { ...profile, runtimeOverrides: { budgetTokens: 0, budgetCostUsd: 0, budgetAction: 'warn' } };
+  assert.throws(() => assertBudgetAvailable(1, unlimited.runtimeOverrides, state, unlimited, defaults), /子智能体预算已用尽/);
   assert.throws(() => assertSpawnAvailable(defaults, state, null), /最多创建/);
   db.recordMetricRequest({ requestId: 'role-review-more', conversationId: '31', input: 6 });
-  assert.match(assertBudgetAvailable(1, { ...defaults, budgetAction: 'warn' }, state, profile).warning, /审阅/);
-  assert.throws(() => assertBudgetAvailable(1, defaults, state, profile), /审阅/);
+  assert.match(assertBudgetAvailable(1, { ...defaults, budgetAction: 'warn' }, state, profile, parent).warning, /审阅/);
+  assert.throws(() => assertBudgetAvailable(1, defaults, state, profile, parent), /审阅/);
+
+});
+
+test('the queue starts the oldest eligible role within the shared concurrency limit', async () => {
+  const { createReporter, emptyRegistry } = require('../../electron/main/domains/subagents/index.cjs');
+  const role = saveSubagentProfile({ name: '串行审阅', description: '逐项审阅变更', avatarId: 'indigo-bob', model: 'parent',
+    instructions: '', mcpServers: null, skills: null, harnessId: '', runtimeOverrides: { maxConcurrent: 1 } }).at(-1);
+  const state = emptyRegistry();
+  const durable = { defineDoc: doc => doc, defineTask: task => task };
+  let nextId = 10;
+  const tx = { doc: async () => state, createTask: async () => ++nextId };
+  const add = async (name, profileId) => {
+    const conversationId = ++nextId;
+    const requestKey = 'tool:' + name;
+    state.agents[name] = { name, conversationId, profileId };
+    await createReporter({ tx, durable, parentConversationId: 1, maximum: 2, name, requestKey,
+      conversationId, message: name, followUp: false, firstInput: true, now: nextId });
+    return state.reporters[requestKey];
+  };
+  try {
+    const firstReview = await add('first-review', role.id);
+    const nextReview = await add('next-review', role.id);
+    const other = await add('other');
+    const nextOther = await add('next-other');
+    assert.deepEqual([firstReview, nextReview, other, nextOther].map(record => record.status),
+      ['running', 'queued', 'running', 'queued']);
+    Object.assign(firstReview, { active: false, status: 'completed' });
+    const last = await add('last');
+    assert.deepEqual([nextReview, other, nextOther, last].map(record => record.status),
+      ['running', 'running', 'queued', 'queued']);
+  } finally {
+    removeSubagentProfile(role);
+  }
 });

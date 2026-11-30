@@ -7,11 +7,11 @@ import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { configureTestModel, launchTestDesktop, selectTestSession } from './fixtures/isolated-desktop.mjs';
 
-const output = fileURLToPath(new URL('../../.qa/subagent-roster/', import.meta.url));
+const output = fileURLToPath(new URL('../../.qa/subagent-roster', import.meta.url));
 const temp = await realpath(await mkdtemp(path.join(os.tmpdir(), 'studio-role-desktop-')));
 const workspace = path.join(temp, 'workspace'), profile = path.join(temp, 'profile');
 const alternateWorkspace = path.join(temp, '备用工作区');
-const pluginDirectory = fileURLToPath(new URL('../../examples/plugins/toolkit-starter/', import.meta.url));
+const pluginDirectory = fileURLToPath(new URL('../../examples/plugins/toolkit-starter', import.meta.url));
 const childMarker = '按文件与行号列出评审意见。';
 const report = { delegated: false, child: false, fileContext: false, skillBody: false, mcpMethod: false };
 let childToolNames;

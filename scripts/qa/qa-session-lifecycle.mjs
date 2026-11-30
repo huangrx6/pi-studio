@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { launchTestDesktop, configureTestModel, selectTestSession } from './fixtures/isolated-desktop.mjs';
 import { startChecklistModel } from './fixtures/checklist-model.mjs';
 
-const root = fileURLToPath(new URL('../../', import.meta.url));
+const root = fileURLToPath(new URL('../..', import.meta.url));
 const output = path.join(root, '.qa/session-lifecycle');
 const temporary = await realpath(await mkdtemp(path.join(os.tmpdir(), 'pi-checklist-qa-')));
 const workspace = path.join(temporary, 'workspace');

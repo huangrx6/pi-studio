@@ -28,19 +28,19 @@ function compile(path, stubs) {
 }
 
 const icons = new Proxy({}, { get: () => () => null });
-const shellLayout = compile('../../web/src/shell/ShellLayout.tsx', {
+const shellLayout = compile('../../web/src/shell/layout/ShellLayout.tsx', {
   './ToolPanelLauncher': { ToolPanelAnchor: () => null },
   'lucide-react': icons,
-  '../shared/HintButton': compile('../../web/src/shared/HintButton.tsx', {}),
+  '../../shared/ui/HintButton': compile('../../web/src/shared/ui/HintButton.tsx', {}),
   './app-shell-config': { BrandMark: () => null },
-  '../shared/surface-visibility': compile('../../web/src/shared/surface-visibility.ts', {}),
+  '../../shared/lib/surface-visibility': compile('../../web/src/shared/lib/surface-visibility.ts', {}),
 });
 function renderHeader({ isNewConversation = false, tabs } = {}) {
-  const { ConversationHeader } = compile('../../web/src/shell/ConversationHeader.tsx', {
+  const { ConversationHeader } = compile('../../web/src/shell/session/ConversationHeader.tsx', {
     react: React,
     'lucide-react': icons,
-    '../shared/LoadingState': { LoadingIndicator: () => null },
-    './ShellLayout': shellLayout,
+    '../../shared/ui/LoadingState': { LoadingIndicator: () => null },
+    '../layout/ShellLayout': shellLayout,
   });
   return renderToStaticMarkup(React.createElement(ConversationHeader, {
     sidebarCollapsed: false,

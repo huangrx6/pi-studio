@@ -4,7 +4,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-const webSource = fileURLToPath(new URL('../../web/src/', import.meta.url));
+const webSource = fileURLToPath(new URL('../../web/src', import.meta.url));
 
 async function typescriptSources(directory) {
   const entries = await readdir(directory, { withFileTypes: true });
@@ -23,7 +23,7 @@ function withoutComments(source) {
     .replace(/^\s*\/\/.*$/gm, '');
 }
 
-test('web UI uses shared Select and DatePicker components instead of native popups', async () => {
+test('web UI uses shared Select, DatePicker, and TimePicker components instead of native popups', async () => {
   const files = await typescriptSources(webSource);
   const violations = [];
   for (const file of files) {
@@ -31,6 +31,9 @@ test('web UI uses shared Select and DatePicker components instead of native popu
     if (/<select(?:\s|>)/.test(source)) violations.push(path.relative(webSource, file));
     if (/<input\b[^>]*\btype\s*=\s*["']date["']/i.test(source)) {
       violations.push(`${path.relative(webSource, file)} (native date input)`);
+    }
+    if (/<input\b[^>]*\btype\s*=\s*["']time["']/i.test(source)) {
+      violations.push(`${path.relative(webSource, file)} (native time input)`);
     }
   }
   assert.deepEqual(violations, []);

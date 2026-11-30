@@ -11,13 +11,13 @@ const {
   HELPER_EXECUTABLE_NAME,
   resolveHelperAppPath,
   createComputerUseHelperClient,
-} = require('../../electron/main/services/desktop-control/helper-client.cjs');
+} = require('../../electron/main/domains/desktop-control/service/helper-client.cjs');
 const {
   getDesktopPermissionStatus,
   assertDesktopPermissions,
   openDesktopPermissionSettings,
-} = require('../../electron/main/services/desktop-control/permissions.cjs');
-const { isBlockedApp } = require('../../electron/main/services/desktop-control/policy.cjs');
+} = require('../../electron/main/domains/desktop-control/service/permissions.cjs');
+const { isBlockedApp } = require('../../electron/main/domains/desktop-control/service/policy.cjs');
 
 test('resolveHelperAppPath prefers env override, then packaged Helpers, then dev dist', () => {
   const existing = new Set([

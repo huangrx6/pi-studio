@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { launchTestDesktop, configureTestModel } from './fixtures/isolated-desktop.mjs';
 import { startChecklistModel } from './fixtures/checklist-model.mjs';
 
-const output = fileURLToPath(new URL('../../.qa/screenshots/plans/', import.meta.url));
+const output = fileURLToPath(new URL('../../.qa/screenshots/plans', import.meta.url));
 await mkdir(output, { recursive: true });
 const profile = await mkdtemp(path.join(output, 'profile-'));
 const workspace = path.join(profile, '研发工作台');

@@ -8,7 +8,7 @@ import { promisify } from 'node:util';
 import { startChecklistModel } from './fixtures/checklist-model.mjs';
 import { configureTestModel, launchTestDesktop } from './fixtures/isolated-desktop.mjs';
 
-const output = fileURLToPath(new URL('../../.qa/keep-awake/', import.meta.url));
+const output = fileURLToPath(new URL('../../.qa/keep-awake', import.meta.url));
 await mkdir(output, { recursive: true });
 const profile = await mkdtemp(path.join(output, 'profile-'));
 const workspace = path.join(profile, 'workspace');
@@ -49,14 +49,14 @@ async function openWithSlowView(previousHeight) {
     let restore;
     const held = new Promise(resolve => { release = resolve; });
     if (holdData) {
-      const { extensionDataSource } = require('./electron/main/services/studio-extensions.cjs');
+      const { extensionDataSource } = require('./electron/main/domains/extensions/studio-extensions.cjs');
       const provider = extensionDataSource('builtin:studio-keep-awake/control');
       const read = provider.read;
       provider.read = async function(...args) { await held; return read.apply(this, args); };
       restore = () => { provider.read = read; };
     } else {
       const fs = require('node:fs').promises;
-      const entry = path.join(app.getAppPath(), 'electron/main/capabilities/keep-awake/ui/index.html');
+      const entry = path.join(app.getAppPath(), 'electron/main/domains/keep-awake/ui/index.html');
       const readFile = fs.readFile;
       fs.readFile = async function(file, ...options) {
         if (file === entry) await held;
@@ -110,7 +110,7 @@ async function checkLidSwitch(toggle) {
     const cp = process.getBuiltinModule('child_process');
     const path = process.getBuiltinModule('path');
     const require = process.getBuiltinModule('module').createRequire(path.join(app.getAppPath(), 'package.json'));
-    const capability = path.join(app.getAppPath(), 'electron/main/capabilities/keep-awake');
+    const capability = path.join(app.getAppPath(), 'electron/main/domains/keep-awake');
     const { authorization } = require(path.join(capability, 'mac-lid.cjs'));
     const original = cp.ChildProcess.prototype.spawn;
     const worker = `do shift(@ARGV) or die $@ || $!;

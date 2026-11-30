@@ -16,7 +16,7 @@ import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { chromium } from 'playwright-core';
 
-const output = new URL('../../.qa/screenshots/agent-context/', import.meta.url).pathname;
+const output = new URL('../../.qa/screenshots/agent-context', import.meta.url).pathname;
 await mkdir(output, { recursive: true });
 
 /** hiddenInset traffic lights occupy this rectangle of the window. */

@@ -173,6 +173,8 @@
   align-items: start; padding-block: var(--settings-row-padding); border-top: 1px solid var(--divider); overflow-wrap: anywhere;
 }
 .usage-model-row:last-child { padding-bottom: 0; }
+.usage-model-row.is-interactive { cursor: pointer; border-radius: var(--radius-control); margin-inline: -8px; padding-inline: 8px; transition: background-color 120ms ease; }
+.usage-model-row.is-interactive:hover { background: var(--surface-hover); }
 .usage-model-track { grid-column: 1 / -1; }
 .usage-model-track i { display: block; height: 100%; background: var(--data-model-fill); }
 
@@ -180,26 +182,22 @@
   display: grid;
   justify-items: center;
   gap: var(--space-2);
-  padding: var(--space-8) var(--space-4);
+  padding: var(--space-6) var(--space-4) var(--space-5);
+  border-top: 1px solid var(--divider);
   text-align: center;
 }
-.usage-empty-icon {
-  display: inline-grid;
+.usage-empty-visual {
+  display: grid;
   place-items: center;
-  width: var(--space-10);
-  height: var(--space-10);
-  margin-bottom: var(--space-1);
+  width: min(384px, 100%);
+  margin-bottom: var(--space-2);
+  padding: var(--space-2) var(--space-3);
   border: 1px solid var(--divider);
-  border-radius: var(--radius-card);
+  border-radius: var(--radius-control);
   background: var(--settings-page-bg);
-  color: var(--muted);
 }
-.usage-empty-icon svg {
-  width: var(--icon-lg);
-  height: var(--icon-lg);
-}
-.usage-empty-state strong { font: var(--font-label); color: var(--text); }
-.usage-empty-state > span { max-width: 34ch; font: var(--font-description); }
+.usage-empty-state strong { font: var(--font-subtitle); color: var(--text); }
+.usage-empty-state > span { font: var(--font-description); }
 .usage-empty-state > button { margin-top: var(--space-2); }
 .usage-empty-state, .usage-settings .usage-empty, .usage-read-error, .usage-collection-note, .usage-loading {
   margin: var(--space-3) 0 0;

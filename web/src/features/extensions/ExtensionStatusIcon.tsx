@@ -1,7 +1,7 @@
 import { createContext, useContext } from 'react';
 import { Activity, BarChart3, Cloud, Coffee, Cpu, Database, Gauge, Layers3, Plug, Terminal, Timer, Wallet, Zap, type LucideIcon } from 'lucide-react';
-import { statusAppearance, statusIconDataUrl, type AppearanceOverrides, type StatusAppearance, type StatusPanel } from '../../shared/extension-appearance';
-import { PackageIcon } from '../../shared/PackageIcon';
+import { statusAppearance, statusIconDataUrl, type AppearanceOverrides, type StatusAppearance, type StatusPanel } from '../../shared/lib/extension-appearance';
+import { PackageIcon } from '../../shared/ui/PackageIcon';
 
 const icons = {
   activity: Activity, gauge: Gauge, timer: Timer, terminal: Terminal, chart: BarChart3,

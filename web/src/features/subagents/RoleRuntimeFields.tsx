@@ -1,9 +1,9 @@
 import { useId, useState, type ReactNode } from 'react';
 import { RotateCcw } from 'lucide-react';
-import { Accordion } from '../../shared/Accordion';
-import { Select, type SelectOption } from '../../shared/Select';
-import { useSettingsToast } from '../../shared/SettingsToast';
-import { errorText } from '../../shared/error-text';
+import { Accordion } from '../../shared/ui/Accordion';
+import { Select, type SelectOption } from '../../shared/ui/Select';
+import { useSettingsToast } from '../../shared/settings/SettingsToast';
+import { errorText } from '../../shared/lib/error-text';
 import { concreteThinkingLevels } from '../../types/model-types';
 import type { SubagentConfig, SubagentRuntimeOverrides, SubagentThinking } from '../../types/subagent-types';
 import toolDescriptions from '../../../../assets/settings/builtin-tool-descriptions.zh-CN.json';
@@ -56,7 +56,8 @@ export function RoleToolAccess({ access, common, tools, onChange }: {
 }
 
 type ChoiceKey = 'maxThinking' | 'defaultMode' | 'backgroundEnabled' | 'supervisorEnabled' | 'worktreeIsolation' | 'budgetAction';
-type NumberKey = 'maxConcurrent' | 'maxSpawns' | 'waitTimeoutMs' | 'worktreeLimit' | 'budgetTokens' | 'budgetCostUsd';
+type NumberKey = 'maxConcurrent' | 'maxSpawns' | 'waitTimeoutMs' | 'taskTimeoutMs' | 'supervisorTimeoutMs'
+  | 'worktreeLimit' | 'budgetTokens' | 'budgetCostUsd';
 const thinking = { off: '关闭', minimal: '极少', low: '低', medium: '中', high: '高', xhigh: '极高', max: '最大' };
 const yesNo = { true: '允许', false: '关闭' };
 
@@ -137,11 +138,12 @@ export function RoleRuntimeFields({ defaults, overrides, onChange, harnessCustom
         {numeric('maxConcurrent', '最大后台并发', 1, 16, '个', !background)}
         {numeric('maxSpawns', '最多创建', 1, 100, '个')}
         {numeric('waitTimeoutMs', '默认等待时间', 1, 600, '秒', !background, 1000, '0.001')}
-        <p>自定义并发和创建上限按同一主会话内的这个角色计数。</p>
+        {numeric('taskTimeoutMs', '任务时限', 1, 86400, '秒', false, 1000)}
+        {numeric('supervisorTimeoutMs', '监督回复时限', 1, 86400, '秒', !background, 1000)}
       </>)}
       {group('工作树', <>
         {choice('worktreeIsolation', '工作树隔离', { off: '共享工作区', background: '仅后台隔离', always: '始终隔离' })}
-        {numeric('worktreeLimit', '工作树保留上限', 1, 50, '个', !isolated)}
+        {numeric('worktreeLimit', '工作树保留上限', 1, 32, '个', !isolated)}
         <div className="role-editor-row role-runtime-wide-field"><span>工作树位置</span><Select label="角色工作树位置" disabled={!isolated}
           value={overrides.worktreeParent === undefined ? inherit : overrides.worktreeParent ? 'path' : 'studio'}
           options={[{ value: inherit, label: '继承 · ' + (defaults.worktreeParent || 'Studio 数据目录') }, { value: 'studio', label: 'Studio 数据目录' },
@@ -155,10 +157,10 @@ export function RoleRuntimeFields({ defaults, overrides, onChange, harnessCustom
         <p>保留上限按整个 Git 仓库内的托管工作树计数。</p>
       </>)}
       {group('运行预算', <>
+        <p>角色额度与父会话总额度同时生效。填 0 关闭该角色的单项限制。</p>
         {numeric('budgetTokens', 'Token 预算', 0, 100000000, 'tokens')}
-        {numeric('budgetCostUsd', '参考成本预算', 0, 100000, 'USD', false, 1, 'any')}
-        {choice('budgetAction', '达到预算后', { warn: '提醒', stop: '停止新任务' })}
-        <p>自定义预算累计同一主会话内这个角色的用量。填 0 表示不限，留空跟随共用值。</p>
+        {numeric('budgetCostUsd', '费用预算（估算）', 0, 100000, 'USD', false, 1, 'any')}
+        {choice('budgetAction', '达到预算后', { warn: '提醒', stop: '停止新请求' })}
       </>)}
       {children && group('运行环境', children)}
     </div>

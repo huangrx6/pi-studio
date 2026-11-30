@@ -23,8 +23,8 @@ import {
   Unplug,
   X,
 } from 'lucide-react';
-import { useActionConfirmation } from '../../shared/ConfirmDialog';
-import { errorText } from '../../shared/error-text';
+import { useActionConfirmation } from '../../shared/ui/ConfirmDialog';
+import { errorText } from '../../shared/lib/error-text';
 import './styles/browser-panel.css';
 import { normalizeBrowserTarget } from './browser-target.ts';
 import {

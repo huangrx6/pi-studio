@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { escapeClipboardText, messageClipboardHtml } from '../../web/src/features/conversation/message-copy.ts';
+import { escapeClipboardText, messageClipboardHtml } from '../../web/src/features/conversation/transcript/message-copy.ts';
 
 const png = 'data:image/png;base64,aGVsbG8=';
 const webp = 'data:image/webp;base64,d29ybGQ=';

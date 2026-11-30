@@ -38,20 +38,20 @@
   font-weight: var(--weight-medium);
 }
 
-.settings-dialog .dialog-body :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="color"], [type="hidden"]), select, .pi-select-trigger) {
+.settings-dialog .dialog-body :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="color"], [type="hidden"]), select, .pi-select-trigger, .pi-time-trigger) {
   height: var(--control);
   border: 1px solid var(--border);
-  border-radius: var(--radius-control);
+  border-radius: var(--radius-field);
   background: var(--settings-page-bg);
   color: var(--text);
   font-size: var(--text-label);
   font-weight: var(--weight-regular);
   transition: border-color var(--transition-fast), background-color var(--transition-fast);
 }
-.settings-dialog .dialog-body :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="color"], [type="hidden"]), select, .pi-select-trigger):hover:not(:disabled) {
+.settings-dialog .dialog-body :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="color"], [type="hidden"]), select, .pi-select-trigger, .pi-time-trigger):hover:not(:disabled) {
   border-color: var(--border-hover);
 }
-.settings-dialog .dialog-body :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="color"], [type="hidden"]), select, .pi-select-trigger):focus-visible {
+.settings-dialog .dialog-body :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="color"], [type="hidden"]), select, .pi-select-trigger, .pi-time-trigger):focus-visible {
   border-color: var(--border-hover);
   background: var(--surface-raised);
   outline: none;
@@ -59,7 +59,7 @@
 
 .settings-dialog .dialog-body textarea:not(:where(.quota-sample-input)) {
   border: 1px solid var(--border);
-  border-radius: var(--radius-control);
+  border-radius: var(--radius-field);
   background: var(--settings-page-bg);
   color: var(--text);
   font-size: var(--text-label);
@@ -77,7 +77,7 @@
   height: auto;
   padding: 0 var(--space-3);
   border: 1px solid var(--border);
-  border-radius: var(--radius-control);
+  border-radius: var(--radius-button);
   background: transparent;
   color: var(--text-2);
   font-size: var(--text-label);

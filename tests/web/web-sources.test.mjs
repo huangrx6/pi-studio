@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { webAction, webSources } from '../../web/src/features/conversation/web-sources.ts';
+import { webAction, webSources } from '../../web/src/features/conversation/transcript/web-sources.ts';
 
 const call = (name, id = 'one', args = {}) => ({ type: 'toolCall', name, id, arguments: args });
 const result = (text = '', details) => ({ role: 'toolResult', content: [{ type: 'text', text }], details });

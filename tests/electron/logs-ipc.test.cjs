@@ -10,17 +10,17 @@ test.after(() => {
 });
 
 const { DEFAULT_LOGGING_SETTINGS } = require('../../electron/main/core/app-settings.cjs');
-const { allowExtensionSubframeNavigation } = require('../../electron/main/core/extension-view.cjs');
+const { allowExtensionSubframeNavigation } = require('../../electron/main/domains/extensions/extension-view.cjs');
 const {
   createRendererLogIntake,
   extractExtensionIdFromFrameUrl,
-} = require('../../electron/main/core/renderer-log-intake.cjs');
-const { createAppLogger } = require('../../electron/main/services/app-logger.cjs');
+} = require('../../electron/main/domains/logs/renderer-log-intake.cjs');
+const { createAppLogger } = require('../../electron/main/domains/logs/app-logger.cjs');
 const {
   createLogsIpcHandlers,
   normalizeQueryParams,
   registerLogsIpc,
-} = require('../../electron/main/ipc/logs.cjs');
+} = require('../../electron/main/domains/logs/ipc.cjs');
 
 function freshDir(label) {
   const dir = path.join(temporary, `${label}-${Math.random().toString(36).slice(2, 8)}`);

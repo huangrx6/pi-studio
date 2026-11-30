@@ -62,7 +62,8 @@ body { background: var(--bg); color: var(--text); }
 .attachment-card { background: var(--surface); border-color: var(--border); }
 .settings-error { border-color: var(--error-border); background: var(--error-soft); box-shadow: none; }
 .outline-line { background: var(--border-strong); }
-.outline-tick:hover .outline-line, .outline-tick.is-active .outline-line { background: var(--accent); }
+.outline-tick:hover .outline-line { background: var(--text-2); }
+.outline-tick.is-active .outline-line { background: var(--accent); }
 .outline-preview { border-color: var(--border); background: var(--surface-floating); }
 .outline-preview::after { border-color: var(--border); background: var(--surface-floating); }
 .outline-preview-role::before { background: var(--accent); }
@@ -220,6 +221,7 @@ body { background: var(--bg); color: var(--text); }
 .diff-syntax-number { color: var(--syntax-number); }
 .diff-syntax-comment { color: var(--syntax-comment); }
 .diff-empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; color: var(--faint); }
+.diff-tool-output { margin: 0; padding: var(--space-3); overflow: auto; font-family: var(--font-mono); }
 .diff-empty svg { width: var(--icon-lg); height: var(--icon-lg); }
 .diff-empty strong { color: var(--muted); font-size: var(--text-label); }
 .diff-empty span { font-size: var(--text-description); }
@@ -280,7 +282,34 @@ body { background: var(--bg); color: var(--text); }
 
 .compaction-banner { display: flex; align-items: center; gap: 7px; margin-bottom: 8px; padding: 7px 10px; border: 1px solid var(--accent-border); border-radius: var(--radius-control); background: var(--accent-soft); color: var(--accent-foreground); font-size: var(--text-description); }
 .compaction-banner svg { width: var(--icon-sm); height: var(--icon-sm); flex: none; }
-.assistant-interrupted { margin-top: 8px; padding: 6px 10px; border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--surface-soft); color: var(--faint); font-size: var(--text-caption); }
+.assistant-interrupted {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-height: 30px;
+  margin-top: 6px;
+  padding: 2px 0;
+  color: var(--text-3);
+  font-size: var(--chat-text-detail);
+  line-height: var(--leading-body);
+}
+.assistant-interrupted-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+.assistant-interrupted-icon {
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+  stroke-width: 1.75;
+  color: var(--text-3);
+  flex: none;
+}
+.assistant-interrupted-sep {
+  color: var(--faint);
+  user-select: none;
+}
 
 /* 整段历史一次性渲染：content-visibility 的占位高度会让远处的消息位置在滚动
    过程中不断修正，大纲跳转因此经常落不到目标上。 */
@@ -363,8 +392,9 @@ body { background: var(--bg); color: var(--text); }
 .changes-loading { padding: 9px 14px; }
 .changes-notice { padding: 9px 14px; color: var(--muted); font: var(--text-description)/var(--leading-body) var(--font); border-bottom: 1px solid var(--border); }
 .changes-notice .text-button { margin-left: 8px; }
-.action-menu { position: fixed; z-index: 2000; width: 224px; padding: 6px; }
-.action-menu > button { width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 10px; text-align: left; padding: 9px 10px; border: 0; border-radius: var(--radius-control); background: var(--transparent); color: var(--text); font: var(--text-label)/var(--leading-normal) var(--font); cursor: pointer; }
+.action-menu { position: fixed; z-index: 2000; width: 224px; max-width: calc(100vw - 16px); max-height: calc(100dvh - 16px); overflow-y: auto; overscroll-behavior: contain; padding: 6px; }
+.action-menu > button { width: 100%; display: flex; justify-content: flex-start; align-items: center; gap: 10px; text-align: left; padding: 9px 10px; border: 0; border-radius: var(--radius-control); background: var(--transparent); color: var(--text); font: var(--text-label)/var(--leading-normal) var(--font); cursor: pointer; }
+.action-menu > button > span { flex: 1 1 auto; min-width: 0; }
 .action-menu > button:hover, .action-menu > button:focus-visible { outline: none; background: var(--surface-hover); }
 .action-menu > button:disabled { color: var(--faint); cursor: default; background: var(--transparent); }
 .action-menu svg { width: var(--icon-sm); height: var(--icon-sm); flex: none; }

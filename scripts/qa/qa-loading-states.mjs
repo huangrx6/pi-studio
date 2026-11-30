@@ -2,11 +2,11 @@ import assert from 'node:assert/strict';
 import { mkdir, readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
-import metrics from '../../electron/main/capabilities/metrics/index.cjs';
+import metrics from '../../electron/main/domains/usage/index.cjs';
 import { installPerformanceFixture } from './fixtures/performance.mjs';
 import { serveProductionRenderer } from './fixtures/production-renderer-server.mjs';
 
-const root = new URL('../../', import.meta.url);
+const root = new URL('../..', import.meta.url);
 const output = new URL('.qa/pi-cursor-writing/', root);
 await mkdir(output, { recursive: true });
 const scripts = JSON.parse(await readFile(new URL('extensions/pi-project-scripts/pi-studio.extension.json', root), 'utf8'));

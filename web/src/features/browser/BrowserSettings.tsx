@@ -4,16 +4,18 @@ import {
   FolderOpen, History, Link2, Plus,
   TerminalSquare,
 } from 'lucide-react';
-import { SettingsPageHeader } from '../../shared/SettingsPageHeader';
-import { PreferenceGroup, PreferenceRow } from '../../shared/PreferenceGroup';
-import { useSettingsToast } from '../../shared/SettingsToast';
-import { LoadingState } from '../../shared/LoadingState';
-import { useDeferredEnter } from '../../shared/useDeferredEnter';
-import { Select } from '../../shared/Select';
-import { SettingsDialog } from '../../shared/SettingsDialog';
-import type { ModalDismiss } from '../../shared/useModalDialog';
-import { useActionConfirmation } from '../../shared/ConfirmDialog';
-import { errorText } from '../../shared/error-text';
+import { SettingsPageHeader } from '../../shared/settings/SettingsPageHeader';
+import { SettingsEmptyState } from '../../shared/settings/SettingsEmptyState';
+import { BrowserInlineBadge } from '../../shared/settings/SettingsEmptyVisuals';
+import { PreferenceGroup, PreferenceRow } from '../../shared/settings/PreferenceGroup';
+import { useSettingsToast } from '../../shared/settings/SettingsToast';
+import { LoadingState } from '../../shared/ui/LoadingState';
+import { useDeferredEnter } from '../../shared/ui/useDeferredEnter';
+import { Select } from '../../shared/ui/Select';
+import { SettingsDialog } from '../../shared/settings/SettingsDialog';
+import type { ModalDismiss } from '../../shared/ui/useModalDialog';
+import { useActionConfirmation } from '../../shared/ui/ConfirmDialog';
+import { errorText } from '../../shared/lib/error-text';
 import { BROWSER_CLEAR_DESCRIPTION, clearBrowserProfile, type BrowserLibraryView } from './browser-history';
 import { BrowserLibraryDialog } from './BrowserLibraryDialog';
 import './styles/browser-settings.css';
@@ -124,6 +126,7 @@ export function BrowserSettings({ onOpenBrowser }: { onOpenBrowser?: (url?: stri
   const [externalEndpointLabel, setExternalEndpointLabel] = useState('');
   const [passwords, setPasswords] = useState<PasswordRow[]>([]);
   const [passwordAvailable, setPasswordAvailable] = useState(true);
+  const [passwordLocked, setPasswordLocked] = useState(false);
   const [passwordDraft, setPasswordDraft] = useState(emptyPasswordDraft);
   const [passwordDialogOpen, setPasswordDialogOpen] = useState(false);
   const [passwordQuery, setPasswordQuery] = useState('');
@@ -149,7 +152,7 @@ export function BrowserSettings({ onOpenBrowser }: { onOpenBrowser?: (url?: stri
       const [settings, policyResult, passwordResult, contactResult, extensionResult] = await Promise.all([
         window.piApi.browserAdvancedSettings(),
         window.piApi.browserSitePolicies(),
-        window.piApi.browserPasswords().catch(() => ({ ok: false, passwords: [], available: false })),
+        window.piApi.browserPasswords().catch(() => ({ ok: false, passwords: [], available: false, locked: false })),
         window.piApi.browserContacts().catch(() => ({ ok: false, contacts: [] })),
         window.piApi.browserExtensions().catch(() => ({ ok: false, extensions: [], supported: false })),
       ]);
@@ -162,6 +165,7 @@ export function BrowserSettings({ onOpenBrowser }: { onOpenBrowser?: (url?: stri
       setPolicies(nextPolicies);
       setPasswords(Array.isArray(passwordResult?.passwords) ? passwordResult.passwords as PasswordRow[] : []);
       setPasswordAvailable(passwordResult?.available !== false);
+      setPasswordLocked(passwordResult?.locked === true);
       setContacts(Array.isArray(contactResult?.contacts) ? contactResult.contacts as ContactRow[] : []);
       setExtensions(Array.isArray(extensionResult?.extensions) ? extensionResult.extensions as ExtensionRow[] : []);
       setExtensionsSupported(extensionResult?.supported !== false);
@@ -762,11 +766,11 @@ export function BrowserSettings({ onOpenBrowser }: { onOpenBrowser?: (url?: stri
           </PreferenceGroup>
 
           <div className="settings-preference-card">
-            <PreferenceGroup grouped title="自动填充与密码" onCollapse={hideRevealedPassword} summary={passwordAvailable ? `${passwords.length} 项` : '不可用'}>
+            <PreferenceGroup grouped title="自动填充与密码" onCollapse={hideRevealedPassword} summary={passwordLocked ? '需解锁' : passwordAvailable ? `${passwords.length} 项` : '不可用'}>
               <div className="browser-settings-manage-block">
                 <div className="browser-settings-manage-head">
-                  <p>{passwordAvailable ? '本机安全存储' : '当前环境不支持安全存储'}</p>
-                  <button type="button" className="settings-outline" disabled={disabled || !passwordAvailable} onClick={() => void openPasswordDialog()}>
+                  <p>{passwordLocked ? '系统钥匙串拒绝了访问，已保存的密码暂不可见；添加或删除不会覆盖原有记录' : passwordAvailable ? '本机安全存储' : '当前环境不支持安全存储'}</p>
+                  <button type="button" className="settings-outline" disabled={disabled || !passwordAvailable || passwordLocked} onClick={() => void openPasswordDialog()}>
                     <Plus aria-hidden="true" />添加
                   </button>
                 </div>
@@ -787,7 +791,11 @@ export function BrowserSettings({ onOpenBrowser }: { onOpenBrowser?: (url?: stri
                   </div>
                 )}
                 {passwords.length === 0 ? (
-                  <p className="browser-settings-empty">还没有保存的密码。点击右上角「添加」。</p>
+                  <SettingsEmptyState
+                    variant="inline"
+                    visual={<BrowserInlineBadge kind="password" />}
+                    title={passwordLocked ? '已保存的密码已在系统钥匙串中锁定，解锁后重新打开设置即可查看' : '还没有保存的密码'}
+                  />
                 ) : filteredPasswords.length === 0 ? (
                   <p className="browser-settings-empty">没有匹配「{passwordQuery.trim()}」的密码</p>
                 ) : (
@@ -856,7 +864,11 @@ export function BrowserSettings({ onOpenBrowser }: { onOpenBrowser?: (url?: stri
                   </div>
                 )}
                 {contacts.length === 0 ? (
-                  <p className="browser-settings-empty">还没有联系信息。点击右上角「添加」。</p>
+                  <SettingsEmptyState
+                    variant="inline"
+                    visual={<BrowserInlineBadge kind="contact" />}
+                    title="还没有联系信息"
+                  />
                 ) : filteredContacts.length === 0 ? (
                   <p className="browser-settings-empty">没有匹配「{contactQuery.trim()}」的联系人</p>
                 ) : (
@@ -898,7 +910,11 @@ export function BrowserSettings({ onOpenBrowser }: { onOpenBrowser?: (url?: stri
                   </button>
                 </div>
                 {extensions.length === 0 ? (
-                  <p className="browser-settings-empty">还没有已安装的扩展</p>
+                  <SettingsEmptyState
+                    variant="inline"
+                    visual={<BrowserInlineBadge kind="extension" />}
+                    title="还没有已安装的扩展"
+                  />
                 ) : (
                   <ul className="browser-settings-manage-list">
                     {extensions.map((row) => (
@@ -982,7 +998,11 @@ export function BrowserSettings({ onOpenBrowser }: { onOpenBrowser?: (url?: stri
                   </button>
                 </form>
                 {policies.length === 0 ? (
-                  <p className="browser-settings-empty">此处仅显示设置了自定义权限的网站</p>
+                  <SettingsEmptyState
+                    variant="inline"
+                    visual={<BrowserInlineBadge kind="policy" />}
+                    title="此处仅显示设置了自定义权限的网站"
+                  />
                 ) : (
                   <table className="browser-settings-policy-table">
                     <thead>

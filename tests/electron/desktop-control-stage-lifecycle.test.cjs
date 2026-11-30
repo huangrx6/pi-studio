@@ -4,7 +4,7 @@ const { execFileSync } = require('node:child_process');
 const { readFileSync } = require('node:fs');
 const { tmpdir } = require('node:os');
 const path = require('node:path');
-const { createDesktopStageLifecycle } = require('../../electron/main/services/desktop-control/stage-lifecycle.cjs');
+const { createDesktopStageLifecycle } = require('../../electron/main/domains/desktop-control/service/stage-lifecycle.cjs');
 
 test('macOS stage verifies and reapplies a frame resized after a display move', { skip: process.platform !== 'darwin' }, () => {
   const restoration = readFileSync(path.join(__dirname, '../../scripts/build/computer-use-helper/WindowRestoration.swift'), 'utf8');

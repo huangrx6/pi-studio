@@ -10,7 +10,7 @@ process.env.PI_STUDIO_DB = path.join(temporary, 'studio.sqlite');
 
 const {
   resolveSubagentStatus,
-} = require('../../electron/main/capabilities/subagents/index.cjs');
+} = require('../../electron/main/domains/subagents/index.cjs');
 
 test.after(() => {
   fs.rmSync(temporary, { recursive: true, force: true });
@@ -63,7 +63,7 @@ test('a stale pending supervisor request cannot reopen a terminal child', () => 
 });
 
 test('the child list exposes only its own still-pending supervisor questions with their reply IDs', async t => {
-  const { listSubagentChildren } = require('../../electron/main/capabilities/subagents/index.cjs');
+  const { listSubagentChildren } = require('../../electron/main/domains/subagents/index.cjs');
   const durable = { defineDoc: doc => doc, defineTask: task => task, LiveDoc: {}, UsageDoc: {} };
   const registry = {
     agents: { first: { conversationId: 2, avatarId: 'panda-rose' }, second: { conversationId: 3 } },
@@ -97,8 +97,38 @@ test('the child list exposes only its own still-pending supervisor questions wit
   assert.deepEqual(second.supervisorRequests, [{ id: 'path', question: 'Which path?', createdAt: 3 }]);
 });
 
+test('inspection shows the waiting assignment while its Durable reporter is watching for a slot', async t => {
+  const { listSubagentChildren } = require('../../electron/main/domains/subagents/index.cjs');
+  const durable = { defineDoc: doc => doc, defineTask: task => task, LiveDoc: {}, UsageDoc: {} };
+  const registry = {
+    agents: { next: { name: 'next', mode: 'background', conversationId: 12, createdAt: 1, lastReporterTaskId: 13, lastStatus: 'queued' } },
+    reporters: { 'tool:9:4': { name: 'next', taskId: 13, active: true, status: 'queued' } },
+  };
+  const conversations = require('../../electron/main/runtime/conversations.cjs');
+  t.mock.method(conversations, 'getConversationHandle', async () => ({ id: 1 }));
+  t.mock.method(conversations, 'fullDisplayMessages', async () => []);
+  t.mock.method(require('../../electron/main/runtime/durable-runtime.cjs'), 'getDurableRuntime', async () => ({
+    durable,
+    harness: {
+      snapshot: async doc => doc.kind === 'studio.subagents' ? registry : {},
+      conversation: async id => ({ id, agent: async () => ({}) }),
+      getTask: async () => ({ input: { scheduled: true, message: '第五项审查' }, state: { status: 'running' } }),
+    },
+    storage: { scanConversations: async () => ({ items: [] }) },
+  }));
+  const [queued] = await listSubagentChildren('parent');
+  assert.equal(queued.status, 'queued');
+  assert.equal(queued.task, '第五项审查');
+  assert.equal(queued.hasTranscript, false);
+  assert.equal(queued.startedAt, undefined);
+  Object.assign(registry.reporters['tool:9:4'], { status: 'running', startedAt: 42 });
+  const [running] = await listSubagentChildren('parent');
+  assert.equal(running.status, 'running');
+  assert.equal(running.startedAt, 42);
+});
+
 test('existing registries replay the same migration and use all available portraits before repeating', () => {
-  const { createProtocol } = require('../../electron/main/capabilities/subagents/index.cjs');
+  const { createProtocol } = require('../../electron/main/domains/subagents/index.cjs');
   const { Subagents } = createProtocol({ defineDoc: doc => doc, defineTask: task => task });
   const agents = Object.fromEntries(Array.from({ length: 13 }, (_, i) => [`worker-${i}`, { conversationId: 6 * (i + 1) }]));
   const v1 = { agents, reporters: {}, supervisorRequests: {} };

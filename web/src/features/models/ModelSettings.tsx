@@ -1,36 +1,98 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, Check, ChevronDown, ChevronRight, Ellipsis, Pencil, Plus, RefreshCw, Search, Trash2, X } from 'lucide-react';
-import { ActionMenu, type MenuAction } from '../../shared/ActionMenu';
-import { LoadingIndicator, LoadingState } from '../../shared/LoadingState';
-import { SettingsPageHeader } from '../../shared/SettingsPageHeader';
-import { Select } from '../../shared/Select';
-import { ENABLED_MODELS_PAGE_SIZE, EnabledModelsDialog } from './EnabledModelsDialog';
-import { ModelCapabilities } from './ModelCapabilities';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import {
+  Check,
+  Coins,
+  Ellipsis,
+  Pencil,
+  Plus,
+  RefreshCw,
+  Search,
+  Trash2,
+  X,
+} from 'lucide-react';
+import { ActionMenu, type MenuAction } from '../../shared/ui/ActionMenu';
+import { LoadingIndicator, LoadingState } from '../../shared/ui/LoadingState';
+import { SettingsPageHeader } from '../../shared/settings/SettingsPageHeader';
+import { SettingsEmptyState } from '../../shared/settings/SettingsEmptyState';
+import { ModelEmptyVisual } from '../../shared/settings/SettingsEmptyVisuals';
+import { SettingsTabs } from '../../shared/settings/SettingsTabs';
+import { Select } from '../../shared/ui/Select';
+import { tokenLabel } from '../../shared/lib/token-units';
 import { ProviderIcon } from './ProviderIcon';
-import { ProviderQuotaDialog } from './ProviderQuotaView';
-import { thinkingLabels, type ThinkingLevel } from '../../types/model-types';
+import { ModelPricingPanel } from './ModelPricingPanel';
+import { ProviderInlineSettings } from './ProviderInlineSettings';
+import { formatCompactRateGlance, reasoningLevelPills } from './model-pricing-presentation';
+import { apiSpecShortLabel, isLocalProviderBaseUrl } from './provider-presets';
+import { thinkingLabels, type ModelOption, type ThinkingLevel } from '../../types/model-types';
+import type { UsageCurrency } from '../../types/usage-types';
 import { discoverySelection, MODEL_CATALOG_PAGE_SIZE, modelCatalogPage } from './model-settings-catalog.ts';
-import type { ModelProvider, ModelSettingsActions, ModelSettingsProps, ProviderCatalogState, ProviderDiscoveryState, ProviderModelInfo } from './model-settings-types';
+import type {
+  ModelProvider,
+  ModelSettingsActions,
+  ModelSettingsProps,
+  ProviderCatalogState,
+  ProviderDiscoveryState,
+  ProviderModelInfo,
+} from './model-settings-types';
 import './styles/model-settings.css';
 
 export type { ModelSettingsActions, ModelSettingsProps } from './model-settings-types';
 
 type CatalogFilter = 'all' | 'enabled';
+type ProviderSubTab = 'models' | 'connection' | 'quota';
+type RailSelection = 'enabled' | 'pricing' | string;
 
 function providerStatusMeta(provider: ModelProvider) {
   const enabled = provider.enabled !== false;
-  const needsAuth = provider.authConfigured === false;
+  const isLocal = provider.billingMode === 'free' || isLocalProviderBaseUrl(provider.baseUrl);
+  const needsAuth = provider.authConfigured === false && !isLocal;
   const label = !enabled
     ? '已停用'
     : needsAuth
       ? '未配置凭据'
-      : provider.mode === 'oauth'
-        ? 'OAuth'
-        : provider.mode === 'env'
-          ? (provider.envAvailable ? '环境变量' : '环境变量未设置')
-          : 'API Key';
+      : isLocal && provider.authConfigured === false
+        ? '本地就绪'
+        : provider.mode === 'oauth'
+          ? 'OAuth'
+          : provider.mode === 'env'
+            ? (provider.envAvailable ? '环境变量' : '环境变量未设置')
+            : 'API Key';
   const tone = !enabled ? 'off' : needsAuth || (provider.mode === 'env' && !provider.envAvailable) ? 'warn' : 'ready';
-  return { enabled, needsAuth, label, tone };
+  return { enabled, needsAuth, isLocal, label, tone };
+}
+
+function providerBillingShortBadge(provider: ModelProvider): string | null {
+  if (provider.billingMode === 'plan') return '套餐制';
+  if (provider.billingMode === 'free') return '免费 / 本地';
+  if (provider.pricingMultiplier && provider.pricingMultiplier !== 1) return `倍率 ×${provider.pricingMultiplier}`;
+  if (provider.pricingCurrency === 'CNY') return 'CNY';
+  return null;
+}
+
+function ModelCapabilityPills({ item }: {
+  item: Pick<ModelOption, 'contextWindow' | 'maxTokens' | 'supportsImages' | 'reasoning' | 'thinkingLevels'>;
+}) {
+  const levels = item.reasoning ? reasoningLevelPills(item.thinkingLevels) : [];
+  const hasSpecs = Boolean(item.contextWindow || item.maxTokens || item.supportsImages || levels.length);
+  if (!hasSpecs) return null;
+  return (
+    <div className="model-capability-pills">
+      {levels.map((level) => (
+        <span key={level} className="model-level-pill">{level}</span>
+      ))}
+      {item.contextWindow && (
+        <span className="model-spec-pill" title={`${item.contextWindow.toLocaleString()} tokens 上下文`}>
+          {tokenLabel(item.contextWindow)} 上下文
+        </span>
+      )}
+      {item.maxTokens && (
+        <span className="model-spec-pill" title={`${item.maxTokens.toLocaleString()} tokens 最大输出`}>
+          {tokenLabel(item.maxTokens)} 输出
+        </span>
+      )}
+      {item.supportsImages && <span className="model-spec-pill">图片</span>}
+    </div>
+  );
 }
 
 function ProviderDiscovery({ provider, catalog, discovery, busy, recoveryPending, actions }: {
@@ -42,7 +104,10 @@ function ProviderDiscovery({ provider, catalog, discovery, busy, recoveryPending
   actions: ModelSettingsActions;
 }) {
   const selectionDisabled = busy || recoveryPending || Boolean(discovery.importing);
-  const selection = useMemo(() => discoverySelection(discovery.models || [], catalog, discovery.selected || []), [discovery.models, discovery.selected, catalog]);
+  const selection = useMemo(
+    () => discoverySelection(discovery.models || [], catalog, discovery.selected || []),
+    [discovery.models, discovery.selected, catalog],
+  );
   return <div className={`provider-discovery-panel ${discovery.error ? 'is-error' : ''}`}>
     <div className="provider-discovery-head">
       <div>{discovery.loading ? <LoadingState>正在读取模型列表…</LoadingState>
@@ -84,83 +149,174 @@ function ProviderDiscovery({ provider, catalog, discovery, busy, recoveryPending
   </div>;
 }
 
-function ProviderOverviewRow({
-  provider,
-  enabledCount,
+function EnabledModelsPanel({
+  enabledModels,
+  modelById,
+  providersById,
+  defaultModelRef,
+  view,
   busy,
-  recoveryPending,
-  quotaAvailable,
+  defaultModelBusy,
   actions,
-  onQuota,
+  onSelectProvider,
+  onOpenPricing,
 }: {
-  provider: ModelProvider;
-  enabledCount: number;
+  enabledModels: string[];
+  modelById: Map<string, ModelOption>;
+  providersById: Map<string, ModelProvider>;
+  defaultModelRef: string;
+  view: 'all' | 'provider';
   busy: boolean;
-  recoveryPending: boolean;
-  quotaAvailable: boolean;
+  defaultModelBusy: boolean;
   actions: ModelSettingsActions;
-  onQuota: () => void;
+  onSelectProvider: (providerId: string) => void;
+  onOpenPricing: (modelRef?: string) => void;
 }) {
-  const [menu, setMenu] = useState<{ anchor: HTMLButtonElement; x: number; y: number } | null>(null);
-  const { enabled, needsAuth, label: status, tone } = providerStatusMeta(provider);
-  const editLabel = needsAuth ? '配置连接' : '编辑连接';
+  const [query, setQuery] = useState('');
+  const needle = query.trim().toLocaleLowerCase();
 
-  const overflowItems: MenuAction[] = [
-    { label: editLabel, disabled: busy, run: () => actions.onEditProvider(provider.id) },
-    { label: enabled ? '停用来源' : '启用来源', disabled: busy || recoveryPending, run: () => actions.onToggleProvider(provider, !enabled) },
-  ];
-  if (quotaAvailable && provider.quotaEnabled) {
-    overflowItems.push({ label: '查看额度', disabled: !enabled, run: onQuota });
-  }
-  overflowItems.push({
-    label: '删除来源',
-    destructive: true,
-    disabled: busy || recoveryPending,
-    run: () => actions.onDeleteProvider(provider),
-  });
+  const matches = useMemo(() => {
+    const list = enabledModels.map((id) => {
+      const model = modelById.get(id);
+      const providerId = model?.provider || id.split('/')[0] || '';
+      const provider = providersById.get(providerId);
+      return {
+        id,
+        model,
+        name: model?.name || id,
+        providerId,
+        providerName: provider?.name || model?.providerName || providerId,
+        providerIcon: provider?.icon,
+      };
+    }).filter((item) => !needle || `${item.name} ${item.id} ${item.providerName}`.toLocaleLowerCase().includes(needle));
+    return list.sort((a, b) => (
+      view === 'provider'
+        ? a.providerName.localeCompare(b.providerName) || a.providerId.localeCompare(b.providerId)
+        : 0
+    ) || Number(b.id === defaultModelRef) - Number(a.id === defaultModelRef) || a.name.localeCompare(b.name));
+  }, [enabledModels, modelById, providersById, needle, view, defaultModelRef]);
 
-  function openMenu(anchor: HTMLButtonElement) {
-    const bounds = anchor.getBoundingClientRect();
-    setMenu({ anchor, x: bounds.right, y: bounds.bottom + 4 });
-  }
+  return (
+    <section className="settings-preference-card model-stage" aria-label="全部已启用模型">
+      <header className="model-stage-head">
+        <div className="model-stage-identity">
+          <div className="model-stage-copy">
+            <div className="model-stage-title-row">
+              <h2>已启用模型</h2>
+              <span className="model-count">{enabledModels.length}</span>
+            </div>
+            <p className="model-stage-sub">跨所有模型来源的当前可用对话模型；可一键切换默认模型或停用。</p>
+          </div>
+        </div>
+        <div className="model-stage-head-actions">
+          <button type="button" className="settings-outline" onClick={() => onOpenPricing()}>
+            <Coins aria-hidden="true" />查看价格总览
+          </button>
+        </div>
+      </header>
 
-  return <li className={`model-provider-row${!enabled ? ' is-disabled' : ''}`} data-provider-id={provider.id}>
-    <button
-      type="button"
-      className="model-provider-row-open"
-      aria-label={`管理 ${provider.name} 的模型`}
-      onClick={() => actions.onManageProvider(provider.id)}
-    >
-      <span className="model-provider-avatar" aria-hidden="true">
-        <ProviderIcon provider={provider.id} name={provider.name} icon={provider.icon} size="var(--icon-lg)" />
-      </span>
-      <span className="model-provider-copy">
-        <span className="model-provider-title">
-          <strong>{provider.name}</strong>
-          <span className="model-source-status" data-tone={tone}>{status}</span>
-        </span>
-        <span className="model-provider-sub">
-          <span>{enabledCount > 0 ? `已启用 ${enabledCount} / ${provider.models} 个模型` : `${provider.models} 个模型`}</span>
-          {Boolean(provider.mediaModelCount) && <span>· {provider.mediaModelCount} 媒体</span>}
-        </span>
-      </span>
-    </button>
-    <div className="model-provider-row-actions">
-      <button type="button" className="icon-button model-source-more" aria-label={`${provider.name} 的更多操作`}
-        title="更多操作" aria-haspopup="menu" aria-expanded={Boolean(menu)}
-        onKeyDown={event => { if (event.key === 'ArrowDown') { event.preventDefault(); openMenu(event.currentTarget); } }}
-        onClick={event => { if (menu) setMenu(null); else openMenu(event.currentTarget); }}>
-        <Ellipsis aria-hidden="true" />
-      </button>
-      <ChevronRight className="model-provider-chevron" aria-hidden="true" />
-    </div>
-    {menu && <ActionMenu {...menu} className="model-source-menu" align="end" items={overflowItems} onClose={() => setMenu(null)} />}
-  </li>;
+      <div className="model-stage-body">
+        <div className="model-stage-toolbar">
+          <label className="model-list-search model-stage-search">
+            <Search aria-hidden="true" />
+            <input
+              type="search"
+              aria-label="搜索已启用模型"
+              placeholder="搜索模型名称、ID 或来源…"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+            />
+          </label>
+          <div className="settings-segments model-stage-filter" role="group" aria-label="查看方式">
+            <button type="button" aria-pressed={view === 'all'} onClick={() => actions.onModelViewChange('all')}>全部</button>
+            <button type="button" aria-pressed={view === 'provider'} onClick={() => actions.onModelViewChange('provider')}>按来源分组</button>
+          </div>
+        </div>
+
+        <div className="model-stage-list" role="list" aria-label="已启用模型列表">
+          {matches.map((item, index) => {
+            const isDefault = item.id === defaultModelRef;
+            const showGroupHeader = view === 'provider' && matches[index - 1]?.providerId !== item.providerId;
+            return (
+              <div key={item.id}>
+                {showGroupHeader && (
+                  <div className="model-enabled-group-head">
+                    <button
+                      type="button"
+                      className="model-enabled-group-link"
+                      onClick={() => onSelectProvider(item.providerId)}
+                    >
+                      <ProviderIcon provider={item.providerId} name={item.providerName} icon={item.providerIcon} size={16} />
+                      <span>{item.providerName}</span>
+                    </button>
+                  </div>
+                )}
+                <div className="model-stage-row is-enabled" data-enabled-model-id={item.id} role="listitem">
+                  <div className="model-stage-row-copy">
+                    <div className="model-stage-row-title">
+                      {view === 'all' && (
+                        <ProviderIcon provider={item.providerId} name={item.providerName} icon={item.providerIcon} size={18} />
+                      )}
+                      <strong title={item.name}>{item.name}</strong>
+                      <code title={item.id}>{item.id}</code>
+                      {isDefault && <span className="model-default-badge"><Check aria-hidden="true" />默认</span>}
+                    </div>
+                    {item.model && <ModelCapabilityPills item={item.model} />}
+                  </div>
+                  <div className="model-stage-row-actions">
+                    <div className="model-row-inline-actions">
+                      <button
+                        type="button"
+                        className="settings-text-button"
+                        onClick={() => onOpenPricing(item.id)}
+                        title="查看或校准此模型单价"
+                      >
+                        单价
+                      </button>
+                      {!isDefault && (
+                        <button
+                          type="button"
+                          className="settings-text-button model-set-default-btn"
+                          disabled={busy || defaultModelBusy}
+                          aria-label={`设 ${item.name} 为默认模型`}
+                          onClick={() => actions.onSelectDefaultModel(item.id)}
+                        >
+                          设为默认
+                        </button>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked
+                      className="switch model-row-switch is-on"
+                      aria-label={`停用模型 ${item.name}`}
+                      disabled={busy}
+                      onClick={() => actions.onSetEnabled(enabledModels.filter((id) => id !== item.id))}
+                    >
+                      <span />
+                    </button>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        {matches.length === 0 && (
+          <p className="model-stage-empty">
+            {needle
+              ? '没有匹配的已启用模型。'
+              : '还没有启用的模型。在左侧选择一个模型来源即可获取并启用模型。'}
+          </p>
+        )}
+      </div>
+    </section>
+  );
 }
 
-function ProviderStage({
+function ProviderWorkbenchStage({
   provider,
-  providers,
   catalog,
   state,
   discovery,
@@ -171,13 +327,13 @@ function ProviderStage({
   busy,
   recoveryPending,
   quotaAvailable,
+  displayCurrency,
+  fxRate,
+  initialSubTab,
   actions,
-  onBack,
-  onSwitchProvider,
-  onQuota,
+  onOpenPricingForModel,
 }: {
   provider: ModelProvider;
-  providers: ModelProvider[];
   catalog?: ProviderModelInfo[];
   state?: ProviderCatalogState;
   discovery?: ProviderDiscoveryState;
@@ -188,11 +344,13 @@ function ProviderStage({
   busy: boolean;
   recoveryPending: boolean;
   quotaAvailable: boolean;
+  displayCurrency: UsageCurrency;
+  fxRate: number;
+  initialSubTab?: ProviderSubTab;
   actions: ModelSettingsActions;
-  onBack: () => void;
-  onSwitchProvider: (id: string) => void;
-  onQuota: () => void;
+  onOpenPricingForModel: (modelRef: string) => void;
 }) {
+  const [subTab, setSubTab] = useState<ProviderSubTab>(initialSubTab || 'models');
   const [filter, setFilter] = useState<CatalogFilter>('all');
   const [pagination, setPagination] = useState({ providerId: provider.id, query, filter, limit: MODEL_CATALOG_PAGE_SIZE });
   const [menu, setMenu] = useState<{ anchor: HTMLButtonElement; x: number; y: number } | null>(null);
@@ -202,7 +360,8 @@ function ProviderStage({
   useEffect(() => {
     setFilter('all');
     setMenu(null);
-  }, [provider.id]);
+    setSubTab(initialSubTab || 'models');
+  }, [provider.id, initialSubTab]);
 
   const enabledSet = useMemo(() => new Set(enabledModels), [enabledModels]);
   const enabledCountInCatalog = useMemo(
@@ -229,7 +388,24 @@ function ProviderStage({
   }, [page.items]);
 
   const { enabled, needsAuth, label: status, tone: statusTone } = providerStatusMeta(provider);
-  const editLabel = needsAuth ? '配置连接' : '编辑连接';
+  const billingBadge = providerBillingShortBadge(provider);
+  const protocolBadge = apiSpecShortLabel(provider.api);
+
+  const tabs = useMemo(() => {
+    const list: Array<{ value: ProviderSubTab; label: string }> = [
+      { value: 'models', label: `模型${catalog ? ` (${catalog.length})` : provider.models ? ` (${provider.models})` : ''}` },
+      { value: 'connection', label: needsAuth ? '连接与计费 · 待配密钥' : '连接与计费' },
+    ];
+    if (quotaAvailable) {
+      list.push({ value: 'quota', label: provider.quotaEnabled ? '额度 · 已开启' : '额度' });
+    }
+    return list;
+  }, [catalog, provider.models, provider.quotaEnabled, needsAuth, quotaAvailable]);
+
+  const mediaCandidates = useMemo(
+    () => (catalog || []).map((item) => ({ id: item.model, name: item.name })),
+    [catalog],
+  );
 
   const overflowItems: MenuAction[] = [
     {
@@ -237,44 +413,21 @@ function ProviderStage({
       disabled: busy || recoveryPending,
       run: () => actions.onToggleProvider(provider, !enabled),
     },
+    {
+      label: '删除来源',
+      destructive: true,
+      disabled: busy || recoveryPending,
+      run: () => actions.onDeleteProvider(provider),
+    },
   ];
-  if (quotaAvailable && provider.quotaEnabled) {
-    overflowItems.push({ label: '查看额度', disabled: !enabled, run: onQuota });
-  }
-  overflowItems.push({
-    label: '删除来源',
-    destructive: true,
-    disabled: busy || recoveryPending,
-    run: () => actions.onDeleteProvider(provider),
-  });
 
   function openMenu(anchor: HTMLButtonElement) {
     const bounds = anchor.getBoundingClientRect();
     setMenu({ anchor, x: bounds.right, y: bounds.bottom + 4 });
   }
 
-  return <section className="model-detail-view" aria-label={`管理来源 ${provider.name}`}>
-    <div className="model-detail-nav">
-      <button type="button" className="model-ghost-btn model-back-btn" onClick={onBack}>
-        <ArrowLeft aria-hidden="true" />模型来源
-      </button>
-      {providers.length > 1 && (
-        <div className="model-detail-switcher">
-          <Select
-            label="切换模型来源"
-            value={provider.id}
-            options={providers.map((item) => ({
-              value: item.id,
-              label: item.name,
-              description: item.enabled === false ? '已停用' : `${item.models} 个模型`,
-            }))}
-            onChange={onSwitchProvider}
-          />
-        </div>
-      )}
-    </div>
-
-    <div className="settings-preference-card model-stage">
+  return (
+    <section className="settings-preference-card model-stage" aria-label={`管理来源 ${provider.name}`}>
       <header className="model-stage-head">
         <div className="model-stage-identity">
           <span className="model-stage-avatar" aria-hidden="true">
@@ -284,35 +437,111 @@ function ProviderStage({
             <div className="model-stage-title-row">
               <h2>{provider.name}</h2>
               <span className="model-source-status" data-tone={statusTone}>{status}</span>
+              <span className="model-meta-pill">{protocolBadge}</span>
+              {billingBadge && <span className="model-meta-pill">{billingBadge}</span>}
               {Boolean(provider.mediaModelCount) && (
-                <span className="model-stage-media-note">· {provider.mediaModelCount} 媒体</span>
+                <span className="model-stage-media-note">{provider.mediaModelCount} 媒体</span>
               )}
             </div>
-            {provider.mode === 'env' && provider.envName && (
-              <code className="model-stage-env">{provider.envName}</code>
+            {provider.baseUrl && (
+              <code className="model-stage-env" title={provider.baseUrl}>{provider.baseUrl}</code>
             )}
           </div>
         </div>
 
         <div className="model-stage-head-actions">
-          <button type="button" className={needsAuth ? 'settings-save' : 'settings-outline'} disabled={busy}
-            onClick={() => actions.onEditProvider(provider.id)}>
-            <Pencil aria-hidden="true" />{editLabel}
-          </button>
-          <button type="button" className="icon-button model-source-more" aria-label={`${provider.name} 的更多操作`}
-            title="更多操作" aria-haspopup="menu" aria-expanded={Boolean(menu)}
-            onKeyDown={event => { if (event.key === 'ArrowDown') { event.preventDefault(); openMenu(event.currentTarget); } }}
-            onClick={event => { if (menu) setMenu(null); else openMenu(event.currentTarget); }}>
+          {subTab === 'models' && enabled && (
+            <>
+              <button
+                type="button"
+                className="settings-outline"
+                title="从模型列表地址或 /models 接口拉取模型"
+                disabled={discovery?.loading || discovery?.importing || busy}
+                onClick={() => actions.onDiscoverProvider(provider.id)}
+              >
+                {discovery?.loading ? <LoadingIndicator /> : <RefreshCw aria-hidden="true" />}获取模型
+              </button>
+              <button
+                type="button"
+                className="settings-outline"
+                disabled={busy}
+                onClick={() => actions.onOpenModelEditor(provider.id)}
+              >
+                <Plus aria-hidden="true" />添加模型
+              </button>
+            </>
+          )}
+          <button
+            type="button"
+            className="icon-button model-source-more"
+            aria-label={`${provider.name} 的更多操作`}
+            title="更多操作"
+            aria-haspopup="menu"
+            aria-expanded={Boolean(menu)}
+            onKeyDown={(event) => { if (event.key === 'ArrowDown') { event.preventDefault(); openMenu(event.currentTarget); } }}
+            onClick={(event) => { if (menu) setMenu(null); else openMenu(event.currentTarget); }}
+          >
             <Ellipsis aria-hidden="true" />
           </button>
         </div>
       </header>
 
-      {!enabled ? (
+      <div className="model-stage-subtabs">
+        <SettingsTabs
+          id={`provider-tabs-${provider.id}`}
+          label={`${provider.name} 配置分区`}
+          tabs={tabs}
+          value={subTab}
+          onChange={setSubTab}
+        />
+      </div>
+
+      {subTab === 'connection' ? (
+        <div className="model-stage-body">
+          {actions.onSaveProviderInline ? (
+            <ProviderInlineSettings
+              key={`${provider.id}:connection`}
+              provider={provider}
+              mode="connection"
+              quotaAvailable={quotaAvailable}
+              mediaCandidates={mediaCandidates}
+              busy={busy || recoveryPending}
+              onSaved={actions.onSaveProviderInline}
+            />
+          ) : (
+            <div className="model-stage-disabled">
+              <p>点击下方按钮编辑此来源的连接与计费配置。</p>
+              <button type="button" className="settings-outline" onClick={() => actions.onEditProvider(provider.id)}>
+                编辑连接与计费
+              </button>
+            </div>
+          )}
+        </div>
+      ) : subTab === 'quota' && quotaAvailable ? (
+        <div className="model-stage-body">
+          {actions.onSaveProviderInline ? (
+            <ProviderInlineSettings
+              key={`${provider.id}:quota`}
+              provider={provider}
+              mode="quota"
+              quotaAvailable={quotaAvailable}
+              mediaCandidates={mediaCandidates}
+              busy={busy || recoveryPending}
+              onSaved={actions.onSaveProviderInline}
+            />
+          ) : (
+            <p className="model-stage-empty">当前无法内联编辑额度配置。</p>
+          )}
+        </div>
+      ) : !enabled ? (
         <div className="model-stage-disabled">
-          <p>此模型来源已停用。</p>
-          <button type="button" className="settings-outline" disabled={busy || recoveryPending}
-            onClick={() => actions.onToggleProvider(provider, true)}>
+          <p>此模型来源已停用，停用期间不会出现在对话模型选择器中。</p>
+          <button
+            type="button"
+            className="settings-outline"
+            disabled={busy || recoveryPending}
+            onClick={() => actions.onToggleProvider(provider, true)}
+          >
             启用来源
           </button>
         </div>
@@ -321,9 +550,14 @@ function ProviderStage({
           <div className="model-stage-toolbar">
             <label className="model-list-search model-stage-search">
               <Search aria-hidden="true" />
-              <input className="model-search" type="search" aria-label={`搜索 ${provider.name} 的模型`}
-                value={query} onChange={(event) => actions.onModelQueryChange(event.target.value)}
-                placeholder="搜索模型名称或 ID…" />
+              <input
+                className="model-search"
+                type="search"
+                aria-label={`搜索 ${provider.name} 的模型`}
+                value={query}
+                onChange={(event) => actions.onModelQueryChange(event.target.value)}
+                placeholder="搜索模型名称或 ID…"
+              />
             </label>
             <div className="settings-segments model-stage-filter" role="group" aria-label="模型筛选">
               <button type="button" aria-pressed={filter === 'all'} onClick={() => setFilter('all')}>全部</button>
@@ -331,31 +565,36 @@ function ProviderStage({
                 已启用{catalog ? ` ${enabledCountInCatalog}` : ''}
               </button>
             </div>
-            <div className="model-stage-tools">
-              <button type="button" className="model-ghost-btn" title="从模型列表地址或 /models 接口拉取模型"
-                disabled={discovery?.loading || discovery?.importing || busy}
-                onClick={() => actions.onDiscoverProvider(provider.id)}>
-                {discovery?.loading ? <LoadingIndicator /> : <RefreshCw aria-hidden="true" />}获取模型
-              </button>
-              <button type="button" className="model-ghost-btn" disabled={busy}
-                onClick={() => actions.onOpenModelEditor(provider.id)}>
-                <Plus aria-hidden="true" />添加模型
-              </button>
-            </div>
           </div>
 
-          {discovery && <ProviderDiscovery provider={provider} catalog={catalog || []} discovery={discovery}
-            busy={busy || catalog === undefined || Boolean(state?.loading)} recoveryPending={recoveryPending} actions={actions} />}
+          {discovery && (
+            <ProviderDiscovery
+              provider={provider}
+              catalog={catalog || []}
+              discovery={discovery}
+              busy={busy || catalog === undefined || Boolean(state?.loading)}
+              recoveryPending={recoveryPending}
+              actions={actions}
+            />
+          )}
 
           {(state?.loading || (catalog === undefined && !state?.error)) && (
             <div className="model-stage-loading"><LoadingState variant="section">正在加载模型目录…</LoadingState></div>
           )}
 
-          {state?.error && <div className="model-settings-catalog-error">
-            <p role="alert">{state.error}</p>
-            <button type="button" className="settings-text-button" disabled={state.loading}
-              onClick={() => actions.onReloadProvider(provider.id)}>重新加载</button>
-          </div>}
+          {state?.error && (
+            <div className="model-settings-catalog-error">
+              <p role="alert">{state.error}</p>
+              <button
+                type="button"
+                className="settings-text-button"
+                disabled={state.loading}
+                onClick={() => actions.onReloadProvider(provider.id)}
+              >
+                重新加载
+              </button>
+            </div>
+          )}
 
           {catalog !== undefined && <>
             <div ref={listRef} className="model-stage-list" role="list" aria-label={`${provider.name} 模型目录`}>
@@ -363,69 +602,127 @@ function ProviderStage({
                 const isEnabled = enabledSet.has(item.id);
                 const isDefault = item.id === defaultModelRef;
                 const showCode = item.model.toLowerCase() !== item.name.toLowerCase();
-                return <div className={`model-stage-row${isEnabled ? ' is-enabled' : ''}`} data-model-id={item.id} role="listitem" key={item.id}>
-                  <div className="model-stage-row-copy">
-                    <div className="model-stage-row-title">
-                      <strong title={item.name}>{item.name}</strong>
-                      {showCode && <code title={item.model}>{item.model}</code>}
-                      {isDefault && <span className="model-default-badge"><Check aria-hidden="true" />默认</span>}
-                      {item.origin === 'override' && <span className="model-override-badge">已覆盖</span>}
+                const priceGlance = formatCompactRateGlance(item.effectivePricing, displayCurrency, fxRate);
+                return (
+                  <div className={`model-stage-row${isEnabled ? ' is-enabled' : ''}`} data-model-id={item.id} role="listitem" key={item.id}>
+                    <div className="model-stage-row-copy">
+                      <div className="model-stage-row-title">
+                        <strong title={item.name}>{item.name}</strong>
+                        {showCode && <code title={item.model}>{item.model}</code>}
+                        {isDefault && <span className="model-default-badge"><Check aria-hidden="true" />默认</span>}
+                        {item.origin === 'override' && <span className="model-override-badge">已覆盖</span>}
+                      </div>
+                      <ModelCapabilityPills item={item} />
                     </div>
-                    <ModelCapabilities item={item} />
-                  </div>
-                  <div className="model-stage-row-actions">
-                    <div className="model-row-hover-actions">
-                      {isEnabled && !isDefault && (
-                        <button type="button" className="settings-text-button model-set-default-btn"
-                          disabled={busy || recoveryPending || defaultModelBusy}
-                          aria-label={`设 ${item.name} 为默认模型`}
-                          onClick={() => actions.onSelectDefaultModel(item.id)}>
-                          设为默认
-                        </button>
-                      )}
-                      <button type="button" className="icon-button" aria-label={`编辑模型 ${item.name}`}
-                        title={item.origin === 'builtin' ? '覆盖内置模型参数' : '编辑模型'} disabled={busy}
-                        onClick={() => actions.onOpenModelEditor(provider.id, item)}>
-                        <Pencil aria-hidden="true" />
+
+                    <div className="model-stage-row-actions">
+                      <button
+                        type="button"
+                        className={`model-price-glance is-${priceGlance.tone}`}
+                        title={priceGlance.title}
+                        onClick={() => onOpenPricingForModel(item.id)}
+                      >
+                        {priceGlance.text}
                       </button>
-                      {item.deletable && (
-                        <button type="button" className="icon-button resource-delete" disabled={busy || recoveryPending}
-                          aria-label={`${item.origin === 'override' ? '恢复' : '删除'}模型 ${item.name}`}
-                          title={item.origin === 'override' ? '恢复内置参数' : '删除模型'}
-                          onClick={() => actions.onDeleteModel(provider.id, item)}>
-                          <Trash2 aria-hidden="true" />
+
+                      <div className="model-row-hover-actions">
+                        {isEnabled && !isDefault && (
+                          <button
+                            type="button"
+                            className="settings-text-button model-set-default-btn"
+                            disabled={busy || recoveryPending || defaultModelBusy}
+                            aria-label={`设 ${item.name} 为默认模型`}
+                            onClick={() => actions.onSelectDefaultModel(item.id)}
+                          >
+                            设为默认
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          className="icon-button"
+                          aria-label={`编辑模型 ${item.name}`}
+                          title={item.origin === 'builtin' ? '覆盖内置模型参数' : '编辑模型参数'}
+                          disabled={busy}
+                          onClick={() => actions.onOpenModelEditor(provider.id, item)}
+                        >
+                          <Pencil aria-hidden="true" />
                         </button>
-                      )}
+                        {item.deletable && (
+                          <button
+                            type="button"
+                            className="icon-button resource-delete"
+                            disabled={busy || recoveryPending}
+                            aria-label={`${item.origin === 'override' ? '恢复' : '删除'}模型 ${item.name}`}
+                            title={item.origin === 'override' ? '恢复内置参数' : '删除模型'}
+                            onClick={() => actions.onDeleteModel(provider.id, item)}
+                          >
+                            <Trash2 aria-hidden="true" />
+                          </button>
+                        )}
+                      </div>
+
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={isEnabled}
+                        className={`switch model-row-switch${isEnabled ? ' is-on' : ''}`}
+                        aria-label={`${isEnabled ? '停用' : '启用'}模型 ${item.name}`}
+                        disabled={busy || recoveryPending}
+                        onClick={() => actions.onSetEnabled(
+                          isEnabled ? enabledModels.filter((id) => id !== item.id) : [...new Set([...enabledModels, item.id])],
+                        )}
+                      >
+                        <span />
+                      </button>
                     </div>
-                    <button type="button" role="switch" aria-checked={isEnabled}
-                      className={`switch model-row-switch${isEnabled ? ' is-on' : ''}`}
-                      aria-label={`${isEnabled ? '停用' : '启用'}模型 ${item.name}`}
-                      disabled={busy || recoveryPending}
-                      onClick={() => actions.onSetEnabled(
-                        isEnabled ? enabledModels.filter((id) => id !== item.id) : [...new Set([...enabledModels, item.id])],
-                      )}>
-                      <span />
-                    </button>
                   </div>
-                </div>;
+                );
               })}
             </div>
+
             {!page.total && (
-              <p className="model-stage-empty">
-                {filter === 'enabled'
-                  ? '此来源下还没有启用的模型。'
-                  : catalog.length
-                    ? '没有匹配的模型。'
-                    : '暂无模型，可点击「获取模型」或添加。'}
-              </p>
+              <div className="model-stage-empty-box">
+                <p className="model-stage-empty">
+                  {filter === 'enabled'
+                    ? '此来源下还没有启用的模型。'
+                    : catalog.length
+                      ? '没有匹配的模型。'
+                      : '此来源还没有模型，可从接口自动获取或手动添加。'}
+                </p>
+                {catalog.length === 0 && (
+                  <div className="model-stage-empty-actions">
+                    <button
+                      type="button"
+                      className="settings-save"
+                      disabled={discovery?.loading || discovery?.importing || busy}
+                      onClick={() => actions.onDiscoverProvider(provider.id)}
+                    >
+                      {discovery?.loading ? <LoadingIndicator /> : <RefreshCw aria-hidden="true" />}从接口获取模型
+                    </button>
+                    <button
+                      type="button"
+                      className="settings-outline"
+                      disabled={busy}
+                      onClick={() => actions.onOpenModelEditor(provider.id)}
+                    >
+                      <Plus aria-hidden="true" />手动添加模型
+                    </button>
+                  </div>
+                )}
+              </div>
             )}
+
             {page.remaining > 0 && (
               <div className="model-settings-pagination">
                 <span role="status">已显示 {page.items.length} / {page.total} 个模型</span>
-                <button type="button" className="settings-text-button" onClick={() => {
-                  focusNewItem.current = page.items.length;
-                  setPagination({ providerId: provider.id, query, filter, limit: limit + MODEL_CATALOG_PAGE_SIZE });
-                }}>
+                <button
+                  type="button"
+                  className="settings-text-button"
+                  onClick={() => {
+                    focusNewItem.current = page.items.length;
+                    setPagination({ providerId: provider.id, query, filter, limit: limit + MODEL_CATALOG_PAGE_SIZE });
+                  }}
+                >
                   加载更多（剩余 {page.remaining} 个）
                 </button>
               </div>
@@ -435,11 +732,11 @@ function ProviderStage({
       )}
 
       {menu && <ActionMenu {...menu} className="model-source-menu" align="end" items={overflowItems} onClose={() => setMenu(null)} />}
-    </div>
-  </section>;
+    </section>
+  );
 }
 
-/** 2-level scalable provider directory -> focused provider model stage. */
+/** Same-screen master-detail workbench for providers, enabled models, and pricing overview. */
 export function ModelSettings({
   providers,
   quotaAvailable,
@@ -453,19 +750,81 @@ export function ModelSettings({
   providerCatalogState,
   providerDiscovery,
   expandedProvider,
+  initialFocus,
   modelView,
   modelQuery,
   actions,
 }: ModelSettingsProps) {
   const modelById = useMemo(() => new Map(models.map((item) => [item.id, item])), [models]);
-  const [enabledOpen, setEnabledOpen] = useState(false);
-  const [quotaProviderId, setQuotaProviderId] = useState('');
-  const [sourceQuery, setSourceQuery] = useState('');
-  const quotaProvider = quotaAvailable && providers.find(provider => provider.id === quotaProviderId && provider.enabled && provider.quotaEnabled);
+  const providersById = useMemo(() => new Map(providers.map((provider) => [provider.id, provider])), [providers]);
 
-  const focusedProvider = expandedProvider
-    ? providers.find(provider => provider.id === expandedProvider)
+  const [sourceQuery, setSourceQuery] = useState('');
+  const [selection, setSelection] = useState<RailSelection>(() => {
+    if (initialFocus?.view === 'pricing') return 'pricing';
+    if (initialFocus?.view === 'enabled') return 'enabled';
+    if (initialFocus?.view === 'provider') return initialFocus.providerId;
+    if (expandedProvider && providers.some((p) => p.id === expandedProvider)) return expandedProvider;
+    return enabledModels.length > 0 ? 'enabled' : (providers[0]?.id || 'enabled');
+  });
+  const [providerInitialSubTab, setProviderInitialSubTab] = useState<ProviderSubTab | undefined>(
+    initialFocus?.view === 'provider' ? initialFocus.tab : undefined,
+  );
+  const [pricingFocusModelRef, setPricingFocusModelRef] = useState<string | null>(
+    initialFocus?.view === 'pricing' ? (initialFocus.modelRef || null) : null,
+  );
+  const [currencyState, setCurrencyState] = useState<{ displayCurrency: UsageCurrency; usdToCnyRate: number }>({
+    displayCurrency: 'USD',
+    usdToCnyRate: 7.2,
+  });
+
+  const refreshCurrencyState = useCallback(() => {
+    if (typeof window === 'undefined' || !window.piApi?.usageCurrencySettings) return;
+    void window.piApi.usageCurrencySettings()
+      .then((next) => setCurrencyState(next))
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    refreshCurrencyState();
+  }, [refreshCurrencyState]);
+
+  useEffect(() => {
+    if (!initialFocus) return;
+    if (initialFocus.view === 'pricing') {
+      setSelection('pricing');
+      setPricingFocusModelRef(initialFocus.modelRef || null);
+    } else if (initialFocus.view === 'enabled') {
+      setSelection('enabled');
+    } else if (initialFocus.view === 'provider') {
+      setSelection(initialFocus.providerId);
+      setProviderInitialSubTab(initialFocus.tab);
+      actions.onManageProvider(initialFocus.providerId);
+    }
+    actions.onFocusConsumed?.();
+  }, [initialFocus, actions]);
+
+  useEffect(() => {
+    if (expandedProvider && providersById.has(expandedProvider)) {
+      setSelection(expandedProvider);
+    }
+  }, [expandedProvider, providersById]);
+
+  // Keep selection valid if a provider is deleted
+  const effectiveSelection: RailSelection = useMemo(() => {
+    if (selection === 'enabled' || selection === 'pricing') return selection;
+    if (providersById.has(selection)) return selection;
+    return enabledModels.length > 0 ? 'enabled' : (providers[0]?.id || 'enabled');
+  }, [selection, providersById, enabledModels.length, providers]);
+
+  const focusedProvider = effectiveSelection !== 'enabled' && effectiveSelection !== 'pricing'
+    ? providersById.get(effectiveSelection)
     : undefined;
+
+  useEffect(() => {
+    if (focusedProvider && !providerModels[focusedProvider.id] && !providerCatalogState[focusedProvider.id]?.loading && !providerCatalogState[focusedProvider.id]?.error) {
+      actions.onManageProvider(focusedProvider.id);
+    }
+  }, [focusedProvider, providerModels, providerCatalogState, actions]);
 
   const enabledCountByProvider = useMemo(() => {
     const counts = new Map<string, number>();
@@ -478,131 +837,263 @@ export function ModelSettings({
 
   const needle = sourceQuery.trim().toLocaleLowerCase();
   const matchingSources = useMemo(
-    () => providers.filter(source => `${source.name} ${source.id}`.toLocaleLowerCase().includes(needle)),
+    () => providers.filter((source) => `${source.name} ${source.id}`.toLocaleLowerCase().includes(needle)),
     [providers, needle],
   );
 
-  const useModelDirectory = enabledModels.length > ENABLED_MODELS_PAGE_SIZE;
-  const defaultOptions = useMemo(() => useModelDirectory ? [] : [...new Set([defaultModelSelection.modelRef, ...enabledModels].filter(Boolean))].map((id) => {
-    const model = modelById.get(id);
-    return { value: id, label: model?.name || (id === defaultModelSelection.modelRef ? defaultModelSelection.label : '') || id, description: `${model?.providerName || model?.provider || id.split('/')[0]} · ${id}` };
-  }), [useModelDirectory, defaultModelSelection.modelRef, defaultModelSelection.label, enabledModels, modelById]);
-  const thinkingOptions = defaultModelSelection.thinkingLevels.map((level) => ({ value: level, label: thinkingLabels[level], description: level === 'default' ? '跟随模型和 Pi 的默认推理等级' : `固定使用 ${thinkingLabels[level]}` }));
+  const defaultOptions = useMemo(() => {
+    return [...new Set([defaultModelSelection.modelRef, ...enabledModels].filter(Boolean))].map((id) => {
+      const model = modelById.get(id);
+      return {
+        value: id,
+        label: model?.name || (id === defaultModelSelection.modelRef ? defaultModelSelection.label : '') || id,
+        description: `${model?.providerName || model?.provider || id.split('/')[0]} · ${id}`,
+      };
+    });
+  }, [defaultModelSelection.modelRef, defaultModelSelection.label, enabledModels, modelById]);
 
-  return <div className="settings-preference-page model-settings">
-    <SettingsPageHeader title="模型配置" iconPosition="end" meta={<span>连接模型来源，管理可用的对话模型。</span>}
+  const thinkingOptions = defaultModelSelection.thinkingLevels.map((level) => ({
+    value: level,
+    label: thinkingLabels[level],
+    description: level === 'default' ? '跟随模型和 Pi 的默认推理等级' : `固定使用 ${thinkingLabels[level]}`,
+  }));
+
+  const [lastProviderId, setLastProviderId] = useState<string>(() => {
+    if (initialFocus?.view === 'provider') return initialFocus.providerId;
+    if (expandedProvider && providers.some((p) => p.id === expandedProvider)) return expandedProvider;
+    return providers[0]?.id || '';
+  });
+
+  const selectProviderInRail = useCallback((providerId: string) => {
+    setLastProviderId(providerId);
+    setSelection(providerId);
+    setProviderInitialSubTab(undefined);
+    actions.onManageProvider(providerId);
+  }, [actions]);
+
+  const openPricingForModel = useCallback((modelRef?: string) => {
+    setSelection('pricing');
+    setPricingFocusModelRef(modelRef || null);
+  }, []);
+
+  const topTabValue = effectiveSelection === 'enabled'
+    ? 'enabled'
+    : effectiveSelection === 'pricing'
+      ? 'pricing'
+      : 'providers';
+
+  const topTabs = useMemo(() => [
+    { value: 'providers', label: `模型来源 (${providers.length})` },
+    { value: 'enabled', label: `已启用模型 (${enabledModels.length})` },
+    { value: 'pricing', label: `价格总览 (${currencyState.displayCurrency})` },
+  ], [providers.length, enabledModels.length, currencyState.displayCurrency]);
+
+  function handleTopTabChange(next: string) {
+    if (next === 'enabled') {
+      setSelection('enabled');
+      return;
+    }
+    if (next === 'pricing') {
+      openPricingForModel();
+      return;
+    }
+    const targetId = (lastProviderId && providersById.has(lastProviderId))
+      ? lastProviderId
+      : (providers[0]?.id || '');
+    if (targetId) selectProviderInRail(targetId);
+  }
+
+  return <div className={`settings-preference-page model-settings${providers.length > 0 ? ' has-workbench' : ''}`}>
+    <SettingsPageHeader
+      title="模型配置"
+      iconPosition="end"
+      meta={<span>同屏管理模型来源、接口规范、可用模型与每百万 Token 价格。</span>}
       icon={<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" strokeLinejoin="round" strokeLinecap="round" aria-hidden="true">
         <path d="m2.5 10 13.5-7 13.5 7L16 17zM2.5 16l13.5 7 13.5-7M2.5 22l13.5 7 13.5-7" />
         <path d="m12.5 10 3.5-1.8 3.5 1.8-3.5 1.8z" />
-      </svg>} />
+      </svg>}
+    />
 
     <div className="settings-preference-groups">
-      {providers.length === 0 ? <section className="settings-preference-card model-first-run" aria-labelledby="model-first-run-heading">
-        <div><h2 id="model-first-run-heading">连接一个模型来源</h2>
-          <p>添加模型来源后，即可启用模型并选择新对话的默认模型。</p></div>
-        <button type="button" className="settings-save model-add-source" disabled={settingsBusy} onClick={actions.onAddProvider}>
-          <Plus aria-hidden="true" />添加模型来源
-        </button>
-      </section> : focusedProvider ? (
-        <ProviderStage
-          provider={focusedProvider}
-          providers={providers}
-          catalog={providerModels[focusedProvider.id]}
-          state={providerCatalogState[focusedProvider.id]}
-          discovery={providerDiscovery[focusedProvider.id]}
-          query={modelQuery}
-          enabledModels={enabledModels}
-          defaultModelRef={defaultModelSelection.modelRef}
-          defaultModelBusy={defaultModelBusy}
-          busy={settingsBusy}
-          recoveryPending={recoveryPending}
-          quotaAvailable={quotaAvailable}
-          actions={actions}
-          onBack={() => actions.onManageProvider(focusedProvider.id)}
-          onSwitchProvider={(id) => actions.onManageProvider(id)}
-          onQuota={() => setQuotaProviderId(focusedProvider.id)}
-        />
-      ) : <>
-        <section className="settings-preference-card model-default-bar" aria-label="新对话默认配置">
-          {useModelDirectory || defaultOptions.length > 0 ? <div className="model-default-grid">
-            <label>
-              <span>默认模型</span>
-              {useModelDirectory
-                ? <button type="button" className="pi-select-trigger" aria-label="新对话默认模型" aria-haspopup="dialog"
-                  disabled={defaultModelBusy} onClick={() => setEnabledOpen(true)}>
-                  <span className="pi-select-value">{defaultModelSelection.label || defaultModelSelection.modelRef || '选择模型'}</span>
-                  <ChevronDown className="pi-select-chevron" aria-hidden="true" />
-                </button>
-                : <Select label="新对话默认模型" value={defaultModelSelection.modelRef} options={defaultOptions}
-                  disabled={defaultModelBusy || !enabledModels.length} onChange={actions.onSelectDefaultModel} />}
-            </label>
-            <label>
-              <span>默认思考强度</span>
-              <Select label="新对话默认思考强度" value={defaultModelSelection.thinkingLevel}
-                options={thinkingOptions} disabled={defaultModelBusy || !enabledModels.length || defaultModelSelection.unavailable || thinkingOptions.length <= 1}
-                onChange={(level) => actions.onSelectDefaultThinking(level as ThinkingLevel)} />
-            </label>
-            <div className="model-default-summary">
-              {defaultModelBusy && <LoadingIndicator />}
-              <button type="button" className="model-ghost-btn model-enabled-btn" disabled={!enabledModels.length}
-                aria-haspopup="dialog" aria-label="查看已启用模型" onClick={() => setEnabledOpen(true)}>
-                已启用 <strong>{enabledModels.length}</strong> 个
-              </button>
-            </div>
-          </div> : <div className="model-default-empty">
-            <span>从下方进入任意来源启用模型，即可设为新对话默认</span>
-          </div>}
-          {defaultModelSelection.unavailable && <p className="model-settings-unavailable" role="status">
-            {defaultModelSelection.unavailableReason || '默认模型暂不可用，请选择其他已启用模型。'}
-          </p>}
-        </section>
-
-        <section className="model-provider-section" aria-labelledby="model-providers-heading">
-          <div className="model-provider-section-head">
-            <div className="model-provider-heading-copy">
-              <h2 id="model-providers-heading">模型来源</h2>
-              <span className="model-count">{providers.length}</span>
-            </div>
-            <div className="model-provider-section-actions">
-              {(providers.length > 6 || sourceQuery) && (
-                <label className="model-list-search model-source-search">
-                  <Search aria-hidden="true" />
-                  <input type="search" aria-label="搜索模型来源" placeholder="搜索来源…" value={sourceQuery}
-                    onChange={event => setSourceQuery(event.target.value)} />
-                </label>
-              )}
+      {providers.length === 0 ? (
+        <section aria-labelledby="model-first-run-heading">
+          <SettingsEmptyState
+            className="settings-preference-card model-first-run"
+            heading="h2"
+            titleId="model-first-run-heading"
+            title="连接一个模型来源"
+            description="添加模型来源后，即可启用模型并选择新对话的默认模型。"
+            visual={<ModelEmptyVisual />}
+            actions={
               <button type="button" className="settings-save model-add-source" disabled={settingsBusy} onClick={actions.onAddProvider}>
-                <Plus aria-hidden="true" />添加来源
+                <Plus aria-hidden="true" />添加模型来源
               </button>
+            }
+          />
+        </section>
+      ) : (
+        <>
+          <section className="settings-preference-card model-default-bar" aria-label="新对话默认配置">
+            {defaultOptions.length > 0 ? (
+              <div className="model-default-grid">
+                <label>
+                  <span>默认模型</span>
+                  <Select
+                    label="新对话默认模型"
+                    value={defaultModelSelection.modelRef}
+                    options={defaultOptions}
+                    disabled={defaultModelBusy || !enabledModels.length}
+                    onChange={actions.onSelectDefaultModel}
+                  />
+                </label>
+                <label>
+                  <span>默认思考强度</span>
+                  <Select
+                    label="新对话默认思考强度"
+                    value={defaultModelSelection.thinkingLevel}
+                    options={thinkingOptions}
+                    disabled={defaultModelBusy || !enabledModels.length || defaultModelSelection.unavailable || thinkingOptions.length <= 1}
+                    onChange={(level) => actions.onSelectDefaultThinking(level as ThinkingLevel)}
+                  />
+                </label>
+                <div className="model-default-summary">
+                  {defaultModelBusy && <LoadingIndicator />}
+                  <button
+                    type="button"
+                    className="settings-save model-add-source"
+                    disabled={settingsBusy}
+                    onClick={actions.onAddProvider}
+                  >
+                    <Plus aria-hidden="true" />添加来源
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="model-default-empty-row">
+                <span className="model-default-empty">在下方任意来源启用模型后，即可设为新对话默认模型。</span>
+                <button
+                  type="button"
+                  className="settings-save model-add-source"
+                  disabled={settingsBusy}
+                  onClick={actions.onAddProvider}
+                >
+                  <Plus aria-hidden="true" />添加来源
+                </button>
+              </div>
+            )}
+            {defaultModelSelection.unavailable && (
+              <p className="model-settings-unavailable" role="status">
+                {defaultModelSelection.unavailableReason || '默认模型暂不可用，请选择其他已启用模型。'}
+              </p>
+            )}
+          </section>
+
+          <div className="model-workbench">
+            <div className="model-workbench-nav">
+              <SettingsTabs
+                id="model-settings-view"
+                label="模型配置视图"
+                tabs={topTabs}
+                value={topTabValue}
+                onChange={handleTopTabChange}
+              />
+
+              {topTabValue === 'providers' && (
+                <div className="model-provider-strip" aria-label="已连接的模型来源">
+                  <div className="model-provider-chips" role="list">
+                    {matchingSources.map((provider) => {
+                      const active = effectiveSelection === provider.id;
+                      const enabledCount = enabledCountByProvider.get(provider.id) || 0;
+                      const { tone, enabled } = providerStatusMeta(provider);
+                      return (
+                        <button
+                          key={provider.id}
+                          type="button"
+                          role="listitem"
+                          data-provider-id={provider.id}
+                          className={`model-provider-chip${active ? ' is-active' : ''}${!enabled ? ' is-disabled' : ''}`}
+                          aria-current={active ? 'page' : undefined}
+                          onClick={() => selectProviderInRail(provider.id)}
+                        >
+                          <ProviderIcon provider={provider.id} name={provider.name} icon={provider.icon} size={16} />
+                          <span className="model-provider-chip-name">{provider.name}</span>
+                          <i className="model-rail-dot" data-tone={tone} aria-hidden="true" />
+                          <span className="model-provider-chip-count">
+                            {enabledCount > 0 ? `${enabledCount}/${provider.models}` : provider.models}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {(providers.length > 8 || sourceQuery) && (
+                    <label className="model-list-search model-strip-search">
+                      <Search aria-hidden="true" />
+                      <input
+                        type="search"
+                        aria-label="筛选模型来源"
+                        placeholder="筛选来源…"
+                        value={sourceQuery}
+                        onChange={(event) => setSourceQuery(event.target.value)}
+                      />
+                    </label>
+                  )}
+                  {matchingSources.length === 0 && (
+                    <p className="model-rail-empty">无匹配来源</p>
+                  )}
+                </div>
+              )}
+            </div>
+
+            <div className="model-workbench-stage">
+              {effectiveSelection === 'enabled' ? (
+                <EnabledModelsPanel
+                  enabledModels={enabledModels}
+                  modelById={modelById}
+                  providersById={providersById}
+                  defaultModelRef={defaultModelSelection.modelRef}
+                  view={modelView}
+                  busy={settingsBusy || recoveryPending}
+                  defaultModelBusy={defaultModelBusy}
+                  actions={actions}
+                  onSelectProvider={selectProviderInRail}
+                  onOpenPricing={openPricingForModel}
+                />
+              ) : effectiveSelection === 'pricing' ? (
+                <ModelPricingPanel
+                  focusModelRef={pricingFocusModelRef}
+                  onFocusConsumed={() => setPricingFocusModelRef(null)}
+                  onPricingChanged={(providerId) => {
+                    refreshCurrencyState();
+                    if (providerId) {
+                      actions.onReloadProvider(providerId);
+                    }
+                  }}
+                  onOpenProvider={selectProviderInRail}
+                />
+              ) : focusedProvider ? (
+                <ProviderWorkbenchStage
+                  provider={focusedProvider}
+                  catalog={providerModels[focusedProvider.id]}
+                  state={providerCatalogState[focusedProvider.id]}
+                  discovery={providerDiscovery[focusedProvider.id]}
+                  query={modelQuery}
+                  enabledModels={enabledModels}
+                  defaultModelRef={defaultModelSelection.modelRef}
+                  defaultModelBusy={defaultModelBusy}
+                  busy={settingsBusy}
+                  recoveryPending={recoveryPending}
+                  quotaAvailable={quotaAvailable}
+                  displayCurrency={currencyState.displayCurrency}
+                  fxRate={currencyState.usdToCnyRate}
+                  initialSubTab={providerInitialSubTab}
+                  actions={actions}
+                  onOpenPricingForModel={openPricingForModel}
+                />
+              ) : null}
             </div>
           </div>
-
-          <div className="settings-preference-card model-provider-list-card">
-            {matchingSources.length > 0 ? (
-              <ul className="model-provider-list" aria-label="已连接的模型来源">
-                {matchingSources.map(provider => (
-                  <ProviderOverviewRow
-                    key={provider.id}
-                    provider={provider}
-                    enabledCount={enabledCountByProvider.get(provider.id) || 0}
-                    busy={settingsBusy}
-                    recoveryPending={recoveryPending}
-                    quotaAvailable={quotaAvailable}
-                    actions={actions}
-                    onQuota={() => setQuotaProviderId(provider.id)}
-                  />
-                ))}
-              </ul>
-            ) : (
-              <p className="model-stage-empty">没有匹配「{sourceQuery.trim()}」的模型来源。</p>
-            )}
-          </div>
-        </section>
-      </>}
+        </>
+      )}
     </div>
-
-    {enabledOpen && providers.length > 0 && <EnabledModelsDialog enabledModels={enabledModels} modelById={modelById} defaultId={defaultModelSelection.modelRef}
-      view={modelView} busy={settingsBusy || recoveryPending} defaultBusy={defaultModelBusy} actions={actions} onClose={() => { setEnabledOpen(false); actions.onModelViewChange('all'); }} />}
-    {quotaProvider && <ProviderQuotaDialog key={quotaProvider.id} id={quotaProvider.id} name={quotaProvider.name} onClose={() => setQuotaProviderId('')} />}
   </div>;
 }

@@ -37,3 +37,4 @@
 @import '../shell/styles/shell-layout.css';
 @import '../features/git/styles/git-settings.css';
 @import '../features/conversation/styles/conversation-surfaces.css';
+@import '../features/appearance/styles/working-glow.css';

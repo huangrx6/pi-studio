@@ -115,6 +115,16 @@ test('只有迁移标记存在时才清理误搬的 Chromium 文件', () => {
   assert.deepEqual(cleanLegacyChromiumData({ target }), []);
 });
 
+test('保留沿用旧 Cache 拼写的工作室隔离区', () => {
+  const { target } = sandbox();
+  const directory = path.join(target, 'Cache', 'quarantine', 'skills');
+  fs.mkdirSync(directory, { recursive: true });
+  fs.writeFileSync(path.join(target, 'user-data-migration.json'), '{}');
+  fs.writeFileSync(path.join(directory, 'artifact.zip'), 'sample');
+  assert.ok(!cleanLegacyChromiumData({ target }).includes('Cache'));
+  assert.equal(fs.readFileSync(path.join(directory, 'artifact.zip'), 'utf8'), 'sample');
+});
+
 test('修剪空托管目录只移除空目录，保留非空目录、隐藏目录和软链接', () => {
   const { target } = sandbox();
   const emptyState = path.join(target, 'extension-state', 'project-aaa111');

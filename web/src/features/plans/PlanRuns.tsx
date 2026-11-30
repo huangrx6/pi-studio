@@ -1,6 +1,7 @@
 import {
   Activity,
   AlertTriangle,
+  CalendarDays,
   Check,
   ChevronLeft,
   ChevronRight,
@@ -8,17 +9,19 @@ import {
   ExternalLink,
   FileText,
   FolderOpen,
-  History,
   Paperclip,
+  Plus,
   Search,
   ShieldAlert,
+  ShieldCheck,
   Square,
   X,
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
-import { errorText } from '../../shared/error-text';
-import { LoadingState } from '../../shared/LoadingState';
-import { Markdown } from '../../shared/Markdown';
+import { errorText } from '../../shared/lib/error-text';
+import { LoadingState } from '../../shared/ui/LoadingState';
+import { Markdown } from '../../shared/markdown/Markdown';
+import { PlanRunsEmptyVisual } from '../../shared/settings/SettingsEmptyVisuals';
 import type { PlanCursor, PlanHistory, PlanRun, PlanRunDetails } from '../../types/plans';
 import { runStatus, stamp, timeLabel } from './plan-display';
 import {
@@ -33,9 +36,10 @@ import {
   summarizeActionCounts,
 } from './plan-runs-model';
 
-export function PlanRuns({ revision, filter, workspaceName, onStop, onOpen }: {
+export function PlanRuns({ revision, filter, workspaceName, onStop, onOpen, onCreatePlan, onBackToPlans }: {
   revision: number; filter: string; workspaceName: (cwd: string) => string;
   onStop: (id: string) => void; onOpen: (run: PlanRun) => void;
+  onCreatePlan?: () => void; onBackToPlans?: () => void;
 }) {
   const [pages, setPages] = useState<PlanCursor[]>([]);
   const [data, setData] = useState<PlanHistory | null>(null);
@@ -154,11 +158,36 @@ export function PlanRuns({ revision, filter, workspaceName, onStop, onOpen }: {
   if (!data) return <LoadingState>正在读取运行记录…</LoadingState>;
   if (!items.length) {
     return (
-      <div className="plans-empty-log">
-        <History />
-        <h2>暂无运行记录</h2>
-        <p>计划到点执行或手动运行后，可以在这里查看完整报告、产出文件与外部动作审计。</p>
-      </div>
+      <section className="plan-runs-empty-stage" role="status" aria-label="暂无运行记录">
+        <div className="plan-runs-empty-body">
+          <div className="plan-runs-empty-copy">
+            <h2>暂无运行记录</h2>
+            <p>计划到点自动执行或点击「立即运行」后，每次执行都会按次归档完整结果与审计明细。</p>
+            <ul className="plan-runs-empty-pillars" aria-label="归档内容">
+              <li><FileText size={13} aria-hidden="true" />Markdown 报告</li>
+              <li><Paperclip size={13} aria-hidden="true" />独立产出目录</li>
+              <li><ShieldCheck size={13} aria-hidden="true" />外部动作审计</li>
+            </ul>
+            {(onCreatePlan || onBackToPlans) && (
+              <div className="empty-state-actions">
+                {onCreatePlan && (
+                  <button type="button" className="settings-add-button" onClick={onCreatePlan}>
+                    <Plus aria-hidden="true" />新建计划
+                  </button>
+                )}
+                {onBackToPlans && (
+                  <button type="button" className="settings-outline" onClick={onBackToPlans}>
+                    <CalendarDays aria-hidden="true" />前往执行日程
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+          <div className="plan-runs-empty-art" aria-hidden="true">
+            <PlanRunsEmptyVisual />
+          </div>
+        </div>
+      </section>
     );
   }
 
@@ -213,10 +242,23 @@ export function PlanRuns({ revision, filter, workspaceName, onStop, onOpen }: {
       </div>
 
       {!filteredItems.length ? (
-        <div className="plans-empty-log">
-          <History />
-          <h2>没有匹配的运行记录</h2>
-          <p>请调整状态筛选或清空搜索关键词后重试。</p>
+        <div className="empty-state-inline plan-runs-empty-filter" role="status">
+          <div className="empty-state-inline-glyph" aria-hidden="true">
+            <Search />
+          </div>
+          <div className="empty-state-inline-copy">
+            <strong>没有匹配的运行记录</strong>
+            <p>当前状态筛选或搜索关键词下暂无结果，可重置条件查看全部记录。</p>
+          </div>
+          <div className="empty-state-inline-aside">
+            <button
+              type="button"
+              className="settings-outline"
+              onClick={() => { setStatusFilter('all'); setQuery(''); }}
+            >
+              重置筛选
+            </button>
+          </div>
         </div>
       ) : (
         <div className="plan-runs-split">

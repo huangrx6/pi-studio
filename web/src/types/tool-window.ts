@@ -17,7 +17,7 @@ export type ToolWindowAction =
   | { kind: 'file'; path: string }
   | { kind: 'prompt'; text: string; submit: boolean }
   | { kind: 'temporary'; options: { prompt?: string; title?: string; autoSubmit?: boolean } }
-  | { kind: 'settings'; page: ExtensionSettingsPage };
+  | { kind: 'settings'; page: ExtensionSettingsPage | 'terminal' | 'browser' };
 
 export type ToolTab = {
   id: string;

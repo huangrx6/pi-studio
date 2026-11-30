@@ -13,7 +13,7 @@ const {
   clearMcpOAuth,
   expandOAuthHeaders,
   stateStore,
-} = require('../../electron/main/integrations/mcp/index.cjs');
+} = require('../../electron/main/domains/mcp/index.cjs');
 const { closeStudioDatabase } = require('../../electron/main/core/studio-db.cjs');
 
 test.after(() => {
@@ -70,7 +70,7 @@ test('OAuth state survives a database reopen and logout removes it', () => {
 
 test('persisted OAuth tokens survive synchronous and asynchronous cleanup failures', async () => {
   const vm = require('node:vm');
-  const source = fs.readFileSync(path.join(__dirname, '../../electron/main/integrations/mcp/oauth.cjs'), 'utf8')
+  const source = fs.readFileSync(path.join(__dirname, '../../electron/main/domains/mcp/oauth.cjs'), 'utf8')
     .replaceAll("await import('@earendil-works/pi-mcp/oauth')", 'await loadOAuth()')
     .replaceAll("await import('@earendil-works/pi-mcp')", 'await loadMcp()');
   const cleanup = [], opened = [], module = { exports: {} };
@@ -106,7 +106,7 @@ test('persisted OAuth tokens survive synchronous and asynchronous cleanup failur
     loadOAuth: async () => oauth, loadMcp: async () => mcp,
     require(id) {
       if (id === '../../core/studio-db.cjs') return require('../../electron/main/core/studio-db.cjs');
-      if (id === '../../theme.cjs') return require('../../electron/main/theme.cjs');
+      if (id === '../appearance/theme.cjs') return require('../../electron/main/domains/appearance/theme.cjs');
       if (id === 'electron') return { app: { getVersion: () => '0.0.0-test' } };
       throw new Error(`Unexpected test dependency ${id}`);
     },

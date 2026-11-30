@@ -48,7 +48,7 @@ export function mergeSubagentChildren(current: SubagentChild[], incoming: Subage
 function progressPriority(child: SubagentChild) {
   if (child.status === 'waiting' || (child.supervisorRequests?.length ?? child.supervisorPending)) return 0;
   if (child.status === 'running') return 1;
-  if (child.status === 'pending') return 2;
+  if (child.status === 'pending' || child.status === 'queued') return 2;
   if (child.status === 'paused' || child.status === 'failed') return 3;
   return 4;
 }

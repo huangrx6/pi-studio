@@ -164,25 +164,25 @@ let currentRuntime = createMockRuntime();
 
 const originalLoad = Module._load;
 Module._load = function patchedLoad(request, parent, isMain) {
-  if (request === '../runtime/durable-storage.cjs') {
+  if (request === '../../runtime/durable-storage.cjs') {
     return { openDurableStorage: async (filename, options) => {
       assert.equal(filename, database);
       assert.equal(options.prefix, 'pi_temporary_');
       return new MockStorage();
     } };
   }
-  if (request === '../runtime/durable-runtime.cjs') {
+  if (request === '../../runtime/durable-runtime.cjs') {
     return {
       getDurableRuntime: async () => currentRuntime,
     };
   }
-  if (request.endsWith('core/studio-models.cjs')) {
+  if (request.endsWith('/studio-models.cjs')) {
     return {
       getStudioModelsRuntimeSync: () => ({ models: [model] }),
       getStudioModelsRuntime: async () => ({ models: [model] }),
     };
   }
-  if (request === './models.cjs') {
+  if (request.endsWith('/models.cjs')) {
     return {
       modelInfo: async () => ({
         modelRef: 'mock/text-model',
@@ -208,7 +208,7 @@ Module._load = function patchedLoad(request, parent, isMain) {
       },
     };
   }
-  if (request === './studio-extensions.cjs') {
+  if (request.endsWith('/studio-extensions.cjs')) {
     return {
       temporarySafeExtensions: () => safeExtensionEntries,
     };
@@ -219,7 +219,7 @@ Module._load = function patchedLoad(request, parent, isMain) {
   return originalLoad.call(this, request, parent, isMain);
 };
 
-const temporaryChat = require('../../electron/main/services/temporary-chat.cjs');
+const temporaryChat = require('../../electron/main/domains/temporary-chat/temporary-chat.cjs');
 
 test.after(async () => {
   Module._load = originalLoad;

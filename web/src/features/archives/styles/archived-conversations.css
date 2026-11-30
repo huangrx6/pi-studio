@@ -1,5 +1,4 @@
 .archived-conversations-settings { font: var(--font-body); }
-.settings-content .archive-spotlight { padding: var(--space-5) var(--settings-group-inset); background: var(--settings-card-bg); }
 
 /* Floating unboxed filter toolbar directly under the page header. */
 .archive-search-row {

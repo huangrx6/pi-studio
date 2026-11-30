@@ -20,11 +20,13 @@ function compile(relative, imports = {}) {
 const icon = props => React.createElement('svg', props);
 const card = ({ item }) => React.createElement('article', { 'data-extension': item.id }, item.name);
 const sectionApi = compile('../../web/src/features/extensions/InstalledExtensionsSection.tsx', {
-  '../../shared/DetailDialog': { DetailDialog: () => null },
-  '../../shared/error-text': { errorText: String },
-  '../../shared/LoadingState': { LoadingState: () => null },
-  '../../shared/SettingsToast': { useSettingsToast: () => () => {} },
-  '../conversation/conversation-extension-order': { moveConversationExtension: () => [] },
+  '../../shared/ui/DetailDialog': { DetailDialog: () => null },
+  '../../shared/settings/SettingsEmptyState': compile('../../web/src/shared/settings/SettingsEmptyState.tsx'),
+  '../../shared/settings/SettingsEmptyVisuals': compile('../../web/src/shared/settings/SettingsEmptyVisuals.tsx'),
+  '../../shared/lib/error-text': { errorText: String },
+  '../../shared/ui/LoadingState': { LoadingState: () => null },
+  '../../shared/settings/SettingsToast': { useSettingsToast: () => () => {} },
+  '../conversation/actions/conversation-extension-order': { moveConversationExtension: () => [] },
   './ExtensionStatusIcon': { ExtensionStatusIcon: icon },
   './InstalledExtensionCard': { InstalledExtensionCard: card },
 });
@@ -32,7 +34,7 @@ const displayOrder = { items: [], order: [], saving: false, onSave: async () => 
 const cardApi = compile('../../web/src/features/extensions/InstalledExtensionCard.tsx', {
   './ExtensionStatusIcon': { ExtensionStatusIcon: icon },
   './extension-presentation': compile('../../web/src/features/extensions/extension-presentation.ts'),
-  '../../shared/plugin-ownership.ts': compile('../../web/src/shared/plugin-ownership.ts'),
+  '../../shared/lib/plugin-ownership.ts': compile('../../web/src/shared/lib/plugin-ownership.ts'),
   './extension-placement': { configurablePanels: () => [] },
 });
 const base = {
@@ -78,6 +80,25 @@ test('user extensions stay visible while built-ins are grouped behind one closed
   assert.match(html, /data-extension="core"/);
   assert.match(html, /data-extension="system"/);
   assert.doesNotMatch(html, /列表视图|扩展排列方式/);
+});
+
+test('the load-limit notice lists skipped names above the cards and keeps other diagnostics separate', () => {
+  const errors = ['user:palette', 'project:notes'].map((id, i) => ({
+    id, name: ['色板', '笔记'][i], path: '/qa/' + id, message: '已超过加载上限', code: 'extension-limit', limit: 128,
+  }));
+  const html = renderToStaticMarkup(React.createElement(sectionApi.InstalledExtensionsSection, {
+    items: [base, { ...base, id: 'user:palette', name: '色板', available: false }],
+    displayOrder,
+    errors: [...errors, { path: '/invalid', message: '清单格式无效' }],
+    onOpenDetail() {},
+  }));
+  assert.match(html, /已安装扩展 <span>3<\/span>/);
+  assert.match(html, /128 个扩展的加载上限，2 个未加载/);
+  assert.match(html, /色板 <code>user:palette<\/code>/);
+  assert.match(html, /笔记 <code>project:notes<\/code>/);
+  assert.ok(html.indexOf('2 个未加载') < html.indexOf('<article'));
+  assert.match(html, /清单格式无效/);
+  assert.doesNotMatch(html, /已超过加载上限/);
 });
 
 test('each extension has one keyboard-accessible settings entry and shows its status', () => {

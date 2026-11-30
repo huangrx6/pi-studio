@@ -16,7 +16,7 @@ import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { chromium } from 'playwright-core';
 
-const output = new URL('../../.qa/screenshots/subagent-overview/', import.meta.url).pathname;
+const output = new URL('../../.qa/screenshots/subagent-overview', import.meta.url).pathname;
 await mkdir(output, { recursive: true });
 
 const browser = await chromium.launch({
@@ -45,6 +45,7 @@ try {
         { key: 'conversation:1', index: 0, name: 'beijing-scout', agent: 'subagent', status: 'completed', task: '上一次运行因基础设施错误（database is locked）中断，请重试并完成原任务：输出北京候选景点调研结果（中文 Markdown，1200 字以内紧凑表格），把门票价格、预约要求、建议游玩时长写清楚。', model: 'deepseek/deepseek-flash', isolation: 'worktree', tokens: 192000, providerRequests: 12, turnCount: 6, toolCount: 9, durationMs: 105000, preview: '', hasTranscript: true, startedAt: Date.now() - 105000, updatedAt: Date.now() - 60000 },
         { key: 'conversation:2', index: 1, name: 'xinjiang-scout', agent: 'subagent', status: 'running', task: '你是旅游调研子 Agent，只负责【新疆】。任务：调研新疆“好玩的地方”，产出一份可直接用于排行程的候选清单。', model: 'deepseek/deepseek-flash', isolation: 'worktree', tokens: 2200000, providerRequests: 80, turnCount: 40, toolCount: 60, currentTool: 'web_search', preview: '', hasTranscript: true, startedAt: Date.now() - 420000, updatedAt: Date.now() - 1000 },
         { key: 'conversation:3', index: 2, name: 'gansu-scout', agent: 'subagent', status: 'failed', task: '输出甘肃河西走廊 5 日线路候选。', model: 'deepseek/deepseek-flash', isolation: 'worktree', tokens: 41000, providerRequests: 3, turnCount: 2, toolCount: 1, durationMs: 32000, preview: '', error: 'database is locked', hasTranscript: true, startedAt: Date.now() - 900000, updatedAt: Date.now() - 800000 },
+        { key: 'conversation:4', index: 3, name: 'qinghai-scout', agent: 'subagent', status: 'queued', task: '调研青海候选路线。', model: 'deepseek/deepseek-flash', isolation: 'workspace', preview: '', hasTranscript: false },
       ];
       const state = { mode: 'list' };
       const root = createRoot(document.getElementById('root'));
@@ -103,6 +104,12 @@ try {
   assert.equal(rects.actions.right, rects.header.right, 'view controls sit on the right edge');
 
   await page.screenshot({ path: `${output}list.png` });
+  const filters = page.locator('.agent-fleet-strip');
+  await filters.getByRole('button', { name: /排队中/ }).click();
+  assert.deepEqual(await page.locator('.agent-list-title strong').allTextContents(), ['qinghai-scout']);
+  await filters.getByRole('button', { name: /运行中/ }).click();
+  assert.deepEqual(await page.locator('.agent-list-title strong').allTextContents(), ['xinjiang-scout']);
+  await filters.getByRole('button', { name: /全部任务/ }).click();
 
   await page.evaluate(() => window.__setMode('formation'));
   await page.waitForSelector('.agent-flow .react-flow__node', { timeout: 15000 });
@@ -140,15 +147,15 @@ try {
   assert.ok(flow.hasCanvas, 'flow canvas renders');
   assert.equal(flow.canvasLeft, rects.header.left, 'flow canvas starts on the same track');
   assert.equal(flow.canvasRight, rects.header.right, 'flow canvas ends on the same track');
-  assert.equal(flow.nodeCount, 4, 'one root node plus three members');
-  assert.equal(flow.memberCount, 3, 'every child gets a node');
-  assert.equal(flow.edgeCount, 3, 'every child gets an edge');
+  assert.equal(flow.nodeCount, 5, 'one root node plus four members');
+  assert.equal(flow.memberCount, 4, 'every child gets a node');
+  assert.equal(flow.edgeCount, 4, 'every child gets an edge');
   assert.equal(flow.activeEdges, 1, 'only the running child animates its edge');
   assert.ok(flow.membersLeft.every((left) => left > flow.rootLeft), 'members sit right of the parent');
   assert.deepEqual(
     flow.order.filter((node) => node.id !== 'main').map((node) => node.id),
-    ['conversation:3', 'conversation:2', 'conversation:1'],
-    'flow order matches the list sections: attention, active, done',
+    ['conversation:3', 'conversation:2', 'conversation:4', 'conversation:1'],
+    'flow order matches the list sections: attention, active, queued, done',
   );
   assert.equal(new Set(flow.membersLeft).size, 1, 'members share one column');
   assert.ok(flow.canvasHeight <= 560 && flow.canvasHeight >= 320, 'canvas keeps a bounded height');

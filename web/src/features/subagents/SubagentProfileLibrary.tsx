@@ -1,9 +1,9 @@
 import { type ReactNode, useRef, useState } from 'react';
 import { Bot, Cpu, Plus } from 'lucide-react';
-import { LoadingState } from '../../shared/LoadingState';
-import { useDeferredEnter } from '../../shared/useDeferredEnter';
-import { SettingsPageHeader } from '../../shared/SettingsPageHeader';
-import { SettingsProfileLibrary } from '../../shared/SettingsProfileLibrary';
+import { LoadingState } from '../../shared/ui/LoadingState';
+import { useDeferredEnter } from '../../shared/ui/useDeferredEnter';
+import { SettingsPageHeader } from '../../shared/settings/SettingsPageHeader';
+import { SettingsProfileLibrary } from '../../shared/settings/SettingsProfileLibrary';
 import type { ModelOption } from '../../types/model-types';
 import type { SubagentProfile } from '../../types/subagent-types';
 import { SubagentAvatar } from './SubagentAvatar';

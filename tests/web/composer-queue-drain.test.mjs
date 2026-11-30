@@ -7,12 +7,12 @@ import ts from 'typescript';
 import {
   markRejectedQueuedSubmission,
   removeAdmittedQueuedSubmission,
-} from '../../web/src/features/conversation/composer-delivery.ts';
+} from '../../web/src/features/conversation/composer/composer-delivery.ts';
 
 // Exercise the actual App batch and automatic queue senders. The imported
 // delivery helpers are injected because the extracted function text cannot
 // carry App.tsx's ES module imports into this VM harness.
-const source = fs.readFileSync(new URL('../../web/src/features/conversation/useMessageDelivery.ts', import.meta.url), 'utf8');
+const source = fs.readFileSync(new URL('../../web/src/features/conversation/hooks/useMessageDelivery.ts', import.meta.url), 'utf8');
 const tree = ts.createSourceFile('useMessageDelivery.ts', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
 function declaration(name) {
   let found;

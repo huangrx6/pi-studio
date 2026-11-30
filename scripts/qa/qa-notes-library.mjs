@@ -7,9 +7,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { launchTestDesktop } from './fixtures/isolated-desktop.mjs';
 
-const output = fileURLToPath(new URL('../../.qa/notes-library/', import.meta.url));
-const icon = await readFile(new URL('../../assets/official-plugins/packages/notes-library/assets/icon.png', import.meta.url));
-const iconUrl = 'data:image/png;base64,' + icon.toString('base64');
+const output = fileURLToPath(new URL('../../.qa/notes-library', import.meta.url));
 const { themes } = JSON.parse(await readFile(new URL('../../assets/official-plugins/packages/notes-library/extension/appearance.json', import.meta.url), 'utf8'));
 const scratch = await realpath(await mkdtemp(path.join(os.tmpdir(), 'studio-notes-qa-')));
 const profile = path.join(scratch, 'profile');
@@ -126,7 +124,7 @@ try {
   const notesCard = page.locator('.plugin-package-card').filter({
     has: page.getByRole('button', { name: '查看插件 知识库', exact: true }),
   });
-  assert.equal(await notesCard.locator('img.studio-package-mark').getAttribute('src'), iconUrl);
+  await notesCard.locator('.plugin-preview img').evaluate(image => image.decode());
   await page.getByRole('button', { name: '安装 知识库', exact: true }).click();
   const install = page.getByRole('dialog', { name: '安装预览', exact: true });
   await install.getByRole('button', { name: '确认安装', exact: true }).click();

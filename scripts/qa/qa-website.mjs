@@ -11,7 +11,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { chromium } from 'playwright-core';
 
-const projectRoot = fileURLToPath(new URL('../../', import.meta.url));
+const projectRoot = fileURLToPath(new URL('../..', import.meta.url));
 const output = path.join(projectRoot, '.qa/website-preview');
 const guidePath = path.join(projectRoot, 'website/guide.html');
 const indexPath = path.join(projectRoot, 'website/index.html');

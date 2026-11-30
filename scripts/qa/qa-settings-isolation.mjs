@@ -9,7 +9,7 @@ import { installPerformanceFixture } from './fixtures/performance.mjs';
 import { installPanelFilesFixture } from './fixtures/panel-files.mjs';
 import { installSettingsIsolationFixture } from './fixtures/settings-isolation.mjs';
 
-const output = new URL('../../.qa/settings-isolation/', import.meta.url);
+const output = new URL('../../.qa/settings-isolation', import.meta.url);
 await mkdir(output, { recursive: true });
 const server = await serveProductionRenderer(fileURLToPath(new URL('../..', import.meta.url)));
 const result = { checks: [], errors: [] };

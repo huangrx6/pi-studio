@@ -12,8 +12,8 @@ const {
 const {
   CONSECUTIVE_FAILURE_AUTO_PAUSE_THRESHOLD,
   PlanStore,
-} = require('../../electron/main/core/plan-store.cjs');
-const { PlanScheduler } = require('../../electron/main/services/plan-scheduler.cjs');
+} = require('../../electron/main/domains/plans/plan-store.cjs');
+const { PlanScheduler } = require('../../electron/main/domains/plans/scheduler.cjs');
 const {
   beginPlanActionAudit,
   completePlanActionAudit,
@@ -23,8 +23,8 @@ const {
   pruneExpiredPlanRunActions,
   recordBlockedPlanAction,
   redactPathPrefix,
-} = require('../../electron/main/core/plan-action-audit.cjs');
-const { ensurePlanRunDirectories, writeRunDeliverables } = require('../../electron/main/core/plan-storage.cjs');
+} = require('../../electron/main/domains/plans/plan-action-audit.cjs');
+const { ensurePlanRunDirectories, writeRunDeliverables } = require('../../electron/main/domains/plans/plan-storage.cjs');
 
 const DAILY = { kind: 'daily', time: '09:00', zone: 'UTC' };
 const START = Date.parse('2026-01-01T00:00:00Z');

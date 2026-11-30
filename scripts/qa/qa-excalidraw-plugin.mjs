@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { launchTestDesktop, configureTestModel, selectTestSession } from './fixtures/isolated-desktop.mjs';
 import { composerValue } from './fixtures/composer-editor.mjs';
 
-const output = fileURLToPath(new URL('../../.qa/excalidraw-plugin/', import.meta.url));
+const output = fileURLToPath(new URL('../../.qa/excalidraw-plugin', import.meta.url));
 const scratch = await realpath(await mkdtemp(path.join(os.tmpdir(), 'studio-excalidraw-qa-')));
 const profile = path.join(scratch, 'profile');
 const workspace = path.join(scratch, 'workspace');
@@ -125,7 +125,7 @@ try {
     await preview.getByText('diagram-authoring', { exact: true }).waitFor();
     await preview.getByRole('button', { name: '确认安装', exact: true }).click();
     await preview.waitFor({ state: 'detached' });
-    await page.getByRole('dialog', { name: '插件 Excalidraw', exact: true }).getByRole('button', { name: '关闭', exact: true }).click();
+    await page.getByRole('region', { name: '插件 Excalidraw', exact: true }).getByRole('button', { name: '返回插件目录', exact: true }).click();
     await page.getByRole('navigation', { name: '主导航' }).getByRole('button', { name: '对话', exact: true }).click();
     await page.locator('.composer-editor:visible').waitFor();
   }

@@ -8,6 +8,8 @@ const more = document.querySelector('#more');
 const moreMenu = document.querySelector('#more-menu');
 const clearRecent = document.querySelector('#clear-recent');
 let moreFocusVisible = false;
+// 停止请求在途中的会话 id。主进程每次状态推送都会重建行，不记住就会把按钮复位成可再点一次。
+const stopping = new Set();
 
 const DEFAULT_RADII = { tag: 4, control: 8, card: 12, panel: 16, round: 999 };
 let currentState = {
@@ -55,6 +57,9 @@ function applyAppearance({ theme, palette, radii } = {}) {
   }
 }
 
+const STOP_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="1"/></svg>';
+const STOP_BUSY_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-8-8"/></svg>';
+
 function icon(kind, item) {
   const paths = kind === 'attention'
     ? '<circle cx="12" cy="12" r="9"/><path d="M12 7v6m0 3h.01"/>'
@@ -83,6 +88,7 @@ function detail(item, kind) {
 function sessionRow(item, kind) {
   const row = document.createElement('article');
   row.className = `session-row is-${kind === 'recent' ? item.status || 'success' : kind}`;
+  row.dataset.rowId = item.id;
 
   const open = document.createElement('button');
   open.type = 'button';
@@ -113,21 +119,29 @@ function sessionRow(item, kind) {
     stop.className = 'session-stop';
     stop.title = '停止本轮运行';
     stop.setAttribute('aria-label', `停止本轮运行：${item.title}`);
-    stop.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="1"/></svg>';
-    stop.addEventListener('click', async () => {
-      if (stop.disabled) return;
+    stop.innerHTML = STOP_ICON;
+    if (stopping.has(item.id)) {
       stop.disabled = true;
       stop.classList.add('is-busy');
-      stop.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-8-8"/></svg>';
+      stop.innerHTML = STOP_BUSY_ICON;
+    }
+    stop.addEventListener('click', async () => {
+      if (stop.disabled || stopping.has(item.id)) return;
+      stopping.add(item.id);
+      stop.disabled = true;
+      stop.classList.add('is-busy');
+      stop.innerHTML = STOP_BUSY_ICON;
       status.textContent = `正在停止 ${item.title}`;
       try {
         const result = await api.stopSession({ id: item.id, requestId: item.requestId });
         if (!result?.ok) throw new Error(result?.reason === 'stale-run' ? '该会话已经开始了新一轮运行' : '任务已经结束');
+        stopping.delete(item.id);
         status.textContent = `${item.title} 已停止`;
       } catch (error) {
+        stopping.delete(item.id);
         stop.disabled = false;
         stop.classList.remove('is-busy');
-        stop.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="1"/></svg>';
+        stop.innerHTML = STOP_ICON;
         status.textContent = error instanceof Error ? error.message : '停止失败，请重试';
       }
     });
@@ -141,6 +155,23 @@ function sessionRow(item, kind) {
     row.append(unread);
   }
   return row;
+}
+
+let focusedRow = null;
+document.addEventListener('focusin', (event) => {
+  const row = event.target.closest?.('.session-row');
+  focusedRow = row ? { id: row.dataset.rowId, role: event.target.classList.contains('session-stop') ? 'stop' : 'open' } : null;
+});
+
+/** 行是整批重建的：重建前记住焦点，重建后放回同一个按钮。 */
+function restoreRowFocus() {
+  if (!focusedRow) return;
+  // 旧行被 replaceChildren 移除后焦点会掉回 body；若已经落到别处就不抢回来。
+  if (document.activeElement && document.activeElement !== document.body) return;
+  const row = document.querySelector(`.session-row[data-row-id="${CSS.escape(String(focusedRow.id))}"]`);
+  const target = focusedRow.role === 'stop' ? row?.querySelector('.session-stop') : row?.querySelector('.session-open');
+  if (target && !target.disabled) target.focus({ preventScroll: true });
+  else focusedRow = null;
 }
 
 function render() {
@@ -159,6 +190,7 @@ function render() {
   runningList.replaceChildren(...running.map(item => sessionRow(item, 'running')));
   recentList.replaceChildren(...recent.map(item => sessionRow(item, 'recent')));
   clearRecent.disabled = recent.length === 0;
+  restoreRowFocus();
 }
 
 function closeMoreMenu({ restoreFocus = false } = {}) {
@@ -207,12 +239,16 @@ window.addEventListener('keydown', (event) => {
   else api.hide();
 });
 
+let receivedPush = false;
 api.onState((next) => {
+  receivedPush = true;
   currentState = next;
   render();
 });
 
+// 面板大多数时间是隐藏的，隐藏时不必每秒重算「3 分钟前」这类文字。
 setInterval(() => {
+  if (document.hidden) return;
   for (const meta of document.querySelectorAll('.session-copy small')) {
     meta.textContent = detail({
       cwd: meta.dataset.cwd,
@@ -225,6 +261,8 @@ setInterval(() => {
 }, 1_000);
 
 api.state().then((next) => {
-  currentState = next || currentState;
+  // 首帧可能比第一条推送更晚返回；此时用过时的快照覆盖会一直显示旧状态。
+  if (receivedPush || !next) return;
+  currentState = next;
   render();
 }).catch(() => render());

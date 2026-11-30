@@ -15,7 +15,7 @@
 /* Nested controls and notes share the surrounding card surface. */
 .app :is(.chat-scroll, .temporary-scroll, .composer-dock) :is(
   .ref-skill-body,
-  .assistant-interrupted, .assistant-turn-meta > span,
+  .assistant-turn-meta > span,
   .message-edit-cancel,
   .composer-feedback.is-info, .code-work-view code,
   .activity-tool.is-running .activity-tool-status, .compaction-banner

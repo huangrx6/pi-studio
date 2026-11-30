@@ -15,7 +15,7 @@ import { mkdir } from 'node:fs/promises';
 import { chromium } from 'playwright-core';
 
 const TURNS = 130;
-const output = new URL('../../.qa/screenshots/outline-context/', import.meta.url).pathname;
+const output = new URL('../../.qa/screenshots/outline-context', import.meta.url).pathname;
 await mkdir(output, { recursive: true });
 
 const browser = await chromium.launch({

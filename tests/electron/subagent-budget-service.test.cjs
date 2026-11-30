@@ -32,7 +32,7 @@ test('budget endpoint resolves public IDs and uses the stored workspace scope', 
   };
   let result;
   try {
-    const service = require('../../electron/main/capabilities/subagents/index.cjs');
+    const service = require('../../electron/main/domains/subagents/index.cjs');
     result = await service.subagentBudgetSnapshot(parent.publicId, '/unrelated-workspace');
   }
   finally { Module._load = original; }

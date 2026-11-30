@@ -24,7 +24,7 @@ import {
   fauxProvider,
   fauxToolCall,
 } from '@earendil-works/pi-ai';
-import toolSchema from '../../electron/main/runtime/tool-schema.cjs';
+import toolSchema from '../../electron/main/domains/tools/tool-schema.cjs';
 
 const temporary = fs.mkdtempSync(path.join(os.tmpdir(), 'pi-studio-subagent-loop-'));
 process.env.PI_STUDIO_USER_DATA = path.join(temporary, 'user-data');
@@ -44,7 +44,7 @@ const {
   createProtocol,
   discardManagedWorktree,
   listManagedWorktrees,
-} = require('../../electron/main/capabilities/subagents/index.cjs');
+} = require('../../electron/main/domains/subagents/index.cjs');
 
 after(() => {
   closeStudioDatabase();
@@ -128,7 +128,8 @@ test('a foreground subagent returns its child answer through the real Durable to
     assert.ok(result);
     assert.notEqual(result.isError, true);
     assert.equal(result.content[0]?.type, 'text');
-    assert.equal(result.content[0]?.text, 'child result');
+    assert.equal(JSON.parse(result.content[0].text).messages[0].content, 'child result');
+    assert.equal(result.details.messages[0].kind, 'studio.subagent-report');
     const parentId = conversation.id;
     const token = createProtocol(durable).Subagents;
     const readChild = async () => Object.values((await harness.snapshot(token, parentId, BACKGROUND_CONTEXT)).agents)[0];
@@ -359,10 +360,10 @@ test('two background subagents complete and each reports its own answer with Stu
 });
 
 test('a referenced role receives its saved model, Harness, skill subset and allowed MCP service', async () => {
-  const { saveSubagentProfile, removeSubagentProfile, resolveProfileMentions } = require('../../electron/main/capabilities/subagents/index.cjs');
+  const { saveSubagentProfile, removeSubagentProfile, resolveProfileMentions } = require('../../electron/main/domains/subagents/index.cjs');
   const { saveHarnessProfile } = require('../../electron/main/core/app-settings.cjs');
   const { getStudioDatabase } = require('../../electron/main/core/studio-db.cjs');
-  const { discoverSkills, skillReferenceId } = require('../../electron/main/capabilities/skills/index.cjs');
+  const { discoverSkills, skillReferenceId } = require('../../electron/main/domains/skills/index.cjs');
   const workspace = path.join(temporary, 'role-workspace');
   fs.mkdirSync(workspace);
   const db = getStudioDatabase();
@@ -449,7 +450,7 @@ test('a referenced role receives its saved model, Harness, skill subset and allo
       taskId: child.ownerTaskId, conversationId: parent.id, now: Date.now, details: async () => {},
       snapshot: harness.snapshot.bind(harness), commit: harness.commit.bind(harness), conversation: harness.conversation.bind(harness),
     }, BACKGROUND_CONTEXT);
-    assert.equal(replay.output[0].text, '审阅完成');
+    assert.equal(JSON.parse(replay.output[0].text).messages[0].content, '审阅完成');
     const stored = (await harness.snapshot(token, parent.id, BACKGROUND_CONTEXT)).agents[child.name];
     assert.equal(stored.displayName, role.name);
     assert.equal(stored.avatarId, role.avatarId);
@@ -460,7 +461,7 @@ test('a referenced role receives its saved model, Harness, skill subset and allo
 });
 
 test('Durable enforces different file access for two roles and revokes write on the next background message', { timeout: 18000 }, async () => {
-  const { saveSubagentProfile } = require('../../electron/main/capabilities/subagents/index.cjs');
+  const { saveSubagentProfile } = require('../../electron/main/domains/subagents/index.cjs');
   const workspace = path.join(temporary, 'role-permissions');
   fs.mkdirSync(workspace);
   fs.writeFileSync(path.join(workspace, 'source.txt'), 'FILE_READ_PROBE');
@@ -542,6 +543,293 @@ test('Durable enforces different file access for two roles and revokes write on 
       assert.ok(agent.tools.some(t => t.name === 'read'));
       assert.equal(agent.tools.some(t => t.name === 'write'), grantWrite);
     }
+  } finally {
+    await harness.close(ctx);
+  }
+});
+
+test('one model tool call registers eight assignments and fills each of four slots in FIFO order', { timeout: 15000 }, async () => {
+  const durable = await import('@earendil-works/pi-durable');
+  const ctx = BACKGROUND_CONTEXT;
+  const workspace = path.join(temporary, 'queue-worktrees');
+  fs.mkdirSync(workspace);
+  execFileSync('git', ['-C', workspace, 'init', '--quiet']);
+  execFileSync('git', ['-C', workspace, '-c', 'user.name=Test', '-c', 'user.email=test@example.test',
+    '-c', 'commit.gpgsign=false', 'commit', '--quiet', '--allow-empty', '-m', 'base']);
+  setSubagentConfig('user', '', {
+    defaultModel: 'faux/worker', backgroundEnabled: true, maxConcurrent: 4, maxSpawns: 8,
+    allowedTools: [], worktreeIsolation: 'background', worktreeLimit: 4,
+  });
+  const { parentExtension, channel } = require('../../electron/main/domains/subagents/index.cjs')
+    .createSubagentExtension(durable, { Type: toolSchema }, ctx);
+  const subagent = parentExtension.tools.find(tool => tool.name === 'subagent');
+  const registry = createRegistry();
+  registry.install(parentExtension);
+  registry.install(channel);
+  const faux = fauxProvider({ provider: 'faux', models: [{ id: 'parent', name: 'Parent' }, { id: 'worker', name: 'Worker' }] });
+  const models = createModels();
+  models.setProvider(faux.provider);
+  const names = Array.from({ length: 8 }, (_, index) => 'worker-' + (index + 1));
+  const tasks = names.map(name => ({ name, task: 'Assignment for ' + name }));
+  const gates = names.map(() => Promise.withResolvers());
+  const started = names.map(() => Promise.withResolvers());
+  const calls = [];
+  let asked = false, running = 0, peak = 0;
+  const response = async (context, _options, _state, model) => {
+    if (model.id === 'parent') {
+      if (context.messages.at(-1)?.content === 'Recheck with worker-1.') {
+        return fauxAssistantMessage(fauxToolCall('subagent', { action: 'send', name: 'worker-1', message: 'Verify again.' },
+          { id: 'recheck-one' }), { stopReason: 'toolUse' });
+      }
+      if (asked) return fauxAssistantMessage('Received.');
+      asked = true;
+      return fauxAssistantMessage(fauxToolCall('subagent', { action: 'spawn', tasks }, { id: 'all-eight' }), { stopReason: 'toolUse' });
+    }
+    const name = /Assignment for (worker-\d+)/.exec(JSON.stringify(context.messages))?.[1];
+    const index = names.indexOf(name);
+    calls.push(name);
+    peak = Math.max(peak, ++running);
+    started[index].resolve();
+    await gates[index].promise;
+    running--;
+    return fauxAssistantMessage(context.messages.at(-1)?.content === 'Verify again.' ? 'Rechecked with a fresh worktree' : 'Finished ' + name);
+  };
+  faux.setResponses(Array(40).fill(response));
+  const harness = await Harness.open(new MemoryStorage(), { models, registry }, ctx);
+  try {
+    const parent = await harness.root(ctx, { agent: { cwd: workspace, model: { provider: 'faux', modelId: 'parent' },
+      extensions: [parentExtension, channel], tools: [subagent] } });
+    const submission = await parent.submit({ type: 'input', content: 'Delegate all eight assignments.' }, ctx);
+    let answered = false;
+    const answer = submission.wait(ctx).then(result => { answered = true; return result; });
+    await Promise.all(started.slice(0, 4).map(gate => gate.promise));
+    assert.equal(answered, false);
+    const state = () => harness.snapshot(createProtocol(durable).Subagents, parent.id, ctx);
+    const first = await state();
+    assert.deepEqual(names.map(name => first.agents[name].lastStatus), [
+      'running', 'running', 'running', 'running', 'queued', 'queued', 'queued', 'queued',
+    ]);
+    const beforeRelease = await state();
+    assert.ok(names.slice(0, 4).every(name => beforeRelease.agents[name].worktreeId));
+    assert.ok(names.slice(4).every(name => !beforeRelease.agents[name].worktreeId));
+    for (let index = 4; index < 8; index++) {
+      // Keep three original children busy. Reuse just the fourth slot for all four waiting children.
+      gates[index - 1].resolve();
+      await started[index].promise;
+      assert.equal(calls.length, index + 1);
+    }
+    for (const gate of gates) gate.resolve();
+    assert.equal((await answer).status, 'done');
+    await parent.waitForIdle(ctx);
+    const entries = (await parent.entries({ order: 'ascending' }, 100, undefined, ctx)).items;
+    assert.equal(entries.filter(e => e.kind === 'pi.user').length, 1);
+    const receipts = entries.flatMap(entry => entry.model || []).filter(message => message.toolCallId === 'all-eight');
+    assert.equal(receipts.length, 1);
+    assert.equal(receipts[0].isError, false, JSON.stringify(receipts[0].content));
+    for (const name of names) assert.match(receipts[0].content[0].text, new RegExp('Finished ' + name));
+    assert.equal(entries.flatMap(e => e.model || []).filter(m => m.role === 'assistant' && m.stopReason === 'stop').length, 1);
+    await Promise.all(Object.values(first.reporters).map(record => harness.waitForTask(record.taskId, ctx)));
+    const final = await state();
+    assert.equal(peak, 4);
+    assert.deepEqual(calls.slice(4), names.slice(4));
+    for (const name of names) {
+      assert.equal(final.agents[name].lastStatus, 'completed');
+      assert.match(final.agents[name].lastReport, new RegExp('Finished ' + name));
+    }
+    const db = require('../../electron/main/core/studio-db.cjs').getStudioDatabase();
+    const oldTree = final.agents[names[0]].worktreeId;
+    assert.equal(db.getManagedWorktree(oldTree).status, 'removed');
+    const followUp = await parent.submit({ type: 'input', content: 'Recheck with worker-1.' }, ctx);
+    assert.equal((await followUp.wait(ctx)).status, 'done');
+    const again = (await state()).agents[names[0]];
+    assert.equal(again.conversationId, final.agents[names[0]].conversationId);
+    assert.notEqual(again.worktreeId, oldTree);
+    assert.match(again.lastReport, /Rechecked with a fresh worktree/);
+  } finally {
+    for (const gate of gates) gate.resolve();
+    await harness.close(ctx);
+  }
+});
+
+test('queued assignments survive reopening, replay and cancellation, and recheck budget before starting', { timeout: 15000 }, async () => {
+  const durable = await import('@earendil-works/pi-durable');
+  const ctx = BACKGROUND_CONTEXT;
+  setSubagentConfig('user', '', {
+    defaultModel: 'faux/worker', worktreeIsolation: 'off', maxConcurrent: 1, maxSpawns: 5,
+    budgetTokens: 10, budgetAction: 'stop', backgroundEnabled: true, allowedTools: [],
+  });
+  const { parentExtension, channel } = require('../../electron/main/domains/subagents/index.cjs')
+    .createSubagentExtension(durable, { Type: toolSchema }, ctx);
+  const registry = createRegistry();
+  registry.install(parentExtension);
+  registry.install(channel);
+  const models = createModels();
+  const faux = fauxProvider({ provider: 'faux', models: [{ id: 'parent', name: 'Parent' }, { id: 'worker', name: 'Worker' }] });
+  models.setProvider(faux.provider);
+  const calls = [];
+  let firstChildId;
+  faux.setResponses(Array(20).fill((_context, _options, _state, model) => {
+    if (model.id === 'worker') {
+      calls.push(model.id);
+      const db = require('../../electron/main/core/studio-db.cjs').getStudioDatabase();
+      db.recordMetricRequest({ requestId: 'queue-budget-probe', conversationId: firstChildId, input: 12 });
+    }
+    return fauxAssistantMessage('ok');
+  }));
+  const directory = path.join(temporary, 'queue-reopen');
+  const open = async () => Harness.open(await openNodeJsonlStorage(directory, ctx), { models, registry }, ctx);
+  let harness = await open();
+  let parent = await harness.root(ctx, { agent: { model: { provider: 'faux', modelId: 'parent' },
+    extensions: [parentExtension, channel], tools: parentExtension.tools } });
+  const state = () => harness.snapshot(createProtocol(durable).Subagents, parent.id, ctx);
+  const exec = (name, args, taskId) => parentExtension.tools.find(tool => tool.name === name).execute(args, {
+    conversationId: parent.id, taskId, now: Date.now, details: async () => {}, models,
+    agent: parent.agent.bind(parent), commit: parent.commit.bind(parent), snapshot: harness.snapshot.bind(harness),
+    conversation: harness.conversation.bind(harness),
+  }, ctx);
+  try {
+    const args = { action: 'spawn', tasks: ['one', 'two', 'three'].map(name => ({ name, task: name })) };
+    await assert.rejects(exec('subagent', { action: 'spawn', tasks: [args.tasks[0], args.tasks[0]] }, 500), /名称已存在/);
+    assert.equal(Object.keys((await state())?.agents || {}).length, 0);
+    const { details } = await exec('subagent', args, 501);
+    firstChildId = details.agents[0].conversationId;
+    assert.deepEqual(details.agents.map(child => child.status), ['running', 'queued', 'queued']);
+    const extra = await exec('subagent', { action: 'spawn', name: 'four', task: 'four' }, 502);
+    assert.equal(extra.details.status, 'queued');
+    await harness.close(ctx);
+    harness = await open();
+    parent = await harness.root(ctx);
+    const replay = await exec('subagent', args, 501);
+    assert.deepEqual(replay.details.agents.map(child => child.reporterTaskId), details.agents.map(child => child.reporterTaskId));
+    const stopped = await exec('subagent_stop', { name: 'two' }, 503);
+    assert.equal(stopped.details.name, 'two');
+    const stored = await state();
+    await Promise.all(Object.values(stored.reporters).map(record => harness.waitForTask(record.taskId, ctx)));
+    const final = await state();
+    assert.deepEqual(Object.keys(final.agents).sort(), ['four', 'one', 'three', 'two']);
+    assert.equal(final.agents.one.lastStatus, 'completed');
+    assert.equal(final.agents.two.lastStatus, 'stopped');
+    for (const name of ['three', 'four']) {
+      assert.equal(final.agents[name].lastStatus, 'failed');
+      assert.match(final.agents[name].lastError, /预算已用尽/);
+    }
+    assert.equal(calls.length, 1);
+    assert.ok(Object.values(final.reporters).every(record => !record.active));
+  } finally {
+    await harness.close(ctx);
+  }
+});
+
+test('a child asks its parent for a decision and returns the answer in the same human turn', { timeout: 10000 }, async () => {
+  const durable = await import('@earendil-works/pi-durable');
+  const ctx = BACKGROUND_CONTEXT;
+  setSubagentConfig('user', '', {
+    defaultModel: 'faux/worker', worktreeIsolation: 'off', maxConcurrent: 1,
+    backgroundEnabled: true, supervisorEnabled: true, budgetTokens: 0, budgetCostUsd: 0, allowedTools: [],
+  });
+  const { parentExtension, channel } = require('../../electron/main/domains/subagents/index.cjs')
+    .createSubagentExtension(durable, { Type: toolSchema });
+  const registry = createRegistry();
+  registry.install(parentExtension);
+  registry.install(channel);
+  const models = createModels();
+  const faux = fauxProvider({ provider: 'faux', models: [{ id: 'parent', name: 'Parent' }, { id: 'worker', name: 'Worker' }] });
+  models.setProvider(faux.provider);
+  let parents = 0;
+  let children = 0;
+  const childAnswer = 'Verified: ' + 'x'.repeat(8300) + ' distinct answer tail';
+  const tool = (name, args, id) => fauxAssistantMessage(fauxToolCall(name, args, { id }), { stopReason: 'toolUse' });
+  faux.setResponses(Array(14).fill((context, _options, _state, model) => {
+    const last = context.messages.at(-1);
+    if (model.id === 'worker') {
+      children++;
+      if (children === 1) return tool('contact_supervisor', { question: 'Which output format?' }, 'ask-format');
+      return fauxAssistantMessage(last.role === 'user' ? childAnswer : 'Ready for a format decision.');
+    }
+    parents++;
+    if (parents === 1) return tool('subagent', { action: 'spawn', name: 'writer', task: 'Confirm the output format.' }, 'delegate');
+    if (parents === 2) {
+      const report = last.content[0].text;
+      assert.match(report, /Which output format/);
+      return tool('subagent_supervisor', { action: 'reply', replyTo: report.match(/supervisor:\d+/)[0], message: 'Plain text please.' }, 'decide');
+    }
+    assert.ok(last.content[0].text.includes(childAnswer));
+    return fauxAssistantMessage('Finished with the agreed format.');
+  }));
+  const harness = await Harness.open(new MemoryStorage(), { models, registry }, ctx);
+  try {
+    const parent = await harness.root(ctx, { agent: { model: { provider: 'faux', modelId: 'parent' },
+      extensions: [parentExtension, channel], tools: parentExtension.tools } });
+    const submission = await parent.submit({ type: 'input', content: 'Review this once.' }, ctx);
+    const result = await submission.wait(ctx);
+    assert.equal(result.status, 'done');
+    await parent.waitForIdle(ctx);
+    const { items } = await parent.entries({ order: 'ascending' }, 100, undefined, ctx);
+    const messages = items.flatMap(entry => entry.model || []);
+    assert.deepEqual(messages.filter(m => m.role === 'user').map(m => m.content), ['Review this once.']);
+    assert.equal(messages.filter(m => m.role === 'assistant' && m.stopReason === 'stop').length, 1);
+    assert.equal(messages.find(m => m.toolCallId === 'decide').isError, false);
+    assert.equal(parents, 3);
+  } finally {
+    await harness.close(ctx);
+  }
+});
+
+test('reopening while the parent is collecting results resumes the same tool call', { timeout: 10000 }, async () => {
+  const ctx = BACKGROUND_CONTEXT;
+  const durable = await import('@earendil-works/pi-durable');
+  setSubagentConfig('user', '', { defaultModel: 'faux/worker', backgroundEnabled: true,
+    worktreeIsolation: 'off', maxConcurrent: 1, budgetTokens: 0, budgetCostUsd: 0, allowedTools: [] });
+  const { parentExtension, channel } = require('../../electron/main/domains/subagents/index.cjs')
+    .createSubagentExtension(durable, { Type: toolSchema });
+  const registry = createRegistry();
+  registry.install(parentExtension);
+  registry.install(channel);
+  const models = createModels();
+  const faux = fauxProvider({ provider: 'faux', models: [{ id: 'parent', name: 'Parent' }, { id: 'worker', name: 'Worker' }] });
+  const workerStarted = Promise.withResolvers();
+  let firstAttempt = true;
+  faux.setResponses(Array(12).fill(async (context, options, _state, model) => {
+    if (model.id === 'parent') {
+      if (context.messages.at(-1).role === 'toolResult') return fauxAssistantMessage('All results received.');
+      return fauxAssistantMessage(fauxToolCall('subagent', {
+        action: 'spawn', tasks: ['first', 'second'].map(name => ({ name, task: name })),
+      }, { id: 'reopen-batch' }), { stopReason: 'toolUse' });
+    }
+    if (firstAttempt) {
+      firstAttempt = false;
+      workerStarted.resolve();
+      await new Promise(resolve => options.signal.aborted ? resolve() : options.signal.addEventListener('abort', resolve, { once: true }));
+    }
+    return fauxAssistantMessage('Finished ' + context.messages.at(-1).content);
+  }));
+  models.setProvider(faux.provider);
+  const directory = path.join(temporary, 'reopen-waiting-parent');
+  const open = async () => Harness.open(await openNodeJsonlStorage(directory, ctx), { models, registry }, ctx);
+  const { Subagents } = createProtocol(durable);
+  let harness = await open();
+  try {
+    let parent = await harness.root(ctx, { agent: { model: { provider: 'faux', modelId: 'parent' },
+      extensions: [parentExtension, channel], tools: parentExtension.tools } });
+    const submission = await parent.submit({ type: 'input', content: 'Delegate and summarize.' }, ctx);
+    await workerStarted.promise;
+    const before = await harness.snapshot(Subagents, parent.id, ctx);
+    assert.equal(before.agents.second.lastStatus, 'queued');
+    await harness.close(ctx);
+    harness = await open();
+    parent = await harness.root(ctx);
+    const resumed = await harness.submission(submission.id, ctx);
+    assert.equal((await resumed.wait(ctx)).status, 'done');
+    await parent.waitForIdle(ctx);
+    const after = await harness.snapshot(Subagents, parent.id, ctx);
+    assert.deepEqual(Object.values(after.reporters).map(row => row.taskId), Object.values(before.reporters).map(row => row.taskId));
+    const { items } = await parent.entries({ order: 'ascending' }, 100, undefined, ctx);
+    assert.equal(items.filter(entry => entry.kind === 'pi.user').length, 1);
+    const receipts = items.flatMap(entry => entry.model || []).filter(message => message.toolCallId === 'reopen-batch');
+    assert.equal(receipts.length, 1);
+    assert.equal(receipts[0].isError, false);
+    assert.match(receipts[0].content[0].text, /Finished first/);
+    assert.match(receipts[0].content[0].text, /Finished second/);
   } finally {
     await harness.close(ctx);
   }

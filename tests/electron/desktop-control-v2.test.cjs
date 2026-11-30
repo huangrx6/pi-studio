@@ -12,11 +12,11 @@ const {
   setDesktopControlPreferences,
   getDesktopControlPreferences,
   clearSessionAllowApps,
-} = require('../../electron/main/services/desktop-control/policy.cjs');
-const { createDesktopControlService } = require('../../electron/main/services/desktop-control/index.cjs');
-const { computeBadgeRect } = require('../../electron/main/services/desktop-control/overlay.cjs');
-const { typeDesktop } = require('../../electron/main/services/desktop-control/act.cjs');
-const { captureDesktopScreenshot } = require('../../electron/main/services/desktop-control/observe.cjs');
+} = require('../../electron/main/domains/desktop-control/service/policy.cjs');
+const { createDesktopControlService } = require('../../electron/main/domains/desktop-control/service/index.cjs');
+const { computeBadgeRect } = require('../../electron/main/domains/desktop-control/service/overlay.cjs');
+const { typeDesktop } = require('../../electron/main/domains/desktop-control/service/act.cjs');
+const { captureDesktopScreenshot } = require('../../electron/main/domains/desktop-control/service/observe.cjs');
 
 // Minimal valid 24-byte PNG header (1280x720) for IHDR dimension parsing tests.
 function fakePngBuffer(width = 1280, height = 720) {
@@ -465,7 +465,7 @@ test('macOS prefers dominant titled primary window over small helper panels and 
 
 test('screenshot and search typing tools return popup images, coordinate labels and visible search options', async t => {
   const durable = await import('@earendil-works/pi-durable');
-  const service = require('../../electron/main/services/desktop-control/index.cjs');
+  const service = require('../../electron/main/domains/desktop-control/service/index.cjs');
   const region = { windowId: 22, bounds: { x: 400, y: 300, width: 220, height: 160 } };
   const shot = {
     windowId: 11, appName: 'Fixture', data: 'bWFpbg==', mimeType: 'image/png', popupRegions: [region],
@@ -477,7 +477,7 @@ test('screenshot and search typing tools return popup images, coordinate labels 
     assert.equal(args.searchField, true);
     return { ...args, ok: true, chars: 2, screenshot: shot };
   });
-  const { createDesktopControlTools } = require('../../electron/main/capabilities/desktop-control/index.cjs');
+  const { createDesktopControlTools } = require('../../electron/main/domains/desktop-control/index.cjs');
   const tools = createDesktopControlTools(durable).tools;
   const api = { conversationId: 1, commit: async () => null };
   const shotResult = await tools.find(t => t.name === 'desktop_screenshot').execute({ windowId: 11 }, api, {});

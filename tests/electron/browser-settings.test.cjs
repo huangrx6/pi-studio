@@ -22,7 +22,7 @@ const {
   setBrowserEvaluateEnabled,
   setBrowserPreferences,
   subscribeBrowserPreferences,
-} = require('../../electron/main/services/browser/settings.cjs');
+} = require('../../electron/main/domains/browser/service/settings.cjs');
 const {
   listBrowserContacts,
   listBrowserPasswords,
@@ -31,9 +31,9 @@ const {
   revealBrowserPassword,
   upsertBrowserContact,
   upsertBrowserPassword,
-} = require('../../electron/main/services/browser/vault.cjs');
-const { listBrowserExtensions } = require('../../electron/main/services/browser/extensions.cjs');
-const { upsertSitePolicy, removeSitePolicy } = require('../../electron/main/services/browser/site-policy.cjs');
+} = require('../../electron/main/domains/browser/service/vault.cjs');
+const { listBrowserExtensions } = require('../../electron/main/domains/browser/service/extensions.cjs');
+const { upsertSitePolicy, removeSitePolicy } = require('../../electron/main/domains/browser/service/site-policy.cjs');
 
 test.after(() => {
   closeStudioDatabase();

@@ -10,9 +10,9 @@ import {
   Sparkles,
   X,
 } from 'lucide-react';
-import { DetailDialog } from '../../shared/DetailDialog';
-import { errorText } from '../../shared/error-text';
-import { useSettingsToast } from '../../shared/SettingsToast';
+import { DetailDialog } from '../../shared/ui/DetailDialog';
+import { errorText } from '../../shared/lib/error-text';
+import { useSettingsToast } from '../../shared/settings/SettingsToast';
 import type { UpdateSnapshot } from '../../types/update-types';
 import {
   normalizeUpdateProgress,

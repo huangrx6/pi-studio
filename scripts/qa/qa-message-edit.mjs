@@ -3,7 +3,7 @@ import { chromium } from 'playwright-core';
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 
-const output = new URL('../../.qa/screenshots/message-edit/', import.meta.url).pathname;
+const output = new URL('../../.qa/screenshots/message-edit', import.meta.url).pathname;
 const prompt = '/goal @"00 Inbox/"';
 await mkdir(output, { recursive: true });
 const browser = await chromium.launch({

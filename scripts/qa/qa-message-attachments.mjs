@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { composerValue, selectComposerRange } from './fixtures/composer-editor.mjs';
 import { configureTestModel, launchTestDesktop, selectTestSession } from './fixtures/isolated-desktop.mjs';
 
-const root = fileURLToPath(new URL('../../', import.meta.url));
+const root = fileURLToPath(new URL('../..', import.meta.url));
 const output = path.join(root, '.qa', 'message-attachments');
 const temporary = await realpath(await mkdtemp(path.join(os.tmpdir(), 'pi-studio-attachments-')));
 const workspace = path.join(temporary, '界面原型');

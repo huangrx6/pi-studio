@@ -5,8 +5,8 @@ import test from 'node:test';
 import ts from 'typescript';
 
 const source = [
-  fs.readFileSync(new URL('../../web/src/shell/SettingsOverlay.tsx', import.meta.url), 'utf8'),
-  fs.readFileSync(new URL('../../web/src/shell/useSettingsWorkspace.ts', import.meta.url), 'utf8'),
+  fs.readFileSync(new URL('../../web/src/features/plugins/PluginHubCanvas.tsx', import.meta.url), 'utf8'),
+  fs.readFileSync(new URL('../../web/src/shell/hooks/useSettingsWorkspace.ts', import.meta.url), 'utf8'),
 ].join('\n');
 const ast = ts.createSourceFile('skill-commit-notice.tsx', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
 let callback, effect;

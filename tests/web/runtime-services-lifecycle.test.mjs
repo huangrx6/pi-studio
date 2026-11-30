@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import test from 'node:test';
 import ts from 'typescript';
+import runtimeServices from '../../electron/main/domains/runtime-services/service.cjs';
 const deferred = () => { let resolve, reject; const promise = new Promise((a, b) => { resolve = a; reject = b; }); return { promise, resolve, reject }; };
 const flush = async () => { await Promise.resolve(); await Promise.resolve(); await Promise.resolve(); };
 const service = (id = 'A', extra = {}) => ({ id, pid: 42, port: 5173, startedAt: 1000, ownership: 'workspace', canStop: true, processName: `server-${id}`, url: 'http://localhost:5173', command: 'node serve', cwd: `/${id}`, evidence: [], ...extra });
@@ -95,6 +96,68 @@ test('failed first scan never claims empty services; failed refresh explicitly r
   assert.equal(h.rows().length, 1); assert.match(h.text(), /以下显示上次扫描结果/);
   h.button('重试').props.onClick(); h.scans[3].resolve(snapshot()); await flush(); h.render();
   assert.match(h.text(), /暂无相关服务/); assert.doesNotMatch(h.text(), /refresh offline/);
+});
+
+// Feed deterministic OS command output through discovery and into the real panel.
+function scannerForDirectories(directories) {
+  const pids = directories.map((_, i) => 1000 + i);
+  const batches = [];
+  const scanner = runtimeServices.createRuntimeServiceScanner({
+    platform: 'darwin', processId: 10, userId: 501,
+    execute: async (command, args) => {
+      if (command === 'ps') return pids.map(pid => `${pid} 1 501 00:30 server`).join('\n');
+      if (args.includes('-FpcPn')) {
+        // Two listening ports for every PID must count as a single directory lookup.
+        return pids.map(pid => `p${pid}\nn*:${pid}\nn*:${pid + 2000}`).join('\n');
+      }
+      assert.equal(command, 'lsof');
+      const batch = args[args.indexOf('-p') + 1].split(',').map(Number);
+      batches.push(batch);
+      return batch.map(pid => directories[pid - 1000] ? `p${pid}\nn${directories[pid - 1000]}` : '').join('\n');
+    },
+  });
+  return { scanner, batches };
+}
+
+test('13 registered workspaces show the actual unscanned count and include the thirteenth when requested', async () => {
+  const roots = Array.from({ length: 13 }, (_, i) => `/work/project-${i + 1}`);
+  const { scanner } = scannerForDirectories([roots.at(-1)]);
+  const h = harness({ cwd: roots[0], workspace: roots[0] });
+  const scanRoots = requested => scanner.scan(runtimeServices.selectRegisteredWorkspaceScope(
+    [...requested, requested[0], '/unregistered'], [...roots, roots[0]],
+  ));
+  h.scans[0].resolve(await scanRoots(h.scans[0].input.roots)); await flush(); h.render();
+  assert.match(h.text(), /已扫描 1\/13 个工作区，12 个在当前范围外未扫描/);
+  h.poll(); h.scans[1].resolve(await scanRoots(roots.slice(0, 12))); await flush(); h.render();
+  assert.match(h.text(), /已扫描 12\/13 个工作区，1 个在当前范围外未扫描/);
+  assert.equal(h.rows().length, 0);
+  assert.doesNotMatch(h.text(), /暂无相关服务|没有发现监听端口/);
+  h.poll(); h.scans[2].resolve(await scanRoots(roots)); await flush(); h.render();
+  assert.match(h.text(), /已扫描 13\/13 个工作区，0 个在当前范围外未扫描/);
+  assert.equal(h.rows()[0].props.service.cwd, roots[12]);
+  h.unmount();
+});
+
+test('81 listener PIDs show one unreadable directory, then identify the service in the last batch on refresh', async () => {
+  const directories = Array(81).fill('/elsewhere');
+  directories[80] = undefined;
+  const { scanner, batches } = scannerForDirectories(directories);
+  const h = harness();
+  const initial = await scanner.scan(h.scans[0].input);
+  assert.deepEqual(batches.map(batch => batch.length), [80, 1]);
+  assert.equal(initial.summary.total, 162);
+  h.scans[0].resolve(initial); await flush(); h.render();
+  assert.match(h.text(), /已检查 81 个监听 PID，1 个未读到工作目录/);
+  assert.equal(h.rows().length, 0);
+  assert.doesNotMatch(h.text(), /暂无相关服务|没有发现监听端口/);
+  h.button('本机全部').props.onClick(); h.render(); assert.equal(h.rows().length, 162);
+  h.button('相关服务').props.onClick(); h.render();
+  directories[80] = '/A';
+  h.poll(); h.scans[1].resolve(await scanner.scan(h.scans[1].input)); await flush(); h.render();
+  assert.match(h.text(), /已检查 81 个监听 PID，0 个未读到工作目录/);
+  assert.equal(h.rows().length, 2);
+  assert.ok(h.rows().every(row => row.props.service.pid === 1080));
+  h.unmount();
 });
 
 test('late confirmation after scope change never invokes stop; already-issued stop cannot refresh or error in another scope', async () => {

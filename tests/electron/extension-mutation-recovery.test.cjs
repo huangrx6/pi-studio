@@ -4,8 +4,8 @@ const path = require('node:path');
 const vm = require('node:vm');
 const { EventEmitter } = require('node:events');
 const test = require('node:test');
-const { createExtensionInstallRecovery } = require('../../electron/main/services/extension-install-recovery.cjs');
-const { createExtensionMutationRecovery } = require('../../electron/main/services/extension-mutation-recovery.cjs');
+const { createExtensionInstallRecovery } = require('../../electron/main/domains/extensions/extension-install-recovery.cjs');
+const { createExtensionMutationRecovery } = require('../../electron/main/domains/extensions/extension-mutation-recovery.cjs');
 const installed = { id: 'qa', version: '1', contentChanged: true, activeCodePath: '/private/code', dataPath: '/private/data' };
 
 function fixture() {
@@ -23,27 +23,28 @@ function fixture() {
     calls.mutate.push({ action, cwd });
     if (action === 'enable') row.enabled = value;
     if (action === 'trust') row.trusted = value;
-    if (action === 'remove') row.removed = true;
+    if (action === 'remove') { row.removed = true; row.dataPreserved = value; }
     return installed;
   }
   const module = { exports: {} };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../../electron/main/ipc/settings.cjs'), 'utf8'), {
     module, exports: module.exports,
     require(id) {
+      if (id === '../domains/extensions/extension-consent.cjs') return require('../../electron/main/domains/extensions/extension-consent.cjs');
       if (id.startsWith('node:')) return require(id);
       if (id === 'electron') return { ipcMain: { handle: (name, callback) => handlers.set(name, callback) }, webContents: { getAllWebContents: () => [] } };
       if (id === '../core/state.cjs') return { DEFAULT_CWD: '/default' };
       if (id === '../core/studio-db.cjs') return { getStudioDatabase: () => db };
-      if (id === '../services/extension-install-recovery.cjs') return { createExtensionInstallRecovery };
-      if (id === '../services/extension-mutation-recovery.cjs') return { createExtensionMutationRecovery };
-      if (id === '../services/studio-extensions.cjs') return {
+      if (id === '../domains/extensions/extension-install-recovery.cjs') return { createExtensionInstallRecovery };
+      if (id === '../domains/extensions/extension-mutation-recovery.cjs') return { createExtensionMutationRecovery };
+      if (id === '../domains/extensions/studio-extensions.cjs') return {
         stableExtensionId: (scope, id) => `${scope}:${id}`,
         setStudioExtensionEnabled: (_id, value, cwd) => mutate('enable', cwd, value),
         setStudioExtensionTrusted: (_id, value, cwd) => mutate('trust', cwd, value),
-        removeStudioExtension: async (_id, cwd) => mutate('remove', cwd),
+        removeStudioExtension: async (_id, cwd, options) => mutate('remove', cwd, options.preserveData),
         extensionDistributionService: () => ({ rollback: async (_id, options) => mutate('rollback', options.cwd) }),
       };
-      if (id === './sessions.cjs') return { closeExtensionDataViews: async id => { calls.views.push(id); if (fail.views) throw new Error('secret'); } };
+      if (id === '../domains/conversation/ipc-sessions.cjs') return { closeExtensionDataViews: async id => { calls.views.push(id); if (fail.views) throw new Error('secret'); } };
       if (id === '../runtime/durable-runtime.cjs') return { refreshExtensionRuntime: async cwd => { calls.runtime.push(cwd); if (fail.runtime) throw new Error('secret'); } };
       if (id === '../services/settings.cjs') return { settingsSnapshot: async cwd => { calls.settings.push(cwd); if (fail.settings) throw new Error('/private'); return { extensions: [{ ...row }] }; } };
       return {};
@@ -58,6 +59,14 @@ function fixture() {
     refresh: token => invoke('pi:extension-mutation-refresh', { token, cwd: '/ignored/B', scope: 'user' }),
   };
 }
+
+test('uninstall IPC only requests deletion for an explicit boolean false', async () => {
+  for (const preserveData of [undefined, null, 'false', 0, true, false]) {
+    const h = fixture();
+    await h.invoke('pi:remove-extension', { id: 'project:qa', cwd: '/workspace/A', preserveData });
+    assert.equal(h.row.dataPreserved, preserveData !== false);
+  }
+});
 
 for (const action of ['enable', 'trust', 'remove', 'rollback']) {
   for (const stage of ['views', 'runtime', 'settings', ...(action === 'rollback' ? ['trustRead', 'trustWrite'] : [])]) {

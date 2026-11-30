@@ -17,28 +17,28 @@ const {
   getPermissionProfilesSnapshot,
 } = require('../core/app-settings.cjs');
 const { DEFAULT_CWD } = require('../core/state.cjs');
-const { modelInfo } = require('./models.cjs');
+const { modelInfo } = require('../domains/models/models.cjs');
 const {
   discoverSkills,
   projectSkillsDirectory,
   sharedProjectSkillsDirectory,
   sharedUserSkillsDirectory,
   userSkillsDirectory,
-} = require('../capabilities/skills/index.cjs');
+} = require('../domains/skills/index.cjs');
 const {
   extensionHostSnapshot,
   officialExtensionsSnapshot,
   projectExtensionsDirectory,
   userExtensionsDirectory,
-} = require('./studio-extensions.cjs');
+} = require('../domains/extensions/studio-extensions.cjs');
 const {
   agentToolCatalog,
   getToolProfilesSnapshot,
   readAgentToolSelection,
   temporaryCapabilitiesSnapshot,
-} = require('../runtime/tool-selection.cjs');
-const { mcpSnapshot } = require('../integrations/mcp/index.cjs');
-const { listInstalledPlugins } = require('./plugin-distribution.cjs');
+} = require('../domains/tools/tool-selection.cjs');
+const { mcpSnapshot } = require('../domains/mcp/index.cjs');
+const { listInstalledPlugins } = require('../domains/plugins/plugin-distribution.cjs');
 const { version: durableVersion } = require('@earendil-works/pi-durable/package.json');
 
 async function settingsSnapshot(cwd = DEFAULT_CWD) {
@@ -66,6 +66,8 @@ async function settingsSnapshot(cwd = DEFAULT_CWD) {
     providers: providers.map((provider) => ({
       id: provider.id,
       name: provider.name,
+      baseUrl: provider.baseUrl || '',
+      api: provider.api || 'openai-completions',
       authConfigured: credentialIds.has(provider.id),
       quotaEnabled: provider.quota?.enabled === true,
       mode: 'key',
@@ -73,6 +75,10 @@ async function settingsSnapshot(cwd = DEFAULT_CWD) {
       models: models.filter((model) => model.providerId === provider.id).length,
       mediaModelCount: new Set([...provider.mediaModels.speech, ...provider.mediaModels.image]).size,
       modelsUrl: provider.modelsUrl,
+      billingMode: provider.billingMode || 'auto',
+      pricingMultiplier: Number(provider.pricingMultiplier) || 1,
+      pricingCurrency: provider.pricingCurrency || '',
+      allowInferredPricing: provider.allowInferredPricing !== false,
       enabled: provider.enabled,
       builtin: provider.builtin,
     })),

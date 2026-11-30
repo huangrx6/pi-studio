@@ -17,7 +17,7 @@ const {
   longestStreak,
   usageAnalyticsSnapshot,
   usageModelMix,
-} = require('../../electron/main/services/usage-analytics.cjs');
+} = require('../../electron/main/domains/usage/usage-analytics.cjs');
 
 const temporary = fs.mkdtempSync(path.join(os.tmpdir(), 'pi-studio-usage-'));
 const previousDatabase = process.env.PI_STUDIO_DB;

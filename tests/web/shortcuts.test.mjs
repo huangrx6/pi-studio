@@ -6,7 +6,7 @@
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { revealFileLabel } from '../../web/src/shared/desktop-platform.ts';
+import { revealFileLabel } from '../../web/src/shared/lib/desktop-platform.ts';
 
 const {
   DEFAULT_SHORTCUTS,
@@ -18,7 +18,7 @@ const {
   normalizeCombo,
   normalizeShortcuts,
   shortcutConflict,
-} = await import('../../web/src/shared/shortcuts.ts');
+} = await import('../../web/src/shared/lib/shortcuts.ts');
 
 /** Build a KeyboardEvent-shaped object; the helpers only read these fields. */
 const keyEvent = (key, modifiers = {}) => ({

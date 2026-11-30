@@ -56,7 +56,7 @@ test('Durable 会话服务能在 Electron 桩下完整加载', () => {
 
 test('临时聊天与运行时服务能在 Electron 桩下完整加载', () => {
   withElectronStub(() => {
-    const temporary = require('../../electron/main/services/temporary-chat.cjs');
+    const temporary = require('../../electron/main/domains/temporary-chat/temporary-chat.cjs');
     assert.equal(typeof temporary.temporaryPrompt, 'function');
     const runtime = require('../../electron/main/runtime/durable-runtime.cjs');
     assert.equal(typeof runtime.getDurableRuntime, 'function');
@@ -70,7 +70,7 @@ test('投影层与工具 schema 构造器是纯模块', () => {
   assert.equal(typeof projection.diffLive, 'function');
   assert.equal(typeof projection.appendedEntries, 'function');
 
-  const schema = require('../../electron/main/runtime/tool-schema.cjs');
+  const schema = require('../../electron/main/domains/tools/tool-schema.cjs');
   for (const name of ['Object', 'String', 'Number', 'Boolean', 'Array', 'Union', 'Literal', 'Optional', 'Unsafe']) {
     assert.equal(typeof schema[name], 'function', `tool-schema 缺少 ${name}`);
   }

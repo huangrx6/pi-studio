@@ -12,7 +12,7 @@ const {
   createStudioDatabase,
   getStudioDatabase,
 } = require('../../electron/main/core/studio-db.cjs');
-const { PlanStore } = require('../../electron/main/core/plan-store.cjs');
+const { PlanStore } = require('../../electron/main/domains/plans/plan-store.cjs');
 const {
   beginPlanActionAudit,
   checkPlanActionLock,
@@ -21,7 +21,7 @@ const {
   listPlanRunActions,
   reconcileInterruptedPlanRuns,
   verifyUnknownPlanActions,
-} = require('../../electron/main/core/plan-action-audit.cjs');
+} = require('../../electron/main/domains/plans/plan-action-audit.cjs');
 const { openDurableStorage } = require('../../electron/main/runtime/durable-storage.cjs');
 
 const WORKER_SCRIPT = path.join(__dirname, 'helpers', 'plan-sigkill-worker.cjs');
@@ -287,8 +287,8 @@ test('healthy parallel external tool calls in the same turn execute without fals
   const { BACKGROUND_CONTEXT: context } = await import('@earendil-works/chord/context');
   const { createModels, fauxAssistantMessage, fauxProvider, fauxToolCall } = await import('@earendil-works/pi-ai');
 
-  const { createPermissionsExtension } = require('../../electron/main/capabilities/permissions/extension.cjs');
-  const { writeMode } = require('../../electron/main/capabilities/permissions/mode.cjs');
+  const { createPermissionsExtension } = require('../../electron/main/domains/permissions/extension.cjs');
+  const { writeMode } = require('../../electron/main/domains/permissions/mode.cjs');
   writeMode('full', { scope: 'workspace', cwd: dir });
 
   const faux = fauxProvider({ provider: 'faux', models: [{ id: 'par-model', name: 'Parallel model' }] });
@@ -380,9 +380,9 @@ test('three-level nested subagent hierarchy (parent -> child -> grandchild) audi
   const { BACKGROUND_CONTEXT: context } = await import('@earendil-works/chord/context');
   const { createModels, fauxAssistantMessage, fauxProvider, fauxToolCall } = await import('@earendil-works/pi-ai');
 
-  const { createPermissionsExtension } = require('../../electron/main/capabilities/permissions/extension.cjs');
-  const { createProtocol } = require('../../electron/main/capabilities/subagents/index.cjs');
-  const { writeMode } = require('../../electron/main/capabilities/permissions/mode.cjs');
+  const { createPermissionsExtension } = require('../../electron/main/domains/permissions/extension.cjs');
+  const { createProtocol } = require('../../electron/main/domains/subagents/index.cjs');
+  const { writeMode } = require('../../electron/main/domains/permissions/mode.cjs');
   writeMode('full', { scope: 'workspace', cwd: dir });
 
   const faux = fauxProvider({ provider: 'faux', models: [{ id: 'tree-model', name: 'Tree model' }] });

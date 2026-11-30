@@ -7,7 +7,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { assertSettingsRowLinkHover, configureTestModel, launchTestDesktop, preferenceLayout } from './fixtures/isolated-desktop.mjs';
 
-const output = fileURLToPath(new URL('../../.qa/settings-redesign/', import.meta.url));
+const output = fileURLToPath(new URL('../../.qa/settings-redesign', import.meta.url));
 const base = await mkdtemp(path.join(os.tmpdir(), 'pi-studio-settings-design-'));
 const workspace = path.join(base, 'workspace');
 const profile = path.join(base, 'profile');
@@ -19,7 +19,7 @@ const views = [
   ['harness', 'Harness 配置'], ['subagents', '子智能体'], ['plugins', '插件'],
   ['mcp', 'MCP 服务器'], ['skills', '技能'], ['extensions', '扩展'],
   ['git', 'Git'], ['network', '网络代理'], ['browser', '浏览器'],
-  ['desktop-control', '电脑操控'], ['secrets', '测试凭据'], ['archives', '归档会话', 'archives'], ['about', 'Pi Studio'],
+  ['desktop-control', '电脑操控'], ['secrets', '测试凭据'], ['archives', '归档会话'], ['about', 'Pi Studio'],
   ['storage', '设备存储'],
 ];
 
@@ -28,7 +28,7 @@ const dataPageControls = {
   browser: ['.preference-row-control .switch', '.preference-row-copy p'],
   'desktop-control': ['.preference-row-control .switch', '.preference-row-copy p'],
   secrets: ['.secret-vault-submit button', '.secret-vault-hint'],
-  archives: ['.archive-spotlight img', '.settings-spotlight-copy p'],
+  archives: ['.archive-empty .empty-state-visual', '.archive-empty .empty-state-copy p'],
   about: ['.preference-group-actions button', '.preference-group-head p'],
 };
 
@@ -416,23 +416,15 @@ try {
   const marketCard = content.getByRole('button', { name: '查看插件 Excalidraw', exact: true });
   await marketCard.focus();
   await page.keyboard.press('Enter');
-  const detail = page.getByRole('dialog', { name: '插件 Excalidraw' });
+  const detail = page.getByRole('region', { name: '插件 Excalidraw' });
   await detail.waitFor();
-  for (const key of ['Tab', 'Shift+Tab', 'Tab', 'Tab']) {
-    await page.keyboard.press(key);
-    assert.ok(await detail.evaluate(dialog => dialog.contains(document.activeElement)), `focus remains in the market detail after ${key}`);
-  }
+  await detail.getByRole('tab', { name: '能力' }).click();
+  await detail.getByRole('tabpanel').waitFor();
   await screenshot('action-plugin-detail');
-  await verifyExit(detail, () => page.keyboard.press('Escape'));
-  assert.ok(await marketCard.evaluate(button => button === document.activeElement));
-  await page.emulateMedia({ reducedMotion: 'reduce' });
-  await marketCard.click();
-  await detail.waitFor();
-  assert.equal(await detail.locator('.detail-dialog').evaluate(card => getComputedStyle(card).animationName), 'none');
-  await detail.getByRole('button', { name: '关闭', exact: true }).click();
+  await detail.getByRole('button', { name: '返回插件目录' }).click();
   await detail.waitFor({ state: 'detached' });
-  await page.emulateMedia({ reducedMotion: 'no-preference' });
-  result.checks.push('Nested settings search, resource tabs, native detail focus, escape, exit and reduced motion');
+  assert.ok(await marketCard.evaluate(button => button === document.activeElement));
+  result.checks.push('Nested settings search, resource tabs, full-page plugin details and keyboard return');
 
   await go('browser', '浏览器');
   await content.getByRole('region', { name: '联系信息', exact: true }).locator('summary').click();

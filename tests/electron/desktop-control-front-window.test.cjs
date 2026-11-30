@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const vm = require('node:vm');
-const { clickDesktop, hotkeyDesktop, scrollDesktop, dragDesktop } = require('../../electron/main/services/desktop-control/act.cjs');
+const { clickDesktop, hotkeyDesktop, scrollDesktop, dragDesktop } = require('../../electron/main/domains/desktop-control/service/act.cjs');
 
 const app = { name: 'Chat', bundleId: 'example.chat' };
 const click = { windowId: 41, x: -150, y: -100 };

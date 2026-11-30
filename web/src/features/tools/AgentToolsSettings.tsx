@@ -1,15 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Plus, RotateCw } from 'lucide-react';
-import { Accordion } from '../../shared/Accordion';
-import { errorText } from '../../shared/error-text';
-import { LoadingIndicator, LoadingState } from '../../shared/LoadingState';
-import { useDeferredEnter } from '../../shared/useDeferredEnter';
-import { runtimeRefreshFailure } from '../../shared/runtime-refresh';
-import { SettingsPageHeader } from '../../shared/SettingsPageHeader';
-import { automaticProfileIcon } from '../../shared/profile-icon';
-import { SettingsProfileLibrary } from '../../shared/SettingsProfileLibrary';
-import { useSettingsToast } from '../../shared/SettingsToast';
-import type { ModalDismiss } from '../../shared/useModalDialog';
+import { Accordion } from '../../shared/ui/Accordion';
+import { errorText } from '../../shared/lib/error-text';
+import { LoadingIndicator, LoadingState } from '../../shared/ui/LoadingState';
+import { useDeferredEnter } from '../../shared/ui/useDeferredEnter';
+import { runtimeRefreshFailure } from '../../shared/lib/runtime-refresh';
+import { SettingsPageHeader } from '../../shared/settings/SettingsPageHeader';
+import { automaticProfileIcon } from '../../shared/settings/profile-icon';
+import { SettingsProfileLibrary } from '../../shared/settings/SettingsProfileLibrary';
+import { useSettingsToast } from '../../shared/settings/SettingsToast';
+import type { ModalDismiss } from '../../shared/ui/useModalDialog';
 import type {
   AgentToolCatalog,
   AgentToolExtensionMode,

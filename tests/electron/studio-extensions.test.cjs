@@ -18,7 +18,7 @@ Module._load = function loadWithElectronStub(request, parent, isMain) {
   }
   return originalLoad.call(this, request, parent, isMain);
 };
-const studioExtensions = require('../../electron/main/services/studio-extensions.cjs');
+const studioExtensions = require('../../electron/main/domains/extensions/studio-extensions.cjs');
 Module._load = originalLoad;
 
 const {
@@ -38,7 +38,7 @@ const {
   syncStudioExtensions,
   toolConflictDiagnostics,
 } = studioExtensions;
-const { openChildConversation } = require('../../electron/main/capabilities/subagents/index.cjs');
+const { openChildConversation } = require('../../electron/main/domains/subagents/index.cjs');
 
 after(() => fs.rmSync(userRoot, { recursive: true, force: true }));
 
@@ -59,14 +59,23 @@ function writeEntry(directory, source) {
   fs.writeFileSync(path.join(directory, 'extension.mjs'), source);
 }
 
-function runtimeRow(directory, contributionCommands) {
+function runtimeRow(directory, contributionCommands, manifestId = 'demo.extension') {
+  const source = path.join(directory, 'pi-studio.extension.json');
+  fs.writeFileSync(source, JSON.stringify(manifest({ id: manifestId, permissions: ['ui.commands'], runtime: { durableEntry: 'extension.mjs' } })));
+  if (!fs.lstatSync(path.join(directory, 'extension.mjs')).isSymbolicLink()) {
+    const { validateExtensionDirectory } = require('../../electron/main/domains/extensions/extension-package.cjs');
+    const { getStudioDatabase } = require('../../electron/main/core/studio-db.cjs');
+    const { treeSha256 } = validateExtensionDirectory(directory, { requirePublisher: false });
+    getStudioDatabase().recordExtensionTrust('user:' + manifestId, source, treeSha256, 'settings');
+  }
   return {
-    id: 'user:demo.extension',
+    trusted: true,
+    id: 'user:' + manifestId,
     scope: 'user',
     source: path.join(directory, 'pi-studio.extension.json'),
     updatedAt: 1,
     manifest: {
-      id: 'demo.extension',
+      id: manifestId,
       permissions: ['agent.tools', 'ui.commands'],
       runtime: { durableEntry: 'extension.mjs' },
       contributes: {
@@ -698,6 +707,30 @@ test('project extensions are reported as untrusted by default', (t) => {
   assert.equal(snapshot.manifests[0].trustedDefault, false);
 });
 
+test('settings report every skipped extension by its display name after the first 128', async (t) => {
+  const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'pi-studio-extension-limit-'));
+  t.after(() => fs.rmSync(cwd, { recursive: true, force: true }));
+  function addExtension(number) {
+    const id = 'sample-' + String(number).padStart(3, '0');
+    const dir = path.join(cwd, '.pi-studio', 'extensions', id);
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'pi-studio.extension.json'), JSON.stringify(manifest({ id, name: '测试扩展 ' + number })));
+  }
+  for (let number = 1; number <= 128; number++) addExtension(number);
+  const atLimit = scanStudioExtensions(cwd);
+  assert.equal(atLimit.manifests.length, 128);
+  assert.deepEqual(atLimit.errors, []);
+
+  addExtension(129);
+  const runtime = { registry: { install() {}, uninstall() {} } };
+  const snapshot = await studioExtensions.reloadStudioExtensions(runtime, cwd);
+  assert.deepEqual(snapshot.errors.filter(error => error.code === 'extension-limit')
+    .map(error => [error.id, error.name, error.limit]), [['project:sample-129', '测试扩展 129', 128]]);
+  assert.equal(snapshot.extensions.some(row => row.id === 'project:sample-129'), false);
+  addExtension(130);
+  assert.deepEqual(scanStudioExtensions(cwd).errors.map(error => error.name), ['测试扩展 129', '测试扩展 130']);
+});
+
 test('an extension with only ui.settings contributes its own settings without a workbench panel', (t) => {
   const workspace = fs.mkdtempSync(path.join(os.tmpdir(), 'pi-studio-settings-panel-'));
   const directory = path.join(userRoot, 'extensions', 'settings-only');
@@ -742,7 +775,7 @@ test('project extension trust is invalidated when code changes without a version
   assert.equal(initial.trusted, false);
   assert.match(initial.contentHash, /^[a-f0-9]{64}$/);
 
-  const trusted = setStudioExtensionTrusted(id, true, cwd);
+  const trusted = setStudioExtensionTrusted(id, true, cwd, () => true);
   assert.equal(trusted.trusted, true);
   assert.equal(trusted.contentHash, initial.contentHash);
   assert.equal(syncStudioExtensions(cwd).rows.find((row) => row.id === id).trusted, true);
@@ -755,7 +788,7 @@ test('project extension trust is invalidated when code changes without a version
 
 test('upgrading an installed side panel preserves its package digest and exposes its tool view', async t => {
   const { getStudioDatabase } = require('../../electron/main/core/studio-db.cjs');
-  const { validateExtensionDirectory } = require('../../electron/main/core/extension-package.cjs');
+  const { validateExtensionDirectory } = require('../../electron/main/domains/extensions/extension-package.cjs');
   const db = getStudioDatabase();
   const pluginId = 'test.legacy-board';
   const id = 'user:' + pluginId;
@@ -786,6 +819,7 @@ test('upgrading an installed side panel preserves its package digest and exposes
     db.removePlugin(pluginId);
   });
 
+  db.recordExtensionTrust(id, source, treeSha256, 'install');
   db.migrate(32);
   assert.equal(db.getPlugin(pluginId).provides.extension.panels[0].slot, 'tool.view');
   assert.equal(db.getExtension(id).contentHash, treeSha256);
@@ -865,8 +899,8 @@ test('submission-time integrity verification unloads changed project extensions 
   });
 
   syncStudioExtensions(cwd);
-  setStudioExtensionTrusted(baseId, true, cwd);
-  setStudioExtensionTrusted(consumerId, true, cwd);
+  setStudioExtensionTrusted(baseId, true, cwd, () => true);
+  setStudioExtensionTrusted(consumerId, true, cwd, () => true);
   await studioExtensions.reloadStudioExtensions(runtime, cwd);
   assert.deepEqual(
     [...installed.keys()].sort(),
@@ -918,6 +952,7 @@ test('submission-time integrity verification rejects tampered managed project co
   const installs = studioExtensions.extensionDistributionService();
   const preview = await installs.prepare(source, { scope: 'project', cwd });
   const installed = await installs.installPrepared(preview.token, {
+    confirmExecution: () => true,
     scope: 'project',
     cwd,
     acceptedPermissions: ['agent.tools'],
@@ -952,7 +987,7 @@ test('submission-time integrity verification rejects tampered managed project co
   const synced = syncStudioExtensions(cwd);
   assert.deepEqual(synced.errors, []);
   assert.ok(synced.rows.some((row) => row.id === stableId));
-  setStudioExtensionTrusted(stableId, true, cwd);
+  setStudioExtensionTrusted(stableId, true, cwd, () => true);
   await studioExtensions.reloadStudioExtensions(runtime, cwd);
   assert.equal(registryItems.size, 1);
 
@@ -1071,11 +1106,9 @@ test('provider credentials are exact, read-only and hot after credential changes
       };
     }
   `);
-  const row = runtimeRow(directory, [{ id: 'read', title: 'Read' }]);
+  const row = runtimeRow(directory, [{ id: 'read', title: 'Read' }], 'quota-capability');
   row.manifest.permissions = ['ui.commands', 'provider.credentials'];
   row.manifest.providerAccess = [allowedProvider];
-  row.id = 'user:quota-capability';
-  row.manifest.id = 'quota-capability';
 
   const loaded = await loadRuntimeExtension(row);
   capability = globalThis.__piStudioCredentialCapability;
@@ -1163,7 +1196,7 @@ test('activation cleanup runs before module deactivation exactly once, even afte
   await Promise.all([loaded.cleanup(), loaded.cleanup()]);
   await loaded.cleanup();
   assert.deepEqual(
-    fs.readFileSync(path.join(directory, '.data', 'cleanup.log'), 'utf8').trim().split('\n'),
+    fs.readFileSync(path.join(studioExtensions.extensionDistributionService().dataDirectory('user', '', 'demo.extension'), 'cleanup.log'), 'utf8').trim().split('\n'),
     ['activation', 'deactivate'],
   );
 });
@@ -1187,7 +1220,8 @@ test('failed runtime validation still releases resources acquired by activate', 
   row.manifest.permissions = ['agent.tools'];
   row.manifest.contributes.tools = [];
   await assert.rejects(loadRuntimeExtension(row), /未在 manifest\.contributes\.tools 中声明/);
-  assert.equal(fs.readFileSync(path.join(directory, '.data', 'cleaned'), 'utf8'), 'yes');
+  const data = studioExtensions.extensionDistributionService().dataDirectory('user', '', row.manifest.id);
+  assert.equal(fs.readFileSync(path.join(data, 'cleaned'), 'utf8'), 'yes');
 });
 
 test('a command without an action must have a registered handler', async (t) => {
@@ -1718,6 +1752,7 @@ test('installed quota 0.5.5 exposes the settings switch without activating its a
     },
   })));
   writeEntry(directory, "throw new Error('旧版余额适配器已执行');");
+  setStudioExtensionTrusted(id, true, '', () => true);
   await studioExtensions.reloadStudioExtensions({ registry: { install() {}, uninstall() {} } }, '');
   assert.equal(studioExtensions.providerQuotaExtensionAvailable(), true);
   const panel = studioExtensions.extensionUiSnapshot().items.find(item => item.extensionId === id);

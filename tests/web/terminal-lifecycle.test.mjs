@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import test from 'node:test';
 import ts from 'typescript';
-import { formatShortcut } from '../../web/src/shared/shortcuts.ts';
+import { formatShortcut } from '../../web/src/shared/lib/shortcuts.ts';
 import { restoreTerminalReplay } from '../../web/src/features/terminal/terminal-replay.ts';
 import {
   CommandTracker,
@@ -164,7 +164,17 @@ function harness(platform = 'darwin') {
         return { CommandTracker, adjacentCommand, commandFailed, parseOsc133 };
       }
       if (name.endsWith('/terminal-themes')) {
-        return { STUDIO_TERMINAL_THEME: 'studio', isTerminalTheme: () => false, terminalTheme: () => null };
+        return {
+          STUDIO_TERMINAL_THEME: 'studio',
+          isTerminalTheme: () => false,
+          normalizeHexColor: () => '',
+          terminalTheme: () => null,
+          composeTerminalColors: ({ theme, baseTheme, baseMinimumContrast = 1 }) => ({
+            theme: theme ?? baseTheme,
+            minimumContrastRatio: baseMinimumContrast,
+            foregroundAdjusted: false,
+          }),
+        };
       }
       if (name.endsWith('/terminal-actions')) {
         return {

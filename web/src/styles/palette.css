@@ -32,15 +32,20 @@
 
   /* 设置页的强调色色点与当前主题共用这些颜色。 */
   --scheme-ocean: #3b6ed3;
+  --scheme-teal: #158086;
+  --scheme-jade: #21805a;
+  --scheme-gold: #9e6b18;
   --scheme-amber: #cb493f;
+  --scheme-rose: #c4457b;
   --scheme-berry: #7c53dd;
+  --scheme-slate: #6b707a;
 
   /* 存储分类和 Harness 图标使用的独立色。 */
   --scheme-lime: #00818a;
 
   /* 两种底色。文件与会话共用画布，卡片、输入框和浮层复用侧栏底色。 */
   --surface-canvas: #ffffff;
-  --surface-chrome: #f6f6f6;
+  --surface-chrome: #fafafa;
   --surface-raised: var(--surface-chrome);
   --surface-floating: var(--surface-raised);
   --composer-surface: var(--surface-raised);
@@ -306,8 +311,13 @@ success/warning/error 等语义状态保持不变，避免配色切换改变状�
 */
 
 :root { --theme-accent: var(--scheme-ocean); }
+:root[data-palette="teal"] { --theme-accent: var(--scheme-teal); }
+:root[data-palette="jade"] { --theme-accent: var(--scheme-jade); }
+:root[data-palette="gold"] { --theme-accent: var(--scheme-gold); }
 :root[data-palette="amber"] { --theme-accent: var(--scheme-amber); }
+:root[data-palette="rose"] { --theme-accent: var(--scheme-rose); }
 :root[data-palette="berry"] { --theme-accent: var(--scheme-berry); }
+:root[data-palette="slate"] { --theme-accent: var(--scheme-slate); }
 
 /* 共享角色：在主题切换之后统一派生，组件消费这些别名而不是原始色值。涵盖
 品牌、图标、链接、思考态、代码与消息表面、骨架屏、焦点环、阴影和渐变。
@@ -411,6 +421,75 @@ success/warning/error 等语义状态保持不变，避免配色切换改变状�
   --skeleton-gradient: linear-gradient(90deg, var(--skeleton), var(--skeleton-shine), var(--skeleton));
   --track-gradient: linear-gradient(180deg, var(--transparent), var(--border) 12%, var(--border) 88%, var(--transparent));
   --link-decoration: var(--theme-accent);
+
+  /* 克制工作流光与思考强度拖杆色板（亮暗主题统一从语义色派生）。 */
+  --glow-c1: var(--theme-accent);
+  --glow-c2: color-mix(in srgb, var(--theme-accent) 62%, var(--scheme-lime));
+  --glow-c3: color-mix(in srgb, var(--theme-accent) 72%, var(--scheme-berry));
+  --glow-halo: color-mix(in srgb, var(--theme-accent) 20%, transparent);
+  --glow-wash: color-mix(in srgb, var(--theme-accent) 6%, transparent);
+
+  --thinking-stage-bg: color-mix(in srgb, var(--surface-canvas) 48%, var(--surface-hover));
+  --thinking-stage-border: var(--border);
+  --thinking-stage-border-active: color-mix(in srgb, var(--theme-accent) 44%, var(--border));
+  --thinking-stage-glow: color-mix(in srgb, var(--theme-accent) 22%, transparent);
+  --thinking-stage-glow-max: color-mix(in srgb, var(--theme-accent) 36%, transparent);
+}
+
+:root[data-glow-palette="aurora"] {
+  --glow-c1: var(--scheme-ocean);
+  --glow-c2: var(--scheme-teal);
+  --glow-c3: var(--scheme-berry);
+  --glow-halo: color-mix(in srgb, var(--scheme-teal) 22%, transparent);
+  --glow-wash: color-mix(in srgb, var(--scheme-ocean) 7%, transparent);
+}
+
+:root[data-glow-palette="glacier"] {
+  --glow-c1: var(--scheme-ocean);
+  --glow-c2: var(--scheme-teal);
+  --glow-c3: color-mix(in srgb, var(--scheme-ocean) 52%, var(--scheme-slate));
+  --glow-halo: color-mix(in srgb, var(--scheme-ocean) 22%, transparent);
+  --glow-wash: color-mix(in srgb, var(--scheme-teal) 6%, transparent);
+}
+
+:root[data-glow-palette="emerald"] {
+  --glow-c1: var(--scheme-teal);
+  --glow-c2: var(--scheme-jade);
+  --glow-c3: var(--scheme-ocean);
+  --glow-halo: color-mix(in srgb, var(--scheme-jade) 22%, transparent);
+  --glow-wash: color-mix(in srgb, var(--scheme-teal) 7%, transparent);
+}
+
+:root[data-glow-palette="warm"] {
+  --glow-c1: var(--scheme-amber);
+  --glow-c2: var(--scheme-gold);
+  --glow-c3: color-mix(in srgb, var(--scheme-amber) 72%, var(--scheme-rose));
+  --glow-halo: color-mix(in srgb, var(--scheme-amber) 22%, transparent);
+  --glow-wash: color-mix(in srgb, var(--scheme-gold) 6%, transparent);
+}
+
+:root[data-glow-palette="sakura"] {
+  --glow-c1: var(--scheme-rose);
+  --glow-c2: var(--scheme-berry);
+  --glow-c3: var(--scheme-amber);
+  --glow-halo: color-mix(in srgb, var(--scheme-rose) 22%, transparent);
+  --glow-wash: color-mix(in srgb, var(--scheme-rose) 6%, transparent);
+}
+
+:root[data-glow-palette="dusk"] {
+  --glow-c1: var(--scheme-berry);
+  --glow-c2: var(--scheme-rose);
+  --glow-c3: var(--scheme-ocean);
+  --glow-halo: color-mix(in srgb, var(--scheme-berry) 22%, transparent);
+  --glow-wash: color-mix(in srgb, var(--scheme-berry) 7%, transparent);
+}
+
+:root[data-glow-palette="prism"] {
+  --glow-c1: var(--scheme-ocean);
+  --glow-c2: var(--scheme-jade);
+  --glow-c3: var(--scheme-rose);
+  --glow-halo: color-mix(in srgb, var(--scheme-berry) 20%, transparent);
+  --glow-wash: color-mix(in srgb, var(--scheme-ocean) 6%, transparent);
 }
 
 /* Trace lanes have stable identities across accent schemes. */
@@ -605,4 +684,224 @@ success/warning/error 等语义状态保持不变，避免配色切换改变状�
   --terminal-bright-magenta: #6c71c4;
   --terminal-bright-cyan: #93a1a1;
   --terminal-bright-white: #fdf6e3;
+}
+
+[data-terminal-theme='github-dark'] {
+  --terminal-bg: #0d1117;
+  --terminal-fg: #e6edf3;
+  --terminal-cursor: #58a6ff;
+  --terminal-cursor-accent: #0d1117;
+  --terminal-selection: #264f78;
+  --terminal-black: #484f58;
+  --terminal-red: #ff7b72;
+  --terminal-green: #3fb950;
+  --terminal-yellow: #d29922;
+  --terminal-blue: #58a6ff;
+  --terminal-magenta: #bc8cff;
+  --terminal-cyan: #39c5cf;
+  --terminal-white: #b1bac4;
+  --terminal-bright-black: #6e7681;
+  --terminal-bright-red: #ffa198;
+  --terminal-bright-green: #56d364;
+  --terminal-bright-yellow: #e3b341;
+  --terminal-bright-blue: #79c0ff;
+  --terminal-bright-magenta: #d2a8ff;
+  --terminal-bright-cyan: #56d4dd;
+  --terminal-bright-white: #f0f6fc;
+}
+
+[data-terminal-theme='rose-pine'] {
+  --terminal-bg: #191724;
+  --terminal-fg: #e0def4;
+  --terminal-cursor: #ebbcba;
+  --terminal-cursor-accent: #191724;
+  --terminal-selection: #403d52;
+  --terminal-black: #26233a;
+  --terminal-red: #eb6f92;
+  --terminal-green: #9ccfd8;
+  --terminal-yellow: #f6c177;
+  --terminal-blue: #31748f;
+  --terminal-magenta: #c4a7e7;
+  --terminal-cyan: #ebbcba;
+  --terminal-white: #e0def4;
+  --terminal-bright-black: #6e6a86;
+  --terminal-bright-red: #eb6f92;
+  --terminal-bright-green: #9ccfd8;
+  --terminal-bright-yellow: #f6c177;
+  --terminal-bright-blue: #31748f;
+  --terminal-bright-magenta: #c4a7e7;
+  --terminal-bright-cyan: #ebbcba;
+  --terminal-bright-white: #e0def4;
+}
+
+[data-terminal-theme='kanagawa'] {
+  --terminal-bg: #1f1f28;
+  --terminal-fg: #dcd7ba;
+  --terminal-cursor: #c8c093;
+  --terminal-cursor-accent: #1f1f28;
+  --terminal-selection: #2d4f67;
+  --terminal-black: #16161d;
+  --terminal-red: #c34043;
+  --terminal-green: #76946a;
+  --terminal-yellow: #c0a36e;
+  --terminal-blue: #7e9cd8;
+  --terminal-magenta: #957fb8;
+  --terminal-cyan: #6a9589;
+  --terminal-white: #c8c093;
+  --terminal-bright-black: #727169;
+  --terminal-bright-red: #e82424;
+  --terminal-bright-green: #98bb6c;
+  --terminal-bright-yellow: #e6c384;
+  --terminal-bright-blue: #7fb4ca;
+  --terminal-bright-magenta: #938aa9;
+  --terminal-bright-cyan: #7aa89f;
+  --terminal-bright-white: #dcd7ba;
+}
+
+[data-terminal-theme='monokai-pro'] {
+  --terminal-bg: #2d2a2e;
+  --terminal-fg: #fcfcfa;
+  --terminal-cursor: #ffd866;
+  --terminal-cursor-accent: #2d2a2e;
+  --terminal-selection: #5b595c;
+  --terminal-black: #403e41;
+  --terminal-red: #ff6188;
+  --terminal-green: #a9dc76;
+  --terminal-yellow: #ffd866;
+  --terminal-blue: #fc9867;
+  --terminal-magenta: #ab9df2;
+  --terminal-cyan: #78dce8;
+  --terminal-white: #fcfcfa;
+  --terminal-bright-black: #727072;
+  --terminal-bright-red: #ff6188;
+  --terminal-bright-green: #a9dc76;
+  --terminal-bright-yellow: #ffd866;
+  --terminal-bright-blue: #fc9867;
+  --terminal-bright-magenta: #ab9df2;
+  --terminal-bright-cyan: #78dce8;
+  --terminal-bright-white: #fcfcfa;
+}
+
+[data-terminal-theme='solarized-dark'] {
+  --terminal-bg: #002b36;
+  --terminal-fg: #93a1a1;
+  --terminal-cursor: #93a1a1;
+  --terminal-cursor-accent: #002b36;
+  --terminal-selection: #073642;
+  --terminal-black: #073642;
+  --terminal-red: #dc322f;
+  --terminal-green: #859900;
+  --terminal-yellow: #b58900;
+  --terminal-blue: #268bd2;
+  --terminal-magenta: #d33682;
+  --terminal-cyan: #2aa198;
+  --terminal-white: #eee8d5;
+  --terminal-bright-black: #586e75;
+  --terminal-bright-red: #cb4b16;
+  --terminal-bright-green: #859900;
+  --terminal-bright-yellow: #b58900;
+  --terminal-bright-blue: #839496;
+  --terminal-bright-magenta: #6c71c4;
+  --terminal-bright-cyan: #93a1a1;
+  --terminal-bright-white: #fdf6e3;
+}
+
+[data-terminal-theme='catppuccin-latte'] {
+  --terminal-minimum-contrast: 7;
+  --terminal-bg: #eff1f5;
+  --terminal-fg: #4c4f69;
+  --terminal-cursor: #dc8a78;
+  --terminal-cursor-accent: #eff1f5;
+  --terminal-selection: #ccd0da;
+  --terminal-black: #5c5f77;
+  --terminal-red: #d20f39;
+  --terminal-green: #40a02b;
+  --terminal-yellow: #df8e1d;
+  --terminal-blue: #1e66f5;
+  --terminal-magenta: #ea76cb;
+  --terminal-cyan: #179299;
+  --terminal-white: #acb0be;
+  --terminal-bright-black: #6c6f85;
+  --terminal-bright-red: #d20f39;
+  --terminal-bright-green: #40a02b;
+  --terminal-bright-yellow: #df8e1d;
+  --terminal-bright-blue: #1e66f5;
+  --terminal-bright-magenta: #ea76cb;
+  --terminal-bright-cyan: #179299;
+  --terminal-bright-white: #bcc0cc;
+}
+
+[data-terminal-theme='github-light'] {
+  --terminal-minimum-contrast: 7;
+  --terminal-bg: #ffffff;
+  --terminal-fg: #1f2328;
+  --terminal-cursor: #0969da;
+  --terminal-cursor-accent: #ffffff;
+  --terminal-selection: #ddf4ff;
+  --terminal-black: #24292f;
+  --terminal-red: #cf222e;
+  --terminal-green: #116329;
+  --terminal-yellow: #4d2d00;
+  --terminal-blue: #0969da;
+  --terminal-magenta: #8250df;
+  --terminal-cyan: #1b7c83;
+  --terminal-white: #6e7781;
+  --terminal-bright-black: #57606a;
+  --terminal-bright-red: #a40e26;
+  --terminal-bright-green: #1a7f37;
+  --terminal-bright-yellow: #633c01;
+  --terminal-bright-blue: #218bff;
+  --terminal-bright-magenta: #a475f9;
+  --terminal-bright-cyan: #3192aa;
+  --terminal-bright-white: #8c959f;
+}
+
+[data-terminal-theme='tokyo-night-day'] {
+  --terminal-minimum-contrast: 7;
+  --terminal-bg: #e1e2e7;
+  --terminal-fg: #3760bf;
+  --terminal-cursor: #3760bf;
+  --terminal-cursor-accent: #e1e2e7;
+  --terminal-selection: #b7c1e3;
+  --terminal-black: #b4b5b9;
+  --terminal-red: #f52a65;
+  --terminal-green: #587539;
+  --terminal-yellow: #8c6c3e;
+  --terminal-blue: #2e7de9;
+  --terminal-magenta: #9854f1;
+  --terminal-cyan: #007197;
+  --terminal-white: #6172b0;
+  --terminal-bright-black: #a1a6c5;
+  --terminal-bright-red: #f52a65;
+  --terminal-bright-green: #587539;
+  --terminal-bright-yellow: #8c6c3e;
+  --terminal-bright-blue: #2e7de9;
+  --terminal-bright-magenta: #9854f1;
+  --terminal-bright-cyan: #007197;
+  --terminal-bright-white: #3760bf;
+}
+
+[data-terminal-theme='rose-pine-dawn'] {
+  --terminal-minimum-contrast: 7;
+  --terminal-bg: #faf4ed;
+  --terminal-fg: #575279;
+  --terminal-cursor: #d7827e;
+  --terminal-cursor-accent: #faf4ed;
+  --terminal-selection: #dfdad9;
+  --terminal-black: #f2e9e1;
+  --terminal-red: #b4637a;
+  --terminal-green: #56949f;
+  --terminal-yellow: #ea9d34;
+  --terminal-blue: #286983;
+  --terminal-magenta: #907aa9;
+  --terminal-cyan: #d7827e;
+  --terminal-white: #575279;
+  --terminal-bright-black: #9893a5;
+  --terminal-bright-red: #b4637a;
+  --terminal-bright-green: #56949f;
+  --terminal-bright-yellow: #ea9d34;
+  --terminal-bright-blue: #286983;
+  --terminal-bright-magenta: #907aa9;
+  --terminal-bright-cyan: #d7827e;
+  --terminal-bright-white: #575279;
 }

@@ -12,15 +12,18 @@ const {
   databasePath,
   getStudioDatabase,
 } = require('../core/studio-db.cjs');
-const { reconcileInterruptedPlanRuns } = require('../core/plan-action-audit.cjs');
+const { reconcileInterruptedPlanRuns } = require('../domains/plans/plan-action-audit.cjs');
 const { getRuntimePolicy } = require('../core/app-settings.cjs');
 const { openDurableStorage } = require('./durable-storage.cjs');
-const { autoCompactOverrides } = require('../core/context-policy.cjs');
+const { autoCompactOverrides } = require('../domains/harness/context-policy.cjs');
+const {
+  handleCompletedModelRequest,
+} = require('../domains/usage/request-events.cjs');
 const {
   closeStudioModelsRuntime,
   getStudioModelsRuntime,
   getStudioModelsRuntimeSync,
-} = require('../core/studio-models.cjs');
+} = require('../domains/models/studio-models.cjs');
 const {
   BUILTIN_MANIFESTS,
   createStudioBuiltins,
@@ -30,15 +33,16 @@ const {
   METRICS_FOOTER_SOURCE_ID,
   METRICS_SOURCE_ID,
   createMetricsRuntime,
-} = require('../capabilities/metrics/index.cjs');
-const { createKeepAwake, createMacLidControl, viewDirectories: keepAwakeViews } = require('../capabilities/keep-awake/index.cjs');
+  setActiveMetricsRuntime,
+} = require('../domains/usage/index.cjs');
+const { createKeepAwake, createMacLidControl, viewDirectories: keepAwakeViews } = require('../domains/keep-awake/index.cjs');
 const {
   closeAllExtensionDataViewServices,
-} = require('../services/extension-data-view.cjs');
+} = require('../domains/extensions/extension-data-view.cjs');
 const {
   closeMcpRuntime,
   reloadMcpServers,
-} = require('../integrations/mcp/index.cjs');
+} = require('../domains/mcp/index.cjs');
 const {
   autoUpdateOfficialExtensions,
   ensureStudioExtensionIntegrity,
@@ -46,13 +50,13 @@ const {
   onStudioExtensionEnabled,
   reloadStudioExtensions,
   uninstallStudioExtensions,
-} = require('../services/studio-extensions.cjs');
+} = require('../domains/extensions/studio-extensions.cjs');
 const {
   cleanupManagedWorktrees,
-} = require('../capabilities/subagents/index.cjs');
-const { createSecretAwareRegistry } = require('../services/secret-tool-runtime.cjs');
-const { publishFileChanges } = require('../services/file-change-events.cjs');
-const { getAppLogger } = require('../services/app-logger.cjs');
+} = require('../domains/subagents/index.cjs');
+const { createSecretAwareRegistry } = require('../domains/secrets/secret-tool-runtime.cjs');
+const { publishFileChanges } = require('../domains/workspace/file-change-events.cjs');
+const { getAppLogger } = require('../domains/logs/app-logger.cjs');
 
 const DURABLE_PREFIX = 'durable_';
 
@@ -108,7 +112,7 @@ function sanitizedShellEnv() {
       .map(([key, value]) => [key, value]),
   );
   try {
-    const { pluginPathEnvPrefixes } = require('../services/plugin-distribution.cjs');
+    const { pluginPathEnvPrefixes } = require('../domains/plugins/plugin-distribution.cjs');
     const prefixes = pluginPathEnvPrefixes();
     if (prefixes.length) {
       const pathKey = Object.keys(env).find((key) => key.toUpperCase() === 'PATH') || 'PATH';
@@ -187,10 +191,10 @@ async function createRuntime() {
     initialMetricRequests: db.listMetricRequests(),
     loadMetricRequests: (conversationId) => db.listMetricRequests({ conversationId }),
     onRequestCompleted: (request) => {
-      db.recordUsageRequest(request);
-      if (db.hasDurableConversation(request.conversationId)) db.recordMetricRequest(request);
+      handleCompletedModelRequest(request, { database: db });
     },
   });
+  setActiveMetricsRuntime(metricsRuntime);
   const registry = createSecretAwareRegistry(durable.createRegistry());
   const builtinExtensions = createStudioBuiltins({
     durable,
@@ -216,12 +220,14 @@ async function createRuntime() {
       return result;
     }
   }
+  const { createGovernedModels, indexExistingChildren } = require('../domains/subagents/index.cjs');
+  const governedModels = createGovernedModels(durable, () => harness, context, piAi);
   const reports = [];
   const harness = await durable.Harness.open(storage, {
     models: () => {
       const runtime = getStudioModelsRuntimeSync();
       if (!runtime) throw new Error('模型运行时尚未初始化');
-      return runtime.models;
+      return governedModels(runtime.models);
     },
     registry,
     identity: {
@@ -244,7 +250,7 @@ async function createRuntime() {
     await storage.close().catch(() => {});
     throw error;
   });
-  const stopAssetArchive = require('../services/conversation-asset-archive.cjs').startAssetArchive(db);
+  const stopAssetArchive = require('../domains/conversation/conversation-asset-archive.cjs').startAssetArchive(db);
   const { powerSaveBlocker, powerMonitor } = require('electron');
   const keepAwake = createKeepAwake({
     db, blocker: powerSaveBlocker, powerMonitor, onEnabled: onStudioExtensionEnabled,
@@ -280,6 +286,8 @@ async function createRuntime() {
   };
   try {
     await installRuntimeResources(runtime, db);
+    await indexExistingChildren(durable, harness, storage, context);
+    harness.resume();
     return runtime;
   } catch (error) {
     keepAwake.close();
@@ -319,9 +327,7 @@ async function installRuntimeResources(runtime, db) {
       updated: [],
       error: message,
     };
-    try {
-      getAppLogger().error('plugins', 'extension.official_auto_update_failed', 'Official extensions startup auto-update failed', { err: error });
-    } catch { /* best effort */ }
+    console.error('[official-extensions] startup auto-update failed', message);
   }
   await reloadMcpServers(runtime);
   await reloadStudioExtensions(runtime, '');

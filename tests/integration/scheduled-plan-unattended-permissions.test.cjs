@@ -3,12 +3,12 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { PlanStore } = require('../../electron/main/core/plan-store.cjs');
+const { PlanStore } = require('../../electron/main/domains/plans/plan-store.cjs');
 const {
   MANUAL_PLAN_CONFIRM_TIMEOUT_MS,
   classifyToolForPlan: classifyToolCapability,
   evaluateUnattendedPlanPolicy,
-} = require('../../electron/main/core/plan-permission-policy.cjs');
+} = require('../../electron/main/domains/plans/plan-permission-policy.cjs');
 
 function evaluateUnattendedScheduledGuard(call, options = {}) {
   const verdict = evaluateUnattendedPlanPolicy({
@@ -84,7 +84,7 @@ test('scheduled runs deny ask and high-risk capability categories while manual r
   const registry = durable.createRegistry();
 
   // Mock confirmations BEFORE loading permissions/extension.cjs so its imported reference is mocked.
-  const confirmations = require('../../electron/main/services/confirmations.cjs');
+  const confirmations = require('../../electron/main/domains/permissions/confirmations.cjs');
   const confirmationCalls = [];
   let nextConfirmationOutcome = { accepted: false, timedOut: true };
   t.mock.method(confirmations, 'requestPolicyConfirmation', async (payload, _signal, options) => {
@@ -92,9 +92,9 @@ test('scheduled runs deny ask and high-risk capability categories while manual r
     return nextConfirmationOutcome;
   });
 
-  const { createPermissionsExtension } = require('../../electron/main/capabilities/permissions/extension.cjs');
+  const { createPermissionsExtension } = require('../../electron/main/domains/permissions/extension.cjs');
   const permissionsExt = createPermissionsExtension(durable);
-  const { writeMode } = require('../../electron/main/capabilities/permissions/mode.cjs');
+  const { writeMode } = require('../../electron/main/domains/permissions/mode.cjs');
   writeMode('smart', { scope: 'workspace', cwd: dir });
 
   let bashExecuted = 0;
@@ -152,17 +152,17 @@ test('scheduled runs deny ask and high-risk capability categories while manual r
     durable, context, storage, harness, cleanupSessionResources: () => {},
   }));
   t.mock.method(source, 'reconcileRuntimeForWorkspace', async () => {});
-  t.mock.method(require('../../electron/main/runtime/tool-selection.cjs'), 'runtimeSelection', async () => ({
+  t.mock.method(require('../../electron/main/domains/tools/tool-selection.cjs'), 'runtimeSelection', async () => ({
     extensions: [permissionsExt, testToolsExt],
     tools: [...testToolsExt.tools],
   }));
-  t.mock.method(require('../../electron/main/core/studio-models.cjs'), 'getStudioModelsRuntime', async () => ({ models }));
+  t.mock.method(require('../../electron/main/domains/models/studio-models.cjs'), 'getStudioModelsRuntime', async () => ({ models }));
   const model = { modelRef: 'faux/project-model', thinkingLevel: 'default', effectiveThinkingLevel: 'off' };
-  const service = require('../../electron/main/services/models.cjs');
+  const service = require('../../electron/main/domains/models/models.cjs');
   t.mock.method(service, 'modelInfo', async () => model);
   t.mock.method(service, 'sessionModelInfo', async () => model);
 
-  const { executePlanRun } = require('../../electron/main/runtime/plan-run.cjs');
+  const { executePlanRun } = require('../../electron/main/domains/plans/plan-run.cjs');
   const start = Date.parse('2026-01-01T00:00:00Z');
   const planId = store.save({
     name: 'Scheduled safety check',

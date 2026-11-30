@@ -1,0 +1,140 @@
+/* 克制的工作流光动效：仅在智能体工作或会话运行时激活，空闲自动淡出零占用。
+ * 所有色彩均取自 palette.css 的 --glow-* 语义令牌，亮暗主题与配色自动跟随。 */
+
+@keyframes pi-glow-spin {
+  from { --pi-glow-angle: 0deg; }
+  to { --pi-glow-angle: 360deg; }
+}
+
+@keyframes pi-glow-breathe {
+  0%, 100% { opacity: 0.62; }
+  50% { opacity: 1; }
+}
+
+@keyframes pi-sidebar-sweep {
+  0% { background-position: 160% 50%; }
+  100% { background-position: -60% 50%; }
+}
+
+/* 输入框运行微光边：不改变输入框尺寸，不裁切上方浮层 */
+.composer {
+  position: relative;
+}
+
+.composer::before,
+.composer::after {
+  content: '';
+  position: absolute;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 320ms ease;
+}
+
+.composer::before {
+  inset: -2px;
+  padding: 2px;
+  z-index: 2;
+  background: conic-gradient(
+    from var(--pi-glow-angle),
+    transparent 0deg,
+    transparent 165deg,
+    var(--glow-c1) 245deg,
+    var(--glow-c2) 305deg,
+    var(--glow-c3) 344deg,
+    transparent 360deg
+  );
+  -webkit-mask:
+    linear-gradient(var(--mask-opaque) 0 0) content-box,
+    linear-gradient(var(--mask-opaque) 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(var(--mask-opaque) 0 0) content-box,
+    linear-gradient(var(--mask-opaque) 0 0);
+  mask-composite: exclude;
+}
+
+.composer::after {
+  inset: -1px;
+  z-index: 0;
+  box-shadow:
+    0 0 22px -5px var(--glow-halo),
+    0 0 8px -2px var(--glow-halo);
+}
+
+/* 工作流光开启且正在运行时，收敛实色聚焦框，避免发送后焦点环盖住流光 */
+:root[data-composer-glow="on"] .app .composer.is-working,
+:root[data-composer-glow="on"] .app .composer.is-working:has(:is(.composer-editor, .temporary-textarea):focus) {
+  border-color: var(--border);
+  box-shadow: inset 0 1px 0 var(--composer-highlight);
+}
+
+:root[data-composer-glow="on"] .composer.is-working::before,
+.general-glow-preview-composer.is-working::before {
+  opacity: 1;
+  animation: pi-glow-spin 3.2s linear infinite;
+}
+
+:root[data-composer-glow="on"] .composer.is-working::after,
+.general-glow-preview-composer.is-working::after {
+  opacity: 1;
+  animation: pi-glow-breathe 3s ease-in-out infinite;
+}
+
+/* 侧栏运行中会话：克制的底边柔扫光 + 极浅流动底色 */
+.session-row {
+  position: relative;
+}
+
+:root[data-sidebar-glow="on"] .session-row.is-running,
+.general-glow-preview-session.is-running {
+  background-image: linear-gradient(90deg, transparent, var(--glow-wash), transparent);
+}
+
+:root[data-sidebar-glow="on"] .session-row.is-running::after,
+.general-glow-preview-session.is-running::after {
+  content: '';
+  position: absolute;
+  top: auto;
+  left: 10px;
+  right: 10px;
+  bottom: 0;
+  width: auto;
+  height: 2px;
+  border-radius: var(--radius-round);
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    var(--glow-c1) 28%,
+    var(--glow-c2) 52%,
+    var(--glow-c3) 76%,
+    transparent 100%
+  );
+  background-size: 220% 100%;
+  opacity: 0.92;
+  animation: pi-sidebar-sweep 2.4s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-composer-glow="on"] .composer.is-working::before,
+  :root[data-composer-glow="on"] .composer.is-working::after,
+  .general-glow-preview-composer.is-working::before,
+  .general-glow-preview-composer.is-working::after,
+  :root[data-sidebar-glow="on"] .session-row.is-running::after,
+  .general-glow-preview-session.is-running::after {
+    animation: none;
+  }
+
+  :root[data-composer-glow="on"] .composer.is-working::before,
+  .general-glow-preview-composer.is-working::before {
+    background: var(--glow-c1);
+    opacity: 0.65;
+  }
+
+  :root[data-sidebar-glow="on"] .session-row.is-running::after,
+  .general-glow-preview-session.is-running::after {
+    background-position: 50% 50%;
+    opacity: 0.72;
+  }
+}

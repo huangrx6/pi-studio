@@ -15,13 +15,13 @@ const {
   recommendedArchiveName,
   validateExtensionDirectory,
   walkPackageFiles,
-} = require('../../electron/main/core/extension-package.cjs');
+} = require('../../electron/main/domains/extensions/extension-package.cjs');
 const {
   publicKeyFingerprint,
   signExtensionDirectory,
   verifyExtensionDirectory,
-} = require('../../electron/main/core/extension-signature.cjs');
-const { inspectZipEntries, sha256 } = require('../../electron/main/core/extension-archive.cjs');
+} = require('../../electron/main/domains/extensions/extension-signature.cjs');
+const { inspectZipEntries, sha256 } = require('../../electron/main/domains/extensions/extension-archive.cjs');
 
 const BOOLEAN_FLAGS = new Set([
   'allow-dirty',

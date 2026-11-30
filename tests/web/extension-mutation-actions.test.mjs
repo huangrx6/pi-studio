@@ -4,7 +4,7 @@ import vm from 'node:vm';
 import test from 'node:test';
 import ts from 'typescript';
 
-const source = fs.readFileSync(new URL('../../web/src/shell/useAppSettings.ts', import.meta.url), 'utf8');
+const source = fs.readFileSync(new URL('../../web/src/shell/hooks/useAppSettings.ts', import.meta.url), 'utf8');
 const ast = ts.createSourceFile('useAppSettings.ts', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
 const names = ['acceptExtensionResources', 'runExtensionWrite', 'refreshSavedExtensionConfiguration', 'deleteExtension', 'toggleExtension', 'trustExtension', 'rollbackExtension', 'reloadExtensions'];
 const extracted = new Map();
@@ -39,6 +39,19 @@ function harness() {
 }
 const item = { id: 'item', name: '扩展', scope: 'project', installation: { canRollback: true } };
 
+test('uninstall only discards data when the checkbox remains checked at confirmation', async () => {
+  for (const changes of [[], [true], [true, false]]) {
+    const { h, calls } = harness();
+    h.actionConfirmation.confirm = async ({ checkbox }) => {
+      for (const checked of changes) checkbox.onChange(checked);
+      return true;
+    };
+    await h.deleteExtension('item', '扩展');
+    const [, input] = calls.find(([method]) => method === 'removeExtension');
+    assert.equal(input.preserveData, changes.at(-1) !== true);
+  }
+});
+
 test('actual four mutation callbacks retain committed failure, recover without repeating writes, and merge only extension data', async () => {
   for (const [action, args, method] of [
     ['deleteExtension', ['item', '扩展'], 'removeExtension'], ['toggleExtension', [item, false], 'setExtensionEnabled'],
@@ -57,10 +70,10 @@ test('actual four mutation callbacks retain committed failure, recover without r
 
 test('confirmation and physical write are synchronously locked; canceled or obsolete confirmations do not mutate', async () => {
   const { h, calls } = harness(), confirmation = deferred(); h.actionConfirmation.confirm = () => confirmation.promise;
-  const first = h.trustExtension(item, true); await h.deleteExtension('item', '扩展'); assert.equal(calls.length, 0);
+  const first = h.trustExtension(item, false); await h.deleteExtension('item', '扩展'); assert.equal(calls.length, 0);
   confirmation.resolve(false); await first; assert.equal(calls.length, 0); assert.equal(h.resourceWriteRef.current, null);
   const second = deferred(); h.actionConfirmation.confirm = () => second.promise;
-  const attempt = h.trustExtension(item, true); h.workspaceRef.current = '/B'; second.resolve(true); await attempt; assert.equal(calls.length, 0);
+  const attempt = h.trustExtension(item, false); h.workspaceRef.current = '/B'; second.resolve(true); await attempt; assert.equal(calls.length, 0);
 });
 
 test('late committed ready result survives workspace change and closed detail without applying its old snapshot', async () => {

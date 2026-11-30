@@ -6,7 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { assertSettingsRowLinkHover, launchTestDesktop } from './fixtures/isolated-desktop.mjs';
 
-const output = fileURLToPath(new URL('../../.qa/harness-profiles/', import.meta.url));
+const output = fileURLToPath(new URL('../../.qa/harness-profiles', import.meta.url));
 const base = await mkdtemp(path.join(os.tmpdir(), 'pi-studio-harness-library-'));
 const workspace = path.join(base, 'workspace');
 const data = path.join(base, 'profile');

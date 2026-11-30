@@ -21,22 +21,22 @@ import {
   Terminal,
   Trash2,
 } from 'lucide-react';
-import { LoadingIndicator, LoadingState } from '../../shared/LoadingState';
+import { LoadingIndicator, LoadingState } from '../../shared/ui/LoadingState';
 import type { ModelSelection } from '../../types/model-types';
-import type { StepCollapse, StepDisplay } from '../../shared/preferences';
+import type { StepCollapse, StepDisplay } from '../../shared/lib/preferences';
 import type { SubagentBudgetSnapshot, SubagentChild, SubagentTranscript } from '../../types/subagent-types';
-import { ChatMessageView } from '../conversation/ChatMessage';
-import { AssistantTurnView } from '../conversation/AssistantTurn';
-import { groupTranscript } from '../conversation/turn-content';
-import { Select } from '../../shared/Select';
-import { SessionViewHeader } from '../../shell/SessionViewHeader';
-import { errorText } from '../../shared/error-text';
+import { ChatMessageView } from '../conversation/transcript/ChatMessage';
+import { AssistantTurnView } from '../conversation/transcript/AssistantTurn';
+import { groupTranscript } from '../conversation/transcript/turn-content';
+import { Select } from '../../shared/ui/Select';
+import { SessionViewHeader } from '../../shell/session/SessionViewHeader';
+import { errorText } from '../../shared/lib/error-text';
 import { duration, hasEnded, isActive, liveDuration, needsAttention, STATUS_LABEL, statusIcon, tokenCount } from './subagent-display';
 import { SubagentFlow } from './SubagentFlow';
 import { SubagentAvatar } from './SubagentAvatar';
-import { InfoHint } from '../../shared/InfoHint';
-import { isComposingKey } from '../../shared/keyboard-navigation';
-import { formatShortcut } from '../../shared/shortcuts';
+import { InfoHint } from '../../shared/ui/InfoHint';
+import { isComposingKey } from '../../shared/lib/keyboard-navigation';
+import { formatShortcut } from '../../shared/lib/shortcuts';
 
 export type SubagentOverviewMode = 'formation' | 'list';
 
@@ -92,7 +92,7 @@ function ChildRow({
   const elapsed = liveDuration(child, now);
   const failure = child.status === 'failed' ? child.error : undefined;
   const tool = isActive(child.status) ? child.currentTool : undefined;
-  const note = failure || request?.question || tool || child.preview;
+  const note = failure || request?.question || tool || (child.status !== 'queued' && child.preview);
   const noteLabel = failure ? '失败原因' : request ? '待确认' : tool ? '当前工具' : '最近输出';
 
   async function sendReply() {
@@ -218,28 +218,31 @@ export function SubagentOverview({
       opener.current = null;
     }
   }, [hidden]);
-  const [filter, setFilter] = useState<'all' | 'attention' | 'active' | 'ended'>('all');
-  const { active, ended, attention, sections, visible } = useMemo(() => {
+  const [filter, setFilter] = useState<'all' | 'attention' | 'active' | 'queued' | 'ended'>('all');
+  const { active, queued, ended, attention, sections, visible } = useMemo(() => {
     const active = children.filter(child => isActive(child.status)).length;
+    const queued = children.filter(child => child.status === 'queued').length;
     const ended = children.filter(child => hasEnded(child.status)).length;
     const attention = children.filter(needsAttention).length;
     const queryText = query.trim().toLocaleLowerCase();
     const groups = {
       attention: { id: 'attention', label: '需要处理', children: [] as SubagentChild[] },
       active: { id: 'active', label: '运行中', children: [] as SubagentChild[] },
+      queued: { id: 'queued', label: '排队中', children: [] as SubagentChild[] },
       ended: { id: 'ended', label: '已结束', children: [] as SubagentChild[] },
     };
     for (const child of children) {
       if (filter === 'attention' && !needsAttention(child)) continue;
       if (filter === 'active' && !isActive(child.status)) continue;
+      if (filter === 'queued' && child.status !== 'queued') continue;
       if (filter === 'ended' && !hasEnded(child.status)) continue;
       if (queryText && ![child.name, child.agent, child.task, child.preview, child.model, child.error, child.currentTool, STATUS_LABEL[child.status],
         ...(child.supervisorRequests ?? []).map(request => request.question)].join(' ').toLocaleLowerCase().includes(queryText)) continue;
-      const primaryGroup = needsAttention(child) ? 'attention' : isActive(child.status) ? 'active' : 'ended';
+      const primaryGroup = needsAttention(child) ? 'attention' : isActive(child.status) ? 'active' : child.status === 'queued' ? 'queued' : 'ended';
       groups[filter === 'all' ? primaryGroup : filter].children.push(child);
     }
     const sections = Object.values(groups);
-    return { active, ended, attention, sections, visible: sections.flatMap(section => section.children) };
+    return { active, queued, ended, attention, sections, visible: sections.flatMap(section => section.children) };
   }, [children, filter, query]);
   const ticking = children.some(child => child.durationMs === undefined && child.startedAt !== undefined && (isActive(child.status) || child.status === 'waiting'));
   const totalTokens = budget?.tokens ?? (children.some(child => child.tokens !== undefined)
@@ -296,21 +299,23 @@ export function SubagentOverview({
       <div className="agent-fleet-strip" aria-label="子智能体任务筛选">
         {([
           ['all', '全部任务', children.length], ['attention', '需处理', attention],
-          ['active', '运行中', active], ['ended', '已结束', ended],
-        ] as const).map(([value, label, count]) => <button key={value} type="button" className={`is-${value}`} aria-pressed={filter === value}
+          ['active', '运行中', active], ['queued', '排队中', queued], ['ended', '已结束', ended],
+        ] as const).filter(([value]) => value !== 'queued' || queued || filter === 'queued').map(([value, label, count]) => <button key={value} type="button" className={`is-${value}`} aria-pressed={filter === value}
           onClick={() => setFilter(value)}><span>{label}</span><strong>{count}</strong></button>)}
       </div>
       {budget?.exceeded && (
         <div className="agent-budget-alert">
           <CircleX />
           <span>
-            子智能体预算已用尽。
+            子智能体已达预算阈值（含预留）。
             {budget.budgetAction === 'stop'
               ? '新的子智能体请求会被阻止，可在设置中提高预算。'
               : '当前仅提醒，新的子智能体请求仍可运行。'}
           </span>
         </div>
       )}
+      {!budget?.exceeded && Boolean(budget?.warnings?.length) && <div className="agent-budget-alert"><CircleX />
+        <span>最近的请求触发了预算提醒。{budget?.warnings?.join('。')}</span></div>}
       <div className="agent-list-tools">
         <div className="agent-list-search">
           <Search />
@@ -319,7 +324,9 @@ export function SubagentOverview({
         </div>
         <div className="agent-usage" aria-label="子智能体用量">
           {totalTokens !== undefined && <span>{tokenCount(totalTokens)}{budget?.budgetTokens ? ` / ${tokenCount(budget.budgetTokens)}` : ''} Token</span>}
-          {totalCost !== undefined && <span>参考成本 ${totalCost.toFixed(3)}{budget?.budgetCostUsd ? ` / $${budget.budgetCostUsd.toFixed(2)}` : ''}</span>}
+          {budget && budget.reservedTokens > 0 && <span>在途预留 {budget.reservedTokens.toLocaleString()} tokens · ${budget.reservedCostUsd.toFixed(3)}</span>}
+          {budget && budget.unconfirmedTokens > 0 && <span>用量未确认 {budget.unconfirmedTokens.toLocaleString()} tokens · 估算 ${budget.unconfirmedCostUsd.toFixed(3)}</span>}
+          {totalCost !== undefined && <span>估算费用 ${totalCost.toFixed(3)}{budget?.budgetCostUsd ? ` / $${budget.budgetCostUsd.toFixed(2)}` : ''}</span>}
         </div>
       </div>
     </>}

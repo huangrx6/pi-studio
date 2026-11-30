@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { safeMarkdownImageSource } from '../../web/src/shared/safe-url.ts';
+import { safeMarkdownImageSource } from '../../web/src/shared/lib/safe-url.ts';
 
 test('Markdown images allow only intended image protocols', () => {
   assert.equal(

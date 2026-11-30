@@ -37,7 +37,7 @@ async function checkProgressAlignment(panel) {
   assert.ok(metrics.overflow <= 1, JSON.stringify(metrics));
 }
 
-const root = new URL('../../', import.meta.url);
+const root = new URL('../..', import.meta.url);
 const output = new URL('.qa/session-views/', root);
 await mkdir(output, { recursive: true });
 const server = await serveProductionRenderer(fileURLToPath(root));
@@ -548,14 +548,18 @@ try {
   await page.keyboard.press('Escape');
   await page.mouse.up();
   assert.deepEqual(await card.boundingBox(), custom, 'cancelling a resize restores the previous bounds');
+  const composerBox = await composer.boundingBox();
   await card.getByRole('button', { name: '放大会话详情' }).click();
   assert.deepEqual(await card.boundingBox(), await stage.boundingBox());
   assert.equal(await corner.count(), 0);
   assert.ok(!await scroll.isVisible());
   assert.ok(!await page.locator('.transcript-viewport > .jump-to-latest').isVisible());
-  assert.ok((await card.boundingBox()).y + area.height <= (await composer.boundingBox()).y);
-  await composer.click();
-  assert.ok(await composer.evaluate(node => document.activeElement === node));
+  const canvas = await page.locator('main:has(.inspection-stage)').boundingBox();
+  const full = await card.boundingBox();
+  assert.equal(canvas.y + canvas.height - full.y - full.height, full.y - canvas.y);
+  assert.ok(await card.evaluate((node, box) => node.contains(document.elementFromPoint(
+    box.x + box.width / 2, box.y + box.height / 2)), composerBox));
+  assert.equal(await composer.isVisible(), false);
   await button('打开右侧面板').click();
   const files = page.getByRole('complementary', { name: '工作区侧栏' });
   await files.waitFor();
@@ -567,6 +571,9 @@ try {
   await card.getByRole('button', { name: '还原会话详情大小' }).press('Escape');
   assert.deepEqual(await card.boundingBox(), custom);
   assert.ok(await scroll.isVisible());
+  await composer.click();
+  assert.ok(await composer.evaluate(node => document.activeElement === node));
+  assert.equal(await composer.innerText(), '保留这份草稿');
   await card.getByRole('button', { name: '收起会话详情' }).click();
   assert.ok((await card.boundingBox()).height < 60);
   await card.getByRole('button', { name: '展开会话详情' }).click();

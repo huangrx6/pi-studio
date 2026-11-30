@@ -4,7 +4,7 @@ import { createEmptyModelSelection } from '../../web/src/types/model-types.ts';
 import {
   loadTemporaryRecord, peekTemporary, prepareTemporaryHistory,
   retainTemporaryCanvas, sendTemporary, temporaryState, updateTemporary,
-} from '../../web/src/features/conversation/temporary-chat-store.ts';
+} from '../../web/src/features/temporary-chat/temporary-chat-store.ts';
 
 const selection = {...createEmptyModelSelection(), modelRef: 'demo/model'};
 const stored = {

@@ -1,8 +1,10 @@
 .model-control { position: relative; min-width: 0; }
 .model-popover { position: absolute; right: 0; bottom: calc(100% + 10px); z-index: 40; width: 340px; max-width: calc(100vw - 110px); display: flex; flex-direction: column; padding: 6px; border: 1px solid var(--border); border-radius: var(--radius-panel); background: var(--dialog-surface); box-shadow: var(--shadow-popover); overflow: hidden; }
 .model-popover.is-below { bottom: auto; top: calc(100% + 10px); }
-.model-popover--main { overflow-y: auto; }
+.model-popover--main,
+.model-popover--thinking { overflow-y: auto; overscroll-behavior: contain; }
 .model-menu-row { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 38px; padding: 7px 10px; border-radius: var(--radius-control); text-align: left; font-size: var(--text-label); }
+.model-menu-row.is-static { color: var(--muted); cursor: default; }
 .model-menu-row > span:first-child { flex: none; }
 .model-menu-row .menu-value { margin-left: auto; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .model-menu-row > svg { width: var(--icon-sm); height: var(--icon-sm); flex: none; color: var(--faint); }
@@ -11,7 +13,7 @@
 .model-search-bar input { width: 100%; min-width: 0; height: 32px; border: 0; outline: 0; background: var(--transparent); font-size: var(--text-label); }
 .model-search-bar input::placeholder { color: var(--faint); }
 .model-search-bar:focus-within { border-radius: var(--radius-control); background: var(--surface); }
-.model-list { min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
+.model-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
 .model-group + .model-group { margin-top: 8px; }
 .model-group-name { padding: 8px 12px 5px; color: var(--faint); font-size: var(--text-label); font-weight: var(--weight-medium); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .model-option { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; min-height: 36px; padding: 7px 10px; border-radius: var(--radius-control); text-align: left; font-size: var(--text-label); }

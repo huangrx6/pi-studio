@@ -1,7 +1,7 @@
 import type { ExtensionHostItem, ExtensionSummarySlot, ExtensionUiItem, ExtensionUiSlot } from '../../types/extension-types';
 import { QUOTA_EXTENSION_ID } from '../../types/provider-quota.ts';
-import type { ExtensionPlacement } from '../../shared/preferences';
-import type { StatusPanel } from '../../shared/extension-appearance';
+import type { ExtensionPlacement } from '../../shared/lib/preferences';
+import type { StatusPanel } from '../../shared/lib/extension-appearance';
 
 export const KEEP_AWAKE_EXTENSION_ID = 'builtin:studio-keep-awake';
 

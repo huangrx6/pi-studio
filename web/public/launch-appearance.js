@@ -10,6 +10,6 @@
   const dark = theme === 'dark' || (theme === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
   const root = document.documentElement;
   root.dataset.theme = dark ? 'dark' : 'light';
-  root.dataset.palette = ['ocean', 'amber', 'berry'].includes(preferences?.palette)
+  root.dataset.palette = ['ocean', 'teal', 'jade', 'gold', 'amber', 'rose', 'berry', 'slate'].includes(preferences?.palette)
     ? preferences.palette : 'ocean';
 })();
