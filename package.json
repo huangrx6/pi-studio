@@ -128,7 +128,7 @@
     "simple-icons": "16.36.0",
     "vite": "^6.0.0",
     "wait-on": "^8.0.1",
-    "yet-another-react-lightbox": "^3.32.2"
+    "yet-another-react-lightbox": "^3.33.1"
   },
   "build": {
     "appId": "dev.pi.studio",
