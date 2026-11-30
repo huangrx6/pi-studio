@@ -1,6 +1,6 @@
 {
   "name": "pi-studio",
-  "version": "0.0.20",
+  "version": "0.0.21",
   "private": true,
   "type": "module",
   "description": "Pi Studio — a native desktop workspace built on Pi Durable.",
@@ -36,6 +36,7 @@
     "upgrade:check": "node scripts/upgrades/check-durable.mjs",
     "release:cert": "bash scripts/release/create-self-signed-macos-certificate.sh",
     "release:dist": "bash scripts/release/build-signed-macos.sh",
+    "release:notices": "node scripts/release/generate-third-party-notices.mjs",
     "release:package": "bash scripts/release/build-signed-macos.sh --current --dir",
     "qa:website": "node scripts/qa/qa-website.mjs",
     "qa:network": "node scripts/qa/qa-network-settings.mjs",
@@ -79,14 +80,27 @@
     "plugin": "node sdk/cli/pi-studio-plugin.mjs"
   },
   "dependencies": {
-    "@dagrejs/dagre": "^3.1.3",
     "@earendil-works/chord": "1.5.2",
     "@earendil-works/pi-ai": "1.5.2",
     "@earendil-works/pi-durable": "1.5.2",
     "@earendil-works/pi-mcp": "1.5.2",
     "@earendil-works/pi-telemetry": "1.5.2",
-    "@excalidraw/excalidraw": "0.18.1",
     "@vscode/ripgrep": "1.18.0",
+    "electron-updater": "^6.8.11",
+    "node-pty": "^1.1.0",
+    "typescript": "5.9.3",
+    "yaml": "2.9.0"
+  },
+  "devDependencies": {
+    "@dagrejs/dagre": "^3.1.3",
+    "@electron/osx-sign": "1.3.1",
+    "@excalidraw/excalidraw": "0.18.1",
+    "@types/hast": "3.0.5",
+    "@types/node": "^22.10.0",
+    "@types/react": "^18.3.1",
+    "@types/react-dom": "^18.3.1",
+    "@uiw/react-json-view": "2.0.0-alpha.46",
+    "@vitejs/plugin-react": "^4.3.4",
     "@xterm/addon-fit": "^0.11.0",
     "@xterm/addon-search": "^0.16.0",
     "@xterm/addon-serialize": "^0.14.0",
@@ -95,39 +109,26 @@
     "@xterm/addon-webgl": "^0.19.0",
     "@xterm/xterm": "^6.0.0",
     "@xyflow/react": "^12.12.1",
-    "electron-updater": "^6.8.11",
-    "lucide-react": "^0.468.0",
-    "mediabunny": "1.66.0",
-    "node-pty": "^1.1.0",
-    "react": "^18.3.1",
-    "react-dom": "^18.3.1",
-    "react-markdown": "^10.1.0",
-    "rehype-highlight": "^7.0.2",
-    "remark-gfm": "^4.0.1",
-    "simple-icons": "16.36.0",
-    "typescript": "5.9.3",
-    "yaml": "2.9.0",
-    "yet-another-react-lightbox": "^3.32.2"
-  },
-  "devDependencies": {
-    "@electron/osx-sign": "1.3.1",
-    "@types/hast": "3.0.5",
-    "@types/node": "^22.10.0",
-    "@types/react": "^18.3.1",
-    "@types/react-dom": "^18.3.1",
-    "@vitejs/plugin-react": "^4.3.4",
     "concurrently": "^9.1.0",
     "cross-env": "^7.0.3",
     "electron": "45.0.0",
     "electron-builder": "^25.1.8",
     "katex": "0.19.1",
+    "lucide-react": "^0.468.0",
     "material-icon-theme": "5.40.0",
     "mermaid": "11.17.2",
     "monaco-editor": "0.58.0",
     "playwright-core": "1.61.1",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "react-markdown": "^10.1.0",
+    "rehype-highlight": "^7.0.2",
+    "remark-gfm": "^4.0.1",
     "remark-math": "6.0.0",
+    "simple-icons": "16.36.0",
     "vite": "^6.0.0",
-    "wait-on": "^8.0.1"
+    "wait-on": "^8.0.1",
+    "yet-another-react-lightbox": "^3.32.2"
   },
   "build": {
     "appId": "dev.pi.studio",
@@ -142,6 +143,7 @@
     },
     "files": [
       "assets/**",
+      "!assets/AppIcon.icon/**",
       "electron/main/**",
       "electron/preload/**",
       "web/menubar/**",
@@ -157,7 +159,10 @@
       {
         "from": "node_modules/monaco-editor",
         "to": "licenses/monaco-editor",
-        "filter": ["LICENSE", "ThirdPartyNotices.txt"]
+        "filter": [
+          "LICENSE",
+          "ThirdPartyNotices.txt"
+        ]
       },
       {
         "from": "extensions",

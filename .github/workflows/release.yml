@@ -69,6 +69,11 @@ jobs:
           tag_commit=$(git rev-parse --verify "refs/tags/${RELEASE_TAG}^{commit}")
           test "$tag_commit" = "$(git rev-parse HEAD)"
 
+      - name: Validate release notes format
+        env:
+          RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+        run: node scripts/release/validate-release-notes.mjs "$RELEASE_TAG"
+
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
@@ -112,6 +117,7 @@ jobs:
         shell: bash
         env:
           npm_config_python: python3
+          PI_STUDIO_ICON_DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
         run: pnpm release:dist
 
       - name: Packaged startup regression
@@ -254,19 +260,16 @@ jobs:
           gh release upload "$RELEASE_TAG" artifacts/*-Windows-x64-Setup.exe{,.blockmap} --repo "$GITHUB_REPOSITORY" --clobber
           gh release upload "$RELEASE_TAG" artifacts/latest.yml --repo "$GITHUB_REPOSITORY" --clobber
 
-      - name: Verify published tag and select release notes
+      - name: Verify published tag and prepare release notes
         id: release-notes
         if: ${{ !inputs.windows_only }}
         shell: bash
         run: |
           git fetch --no-tags origin "refs/tags/${RELEASE_TAG}"
           test "$(git rev-parse 'FETCH_HEAD^{commit}')" = "$(git rev-parse HEAD)"
-          notes=".github/release-notes/${RELEASE_TAG}.md"
-          if [ -f "$notes" ]; then
-            echo "body_path=$notes" >> "$GITHUB_OUTPUT"
-          else
-            echo "body_path=" >> "$GITHUB_OUTPUT"
-          fi
+          node scripts/release/validate-release-notes.mjs "$RELEASE_TAG" \
+            --write-body "$RUNNER_TEMP/release-body.md" \
+            --github-output "$GITHUB_OUTPUT"
 
       - name: Create GitHub Release
         if: ${{ !inputs.windows_only }}
@@ -275,10 +278,11 @@ jobs:
           # The existing tag determines the release commit. GitHub separately
           # checks workflow-write access if target_commitish names an old workflow.
           tag_name: ${{ env.RELEASE_TAG }}
+          name: ${{ steps.release-notes.outputs.release_name }}
           target_commitish: ${{ github.event.repository.default_branch }}
           draft: ${{ github.event_name == 'workflow_dispatch' && inputs.draft || false }}
           body_path: ${{ steps.release-notes.outputs.body_path }}
-          generate_release_notes: ${{ steps.release-notes.outputs.body_path == '' }}
+          generate_release_notes: false
           overwrite_files: true
           fail_on_unmatched_files: true
           files: artifacts/*
