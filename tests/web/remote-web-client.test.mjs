@@ -240,4 +240,82 @@ test('PWA pairWithHost + RemoteHostClient connects to real pi-relay and Pi Studi
   assert.equal(revokedFired, true);
   assert.equal((await pwaStorage.listHosts()).length, 0);
   assert.equal(service.listDevices().length, 0);
+
+  // Re-pairing the same physical device (same static pubkey) must succeed with a fresh route
+  const started2 = await service.startPairing({ scopes: ['read', 'write'] });
+  const extracted2 = extractAndScrubPairingFragment(started2.qrUrl);
+  assert.ok(extracted2);
+
+  const confirmPromise2 = new Promise((resolve) => {
+    const off = service.onEvent((evt) => {
+      if (evt.type === 'pairing.confirmation_required') {
+        off();
+        resolve(evt);
+      }
+    });
+  });
+
+  const pairPromise2 = pairWithHost({
+    relayOrigin: extracted2.relayOrigin,
+    manualCode: extracted2.manualCode,
+    deviceName: 'iPhone 16',
+    storage: pwaStorage,
+  });
+
+  await confirmPromise2;
+  await service.decidePairing(started2.pairingId, 'allow');
+
+  const repairedHost = await pairPromise2;
+  assert.notEqual(repairedHost.routeId, pairedHost.routeId);
+  assert.equal(service.listDevices().length, 1);
+
+  const client2 = new RemoteHostClient({ host: repairedHost, storage: pwaStorage });
+  t.after(() => client2.stop());
+  await client2.start();
+  await client2.waitOnline(8_000);
+});
+
+test('sanitizeRemoteSnapshotMessages omits oversized base64 images and caps total payload size', () => {
+  const { sanitizeRemoteSnapshotMessages } = require('../../electron/main/domains/remote-control/rpc-router.cjs');
+  const hugeImageB64 = 'A'.repeat(1_200_000);
+  const hugeToolText = 'x'.repeat(20_000);
+  const raw = [
+    {
+      id: 'm1',
+      role: 'user',
+      content: [
+        { type: 'text', text: '看看这张截图' },
+        { type: 'image', mimeType: 'image/png', data: hugeImageB64 },
+      ],
+      timestamp: 1000,
+    },
+    {
+      id: 'm2',
+      role: 'assistant',
+      model: 'claude-sonnet',
+      content: [
+        { type: 'thinking', thinking: '分析中', thinkingSignature: 'S'.repeat(50_000) },
+        { type: 'text', text: '好的，我看一下。' },
+      ],
+      timestamp: 2000,
+    },
+    {
+      id: 'm3',
+      role: 'toolResult',
+      toolName: 'bash',
+      content: [{ type: 'text', text: hugeToolText }],
+      isError: false,
+      timestamp: 3000,
+    },
+  ];
+
+  const { messages, trimmedOlder } = sanitizeRemoteSnapshotMessages(raw, 200_000);
+  assert.equal(trimmedOlder, false);
+  assert.equal(messages.length, 3);
+  assert.equal(messages[0].content[1].type, 'image');
+  assert.equal(messages[0].content[1].omitted, true);
+  assert.equal(messages[0].content[1].data, undefined);
+  assert.equal(messages[1].content[0].thinkingSignature, undefined);
+  assert.ok(messages[2].content[0].text.length < 5_000);
+  assert.ok(Buffer.byteLength(JSON.stringify(messages), 'utf8') < 10_000);
 });

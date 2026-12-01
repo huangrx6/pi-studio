@@ -1,0 +1,528 @@
+import { Platform } from 'react-native';
+import type { AppTheme, ThemePackId } from './types';
+
+const MONO_FONT = Platform.select({
+  ios: 'Menlo',
+  android: 'monospace',
+  default: 'monospace',
+});
+
+export const STUDIO_LIGHT: AppTheme = {
+  id: 'studio-light',
+  name: '极简浅白',
+  tagline: '纯净白纸画布，专注高频阅读',
+  swatches: ['#FFFFFF', '#F4F4F5', '#3B6ED3'],
+
+  isDark: false,
+  canvas: '#FFFFFF',
+  chrome: '#FAFAFA',
+  elevated: '#F4F4F5',
+  subtle: 'rgba(32, 32, 34, 0.045)',
+  border: 'rgba(0, 0, 0, 0.09)',
+  borderStrong: 'rgba(0, 0, 0, 0.16)',
+  divider: 'rgba(0, 0, 0, 0.06)',
+  text1: '#202022',
+  text2: '#5F5F64',
+  text3: '#838389',
+  accent: '#3B6ED3',
+  accentSoft: 'rgba(59, 110, 211, 0.10)',
+  accentBorder: 'rgba(59, 110, 211, 0.28)',
+  onAccent: '#FFFFFF',
+  primaryBtn: '#202022',
+  onPrimaryBtn: '#FFFFFF',
+  ok: '#267044',
+  okSoft: '#EEF7F0',
+  warn: '#9E6B18',
+  warnSoft: '#FDF6E9',
+  danger: '#C0392B',
+  dangerSoft: '#FDF0EF',
+  dangerBorder: 'rgba(192, 57, 43, 0.26)',
+  add: '#1F8A4C',
+  del: '#C0392B',
+  codeBg: '#F6F6F7',
+  codeHeader: '#EFEFEF',
+  userBubble: '#F3F4F6',
+  userBubbleText: '#202022',
+  scrim: 'rgba(0, 0, 0, 0.42)',
+  monoFont: MONO_FONT,
+
+  heroCardBg: '#FAFAFA',
+  heroCardText: '#202022',
+  heroCardSub: '#5F5F64',
+  heroCardBorder: 'rgba(0, 0, 0, 0.09)',
+  heroCardAccent: '#3B6ED3',
+  heroCardAccentText: '#FFFFFF',
+  approvalCardBg: '#FDF6E9',
+  approvalCardText: '#7A5110',
+  approvalCardBorder: 'rgba(158, 107, 24, 0.26)',
+  tabBarBg: 'rgba(255, 255, 255, 0.94)',
+  tabBarBorder: 'rgba(0, 0, 0, 0.08)',
+  tabBarActiveBg: '#202022',
+  tabBarActiveText: '#FFFFFF',
+  tabBarInactiveText: '#76767C',
+
+  borderWidth: 1,
+  cardRadius: 16,
+  buttonRadius: 12,
+  shadowKind: 'none',
+  shadowColor: '#000000',
+
+  heroTitleWeight: '700',
+  heroTitleItalic: false,
+  backdropKind: 'solid',
+  artBg: '#FAFAFA',
+};
+
+export const STUDIO_DARK: AppTheme = {
+  ...STUDIO_LIGHT,
+  id: 'studio-dark',
+  name: '极简深邃',
+  tagline: '柔和石墨暗黑，夜间舒适护眼',
+  swatches: ['#141414', '#262629', '#5B8EF0'],
+
+  isDark: true,
+  canvas: '#141414',
+  chrome: '#1C1C1E',
+  elevated: '#262629',
+  subtle: 'rgba(238, 238, 239, 0.06)',
+  border: 'rgba(255, 255, 255, 0.10)',
+  borderStrong: 'rgba(255, 255, 255, 0.18)',
+  divider: 'rgba(255, 255, 255, 0.065)',
+  text1: '#EEEEEF',
+  text2: '#ADADB2',
+  text3: '#7D7D84',
+  accent: '#5B8EF0',
+  accentSoft: 'rgba(91, 142, 240, 0.16)',
+  accentBorder: 'rgba(91, 142, 240, 0.34)',
+  onAccent: '#FFFFFF',
+  primaryBtn: '#EEEEEF',
+  onPrimaryBtn: '#141414',
+  ok: '#79D193',
+  okSoft: '#182B1D',
+  warn: '#E7C273',
+  warnSoft: '#2B2416',
+  danger: '#FF8E94',
+  dangerSoft: '#311C1F',
+  dangerBorder: 'rgba(255, 142, 148, 0.30)',
+  add: '#6FCF97',
+  del: '#EB7070',
+  codeBg: '#1C1C1E',
+  codeHeader: '#242427',
+  userBubble: '#242427',
+  userBubbleText: '#EEEEEF',
+  scrim: 'rgba(0, 0, 0, 0.66)',
+
+  heroCardBg: '#1C1C1E',
+  heroCardText: '#EEEEEF',
+  heroCardSub: '#ADADB2',
+  heroCardBorder: 'rgba(255, 255, 255, 0.11)',
+  heroCardAccent: '#5B8EF0',
+  heroCardAccentText: '#FFFFFF',
+  approvalCardBg: '#2B2416',
+  approvalCardText: '#E7C273',
+  approvalCardBorder: 'rgba(231, 194, 115, 0.28)',
+  tabBarBg: 'rgba(22, 22, 24, 0.94)',
+  tabBarBorder: 'rgba(255, 255, 255, 0.10)',
+  tabBarActiveBg: '#EEEEEF',
+  tabBarActiveText: '#141414',
+  tabBarInactiveText: '#8E8E95',
+  artBg: '#1C1C1E',
+};
+
+/** Retro Cartoon Pop / Neo-Brutalism on Warm Cream Paper */
+export const PAPER_POP: AppTheme = {
+  id: 'paper-pop',
+  name: '暖纸漫画',
+  tagline: '奶油米纸 + 墨黑硬描边 + 元气漫画伴侣',
+  swatches: ['#FAF6EA', '#F5B800', '#00875A'],
+
+  isDark: false,
+  canvas: '#FAF6EA',
+  chrome: '#FFFDF7',
+  elevated: '#F3ECD7',
+  subtle: 'rgba(24, 24, 27, 0.055)',
+  border: '#18181B',
+  borderStrong: '#18181B',
+  divider: 'rgba(24, 24, 27, 0.14)',
+  text1: '#18181B',
+  text2: '#4A4740',
+  text3: '#7C776B',
+  accent: '#00875A',
+  accentSoft: '#DDF5EA',
+  accentBorder: '#00875A',
+  onAccent: '#FFFFFF',
+  primaryBtn: '#F5B800',
+  onPrimaryBtn: '#18181B',
+  ok: '#00875A',
+  okSoft: '#DDF5EA',
+  warn: '#D97706',
+  warnSoft: '#FEF3C7',
+  danger: '#E14D2A',
+  dangerSoft: '#FDE8E2',
+  dangerBorder: '#E14D2A',
+  add: '#00875A',
+  del: '#E14D2A',
+  codeBg: '#F4EEDB',
+  codeHeader: '#EAE1C7',
+  userBubble: '#F5B800',
+  userBubbleText: '#18181B',
+  scrim: 'rgba(24, 24, 27, 0.45)',
+  monoFont: MONO_FONT,
+
+  heroCardBg: '#FFFDF7',
+  heroCardText: '#18181B',
+  heroCardSub: '#57534E',
+  heroCardBorder: '#18181B',
+  heroCardAccent: '#F5B800',
+  heroCardAccentText: '#18181B',
+  approvalCardBg: '#FFE8D9',
+  approvalCardText: '#18181B',
+  approvalCardBorder: '#18181B',
+  tabBarBg: '#FFFDF7',
+  tabBarBorder: '#18181B',
+  tabBarActiveBg: '#F5B800',
+  tabBarActiveText: '#18181B',
+  tabBarInactiveText: '#6B665B',
+
+  borderWidth: 1.4,
+  cardRadius: 18,
+  buttonRadius: 999,
+  shadowKind: 'brutal',
+  shadowColor: '#18181B',
+
+  heroTitleWeight: '800',
+  heroTitleItalic: false,
+  backdropKind: 'paper-warm',
+  artBg: '#FAF6EA',
+};
+
+/** Ethereal Pearl Aura / Iridescent Glassmorphic Orb */
+export const AURA_GLASS: AppTheme = {
+  id: 'aura-glass',
+  name: '柔光流体',
+  tagline: '珍珠极光渐变 + 半透明柔光玻璃 + 虹彩光球',
+  swatches: ['#F7F6FA', '#C4B5FD', '#99F6E4'],
+
+  isDark: false,
+  canvas: '#F7F6FA',
+  chrome: 'rgba(255, 255, 255, 0.82)',
+  elevated: 'rgba(255, 255, 255, 0.94)',
+  subtle: 'rgba(124, 107, 240, 0.065)',
+  border: 'rgba(255, 255, 255, 0.88)',
+  borderStrong: 'rgba(124, 107, 240, 0.22)',
+  divider: 'rgba(100, 116, 139, 0.11)',
+  text1: '#1E1B2E',
+  text2: '#5B5670',
+  text3: '#8B86A0',
+  accent: '#7C6BF0',
+  accentSoft: 'rgba(124, 107, 240, 0.12)',
+  accentBorder: 'rgba(124, 107, 240, 0.28)',
+  onAccent: '#FFFFFF',
+  primaryBtn: '#1E1B2E',
+  onPrimaryBtn: '#FFFFFF',
+  ok: '#0F9F7B',
+  okSoft: 'rgba(15, 159, 123, 0.12)',
+  warn: '#B45309',
+  warnSoft: 'rgba(245, 158, 11, 0.13)',
+  danger: '#DC2626',
+  dangerSoft: 'rgba(220, 38, 38, 0.10)',
+  dangerBorder: 'rgba(220, 38, 38, 0.24)',
+  add: '#0F9F7B',
+  del: '#DC2626',
+  codeBg: 'rgba(244, 243, 251, 0.92)',
+  codeHeader: 'rgba(235, 232, 248, 0.95)',
+  userBubble: 'rgba(255, 255, 255, 0.92)',
+  userBubbleText: '#1E1B2E',
+  scrim: 'rgba(30, 27, 46, 0.34)',
+  monoFont: MONO_FONT,
+
+  heroCardBg: 'rgba(255, 255, 255, 0.84)',
+  heroCardText: '#1E1B2E',
+  heroCardSub: '#5B5670',
+  heroCardBorder: 'rgba(255, 255, 255, 0.95)',
+  heroCardAccent: '#7C6BF0',
+  heroCardAccentText: '#FFFFFF',
+  approvalCardBg: 'rgba(243, 238, 255, 0.92)',
+  approvalCardText: '#3B2C7A',
+  approvalCardBorder: 'rgba(124, 107, 240, 0.28)',
+  tabBarBg: 'rgba(255, 255, 255, 0.88)',
+  tabBarBorder: 'rgba(255, 255, 255, 0.95)',
+  tabBarActiveBg: '#7C6BF0',
+  tabBarActiveText: '#FFFFFF',
+  tabBarInactiveText: '#7D7893',
+
+  borderWidth: 1,
+  cardRadius: 22,
+  buttonRadius: 999,
+  shadowKind: 'soft',
+  shadowColor: '#7C6BF0',
+
+  heroTitleWeight: '600',
+  heroTitleItalic: false,
+  backdropKind: 'aura-mesh',
+  artBg: '#F7F6FA',
+};
+
+/** High-Contrast Bento Dashboard (Ink Black + Lavender + Mint) */
+export const BENTO_PULSE: AppTheme = {
+  id: 'bento-pulse',
+  name: '撞色看板',
+  tagline: '冷灰画布 + 墨黑主卡 + 薄荷绿与薰衣草撞色',
+  swatches: ['#121214', '#A8E6CF', '#D9D2F8'],
+
+  isDark: false,
+  canvas: '#EEEEEB',
+  chrome: '#FFFFFF',
+  elevated: '#F7F7F5',
+  subtle: 'rgba(18, 18, 20, 0.045)',
+  border: 'rgba(18, 18, 20, 0.08)',
+  borderStrong: 'rgba(18, 18, 20, 0.16)',
+  divider: 'rgba(18, 18, 20, 0.065)',
+  text1: '#121214',
+  text2: '#52525B',
+  text3: '#878791',
+  accent: '#5B46D9',
+  accentSoft: '#EAE6FD',
+  accentBorder: 'rgba(91, 70, 217, 0.3)',
+  onAccent: '#FFFFFF',
+  primaryBtn: '#121214',
+  onPrimaryBtn: '#FFFFFF',
+  ok: '#0E8F63',
+  okSoft: '#D5F5E7',
+  warn: '#B45309',
+  warnSoft: '#FEF3C7',
+  danger: '#DC2626',
+  dangerSoft: '#FEE2E2',
+  dangerBorder: 'rgba(220, 38, 38, 0.25)',
+  add: '#0E8F63',
+  del: '#DC2626',
+  codeBg: '#F5F5F3',
+  codeHeader: '#ECECE8',
+  userBubble: '#121214',
+  userBubbleText: '#FFFFFF',
+  scrim: 'rgba(18, 18, 20, 0.45)',
+  monoFont: MONO_FONT,
+
+  heroCardBg: '#121214',
+  heroCardText: '#FFFFFF',
+  heroCardSub: '#A1A1AA',
+  heroCardBorder: '#121214',
+  heroCardAccent: '#A8E6CF',
+  heroCardAccentText: '#121214',
+  approvalCardBg: '#DDD6FE',
+  approvalCardText: '#2E1065',
+  approvalCardBorder: 'rgba(91, 70, 217, 0.25)',
+  tabBarBg: '#FFFFFF',
+  tabBarBorder: 'rgba(18, 18, 20, 0.08)',
+  tabBarActiveBg: '#121214',
+  tabBarActiveText: '#FFFFFF',
+  tabBarInactiveText: '#71717A',
+
+  borderWidth: 1,
+  cardRadius: 24,
+  buttonRadius: 999,
+  shadowKind: 'soft',
+  shadowColor: '#121214',
+
+  heroTitleWeight: '700',
+  heroTitleItalic: false,
+  backdropKind: 'bento-mist',
+  artBg: '#EEEEEB',
+};
+
+/** Deep Forest Obsidian + Glowing Emerald Particle AI */
+export const EMERALD_NIGHT: AppTheme = {
+  id: 'emerald-night',
+  name: '翡翠暗夜',
+  tagline: '深邃墨绿微光 + 荧光翡翠粒子 + 电影感斜体',
+  swatches: ['#09130D', '#163020', '#4ADE80'],
+
+  isDark: true,
+  canvas: '#09130D',
+  chrome: 'rgba(20, 36, 26, 0.86)',
+  elevated: '#182C20',
+  subtle: 'rgba(74, 222, 128, 0.08)',
+  border: 'rgba(74, 222, 128, 0.16)',
+  borderStrong: 'rgba(74, 222, 128, 0.30)',
+  divider: 'rgba(74, 222, 128, 0.10)',
+  text1: '#ECFDF5',
+  text2: '#A7C7B4',
+  text3: '#6B8E79',
+  accent: '#4ADE80',
+  accentSoft: 'rgba(74, 222, 128, 0.15)',
+  accentBorder: 'rgba(74, 222, 128, 0.36)',
+  onAccent: '#062012',
+  primaryBtn: '#22C55E',
+  onPrimaryBtn: '#041A0E',
+  ok: '#4ADE80',
+  okSoft: 'rgba(74, 222, 128, 0.14)',
+  warn: '#FACC15',
+  warnSoft: 'rgba(250, 204, 21, 0.14)',
+  danger: '#FB7185',
+  dangerSoft: 'rgba(251, 113, 133, 0.15)',
+  dangerBorder: 'rgba(251, 113, 133, 0.32)',
+  add: '#4ADE80',
+  del: '#FB7185',
+  codeBg: '#0D1C13',
+  codeHeader: '#12261A',
+  userBubble: '#152B1E',
+  userBubbleText: '#ECFDF5',
+  scrim: 'rgba(3, 10, 6, 0.76)',
+  monoFont: MONO_FONT,
+
+  heroCardBg: 'rgba(18, 40, 27, 0.90)',
+  heroCardText: '#ECFDF5',
+  heroCardSub: '#8FB59F',
+  heroCardBorder: 'rgba(74, 222, 128, 0.24)',
+  heroCardAccent: '#4ADE80',
+  heroCardAccentText: '#052010',
+  approvalCardBg: 'rgba(42, 34, 14, 0.88)',
+  approvalCardText: '#FDE047',
+  approvalCardBorder: 'rgba(250, 204, 21, 0.30)',
+  tabBarBg: 'rgba(12, 24, 17, 0.95)',
+  tabBarBorder: 'rgba(74, 222, 128, 0.16)',
+  tabBarActiveBg: '#22C55E',
+  tabBarActiveText: '#041A0E',
+  tabBarInactiveText: '#6E917C',
+
+  borderWidth: 1,
+  cardRadius: 20,
+  buttonRadius: 999,
+  shadowKind: 'glow',
+  shadowColor: '#22C55E',
+
+  heroTitleWeight: '700',
+  heroTitleItalic: true,
+  backdropKind: 'emerald-glow',
+  artBg: '#09130D',
+};
+
+export interface ThemePackMeta {
+  id: ThemePackId;
+  name: string;
+  tagline: string;
+  swatches: [string, string, string];
+  previewBg: string;
+  previewCard: string;
+  previewBorder: string;
+  previewText: string;
+  previewAccent: string;
+}
+
+export const THEME_PACK_CATALOG: ThemePackMeta[] = [
+  {
+    id: 'studio-light',
+    name: '极简浅白',
+    tagline: '纯净白纸 · 清爽高效',
+    swatches: ['#FFFFFF', '#F4F4F5', '#3B6ED3'],
+    previewBg: '#FFFFFF',
+    previewCard: '#F4F4F5',
+    previewBorder: 'rgba(0,0,0,0.12)',
+    previewText: '#202022',
+    previewAccent: '#3B6ED3',
+  },
+  {
+    id: 'studio-dark',
+    name: '极简深邃',
+    tagline: '石墨暗夜 · 专注护眼',
+    swatches: ['#141414', '#242427', '#5B8EF0'],
+    previewBg: '#141414',
+    previewCard: '#222225',
+    previewBorder: 'rgba(255,255,255,0.14)',
+    previewText: '#EEEEEF',
+    previewAccent: '#5B8EF0',
+  },
+  {
+    id: 'paper-pop',
+    name: '暖纸漫画',
+    tagline: '奶油米纸 · 粗黑漫画风',
+    swatches: ['#FAF6EA', '#F5B800', '#00875A'],
+    previewBg: '#FAF6EA',
+    previewCard: '#FFFDF7',
+    previewBorder: '#18181B',
+    previewText: '#18181B',
+    previewAccent: '#F5B800',
+  },
+  {
+    id: 'aura-glass',
+    name: '柔光流体',
+    tagline: '珍珠极光 · 虹彩玻璃球',
+    swatches: ['#F7F6FA', '#C4B5FD', '#99F6E4'],
+    previewBg: '#F4F1FA',
+    previewCard: '#FFFFFF',
+    previewBorder: 'rgba(124,107,240,0.28)',
+    previewText: '#1E1B2E',
+    previewAccent: '#7C6BF0',
+  },
+  {
+    id: 'bento-pulse',
+    name: '撞色看板',
+    tagline: '墨黑主卡 · 薄荷薰衣草',
+    swatches: ['#121214', '#A8E6CF', '#D9D2F8'],
+    previewBg: '#EEEEEB',
+    previewCard: '#121214',
+    previewBorder: 'rgba(18,18,20,0.12)',
+    previewText: '#121214',
+    previewAccent: '#A8E6CF',
+  },
+  {
+    id: 'emerald-night',
+    name: '翡翠暗夜',
+    tagline: '深林微光 · 翡翠粒子球',
+    swatches: ['#09130D', '#163020', '#4ADE80'],
+    previewBg: '#09130D',
+    previewCard: '#13261B',
+    previewBorder: 'rgba(74,222,128,0.26)',
+    previewText: '#ECFDF5',
+    previewAccent: '#4ADE80',
+  },
+];
+
+export function resolveThemePack(packId: ThemePackId | string): AppTheme {
+  switch (packId) {
+    case 'studio-dark':
+      return STUDIO_DARK;
+    case 'paper-pop':
+      return PAPER_POP;
+    case 'aura-glass':
+      return AURA_GLASS;
+    case 'bento-pulse':
+      return BENTO_PULSE;
+    case 'emerald-night':
+      return EMERALD_NIGHT;
+    case 'studio-light':
+    default:
+      return STUDIO_LIGHT;
+  }
+}
+
+export function cardShadowStyle(theme: AppTheme) {
+  if (theme.shadowKind === 'brutal') {
+    return {
+      shadowColor: theme.shadowColor,
+      shadowOffset: { width: 0, height: 3 },
+      shadowOpacity: 0.95,
+      shadowRadius: 0,
+      elevation: 3,
+    };
+  }
+  if (theme.shadowKind === 'soft') {
+    return {
+      shadowColor: theme.shadowColor,
+      shadowOffset: { width: 0, height: 6 },
+      shadowOpacity: 0.08,
+      shadowRadius: 16,
+      elevation: 2,
+    };
+  }
+  if (theme.shadowKind === 'glow') {
+    return {
+      shadowColor: theme.shadowColor,
+      shadowOffset: { width: 0, height: 0 },
+      shadowOpacity: 0.16,
+      shadowRadius: 14,
+      elevation: 2,
+    };
+  }
+  return {};
+}

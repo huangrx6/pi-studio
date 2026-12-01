@@ -1,0 +1,37 @@
+{
+  "expo": {
+    "name": "Pi Studio",
+    "slug": "pi-studio-remote",
+    "scheme": "pistudio",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "newArchEnabled": true,
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "dev.pi.studio.remote",
+      "infoPlist": {
+        "NSCameraUsageDescription": "用于扫描桌面端 Pi Studio 显示的配对二维码，建立端到端加密连接。"
+      }
+    },
+    "android": {
+      "package": "dev.pi.studio.remote",
+      "adaptiveIcon": {
+        "backgroundColor": "#141414"
+      },
+      "permissions": [
+        "CAMERA"
+      ]
+    },
+    "plugins": [
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "允许 Pi Studio 使用相机扫描桌面端配对二维码。"
+        }
+      ],
+      "expo-secure-store",
+      "expo-asset"
+    ]
+  }
+}

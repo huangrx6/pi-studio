@@ -27,10 +27,143 @@ const METHOD_SCOPES = Object.freeze({
   'changes.summary': 'read',
   'keepAwake.get': 'control',
   'keepAwake.set': 'control',
+  'team.attention': 'read',
+  'team.replyEscalation': 'approve',
+  'team.approveDag': 'approve',
+  'team.stopTask': 'write',
   'device.revokeSelf': 'read',
 });
 
 const ALLOWED_THINKING_LEVELS = new Set(['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'auto']);
+
+// Keep each conversation.snapshot well below pi-relay's 1 MiB burst limit
+// after Noise AEAD overhead and 256-byte bucket padding.
+const MAX_SNAPSHOT_TEXT_CHARS = 16_000;
+const MAX_SNAPSHOT_TOOL_RESULT_CHARS = 4_000;
+const MAX_SNAPSHOT_THINKING_CHARS = 8_000;
+const MAX_SNAPSHOT_TOOL_ARG_CHARS = 2_000;
+const MAX_SNAPSHOT_INLINE_IMAGE_CHARS = 4_096;
+const MAX_SNAPSHOT_TOTAL_BYTES = 360_000;
+
+function truncateSnapshotString(str, maxChars, suffix = '\n…（内容过长已省略，完整内容请在桌面端查看）') {
+  if (typeof str !== 'string') return '';
+  if (str.length <= maxChars) return str;
+  return `${str.slice(0, maxChars)}${suffix}`;
+}
+
+function sanitizeToolArgsForRemote(raw) {
+  if (raw == null) return undefined;
+  if (typeof raw === 'string') {
+    return truncateSnapshotString(raw, MAX_SNAPSHOT_TOOL_ARG_CHARS, '…');
+  }
+  try {
+    const serialized = JSON.stringify(raw);
+    if (serialized.length <= MAX_SNAPSHOT_TOOL_ARG_CHARS) return raw;
+    if (typeof raw === 'object' && !Array.isArray(raw)) {
+      const compact = {};
+      for (const key of ['path', 'filePath', 'command', 'CommandLine', 'query', 'url', 'pattern', 'name']) {
+        if (typeof raw[key] === 'string' && raw[key]) {
+          compact[key] = truncateSnapshotString(raw[key], 300, '…');
+        }
+      }
+      if (Object.keys(compact).length > 0) return compact;
+    }
+    return `${serialized.slice(0, MAX_SNAPSHOT_TOOL_ARG_CHARS)}…`;
+  } catch {
+    return undefined;
+  }
+}
+
+function sanitizeRemoteMessage(msg) {
+  if (!msg || typeof msg !== 'object') return null;
+  const role = typeof msg.role === 'string' ? msg.role : '';
+  const isToolResult = role === 'toolResult';
+  const textLimit = isToolResult ? MAX_SNAPSHOT_TOOL_RESULT_CHARS : MAX_SNAPSHOT_TEXT_CHARS;
+
+  let content;
+  if (typeof msg.content === 'string') {
+    content = truncateSnapshotString(msg.content, textLimit);
+  } else if (Array.isArray(msg.content)) {
+    content = [];
+    for (const block of msg.content) {
+      if (!block || typeof block !== 'object') continue;
+      if (block.type === 'text' && typeof block.text === 'string') {
+        content.push({
+          type: 'text',
+          text: truncateSnapshotString(block.text, textLimit),
+        });
+      } else if (block.type === 'thinking' && typeof block.thinking === 'string') {
+        content.push({
+          type: 'thinking',
+          thinking: truncateSnapshotString(block.thinking, MAX_SNAPSHOT_THINKING_CHARS),
+        });
+      } else if (block.type === 'toolCall' || block.type === 'tool_use') {
+        const cleanBlock = {
+          type: block.type,
+          id: typeof block.id === 'string' ? block.id : '',
+          name: typeof block.name === 'string' ? block.name : 'tool',
+        };
+        const args = sanitizeToolArgsForRemote(block.arguments ?? block.input);
+        if (args !== undefined) cleanBlock.arguments = args;
+        content.push(cleanBlock);
+      } else if (block.type === 'image') {
+        const dataStr = typeof block.data === 'string' ? block.data : '';
+        if (dataStr.length > MAX_SNAPSHOT_INLINE_IMAGE_CHARS) {
+          content.push({
+            type: 'image',
+            mimeType: typeof block.mimeType === 'string' ? block.mimeType : 'image/*',
+            omitted: true,
+            byteLength: dataStr.length,
+          });
+        } else {
+          content.push({
+            type: 'image',
+            mimeType: typeof block.mimeType === 'string' ? block.mimeType : 'image/*',
+            ...(dataStr ? { data: dataStr } : {}),
+          });
+        }
+      }
+    }
+  } else {
+    content = '';
+  }
+
+  const clean = {
+    ...(msg.id !== undefined ? { id: String(msg.id) } : {}),
+    role,
+    content,
+    ...(typeof msg.timestamp === 'number' ? { timestamp: msg.timestamp } : {}),
+  };
+  if (typeof msg.model === 'string' && msg.model) clean.model = msg.model;
+  if (typeof msg.toolName === 'string' && msg.toolName) clean.toolName = msg.toolName;
+  if (typeof msg.toolCallId === 'string' && msg.toolCallId) clean.toolCallId = msg.toolCallId;
+  if (msg.isError !== undefined) clean.isError = Boolean(msg.isError);
+  if (typeof msg.stopReason === 'string' && msg.stopReason) clean.stopReason = msg.stopReason;
+  return clean;
+}
+
+function sanitizeRemoteSnapshotMessages(rawMessages, maxTotalBytes = MAX_SNAPSHOT_TOTAL_BYTES) {
+  const list = Array.isArray(rawMessages) ? rawMessages : [];
+  const keptReversed = [];
+  let totalBytes = 0;
+  let trimmedOlder = false;
+
+  // Walk newest -> oldest so recent turns are always preserved within the relay budget.
+  for (let i = list.length - 1; i >= 0; i -= 1) {
+    const clean = sanitizeRemoteMessage(list[i]);
+    if (!clean) continue;
+    const size = Buffer.byteLength(JSON.stringify(clean), 'utf8') + 2;
+    if (keptReversed.length > 0 && totalBytes + size > maxTotalBytes) {
+      trimmedOlder = true;
+      break;
+    }
+    keptReversed.push(clean);
+    totalBytes += size;
+  }
+
+  keptReversed.reverse();
+  return { messages: keptReversed, trimmedOlder };
+}
 
 // Security Invariant 5: permanently forbidden remote operations.
 const FORBIDDEN_METHOD_PREFIXES = [
@@ -149,6 +282,8 @@ function createRpcRouter({
           if (!page && !snapshot) {
             return errorRes(id, REMOTE_ERROR_CODES.NOT_FOUND, 'Conversation not found');
           }
+          const { messages: safeMessages, trimmedOlder } = sanitizeRemoteSnapshotMessages(page?.messages);
+          const rawPage = page?.page || { hasOlder: false, hasNewer: false };
           const cursor = eventBridge.getEpochCursor(convId);
           return okRes(id, {
             epochId: cursor?.epochId || null,
@@ -159,8 +294,11 @@ function createRpcRouter({
               running: Boolean(snapshot?.running ?? page?.running),
               canContinue: Boolean(snapshot?.canContinue),
               continueReason: snapshot?.continueReason,
-              messages: Array.isArray(page?.messages) ? page.messages : [],
-              page: page?.page || { hasOlder: false, hasNewer: false },
+              messages: safeMessages,
+              page: {
+                ...rawPage,
+                hasOlder: Boolean(rawPage.hasOlder || trimmedOlder),
+              },
               longTask: snapshot?.longTask || page?.longTask || null,
             },
           });
@@ -387,6 +525,90 @@ function createRpcRouter({
           return okRes(id, next);
         }
 
+        case 'team.attention': {
+          const team = require('../team/index.cjs');
+          const snap = team.getTeamAttentionSnapshot(typeof params.cwd === 'string' && params.cwd.trim() ? params.cwd.trim() : undefined);
+          return okRes(id, {
+            counts: snap.counts,
+            totalCostUsd: snap.totalCostUsd,
+            escalations: snap.escalations.slice(0, 20).map((item) => ({
+              id: item.id,
+              roomId: item.roomId,
+              roomName: item.roomName,
+              taskId: item.taskId,
+              content: truncateSnapshotString(item.content, 800),
+              options: Array.isArray(item.payload?.options) ? item.payload.options.slice(0, 6) : [],
+              createdAt: item.createdAt,
+            })),
+            planApprovals: snap.planApprovals.slice(0, 20).map((item) => ({
+              id: item.id,
+              roomId: item.roomId,
+              roomName: item.roomName,
+              content: truncateSnapshotString(item.content, 800),
+              nodeCount: Array.isArray(item.payload?.nodes) ? item.payload.nodes.length : 0,
+              createdAt: item.createdAt,
+            })),
+            inReviewTasks: snap.inReviewTasks.slice(0, 20).map((task) => ({
+              id: task.id,
+              seqNo: task.seqNo,
+              title: task.title,
+              branchName: task.branchName,
+              verifyStatus: task.verifyStatus,
+              totalCostUsd: task.totalCostUsd,
+            })),
+            activeTasks: snap.activeTasks.slice(0, 20).map((task) => ({
+              id: task.id,
+              seqNo: task.seqNo,
+              title: task.title,
+              status: task.status,
+            })),
+          });
+        }
+
+        case 'team.replyEscalation': {
+          const messageId = String(params.messageId || '').trim();
+          const reply = String(params.reply || '').trim();
+          if (!messageId || !reply) {
+            return errorRes(id, REMOTE_ERROR_CODES.INVALID_PARAMS, 'messageId and reply required');
+          }
+          const team = require('../team/index.cjs');
+          const res = team.replyEscalationMessage(
+            messageId,
+            { reply, resume: params.resume !== false },
+            { dispatchTask: team.dispatchTeamTask },
+          );
+          team.emitTeamChange({ workspace: res.task?.workspace, kind: 'task', id: res.task?.id || messageId });
+          store.appendAudit('team.escalation_replied', device.id, { messageId: messageId.slice(0, 16) });
+          return okRes(id, { ok: true, messageId, taskStatus: res.task?.status || '' });
+        }
+
+        case 'team.approveDag': {
+          const messageId = String(params.messageId || '').trim();
+          if (!messageId) {
+            return errorRes(id, REMOTE_ERROR_CODES.INVALID_PARAMS, 'messageId required');
+          }
+          const team = require('../team/index.cjs');
+          const res = team.approveDagPlan(
+            messageId,
+            { autoDispatch: params.autoDispatch !== false },
+            { dispatchTask: team.dispatchTeamTask },
+          );
+          team.emitTeamChange({ kind: 'room', id: res.message?.roomId || messageId });
+          store.appendAudit('team.dag_approved', device.id, { messageId: messageId.slice(0, 16), count: res.tasks.length });
+          return okRes(id, { ok: true, messageId, createdCount: res.tasks.length });
+        }
+
+        case 'team.stopTask': {
+          const taskId = String(params.taskId || '').trim();
+          if (!taskId) {
+            return errorRes(id, REMOTE_ERROR_CODES.INVALID_PARAMS, 'taskId required');
+          }
+          const team = require('../team/index.cjs');
+          const task = await team.stopTeamTask(taskId);
+          store.appendAudit('team.task_stopped', device.id, { taskId: taskId.slice(0, 16) });
+          return okRes(id, { ok: true, taskId, status: task.status });
+        }
+
         case 'device.revokeSelf': {
           store.appendAudit('device.revoke_self', device.id, {});
           setTimeout(() => {
@@ -406,4 +628,4 @@ function createRpcRouter({
   return { handleRequest };
 }
 
-module.exports = { createRpcRouter };
+module.exports = { createRpcRouter, sanitizeRemoteSnapshotMessages };

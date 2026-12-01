@@ -31,7 +31,7 @@ function createRemoteEventBridge({
       rev: 0,
       buffer: [],
       subscribers: new Map(),
-      deltaText: '',
+      pendingDelta: null,
       deltaTimer: null,
       ownerId,
       disposed: false,
@@ -82,10 +82,10 @@ function createRemoteEventBridge({
       clearTimeout(entry.deltaTimer);
       entry.deltaTimer = null;
     }
-    if (!entry.deltaText) return;
-    const text = entry.deltaText;
-    entry.deltaText = '';
-    publishEvent(entry, 'assistant.delta', { text });
+    if (!entry.pendingDelta) return;
+    const payload = entry.pendingDelta;
+    entry.pendingDelta = null;
+    publishEvent(entry, 'assistant.delta', payload);
   }
 
   function handleUpstreamEvent(entry, event) {
@@ -93,7 +93,18 @@ function createRemoteEventBridge({
     if (event.type === 'assistant.updated') {
       const blocks = Array.isArray(event.payload?.message?.content) ? event.payload.message.content : [];
       const text = blocks.filter((b) => b?.type === 'text').map((b) => b.text || '').join('');
-      entry.deltaText = text;
+      const thinking = blocks.filter((b) => b?.type === 'thinking').map((b) => b.thinking || '').join('');
+      const toolCalls = blocks
+        .filter((b) => b?.type === 'toolCall' || b?.type === 'tool_use')
+        .map((b) => ({
+          id: b.id ? String(b.id) : '',
+          name: String(b.name || 'tool'),
+        }));
+      if (!text && !thinking && toolCalls.length === 0) return;
+      const nextPayload = { text };
+      if (thinking) nextPayload.thinking = thinking;
+      if (toolCalls.length > 0) nextPayload.toolCalls = toolCalls;
+      entry.pendingDelta = nextPayload;
       if (!entry.deltaTimer) {
         entry.deltaTimer = setTimeout(() => flushDelta(entry), DELTA_COALESCE_MS);
         entry.deltaTimer.unref?.();

@@ -205,8 +205,27 @@ function createRemoteControlStore({
     const cleanPlatform = sanitizePeerString(platform) || 'web';
     const cleanScopes = normalizeScopes(scopes);
 
+    const replacedRoutes = [];
     db.exec('BEGIN IMMEDIATE');
     try {
+      // Allow a previously revoked or orphaned device (same static pubkey / deviceId)
+      // to re-pair onto a brand-new route while keeping any old route permanently revoked.
+      const existingRows = db.prepare(`
+        SELECT id, route_id FROM remote_devices
+        WHERE id = ? OR dev_static_pub = ?
+      `).all(deviceId, devStaticPub);
+
+      for (const prev of existingRows) {
+        if (prev.route_id && prev.route_id !== routeId) {
+          replacedRoutes.push(prev.route_id);
+          db.prepare(`
+            UPDATE remote_routes SET state = 'revoked', updated_at = ?
+            WHERE route_id = ?
+          `).run(ts, prev.route_id);
+        }
+        db.prepare(`DELETE FROM remote_devices WHERE id = ?`).run(prev.id);
+      }
+
       db.prepare(`
         INSERT INTO remote_devices (
           id, name, platform, dev_static_pub, route_id, scopes_json,
@@ -230,6 +249,9 @@ function createRemoteControlStore({
     } catch (err) {
       db.exec('ROLLBACK');
       throw err;
+    }
+    for (const oldRouteId of replacedRoutes) {
+      deleteSecret(`remote_control.host_tok:${oldRouteId}`);
     }
     return getDevice(deviceId);
   }

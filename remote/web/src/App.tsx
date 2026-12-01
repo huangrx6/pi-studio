@@ -3,7 +3,9 @@ import { ApprovalSheet } from './components/ApprovalSheet.tsx';
 import { ConversationList } from './components/ConversationList.tsx';
 import { ConversationView } from './components/ConversationView.tsx';
 import { HostDrawer } from './components/HostDrawer.tsx';
+import { NewConversationSheet } from './components/NewConversationSheet.tsx';
 import { PairingView } from './components/PairingView.tsx';
+import { WorkDrawer } from './components/WorkDrawer.tsx';
 import { RemoteHostClient } from './noise-client.ts';
 import { extractAndScrubPairingFragment, type ExtractedPairingFragment } from './pairing-url.ts';
 import { createBrowserRemoteStorage } from './storage.ts';
@@ -17,17 +19,46 @@ import type {
   RemoteApprovalItem,
   RemoteConversationEvent,
   RemoteModelOption,
+  RemoteTodoItem,
+  RemoteTurnDiff,
+  ThemePreference,
+  WorkspaceSummary,
 } from './types.ts';
+
+const THEME_STORAGE_KEY = 'pi_remote_theme_pref';
+
+function loadThemePreference(): ThemePreference {
+  try {
+    const raw = window.localStorage.getItem(THEME_STORAGE_KEY);
+    if (raw === 'light' || raw === 'dark' || raw === 'system') return raw;
+  } catch {
+    // ignore storage restriction
+  }
+  return 'system';
+}
 
 function newClientRequestId(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
     return crypto.randomUUID();
   }
-  return `req_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+    const r = (Math.random() * 16) | 0;
+    const v = c === 'x' ? r : (r & 0x3) | 0x8;
+    return v.toString(16);
+  });
+}
+
+function resolveEventConvId(evt: RemoteConversationEvent): string {
+  if (typeof evt.convId === 'string' && evt.convId) return evt.convId;
+  if (typeof evt.stream === 'string' && evt.stream.startsWith('conv:')) {
+    return evt.stream.slice(5);
+  }
+  return '';
 }
 
 export function App() {
   const storage = useMemo(() => createBrowserRemoteStorage(), []);
+  const [theme, setTheme] = useState<ThemePreference>(() => loadThemePreference());
   const [booted, setBooted] = useState(false);
   const [hosts, setHosts] = useState<PairedHostRecord[]>([]);
   const [activeHostId, setActiveHostId] = useState<string>('');
@@ -38,26 +69,51 @@ export function App() {
   const [phaseDetail, setPhaseDetail] = useState<string>('');
   const [status, setStatus] = useState<HostStatusSnapshot | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [newConvOpen, setNewConvOpen] = useState(false);
+  const [workDrawerOpen, setWorkDrawerOpen] = useState(false);
+  const [keepAwakeEnabled, setKeepAwakeEnabled] = useState(true);
 
+  const [workspaces, setWorkspaces] = useState<WorkspaceSummary[]>([]);
   const [conversations, setConversations] = useState<ConversationSummary[]>([]);
   const [loadingList, setLoadingList] = useState(false);
   const [selectedConv, setSelectedConv] = useState<ConversationSummary | null>(null);
   const [messages, setMessages] = useState<ConversationMessage[]>([]);
   const [streamingText, setStreamingText] = useState('');
+  const [streamingThinking, setStreamingThinking] = useState('');
   const [convRunning, setConvRunning] = useState(false);
+  const [canContinue, setCanContinue] = useState(false);
   const [loadingConv, setLoadingConv] = useState(false);
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState('');
   const [models, setModels] = useState<RemoteModelOption[]>([]);
   const [selectedModelRef, setSelectedModelRef] = useState('');
+  const [selectedThinking, setSelectedThinking] = useState('auto');
   const [approvals, setApprovals] = useState<RemoteApprovalItem[]>([]);
   const [approvalsOpen, setApprovalsOpen] = useState(false);
+  const [todos, setTodos] = useState<RemoteTodoItem[]>([]);
+  const [turnDiffs, setTurnDiffs] = useState<RemoteTurnDiff[]>([]);
+  const [loadingWork, setLoadingWork] = useState(false);
 
   const clientRef = useRef<RemoteHostClient | null>(null);
   const selectedConvRef = useRef<ConversationSummary | null>(null);
   const subCursorRef = useRef<{ convId: string; epochId: string; rev: number } | null>(null);
 
   selectedConvRef.current = selectedConv;
+
+  // Apply theme attribute to document root
+  useEffect(() => {
+    const root = document.documentElement;
+    if (theme === 'system') {
+      root.removeAttribute('data-theme');
+    } else {
+      root.setAttribute('data-theme', theme);
+    }
+    try {
+      window.localStorage.setItem(THEME_STORAGE_KEY, theme);
+    } catch {
+      // ignore
+    }
+  }, [theme]);
 
   // Boot: immediately scrub any QR fragment from URL bar/history & load saved hosts.
   useEffect(() => {
@@ -84,15 +140,21 @@ export function App() {
     [hosts, activeHostId]
   );
 
+  const activeScopes = status?.scopes || activeHost?.scopes || ['read'];
+  const canWrite = activeScopes.includes('write');
+  const canControl = activeScopes.includes('control');
+
   const refreshConversations = useCallback(async () => {
     const client = clientRef.current;
     if (!client || client.getPhase() !== 'online') return;
     setLoadingList(true);
     try {
-      const res = await client.rpc<{ items?: ConversationSummary[] }>('conversation.list', {
-        limit: 80,
-      });
-      setConversations(Array.isArray(res.items) ? res.items : []);
+      const [convRes, wsRes] = await Promise.all([
+        client.rpc<{ items?: ConversationSummary[] }>('conversation.list', { limit: 80 }),
+        client.rpc<{ workspaces?: WorkspaceSummary[] }>('workspace.list', {}).catch(() => ({ workspaces: [] })),
+      ]);
+      setConversations(Array.isArray(convRes.items) ? convRes.items : []);
+      if (Array.isArray(wsRes.workspaces)) setWorkspaces(wsRes.workspaces);
     } catch {
       // keep previous list
     } finally {
@@ -100,34 +162,60 @@ export function App() {
     }
   }, []);
 
-  const loadSnapshotAndSubscribe = useCallback(async (conv: ConversationSummary, resumeOnly = false) => {
+  const refreshWorkDetails = useCallback(async (convId: string) => {
     const client = clientRef.current;
-    if (!client || client.getPhase() !== 'online') return;
-    if (!resumeOnly) setLoadingConv(true);
+    if (!client || client.getPhase() !== 'online' || !convId) return;
+    setLoadingWork(true);
     try {
-      const prev = subCursorRef.current?.convId === conv.id ? subCursorRef.current : null;
-      const sub = await client.rpc<{ mode: string; epochId: string; latestRev: number }>(
-        'conversation.subscribe',
-        prev
-          ? { convId: conv.id, epochId: prev.epochId, fromRev: prev.rev }
-          : { convId: conv.id }
-      );
-      subCursorRef.current = { convId: conv.id, epochId: sub.epochId, rev: sub.latestRev };
-      if (sub.mode === 'snapshot_required' || !resumeOnly) {
-        const snap = await client.rpc<ConversationSnapshotPayload>('conversation.snapshot', {
-          convId: conv.id,
-          limit: 60,
-        });
-        setMessages(Array.isArray(snap.messages) ? snap.messages : []);
-        setConvRunning(Boolean(snap.running));
-        setStreamingText('');
-      }
-    } catch {
-      // handled on next reconnect
+      const [todoRes, diffRes] = await Promise.all([
+        client.rpc<{ items?: RemoteTodoItem[] }>('todos.get', { convId }).catch(() => ({ items: [] })),
+        client.rpc<{ turnDiffs?: RemoteTurnDiff[] }>('changes.summary', { convId }).catch(() => ({ turnDiffs: [] })),
+      ]);
+      setTodos(Array.isArray(todoRes.items) ? todoRes.items : []);
+      setTurnDiffs(Array.isArray(diffRes.turnDiffs) ? diffRes.turnDiffs : []);
     } finally {
-      setLoadingConv(false);
+      setLoadingWork(false);
     }
   }, []);
+
+  const loadSnapshotAndSubscribe = useCallback(
+    async (conv: ConversationSummary, resumeOnly = false, forceSnapshot = false) => {
+      const client = clientRef.current;
+      if (!client || client.getPhase() !== 'online') return;
+      if (!resumeOnly && !forceSnapshot) setLoadingConv(true);
+      try {
+        const prev = subCursorRef.current?.convId === conv.id ? subCursorRef.current : null;
+        const sub = await client.rpc<{ mode: string; epochId: string; latestRev: number }>(
+          'conversation.subscribe',
+          prev
+            ? { convId: conv.id, epochId: prev.epochId, fromRev: prev.rev }
+            : { convId: conv.id }
+        );
+        subCursorRef.current = { convId: conv.id, epochId: sub.epochId, rev: sub.latestRev };
+        if (forceSnapshot || sub.mode === 'snapshot_required' || !resumeOnly) {
+          const snap = await client.rpc<ConversationSnapshotPayload>('conversation.snapshot', {
+            convId: conv.id,
+            limit: 60,
+          });
+          const state = snap.state || snap;
+          if (Array.isArray(state.messages)) setMessages(state.messages);
+          const isRunning = Boolean(state.running);
+          setConvRunning(isRunning);
+          setCanContinue(Boolean(state.canContinue));
+          if (!isRunning) {
+            setStreamingText('');
+            setStreamingThinking('');
+          }
+        }
+        void refreshWorkDetails(conv.id);
+      } catch {
+        // handled on next reconnect
+      } finally {
+        setLoadingConv(false);
+      }
+    },
+    [refreshWorkDetails]
+  );
 
   const refreshApprovalsAndModels = useCallback(async () => {
     const client = clientRef.current;
@@ -163,25 +251,35 @@ export function App() {
       }
 
       const active = selectedConvRef.current;
-      if (!active || evt.convId !== active.id) return;
-      if (subCursorRef.current && subCursorRef.current.convId === evt.convId) {
+      const evtConvId = resolveEventConvId(evt);
+      if (!active || evtConvId !== active.id) return;
+      if (subCursorRef.current && subCursorRef.current.convId === evtConvId) {
         subCursorRef.current.epochId = evt.epochId;
         subCursorRef.current.rev = Math.max(subCursorRef.current.rev, evt.rev);
       }
 
       if (evt.type === 'assistant.delta') {
         const text = typeof evt.data?.text === 'string' ? evt.data.text : '';
+        const thinking = typeof evt.data?.thinking === 'string' ? evt.data.thinking : '';
         setStreamingText(text);
+        if (thinking) setStreamingThinking(thinking);
         setConvRunning(true);
-      } else if (evt.type === 'turn.done' || evt.type === 'turn.aborted' || evt.type === 'turn.error') {
-        setConvRunning(false);
-        setStreamingText('');
-        void loadSnapshotAndSubscribe(active, true);
-      } else if (evt.type === 'turn.started') {
+      } else if (
+        evt.type === 'turn.done' ||
+        evt.type === 'turn.aborted' ||
+        evt.type === 'turn.error' ||
+        evt.type === 'run.completed' ||
+        evt.type === 'run.failed' ||
+        evt.type === 'assistant.completed'
+      ) {
+        void loadSnapshotAndSubscribe(active, true, true);
+      } else if (evt.type === 'turn.started' || evt.type === 'run.started') {
         setConvRunning(true);
+      } else if (evt.type === 'todo.changed' || evt.type === 'turn.diff') {
+        void refreshWorkDetails(active.id);
       }
     },
-    [loadSnapshotAndSubscribe]
+    [loadSnapshotAndSubscribe, refreshWorkDetails]
   );
 
   // Manage Noise_IK client lifecycle for the active paired host
@@ -208,6 +306,7 @@ export function App() {
       },
       onStatus: (st) => {
         setStatus(st);
+        setKeepAwakeEnabled(Boolean(st.autoKeepAwake));
         setHosts((prev) =>
           prev.map((h) =>
             h.hostId === activeHost.hostId
@@ -257,9 +356,35 @@ export function App() {
       setMessages([]);
       setStreamingText('');
       setSendError('');
+      setTodos([]);
+      setTurnDiffs([]);
       await loadSnapshotAndSubscribe(conv, false);
     },
     [loadSnapshotAndSubscribe]
+  );
+
+  const handleCreateConversation = useCallback(
+    async (cwd: string, title: string) => {
+      const client = clientRef.current;
+      if (!client) throw new Error('尚未连接桌面端');
+      const created = await client.rpc<{ id: string; cwd: string; title: string }>('conversation.create', {
+        cwd,
+        title: title || undefined,
+      });
+      const wsName = workspaces.find((w) => w.cwd === cwd)?.name || cwd.split('/').pop() || '工作区';
+      const summary: ConversationSummary = {
+        id: created.id,
+        cwd: created.cwd || cwd,
+        workspaceName: wsName,
+        title: created.title || title || '新会话',
+        running: false,
+        updatedAt: Date.now(),
+        pinned: false,
+      };
+      setConversations((prev) => [summary, ...prev]);
+      await handleSelectConversation(summary);
+    },
+    [workspaces, handleSelectConversation]
   );
 
   const handleBackToList = useCallback(() => {
@@ -272,6 +397,7 @@ export function App() {
     setMessages([]);
     setStreamingText('');
     setSendError('');
+    setWorkDrawerOpen(false);
     void refreshConversations();
   }, [refreshConversations]);
 
@@ -282,7 +408,6 @@ export function App() {
     setSending(true);
     setSendError('');
     const clientRequestId = newClientRequestId();
-    // Optimistic local user message
     setMessages((prev) => [
       ...prev,
       { id: clientRequestId, role: 'user', content: [{ type: 'text', text }], timestamp: Date.now() },
@@ -294,6 +419,7 @@ export function App() {
         text,
       });
       setConvRunning(true);
+      setCanContinue(false);
     } catch (err) {
       setSendError(err instanceof Error ? err.message : '发送失败');
     } finally {
@@ -313,6 +439,20 @@ export function App() {
     }
   }, []);
 
+  const handleContinue = useCallback(async () => {
+    const conv = selectedConvRef.current;
+    const client = clientRef.current;
+    if (!conv || !client) return;
+    setSendError('');
+    try {
+      await client.rpc('conversation.continue', { convId: conv.id });
+      setConvRunning(true);
+      setCanContinue(false);
+    } catch (err) {
+      setSendError(err instanceof Error ? err.message : '继续执行失败');
+    }
+  }, []);
+
   const handleSelectModel = useCallback(async (modelRef: string) => {
     const conv = selectedConvRef.current;
     const client = clientRef.current;
@@ -322,6 +462,29 @@ export function App() {
       await client.rpc('conversation.setModel', { convId: conv.id, modelRef, cwd: conv.cwd });
     } catch (err) {
       setSendError(err instanceof Error ? err.message : '切换模型失败');
+    }
+  }, []);
+
+  const handleSelectThinking = useCallback(async (thinkingLevel: string) => {
+    const conv = selectedConvRef.current;
+    const client = clientRef.current;
+    if (!conv || !client) return;
+    setSelectedThinking(thinkingLevel);
+    try {
+      await client.rpc('conversation.setThinking', { convId: conv.id, thinkingLevel });
+    } catch (err) {
+      setSendError(err instanceof Error ? err.message : '切换思考强度失败');
+    }
+  }, []);
+
+  const handleToggleKeepAwake = useCallback(async (enabled: boolean) => {
+    const client = clientRef.current;
+    if (!client) return;
+    setKeepAwakeEnabled(enabled);
+    try {
+      await client.rpc('keepAwake.set', { enabled });
+    } catch {
+      setKeepAwakeEnabled(!enabled);
     }
   }, []);
 
@@ -355,7 +518,11 @@ export function App() {
   }, [activeHost, storage]);
 
   if (!booted) {
-    return <div className="rc-screen rc-empty">正在初始化安全环境…</div>;
+    return (
+      <div className="rc-screen rc-empty">
+        <p className="rc-empty-desc">正在初始化安全环境…</p>
+      </div>
+    );
   }
 
   if (showPairing || !activeHost) {
@@ -379,28 +546,41 @@ export function App() {
     );
   }
 
+  const diffFileCount = turnDiffs.reduce((sum, t) => sum + (Array.isArray(t.files) ? t.files.length : 0), 0);
+
   return (
     <>
       {selectedConv ? (
         <ConversationView
           conversation={selectedConv}
           phase={phase}
-          scopes={status?.scopes || activeHost.scopes}
+          scopes={activeScopes}
           messages={messages}
           streamingText={streamingText}
+          streamingThinking={streamingThinking}
           running={convRunning}
+          canContinue={canContinue}
           loading={loadingConv}
           sending={sending}
           sendError={sendError}
           models={models}
           selectedModelRef={selectedModelRef}
+          selectedThinking={selectedThinking}
           pendingApprovalCount={approvals.length}
+          todoCount={todos.length}
+          diffFileCount={diffFileCount}
           onBack={handleBackToList}
           onReconnect={() => clientRef.current?.reconnectNow()}
           onSend={handleSend}
           onInterrupt={handleInterrupt}
+          onContinue={handleContinue}
           onSelectModel={handleSelectModel}
+          onSelectThinking={handleSelectThinking}
           onOpenApprovals={() => setApprovalsOpen(true)}
+          onOpenWorkDrawer={() => {
+            setWorkDrawerOpen(true);
+            void refreshWorkDetails(selectedConv.id);
+          }}
         />
       ) : (
         <ConversationList
@@ -409,10 +589,14 @@ export function App() {
           phaseDetail={phaseDetail}
           items={conversations}
           loading={loadingList}
+          canWrite={canWrite}
+          pendingApprovalCount={approvals.length}
           onRefresh={() => void refreshConversations()}
           onReconnect={() => clientRef.current?.reconnectNow()}
           onSelectConversation={(conv) => void handleSelectConversation(conv)}
+          onOpenNewConversation={() => setNewConvOpen(true)}
           onOpenHostDrawer={() => setDrawerOpen(true)}
+          onOpenApprovals={() => setApprovalsOpen(true)}
         />
       )}
 
@@ -421,6 +605,11 @@ export function App() {
           hosts={hosts}
           activeHost={activeHost}
           status={status}
+          theme={theme}
+          keepAwakeEnabled={keepAwakeEnabled}
+          canControl={canControl}
+          onChangeTheme={setTheme}
+          onToggleKeepAwake={handleToggleKeepAwake}
           onSelectHost={(host) => {
             setSelectedConv(null);
             setActiveHostId(host.hostId);
@@ -431,6 +620,24 @@ export function App() {
           }}
           onRevokeSelf={() => void handleRevokeSelf()}
           onClose={() => setDrawerOpen(false)}
+        />
+      )}
+
+      {newConvOpen && (
+        <NewConversationSheet
+          workspaces={workspaces}
+          onCreate={handleCreateConversation}
+          onClose={() => setNewConvOpen(false)}
+        />
+      )}
+
+      {workDrawerOpen && selectedConv && (
+        <WorkDrawer
+          todos={todos}
+          turnDiffs={turnDiffs}
+          loading={loadingWork}
+          onRefresh={() => void refreshWorkDetails(selectedConv.id)}
+          onClose={() => setWorkDrawerOpen(false)}
         />
       )}
 

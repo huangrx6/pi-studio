@@ -1,4 +1,5 @@
 import { useRef, useState, type FormEvent } from 'react';
+import { ChevronLeft, Lock, ShieldCheck, Smartphone } from 'lucide-react';
 import { pairWithHost } from '../noise-client.ts';
 import type { RemoteStorage } from '../storage.ts';
 import type { PairedHostRecord, PairingProgress } from '../types.ts';
@@ -73,55 +74,65 @@ export function PairingView({
   }
 
   return (
-    <div className="rc-screen rc-pair-screen">
+    <div className="rc-screen">
       <header className="rc-topbar">
-        <div className="rc-brand">
-          <span className="rc-brand-dot" />
-          <span>Pi Studio Remote</span>
-        </div>
-        {hasExistingHosts && onCancel && !busy && (
-          <button type="button" className="rc-btn-ghost" onClick={onCancel}>
-            返回
+        {hasExistingHosts && onCancel && !busy ? (
+          <button type="button" className="rc-icon-btn" onClick={onCancel} aria-label="返回">
+            <ChevronLeft size={20} />
           </button>
+        ) : (
+          <div className="rc-brand">
+            <span className="rc-brand-mark">π</span>
+            <span>Pi Studio</span>
+          </div>
         )}
+        <span className="rc-e2ee-pill">
+          <Lock size={12} />
+          <span>Noise E2EE</span>
+        </span>
       </header>
 
       <main className="rc-pair-body">
         <div className="rc-pair-card">
-          <h1>配对桌面端 Pi Studio</h1>
-          <p className="rc-muted">
-            端到端加密（Noise 协议），中继仅做盲转发。打开桌面端「手机端 → 手机配对」扫码或输入 27 位配对码。
-          </p>
+          <div className="rc-pair-hero">
+            <div className="rc-pair-icon">
+              {progress?.phase === 'awaiting_confirm' ? <ShieldCheck size={24} /> : <Smartphone size={24} />}
+            </div>
+            <h1>{progress?.phase === 'awaiting_confirm' ? '在桌面端确认配对' : '连接你的 Pi Studio'}</h1>
+            <p className="rc-muted">
+              {progress?.phase === 'awaiting_confirm'
+                ? '请核对下方 6 组指纹与电脑弹窗一致后，点击桌面端「允许配对」。'
+                : '打开电脑端「远程控制 → 发起配对」，扫码或粘贴 27 位一次性配对码。中继仅做盲转发，不触碰任何明文。'}
+            </p>
+          </div>
 
           {isWeChat && (
             <div className="rc-alert rc-alert-warn">
-              检测到当前在微信内置浏览器中打开：请点击右上角「在默认浏览器中打开」并添加到主屏幕，避免微信清理缓存导致密钥与配对丢失。
+              当前在微信内置浏览器中打开：请点右上角「在默认浏览器打开」并添加到主屏幕，避免密钥缓存被微信清理。
             </div>
           )}
 
           {progress?.phase === 'awaiting_confirm' ? (
             <div className="rc-confirm-wait">
-              <div className="rc-pulse-ring" />
-              <h2>请在桌面端确认配对</h2>
-              <p className="rc-muted">核对两端指纹一致后，在桌面端点击「允许」。</p>
               <div className="rc-fp-box">
-                <div>
-                  <span className="rc-fp-label">桌面端指纹</span>
+                <div className="rc-fp-item">
+                  <span className="rc-fp-label">桌面主机指纹</span>
                   <code>{progress.hostFingerprint}</code>
                 </div>
-                <div>
-                  <span className="rc-fp-label">本机设备指纹</span>
+                <div className="rc-fp-divider" />
+                <div className="rc-fp-item">
+                  <span className="rc-fp-label">当前设备指纹</span>
                   <code>{progress.deviceFingerprint}</code>
                 </div>
               </div>
-              <button type="button" className="rc-btn-secondary" onClick={handleAbort}>
-                取消配对
+              <button type="button" className="rc-btn-secondary rc-btn-full" onClick={handleAbort}>
+                取消本次配对
               </button>
             </div>
           ) : (
             <form className="rc-form" onSubmit={handleSubmit}>
               <label className="rc-field">
-                <span>中继地址</span>
+                <span className="rc-field-label">中继服务器地址</span>
                 <input
                   type="url"
                   placeholder="https://relay.example.cn"
@@ -135,12 +146,12 @@ export function PairingView({
               </label>
 
               <label className="rc-field">
-                <span>27 位配对码</span>
+                <span className="rc-field-label">27 位配对码</span>
                 <input
                   type="text"
                   placeholder="XXXXX-XXXXX-XXXXX-XXXXX-XXXXX-XX"
                   value={manualCode}
-                  onChange={(e) => setManualCode(e.target.value.toUpperCase())}
+                  onChange={(e) => setManualCode(e.target.value)}
                   disabled={busy}
                   autoCapitalize="characters"
                   autoCorrect="off"
@@ -151,7 +162,7 @@ export function PairingView({
               </label>
 
               <label className="rc-field">
-                <span>设备名称（可选）</span>
+                <span className="rc-field-label">设备备注名称（可选）</span>
                 <input
                   type="text"
                   placeholder="例如：我的 iPhone"
@@ -165,12 +176,13 @@ export function PairingView({
               {error && <div className="rc-alert rc-alert-error">{error}</div>}
 
               <div className="rc-actions">
-                <button type="submit" className="rc-btn-primary" disabled={busy}>
-                  {busy ? '正在建立加密握手…' : '开始配对'}
-                </button>
-                {busy && (
-                  <button type="button" className="rc-btn-secondary" onClick={handleAbort}>
-                    取消
+                {busy ? (
+                  <button type="button" className="rc-btn-secondary rc-btn-full" onClick={handleAbort}>
+                    正在加密握手… 点击取消
+                  </button>
+                ) : (
+                  <button type="submit" className="rc-btn-primary rc-btn-full">
+                    建立端到端配对
                   </button>
                 )}
               </div>

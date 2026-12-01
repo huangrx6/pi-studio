@@ -11,7 +11,7 @@ type PendingConfirm = Extract<RemoteControlPushEvent, { type: 'pairing.confirmat
 export function RemotePairingConfirmModal() {
   const [pending, setPending] = useState<PendingConfirm | null>(null);
   const [secondsLeft, setSecondsLeft] = useState(60);
-  const [busy, setBusy] = useState(false);
+  const [busyAction, setBusyAction] = useState<'allow' | 'deny' | null>(null);
   const [error, setError] = useState('');
 
   useEffect(() => {
@@ -19,7 +19,7 @@ export function RemotePairingConfirmModal() {
     return window.piApi.onRemoteControlEvent((evt) => {
       if (evt.type === 'pairing.confirmation_required') {
         setError('');
-        setBusy(false);
+        setBusyAction(null);
         setPending(evt);
         setSecondsLeft(Math.max(1, Math.ceil((evt.expiresAt - Date.now()) / 1000)));
       } else if (evt.type === 'pairing.ended') {
@@ -42,19 +42,33 @@ export function RemotePairingConfirmModal() {
 
   if (!pending) return null;
 
+  const busy = busyAction !== null;
+
   async function decide(decision: 'allow' | 'deny') {
     if (!pending || busy) return;
-    setBusy(true);
-    setError('');
+    const targetPairingId = pending.pairingId;
+    if (decision === 'deny') {
+      // Close immediately without layout jump; notify main process in background.
+      setPending(null);
+      setError('');
+      setBusyAction(null);
+      void window.piApi
+        .remoteControlDecidePairing({ pairingId: targetPairingId, decision: 'deny' })
+        .catch(() => {});
+      return;
+    }
+    setBusyAction('allow');
     try {
       await window.piApi.remoteControlDecidePairing({
-        pairingId: pending.pairingId,
-        decision,
+        pairingId: targetPairingId,
+        decision: 'allow',
       });
+      setError('');
       setPending(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : '处理配对确认失败');
-      setBusy(false);
+    } finally {
+      setBusyAction(null);
     }
   }
 
@@ -118,7 +132,7 @@ export function RemotePairingConfirmModal() {
             disabled={busy}
             onClick={() => void decide('allow')}
           >
-            {busy ? '正在激活加密路由…' : '允许配对'}
+            {busyAction === 'allow' ? '正在激活加密路由…' : '允许配对'}
           </button>
         </div>
       </div>

@@ -1,5 +1,7 @@
 export type RemoteScope = 'read' | 'write' | 'control' | 'approve';
 
+export type ThemePreference = 'system' | 'light' | 'dark';
+
 export interface StoredDeviceKeypair {
   publicKeyB64: string;
   privateKeyB64: string;
@@ -26,7 +28,8 @@ export interface HostStatusSnapshot {
   onlineDeviceCount: number;
   autoKeepAwake: boolean;
   scopes: RemoteScope[];
-  deviceName: string;
+  deviceName?: string;
+  deviceId?: string;
 }
 
 export interface WorkspaceSummary {
@@ -50,6 +53,8 @@ export interface MessageContentBlock {
   text?: string;
   name?: string;
   thinking?: string;
+  arguments?: unknown;
+  input?: unknown;
   [key: string]: unknown;
 }
 
@@ -61,17 +66,36 @@ export interface ConversationMessage {
   [key: string]: unknown;
 }
 
-export interface ConversationSnapshotPayload {
+export interface ConversationSnapshotState {
   id: string;
   title?: string;
   running?: boolean;
-  messages: ConversationMessage[];
+  canContinue?: boolean;
+  continueReason?: string;
+  messages?: ConversationMessage[];
   page?: {
     hasOlder?: boolean;
     hasNewer?: boolean;
     oldestCursor?: string;
   };
-  snapshot?: Record<string, unknown>;
+  longTask?: Record<string, unknown> | null;
+}
+
+export interface ConversationSnapshotPayload {
+  epochId?: string | null;
+  rev?: number;
+  state?: ConversationSnapshotState;
+  // Backward-compatible flat fields
+  id?: string;
+  title?: string;
+  running?: boolean;
+  canContinue?: boolean;
+  messages?: ConversationMessage[];
+  page?: {
+    hasOlder?: boolean;
+    hasNewer?: boolean;
+    oldestCursor?: string;
+  };
 }
 
 export type ConnectionPhase =
@@ -95,7 +119,7 @@ export interface PairingProgress {
 export interface RemoteConversationEvent {
   t: 'evt';
   stream?: string;
-  convId: string;
+  convId?: string;
   epochId: string;
   rev: number;
   type: string;
@@ -121,4 +145,30 @@ export interface RemoteApprovalItem {
   category: string;
   remoteApprovable: boolean;
   desktopOnlyReason: string;
+}
+
+export interface RemoteTodoItem {
+  id?: string;
+  title?: string;
+  content?: string;
+  text?: string;
+  status?: string;
+  completed?: boolean;
+}
+
+export interface RemoteTurnDiffFile {
+  path?: string;
+  filePath?: string;
+  status?: string;
+  additions?: number;
+  deletions?: number;
+}
+
+export interface RemoteTurnDiff {
+  id?: string;
+  turnId?: string;
+  summary?: string;
+  files?: RemoteTurnDiffFile[];
+  additions?: number;
+  deletions?: number;
 }

@@ -29,3 +29,8 @@ Thumbs.db
 
 # Local macOS release-signing material — never commit
 .release-signing/
+
+# Expo / React Native local caches and prebuild outputs
+remote/app/.expo/
+remote/app/ios/
+remote/app/android/

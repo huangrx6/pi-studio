@@ -33,9 +33,10 @@ pi-studio/
 │   ├── scripts/            # 网站 JavaScript
 │   └── assets/             # 官网插图与精选产品截图
 ├── remote/
-│   ├── protocol/           # @pi-studio/remote-protocol（Noise 握手、帧分片、配对码，桌面与 PWA 共享）
+│   ├── protocol/           # @pi-studio/remote-protocol（Noise 握手、帧分片、配对码，桌面与移动端共享）
 │   ├── relay/              # pi-relay（Go 单二进制盲转发 WSS 中继与部署模板）
-│   └── web/                # 独立部署的移动端 / 异地浏览器 PWA 客户端
+│   ├── app/                # React Native + Expo SDK 58 原生 iOS/Android 远程控制 App
+│   └── web/                # 独立部署的移动端 / 异地浏览器 PWA 备选客户端
 ├── docs/                   # Markdown：架构、指南、扩展、维护、发布
 ├── assets/                 # 桌面应用图标与内置资源
 ├── extensions/             # 随应用发布的官方扩展

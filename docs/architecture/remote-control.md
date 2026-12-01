@@ -14,12 +14,12 @@
 | 中继形态 | 自研极简 WSS 中继 `pi-relay`（Go 单二进制），不用 EMQX | 中继只做路由和字节盲转发，不需要 MQTT 的主题、ACL、持久会话。去掉 Broker、Auth Gateway、凭据同步后，攻击面与故障面都收敛。 |
 | 信任模型 | 中继**不可信于机密性与完整性**，只提供可用性；身份与完整性由端到端 Noise 握手决定 | 中继被攻破最多断连、延迟、丢包、看连接元数据，无法读明文，无法冒充任何一端。 |
 | 端到端协议 | **Noise**：配对用 `Noise_XXpsk0_25519_ChaChaPoly_SHA256`，重连用 `Noise_IK_25519_ChaChaPoly_SHA256` | 成熟、分析充分。`IK` 正好匹配「主机公钥已 pin、设备公钥加密传输、前向保密」。`XXpsk0` 让配对由一次性秘密认证，防中继中间人。 |
-| 密码原语 | `@noble/curves`、`@noble/ciphers`、`@noble/hashes`（纯 JS、已审计、版本锁定），共享包 `remote/protocol/`（CJS + ESM 双导出） | 不依赖各浏览器 WebCrypto 对 X25519/Ed25519 的支持差异。Node 与 PWA 共用实现和测试向量。 |
-| 配对机制 | 128 位一次性秘密 `S`，经二维码（URL fragment）或 27 字符手动码交付，5 分钟有效，**桌面端必须人工确认，无自动确认** | 消除短码爆破与 `offerId` 抢占。fragment 不发送给静态站点服务端。 |
+| 密码原语 | `@noble/curves`、`@noble/ciphers`、`@noble/hashes`（纯 JS、已审计、版本锁定），共享包 `remote/protocol/`（CJS + ESM 双导出，纯 JS RFC 4648 base64url） | 不依赖各浏览器 / Hermes 运行时差异。Node、React Native 与 PWA 共用实现和测试向量。 |
+| 配对机制 | 128 位一次性秘密 `S`，经二维码（URL fragment）或 27 字符手动码交付，5 分钟有效，**桌面端必须人工确认，无自动确认**；同物理设备重配对自动撤销旧路由并绑定新路由 | 消除短码爆破与 `offerId` 抢占。fragment 不发送给静态站点服务端。 |
 | 鉴权分层 | 路由层：每条路由两个 bearer 令牌（中继只存 SHA-256 哈希）；端到端层：Noise 静态密钥 | 路由令牌泄露最多占坑或拒绝服务，无法通过 Noise 冒充对端。 |
-| 传输策略 | V1：WSS 中继。P4：用户自带 `wss` 域名的直连端点（如 Tailscale HTTPS 证书）。局域网明文 `ws://` 只在原生 App 做 | PWA 运行在 HTTPS 页面里，浏览器会拦截混合内容 `ws://`。 |
+| 传输策略 | V1：WSS 中继（`conversation.snapshot` 内置载荷裁剪与 360 KB 字节预算，省略超大内联 base64 图片防触发中继 1 MiB 突发限流）。P4：用户自带 `wss` 域名的直连端点（如 Tailscale HTTPS 证书） | PWA 运行在 HTTPS 页面里，浏览器会拦截混合内容 `ws://`；载荷裁剪保证含大图会话稳定直出不断连。 |
 | 权限与审批 | 按设备授予独立 scope；`approve` 默认关闭；高危类别永远只在桌面端审批；远程不能提权、不能读密钥 | 手机丢失是最高概率风险，审批是最大风险面。 |
-| 客户端 | V1 为独立域名的 PWA；不承诺锁屏后台推送；V5 单独评估 Web Push best-effort | iOS 与大陆 Android 的 Web 后台推送均不可靠，不做虚假承诺。 |
+| 客户端 | 已落地 React Native + Expo SDK 58 原生 iOS/Android App（`remote/app/`，Keychain/Keystore 硬件保管、6 套插画主题包、轮次聚合流式对话与 Turn Diff/Todo 工作区）与独立域名 PWA（`remote/web/`）双形态；不承诺锁屏后台推送 | 兼顾原生 App 流畅交互与免安装 PWA 备选；离线推送由 IM 桥接与后续正式签名推送补齐。 |
 | 数据归属 | Pi Durable 仍是执行事实的唯一来源；桌面端 SQLite + `safeStorage` 存元数据与私钥；中继只存路由与配对哈希，**零业务内容** | 中继数据库丢失后，主机在线即可从本地路由表重建，不丢任何会话内容。 |
 
 ---

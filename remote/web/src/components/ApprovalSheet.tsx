@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { ShieldAlert, ShieldCheck, X } from 'lucide-react';
 import type { RemoteApprovalItem } from '../types.ts';
 
 interface ApprovalSheetProps {
@@ -42,12 +43,13 @@ export function ApprovalSheet({ items, onRespond, onClose }: ApprovalSheetProps)
   }
 
   return (
-    <div className="rc-drawer-backdrop" onClick={onClose}>
-      <div className="rc-drawer" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="权限审批">
-        <div className="rc-drawer-header">
+    <div className="rc-sheet-backdrop" onClick={onClose}>
+      <div className="rc-sheet" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="权限审批">
+        <div className="rc-sheet-handle" />
+        <div className="rc-sheet-header">
           <h2>待审批请求（{items.length}）</h2>
-          <button type="button" className="rc-btn-ghost" onClick={onClose}>
-            收起
+          <button type="button" className="rc-icon-btn" onClick={onClose} aria-label="收起">
+            <X size={18} />
           </button>
         </div>
 
@@ -57,9 +59,10 @@ export function ApprovalSheet({ items, onRespond, onClose }: ApprovalSheetProps)
           {items.map((item) => (
             <article key={item.requestId} className="rc-approval-card">
               <div className="rc-approval-head">
-                <strong>{item.title}</strong>
+                <strong className="rc-approval-title">{item.title}</strong>
                 <span className={`rc-cat-badge ${item.remoteApprovable ? 'rc-cat-ok' : 'rc-cat-high'}`}>
-                  {CATEGORY_LABEL[item.category] || item.category}
+                  {item.remoteApprovable ? <ShieldCheck size={12} /> : <ShieldAlert size={12} />}
+                  <span>{CATEGORY_LABEL[item.category] || item.category}</span>
                 </span>
               </div>
               {item.explanation && <p className="rc-muted rc-approval-exp">{item.explanation}</p>}
@@ -86,7 +89,7 @@ export function ApprovalSheet({ items, onRespond, onClose }: ApprovalSheetProps)
                 </div>
               ) : (
                 <div className="rc-desktop-only-note">
-                  {item.desktopOnlyReason || '需在桌面端确认'}
+                  {item.desktopOnlyReason || '高危操作仅允许在桌面端确认'}
                 </div>
               )}
             </article>

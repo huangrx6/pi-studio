@@ -238,8 +238,18 @@ function createPairingManager({
   }
 
   async function decidePairing(pairingId, decision, reason = 'user_denied') {
-    if (!active || active.pairingId !== pairingId || !active.pendingRequest || active.deciding) {
+    if (!active || active.pairingId !== pairingId || !active.pendingRequest) {
+      if (decision !== 'allow') {
+        return { accepted: false };
+      }
       throw new Error('没有待确认的配对请求');
+    }
+    if (active.deciding) {
+      if (decision !== 'allow') {
+        cleanupActive(reason);
+        return { accepted: false };
+      }
+      throw new Error('正在处理该配对请求');
     }
     const state = active;
     state.deciding = true;
@@ -252,7 +262,13 @@ function createPairingManager({
       clearTimeout(state.confirmTimer);
       state.confirmTimer = null;
     }
-    const control = await getControlClient();
+    let control;
+    try {
+      control = await getControlClient();
+    } catch (err) {
+      state.deciding = false;
+      throw err;
+    }
 
     if (decision !== 'allow') {
       try {
@@ -271,20 +287,26 @@ function createPairingManager({
 
     // 1. Persist hostTok into safeStorage & write device (`pending_first_connect`) + route (`accepted_pending_activation`)
     const hostTokRef = `remote_control.host_tok:${state.routeId}`;
-    await store.writeSecret(hostTokRef, base64UrlEncode(state.hostTok));
-    const device = store.createDeviceAndRoute({
-      deviceId: req.deviceId,
-      name: req.name,
-      platform: req.platform,
-      devStaticPub: req.devStaticPub,
-      routeId: state.routeId,
-      scopes: state.grantedScopes,
-      devTokHash: state.devTokHash,
-      hostTokHash: state.hostTokHash,
-      hostTokRef,
-      deviceStatus: 'pending_first_connect',
-      routeState: 'accepted_pending_activation',
-    });
+    let device;
+    try {
+      await store.writeSecret(hostTokRef, base64UrlEncode(state.hostTok));
+      device = store.createDeviceAndRoute({
+        deviceId: req.deviceId,
+        name: req.name,
+        platform: req.platform,
+        devStaticPub: req.devStaticPub,
+        routeId: state.routeId,
+        scopes: state.grantedScopes,
+        devTokHash: state.devTokHash,
+        hostTokHash: state.hostTokHash,
+        hostTokRef,
+        deviceStatus: 'pending_first_connect',
+        routeState: 'accepted_pending_activation',
+      });
+    } catch (err) {
+      state.deciding = false;
+      throw err;
+    }
 
     // 2. Reply pair.accepted over encrypted XXpsk0 channel
     try {

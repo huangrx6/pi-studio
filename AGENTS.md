@@ -22,7 +22,7 @@
 - `web/src/styles/`：全局样式入口、主题、配色与设计变量。
 - `web/menubar/`：不经过 Vite 打包的菜单栏前端；HTML 放在根层，脚本与样式分别放入 `scripts/`、`styles/`。
 - `website/`：产品官网与在线手册。HTML 页面保留在根层以维持公开 URL，CSS、浏览器脚本、图片分别放入 `styles/`、`scripts/`、`assets/`。
-- `remote/`：远程控制独立子系统，包含桌面与 PWA 共享的加密协议包（`remote/protocol/`）、Go 单二进制盲转发中继（`remote/relay/`）以及独立部署的移动端 PWA 客户端（`remote/web/`，构建产物输出到 `dist/remote-web/`）。
+- `remote/`：远程控制独立子系统，包含桌面与移动端共享的加密协议包（`remote/protocol/`）、Go 单二进制盲转发中继（`remote/relay/`）、React Native + Expo 原生 iOS/Android 移动 App（`remote/app/`）以及独立部署的移动端 PWA 备选客户端（`remote/web/`，构建产物输出到 `dist/remote-web/`）。
 - `docs/`：仍需维护的 Markdown 文档，按架构、开发指南、扩展、维护和发布分类；入口是 `docs/README.md`。
 - `sdk/cli/`：供扩展与技能作者使用的命令行入口。
 - `sdk/extensions/schemas/`、`sdk/extensions/types/`：扩展协议 JSON Schema 与公共 TypeScript 声明。

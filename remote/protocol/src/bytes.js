@@ -78,26 +78,76 @@ export function hexToBytes(hex) {
   return out;
 }
 
+const BASE64URL_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+const BASE64URL_LOOKUP = new Int16Array(128).fill(-1);
+for (let i = 0; i < BASE64URL_ALPHABET.length; i += 1) {
+  BASE64URL_LOOKUP[BASE64URL_ALPHABET.charCodeAt(i)] = i;
+}
+
 export function base64UrlEncode(bytes) {
-  let binary = '';
-  const chunkSize = 0x8000;
-  for (let i = 0; i < bytes.length; i += chunkSize) {
-    const chunk = bytes.subarray(i, i + chunkSize);
-    binary += String.fromCharCode(...chunk);
+  if (!(bytes instanceof Uint8Array)) {
+    throw new Error('base64UrlEncode expects Uint8Array');
   }
-  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  let out = '';
+  const len = bytes.length;
+  let i = 0;
+  for (; i + 2 < len; i += 3) {
+    const n = (bytes[i] << 16) | (bytes[i + 1] << 8) | bytes[i + 2];
+    out +=
+      BASE64URL_ALPHABET[(n >>> 18) & 63] +
+      BASE64URL_ALPHABET[(n >>> 12) & 63] +
+      BASE64URL_ALPHABET[(n >>> 6) & 63] +
+      BASE64URL_ALPHABET[n & 63];
+  }
+  const rem = len - i;
+  if (rem === 1) {
+    const n = bytes[i] << 16;
+    out += BASE64URL_ALPHABET[(n >>> 18) & 63] + BASE64URL_ALPHABET[(n >>> 12) & 63];
+  } else if (rem === 2) {
+    const n = (bytes[i] << 16) | (bytes[i + 1] << 8);
+    out +=
+      BASE64URL_ALPHABET[(n >>> 18) & 63] +
+      BASE64URL_ALPHABET[(n >>> 12) & 63] +
+      BASE64URL_ALPHABET[(n >>> 6) & 63];
+  }
+  return out;
 }
 
 export function base64UrlDecode(input) {
   if (typeof input !== 'string' || !/^[A-Za-z0-9_-]*$/.test(input)) {
     throw new Error('Invalid base64url string');
   }
-  const padded = input + '='.repeat((4 - (input.length % 4)) % 4);
-  const b64 = padded.replace(/-/g, '+').replace(/_/g, '/');
-  const binary = atob(b64);
-  const out = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i += 1) {
-    out[i] = binary.charCodeAt(i);
+  const len = input.length;
+  const rem = len % 4;
+  if (rem === 1) {
+    throw new Error('Invalid base64url string length');
+  }
+  const outLen = Math.floor(len / 4) * 3 + (rem === 2 ? 1 : rem === 3 ? 2 : 0);
+  const out = new Uint8Array(outLen);
+  let outIdx = 0;
+  let i = 0;
+  for (; i + 3 < len; i += 4) {
+    const a = BASE64URL_LOOKUP[input.charCodeAt(i)];
+    const b = BASE64URL_LOOKUP[input.charCodeAt(i + 1)];
+    const c = BASE64URL_LOOKUP[input.charCodeAt(i + 2)];
+    const d = BASE64URL_LOOKUP[input.charCodeAt(i + 3)];
+    const n = (a << 18) | (b << 12) | (c << 6) | d;
+    out[outIdx++] = (n >>> 16) & 255;
+    out[outIdx++] = (n >>> 8) & 255;
+    out[outIdx++] = n & 255;
+  }
+  if (rem === 2) {
+    const a = BASE64URL_LOOKUP[input.charCodeAt(i)];
+    const b = BASE64URL_LOOKUP[input.charCodeAt(i + 1)];
+    const n = (a << 18) | (b << 12);
+    out[outIdx++] = (n >>> 16) & 255;
+  } else if (rem === 3) {
+    const a = BASE64URL_LOOKUP[input.charCodeAt(i)];
+    const b = BASE64URL_LOOKUP[input.charCodeAt(i + 1)];
+    const c = BASE64URL_LOOKUP[input.charCodeAt(i + 2)];
+    const n = (a << 18) | (b << 12) | (c << 6);
+    out[outIdx++] = (n >>> 16) & 255;
+    out[outIdx++] = (n >>> 8) & 255;
   }
   return out;
 }

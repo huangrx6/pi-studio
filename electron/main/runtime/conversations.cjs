@@ -2361,12 +2361,17 @@ async function applyView(view, entry, conversation, emit) {
   }
 }
 
-async function ensureWatch(id, emit) {
+async function ensureWatch(id, emit, owner = '__default__') {
   const row = await getConversationRow(id);
   if (!row) throw new Error('会话不存在');
   const key = conversationKey(row);
   const existing = watches.get(key);
-  if (existing) return existing;
+  if (existing) {
+    if (typeof emit === 'function') {
+      existing.listeners.set(owner, emit);
+    }
+    return existing;
+  }
   const conversation = await getConversationHandle(row.id);
   if (!conversation) throw new Error('会话不存在');
   const runtime = await getDurableRuntime();
@@ -2380,8 +2385,24 @@ async function ensureWatch(id, emit) {
   const active = watches.get(key);
   if (active) {
     await watch.stop().catch(() => {});
+    if (typeof emit === 'function') {
+      active.listeners.set(owner, emit);
+    }
     return active;
   }
+  const listeners = new Map();
+  if (typeof emit === 'function') {
+    listeners.set(owner, emit);
+  }
+  const broadcast = async (event) => {
+    for (const fn of [...listeners.values()]) {
+      try {
+        await fn(event);
+      } catch (error) {
+        console.warn('[pi-studio] conversation subscriber emit failed', error);
+      }
+    }
+  };
   const snapshot = durableView.liveFromView(watch.value);
   const entry = {
     id: key,
@@ -2393,7 +2414,8 @@ async function ensureWatch(id, emit) {
     running: Boolean(snapshot.run),
     entryIds: durableView.seedEntryIds(watch.value.entries),
     revision: 0,
-    emit,
+    listeners,
+    emit: broadcast,
     diffKey: undefined,
     closeWhenIdle: false,
     runStartedAt: snapshot.run ? Date.now() : undefined,
@@ -2413,7 +2435,7 @@ async function ensureWatch(id, emit) {
   } else {
     await refreshRuntimeState();
   }
-  await emit({
+  await broadcast({
     type: 'snapshot',
     conversationId: key,
     revision: entry.revision,
@@ -2434,7 +2456,7 @@ async function ensureWatch(id, emit) {
     // Durable 的失败会直接结束 watch，因此只有 value 调用会到达这里。
     if (call.kind !== 'value') return;
     entry.revision += 1;
-    await applyView(call.value, entry, row, emit);
+    await applyView(call.value, entry, row, broadcast);
     if (!entry.running && entry.closeWhenIdle && !subscribers.get(key)?.size) {
       await disposeWatch(key);
     }
@@ -2447,7 +2469,7 @@ async function ensureWatch(id, emit) {
       if (entry.diffKey) discardTurn(entry.diffKey);
       entry.metricsRuntime?.recordConversationEvent({ type: 'stream.closed', conversationId: String(conversation.id) });
       entry.revision += 1;
-      void emit({
+      void broadcast({
         type: 'stream.closed',
         conversationId: key,
         revision: entry.revision,
@@ -2465,7 +2487,10 @@ async function subscribeConversation(id, owner, emit, onTitleUpdated) {
   if (!row) throw new Error('会话不存在');
   const key = conversationKey(row);
   await refreshRuntimeState();
-  const entry = await ensureWatch(key, emit);
+  const entry = await ensureWatch(key, emit, owner);
+  if (typeof emit === 'function') {
+    entry.listeners.set(owner, emit);
+  }
   const owners = subscribers.get(key) || new Set();
   owners.add(owner);
   subscribers.set(key, owners);
@@ -2496,11 +2521,12 @@ async function subscribeConversation(id, owner, emit, onTitleUpdated) {
 async function stopConversationWatch(id, owner) {
   const row = await getConversationRow(id);
   const key = conversationKey(row);
+  const entry = watches.get(key);
+  entry?.listeners?.delete(owner);
   const owners = subscribers.get(key);
   owners?.delete(owner);
   if (owners?.size) return;
   subscribers.delete(key);
-  const entry = watches.get(key);
   if (!entry) return;
   if (entry.running) {
     entry.closeWhenIdle = true;
