@@ -35,7 +35,8 @@ try {
   await app.evaluate(({ dialog }, directory) => {
     dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [directory] });
   }, profile);
-  await page.getByRole('button', { name: '打开工作区', exact: true }).click();
+  await page.getByRole('button', { name: '添加项目', exact: true }).click();
+  await page.locator('.project-launcher-primary-strip').click();
   page = await openToolPanel(app, page);
   page.on('pageerror', error => errors.push(error.message));
   await page.getByRole('button', {name:'新终端', exact:true}).click();
