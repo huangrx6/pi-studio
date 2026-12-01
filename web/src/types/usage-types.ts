@@ -241,6 +241,7 @@ export type RequestEventsQuery = {
   retriesOnly?: boolean;
   hasTraceOnly?: boolean;
   cursor?: string | null;
+  offset?: number;
   limit?: number;
 };
 

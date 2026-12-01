@@ -258,6 +258,14 @@ function PermissionPolicyWorkspace({
       showToast(err, 'error');
       return;
     }
+    const accepted = await actionConfirmation.confirm({
+      title: `确认保存${SCOPE_LABELS[overrideScope]}权限覆盖？`,
+      description: '保存后将从下一次工具调用开始生效。',
+      cancelLabel: '返回修改',
+      confirmLabel: '确认保存',
+      kind: 'save',
+    });
+    if (!accepted) return;
     setOverrideOp('save');
     try {
       const next = await permissionWrites.run(

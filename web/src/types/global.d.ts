@@ -99,6 +99,26 @@ import type {
   ConversationExtensionUiPreferences,
 } from './extension-types';
 import type {
+  RemoteHost,
+  RemoteHostInput,
+  RemoteHostProbeResponse,
+  RemotePlacementActionResult,
+  RemotePlacementAdjudicationDecision,
+  RemotePlacementLaunchInput,
+  RemotePlacementLogsResult,
+  RemotePlacementSummary,
+  RemoteTunnel,
+  RemoteTunnelInput,
+  RemoteTunnelStartResult,
+  RemoteWorkspace,
+  RemoteWorkspaceInput,
+  RemoteWorkspaceListDirResult,
+  RemoteWorkspaceReadFileResult,
+  RemoteWorkspaceWriteFileResult,
+  SshConfigImportCandidate,
+  SshConfigImportPreview,
+} from './remote-hosts';
+import type {
   PermissionConfirmRequest,
   PermissionConfirmResponse,
   PermissionEvaluation,
@@ -826,21 +846,29 @@ declare global {
       planConfirmRisk(id: string, fingerprint?: string): Promise<{ id: string; fingerprint: string; policyVersion: number; status: string }>;
       planOpenArtifact(runId: string, targetPath?: string): Promise<boolean>;
       planPickDirectory(title?: string): Promise<string | undefined>;
+      planChooseIcon?(): Promise<{ url: string; name: string; mime: string; bytes: number } | null>;
+      planRemoveIcon?(url: string): Promise<{ removed: boolean }>;
       planSave(input: import('./plans').PlanInput): Promise<string>;
       planAction(action: import('./plans').PlanAction, id: string): Promise<void>;
       onPlansChanged(listener: () => void): () => void;
       teamCreateBot(name: string): Promise<import('./team').TeamBot>;
       teamCreateRoom(cwd: string, name: string): Promise<import('./team').TeamRoom>;
       teamSetRoomBots(cwd: string, roomId: string, botIds: string[]): Promise<import('./team').TeamRoom>;
-      temporaryHistory(): Promise<import('./chat-types').TemporaryChatSummary[]>;
+      temporaryHistory(options?: { includeArchived?: boolean }): Promise<import('./chat-types').TemporaryChatSummary[]>;
       temporaryRead(id: string): Promise<import('./chat-types').TemporaryChatDetail | null>;
       temporaryModel(payload?: { modelRef?: string; thinkingLevel?: import('./model-types').ThinkingLevel }): Promise<import('./model-types').ModelSelection>;
       temporaryPrompt(payload: { id: string; text: string; images: { data: string; mimeType: string }[]; modelRef: string; thinkingLevel: string }): Promise<{ ok: boolean }>;
+      temporaryRename(id: string, title: string): Promise<import('./chat-types').TemporaryChatSummary>;
+      temporaryArchive(id: string, archived: boolean): Promise<import('./chat-types').TemporaryChatSummary>;
+      temporaryDelete(id: string): Promise<{ ok: boolean; deleted: boolean }>;
       temporaryStop(id: string): Promise<void>;
       temporaryClose(id: string): Promise<void>;
       onTemporary(listener: (event:
         | { id: string; type: 'message' | 'done'; message?: ChatMessage }
         | { id: string; type: 'error'; message: string }
+        | { id: string; type: 'title'; title: string }
+        | { id: string; type: 'archived'; archived: boolean }
+        | { id: string; type: 'deleted' }
       ) => void): () => void;
       undoTurnDiff(payload: { sessionId: string; at: number }): Promise<void>;
       turnDiffFile(payload: { sessionId: string; at: number; path: string; full?: boolean; ignoreWhitespace?: boolean }): Promise<import('./chat-types').TurnDiffFile>;
@@ -849,7 +877,7 @@ declare global {
       /** 打开聊天里出现的任意文件引用：`~`、相对路径与工作区外绝对路径都由主进程解析。 */
       filePreviewAbsolute(payload: { path: string; cwd?: string; sessionId?: string }): Promise<FilePreviewResult>;
       /** 只读打开 Studio 自己管理的附件文件；主进程会拒绝附件目录之外的路径。 */
-      attachmentFile(payload: { path: string }): Promise<{ path: string; size: number; binary: boolean; text: string }>;
+      attachmentFile(payload: { path: string }): Promise<FilePreviewResult>;
       /** 查询系统里可用来打开该文件的应用。 */
       fileActions(payload: { cwd?: string; path: string; source?: 'workspace' | 'attachment' | 'diff' | 'external'; sessionId?: string }): Promise<{ apps: Array<{ name: string; path: string; icon?: string }> }>;
       /** 用指定应用（或系统默认应用）打开文件。 */
@@ -1123,6 +1151,8 @@ declare global {
         shellArgs?: string | string[];
         /** 可选附加环境变量。 */
         env?: Record<string, string>;
+        /** 若传入已配置的远程主机 ID，则通过内置 ssh2 引擎打开远程交互式 SSH 终端。 */
+        remoteHostId?: string;
       }): Promise<TerminalSessionSnapshot>;
       /** 单向写入 PTY，不阻塞按键路径。 */
       terminalWrite(id: string, data: string): void;
@@ -1569,6 +1599,78 @@ declare global {
       logsExport?(): Promise<LogExportResult>;
       /** 订阅主进程日志实时推送与状态摘要。 */
       onLogsEvent?(listener: (event: LogPushEvent) => void): () => void;
+
+      // ---- 远程主机管理（Phase 1：CRUD、TOFU 指纹确认、登录 Shell 探测、SSH Config 导入） ----
+      remoteHostsList(): Promise<{ hosts: RemoteHost[]; platform: string }>;
+      remoteHostSave(input: RemoteHostInput): Promise<RemoteHost>;
+      remoteHostDelete(id: string): Promise<{ ok: boolean }>;
+      remoteHostTrustFingerprint(payload: {
+        id: string;
+        algorithm?: string;
+        fingerprint?: string;
+        reset?: boolean;
+      }): Promise<RemoteHost>;
+      remoteHostProbe(payload: { id: string }): Promise<RemoteHostProbeResponse>;
+      remoteHostPickPrivateKey(): Promise<{ canceled: boolean; path?: string }>;
+      remoteHostChooseCover?(): Promise<{ url: string; name: string; mime: string; bytes: number } | null>;
+      remoteHostRemoveCover?(url: string): Promise<{ removed: boolean }>;
+      remoteHostsPreviewSshConfig(): Promise<SshConfigImportPreview>;
+      remoteHostsImportSshConfig(payload: {
+        candidates: SshConfigImportCandidate[];
+      }): Promise<{ imported: RemoteHost[]; skipped: number }>;
+      remoteTunnelsList(hostId?: string): Promise<RemoteTunnel[]>;
+      remoteTunnelSave(input: RemoteTunnelInput): Promise<RemoteTunnel>;
+      remoteTunnelDelete(id: string): Promise<{ ok: boolean }>;
+      remoteTunnelStart(id: string): Promise<RemoteTunnelStartResult>;
+      remoteTunnelStop(id: string): Promise<RemoteTunnel>;
+      remoteWorkspacesList(hostId?: string): Promise<RemoteWorkspace[]>;
+      remoteWorkspaceSave(input: RemoteWorkspaceInput): Promise<RemoteWorkspace>;
+      remoteWorkspaceDelete(id: string): Promise<{ ok: boolean }>;
+      remoteWorkspaceListDir(payload: { workspaceId: string; path?: string }): Promise<RemoteWorkspaceListDirResult>;
+      remoteWorkspaceReadFile(payload: { workspaceId: string; path: string }): Promise<RemoteWorkspaceReadFileResult>;
+      remoteWorkspaceWriteFile(payload: {
+        workspaceId: string;
+        path: string;
+        content: string;
+        expectedSha256?: string;
+        createIfMissing?: boolean;
+      }): Promise<RemoteWorkspaceWriteFileResult>;
+      remotePlacementsList(hostId?: string): Promise<RemotePlacementSummary[]>;
+      remotePlacementLaunch(input: RemotePlacementLaunchInput): Promise<RemotePlacementActionResult>;
+      remotePlacementReconcile(requestKey: string): Promise<RemotePlacementActionResult>;
+      remotePlacementStop(requestKey: string): Promise<RemotePlacementActionResult>;
+      remotePlacementAdjudicate(payload: {
+        requestKey: string;
+        decision: RemotePlacementAdjudicationDecision;
+        note?: string;
+      }): Promise<RemotePlacementActionResult>;
+      remotePlacementSendInbox(payload: {
+        requestKey: string;
+        kind?: string;
+        body: string;
+      }): Promise<{ ok: boolean; seq?: number; delivered?: boolean; message?: string; challenge?: import('./remote-hosts').RemoteHostFingerprintChallenge }>;
+      remotePlacementLogs(requestKey: string): Promise<RemotePlacementLogsResult>;
+      remotePlacementGc(requestKey: string): Promise<RemotePlacementActionResult>;
+      remoteControlState(): Promise<import('./remote-control').RemoteControlState>;
+      remoteControlSetConfig(patch: Partial<import('./remote-control').RemoteControlConfig>): Promise<import('./remote-control').RemoteControlState>;
+      remoteControlTestRelay(origin: string): Promise<import('./remote-control').RemoteControlRelayTestResult>;
+      remoteControlStartPairing(opts?: { scopes?: import('./remote-control').RemoteControlScope[] }): Promise<import('./remote-control').RemoteControlPairingStartResult>;
+      remoteControlCancelPairing(pairingId?: string): Promise<boolean>;
+      remoteControlDecidePairing(payload: { pairingId: string; decision: 'allow' | 'deny' }): Promise<import('./remote-control').RemoteControlPairingDecisionResult>;
+      remoteControlListDevices(): Promise<import('./remote-control').RemoteControlDevice[]>;
+      remoteControlUpdateDevice(payload: {
+        id: string;
+        patch: {
+          name?: string;
+          scopes?: import('./remote-control').RemoteControlScope[];
+          allowWorkspaceEditApprove?: boolean;
+        };
+      }): Promise<import('./remote-control').RemoteControlDevice | null>;
+      remoteControlRevokeDevice(id: string): Promise<import('./remote-control').RemoteControlDevice | null>;
+      remoteControlRevokeAll(): Promise<{ revokedCount: number }>;
+      remoteControlListAudit(opts?: { limit?: number; offset?: number }): Promise<import('./remote-control').RemoteControlAuditEntry[]>;
+      remoteControlResetHostIdentity(): Promise<{ hostId: string; hostFingerprint: string }>;
+      onRemoteControlEvent(listener: (event: import('./remote-control').RemoteControlPushEvent) => void): () => void;
     };
   }
 }

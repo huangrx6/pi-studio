@@ -1,6 +1,6 @@
 import {
-  Activity, ArchiveRestore, BarChart3, Bot, Code2, Cpu, HardDrive, Info, Keyboard, KeyRound,
-  Globe, Package, Monitor, Settings, ShieldCheck, Wrench, AppWindow, Plug, FileCode2, Layers3,
+  Activity, ArchiveRestore, ArrowLeftRight, BarChart3, Bot, Code2, Cpu, HardDrive, Info, Keyboard, KeyRound,
+  Globe, Package, Palette, Monitor, Server, Settings, ShieldCheck, Wrench, AppWindow, Plug, FileCode2, Layers3,
   CalendarDays, Columns3, FolderOpen, LayoutGrid, MessageCircleDashed, MessagesSquare,
   MonitorSmartphone, QrCode, Smartphone, SquareTerminal, UsersRound, Network,
 } from 'lucide-react';
@@ -11,20 +11,28 @@ export const sidebarSections = {
   temporary: { label: '临时对话', icon: MessageCircleDashed },
   plugins: { label: '插件', icon: LayoutGrid },
   plans: { label: '计划', icon: CalendarDays },
+  hosts: { label: '主机', icon: Server },
   team: { label: '团队', icon: UsersRound },
   mobile: { label: '手机端', icon: Smartphone },
 };
 
+export const hostsMenu = [
+  { id: 'list', label: '主机列表', icon: Server },
+  { id: 'workspaces', label: '远程文件', icon: FolderOpen },
+  { id: 'tunnels', label: '端口映射', icon: ArrowLeftRight },
+  { id: 'placements', label: '后台任务', icon: Cpu },
+] as const;
+
 export const pluginMenu = [
   { id: 'plugins', label: '插件目录', icon: Package },
-  { id: 'mcp', label: 'MCP 服务器', icon: Plug },
+  { id: 'mcp', label: '外部工具 (MCP)', icon: Plug },
   { id: 'skills', label: '技能', icon: FileCode2 },
   { id: 'extensions', label: '扩展', icon: Layers3 },
 ] as const;
 
 export const teamMenu = [
   { id: 'workspace', label: '工作区', icon: FolderOpen },
-  { id: 'members', label: 'Bot 成员', icon: Bot },
+  { id: 'members', label: 'AI 成员', icon: Bot },
   { id: 'board', label: '协作看板', icon: Columns3 },
 ] as const;
 
@@ -35,6 +43,7 @@ export const mobileMenu = [
 
 export type SidebarSection = keyof typeof sidebarSections;
 export type PluginWorkspaceSection = typeof pluginMenu[number]['id'];
+export type HostsView = typeof hostsMenu[number]['id'];
 export type TeamView = typeof teamMenu[number]['id'];
 export type MobileView = typeof mobileMenu[number]['id'];
 
@@ -48,7 +57,14 @@ export const settingsPages = [
     group: '外观与交互',
     label: '通用',
     icon: Settings,
-    keywords: ['外观', '主题', '字体', '字号', '背景', '壁纸', '圆角', '强调色', '颜色', '深色', '浅色', '菜单栏', '托盘', '透明度', '柔化', '遮罩', '会话命名', '自动命名', '标题', '步骤', '代码视图'],
+    keywords: ['对话', '步骤', '收起', '代码视图', '会话命名', '自动命名', '标题', '菜单栏', '托盘', '桌面驻留'],
+  },
+  {
+    id: 'appearance',
+    group: '外观与交互',
+    label: '外观',
+    icon: Palette,
+    keywords: ['外观', '主题', '深色', '浅色', '强调色', '颜色', '圆角', '字体', '字号', '排版', '对话字号', '背景', '壁纸', '欢迎页', '氛围', '透明度', '柔化', '遮罩', '动效', '流光', '光效', '思考滑块'],
   },
   {
     id: 'shortcuts',
@@ -75,9 +91,9 @@ export const settingsPages = [
   {
     id: 'request-events',
     group: '模型与用量',
-    label: '请求事件',
+    label: '调用记录',
     icon: Activity,
-    keywords: ['请求', '事件', '日志', '延迟', 'TTFT', 'TPS', '速度', '缓存', '命中率', '费用', 'Trace', '快照', '排障', '明细'],
+    keywords: ['请求', '事件', '请求事件', '调用', '日志', '延迟', 'TTFT', 'TPS', '速度', '缓存', '命中率', '费用', 'Trace', '快照', '排障', '明细'],
   },
   // 3. 智能体与安全
   {
@@ -111,16 +127,16 @@ export const settingsPages = [
   {
     id: 'harness',
     group: '智能体与安全',
-    label: 'Harness 配置',
+    label: '提示词与运行',
     icon: Code2,
-    keywords: ['提示词', '指令', 'prompt', 'AGENTS', '上下文', '重试', '超时', '压缩', '临时对话'],
+    keywords: ['Harness', 'Harness 配置', '提示词', '指令', 'prompt', 'AGENTS', '上下文', '重试', '超时', '压缩', '临时对话'],
   },
   {
     id: 'secrets',
     group: '智能体与安全',
-    label: '凭据保险箱',
+    label: '密钥管理',
     icon: KeyRound,
-    keywords: ['测试凭据', '密钥', '令牌', '占位符', 'secret', 'token', '凭据引用', '加密'],
+    keywords: ['凭据保险箱', '测试凭据', '密码', '密钥', '令牌', '占位符', 'secret', 'token', '凭据引用', '加密'],
   },
   // 4. 工作台能力
   {

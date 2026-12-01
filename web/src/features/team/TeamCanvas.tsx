@@ -80,7 +80,7 @@ export function TeamCanvas({ tabs, route, onNavigate, workspaces, loadingProject
                 <ChevronRight aria-hidden="true" />
               </button>)}
             </nav>}
-            {loadingProjects && !workspaces.length && <LoadingState>正在读取项目…</LoadingState>}
+            {loadingProjects && !workspaces.length && <LoadingState variant="section">正在读取项目…</LoadingState>}
             {(projectsError || browseError) ? <div className="team-notice" role="alert">
               <span>{browseError || '项目列表加载失败'}</span>
               <button className="secondary-button" disabled={browsing} onClick={() => void browseProjects(false)}>重新加载</button>

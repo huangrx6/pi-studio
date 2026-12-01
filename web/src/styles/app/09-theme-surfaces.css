@@ -10,7 +10,8 @@
 头像仍用 50%，不占用这四个层级。改动圆角令牌会影响所有组件。 */
 
 .detail-dialog { border-radius: var(--radius-panel); }
-.settings-dialog, .model-popover, .composer { border-radius: var(--radius-panel); }
+.settings-dialog, .composer { border-radius: var(--radius-panel); }
+.model-popover { border-radius: var(--radius-popover); }
 
 /* Component theme map. Every color here comes from palette.css. */
 /* 组件主题映射：文件最后统一把所有组件的背景、边框、文字、按钮、语法高亮
@@ -106,7 +107,7 @@ body { background: var(--bg); color: var(--text); }
 /* 行按钮被鼠标点击后仍会持有焦点；只在 hover、键盘可见焦点或操作栏自身
 有焦点/浮层时显示，避免操作栏粘在选中行上并遮住运行状态。 */
 .sidebar-row-shell:hover > .sidebar-row-actions,
-.sidebar-row-shell:has(> :is(.workspace-row, .session-row):focus-visible) > .sidebar-row-actions,
+.sidebar-row-shell:has(> :is(.workspace-row, .session-row):focus-visible:not([data-pointer-dismiss])) > .sidebar-row-actions,
 .sidebar-row-actions:focus-within,
 .sidebar-row-actions.is-open { opacity: 1; visibility: visible; pointer-events: auto; }
 .sidebar-row-actions > button { display: grid; place-items: center; width: var(--icon-button-compact); height: var(--icon-button-compact); padding: 0; color: var(--faint); border-radius: var(--radius-tag); background: var(--transparent); }
@@ -118,18 +119,18 @@ body { background: var(--bg); color: var(--text); }
 .workspace-row-shell:has(> .sidebar-row-actions > button + button) {
   --workspace-actions-inset: calc(2 * var(--icon-button-compact) + var(--space-4));
 }
-.workspace-row-shell:has(> .sidebar-row-actions):is(:hover, :has(> .workspace-row:focus-visible), :has(> .sidebar-row-actions:is(:focus-within, .is-open)), [data-transferring-focus="true"]) {
+.workspace-row-shell:has(> .sidebar-row-actions):is(:hover, :has(> .workspace-row:focus-visible:not([data-pointer-dismiss])), :has(> .sidebar-row-actions:is(:focus-within, .is-open)), [data-transferring-focus="true"]) {
   --workspace-row-end: var(--workspace-actions-inset);
   --workspace-meta-display: none;
 }
 .session-row .session-meta { transition: opacity var(--transition-fast); }
 .sidebar-row-shell:hover .session-title,
-.session-row-shell:has(> .session-row:focus-visible) .session-title,
+.session-row-shell:has(> .session-row:focus-visible:not([data-pointer-dismiss])) .session-title,
 .session-row-shell:has(> .sidebar-row-actions:is(:focus-within, .is-open)) .session-title {
   mask-image: linear-gradient(to right, var(--text) calc(100% - var(--session-actions-fade, 86px)), transparent calc(100% - var(--session-actions-fade, 86px) + 28px));
 }
 .sidebar-row-shell:hover .session-meta,
-.sidebar-row-shell:has(> :is(.workspace-row, .session-row):focus-visible) .session-meta,
+.sidebar-row-shell:has(> :is(.workspace-row, .session-row):focus-visible:not([data-pointer-dismiss])) .session-meta,
 .sidebar-row-shell:has(> .sidebar-row-actions:is(:focus-within, .is-open)) .session-meta {
   opacity: 0;
   pointer-events: none;
@@ -229,7 +230,7 @@ body { background: var(--bg); color: var(--text); }
 
 /* 确认弹窗：工具风险确认与完全权限确认共用。 */
 .confirm-overlay { position: fixed; inset: 0; z-index: 320; display: grid; place-items: center; padding: 24px; background: var(--scrim); }
-.confirm-card { display: flex; width: min(560px, 100%); max-height: min(86vh, 760px); min-width: 0; flex-direction: column; overflow: hidden; padding: 18px; border: 1px solid var(--border-strong); border-radius: var(--radius-card); background: var(--dialog-surface); box-shadow: var(--shadow-dialog); outline: none; }
+.confirm-card { display: flex; width: min(560px, 100%); max-height: min(86vh, 760px); min-width: 0; flex-direction: column; overflow: hidden; padding: 18px; border: 1px solid var(--border-strong); border-radius: var(--radius-dialog); background: var(--dialog-surface); box-shadow: var(--shadow-dialog); outline: none; }
 .confirm-card.is-action { width: min(430px, 100%); }
 .confirm-card.is-action.is-delete .confirm-icon,
 .confirm-card.is-action.is-discard .confirm-icon,

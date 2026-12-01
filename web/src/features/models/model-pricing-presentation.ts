@@ -28,12 +28,18 @@ export function convertUnitRate(
   return fromCurrency === 'USD' ? rate * safeFx : rate / safeFx;
 }
 
-function formatCompactDecimal(value: number): string {
-  if (!Number.isFinite(value) || value <= 0) return '0';
-  if (value >= 100) return Number(value.toFixed(1)).toString();
-  if (value >= 1) return Number(value.toFixed(3)).toString();
-  if (value >= 0.01) return Number(value.toFixed(4)).toString();
-  return Number(value.toFixed(5)).toString();
+function formatCompactDecimal(value: number, minDecimals = 0): string {
+  if (!Number.isFinite(value) || value <= 0) return minDecimals > 0 ? (0).toFixed(minDecimals) : '0';
+  let raw: string;
+  if (value >= 100) raw = Number(value.toFixed(1)).toString();
+  else if (value >= 1) raw = Number(value.toFixed(3)).toString();
+  else if (value >= 0.01) raw = Number(value.toFixed(4)).toString();
+  else raw = Number(value.toFixed(5)).toString();
+  if (minDecimals <= 0) return raw;
+  const dotIndex = raw.indexOf('.');
+  if (dotIndex === -1) return `${raw}.${'0'.repeat(minDecimals)}`;
+  const decimals = raw.length - dotIndex - 1;
+  return decimals < minDecimals ? `${raw}${'0'.repeat(minDecimals - decimals)}` : raw;
 }
 
 export function formatUnitRate(
@@ -41,16 +47,20 @@ export function formatUnitRate(
   fromCurrency: UsageCurrency,
   displayCurrency: UsageCurrency,
   fxRate: number,
-  { zeroAsDash = false }: { zeroAsDash?: boolean } = {},
+  { zeroAsDash = false, minDecimals = 0, fixedDecimals }: { zeroAsDash?: boolean; minDecimals?: number; fixedDecimals?: number } = {},
 ): string {
   if (rate === undefined || rate === null || !Number.isFinite(rate)) return '-';
   if (rate <= 0) {
     if (zeroAsDash) return '-';
-    return `${displayCurrency === 'CNY' ? '¥' : '$'}0`;
+    const decimals = fixedDecimals ?? minDecimals;
+    return `${displayCurrency === 'CNY' ? '¥' : '$'}${decimals > 0 ? (0).toFixed(decimals) : '0'}`;
   }
   const converted = convertUnitRate(rate, fromCurrency, displayCurrency, fxRate);
   const symbol = displayCurrency === 'CNY' ? '¥' : '$';
-  return `${symbol}${formatCompactDecimal(converted)}`;
+  if (fixedDecimals !== undefined && converted >= Math.pow(10, -fixedDecimals)) {
+    return `${symbol}${converted.toFixed(fixedDecimals)}`;
+  }
+  return `${symbol}${formatCompactDecimal(converted, minDecimals)}`;
 }
 
 export function formatPricingStatusText(pricing: EffectiveModelPricing): string {

@@ -18,6 +18,24 @@
   overflow: hidden;
 }
 
+.provider-quota-panel.is-embedded {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--settings-page-bg);
+}
+.provider-quota-panel.is-embedded .quota-detail-body {
+  padding: var(--space-4);
+}
+.provider-quota-panel.is-embedded .quota-provider-card {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+.provider-quota-panel.is-embedded .quota-detail-footer {
+  padding: var(--space-2) var(--space-4);
+}
+
 .studio-statusbar .studio-status-details:has(.provider-quota-panel) {
   width: min(420px, calc(100% - var(--space-4)));
 }
@@ -286,7 +304,16 @@
 
 .quota-detail-footer svg { width: var(--icon-xs); height: var(--icon-xs); }
 
-.quota-request-options { min-width: 0; }
+.quota-request-options {
+  min-width: 0;
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--divider);
+}
+.quota-request-options > .pi-accordion-trigger {
+  width: calc(100% + 2 * var(--optical-bleed-x));
+  margin-inline: calc(-1 * var(--optical-bleed-x));
+  padding: var(--space-1) var(--optical-bleed-x);
+}
 .quota-request-header { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; align-items: center; gap: var(--space-3); margin-block: var(--space-3); }
 .quota-request-header > :is(input, .pi-select) { min-width: 0; }
 

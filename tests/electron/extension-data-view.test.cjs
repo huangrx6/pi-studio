@@ -237,6 +237,69 @@ test('bounds unresolved provider reads and subscriptions and aborts their signal
   assert.equal(subscribeService.subscriptions.size, 0);
 });
 
+test('invokeView uses a dedicated invoke timeout, supports provider overrides, and aborts on close', async () => {
+  const defaultService = new ExtensionDataViewService({ normalizeContentList });
+  assert.equal(defaultService.providerTimeoutMs, 5_000);
+  assert.equal(defaultService.invokeTimeoutMs, 60_000);
+
+  const timedService = new ExtensionDataViewService({
+    normalizeContentList,
+    invokeTimeoutMs: 30,
+  });
+  const renderer = target(6);
+  const opened = await timedService.open({
+    sourceId: 'user:notes/library-data',
+    extensionId: 'user:notes',
+    target: renderer,
+    owner,
+    view: true,
+    normalizeAction,
+  }, {
+    read: async () => ({ viewData: { ok: true } }),
+    invokeTimeoutMs: (method) => (method === 'chooseDirectory' ? null : undefined),
+    invoke: async (_ctx, method) => {
+      if (method === 'chooseDirectory') {
+        await new Promise((resolve) => setTimeout(resolve, 60));
+        return { picked: true };
+      }
+      return new Promise(() => {});
+    },
+  });
+
+  // Interactive methods opting out of fixed wall-clock timeout succeed beyond invokeTimeoutMs.
+  assert.deepEqual(
+    await timedService.invokeView(opened.subscriptionId, renderer, 'chooseDirectory', {}),
+    { picked: true },
+  );
+
+  // Regular slow RPCs time out with sourceId and method context.
+  await assert.rejects(
+    timedService.invokeView(opened.subscriptionId, renderer, 'slowSearch', {}),
+    (error) => error.code === 'DATA_SOURCE_TIMEOUT'
+      && /user:notes\/library-data · slowSearch/.test(error.message),
+  );
+
+  // Closing the view immediately aborts an in-flight long invoke without waiting for timeout.
+  const longService = new ExtensionDataViewService({ normalizeContentList, invokeTimeoutMs: 60_000 });
+  const longOpened = await longService.open({
+    sourceId: 'user:notes/library-data',
+    extensionId: 'user:notes',
+    target: renderer,
+    owner,
+    view: true,
+    normalizeAction,
+  }, {
+    read: async () => ({ viewData: { ok: true } }),
+    invoke: async () => new Promise(() => {}),
+  });
+  const inflight = longService.invokeView(longOpened.subscriptionId, renderer, 'chooseDirectory', {});
+  const closeStarted = Date.now();
+  await longService.close(longOpened.subscriptionId, renderer);
+  await assert.rejects(inflight, /已关闭/);
+  assert.ok(Date.now() - closeStarted < 500);
+  await timedService.closeAll();
+});
+
 test('unsubscribes a subscription that resolves after its open deadline', async () => {
   const renderer = target(5);
   let resolveSubscribe;

@@ -1,5 +1,5 @@
 import { Children, isValidElement, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Braces, Check, Copy, ImageOff } from 'lucide-react';
+import { Braces, Check, Clock, Copy, ImageOff } from 'lucide-react';
 import Markdown, { defaultUrlTransform, type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import remarkMath from 'remark-math';
@@ -51,19 +51,37 @@ function noteSyntax() {
 
 function fields(text: string) {
   const match = text.match(/^\uFEFF?---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/);
-  if (!match || match[1].length > 16_000) return { body: text, properties: [] as Array<[string, string]> };
+  if (!match || match[1].length > 16_000) return { body: text, properties: [] as Array<[string, string]>, tags: [] as string[] };
   try {
     const value = parseYaml(match[1], { maxAliasCount: 0 });
     const properties: Array<[string, string]> = [];
+    const tags: string[] = [];
     for (const [key, label] of [['title', '标题'], ['created', '创建'], ['updated', '更新'], ['tags', '标签'], ['status', '状态']]) {
       const item = value?.[key];
-      if (typeof item === 'string' || typeof item === 'number') properties.push([label, String(item)]);
-      else if (Array.isArray(item) && item.every(tag => typeof tag === 'string') && item.length) properties.push([label, item.join(' · ')]);
+      if (typeof item === 'string' || typeof item === 'number') {
+        properties.push([label, String(item)]);
+        if (key === 'tags') tags.push(String(item));
+      } else if (Array.isArray(item) && item.every(tag => typeof tag === 'string') && item.length) {
+        properties.push([label, item.join(' · ')]);
+        if (key === 'tags') tags.push(...item);
+      }
     }
-    return { body: text.slice(match[0].length), properties };
+    return { body: text.slice(match[0].length), properties, tags };
   } catch {
-    return { body: text, properties: [] as Array<[string, string]> };
+    return { body: text, properties: [] as Array<[string, string]>, tags: [] as string[] };
   }
+}
+
+function readingStats(body: string) {
+  const plain = body
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/[#>*_`[\]()|!-]/g, ' ')
+    .trim();
+  const cjk = (plain.match(/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/gu) ?? []).length;
+  const words = (plain.replace(/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/gu, ' ').match(/[A-Za-z0-9_]+/g) ?? []).length;
+  const total = cjk + words;
+  const minutes = Math.max(1, Math.round(total / 260));
+  return { total, minutes };
 }
 
 function textOf(children: ReactNode): string {
@@ -188,7 +206,12 @@ type ReaderProps = {
 
 export function MarkdownReader({ from, text, scheme, library, onLink, onHeadings }: ReaderProps) {
   const ref = useRef<HTMLElement>(null);
-  const { body, properties } = useMemo(() => fields(text), [text]);
+  const { body, properties, tags } = useMemo(() => fields(text), [text]);
+  const stats = useMemo(() => readingStats(body), [body]);
+  const category = useMemo(() => {
+    const parts = from.split('/').slice(0, -1);
+    return parts.length ? parts.join(' / ') : '';
+  }, [from]);
   const components = useMemo(() => markdownComponents({ from, library, scheme, onLink }), [from, library, scheme, onLink]);
   useEffect(() => {
     const used = new Set<string>();
@@ -203,6 +226,13 @@ export function MarkdownReader({ from, text, scheme, library, onLink, onHeadings
     onHeadings(headings);
   }, [body, onHeadings]);
   return <article className="markdown-note" ref={ref}>
+    {(category || stats.total > 0 || tags.length > 0) && <div className="note-meta-bar">
+      {category && <span className="note-meta-category">{category}</span>}
+      {stats.total > 0 && <span className="note-meta-stat"><Clock size="var(--icon-xs)" aria-hidden="true" />约 {stats.minutes} 分钟 · {stats.total} 字</span>}
+      {tags.length > 0 && <div className="note-meta-tags">
+        {tags.slice(0, 5).map(tag => <span key={tag} className="note-meta-tag">#{tag}</span>)}
+      </div>}
+    </div>}
     {properties.length > 0 && <details className="note-properties">
       <summary><Braces size="calc(var(--icon-xs) + 1px)" /> <span>笔记属性</span><span className="properties-count">{properties.length}</span></summary>
       <dl>{properties.map(([key, value]) => <div key={key}><dt>{key}</dt><dd>{value}</dd></div>)}</dl>

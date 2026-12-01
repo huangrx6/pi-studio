@@ -99,7 +99,7 @@ export type StudioPlan = {
   runStatus: 'queued' | 'running' | null;
 };
 
-export type PlanAction = 'run' | 'pause' | 'resume' | 'delete' | 'stop';
+export type PlanAction = 'run' | 'pause' | 'resume' | 'delete' | 'delete-run' | 'stop';
 
 export type PlanRunActionRecord = {
   id: string;

@@ -73,7 +73,7 @@ export function TeamCollection({ project, roomId, onOpenRoom }: {
   if (error) return <div role="alert" className="team-notice">{error}
     <button className="secondary-button" onClick={() => { setError(''); setAttempt(n => n + 1); }}>重试</button>
   </div>;
-  if (!state) return <LoadingState>正在读取团队资料…</LoadingState>;
+  if (!state) return <LoadingState variant="section">正在读取团队资料…</LoadingState>;
 
   async function save(name: string, botIds: string[]) {
     if (editor?.kind === 'bot') {

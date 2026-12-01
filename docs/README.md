@@ -4,7 +4,7 @@
 
 | 目录 | 保留内容 |
 | --- | --- |
-| `architecture/` | [仓库结构](architecture/repository-layout.md) · [能力模块与依赖边界](architecture/capabilities.md) · [应用日志与清理架构](architecture/logging.md) · [会话内容展示规则](architecture/conversation-content.md) · [子智能体轮内协作](architecture/subagents.md) · [后台任务生命周期](architecture/subagent-lifecycle.md) · [预算、权限与恢复](architecture/subagent-governance.md) · [内嵌浏览器与 AI 浏览器操控](architecture/browser.md) · [电脑操控（只读）](architecture/desktop-control.md) |
+| `architecture/` | [仓库结构](architecture/repository-layout.md) · [能力模块与依赖边界](architecture/capabilities.md) · [应用日志与清理架构](architecture/logging.md) · [会话内容展示规则](architecture/conversation-content.md) · [子智能体轮内协作](architecture/subagents.md) · [后台任务生命周期](architecture/subagent-lifecycle.md) · [预算、权限与恢复](architecture/subagent-governance.md) · [内嵌浏览器与 AI 浏览器操控](architecture/browser.md) · [电脑操控（只读）](architecture/desktop-control.md) · [远程控制架构方案](architecture/remote-control.md) |
 | `guides/` | [项目定时计划](guides/scheduled-plans.md) · [资源作用域、优先级与刷新](guides/resources.md) · [插件、原语与界面落点](guides/plugins.md) · [网络代理](guides/network-proxy.md) · [技能来源与安装](guides/skill-hub.md) · [模型来源额度监控](guides/provider-quota.md) |
 | `extensions/` | [扩展协议](extensions/README.md) · [声明式 UI](extensions/ui.md) · [打包、分发与安装](extensions/distribution.md) |
 | `maintenance/` | [Pi Durable 依赖升级](maintenance/dependency-upgrades.md) |

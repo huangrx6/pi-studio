@@ -22,7 +22,7 @@ export default function WorktreesDialog({ cwd, repository = '.', activeCwd, titl
       </header>
       {!status ? (
         <div className="detail-body git-settings git-worktrees-body">
-          <LoadingState>正在读取工作树…</LoadingState>
+          <LoadingState variant="section">正在读取工作树…</LoadingState>
         </div>
       ) : status.available ? (
         <WorktreeSettings embedded cwd={cwd} repository={repository} activeCwd={activeCwd} status={status} onOpen={async path => onOpen(path)} />

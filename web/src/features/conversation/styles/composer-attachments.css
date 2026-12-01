@@ -1,7 +1,13 @@
-.composer-attachments {
-  width: 100%;
-  max-width: var(--content);
-  margin: 0 auto var(--space-2);
+.composer > .composer-attachments {
+  width: auto;
+  max-width: none;
+  margin: 0 var(--space-4);
+  padding: var(--space-3) 0 2px;
+}
+
+.composer:has(> .composer-attachments) :is(.composer-editor, .temporary-textarea) {
+  min-height: 54px;
+  padding-top: var(--space-2);
 }
 
 .composer-attachment {
@@ -10,7 +16,7 @@
   height: var(--attachment-card-height);
   border: 1px solid var(--border);
   border-radius: var(--radius-control);
-  background: var(--surface-raised);
+  background: var(--bg);
 }
 
 .composer-attachment.is-image { width: var(--attachment-image-width); }

@@ -14,7 +14,8 @@ import { DeferredSettingsBoundary } from '../../shared/settings/DeferredSettings
 import { SettingsToast } from '../../shared/settings/SettingsToast';
 import { quotaExtensionAvailable } from '../../types/provider-quota';
 import { ShellHeader } from '../layout/ShellLayout';
-import { isComposingKey } from '../../shared/lib/keyboard-navigation';
+import { isComposingKey, restoreDismissedFocus } from '../../shared/lib/keyboard-navigation';
+import type { AppearanceSettingsProps } from '../../features/appearance/appearance-controls';
 
 const loadAgentToolsSettings = () => import('../../features/tools/AgentToolsSettings');
 const loadHarnessSettings = () => import('../../features/harness/HarnessSettings');
@@ -29,6 +30,7 @@ const loadDeviceStorageSettings = () => import('../../features/storage/DeviceSto
 const loadShortcutSettings = () => import('../../features/shortcuts/ShortcutSettings');
 const loadModelSettings = () => import('../../features/models/ModelSettings');
 const loadGeneralSettings = () => import('../../features/appearance/GeneralSettings');
+const loadAppearanceSettings = () => import('../../features/appearance/AppearanceSettings');
 const loadTerminalSettings = () => import('../../features/terminal/TerminalSettings');
 const loadNetworkSettings = () => import('../../features/network/NetworkSettings');
 const loadGitSettings = () => import('../../features/git/GitSettings');
@@ -38,6 +40,7 @@ const loadDesktopControlSettings = () => import('../../features/desktop-control/
 
 const TAB_PRELOADERS: Record<string, Array<() => Promise<unknown>>> = {
   general: [loadGeneralSettings],
+  appearance: [loadAppearanceSettings],
   shortcuts: [loadShortcutSettings],
   models: [loadModelSettings],
   usage: [loadUsageSettings],
@@ -77,6 +80,7 @@ const DeviceStorageSettings = lazy(async () => ({ default: (await loadDeviceStor
 const ShortcutSettings = lazy(async () => ({ default: (await loadShortcutSettings()).ShortcutSettings }));
 const ModelSettings = lazy(async () => ({ default: (await loadModelSettings()).ModelSettings }));
 const GeneralSettings = lazy(async () => ({ default: (await loadGeneralSettings()).GeneralSettings }));
+const AppearanceSettings = lazy(async () => ({ default: (await loadAppearanceSettings()).AppearanceSettings }));
 const TerminalSettings = lazy(async () => ({ default: (await loadTerminalSettings()).TerminalSettings }));
 const NetworkSettings = lazy(async () => ({ default: (await loadNetworkSettings()).NetworkSettings }));
 const GitSettings = lazy(async () => ({ default: (await loadGitSettings()).GitSettings }));
@@ -107,7 +111,7 @@ export type SettingsOverlayProps = {
   settingsError: string | null;
   draftGuard: SettingsDraftGuard;
   workspaceNotices: WorkspaceNotices;
-  appearance: ComponentProps<typeof GeneralSettings>;
+  appearance: AppearanceSettingsProps;
   permission: {
     cwd: string;
     sessionId?: string;
@@ -198,7 +202,7 @@ export function SettingsOverlay({
   const clearSettingsAnchor = useCallback(() => setSettingsAnchor(undefined), [setSettingsAnchor]);
 
   useEffect(() => {
-    if (open && sidebar.collapsed) expandRef.current?.focus({ preventScroll: true });
+    if (open && sidebar.collapsed) restoreDismissedFocus(expandRef.current);
   }, [open, sidebar.collapsed]);
 
   useEffect(() => {
@@ -267,6 +271,7 @@ export function SettingsOverlay({
                   </div>
                 )}
                 {tab === 'general' && <GeneralSettings {...appearance} models={modelOptions} />}
+                {tab === 'appearance' && <AppearanceSettings {...appearance} />}
                 {tab === 'shortcuts' && <ShortcutSettings preferences={appearance.preferences} onChange={appearance.onChange} />}
                 {tab === 'terminal' && <TerminalSettings preferences={appearance.preferences} onChange={appearance.onChange} />}
                 {tab === 'network' && <NetworkSettings />}
@@ -447,7 +452,6 @@ export function SettingsOverlay({
               </div>
             </DeferredSettingsBoundary>
           </main>
-          <div className="settings-toast-stack" />
         </div>
       </section>
     </SettingsDraftContext.Provider>

@@ -21,7 +21,7 @@ import {
 import { BranchIcon } from './git-icons';
 import { ActionMenu, type MenuAction } from '../../shared/ui/ActionMenu';
 import type { GitBranchRef, GitCheckout, GitCheckoutAction, GitWorkspaceStatus } from '../../types/git-types';
-import { errorText } from '../../shared/lib/error-text';
+import { useToast } from '../../shared/ui/Toast';
 import { gitChangedEvent } from './useGitTools';
 import { GitContextPicker, useGitPickerData } from './GitContextPicker';
 import { GitDirectory } from './GitSettingsList';
@@ -49,10 +49,9 @@ export function GitBranchPicker(props: BranchPickerProps) {
 export function BranchOptions({ status, cwd, repository, onOpenGit, query, close, showDirectory = true, showOpenGit = true }: BranchPickerProps & {
   query: string; close: () => void; showDirectory?: boolean; showOpenGit?: boolean;
 }) {
+  const toast = useToast();
   const { data, loading, error } = useGitPickerData(cwd, repository, readBranches);
   const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState('');
-  const [feedback, setFeedback] = useState('');
   const [branchMenu, setBranchMenu] = useState<{ branch: GitBranchRef; x: number; y: number } | null>(null);
   const [prompt, setPrompt] = useState<InlinePrompt | null>(null);
 
@@ -68,8 +67,6 @@ export function BranchOptions({ status, cwd, repository, onOpenGit, query, close
   ) {
     if (!data || loading || busy) return false;
     setBusy(true);
-    setNotice('');
-    setFeedback('');
     setBranchMenu(null);
     try {
       await window.piApi.gitCheckout(cwd, {
@@ -81,11 +78,11 @@ export function BranchOptions({ status, cwd, repository, onOpenGit, query, close
       if (options.closeOnSuccess) {
         close();
       } else if (options.successText) {
-        setFeedback(options.successText);
+        toast.success(options.successText);
       }
       return true;
     } catch (cause) {
-      setNotice(errorText(cause));
+      toast.error(cause);
       return false;
     } finally {
       setBusy(false);
@@ -200,7 +197,7 @@ export function BranchOptions({ status, cwd, repository, onOpenGit, query, close
       run: () => {
         setBranchMenu(null);
         void navigator.clipboard.writeText(branch.name).catch(() => {});
-        setFeedback(`已复制 ${branch.name}`);
+        toast.success(`已复制 ${branch.name}`);
       },
     });
 
@@ -394,9 +391,6 @@ export function BranchOptions({ status, cwd, repository, onOpenGit, query, close
     {showOpenGit && onOpenGit && <button type="button" className="git-branch-open-workbench" onClick={() => { close(); onOpenGit(); }}>
       <PanelRightOpen aria-hidden="true" />打开 Git
     </button>}
-
-    {feedback && <p className="git-branch-feedback" role="status">{feedback}</p>}
-    {notice && <p role="alert">{notice}</p>}
 
     {branchMenu && (
       <ActionMenu

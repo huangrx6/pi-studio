@@ -3,9 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#090c18">
-  <title>Pi Studio · Windows 与 macOS 桌面 Agent 工作台</title>
-  <meta name="description" content="让 Agent 在你的项目里工作。跟随一次标签搜索的实现，了解如何在 Pi Studio 中按工作树组织会话、检查文件、验证改动并选择模型与工具。">
+  <meta name="theme-color" content="#ff4d00">
+  <title>Pi Studio · 本地优先桌面 AI Agent 工作台</title>
+  <meta name="description" content="基于 Pi Durable 的 Windows 与 macOS 桌面级 AI Agent 工作台：多工作树代码协作、任务看板、PARA 知识库、定时日程、远程主机管理与端到端加密移动控制。">
   <link rel="icon" type="image/svg+xml" href="assets/pi-mark.svg">
   <link rel="stylesheet" href="styles/docs.css">
   <link rel="stylesheet" href="styles/home.css">
@@ -13,11 +13,12 @@
 </head>
 <body>
   <a class="skip-link" href="#main">跳到主要内容</a>
+
   <header class="site-nav">
     <div class="nav-inner nav-in">
       <a class="brand" href="index.html" aria-label="Pi Studio 产品首页"><img class="brand-mark" src="assets/pi-mark.svg" width="24" height="24" alt=""><span>Pi Studio</span></a>
       <nav class="nav-links" aria-label="站点导航">
-        <a href="#tour">工作流</a><a href="#atlas">配置</a><a href="guide.html">使用手册</a><a href="https://github.com/huangrx6/pi-studio">GitHub ↗</a>
+        <a href="#showcase">模块</a><a href="#capabilities">能力</a><a href="#tour">工作流</a><a href="guide.html">使用手册</a><a href="https://github.com/huangrx6/pi-studio">GitHub ↗</a>
       </nav>
       <button class="theme-toggle" id="themeToggle" type="button" aria-label="切换到深色" hidden>◐</button>
     </div>
@@ -25,96 +26,383 @@
   </header>
 
   <main id="main">
+    <!-- 01. MONUMENTAL EDITORIAL POSTER HERO (Two26-inspired Bold Typography + Tilted Stickers + Ribbon Arcs) -->
     <section class="hero" aria-labelledby="hero-title">
-      <div class="hero-light" aria-hidden="true"></div>
+      <svg class="hero-arc arc-left" viewBox="0 0 320 520" fill="none" aria-hidden="true">
+        <path d="M-90 40 C160 60 220 260 40 360 C-110 440 40 500 180 480" stroke="currentColor" stroke-width="26" stroke-linecap="round"/>
+      </svg>
+      <svg class="hero-arc arc-right" viewBox="0 0 320 520" fill="none" aria-hidden="true">
+        <path d="M390 80 C140 120 90 310 260 390 C380 450 260 510 120 490" stroke="currentColor" stroke-width="26" stroke-linecap="round"/>
+      </svg>
+
       <div class="wrap hero-layout">
-        <div class="hero-copy">
-          <p class="product-type"><span aria-hidden="true" class="status-dot"></span> Windows 与 macOS 桌面 Agent 工作台</p>
-          <h1 id="hero-title"><i>Pi</i> Studio<span class="sr-only"> 桌面工作台</span></h1>
-          <p class="hero-lead">从一句需求，到一次可以核对的改动。</p>
-          <p class="hero-description">让 Agent 阅读项目、修改代码、运行测试。从右侧文件树打开源码，在同一工作树的标签间切换，逐行核对它做过的改动。</p>
-          <div class="hero-actions"><a class="download" href="https://github.com/huangrx6/pi-studio/releases/latest">下载 Pi Studio <span aria-hidden="true">↓</span></a><a class="hero-guide" href="#tour">看一次完整任务 <span aria-hidden="true">↘</span></a></div>
+        <div class="hero-poster">
+          <div class="poster-lockup">
+            <h1 id="hero-title"><i>Pi</i> STUDIO<span class="sr-only"> 本地优先桌面工作台</span></h1>
+            <span class="sticker s-1" data-parallax="-0.18">Local-First Engine</span>
+            <span class="sticker s-2" data-parallax="0.14">Pi Durable</span>
+            <span class="sticker s-3" data-parallax="-0.12">Windows &amp; macOS</span>
+          </div>
+
+          <p class="hero-lead">从一句需求，到可审计、可自动化的工程交付。</p>
+
+          <div class="hero-actions">
+            <a class="download" href="https://github.com/huangrx6/pi-studio/releases/latest">
+              <span>下载 Pi Studio</span>
+              <i class="pill-arrow" aria-hidden="true">↓</i>
+            </a>
+            <a class="hero-guide" href="#manifesto">
+              <span>向下探索</span>
+              <span aria-hidden="true">↘</span>
+            </a>
+          </div>
         </div>
+
         <figure class="hero-figure">
-          <div class="hero-perspective"><a class="hero-screen shot-link" href="assets/screens/workbench-dark.png" aria-label="放大 Atlas Notes 工作台截图"><img src="assets/screens/workbench-dark.png" width="2880" height="1840" fetchpriority="high" alt="Atlas Notes 左侧按 main 和 feat/tag-search 工作树列出对话，中间打开标签搜索会话的 README，右侧显示文件树。"></a></div>
-          <figcaption><span><b>Atlas Notes</b> / 标签搜索</span><a class="shot-link" href="assets/screens/workbench-dark.png">查看原图 ↗</a></figcaption>
+          <div class="hero-perspective">
+            <a class="hero-screen shot-link" href="assets/screens/workbench-dark.png" aria-label="放大 Atlas Notes 工作台截图">
+              <img src="assets/screens/workbench-dark.png" width="2880" height="1840" fetchpriority="high" alt="Atlas Notes 左侧按 main 和 feat/tag-search 工作树列出对话，中间打开标签搜索会话的 README，右侧显示文件树。">
+            </a>
+          </div>
+          <figcaption>
+            <span><b>Atlas Notes</b> · 多工作树对话、实时文件预览与代码核对</span>
+            <a class="shot-link" href="assets/screens/workbench-dark.png">查看原图 ↗</a>
+          </figcaption>
         </figure>
+      </div>
+
+      <!-- Curved Signature Marquee Ribbon Bridging Hero to Manifesto -->
+      <div class="hero-bridge" aria-hidden="true">
+        <div class="bridge-ribbon">
+          <div class="bridge-track" data-parallax-x="-180">
+            <span>LOCAL-FIRST AGENT WORKBENCH</span><b>•</b>
+            <span>PI DURABLE RUNTIME</span><b>•</b>
+            <span>SANDBOX PLUGINS</span><b>•</b>
+            <span>SCHEDULED PLANS</span><b>•</b>
+            <span>SSH REMOTE HOSTS</span><b>•</b>
+            <span>E2EE MOBILE RELAY</span><b>•</b>
+            <span>LOCAL-FIRST AGENT WORKBENCH</span><b>•</b>
+            <span>PI DURABLE RUNTIME</span>
+          </div>
+        </div>
       </div>
     </section>
 
+    <!-- 02. PINNED SCROLL-SCRUBBED CHARACTER-BY-CHARACTER MANIFESTO (Two26 "A Bit About Us" Signature!) -->
+    <section class="manifesto-section" id="manifesto" aria-labelledby="manifesto-eyebrow">
+      <div class="manifesto-sticky">
+        <div class="wrap manifesto-inner">
+          <p class="eyebrow" id="manifesto-eyebrow">A BIT ABOUT PI STUDIO · 为什么造它</p>
+          <div class="manifesto-stage">
+            <p class="manifesto-text" data-split-scrub>我们相信，真正的工程级 AI 工作台应当足够克制、绝对透明，并完全运行在你的掌控之下。从多工作树代码协作、任务看板、本地知识库到定时日程与远程主机，一切尽在同一个窗口。</p>
+            <span class="m-pill mp-1" data-pill-at="0.22">完全本地优先</span>
+            <span class="m-pill mp-2" data-pill-at="0.52">过程全链路可审计</span>
+            <span class="m-pill mp-3" data-pill-at="0.78">零云端锁死</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 03. SCROLL-DRIVEN HORIZONTAL SHOWCASE RAIL (5 Flagship Modules Glide Laterally on Scroll!) -->
+    <section class="rail-section" id="showcase" aria-labelledby="showcase-title">
+      <div class="rail-sticky">
+        <div class="wrap rail-header">
+          <div>
+            <p class="eyebrow">FEATURED MODULES · 核心界面</p>
+            <h2 id="showcase-title">五大工作台，<br>滑过即见全貌。</h2>
+          </div>
+          <p class="rail-hint">继续向下滚动，横向浏览全部实机界面（点击任意画面可放大原图）→</p>
+        </div>
+
+        <div class="rail-viewport">
+          <div class="rail-track" data-horizontal-rail>
+            <article class="rail-card">
+              <a class="rail-media shot-link" href="assets/screens/plugins-dark.png" aria-label="放大官方插件目录">
+                <img src="assets/screens/plugins-dark.png" width="2880" height="1840" loading="lazy" alt="Pi Studio 官方插件目录展示任务看板、知识库与 Excalidraw 三款原生插件。">
+              </a>
+              <div class="rail-meta">
+                <div><strong>官方插件生态</strong><span>沙箱隔离 · 亮暗双色 3D 资产</span></div>
+                <a class="rail-circle shot-link" href="assets/screens/plugins-dark.png" aria-label="查看插件目录大图">↗</a>
+              </div>
+            </article>
+
+            <article class="rail-card">
+              <a class="rail-media shot-link" href="assets/screens/task-board-dark.png" aria-label="放大全局任务看板">
+                <img src="assets/screens/task-board-dark.png" width="2264" height="1674" loading="lazy" alt="暗色模式下的全局任务看板，展示顶部 KPI 概览条与四列任务卡片。">
+              </a>
+              <div class="rail-meta">
+                <div><strong>全局任务看板 v2.1.7</strong><span>看板 / 列表 / 归档 · 一键 AI 周报</span></div>
+                <a class="rail-circle shot-link" href="assets/screens/task-board-dark.png" aria-label="查看任务看板大图">↗</a>
+              </div>
+            </article>
+
+            <article class="rail-card">
+              <a class="rail-media shot-link" href="assets/screens/notes-library-light.png" aria-label="放大三栏 PARA 知识库">
+                <img src="assets/screens/notes-library-light.png" width="2264" height="1674" loading="lazy" alt="浅色模式下的三栏知识库界面：左侧 PARA 目录、中间阅读正文与右侧大纲引用。">
+              </a>
+              <div class="rail-meta">
+                <div><strong>PARA 本地知识库 v1.4.2</strong><span>三栏阅读编辑 · KaTeX · 双向链接</span></div>
+                <a class="rail-circle shot-link" href="assets/screens/notes-library-light.png" aria-label="查看知识库大图">↗</a>
+              </div>
+            </article>
+
+            <article class="rail-card">
+              <a class="rail-media shot-link" href="assets/screens/plans-light.png" aria-label="放大执行日程周视图">
+                <img src="assets/screens/plans-light.png" width="2880" height="1840" loading="lazy" alt="浅色模式下的执行日程界面，展示周视图排期、下次执行倒计时与启用计划列表。">
+              </a>
+              <div class="rail-meta">
+                <div><strong>定时计划与执行日程</strong><span>周视图排程 · 无人值守权限白名单</span></div>
+                <a class="rail-circle shot-link" href="assets/screens/plans-light.png" aria-label="查看执行日程大图">↗</a>
+              </div>
+            </article>
+
+            <article class="rail-card">
+              <a class="rail-media shot-link" href="assets/screens/remote-hosts-dark.png" aria-label="放大远程主机管理">
+                <img src="assets/screens/remote-hosts-dark.png" width="2880" height="1840" loading="lazy" alt="暗色模式下的远程主机管理界面，展示多台服务器连通延迟、硬件规格与环境标签。">
+              </a>
+              <div class="rail-meta">
+                <div><strong>远程主机 &amp; E2EE 远控</strong><span>SSH 集群 · 端口映射 · 移动端 PWA</span></div>
+                <a class="rail-circle shot-link" href="assets/screens/remote-hosts-dark.png" aria-label="查看远程主机大图">↗</a>
+              </div>
+            </article>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 04. WINDING CONTINUOUS SVG DRAW-ON-SCROLL ARCHITECTURE PATH (Two26 "This Is Our Thing" Signature!) -->
+    <section class="path-section" id="capabilities" aria-labelledby="cap-title">
+      <div class="wrap path-head">
+        <p class="eyebrow">ARCHITECTURE · THIS IS OUR THING</p>
+        <h2 id="cap-title">一条引擎主干，<br>贯通所有工程场景。</h2>
+      </div>
+
+      <div class="wrap path-canvas" data-draw-path-wrap>
+        <svg class="winding-svg" viewBox="0 0 1200 1080" fill="none" preserveAspectRatio="none" aria-hidden="true">
+          <path class="winding-track" d="M 948 16 C 958 110 925 195 755 235 C 535 290 275 275 295 415 C 315 545 755 510 810 645 C 860 765 440 770 295 890 C 215 960 340 1045 560 1065" />
+          <path class="winding-active" data-draw-svg d="M 948 16 C 958 110 925 195 755 235 C 535 290 275 275 295 415 C 315 545 755 510 810 645 C 860 765 440 770 295 890 C 215 960 340 1045 560 1065" />
+        </svg>
+
+        <ol class="path-nodes">
+          <li class="path-node node-right" data-node-at="0.12">
+            <h3>DURABLE <span class="node-badge">⚡</span> ENGINE</h3>
+            <p class="node-bubble">Pi Durable 唯一事实来源，长任务断点续传、流式思考与工具重放绝不丢状态。</p>
+          </li>
+          <li class="path-node node-left" data-node-at="0.38">
+            <h3>SANDBOX <span class="node-badge">❖</span> PLUGINS</h3>
+            <p class="node-bubble">通过 pi-ext:// 受控 iframe 沙箱加载任务看板、知识库与白板，向 AI 暴露安全工具。</p>
+          </li>
+          <li class="path-node node-right" data-node-at="0.64">
+            <h3>AUTO <span class="node-badge">◷</span> SCHEDULER</h3>
+            <p class="node-bubble">按周/日视图设定定时巡检与简报，绑定固定模型与权限白名单，唤醒自动补跑。</p>
+          </li>
+          <li class="path-node node-left" data-node-at="0.88">
+            <h3>REMOTE <span class="node-badge">⌘</span> E2EE</h3>
+            <p class="node-bubble">SSH 远程主机、端口映射与 Go 单二进制盲转发中继 pi-relay，手机扫码加密远控。</p>
+          </li>
+        </ol>
+      </div>
+    </section>
+
+    <!-- 05. STICKY SPATIAL WORKFLOW TOUR (#tour — 100% Preserving qa-website.mjs Contract!) -->
     <section class="tour wrap" id="tour" aria-labelledby="tour-title">
       <header class="section-intro" data-reveal>
-        <div><p class="section-tag">工作流 / Atlas Notes</p><h2 id="tour-title">一条搜索需求，<br>怎样落到代码里？</h2></div>
-        <p>我们做了一个演示笔记本。用户想用 <code>#design</code> 找到相关笔记。从改索引到核对结果，你可以跟着这轮对话走一遍。</p>
+        <div>
+          <p class="eyebrow">WORKFLOW / ATLAS NOTES</p>
+          <h2 id="tour-title">一条工程需求，<br>怎样可审计地落地？</h2>
+        </div>
+        <p>跟随演示项目 <code>Atlas Notes</code>，看清对话推理、独立子智能体与多工作树文件核对如何无缝衔接。</p>
       </header>
       <div class="tour-grid">
         <div class="tour-stage" hidden>
           <div class="stage-stack"></div>
-          <nav class="scene-index" aria-label="跳到导览场景"><a href="#workbench">实现搜索</a><a href="#subagents">分头复核</a><a href="#verify">核对结果</a></nav>
+          <nav class="scene-index" aria-label="跳到导览场景"><a href="#workbench">01 · 对话与轨迹</a><a href="#subagents">02 · 子智能体</a><a href="#verify">03 · 文件核对</a></nav>
         </div>
         <div class="scenes">
           <article class="scene" id="workbench">
-            <div class="scene-copy"><p class="section-tag">会话与计划</p><h3>从一句话，<br>拆出三件事。</h3><p>“让标题和标签都能匹配关键词。” Agent 把任务拆成统一索引、补边界测试和更新文档。点开会话顶栏的「进展」，就能核对这三项任务。</p><a class="text-link" href="guide.html#conversations">了解计划与消息队列 ↗</a></div>
-            <a class="scene-shot shot-link" href="assets/screens/conversation-dark.png" aria-label="打开完整会话与计划"><img src="assets/screens/conversation-dark.png" width="2880" height="1840" loading="lazy" alt="Atlas Notes 会话展示标签搜索实现、代码与已完成的三项计划。"></a>
+            <div class="scene-copy">
+              <p class="eyebrow">01 · 会话与执行过程</p>
+              <h3>透明回溯每一次工具调用。</h3>
+              <p>展开回复顶部的「执行过程」核对读取与改动，右侧固定槽位悬浮大纲胶囊让超长对话一键精准跳转。</p>
+              <a class="text-link" href="guide.html#conversations">了解会话与消息队列 ↗</a>
+            </div>
+            <a class="scene-shot shot-link" href="assets/screens/conversation-dark.png" aria-label="打开完整会话与执行轨迹">
+              <img src="assets/screens/conversation-dark.png" width="2880" height="1840" loading="lazy" alt="Atlas Notes 深色会话展示执行过程、核心改动摘要与 searchNotes 实现代码。">
+            </a>
           </article>
           <article class="scene" id="subagents">
-            <div class="scene-copy"><p class="section-tag">子智能体</p><h3>实现往前走，<br>复核也能同时做。</h3><p>把大小写、重复标签和空字符串交给一个子智能体检查，让另一个核对文档示例。打开各自的会话，可以追到具体的测试命令与结论。</p><a class="text-link" href="guide.html#subagents">查看子智能体的工作方式 ↗</a></div>
-            <a class="scene-shot shot-link" href="assets/screens/subagents-light.png" aria-label="打开子智能体任务列表"><img src="assets/screens/subagents-light.png" width="2880" height="1840" loading="lazy" alt="索引策略审查正在运行，文档校对已经完成。"></a>
+            <div class="scene-copy">
+              <p class="eyebrow">02 · 独立子智能体</p>
+              <h3>审查与测试并行委派。</h3>
+              <p>为代码审查、边界测试或调研配置独立子智能体角色，隔离 Durable 上下文与工具白名单，结论回流主会话。</p>
+              <a class="text-link" href="guide.html#subagents">查看子智能体机制 ↗</a>
+            </div>
+            <a class="scene-shot shot-link" href="assets/screens/subagents-light.png" aria-label="打开子智能体配置界面">
+              <img src="assets/screens/subagents-light.png" width="2880" height="1840" loading="lazy" alt="Pi Studio 子智能体配置界面，可管理专属角色、模型与工具权限范围。">
+            </a>
           </article>
           <article class="scene" id="verify">
-            <div class="scene-copy"><p class="section-tag">文件与验证</p><h3>回到这轮会话，<br>核对改过的文件。</h3><p>从右侧文件树打开 README，就能在工作树的文件标签页检查标题与标签的匹配顺序。需要亲自验证，可以在工具面板开终端重跑测试，再从本轮变更查看差异。</p><a class="text-link" href="guide.html#files-changes">查看文件与变更 ↗</a></div>
-            <a class="scene-shot shot-link" href="assets/screens/workbench-dark.png" aria-label="放大标签搜索会话的 README"><img src="assets/screens/workbench-dark.png" width="2880" height="1840" loading="lazy" alt="工作树中的 README 标签列出标题和标签的匹配顺序，旁边还有 search.mjs 标签。"></a>
+            <div class="scene-copy">
+              <p class="eyebrow">03 · 多工作树与文件核对</p>
+              <h3>按工作树分组，逐行验收。</h3>
+              <p>左侧按 <code>main</code> 与 <code>feat/tag-search</code> 工作树自动归组会话；右侧随时打开源码、Markdown 与终端验证。</p>
+              <a class="text-link" href="guide.html#files-changes">查看文件与变更 ↗</a>
+            </div>
+            <a class="scene-shot shot-link" href="assets/screens/workbench-dark.png" aria-label="放大工作台文件预览界面">
+              <img src="assets/screens/workbench-dark.png" width="2880" height="1840" loading="lazy" alt="工作树中的 README 标签列出标题和标签的匹配顺序，右侧展开完整目录树。">
+            </a>
           </article>
         </div>
       </div>
     </section>
 
+    <!-- 06. FULL-BLEED BLAZE ORANGE STACKED DECK ATLAS (Two26 Testimonials-Style Fanned Card Stage!) -->
     <section class="atlas-band" id="atlas" aria-labelledby="atlas-title">
-      <div class="wrap atlas" data-gallery>
-        <header class="section-intro" data-reveal><div><p class="section-tag">模型与运行环境</p><h2 id="atlas-title">工作台，<br>按你的习惯来。</h2></div><p>同一份项目可以搭配不同模型、工具和指令。切换下面的实拍界面，看看每项设置具体管什么。</p></header>
-        <div class="atlas-tabs" role="tablist" aria-label="切换设置画面" hidden><button type="button" data-pane="model-pane">模型接入</button><button type="button" data-pane="harness-pane">Harness 配置</button><button type="button" data-pane="usage-pane">用量记录</button></div>
-        <article class="atlas-pane" id="model-pane">
-          <div><p class="section-tag">Models</p><h3>接入自己的模型。</h3><p>为不同服务商添加来源，选择新对话默认模型。在输入框里随时切换模型和思考强度，也可以并排比较两种回答。</p><a class="text-link" href="guide.html#models">模型配置指南 ↗</a></div>
-          <a class="atlas-image shot-link" href="assets/screens/models-light.png" aria-label="放大模型配置"><img src="assets/screens/models-light.png" width="2880" height="1840" loading="lazy" alt="模型设置列出默认模型、已启用模型和多种模型来源。"></a>
-        </article>
-        <article class="atlas-pane" id="harness-pane">
-          <div><p class="section-tag">Harness</p><h3>规定 Agent 怎么工作。</h3><p>按任务保存配置方案，选择系统指令、技能和工具说明。项目里的 AGENTS.md 可以记录团队的开发约定，下一轮工作也用得上。</p><a class="text-link" href="guide.html#harness">配置指令与工具 ↗</a></div>
-          <a class="atlas-image shot-link" href="assets/screens/harness-light.png" aria-label="放大 Harness 配置"><img src="assets/screens/harness-light.png" width="2880" height="1840" loading="lazy" alt="Harness 配置显示方案、作用域及工具说明开关。"></a>
-        </article>
-        <article class="atlas-pane" id="usage-pane">
-          <div><p class="section-tag">Usage</p><h3>看清用量去了哪里。</h3><p>按日期和模型查看 Token 用量，用每日热力图找出集中工作的日子，再看模型分布，了解输入、输出与缓存各占多少。</p><a class="text-link" href="guide.html#usage">读懂用量统计 ↗</a></div>
-          <a class="atlas-image shot-link" href="assets/screens/usage-light.png" aria-label="放大模型用量统计"><img src="assets/screens/usage-light.png" width="2880" height="1840" loading="lazy" alt="Token 用量视图展示每日活动热力图和模型分布。"></a>
-        </article>
+      <div class="wrap atlas-shell" data-gallery>
+        <div class="atlas-header-row">
+          <div>
+            <p class="eyebrow is-on-orange">MODELS · HARNESS · TELEMETRY</p>
+            <h2 id="atlas-title">全链路配置，<br>按你的习惯装配。</h2>
+          </div>
+          <div class="atlas-tabs" role="tablist" aria-label="切换设置画面" hidden>
+            <button type="button" data-pane="model-pane">01 模型配置</button>
+            <button type="button" data-pane="harness-pane">02 Harness</button>
+            <button type="button" data-pane="usage-pane">03 Token 用量</button>
+          </div>
+        </div>
+
+        <div class="fanned-deck-stage">
+          <div class="deck-back-card card-b1" aria-hidden="true"></div>
+          <div class="deck-back-card card-b2" aria-hidden="true"></div>
+
+          <article class="atlas-pane" id="model-pane">
+            <div>
+              <p class="eyebrow">01 · MODELS &amp; PRICING</p>
+              <h3>多协议接入自己的模型。</h3>
+              <p>原生支持 OpenAI Completions / Responses、Anthropic Messages 与 Google Generative AI；支持自定义每百万 Token 单价与多币种换算，输入框内随时切换模型与思考强度。</p>
+              <a class="text-link" href="guide.html#models">模型配置指南 ↗</a>
+            </div>
+            <a class="atlas-image shot-link" href="assets/screens/models-light.png" aria-label="放大模型配置">
+              <img src="assets/screens/models-light.png" width="2880" height="1840" loading="lazy" alt="模型设置列出默认模型 Claude Sonnet 4.5、已启用模型和多种模型来源。">
+            </a>
+          </article>
+
+          <article class="atlas-pane" id="harness-pane">
+            <div>
+              <p class="eyebrow">02 · HARNESS ENGINE</p>
+              <h3>精确规定 Agent 如何工作。</h3>
+              <p>按任务保存配置方案，组合系统指令、技能说明、上下文压缩与重试策略；自动加载项目根目录 <code>AGENTS.md</code> 团队开发约定。</p>
+              <a class="text-link" href="guide.html#harness">配置指令与工具 ↗</a>
+            </div>
+            <a class="atlas-image shot-link" href="assets/screens/harness-light.png" aria-label="放大 Harness 配置">
+              <img src="assets/screens/harness-light.png" width="2880" height="1840" loading="lazy" alt="Harness 配置界面展示提示词与运行方案、作用域及工具说明开关。">
+            </a>
+          </article>
+
+          <article class="atlas-pane" id="usage-pane">
+            <div>
+              <p class="eyebrow">03 · USAGE ANALYTICS</p>
+              <h3>每一笔 Token 消耗一目了然。</h3>
+              <p>按项目、日期与模型聚合输入/输出/缓存命中率，配合年度每日活动热力图与逐次请求 Trace，精准掌控研发成本。</p>
+              <a class="text-link" href="guide.html#usage">读懂用量统计 ↗</a>
+            </div>
+            <a class="atlas-image shot-link" href="assets/screens/usage-light.png" aria-label="放大模型用量统计">
+              <img src="assets/screens/usage-light.png" width="2880" height="1840" loading="lazy" alt="Token 用量视图展示总用量、估算成本、每日趋势热力图和模型分布。">
+            </a>
+          </article>
+        </div>
       </div>
     </section>
 
+    <!-- 07. DUAL-LIGHT SPLIT COMPARATOR -->
     <section class="appearance wrap" aria-labelledby="appearance-title">
-      <header class="section-intro" data-reveal><div><p class="section-tag">工作区外观</p><h2 id="appearance-title">同一次对话，<br>两种光线。</h2></div><p>用同一条对话对照浅色与深色。留意代码、任务列表与输入框的层次，以及壁纸透过侧栏后的变化。</p></header>
+      <header class="section-intro" data-reveal>
+        <div>
+          <p class="eyebrow">DUAL-LIGHT SYSTEM</p>
+          <h2 id="appearance-title">同一场对话，<br>昼夜两种光线。</h2>
+        </div>
+        <p>左右拖动分界手柄，直接对比深色黑曜石与浅色陶瓷白两套全局统一中性色阶。</p>
+      </header>
       <div class="appearance-compare" data-compare>
-        <figure class="compare-dark"><img src="assets/screens/conversation-dark.png" width="2880" height="1840" alt="深色模式下展开任务计划的 Atlas Notes 对话" loading="lazy"><figcaption>深色</figcaption></figure>
-        <figure class="compare-light"><img src="assets/screens/conversation-light.png" width="2880" height="1840" alt="浅色模式下同一条对话与任务计划" loading="lazy"><figcaption>浅色</figcaption></figure>
+        <figure class="compare-dark"><img src="assets/screens/conversation-dark.png" width="2880" height="1840" alt="深色模式下展开执行过程的 Atlas Notes 对话" loading="lazy"><figcaption>Obsidian · 深色</figcaption></figure>
+        <figure class="compare-light"><img src="assets/screens/conversation-light.png" width="2880" height="1840" alt="浅色模式下同一条对话与代码块" loading="lazy"><figcaption>Ceramic · 浅色</figcaption></figure>
         <span class="compare-handle" aria-hidden="true">↔</span>
         <input type="range" min="0" max="100" value="55" step="1" aria-label="调整浅色和深色界面的分界" hidden>
       </div>
     </section>
-    <section class="toolkit wrap" aria-labelledby="tools-title">
-      <header class="section-intro" data-reveal><div><p class="section-tag">项目工具</p><h2 id="tools-title">把常用的工具，<br>带进同一个窗口。</h2></div></header>
-      <div class="tool-grid">
-        <article data-reveal><div class="tool-glyph" aria-hidden="true">⌘</div><h3>技能与命令</h3><p>把重复的审查、测试或文档步骤存成技能。在输入框键入 <kbd>/</kbd> 就能调用，键入 <kbd>@</kbd> 可以引用项目文件。</p><a class="text-link" href="guide.html#skills">管理技能 ↗</a></article>
-        <article id="extensions" data-reveal><div class="tool-glyph" aria-hidden="true">⇄</div><h3>MCP 与扩展</h3><p>用 MCP 接入已有工具。扩展可以提供自己的命令、面板或状态摘要，例如在会话工作区里查看上下文占用。</p><a class="text-link" href="guide.html#extensions">开发与安装扩展 ↗</a></article>
-        <article data-reveal><div class="tool-glyph" aria-hidden="true">›_</div><h3>终端与运行服务</h3><p>在悬浮工具面板的终端启动本地服务，再打开浏览器标签检查页面。切回对话时，服务继续运行。</p><a class="text-link" href="guide.html#desktop">了解桌面工具 ↗</a></article>
+
+    <!-- 08. TWO26-STYLE ASYMMETRIC FAQ SPLIT -->
+    <section class="start wrap" id="start" aria-labelledby="start-title">
+      <div class="start-grid">
+        <div class="start-cta" data-reveal>
+          <p class="eyebrow">FREQUENTLY ASKED QUESTIONS</p>
+          <h2 id="start-title">你可能想问的<br>几件事。</h2>
+          <p class="start-sub">MIT 开源 · 本地优先存储 · Windows x64 与 macOS 原生客户端。</p>
+          <div class="start-actions">
+            <a class="download" href="https://github.com/huangrx6/pi-studio/releases/latest">
+              <span>下载最新版本</span>
+              <i class="pill-arrow" aria-hidden="true">↓</i>
+            </a>
+            <a class="hero-guide" href="guide.html">完整手册 ↗</a>
+          </div>
+        </div>
+        <div class="faq" data-reveal>
+          <details open>
+            <summary>我的电脑该下载哪个安装包？</summary>
+            <p>Windows x64 选择 <code>Windows-x64-Setup.exe</code>；Apple 芯片 Mac 选择 <code>arm64.dmg</code>，Intel Mac 选择 <code>x64.dmg</code>。<a href="guide.html#quickstart">查看首次安装说明 ↗</a></p>
+          </details>
+          <details>
+            <summary>开始第一次对话前，需要准备什么？</summary>
+            <p>在「设置 → 模型配置」里添加模型来源地址与 API Key，启用至少一个模型；随后新建对话、选择工作区与权限模式即可开始。</p>
+          </details>
+          <details>
+            <summary>代码、会话与凭据保存在哪里？</summary>
+            <p>项目源码留在你选择的本地工作区，Studio 在 <code>~/.pi-studio/</code> 管理投影与偏好设置，模型凭据由系统 <code>safeStorage</code> 加密保护。<a href="guide.html#security">了解数据与权限 ↗</a></p>
+          </details>
+          <details>
+            <summary>手机端如何安全远程控制桌面任务？</summary>
+            <p>通过 Go 单二进制盲转发中继 <code>pi-relay</code>（支持局域网、Tailscale 或公网反向代理 <code>wss://</code>），扫码配对后全链路端到端加密通信。</p>
+          </details>
+        </div>
       </div>
     </section>
-    <section class="start" id="start" aria-labelledby="start-title"><div class="wrap start-grid">
-      <div data-reveal><p class="section-tag">开始使用</p><h2 id="start-title">打开你的<br>第一个工作区。</h2><a class="download" href="https://github.com/huangrx6/pi-studio/releases/latest">下载 Pi Studio <span aria-hidden="true">↓</span></a></div>
-      <div class="faq" data-reveal>
-        <details open><summary>我的电脑该下载哪个安装包？</summary><p>Windows x64 选择 Windows-x64-Setup.exe。Apple 芯片的 Mac 选择 arm64.dmg，Intel Mac 选择 x64.dmg。<a href="guide.html#quickstart">查看首次安装说明 ↗</a></p></details>
-        <details><summary>开始对话前，需要准备什么？</summary><p>在「设置 → 模型配置」里添加服务地址和凭据，启用一个模型。新建对话，选择项目文件夹与工具权限后即可开始。</p></details>
-        <details><summary>项目、会话和凭据存在哪里？</summary><p>文件保存在你选择的工作区，Studio 在本机管理会话与设置。凭据由系统加密保存。使用远程模型时，请求会发送到配置的提供方。<a href="guide.html#security">了解数据与权限 ↗</a></p></details>
-      </div>
-    </div></section>
   </main>
-  <footer class="home-footer wrap"><a class="footer-brand" href="#main"><img class="brand-mark" src="assets/pi-mark.svg" width="24" height="24" alt="">Pi Studio ↑</a><nav aria-label="项目资源"><a href="guide.html">使用手册</a><a href="https://github.com/huangrx6/pi-studio/releases">版本记录</a><a href="https://github.com/huangrx6/pi-studio">GitHub ↗</a></nav></footer>
-  <dialog id="preview" aria-labelledby="preview-label"><div class="preview-bar"><span id="preview-label">界面截图</span><a class="original-image" href="assets/screens/workbench-dark.png">查看原图 ↗</a><button type="button" aria-label="关闭大图">关闭 ×</button></div><img alt=""></dialog>
+
+  <!-- 09. MONUMENTAL FULL-BLEED BLAZE ORANGE FOOTER WITH GIANT EDGE-TO-EDGE WORDMARK (Two26 Signature!) -->
+  <footer class="mega-footer">
+    <svg class="footer-loops" viewBox="0 0 1440 720" fill="none" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+      <path d="M-80 240 C160 80 340 420 560 220 C760 40 940 360 1180 180 C1320 80 1460 160 1560 260" stroke="currentColor" stroke-width="24" stroke-linecap="round"/>
+      <path d="M-40 520 C240 380 460 660 720 460 C960 280 1160 560 1480 420" stroke="currentColor" stroke-width="24" stroke-linecap="round"/>
+    </svg>
+    <div class="wrap mega-footer-top">
+      <div class="footer-pitch">
+        <p class="footer-headline">好了，官网就看到这儿，<br>打开工作台开始写代码吧。</p>
+        <a class="download is-dark-pill" href="https://github.com/huangrx6/pi-studio/releases/latest">
+          <span>下载 Pi Studio</span>
+          <i class="pill-arrow" aria-hidden="true">↓</i>
+        </a>
+      </div>
+      <div class="home-footer-links">
+        <a class="footer-brand" href="#main"><img class="brand-mark" src="assets/pi-mark.svg" width="24" height="24" alt="">Pi Studio ↑</a>
+        <nav aria-label="项目资源">
+          <a href="#showcase">核心模块</a>
+          <a href="#capabilities">引擎架构</a>
+          <a href="guide.html">使用手册</a>
+          <a href="https://github.com/huangrx6/pi-studio/releases">版本记录</a>
+          <a href="https://github.com/huangrx6/pi-studio">GitHub ↗</a>
+        </nav>
+      </div>
+    </div>
+    <div class="mega-wordmark" aria-hidden="true">PI STUDIO</div>
+  </footer>
+
+  <dialog id="preview" aria-labelledby="preview-label">
+    <div class="preview-bar">
+      <span id="preview-label">界面截图</span>
+      <a class="original-image" href="assets/screens/workbench-dark.png">查看原图 ↗</a>
+      <button type="button" aria-label="关闭大图">关闭 ×</button>
+    </div>
+    <img alt="">
+  </dialog>
 </body>
 </html>

@@ -17,6 +17,7 @@ import type {
 } from '../../types/runtime-panel-types';
 import { errorText } from '../../shared/lib/error-text';
 import { useActionConfirmation } from '../../shared/ui/ConfirmDialog';
+import { useToast } from '../../shared/ui/Toast';
 import './styles/runtime-services-panel.css';
 
 const OWNERSHIP_LABEL: Record<RuntimeServiceOwnership, string> = {
@@ -177,11 +178,11 @@ export function RuntimeServicesStatus(props: Props) {
 }
 
 function RuntimeServicesScope({ cwd, workspace }: Props) {
+  const toast = useToast();
   const [open, setOpen] = useState(false);
   const [snapshot, setSnapshot] = useState<RuntimeServiceSnapshot | null>(null);
   const [manualRefresh, setManualRefresh] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [actionError, setActionError] = useState<string | null>(null);
   const [stopBusy, setStopBusy] = useState(false);
   const [stopError, setStopError] = useState<{ service: RuntimeService; message: string } | null>(null);
   const [view, setView] = useState<'task' | 'all'>('task');
@@ -293,11 +294,10 @@ function RuntimeServicesScope({ cwd, workspace }: Props) {
       await navigator.clipboard.writeText(service.url);
       if (!mountedRef.current || request !== copyRequestRef.current) return;
       window.clearTimeout(copyTimerRef.current);
-      setActionError(null);
       setCopiedId(service.id);
       copyTimerRef.current = window.setTimeout(() => setCopiedId(null), 1_400);
     } catch {
-      if (mountedRef.current && request === copyRequestRef.current) setActionError('复制失败，请检查剪贴板权限');
+      if (mountedRef.current && request === copyRequestRef.current) toast.error('复制失败，请检查剪贴板权限');
     }
   }
 
@@ -380,7 +380,6 @@ function RuntimeServicesScope({ cwd, workspace }: Props) {
       <span>{error}{snapshot && <small>以下显示上次扫描结果</small>}</span>
       <button type="button" onClick={() => void scan('manual')}>重试</button>
     </div>}
-    {actionError && <div className="runtime-services-error" role="alert"><span>{actionError}</span><button type="button" onClick={() => setActionError(null)}>关闭</button></div>}
     {stopError && <div className="runtime-services-error" role="alert">
       <span>{stopError.message}</span>
       <button type="button" disabled={stopBusy} onClick={() => void stopService(stopError.service)}>重新终止</button>
@@ -397,7 +396,7 @@ function RuntimeServicesScope({ cwd, workspace }: Props) {
         stopBusy={stopBusy}
         showOwnership={view === 'all'}
         onOpen={() => { void window.piApi.openExternal(service.url).catch(cause => {
-          if (mountedRef.current) setActionError(errorText(cause));
+          if (mountedRef.current) toast.error(cause);
         }); }}
         onCopy={() => void copyAddress(service)}
         onStop={() => void stopService(service)}

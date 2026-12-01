@@ -51,10 +51,13 @@ contextBridge.exposeInMainWorld('piApi', {
     workspaceReady = true;
     for (const deliver of pendingNavigation.splice(0)) deliver();
   },
-  temporaryHistory: () => ipcRenderer.invoke('pi:temporary-history'),
+  temporaryHistory: (options) => ipcRenderer.invoke('pi:temporary-history', options),
   temporaryRead: (id) => ipcRenderer.invoke('pi:temporary-read', id),
   temporaryModel: (payload) => ipcRenderer.invoke('pi:temporary-model', payload),
   temporaryPrompt: (payload) => ipcRenderer.invoke('pi:temporary-prompt', payload),
+  temporaryRename: (id, title) => ipcRenderer.invoke('pi:temporary-rename', { id, title }),
+  temporaryArchive: (id, archived) => ipcRenderer.invoke('pi:temporary-archive', { id, archived }),
+  temporaryDelete: (id) => ipcRenderer.invoke('pi:temporary-delete', id),
   temporaryStop: (id) => ipcRenderer.invoke('pi:temporary-stop', id),
   temporaryClose: (id) => ipcRenderer.invoke('pi:temporary-close', id),
   onTemporary: (listener) => { const handler = (_event, payload) => listener(payload); ipcRenderer.on('pi:temporary-event', handler); return () => ipcRenderer.removeListener('pi:temporary-event', handler); },
@@ -66,6 +69,35 @@ contextBridge.exposeInMainWorld('piApi', {
   deviceStorageLocation: (id, action) => ipcRenderer.invoke('pi:device-storage-location', id, action),
   deviceStorageCleanup: () => ipcRenderer.invoke('pi:device-storage-cleanup'),
   terminalShells: () => ipcRenderer.invoke('pi:terminal-shells'),
+  remoteHostsList: () => ipcRenderer.invoke('pi:remote-hosts-list'),
+  remoteHostSave: (input) => ipcRenderer.invoke('pi:remote-host-save', input),
+  remoteHostDelete: (id) => ipcRenderer.invoke('pi:remote-host-delete', id),
+  remoteHostTrustFingerprint: (payload) => ipcRenderer.invoke('pi:remote-host-trust-fingerprint', payload),
+  remoteHostProbe: (id) => ipcRenderer.invoke('pi:remote-host-probe', id),
+  remoteHostPickPrivateKey: () => ipcRenderer.invoke('pi:remote-host-pick-key'),
+  remoteHostChooseCover: () => ipcRenderer.invoke('pi:remote-host-cover-choose'),
+  remoteHostRemoveCover: (url) => ipcRenderer.invoke('pi:remote-host-cover-remove', url),
+  remoteHostsPreviewSshConfig: (configPath) => ipcRenderer.invoke('pi:remote-hosts-preview-ssh-config', configPath),
+  remoteHostsImportSshConfig: (payload) => ipcRenderer.invoke('pi:remote-hosts-import-ssh-config', payload),
+  remoteTunnelsList: (hostId) => ipcRenderer.invoke('pi:remote-tunnels-list', hostId),
+  remoteTunnelSave: (input) => ipcRenderer.invoke('pi:remote-tunnel-save', input),
+  remoteTunnelDelete: (id) => ipcRenderer.invoke('pi:remote-tunnel-delete', id),
+  remoteTunnelStart: (id) => ipcRenderer.invoke('pi:remote-tunnel-start', id),
+  remoteTunnelStop: (id) => ipcRenderer.invoke('pi:remote-tunnel-stop', id),
+  remoteWorkspacesList: (hostId) => ipcRenderer.invoke('pi:remote-workspaces-list', hostId),
+  remoteWorkspaceSave: (input) => ipcRenderer.invoke('pi:remote-workspace-save', input),
+  remoteWorkspaceDelete: (id) => ipcRenderer.invoke('pi:remote-workspace-delete', id),
+  remoteWorkspaceListDir: (payload) => ipcRenderer.invoke('pi:remote-workspace-list-dir', payload),
+  remoteWorkspaceReadFile: (payload) => ipcRenderer.invoke('pi:remote-workspace-read-file', payload),
+  remoteWorkspaceWriteFile: (payload) => ipcRenderer.invoke('pi:remote-workspace-write-file', payload),
+  remotePlacementsList: (hostId) => ipcRenderer.invoke('pi:remote-placements-list', hostId),
+  remotePlacementLaunch: (input) => ipcRenderer.invoke('pi:remote-placement-launch', input),
+  remotePlacementReconcile: (requestKey) => ipcRenderer.invoke('pi:remote-placement-reconcile', requestKey),
+  remotePlacementStop: (requestKey) => ipcRenderer.invoke('pi:remote-placement-stop', requestKey),
+  remotePlacementAdjudicate: (payload) => ipcRenderer.invoke('pi:remote-placement-adjudicate', payload),
+  remotePlacementSendInbox: (payload) => ipcRenderer.invoke('pi:remote-placement-send-inbox', payload),
+  remotePlacementLogs: (requestKey) => ipcRenderer.invoke('pi:remote-placement-logs', requestKey),
+  remotePlacementGc: (requestKey) => ipcRenderer.invoke('pi:remote-placement-gc', requestKey),
   logsReport: (payload) => ipcRenderer.invoke('pi:logs-report', payload),
   logsQuery: (params) => ipcRenderer.invoke('pi:logs-query', params),
   logsStatus: () => ipcRenderer.invoke('pi:logs-status'),
@@ -119,6 +151,8 @@ contextBridge.exposeInMainWorld('piApi', {
   planConfirmRisk: (id, fingerprint) => ipcRenderer.invoke('pi:plan-confirm-risk', id, fingerprint),
   planOpenArtifact: (runId, targetPath) => ipcRenderer.invoke('pi:plan-open-artifact', runId, targetPath),
   planPickDirectory: title => ipcRenderer.invoke('pi:plan-pick-directory', title),
+  planChooseIcon: () => ipcRenderer.invoke('pi:plan-icon-choose'),
+  planRemoveIcon: (url) => ipcRenderer.invoke('pi:plan-icon-remove', url),
   planSave: input => ipcRenderer.invoke('pi:plan-save', input),
   planAction: (action, id) => ipcRenderer.invoke('pi:plan-action', action, id),
   onPlansChanged: listener => {
@@ -438,5 +472,23 @@ contextBridge.exposeInMainWorld('piApi', {
     const handler = (_event, payload) => listener(payload);
     ipcRenderer.on('pi:conversation-event', handler);
     return () => ipcRenderer.removeListener('pi:conversation-event', handler);
+  },
+  // ---- 远程控制（手机 / 异地端 → 本机 Pi Studio）----
+  remoteControlState: () => ipcRenderer.invoke('pi:remote-control-state'),
+  remoteControlSetConfig: (patch) => ipcRenderer.invoke('pi:remote-control-set-config', patch),
+  remoteControlTestRelay: (origin) => ipcRenderer.invoke('pi:remote-control-test-relay', origin),
+  remoteControlStartPairing: (opts) => ipcRenderer.invoke('pi:remote-control-start-pairing', opts),
+  remoteControlCancelPairing: (pairingId) => ipcRenderer.invoke('pi:remote-control-cancel-pairing', pairingId),
+  remoteControlDecidePairing: (payload) => ipcRenderer.invoke('pi:remote-control-decide-pairing', payload),
+  remoteControlListDevices: () => ipcRenderer.invoke('pi:remote-control-list-devices'),
+  remoteControlUpdateDevice: (payload) => ipcRenderer.invoke('pi:remote-control-update-device', payload),
+  remoteControlRevokeDevice: (id) => ipcRenderer.invoke('pi:remote-control-revoke-device', id),
+  remoteControlRevokeAll: () => ipcRenderer.invoke('pi:remote-control-revoke-all'),
+  remoteControlListAudit: (opts) => ipcRenderer.invoke('pi:remote-control-list-audit', opts),
+  remoteControlResetHostIdentity: () => ipcRenderer.invoke('pi:remote-control-reset-host-identity'),
+  onRemoteControlEvent: (listener) => {
+    const handler = (_event, payload) => listener(payload);
+    ipcRenderer.on('pi:remote-control-event', handler);
+    return () => ipcRenderer.removeListener('pi:remote-control-event', handler);
   },
 });

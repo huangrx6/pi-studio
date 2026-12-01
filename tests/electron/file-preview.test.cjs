@@ -99,13 +99,17 @@ test('archive previews expose bounded file lists and only relevant Office parts'
     { path: 'word/media/image.png', content: 'picture' },
     { path: 'word/vbaProject.bin', content: 'not included in a document preview' },
   ]);
-  assert.deepEqual(previewFromBytes('notes.docx', contents.length, contents).archive.parts, { 'word/document.xml': '<doc>示例</doc>' });
-  const zip = previewFromBytes('files.zip', contents.length, contents).archive;
+  const docx = previewFromBytes('notes.docx', contents.length, contents);
+  assert.deepEqual(docx.archive.parts, { 'word/document.xml': '<doc>示例</doc>' });
+  assert.match(docx.dataUrl, /^data:application\/vnd\.openxmlformats-officedocument\.wordprocessingml\.document;base64,/);
+  const zipPreview = previewFromBytes('files.zip', contents.length, contents);
+  assert.equal(zipPreview.dataUrl, undefined);
+  const zip = zipPreview.archive;
   assert.equal(zip.count, 3);
   assert.equal(zip.entries.find(item => item.name.endsWith('image.png')).size, 7);
-  const tooLarge = 10_000_000;
+  const tooLarge = 18_000_000;
   assert.equal(previewReadSize('notes.docx', tooLarge), 128);
-  assert.match(previewFromBytes('notes.docx', tooLarge, contents).unavailableReason, /8 MB/);
+  assert.match(previewFromBytes('notes.docx', tooLarge, contents).unavailableReason, /16 MB/);
   assert.equal(previewFromBytes('bad.docx', 2, Buffer.from('ab')).kind, 'binary');
   const lfs = Buffer.from('version https://git-lfs.github.com/spec/v1\noid sha256:0\nsize 1234\n');
   assert.match(previewFromBytes('image.jpg', lfs.length, lfs).unavailableReason, /Git LFS/);

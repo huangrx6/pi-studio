@@ -382,6 +382,7 @@ function queryRequestEventsPage(payload = {}, options = {}) {
     retriesOnly: Boolean(payload.retriesOnly),
     hasTraceOnly: Boolean(payload.hasTraceOnly),
     cursor: decodeCursor(payload.cursor),
+    offset: Number.isSafeInteger(Number(payload.offset)) ? Math.max(0, Number(payload.offset)) : 0,
     limit: Number(payload.limit) || 50,
   });
   const naming = buildNamingLookup(db);

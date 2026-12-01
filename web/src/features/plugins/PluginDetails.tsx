@@ -1,6 +1,7 @@
-import { ArrowLeft, ChevronRight, Copy, Ellipsis, ExternalLink, MessageSquareText } from 'lucide-react';
+import { ArrowLeft, ChevronRight, Copy, Ellipsis, ExternalLink, MessageSquareText, X } from 'lucide-react';
 import { useId, useState, type ReactNode } from 'react';
 import { ActionMenu, type MenuAction } from '../../shared/ui/ActionMenu';
+import { HintButton } from '../../shared/ui/HintButton';
 import { SettingsTabs } from '../../shared/settings/SettingsTabs';
 import { catalogCover, PluginPreview } from './PluginPreview';
 import { LoadingIndicator } from '../../shared/ui/LoadingState';
@@ -194,10 +195,11 @@ export type PluginSection = 'overview' | 'resources';
 const sections = [{ value: 'overview', label: '概览' }, { value: 'resources', label: '能力' }] as const;
 
 export function PluginDetail({
-  item, installed, initialSection, busy, preparing, catalogUnavailable, openablePanelId,
+  item, installed, initialSection, inDrawer = false, busy, preparing, catalogUnavailable, openablePanelId,
   onOpenApp, onClose, onOpenResource, onInstall, onToggle, onUninstall,
 }: PluginCatalogEntry & {
   initialSection?: PluginSection;
+  inDrawer?: boolean;
   busy: boolean;
   preparing: boolean;
   catalogUnavailable: boolean;
@@ -228,6 +230,164 @@ export function PluginDetail({
       disabled: catalogUnavailable, run: () => onInstall(listing, menu) });
     actions.push({ label: '卸载插件', destructive: true, dividerBefore: true, run: () => onUninstall(installed) });
   }
+  if (inDrawer) {
+    return (
+      <section className="plugin-detail-page is-drawer" aria-label={`插件 ${item.name}`}>
+        <div className="plugin-detail-drawer-head">
+          <div className="plugin-drawer-topbar">
+            <div className="plugin-drawer-id-group">
+              <HintButton
+                className="plugin-drawer-id-chip"
+                hint="复制插件 ID"
+                placement="below"
+                aria-label="复制插件 ID"
+                onClick={() => void navigator.clipboard.writeText(item.id).then(() => showToast('已复制插件 ID'), () => showToast('复制失败', 'error'))}
+              >
+                <code>{item.id}</code>
+                <Copy aria-hidden="true" />
+              </HintButton>
+              {item.publisher && <span className="plugin-drawer-source-meta">{item.publisher}</span>}
+              {listing && <span className="plugin-drawer-source-meta">{listing.sourceName}</span>}
+            </div>
+            <div className="plugin-drawer-window-controls">
+              {!installed && listing && (
+                <button
+                  type="button"
+                  className="plugin-drawer-cta"
+                  disabled={busy || catalogUnavailable}
+                  aria-busy={preparing || undefined}
+                  onClick={event => onInstall(listing, event.currentTarget)}
+                >
+                  {preparing && <LoadingIndicator />}安装
+                </button>
+              )}
+              {installed && !installed.enabled && (
+                <button type="button" className="plugin-drawer-cta" disabled={busy} onClick={() => onToggle(installed)}>
+                  启用
+                </button>
+              )}
+              {installed?.enabled && openablePanelId && onOpenApp && (
+                <HintButton
+                  className="icon-button"
+                  hint="打开应用"
+                  placement="below"
+                  aria-label="打开应用"
+                  disabled={busy}
+                  onClick={() => onOpenApp(openablePanelId)}
+                >
+                  <ExternalLink />
+                </HintButton>
+              )}
+              {actions.length > 0 && (
+                <HintButton
+                  className="icon-button"
+                  hint="更多插件操作"
+                  placement="below"
+                  aria-haspopup="menu"
+                  aria-expanded={Boolean(menu)}
+                  aria-label="更多插件操作"
+                  disabled={busy}
+                  onClick={event => setMenu(menu ? undefined : event.currentTarget)}
+                >
+                  <Ellipsis />
+                </HintButton>
+              )}
+              <HintButton
+                className="icon-button"
+                hint="关闭"
+                placement="below"
+                aria-label="关闭插件详情"
+                disabled={busy}
+                onClick={onClose}
+              >
+                <X />
+              </HintButton>
+              {menu && <ActionMenu items={actions} anchor={menu} placement="below" align="end" onClose={() => setMenu(undefined)} />}
+            </div>
+          </div>
+
+          <div className="plugin-drawer-identity">
+            <span className="plugin-package-icon plugin-detail-icon">
+              <PackageIcon source={item.iconDataUrl || installed?.iconDataUrl} name={item.name} />
+            </span>
+            <div className="plugin-detail-title">
+              <div className="plugin-detail-heading-row">
+                <h2>{item.name}</h2>
+                {version && <span className="plugin-detail-pill">v{version}</span>}
+                {installed && (
+                  <span className={`plugin-detail-pill ${installed.enabled ? 'is-enabled' : 'is-disabled'}`}>
+                    {installed.enabled && <i className="plugin-detail-status-dot" aria-hidden="true" />}
+                    <span>{installed.enabled ? '已启用' : '已停用'}</span>
+                  </span>
+                )}
+                {installed && listing && installed.version !== listing.latestVersion && (
+                  <span className="plugin-drawer-update-note">来源 v{listing.latestVersion}</span>
+                )}
+              </div>
+              {description && <p className="plugin-detail-summary">{description}</p>}
+              {badges.length > 0 && (
+                <div className="plugin-detail-badges is-inline" aria-label="包含能力">
+                  {badges.map(badge => (
+                    <button
+                      type="button"
+                      className="plugin-detail-badge"
+                      key={badge.kind}
+                      onClick={() => setSection('resources')}
+                    >
+                      {badge.label}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+
+          <div className="plugin-drawer-tabs" role="tablist" aria-label="插件详情">
+            {sections.map((tabItem) => (
+              <button
+                key={tabItem.value}
+                id={`${id}-${tabItem.value}`}
+                type="button"
+                role="tab"
+                aria-selected={section === tabItem.value}
+                aria-controls={`${id}-panel`}
+                className={`plugin-drawer-tab${section === tabItem.value ? ' is-active' : ''}`}
+                onClick={() => setSection(tabItem.value)}
+              >
+                {tabItem.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div role="tabpanel" id={id + '-panel'} aria-labelledby={id + '-' + section} className="plugin-detail-drawer-body plugin-detail-content">
+          {section === 'overview' ? <>
+            {cover && <PluginPreview item={item} screenshot />}
+            {cover && (
+              <section className="plugin-example">
+                <span className="plugin-example-icon" aria-hidden="true"><MessageSquareText /></span>
+                <div className="plugin-example-copy">
+                  <h3>在会话中试试</h3>
+                  <p>{cover.example}</p>
+                </div>
+                <button
+                  type="button"
+                  className="icon-button"
+                  aria-label="复制示例提示词"
+                  title="复制提示词"
+                  onClick={() => void navigator.clipboard.writeText(cover.example).then(() => showToast('已复制示例提示词'), () => showToast('复制失败', 'error'))}
+                >
+                  <Copy aria-hidden="true" />
+                </button>
+              </section>
+            )}
+            {item.description && item.description !== description && <p className="plugin-detail-prose">{item.description}</p>}
+          </> : <PackageResources provides={provides} fallbackProvides={listing?.provides} onOpen={installed ? onOpenResource : undefined} />}
+        </div>
+      </section>
+    );
+  }
+
   return <section className="plugin-detail-page" aria-label={`插件 ${item.name}`}>
     <button className="plugin-detail-back" type="button" onClick={onClose} disabled={busy}><ArrowLeft />返回插件目录</button>
 

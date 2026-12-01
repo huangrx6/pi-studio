@@ -22,6 +22,7 @@ import type {
   ProviderModelInfo,
 } from '../../features/models/model-settings-types';
 import { emptyCustomModelConfig, emptyMediaModels } from '../../features/models/model-settings-types';
+import { compactWorkspaceParent, shortenHomePath } from '../../shared/lib/workspace-path';
 import type { McpInfo, McpTestResult, PiWorkspace, SettingsEditor, SettingsSnapshot, SkillInfo } from '../layout/app-types';
 import type { PluginWorkspaceSection, SettingsDestination, SettingsTab } from '../layout/app-shell-config';
 import type { useActionConfirmation } from '../../shared/ui/ConfirmDialog';
@@ -516,7 +517,8 @@ export function useSettingsWorkspace(options: SettingsWorkspaceOptions) {
   const skillWorkspaceOptions = workspaces.map((item) => ({
     value: item.cwd,
     label: item.name || item.cwd,
-    description: item.cwd,
+    description: compactWorkspaceParent(item.cwd, item.name, workspaces) || undefined,
+    title: shortenHomePath(item.cwd),
   }));
 
   function submitEditor(dismiss: ModalDismiss) {

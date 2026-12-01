@@ -1,11 +1,15 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, CalendarClock, Clock3, FolderOpen, Plus, Shield, X } from 'lucide-react';
 import { DatePicker } from '../../shared/ui/DatePicker';
 import { addPickerDays, todayIsoDay } from '../../shared/ui/date-picker';
 import { errorText } from '../../shared/lib/error-text';
+import { customIconBadgeSrc, type IconBadgeValue } from '../../shared/ui/IconBadge';
+import { IconBadgePicker } from '../../shared/ui/IconBadgePicker';
 import { Select } from '../../shared/ui/Select';
+import { compactWorkspaceParent, shortenHomePath } from '../../shared/lib/workspace-path';
 import { TimePicker } from '../../shared/ui/TimePicker';
 import { SettingsDialog } from '../../shared/settings/SettingsDialog';
+import { useSettingsDraftGuard } from '../../shared/settings/SettingsDraftGuard';
 import type { ModelOption } from '../../types/model-types';
 import type {
   PlanCapabilityAllowMap,
@@ -15,6 +19,14 @@ import type {
   StudioPlan,
 } from '../../types/plans';
 import { localZone, stamp, weekdayNames, workingDays } from './plan-display';
+import {
+  defaultPlanBadgeFallback,
+  getPlanIcon,
+  isManagedPlanIconUrl,
+  PLAN_ICON_PRESETS,
+  removeManagedPlanIcon,
+  setPlanIcon,
+} from './plan-icons';
 
 type Cadence = PlanSchedule['kind'] | 'workdays';
 type PermissionMode = 'safe' | 'workspace' | 'custom';
@@ -109,6 +121,9 @@ export function PlanEditor({ initial, workspaces, currentWorkspace, onChooseWork
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [preview, setPreview] = useState('');
+  const [iconChoice, setIconChoice] = useState<IconBadgeValue | null>(() => getPlanIcon(initial.id));
+  const initialCustomIconUrlRef = useRef<string>(customIconBadgeSrc(getPlanIcon(initial.id)));
+  const stagedIconUrlsRef = useRef<string[]>([]);
   const zone = rule?.zone || localZone();
 
   const schedule = useMemo<PlanSchedule>(() => {
@@ -207,6 +222,48 @@ export function PlanEditor({ initial, workspaces, currentWorkspace, onChooseWork
   const shellRequestedWithReadRoots = readRoots.length > 0 && (
     permissionMode === 'workspace' || (permissionMode === 'custom' && Boolean(customAllow.shell))
   );
+  const autoIconFallback = useMemo(
+    () => defaultPlanBadgeFallback({ name, schedule }),
+    [name, schedule],
+  );
+  const initialSnapshotRef = useRef<string | null>(null);
+  const currentSnapshot = useMemo(
+    () => JSON.stringify({
+      name,
+      prompt,
+      projectCwd,
+      outputDir,
+      readRoots,
+      modelRef,
+      misfirePolicy,
+      permissionPolicy,
+      schedule,
+      iconChoice,
+    }),
+    [name, prompt, projectCwd, outputDir, readRoots, modelRef, misfirePolicy, permissionPolicy, schedule, iconChoice],
+  );
+  if (initialSnapshotRef.current === null) {
+    initialSnapshotRef.current = currentSnapshot;
+  }
+  const dirty = currentSnapshot !== initialSnapshotRef.current;
+  useSettingsDraftGuard({ label: initial.id ? '编辑计划' : '新建计划', dirty, saving: busy });
+
+  function handleCancelClose() {
+    const toDiscard = stagedIconUrlsRef.current.splice(0);
+    for (const url of toDiscard) {
+      void removeManagedPlanIcon(url);
+    }
+    onClose();
+  }
+
+  async function pickCustomPlanIcon() {
+    if (typeof window.piApi.planChooseIcon !== 'function') return null;
+    const media = await window.piApi.planChooseIcon();
+    if (media?.url) {
+      stagedIconUrlsRef.current.push(media.url);
+    }
+    return media;
+  }
 
   return (
     <SettingsDialog
@@ -215,13 +272,14 @@ export function PlanEditor({ initial, workspaces, currentWorkspace, onChooseWork
       action={initial.id ? '保存更改' : '创建计划'}
       loading={false}
       busy={busy}
+      dirty={dirty}
       error={error || null}
       unavailable={!name.trim() || !prompt.trim()}
-      onClose={onClose}
+      onClose={handleCancelClose}
       onSubmit={async (dismiss) => {
         setBusy(true); setError('');
         try {
-          await window.piApi.planSave({
+          const savedId = await window.piApi.planSave({
             id: initial.id,
             name,
             prompt,
@@ -235,6 +293,20 @@ export function PlanEditor({ initial, workspaces, currentWorkspace, onChooseWork
             acknowledgeRisk: acknowledgeRisk && Boolean(riskPreview?.requiresConfirmation),
             ...(acknowledgeRisk && riskPreview?.fingerprint ? { riskAckFingerprint: riskPreview.fingerprint } : {}),
           });
+          const resolvedId = savedId || initial.id;
+          if (resolvedId) {
+            setPlanIcon(resolvedId, iconChoice);
+          }
+          const finalUrl = customIconBadgeSrc(iconChoice);
+          const staged = stagedIconUrlsRef.current.splice(0);
+          for (const url of staged) {
+            if (url !== finalUrl) {
+              void removeManagedPlanIcon(url);
+            }
+          }
+          if (isManagedPlanIconUrl(initialCustomIconUrlRef.current) && initialCustomIconUrlRef.current !== finalUrl) {
+            void removeManagedPlanIcon(initialCustomIconUrlRef.current);
+          }
           await dismiss(onClose);
         } catch (cause) {
           setBusy(false);
@@ -257,7 +329,12 @@ export function PlanEditor({ initial, workspaces, currentWorkspace, onChooseWork
                 onChange={setProjectCwd}
                 options={[
                   { value: '', label: '独立计划（不关联项目）', description: '在托管隔离目录中运行，产出按次归档' },
-                  ...workspaces.map((p) => ({ value: p.cwd, label: p.name, description: p.cwd })),
+                  ...workspaces.map((p) => ({
+                    value: p.cwd,
+                    label: p.name,
+                    description: compactWorkspaceParent(p.cwd, p.name, workspaces) || undefined,
+                    title: shortenHomePath(p.cwd),
+                  })),
                 ]}
               />
               <button
@@ -275,6 +352,17 @@ export function PlanEditor({ initial, workspaces, currentWorkspace, onChooseWork
             </div>
           </div>
         </div>
+
+        <IconBadgePicker
+          label="计划图标与配色"
+          value={iconChoice}
+          onChange={setIconChoice}
+          presets={PLAN_ICON_PRESETS}
+          defaultIcon={autoIconFallback.icon}
+          defaultColor={autoIconFallback.color}
+          onPickCustomImage={typeof window.piApi.planChooseIcon === 'function' ? pickCustomPlanIcon : undefined}
+          onError={(msg) => setError(msg)}
+        />
 
         <label className="settings-field">
           <span>执行指令</span>

@@ -175,7 +175,7 @@ export function HarnessSettings({ cwd, initial, enabledTools, onUpdated, onCompa
     open({ kind: 'create', source: { ...source, icon: null } });
   }
   return <div className="settings-preference-page harness-settings">
-    <SettingsPageHeader title="Harness 配置" iconPosition="end" meta="编排系统提示词与全局运行策略。"
+    <SettingsPageHeader title="提示词与运行" iconPosition="end" meta="自定义 AI 的系统指令与对话运行策略。"
       icon={<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round">
         <rect x="2.5" y="5" width="27" height="22" rx="4" /><path d="M3 11.5h26M9 16l-3 3 3 3m14-6 3 3-3 3" />
         <path d="m17.5 15.5-3 7" stroke="var(--accent)" />

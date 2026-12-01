@@ -1,18 +1,39 @@
-.installed-skills { min-width: 0; }
-.installed-skill-group + .installed-skill-group { border-top: 1px solid var(--divider); }
+/* ============================================================================
+ * Installed Skills — Instruction Blueprint Card Deck (Ref 2 + Ref 3)
+ * 100% global tokens from palette.css / tokens.css / typography.css.
+ * ========================================================================== */
+
+.installed-skills { min-width: 0; container-type: inline-size; }
+
+.skill-groups-stack {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.installed-skill-group {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-panel);
+  background: var(--surface-raised);
+  overflow: hidden;
+}
+
 .installed-skill-group .pi-accordion > summary {
   min-height: var(--settings-row-height);
   gap: var(--space-3);
-  padding: var(--space-3) var(--settings-row-padding-x);
+  padding: var(--space-3) var(--space-4);
   border-radius: 0;
 }
-.installed-skill-group .pi-accordion[open] > summary { margin-block-end: 0; }
+.installed-skill-group .pi-accordion[open] > summary {
+  margin-block-end: 0;
+  border-bottom: 1px solid var(--divider);
+}
 .installed-skill-group .pi-accordion > summary:is(:hover, :focus-visible) {
   background: var(--surface-hover);
   color: var(--text);
 }
 .installed-skill-group .pi-accordion > summary:is(:hover, :focus-visible) > .pi-accordion-chevron { color: var(--text); }
 .installed-skill-group-heading .pi-accordion-label { flex-wrap: nowrap; gap: var(--space-3); }
+
 .skill-group-badge {
   display: grid;
   place-items: center;
@@ -21,18 +42,14 @@
   height: var(--space-8);
   border: 1px solid var(--divider);
   border-radius: var(--radius-control);
-  background: var(--settings-page-bg);
-  color: var(--text-2);
-}
-.skill-group-badge[data-origin="studio"],
-.skill-group-badge[data-origin="plugin"] {
-  border-color: var(--border);
-  background: var(--surface-raised);
+  background: var(--surface-inset);
   color: var(--text-2);
 }
 .skill-group-badge svg { width: var(--icon-md); height: var(--icon-md); }
+
 .installed-skill-group-heading .pi-accordion-label > strong {
-  font: var(--weight-semibold) var(--text-label)/var(--leading-normal) var(--font);
+  font-size: var(--text-label);
+  font-weight: var(--weight-semibold);
 }
 .installed-skill-group-heading small {
   min-width: 0;
@@ -44,84 +61,204 @@
 }
 .installed-skill-group-heading .pi-accordion-badge {
   margin-inline-start: auto;
-  padding: 0;
-  background: transparent;
+  padding: 2px var(--space-2);
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-round);
+  background: var(--tint-neutral);
   color: var(--muted);
   font-size: var(--text-caption);
+  font-variant-numeric: tabular-nums;
 }
+
+/* Blueprint Card Grid inside each Skill Group */
 .installed-skill-list {
-  list-style: none;
-  margin: 0 var(--settings-row-padding-x) 0 calc(var(--settings-row-padding-x) + var(--space-8) + var(--space-3));
-  padding: 0;
-  border-top: 1px solid var(--divider);
-}
-.installed-skill-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  min-height: var(--settings-row-height);
-  gap: var(--settings-row-gap);
-  padding-block: var(--space-3);
-  border-bottom: 1px solid var(--divider);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-3);
+  list-style: none;
+  margin: 0;
+  padding: var(--space-4);
 }
-.installed-skill-row:last-child { border-bottom: 0; }
-.installed-skill-copy { display: grid; gap: var(--space-1); min-width: 0; }
+
+.installed-skill-row {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--tint-neutral);
+  transition: border-color var(--transition-fast), background-color var(--transition-fast), transform var(--motion-enter);
+}
+.installed-skill-row:hover {
+  border-color: var(--border-hover);
+  background: var(--surface-hover);
+  transform: translateY(-1px);
+}
+.installed-skill-row[data-availability='unavailable'] {
+  border-color: var(--warning-border);
+}
+
+.installed-skill-card-top {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.installed-skill-doc-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-tag);
+  background: var(--surface-raised);
+  color: var(--text-2);
+  font: var(--weight-medium) var(--text-caption)/1 var(--mono);
+  flex: none;
+}
+.installed-skill-doc-tag svg {
+  width: var(--icon-xs);
+  height: var(--icon-xs);
+  color: var(--muted);
+}
+
+.installed-skill-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-round);
+  background: var(--surface-raised);
+  color: var(--text-2);
+  font-size: var(--text-caption);
+  font-weight: var(--weight-medium);
+  white-space: nowrap;
+}
+.installed-skill-status[data-tone='attention'] {
+  border-color: var(--warning-border);
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+
+.installed-skill-actions {
+  position: relative;
+  z-index: 2;
+  margin-inline-start: auto;
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+.installed-skill-actions .settings-text-button { white-space: nowrap; }
+
+.installed-skill-copy {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+}
 .installed-skill-open {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-1);
   justify-self: start;
   max-width: 100%;
   padding: 0;
   text-align: left;
   color: var(--text);
 }
-.installed-skill-open strong { min-width: 0; overflow-wrap: anywhere; font: var(--font-label); }
-.installed-skill-open svg { width: var(--icon-xs); height: var(--icon-xs); flex: none; color: var(--faint); }
+.installed-skill-open::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius-card);
+}
+.installed-skill-open:focus-visible { outline: none; }
+.installed-skill-open:focus-visible::after {
+  outline: 2px solid var(--focus-color);
+  outline-offset: -2px;
+}
+.installed-skill-open strong {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--text-body);
+  font-weight: var(--weight-semibold);
+}
+
 .installed-skill-copy p {
   display: -webkit-box;
   margin: 0;
   overflow: hidden;
   color: var(--muted);
   font: var(--font-description);
+  line-height: var(--leading-body);
   overflow-wrap: anywhere;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
 }
-.installed-skill-status { color: var(--muted); font-size: var(--text-caption); }
-.installed-skill-row[data-availability="unavailable"] .installed-skill-status { color: var(--warning); font-weight: var(--weight-medium); }
+
+.installed-skill-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-top: auto;
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--divider);
+}
 
 .installed-skill-meta {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
-  margin-top: 2px;
+  min-width: 0;
 }
 .installed-skill-origin {
   display: inline-flex;
   align-items: center;
   padding: 1px var(--space-2);
   border: 1px solid var(--divider);
-  border-radius: var(--radius-tag);
-  background: var(--settings-page-bg);
+  border-radius: var(--radius-round);
+  background: var(--surface-raised);
   color: var(--text-2);
-  font: var(--weight-medium) var(--text-caption)/var(--leading-normal) var(--font);
+  font-size: var(--text-caption);
+  font-weight: var(--weight-medium);
 }
-.installed-skill-actions { display: flex; align-items: center; gap: var(--space-1); }
-.installed-skill-actions .settings-text-button { white-space: nowrap; }
-.installed-skills-empty {
-  border-style: solid;
-  border-radius: var(--radius-card);
-  background: var(--settings-card-bg);
-  box-shadow: var(--settings-card-shadow);
-  padding: var(--space-4) var(--settings-group-inset);
+
+.installed-skill-jump {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--muted);
+  font-size: var(--text-caption);
+  white-space: nowrap;
+  transition: color var(--transition-fast);
 }
+.installed-skill-jump svg {
+  width: var(--icon-xs);
+  height: var(--icon-xs);
+  transition: transform var(--transition-fast);
+}
+.installed-skill-row:hover .installed-skill-jump {
+  color: var(--text);
+}
+.installed-skill-row:hover .installed-skill-jump svg {
+  transform: translate(1px, -1px);
+}
+
 .installed-skill-diagnostics {
-  margin-top: var(--settings-heading-gap);
+  margin-top: var(--space-4);
   padding: var(--space-3) var(--space-4);
   border: 1px solid var(--warning-border);
-  border-radius: var(--radius-control);
+  border-radius: var(--radius-card);
   background: var(--warning-soft);
 }
 .installed-skill-diagnostics h3 { margin: 0; color: var(--text); font-size: var(--text-subtitle); font-weight: var(--weight-semibold); }
@@ -129,7 +266,7 @@
 .installed-skill-diagnostics li { padding: var(--space-2) 0; border-top: 1px solid var(--divider); }
 .installed-skill-diagnostics code { color: var(--muted); font: var(--text-code)/var(--leading-body) var(--mono); overflow-wrap: anywhere; }
 .installed-skill-diagnostics p { margin: var(--space-1) 0 0; color: var(--warning); font-size: var(--text-description); line-height: var(--leading-body); white-space: pre-wrap; overflow-wrap: anywhere; }
-.installed-skill-open:focus-visible, .installed-skill-actions button:focus-visible { outline: 2px solid var(--focus-color); outline-offset: 2px; border-radius: var(--radius-control); }
+.installed-skill-actions button:focus-visible { outline: 2px solid var(--focus-color); outline-offset: 2px; border-radius: var(--radius-control); }
 
 .detail-dialog.skill-directories-dialog { width: min(520px, 100%); }
 .skill-directories-dialog .detail-header { flex: none; align-items: center; }
@@ -140,3 +277,14 @@
 .skill-directory-list dt { font-size: var(--text-label); font-weight: var(--weight-medium); }
 .skill-directory-list dd { margin: 0; }
 .skill-directory-list code { color: var(--muted); font: var(--text-code)/var(--leading-normal) var(--mono); overflow-wrap: anywhere; user-select: text; }
+
+@container (max-width: 820px) {
+  .installed-skill-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@container (max-width: 520px) {
+  .installed-skill-list {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

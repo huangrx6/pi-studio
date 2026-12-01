@@ -45,6 +45,8 @@ const { registerGitWorkspaceIpc } = require('../domains/git/ipc.cjs');
 const { registerBrowserIpc } = require('../domains/browser/ipc.cjs');
 const { registerDesktopControlIpc } = require('../domains/desktop-control/ipc.cjs');
 const { registerLogsIpc } = require('../domains/logs/ipc.cjs');
+const { registerRemoteHostsIpc } = require('../domains/remote-hosts/ipc.cjs');
+const { registerRemoteControlIpc } = require('../domains/remote-control/ipc.cjs');
 
 function registerIpc(waitForStartup) {
   registerSystemIpc(waitForStartup);
@@ -71,6 +73,8 @@ function registerIpc(waitForStartup) {
   registerBrowserIpc();
   registerDesktopControlIpc();
   registerLogsIpc();
+  registerRemoteHostsIpc();
+  registerRemoteControlIpc();
 }
 
 module.exports = { registerIpc };

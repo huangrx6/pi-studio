@@ -65,7 +65,7 @@
 }
 
 .info-hint:hover .info-hint-tooltip,
-.info-hint:focus .info-hint-tooltip {
+.info-hint:focus-visible:not([data-pointer-dismiss]):not([data-suppress-hint]) .info-hint-tooltip {
   display: block;
   animation: info-hint-in 120ms ease-out;
 }

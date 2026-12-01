@@ -5,6 +5,7 @@ import { HintButton } from '../../shared/ui/HintButton';
 import { LoadingState } from '../../shared/ui/LoadingState';
 import { PreferenceGroup, PreferenceRow } from '../../shared/settings/PreferenceGroup';
 import { Select } from '../../shared/ui/Select';
+import { compactWorkspaceParent, shortenHomePath } from '../../shared/lib/workspace-path';
 import { SettingsEmptyState } from '../../shared/settings/SettingsEmptyState';
 import { GitEmptyVisual } from '../../shared/settings/SettingsEmptyVisuals';
 import { SettingsPageHeader } from '../../shared/settings/SettingsPageHeader';
@@ -198,10 +199,15 @@ export function GitSettings({ cwd, workspaces, preferences, onChange, onOpenWork
   onChange: <K extends keyof GitDiffPreferences>(key: K, value: Preferences[K]) => void;
 }) {
   const [picked, setPicked] = useState('');
-  const options = workspaces.map(workspace => ({ value: workspace.cwd, label: workspace.name, description: workspace.cwd }));
-  if (cwd && !options.some(option => option.value === cwd)) {
-    options.push({ value: cwd, label: cwd.split(/[\\/]/).filter(Boolean).at(-1) || cwd, description: cwd });
-  }
+  const allWorkspaces = cwd && !workspaces.some(w => w.cwd === cwd)
+    ? [...workspaces, { cwd, name: cwd.split(/[\\/]/).filter(Boolean).at(-1) || cwd }]
+    : workspaces;
+  const options = allWorkspaces.map(workspace => ({
+    value: workspace.cwd,
+    label: workspace.name,
+    description: compactWorkspaceParent(workspace.cwd, workspace.name, allWorkspaces) || undefined,
+    title: shortenHomePath(workspace.cwd),
+  }));
   const selected = options.find(option => option.value === picked) || options.find(option => option.value === cwd) || options[0];
   const target = selected?.value || '';
   const conversation = useContext(GitRepositoryContext);
@@ -241,7 +247,7 @@ export function GitSettings({ cwd, workspaces, preferences, onChange, onOpenWork
     <SettingsPageHeader
       iconPosition="end"
       title="Git"
-      meta="查看当前工作区仓库状态、管理隔离工作树并配置差异显示。"
+      meta="管理仓库状态、工作树与代码差异。"
       icon={<BranchIcon aria-hidden="true" />}
     />
     <div className="settings-preference-groups">

@@ -18,6 +18,7 @@ const {
   ensurePlanWorkdir,
   isManagedPlanPath,
   managedPlanWorkdirPath,
+  resolveManagedRunDir,
   summarizeReport,
 } = require('./plan-storage.cjs');
 
@@ -495,6 +496,43 @@ class PlanStore {
       if (this.activeRun(id)) throw new Error('请先停止本次运行，再删除计划');
       this.db.prepare('DELETE FROM plans WHERE id=?').run(id);
     });
+  }
+
+  removeRun(runId) {
+    const cleanId = typeof runId === 'string' ? runId.trim() : '';
+    if (!cleanId) throw new Error('运行记录不存在');
+    const removed = this.studio.transaction(() => {
+      const row = this.db.prepare(`
+        SELECT id, plan_id AS planId, status, run_dir AS runDir, session_id AS sessionId
+        FROM plan_runs
+        WHERE id = ?
+        LIMIT 1
+      `).get(cleanId);
+      if (!row) throw new Error('运行记录不存在');
+      if (row.status === 'running' || row.status === 'queued') {
+        throw new Error('正在执行或排队中的运行记录不能删除，请先停止运行');
+      }
+      this.db.prepare('DELETE FROM plan_runs WHERE id = ?').run(row.id);
+      if (row.sessionId) {
+        this.db.prepare('DELETE FROM conversations WHERE public_id = ?').run(row.sessionId);
+      }
+      return row;
+    });
+
+    if (removed.runDir) {
+      const storageOpts = this.storageOptions();
+      const bucketId = removed.planId || removed.id;
+      try {
+        const managedDir = resolveManagedRunDir(bucketId, removed.id, storageOpts);
+        if (managedDir && isManagedPlanPath(managedDir, storageOpts)) {
+          fs.rmSync(managedDir, { recursive: true, force: true });
+        }
+      } catch {
+        // Ignore non-managed or already missing run directories.
+      }
+    }
+
+    return { deleted: true, id: removed.id };
   }
 
   activeRun(id) {

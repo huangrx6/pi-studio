@@ -204,10 +204,24 @@ composer-dock 仍留在普通文档流中而不是绝对定位，因此消息不
   font-size: var(--text-description);
 }
 
-/* 跳转落点：短暂高亮，避免在大段输出里找不到位置 */
-.messages [id^='chat-turn-'].is-search-hit,
+/* 跳转落点：用户消息精准高亮气泡本身（避免把右对齐气泡左侧的整行空白染成色块），
+   助手消息高亮对应回答块。 */
+.messages [id^='chat-turn-'].is-search-hit .user-bubble,
+.messages [id^='chat-turn-'].is-search-hit:not(:has(.user-bubble)) :is(.attachment-card, .message-images) {
+  animation: search-hit-bubble 1.6s ease-out;
+}
 .messages [id^='chat-assistant-turn-'].is-search-hit {
   animation: search-hit 1.6s ease-out;
+}
+@keyframes search-hit-bubble {
+  0%, 35% {
+    border-color: var(--accent-border);
+    box-shadow: 0 0 0 3px var(--accent-tint);
+  }
+  100% {
+    border-color: var(--message-border);
+    box-shadow: none;
+  }
 }
 @keyframes search-hit {
   0%, 35% { background: var(--accent-tint); box-shadow: 0 0 0 6px var(--accent-tint); border-radius: var(--radius-card); }
@@ -339,7 +353,7 @@ composer-dock 仍留在普通文档流中而不是绝对定位，因此消息不
 .context-usage { position: relative; display: flex; align-items: center; min-width: 0; }
 .context-usage-trigger { display: flex; align-items: center; gap: 5px; height: var(--control-sm); padding: 0 7px; border: 0; border-radius: var(--radius-control); background: none; color: var(--muted); font-size: var(--text-caption); font-variant-numeric: tabular-nums; }
 .context-usage-trigger:hover, .context-usage-trigger.is-open { background: var(--surface-soft); color: var(--text); }
-.context-usage-trigger:focus-visible { outline: 2px solid var(--focus-color); outline-offset: 1px; }
+.context-usage-trigger:focus-visible { outline: 1.5px solid var(--focus-color); outline-offset: -1.5px; }
 .context-usage-ring { width: 14px; height: 14px; flex: none; transform: rotate(-90deg); }
 .context-usage-ring-track { fill: none; stroke: var(--border-strong); stroke-width: 2; }
 .context-usage-ring-value { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linecap: round; transition: stroke-dasharray var(--transition); }

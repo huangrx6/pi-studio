@@ -54,7 +54,7 @@ type SettingsEditorDialogProps = {
   skillWorkspace: string;
   setSkillWorkspace: (workspace: string) => void;
   workspaces: Array<{ cwd: string; name: string }>;
-  skillWorkspaceOptions: Array<{ value: string; label: string; description: string }>;
+  skillWorkspaceOptions: Array<{ value: string; label: string; description?: string; title?: string }>;
   onClose: (dismiss?: ModalDismiss) => void;
   onRetryLoad: () => void;
   onSubmit: (dismiss: ModalDismiss) => void;
@@ -112,6 +112,7 @@ export function SettingsEditorDialog({
     loading={editorLoading}
     unavailable={Boolean(!editor.editId && editorUnavailable)}
     error={editorUnavailable ? editorError : null}
+    confirmSave={editorCommitted || Boolean(editor.editId && editorUnavailable) || editor.kind === 'skill' ? false : undefined}
     onClose={onClose}
     onRequestClose={onClose}
     onSubmit={dismiss => {

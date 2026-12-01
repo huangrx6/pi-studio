@@ -67,6 +67,7 @@ function harness({ submit, page = async () => ({ messages: [] }) }) {
     sendBlockedRef: { current: false },
     requestRef: { current: '' },
     latestPromptBySessionRef: { current: new Map() },
+    pendingLocalSubmissionRef: { current: new Map() },
     outlineItems: [],
     resumeTranscriptFollow() {},
     setMessages(update) {
@@ -160,6 +161,7 @@ function sendHarness({
     turnActiveRef: { current: turnActive },
     queuedEditContextsRef: { current: {} },
     latestPromptBySessionRef: { current: new Map() },
+    pendingLocalSubmissionRef: { current: new Map() },
     modelPickerRequestRef: { current: 0 },
     session: { id: 'A', cwd: '/workspace-a' },
     workspace: '/workspace-a',

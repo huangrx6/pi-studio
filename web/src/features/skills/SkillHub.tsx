@@ -23,6 +23,7 @@ import type {
   SkillSource,
 } from '../../types/global.d';
 import { useSettingsToast } from '../../shared/settings/SettingsToast';
+import { compactWorkspaceParent, shortenHomePath } from '../../shared/lib/workspace-path';
 import { errorText } from '../../shared/lib/error-text';
 import { formatFileSize } from '../../shared/files/filesize';
 import './styles/skill-library.css';
@@ -532,7 +533,12 @@ function SkillInstallPreviewDialog({
               disabled={installing || committed}
               label="项目技能工作区"
               value={targetWorkspace}
-              options={workspaces.map((entry) => ({ value: entry.cwd, label: entry.name || entry.cwd, description: entry.cwd }))}
+              options={workspaces.map((entry) => ({
+                value: entry.cwd,
+                label: entry.name || entry.cwd,
+                description: compactWorkspaceParent(entry.cwd, entry.name, workspaces) || undefined,
+                title: shortenHomePath(entry.cwd),
+              }))}
               onChange={changeWorkspace}
               leadingIcon={<Folder />}
             />}

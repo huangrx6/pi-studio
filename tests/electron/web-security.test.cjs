@@ -13,6 +13,7 @@ test('production renderer CSP enables only the capabilities Pi Studio uses', () 
   assert.doesNotMatch(policy, /unsafe-eval/);
   assert.doesNotMatch(policy.split('; ').find(directive => directive.startsWith('script-src ')), /nonce-|unsafe-inline/);
   assert.match(policy, /object-src 'none'/);
+  assert.match(policy, /frame-src pi-ext: blob:/);
   assert.match(policy, /frame-ancestors 'none'/);
   assert.match(policy, /img-src [^;]*pi-media:[^;]*https:[^;]*http:/);
 });

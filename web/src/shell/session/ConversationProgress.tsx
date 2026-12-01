@@ -1,5 +1,7 @@
 import { memo, useId, useMemo, useState } from 'react';
 import { ChevronDown, ChevronRight, ChevronUp, History, Target } from 'lucide-react';
+import { SettingsEmptyState } from '../../shared/settings/SettingsEmptyState';
+import { GoalBeaconArt, SubagentDispatchArt } from './SessionEmptyArt';
 import { LongTaskDock } from '../../features/conversation/tasks/LongTaskDock';
 import { longTaskPresentation } from '../../features/conversation/tasks/long-task-presentation';
 import { TodoDock } from '../../features/conversation/tasks/TodoDock';
@@ -54,31 +56,49 @@ function ConversationProgressView(props: ProgressProps) {
   const allTasks = <ViewAll label="查看全部任务" onClick={props.onOpenTasks} />;
   return <div className="conversation-progress">
     <header className="progress-head"><strong>会话进展</strong></header>
-    {!sessionId ? <p className="progress-empty">选择一个会话查看进展</p> : <>
-      <section className="progress-goal" aria-label="目标任务">
-        {longTaskPresentation(goal, running)
-          ? <LongTaskDock key={goal?.goalId || goal?.goal} state={goal} running={running} featured busy={props.goalBusy} onChange={props.onGoalAction} onEditGoal={props.onEditGoal} />
-          : <button type="button" className="progress-row" onClick={props.onEditGoal}><Target /><span>设置目标</span><ChevronRight /></button>}
-      </section>
-      <section className="progress-tasks" aria-label="任务列表">
-        <TodoDock key={tasks?.planId} details={tasks} headerAction={allTasks} />
-        <button type="button" className="progress-history-toggle" onClick={props.onOpenHistory}><History aria-hidden="true" />历史清单</button>
-      </section>
-      <section className="progress-agents" aria-label="子智能体">
-        <header className="progress-section-head">
-          <h3>子智能体{agents.length > 0 && <small>{agents.length}</small>}</h3>
-          <ViewAll label="查看全部子智能体" onClick={props.onAgents} />
-        </header>
-        {!!agents.length && <div className="progress-agent-list" id={agentsId} tabIndex={agentsExpanded ? 0 : undefined}>
-          {visibleAgents.map(child => <ProgressAgentRow key={child.key} child={child} onAgent={props.onAgent} />)}
-        </div>}
-        {agents.length > previewLimit && <button type="button" className="progress-text-action progress-agents-more"
-          aria-controls={agentsId} aria-expanded={agentsExpanded} onClick={() => setAgentsExpanded(value => !value)}>
-          {agentsExpanded ? '收起子智能体' : `展开其余 ${agents.length - previewLimit} 个子智能体`}
-          {agentsExpanded ? <ChevronUp /> : <ChevronDown />}
-        </button>}
-      </section>
-    </>}
+    {!sessionId ? <SettingsEmptyState
+      variant="stage"
+      heading="h3"
+      className="progress-empty-stage"
+      title="选择一个会话查看进展"
+      description="打开任意会话后，这里会汇总目标、待办任务与子智能体运行进度。"
+      visual={<GoalBeaconArt />}
+    /> : <div className="progress-grid">
+      <div className="progress-primary">
+        <section className="progress-goal" aria-label="目标任务">
+          {longTaskPresentation(goal, running)
+            ? <LongTaskDock key={goal?.goalId || goal?.goal} state={goal} running={running} featured busy={props.goalBusy} onChange={props.onGoalAction} onEditGoal={props.onEditGoal} />
+            : <button type="button" className="progress-row" onClick={props.onEditGoal}><Target /><span>设置目标</span><ChevronRight /></button>}
+        </section>
+        <section className="progress-tasks" aria-label="任务列表">
+          <TodoDock key={tasks?.planId} details={tasks} headerAction={allTasks} />
+          <button type="button" className="progress-history-toggle" onClick={props.onOpenHistory}><History aria-hidden="true" />历史清单</button>
+        </section>
+      </div>
+      <div className="progress-secondary">
+        <section className="progress-agents" aria-label="子智能体">
+          <header className="progress-section-head">
+            <h3>子智能体{agents.length > 0 && <small>{agents.length}</small>}</h3>
+            <ViewAll label="查看全部子智能体" onClick={props.onAgents} />
+          </header>
+          {agents.length > 0 ? <div className="progress-agent-list" id={agentsId} tabIndex={agentsExpanded ? 0 : undefined}>
+            {visibleAgents.map(child => <ProgressAgentRow key={child.key} child={child} onAgent={props.onAgent} />)}
+          </div> : <SettingsEmptyState
+            variant="stage"
+            heading="h3"
+            className="progress-empty-stage"
+            title="暂无委派的子智能体"
+            description="分派并行任务后，这里会实时展示运行状态与待回复提问。"
+            visual={<SubagentDispatchArt />}
+          />}
+          {agents.length > previewLimit && <button type="button" className="progress-text-action progress-agents-more"
+            aria-controls={agentsId} aria-expanded={agentsExpanded} onClick={() => setAgentsExpanded(value => !value)}>
+            {agentsExpanded ? '收起子智能体' : `展开其余 ${agents.length - previewLimit} 个子智能体`}
+            {agentsExpanded ? <ChevronUp /> : <ChevronDown />}
+          </button>}
+        </section>
+      </div>
+    </div>}
   </div>;
 }
 

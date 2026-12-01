@@ -5,7 +5,7 @@ import type { ChatMessage, RequestTrace, TurnDiff } from '../../../types/chat-ty
 import type { ContinueReason, ConversationEvent, ConversationSnapshot, LongTaskState } from '../../../types/durable-types';
 import type { ModelSelection } from '../../../types/model-types';
 import { errorText } from '../../../shared/lib/error-text';
-import { eventSaysConversationRunning } from '../tasks/conversation-activity';
+import { eventSaysConversationRunning, resolveSubscriptionSnapshotBusy } from '../tasks/conversation-activity';
 import type { OutlineData, OutlineItem } from '../outline/outline-model';
 import { submissionFailureText } from '../transcript/submission-failure';
 import { mergeRequestTrace, mergeStreamMessage, type StreamMessageType } from '../transcript/transcript-events';
@@ -39,6 +39,7 @@ type ConversationSubscriptionOptions = {
   modelRevisionRef: MutableRefObject<Map<string, number>>;
   modelWritesRef: MutableRefObject<Set<string>>;
   requestRef: MutableRefObject<string | null>;
+  pendingLocalSubmissionRef: MutableRefObject<Map<string, string>>;
   composerEditorRef: RefObject<ComposerEditorHandle | null>;
   subscriptionRetryRef: MutableRefObject<SubscriptionRecovery | null>;
   loadState: () => Promise<void>;
@@ -71,6 +72,7 @@ export function useConversationSubscription({
   modelRevisionRef,
   modelWritesRef,
   requestRef,
+  pendingLocalSubmissionRef,
   composerEditorRef,
   subscriptionRetryRef,
   loadState,
@@ -141,11 +143,28 @@ export function useConversationSubscription({
       if (!frame) frame = requestAnimationFrame(flush);
     };
 
-    const applySnapshot = (snapshot: ConversationSnapshot | undefined) => {
+    const applySnapshot = (
+      snapshot: ConversationSnapshot | undefined,
+      recoveredClosedStream = false,
+    ) => {
       if (disposed || !snapshot) return;
-      streamRunActive = Boolean(snapshot.running);
-      setBusy(streamRunActive);
-      setRequestTraces(Array.isArray(snapshot.requestTraces) ? snapshot.requestTraces : []);
+      const pendingLocalSubmission = pendingLocalSubmissionRef.current.has(conversationId);
+      const effectiveRunning = resolveSubscriptionSnapshotBusy({
+        snapshotRunning: Boolean(snapshot.running),
+        recoveredClosedStream,
+        pendingLocalSubmission,
+      });
+      if (snapshot.running || recoveredClosedStream) {
+        pendingLocalSubmissionRef.current.delete(conversationId);
+      }
+      streamRunActive = effectiveRunning;
+      setBusy(effectiveRunning);
+      const nextTraces = Array.isArray(snapshot.requestTraces) ? snapshot.requestTraces : [];
+      setRequestTraces((current) => (
+        !snapshot.running && pendingLocalSubmission && !recoveredClosedStream && nextTraces.length === 0 && current.length > 0
+          ? current
+          : nextTraces
+      ));
       setCompaction({ active: Boolean(snapshot.compacting) });
       setRetryInfo(snapshot.retry ? {
         attempt: 1,
@@ -155,7 +174,7 @@ export function useConversationSubscription({
       if (modelReadCurrent(subscriptionModelRevision)) {
         setModelSelection(current => ({
           ...snapshot.model,
-          pending: snapshot.running && current.modelRef !== snapshot.model.modelRef,
+          pending: effectiveRunning && current.modelRef !== snapshot.model.modelRef,
         }));
       }
       setSession((current) => current?.id === conversationId
@@ -174,6 +193,7 @@ export function useConversationSubscription({
 
     const refreshCompletion = () => {
       flushNow();
+      pendingLocalSubmissionRef.current.delete(conversationId);
       setRetryInfo(null);
       setMessages((current) => current.map((message) => ({ ...message, streaming: false })));
       setBusy(false);
@@ -217,17 +237,24 @@ export function useConversationSubscription({
         return;
       }
       switch (event.type) {
-        case 'snapshot':
-          streamRunActive = eventSaysConversationRunning(
+        case 'snapshot': {
+          const snapshotRunning = eventSaysConversationRunning(
             event.payload,
             Boolean(event.payload.run),
           );
+          if (snapshotRunning) pendingLocalSubmissionRef.current.delete(conversationId);
+          streamRunActive = resolveSubscriptionSnapshotBusy({
+            snapshotRunning,
+            recoveredClosedStream: false,
+            pendingLocalSubmission: pendingLocalSubmissionRef.current.has(conversationId),
+          });
           setBusy(streamRunActive);
           setCompaction({ active: event.payload.compactions.length > 0 });
           if (event.payload.generation?.role === 'assistant') {
             schedule({ ...event.payload.generation, streaming: true }, 'message_update');
           }
           return;
+        }
         case 'assistant.updated':
           if (event.payload.message.role === 'assistant') {
             schedule(event.payload.message, 'message_update');
@@ -248,6 +275,7 @@ export function useConversationSubscription({
           setRequestTraces((current) => mergeRequestTrace(current, event.payload.trace));
           return;
         case 'run.started':
+          pendingLocalSubmissionRef.current.delete(conversationId);
           streamRunActive = true;
           setBusy(true);
           setError(null);
@@ -257,6 +285,7 @@ export function useConversationSubscription({
           return;
         case 'run.completed':
         case 'run.failed': {
+          pendingLocalSubmissionRef.current.delete(conversationId);
           streamRunActive = eventSaysConversationRunning(event.payload, false);
           if (streamRunActive) {
             flushNow();
@@ -334,7 +363,7 @@ export function useConversationSubscription({
         const recoveredClosedStream = recoveringClosedStream;
         recoveringClosedStream = false;
         connecting = false;
-        applySnapshot(snapshot);
+        applySnapshot(snapshot, recoveredClosedStream);
         ready = true;
         setConversationSubscriptionError(null);
         for (const event of buffered.splice(0)) handle(event);
@@ -388,6 +417,7 @@ export function useConversationSubscription({
       try {
         const snapshot = await window.piApi.conversationSnapshot(sessionId);
         if (disposed || snapshot?.running) return;
+        pendingLocalSubmissionRef.current.delete(sessionId);
         setMessages((current) => current.map((message) => ({ ...message, streaming: false })));
         setBusy(false);
         setCompaction({ active: false });

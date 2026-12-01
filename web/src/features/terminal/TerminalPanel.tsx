@@ -25,6 +25,8 @@ import { WebglAddon } from '@xterm/addon-webgl';
 import { Terminal, type ITheme } from '@xterm/xterm';
 import '@xterm/xterm/css/xterm.css';
 import type { TerminalEvent, TerminalSessionStatus } from '../../types/runtime-panel-types';
+import type { RemoteHostFingerprintChallenge } from '../../types/remote-hosts';
+import { FingerprintConfirmDialog } from '../remote-hosts/FingerprintConfirmDialog';
 import { errorText } from '../../shared/lib/error-text';
 import { formatShortcut, resolvePlatform } from '../../shared/lib/shortcuts';
 import { ActionMenu, type MenuAction } from '../../shared/ui/ActionMenu';
@@ -258,6 +260,7 @@ function fontFamilyOf(custom: string) {
 export function TerminalPanel({
   id,
   cwd,
+  remoteHostId,
   appearance,
   behavior,
   shellIntegration,
@@ -274,6 +277,7 @@ export function TerminalPanel({
 }: {
   id: string;
   cwd: string;
+  remoteHostId?: string;
   appearance: TerminalAppearance;
   behavior?: TerminalBehavior;
   shellIntegration: boolean;
@@ -309,6 +313,7 @@ export function TerminalPanel({
   const [shell, setShell] = useState('');
   const [workingDirectory, setWorkingDirectory] = useState(cwd);
   const [error, setError] = useState<string | null>(null);
+  const [fingerprintChallenge, setFingerprintChallenge] = useState<RemoteHostFingerprintChallenge | null>(null);
   const [fontWarning, setFontWarning] = useState(false);
   const [historyTruncated, setHistoryTruncated] = useState(false);
   const [retryRevision, setRetryRevision] = useState(0);
@@ -1006,18 +1011,31 @@ export function TerminalPanel({
     void window.piApi.terminalCreate({
       id,
       cwd,
+      remoteHostId,
       cols: term.cols || 90,
       rows: term.rows || 24,
-      shellIntegration,
-      shell: behaviorRef.current.shellPath || undefined,
-      shellArgs: behaviorRef.current.shellArgs || undefined,
-      env: behaviorRef.current.envVars,
+      shellIntegration: remoteHostId ? false : shellIntegration,
+      shell: remoteHostId ? undefined : (behaviorRef.current.shellPath || undefined),
+      shellArgs: remoteHostId ? undefined : (behaviorRef.current.shellArgs || undefined),
+      env: remoteHostId ? undefined : behaviorRef.current.envVars,
     }).then(async (snapshot) => {
       if (disposed) return;
+      if (snapshot.fingerprintChallenge) {
+        failed = true;
+        stopWatchingFocus();
+        setConnecting(false);
+        setFingerprintChallenge(snapshot.fingerprintChallenge);
+        setError(snapshot.errorMessage || snapshot.fingerprintChallenge.message);
+        return;
+      }
+      setFingerprintChallenge(null);
       setShell(snapshot.shell);
       setWorkingDirectory(snapshot.cwd);
       setStatus(snapshot.status);
       setExitCode(snapshot.exitCode);
+      if (remoteHostId && snapshot.title) {
+        onTitleRef.current?.(snapshot.title);
+      }
       // A noisy PTY may overflow the attachment queue. Dropped events are safe
       // only when the authoritative snapshot already includes all of them.
       if (droppedSequence > snapshot.sequence) { failSynchronization(); return; }
@@ -1081,7 +1099,7 @@ export function TerminalPanel({
       searchRef.current = null;
       fitRef.current = null;
     };
-  }, [cwd, id, retryRevision, openLink, writeToPty]);
+  }, [cwd, id, remoteHostId, retryRevision, openLink, writeToPty]);
 
   // 终端标签在工具窗口中保持挂载，切回时只恢复几何与焦点，不重新回放整段输出。
   const wasActiveRef = useRef(active);
@@ -1444,14 +1462,46 @@ export function TerminalPanel({
         </div>
       )}
       {error && <div className="terminal-error" role="alert">
+        <button
+          type="button"
+          className="terminal-error-close"
+          aria-label="关闭异常提示"
+          title="关闭"
+          onClick={() => setError(null)}
+        >
+          <X aria-hidden="true" />
+        </button>
         <strong>终端连接异常</strong>
         <span>{error}</span>
-        <button type="button" onClick={() => { setError(null); setRetryRevision((value) => value + 1); }}>重试</button>
+        <div className="terminal-error-actions">
+          <button
+            type="button"
+            className="is-primary"
+            onClick={() => {
+              setError(null);
+              setConnecting(true);
+              setRetryRevision((value) => value + 1);
+            }}
+          >重试</button>
+          <button type="button" onClick={() => setError(null)}>关闭</button>
+        </div>
       </div>}
       {!isAtBottom && !connecting && !error && <JumpToLatestButton label="跳到最新输出" onClick={scrollToBottom} />}
     </div>
     {scriptsMenu && <ActionMenu x={scriptsMenu.x} y={scriptsMenu.y} onClose={() => setScriptsMenu(null)} items={scriptMenuItems} />}
     {menu && <ActionMenu x={menu.x} y={menu.y} onClose={() => setMenu(null)} items={menuActions} />}
     {moreMenu && <ActionMenu x={moreMenu.x} y={moreMenu.y} onClose={() => setMoreMenu(null)} items={menuActions} />}
+    {fingerprintChallenge && (
+      <FingerprintConfirmDialog
+        challenge={fingerprintChallenge}
+        onClose={() => setFingerprintChallenge(null)}
+        onConfirmed={() => {
+          setFingerprintChallenge(null);
+          setError(null);
+          setConnecting(true);
+          setRetryRevision((value) => value + 1);
+        }}
+      />
+    )}
   </section>;
 }

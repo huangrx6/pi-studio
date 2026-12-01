@@ -1,16 +1,35 @@
-import { ChevronDown, ChevronUp } from 'lucide-react';
+import { ChevronDown, ChevronRight, ChevronUp, Play } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { parseIsoDay } from '../../shared/ui/date-picker';
 import { LoadingState } from '../../shared/ui/LoadingState';
 import type { PlanDayEntry, StudioPlan } from '../../types/plans';
 import { runStatus, scheduleLabel, timeLabel, weekdayNames } from './plan-display';
+import { permissionModeLabel } from './plans-list-model';
 
-const INITIAL_DAY_ENTRIES_LIMIT = 6;
+const INITIAL_DAY_ENTRIES_LIMIT = 8;
 
-export function PlanDayAgenda({ day, today, entries, plans, workspaceName, onEdit, onHistory }: {
-  day: string; today: string; entries?: PlanDayEntry[]; plans: StudioPlan[];
+export function PlanDayAgenda({
+  day,
+  today,
+  entries,
+  plans,
+  workspaceName,
+  onInspect,
+  onEdit,
+  onHistory,
+  onRunNow,
+  onOpenAllPlans,
+}: {
+  day: string;
+  today: string;
+  entries?: PlanDayEntry[];
+  plans: StudioPlan[];
   workspaceName: (cwd: string) => string;
-  onEdit: (draft: Partial<StudioPlan>) => void; onHistory: (id: string | null) => void;
+  onInspect?: (plan: StudioPlan) => void;
+  onEdit: (draft: Partial<StudioPlan>) => void;
+  onHistory: (id: string | null) => void;
+  onRunNow?: (plan: StudioPlan) => void;
+  onOpenAllPlans?: () => void;
 }) {
   const [expanded, setExpanded] = useState(false);
   useEffect(() => { setExpanded(false); }, [day]);
@@ -29,21 +48,28 @@ export function PlanDayAgenda({ day, today, entries, plans, workspaceName, onEdi
             {day === today ? '今日日程' : '当日日程'}
             <span>{label} · 周{weekdayNames[date.getDay()]}{list.length > 0 ? ` · ${list.length} 项` : ''}</span>
           </h2>
-          {hasOverflow && (
-            <button
-              type="button"
-              className="plan-browse"
-              aria-expanded={expanded}
-              onClick={() => setExpanded((current) => !current)}
-            >
-              {expanded ? <>收起日程<ChevronUp size={14} /></> : <>展开全部 {list.length} 项<ChevronDown size={14} /></>}
-            </button>
-          )}
+          <div className="plan-day-heading-actions">
+            {hasOverflow && (
+              <button
+                type="button"
+                className="plan-browse"
+                aria-expanded={expanded}
+                onClick={() => setExpanded((current) => !current)}
+              >
+                {expanded ? <>收起日程<ChevronUp size={14} /></> : <>展开全部 {list.length} 项<ChevronDown size={14} /></>}
+              </button>
+            )}
+            {onOpenAllPlans && plans.length > 0 && (
+              <button type="button" className="plan-browse" onClick={onOpenAllPlans}>
+                管理全部计划 ({plans.length})<ChevronRight size={14} aria-hidden="true" />
+              </button>
+            )}
+          </div>
         </header>
         {!entries ? (
-          <LoadingState>正在读取当日日程…</LoadingState>
+          <LoadingState variant="section">正在读取当日日程…</LoadingState>
         ) : visibleEntries.length ? (
-          <ol className="plan-day-list">
+          <ol className="plan-day-timeline">
             {visibleEntries.map((entry) => {
               const plan = plans.find((item) => item.id === entry.planId);
               const scheduled = entry.status === 'scheduled';
@@ -52,22 +78,63 @@ export function PlanDayAgenda({ day, today, entries, plans, workspaceName, onEdi
                 : entry.runs > 1 ? `当天 ${entry.runs} 次，显示最近一次` : '';
               const scopeText = entry.projectCwd === null
                 ? '独立计划'
-                : (entry.projectCwd ? workspaceName(entry.projectCwd) : (plan ? (plan.projectCwd ? workspaceName(plan.projectCwd) : '独立计划') : workspaceName(entry.workspace)));
+                : (entry.projectCwd
+                  ? workspaceName(entry.projectCwd)
+                  : (plan
+                    ? (plan.projectCwd ? workspaceName(plan.projectCwd) : '独立计划')
+                    : workspaceName(entry.workspace)));
+              const handleOpen = () => {
+                if (scheduled && plan) {
+                  if (onInspect) onInspect(plan);
+                  else onEdit(plan);
+                } else {
+                  onHistory(entry.planId);
+                }
+              };
               return (
-                <li key={JSON.stringify([entry.planId, entry.workspace, entry.name, scheduled, entry.at])}>
-                  <time dateTime={new Date(entry.at).toISOString()}>{timeLabel(entry.at)}</time>
-                  <button
-                    type="button"
-                    className="plan-day-item"
-                    title={scheduled ? '编辑计划' : '查看运行记录'}
-                    onClick={() => { if (scheduled && plan) onEdit(plan); else onHistory(entry.planId); }}
-                  >
-                    <strong>{entry.name}</strong>
-                    <small>{scopeText}{detail && ` · ${detail}`}</small>
-                    <span className={`plan-state state-${entry.status}`}>
-                      {entry.status === 'scheduled' ? '待执行' : runStatus[entry.status]}
-                    </span>
-                  </button>
+                <li
+                  key={JSON.stringify([entry.planId, entry.workspace, entry.name, scheduled, entry.at])}
+                  className={`plan-timeline-row is-${entry.status}`}
+                >
+                  <div className="plan-timeline-axis" aria-hidden="true">
+                    <time dateTime={new Date(entry.at).toISOString()}>{timeLabel(entry.at)}</time>
+                    <span className={`plan-timeline-dot is-${entry.status}`} />
+                  </div>
+                  <div className={`plan-timeline-card is-${entry.status}`}>
+                    <button
+                      type="button"
+                      className="plan-timeline-hit"
+                      title={scheduled ? '查看计划详情' : '查看运行记录'}
+                      onClick={handleOpen}
+                    >
+                      <span className="plan-day-item-copy">
+                        <span className="plan-timeline-title-line">
+                          <strong>{entry.name}</strong>
+                          <span className={`plan-state state-${entry.status}`}>
+                            {entry.status === 'scheduled' ? '待执行' : runStatus[entry.status]}
+                          </span>
+                        </span>
+                        <small>
+                          {scopeText}
+                          {detail && ` · ${detail}`}
+                          {plan?.permissionPolicy?.mode ? ` · ${permissionModeLabel(plan.permissionPolicy.mode)}` : ''}
+                          {plan?.modelRef ? ` · ${plan.modelRef}` : ''}
+                        </small>
+                      </span>
+                      <ChevronRight className="plan-day-item-chevron" aria-hidden="true" />
+                    </button>
+                    {scheduled && plan && onRunNow && !plan.activeRunId && (
+                      <button
+                        type="button"
+                        className="plan-timeline-run-btn"
+                        title={`立即运行 ${plan.name}`}
+                        aria-label={`立即运行 ${plan.name}`}
+                        onClick={() => onRunNow(plan)}
+                      >
+                        <Play size={12} aria-hidden="true" />
+                      </button>
+                    )}
+                  </div>
                 </li>
               );
             })}

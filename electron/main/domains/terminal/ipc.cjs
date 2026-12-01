@@ -4,6 +4,14 @@ const { BrowserWindow, dialog, ipcMain, webContents } = require('electron');
 const { createTerminalSessionManager, detectAvailableShells } = require('./terminal-sessions.cjs');
 const { readWorkspaceScripts } = require('./workspace-scripts.cjs');
 const { studioDataDirectory } = require('../../core/studio-paths.cjs');
+const {
+  createRemoteTerminalSession,
+  isRemoteTerminalSession,
+  writeRemoteTerminal,
+  resizeRemoteTerminal,
+  closeRemoteTerminal,
+  closeOwnerRemoteTerminals,
+} = require('../remote-hosts/index.cjs');
 
 let terminalSessions;
 const watchedSenders = new WeakSet();
@@ -28,7 +36,10 @@ function watchSender(sender) {
   if (watchedSenders.has(sender)) return;
   watchedSenders.add(sender);
   const ownerId = sender.id;
-  sender.once('destroyed', () => terminalSessions?.closeOwner(ownerId));
+  sender.once('destroyed', () => {
+    terminalSessions?.closeOwner(ownerId);
+    closeOwnerRemoteTerminals(ownerId);
+  });
 }
 
 function registerTerminalIpc() {
@@ -64,27 +75,48 @@ function registerTerminalIpc() {
   ipcMain.handle('pi:terminal-create', (event, payload = {}) => {
     const owner = require('../../services/tool-window/index.cjs').assertToolTab(event, payload.id, 'terminal');
     watchSender(event.sender);
+    if (typeof payload.remoteHostId === 'string' && payload.remoteHostId.trim()) {
+      return createRemoteTerminalSession({
+        ownerId: event.sender.id,
+        id: payload.id,
+        remoteHostId: payload.remoteHostId.trim(),
+        cols: payload.cols,
+        rows: payload.rows,
+        send: sendToRenderer,
+      });
+    }
     return manager().create({ ...payload, cwd: owner.cwd || '', ownerId: event.sender.id });
   });
   // Keystrokes and resizes are latency-sensitive. A one-way channel avoids the
   // invoke round-trip that otherwise serializes every character behind a reply.
   ipcMain.on('pi:terminal-write', (event, { id, data } = {}) => {
     try {
-      manager().write({ ownerId: event.sender.id, id, data });
+      if (isRemoteTerminalSession(id)) {
+        writeRemoteTerminal({ ownerId: event.sender.id, id, data });
+      } else {
+        manager().write({ ownerId: event.sender.id, id, data });
+      }
     } catch {
       // Drop input for foreign or already-closed sessions instead of crashing.
     }
   });
   ipcMain.on('pi:terminal-resize', (event, { id, cols, rows } = {}) => {
     try {
-      manager().resize({ ownerId: event.sender.id, id, cols, rows });
+      if (isRemoteTerminalSession(id)) {
+        resizeRemoteTerminal({ ownerId: event.sender.id, id, cols, rows });
+      } else {
+        manager().resize({ ownerId: event.sender.id, id, cols, rows });
+      }
     } catch {
       // Geometry updates are best-effort while a session is exiting.
     }
   });
-  ipcMain.handle('pi:terminal-close', (event, id) => (
-    manager().close({ ownerId: event.sender.id, id })
-  ));
+  ipcMain.handle('pi:terminal-close', (event, id) => {
+    if (isRemoteTerminalSession(id)) {
+      return closeRemoteTerminal({ ownerId: event.sender.id, id });
+    }
+    return manager().close({ ownerId: event.sender.id, id });
+  });
 }
 
 function shutdownTerminalSessions() {
@@ -93,6 +125,9 @@ function shutdownTerminalSessions() {
 }
 
 function closeTerminalForOwner(ownerId, id) {
+  if (isRemoteTerminalSession(id)) {
+    return closeRemoteTerminal({ ownerId, id });
+  }
   return terminalSessions?.close({ ownerId, id });
 }
 

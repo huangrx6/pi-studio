@@ -18,6 +18,8 @@ if (process.isMainFrame) {
     terminalResize: (id, cols, rows) => ipcRenderer.send('pi:terminal-resize', { id, cols, rows }),
     terminalClose: invoke('pi:terminal-close'),
     onTerminalEvent: subscribe('pi:terminal-event'),
+    remoteHostsList: invoke('pi:remote-hosts-list'),
+    remoteHostTrustFingerprint: invoke('pi:remote-host-trust-fingerprint'),
     filePathOf: file => webUtils.getPathForFile(file),
     openLink: invoke('pi:tool-window-external'),
     openExternal: invoke('pi:tool-window-external'),

@@ -102,14 +102,14 @@
   padding: var(--space-4);
   overflow: hidden;
   border: 1px solid var(--border-strong);
-  border-radius: var(--radius-panel);
+  border-radius: var(--radius-card);
   background: var(--surface);
   color: var(--text);
   text-align: left;
   transition: border-color var(--transition), background var(--transition);
 }
 .agent-main-card:hover { border-color: var(--accent-border); background: var(--surface-soft); }
-.agent-main-orb { display: grid; place-items: center; width: 46px; height: 46px; border-radius: var(--radius-card); background: var(--accent-soft); color: var(--accent); font: var(--weight-semibold) var(--text-heading) var(--font); }
+.agent-main-orb { display: grid; place-items: center; width: 46px; height: 46px; border-radius: var(--radius-control); background: var(--accent-soft); color: var(--accent); font: var(--weight-semibold) var(--text-heading) var(--font); }
 .agent-main-card > div:nth-child(2) { min-width: 0; }
 .agent-main-card > div:nth-child(2) > strong { display: block; margin-top: 3px; font-size: var(--text-subtitle); font-weight: var(--weight-semibold); letter-spacing: -.25px; }
 .agent-main-card > div:nth-child(2) > p { max-width: 480px; margin: 4px 0 0; color: var(--muted); font-size: var(--text-description); line-height: var(--leading-relaxed); }
@@ -127,7 +127,7 @@
   padding: 0;
   overflow: hidden;
   border: 1px solid var(--border);
-  border-radius: var(--radius-panel);
+  border-radius: var(--radius-card);
   background: var(--surface);
   color: var(--text);
   text-align: left;

@@ -70,6 +70,7 @@ export function useSessionNavigation(foundation: AppFoundation, conversation: Co
       if (
         'section' in saved &&
         typeof saved.section === 'string' &&
+        saved.section !== 'team' &&
         Object.hasOwn(sidebarSections, saved.section)
       )
         f.setSection(saved.section as SidebarSection);

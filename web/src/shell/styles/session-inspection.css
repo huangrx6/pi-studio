@@ -72,6 +72,154 @@
 
 .session-inspector-body > .conversation-progress { overflow-y: auto; overscroll-behavior: contain; }
 
+/* 检视浮卡内的所有子视图共享同一浮层底色、居中轨道与紧凑字号，避免切换标签时底色跳变或字号失衡。 */
+.session-inspector :is(.agent-workspace, .agent-overview, .agent-context-view, .agent-context-toolbar) {
+  background: var(--transparent);
+}
+
+.session-inspector .agent-overview {
+  padding: var(--space-4);
+  scrollbar-gutter: auto;
+}
+
+.session-inspector .session-view-head {
+  margin-bottom: var(--space-3);
+}
+
+.session-inspector .session-view-head h2 {
+  font-size: var(--text-subtitle);
+  letter-spacing: normal;
+}
+
+.session-inspector .empty-state-stage,
+.session-inspector .empty-state-inline {
+  background: var(--surface-canvas);
+}
+
+.session-inspector .empty-state-visual {
+  background: var(--surface-floating);
+}
+
+.session-inspector .empty-state-inline-glyph {
+  background: var(--surface-floating);
+}
+
+/* 宽屏/最大化检视态：内容边缘与顶栏/标签栏严格左齐右齐，同时切换双栏 Bento 避免单列拉得过长。 */
+@container inspection (min-width: 720px) {
+  .session-inspector-tabs {
+    padding: 8px var(--space-5);
+  }
+
+  .session-inspector .conversation-progress {
+    padding: var(--space-5);
+  }
+
+  .session-inspector .progress-grid {
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+    gap: var(--space-4);
+    align-items: start;
+  }
+
+  .session-inspector .conversation-progress section {
+    padding: var(--space-4);
+    border: 1px solid var(--divider);
+    border-radius: var(--radius-card);
+    background: var(--surface-canvas);
+  }
+
+  .session-inspector .progress-empty-stage {
+    background: var(--surface-floating);
+  }
+
+  .session-inspector .progress-empty-stage .empty-state-visual {
+    background: var(--surface-canvas);
+  }
+
+  .session-inspector .agent-overview {
+    padding: var(--space-5);
+  }
+
+  .session-inspector .agent-overview > * {
+    width: 100%;
+    max-width: none;
+  }
+
+  .session-inspector .agent-list-section {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
+    gap: var(--space-3);
+  }
+
+  .session-inspector .agent-list-section > h3 {
+    grid-column: 1 / -1;
+  }
+
+  .session-inspector .empty-state-copy p {
+    max-width: 58ch;
+  }
+
+  .session-inspector .session-tasks-column,
+  .session-inspector .todo-history {
+    width: 100%;
+    max-width: none;
+  }
+
+  .session-inspector .session-tasks-controls {
+    padding: var(--space-5) var(--space-5) var(--space-3);
+  }
+
+  .session-inspector .session-tasks-results,
+  .session-inspector .todo-history {
+    padding-inline: var(--space-5);
+  }
+}
+
+.inspection-card[data-maximized] .inspection-bar {
+  padding: 5px var(--space-4);
+}
+
+@container inspection (max-width: 520px) {
+  .session-inspector .session-view-head h2,
+  .session-inspector .progress-head {
+    font-size: var(--text-body);
+  }
+
+  .session-inspector .progress-section-head h3 {
+    font-size: var(--text-label);
+  }
+
+  .session-inspector .empty-state-stage {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-3);
+    padding: var(--space-4);
+  }
+
+  .session-inspector .empty-state-copy :is(h2, h3) {
+    font-size: var(--text-label);
+  }
+
+  .session-inspector .empty-state-visual {
+    justify-self: start;
+    padding: var(--space-2);
+  }
+
+  .session-inspector .progress-empty-stage {
+    padding: var(--space-3);
+    gap: var(--space-2);
+  }
+
+  .session-inspector .progress-empty-stage .empty-art-svg {
+    width: 104px;
+    height: 52px;
+  }
+
+  .session-inspector .empty-state-inline {
+    flex-wrap: wrap;
+    padding: var(--space-2) var(--space-3);
+    gap: var(--space-2);
+  }
+}
+
 .transcript-viewport:has(> .inspection-stage) { isolation: isolate; }
 /* Anchor the maximized card to the conversation canvas while preserving transcript layout. */
 .transcript-viewport:has(> .inspection-stage > [data-maximized]) {
@@ -111,8 +259,8 @@
   overflow: hidden;
   border-radius: inherit;
 }
-.inspection-card[data-mode="expanded"] { width: min(460px, 100%); height: min(550px, 100%); }
-.inspection-card[data-mode="expanded"]:not([data-sized], [data-maximized]):has(.conversation-progress) { height: fit-content; max-height: min(550px, 100%); }
+.inspection-card[data-mode="expanded"] { width: min(320px, 100%); height: min(620px, 86%); }
+.inspection-card[data-mode="expanded"]:not([data-sized], [data-maximized]):has(.conversation-progress) { min-height: min(480px, 76%); height: fit-content; max-height: min(640px, 88%); }
 .inspection-card[data-maximized] { width: 100%; height: 100%; }
 .inspection-resize {
   position: absolute;

@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { useSurfaceActive } from '../lib/surface-visibility';
 import { Check, ChevronLeft, ChevronRight, Trash2, type LucideIcon } from 'lucide-react';
 import { PopoverSurface, popoverPortalTarget, scrollMovedAnchor } from './PopoverSurface';
-import { isComposingKey, menuFocusIndex } from '../lib/keyboard-navigation';
+import { isComposingKey, menuFocusIndex, restoreDismissedFocus } from '../lib/keyboard-navigation';
 export type MenuAction = {
   label: string; run: () => void; icon?: LucideIcon; destructive?: boolean; disabled?: boolean; checked?: boolean;
   id?: string; dividerBefore?: boolean; navigation?: 'forward' | 'back';
@@ -71,7 +71,9 @@ export function ActionMenu({ x, y, items, align = 'start', anchor, placement, cl
       document.removeEventListener('pointerdown', outside); window.removeEventListener('resize', close);
       if (anchor) document.removeEventListener('scroll', onScroll, true);
       const active = document.activeElement;
-      if (!skipRestore.current && previous?.isConnected && (active === document.body || menu.contains(active))) previous.focus({ preventScroll: true });
+      if (!skipRestore.current && previous?.isConnected && (active === document.body || menu.contains(active))) {
+        restoreDismissedFocus(previous);
+      }
     };
   }, [x, y, align, anchor, placement, active]);
   if (!active) return null;

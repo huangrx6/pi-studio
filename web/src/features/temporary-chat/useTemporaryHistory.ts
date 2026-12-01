@@ -1,7 +1,15 @@
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { TemporaryChatSummary } from '../../types/chat-types';
 import { errorText } from '../../shared/lib/error-text';
-import { seedTemporaryChat, peekTemporary, prepareTemporaryHistory, retainTemporaryCanvas, subscribeTemporary, subscribeTemporaryHistory } from './temporary-chat-store';
+import {
+  evictTemporaryChat,
+  peekTemporary,
+  prepareTemporaryHistory,
+  retainTemporaryCanvas,
+  seedTemporaryChat,
+  subscribeTemporary,
+  subscribeTemporaryHistory,
+} from './temporary-chat-store';
 
 export function useTemporaryHistory(active: boolean) {
   const [activeId, setActiveId] = useState<string>(() => crypto.randomUUID());
@@ -13,28 +21,34 @@ export function useTemporaryHistory(active: boolean) {
     },
   );
   const draftId = useRef(activeId);
-  const [history, setHistory] = useState<TemporaryChatSummary[]>([]);
+  const [allHistory, setAllHistory] = useState<TemporaryChatSummary[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const generation = useRef(0);
+
+  const history = useMemo(() => allHistory.filter(item => !item.archived), [allHistory]);
+  const archivedHistory = useMemo(() => allHistory.filter(item => Boolean(item.archived)), [allHistory]);
+
   const refresh = useCallback(() => {
     const request = ++generation.current;
     setLoading(true);
     setError('');
-    void window.piApi.temporaryHistory().then(rows => {
-      if (request === generation.current) setHistory(rows);
+    void window.piApi.temporaryHistory({ includeArchived: true }).then(rows => {
+      if (request === generation.current) setAllHistory(rows);
     }).catch(cause => {
       if (request === generation.current) setError(errorText(cause));
     }).finally(() => {
       if (request === generation.current) setLoading(false);
     });
   }, []);
+
   useEffect(() => {
     if (!active) return;
     refresh();
     const unsubscribe = subscribeTemporaryHistory(refresh);
     return () => { unsubscribe(); generation.current++; };
   }, [active, refresh]);
+
   useEffect(() => retainTemporaryCanvas(activeId), [activeId]);
 
   const startNew = useCallback((
@@ -47,13 +61,55 @@ export function useTemporaryHistory(active: boolean) {
     if (options?.prompt) seedTemporaryChat(draftId.current, options.prompt, options.autoSubmit);
     setActiveId(draftId.current);
   }, []);
+
   const open = useCallback((id: string) => {
     prepareTemporaryHistory(id);
     setActiveId(id);
   }, []);
+
   const resumeDraft = useCallback((id: string) => {
     draftId.current = id;
     setActiveId(id);
   }, []);
-  return { activeId, resumeDraft, selection, history, loading, error, refresh, startNew, open };
+
+  const rename = useCallback(async (id: string, title: string) => {
+    const updated = await window.piApi.temporaryRename(id, title);
+    setAllHistory(prev => prev.map(item => (item.id === id ? { ...item, ...updated } : item)));
+  }, []);
+
+  const archive = useCallback(async (id: string, archived: boolean) => {
+    const updated = await window.piApi.temporaryArchive(id, archived);
+    setAllHistory(prev => prev.map(item => (item.id === id ? { ...item, ...updated } : item)));
+    if (archived && activeId === id) {
+      draftId.current = crypto.randomUUID();
+      setActiveId(draftId.current);
+    }
+  }, [activeId]);
+
+  const remove = useCallback(async (id: string) => {
+    await window.piApi.temporaryDelete(id);
+    evictTemporaryChat(id);
+    setAllHistory(prev => prev.filter(item => item.id !== id));
+    if (activeId === id) {
+      draftId.current = crypto.randomUUID();
+      setActiveId(draftId.current);
+    }
+  }, [activeId]);
+
+  return {
+    activeId,
+    resumeDraft,
+    selection,
+    history,
+    archivedHistory,
+    allHistory,
+    loading,
+    error,
+    refresh,
+    startNew,
+    open,
+    rename,
+    archive,
+    remove,
+  };
 }

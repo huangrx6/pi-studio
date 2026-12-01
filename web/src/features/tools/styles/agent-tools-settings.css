@@ -96,7 +96,7 @@
   background: var(--settings-page-bg);
 }
 .agent-tool-mcp span, .agent-tool-empty, .agent-tool-notice { color: var(--muted); }
-.agent-tool-mcp .settings-text-button { margin-inline-start: auto; gap: var(--space-1); }
+.agent-tool-mcp .settings-text-button { margin-inline-start: auto; margin-inline-end: calc(-1 * var(--optical-bleed-x)); gap: var(--space-1); }
 
 .agent-tools-settings .settings-preference-card > .pi-accordion-trigger {
   padding: var(--settings-row-padding) var(--settings-group-inset); border-radius: calc(var(--radius-card) - 1px);
@@ -436,17 +436,16 @@
 }
 .settings-dialog .tool-profile-editor .tool-profile-rules-disclosure > .pi-accordion-trigger {
   gap: var(--space-2);
+  width: calc(100% + 2 * var(--optical-bleed-x));
+  margin-inline: calc(-1 * var(--optical-bleed-x));
   min-height: var(--settings-row-height);
-  padding: var(--settings-row-padding) 0;
+  padding: var(--settings-row-padding) var(--optical-bleed-x);
   border-radius: var(--radius-control);
   color: var(--text);
   font: var(--font-label);
 }
 .settings-dialog .tool-profile-editor .tool-profile-rules-disclosure[open] > .pi-accordion-trigger {
   margin-bottom: 0;
-}
-.settings-dialog .tool-profile-editor .tool-profile-rules-disclosure > .pi-accordion-trigger:hover {
-  background: transparent;
 }
 .settings-dialog .tool-profile-editor .tool-profile-rules-disclosure > .pi-accordion-trigger .pi-accordion-label {
   justify-content: space-between;

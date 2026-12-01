@@ -1,0 +1,99 @@
+import { icons, Sparkles, type LucideIcon } from 'lucide-react';
+import '../styles/icon-badge-picker.css';
+
+export type IconBadgeColor =
+  | 'accent'
+  | 'ocean'
+  | 'teal'
+  | 'emerald'
+  | 'amber'
+  | 'rose'
+  | 'violet'
+  | 'slate';
+
+export type IconBadgePreset = {
+  id: string;
+  label: string;
+  src: string;
+  description?: string;
+};
+
+export type IconBadgeValue =
+  | { kind: 'lucide'; name: string; color: IconBadgeColor }
+  | { kind: 'preset'; id: string }
+  | { kind: 'custom'; url: string; dataUrl?: string };
+
+export const ICON_BADGE_COLORS: ReadonlyArray<{ id: IconBadgeColor; label: string }> = [
+  { id: 'accent', label: '跟随主题' },
+  { id: 'ocean', label: '深海蓝' },
+  { id: 'teal', label: '青碧' },
+  { id: 'emerald', label: '翡翠绿' },
+  { id: 'amber', label: '琥珀金' },
+  { id: 'rose', label: '玫瑰红' },
+  { id: 'violet', label: '藤萝紫' },
+  { id: 'slate', label: '星岩灰' },
+];
+
+export function resolveLucideIcon(name: string | undefined | null): LucideIcon {
+  if (!name) return Sparkles;
+  const registry = icons as Record<string, LucideIcon>;
+  return registry[name] || Sparkles;
+}
+
+export function customIconBadgeSrc(value: IconBadgeValue | null | undefined): string {
+  if (!value || value.kind !== 'custom') return '';
+  return value.url || value.dataUrl || '';
+}
+
+export function IconBadge({
+  value,
+  presets = [],
+  size = 'md',
+  fallbackIcon = 'Sparkles',
+  fallbackColor = 'accent',
+  className = '',
+}: {
+  value?: IconBadgeValue | null;
+  presets?: readonly IconBadgePreset[];
+  size?: 'sm' | 'md' | 'lg';
+  fallbackIcon?: string;
+  fallbackColor?: IconBadgeColor;
+  className?: string;
+}) {
+  const iconPixel = size === 'sm' ? 14 : size === 'lg' ? 22 : 17;
+
+  if (value?.kind === 'custom') {
+    const src = customIconBadgeSrc(value);
+    if (src) {
+      return (
+        <span className={`pi-icon-badge is-size-${size} is-image is-custom${className ? ` ${className}` : ''}`} aria-hidden="true">
+          <img src={src} alt="" draggable={false} />
+        </span>
+      );
+    }
+  }
+
+  if (value?.kind === 'preset') {
+    const matched = presets.find((item) => item.id === value.id);
+    if (matched) {
+      return (
+        <span className={`pi-icon-badge is-size-${size} is-image is-preset${className ? ` ${className}` : ''}`} aria-hidden="true">
+          <img src={matched.src} alt="" draggable={false} />
+        </span>
+      );
+    }
+  }
+
+  const iconName = value?.kind === 'lucide' ? value.name : fallbackIcon;
+  const color: IconBadgeColor = value?.kind === 'lucide' ? value.color : fallbackColor;
+  const Glyph = resolveLucideIcon(iconName);
+
+  return (
+    <span
+      className={`pi-icon-badge is-size-${size} is-lucide is-color-${color}${className ? ` ${className}` : ''}`}
+      aria-hidden="true"
+    >
+      <Glyph size={iconPixel} />
+    </span>
+  );
+}

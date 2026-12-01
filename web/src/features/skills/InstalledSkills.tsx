@@ -1,20 +1,19 @@
 import { useState } from 'react';
-import { BookOpen, Folder, FolderOpen, Folders, Library, Puzzle, Trash2, X } from 'lucide-react';
+import { ArrowUpRight, BookOpen, FileCode2, Folder, FolderOpen, Folders, Library, Puzzle, Trash2, X } from 'lucide-react';
 import { Accordion } from '../../shared/ui/Accordion';
 import { DetailDialog } from '../../shared/ui/DetailDialog';
-import { SettingsEmptyState } from '../../shared/settings/SettingsEmptyState';
-import { SkillDocBadge } from '../../shared/settings/SettingsEmptyVisuals';
 import { StatusGlyph } from '../../shared/ui/StatusGlyph';
 import {
   isPluginOwnedResource,
   pluginOwnershipBadge,
   pluginOwnershipLabel,
 } from '../../shared/lib/plugin-ownership.ts';
+import { PluginHeroSculpture } from '../plugins/PluginStage';
 import { installedSkillStatus } from './installed-skill-status';
 import './styles/skill-library.css';
 import './styles/installed-skills.css';
 
-const DEFAULT_OPEN_GROUP_LIMIT = 5;
+const DEFAULT_OPEN_GROUP_LIMIT = 8;
 const SKILL_GROUPS = [
   { key: 'userStudio', pathKey: 'userStudio', title: 'Studio 应用技能', scope: 'user', origin: 'studio', icon: BookOpen },
   { key: 'userPlugin', pathKey: null, title: '插件技能', scope: 'user', origin: 'plugin', icon: Puzzle },
@@ -55,76 +54,138 @@ export function InstalledSkills<T extends InstalledSkill>({ skills, errors, path
     ...group,
     items: skills.filter(skill => skill.scope === group.scope && skill.origin === group.origin),
   })).filter(group => group.items.length > 0);
-  return <section className="installed-skills" aria-label="已安装技能">
-    <header className="skill-library-heading">
-      <h2>已安装技能{groups.length > 1 && <span>{skills.length}</span>}</h2>
-      {directories.length > 0 && <button type="button" className="skill-library-action" aria-haspopup="dialog" onClick={() => setShowDirectories(true)}>
-        <FolderOpen aria-hidden="true" />技能目录
-      </button>}
-    </header>
-    {!skills.length ? <SettingsEmptyState
-      variant="inline"
-      className="installed-skills-empty"
-      visual={<SkillDocBadge />}
-      title="还没有已安装技能"
-      aside={<code className="empty-state-pill">SKILL.md</code>}
-    /> : <div className="skill-library-list">
-      {groups.map(group => {
-        const { key, title, icon: Icon, scope, items } = group;
-        return <section className="installed-skill-group" aria-label={title} key={key}>
-        <Accordion summaryClassName="installed-skill-group-heading" defaultOpen={items.length <= DEFAULT_OPEN_GROUP_LIMIT} badge={`${items.length} 个`} summary={<>
-          <span className="skill-group-badge" data-origin={group.origin} aria-hidden="true"><Icon /></span>
-          <strong>{title}</strong>
-          {scope === 'project' && workspaceName && <small title={workspaceName}>{workspaceName}</small>}
-        </>}>
-          <ul className="installed-skill-list">
-            {items.map(skill => {
-              const status = installedSkillStatus(skill);
-              const pluginOwned = isPluginOwnedResource(skill);
-              const pluginManaged = pluginOwned && skill.managed && !skill.userOverride;
-              const pluginLabel = pluginOwnershipLabel(skill.ownerPluginId);
-              return <li className="installed-skill-row" data-availability={skill.available ? 'available' : 'unavailable'} data-invocation={skill.disableModelInvocation ? 'explicit' : 'auto'} key={skill.path}>
-                <div className="installed-skill-copy">
-                  <button type="button" className="installed-skill-open settings-row-link" title={skill.path} aria-label={`查看技能 ${skill.name}`} onClick={() => onOpen(skill)}>
-                    <strong>{skill.name}</strong>
-                  </button>
-                  <p title={skill.description}>{skill.description}</p>
-                  {(pluginOwned || status.label !== '自动发现') && <div className="installed-skill-meta">
-                    {pluginOwned && <span className="installed-skill-origin">{pluginOwnershipBadge(skill)}</span>}
-                    {status.label !== '自动发现' && <span className="installed-skill-status"><StatusGlyph state={skill.available ? 'off' : 'attention'} />{status.label}</span>}
-                  </div>}
-                </div>
-                <div className="installed-skill-actions">
-                  {status.canTrust && <button type="button" className="settings-text-button" disabled={busy} onClick={() => onTrust(skill)}>{status.trustLabel}</button>}
-                  <button
-                    type="button"
-                    className="icon-button"
-                    data-destructive="true"
-                    aria-label={pluginManaged ? `请在插件页卸载「${pluginLabel}」` : `删除技能 ${skill.name}`}
-                    title={pluginManaged ? '由插件托管，请在「插件」页卸载所属插件' : '删除技能'}
-                    disabled={busy || pluginManaged}
-                    onClick={() => onDelete(skill)}
-                  ><Trash2 /></button>
-                </div>
-              </li>;
-            })}
-          </ul>
-        </Accordion>
-      </section>;
-      })}
-    </div>}
-    {showDirectories && <DetailDialog className="skill-directories-dialog" onClose={() => setShowDirectories(false)}>{close => <>
-      <header className="detail-header">
-        <div className="detail-heading"><h2>技能目录</h2></div>
-        <button type="button" className="icon-button" aria-label="关闭技能目录" onClick={close}><X aria-hidden="true" /></button>
+
+  return (
+    <section className="installed-skills" aria-label="已安装技能">
+      <header className="skill-library-heading">
+        <h2>已安装技能{groups.length > 1 && <span>{skills.length}</span>}</h2>
+        {directories.length > 0 && (
+          <button type="button" className="skill-library-action" aria-haspopup="dialog" onClick={() => setShowDirectories(true)}>
+            <FolderOpen aria-hidden="true" />技能目录
+          </button>
+        )}
       </header>
-      <div className="detail-body"><dl className="skill-directory-list">
-        {directories.map(({ title, path }) => <div key={title}><dt>{title}</dt><dd><code>{path}</code></dd></div>)}
-      </dl></div>
-    </>}</DetailDialog>}
-    {errors.length > 0 && <section className="installed-skill-diagnostics" aria-label="技能检查提示">
-      <h3>检查提示</h3>
-      <ul>{errors.map(error => <li key={`${error.path}:${error.message}`}><code>{error.path}</code><p>{error.message}</p></li>)}</ul>
-    </section>}
-  </section>;
+
+      {!skills.length ? (
+        <div className="plg-empty-stage installed-skills-empty">
+          <PluginHeroSculpture section="skills" />
+          <h3>还没有已安装技能</h3>
+          <p>技能以标准化 <code>SKILL.md</code> 指令包形式存在，可自动发现或通过斜杠命令按需触发，为智能体注入领域规范与工作流。</p>
+        </div>
+      ) : (
+        <div className="skill-groups-stack">
+          {groups.map(group => {
+            const { key, title, icon: Icon, scope, items } = group;
+            return (
+              <section className="installed-skill-group" aria-label={title} key={key}>
+                <Accordion
+                  summaryClassName="installed-skill-group-heading"
+                  defaultOpen={items.length <= DEFAULT_OPEN_GROUP_LIMIT}
+                  badge={`${items.length} 个`}
+                  summary={<>
+                    <span className="skill-group-badge" data-origin={group.origin} aria-hidden="true"><Icon /></span>
+                    <strong>{title}</strong>
+                    {scope === 'project' && workspaceName && <small title={workspaceName}>{workspaceName}</small>}
+                  </>}
+                >
+                  <ul className="installed-skill-list">
+                    {items.map(skill => {
+                      const status = installedSkillStatus(skill);
+                      const pluginOwned = isPluginOwnedResource(skill);
+                      const pluginManaged = pluginOwned && skill.managed && !skill.userOverride;
+                      const pluginLabel = pluginOwnershipLabel(skill.ownerPluginId);
+                      const statusTone = !skill.available ? 'attention' : skill.disableModelInvocation ? 'explicit' : 'auto';
+                      return (
+                        <li
+                          className="installed-skill-row"
+                          data-availability={skill.available ? 'available' : 'unavailable'}
+                          data-invocation={skill.disableModelInvocation ? 'explicit' : 'auto'}
+                          key={skill.path}
+                        >
+                          <div className="installed-skill-card-top">
+                            <span className="installed-skill-doc-tag" aria-hidden="true">
+                              <FileCode2 />
+                              <span>SKILL.md</span>
+                            </span>
+                            <span className="installed-skill-status" data-tone={statusTone}>
+                              {status.label !== '自动发现' && <StatusGlyph state={skill.available ? 'off' : 'attention'} />}
+                              <span>{status.label}</span>
+                            </span>
+                            <div className="installed-skill-actions">
+                              {status.canTrust && (
+                                <button type="button" className="settings-text-button" disabled={busy} onClick={() => onTrust(skill)}>
+                                  {status.trustLabel}
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                className="icon-button"
+                                data-destructive="true"
+                                aria-label={pluginManaged ? `请在插件页卸载「${pluginLabel}」` : `删除技能 ${skill.name}`}
+                                title={pluginManaged ? '由插件托管，请在「插件」页卸载所属插件' : '删除技能'}
+                                disabled={busy || pluginManaged}
+                                onClick={() => onDelete(skill)}
+                              >
+                                <Trash2 />
+                              </button>
+                            </div>
+                          </div>
+
+                          <div className="installed-skill-copy">
+                            <button
+                              type="button"
+                              className="installed-skill-open settings-row-link"
+                              title={skill.path}
+                              aria-label={`查看技能 ${skill.name}`}
+                              onClick={() => onOpen(skill)}
+                            >
+                              <strong>{skill.name}</strong>
+                            </button>
+                            <p title={skill.description}>{skill.description || '点击查看该技能的完整说明与指令内容。'}</p>
+                          </div>
+
+                          <div className="installed-skill-footer">
+                            <div className="installed-skill-meta">
+                              {pluginOwned ? (
+                                <span className="installed-skill-origin">{pluginOwnershipBadge(skill)}</span>
+                              ) : (
+                                <span className="installed-skill-origin">{skill.scope === 'project' ? '项目级' : '全局'}</span>
+                              )}
+                            </div>
+                            <span className="installed-skill-jump" aria-hidden="true">
+                              <span>查看指令</span>
+                              <ArrowUpRight />
+                            </span>
+                          </div>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </Accordion>
+              </section>
+            );
+          })}
+        </div>
+      )}
+
+      {showDirectories && (
+        <DetailDialog className="skill-directories-dialog" onClose={() => setShowDirectories(false)}>{close => <>
+          <header className="detail-header">
+            <div className="detail-heading"><h2>技能目录</h2></div>
+            <button type="button" className="icon-button" aria-label="关闭技能目录" onClick={close}><X aria-hidden="true" /></button>
+          </header>
+          <div className="detail-body"><dl className="skill-directory-list">
+            {directories.map(({ title, path }) => <div key={title}><dt>{title}</dt><dd><code>{path}</code></dd></div>)}
+          </dl></div>
+        </>}</DetailDialog>
+      )}
+
+      {errors.length > 0 && (
+        <section className="installed-skill-diagnostics" aria-label="技能检查提示">
+          <h3>检查提示</h3>
+          <ul>{errors.map(error => <li key={`${error.path}:${error.message}`}><code>{error.path}</code><p>{error.message}</p></li>)}</ul>
+        </section>
+      )}
+    </section>
+  );
 }

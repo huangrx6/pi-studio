@@ -8,11 +8,19 @@
  * 与主进程的关系：本组件只负责弹框交互与提交时机；实际的 IPC 调用（保存设置、
  * 重命名、删除等）由父组件在 onSubmit / onClose 里执行，错误通过 error 回传。
  */
-import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { X } from 'lucide-react';
+import { useActionConfirmation } from '../ui/ConfirmDialog';
 import { LoadingIndicator, LoadingState } from '../ui/LoadingState';
 import { InfoHint } from '../ui/InfoHint';
 import { useModalDialog, type ModalDismiss } from '../ui/useModalDialog';
+import {
+  buildDiscardConfirmCopy,
+  buildSaveConfirmCopy,
+  shouldConfirmSettingsSave,
+  type SettingsDialogDiscardConfirmOptions,
+  type SettingsDialogSaveConfirmOptions,
+} from './dialog-confirm-policy';
 import '../styles/settings-dialog.css';
 import '../styles/settings-form.css';
 
@@ -50,6 +58,9 @@ export function SettingsDialog({
   scrollResetKey,
   footerHint,
   fieldsDisabled = false,
+  dirty,
+  confirmDiscard = true,
+  confirmSave,
 }: {
   className?: string;
   wide?: boolean;
@@ -72,11 +83,26 @@ export function SettingsDialog({
   footerHint?: ReactNode | ((dismiss: ModalDismiss) => ReactNode);
   /** A committed write may need only a projection retry; its inputs are read-only. */
   fieldsDisabled?: boolean;
+  /** Explicit dirty state (combines with automatic DOM change detection unless explicitly false). */
+  dirty?: boolean;
+  /** Prompt before discarding unsaved edits when closing without a custom onRequestClose handler. */
+  confirmDiscard?: boolean | SettingsDialogDiscardConfirmOptions;
+  /** Prompt before applying/saving form changes. Auto-enabled for save/create/modify dialogs. */
+  confirmSave?: boolean | SettingsDialogSaveConfirmOptions;
 }) {
   const { dialogRef, onKeyDown, dismiss } = useModalDialog();
   const bodyRef = useRef<HTMLDivElement>(null);
+  const confirmation = useActionConfirmation();
+  const confirmingRef = useRef(false);
+  const [domDirty, setDomDirty] = useState(false);
   const titleId = useId();
   const descriptionId = useId();
+
+  useEffect(() => {
+    setDomDirty(false);
+  }, [loading, scrollResetKey]);
+
+  const effectiveDirty = dirty === false ? false : Boolean(dirty) || domDirty;
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -123,46 +149,88 @@ export function SettingsDialog({
     return () => cancelAnimationFrame(frame);
   }, [autoFocusFirstField, loading, scrollResetKey]);
 
-  function requestClose() {
-    if (busy || dialogRef.current?.hasAttribute('data-modal-closing')) return;
-    if (onRequestClose) onRequestClose(dismiss);
-    else void dismiss(onClose);
+  async function requestClose() {
+    if (busy || confirmingRef.current || dialogRef.current?.hasAttribute('data-modal-closing')) return;
+    if (onRequestClose) {
+      onRequestClose(dismiss);
+      return;
+    }
+    if (confirmDiscard && effectiveDirty) {
+      confirmingRef.current = true;
+      try {
+        const copy = buildDiscardConfirmCopy(title, confirmDiscard);
+        const ok = await confirmation.confirm({
+          ...copy,
+          tone: 'danger',
+          kind: 'discard',
+        });
+        if (!ok) return;
+      } finally {
+        confirmingRef.current = false;
+      }
+    }
+    await dismiss(onClose);
   }
 
-  return <dialog ref={dialogRef} className={`settings-dialog native-dialog-motion ${className}`.trim()} data-size={wide ? 'wide' : undefined} aria-labelledby={titleId} aria-describedby={description ? descriptionId : undefined}
-    // 阻止 Esc 冒泡到全局快捷键，并在统一组件内维持完整的焦点闭环。
-    onKeyDown={onKeyDown}
-    onCancel={(event) => { event.preventDefault(); requestClose(); }}
-    // 原生 dialog 点击遮罩时 target 是 dialog 本身；再判断坐标是否落在内容矩形外，
-    // 防止点在 dialog 的内边距上也被当作“点击外部”。
-    onClick={(event) => {
-      if (event.target !== event.currentTarget || busy) return;
-      const bounds = event.currentTarget.getBoundingClientRect();
-      if (event.clientX < bounds.left || event.clientX > bounds.right || event.clientY < bounds.top || event.clientY > bounds.bottom) requestClose();
-    }}>
-    <form onSubmit={(event) => { event.preventDefault(); if (!busy && !loading && !unavailable && !dialogRef.current?.hasAttribute('data-modal-closing')) onSubmit(dismiss); }}>
-      <header className="dialog-header">
-        <div>
-          <div className="dialog-title-row">
-            <h2 id={titleId}>{title}</h2>
-            {hint && <InfoHint label={hint} />}
+  async function handleFormSubmit() {
+    if (busy || loading || unavailable || confirmingRef.current || dialogRef.current?.hasAttribute('data-modal-closing')) return;
+    if (shouldConfirmSettingsSave(title, action, confirmSave)) {
+      confirmingRef.current = true;
+      try {
+        const copy = buildSaveConfirmCopy(title, action, confirmSave);
+        const ok = await confirmation.confirm({
+          ...copy,
+          kind: 'save',
+        });
+        if (!ok) return;
+      } finally {
+        confirmingRef.current = false;
+      }
+    }
+    onSubmit(dismiss);
+  }
+
+  return <>
+    <dialog ref={dialogRef} className={`settings-dialog native-dialog-motion ${className}`.trim()} data-size={wide ? 'wide' : undefined} aria-labelledby={titleId} aria-describedby={description ? descriptionId : undefined}
+      // 阻止 Esc 冒泡到全局快捷键，并在统一组件内维持完整的焦点闭环。
+      onKeyDown={onKeyDown}
+      onCancel={(event) => { event.preventDefault(); void requestClose(); }}
+      // 原生 dialog 点击遮罩时 target 是 dialog 本身；再判断坐标是否落在内容矩形外，
+      // 防止点在 dialog 的内边距上也被当作“点击外部”。
+      onClick={(event) => {
+        if (event.target !== event.currentTarget || busy) return;
+        const bounds = event.currentTarget.getBoundingClientRect();
+        if (event.clientX < bounds.left || event.clientX > bounds.right || event.clientY < bounds.top || event.clientY > bounds.bottom) void requestClose();
+      }}>
+      <form
+        onInput={() => { if (!loading) setDomDirty(true); }}
+        onChange={() => { if (!loading) setDomDirty(true); }}
+        onSubmit={(event) => { event.preventDefault(); void handleFormSubmit(); }}
+      >
+        <header className="dialog-header">
+          <div>
+            <div className="dialog-title-row">
+              <h2 id={titleId}>{title}</h2>
+              {hint && <InfoHint label={hint} />}
+            </div>
+            {description && <p id={descriptionId}>{description}</p>}
           </div>
-          {description && <p id={descriptionId}>{description}</p>}
+          <button className="icon-button" type="button" disabled={busy} aria-label="关闭弹框" onClick={() => void requestClose()}><X /></button>
+        </header>
+        <div className="dialog-body" ref={bodyRef}>
+          {/* loading 时不渲染 children：部分字段可能依赖异步配置，提前挂载会闪空值。 */}
+          {loading ? <LoadingState variant="section">正在读取配置…</LoadingState> : <fieldset disabled={busy || fieldsDisabled}>{children}</fieldset>}
         </div>
-        <button className="icon-button" type="button" disabled={busy} aria-label="关闭弹框" onClick={requestClose}><X /></button>
-      </header>
-      <div className="dialog-body" ref={bodyRef}>
-        {/* loading 时不渲染 children：部分字段可能依赖异步配置，提前挂载会闪空值。 */}
-        {loading ? <LoadingState variant="section">正在读取配置…</LoadingState> : <fieldset disabled={busy || fieldsDisabled}>{children}</fieldset>}
-      </div>
-      {error && <div className="dialog-error" role="alert">{error}</div>}
-      <footer className="dialog-footer">
-        {footerHint && (typeof footerHint === 'function'
-          ? <div className="dialog-footer-hint">{footerHint(dismiss)}</div>
-          : <div className="dialog-footer-hint" role="status" aria-live="polite">{footerHint}</div>)}
-        <button type="button" className="settings-outline" disabled={busy} onClick={requestClose}>{closeLabel}</button>
-        <button type="submit" className="settings-save" disabled={busy || loading || unavailable}>{busy && <LoadingIndicator />}{busy ? busyAction : action}</button>
-      </footer>
-    </form>
-  </dialog>;
+        {error && <div className="dialog-error" role="alert">{error}</div>}
+        <footer className="dialog-footer">
+          {footerHint && (typeof footerHint === 'function'
+            ? <div className="dialog-footer-hint">{footerHint(dismiss)}</div>
+            : <div className="dialog-footer-hint" role="status" aria-live="polite">{footerHint}</div>)}
+          <button type="button" className="settings-outline" disabled={busy} onClick={() => void requestClose()}>{closeLabel}</button>
+          <button type="submit" className="settings-save" disabled={busy || loading || unavailable}>{busy && <LoadingIndicator />}{busy ? busyAction : action}</button>
+        </footer>
+      </form>
+    </dialog>
+    {confirmation.dialog}
+  </>;
 }

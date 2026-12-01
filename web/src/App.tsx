@@ -18,10 +18,13 @@ import { TurnRequestsDrawer, type TurnRequestsTarget } from './features/conversa
 import type { QueuedPreview } from './features/conversation/composer/QueuedMessages';
 import { TemporaryChatCanvas } from './features/temporary-chat/TemporaryChatCanvas';
 import { PlansCanvas } from './features/plans/PlansCanvas';
+import { RemoteHostsCanvas } from './features/remote-hosts/RemoteHostsCanvas';
+import type { RemoteHost, RemoteWorkspace } from './types/remote-hosts';
 import { MobileCanvas } from './features/mobile/MobileCanvas';
+import { RemotePairingConfirmModal } from './features/mobile/RemotePairingConfirmModal';
 import { TeamCanvas, type TeamRoute } from './features/team/TeamCanvas';
 import { LogViewerModal } from './features/logs/LogViewerModal';
-import { AppSidebar, type MobileView, type PlansView, type SidebarSection } from './shell/sidebar/AppSidebar';
+import { AppSidebar, type HostsView, type MobileView, type PlansView, type SidebarSection } from './shell/sidebar/AppSidebar';
 import { apiTypeOptions, settingsPages, type PluginWorkspaceSection, type SettingsTab } from './shell/layout/app-shell-config';
 import { AppDialogs } from './shell/layout/AppDialogs';
 import { SettingsEditorDialog } from './shell/settings/SettingsEditorDialog';
@@ -61,6 +64,8 @@ const WorkbenchPane = lazy(async () => {
   return { default: module.WorkbenchPane };
 });
 const ComparisonFileDialog = lazy(() => import('./shell/right-panel/WorkspaceFiles').then(module => ({ default: module.ComparisonFileDialog })));
+const ProjectLauncherModal = lazy(() => import('./shell/sidebar/ProjectLauncherModal').then(module => ({ default: module.ProjectLauncherModal })));
+const RemoteWorkspaceBrowserDrawer = lazy(() => import('./features/remote-hosts/RemoteWorkspaceBrowserDrawer').then(module => ({ default: module.RemoteWorkspaceBrowserDrawer })));
 
 /** Application composition root: foundation state, conversation runtime, then layout. */
 export function App() {
@@ -305,8 +310,11 @@ export function App() {
     isNewConversation,
   } = conversation;
 
-  /** 选择工作区文件夹；新对话里只切换草稿工作区，已有对话则直接开始新会话。 */
-  const chooseFile = useCallback(() => {
+  const [projectLauncherOpen, setProjectLauncherOpen] = useState(false);
+  const [quickRemoteWorkspace, setQuickRemoteWorkspace] = useState<RemoteWorkspace | null>(null);
+
+  /** 选择本机工作区文件夹；新对话里只切换草稿工作区，已有对话则直接开始新会话。 */
+  const pickLocalWorkspace = useCallback(() => {
     void window.piApi.chooseWorkspace().then((selected) => {
       if (selected) {
         if (isNewConversation) selectDraftWorkspace(selected);
@@ -315,6 +323,24 @@ export function App() {
       }
     }).catch(error => setError(errorText(error)));
   }, [isNewConversation, loadState, selectDraftWorkspace, setError, startSession]);
+
+  /** 打开统一的「添加项目」中间面板（支持选择本机文件夹或远程主机目录）。 */
+  const chooseFile = useCallback(() => {
+    setProjectLauncherOpen(true);
+  }, []);
+
+  const selectLocalWorkspace = useCallback((cwd: string) => {
+    if (isNewConversation) selectDraftWorkspace(cwd);
+    else void startSession(cwd);
+  }, [isNewConversation, selectDraftWorkspace, startSession]);
+
+  const openRemoteHostTerminal = useCallback((host: RemoteHost) => {
+    void window.piApi.openToolWindow({
+      kind: 'terminal',
+      remoteHostId: host.id,
+      title: host.name,
+    }).catch(error => showSettingsToast(errorText(error), 'error'));
+  }, [showSettingsToast]);
 
   const queuedPreviews: QueuedPreview[] = useMemo(() => queuedPrompts.map((item) => ({
     id: item.id,
@@ -483,16 +509,28 @@ export function App() {
     })();
   };
 
-  const [plansView, setPlansView] = useState<PlansView>('plans');
+  const [plansView, setPlansView] = useState<PlansView>('schedule');
+  const [hostsView, setHostsView] = useState<HostsView>('list');
   const navigateTeam = useCallback((route: TeamRoute) => {
     if (route.view === 'workspace' && route.cwd) foundation.expandWorkspace(route.cwd);
     selectSection('team');
     setTeamRoute(route);
   }, [selectSection, setTeamRoute, foundation.expandWorkspace]);
   const [mobileView, setMobileView] = useState<MobileView>('pairing');
-  const { activeId: temporaryId, selection: temporaryModel, history: temporaryHistory, loading: temporaryHistoryLoading,
-    error: temporaryHistoryError, open: openTemporaryHistory,
-    refresh: refreshTemporaryHistory } = conversation.temporary;
+  const {
+    activeId: temporaryId,
+    selection: temporaryModel,
+    history: temporaryHistory,
+    archivedHistory: archivedTemporaryHistory,
+    allHistory: allTemporaryHistory,
+    loading: temporaryHistoryLoading,
+    error: temporaryHistoryError,
+    open: openTemporaryHistory,
+    refresh: refreshTemporaryHistory,
+    rename: renameTemporaryHistory,
+    archive: archiveTemporaryHistory,
+    remove: deleteTemporaryHistory,
+  } = conversation.temporary;
   const onSidebarStartSession = useCallback(() => { void startSession(); }, [startSession]);
   const runInWorkbench = useCallback(async (action: () => void | Promise<unknown>) => {
     if (settingsOpen && !await closeSettings({ restoreFocus: false })) return;
@@ -544,6 +582,8 @@ export function App() {
       onSectionChange={onSidebarSectionChange}
       plansView={plansView}
       onPlansViewChange={setPlansView}
+      hostsView={hostsView}
+      onHostsViewChange={setHostsView}
       teamRoute={teamRoute}
       onTeamNavigate={navigateTeam}
       mobileView={mobileView}
@@ -551,10 +591,14 @@ export function App() {
       onOpenTemporaryChat={openTemporaryChat}
       activeTemporaryId={temporaryId}
       temporaryHistory={temporaryHistory}
+      archivedTemporaryHistory={archivedTemporaryHistory}
       temporaryHistoryLoading={temporaryHistoryLoading}
       temporaryHistoryError={temporaryHistoryError}
       onRetryTemporaryHistory={refreshTemporaryHistory}
       onOpenTemporaryHistory={openTemporaryHistory}
+      onRenameTemporaryHistory={renameTemporaryHistory}
+      onArchiveTemporaryHistory={archiveTemporaryHistory}
+      onDeleteTemporaryHistory={deleteTemporaryHistory}
       onOpenSettings={onSidebarOpenSettings}
       launchableApps={sidebarLaunchableApps}
       pluginSection={settingsWorkspace.state.pluginSection}
@@ -607,15 +651,20 @@ export function App() {
     openTemporaryHistory,
     mobileView,
     plansView,
+    hostsView,
     refreshTemporaryHistory,
     section,
     onSidebarSectionChange,
     openTemporaryChat,
     navigateTeam, teamRoute,
     temporaryHistory,
+    archivedTemporaryHistory,
     temporaryHistoryError,
     temporaryHistoryLoading,
     temporaryId,
+    renameTemporaryHistory,
+    archiveTemporaryHistory,
+    deleteTemporaryHistory,
     searchCollapsed,
     session?.id,
     settingsOpen,
@@ -744,7 +793,7 @@ export function App() {
   const chatExtensions = useMemo(() => section === 'temporary'
     ? { ...extensionPicker, sessionId: undefined, modelRef: temporaryModel?.modelRef }
     : extensionPicker, [section, temporaryModel?.modelRef, extensionPicker]);
-  const temporaryChat = section === 'temporary' ? temporaryHistory.find(row => row.id === temporaryId) : undefined;
+  const temporaryChat = section === 'temporary' ? allTemporaryHistory.find(row => row.id === temporaryId) : undefined;
   const sessionTitle = section === 'temporary' ? temporaryChat?.title || '临时对话'
     : section === 'team' && teamRoute.view === 'workspace'
       ? workspaces.find(item => item.cwd === teamRoute.cwd)?.rooms?.find(room => room.id === teamRoute.roomId)?.name || '团队群聊'
@@ -1164,6 +1213,10 @@ export function App() {
           onOpenSession={id => { void conversation.openSession({ id }); }}
           onExpandSidebar={sidebarCollapsed ? () => setSidebarCollapsed(false) : undefined}
         />;
+        if (section === 'hosts') return <RemoteHostsCanvas
+          view={hostsView}
+          onExpandSidebar={sidebarCollapsed ? () => setSidebarCollapsed(false) : undefined}
+        />;
         if (section === 'team') return <TeamCanvas
           tabs={contentTabs}
           route={teamRoute}
@@ -1178,6 +1231,7 @@ export function App() {
           view={mobileView}
           sidebarCollapsed={sidebarCollapsed}
           onExpandSidebar={() => setSidebarCollapsed(false)}
+          onSelectView={setMobileView}
         />;
         return appHubOpen ? (
           <SurfaceActiveContext.Provider value={!settingsOpen && !workbench.activeTab}>
@@ -1380,6 +1434,10 @@ export function App() {
         turnActive={turnActive}
         quotaProviders={quotaProviders}
         onOpenLogs={() => setLogViewerOpen(true)}
+        onOpenRemoteControl={() => {
+          setMobileView('devices');
+          onSidebarSectionChange('mobile');
+        }}
         onOpenRequestEvents={(cid) => openSessionRequestEvents(cid)}
         gitControls={panelWorkspace && repositories.selected && (
           <GitStatusPicker
@@ -1484,6 +1542,35 @@ export function App() {
         shortcuts={{ open: shortcutsOpen, close: () => setShortcutsOpen(false) }}
         controller={settingsWorkspace.controller}
       />
+
+      {projectLauncherOpen && (
+        <Suspense fallback={null}>
+          <ProjectLauncherModal
+            workspaces={workspaces}
+            activeWorkspace={workspace}
+            onClose={() => setProjectLauncherOpen(false)}
+            onChooseLocalFolder={pickLocalWorkspace}
+            onSelectLocalWorkspace={selectLocalWorkspace}
+            onOpenRemoteWorkspace={(ws) => setQuickRemoteWorkspace(ws)}
+            onOpenRemoteTerminal={openRemoteHostTerminal}
+            onManageRemoteHosts={() => {
+              setHostsView('list');
+              onSidebarSectionChange('hosts');
+            }}
+          />
+        </Suspense>
+      )}
+
+      {quickRemoteWorkspace && (
+        <Suspense fallback={null}>
+          <RemoteWorkspaceBrowserDrawer
+            workspace={quickRemoteWorkspace}
+            onClose={() => setQuickRemoteWorkspace(null)}
+          />
+        </Suspense>
+      )}
+
+      <RemotePairingConfirmModal />
 
     </div>
     </ExtensionAppearanceContext.Provider>

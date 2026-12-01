@@ -87,6 +87,21 @@ test('workspace and attachment reads retain the tab location and action source',
   });
   assert.equal(attachment.kind, 'binary');
   assert.equal(attachment.source, 'attachment');
+  const pdfAttachment = await readDocumentFile(file('/studio/attachments/uuid-spec.pdf', { source: 'attachment', title: 'spec.pdf' }), {
+    attachmentFile: async ({ path }) => ({
+      path,
+      name: 'uuid-spec.pdf',
+      size: 16,
+      mimeType: 'application/pdf',
+      kind: 'pdf',
+      dataUrl: 'data:application/pdf;base64,JVBERi0xLjQK',
+    }),
+  });
+  assert.equal(pdfAttachment.kind, 'pdf');
+  assert.equal(pdfAttachment.mimeType, 'application/pdf');
+  assert.equal(pdfAttachment.name, 'spec.pdf');
+  assert.equal(pdfAttachment.dataUrl, 'data:application/pdf;base64,JVBERi0xLjQK');
+  assert.equal(pdfAttachment.source, 'attachment');
 });
 
 test('when a file is absent from the selected turn, ask the authorized absolute-file service', async () => {

@@ -13,6 +13,7 @@ import { useConversationSessions } from '../../features/conversation/hooks/useCo
 import { useConversationSubscription } from '../../features/conversation/hooks/useConversationSubscription';
 import { peekTemporary } from '../../features/temporary-chat/temporary-chat-store';
 import { errorText } from '../../shared/lib/error-text';
+import { restoreDismissedFocus } from '../../shared/lib/keyboard-navigation';
 import { useTranscriptNavigation } from '../../features/conversation/hooks/useTranscriptNavigation';
 import { useComposerCommands } from '../../features/conversation/composer/useComposerCommands';
 import { useComposerPersistence } from '../../features/conversation/composer/useComposerPersistence';
@@ -215,6 +216,7 @@ export function useConversationController(foundation: AppFoundation) {
     mcpDetailGenerationRef,
   } = settingsWorkspace.state;
   const transcriptPageRef = useRef<{ sessionId: string; page: { hasOlder?: boolean; hasNewer?: boolean; nextCursor?: string; olderCursor?: string } } | null>(null);
+  const pendingLocalSubmissionRef = useRef<Map<string, string>>(new Map());
   // useTranscriptNavigation 先于 useConversationSessions 调用，用 ref 把补页函数桥接过去。
   const resetToLatestRef = useRef<() => Promise<void>>(async () => {});
   const [transcriptTruncated, setTranscriptTruncated] = useState(false);
@@ -485,6 +487,7 @@ export function useConversationController(foundation: AppFoundation) {
     composerDeliveryRetriesRef,
     latestComposerAttemptByKeyRef,
     latestPromptBySessionRef,
+    pendingLocalSubmissionRef,
     preparingDraftsRef,
     setPreparingDraftKeys,
     setComposerMenu,
@@ -708,9 +711,9 @@ export function useConversationController(foundation: AppFoundation) {
     if (settingsOpen || !opener) return;
     // A sidebar opener can still be fading out when the user returns to the workbench.
     const folded = opener.closest('.is-sidebar-collapsed .shell-sidebar');
-    if (!folded && opener.isConnected) opener.focus({ preventScroll: true });
+    if (!folded && opener.isConnected) restoreDismissedFocus(opener);
     if (folded || document.activeElement === document.body) {
-      document.querySelector<HTMLButtonElement>('.app > .content-region:not([hidden]) .sidebar-expand')?.focus();
+      restoreDismissedFocus(document.querySelector<HTMLButtonElement>('.app > .content-region:not([hidden]) .sidebar-expand'));
     }
   }, [settingsOpen]);
 
@@ -739,6 +742,7 @@ export function useConversationController(foundation: AppFoundation) {
     modelRevisionRef,
     modelWritesRef,
     requestRef,
+    pendingLocalSubmissionRef,
     composerEditorRef,
     subscriptionRetryRef: conversationSubscriptionRetryRef,
     loadState,
@@ -806,7 +810,7 @@ export function useConversationController(foundation: AppFoundation) {
     } else if (!await openSession({ id })) return;
     inspection.patch({ mode: 'expanded' }, id);
     requestAnimationFrame(() => {
-      if (sessionRef.current?.id === id) inspectorToggleRef.current?.focus({ preventScroll: true });
+      if (sessionRef.current?.id === id) restoreDismissedFocus(inspectorToggleRef.current);
     });
   }
   const sidebarActions = useSidebarWorkspaceActions({

@@ -222,7 +222,7 @@ export function UsageSettings({ active, includeRemoved, onIncludeRemovedChange, 
   const empty = Boolean(snapshot && snapshot.allTime.totalTokens === 0 && snapshot.allTime.requests === 0);
   function refresh() { setSummaryRequest(value => value + 1); setMixRequest(value => value + 1); }
   return <div className="settings-preference-page usage-settings">
-    <SettingsPageHeader iconPosition="end" title="Token 使用量" meta="按本地日期汇总各项目的请求、Token 和估算成本。"
+    <SettingsPageHeader iconPosition="end" title="Token 使用量" meta="按日期汇总各项目用量与估算成本。"
       icon={<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
         <path d="M2 28h28M6 23v-7m7 7V7m7 16V12" /><path d="M27 23V3" stroke="var(--accent)" />
       </svg>} />

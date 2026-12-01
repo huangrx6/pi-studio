@@ -22,6 +22,7 @@ import type {
 } from '../../types/subagent-types';
 import { InfoHint } from '../../shared/ui/InfoHint';
 import { Select } from '../../shared/ui/Select';
+import { compactWorkspaceParent, shortenHomePath } from '../../shared/lib/workspace-path';
 import { SubagentProfileLibrary } from './SubagentProfileLibrary';
 import './styles/subagent-profiles.css';
 import { runtimeRefreshFailure } from '../../shared/lib/runtime-refresh';
@@ -534,7 +535,8 @@ function SubagentDefaultsDialog({
                   ? [{ value: effectiveWorkspace, label: `${workspaceName}（当前工作区列表中不可用）`, disabled: true }] : []), ...workspaces.map((workspace) => ({
                   value: workspace.cwd,
                   label: workspace.name,
-                  description: workspace.cwd,
+                  description: compactWorkspaceParent(workspace.cwd, workspace.name, workspaces) || undefined,
+                  title: shortenHomePath(workspace.cwd),
                 }))]}
                 disabled={busy || workspaces.length === 0}
                 placeholder="选择工作区"

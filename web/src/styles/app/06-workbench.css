@@ -54,7 +54,7 @@ z-index 40，宽度和最大高度都受限并可内部滚动；每个操作行�
 开关靠 margin-left:auto 贴右。 */
 .muted-inline, .detail-error-text { color: var(--muted); font-size: var(--text-description); }
 .detail-error-text { color: var(--error); overflow-wrap: anywhere; }
-.settings-text-button { height: 28px; padding: 0 7px; border-radius: var(--radius-tag); color: var(--muted); font-size: var(--text-label); }
+.settings-text-button { height: 28px; padding: 0 var(--optical-bleed-x); border-radius: var(--radius-tag); color: var(--muted); font-size: var(--text-label); }
 .settings-text-button:hover { background: var(--surface-soft); color: var(--text); }
 .settings-text-button.is-danger { color: var(--error); }
 .settings-text-button.is-danger:hover { background: var(--error-soft); }

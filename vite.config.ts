@@ -1,12 +1,13 @@
 import { defineConfig } from 'vite';
 import { materialFileTheme } from './scripts/icons/material-file-theme';
+import { pdfjsAssets } from './scripts/build/pdfjs-assets';
 import { resolve } from 'node:path';
 import react from '@vitejs/plugin-react';
 
 export default defineConfig(({ command }) => ({
   base: './',
   root: 'web',
-  plugins: [react(), materialFileTheme()],
+  plugins: [react(), materialFileTheme(), pdfjsAssets()],
   html: command === 'serve' ? { cspNonce: 'pi-studio-dev' } : undefined,
   server: { host: '127.0.0.1', port: 5180, strictPort: true },
   // Electron supports ES2022. Older targets corrupt xterm 6's DECRQM handler

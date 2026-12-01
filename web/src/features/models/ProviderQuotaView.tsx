@@ -257,11 +257,13 @@ function QuotaFooter({ snapshot, busy, refresh }: {
 function ProviderQuotaCard({
   provider,
   isCurrent,
+  embedded = false,
   refreshToken,
   onReportMeta,
 }: {
   provider: QuotaProviderItem;
   isCurrent: boolean;
+  embedded?: boolean;
   refreshToken: number;
   onReportMeta?: (id: string, meta: { updatedAt?: number; busy: boolean; status?: ProviderQuotaSnapshot['status'] }) => void;
 }) {
@@ -285,10 +287,12 @@ function ProviderQuotaCard({
 
   return (
     <section className={`quota-provider-card${isCurrent ? ' is-current' : ''}`} aria-label={provider.name}>
-      <header className="quota-provider-card-head">
-        <h3>{provider.name}</h3>
-        {isCurrent && <span className="quota-provider-badge">当前来源</span>}
-      </header>
+      {!embedded && (
+        <header className="quota-provider-card-head">
+          <h3>{provider.name}</h3>
+          {isCurrent && <span className="quota-provider-badge">当前来源</span>}
+        </header>
+      )}
       <QuotaMetrics snapshot={snapshot} />
     </section>
   );
@@ -298,10 +302,12 @@ export function ProviderQuotaPanel({
   id,
   name,
   providers,
+  embedded = false,
 }: {
   id: string;
   name?: string;
   providers?: QuotaProviderItem[];
+  embedded?: boolean;
 }) {
   const orderedProviders = useMemo<QuotaProviderItem[]>(() => {
     const list = Array.isArray(providers) && providers.length > 0
@@ -341,13 +347,14 @@ export function ProviderQuotaPanel({
     ? { status: allDisabled ? 'disabled' : anyStale ? 'stale' : 'ready', metrics: [], updatedAt: latestUpdatedAt }
     : null;
 
-  return <div className="provider-quota-panel">
+  return <div className={`provider-quota-panel${embedded ? ' is-embedded' : ''}`}>
     <div className="quota-detail-body">
       {orderedProviders.map((provider) => (
         <ProviderQuotaCard
           key={provider.id}
           provider={provider}
           isCurrent={provider.id === id && orderedProviders.length > 1}
+          embedded={embedded && orderedProviders.length === 1}
           refreshToken={refreshToken}
           onReportMeta={reportMeta}
         />

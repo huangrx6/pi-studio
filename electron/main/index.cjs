@@ -35,6 +35,8 @@ const { startPlanScheduler, stopPlanScheduler } = require('./domains/plans/sched
 const { registerIpc } = require('./ipc/index.cjs');
 const { attachLogsLivePush } = require('./domains/logs/ipc.cjs');
 const { shutdownTerminalSessions } = require('./domains/terminal/ipc.cjs');
+const { recoverPlacementsOnStartup, shutdownRemoteHosts } = require('./domains/remote-hosts/index.cjs');
+const { startRemoteControlOnStartup, shutdownRemoteControl } = require('./domains/remote-control/index.cjs');
 const { stopDesktopControlHelper } = require('./domains/desktop-control/service/index.cjs');
 const { createWindow, showMainWindow, installMenu, watchSystemTheme } = require('./services/window/index.cjs');
 const { BACKGROUND_SCHEME } = require('./domains/appearance/background-media.cjs');
@@ -143,6 +145,8 @@ if (primaryInstance) {
         { label: 'conversation watches', run: closeConversationWatches, timeoutMs: 3_000 },
         { label: 'temporary chats', run: shutdownTemporaryChats, timeoutMs: 3_000 },
         { label: 'terminal sessions', run: shutdownTerminalSessions, timeoutMs: 2_000 },
+        { label: 'remote host sessions', run: shutdownRemoteHosts, timeoutMs: 2_000 },
+        { label: 'remote control sessions', run: shutdownRemoteControl, timeoutMs: 2_000 },
         { label: 'computer use helper', run: stopDesktopControlHelper, timeoutMs: 2_000 },
       ],
       [{ label: 'Durable runtime', run: closeDurableRuntime, timeoutMs: 8_000 }],
@@ -246,6 +250,14 @@ if (primaryInstance) {
         console.warn('[pi-studio] 会话文件清理将在下次启动时重试', error.code || error.name);
       }
       await initializeDurableRuntime();
+      try {
+        recoverPlacementsOnStartup();
+      } catch (error) {
+        console.warn('[pi-studio] 远程托管任务崩溃恢复跳过', error?.message || error);
+      }
+      void startRemoteControlOnStartup().catch((error) => {
+        console.warn('[pi-studio] 远程控制启动同步跳过', error?.message || error);
+      });
       if (!app.isQuitting) startPlanScheduler(require('electron').powerMonitor);
     },
     ready: ({ requestedBeforeReady }) => {

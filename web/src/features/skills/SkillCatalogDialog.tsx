@@ -121,8 +121,8 @@ export function SkillCatalogDialog({ catalog, catalogs, error, refreshing, onRef
           显示更多（还有 {matches.length - visibleCount} 个）
         </button>}
       </> : canSearch && needle ? <div className="skill-catalog-empty">
-        <p>没有匹配“{query.trim()}”的技能。</p><button type="button" className="settings-outline" onClick={clearSearch}>清除搜索</button>
-      </div> : !readError && !refreshing && <div className="skill-catalog-empty"><p>{source ? '这个源还没有可浏览的技能。' : '当前没有可浏览的技能。'}</p></div>}
+        <p>暂无匹配“{query.trim()}”的技能</p>
+      </div> : !readError && !refreshing && <div className="skill-catalog-empty"><p>{source ? '该技能源暂无技能' : '暂无可浏览的技能'}</p></div>}
     </div>
     </>}
   </DetailDialog>;

@@ -99,7 +99,7 @@
 .git-commit-caption label { flex: none; }
 .git-commit-footer small { color: var(--text-2); font-size: var(--text-caption); }
 .git-commit-form textarea {
-  display: block; width: 100%; min-width: 0; min-height: 52px; padding: 8px 10px;
+  display: block; width: 100%; min-width: 0; min-height: 52px; padding: 10px var(--space-3);
   resize: none; background: var(--surface); border: var(--field-border-width) solid var(--border); border-radius: var(--radius-control);
   color: var(--text); font: var(--text-label)/1.55 var(--font);
 }

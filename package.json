@@ -1,6 +1,6 @@
 {
   "name": "pi-studio",
-  "version": "0.0.21",
+  "version": "0.0.13",
   "private": true,
   "type": "module",
   "description": "Pi Studio — a native desktop workspace built on Pi Durable.",
@@ -26,7 +26,9 @@
   "scripts": {
     "dev": "concurrently -k \"pnpm run web\" \"wait-on tcp:5180 && cross-env PI_STUDIO_DEV=1 node scripts/dev/launch.mjs\"",
     "web": "vite --host 127.0.0.1 --port 5180",
+    "dev:remote-web": "vite --config remote/web/vite.config.ts",
     "build": "tsc -p tsconfig.json --noEmit && vite build",
+    "build:remote-web": "tsc -p remote/web/tsconfig.json --noEmit && vite build --config remote/web/vite.config.ts",
     "build:computer-use": "node scripts/build/build-computer-use-helper.mjs",
     "build:notes-ui": "tsc -p scripts/build/notes-plugin-ui/tsconfig.json --noEmit && node scripts/build/build-notes-plugin-ui.mjs",
     "extension": "node sdk/cli/pi-studio-extension.mjs",
@@ -80,6 +82,7 @@
     "plugin": "node sdk/cli/pi-studio-plugin.mjs"
   },
   "dependencies": {
+    "@pi-studio/remote-protocol": "workspace:*",
     "@earendil-works/chord": "1.5.2",
     "@earendil-works/pi-ai": "1.5.2",
     "@earendil-works/pi-durable": "1.5.2",
@@ -88,6 +91,7 @@
     "@vscode/ripgrep": "1.18.0",
     "electron-updater": "^6.8.11",
     "node-pty": "^1.1.0",
+    "ssh2": "^1.17.0",
     "typescript": "5.9.3",
     "yaml": "2.9.0"
   },
@@ -111,14 +115,19 @@
     "@xyflow/react": "^12.12.1",
     "concurrently": "^9.1.0",
     "cross-env": "^7.0.3",
+    "docx-preview": "^0.4.1",
     "electron": "45.0.0",
     "electron-builder": "^25.1.8",
+    "exceljs": "^4.4.0",
+    "jszip": "^3.10.2",
     "katex": "0.19.1",
     "lucide-react": "^0.468.0",
     "material-icon-theme": "5.40.0",
     "mermaid": "11.17.2",
     "monaco-editor": "0.58.0",
+    "pdfjs-dist": "^6.5.438",
     "playwright-core": "1.61.1",
+    "pptx-preview": "^1.0.7",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "react-markdown": "^10.1.0",

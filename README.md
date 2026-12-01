@@ -1,46 +1,115 @@
+<div align="center">
+
+<img src="./website/assets/pi-mark.svg" width="56" height="56" alt="Pi Studio" />
+
 # Pi Studio
 
-Pi Studio 是一款基于 Pi Durable 的 Windows 和 macOS 桌面应用，适合与 AI 一起维护代码库的人。打开项目文件夹，就能让智能体阅读代码、修改文件、运行测试。你可以在同一窗口查看它用过哪些工具、改过哪些行，并打开文件核对结果。
+**基于 Pi Durable 的下一代本地优先 AI Agent 桌面工作台（Windows & macOS）**
 
-[下载 Windows 或 macOS 版](https://github.com/huangrx6/pi-studio/releases/latest) · [版本记录](./docs/releases/README.md) · [产品主页](https://huangrx6.github.io/pi-studio/) · [使用手册](https://huangrx6.github.io/pi-studio/guide.html) · [反馈问题](https://github.com/huangrx6/pi-studio/issues)
+把多工作树代码协作、沙箱插件生态、全局任务看板、PARA 本地知识库、定时执行日程、远程 SSH 主机与端到端加密移动控制融进同一个桌面窗口。
 
-![Atlas Notes in Pi Studio with conversations grouped by Git worktree on the left, README.md open in the tag-search conversation, and the file tree on the right](./website/assets/screens/workbench-dark.png)
+[下载 Windows / macOS 版](https://github.com/huangrx6/pi-studio/releases/latest) · [产品官网](https://huangrx6.github.io/pi-studio/) · [在线手册](https://huangrx6.github.io/pi-studio/guide.html) · [版本记录](./docs/releases/README.md) · [反馈问题](https://github.com/huangrx6/pi-studio/issues)
 
-*Atlas Notes 的两个工作树各自列出相关对话。在 feat/tag-search 下选中「为笔记添加标签搜索」，可以在同一工作树的标签间切换，核对 README 里的索引规则和 search.mjs 中的实现。*
+</div>
 
-## 开始第一次对话
+<br />
 
-1. **安装应用。** 在上方下载页的 Assets 中，Windows x64 选择 `Windows-x64-Setup.exe` 结尾的文件并运行。Apple 芯片的 Mac 选 `arm64.dmg`，Intel Mac 选 `x64.dmg`。打开磁盘映像，把 Pi Studio 拖入「应用程序」。Mac 安装包使用项目自签名证书，尚未经过 Apple 公证。若首次打开提示无法验证开发者，确认来源后，可在「系统设置 → 隐私与安全性」选择「仍要打开」。[Apple 说明](https://support.apple.com/zh-cn/102445)
-2. **接入模型。** 在「设置 → 模型配置」中添加模型来源，按服务商要求填写接口地址和凭据，启用至少一个模型。支持 OpenAI Completions、OpenAI Responses、Anthropic Messages 和 Google Generative AI 协议。
-3. **选择工作区。** 点击「新对话」，在输入框里选一个项目文件夹和工具权限模式。可以先问「这个项目从哪里启动？请给出入口文件和测试命令」，再用 `@` 引用具体文件继续追问。
+![Pi Studio 主工作台：左侧按 main 与 feat/tag-search 工作树组织对话，中间预览 README，右侧展开文件树](./website/assets/screens/workbench-dark.png)
 
-## 在项目里工作
+> *左侧按 Git 工作树（`main` / `feat/tag-search`）自动归组对话；主画布支持对话、源码、Markdown 预览与差异核对多标签切换；右侧常驻文件树与 Git 视图，状态栏实时呈现响应速率与运行服务。*
 
-| 想做的事 | 在 Pi Studio 中怎么做 |
-| --- | --- |
-| 跟进一轮修改 | 展开回复里的「执行轨迹」看工具调用，在本轮文件变更中核对差异。运行中可补充要求，或用 `⌘ Enter` 将下一条消息排队。 |
-| 亲自验证结果 | 在右侧文件树选择文件，在中间标签页预览。在主窗口内打开悬浮工具面板，用终端运行测试或用浏览器检查页面，收起即可继续对话。点击状态栏的「运行服务」可查看工作区的服务进程。 |
-| 拆分较长的任务 | 用 `/goal <目标>` 设置目标，让同一会话分轮推进。将独立的工作交给子智能体后，可以在子智能体视图查看各自的任务与进度。 |
-| 临时问个问题 | 从侧栏打开「临时对话」。发送后的聊天保存在本机，可从该分区的「对话记录」继续。项目会话显示在「对话」分区。 |
+---
 
-[查看会话与计划截图](./website/assets/screens/conversation-dark.png) · [查看子智能体截图](./website/assets/screens/subagents-light.png)
+## 核心能力与界面一览
 
-## 数据、权限与扩展
+### 1. 对话工作台、执行轨迹与昼夜双色系统
 
-Pi Studio 管理自己的本地数据目录 `~/.pi-studio/`，其中保存会话、工作区索引与设置。模型凭据由 Electron 的 `safeStorage` 加密保存。权限策略可以按用户、工作区或会话设置。[资源作用域与生效规则](./docs/guides/resources.md)
+- **透明可控的执行过程**：随时展开「执行过程」核对工具调用与文件变更，运行中支持补充要求或使用 `⌘ Enter` 将后续指令排队。
+- **长对话悬浮大纲**：右侧固定槽位胶囊导航与首尾聚合浮层，超长会话一键精准回跳。
+- **独立子智能体委派**：使用 `/goal <目标>` 分轮推进长任务，或将审查/测试委派给拥有独立 Durable 上下文、专属模型与工具白名单的子智能体。
+- **昼夜统一设计体系**：全局中性色阶与语义柔和徽章在浅色与深色模式下保持高对比度与一致层次。
 
-可以把团队惯例写进项目的 `AGENTS.md`，把重复工作整理成技能，或通过 MCP 接入现有工具。需要提供自定义工具或界面时，可以从示例扩展起步。含可执行代码的扩展以受信任的 Node.js 模块在 Electron 主进程运行，界面由声明式数据描述。[技能管理](./docs/guides/skill-hub.md) · [示例扩展](./examples/extensions/agent-starter) · [扩展开发](./docs/extensions/README.md) · [扩展分发](./docs/extensions/distribution.md)
+| 深色模式（Obsidian） | 浅色模式（Ceramic） |
+| :---: | :---: |
+| ![深色模式对话与代码实现](./website/assets/screens/conversation-dark.png) | ![浅色模式对话与代码实现](./website/assets/screens/conversation-light.png) |
 
-## 从源码运行
+---
 
-使用 Node.js 22.19.0 或更高版本，以及项目在 [package.json](./package.json) 中指定的 pnpm 版本。在仓库根目录执行以下命令即可启动桌面开发版。
+### 2. 官方插件生态：任务看板、知识库与 Excalidraw 白板
+
+Pi Studio 通过声明式协议与受控沙箱视图（`pi-ext://` + `iframe sandbox` + JSON `postMessage` 桥）加载独立交互应用，并直接向 AI 暴露读写工具与技能。
+
+![Pi Studio 官方插件目录](./website/assets/screens/plugins-dark.png)
+
+- **任务看板（`studio.task-board`）**：顶部 4 列 KPI 状态概览、**看板 / 列表 / 归档**三视图切换、优先级信号标识、排期进度与逾期提醒、侧滑任务详情与进展时间线，并支持一键呼出临时对话整理今日日报与本周周报。
+- **PARA 知识库（`studio.notes-library`）**：直连本地笔记目录，提供首页仪表盘、三栏阅读与分屏编辑、KaTeX 数学公式、Mermaid 图表、Callout 提示框、双向链接、滚动联动本页大纲及一键带入 AI 对话。
+- **Excalidraw 画布（`studio.excalidraw`）**：在聊天旁实时生成架构图、流程图与拓扑图，并支持手工二次编辑与导出。
+
+| 全局任务看板（看板 / 列表 / 归档 + KPI 概览） | 三栏 PARA 知识库（阅读 / 源码 / 分屏 + 本页大纲） |
+| :---: | :---: |
+| ![全局任务看板暗色界面](./website/assets/screens/task-board-dark.png) | ![三栏知识库浅色界面](./website/assets/screens/notes-library-light.png) |
+
+---
+
+### 3. 定时计划、远程主机与端到端加密远控
+
+- **执行日程与定时计划**：内置周视图 / 日视图可视化排程，为每个定时任务独立绑定工作区、固定模型与无人值守权限白名单，支持唤醒补跑与运行报告归档。
+- **远程主机管理**：统一纳管多台 SSH 服务器，支持环境与 CLI 自动探针、跳板机、远程文件、端口映射与快捷终端。
+- **移动端 PWA 远程控制**：搭配 Go 单二进制盲转发中继 `pi-relay`（支持局域网、Tailscale 或公网反向代理 `wss://`）与扫码配对，全链路端到端加密远程下发与查看桌面任务。
+
+| 定时计划与执行日程 | 远程 SSH 主机与环境探针 |
+| :---: | :---: |
+| ![执行日程周视图界面](./website/assets/screens/plans-light.png) | ![远程主机管理暗色界面](./website/assets/screens/remote-hosts-dark.png) |
+
+---
+
+### 4. 多协议模型、Harness 装配与用量分析
+
+| 能力 | 说明 | 界面预览 |
+| --- | --- | --- |
+| **多协议模型接入与单价** | 原生支持 OpenAI Completions / Responses、Anthropic Messages、Google Generative AI；支持每百万 Token 自定义单价、多币种切换与输入框实时切模型 / 思考强度。 | [查看模型配置截图](./website/assets/screens/models-light.png) |
+| **Harness 提示词与运行** | 按场景维护系统指令、技能说明、工具策略与上下文压缩方案；自动读取项目根目录 `AGENTS.md` 团队规范。 | [查看 Harness 截图](./website/assets/screens/harness-light.png) |
+| **Token 用量与调用记录** | 按项目、日期与模型统计输入/输出/缓存命中率，配合年度活动热力图与逐次请求 Trace 追踪。 | [查看用量分析截图](./website/assets/screens/usage-light.png) |
+| **悬浮桌面工具箱** | 同一窗口内随时呼出 PTY 终端、内嵌浏览器、插件视图与运行服务监控，收起后后台进程持续运行。 | [查看欢迎页截图](./website/assets/screens/home-light.png) |
+
+---
+
+## 快速上手
+
+1. **安装应用**
+   在 [Releases 最新版本](https://github.com/huangrx6/pi-studio/releases/latest) 中下载对应平台安装包：
+   - Windows x64：运行 `Windows-x64-Setup.exe`
+   - Apple 芯片 Mac：打开 `arm64.dmg` 并将 Pi Studio 拖入「应用程序」
+   - Intel Mac：打开 `x64.dmg` 并拖入「应用程序」
+   - *说明：macOS 安装包使用项目自签名证书，尚未经过 Apple 公证；首次打开若提示无法验证开发者，确认来源后可在「系统设置 → 隐私与安全性」点击「仍要打开」（[Apple 官方说明](https://support.apple.com/zh-cn/102445)）。*
+2. **接入模型**
+   打开「设置 → 模型配置」，添加模型服务商地址与 API Key，启用至少一个模型。
+3. **打开工作区并开始协作**
+   点击「新对话」，选择本地项目文件夹（或远程主机目录）与权限模式，即可用自然语言提问，并用 `@` 引用具体文件、`/` 调用内置命令与技能。
+
+---
+
+## 数据安全、权限与扩展边界
+
+- **本地优先存储**：Pi Studio 通过 SQLite 与 `~/.pi-studio/` 下的托管目录保存会话投影、设置与资源信任（开发模式默认隔离到 `~/.pi-studio-dev/`），不读取或修改旧版 `~/.pi` 目录。项目级资源显式存放于 `.pi-studio/`。
+- **凭据保护**：模型 API Key、远程主机凭据与密钥库均保留在 Electron 主进程，由操作系统 `safeStorage` 加密保护，不落明文日志、不发送给渲染进程或扩展。
+- **权限作用域**：全局、用户、工作区、项目与会话权限具有清晰优先级；工具、技能、MCP、Harness、子智能体与扩展变更在下一个安全请求边界热加载。
+- **扩展执行边界**：扩展以明确受信任的 Node.js 代码在 Electron 主进程执行（完整性摘要与静态检查不属于操作系统级沙箱），独立交互界面通过 `pi-ext://` 与 `iframe sandbox` 隔离渲染。
+
+进一步阅读：[资源作用域与生效规则](./docs/guides/resources.md) · [技能管理](./docs/guides/skill-hub.md) · [示例扩展](./examples/extensions/agent-starter) · [扩展开发指南](./docs/extensions/README.md) · [扩展分发](./docs/extensions/distribution.md)
+
+---
+
+## 从源码运行与验证
+
+需准备 Node.js 22.19.0+ 以及 [package.json](./package.json) 指定的 pnpm 版本：
 
 ```sh
 pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-提交改动前，运行项目的完整检查。
+提交改动前请执行完整校验：
 
 ```sh
 pnpm run extension:schema
@@ -49,18 +118,27 @@ pnpm run build
 git diff --check
 ```
 
-## 项目目录
+涉及官方官网改动时请额外运行：
 
-| 目录 | 内容 |
+```sh
+pnpm run qa:website
+```
+
+---
+
+## 仓库目录
+
+| 目录 | 说明 |
 | --- | --- |
-| `electron/main/` | 桌面后端：本地服务、Agent 运行、存储、系统集成与 IPC |
-| `electron/preload/` | 主进程与前端之间的隔离桥接 |
-| `web/` | 桌面前端：React 主窗口与菜单栏页面 |
-| `website/` | 产品官网与在线手册，页面、脚本、样式、图片分别存放 |
-| `docs/` | 按主题分类的 Markdown 文档 |
-| `sdk/` | 扩展与技能开发入口，按 CLI、Schema 和类型声明分开 |
-| `scripts/` | 按用途分类的开发、构建、QA、发布与维护脚本 |
-| `tests/` | 按主进程、前端和集成边界分类的自动测试 |
-| `dist/renderer/`、`release/` | 构建生成的前端资源和安装包 |
+| `electron/main/` | Electron 主进程后端：`core/` 基础能力、`runtime/` Durable 运行时、`domains/` 垂直业务域与 IPC |
+| `electron/preload/` | 主窗口与菜单栏窗口的隔离桥接层 |
+| `web/` | 桌面前端：React 主工作台（`shell/`、`features/`、`shared/`、`styles/`）与独立菜单栏页（`menubar/`） |
+| `remote/` | 远程控制子系统：端到端加密协议（`protocol/`）、Go 盲转发中继（`relay/`）与移动端 PWA（`web/`） |
+| `assets/official-plugins/` | 随应用分发的官方插件包（任务看板、知识库、Excalidraw）与注册表 `registry.json` |
+| `website/` | 产品官网（3D 空间交互主页）与在线使用手册（GitHub Pages 直接发布） |
+| `docs/` | 按架构、开发指南、扩展、维护与发布分类的 Markdown 文档（入口见 [docs/README.md](./docs/README.md)） |
+| `sdk/` | 扩展与技能开发 CLI、JSON Schema 与 TypeScript 公共声明 |
+| `scripts/` | 开发、构建、图标、PTY、发布与桌面/官网 QA 脚本 |
+| `tests/` | 按主进程、前端与集成边界组织的自动化测试 |
 
-详细分级见[仓库结构](./docs/architecture/repository-layout.md)，文档入口见[项目文档](./docs/README.md)。新增能力时可参照[能力模块说明](./docs/architecture/capabilities.md)。本项目采用 [MIT 许可证](./LICENSE)，第三方组件的许可见[第三方声明](THIRD_PARTY_NOTICES.md)。
+详细目录规范见 [仓库结构](./docs/architecture/repository-layout.md) 与 [能力模块说明](./docs/architecture/capabilities.md)。本项目采用 [MIT 许可证](./LICENSE)，第三方开源组件许可见 [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md)。

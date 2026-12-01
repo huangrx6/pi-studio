@@ -1,6 +1,6 @@
 const { inspectZipEntries } = require('../extensions/extension-archive.cjs');
 
-const MAX_ARCHIVE_BYTES = 8_000_000;
+const MAX_ARCHIVE_BYTES = 16_000_000;
 const formats = new Set(['.docx', '.xlsx', '.pptx', '.zip']);
 const documentParts = {
   '.docx': /^word\/document\.xml$/,
@@ -11,7 +11,7 @@ const documentParts = {
 // Only bounded metadata and document XML leave the main process. Nothing is extracted to disk.
 function archivePreview(extension, buffer) {
   const files = inspectZipEntries(buffer, { stripWrapper: false, limits: {
-    maxArchiveBytes: MAX_ARCHIVE_BYTES, maxFileBytes: 8_000_000, maxExtractedBytes: 16_000_000, maxEntries: 2048,
+    maxArchiveBytes: MAX_ARCHIVE_BYTES, maxFileBytes: 16_000_000, maxExtractedBytes: 32_000_000, maxEntries: 2048,
   } });
   if (extension === '.zip') {
     return { format: 'zip', count: files.size, entries: [...files].slice(0, 240).map(([name, entry]) => ({ name, size: entry.content.length })) };

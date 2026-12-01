@@ -109,10 +109,46 @@ export function RequestEventsEmptyVisual({ paused = false }: { paused?: boolean 
   );
 }
 
+/** Recurring calendar schedule -> independent & project plan cards for Plans zero state. */
+export function PlansEmptyVisual() {
+  return (
+    <svg className="empty-art-svg" viewBox="0 0 152 76" fill="none" aria-hidden="true">
+      {/* Schedule calendar card */}
+      <rect className="empty-art-surface" x="6" y="14" width="46" height="48" rx="6" />
+      <path className="empty-art-wire" d="M17 10 V17 M41 10 V17" />
+      <path className="empty-art-wire-soft" d="M6 26 H52" />
+      <rect className="empty-art-cell-mid" x="13" y="33" width="8" height="6" rx="1.5" />
+      <rect className="empty-art-cell-mid" x="25" y="33" width="8" height="6" rx="1.5" />
+      <rect className="empty-art-cell" x="37" y="33" width="8" height="6" rx="1.5" />
+      <rect className="empty-art-cell" x="13" y="45" width="8" height="6" rx="1.5" />
+      <rect className="empty-art-accent-soft" x="25" y="45" width="8" height="6" rx="1.5" />
+      <rect className="empty-art-cell-mid" x="37" y="45" width="8" height="6" rx="1.5" />
+
+      {/* Dispatch connectors */}
+      <path className="empty-art-accent-stroke" d="M52 38 H72 C78 38 78 24 84 24 H88" />
+      <path className="empty-art-wire-soft" d="M68 38 C75 38 75 52 84 52 H88" />
+      <circle className="empty-art-accent-halo" cx="68" cy="38" r="5.5" />
+      <circle className="empty-art-accent-fill" cx="68" cy="38" r="2.4" />
+
+      {/* Active scheduled plan card */}
+      <rect className="empty-art-accent-soft" x="88" y="12" width="58" height="24" rx="6" />
+      <circle className="empty-art-accent-fill" cx="98" cy="24" r="2.6" />
+      <rect className="empty-art-muted-fill" x="105" y="20" width="26" height="3" rx="1.5" />
+      <rect className="empty-art-cell-mid" x="105" y="26.5" width="18" height="2.5" rx="1.25" />
+
+      {/* Secondary project plan card */}
+      <rect className="empty-art-surface" x="88" y="42" width="58" height="22" rx="6" />
+      <circle className="empty-art-cell-mid" cx="98" cy="53" r="2.4" />
+      <rect className="empty-art-muted-fill" x="105" y="49.5" width="22" height="3" rx="1.5" />
+      <rect className="empty-art-cell" x="105" y="55.5" width="30" height="2.5" rx="1.25" />
+    </svg>
+  );
+}
+
 /** Scheduled clock trigger -> Markdown report + artifact + audit shield for Plan Runs zero state. */
 export function PlanRunsEmptyVisual() {
   return (
-    <svg className="empty-art-svg plan-runs-empty-svg" viewBox="0 0 184 92" fill="none" aria-hidden="true">
+    <svg className="empty-art-svg" viewBox="0 0 184 92" fill="none" aria-hidden="true">
       {/* Subtle timeline spine on left */}
       <path className="empty-art-wire-soft" d="M26 14 V78" />
       <circle className="empty-art-cell-mid" cx="26" cy="20" r="2.6" />
@@ -145,6 +181,108 @@ export function PlanRunsEmptyVisual() {
 
       <rect className="empty-art-accent-soft" x="126" y="58" width="36" height="14" rx="4" />
       <path className="empty-art-accent-stroke" d="M137 65 L140.5 68 L147.5 62" />
+    </svg>
+  );
+}
+
+/** Local terminal node bridged over SSH to remote server cards for Remote Hosts zero state. */
+export function RemoteHostsEmptyVisual() {
+  return (
+    <svg className="empty-art-svg" viewBox="0 0 184 92" fill="none" aria-hidden="true">
+      {/* Local studio terminal node */}
+      <rect className="empty-art-surface" x="10" y="28" width="46" height="36" rx="7" />
+      <path className="empty-art-accent-stroke" d="M22 42 L27 46 L22 50" />
+      <path className="empty-art-wire" d="M31 50 H43" />
+
+      {/* Encrypted SSH bridge */}
+      <path className="empty-art-accent-stroke" d="M56 46 H92" />
+      <circle className="empty-art-accent-halo" cx="74" cy="46" r="8" />
+      <circle className="empty-art-accent-fill" cx="74" cy="46" r="3" />
+
+      {/* Stacked remote host rack */}
+      <rect className="empty-art-surface" x="98" y="14" width="76" height="26" rx="6" />
+      <circle className="empty-art-accent-fill" cx="110" cy="27" r="3" />
+      <rect className="empty-art-muted-fill" x="119" y="23" width="28" height="3.5" rx="1.75" />
+      <rect className="empty-art-cell" x="119" y="29" width="42" height="2.5" rx="1.25" />
+
+      <rect className="empty-art-surface" x="98" y="50" width="76" height="26" rx="6" />
+      <circle className="empty-art-cell-mid" cx="110" cy="63" r="3" />
+      <rect className="empty-art-muted-fill" x="119" y="59" width="32" height="3.5" rx="1.75" />
+      <rect className="empty-art-cell" x="119" y="65" width="38" height="2.5" rx="1.25" />
+    </svg>
+  );
+}
+
+/** Remote SFTP workspace folder paired with SHA256 CAS verification shield. */
+export function RemoteWorkspacesEmptyVisual() {
+  return (
+    <svg className="empty-art-svg" viewBox="0 0 184 92" fill="none" aria-hidden="true">
+      {/* Remote folder sheet */}
+      <path className="empty-art-surface" d="M18 24 C18 20.7 20.7 18 24 18 H56 L64 26 H112 C115.3 26 118 28.7 118 32 V68 C118 71.3 115.3 74 112 74 H24 C20.7 74 18 71.3 18 68 Z" />
+      <rect className="empty-art-muted-fill" x="30" y="38" width="44" height="3.5" rx="1.75" />
+      <rect className="empty-art-cell-mid" x="30" y="47" width="64" height="3" rx="1.5" />
+      <rect className="empty-art-cell" x="30" y="55" width="50" height="3" rx="1.5" />
+      <rect className="empty-art-cell" x="30" y="63" width="36" height="3" rx="1.5" />
+
+      {/* Bridge to CAS verification badge */}
+      <path className="empty-art-accent-stroke" d="M118 48 H134" />
+      <circle className="empty-art-accent-halo" cx="152" cy="48" r="18" />
+      <rect className="empty-art-accent-soft" x="139" y="35" width="26" height="26" rx="7" />
+      <path className="empty-art-accent-stroke" d="M146.5 48.5 L150.5 52.5 L158.5 44" />
+    </svg>
+  );
+}
+
+/** Local loopback port (127.0.0.1) bridged through an encrypted SSH tunnel to a remote service. */
+export function RemoteTunnelsEmptyVisual() {
+  return (
+    <svg className="empty-art-svg" viewBox="0 0 184 92" fill="none" aria-hidden="true">
+      {/* Local loopback node */}
+      <rect className="empty-art-surface" x="10" y="24" width="52" height="44" rx="7" />
+      <circle className="empty-art-accent-fill" cx="22" cy="36" r="2.8" />
+      <rect className="empty-art-muted-fill" x="29" y="34" width="24" height="3.5" rx="1.75" />
+      <rect className="empty-art-canvas" x="18" y="46" width="36" height="14" rx="4" />
+      <rect className="empty-art-cell-mid" x="24" y="51.5" width="24" height="3" rx="1.5" />
+
+      {/* Encrypted SSH pipe */}
+      <path className="empty-art-accent-stroke" d="M62 40 H122" />
+      <path className="empty-art-wire" d="M62 52 H122" />
+      <circle className="empty-art-accent-halo" cx="92" cy="46" r="10" />
+      <circle className="empty-art-accent-fill" cx="92" cy="46" r="3.5" />
+
+      {/* Remote internal VPC service */}
+      <rect className="empty-art-accent-soft" x="122" y="24" width="52" height="44" rx="7" />
+      <rect className="empty-art-canvas" x="130" y="33" width="36" height="10" rx="3" />
+      <rect className="empty-art-canvas" x="130" y="48" width="36" height="10" rx="3" />
+      <circle className="empty-art-accent-fill" cx="137" cy="38" r="2" />
+      <circle className="empty-art-cell-mid" cx="137" cy="53" r="2" />
+    </svg>
+  );
+}
+
+/** WAL-First remote placement pipeline: dispatch -> atomic slot -> OS liveness probe. */
+export function RemotePlacementsEmptyVisual() {
+  return (
+    <svg className="empty-art-svg" viewBox="0 0 184 92" fill="none" aria-hidden="true">
+      {/* WAL task ledger */}
+      <rect className="empty-art-surface" x="10" y="20" width="46" height="52" rx="7" />
+      <rect className="empty-art-accent-fill" x="18" y="30" width="20" height="3.5" rx="1.75" />
+      <rect className="empty-art-cell-mid" x="18" y="40" width="30" height="3" rx="1.5" />
+      <rect className="empty-art-cell" x="18" y="48" width="26" height="3" rx="1.5" />
+      <rect className="empty-art-cell" x="18" y="56" width="22" height="3" rx="1.5" />
+
+      {/* Atomic slot gate */}
+      <path className="empty-art-accent-stroke" d="M56 46 H78" />
+      <circle className="empty-art-accent-halo" cx="88" cy="46" r="11" />
+      <rect className="empty-art-surface" x="80" y="38" width="16" height="16" rx="4" />
+      <circle className="empty-art-accent-fill" cx="88" cy="46" r="3" />
+      <path className="empty-art-accent-stroke" d="M98 46 H120" />
+
+      {/* Remote OS process card */}
+      <rect className="empty-art-surface" x="120" y="22" width="54" height="48" rx="7" />
+      <circle className="empty-art-accent-fill" cx="132" cy="35" r="3" />
+      <rect className="empty-art-muted-fill" x="140" y="33" width="24" height="3.5" rx="1.75" />
+      <path className="empty-art-accent-stroke" d="M129 52 H137 L141 45 L146 58 L150 50 L154 52 H164" />
     </svg>
   );
 }
@@ -361,6 +499,109 @@ export function BrowserInlineBadge({ kind }: { kind: 'password' | 'contact' | 'e
       <circle className="empty-art-glyph-stroke" cx="12" cy="12" r="7.5" />
       <path className="empty-art-glyph-soft" d="M4.8 12H19.2M12 4.5C14.2 6.8 15.2 9.3 15.2 12C15.2 14.7 14.2 17.2 12 19.5C9.8 17.2 8.8 14.7 8.8 12C8.8 9.3 9.8 6.8 12 4.5Z" />
       <circle className="empty-art-accent-fill" cx="17.5" cy="6.5" r="2" />
+    </svg>
+  );
+}
+
+/** Structured log stream -> telemetry trace -> healthy radar or filter reticle for LogViewer empty state. */
+export function LogsEmptyVisual({ healthy = false }: { healthy?: boolean }) {
+  const haloClass = healthy ? 'empty-art-success-halo' : 'empty-art-accent-halo';
+  const fillClass = healthy ? 'empty-art-success-fill' : 'empty-art-accent-fill';
+  const softClass = healthy ? 'empty-art-success-soft' : 'empty-art-accent-soft';
+  const strokeClass = healthy ? 'empty-art-success-stroke' : 'empty-art-accent-stroke';
+
+  return (
+    <svg className="empty-art-svg is-log-stage" viewBox="0 0 228 96" fill="none" aria-hidden="true">
+      {/* Miniature log inspector window */}
+      <rect className="empty-art-surface" x="10" y="12" width="112" height="72" rx="8" />
+      <path className="empty-art-wire-soft" d="M10 28 H122" />
+      <circle className="empty-art-cell-mid" cx="21" cy="20" r="2" />
+      <circle className="empty-art-cell-mid" cx="28" cy="20" r="2" />
+      <circle className="empty-art-cell-mid" cx="35" cy="20" r="2" />
+      <rect className="empty-art-cell" x="80" y="17.5" width="32" height="5" rx="2.5" />
+
+      {/* Stream Row 1 */}
+      <circle className="empty-art-cell-mid" cx="22" cy="40" r="2.2" />
+      <rect className="empty-art-muted-fill" x="30" y="38.2" width="38" height="3.6" rx="1.8" opacity="0.6" />
+      <rect className="empty-art-cell" x="90" y="38.5" width="22" height="3" rx="1.5" />
+
+      {/* Stream Row 2 (highlighted signal row) */}
+      <rect className={softClass} x="16" y="48.5" width="100" height="14" rx="4" />
+      <circle className={fillClass} cx="24" cy="55.5" r="2.5" />
+      <rect className="empty-art-muted-fill" x="32" y="53.7" width="46" height="3.6" rx="1.8" opacity="0.88" />
+      <rect className="empty-art-cell-mid" x="88" y="54" width="22" height="3" rx="1.5" />
+
+      {/* Stream Row 3 */}
+      <circle className="empty-art-cell-mid" cx="22" cy="71" r="2.2" />
+      <rect className="empty-art-muted-fill" x="30" y="69.2" width="30" height="3.6" rx="1.8" opacity="0.45" />
+      <rect className="empty-art-cell" x="96" y="69.5" width="16" height="3" rx="1.5" />
+
+      {/* Telemetry flow connector */}
+      <path className="empty-art-wire-soft" d="M122 36 H134 C140 36 142 48 148 48" />
+      <path className={strokeClass} d="M122 55.5 H142 C146 55.5 147 48 152 48" />
+      <circle className={haloClass} cx="136" cy="55.5" r="5" />
+      <circle className={fillClass} cx="136" cy="55.5" r="2.1" />
+
+      {/* Concentric status emblem */}
+      <circle className="empty-art-wire-soft" cx="182" cy="48" r="30" />
+      <circle className={haloClass} cx="182" cy="48" r="21" />
+      <circle className="empty-art-surface" cx="182" cy="48" r="14.5" />
+      <circle className={softClass} cx="182" cy="48" r="14.5" />
+      {healthy ? (
+        <path className={strokeClass} d="M175.8 48.2 L180.1 52.4 L188.6 43.8" />
+      ) : (
+        <>
+          <circle className={strokeClass} cx="180.5" cy="46.5" r="5.2" />
+          <path className={strokeClass} d="M184.4 50.4 L188.2 54.2" />
+          <circle className={fillClass} cx="180.5" cy="46.5" r="1.4" />
+        </>
+      )}
+    </svg>
+  );
+}
+
+/** Remote explorer tree -> code editor canvas schematic for Remote Workspace IDE empty state. */
+export function RemoteCodeEmptyVisual() {
+  return (
+    <svg className="empty-art-svg is-ide-stage" viewBox="0 0 184 92" fill="none" aria-hidden="true">
+      {/* Left miniature tree rail */}
+      <rect className="empty-art-surface" x="10" y="12" width="48" height="68" rx="7" />
+      <rect className="empty-art-cell-mid" x="18" y="22" width="20" height="3.5" rx="1.75" />
+      <rect className="empty-art-accent-soft" x="15" y="31" width="38" height="12" rx="3.5" />
+      <circle className="empty-art-accent-fill" cx="21" cy="37" r="2" />
+      <rect className="empty-art-muted-fill" x="26" y="35.3" width="21" height="3.4" rx="1.7" opacity="0.82" />
+      <rect className="empty-art-cell" x="22" y="49" width="24" height="3" rx="1.5" />
+      <rect className="empty-art-cell" x="22" y="58" width="18" height="3" rx="1.5" />
+      <rect className="empty-art-cell" x="18" y="67" width="26" height="3" rx="1.5" />
+
+      {/* Connection bridge */}
+      <path className="empty-art-accent-stroke" d="M58 37 H78" />
+      <circle className="empty-art-accent-halo" cx="68" cy="37" r="5.5" />
+      <circle className="empty-art-accent-fill" cx="68" cy="37" r="2.2" />
+
+      {/* Right editor canvas */}
+      <rect className="empty-art-surface" x="78" y="12" width="96" height="68" rx="7" />
+      <path className="empty-art-wire-soft" d="M78 26 H174" />
+      <rect className="empty-art-accent-soft" x="86" y="17" width="28" height="5" rx="2.5" />
+      <rect className="empty-art-cell" x="119" y="17.5" width="18" height="4" rx="2" />
+      {/* Code lines */}
+      <rect className="empty-art-accent-fill" x="88" y="34" width="18" height="3.2" rx="1.6" opacity="0.72" />
+      <rect className="empty-art-muted-fill" x="110" y="34" width="36" height="3.2" rx="1.6" opacity="0.65" />
+      <rect className="empty-art-cell-mid" x="96" y="44" width="52" height="3" rx="1.5" />
+      <rect className="empty-art-cell" x="96" y="53" width="38" height="3" rx="1.5" />
+      <rect className="empty-art-cell-mid" x="88" y="62" width="28" height="3" rx="1.5" />
+      <rect className="empty-art-accent-soft" x="120" y="61" width="22" height="5" rx="2.5" />
+    </svg>
+  );
+}
+
+/** 24×24 precision optical filter badge for inline filter empty states. */
+export function FilterEmptyBadge() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <circle className="empty-art-glyph-stroke" cx="10.5" cy="10.5" r="5.5" />
+      <path className="empty-art-glyph-accent" d="M14.8 14.8 L19.2 19.2" />
+      <circle className="empty-art-accent-fill" cx="10.5" cy="10.5" r="1.6" />
     </svg>
   );
 }

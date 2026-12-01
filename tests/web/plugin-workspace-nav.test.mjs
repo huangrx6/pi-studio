@@ -47,6 +47,11 @@ test('settingsPages organize capabilities cleanly and move plugins ecosystem to 
   assert.equal(ids.includes('skills'), false);
   assert.deepEqual(Array.from(mod.pluginMenu, (item) => item.id), ['plugins', 'mcp', 'skills', 'extensions']);
 
+  // Appearance & interaction settings split general behavior from visual appearance cleanly.
+  assert.equal(mod.settingsPages.find((page) => page.id === 'general')?.group, '外观与交互');
+  assert.equal(mod.settingsPages.find((page) => page.id === 'appearance')?.group, '外观与交互');
+  assert.equal(mod.settingsPages.find((page) => page.id === 'shortcuts')?.group, '外观与交互');
+
   // Workbench capabilities are grouped together.
   assert.equal(mod.settingsPages.find((page) => page.id === 'terminal')?.group, '工作台能力');
   assert.equal(mod.settingsPages.find((page) => page.id === 'browser')?.group, '工作台能力');
@@ -82,6 +87,10 @@ test('resolveSettingsDestination maps plugin ecosystem deep links to plugin hub 
   const general = mod.resolveSettingsDestination('general');
   assert.equal(general.tab, 'general');
   assert.equal(general.pluginSection, undefined);
+
+  const appearance = mod.resolveSettingsDestination('appearance');
+  assert.equal(appearance.tab, 'appearance');
+  assert.equal(appearance.pluginSection, undefined);
 });
 
 test('isPluginWorkspaceTab covers hub destinations', () => {

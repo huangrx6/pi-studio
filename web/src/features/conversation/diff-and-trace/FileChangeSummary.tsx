@@ -14,6 +14,7 @@ import { AlertTriangle, ChevronDown, Undo2 } from 'lucide-react';
 import type { TurnDiff, TurnDiffFile } from '../../../types/chat-types';
 import { buildChangeReview, type DisplayFile, type FileChange } from './file-changes';
 import { useActionConfirmation } from '../../../shared/ui/ConfirmDialog';
+import { useToast } from '../../../shared/ui/Toast';
 import { FileKindIcon } from '../../../shared/files/FileKindIcon';
 import '../styles/file-change-summary.css';
 
@@ -45,8 +46,8 @@ export function FileChangeSummary({ files, gitDiff, onUndo, onOpenDiff, onOpenFi
   onOpenFile?: (path: string) => Promise<boolean> | boolean | void;
 }) {
   const confirmation = useActionConfirmation();
+  const toast = useToast();
   const [undoBusy, setUndoBusy] = useState(false);
-  const [undoError, setUndoError] = useState('');
   const [expanded, setExpanded] = useState(false);
   /** 已在磁盘上消失的文件：点过一次就记下来，不再反复失败。 */
   const [missing, setMissing] = useState<Set<string>>(() => new Set());
@@ -83,9 +84,8 @@ export function FileChangeSummary({ files, gitDiff, onUndo, onOpenDiff, onOpenFi
       confirmLabel: '撤销变更', tone: 'danger',
     })) return;
     setUndoBusy(true);
-    setUndoError('');
-    try { await onUndo(gitDiff.at); }
-    catch (error) { setUndoError(error instanceof Error ? error.message : '撤销失败，请重试。'); }
+    try { await onUndo(gitDiff.at); toast.success('已撤销本轮文件变更'); }
+    catch (error) { toast.error(error); }
     finally { setUndoBusy(false); }
   }
 
@@ -106,7 +106,6 @@ export function FileChangeSummary({ files, gitDiff, onUndo, onOpenDiff, onOpenFi
       </button>}
     </header>
     {confirmation.dialog}
-    {undoError && <p className="file-change-missing-note" role="alert">{undoError}</p>}
 
     <div className="file-change-list">{visible.map((file, index) => {
       // 只要本轮有变更记录，就进「变更」页；没有 onOpenDiff 时再退回文件预览。

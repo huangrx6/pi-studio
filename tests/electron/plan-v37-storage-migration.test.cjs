@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { DatabaseSync } = require('node:sqlite');
-const { createStudioDatabase } = require('../../electron/main/core/studio-db.cjs');
+const { createStudioDatabase, SCHEMA_VERSION } = require('../../electron/main/core/studio-db.cjs');
 const { PlanStore } = require('../../electron/main/domains/plans/plan-store.cjs');
 const { PlanScheduler } = require('../../electron/main/domains/plans/scheduler.cjs');
 const {
@@ -569,7 +569,7 @@ test('v39 self-healing migration repairs a user_version=38 database missing plan
 
   const healed = createStudioDatabase(dbPath);
   t.after(() => healed.close());
-  assert.equal(Number(healed.db.prepare('PRAGMA user_version').get().user_version), 39);
+  assert.equal(Number(healed.db.prepare('PRAGMA user_version').get().user_version), SCHEMA_VERSION);
   const store = new PlanStore(healed, { storageRoot: dir });
   const plans = store.listPlans();
   assert.equal(plans.length, 1);

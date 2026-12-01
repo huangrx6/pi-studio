@@ -1,5 +1,4 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
 import {
   AlertTriangle,
   ArrowUpRight,
@@ -14,6 +13,7 @@ import {
 } from 'lucide-react';
 import { LoadingState } from '../../shared/ui/LoadingState';
 import { Select } from '../../shared/ui/Select';
+import { SideDrawer } from '../../shared/ui/SideDrawer';
 import { errorText } from '../../shared/lib/error-text';
 import type { RequestTrace } from '../../types/chat-types';
 import type {
@@ -532,100 +532,81 @@ export function RequestEventDetailDrawer({
     closeRef.current?.focus({ preventScroll: true });
   }, [event.requestId]);
 
-  useEffect(() => {
-    const onKeyDown = (eventKey: KeyboardEvent) => {
-      if (eventKey.key === 'Escape') {
-        eventKey.preventDefault();
-        eventKey.stopPropagation();
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', onKeyDown, true);
-    return () => window.removeEventListener('keydown', onKeyDown, true);
-  }, [onClose]);
-
-  const drawer = (
-    <div
-      className="req-detail-backdrop"
-      role="presentation"
-      onPointerDown={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
+  return (
+    <SideDrawer
+      label="请求事件详情"
+      className="req-detail-drawer"
+      onClose={onClose}
     >
-      <aside
-        className="req-detail-drawer"
-        role="dialog"
-        aria-modal="true"
-        aria-label="请求事件详情"
-      >
-        <header className="req-detail-header">
-          <div className="req-detail-title">
-            <div className="req-detail-title-row">
-              <strong>{formatModelHeading(event)}</strong>
-              <span className={`req-outcome-pill is-${outcome.tone}`}>
-                <i aria-hidden="true" />{outcome.label}
-              </span>
+      {({ requestClose }) => (
+        <>
+          <header className="req-detail-header">
+            <div className="req-detail-title">
+              <div className="req-detail-title-row">
+                <strong>{formatModelHeading(event)}</strong>
+                <span className={`req-outcome-pill is-${outcome.tone}`}>
+                  <i aria-hidden="true" />{outcome.label}
+                </span>
+              </div>
+              <div className="req-detail-meta">
+                <span>{formatEventTime(event.startedAt)}</span>
+                <span>·</span>
+                <span>{formatSourceKind(event.sourceKind)}</span>
+                {event.conversationTitle && (
+                  <>
+                    <span>·</span>
+                    {canJumpConversation ? (
+                      <button
+                        type="button"
+                        className="req-detail-jump"
+                        onClick={() => requestClose(() => onOpenConversation?.(event.conversationPublicId))}
+                        title={`跳转到会话「${event.conversationTitle}」`}
+                      >
+                        <span>{event.conversationTitle}</span>
+                        <ArrowUpRight aria-hidden="true" />
+                      </button>
+                    ) : (
+                      <span className="req-detail-conv-name" title={event.conversationTitle}>
+                        {event.conversationTitle}{!event.conversationExists && event.conversationPublicId ? '（已删除）' : ''}
+                      </span>
+                    )}
+                  </>
+                )}
+              </div>
             </div>
-            <div className="req-detail-meta">
-              <span>{formatEventTime(event.startedAt)}</span>
-              <span>·</span>
-              <span>{formatSourceKind(event.sourceKind)}</span>
-              {event.conversationTitle && (
-                <>
-                  <span>·</span>
-                  {canJumpConversation ? (
-                    <button
-                      type="button"
-                      className="req-detail-jump"
-                      onClick={() => onOpenConversation?.(event.conversationPublicId)}
-                      title={`跳转到会话「${event.conversationTitle}」`}
-                    >
-                      <span>{event.conversationTitle}</span>
-                      <ArrowUpRight aria-hidden="true" />
-                    </button>
-                  ) : (
-                    <span className="req-detail-conv-name" title={event.conversationTitle}>
-                      {event.conversationTitle}{!event.conversationExists && event.conversationPublicId ? '（已删除）' : ''}
-                    </span>
-                  )}
-                </>
-              )}
-            </div>
-          </div>
-          <button
-            ref={closeRef}
-            type="button"
-            className="icon-button"
-            aria-label="关闭请求详情"
-            title="关闭（Esc）"
-            onClick={onClose}
-          >
-            <X />
-          </button>
-        </header>
-
-        <RequestEventDetailBody
-          event={event}
-          displayCurrency={displayCurrency}
-          usdToCnyRate={usdToCnyRate}
-          initialTab={initialTab}
-          onPricingUpdated={onPricingUpdated}
-        />
-
-        {onMove && index !== undefined && count !== undefined && count > 1 && (
-          <nav className="req-detail-nav" aria-label="切换请求记录">
-            <button type="button" disabled={index <= 0} onClick={() => onMove(-1)}>
-              <ChevronLeft aria-hidden="true" />上一条
+            <button
+              ref={closeRef}
+              type="button"
+              className="icon-button"
+              aria-label="关闭请求详情"
+              title="关闭（Esc）"
+              onClick={() => requestClose()}
+            >
+              <X />
             </button>
-            <span>{index + 1} / {count}</span>
-            <button type="button" disabled={index + 1 >= count} onClick={() => onMove(1)}>
-              下一条<ChevronRight aria-hidden="true" />
-            </button>
-          </nav>
-        )}
-      </aside>
-    </div>
+          </header>
+
+          <RequestEventDetailBody
+            event={event}
+            displayCurrency={displayCurrency}
+            usdToCnyRate={usdToCnyRate}
+            initialTab={initialTab}
+            onPricingUpdated={onPricingUpdated}
+          />
+
+          {onMove && index !== undefined && count !== undefined && count > 1 && (
+            <nav className="req-detail-nav" aria-label="切换请求记录">
+              <button type="button" disabled={index <= 0} onClick={() => onMove(-1)}>
+                <ChevronLeft aria-hidden="true" />上一条
+              </button>
+              <span>{index + 1} / {count}</span>
+              <button type="button" disabled={index + 1 >= count} onClick={() => onMove(1)}>
+                下一条<ChevronRight aria-hidden="true" />
+              </button>
+            </nav>
+          )}
+        </>
+      )}
+    </SideDrawer>
   );
-
-  return typeof document !== 'undefined' ? createPortal(drawer, document.body) : drawer;
 }

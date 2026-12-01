@@ -17,6 +17,58 @@ const CONFIRM_TIMEOUT_MS = 10 * 60 * 1000;
 const queue = [];
 let active = null;
 let registered = false;
+const listeners = new Set();
+
+function serializeConfirmation(req) {
+  if (!req) return null;
+  return {
+    id: req.id,
+    sessionId: req.sessionId || '',
+    cwd: req.cwd || '',
+    tool: req.tool || null,
+    decision: req.decision || null,
+    explanation: req.explanation || '',
+    risk: req.risk || null,
+    rememberScopes: Array.isArray(req.rememberScopes) ? [...req.rememberScopes] : [],
+    title: req.title || '',
+    message: req.message || '',
+  };
+}
+
+function emitConfirmationEvent(event) {
+  for (const listener of listeners) {
+    try { listener(event); } catch { /* isolate subscriber */ }
+  }
+}
+
+function subscribeConfirmations(listener) {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+function listPendingConfirmations() {
+  const items = [];
+  if (active) items.push(serializeConfirmation(active));
+  for (const req of queue) items.push(serializeConfirmation(req));
+  return items;
+}
+
+/**
+ * Atomic first-decision-wins resolver usable by non-desktop sources (e.g. Remote Control).
+ * Remote callers can only choose allow_once (`accepted: true`) or deny (`accepted: false`);
+ * `remember` is intentionally ignored for remote decisions.
+ */
+function resolveConfirmation(id, { accepted, source = 'remote' } = {}) {
+  if (typeof id !== 'string' || !id) return { resolved: false };
+  if (!active || active.id !== id) return { resolved: false };
+  const ok = settle(id, {
+    accepted: Boolean(accepted),
+    remember: undefined,
+    source,
+    dismissDesktop: source !== 'desktop',
+  });
+  return { resolved: ok };
+}
 
 /** 注册渲染进程的响应通道；由 ipc 层在启动时调用一次。 */
 function registerConfirmationIpc(ipcMain) {
@@ -29,6 +81,7 @@ function registerConfirmationIpc(ipcMain) {
       remember: ['session', 'workspace', 'always'].includes(payload.remember)
         ? payload.remember
         : undefined,
+      source: 'desktop',
     });
   });
 }
@@ -105,36 +158,38 @@ function pump() {
       label: active.title || '等待授权',
     });
   }
-  win.webContents.send('pi:confirm-request', {
-    id: active.id,
-    sessionId: active.sessionId,
-    cwd: active.cwd,
-    tool: active.tool,
-    decision: active.decision,
-    explanation: active.explanation,
-    risk: active.risk,
-    rememberScopes: active.rememberScopes,
-    title: active.title,
-    message: active.message,
-  });
+  const serialized = serializeConfirmation(active);
+  win.webContents.send('pi:confirm-request', serialized);
+  emitConfirmationEvent({ type: 'requested', confirmation: serialized });
 }
 
 /** 结束当前请求并继续下一个；stale 响应（旧 id）直接忽略。 */
 function settle(id, result) {
-  if (!active || active.id !== id) return;
+  if (!active || active.id !== id) return false;
   const current = active;
   active = null;
   clearTimeout(current.timer);
   try { current.win.removeListener('closed', current.onClosed); } catch { /* 窗口已销毁 */ }
-  if ((result?.cancelled || result?.timedOut) && !current.win.isDestroyed() && !current.win.webContents.isDestroyed()) {
+  if ((result?.cancelled || result?.timedOut || result?.dismissDesktop) && !current.win.isDestroyed() && !current.win.webContents.isDestroyed()) {
     current.win.webContents.send('pi:confirm-dismissed', id);
   }
   if (current.sessionId) publishMenuBarEvent({ type: 'attention-cleared', id: current.sessionId });
+  emitConfirmationEvent({
+    type: 'resolved',
+    id: current.id,
+    sessionId: current.sessionId || '',
+    accepted: Boolean(result?.accepted),
+    source: result?.source || (result?.timedOut ? 'timeout' : result?.cancelled ? 'cancelled' : 'desktop'),
+  });
   current.resolve(result);
   pump();
+  return true;
 }
 
 module.exports = {
   registerConfirmationIpc,
   requestPolicyConfirmation,
+  listPendingConfirmations,
+  resolveConfirmation,
+  subscribeConfirmations,
 };

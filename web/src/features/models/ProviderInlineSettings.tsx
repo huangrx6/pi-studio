@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { LoadingIndicator, LoadingState } from '../../shared/ui/LoadingState';
 import { useSettingsDraftGuard } from '../../shared/settings/SettingsDraftGuard';
+import { useActionConfirmation } from '../../shared/ui/ConfirmDialog';
 import { useSettingsToast } from '../../shared/settings/SettingsToast';
 import { errorText } from '../../shared/lib/error-text';
 import { apiTypeOptions } from '../../shell/layout/app-shell-config';
@@ -64,6 +65,7 @@ export function ProviderInlineSettings({
   onSaved: (payload: ProviderEditorDraft) => Promise<void>;
 }) {
   const showToast = useSettingsToast();
+  const confirmation = useActionConfirmation();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -111,6 +113,15 @@ export function ProviderInlineSettings({
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
     if (!draft || saving || busy) return;
+    const sectionLabel = mode === 'quota' ? `${provider.name} 额度配置` : `${provider.name} 连接与计费`;
+    const ok = await confirmation.confirm({
+      title: `确认保存${sectionLabel}？`,
+      description: '保存后将立即应用到当前模型来源配置。',
+      cancelLabel: '返回修改',
+      confirmLabel: '确认保存',
+      kind: 'save',
+    });
+    if (!ok) return;
     setSaving(true);
     try {
       await onSaved(draft);
@@ -124,8 +135,18 @@ export function ProviderInlineSettings({
     }
   }
 
-  function handleReset() {
-    if (baselineRef.current) setDraft({ ...baselineRef.current });
+  async function handleReset() {
+    if (!baselineRef.current || !dirty) return;
+    const sectionLabel = mode === 'quota' ? `${provider.name} 额度配置` : `${provider.name} 连接与计费`;
+    const ok = await confirmation.confirm({
+      title: `放弃对「${sectionLabel}」的修改？`,
+      description: '还原后将丢失当前尚未保存的修改。',
+      cancelLabel: '继续编辑',
+      confirmLabel: '放弃修改',
+      tone: 'danger',
+      kind: 'discard',
+    });
+    if (ok && baselineRef.current) setDraft({ ...baselineRef.current });
   }
 
   if (loading && !draft) {
@@ -147,7 +168,7 @@ export function ProviderInlineSettings({
 
   if (!draft) return null;
 
-  return (
+  return (<>
     <form className="model-inline-settings-form" onSubmit={(event) => void handleSubmit(event)}>
       {mode === 'connection' ? (
         <ProviderEditorFields
@@ -167,7 +188,7 @@ export function ProviderInlineSettings({
           {provider.quotaEnabled && provider.enabled && (
             <section className="model-inline-quota-live" aria-label="实时额度读数">
               <h3>当前额度读数</h3>
-              <ProviderQuotaPanel id={provider.id} />
+              <ProviderQuotaPanel id={provider.id} name={provider.name} embedded />
             </section>
           )}
           <ProviderQuotaFields
@@ -188,9 +209,9 @@ export function ProviderInlineSettings({
             type="button"
             className="settings-outline"
             disabled={!dirty || saving || busy}
-            onClick={handleReset}
+            onClick={() => void handleReset()}
           >
-            还原
+            取消修改
           </button>
           <button
             type="submit"
@@ -203,5 +224,6 @@ export function ProviderInlineSettings({
         </div>
       </footer>
     </form>
-  );
+    {confirmation.dialog}
+  </>);
 }

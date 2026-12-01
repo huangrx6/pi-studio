@@ -61,6 +61,14 @@ function plansDirectory(root = studioDataDirectory()) {
   return path.join(root, STUDIO_MANAGED_DATA_DIR, 'plans');
 }
 
+function planIconsDirectory(root = studioDataDirectory()) {
+  return path.join(root, STUDIO_MANAGED_DATA_DIR, 'plan-icons');
+}
+
+function remoteHostCoversDirectory(root = studioDataDirectory()) {
+  return path.join(root, STUDIO_MANAGED_DATA_DIR, 'remote-host-covers');
+}
+
 function extensionStateDirectory(root = studioDataDirectory()) {
   return path.join(root, STUDIO_MANAGED_DATA_DIR, 'extension-state');
 }
@@ -152,9 +160,11 @@ module.exports = {
   logsDirectory,
   managedDataSubdirectory,
   modelCatalogsDirectory,
+  planIconsDirectory,
   plansDirectory,
   pluginDataDirectory,
   quarantineDirectory,
+  remoteHostCoversDirectory,
   studioDataDirectory,
   worktreesDirectory,
 };

@@ -1,3 +1,5 @@
+import type { RemoteHostFingerprintChallenge } from './remote-hosts';
+
 export type TerminalSessionStatus = 'running' | 'exited';
 
 export type TerminalReplay = {
@@ -19,6 +21,10 @@ export type TerminalSessionSnapshot = {
   sequence: number;
   replay?: TerminalReplay;
   createdNow?: boolean;
+  remoteHostId?: string;
+  fingerprintChallenge?: RemoteHostFingerprintChallenge;
+  errorCode?: string;
+  errorMessage?: string;
 };
 
 export type TerminalEvent =

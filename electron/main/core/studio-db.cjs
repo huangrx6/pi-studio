@@ -40,7 +40,7 @@ const {
 const DATABASE_NAME = 'pi-studio.sqlite';
 const { migrateWorktreeLayouts } = require('../domains/git/worktree-layout-migration.cjs');
 const { migrateInstalledPluginPanels } = require('../domains/extensions/installed-plugin-panels.cjs');
-const SCHEMA_VERSION = 39;
+const SCHEMA_VERSION = 45;
 
 // Uninstall stages the code directory before deleting its database row.
 // Resolve the surviving parent so workspace aliases still revoke the same grant.
@@ -652,6 +652,8 @@ class StudioDatabase {
           id TEXT PRIMARY KEY,
           durable_id INTEGER NOT NULL UNIQUE,
           title TEXT NOT NULL,
+          title_source TEXT NOT NULL DEFAULT 'auto',
+          archived INTEGER NOT NULL DEFAULT 0,
           created_at INTEGER NOT NULL,
           updated_at INTEGER NOT NULL,
           model_ref TEXT NOT NULL,
@@ -1628,6 +1630,247 @@ class StudioDatabase {
             ON c.id = m.conversation_id OR c.public_id = m.conversation_id;
         `);
       }
+      if (current < 40) {
+        this.db.exec(`
+          CREATE TABLE IF NOT EXISTS remote_hosts (
+            id TEXT PRIMARY KEY,
+            name TEXT NOT NULL,
+            group_name TEXT NOT NULL DEFAULT '',
+            tags_json TEXT NOT NULL DEFAULT '[]',
+            kind TEXT NOT NULL DEFAULT 'ssh',
+            risk_tier TEXT NOT NULL DEFAULT 'dev',
+            host_revision INTEGER NOT NULL DEFAULT 1,
+            host TEXT NOT NULL,
+            port INTEGER NOT NULL DEFAULT 22,
+            username TEXT NOT NULL,
+            auth_method TEXT NOT NULL DEFAULT 'agent',
+            private_key_path TEXT NOT NULL DEFAULT '',
+            agent_socket_path TEXT NOT NULL DEFAULT '',
+            secret_id TEXT,
+            passphrase_secret_id TEXT,
+            jump_host_id TEXT,
+            default_workdir TEXT NOT NULL DEFAULT '',
+            host_key_algorithm TEXT NOT NULL DEFAULT '',
+            host_key_fingerprint TEXT NOT NULL DEFAULT '',
+            custom_probe_commands_json TEXT NOT NULL DEFAULT '[]',
+            capabilities_json TEXT NOT NULL DEFAULT '{}',
+            last_status TEXT NOT NULL DEFAULT 'unknown',
+            last_latency_ms INTEGER,
+            last_checked_at INTEGER,
+            created_at INTEGER NOT NULL,
+            updated_at INTEGER NOT NULL
+          );
+          CREATE INDEX IF NOT EXISTS idx_remote_hosts_group ON remote_hosts(group_name, name);
+
+          CREATE TABLE IF NOT EXISTS remote_host_secrets (
+            id TEXT PRIMARY KEY,
+            host_id TEXT NOT NULL REFERENCES remote_hosts(id) ON DELETE CASCADE,
+            kind TEXT NOT NULL,
+            value TEXT NOT NULL,
+            updated_at INTEGER NOT NULL
+          );
+          CREATE INDEX IF NOT EXISTS idx_remote_host_secrets_host ON remote_host_secrets(host_id);
+        `);
+      }
+      if (current < 41) {
+        this.db.exec(`
+          CREATE TABLE IF NOT EXISTS remote_tunnels (
+            id TEXT PRIMARY KEY,
+            host_id TEXT NOT NULL REFERENCES remote_hosts(id) ON DELETE CASCADE,
+            name TEXT NOT NULL,
+            local_host TEXT NOT NULL DEFAULT '127.0.0.1',
+            local_port INTEGER NOT NULL,
+            remote_host TEXT NOT NULL DEFAULT '127.0.0.1',
+            remote_port INTEGER NOT NULL,
+            created_at INTEGER NOT NULL,
+            updated_at INTEGER NOT NULL
+          );
+          CREATE INDEX IF NOT EXISTS idx_remote_tunnels_host ON remote_tunnels(host_id);
+        `);
+      }
+      if (current < 42) {
+        this.db.exec(`
+          CREATE TABLE IF NOT EXISTS remote_workspaces (
+            id TEXT PRIMARY KEY,
+            host_id TEXT NOT NULL REFERENCES remote_hosts(id) ON DELETE CASCADE,
+            name TEXT NOT NULL,
+            remote_path TEXT NOT NULL,
+            description TEXT NOT NULL DEFAULT '',
+            created_at INTEGER NOT NULL,
+            updated_at INTEGER NOT NULL,
+            UNIQUE(host_id, remote_path)
+          );
+          CREATE INDEX IF NOT EXISTS idx_remote_workspaces_host ON remote_workspaces(host_id);
+        `);
+      }
+      if (current < 43) {
+        this.db.exec(`
+          CREATE TABLE IF NOT EXISTS remote_host_ownership (
+            host_id TEXT PRIMARY KEY REFERENCES remote_hosts(id) ON DELETE CASCADE,
+            home_instance_id TEXT NOT NULL,
+            owner_generation INTEGER NOT NULL DEFAULT 1,
+            claimed_at INTEGER NOT NULL,
+            updated_at INTEGER NOT NULL
+          );
+
+          CREATE TABLE IF NOT EXISTS team_tasks (
+            id TEXT PRIMARY KEY,
+            title TEXT NOT NULL,
+            description TEXT NOT NULL DEFAULT '',
+            parent_task_id TEXT REFERENCES team_tasks(id) ON DELETE SET NULL,
+            nesting_depth INTEGER NOT NULL DEFAULT 0,
+            status TEXT NOT NULL DEFAULT 'pending',
+            consecutive_failures INTEGER NOT NULL DEFAULT 0,
+            created_at INTEGER NOT NULL,
+            updated_at INTEGER NOT NULL
+          );
+          CREATE INDEX IF NOT EXISTS idx_team_tasks_status ON team_tasks(status, updated_at DESC);
+
+          CREATE TABLE IF NOT EXISTS team_dispatches (
+            id TEXT PRIMARY KEY,
+            task_id TEXT NOT NULL REFERENCES team_tasks(id) ON DELETE CASCADE,
+            host_id TEXT NOT NULL REFERENCES remote_hosts(id) ON DELETE CASCADE,
+            workspace_id TEXT,
+            driver TEXT NOT NULL DEFAULT 'custom',
+            consumer_generation INTEGER NOT NULL DEFAULT 1,
+            status TEXT NOT NULL DEFAULT 'queued',
+            fenced_at INTEGER,
+            created_at INTEGER NOT NULL,
+            updated_at INTEGER NOT NULL
+          );
+          CREATE INDEX IF NOT EXISTS idx_team_dispatches_task ON team_dispatches(task_id, consumer_generation DESC);
+          CREATE INDEX IF NOT EXISTS idx_team_dispatches_host ON team_dispatches(host_id, status);
+
+          CREATE TABLE IF NOT EXISTS remote_placements (
+            request_key TEXT PRIMARY KEY,
+            dispatch_id TEXT NOT NULL REFERENCES team_dispatches(id) ON DELETE CASCADE,
+            host_id TEXT NOT NULL REFERENCES remote_hosts(id) ON DELETE CASCADE,
+            host_revision INTEGER NOT NULL,
+            owner_generation INTEGER NOT NULL,
+            host_boot_id TEXT NOT NULL DEFAULT '',
+            agent_pid INTEGER,
+            agent_proc_start_time TEXT NOT NULL DEFAULT '',
+            wrapper_pid INTEGER,
+            wrapper_proc_start_time TEXT NOT NULL DEFAULT '',
+            consumer_generation INTEGER NOT NULL DEFAULT 1,
+            launch_token_sha256 TEXT NOT NULL,
+            workdir TEXT NOT NULL DEFAULT '',
+            command_summary TEXT NOT NULL DEFAULT '',
+            has_tmux INTEGER NOT NULL DEFAULT 0,
+            tmux_session TEXT NOT NULL DEFAULT '',
+            state TEXT NOT NULL DEFAULT 'reserved',
+            dispatch_started_at INTEGER,
+            never_sent_at INTEGER,
+            accepted_at INTEGER,
+            finished_at INTEGER,
+            exit_code_hint INTEGER,
+            exit_signal_hint TEXT NOT NULL DEFAULT '',
+            failure_reason TEXT NOT NULL DEFAULT '',
+            adjudication_note TEXT NOT NULL DEFAULT '',
+            advisory_conflict INTEGER NOT NULL DEFAULT 0,
+            created_at INTEGER NOT NULL,
+            updated_at INTEGER NOT NULL
+          );
+          CREATE INDEX IF NOT EXISTS idx_remote_placements_host_state ON remote_placements(host_id, state);
+          CREATE INDEX IF NOT EXISTS idx_remote_placements_dispatch ON remote_placements(dispatch_id);
+
+          CREATE TABLE IF NOT EXISTS team_messages (
+            id TEXT PRIMARY KEY,
+            request_key TEXT NOT NULL REFERENCES remote_placements(request_key) ON DELETE CASCADE,
+            seq INTEGER NOT NULL,
+            direction TEXT NOT NULL,
+            kind TEXT NOT NULL DEFAULT 'text',
+            payload_json TEXT NOT NULL DEFAULT '{}',
+            status TEXT NOT NULL DEFAULT 'queued',
+            created_at INTEGER NOT NULL,
+            delivered_at INTEGER,
+            UNIQUE(request_key, seq)
+          );
+          CREATE INDEX IF NOT EXISTS idx_team_messages_request ON team_messages(request_key, seq);
+        `);
+      }
+      if (currentVersion < 44) {
+        this.db.exec(`
+          CREATE TABLE IF NOT EXISTS remote_control_settings (
+            id INTEGER PRIMARY KEY CHECK (id = 1),
+            enabled INTEGER NOT NULL DEFAULT 0,
+            relay_origin TEXT NOT NULL DEFAULT '',
+            app_origin TEXT NOT NULL DEFAULT '',
+            direct_endpoint TEXT NOT NULL DEFAULT '',
+            host_name TEXT NOT NULL DEFAULT '',
+            auto_keep_awake INTEGER NOT NULL DEFAULT 1,
+            default_scopes_json TEXT NOT NULL DEFAULT '["read","write"]',
+            updated_at INTEGER NOT NULL DEFAULT 0
+          );
+
+          CREATE TABLE IF NOT EXISTS remote_control_secrets (
+            key TEXT PRIMARY KEY,
+            value_json TEXT NOT NULL,
+            updated_at INTEGER NOT NULL
+          );
+
+          CREATE TABLE IF NOT EXISTS remote_devices (
+            id TEXT PRIMARY KEY,
+            name TEXT NOT NULL,
+            platform TEXT NOT NULL DEFAULT 'web',
+            dev_static_pub TEXT NOT NULL UNIQUE,
+            route_id TEXT NOT NULL UNIQUE,
+            scopes_json TEXT NOT NULL DEFAULT '["read","write"]',
+            allow_workspace_edit_approve INTEGER NOT NULL DEFAULT 0,
+            status TEXT NOT NULL DEFAULT 'pending_first_connect',
+            created_at INTEGER NOT NULL,
+            last_seen_at INTEGER,
+            last_transport TEXT NOT NULL DEFAULT ''
+          );
+          CREATE INDEX IF NOT EXISTS idx_remote_devices_status ON remote_devices(status, last_seen_at DESC);
+
+          CREATE TABLE IF NOT EXISTS remote_routes (
+            route_id TEXT PRIMARY KEY,
+            device_id TEXT NOT NULL DEFAULT '',
+            dev_tok_hash TEXT NOT NULL,
+            host_tok_hash TEXT NOT NULL,
+            state TEXT NOT NULL DEFAULT 'pending_pair',
+            host_tok_ref TEXT NOT NULL,
+            created_at INTEGER NOT NULL,
+            updated_at INTEGER NOT NULL
+          );
+          CREATE INDEX IF NOT EXISTS idx_remote_routes_state ON remote_routes(state);
+
+          CREATE TABLE IF NOT EXISTS remote_submit_idempotency (
+            device_id TEXT NOT NULL,
+            client_request_id TEXT NOT NULL,
+            conversation_id TEXT NOT NULL,
+            result_json TEXT NOT NULL,
+            created_at INTEGER NOT NULL,
+            PRIMARY KEY (device_id, client_request_id)
+          );
+          CREATE INDEX IF NOT EXISTS idx_remote_submit_idem_created ON remote_submit_idempotency(created_at);
+
+          CREATE TABLE IF NOT EXISTS remote_audit (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            ts INTEGER NOT NULL,
+            event TEXT NOT NULL,
+            device_id TEXT NOT NULL DEFAULT '',
+            detail_json TEXT NOT NULL DEFAULT '{}'
+          );
+          CREATE INDEX IF NOT EXISTS idx_remote_audit_ts ON remote_audit(ts DESC);
+        `);
+      }
+      if (current < 45) {
+        const tempColumns = new Set(
+          this.db.prepare('PRAGMA table_info(temporary_chats)').all().map((row) => row.name),
+        );
+        if (!tempColumns.has('title_source')) {
+          this.db.exec("ALTER TABLE temporary_chats ADD COLUMN title_source TEXT NOT NULL DEFAULT 'auto'");
+        }
+        if (!tempColumns.has('archived')) {
+          this.db.exec('ALTER TABLE temporary_chats ADD COLUMN archived INTEGER NOT NULL DEFAULT 0');
+        }
+        this.db.exec(`
+          CREATE INDEX IF NOT EXISTS temporary_chats_archived_updated_idx
+            ON temporary_chats(archived, updated_at DESC, id);
+        `);
+      }
       this.db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`);
       });
     } finally {
@@ -2091,17 +2334,30 @@ class StudioDatabase {
   }
 
   listWorkspaces() {
+    const { isManagedPlanPath } = require('../domains/plans/plan-storage.cjs');
     return this.db.prepare(`
       SELECT cwd, name, hidden, position, created_at, updated_at
       FROM workspaces ORDER BY position ASC, name COLLATE NOCASE ASC
-    `).all().map((row) => ({
-      cwd: row.cwd,
-      name: row.name,
-      hidden: Boolean(row.hidden),
-      position: row.position,
-      createdAt: row.created_at,
-      updatedAt: row.updated_at,
-    }));
+    `).all()
+      .filter((row) => !isManagedPlanPath(row.cwd))
+      .map((row) => ({
+        cwd: row.cwd,
+        name: row.name,
+        hidden: Boolean(row.hidden),
+        position: row.position,
+        createdAt: row.created_at,
+        updatedAt: row.updated_at,
+      }));
+  }
+
+  listPlanRunSessionIds() {
+    const ids = new Set();
+    const rows = this.db.prepare('SELECT id, session_id AS sessionId FROM plan_runs').all();
+    for (const row of rows) {
+      if (row.id) ids.add(String(row.id));
+      if (row.sessionId) ids.add(String(row.sessionId));
+    }
+    return ids;
   }
 
   getWorkspace(cwd) {
@@ -2191,12 +2447,18 @@ class StudioDatabase {
     return removed;
   }
 
-  listTemporaryChats() {
-    return this.db.prepare(`
-      SELECT id, title, created_at AS createdAt, updated_at AS updatedAt,
-             model_ref AS modelRef, thinking_level AS thinkingLevel
-      FROM temporary_chats ORDER BY updated_at DESC, id
-    `).all();
+  listTemporaryChats({ includeArchived = false } = {}) {
+    const sql = includeArchived
+      ? `SELECT id, title, title_source AS titleSource, archived, created_at AS createdAt, updated_at AS updatedAt,
+                model_ref AS modelRef, thinking_level AS thinkingLevel
+         FROM temporary_chats ORDER BY archived ASC, updated_at DESC, id`
+      : `SELECT id, title, title_source AS titleSource, archived, created_at AS createdAt, updated_at AS updatedAt,
+                model_ref AS modelRef, thinking_level AS thinkingLevel
+         FROM temporary_chats WHERE archived = 0 ORDER BY updated_at DESC, id`;
+    return this.db.prepare(sql).all().map((row) => ({
+      ...row,
+      archived: Boolean(row.archived),
+    }));
   }
 
   adoptDraftTools(workspace, publicId) {
@@ -2240,21 +2502,70 @@ class StudioDatabase {
   }
 
   getTemporaryChat(id) {
-    return this.db.prepare(`
-      SELECT id, title, created_at AS createdAt, updated_at AS updatedAt,
+    const row = this.db.prepare(`
+      SELECT id, title, title_source AS titleSource, archived, created_at AS createdAt, updated_at AS updatedAt,
              model_ref AS modelRef, thinking_level AS thinkingLevel,
              durable_id AS durableId, has_images AS hasImages
       FROM temporary_chats WHERE id = ?
     `).get(id);
+    if (!row) return undefined;
+    return { ...row, archived: Boolean(row.archived) };
   }
 
-  createTemporaryChat({ id, durableId, title, modelRef, thinkingLevel, hasImages }) {
+  createTemporaryChat({ id, durableId, title, titleSource = 'auto', modelRef, thinkingLevel, hasImages }) {
     const now = Date.now();
     this.db.prepare(`
       INSERT INTO temporary_chats
-        (id, durable_id, title, created_at, updated_at, model_ref, thinking_level, has_images)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-    `).run(id, durableId, title, now, now, modelRef, thinkingLevel, Number(hasImages));
+        (id, durable_id, title, title_source, archived, created_at, updated_at, model_ref, thinking_level, has_images)
+      VALUES (?, ?, ?, ?, 0, ?, ?, ?, ?, ?)
+    `).run(id, durableId, title, titleSource, now, now, modelRef, thinkingLevel, Number(hasImages));
+  }
+
+  updateTemporaryChat(id, patch = {}) {
+    const existing = this.getTemporaryChat(id);
+    if (!existing) return null;
+    const title = patch.title !== undefined ? String(patch.title) : existing.title;
+    const titleSource = patch.titleSource !== undefined ? String(patch.titleSource) : existing.titleSource;
+    const archived = patch.archived !== undefined ? (patch.archived ? 1 : 0) : (existing.archived ? 1 : 0);
+    const updatedAt = patch.updatedAt !== undefined ? Number(patch.updatedAt) : existing.updatedAt;
+    this.db.prepare(`
+      UPDATE temporary_chats
+      SET title = ?, title_source = ?, archived = ?, updated_at = ?
+      WHERE id = ?
+    `).run(title, titleSource, archived, updatedAt, id);
+    return this.getTemporaryChat(id);
+  }
+
+  deleteTemporaryChat(id) {
+    return this.transaction(() => {
+      const existing = this.getTemporaryChat(id);
+      if (!existing) return null;
+      this.db.prepare('DELETE FROM temporary_chats WHERE id = ?').run(id);
+      const durableId = Number(existing.durableId);
+      if (Number.isSafeInteger(durableId) && durableId > 0) {
+        const tableExists = (name) => Boolean(
+          this.db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(name),
+        );
+        if (tableExists('pi_temporary_documents') && tableExists('pi_temporary_document_revisions')) {
+          this.db.prepare(`
+            DELETE FROM pi_temporary_document_revisions
+            WHERE document_id IN (SELECT id FROM pi_temporary_documents WHERE conversation_id = ?)
+          `).run(durableId);
+        }
+        for (const [table, column] of [
+          ['pi_temporary_documents', 'conversation_id'],
+          ['pi_temporary_submissions', 'conversation_id'],
+          ['pi_temporary_tasks', 'conversation_id'],
+          ['pi_temporary_entries', 'conversation_id'],
+          ['pi_temporary_conversations', 'id'],
+        ]) {
+          if (tableExists(table)) {
+            this.db.prepare(`DELETE FROM ${table} WHERE ${column} = ?`).run(durableId);
+          }
+        }
+      }
+      return existing;
+    });
   }
 
   removeTemporaryChatIndex(id, durableId) {
@@ -2404,7 +2715,10 @@ class StudioDatabase {
   insertConversation(input) {
     const at = input.createdAt || Date.now();
     const publicId = input.publicId || randomUUID();
-    this.upsertWorkspace({ cwd: input.workspace });
+    const { isManagedPlanPath } = require('../domains/plans/plan-storage.cjs');
+    if (input.registerWorkspace !== false && !isManagedPlanPath(input.workspace)) {
+      this.upsertWorkspace({ cwd: input.workspace });
+    }
     this.db.prepare(`
       INSERT INTO conversations(
         id, public_id, workspace, kind, title, title_source, goal, pinned, archived,
@@ -3659,6 +3973,9 @@ class StudioDatabase {
       pageParams.push(Number(filter.cursor.finishedAt), Number(filter.cursor.finishedAt), filter.cursor.requestId);
     }
     const pageWhere = pageClauses.length ? `WHERE ${pageClauses.join(' AND ')}` : '';
+    const offset = !filter.cursor && Number.isSafeInteger(filter.offset)
+      ? Math.max(0, filter.offset)
+      : 0;
     const rows = this.db.prepare(`
       SELECT
         e.*,
@@ -3673,8 +3990,8 @@ class StudioDatabase {
       ${joins}
       ${pageWhere}
       ORDER BY e.finished_at DESC, e.request_id DESC
-      LIMIT ?
-    `).all(...pageParams, limit + 1);
+      LIMIT ? OFFSET ?
+    `).all(...pageParams, limit + 1, offset);
 
     const hasMore = rows.length > limit;
     const sliced = hasMore ? rows.slice(0, limit) : rows;

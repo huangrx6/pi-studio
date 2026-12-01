@@ -1,0 +1,660 @@
+/* Pi Studio themed File Viewer surfaces (PDF, DOCX, XLSX, PPTX, Image).
+ * Consumes only shared semantic design tokens from palette.css / tokens.css / typography.css. */
+
+.fv-shell {
+  --fv-zoom: 1;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+  background: var(--surface-canvas);
+  color: var(--text);
+}
+
+/* Unified compact viewer control bar */
+.fv-bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  min-height: 38px;
+  padding: 5px var(--space-3);
+  border-bottom: 1px solid var(--divider);
+  background: var(--surface-raised);
+  color: var(--text-2);
+  font-size: var(--text-caption);
+  font-variant-numeric: tabular-nums;
+}
+
+.fv-bar-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+}
+
+.fv-bar-divider {
+  width: 1px;
+  height: 16px;
+  margin: 0 4px;
+  background: var(--divider);
+  flex: none;
+}
+
+.fv-bar-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 26px;
+  height: 26px;
+  padding: 0 6px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-inner);
+  background: transparent;
+  color: var(--text-2);
+  font-size: var(--text-caption);
+  font-weight: var(--weight-medium);
+  white-space: nowrap;
+  transition: background-color var(--transition-fast), color var(--transition-fast), border-color var(--transition-fast);
+}
+
+.fv-bar-btn svg {
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+  flex: none;
+}
+
+.fv-bar-btn:hover:not(:disabled) {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.fv-bar-btn[aria-pressed="true"],
+.fv-bar-btn.is-active {
+  border-color: var(--accent-border);
+  background: var(--accent-tint);
+  color: var(--accent);
+}
+
+.fv-bar-btn:disabled {
+  opacity: 0.38;
+  cursor: default;
+}
+
+.fv-bar-btn:focus-visible {
+  outline: 2px solid var(--focus-color);
+  outline-offset: -1px;
+}
+
+.fv-bar-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 8px;
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-tag);
+  background: var(--tint-neutral);
+  color: var(--text-2);
+  font-size: var(--text-caption);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.fv-bar-search {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-inner);
+  background: var(--bg);
+  color: var(--text-3);
+}
+
+.fv-bar-search:focus-within {
+  border-color: var(--accent);
+}
+
+.fv-bar-search svg {
+  width: var(--icon-xs);
+  height: var(--icon-xs);
+  flex: none;
+}
+
+.fv-bar-search input {
+  width: 150px;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--text);
+  font-size: var(--text-caption);
+}
+
+.fv-bar-search input::placeholder {
+  color: var(--text-3);
+}
+
+.fv-bar-search-clear {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border-radius: var(--radius-round);
+  color: var(--text-3);
+}
+
+.fv-bar-search-clear:hover {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.fv-page-input {
+  width: 42px;
+  height: 24px;
+  padding: 0 4px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-inner);
+  background: var(--bg);
+  color: var(--text);
+  font-size: var(--text-caption);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.fv-page-input:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.fv-page-total {
+  color: var(--text-3);
+  font-size: var(--text-caption);
+  padding: 0 3px;
+}
+
+.fv-zoom-label {
+  min-width: 46px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Main workspace (optional left sidebar + scrollable document stage) */
+.fv-workspace {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  overflow: hidden;
+}
+
+.fv-sidebar {
+  flex: none;
+  width: 210px;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-right: 1px solid var(--divider);
+  background: var(--surface-chrome);
+}
+
+.fv-sidebar-tabs {
+  flex: none;
+  display: flex;
+  gap: 2px;
+  padding: 6px;
+  border-bottom: 1px solid var(--divider);
+}
+
+.fv-sidebar-tabs button {
+  flex: 1;
+  height: 26px;
+  border-radius: var(--radius-inner);
+  color: var(--text-2);
+  font-size: var(--text-caption);
+  font-weight: var(--weight-medium);
+  transition: background-color var(--transition-fast), color var(--transition-fast);
+}
+
+.fv-sidebar-tabs button:hover {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.fv-sidebar-tabs button[aria-selected="true"] {
+  background: var(--tint-neutral);
+  color: var(--text);
+}
+
+.fv-sidebar-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--space-3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.fv-thumb {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  padding: 6px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--text-2);
+  font-size: var(--text-caption);
+  font-variant-numeric: tabular-nums;
+  transition: background-color var(--transition-fast), border-color var(--transition-fast);
+}
+
+.fv-thumb:hover {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.fv-thumb.is-active {
+  border-color: var(--accent);
+  background: var(--accent-tint);
+  color: var(--accent);
+}
+
+.fv-thumb-frame {
+  width: 100%;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-tag);
+  background: var(--on-button);
+  border: 1px solid var(--border);
+  overflow: hidden;
+  box-shadow: var(--shadow-card);
+}
+
+.fv-thumb-frame canvas {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+
+.fv-outline-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fv-outline-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  width: 100%;
+  padding: 5px 8px;
+  border-radius: var(--radius-inner);
+  color: var(--text-2);
+  font-size: var(--text-caption);
+  text-align: start;
+  line-height: var(--leading-normal);
+  transition: background-color var(--transition-fast), color var(--transition-fast);
+}
+
+.fv-outline-btn:hover {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.fv-outline-btn span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fv-outline-page {
+  flex: none;
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.fv-sidebar-empty {
+  padding: var(--space-5) var(--space-2);
+  color: var(--text-3);
+  font-size: var(--text-caption);
+  text-align: center;
+}
+
+/* Scrollable document stage */
+.fv-stage {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  overflow: auto;
+  padding: var(--space-5);
+  background: var(--surface-canvas);
+}
+
+:root:not([data-theme="dark"]) .fv-stage {
+  background: var(--surface-chrome);
+}
+
+/* PDF continuous page stack */
+.fv-pdf-pages {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-4);
+  margin: 0 auto;
+}
+
+.fv-pdf-page-wrap {
+  position: relative;
+  flex: none;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-tag);
+  background: var(--on-button);
+  box-shadow: var(--shadow-card);
+  overflow: hidden;
+}
+
+.fv-shell.is-dark-paper .fv-pdf-page-wrap,
+.fv-shell.is-dark-paper .fv-docx-host {
+  filter: invert(0.89) hue-rotate(180deg);
+}
+
+.fv-pdf-page-wrap canvas {
+  display: block;
+}
+
+/* Selectable PDF.js text layer */
+.fv-pdf-text-layer {
+  position: absolute;
+  inset: 0;
+  overflow: clip;
+  line-height: 1;
+  text-size-adjust: none;
+  forced-color-adjust: none;
+  transform-origin: 0 0;
+  z-index: 2;
+}
+
+.fv-pdf-text-layer :is(span, br) {
+  color: transparent;
+  position: absolute;
+  white-space: pre;
+  cursor: text;
+  transform-origin: 0% 0%;
+}
+
+.fv-pdf-text-layer ::selection {
+  background: var(--selection);
+}
+
+.fv-pdf-page-badge {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  z-index: 3;
+  padding: 1px 6px;
+  border-radius: var(--radius-tag);
+  background: var(--surface-floating);
+  border: 1px solid var(--border);
+  color: var(--text-3);
+  font-size: var(--text-caption);
+  font-variant-numeric: tabular-nums;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--transition-fast);
+}
+
+.fv-pdf-page-wrap:hover .fv-pdf-page-badge {
+  opacity: 0.9;
+}
+
+/* DOCX viewer stage */
+.fv-docx-stage {
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  min-height: 100%;
+}
+
+.fv-docx-scale-wrap {
+  transform-origin: top center;
+}
+
+.fv-docx-host .pi-docx-wrapper {
+  background: transparent !important;
+  padding: 0 !important;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.fv-docx-host .pi-docx-wrapper > section.pi-docx {
+  margin: 0 !important;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-tag);
+  background: var(--on-button);
+  box-shadow: var(--shadow-card) !important;
+  overflow-x: auto;
+}
+
+/* XLSX themed spreadsheet viewer */
+.fv-xlsx-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  background: var(--surface-canvas);
+}
+
+.fv-xlsx-table {
+  border-collapse: separate;
+  border-spacing: 0;
+  width: max-content;
+  min-width: 100%;
+  font-size: var(--text-caption);
+  font-variant-numeric: tabular-nums;
+}
+
+.fv-xlsx-table th,
+.fv-xlsx-table td {
+  padding: 5px 10px;
+  border-right: 1px solid var(--divider);
+  border-bottom: 1px solid var(--divider);
+  text-align: start;
+  vertical-align: middle;
+  max-width: 340px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fv-xlsx-table.is-wrap td {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.fv-xlsx-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  background: var(--surface-raised);
+  color: var(--text-2);
+  font-weight: var(--weight-semibold);
+  text-align: center;
+  border-bottom: 1px solid var(--border);
+}
+
+.fv-xlsx-table tbody th,
+.fv-xlsx-table thead th:first-child {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  min-width: 44px;
+  background: var(--surface-raised);
+  color: var(--text-3);
+  font-weight: var(--weight-medium);
+  text-align: center;
+  border-right: 1px solid var(--border);
+}
+
+.fv-xlsx-table thead th:first-child {
+  z-index: 4;
+}
+
+.fv-xlsx-table tbody tr:hover td {
+  background: var(--surface-hover);
+}
+
+.fv-xlsx-table td.is-num {
+  text-align: end;
+}
+
+.fv-xlsx-table td.is-center {
+  text-align: center;
+}
+
+.fv-xlsx-table td.is-bold {
+  font-weight: var(--weight-semibold);
+  color: var(--text);
+}
+
+.fv-xlsx-table td.is-italic {
+  font-style: italic;
+}
+
+.fv-xlsx-sheets {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px var(--space-3);
+  border-top: 1px solid var(--divider);
+  background: var(--surface-raised);
+  overflow-x: auto;
+}
+
+.fv-xlsx-sheet-tab {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-inner);
+  color: var(--text-2);
+  font-size: var(--text-caption);
+  font-weight: var(--weight-medium);
+  white-space: nowrap;
+  transition: background-color var(--transition-fast), color var(--transition-fast), border-color var(--transition-fast);
+}
+
+.fv-xlsx-sheet-tab:hover {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.fv-xlsx-sheet-tab[aria-selected="true"] {
+  border-color: var(--accent-border);
+  background: var(--accent-tint);
+  color: var(--accent);
+}
+
+/* PPTX presentation stage */
+.fv-pptx-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 100%;
+  gap: var(--space-4);
+}
+
+.fv-pptx-stage.is-list {
+  justify-content: flex-start;
+}
+
+.fv-pptx-frame {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--on-button);
+  box-shadow: var(--shadow-card);
+  overflow: hidden;
+}
+
+/* Hide pptx-preview's unstyled built-in bottom pagination when using our themed toolbar */
+.fv-pptx-host .pptx-preview-wrapper {
+  background: transparent !important;
+  overflow: visible !important;
+}
+
+.fv-pptx-host .pptx-preview-wrapper > div:last-child:has(button) {
+  display: none;
+}
+
+/* Enhanced Image Viewer */
+.fv-image-stage {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  display: grid;
+  place-items: center;
+  padding: var(--space-5);
+  background: var(--surface-canvas);
+}
+
+.fv-image-stage.is-checkerboard {
+  background-image:
+    linear-gradient(45deg, var(--divider) 25%, transparent 25%),
+    linear-gradient(-45deg, var(--divider) 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, var(--divider) 75%),
+    linear-gradient(-45deg, transparent 75%, var(--divider) 75%);
+  background-size: 16px 16px;
+  background-position: 0 0, 0 8px, 8px -8px, -8px 0;
+}
+
+.fv-image-stage.is-pannable {
+  cursor: grab;
+}
+
+.fv-image-stage.is-panning {
+  cursor: grabbing;
+  user-select: none;
+}
+
+.fv-image-canvas {
+  display: block;
+  border-radius: var(--radius-tag);
+  transition: transform var(--transition-fast);
+  user-select: none;
+}
+
+.fv-image-canvas.is-fit {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+
+.fv-status-note {
+  padding: var(--space-2) var(--space-3);
+  border-top: 1px solid var(--divider);
+  background: var(--surface-raised);
+  color: var(--text-3);
+  font-size: var(--text-caption);
+  text-align: center;
+}

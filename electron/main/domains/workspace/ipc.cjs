@@ -5,9 +5,11 @@
 
 const { app, BrowserWindow, dialog, ipcMain, shell } = require('electron');
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const { getStudioDatabase } = require('../../core/studio-db.cjs');
 const { getWindow, DEFAULT_CWD } = require('../../core/state.cjs');
+const { studioDataDirectory } = require('../../core/studio-paths.cjs');
 const {
   workspaceFile,
   searchWorkspaceFiles,
@@ -45,9 +47,63 @@ function assertWorkspaceRoot(cwd) {
   return cwd;
 }
 
+function containedByRoot(root, target) {
+  const relative = path.relative(path.resolve(root), path.resolve(target));
+  return relative === '' || (!relative.startsWith('..') && !path.isAbsolute(relative));
+}
+
+/**
+ * Installed skills live outside registered project workspaces (e.g. ~/.pi-studio/skills,
+ * ~/.agents/skills, ~/.pi-studio/plugins/<id>/skills, or <workspace>/.pi-studio/skills).
+ * Allow read-only inspection strictly for real directories containing SKILL.md inside those roots.
+ */
+function isRegisteredSkillDirectory(cwd) {
+  if (typeof cwd !== 'string' || !path.isAbsolute(cwd)) return false;
+  let realCwd;
+  try {
+    realCwd = fs.realpathSync(cwd);
+    if (!fs.statSync(realCwd).isDirectory()) return false;
+    if (!fs.existsSync(path.join(realCwd, 'SKILL.md'))) return false;
+  } catch {
+    return false;
+  }
+  const roots = [
+    path.join(studioDataDirectory(), 'skills'),
+    path.join(studioDataDirectory(), 'plugins'),
+    path.join(os.homedir(), '.agents', 'skills'),
+  ];
+  const db = getStudioDatabase();
+  const workspaces = [DEFAULT_CWD];
+  if (typeof db.listWorkspaces === 'function') {
+    for (const item of db.listWorkspaces() || []) {
+      if (item?.cwd) workspaces.push(item.cwd);
+    }
+  }
+  for (const ws of workspaces) {
+    if (typeof ws !== 'string' || !path.isAbsolute(ws)) continue;
+    roots.push(path.join(ws, '.pi-studio', 'skills'));
+    roots.push(path.join(ws, '.agents', 'skills'));
+  }
+  for (const root of roots) {
+    let realRoot;
+    try { realRoot = fs.realpathSync(root); }
+    catch { realRoot = path.resolve(root); }
+    if (containedByRoot(realRoot, realCwd)) return true;
+  }
+  return false;
+}
+
+function assertReadableRoot(cwd) {
+  if (typeof cwd === 'string' && path.isAbsolute(cwd)) {
+    if (cwd === DEFAULT_CWD || getStudioDatabase().getWorkspace(cwd)) return cwd;
+    if (isRegisteredSkillDirectory(cwd)) return cwd;
+  }
+  throw new Error('请选择已打开的工作区');
+}
+
 function resolveFileRequest({ cwd, path: requested, source = 'workspace', sessionId } = {}) {
   if (typeof requested !== 'string' || !requested) throw new Error('缺少文件路径');
-  if (source === 'workspace') return workspaceFile(assertWorkspaceRoot(cwd), requested);
+  if (source === 'workspace') return workspaceFile(assertReadableRoot(cwd), requested);
   if (source === 'attachment') return resolveAttachmentFile(requested);
   if (source === 'diff') return resolveTurnDiffAbsoluteFile({ sessionId, path: requested });
   if (source === 'external') return resolveUserTarget(requested, { cwd });
@@ -77,10 +133,10 @@ function registerFilesIpc() {
     assertMainWindow(event);
     return require('../conversation/turn-diff.cjs').undoTurnDiff({ sessionId, at });
   });
-  // 目录列表（右侧文件树）
+  // 目录列表（右侧文件树与技能详情目录）
   ipcMain.handle('pi:files', async (event, { cwd, path: requested } = {}) => {
     assertMainWindow(event);
-    return listDirectory(assertWorkspaceRoot(cwd), requested || '.');
+    return listDirectory(assertReadableRoot(cwd), requested || '.');
   });
 
   // 单个文件内容（二进制 / 超大文件只返回元信息）
@@ -96,7 +152,7 @@ function registerFilesIpc() {
   // text/media payloads and never inlines arbitrary binary formats.
   ipcMain.handle('pi:file-preview', async (event, { cwd, path: requested } = {}) => {
     assertMainWindow(event);
-    return readFilePreview(assertWorkspaceRoot(cwd), requested);
+    return readFilePreview(assertReadableRoot(cwd), requested);
   });
   // Absolute previews are scoped to paths present in this session's persisted
   // turn-diffs. The renderer cannot turn this into a general file reader.

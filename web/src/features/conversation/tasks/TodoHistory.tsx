@@ -2,7 +2,9 @@ import { useEffect, useState } from 'react';
 import { ChevronRight, Target } from 'lucide-react';
 import type { TodoHistoryPage } from '../../../types/chat-types';
 import { SessionViewHeader } from '../../../shell/session/SessionViewHeader';
+import { TodoHistoryArt } from '../../../shell/session/SessionEmptyArt';
 import { LoadingState } from '../../../shared/ui/LoadingState';
+import { SettingsEmptyState } from '../../../shared/settings/SettingsEmptyState';
 import { TaskStatusIcon } from './TaskStatusIcon';
 import { historyTaskStatus, taskStatusNames } from './todo-status';
 import { useTodoHistoryRevision } from './useTodoHistory';
@@ -35,13 +37,22 @@ export function TodoHistory({ sessionId, goalUpdatedAt, onBack }: {
   return <section className="todo-history" aria-label="会话任务历史">
     <SessionViewHeader title="历史清单" back={{ label: '返回进展', onClick: onBack }} />
     {error ? <p role="alert">{error} <button type="button" onClick={() => setAttempt(value => value + 1)}>重试</button></p>
-      : !page ? <LoadingState>正在读取清单…</LoadingState>
-      : !page.items.length ? <p>本次会话还没有任务清单</p>
+      : !page ? <LoadingState variant="section">正在读取清单…</LoadingState>
+      : !page.items.length ? <SettingsEmptyState
+        variant="stage"
+        heading="h3"
+        role="status"
+        visual={<TodoHistoryArt />}
+        title="本次会话还没有任务清单"
+        description="后续归档或完成的历史清单会按时间保留在这里，方便随时回溯。"
+      />
       : page.items.map(plan => {
         const tasks = plan.tasks.filter(task => task.status !== 'deleted');
-        return <details key={plan.planId}><summary><ChevronRight aria-hidden="true" />
+        return <details key={plan.planId}><summary>
           <strong title={plan.title}>{plan.title}</strong>{plan.scope === 'goal' && <Target aria-label="目标清单" />}
-          <small>{tasks.length} 项</small></summary>
+          <small>{tasks.length} 项</small>
+          <ChevronRight className="todo-history-chevron" aria-hidden="true" />
+        </summary>
           <ul>{tasks.map(task => {
             const status = historyTaskStatus(plan, task);
             return <li key={task.id} className="todo-history-task" data-status={status}>

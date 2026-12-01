@@ -58,11 +58,13 @@ export async function readDocumentFile(tab: FileTab, api = window.piApi): Promis
     }
   }
   const data = await api.attachmentFile({ path: tab.path });
+  const legacyBinary = (data as { binary?: boolean }).binary;
+  const kind = data.kind ?? (legacyBinary ? 'binary' : 'text');
   return {
     ...data,
-    name: tab.title,
-    mimeType: '',
-    kind: data.binary ? 'binary' : 'text',
+    name: tab.title || data.name,
+    mimeType: data.mimeType ?? '',
+    kind,
     source: tab.source,
     actionPath: tab.path,
   };

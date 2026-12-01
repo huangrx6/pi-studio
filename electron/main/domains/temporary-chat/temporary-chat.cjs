@@ -3,13 +3,16 @@
 const os = require('node:os');
 const { serializeMessage } = require('../../core/serialize.cjs');
 const { databasePath, getStudioDatabase } = require('../../core/studio-db.cjs');
-const { getTemporaryHarnessProfile } = require('../../core/app-settings.cjs');
+const { getConversationTitleSettings, getTemporaryHarnessProfile } = require('../../core/app-settings.cjs');
+const { getWindow } = require('../../core/state.cjs');
 const { getStudioModelsRuntime, getStudioModelsRuntimeSync } = require('../models/studio-models.cjs');
 const {
+  enabledRuntimeModel,
   modelInfoFor,
   runtimeModelFor,
   splitModelRef,
 } = require('../models/models.cjs');
+const { generateConversationTitleAsync } = require('../conversation/conversation-title.cjs');
 const { getDurableRuntime, sanitizedShellEnv } = require('../../runtime/durable-runtime.cjs');
 const { openDurableStorage } = require('../../runtime/durable-storage.cjs');
 const durableView = require('../../runtime/view.cjs');
@@ -22,8 +25,26 @@ const { redactToolSecrets, resolveToolSecrets } = require('../secrets/secret-vau
 const { CODING_RULES, toolGuidance } = require('../harness/index.cjs');
 
 const chats = new Map();
+const pendingTitleGenerations = new Set();
 let temporaryRuntime;
 let temporaryOpening;
+
+function broadcastTemporaryEvent(payload) {
+  try {
+    const win = getWindow();
+    if (win && !win.isDestroyed()) {
+      win.webContents.send('pi:temporary-event', payload);
+    }
+  } catch {
+    // Ignore broadcast failures when running outside a BrowserWindow (e.g. unit tests).
+  }
+}
+
+function summarizeTemporaryRow(row) {
+  if (!row) return null;
+  const { durableId, hasImages, ...summary } = row;
+  return summary;
+}
 
 function buildDefaultInstructions(hasTools) {
   return [
@@ -354,8 +375,104 @@ function entryMessages(record) {
   return (record.model || []).map(serializeMessage).filter(Boolean);
 }
 
-function temporaryHistory() {
-  return getStudioDatabase().listTemporaryChats();
+function temporaryHistory(options = {}) {
+  return getStudioDatabase().listTemporaryChats({
+    includeArchived: Boolean(options?.includeArchived),
+  });
+}
+
+function renameTemporaryChat(id, title) {
+  if (typeof id !== 'string' || !id.trim()) throw new Error('无效的临时对话 ID');
+  const trimmed = String(title || '').replace(/\s+/g, ' ').trim().slice(0, 120);
+  if (!trimmed) throw new Error('会话标题不能为空');
+  const updated = getStudioDatabase().updateTemporaryChat(id, {
+    title: trimmed,
+    titleSource: 'manual',
+  });
+  if (!updated) throw new Error('未找到这段临时对话');
+  broadcastTemporaryEvent({ id, type: 'title', title: updated.title });
+  return summarizeTemporaryRow(updated);
+}
+
+function setTemporaryChatArchived(id, archived) {
+  if (typeof id !== 'string' || !id.trim()) throw new Error('无效的临时对话 ID');
+  const updated = getStudioDatabase().updateTemporaryChat(id, {
+    archived: Boolean(archived),
+  });
+  if (!updated) throw new Error('未找到这段临时对话');
+  broadcastTemporaryEvent({ id, type: 'archived', archived: Boolean(updated.archived) });
+  return summarizeTemporaryRow(updated);
+}
+
+async function deleteTemporaryChat(owner, id) {
+  if (typeof id !== 'string' || !id.trim()) throw new Error('无效的临时对话 ID');
+  const live = chats.get(id);
+  if (live) {
+    await closeTemporary(live.owner ?? owner, id);
+  }
+  const removed = getStudioDatabase().deleteTemporaryChat(id);
+  if (removed) {
+    try {
+      require('../../services/tool-window/index.cjs').forgetToolWindowOwners(['temporary:' + id]);
+    } catch { /* ignore */ }
+    broadcastTemporaryEvent({ id, type: 'deleted' });
+  }
+  return { ok: true, deleted: Boolean(removed) };
+}
+
+async function generatePendingTemporaryTitle(id, conversation, runtime, firstQuestion) {
+  const question = String(firstQuestion || '').trim();
+  if (!question || pendingTitleGenerations.has(id)) return;
+  pendingTitleGenerations.add(id);
+  try {
+    const db = getStudioDatabase();
+    const row = db.getTemporaryChat(id);
+    if (!row || !['auto-pending', 'auto-fallback'].includes(row.titleSource)) return;
+    if (!getConversationTitleSettings().enabled) return;
+    if (row.titleSource === 'auto-fallback') {
+      db.updateTemporaryChat(id, { titleSource: 'auto-pending' });
+    }
+    const title = await generateConversationTitleAsync({
+      conversation,
+      context: runtime.context,
+      question,
+      sessionId: `temporary:${id}`,
+      customPrompt: () => getConversationTitleSettings().customPrompt,
+      getModel: async () => {
+        const settings = getConversationTitleSettings();
+        if (!settings.enabled) return undefined;
+        const { models } = await getStudioModelsRuntime();
+        if (settings.modelRef) {
+          const preferred = enabledRuntimeModel(models, settings.modelRef);
+          if (preferred) return preferred;
+        }
+        const agent = await conversation.agent(runtime.context);
+        return runtimeModelFor(models, agent.model);
+      },
+      complete: async (model, context, options) => {
+        const { models } = await getStudioModelsRuntime();
+        return models.completeSimple(model, context, options);
+      },
+      onAttemptError: ({ attempt, model, error }) => {
+        console.warn('[pi-studio] 临时对话自动命名失败:', {
+          temporaryId: id, attempt, model: `${model.provider}/${model.id}`, error,
+        });
+      },
+    }).catch(() => '');
+    const latest = db.getTemporaryChat(id);
+    if (!latest || latest.titleSource !== 'auto-pending') return;
+    const enabled = getConversationTitleSettings().enabled;
+    if (!title || !enabled) {
+      db.updateTemporaryChat(id, { titleSource: enabled ? 'auto-fallback' : 'auto' });
+      return;
+    }
+    db.updateTemporaryChat(id, { title, titleSource: 'auto-generated' });
+    broadcastTemporaryEvent({ id, type: 'title', title });
+  } catch {
+    // Optional title generation must never interrupt a temporary chat.
+  } finally {
+    pendingTitleGenerations.delete(id);
+  }
 }
 
 async function temporaryRead(id) {
@@ -448,6 +565,7 @@ async function submitTemporary(entry, payload, input) {
     id: payload.id,
     durableId: entry.conversation.id,
     title: Array.from(input.text.replace(/\s+/g, ' ') || '图片对话').slice(0, 60).join(''),
+    titleSource: getConversationTitleSettings().enabled ? 'auto-pending' : 'auto',
     modelRef: selection.modelRef,
     thinkingLevel: selection.thinkingLevel,
     hasImages,
@@ -474,6 +592,9 @@ async function submitTemporary(entry, payload, input) {
     throw error;
   }
   db.touchTemporaryChat(payload.id, selection.modelRef, selection.thinkingLevel, hasImages);
+  if (!saved && input.text) {
+    void generatePendingTemporaryTitle(payload.id, entry.conversation, runtime, input.text);
+  }
   if (entry.cancelled) await entry.conversation.abort(runtime.context);
   const settled = await submission.wait(runtime.context);
   if (settled.status === 'unanswered' && !entry.cancelled) {
@@ -535,6 +656,9 @@ async function shutdownTemporaryChats() {
 module.exports = {
   closeOwner,
   closeTemporary,
+  deleteTemporaryChat,
+  renameTemporaryChat,
+  setTemporaryChatArchived,
   shutdownTemporaryChats,
   stopTemporary,
   temporaryHistory,

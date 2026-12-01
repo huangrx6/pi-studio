@@ -22,8 +22,9 @@ function compile(path, stubs) {
     exports: {},
     require(id) {
       if (id.endsWith('.css')) return {};
-      if (id.endsWith('.webp')) return id;
+      if (id.endsWith('.webp') || id.endsWith('.jpg') || id.endsWith('.png')) return id;
       if (id.endsWith('/Accordion')) return { Accordion };
+      if (id.endsWith('/PluginStage')) return compile('plugins/PluginStage.tsx', { react: React, '../../shared/ui/InfoHint': { InfoHint: () => null } });
       if (id.endsWith('/SettingsSpotlight')) return compile('../shared/settings/SettingsSpotlight.tsx', {});
       if (id.endsWith('/SettingsEmptyState')) return compile('../shared/settings/SettingsEmptyState.tsx', {});
       if (id.endsWith('/SettingsEmptyVisuals')) return compile('../shared/settings/SettingsEmptyVisuals.tsx', {});
@@ -51,9 +52,11 @@ test('archive with no sessions hides a useless search and count, leaving one exp
     '../../shared/ui/ActionMenu': { ActionMenu: () => null },
     '../../shared/ui/LoadingState': { LoadingIndicator: () => null },
     '../../shared/settings/SettingsPageHeader': { SettingsPageHeader: Header },
+    '../../shell/session/SessionEmptyArt': { SearchEmptyArt: () => null },
     '../../shared/settings/SettingsToast': { useSettingsToast: () => () => {} },
     '../../shared/lib/error-text': { errorText: error => String(error) },
     '../../shared/lib/keyboard-navigation': { isComposingKey: () => false },
+    '../../shared/lib/workspace-path': require('../../web/src/shared/lib/workspace-path.ts'),
     './archive-filter': require('../../web/src/features/archives/archive-filter.ts'),
   });
   const empty = renderToStaticMarkup(React.createElement(ArchivedConversationsSettings, {
@@ -119,15 +122,15 @@ test('installed skills render one empty state and only populated groups', () => 
   assert.doesNotMatch(userOnly, /aria-label="Studio 项目技能"/);
   assert.doesNotMatch(userOnly, /项目技能需审查/);
 
-  const sharedSkills = Array.from({ length: 6 }, (_, index) => ({
+  const sharedSkills = Array.from({ length: 9 }, (_, index) => ({
     ...studioSkill, origin: 'agents', name: `共享技能 ${index + 1}`, path: `/skills/shared/${index + 1}`,
   }));
   const detailsOf = (html, label) => html.match(new RegExp(`aria-label="${label}"><details([^>]*)>`))?.[1];
   const mixed = render([studioSkill, ...sharedSkills]);
   assert.match(detailsOf(mixed, 'Studio 应用技能'), /\bopen=""/);
   assert.doesNotMatch(detailsOf(mixed, '共享技能'), /\bopen=""/);
-  assert.match(detailsOf(render(sharedSkills.slice(0, 5)), '共享技能'), /\bopen=""/);
-  assert.match(mixed, /<summary[^>]*>(?:(?!<\/summary>).)*共享技能(?:(?!<\/summary>).)*6 个/);
+  assert.match(detailsOf(render(sharedSkills.slice(0, 8)), '共享技能'), /\bopen=""/);
+  assert.match(mixed, /<summary[^>]*>(?:(?!<\/summary>).)*共享技能(?:(?!<\/summary>).)*9 个/);
 });
 
 test('installed skill descriptions stay compact until the detail view is opened', () => {

@@ -6,7 +6,6 @@
   --surface-raised: var(--settings-card-bg);
   --surface-soft: var(--settings-control-bg);
   --surface-hover: var(--settings-hover-bg);
-  --surface-active: var(--settings-selected-bg);
   --selected-bg: var(--settings-selected-bg);
   --sidebar-bg: var(--settings-nav-bg);
   --border: var(--settings-border);
@@ -29,6 +28,12 @@
    * 同一屏会出现两种半径，看起来像另一套组件。 */
   --shadow-card: none;
   --shadow-thumb: none;
+}
+
+/* 暗色下卡片、弹窗与侧滑抽屉本身已是 --surface-raised (#222223)，内部嵌块不再回落到
+   画布纯黑 (#141414)，统一改用浅一层、自然融合的全局 --surface-inset。 */
+:root[data-theme="dark"] :is(.pi-side-drawer, .detail-dialog, .settings-dialog, .settings-card, .settings-preference-card) {
+  --settings-page-bg: var(--surface-inset);
 }
 
 .settings-overlay .settings-content {
@@ -363,7 +368,8 @@
 .settings-loading-panel {
   display: grid;
   place-items: center;
-  min-height: 280px;
+  flex: 1 1 auto;
+  min-height: min(56vh, 420px);
   width: 100%;
   padding: var(--space-8) var(--space-4);
 }
@@ -413,9 +419,14 @@
   .settings-loading-card .loading-state { animation: none; }
 }
 
-.settings-overlay :is(button, a, summary, [role="switch"], [role="radio"]):focus-visible {
-  outline: 2px solid var(--focus-color);
-  outline-offset: 2px;
+.settings-overlay :is(button, a, summary, [role="radio"]):focus-visible {
+  outline: 1.5px solid var(--focus-color);
+  outline-offset: -1.5px;
+}
+
+.settings-overlay :is(.primary-button, [role="switch"]):focus-visible {
+  outline: 1.5px solid var(--focus-color);
+  outline-offset: 1px;
 }
 
 .settings-overlay :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), textarea):focus {

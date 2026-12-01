@@ -1,11 +1,21 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { Copy, Download, FileText, FolderOpen, RotateCw, Search, X } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Copy,
+  Download,
+  FolderOpen,
+  RotateCw,
+  Search,
+  ShieldCheck,
+  X,
+} from 'lucide-react';
 import { useActionConfirmation } from '../../shared/ui/ConfirmDialog';
 import { errorText } from '../../shared/lib/error-text';
 import { formatFileSize } from '../../shared/files/filesize';
+import { restoreDismissedFocus } from '../../shared/lib/keyboard-navigation';
 import { LoadingState } from '../../shared/ui/LoadingState';
 import { JsonViewer } from '../../shared/ui/JsonViewer';
 import { Select } from '../../shared/ui/Select';
+import { LogsEmptyVisual } from '../../shared/settings/SettingsEmptyVisuals';
 import { useSettingsToast } from '../../shared/settings/SettingsToast';
 import type { LogLevel, LogQueryCursor, LogRecord, LogScope, SecretCacheState } from '../../types/log-types';
 import {
@@ -17,6 +27,7 @@ import {
   matchesLiveLogFilter,
   mergeLiveLogEntry,
 } from './log-viewer-helpers';
+import '../../shared/styles/modal-motion.css';
 import './styles/log-viewer.css';
 
 type LogViewerModalProps = {
@@ -54,15 +65,19 @@ export function LogViewerModal({ open, onClose }: LogViewerModalProps) {
   const [refreshToken, setRefreshToken] = useState(0);
   const requestSeqRef = useRef(0);
   const markReadTimerRef = useRef<number | null>(null);
+  const previousFocusRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     const dialog = dialogRef.current;
     if (!dialog) return;
     if (open) {
+      previousFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
       if (!dialog.open) dialog.showModal();
       void window.piApi.logsMarkRead?.().catch(() => {});
     } else if (dialog.open) {
       dialog.close();
+      restoreDismissedFocus(previousFocusRef.current);
+      previousFocusRef.current = null;
     }
   }, [open]);
 
@@ -193,10 +208,23 @@ export function LogViewerModal({ open, onClose }: LogViewerModalProps) {
     }
   }
 
+  const hasFilters = Boolean(level || scope || queryInput.trim());
+
+  const selectedEntry = useMemo(() => {
+    if (items.length === 0) return null;
+    if (expandedKey) {
+      const idx = items.findIndex((rec, i) => `${rec.ts}-${rec.event}-${i}` === expandedKey);
+      if (idx >= 0) return { key: expandedKey, record: items[idx] };
+    }
+    return { key: `${items[0].ts}-${items[0].event}-0`, record: items[0] };
+  }, [items, expandedKey]);
+
+  const isHealthyEmpty = level === 'error' && !scope && !query.trim();
+
   return (
     <dialog
       ref={dialogRef}
-      className="log-viewer-dialog"
+      className="log-viewer-dialog native-dialog-motion"
       aria-label="应用日志"
       onCancel={(event) => {
         event.preventDefault();
@@ -208,20 +236,54 @@ export function LogViewerModal({ open, onClose }: LogViewerModalProps) {
     >
       <header className="log-viewer-header">
         <div className="log-viewer-title-group">
-          <FileText aria-hidden="true" />
+          <span className="log-viewer-title-icon" aria-hidden="true">
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+              <rect x="2.5" y="3.5" width="15" height="13" rx="3" />
+              <circle cx="6.2" cy="8.2" r="1" fill="currentColor" stroke="none" />
+              <path d="M9.2 8.2h4.8" />
+              <circle cx="6.2" cy="12" r="1" fill="currentColor" stroke="none" opacity="0.55" />
+              <path d="M9.2 12h3.4" opacity="0.55" />
+            </svg>
+          </span>
           <h2 className="log-viewer-title">应用日志</h2>
+          <span className="log-viewer-count">{items.length} 条</span>
         </div>
+
         <div className="log-viewer-actions">
-          <button type="button" className="settings-outline" disabled={loading} onClick={() => setRefreshToken((n) => n + 1)}>
-            <RotateCw className={loading ? 'spin' : ''} aria-hidden="true" />刷新
+          <button
+            type="button"
+            className="log-viewer-tool-btn"
+            disabled={loading}
+            onClick={() => setRefreshToken((n) => n + 1)}
+          >
+            <RotateCw className={loading ? 'spin' : ''} aria-hidden="true" />
+            <span>刷新</span>
           </button>
-          <button type="button" className="settings-outline" disabled={exporting} onClick={() => void handleExport()}>
-            <Download aria-hidden="true" />导出诊断包
+          <button
+            type="button"
+            className="log-viewer-tool-btn"
+            disabled={exporting}
+            onClick={() => void handleExport()}
+          >
+            <Download aria-hidden="true" />
+            <span>导出</span>
           </button>
-          <button type="button" className="settings-outline" onClick={() => void handleOpenDir()}>
-            <FolderOpen aria-hidden="true" />打开目录
+          <button
+            type="button"
+            className="log-viewer-tool-btn"
+            onClick={() => void handleOpenDir()}
+          >
+            <FolderOpen aria-hidden="true" />
+            <span>目录</span>
           </button>
-          <button type="button" className="icon-button" aria-label="关闭日志查看器" onClick={onClose}>
+          <span className="log-viewer-actions-divider" aria-hidden="true" />
+          <button
+            type="button"
+            className="icon-button"
+            title="关闭"
+            aria-label="关闭日志查看器"
+            onClick={onClose}
+          >
             <X aria-hidden="true" />
           </button>
         </div>
@@ -240,100 +302,186 @@ export function LogViewerModal({ open, onClose }: LogViewerModalProps) {
               key={chip.value || 'all'}
               type="button"
               className={`log-viewer-level-chip${level === chip.value ? ' is-active' : ''}`}
+              data-level={chip.value || 'all'}
               aria-pressed={level === chip.value}
               onClick={() => setLevel(chip.value)}
             >
-              {chip.label}
+              {(chip.value === 'error' || chip.value === 'warn') && (
+                <i className="log-viewer-chip-dot" data-level={chip.value} aria-hidden="true" />
+              )}
+              <span>{chip.label}</span>
             </button>
           ))}
         </div>
-        <Select
-          label="按模块筛选"
-          value={scope}
-          options={LOG_SCOPE_OPTIONS}
-          onChange={(val) => setScope(val as '' | LogScope)}
-        />
-        <Select
-          label="按时间范围筛选"
-          value={days}
-          options={LOG_DAYS_OPTIONS}
-          onChange={setDays}
-        />
-        <div className="log-viewer-search">
-          <Search aria-hidden="true" />
-          <input
-            type="search"
-            aria-label="搜索日志关键词"
-            placeholder="搜索事件名、错误信息或上下文…"
-            value={queryInput}
-            onChange={(event) => setQueryInput(event.target.value)}
+
+        <div className="log-viewer-filters-right">
+          <div className="log-viewer-search">
+            <Search aria-hidden="true" />
+            <input
+              type="search"
+              aria-label="搜索日志关键词"
+              placeholder="搜索事件或关键词…"
+              value={queryInput}
+              onChange={(event) => setQueryInput(event.target.value)}
+            />
+            {queryInput && (
+              <button
+                type="button"
+                className="log-viewer-search-clear"
+                aria-label="清空搜索"
+                onClick={() => {
+                  setQueryInput('');
+                  setQuery('');
+                }}
+              >
+                <X aria-hidden="true" />
+              </button>
+            )}
+          </div>
+          <Select
+            label="按模块筛选"
+            value={scope}
+            options={LOG_SCOPE_OPTIONS}
+            onChange={(val) => setScope(val as '' | LogScope)}
+          />
+          <Select
+            label="按时间范围筛选"
+            value={days}
+            options={LOG_DAYS_OPTIONS}
+            onChange={setDays}
           />
         </div>
       </div>
 
-      <div className="log-viewer-body">
-        {loading && items.length === 0 && <LoadingState variant="section">正在读取并脱敏日志…</LoadingState>}
-        {error && <p className="log-viewer-banner" role="alert">{error}</p>}
-        {!loading && items.length === 0 && !error && (
-          <div className="log-viewer-empty">当前筛选条件下没有日志记录。</div>
-        )}
-        {items.length > 0 && (
-          <ul className="log-viewer-list">
-            {items.map((record, index) => {
-              const key = `${record.ts}-${record.event}-${index}`;
-              const expanded = expandedKey === key;
-              return (
-                <li key={key} className="log-viewer-item">
+      {error && <p className="log-viewer-banner" role="alert">{error}</p>}
+
+      {loading && items.length === 0 ? (
+        <div className="log-viewer-empty-stage">
+          <LoadingState variant="section">正在读取并脱敏日志…</LoadingState>
+        </div>
+      ) : items.length === 0 ? (
+        <div className="log-viewer-empty-stage">
+          <div className="log-viewer-empty-card">
+            <div className="log-viewer-empty-visual">
+              <LogsEmptyVisual healthy={isHealthyEmpty} />
+            </div>
+            <h3>
+              {isHealthyEmpty ? '暂无错误日志' : hasFilters ? '暂无匹配日志' : '暂无日志'}
+            </h3>
+            <p>
+              {isHealthyEmpty
+                ? '当前运行正常'
+                : hasFilters
+                  ? '可调整上方筛选条件或时间范围'
+                  : '所选时段内暂无记录'}
+            </p>
+          </div>
+        </div>
+      ) : (
+        <div className="log-viewer-split">
+          <div className="log-viewer-stream">
+            <ul className="log-viewer-list">
+              {items.map((record, index) => {
+                const key = `${record.ts}-${record.event}-${index}`;
+                const active = selectedEntry?.key === key;
+                return (
+                  <li key={key} className={`log-viewer-item${active ? ' is-active' : ''}`} data-level={record.level}>
+                    <button
+                      type="button"
+                      className="log-viewer-item-summary"
+                      aria-current={active ? 'true' : undefined}
+                      onClick={() => setExpandedKey(key)}
+                    >
+                      <span
+                        className="log-viewer-dot"
+                        data-level={record.level}
+                        title={LOG_LEVEL_LABELS[record.level] || record.level}
+                        aria-hidden="true"
+                      />
+                      <span className="log-viewer-row-body">
+                        <span className="log-viewer-row-top">
+                          <span className="log-viewer-event">{record.event}</span>
+                          <span className="log-viewer-time">{formatLogTimestamp(record.ts)}</span>
+                        </span>
+                        <span className="log-viewer-row-sub">
+                          <span className="log-viewer-msg">
+                            {record.msg || (record.redaction === 'skeleton' ? '[安全骨架]' : LOG_SCOPE_LABELS[record.scope] || record.scope)}
+                          </span>
+                          {(record.fatal || record.repeated) && (
+                            <span className="log-viewer-badges">
+                              {record.fatal && <span className="log-viewer-fatal-tag">致命</span>}
+                              {record.repeated && <span className="log-viewer-repeat-tag">×{record.repeated}</span>}
+                            </span>
+                          )}
+                        </span>
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+
+          <aside className="log-viewer-inspector" aria-label="日志详情">
+            {selectedEntry && (
+              <>
+                <div className="log-viewer-inspector-head">
+                  <div className="log-viewer-inspector-meta">
+                    <span className="log-viewer-pill" data-level={selectedEntry.record.level}>
+                      {LOG_LEVEL_LABELS[selectedEntry.record.level] || selectedEntry.record.level}
+                    </span>
+                    <span className="log-viewer-scope">
+                      {LOG_SCOPE_LABELS[selectedEntry.record.scope] || selectedEntry.record.scope}
+                    </span>
+                    <span className="log-viewer-scope">{selectedEntry.record.process}</span>
+                  </div>
                   <button
                     type="button"
-                    className="log-viewer-item-summary"
-                    aria-expanded={expanded}
-                    onClick={() => setExpandedKey(expanded ? null : key)}
+                    className="log-viewer-tool-btn"
+                    onClick={() => void handleCopyRecord(selectedEntry.record)}
                   >
-                    <span className="log-viewer-pill" data-level={record.level}>
-                      {LOG_LEVEL_LABELS[record.level] || record.level}
-                    </span>
-                    <span className="log-viewer-time">{formatLogTimestamp(record.ts)}</span>
-                    <span className="log-viewer-scope">{LOG_SCOPE_LABELS[record.scope] || record.scope}</span>
-                    <span className="log-viewer-headline">
-                      <span className="log-viewer-event">{record.event}</span>
-                      <span>{record.msg || (record.redaction === 'skeleton' ? '[安全骨架]' : '')}</span>
-                    </span>
-                    <span className="log-viewer-badges">
-                      {record.fatal && <span className="log-viewer-pill" data-level="error">致命</span>}
-                      {record.repeated && <span className="log-viewer-scope">×{record.repeated}</span>}
-                    </span>
+                    <Copy aria-hidden="true" />
+                    <span>复制 JSON</span>
                   </button>
-                  {expanded && (
-                    <div className="log-viewer-detail">
-                      <div className="log-viewer-detail-bar">
-                        <span>UTC: {record.ts} · 进程: {record.process}</span>
-                        <button type="button" className="settings-outline" onClick={() => void handleCopyRecord(record)}>
-                          <Copy aria-hidden="true" />复制 JSON
-                        </button>
-                      </div>
-                      <JsonViewer value={record} collapsed={3} maxHeight={320} />
-                    </div>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </div>
+                </div>
+
+                <div className="log-viewer-inspector-summary">
+                  <strong>{selectedEntry.record.event}</strong>
+                  {selectedEntry.record.msg && <p>{selectedEntry.record.msg}</p>}
+                  <span className="log-viewer-inspector-ts">{selectedEntry.record.ts}</span>
+                </div>
+
+                <div className="log-viewer-inspector-json">
+                  <div className="log-viewer-json-card">
+                    <JsonViewer value={selectedEntry.record} collapsed={3} maxHeight={420} />
+                  </div>
+                </div>
+              </>
+            )}
+          </aside>
+        </div>
+      )}
 
       <footer className="log-viewer-footer">
-        <span>已加载 {items.length} 条记录（所有内容已在主进程二次脱敏）</span>
-        {nextCursor && (
-          <button
-            type="button"
-            className="settings-outline"
-            disabled={loadingMore}
-            onClick={() => void fetchLogs(nextCursor)}
-          >
-            {loadingMore ? '加载中…' : '加载更早日志'}
-          </button>
-        )}
+        <span className="log-viewer-footer-safe">
+          <ShieldCheck aria-hidden="true" />
+          <span>敏感凭据与路径已在本地自动脱敏</span>
+        </span>
+        <div className="log-viewer-footer-right">
+          {nextCursor && (
+            <button
+              type="button"
+              className="log-viewer-tool-btn"
+              disabled={loadingMore}
+              onClick={() => void fetchLogs(nextCursor)}
+            >
+              {loadingMore ? '加载中…' : '加载更早日志'}
+            </button>
+          )}
+          <span className="log-viewer-esc-hint">
+            <kbd>Esc</kbd> 关闭
+          </span>
+        </div>
       </footer>
       {confirmation.dialog}
     </dialog>

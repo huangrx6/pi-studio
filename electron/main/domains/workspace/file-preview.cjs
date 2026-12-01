@@ -154,9 +154,20 @@ function previewFromBytes(requested, size, buffer) {
   }
   const extension = path.extname(name).toLowerCase();
   if (archiveFormats.has(extension)) {
-    if (size > MAX_ARCHIVE_BYTES) return { ...binary(), unavailableReason: '此文件超过 8 MB 文档预览上限。' };
-    try { return { ...base, kind: 'archive', archive: archivePreview(extension, buffer) }; }
-    catch { return { ...binary(), unavailableReason: '无法读取文件目录或文档内容。加密文件和超出解压大小限制的文件可在系统应用中查看。' }; }
+    if (size > MAX_ARCHIVE_BYTES) {
+      return { ...binary(), unavailableReason: `此文件超过 ${Math.round(MAX_ARCHIVE_BYTES / 1_000_000)} MB 文档预览上限。` };
+    }
+    try {
+      const archive = archivePreview(extension, buffer);
+      // Office 文档（docx/xlsx/pptx）附带原始二进制给渲染层专业内核完整排版渲染，
+      // 同时保留 archive 作为解析降级兜底；zip 压缩包只返回目录树，不传整包字节。
+      const dataUrl = extension === '.zip'
+        ? undefined
+        : `data:${mimeType};base64,${buffer.toString('base64')}`;
+      return { ...base, kind: 'archive', archive, ...(dataUrl ? { dataUrl } : {}) };
+    } catch {
+      return { ...binary(), unavailableReason: '无法读取文件目录或文档内容。加密文件和超出解压大小限制的文件可在系统应用中查看。' };
+    }
   }
   if ((MIME_BY_EXTENSION.has(extension) && !TEXT_EXTENSIONS.has(extension)) || !looksLikeUtf8Text(buffer)) return binary();
   return { ...base, kind: 'text', text: buffer.toString('utf8'), truncated: buffer.length < size };

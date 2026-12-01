@@ -10,8 +10,10 @@ import {
 const PROTOCOL = 'pi-studio:ext-view:v1';
 const PAGE_SIZE = 48;
 const STATUSES = ['todo', 'in_progress', 'blocked', 'done'];
+const LIST_STATUS_ORDER = ['in_progress', 'blocked', 'todo', 'done'];
 const STATUS_LABELS = { todo: '待办', in_progress: '进行中', blocked: '受阻', done: '已完成' };
 const PRIORITY_LABELS = { low: '低', normal: '普通', high: '高', urgent: '紧急' };
+const PRIORITIES = ['urgent', 'high', 'normal', 'low'];
 const TYPES = ['feature', 'bug', 'improvement', 'chore'];
 const TYPE_LABELS = { feature: '需求', bug: 'Bug', improvement: '优化', chore: '常规任务' };
 const TYPE_SHORT = { feature: '需求', bug: 'Bug', improvement: '优化', chore: '常规' };
@@ -24,18 +26,45 @@ const ACTIVITY_LABELS = {
   reopened: '重新打开',
 };
 
+const ICON_MORE = '<svg class="tb-svg-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.75"/><circle cx="12" cy="12" r="1.75"/><circle cx="19" cy="12" r="1.75"/></svg>';
+const ICON_CLOSE = '<svg class="tb-svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>';
+const ICON_PLUS = '<svg class="tb-svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
+const ICON_ARCHIVE = '<svg class="tb-svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="5" x="2" y="3" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"/><path d="M10 12h4"/></svg>';
+const ICON_CLOCK = '<svg class="tb-meta-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg>';
+const ICON_NOTE = '<svg class="tb-meta-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>';
+const ICON_CHECK = '<svg class="tb-meta-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>';
+const ICON_ALERT = '<svg class="tb-meta-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><line x1="12" x2="12" y1="8" y2="12"/><line x1="12" x2="12.01" y1="16" y2="16"/></svg>';
+
+function priorityIconSvg(priority) {
+  if (priority === 'urgent') {
+    return '<svg class="tb-prio-icon" viewBox="0 0 16 16" fill="none" aria-hidden="true"><rect x="2" y="2" width="12" height="12" rx="3" stroke="currentColor" stroke-width="1.5"/><path d="M8 5v3.5M8 10.8h.01" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>';
+  }
+  const bars = priority === 'high' ? 3 : priority === 'normal' ? 2 : 1;
+  return `<svg class="tb-prio-icon" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+    <rect x="2.5" y="9.5" width="2.5" height="4" rx="1" opacity="${bars >= 1 ? '1' : '0.28'}"/>
+    <rect x="6.75" y="6.5" width="2.5" height="7" rx="1" opacity="${bars >= 2 ? '1' : '0.28'}"/>
+    <rect x="11" y="3.5" width="2.5" height="10" rx="1" opacity="${bars >= 3 ? '1' : '0.28'}"/>
+  </svg>`;
+}
+
 const shortTimeFmt = new Intl.DateTimeFormat('zh-CN', {
   month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+});
+const shortDayFmt = new Intl.DateTimeFormat('zh-CN', {
+  month: 'numeric', day: 'numeric',
 });
 const shortDateFmt = new Intl.DateTimeFormat('zh-CN', {
   year: 'numeric', month: 'numeric', day: 'numeric',
 });
 
 const state = {
-  view: 'board', // 'board' | 'archive'
+  view: 'board', // 'board' | 'list' | 'archive'
   filtersOpen: false,
   typeFilter: '',
   projectFilter: '',
+  priorityFilter: '',
+  statusFocus: '',
+  boardSearch: '',
   boardDay: '',
   archiveSearch: '',
   archiveFrom: '',
@@ -120,6 +149,7 @@ function buildQueryParams() {
     offset: state.offset,
     ...(state.typeFilter ? { type: state.typeFilter } : {}),
     ...(state.projectFilter ? { project: state.projectFilter } : {}),
+    ...(state.boardSearch.trim() ? { search: state.boardSearch.trim() } : {}),
     ...(state.boardDay ? { from: state.boardDay, to: state.boardDay } : {}),
   };
 }
@@ -137,6 +167,81 @@ function allKnownProjects() {
     if (name && !map.has(name.toLowerCase())) map.set(name.toLowerCase(), name);
   }
   return [...map.values()].sort((a, b) => a.localeCompare(b, 'zh-CN'));
+}
+
+function visibleBoardTasks() {
+  const list = state.snapshot?.tasks ?? [];
+  if (!state.priorityFilter) return list;
+  return list.filter((t) => t.priority === state.priorityFilter);
+}
+
+function scheduleBadgeInfo(task) {
+  const nowMs = Date.now();
+  if (task.status === 'done') {
+    const doneAt = task.actualEndAt || task.updatedAt;
+    if (!doneAt) return null;
+    return {
+      tone: 'done',
+      icon: ICON_CHECK,
+      text: `完成于 ${shortDayFmt.format(new Date(doneAt))}`,
+      progress: 100,
+    };
+  }
+  const endMs = task.plannedEndAt ? new Date(task.plannedEndAt).getTime() : NaN;
+  const startMs = task.plannedStartAt ? new Date(task.plannedStartAt).getTime() : NaN;
+  let progress = null;
+  if (Number.isFinite(startMs) && Number.isFinite(endMs) && endMs > startMs) {
+    progress = Math.max(6, Math.min(100, Math.round(((nowMs - startMs) / (endMs - startMs)) * 100)));
+  } else if (task.status === 'in_progress') {
+    progress = 45;
+  } else if (task.status === 'blocked') {
+    progress = 32;
+  }
+
+  if (Number.isFinite(endMs)) {
+    const diffHours = (endMs - nowMs) / 3_600_000;
+    const diffDays = Math.ceil(diffHours / 24);
+    if (diffHours < 0) {
+      const overDays = Math.max(1, Math.ceil(Math.abs(diffHours) / 24));
+      return {
+        tone: 'overdue',
+        icon: ICON_ALERT,
+        text: `已逾期 ${overDays} 天`,
+        progress: 100,
+      };
+    }
+    if (localDay(new Date(endMs)) === localDay(new Date(nowMs))) {
+      return {
+        tone: 'soon',
+        icon: ICON_CLOCK,
+        text: `今日 ${pad(new Date(endMs).getHours())}:${pad(new Date(endMs).getMinutes())} 截止`,
+        progress,
+      };
+    }
+    if (diffDays <= 2) {
+      return {
+        tone: 'soon',
+        icon: ICON_CLOCK,
+        text: `剩余 ${diffDays} 天 · ${shortDayFmt.format(new Date(endMs))}`,
+        progress,
+      };
+    }
+    return {
+      tone: 'normal',
+      icon: ICON_CLOCK,
+      text: `截止 ${shortDayFmt.format(new Date(endMs))}`,
+      progress,
+    };
+  }
+  if (Number.isFinite(startMs)) {
+    return {
+      tone: 'normal',
+      icon: ICON_CLOCK,
+      text: `计划 ${shortDayFmt.format(new Date(startMs))}`,
+      progress,
+    };
+  }
+  return progress != null ? { tone: 'normal', icon: '', text: '', progress } : null;
 }
 
 function openTemporarySummary(kind) {
@@ -386,6 +491,13 @@ function renderMenu() {
   menu.style.left = `${state.menu.x}px`;
   menu.style.top = `${state.menu.y}px`;
   for (const item of state.menu.items) {
+    if (item.divider) {
+      const hr = document.createElement('div');
+      hr.className = 'tb-menu-divider';
+      hr.setAttribute('role', 'separator');
+      menu.appendChild(hr);
+      continue;
+    }
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.setAttribute('role', 'menuitem');
@@ -401,28 +513,145 @@ function renderMenu() {
   document.body.appendChild(menu);
 }
 
+function renderOverviewStrip(tasks) {
+  const total = tasks.length;
+  const byStatus = { todo: [], in_progress: [], blocked: [], done: [] };
+  for (const task of tasks) {
+    if (byStatus[task.status]) byStatus[task.status].push(task);
+  }
+  const doneRate = total ? Math.round((byStatus.done.length / total) * 100) : 0;
+  const tiles = [
+    {
+      status: 'todo',
+      label: '待办队列',
+      count: byStatus.todo.length,
+      pct: total ? Math.round((byStatus.todo.length / total) * 100) : 0,
+      sub: (() => {
+        const hi = byStatus.todo.filter((t) => t.priority === 'urgent' || t.priority === 'high').length;
+        return hi ? `${hi} 项高优待启动` : '按优先级排期';
+      })(),
+    },
+    {
+      status: 'in_progress',
+      label: '正在推进',
+      count: byStatus.in_progress.length,
+      pct: total ? Math.round((byStatus.in_progress.length / total) * 100) : 0,
+      sub: (() => {
+        const activeNotes = byStatus.in_progress.filter((t) => t.latestNote).length;
+        return activeNotes ? `${activeNotes} 项有最新进展` : '专注当前迭代';
+      })(),
+    },
+    {
+      status: 'blocked',
+      label: '阻塞待解',
+      count: byStatus.blocked.length,
+      pct: total ? Math.round((byStatus.blocked.length / total) * 100) : 0,
+      sub: byStatus.blocked.length ? '建议优先协调打通' : '当前无阻塞项',
+    },
+    {
+      status: 'done',
+      label: '已完成',
+      count: byStatus.done.length,
+      pct: doneRate,
+      sub: total ? `完成率 ${doneRate}%` : '暂无完成记录',
+    },
+  ];
+
+  return `
+    <section class="tb-overview" aria-label="任务状态概览">
+      ${tiles.map((tile) => `
+        <button
+          type="button"
+          class="tb-metric-tile${state.statusFocus === tile.status ? ' is-focused' : ''}"
+          data-status="${tile.status}"
+          data-action="focus-status"
+          aria-pressed="${state.statusFocus === tile.status ? 'true' : 'false'}"
+        >
+          <div class="tb-metric-top">
+            <span class="tb-metric-label">
+              <span class="tb-status-dot" aria-hidden="true"></span>
+              ${esc(tile.label)}
+            </span>
+            <span class="tb-metric-pct">${tile.pct}%</span>
+          </div>
+          <div class="tb-metric-body">
+            <strong class="tb-metric-value">${tile.count}</strong>
+            <span class="tb-metric-sub">${esc(tile.sub)}</span>
+          </div>
+          <span class="tb-metric-bar" aria-hidden="true">
+            <span style="width: ${tile.pct}%"></span>
+          </span>
+        </button>
+      `).join('')}
+    </section>
+  `;
+}
+
+function renderActiveFilterChips() {
+  const chips = [];
+  if (state.statusFocus) {
+    chips.push({ key: 'statusFocus', label: `状态：${STATUS_LABELS[state.statusFocus]}` });
+  }
+  if (state.priorityFilter) {
+    chips.push({ key: 'priorityFilter', label: `优先级：${PRIORITY_LABELS[state.priorityFilter]}` });
+  }
+  if (state.typeFilter) {
+    chips.push({ key: 'typeFilter', label: `类型：${TYPE_LABELS[state.typeFilter]}` });
+  }
+  if (state.projectFilter) {
+    chips.push({ key: 'projectFilter', label: `项目：${state.projectFilter}` });
+  }
+  if (state.boardDay && state.view !== 'archive') {
+    chips.push({ key: 'boardDay', label: `创建日：${state.boardDay}` });
+  }
+  if (!chips.length) return '';
+  return `
+    <div class="tb-active-filters" aria-label="已选筛选">
+      ${chips.map((c) => `
+        <span class="tb-active-chip">
+          <span>${esc(c.label)}</span>
+          <button type="button" data-remove-filter="${c.key}" aria-label="移除筛选 ${esc(c.label)}">×</button>
+        </span>
+      `).join('')}
+      <button type="button" class="tb-clear-inline" data-action="clear-filters">重置全部</button>
+    </div>
+  `;
+}
+
 function renderCardHtml(task) {
-  const planned = task.plannedEndAt || task.plannedStartAt;
+  const sched = scheduleBadgeInfo(task);
   const projectsHtml = (task.projects || [])
     .map((p) => `<span class="tb-project-tag" title="${esc(p)}">${esc(p)}</span>`)
     .join('');
+  const noteCount = Number(task.activityCount || 0);
   return `
-    <article class="tb-card" draggable="${state.invocable ? 'true' : 'false'}" data-task-id="${esc(task.id)}">
+    <article class="tb-card" draggable="${state.invocable ? 'true' : 'false'}" data-task-id="${esc(task.id)}" data-status="${esc(task.status)}" data-priority="${esc(task.priority)}">
+      <div class="tb-card-badges">
+        <span class="tb-priority-tag" data-priority="${esc(task.priority)}">
+          ${priorityIconSvg(task.priority)}
+          <span>${esc(PRIORITY_LABELS[task.priority] || '普通')}</span>
+        </span>
+        <span class="tb-type-tag" data-type="${esc(task.type)}">${esc(TYPE_SHORT[task.type] || '常规')}</span>
+        <button type="button" class="tb-icon-btn tb-card-more" data-action="card-menu" data-id="${esc(task.id)}" aria-label="更多操作" title="更多操作">${ICON_MORE}</button>
+      </div>
       <div class="tb-card-top">
         <button type="button" class="tb-card-title" data-action="edit" data-id="${esc(task.id)}">${esc(task.title)}</button>
-        ${task.status === 'done'
-          ? `<button type="button" class="tb-icon-btn" data-action="card-menu" data-id="${esc(task.id)}" aria-label="更多操作" title="更多操作">···</button>`
-          : ''}
       </div>
       ${task.details ? `<p class="tb-card-details">${esc(task.details)}</p>` : ''}
       ${task.latestNote ? `<p class="tb-card-note" title="${esc(task.latestNote)}">${esc(task.latestNote)}</p>` : ''}
-      <div class="tb-card-tags">
-        <span class="tb-type-tag" data-type="${esc(task.type)}">${esc(TYPE_SHORT[task.type] || '常规')}</span>
-        ${projectsHtml}
-      </div>
-      <div class="tb-card-meta">
-        <span class="tb-priority-tag" data-priority="${esc(task.priority)}">${esc(PRIORITY_LABELS[task.priority] || '普通')}</span>
-        <span>${planned ? esc(shortTimeFmt.format(new Date(planned))) : (task.actualEndAt && task.status === 'done' ? `完成于 ${esc(shortTimeFmt.format(new Date(task.actualEndAt)))}` : '')}</span>
+      ${sched?.progress != null ? `
+        <div class="tb-card-progress" data-tone="${esc(sched.tone)}" aria-hidden="true">
+          <span style="width: ${sched.progress}%"></span>
+        </div>
+      ` : ''}
+      <div class="tb-card-footer">
+        <div class="tb-card-tags">
+          ${projectsHtml}
+        </div>
+        <div class="tb-card-meta">
+          ${sched?.text ? `<span class="tb-card-due" data-tone="${esc(sched.tone)}">${sched.icon}<span>${esc(sched.text)}</span></span>` : ''}
+          ${noteCount > 1 ? `<span class="tb-card-stat" title="${noteCount} 条活动记录">${ICON_NOTE}<span>${noteCount}</span></span>` : ''}
+        </div>
       </div>
     </article>
   `;
@@ -432,14 +661,18 @@ const typeOptions = [
   { value: '', label: '全部类型' },
   ...TYPES.map(value => ({ value, label: TYPE_LABELS[value] })),
 ];
+const priorityOptions = [
+  { value: '', label: '全部优先级' },
+  ...PRIORITIES.map(value => ({ value, label: PRIORITY_LABELS[value] })),
+];
 
 function projectFilterOptions() {
   return [{ value: '', label: '全部项目' }, ...allKnownProjects().map(value => ({ value, label: value }))];
 }
 
 function activeFilterCount() {
-  const date = state.view === 'board' ? state.boardDay : state.archiveFrom || state.archiveTo;
-  return [state.typeFilter, state.projectFilter, date].filter(Boolean).length;
+  const date = state.view === 'archive' ? (state.archiveFrom || state.archiveTo) : state.boardDay;
+  return [state.typeFilter, state.projectFilter, state.priorityFilter, date].filter(Boolean).length;
 }
 
 function renderFilterFields() {
@@ -454,16 +687,23 @@ function renderFilterFields() {
         <strong>筛选条件</strong>
         <button type="button" id="tb-clear-filters" ${activeFilterCount() ? '' : 'disabled'}>清除筛选</button>
       </div>
+      <div class="tb-filter-field"><span>优先级</span>${renderSelectTriggerHtml({
+        id: 'tb-priority-filter', label: '优先级', options: priorityOptions, value: state.priorityFilter,
+      })}</div>
       <div class="tb-filter-field"><span>任务类型</span>${renderSelectTriggerHtml({
         id: 'tb-type-filter', label: '任务类型', options: typeOptions, value: state.typeFilter,
       })}</div>
       <div class="tb-filter-field"><span>关联项目</span>${renderSelectTriggerHtml({
         id: 'tb-project-filter', label: '关联项目', options: projects, value: state.projectFilter,
       })}</div>
-      ${state.view === 'board'
+      ${state.view !== 'archive'
         ? dateField('tb-board-date', '创建日期', state.boardDay)
         : dateField('tb-archive-from', '完成起始日', state.archiveFrom) + dateField('tb-archive-to', '完成截止日', state.archiveTo)}
   `;
+  mountSelect(root.querySelector('#tb-priority-filter'), {
+    label: '优先级', value: state.priorityFilter, options: priorityOptions,
+    onChange: value => { state.priorityFilter = value; refreshFilters(); },
+  });
   mountSelect(root.querySelector('#tb-type-filter'), {
     label: '任务类型', value: state.typeFilter, options: typeOptions,
     onChange: value => { state.typeFilter = value; refreshFilters(); },
@@ -512,46 +752,135 @@ function renderFilterFields() {
 function renderBoardBody() {
   const snap = state.snapshot;
   const counts = snap?.counts ?? { doneActive: 0 };
-  const hasFilters = activeFilterCount() > 0;
+  const hasFilters = Boolean(activeFilterCount() || state.boardSearch.trim() || state.statusFocus);
 
   if (state.loading && !snap) {
     return `<div class="tb-empty"><p>正在读取任务…</p></div>`;
   }
 
-  if (snap && snap.total === 0) {
+  const tasks = visibleBoardTasks();
+  if (snap && tasks.length === 0) {
     return `
+      ${renderActiveFilterChips()}
       <div class="tb-empty">
         <h3>${hasFilters ? '当前筛选下没有任务' : '还没有任务'}</h3>
-        <p>${hasFilters ? '调整筛选条件，或查看全部任务。' : '使用右上角的加号创建第一个任务。'}</p>
+        <p>${hasFilters ? '调整筛选条件或关键词，查看全部任务。' : '点击右上角「新增任务」开始规划工作。'}</p>
         ${hasFilters ? '<button type="button" class="tb-subtle-btn" data-action="clear-filters">查看全部任务</button>' : ''}
       </div>
     `;
   }
 
-  const tasks = snap?.tasks ?? [];
   const columnsHtml = STATUSES.map((status) => {
     const cards = tasks.filter((t) => t.status === status);
+    const dimmed = Boolean(state.statusFocus && state.statusFocus !== status);
+    const focused = state.statusFocus === status;
     return `
-      <section class="tb-column" data-status="${status}" data-testid="column-${status}">
+      <section class="tb-column${dimmed ? ' is-dimmed' : ''}${focused ? ' is-focused' : ''}" data-status="${status}" data-testid="column-${status}">
         <header class="tb-column-header">
           <span class="tb-status-dot" aria-hidden="true"></span>
           <h3>${esc(STATUS_LABELS[status])}</h3>
           <span class="tb-column-count">${cards.length}</span>
           <div class="tb-column-actions">
             ${status === 'done' && counts.doneActive > 0
-              ? `<button type="button" class="tb-icon-btn" data-action="archive-done" title="批量归档已完成任务（${counts.doneActive} 项）" aria-label="批量归档已完成任务">📥</button>`
+              ? `<button type="button" class="tb-icon-btn" data-action="archive-done" title="批量归档已完成任务（${counts.doneActive} 项）" aria-label="批量归档已完成任务">${ICON_ARCHIVE}</button>`
               : ''}
-            <button type="button" class="tb-icon-btn" data-action="add-in-column" data-status="${status}" title="新增${esc(STATUS_LABELS[status])}任务" aria-label="新增${esc(STATUS_LABELS[status])}任务" ${!state.invocable ? 'disabled' : ''}>+</button>
+            <button type="button" class="tb-icon-btn" data-action="add-in-column" data-status="${status}" title="新增${esc(STATUS_LABELS[status])}任务" aria-label="新增${esc(STATUS_LABELS[status])}任务" ${!state.invocable ? 'disabled' : ''}>${ICON_PLUS}</button>
           </div>
         </header>
         <div class="tb-cards" data-drop-status="${status}">
           ${cards.map(renderCardHtml).join('')}
         </div>
+        ${state.invocable ? `
+          <button type="button" class="tb-column-add-btn" data-action="add-in-column" data-status="${status}">
+            ${ICON_PLUS}
+            <span>添加任务</span>
+          </button>
+        ` : ''}
       </section>
     `;
   }).join('');
 
-  return `<div class="tb-board-scroll"><div class="tb-columns">${columnsHtml}</div></div>${renderPagination(snap)}`;
+  return `
+    ${renderOverviewStrip(tasks)}
+    ${renderActiveFilterChips()}
+    <div class="tb-board-scroll">
+      <div class="tb-columns">${columnsHtml}</div>
+    </div>
+    ${renderPagination(snap)}
+  `;
+}
+
+function renderListBody() {
+  const snap = state.snapshot;
+  const hasFilters = Boolean(activeFilterCount() || state.boardSearch.trim() || state.statusFocus);
+
+  if (state.loading && !snap) {
+    return `<div class="tb-empty"><p>正在读取任务…</p></div>`;
+  }
+
+  const allTasks = visibleBoardTasks();
+  const filteredTasks = state.statusFocus
+    ? allTasks.filter((t) => t.status === state.statusFocus)
+    : allTasks;
+
+  if (snap && filteredTasks.length === 0) {
+    return `
+      ${allTasks.length ? renderOverviewStrip(allTasks) : ''}
+      ${renderActiveFilterChips()}
+      <div class="tb-empty">
+        <h3>${hasFilters ? '当前筛选下没有任务' : '还没有任务'}</h3>
+        <p>${hasFilters ? '调整状态、优先级或搜索词再试试。' : '点击右上角「新增任务」开始规划工作。'}</p>
+        ${hasFilters ? '<button type="button" class="tb-subtle-btn" data-action="clear-filters">查看全部任务</button>' : ''}
+      </div>
+    `;
+  }
+
+  const statusesToShow = state.statusFocus ? [state.statusFocus] : LIST_STATUS_ORDER;
+  const groupsHtml = statusesToShow.map((status) => {
+    const items = filteredTasks.filter((t) => t.status === status);
+    if (!items.length) return '';
+    return `
+      <section class="tb-list-group" data-status="${status}">
+        <header class="tb-list-group-head">
+          <span class="tb-status-dot" aria-hidden="true"></span>
+          <h3>${esc(STATUS_LABELS[status])}</h3>
+          <span class="tb-column-count">${items.length}</span>
+          <button type="button" class="tb-icon-btn tb-list-group-add" data-action="add-in-column" data-status="${status}" aria-label="新增${esc(STATUS_LABELS[status])}任务" title="新增${esc(STATUS_LABELS[status])}任务" ${!state.invocable ? 'disabled' : ''}>${ICON_PLUS}</button>
+        </header>
+        <ul class="tb-list-rows">
+          ${items.map((task) => {
+            const sched = scheduleBadgeInfo(task);
+            const noteCount = Number(task.activityCount || 0);
+            return `
+              <li class="tb-list-row" data-task-id="${esc(task.id)}" data-status="${esc(task.status)}">
+                <div class="tb-list-main">
+                  <span class="tb-priority-tag" data-priority="${esc(task.priority)}">${priorityIconSvg(task.priority)}<span>${esc(PRIORITY_LABELS[task.priority] || '普通')}</span></span>
+                  <span class="tb-type-tag" data-type="${esc(task.type)}">${esc(TYPE_SHORT[task.type] || '常规')}</span>
+                  <button type="button" class="tb-card-title tb-list-title" data-action="edit" data-id="${esc(task.id)}">${esc(task.title)}</button>
+                  ${task.latestNote ? `<span class="tb-list-note" title="${esc(task.latestNote)}">${esc(task.latestNote)}</span>` : ''}
+                </div>
+                <div class="tb-list-meta">
+                  <div class="tb-list-projects">
+                    ${(task.projects || []).map((p) => `<span class="tb-project-tag" title="${esc(p)}">${esc(p)}</span>`).join('')}
+                  </div>
+                  ${sched?.text ? `<span class="tb-card-due" data-tone="${esc(sched.tone)}">${sched.icon}<span>${esc(sched.text)}</span></span>` : ''}
+                  ${noteCount > 1 ? `<span class="tb-card-stat" title="${noteCount} 条活动记录">${ICON_NOTE}<span>${noteCount}</span></span>` : ''}
+                  <button type="button" class="tb-icon-btn" data-action="card-menu" data-id="${esc(task.id)}" aria-label="更多操作" title="更多操作">${ICON_MORE}</button>
+                </div>
+              </li>
+            `;
+          }).join('')}
+        </ul>
+      </section>
+    `;
+  }).join('');
+
+  return `
+    ${renderOverviewStrip(allTasks)}
+    ${renderActiveFilterChips()}
+    <div class="tb-list-scroll">${groupsHtml}</div>
+    ${renderPagination(snap)}
+  `;
 }
 
 function renderArchiveBody() {
@@ -564,7 +893,7 @@ function renderArchiveBody() {
     return `<div class="tb-archive">${bar}<div class="tb-empty"><p>正在读取归档…</p></div></div>`;
   }
 
-  const tasks = snap?.tasks ?? [];
+  const tasks = (snap?.tasks ?? []).filter((t) => !state.priorityFilter || t.priority === state.priorityFilter);
   if (!tasks.length) {
     return `
       <div class="tb-archive">
@@ -578,9 +907,10 @@ function renderArchiveBody() {
   }
 
   const rows = tasks.map((task) => `
-    <li class="tb-archive-row">
+    <li class="tb-archive-row" data-task-id="${esc(task.id)}">
       <div class="tb-archive-main">
         <div class="tb-archive-title-row">
+          <span class="tb-priority-tag" data-priority="${esc(task.priority)}">${priorityIconSvg(task.priority)}<span>${esc(PRIORITY_LABELS[task.priority] || '普通')}</span></span>
           <span class="tb-type-tag" data-type="${esc(task.type)}">${esc(TYPE_LABELS[task.type] || '常规任务')}</span>
           <button type="button" class="tb-card-title" data-action="edit" data-id="${esc(task.id)}">${esc(task.title)}</button>
           ${(task.projects || []).map((p) => `<span class="tb-project-tag">${esc(p)}</span>`).join('')}
@@ -588,7 +918,7 @@ function renderArchiveBody() {
         <div class="tb-archive-meta">
           ${task.actualEndAt ? `<span>完成于 ${esc(shortDateFmt.format(new Date(task.actualEndAt)))}</span>` : ''}
           ${task.archivedAt ? `<span>归档于 ${esc(shortDateFmt.format(new Date(task.archivedAt)))}</span>` : ''}
-          ${task.latestNote ? `<span>最新进展：${esc(task.latestNote)}</span>` : ''}
+          ${task.latestNote ? `<span class="tb-archive-note">最新进展：${esc(task.latestNote)}</span>` : ''}
         </div>
       </div>
       <div class="tb-archive-ops">
@@ -615,7 +945,7 @@ function renderPagination(snap) {
 
 const editorProperties = [
   { key: 'status', id: 'tb-ed-status', title: '状态', label: '任务状态', options: STATUSES.map(value => ({ value, label: STATUS_LABELS[value] })) },
-  { key: 'priority', id: 'tb-ed-priority', title: '优先级', label: '优先级', options: Object.entries(PRIORITY_LABELS).map(([value, label]) => ({ value, label })) },
+  { key: 'priority', id: 'tb-ed-priority', title: '优先级', label: '优先级', options: PRIORITIES.map(value => ({ value, label: PRIORITY_LABELS[value] })) },
   { key: 'type', id: 'tb-ed-type', title: '类型', label: '任务类型', options: TYPES.map(value => ({ value, label: TYPE_LABELS[value] })) },
 ];
 const editorDates = [
@@ -637,12 +967,15 @@ function renderProjectFields(ed, expanded) {
   const suggestions = allKnownProjects().filter(name => !selected.has(name.toLowerCase()));
   return `
     <section class="tb-projects-box" aria-labelledby="tb-ed-projects-heading">
-      <h3 class="tb-section-title" id="tb-ed-projects-heading">关联项目</h3>
+      <div class="tb-section-head">
+        <h3 class="tb-section-title" id="tb-ed-projects-heading">关联项目</h3>
+        ${selected.size ? `<span class="tb-section-badge">${selected.size}</span>` : ''}
+      </div>
       ${selected.size ? `<div class="tb-selected-projects">${ed.form.projects.map(name => `
         <span class="tb-chip"><span>${esc(name)}</span><button type="button" data-remove-project="${esc(name)}" aria-label="移除项目 ${esc(name)}">×</button></span>
       `).join('')}</div>` : ''}
       <div class="tb-project-input-row">
-        <input type="text" class="tb-input" id="tb-ed-project-input" aria-label="项目或对接方名称" placeholder="输入项目或对接方名称" maxlength="80" value="${esc(ed.projectDraft)}" />
+        <input type="text" class="tb-input" id="tb-ed-project-input" aria-label="项目或对接方名称" placeholder="输入项目或对接方名称，回车添加" maxlength="80" value="${esc(ed.projectDraft)}" />
         <button type="button" class="tb-subtle-btn" id="tb-ed-project-add">添加</button>
       </div>
       ${suggestions.length ? `<details class="tb-project-options" ${expanded ? 'open' : ''}>
@@ -658,9 +991,12 @@ function renderProgressSection(ed) {
   if (!ed.task) return '';
   return `
     <section class="tb-progress-section" aria-labelledby="tb-ed-progress-heading">
-      <h3 class="tb-section-title" id="tb-ed-progress-heading">进展记录</h3>
+      <div class="tb-section-head">
+        <h3 class="tb-section-title" id="tb-ed-progress-heading">进展时间线</h3>
+        ${ed.activities.length ? `<span class="tb-section-badge">${ed.activities.length} 条记录</span>` : ''}
+      </div>
       <div class="tb-note-row">
-        <input type="text" class="tb-input" id="tb-ed-note" aria-label="新增进展" placeholder="记录最新进展…" maxlength="1000" value="${esc(ed.noteDraft)}" />
+        <input type="text" class="tb-input" id="tb-ed-note" aria-label="新增进展" placeholder="记录最新进展、风险或结论，回车提交…" maxlength="1000" value="${esc(ed.noteDraft)}" />
         <button type="button" class="tb-subtle-btn" id="tb-ed-note-submit" ${ed.busy ? 'disabled' : ''}>记录</button>
       </div>
       ${ed.loadingActivities || !ed.activities.length
@@ -668,10 +1004,13 @@ function renderProgressSection(ed) {
         : `<ol class="tb-activity-list">${ed.activities.map(item => `
           <li class="tb-activity-item" data-kind="${esc(item.kind)}">
             <div class="tb-activity-text">
-              <time datetime="${esc(item.createdAt)}">${esc(shortTimeFmt.format(new Date(item.createdAt)))}</time>
+              <div class="tb-activity-head">
+                <span class="tb-activity-kind">${esc(ACTIVITY_LABELS[item.kind] || item.kind)}</span>
+                <time datetime="${esc(item.createdAt)}">${esc(shortTimeFmt.format(new Date(item.createdAt)))}</time>
+              </div>
               <p>${esc(activityText(item))}</p>
             </div>
-            ${item.kind === 'note' ? `<button type="button" class="tb-icon-btn" data-delete-note="${esc(item.id)}" title="删除进展记录" aria-label="删除进展记录">✕</button>` : ''}
+            ${item.kind === 'note' ? `<button type="button" class="tb-icon-btn" data-delete-note="${esc(item.id)}" title="删除进展记录" aria-label="删除进展记录">${ICON_CLOSE}</button>` : ''}
           </li>`).join('')}</ol>`}
     </section>`;
 }
@@ -693,8 +1032,14 @@ function renderEditorBody() {
   dialog.innerHTML = `
     <div class="tb-dialog-shell">
       <header class="tb-dialog-head">
-        <h2 id="tb-editor-heading" tabindex="-1">${ed.task ? '编辑任务' : '新增任务'}</h2>
-        <button type="button" class="tb-icon-btn" id="tb-ed-close" aria-label="关闭">✕</button>
+        <div class="tb-dialog-head-title">
+          <span class="tb-dialog-status-pill" data-status="${esc(ed.form.status)}">
+            <span class="tb-status-dot" aria-hidden="true"></span>
+            <span>${esc(STATUS_LABELS[ed.form.status] || '待办')}</span>
+          </span>
+          <h2 id="tb-editor-heading" tabindex="-1">${ed.task ? '任务详情' : '新增任务'}</h2>
+        </div>
+        <button type="button" class="tb-icon-btn" id="tb-ed-close" aria-label="关闭">${ICON_CLOSE}</button>
       </header>
       <div class="tb-dialog-body">
         ${ed.task?.archivedAt ? `
@@ -708,9 +1053,9 @@ function renderEditorBody() {
         <div class="tb-editor-layout">
           <div class="tb-editor-content">
             <label class="tb-field-label" for="tb-ed-title">任务标题</label>
-            <textarea class="tb-field-title" id="tb-ed-title" rows="1" required ${ed.error === missingTitle ? 'aria-invalid="true" aria-describedby="tb-ed-error"' : ''} placeholder="输入任务标题" maxlength="160">${esc(ed.form.title)}</textarea>
+            <textarea class="tb-field-title" id="tb-ed-title" rows="1" required ${ed.error === missingTitle ? 'aria-invalid="true" aria-describedby="tb-ed-error"' : ''} placeholder="输入简洁清晰的任务标题" maxlength="160">${esc(ed.form.title)}</textarea>
             <label class="tb-field-label" for="tb-ed-details">任务描述</label>
-            <textarea class="tb-textarea" id="tb-ed-details" rows="3" placeholder="添加任务详情、背景或对接说明…" maxlength="4000">${esc(ed.form.details)}</textarea>
+            <textarea class="tb-textarea" id="tb-ed-details" rows="4" placeholder="添加任务背景、验收标准、依赖或对接说明…" maxlength="4000">${esc(ed.form.details)}</textarea>
             ${renderProjectFields(ed, projectsExpanded)}
           </div>
           <div class="tb-editor-meta">
@@ -838,11 +1183,22 @@ function render() {
   const counts = state.snapshot?.counts;
   for (const button of document.querySelectorAll('.tb-view-switch > button')) {
     button.setAttribute('aria-pressed', String(button.dataset.view === state.view));
-    button.querySelector('.tb-badge-count').textContent = (button.dataset.view === 'board' ? counts?.active : counts?.archived) ?? 0;
+    const badgeCount = button.querySelector('.tb-badge-count');
+    if (badgeCount) {
+      badgeCount.textContent = (button.dataset.view === 'archive' ? counts?.archived : counts?.active) ?? 0;
+    }
   }
   const create = document.querySelector('[data-action="new-task"]');
-  create.hidden = state.view !== 'board';
+  create.hidden = state.view === 'archive';
   create.disabled = !state.invocable;
+
+  const searchWrap = document.getElementById('tb-header-search-wrap');
+  if (searchWrap) searchWrap.hidden = state.view === 'archive';
+  const boardSearchInput = document.getElementById('tb-board-search');
+  if (boardSearchInput && boardSearchInput.value !== state.boardSearch) {
+    boardSearchInput.value = state.boardSearch;
+  }
+
   const filter = document.getElementById('tb-filter-toggle');
   const count = activeFilterCount();
   const label = count ? `筛选（已选 ${count} 项）` : '筛选';
@@ -856,10 +1212,16 @@ function render() {
   const root = document.getElementById('tb-content');
   const search = document.activeElement;
   const selection = search?.id === 'tb-archive-search' ? [search.selectionStart, search.selectionEnd] : null;
+  const bodyHtml = state.view === 'archive'
+    ? renderArchiveBody()
+    : state.view === 'list'
+      ? renderListBody()
+      : renderBoardBody();
+
   root.innerHTML = `
     ${state.error ? `<div class="tb-feedback" role="status"><span>无法读取任务看板：${esc(state.error)}</span><button type="button" class="tb-subtle-btn" data-action="retry">重试</button></div>` : ''}
-    ${state.actionError ? `<div class="tb-feedback" role="alert"><span>${esc(state.actionError)}</span><button type="button" class="tb-icon-btn" data-action="clear-error">✕</button></div>` : ''}
-    ${state.view === 'board' ? renderBoardBody() : renderArchiveBody()}
+    ${state.actionError ? `<div class="tb-feedback" role="alert"><span>${esc(state.actionError)}</span><button type="button" class="tb-icon-btn" data-action="clear-error" aria-label="关闭提示">${ICON_CLOSE}</button></div>` : ''}
+    ${bodyHtml}
   `;
 
   if (selection) {
@@ -882,11 +1244,15 @@ function refreshFilters() {
 function clearFilters() {
   state.typeFilter = '';
   state.projectFilter = '';
-  if (state.view === 'board') {
+  state.priorityFilter = '';
+  state.statusFocus = '';
+  if (state.view !== 'archive') {
     state.boardDay = '';
+    state.boardSearch = '';
   } else {
     state.archiveFrom = '';
     state.archiveTo = '';
+    state.archiveSearch = '';
   }
   refreshFilters();
 }
@@ -904,13 +1270,23 @@ function bindToolbar(root) {
     btn.addEventListener('click', () => {
       const next = btn.getAttribute('data-view');
       if (next === state.view) return;
+      const switchingArchive = (next === 'archive') !== (state.view === 'archive');
       state.view = next;
       setFiltersOpen(false);
-      state.offset = 0;
       closeMenu();
-      syncQuery();
+      if (switchingArchive) {
+        state.offset = 0;
+        syncQuery();
+      }
       render();
     });
+  });
+
+  root.querySelector('#tb-board-search')?.addEventListener('input', (e) => {
+    state.boardSearch = e.target.value;
+    state.offset = 0;
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(syncQuery, 160);
   });
 
   root.querySelector('#tb-ai-summary-btn')?.addEventListener('click', (e) => {
@@ -933,6 +1309,27 @@ function bindToolbar(root) {
   });
 }
 
+function buildCardMenuItems(task) {
+  const items = [
+    { label: '编辑详情与进展', run: () => openEditor(task, task.status) },
+  ];
+  if (state.invocable) {
+    items.push({ divider: true });
+    for (const status of STATUSES) {
+      if (status === task.status) continue;
+      items.push({
+        label: `移至「${STATUS_LABELS[status]}」`,
+        run: () => void moveCard(task.id, status),
+      });
+    }
+    if (task.status === 'done') {
+      items.push({ divider: true });
+      items.push({ label: '归档此任务', run: () => void runLifecycleAction('archiveTask', task) });
+    }
+  }
+  return items;
+}
+
 function bindEvents(root) {
   root.querySelectorAll('[data-action="add-in-column"]').forEach((btn) => {
     btn.addEventListener('click', () => openEditor(null, btn.getAttribute('data-status') || 'todo'));
@@ -941,6 +1338,24 @@ function bindEvents(root) {
   root.querySelector('[data-action="retry"]')?.addEventListener('click', () => post({ type: 'view:retry' }));
   root.querySelector('[data-action="clear-error"]')?.addEventListener('click', () => { state.actionError = ''; render(); });
 
+  root.querySelectorAll('[data-action="focus-status"]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const target = btn.getAttribute('data-status') || '';
+      state.statusFocus = state.statusFocus === target ? '' : target;
+      render();
+    });
+  });
+
+  root.querySelectorAll('[data-remove-filter]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const key = btn.getAttribute('data-remove-filter');
+      if (key && Object.hasOwn(state, key)) {
+        state[key] = '';
+        refreshFilters();
+      }
+    });
+  });
+
   root.querySelector('#tb-archive-search')?.addEventListener('input', (e) => {
     state.archiveSearch = e.target.value;
     state.offset = 0;
@@ -948,7 +1363,9 @@ function bindEvents(root) {
     searchTimer = setTimeout(syncQuery, 180);
   });
 
-  root.querySelector('[data-action="clear-filters"]')?.addEventListener('click', clearFilters);
+  root.querySelectorAll('[data-action="clear-filters"]').forEach((btn) => {
+    btn.addEventListener('click', clearFilters);
+  });
 
   root.querySelector('[data-action="prev-page"]')?.addEventListener('click', () => {
     state.offset = Math.max(0, state.offset - PAGE_SIZE);
@@ -964,8 +1381,18 @@ function bindEvents(root) {
 
   const tasksById = new Map((state.snapshot?.tasks ?? []).map((t) => [t.id, t]));
   root.querySelectorAll('[data-action="edit"]').forEach((btn) => {
-    btn.addEventListener('click', () => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
       const task = tasksById.get(btn.getAttribute('data-id'));
+      if (task) openEditor(task, task.status);
+    });
+  });
+
+  // Make full card / list row clickable to open task detail drawer cleanly.
+  root.querySelectorAll('.tb-card, .tb-list-row').forEach((el) => {
+    el.addEventListener('click', (e) => {
+      if (e.target.closest('button, a, input, select, textarea')) return;
+      const task = tasksById.get(el.getAttribute('data-task-id'));
       if (task) openEditor(task, task.status);
     });
   });
@@ -989,11 +1416,7 @@ function bindEvents(root) {
       e.stopPropagation();
       const task = tasksById.get(btn.getAttribute('data-id'));
       if (!task) return;
-      showMenu(btn, [
-        { label: '归档任务', run: () => void runLifecycleAction('archiveTask', task) },
-        { label: '重新打开（进行中）', run: () => void runLifecycleAction('reopenTask', task) },
-        { label: '编辑任务与进展', run: () => openEditor(task, task.status) },
-      ]);
+      showMenu(btn, buildCardMenuItems(task));
     });
   });
 

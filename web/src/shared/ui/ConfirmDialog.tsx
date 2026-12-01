@@ -160,8 +160,8 @@ function actionConfirmKind(options: ActionConfirmOptions): NonNullable<ActionCon
   if (options.kind) return options.kind;
   const label = `${options.title}${options.confirmLabel || ''}`;
   if (/删除|移除|卸载|清除|清空/.test(label)) return 'delete';
-  if (/丢弃/.test(label)) return 'discard';
-  if (/保存|启用|开启/.test(label) && options.tone !== 'danger') return 'save';
+  if (/放弃|丢弃/.test(label)) return 'discard';
+  if (/保存|创建|添加|更新|应用|修改|启用|开启/.test(label) && options.tone !== 'danger') return 'save';
   if (options.tone === 'danger' || /风险|危险|完全权限|CDP|外接/.test(label)) return 'risk';
   return 'default';
 }

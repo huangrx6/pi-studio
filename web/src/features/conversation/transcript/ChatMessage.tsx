@@ -3,7 +3,9 @@ import { memo, useId, useLayoutEffect, useRef, useState, type ClipboardEvent, ty
 import { ChevronDown } from 'lucide-react';
 import type { ChatAttachment, ChatMessage } from '../../../types/chat-types';
 import { AttachmentFileDetails } from '../composer/AttachmentFileDetails';
+import { AttachmentStrip } from '../composer/AttachmentStrip';
 import { LoadingIndicator } from '../../../shared/ui/LoadingState';
+import { useToast } from '../../../shared/ui/Toast';
 import { preloadFilePreview } from '../../../shared/files/DeferredFilePreview';
 import { isComposingKey } from '../../../shared/lib/keyboard-navigation';
 import { ConversationImageGallery } from './ConversationImageGallery';
@@ -150,10 +152,10 @@ type ChatMessageViewProps = {
 };
 
 function ChatMessageViewComponent({ message, id, onOpenFile, onEdit, editDisabled = false }: ChatMessageViewProps) {
+  const toast = useToast();
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState('');
   const [savingEdit, setSavingEdit] = useState(false);
-  const [editError, setEditError] = useState('');
   const editRef = useRef<HTMLTextAreaElement>(null);
   const roleEditRef = useRef<ComposerEditorHandle>(null);
   // 兜底：同一组件被误用于其他角色时不渲染，避免出现空气泡。
@@ -183,7 +185,6 @@ function ChatMessageViewComponent({ message, id, onOpenFile, onEdit, editDisable
   function beginEdit() {
     if (!canEdit || editDisabled) return;
     setDraft(copyText.trim());
-    setEditError('');
     setEditing(true);
     requestAnimationFrame(() => {
       const editor = roleEditRef.current;
@@ -203,7 +204,6 @@ function ChatMessageViewComponent({ message, id, onOpenFile, onEdit, editDisable
   function cancelEdit() {
     if (savingEdit) return;
     setEditing(false);
-    setEditError('');
   }
 
   async function saveEdit() {
@@ -216,12 +216,11 @@ function ChatMessageViewComponent({ message, id, onOpenFile, onEdit, editDisable
       return;
     }
     setSavingEdit(true);
-    setEditError('');
     try {
       await onEdit(message.sourceIndex as number, next);
       setEditing(false);
     } catch (error) {
-      setEditError(error instanceof Error ? error.message : String(error));
+      toast.error(error);
     } finally {
       setSavingEdit(false);
     }
@@ -241,11 +240,11 @@ function ChatMessageViewComponent({ message, id, onOpenFile, onEdit, editDisable
   return <div id={id} className={`message user ${editing ? 'is-editing' : ''}`}
     onCopy={!editing && segments.length === 1 && segments[0].kind === 'text' ? copyPlainUserSelection : undefined}>
     <div className="user-message">
-      {attachmentCount > 0 && <div className="user-attachments attachment-strip" role="group" aria-label="消息附件"
+      {attachmentCount > 0 && <AttachmentStrip className="user-attachments" role="group" aria-label="消息附件"
         tabIndex={attachmentCount > 1 ? 0 : undefined}>
         <ConversationImageGallery images={images} inAttachmentStrip />
         {message.attachments?.map((attachment) => <SentFileCard key={attachment.path} attachment={attachment} onOpenFile={onOpenFile} />)}
-      </div>}
+      </AttachmentStrip>}
       {editing
         ? <div className="message-edit">
           <div className="message-edit-body">
@@ -262,7 +261,6 @@ function ChatMessageViewComponent({ message, id, onOpenFile, onEdit, editDisable
               }}
               onKeyDown={onEditKey}
             />}
-            {editError && <div className="message-edit-error" role="alert">{editError}</div>}
           </div>
           <div className="message-edit-actions">
             <button type="button" className="message-edit-cancel" disabled={savingEdit} onClick={cancelEdit}>取消</button>

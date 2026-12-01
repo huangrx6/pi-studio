@@ -1,0 +1,22 @@
+[Unit]
+Description=Pi Studio Remote Control Relay (pi-relay)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=pi-relay
+Group=pi-relay
+WorkingDirectory=/var/lib/pi-relay
+ExecStart=/usr/local/bin/pi-relay -listen 127.0.0.1:8787 -db /var/lib/pi-relay/pi-relay.sqlite
+Restart=always
+RestartSec=2
+LimitNOFILE=65536
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/var/lib/pi-relay
+
+[Install]
+WantedBy=multi-user.target

@@ -25,6 +25,8 @@ export function PlanTemplatesDialog({
       loading={false}
       error={null}
       className="plan-template-dialog"
+      confirmDiscard={false}
+      confirmSave={false}
       footerHint="下一步可选择关联项目或独立运行，调整指令、权限和执行时间。"
       onClose={onClose}
       onSubmit={(dismiss) => void dismiss(() => {

@@ -12,7 +12,7 @@ const path = require('node:path');
 const { randomUUID } = require('node:crypto');
 const { BrowserWindow, dialog } = require('electron');
 const { makeAttachmentMarker } = require('../../core/attachment-markers.cjs');
-const { readFilePath } = require('../workspace/workspace.cjs');
+const { readFilePreviewAt } = require('../workspace/file-preview.cjs');
 const { attachmentsDirectory, studioDataDirectory } = require('../../core/studio-paths.cjs');
 
 /** 常见扩展名 → MIME。 */
@@ -164,7 +164,7 @@ function attachmentSize(requested) {
 
 function readAttachmentFile({ path: requested } = {}) {
   const target = resolveAttachmentFile(requested);
-  return readFilePath(target, target);
+  return readFilePreviewAt(target, target);
 }
 
 function safeSessionDirectoryName(sessionId) {

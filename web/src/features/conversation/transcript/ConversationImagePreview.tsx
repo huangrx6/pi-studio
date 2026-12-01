@@ -32,6 +32,7 @@ import {
   imageContextMenuPoint,
   type ImageContextMenuState,
 } from '../../../shared/ui/ImageContextMenu';
+import { getActivePreferences, RADIUS_PRESETS } from '../../../shared/lib/preferences';
 import type { ConversationImage } from './ConversationImageGallery';
 
 function imageExtension(src: string): string {
@@ -93,7 +94,7 @@ export function ConversationImagePreview({ images, index, onClose, onIndexChange
         width: 76,
         height: 52,
         border: 1,
-        borderRadius: 8,
+        borderRadius: (RADIUS_PRESETS[getActivePreferences().radiusStyle] || RADIUS_PRESETS.standard).control,
         padding: 2,
         gap: 8,
         showToggle: true,

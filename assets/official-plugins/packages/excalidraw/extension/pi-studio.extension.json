@@ -6,7 +6,7 @@
   "author": "Pi Studio",
   "publisher": "Pi Studio",
   "license": "MIT",
-  "engines": { "piStudio": ">=0.0.14" },
+  "engines": { "piStudio": ">=0.0.13" },
   "description": "完全独立的实时画布插件，在当前会话工具面板中编辑、绘制和导出图形。",
   "permissions": ["agent.tools", "ui.panels", "ui.data", "ui.commands"],
   "runtime": { "durableEntry": "extension.mjs" },

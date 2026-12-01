@@ -133,3 +133,28 @@ test('file operations route workspace, attachment, turn-diff, and external paths
     },
   ]);
 });
+
+test('installed skill directories inside Studio skill roots are allowed for read-only inspection', () => {
+  const os = require('node:os');
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'pi-studio-skill-access-'));
+  const prevUserData = process.env.PI_STUDIO_USER_DATA;
+  process.env.PI_STUDIO_USER_DATA = tmpRoot;
+  try {
+    const validSkillDir = path.join(tmpRoot, 'skills', 'arch-backend-craft');
+    const nonSkillDir = path.join(tmpRoot, 'skills', 'empty-folder');
+    const dataDir = path.join(tmpRoot, 'data', 'secrets');
+    fs.mkdirSync(validSkillDir, { recursive: true });
+    fs.mkdirSync(nonSkillDir, { recursive: true });
+    fs.mkdirSync(dataDir, { recursive: true });
+    fs.writeFileSync(path.join(validSkillDir, 'SKILL.md'), '---\nname: arch-backend-craft\n---\n');
+
+    const { resolveFileRequest } = loadResolver();
+    assert.equal(resolveFileRequest({ cwd: validSkillDir, path: 'SKILL.md' }), '/resolved/workspace');
+    assert.throws(() => resolveFileRequest({ cwd: nonSkillDir, path: 'README.md' }), /请选择已打开的工作区/);
+    assert.throws(() => resolveFileRequest({ cwd: dataDir, path: 'db.sqlite' }), /请选择已打开的工作区/);
+  } finally {
+    if (prevUserData === undefined) delete process.env.PI_STUDIO_USER_DATA;
+    else process.env.PI_STUDIO_USER_DATA = prevUserData;
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
+});

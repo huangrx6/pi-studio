@@ -1,0 +1,635 @@
+/* ============================================================================
+ * Global IconBadge, IconBadgePicker & MediaUploadHint
+ * Strict Pi Studio design tokens (zero raw hex/rgb literals, zero literal font/radius px).
+ * ========================================================================== */
+
+/* ---- Unified Media Upload Specification Hint ---- */
+.media-upload-hint {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-control);
+  background: var(--tint-neutral);
+  font-size: var(--text-caption);
+  line-height: var(--leading-normal);
+}
+
+.media-upload-hint.is-compact {
+  padding: var(--space-2) var(--space-3);
+}
+
+.media-upload-hint-icon {
+  flex: none;
+  margin-top: 2px;
+  color: var(--accent);
+}
+
+.media-upload-hint-body {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 3px;
+}
+
+.media-upload-hint-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.media-upload-hint-head strong {
+  color: var(--text);
+  font-weight: var(--weight-semibold);
+}
+
+.media-upload-hint-head span {
+  font-family: var(--mono);
+  color: var(--muted);
+}
+
+.media-upload-hint-line {
+  margin: 0;
+  color: var(--text-2);
+}
+
+.media-upload-hint-tip {
+  margin: 0;
+  color: var(--muted);
+}
+
+/* ---- Global Reusable <IconBadge /> ---- */
+.pi-icon-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--tint-neutral);
+  color: var(--text-2);
+  overflow: hidden;
+  box-shadow: var(--shadow-float);
+}
+
+.pi-icon-badge.is-size-sm {
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-button);
+}
+
+.pi-icon-badge.is-size-md {
+  width: 38px;
+  height: 38px;
+  border-radius: var(--radius-card);
+}
+
+.pi-icon-badge.is-size-lg {
+  width: 46px;
+  height: 46px;
+  border-radius: var(--radius-card);
+}
+
+.pi-icon-badge.is-image.is-preset {
+  padding: 0;
+}
+
+.pi-icon-badge.is-image.is-preset img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.pi-icon-badge.is-image.is-custom {
+  padding: 4px;
+  background: var(--surface-raised);
+}
+
+.pi-icon-badge.is-image.is-custom img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  border-radius: var(--radius-inner);
+  display: block;
+}
+
+/* 8 Calibrated Light/Dark Semantic Badge Tones */
+.pi-icon-badge.is-color-accent {
+  color: var(--accent);
+  background: var(--accent-tint);
+  border-color: var(--accent-soft);
+}
+.pi-icon-badge.is-color-ocean {
+  color: var(--badge-ocean);
+  background: var(--badge-ocean-soft);
+  border-color: var(--badge-ocean-soft);
+}
+.pi-icon-badge.is-color-teal {
+  color: var(--badge-teal);
+  background: var(--badge-teal-soft);
+  border-color: var(--badge-teal-soft);
+}
+.pi-icon-badge.is-color-emerald {
+  color: var(--badge-emerald);
+  background: var(--badge-emerald-soft);
+  border-color: var(--badge-emerald-soft);
+}
+.pi-icon-badge.is-color-amber {
+  color: var(--badge-amber);
+  background: var(--badge-amber-soft);
+  border-color: var(--badge-amber-soft);
+}
+.pi-icon-badge.is-color-rose {
+  color: var(--badge-rose);
+  background: var(--badge-rose-soft);
+  border-color: var(--badge-rose-soft);
+}
+.pi-icon-badge.is-color-violet {
+  color: var(--badge-violet);
+  background: var(--badge-violet-soft);
+  border-color: var(--badge-violet-soft);
+}
+.pi-icon-badge.is-color-slate {
+  color: var(--badge-slate);
+  background: var(--badge-slate-soft);
+  border-color: var(--badge-slate-soft);
+}
+
+/* ---- Global Reusable <IconBadgePicker /> ---- */
+.ibp-root {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface-raised);
+}
+
+.ibp-preview-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  padding-bottom: var(--space-3);
+  border-bottom: 1px solid var(--divider);
+}
+
+.ibp-preview-left {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.ibp-preview-copy {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.ibp-preview-copy strong {
+  font-size: var(--text-label);
+  font-weight: var(--weight-semibold);
+  color: var(--text);
+}
+
+.ibp-preview-copy span {
+  font-size: var(--text-caption);
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ibp-preview-right {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.ibp-tabs {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-button);
+  background: var(--tint-neutral);
+}
+
+.ibp-tabs button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 10px;
+  border-radius: var(--radius-inner);
+  color: var(--muted);
+  font-size: var(--text-caption);
+  font-weight: var(--weight-medium);
+  transition: background-color var(--transition-fast), color var(--transition-fast);
+}
+
+.ibp-tabs button:hover {
+  color: var(--text);
+}
+
+.ibp-tabs button[aria-selected="true"] {
+  background: var(--surface-raised);
+  color: var(--text);
+  box-shadow: var(--shadow-float);
+}
+
+.ibp-reset-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-button);
+  background: var(--tint-neutral);
+  color: var(--muted);
+  transition: background-color var(--transition-fast), color var(--transition-fast);
+}
+
+.ibp-reset-btn:hover {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.ibp-panel {
+  display: grid;
+  gap: var(--space-3);
+}
+
+/* Color Swatches Row */
+.ibp-color-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.ibp-row-label {
+  font-size: var(--text-caption);
+  color: var(--muted);
+  font-weight: var(--weight-medium);
+}
+
+.ibp-swatches {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.ibp-swatch {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  color: var(--on-button);
+  transition: transform 150ms ease, border-color var(--transition-fast);
+}
+
+.ibp-swatch:hover {
+  transform: scale(1.1);
+}
+
+.ibp-swatch.is-selected {
+  border-color: var(--text);
+}
+
+.ibp-swatch.is-color-accent { background: var(--accent); }
+.ibp-swatch.is-color-ocean { background: var(--badge-ocean); }
+.ibp-swatch.is-color-teal { background: var(--badge-teal); }
+.ibp-swatch.is-color-emerald { background: var(--badge-emerald); }
+.ibp-swatch.is-color-amber { background: var(--badge-amber); }
+.ibp-swatch.is-color-rose { background: var(--badge-rose); }
+.ibp-swatch.is-color-violet { background: var(--badge-violet); }
+.ibp-swatch.is-color-slate { background: var(--badge-slate); }
+
+/* Search Input */
+.ibp-search-bar {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.ibp-search-bar > svg {
+  position: absolute;
+  inset-inline-start: 10px;
+  color: var(--muted);
+  pointer-events: none;
+}
+
+.ibp-search-bar input {
+  width: 100%;
+  height: 32px;
+  padding: 0 28px 0 30px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-field);
+  background: var(--tint-neutral);
+  color: var(--text);
+  font-size: var(--text-caption);
+}
+
+.ibp-search-clear {
+  position: absolute;
+  inset-inline-end: 4px;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--radius-inner);
+  color: var(--muted);
+}
+
+.ibp-search-clear:hover {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.ibp-category-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+}
+
+.ibp-cat-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 9px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-button);
+  background: var(--tint-neutral);
+  color: var(--text-2);
+  font-size: var(--text-caption);
+  font-weight: var(--weight-medium);
+  transition: background-color var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast);
+}
+
+.ibp-cat-pill:hover {
+  border-color: var(--border-hover);
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.ibp-cat-pill.is-active {
+  border-color: var(--accent);
+  background: var(--accent-tint);
+  color: var(--accent);
+}
+
+.ibp-cat-count {
+  opacity: 0.72;
+  font-variant-numeric: tabular-nums;
+}
+
+.ibp-lucide-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(36px, 1fr));
+  gap: 6px;
+  max-height: 212px;
+  overflow-y: auto;
+  padding: 2px;
+}
+
+.ibp-load-more {
+  grid-column: 1 / -1;
+  height: 32px;
+  margin-top: 2px;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-button);
+  background: var(--tint-neutral);
+  color: var(--text-2);
+  font-size: var(--text-caption);
+  font-weight: var(--weight-medium);
+  transition: background-color var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast);
+}
+
+.ibp-load-more:hover {
+  border-color: var(--accent);
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.ibp-lucide-cell {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 36px;
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-button);
+  background: var(--tint-neutral);
+  color: var(--text-2);
+  transition: background-color var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast);
+}
+
+.ibp-lucide-cell:hover {
+  background: var(--surface-hover);
+  border-color: var(--border-hover);
+  color: var(--text);
+}
+
+.ibp-lucide-cell.is-selected.is-color-accent {
+  border-color: var(--accent);
+  background: var(--accent-tint);
+  color: var(--accent);
+}
+.ibp-lucide-cell.is-selected.is-color-ocean {
+  border-color: var(--badge-ocean);
+  background: var(--badge-ocean-soft);
+  color: var(--badge-ocean);
+}
+.ibp-lucide-cell.is-selected.is-color-teal {
+  border-color: var(--badge-teal);
+  background: var(--badge-teal-soft);
+  color: var(--badge-teal);
+}
+.ibp-lucide-cell.is-selected.is-color-emerald {
+  border-color: var(--badge-emerald);
+  background: var(--badge-emerald-soft);
+  color: var(--badge-emerald);
+}
+.ibp-lucide-cell.is-selected.is-color-amber {
+  border-color: var(--badge-amber);
+  background: var(--badge-amber-soft);
+  color: var(--badge-amber);
+}
+.ibp-lucide-cell.is-selected.is-color-rose {
+  border-color: var(--badge-rose);
+  background: var(--badge-rose-soft);
+  color: var(--badge-rose);
+}
+.ibp-lucide-cell.is-selected.is-color-violet {
+  border-color: var(--badge-violet);
+  background: var(--badge-violet-soft);
+  color: var(--badge-violet);
+}
+.ibp-lucide-cell.is-selected.is-color-slate {
+  border-color: var(--badge-slate);
+  background: var(--badge-slate-soft);
+  color: var(--badge-slate);
+}
+
+.ibp-empty-search {
+  margin: 0;
+  padding: var(--space-4);
+  text-align: center;
+  font-size: var(--text-caption);
+  color: var(--muted);
+}
+
+/* Built-in 3D Theme Presets Grid */
+.ibp-preset-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+.ibp-preset-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  padding: 5px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--tint-neutral);
+  transition: border-color var(--transition-fast), background-color var(--transition-fast);
+}
+
+.ibp-preset-tile:hover {
+  border-color: var(--border-hover);
+  background: var(--surface-hover);
+}
+
+.ibp-preset-tile.is-selected {
+  border-color: var(--accent);
+  background: var(--accent-tint);
+}
+
+.ibp-preset-thumb {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  border-radius: var(--radius-control);
+  overflow: hidden;
+  display: block;
+}
+
+.ibp-preset-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.ibp-preset-check {
+  position: absolute;
+  right: 4px;
+  top: 4px;
+  width: 18px;
+  height: 18px;
+  border-radius: var(--radius-round);
+  background: var(--accent);
+  color: var(--on-button);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ibp-preset-label {
+  font-size: var(--text-caption);
+  color: var(--text-2);
+  white-space: nowrap;
+}
+
+/* Custom Upload Tab */
+.ibp-upload-area {
+  display: grid;
+}
+
+.ibp-upload-btn {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  padding: var(--space-3);
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-card);
+  background: var(--tint-neutral);
+  text-align: start;
+  transition: border-color var(--transition-fast), background-color var(--transition-fast);
+}
+
+.ibp-upload-btn:hover:not(:disabled) {
+  border-color: var(--accent);
+  background: var(--surface-hover);
+}
+
+.ibp-upload-placeholder,
+.ibp-upload-preview {
+  width: 48px;
+  height: 48px;
+  flex: none;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--border);
+  background: var(--surface-raised);
+}
+
+.ibp-upload-placeholder {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--muted);
+}
+
+.ibp-upload-preview {
+  object-fit: contain;
+  padding: 4px;
+}
+
+.ibp-upload-copy {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.ibp-upload-copy strong {
+  font-size: var(--text-description);
+  font-weight: var(--weight-semibold);
+  color: var(--text);
+}
+
+.ibp-upload-copy small {
+  font-size: var(--text-caption);
+  color: var(--muted);
+}
+
+.ibp-visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+@container settings-form (max-width: 520px) {
+  .ibp-preset-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}

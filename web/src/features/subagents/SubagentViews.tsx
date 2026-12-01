@@ -22,6 +22,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { LoadingIndicator, LoadingState } from '../../shared/ui/LoadingState';
+import { SettingsEmptyState } from '../../shared/settings/SettingsEmptyState';
 import type { ModelSelection } from '../../types/model-types';
 import type { StepCollapse, StepDisplay } from '../../shared/lib/preferences';
 import type { SubagentBudgetSnapshot, SubagentChild, SubagentTranscript } from '../../types/subagent-types';
@@ -30,6 +31,7 @@ import { AssistantTurnView } from '../conversation/transcript/AssistantTurn';
 import { groupTranscript } from '../conversation/transcript/turn-content';
 import { Select } from '../../shared/ui/Select';
 import { SessionViewHeader } from '../../shell/session/SessionViewHeader';
+import { SearchEmptyArt, SubagentDispatchArt, TranscriptEmptyArt } from '../../shell/session/SessionEmptyArt';
 import { errorText } from '../../shared/lib/error-text';
 import { duration, hasEnded, isActive, liveDuration, needsAttention, STATUS_LABEL, statusIcon, tokenCount } from './subagent-display';
 import { SubagentFlow } from './SubagentFlow';
@@ -360,12 +362,21 @@ export function SubagentOverview({
           ))}
         </section>
       : !children.length && refreshing ? <LoadingState variant="section">正在读取任务列表…</LoadingState>
-      : !children.length && error ? null : <div className={`agent-overview-empty${children.length ? ' is-filtered' : ' is-initial'}`} role="status">
-        <span className="agent-overview-empty-icon" aria-hidden="true"><GitFork /></span>
-        <strong>{children.length ? '没有匹配结果' : '这次对话还没有子智能体'}</strong>
-        {children.length ? <button type="button" className="text-button" onClick={() => { setQuery(''); setFilter('all'); }}>清除筛选</button>
-          : <p>在对话中请主智能体分派任务，随后可以在这里查看进度和回复提问。</p>}
-      </div>}
+      : !children.length && error ? null : children.length ? <SettingsEmptyState
+        variant="stage"
+        heading="h3"
+        role="status"
+        visual={<SearchEmptyArt />}
+        title="暂无匹配的子智能体"
+        description="可调整上方搜索词或状态筛选。"
+      /> : <SettingsEmptyState
+        variant="stage"
+        heading="h3"
+        role="status"
+        title="暂无子智能体"
+        description="主智能体分派任务后，可在此查看进度与日志。"
+        visual={<SubagentDispatchArt />}
+      />}
   </div>;
 }
 
@@ -495,10 +506,14 @@ export function SubagentTranscriptView({
               onOpenFile={onOpenFile}
             />)}
         </div>}
-        {!loading && !error && transcript && turns.length === 0 && <div className="agent-overview-empty">
-          <MessageSquare />
-          <strong>这份会话还没有消息</strong>
-        </div>}
+        {!loading && !error && transcript && turns.length === 0 && <SettingsEmptyState
+          variant="stage"
+          heading="h3"
+          role="status"
+          visual={<TranscriptEmptyArt />}
+          title="这份会话还没有消息"
+          description="子智能体开始执行并产出推理或工具调用后，详细轨迹会实时显示在这里。"
+        />}
       </div>
     </div>
   </div>;

@@ -3,6 +3,7 @@ import { ChevronDown, ChevronUp, GripVertical, Maximize2, Minimize2, X } from 'l
 import {
   dragInspectionBounds, inspectionResizeEdges, minimumInspectionSize, type CardBounds, type CardPosition, type Inspection, type InspectionHandle,
 } from './session-inspection';
+import { restoreDismissedFocus } from '../../shared/lib/keyboard-navigation';
 import '../styles/session-inspection.css';
 
 type Drag = { id: number; x: number; y: number; handle: InspectionHandle; start: CardBounds; target: HTMLElement };
@@ -96,7 +97,7 @@ export function SessionInspectionCard({ view, title, summary, detail, toggleRef,
   }
   function collapse() {
     onChange({ mode: 'compact' });
-    toggleRef.current?.focus({ preventScroll: true });
+    restoreDismissedFocus(toggleRef.current);
   }
   return <div ref={stage} className="inspection-stage">
     <aside ref={card} className="inspection-card" data-mode={view.mode} aria-label="会话详情"

@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, type KeyboardEvent } from 'react';
-import { isComposingKey } from '../lib/keyboard-navigation';
+import { isComposingKey, restoreDismissedFocus } from '../lib/keyboard-navigation';
 import '../styles/modal-motion.css';
 
 export type ModalDismiss = (finish: () => void) => Promise<void>;
@@ -28,7 +28,7 @@ export function useModalDialog() {
       const active = document.activeElement;
       const restore = active === document.body || active === dialog || dialog.contains(active);
       dialog.close();
-      if (restore && previous?.isConnected) previous.focus({ preventScroll: true });
+      if (restore && previous?.isConnected) restoreDismissedFocus(previous);
     };
   }, []);
 

@@ -208,6 +208,16 @@ test('request_events persists, correlates 1:1 with request traces, filters, pagi
     assert.ok(summary.billedCostUsd > 0);
     assert.ok(summary.referenceCostUsd >= summary.billedCostUsd);
 
+    // Offset pagination works cleanly alongside cursor pagination
+    const offsetPage2 = queryRequestEventsPage({ limit: 1, offset: 1 }, { database: db });
+    assert.equal(offsetPage2.totalCount, 3);
+    assert.equal(offsetPage2.items.length, 1);
+    assert.equal(offsetPage2.items[0].requestId, 'span-2');
+    const offsetPage3 = queryRequestEventsPage({ limit: 1, offset: 2 }, { database: db });
+    assert.equal(offsetPage3.items.length, 1);
+    assert.equal(offsetPage3.items[0].requestId, 'span-1');
+    assert.equal(offsetPage3.nextCursor, null);
+
     // Export CSV
     const csv = serializeRequestEventsExport(page1.items, 'csv');
     assert.ok(csv.includes('started_at,day,provider'));

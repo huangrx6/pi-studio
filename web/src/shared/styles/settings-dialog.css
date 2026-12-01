@@ -2,7 +2,7 @@
 .settings-dialog[data-size="wide"] { width: 800px; }
 .settings-dialog .dialog-body {
   container: settings-form / inline-size;
-  padding: var(--space-1) var(--settings-group-gap) var(--settings-group-gap);
+  padding: var(--space-4) var(--settings-group-gap) var(--settings-group-gap);
   overscroll-behavior: contain;
   scroll-padding-block: var(--space-3);
 }

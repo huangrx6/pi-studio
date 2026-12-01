@@ -2,6 +2,9 @@
   const root = document.documentElement;
   const themeToggle = document.getElementById("themeToggle");
   const themeKey = "pi-studio-theme";
+  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
+  const precisePointer = window.matchMedia("(hover: hover) and (pointer: fine)");
+
   function applyTheme(theme) {
     root.dataset.theme = theme;
     const dark = theme === "dark";
@@ -20,10 +23,54 @@
     try {
       localStorage.setItem(themeKey, root.dataset.theme);
     } catch {
-      // The current page can still switch themes when storage is unavailable.
+      // Storage may be unavailable in restricted contexts.
     }
   });
 
+  /* =========================================================
+     1. PREPARE SCROLL-SCRUBBED CHARACTER SPLIT (Two26 Manifesto!)
+     ========================================================= */
+  const splitTarget = document.querySelector("[data-split-scrub]");
+  let splitChars = [];
+  if (splitTarget) {
+    const raw = splitTarget.textContent || "";
+    const frag = document.createDocumentFragment();
+    for (const ch of [...raw]) {
+      const span = document.createElement("span");
+      span.className = "char";
+      span.textContent = ch;
+      frag.appendChild(span);
+      splitChars.push(span);
+    }
+    splitTarget.textContent = "";
+    splitTarget.appendChild(frag);
+  }
+  const manifestoSection = document.getElementById("manifesto");
+  const manifestoPills = [...document.querySelectorAll("[data-pill-at]")];
+
+  /* =========================================================
+     2. PREPARE CONTINUOUS WINDING DRAW-SVG PATH (Two26 Services!)
+     ========================================================= */
+  const drawWrap = document.querySelector("[data-draw-path-wrap]");
+  const drawPath = document.querySelector("[data-draw-svg]");
+  const pathNodes = [...document.querySelectorAll("[data-node-at]")];
+  let drawLength = 0;
+  if (drawPath && typeof drawPath.getTotalLength === "function") {
+    drawLength = drawPath.getTotalLength();
+    drawPath.style.strokeDasharray = String(drawLength);
+    drawPath.style.strokeDashoffset = String(drawLength);
+  }
+
+  /* =========================================================
+     3. HORIZONTAL SHOWCASE RAIL REFERENCES
+     ========================================================= */
+  const railSection = document.getElementById("showcase");
+  const railTrack = document.querySelector("[data-horizontal-rail]");
+  const railViewport = document.querySelector(".rail-viewport");
+
+  /* =========================================================
+     4. LIGHTBOX IMAGE PREVIEW DIALOG
+     ========================================================= */
   const preview = document.getElementById("preview");
   const previewImage = preview.querySelector("img");
   const previewLabel = document.getElementById("preview-label");
@@ -35,7 +82,7 @@
       if (!link || event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.shiftKey || event.altKey || event.metaKey) return;
       event.preventDefault();
       returnFocus = link;
-      const sourceImage = link.querySelector("img") || link.closest("figure")?.querySelector("img");
+      const sourceImage = link.querySelector("img") || link.closest("figure")?.querySelector("img") || link.closest(".rail-card")?.querySelector("img");
       previewLabel.textContent = sourceImage?.alt || "界面截图";
       previewImage.src = link.href;
       originalImage.href = link.href;
@@ -54,7 +101,10 @@
     });
   }
 
-  for (const atlas of document.querySelectorAll(".atlas[data-gallery]")) {
+  /* =========================================================
+     5. FANNED CARD DECK GALLERY (#atlas)
+     ========================================================= */
+  for (const atlas of document.querySelectorAll("[data-gallery]")) {
     const tabs = atlas.querySelector(".atlas-tabs");
     const buttons = [...tabs.querySelectorAll("button[data-pane]")];
     const panes = buttons.map((button) => document.getElementById(button.dataset.pane));
@@ -100,6 +150,9 @@
     tabs.hidden = false;
   }
 
+  /* =========================================================
+     6. LIGHT / DARK COMPARISON SLIDER
+     ========================================================= */
   for (const comparison of document.querySelectorAll(".appearance-compare[data-compare]")) {
     const slider = comparison.querySelector('input[type="range"]');
     if (!slider) continue;
@@ -114,7 +167,9 @@
     slider.hidden = false;
   }
 
-  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
+  /* =========================================================
+     7. SCROLL REVEAL
+     ========================================================= */
   if (typeof IntersectionObserver === "function" && typeof reduced.addEventListener === "function") {
     const targets = [...document.querySelectorAll("[data-reveal]")];
     const observer = new IntersectionObserver((entries) => {
@@ -136,15 +191,28 @@
     setReveals();
   }
 
+  /* =========================================================
+     8. UNIFIED CROSS-SCREEN SCROLL CHOREOGRAPHY ENGINE
+        - Hero 3D perspective + SVG arc rotation + sticker parallax
+        - Curved marquee horizontal scrub
+        - Pinned Manifesto SplitText character-by-character scrub
+        - Pinned Horizontal Showcase Rail scrub
+        - Continuous Winding DrawSVG path scrub + node reveals
+        - Sticky Workflow Tour stage
+     ========================================================= */
   const motion = window.matchMedia("(min-width: 900px) and (min-height: 580px) and (prefers-reduced-motion: no-preference)");
-  const precisePointer = window.matchMedia("(hover: hover) and (pointer: fine)");
   const hero = document.querySelector(".hero");
   const heroScreen = hero.querySelector(".hero-screen");
+  const arcLeft = hero.querySelector(".arc-left");
+  const arcRight = hero.querySelector(".arc-right");
+  const stickers = [...document.querySelectorAll(".sticker[data-parallax]")];
+  const bridgeTrack = document.querySelector("[data-parallax-x]");
   const tour = document.querySelector(".tour-stage");
   const stack = tour.querySelector(".stage-stack");
   const indexLinks = [...tour.querySelectorAll(".scene-index a")];
   const scenes = [...document.querySelectorAll(".scene")];
   const meter = document.querySelector(".reading-meter i");
+
   let pageLength;
   let readingProgress = "";
   let shots = [];
@@ -156,7 +224,7 @@
   let aim = "";
   let frame = 0;
 
-  const clamp = (number) => Math.min(1, Math.max(0, number));
+  const clamp = (n) => Math.min(1, Math.max(0, n));
 
   function selectScene(index) {
     if (activeScene === index) return;
@@ -169,10 +237,15 @@
     });
   }
 
-  // Cache document-space positions. Scrolling only needs the current offset.
   function measure(scroll) {
     const heroRect = hero.getBoundingClientRect();
     const screenRect = heroScreen.parentElement.getBoundingClientRect();
+    const manRect = manifestoSection?.getBoundingClientRect();
+    const railRect = railSection?.getBoundingClientRect();
+    const pathRect = drawWrap?.getBoundingClientRect();
+    const maxRailShift = railTrack && railViewport
+      ? Math.max(0, railTrack.scrollWidth - railViewport.clientWidth + 72)
+      : 0;
     const rows = scenes.map((scene) => {
       const rect = scene.getBoundingClientRect();
       return { top: rect.top + scroll, height: rect.height };
@@ -184,39 +257,73 @@
       screenLeft: screenRect.left,
       screenWidth: screenRect.width,
       screenHeight: screenRect.height,
-      threshold: window.innerHeight * .55,
+      manTop: manRect ? manRect.top + scroll : 0,
+      manHeight: manRect ? manRect.height : 1,
+      railTop: railRect ? railRect.top + scroll : 0,
+      railHeight: railRect ? railRect.height : 1,
+      maxRailShift,
+      pathTop: pathRect ? pathRect.top + scroll : 0,
+      pathHeight: pathRect ? pathRect.height : 1,
+      threshold: window.innerHeight * 0.55,
       rows,
     };
+  }
+
+  function paintStaticFallback() {
+    for (const ch of splitChars) {
+      ch.classList.remove("is-hot");
+      ch.classList.add("is-lit");
+    }
+    for (const pill of manifestoPills) pill.classList.add("is-popped");
+    if (drawPath) drawPath.style.strokeDashoffset = "0";
+    for (const node of pathNodes) node.classList.add("is-reached");
+    if (railTrack) railTrack.style.removeProperty("transform");
+    if (bridgeTrack) bridgeTrack.style.removeProperty("transform");
+    if (arcLeft) arcLeft.style.removeProperty("transform");
+    if (arcRight) arcRight.style.removeProperty("transform");
+    for (const s of stickers) s.style.removeProperty("transform");
   }
 
   function draw() {
     frame = 0;
     const scroll = window.scrollY;
-    if (motion.matches) geometry ??= measure(scroll);
-    if (meter) {
-      pageLength ??= Math.max(1, root.scrollHeight - window.innerHeight);
-      const value = clamp(scroll / pageLength).toFixed(4);
-      if (value !== readingProgress) {
-        readingProgress = value;
-        meter.style.transform = "scaleX(" + value + ")";
-      }
+    pageLength ??= Math.max(1, root.scrollHeight - window.innerHeight);
+    const ratio = clamp(scroll / pageLength);
+
+    const meterVal = ratio.toFixed(4);
+    if (meter && meterVal !== readingProgress) {
+      readingProgress = meterVal;
+      meter.style.transform = "scaleX(" + meterVal + ")";
     }
+
     if (!motion.matches) return;
-    const progress = clamp((scroll - geometry.heroTop) / geometry.heroHeight);
-    const rounded = progress.toFixed(4);
-    if (rounded !== heroProgress) {
-      heroProgress = rounded;
-      hero.style.setProperty("--hero-progress", rounded);
-      hero.style.setProperty("--shot-y", (-36 * progress).toFixed(2) + "px");
-      hero.style.setProperty("--shot-angle", (-7 * (1 - progress)).toFixed(2) + "deg");
-      hero.style.setProperty("--shot-pitch", (6 * (1 - progress)).toFixed(2) + "deg");
+    geometry ??= measure(scroll);
+    const vh = window.innerHeight;
+
+    // A. Hero 3D Perspective + Sweeping Arcs + Floating Stickers + Curved Marquee Scrub
+    const hProg = clamp((scroll - geometry.heroTop) / Math.max(1, geometry.heroHeight));
+    const hRound = hProg.toFixed(4);
+    if (hRound !== heroProgress) {
+      heroProgress = hRound;
+      hero.style.setProperty("--shot-y", (-28 * hProg).toFixed(2) + "px");
+      hero.style.setProperty("--shot-pitch", (4.5 * hProg).toFixed(2) + "deg");
+      if (arcLeft) arcLeft.style.transform = `translate3d(${(-40 * hProg).toFixed(1)}px, ${(90 * hProg).toFixed(1)}px, 0) rotate(${(-14 * hProg).toFixed(2)}deg)`;
+      if (arcRight) arcRight.style.transform = `translate3d(${(40 * hProg).toFixed(1)}px, ${(90 * hProg).toFixed(1)}px, 0) rotate(${(14 * hProg).toFixed(2)}deg)`;
+      stickers.forEach((el, idx) => {
+        const baseRot = idx === 0 ? -6 : idx === 1 ? 3 : -4;
+        const dir = idx === 1 ? 1 : -1;
+        el.style.transform = `translate3d(${(dir * 34 * hProg).toFixed(1)}px, ${(-48 * hProg).toFixed(1)}px, 0) rotate(${(baseRot + dir * 8 * hProg).toFixed(2)}deg)`;
+      });
+    }
+    if (bridgeTrack) {
+      bridgeTrack.style.transform = `translate3d(${(-ratio * 420).toFixed(1)}px, 0, 0)`;
     }
 
     let yaw = 0;
     let pitch = 0;
-    if (pointer && progress < 1) {
-      yaw = (clamp((pointer.x - geometry.screenLeft) / geometry.screenWidth) * 2 - 1) * 2;
-      pitch = (1 - clamp((pointer.y + scroll - geometry.screenTop) / geometry.screenHeight) * 2) * 1.4;
+    if (pointer && hProg < 1) {
+      yaw = (clamp((pointer.x - geometry.screenLeft) / geometry.screenWidth) * 2 - 1) * 2.2;
+      pitch = (1 - clamp((pointer.y + scroll - geometry.screenTop) / geometry.screenHeight) * 2) * 1.5;
     }
     const tilt = yaw.toFixed(2) + "/" + pitch.toFixed(2);
     if (tilt !== aim) {
@@ -225,16 +332,54 @@
       heroScreen.style.setProperty("--aim-y", yaw.toFixed(2) + "deg");
     }
 
+    // B. Pinned Manifesto SplitText Character-by-Character Scrub
+    if (splitChars.length && manifestoSection) {
+      const mSpan = Math.max(1, geometry.manHeight - vh);
+      const mProg = clamp((scroll - geometry.manTop) / mSpan);
+      const litCount = Math.floor(mProg * (splitChars.length + 6));
+      for (let i = 0; i < splitChars.length; i += 1) {
+        const ch = splitChars[i];
+        const isLit = i < litCount - 4;
+        const isHot = !isLit && i < litCount;
+        ch.classList.toggle("is-lit", isLit);
+        ch.classList.toggle("is-hot", isHot);
+      }
+      for (const pill of manifestoPills) {
+        const at = Number(pill.getAttribute("data-pill-at")) || 0;
+        pill.classList.toggle("is-popped", mProg >= at);
+      }
+    }
+
+    // C. Pinned Scroll-Driven Horizontal Showcase Rail
+    if (railTrack && railSection && geometry.maxRailShift > 0) {
+      const rSpan = Math.max(1, geometry.railHeight - vh);
+      const rProg = clamp((scroll - geometry.railTop) / rSpan);
+      railTrack.style.transform = `translate3d(${(-rProg * geometry.maxRailShift).toFixed(1)}px, 0, 0)`;
+    }
+
+    // D. Continuous Winding DrawSVG Path Scrub
+    if (drawPath && drawLength > 0) {
+      const start = geometry.pathTop - vh * 0.62;
+      const end = geometry.pathTop + geometry.pathHeight - vh * 0.35;
+      const pProg = clamp((scroll - start) / Math.max(1, end - start));
+      drawPath.style.strokeDashoffset = (drawLength * (1 - pProg)).toFixed(1);
+      for (const node of pathNodes) {
+        const at = Number(node.getAttribute("data-node-at")) || 0;
+        node.classList.toggle("is-reached", pProg >= at);
+      }
+    }
+
+    // E. Sticky Workflow Tour (#tour)
     const cursor = scroll + geometry.threshold;
     const next = geometry.rows.findIndex((row) => row.top > cursor);
     const index = next < 0 ? scenes.length - 1 : Math.max(0, next - 1);
     selectScene(index);
     const row = geometry.rows[index];
     const end = geometry.rows[index + 1]?.top ?? row.top + row.height;
-    const value = clamp((cursor - row.top) / Math.max(1, end - row.top)).toFixed(4);
-    if (value !== sceneProgress) {
-      sceneProgress = value;
-      tour.style.setProperty("--scene-progress", value);
+    const sVal = clamp((cursor - row.top) / Math.max(1, end - row.top)).toFixed(4);
+    if (sVal !== sceneProgress) {
+      sceneProgress = sVal;
+      tour.style.setProperty("--scene-progress", sVal);
     }
   }
 
@@ -269,14 +414,18 @@
           return link;
         });
       }
-      for (const element of [hero, ...scenes]) dimensions?.observe(element);
+      for (const element of [hero, manifestoSection, railSection, drawWrap, ...scenes].filter(Boolean)) {
+        dimensions?.observe(element);
+      }
       window.addEventListener("blur", resetPointer);
       heroScreen.addEventListener("pointermove", movePointer, { passive: true });
       heroScreen.addEventListener("pointerleave", resetPointer);
       heroScreen.addEventListener("pointercancel", resetPointer);
       invalidate();
     } else {
-      for (const element of [hero, ...scenes]) dimensions?.unobserve(element);
+      for (const element of [hero, manifestoSection, railSection, drawWrap, ...scenes].filter(Boolean)) {
+        dimensions?.unobserve(element);
+      }
       window.removeEventListener("blur", resetPointer);
       heroScreen.removeEventListener("pointermove", movePointer);
       heroScreen.removeEventListener("pointerleave", resetPointer);
@@ -287,6 +436,7 @@
       aim = "";
       heroScreen.style.removeProperty("--aim-x");
       heroScreen.style.removeProperty("--aim-y");
+      paintStaticFallback();
       invalidate();
     }
   }

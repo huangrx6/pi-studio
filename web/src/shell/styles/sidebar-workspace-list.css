@@ -17,7 +17,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.workspace-label .project-name { color: var(--text); font-weight: var(--weight-semibold); }
+.workspace-label .project-name { color: var(--text); font-weight: var(--weight-regular); }
 .workspace-label > .workspace-tree-icon {
   flex: none;
   width: var(--icon-xs);
@@ -73,7 +73,7 @@
 .sidebar-worktree.is-current .session-row[aria-current="page"] {
   background: transparent;
   color: var(--text);
-  font-weight: var(--weight-semibold);
+  font-weight: var(--weight-medium);
 }
 .workspace-missing-label {
   flex: 0 1 auto;

@@ -30,6 +30,7 @@
 .subagent-defaults-section > .subagent-section-heading:has(+ .subagent-default-rows) { margin-bottom: 0; }
 .subagent-section-heading h3 { margin: 0; font-size: var(--text-subtitle); font-weight: var(--weight-semibold); line-height: var(--leading-normal); }
 .subagent-section-heading > :is(.settings-outline, .settings-text-button) { flex: none; margin-inline-start: auto; }
+.subagent-section-heading > .settings-text-button { margin-inline-end: calc(-1 * var(--optical-bleed-x)); }
 .subagent-section-heading > button svg { width: var(--icon-sm); height: var(--icon-sm); }
 .subagent-model-grid { display: grid; grid-template-columns: var(--subagent-form-columns); align-items: start; gap: var(--space-4); }
 .subagent-thinking-limit { padding-top: var(--space-3); }
@@ -39,7 +40,7 @@
 .subagent-label { display: flex; align-items: center; gap: var(--space-1); color: var(--text); font: var(--font-label); }
 .subagent-field > input, .subagent-field > .pi-select { width: 100%; }
 .subagent-advanced .role-runtime-group h4 { margin: 0 0 var(--space-3); font: var(--font-label); font-weight: var(--weight-semibold); }
-.subagent-storage-path + .settings-text-button { align-self: flex-start; }
+.subagent-storage-path + .settings-text-button { align-self: flex-start; margin-inline-start: calc(-1 * var(--optical-bleed-x)); }
 .subagent-tool-summary { margin-bottom: var(--space-3); color: var(--muted); font-size: var(--text-caption); }
 .subagent-tool-summary strong { font-weight: var(--weight-regular); }
 /* 工具按来源分组折叠：MCP 一多，平铺会把整页撑成描述墙。 */
@@ -61,7 +62,7 @@
 .subagent-tool-groups { display: flex; flex-direction: column; gap: var(--space-2); }
 .subagent-tool-group { overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--surface); }
 .subagent-tool-group-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); min-height: var(--settings-row-height); padding: var(--space-1) var(--space-3); background: var(--settings-page-bg); }
-.subagent-tool-group-head > .settings-text-button { flex: none; font-size: var(--text-label); }
+.subagent-tool-group-head > .settings-text-button { flex: none; margin-inline-end: calc(-1 * var(--optical-bleed-x)); font-size: var(--text-label); }
 .subagent-tool-group-toggle { display: flex; align-items: center; flex: 1; gap: var(--space-2); min-width: 0; min-height: var(--settings-control-height); padding: 0; border: 0; background: none; color: var(--text); cursor: pointer; }
 .subagent-tool-group-toggle svg { width: var(--icon-sm); height: var(--icon-sm); flex: none; color: var(--faint); transition: transform var(--transition); }
 .subagent-tool-group.is-open .subagent-tool-group-toggle svg { transform: rotate(90deg); }

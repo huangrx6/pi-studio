@@ -1,8 +1,9 @@
 import { FolderOpen, Plus, RotateCw, Settings2 } from 'lucide-react';
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import { ActionMenu } from '../../shared/ui/ActionMenu';
 import { useActionConfirmation } from '../../shared/ui/ConfirmDialog';
+import { SideDrawer } from '../../shared/ui/SideDrawer';
 import { useSettingsToast } from '../../shared/settings/SettingsToast';
 import { errorText } from '../../shared/lib/error-text';
 import type { ModalDismiss } from '../../shared/ui/useModalDialog';
@@ -52,7 +53,6 @@ export function PluginSettings({
   const [localMenu, setLocalMenu] = useState<HTMLButtonElement>();
   const [detail, setDetail] = useState<{ id: string; sourceId?: string; section?: PluginSection }>();
   const pageRef = useRef<HTMLDivElement>(null);
-  const returnPosition = useRef<{ top: number; origin: HTMLElement | null }>();
   const [review, setReview] = useState<PluginInstallPreview>();
   const [installError, setInstallError] = useState('');
   const [sourcesOpen, setSourcesOpen] = useState(false);
@@ -75,24 +75,6 @@ export function PluginSettings({
     void loadPluginMarket();
     setDetail(undefined);
   }, [catalogVisit]);
-
-  function rememberCatalog() {
-    const scroller = pageRef.current?.closest('.settings-content');
-    returnPosition.current = { top: scroller?.scrollTop ?? 0, origin: document.activeElement as HTMLElement | null };
-  }
-
-  useLayoutEffect(() => {
-    const scroller = pageRef.current?.closest('.settings-content');
-    if (detailItem) {
-      if (scroller) scroller.scrollTop = 0;
-      pageRef.current?.querySelector<HTMLButtonElement>('.plugin-detail-back')?.focus({ preventScroll: true });
-    } else if (returnPosition.current) {
-      if (scroller) scroller.scrollTop = returnPosition.current.top;
-      const origin = returnPosition.current.origin;
-      if (origin?.isConnected) origin.focus({ preventScroll: true });
-      returnPosition.current = undefined;
-    }
-  }, [detailItem?.id]);
 
   const refreshCatalog = () => { void loadPluginMarket(true); };
 
@@ -175,10 +157,6 @@ export function PluginSettings({
     try {
       const result = await window.piApi.installPlugin({ token: review.token, cwd });
       reviewToken.current = '';
-      if (!detailItem) {
-        rememberCatalog();
-        if (returnPosition.current) returnPosition.current.origin = reviewOrigin.current ?? null;
-      }
       reviewOrigin.current = undefined;
       onChanged(result.settings, review.existingVersion ? '插件已更新' : '插件已安装');
       await dismiss(() => {
@@ -227,14 +205,14 @@ export function PluginSettings({
   }
 
   return <div className="plugin-settings-page" ref={pageRef}>
-    {toolbar && !detailItem && createPortal(<>
+    {toolbar && createPortal(<>
       <button type="button" className="icon-button" aria-label="刷新目录" title="刷新目录" disabled={catalogLoading || locked}
         onClick={refreshCatalog}><RotateCw className={catalogLoading ? 'spin' : undefined} aria-hidden="true" /></button>
       {!showStatusFilter && <PluginWorkspaceAction label="管理插件源" icon={<Settings2 aria-hidden="true" />} disabled={locked} onClick={() => setSourcesOpen(true)} />}
       <PluginWorkspaceAction label={showStatusFilter ? "添加" : "本地安装"} icon={showStatusFilter ? <Plus /> : <FolderOpen />} primary disabled={locked}
         aria-haspopup="menu" aria-expanded={Boolean(localMenu)} onClick={event => setLocalMenu(localMenu ? undefined : event.currentTarget)} />
     </>, toolbar)}
-    <div hidden={Boolean(detailItem)}><PluginCatalog
+    <PluginCatalog
       plugins={plugins}
       catalog={catalog}
       loading={catalogLoading}
@@ -248,31 +226,43 @@ export function PluginSettings({
       onToggle={toggle}
       onInstall={prepareMarket}
       onOpen={({ item }, section) => {
-        rememberCatalog();
         setDetail({ id: item.id, sourceId: 'sourceId' in item ? item.sourceId : undefined, section });
       }}
-    /></div>
+    />
     {localMenu && <ActionMenu anchor={localMenu} placement="below" align="end" onClose={() => setLocalMenu(undefined)} items={[
       { label: '选择插件目录…', run: () => prepareLocal('directory', localMenu) },
       { label: '选择插件包…', run: () => prepareLocal('package', localMenu) },
       ...(showStatusFilter ? [{ label: '管理插件源', icon: Settings2, dividerBefore: true, run: () => setSourcesOpen(true) }] : []),
     ]} />}
-    {detailItem && <PluginDetail
-      key={detailItem.id}
-      initialSection={detail?.section}
-      onToggle={toggle}
-      item={detailItem}
-      installed={installed}
-      busy={locked}
-      preparing={operation === 'prepare' && preparingId === detailItem.id}
-      catalogUnavailable={catalogUnavailable}
-      openablePanelId={openablePanels?.get(detailItem.id)}
-      onOpenApp={onOpenApp}
-      onClose={() => setDetail(undefined)}
-      onOpenResource={onOpenResource}
-      onInstall={prepareMarket}
-      onUninstall={uninstall}
-    />}
+    {detailItem && (
+      <SideDrawer
+        label={`插件 ${detailItem.name}`}
+        size="lg"
+        className="plugin-detail-drawer"
+        beforeClose={() => !locked}
+        onClose={() => setDetail(undefined)}
+      >
+        {({ requestClose }) => (
+          <PluginDetail
+            key={detailItem.id}
+            inDrawer
+            initialSection={detail?.section}
+            onToggle={toggle}
+            item={detailItem}
+            installed={installed}
+            busy={locked}
+            preparing={operation === 'prepare' && preparingId === detailItem.id}
+            catalogUnavailable={catalogUnavailable}
+            openablePanelId={openablePanels?.get(detailItem.id)}
+            onOpenApp={onOpenApp ? (panelId) => requestClose(() => onOpenApp(panelId)) : undefined}
+            onClose={() => requestClose()}
+            onOpenResource={onOpenResource ? (nextSection) => requestClose(() => onOpenResource(nextSection)) : undefined}
+            onInstall={prepareMarket}
+            onUninstall={uninstall}
+          />
+        )}
+      </SideDrawer>
+    )}
     {review && <PluginInstallReview preview={review} busy={operation === 'install'} error={installError}
       onClose={closeReview} onSubmit={dismiss => void install(dismiss)} />}
     {sourcesOpen && <PluginSources onClose={() => setSourcesOpen(false)} onChanged={refreshCatalog} />}

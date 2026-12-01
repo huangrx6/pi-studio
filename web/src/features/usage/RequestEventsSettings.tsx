@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
+  ChevronLeft,
   ChevronRight,
   Download,
   RefreshCw,
@@ -28,6 +29,7 @@ import type {
 import { ALL_MODELS, dayFromToday, modelKey } from './usage-presentation';
 import { RequestEventDetailDrawer } from './RequestEventDetailDrawer';
 import {
+  buildPaginationItems,
   formatCacheHitRate,
   formatCompactTokens,
   formatEventCost,
@@ -87,6 +89,12 @@ const TIME_PRESET_OPTIONS: Array<{ value: TimePreset; label: string }> = [
   { value: 'custom', label: '自定义日期' },
 ];
 
+const PAGE_SIZE_OPTIONS = [
+  { value: '20', label: '20 条/页' },
+  { value: '50', label: '50 条/页' },
+  { value: '100', label: '100 条/页' },
+];
+
 export function RequestEventsSettings({
   active,
   initialFilter,
@@ -134,7 +142,8 @@ export function RequestEventsSettings({
   const [page, setPage] = useState<RequestEventsPage | null>(null);
   const [items, setItems] = useState<RequestEventItem[]>([]);
   const [loading, setLoading] = useState(false);
-  const [loadingMore, setLoadingMore] = useState(false);
+  const [pageSize, setPageSize] = useState(20);
+  const [pageState, setPageState] = useState<{ page: number; filterKey: string }>({ page: 1, filterKey: '' });
   const [error, setError] = useState<string | null>(null);
   const [pendingNewCount, setPendingNewCount] = useState(0);
   const [revision, setRevision] = useState(0);
@@ -144,6 +153,7 @@ export function RequestEventsSettings({
   const moreRef = useRef<HTMLDivElement>(null);
   const currencyRef = useRef<HTMLDivElement>(null);
   const exportRef = useRef<HTMLDivElement>(null);
+  const listTopRef = useRef<HTMLDivElement>(null);
 
   // Consume external deep-link filter (e.g. from Usage page or a Conversation)
   useEffect(() => {
@@ -244,7 +254,6 @@ export function RequestEventsSettings({
     lowCacheOnly: lowCacheOnly || undefined,
     retriesOnly: retriesOnly || undefined,
     hasTraceOnly: hasTraceOnly || undefined,
-    limit: 50,
   }), [
     debouncedQuery,
     selectedModel,
@@ -259,6 +268,9 @@ export function RequestEventsSettings({
     retriesOnly,
     hasTraceOnly,
   ]);
+
+  const filterKey = useMemo(() => JSON.stringify(activeQuery), [activeQuery]);
+  const currentPage = pageState.filterKey === filterKey ? pageState.page : 1;
 
   const secondaryFilterCount = (
     (timePreset !== 'all' ? 1 : 0)
@@ -294,15 +306,24 @@ export function RequestEventsSettings({
     return () => { disposed = true; };
   }, [active, selectedWorkspace, revision]);
 
-  // Load page 1 when filters or revision change
+  // Load active page when filters, page, pageSize, or revision change
   useEffect(() => {
     if (!active) return;
     let disposed = false;
     setLoading(true);
     setError(null);
-    window.piApi.usageRequestEvents(activeQuery)
+    window.piApi.usageRequestEvents({
+      ...activeQuery,
+      limit: pageSize,
+      offset: (currentPage - 1) * pageSize,
+    })
       .then((result) => {
         if (disposed) return;
+        const maxPage = Math.max(1, Math.ceil((result.totalCount || 0) / pageSize));
+        if (currentPage > maxPage) {
+          setPageState({ page: maxPage, filterKey });
+          return;
+        }
         setPage(result);
         setItems(result.items);
         setDisplayCurrency(result.displayCurrency);
@@ -316,29 +337,29 @@ export function RequestEventsSettings({
         if (!disposed) setLoading(false);
       });
     return () => { disposed = true; };
-  }, [active, activeQuery, revision]);
+  }, [active, activeQuery, currentPage, filterKey, pageSize, revision]);
 
-  const loadMore = useCallback(async () => {
-    if (loadingMore || !page?.nextCursor) return;
-    setLoadingMore(true);
-    try {
-      const next = await window.piApi.usageRequestEvents({ ...activeQuery, cursor: page.nextCursor });
-      setPage(next);
-      setItems((prev) => {
-        const seen = new Set(prev.map((row) => row.requestId));
-        return [...prev, ...next.items.filter((row) => !seen.has(row.requestId))];
-      });
-    } catch (cause) {
-      showToast(errorText(cause), 'error');
-    } finally {
-      setLoadingMore(false);
-    }
-  }, [activeQuery, loadingMore, page?.nextCursor, showToast]);
+  const goToPage = useCallback((nextPage: number) => {
+    const totalPages = Math.max(1, Math.ceil((page?.totalCount || 0) / pageSize));
+    const bounded = Math.min(totalPages, Math.max(1, nextPage));
+    if (bounded === currentPage) return;
+    setSelectedRequestId(null);
+    setPageState({ page: bounded, filterKey });
+    listTopRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }, [currentPage, filterKey, page?.totalCount, pageSize]);
+
+  const changePageSize = useCallback((nextSize: number) => {
+    if (!Number.isFinite(nextSize) || nextSize === pageSize) return;
+    setSelectedRequestId(null);
+    setPageSize(nextSize);
+    setPageState({ page: 1, filterKey });
+  }, [filterKey, pageSize]);
 
   const refresh = useCallback(() => {
     setPendingNewCount(0);
+    setPageState({ page: 1, filterKey });
     setRevision((v) => v + 1);
-  }, []);
+  }, [filterKey]);
 
   function resetAllFilters() {
     setSearchInput('');
@@ -457,8 +478,8 @@ export function RequestEventsSettings({
     <div className="settings-preference-page request-events-page">
       <SettingsPageHeader
         iconPosition="end"
-        title="请求事件"
-        meta="查看每次模型调用的延迟、吞吐、缓存命中与费用明细，点击任意记录查看计费构成与脱敏请求载荷。"
+        title="调用记录"
+        meta="查看每次回复的耗时、速度与费用明细。"
         icon={<Activity aria-hidden="true" />}
       />
 
@@ -765,7 +786,7 @@ export function RequestEventsSettings({
               </div>
             ) : (
               <>
-                <div className="request-events-list" role="list" aria-label="请求事件列表">
+                <div ref={listTopRef} className={`request-events-list${loading ? ' is-paging' : ''}`} role="list" aria-label="请求事件列表">
                   {items.map((event) => {
                     const outcome = formatOutcome(event.outcome);
                     const hit = formatCacheHitRate(event.cacheHitRatio);
@@ -853,21 +874,72 @@ export function RequestEventsSettings({
                   })}
                 </div>
 
-                <footer className="request-events-footer">
-                  <span>
-                    已显示 {items.length} / {formatExactTokens(page?.totalCount || items.length)} 条
-                  </span>
-                  {page?.nextCursor && (
-                    <button
-                      type="button"
-                      className="settings-outline"
-                      disabled={loadingMore}
-                      onClick={() => void loadMore()}
-                    >
-                      {loadingMore ? '正在加载…' : '加载更多'}
-                    </button>
-                  )}
-                </footer>
+                {(() => {
+                  const totalCount = page?.totalCount || items.length;
+                  const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
+                  const rangeStart = totalCount === 0 ? 0 : (currentPage - 1) * pageSize + 1;
+                  const rangeEnd = Math.min(totalCount, rangeStart + items.length - 1);
+                  const paginationTokens = buildPaginationItems(currentPage, totalPages);
+                  return (
+                    <footer className="request-events-footer">
+                      <div className="req-pagination-meta">
+                        <span>
+                          第 {formatExactTokens(rangeStart)}–{formatExactTokens(rangeEnd)} 条，共 {formatExactTokens(totalCount)} 条
+                        </span>
+                        <div className="req-page-size">
+                          <Select
+                            label="每页显示条数"
+                            value={String(pageSize)}
+                            options={PAGE_SIZE_OPTIONS}
+                            onChange={(val) => changePageSize(Number(val))}
+                          />
+                        </div>
+                      </div>
+
+                      {totalPages > 1 && (
+                        <nav className="req-pagination-nav" aria-label="请求事件分页">
+                          <button
+                            type="button"
+                            className="req-page-btn"
+                            aria-label="上一页"
+                            title="上一页"
+                            disabled={loading || currentPage <= 1}
+                            onClick={() => goToPage(currentPage - 1)}
+                          >
+                            <ChevronLeft aria-hidden="true" />
+                          </button>
+                          {paginationTokens.map((token, idx) => (
+                            token === 'ellipsis' ? (
+                              <span key={`ellipsis-${idx}`} className="req-page-ellipsis" aria-hidden="true">…</span>
+                            ) : (
+                              <button
+                                key={token}
+                                type="button"
+                                className={`req-page-btn${token === currentPage ? ' is-active' : ''}`}
+                                aria-label={`第 ${token} 页`}
+                                aria-current={token === currentPage ? 'page' : undefined}
+                                disabled={loading}
+                                onClick={() => goToPage(token)}
+                              >
+                                {token}
+                              </button>
+                            )
+                          ))}
+                          <button
+                            type="button"
+                            className="req-page-btn"
+                            aria-label="下一页"
+                            title="下一页"
+                            disabled={loading || currentPage >= totalPages}
+                            onClick={() => goToPage(currentPage + 1)}
+                          >
+                            <ChevronRight aria-hidden="true" />
+                          </button>
+                        </nav>
+                      )}
+                    </footer>
+                  );
+                })()}
               </>
             )}
           </div>

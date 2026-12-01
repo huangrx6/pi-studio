@@ -1,0 +1,181 @@
+import { useEffect, useState } from 'react';
+import monolithDark from './assets/hosts-hero-dark.jpg';
+import monolithLight from './assets/hosts-hero-light.jpg';
+import auroraDark from './assets/covers/aurora-dark.jpg';
+import auroraLight from './assets/covers/aurora-light.jpg';
+import emberDark from './assets/covers/ember-dark.jpg';
+import emberLight from './assets/covers/ember-light.jpg';
+import glacierDark from './assets/covers/glacier-dark.jpg';
+import glacierLight from './assets/covers/glacier-light.jpg';
+import emeraldDark from './assets/covers/emerald-dark.jpg';
+import emeraldLight from './assets/covers/emerald-light.jpg';
+
+export type HostCoverPresetId = 'monolith' | 'aurora' | 'ember' | 'glacier' | 'emerald';
+
+export type HostCoverPreset = {
+  id: HostCoverPresetId;
+  label: string;
+  dark: string;
+  light: string;
+};
+
+export type HostCoverChoice =
+  | { kind: 'preset'; id: HostCoverPresetId }
+  | { kind: 'custom'; url: string; dataUrl?: string };
+
+export const HOST_COVER_PRESETS: readonly HostCoverPreset[] = [
+  { id: 'monolith', label: '算力棱柱', dark: monolithDark, light: monolithLight },
+  { id: 'aurora', label: '极光流光', dark: auroraDark, light: auroraLight },
+  { id: 'ember', label: '熔金地平', dark: emberDark, light: emberLight },
+  { id: 'glacier', label: '冰川银雾', dark: glacierDark, light: glacierLight },
+  { id: 'emerald', label: '翡翠波纹', dark: emeraldDark, light: emeraldLight },
+];
+
+const STORAGE_KEY = 'pi-studio:remote-host-covers:v1';
+const CHANGE_EVENT = 'pi-studio:remote-host-covers-changed';
+const MANAGED_COVER_PREFIX = 'pi-media://remote-host-cover/';
+
+export function isManagedHostCoverUrl(value: string | undefined | null): value is string {
+  return typeof value === 'string' && value.startsWith(MANAGED_COVER_PREFIX);
+}
+
+export function customCoverSrc(choice: HostCoverChoice | null | undefined): string {
+  if (!choice || choice.kind !== 'custom') return '';
+  return choice.url || choice.dataUrl || '';
+}
+
+export async function removeManagedHostCover(url: string | undefined | null): Promise<void> {
+  if (!isManagedHostCoverUrl(url)) return;
+  try {
+    await window.piApi?.remoteHostRemoveCover?.(url);
+  } catch {
+    // Best-effort cleanup; never block UI actions.
+  }
+}
+
+function readCoverMap(): Record<string, HostCoverChoice> {
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? (parsed as Record<string, HostCoverChoice>) : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeCoverMap(next: Record<string, HostCoverChoice>) {
+  try {
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+    window.dispatchEvent(new CustomEvent(CHANGE_EVENT));
+  } catch {
+    // Ignore quota errors gracefully.
+  }
+}
+
+export function getHostCover(hostId: string): HostCoverChoice | null {
+  if (!hostId) return null;
+  const map = readCoverMap();
+  return map[hostId] || null;
+}
+
+export function setHostCover(hostId: string, choice: HostCoverChoice | null) {
+  if (!hostId) return;
+  const map = readCoverMap();
+  if (!choice) {
+    delete map[hostId];
+  } else {
+    map[hostId] = choice;
+  }
+  writeCoverMap(map);
+}
+
+export async function deleteHostCover(hostId: string): Promise<void> {
+  if (!hostId) return;
+  const existing = getHostCover(hostId);
+  setHostCover(hostId, null);
+  const existingUrl = customCoverSrc(existing);
+  if (isManagedHostCoverUrl(existingUrl)) {
+    await removeManagedHostCover(existingUrl);
+  }
+}
+
+export function defaultPresetForHost(hostId: string, fallbackIndex = 0): HostCoverPreset {
+  if (!hostId) return HOST_COVER_PRESETS[fallbackIndex % HOST_COVER_PRESETS.length];
+  let hash = 0;
+  for (let i = 0; i < hostId.length; i += 1) {
+    hash = ((hash << 5) - hash + hostId.charCodeAt(i)) | 0;
+  }
+  const idx = Math.abs(hash) % HOST_COVER_PRESETS.length;
+  return HOST_COVER_PRESETS[idx];
+}
+
+export function resolveHostCoverUrls(
+  hostId: string,
+  coverMap: Record<string, HostCoverChoice>,
+  fallbackIndex = 0,
+): { dark: string; light: string; isCustom: boolean } {
+  const saved = coverMap[hostId];
+  const customSrc = customCoverSrc(saved);
+  if (customSrc) {
+    return { dark: customSrc, light: customSrc, isCustom: true };
+  }
+  if (saved?.kind === 'preset') {
+    const matched = HOST_COVER_PRESETS.find((p) => p.id === saved.id);
+    if (matched) return { dark: matched.dark, light: matched.light, isCustom: false };
+  }
+  const fallback = defaultPresetForHost(hostId, fallbackIndex);
+  return { dark: fallback.dark, light: fallback.light, isCustom: false };
+}
+
+export function useHostCoverMap(): Record<string, HostCoverChoice> {
+  const [map, setMap] = useState<Record<string, HostCoverChoice>>(() => readCoverMap());
+
+  useEffect(() => {
+    const sync = () => setMap(readCoverMap());
+    window.addEventListener(CHANGE_EVENT, sync);
+    window.addEventListener('storage', sync);
+    return () => {
+      window.removeEventListener(CHANGE_EVENT, sync);
+      window.removeEventListener('storage', sync);
+    };
+  }, []);
+
+  return map;
+}
+
+/** Browser-only fallback when native Electron cover picker is unavailable. */
+export async function readCustomCoverFile(file: File): Promise<string> {
+  if (!file.type.startsWith('image/')) {
+    throw new Error('请选择图片文件（PNG / JPG / WebP）');
+  }
+  const rawUrl = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ''));
+    reader.onerror = () => reject(new Error('读取图片失败'));
+    reader.readAsDataURL(file);
+  });
+
+  return await new Promise<string>((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => {
+      const maxW = 960;
+      const maxH = 420;
+      const scale = Math.min(1, maxW / img.width, maxH / img.height);
+      const w = Math.max(1, Math.round(img.width * scale));
+      const h = Math.max(1, Math.round(img.height * scale));
+      const canvas = document.createElement('canvas');
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) {
+        resolve(rawUrl);
+        return;
+      }
+      ctx.drawImage(img, 0, 0, w, h);
+      resolve(canvas.toDataURL('image/jpeg', 0.86));
+    };
+    img.onerror = () => reject(new Error('无法解析所选图片'));
+    img.src = rawUrl;
+  });
+}

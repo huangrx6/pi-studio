@@ -6,6 +6,9 @@ import { ChatMessageView } from '../conversation/transcript/ChatMessage';
 import { AssistantTurnView } from '../conversation/transcript/AssistantTurn';
 import { NarrativeLiveStatus } from '../conversation/transcript/NarrativeWorkstream';
 import { groupTranscript } from '../conversation/transcript/turn-content';
+import { ConversationOutline } from '../conversation/outline/ConversationOutline';
+import { outlineFromMessages } from '../conversation/outline/outline-model';
+import { AttachmentStrip } from '../conversation/composer/AttachmentStrip';
 import { ComposerImageAttachment } from '../conversation/composer/ComposerImageAttachment';
 import { ComposerFeedback } from '../conversation/composer/ComposerFeedback';
 import { ModelPicker } from '../models/ModelPicker';
@@ -63,8 +66,46 @@ export function TemporaryChat({ id, onManage, savedScroll, layoutReady, onScroll
   }
   const [atBottom, setAtBottom] = useState(true);
   const [stopping, setStopping] = useState(false);
+  const [outlineActive, setOutlineActive] = useState(0);
   const { turns, results: toolResults } = useMemo(() => groupTranscript(state.messages), [state.messages]);
+  const outlineItems = useMemo(() => outlineFromMessages(state.messages, 0).items, [state.messages]);
   const tailTurn = turns.at(-1);
+
+  useEffect(() => {
+    setOutlineActive((current) => {
+      if (!outlineItems.length) return 0;
+      if (following.current) return outlineItems.length - 1;
+      return Math.min(current, outlineItems.length - 1);
+    });
+  }, [outlineItems.length]);
+
+  function syncOutlineFromScroll(node: HTMLDivElement, nearBottom: boolean) {
+    if (!outlineItems.length) return;
+    if (nearBottom) {
+      setOutlineActive(outlineItems.length - 1);
+      return;
+    }
+    const anchors = node.querySelectorAll<HTMLElement>('[data-temp-outline-index]');
+    if (!anchors.length) return;
+    const viewportTop = node.getBoundingClientRect().top + 36;
+    let active = 0;
+    for (const anchor of anchors) {
+      const idx = Number(anchor.dataset.tempOutlineIndex);
+      if (!Number.isFinite(idx)) continue;
+      if (anchor.getBoundingClientRect().top <= viewportTop) active = idx;
+      else break;
+    }
+    setOutlineActive(active);
+  }
+
+  function jumpToOutline(index: number) {
+    const node = scroll.current;
+    if (!node) return;
+    pauseFollow();
+    setOutlineActive(index);
+    const target = node.querySelector<HTMLElement>(`[data-temp-outline-index="${index}"]`);
+    target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
   const images = useMemo(
     () => state.images.map((image) => ({
       src: `data:${image.mimeType};base64,${image.data}`,
@@ -123,6 +164,7 @@ export function TemporaryChat({ id, onManage, savedScroll, layoutReady, onScroll
     programmedScrollTop.current = null;
     lastScrollTop.current = top;
     setAtBottom(nearBottom);
+    syncOutlineFromScroll(node, nearBottom);
     if (layoutReady && state.historyStatus === 'ready' && node.clientHeight > 0 && !pinned && onScrollPosition) {
       pendingPosition.current = { report: onScrollPosition, top: nearBottom ? -1 : top };
       clearTimeout(positionTimer.current);
@@ -230,34 +272,49 @@ export function TemporaryChat({ id, onManage, savedScroll, layoutReady, onScroll
         <div className="chat-column">
           {!state.messages.length && (
             <WelcomeHero
-              badge="临时对话 · 关闭即清空"
+              badge="临时对话 · 独立历史记录"
               title="和路过的念头聊一会儿。"
-              subtitle="不写入项目历史，适合随手提问与灵感草稿。"
+              subtitle="不关联项目工作区，自动归入左侧临时记录，支持随时命名、归档或删除。"
               headingLevel={2}
               className="temporary-welcome"
             />
           )}
           {state.messages.length > 0 && <div className="messages temporary-messages">
-            {turns.map((turn, index) => {
-              if (turn.kind === 'user') {
-                return <ChatMessageView key={`user:${turn.message.timestamp}:${index}`} message={turn.message} />;
-              }
-              const previousTurn = turns[index - 1];
-              return <AssistantTurnView
-                key={`assistant:${index}`}
-                messages={turn.messages}
-                toolResults={toolResults}
-                startedAt={previousTurn?.kind === 'user' ? previousTurn.message.timestamp : undefined}
-                busy={state.busy && turn === tailTurn}
-                stepDisplay="standard"
-                stepCollapse="keep-open"
-              />;
-            })}
+            {(() => {
+              let userTurnIndex = 0;
+              return turns.map((turn, index) => {
+                if (turn.kind === 'user') {
+                  const outlineIndex = userTurnIndex++;
+                  return (
+                    <div key={`user:${turn.message.timestamp}:${index}`} data-temp-outline-index={outlineIndex}>
+                      <ChatMessageView message={turn.message} />
+                    </div>
+                  );
+                }
+                const previousTurn = turns[index - 1];
+                return <AssistantTurnView
+                  key={`assistant:${index}`}
+                  messages={turn.messages}
+                  toolResults={toolResults}
+                  startedAt={previousTurn?.kind === 'user' ? previousTurn.message.timestamp : undefined}
+                  busy={state.busy && turn === tailTurn}
+                  stepDisplay="standard"
+                  stepCollapse="keep-open"
+                />;
+              });
+            })()}
             {state.busy && tailTurn?.kind === 'user' && <NarrativeLiveStatus startedAt={tailTurn.message.timestamp} />}
           </div>}
         </div>
       </div>
       {!atBottom && <JumpToLatestButton onClick={resumeFollow} />}
+      {outlineItems.length > 1 && (
+        <ConversationOutline
+          items={outlineItems}
+          activeIndex={outlineActive}
+          onJump={jumpToOutline}
+        />
+      )}
     </div>
     <div className="temporary-composer-dock" onPaste={event => {
       const images = [...event.clipboardData.files].filter(file => file.type.startsWith('image/'));
@@ -280,13 +337,13 @@ export function TemporaryChat({ id, onManage, savedScroll, layoutReady, onScroll
       void addImages(images);
     }}>
       {state.error && <ComposerFeedback message={state.error} onDismiss={() => updateTemporary(id, { error: '' })} />}
-      {state.images.length > 0 && <div className="attachment-strip composer-attachments temporary-attachments" role="group" aria-label="待发送图片">{state.images.map((image, index) => <ComposerImageAttachment
-        key={image.id}
-        images={images}
-        index={index}
-        onRemove={() => updateTemporary(id, { images: state.images.filter(item => item.id !== image.id) })}
-      />)}</div>}
       <div className="composer temporary-composer">
+        {state.images.length > 0 && <AttachmentStrip className="composer-attachments temporary-attachments" role="group" aria-label="待发送图片">{state.images.map((image, index) => <ComposerImageAttachment
+          key={image.id}
+          images={images}
+          index={index}
+          onRemove={() => updateTemporary(id, { images: state.images.filter(item => item.id !== image.id) })}
+        />)}</AttachmentStrip>}
         <textarea rows={1} className="temporary-textarea" aria-label="临时聊天消息" placeholder="输入消息…" value={state.draft} onChange={event => updateTemporary(id, { draft: event.target.value })} onKeyDown={event => {
           const action = temporaryChatEnterAction({
             ...submissionState,

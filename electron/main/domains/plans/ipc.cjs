@@ -2,7 +2,13 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { dialog, ipcMain, shell } = require('electron');
 const { getWindow } = require('../../core/state.cjs');
+const { studioDataDirectory } = require('../../core/studio-paths.cjs');
 const { planScheduler } = require('./scheduler.cjs');
+const {
+  PLAN_ICON_EXTENSIONS,
+  discardPlanIconMedia,
+  importPlanIconMedia,
+} = require('./plan-icon-media.cjs');
 const { computePlanRiskFingerprint } = require('./plan-risk-fingerprint.cjs');
 const { evaluatePlanExfiltrationRisk } = require('./plan-permission-policy.cjs');
 const { resolveAndValidatePlanPath } = require('./plan-path-boundary.cjs');
@@ -79,6 +85,25 @@ function registerPlanIpc() {
     if (result.canceled || !result.filePaths.length) return undefined;
     return result.filePaths[0];
   });
+  ipcMain.handle('pi:plan-icon-choose', async () => {
+    const win = getWindow();
+    const options = {
+      title: '选择计划自定义图标（推荐透明 PNG / WebP，≥ 128×128 px）',
+      buttonLabel: '设为图标',
+      properties: ['openFile'],
+      filters: [
+        { name: '图标图片', extensions: [...PLAN_ICON_EXTENSIONS] },
+      ],
+    };
+    const result = win && !win.isDestroyed()
+      ? await dialog.showOpenDialog(win, options)
+      : await dialog.showOpenDialog(options);
+    if (result.canceled || !result.filePaths?.[0]) return null;
+    return importPlanIconMedia(studioDataDirectory(), result.filePaths[0]);
+  });
+  ipcMain.handle('pi:plan-icon-remove', async (_event, url) => ({
+    removed: await discardPlanIconMedia(studioDataDirectory(), typeof url === 'string' ? url : ''),
+  }));
   ipcMain.handle('pi:plan-save', (_event, input) => {
     const scheduler = planScheduler();
     const id = scheduler.store.save(input, Date.now());
@@ -94,6 +119,7 @@ function registerPlanIpc() {
       case 'run': scheduler.store.runNow(id, now); break;
       case 'pause': case 'resume': scheduler.store.setPaused(id, action === 'pause', now); break;
       case 'delete': scheduler.store.remove(id); break;
+      case 'delete-run': scheduler.store.removeRun(id); break;
       case 'stop': scheduler.cancel(id); break;
       default: throw new Error('未知的计划操作');
     }

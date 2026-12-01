@@ -1,0 +1,38 @@
+# Pi Studio Relay (pi-relay) Caddyfile
+# Replace relay.example.cn with your ICP-filed China domain.
+# Caddy terminates TLS on 443 and forwards /v1/* to loopback pi-relay (127.0.0.1:8787).
+# IMPORTANT: header_up overwrites X-Forwarded-For so clients cannot spoof rate-limit IPs.
+# Access logs strip remote_ip to match the zero-IP logging invariant.
+
+{
+	log {
+		output file /var/log/caddy/caddy.log {
+			roll_size 50MiB
+			roll_keep 7
+		}
+		format filter {
+			wrap json
+			fields {
+				request>remote_ip delete
+				request>client_ip delete
+				request>headers>X-Forwarded-For delete
+				request>headers>X-Pi-Sig delete
+			}
+		}
+	}
+}
+
+relay.example.cn {
+	encode zstd gzip
+
+	handle /v1/* {
+		reverse_proxy 127.0.0.1:8787 {
+			header_up X-Forwarded-For {remote_host}
+			flush_interval -1
+		}
+	}
+
+	handle {
+		respond 404
+	}
+}

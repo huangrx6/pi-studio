@@ -6,7 +6,6 @@ import {
   ChevronDown,
   ChevronUp,
   ExternalLink,
-  FileText,
   Search,
   X,
 } from 'lucide-react';
@@ -23,14 +22,20 @@ import {
 import type { FilePreviewResult } from '../../types/file-preview-types';
 import { Markdown } from '../markdown/Markdown';
 import { ArchivePreview } from './ArchivePreview';
+import { ImageViewer } from './viewers/ImageViewer';
 import { formatFileSize } from './filesize';
 import { FileFormatIcon, FileKindIcon, type FilePreviewFormat } from './FileKindIcon';
 import type { MenuAction } from '../ui/ActionMenu';
 import { FilePreviewMenu, type FileOpenWith } from './FilePreviewMenu';
+import { useToast } from '../ui/Toast';
 import '../styles/file-preview.css';
 
 import { editorView, type SourceView } from './editor-state';
 const SourceEditor = lazy(() => import('./SourceEditor').then(module => ({ default: module.SourceEditor })));
+const PdfViewer = lazy(() => import('./viewers/PdfViewer').then(module => ({ default: module.PdfViewer })));
+const DocxViewer = lazy(() => import('./viewers/DocxViewer').then(module => ({ default: module.DocxViewer })));
+const XlsxViewer = lazy(() => import('./viewers/XlsxViewer').then(module => ({ default: module.XlsxViewer })));
+const PptxViewer = lazy(() => import('./viewers/PptxViewer').then(module => ({ default: module.PptxViewer })));
 
 type PreviewMode = 'preview' | 'source';
 
@@ -113,8 +118,8 @@ function MediaPreview({
   }
 
   if (format === 'image') {
-    return <div className="file-preview-media">
-      <img src={file.dataUrl} alt={file.name} onError={() => setFailed(true)} />
+    return <div className="file-preview-document is-frame">
+      <ImageViewer file={file} />
     </div>;
   }
   if (format === 'audio') {
@@ -146,7 +151,30 @@ function PreviewBody({
 }) {
   const json = useMemo(() => format === 'json' && mode === 'preview' ? prettyJson(text) : null, [format, text, mode]);
 
-  if (file.kind === 'archive' && file.archive) return <ArchivePreview data={file.archive} />;
+  if (file.kind === 'archive' && file.archive) {
+    if (file.dataUrl && file.archive.format === 'docx') {
+      return <div className="file-preview-document is-frame">
+        <Suspense fallback={<LoadingState variant="panel">正在加载 Word 预览器…</LoadingState>}>
+          <DocxViewer file={file} />
+        </Suspense>
+      </div>;
+    }
+    if (file.dataUrl && file.archive.format === 'xlsx') {
+      return <div className="file-preview-document is-frame">
+        <Suspense fallback={<LoadingState variant="panel">正在加载电子表格预览器…</LoadingState>}>
+          <XlsxViewer file={file} />
+        </Suspense>
+      </div>;
+    }
+    if (file.dataUrl && file.archive.format === 'pptx') {
+      return <div className="file-preview-document is-frame">
+        <Suspense fallback={<LoadingState variant="panel">正在加载演示文稿预览器…</LoadingState>}>
+          <PptxViewer file={file} />
+        </Suspense>
+      </div>;
+    }
+    return <ArchivePreview data={file.archive} />;
+  }
   if (file.kind === 'binary' || format === 'unsupported') {
     return <div className="file-preview-unsupported">
       <FileKindIcon path={file.path} mime={file.mimeType} />
@@ -173,12 +201,11 @@ function PreviewBody({
   }
 
   if (format === 'pdf') {
-    // Chromium 自带 PDF 阅读器：data URL 在 iframe 里就能翻页、缩放。
-    return file.dataUrl
-      ? <div className="file-preview-document is-frame">
-        <iframe className="file-preview-frame" src={file.dataUrl} title={`${file.name} PDF 预览`} />
-      </div>
-      : <div className="file-preview-empty-inline"><FileText /><strong>没有可预览的内容</strong></div>;
+    return <div className="file-preview-document is-frame">
+      <Suspense fallback={<LoadingState variant="panel">正在加载 PDF 阅读器…</LoadingState>}>
+        <PdfViewer file={file} />
+      </Suspense>
+    </div>;
   }
 
   if (format === 'html') {
@@ -226,13 +253,12 @@ function FilePreviewContent({
   refreshError,
   onBack, onSplit, fileActions = [], openWith,
 }: FilePreviewProps) {
+  const toast = useToast();
   const remembered = sourceView && editorView(sourceView.viewId);
   const [mode, setModeState] = useState<PreviewMode>(remembered?.mode ?? (sourceOnOpen ? 'source' : 'preview'));
-  const [copyNotice, setCopyNotice] = useState<{ message: string }>();
   const [localDraft, setLocalDraft] = useState<FilePreviewProps['savedEdit']>();
   const [editHere, setEditHere] = useState(remembered?.editing ?? false);
   const [saving, setSaving] = useState(false);
-  const [saveError, setSaveError] = useState<string | null>(null);
   const [showLineNumbers, setShowLineNumbers] = useState(remembered?.lineNumbers ?? true);
   const [findOpen, setFindOpen] = useState(false);
   const [findQuery, setFindQuery] = useState('');
@@ -257,12 +283,7 @@ function FilePreviewContent({
   useEffect(() => {
     if (initialLine && (!remembered || remembered.jump !== (fileJump ?? 0))) setMode('source');
   }, [initialLine, fileJump]);
-  useEffect(() => { setSaveError(null); setFindOpen(false); setFindQuery(''); }, [file?.path]);
-  useEffect(() => {
-    if (!copyNotice) return;
-    const timer = window.setTimeout(() => setCopyNotice(undefined), 1800);
-    return () => window.clearTimeout(timer);
-  }, [copyNotice]);
+  useEffect(() => { setFindOpen(false); setFindQuery(''); }, [file?.path]);
   const copyable = Boolean(
     draft && file && file.kind !== 'binary' && file.kind !== 'pdf' && format !== 'unsupported',
   );
@@ -294,23 +315,23 @@ function FilePreviewContent({
   async function copySource() {
     try {
       await navigator.clipboard.writeText(draft);
-      setCopyNotice({ message: '已复制文件内容' });
+      toast.success('已复制文件内容');
     } catch {
-      setCopyNotice({ message: '复制失败，请重试' });
+      toast.error('复制失败，请重试');
     }
   }
 
   async function saveDraft() {
     if (!onSave || !editBase || saving || loading || changedOnDisk || refreshError) return;
     setSaving(true);
-    setSaveError(null);
     try {
       await onSave(draft, editBase.text || '');
       const newer = currentEdit?.();
       if (newer && newer.text !== draft) changeDraft({ base: { ...editBase, text: draft }, text: newer.text });
       else { changeDraft(); changeEditing(false); }
+      toast.success('文件已保存');
     } catch (error) {
-      setSaveError(error instanceof Error ? error.message : String(error));
+      toast.error(error);
     } finally {
       setSaving(false);
     }
@@ -365,11 +386,10 @@ function FilePreviewContent({
           if (!record) changeDraft({base:file,text:file.text ?? ''});
           changeEditing(true);
           setMode('source');
-          setSaveError(null);
         }}>编辑</button>}
         {editing && <>
           <button type="button" className="file-preview-command file-preview-save" aria-label="保存文件" disabled={saving || loading || Boolean(changedOnDisk || refreshError)} onClick={() => void saveDraft()}>{saving && <LoadingIndicator />}保存</button>
-          <button type="button" className="file-preview-command" aria-label="取消编辑" disabled={saving} onClick={() => { changeDraft(); changeEditing(false); setSaveError(null); }}>取消</button>
+          <button type="button" className="file-preview-command" aria-label="取消编辑" disabled={saving} onClick={() => { changeDraft(); changeEditing(false); }}>取消</button>
         </>}
         {onSplit && <button type="button" className="file-preview-command" aria-label="在右侧打开" title="在右侧打开" onClick={onSplit}>分栏</button>}
         {file && file.kind !== 'text' && file.kind !== 'binary' && format !== 'unsupported' && !openWith && onOpenExternal &&
@@ -395,8 +415,6 @@ function FilePreviewContent({
         <button type="button" className="icon-button" aria-label="关闭搜索" title="关闭搜索" onClick={() => setFindOpen(false)}><X /></button>
       </div>}
       {body}
-      {copyNotice && <div className="file-preview-copy-notice" role="status">{copyNotice.message}</div>}
-      {saveError && <div className="file-preview-save-error" role="alert">保存失败：{saveError}</div>}
       {loading && <LoadingState className="file-preview-loading">正在读取…</LoadingState>}
     </section>
   </div>;

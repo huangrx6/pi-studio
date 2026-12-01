@@ -222,7 +222,9 @@
   background: transparent;
 }
 .permission-profile-editor .permission-embedded-preview > .pi-accordion-trigger {
-  padding: var(--space-3) 0;
+  width: calc(100% + 2 * var(--optical-bleed-x));
+  margin-inline: calc(-1 * var(--optical-bleed-x));
+  padding: var(--space-3) var(--optical-bleed-x);
 }
 .permission-profile-editor .permission-preview-body {
   padding: var(--space-2) 0 var(--space-1);
@@ -236,7 +238,9 @@
   padding: var(--space-3) 0 0;
 }
 .permission-live-body .permission-policy-preview > .pi-accordion-trigger {
-  padding: var(--space-2) 0;
+  width: calc(100% + 2 * var(--optical-bleed-x));
+  margin-inline: calc(-1 * var(--optical-bleed-x));
+  padding: var(--space-2) var(--optical-bleed-x);
 }
 .permission-live-body .permission-preview-body {
   padding: var(--space-2) 0 var(--space-1);

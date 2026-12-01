@@ -1,5 +1,7 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { ChevronDown, ChevronUp } from 'lucide-react';
+import { SettingsEmptyState } from '../../../shared/settings/SettingsEmptyState';
+import { TasksChecklistArt } from '../../../shell/session/SessionEmptyArt';
 import { TaskStatusIcon } from './TaskStatusIcon';
 import { taskIsBlocked } from './todo-status';
 import type { TodoDetails, TodoTask } from '../../../types/chat-types';
@@ -84,10 +86,17 @@ export function TodoDock({ details, headerAction }: TodoDockProps) {
       <h3>任务列表{total > 0 && <small aria-label={`已完成 ${done} 项，共 ${total} 项`}>{done} / {total}</small>}</h3>
       {headerAction}
     </header>
-    {rows.length > 0 && <div className="progress-task-scroll" tabIndex={showMore ? 0 : undefined}>
+    {rows.length > 0 ? <div className="progress-task-scroll" tabIndex={showMore ? 0 : undefined}>
       {preview.map(({ task, group }) =>
         <TaskRow key={task.id} task={task} blocked={group.key === 'blocked'} label={group.label} />)}
-    </div>}
+    </div> : <SettingsEmptyState
+      variant="stage"
+      heading="h3"
+      className="progress-empty-stage"
+      title="暂无进行中的任务"
+      description="智能体拆解并规划步骤后，当前任务进度会同步展示在这里。"
+      visual={<TasksChecklistArt />}
+    />}
     {more}
     {model.archived.length > 0 && <small className="progress-archive-count">{model.archived.length} 项已归档</small>}
   </>;

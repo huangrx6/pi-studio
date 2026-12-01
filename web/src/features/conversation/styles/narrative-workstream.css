@@ -362,11 +362,21 @@
 }
 
 .narrative-step-body.is-thought-surface {
+  position: relative;
+  overflow: hidden;
   padding: 14px 18px;
   border: 1px solid var(--divider);
-  border-left: 2px solid color-mix(in srgb, var(--accent) 46%, var(--divider));
   border-radius: var(--radius-control);
   background: var(--surface-raised);
+}
+
+.narrative-step-body.is-thought-surface::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 2px;
+  background: color-mix(in srgb, var(--accent) 46%, var(--divider));
+  pointer-events: none;
 }
 
 .narrative-thought-md {

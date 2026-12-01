@@ -1,0 +1,166 @@
+/* 新对话工作区选择器浮层：紧凑单行、长路径单行省略、超 6 项自动搜索、固定底栏添加项目。 */
+
+.workspace-choice-menu.pi-select-menu.popover-surface {
+  --select-menu-max-height: 360px;
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  overflow: hidden;
+  width: min(328px, calc(100vw - 24px));
+  max-height: min(var(--select-menu-max-height), calc(100vh - 24px));
+}
+
+.workspace-picker-search {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex: none;
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--divider);
+  color: var(--faint);
+}
+
+.workspace-picker-search svg {
+  width: var(--icon-xs);
+  height: var(--icon-xs);
+  flex: none;
+}
+
+.workspace-picker-search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--text);
+  font-size: var(--text-label);
+  line-height: var(--leading-normal);
+  outline: none;
+}
+
+.workspace-picker-search input::placeholder {
+  color: var(--faint);
+}
+
+.workspace-picker-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: 272px;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  padding: var(--space-1);
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.workspace-picker-item,
+.workspace-picker-add {
+  width: 100%;
+  min-height: 32px;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--radius-inner);
+  background: transparent;
+  color: var(--text);
+  text-align: start;
+  font-size: var(--text-label);
+  cursor: pointer;
+  transition: background-color var(--transition-fast), color var(--transition-fast);
+}
+
+.workspace-picker-item:hover,
+.workspace-picker-item:focus-visible,
+.workspace-picker-add:hover,
+.workspace-picker-add:focus-visible {
+  background: var(--surface-hover);
+  outline: none;
+}
+
+.workspace-picker-item.is-selected {
+  background: var(--nav-selected-bg);
+}
+
+.workspace-picker-item.is-selected:hover,
+.workspace-picker-item.is-selected:focus-visible {
+  background: var(--nav-selected-hover-bg);
+}
+
+.workspace-picker-icon {
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+  flex: none;
+  color: var(--faint);
+}
+
+.workspace-picker-item.is-selected .workspace-picker-icon {
+  color: var(--text);
+}
+
+.workspace-picker-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: var(--weight-medium);
+}
+
+.workspace-picker-parent {
+  flex: 0 1 auto;
+  max-width: 44%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--faint);
+  font-size: var(--text-caption);
+  text-align: end;
+}
+
+.workspace-picker-check {
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--accent);
+}
+
+.workspace-picker-check svg {
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+}
+
+.workspace-picker-empty {
+  margin: 0;
+  padding: var(--space-4) var(--space-2);
+  color: var(--faint);
+  font-size: var(--text-caption);
+  text-align: center;
+}
+
+.workspace-picker-footer {
+  flex: none;
+  padding: var(--space-1);
+  border-top: 1px solid var(--divider);
+}
+
+.workspace-picker-add {
+  color: var(--muted);
+  font-weight: var(--weight-medium);
+}
+
+.workspace-picker-add:hover,
+.workspace-picker-add:focus-visible {
+  color: var(--text);
+}
+
+.workspace-picker-add svg {
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+  flex: none;
+}

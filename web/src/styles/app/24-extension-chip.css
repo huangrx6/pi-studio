@@ -21,7 +21,7 @@
   overscroll-behavior: contain;
   padding: 10px 12px;
   border: 1px solid var(--border);
-  border-radius: var(--radius-control);
+  border-radius: var(--radius-popover);
   background: var(--dialog-surface);
   box-shadow: var(--shadow-popover);
 }
@@ -39,7 +39,7 @@
   display: block;
   margin: 10px 0 0 auto;
   padding: 3px 8px;
-  border-radius: var(--radius-control);
+  border-radius: var(--radius-inner);
   background: var(--accent-tint);
   color: var(--text-1);
   font-size: var(--text-caption);

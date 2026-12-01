@@ -1,5 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { PreferenceGroup, PreferenceRow } from '../../shared/settings/PreferenceGroup';
+import { useActionConfirmation } from '../../shared/ui/ConfirmDialog';
 import { LoadingIndicator } from '../../shared/ui/LoadingState';
 import { Select, type SelectOption } from '../../shared/ui/Select';
 import { useSettingsDraftGuard } from '../../shared/settings/SettingsDraftGuard';
@@ -34,6 +35,7 @@ type Props = {
 
 export function ConversationTitleSettings({ models = [] }: Props) {
   const showToast = useSettingsToast();
+  const confirmation = useActionConfirmation();
   const promptId = useId();
   const [saved, setSaved] = useState<TitleSettings>(cachedSettings ?? DEFAULT_SETTINGS);
   const [promptDraft, setPromptDraft] = useState<string>(cachedSettings?.customPrompt ?? '');
@@ -150,7 +152,7 @@ export function ConversationTitleSettings({ models = [] }: Props) {
     <PreferenceGroup title="会话命名" summary={groupSummary} defaultOpen>
       <PreferenceRow
         title="AI 自动命名"
-        description="发送首个问题后，后台异步调用模型提炼简洁会话名称；关闭后直接截取问题前段文字。"
+        description="首条消息后自动提炼会话标题。"
         className="general-setting-row"
         copyClassName="general-setting-label"
         descriptionClassName="general-setting-description"
@@ -173,7 +175,7 @@ export function ConversationTitleSettings({ models = [] }: Props) {
         <>
           <PreferenceRow
             title="命名模型"
-            description="默认使用当前会话模型；也可指定更轻快的模型专门生成标题。"
+            description="默认跟随当前对话模型。"
             className="general-setting-row"
             copyClassName="general-setting-label"
             descriptionClassName="general-setting-description"
@@ -192,7 +194,7 @@ export function ConversationTitleSettings({ models = [] }: Props) {
             <div className="general-title-prompt-head">
               <label htmlFor={promptId} className="general-title-prompt-label">自定义提示词</label>
               <p className="general-setting-description">
-                留空使用内置规则；可指定语言、字数或风格偏好（基础安全约束与单行格式仍会保留）。
+                留空使用内置规则；可指定语言、字数或风格。
               </p>
             </div>
             <textarea
@@ -238,7 +240,18 @@ export function ConversationTitleSettings({ models = [] }: Props) {
                     type="button"
                     className="settings-outline"
                     disabled={busy !== ''}
-                    onClick={() => {
+                    onClick={async () => {
+                      const ok = await confirmation.confirm({
+                        title: saved.customPrompt ? '确认恢复默认命名规则？' : '放弃未保存的命名提示词？',
+                        description: saved.customPrompt
+                          ? '恢复后将清空自定义命名提示词并改用默认规则。'
+                          : '取消后将清空当前尚未保存的提示词内容。',
+                        cancelLabel: '继续编辑',
+                        confirmLabel: saved.customPrompt ? '确认恢复默认' : '放弃修改',
+                        tone: 'danger',
+                        kind: 'discard',
+                      });
+                      if (!ok) return;
                       if (!saved.customPrompt) {
                         setPromptDraft('');
                         setTestResult(null);
@@ -251,21 +264,54 @@ export function ConversationTitleSettings({ models = [] }: Props) {
                   </button>
                 )}
                 {promptDirty && (
-                  <button
-                    type="button"
-                    className="settings-primary"
-                    disabled={busy !== ''}
-                    onClick={() => void savePatch({ customPrompt: normalizedDraft }, '命名提示词已保存')}
-                  >
-                    {busy === 'save' && <LoadingIndicator />}
-                    保存提示词
-                  </button>
+                  <>
+                    <button
+                      type="button"
+                      className="settings-outline"
+                      disabled={busy !== ''}
+                      onClick={async () => {
+                        const ok = await confirmation.confirm({
+                          title: '放弃未保存的命名提示词修改？',
+                          description: '取消后将恢复到上次保存的命名提示词。',
+                          cancelLabel: '继续编辑',
+                          confirmLabel: '放弃修改',
+                          tone: 'danger',
+                          kind: 'discard',
+                        });
+                        if (ok) {
+                          setPromptDraft(saved.customPrompt);
+                          setTestResult(null);
+                        }
+                      }}
+                    >
+                      取消修改
+                    </button>
+                    <button
+                      type="button"
+                      className="settings-primary"
+                      disabled={busy !== ''}
+                      onClick={async () => {
+                        const ok = await confirmation.confirm({
+                          title: '确认保存会话命名提示词？',
+                          description: '保存后，新对话将按当前提示词自动生成标题。',
+                          cancelLabel: '返回修改',
+                          confirmLabel: '确认保存',
+                          kind: 'save',
+                        });
+                        if (ok) void savePatch({ customPrompt: normalizedDraft }, '命名提示词已保存');
+                      }}
+                    >
+                      {busy === 'save' && <LoadingIndicator />}
+                      保存提示词
+                    </button>
+                  </>
                 )}
               </div>
             </div>
           </div>
         </>
       )}
+      {confirmation.dialog}
     </PreferenceGroup>
   );
 }

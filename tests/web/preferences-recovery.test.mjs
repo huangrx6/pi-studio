@@ -2,8 +2,11 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 const {
+  applyWindowAppearance,
   DEFAULT_PREFERENCES,
+  DEFAULT_TYPOGRAPHY,
   loadPreferences,
+  matchTypographyPreset,
   normalizePreferences,
   savePreferences,
 } = await import('../../web/src/shared/lib/preferences.ts');
@@ -205,4 +208,65 @@ test('terminal background mode and custom hex color normalize and persist across
     terminalBackgroundMode: 'system',
   }, storage);
   assert.equal(loadPreferences(storage).terminalBackgroundMode, 'system');
+});
+
+test('typography preferences default to 14px body, clamp safely, drop locked roles and sync CSS variables', () => {
+  assert.deepEqual(DEFAULT_TYPOGRAPHY, { body: 14, code: 12, description: 11 });
+  assert.equal(matchTypographyPreset(DEFAULT_TYPOGRAPHY), 'standard');
+  assert.equal(matchTypographyPreset({ body: 13, code: 11, description: 11 }), 'compact');
+  assert.equal(matchTypographyPreset({ body: 16, code: 13, description: 12 }), 'comfortable');
+  assert.equal(matchTypographyPreset({ body: 15, code: 12, description: 11 }), null);
+
+  const normalized = normalizePreferences({
+    typography: {
+      body: 30,
+      code: 4,
+      description: 19,
+      label: 28,
+      caption: 24,
+      title: 40,
+    },
+  });
+  assert.deepEqual(normalized.typography, {
+    body: 18,
+    code: 11,
+    description: 13,
+  });
+
+  const applied = new Map();
+  const root = {
+    dataset: {},
+    style: {
+      setProperty: (name, value) => applied.set(name, value),
+      removeProperty: (name) => applied.delete(name),
+    },
+  };
+  applyWindowAppearance(normalized, root);
+  assert.equal(applied.get('--text-body'), '18px');
+  assert.equal(applied.get('--text-code'), '11px');
+  assert.equal(applied.get('--text-description'), '13px');
+  assert.equal(applied.has('--text-label'), false);
+  assert.equal(applied.has('--text-caption'), false);
+  assert.equal(applied.has('--text-title'), false);
+
+  applyWindowAppearance(DEFAULT_PREFERENCES, root);
+  assert.equal(applied.has('--text-body'), false);
+  assert.equal(applied.has('--text-code'), false);
+  assert.equal(applied.has('--text-description'), false);
+  assert.equal(root.dataset.toastPosition, 'bottom-right');
+});
+
+test('toastPosition validates supported placements and syncs to root dataset', () => {
+  assert.equal(DEFAULT_PREFERENCES.toastPosition, 'bottom-right');
+  assert.equal(normalizePreferences({ toastPosition: 'top-right' }).toastPosition, 'top-right');
+  assert.equal(normalizePreferences({ toastPosition: 'bottom-center' }).toastPosition, 'bottom-center');
+  assert.equal(normalizePreferences({ toastPosition: 'top-center' }).toastPosition, 'top-center');
+  assert.equal(normalizePreferences({ toastPosition: 'left-corner' }).toastPosition, 'bottom-right');
+
+  const root = {
+    dataset: {},
+    style: { setProperty: () => {}, removeProperty: () => {} },
+  };
+  applyWindowAppearance(normalizePreferences({ toastPosition: 'top-right' }), root);
+  assert.equal(root.dataset.toastPosition, 'top-right');
 });

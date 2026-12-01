@@ -3,6 +3,7 @@ import { Globe, Laptop, RefreshCw, SlidersHorizontal, Wifi } from 'lucide-react'
 import { PreferenceGroup } from '../../shared/settings/PreferenceGroup';
 import { SettingsPageHeader } from '../../shared/settings/SettingsPageHeader';
 import { LoadingState } from '../../shared/ui/LoadingState';
+import { useActionConfirmation } from '../../shared/ui/ConfirmDialog';
 import { useDeferredEnter } from '../../shared/ui/useDeferredEnter';
 import { useSettingsDraftGuard } from '../../shared/settings/SettingsDraftGuard';
 import { useSettingsToast } from '../../shared/settings/SettingsToast';
@@ -22,6 +23,7 @@ let cachedDetectedRoute: NetworkRoute | undefined;
 
 export function NetworkSettings() {
   const showToast = useSettingsToast();
+  const confirmation = useActionConfirmation();
   const [saved, setSaved] = useState<Settings | undefined>(cachedNetworkSettings);
   const [draft, setDraft] = useState<Settings | undefined>(cachedNetworkSettings);
   const [busy, setBusy] = useState(cachedNetworkSettings ? '' : 'load');
@@ -77,6 +79,16 @@ export function NetworkSettings() {
 
   async function act(action: 'save' | 'detect' | 'test') {
     if (busy || !draft) return;
+    if (action === 'save') {
+      const ok = await confirmation.confirm({
+        title: '确认保存网络代理设置？',
+        description: '保存后，后续模型请求与资源下载将立即使用新的代理配置。',
+        cancelLabel: '返回修改',
+        confirmLabel: '确认保存',
+        kind: 'save',
+      });
+      if (!ok) return;
+    }
     const id = ++generation.current;
     setBusy(action); setFieldError(undefined);
     try {
@@ -169,6 +181,29 @@ export function NetworkSettings() {
 
           <div className="network-actions">
             <span className="network-help">{dirty ? '有未保存的更改' : ''}</span>
+            {dirty && (
+              <button
+                type="button"
+                className="settings-outline"
+                disabled={Boolean(busy)}
+                onClick={async () => {
+                  const ok = await confirmation.confirm({
+                    title: '放弃未保存的网络代理修改？',
+                    description: '取消后将恢复到上次保存的代理配置。',
+                    cancelLabel: '继续编辑',
+                    confirmLabel: '放弃修改',
+                    tone: 'danger',
+                    kind: 'discard',
+                  });
+                  if (ok && saved) {
+                    setDraft(saved);
+                    setFieldError(undefined);
+                  }
+                }}
+              >
+                取消修改
+              </button>
+            )}
             <button type="submit" className="settings-save" disabled={Boolean(busy) || !dirty}>{busy === 'save' ? '正在保存…' : '保存设置'}</button>
           </div>
         </form>
@@ -201,5 +236,6 @@ export function NetworkSettings() {
         </div>
       </PreferenceGroup>
     </div>}
+    {confirmation.dialog}
   </div>;
 }

@@ -107,8 +107,8 @@ Markdown 在这里被重新调大行高，标题改用衬线展示字体。 */
 
 /* Open execution canvas: dot grid, vertical thread, colored nodes, soft log rows. */
 
-/* 会话缩略导航：每一次提问一枚极简圆点，紧贴主区域左缘。
-   超过最大高度时在轨道内滚动（隐藏滚动条，上下渐隐）。 */
+/* 会话缩略导航：固定槽位上限（最多 20 格），紧贴主区域左缘。
+   焦点附近逐轮以圆点展开，上下超出部分自动聚合成胶囊段，保持高度恒定。 */
 .conversation-outline {
   --outline-width: 22px;
   --outline-gutter: max(var(--session-gutter), calc((100cqw - var(--content) - var(--dsh-scrollbar-width)) / 2));
@@ -126,31 +126,31 @@ Markdown 在这里被重新调大行高，标题改用衬线展示字体。 */
   position: relative;
   display: flex;
   width: 100%;
-  max-height: min(100%, 56vh, 520px);
   flex-direction: column;
   align-items: center;
   padding: 6px 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
   pointer-events: auto;
-  scrollbar-width: none;
-  mask-image: linear-gradient(180deg, transparent 0, var(--mask-opaque) 14px, var(--mask-opaque) calc(100% - 14px), transparent 100%);
 }
-.outline-track::-webkit-scrollbar { display: none; }
-.outline-track.is-virtualized { overflow-anchor: none; }
-.outline-spacer { flex: none; width: 100%; pointer-events: none; }
-.outline-track.is-virtualized .outline-item,
-.outline-track.is-virtualized .outline-tick {
+.outline-item {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  width: 100%;
   min-height: 14px;
   height: 14px;
+  flex: none;
+  align-items: center;
+  justify-content: center;
 }
-.outline-item { position: relative; z-index: 1; display: flex; width: 100%; min-height: 14px; height: 14px; flex: none; align-items: center; justify-content: center; }
+.outline-item.is-cluster {
+  min-height: 20px;
+  height: 20px;
+}
 .outline-item.is-hovered { z-index: 4; }
 .outline-tick {
   display: flex;
   width: 100%;
-  height: 14px;
-  min-height: 14px;
+  height: 100%;
   align-items: center;
   justify-content: center;
   padding: 0;
@@ -164,25 +164,45 @@ Markdown 在这里被重新调大行高，标题改用衬线展示字体。 */
   height: 6px;
   border-radius: var(--radius-round);
   background: var(--border-strong);
-  transition: background 140ms ease;
+  transition: background-color var(--transition-fast), transform var(--transition-fast), width var(--transition-fast);
 }
-.outline-tick:hover .outline-line { background: var(--text-2); }
-.outline-tick.is-active .outline-line { background: var(--accent); }
+.outline-tick.is-cluster .outline-line {
+  width: 4px;
+  height: 14px;
+}
+.outline-tick:hover .outline-line,
+.outline-tick.is-hovered .outline-line {
+  background: var(--text-2);
+}
+.outline-tick.is-cluster:hover .outline-line,
+.outline-tick.is-cluster.is-hovered .outline-line {
+  width: 5px;
+  background: var(--text);
+}
+.outline-tick.is-active .outline-line {
+  background: var(--accent);
+}
 .outline-preview {
   position: absolute;
   z-index: 40;
   left: calc(100% + 6px);
-  transform: translateY(-50%);
   pointer-events: auto;
   width: min(340px, calc(100cqw - var(--outline-width) - var(--space-6)));
   padding: 12px 14px 13px;
   border: 1px solid var(--border);
-  border-radius: var(--radius-control);
+  border-radius: var(--radius-popover);
   background: var(--overlay-surface);
   box-shadow: var(--shadow-popover);
   color: var(--text);
   text-align: left;
   cursor: pointer;
+}
+/* 桥接左侧轨道与浮窗之间的 6px 空隙，防止鼠标横移进入列表时误关闭。 */
+.outline-preview::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 -10px;
+  width: 10px;
 }
 .outline-preview:hover { border-color: var(--border-hover); }
 .outline-preview:focus-visible { outline: 1px solid var(--focus-color); outline-offset: 2px; }
@@ -190,15 +210,83 @@ Markdown 在这里被重新调大行高，标题改用衬线展示字体。 */
 .outline-preview-role::before { content: ''; width: 5px; height: 5px; border-radius: var(--radius-round); background: var(--accent); }
 .outline-preview-role > span { margin-left: auto; color: var(--faint); font-variant-numeric: tabular-nums; }
 .outline-preview-text { display: -webkit-box; margin-top: 7px; overflow: hidden; color: var(--muted); font-size: var(--text-description); line-height: var(--leading-relaxed); -webkit-line-clamp: 4; -webkit-box-orient: vertical; }
+
+.outline-preview.is-cluster {
+  display: flex;
+  flex-direction: column;
+  width: min(360px, calc(100cqw - var(--outline-width) - var(--space-6)));
+  padding: 0;
+  cursor: default;
+}
+.outline-cluster-head {
+  display: grid;
+  gap: 2px;
+  flex: none;
+  padding: var(--space-3) var(--space-4) var(--space-2);
+  border-bottom: 1px solid var(--divider);
+}
+.outline-cluster-head strong {
+  color: var(--text);
+  font-size: var(--text-label);
+  font-weight: var(--weight-semibold);
+}
+.outline-cluster-head span {
+  color: var(--faint);
+  font-size: var(--text-caption);
+  font-variant-numeric: tabular-nums;
+}
+.outline-cluster-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  max-height: min(300px, 52vh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--space-1);
+}
+.outline-cluster-row {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  width: 100%;
+  padding: 6px var(--space-2);
+  border: 0;
+  border-radius: var(--radius-inner);
+  background: transparent;
+  color: var(--text);
+  text-align: start;
+  cursor: pointer;
+  transition: background-color var(--transition-fast);
+}
+.outline-cluster-row:hover,
+.outline-cluster-row:focus-visible {
+  background: var(--surface-hover);
+  outline: none;
+}
+.outline-cluster-time {
+  flex: none;
+  min-width: 36px;
+  color: var(--faint);
+  font-family: var(--mono);
+  font-size: var(--text-caption);
+  font-variant-numeric: tabular-nums;
+}
+.outline-cluster-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text);
+  font-size: var(--text-description);
+  line-height: var(--leading-normal);
+}
 @media (max-height: 560px) {
-  .outline-item, .outline-tick { min-height: 12px; height: 12px; }
+  .outline-item { min-height: 12px; height: 12px; }
+  .outline-item.is-cluster { min-height: 17px; height: 17px; }
+  .outline-tick.is-cluster .outline-line { height: 12px; }
   .outline-preview { padding-block: 10px; }
-  /* Virtualized tracks keep a stable row height so scroll math stays exact. */
-  .outline-track.is-virtualized .outline-item,
-  .outline-track.is-virtualized .outline-tick {
-    min-height: 14px;
-    height: 14px;
-  }
+  .outline-preview.is-cluster { padding-block: 0; }
 }
 
 .user-text { white-space: pre-wrap; }

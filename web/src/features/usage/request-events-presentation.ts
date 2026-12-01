@@ -329,3 +329,21 @@ export function buildEventDiagnostics(event: RequestEventItem): EventDiagnostic[
   }
   return list;
 }
+
+export type PaginationToken = number | 'ellipsis';
+
+/** Build compact 1-based page buttons (<= 7 slots) with ellipsis for large event tables. */
+export function buildPaginationItems(currentPage: number, totalPages: number): PaginationToken[] {
+  const total = Math.max(1, Math.floor(totalPages));
+  const current = Math.min(total, Math.max(1, Math.floor(currentPage)));
+  if (total <= 7) {
+    return Array.from({ length: total }, (_, index) => index + 1);
+  }
+  if (current <= 3) {
+    return [1, 2, 3, 4, 'ellipsis', total];
+  }
+  if (current >= total - 2) {
+    return [1, 'ellipsis', total - 3, total - 2, total - 1, total];
+  }
+  return [1, 'ellipsis', current - 1, current, current + 1, 'ellipsis', total];
+}

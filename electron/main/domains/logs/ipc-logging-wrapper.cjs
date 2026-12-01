@@ -34,6 +34,10 @@ const SLOW_CALL_EXCLUDED_CHANNELS = Object.freeze(new Set([
   'pi:device-storage-cleanup',
   // OS pickers & interactive dialogs
   'pi:background-media-choose',
+  'pi:remote-host-cover-choose',
+  'pi:remote-host-pick-key',
+  'pi:plan-icon-choose',
+  'pi:plan-pick-directory',
   'pi:browser-pick-download-directory',
   'pi:choose-workspace',
   'pi:pick-attachments',

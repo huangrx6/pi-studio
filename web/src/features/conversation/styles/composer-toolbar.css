@@ -4,7 +4,8 @@
 .composer-toolbar .composer-right { margin-left: auto; }
 .composer-toolbar .composer-context-group { flex-wrap: wrap; }
 .composer-toolbar .send-button.is-stop:disabled .spin { color: var(--loading, var(--accent)); }
-.composer-toolbar button:focus-visible { outline: 2px solid var(--focus-color); outline-offset: 2px; }
+.composer-toolbar button:focus-visible { outline: 1.5px solid var(--focus-color); outline-offset: -1.5px; }
+.composer-toolbar .send-button:focus-visible { outline: 1.5px solid var(--focus-color); outline-offset: 1px; }
 
 /* Wide panes keep the toolbar on one row; a single primary action morphs by state. */
 @container main-pane (min-width: 661px) {
@@ -48,7 +49,7 @@
   height: 24px;
   flex: none;
   padding: 0 8px;
-  border-radius: var(--radius-control);
+  border-radius: var(--radius-inner);
   background: var(--accent-tint);
   color: var(--text-1);
   font-size: var(--text-label);

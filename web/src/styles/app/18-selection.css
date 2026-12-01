@@ -22,7 +22,18 @@
   background: var(--nav-selected-hover-bg);
 }
 
+.shell-sidebar :is(.nav-row, .workspace-row, .session-row, .bottom-row, .icon-button):focus-visible {
+  outline: 1.5px solid var(--focus-color);
+  outline-offset: -1.5px;
+}
+
 @media (forced-colors: none) {
-  /* Chromium's native outline can still appear when a dismissed surface returns focus. */
-  [data-pointer-dismiss]:focus { outline: none; }
+  /* Suppress focus rings when Escape restores focus to a pointer-activated control. */
+  [data-pointer-dismiss]:is(:focus, :focus-visible) {
+    outline: none !important;
+    box-shadow: none !important;
+  }
+  .pi-select-trigger[data-pointer-dismiss]:is(:focus, :focus-visible):not(.is-open) {
+    border-color: var(--border-strong);
+  }
 }

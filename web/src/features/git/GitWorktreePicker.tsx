@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Check, Settings2 } from 'lucide-react';
 import { worktreeIcon } from './git-icons';
-import { errorText } from '../../shared/lib/error-text';
+import { useToast } from '../../shared/ui/Toast';
 import type { GitWorkspaceStatus } from '../../types/git-types';
 import { GitContextPicker, useGitPickerData } from './GitContextPicker';
 import { worktreeAvailability, worktreeHint, worktreeName, worktreeRef } from './worktree-label';
@@ -31,9 +31,9 @@ export function GitWorktreePicker(props: PickerProps) {
 export function WorktreeOptions({ cwd, repository, status, onOpen, query, close, onManage, showManage = true }: PickerProps & {
   query: string; close: () => void; onManage: () => void; showManage?: boolean;
 }) {
+  const toast = useToast();
   const { data, loading, error } = useGitPickerData(cwd, repository, listWorktrees);
   const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState('');
   const mounted = useRef(false);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const primary = data?.[0];
@@ -42,14 +42,14 @@ export function WorktreeOptions({ cwd, repository, status, onOpen, query, close,
     .some(value => value?.toLowerCase().includes(query.toLowerCase()))) || [];
   async function open(path: string) {
     if (busy || loading) return;
-    setBusy(true); setNotice('');
+    setBusy(true);
     try {
       const target = await window.piApi.gitWorktree(cwd, { repository, kind: 'open', path });
       if (!mounted.current) return;
       await onOpen(target);
       if (mounted.current) close();
     } catch (cause) {
-      if (mounted.current) { setNotice(errorText(cause)); window.dispatchEvent(new Event(gitChangedEvent)); }
+      if (mounted.current) { toast.error(cause); window.dispatchEvent(new Event(gitChangedEvent)); }
     } finally {
       if (mounted.current) setBusy(false);
     }
@@ -74,6 +74,5 @@ export function WorktreeOptions({ cwd, repository, status, onOpen, query, close,
       {!matches.length && <p className="git-branch-empty" role={error ? 'alert' : 'status'}>{error || (loading ? '正在读取工作树…' : '没有匹配的工作树')}</p>}
     </div>
     {showManage && <button type="button" className="git-branch-open-workbench" disabled={busy} onClick={onManage}><Settings2 aria-hidden="true" />管理工作树…</button>}
-    {notice && <p role="alert">{notice}</p>}
   </>;
 }

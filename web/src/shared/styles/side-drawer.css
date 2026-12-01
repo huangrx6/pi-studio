@@ -1,0 +1,88 @@
+/* Shared floating slide-over drawer shell and enter/exit motion.
+ * Consumes only shared Pi Studio semantic palette, radius, shadow, and spacing tokens. */
+
+.pi-side-drawer-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 95;
+  display: flex;
+  justify-content: flex-end;
+  padding: var(--space-3);
+  background: var(--scrim);
+  backdrop-filter: blur(3px);
+  opacity: 1;
+  transition: opacity 220ms cubic-bezier(.22, 1, .36, 1);
+}
+
+.pi-side-drawer-backdrop[data-drawer-phase="entering"] {
+  opacity: 0;
+}
+
+.pi-side-drawer-backdrop[data-drawer-phase="closing"] {
+  opacity: 0;
+  transition: opacity 170ms cubic-bezier(.4, 0, 1, 1);
+  pointer-events: none;
+}
+
+.pi-side-drawer {
+  width: min(600px, calc(100vw - var(--space-6)));
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-dialog);
+  background: var(--surface-floating);
+  box-shadow: var(--shadow-shell);
+  font-variant-numeric: tabular-nums;
+  transform: translate3d(0, 0, 0);
+  opacity: 1;
+  will-change: transform, opacity;
+  transition:
+    transform 240ms cubic-bezier(.22, 1, .36, 1),
+    opacity 200ms cubic-bezier(.22, 1, .36, 1);
+}
+
+.pi-side-drawer.is-lg {
+  width: min(680px, calc(100vw - var(--space-6)));
+}
+
+.pi-side-drawer.is-xl {
+  width: min(1040px, calc(100vw - var(--space-6)));
+}
+
+.pi-side-drawer-backdrop[data-drawer-phase="entering"] .pi-side-drawer {
+  transform: translate3d(28px, 0, 0);
+  opacity: 0;
+}
+
+.pi-side-drawer-backdrop[data-drawer-phase="closing"] .pi-side-drawer {
+  transform: translate3d(24px, 0, 0);
+  opacity: 0;
+  transition:
+    transform 180ms cubic-bezier(.4, 0, 1, 1),
+    opacity 160ms cubic-bezier(.4, 0, 1, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pi-side-drawer-backdrop,
+  .pi-side-drawer {
+    transition: none;
+  }
+}
+
+@media (max-width: 640px) {
+  .pi-side-drawer-backdrop {
+    padding: 0;
+  }
+
+  .pi-side-drawer,
+  .pi-side-drawer.is-lg,
+  .pi-side-drawer.is-xl {
+    width: 100vw;
+    border-radius: 0;
+    border: 0;
+  }
+}

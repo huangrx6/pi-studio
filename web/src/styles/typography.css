@@ -1,14 +1,14 @@
 /* 桌面界面的字号按文字用途选用。主窗口、菜单栏和工具窗口共用此表。 */
 :root {
-  --text-display: clamp(var(--text-title), calc(2.4vw - 1px), 25px); /* 欢迎语 */
+  --text-display: clamp(var(--text-title), calc(2.4vw - 1px), max(25px, calc(var(--text-title) + 4px))); /* 欢迎语 */
   --text-title: 21px;       /* 页面标题、文档一级标题 */
   --text-heading: 17px;     /* 弹窗标题、文档二级标题 */
-  --text-subtitle: 14px;    /* 分组标题、文档三级标题 */
-  --text-body: 12px;        /* 正文与默认对话字号 */
-  --text-label: var(--text-body); /* 按钮、导航、表单和列表主标签 */
+  --text-subtitle: 15px;    /* 分组标题、文档三级标题 */
+  --text-body: 14px;        /* 正文与默认对话字号 */
+  --text-label: 12px;       /* 按钮、导航、表单和列表主标签 */
   --text-description: 11px; /* 说明、摘要和反馈 */
   --text-caption: 10px;     /* 时间、徽标、快捷键和计数 */
-  --text-code: var(--text-description);
+  --text-code: 12px;        /* 代码块、行内代码与等宽内容 */
   --text-metric: var(--text-title); /* 独立展示的数值 */
 
   --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;

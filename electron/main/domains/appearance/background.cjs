@@ -25,6 +25,16 @@ const {
   mimeTypeForPath,
   resolveBackgroundMediaPath,
 } = require('./background-media.cjs');
+const {
+  HOST_COVER_HOST,
+  hostCoverMimeTypeForPath,
+  resolveHostCoverMediaPath,
+} = require('../remote-hosts/index.cjs');
+const {
+  PLAN_ICON_HOST,
+  planIconMimeTypeForPath,
+  resolvePlanIconMediaPath,
+} = require('../plans/index.cjs');
 
 let protocolInstalled = false;
 
@@ -51,6 +61,27 @@ async function registerBackgroundProtocol() {
     try {
       if (request.method !== 'GET' && request.method !== 'HEAD') {
         return new Response('Method not allowed', { status: 405, headers: { Allow: 'GET, HEAD' } });
+      }
+      const parsed = new URL(request.url);
+      if (parsed.hostname === HOST_COVER_HOST) {
+        const coverPath = resolveHostCoverMediaPath(studioDataDirectory(), request.url);
+        const coverMime = hostCoverMimeTypeForPath(coverPath);
+        return await mediaResponse(
+          request,
+          coverPath,
+          coverMime,
+          'private, max-age=31536000, immutable',
+        );
+      }
+      if (parsed.hostname === PLAN_ICON_HOST) {
+        const iconPath = resolvePlanIconMediaPath(studioDataDirectory(), request.url);
+        const iconMime = planIconMimeTypeForPath(iconPath);
+        return await mediaResponse(
+          request,
+          iconPath,
+          iconMime,
+          'private, max-age=31536000, immutable',
+        );
       }
       const filePath = resolveBackgroundMediaPath(studioDataDirectory(), request.url);
       const mime = mimeTypeForPath(filePath);

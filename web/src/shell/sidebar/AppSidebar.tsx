@@ -1,13 +1,15 @@
 import {
-  CalendarCheck, ChevronsDown, ChevronsRight, FolderPlus,
+  CalendarCheck, CalendarDays, ChevronsDown, ChevronsRight, FolderPlus,
   History, Search, MessageCirclePlus,
 } from 'lucide-react';
 import { memo, type ReactNode } from 'react';
 import {
+  hostsMenu,
   mobileMenu,
   pluginMenu,
   sidebarSections,
   teamMenu,
+  type HostsView,
   type MobileView,
   type PluginWorkspaceSection,
   type SettingsTab,
@@ -22,8 +24,9 @@ import type { PiWorkspace } from '../layout/app-types';
 import type { TeamRoute } from '../../features/team/TeamCanvas';
 import { TeamSidebarProjects } from '../../features/team/TeamSidebarProjects';
 import type { ExtensionUiItem } from '../../types/extension-types';
+import type { TemporaryChatSummary } from '../../types/chat-types';
 import { ExtensionStatusIcon } from '../../features/extensions/ExtensionStatusIcon';
-import { LoadingState } from '../../shared/ui/LoadingState';
+import { TemporaryHistoryList } from '../../features/temporary-chat/TemporaryHistoryList';
 import { ConversationListNotice } from '../session/ConversationListNotice';
 import type { SidebarWorkspaceActions } from './SidebarWorkspaceList';
 import { SidebarWorkspaceList } from './SidebarWorkspaceList';
@@ -34,24 +37,30 @@ import type { SidebarProject } from './sidebar-projects';
 import '../styles/sidebar-navigation.css';
 
 export { sidebarSections };
-export type { MobileView, SidebarSection, TeamView };
-export type PlansView = 'plans' | 'runs';
+export type { HostsView, MobileView, SidebarSection, TeamView };
+export type PlansView = 'schedule' | 'plans' | 'runs';
 
 type AppSidebarProps = {
   section: SidebarSection;
   onSectionChange: (section: SidebarSection) => void;
   plansView: PlansView;
   onPlansViewChange: (view: PlansView) => void;
+  hostsView: HostsView;
+  onHostsViewChange: (view: HostsView) => void;
   teamRoute: TeamRoute;
   onTeamNavigate: (route: TeamRoute) => void;
   mobileView: MobileView;
   onMobileViewChange: (view: MobileView) => void;
-  temporaryHistory: readonly { id: string; title: string }[];
+  temporaryHistory: readonly TemporaryChatSummary[];
+  archivedTemporaryHistory: readonly TemporaryChatSummary[];
   activeTemporaryId: string | null;
   temporaryHistoryLoading?: boolean;
   temporaryHistoryError?: string;
   onRetryTemporaryHistory?: () => void;
   onOpenTemporaryHistory: (id: string) => void;
+  onRenameTemporaryHistory: (id: string, title: string) => Promise<void>;
+  onArchiveTemporaryHistory: (id: string, archived: boolean) => Promise<void>;
+  onDeleteTemporaryHistory: (id: string) => Promise<void>;
   onStartSession: () => void;
   onOpenTemporaryChat: () => void;
   onOpenSettings: (page?: SettingsTab) => void;
@@ -130,9 +139,11 @@ function PluginNavigation({ panels, onOpen }: {
 
 function AppSidebarView({
   section, onSectionChange, plansView, onPlansViewChange,
+  hostsView, onHostsViewChange,
   teamRoute, onTeamNavigate, mobileView, onMobileViewChange,
-  temporaryHistory, activeTemporaryId, temporaryHistoryLoading,
+  temporaryHistory, archivedTemporaryHistory, activeTemporaryId, temporaryHistoryLoading,
   temporaryHistoryError, onRetryTemporaryHistory, onOpenTemporaryHistory,
+  onRenameTemporaryHistory, onArchiveTemporaryHistory, onDeleteTemporaryHistory,
   onStartSession,
   onOpenTemporaryChat,
   onOpenSettings,
@@ -194,7 +205,7 @@ function AppSidebarView({
                     else onOpenWorkspaceSearch();
                   }}><Search /></HintButton>
                 </>}
-                <HintButton className="icon-button" onClick={onChooseFile} aria-label="打开工作区" hint="添加工作区">
+                <HintButton className="icon-button" onClick={onChooseFile} aria-label="添加项目" hint="添加项目（本机或远程）">
                   <FolderPlus aria-hidden="true" />
                 </HintButton>
               </div>
@@ -225,19 +236,20 @@ function AppSidebarView({
           </section>
           {section === 'temporary' && <section className="sidebar-context" aria-label="临时对话菜单">
             <NavigationRow icon={<MessageCirclePlus />} label="新建临时对话"
-              active={!temporaryHistory.some(chat => chat.id === activeTemporaryId)}
+              active={!temporaryHistory.some(chat => chat.id === activeTemporaryId) && !archivedTemporaryHistory.some(chat => chat.id === activeTemporaryId)}
               onClick={onOpenTemporaryChat} />
-            <div className="sidebar-context-scroll">
-              <h3 className="sidebar-group-title">对话记录</h3>
-              {temporaryHistoryLoading && !temporaryHistory.length && <LoadingState className="sidebar-list-notice">正在读取记录…</LoadingState>}
-              {temporaryHistoryError ? <div className="sidebar-list-notice" role="alert">
-                {temporaryHistoryError}
-                {onRetryTemporaryHistory && <button type="button" onClick={onRetryTemporaryHistory}>重试</button>}
-              </div> : !temporaryHistoryLoading && !temporaryHistory.length && <p className="sidebar-list-notice">暂无临时对话记录</p>}
-              {temporaryHistory.map(chat => <NavigationRow key={chat.id}
-                label={chat.title || '临时对话'} active={chat.id === activeTemporaryId}
-                onClick={() => onOpenTemporaryHistory(chat.id)} />)}
-            </div>
+            <TemporaryHistoryList
+              history={temporaryHistory}
+              archivedHistory={archivedTemporaryHistory}
+              activeId={activeTemporaryId}
+              loading={temporaryHistoryLoading}
+              error={temporaryHistoryError}
+              onRetry={onRetryTemporaryHistory}
+              onOpen={onOpenTemporaryHistory}
+              onRename={onRenameTemporaryHistory}
+              onArchive={onArchiveTemporaryHistory}
+              onDelete={onDeleteTemporaryHistory}
+            />
           </section>}
           {section === 'plugins' && <section className="sidebar-context" aria-label="插件菜单">
             {pluginMenu.map(({ id, label, icon: Icon }) => (
@@ -252,10 +264,17 @@ function AppSidebarView({
             <PluginNavigation panels={launchableApps} onOpen={onOpenApp} />
           </section>}
           {section === 'plans' && <nav className="sidebar-context" aria-label="计划菜单">
-            <NavigationRow icon={<CalendarCheck />} label="计划列表" active={plansView === 'plans'}
+            <NavigationRow icon={<CalendarDays />} label="执行日程" active={plansView === 'schedule'}
+              onClick={() => onPlansViewChange('schedule')} />
+            <NavigationRow icon={<CalendarCheck />} label="全部计划" active={plansView === 'plans'}
               onClick={() => onPlansViewChange('plans')} />
             <NavigationRow icon={<History />} label="运行记录" active={plansView === 'runs'}
               onClick={() => onPlansViewChange('runs')} />
+          </nav>}
+          {section === 'hosts' && <nav className="sidebar-context" aria-label="主机菜单">
+            {hostsMenu.map(({ id, label, icon: Icon }) =>
+              <NavigationRow key={id} icon={<Icon aria-hidden="true" />} label={label}
+                active={hostsView === id} onClick={() => onHostsViewChange(id)} />)}
           </nav>}
           {section === 'team' && <nav className="sidebar-context" aria-label="团队菜单">
             {teamMenu.map(({ id, label, icon: Icon }) =>

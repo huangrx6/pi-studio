@@ -1,0 +1,455 @@
+/* ============================================================================
+ * Plugins Ecosystem Flagship Workspace Shell & 3D Thematic Sculptures
+ * 100% global tokens from palette.css / tokens.css / typography.css.
+ * ========================================================================== */
+
+.plg-canvas {
+  position: relative;
+  overflow: hidden;
+  background: var(--surface-canvas);
+}
+
+.plg-scroll {
+  container: plugin-hub / inline-size;
+  height: 100%;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 0;
+}
+
+/* ---- Populated Flagship Workspace ---- */
+.plg-workspace {
+  position: relative;
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  padding: var(--space-7) clamp(20px, 4cqi, 48px) var(--space-6);
+  box-sizing: border-box;
+  overflow-x: clip;
+}
+
+/* Top-right ambient 3D thematic sculpture (seamless Light & Dark blend) */
+.plg-workspace-ambient {
+  position: absolute;
+  top: calc(-1 * var(--space-4));
+  right: clamp(8px, 3cqi, 44px);
+  width: clamp(230px, 28cqi, 370px);
+  aspect-ratio: 16 / 9;
+  pointer-events: none;
+  user-select: none;
+  z-index: 0;
+  opacity: 0.72;
+  -webkit-mask-image: radial-gradient(ellipse 68% 68% at 54% 48%, var(--mask-opaque) 42%, transparent 92%);
+  mask-image: radial-gradient(ellipse 68% 68% at 54% 48%, var(--mask-opaque) 42%, transparent 92%);
+}
+
+.plg-ambient-art,
+.plg-hero-art {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+
+.plg-ambient-art.is-dark-art,
+.plg-hero-art.is-dark-art {
+  display: block;
+  mix-blend-mode: lighten;
+  filter: saturate(1.1) contrast(1.06);
+}
+
+.plg-ambient-art.is-light-art,
+.plg-hero-art.is-light-art {
+  display: none;
+}
+
+:root[data-theme='light'] .plg-ambient-art.is-dark-art,
+:root[data-theme='light'] .plg-hero-art.is-dark-art {
+  display: none;
+}
+
+:root[data-theme='light'] .plg-ambient-art.is-light-art,
+:root[data-theme='light'] .plg-hero-art.is-light-art {
+  display: block;
+  mix-blend-mode: multiply;
+  filter: saturate(1.1) contrast(1.05);
+}
+
+:root[data-theme='light'] .plg-workspace-ambient {
+  opacity: 0.88;
+}
+
+.plg-sculpture-wrap {
+  position: relative;
+  width: min(360px, 84%);
+  aspect-ratio: 16 / 9;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  user-select: none;
+  -webkit-mask-image: radial-gradient(ellipse 68% 68% at 50% 50%, var(--mask-opaque) 48%, transparent 94%);
+  mask-image: radial-gradient(ellipse 68% 68% at 50% 50%, var(--mask-opaque) 48%, transparent 94%);
+}
+
+.plg-workspace-shell {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  max-width: 1120px;
+  min-height: calc(100vh - 116px);
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+/* ---- Editorial Hero Header ---- */
+.plg-workspace-hero {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-3) var(--space-5);
+  padding-top: var(--space-1);
+}
+
+.plg-workspace-hero-left {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+  max-width: 68ch;
+}
+
+.plg-workspace-title-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.plg-workspace-title-row h1 {
+  margin: 0;
+  color: var(--text);
+  font-size: var(--text-display);
+  font-weight: var(--weight-semibold);
+  letter-spacing: -0.025em;
+  line-height: var(--leading-tight);
+}
+
+.plg-count-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  height: 22px;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-round);
+  background: var(--surface-raised);
+  color: var(--muted);
+  font-size: var(--text-caption);
+  font-weight: var(--weight-medium);
+  font-variant-numeric: tabular-nums;
+}
+
+.plg-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 22px;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-round);
+  background: var(--surface-raised);
+  color: var(--text-2);
+  font-size: var(--text-caption);
+  font-weight: var(--weight-medium);
+  font-variant-numeric: tabular-nums;
+}
+
+.plg-status-pill[data-tone='success'] {
+  border-color: var(--divider);
+  background: var(--surface-raised);
+  color: var(--text-2);
+}
+
+.plg-status-pill[data-tone='success'] .plg-status-dot {
+  background: var(--success);
+}
+
+.plg-status-pill[data-tone='warning'] {
+  border-color: var(--warning-border);
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+
+.plg-status-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.plg-workspace-sub {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  color: var(--muted);
+  font-size: var(--text-description);
+  line-height: var(--leading-normal);
+}
+
+.plg-workspace-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+/* Elevated frosted button treatment over the ambient sculpture */
+.plg-workspace-actions > .settings-outline,
+.plg-workspace-actions > .icon-button {
+  border: 1px solid var(--border);
+  background: var(--card-floating-chip-bg);
+  color: var(--text-2);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+
+.plg-workspace-actions > .settings-outline:hover:not(:disabled),
+.plg-workspace-actions > .icon-button:hover:not(:disabled) {
+  border-color: var(--border-hover);
+  background: var(--surface-raised);
+  color: var(--text);
+}
+
+/* ---- Bento Ops Telemetry Strip (3 Cards) ---- */
+.plg-ops-strip {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+
+.plg-ops-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface-raised);
+  overflow: hidden;
+  transition: border-color var(--transition-fast);
+}
+
+.plg-ops-card[data-wash='warning'] {
+  border-color: var(--warning-border);
+}
+
+.plg-ops-card:hover {
+  border-color: var(--border-hover);
+}
+
+.plg-ops-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.plg-ops-label {
+  color: var(--muted);
+  font-size: var(--text-caption);
+  font-weight: var(--weight-medium);
+}
+
+.plg-ops-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 2px var(--space-2);
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-round);
+  background: var(--surface-inset);
+  color: var(--text-2);
+  font-size: var(--text-caption);
+  font-weight: var(--weight-medium);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.plg-ops-badge[data-tone='warning'] {
+  border-color: var(--warning-border);
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+
+.plg-ops-badge[data-tone='error'] {
+  border-color: var(--error-border);
+  background: var(--error-soft);
+  color: var(--error);
+}
+
+.plg-ops-value {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  color: var(--text);
+  font-size: var(--text-title);
+  font-weight: var(--weight-semibold);
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+}
+
+.plg-ops-value small {
+  color: var(--muted);
+  font-size: var(--text-description);
+  font-weight: var(--weight-regular);
+  letter-spacing: 0;
+}
+
+.plg-ops-meter {
+  height: 4px;
+  border-radius: var(--radius-round);
+  background: var(--tint-neutral);
+  overflow: hidden;
+}
+
+.plg-ops-meter-fill {
+  height: 100%;
+  border-radius: var(--radius-round);
+  background: var(--accent);
+  transition: width var(--motion-enter);
+}
+
+.plg-ops-sub {
+  color: var(--muted);
+  font-size: var(--text-caption);
+  line-height: var(--leading-normal);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---- Main Workspace Body & Hairline Footer ---- */
+.plg-workspace-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  min-width: 0;
+}
+
+.plg-workspace :is(.settings-sections, .settings-card, .settings-error) {
+  width: 100%;
+  max-width: none;
+  margin-inline: 0;
+}
+
+.plg-workspace-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  margin-top: auto;
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--divider);
+  color: var(--muted);
+  font-size: var(--text-caption);
+}
+
+/* ---- Flagship Empty Stage (shared across Plugins / MCP / Skills / Extensions) ---- */
+.plg-empty-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: var(--space-4);
+  padding: var(--space-8) var(--space-6);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-panel);
+  background: var(--surface-raised);
+  background-image: var(--card-stage-glow);
+}
+
+.plg-empty-stage h3 {
+  margin: 0;
+  color: var(--text);
+  font-size: var(--text-heading);
+  font-weight: var(--weight-semibold);
+}
+
+.plg-empty-stage p {
+  margin: 0;
+  max-width: 48ch;
+  color: var(--muted);
+  font-size: var(--text-label);
+  line-height: var(--leading-body);
+}
+
+.plg-empty-pillars {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+  width: min(560px, 100%);
+  text-align: start;
+}
+
+.plg-empty-pillar {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-card);
+  background: var(--tint-neutral);
+}
+
+.plg-empty-pillar strong {
+  color: var(--text);
+  font-size: var(--text-label);
+  font-weight: var(--weight-medium);
+}
+
+.plg-empty-pillar span {
+  color: var(--muted);
+  font-size: var(--text-caption);
+  line-height: var(--leading-normal);
+}
+
+.plg-empty-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-1);
+}
+
+/* ---- Responsive Container Queries ---- */
+@container plugin-hub (max-width: 760px) {
+  .plg-ops-strip {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .plg-workspace-ambient {
+    width: 220px;
+    opacity: 0.48;
+  }
+  .plg-empty-pillars {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@container plugin-hub (max-width: 560px) {
+  .plg-workspace {
+    padding: var(--space-5) var(--space-4);
+  }
+  .plg-workspace-ambient {
+    display: none;
+  }
+}

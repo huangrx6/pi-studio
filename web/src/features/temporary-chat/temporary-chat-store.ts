@@ -66,7 +66,12 @@ export function temporaryState(id: string, selection: ModelSelection) {
   if (!listening) {
     listening = true;
     window.piApi.onTemporary(event => {
-      if (event.type === 'done') {
+      if (event.type === 'done' || event.type === 'title' || event.type === 'archived') {
+        historyChanged();
+        return;
+      }
+      if (event.type === 'deleted') {
+        evictTemporaryChat(event.id);
         historyChanged();
         return;
       }
@@ -110,6 +115,15 @@ export async function loadTemporaryRecord(id: string) {
   } finally {
     if (reading.get(id) === token) reading.delete(id);
   }
+}
+
+export function evictTemporaryChat(id: string) {
+  chats.delete(id);
+  pendingSeeds.delete(id);
+  pendingHistory.delete(id);
+  reading.delete(id);
+  releaseAfterReply.delete(id);
+  listeners.get(id)?.forEach(listener => listener());
 }
 
 export function peekTemporary(id: string) { return chats.get(id); }

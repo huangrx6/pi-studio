@@ -15,7 +15,7 @@
   inset-block: var(--segment-inset);
   inset-inline-start: var(--segment-inset);
   width: calc((100% - 2 * var(--segment-inset) - (var(--tab-count) - 1) * var(--tab-gap)) / var(--tab-count));
-  border-radius: var(--radius-tag);
+  border-radius: var(--radius-inner);
   transform: translateX(calc(var(--active-tab) * (100% + var(--tab-gap))));
   transition: transform var(--settings-page-enter) var(--settings-motion-out);
   content: '';

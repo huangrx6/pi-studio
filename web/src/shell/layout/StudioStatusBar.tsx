@@ -8,6 +8,7 @@ import { ExtensionSlot } from '../../features/extensions/ExtensionSlot';
 import { ExtensionSummaries, type ExtensionSummaryContext } from '../../features/extensions/ExtensionSummaries';
 import { ExtensionViewPanel, type ExtensionViewSize, type ExtensionViewWorkspace, type OpenTemporaryChatOptions } from '../../features/extensions/ExtensionViewPanel';
 import { RuntimeServicesStatus } from '../../features/runtime-services/RuntimeServicesStatus';
+import { RemoteControlStatusChip } from '../../features/mobile/RemoteControlStatusChip';
 import { ToolPanelLauncher } from './ToolPanelLauncher';
 import { LoadingIndicator } from '../../shared/ui/LoadingState';
 import { PopoverSurface } from '../../shared/ui/PopoverSurface';
@@ -30,6 +31,7 @@ type StatusBarProps = {
   quotaProviders?: QuotaProviderItem[];
   unreadErrorCount?: number;
   onOpenLogs?: () => void;
+  onOpenRemoteControl?: () => void;
   onOpenRequestEvents?: (conversationId?: string) => void;
   onOpenTemporaryChat: (options?: OpenTemporaryChatOptions) => void;
   onClose: () => void;
@@ -48,6 +50,7 @@ export function StudioStatusBar({
   quotaProviders,
   unreadErrorCount = 0,
   onOpenLogs,
+  onOpenRemoteControl,
   onOpenRequestEvents,
   onOpenTemporaryChat,
   onClose,
@@ -115,6 +118,7 @@ export function StudioStatusBar({
           <span>日志 {unreadErrorCount > 99 ? '99+' : unreadErrorCount}</span>
         </button>
       )}
+      <RemoteControlStatusChip onOpen={onOpenRemoteControl} />
       <RuntimeServicesStatus cwd={extensions.cwd} workspace={workspace} />
       <ToolPanelLauncher />
     </div>

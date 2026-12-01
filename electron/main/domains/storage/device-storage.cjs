@@ -26,7 +26,7 @@ const studioExactCategories = new Map([
 for (const [category, names] of Object.entries({
   attachments: ['attachments'],
   worktrees: ['worktrees'],
-  media: ['background-media', 'browser-downloads', DOWNLOADS_DIRECTORY],
+  media: ['background-media', 'remote-host-covers', 'plan-icons', 'browser-downloads', DOWNLOADS_DIRECTORY],
   resources: ['skills', 'skill-quarantine', 'extensions', 'extension-data', 'extension-cache', 'extension-state',
     'extension-publishers.json', PLUGIN_INSTALL_DIRECTORY, PLUGIN_DATA_DIRECTORY,
     'plugin-quarantine', 'model-catalogs', STUDIO_CACHE_DIR, 'AGENTS.md'],
@@ -39,7 +39,7 @@ const managedDataCategories = new Map();
 for (const [category, names] of Object.entries({
   attachments: ['attachments'],
   worktrees: ['worktrees'],
-  media: ['background-media'],
+  media: ['background-media', 'remote-host-covers', 'plan-icons'],
   resources: [PLUGIN_DATA_DIRECTORY, 'extension-data', 'extension-state'],
 })) {
   for (const name of names) managedDataCategories.set(name.toLowerCase(), category);

@@ -10,7 +10,7 @@ export type ToolWindowContext = {
 
 export type ToolWindowRequest =
   | { kind: 'browser'; url?: string; library?: 'history' | 'downloads' }
-  | { kind: 'terminal' }
+  | { kind: 'terminal'; remoteHostId?: string; title?: string }
   | { kind: 'extension'; panelId: string; title?: string };
 
 export type ToolWindowAction =
@@ -25,6 +25,7 @@ export type ToolTab = {
   title: string;
   url?: string;
   panelId?: string;
+  remoteHostId?: string;
   loadGuest?: boolean;
   libraryRequest?: { id: string; view: 'history' | 'downloads' };
 };

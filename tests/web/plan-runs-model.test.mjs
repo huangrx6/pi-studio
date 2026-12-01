@@ -9,6 +9,7 @@ import {
   filterPlanRuns,
   formatArtifactSize,
   formatRunDuration,
+  stripMarkdownPreview,
   summarizeActionCounts,
 } from '../../web/src/features/plans/plan-runs-model.ts';
 
@@ -91,4 +92,11 @@ test('formatRunDuration, formatArtifactSize, and action audit helpers produce cr
     { id: '3', runId: 'r', conversationId: 'c', toolCallId: 't3', toolName: 'bash', category: 'shell', target: 'path:<workdir>', summary: '', status: 'succeeded', settlementInterrupted: false, createdAt: 3, finishedAt: 3, detail: '' },
   ]);
   assert.deepEqual(summary, { total: 3, unknown: 1, blocked: 1, executed: 1, failed: 0 });
+});
+
+test('stripMarkdownPreview removes raw markdown tables, code ticks, and emphasis', () => {
+  const raw = '## 结论\n**当前计划运行在 `mode=safe` 白名单下**\n| 尝试 | 报错 |\n| --- | --- |\n| `bash` | 已拦截 |';
+  const plain = stripMarkdownPreview(raw);
+  assert.doesNotMatch(plain, /\*\*|`|---|\|/);
+  assert.match(plain, /结论 当前计划运行在 mode=safe 白名单下/);
 });

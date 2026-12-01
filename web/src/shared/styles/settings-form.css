@@ -7,8 +7,8 @@
   border-radius: 0;
   background: transparent;
 }
-.settings-form-section:first-child { padding-top: var(--space-2); }
-.settings-form-section:last-child { padding-bottom: var(--space-1); }
+.settings-form-section:first-child { padding-top: 0; }
+.settings-form-section:last-child { padding-bottom: 0; }
 .settings-form-section + .settings-form-section { border-top: 1px solid var(--divider); }
 .settings-form-section > h3 {
   margin: 0 0 var(--space-3);
@@ -16,8 +16,15 @@
   font: var(--weight-semibold) var(--text-subtitle)/var(--leading-normal) var(--font);
   letter-spacing: 0.02em;
 }
-.settings-form-section > .pi-accordion-trigger { padding: 0; min-height: var(--settings-control-height); border-radius: var(--radius-sm); }
+.settings-form-section > .pi-accordion-trigger {
+  width: calc(100% + 2 * var(--optical-bleed-x));
+  margin-inline: calc(-1 * var(--optical-bleed-x));
+  padding: var(--space-1) var(--optical-bleed-x);
+  min-height: var(--settings-control-height);
+  border-radius: var(--radius-control);
+}
 .settings-form-section > .pi-accordion-trigger .pi-accordion-label { font-weight: var(--weight-semibold); }
+.settings-form-section.pi-accordion[open] > .pi-accordion-trigger { margin-bottom: var(--space-3); }
 
 .settings-dialog .settings-form-grid {
   align-items: start;
@@ -58,6 +65,7 @@
 }
 
 .settings-dialog .dialog-body textarea:not(:where(.quota-sample-input)) {
+  padding: 10px var(--space-3);
   border: 1px solid var(--border);
   border-radius: var(--radius-field);
   background: var(--settings-page-bg);

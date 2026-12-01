@@ -232,6 +232,7 @@
 .extension-appearance-trigger:hover > svg { color: var(--accent-foreground); }
 .extension-appearance-trigger[aria-expanded="true"] > svg { transform: rotate(90deg); }
 .extension-appearance-editor { display: flex; flex-wrap: wrap; align-items: start; gap: var(--space-3) var(--space-6); padding: var(--space-3); border-top: 1px solid var(--divider); }
+.extension-appearance-editor.is-unified-picker { display: grid; gap: var(--space-3); padding: var(--space-3); }
 .extension-appearance-editor fieldset { min-width: 0; max-width: 100%; padding: 0; margin: 0; border: 0; }
 .extension-appearance-editor legend { margin-bottom: var(--space-1); color: var(--muted); font: var(--font-description); }
 .extension-icon-choices { display: grid; grid-template-columns: repeat(6, minmax(0, var(--settings-control-height))); gap: var(--space-1); }
@@ -239,7 +240,7 @@
 .extension-color-choices { display: flex; flex-wrap: wrap; gap: var(--space-1); }
 .extension-icon-choices button, .extension-color-choices button { width: var(--settings-control-height); max-width: 100%; height: var(--settings-control-height); display: grid; place-items: center; border: 1px solid transparent; border-radius: var(--radius-control); }
 .extension-icon-choices button:hover, .extension-color-choices button:hover { background: var(--surface-hover); }
-.extension-appearance-editor button[aria-pressed="true"] { background: var(--surface-active); border-color: var(--accent); }
+.extension-appearance-editor:not(.is-unified-picker) button[aria-pressed="true"] { background: var(--selected-bg); border-color: var(--accent); }
 .extension-icon-choices svg { width: var(--icon-md); height: var(--icon-md); }
 .extension-color-choices i { width: var(--icon-sm); height: var(--icon-sm); border-radius: 50%; }
 .extension-appearance-preview { flex: 1 0 100%; display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: var(--space-2); }

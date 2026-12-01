@@ -45,7 +45,7 @@
   white-space: nowrap;
 }
 .archive-workspace-heading > button, .archive-session-actions > button { flex: none; }
-.archive-workspace-heading .icon-button[aria-expanded="true"] { background: var(--tint-neutral); }
+.archive-workspace-heading .icon-button[aria-expanded="true"] { background: var(--nav-selected-bg); }
 
 .archive-session-list { margin: 0; padding: 0; list-style: none; }
 .archive-session-card {

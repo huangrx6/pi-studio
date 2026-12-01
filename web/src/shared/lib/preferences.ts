@@ -35,16 +35,16 @@ export type LinkPreference = 'external' | 'window';
 export type ExtensionPlacement = 'above' | 'below' | 'statusbar' | 'hidden';
 /** 全局圆角风格，映射到 RADIUS_PRESETS。 */
 export type RadiusStyle = 'square' | 'compact' | 'standard' | 'soft';
-/** 工作流光配色：跟随主题强调色及 7 套克制渐变色板。 */
+/** 工作流光配色：跟随主题强调色及 7 套独立校准的高清渐变色板。 */
 export const GLOW_PALETTES = [
   { id: 'accent', label: '主题色', description: '跟随当前强调色，最克制耐看' },
-  { id: 'aurora', label: '柔极光', description: '海蓝、松青与鸢尾的柔和流光' },
-  { id: 'glacier', label: '冰川蓝', description: '清透冷冽的冰川海蓝渐变' },
-  { id: 'emerald', label: '森屿青', description: '松青与翡翠绿交织的自然光晕' },
-  { id: 'warm', label: '暖琥珀', description: '珊瑚与古铜金交融的日落暖光' },
-  { id: 'sakura', label: '绯樱霞', description: '绯樱、鸢尾与暖珊瑚的暮霞渐层' },
-  { id: 'dusk', label: '暮紫星', description: '鸢尾、绯樱与深海蓝的星夜流光' },
-  { id: 'prism', label: '微棱镜', description: '海蓝、翠绿与绯樱的克制全谱光' },
+  { id: 'aurora', label: '极光青紫', description: '晴空冰蓝、冷翠青与星云淡紫的北极光渐层' },
+  { id: 'glacier', label: '霜蓝月白', description: '冷湛蓝过渡到清澈月白的霜雪冷光' },
+  { id: 'emerald', label: '翡翠流萤', description: '通透翠绿与嫩玉萤光的清新自然光晕' },
+  { id: 'warm', label: '鎏金落日', description: '琥珀金、暖橘与香槟高光的温润暖光' },
+  { id: 'sakura', label: '浅樱蜜桃', description: '浅樱粉过渡到柔和蜜桃奶油的轻盈粉调' },
+  { id: 'dusk', label: '深空电紫', description: '深空靛蓝、电光紫罗兰与星云品红的夜幕流光' },
+  { id: 'prism', label: '星云幻彩', description: '天青、星紫与晚霞珊瑚交织的丝滑虹光' },
 ] as const;
 export type GlowPalette = typeof GLOW_PALETTES[number]['id'];
 /** 思考强度滑块视觉样式：简洁（无特效）+ 9 种 MetalForge 风格光效。 */
@@ -65,24 +65,101 @@ export type ThinkingSliderStyle = typeof THINKING_SLIDER_STYLES[number]['id'];
 export const THINKING_SLIDER_PALETTES = [
   { id: 'theme', label: '跟随主题', description: '默认不单独配色，随界面强调色实时变化' },
   { id: 'glow', label: '跟随流光', description: '与工作流光配色保持一致' },
-  { id: 'aurora', label: '柔极光', description: '海蓝 × 松青 × 鸢尾渐层光效' },
-  { id: 'glacier', label: '冰川蓝', description: '冰川海蓝与松青冷光' },
-  { id: 'emerald', label: '森屿青', description: '松青与翠绿深邃光效' },
-  { id: 'warm', label: '暖琥珀', description: '珊瑚红与古铜金暖光' },
-  { id: 'sakura', label: '绯樱霞', description: '绯樱与鸢尾柔和霞光' },
-  { id: 'dusk', label: '暮紫星', description: '深邃鸢尾与星夜紫红' },
-  { id: 'prism', label: '微棱镜', description: '全谱克制折射微彩' },
+  { id: 'aurora', label: '极光青紫', description: '晴空冰蓝 × 冷翠青 × 星云淡紫' },
+  { id: 'glacier', label: '霜蓝月白', description: '冷湛蓝与清澈月白霜光' },
+  { id: 'emerald', label: '翡翠流萤', description: '通透翠绿与微光萤绿' },
+  { id: 'warm', label: '鎏金落日', description: '琥珀金、暖橘与香槟高光' },
+  { id: 'sakura', label: '浅樱蜜桃', description: '浅樱粉与柔和蜜桃奶油光' },
+  { id: 'dusk', label: '深空电紫', description: '深空靛蓝、电光紫与品红高光' },
+  { id: 'prism', label: '星云幻彩', description: '天青 × 星紫 × 晚霞珊瑚丝滑虹光' },
   { id: 'mono', label: '钛银单色', description: '无彩感高级冷银金属单色' },
 ] as const;
 export type ThinkingSliderPalette = typeof THINKING_SLIDER_PALETTES[number]['id'];
-/** 欢迎页氛围背景风格：流动暗光（WebGL ShaderArt）/ 微光点阵 / 静谧极光 / 极简纯色。 */
+/** 欢迎页氛围背景风格：微光点阵 / 丝绸光纹 / 穹顶光幕 / 流动暗光 / 极简纯色。 */
 export const WELCOME_BACKDROP_STYLES = [
+  { id: 'spotlight', label: '微光点阵', description: '活体呼吸点阵叠加指针磁吸微膨胀与主题柔光，精致极客感' },
+  { id: 'waves', label: '丝绸光纹', description: '多层极细发光丝带在背景轻盈律动，通透克制的 AI 氛围' },
+  { id: 'aurora', label: '穹顶光幕', description: '建筑感弧光地平线与天顶柔光垂幕，静谧省电且耐看' },
   { id: 'shader', label: '流动暗光', description: 'WebGL 活体流雾与柔和主题光晕，随指针轻柔牵引' },
-  { id: 'spotlight', label: '微光点阵', description: '精密工程点阵叠加指针聚光灯，清爽极客风' },
-  { id: 'aurora', label: '静谧极光', description: '纯 CSS 缓动极光与柔光层，极省电且温润耐看' },
   { id: 'minimal', label: '极简纯色', description: '关闭氛围背景，仅保留纯色画布与问候语' },
 ] as const;
 export type WelcomeBackdropStyle = typeof WELCOME_BACKDROP_STYLES[number]['id'];
+/** 全局 Toast 提示的展示位置。 */
+export const TOAST_POSITIONS = [
+  { id: 'bottom-right', label: '右下角' },
+  { id: 'top-right', label: '右上角' },
+  { id: 'bottom-center', label: '底部居中' },
+  { id: 'top-center', label: '顶部居中' },
+] as const;
+export type ToastPosition = typeof TOAST_POSITIONS[number]['id'];
+
+/** 可安全调整的阅读与内容字号角色：避免修改固定高度控件、导航与标注导致界面错位。 */
+export type TypographyRole = 'body' | 'code' | 'description';
+
+export type TypographySizes = Record<TypographyRole, number>;
+
+export const TYPOGRAPHY_ROLES: readonly {
+  id: TypographyRole;
+  cssVar: `--text-${TypographyRole}`;
+  label: string;
+  description: string;
+  defaultSize: number;
+  min: number;
+  max: number;
+}[] = [
+  { id: 'body', cssVar: '--text-body', label: '正文与对话', description: '对话内容、输入框与文档正文默认字号', defaultSize: 14, min: 12, max: 18 },
+  { id: 'code', cssVar: '--text-code', label: '代码与等宽', description: '代码块、行内代码、源码视图与结构化日志', defaultSize: 12, min: 11, max: 16 },
+  { id: 'description', cssVar: '--text-description', label: '说明与摘要', description: '设置说明、辅助提示与卡片摘要文字', defaultSize: 11, min: 11, max: 13 },
+] as const;
+
+/** 由系统锁定的结构性字号，仅用于通用设置展示，确保固定高度控件与对齐结构稳定。 */
+export const LOCKED_TYPOGRAPHY_ROLES = [
+  { id: 'title', label: '页面标题', size: 21 },
+  { id: 'heading', label: '区块标题', size: 17 },
+  { id: 'subtitle', label: '小标题', size: 15 },
+  { id: 'label', label: '控件与导航', size: 12 },
+  { id: 'caption', label: '标注与时间', size: 10 },
+] as const;
+
+export const DEFAULT_TYPOGRAPHY: TypographySizes = {
+  body: 14,
+  code: 12,
+  description: 11,
+};
+
+export const TYPOGRAPHY_PRESETS: readonly {
+  id: 'compact' | 'standard' | 'comfortable';
+  label: string;
+  sizes: TypographySizes;
+}[] = [
+  {
+    id: 'compact',
+    label: '紧凑',
+    sizes: { body: 13, code: 11, description: 11 },
+  },
+  {
+    id: 'standard',
+    label: '标准',
+    sizes: { ...DEFAULT_TYPOGRAPHY },
+  },
+  {
+    id: 'comfortable',
+    label: '舒适',
+    sizes: { body: 16, code: 13, description: 12 },
+  },
+] as const;
+
+export type TypographyPresetId = typeof TYPOGRAPHY_PRESETS[number]['id'];
+
+export function matchTypographyPreset(sizes: TypographySizes): TypographyPresetId | null {
+  for (const preset of TYPOGRAPHY_PRESETS) {
+    if (TYPOGRAPHY_ROLES.every((role) => sizes[role.id] === preset.sizes[role.id])) {
+      return preset.id;
+    }
+  }
+  return null;
+}
+
 /** 终端光标形状。 */
 export type TerminalCursorStyle = 'bar' | 'block' | 'underline';
 /** 终端背景来源：跟随主题 / 跟随界面明暗 / 自定义纯色。 */
@@ -113,6 +190,8 @@ export type Preferences = {
   theme: ThemePreference;
   /** 全局配色方案；只改变品牌强调色，不改变中性背景与语义状态色。 */
   palette: PalettePreference;
+  /** 全局语义字号表（px）；对应 typography.css 的 --text-* 令牌。 */
+  typography: TypographySizes;
   /** null 跟随全局正文字号，数字是用户选择的对话字号（px）。 */
   fontSize: number | null;
   /** 终端字号（px），独立于对话正文；终端需要比正文更紧凑的等宽排版。 */
@@ -166,6 +245,8 @@ export type Preferences = {
   usageIncludeRemovedProjects: boolean;
   /** 网页链接打开方式。 */
   linkOpen: LinkPreference;
+  /** 全局 Toast 提示位置。 */
+  toastPosition: ToastPosition;
   /** 圆角风格。 */
   radiusStyle: RadiusStyle;
   /** 智能体工作时输入框是否显示微光流光边。 */
@@ -208,6 +289,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   schemaVersion: 1,
   theme: 'light',
   palette: 'ocean',
+  typography: { ...DEFAULT_TYPOGRAPHY },
   fontSize: null,
   terminalFontSize: 12,
   terminalTheme: 'studio',
@@ -236,6 +318,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   gitDiffWrap: false,
   usageIncludeRemovedProjects: true,
   linkOpen: 'external',
+  toastPosition: 'bottom-right',
   radiusStyle: 'standard',
   composerGlow: true,
   sidebarGlow: true,
@@ -257,6 +340,7 @@ const THEMES = new Set<ThemePreference>(['light', 'dark', 'system']);
 const STEP_DISPLAYS = new Set<StepDisplay>(['compact', 'standard', 'detailed']);
 const STEP_COLLAPSES = new Set<StepCollapse>(['after-answer', 'keep-open', 'manual']);
 const LINK_PREFERENCES = new Set<LinkPreference>(['external', 'window']);
+const TOAST_POSITION_IDS = new Set<ToastPosition>(TOAST_POSITIONS.map((item) => item.id));
 const RADIUS_STYLES = new Set<RadiusStyle>(['square', 'compact', 'standard', 'soft']);
 const GLOW_PALETTE_IDS = new Set<GlowPalette>(GLOW_PALETTES.map((item) => item.id));
 const THINKING_SLIDER_STYLE_IDS = new Set<ThinkingSliderStyle>(THINKING_SLIDER_STYLES.map((item) => item.id));
@@ -295,9 +379,21 @@ function normalizeTerminalCustomBackground(value: unknown): string {
   return '';
 }
 
+function normalizeTypography(value: unknown): TypographySizes {
+  const source = value && typeof value === 'object' && !Array.isArray(value)
+    ? value as Partial<Record<TypographyRole, unknown>>
+    : {};
+  const result = { ...DEFAULT_TYPOGRAPHY };
+  for (const role of TYPOGRAPHY_ROLES) {
+    result[role.id] = clampNumber(source[role.id], role.defaultSize, role.min, role.max);
+  }
+  return result;
+}
+
 function cloneDefaults(): Preferences {
   return {
     ...DEFAULT_PREFERENCES,
+    typography: { ...DEFAULT_TYPOGRAPHY },
     shortcuts: { ...DEFAULT_SHORTCUTS },
   };
 }
@@ -370,6 +466,7 @@ export function normalizePreferences(value: unknown): Preferences {
       ? source.theme as ThemePreference
       : DEFAULT_PREFERENCES.theme,
     palette: normalizePalette(source.palette),
+    typography: normalizeTypography(source.typography),
     // 旧版启动时会把默认的 15 px 一并保存。迁移一次后，用户仍可显式选回 15。
     fontSize: source.schemaVersion === undefined && source.fontSize === 15
       ? null : clampNumber(source.fontSize, null, CHAT_FONT_SIZE_RANGE.min, CHAT_FONT_SIZE_RANGE.max),
@@ -457,6 +554,9 @@ export function normalizePreferences(value: unknown): Preferences {
     linkOpen: LINK_PREFERENCES.has(source.linkOpen as LinkPreference)
       ? source.linkOpen as LinkPreference
       : DEFAULT_PREFERENCES.linkOpen,
+    toastPosition: TOAST_POSITION_IDS.has(source.toastPosition as ToastPosition)
+      ? source.toastPosition as ToastPosition
+      : DEFAULT_PREFERENCES.toastPosition,
     radiusStyle: RADIUS_STYLES.has(source.radiusStyle as RadiusStyle)
       ? source.radiusStyle as RadiusStyle
       : DEFAULT_PREFERENCES.radiusStyle,
@@ -626,8 +726,14 @@ export function applyWindowAppearance(preferences: Preferences, root = document.
   root.dataset.thinkingStyle = preferences.thinkingSliderStyle;
   root.dataset.thinkingPalette = preferences.thinkingSliderPalette;
   root.dataset.welcomeBackdrop = preferences.welcomeBackdrop;
+  root.dataset.toastPosition = preferences.toastPosition;
   const radii = RADIUS_PRESETS[preferences.radiusStyle] || RADIUS_PRESETS.standard;
   for (const [role, radius] of Object.entries(radii)) {
     root.style.setProperty(`--radius-${role}`, `${radius}px`);
+  }
+  for (const role of TYPOGRAPHY_ROLES) {
+    const size = preferences.typography[role.id];
+    if (size === role.defaultSize) root.style.removeProperty(role.cssVar);
+    else root.style.setProperty(role.cssVar, `${size}px`);
   }
 }

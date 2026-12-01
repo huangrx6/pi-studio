@@ -79,7 +79,7 @@
   min-height: 26px;
   padding: 0 var(--space-3);
   border: 1px solid transparent;
-  border-radius: var(--radius-tag);
+  border-radius: var(--radius-inner);
   background: transparent;
   color: var(--muted);
   font-size: var(--text-label);

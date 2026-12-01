@@ -1,4 +1,4 @@
-/* Atmospheric welcome backdrops: ShaderArt (WebGL), Spotlight Dot Grid, and Pure CSS Aurora.
+/* Atmospheric welcome backdrops: Interactive Dot Matrix, Silk Waves, Horizon Dome, and ShaderArt.
  * Uses only semantic Pi Studio tokens and yields gracefully to custom wallpapers & reduced motion. */
 
 .pi-shader-art {
@@ -8,7 +8,8 @@
   overflow: hidden;
 }
 
-.pi-shader-art-canvas {
+.pi-shader-art-canvas,
+.welcome-backdrop-canvas {
   pointer-events: none;
   position: absolute;
   inset: 0;
@@ -18,9 +19,6 @@
 }
 
 .welcome-backdrop {
-  --spot-x: 50%;
-  --spot-y: 42%;
-  --spot-active: 0;
   position: absolute;
   inset: 0;
   z-index: 0;
@@ -52,39 +50,13 @@
   );
 }
 
-/* Mode 2: Interactive Engineering Dot Grid + Cursor Spotlight */
-.welcome-spotlight-grid {
-  position: absolute;
-  inset: 0;
-  background-image: radial-gradient(
-    circle,
-    color-mix(in srgb, var(--text-2) 26%, transparent) 1px,
-    transparent 1.15px
-  );
-  background-size: 22px 22px;
-  background-position: center;
-  mask-image: radial-gradient(
-    ellipse 76% 68% at 50% 44%,
-    var(--mask-opaque) 20%,
-    transparent 86%
-  );
-}
-
-.welcome-backdrop.is-temporary .welcome-spotlight-grid {
-  background-size: 18px 18px;
-  background-image: radial-gradient(
-    circle,
-    color-mix(in srgb, var(--text-3) 24%, transparent) 0.9px,
-    transparent 1.1px
-  );
-}
-
+/* Mode 1: Interactive Magnetic Dot Matrix ambient wash */
 .welcome-spotlight-ambient {
   position: absolute;
   inset: 0;
   background: radial-gradient(
-    ellipse 52% 42% at 50% 40%,
-    color-mix(in srgb, var(--accent) 14%, transparent),
+    ellipse 54% 44% at 50% 44%,
+    color-mix(in srgb, var(--accent) 11%, transparent),
     transparent 74%
   );
   animation: welcome-spotlight-breathe 8s ease-in-out infinite alternate;
@@ -92,114 +64,112 @@
 
 .welcome-backdrop.is-temporary .welcome-spotlight-ambient {
   background: radial-gradient(
-    ellipse 48% 38% at 50% 40%,
-    color-mix(in srgb, var(--text-2) 10%, transparent),
+    ellipse 48% 38% at 50% 44%,
+    color-mix(in srgb, var(--text-2) 8%, transparent),
     transparent 74%
   );
 }
 
-.welcome-spotlight-beam {
+/* Mode 2: Silk Waves subtle atmospheric lift */
+.welcome-waves-glow {
   position: absolute;
   inset: 0;
-  opacity: var(--spot-active);
-  transition: opacity 280ms ease;
   background:
     radial-gradient(
-      260px circle at var(--spot-x) var(--spot-y),
-      color-mix(in srgb, var(--accent) 20%, transparent),
+      ellipse 64% 46% at 50% 54%,
+      color-mix(in srgb, var(--accent) 13%, transparent),
       transparent 72%
     ),
     radial-gradient(
-      140px circle at var(--spot-x) var(--spot-y),
-      color-mix(in srgb, var(--text) 7%, transparent),
-      transparent 75%
+      ellipse 46% 36% at 62% 46%,
+      color-mix(in srgb, var(--glow-c2) 9%, transparent),
+      transparent 70%
     );
+  animation: welcome-spotlight-breathe 10s ease-in-out infinite alternate;
 }
 
-.welcome-backdrop.is-temporary .welcome-spotlight-beam {
+.welcome-backdrop.is-temporary .welcome-waves-glow {
   background: radial-gradient(
-    240px circle at var(--spot-x) var(--spot-y),
-    color-mix(in srgb, var(--text-2) 16%, transparent),
+    ellipse 56% 40% at 50% 54%,
+    color-mix(in srgb, var(--text-2) 9%, transparent),
     transparent 72%
   );
 }
 
-.welcome-backdrop.is-preview .welcome-spotlight-beam {
-  opacity: 0.85;
-}
-
-/* Mode 3: Pure CSS Quiet Aurora */
-.welcome-aurora-stage {
+/* Mode 3: Architectural Horizon Dome + Zenith Light Curtain (replaces generic floating blobs) */
+.welcome-horizon-stage {
   position: absolute;
   inset: 0;
   overflow: hidden;
 }
 
-.welcome-aurora-orb {
+.welcome-horizon-curtain {
   position: absolute;
-  border-radius: var(--radius-round);
-  filter: blur(72px);
-  will-change: transform;
+  inset: -12% 8% 22%;
+  background:
+    radial-gradient(
+      ellipse 52% 68% at 50% 10%,
+      color-mix(in srgb, var(--accent) 20%, transparent) 0%,
+      color-mix(in srgb, var(--glow-c2) 9%, transparent) 44%,
+      transparent 76%
+    ),
+    repeating-linear-gradient(
+      90deg,
+      transparent 0 42px,
+      color-mix(in srgb, var(--accent) 4%, transparent) 42px 44px,
+      transparent 44px 86px
+    );
+  mask-image: radial-gradient(
+    ellipse 74% 72% at 50% 18%,
+    var(--mask-opaque) 18%,
+    transparent 82%
+  );
+  animation: welcome-curtain-drift 12s ease-in-out infinite alternate;
 }
 
-.welcome-backdrop.is-preview .welcome-aurora-orb {
-  filter: blur(34px);
-}
-
-.welcome-aurora-orb.is-primary {
-  top: 14%;
-  left: 22%;
-  width: 56%;
-  height: 52%;
+.welcome-horizon-arc {
+  position: absolute;
+  left: 50%;
+  bottom: -68%;
+  width: 136%;
+  height: 98%;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  border-top: 1px solid color-mix(in srgb, var(--accent) 46%, var(--divider));
   background: radial-gradient(
-    circle at center,
-    color-mix(in srgb, var(--accent) 30%, transparent) 0%,
+    ellipse 64% 38% at 50% 0%,
+    color-mix(in srgb, var(--accent) 22%, transparent) 0%,
+    color-mix(in srgb, var(--glow-c3) 10%, transparent) 38%,
+    transparent 74%
+  );
+  box-shadow:
+    0 -18px 56px -14px color-mix(in srgb, var(--accent) 34%, transparent),
+    inset 0 1px 0 color-mix(in srgb, var(--text) 16%, transparent);
+  animation: welcome-arc-breathe 9s ease-in-out infinite alternate;
+}
+
+.welcome-backdrop.is-preview .welcome-horizon-arc {
+  bottom: -74%;
+  width: 150%;
+  height: 112%;
+}
+
+.welcome-backdrop.is-temporary .welcome-horizon-curtain {
+  background: radial-gradient(
+    ellipse 52% 64% at 50% 12%,
+    color-mix(in srgb, var(--text-2) 15%, transparent) 0%,
+    transparent 74%
+  );
+}
+
+.welcome-backdrop.is-temporary .welcome-horizon-arc {
+  border-top-color: color-mix(in srgb, var(--text-2) 32%, var(--divider));
+  background: radial-gradient(
+    ellipse 60% 36% at 50% 0%,
+    color-mix(in srgb, var(--text-2) 14%, transparent) 0%,
     transparent 72%
   );
-  animation: welcome-aurora-drift-a 11s ease-in-out infinite alternate;
-}
-
-.welcome-aurora-orb.is-secondary {
-  top: 22%;
-  right: 16%;
-  width: 50%;
-  height: 48%;
-  background: radial-gradient(
-    circle at center,
-    color-mix(in srgb, var(--info) 22%, var(--accent) 12%) 0%,
-    transparent 72%
-  );
-  opacity: 0.76;
-  animation: welcome-aurora-drift-b 15s ease-in-out infinite alternate;
-}
-
-.welcome-aurora-orb.is-tertiary {
-  bottom: 12%;
-  left: 34%;
-  width: 44%;
-  height: 42%;
-  background: radial-gradient(
-    circle at center,
-    color-mix(in srgb, var(--text-2) 16%, transparent) 0%,
-    transparent 72%
-  );
-  animation: welcome-aurora-drift-c 13s ease-in-out infinite alternate;
-}
-
-.welcome-backdrop.is-temporary .welcome-aurora-orb.is-primary {
-  background: radial-gradient(
-    circle at center,
-    color-mix(in srgb, var(--text-2) 22%, transparent) 0%,
-    transparent 72%
-  );
-}
-
-.welcome-backdrop.is-temporary .welcome-aurora-orb.is-secondary {
-  background: radial-gradient(
-    circle at center,
-    color-mix(in srgb, var(--accent) 18%, transparent) 0%,
-    transparent 72%
-  );
+  box-shadow: 0 -14px 44px -14px color-mix(in srgb, var(--text-2) 22%, transparent);
 }
 
 @keyframes welcome-spotlight-breathe {
@@ -207,19 +177,14 @@
   100% { opacity: 1; transform: scale(1.06); }
 }
 
-@keyframes welcome-aurora-drift-a {
-  0% { transform: translate3d(-10%, -7%, 0) scale(0.96); }
-  100% { transform: translate3d(12%, 9%, 0) scale(1.14); }
+@keyframes welcome-curtain-drift {
+  0% { opacity: 0.78; transform: translate3d(-2%, -2%, 0) scale(0.98); }
+  100% { opacity: 1; transform: translate3d(2%, 2%, 0) scale(1.04); }
 }
 
-@keyframes welcome-aurora-drift-b {
-  0% { transform: translate3d(10%, -6%, 0) scale(1.08); }
-  100% { transform: translate3d(-12%, 11%, 0) scale(0.94); }
-}
-
-@keyframes welcome-aurora-drift-c {
-  0% { transform: translate3d(-9%, 8%, 0) scale(0.94); }
-  100% { transform: translate3d(11%, -8%, 0) scale(1.12); }
+@keyframes welcome-arc-breathe {
+  0% { opacity: 0.80; transform: translateX(-50%) scale(0.985); }
+  100% { opacity: 1; transform: translateX(-50%) scale(1.025); }
 }
 
 /* Yield gracefully when custom wallpaper is visible inside the canvas */
@@ -228,8 +193,10 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .welcome-aurora-orb,
-  .welcome-spotlight-ambient {
+  .welcome-spotlight-ambient,
+  .welcome-waves-glow,
+  .welcome-horizon-curtain,
+  .welcome-horizon-arc {
     animation: none;
   }
 }

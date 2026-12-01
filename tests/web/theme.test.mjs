@@ -118,16 +118,21 @@ function luminance(value) {
 // 语义角色：--radius-field / --radius-button / --radius-chip / --radius-popover / --radius-dialog。
 // 组件各自写独立像素值时，同一屏会出现不协调的半径。
 test('all CSS border radii come from the shared scale', () => {
-  // 确保全局语义圆角角色都在 tokens.css 中集中声明。
-  const tokenDefs = new Set();
+  // 确保全局语义圆角角色都在 tokens.css 中集中声明，且 --radius-inner 跟随 --radius-control 动态缩放。
+  const tokenDefs = new Map();
   postcss.parse(fs.readFileSync('web/src/styles/tokens.css', 'utf8'))
-    .walkDecls((decl) => { if (decl.prop.startsWith('--radius-')) tokenDefs.add(decl.prop); });
+    .walkDecls((decl) => { if (decl.prop.startsWith('--radius-')) tokenDefs.set(decl.prop, decl.value.trim()); });
   for (const required of [
     '--radius-tag', '--radius-inner', '--radius-control', '--radius-card', '--radius-panel', '--radius-round',
     '--radius-field', '--radius-button', '--radius-chip', '--radius-popover', '--radius-dialog',
   ]) {
     assert.ok(tokenDefs.has(required), `web/src/styles/tokens.css missing ${required}`);
   }
+  assert.match(
+    tokenDefs.get('--radius-inner') || '',
+    /var\(--radius-control\)/,
+    '--radius-inner must derive from --radius-control so square/compact/soft presets stay in sync',
+  );
   // 派生圆角只允许在同一条阶梯上做小幅加减（控件内更小的同心圆角），
   // 或按图标尺寸取比例；不允许出现与阶梯无关的独立数值。
   const derived = /^calc\(var\(--(?:radius-[a-z-]+|provider-icon-size)\) .+\)$/;
@@ -358,7 +363,9 @@ test('each palette has one solid accent shared by buttons, focus and previews', 
       for (const role of ['--accent', '--accent-hover', '--accent-border', '--button-bg', '--button-hover', '--focus-color', '--data-model-fill']) {
         assert.equal(t[role], t[`--scheme-${name}`], `${mode} ${name} ${role}`);
       }
-      assert.equal(t['--accent-soft'], t['--surface-soft']);
+      assert.notEqual(t['--accent-soft'], t['--surface-soft'], `${mode} ${name} --accent-soft must stay visible on cards`);
+      assert.notEqual(t['--accent-soft'], t['--surface-canvas'], `${mode} ${name} --accent-soft must stay visible on canvas`);
+      assert.equal(t['--settings-accent-soft'], t['--accent-soft'], `${mode} ${name} settings and app share --accent-soft`);
       const values = [luminance(t['--accent']), luminance(t['--accent-soft'])].sort((a, b) => b - a);
       assert.ok((values[0] + .05) / (values[1] + .05) >= 3, 'graphical accent contrast');
     }
@@ -371,6 +378,39 @@ test('wallpaper slider tracks remain distinguishable at rest and on hover', () =
     for (const surface of ['--settings-card-bg', '--settings-hover-bg']) {
       const values = [luminance(t['--settings-range-track']), luminance(t[surface])].sort((a, b) => b - a);
       assert.ok((values[0] + .05) / (values[1] + .05) >= 3, `${mode} slider track on ${surface}`);
+    }
+  }
+});
+
+test('neutral interaction, control and segmented tokens stay ordered and unified in both themes', () => {
+  for (const mode of ['light', 'dark']) {
+    const t = tokens(mode);
+    for (const key of [
+      '--surface-subtle',
+      '--surface-hover',
+      '--surface-active',
+      '--nav-hover-bg',
+      '--nav-selected-bg',
+      '--nav-selected-hover-bg',
+      '--control-bg',
+      '--control-hover-bg',
+      '--segment-track-bg',
+      '--segment-active-bg',
+      '--segment-active-shadow',
+    ]) {
+      assert.ok(t[key], `${mode} missing global neutral role ${key}`);
+    }
+    assert.equal(t['--tint-neutral'], t['--surface-subtle'], `${mode} --tint-neutral must alias --surface-subtle`);
+    assert.notEqual(t['--control-bg'], t['--control-hover-bg'], `${mode} control hover must differ from rest`);
+    assert.notEqual(t['--segment-track-bg'], t['--segment-active-bg'], `${mode} segment active pill must differ from track`);
+    assert.notEqual(t['--surface-hover'], t['--surface-active'], `${mode} active neutral fill must step beyond hover`);
+    const hoverLum = luminance(t['--surface-hover']);
+    const activeLum = luminance(t['--surface-active']);
+    if (mode === 'light') {
+      assert.ok(activeLum < hoverLum, 'light active surface should step slightly darker than hover');
+      assert.ok(activeLum > 0.8, `light active surface must stay airy rather than muddy (luminance=${activeLum.toFixed(3)})`);
+    } else {
+      assert.ok(activeLum > hoverLum, 'dark active surface should lift slightly brighter than hover');
     }
   }
 });

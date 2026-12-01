@@ -324,33 +324,48 @@ export function ProviderEditorFields({
           {editing && <small id="provider-api-key-note" className="provider-editor-note">留空保留已保存的 API Key，不会清除凭据。</small>}
         </div>
       </div>
-
-      <Accordion compact className="provider-editor-advanced" open={advancedOpen} onToggle={event => setAdvancedOpen(event.currentTarget.open)}
-        onInvalidCapture={event => {
-          event.currentTarget.open = true;
-          setAdvancedOpen(true);
-        }} summary="高级选项" badge={configured ? '已配置' : undefined}>
-        <div className="settings-form-grid">
-          <div className="settings-field">
-            <span className="settings-field-heading"><label htmlFor="provider-models-url">模型列表地址</label><InfoHint label="支持常见的 OpenAI /models、Anthropic /v1/models 与 Gemini 列表响应。保存来源后可一键获取并预览模型。" /></span>
-            <input id="provider-models-url" type="url" disabled={settingsBusy} value={draft.modelsUrl} onChange={event => update('modelsUrl', event.target.value)} placeholder="默认自动推导 /models" />
-          </div>
-          <label>图标 URL<input disabled={settingsBusy} value={draft.icon} onChange={event => update('icon', event.target.value)} placeholder="可选，留空自动使用内置品牌图标" /></label>
-        </div>
-      </Accordion>
-
-      {inline ? (
-        <div className="provider-inline-billing-block">
-          <h4>计费与倍率</h4>
-          {billingFields}
-        </div>
-      ) : (
-        <Accordion compact className="provider-editor-advanced" open={billingOpen} onToggle={event => setBillingOpen(event.currentTarget.open)}
-          summary="计费与倍率" badge={billingConfigured ? '已自定义' : undefined}>
-          {billingFields}
-        </Accordion>
-      )}
     </section>
+
+    <Accordion
+      compact
+      className="settings-form-section provider-editor-section"
+      aria-label="高级选项"
+      open={advancedOpen}
+      onToggle={event => setAdvancedOpen(event.currentTarget.open)}
+      onInvalidCapture={event => {
+        event.currentTarget.open = true;
+        setAdvancedOpen(true);
+      }}
+      summary="高级选项"
+      badge={configured ? '已配置' : undefined}
+    >
+      <div className="settings-form-grid">
+        <div className="settings-field">
+          <span className="settings-field-heading"><label htmlFor="provider-models-url">模型列表地址</label><InfoHint label="支持常见的 OpenAI /models、Anthropic /v1/models 与 Gemini 列表响应。保存来源后可一键获取并预览模型。" /></span>
+          <input id="provider-models-url" type="url" disabled={settingsBusy} value={draft.modelsUrl} onChange={event => update('modelsUrl', event.target.value)} placeholder="默认自动推导 /models" />
+        </div>
+        <label>图标 URL<input disabled={settingsBusy} value={draft.icon} onChange={event => update('icon', event.target.value)} placeholder="可选，留空自动使用内置品牌图标" /></label>
+      </div>
+    </Accordion>
+
+    {inline ? (
+      <section className="settings-form-section provider-editor-section" aria-label="计费与倍率">
+        <h3>计费与倍率</h3>
+        {billingFields}
+      </section>
+    ) : (
+      <Accordion
+        compact
+        className="settings-form-section provider-editor-section"
+        aria-label="计费与倍率"
+        open={billingOpen}
+        onToggle={event => setBillingOpen(event.currentTarget.open)}
+        summary="计费与倍率"
+        badge={billingConfigured ? '已自定义' : undefined}
+      >
+        {billingFields}
+      </Accordion>
+    )}
 
     <ProviderMediaFields models={draft.mediaModels} catalog={mediaCandidates}
       onChange={mediaModels => setDraft(current => ({ ...current, mediaModels }))} />

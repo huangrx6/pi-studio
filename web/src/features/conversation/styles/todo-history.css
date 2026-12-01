@@ -6,9 +6,9 @@
 .todo-history summary:focus-visible { outline-offset: -2px; }
 .todo-history summary strong { flex: 1; min-width: 0; font-weight: var(--weight-medium); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .todo-history summary svg { width: var(--icon-xs); height: var(--icon-xs); flex: none; }
-.todo-history summary > svg:first-child, .todo-history small { color: var(--text-2); }
-.todo-history summary > svg:first-child { transition: transform var(--motion-switch); }
-.todo-history details[open] > summary > svg:first-child { transform: rotate(90deg); }
+.todo-history summary > .todo-history-chevron, .todo-history small { color: var(--text-2); }
+.todo-history summary > .todo-history-chevron { width: var(--icon-sm); height: var(--icon-sm); transition: transform var(--motion-switch); }
+.todo-history details[open] > summary > .todo-history-chevron { transform: rotate(90deg); }
 @supports (interpolate-size: allow-keywords) {
   @media (prefers-reduced-motion: no-preference) {
     .todo-history details { interpolate-size: allow-keywords; }
@@ -28,7 +28,7 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .todo-history summary > svg:first-child { transition: none; }
+  .todo-history summary > .todo-history-chevron { transition: none; }
 }
 .todo-history small { font-size: var(--text-caption); white-space: nowrap; }
 .todo-history ul { list-style: none; margin: 0 0 6px 12px; padding: 0 0 0 9px; border-inline-start: 1px solid var(--divider); }

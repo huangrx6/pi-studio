@@ -47,3 +47,157 @@
     padding-block: var(--space-3);
   }
 }
+
+/* ---- Temporary Chat Sidebar List (Search / Actions / Archived) ---- */
+.temp-history-container {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.temp-history-search {
+  position: relative;
+  display: flex;
+  align-items: center;
+  margin: var(--space-2) var(--space-1) 0;
+}
+
+.temp-history-search > svg {
+  position: absolute;
+  inset-inline-start: var(--space-2);
+  width: var(--icon-xs);
+  height: var(--icon-xs);
+  color: var(--muted);
+  pointer-events: none;
+}
+
+.temp-history-search input {
+  width: 100%;
+  height: var(--control-sm);
+  padding-inline: calc(var(--space-2) + var(--icon-xs) + 6px) var(--space-6);
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-field);
+  background: var(--surface-inset);
+  color: var(--text);
+  font-size: var(--text-description);
+}
+
+.temp-history-search input:focus {
+  border-color: var(--focus-color);
+}
+
+.temp-history-search-clear {
+  position: absolute;
+  inset-inline-end: 4px;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: var(--radius-tag);
+  color: var(--muted);
+}
+
+.temp-history-search-clear:hover {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.temp-history-search-clear svg {
+  width: var(--icon-xs);
+  height: var(--icon-xs);
+}
+
+.temp-history-container .sidebar-group-title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.temp-history-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 16px;
+  padding: 0 5px;
+  border-radius: var(--radius-round);
+  background: var(--tint-neutral);
+  color: var(--muted);
+  font-size: var(--text-caption);
+  font-variant-numeric: tabular-nums;
+}
+
+.temp-history-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.temp-history-row {
+  padding-inline-start: var(--space-2);
+}
+
+.temp-history-row.is-archived {
+  opacity: 0.78;
+}
+
+.temp-history-row-shell.is-menu-open > .sidebar-row-actions {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+}
+
+.temp-archived-section {
+  margin-top: var(--space-3);
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--divider);
+}
+
+.temp-archived-toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  height: var(--control-sm);
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-control);
+  color: var(--muted);
+  font-size: var(--text-description);
+  font-weight: var(--weight-medium);
+  text-align: left;
+}
+
+.temp-archived-toggle:hover {
+  background: var(--nav-hover-bg);
+  color: var(--text);
+}
+
+.temp-archived-toggle > svg {
+  width: var(--icon-xs);
+  height: var(--icon-xs);
+  transition: transform var(--motion-switch);
+}
+
+.temp-archived-toggle > svg.is-open {
+  transform: rotate(90deg);
+}
+
+.temp-archived-toggle .temp-history-count {
+  margin-inline-start: auto;
+}
+
+.temp-history-group.is-archived-group {
+  margin-top: var(--space-1);
+}
+
+.temp-rename-field {
+  display: grid;
+  gap: var(--space-2);
+  color: var(--text);
+  font-size: var(--text-label);
+  font-weight: var(--weight-medium);
+}
+
+.temp-rename-field input {
+  width: 100%;
+}

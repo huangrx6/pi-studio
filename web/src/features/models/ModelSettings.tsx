@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
-  Coins,
   Ellipsis,
   Pencil,
   Plus,
@@ -69,28 +68,37 @@ function providerBillingShortBadge(provider: ModelProvider): string | null {
   return null;
 }
 
+function reasoningSummary(levels: string[]): string | null {
+  if (!levels.length) return null;
+  if (levels.length === 1) return `思考 ${levels[0]}`;
+  return `思考 ${levels[0]}–${levels[levels.length - 1]}`;
+}
+
 function ModelCapabilityPills({ item }: {
   item: Pick<ModelOption, 'contextWindow' | 'maxTokens' | 'supportsImages' | 'reasoning' | 'thinkingLevels'>;
 }) {
   const levels = item.reasoning ? reasoningLevelPills(item.thinkingLevels) : [];
-  const hasSpecs = Boolean(item.contextWindow || item.maxTokens || item.supportsImages || levels.length);
+  const reasoningText = reasoningSummary(levels);
+  const hasSpecs = Boolean(item.contextWindow || item.maxTokens || item.supportsImages || reasoningText);
   if (!hasSpecs) return null;
   return (
-    <div className="model-capability-pills">
-      {levels.map((level) => (
-        <span key={level} className="model-level-pill">{level}</span>
-      ))}
+    <div className="model-capability-meta">
       {item.contextWindow && (
-        <span className="model-spec-pill" title={`${item.contextWindow.toLocaleString()} tokens 上下文`}>
+        <span title={`${item.contextWindow.toLocaleString()} tokens 上下文`}>
           {tokenLabel(item.contextWindow)} 上下文
         </span>
       )}
       {item.maxTokens && (
-        <span className="model-spec-pill" title={`${item.maxTokens.toLocaleString()} tokens 最大输出`}>
+        <span title={`${item.maxTokens.toLocaleString()} tokens 最大输出`}>
           {tokenLabel(item.maxTokens)} 输出
         </span>
       )}
-      {item.supportsImages && <span className="model-spec-pill">图片</span>}
+      {reasoningText && (
+        <span title={`支持思考强度：${levels.join(' / ')}`}>
+          {reasoningText}
+        </span>
+      )}
+      {item.supportsImages && <span>图片</span>}
     </div>
   );
 }
@@ -196,42 +204,42 @@ function EnabledModelsPanel({
     ) || Number(b.id === defaultModelRef) - Number(a.id === defaultModelRef) || a.name.localeCompare(b.name));
   }, [enabledModels, modelById, providersById, needle, view, defaultModelRef]);
 
+  const showSearch = enabledModels.length > 5 || Boolean(query);
+  const distinctProviders = useMemo(() => {
+    const ids = new Set<string>();
+    for (const id of enabledModels) {
+      const pid = modelById.get(id)?.provider || id.split('/')[0];
+      if (pid) ids.add(pid);
+    }
+    return ids.size;
+  }, [enabledModels, modelById]);
+  const showToolbar = showSearch || distinctProviders > 1 || view === 'provider';
+
   return (
     <section className="settings-preference-card model-stage" aria-label="全部已启用模型">
-      <header className="model-stage-head">
-        <div className="model-stage-identity">
-          <div className="model-stage-copy">
-            <div className="model-stage-title-row">
-              <h2>已启用模型</h2>
-              <span className="model-count">{enabledModels.length}</span>
-            </div>
-            <p className="model-stage-sub">跨所有模型来源的当前可用对话模型；可一键切换默认模型或停用。</p>
-          </div>
-        </div>
-        <div className="model-stage-head-actions">
-          <button type="button" className="settings-outline" onClick={() => onOpenPricing()}>
-            <Coins aria-hidden="true" />查看价格总览
-          </button>
-        </div>
-      </header>
-
       <div className="model-stage-body">
-        <div className="model-stage-toolbar">
-          <label className="model-list-search model-stage-search">
-            <Search aria-hidden="true" />
-            <input
-              type="search"
-              aria-label="搜索已启用模型"
-              placeholder="搜索模型名称、ID 或来源…"
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-            />
-          </label>
-          <div className="settings-segments model-stage-filter" role="group" aria-label="查看方式">
-            <button type="button" aria-pressed={view === 'all'} onClick={() => actions.onModelViewChange('all')}>全部</button>
-            <button type="button" aria-pressed={view === 'provider'} onClick={() => actions.onModelViewChange('provider')}>按来源分组</button>
+        {showToolbar && (
+          <div className="model-stage-toolbar">
+            {showSearch ? (
+              <label className="model-list-search model-stage-search">
+                <Search aria-hidden="true" />
+                <input
+                  type="search"
+                  aria-label="搜索已启用模型"
+                  placeholder="搜索模型名称、ID 或来源…"
+                  value={query}
+                  onChange={(event) => setQuery(event.target.value)}
+                />
+              </label>
+            ) : (
+              <span className="model-toolbar-hint">当前可用于对话的模型</span>
+            )}
+            <div className="settings-segments model-stage-filter" role="group" aria-label="查看方式">
+              <button type="button" aria-pressed={view === 'all'} onClick={() => actions.onModelViewChange('all')}>全部</button>
+              <button type="button" aria-pressed={view === 'provider'} onClick={() => actions.onModelViewChange('provider')}>按来源分组</button>
+            </div>
           </div>
-        </div>
+        )}
 
         <div className="model-stage-list" role="list" aria-label="已启用模型列表">
           {matches.map((item, index) => {
@@ -252,7 +260,7 @@ function EnabledModelsPanel({
                   </div>
                 )}
                 <div className="model-stage-row is-enabled" data-enabled-model-id={item.id} role="listitem">
-                  <div className="model-stage-row-copy">
+                  <div className={`model-stage-row-copy${view === 'all' ? ' has-provider-icon' : ''}`}>
                     <div className="model-stage-row-title">
                       {view === 'all' && (
                         <ProviderIcon provider={item.providerId} name={item.providerName} icon={item.providerIcon} size={18} />
@@ -264,7 +272,7 @@ function EnabledModelsPanel({
                     {item.model && <ModelCapabilityPills item={item.model} />}
                   </div>
                   <div className="model-stage-row-actions">
-                    <div className="model-row-inline-actions">
+                    <div className="model-row-hover-actions">
                       <button
                         type="button"
                         className="settings-text-button"
@@ -307,7 +315,7 @@ function EnabledModelsPanel({
           <p className="model-stage-empty">
             {needle
               ? '没有匹配的已启用模型。'
-              : '还没有启用的模型。在左侧选择一个模型来源即可获取并启用模型。'}
+              : '还没有启用的模型。在「模型来源」中即可获取并启用模型。'}
           </p>
         )}
       </div>
@@ -390,17 +398,19 @@ function ProviderWorkbenchStage({
   const { enabled, needsAuth, label: status, tone: statusTone } = providerStatusMeta(provider);
   const billingBadge = providerBillingShortBadge(provider);
   const protocolBadge = apiSpecShortLabel(provider.api);
+  const modelTotalCount = catalog ? catalog.length : provider.models;
+  const showCatalogToolbar = Boolean((catalog && catalog.length > 5) || query || filter !== 'all');
 
   const tabs = useMemo(() => {
-    const list: Array<{ value: ProviderSubTab; label: string }> = [
-      { value: 'models', label: `模型${catalog ? ` (${catalog.length})` : provider.models ? ` (${provider.models})` : ''}` },
-      { value: 'connection', label: needsAuth ? '连接与计费 · 待配密钥' : '连接与计费' },
+    const list: Array<{ value: ProviderSubTab; label: string; count?: number; dot?: 'ready' | 'warn' }> = [
+      { value: 'models', label: '模型', count: modelTotalCount || undefined },
+      { value: 'connection', label: '连接与计费', dot: needsAuth ? 'warn' : undefined },
     ];
     if (quotaAvailable) {
-      list.push({ value: 'quota', label: provider.quotaEnabled ? '额度 · 已开启' : '额度' });
+      list.push({ value: 'quota', label: '额度', dot: provider.quotaEnabled ? 'ready' : undefined });
     }
     return list;
-  }, [catalog, provider.models, provider.quotaEnabled, needsAuth, quotaAvailable]);
+  }, [modelTotalCount, provider.quotaEnabled, needsAuth, quotaAvailable]);
 
   const mediaCandidates = useMemo(
     () => (catalog || []).map((item) => ({ id: item.model, name: item.name })),
@@ -437,15 +447,17 @@ function ProviderWorkbenchStage({
             <div className="model-stage-title-row">
               <h2>{provider.name}</h2>
               <span className="model-source-status" data-tone={statusTone}>{status}</span>
-              <span className="model-meta-pill">{protocolBadge}</span>
-              {billingBadge && <span className="model-meta-pill">{billingBadge}</span>}
+              {billingBadge && <span className="model-stage-media-note">{billingBadge}</span>}
               {Boolean(provider.mediaModelCount) && (
                 <span className="model-stage-media-note">{provider.mediaModelCount} 媒体</span>
               )}
             </div>
-            {provider.baseUrl && (
-              <code className="model-stage-env" title={provider.baseUrl}>{provider.baseUrl}</code>
-            )}
+            <div className="model-stage-meta-line">
+              <span>{protocolBadge}</span>
+              {provider.baseUrl && (
+                <code className="model-stage-env" title={provider.baseUrl}>{provider.baseUrl}</code>
+              )}
+            </div>
           </div>
         </div>
 
@@ -454,7 +466,7 @@ function ProviderWorkbenchStage({
             <>
               <button
                 type="button"
-                className="settings-outline"
+                className="model-ghost-btn"
                 title="从模型列表地址或 /models 接口拉取模型"
                 disabled={discovery?.loading || discovery?.importing || busy}
                 onClick={() => actions.onDiscoverProvider(provider.id)}
@@ -463,7 +475,7 @@ function ProviderWorkbenchStage({
               </button>
               <button
                 type="button"
-                className="settings-outline"
+                className="model-ghost-btn"
                 disabled={busy}
                 onClick={() => actions.onOpenModelEditor(provider.id)}
               >
@@ -486,14 +498,24 @@ function ProviderWorkbenchStage({
         </div>
       </header>
 
-      <div className="model-stage-subtabs">
-        <SettingsTabs
-          id={`provider-tabs-${provider.id}`}
-          label={`${provider.name} 配置分区`}
-          tabs={tabs}
-          value={subTab}
-          onChange={setSubTab}
-        />
+      <div className="model-stage-underline-tabs" role="tablist" aria-label={`${provider.name} 配置分区`}>
+        {tabs.map((tab) => {
+          const active = tab.value === subTab;
+          return (
+            <button
+              key={tab.value}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              className={`model-stage-tab${active ? ' is-active' : ''}`}
+              onClick={() => setSubTab(tab.value)}
+            >
+              <span>{tab.label}</span>
+              {tab.count !== undefined && <span className="model-stage-tab-count">{tab.count}</span>}
+              {tab.dot && <i className="model-rail-dot" data-tone={tab.dot} aria-hidden="true" />}
+            </button>
+          );
+        })}
       </div>
 
       {subTab === 'connection' ? (
@@ -547,25 +569,27 @@ function ProviderWorkbenchStage({
         </div>
       ) : (
         <div className="model-stage-body">
-          <div className="model-stage-toolbar">
-            <label className="model-list-search model-stage-search">
-              <Search aria-hidden="true" />
-              <input
-                className="model-search"
-                type="search"
-                aria-label={`搜索 ${provider.name} 的模型`}
-                value={query}
-                onChange={(event) => actions.onModelQueryChange(event.target.value)}
-                placeholder="搜索模型名称或 ID…"
-              />
-            </label>
-            <div className="settings-segments model-stage-filter" role="group" aria-label="模型筛选">
-              <button type="button" aria-pressed={filter === 'all'} onClick={() => setFilter('all')}>全部</button>
-              <button type="button" aria-pressed={filter === 'enabled'} onClick={() => setFilter('enabled')}>
-                已启用{catalog ? ` ${enabledCountInCatalog}` : ''}
-              </button>
+          {showCatalogToolbar && (
+            <div className="model-stage-toolbar">
+              <label className="model-list-search model-stage-search">
+                <Search aria-hidden="true" />
+                <input
+                  className="model-search"
+                  type="search"
+                  aria-label={`搜索 ${provider.name} 的模型`}
+                  value={query}
+                  onChange={(event) => actions.onModelQueryChange(event.target.value)}
+                  placeholder="搜索模型名称或 ID…"
+                />
+              </label>
+              <div className="settings-segments model-stage-filter" role="group" aria-label="模型筛选">
+                <button type="button" aria-pressed={filter === 'all'} onClick={() => setFilter('all')}>全部</button>
+                <button type="button" aria-pressed={filter === 'enabled'} onClick={() => setFilter('enabled')}>
+                  已启用{catalog ? ` ${enabledCountInCatalog}` : ''}
+                </button>
+              </div>
             </div>
-          </div>
+          )}
 
           {discovery && (
             <ProviderDiscovery
@@ -616,15 +640,6 @@ function ProviderWorkbenchStage({
                     </div>
 
                     <div className="model-stage-row-actions">
-                      <button
-                        type="button"
-                        className={`model-price-glance is-${priceGlance.tone}`}
-                        title={priceGlance.title}
-                        onClick={() => onOpenPricingForModel(item.id)}
-                      >
-                        {priceGlance.text}
-                      </button>
-
                       <div className="model-row-hover-actions">
                         {isEnabled && !isDefault && (
                           <button
@@ -660,6 +675,15 @@ function ProviderWorkbenchStage({
                           </button>
                         )}
                       </div>
+
+                      <button
+                        type="button"
+                        className={`model-price-glance is-${priceGlance.tone}`}
+                        title={priceGlance.title}
+                        onClick={() => onOpenPricingForModel(item.id)}
+                      >
+                        {priceGlance.text}
+                      </button>
 
                       <button
                         type="button"
@@ -884,9 +908,9 @@ export function ModelSettings({
 
   const topTabs = useMemo(() => [
     { value: 'providers', label: `模型来源 (${providers.length})` },
-    { value: 'enabled', label: `已启用模型 (${enabledModels.length})` },
-    { value: 'pricing', label: `价格总览 (${currencyState.displayCurrency})` },
-  ], [providers.length, enabledModels.length, currencyState.displayCurrency]);
+    { value: 'enabled', label: `已启用 (${enabledModels.length})` },
+    { value: 'pricing', label: '价格总览' },
+  ], [providers.length, enabledModels.length]);
 
   function handleTopTabChange(next: string) {
     if (next === 'enabled') {
@@ -907,7 +931,6 @@ export function ModelSettings({
     <SettingsPageHeader
       title="模型配置"
       iconPosition="end"
-      meta={<span>同屏管理模型来源、接口规范、可用模型与每百万 Token 价格。</span>}
       icon={<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" strokeLinejoin="round" strokeLinecap="round" aria-hidden="true">
         <path d="m2.5 10 13.5-7 13.5 7L16 17zM2.5 16l13.5 7 13.5-7M2.5 22l13.5 7 13.5-7" />
         <path d="m12.5 10 3.5-1.8 3.5 1.8-3.5 1.8z" />
@@ -937,7 +960,10 @@ export function ModelSettings({
             {defaultOptions.length > 0 ? (
               <div className="model-default-grid">
                 <label>
-                  <span>默认模型</span>
+                  <span className="model-default-label">
+                    默认模型
+                    {defaultModelBusy && <LoadingIndicator />}
+                  </span>
                   <Select
                     label="新对话默认模型"
                     value={defaultModelSelection.modelRef}
@@ -956,29 +982,10 @@ export function ModelSettings({
                     onChange={(level) => actions.onSelectDefaultThinking(level as ThinkingLevel)}
                   />
                 </label>
-                <div className="model-default-summary">
-                  {defaultModelBusy && <LoadingIndicator />}
-                  <button
-                    type="button"
-                    className="settings-save model-add-source"
-                    disabled={settingsBusy}
-                    onClick={actions.onAddProvider}
-                  >
-                    <Plus aria-hidden="true" />添加来源
-                  </button>
-                </div>
               </div>
             ) : (
               <div className="model-default-empty-row">
-                <span className="model-default-empty">在下方任意来源启用模型后，即可设为新对话默认模型。</span>
-                <button
-                  type="button"
-                  className="settings-save model-add-source"
-                  disabled={settingsBusy}
-                  onClick={actions.onAddProvider}
-                >
-                  <Plus aria-hidden="true" />添加来源
-                </button>
+                <span className="model-default-empty">在下方来源启用模型后，可在此设置新对话默认模型。</span>
               </div>
             )}
             {defaultModelSelection.unavailable && (
@@ -990,13 +997,23 @@ export function ModelSettings({
 
           <div className="model-workbench">
             <div className="model-workbench-nav">
-              <SettingsTabs
-                id="model-settings-view"
-                label="模型配置视图"
-                tabs={topTabs}
-                value={topTabValue}
-                onChange={handleTopTabChange}
-              />
+              <div className="model-workbench-bar">
+                <SettingsTabs
+                  id="model-settings-view"
+                  label="模型配置视图"
+                  tabs={topTabs}
+                  value={topTabValue}
+                  onChange={handleTopTabChange}
+                />
+                <button
+                  type="button"
+                  className="settings-save model-add-source"
+                  disabled={settingsBusy}
+                  onClick={actions.onAddProvider}
+                >
+                  <Plus aria-hidden="true" />添加来源
+                </button>
+              </div>
 
               {topTabValue === 'providers' && (
                 <div className="model-provider-strip" aria-label="已连接的模型来源">

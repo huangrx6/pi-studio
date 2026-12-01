@@ -81,7 +81,14 @@ function groupFor(owner) {
 function save(group) {
   getStudioDatabase().setSessionLayout(group.context.key, 'tools', {
     active: group.active,
-    tabs: group.tabs.map(({ id, kind, title, url, panelId }) => ({ id, kind, title, url, panelId })),
+    tabs: group.tabs.map(({ id, kind, title, url, panelId, remoteHostId }) => ({
+      id,
+      kind,
+      title,
+      url,
+      panelId,
+      ...(remoteHostId ? { remoteHostId } : {}),
+    })),
   });
 }
 
@@ -98,12 +105,16 @@ function openTab(group, request) {
     tab = group.tabs.find(item => item.kind === 'browser' && (item.url === url || (!request.url && request.library)));
   }
   if (!tab) {
+    const customTitle = typeof request.title === 'string' && request.title.trim() ? request.title.trim().slice(0, 160) : '';
     const titles = {
-      terminal: '终端',
+      terminal: customTitle || '终端',
       browser: url === 'about:blank' ? '新标签页' : '浏览器',
-      extension: typeof request.title === 'string' && request.title.trim() ? request.title.trim().slice(0, 160) : '插件',
+      extension: customTitle || '插件',
     };
     tab = { id: randomUUID(), kind, title: titles[kind] };
+    if (kind === 'terminal' && typeof request.remoteHostId === 'string' && request.remoteHostId.trim()) {
+      tab.remoteHostId = request.remoteHostId.trim().slice(0, 128);
+    }
     if (kind === 'browser') tab.url = url;
     if (kind === 'extension') tab.panelId = request.panelId;
     group.tabs.push(tab);

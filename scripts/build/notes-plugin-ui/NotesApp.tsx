@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
-  BookOpen, Code2, Columns2, ExternalLink, FileText, FolderOpen,
-  ListTree, PanelLeft, Plus, RefreshCw, Save as SaveIcon, X,
+  BookOpen, Check, Code2, Columns2, Copy, ExternalLink, FileText, Folder, FolderOpen,
+  ListTree, PanelLeft, RefreshCw, Save as SaveIcon, Sparkles, X,
 } from 'lucide-react';
 import libraryIcon from '../../../assets/official-plugins/packages/notes-library/assets/icon.png';
 import {
@@ -104,6 +104,7 @@ function NotesWorkspace({ library, sections, revision, choose, choosing, rootErr
   const [headings, setHeadings] = useState<Heading[]>([]);
   const [backlinks, setBacklinks] = useState<Entry[]>([]);
   const [anchor, setAnchor] = useState('');
+  const [copiedPage, setCopiedPage] = useState(false);
   const [popup, setPopup] = useState<Popup | null>(null);
   const [error, setError] = useState('');
   const [treeError, setTreeError] = useState('');
@@ -113,6 +114,7 @@ function NotesWorkspace({ library, sections, revision, choose, choosing, rootErr
   const [refresh, setRefresh] = useState(0);
   const searchRef = useRef<HTMLInputElement>(null);
   const editRef = useRef<HTMLTextAreaElement>(null);
+  const readingRef = useRef<HTMLDivElement>(null);
   const deferred = useRef<() => void>();
   const latest = useRef<Draft | null>(null);
   latest.current = draft;
@@ -123,6 +125,60 @@ function NotesWorkspace({ library, sections, revision, choose, choosing, rootErr
   const editable = format === 'markdown' || format === 'html';
   const opened = draft?.note.path === activePath ? draft : null;
   const missingSections = sections.some(section => !tree.sections[section.id]);
+
+  const startOverview = useMemo(() => {
+    const notes = tree.entries.filter(item => item.kind === 'markdown' || item.kind === 'html');
+    const topFolders = tree.entries.filter(item => item.kind === 'folder' && !item.parent);
+    const sectionCards = topFolders.map(item => {
+      const contained = notes.filter(note => note.path.startsWith(item.path + '/'));
+      return { folder: item, count: contained.length, firstNote: contained[0] ?? null };
+    });
+    return { totalNotes: notes.length, sectionCards, featuredNotes: notes.slice(0, 6) };
+  }, [tree.entries]);
+
+  useEffect(() => {
+    if (!copiedPage) return;
+    const id = window.setTimeout(() => setCopiedPage(false), 1_500);
+    return () => window.clearTimeout(id);
+  }, [copiedPage]);
+
+  function copyCurrentNote() {
+    if (!opened) return;
+    const input = document.createElement('textarea');
+    input.value = opened.text;
+    input.className = 'clipboard-helper';
+    document.body.append(input);
+    input.select();
+    const ok = document.execCommand('copy');
+    input.remove();
+    if (ok) setCopiedPage(true);
+  }
+
+  useEffect(() => {
+    const scroller = readingRef.current;
+    if (!scroller || !headings.length || mode === 'source') return;
+    let raf = 0;
+    const updateActive = () => {
+      raf = 0;
+      const topOffset = scroller.getBoundingClientRect().top + 96;
+      let current = headings[0]?.id ?? '';
+      for (const heading of headings) {
+        const el = document.getElementById(heading.id);
+        if (!el) continue;
+        if (el.getBoundingClientRect().top <= topOffset) current = heading.id;
+        else break;
+      }
+      setAnchor(prev => (prev === current ? prev : current));
+    };
+    const onScroll = () => {
+      if (!raf) raf = requestAnimationFrame(updateActive);
+    };
+    scroller.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      scroller.removeEventListener('scroll', onScroll);
+      if (raf) cancelAnimationFrame(raf);
+    };
+  }, [headings, mode, activePath]);
 
   useEffect(() => {
     let live = true;
@@ -397,6 +453,14 @@ function NotesWorkspace({ library, sections, revision, choose, choosing, rootErr
               onClick={() => setMode(key)}><Icon size="var(--icon-md)" /></IconButton>)}
           </div>}
           {opened && <span className="toolbar-divider" aria-hidden="true" />}
+          {opened && <div className="toolbar-group">
+            <IconButton label={copiedPage ? '已复制全文' : '复制全文'} onClick={copyCurrentNote}>
+              {copiedPage ? <Check size="var(--icon-md)" /> : <Copy size="var(--icon-md)" />}
+            </IconButton>
+            <IconButton label="带入临时聊天" onClick={() => askAboutNote(activePath)}>
+              <Sparkles size="var(--icon-md)" />
+            </IconButton>
+          </div>}
           <div className="toolbar-group">
             <ThemeMenu selected={appearance.theme} onChange={theme => applyAppearance({ theme })} />
             {editable && <IconButton label="大纲与反向链接" aria-pressed={outline} onClick={() => setOutline(!outline)}><ListTree size="calc(var(--icon-md) + 1px)" /></IconButton>}
@@ -435,7 +499,7 @@ function NotesWorkspace({ library, sections, revision, choose, choosing, rootErr
                 }} />
               <footer>{opened.note.format === 'html' ? 'HTML' : 'Markdown'}<span>{opened.text.split('\n').length} 行</span></footer>
             </div>}
-            {mode !== 'source' && <div className="note-reading">
+            {mode !== 'source' && <div className="note-reading" ref={readingRef}>
               {opened.note.format === 'html'
                 ? <HtmlReader key={activePath} text={opened.text} from={activePath} library={library.id} scheme={scheme} themeKey={themeKey} />
                 : <MarkdownReader key={activePath} text={opened.text} from={activePath} library={library.id} scheme={scheme}
@@ -444,8 +508,63 @@ function NotesWorkspace({ library, sections, revision, choose, choosing, rootErr
           </> : entry && !editable ? <AttachmentReader entry={entry} library={library.id} open={openFile} />
             : entry ? <div className="note-rendering" role="status">{error ? '无法打开此笔记' : '正在读取笔记…'}</div>
               : <div className="library-start">
-                <h2>{hasNotes ? '选择一篇笔记开始阅读' : '从第一篇笔记开始'}</h2>
-                <p>{hasNotes ? '在左侧目录浏览，或直接新建与检索本地笔记' : '支持 Markdown 与 HTML，按 PARA 结构整理知识'}</p>
+                <div className="library-start-hero">
+                  <div className="library-start-eyebrow">
+                    <span className="library-start-badge">{library.name}</span>
+                    {startOverview.totalNotes > 0 && <span className="library-start-count">{startOverview.totalNotes} 篇文档</span>}
+                  </div>
+                  <h2>{hasNotes ? '选择一篇笔记开始阅读' : '从第一篇笔记开始'}</h2>
+                  <p>{hasNotes ? '在左侧目录浏览，或直接点选下方分类与最近文档继续阅读' : '支持 Markdown 与 HTML，按 PARA 结构整理知识'}</p>
+                </div>
+                {startOverview.sectionCards.length > 0 && <div className="start-block">
+                  <div className="start-block-title">知识分类</div>
+                  <div className="start-sections-grid">
+                    {startOverview.sectionCards.map(({ folder: item, count, firstNote }) => (
+                      <a
+                        key={item.path}
+                        className="start-section-card"
+                        href="#section"
+                        onClick={event => {
+                          event.preventDefault();
+                          setFolder(item.path);
+                          setNav(true);
+                          if (firstNote) open(firstNote);
+                        }}
+                      >
+                        <span className="start-card-icon"><Folder size="var(--icon-sm)" aria-hidden="true" /></span>
+                        <span className="start-card-title">{item.name}</span>
+                        <span className="start-card-meta">{count} 篇</span>
+                      </a>
+                    ))}
+                  </div>
+                </div>}
+                {startOverview.featuredNotes.length > 0 && <div className="start-block">
+                  <div className="start-block-title">快速阅读</div>
+                  <div className="start-notes-grid">
+                    {startOverview.featuredNotes.map(note => (
+                      <a
+                        key={note.path}
+                        className="start-note-card"
+                        href="#note"
+                        onClick={event => {
+                          event.preventDefault();
+                          open(note);
+                        }}
+                      >
+                        <div className="start-note-head">
+                          <FileText size="var(--icon-sm)" aria-hidden="true" />
+                          <span className="start-note-format">{note.kind === 'html' ? 'HTML' : 'MD'}</span>
+                        </div>
+                        <strong className="start-note-title">{label(note.name)}</strong>
+                        <span className="start-note-path">{note.parent ? note.parent.replaceAll('/', ' / ') : '根目录'}</span>
+                      </a>
+                    ))}
+                  </div>
+                </div>}
+                <div className="start-shortcuts" aria-hidden="true">
+                  <span><kbd>{navigator.platform.includes('Mac') ? '⌘' : 'Ctrl'} K</kbd> 全文搜索</span>
+                  <span><kbd>{navigator.platform.includes('Mac') ? '⌘' : 'Ctrl'} S</kbd> 保存草稿</span>
+                </div>
               </div>}
         </div>
         {outline && editable && <ResizableOutline width={appearance.outlineWidth} onResize={outlineWidth => applyAppearance({ outlineWidth })}>
@@ -455,8 +574,11 @@ function NotesWorkspace({ library, sections, revision, choose, choosing, rootErr
             <IconButton label="收起大纲" onClick={() => setOutline(false)}><X size="calc(var(--icon-sm) + 1px)" /></IconButton>
           </header>
           <div className="outline-content">
-            <div className="outline-section-label">大纲</div>
-            <nav aria-label="大纲">{headings.length ? headings.map(heading => <button className="pane-row outline-row" type="button"
+            <div className="outline-section-label">
+              <span>本页目录</span>
+              {headings.length > 0 && <span className="outline-section-count">{headings.length}</span>}
+            </div>
+            <nav className="outline-nav" aria-label="大纲">{headings.length ? headings.map(heading => <button className="pane-row outline-row" type="button"
               key={heading.id} title={heading.text} data-level={heading.level} data-current={anchor === heading.id || undefined}
               aria-current={anchor === heading.id ? 'location' : undefined}
               style={{ paddingInlineStart: (heading.level - 1) * 10 + 10 }}
@@ -465,8 +587,11 @@ function NotesWorkspace({ library, sections, revision, choose, choosing, rootErr
                 setAnchor(heading.id);
                 requestAnimationFrame(() => document.getElementById(heading.id)?.scrollIntoView({ block: 'start' }));
               }}><span>{heading.text}</span></button>) : <p className="outline-empty">此笔记暂无标题小节</p>}</nav>
-            <div className="outline-section-label">反向链接</div>
-            <nav aria-label="反向链接">{backlinks.length ? backlinks.map(item =>
+            <div className="outline-section-label">
+              <span>反向链接</span>
+              {backlinks.length > 0 && <span className="outline-section-count">{backlinks.length}</span>}
+            </div>
+            <nav className="outline-backlinks" aria-label="反向链接">{backlinks.length ? backlinks.map(item =>
               <button className="pane-row outline-row" type="button" key={item.path} title={item.path} onClick={() => open(item)}>
                 <FileText size="var(--icon-sm)" aria-hidden="true" />
                 <span>{label(item.name)}</span>
@@ -474,7 +599,10 @@ function NotesWorkspace({ library, sections, revision, choose, choosing, rootErr
               : <p className="outline-empty">暂无其他笔记引用</p>}</nav>
           </div>
           {activePath && editable && <footer className="outline-footer">
-            <button type="button" className="secondary ask-button" onClick={() => askAboutNote(activePath)}>带入临时聊天</button>
+            <button type="button" className="secondary ask-button" onClick={() => askAboutNote(activePath)}>
+              <Sparkles size="var(--icon-sm)" aria-hidden="true" />
+              <span>带入临时聊天</span>
+            </button>
           </footer>}
         </ResizableOutline>}
       </div>

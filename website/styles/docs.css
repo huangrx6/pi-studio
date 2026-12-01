@@ -7,11 +7,11 @@
   --ink-3: #858585;
   --rule: rgba(0, 0, 0, 0.14);
   --rule-strong: rgba(0, 0, 0, 0.3);
-  --accent: #5d7a35;
-  --accent-soft: rgba(93, 122, 53, 0.1);
-  --danger: #a34a3d;
-  --warning: #8a6720;
-  --info: #486b7c;
+  --accent: #ff4d00;
+  --accent-soft: rgba(255, 77, 0, 0.1);
+  --danger: #d14343;
+  --warning: #b07a18;
+  --info: #0284c7;
   --shadow: 0 20px 60px rgba(0, 0, 0, 0.12);
   --font-display: "Helvetica Neue", "SF Pro Display", "Inter", "PingFang SC", -apple-system, sans-serif;
   --font-body: -apple-system, BlinkMacSystemFont, "Helvetica Neue", "PingFang SC", "Segoe UI", sans-serif;
@@ -28,11 +28,11 @@ html[data-theme="dark"] {
   --ink-3: #787878;
   --rule: rgba(255, 255, 255, 0.15);
   --rule-strong: rgba(255, 255, 255, 0.28);
-  --accent: #a9c47a;
-  --accent-soft: rgba(169, 196, 122, 0.1);
-  --danger: #de8d80;
-  --warning: #d6b765;
-  --info: #8bb8ca;
+  --accent: #ff6a2b;
+  --accent-soft: rgba(255, 106, 43, 0.14);
+  --danger: #f08080;
+  --warning: #e5c06b;
+  --info: #56d4f5;
   --shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
   color-scheme: dark;
 }

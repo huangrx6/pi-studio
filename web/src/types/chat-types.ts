@@ -13,6 +13,8 @@ import type { ThinkingLevel } from './model-types';
 export interface TemporaryChatSummary {
   id: string;
   title: string;
+  titleSource?: string;
+  archived?: boolean;
   createdAt: number;
   updatedAt: number;
   modelRef: string;

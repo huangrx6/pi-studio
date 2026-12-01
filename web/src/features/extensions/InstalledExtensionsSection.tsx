@@ -121,10 +121,18 @@ export function InstalledExtensionsSection({ items, errors = [], displayOrder, p
     {diagnostics.length > 0 && <div className="settings-error-list" role="group" aria-label="扩展诊断">
       {diagnostics.map(error => {
         const extension = items.find(item => item.id === error.id || item.source === error.path);
-        return <details key={`${error.path}:${error.message}`}>
-          <summary><strong>{extension?.name || error.id || '扩展'}</strong> <span>{error.message}</span></summary>
+        return <Accordion
+          key={`${error.path}:${error.message}`}
+          className="settings-error-item"
+          compact
+          summary={<>
+            <i className="settings-error-dot" aria-hidden="true" />
+            <strong>{extension?.name || error.id || '扩展'}</strong>
+            <span>{error.message}</span>
+          </>}
+        >
           <code>{error.path}</code>
-        </details>;
+        </Accordion>;
       })}
     </div>}
   </>;

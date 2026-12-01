@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   buildEventDiagnostics,
+  buildPaginationItems,
   formatCacheHitRate,
   formatCompactTokens,
   formatEventCost,
@@ -81,4 +82,12 @@ test('model heading, adaptive subline, and diagnostics', () => {
     costBreakdown: { tierAbove: 200_000, providerMultiplier: 0.5 },
   });
   assert.equal(diagnostics.length, 6);
+});
+
+test('buildPaginationItems produces compact page sequences with ellipsis', () => {
+  assert.deepEqual(buildPaginationItems(1, 1), [1]);
+  assert.deepEqual(buildPaginationItems(3, 6), [1, 2, 3, 4, 5, 6]);
+  assert.deepEqual(buildPaginationItems(2, 12), [1, 2, 3, 4, 'ellipsis', 12]);
+  assert.deepEqual(buildPaginationItems(6, 12), [1, 'ellipsis', 5, 6, 7, 'ellipsis', 12]);
+  assert.deepEqual(buildPaginationItems(11, 12), [1, 'ellipsis', 9, 10, 11, 12]);
 });

@@ -20,7 +20,7 @@ function rendererContentSecurityPolicy({ dev = false } = {}) {
     "font-src 'self' data:",
     `connect-src ${connectSources}`,
     "worker-src 'self' blob:",
-    "frame-src pi-ext:",
+    "frame-src pi-ext: blob:",
     "object-src 'none'",
     "base-uri 'none'",
     "form-action 'none'",

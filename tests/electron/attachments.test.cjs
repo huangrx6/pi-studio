@@ -67,7 +67,16 @@ test('managed attachment previews stay inside the Studio attachment root', () =>
     const api = loadAttachments(userData);
     assert.equal(api.resolveAttachmentFile(allowed), fs.realpathSync(allowed));
     assert.equal(api.resolveAttachmentFile(legacyAllowed), fs.realpathSync(allowed));
-    assert.equal(api.readAttachmentFile({ path: allowed }).text, 'managed attachment\n');
+    const textPreview = api.readAttachmentFile({ path: allowed });
+    assert.equal(textPreview.kind, 'text');
+    assert.equal(textPreview.text, 'managed attachment\n');
+
+    const pdfPath = path.join(root, 'session-a', 'spec.pdf');
+    fs.writeFileSync(pdfPath, '%PDF-1.4\n%%EOF\n');
+    const pdfPreview = api.readAttachmentFile({ path: pdfPath });
+    assert.equal(pdfPreview.kind, 'pdf');
+    assert.equal(pdfPreview.mimeType, 'application/pdf');
+    assert.match(pdfPreview.dataUrl, /^data:application\/pdf;base64,/);
     assert.throws(
       () => api.resolveAttachmentFile(privateFile),
       /不在 Studio 附件目录中/,

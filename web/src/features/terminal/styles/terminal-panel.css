@@ -258,30 +258,74 @@
 .terminal-error {
   position: absolute;
   inset: 50% auto auto 50%;
+  z-index: 20;
+  pointer-events: auto;
   display: grid;
-  width: min(340px, calc(100% - 40px));
+  width: min(360px, calc(100% - 40px));
   gap: var(--space-2);
-  padding: var(--space-4);
+  padding: var(--space-5) var(--space-4) var(--space-4);
   border: 1px solid var(--error-border); /* taste-skill-ignore */
   border-radius: var(--radius-card);
-  background: var(--surface);
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-float);
   color: var(--muted);
   font-size: var(--text-body);
   text-align: center;
   transform: translate(-50%, -50%);
 }
+.terminal-error-close {
+  position: absolute;
+  top: var(--space-2);
+  right: var(--space-2);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--icon-button-compact);
+  height: var(--icon-button-compact);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-inner);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+.terminal-error-close:hover {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+.terminal-error-close svg {
+  width: var(--icon-xs);
+  height: var(--icon-xs);
+}
 .terminal-error strong { color: var(--text); font-size: var(--text-label); }
-.terminal-error button {
-  justify-self: center;
-  min-height: 30px;
-  padding: 0 12px;
-  border-radius: var(--radius-control);
-  background: var(--surface-soft);
+.terminal-error-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  margin-top: var(--space-1);
+}
+.terminal-error-actions button {
+  min-height: var(--control-sm);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-button);
+  background: var(--tint-neutral);
   color: var(--text);
   font-size: var(--text-label);
+  font-weight: var(--weight-medium);
+  cursor: pointer;
+}
+.terminal-error-actions button:hover { background: var(--surface-hover); }
+.terminal-error-actions button.is-primary {
+  border-color: var(--text);
+  background: var(--text);
+  color: var(--surface-canvas);
   font-weight: var(--weight-semibold);
 }
-.terminal-error button:hover { background: var(--surface-hover); }
+.terminal-error-actions button.is-primary:hover {
+  opacity: 0.88;
+}
 
 .terminal-toolbar > button.terminal-ai-diagnose {
   display: inline-flex;

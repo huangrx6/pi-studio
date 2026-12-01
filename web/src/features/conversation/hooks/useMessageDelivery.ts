@@ -106,6 +106,7 @@ type MessageDeliveryDependencies = {
   composerDeliveryRetriesRef: MutableRefObject<Map<string, { draft: ComposerDraft; requestId: string }>>;
   latestComposerAttemptByKeyRef: MutableRefObject<Map<string, string>>;
   latestPromptBySessionRef: MutableRefObject<Map<string, string>>;
+  pendingLocalSubmissionRef: MutableRefObject<Map<string, string>>;
   preparingDraftsRef: MutableRefObject<Set<string>>;
   setPreparingDraftKeys: Setter<string[]>;
   setComposerMenu: Setter<ComposerMenuState | null>;
@@ -172,6 +173,7 @@ export function useMessageDelivery({
   composerDeliveryRetriesRef,
   latestComposerAttemptByKeyRef,
   latestPromptBySessionRef,
+  pendingLocalSubmissionRef,
   preparingDraftsRef,
   setPreparingDraftKeys,
   setComposerMenu,
@@ -505,6 +507,7 @@ export function useMessageDelivery({
       )));
     };
     if (mode === 'prompt') {
+      pendingLocalSubmissionRef.current.set(submission.sessionId, requestId);
       setBusy(true);
       setError(null);
       setRetryInfo(null);
@@ -525,6 +528,9 @@ export function useMessageDelivery({
       });
     } catch (error) {
       removeOptimistic();
+      if (pendingLocalSubmissionRef.current.get(submission.sessionId) === requestId) {
+        pendingLocalSubmissionRef.current.delete(submission.sessionId);
+      }
       const current = mode === 'prompt' ? canApplyPromptResult() : visibleConversation();
       if (current) {
         if (mode === 'prompt' && requestRef.current === requestId) requestRef.current = '';
@@ -666,6 +672,7 @@ export function useMessageDelivery({
     const normalizedText = normalizeComposerText(text);
     editRequestRef.current = requestId;
     requestRef.current = requestId;
+    pendingLocalSubmissionRef.current.set(sessionId, requestId);
     resumeTranscriptFollow();
     setBusy(true);
     setError(null);
@@ -706,6 +713,9 @@ export function useMessageDelivery({
         // Durable has already accepted the replacement. A projection read
         // failure must not make the edit dialog look like a failed send.
         return;
+      }
+      if (pendingLocalSubmissionRef.current.get(sessionId) === requestId) {
+        pendingLocalSubmissionRef.current.delete(sessionId);
       }
       if (editRequestRef.current === requestId && sessionRef.current?.id === sessionId) {
         setBusy(false);
@@ -1083,6 +1093,7 @@ export function useMessageDelivery({
     setCompaction({ active: false });
     setRetryInfo(null);
     setError(null);
+    pendingLocalSubmissionRef.current.delete(sessionId);
     requestRef.current = '';
     let requestAccepted = false;
     try {
@@ -1139,7 +1150,9 @@ export function useMessageDelivery({
       const result = await window.piApi.conversationContinue({ id: sessionId, requestId });
       continueRequestIdsRef.current.delete(sessionId);
       if (sessionRef.current?.id !== sessionId) return;
-      requestRef.current = result.requestId || requestId;
+      const effectiveRequestId = result.requestId || requestId;
+      requestRef.current = effectiveRequestId;
+      pendingLocalSubmissionRef.current.set(sessionId, effectiveRequestId);
       setBusy(true);
       setSession((current) => current?.id === sessionId
         ? { ...current, canContinue: false, continueReason: undefined }

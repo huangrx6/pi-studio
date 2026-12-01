@@ -199,14 +199,16 @@ export function readThinkingEffectRamp(paletteChoice: ThinkingSliderPalette): Th
   const text = read('--text', dark ? [242, 242, 245] : [32, 32, 34]);
   const bright = read('--on-button', [255, 255, 255]);
 
-  const ocean = read('--scheme-ocean', [59, 110, 211]);
-  const teal = read('--scheme-teal', [21, 128, 134]);
-  const jade = read('--scheme-jade', [33, 128, 90]);
-  const gold = read('--scheme-gold', [158, 107, 24]);
-  const amber = read('--scheme-amber', [203, 73, 63]);
-  const rose = read('--scheme-rose', [196, 69, 123]);
-  const berry = read('--scheme-berry', [124, 83, 221]);
-  const slate = read('--scheme-slate', [107, 112, 122]);
+  const readTriad = (
+    name: string,
+    f1: Rgb,
+    f2: Rgb,
+    f3: Rgb,
+  ): [Rgb, Rgb, Rgb] => [
+    read(`--glow-${name}-1`, f1),
+    read(`--glow-${name}-2`, f2),
+    read(`--glow-${name}-3`, f3),
+  ];
 
   const effectiveChoice: ThinkingSliderPalette = paletteChoice === 'glow'
     ? ((root.dataset.glowPalette === 'accent' ? 'theme' : root.dataset.glowPalette) as ThinkingSliderPalette || 'theme')
@@ -217,35 +219,35 @@ export function readThinkingEffectRamp(paletteChoice: ThinkingSliderPalette): Th
 
   switch (effectiveChoice) {
     case 'aurora':
-      tones = [ocean, teal, berry];
+      tones = readTriad('aurora', [56, 189, 248], [45, 212, 191], [167, 139, 250]);
       multiTone = true;
       break;
     case 'glacier':
-      tones = [ocean, teal, mixRgb(ocean, bright, 0.32)];
+      tones = readTriad('glacier', [96, 165, 250], [186, 230, 253], [240, 249, 255]);
       multiTone = true;
       break;
     case 'emerald':
-      tones = [teal, jade, ocean];
+      tones = readTriad('emerald', [16, 185, 129], [52, 211, 153], [190, 242, 100]);
       multiTone = true;
       break;
     case 'warm':
-      tones = [amber, gold, mixRgb(amber, rose, 0.34)];
+      tones = readTriad('warm', [245, 158, 11], [251, 146, 60], [253, 230, 138]);
       multiTone = true;
       break;
     case 'sakura':
-      tones = [rose, berry, amber];
+      tones = readTriad('sakura', [251, 113, 133], [249, 168, 212], [254, 215, 170]);
       multiTone = true;
       break;
     case 'dusk':
-      tones = [berry, rose, ocean];
+      tones = readTriad('dusk', [99, 102, 241], [168, 85, 247], [232, 121, 249]);
       multiTone = true;
       break;
     case 'prism':
-      tones = [ocean, jade, rose];
+      tones = readTriad('prism', [56, 189, 248], [192, 132, 252], [251, 113, 133]);
       multiTone = true;
       break;
     case 'mono':
-      tones = [slate, mixRgb(slate, bright, 0.24), mixRgb(slate, bright, 0.45)];
+      tones = readTriad('mono', [148, 163, 184], [203, 213, 225], [241, 245, 249]);
       multiTone = false;
       break;
     case 'theme':

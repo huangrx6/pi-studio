@@ -31,7 +31,7 @@
         {
           "version": "2.1.1",
           "packagePath": "packages/excalidraw",
-          "sha256": "95f9e207f75eac0af453c5a7976c52d8d4f927fd9a5370ca34d148db5a3e1431",
+          "sha256": "7318b01a329bf9dbeea6f34ed8b116b36bf0af19468d86cdfbc0f655ce4cb3d7",
           "publishedAt": "2026-11-28T00:00:00.000Z"
         }
       ]
@@ -62,10 +62,10 @@
       },
       "versions": [
         {
-          "version": "2.1.6",
+          "version": "2.1.7",
           "packagePath": "packages/task-board",
-          "sha256": "99a37993fbabe3b6d21ba090ac94d6cebc59b637ff823d744c288fae457f6000",
-          "publishedAt": "2026-11-29T00:00:00.000Z"
+          "sha256": "45f3be43cf7d5ef0c2407edb12b2e6fdfce158efe688df7c7ce840b611d6cddb",
+          "publishedAt": "2026-12-01T00:00:00.000Z"
         }
       ]
     },
@@ -95,10 +95,10 @@
       },
       "versions": [
         {
-          "version": "1.4.1",
+          "version": "1.4.2",
           "packagePath": "packages/notes-library",
-          "sha256": "cf7f48ca6c9439991cb8ee4425ce73279266d1cdeec5d8f0feaeaf108c65a14c",
-          "publishedAt": "2026-11-28T00:00:00.000Z"
+          "sha256": "0255e48db3ceff6b9bc4da4c758ce6c4ff5178d2501a4bc0fa7abdd0b54654d7",
+          "publishedAt": "2026-12-01T00:00:00.000Z"
         }
       ]
     }

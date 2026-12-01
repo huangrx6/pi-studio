@@ -24,6 +24,8 @@
   --space-7: 28px;
   --space-8: 32px;
   --space-10: 40px;
+  /* 光学外溢量：用于带悬停底块的无框按钮与折叠触发器，配合负外边距让常态文字严格对齐内容基准线。 */
+  --optical-bleed-x: var(--space-2);
   /* 圆角：六档基础阶梯 + 五个全局语义角色，统一管理全应用几何语言。
   基础阶梯：tag(4) 用于微型标签与角标，inner(6) 用于控件/浮层内的同心子项
   （下拉选项、日历格、分段内项），control(8) 用于输入框、下拉框与按钮，card(12)
@@ -33,7 +35,7 @@
 
   --radius-tag: 4px;
   --radius-sm: var(--radius-tag);
-  --radius-inner: 6px;
+  --radius-inner: max(0px, calc(var(--radius-control) - 2px));
   --radius-control: 8px;
   --field-border-width: 1.5px;
   --radius-card: 12px;

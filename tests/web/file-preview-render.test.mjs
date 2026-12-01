@@ -33,7 +33,12 @@ function fixture() {
       if (id === '../ui/Accordion') return { Accordion };
       if (id === './FilePreviewMenu') return { FilePreviewMenu: () => null };
       if (id === './ArchivePreview') return { ArchivePreview: ({ data }) => React.createElement('div', null, data.format) };
+      if (id === './viewers/ImageViewer') return { ImageViewer: ({ file }) => React.createElement('img', { src: file.dataUrl, alt: file.name }) };
       if (id === '../ui/LoadingState') return { LoadingIndicator: () => null, LoadingState: ({ children }) => React.createElement('span', null, children) };
+      if (id === '../ui/Toast') {
+        const toast = Object.assign(() => {}, { success: () => {}, error: () => {}, warning: () => {}, info: () => {}, dismiss: () => {} });
+        return { useToast: () => toast };
+      }
       if (id === './file-preview.ts') return {
         ...helpers,
         prettyJson(text) { calls.json++; return helpers.prettyJson(text); },

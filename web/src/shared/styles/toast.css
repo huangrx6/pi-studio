@@ -1,0 +1,223 @@
+/* 全局 Toast 浮层：支持在「通用设置」中配置停靠方向（右下角 / 右上角 / 底部居中 / 顶部居中）。 */
+.pi-toast-layer {
+  position: fixed;
+  inset-block-start: auto;
+  inset-block-end: calc(var(--toolbar-height) + var(--space-3));
+  inset-inline-start: auto;
+  inset-inline-end: var(--space-5);
+  z-index: 90;
+  container: pi-toast-host / inline-size;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: end;
+  gap: var(--space-2);
+  width: min(calc(100vw - var(--space-8)), 420px);
+  max-width: none;
+  margin: 0;
+  padding: 0;
+  overflow: visible;
+  border: 0;
+  background: transparent;
+  pointer-events: none;
+  --pi-toast-anim: pi-toast-in-right;
+}
+
+:root[data-toast-position="top-right"] .pi-toast-layer {
+  inset-block-start: calc(var(--header-height) + var(--space-3));
+  inset-block-end: auto;
+  inset-inline-start: auto;
+  inset-inline-end: var(--space-5);
+  justify-items: end;
+  --pi-toast-anim: pi-toast-in-right;
+}
+
+:root[data-toast-position="bottom-center"] .pi-toast-layer {
+  inset-block-start: auto;
+  inset-block-end: calc(var(--toolbar-height) + var(--space-3));
+  inset-inline: var(--space-4);
+  width: auto;
+  justify-items: center;
+  --pi-toast-anim: pi-toast-in-bottom;
+}
+
+:root[data-toast-position="top-center"] .pi-toast-layer {
+  inset-block-start: calc(var(--header-height) + var(--space-3));
+  inset-block-end: auto;
+  inset-inline: var(--space-4);
+  width: auto;
+  justify-items: center;
+  --pi-toast-anim: pi-toast-in-top;
+}
+
+.pi-toast-layer[popover]:not(:popover-open) { display: none; }
+
+.pi-toast {
+  --toast-icon: var(--info);
+  --toast-icon-bg: var(--info-soft);
+  display: grid;
+  grid-template-columns: var(--icon-button) minmax(0, 1fr) auto;
+  inline-size: fit-content;
+  max-inline-size: min(100%, 420px);
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface-floating);
+  box-shadow: var(--shadow-float);
+  color: var(--text);
+  font: var(--weight-medium) var(--text-description)/var(--leading-normal) var(--font);
+  pointer-events: auto;
+  animation: var(--pi-toast-anim) var(--motion-enter) both;
+}
+
+.pi-toast:not(:has(> .pi-toast-close)):not(:has(> .pi-toast-action)) {
+  grid-template-columns: var(--icon-button) minmax(0, 1fr);
+  padding-inline-end: var(--space-4);
+}
+
+.pi-toast:has(> .pi-toast-action):has(> .pi-toast-close) {
+  grid-template-columns: var(--icon-button) minmax(0, 1fr) auto auto;
+}
+
+.pi-toast.is-success {
+  --toast-icon: var(--success);
+  --toast-icon-bg: var(--success-soft);
+}
+
+.pi-toast.is-warning {
+  --toast-icon: var(--warning);
+  --toast-icon-bg: var(--warning-soft);
+}
+
+.pi-toast.is-error {
+  --toast-icon: var(--error);
+  --toast-icon-bg: var(--error-soft);
+  border-color: var(--error-border);
+}
+
+.pi-toast-icon {
+  display: grid;
+  inline-size: var(--icon-button);
+  block-size: var(--icon-button);
+  place-items: center;
+  border-radius: var(--radius-control);
+  background: var(--toast-icon-bg);
+  color: var(--toast-icon);
+  flex: none;
+}
+
+.pi-toast-icon svg {
+  inline-size: var(--icon-sm);
+  block-size: var(--icon-sm);
+}
+
+.pi-toast-message {
+  min-inline-size: 0;
+  padding-inline: var(--space-1);
+  overflow-wrap: anywhere;
+}
+
+.pi-toast-close {
+  display: grid;
+  place-items: center;
+  inline-size: var(--icon-button-compact);
+  block-size: var(--icon-button-compact);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-inner);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  flex: none;
+  transition: background-color var(--transition-fast), color var(--transition-fast);
+}
+
+.pi-toast-close:hover {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.pi-toast-close:focus-visible {
+  outline: 2px solid var(--focus-color);
+  outline-offset: 1px;
+}
+
+.pi-toast-close svg {
+  inline-size: var(--icon-xs);
+  block-size: var(--icon-xs);
+}
+
+.pi-toast-action > button {
+  block-size: auto;
+  min-block-size: var(--icon-button);
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  background: var(--accent-soft);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-label);
+  white-space: normal;
+  cursor: pointer;
+}
+
+.pi-toast-action > button:hover:not(:disabled) {
+  border-color: var(--accent-border);
+}
+
+.pi-toast-action > button:focus-visible {
+  outline: 2px solid var(--focus-color);
+  outline-offset: 1px;
+}
+
+@keyframes pi-toast-in-right {
+  from {
+    opacity: 0;
+    transform: translateX(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes pi-toast-in-bottom {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes pi-toast-in-top {
+  from {
+    opacity: 0;
+    transform: translateY(-10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@container pi-toast-host (max-width: 22rem) {
+  .pi-toast:has(> .pi-toast-action) {
+    grid-template-columns: var(--icon-button) minmax(0, 1fr);
+    row-gap: var(--space-1);
+  }
+
+  .pi-toast-action {
+    grid-column: 2;
+    justify-self: start;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pi-toast {
+    animation: none;
+  }
+}

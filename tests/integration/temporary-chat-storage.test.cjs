@@ -35,6 +35,8 @@ test('temporary chat restores its own transcript, images and model context after
   t.mock.method(require('../../electron/main/domains/extensions/studio-extensions.cjs'), 'temporarySafeExtensions',
     () => [{ extension, toolNames: ['summary'] }]);
   const { getStudioDatabase, closeStudioDatabase } = require('../../electron/main/core/studio-db.cjs');
+  const { saveConversationTitleSettings } = require('../../electron/main/core/app-settings.cjs');
+  saveConversationTitleSettings({ enabled: false });
   const chat = require('../../electron/main/domains/temporary-chat/temporary-chat.cjs');
   t.after(async () => {
     await chat.shutdownTemporaryChats();
@@ -55,7 +57,11 @@ test('temporary chat restores its own transcript, images and model context after
   closeStudioDatabase();
 
   const [summary] = chat.temporaryHistory();
-  assert.deepEqual(Object.keys(summary).sort(), ['id', 'title', 'createdAt', 'updatedAt', 'modelRef', 'thinkingLevel'].sort());
+  assert.deepEqual(
+    Object.keys(summary).sort(),
+    ['archived', 'createdAt', 'id', 'modelRef', 'thinkingLevel', 'title', 'titleSource', 'updatedAt'].sort(),
+  );
+  assert.equal(summary.archived, false);
   assert.equal(summary.id, id);
   assert.equal(summary.title, prompt.text);
   assert.ok(summary.createdAt > 0 && summary.updatedAt >= summary.createdAt);

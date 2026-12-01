@@ -43,18 +43,34 @@
   /* 存储分类和 Harness 图标使用的独立色。 */
   --scheme-lime: #00818a;
 
-  /* 两种底色。文件与会话共用画布，卡片、输入框和浮层复用侧栏底色。 */
+  /* 两种结构底色：画布与壳层。卡片、输入框和浮层复用壳层底色。 */
   --surface-canvas: #ffffff;
   --surface-chrome: #fafafa;
   --surface-raised: var(--surface-chrome);
   --surface-floating: var(--surface-raised);
+  --surface-inset: var(--surface-subtle);
   --composer-surface: var(--surface-raised);
   --composer-highlight: rgb(255 255 255 / 72%);
   --launcher-card-bg: var(--surface-raised);
-  --surface-hover: color-mix(in srgb, var(--text-1) 5%, var(--surface-chrome));
+  /* 亮色中性交互阶梯（按浅底感知单独校准，避免叠加过重发灰）：
+     subtle（底槽/弱徽标） < hover（悬停） < active/selected（选中） */
+  --surface-subtle: color-mix(in srgb, var(--text-1) 3.5%, transparent);
+  --surface-hover: color-mix(in srgb, var(--text-1) 4.5%, var(--surface-chrome));
+  --surface-active: color-mix(in srgb, var(--text-1) 6.5%, var(--surface-chrome));
+  --nav-hover-bg: color-mix(in srgb, var(--text-1) 3.5%, transparent);
+  --nav-selected-bg: color-mix(in srgb, var(--text-1) 6%, transparent);
+  --nav-selected-hover-bg: color-mix(in srgb, var(--text-1) 8%, transparent);
+  /* 全局次级控件与分段开关统一底色，亮色保持洁净白面配细描边，悬停自然加深。 */
+  --control-bg: var(--surface-canvas);
+  --control-hover-bg: var(--surface-hover);
+  --segment-track-bg: var(--surface-subtle);
+  --segment-active-bg: var(--surface-canvas);
+  --segment-active-shadow: 0 1px 2px var(--shadow-color), inset 0 0 0 1px var(--border);
+  --accent-soft: color-mix(in srgb, var(--theme-accent) 10%, var(--surface-canvas));
+  --accent-soft-border: color-mix(in srgb, var(--theme-accent) 24%, var(--divider));
   --accent-tint: color-mix(in srgb, var(--accent) 8%, transparent);
-  /* 中性 tint：设置页这类单色界面用的选中底。 */
-  --tint-neutral: color-mix(in srgb, var(--text-1) 8%, transparent);
+  /* 中性弱填充别名：统一指向全局 subtle 阶梯，不再独立制造额外灰阶。 */
+  --tint-neutral: var(--surface-subtle);
   --inline-code-bg: var(--surface-raised);
   --add: #1f8a4c;
   --del: #c0392b;
@@ -63,7 +79,6 @@
   --surface: var(--surface-raised);
   --sidebar-bg: var(--surface-chrome);
   --surface-soft: var(--surface-raised);
-  --surface-active: var(--surface-hover);
   --selected-bg: var(--accent-tint);
   /* 文字层级：正文、次要说明、弱提示、禁用文字。muted 用于卡片说明，faint 用于
   时间戳和占位符，disabled 只用于不可用控件；对比度由测试按配对校验。
@@ -114,6 +129,20 @@
   --info: #46617c;
   --info-soft: #f0f4f8;
   --info-border: #cad7e3;
+  --badge-ocean: #2563eb;
+  --badge-ocean-soft: #eaf1ff;
+  --badge-teal: #0f766e;
+  --badge-teal-soft: #e7f6f4;
+  --badge-emerald: #1f7a4c;
+  --badge-emerald-soft: #eaf6ef;
+  --badge-amber: #b45309;
+  --badge-amber-soft: #fef3e2;
+  --badge-rose: #be123c;
+  --badge-rose-soft: #fdebf0;
+  --badge-violet: #6d28d9;
+  --badge-violet-soft: #f2ecfe;
+  --badge-slate: #475569;
+  --badge-slate-soft: #eef2f6;
   /* scrim 负责对话框背后的遮罩，shadow-color/deep 提供两档阴影强度。
    */
 
@@ -201,11 +230,24 @@
 
   --surface-canvas: #141414;
   --surface-chrome: #222223;
+  --surface-inset: color-mix(in srgb, var(--text-1) 4.5%, var(--surface-raised));
   --composer-highlight: rgb(255 255 255 / 6%);
+  /* 暗色中性交互阶梯：与亮色保持相同的 3 级语义顺序，按深底感知独立校准。 */
+  --surface-subtle: color-mix(in srgb, var(--text-1) 5%, transparent);
   --surface-hover: #2d2d2f;
+  --surface-active: #343436;
+  --nav-hover-bg: color-mix(in srgb, var(--text-1) 5.5%, transparent);
+  --nav-selected-bg: color-mix(in srgb, var(--text-1) 9.5%, transparent);
+  --nav-selected-hover-bg: color-mix(in srgb, var(--text-1) 12.5%, transparent);
+  --control-bg: var(--surface-subtle);
+  --control-hover-bg: var(--nav-selected-bg);
+  --segment-track-bg: var(--surface-subtle);
+  --segment-active-bg: var(--surface-active);
+  --segment-active-shadow: inset 0 0 0 1px var(--border);
+  --accent-soft: color-mix(in srgb, var(--theme-accent) 18%, var(--surface-canvas));
+  --accent-soft-border: color-mix(in srgb, var(--theme-accent) 32%, var(--divider));
   --accent-tint: color-mix(in srgb, var(--accent) 8%, transparent);
-  /* 中性 tint：设置页这类单色界面用的选中底。 */
-  --tint-neutral: color-mix(in srgb, var(--text-1) 8%, transparent);
+  --tint-neutral: var(--surface-subtle);
   --add: #6fcf97;
   --del: #eb7070;
 
@@ -213,7 +255,6 @@
   --surface: var(--surface-raised);
   --sidebar-bg: var(--surface-chrome);
   --surface-soft: var(--surface-raised);
-  --surface-active: var(--surface-hover);
   --selected-bg: var(--accent-tint);
 
   --text-1: #eeeeef;
@@ -246,6 +287,20 @@
   --info: #9ebfe2;
   --info-soft: #1b2630;
   --info-border: #384f65;
+  --badge-ocean: #7db4ff;
+  --badge-ocean-soft: #17253a;
+  --badge-teal: #5eead4;
+  --badge-teal-soft: #142a2a;
+  --badge-emerald: #6ee7a8;
+  --badge-emerald-soft: #152b20;
+  --badge-amber: #fbbf24;
+  --badge-amber-soft: #2e2414;
+  --badge-rose: #fb7185;
+  --badge-rose-soft: #311a21;
+  --badge-violet: #c4b5fd;
+  --badge-violet-soft: #251d38;
+  --badge-slate: #cbd5e1;
+  --badge-slate-soft: #242930;
   --scrim: rgb(0 0 0 / 58%);
   --image-preview-scrim: rgb(0 0 0 / 88%);
   --image-preview-thumbnails-bg: color-mix(in srgb, var(--image-preview-scrim) 76%, transparent);
@@ -331,9 +386,6 @@ success/warning/error 等语义状态保持不变，避免配色切换改变状�
   --transparent: transparent;
   --dialog-surface: var(--surface-floating);
   --overlay-surface: var(--surface-floating);
-  --nav-hover-bg: color-mix(in srgb, var(--text-1) 5%, transparent);
-  --nav-selected-bg: color-mix(in srgb, var(--text-1) 10%, transparent);
-  --nav-selected-hover-bg: color-mix(in srgb, var(--text-1) 14%, transparent);
   --diff-change-bg: color-mix(in srgb, var(--text) 12%, transparent);
   --diff-empty-pattern: repeating-linear-gradient(135deg, var(--transparent) 0 5px, var(--border) 5px 6px);
   /* 同样的斜纹，但底层不透明：行号列是 sticky 的，代码会从它下面滑过。 */
@@ -352,7 +404,6 @@ success/warning/error 等语义状态保持不变，避免配色切换改变状�
   --extension-icon-error: var(--error);
   --accent-foreground: var(--text);
   --accent-hover: var(--accent);
-  --accent-soft: var(--surface-soft);
   --accent-border: var(--theme-accent);
   --button-bg: var(--theme-accent);
   --button-hover: var(--theme-accent);
@@ -360,9 +411,20 @@ success/warning/error 等语义状态保持不变，避免配色切换改变状�
   --focus-halo: var(--theme-accent);
   --settings-focus-halo: color-mix(in srgb, var(--theme-accent) 40%, transparent);
   --settings-accent-border: color-mix(in srgb, var(--theme-accent) 42%, var(--settings-border));
-  --settings-accent-soft: color-mix(in srgb, var(--theme-accent) 11%, var(--settings-card-bg));
+  --settings-accent-soft: var(--accent-soft);
   --settings-range-track: color-mix(in srgb, var(--settings-muted) 80%, var(--settings-card-bg));
   --settings-art-surface: color-mix(in srgb, var(--theme-accent) 5%, var(--settings-card-bg));
+  /* 旗舰卡片与展示舞台共享氛围层：统一由全局主题驱动，亮暗双模式与 8 套配色自动适配。 */
+  --card-stage-bg: color-mix(in srgb, var(--theme-accent) 4%, var(--surface-raised));
+  --card-stage-glow: radial-gradient(ellipse 78% 72% at 50% 18%, color-mix(in srgb, var(--theme-accent) 13%, transparent), transparent 74%);
+  --card-stage-grid: radial-gradient(circle, color-mix(in srgb, var(--text) 14%, transparent) 1px, transparent 1px);
+  --card-watermark: color-mix(in srgb, var(--text) 5.5%, transparent);
+  --card-wash-accent: radial-gradient(ellipse 92% 76% at 100% 0%, color-mix(in srgb, var(--theme-accent) 11%, transparent), transparent 70%);
+  --card-wash-success: radial-gradient(ellipse 92% 76% at 100% 0%, color-mix(in srgb, var(--success) 11%, transparent), transparent 70%);
+  --card-wash-warning: radial-gradient(ellipse 92% 76% at 100% 0%, color-mix(in srgb, var(--warning) 12%, transparent), transparent 70%);
+  --card-wash-error: radial-gradient(ellipse 92% 76% at 100% 0%, color-mix(in srgb, var(--error) 11%, transparent), transparent 70%);
+  --card-floating-chip-bg: color-mix(in srgb, var(--surface-canvas) 82%, transparent);
+  --card-floating-chip-border: color-mix(in srgb, var(--border-strong) 80%, transparent);
   /* 选区跟随当前 palette 的强调色混合。纯 selected-bg 灰在深色底上几乎看不出，
   选中文字很难辨认；浅色 30%、深色 44% 让两种底都明显可见。 */
   --selection: color-mix(in srgb, var(--theme-accent) 30%, var(--surface));
@@ -422,11 +484,44 @@ success/warning/error 等语义状态保持不变，避免配色切换改变状�
   --track-gradient: linear-gradient(180deg, var(--transparent), var(--border) 12%, var(--border) 88%, var(--transparent));
   --link-decoration: var(--theme-accent);
 
-  /* 克制工作流光与思考强度拖杆色板（亮暗主题统一从语义色派生）。 */
+  /* 专属发光色板：独立于按钮深色强调色，亮暗双模式分别校准明度与色相区分度。 */
+  --glow-aurora-1: #0284c7;
+  --glow-aurora-2: #0d9488;
+  --glow-aurora-3: #7c3aed;
+
+  --glow-glacier-1: #2563eb;
+  --glow-glacier-2: #38bdf8;
+  --glow-glacier-3: #bae6fd;
+
+  --glow-emerald-1: #059669;
+  --glow-emerald-2: #10b981;
+  --glow-emerald-3: #84cc16;
+
+  --glow-warm-1: #d97706;
+  --glow-warm-2: #f97316;
+  --glow-warm-3: #facc15;
+
+  --glow-sakura-1: #e11d48;
+  --glow-sakura-2: #f472b6;
+  --glow-sakura-3: #fb923c;
+
+  --glow-dusk-1: #4f46e5;
+  --glow-dusk-2: #7c3aed;
+  --glow-dusk-3: #c026d3;
+
+  --glow-prism-1: #0ea5e9;
+  --glow-prism-2: #8b5cf6;
+  --glow-prism-3: #f43f5e;
+
+  --glow-mono-1: #64748b;
+  --glow-mono-2: #94a3b8;
+  --glow-mono-3: #cbd5e1;
+
+  /* 克制工作流光与思考强度拖杆默认色板（跟随主题强调色并提亮高光过渡）。 */
   --glow-c1: var(--theme-accent);
-  --glow-c2: color-mix(in srgb, var(--theme-accent) 62%, var(--scheme-lime));
-  --glow-c3: color-mix(in srgb, var(--theme-accent) 72%, var(--scheme-berry));
-  --glow-halo: color-mix(in srgb, var(--theme-accent) 20%, transparent);
+  --glow-c2: color-mix(in srgb, var(--theme-accent) 72%, var(--on-button));
+  --glow-c3: color-mix(in srgb, var(--theme-accent) 78%, var(--glow-aurora-3));
+  --glow-halo: color-mix(in srgb, var(--theme-accent) 22%, transparent);
   --glow-wash: color-mix(in srgb, var(--theme-accent) 6%, transparent);
 
   --thinking-stage-bg: color-mix(in srgb, var(--surface-canvas) 48%, var(--surface-hover));
@@ -436,60 +531,94 @@ success/warning/error 等语义状态保持不变，避免配色切换改变状�
   --thinking-stage-glow-max: color-mix(in srgb, var(--theme-accent) 36%, transparent);
 }
 
+:root[data-theme="dark"] {
+  --glow-aurora-1: #38bdf8;
+  --glow-aurora-2: #2dd4bf;
+  --glow-aurora-3: #a78bfa;
+
+  --glow-glacier-1: #60a5fa;
+  --glow-glacier-2: #bae6fd;
+  --glow-glacier-3: #f0f9ff;
+
+  --glow-emerald-1: #10b981;
+  --glow-emerald-2: #34d399;
+  --glow-emerald-3: #bef264;
+
+  --glow-warm-1: #f59e0b;
+  --glow-warm-2: #fb923c;
+  --glow-warm-3: #fde68a;
+
+  --glow-sakura-1: #fb7185;
+  --glow-sakura-2: #f9a8d4;
+  --glow-sakura-3: #fed7aa;
+
+  --glow-dusk-1: #6366f1;
+  --glow-dusk-2: #a855f7;
+  --glow-dusk-3: #e879f9;
+
+  --glow-prism-1: #38bdf8;
+  --glow-prism-2: #c084fc;
+  --glow-prism-3: #fb7185;
+
+  --glow-mono-1: #94a3b8;
+  --glow-mono-2: #cbd5e1;
+  --glow-mono-3: #f1f5f9;
+}
+
 :root[data-glow-palette="aurora"] {
-  --glow-c1: var(--scheme-ocean);
-  --glow-c2: var(--scheme-teal);
-  --glow-c3: var(--scheme-berry);
-  --glow-halo: color-mix(in srgb, var(--scheme-teal) 22%, transparent);
-  --glow-wash: color-mix(in srgb, var(--scheme-ocean) 7%, transparent);
+  --glow-c1: var(--glow-aurora-1);
+  --glow-c2: var(--glow-aurora-2);
+  --glow-c3: var(--glow-aurora-3);
+  --glow-halo: color-mix(in srgb, var(--glow-aurora-2) 24%, transparent);
+  --glow-wash: color-mix(in srgb, var(--glow-aurora-1) 8%, transparent);
 }
 
 :root[data-glow-palette="glacier"] {
-  --glow-c1: var(--scheme-ocean);
-  --glow-c2: var(--scheme-teal);
-  --glow-c3: color-mix(in srgb, var(--scheme-ocean) 52%, var(--scheme-slate));
-  --glow-halo: color-mix(in srgb, var(--scheme-ocean) 22%, transparent);
-  --glow-wash: color-mix(in srgb, var(--scheme-teal) 6%, transparent);
+  --glow-c1: var(--glow-glacier-1);
+  --glow-c2: var(--glow-glacier-2);
+  --glow-c3: var(--glow-glacier-3);
+  --glow-halo: color-mix(in srgb, var(--glow-glacier-1) 24%, transparent);
+  --glow-wash: color-mix(in srgb, var(--glow-glacier-2) 7%, transparent);
 }
 
 :root[data-glow-palette="emerald"] {
-  --glow-c1: var(--scheme-teal);
-  --glow-c2: var(--scheme-jade);
-  --glow-c3: var(--scheme-ocean);
-  --glow-halo: color-mix(in srgb, var(--scheme-jade) 22%, transparent);
-  --glow-wash: color-mix(in srgb, var(--scheme-teal) 7%, transparent);
+  --glow-c1: var(--glow-emerald-1);
+  --glow-c2: var(--glow-emerald-2);
+  --glow-c3: var(--glow-emerald-3);
+  --glow-halo: color-mix(in srgb, var(--glow-emerald-2) 24%, transparent);
+  --glow-wash: color-mix(in srgb, var(--glow-emerald-1) 8%, transparent);
 }
 
 :root[data-glow-palette="warm"] {
-  --glow-c1: var(--scheme-amber);
-  --glow-c2: var(--scheme-gold);
-  --glow-c3: color-mix(in srgb, var(--scheme-amber) 72%, var(--scheme-rose));
-  --glow-halo: color-mix(in srgb, var(--scheme-amber) 22%, transparent);
-  --glow-wash: color-mix(in srgb, var(--scheme-gold) 6%, transparent);
+  --glow-c1: var(--glow-warm-1);
+  --glow-c2: var(--glow-warm-2);
+  --glow-c3: var(--glow-warm-3);
+  --glow-halo: color-mix(in srgb, var(--glow-warm-1) 24%, transparent);
+  --glow-wash: color-mix(in srgb, var(--glow-warm-2) 7%, transparent);
 }
 
 :root[data-glow-palette="sakura"] {
-  --glow-c1: var(--scheme-rose);
-  --glow-c2: var(--scheme-berry);
-  --glow-c3: var(--scheme-amber);
-  --glow-halo: color-mix(in srgb, var(--scheme-rose) 22%, transparent);
-  --glow-wash: color-mix(in srgb, var(--scheme-rose) 6%, transparent);
+  --glow-c1: var(--glow-sakura-1);
+  --glow-c2: var(--glow-sakura-2);
+  --glow-c3: var(--glow-sakura-3);
+  --glow-halo: color-mix(in srgb, var(--glow-sakura-1) 24%, transparent);
+  --glow-wash: color-mix(in srgb, var(--glow-sakura-2) 7%, transparent);
 }
 
 :root[data-glow-palette="dusk"] {
-  --glow-c1: var(--scheme-berry);
-  --glow-c2: var(--scheme-rose);
-  --glow-c3: var(--scheme-ocean);
-  --glow-halo: color-mix(in srgb, var(--scheme-berry) 22%, transparent);
-  --glow-wash: color-mix(in srgb, var(--scheme-berry) 7%, transparent);
+  --glow-c1: var(--glow-dusk-1);
+  --glow-c2: var(--glow-dusk-2);
+  --glow-c3: var(--glow-dusk-3);
+  --glow-halo: color-mix(in srgb, var(--glow-dusk-2) 24%, transparent);
+  --glow-wash: color-mix(in srgb, var(--glow-dusk-1) 8%, transparent);
 }
 
 :root[data-glow-palette="prism"] {
-  --glow-c1: var(--scheme-ocean);
-  --glow-c2: var(--scheme-jade);
-  --glow-c3: var(--scheme-rose);
-  --glow-halo: color-mix(in srgb, var(--scheme-berry) 20%, transparent);
-  --glow-wash: color-mix(in srgb, var(--scheme-ocean) 6%, transparent);
+  --glow-c1: var(--glow-prism-1);
+  --glow-c2: var(--glow-prism-2);
+  --glow-c3: var(--glow-prism-3);
+  --glow-halo: color-mix(in srgb, var(--glow-prism-2) 22%, transparent);
+  --glow-wash: color-mix(in srgb, var(--glow-prism-1) 7%, transparent);
 }
 
 /* Trace lanes have stable identities across accent schemes. */

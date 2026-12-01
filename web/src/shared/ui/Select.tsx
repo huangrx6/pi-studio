@@ -18,7 +18,7 @@ import { useSurfaceActive } from '../lib/surface-visibility';
 import { isComposingKey, menuFocusIndex } from '../lib/keyboard-navigation';
 
 /** 一个选项；description 作为次要说明展示在标签下方，也参与视觉分组。 */
-export type SelectOption = { value: string; label: string; description?: string; icon?: ReactNode; disabled?: boolean };
+export type SelectOption = { value: string; label: string; description?: string; title?: string; icon?: ReactNode; disabled?: boolean };
 
 /** Select 的受控 props。 */
 type SelectProps = {
@@ -264,6 +264,7 @@ export function Select({ value, options, onChange, label, title, placeholder = '
               aria-selected={option.value === value}
               data-selected={option.value === value}
               className={`pi-select-option ${option.value === value ? 'is-selected' : ''}`}
+              title={option.title}
               disabled={option.disabled}
               onClick={() => choose(option)}
             >

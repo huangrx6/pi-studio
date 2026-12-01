@@ -3,7 +3,7 @@ import ReactDOM from 'react-dom/client';
 import { AppErrorBoundary } from './shared/ui/AppErrorBoundary';
 import { desktopPlatform } from './shared/lib/desktop-platform';
 import { getRendererLogReporter, installGlobalRendererErrorLogging } from './shared/lib/renderer-log-reporter';
-import { SettingsToastProvider } from './shared/settings/SettingsToast';
+import { ToastProvider } from './shared/ui/Toast';
 import './styles/dsh-scrollbar.css';
 import './styles/app.css';
 import './shell/styles/session-view.css';
@@ -16,7 +16,7 @@ async function start() {
     const [{ App }] = await Promise.all([import('./App'), window.piApi.waitForStartup?.()]);
     ReactDOM.createRoot(document.getElementById('root')!).render(<React.StrictMode>
       <AppErrorBoundary surface="main">
-        <SettingsToastProvider><App /></SettingsToastProvider>
+        <ToastProvider><App /></ToastProvider>
       </AppErrorBoundary>
     </React.StrictMode>);
   } catch (error) {

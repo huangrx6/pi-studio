@@ -13,7 +13,7 @@ const snapshot = (...services) => ({ services, scannedAt: Date.now(), supported:
 // discovery command or stop API ever reaches a real process.
 function harness(initial = { cwd: '/A', workspace: '/A' }, hidden = false) {
   let slots = [], cursor = 0, effects = [], scopeKey, tree, dirty = false, nextTimer = 0;
-  const scans = [], stops = [], confirmations = [], copies = [], intervals = new Map(), timeouts = new Map(), listeners = new Set();
+  const scans = [], stops = [], confirmations = [], copies = [], toasts = [], intervals = new Map(), timeouts = new Map(), listeners = new Set();
   const changed = (before, after) => !before || after.some((value, i) => value !== before[i]);
   const react = {
     useState(initial) { const store = slots, i = cursor++; if (!(i in store)) store[i] = initial; return [store[i], value => { const next = typeof value === 'function' ? value(store[i]) : value; if (!Object.is(next, store[i])) dirty = true; store[i] = next; }]; },
@@ -42,7 +42,23 @@ function harness(initial = { cwd: '/A', workspace: '/A' }, hidden = false) {
     module, exports: module.exports, document,
     navigator: { clipboard: { writeText(text) { const pending = deferred(); copies.push({ ...pending, text }); return pending.promise; } } },
     window: { piApi: api, setInterval(fn, ms) { intervals.set(++nextTimer, { fn, ms }); return nextTimer; }, clearInterval(id) { intervals.delete(id); }, setTimeout(fn) { timeouts.set(++nextTimer, fn); return nextTimer; }, clearTimeout(id) { timeouts.delete(id); } },
-    require(name) { if (name === 'react') return react; if (name === 'react/jsx-runtime') return { jsx, jsxs: jsx }; if (name.endsWith('ConfirmDialog')) return { useActionConfirmation: () => confirmation }; if (name.endsWith('error-text')) return { errorText: error => error.message }; return {}; },
+    require(name) {
+      if (name === 'react') return react;
+      if (name === 'react/jsx-runtime') return { jsx, jsxs: jsx };
+      if (name.endsWith('ConfirmDialog')) return { useActionConfirmation: () => confirmation };
+      if (name.endsWith('Toast')) {
+        const toast = Object.assign((msg, tone) => toasts.push({ msg, tone }), {
+          success: (msg) => toasts.push({ msg, tone: 'success' }),
+          error: (msg) => toasts.push({ msg, tone: 'error' }),
+          warning: (msg) => toasts.push({ msg, tone: 'warning' }),
+          info: (msg) => toasts.push({ msg, tone: 'info' }),
+          dismiss: () => {},
+        });
+        return { useToast: () => toast };
+      }
+      if (name.endsWith('error-text')) return { errorText: error => error.message };
+      return {};
+    },
   });
   let props = initial;
   function render(next) {
@@ -57,7 +73,7 @@ function harness(initial = { cwd: '/A', workspace: '/A' }, hidden = false) {
   toggle(true);
   const renderOpen = next => { render(next); toggle(true); };
   return {
-    scans, stops, confirmations, copies, intervals, timeouts, render: renderOpen, toggle,
+    scans, stops, confirmations, copies, toasts, intervals, timeouts, render: renderOpen, toggle,
     rows() { return nodes(tree).filter(node => node.props?.service); },
     button(label) { return nodes(tree).find(node => node.type === 'button' && (node.props['aria-label'] === label || node.props.children === label || (Array.isArray(node.props.children) && node.props.children[0] === label))); },
     text() { return JSON.stringify(tree); },
@@ -191,7 +207,7 @@ test('clipboard completions and cleanup stay scoped; missing process identity ca
   const h = harness(); h.scans[0].resolve(snapshot(service('A', { startedAt: undefined }))); await flush(); h.render();
   h.rows()[0].props.onStop(); assert.equal(h.confirmations.length, 0);
   h.rows()[0].props.onCopy(); h.render({ cwd: '/B', workspace: '/B' }); h.copies[0].reject(new Error('clipboard failure')); await flush(); h.render();
-  assert.doesNotMatch(h.text(), /复制失败/); assert.equal(h.timeouts.size, 0);
+  assert.doesNotMatch(h.text(), /复制失败/); assert.equal(h.toasts.length, 0); assert.equal(h.timeouts.size, 0);
   h.scans[1].resolve(snapshot(service('B'))); await flush(); h.render(); h.rows()[0].props.onCopy(); h.copies[1].resolve(); await flush(); h.render();
   assert.equal(h.timeouts.size, 1); h.unmount(); assert.equal(h.timeouts.size, 0);
 });

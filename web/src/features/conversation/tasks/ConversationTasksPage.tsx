@@ -1,8 +1,10 @@
 import { useDeferredValue, useMemo, useRef, useState } from 'react';
-import { ListChecks, Search } from 'lucide-react';
+import { Search } from 'lucide-react';
 import { SessionViewHeader } from '../../../shell/session/SessionViewHeader';
+import { SearchEmptyArt, TasksChecklistArt } from '../../../shell/session/SessionEmptyArt';
 import { Select } from '../../../shared/ui/Select';
 import { LoadingState } from '../../../shared/ui/LoadingState';
+import { SettingsEmptyState } from '../../../shared/settings/SettingsEmptyState';
 import type { TodoHistoryPlan } from '../../../types/chat-types';
 import { historyTaskStatus, matchesStatus, matchesTaskQuery, taskStatusNames, type TaskFilter, type TaskStatus } from './todo-status';
 import { taskPageSize, useTaskCatalog } from './useTodoHistory';
@@ -110,13 +112,14 @@ export default function ConversationTasksPage({ sessionId, goalUpdatedAt, onBack
           key={JSON.stringify([view, filter, query, group.key])} group={group} byStatus={view === 'status'}
           initiallyOpen={index < initiallyOpenGroups} />)}
         {loading && <LoadingState variant="section">正在读取任务…</LoadingState>}
-        {!loading && !error && !count && <div className="session-tasks-empty" role="status">
-          {query ? <Search aria-hidden="true" /> : <ListChecks aria-hidden="true" />}
-          <p>{query ? '没有找到匹配的任务' : filter === 'all' ? '本次会话还没有任务' : '没有符合此状态的任务'}</p>
-          {(query || filter !== 'all') && <button type="button" onClick={() => {
-            setSearch(''); setFilter('all'); setLimit(taskPageSize); firstPage();
-          }}>查看全部任务</button>}
-        </div>}
+        {!loading && !error && !count && <SettingsEmptyState
+          variant="stage"
+          heading="h3"
+          role="status"
+          visual={(query || filter !== 'all') ? <SearchEmptyArt /> : <TasksChecklistArt />}
+          title={(query || filter !== 'all') ? '暂无匹配任务' : '暂无任务'}
+          description={(query || filter !== 'all') ? '可调整上方搜索词或状态筛选。' : '智能体拆解待办步骤后会自动汇总到这里。'}
+        />}
         {count > 0 && (lastPage > 0 || (view === 'plan' && more)) && <TaskPager label="任务分组翻页" unit={groupUnit}
           range={`${groupUnit} ${start + 1}–${end}`}
           previous={current > 0 ? () => showGroupPage(current - 1) : undefined}

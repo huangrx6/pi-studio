@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useId, useRef, useState, type Ref } from 'react';
-import { AppWindow, Globe, House, Maximize2, Minus, Minimize2, Plus, SquareTerminal } from 'lucide-react';
+import { AppWindow, Globe, House, Maximize2, Minus, Minimize2, Plus, Server, SquareTerminal } from 'lucide-react';
 import { ActionMenu, type MenuAction } from '../../shared/ui/ActionMenu';
 import { TabActionsButton } from '../../shared/ui/ScrollableTabList';
 import { tabCloseActions } from '../../shared/lib/tab-close-actions';
@@ -11,6 +11,7 @@ import { SurfaceActiveContext } from '../../shared/lib/surface-visibility';
 import { applyWindowAppearance, loadPreferences, savePreferences, setActivePreferences, type Preferences } from '../../shared/lib/preferences';
 import type { ToolTab, ToolWindowCommand, ToolWindowGroup, ToolWindowState } from '../../types/tool-window';
 import type { ExtensionUiSnapshot } from '../../types/extension-types';
+import type { RemoteHost } from '../../types/remote-hosts';
 import { useExtensionUiSnapshot } from '../extensions/use-extension-ui';
 import type { ExtensionNotice } from '../extensions/ExtensionSlot';
 import { ToolWindowFrame } from './ToolWindowFrame';
@@ -87,6 +88,7 @@ function ToolGroup({ group, selected, visible, maximized, ...appearance }: Windo
 }) {
   const { tabs, active, context } = group;
   const [menu, setMenu] = useState<ToolMenu | null>(null);
+  const [remoteHosts, setRemoteHosts] = useState<RemoteHost[]>([]);
   const tabMenuButton = useRef<HTMLButtonElement>(null);
   const tabMenuExpanded = menu?.kind === 'tabs' && menu.anchor === tabMenuButton.current;
   const menuId = useId();
@@ -95,6 +97,15 @@ function ToolGroup({ group, selected, visible, maximized, ...appearance }: Windo
   const toast = useSettingsToast();
   const shown = selected && visible;
   const { snapshot } = useExtensionUiSnapshot(context.cwd, shown || tabs.some(tab => tab.kind === 'extension'));
+  useEffect(() => {
+    if (!shown) return;
+    if (menu?.kind !== 'add' && active) return;
+    let alive = true;
+    void window.piApi.remoteHostsList?.()
+      .then((res) => { if (alive && Array.isArray(res?.hosts)) setRemoteHosts(res.hosts); })
+      .catch(() => {});
+    return () => { alive = false; };
+  }, [shown, menu?.kind, active]);
   const command = useCallback((value: ToolWindowCommand) => {
     void window.toolWindowApi.command(context.key, value).catch(error => toast(errorText(error), 'error'));
   }, [context.key, toast]);
@@ -124,6 +135,13 @@ function ToolGroup({ group, selected, visible, maximized, ...appearance }: Windo
     return () => window.removeEventListener('keydown', handle);
   }, [active, command, selected, tabs, visible]);
 
+  const remoteHostActions: MenuAction[] = remoteHosts.map((host, idx) => ({
+    id: `remote-host:${host.id}`,
+    label: `SSH · ${host.name}`,
+    icon: Server,
+    dividerBefore: idx === 0,
+    run: () => command({ kind: 'open', request: { kind: 'terminal', remoteHostId: host.id, title: host.name } }),
+  }));
   const tools: MenuAction[] = [
     { id: 'terminal', label: '新终端', icon: SquareTerminal, shortcut: [isMac ? '⌘' : 'Ctrl', 'T'],
       run: () => command({ kind: 'open', request: { kind: 'terminal' } }) },
@@ -132,6 +150,7 @@ function ToolGroup({ group, selected, visible, maximized, ...appearance }: Windo
     ...snapshot.items.filter(item => item.slot === 'tool.view' && (item.view?.scope !== 'session' || context.sessionId))
       .map(item => ({ id: item.id, label: item.title, icon: AppWindow, iconUrl: item.iconDataUrl,
         run: () => command({ kind: 'open', request: { kind: 'extension', panelId: item.id, title: item.title } }) })),
+    ...remoteHostActions,
   ];
   const tabActions = menu?.kind === 'tabs' ? tabCloseActions(tabs, menu.tabId,
     (ids, keepId) => command({ kind: 'close-tabs', ids, keepId })) : [];
@@ -193,7 +212,7 @@ function ToolContent({ context, tab, snapshot, active, command, preferences: p, 
   if (!visited.current && !active && !tab.loadGuest) return null;
   return <div className="tool-content" hidden={!active}>
     <SurfaceActiveContext.Provider value={active}><Suspense fallback={<div className="tool-message" role="status">正在打开工具…</div>}>
-      {tab.kind === 'terminal' && <TerminalPanel id={tab.id} cwd={context.cwd || ''} active={active} focusRef={active ? focusTerminal : undefined} onTitle={title}
+      {tab.kind === 'terminal' && <TerminalPanel id={tab.id} cwd={context.cwd || ''} remoteHostId={tab.remoteHostId} active={active} focusRef={active ? focusTerminal : undefined} onTitle={title}
         appearance={{
           fontSize: p.terminalFontSize,
           fontFamily: p.terminalFontFamily,

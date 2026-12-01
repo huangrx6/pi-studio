@@ -220,6 +220,38 @@
   fill: color-mix(in srgb, var(--accent) 18%, transparent);
 }
 
+.empty-art-success-stroke {
+  fill: none;
+  stroke: var(--success);
+  stroke-width: 1.65;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.empty-art-success-fill {
+  fill: var(--success);
+}
+
+.empty-art-success-soft {
+  fill: color-mix(in srgb, var(--success) 13%, transparent);
+  stroke: color-mix(in srgb, var(--success) 42%, var(--border));
+  stroke-width: 1;
+}
+
+.empty-art-success-halo {
+  fill: color-mix(in srgb, var(--success) 16%, transparent);
+}
+
+.empty-art-svg.is-log-stage {
+  width: 228px;
+  height: 96px;
+}
+
+.empty-art-svg.is-ide-stage {
+  width: 184px;
+  height: 92px;
+}
+
 .empty-art-muted-fill {
   fill: var(--border-strong);
 }

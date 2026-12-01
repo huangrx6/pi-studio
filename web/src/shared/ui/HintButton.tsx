@@ -8,13 +8,22 @@ type HintButtonProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'title'> & 
 
 /** Chromium's interest invoker handles hover, keyboard focus, Escape and top-layer positioning. */
 export const HintButton = forwardRef<HTMLButtonElement, HintButtonProps>(
-  function HintButton({ hint, placement = 'below', children, className = '', onClick, ...props }, ref) {
+  function HintButton({ hint, placement = 'below', children, className = '', onClick, onPointerEnter, onBlur, ...props }, ref) {
     const hintId = useId();
     return <>
       <button {...props} {...{ interestfor: hintId }} ref={ref} type="button"
         aria-describedby={hint ? hintId : undefined} className={`hint-trigger ${className}`}
+        onPointerEnter={event => {
+          event.currentTarget.removeAttribute('data-suppress-hint');
+          onPointerEnter?.(event);
+        }}
+        onBlur={event => {
+          event.currentTarget.removeAttribute('data-suppress-hint');
+          onBlur?.(event);
+        }}
         onClick={event => {
-          document.getElementById(hintId)?.hidePopover();
+          event.currentTarget.setAttribute('data-suppress-hint', '');
+          try { document.getElementById(hintId)?.hidePopover(); } catch { /* ignore */ }
           onClick?.(event);
         }}>
         {children}

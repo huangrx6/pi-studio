@@ -18,18 +18,38 @@ const MAX_SUBSCRIPTIONS = 64;
 const MAX_PER_RENDERER = 12;
 const DEFAULT_THROTTLE_MS = 150;
 const DEFAULT_PROVIDER_TIMEOUT_MS = 5_000;
+const DEFAULT_INVOKE_TIMEOUT_MS = 60_000;
+const MAX_INVOKE_TIMEOUT_MS = 300_000;
 const PROVIDER_CLEANUP_TIMEOUT_MS = 1_000;
 const registeredServices = new Set();
 
-function withTimeout(promise, milliseconds, message) {
+function withTimeout(promise, milliseconds, message, signal) {
   let timer;
-  const timeout = new Promise((_, reject) => {
-    timer = setTimeout(
-      () => reject(new Error(message)),
-      milliseconds,
-    );
+  let onAbort;
+  const racers = [promise];
+  if (Number.isFinite(milliseconds) && milliseconds > 0) {
+    racers.push(new Promise((_, reject) => {
+      timer = setTimeout(
+        () => reject(new Error(message)),
+        milliseconds,
+      );
+      timer.unref?.();
+    }));
+  }
+  if (signal) {
+    racers.push(new Promise((_, reject) => {
+      if (signal.aborted) {
+        reject(signal.reason || new Error('实时数据视图已关闭'));
+        return;
+      }
+      onAbort = () => reject(signal.reason || new Error('实时数据视图已关闭'));
+      signal.addEventListener('abort', onAbort, { once: true });
+    }));
+  }
+  return Promise.race(racers).finally(() => {
+    if (timer) clearTimeout(timer);
+    if (signal && onAbort) signal.removeEventListener('abort', onAbort);
   });
-  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
 }
 
 class ExtensionDataViewError extends Error {
@@ -72,6 +92,11 @@ class ExtensionDataViewService {
     this.providerTimeoutMs = Number.isFinite(options.providerTimeoutMs)
       ? Math.max(20, Math.min(30_000, options.providerTimeoutMs))
       : DEFAULT_PROVIDER_TIMEOUT_MS;
+    this.invokeTimeoutMs = Number.isFinite(options.invokeTimeoutMs)
+      ? Math.max(20, Math.min(MAX_INVOKE_TIMEOUT_MS, options.invokeTimeoutMs))
+      : Number.isFinite(options.providerTimeoutMs)
+        ? this.providerTimeoutMs
+        : DEFAULT_INVOKE_TIMEOUT_MS;
     this.subscriptions = new Map();
   }
 
@@ -131,13 +156,26 @@ class ExtensionDataViewService {
     });
   }
 
-  awaitProvider(operation, label) {
+  resolveInvokeTimeoutMs(provider, method) {
+    const raw = typeof provider?.invokeTimeoutMs === 'function'
+      ? provider.invokeTimeoutMs(method)
+      : provider?.invokeTimeoutMs;
+    if (raw === null || raw === 0) return 0;
+    if (Number.isFinite(raw) && raw > 0) {
+      return Math.max(20, Math.min(MAX_INVOKE_TIMEOUT_MS, raw));
+    }
+    return this.invokeTimeoutMs;
+  }
+
+  awaitProvider(operation, label, { timeoutMs = this.providerTimeoutMs, detail = '', signal } = {}) {
+    const timeoutMessage = `实时数据源${label}超时${detail ? `（${detail}）` : ''}`;
     return withTimeout(
       Promise.resolve().then(operation),
-      this.providerTimeoutMs,
-      `实时数据源${label}超时`,
+      timeoutMs,
+      timeoutMessage,
+      signal,
     ).catch((error) => {
-      if (error instanceof Error && error.message === `实时数据源${label}超时`) {
+      if (error instanceof Error && error.message === timeoutMessage) {
         throw fail('DATA_SOURCE_TIMEOUT', error.message);
       }
       throw error;
@@ -287,10 +325,15 @@ class ExtensionDataViewService {
     }
     const normalizedMethod = normalizeViewMethod(method);
     const normalizedParams = sanitizeJsonPayload(params, '插件调用参数', MAX_VIEW_PAYLOAD_BYTES);
+    const timeoutMs = this.resolveInvokeTimeoutMs(record.provider, normalizedMethod);
     const result = await this.awaitProvider(() => {
       record.abortController.signal.throwIfAborted();
       return record.provider.invoke(this.providerContext(record), normalizedMethod, normalizedParams);
-    }, '调用');
+    }, '调用', {
+      timeoutMs,
+      detail: `${record.sourceId} · ${normalizedMethod}`,
+      signal: record.abortController.signal,
+    });
     return sanitizeJsonPayload(result, '插件调用结果', MAX_VIEW_PAYLOAD_BYTES);
   }
 

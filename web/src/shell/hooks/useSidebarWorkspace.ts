@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
 import type { PiWorkspace } from '../layout/app-types';
 import { useSettingsToast } from '../../shared/settings/SettingsToast';
+import { restoreDismissedFocus } from '../../shared/lib/keyboard-navigation';
 import { groupSidebarProjects, sidebarProjectKey } from '../sidebar/sidebar-projects';
 import { filterSidebarWorkspaces, type SidebarSessionFilter } from '../sidebar/sidebar-filter';
 import {
@@ -103,7 +104,7 @@ export function useSidebarWorkspace({
   function closeSidebarSearch() {
     setWorkspaceSearchOpen(false);
     clearSidebarFilters();
-    workspaceSearchTrigger.current?.focus();
+    restoreDismissedFocus(workspaceSearchTrigger.current);
   }
 
   function toggleAllExpanded() {

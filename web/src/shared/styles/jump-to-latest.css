@@ -6,23 +6,16 @@
   transform: translateX(-50%);
   display: grid;
   place-items: center;
-  width: 34px;
-  height: 34px;
+  width: 28px;
+  height: 28px;
   padding: 0;
   border: 1px solid var(--border-strong);
-  border-radius: 50%;
+  border-radius: var(--radius-round);
   background: var(--surface-floating);
   color: var(--text);
   box-shadow: var(--shadow-card);
 }
 
-.transcript-viewport > .jump-to-latest {
-  left: auto;
-  right: max(var(--space-4), calc((100% - var(--content)) / 2 - 48px));
-  bottom: var(--space-4);
-  transform: none;
-}
-
-.jump-to-latest > .lucide { width: var(--icon-md); height: var(--icon-md); }
+.jump-to-latest > .lucide { width: var(--icon-sm); height: var(--icon-sm); }
 .jump-to-latest:hover:not(:disabled) { background: var(--surface-hover); border-color: var(--border-hover); }
 .jump-to-latest:focus-visible { outline: 2px solid var(--focus-color); outline-offset: 2px; }

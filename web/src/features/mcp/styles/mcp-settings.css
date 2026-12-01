@@ -1,6 +1,12 @@
+/* ============================================================================
+ * MCP Servers — Sculpted Connection Node Cards (Ref 1 + Ref 3 + Ref 4)
+ * 100% global tokens from palette.css / tokens.css / typography.css.
+ * ========================================================================== */
+
 .mcp-settings { min-width: 0; container-type: inline-size; }
-.mcp-server-groups { display: grid; gap: var(--settings-group-gap); }
-.mcp-server-group { display: grid; gap: var(--space-2); min-width: 0; }
+.mcp-server-groups { display: grid; gap: var(--space-5); }
+.mcp-server-group { display: grid; gap: var(--space-3); min-width: 0; }
+
 .mcp-server-group-header {
   display: flex;
   align-items: center;
@@ -10,7 +16,8 @@
 .mcp-server-group-header h3 {
   margin: 0;
   color: var(--text);
-  font: var(--weight-semibold) var(--text-label)/var(--leading-normal) var(--font);
+  font-size: var(--text-subtitle);
+  font-weight: var(--weight-semibold);
 }
 .mcp-server-group-header span {
   display: inline-flex;
@@ -20,57 +27,109 @@
   padding: 0 var(--space-2);
   border: 1px solid var(--divider);
   border-radius: var(--radius-round);
-  background: var(--settings-page-bg);
+  background: var(--surface-raised);
   color: var(--muted);
   font: var(--weight-medium) var(--text-caption)/1 var(--mono);
   font-variant-numeric: tabular-nums;
 }
-.mcp-server-list {
-  overflow: hidden;
+
+/* 2-Column Hardware Connection Node Grid */
+.mcp-server-list,
+.plg-workspace .mcp-server-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-4);
   list-style: none;
   margin: 0;
   padding: 0;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-card);
-  background: var(--settings-card-bg);
-  box-shadow: var(--settings-card-shadow);
+  border: 0;
+  border-radius: 0;
+  background: transparent;
 }
+
 .mcp-server-row {
   position: relative;
+  isolation: isolate;
   display: flex;
-  align-items: center;
-  gap: var(--space-4);
-  padding: var(--space-3) var(--space-4);
-  border-bottom: 1px solid var(--divider);
-  transition: background-color var(--transition-fast);
-}
-.mcp-server-row:last-child { border-bottom: 0; }
-.mcp-server-row:hover { background: var(--surface-hover); }
-.mcp-server-row[data-state="disabled"] .mcp-server-copy { opacity: 0.72; }
-
-.mcp-server-copy {
+  flex-direction: column;
+  gap: var(--space-3);
   min-width: 0;
-  flex: 1 1 auto;
-  display: grid;
-  gap: 4px;
+  padding: var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-panel);
+  background: var(--surface-raised);
+  overflow: hidden;
+  transition: border-color var(--transition-fast), transform var(--motion-enter);
 }
+
+.mcp-server-row[data-state='waiting'] {
+  border-color: var(--warning-border);
+}
+.mcp-server-row[data-state='error'] {
+  border-color: var(--error-border);
+}
+.mcp-server-row:hover {
+  border-color: var(--border-hover);
+  transform: translateY(-1px);
+}
+.mcp-server-row[data-state='disabled'] {
+  opacity: 0.78;
+}
+
+/* Subtle architectural watermark (Ref 4) */
+.mcp-card-watermark {
+  position: absolute;
+  top: var(--space-2);
+  right: var(--space-4);
+  font-size: var(--text-display);
+  font-weight: var(--weight-bold);
+  font-family: var(--mono);
+  letter-spacing: 0.08em;
+  line-height: 1;
+  color: var(--card-watermark);
+  pointer-events: none;
+  user-select: none;
+  z-index: 0;
+}
+
+.mcp-node-head {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.mcp-node-emblem {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-card);
+  background: var(--surface-inset);
+  color: var(--text-2);
+}
+.mcp-node-emblem svg {
+  width: var(--icon-md);
+  height: var(--icon-md);
+}
+
+.mcp-node-identity {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 5px;
+}
+
 .mcp-server-headline {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
   gap: var(--space-2);
   min-width: 0;
 }
-.mcp-status-dot {
-  flex: none;
-  width: 6px;
-  height: 6px;
-  border-radius: var(--radius-round);
-  background: var(--faint);
-}
-.mcp-status-dot[data-state="connected"] { background: var(--success); }
-.mcp-status-dot[data-state="waiting"] { background: var(--warning); }
-.mcp-status-dot[data-state="error"] { background: var(--error); }
 
 .mcp-server-open {
   display: inline-flex;
@@ -80,11 +139,12 @@
   text-align: left;
   color: var(--text);
 }
-/* Make the entire endpoint row clickable while keeping switches, actions, and error details independent. */
+/* Full card clickable target while keeping switches, actions, and error accordion independent. */
 .mcp-server-open::after {
   content: '';
   position: absolute;
   inset: 0;
+  border-radius: var(--radius-panel);
 }
 .mcp-server-open:focus-visible { outline: none; }
 .mcp-server-open:focus-visible::after {
@@ -96,80 +156,181 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font: var(--weight-semibold) var(--text-label)/var(--leading-tight) var(--font);
+  font-size: var(--text-subtitle);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-tight);
 }
-.mcp-protocol-pill {
-  flex: none;
+
+.mcp-node-status-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.mcp-status-pill {
   display: inline-flex;
   align-items: center;
-  padding: 1px 6px;
+  gap: 6px;
+  padding: 1px var(--space-2);
   border: 1px solid var(--divider);
-  border-radius: var(--radius-tag);
-  background: var(--settings-page-bg);
-  color: var(--muted);
-  font: var(--weight-medium) var(--text-caption)/var(--leading-normal) var(--mono);
-  letter-spacing: 0.04em;
+  border-radius: var(--radius-round);
+  background: var(--surface-inset);
+  font-size: var(--text-caption);
+  font-weight: var(--weight-medium);
+  color: var(--text-2);
 }
+.mcp-status-pill[data-state='waiting'] {
+  border-color: var(--warning-border);
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+.mcp-status-pill[data-state='error'] {
+  border-color: var(--error-border);
+  background: var(--error-soft);
+  color: var(--error);
+}
+
+.mcp-status-dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--faint);
+}
+.mcp-status-dot[data-state='connected'] { background: var(--success); }
+.mcp-status-dot[data-state='waiting'] { background: var(--warning); }
+.mcp-status-dot[data-state='error'] { background: var(--error); }
+
 .mcp-server-origin {
   flex: none;
   display: inline-flex;
   align-items: center;
-  padding: 1px 6px;
+  padding: 1px var(--space-2);
   border: 1px solid var(--divider);
-  border-radius: var(--radius-tag);
-  background: var(--settings-page-bg);
+  border-radius: var(--radius-round);
+  background: var(--tint-neutral);
   color: var(--text-2);
-  font: var(--weight-medium) var(--text-caption)/var(--leading-normal) var(--font);
+  font-size: var(--text-caption);
+  font-weight: var(--weight-medium);
 }
-.mcp-server-telemetry {
+
+.mcp-node-switch-wrap {
+  position: relative;
+  z-index: 2;
+  flex: none;
+  padding-top: 2px;
+}
+
+/* Endpoint Signal Slot */
+.mcp-node-signal {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.mcp-server-target {
+  display: block;
+  min-width: 0;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-control);
+  background: var(--tint-neutral);
+  color: var(--text-2);
+  font: var(--text-caption)/var(--leading-normal) var(--mono);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mcp-server-description {
+  margin: 0;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: var(--text-description);
+  line-height: var(--leading-normal);
+}
+
+/* 3-Column Spec Telemetry Bar (Ref 4) */
+.mcp-node-specs {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-2);
+  margin: auto 0 0;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-control);
+  background: var(--tint-neutral);
+}
+.mcp-node-specs > div {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.mcp-node-specs dt {
+  color: var(--muted);
+  font-size: var(--text-caption);
+}
+.mcp-node-specs dd {
+  margin: 0;
+  color: var(--text);
+  font-size: var(--text-caption);
+  font-weight: var(--weight-medium);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mcp-node-specs dd.is-mono {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.mcp-node-footer {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--divider);
+}
+
+.mcp-node-detail-hint {
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
-  color: var(--faint);
-  font-size: var(--text-caption);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-.mcp-meta-sep { color: var(--border-hover); }
-.mcp-server-row[data-state="error"] .mcp-server-state { color: var(--error); font-weight: var(--weight-medium); }
-.mcp-server-row[data-state="connected"] .mcp-server-state { color: var(--text-2); }
-.mcp-server-row[data-state="waiting"] .mcp-server-state { color: var(--warning); }
-.mcp-server-row[data-state="disabled"] .mcp-server-state { color: var(--faint); }
-
-.mcp-server-subline {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  min-width: 0;
-  padding-inline-start: 14px;
-}
-.mcp-server-target {
-  min-width: 0;
-  overflow: hidden;
   color: var(--muted);
-  font: var(--text-caption)/var(--leading-normal) var(--mono);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  font-size: var(--text-caption);
+  transition: color var(--transition-fast);
 }
-.mcp-server-description {
-  min-width: 0;
-  flex: 1 1 auto;
-  overflow: hidden;
-  color: var(--faint);
-  font-size: var(--text-description);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.mcp-node-detail-hint svg {
+  width: var(--icon-xs);
+  height: var(--icon-xs);
+  transition: transform var(--transition-fast);
+}
+.mcp-server-row:hover .mcp-node-detail-hint {
+  color: var(--text);
+}
+.mcp-server-row:hover .mcp-node-detail-hint svg {
+  transform: translate(1px, -1px);
 }
 
 .mcp-server-actions {
   position: relative;
-  z-index: 1;
+  z-index: 2;
   display: flex;
   flex: none;
   align-items: center;
   gap: var(--space-1);
 }
-.mcp-server-actions .switch { flex: none; margin-inline-end: var(--space-1); }
 .mcp-server-actions .icon-button { color: var(--faint); }
 .mcp-server-actions .icon-button:hover:not(:disabled) { color: var(--text); }
 .mcp-server-actions [data-destructive] { color: var(--faint); }
@@ -178,12 +339,11 @@
   color: var(--error);
   background: var(--error-soft);
 }
+
 .mcp-server-error {
   position: relative;
-  z-index: 1;
+  z-index: 2;
   min-width: 0;
-  margin-top: var(--space-1);
-  padding-inline-start: 14px;
   font-size: var(--text-description);
   line-height: var(--leading-body);
   color: var(--error);
@@ -195,20 +355,15 @@
   padding: var(--space-2) var(--space-3);
   border: 1px solid var(--divider);
   border-radius: var(--radius-control);
-  background: var(--settings-page-bg);
+  background: var(--tint-neutral);
   color: var(--text);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  font: var(--text-code)/var(--leading-body) var(--mono);
-}
-.mcp-server-actions button:focus-visible,
-.mcp-server-error pre:focus-visible {
-  outline: 2px solid var(--focus-color);
-  outline-offset: 2px;
-  border-radius: var(--radius-control);
+  font: var(--text-caption)/var(--leading-body) var(--mono);
 }
 
-@container (max-width: 560px) {
-  .mcp-server-row { flex-wrap: wrap; align-items: flex-start; }
-  .mcp-server-actions { margin-inline-start: auto; }
+@container (max-width: 720px) {
+  .mcp-server-list {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }

@@ -53,7 +53,18 @@ export function NotesTree(props: Props) {
     return grouped;
   }, [sections, tree.entries]);
   const inbox = tree.sections.inbox;
-  const pending = inbox ? tree.entries.filter(entry => entry.kind !== 'folder' && entry.path.startsWith(inbox + '/')).length : 0;
+  const { totalDocs, folderCounts } = useMemo(() => {
+    const counts = new Map<string, number>();
+    let total = 0;
+    for (const item of tree.entries) {
+      if (item.kind === 'folder') continue;
+      if (item.kind === 'markdown' || item.kind === 'html') total += 1;
+      const top = item.path.split('/')[0];
+      if (top && top !== item.path) counts.set(top, (counts.get(top) ?? 0) + 1);
+    }
+    return { totalDocs: total, folderCounts: counts };
+  }, [tree.entries]);
+  const pending = inbox ? (folderCounts.get(inbox) ?? 0) : 0;
   useEffect(() => {
     if (!selected) return;
     const segments = selected.split('/').slice(0, -1);
@@ -123,6 +134,9 @@ export function NotesTree(props: Props) {
           <span className="entry-name">{prefix && <span className="section-prefix">{prefix}</span>}{sectionName || label(entry.name)}</span>
           {entry.path === inbox && pending > 0 && <span className="inbox-count" data-warm={pending >= 10}>{pending}</span>}
         </button>
+        {isFolder && !entry.parent && entry.path !== inbox && (folderCounts.get(entry.path) ?? 0) > 0 && (
+          <span className="section-count" aria-hidden="true">{folderCounts.get(entry.path)}</span>
+        )}
         {isFolder && <IconButton className="tree-action" label={'在 ' + entry.name + ' 新建'}
           onClick={() => props.onNew(entry.path)}><Plus size="var(--icon-sm)" /></IconButton>}
       </div>
@@ -163,5 +177,9 @@ export function NotesTree(props: Props) {
         {props.welcome && <button className="tree-setup" type="button" onClick={props.onSettings}><CircleHelp size="var(--icon-sm)" />补齐 PARA 目录</button>}
       </>}
     </nav>
+    <footer className="sidebar-footer">
+      <span>共 {totalDocs} 篇文档</span>
+      <span>PARA 结构</span>
+    </footer>
   </ResizableSidebar>;
 }

@@ -28,6 +28,7 @@ import { permissionOptions } from '../../../shell/layout/app-shell-config';
 import type { ExtensionNotice } from '../../extensions/ExtensionSlot';
 import { ExtensionSummaries } from '../../extensions/ExtensionSummaries';
 import { AttachmentFileDetails } from './AttachmentFileDetails';
+import { AttachmentStrip } from './AttachmentStrip';
 import { formatShortcut } from '../../../shared/lib/shortcuts';
 import { WorkspacePicker } from '../../../shell/layout/WorkspacePicker';
 import { Select } from '../../../shared/ui/Select';
@@ -367,37 +368,37 @@ function ComposerDockComponent({
         tone={scopedComposerFeedback.tone}
         onDismiss={() => setComposerFeedback(null)}
       />}
-      {composerAttachments.length > 0 && <div className="attachment-strip composer-attachments" role="group" aria-label="待发送附件">
-        {composerAttachments.map((attachment) => {
-          if (attachment.kind === 'image') return <ComposerImageAttachment
-            key={attachment.id}
-            images={composerImages}
-            index={composerImageIndexes.get(attachment.id) ?? 0}
-            onRemove={() => removeComposerAttachment(attachment.id)}
-          />;
-          const path = attachment.path;
-          const content = <AttachmentFileDetails attachment={attachment} />;
-          return <div className="composer-attachment is-file" key={attachment.id}>
-            {path
-              ? <button
-                type="button"
-                className="composer-file-content"
-                title={path}
-                aria-label={`打开附件 ${attachment.name}`}
-                onClick={() => void openFile(path, session?.id, 'attachment', {title:attachment.name})}
-              >{content}</button>
-              : <div className="composer-file-content" title={attachment.name}>{content}</div>}
-            <button
-              type="button"
-              className="composer-attachment-remove"
-              aria-label={`移除 ${attachment.name}`}
-              title="移除"
-              onClick={() => removeComposerAttachment(attachment.id)}
-            ><X /></button>
-          </div>;
-        })}
-      </div>}
       <div className={`composer${dragOver ? ' is-drag-over' : ''}${turnActive || compaction.active ? ' is-working' : ''}`}>
+        {composerAttachments.length > 0 && <AttachmentStrip className="composer-attachments" role="group" aria-label="待发送附件">
+          {composerAttachments.map((attachment) => {
+            if (attachment.kind === 'image') return <ComposerImageAttachment
+              key={attachment.id}
+              images={composerImages}
+              index={composerImageIndexes.get(attachment.id) ?? 0}
+              onRemove={() => removeComposerAttachment(attachment.id)}
+            />;
+            const path = attachment.path;
+            const content = <AttachmentFileDetails attachment={attachment} />;
+            return <div className="composer-attachment is-file" key={attachment.id}>
+              {path
+                ? <button
+                  type="button"
+                  className="composer-file-content"
+                  title={path}
+                  aria-label={`打开附件 ${attachment.name}`}
+                  onClick={() => void openFile(path, session?.id, 'attachment', {title:attachment.name})}
+                >{content}</button>
+                : <div className="composer-file-content" title={attachment.name}>{content}</div>}
+              <button
+                type="button"
+                className="composer-attachment-remove"
+                aria-label={`移除 ${attachment.name}`}
+                title="移除"
+                onClick={() => removeComposerAttachment(attachment.id)}
+              ><X /></button>
+            </div>;
+          })}
+        </AttachmentStrip>}
         <div className="composer-input">
           <ComposerEditor
             ref={composerEditorRef}
@@ -463,7 +464,13 @@ function ComposerDockComponent({
             }}
             onCompositionStart={() => { composerComposingRef.current = true; }}
             onCompositionEnd={() => { composerComposingRef.current = false; }}
-            onBlur={() => { composerComposingRef.current = false; }}
+            onBlur={(event) => {
+              composerComposingRef.current = false;
+              const nextTarget = event.relatedTarget as Node | null;
+              if (composerMenu && (!nextTarget || !event.currentTarget.closest('.composer-wrap')?.querySelector('.composer-picker')?.contains(nextTarget))) {
+                setComposerMenu(null);
+              }
+            }}
             aria-autocomplete="list"
             aria-controls={composerMenu ? 'composer-suggestions' : undefined}
             aria-activedescendant={composerMenu && composerOptionsCount > composerMenuIndex ? `composer-suggestion-${composerMenuIndex}` : undefined}

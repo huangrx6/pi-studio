@@ -2,7 +2,7 @@
 
 聊天开始绘图时，Excalidraw 自动打开当前会话的工具面板。画笔依次勾勒节点、沿路径画出连线，并逐字写入标题与标签。绘制完成后，可以手动编辑和导出 `.excalidraw` 文件。
 
-需要 Pi Studio **0.0.14 或更新版本**。从聊天自动排版需要本机 **Python 3.10+**。画布编辑器、逐笔动画与场景校验完全打包在插件自身的 `extension/ui/` 与 `extension/scene.mjs` 中，通过 Studio 的通用沙箱视图协议 `panel.view`（`pi-ext://`）加载，不与主应用前端耦合。
+需要 Pi Studio **0.0.13 或更新版本**。从聊天自动排版需要本机 **Python 3.10+**。画布编辑器、逐笔动画与场景校验完全打包在插件自身的 `extension/ui/` 与 `extension/scene.mjs` 中，通过 Studio 的通用沙箱视图协议 `panel.view`（`pi-ext://`）加载，不与主应用前端耦合。
 
 ## 安装
 

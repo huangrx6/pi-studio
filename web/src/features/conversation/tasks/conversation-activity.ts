@@ -17,3 +17,19 @@ export function eventSaysConversationRunning(
 ): boolean {
   return typeof payload?.running === 'boolean' ? payload.running : fallback;
 }
+
+/**
+ * When a brand-new session subscribes concurrently with its first local
+ * submission, the initial snapshot can reflect the idle state before Durable
+ * admits the prompt. Preserve optimistic busy state until the stream confirms
+ * the run, the submission fails, or a recovered stream reports idle.
+ */
+export function resolveSubscriptionSnapshotBusy(input: {
+  snapshotRunning: boolean;
+  recoveredClosedStream: boolean;
+  pendingLocalSubmission: boolean;
+}): boolean {
+  if (input.snapshotRunning) return true;
+  if (input.recoveredClosedStream) return false;
+  return input.pendingLocalSubmission;
+}

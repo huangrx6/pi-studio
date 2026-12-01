@@ -2,11 +2,13 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Ellipsis, FolderClosed, ListFilter, Search, Trash2, X } from 'lucide-react';
 import { ActionMenu } from '../../shared/ui/ActionMenu';
 import { Select } from '../../shared/ui/Select';
+import { compactWorkspaceParent, shortenHomePath } from '../../shared/lib/workspace-path';
 import { LoadingIndicator } from '../../shared/ui/LoadingState';
 import type { ConversationSummary } from '../../types/durable-types';
 import { SettingsPageHeader } from '../../shared/settings/SettingsPageHeader';
 import { SettingsEmptyState } from '../../shared/settings/SettingsEmptyState';
 import { ArchiveEmptyVisual } from '../../shared/settings/SettingsEmptyVisuals';
+import { SearchEmptyArt } from '../../shell/session/SessionEmptyArt';
 import { useSettingsToast } from '../../shared/settings/SettingsToast';
 import { errorText } from '../../shared/lib/error-text';
 import { isComposingKey } from '../../shared/lib/keyboard-navigation';
@@ -47,9 +49,15 @@ export function ArchivedConversationsSettings({ workspaces, onRestore, onDelete,
   const searchRef = useRef<HTMLInputElement>(null);
   const focusAfter = useRef<{ id: string; action: ArchiveAction; order: string[]; opener?: HTMLButtonElement } | null>(null);
   const archives = useMemo(() => filterArchivedWorkspaces(workspaces, ''), [workspaces]);
-  const projects = useMemo(() => [{ value: 'all', label: '所有项目' }, ...archives.map(workspace => ({
-    value: workspace.cwd, label: workspaceLabel(workspace), description: workspace.cwd,
-  }))], [archives]);
+  const projects = useMemo(() => [{ value: 'all', label: '所有项目' }, ...archives.map(workspace => {
+    const name = workspaceLabel(workspace);
+    return {
+      value: workspace.cwd,
+      label: name,
+      description: compactWorkspaceParent(workspace.cwd, name, archives) || undefined,
+      title: shortenHomePath(workspace.cwd),
+    };
+  })], [archives]);
   const selectedProject = projects.some(option => option.value === project) ? project : 'all';
   const groups = useMemo(() => filterArchivedWorkspaces(archives, query, pins, selectedProject === 'all' ? undefined : selectedProject),
     [archives, query, pins, selectedProject]);
@@ -148,12 +156,14 @@ export function ArchivedConversationsSettings({ workspaces, onRestore, onDelete,
             visual={<ArchiveEmptyVisual />}
           />
         : groups.length === 0
-        ? <div className="settings-preference-card archive-settings-empty">
-            <p>没有匹配的归档会话</p>
-            <button type="button" className="settings-outline" onClick={() => {
-              setPins('all'); setProject('all'); clearSearch();
-            }}>重置筛选</button>
-          </div>
+        ? <SettingsEmptyState
+            className="archive-empty settings-preference-card"
+            heading="h2"
+            role="status"
+            title="暂无匹配的归档会话"
+            description="可调整上方搜索或筛选条件。"
+            visual={<SearchEmptyArt />}
+          />
         : groups.map(workspace => {
             const label = workspaceLabel(workspace);
             return <section className="settings-preference-card archive-workspace-section" key={workspace.cwd} aria-label={label}>

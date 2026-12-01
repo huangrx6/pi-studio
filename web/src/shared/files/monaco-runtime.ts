@@ -99,7 +99,7 @@ new MutationObserver(applyTheme).observe(document.documentElement, { attributes:
 
 export function sourceOptions(): monaco.editor.IStandaloneEditorConstructionOptions {
   const css = getComputedStyle(document.documentElement);
-  return { automaticLayout: true, fontFamily: css.getPropertyValue('--mono'), fontSize: parseFloat(css.getPropertyValue('--text-body')),
+  return { automaticLayout: true, fontFamily: css.getPropertyValue('--mono'), fontSize: parseFloat(css.getPropertyValue('--text-code')) || parseFloat(css.getPropertyValue('--text-body')),
     minimap: { enabled: false }, scrollBeyondLastLine: false, fixedOverflowWidgets: true, tabSize: 2,
     scrollbar: { vertical: 'hidden', verticalScrollbarSize: 0, horizontal: 'auto', horizontalScrollbarSize: 10, horizontalSliderSize: 4, useShadows: false },
     overviewRulerLanes: 0, overviewRulerBorder: false, hideCursorInOverviewRuler: true,

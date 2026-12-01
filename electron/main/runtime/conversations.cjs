@@ -706,17 +706,22 @@ async function conversationSnapshot(id) {
   const agent = await conversation.agent(runtime.context);
   const running = Boolean(snapshot?.run) || runningConversations.has(key);
   const continueState = await readContinueState(conversation, snapshot, running, runtime);
-  const dto = liveSnapshotDto(row, snapshot, {
+  const model = await sessionModelInfo(agent);
+  const turnDiffs = getStudioDatabase().readTurnDiffs(key);
+  const longTask = await longTaskDto(row);
+  const requestTraces = getStudioDatabase().listRequestTraces(key, {
+    limit: REQUEST_TRACE_PAGE_LIMIT,
+    summary: true,
+  });
+  const effectiveSnapshot = !snapshot?.run && entry?.snapshot?.run ? entry.snapshot : snapshot;
+  const dto = liveSnapshotDto(row, effectiveSnapshot, {
     durableSessionId: String(row.id),
-    model: await sessionModelInfo(agent),
-    turnDiffs: getStudioDatabase().readTurnDiffs(key),
-    longTask: await longTaskDto(row),
+    model,
+    turnDiffs,
+    longTask,
     canContinue: continueState.canContinue,
     ...(continueState.continueReason ? { continueReason: continueState.continueReason } : {}),
-    requestTraces: getStudioDatabase().listRequestTraces(key, {
-      limit: REQUEST_TRACE_PAGE_LIMIT,
-      summary: true,
-    }),
+    requestTraces,
   });
   return conversationAvailable(row.id) ? dto : undefined;
 }
@@ -785,17 +790,21 @@ async function conversationPage(id, options = {}) {
     messageCounts.get(key) || 0,
     page.messages.length,
   ));
-  return liveSnapshotDto(row, snapshot, {
+  const model = await sessionModelInfo(agent);
+  const longTask = await longTaskDto(row);
+  const requestTraces = getStudioDatabase().listRequestTraces(key, {
+    limit: REQUEST_TRACE_PAGE_LIMIT,
+    summary: true,
+  });
+  const effectiveSnapshot = !snapshot?.run && entry?.snapshot?.run ? entry.snapshot : snapshot;
+  return liveSnapshotDto(row, effectiveSnapshot, {
     messages: page.messages,
-    model: await sessionModelInfo(agent),
+    model,
     turnDiffs,
-    longTask: await longTaskDto(row),
+    longTask,
     canContinue: continueState.canContinue,
     ...(continueState.continueReason ? { continueReason: continueState.continueReason } : {}),
-    requestTraces: getStudioDatabase().listRequestTraces(key, {
-      limit: REQUEST_TRACE_PAGE_LIMIT,
-      summary: true,
-    }),
+    requestTraces,
     page: {
       hasOlder: page.hasOlder,
       hasNewer: page.hasNewer,
@@ -969,7 +978,7 @@ async function createConversation({ cwd, title = '新会话', goal = '', adoptDr
   const row = db.transaction(() => {
     const row = db.insertConversation({
       id: String(conversation.id),
-      ...(scheduledRunId ? { publicId: scheduledRunId, archived: true } : {}),
+      ...(scheduledRunId ? { publicId: scheduledRunId, archived: true, registerWorkspace: false } : {}),
       workspace,
       kind: 'conversation',
       title: String(title || '新会话').trim() || '新会话',
@@ -992,7 +1001,9 @@ async function createConversation({ cwd, title = '新会话', goal = '', adoptDr
 
 async function listWorkspaces() {
   await refreshRuntimeState();
+  const { isManagedPlanPath } = require('../domains/plans/plan-storage.cjs');
   const db = getStudioDatabase();
+  const planRunSessionIds = db.listPlanRunSessionIds();
   const groups = new Map();
   const registered = new Map(db.listWorkspaces().map(item => [item.cwd, item]));
   function workspaceGroup(cwd) {
@@ -1004,9 +1015,16 @@ async function listWorkspaces() {
     return group;
   }
   for (const workspace of registered.values()) {
-    if (!workspace.hidden) workspaceGroup(workspace.cwd);
+    if (!workspace.hidden && !isManagedPlanPath(workspace.cwd)) workspaceGroup(workspace.cwd);
   }
   for (const row of db.listConversations({ includeArchived: true })) {
+    if (
+      isManagedPlanPath(row.workspace)
+      || planRunSessionIds.has(row.publicId)
+      || planRunSessionIds.has(row.id)
+    ) {
+      continue;
+    }
     workspaceGroup(row.workspace).sessions.push(conversationDto(row, {
       messageCount: messageCounts.get(conversationKey(row)) || 0,
       running: runningConversations.has(conversationKey(row)),
@@ -2284,13 +2302,15 @@ async function applyView(view, entry, conversation, emit) {
       entry.running = true;
       entry.runStartedAt ||= Date.now();
       runningConversations.add(key);
-      await beginRunDiff(entry, conversation, change.payload.inputs);
+      // Emit run.started before snapshotting git state so request.trace cannot
+      // reach the renderer ahead of run.started while beginRunDiff runs git.
       await emit({
         type: 'run.started',
         conversationId: key,
         revision: entry.revision,
         payload: { inputs: change.payload.inputs, running: true },
       });
+      await beginRunDiff(entry, conversation, change.payload.inputs);
       continue;
     }
 
@@ -2458,14 +2478,18 @@ async function subscribeConversation(id, owner, emit, onTitleUpdated) {
   const snapshot = await reconcileWatchSnapshot(entry, conversation);
   const running = Boolean(snapshot?.run) || runningConversations.has(key);
   const continueState = await readContinueState(conversation, snapshot, running, runtime);
-  return liveSnapshotDto(row, snapshot, {
-    model: await sessionModelInfo(agent),
-    longTask: await longTaskDto(row),
+  const model = await sessionModelInfo(agent);
+  const longTask = await longTaskDto(row);
+  const requestTraces = getStudioDatabase().listRequestTraces(key, {
+    limit: REQUEST_TRACE_PAGE_LIMIT,
+  });
+  const effectiveSnapshot = !snapshot?.run && entry?.snapshot?.run ? entry.snapshot : snapshot;
+  return liveSnapshotDto(row, effectiveSnapshot, {
+    model,
+    longTask,
     canContinue: continueState.canContinue,
     ...(continueState.continueReason ? { continueReason: continueState.continueReason } : {}),
-    requestTraces: getStudioDatabase().listRequestTraces(key, {
-      limit: REQUEST_TRACE_PAGE_LIMIT,
-    }),
+    requestTraces,
   });
 }
 

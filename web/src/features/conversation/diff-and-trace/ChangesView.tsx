@@ -10,9 +10,11 @@ import { ActionMenu, type MenuAction } from '../../../shared/ui/ActionMenu';
 import { prefersFilePreview } from '../../../shared/files/file-preview';
 import { TurnFilePreview } from '../transcript/TurnFilePreview';
 import { Select } from '../../../shared/ui/Select';
+import { useToast } from '../../../shared/ui/Toast';
 
 type Props = { sessionId: string; initial: TurnDiff; turns: TurnDiff[]; focusPath?: string; onOpenFile: (path: string) => void; onOpenDiff: (file: TurnDiffFile, turn: TurnDiff) => void };
 export function ChangesView({ sessionId, initial, turns, focusPath, onOpenFile, onOpenDiff }: Props) {
+  const toast = useToast();
   const [history, setHistory] = useState(turns);
   const [selectedAt, setSelectedAt] = useState(initial.at);
   const turn = history.find(item => item.at === selectedAt) ?? initial;
@@ -22,7 +24,6 @@ export function ChangesView({ sessionId, initial, turns, focusPath, onOpenFile, 
   const [preview, setPreview] = useState(false), [showFiles, setShowFiles] = useState(false), [jump, setJump] = useState(false), [query, setQuery] = useState('');
   const [loaded, setLoaded] = useState<Record<string, TurnDiffFile>>({});
   const [loading, setLoading] = useState(false), [refreshing, setRefreshing] = useState(false), [revision, setRevision] = useState(0);
-  const [error, setError] = useState('');
   const [menu, setMenu] = useState<{ x: number; y: number; items: MenuAction[] } | null>(null);
   const closeMenu = useCallback(() => setMenu(null), []);
   const list = useRef<HTMLDivElement>(null);
@@ -41,7 +42,7 @@ export function ChangesView({ sessionId, initial, turns, focusPath, onOpenFile, 
   // Only read the selected immutable snapshot; late responses cannot replace another round.
   // Also re-read when a stored patch is empty so write-created files can still show a real diff.
   useEffect(() => {
-    let cancelled = false; setError(''); setLoading(false);
+    let cancelled = false; setLoading(false);
     if (!turn.snapshot) { setLoaded({}); return; }
     const paths = turn.files.filter((file) => {
       if (!expanded.has(file.path) || file.binary || file.toolOnly) return false;
@@ -57,18 +58,18 @@ export function ChangesView({ sessionId, initial, turns, focusPath, onOpenFile, 
       .then(items => {
         if (cancelled) return;
         const files: Record<string, TurnDiffFile> = {};
-        const failures: string[] = [];
+        const failures: unknown[] = [];
         for (const item of items) {
           if (item.status === 'fulfilled') files[item.value[0]] = item.value[1];
-          else failures.push(String(item.reason));
+          else failures.push(item.reason);
         }
         setLoaded((current) => (full || ignoreWhitespace ? files : { ...current, ...files }));
-        if (failures.length) setError(failures[0]);
+        if (failures.length) toast.error(failures[0]);
       })
-      .catch(err => { if (!cancelled) setError(String(err)); })
+      .catch(err => { if (!cancelled) toast.error(err); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
-  }, [sessionId, turn, full, ignoreWhitespace, expanded, revision]);
+  }, [sessionId, turn, full, ignoreWhitespace, expanded, revision, toast]);
   const totals = { added: turn.totalAdded ?? turn.files.reduce((n,f) => n+f.added,0), removed: turn.totalRemoved ?? turn.files.reduce((n,f) => n+f.removed,0) };
   const ordered = useMemo(() => [...history].sort((a,b) => b.at-a.at), [history]);
   const roundOptions = useMemo(() => ordered.map((item, index) => ({
@@ -78,7 +79,7 @@ export function ChangesView({ sessionId, initial, turns, focusPath, onOpenFile, 
   const allOpen = turn.files.every(file => expanded.has(file.path));
   const toggle = (path: string) => setExpanded(current => { const next = new Set(current); if (next.has(path)) next.delete(path); else next.add(path); return next; });
   const menuAt = (event: React.MouseEvent<HTMLButtonElement>, items: MenuAction[]) => { const box = event.currentTarget.getBoundingClientRect(); setMenu({ x: box.right-220, y: box.bottom+6, items }); };
-  const safe = (job: Promise<unknown>) => { void job.catch(err => setError(String(err))); };
+  const safe = (job: Promise<unknown>) => { void job.catch(err => toast.error(err)); };
   const diffFileRequest = (file: TurnDiffFile) => ({
     path: file.path,
     source: 'diff' as const,
@@ -88,21 +89,21 @@ export function ChangesView({ sessionId, initial, turns, focusPath, onOpenFile, 
     try {
       const { apps } = await window.piApi.fileActions(diffFileRequest(file));
       const editors = apps.filter(app => /code|cursor|zed|sublime|textedit|idea|webstorm|bbedit|nova|vim|emacs/i.test(app.name));
-      if (!editors.length) { setError('没有找到可用的编辑器，可以使用“在默认应用中打开”。'); return; }
+      if (!editors.length) { toast.info('没有找到可用的编辑器，可以使用「在默认应用中打开」'); return; }
       setMenu({ x, y, items: editors.map(app => ({ label: app.name, run: () => safe(window.piApi.openWith({ ...diffFileRequest(file), appPath: app.path })) })) });
-    } catch (err) { setError(String(err)); }
+    } catch (err) { toast.error(err); }
   };
   const refresh = async () => {
-    setRefreshing(true); setError('');
+    setRefreshing(true);
     try {
       const detail = await window.piApi.conversationPage({ id: sessionId, limit: 1 });
       if (!detail) throw new Error('会话记录暂时不可用，请重试');
       setHistory(withChangeReview(detail.turnDiffs, initial));
       setRevision(value => value + 1);
     }
-    catch (err) { setError(String(err)); } finally { setRefreshing(false); }
+    catch (err) { toast.error(err); } finally { setRefreshing(false); }
   };
-  const chooseSnapshotFeature = (apply: () => void) => { if (!turn.snapshot) { setError('这条历史记录未保存完整快照，只能查看已保存的差异。新产生的 Git 变更支持完整文件和忽略空白字符。'); return; } apply(); };
+  const chooseSnapshotFeature = (apply: () => void) => { if (!turn.snapshot) { toast.info('这条历史记录未保存完整快照，仅可查看已保存的差异'); return; } apply(); };
   return <section className="changes-view" aria-label="轮次变更">
     <div className="changes-toolbar">
       <div className="changes-round"><Select className="changes-round-select" label="选择变更轮次" value={String(turn.at)} options={roundOptions} onChange={value => { setSelectedAt(Number(value)); setExpanded(new Set()); setLoaded({}); setPreview(false); setFull(false); setIgnoreWhitespace(false); }} /><span className="diff-view-counts"><span>+{totals.added}</span><span>−{totals.removed}</span></span></div>
@@ -125,7 +126,6 @@ export function ChangesView({ sessionId, initial, turns, focusPath, onOpenFile, 
         <button className="icon-button" title="显示文件" aria-label="显示变更文件列表" aria-pressed={showFiles} onClick={() => setShowFiles(!showFiles)}><Files /></button>
       </div>
     </div>
-    {error && <div className="changes-notice" role="alert">{error}<button className="text-button" onClick={() => setError('')}>关闭</button></div>}
     {loading && <LoadingState className="changes-loading">正在读取该轮快照…</LoadingState>}
     <div className="changes-workspace">
       {showFiles && <nav className="changes-file-list" aria-label="变更文件列表">{turn.files.map(file => <button title={file.label} key={file.path} onClick={() => reveal(file.path)}><FileKindIcon path={file.path} /><span>{file.label}</span></button>)}</nav>}

@@ -272,7 +272,7 @@ export function AgentsSettings({
   const header = <SettingsPageHeader
     title="智能体配置"
     iconPosition="end"
-    meta="为主对话与临时对话装配工具、权限与 Harness 方案。"
+    meta="配置主对话与临时对话的能力方案。"
     icon={<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <rect x="6" y="8" width="20" height="17" rx="5" />
       <path d="M16 4v4M12 15.5h.01M20 15.5h.01" />

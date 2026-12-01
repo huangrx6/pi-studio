@@ -1,0 +1,346 @@
+import { useMemo, useState } from 'react';
+import {
+  Archive,
+  ArchiveRestore,
+  ChevronRight,
+  MoreHorizontal,
+  Pencil,
+  Search,
+  Trash2,
+  X,
+} from 'lucide-react';
+import type { TemporaryChatSummary } from '../../types/chat-types';
+import { ActionMenu, type MenuAction } from '../../shared/ui/ActionMenu';
+import { useActionConfirmation } from '../../shared/ui/ConfirmDialog';
+import { LoadingState } from '../../shared/ui/LoadingState';
+import { SettingsDialog } from '../../shared/settings/SettingsDialog';
+import { useSettingsToast } from '../../shared/settings/SettingsToast';
+import { errorText } from '../../shared/lib/error-text';
+
+function formatCompactTime(timestamp: number): string {
+  if (!timestamp || !Number.isFinite(timestamp)) return '';
+  const diffSec = Math.max(0, Math.floor((Date.now() - timestamp) / 1000));
+  if (diffSec < 60) return `${Math.max(1, diffSec)}s`;
+  const diffMin = Math.floor(diffSec / 60);
+  if (diffMin < 60) return `${diffMin}m`;
+  const diffHour = Math.floor(diffMin / 60);
+  if (diffHour < 24) return `${diffHour}h`;
+  const diffDay = Math.floor(diffHour / 24);
+  if (diffDay < 7) return `${diffDay}d`;
+  const date = new Date(timestamp);
+  return `${date.getMonth() + 1}/${date.getDate()}`;
+}
+
+export function TemporaryHistoryList({
+  history,
+  archivedHistory,
+  activeId,
+  loading,
+  error,
+  onRetry,
+  onOpen,
+  onRename,
+  onArchive,
+  onDelete,
+}: {
+  history: readonly TemporaryChatSummary[];
+  archivedHistory: readonly TemporaryChatSummary[];
+  activeId: string | null;
+  loading?: boolean;
+  error?: string;
+  onRetry?: () => void;
+  onOpen: (id: string) => void;
+  onRename: (id: string, title: string) => Promise<void>;
+  onArchive: (id: string, archived: boolean) => Promise<void>;
+  onDelete: (id: string) => Promise<void>;
+}) {
+  const showToast = useSettingsToast();
+  const confirmation = useActionConfirmation();
+  const [query, setQuery] = useState('');
+  const [showArchived, setShowArchived] = useState(false);
+  const [menuState, setMenuState] = useState<{ item: TemporaryChatSummary; anchor: HTMLButtonElement } | null>(null);
+  const [renameTarget, setRenameTarget] = useState<TemporaryChatSummary | null>(null);
+  const [renameValue, setRenameValue] = useState('');
+  const [renameBusy, setRenameBusy] = useState(false);
+  const [renameError, setRenameError] = useState<string | null>(null);
+  const [mutatingId, setMutatingId] = useState<string | null>(null);
+
+  const normalizedQuery = query.trim().toLowerCase();
+  const filteredActive = useMemo(
+    () => (normalizedQuery
+      ? history.filter(item => (item.title || '临时对话').toLowerCase().includes(normalizedQuery))
+      : history),
+    [history, normalizedQuery],
+  );
+  const filteredArchived = useMemo(
+    () => (normalizedQuery
+      ? archivedHistory.filter(item => (item.title || '临时对话').toLowerCase().includes(normalizedQuery))
+      : archivedHistory),
+    [archivedHistory, normalizedQuery],
+  );
+  const totalCount = history.length + archivedHistory.length;
+  const archivedExpanded = showArchived || Boolean(normalizedQuery && filteredArchived.length > 0);
+
+  function openRename(item: TemporaryChatSummary) {
+    setRenameTarget(item);
+    setRenameValue(item.title || '');
+    setRenameError(null);
+  }
+
+  async function submitRename(dismiss: (done: () => void) => Promise<void>) {
+    if (!renameTarget || renameBusy) return;
+    const trimmed = renameValue.trim();
+    if (!trimmed) {
+      setRenameError('请输入会话名称');
+      return;
+    }
+    setRenameBusy(true);
+    setRenameError(null);
+    try {
+      await onRename(renameTarget.id, trimmed);
+      await dismiss(() => setRenameTarget(null));
+    } catch (cause) {
+      setRenameError(errorText(cause));
+    } finally {
+      setRenameBusy(false);
+    }
+  }
+
+  async function handleArchive(item: TemporaryChatSummary, nextArchived: boolean) {
+    if (mutatingId) return;
+    const title = item.title || '临时对话';
+    if (nextArchived) {
+      const ok = await confirmation.confirm({
+        title: `归档临时对话「${title}」？`,
+        description: '归档后会收进底部「已归档」折叠区，随时可以恢复查看。',
+        confirmLabel: '归档',
+      });
+      if (!ok) return;
+    }
+    setMutatingId(item.id);
+    try {
+      await onArchive(item.id, nextArchived);
+      showToast(nextArchived ? '已归档临时对话' : '已恢复临时对话', 'success');
+    } catch (cause) {
+      showToast(errorText(cause), 'error');
+    } finally {
+      setMutatingId(null);
+    }
+  }
+
+  async function handleDelete(item: TemporaryChatSummary) {
+    if (mutatingId) return;
+    const title = item.title || '临时对话';
+    const ok = await confirmation.confirm({
+      title: `删除临时对话「${title}」？`,
+      description: '删除后将永久移除这段对话及其消息记录与图片，无法恢复。',
+      confirmLabel: '彻底删除',
+      tone: 'danger',
+    });
+    if (!ok) return;
+    setMutatingId(item.id);
+    try {
+      await onDelete(item.id);
+      showToast('已删除临时对话', 'success');
+    } catch (cause) {
+      showToast(errorText(cause), 'error');
+    } finally {
+      setMutatingId(null);
+    }
+  }
+
+  function renderRow(item: TemporaryChatSummary, isArchived: boolean) {
+    const label = item.title || '临时对话';
+    const isActive = item.id === activeId;
+    const isBusy = mutatingId === item.id;
+    const isMenuOpen = menuState?.item.id === item.id;
+    return (
+      <div
+        key={item.id}
+        className={`sidebar-row-shell session-row-shell temp-history-row-shell${isMenuOpen ? ' is-menu-open' : ''}`}
+      >
+        <button
+          type="button"
+          className={`session-row temp-history-row${isActive ? ' is-active' : ''}${isArchived ? ' is-archived' : ''}`}
+          aria-current={isActive ? 'page' : undefined}
+          title={label}
+          onClick={() => onOpen(item.id)}
+        >
+          <span className="session-title">{label}</span>
+          {item.updatedAt > 0 && (
+            <span className="session-meta">
+              <span className="session-time">{formatCompactTime(item.updatedAt)}</span>
+            </span>
+          )}
+        </button>
+        <div className={`sidebar-row-actions${isMenuOpen ? ' is-open' : ''}`}>
+          <button
+            type="button"
+            className="icon-button"
+            disabled={isBusy}
+            title={isArchived ? '取消归档' : '归档'}
+            aria-label={`${isArchived ? '取消归档' : '归档'} ${label}`}
+            onClick={(event) => {
+              event.stopPropagation();
+              void handleArchive(item, !isArchived);
+            }}
+          >
+            {isArchived ? <ArchiveRestore aria-hidden="true" /> : <Archive aria-hidden="true" />}
+          </button>
+          <button
+            type="button"
+            className="icon-button"
+            disabled={isBusy}
+            title="更多操作"
+            aria-label={`${label} 更多操作`}
+            aria-haspopup="menu"
+            aria-expanded={isMenuOpen}
+            onClick={(event) => {
+              event.stopPropagation();
+              setMenuState(isMenuOpen ? null : { item, anchor: event.currentTarget });
+            }}
+          >
+            <MoreHorizontal aria-hidden="true" />
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  const menuActions: MenuAction[] = menuState
+    ? [
+        {
+          label: '重命名',
+          icon: Pencil,
+          run: () => openRename(menuState.item),
+        },
+        {
+          label: menuState.item.archived ? '取消归档' : '归档',
+          icon: menuState.item.archived ? ArchiveRestore : Archive,
+          run: () => void handleArchive(menuState.item, !menuState.item.archived),
+        },
+        {
+          label: '删除',
+          icon: Trash2,
+          destructive: true,
+          dividerBefore: true,
+          run: () => void handleDelete(menuState.item),
+        },
+      ]
+    : [];
+
+  return (
+    <div className="sidebar-context-scroll temp-history-container">
+      {totalCount > 0 && (
+        <div className="temp-history-search">
+          <Search aria-hidden="true" />
+          <input
+            type="search"
+            aria-label="筛选临时对话"
+            placeholder="筛选记录…"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+          />
+          {query && (
+            <button
+              type="button"
+              className="temp-history-search-clear"
+              aria-label="清空筛选"
+              onClick={() => setQuery('')}
+            >
+              <X aria-hidden="true" />
+            </button>
+          )}
+        </div>
+      )}
+
+      <h3 className="sidebar-group-title">
+        对话记录
+        {history.length > 0 && <span className="temp-history-count">{history.length}</span>}
+      </h3>
+
+      {loading && !totalCount && (
+        <LoadingState className="sidebar-list-notice">正在读取记录…</LoadingState>
+      )}
+      {error ? (
+        <div className="sidebar-list-notice" role="alert">
+          {error}
+          {onRetry && <button type="button" onClick={onRetry}>重试</button>}
+        </div>
+      ) : !loading && !filteredActive.length && !filteredArchived.length ? (
+        <p className="sidebar-list-notice">
+          {normalizedQuery ? '没有匹配的临时对话' : '暂无临时对话记录'}
+        </p>
+      ) : (
+        <>
+          {filteredActive.length > 0 ? (
+            <div className="temp-history-group" role="list" aria-label="临时对话记录">
+              {filteredActive.map((item) => renderRow(item, false))}
+            </div>
+          ) : (
+            !loading && !normalizedQuery && archivedHistory.length > 0 && (
+              <p className="sidebar-list-notice">当前记录均已归档</p>
+            )
+          )}
+
+          {filteredArchived.length > 0 && (
+            <section className="temp-archived-section" aria-label="已归档临时对话">
+              <button
+                type="button"
+                className="temp-archived-toggle"
+                aria-expanded={archivedExpanded}
+                onClick={() => setShowArchived((prev) => !prev)}
+              >
+                <ChevronRight className={archivedExpanded ? 'is-open' : undefined} aria-hidden="true" />
+                <span>已归档</span>
+                <span className="temp-history-count">{filteredArchived.length}</span>
+              </button>
+              {archivedExpanded && (
+                <div className="temp-history-group is-archived-group" role="list">
+                  {filteredArchived.map((item) => renderRow(item, true))}
+                </div>
+              )}
+            </section>
+          )}
+        </>
+      )}
+
+      {menuState && (
+        <ActionMenu
+          anchor={menuState.anchor}
+          items={menuActions}
+          placement="below"
+          align="end"
+          onClose={() => setMenuState(null)}
+        />
+      )}
+
+      {renameTarget && (
+        <SettingsDialog
+          title="重命名临时对话"
+          action="保存名称"
+          busy={renameBusy}
+          loading={false}
+          error={renameError}
+          dirty={renameValue.trim() !== (renameTarget.title || '').trim()}
+          onClose={() => setRenameTarget(null)}
+          onSubmit={(dismiss) => void submitRename(dismiss)}
+        >
+          <label className="temp-rename-field">
+            <span>对话名称</span>
+            <input
+              type="text"
+              autoFocus
+              maxLength={120}
+              value={renameValue}
+              placeholder="输入临时对话标题"
+              onChange={(event) => setRenameValue(event.target.value)}
+            />
+          </label>
+        </SettingsDialog>
+      )}
+
+      {confirmation.dialog}
+    </div>
+  );
+}
