@@ -17,8 +17,9 @@ allowBuilds:
   esbuild: true
   node-pty: true
   protobufjs: true
-  cpu-features: false
   ssh2: false
+ignoredOptionalDependencies:
+  - cpu-features
 minimumReleaseAgeExclude:
   - '@earendil-works/chord@1.5.2'
   - '@earendil-works/pi-ai@1.5.2'
