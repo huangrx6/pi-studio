@@ -33,7 +33,6 @@ function withTimeout(promise, milliseconds, message, signal) {
         () => reject(new Error(message)),
         milliseconds,
       );
-      timer.unref?.();
     }));
   }
   if (signal) {

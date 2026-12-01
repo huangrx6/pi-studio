@@ -29,6 +29,12 @@ jobs:
           node-version: 22
           cache: pnpm
 
+      - name: Setup Go for pi-relay tests
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: remote/relay/go.mod
+          cache-dependency-path: remote/relay/go.sum
+
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 

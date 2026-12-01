@@ -56,6 +56,12 @@ jobs:
           node-version: 22
           cache: pnpm
 
+      - name: Setup Go for pi-relay tests
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: remote/relay/go.mod
+          cache-dependency-path: remote/relay/go.sum
+
       - name: Check release tag matches package.json version
         env:
           RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}

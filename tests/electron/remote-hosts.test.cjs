@@ -54,15 +54,27 @@ function makeTestStore(dir) {
 }
 
 function generateHostKey(type = 'ed25519') {
-  const pair = sshUtils.generateKeyPairSync(type, type === 'rsa' ? { bits: 2048 } : undefined);
-  const parsed = sshUtils.parseKey(pair.public);
-  const pubBuf = parsed.getPublicSSH();
-  return {
-    privatePem: pair.private,
-    publicSsh: pubBuf,
-    algorithm: parsed.type,
-    fingerprint: formatSha256Fingerprint(pubBuf),
-  };
+  for (let attempt = 0; attempt < 8; attempt += 1) {
+    const pair = sshUtils.generateKeyPairSync(type, type === 'rsa' ? { bits: 2048 } : undefined);
+    const parsed = sshUtils.parseKey(pair.public);
+    const parsedPrivate = sshUtils.parseKey(pair.private);
+    if (
+      parsed &&
+      !(parsed instanceof Error) &&
+      typeof parsed.getPublicSSH === 'function' &&
+      parsedPrivate &&
+      !(parsedPrivate instanceof Error)
+    ) {
+      const pubBuf = parsed.getPublicSSH();
+      return {
+        privatePem: pair.private,
+        publicSsh: pubBuf,
+        algorithm: parsed.type,
+        fingerprint: formatSha256Fingerprint(pubBuf),
+      };
+    }
+  }
+  throw new Error(`Failed to generate valid ${type} SSH host key`);
 }
 
 function attachMockSftp(sftp) {
