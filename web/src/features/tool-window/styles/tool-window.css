@@ -4,6 +4,9 @@ html.tool-panel-page, html.tool-panel-page body { background: transparent; }
   display: grid;
   padding: var(--space-3);
 }
+.tool-panel-page #root:has(> .tool-window-frame[data-maximized='true']) {
+  padding: 0;
+}
 .tool-window-frame {
   position: relative;
   display: grid;
@@ -15,11 +18,16 @@ html.tool-panel-page, html.tool-panel-page body { background: transparent; }
   min-height: 0;
   min-width: 0;
   overflow: hidden;
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-strong);
   border-radius: var(--radius-card);
   background: var(--surface-floating);
-  box-shadow: 0 3px 9px var(--shadow-deep), 0 1px 3px var(--shadow-color);
+  box-shadow: 0 12px 32px var(--shadow-deep), 0 2px 8px var(--shadow-color);
   color: var(--text);
+}
+.tool-window-frame[data-maximized='true'] > .tool-window {
+  border-color: var(--divider);
+  border-radius: var(--radius-panel);
+  box-shadow: none;
 }
 .tool-group {
   display: flex;
@@ -58,6 +66,27 @@ html.tool-panel-page, html.tool-panel-page body { background: transparent; }
   opacity: .55;
 }
 .tool-resize-handle[data-tool-drag='se']:hover::after { opacity: 1; }
+.tool-window-frame[data-maximized='true'] > .tool-resize-handle {
+  width: 5px;
+  height: 5px;
+}
+.tool-window-frame[data-maximized='true'] > .tool-resize-handle[data-tool-drag*='n'] { top: 0; }
+.tool-window-frame[data-maximized='true'] > .tool-resize-handle[data-tool-drag*='s'] { bottom: 0; }
+.tool-window-frame[data-maximized='true'] > .tool-resize-handle[data-tool-drag*='e'] { right: 0; }
+.tool-window-frame[data-maximized='true'] > .tool-resize-handle[data-tool-drag*='w'] { left: 0; }
+.tool-window-frame[data-maximized='true'] > .tool-resize-handle:is([data-tool-drag='n'], [data-tool-drag='s']) {
+  left: 8px;
+  right: 8px;
+  width: auto;
+  height: 5px;
+}
+.tool-window-frame[data-maximized='true'] > .tool-resize-handle:is([data-tool-drag='e'], [data-tool-drag='w']) {
+  top: 8px;
+  bottom: 8px;
+  width: 6px;
+  height: auto;
+}
+.tool-window-frame[data-maximized='true'] > .tool-resize-handle[data-tool-drag='se']::after { opacity: 0; }
 
 .tool-tabs {
   display: flex;

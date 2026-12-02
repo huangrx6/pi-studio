@@ -78,8 +78,8 @@ export function PluginSources({ onClose, onChanged }: { onClose: () => void; onC
           {sources.map(source => <li key={source.id}>
             <div>
               <strong>{source.name}</strong>
-              <small>{source.builtin ? '内置来源' : source.type === 'directory' ? '本地目录' : 'Registry JSON'}</small>
-              {!source.builtin && <code>{source.location}</code>}
+              <small>{source.builtin ? '官方源 · Registry JSON' : source.type === 'directory' ? '本地目录' : 'Registry JSON'}</small>
+              {source.location && <code>{source.location}</code>}
             </div>
             {!source.builtin && <div className="plugin-source-actions">
               <button type="button" role="switch" aria-checked={source.enabled} aria-label={`启用来源 ${source.name}`}

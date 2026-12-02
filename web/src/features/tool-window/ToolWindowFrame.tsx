@@ -5,7 +5,7 @@ import type { ToolWindowDrag, ToolWindowDragHandle } from '../../types/tool-wind
 
 const edges = ['n', 'ne', 'e', 'se', 's', 'sw', 'w', 'nw'] as const;
 
-export function ToolWindowFrame({ children }: { children: ReactNode }) {
+export function ToolWindowFrame({ maximized = false, children }: { maximized?: boolean; children: ReactNode }) {
   const active = useRef<{ id: number; handle: ToolWindowDragHandle }>();
   const toast = useSettingsToast();
   function send(phase: ToolWindowDrag['phase'], handle: ToolWindowDragHandle, event: PointerEvent) {
@@ -32,7 +32,7 @@ export function ToolWindowFrame({ children }: { children: ReactNode }) {
     }
     send(phase, current.handle, event);
   }
-  return <div className="tool-window-frame" onPointerDown={start}
+  return <div className="tool-window-frame" data-maximized={maximized ? 'true' : undefined} onPointerDown={start}
     onPointerMove={event => update('update', event)} onPointerUp={event => update('end', event)}
     onPointerCancel={event => update('cancel', event)} onLostPointerCapture={event => update('cancel', event)}>
     <main className="tool-window" aria-label="工具面板">{children}</main>

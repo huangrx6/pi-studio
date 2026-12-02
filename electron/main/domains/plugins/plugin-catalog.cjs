@@ -4,8 +4,10 @@
  * Plugin marketplace catalog (D4).
  *
  * Sources:
- * - official: bundled assets/official-plugins (or process.resourcesPath)
+ * - official: built-in HTTPS registry (https://huangrx6.github.io/pi-studio-plugins/registry.json),
+ *   overridable via PI_STUDIO_OFFICIAL_PLUGINS for local development or offline tests
  * - registry: user-added HTTPS or local JSON (settings)
+ * - directory: user-added local plugin directory (settings)
  *
  * Install resolution returns a filesystem path for preparePluginInstall.
  */
@@ -37,11 +39,13 @@ const PLUGIN_ID = /^[a-z0-9][a-z0-9._-]{1,127}$/i;
 const SHA256 = /^[a-f0-9]{64}$/;
 const RESERVED = new Set(['__proto__', 'prototype', 'constructor']);
 
+const DEFAULT_OFFICIAL_REGISTRY_URL = 'https://huangrx6.github.io/pi-studio-plugins/registry.json';
+
 const OFFICIAL_SOURCE = Object.freeze({
   id: 'official',
   name: '官方精选',
-  type: 'official',
-  location: 'official',
+  type: 'registry',
+  location: DEFAULT_OFFICIAL_REGISTRY_URL,
   enabled: true,
   builtin: true,
 });
@@ -57,19 +61,27 @@ function isRemote(value) {
 function officialPluginsRoot() {
   if (typeof process.env.PI_STUDIO_OFFICIAL_PLUGINS === 'string'
     && process.env.PI_STUDIO_OFFICIAL_PLUGINS.trim()) {
-    return path.resolve(process.env.PI_STUDIO_OFFICIAL_PLUGINS.trim());
+    const raw = process.env.PI_STUDIO_OFFICIAL_PLUGINS.trim();
+    return isRemote(raw) ? raw : path.resolve(raw);
   }
-  if (app?.isPackaged && typeof process.resourcesPath === 'string') {
-    return path.join(process.resourcesPath, 'official-plugins');
-  }
-  const appRoot = typeof app?.getAppPath === 'function'
-    ? app.getAppPath()
-    : process.cwd();
-  const bundled = path.join(appRoot, 'assets', 'official-plugins');
-  if (fs.existsSync(path.join(bundled, 'registry.json'))) return bundled;
-  // Dev fallback when running from package root without Electron app path.
-  const repo = path.join(process.cwd(), 'assets', 'official-plugins');
-  return repo;
+  return DEFAULT_OFFICIAL_REGISTRY_URL;
+}
+
+function officialRegistryLocation() {
+  const root = officialPluginsRoot();
+  if (isRemote(root)) return root;
+  if (root.toLowerCase().endsWith('.json')) return root;
+  try {
+    if (fs.existsSync(root) && fs.statSync(root).isFile()) return root;
+  } catch { /* fall through to registry.json inside directory */ }
+  return path.join(root, 'registry.json');
+}
+
+function resolveOfficialSource() {
+  return {
+    ...OFFICIAL_SOURCE,
+    location: officialRegistryLocation(),
+  };
 }
 
 function expandHome(value) {
@@ -119,7 +131,7 @@ function writeSourcesSetting(next) {
 }
 
 function listPluginSources() {
-  return [OFFICIAL_SOURCE, ...readSourcesSetting().sources];
+  return [resolveOfficialSource(), ...readSourcesSetting().sources];
 }
 
 function addPluginSource(input = {}) {
@@ -405,6 +417,23 @@ function parseRegistry(data, registryLocation, source) {
       });
       const latest = pickLatestVersion(versions);
       const icon = String(entry.icon || '').trim().slice(0, 2_000);
+      let iconDataUrl = '';
+      if (baseDir && latest?.resolvedPackagePath) {
+        iconDataUrl = readPluginIcon(latest.resolvedPackagePath, icon, baseDir);
+      } else if (icon) {
+        if (/^data:image\/png;base64,/i.test(icon)) {
+          iconDataUrl = icon;
+        } else if (isRemote(registryLocation) || /^https:\/\//i.test(icon)) {
+          try {
+            iconDataUrl = normalizeSecureHttpUrl(
+              new URL(icon, isRemote(registryLocation) ? registryLocation : undefined).toString(),
+              { label: `插件 ${id} 图标地址` },
+            );
+          } catch {
+            iconDataUrl = '';
+          }
+        }
+      }
       plugins.push({
         id,
         name,
@@ -413,8 +442,7 @@ function parseRegistry(data, registryLocation, source) {
         description: String(entry.description || entry.summary || '').trim().slice(0, 4_000),
         category: String(entry.category || '').trim().slice(0, 64) || 'general',
         icon,
-        iconDataUrl: baseDir && latest?.resolvedPackagePath
-          ? readPluginIcon(latest.resolvedPackagePath, icon, baseDir) : '',
+        iconDataUrl,
         homepage: String(entry.homepage || '').trim().slice(0, 2_000),
         repository: String(entry.repository || '').trim().slice(0, 2_000),
         keywords: Array.isArray(entry.keywords)
@@ -460,19 +488,20 @@ function readLocalRegistryFile(filePath) {
 
 async function loadRegistryForSource(source, saveRemote) {
   if (source.type === 'official') {
-    const root = officialPluginsRoot();
-    const file = path.join(root, 'registry.json');
-    if (!fs.existsSync(file)) {
-      return {
-        name: source.name,
-        updatedAt: '',
-        plugins: [],
-        diagnostics: [{ path: file, message: '官方插件目录不可用' }],
-        location: file,
-      };
+    const file = officialRegistryLocation();
+    if (!isRemote(file)) {
+      if (!fs.existsSync(file)) {
+        return {
+          name: source.name,
+          updatedAt: '',
+          plugins: [],
+          diagnostics: [{ path: file, message: '官方插件目录不可用' }],
+          location: file,
+        };
+      }
+      const { data, location } = readLocalRegistryFile(file);
+      return { ...parseRegistry(data, location, source), location };
     }
-    const { data, location } = readLocalRegistryFile(file);
-    return { ...parseRegistry(data, location, source), location };
   }
   if (source.type === 'directory') {
     const root = expandHome(source.location);
@@ -539,7 +568,7 @@ async function loadRegistryForSource(source, saveRemote) {
     };
   }
 
-  // registry type
+  // registry type (including built-in official source)
   let location = source.location;
   let data;
   if (isRemote(location)) {
@@ -552,7 +581,17 @@ async function loadRegistryForSource(source, saveRemote) {
       throw catalogError('INVALID_REGISTRY', '插件 registry 不是有效 JSON');
     }
   } else {
-    ({ data, location } = readLocalRegistryFile(expandHome(location)));
+    const resolvedPath = expandHome(location);
+    if (source.builtin && !fs.existsSync(resolvedPath)) {
+      return {
+        name: source.name,
+        updatedAt: '',
+        plugins: [],
+        diagnostics: [{ path: resolvedPath, message: '官方插件目录不可用' }],
+        location: resolvedPath,
+      };
+    }
+    ({ data, location } = readLocalRegistryFile(resolvedPath));
   }
   const loaded = { ...parseRegistry(data, location, source), location };
   if (isRemote(source.location)) saveRemote({ version: 1, source: source.location, location, fetchedAt: Date.now(), data });
@@ -595,7 +634,7 @@ function writeRemoteSnapshot(source, snapshot) {
 // Cache source metadata only. Install state, source selection and search are
 // applied to the snapshot on each request. Concurrent readers share one load.
 async function cachedRegistry(source, refresh, cachedOnly) {
-  const location = source.builtin ? officialPluginsRoot() : source.location;
+  const location = source.location;
   const profile = studioDataDirectory();
   let entry = catalogCache.get(source.id);
   if (!entry || entry.profile !== profile || entry.location !== location || entry.name !== source.name || entry.type !== source.type) {
@@ -723,10 +762,18 @@ async function pluginMarketSnapshot(options = {}) {
     }
   }
 
-  // De-dupe by plugin id (official wins first).
+  // De-dupe by plugin id: higher semver wins; on equal version prefer user-configured source over builtin official.
   const byId = new Map();
   for (const plugin of plugins) {
-    if (!byId.has(plugin.id)) byId.set(plugin.id, plugin);
+    const existing = byId.get(plugin.id);
+    if (!existing) {
+      byId.set(plugin.id, plugin);
+      continue;
+    }
+    const cmp = compareSemver(String(plugin.latestVersion || ''), String(existing.latestVersion || ''));
+    if (cmp > 0 || (cmp === 0 && existing.sourceId === 'official' && plugin.sourceId !== 'official')) {
+      byId.set(plugin.id, plugin);
+    }
   }
   const unique = [...byId.values()].sort((a, b) => a.name.localeCompare(b.name, 'zh-CN'));
   const categories = [...new Set(unique.map((item) => item.category).filter(Boolean))]
@@ -818,8 +865,10 @@ async function resolveMarketInstallSource(pluginId, options = {}) {
 
 module.exports = {
   SOURCES_KEY,
+  DEFAULT_OFFICIAL_REGISTRY_URL,
   OFFICIAL_SOURCE,
   officialPluginsRoot,
+  officialRegistryLocation,
   listPluginSources,
   addPluginSource,
   setPluginSourceEnabled,

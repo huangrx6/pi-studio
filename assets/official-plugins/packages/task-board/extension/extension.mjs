@@ -47,6 +47,7 @@ function taskTools(store, onMutated) {
         additionalProperties: false,
         properties: {
           status: { type: 'string', enum: [...TASK_STATUSES] },
+          priority: { type: 'string', enum: [...TASK_PRIORITIES] },
           type: { type: 'string', enum: [...TASK_TYPES] },
           project: { type: 'string', maxLength: 80, description: 'Filter tasks linked to a specific project or integration target.' },
           archived: { type: 'string', enum: [...ARCHIVE_MODES] },

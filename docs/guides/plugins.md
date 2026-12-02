@@ -327,8 +327,8 @@ userOverride    用户改过托管 MCP/Skill 配置时为 true
 
 实现（D4）：
 
-- 官方目录：`assets/official-plugins/registry.json`（打包进 `official-plugins`）；
-- 用户源：设置 → 插件 → 市场 → 管理源（HTTPS registry 或本地目录）；
+- 官方目录：内置远程 HTTPS 官方源 `https://huangrx6.github.io/pi-studio-plugins/registry.json`（由独立仓库 `huangrx6/pi-studio-plugins` 自动构建并发布到 GitHub Pages，不再随桌面安装包静态分发；开发和测试可通过 `PI_STUDIO_OFFICIAL_PLUGINS` 环境变量覆盖为本地目录或自定义地址）；
+- 用户源：设置 → 插件 → 市场 → 管理源（HTTPS registry 或本地目录）；多源包含同一插件 ID 时优先采用更高语义版本，同版本时用户自定义源优先于内置官方源；
 - 安装：市场卡片 → 预览 → 复用 D3 事务安装器；`registry` 条目可用 `packagePath`（本地）或 `download`+`sha256`（HTTPS zip）。
 
 

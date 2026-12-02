@@ -11,6 +11,8 @@ export const ARCHIVE_MODES = Object.freeze(['active', 'archived', 'all']);
 export const SCHEDULE_FIELDS = Object.freeze(['plannedStartAt', 'plannedEndAt', 'actualStartAt', 'actualEndAt']);
 export const TASK_DATE_FIELDS = Object.freeze(['createdAt', 'updatedAt', 'archivedAt', ...SCHEDULE_FIELDS]);
 export const MAX_PAGE_SIZE = 100;
+export const DEFAULT_COLUMN_LIMIT = 20;
+export const MAX_COLUMN_LIMIT = 500;
 
 const UUID = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 const INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:\d{2})$/;
@@ -147,6 +149,18 @@ function scheduleValues({ plannedStartAt, plannedEndAt, actualStartAt, actualEnd
   return [plannedStartAt, plannedEndAt, actualStartAt, actualEndAt];
 }
 
+function normalizeColumnLimits(value) {
+  const limits = Object.fromEntries(TASK_STATUSES.map((status) => [status, DEFAULT_COLUMN_LIMIT]));
+  if (value === undefined || value === null) return limits;
+  const source = object(value, '各列任务数限制');
+  for (const status of TASK_STATUSES) {
+    if (source[status] !== undefined && source[status] !== null) {
+      limits[status] = integer(source[status], 1, MAX_COLUMN_LIMIT, `列「${status}」任务数`);
+    }
+  }
+  return limits;
+}
+
 export function normalizeQuery(value = {}) {
   const query = object(value || {}, '任务查询');
   const view = query.view === 'archive' ? 'archive' : 'board';
@@ -156,6 +170,9 @@ export function normalizeQuery(value = {}) {
   const status = query.status === undefined || query.status === ''
     ? undefined
     : choice(query.status, TASK_STATUSES, '任务状态');
+  const priority = query.priority === undefined || query.priority === ''
+    ? undefined
+    : choice(query.priority, TASK_PRIORITIES, '任务优先级');
   const type = query.type === undefined || query.type === ''
     ? undefined
     : choice(query.type, TASK_TYPES, '任务类型');
@@ -170,7 +187,9 @@ export function normalizeQuery(value = {}) {
   const to = query.to === undefined || query.to === '' ? undefined : calendarDay(query.to);
   const limit = integer(query.limit ?? 48, 1, MAX_PAGE_SIZE, '单页任务数');
   const offset = integer(query.offset ?? 0, 0, Number.MAX_SAFE_INTEGER - MAX_PAGE_SIZE, '任务分页位置');
-  return { view, archived, status, type, project, search, dateField, from, to, limit, offset };
+  const perColumn = Boolean(query.perColumn);
+  const columnLimits = perColumn ? normalizeColumnLimits(query.columnLimits) : undefined;
+  return { view, archived, status, priority, type, project, search, dateField, from, to, limit, offset, perColumn, columnLimits };
 }
 
 function normalizeFields(value, partial = false) {
@@ -364,28 +383,28 @@ export function openTaskStore(directory, now = () => new Date()) {
   }
 
   function query(raw = {}) {
-    const { archived, status, type, project, search, dateField, from, to, limit, offset } = normalizeQuery(raw);
-    const conditions = [];
-    const values = [];
-    if (archived === 'active') conditions.push('t.archived_at IS NULL');
-    else if (archived === 'archived') conditions.push('t.archived_at IS NOT NULL');
+    const { archived, status, priority, type, project, search, dateField, from, to, limit, offset, perColumn, columnLimits } = normalizeQuery(raw);
+    const baseConditions = [];
+    const baseValues = [];
+    if (archived === 'active') baseConditions.push('t.archived_at IS NULL');
+    else if (archived === 'archived') baseConditions.push('t.archived_at IS NOT NULL');
 
-    if (status) {
-      conditions.push('t.status = ?');
-      values.push(status);
+    if (priority) {
+      baseConditions.push('t.priority = ?');
+      baseValues.push(priority);
     }
     if (type) {
-      conditions.push('t.type = ?');
-      values.push(type);
+      baseConditions.push('t.type = ?');
+      baseValues.push(type);
     }
     if (project) {
-      conditions.push('EXISTS (SELECT 1 FROM json_each(t.projects_json) WHERE lower(value) = lower(?))');
-      values.push(project);
+      baseConditions.push('EXISTS (SELECT 1 FROM json_each(t.projects_json) WHERE lower(value) = lower(?))');
+      baseValues.push(project);
     }
     if (search) {
       const escaped = search.replace(/[\\%_]/g, '\\$&');
-      conditions.push("(t.title LIKE ? ESCAPE '\\' OR t.details LIKE ? ESCAPE '\\' OR t.projects_json LIKE ? ESCAPE '\\')");
-      values.push(`%${escaped}%`, `%${escaped}%`, `%${escaped}%`);
+      baseConditions.push("(t.title LIKE ? ESCAPE '\\' OR t.details LIKE ? ESCAPE '\\' OR t.projects_json LIKE ? ESCAPE '\\')");
+      baseValues.push(`%${escaped}%`, `%${escaped}%`, `%${escaped}%`);
     }
     if (from || to) {
       const column = DATE_COLUMNS.get(dateField);
@@ -395,16 +414,94 @@ export function openTaskStore(directory, now = () => new Date()) {
         throw new Error('查询结束日期需晚于或等于开始日期');
       }
       if (from) {
-        conditions.push(`${column} >= ?`);
-        values.push(dateBoundary(from, today));
+        baseConditions.push(`${column} >= ?`);
+        baseValues.push(dateBoundary(from, today));
       }
       if (to) {
-        conditions.push(`${column} < ?`);
-        values.push(dateBoundary(to, today, true));
+        baseConditions.push(`${column} < ?`);
+        baseValues.push(dateBoundary(to, today, true));
       }
     }
+
+    const baseWhere = baseConditions.length ? ` WHERE ${baseConditions.join(' AND ')}` : '';
+    const summaryRows = db.prepare(`
+      SELECT
+        t.status AS status,
+        COUNT(*) AS total,
+        SUM(CASE WHEN t.priority IN ('urgent', 'high') THEN 1 ELSE 0 END) AS highPriority,
+        SUM(CASE WHEN EXISTS (
+          SELECT 1 FROM task_activities a WHERE a.task_id = t.id AND a.kind = 'note'
+        ) THEN 1 ELSE 0 END) AS withNotes
+      FROM tasks t${baseWhere}
+      GROUP BY t.status
+    `).all(...baseValues);
+
+    const byStatus = Object.fromEntries(
+      TASK_STATUSES.map((st) => [st, { total: 0, highPriority: 0, withNotes: 0 }]),
+    );
+    let summaryTotal = 0;
+    for (const row of summaryRows) {
+      if (!byStatus[row.status]) continue;
+      const count = Number(row.total || 0);
+      byStatus[row.status] = {
+        total: count,
+        highPriority: Number(row.highPriority || 0),
+        withNotes: Number(row.withNotes || 0),
+      };
+      summaryTotal += count;
+    }
+    const statusSummary = { total: summaryTotal, byStatus };
+
+    if (perColumn) {
+      const columns = {};
+      const tasks = [];
+      for (const st of TASK_STATUSES) {
+        const colLimit = columnLimits?.[st] ?? DEFAULT_COLUMN_LIMIT;
+        if (status && status !== st) {
+          columns[st] = { tasks: [], total: 0, limit: colLimit, hasMore: false, remaining: 0 };
+          continue;
+        }
+        const colTotal = byStatus[st].total;
+        const colConditions = [...baseConditions, 't.status = ?'];
+        const colWhere = ` WHERE ${colConditions.join(' AND ')}`;
+        const colOrderBy = st === 'done'
+          ? 'COALESCE(t.actual_end_at, t.updated_at, t.created_at) DESC, t.rowid DESC'
+          : 't.created_at DESC, t.rowid DESC';
+        const colTasks = colTotal > 0
+          ? db.prepare(`SELECT ${TASK_SELECT} FROM tasks t${colWhere} ORDER BY ${colOrderBy} LIMIT ?`)
+            .all(...baseValues, st, colLimit)
+            .map(mapTaskRow)
+          : [];
+        const remaining = Math.max(0, colTotal - colTasks.length);
+        columns[st] = {
+          tasks: colTasks,
+          total: colTotal,
+          limit: colLimit,
+          hasMore: remaining > 0,
+          remaining,
+        };
+        tasks.push(...colTasks);
+      }
+      const total = status ? byStatus[status].total : summaryTotal;
+      return {
+        tasks,
+        columns,
+        statusSummary,
+        total,
+        nextOffset: null,
+        counts: counts(),
+        allProjects: allProjects(),
+      };
+    }
+
+    const conditions = [...baseConditions];
+    const values = [...baseValues];
+    if (status) {
+      conditions.push('t.status = ?');
+      values.push(status);
+    }
     const where = conditions.length ? ` WHERE ${conditions.join(' AND ')}` : '';
-    const { total } = db.prepare(`SELECT COUNT(*) AS total FROM tasks t${where}`).get(...values);
+    const total = status ? byStatus[status].total : summaryTotal;
     const orderBy = archived === 'archived'
       ? 'COALESCE(t.actual_end_at, t.archived_at, t.updated_at) DESC, t.rowid DESC'
       : 't.created_at DESC, t.rowid DESC';
@@ -414,6 +511,7 @@ export function openTaskStore(directory, now = () => new Date()) {
     const end = offset + tasks.length;
     return {
       tasks,
+      statusSummary,
       total,
       nextOffset: end < total ? end : null,
       counts: counts(),

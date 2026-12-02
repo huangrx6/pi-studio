@@ -178,10 +178,6 @@
       {
         "from": "extensions",
         "to": "official-extensions"
-      },
-      {
-        "from": "assets/official-plugins",
-        "to": "official-plugins"
       }
     ],
     "mac": {

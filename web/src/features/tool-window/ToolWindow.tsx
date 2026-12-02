@@ -77,7 +77,7 @@ export function ToolWindow() {
     if (!savePreferences(next)) toast('终端字号保存失败', 'error');
     setPreferences(next);
   }, [toast]);
-  return <ToolWindowFrame>{state?.groups.map(group =>
+  return <ToolWindowFrame maximized={Boolean(state?.maximized)}>{state?.groups.map(group =>
     <ToolGroup key={group.mountId} group={group} selected={group.context.key === state.key}
       visible={state.visible} maximized={state.maximized} preferences={preferences} onFontSizeChange={onFontSizeChange} />
   )}</ToolWindowFrame>;

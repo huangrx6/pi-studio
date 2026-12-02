@@ -424,6 +424,7 @@ async function preparePluginInstall(source, options = {}) {
   const packageDirectory = path.join(quarantine, 'package');
   ensureDir(packageDirectory);
   let sourceKind = 'local-directory';
+  let archiveSha256 = '';
   try {
     const local = path.resolve(source.replace(/^~(?=$|[/\\])/, os.homedir()));
     if (!fs.existsSync(local)) throw pluginError('SOURCE_NOT_FOUND', `插件来源不存在：${local}`);
@@ -443,9 +444,10 @@ async function preparePluginInstall(source, options = {}) {
         );
       }
       const archive = fs.readFileSync(local);
-      extractZipArchive(archive, packageDirectory, {
+      const extracted = extractZipArchive(archive, packageDirectory, {
         limits: PLUGIN_PACKAGE_LIMITS,
       });
+      archiveSha256 = extracted.archiveSha256 || crypto.createHash('sha256').update(archive).digest('hex');
     } else {
       throw pluginError('INVALID_SOURCE', '插件来源必须是目录或 zip');
     }
@@ -458,10 +460,13 @@ async function preparePluginInstall(source, options = {}) {
       if (!/^[a-f0-9]{64}$/.test(expectedSha256)) {
         throw pluginError('INVALID_HASH', '期望的 sha256 无效');
       }
-      if (validated.contentHash !== expectedSha256) {
+      const matched = sourceKind === 'archive'
+        ? (archiveSha256 === expectedSha256 || validated.contentHash === expectedSha256)
+        : (validated.contentHash === expectedSha256);
+      if (!matched) {
         throw pluginError(
           'INTEGRITY_MISMATCH',
-          `插件内容校验失败：期望 ${expectedSha256}，实际 ${validated.contentHash}`,
+          `插件内容校验失败：期望 ${expectedSha256}，实际 ${sourceKind === 'archive' ? archiveSha256 : validated.contentHash}`,
         );
       }
     }

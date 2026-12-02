@@ -342,3 +342,92 @@ test('task-board Agent write tools keep temporary chat read-only while notifying
     active.cleanup();
   }
 });
+
+test('task-board perColumn query isolates column limits, reports full statusSummary, and filters priority in SQLite', async t => {
+  const dataDirectory = await mkdtemp(path.join(os.tmpdir(), 'studio-task-board-percol-'));
+  t.after(() => rm(dataDirectory, { recursive: true, force: true }));
+
+  let minute = 0;
+  const active = activate({
+    dataDirectory,
+    now: () => localTime(2031, 10, 1, 9, minute++),
+  });
+  const createTool = active.durableExtension.tools.find(tool => tool.name === 'task_board_create');
+  const listTool = active.durableExtension.tools.find(tool => tool.name === 'task_board_list');
+
+  try {
+    // Seed 10 done, 1 blocked, 1 in_progress, then 51 newer todo tasks (63 active total).
+    await createTool.execute({
+      tasks: [
+        ...Array.from({ length: 10 }, (_, idx) => ({
+          title: `已完成任务 ${idx + 1}`,
+          status: 'done',
+          priority: idx === 0 ? 'urgent' : 'normal',
+        })),
+        { title: '受阻任务', status: 'blocked', priority: 'high' },
+        { title: '进行中任务', status: 'in_progress', priority: 'urgent', note: '推进中' },
+      ],
+    });
+    for (let batch = 0; batch < 3; batch += 1) {
+      const size = batch < 2 ? 20 : 11;
+      await createTool.execute({
+        tasks: Array.from({ length: size }, (_, idx) => ({
+          title: `待办任务 ${batch * 20 + idx + 1}`,
+          status: 'todo',
+          priority: idx % 2 === 0 ? 'urgent' : 'normal',
+        })),
+      });
+    }
+
+    const initial = active.dataSources['board-data'].read({
+      viewParams: { view: 'board', perColumn: true },
+    }).viewData;
+
+    assert.equal(initial.total, 63);
+    assert.equal(initial.nextOffset, null);
+    assert.equal(initial.statusSummary.total, 63);
+    assert.equal(initial.statusSummary.byStatus.todo.total, 51);
+    assert.equal(initial.statusSummary.byStatus.in_progress.total, 1);
+    assert.equal(initial.statusSummary.byStatus.in_progress.withNotes, 1);
+    assert.equal(initial.statusSummary.byStatus.blocked.total, 1);
+    assert.equal(initial.statusSummary.byStatus.done.total, 10);
+
+    // Every non-todo column loads completely without global pagination hiding them.
+    assert.equal(initial.columns.todo.tasks.length, 20);
+    assert.equal(initial.columns.todo.hasMore, true);
+    assert.equal(initial.columns.todo.remaining, 31);
+    assert.equal(initial.columns.in_progress.tasks.length, 1);
+    assert.equal(initial.columns.in_progress.hasMore, false);
+    assert.equal(initial.columns.blocked.tasks.length, 1);
+    assert.equal(initial.columns.blocked.hasMore, false);
+    assert.equal(initial.columns.done.tasks.length, 10);
+    assert.equal(initial.columns.done.hasMore, false);
+
+    // Expanding only the todo column loads more todos while leaving other columns unchanged.
+    const expanded = active.dataSources['board-data'].read({
+      viewParams: {
+        view: 'board',
+        perColumn: true,
+        columnLimits: { todo: 51, in_progress: 20, blocked: 20, done: 20 },
+      },
+    }).viewData;
+    assert.equal(expanded.columns.todo.tasks.length, 51);
+    assert.equal(expanded.columns.todo.hasMore, false);
+    assert.equal(expanded.columns.todo.remaining, 0);
+
+    // Priority filter executes in SQLite across the full dataset, not only the first page.
+    const urgentBoard = active.dataSources['board-data'].read({
+      viewParams: { view: 'board', perColumn: true, priority: 'urgent' },
+    }).viewData;
+    assert.equal(urgentBoard.columns.in_progress.total, 1);
+    assert.equal(urgentBoard.columns.done.total, 1);
+    assert.equal(urgentBoard.columns.blocked.total, 0);
+    assert.equal(urgentBoard.columns.todo.total, 26);
+
+    const urgentTool = JSON.parse((await listTool.execute({ priority: 'urgent', status: 'done' })).output[0].text);
+    assert.equal(urgentTool.total, 1);
+    assert.equal(urgentTool.tasks[0].title, '已完成任务 1');
+  } finally {
+    active.cleanup();
+  }
+});

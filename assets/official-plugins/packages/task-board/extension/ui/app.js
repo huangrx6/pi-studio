@@ -9,6 +9,9 @@ import {
 
 const PROTOCOL = 'pi-studio:ext-view:v1';
 const PAGE_SIZE = 48;
+const COLUMN_INITIAL_LIMIT = 20;
+const COLUMN_LOAD_STEP = 24;
+const MAX_COLUMN_LIMIT = 500;
 const STATUSES = ['todo', 'in_progress', 'blocked', 'done'];
 const LIST_STATUS_ORDER = ['in_progress', 'blocked', 'todo', 'done'];
 const STATUS_LABELS = { todo: '待办', in_progress: '进行中', blocked: '受阻', done: '已完成' };
@@ -57,6 +60,10 @@ const shortDateFmt = new Intl.DateTimeFormat('zh-CN', {
   year: 'numeric', month: 'numeric', day: 'numeric',
 });
 
+function defaultColumnLimits() {
+  return Object.fromEntries(STATUSES.map((status) => [status, COLUMN_INITIAL_LIMIT]));
+}
+
 const state = {
   view: 'board', // 'board' | 'list' | 'archive'
   filtersOpen: false,
@@ -70,6 +77,7 @@ const state = {
   archiveFrom: '',
   archiveTo: '',
   offset: 0,
+  columnLimits: defaultColumnLimits(),
   loading: true,
   invocable: false,
   error: '',
@@ -134,6 +142,7 @@ function buildQueryParams() {
       dateField: 'actualEndAt',
       limit: PAGE_SIZE,
       offset: state.offset,
+      ...(state.priorityFilter ? { priority: state.priorityFilter } : {}),
       ...(state.typeFilter ? { type: state.typeFilter } : {}),
       ...(state.projectFilter ? { project: state.projectFilter } : {}),
       ...(state.archiveSearch.trim() ? { search: state.archiveSearch.trim() } : {}),
@@ -145,8 +154,9 @@ function buildQueryParams() {
     view: 'board',
     archived: 'active',
     dateField: 'createdAt',
-    limit: PAGE_SIZE,
-    offset: state.offset,
+    perColumn: true,
+    columnLimits: { ...state.columnLimits },
+    ...(state.priorityFilter ? { priority: state.priorityFilter } : {}),
     ...(state.typeFilter ? { type: state.typeFilter } : {}),
     ...(state.projectFilter ? { project: state.projectFilter } : {}),
     ...(state.boardSearch.trim() ? { search: state.boardSearch.trim() } : {}),
@@ -156,6 +166,10 @@ function buildQueryParams() {
 
 function syncQuery() {
   post({ type: 'view:query', params: buildQueryParams() });
+}
+
+function resetColumnLimits() {
+  state.columnLimits = defaultColumnLimits();
 }
 
 function allKnownProjects() {
@@ -169,10 +183,37 @@ function allKnownProjects() {
   return [...map.values()].sort((a, b) => a.localeCompare(b, 'zh-CN'));
 }
 
-function visibleBoardTasks() {
-  const list = state.snapshot?.tasks ?? [];
-  if (!state.priorityFilter) return list;
-  return list.filter((t) => t.priority === state.priorityFilter);
+function boardColumnsData() {
+  const snap = state.snapshot;
+  if (snap?.columns) return snap.columns;
+  const list = snap?.tasks ?? [];
+  const filtered = state.priorityFilter ? list.filter((t) => t.priority === state.priorityFilter) : list;
+  const result = {};
+  for (const status of STATUSES) {
+    const tasks = filtered.filter((t) => t.status === status);
+    result[status] = {
+      tasks,
+      total: tasks.length,
+      limit: state.columnLimits[status] ?? COLUMN_INITIAL_LIMIT,
+      hasMore: false,
+      remaining: 0,
+    };
+  }
+  return result;
+}
+
+function allLoadedTasks() {
+  const snap = state.snapshot;
+  if (!snap) return [];
+  if (snap.columns) {
+    const items = [];
+    for (const status of STATUSES) {
+      const col = snap.columns[status];
+      if (col?.tasks?.length) items.push(...col.tasks);
+    }
+    return items;
+  }
+  return snap.tasks ?? [];
 }
 
 function scheduleBadgeInfo(task) {
@@ -452,7 +493,7 @@ async function handleBatchArchiveDone() {
 }
 
 async function moveCard(taskId, targetStatus) {
-  const task = (state.snapshot?.tasks ?? []).find((t) => t.id === taskId);
+  const task = allLoadedTasks().find((t) => t.id === taskId);
   if (!task || task.status === targetStatus || !state.invocable) return;
   state.actionError = '';
   try {
@@ -513,45 +554,67 @@ function renderMenu() {
   document.body.appendChild(menu);
 }
 
-function renderOverviewStrip(tasks) {
-  const total = tasks.length;
-  const byStatus = { todo: [], in_progress: [], blocked: [], done: [] };
-  for (const task of tasks) {
-    if (byStatus[task.status]) byStatus[task.status].push(task);
-  }
-  const doneRate = total ? Math.round((byStatus.done.length / total) * 100) : 0;
+function renderOverviewStrip(columns) {
+  const summary = state.snapshot?.statusSummary;
+  const stats = summary?.byStatus
+    ? {
+      total: Number(summary.total || 0),
+      todo: summary.byStatus.todo || { total: 0, highPriority: 0, withNotes: 0 },
+      in_progress: summary.byStatus.in_progress || { total: 0, highPriority: 0, withNotes: 0 },
+      blocked: summary.byStatus.blocked || { total: 0, highPriority: 0, withNotes: 0 },
+      done: summary.byStatus.done || { total: 0, highPriority: 0, withNotes: 0 },
+    }
+    : (() => {
+      const todoTasks = columns.todo?.tasks ?? [];
+      const inProgTasks = columns.in_progress?.tasks ?? [];
+      const blockedTasks = columns.blocked?.tasks ?? [];
+      const doneTasks = columns.done?.tasks ?? [];
+      const total = todoTasks.length + inProgTasks.length + blockedTasks.length + doneTasks.length;
+      return {
+        total,
+        todo: {
+          total: todoTasks.length,
+          highPriority: todoTasks.filter((t) => t.priority === 'urgent' || t.priority === 'high').length,
+          withNotes: 0,
+        },
+        in_progress: {
+          total: inProgTasks.length,
+          highPriority: 0,
+          withNotes: inProgTasks.filter((t) => t.latestNote).length,
+        },
+        blocked: { total: blockedTasks.length, highPriority: 0, withNotes: 0 },
+        done: { total: doneTasks.length, highPriority: 0, withNotes: 0 },
+      };
+    })();
+
+  const total = stats.total;
+  const doneRate = total ? Math.round((stats.done.total / total) * 100) : 0;
   const tiles = [
     {
       status: 'todo',
       label: '待办队列',
-      count: byStatus.todo.length,
-      pct: total ? Math.round((byStatus.todo.length / total) * 100) : 0,
-      sub: (() => {
-        const hi = byStatus.todo.filter((t) => t.priority === 'urgent' || t.priority === 'high').length;
-        return hi ? `${hi} 项高优待启动` : '按优先级排期';
-      })(),
+      count: stats.todo.total,
+      pct: total ? Math.round((stats.todo.total / total) * 100) : 0,
+      sub: stats.todo.highPriority ? `${stats.todo.highPriority} 项高优待启动` : '按优先级排期',
     },
     {
       status: 'in_progress',
       label: '正在推进',
-      count: byStatus.in_progress.length,
-      pct: total ? Math.round((byStatus.in_progress.length / total) * 100) : 0,
-      sub: (() => {
-        const activeNotes = byStatus.in_progress.filter((t) => t.latestNote).length;
-        return activeNotes ? `${activeNotes} 项有最新进展` : '专注当前迭代';
-      })(),
+      count: stats.in_progress.total,
+      pct: total ? Math.round((stats.in_progress.total / total) * 100) : 0,
+      sub: stats.in_progress.withNotes ? `${stats.in_progress.withNotes} 项有最新进展` : '专注当前迭代',
     },
     {
       status: 'blocked',
       label: '阻塞待解',
-      count: byStatus.blocked.length,
-      pct: total ? Math.round((byStatus.blocked.length / total) * 100) : 0,
-      sub: byStatus.blocked.length ? '建议优先协调打通' : '当前无阻塞项',
+      count: stats.blocked.total,
+      pct: total ? Math.round((stats.blocked.total / total) * 100) : 0,
+      sub: stats.blocked.total ? '建议优先协调打通' : '当前无阻塞项',
     },
     {
       status: 'done',
       label: '已完成',
-      count: byStatus.done.length,
+      count: stats.done.total,
       pct: doneRate,
       sub: total ? `完成率 ${doneRate}%` : '暂无完成记录',
     },
@@ -590,7 +653,8 @@ function renderOverviewStrip(tasks) {
 function renderActiveFilterChips() {
   const chips = [];
   if (state.statusFocus) {
-    chips.push({ key: 'statusFocus', label: `状态：${STATUS_LABELS[state.statusFocus]}` });
+    const prefix = state.view === 'board' ? '聚焦' : '状态';
+    chips.push({ key: 'statusFocus', label: `${prefix}：${STATUS_LABELS[state.statusFocus]}` });
   }
   if (state.priorityFilter) {
     chips.push({ key: 'priorityFilter', label: `优先级：${PRIORITY_LABELS[state.priorityFilter]}` });
@@ -749,6 +813,24 @@ function renderFilterFields() {
   if (focusedId) document.getElementById(focusedId)?.focus({ preventScroll: true });
 }
 
+function renderColumnLoadMore(status, col, variant = 'column') {
+  if (!col?.hasMore || !col.remaining) return '';
+  const canLoadAll = col.total <= MAX_COLUMN_LIMIT && col.remaining <= 100;
+  const wrapClass = variant === 'list' ? 'tb-list-group-more' : 'tb-column-more';
+  return `
+    <div class="${wrapClass}">
+      <button type="button" class="tb-column-more-btn" data-action="load-more-column" data-status="${status}">
+        加载更多（剩余 ${col.remaining} 项）
+      </button>
+      ${canLoadAll ? `
+        <button type="button" class="tb-column-more-all" data-action="load-all-column" data-status="${status}" title="一次性展开本列全部 ${col.total} 项任务">
+          全部
+        </button>
+      ` : ''}
+    </div>
+  `;
+}
+
 function renderBoardBody() {
   const snap = state.snapshot;
   const counts = snap?.counts ?? { doneActive: 0 };
@@ -758,8 +840,9 @@ function renderBoardBody() {
     return `<div class="tb-empty"><p>正在读取任务…</p></div>`;
   }
 
-  const tasks = visibleBoardTasks();
-  if (snap && tasks.length === 0) {
+  const columns = boardColumnsData();
+  const totalCount = snap?.statusSummary?.total ?? STATUSES.reduce((sum, status) => sum + (columns[status]?.total ?? 0), 0);
+  if (snap && totalCount === 0) {
     return `
       ${renderActiveFilterChips()}
       <div class="tb-empty">
@@ -771,15 +854,17 @@ function renderBoardBody() {
   }
 
   const columnsHtml = STATUSES.map((status) => {
-    const cards = tasks.filter((t) => t.status === status);
+    const col = columns[status] || { tasks: [], total: 0, hasMore: false, remaining: 0 };
+    const cards = col.tasks || [];
     const dimmed = Boolean(state.statusFocus && state.statusFocus !== status);
     const focused = state.statusFocus === status;
+    const countTitle = col.hasMore ? `已显示 ${cards.length} / ${col.total} 项` : `共 ${col.total} 项`;
     return `
       <section class="tb-column${dimmed ? ' is-dimmed' : ''}${focused ? ' is-focused' : ''}" data-status="${status}" data-testid="column-${status}">
         <header class="tb-column-header">
           <span class="tb-status-dot" aria-hidden="true"></span>
           <h3>${esc(STATUS_LABELS[status])}</h3>
-          <span class="tb-column-count">${cards.length}</span>
+          <span class="tb-column-count" title="${esc(countTitle)}">${col.total}</span>
           <div class="tb-column-actions">
             ${status === 'done' && counts.doneActive > 0
               ? `<button type="button" class="tb-icon-btn" data-action="archive-done" title="批量归档已完成任务（${counts.doneActive} 项）" aria-label="批量归档已完成任务">${ICON_ARCHIVE}</button>`
@@ -789,6 +874,7 @@ function renderBoardBody() {
         </header>
         <div class="tb-cards" data-drop-status="${status}">
           ${cards.map(renderCardHtml).join('')}
+          ${renderColumnLoadMore(status, col, 'column')}
         </div>
         ${state.invocable ? `
           <button type="button" class="tb-column-add-btn" data-action="add-in-column" data-status="${status}">
@@ -801,12 +887,11 @@ function renderBoardBody() {
   }).join('');
 
   return `
-    ${renderOverviewStrip(tasks)}
+    ${renderOverviewStrip(columns)}
     ${renderActiveFilterChips()}
     <div class="tb-board-scroll">
       <div class="tb-columns">${columnsHtml}</div>
     </div>
-    ${renderPagination(snap)}
   `;
 }
 
@@ -818,14 +903,14 @@ function renderListBody() {
     return `<div class="tb-empty"><p>正在读取任务…</p></div>`;
   }
 
-  const allTasks = visibleBoardTasks();
-  const filteredTasks = state.statusFocus
-    ? allTasks.filter((t) => t.status === state.statusFocus)
-    : allTasks;
+  const columns = boardColumnsData();
+  const totalCount = snap?.statusSummary?.total ?? STATUSES.reduce((sum, status) => sum + (columns[status]?.total ?? 0), 0);
+  const statusesToShow = state.statusFocus ? [state.statusFocus] : LIST_STATUS_ORDER;
+  const visibleTotal = statusesToShow.reduce((sum, status) => sum + (columns[status]?.total ?? 0), 0);
 
-  if (snap && filteredTasks.length === 0) {
+  if (snap && visibleTotal === 0) {
     return `
-      ${allTasks.length ? renderOverviewStrip(allTasks) : ''}
+      ${totalCount ? renderOverviewStrip(columns) : ''}
       ${renderActiveFilterChips()}
       <div class="tb-empty">
         <h3>${hasFilters ? '当前筛选下没有任务' : '还没有任务'}</h3>
@@ -835,16 +920,16 @@ function renderListBody() {
     `;
   }
 
-  const statusesToShow = state.statusFocus ? [state.statusFocus] : LIST_STATUS_ORDER;
   const groupsHtml = statusesToShow.map((status) => {
-    const items = filteredTasks.filter((t) => t.status === status);
-    if (!items.length) return '';
+    const col = columns[status] || { tasks: [], total: 0, hasMore: false, remaining: 0 };
+    const items = col.tasks || [];
+    if (!col.total) return '';
     return `
       <section class="tb-list-group" data-status="${status}">
         <header class="tb-list-group-head">
           <span class="tb-status-dot" aria-hidden="true"></span>
           <h3>${esc(STATUS_LABELS[status])}</h3>
-          <span class="tb-column-count">${items.length}</span>
+          <span class="tb-column-count" title="${col.hasMore ? `已显示 ${items.length} / ${col.total} 项` : `共 ${col.total} 项`}">${col.total}</span>
           <button type="button" class="tb-icon-btn tb-list-group-add" data-action="add-in-column" data-status="${status}" aria-label="新增${esc(STATUS_LABELS[status])}任务" title="新增${esc(STATUS_LABELS[status])}任务" ${!state.invocable ? 'disabled' : ''}>${ICON_PLUS}</button>
         </header>
         <ul class="tb-list-rows">
@@ -871,15 +956,15 @@ function renderListBody() {
             `;
           }).join('')}
         </ul>
+        ${renderColumnLoadMore(status, col, 'list')}
       </section>
     `;
   }).join('');
 
   return `
-    ${renderOverviewStrip(allTasks)}
+    ${renderOverviewStrip(columns)}
     ${renderActiveFilterChips()}
     <div class="tb-list-scroll">${groupsHtml}</div>
-    ${renderPagination(snap)}
   `;
 }
 
@@ -1210,6 +1295,14 @@ function render() {
   badge.textContent = count;
 
   const root = document.getElementById('tb-content');
+  const savedScrolls = {
+    board: root.querySelector('.tb-board-scroll')?.scrollTop ?? 0,
+    list: root.querySelector('.tb-list-scroll')?.scrollTop ?? 0,
+    archive: root.querySelector('.tb-archive-list')?.scrollTop ?? 0,
+    columns: Object.fromEntries(
+      STATUSES.map((status) => [status, root.querySelector(`.tb-cards[data-drop-status="${status}"]`)?.scrollTop ?? 0]),
+    ),
+  };
   const search = document.activeElement;
   const selection = search?.id === 'tb-archive-search' ? [search.selectionStart, search.selectionEnd] : null;
   const bodyHtml = state.view === 'archive'
@@ -1224,6 +1317,17 @@ function render() {
     ${bodyHtml}
   `;
 
+  const boardScroll = root.querySelector('.tb-board-scroll');
+  if (boardScroll && savedScrolls.board) boardScroll.scrollTop = savedScrolls.board;
+  const listScroll = root.querySelector('.tb-list-scroll');
+  if (listScroll && savedScrolls.list) listScroll.scrollTop = savedScrolls.list;
+  const archiveScroll = root.querySelector('.tb-archive-list');
+  if (archiveScroll && savedScrolls.archive) archiveScroll.scrollTop = savedScrolls.archive;
+  for (const status of STATUSES) {
+    const colEl = root.querySelector(`.tb-cards[data-drop-status="${status}"]`);
+    if (colEl && savedScrolls.columns[status]) colEl.scrollTop = savedScrolls.columns[status];
+  }
+
   if (selection) {
     const input = document.getElementById('tb-archive-search');
     input?.focus({ preventScroll: true });
@@ -1237,6 +1341,7 @@ let searchTimer;
 function refreshFilters() {
   if (state.filtersOpen) renderFilterFields();
   state.offset = 0;
+  resetColumnLimits();
   syncQuery();
   render();
 }
@@ -1285,6 +1390,7 @@ function bindToolbar(root) {
   root.querySelector('#tb-board-search')?.addEventListener('input', (e) => {
     state.boardSearch = e.target.value;
     state.offset = 0;
+    resetColumnLimits();
     clearTimeout(searchTimer);
     searchTimer = setTimeout(syncQuery, 160);
   });
@@ -1351,8 +1457,29 @@ function bindEvents(root) {
       const key = btn.getAttribute('data-remove-filter');
       if (key && Object.hasOwn(state, key)) {
         state[key] = '';
-        refreshFilters();
+        if (key === 'statusFocus') render();
+        else refreshFilters();
       }
+    });
+  });
+
+  root.querySelectorAll('[data-action="load-more-column"]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const status = btn.getAttribute('data-status');
+      if (!status || !STATUSES.includes(status)) return;
+      const current = state.columnLimits[status] ?? COLUMN_INITIAL_LIMIT;
+      state.columnLimits[status] = Math.min(MAX_COLUMN_LIMIT, current + COLUMN_LOAD_STEP);
+      syncQuery();
+    });
+  });
+
+  root.querySelectorAll('[data-action="load-all-column"]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const status = btn.getAttribute('data-status');
+      if (!status || !STATUSES.includes(status)) return;
+      const total = boardColumnsData()[status]?.total ?? MAX_COLUMN_LIMIT;
+      state.columnLimits[status] = Math.min(MAX_COLUMN_LIMIT, Math.max(total, COLUMN_INITIAL_LIMIT));
+      syncQuery();
     });
   });
 
@@ -1379,7 +1506,7 @@ function bindEvents(root) {
     }
   });
 
-  const tasksById = new Map((state.snapshot?.tasks ?? []).map((t) => [t.id, t]));
+  const tasksById = new Map(allLoadedTasks().map((t) => [t.id, t]));
   root.querySelectorAll('[data-action="edit"]').forEach((btn) => {
     btn.addEventListener('click', (e) => {
       e.stopPropagation();

@@ -62,10 +62,10 @@
       },
       "versions": [
         {
-          "version": "2.1.7",
+          "version": "2.1.8",
           "packagePath": "packages/task-board",
-          "sha256": "45f3be43cf7d5ef0c2407edb12b2e6fdfce158efe688df7c7ce840b611d6cddb",
-          "publishedAt": "2026-12-01T00:00:00.000Z"
+          "sha256": "444a4f68ec96d450d050351cdb047688cea29ac80f3c3fa2f130939a40f57a07",
+          "publishedAt": "2026-12-02T00:00:00.000Z"
         }
       ]
     },

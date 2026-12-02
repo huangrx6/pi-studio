@@ -176,6 +176,7 @@ test('search filters by category and keyword', async (t) => {
 });
 
 test('remote catalog reads share a request, expire, retain offline results and invalidate removed sources', async t => {
+  process.env.PI_STUDIO_OFFICIAL_PLUGINS = officialRoot;
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'pi-studio-catalog-cache-'));
   process.env.PI_STUDIO_USER_DATA = directory;
   const { closeStudioDatabase } = require('../../electron/main/core/studio-db.cjs');
@@ -183,6 +184,7 @@ test('remote catalog reads share a request, expire, retain offline results and i
   t.after(() => {
     closeStudioDatabase();
     delete process.env.PI_STUDIO_USER_DATA;
+    delete process.env.PI_STUDIO_OFFICIAL_PLUGINS;
     fs.rmSync(directory, { recursive: true, force: true });
   });
   const modulePath = require.resolve('../../electron/main/domains/plugins/plugin-catalog.cjs');
@@ -240,4 +242,134 @@ test('remote catalog reads share a request, expire, retain offline results and i
   assert.equal(requests, 4);
   offline = false;
   assert.deepEqual((await read({ refresh: true })).errors, []);
+});
+
+test('default official source uses remote GitHub registry, installs downloaded ZIP with sha256, resolves remote icons, and prefers higher/user versions', async t => {
+  const crypto = require('node:crypto');
+  const { createZipArchive } = require('../../electron/main/domains/extensions/extension-archive.cjs');
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'pi-studio-remote-official-'));
+  delete process.env.PI_STUDIO_OFFICIAL_PLUGINS;
+  process.env.PI_STUDIO_USER_DATA = directory;
+  const { closeStudioDatabase } = require('../../electron/main/core/studio-db.cjs');
+  closeStudioDatabase();
+  t.after(() => {
+    closeStudioDatabase();
+    delete process.env.PI_STUDIO_USER_DATA;
+    delete process.env.PI_STUDIO_OFFICIAL_PLUGINS;
+    fs.rmSync(directory, { recursive: true, force: true });
+  });
+
+  // Pack the example toolkit-starter plugin into a deterministic ZIP to serve from the mocked official HTTPS source.
+  const starterDir = path.join(repoRoot, 'examples/plugins/toolkit-starter');
+  const entries = [];
+  const walk = (dir) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) walk(full);
+      else if (entry.isFile()) {
+        entries.push({
+          path: path.relative(starterDir, full).split(path.sep).join('/'),
+          content: fs.readFileSync(full),
+        });
+      }
+    }
+  };
+  walk(starterDir);
+  const zipBytes = createZipArchive(entries);
+  const zipSha256 = crypto.createHash('sha256').update(zipBytes).digest('hex');
+
+  const officialRegistry = {
+    schemaVersion: 1,
+    name: 'Pi Studio 官方插件',
+    updatedAt: '2026-12-02T00:00:00.000Z',
+    plugins: [
+      {
+        id: 'example.toolkit-starter',
+        name: 'Toolkit Starter',
+        publisher: 'Pi Studio',
+        summary: 'Remote official package',
+        icon: 'icons/example.toolkit-starter.png',
+        versions: [
+          {
+            version: '0.1.0',
+            download: 'dist/example.toolkit-starter-0.1.0.zip',
+            sha256: zipSha256,
+            size: zipBytes.length,
+          },
+        ],
+      },
+    ],
+  };
+
+  const modulePath = require.resolve('../../electron/main/domains/plugins/plugin-catalog.cjs');
+  delete require.cache[modulePath];
+  const market = require(modulePath);
+  const {
+    preparePluginInstall,
+    installPreparedPlugin,
+    uninstallPlugin,
+  } = require('../../electron/main/domains/plugins/plugin-distribution.cjs');
+
+  assert.equal(market.DEFAULT_OFFICIAL_REGISTRY_URL, 'https://huangrx6.github.io/pi-studio-plugins/registry.json');
+  assert.equal(market.listPluginSources()[0].location, market.DEFAULT_OFFICIAL_REGISTRY_URL);
+
+  t.mock.method(globalThis, 'fetch', async (url) => {
+    const href = String(url);
+    if (href === market.DEFAULT_OFFICIAL_REGISTRY_URL) {
+      return new Response(JSON.stringify(officialRegistry), { status: 200 });
+    }
+    if (href === 'https://huangrx6.github.io/pi-studio-plugins/dist/example.toolkit-starter-0.1.0.zip') {
+      return new Response(zipBytes, { status: 200 });
+    }
+    if (href === 'https://custom.example.org/registry.json') {
+      return new Response(JSON.stringify({
+        schemaVersion: 1,
+        plugins: [
+          {
+            id: 'example.toolkit-starter',
+            name: 'Toolkit Starter Custom',
+            publisher: 'Custom',
+            versions: [{ version: '0.2.0', download: './starter-0.2.0.zip' }],
+          },
+        ],
+      }), { status: 200 });
+    }
+    return new Response('Not Found', { status: 404 });
+  });
+
+  // localOnly skips the remote official source.
+  const localOnly = await market.pluginMarketSnapshot({ localOnly: true });
+  assert.equal(localOnly.plugins.length, 0);
+
+  // Remote official source resolves relative icon URL and installs downloaded ZIP with sha256 check.
+  const snap = await market.pluginMarketSnapshot({ refresh: true });
+  assert.equal(snap.errors.length, 0);
+  const starter = snap.plugins.find(item => item.id === 'example.toolkit-starter');
+  assert.ok(starter);
+  assert.equal(starter.iconDataUrl, 'https://huangrx6.github.io/pi-studio-plugins/icons/example.toolkit-starter.png');
+
+  const resolved = await market.resolveMarketInstallSource('example.toolkit-starter');
+  assert.equal(resolved.kind, 'downloaded-archive');
+  assert.equal(resolved.expectedSha256, zipSha256);
+  try {
+    const preview = await preparePluginInstall(resolved.source, { expectedSha256: resolved.expectedSha256 });
+    assert.equal(preview.canInstall, true);
+    assert.equal(preview.version, '0.1.0');
+    const installed = installPreparedPlugin(preview.token, { confirmExecution: () => true });
+    assert.equal(installed.plugin.id, 'example.toolkit-starter');
+    uninstallPlugin('example.toolkit-starter');
+  } finally {
+    if (resolved.cleanup) fs.rmSync(resolved.cleanup, { recursive: true, force: true });
+  }
+
+  // A user-configured source with a newer version overrides builtin official instead of being shadowed.
+  market.addPluginSource({
+    name: 'Custom Mirror',
+    type: 'registry',
+    location: 'https://custom.example.org/registry.json',
+  });
+  const merged = await market.pluginMarketSnapshot({ refresh: true });
+  const winner = merged.plugins.find(item => item.id === 'example.toolkit-starter');
+  assert.equal(winner.latestVersion, '0.2.0');
+  assert.equal(winner.name, 'Toolkit Starter Custom');
 });
