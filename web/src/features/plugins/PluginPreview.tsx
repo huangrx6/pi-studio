@@ -1,16 +1,4 @@
 import { useEffect, useState } from 'react';
-import taskBoardCoverDark from '../../../../assets/plugin-previews/task-board-cover-dark.webp';
-import taskBoardCoverLight from '../../../../assets/plugin-previews/task-board-cover-light.webp';
-import taskBoardPreviewDark from '../../../../assets/plugin-previews/task-board-preview-dark.webp';
-import taskBoardPreviewLight from '../../../../assets/plugin-previews/task-board-preview-light.webp';
-import notesLibraryCoverDark from '../../../../assets/plugin-previews/notes-library-cover-dark.webp';
-import notesLibraryCoverLight from '../../../../assets/plugin-previews/notes-library-cover-light.webp';
-import notesLibraryPreviewDark from '../../../../assets/plugin-previews/notes-library-preview-dark.webp';
-import notesLibraryPreviewLight from '../../../../assets/plugin-previews/notes-library-preview-light.webp';
-import excalidrawCoverDark from '../../../../assets/plugin-previews/excalidraw-cover-dark.webp';
-import excalidrawCoverLight from '../../../../assets/plugin-previews/excalidraw-cover-light.webp';
-import excalidrawPreviewDark from '../../../../assets/plugin-previews/excalidraw-preview-dark.webp';
-import excalidrawPreviewLight from '../../../../assets/plugin-previews/excalidraw-preview-light.webp';
 import { PackageIcon } from '../../shared/ui/PackageIcon';
 import type { PluginCatalogEntry } from './plugin-catalog';
 
@@ -19,29 +7,18 @@ interface ThemedMedia {
   light: string;
 }
 
-const covers: Record<string, { art: ThemedMedia; image: ThemedMedia; alt: string; example: string }> = {
-  'studio.task-board': {
-    art: { dark: taskBoardCoverDark, light: taskBoardCoverLight },
-    image: { dark: taskBoardPreviewDark, light: taskBoardPreviewLight },
-    alt: '任务看板四列视图与右侧任务详情抽屉，展示优先级标记、进度条与项目标签',
-    example: '帮我整理本周完成的任务，列出仍然受阻的事项。',
-  },
-  'studio.notes-library': {
-    art: { dark: notesLibraryCoverDark, light: notesLibraryCoverLight },
-    image: { dark: notesLibraryPreviewDark, light: notesLibraryPreviewLight },
-    alt: '三栏知识库界面：左侧文档目录树、中间正文与代码块阅读区、右侧本页大纲',
-    example: '在知识库中查找关于推理模型的笔记。',
-  },
-  'studio.excalidraw': {
-    art: { dark: excalidrawCoverDark, light: excalidrawCoverLight },
-    image: { dark: excalidrawPreviewDark, light: excalidrawPreviewLight },
-    alt: '无限白板画布上的流程图节点、分支连线与悬浮绘图工具栏',
-    example: '把库存校验流程画出来，标出库存充足和不足的两条路径。',
-  },
-};
+export interface PluginCoverMedia {
+  art?: ThemedMedia;
+  image?: ThemedMedia;
+  alt: string;
+  example: string;
+}
 
-export function catalogCover(item: PluginCatalogEntry['item']) {
-  return 'sourceType' in item && item.sourceType === 'official' ? covers[item.id] : undefined;
+export function catalogCover(item: PluginCatalogEntry['item']): PluginCoverMedia | undefined {
+  if (!('media' in item) || !item.media) return undefined;
+  const { art, image, alt = '', example = '' } = item.media;
+  if (!art && !image && !example) return undefined;
+  return { art, image, alt, example };
 }
 
 export function extractPluginCapabilityLabels(item: PluginCatalogEntry['item']): string[] {
@@ -100,12 +77,22 @@ function useDarkTheme(): boolean {
 export function PluginPreview({ item, screenshot = false }: { screenshot?: boolean; item: PluginCatalogEntry['item'] }) {
   const dark = useDarkTheme();
   const cover = catalogCover(item);
-  if (cover) {
-    const media = screenshot ? cover.image : cover.art;
-    const alt = screenshot ? cover.alt : '';
+  const media = screenshot ? (cover?.image ?? cover?.art) : (cover?.art ?? cover?.image);
+  const src = media ? (dark ? media.dark : media.light) : '';
+  const [failedSrc, setFailedSrc] = useState('');
+  useEffect(() => { setFailedSrc(''); }, [src]);
+
+  if (src && failedSrc !== src) {
+    const alt = screenshot ? (cover?.alt || '') : '';
     return (
       <div className={`plugin-preview is-artwork${screenshot ? ' is-screenshot' : ''}`}>
-        <img src={dark ? media.dark : media.light} alt={alt} loading="lazy" decoding="async" />
+        <img
+          src={src}
+          alt={alt}
+          loading="lazy"
+          decoding="async"
+          onError={() => setFailedSrc(src)}
+        />
       </div>
     );
   }

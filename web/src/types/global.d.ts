@@ -331,6 +331,12 @@ export type PluginMarketItem = {
   category: string;
   icon: string;
   iconDataUrl?: string;
+  media?: {
+    art?: { dark: string; light: string };
+    image?: { dark: string; light: string };
+    alt?: string;
+    example?: string;
+  };
   homepage: string;
   repository: string;
   keywords: string[];

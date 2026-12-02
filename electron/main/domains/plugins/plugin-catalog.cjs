@@ -250,7 +250,7 @@ function countProvides(value) {
 
 function normalizeProvides(raw) {
   const source = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
-  return {
+  const base = {
     mcp: countProvides(source.mcp),
     skills: countProvides(source.skills),
     cli: countProvides(source.cli),
@@ -258,6 +258,140 @@ function normalizeProvides(raw) {
     mcpNames: Array.isArray(source.mcp) ? source.mcp.map(String) : [],
     skillNames: Array.isArray(source.skills) ? source.skills.map(String) : [],
     cliNames: Array.isArray(source.cli) ? source.cli.map(String) : [],
+  };
+  if (Array.isArray(source.mcpDetails) && source.mcpDetails.length) {
+    base.mcpDetails = source.mcpDetails
+      .filter((item) => item && typeof item.name === 'string' && item.name.trim())
+      .map((item) => ({ name: item.name.trim(), description: typeof item.description === 'string' ? item.description.trim() : '' }));
+  }
+  if (Array.isArray(source.skillDetails) && source.skillDetails.length) {
+    base.skillDetails = source.skillDetails
+      .filter((item) => item && (typeof item.name === 'string' || typeof item.path === 'string'))
+      .map((item) => ({
+        path: typeof item.path === 'string' ? item.path : '',
+        name: typeof item.name === 'string' ? item.name : '',
+        description: typeof item.description === 'string' ? item.description : '',
+      }));
+  }
+  if (Array.isArray(source.cliDetails) && source.cliDetails.length) {
+    base.cliDetails = source.cliDetails
+      .filter((item) => item && (typeof item.id === 'string' || typeof item.name === 'string'))
+      .map((item) => ({
+        id: String(item.id || item.name),
+        name: String(item.name || item.id),
+        description: typeof item.description === 'string' ? item.description : '',
+        ...(Array.isArray(item.commands) ? { commands: item.commands } : {}),
+      }));
+  }
+  if (source.extensionDetails && typeof source.extensionDetails === 'object' && !Array.isArray(source.extensionDetails)) {
+    const ext = source.extensionDetails;
+    base.extensionDetails = {
+      path: typeof ext.path === 'string' ? ext.path : 'extension',
+      ...(typeof ext.id === 'string' ? { id: ext.id } : {}),
+      ...(typeof ext.name === 'string' ? { name: ext.name } : {}),
+      ...(typeof ext.description === 'string' ? { description: ext.description } : {}),
+      ...(Array.isArray(ext.tools) ? { tools: ext.tools.map(String) } : {}),
+      ...(Array.isArray(ext.toolDetails)
+        ? {
+          toolDetails: ext.toolDetails
+            .filter((t) => t && typeof t.name === 'string')
+            .map((t) => ({ name: t.name, description: typeof t.description === 'string' ? t.description : '' })),
+        }
+        : {}),
+      ...(Array.isArray(ext.panels)
+        ? {
+          panels: ext.panels
+            .filter((p) => p && typeof p.id === 'string')
+            .map((p) => ({
+              id: p.id,
+              title: typeof p.title === 'string' ? p.title : p.id,
+              description: typeof p.description === 'string' ? p.description : '',
+              slot: typeof p.slot === 'string' ? p.slot : '',
+              scope: typeof p.scope === 'string' ? p.scope : '',
+            })),
+        }
+        : {}),
+      ...(Array.isArray(ext.commands)
+        ? {
+          commands: ext.commands
+            .filter((c) => c && typeof c.id === 'string')
+            .map((c) => ({
+              id: c.id,
+              title: typeof c.title === 'string' ? c.title : c.id,
+              description: typeof c.description === 'string' ? c.description : '',
+              placement: typeof c.placement === 'string' ? c.placement : '',
+            })),
+        }
+        : {}),
+    };
+  }
+  return base;
+}
+
+const LOCAL_MEDIA_MIME = new Map([
+  ['.webp', 'image/webp'],
+  ['.png', 'image/png'],
+  ['.jpg', 'image/jpeg'],
+  ['.jpeg', 'image/jpeg'],
+]);
+const MAX_LOCAL_MEDIA_BYTES = 512 * 1024;
+
+function resolveMediaAsset(value, registryLocation, baseDir, label) {
+  if (typeof value !== 'string') return '';
+  const trimmed = value.trim().slice(0, 2_000);
+  if (!trimmed) return '';
+  if (/^data:image\/(?:png|webp|jpeg);base64,/i.test(trimmed)) return trimmed;
+  if (isRemote(registryLocation) || /^https:\/\//i.test(trimmed)) {
+    try {
+      return normalizeSecureHttpUrl(
+        new URL(trimmed, isRemote(registryLocation) ? registryLocation : undefined).toString(),
+        { label },
+      );
+    } catch {
+      return '';
+    }
+  }
+  if (!baseDir || path.isAbsolute(trimmed) || trimmed.split(/[/\\]/).includes('..')) return '';
+  try {
+    const ext = path.extname(trimmed).toLowerCase();
+    const mime = LOCAL_MEDIA_MIME.get(ext);
+    if (!mime) return '';
+    const base = fs.realpathSync(baseDir);
+    const file = fs.realpathSync(path.resolve(base, trimmed));
+    if (!file.startsWith(`${base}${path.sep}`)) return '';
+    const stat = fs.statSync(file);
+    if (!stat.isFile() || stat.size === 0 || stat.size > MAX_LOCAL_MEDIA_BYTES) return '';
+    return `data:${mime};base64,${fs.readFileSync(file).toString('base64')}`;
+  } catch {
+    return '';
+  }
+}
+
+function normalizeThemedMedia(raw, registryLocation, baseDir, label) {
+  if (!raw) return null;
+  if (typeof raw === 'string') {
+    const url = resolveMediaAsset(raw, registryLocation, baseDir, label);
+    return url ? { dark: url, light: url } : null;
+  }
+  if (typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const dark = resolveMediaAsset(raw.dark, registryLocation, baseDir, label);
+  const light = resolveMediaAsset(raw.light, registryLocation, baseDir, label);
+  if (!dark && !light) return null;
+  return { dark: dark || light, light: light || dark };
+}
+
+function normalizePluginMedia(raw, registryLocation, baseDir, pluginId) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  const art = normalizeThemedMedia(raw.cover ?? raw.art, registryLocation, baseDir, `插件 ${pluginId} 封面图`);
+  const image = normalizeThemedMedia(raw.preview ?? raw.image, registryLocation, baseDir, `插件 ${pluginId} 预览图`);
+  const alt = typeof raw.alt === 'string' ? raw.alt.trim().slice(0, 280) : '';
+  const example = typeof raw.example === 'string' ? raw.example.trim().slice(0, 400) : '';
+  if (!art && !image && !example) return undefined;
+  return {
+    ...(art ? { art } : {}),
+    ...(image ? { image } : {}),
+    alt,
+    example,
   };
 }
 
@@ -434,6 +568,7 @@ function parseRegistry(data, registryLocation, source) {
           }
         }
       }
+      const media = normalizePluginMedia(entry.media, registryLocation, baseDir, id);
       plugins.push({
         id,
         name,
@@ -443,6 +578,7 @@ function parseRegistry(data, registryLocation, source) {
         category: String(entry.category || '').trim().slice(0, 64) || 'general',
         icon,
         iconDataUrl,
+        ...(media ? { media } : {}),
         homepage: String(entry.homepage || '').trim().slice(0, 2_000),
         repository: String(entry.repository || '').trim().slice(0, 2_000),
         keywords: Array.isArray(entry.keywords)

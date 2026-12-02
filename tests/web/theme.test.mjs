@@ -197,14 +197,11 @@ test('all referenced design tokens resolve', () => {
   assert.deepEqual([...used].filter((key) => !declared.has(key)), []);
 });
 
-// 同一套字号和字重也适用于独立窗口和官方插件自有的界面。
+// 同一套字号和字重也适用于独立窗口和内置扩展界面。
 test('all page typography consumes shared size and weight tokens', () => {
   const styles = sourceFiles.filter(item => item.endsWith('.css')).concat(
     'web/menubar/styles/popover.css',
     'electron/main/domains/keep-awake/ui/styles.css',
-    'scripts/build/notes-plugin-ui/styles.css',
-    'scripts/build/excalidraw-plugin-ui/styles.css',
-    'assets/official-plugins/packages/task-board/extension/ui/styles.css',
   );
   for (const file of styles) {
     postcss.parse(fs.readFileSync(file, 'utf8')).walkDecls((decl) => {

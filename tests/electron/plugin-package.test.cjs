@@ -26,18 +26,48 @@ test('plugin preview reports the installed Studio version before parsing newer p
     else process.env.PI_STUDIO_USER_DATA = previousUserData;
   });
   const pluginDirectory = path.join(directory, 'plugin');
-  fs.cpSync(path.resolve(__dirname, '../../assets/official-plugins/packages/excalidraw'), pluginDirectory, {
-    recursive: true,
-  });
-  const manifestPath = path.join(pluginDirectory, 'extension', 'pi-studio.extension.json');
-  const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
-  manifest.engines.piStudio = '>=100.0.0';
-  manifest.contributes.panels[0].futurePanelField = true;
-  fs.writeFileSync(manifestPath, JSON.stringify(manifest));
+  fs.mkdirSync(path.join(pluginDirectory, 'extension', 'ui'), { recursive: true });
+  fs.writeFileSync(path.join(pluginDirectory, 'extension', 'ui', 'index.html'), '<!doctype html><html></html>\n');
+  fs.writeFileSync(path.join(pluginDirectory, 'extension', 'extension.mjs'), 'export function activate() { return {}; }\n');
+  fs.writeFileSync(path.join(pluginDirectory, 'pi-studio.plugin.json'), JSON.stringify({
+    format: 1,
+    kind: 'plugin',
+    id: 'studio.future-canvas',
+    name: 'Future Canvas',
+    version: '2.0.0',
+    publisher: 'Pi Studio',
+    description: 'Requires a future Pi Studio version.',
+    provides: { extension: { path: 'extension' } },
+  }));
+  fs.writeFileSync(path.join(pluginDirectory, 'extension', 'pi-studio.extension.json'), JSON.stringify({
+    format: 1,
+    id: 'studio.future-canvas',
+    name: 'Future Canvas',
+    version: '2.0.0',
+    author: 'Pi Studio',
+    publisher: 'Pi Studio',
+    license: 'MIT',
+    engines: { piStudio: '>=100.0.0' },
+    description: 'Future extension.',
+    permissions: ['ui.panels'],
+    runtime: { durableEntry: 'extension.mjs' },
+    contributes: {
+      panels: [
+        {
+          id: 'main',
+          title: 'Future Canvas',
+          slot: 'tool.view',
+          futurePanelField: true,
+          view: { entry: 'ui/index.html', sourceId: 'scene', scope: 'session' },
+        },
+      ],
+      dataSources: [{ id: 'scene', title: 'Scene' }],
+    },
+  }));
 
   await assert.rejects(preparePluginInstall(pluginDirectory), {
     code: 'INCOMPATIBLE_EXTENSION',
-    message: `Excalidraw 需要 Pi Studio >=100.0.0，当前版本为 ${require('../../package.json').version}。`,
+    message: `Future Canvas 需要 Pi Studio >=100.0.0，当前版本为 ${require('../../package.json').version}。`,
   });
   assert.equal(fs.existsSync(path.join(process.env.PI_STUDIO_USER_DATA, 'cache', 'quarantine', 'plugins')), false);
 });
@@ -138,20 +168,50 @@ test('soft-disable hides plugin skills from discovery but keeps package files', 
   assert.ok(restored.includes('toolkit-demo'), `re-enabled plugin skill missing: ${JSON.stringify(restored)}`);
 });
 
-test('plugin distribution extracts skill descriptions and extension tool/panel/command details', () => {
+test('plugin distribution extracts skill descriptions and extension tool/panel/command details', (t) => {
   const { readSkillMeta, readExtensionSummaryFromDisk } = require('../../electron/main/domains/plugins/plugin-distribution.cjs');
-  const taskBoardRoot = path.join(__dirname, '../../assets/official-plugins/packages/task-board');
-  const skill = readSkillMeta(path.join(taskBoardRoot, 'skills/task-board-reporting'));
-  assert.equal(skill.name, 'task-board-reporting');
+  const fixtureRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'pi-studio-plugin-meta-'));
+  t.after(() => fs.rmSync(fixtureRoot, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(fixtureRoot, 'skills', 'demo-reporting'), { recursive: true });
+  fs.mkdirSync(path.join(fixtureRoot, 'extension'), { recursive: true });
+  fs.writeFileSync(path.join(fixtureRoot, 'skills', 'demo-reporting', 'SKILL.md'), [
+    '---',
+    'name: demo-reporting',
+    'description: Generate structured progress reports.',
+    '---',
+    '# Demo Reporting',
+  ].join('\n'));
+  fs.writeFileSync(path.join(fixtureRoot, 'extension', 'pi-studio.extension.json'), JSON.stringify({
+    format: 1,
+    id: 'studio.demo-board',
+    name: '示例看板',
+    version: '1.0.0',
+    permissions: ['agent.tools', 'ui.panels', 'ui.data', 'ui.commands'],
+    contributes: {
+      tools: [
+        { name: 'demo_list', description: '列出任务。' },
+        { name: 'demo_create', description: '创建任务。' },
+      ],
+      panels: [
+        { id: 'board', title: '示例看板', slot: 'tool.view', view: { entry: 'ui/index.html', sourceId: 'board', scope: 'global' } },
+      ],
+      commands: [
+        { id: 'demoboard', title: '打开示例看板', placement: 'composer', action: { kind: 'openPanel', panelId: 'board' } },
+      ],
+    },
+  }));
+
+  const skill = readSkillMeta(path.join(fixtureRoot, 'skills', 'demo-reporting'));
+  assert.equal(skill.name, 'demo-reporting');
   assert.ok(skill.description.length > 0, 'skill description should be extracted');
 
-  const ext = readExtensionSummaryFromDisk(taskBoardRoot, 'extension');
+  const ext = readExtensionSummaryFromDisk(fixtureRoot, 'extension');
   assert.ok(ext, 'extension summary should load');
   assert.equal(ext.panels.length, 1);
-  assert.equal(ext.panels[0].title, '任务看板');
+  assert.equal(ext.panels[0].title, '示例看板');
   assert.equal(ext.panels[0].scope, 'global');
   assert.equal(ext.commands.length, 1);
-  assert.equal(ext.commands[0].id, 'taskboard');
-  assert.equal(ext.toolDetails.length, 7);
+  assert.equal(ext.commands[0].id, 'demoboard');
+  assert.equal(ext.toolDetails.length, 2);
   assert.ok(ext.toolDetails.every(tool => tool.name && tool.description.length > 0), 'every tool should include its description');
 });

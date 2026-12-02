@@ -35,6 +35,6 @@ Pi Studio 的执行、存储与模型接口依赖 Pi Durable 生态。升级时�
 
 electron-builder 会把 `dependencies` 里的每个包复制进 `app.asar`，因此只有主进程在运行时 `require` 或动态 `import` 的包才放在 `dependencies`：Pi Durable 家族、`electron-updater`、`node-pty`、`@vscode/ripgrep`、`typescript` 与 `yaml`。
 
-渲染层由 Vite 打包进 `dist/renderer`，插件界面由 `scripts/build/` 单独打包进 `assets/official-plugins`，两者的库都只属于构建期，放在 `devDependencies`。误放进 `dependencies` 的渲染层或插件构建库会完整进入安装包：`@excalidraw/excalidraw` 曾因此连同 `mermaid`、`cytoscape`、`sass` 等依赖一起分发，仅这部分就有约 172 MiB；连同渲染层库一起，安装包曾达 397 MiB。
+渲染层由 Vite 打包进 `dist/renderer`，只属于构建期，放在 `devDependencies`；官方插件源码与界面构建已独立迁入 `huangrx6/pi-studio-plugins` 仓库并经由远程 Registry 分发。误放进 `dependencies` 的渲染层库会完整进入安装包，导致安装包体积急剧膨胀。
 
 新增或升级依赖后运行 `pnpm run release:notices` 重新生成 [THIRD_PARTY_NOTICES.md](../../THIRD_PARTY_NOTICES.md)，该文件按 `pnpm list --prod` 的依赖图列出随包分发的组件与许可证全文，并随应用一起安装。

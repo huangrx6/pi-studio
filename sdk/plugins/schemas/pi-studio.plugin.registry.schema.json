@@ -36,7 +36,7 @@
     },
     "providesSummary": {
       "type": "object",
-      "additionalProperties": false,
+      "additionalProperties": true,
       "properties": {
         "mcp": {
           "oneOf": [
@@ -57,6 +57,29 @@
           ]
         },
         "extension": { "type": "boolean" }
+      }
+    },
+    "themedImage": {
+      "oneOf": [
+        { "type": "string", "minLength": 1, "maxLength": 2000 },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "dark": { "type": "string", "minLength": 1, "maxLength": 2000 },
+            "light": { "type": "string", "minLength": 1, "maxLength": 2000 }
+          }
+        }
+      ]
+    },
+    "pluginMedia": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "cover": { "$ref": "#/$defs/themedImage" },
+        "preview": { "$ref": "#/$defs/themedImage" },
+        "alt": { "type": "string", "maxLength": 280 },
+        "example": { "type": "string", "maxLength": 400 }
       }
     },
     "version": {
@@ -100,6 +123,7 @@
           "maxItems": 32,
           "items": { "type": "string", "maxLength": 40 }
         },
+        "media": { "$ref": "#/$defs/pluginMedia" },
         "provides": { "$ref": "#/$defs/providesSummary" },
         "versions": {
           "type": "array",

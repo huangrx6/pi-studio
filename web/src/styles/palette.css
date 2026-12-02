@@ -23,7 +23,7 @@
  */
 
 /* The board, its menus and the theme previews can each have their own mode. */
-:where(.canvas-appearance-light, .canvas-appearance-dark, .excalidraw-modal-container, .theme-sample-stage),
+:where(.canvas-appearance-light, .canvas-appearance-dark, .theme-sample-stage),
 :root {
   color-scheme: light;
   /* 每套主题只维护一个主色，背景与描边统一从它派生。
@@ -250,7 +250,7 @@
 系列保持中性灰阶，不加入色相。
  */
 
-:where(.canvas-appearance-dark, .excalidraw-modal-container.theme--dark, .theme-sample-stage[data-scheme='dark']),
+:where(.canvas-appearance-dark, .theme-sample-stage[data-scheme='dark']),
 :root[data-theme="dark"] {
   color-scheme: dark;
 
@@ -411,7 +411,7 @@ success/warning/error 等语义状态保持不变，避免配色切换改变状�
  */
 
 /* Shared roles derive from the active palette in both modes. */
-:where(.canvas-appearance-light, .canvas-appearance-dark, .excalidraw-modal-container, .theme-sample-stage),
+:where(.canvas-appearance-light, .canvas-appearance-dark, .theme-sample-stage),
 :root {
   --transparent: transparent;
   --dialog-surface: var(--surface-floating);

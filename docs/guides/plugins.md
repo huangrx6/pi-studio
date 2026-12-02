@@ -19,7 +19,7 @@
 
 工具面板可绘制架构图、依赖图、流程图、状态图、拓扑图和思维导图。聊天绘图由 Studio 的本地工具调用包内的 Python 排版脚本，无需全局技能或 Excalidraw MCP。
 
-完整安装包位于[官方插件源](../../assets/official-plugins/README.md)。本地安装、兼容要求和打包步骤见 [Excalidraw 插件 README](../../assets/official-plugins/packages/excalidraw/README.md)。
+官方插件统一维护与分发于独立仓库 [huangrx6/pi-studio-plugins](https://github.com/huangrx6/pi-studio-plugins)（线上 Registry：`https://huangrx6.github.io/pi-studio-plugins/registry.json`）。Excalidraw 本地安装、兼容要求和打包步骤见 [Excalidraw 插件 README](https://github.com/huangrx6/pi-studio-plugins/blob/main/packages/excalidraw/README.md)。
 
 ## 全局任务看板
 
@@ -28,13 +28,13 @@
 - **任务分类与多项目关联**：支持需求、Bug、优化、常规任务四种类型（新建仅填标题即可保存，默认常规任务）；支持单/多项目关联，便于跟踪跨项目对接任务。
 - **自动时间与进展记录**：拖入「进行中」自动记录实际开始时间，拖入「已完成」自动记录实际完成时间；详情弹窗内保留状态流转与随手记进展的时间线。
 - **归档与恢复**：已完成卡片先留在看板方便核对，支持单张归档或列标题「批量归档已完成」；「归档」页支持按标题、类型、关联项目和完成日期检索，并支持「恢复到看板」或「重新打开」。
-- **临时会话 AI 梳理日报/周报**：各会话和工作区共享同一份 `~/.pi-studio/data/plugin-data/studio.task-board/studio.task-board/tasks.sqlite`。插件提供只读工具 `task_board_list`、`task_board_get`、`task_board_summary` 以及 `task-board-reporting` 技能，在临时会话或任意会话中均可按指定周期与项目梳理日报或周报，不污染其他会话上下文。[任务看板使用说明](../../assets/official-plugins/packages/task-board/README.md)
+- **临时会话 AI 梳理日报/周报**：各会话和工作区共享同一份 `~/.pi-studio/data/plugin-data/studio.task-board/studio.task-board/tasks.sqlite`。插件提供只读工具 `task_board_list`、`task_board_get`、`task_board_summary` 以及 `task-board-reporting` 技能，在临时会话或任意会话中均可按指定周期与项目梳理日报或周报，不污染其他会话上下文。[任务看板使用说明](https://github.com/huangrx6/pi-studio-plugins/blob/main/packages/task-board/README.md)
 
 ## 全局知识库
 
 在「设置 → 插件 → 官方精选」安装「知识库」。从插件目录或通过 `/notes` 打开。首次选择已有的 notes 目录即可阅读、编辑和搜索。左侧是目录与搜索。主题应用于整个知识库，右侧大纲可以拖动调整宽度。已有目录可以同时作为普通工作区访问。
 
-文件和附件保存在所选目录。插件配置与待保存的草稿单独写在 `studio.notes-library` 的插件数据目录。补齐 PARA 目录和规范需要在面板内主动执行，沿用已有分类名。临时聊天可读取笔记，常规会话也可按工具权限写入。[使用说明](../../assets/official-plugins/packages/notes-library/README.md)
+文件和附件保存在所选目录。插件配置与待保存的草稿单独写在 `studio.notes-library` 的插件数据目录。补齐 PARA 目录和规范需要在面板内主动执行，沿用已有分类名。临时聊天可读取笔记，常规会话也可按工具权限写入。[使用说明](https://github.com/huangrx6/pi-studio-plugins/blob/main/packages/notes-library/README.md)
 
 ## 插件与基础资源
 
