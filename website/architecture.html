@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>架构、安全与参与开发 — Pi Studio 文档</title>
+  <meta name="description" content="Pi Studio 运行时架构、Pi Durable 唯一事实来源、~/.pi-studio 数据边界、5 级设置作用域优先级、安全信任模型与本地开发指南。">
+  <link rel="icon" type="image/svg+xml" href="assets/pi-mark.svg">
+  <link rel="stylesheet" href="styles/docs.css">
+</head>
+<body>
+  <div class="reading-progress" id="readingProgress" aria-hidden="true"></div>
+
+  <header class="site-nav">
+    <div class="nav-inner">
+      <a class="brand" href="index.html" aria-label="返回 Pi Studio 产品首页">
+        <img class="brand-mark" src="assets/pi-mark.svg" width="24" height="24" alt="">
+        <span>Pi Studio</span>
+      </a>
+      <nav class="nav-links" aria-label="站点导航">
+        <a href="index.html">产品</a>
+        <a href="guide.html">文档</a>
+        <a href="plugin-dev.html">插件与扩展开发</a>
+        <a href="architecture.html" aria-current="page">架构与实现</a>
+        <a href="https://github.com/huangrx6/pi-studio/releases">Releases ↗</a>
+        <a href="https://github.com/huangrx6/pi-studio">GitHub ↗</a>
+      </nav>
+      <button class="theme-toggle" id="themeToggle" type="button" aria-label="切换亮暗主题">◐</button>
+      <button class="menu-toggle" id="menuToggle" type="button" aria-label="打开文档目录" aria-expanded="false">☰</button>
+    </div>
+  </header>
+
+  <button class="sidebar-scrim" id="sidebarScrim" type="button" aria-label="关闭文档目录"></button>
+
+  <div class="docs-shell">
+    <aside class="docs-sidebar" aria-label="文档目录">
+      <span class="sidebar-label">Directory <span id="docsChapterCount">7 pages</span></span>
+      <label class="docs-search">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+          <circle cx="11" cy="11" r="7"></circle>
+          <path d="m20 20-3.6-3.6"></path>
+        </svg>
+        <input id="docsSearch" type="search" placeholder="全站搜索章节、字段或关键词" autocomplete="off" aria-label="搜索文档章节">
+        <span class="search-hint">/</span>
+      </label>
+      <nav id="docsNav"></nav>
+      <p class="search-empty" id="searchEmpty">没有匹配的章节。试试“Durable”“SQLite”或“安全”。</p>
+    </aside>
+
+    <main class="docs-main">
+      <article class="doc-article">
+        <header class="article-hero">
+          <div class="page-breadcrumb"><a href="guide.html">Pi Studio Docs</a><span>/</span><span>07 · 架构与贡献</span></div>
+          <h1>运行时架构、安全边界与参与开发</h1>
+          <p class="article-lead">
+            面向想深入理解 Pi Studio 内部设计、数据存储边界、安全承诺，或准备克隆仓库参与贡献的开发者。
+          </p>
+          <div class="page-toc" aria-label="本页目录">
+            <a href="#runtime-architecture">Pi Durable 运行时与进程边界</a>
+            <a href="#storage-scopes">数据目录与 5 级作用域</a>
+            <a href="#security-hotreload">热加载与安全边界</a>
+            <a href="#contributing">仓库结构、本地开发与 FAQ</a>
+          </div>
+        </header>
+
+        <section class="doc-section" id="runtime-architecture">
+          <header class="section-heading">
+            <span class="section-kicker">01 / Runtime Architecture</span>
+            <h2 id="runtime-architecture-title">Pi Durable 运行时与进程边界</h2>
+            <p>所有执行状态以 Pi Durable 为唯一事实来源，渲染进程始终只消费安全的 JSON 投影。</p>
+          </header>
+          <div class="doc-copy">
+            <div class="table-wrap">
+              <table class="doc-table">
+                <thead><tr><th>层次</th><th>目录归属</th><th>核心职责</th></tr></thead>
+                <tbody>
+                  <tr><td><strong>Pi Durable 运行时</strong></td><td><code>electron/main/runtime/</code></td><td>会话、任务、流式事件、工具调度、子智能体与显式内置能力静态注册表（不扫描目录，顺序确定）。</td></tr>
+                  <tr><td><strong>主进程垂直领域包</strong></td><td><code>electron/main/domains/&lt;domain&gt;/</code></td><td>按业务领域垂直内聚（<code>models</code>、<code>plans</code>、<code>plugins</code>、<code>remote-hosts</code>、<code>remote-control</code>、<code>logs</code> 等），每个领域将能力、服务与 <code>ipc.cjs</code> 收口在同一目录。</td></tr>
+                  <tr><td><strong>隔离预加载桥接</strong></td><td><code>electron/preload/</code></td><td>仅暴露经清洗的 JSON 契约 <code>window.piApi</code>；Durable 句柄、凭据明文、存储路径与扩展原代码绝不跨入渲染进程。</td></tr>
+                  <tr><td><strong>React 渲染层</strong></td><td><code>web/src/shell/</code> + <code>web/src/features/</code></td><td>纯展示与交互状态，与主进程领域目录一一同名对齐；扩展独立界面通过 <code>pi-ext://</code> + <code>iframe sandbox</code> 隔离加载。</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <section class="doc-section" id="storage-scopes">
+          <header class="section-heading">
+            <span class="section-kicker">02 / Data &amp; Scope Precedence</span>
+            <h2 id="storage-scopes-title">数据目录与 5 级作用域优先级</h2>
+            <p>完全独立于旧版 <code>~/.pi</code>，开发态与正式版默认自动隔离，互不污染。</p>
+          </header>
+          <div class="doc-copy">
+            <ul>
+              <li><strong>正式版数据根目录</strong>：<code>~/.pi-studio/</code>（保存 Studio SQLite 投影、设置、加密凭据、插件数据、运行日志与产物；与 Electron <code>userData</code> 分离）。</li>
+              <li><strong>开发模式隔离目录</strong>：<code>PI_STUDIO_DEV=1</code> 或未打包启动时自动隔离至 <code>~/.pi-studio-dev/</code>；测试和交互检查可通过环境变量 <code>PI_STUDIO_USER_DATA</code> 指定临时隔离目录。</li>
+              <li><strong>项目级显式目录</strong>：代码仓库内的 <code>.pi-studio/</code>（存放项目技能、项目扩展等），并自动读取根目录 <code>AGENTS.md</code>。</li>
+              <li><strong>5 级设置优先级</strong>（由窄到宽依次覆盖，绝不从较窄作用域反向推导较宽作用域）：<code>会话 &gt; 项目 &gt; 工作区 &gt; 用户 &gt; 全局默认</code>。</li>
+            </ul>
+          </div>
+        </section>
+
+        <section class="doc-section" id="security-hotreload">
+          <header class="section-heading">
+            <span class="section-kicker">03 / Security &amp; Hot Reload</span>
+            <h2 id="security-hotreload-title">热加载与安全边界（如实说明）</h2>
+            <p>清晰区分「受信任主进程代码」与「受控 UI 沙箱」，绝不夸大隔离能力。</p>
+          </header>
+          <div class="doc-copy">
+            <ul>
+              <li><strong>可执行扩展的安全真相</strong>：带 <code>runtime.durableEntry</code> 的扩展是以<strong>明确受信任的 Node.js 代码</strong>在 Electron 主进程中执行的。<code>integrity.json</code> 完整性摘要与静态命令检查用于防篡改与提示风险，<strong>不属于操作系统级沙箱</strong>，安装第三方可执行扩展前请确认来源可信。</li>
+              <li><strong>UI 层的受控隔离</strong>：扩展无法向主界面注入任意 DOM 或特权脚本——声明式 UI 经递归白名单校验；自定义 HTML 视图固定运行在 <code>pi-ext://</code> + 严格 CSP + <code>iframe sandbox="allow-scripts allow-downloads"</code> 中，仅通过结构化 JSON <code>postMessage</code> 与宿主通信。</li>
+              <li><strong>凭据保护</strong>：所有 API Key、SSH 凭据与密钥保险箱密文均交由系统 <code>safeStorage</code> 加密，日志引擎与诊断导出均内置二次脱敏守卫。</li>
+              <li><strong>安全边界热加载</strong>：工具、技能、MCP、Harness、子智能体与扩展资源的变更，统一在<strong>下一个安全请求边界</strong>自动生效，不破坏当前进行中的模型流。</li>
+            </ul>
+          </div>
+        </section>
+
+        <section class="doc-section" id="contributing">
+          <header class="section-heading">
+            <span class="section-kicker">04 / Contributing &amp; Troubleshooting</span>
+            <h2 id="contributing-title">仓库结构、本地开发与常见问题</h2>
+            <p>Node.js 22+ 与 pnpm 即可在本地启动完整桌面开发环境与自动化测试。</p>
+          </header>
+          <div class="doc-copy">
+            <h3>常用本地开发与校验命令</h3>
+            <div class="code-block">
+              <div class="code-head"><span>终端命令</span><button class="code-copy" type="button">复制</button></div>
+              <pre><code># 安装依赖
+pnpm install
+
+# 启动本地热更新桌面应用（数据自动隔离至 ~/.pi-studio-dev）
+pnpm dev
+
+# 完整提交前校验（Schema + 1900+ 自动化测试 + 生产构建 + 空白检查）
+pnpm run extension:schema
+pnpm test
+pnpm run build
+git diff --check
+
+# 校验官网与多页面文档（零死链、零溢出、亮暗主题与静态回退）
+pnpm run qa:website
+
+# 启动或构建移动端远控 PWA / Go 中继
+pnpm run dev:remote-web
+pnpm run build:remote-web</code></pre>
+            </div>
+
+            <h3>常见问题排查</h3>
+            <div class="table-wrap">
+              <table class="doc-table">
+                <thead><tr><th>现象</th><th>排查与解决</th></tr></thead>
+                <tbody>
+                  <tr><td>模型连接超时或报错</td><td>先在「设置 → 网络代理」确认代理模式并点击免密钥测速；再到「设置 → 调用记录」打开该次请求抽屉核对状态码与上游返回。</td></tr>
+                  <tr><td>插件或扩展改完代码不生效</td><td>修改官方扩展或本地扩展文件后记得重新 <code>seal</code> 生成 <code>integrity.json</code>；普通配置变更会在下一轮请求自动热加载。</td></tr>
+                  <tr><td>应用出现未知报错想反馈</td><td>点击底部状态栏红色「日志」打开日志查看器，或在「设置 → 存储与日志」一键导出二次脱敏诊断包附上反馈。</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <nav class="doc-pager" id="docPager" aria-label="文档翻页"></nav>
+      </article>
+    </main>
+  </div>
+
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <a class="footer-brand" href="index.html">
+        <img class="brand-mark" src="assets/pi-mark.svg" width="20" height="20" alt="">
+        <span>Pi Studio</span>
+      </a>
+      <span>MIT License · 本地优先桌面 Agent 工作台</span>
+    </div>
+  </footer>
+
+  <button class="back-top" id="backTop" type="button" aria-label="返回顶部">↑</button>
+  <script src="scripts/docs-nav.js"></script>
+  <script src="scripts/docs.js"></script>
+</body>
+</html>

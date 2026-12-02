@@ -53,6 +53,7 @@ test('records combos from events and refuses bare keys', () => {
   assert.equal(comboFromEvent(keyEvent('b', { metaKey: true }), 'mac'), 'Mod+B');
   assert.equal(comboFromEvent(keyEvent('b', { ctrlKey: true }), 'mac'), '', 'Ctrl is not the mac modifier');
   assert.equal(comboFromEvent(keyEvent('B', { ctrlKey: true, shiftKey: true }), 'other'), 'Mod+Shift+B');
+  assert.equal(comboFromEvent(keyEvent('¬', { metaKey: true, altKey: true, code: 'KeyL' }), 'mac'), 'Mod+Alt+L');
   assert.equal(comboFromEvent(keyEvent('b'), 'other'), '', 'a bare letter would hijack typing');
   assert.equal(comboFromEvent(keyEvent('Shift', { ctrlKey: true }), 'other'), '');
 });
@@ -69,6 +70,12 @@ test('matches stored combos against live events', () => {
 test('prints platform-specific labels', () => {
   assert.equal(formatShortcut('Mod+Shift+B', true), '⌘⇧B');
   assert.equal(formatShortcut('Mod+Shift+B', false), 'Ctrl+Shift+B');
+  assert.equal(formatShortcut('Mod+\\', true), '⌘\\');
+  assert.equal(formatShortcut('Mod+\\', false), 'Ctrl+\\');
+  assert.equal(formatShortcut('Mod+Shift+M', true), '⌘⇧M');
+  assert.equal(formatShortcut('Mod+Shift+M', false), 'Ctrl+Shift+M');
+  assert.equal(formatShortcut('Shift+Enter', true), '⇧Enter');
+  assert.equal(formatShortcut('Shift+Enter', false), 'Shift+Enter');
   assert.equal(formatShortcut('', true), '未设置');
 });
 

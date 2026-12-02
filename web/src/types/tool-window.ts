@@ -23,6 +23,7 @@ export type ToolTab = {
   id: string;
   kind: ToolWindowRequest['kind'];
   title: string;
+  customTitle?: string;
   url?: string;
   panelId?: string;
   remoteHostId?: string;
@@ -45,7 +46,33 @@ export type ToolWindowCommand =
   | { kind: 'open'; request: ToolWindowRequest }
   | { kind: 'activate' | 'close' | 'restart'; id: string }
   | { kind: 'close-tabs'; ids: string[]; keepId?: string }
+  | { kind: 'rename'; id: string; title: string }
   | { kind: 'update'; id: string; title?: string; url?: string; acknowledged?: string }
   | { kind: 'action'; action: ToolWindowAction }
   | { kind: 'status-detail'; panelId: string }
   | { kind: 'start' | 'hide' | 'maximize' };
+
+export type QuitConfirmTerminalItem = {
+  id: string;
+  tabTitle: string;
+  ownerKey: string;
+  ownerTitle: string;
+  ownerScope: 'session' | 'studio';
+  remote: boolean;
+  childProcesses: string[];
+};
+
+export type QuitConfirmActivity = {
+  panelVisible: boolean;
+  terminals: QuitConfirmTerminalItem[];
+  totalRunningTerminals: number;
+  busyTerminalCount: number;
+  tunnelCount: number;
+};
+
+export type QuitConfirmRequest = {
+  requestId: string;
+  activity: QuitConfirmActivity;
+};
+
+export type QuitConfirmAction = 'cancel' | 'quit' | 'quit-clear';

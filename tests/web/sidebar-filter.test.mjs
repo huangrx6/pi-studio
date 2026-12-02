@@ -87,9 +87,9 @@ test('switching branches updates the worktree label while keeping its project, d
   assert.match(workspaceRowTitle({ ...tree, worktree: { ...tree.worktree, detached: true, branch: 'cafe1234' } }), /游离提交 · cafe1234/);
 });
 
-test('team rooms match within their own checkout and do not leak into pinned or running filters', () => {
+test('team rooms do not appear or match in the conversations sidebar filter', () => {
   const group = { cwd: '/project', name: 'project', sessions: [], rooms: [{ id: '1', name: '设计评审' }, { id: '2', name: '开发' }] };
-  assert.deepEqual(filterSidebarWorkspaces([group], '评审', 'all')[0].rooms.map(room => room.id), ['1']);
+  assert.deepEqual(filterSidebarWorkspaces([group], '评审', 'all'), []);
   assert.deepEqual(filterSidebarWorkspaces([group], '', 'running'), []);
   assert.deepEqual(filterSidebarWorkspaces([group], '', 'pinned'), []);
 });

@@ -465,7 +465,22 @@ function createTerminalSessionManager(options = {}) {
     return [...sessions.values()].map((session) => sessionDto(session, false));
   }
 
-  return { create, write, resize, close, closeOwner, shutdown, snapshot };
+  function runningSessions() {
+    const running = [];
+    for (const session of sessions.values()) {
+      if (session.status !== 'running') continue;
+      running.push({
+        id: session.id,
+        title: session.title,
+        shell: session.shell,
+        cwd: session.cwd,
+        pid: Number.isInteger(session.ptyProcess?.pid) ? session.ptyProcess.pid : undefined,
+      });
+    }
+    return running;
+  }
+
+  return { create, write, resize, close, closeOwner, shutdown, snapshot, runningSessions };
 }
 
 module.exports = {

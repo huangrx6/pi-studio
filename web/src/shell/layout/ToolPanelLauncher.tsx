@@ -3,6 +3,8 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { HintButton } from '../../shared/ui/HintButton';
 import { useSettingsToast } from '../../shared/settings/SettingsToast';
 import { errorText } from '../../shared/lib/error-text';
+import { getActivePreferences } from '../../shared/lib/preferences';
+import { formatShortcut, normalizeShortcuts } from '../../shared/lib/shortcuts';
 
 /** The native tool panel shares one set of bounds across the editors and workspace side panel. */
 export function ToolPanelAnchor() {
@@ -51,10 +53,12 @@ export function ToolPanelLauncher() {
       });
     return () => { received = true; off(); };
   }, [toast]);
+  const shortcuts = normalizeShortcuts(getActivePreferences().shortcuts);
+  const toggleHint = formatShortcut(shortcuts.toggleToolWindow);
   const label = visible ? '收起工具面板' : '打开工具面板';
   // The native tools view can cover the area above the status bar while open.
   return <HintButton className="tools-window-entry icon-button" placement={visible ? 'left' : 'above-end'}
-    aria-label={label} aria-expanded={visible} aria-busy={visible === undefined}
+    aria-label={label} hint={`${label} (${toggleHint})`} aria-expanded={visible} aria-busy={visible === undefined}
     onPointerDown={event => { if (event.pointerType === 'mouse') event.preventDefault(); }}
     onClick={() => void window.piApi.toggleToolWindow().catch(error => toast(errorText(error), 'error'))}>
     <PanelsTopLeft aria-hidden="true"/>

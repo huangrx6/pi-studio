@@ -1,3 +1,14 @@
+.shortcut-section {
+  display: grid;
+  gap: var(--space-2);
+}
+.shortcut-section-title {
+  margin: 0;
+  padding-inline: var(--space-1);
+  color: var(--muted);
+  font: var(--font-description);
+  font-weight: var(--weight-semibold);
+}
 .shortcut-bindings {
   margin: 0;
   padding: var(--space-1) var(--settings-group-inset);

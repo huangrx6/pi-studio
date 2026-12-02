@@ -12,7 +12,7 @@ const { randomUUID } = require('node:crypto');
 
 const MAX_RING_EVENTS = 2_000;
 const RING_TTL_MS = 10 * 60 * 1000;
-const DELTA_COALESCE_MS = 60;
+const DELTA_COALESCE_MS = 40;
 
 function createRemoteEventBridge({
   subscribeConversationFn,
@@ -32,6 +32,7 @@ function createRemoteEventBridge({
       buffer: [],
       subscribers: new Map(),
       pendingDelta: null,
+      lastDeltaSignature: '',
       deltaTimer: null,
       ownerId,
       disposed: false,
@@ -85,6 +86,9 @@ function createRemoteEventBridge({
     if (!entry.pendingDelta) return;
     const payload = entry.pendingDelta;
     entry.pendingDelta = null;
+    const sig = `${payload.text?.length || 0}:${payload.thinking?.length || 0}:${payload.toolCalls?.length || 0}:${payload.text?.slice(-24) || ''}:${payload.thinking?.slice(-16) || ''}`;
+    if (sig === entry.lastDeltaSignature) return;
+    entry.lastDeltaSignature = sig;
     publishEvent(entry, 'assistant.delta', payload);
   }
 
@@ -113,6 +117,7 @@ function createRemoteEventBridge({
     }
     // Immediate events flush pending delta first to preserve ordering.
     flushDelta(entry);
+    entry.lastDeltaSignature = '';
     if (event.type === 'stream.closed') {
       // Watch ended; invalidate epoch so next subscribe triggers snapshot_required.
       disposeStream(entry.convId);

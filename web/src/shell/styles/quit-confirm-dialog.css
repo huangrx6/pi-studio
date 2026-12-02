@@ -1,0 +1,167 @@
+.quit-confirm-dialog {
+  width: min(480px, calc(100vw - 32px));
+}
+
+.quit-confirm-icon {
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+
+.quit-confirm-subtitle {
+  margin: var(--space-1) 0 0;
+  color: var(--muted);
+  font: var(--font-description);
+}
+
+.quit-confirm-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  overflow-y: auto;
+  max-height: min(56vh, 400px);
+}
+
+.quit-confirm-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.quit-confirm-item {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface-soft);
+}
+
+.quit-confirm-item-icon {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: var(--space-7);
+  height: var(--space-7);
+  margin-top: 1px;
+  border-radius: var(--radius-tag);
+  background: var(--surface);
+  color: var(--muted);
+}
+
+.quit-confirm-item-icon svg {
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+}
+
+.quit-confirm-item-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.quit-confirm-item-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.quit-confirm-item-head strong {
+  color: var(--text);
+  font: var(--font-label);
+  font-weight: var(--weight-semibold);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.quit-confirm-scope {
+  flex: none;
+  max-width: 180px;
+  padding: 1px var(--space-2);
+  border-radius: var(--radius-round);
+  background: var(--surface);
+  border: 1px solid var(--divider);
+  color: var(--muted);
+  font-size: var(--text-caption);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.quit-confirm-status {
+  color: var(--muted);
+  font-size: var(--text-caption);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.quit-confirm-status.is-busy {
+  color: var(--warning);
+  font-weight: var(--weight-medium);
+}
+
+.quit-confirm-option {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  cursor: pointer;
+}
+
+.quit-confirm-option input[type="checkbox"] {
+  margin-top: 2px;
+}
+
+.quit-confirm-option > span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.quit-confirm-option strong {
+  color: var(--text);
+  font: var(--font-label);
+  font-weight: var(--weight-medium);
+}
+
+.quit-confirm-option small {
+  color: var(--muted);
+  font: var(--font-description);
+}
+
+.quit-confirm-footer {
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+.settings-danger-solid {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: var(--control);
+  padding: 0 var(--space-4);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: var(--error);
+  color: var(--on-button);
+  font: var(--font-label);
+  font-weight: var(--weight-medium);
+}
+
+.settings-danger-solid:hover {
+  opacity: 0.92;
+}

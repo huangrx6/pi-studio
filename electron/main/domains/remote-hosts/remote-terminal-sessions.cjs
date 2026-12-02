@@ -367,6 +367,21 @@ function createRemoteTerminalSessionManager(options = {}) {
     return counts;
   }
 
+  function runningSessions() {
+    const running = [];
+    for (const session of sessions.values()) {
+      if (session.status !== 'running' || session.transportClosed) continue;
+      running.push({
+        id: session.id,
+        title: session.title,
+        hostId: session.hostId,
+        shell: session.shell,
+        remote: true,
+      });
+    }
+    return running;
+  }
+
   return {
     create,
     has,
@@ -378,6 +393,7 @@ function createRemoteTerminalSessionManager(options = {}) {
     shutdown,
     activeCount,
     activeCountByHost,
+    runningSessions,
   };
 }
 

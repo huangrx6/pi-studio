@@ -242,6 +242,7 @@ function createAppLogger(options = {}) {
     : defaultConsoleMirrorEnabled();
   const consoleWriter = options.consoleWriter || console;
 
+  let consolePipeBroken = false;
   let fileEnabled = options.fileEnabled !== false;
   let closed = false;
   let ring = [];
@@ -596,7 +597,7 @@ function createAppLogger(options = {}) {
     }
 
     pushRing(formatted.record, formatted.bytes);
-    if (consoleMirror) {
+    if (consoleMirror && !consolePipeBroken) {
       try {
         const line = formatConsoleLine(formatted.record);
         const method = formatted.record.level === 'error'
@@ -607,7 +608,10 @@ function createAppLogger(options = {}) {
               ? (consoleWriter.debug || consoleWriter.log)
               : (consoleWriter.info || consoleWriter.log);
         method?.call(consoleWriter, line);
-      } catch {
+      } catch (err) {
+        if (err?.code === 'EPIPE' || err?.code === 'ERR_STREAM_DESTROYED') {
+          consolePipeBroken = true;
+        }
         // Console mirroring is strictly best effort and must never disrupt logging.
       }
     }

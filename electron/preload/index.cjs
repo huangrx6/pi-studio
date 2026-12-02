@@ -36,12 +36,20 @@ contextBridge.exposeInMainWorld('piApi', {
   setToolWindowAnchor: rect => ipcRenderer.invoke('pi:tool-window-anchor', rect),
   hideToolWindow: () => ipcRenderer.invoke('pi:tool-window-hide'),
   toggleToolWindow: () => ipcRenderer.invoke('pi:tool-window-toggle'),
+  toggleToolWindowMaximize: () => ipcRenderer.invoke('pi:tool-window-maximize'),
+  setToolWindowShortcuts: (shortcuts) => ipcRenderer.invoke('pi:tool-window-shortcuts', shortcuts),
   toolWindowVisible: () => ipcRenderer.invoke('pi:tool-window-visible'),
   onToolWindowVisibility: listener => {
     const handle = (_event, visible) => listener(visible);
     ipcRenderer.on('pi:tool-window-visibility', handle);
     return () => ipcRenderer.removeListener('pi:tool-window-visibility', handle);
   },
+  onQuitConfirmRequest: listener => {
+    const handle = (_event, request) => listener(request);
+    ipcRenderer.on('pi:quit-confirm-request', handle);
+    return () => ipcRenderer.removeListener('pi:quit-confirm-request', handle);
+  },
+  respondQuitConfirm: (payload) => ipcRenderer.invoke('pi:quit-confirm-response', payload),
   waitForStartup: () => ipcRenderer.invoke('pi:startup-ready'),
   networkSettings: () => ipcRenderer.invoke('pi:network-settings'),
   saveNetworkSettings: (settings) => ipcRenderer.invoke('pi:network-save', settings),
@@ -162,7 +170,71 @@ contextBridge.exposeInMainWorld('piApi', {
   },
   teamCreateBot: (name) => ipcRenderer.invoke('pi:team-create-bot', name),
   teamCreateRoom: (cwd, name) => ipcRenderer.invoke('pi:team-create-room', cwd, name),
+  teamRenameRoom: (cwd, roomId, name) => ipcRenderer.invoke('pi:team-rename-room', cwd, roomId, name),
+  teamDeleteRoom: (cwd, roomId) => ipcRenderer.invoke('pi:team-delete-room', cwd, roomId),
   teamSetRoomBots: (cwd, roomId, botIds) => ipcRenderer.invoke('pi:team-set-room-bots', cwd, roomId, botIds),
+  teamOverview: (cwd) => ipcRenderer.invoke('pi:team-overview', cwd),
+  teamBotResources: (cwd) => ipcRenderer.invoke('pi:team-bot-resources', cwd),
+  teamSaveBot: (input) => ipcRenderer.invoke('pi:team-save-bot', input),
+  teamDeleteBot: (id) => ipcRenderer.invoke('pi:team-delete-bot', id),
+  teamListBotTemplates: () => ipcRenderer.invoke('pi:team-list-bot-templates'),
+  teamSaveBotTemplate: (input) => ipcRenderer.invoke('pi:team-save-bot-template', input),
+  teamDeleteBotTemplate: (id) => ipcRenderer.invoke('pi:team-delete-bot-template', id),
+  teamImportBot: (profileId, overrides) => ipcRenderer.invoke('pi:team-import-bot', profileId, overrides),
+  teamListSquads: () => ipcRenderer.invoke('pi:team-list-squads'),
+  teamSaveSquad: (input) => ipcRenderer.invoke('pi:team-save-squad', input),
+  teamDeleteSquad: (id) => ipcRenderer.invoke('pi:team-delete-squad', id),
+  teamApplySquad: (cwd, squadId, options) => ipcRenderer.invoke('pi:team-apply-squad', cwd, squadId, options),
+  teamSaveSettings: (patch) => ipcRenderer.invoke('pi:team-save-settings', patch),
+  teamCreateTask: (cwd, input) => ipcRenderer.invoke('pi:team-create-task', cwd, input),
+  teamUpdateTask: (taskId, patch) => ipcRenderer.invoke('pi:team-update-task', taskId, patch),
+  teamDeleteTask: (taskId) => ipcRenderer.invoke('pi:team-delete-task', taskId),
+  teamSetTaskDeps: (taskId, dependsOnIds) => ipcRenderer.invoke('pi:team-set-task-deps', taskId, dependsOnIds),
+  teamListTaskRuns: (taskId) => ipcRenderer.invoke('pi:team-list-task-runs', taskId),
+  teamDispatchTask: (taskId, options) => ipcRenderer.invoke('pi:team-dispatch-task', taskId, options),
+  teamStopTask: (taskId) => ipcRenderer.invoke('pi:team-stop-task', taskId),
+  teamReviewTask: (taskId, options) => ipcRenderer.invoke('pi:team-review-task', taskId, options),
+  teamInspectTaskDiff: (taskId) => ipcRenderer.invoke('pi:team-inspect-task-diff', taskId),
+  teamInspectMergeConflicts: (taskId) => ipcRenderer.invoke('pi:team-inspect-merge-conflicts', taskId),
+  teamDeliverTask: (taskId, options) => ipcRenderer.invoke('pi:team-deliver-task', taskId, options),
+  teamDiscardTaskWorktree: (taskId, options) => ipcRenderer.invoke('pi:team-discard-task-worktree', taskId, options),
+  teamSteerTask: (taskId, message) => ipcRenderer.invoke('pi:team-steer-task', taskId, message),
+  teamTaskTranscript: (taskId, options) => ipcRenderer.invoke('pi:team-task-transcript', taskId, options),
+  teamVerifyTask: (taskId, options) => ipcRenderer.invoke('pi:team-verify-task', taskId, options),
+  teamRunWorktreeCommand: (taskId, command) => ipcRenderer.invoke('pi:team-run-worktree-command', taskId, command),
+  teamWorktreeSetupStatus: (cwd) => ipcRenderer.invoke('pi:team-worktree-setup-status', cwd),
+  teamTrustWorktreeSetup: (cwd, trusted) => ipcRenderer.invoke('pi:team-trust-worktree-setup', cwd, trusted),
+  reviewListAnnotations: (scopeKind, scopeId, options) => ipcRenderer.invoke('pi:review-list-annotations', scopeKind, scopeId, options),
+  reviewSaveAnnotation: (input) => ipcRenderer.invoke('pi:review-save-annotation', input),
+  reviewDeleteAnnotation: (id) => ipcRenderer.invoke('pi:review-delete-annotation', id),
+  reviewResolveAnnotation: (id, status) => ipcRenderer.invoke('pi:review-resolve-annotation', id, status),
+  reviewSubmitBatch: (scopeKind, scopeId, options) => ipcRenderer.invoke('pi:review-submit-batch', scopeKind, scopeId, options),
+  teamAttention: (cwd) => ipcRenderer.invoke('pi:team-attention', cwd),
+  teamRoomMessages: (roomId, options) => ipcRenderer.invoke('pi:team-room-messages', roomId, options),
+  teamSendRoomMessage: (roomId, input) => ipcRenderer.invoke('pi:team-send-room-message', roomId, input),
+  teamStopRoomReply: (messageId) => ipcRenderer.invoke('pi:team-stop-room-reply', messageId),
+  teamProposeDag: (input) => ipcRenderer.invoke('pi:team-propose-dag', input),
+  teamApproveDag: (messageId, options) => ipcRenderer.invoke('pi:team-approve-dag', messageId, options),
+  teamReplyEscalation: (messageId, options) => ipcRenderer.invoke('pi:team-reply-escalation', messageId, options),
+  teamPromoteMessage: (messageId, overrides) => ipcRenderer.invoke('pi:team-promote-message', messageId, overrides),
+  teamPostPeerMessage: (input) => ipcRenderer.invoke('pi:team-post-peer-message', input),
+  teamEngines: (options) => ipcRenderer.invoke('pi:team-engines', options),
+  teamHosts: () => ipcRenderer.invoke('pi:team-hosts'),
+  teamCreateFanout: (cwd, input) => ipcRenderer.invoke('pi:team-create-fanout', cwd, input),
+  teamListFanoutGroups: (cwd) => ipcRenderer.invoke('pi:team-list-fanout-groups', cwd),
+  teamInspectFanout: (fanoutGroupId) => ipcRenderer.invoke('pi:team-inspect-fanout', fanoutGroupId),
+  teamSelectFanoutWinner: (fanoutGroupId, winnerTaskId, options) => ipcRenderer.invoke('pi:team-select-fanout-winner', fanoutGroupId, winnerTaskId, options),
+  reviewSaveVisualAnnotation: (input) => ipcRenderer.invoke('pi:review-save-visual-annotation', input),
+  onTeamStateChanged: (listener) => {
+    const handler = (_event, payload) => listener(payload);
+    ipcRenderer.on('pi:team-state-changed', handler);
+    return () => ipcRenderer.removeListener('pi:team-state-changed', handler);
+  },
+  onAttentionBadgeChanged: (listener) => {
+    const handler = (_event, payload) => listener(payload);
+    ipcRenderer.on('pi:attention-badge-changed', handler);
+    return () => ipcRenderer.removeListener('pi:attention-badge-changed', handler);
+  },
   gitRepositories: (cwd) => ipcRenderer.invoke('pi:git-repositories', cwd),
   gitWorkspaceStatus: (cwd, repository) => ipcRenderer.invoke('pi:git-workspace-status', cwd, repository),
   gitWorkspaceChanges: (cwd, repository) => ipcRenderer.invoke('pi:git-workspace-changes', cwd, repository),

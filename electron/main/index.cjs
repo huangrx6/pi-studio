@@ -32,6 +32,7 @@ const { cleanupOrphanedAttachmentDirectories } = require('./domains/conversation
 const { flushConversationFileCleanup } = require('./domains/conversation/conversation-file-cleanup.cjs');
 const { shutdownTemporaryChats } = require('./domains/temporary-chat/temporary-chat.cjs');
 const { startPlanScheduler, stopPlanScheduler } = require('./domains/plans/scheduler.cjs');
+const { recoverTeamTasksOnStartup, shutdownTeamOrchestrator } = require('./domains/team/index.cjs');
 const { registerIpc } = require('./ipc/index.cjs');
 const { attachLogsLivePush } = require('./domains/logs/ipc.cjs');
 const { shutdownTerminalSessions } = require('./domains/terminal/ipc.cjs');
@@ -135,6 +136,7 @@ if (primaryInstance) {
   installApplicationShutdown({
     app,
     updaterOwnsQuit: updaterOwnsApplicationQuit,
+    confirmQuit: () => require('./services/tool-window/index.cjs').confirmQuitIfToolsActive(),
     stopUi: () => {
       shutdownMenuBar();
       shutdownUpdater();
@@ -142,6 +144,7 @@ if (primaryInstance) {
     steps: [
       [{ label: 'scheduled plans', run: stopPlanScheduler, timeoutMs: 8_000 }],
       [
+        { label: 'team orchestrator', run: shutdownTeamOrchestrator, timeoutMs: 4_000 },
         { label: 'conversation watches', run: closeConversationWatches, timeoutMs: 3_000 },
         { label: 'temporary chats', run: shutdownTemporaryChats, timeoutMs: 3_000 },
         { label: 'terminal sessions', run: shutdownTerminalSessions, timeoutMs: 2_000 },
@@ -250,6 +253,11 @@ if (primaryInstance) {
         console.warn('[pi-studio] 会话文件清理将在下次启动时重试', error.code || error.name);
       }
       await initializeDurableRuntime();
+      try {
+        recoverTeamTasksOnStartup();
+      } catch (error) {
+        console.warn('[pi-studio] 团队任务崩溃恢复跳过', error?.message || error);
+      }
       try {
         recoverPlacementsOnStartup();
       } catch (error) {

@@ -74,4 +74,36 @@ function teamSetRoomBots(cwd, roomId, botIds) {
   });
 }
 
-module.exports = { teamProject, teamCreateBot, teamCreateRoom, teamSetRoomBots };
+function teamRenameRoom(cwd, roomId, value) {
+  if (typeof roomId !== 'string' || !roomId) throw new Error('请选择要重命名的群聊');
+  const nextName = teamName(value);
+  const studio = getStudioDatabase();
+  return studio.transaction(() => {
+    requireProject(studio, cwd);
+    const room = studio.db.prepare('SELECT id FROM team_rooms WHERE id = ? AND workspace = ?').get(roomId, cwd);
+    if (!room) throw new Error('项目中没有这个群聊');
+    studio.db.prepare('UPDATE team_rooms SET name = ? WHERE id = ? AND workspace = ?').run(nextName, roomId, cwd);
+    const botIds = studio.db.prepare(
+      'SELECT bot_id FROM team_room_bots WHERE room_id = ? ORDER BY position',
+    ).all(roomId).map((row) => row.bot_id);
+    return { id: roomId, name: nextName, botIds };
+  });
+}
+
+function teamDeleteRoom(cwd, roomId) {
+  if (typeof roomId !== 'string' || !roomId) throw new Error('请选择要删除的群聊');
+  const studio = getStudioDatabase();
+  return studio.transaction(() => {
+    requireProject(studio, cwd);
+    const room = studio.db.prepare('SELECT id, name FROM team_rooms WHERE id = ? AND workspace = ?').get(roomId, cwd);
+    if (!room) throw new Error('项目中没有这个群聊');
+    // Unlink board tasks referencing this room so task history stays intact.
+    studio.db.prepare('UPDATE team_board_tasks SET room_id = NULL WHERE room_id = ?').run(roomId);
+    studio.db.prepare('DELETE FROM team_room_messages WHERE room_id = ?').run(roomId);
+    studio.db.prepare('DELETE FROM team_room_bots WHERE room_id = ?').run(roomId);
+    studio.db.prepare('DELETE FROM team_rooms WHERE id = ? AND workspace = ?').run(roomId, cwd);
+    return { ok: true, id: roomId, name: room.name };
+  });
+}
+
+module.exports = { teamProject, teamCreateBot, teamCreateRoom, teamRenameRoom, teamDeleteRoom, teamSetRoomBots };

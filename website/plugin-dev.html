@@ -1,0 +1,595 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>插件与扩展开发完全手册 — Pi Studio 文档</title>
+  <meta name="description" content="Pi Studio 插件与扩展权威开发手册：pi-studio.plugin.json 与 pi-studio.extension.json 全字段、内置主题色与 90+ CSS 变量、图片尺寸规范、pi-ext:// 沙箱 postMessage 协议、声明式 UI 与 CLI 封签发布。">
+  <link rel="icon" type="image/svg+xml" href="assets/pi-mark.svg">
+  <link rel="stylesheet" href="styles/docs.css">
+</head>
+<body>
+  <div class="reading-progress" id="readingProgress" aria-hidden="true"></div>
+
+  <header class="site-nav">
+    <div class="nav-inner">
+      <a class="brand" href="index.html" aria-label="返回 Pi Studio 产品首页">
+        <img class="brand-mark" src="assets/pi-mark.svg" width="24" height="24" alt="">
+        <span>Pi Studio</span>
+      </a>
+      <nav class="nav-links" aria-label="站点导航">
+        <a href="index.html">产品</a>
+        <a href="guide.html">文档</a>
+        <a href="plugin-dev.html" aria-current="page">插件与扩展开发</a>
+        <a href="architecture.html">架构与实现</a>
+        <a href="https://github.com/huangrx6/pi-studio/releases">Releases ↗</a>
+        <a href="https://github.com/huangrx6/pi-studio">GitHub ↗</a>
+      </nav>
+      <button class="theme-toggle" id="themeToggle" type="button" aria-label="切换亮暗主题">◐</button>
+      <button class="menu-toggle" id="menuToggle" type="button" aria-label="打开文档目录" aria-expanded="false">☰</button>
+    </div>
+  </header>
+
+  <button class="sidebar-scrim" id="sidebarScrim" type="button" aria-label="关闭文档目录"></button>
+
+  <div class="docs-shell">
+    <aside class="docs-sidebar" aria-label="文档目录">
+      <span class="sidebar-label">Directory <span id="docsChapterCount">7 pages</span></span>
+      <label class="docs-search">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+          <circle cx="11" cy="11" r="7"></circle>
+          <path d="m20 20-3.6-3.6"></path>
+        </svg>
+        <input id="docsSearch" type="search" placeholder="全站搜索章节、字段或关键词" autocomplete="off" aria-label="搜索文档章节">
+        <span class="search-hint">/</span>
+      </label>
+      <nav id="docsNav"></nav>
+      <p class="search-empty" id="searchEmpty">没有匹配的章节。试试“主题色”“128”“postMessage”或“provides”。</p>
+    </aside>
+
+    <main class="docs-main">
+      <article class="doc-article">
+        <header class="article-hero">
+          <div class="page-breadcrumb"><a href="guide.html">Pi Studio Docs</a><span>/</span><span>06 · 插件与扩展开发手册</span></div>
+          <h1>插件与扩展开发手册</h1>
+          <p class="article-lead">
+            看懂这一篇，你就能从零写出一个<strong>外观自动跟随 Studio 亮暗主题、向 AI 暴露工具、自带独立交互面板并通过完整性校验</strong>的正式插件。
+            所有字段、CSS 变量、图片尺寸、协议消息均直接对齐源码 Schema，可直接复制上手。
+          </p>
+          <div class="page-toc" aria-label="本页目录">
+            <a href="#dev-overview">选型与目录结构</a>
+            <a href="#plugin-manifest">plugin.json 全字段</a>
+            <a href="#extension-manifest">extension.json 全字段</a>
+            <a href="#theme-tokens">内置主题色与 CSS 变量</a>
+            <a href="#media-specs">图片与图标尺寸规范</a>
+            <a href="#sandbox-bridge">pi-ext:// 沙箱与桥接</a>
+            <a href="#declarative-ui">声明式 JSON UI</a>
+            <a href="#cli-publish">CLI 校验与发布</a>
+          </div>
+        </header>
+
+        <!-- 01. OVERVIEW & DIRECTORY STRUCTURE -->
+        <section class="doc-section" id="dev-overview">
+          <header class="section-heading">
+            <span class="section-kicker">01 / Mental Model &amp; Layout</span>
+            <h2 id="dev-overview-title">先分清：Plugin、Extension、Skill、MCP 怎么选？</h2>
+            <p>一句话记住：<strong>Plugin（插件包）是打包分发的“外盒”</strong>，里面可以自由组合安装 <code>Extension</code>、<code>Skill</code>、<code>MCP</code> 和 <code>CLI</code>。</p>
+          </header>
+          <div class="doc-copy">
+            <div class="table-wrap">
+              <table class="doc-table">
+                <thead><tr><th>形态</th><th>核心清单文件</th><th>什么时候用它</th></tr></thead>
+                <tbody>
+                  <tr><td><strong>Skill（技能）</strong></td><td><code>SKILL.md</code></td><td>只需要教 AI 一套流程规范或 SOP（零代码，纯 Markdown）。</td></tr>
+                  <tr><td><strong>MCP 服务器</strong></td><td>配置项 / 外部服务</td><td>只想把已有外部服务/数据库包装成标准工具给 AI 调用，不需要桌面界面。</td></tr>
+                  <tr><td><strong>Extension（扩展）</strong></td><td><code>pi-studio.extension.json</code></td><td>需要注册 AI 工具、斜杠命令、状态栏挂件、声明式面板或独立 HTML 沙箱界面（<code>pi-ext://</code>）。</td></tr>
+                  <tr><td><strong>Plugin（插件包）★ 推荐</strong></td><td><code>pi-studio.plugin.json</code></td><td>要打包成完整产品给用户一键安装（如官方任务看板 / 知识库：1 个 Extension + 配套 Skill + 图标）。</td></tr>
+                </tbody>
+              </table>
+            </div>
+
+            <h3>标准插件包目录结构（可直接照搬）</h3>
+            <div class="code-block">
+              <div class="code-head"><span>推荐目录树</span><button class="code-copy" type="button">复制</button></div>
+              <pre><code>my-awesome-plugin/
+├── pi-studio.plugin.json        # 【必填】插件总清单（名称、图标、provides 组合）
+├── README.md                    # 插件介绍文档（说明前置依赖与用法）
+├── assets/
+│   └── icon.png                 # 推荐 128×128 或 256×256 PNG 应用图标
+├── skills/
+│   └── my-workflow/
+│       └── SKILL.md             # 随插件自动托管的配套技能（可选）
+└── extension/                   # 随插件托管的扩展子目录（可选）
+    ├── pi-studio.extension.json # 扩展清单（权限、AI 工具、面板、数据源）
+    ├── integrity.json           # 由 CLI `seal` 自动生成的文件哈希校验表
+    ├── extension.mjs            # 主进程逻辑（注册 AI 工具 + dataSources）
+    └── ui/                      # 独立 HTML 沙箱视图静态资源（通过 pi-ext:// 加载）
+        ├── index.html
+        ├── view-theme.mjs       # 从 sdk/extensions/view-theme.mjs 复制或打包
+        ├── app.js
+        └── styles.css</code></pre>
+            </div>
+          </div>
+        </section>
+
+        <!-- 02. PLUGIN MANIFEST -->
+        <section class="doc-section" id="plugin-manifest">
+          <header class="section-heading">
+            <span class="section-kicker">02 / pi-studio.plugin.json</span>
+            <h2 id="plugin-manifest-title"><code>pi-studio.plugin.json</code> 全字段参考</h2>
+            <p>Schema <code>$id</code>：<code>https://pi-studio.dev/schemas/pi-studio.plugin.schema.json</code>（不允许未知字段 <code>additionalProperties: false</code>）。</p>
+          </header>
+          <div class="doc-copy">
+            <h3>顶层字段一览</h3>
+            <div class="table-wrap">
+              <table class="doc-table">
+                <thead><tr><th>字段名</th><th>类型 / 限制</th><th>必填</th><th>含义与用法说明</th></tr></thead>
+                <tbody>
+                  <tr><td><code>format</code></td><td>常量 <code>1</code></td><td><span class="badge-req">必填</span></td><td>插件清单协议版本，固定填数字 <code>1</code>。</td></tr>
+                  <tr><td><code>kind</code></td><td>常量 <code>"plugin"</code></td><td><span class="badge-opt">可选</span></td><td>显式标识清单类型，建议填 <code>"plugin"</code>。</td></tr>
+                  <tr><td><code>id</code></td><td><code>string</code> (1–128)<br><code>^[A-Za-z0-9][A-Za-z0-9._-]*$</code></td><td><span class="badge-req">必填</span></td><td>全局唯一插件 ID，推荐反向域名或组织前缀，如 <code>acme.release-helper</code>。</td></tr>
+                  <tr><td><code>name</code></td><td><code>string</code> (1–120)</td><td><span class="badge-req">必填</span></td><td>展示在插件目录与侧栏的中文/英文名称。</td></tr>
+                  <tr><td><code>version</code></td><td><code>string</code> (1–64)</td><td><span class="badge-req">必填</span></td><td>语义化版本号（SemVer），如 <code>"1.0.0"</code>；用于判断可升级版本。</td></tr>
+                  <tr><td><code>publisher</code></td><td><code>string</code> (≤120)</td><td><span class="badge-opt">可选</span></td><td>作者或组织名称，展示在卡片元数据中。</td></tr>
+                  <tr><td><code>description</code></td><td><code>string</code> (≤2000)</td><td><span class="badge-opt">可选</span></td><td>完整功能简介，显示在插件详情弹窗与搜索匹配中。</td></tr>
+                  <tr><td><code>icon</code></td><td><code>string</code> (≤260)</td><td><span class="badge-opt">可选</span></td><td>包内相对路径（如 <code>"assets/icon.png"</code>）；应用入口和快捷打开优先使用该图标。</td></tr>
+                  <tr><td><code>category</code></td><td><code>string</code> (≤64)</td><td><span class="badge-opt">可选</span></td><td>分类标签（如 <code>"productivity"</code>、<code>"developer"</code>、<code>"design"</code>）。</td></tr>
+                  <tr><td><code>homepage</code></td><td><code>string</code> (≤500)</td><td><span class="badge-opt">可选</span></td><td>插件主页或文档链接（仅支持 <code>https://</code>）。</td></tr>
+                  <tr><td><code>provides</code></td><td><code>object</code></td><td><span class="badge-req">必填</span></td><td>声明插件打包的所有能力，可任意组合 <code>mcp</code>、<code>skills</code>、<code>cli</code>、<code>extension</code> 四项。</td></tr>
+                </tbody>
+              </table>
+            </div>
+
+            <h3><code>provides</code> 四类子字段说明</h3>
+            <div class="table-wrap">
+              <table class="doc-table">
+                <thead><tr><th>子字段</th><th>结构与上限</th><th>核心属性</th></tr></thead>
+                <tbody>
+                  <tr><td><code>provides.extension</code></td><td>单个对象</td><td><code>{ "path": "extension" }</code> —— 指向包内含 <code>pi-studio.extension.json</code> 的目录。</td></tr>
+                  <tr><td><code>provides.skills</code></td><td>数组（最多 64 项）</td><td>每项为 <code>{ "path": "skills/my-skill" }</code> —— 指向含 <code>SKILL.md</code> 的目录。</td></tr>
+                  <tr><td><code>provides.mcp</code></td><td>数组（最多 32 项）</td><td>必填 <code>name</code>、<code>transport</code> (<code>"stdio" | "http"</code>)；可选 <code>command</code>、<code>args[]</code>、<code>url</code>、<code>cwd</code>、<code>description</code>、<code>exposure</code> (<code>"direct" | "deferred" | "hidden"</code>)、<code>envKeys[]</code>。</td></tr>
+                  <tr><td><code>provides.cli</code></td><td>数组（最多 32 项）</td><td>必填 <code>id</code>；可选 <code>name</code>、<code>bin</code>、<code>command</code>、<code>description</code>、<code>pathEnv</code>、<code>version</code>、<code>optional</code>、<code>envKeys[]</code>、<code>platform[]</code>、<code>commands[{ summary, example }]</code>。</td></tr>
+                </tbody>
+              </table>
+            </div>
+
+            <div class="code-block">
+              <div class="code-head"><span>完整示例：pi-studio.plugin.json</span><button class="code-copy" type="button">复制</button></div>
+              <pre><code>{
+  "format": 1,
+  "kind": "plugin",
+  "id": "acme.release-helper",
+  "name": "发版助手",
+  "version": "1.0.0",
+  "publisher": "Acme Team",
+  "description": "汇总本周合并记录、核对发版检查项，并在工作台提供可视化发布看板。",
+  "category": "productivity",
+  "icon": "assets/icon.png",
+  "homepage": "https://example.com/release-helper",
+  "provides": {
+    "extension": { "path": "extension" },
+    "skills": [{ "path": "skills/release-checklist" }]
+  }
+}</code></pre>
+            </div>
+          </div>
+        </section>
+
+        <!-- 03. EXTENSION MANIFEST -->
+        <section class="doc-section" id="extension-manifest">
+          <header class="section-heading">
+            <span class="section-kicker">03 / pi-studio.extension.json</span>
+            <h2 id="extension-manifest-title"><code>pi-studio.extension.json</code> 全字段与权限参考</h2>
+            <p>扩展清单决定你的扩展能申请哪些权限、运行哪个主进程入口、向 AI 暴露哪些工具、在工作台注册什么界面。</p>
+          </header>
+          <div class="doc-copy">
+            <h3>顶层关键字段</h3>
+            <div class="table-wrap">
+              <table class="doc-table">
+                <thead><tr><th>字段名</th><th>必填</th><th>说明</th></tr></thead>
+                <tbody>
+                  <tr><td><code>format</code></td><td><span class="badge-req">必填</span></td><td>固定填 <code>1</code>。</td></tr>
+                  <tr><td><code>id</code> / <code>name</code> / <code>version</code></td><td><span class="badge-req">必填</span></td><td>扩展唯一 ID（若隶属插件，建议与插件 ID 一致）、显示名称、SemVer 版本号。</td></tr>
+                  <tr><td><code>engines.piStudio</code></td><td><span class="badge-opt">推荐</span></td><td>声明最低兼容版本，例如 <code>{ "piStudio": "&gt;=0.0.13" }</code>；低于该版本时安装会被安全拦截并提示。</td></tr>
+                  <tr><td><code>author</code> / <code>publisher</code> / <code>license</code> / <code>description</code></td><td><span class="badge-opt">推荐</span></td><td>元信息与许可证（如 <code>"MIT"</code>），展示在扩展详情和合规审查中。</td></tr>
+                  <tr><td><code>permissions</code></td><td><span class="badge-req">按需</span></td><td>声明式能力权限数组（见下表）；<strong>未声明的权限在加载和调用时会被严格拒绝</strong>。</td></tr>
+                  <tr><td><code>runtime.durableEntry</code></td><td><span class="badge-opt">可选</span></td><td>主进程入口文件相对路径（如 <code>"extension.mjs"</code>）；纯静态声明式面板可不填。</td></tr>
+                  <tr><td><code>contributes</code></td><td><span class="badge-opt">可选</span></td><td>包含 <code>tools[]</code>、<code>panels[]</code>、<code>commands[]</code>、<code>composer[]</code>、<code>settings[]</code>、<code>dataSources[]</code> 六大贡献点。</td></tr>
+                </tbody>
+              </table>
+            </div>
+
+            <h3>全部 10 项 <code>permissions</code> 权限含义</h3>
+            <div class="table-wrap">
+              <table class="doc-table">
+                <thead><tr><th>权限名</th><th>授予什么能力</th><th>典型使用场景</th></tr></thead>
+                <tbody>
+                  <tr><td><code>agent.tools</code></td><td>向 Pi Durable 注册可供 AI 调用的工具</td><td>任务看板读写工具、知识库检索工具</td></tr>
+                  <tr><td><code>agent.sections</code></td><td>向系统提示注入自定义上下文段落</td><td>注入动态业务环境说明</td></tr>
+                  <tr><td><code>agent.hooks</code></td><td>挂载 Durable 生命周期钩子</td><td>回合前后观测、策略校验</td></tr>
+                  <tr><td><code>agent.tasks</code></td><td>参与或管理 Durable 后台任务</td><td>长耗时任务编排</td></tr>
+                  <tr><td><code>ui.panels</code></td><td>注册 <code>tool.view</code> / <code>status.detail</code> / <code>status.chip</code> 等界面面板</td><td>一切有界面的扩展</td></tr>
+                  <tr><td><code>ui.data</code></td><td>注册实时数据源 <code>dataSources</code>（支持 <code>read</code> / <code>subscribe</code> / <code>invoke</code>）</td><td>实时仪表盘、沙箱 HTML 视图的数据后端</td></tr>
+                  <tr><td><code>ui.commands</code></td><td>注册斜杠命令或快捷动作（<code>contributes.commands</code>）</td><td>在输入框敲 <code>/taskboard</code> 一键打开面板</td></tr>
+                  <tr><td><code>ui.settings</code></td><td>在扩展详情页渲染自定义表单设置（<code>contributes.settings</code>）</td><td>允许用户配置 API 地址、刷新间隔等</td></tr>
+                  <tr><td><code>provider.credentials</code></td><td>通过主进程受控接口读取用户授权的模型来源元信息/额度</td><td>额度状态监控扩展</td></tr>
+                  <tr><td><code>network</code></td><td>声明扩展运行时会发起外部网络请求</td><td>需要调用远程 REST API 的扩展</td></tr>
+                </tbody>
+              </table>
+            </div>
+
+            <h3><code>contributes</code> 核心贡献项速查</h3>
+            <ul>
+              <li><strong><code>contributes.tools[]</code></strong>：<code>{ name, description }</code>（需 <code>agent.tools</code>），在 <code>extension.mjs</code> 中导出同名工具实现。</li>
+              <li><strong><code>contributes.panels[]</code></strong>：<code>{ id, title, slot, slots?, icon?, color?, size?, priority?, description?, details?, visibility?, content?, view? }</code>（需 <code>ui.panels</code>）。</li>
+              <li><strong><code>contributes.commands[]</code></strong>：<code>{ id, title, description?, placement: "composer" | "palette", argumentHint?, icon?, action }</code>（需 <code>ui.commands</code>）。</li>
+              <li><strong><code>contributes.dataSources[]</code></strong>：<code>{ id, title }</code>（需 <code>ui.data</code>），供声明式 <code>dataView</code> 或沙箱 <code>panel.view.sourceId</code> 订阅。</li>
+            </ul>
+          </div>
+        </section>
+
+        <!-- 04. BUILT-IN THEME COLORS & CSS TOKENS -->
+        <section class="doc-section" id="theme-tokens">
+          <header class="section-heading">
+            <span class="section-kicker">04 / Built-in Theme &amp; Design Tokens</span>
+            <h2 id="theme-tokens-title">🎨 宿主内置主题色与 90+ 公开 CSS 设计变量</h2>
+            <p><strong>不要在插件里硬编码黑白灰或写死颜色！</strong>Pi Studio 通过 <code>host:context</code> 自动下发全部已解析的主题色、亮暗底色、字号、图标尺寸与圆角变量，用户切亮暗模式或换强调色时你的插件会自动无缝同步。</p>
+          </header>
+          <div class="doc-copy">
+            <h3>1. Studio 内置 8 套强调色（用户可在「设置 → 外观」自由切换）</h3>
+            <p>用户在设置里选中任意强调色后，宿主会自动把该色及其派生色注入到你的沙箱变量 <code>--accent</code>、<code>--accent-soft</code>、<code>--accent-border</code>、<code>--button-bg</code>、<code>--on-button</code> 与 <code>--focus-color</code> 中：</p>
+
+            <div class="swatch-grid" aria-label="Pi Studio 内置 8 套强调色">
+              <div class="swatch-card"><span class="swatch-dot" style="background:#3b6ed3"></span><div class="swatch-meta"><strong>Ocean · 海洋蓝</strong><code>#3b6ed3</code></div></div>
+              <div class="swatch-card"><span class="swatch-dot" style="background:#158086"></span><div class="swatch-meta"><strong>Teal · 青碧</strong><code>#158086</code></div></div>
+              <div class="swatch-card"><span class="swatch-dot" style="background:#21805a"></span><div class="swatch-meta"><strong>Jade · 翡翠绿</strong><code>#21805a</code></div></div>
+              <div class="swatch-card"><span class="swatch-dot" style="background:#9e6b18"></span><div class="swatch-meta"><strong>Gold · 琥珀金</strong><code>#9e6b18</code></div></div>
+              <div class="swatch-card"><span class="swatch-dot" style="background:#cb493f"></span><div class="swatch-meta"><strong>Amber · 朱砂红</strong><code>#cb493f</code></div></div>
+              <div class="swatch-card"><span class="swatch-dot" style="background:#c4457b"></span><div class="swatch-meta"><strong>Rose · 玫瑰粉</strong><code>#c4457b</code></div></div>
+              <div class="swatch-card"><span class="swatch-dot" style="background:#7c53dd"></span><div class="swatch-meta"><strong>Berry · 紫罗兰</strong><code>#7c53dd</code></div></div>
+              <div class="swatch-card"><span class="swatch-dot" style="background:#6b707a"></span><div class="swatch-meta"><strong>Slate · 岩石灰</strong><code>#6b707a</code></div></div>
+            </div>
+
+            <h3>2. 亮暗双模式核心色彩变量对照表（来自 <code>sdk/extensions/view-theme.mjs</code>）</h3>
+            <div class="table-wrap">
+              <table class="doc-table">
+                <thead><tr><th>用途分组</th><th>CSS 变量名</th><th>亮色默认参考</th><th>暗色默认参考</th></tr></thead>
+                <tbody>
+                  <tr><td><strong>主画布底色</strong></td><td><code>--surface-canvas</code>（别名 <code>--bg</code>）</td><td><code>#ffffff</code></td><td><code>#141414</code></td></tr>
+                  <tr><td><strong>侧栏 / 工具栏底色</strong></td><td><code>--surface-chrome</code>（别名 <code>--sidebar-bg</code>）</td><td><code>#fafafa</code></td><td><code>#222223</code></td></tr>
+                  <tr><td><strong>卡片 / 输入框底色</strong></td><td><code>--surface-raised</code> / <code>--composer-surface</code>（别名 <code>--surface</code>）</td><td><code>#fafafa</code></td><td><code>#222223</code></td></tr>
+                  <tr><td><strong>浮层 / 弹窗底色</strong></td><td><code>--surface-floating</code> / <code>--dialog-surface</code> / <code>--scrim</code></td><td>浅底 + 24% 遮罩</td><td>深底 + 58% 遮罩</td></tr>
+                  <tr><td><strong>交互态底色</strong></td><td><code>--surface-hover</code> / <code>--nav-hover-bg</code> / <code>--nav-selected-bg</code> / <code>--tint-neutral</code></td><td>3.5%–8% 黑阶混合</td><td><code>#2d2d2f</code> / 5%–12.5% 白阶</td></tr>
+                  <tr><td><strong>文字四级阶梯</strong></td><td><code>--text</code> (<code>--text-1</code>) / <code>--muted</code> (<code>--text-2</code>) / <code>--disabled-text</code> (<code>--text-3</code>)</td><td><code>#202022</code> / <code>#5f5f64</code> / <code>#838389</code></td><td><code>#eeeeef</code> / <code>#adadb2</code> / <code>#85858b</code></td></tr>
+                  <tr><td><strong>边框与分割线</strong></td><td><code>--border</code> / <code>--border-strong</code> / <code>--border-hover</code> / <code>--divider</code></td><td>黑 12% / 18% / 22% / 6%</td><td>白 12% / 18% / 24% / 6%</td></tr>
+                  <tr><td><strong>主强调与主按钮</strong></td><td><code>--accent</code> / <code>--accent-soft</code> / <code>--accent-border</code> / <code>--button-bg</code> / <code>--button-hover</code> / <code>--on-button</code> / <code>--focus-color</code></td><td colspan="2">跟随用户所选 8 套主题色动态派生，<code>--on-button</code> 为 <code>#ffffff</code></td></tr>
+                  <tr><td><strong>状态反馈三件套</strong></td><td><code>--info</code> / <code>--success</code> / <code>--warning</code> / <code>--error</code>（每组均含 <code>-soft</code> 底色与 <code>-border</code> 边框）</td><td><code>#46617c</code> / <code>#267044</code> / <code>#815c13</code> / <code>#b12f36</code></td><td><code>#9ebfe2</code> / <code>#9dce8b</code> / <code>#e7c273</code> / <code>#ff989e</code></td></tr>
+                  <tr><td><strong>代码语法高亮</strong></td><td><code>--syntax-comment</code> / <code>--syntax-keyword</code> / <code>--syntax-string</code> / <code>--syntax-number</code> / <code>--syntax-function</code></td><td colspan="2">随亮暗主题自动保证高对比度</td></tr>
+                </tbody>
+              </table>
+            </div>
+
+            <h3>3. 排版、图标尺寸与圆角公开变量（精确像素值）</h3>
+            <div class="table-wrap">
+              <table class="doc-table">
+                <thead><tr><th>类别</th><th>变量名与精确值</th><th>推荐用途</th></tr></thead>
+                <tbody>
+                  <tr><td><strong>字体族</strong></td><td><code>--font</code>（系统无衬线）、<code>--font-mono</code>（别名 <code>--mono</code>，等宽字体）</td><td>正文用 <code>--font</code>，代码/ID/时间数字用 <code>--font-mono</code></td></tr>
+                  <tr><td><strong>字号阶梯</strong></td><td><code>--text-title: 21px</code> · <code>--text-heading: 17px</code> · <code>--text-subtitle: 15px</code> · <code>--text-body: 14px</code> · <code>--text-label: 12px</code> · <code>--text-description: 11px</code> · <code>--text-caption: 10px</code> · <code>--text-code: 12px</code></td><td>严格按语义选字号，避免与宿主窗口割裂</td></tr>
+                  <tr><td><strong>字重与行高</strong></td><td><code>--weight-regular (400)</code> / <code>medium (500)</code> / <code>semibold (600)</code> / <code>bold (650)</code>；<code>--leading-tight (1.3)</code> / <code>normal (1.5)</code> / <code>body (1.6)</code> / <code>relaxed (1.75)</code></td><td>标题用 <code>600</code>+<code>1.3</code>，长文用 <code>400</code>+<code>1.6</code></td></tr>
+                  <tr><td><strong>图标边长</strong></td><td><code>--icon-2xs: 9px</code> · <code>--icon-xs: 11px</code> · <code>--icon-sm: 13px</code> · <code>--icon-md: 15px</code> · <code>--icon-lg: 19px</code> · <code>--icon-xl: 31px</code></td><td>按钮/工具栏用 <code>--icon-sm</code>，侧栏/列表用 <code>--icon-md</code></td></tr>
+                  <tr><td><strong>圆角阶梯</strong></td><td><code>--radius-tag: 4px</code> · <code>--radius-inner: 6px</code> · <code>--radius-control / --radius-field / --radius-button: 8px</code> · <code>--radius-card / --radius-popover: 12px</code> · <code>--radius-panel / --radius-dialog: 16px</code> · <code>--radius-chip: 999px</code></td><td>同心嵌套遵循「外大内小」，胶囊仅用于 <code>--radius-chip</code></td></tr>
+                </tbody>
+              </table>
+            </div>
+
+            <h3>4. 10 行代码接入宿主主题（直接复制即可用）</h3>
+            <p>把仓库中的 <code>sdk/extensions/view-theme.mjs</code> 复制进你的 <code>extension/ui/</code>（或直接随 Vite/esbuild 打包），在前端入口注册监听并发送 <code>view:ready</code>：</p>
+            <div class="code-block">
+              <div class="code-head"><span>extension/ui/app.js — 自动同步亮暗模式与强调色</span><button class="code-copy" type="button">复制</button></div>
+              <pre><code>import { applyStudioTheme } from './view-theme.mjs';
+
+const PROTOCOL = 'pi-studio:ext-view:v1';
+
+window.addEventListener('message', ({ source, data }) => {
+  if (source !== window.parent || data?.protocol !== PROTOCOL) return;
+  if (data.type === 'host:context') {
+    // 自动在 &lt;html&gt; 上设置 data-theme="light|dark"、color-scheme 并写入全部 90+ CSS 变量
+    const scheme = applyStudioTheme(data);
+    console.log('当前主题:', scheme, '工作区:', data.cwd, '可写:', data.invocable);
+  }
+});
+
+// 告诉宿主前端已就绪，宿主会立即回推 host:context 和首帧 host:snapshot
+window.parent.postMessage({ protocol: PROTOCOL, type: 'view:ready' }, '*');</code></pre>
+            </div>
+
+            <div class="code-block">
+              <div class="code-head"><span>extension/ui/styles.css — 推荐 CSS 写法（带降级兜底）</span><button class="code-copy" type="button">复制</button></div>
+              <pre><code>body {
+  margin: 0;
+  background: var(--surface-canvas, var(--bg, Canvas));
+  color: var(--text, CanvasText);
+  font: var(--weight-regular, 400) var(--text-body, 14px)/var(--leading-body, 1.6) var(--font, sans-serif);
+}
+.sidebar { background: var(--surface-chrome, var(--surface)); border-right: 1px solid var(--divider); }
+.card    { background: var(--surface-raised, var(--surface)); border: 1px solid var(--border); border-radius: var(--radius-card, 12px); }
+.btn-primary {
+  background: var(--button-bg, var(--accent));
+  color: var(--on-button, #fff);
+  border: 0;
+  border-radius: var(--radius-button, 8px);
+}
+.badge-ok { background: var(--success-soft); color: var(--success); border: 1px solid var(--success-border); }</code></pre>
+            </div>
+          </div>
+        </section>
+
+        <!-- 05. MEDIA, ICONS & IMAGE SPECS -->
+        <section class="doc-section" id="media-specs">
+          <header class="section-heading">
+            <span class="section-kicker">05 / Icons, Previews &amp; Media Specs</span>
+            <h2 id="media-specs-title">🖼️ 图片、图标与预览素材尺寸推荐规范</h2>
+            <p>很多插件看起来粗糙、亮暗模式发白发灰，核心原因就是图片尺寸和背景没按规范做。请直接对照下表出图。</p>
+          </header>
+          <div class="doc-copy">
+            <h3>图片素材规格总表</h3>
+            <div class="table-wrap">
+              <table class="doc-table">
+                <thead><tr><th>素材用途</th><th>推荐分辨率与比例</th><th>推荐格式</th><th>亮暗模式与设计要点</th></tr></thead>
+                <tbody>
+                  <tr>
+                    <td><strong>插件应用图标</strong><br><code>pi-studio.plugin.json</code> → <code>icon</code></td>
+                    <td><strong><code>128 × 128 px</code></strong>（或 <code>256 × 256 px</code> 2x）<br>严格 <code>1:1</code> 正方形</td>
+                    <td><code>PNG</code>（8-bit RGBA）</td>
+                    <td>透明底或自带圆角底板（四周留 ~10% 安全边距），确保在白底和 <code>#141414</code> 深底上都能一眼看清，体积建议 <code>&lt; 40 KB</code>。</td>
+                  </tr>
+                  <tr>
+                    <td><strong>插件目录封面图</strong><br>（官方/市场卡片头图）</td>
+                    <td><strong><code>1280 × 720 px</code></strong><br>严格 <code>16:9</code> 横屏</td>
+                    <td><code>WebP</code></td>
+                    <td><strong>务必成对提供 <code>-light.webp</code> 与 <code>-dark.webp</code> 两套</strong>：浅色图使用柔和浅米/陶瓷底，深色图使用深炭黑底（切忌纯白大图在暗色模式刺眼），单图建议 <code>&lt; 150 KB</code>。</td>
+                  </tr>
+                  <tr>
+                    <td><strong>插件详情介绍预览图</strong><br>（详情弹层展示）</td>
+                    <td><strong><code>1280 × 720 px</code></strong><br>严格 <code>16:9</code> 横屏</td>
+                    <td><code>WebP</code></td>
+                    <td>同样成对提供亮暗双色版本，展示插件核心 UI 视角，避免把密密麻麻的小字铺满整张图。</td>
+                  </tr>
+                  <tr>
+                    <td><strong>插件内部空态插图</strong><br>（如知识库空目录图）</td>
+                    <td><strong><code>480 × 360 px</code></strong> ~ <code>640 × 480 px</code></td>
+                    <td><code>WebP</code> / <code>SVG</code></td>
+                    <td>若用 SVG 直接引用 <code>currentColor</code> 或宿主 CSS 变量，天然适配亮暗双主题。</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <h3>未提供自定义 PNG 时：面板内置 <code>icon</code> 与 <code>color</code> 合法枚举</h3>
+            <p>在 <code>pi-studio.extension.json</code> 的 <code>contributes.panels[]</code> 中，<code>icon</code> 与 <code>color</code> 只接受以下白名单枚举值（未填时视图默认 <code>plug</code>、摘要默认 <code>activity</code>，颜色默认 <code>neutral</code>）：</p>
+            <div class="table-wrap">
+              <table class="doc-table">
+                <thead><tr><th>字段</th><th>全部合法枚举值</th><th>行为说明</th></tr></thead>
+                <tbody>
+                  <tr><td><code>icon</code>（12 枚）</td><td><code>activity</code> · <code>gauge</code> · <code>timer</code> · <code>terminal</code> · <code>chart</code> · <code>wallet</code> · <code>database</code> · <code>cloud</code> · <code>cpu</code> · <code>layers</code> · <code>plug</code> · <code>zap</code></td><td>若所属插件包声明了 <code>icon: "assets/icon.png"</code>，应用入口优先展示自定义 PNG；用户也可在扩展设置中改选内置图标并换配色。</td></tr>
+                  <tr><td><code>color</code>（6 色）</td><td><code>neutral</code> · <code>accent</code> · <code>info</code> · <code>success</code> · <code>warning</code> · <code>error</code></td><td>自动映射到当前主题对应的语义色，随亮暗模式自动保证对比度。</td></tr>
+                </tbody>
+              </table>
+            </div>
+
+            <h3>打包路径与安全限制（踩坑必看）</h3>
+            <ul>
+              <li>所有路径（如 <code>icon</code>、<code>provides.extension.path</code>、<code>view.entry</code>）<strong>必须是包内相对路径</strong>，禁止绝对路径或 <code>..</code> 越界。</li>
+              <li><strong>禁止指向隐藏目录</strong>（如 <code>.assets/</code>）或 <code>node_modules</code>——这类目录不参与完整性摘要计算，校验会直接报 <code>UNHASHED_PATH</code>。</li>
+              <li><strong>禁止包含符号链接（symlink）</strong>、<code>.env</code>、<code>auth.json</code>、<code>credentials.json</code> 或任何 PEM 私钥文件。</li>
+            </ul>
+          </div>
+        </section>
+
+        <!-- 06. SANDBOX VIEW & POSTMESSAGE BRIDGE -->
+        <section class="doc-section" id="sandbox-bridge">
+          <header class="section-heading">
+            <span class="section-kicker">06 / Sandbox View &amp; postMessage Bridge</span>
+            <h2 id="sandbox-bridge-title">🪟 受控沙箱视图（<code>pi-ext://</code>）与 <code>postMessage</code> 协议</h2>
+            <p>要做任务看板、知识库、图表白板这类完整交互界面，在 <code>tool.view</code> 面板上配置 <code>view</code> 字段即可把自己的前端页面装进沙箱 iframe。</p>
+          </header>
+          <div class="doc-copy">
+            <h3>1. 在 <code>pi-studio.extension.json</code> 中声明 <code>panel.view</code></h3>
+            <div class="code-block">
+              <div class="code-head"><span>panel.view 配置片段</span><button class="code-copy" type="button">复制</button></div>
+              <pre><code>{
+  "id": "board",
+  "title": "发版看板",
+  "slot": "tool.view",
+  "icon": "layers",
+  "color": "info",
+  "view": {
+    "entry": "ui/index.html",
+    "sourceId": "board-data",
+    "scope": "global"
+  }
+}</code></pre>
+            </div>
+            <ul>
+              <li><code>entry</code>：必须位于扩展包 <code>ui/</code> 目录内（如 <code>ui/index.html</code>），由只读协议 <code>pi-ext://view/&lt;scope&gt;/&lt;manifestId&gt;/...</code> 加载，固定启用 <code>iframe sandbox="allow-scripts allow-downloads"</code> 与严格 CSP。</li>
+              <li><code>sourceId</code>：同一扩展 <code>contributes.dataSources</code> 中声明的数据源 ID（需同时具备 <code>ui.panels</code> 与 <code>ui.data</code> 权限），声明了 <code>view</code> 的面板不要再写 <code>content</code>。</li>
+              <li><code>scope</code>：<code>"session"</code>（默认，随工作区和当前会话自动重置切换）或 <code>"global"</code>（跨所有工作区与会话共享一份状态，如全局任务看板）。</li>
+            </ul>
+
+            <h3>2. <code>pi-studio:ext-view:v1</code> 双向 <code>postMessage</code> 消息全表</h3>
+            <p>所有消息都必须携带 <code>protocol: "pi-studio:ext-view:v1"</code>，且校验 <code>event.source === window.parent</code>：</p>
+            <div class="table-wrap">
+              <table class="doc-table">
+                <thead><tr><th>方向</th><th><code>type</code></th><th>核心载荷字段与作用</th></tr></thead>
+                <tbody>
+                  <tr><td><strong>宿主 → 视图</strong></td><td><code>host:context</code></td><td><code>{ theme: "light"|"dark", tokens, scope, cwd, sessionId, workspaces: [{ name, path }], invocable }</code> — 首次就绪、切主题/工作区时自动推送。</td></tr>
+                  <tr><td><strong>宿主 → 视图</strong></td><td><code>host:snapshot</code></td><td><code>{ data }</code> — 后端 <code>dataSources[id].read()</code> 或 <code>publish()</code> 返回的 <code>viewData</code> JSON 快照。</td></tr>
+                  <tr><td><strong>宿主 → 视图</strong></td><td><code>host:response</code></td><td><code>{ requestId, ok: boolean, result?, error? }</code> — 对应视图发起 <code>view:invoke</code> RPC 的异步返回值。</td></tr>
+                  <tr><td><strong>视图 → 宿主</strong></td><td><code>view:ready</code></td><td>前端监听挂载完成后发送，触发宿主立即推送 <code>host:context</code> 与首帧快照。</td></tr>
+                  <tr><td><strong>视图 → 宿主</strong></td><td><code>view:query</code></td><td><code>{ params: Record&lt;string, unknown&gt; }</code> — 更新筛选条件，后端在 <code>context.viewParams</code> 中收到并重算快照。</td></tr>
+                  <tr><td><strong>视图 → 宿主</strong></td><td><code>view:invoke</code></td><td><code>{ requestId, method, params }</code> — 调用后端 <code>dataSources[id].invoke(context, method, params)</code> 执行写操作或命令。</td></tr>
+                  <tr><td><strong>视图 → 宿主</strong></td><td><code>view:notify</code></td><td><code>{ message (≤500字), tone?: "info"|"success"|"warning"|"error" }</code> — 弹出 Studio 统一 Toast 提示。</td></tr>
+                  <tr><td><strong>视图 → 宿主</strong></td><td><code>view:sendPrompt</code></td><td><code>{ prompt (≤32000字), submit?: boolean }</code> — 把文案填入当前会话输入框（<code>submit: true</code> 直接发送）。</td></tr>
+                  <tr><td><strong>视图 → 宿主</strong></td><td><code>view:openTemporaryChat</code></td><td><code>{ prompt?, autoSubmit?, title? (≤60字) }</code> — 新开一个临时对话并带入上下文（如知识库「带入临时聊天」）。</td></tr>
+                  <tr><td><strong>视图 → 宿主</strong></td><td><code>view:resize</code> / <code>view:close</code> / <code>view:retry</code></td><td>紧凑状态栏弹窗汇报内容高度（上限 <code>560px</code>）、按 <code>Esc</code> 关闭弹窗、或手动请求重试订阅。</td></tr>
+                </tbody>
+              </table>
+            </div>
+
+            <h3>3. 最小可运行后端示例（<code>extension/extension.mjs</code>）</h3>
+            <div class="code-block">
+              <div class="code-head"><span>extension/extension.mjs — 数据源 + RPC 写操作 + AI 工具</span><button class="code-copy" type="button">复制</button></div>
+              <pre><code>let items = [{ id: '1', title: '完成 v1.0.0 发版核查', done: false }];
+const listeners = new Set();
+const broadcast = () => {
+  for (const publish of listeners) publish({ viewData: { items } });
+};
+
+export const dataSources = {
+  'board-data': {
+    async read(context) {
+      // 可读取 context.cwd / context.sessionId / context.viewParams
+      return { viewData: { items, cwd: context.cwd } };
+    },
+    subscribe(_context, publish) {
+      listeners.add(publish);
+      return () => listeners.delete(publish);
+    },
+    async invoke(_context, method, params) {
+      if (method === 'toggle') {
+        items = items.map((x) => (x.id === params.id ? { ...x, done: !x.done } : x));
+        broadcast();
+        return { ok: true };
+      }
+      throw new Error(`未知方法: ${method}`);
+    },
+  },
+};
+
+export const tools = {
+  release_checklist_list: {
+    async execute() {
+      return { content: [{ type: 'text', text: JSON.stringify(items, null, 2) }] };
+    },
+  },
+};</code></pre>
+            </div>
+          </div>
+        </section>
+
+        <!-- 07. DECLARATIVE JSON UI -->
+        <section class="doc-section" id="declarative-ui">
+          <header class="section-heading">
+            <span class="section-kicker">07 / Declarative JSON UI</span>
+            <h2 id="declarative-ui-title">🧱 声明式 JSON UI（零 HTML 也能做仪表盘）</h2>
+            <p>如果只需要展示指标卡片、表格、进度条、状态列表或底部状态栏小胶囊，直接返回 JSON Block 即可，Studio 全权负责排版、主题、无障碍与窄屏适配。</p>
+          </header>
+          <div class="doc-copy">
+            <div class="table-wrap">
+              <table class="doc-table">
+                <thead><tr><th>类别</th><th>可用 <code>kind</code></th><th>关键说明</th></tr></thead>
+                <tbody>
+                  <tr><td><strong>内容类</strong></td><td><code>heading</code> · <code>text</code> · <code>list</code> · <code>keyValue</code> · <code>badge</code> · <code>notice</code> · <code>emptyState</code> · <code>divider</code></td><td>纯文本与语义色（<code>neutral / info / success / warning / error</code>），不接受 HTML/CSS。</td></tr>
+                  <tr><td><strong>布局类</strong></td><td><code>section</code> · <code>stack</code> · <code>grid (1–4列)</code> · <code>tabs</code> · <code>disclosure</code></td><td>窄窗下 <code>grid</code> 与 <code>metricGrid</code> 自动收敛为单列。</td></tr>
+                  <tr><td><strong>可视化</strong></td><td><code>metric</code> · <code>metricGrid</code> · <code>sparkline</code> · <code>chart</code> · <code>timeline</code> · <code>statusList</code> · <code>table</code> · <code>progress</code> · <code>dataView</code></td><td>数组最多 <code>256</code> 点；表格最多 <code>12</code> 列、<code>200</code> 行。</td></tr>
+                  <tr><td><strong>操作按钮</strong></td><td><code>actions</code>（每组最多 <code>12</code> 个按钮，<strong>最多 1 个 <code>primary</code></strong>）</td><td>仅允许 6 种白名单 Action：<code>openSettings</code> / <code>openPanel</code> / <code>sendPrompt</code> / <code>copyText</code> / <code>openUrl (http/https)</code> / <code>runCommand</code>。</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <p>
+              <strong>五种槽位（<code>slot</code> / <code>slots</code>）</strong>：
+              <code>tool.view</code>（右侧/独立工具面板）、<code>status.detail</code>（状态栏详情弹层）、<code>status.chip</code>（底部状态栏胶囊，必须配 <code>details</code>）、<code>composer.above</code> / <code>composer.below</code>（输入框上下方单行摘要，每项最多 2 个 block）。
+              整棵声明式树总计最多 <strong>64 个 block</strong>、嵌套最多 <strong>5 层</strong>。
+            </p>
+          </div>
+        </section>
+
+        <!-- 08. CLI VALIDATE, SEAL & PUBLISH -->
+        <section class="doc-section" id="cli-publish">
+          <header class="section-heading">
+            <span class="section-kicker">08 / CLI, Integrity &amp; Publishing</span>
+            <h2 id="cli-publish-title">🚀 CLI 校验、封签与插件源发布全流程</h2>
+            <p>本地开发完不要靠猜，用内置 CLI 一键校验协议、生成 <code>integrity.json</code> 并搭建静态 HTTPS 插件源。</p>
+          </header>
+          <div class="doc-copy">
+            <h3>1. 校验与封签命令</h3>
+            <div class="code-block">
+              <div class="code-head"><span>使用 Pi Studio CLI 校验插件与扩展</span><button class="code-copy" type="button">复制</button></div>
+              <pre><code># 1) 校验扩展清单、权限与 runtime 入口
+node sdk/cli/pi-studio-extension.mjs validate ./my-awesome-plugin/extension --scope user --json
+
+# 2) 为扩展目录生成/刷新 integrity.json（修改扩展内任意文件后务必重新执行！）
+node sdk/cli/pi-studio-extension.mjs seal ./my-awesome-plugin/extension
+
+# 3) 校验整个插件包（pi-studio.plugin.json + provides + tree contentHash）
+node sdk/cli/pi-studio-plugin.mjs validate ./my-awesome-plugin --json</code></pre>
+            </div>
+
+            <h3>2. 在应用中本地测试安装</h3>
+            <ol>
+              <li>打开 Pi Studio → 左侧 <strong>插件 → 插件目录</strong>，点击右上角 <strong>+ 添加</strong>。</li>
+              <li>选择「从本地目录或 ZIP 安装」，指向 <code>./my-awesome-plugin</code> 即可预览全部能力清单与权限并一键安装。</li>
+              <li>若要面向团队分发，将插件目录打包为 <code>.zip</code> 托管到静态 HTTPS 服务器，并发布一份符合 <code>pi-studio.plugin.registry.schema.json</code> 的 <code>registry.json</code>：</li>
+            </ol>
+
+            <div class="code-block">
+              <div class="code-head"><span>团队静态插件源：registry.json</span><button class="code-copy" type="button">复制</button></div>
+              <pre><code>{
+  "schemaVersion": 1,
+  "name": "Acme 内部插件源",
+  "updatedAt": "2026-12-01T00:00:00.000Z",
+  "plugins": [
+    {
+      "id": "acme.release-helper",
+      "name": "发版助手",
+      "publisher": "Acme Team",
+      "summary": "汇总本周合并记录与发版核查清单。",
+      "category": "productivity",
+      "icon": "https://plugins.acme.dev/release-helper/icon.png",
+      "provides": { "skills": ["release-checklist"], "extension": true },
+      "versions": [
+        {
+          "version": "1.0.0",
+          "download": "https://plugins.acme.dev/release-helper/1.0.0.zip",
+          "sha256": "&lt;64位小写SHA256&gt;",
+          "publishedAt": "2026-12-01T00:00:00.000Z"
+        }
+      ]
+    }
+  ]
+}</code></pre>
+            </div>
+
+            <h3>3. 发布前 6 项必查清单</h3>
+            <ul>
+              <li>[ ] <code>engines.piStudio</code> 已设为合理的最低版本（例如 <code>&gt;=0.0.13</code>）。</li>
+              <li>[ ] 沙箱 UI 已接入 <code>view-theme.mjs</code> 的 <code>applyStudioTheme</code>，在 <strong>亮色 + 暗色 + 窄窗</strong> 三种状态下文字对比度清晰、无硬编码底色。</li>
+              <li>[ ] 图标为 <code>128×128</code>（或 <code>256×256</code>）PNG；若提供展示封面图，已成对准备 <code>1280×720</code> 亮暗双色 WebP。</li>
+              <li>[ ] <code>dataSources.subscribe()</code> 返回了清理函数，避免关闭面板或切换会话后泄漏定时器/监听器。</li>
+              <li>[ ] 包内不含 <code>.env</code>、私钥、符号链接或隐藏目录；已重新运行 <code>seal</code> 刷新 <code>integrity.json</code>。</li>
+              <li>[ ] 已跑通 <code>pi-studio-plugin validate</code> 与 <code>pi-studio-extension validate</code> 双重校验零报错。</li>
+            </ul>
+          </div>
+        </section>
+
+        <nav class="doc-pager" id="docPager" aria-label="文档翻页"></nav>
+      </article>
+    </main>
+  </div>
+
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <a class="footer-brand" href="index.html">
+        <img class="brand-mark" src="assets/pi-mark.svg" width="20" height="20" alt="">
+        <span>Pi Studio</span>
+      </a>
+      <span>MIT License · 本地优先桌面 Agent 工作台</span>
+    </div>
+  </footer>
+
+  <button class="back-top" id="backTop" type="button" aria-label="返回顶部">↑</button>
+  <script src="scripts/docs-nav.js"></script>
+  <script src="scripts/docs.js"></script>
+</body>
+</html>

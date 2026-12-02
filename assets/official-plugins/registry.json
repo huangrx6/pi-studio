@@ -74,7 +74,7 @@
       "name": "知识库",
       "publisher": "Pi Studio",
       "summary": "搜索本地笔记，在同一处阅读和编辑。",
-      "description": "连接已有笔记目录，搜索与编辑 Markdown 和 HTML。可切换整页主题、调整大纲宽度，支持 AI 检索和按版本写入。",
+      "description": "连接已有笔记目录，搜索与编辑 Markdown 和 HTML（支持安全沙箱交互预览与静态预览切换），并原生预览 PDF、Excel / CSV、Word、PPT 与图片。可切换整页主题、调整大纲宽度，支持 AI 检索和按版本写入。",
       "category": "productivity",
       "icon": "assets/icon.png",
       "repository": "https://github.com/huangrx6/pi-studio",
@@ -84,6 +84,10 @@
         "PARA",
         "Markdown",
         "HTML",
+        "PDF",
+        "Excel",
+        "Word",
+        "PPT",
         "学习",
         "notes"
       ],
@@ -95,9 +99,9 @@
       },
       "versions": [
         {
-          "version": "1.4.2",
+          "version": "1.4.3",
           "packagePath": "packages/notes-library",
-          "sha256": "0255e48db3ceff6b9bc4da4c758ce6c4ff5178d2501a4bc0fa7abdd0b54654d7",
+          "sha256": "c34f79b68a05b11d6b72d4afc671c98b4cd3c749b8ce098c5f16ceddd64706c5",
           "publishedAt": "2026-12-01T00:00:00.000Z"
         }
       ]

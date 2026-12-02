@@ -333,11 +333,8 @@ function PermissionPolicyWorkspace({
     <SettingsPageHeader
       title="权限策略"
       iconPosition="end"
+      iconName="permissions"
       meta="管理权限方案与工具确认边界。"
-      icon={<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-        <path d="M16 2.5c3.3 2.3 7.4 3.8 12 4.5v8c0 6.2-4.7 11-12 14.5C8.7 26 4 21.2 4 15V7c4.6-.7 8.7-2.2 12-4.5Z" />
-        <path d="m11 15.5 3.4 3.4 6.8-7.1" stroke="var(--accent)" />
-      </svg>}
     />
 
     <SettingsProfileLibrary

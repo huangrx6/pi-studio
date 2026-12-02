@@ -43,7 +43,9 @@ export function derivePairingKeys(secretBytes) {
   return { proofKey, pskKey, proofHashHex };
 }
 
-function isLocalOrPrivateHost(hostname) {
+export const NATIVE_PAIRING_APP_ORIGIN = 'pistudio://pair';
+
+export function isLocalOrPrivateHost(hostname) {
   const h = String(hostname || '').toLowerCase();
   if (h === 'localhost' || h === '127.0.0.1' || h === '[::1]' || h === '::1' || h.endsWith('.local')) {
     return true;
@@ -59,15 +61,22 @@ function isLocalOrPrivateHost(hostname) {
 }
 
 export function buildPairingQrUrl(appOrigin, relayOrigin, secretBytes) {
-  const app = new URL(appOrigin);
   const relay = new URL(relayOrigin);
-  if (app.protocol !== 'https:' && !(app.protocol === 'http:' && isLocalOrPrivateHost(app.hostname))) {
-    throw new Error('App origin must use https (or http on local/LAN address)');
-  }
   if (relay.protocol !== 'https:' && relay.protocol !== 'http:') {
     throw new Error('Relay origin must use https or http');
   }
   const frag = `r=${encodeURIComponent(relay.origin)}&s=${base64UrlEncode(secretBytes)}`;
+  const rawApp = typeof appOrigin === 'string' ? appOrigin.trim() : '';
+  if (!rawApp) {
+    return `${NATIVE_PAIRING_APP_ORIGIN}#${frag}`;
+  }
+  const app = new URL(rawApp);
+  if (app.protocol === 'pistudio:') {
+    return `${NATIVE_PAIRING_APP_ORIGIN}#${frag}`;
+  }
+  if (app.protocol !== 'https:' && !(app.protocol === 'http:' && isLocalOrPrivateHost(app.hostname))) {
+    throw new Error('App origin must use https, pistudio://pair, or http on local/LAN address');
+  }
   return `${app.origin}/pair#${frag}`;
 }
 

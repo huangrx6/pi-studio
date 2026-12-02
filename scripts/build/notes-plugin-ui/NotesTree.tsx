@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type DragEvent, type RefObject } from 'react';
 import {
-  Archive, ChevronRight, CircleHelp, Code2, Compass, FileText, Folder, FolderKanban,
-  FolderOpen, Image, Inbox, LibraryBig, Plus, Search as SearchIcon, Settings2, X,
+  Archive, ChevronRight, CircleHelp, Code2, Compass, FileSpreadsheet, FileText, FileType2, Folder, FolderKanban,
+  FolderOpen, Image, Inbox, LibraryBig, Plus, Presentation, Search as SearchIcon, Settings2, X,
 } from 'lucide-react';
 import libraryIcon from '../../../assets/official-plugins/packages/notes-library/assets/icon.png';
 import { label, type Entry, type Search, type Section, type Tree } from './bridge';
@@ -12,7 +12,15 @@ const SECTION_ICONS = {
   inbox: Inbox, projects: FolderKanban, areas: Compass, resources: LibraryBig,
   archive: Archive, assets: Image, system: Settings2,
 };
-const FILE_ICONS = { markdown: FileText, html: Code2, image: Image, pdf: FileText };
+const FILE_ICONS = {
+  markdown: FileText,
+  html: Code2,
+  image: Image,
+  pdf: FileText,
+  spreadsheet: FileSpreadsheet,
+  docx: FileType2,
+  pptx: Presentation,
+};
 
 type Props = {
   tree: Tree;
@@ -58,7 +66,7 @@ export function NotesTree(props: Props) {
     let total = 0;
     for (const item of tree.entries) {
       if (item.kind === 'folder') continue;
-      if (item.kind === 'markdown' || item.kind === 'html') total += 1;
+      total += 1;
       const top = item.path.split('/')[0];
       if (top && top !== item.path) counts.set(top, (counts.get(top) ?? 0) + 1);
     }

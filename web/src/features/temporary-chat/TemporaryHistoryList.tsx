@@ -158,6 +158,11 @@ export function TemporaryHistoryList({
       <div
         key={item.id}
         className={`sidebar-row-shell session-row-shell temp-history-row-shell${isMenuOpen ? ' is-menu-open' : ''}`}
+        onContextMenu={(event) => {
+          event.preventDefault();
+          const moreBtn = event.currentTarget.querySelector<HTMLButtonElement>('button[aria-haspopup="menu"]');
+          if (moreBtn) setMenuState({ item, anchor: moreBtn });
+        }}
       >
         <button
           type="button"

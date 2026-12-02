@@ -7,10 +7,12 @@ import type { Preferences } from '../../shared/lib/preferences';
 import {
   DEFAULT_SHORTCUTS,
   SHORTCUT_ACTIONS,
+  SHORTCUT_GROUPS,
   comboFromEvent,
   formatShortcut,
   formatShortcutParts,
   normalizeShortcuts,
+  resolvePlatform,
   shortcutConflict,
 } from '../../shared/lib/shortcuts.ts';
 import './styles/shortcut-settings.css';
@@ -163,20 +165,22 @@ export function ShortcutSettings({ preferences, onChange }: {
     </li>;
   }
 
+  const isMac = resolvePlatform() === 'mac';
+
   return <div className="settings-preference-page shortcut-settings" ref={page}>
-    <SettingsPageHeader title="快捷键" iconPosition="end"
-      meta={<span id={helpId}>点选右侧按键，按下带修饰键的新组合即可保存。</span>}
-      icon={<svg className="shortcut-keyboard-mark" viewBox="0 0 32 32" fill="none" stroke="currentColor"
-        strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
-        <rect x="1" y="6.5" width="30" height="19" rx="3.5" />
-        <path d="M6 12h1m4 0h1m4 0h1M6 16.5h1m4 0h1m4 0h1M9 21h7" />
-        <path stroke="var(--accent)" d="M26 13v5h-5m2.5-2.5L21 18l2.5 2.5" />
-      </svg>} />
+    <SettingsPageHeader title="快捷键" iconPosition="end" iconName="shortcuts"
+      meta={<span id={helpId}>点选右侧按键，按下带修饰键的新组合即可保存；{isMac ? '当前按 macOS 显示（⌘ / ⌥ / ⇧），Windows 与 Linux 自动适配为 Ctrl / Alt / Shift。' : '当前按 Windows / Linux 显示（Ctrl / Alt / Shift），macOS 自动适配为 ⌘ / ⌥ / ⇧。'}</span>} />
     <p className="sr-only" role="status" aria-atomic="true">{status}</p>
     <div className="settings-preference-groups">
-      <ul className="settings-preference-card shortcut-bindings" aria-label="快捷键绑定">
-        {SHORTCUT_ACTIONS.map(renderShortcut)}
-      </ul>
+      {SHORTCUT_GROUPS.map(group => {
+        const items = SHORTCUT_ACTIONS.filter(action => action.group === group.id);
+        return <section className="shortcut-section" key={group.id} aria-label={group.label}>
+          <h3 className="shortcut-section-title">{group.label}</h3>
+          <ul className="settings-preference-card shortcut-bindings" aria-label={group.label}>
+            {items.map(renderShortcut)}
+          </ul>
+        </section>;
+      })}
       {customActions.length > 0 && <div className="shortcut-footer">
         <span>已自定义 {customActions.length} 项</span>
         <button type="button" className="secondary-button" title="恢复所有快捷键的默认值" onClick={resetAll}>

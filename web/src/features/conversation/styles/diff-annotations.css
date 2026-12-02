@@ -1,0 +1,208 @@
+.diff-line.is-annotatable .diff-gutter {
+  position: relative;
+  cursor: pointer;
+}
+
+.diff-gutter-add {
+  position: absolute;
+  left: 3px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 16px;
+  height: 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-tag);
+  background: var(--accent);
+  color: var(--surface-canvas);
+  opacity: 0;
+  cursor: pointer;
+  transition: opacity var(--transition-fast);
+}
+
+.diff-line.is-annotatable:hover .diff-gutter-add,
+.diff-line.is-selected-range .diff-gutter-add,
+.diff-gutter-add:focus-visible {
+  opacity: 1;
+}
+
+.diff-line.is-selected-range {
+  background: var(--accent-soft);
+}
+
+.diff-annot-slot {
+  padding: var(--space-2) var(--space-3);
+  border-top: 1px solid var(--divider);
+  border-bottom: 1px solid var(--divider);
+  background: var(--surface-raised);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.diff-annot-editor {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--accent-soft-border);
+  border-radius: var(--radius-control);
+  background: var(--surface-canvas);
+}
+
+.diff-annot-editor-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.diff-annot-loc {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--text-caption);
+  font-family: var(--font-mono);
+  color: var(--muted);
+}
+
+.diff-annot-editor textarea {
+  width: 100%;
+  resize: vertical;
+  padding: var(--space-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-control);
+  background: var(--surface-canvas);
+  color: var(--text);
+  font-family: inherit;
+  font-size: var(--text-body);
+}
+
+.diff-annot-editor-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+.diff-annot-card {
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--accent);
+  border-radius: var(--radius-control);
+  background: var(--surface-canvas);
+}
+
+.diff-annot-card.is-must_fix {
+  border-left-color: var(--error);
+}
+
+.diff-annot-card.is-suggestion {
+  border-left-color: var(--accent);
+}
+
+.diff-annot-card.is-question {
+  border-left-color: var(--warning);
+}
+
+.diff-annot-card.is-status-resolved {
+  opacity: 0.68;
+}
+
+.diff-annot-card-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+  margin-bottom: 4px;
+  font-size: var(--text-caption);
+}
+
+.diff-annot-badge {
+  padding: 1px 7px;
+  border-radius: var(--radius-round);
+  font-size: var(--text-caption);
+  font-weight: var(--weight-medium);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.diff-annot-badge.is-must_fix {
+  background: var(--error-soft);
+  color: var(--error);
+}
+
+.diff-annot-badge.is-question {
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+
+.diff-annot-author {
+  font-weight: var(--weight-medium);
+  color: var(--text);
+}
+
+.diff-annot-range {
+  font-family: var(--font-mono);
+  color: var(--text-3);
+}
+
+.diff-annot-status {
+  color: var(--muted);
+}
+
+.diff-annot-card-actions {
+  margin-inline-start: auto;
+  display: inline-flex;
+  gap: 2px;
+}
+
+.diff-annot-body {
+  margin: 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-size: var(--text-body);
+  line-height: 1.45;
+  color: var(--text);
+}
+
+.diff-annot-draft-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 12;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+  padding: var(--space-3) var(--space-4);
+  border-top: 1px solid var(--accent-soft-border);
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-float);
+}
+
+.diff-annot-draft-summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--text-description);
+  color: var(--text);
+}
+
+.diff-annot-draft-summary span {
+  color: var(--muted);
+}
+
+.diff-annot-draft-input {
+  flex: 1;
+  min-width: 180px;
+  padding: 6px 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-control);
+  background: var(--surface-canvas);
+  color: var(--text);
+  font-size: var(--text-body);
+}

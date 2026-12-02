@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Linking,
   Pressable,
@@ -20,6 +20,79 @@ type Block =
   | { type: 'hr' }
   | { type: 'table'; headers: string[]; rows: string[][] }
   | { type: 'paragraph'; content: string };
+
+/**
+ * Smoothly paces incoming network bursts at 60fps so streaming over cellular / public relay
+ * glides cleanly like native typewriter rendering without lagging behind fast outputs.
+ */
+export function useSmoothStreamingText(target: string, active: boolean): string {
+  const [displayed, setDisplayed] = useState(target);
+  const targetRef = useRef(target);
+  const shownLenRef = useRef(target.length);
+  const rafRef = useRef<number | null>(null);
+
+  targetRef.current = target;
+
+  useEffect(() => {
+    if (!active || !target) {
+      if (rafRef.current !== null) {
+        cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
+      }
+      shownLenRef.current = target.length;
+      setDisplayed(target);
+      return;
+    }
+
+    setDisplayed((prev) => {
+      if (!target.startsWith(prev)) {
+        shownLenRef.current = target.length;
+        return target;
+      }
+      shownLenRef.current = prev.length;
+      return prev;
+    });
+
+    if (rafRef.current !== null) return;
+
+    const tick = () => {
+      const full = targetRef.current;
+      const cur = shownLenRef.current;
+      if (cur >= full.length) {
+        rafRef.current = null;
+        return;
+      }
+      const backlog = full.length - cur;
+      let step = backlog <= 4 ? backlog : Math.max(2, Math.ceil(backlog / 5));
+      let nextLen = Math.min(full.length, cur + step);
+      // Avoid splitting UTF-16 surrogate pairs (emoji / CJK ext)
+      if (nextLen < full.length) {
+        const code = full.charCodeAt(nextLen - 1);
+        if (code >= 0xd800 && code <= 0xdbff) {
+          nextLen = Math.min(full.length, nextLen + 1);
+        }
+      }
+      shownLenRef.current = nextLen;
+      setDisplayed(full.slice(0, nextLen));
+      if (nextLen < full.length) {
+        rafRef.current = requestAnimationFrame(tick);
+      } else {
+        rafRef.current = null;
+      }
+    };
+
+    rafRef.current = requestAnimationFrame(tick);
+  }, [target, active]);
+
+  useEffect(() => () => {
+    if (rafRef.current !== null) {
+      cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
+    }
+  }, []);
+
+  return active ? displayed : target;
+}
 
 function splitTableRow(line: string): string[] {
   return line
@@ -196,7 +269,15 @@ function renderInline(text: string, theme: AppTheme): React.ReactNode[] {
   return parts;
 }
 
-function CodeBlockCard({ lang, content, theme }: { lang: string; content: string; theme: AppTheme }) {
+const CodeBlockCard = React.memo(function CodeBlockCard({
+  lang,
+  content,
+  theme,
+}: {
+  lang: string;
+  content: string;
+  theme: AppTheme;
+}) {
   const [copied, setCopied] = useState(false);
 
   async function onCopy() {
@@ -226,7 +307,7 @@ function CodeBlockCard({ lang, content, theme }: { lang: string; content: string
       </ScrollView>
     </View>
   );
-}
+});
 
 function measureTextUnits(text: string): number {
   let units = 0;
@@ -254,7 +335,7 @@ function computeColumnWidths(headers: string[], rows: string[][]): number[] {
   return widths;
 }
 
-function MarkdownTable({
+const MarkdownTable = React.memo(function MarkdownTable({
   headers,
   rows,
   theme,
@@ -322,82 +403,157 @@ function MarkdownTable({
       </ScrollView>
     </View>
   );
+});
+
+function blocksEqual(a: Block, b: Block): boolean {
+  if (a.type !== b.type) return false;
+  switch (a.type) {
+    case 'hr':
+      return true;
+    case 'code':
+      return b.type === 'code' && a.lang === b.lang && a.content === b.content;
+    case 'heading':
+      return b.type === 'heading' && a.level === b.level && a.content === b.content;
+    case 'quote':
+      return b.type === 'quote' && a.content === b.content;
+    case 'paragraph':
+      return b.type === 'paragraph' && a.content === b.content;
+    case 'list':
+      if (b.type !== 'list' || a.ordered !== b.ordered || a.items.length !== b.items.length) return false;
+      for (let i = 0; i < a.items.length; i += 1) {
+        if (a.items[i] !== b.items[i]) return false;
+      }
+      return true;
+    case 'table':
+      if (b.type !== 'table' || a.headers.length !== b.headers.length || a.rows.length !== b.rows.length) return false;
+      for (let i = 0; i < a.headers.length; i += 1) {
+        if (a.headers[i] !== b.headers[i]) return false;
+      }
+      for (let r = 0; r < a.rows.length; r += 1) {
+        if (a.rows[r].length !== b.rows[r].length) return false;
+        for (let c = 0; c < a.rows[r].length; c += 1) {
+          if (a.rows[r][c] !== b.rows[r][c]) return false;
+        }
+      }
+      return true;
+  }
 }
+
+const MarkdownBlockItem = React.memo(
+  function MarkdownBlockItem({
+    block,
+    theme,
+    compact,
+    showCursor,
+  }: {
+    block: Block;
+    theme: AppTheme;
+    compact: boolean;
+    showCursor: boolean;
+  }) {
+    const textStyle = compact
+      ? [styles.compactBodyText, { color: theme.text2 }]
+      : [styles.bodyText, { color: theme.text1 }];
+    const bulletStyle = compact
+      ? [styles.compactBullet, { color: theme.text3 }]
+      : [styles.bullet, { color: theme.text3 }];
+    const cursorNode = showCursor ? (
+      <Text style={[styles.streamCursor, { color: theme.accent }]}> ▍</Text>
+    ) : null;
+
+    if (block.type === 'code') {
+      return <CodeBlockCard lang={block.lang} content={block.content} theme={theme} />;
+    }
+    if (block.type === 'hr') {
+      return <View style={[styles.hr, { backgroundColor: theme.divider }]} />;
+    }
+    if (block.type === 'table') {
+      return <MarkdownTable headers={block.headers} rows={block.rows} theme={theme} />;
+    }
+    if (block.type === 'heading') {
+      const size = compact
+        ? block.level === 1 ? 14.5 : block.level === 2 ? 13.8 : 13.2
+        : block.level === 1 ? 18 : block.level === 2 ? 16.5 : 15;
+      return (
+        <Text
+          selectable
+          style={[
+            styles.heading,
+            compact && styles.compactHeading,
+            { fontSize: size, color: compact ? theme.text2 : theme.text1 },
+          ]}
+        >
+          {renderInline(block.content, theme)}
+          {cursorNode}
+        </Text>
+      );
+    }
+    if (block.type === 'quote') {
+      return (
+        <View style={[styles.quote, { borderLeftColor: theme.borderStrong }]}>
+          <Text selectable style={[textStyle, styles.shrinkText, { color: theme.text2 }]}>
+            {renderInline(block.content, theme)}
+            {cursorNode}
+          </Text>
+        </View>
+      );
+    }
+    if (block.type === 'list') {
+      return (
+        <View style={[styles.list, compact && styles.compactList]}>
+          {block.items.map((item, itemIdx) => (
+            <View key={itemIdx} style={styles.listRow}>
+              <Text style={bulletStyle}>
+                {block.ordered ? `${itemIdx + 1}.` : '•'}
+              </Text>
+              <Text selectable style={[textStyle, styles.listText]}>
+                {renderInline(item, theme)}
+                {showCursor && itemIdx === block.items.length - 1 ? cursorNode : null}
+              </Text>
+            </View>
+          ))}
+        </View>
+      );
+    }
+    return (
+      <Text selectable style={[textStyle, styles.shrinkText]}>
+        {renderInline(block.content, theme)}
+        {cursorNode}
+      </Text>
+    );
+  },
+  (prev, next) =>
+    prev.compact === next.compact &&
+    prev.showCursor === next.showCursor &&
+    prev.theme.id === next.theme.id &&
+    blocksEqual(prev.block, next.block)
+);
 
 export const MarkdownText = React.memo(function MarkdownText({
   text,
   theme,
   compact = false,
+  streaming = false,
 }: {
   text: string;
   theme: AppTheme;
   compact?: boolean;
+  streaming?: boolean;
 }) {
-  const blocks = useMemo(() => parseBlocks(text), [text]);
-  const textStyle = compact ? [styles.compactBodyText, { color: theme.text2 }] : [styles.bodyText, { color: theme.text1 }];
-  const bulletStyle = compact ? [styles.compactBullet, { color: theme.text3 }] : [styles.bullet, { color: theme.text3 }];
+  const renderedText = useSmoothStreamingText(text, streaming);
+  const blocks = useMemo(() => parseBlocks(renderedText), [renderedText]);
 
   return (
     <View style={[styles.root, compact && styles.compactRoot]}>
-      {blocks.map((block, idx) => {
-        if (block.type === 'code') {
-          return <CodeBlockCard key={idx} lang={block.lang} content={block.content} theme={theme} />;
-        }
-        if (block.type === 'hr') {
-          return <View key={idx} style={[styles.hr, { backgroundColor: theme.divider }]} />;
-        }
-        if (block.type === 'table') {
-          return <MarkdownTable key={idx} headers={block.headers} rows={block.rows} theme={theme} />;
-        }
-        if (block.type === 'heading') {
-          const size = compact
-            ? block.level === 1 ? 14.5 : block.level === 2 ? 13.8 : 13.2
-            : block.level === 1 ? 18 : block.level === 2 ? 16.5 : 15;
-          return (
-            <Text
-              key={idx}
-              selectable
-              style={[
-                styles.heading,
-                compact && styles.compactHeading,
-                { fontSize: size, color: compact ? theme.text2 : theme.text1 },
-              ]}
-            >
-              {renderInline(block.content, theme)}
-            </Text>
-          );
-        }
-        if (block.type === 'quote') {
-          return (
-            <View key={idx} style={[styles.quote, { borderLeftColor: theme.borderStrong }]}>
-              <Text selectable style={[textStyle, styles.shrinkText, { color: theme.text2 }]}>
-                {renderInline(block.content, theme)}
-              </Text>
-            </View>
-          );
-        }
-        if (block.type === 'list') {
-          return (
-            <View key={idx} style={[styles.list, compact && styles.compactList]}>
-              {block.items.map((item, itemIdx) => (
-                <View key={itemIdx} style={styles.listRow}>
-                  <Text style={bulletStyle}>
-                    {block.ordered ? `${itemIdx + 1}.` : '•'}
-                  </Text>
-                  <Text selectable style={[textStyle, styles.listText]}>
-                    {renderInline(item, theme)}
-                  </Text>
-                </View>
-              ))}
-            </View>
-          );
-        }
-        return (
-          <Text key={idx} selectable style={[textStyle, styles.shrinkText]}>
-            {renderInline(block.content, theme)}
-          </Text>
-        );
-      })}
+      {blocks.map((block, idx) => (
+        <MarkdownBlockItem
+          key={idx}
+          block={block}
+          theme={theme}
+          compact={compact}
+          showCursor={streaming && idx === blocks.length - 1}
+        />
+      ))}
     </View>
   );
 });
@@ -408,6 +564,7 @@ const styles = StyleSheet.create({
   bodyText: { fontSize: 15, lineHeight: 23.5, letterSpacing: -0.1 },
   compactBodyText: { fontSize: 13, lineHeight: 20, letterSpacing: -0.05 },
   shrinkText: { flexShrink: 1 },
+  streamCursor: { fontSize: 13.5, fontWeight: '700' },
   heading: { fontWeight: '600', letterSpacing: -0.25, marginTop: 8, marginBottom: 2, flexShrink: 1 },
   compactHeading: { marginTop: 4, marginBottom: 1 },
   hr: { height: 1, marginVertical: 8 },

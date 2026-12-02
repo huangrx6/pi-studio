@@ -11,7 +11,10 @@
       "supportsTablet": true,
       "bundleIdentifier": "dev.pi.studio.remote",
       "infoPlist": {
-        "NSCameraUsageDescription": "用于扫描桌面端 Pi Studio 显示的配对二维码，建立端到端加密连接。"
+        "NSCameraUsageDescription": "用于扫描桌面端 Pi Studio 显示的配对二维码，建立端到端加密连接。",
+        "NSAppTransportSecurity": {
+          "NSAllowsArbitraryLoads": true
+        }
       }
     },
     "android": {
@@ -31,7 +34,8 @@
         }
       ],
       "expo-secure-store",
-      "expo-asset"
+      "expo-asset",
+      "./plugins/withCleartextTraffic"
     ]
   }
 }

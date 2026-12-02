@@ -58,37 +58,88 @@ async function checkReadingProgress(fraction) {
   }, fraction);
 }
 
+const docPages = [
+  'guide.html',
+  'workbench.html',
+  'models-harness.html',
+  'automation-remote.html',
+  'plugins-ecosystem.html',
+  'plugin-dev.html',
+  'architecture.html',
+];
+const websiteDir = path.join(projectRoot, 'website');
+
 try {
+  // 1. Validate every multi-page doc file: anchors, local images, brand marks, zero overflow, light/dark
+  const docIdsByFile = new Map();
+  for (const file of docPages) {
+    const filePath = path.join(websiteDir, file);
+    await page.goto(pathToFileURL(filePath).href);
+    await checkBrandMarks();
+    await page.waitForFunction(() => document.fonts.status === 'loaded');
+    assert.equal(await page.locator('html').getAttribute('data-theme'), 'light', `${file} should default to light`);
+    assert.equal(await page.locator('.docs-aside').count(), 0, `${file}: duplicate right-hand nav should stay removed`);
+    assert.ok(await page.locator('.doc-section').count() >= 3, `${file} should contain structured doc sections`);
+
+    const ids = await page.locator('[id]').evaluateAll((els) => els.map((el) => el.id));
+    docIdsByFile.set(file, new Set(ids));
+
+    const missingLocalAnchors = await page.locator('a[href^="#"]').evaluateAll((links) => links
+      .map((link) => link.getAttribute('href')?.slice(1))
+      .filter(Boolean)
+      .filter((id, index, all) => all.indexOf(id) === index)
+      .filter((id) => !document.getElementById(id)));
+    assert.deepEqual(missingLocalAnchors, [], `${file} missing anchors`);
+
+    const localImages = await page.locator('img').evaluateAll((images) => images.map((image) => image.src));
+    for (const source of localImages) {
+      await access(fileURLToPath(source));
+    }
+
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+    assert.ok(overflow <= 1, `${file} desktop overflow: ${overflow}px`);
+
+    if (file === 'plugin-dev.html') {
+      await page.screenshot({ path: path.join(output, 'plugin-dev-desktop-light.png'), animations: 'disabled' });
+    }
+  }
+
+  // Verify cross-page links across all 7 doc pages + index.html
+  for (const file of [...docPages, 'index.html']) {
+    await page.goto(pathToFileURL(path.join(websiteDir, file)).href);
+    const crossLinks = await page.locator('a[href*=".html"]').evaluateAll((links) => links
+      .map((link) => link.getAttribute('href'))
+      .filter((href) => href && !href.startsWith('http')));
+    for (const href of crossLinks) {
+      const [targetFile, hash] = href.split('#');
+      if (!targetFile || targetFile === 'index.html') continue;
+      const targetIds = docIdsByFile.get(targetFile);
+      assert.ok(targetIds, `${file} references unknown doc page: ${href}`);
+      if (hash) {
+        assert.ok(targetIds.has(hash), `${file} references missing anchor #${hash} in ${targetFile}`);
+      }
+    }
+  }
+
+  // 2. Detailed interactive checks on guide.html
   await page.goto(pathToFileURL(guidePath).href);
   await checkBrandMarks();
   await page.getByRole('heading', { name: '使用、扩展与实现手册', exact: true }).waitFor();
   await page.waitForFunction(() => document.fonts.status === 'loaded');
   assert.equal(await page.locator('html').getAttribute('data-theme'), 'light', 'guide should default to light even when the system prefers dark');
 
-  assert.equal(await page.locator('.doc-section').count(), 28);
-  assert.equal(await page.locator('.docs-aside').count(), 0, 'duplicate right-hand chapter navigation should stay removed');
-  const missingAnchors = await page.locator('a[href^="#"]').evaluateAll((links) => links
-    .map((link) => link.getAttribute('href')?.slice(1))
-    .filter(Boolean)
-    .filter((id, index, all) => all.indexOf(id) === index)
-    .filter((id) => !document.getElementById(id)));
-  assert.deepEqual(missingAnchors, []);
-
-  const localImages = await page.locator('img').evaluateAll((images) => images.map((image) => image.src));
-  for (const source of localImages) {
-    await access(fileURLToPath(source));
-  }
-
   const guideBackground = await page.locator('body').evaluate((element) => getComputedStyle(element).backgroundColor);
   assert.equal(guideBackground, 'rgb(255, 255, 255)');
 
   const search = page.getByRole('searchbox', { name: '搜索文档章节', exact: true });
+  await search.fill('主题色');
+  assert.ok(await page.locator('.nav-group li[data-search]:not(.is-filtered)').count() >= 1);
   await search.fill('扩展');
   assert.ok(await page.locator('.nav-group li[data-search]:not(.is-filtered)').count() >= 4);
   await search.fill('no-such-document-topic');
   await page.locator('#searchEmpty.is-visible').waitFor();
   await search.fill('');
-  assert.equal(await page.locator('.nav-group:not([hidden])').count(), 6);
+  assert.equal(await page.locator('.nav-group:not([hidden])').count(), 7);
   const searchBox = await page.locator('.docs-search').boundingBox();
   const firstNavGroup = await page.locator('.nav-group').first().boundingBox();
   assert.ok(searchBox && firstNavGroup, 'sidebar search and navigation should have layout boxes');

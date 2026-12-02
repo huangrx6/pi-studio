@@ -53,7 +53,7 @@ export function useSessionNavigation(foundation: AppFoundation, conversation: Co
         'view' in saved.teamRoute
       ) {
         const route = saved.teamRoute;
-        if (route.view === 'members' || route.view === 'board') f.setTeamRoute({ view: route.view });
+        if (route.view === 'inbox' || route.view === 'members' || route.view === 'board') f.setTeamRoute({ view: route.view });
         else if (
           route.view === 'workspace' &&
           'cwd' in route &&
@@ -70,7 +70,6 @@ export function useSessionNavigation(foundation: AppFoundation, conversation: Co
       if (
         'section' in saved &&
         typeof saved.section === 'string' &&
-        saved.section !== 'team' &&
         Object.hasOwn(sidebarSections, saved.section)
       )
         f.setSection(saved.section as SidebarSection);

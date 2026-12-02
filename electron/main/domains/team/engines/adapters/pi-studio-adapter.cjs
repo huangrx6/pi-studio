@@ -1,0 +1,197 @@
+'use strict';
+
+const { getStudioDatabase } = require('../../../../core/studio-db.cjs');
+const { updateTaskRun, updateTeamTask } = require('../../team-store.cjs');
+
+function normalizeAssistantBlocks(content) {
+  if (typeof content === 'string') {
+    return content.trim() ? [{ type: 'text', text: content }] : [];
+  }
+  if (!Array.isArray(content)) return [];
+  const blocks = [];
+  for (const block of content) {
+    if (!block || typeof block !== 'object') continue;
+    if (block.type === 'thinking' && typeof block.thinking === 'string' && block.thinking.trim()) {
+      blocks.push({ type: 'thinking', thinking: block.thinking.slice(0, 12_000) });
+    } else if (block.type === 'toolCall' && typeof block.name === 'string') {
+      blocks.push({
+        type: 'toolCall',
+        id: String(block.id || `tool-${blocks.length + 1}`),
+        name: block.name,
+        arguments: block.arguments || {},
+      });
+    } else if (block.type === 'text' && typeof block.text === 'string' && block.text.length > 0) {
+      blocks.push({ type: 'text', text: block.text });
+    }
+  }
+  return blocks;
+}
+
+/**
+ * Native Pi Studio (Pi Durable) engine adapter.
+ * Reuses Studio's Durable Harness, live event watch streaming, conversation persistence, and provider cleanup.
+ */
+async function executePiStudioAdapter({ task, bot, run, worktreeInfo, prompt, signal, onTranscriptUpdate }) {
+  const {
+    createConversation,
+    stopConversationWatch,
+    submitConversation,
+    subscribeConversation,
+  } = require('../../../../runtime/conversations.cjs');
+  const { getDurableRuntime } = require('../../../../runtime/durable-runtime.cjs');
+  const { releaseProviderSession } = require('../../../../runtime/provider-session.cjs');
+  const { endBrowserSession } = require('../../../browser/service/queue.cjs');
+
+  const runtime = await getDurableRuntime();
+  const { context, harness, storage } = runtime;
+  const { withAbortSignal } = await import('@earendil-works/chord/context');
+  const waiting = withAbortSignal(signal, context);
+  const studio = getStudioDatabase();
+
+  const modelRef = bot.engineModel || bot.model || '';
+  const isEphemeral = Boolean(task.ephemeral || run?.ephemeral);
+  const sessionPublicId = task.conversationId || (isEphemeral ? `team-chat-${task.id}` : `team-task-${task.id}`);
+  let row = studio.getConversation(sessionPublicId);
+  if (!row) {
+    signal.throwIfAborted();
+    await createConversation(
+      {
+        cwd: worktreeInfo.cwd,
+        title: isEphemeral ? `[群聊] ${task.title}` : `[团队 #${task.seqNo}] ${task.title}`,
+        ...(modelRef ? { modelRef } : {}),
+      },
+      { scheduledRunId: sessionPublicId },
+    );
+    row = studio.getConversation(sessionPublicId);
+  }
+  if (!row) throw new Error('无法创建团队任务执行会话');
+
+  if (!isEphemeral) {
+    if (task.conversationId !== sessionPublicId) {
+      updateTeamTask(task.id, { conversationId: sessionPublicId });
+    }
+    updateTaskRun(run.id, { conversationId: sessionPublicId, engineSessionId: sessionPublicId });
+  }
+
+  const conversation = await harness.conversation(Number(row.id), context);
+  if (!conversation) throw new Error('团队任务 Durable 会话不存在');
+
+  const watchOwner = `team-adapter:${run?.id || task.id}:${Date.now()}`;
+  let watching = false;
+  let lastEmitAt = 0;
+  let latestLiveBlocks = [];
+
+  if (typeof onTranscriptUpdate === 'function' && typeof subscribeConversation === 'function') {
+    try {
+      await subscribeConversation(sessionPublicId, watchOwner, (event) => {
+        if (!event || signal?.aborted) return;
+        const msg = event.type === 'assistant.updated'
+          ? event.payload?.message
+          : event.payload?.message?.role === 'assistant'
+            ? event.payload.message
+            : null;
+        if (!msg || msg.role !== 'assistant') return;
+        const blocks = normalizeAssistantBlocks(msg.content);
+        if (!blocks.length) return;
+        latestLiveBlocks = blocks;
+        const now = Date.now();
+        if (lastEmitAt === 0 || now - lastEmitAt >= 120) {
+          lastEmitAt = now;
+          try {
+            onTranscriptUpdate([
+              { role: 'user', content: [{ type: 'text', text: prompt }] },
+              { role: 'assistant', content: blocks },
+            ]);
+          } catch {
+            // Never disrupt Durable event loop.
+          }
+        }
+      });
+      watching = true;
+    } catch {
+      watching = false;
+    }
+  }
+
+  try {
+    const previous = await storage.submissionByRequest(conversation.id, run.id, context);
+    if (!previous || !['done', 'unanswered'].includes(previous.status)) signal.throwIfAborted();
+
+    const submissionId = previous?.id ?? Number((await submitConversation({
+      id: sessionPublicId,
+      text: prompt,
+      requestId: run.id,
+      whenBusy: 'reject',
+    }, { signal })).submissionId);
+
+    let settled = previous;
+    if (!settled || !['done', 'unanswered'].includes(settled.status)) {
+      const submission = await harness.submission(submissionId, context);
+      if (!submission) throw new Error('找不到本次任务的 Durable 执行记录');
+      settled = await submission.wait(waiting);
+    }
+
+    if (settled.status !== 'done') {
+      if (settled.reason === 'aborted') {
+        return { status: 'stopped', summary: '任务已手动停止', conversationId: sessionPublicId, engineSessionId: sessionPublicId };
+      }
+      throw new Error(typeof settled.detail?.message === 'string' ? settled.detail.message : `执行未完成（${settled.reason}）`);
+    }
+
+    if (!signal.aborted) await conversation.waitForIdle(waiting);
+    const receipt = await storage.entry(conversation.id, settled.answer, context);
+    const assistantMessages = (receipt?.entry?.model || []).filter((message) => message?.role === 'assistant');
+    const answer = assistantMessages.at(-1);
+    if (answer?.stopReason === 'error') {
+      throw new Error(answer.errorMessage || '模型请求失败');
+    }
+    if (answer?.stopReason === 'aborted') {
+      return { status: 'stopped', summary: '任务已手动停止', conversationId: sessionPublicId, engineSessionId: sessionPublicId };
+    }
+
+    // Collect full thinking, toolCall, and text blocks across all assistant turns in this submission.
+    const combinedBlocks = [];
+    for (const msg of assistantMessages) {
+      combinedBlocks.push(...normalizeAssistantBlocks(msg.content));
+    }
+    const finalBlocks = combinedBlocks.length ? combinedBlocks : latestLiveBlocks;
+    const text = finalBlocks
+      .filter((block) => block.type === 'text')
+      .map((block) => block.text)
+      .join('\n\n')
+      .trim();
+
+    const usage = answer?.usage || {};
+    const tokens = Number(usage.totalTokens || (Number(usage.input || 0) + Number(usage.output || 0)) || 0);
+    const costUsd = Number(usage.cost?.total || 0);
+
+    return {
+      status: 'completed',
+      summary: text || '任务已完成',
+      tokens,
+      costUsd,
+      conversationId: sessionPublicId,
+      engineSessionId: sessionPublicId,
+      transcript: [
+        { role: 'user', content: [{ type: 'text', text: prompt }] },
+        { role: 'assistant', content: finalBlocks },
+      ],
+    };
+  } finally {
+    if (watching && typeof stopConversationWatch === 'function') {
+      await stopConversationWatch(sessionPublicId, watchOwner).catch(() => {});
+    }
+    try {
+      await conversation.abort(context, { background: true });
+    } finally {
+      for (const id of studio.ownedConversationIds([conversation.id])) {
+        endBrowserSession(id);
+        await releaseProviderSession(runtime, id);
+      }
+    }
+  }
+}
+
+module.exports = {
+  executePiStudioAdapter,
+};

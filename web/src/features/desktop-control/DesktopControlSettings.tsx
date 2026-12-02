@@ -495,11 +495,7 @@ export function DesktopControlSettings() {
   return (
     <div className="settings-preference-page desktop-control-settings">
       {confirmation.dialog}
-      <SettingsPageHeader title="电脑操控" iconPosition="end" meta="本机应用授权与系统操控权限。"
-        icon={<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round">
-          <rect x="3" y="5" width="26" height="18" rx="3" /><path d="M16 23v4m-6 0h12" />
-          <path d="m11.5 11.5 2.5 7 1.4-3.2 3.1-1.3z" stroke="var(--accent)" />
-        </svg>} />
+      <SettingsPageHeader title="电脑操控" iconPosition="end" iconName="desktop-control" meta="本机应用授权与系统操控权限。" />
       {!status && (loadError ? <div className="settings-load-error"><p role="alert">{loadError}</p>
         <button type="button" className="settings-outline" onClick={() => void load()}>重新加载</button></div>
         : <div className="settings-loading-card"><LoadingState variant="section">正在加载电脑操控设置…</LoadingState></div>)}

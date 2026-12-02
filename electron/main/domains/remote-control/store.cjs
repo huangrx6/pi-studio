@@ -56,6 +56,19 @@ function normalizeOrigin(value) {
   return url.origin;
 }
 
+function normalizeAppOrigin(value) {
+  const trimmed = typeof value === 'string' ? value.trim() : '';
+  if (!trimmed) return '';
+  const url = new URL(trimmed);
+  if (url.protocol === 'pistudio:') {
+    return 'pistudio://pair';
+  }
+  if (url.protocol !== 'https:' && url.protocol !== 'http:') {
+    throw new Error('地址必须使用 https、http 或 pistudio://pair 协议');
+  }
+  return url.origin;
+}
+
 function createRemoteControlStore({
   database,
   encryptAsync = encryptValueAsync,
@@ -104,7 +117,7 @@ function createRemoteControlStore({
     const next = {
       enabled: typeof patch.enabled === 'boolean' ? patch.enabled : current.enabled,
       relayOrigin: patch.relayOrigin !== undefined ? normalizeOrigin(patch.relayOrigin) : current.relayOrigin,
-      appOrigin: patch.appOrigin !== undefined ? normalizeOrigin(patch.appOrigin) : current.appOrigin,
+      appOrigin: patch.appOrigin !== undefined ? normalizeAppOrigin(patch.appOrigin) : current.appOrigin,
       directEndpoint: patch.directEndpoint !== undefined ? normalizeOrigin(patch.directEndpoint) : current.directEndpoint,
       hostName: patch.hostName !== undefined
         ? (sanitizePeerString(patch.hostName) || current.hostName)

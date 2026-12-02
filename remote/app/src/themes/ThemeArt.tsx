@@ -3,18 +3,26 @@ import {
   Animated,
   Image,
   StyleSheet,
-  Text,
-  View,
   type ImageSourcePropType,
 } from 'react-native';
-import Svg, { Circle, Defs, LinearGradient, Stop } from 'react-native-svg';
 import type { AppTheme, ThemePackId } from './types';
 
 export type ArtSlot = 'onboardingHero' | 'assistantAvatar' | 'emptyWorkspace';
 
-const PACK_ASSETS: Partial<
-  Record<ThemePackId, { hero: ImageSourcePropType; avatar: ImageSourcePropType; empty: ImageSourcePropType }>
+const PACK_ASSETS: Record<
+  ThemePackId,
+  { hero: ImageSourcePropType; avatar: ImageSourcePropType; empty: ImageSourcePropType }
 > = {
+  'studio-light': {
+    hero: require('../../assets/themes/studio-light/hero.jpg'),
+    avatar: require('../../assets/themes/studio-light/avatar.jpg'),
+    empty: require('../../assets/themes/studio-light/hero.jpg'),
+  },
+  'studio-dark': {
+    hero: require('../../assets/themes/studio-dark/hero.jpg'),
+    avatar: require('../../assets/themes/studio-dark/avatar.jpg'),
+    empty: require('../../assets/themes/studio-dark/hero.jpg'),
+  },
   'paper-pop': {
     hero: require('../../assets/themes/paper-pop/hero.jpg'),
     avatar: require('../../assets/themes/paper-pop/avatar.jpg'),
@@ -41,54 +49,8 @@ export function getPackAvatarSource(packId: ThemePackId): ImageSourcePropType | 
   return PACK_ASSETS[packId]?.avatar || null;
 }
 
-function StudioMinimalArt({ slot, size, theme }: { slot: ArtSlot; size: number; theme: AppTheme }) {
-  if (slot === 'assistantAvatar') {
-    const r = Math.round(size * 0.32);
-    return (
-      <View
-        style={{
-          width: size,
-          height: size,
-          borderRadius: r,
-          backgroundColor: theme.primaryBtn,
-          alignItems: 'center',
-          justifyContent: 'center',
-        }}
-      >
-        <Text
-          style={{
-            color: theme.onPrimaryBtn,
-            fontSize: Math.round(size * 0.54),
-            fontWeight: '700',
-          }}
-        >
-          π
-        </Text>
-      </View>
-    );
-  }
-
-  return (
-    <View style={[styles.minimalHero, { width: size, height: size }]}>
-      <Svg width={size} height={size} viewBox="0 0 160 160">
-        <Defs>
-          <LinearGradient id="minGrad" x1="0" y1="0" x2="1" y2="1">
-            <Stop offset="0%" stopColor={theme.accent} stopOpacity="0.22" />
-            <Stop offset="100%" stopColor={theme.accent} stopOpacity="0.04" />
-          </LinearGradient>
-        </Defs>
-        <Circle cx="80" cy="80" r="68" fill="url(#minGrad)" stroke={theme.borderStrong} strokeWidth="1.2" />
-        <Circle cx="80" cy="80" r="46" fill={theme.chrome} stroke={theme.border} strokeWidth="1" />
-      </Svg>
-      <View style={styles.minimalCenter}>
-        <Text style={[styles.minimalGlyph, { color: theme.text1, fontSize: Math.round(size * 0.28) }]}>π</Text>
-      </View>
-    </View>
-  );
-}
-
 /**
- * Unified 6-slot artwork renderer across all ThemePacks.
+ * Unified artwork renderer across all ThemePacks.
  * Keeps dimensions and aspect ratios consistent so switching themes causes zero layout shift.
  */
 export function ThemeArt({
@@ -111,25 +73,17 @@ export function ThemeArt({
     }
     const loop = Animated.loop(
       Animated.sequence([
-        Animated.timing(pulse, { toValue: 1.07, duration: 900, useNativeDriver: true }),
-        Animated.timing(pulse, { toValue: 0.96, duration: 900, useNativeDriver: true }),
+        Animated.timing(pulse, { toValue: 1.05, duration: 950, useNativeDriver: true }),
+        Animated.timing(pulse, { toValue: 0.97, duration: 950, useNativeDriver: true }),
       ])
     );
     loop.start();
     return () => loop.stop();
   }, [animated, pulse]);
 
-  const defaultSize = slot === 'onboardingHero' ? 188 : slot === 'emptyWorkspace' ? 176 : 32;
+  const defaultSize = slot === 'onboardingHero' ? 192 : slot === 'emptyWorkspace' ? 168 : 32;
   const dim = size ?? defaultSize;
-  const assets = PACK_ASSETS[theme.id];
-
-  if (!assets) {
-    return (
-      <Animated.View style={{ transform: [{ scale: pulse }] }}>
-        <StudioMinimalArt slot={slot} size={dim} theme={theme} />
-      </Animated.View>
-    );
-  }
+  const assets = PACK_ASSETS[theme.id] || PACK_ASSETS['studio-light'];
 
   const source =
     slot === 'assistantAvatar'
@@ -138,11 +92,17 @@ export function ThemeArt({
         ? assets.empty
         : assets.hero;
 
-  const isLandscape = slot === 'emptyWorkspace';
+  const isStudioMinimal = theme.id === 'studio-light' || theme.id === 'studio-dark';
+  const isLandscape = slot === 'emptyWorkspace' && !isStudioMinimal;
   const width = isLandscape ? Math.round(dim * 1.32) : dim;
   const height = dim;
-  const radius = slot === 'assistantAvatar' ? Math.round(dim / 2) : Math.min(28, Math.round(dim * 0.2));
-  const showOutline = slot === 'assistantAvatar' && theme.id === 'paper-pop';
+  const radius =
+    slot === 'assistantAvatar'
+      ? Math.round(dim * 0.34)
+      : Math.min(34, Math.round(dim * 0.22));
+  const showOutline =
+    (slot === 'assistantAvatar' && theme.id === 'paper-pop') ||
+    (slot === 'onboardingHero' && isStudioMinimal);
 
   return (
     <Animated.View
@@ -153,7 +113,7 @@ export function ThemeArt({
           height,
           borderRadius: radius,
           backgroundColor: theme.artBg,
-          borderWidth: showOutline ? 1.5 : 0,
+          borderWidth: showOutline ? 1 : 0,
           borderColor: showOutline ? theme.border : 'transparent',
           transform: [{ scale: pulse }],
         },
@@ -173,21 +133,5 @@ const styles = StyleSheet.create({
   img: {
     width: '100%',
     height: '100%',
-  },
-  minimalHero: {
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  minimalCenter: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  minimalGlyph: {
-    fontWeight: '700',
   },
 });

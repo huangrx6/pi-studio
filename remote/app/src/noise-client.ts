@@ -1,4 +1,5 @@
 import { Platform } from 'react-native';
+import * as Device from 'expo-device';
 import {
   base64UrlDecode,
   base64UrlEncode,
@@ -76,12 +77,46 @@ export function extractQrPairingPayload(raw: string): { relayOrigin: string; man
   }
 }
 
-function defaultDeviceName(): string {
+const GENERIC_DEVICE_NAMES = new Set([
+  'iphone',
+  'ipad',
+  'ipod',
+  'ipod touch',
+  'android',
+  'unknown',
+  'simulator',
+  'ios simulator',
+]);
+
+export function detectDefaultDeviceName(): string {
+  const assigned = typeof Device.deviceName === 'string' ? Device.deviceName.trim() : '';
+  if (assigned && !GENERIC_DEVICE_NAMES.has(assigned.toLowerCase())) {
+    return assigned.slice(0, 32);
+  }
+  const model = typeof Device.modelName === 'string' ? Device.modelName.trim() : '';
+  const brand = typeof Device.brand === 'string' ? Device.brand.trim() : '';
+  if (model) {
+    if (Platform.OS === 'android' && brand && !model.toLowerCase().includes(brand.toLowerCase())) {
+      const prettyBrand = brand.charAt(0).toUpperCase() + brand.slice(1);
+      return `${prettyBrand} ${model}`.slice(0, 32);
+    }
+    return model.slice(0, 32);
+  }
+  if (assigned) return assigned.slice(0, 32);
   return Platform.OS === 'ios' ? 'iPhone' : Platform.OS === 'android' ? 'Android' : 'Pi Mobile';
 }
 
+function defaultDeviceName(): string {
+  return detectDefaultDeviceName();
+}
+
 function detectPlatform(): string {
-  return Platform.OS === 'ios' ? 'ios' : Platform.OS === 'android' ? 'android' : 'mobile';
+  const isTablet =
+    Device.deviceType === Device.DeviceType.TABLET ||
+    /ipad/i.test(Device.modelName || '');
+  if (Platform.OS === 'ios') return isTablet ? 'ipad' : 'ios';
+  if (Platform.OS === 'android') return isTablet ? 'android-tablet' : 'android';
+  return 'mobile';
 }
 
 function extractBinary(data: unknown): Uint8Array | null {

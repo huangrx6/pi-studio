@@ -103,15 +103,7 @@ export function AppearanceSettings({
     <SettingsPageHeader
       className="general-page-header"
       iconPosition="end"
-      icon={
-        <svg className="general-tuning-mark" viewBox="0 0 32 32" fill="none" stroke="currentColor"
-          strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
-          <rect x="4" y="6" width="16" height="20" rx="3.5" />
-          <path d="M9 12h6M9 16.5h4" />
-          <circle className="general-tuning-accent" cx="22" cy="18" r="6.5" />
-          <circle cx="22" cy="18" r="2" />
-        </svg>
-      }
+      iconName="appearance"
       title="外观"
       meta="主题配色、字号、背景与动效。"
     />

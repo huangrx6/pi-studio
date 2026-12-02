@@ -1,7 +1,8 @@
 const path = require('node:path');
+const { execFile } = require('node:child_process');
 const { randomUUID } = require('node:crypto');
 const { pathToFileURL } = require('node:url');
-const { WebContentsView, ipcMain, shell } = require('electron');
+const { WebContentsView, dialog, ipcMain, shell } = require('electron');
 const { DEV, getWindow } = require('../../core/state.cjs');
 const { getStudioDatabase } = require('../../core/studio-db.cjs');
 const { resolveBrowserOpenUrl } = require('../../domains/browser/service/open-target.cjs');
@@ -9,6 +10,7 @@ const { normalizeExternalHttpUrl } = require('../../core/external-url.cjs');
 const { isAllowedLocalHtmlUrl } = require('../../domains/browser/local-html.cjs');
 const { installRendererSecurity, showMainWindow } = require('../window/index.cjs');
 const { fitToolBounds, dragToolBounds, placementForBounds } = require('./bounds.cjs');
+const { TOOL_SHORTCUT_DEFAULTS, matchToolWindowShortcut, normalizeToolShortcuts } = require('./shortcuts.cjs');
 
 const groups = new Set();
 let context = { key: 'studio', title: 'Pi Studio' };
@@ -22,6 +24,8 @@ let attached = false;
 let maximized = false;
 let placement = { offsetX: 0, offsetY: 0 };
 let drag;
+let toolShortcuts = { ...TOOL_SHORTCUT_DEFAULTS };
+let pendingQuitConfirm = null;
 const dragHandles = new Set(['move', 'n', 'ne', 'e', 'se', 's', 'sw', 'w', 'nw']);
 
 function toolContents() {
@@ -67,8 +71,17 @@ function groupFor(owner) {
   let group = groupByKey(owner.key);
   if (!group) {
     const saved = getStudioDatabase().getSessionLayout(owner.key, 'tools');
-    const tabs = (Array.isArray(saved?.tabs) ? saved.tabs : []).filter(tab =>
-      tab && typeof tab.id === 'string' && ['terminal', 'browser', 'extension'].includes(tab.kind));
+    const tabs = (Array.isArray(saved?.tabs) ? saved.tabs : [])
+      .filter(tab => tab && typeof tab.id === 'string' && ['terminal', 'browser', 'extension'].includes(tab.kind))
+      .map(tab => {
+        const customTitle = typeof tab.customTitle === 'string' && tab.customTitle.trim()
+          ? tab.customTitle.trim().slice(0, 80)
+          : undefined;
+        return {
+          ...tab,
+          ...(customTitle ? { customTitle } : {}),
+        };
+      });
     const active = saved?.active === '' || tabs.some(tab => tab.id === saved?.active) ? saved.active : tabs[0]?.id || '';
     group = { mountId: randomUUID(), context: owner, tabs, active };
     groups.add(group);
@@ -81,10 +94,11 @@ function groupFor(owner) {
 function save(group) {
   getStudioDatabase().setSessionLayout(group.context.key, 'tools', {
     active: group.active,
-    tabs: group.tabs.map(({ id, kind, title, url, panelId, remoteHostId }) => ({
+    tabs: group.tabs.map(({ id, kind, title, customTitle, url, panelId, remoteHostId }) => ({
       id,
       kind,
       title,
+      ...(customTitle ? { customTitle } : {}),
       url,
       panelId,
       ...(remoteHostId ? { remoteHostId } : {}),
@@ -193,16 +207,30 @@ function loadView() {
   const contents = view.webContents;
   view.setBackgroundColor('#00000000');
   const handleShortcut = (event, input) => {
-    if (!attached || input.type !== 'keyDown' || input.alt || input.isComposing
-      || !(process.platform === 'darwin' ? input.meta : input.control)) return;
-    const key = input.key.toLowerCase();
-    if (!(key === 'w' && !input.shift || key === 't' && !input.shift || key === 'b' && input.shift)) return;
+    if (!attached) return;
+    const action = matchToolWindowShortcut(input, toolShortcuts, process.platform);
+    if (!action) return;
     event.preventDefault();
     if (input.isAutoRepeat) return;
-    if (key === 'w') return hideTools();
-    openTab(groupFor(context), { kind: key === 't' ? 'terminal' : 'browser', newTab: true });
-    contents.focus();
-    publish();
+    if (action === 'toggleToolWindow') return hideTools();
+    if (action === 'toggleToolWindowMaximize') {
+      drag = undefined;
+      maximized = !maximized;
+      fitView();
+      publish();
+      return;
+    }
+    if (action === 'newToolTerminal' || action === 'openTerminal') {
+      openTab(groupFor(context), { kind: 'terminal' });
+      contents.focus();
+      publish();
+      return;
+    }
+    if (action === 'openBrowser') {
+      openTab(groupFor(context), { kind: 'browser', newTab: true });
+      contents.focus();
+      publish();
+    }
   };
   contents.on('before-input-event', handleShortcut);
   contents.on('did-attach-webview', (_event, guest) => guest.on('before-input-event', handleShortcut));
@@ -243,6 +271,7 @@ async function reveal() {
   pendingReveal = false;
   showMainWindow();
   if (!attached) {
+    fitView();
     host.contentView.addChildView(toolView);
     attached = true;
     fitView();
@@ -318,7 +347,14 @@ async function command(key, value) {
     }
     if (value.kind === 'start') group.active = '';
     else if (value.kind === 'activate' && group.tabs.some(tab => tab.id === value.id)) group.active = value.id;
-    else if (value.kind === 'close') return closeTabs(group, [value.id]);
+    else if (value.kind === 'rename') {
+      const tab = group.tabs.find(item => item.id === value.id);
+      if (!tab) return;
+      const nextCustom = typeof value.title === 'string' ? value.title.trim().slice(0, 80) : '';
+      if ((tab.customTitle || '') === nextCustom) return;
+      if (nextCustom) tab.customTitle = nextCustom;
+      else delete tab.customTitle;
+    } else if (value.kind === 'close') return closeTabs(group, [value.id]);
     else if (value.kind === 'close-tabs' && Array.isArray(value.ids)) return closeTabs(group, value.ids, value.keepId);
     else if (value.kind === 'restart') {
       const tab = group.tabs.find(item => item.kind === 'terminal' && item.id === value.id);
@@ -422,6 +458,194 @@ function forgetToolWindowOwners(keys) {
   if (toolView) { groupFor(context); publish(); }
 }
 
+async function toggleMaximizeTools() {
+  if (!attached) {
+    maximized = true;
+    await openTools();
+    return;
+  }
+  drag = undefined;
+  maximized = !maximized;
+  fitView();
+  publish();
+}
+
+function detectChildCommandsByPpid(pids) {
+  const targetPids = new Set(pids.filter(pid => Number.isInteger(pid) && pid > 1));
+  if (targetPids.size === 0 || process.platform === 'win32') return Promise.resolve(new Map());
+  return new Promise((resolve) => {
+    execFile('ps', ['-eo', 'pid=,ppid=,comm='], { encoding: 'utf8', timeout: 1_500, maxBuffer: 1024 * 1024 }, (err, stdout) => {
+      const result = new Map();
+      if (err || !stdout) {
+        resolve(result);
+        return;
+      }
+      const childrenByParent = new Map();
+      for (const line of String(stdout).split(/\r?\n/)) {
+        const match = /^\s*(\d+)\s+(\d+)\s+(.+?)\s*$/.exec(line);
+        if (!match) continue;
+        const pid = Number(match[1]);
+        const ppid = Number(match[2]);
+        const comm = path.basename(match[3].trim());
+        if (!Number.isInteger(pid) || !Number.isInteger(ppid) || !comm) continue;
+        const list = childrenByParent.get(ppid) || [];
+        list.push({ pid, comm });
+        childrenByParent.set(ppid, list);
+      }
+      for (const rootPid of targetPids) {
+        const found = [];
+        const queue = [...(childrenByParent.get(rootPid) || [])];
+        const visited = new Set([rootPid]);
+        while (queue.length > 0 && found.length < 4) {
+          const item = queue.shift();
+          if (visited.has(item.pid)) continue;
+          visited.add(item.pid);
+          if (!found.includes(item.comm)) found.push(item.comm);
+          const next = childrenByParent.get(item.pid);
+          if (next) queue.push(...next);
+        }
+        if (found.length > 0) result.set(rootPid, found);
+      }
+      resolve(result);
+    });
+  });
+}
+
+async function inspectActiveToolActivity() {
+  const localTerminals = require('../../domains/terminal/ipc.cjs').listRunningLocalTerminals();
+  const remoteHosts = require('../../domains/remote-hosts/index.cjs');
+  const remoteTerminals = remoteHosts.listRunningRemoteTerminals();
+  const tunnelCount = remoteHosts.activeRemoteTunnelCount();
+  const childMap = await detectChildCommandsByPpid(localTerminals.map(item => item.pid));
+
+  const terminals = [...localTerminals, ...remoteTerminals].map((session) => {
+    const match = findToolTab(session.id);
+    const ownerKey = match?.group?.context?.key || 'studio';
+    const ownerTitle = match?.group?.context?.title || 'Pi Studio';
+    const tabTitle = match?.tab?.customTitle || match?.tab?.title || session.title || '终端';
+    const childProcesses = session.pid ? (childMap.get(session.pid) || []) : [];
+    const ownerScope = ownerKey === 'studio' ? 'studio' : 'session';
+    return {
+      id: session.id,
+      tabTitle,
+      ownerKey,
+      ownerTitle,
+      ownerScope,
+      remote: Boolean(session.remote),
+      childProcesses,
+    };
+  });
+
+  const busyTerminalCount = terminals.filter(item => item.remote || item.childProcesses.length > 0).length;
+  return {
+    panelVisible: visible(),
+    terminals,
+    totalRunningTerminals: terminals.length,
+    busyTerminalCount,
+    tunnelCount,
+  };
+}
+
+function clearTerminalTabsOnQuit() {
+  for (const group of groups.values()) {
+    const remaining = group.tabs.filter(tab => tab.kind !== 'terminal');
+    if (remaining.length === group.tabs.length) continue;
+    const nextActive = remaining.some(tab => tab.id === group.active) ? group.active : (remaining[0]?.id || '');
+    try {
+      save({ ...group, tabs: remaining, active: nextActive });
+      group.tabs = remaining;
+      group.active = nextActive;
+    } catch {
+      // Never block shutdown if layout persistence fails.
+    }
+  }
+}
+
+async function confirmQuitIfToolsActive() {
+  const activity = await inspectActiveToolActivity();
+  if (activity.totalRunningTerminals === 0 && activity.tunnelCount === 0) {
+    return { proceed: true };
+  }
+
+  const mainWin = getWindow();
+  if (mainWin && !mainWin.isDestroyed() && !mainWin.webContents.isDestroyed()) {
+    const wasAttached = attached;
+    if (attached) hideTools();
+    if (!mainWin.isVisible() || mainWin.isMinimized()) showMainWindow();
+    else mainWin.focus();
+
+    const requestId = randomUUID();
+    const action = await new Promise((resolve) => {
+      const cleanup = () => {
+        if (pendingQuitConfirm?.requestId === requestId) pendingQuitConfirm = null;
+        mainWin.removeListener('closed', onClosed);
+      };
+      const finish = (choice) => {
+        cleanup();
+        resolve(choice);
+      };
+      const onClosed = () => finish('cancel');
+      pendingQuitConfirm = { requestId, resolve: finish };
+      mainWin.once('closed', onClosed);
+      try {
+        mainWin.webContents.send('pi:quit-confirm-request', { requestId, activity });
+      } catch {
+        finish('fallback');
+      }
+    });
+
+    if (action === 'cancel') {
+      if (wasAttached) void reveal().catch(() => {});
+      return { proceed: false };
+    }
+    if (action === 'quit-clear') {
+      return { proceed: true, onConfirmed: clearTerminalTabsOnQuit };
+    }
+    if (action === 'quit') {
+      return { proceed: true };
+    }
+  }
+
+  // Fallback to native dialog only when main window is unavailable/destroyed.
+  const summaryParts = [];
+  if (activity.totalRunningTerminals > 0) {
+    summaryParts.push(`${activity.totalRunningTerminals} 个工具面板终端仍在运行${activity.panelVisible ? '' : '（面板已收起）'}`);
+  }
+  if (activity.tunnelCount > 0) {
+    summaryParts.push(`${activity.tunnelCount} 条 SSH 端口转发隧道正在运行`);
+  }
+  const lines = activity.terminals.slice(0, 6).map((item) => {
+    const scopePrefix = item.ownerScope === 'session' ? `会话「${item.ownerTitle}」` : '全局工具面板';
+    const stateNote = item.remote
+      ? 'SSH 远程会话'
+      : item.childProcesses.length > 0
+        ? `运行中：${item.childProcesses.join(', ')}`
+        : 'Shell 空闲';
+    return `• [${scopePrefix}] ${item.tabTitle}（${stateNote}）`;
+  });
+  if (activity.terminals.length > 6) {
+    lines.push(`• …以及其余 ${activity.terminals.length - 6} 个运行中终端`);
+  }
+  const { response } = await dialog.showMessageBox(undefined, {
+    type: 'warning',
+    title: '确认退出 Pi Studio',
+    message: `当前有 ${summaryParts.join('，且有 ')}。是否确认退出？`,
+    detail: lines.join('\n'),
+    buttons: ['退出并清空终端标签', '退出并保留标签', '取消'],
+    defaultId: 2,
+    cancelId: 2,
+    noLink: true,
+  });
+  if (response === 2) {
+    if (process.platform !== 'darwin' && (!mainWin || mainWin.isDestroyed())) showMainWindow();
+    return { proceed: false };
+  }
+  if (response === 0) {
+    return { proceed: true, onConfirmed: clearTerminalTabsOnQuit };
+  }
+  return { proceed: true };
+}
+
 function registerToolWindowIpc() {
   ipcMain.handle('pi:tool-window-context', (event, next) => {
     assertSender(event, getWindow()?.webContents);
@@ -457,6 +681,22 @@ function registerToolWindowIpc() {
     assertSender(event, getWindow()?.webContents);
     return attached || pendingReveal ? hideTools() : openTools();
   });
+  ipcMain.handle('pi:tool-window-maximize', event => {
+    assertSender(event, getWindow()?.webContents);
+    return toggleMaximizeTools();
+  });
+  ipcMain.handle('pi:tool-window-shortcuts', (event, next) => {
+    assertSender(event, getWindow()?.webContents);
+    toolShortcuts = normalizeToolShortcuts(next);
+  });
+  ipcMain.handle('pi:quit-confirm-response', (event, payload = {}) => {
+    assertSender(event, getWindow()?.webContents);
+    const requestId = typeof payload?.requestId === 'string' ? payload.requestId : '';
+    const action = ['cancel', 'quit', 'quit-clear'].includes(payload?.action) ? payload.action : 'cancel';
+    if (pendingQuitConfirm && pendingQuitConfirm.requestId === requestId) {
+      pendingQuitConfirm.resolve(action);
+    }
+  });
   ipcMain.handle('pi:tool-window-visible', event => {
     assertSender(event, getWindow()?.webContents);
     return visible();
@@ -472,4 +712,15 @@ function registerToolWindowIpc() {
   });
 }
 
-module.exports = { toolContents, registerToolWindowIpc, dispatchBrowserCommand, browserConversationOwner, assertToolTab, adoptDraftTools, forgetToolWindowOwners };
+module.exports = {
+  toolContents,
+  registerToolWindowIpc,
+  dispatchBrowserCommand,
+  browserConversationOwner,
+  assertToolTab,
+  adoptDraftTools,
+  forgetToolWindowOwners,
+  inspectActiveToolActivity,
+  clearTerminalTabsOnQuit,
+  confirmQuitIfToolsActive,
+};

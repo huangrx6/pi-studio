@@ -131,4 +131,8 @@ function closeTerminalForOwner(ownerId, id) {
   return terminalSessions?.close({ ownerId, id });
 }
 
-module.exports = { registerTerminalIpc, shutdownTerminalSessions, closeTerminalForOwner };
+function listRunningLocalTerminals() {
+  return terminalSessions ? terminalSessions.runningSessions() : [];
+}
+
+module.exports = { registerTerminalIpc, shutdownTerminalSessions, closeTerminalForOwner, listRunningLocalTerminals };

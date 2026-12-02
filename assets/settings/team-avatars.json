@@ -1,0 +1,24 @@
+{
+  "mecha": {
+    "bot-cobalt-visor": "钴蓝领航员",
+    "bot-amber-lens": "琥珀侦察机",
+    "bot-mint-cube": "薄荷工程师",
+    "bot-coral-ears": "珊瑚编排者",
+    "bot-obsidian-owl": "曜黑审阅官",
+    "bot-violet-orb": "星紫悬浮核",
+    "bot-jade-cat": "翡翠机甲猫",
+    "bot-copper-retro": "赤铜终端机",
+    "bot-slate-knight": "板岩守卫者"
+  },
+  "companions": {
+    "bot-fox-mech": "赤狐快攻手",
+    "bot-octo-coder": "章鱼多线程",
+    "bot-panda-core": "熊猫稳健核",
+    "bot-astro-helm": "宇航探索者",
+    "bot-shiba-scout": "柴犬测试员",
+    "bot-duck-debug": "橡皮鸭调试",
+    "bot-bear-ops": "泰迪运维官",
+    "bot-bunny-fast": "灵兔极速版",
+    "bot-whale-architect": "蓝鲸架构师"
+  }
+}

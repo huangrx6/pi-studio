@@ -1,5 +1,5 @@
 import { type ReactNode, useRef, useState } from 'react';
-import { Bot, Cpu, Plus } from 'lucide-react';
+import { Cpu, Plus } from 'lucide-react';
 import { LoadingState } from '../../shared/ui/LoadingState';
 import { useDeferredEnter } from '../../shared/ui/useDeferredEnter';
 import { SettingsPageHeader } from '../../shared/settings/SettingsPageHeader';
@@ -47,7 +47,7 @@ export function SubagentProfileLibrary({ cwd, models, canDelegate, embedded = fa
   const createButton = <button ref={createRef} type="button" className="settings-save" aria-haspopup="dialog"
     onClick={() => open(emptyProfile)} disabled={!ready}><Plus aria-hidden="true" />新建子智能体</button>;
   return <>
-    {!embedded && <SettingsPageHeader title="子智能体" iconPosition="end" icon={<Bot />} meta={canDelegate === false
+    {!embedded && <SettingsPageHeader title="子智能体" iconPosition="end" iconName="subagents" meta={canDelegate === false
       ? <>在对话中使用 # 引用角色前，请启用子智能体工具。{onOpenAgentTools && <button type="button"
         className="settings-text-button role-enable" onClick={onOpenAgentTools}>去启用</button>}</>
       : '在对话中输入 # 即可调用已配置的角色。'} />}

@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>插件、MCP 与技能使用指南 — Pi Studio 文档</title>
+  <meta name="description" content="Pi Studio 官方插件（任务看板 v2.1.7、PARA 本地知识库 v1.4.3、Excalidraw 白板）、外部工具 MCP 接入、SKILL.md 技能管理与扩展界面定制完整指南。">
+  <link rel="icon" type="image/svg+xml" href="assets/pi-mark.svg">
+  <link rel="stylesheet" href="styles/docs.css">
+</head>
+<body>
+  <div class="reading-progress" id="readingProgress" aria-hidden="true"></div>
+
+  <header class="site-nav">
+    <div class="nav-inner">
+      <a class="brand" href="index.html" aria-label="返回 Pi Studio 产品首页">
+        <img class="brand-mark" src="assets/pi-mark.svg" width="24" height="24" alt="">
+        <span>Pi Studio</span>
+      </a>
+      <nav class="nav-links" aria-label="站点导航">
+        <a href="index.html">产品</a>
+        <a href="guide.html" aria-current="page">文档</a>
+        <a href="plugin-dev.html">插件与扩展开发</a>
+        <a href="architecture.html">架构与实现</a>
+        <a href="https://github.com/huangrx6/pi-studio/releases">Releases ↗</a>
+        <a href="https://github.com/huangrx6/pi-studio">GitHub ↗</a>
+      </nav>
+      <button class="theme-toggle" id="themeToggle" type="button" aria-label="切换亮暗主题">◐</button>
+      <button class="menu-toggle" id="menuToggle" type="button" aria-label="打开文档目录" aria-expanded="false">☰</button>
+    </div>
+  </header>
+
+  <button class="sidebar-scrim" id="sidebarScrim" type="button" aria-label="关闭文档目录"></button>
+
+  <div class="docs-shell">
+    <aside class="docs-sidebar" aria-label="文档目录">
+      <span class="sidebar-label">Directory <span id="docsChapterCount">7 pages</span></span>
+      <label class="docs-search">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+          <circle cx="11" cy="11" r="7"></circle>
+          <path d="m20 20-3.6-3.6"></path>
+        </svg>
+        <input id="docsSearch" type="search" placeholder="全站搜索章节、字段或关键词" autocomplete="off" aria-label="搜索文档章节">
+        <span class="search-hint">/</span>
+      </label>
+      <nav id="docsNav"></nav>
+      <p class="search-empty" id="searchEmpty">没有匹配的章节。试试“任务看板”“知识库”或“MCP”。</p>
+    </aside>
+
+    <main class="docs-main">
+      <article class="doc-article">
+        <header class="article-hero">
+          <div class="page-breadcrumb"><a href="guide.html">Pi Studio Docs</a><span>/</span><span>05 · 插件与生态</span></div>
+          <h1>插件、MCP 与技能使用指南</h1>
+          <p class="article-lead">
+            点击侧边栏永久入口「插件」，即可一站式管理官方工作台应用、外部 MCP 工具服务、<code>SKILL.md</code> 领域技能与底层扩展。
+            想自己写一个插件？请直接前往 <a href="plugin-dev.html"><strong>06 · 插件与扩展开发手册 →</strong></a>。
+          </p>
+          <div class="page-toc" aria-label="本页目录">
+            <a href="#plugins">官方插件与工作台应用</a>
+            <a href="#mcp">外部工具 (MCP) 接入</a>
+            <a href="#skills">技能 (SKILL.md) 管理</a>
+            <a href="#extensions-use">扩展管理与界面定制</a>
+          </div>
+        </header>
+
+        <section class="doc-section" id="plugins">
+          <header class="section-heading">
+            <span class="section-kicker">01 / Official Plugins</span>
+            <h2 id="plugins-title">官方插件与工作台应用</h2>
+            <p>所有官方插件均打包完整沙箱 UI、AI 工具与配套技能，一键安装、即开即用。</p>
+          </header>
+          <div class="doc-copy">
+            <figure class="doc-shot">
+              <img src="assets/screens/plugins-dark.png" width="2880" height="1840" alt="Pi Studio 官方插件目录：任务看板、知识库与 Excalidraw。">
+              <figcaption>「插件 → 插件目录」展示已安装与可发现的插件包，支持目录安装、ZIP 安装与团队远程插件源。</figcaption>
+            </figure>
+
+            <h3>三款随应用分发的官方精品插件</h3>
+            <div class="table-wrap">
+              <table class="doc-table">
+                <thead><tr><th>插件名称 &amp; ID</th><th>核心能力</th><th>向 AI 开放什么</th></tr></thead>
+                <tbody>
+                  <tr>
+                    <td><strong>任务看板 v2.1.7</strong><br><code>studio.task-board</code></td>
+                    <td>顶部 4 项 KPI 概览条、看板 / 列表 / 归档三视图、需求/Bug/优化分类、优先级信号条、逾期/今日到期徽标、侧滑详情抽屉。</td>
+                    <td>提供 <code>task_board_*</code> 全套读写汇总工具 + 周报技能，在任意会话或临时对话直接让 AI 拆解任务或生成本周周报。</td>
+                  </tr>
+                  <tr>
+                    <td><strong>PARA 本地知识库 v1.4.3</strong><br><code>studio.notes-library</code></td>
+                    <td>连接本机任意目录，三栏结构（PARA 目录树 / Markdown &amp; HTML 读写 / 大纲与反向链接），原生支持 KaTeX 公式、Mermaid 图表、全文检索与草稿恢复。</td>
+                    <td>向 AI 开放笔记检索与按版本安全写入工具，支持把当前文档一键「带入临时聊天」深度追问。</td>
+                  </tr>
+                  <tr>
+                    <td><strong>Excalidraw 白板 v2.1.1</strong><br><code>studio.excalidraw</code></td>
+                    <td>按会话独立保存的实时手绘风白板，支持架构图、流程图、状态图、拓扑图与思维导图手动精修与 PNG/SVG 导出。</td>
+                    <td>在对话中描述需求即可实时观摩 AI 逐笔绘制图表，绘完直接在工作台拖拽微调。</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <figure class="doc-shot">
+              <img src="assets/screens/task-board-dark.png" width="2264" height="1674" alt="Pi Studio 任务看板 v2.1.7 深色界面。">
+              <figcaption>任务看板 v2.1.7：顶部 KPI 概览 + 四列看板 + 优先级与逾期状态标签。</figcaption>
+            </figure>
+
+            <figure class="doc-shot">
+              <img src="assets/screens/notes-library-light.png" width="2264" height="1674" alt="Pi Studio PARA 本地知识库 v1.4.3 浅色三栏界面。">
+              <figcaption>PARA 本地知识库 v1.4.3：左侧 PARA 目录树、中央阅读编辑区、右侧大纲与反向链接。</figcaption>
+            </figure>
+          </div>
+        </section>
+
+        <section class="doc-section" id="mcp">
+          <header class="section-heading">
+            <span class="section-kicker">02 / MCP Servers</span>
+            <h2 id="mcp-title">外部工具（MCP）接入指南</h2>
+            <p>桥接本机 STDIO 进程与远程 HTTP/OAuth 工具服务器，且默认按需发现以节省 Token。</p>
+          </header>
+          <div class="doc-copy">
+            <ul>
+              <li><strong>两种传输方式</strong>：<code>stdio</code>（本机子进程，指定 <code>command</code>、<code>args</code>、环境变量与 <code>cwd</code>）与 <code>http</code>（远程 Streamable HTTP / SSE 端点，原生支持 <strong>OAuth 2.0 授权登录</strong>）。</li>
+              <li><strong>三种工具暴露策略（<code>exposure</code>）</strong>：
+                <ul>
+                  <li><code>deferred</code>（推荐默认）：不在每轮系统提示中塞入全部工具 Schema，由 Agent 在需要时通过 <code>tool_search</code> 按需发现，大幅降低上下文 Token 占用；</li>
+                  <li><code>direct</code>：每轮直接向模型暴露该服务器的所有启用工具；</li>
+                  <li><code>hidden</code>：暂时保留配置但对模型隐藏。</li>
+                </ul>
+              </li>
+              <li><strong>单方法精细启停</strong>：点开任意 MCP 卡片可单独开关该服务器下的每一个方法，并查看连接诊断与延迟状态。</li>
+            </ul>
+          </div>
+        </section>
+
+        <section class="doc-section" id="skills">
+          <header class="section-heading">
+            <span class="section-kicker">03 / Skills</span>
+            <h2 id="skills-title">技能（<code>SKILL.md</code>）发现、信任与编写</h2>
+            <p>把团队的代码审查清单、发版流程或领域规范写成一个 Markdown 文件，随时按需唤醒。</p>
+          </header>
+          <div class="doc-copy">
+            <h3>技能的 4 个自动发现位置</h3>
+            <div class="table-wrap">
+              <table class="doc-table">
+                <thead><tr><th>分组</th><th>所在目录</th><th>信任规则</th></tr></thead>
+                <tbody>
+                  <tr><td><strong>Studio 应用技能</strong></td><td><code>~/.pi-studio/skills/</code></td><td>用户个人技能，默认信任。</td></tr>
+                  <tr><td><strong>插件托管技能</strong></td><td>已安装插件包内的 <code>skills/</code></td><td>随插件安装/卸载自动托管。</td></tr>
+                  <tr><td><strong>共享技能</strong></td><td><code>~/.agents/skills/</code> 等用户共享目录</td><td>跨工具复用的全局技能，默认可发现。</td></tr>
+                  <tr><td><strong>项目技能</strong></td><td>项目内 <code>.pi-studio/skills/</code></td><td><strong>需手动点击「信任」后才生效</strong>；文件内容变更后需重新核对信任。</td></tr>
+                </tbody>
+              </table>
+            </div>
+
+            <h3>最小可运行的 <code>SKILL.md</code> 写法</h3>
+            <div class="code-block">
+              <div class="code-head"><span>.pi-studio/skills/release-check/SKILL.md</span><button class="code-copy" type="button">复制</button></div>
+              <pre><code>---
+name: release-check
+description: 发版前自动检查版本号、发布说明格式、测试与构建产物。
+disableModelInvocation: false
+---
+
+# 发版前核查流程
+
+1. 核对 `package.json` 中的 `version` 与目标 Tag 一致。
+2. 运行 `node scripts/release/validate-release-notes.mjs --all`。
+3. 依次运行 `pnpm test` 与 `pnpm run build`，确认 0 错误后汇报结果。</code></pre>
+            </div>
+            <p>将 <code>disableModelInvocation: true</code> 设为真时，该技能仅在你手动输入 <code>/release-check</code> 时触发，不会被模型自动匹配调用。</p>
+          </div>
+        </section>
+
+        <section class="doc-section" id="extensions-use">
+          <header class="section-heading">
+            <span class="section-kicker">04 / Extensions Management</span>
+            <h2 id="extensions-use-title">扩展管理与界面个性化定制</h2>
+            <p>控制每个扩展的启用状态、图标配色以及对话摘要的展示位置。</p>
+          </header>
+          <div class="doc-copy">
+            <figure class="doc-shot">
+              <img src="assets/screens/extensions-light.png" width="2880" height="1840" alt="Pi Studio 扩展管理页面。">
+              <figcaption>「插件 → 扩展」集中展示内置能力与第三方扩展，点击任意卡片即可调整权限与外观。</figcaption>
+            </figure>
+            <ul>
+              <li><strong>自定义图标与配色</strong>：点开扩展设置中的「界面显示」，可为每个视图与对话摘要单独更换内置图标与主题色，或点击「恢复默认」还原插件原图标。</li>
+              <li><strong>摘要槽位切换</strong>：对于声明了多槽位的状态摘要（如额度状态、实时指标），可自由选择显示在「底部状态栏」「输入框上方」「输入框下方」或「隐藏」。</li>
+              <li><strong>热加载</strong>：启用、停用、安装或卸载扩展、技能与 MCP 后，变更会在下一个安全请求边界自动热加载，无需重启应用。</li>
+            </ul>
+          </div>
+        </section>
+
+        <nav class="doc-pager" id="docPager" aria-label="文档翻页"></nav>
+      </article>
+    </main>
+  </div>
+
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <a class="footer-brand" href="index.html">
+        <img class="brand-mark" src="assets/pi-mark.svg" width="20" height="20" alt="">
+        <span>Pi Studio</span>
+      </a>
+      <span>MIT License · 本地优先桌面 Agent 工作台</span>
+    </div>
+  </footer>
+
+  <button class="back-top" id="backTop" type="button" aria-label="返回顶部">↑</button>
+  <script src="scripts/docs-nav.js"></script>
+  <script src="scripts/docs.js"></script>
+</body>
+</html>

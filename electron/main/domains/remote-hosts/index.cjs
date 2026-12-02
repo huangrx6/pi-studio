@@ -384,6 +384,7 @@ function createRemoteHostsService(options = {}) {
     hasUnsettledPlacements: (hostId) => placements.hasUnsettledPlacements(hostId),
     shutdownRemoteHosts,
     activeRemoteTerminalCount: () => terminals.activeCount(),
+    listRunningRemoteTerminals: () => terminals.runningSessions(),
   };
 }
 
@@ -432,6 +433,8 @@ module.exports = {
   cleanupPlacementRemoteDir: (requestKey, opts) => getDefaultService().cleanupPlacementRemoteDir(requestKey, opts),
   recoverPlacementsOnStartup: () => getDefaultService().recoverPlacementsOnStartup(),
   shutdownRemoteHosts: () => getDefaultService().shutdownRemoteHosts(),
+  listRunningRemoteTerminals: () => (defaultService ? defaultService.listRunningRemoteTerminals() : []),
+  activeRemoteTunnelCount: () => (defaultService ? defaultService.activeTunnelCount() : 0),
   HOST_COVER_EXTENSIONS,
   HOST_COVER_HOST,
   discardHostCoverMedia,

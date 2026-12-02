@@ -22,7 +22,8 @@ function harness() {
   const waiting = []; const installed = [];
   const h = {
     initialStateSettled: false,
-    setInitialStateSettled(value) { h.initialStateSettled = value; },
+    initialStateSettledRef: { current: false },
+    setInitialStateSettled(value) { h.initialStateSettled = value; h.initialStateSettledRef.current = value; },
     restoreExpanded(keys) { h.expanded = Array.from(keys); },
     workspacesLoaded: false,
     setWorkspacesLoaded(value) { h.workspacesLoaded = value; },

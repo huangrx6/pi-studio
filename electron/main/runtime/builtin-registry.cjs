@@ -13,6 +13,7 @@ const capabilityModules = Object.freeze([
   require('../domains/coding/request-trace/index.cjs'),
   require('../domains/permissions/index.cjs'),
   require('../domains/subagents/index.cjs'),
+  require('../domains/team/index.cjs'),
   require('../domains/usage/index.cjs'),
   require('../domains/keep-awake/index.cjs'),
 ]);

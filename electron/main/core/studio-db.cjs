@@ -40,7 +40,7 @@ const {
 const DATABASE_NAME = 'pi-studio.sqlite';
 const { migrateWorktreeLayouts } = require('../domains/git/worktree-layout-migration.cjs');
 const { migrateInstalledPluginPanels } = require('../domains/extensions/installed-plugin-panels.cjs');
-const SCHEMA_VERSION = 45;
+const SCHEMA_VERSION = 48;
 
 // Uninstall stages the code directory before deleting its database row.
 // Resolve the surviving parent so workspace aliases still revoke the same grant.
@@ -425,6 +425,7 @@ function managedWorktreeRow(row) {
     storageRoot: row.storage_root,
     path: row.path,
     baseCommit: row.base_commit,
+    branchName: row.branch_name || '',
     status: row.status,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -540,15 +541,222 @@ class StudioDatabase {
 
         CREATE TABLE IF NOT EXISTS team_bots (
           id TEXT PRIMARY KEY,
-          name TEXT NOT NULL
+          name TEXT NOT NULL,
+          title TEXT NOT NULL DEFAULT '',
+          avatar_id TEXT NOT NULL DEFAULT '',
+          role_kind TEXT NOT NULL DEFAULT 'worker'
+            CHECK(role_kind IN ('lead', 'worker', 'reviewer', 'researcher')),
+          description TEXT NOT NULL DEFAULT '',
+          instructions TEXT NOT NULL DEFAULT '',
+          model TEXT NOT NULL DEFAULT '',
+          mcp_servers_json TEXT,
+          skills_json TEXT,
+          harness_id TEXT NOT NULL DEFAULT '',
+          tool_profile_id TEXT NOT NULL DEFAULT '',
+          permission_profile_id TEXT NOT NULL DEFAULT '',
+          runtime_overrides_json TEXT NOT NULL DEFAULT '{}',
+          default_isolation TEXT NOT NULL DEFAULT 'worktree'
+            CHECK(default_isolation IN ('worktree', 'workspace')),
+          auto_accept_tasks INTEGER NOT NULL DEFAULT 1,
+          engine_id TEXT NOT NULL DEFAULT 'pi-studio',
+          engine_model TEXT NOT NULL DEFAULT '',
+          engine_reasoning TEXT NOT NULL DEFAULT 'default',
+          engine_permission_mode TEXT NOT NULL DEFAULT 'cli_default',
+          engine_launch_mode TEXT NOT NULL DEFAULT 'chat'
+            CHECK(engine_launch_mode IN ('chat', 'terminal')),
+          execution_host_id TEXT NOT NULL DEFAULT 'local',
+          capability_mode TEXT NOT NULL DEFAULT 'cli_native'
+            CHECK(capability_mode IN ('cli_native', 'overlay_studio')),
+          enable_team_mcp INTEGER NOT NULL DEFAULT 1,
+          custom_engine_json TEXT NOT NULL DEFAULT '{}',
+          created_at INTEGER NOT NULL DEFAULT 0,
+          updated_at INTEGER NOT NULL DEFAULT 0
+        );
+
+        CREATE TABLE IF NOT EXISTS team_squads (
+          id TEXT PRIMARY KEY,
+          name TEXT NOT NULL,
+          description TEXT NOT NULL DEFAULT '',
+          member_specs_json TEXT NOT NULL DEFAULT '[]',
+          builtin INTEGER NOT NULL DEFAULT 0,
+          created_at INTEGER NOT NULL DEFAULT 0,
+          updated_at INTEGER NOT NULL DEFAULT 0
+        );
+
+        CREATE TABLE IF NOT EXISTS team_bot_templates (
+          id TEXT PRIMARY KEY,
+          name TEXT NOT NULL,
+          title TEXT NOT NULL DEFAULT '',
+          category TEXT NOT NULL DEFAULT 'engineering'
+            CHECK(category IN ('lead', 'engineering', 'quality', 'research', 'custom')),
+          avatar_id TEXT NOT NULL DEFAULT '',
+          role_kind TEXT NOT NULL DEFAULT 'worker'
+            CHECK(role_kind IN ('lead', 'worker', 'reviewer', 'researcher')),
+          engine_id TEXT NOT NULL DEFAULT '',
+          engine_model TEXT NOT NULL DEFAULT '',
+          engine_reasoning TEXT NOT NULL DEFAULT 'default',
+          engine_permission_mode TEXT NOT NULL DEFAULT 'cli_default',
+          engine_launch_mode TEXT NOT NULL DEFAULT 'chat'
+            CHECK(engine_launch_mode IN ('chat', 'terminal')),
+          execution_host_id TEXT NOT NULL DEFAULT 'local',
+          capability_mode TEXT NOT NULL DEFAULT 'cli_native'
+            CHECK(capability_mode IN ('cli_native', 'overlay_studio')),
+          enable_team_mcp INTEGER NOT NULL DEFAULT 1,
+          default_isolation TEXT NOT NULL DEFAULT 'worktree'
+            CHECK(default_isolation IN ('worktree', 'workspace')),
+          tags_json TEXT NOT NULL DEFAULT '[]',
+          description TEXT NOT NULL DEFAULT '',
+          instructions TEXT NOT NULL DEFAULT '',
+          created_at INTEGER NOT NULL DEFAULT 0,
+          updated_at INTEGER NOT NULL DEFAULT 0
         );
 
         CREATE TABLE IF NOT EXISTS team_rooms (
           id TEXT PRIMARY KEY,
           workspace TEXT NOT NULL REFERENCES workspaces(cwd) ON DELETE CASCADE,
-          name TEXT NOT NULL
+          name TEXT NOT NULL,
+          kind TEXT NOT NULL DEFAULT 'channel' CHECK(kind IN ('general', 'channel', 'feature')),
+          lead_bot_id TEXT REFERENCES team_bots(id) ON DELETE SET NULL,
+          squad_id TEXT REFERENCES team_squads(id) ON DELETE SET NULL,
+          archived INTEGER NOT NULL DEFAULT 0,
+          created_at INTEGER NOT NULL DEFAULT 0,
+          updated_at INTEGER NOT NULL DEFAULT 0
         );
         CREATE INDEX IF NOT EXISTS team_rooms_workspace_idx ON team_rooms(workspace);
+
+        CREATE TABLE IF NOT EXISTS team_board_tasks (
+          id TEXT PRIMARY KEY,
+          seq_no INTEGER NOT NULL,
+          workspace TEXT NOT NULL REFERENCES workspaces(cwd) ON DELETE CASCADE,
+          room_id TEXT REFERENCES team_rooms(id) ON DELETE SET NULL,
+          parent_task_id TEXT REFERENCES team_board_tasks(id) ON DELETE SET NULL,
+          fanout_group_id TEXT NOT NULL DEFAULT '',
+          fanout_label TEXT NOT NULL DEFAULT '',
+          title TEXT NOT NULL,
+          description TEXT NOT NULL DEFAULT '',
+          acceptance_criteria TEXT NOT NULL DEFAULT '',
+          plan_markdown TEXT NOT NULL DEFAULT '',
+          require_plan_approval INTEGER NOT NULL DEFAULT 0,
+          priority TEXT NOT NULL DEFAULT 'medium'
+            CHECK(priority IN ('urgent', 'high', 'medium', 'low')),
+          status TEXT NOT NULL DEFAULT 'backlog' CHECK(status IN (
+            'backlog', 'planning', 'queued', 'in_progress', 'blocked',
+            'auto_reviewing', 'in_review', 'changes_requested', 'done', 'cancelled'
+          )),
+          assignee_bot_id TEXT REFERENCES team_bots(id) ON DELETE SET NULL,
+          reviewer_bot_id TEXT REFERENCES team_bots(id) ON DELETE SET NULL,
+          conversation_id TEXT NOT NULL DEFAULT '',
+          engine_session_id TEXT NOT NULL DEFAULT '',
+          worktree_id TEXT NOT NULL DEFAULT '',
+          branch_name TEXT NOT NULL DEFAULT '',
+          base_branch TEXT NOT NULL DEFAULT '',
+          verify_status TEXT NOT NULL DEFAULT 'none'
+            CHECK(verify_status IN ('none', 'running', 'passed', 'failed')),
+          verify_summary_json TEXT NOT NULL DEFAULT '{}',
+          review_verdict TEXT NOT NULL DEFAULT ''
+            CHECK(review_verdict IN ('', 'approved', 'commented', 'changes_requested')),
+          budget_usd REAL,
+          max_turns INTEGER,
+          total_tokens INTEGER NOT NULL DEFAULT 0,
+          total_cost_usd REAL NOT NULL DEFAULT 0,
+          last_error TEXT NOT NULL DEFAULT '',
+          sort_order REAL NOT NULL DEFAULT 0,
+          created_at INTEGER NOT NULL,
+          updated_at INTEGER NOT NULL,
+          completed_at INTEGER
+        );
+        CREATE UNIQUE INDEX IF NOT EXISTS team_board_tasks_workspace_seq_idx
+          ON team_board_tasks(workspace, seq_no);
+        CREATE INDEX IF NOT EXISTS team_board_tasks_workspace_status_idx
+          ON team_board_tasks(workspace, status, sort_order, created_at);
+        CREATE INDEX IF NOT EXISTS team_board_tasks_room_idx
+          ON team_board_tasks(room_id, created_at);
+
+        CREATE TABLE IF NOT EXISTS team_board_task_dependencies (
+          task_id TEXT NOT NULL REFERENCES team_board_tasks(id) ON DELETE CASCADE,
+          depends_on_task_id TEXT NOT NULL REFERENCES team_board_tasks(id) ON DELETE CASCADE,
+          kind TEXT NOT NULL DEFAULT 'blocks',
+          PRIMARY KEY (task_id, depends_on_task_id),
+          CHECK (task_id <> depends_on_task_id)
+        );
+        CREATE INDEX IF NOT EXISTS team_board_task_deps_depends_idx
+          ON team_board_task_dependencies(depends_on_task_id);
+
+        CREATE TABLE IF NOT EXISTS team_board_task_runs (
+          id TEXT PRIMARY KEY,
+          task_id TEXT NOT NULL REFERENCES team_board_tasks(id) ON DELETE CASCADE,
+          run_no INTEGER NOT NULL,
+          trigger TEXT NOT NULL DEFAULT 'dispatch'
+            CHECK(trigger IN ('dispatch', 'review_feedback', 'auto_review_fix', 'manual_steer', 'conflict_resolve')),
+          bot_id TEXT REFERENCES team_bots(id) ON DELETE SET NULL,
+          conversation_id TEXT NOT NULL DEFAULT '',
+          engine_id TEXT NOT NULL DEFAULT 'pi-studio',
+          engine_session_id TEXT NOT NULL DEFAULT '',
+          transcript_json TEXT NOT NULL DEFAULT '[]',
+          status TEXT NOT NULL DEFAULT 'running'
+            CHECK(status IN ('queued', 'running', 'completed', 'failed', 'stopped')),
+          base_tree TEXT NOT NULL DEFAULT '',
+          end_tree TEXT NOT NULL DEFAULT '',
+          added_lines INTEGER NOT NULL DEFAULT 0,
+          removed_lines INTEGER NOT NULL DEFAULT 0,
+          changed_files INTEGER NOT NULL DEFAULT 0,
+          tokens INTEGER NOT NULL DEFAULT 0,
+          cost_usd REAL NOT NULL DEFAULT 0,
+          duration_ms INTEGER NOT NULL DEFAULT 0,
+          summary TEXT NOT NULL DEFAULT '',
+          error TEXT NOT NULL DEFAULT '',
+          verify_result_json TEXT NOT NULL DEFAULT '{}',
+          started_at INTEGER NOT NULL,
+          finished_at INTEGER
+        );
+        CREATE INDEX IF NOT EXISTS team_board_task_runs_task_idx
+          ON team_board_task_runs(task_id, run_no DESC);
+
+        CREATE TABLE IF NOT EXISTS team_room_messages (
+          id TEXT PRIMARY KEY,
+          room_id TEXT NOT NULL REFERENCES team_rooms(id) ON DELETE CASCADE,
+          task_id TEXT REFERENCES team_board_tasks(id) ON DELETE SET NULL,
+          sender_type TEXT NOT NULL CHECK(sender_type IN ('human', 'bot', 'system')),
+          sender_bot_id TEXT REFERENCES team_bots(id) ON DELETE SET NULL,
+          target_bot_id TEXT REFERENCES team_bots(id) ON DELETE SET NULL,
+          message_kind TEXT NOT NULL DEFAULT 'chat' CHECK(message_kind IN (
+            'chat', 'task_card', 'plan_approval', 'escalation',
+            'review_ready', 'peer_handoff', 'merge_receipt'
+          )),
+          content TEXT NOT NULL DEFAULT '',
+          payload_json TEXT NOT NULL DEFAULT '{}',
+          resolved INTEGER NOT NULL DEFAULT 0,
+          created_at INTEGER NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS team_room_messages_room_idx
+          ON team_room_messages(room_id, created_at ASC);
+
+        CREATE TABLE IF NOT EXISTS review_annotations (
+          id TEXT PRIMARY KEY,
+          scope_kind TEXT NOT NULL CHECK(scope_kind IN ('team_task', 'conversation')),
+          scope_id TEXT NOT NULL,
+          target_kind TEXT NOT NULL DEFAULT 'diff_line'
+            CHECK(target_kind IN ('diff_line', 'file_line', 'browser_element', 'screenshot_region')),
+          file_path TEXT NOT NULL DEFAULT '',
+          side TEXT NOT NULL DEFAULT 'right' CHECK(side IN ('left', 'right')),
+          start_line INTEGER,
+          end_line INTEGER,
+          code_snippet TEXT NOT NULL DEFAULT '',
+          dom_selector TEXT NOT NULL DEFAULT '',
+          attachment_path TEXT NOT NULL DEFAULT '',
+          author_type TEXT NOT NULL DEFAULT 'human' CHECK(author_type IN ('human', 'reviewer_bot')),
+          author_id TEXT NOT NULL DEFAULT '',
+          severity TEXT NOT NULL DEFAULT 'must_fix'
+            CHECK(severity IN ('must_fix', 'suggestion', 'question')),
+          body TEXT NOT NULL,
+          status TEXT NOT NULL DEFAULT 'draft'
+            CHECK(status IN ('draft', 'submitted', 'resolved', 'outdated')),
+          round_no INTEGER NOT NULL DEFAULT 1,
+          created_at INTEGER NOT NULL,
+          updated_at INTEGER NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS review_annotations_scope_idx
+          ON review_annotations(scope_kind, scope_id, status, created_at);
 
         CREATE TABLE IF NOT EXISTS plans (
           id TEXT PRIMARY KEY,
@@ -736,6 +944,7 @@ class StudioDatabase {
           storage_root TEXT NOT NULL DEFAULT '',
           path TEXT NOT NULL UNIQUE,
           base_commit TEXT NOT NULL,
+          branch_name TEXT NOT NULL DEFAULT '',
           status TEXT NOT NULL CHECK (
             status IN ('active', 'finished', 'applied', 'discarded', 'removed', 'failed')
           ),
@@ -1871,6 +2080,254 @@ class StudioDatabase {
             ON temporary_chats(archived, updated_at DESC, id);
         `);
       }
+      if (current < 46) {
+        const botColumns = new Set(
+          this.db.prepare('PRAGMA table_info(team_bots)').all().map((row) => row.name),
+        );
+        const addBotColumn = (name, ddl) => {
+          if (!botColumns.has(name)) this.db.exec(`ALTER TABLE team_bots ADD COLUMN ${ddl}`);
+        };
+        addBotColumn('title', "title TEXT NOT NULL DEFAULT ''");
+        addBotColumn('avatar_id', "avatar_id TEXT NOT NULL DEFAULT ''");
+        addBotColumn('role_kind', "role_kind TEXT NOT NULL DEFAULT 'worker'");
+        addBotColumn('description', "description TEXT NOT NULL DEFAULT ''");
+        addBotColumn('instructions', "instructions TEXT NOT NULL DEFAULT ''");
+        addBotColumn('model', "model TEXT NOT NULL DEFAULT ''");
+        addBotColumn('mcp_servers_json', 'mcp_servers_json TEXT');
+        addBotColumn('skills_json', 'skills_json TEXT');
+        addBotColumn('harness_id', "harness_id TEXT NOT NULL DEFAULT ''");
+        addBotColumn('tool_profile_id', "tool_profile_id TEXT NOT NULL DEFAULT ''");
+        addBotColumn('permission_profile_id', "permission_profile_id TEXT NOT NULL DEFAULT ''");
+        addBotColumn('runtime_overrides_json', "runtime_overrides_json TEXT NOT NULL DEFAULT '{}'");
+        addBotColumn('default_isolation', "default_isolation TEXT NOT NULL DEFAULT 'worktree'");
+        addBotColumn('auto_accept_tasks', 'auto_accept_tasks INTEGER NOT NULL DEFAULT 1');
+        addBotColumn('created_at', 'created_at INTEGER NOT NULL DEFAULT 0');
+        addBotColumn('updated_at', 'updated_at INTEGER NOT NULL DEFAULT 0');
+
+        const roomColumns = new Set(
+          this.db.prepare('PRAGMA table_info(team_rooms)').all().map((row) => row.name),
+        );
+        const addRoomColumn = (name, ddl) => {
+          if (!roomColumns.has(name)) this.db.exec(`ALTER TABLE team_rooms ADD COLUMN ${ddl}`);
+        };
+        addRoomColumn('kind', "kind TEXT NOT NULL DEFAULT 'channel'");
+        addRoomColumn('lead_bot_id', 'lead_bot_id TEXT');
+        addRoomColumn('squad_id', 'squad_id TEXT');
+        addRoomColumn('archived', 'archived INTEGER NOT NULL DEFAULT 0');
+        addRoomColumn('created_at', 'created_at INTEGER NOT NULL DEFAULT 0');
+        addRoomColumn('updated_at', 'updated_at INTEGER NOT NULL DEFAULT 0');
+
+        const wtColumns = new Set(
+          this.db.prepare('PRAGMA table_info(managed_worktrees)').all().map((row) => row.name),
+        );
+        if (!wtColumns.has('branch_name')) {
+          this.db.exec("ALTER TABLE managed_worktrees ADD COLUMN branch_name TEXT NOT NULL DEFAULT ''");
+        }
+
+        this.db.exec(`
+          CREATE TABLE IF NOT EXISTS team_squads (
+            id TEXT PRIMARY KEY,
+            name TEXT NOT NULL,
+            description TEXT NOT NULL DEFAULT '',
+            member_specs_json TEXT NOT NULL DEFAULT '[]',
+            builtin INTEGER NOT NULL DEFAULT 0,
+            created_at INTEGER NOT NULL DEFAULT 0,
+            updated_at INTEGER NOT NULL DEFAULT 0
+          );
+
+          CREATE TABLE IF NOT EXISTS team_board_tasks (
+            id TEXT PRIMARY KEY,
+            seq_no INTEGER NOT NULL,
+            workspace TEXT NOT NULL REFERENCES workspaces(cwd) ON DELETE CASCADE,
+            room_id TEXT REFERENCES team_rooms(id) ON DELETE SET NULL,
+            parent_task_id TEXT REFERENCES team_board_tasks(id) ON DELETE SET NULL,
+            fanout_group_id TEXT NOT NULL DEFAULT '',
+            fanout_label TEXT NOT NULL DEFAULT '',
+            title TEXT NOT NULL,
+            description TEXT NOT NULL DEFAULT '',
+            acceptance_criteria TEXT NOT NULL DEFAULT '',
+            plan_markdown TEXT NOT NULL DEFAULT '',
+            require_plan_approval INTEGER NOT NULL DEFAULT 0,
+            priority TEXT NOT NULL DEFAULT 'medium'
+              CHECK(priority IN ('urgent', 'high', 'medium', 'low')),
+            status TEXT NOT NULL DEFAULT 'backlog' CHECK(status IN (
+              'backlog', 'planning', 'queued', 'in_progress', 'blocked',
+              'auto_reviewing', 'in_review', 'changes_requested', 'done', 'cancelled'
+            )),
+            assignee_bot_id TEXT REFERENCES team_bots(id) ON DELETE SET NULL,
+            reviewer_bot_id TEXT REFERENCES team_bots(id) ON DELETE SET NULL,
+            conversation_id TEXT NOT NULL DEFAULT '',
+            worktree_id TEXT NOT NULL DEFAULT '',
+            branch_name TEXT NOT NULL DEFAULT '',
+            base_branch TEXT NOT NULL DEFAULT '',
+            verify_status TEXT NOT NULL DEFAULT 'none'
+              CHECK(verify_status IN ('none', 'running', 'passed', 'failed')),
+            verify_summary_json TEXT NOT NULL DEFAULT '{}',
+            review_verdict TEXT NOT NULL DEFAULT ''
+              CHECK(review_verdict IN ('', 'approved', 'commented', 'changes_requested')),
+            budget_usd REAL,
+            max_turns INTEGER,
+            total_tokens INTEGER NOT NULL DEFAULT 0,
+            total_cost_usd REAL NOT NULL DEFAULT 0,
+            last_error TEXT NOT NULL DEFAULT '',
+            sort_order REAL NOT NULL DEFAULT 0,
+            created_at INTEGER NOT NULL,
+            updated_at INTEGER NOT NULL,
+            completed_at INTEGER
+          );
+          CREATE UNIQUE INDEX IF NOT EXISTS team_board_tasks_workspace_seq_idx
+            ON team_board_tasks(workspace, seq_no);
+          CREATE INDEX IF NOT EXISTS team_board_tasks_workspace_status_idx
+            ON team_board_tasks(workspace, status, sort_order, created_at);
+          CREATE INDEX IF NOT EXISTS team_board_tasks_room_idx
+            ON team_board_tasks(room_id, created_at);
+
+          CREATE TABLE IF NOT EXISTS team_board_task_dependencies (
+            task_id TEXT NOT NULL REFERENCES team_board_tasks(id) ON DELETE CASCADE,
+            depends_on_task_id TEXT NOT NULL REFERENCES team_board_tasks(id) ON DELETE CASCADE,
+            kind TEXT NOT NULL DEFAULT 'blocks',
+            PRIMARY KEY (task_id, depends_on_task_id),
+            CHECK (task_id <> depends_on_task_id)
+          );
+          CREATE INDEX IF NOT EXISTS team_board_task_deps_depends_idx
+            ON team_board_task_dependencies(depends_on_task_id);
+
+          CREATE TABLE IF NOT EXISTS team_board_task_runs (
+            id TEXT PRIMARY KEY,
+            task_id TEXT NOT NULL REFERENCES team_board_tasks(id) ON DELETE CASCADE,
+            run_no INTEGER NOT NULL,
+            trigger TEXT NOT NULL DEFAULT 'dispatch'
+              CHECK(trigger IN ('dispatch', 'review_feedback', 'auto_review_fix', 'manual_steer', 'conflict_resolve')),
+            bot_id TEXT REFERENCES team_bots(id) ON DELETE SET NULL,
+            conversation_id TEXT NOT NULL DEFAULT '',
+            status TEXT NOT NULL DEFAULT 'running'
+              CHECK(status IN ('queued', 'running', 'completed', 'failed', 'stopped')),
+            base_tree TEXT NOT NULL DEFAULT '',
+            end_tree TEXT NOT NULL DEFAULT '',
+            added_lines INTEGER NOT NULL DEFAULT 0,
+            removed_lines INTEGER NOT NULL DEFAULT 0,
+            changed_files INTEGER NOT NULL DEFAULT 0,
+            tokens INTEGER NOT NULL DEFAULT 0,
+            cost_usd REAL NOT NULL DEFAULT 0,
+            duration_ms INTEGER NOT NULL DEFAULT 0,
+            summary TEXT NOT NULL DEFAULT '',
+            error TEXT NOT NULL DEFAULT '',
+            verify_result_json TEXT NOT NULL DEFAULT '{}',
+            started_at INTEGER NOT NULL,
+            finished_at INTEGER
+          );
+          CREATE INDEX IF NOT EXISTS team_board_task_runs_task_idx
+            ON team_board_task_runs(task_id, run_no DESC);
+
+          CREATE TABLE IF NOT EXISTS team_room_messages (
+            id TEXT PRIMARY KEY,
+            room_id TEXT NOT NULL REFERENCES team_rooms(id) ON DELETE CASCADE,
+            task_id TEXT REFERENCES team_board_tasks(id) ON DELETE SET NULL,
+            sender_type TEXT NOT NULL CHECK(sender_type IN ('human', 'bot', 'system')),
+            sender_bot_id TEXT REFERENCES team_bots(id) ON DELETE SET NULL,
+            target_bot_id TEXT REFERENCES team_bots(id) ON DELETE SET NULL,
+            message_kind TEXT NOT NULL DEFAULT 'chat' CHECK(message_kind IN (
+              'chat', 'task_card', 'plan_approval', 'escalation',
+              'review_ready', 'peer_handoff', 'merge_receipt'
+            )),
+            content TEXT NOT NULL DEFAULT '',
+            payload_json TEXT NOT NULL DEFAULT '{}',
+            resolved INTEGER NOT NULL DEFAULT 0,
+            created_at INTEGER NOT NULL
+          );
+          CREATE INDEX IF NOT EXISTS team_room_messages_room_idx
+            ON team_room_messages(room_id, created_at ASC);
+
+          CREATE TABLE IF NOT EXISTS review_annotations (
+            id TEXT PRIMARY KEY,
+            scope_kind TEXT NOT NULL CHECK(scope_kind IN ('team_task', 'conversation')),
+            scope_id TEXT NOT NULL,
+            target_kind TEXT NOT NULL DEFAULT 'diff_line'
+              CHECK(target_kind IN ('diff_line', 'file_line', 'browser_element', 'screenshot_region')),
+            file_path TEXT NOT NULL DEFAULT '',
+            side TEXT NOT NULL DEFAULT 'right' CHECK(side IN ('left', 'right')),
+            start_line INTEGER,
+            end_line INTEGER,
+            code_snippet TEXT NOT NULL DEFAULT '',
+            dom_selector TEXT NOT NULL DEFAULT '',
+            attachment_path TEXT NOT NULL DEFAULT '',
+            author_type TEXT NOT NULL DEFAULT 'human' CHECK(author_type IN ('human', 'reviewer_bot')),
+            author_id TEXT NOT NULL DEFAULT '',
+            severity TEXT NOT NULL DEFAULT 'must_fix'
+              CHECK(severity IN ('must_fix', 'suggestion', 'question')),
+            body TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'draft'
+              CHECK(status IN ('draft', 'submitted', 'resolved', 'outdated')),
+            round_no INTEGER NOT NULL DEFAULT 1,
+            created_at INTEGER NOT NULL,
+            updated_at INTEGER NOT NULL
+          );
+          CREATE INDEX IF NOT EXISTS review_annotations_scope_idx
+            ON review_annotations(scope_kind, scope_id, status, created_at);
+        `);
+      }
+      if (current < 47) {
+        const ensureColumns = (table, cols) => {
+          const existing = new Set(
+            this.db.prepare(`PRAGMA table_info(${table})`).all().map((row) => row.name),
+          );
+          for (const [name, ddl] of cols) {
+            if (!existing.has(name)) {
+              this.db.exec(`ALTER TABLE ${table} ADD COLUMN ${ddl}`);
+            }
+          }
+        };
+        ensureColumns('team_bots', [
+          ['engine_id', "engine_id TEXT NOT NULL DEFAULT 'pi-studio'"],
+          ['engine_model', "engine_model TEXT NOT NULL DEFAULT ''"],
+          ['engine_reasoning', "engine_reasoning TEXT NOT NULL DEFAULT 'default'"],
+          ['engine_permission_mode', "engine_permission_mode TEXT NOT NULL DEFAULT 'cli_default'"],
+          ['engine_launch_mode', "engine_launch_mode TEXT NOT NULL DEFAULT 'chat'"],
+          ['execution_host_id', "execution_host_id TEXT NOT NULL DEFAULT 'local'"],
+          ['capability_mode', "capability_mode TEXT NOT NULL DEFAULT 'cli_native'"],
+          ['enable_team_mcp', 'enable_team_mcp INTEGER NOT NULL DEFAULT 1'],
+          ['custom_engine_json', "custom_engine_json TEXT NOT NULL DEFAULT '{}'"],
+        ]);
+        ensureColumns('team_board_tasks', [
+          ['engine_session_id', "engine_session_id TEXT NOT NULL DEFAULT ''"],
+        ]);
+        ensureColumns('team_board_task_runs', [
+          ['engine_id', "engine_id TEXT NOT NULL DEFAULT 'pi-studio'"],
+          ['engine_session_id', "engine_session_id TEXT NOT NULL DEFAULT ''"],
+          ['transcript_json', "transcript_json TEXT NOT NULL DEFAULT '[]'"],
+        ]);
+      }
+      if (current < 48) {
+        this.db.exec(`
+          CREATE TABLE IF NOT EXISTS team_bot_templates (
+            id TEXT PRIMARY KEY,
+            name TEXT NOT NULL,
+            title TEXT NOT NULL DEFAULT '',
+            category TEXT NOT NULL DEFAULT 'engineering'
+              CHECK(category IN ('lead', 'engineering', 'quality', 'research', 'custom')),
+            avatar_id TEXT NOT NULL DEFAULT '',
+            role_kind TEXT NOT NULL DEFAULT 'worker'
+              CHECK(role_kind IN ('lead', 'worker', 'reviewer', 'researcher')),
+            engine_id TEXT NOT NULL DEFAULT '',
+            engine_model TEXT NOT NULL DEFAULT '',
+            engine_reasoning TEXT NOT NULL DEFAULT 'default',
+            engine_permission_mode TEXT NOT NULL DEFAULT 'cli_default',
+            engine_launch_mode TEXT NOT NULL DEFAULT 'chat'
+              CHECK(engine_launch_mode IN ('chat', 'terminal')),
+            execution_host_id TEXT NOT NULL DEFAULT 'local',
+            capability_mode TEXT NOT NULL DEFAULT 'cli_native'
+              CHECK(capability_mode IN ('cli_native', 'overlay_studio')),
+            enable_team_mcp INTEGER NOT NULL DEFAULT 1,
+            default_isolation TEXT NOT NULL DEFAULT 'worktree'
+              CHECK(default_isolation IN ('worktree', 'workspace')),
+            tags_json TEXT NOT NULL DEFAULT '[]',
+            description TEXT NOT NULL DEFAULT '',
+            instructions TEXT NOT NULL DEFAULT '',
+            created_at INTEGER NOT NULL DEFAULT 0,
+            updated_at INTEGER NOT NULL DEFAULT 0
+          );
+        `);
+      }
       this.db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`);
       });
     } finally {
@@ -2118,9 +2575,9 @@ class StudioDatabase {
     this.db.prepare(`
       INSERT INTO managed_worktrees(
         id, parent_conversation_id, child_conversation_id, name, workspace,
-        repository_root, storage_root, path, base_commit, status, created_at, updated_at,
+        repository_root, storage_root, path, base_commit, branch_name, status, created_at, updated_at,
         finished_at, error
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       input.id,
       input.parentConversationId,
@@ -2131,6 +2588,7 @@ class StudioDatabase {
       input.storageRoot || '',
       input.path,
       input.baseCommit,
+      input.branchName || '',
       input.status || 'active',
       at,
       at,

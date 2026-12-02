@@ -34,6 +34,7 @@ export function useWorkspaceState({
   const [stateLoading, setStateLoading] = useState(true);
   const [workspacesLoaded, setWorkspacesLoaded] = useState(false);
   const [initialStateSettled, setInitialStateSettled] = useState(false);
+  const initialStateSettledRef = useRef(false);
   const [workspace, setWorkspace] = useState('');
   const workspaceRef = useRef(workspace);
   const stateRequestRef = useRef(0);
@@ -61,13 +62,14 @@ export function useWorkspaceState({
     setWorkspaces((current) => current.filter((item) => item.cwd !== cwd));
   }
 
-  const loadState = useCallback(async () => {
+  const loadState = useCallback(async (options?: { silent?: boolean }) => {
     const cwd = workspaceRef.current;
     const modelKey = `default:${cwd}`;
     const loadGeneration = sessionLoadRef.current;
     const request = ++stateRequestRef.current;
     const revision = modelRevisionRef.current.get(modelKey) ?? 0;
-    setStateLoading(true);
+    const silent = Boolean(options?.silent && initialStateSettledRef.current);
+    if (!silent) setStateLoading(true);
     // 兜底：任何异常路径（IPC 未返回、主进程忙）都不该让「正在载入」永远挂着。
     const release = setTimeout(() => {
       clearTimeout(release);
@@ -133,6 +135,7 @@ export function useWorkspaceState({
       // 之前还要求 workspace 等于闭包里的值，切工作区的竞态下会永远为 false，
       // 新会话页就一直卡在「正在载入…」。
       if (request === stateRequestRef.current) {
+        initialStateSettledRef.current = true;
         setInitialStateSettled(true);
         setStateLoading(false);
       }

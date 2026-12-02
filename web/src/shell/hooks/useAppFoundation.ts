@@ -262,7 +262,7 @@ export function useAppFoundation() {
   const composerFeedbackScopeRef = useRef<string | undefined>(undefined);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [section, setSection] = useState<SidebarSection>('conversations');
-  const [teamRoute, setTeamRoute] = useState<TeamRoute>({ view: 'workspace' });
+  const [teamRoute, setTeamRoute] = useState<TeamRoute>({ view: 'inbox' });
   const temporary = useTemporaryHistory(section === 'temporary');
   const room = section === 'team' && teamRoute.view === 'workspace' ? teamRoute : null;
   const owner = section === 'temporary' ? 'temporary:' + temporary.activeId
@@ -276,6 +276,12 @@ export function useAppFoundation() {
     temporary.startNew(options, workbench.focusTemporaryDraft);
     setSection('temporary');
   }, [temporary.startNew, workbench.focusTemporaryDraft]);
+  const toggleToolWindow = useCallback(() => {
+    void window.piApi.toggleToolWindow().catch(cause => setError(errorText(cause)));
+  }, []);
+  const toggleToolWindowMaximize = useCallback(() => {
+    void window.piApi.toggleToolWindowMaximize?.().catch(cause => setError(errorText(cause)));
+  }, []);
   const openTerminalTab = useCallback(() => {
     void window.piApi.openToolWindow({kind: 'terminal'}).catch(cause => setError(errorText(cause)));
   }, []);
@@ -474,6 +480,8 @@ export function useAppFoundation() {
     openPanel,
     closePanel,
     openTemporaryChat,
+    toggleToolWindow,
+    toggleToolWindowMaximize,
     openTerminalTab,
     openBrowserTab,
     openFilesTab,

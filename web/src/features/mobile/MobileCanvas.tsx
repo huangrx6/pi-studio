@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowRight, Check, CheckCircle2, ChevronDown, Copy, Lock, Plus,
+  ArrowRight, Check, CheckCircle2, ChevronDown, Copy, Lock, Pencil, Plus,
   QrCode, RefreshCw, ShieldCheck, SlidersHorizontal, Smartphone, Trash2,
   X, XCircle,
 } from 'lucide-react';
@@ -16,6 +16,7 @@ import type {
 } from '../../types/remote-control';
 import heroArtDarkUrl from './assets/remote-hero.jpg';
 import heroArtLightUrl from './assets/remote-hero-light.jpg';
+import { DEFAULT_MOBILE_DEVICE_ART, resolveDeviceVisual } from './device-icons';
 import { buildQrSvgPath } from './qr-svg';
 import { RemoteSettingsDrawer } from './RemoteSettingsDrawer';
 import './styles/mobile-canvas.css';
@@ -58,7 +59,9 @@ function formatRelativeSeen(ts: number | null | undefined): string {
 function platformLabel(platform: string): string {
   const p = (platform || '').toLowerCase();
   if (p === 'ios') return 'iOS';
+  if (p === 'ipad') return 'iPadOS';
   if (p === 'android') return 'Android';
+  if (p === 'android-tablet') return 'Android 平板';
   if (p === 'macos') return 'macOS';
   if (p === 'windows') return 'Windows';
   return 'Web';
@@ -118,6 +121,8 @@ export function MobileCanvas({
   // Pairing Pass state
   const [mode, setMode] = useState<AccessPresetId>('standard');
   const [allowApprove, setAllowApprove] = useState(false);
+  const [renamingDeviceId, setRenamingDeviceId] = useState('');
+  const [renameDraft, setRenameDraft] = useState('');
   const [permMenuOpen, setPermMenuOpen] = useState(false);
   const permMenuRef = useRef<HTMLDivElement | null>(null);
   const [pairing, setPairing] = useState<RemoteControlPairingStartResult | null>(null);
@@ -310,6 +315,19 @@ export function MobileCanvas({
     }
   }
 
+  async function handleSaveDeviceName(dev: RemoteControlDevice) {
+    const nextName = renameDraft.trim();
+    setRenamingDeviceId('');
+    if (!nextName || nextName === dev.name) return;
+    try {
+      await window.piApi.remoteControlUpdateDevice({ id: dev.id, patch: { name: nextName } });
+      await loadAll();
+      toast.success('设备名称已更新');
+    } catch (err) {
+      toast.error(err);
+    }
+  }
+
   async function handleRevokeDevice(id: string) {
     try {
       await window.piApi.remoteControlRevokeDevice(id);
@@ -441,10 +459,10 @@ export function MobileCanvas({
                         </label>
 
                         <label className="rc-drawer-field">
-                          <span>手机端域名（可选）</span>
+                          <span>手机端域名（可选，原生 App 可留空）</span>
                           <input
                             type="url"
-                            placeholder="https://app.example.cn"
+                            placeholder="留空供原生 App 扫码"
                             value={setupAppOrigin}
                             onChange={(e) => setSetupAppOrigin(e.target.value)}
                           />
@@ -713,8 +731,9 @@ export function MobileCanvas({
 
                 {devices.length === 0 ? (
                   <section className="rc-devices-empty">
-                    <div className="rc-empty-ring">
-                      <Smartphone aria-hidden="true" strokeWidth={1.6} />
+                    <div className="rc-empty-ring rc-empty-ring-3d">
+                      <img src={DEFAULT_MOBILE_DEVICE_ART.darkSrc} alt="" className="rc-empty-art-3d is-dark-art" />
+                      <img src={DEFAULT_MOBILE_DEVICE_ART.lightSrc} alt="" className="rc-empty-art-3d is-light-art" />
                     </div>
                     <h2>暂未配对随身设备</h2>
                     <p>在「手机配对」中扫码授权后，设备与实时权限将显示在此处。</p>
@@ -734,13 +753,19 @@ export function MobileCanvas({
                       const pendingFirst = dev.status === 'pending_first_connect';
                       const preset = getDevicePreset(dev.scopes);
                       const hasApprove = dev.scopes.includes('approve');
+                      const visual = resolveDeviceVisual(dev.platform, dev.name);
+                      const isRenaming = renamingDeviceId === dev.id;
 
                       return (
                         <article key={dev.id} className={`rc-fleet-row ${isOnline ? 'is-online' : ''}`}>
                           <div className="rc-fleet-row-main">
                             <div className="rc-fleet-identity">
-                              <div className={`rc-device-avatar ${isOnline ? 'is-online' : ''}`}>
-                                <Smartphone aria-hidden="true" />
+                              <div
+                                className={`rc-device-avatar rc-device-avatar-3d ${isOnline ? 'is-online' : ''}`}
+                                title={visual.label}
+                              >
+                                <img src={visual.darkSrc} alt="" className="rc-device-avatar-img is-dark-art" decoding="async" />
+                                <img src={visual.lightSrc} alt="" className="rc-device-avatar-img is-light-art" decoding="async" />
                                 <span
                                   className={`rc-avatar-dot ${
                                     isOnline ? 'is-online' : pendingFirst ? 'is-pending' : ''
@@ -749,7 +774,37 @@ export function MobileCanvas({
                               </div>
                               <div className="rc-fleet-info">
                                 <div className="rc-fleet-name-line">
-                                  <strong>{dev.name}</strong>
+                                  {isRenaming ? (
+                                    <input
+                                      type="text"
+                                      className="rc-device-rename-input"
+                                      value={renameDraft}
+                                      maxLength={32}
+                                      autoFocus
+                                      onChange={(e) => setRenameDraft(e.target.value)}
+                                      onBlur={() => void handleSaveDeviceName(dev)}
+                                      onKeyDown={(e) => {
+                                        if (e.key === 'Enter') void handleSaveDeviceName(dev);
+                                        if (e.key === 'Escape') setRenamingDeviceId('');
+                                      }}
+                                    />
+                                  ) : (
+                                    <>
+                                      <strong>{dev.name}</strong>
+                                      <button
+                                        type="button"
+                                        className="rc-rename-btn"
+                                        title="重命名设备"
+                                        aria-label={`重命名 ${dev.name}`}
+                                        onClick={() => {
+                                          setRenamingDeviceId(dev.id);
+                                          setRenameDraft(dev.name);
+                                        }}
+                                      >
+                                        <Pencil aria-hidden="true" />
+                                      </button>
+                                    </>
+                                  )}
                                   <span
                                     className={`rc-badge ${
                                       isOnline ? 'rc-badge-ok' : pendingFirst ? 'rc-badge-warn' : 'rc-badge-muted'

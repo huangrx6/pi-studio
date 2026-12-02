@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -12,16 +12,20 @@ import {
 } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import {
-  Check,
   ChevronDown,
   ChevronLeft,
   ChevronUp,
+  KeyRound,
   Lock,
   Palette,
+  Pencil,
   QrCode,
+  ShieldCheck,
+  Smartphone,
+  Sparkles,
 } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { pairWithHost } from '../noise-client';
+import { detectDefaultDeviceName, pairWithHost } from '../noise-client';
 import type { NativeRemoteStorage } from '../storage';
 import {
   cardShadowStyle,
@@ -43,11 +47,11 @@ interface PairingScreenProps {
   onCancel?: () => void;
 }
 
-const FEATURES = [
-  'Noise 端到端加密，中继服务器零明文',
-  '密钥保存在系统 Keychain / Keystore',
-  '实时查看思考过程、代码 Diff 与低风险审批',
-];
+const CAPABILITIES = [
+  { icon: Lock, label: 'Noise 零明文' },
+  { icon: KeyRound, label: 'Keychain 托管' },
+  { icon: Sparkles, label: '实时流式协作' },
+] as const;
 
 export function PairingScreen({
   theme,
@@ -60,17 +64,21 @@ export function PairingScreen({
   onCancel,
 }: PairingScreenProps) {
   const insets = useSafeAreaInsets();
+  const detectedName = useMemo(() => detectDefaultDeviceName(), []);
   const [relayOrigin, setRelayOrigin] = useState(initialRelayOrigin);
   const [manualCode, setManualCode] = useState(initialManualCode);
-  const [deviceName, setDeviceName] = useState('');
+  const [deviceName, setDeviceName] = useState(detectedName);
+  const [editingName, setEditingName] = useState(false);
   const [manualOpen, setManualOpen] = useState(Boolean(initialManualCode));
   const [scannerOpen, setScannerOpen] = useState(false);
   const [progress, setProgress] = useState<PairingProgress | null>(null);
   const [error, setError] = useState('');
   const abortRef = useRef<AbortController | null>(null);
+  const nameInputRef = useRef<ComponentRef<typeof TextInput> | null>(null);
 
   const busy = progress !== null && progress.phase !== 'failed' && progress.phase !== 'accepted';
-  const shadow = cardShadowStyle(theme);
+  const shadow = useMemo(() => cardShadowStyle(theme), [theme]);
+  const effectiveDeviceName = deviceName.trim() || detectedName;
 
   useEffect(() => {
     if (initialRelayOrigin) setRelayOrigin(initialRelayOrigin);
@@ -85,7 +93,7 @@ export function PairingScreen({
     const origin = targetRelay.trim();
     const code = targetCode.trim();
     if (!origin) {
-      setError('请填写中继服务器地址（例如 https://relay.example.cn）');
+      setError('请填写中继服务器地址（例如 http://IP:8787 或 https://relay.example.cn）');
       return;
     }
     if (!code) {
@@ -99,7 +107,7 @@ export function PairingScreen({
       const record = await pairWithHost({
         relayOrigin: origin,
         manualCode: code,
-        deviceName,
+        deviceName: effectiveDeviceName,
         storage,
         signal: controller.signal,
         onProgress: (p) => setProgress(p),
@@ -142,8 +150,17 @@ export function PairingScreen({
             <ChevronLeft size={20} color={theme.text1} />
           </Pressable>
         ) : (
-          <View style={[styles.e2eePill, { backgroundColor: theme.chrome, borderColor: theme.border, borderWidth: theme.borderWidth }]}>
-            <Lock size={12} color={theme.accent} />
+          <View
+            style={[
+              styles.e2eePill,
+              {
+                backgroundColor: theme.chrome,
+                borderColor: theme.border,
+                borderWidth: theme.borderWidth,
+              },
+            ]}
+          >
+            <ShieldCheck size={13} color={theme.accent} />
             <Text style={[styles.e2eeText, { color: theme.text1 }]}>Noise E2EE</Text>
           </View>
         )}
@@ -171,8 +188,29 @@ export function PairingScreen({
         <ScrollView
           contentContainerStyle={[styles.scroll, { paddingBottom: insets.bottom + 36 }]}
           keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
         >
+          {/* Sculpted 3D Hero Stage */}
           <View style={styles.heroCenter}>
+            <View
+              style={[
+                styles.heroStageRing,
+                shadow,
+                {
+                  backgroundColor: theme.chrome,
+                  borderColor: theme.border,
+                  borderWidth: theme.borderWidth,
+                },
+              ]}
+            >
+              <ThemeArt
+                theme={theme}
+                slot="onboardingHero"
+                size={180}
+                animated={progress?.phase === 'awaiting_confirm'}
+              />
+            </View>
+
             <Text
               style={[
                 styles.title,
@@ -188,17 +226,29 @@ export function PairingScreen({
             <Text style={[styles.subtitle, { color: theme.text2 }]}>
               {progress?.phase === 'awaiting_confirm'
                 ? '核对下方 6 组安全指纹一致后，在电脑弹窗点击「允许配对」'
-                : '打开电脑端「手机配对」，扫一下二维码即刻掌控本机智能体'}
+                : '打开桌面端「手机配对」，扫一下二维码即刻掌控本机智能体'}
             </Text>
 
-            <View style={styles.artWrap}>
-              <ThemeArt
-                theme={theme}
-                slot="onboardingHero"
-                size={186}
-                animated={progress?.phase === 'awaiting_confirm'}
-              />
-            </View>
+            {progress?.phase !== 'awaiting_confirm' && (
+              <View style={styles.capRow}>
+                {CAPABILITIES.map(({ icon: Icon, label }) => (
+                  <View
+                    key={label}
+                    style={[
+                      styles.capChip,
+                      {
+                        backgroundColor: theme.chrome,
+                        borderColor: theme.border,
+                        borderWidth: 1,
+                      },
+                    ]}
+                  >
+                    <Icon size={12} color={theme.accent} />
+                    <Text style={[styles.capChipText, { color: theme.text2 }]}>{label}</Text>
+                  </View>
+                ))}
+              </View>
+            )}
           </View>
 
           {progress?.phase === 'awaiting_confirm' ? (
@@ -251,16 +301,57 @@ export function PairingScreen({
             </View>
           ) : (
             <View style={styles.bottomStack}>
-              <View style={styles.featureList}>
-                {FEATURES.map((item) => (
-                  <View key={item} style={styles.featureRow}>
-                    <View style={[styles.checkCircle, { backgroundColor: theme.okSoft }]}>
-                      <Check size={12} color={theme.ok} strokeWidth={2.8} />
-                    </View>
-                    <Text style={[styles.featureText, { color: theme.text2 }]}>{item}</Text>
-                  </View>
-                ))}
-              </View>
+              {/* Device identity preview & quick inline rename */}
+              <Pressable
+                style={[
+                  styles.deviceIdentityCard,
+                  {
+                    backgroundColor: theme.chrome,
+                    borderColor: editingName ? theme.accentBorder : theme.border,
+                    borderWidth: theme.borderWidth,
+                    borderRadius: Math.min(18, theme.cardRadius),
+                  },
+                ]}
+                onPress={() => {
+                  if (busy) return;
+                  setEditingName(true);
+                  requestAnimationFrame(() => nameInputRef.current?.focus());
+                }}
+              >
+                <View style={[styles.deviceIconBadge, { backgroundColor: theme.accentSoft }]}>
+                  <Smartphone size={15} color={theme.accent} />
+                </View>
+                <View style={styles.deviceIdentityCopy}>
+                  <Text style={[styles.deviceIdentityLabel, { color: theme.text3 }]}>
+                    桌面端显示的本机名称
+                  </Text>
+                  {editingName ? (
+                    <TextInput
+                      ref={nameInputRef}
+                      style={[styles.deviceNameInput, { color: theme.text1 }]}
+                      value={deviceName}
+                      onChangeText={setDeviceName}
+                      onBlur={() => setEditingName(false)}
+                      onSubmitEditing={() => setEditingName(false)}
+                      placeholder={detectedName}
+                      placeholderTextColor={theme.text3}
+                      maxLength={32}
+                      returnKeyType="done"
+                      editable={!busy}
+                    />
+                  ) : (
+                    <Text numberOfLines={1} style={[styles.deviceIdentityValue, { color: theme.text1 }]}>
+                      {effectiveDeviceName}
+                    </Text>
+                  )}
+                </View>
+                <View style={styles.editHint}>
+                  <Pencil size={13} color={theme.text3} />
+                  <Text style={[styles.editHintText, { color: theme.text3 }]}>
+                    {editingName ? '完成' : '修改'}
+                  </Text>
+                </View>
+              </Pressable>
 
               {error ? (
                 <View style={[styles.errorBox, { backgroundColor: theme.dangerSoft }]}>
@@ -277,17 +368,27 @@ export function PairingScreen({
                     borderColor: theme.border,
                     borderWidth: theme.id === 'paper-pop' ? theme.borderWidth : 0,
                     borderRadius: theme.buttonRadius,
-                    opacity: busy || pressed ? 0.85 : 1,
+                    opacity: busy || pressed ? 0.86 : 1,
                   },
                 ]}
                 disabled={busy}
                 onPress={() => {
                   void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                  setEditingName(false);
                   setScannerOpen(true);
                 }}
               >
-                <QrCode size={18} color={theme.onPrimaryBtn} />
-                <Text style={[styles.scanBtnText, { color: theme.onPrimaryBtn }]}>扫描桌面端二维码</Text>
+                {busy ? (
+                  <>
+                    <ActivityIndicator size="small" color={theme.onPrimaryBtn} />
+                    <Text style={[styles.scanBtnText, { color: theme.onPrimaryBtn }]}>正在建立加密通道…</Text>
+                  </>
+                ) : (
+                  <>
+                    <QrCode size={18} color={theme.onPrimaryBtn} />
+                    <Text style={[styles.scanBtnText, { color: theme.onPrimaryBtn }]}>扫描桌面端二维码</Text>
+                  </>
+                )}
               </Pressable>
 
               <Pressable
@@ -321,7 +422,7 @@ export function PairingScreen({
                         styles.input,
                         { backgroundColor: theme.canvas, borderColor: theme.borderStrong, color: theme.text1 },
                       ]}
-                      placeholder="https://relay.example.cn"
+                      placeholder="http://公网IP:8787 或 https://relay.example.cn"
                       placeholderTextColor={theme.text3}
                       value={relayOrigin}
                       onChangeText={setRelayOrigin}
@@ -350,22 +451,6 @@ export function PairingScreen({
                       onChangeText={setManualCode}
                       autoCapitalize="characters"
                       autoCorrect={false}
-                      editable={!busy}
-                    />
-                  </View>
-
-                  <View style={styles.field}>
-                    <Text style={[styles.label, { color: theme.text2 }]}>设备备注名称（可选）</Text>
-                    <TextInput
-                      style={[
-                        styles.input,
-                        { backgroundColor: theme.canvas, borderColor: theme.borderStrong, color: theme.text1 },
-                      ]}
-                      placeholder={Platform.OS === 'ios' ? '例如：我的 iPhone' : '例如：我的 Android'}
-                      placeholderTextColor={theme.text3}
-                      value={deviceName}
-                      onChangeText={setDeviceName}
-                      maxLength={32}
                       editable={!busy}
                     />
                   </View>
@@ -425,7 +510,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 16,
+    paddingHorizontal: 18,
     paddingBottom: 10,
   },
   iconBtn: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
@@ -447,18 +532,59 @@ const styles = StyleSheet.create({
     borderRadius: 999,
   },
   themeBtnText: { fontSize: 12.5, fontWeight: '600' },
-  scroll: { paddingHorizontal: 20, paddingTop: 14 },
-  heroCenter: { alignItems: 'center' },
-  title: { fontSize: 25, letterSpacing: -0.5, textAlign: 'center', marginBottom: 8 },
+  scroll: { paddingHorizontal: 20, paddingTop: 18 },
+  heroCenter: { alignItems: 'center', marginBottom: 24 },
+  heroStageRing: {
+    padding: 10,
+    borderRadius: 44,
+    marginBottom: 22,
+  },
+  title: { fontSize: 26, letterSpacing: -0.6, textAlign: 'center', marginBottom: 8 },
   subtitle: { fontSize: 14, lineHeight: 21, textAlign: 'center', maxWidth: 300 },
-  artWrap: { marginVertical: 22 },
-  bottomStack: { gap: 14 },
-  featureList: { gap: 10, paddingHorizontal: 8, marginBottom: 6 },
-  featureRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  checkCircle: { width: 20, height: 20, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
-  featureText: { fontSize: 13.5, flex: 1 },
+  capRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    gap: 8,
+    marginTop: 18,
+  },
+  capChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 999,
+  },
+  capChipText: { fontSize: 12, fontWeight: '500' },
+  bottomStack: { gap: 13 },
+  deviceIdentityCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+  },
+  deviceIconBadge: {
+    width: 34,
+    height: 34,
+    borderRadius: 11,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  deviceIdentityCopy: { flex: 1, minWidth: 0, gap: 1 },
+  deviceIdentityLabel: { fontSize: 11.5, fontWeight: '500' },
+  deviceIdentityValue: { fontSize: 14.5, fontWeight: '600' },
+  deviceNameInput: {
+    fontSize: 14.5,
+    fontWeight: '600',
+    paddingVertical: 0,
+    margin: 0,
+  },
+  editHint: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  editHintText: { fontSize: 12, fontWeight: '500' },
   scanBtn: {
-    height: 52,
+    height: 54,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',

@@ -96,6 +96,9 @@ const THINKING_SHORT: Record<string, string> = {
   xhigh: '思考 · 极高',
 };
 
+const EMPTY_MESSAGES: ConversationMessage[] = [];
+const EMPTY_STREAM_TOOLS: Array<{ id: string; name: string }> = [];
+
 type TranscriptTurn =
   | { kind: 'user'; key: string; message: ConversationMessage }
   | {
@@ -279,7 +282,7 @@ function ThinkingBlock({
               innerScrollRef.current?.scrollToEnd({ animated: false });
             }}
           >
-            <MarkdownText text={text} theme={theme} compact />
+            <MarkdownText text={text} theme={theme} compact streaming={active} />
           </ScrollView>
         </View>
       )}
@@ -468,6 +471,33 @@ function renderUserBlocks(content: ConversationMessage['content'], theme: AppThe
   });
 }
 
+const UserTurnRow = React.memo(function UserTurnRow({
+  content,
+  theme,
+}: {
+  content: ConversationMessage['content'];
+  theme: AppTheme;
+}) {
+  const shadow = useMemo(() => cardShadowStyle(theme), [theme]);
+  return (
+    <View style={styles.userRow}>
+      <View
+        style={[
+          styles.userBubble,
+          shadow,
+          {
+            backgroundColor: theme.userBubble,
+            borderColor: theme.border,
+            borderWidth: theme.borderWidth,
+          },
+        ]}
+      >
+        {renderUserBlocks(content, theme)}
+      </View>
+    </View>
+  );
+});
+
 const AssistantTurnCard = React.memo(function AssistantTurnCard({
   messages,
   orphanResults,
@@ -476,7 +506,7 @@ const AssistantTurnCard = React.memo(function AssistantTurnCard({
   isLive = false,
   streamingText = '',
   streamingThinking = '',
-  streamingTools = [],
+  streamingTools = EMPTY_STREAM_TOOLS,
 }: {
   messages: ConversationMessage[];
   orphanResults: ConversationMessage[];
@@ -656,7 +686,7 @@ const AssistantTurnCard = React.memo(function AssistantTurnCard({
               />
             ))}
 
-            {streamingText.trim() ? <MarkdownText text={streamingText} theme={theme} /> : null}
+            {streamingText.trim() ? <MarkdownText text={streamingText} theme={theme} streaming /> : null}
           </>
         )}
       </View>
@@ -714,6 +744,7 @@ export function ConversationScreen({
   const userGestureActiveRef = useRef(false);
   const lastContentHeightRef = useRef(0);
   const initialScrolledConvRef = useRef('');
+  const scrollRafRef = useRef<number | null>(null);
 
   const [draft, setDraft] = useState('');
   const [showScrollDown, setShowScrollDown] = useState(false);
@@ -721,7 +752,14 @@ export function ConversationScreen({
   const canWrite = scopes.includes('write');
   const activeModel = models.find((m) => m.ref === selectedModelRef);
   const workBadge = todoCount + diffFileCount;
-  const shadow = cardShadowStyle(theme);
+  const shadow = useMemo(() => cardShadowStyle(theme), [theme]);
+
+  useEffect(() => () => {
+    if (scrollRafRef.current !== null) {
+      cancelAnimationFrame(scrollRafRef.current);
+      scrollRafRef.current = null;
+    }
+  }, []);
 
   const { turns, toolResults } = useMemo(() => groupConversationTurns(messages), [messages]);
   const showLive = running || Boolean(streamingText) || Boolean(streamingThinking) || streamingTools.length > 0;
@@ -759,9 +797,16 @@ export function ConversationScreen({
   function handleContentSizeChange(_w: number, contentHeight: number) {
     const prevHeight = lastContentHeightRef.current;
     lastContentHeightRef.current = contentHeight;
-    // Only auto-follow when content grows (streaming/new message) and user hasn't scrolled away
+    // Coalesce rapid streaming layout bumps into a single per-frame scroll update
     if (stickToBottomRef.current && !isUserDraggingRef.current && contentHeight > prevHeight) {
-      scrollRef.current?.scrollToEnd({ animated: false });
+      if (scrollRafRef.current === null) {
+        scrollRafRef.current = requestAnimationFrame(() => {
+          scrollRafRef.current = null;
+          if (stickToBottomRef.current && !isUserDraggingRef.current) {
+            scrollRef.current?.scrollToEnd({ animated: false });
+          }
+        });
+      }
     }
   }
 
@@ -953,21 +998,11 @@ export function ConversationScreen({
               {turns.map((turn, idx) => {
                 if (turn.kind === 'user') {
                   return (
-                    <View key={turn.key} style={styles.userRow}>
-                      <View
-                        style={[
-                          styles.userBubble,
-                          shadow,
-                          {
-                            backgroundColor: theme.userBubble,
-                            borderColor: theme.border,
-                            borderWidth: theme.borderWidth,
-                          },
-                        ]}
-                      >
-                        {renderUserBlocks(turn.message.content, theme)}
-                      </View>
-                    </View>
+                    <UserTurnRow
+                      key={turn.key}
+                      content={turn.message.content}
+                      theme={theme}
+                    />
                   );
                 }
 
@@ -982,15 +1017,15 @@ export function ConversationScreen({
                     isLive={attachLive}
                     streamingText={attachLive ? streamingText : ''}
                     streamingThinking={attachLive ? streamingThinking : ''}
-                    streamingTools={attachLive ? streamingTools : []}
+                    streamingTools={attachLive ? streamingTools : EMPTY_STREAM_TOOLS}
                   />
                 );
               })}
 
               {needsStandaloneLiveTurn && (
                 <AssistantTurnCard
-                  messages={[]}
-                  orphanResults={[]}
+                  messages={EMPTY_MESSAGES}
+                  orphanResults={EMPTY_MESSAGES}
                   toolResults={toolResults}
                   theme={theme}
                   isLive

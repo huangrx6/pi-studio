@@ -21,6 +21,8 @@ const {
   formatFingerprint,
   generatePairingSecret,
   generateRouteToken,
+  isLocalOrPrivateHost,
+  NATIVE_PAIRING_APP_ORIGIN,
   PAIRING_CONFIRM_TIMEOUT_MS,
   PAIRING_TTL_MS,
   sanitizePeerString,
@@ -87,7 +89,12 @@ function createPairingManager({
     const expiresAt = Date.now() + pairingTtlMs;
 
     const manualCode = encodeManualPairingCode(secret);
-    const appOrigin = settings.appOrigin || settings.relayOrigin;
+    const relayUrl = new URL(settings.relayOrigin);
+    const relayCanBeWebApp = relayUrl.protocol === 'https:' || isLocalOrPrivateHost(relayUrl.hostname);
+    const trimmedAppOrigin = typeof settings.appOrigin === 'string' ? settings.appOrigin.trim() : '';
+    const appOrigin = !trimmedAppOrigin || (trimmedAppOrigin === relayUrl.origin && !relayCanBeWebApp)
+      ? (relayCanBeWebApp ? relayUrl.origin : NATIVE_PAIRING_APP_ORIGIN)
+      : trimmedAppOrigin;
     const qrUrl = buildPairingQrUrl(appOrigin, settings.relayOrigin, secret);
     const grantedScopes = Array.isArray(scopes) && scopes.length ? scopes : settings.defaultScopes;
 

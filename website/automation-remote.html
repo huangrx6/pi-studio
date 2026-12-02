@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>定时计划、SSH 远程主机与手机远控 — Pi Studio 文档</title>
+  <meta name="description" content="Pi Studio 定时计划 Plans 无人值守排程、SSH 远程主机集群与跳板机、端到端加密手机端远控与 pi-relay 部署配置指南。">
+  <link rel="icon" type="image/svg+xml" href="assets/pi-mark.svg">
+  <link rel="stylesheet" href="styles/docs.css">
+</head>
+<body>
+  <div class="reading-progress" id="readingProgress" aria-hidden="true"></div>
+
+  <header class="site-nav">
+    <div class="nav-inner">
+      <a class="brand" href="index.html" aria-label="返回 Pi Studio 产品首页">
+        <img class="brand-mark" src="assets/pi-mark.svg" width="24" height="24" alt="">
+        <span>Pi Studio</span>
+      </a>
+      <nav class="nav-links" aria-label="站点导航">
+        <a href="index.html">产品</a>
+        <a href="guide.html" aria-current="page">文档</a>
+        <a href="plugin-dev.html">插件与扩展开发</a>
+        <a href="architecture.html">架构与实现</a>
+        <a href="https://github.com/huangrx6/pi-studio/releases">Releases ↗</a>
+        <a href="https://github.com/huangrx6/pi-studio">GitHub ↗</a>
+      </nav>
+      <button class="theme-toggle" id="themeToggle" type="button" aria-label="切换亮暗主题">◐</button>
+      <button class="menu-toggle" id="menuToggle" type="button" aria-label="打开文档目录" aria-expanded="false">☰</button>
+    </div>
+  </header>
+
+  <button class="sidebar-scrim" id="sidebarScrim" type="button" aria-label="关闭文档目录"></button>
+
+  <div class="docs-shell">
+    <aside class="docs-sidebar" aria-label="文档目录">
+      <span class="sidebar-label">Directory <span id="docsChapterCount">7 pages</span></span>
+      <label class="docs-search">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+          <circle cx="11" cy="11" r="7"></circle>
+          <path d="m20 20-3.6-3.6"></path>
+        </svg>
+        <input id="docsSearch" type="search" placeholder="全站搜索章节、字段或关键词" autocomplete="off" aria-label="搜索文档章节">
+        <span class="search-hint">/</span>
+      </label>
+      <nav id="docsNav"></nav>
+      <p class="search-empty" id="searchEmpty">没有匹配的章节。试试“定时计划”“SSH”或“pi-relay”。</p>
+    </aside>
+
+    <main class="docs-main">
+      <article class="doc-article">
+        <header class="article-hero">
+          <div class="page-breadcrumb"><a href="guide.html">Pi Studio Docs</a><span>/</span><span>04 · 自动化与远控</span></div>
+          <h1>定时计划、SSH 主机与手机远控</h1>
+          <p class="article-lead">
+            当你的工作不只发生在“此时此地的本机桌面”——用定时计划让 Agent 按日程自动巡检、用远程主机直连多台 Linux 服务器，并在出门时用手机安全远程操控与审批。
+          </p>
+          <div class="page-toc" aria-label="本页目录">
+            <a href="#plans">定时计划与执行日程 (Plans)</a>
+            <a href="#remote-hosts">SSH 远程主机集群</a>
+            <a href="#mobile-remote">E2EE 手机远控与 pi-relay</a>
+          </div>
+        </header>
+
+        <section class="doc-section" id="plans">
+          <header class="section-heading">
+            <span class="section-kicker">01 / Scheduled Plans</span>
+            <h2 id="plans-title">定时计划与执行日程（Plans）</h2>
+            <p>把早间简报、每日代码巡检、依赖审计交给有严格安全护栏的无人值守调度器。</p>
+          </header>
+          <div class="doc-copy">
+            <figure class="doc-shot">
+              <img src="assets/screens/plans-light.png" width="2880" height="1840" alt="Pi Studio 执行日程周视图：展示月历、下次执行倒计时与本周排程。">
+              <figcaption>「计划 → 执行日程」提供周视图 / 日视图排期、下次执行倒计时与启用计划速览。</figcaption>
+            </figure>
+
+            <h3>三个视角与完整编辑能力</h3>
+            <ul>
+              <li><strong>执行日程</strong>：按周 / 日日历查看即将执行的计划，左侧固定展示月历、最近一次执行倒计时与快捷「立即运行」。</li>
+              <li><strong>全部计划</strong>：内置「模板库」一键创建常见巡检与简报计划；支持归属独立计划或绑定指定项目、自定义图标与颜色、固定模型与唤醒补跑策略。</li>
+              <li><strong>运行记录</strong>：主从结构展示每一次运行的 <strong>Markdown 总结报告</strong>、独立归档产物目录与外部动作审计记录。</li>
+            </ul>
+
+            <h3>无人值守安全护栏（为什么敢让它后台自己跑）</h3>
+            <div class="table-wrap">
+              <table class="doc-table">
+                <thead><tr><th>安全机制</th><th>说明</th></tr></thead>
+                <tbody>
+                  <tr><td><strong>严格无人值守工具白名单</strong></td><td>后台运行时自动拦截需要人工弹窗确认的高危操作，不会把任务卡死在审批界面。</td></tr>
+                  <tr><td><strong>风险确认指纹</strong></td><td>若计划指令或允许的高危工具发生变动，会进入「待确认风险」状态，需你人工复核确认后才会恢复自动执行。</td></tr>
+                  <tr><td><strong>路径边界守卫</strong></td><td>通过 <code>O_NOFOLLOW</code> 与工作区边界校验防止符号链接逃逸到项目目录之外。</td></tr>
+                  <tr><td><strong>连续 3 次失败自动熔断</strong></td><td>同一计划连续失败 3 次后自动暂停，避免模型故障或配额异常造成持续无效消耗。</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <section class="doc-section" id="remote-hosts">
+          <header class="section-heading">
+            <span class="section-kicker">02 / SSH Remote Hosts</span>
+            <h2 id="remote-hosts-title">SSH 远程主机集群</h2>
+            <p>集中管理多台开发机、测试机与生产跳板机，无需在终端里手敲一堆 SSH 命令。</p>
+          </header>
+          <div class="doc-copy">
+            <figure class="doc-shot">
+              <img src="assets/screens/remote-hosts-dark.png" width="2880" height="1840" alt="Pi Studio 远程主机管理界面：展示服务器连通状态、延迟、硬件规格与环境标签。">
+              <figcaption>「主机 → 主机列表」自动探测连通延迟、OS / CPU / 内存规格及已安装的 Python / Git / tmux 等工具。</figcaption>
+            </figure>
+            <ul>
+              <li><strong>一键导入 <code>~/.ssh/config</code></strong>：只读解析本机 SSH 配置，自动识别重复项与告警提示，绝不修改你的原配置文件。</li>
+              <li><strong>严格指纹固定（TOFU）与跳板机</strong>：首次连接需确认主机公钥指纹，支持双跳 Bastion 跳板机独立指纹校验，密钥与密码全部经 <code>safeStorage</code> 加密保存。</li>
+              <li><strong>远程文件、端口映射与后台任务</strong>：内置 SFTP 远程文件浏览、本地回环 <code>-L</code> 端口转发隧道（如把远端数据库/Web 服务映射到本地端口）以及远端后台运行任务管理。</li>
+            </ul>
+          </div>
+        </section>
+
+        <section class="doc-section" id="mobile-remote">
+          <header class="section-heading">
+            <span class="section-kicker">03 / Mobile E2EE Remote Control</span>
+            <h2 id="mobile-remote-title">端到端加密手机远控与 <code>pi-relay</code></h2>
+            <p>离开工位也能用手机查看进度、继续对话或远程点击工具审批——中继服务器全程只转发密文。</p>
+          </header>
+          <div class="doc-copy">
+            <h3>安全原理：零信任盲转发</h3>
+            <p>
+              桌面端与移动端 PWA 之间采用 <strong>Noise 协议（XXpsk0 扫码配对 + IK 零副作用重连）与 X25519 / AES-GCM 端到端加密</strong>。
+              中继服务 <code>pi-relay</code> 是一个独立的 Go 单二进制程序（源码位于仓库 <code>remote/relay/</code>），只负责转发加密帧，<strong>无法解密任何聊天内容、代码或凭据</strong>。
+            </p>
+
+            <h3>中继服务器地址（<code>pi-relay</code>）可以填什么？</h3>
+            <div class="table-wrap">
+              <table class="doc-table">
+                <thead><tr><th>使用场景</th><th>推荐填写地址格式</th><th>说明</th></tr></thead>
+                <tbody>
+                  <tr><td><strong>同 Wi-Fi 局域网</strong></td><td><code>http://192.168.x.x:8787</code></td><td>直接在本机或内网机器运行 <code>pi-relay</code>，手机连同一 Wi-Fi 即可扫码配对，延迟最低。</td></tr>
+                  <tr><td><strong>公网云服务器 + 域名（推荐外网）</strong></td><td><code>https://relay.your-domain.com</code></td><td>将 <code>pi-relay</code> 部署在 VPS，前置 Caddy / Nginx 反向代理 HTTPS + WebSocket，出门用 5G 随时连。</td></tr>
+                  <tr><td><strong>Tailscale / ZeroTier 虚拟内网</strong></td><td><code>http://100.x.y.z:8787</code></td><td>无需公网 IP 或域名，电脑与手机同处 Tailscale 组网内即可安全直连。</td></tr>
+                  <tr><td><strong>Cloudflare Tunnel / frp 穿透</strong></td><td><code>https://your-tunnel.trycloudflare.com</code></td><td>通过内网穿透把本机 <code>127.0.0.1:8787</code> 暴露为公网 HTTPS 地址。</td></tr>
+                </tbody>
+              </table>
+            </div>
+
+            <h3>3 步完成手机配对</h3>
+            <ol>
+              <li>启动 <code>pi-relay</code>（参考仓库 <code>remote/relay/README.md</code>，一行 <code>go run .</code> 或 Docker / systemd 即可启动）。</li>
+              <li>在 Pi Studio 左侧进入 <strong>手机端 → 手机配对</strong>，填入中继服务器地址并开启远程待机，生成一次性配对二维码。</li>
+              <li>用手机浏览器打开配套 PWA（<code>remote/web/</code>）扫码，在桌面端点击弹窗确认配对即可开始使用；随时可在「已配对设备」一键吊销任意手机权限。</li>
+            </ol>
+          </div>
+        </section>
+
+        <nav class="doc-pager" id="docPager" aria-label="文档翻页"></nav>
+      </article>
+    </main>
+  </div>
+
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <a class="footer-brand" href="index.html">
+        <img class="brand-mark" src="assets/pi-mark.svg" width="20" height="20" alt="">
+        <span>Pi Studio</span>
+      </a>
+      <span>MIT License · 本地优先桌面 Agent 工作台</span>
+    </div>
+  </footer>
+
+  <button class="back-top" id="backTop" type="button" aria-label="返回顶部">↑</button>
+  <script src="scripts/docs-nav.js"></script>
+  <script src="scripts/docs.js"></script>
+</body>
+</html>

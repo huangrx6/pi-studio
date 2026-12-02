@@ -266,8 +266,10 @@ export function TerminalPanel({
   shellIntegration,
   onFontSizeChange,
   onNewTerminal,
+  newTerminalShortcut = 'Mod+T',
   onRestartTerminal,
   active = true,
+  keepRenderer = active,
   focusRef,
   onOpenFile,
   onOpenUrl,
@@ -283,8 +285,10 @@ export function TerminalPanel({
   shellIntegration: boolean;
   onFontSizeChange: (size: number) => void;
   onNewTerminal: () => void;
+  newTerminalShortcut?: string;
   onRestartTerminal?: () => void;
   active?: boolean;
+  keepRenderer?: boolean;
   focusRef?: Ref<() => void>;
   onOpenFile?: (path: string) => void;
   onOpenUrl?: (url: string) => void;
@@ -786,7 +790,10 @@ export function TerminalPanel({
         }
         fitPending = false;
         try {
-          fit.fit();
+          const proposed = typeof fit.proposeDimensions === 'function' ? fit.proposeDimensions() : undefined;
+          if (!proposed || proposed.cols !== term.cols || proposed.rows !== term.rows) {
+            fit.fit();
+          }
           const size = `${term.cols}:${term.rows}`;
           if (ready && size !== lastSize) {
             lastSize = size;
@@ -1114,17 +1121,30 @@ export function TerminalPanel({
       // A persistent hidden xterm can otherwise keep its textarea focused and
       // continue consuming keyboard input after the user switches tabs.
       terminalRef.current?.blur();
-      updateRendererRef.current?.(false);
+      if (!keepRenderer) updateRendererRef.current?.(false);
       return;
     }
     if (!entered || document.hidden) return;
+    if (keepRenderer) {
+      // Tool panel re-expand kept the selected tab's DOM layout and WebGL
+      // context alive; flush buffered output right away to avoid a 1-frame jump.
+      resumeActiveRef.current?.();
+      const frame = requestAnimationFrame(() => {
+        if (!document.activeElement?.closest('[role="dialog"]')) focusTerminal();
+      });
+      return () => cancelAnimationFrame(frame);
+    }
     const frame = requestAnimationFrame(() => {
       resumeActiveRef.current?.();
       // Restoring a tab can also open a header dialog. Keep its keyboard focus.
       if (!document.activeElement?.closest('[role="dialog"]')) focusTerminal();
     });
     return () => cancelAnimationFrame(frame);
-  }, [active, focusTerminal]);
+  }, [active, keepRenderer, focusTerminal]);
+
+  useEffect(() => {
+    if (!keepRenderer && !active) updateRendererRef.current?.(false);
+  }, [keepRenderer, active]);
 
   // 主题、字体、行高、字间距、光标与内边距：只改渲染参数，不重建会话。
   useEffect(() => {
@@ -1204,6 +1224,7 @@ export function TerminalPanel({
       // 没有 Shell 集成或还没有命令标记时，命令导航没有目标；把组合键交回
       // xterm，避免用户感知到“快捷键被吃掉但没有任何动作”。
       if ((intent === 'prev-command' || intent === 'next-command') && commandNavigationDisabled) return;
+      if (intent === 'new-terminal' && newTerminalShortcut !== 'Mod+T') return;
       event.preventDefault();
       event.stopPropagation();
       if (intent === 'copy') { void copySelection(); return; }
@@ -1220,7 +1241,7 @@ export function TerminalPanel({
     };
     host.addEventListener('keydown', onKeyDown, true);
     return () => host.removeEventListener('keydown', onKeyDown, true);
-  }, [clearScreen, commandNavigationDisabled, copySelection, jumpCommand, onFontSizeChange, onNewTerminal, openSearch, pasteFromClipboard, zoom]);
+  }, [clearScreen, commandNavigationDisabled, copySelection, jumpCommand, newTerminalShortcut, onFontSizeChange, onNewTerminal, openSearch, pasteFromClipboard, zoom]);
 
   const searchOptions = useCallback((incremental = false) => ({
     incremental,
@@ -1321,7 +1342,7 @@ export function TerminalPanel({
       <button type="button" aria-label="搜索终端输出" title={`搜索终端输出 ${formatShortcut('Mod+F')}`} disabled={connecting || Boolean(error)} onClick={openSearch}><Search /></button>
       <button type="button" aria-label="清屏" title={`清屏 ${formatShortcut('Mod+K')}`} disabled={connecting || Boolean(error)} onClick={clearScreen}><Eraser /></button>
       <button type="button" className="terminal-interrupt" aria-label="中断当前命令" title="中断当前命令（Ctrl+C）" disabled={connecting || status !== 'running' || Boolean(error)} onClick={interrupt}><Square /></button>
-      <button type="button" aria-label="新建终端" title={`新建终端 ${formatShortcut('Mod+T')}`} onClick={onNewTerminal}><Plus /></button>
+      <button type="button" aria-label="新建终端" title={`新建终端 ${formatShortcut(newTerminalShortcut)}`} onClick={onNewTerminal}><Plus /></button>
       <button type="button" aria-label={status === 'exited' ? '重启终端' : '重新连接终端'} title={status === 'exited' ? '重启终端' : '重新连接'} onClick={reconnect}><RotateCw /></button>
       <button
         ref={moreButtonRef}
@@ -1382,7 +1403,7 @@ export function TerminalPanel({
       <span className="terminal-search-hits" aria-live="polite">
         {searchHits.count === 0 ? (searchQuery ? '0' : '') : `${searchHits.index + 1}/${searchHits.count}`}
       </span>
-      <button type="button" aria-label="上一个结果" title="上一个 ⇧Enter" onClick={() => { if (!searchQuery) return; try { searchRef.current?.findPrevious(searchQuery, searchOptions(false)); } catch { /* ignore */ } }}><ChevronUp /></button>
+      <button type="button" aria-label="上一个结果" title={`上一个 ${formatShortcut('Shift+Enter')}`} onClick={() => { if (!searchQuery) return; try { searchRef.current?.findPrevious(searchQuery, searchOptions(false)); } catch { /* ignore */ } }}><ChevronUp /></button>
       <button type="button" aria-label="下一个结果" title="下一个 Enter" onClick={() => { if (!searchQuery) return; try { searchRef.current?.findNext(searchQuery, searchOptions(false)); } catch { /* ignore */ } }}><ChevronDown /></button>
       <button type="button" aria-label="关闭搜索" title="关闭" onClick={() => { setSearchOpen(false); setSearchQuery(''); terminalRef.current?.focus(); }}><X /></button>
     </div>}

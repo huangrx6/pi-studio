@@ -10,7 +10,7 @@ import type { ExtensionHostItem, ExtensionInstallPreview } from '../../types/ext
 import type { ConfirmRequest } from '../../shared/ui/ConfirmDialog';
 import { FullPermissionDialog, ToolConfirmDialog } from '../../shared/ui/ConfirmDialog';
 import { DetailDialog } from '../../shared/ui/DetailDialog';
-import { formatShortcut } from '../../shared/lib/shortcuts';
+import { SHORTCUT_ACTIONS, formatShortcut, normalizeShortcuts } from '../../shared/lib/shortcuts';
 import { getActivePreferences } from '../../shared/lib/preferences';
 import type { McpInfo, SkillInfo } from './app-types';
 import type { useAppSettingsController } from '../hooks/useAppSettings';
@@ -210,7 +210,18 @@ export function AppDialogs({
         {close => <>
         <header className="detail-header"><div className="detail-heading"><span className="detail-icon"><Keyboard /></span><div><h2>快捷键</h2></div></div><button className="icon-button" aria-label="关闭快捷键" onClick={close}><X /></button></header>
         <div className="shortcut-list">
-          {[['发送消息 / 补充当前任务', 'Enter'], ['排队下一条消息', formatShortcut('Mod+Enter')], ['换行', 'Shift + Enter'], ['打开命令与技能', '/'], ['引用工作区文件', '@'], ['关闭浮层', 'Esc'], ['打开设置', formatShortcut(getActivePreferences().shortcuts.settings)]].map(([label, key]) => <div className="shortcut-row" key={label}><span>{label}</span><kbd>{key}</kbd></div>)}
+          {[
+            ['发送消息 / 补充当前任务', 'Enter'],
+            ['排队下一条消息', formatShortcut('Mod+Enter')],
+            ['换行', formatShortcut('Shift+Enter')],
+            ['打开命令与技能', '/'],
+            ['引用工作区文件', '@'],
+            ['关闭浮层', 'Esc'],
+            ...SHORTCUT_ACTIONS.map((action) => [
+              action.label,
+              formatShortcut(normalizeShortcuts(getActivePreferences().shortcuts)[action.id]),
+            ]),
+          ].map(([label, key]) => <div className="shortcut-row" key={label}><span>{label}</span><kbd>{key}</kbd></div>)}
         </div>
         <footer className="detail-footer"><span /><button className="settings-outline" onClick={close}>关闭</button></footer>
         </>}

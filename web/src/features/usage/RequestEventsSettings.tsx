@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Activity,
   ChevronLeft,
   ChevronRight,
   Download,
@@ -478,9 +477,9 @@ export function RequestEventsSettings({
     <div className="settings-preference-page request-events-page">
       <SettingsPageHeader
         iconPosition="end"
+        iconName="request-events"
         title="调用记录"
         meta="查看每次回复的耗时、速度与费用明细。"
-        icon={<Activity aria-hidden="true" />}
       />
 
       <div className="request-events-shell">

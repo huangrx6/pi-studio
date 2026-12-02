@@ -726,7 +726,7 @@ export function useConversationController(foundation: AppFoundation) {
   useEffect(() => {
     // loadState 在「最新一次请求失败」时会 rethrow；焦点回调没人接，必须自己吞掉，
     // 否则窗口获焦时变成一次 unhandledrejection（列表停在旧数据且无提示）。
-    const refresh = () => { void loadState().catch(() => { /* 保留旧列表 */ }); };
+    const refresh = () => { void loadState({ silent: true }).catch(() => { /* 保留旧列表 */ }); };
     const unsubscribe = window.piApi.onConversationListChanged(refresh);
     window.addEventListener('focus', refresh);
     return () => {
@@ -859,6 +859,8 @@ export function useConversationController(foundation: AppFoundation) {
     openSettings,
     closePanel: foundation.closePanel,
     openPanel: foundation.openPanel,
+    toggleToolWindow: foundation.toggleToolWindow,
+    toggleToolWindowMaximize: foundation.toggleToolWindowMaximize,
     openBrowserTab: foundation.openBrowserTab,
     openTerminalTab: foundation.openTerminalTab,
     stopFocusedGeneration: () => {

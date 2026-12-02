@@ -27,6 +27,19 @@ const MODES = [
   { key: 'split', text: '分屏', icon: Columns2 },
 ] as const;
 
+function formatBadge(entry: Entry): string {
+  switch (entry.kind) {
+    case 'markdown': return 'MD';
+    case 'html': return 'HTML';
+    case 'pdf': return 'PDF';
+    case 'spreadsheet': return entry.name.toLowerCase().endsWith('.csv') ? 'CSV' : 'XLSX';
+    case 'docx': return 'DOCX';
+    case 'pptx': return 'PPTX';
+    case 'image': return 'IMG';
+    default: return 'FILE';
+  }
+}
+
 export function NotesApp() {
   const state = useBridge();
   const [busy, setBusy] = useState(false);
@@ -101,6 +114,7 @@ function NotesWorkspace({ library, sections, revision, choose, choosing, rootErr
     try { localStorage.setItem('pi-studio:notes:sidebar-width', String(next)); } catch { /* Ignore storage unavailability. */ }
   }
   const [outline, setOutline] = useState(false);
+  const [htmlInteractive, setHtmlInteractive] = useState(true);
   const [headings, setHeadings] = useState<Heading[]>([]);
   const [backlinks, setBacklinks] = useState<Entry[]>([]);
   const [anchor, setAnchor] = useState('');
@@ -127,13 +141,13 @@ function NotesWorkspace({ library, sections, revision, choose, choosing, rootErr
   const missingSections = sections.some(section => !tree.sections[section.id]);
 
   const startOverview = useMemo(() => {
-    const notes = tree.entries.filter(item => item.kind === 'markdown' || item.kind === 'html');
+    const docs = tree.entries.filter(item => item.kind !== 'folder');
     const topFolders = tree.entries.filter(item => item.kind === 'folder' && !item.parent);
     const sectionCards = topFolders.map(item => {
-      const contained = notes.filter(note => note.path.startsWith(item.path + '/'));
+      const contained = docs.filter(doc => doc.path.startsWith(item.path + '/'));
       return { folder: item, count: contained.length, firstNote: contained[0] ?? null };
     });
-    return { totalNotes: notes.length, sectionCards, featuredNotes: notes.slice(0, 6) };
+    return { totalNotes: docs.length, sectionCards, featuredNotes: docs.slice(0, 6) };
   }, [tree.entries]);
 
   useEffect(() => {
@@ -421,7 +435,7 @@ function NotesWorkspace({ library, sections, revision, choose, choosing, rootErr
   function applyAppearance(patch: Partial<Appearance>) {
     void changeAppearance(patch).catch(reason => setError(message(reason)));
   }
-  const hasNotes = tree.entries.some(item => item.kind === 'markdown' || item.kind === 'html');
+  const hasNotes = tree.entries.some(item => item.kind !== 'folder');
   const close = () => { if (!busy && !saving) show(null); };
 
   return <main className="notes-shell" data-nav={nav} data-outline={outline && editable}
@@ -483,7 +497,11 @@ function NotesWorkspace({ library, sections, revision, choose, choosing, rootErr
         <button type="button" onClick={() => show({ kind: 'compare' })}>查看差异</button>
       </div>}
       {opened?.note.format === 'html' && mode !== 'source' && <div className="html-toolbar">
-        <span>HTML · 静态预览</span>
+        <div className="html-mode-switch" role="group" aria-label="HTML 预览模式">
+          <button type="button" aria-pressed={htmlInteractive} onClick={() => setHtmlInteractive(true)}>交互预览</button>
+          <button type="button" aria-pressed={!htmlInteractive} onClick={() => setHtmlInteractive(false)}>静态预览</button>
+        </div>
+        <span>{htmlInteractive ? '已启用离线沙箱脚本（图表 / 表格 / 导出可用，屏蔽外网）' : '已禁用全部脚本（纯静态阅读）'}</span>
         <button type="button" onClick={openFile}><ExternalLink size="calc(var(--icon-xs) + 1px)" />用浏览器打开</button>
       </div>}
       <div className="notes-body">
@@ -501,7 +519,7 @@ function NotesWorkspace({ library, sections, revision, choose, choosing, rootErr
             </div>}
             {mode !== 'source' && <div className="note-reading" ref={readingRef}>
               {opened.note.format === 'html'
-                ? <HtmlReader key={activePath} text={opened.text} from={activePath} library={library.id} scheme={scheme} themeKey={themeKey} />
+                ? <HtmlReader key={activePath} text={opened.text} from={activePath} library={library.id} scheme={scheme} themeKey={themeKey} interactive={htmlInteractive} />
                 : <MarkdownReader key={activePath} text={opened.text} from={activePath} library={library.id} scheme={scheme}
                   onLink={openLink} onHeadings={setHeadings} />}
             </div>}
@@ -513,8 +531,8 @@ function NotesWorkspace({ library, sections, revision, choose, choosing, rootErr
                     <span className="library-start-badge">{library.name}</span>
                     {startOverview.totalNotes > 0 && <span className="library-start-count">{startOverview.totalNotes} 篇文档</span>}
                   </div>
-                  <h2>{hasNotes ? '选择一篇笔记开始阅读' : '从第一篇笔记开始'}</h2>
-                  <p>{hasNotes ? '在左侧目录浏览，或直接点选下方分类与最近文档继续阅读' : '支持 Markdown 与 HTML，按 PARA 结构整理知识'}</p>
+                  <h2>{hasNotes ? '选择一篇文档开始阅读' : '从第一篇笔记开始'}</h2>
+                  <p>{hasNotes ? '在左侧目录浏览，或直接点选下方分类与最近文档继续阅读' : '支持 Markdown、HTML、PDF、Excel、Word、PPT 与图片，按 PARA 结构整理知识'}</p>
                 </div>
                 {startOverview.sectionCards.length > 0 && <div className="start-block">
                   <div className="start-block-title">知识分类</div>
@@ -553,7 +571,7 @@ function NotesWorkspace({ library, sections, revision, choose, choosing, rootErr
                       >
                         <div className="start-note-head">
                           <FileText size="var(--icon-sm)" aria-hidden="true" />
-                          <span className="start-note-format">{note.kind === 'html' ? 'HTML' : 'MD'}</span>
+                          <span className="start-note-format">{formatBadge(note)}</span>
                         </div>
                         <strong className="start-note-title">{label(note.name)}</strong>
                         <span className="start-note-path">{note.parent ? note.parent.replaceAll('/', ' / ') : '根目录'}</span>

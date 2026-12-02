@@ -12,7 +12,12 @@ const {
   registerExtensionDataViewIpc,
 } = require('../../electron/main/domains/conversation/ipc-sessions.cjs');
 const {
+  EXTENSION_SANDBOX_PREVIEW_URL,
+  allowExtensionSubframeNavigation,
+  extensionSandboxPreviewContentSecurityPolicy,
+  extensionViewContentSecurityPolicy,
   extensionViewUrl,
+  isExtensionSandboxPreviewUrl,
   parseExtensionViewUrl,
   normalizeViewEntry,
 } = require('../../electron/main/domains/extensions/extension-view.cjs');
@@ -34,6 +39,18 @@ test('plugin view URLs stay confined to the extension ui directory', () => {
   assert.throws(() => normalizeViewEntry('extension.mjs'), /ui\//);
   assert.throws(() => parseExtensionViewUrl('pi-ext://view/user/demo.plugin/.hidden.json'), /非法段/);
   assert.throws(() => parseExtensionViewUrl('pi-ext://view/user/demo.plugin/../secret.json'), /不完整/);
+  assert.equal(isExtensionSandboxPreviewUrl(EXTENSION_SANDBOX_PREVIEW_URL), true);
+  assert.equal(isExtensionSandboxPreviewUrl('pi-ext://sandbox/other.html'), false);
+  assert.equal(isExtensionSandboxPreviewUrl('pi-ext://sandbox/preview.html?x=1'), false);
+  assert.throws(() => parseExtensionViewUrl(EXTENSION_SANDBOX_PREVIEW_URL), /协议不受支持/);
+  assert.match(extensionViewContentSecurityPolicy(), /script-src 'self';/);
+  assert.match(extensionViewContentSecurityPolicy(), /frame-src pi-ext:\/\/sandbox;/);
+  assert.match(extensionSandboxPreviewContentSecurityPolicy(), /default-src 'none'/);
+  assert.match(extensionSandboxPreviewContentSecurityPolicy(), /connect-src blob: data:/);
+  assert.equal(allowExtensionSubframeNavigation({ currentUrl: '', targetUrl: EXTENSION_SANDBOX_PREVIEW_URL }), true);
+  assert.equal(allowExtensionSubframeNavigation({ currentUrl: EXTENSION_SANDBOX_PREVIEW_URL, targetUrl: 'https://example.com' }), false);
+  assert.equal(allowExtensionSubframeNavigation({ currentUrl: EXTENSION_SANDBOX_PREVIEW_URL, targetUrl: url }), false);
+  assert.equal(allowExtensionSubframeNavigation({ currentUrl: url, targetUrl: EXTENSION_SANDBOX_PREVIEW_URL }), false);
 });
 
 function target(id = 1) {

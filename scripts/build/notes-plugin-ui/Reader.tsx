@@ -1,4 +1,4 @@
-import { Children, isValidElement, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Children, isValidElement, lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Braces, Check, Clock, Copy, ImageOff } from 'lucide-react';
 import Markdown, { defaultUrlTransform, type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -10,6 +10,8 @@ import { htmlPreview } from './html-preview';
 import { previewColor, type Scheme } from './appearance';
 import { message, request, type Entry, type LocalAsset } from './bridge';
 import 'katex/dist/katex.min.css';
+
+const DocumentViewer = lazy(() => import('./DocumentViewer'));
 
 export type Heading = { id: string; text: string; level: number };
 
@@ -244,29 +246,84 @@ export function MarkdownReader({ from, text, scheme, library, onLink, onHeadings
   </article>;
 }
 
-export function HtmlReader({ text, from, library, scheme, themeKey }: Pick<ReaderProps, 'text' | 'from' | 'library' | 'scheme'> & { themeKey: string }) {
-  const [html, setHtml] = useState('');
+const SANDBOX_PREVIEW_URL = 'pi-ext://sandbox/preview.html';
+
+export function HtmlReader({ text, from, library, scheme, themeKey, interactive = true }: Pick<ReaderProps, 'text' | 'from' | 'library' | 'scheme'> & { themeKey: string; interactive?: boolean }) {
+  const [rendered, setRendered] = useState<{ html: string; seq: number; interactive: boolean } | null>(null);
   const [error, setError] = useState('');
+  const frameRef = useRef<HTMLIFrameElement>(null);
+  const seqRef = useRef(0);
+  const renderInteractive = rendered ? rendered.interactive : interactive;
+  const useSandboxFrame = renderInteractive && typeof window !== 'undefined' && window.location.protocol === 'pi-ext:';
+
   useEffect(() => {
     let active = true;
     const timer = window.setTimeout(() => {
       const colors = previewColor(document.querySelector('.knowledge-app') ?? document.documentElement, scheme);
-      void htmlPreview(text, from, library, colors).then(result => {
-        if (active) { setHtml(result); setError(''); }
+      void htmlPreview(text, from, library, colors, { interactive }).then(result => {
+        if (!active) return;
+        seqRef.current += 1;
+        setRendered({ html: result.html, seq: seqRef.current, interactive });
+        setError('');
       }).catch(reason => { if (active) setError(message(reason)); });
-    }, 160);
-    return () => { active = false; window.clearTimeout(timer); };
-  }, [text, from, library, scheme, themeKey]);
+    }, 120);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [text, from, library, scheme, themeKey, interactive]);
+
+  useEffect(() => {
+    if (!useSandboxFrame || !rendered) return;
+    const postHtml = () => {
+      frameRef.current?.contentWindow?.postMessage({ type: 'pi-sandbox:render', html: rendered.html }, '*');
+    };
+    const onMessage = (event: MessageEvent) => {
+      if (event.source !== frameRef.current?.contentWindow) return;
+      if (event.data && typeof event.data === 'object' && event.data.type === 'pi-sandbox:ready') {
+        postHtml();
+      }
+    };
+    window.addEventListener('message', onMessage);
+    return () => window.removeEventListener('message', onMessage);
+  }, [useSandboxFrame, rendered]);
+
   if (error) return <div className="error-strip" role="alert">{error}</div>;
-  return html ? <iframe className="html-note" title="HTML 阅读预览" sandbox="" srcDoc={html} referrerPolicy="no-referrer" />
-    : <div className="note-rendering">正在排版 HTML…</div>;
+  if (!rendered) return <div className="note-rendering">正在排版 HTML…</div>;
+
+  if (useSandboxFrame) {
+    return (
+      <iframe
+        key={`sandbox-${rendered.seq}`}
+        ref={frameRef}
+        className="html-note"
+        title="HTML 交互预览"
+        sandbox="allow-scripts allow-downloads"
+        src={SANDBOX_PREVIEW_URL}
+        referrerPolicy="no-referrer"
+        onLoad={() => {
+          frameRef.current?.contentWindow?.postMessage({ type: 'pi-sandbox:render', html: rendered.html }, '*');
+        }}
+      />
+    );
+  }
+
+  return (
+    <iframe
+      key={`static-${rendered.seq}`}
+      className="html-note"
+      title={renderInteractive ? 'HTML 交互预览' : 'HTML 静态预览'}
+      sandbox={renderInteractive ? 'allow-scripts allow-downloads' : ''}
+      srcDoc={rendered.html}
+      referrerPolicy="no-referrer"
+    />
+  );
 }
 
 export function AttachmentReader({ entry, library, open }: { entry: Entry; library: string; open: () => void }) {
-  const leaf = entry.name;
-  return <div className="note-attachment">
-    {entry.kind === 'image' && <LocalImage from={entry.path} src={encodeURIComponent(leaf)} alt={leaf} library={library} />}
-    <span>{leaf}</span>
-    <button className="secondary" type="button" onClick={open}>用系统应用打开</button>
-  </div>;
+  return (
+    <Suspense fallback={<div className="note-rendering">正在加载预览引擎…</div>}>
+      <DocumentViewer entry={entry} library={library} open={open} />
+    </Suspense>
+  );
 }

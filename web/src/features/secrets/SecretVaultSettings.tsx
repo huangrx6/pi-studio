@@ -122,10 +122,7 @@ export function SecretVaultSettings() {
           <Plus aria-hidden="true" /> 新增密钥
         </button>
       }
-      icon={<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M19.5 4.5a8 8 0 0 0-7.5 11L4 23.5V28h4.5l2.5-2.5v-3h3l3.5-3.5a8 8 0 1 0 2-14.5z" />
-        <circle cx="22" cy="10.5" r="1.75" />
-      </svg>}
+      iconName="secrets"
     />
     <div className="settings-preference-groups">
       <PreferenceGroup

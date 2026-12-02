@@ -363,6 +363,15 @@ async function createManagedWorktree(input = {}, options = {}) {
   }
   await checkWorktreeSpace(info.repositoryRoot, info.baseCommit, root);
   const storageRoot = input.worktreeParent ? root : '';
+  const rawBranch = typeof input.branchName === 'string' ? input.branchName.trim() : '';
+  let branchName = '';
+  if (rawBranch) {
+    const sanitized = rawBranch.replace(/[^A-Za-z0-9/_.-]+/g, '-').replace(/^[-/]+|[-/]+$/g, '').slice(0, 96);
+    if (sanitized) {
+      const exists = (await git(info.repositoryRoot, ['rev-parse', '--verify', `refs/heads/${sanitized}`], { allowFailure: true })).trim();
+      branchName = exists ? `${sanitized}-${createHash('sha256').update(id + Date.now()).digest('hex').slice(0, 4)}` : sanitized;
+    }
+  }
   const location = path.join(
     root,
     workspaceKey(info.repositoryRoot),
@@ -370,7 +379,10 @@ async function createManagedWorktree(input = {}, options = {}) {
   );
   if (fs.existsSync(location)) throw new Error('工作树目标已存在');
   try {
-    await git(info.repositoryRoot, ['worktree', 'add', '--detach', ...(storageRoot ? ['--lock'] : []), location, info.baseCommit]);
+    const addArgs = branchName
+      ? ['worktree', 'add', '-b', branchName, ...(storageRoot ? ['--lock'] : []), location, info.baseCommit]
+      : ['worktree', 'add', '--detach', ...(storageRoot ? ['--lock'] : []), location, info.baseCommit];
+    await git(info.repositoryRoot, addArgs);
   } catch (error) {
     fs.rmSync(location, { recursive: true, force: true });
     throw error;
@@ -386,6 +398,7 @@ async function createManagedWorktree(input = {}, options = {}) {
       storageRoot,
       path: location,
       baseCommit: info.baseCommit,
+      branchName,
       status: 'active',
     });
   } catch (error) {

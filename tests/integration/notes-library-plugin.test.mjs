@@ -122,11 +122,53 @@ test('the library refuses traversal and symlinks and resolves nearby HTML assets
     await assert.rejects(call('read', { path: 'link.md', library }), /链接/);
   }
   await writeFile(path.join(vault, '03_Resources', 'style.css'), 'h1 { color: teal }');
+  await writeFile(path.join(vault, '03_Resources', 'chart.js'), 'window.__rendered = true;');
   await writeFile(path.join(vault, '03_Resources', 'mark.svg'), '<svg xmlns="http://www.w3.org/2000/svg"/>');
   const from = '03_Resources/AI/article.html';
   assert.match((await call('asset', { from, href: '../style.css', library })).css, /teal/);
+  assert.match((await call('asset', { from, href: '../chart.js', library })).js, /__rendered/);
   assert.match((await call('asset', { from, href: '../mark.svg', library })).dataUrl, /^data:image\/svg\+xml;base64,/);
   await assert.rejects(call('asset', { from, href: '../../../outside.md', library }), /隐藏或无效/);
   await assert.rejects(call('asset', { from, href: 'https://fixture.invalid/image.png', library }), /资源链接无效/);
   await assert.rejects(call('save', { path: primary, library: 'stale-directory', text: '', revision: null }), /目录已切换/);
+});
+
+test('the library classifies, searches and reads PDF, spreadsheet, Office and image attachments safely', async t => {
+  const { vault, profile, native } = await fixture(t);
+  await writeFile(path.join(vault, '01 Projects', '预算表.xlsx'), Buffer.from([0x50, 0x4b, 0x03, 0x04, 0x00]));
+  await writeFile(path.join(vault, '01 Projects', '数据明细.csv'), '名称,数值\n文析,100\n');
+  await writeFile(path.join(vault, '01 Projects', '方案书.pdf'), Buffer.from('%PDF-1.4\n%test\n'));
+  await writeFile(path.join(vault, '01 Projects', '需求文档.docx'), Buffer.from([0x50, 0x4b, 0x03, 0x04]));
+  await writeFile(path.join(vault, '01 Projects', '汇报材料.pptx'), Buffer.from([0x50, 0x4b, 0x03, 0x04]));
+  await writeFile(path.join(vault, '01 Projects', '架构图.png'), Buffer.from([0x89, 0x50, 0x4e, 0x47]));
+
+  const active = await activate({ dataDirectory: profile }, native);
+  t.after(() => active.cleanup());
+  const provider = active.dataSources['library-data'];
+  const call = (method, args) => provider.invoke({}, method, args);
+  const { library: { id: library } } = await call('chooseDirectory');
+
+  const { entries } = await call('tree', { library });
+  const byPath = new Map(entries.map(item => [item.path, item]));
+  assert.equal(byPath.get('01 Projects/预算表.xlsx')?.kind, 'spreadsheet');
+  assert.equal(byPath.get('01 Projects/数据明细.csv')?.kind, 'spreadsheet');
+  assert.equal(byPath.get('01 Projects/方案书.pdf')?.kind, 'pdf');
+  assert.equal(byPath.get('01 Projects/需求文档.docx')?.kind, 'docx');
+  assert.equal(byPath.get('01 Projects/汇报材料.pptx')?.kind, 'pptx');
+  assert.equal(byPath.get('01 Projects/架构图.png')?.kind, 'image');
+
+  const csvData = await call('readAttachment', { path: '01 Projects/数据明细.csv', library });
+  assert.equal(csvData.kind, 'spreadsheet');
+  assert.ok(!csvData.tooLarge);
+  assert.match(csvData.text, /文析,100/);
+
+  const pdfData = await call('readAttachment', { path: '01 Projects/方案书.pdf', library });
+  assert.equal(pdfData.kind, 'pdf');
+  assert.match(pdfData.dataUrl, /^data:application\/pdf;base64,/);
+
+  const xlsxData = await call('readAttachment', { path: '01 Projects/预算表.xlsx', library });
+  assert.equal(xlsxData.kind, 'spreadsheet');
+  assert.match(xlsxData.dataUrl, /^data:application\/vnd\.openxmlformats-officedocument\.spreadsheetml\.sheet;base64,/);
+
+  await assert.rejects(call('readAttachment', { path: '../outside.md', library }), /隐藏或无效/);
 });

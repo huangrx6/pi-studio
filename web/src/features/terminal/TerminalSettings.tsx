@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
-import { Plus, SquareTerminal, Trash2 } from 'lucide-react';
+import { Plus, Trash2 } from 'lucide-react';
 import { PreferenceGroup, PreferenceRow } from '../../shared/settings/PreferenceGroup';
 import { SettingsPageHeader } from '../../shared/settings/SettingsPageHeader';
 import { Select } from '../../shared/ui/Select';
@@ -314,7 +314,7 @@ export function TerminalSettings({
     <div className="settings-preference-page terminal-settings-page">
       <SettingsPageHeader
         title="终端"
-        icon={<SquareTerminal />}
+        iconName="terminal"
         iconPosition="end"
         meta="调整内置终端的配色主题、排版交互、默认 Shell 与环境变量。"
       />

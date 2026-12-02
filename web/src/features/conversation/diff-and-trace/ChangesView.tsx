@@ -5,7 +5,9 @@ import { ChevronRight, ChevronsUpDown, Columns2, FileSearch, Files, MoreHorizont
 import { LoadingState } from '../../../shared/ui/LoadingState';
 import { revealFileLabel } from '../../../shared/lib/desktop-platform';
 import type { TurnDiff, TurnDiffFile } from '../../../types/chat-types';
-import { DiffView, type DiffOptions } from './DiffView';
+import type { ReviewAnnotation } from '../../../types/team';
+import { DiffView, type DiffOptions, type NewDiffAnnotationPayload } from './DiffView';
+import { AnnotationDraftBar } from './AnnotationDraftBar';
 import { ActionMenu, type MenuAction } from '../../../shared/ui/ActionMenu';
 import { prefersFilePreview } from '../../../shared/files/file-preview';
 import { TurnFilePreview } from '../transcript/TurnFilePreview';
@@ -24,6 +26,8 @@ export function ChangesView({ sessionId, initial, turns, focusPath, onOpenFile, 
   const [preview, setPreview] = useState(false), [showFiles, setShowFiles] = useState(false), [jump, setJump] = useState(false), [query, setQuery] = useState('');
   const [loaded, setLoaded] = useState<Record<string, TurnDiffFile>>({});
   const [loading, setLoading] = useState(false), [refreshing, setRefreshing] = useState(false), [revision, setRevision] = useState(0);
+  const [annotations, setAnnotations] = useState<ReviewAnnotation[]>([]);
+  const [submittingAnnotations, setSubmittingAnnotations] = useState(false);
   const [menu, setMenu] = useState<{ x: number; y: number; items: MenuAction[] } | null>(null);
   const closeMenu = useCallback(() => setMenu(null), []);
   const list = useRef<HTMLDivElement>(null);
@@ -34,6 +38,58 @@ export function ChangesView({ sessionId, initial, turns, focusPath, onOpenFile, 
   }, []);
   useEffect(() => { setHistory(turns); }, [turns]);
   useEffect(() => { setSelectedAt(initial.at); setExpanded(new Set(focusPath ? [focusPath] : [])); setLoaded({}); if (focusPath) reveal(focusPath); }, [initial.at, focusPath, reveal]);
+  const reloadAnnotations = useCallback(async () => {
+    if (typeof window.piApi.reviewListAnnotations !== 'function') return;
+    try {
+      const items = await window.piApi.reviewListAnnotations('conversation', sessionId);
+      setAnnotations(items);
+    } catch {
+      // Ignore annotation load failure on legacy/read-only views.
+    }
+  }, [sessionId]);
+  useEffect(() => { void reloadAnnotations(); }, [reloadAnnotations, revision]);
+  const handleAddAnnotation = async (payload: NewDiffAnnotationPayload) => {
+    try {
+      await window.piApi.reviewSaveAnnotation({
+        scopeKind: 'conversation',
+        scopeId: sessionId,
+        targetKind: 'diff_line',
+        ...payload,
+      });
+      await reloadAnnotations();
+    } catch (err) { toast.error(err); }
+  };
+  const handleUpdateAnnotation = async (id: string, patch: { body: string; severity: ReviewAnnotation['severity'] }) => {
+    try {
+      await window.piApi.reviewSaveAnnotation({ id, ...patch });
+      await reloadAnnotations();
+    } catch (err) { toast.error(err); }
+  };
+  const handleDeleteAnnotation = async (id: string) => {
+    try {
+      await window.piApi.reviewDeleteAnnotation(id);
+      await reloadAnnotations();
+    } catch (err) { toast.error(err); }
+  };
+  const handleResolveAnnotation = async (id: string, status: ReviewAnnotation['status']) => {
+    try {
+      await window.piApi.reviewResolveAnnotation(id, status);
+      await reloadAnnotations();
+    } catch (err) { toast.error(err); }
+  };
+  const handleSubmitAnnotations = async (summaryNote: string) => {
+    setSubmittingAnnotations(true);
+    try {
+      const res = await window.piApi.reviewSubmitBatch('conversation', sessionId, { summaryNote });
+      await reloadAnnotations();
+      toast.success(`已打包发送 ${res.count} 条行级批注到当前会话`);
+    } catch (err) {
+      toast.error(err);
+    } finally {
+      setSubmittingAnnotations(false);
+    }
+  };
+  const draftAnnotations = useMemo(() => annotations.filter(item => item.status === 'draft'), [annotations]);
   useEffect(() => {
     if (!jump) return;
     const outside = (event: PointerEvent) => { if (!jumpHost.current?.contains(event.target as Node)) setJump(false); };
@@ -153,13 +209,30 @@ export function ChangesView({ sessionId, initial, turns, focusPath, onOpenFile, 
             if (preferPreview || (hasSnapshot && emptyTextDiff && !loading)) {
               return <TurnFilePreview key={`${turn.at}:${file.path}`} sessionId={sessionId} at={turn.at} file={file} />;
             }
-            return <DiffView file={file} options={options} embedded />;
+            return (
+              <DiffView
+                file={file}
+                options={options}
+                embedded
+                annotations={annotations}
+                onAddAnnotation={handleAddAnnotation}
+                onUpdateAnnotation={handleUpdateAnnotation}
+                onDeleteAnnotation={handleDeleteAnnotation}
+                onResolveAnnotation={handleResolveAnnotation}
+              />
+            );
           })()}
         </article>; })}
         {!turn.files.length && <div className="diff-empty">本轮没有文件变更</div>}
         {turn.truncated && <p className="diff-note">本轮文件过多，列表仅包含已保存的部分文件。</p>}
       </div>
     </div>
+    <AnnotationDraftBar
+      drafts={draftAnnotations}
+      submitLabel="发送批注到对话"
+      busy={submittingAnnotations}
+      onSubmit={handleSubmitAnnotations}
+    />
     {menu && <ActionMenu {...menu} onClose={closeMenu} />}
   </section>;
 }

@@ -62,3 +62,31 @@ test('UI teardown failure still terminates the process', async () => {
   await f.exited;
   assert.deepEqual(f.codes, [0]);
 });
+
+test('confirmQuit can cancel quit cleanly and allow a subsequent confirmed quit with onConfirmed hook', async () => {
+  let promptCalls = 0;
+  let releaseFirst;
+  const firstPrompt = new Promise(resolve => { releaseFirst = resolve; });
+  const f = fixture({
+    confirmQuit: async () => {
+      promptCalls += 1;
+      if (promptCalls === 1) return firstPrompt;
+      return { proceed: true, onConfirmed: () => f.calls.push('clear-tabs') };
+    },
+  });
+  assert.equal(f.quit(), true);
+  // Repeated quit while confirmation dialog is open must not open a second dialog.
+  assert.equal(f.quit(), true);
+  assert.equal(promptCalls, 1);
+  releaseFirst({ proceed: false });
+  await new Promise(resolve => setTimeout(resolve, 10));
+  assert.equal(f.app.isQuitting, false);
+  assert.deepEqual(f.calls, []);
+  assert.deepEqual(f.codes, []);
+
+  assert.equal(f.quit(), true);
+  await f.exited;
+  assert.equal(promptCalls, 2);
+  assert.deepEqual(f.calls, ['clear-tabs', 'ui']);
+  assert.deepEqual(f.codes, [0]);
+});

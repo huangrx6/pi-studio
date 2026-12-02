@@ -20,18 +20,28 @@ export const NAMED_KEYS = new Set([
   'Home', 'End', 'PageUp', 'PageDown', '/', '\\', ',', '.', ';', "'", '[', ']', '`', '-', '=',
 ]);
 
+export type ShortcutGroupId = 'general' | 'toolWindow';
+
+export const SHORTCUT_GROUPS: ReadonlyArray<{ id: ShortcutGroupId; label: string }> = [
+  { id: 'general', label: '通用与导航' },
+  { id: 'toolWindow', label: '工具面板' },
+];
+
 /** Actions the shell can dispatch. `default` is the shipped binding. */
 export const SHORTCUT_ACTIONS = [
-  { id: 'palette', label: '命令面板', default: 'Mod+K' },
-  { id: 'settings', label: '打开设置', default: 'Mod+,' },
-  { id: 'toggleSidebar', label: '折叠 / 展开侧栏', default: 'Mod+B' },
-  { id: 'togglePanel', label: '折叠 / 展开右侧面板', default: 'Mod+J' },
-  { id: 'newChat', label: '新建会话', default: 'Mod+N' },
-  { id: 'openBrowser', label: '在工具面板打开浏览器', default: 'Mod+Shift+B' },
-  { id: 'openTerminal', label: '在工具面板打开终端', default: 'Mod+`' },
-  { id: 'prevSession', label: '上一个会话', default: 'Mod+Shift+[' },
-  { id: 'nextSession', label: '下一个会话', default: 'Mod+Shift+]' },
-  { id: 'stopGeneration', label: '停止当前生成', default: 'Mod+.' },
+  { id: 'palette', label: '命令面板', default: 'Mod+K', group: 'general' as ShortcutGroupId },
+  { id: 'settings', label: '打开设置', default: 'Mod+,', group: 'general' as ShortcutGroupId },
+  { id: 'toggleSidebar', label: '折叠 / 展开侧栏', default: 'Mod+B', group: 'general' as ShortcutGroupId },
+  { id: 'togglePanel', label: '折叠 / 展开右侧面板', default: 'Mod+J', group: 'general' as ShortcutGroupId },
+  { id: 'newChat', label: '新建会话', default: 'Mod+N', group: 'general' as ShortcutGroupId },
+  { id: 'prevSession', label: '上一个会话', default: 'Mod+Shift+[', group: 'general' as ShortcutGroupId },
+  { id: 'nextSession', label: '下一个会话', default: 'Mod+Shift+]', group: 'general' as ShortcutGroupId },
+  { id: 'stopGeneration', label: '停止当前生成', default: 'Mod+.', group: 'general' as ShortcutGroupId },
+  { id: 'toggleToolWindow', label: '打开 / 收起工具面板', default: 'Mod+\\', group: 'toolWindow' as ShortcutGroupId },
+  { id: 'toggleToolWindowMaximize', label: '放大 / 还原工具面板', default: 'Mod+Shift+M', group: 'toolWindow' as ShortcutGroupId },
+  { id: 'openTerminal', label: '在工具面板打开终端', default: 'Mod+`', group: 'toolWindow' as ShortcutGroupId },
+  { id: 'openBrowser', label: '在工具面板打开浏览器', default: 'Mod+Shift+B', group: 'toolWindow' as ShortcutGroupId },
+  { id: 'newToolTerminal', label: '工具面板新建终端标签页', default: 'Mod+T', group: 'toolWindow' as ShortcutGroupId },
 ];
 
 export const SHORTCUT_IDS = SHORTCUT_ACTIONS.map((action) => action.id);
@@ -42,6 +52,17 @@ export const DEFAULT_SHORTCUTS = Object.fromEntries(
 );
 
 const MOD_ORDER = ['Mod', 'Alt', 'Shift'];
+const CODE_KEYS: Record<string, string> = {
+  Backquote: '`', Backslash: '\\', BracketLeft: '[', BracketRight: ']',
+  Comma: ',', Period: '.', Slash: '/', Semicolon: ';', Quote: "'", Minus: '-', Equal: '=',
+};
+
+function keyFromCode(code: unknown) {
+  if (typeof code !== 'string' || !code) return '';
+  if (/^Key[A-Z]$/.test(code)) return code.slice(3);
+  if (/^Digit[0-9]$/.test(code)) return code.slice(5);
+  return CODE_KEYS[code] ?? '';
+}
 
 function normalizeKey(key: unknown) {
   if (typeof key !== 'string' || !key) return '';
@@ -50,6 +71,17 @@ function normalizeKey(key: unknown) {
   if (NAMED_KEYS.has(key)) return key;
   if (key.length === 1) return key.toUpperCase();
   return '';
+}
+
+function resolveEventKey(event: KeyboardEvent) {
+  const direct = normalizeKey(event.key);
+  // On macOS, Option+letter produces non-ASCII glyphs (e.g. Option+L -> '¬').
+  // Fall back to physical key `code` so Alt/Option shortcuts stay ASCII & portable.
+  if (event.altKey && (!direct || (direct.length === 1 && direct.charCodeAt(0) > 127))) {
+    const fromCode = keyFromCode(event.code);
+    if (fromCode) return fromCode;
+  }
+  return direct;
 }
 
 /** 'mac' when the primary modifier is ⌘, otherwise 'other' (Ctrl). */
@@ -70,7 +102,7 @@ export function comboFromEvent(event: KeyboardEvent, platform?: string) {
   // Reject these rather than silently recording a different combination.
   if (event.getModifierState?.('AltGraph')) return '';
   if (resolvePlatform(platform) === 'mac' ? event.ctrlKey : event.metaKey) return '';
-  const key = normalizeKey(event.key);
+  const key = resolveEventKey(event);
   if (!key || key === '+' || key === 'Control' || key === 'Meta' || key === 'Alt' || key === 'Shift') return '';
   const parts = [];
   if (hasMod(event, platform)) parts.push('Mod');

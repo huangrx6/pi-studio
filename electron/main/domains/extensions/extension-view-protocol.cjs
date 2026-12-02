@@ -9,7 +9,10 @@ const fs = require('node:fs');
 const { protocol } = require('electron');
 const {
   EXTENSION_VIEW_SCHEME,
+  extensionSandboxPreviewContentSecurityPolicy,
+  extensionSandboxPreviewHtml,
   extensionViewContentSecurityPolicy,
+  isExtensionSandboxPreviewUrl,
   parseExtensionViewUrl,
   resolveExtensionViewAsset,
 } = require('./extension-view.cjs');
@@ -24,6 +27,20 @@ function registerExtensionViewProtocol() {
     try {
       if (request.method !== 'GET' && request.method !== 'HEAD') {
         return new Response('Method not allowed', { status: 405, headers: { Allow: 'GET, HEAD' } });
+      }
+      if (isExtensionSandboxPreviewUrl(request.url)) {
+        const html = extensionSandboxPreviewHtml();
+        const body = request.method === 'HEAD' ? null : html;
+        return new Response(body, {
+          status: 200,
+          headers: {
+            'Content-Type': 'text/html; charset=utf-8',
+            'Content-Length': String(Buffer.byteLength(html, 'utf8')),
+            'Content-Security-Policy': extensionSandboxPreviewContentSecurityPolicy(),
+            'X-Content-Type-Options': 'nosniff',
+            'Cache-Control': 'no-store',
+          },
+        });
       }
       const { extensionId, relativePath } = parseExtensionViewUrl(request.url);
       const uiRoot = extensionViewDirectory(extensionId);

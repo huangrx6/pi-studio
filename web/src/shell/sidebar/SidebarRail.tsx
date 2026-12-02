@@ -3,9 +3,9 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { sidebarSections, type SidebarSection } from '../layout/app-shell-config';
 import { HintButton } from '../../shared/ui/HintButton';
 
-const hiddenSections: readonly SidebarSection[] = ['team'];
+const hiddenSections: readonly SidebarSection[] = [];
 const sections = (Object.keys(sidebarSections) as SidebarSection[]).filter(id => !hiddenSections.includes(id));
-const permanent: readonly SidebarSection[] = ['conversations', 'temporary', 'plugins'];
+const permanent: readonly SidebarSection[] = ['conversations', 'temporary', 'team', 'plugins'];
 const optional: SidebarSection[] = sections.filter(id => !permanent.includes(id));
 const storageKey = 'pi-studio:sidebar-pinned-sections';
 

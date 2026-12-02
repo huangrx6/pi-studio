@@ -1,9 +1,9 @@
 import { lazy, Suspense, useCallback, useEffect, useId, useRef, useState, type Ref } from 'react';
-import { AppWindow, Globe, House, Maximize2, Minus, Minimize2, Plus, Server, SquareTerminal } from 'lucide-react';
+import { AppWindow, Globe, House, Maximize2, Minus, Minimize2, Pencil, Plus, RotateCcw, Server, SquareTerminal } from 'lucide-react';
 import { ActionMenu, type MenuAction } from '../../shared/ui/ActionMenu';
 import { TabActionsButton } from '../../shared/ui/ScrollableTabList';
 import { tabCloseActions } from '../../shared/lib/tab-close-actions';
-import { desktopPlatform } from '../../shared/lib/desktop-platform';
+import { formatShortcut, formatShortcutParts, matchesShortcut, normalizeShortcuts } from '../../shared/lib/shortcuts';
 import { trackDismissFocus } from '../../shared/lib/keyboard-navigation';
 import { useSettingsToast } from '../../shared/settings/SettingsToast';
 import { errorText } from '../../shared/lib/error-text';
@@ -22,11 +22,10 @@ const TerminalPanel = lazy(() => import('../terminal/TerminalPanel').then(module
 const BrowserPanel = lazy(() => import('../browser/BrowserPanel').then(module => ({ default: module.BrowserPanel })));
 const ExtensionSlot = lazy(() => import('../extensions/ExtensionSlot').then(module => ({ default: module.ExtensionSlot })));
 const ExtensionViewPanel = lazy(() => import('../extensions/ExtensionViewPanel').then(module => ({ default: module.ExtensionViewPanel })));
-const isMac = desktopPlatform() === 'darwin';
 
 function Shortcut({ keys }: { keys: string[] }) {
   return <span className="tool-shortcut" aria-hidden="true">
-    {keys.map(key => <kbd key={key}>{key}</kbd>)}
+    {keys.map((key, index) => <kbd key={`${key}-${index}`}>{key}</kbd>)}
   </span>;
 }
 
@@ -88,7 +87,9 @@ function ToolGroup({ group, selected, visible, maximized, ...appearance }: Windo
 }) {
   const { tabs, active, context } = group;
   const [menu, setMenu] = useState<ToolMenu | null>(null);
+  const [editingTabId, setEditingTabId] = useState<string | null>(null);
   const [remoteHosts, setRemoteHosts] = useState<RemoteHost[]>([]);
+  const shortcuts = normalizeShortcuts(appearance.preferences.shortcuts);
   const tabMenuButton = useRef<HTMLButtonElement>(null);
   const tabMenuExpanded = menu?.kind === 'tabs' && menu.anchor === tabMenuButton.current;
   const menuId = useId();
@@ -110,6 +111,7 @@ function ToolGroup({ group, selected, visible, maximized, ...appearance }: Windo
     void window.toolWindowApi.command(context.key, value).catch(error => toast(errorText(error), 'error'));
   }, [context.key, toast]);
   useEffect(() => { setMenu(null); }, [active, shown, tabs.length]);
+  useEffect(() => { if (!shown) setEditingTabId(null); }, [shown, context.key]);
   useEffect(() => {
     if (!menu) return;
     const close = () => setMenu(null);
@@ -123,7 +125,27 @@ function ToolGroup({ group, selected, visible, maximized, ...appearance }: Windo
   useEffect(() => {
     if (!selected || !visible) return;
     const handle = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || event.isComposing || document.querySelector('dialog[open]')) return;
+      if (event.defaultPrevented || event.isComposing || editingTabId || document.querySelector('dialog[open]')) return;
+      if (matchesShortcut(event, shortcuts.toggleToolWindow)) {
+        event.preventDefault();
+        command({ kind: 'hide' });
+        return;
+      }
+      if (matchesShortcut(event, shortcuts.toggleToolWindowMaximize)) {
+        event.preventDefault();
+        command({ kind: 'maximize' });
+        return;
+      }
+      if (matchesShortcut(event, shortcuts.newToolTerminal) || matchesShortcut(event, shortcuts.openTerminal)) {
+        event.preventDefault();
+        command({ kind: 'open', request: { kind: 'terminal' } });
+        return;
+      }
+      if (matchesShortcut(event, shortcuts.openBrowser)) {
+        event.preventDefault();
+        command({ kind: 'open', request: { kind: 'browser' } });
+        return;
+      }
       if (event.key !== 'Escape') return;
       if (active && event.target instanceof Element &&
         (event.target.closest('.xterm, input, textarea, [contenteditable="true"]') || document.querySelector('.tool-content:not([hidden]) .browser-popover'))) return;
@@ -133,7 +155,7 @@ function ToolGroup({ group, selected, visible, maximized, ...appearance }: Windo
     };
     window.addEventListener('keydown', handle);
     return () => window.removeEventListener('keydown', handle);
-  }, [active, command, selected, tabs, visible]);
+  }, [active, command, editingTabId, selected, shortcuts, tabs, visible]);
 
   const remoteHostActions: MenuAction[] = remoteHosts.map((host, idx) => ({
     id: `remote-host:${host.id}`,
@@ -143,27 +165,56 @@ function ToolGroup({ group, selected, visible, maximized, ...appearance }: Windo
     run: () => command({ kind: 'open', request: { kind: 'terminal', remoteHostId: host.id, title: host.name } }),
   }));
   const tools: MenuAction[] = [
-    { id: 'terminal', label: '新终端', icon: SquareTerminal, shortcut: [isMac ? '⌘' : 'Ctrl', 'T'],
+    { id: 'terminal', label: '新终端', icon: SquareTerminal, shortcut: formatShortcutParts(shortcuts.newToolTerminal),
       run: () => command({ kind: 'open', request: { kind: 'terminal' } }) },
-    { id: 'browser', label: '新浏览器标签页', icon: Globe, shortcut: [isMac ? '⌘' : 'Ctrl', isMac ? '⇧' : 'Shift', 'B'],
+    { id: 'browser', label: '新浏览器标签页', icon: Globe, shortcut: formatShortcutParts(shortcuts.openBrowser),
       run: () => command({ kind: 'open', request: { kind: 'browser' } }) },
     ...snapshot.items.filter(item => item.slot === 'tool.view' && (item.view?.scope !== 'session' || context.sessionId))
       .map(item => ({ id: item.id, label: item.title, icon: AppWindow, iconUrl: item.iconDataUrl,
         run: () => command({ kind: 'open', request: { kind: 'extension', panelId: item.id, title: item.title } }) })),
     ...remoteHostActions,
   ];
-  const tabActions = menu?.kind === 'tabs' ? tabCloseActions(tabs, menu.tabId,
-    (ids, keepId) => command({ kind: 'close-tabs', ids, keepId })) : [];
+  const menuTargetTab = menu?.kind === 'tabs' ? tabs.find(tab => tab.id === menu.tabId) : undefined;
+  const tabActions: MenuAction[] = menu?.kind === 'tabs'
+    ? [
+        ...(menuTargetTab ? [{
+          id: 'rename',
+          label: '重命名标签页',
+          icon: Pencil,
+          run: () => setEditingTabId(menuTargetTab.id),
+        }] : []),
+        ...(menuTargetTab?.customTitle ? [{
+          id: 'reset-title',
+          label: '恢复默认名称',
+          icon: RotateCcw,
+          run: () => command({ kind: 'rename', id: menuTargetTab.id, title: '' }),
+        }] : []),
+        ...tabCloseActions(tabs, menu.tabId, (ids, keepId) => command({ kind: 'close-tabs', ids, keepId })),
+      ]
+    : [];
+  const maximizeHint = formatShortcut(shortcuts.toggleToolWindowMaximize);
+  const toggleHint = formatShortcut(shortcuts.toggleToolWindow);
   return <section className="tool-group" hidden={!selected} aria-label={context.title} data-menu-open={menu ? true : undefined}>
     <header className="tool-tabs" data-tool-drag={maximized ? undefined : 'move'}
-      onDoubleClick={event => { if (!(event.target as Element).closest('button, .tool-tab')) command({ kind: 'maximize' }); }}>
-      <ToolTabList tabs={tabs} active={active} visible={shown} onClose={id => command({ kind: 'close', id })}
+      onDoubleClick={event => { if (!(event.target as Element).closest('button, .tool-tab, input')) command({ kind: 'maximize' }); }}>
+      <ToolTabList tabs={tabs} active={active} visible={shown} editingId={editingTabId}
+        onClose={id => command({ kind: 'close', id })}
         onMenu={(tabId, anchor) => setMenu({ kind: 'tabs', tabId, anchor })}
+        onStartRename={id => setEditingTabId(id)}
+        onCommitRename={(id, nextTitle) => {
+          setEditingTabId(null);
+          const trimmed = nextTitle.trim();
+          const currentTab = tabs.find(item => item.id === id);
+          if (!currentTab) return;
+          if (trimmed === (currentTab.customTitle || currentTab.title)) return;
+          command({ kind: 'rename', id, title: trimmed === currentTab.title ? '' : trimmed });
+        }}
+        onCancelRename={() => setEditingTabId(null)}
         onSelect={tab => {
           if (tab.kind === 'terminal' && active === tab.id) focusTerminal.current?.();
           command({ kind: 'activate', id: tab.id });
         }} />
-      {tabs.length > 1 && <TabActionsButton buttonRef={tabMenuButton} expanded={tabMenuExpanded} menuId={menuId}
+      {tabs.length > 0 && <TabActionsButton buttonRef={tabMenuButton} expanded={tabMenuExpanded} menuId={menuId}
         onOpen={anchor => setMenu({ kind: 'tabs', tabId: active, anchor })} onClose={() => setMenu(null)} />}
       <button type="button" className="icon-button" title="新建工具标签页" aria-label="新建工具标签页" aria-haspopup="menu"
         aria-expanded={menu?.kind === 'add'} aria-controls={menu?.kind === 'add' ? menuId : undefined}
@@ -175,9 +226,9 @@ function ToolGroup({ group, selected, visible, maximized, ...appearance }: Windo
           run: () => { if (active) returnTab.current = active; command({ kind: 'start' }); },
         }]} />}
       <div className="tool-window-controls">
-        <button className="icon-button" title={maximized ? '还原面板大小' : '放大工具面板'} aria-pressed={maximized}
+        <button className="icon-button" title={`${maximized ? '还原面板大小' : '放大工具面板'} (${maximizeHint})`} aria-label={maximized ? '还原面板大小' : '放大工具面板'} aria-pressed={maximized}
           onClick={() => command({ kind: 'maximize' })}>{maximized ? <Minimize2/> : <Maximize2/>}</button>
-        <button className="icon-button" title="收起工具面板" aria-label="收起工具面板" onClick={() => command({ kind: 'hide' })}><Minus/></button>
+        <button className="icon-button" title={`收起工具面板 (${toggleHint})`} aria-label="收起工具面板" onClick={() => command({ kind: 'hide' })}><Minus/></button>
       </div>
     </header>
     {!active && <section className="tool-picker" aria-label="工具起始页">
@@ -185,17 +236,18 @@ function ToolGroup({ group, selected, visible, maximized, ...appearance }: Windo
         {tools.map(({ id, label, icon: Icon, iconUrl, shortcut, run }) => <button key={id} onClick={run}>
           {iconUrl ? <img src={iconUrl} alt=""/> : Icon && <Icon/>}{label}{shortcut && <Shortcut keys={shortcut}/>}
         </button>)}
-        <button onClick={() => command({ kind: 'hide' })}><Minus/>收起面板<Shortcut keys={[isMac ? '⌘' : 'Ctrl', 'W']}/></button>
+        <button onClick={() => command({ kind: 'hide' })}><Minus/>收起面板<Shortcut keys={formatShortcutParts(shortcuts.toggleToolWindow)}/></button>
       </div>
     </section>}
     {tabs.map(tab => <ToolContent key={tab.id} tab={tab} context={context} snapshot={snapshot}
+      selected={active === tab.id} keepRenderer={selected && active === tab.id}
       active={shown && active === tab.id} command={command} focusTerminal={focusTerminal} {...appearance}/>)}
   </section>;
 }
 
-function ToolContent({ context, tab, snapshot, active, command, preferences: p, onFontSizeChange, focusTerminal }: WindowPreferences & {
+function ToolContent({ context, tab, snapshot, selected, keepRenderer, active, command, preferences: p, onFontSizeChange, focusTerminal }: WindowPreferences & {
   context: ToolWindowGroup['context']; tab: ToolTab; snapshot: ExtensionUiSnapshot; focusTerminal: Ref<() => void>;
-  active: boolean; command: (value: ToolWindowCommand) => void;
+  selected: boolean; keepRenderer: boolean; active: boolean; command: (value: ToolWindowCommand) => void;
 }) {
   const visited = useRef(false);
   useEffect(() => { if (active || tab.loadGuest) visited.current = true; }, [active, tab.loadGuest]);
@@ -210,9 +262,9 @@ function ToolContent({ context, tab, snapshot, active, command, preferences: p, 
   const panel = tab.kind === 'extension' ? snapshot.items.find(item => item.slot === 'tool.view' && item.id === tab.panelId) : undefined;
   useEffect(() => { if (panel?.title) title(panel.title); }, [panel?.title, title]);
   if (!visited.current && !active && !tab.loadGuest) return null;
-  return <div className="tool-content" hidden={!active}>
+  return <div className="tool-content" hidden={!selected}>
     <SurfaceActiveContext.Provider value={active}><Suspense fallback={<div className="tool-message" role="status">正在打开工具…</div>}>
-      {tab.kind === 'terminal' && <TerminalPanel id={tab.id} cwd={context.cwd || ''} remoteHostId={tab.remoteHostId} active={active} focusRef={active ? focusTerminal : undefined} onTitle={title}
+      {tab.kind === 'terminal' && <TerminalPanel id={tab.id} cwd={context.cwd || ''} remoteHostId={tab.remoteHostId} active={active} keepRenderer={keepRenderer} focusRef={active ? focusTerminal : undefined} onTitle={title}
         appearance={{
           fontSize: p.terminalFontSize,
           fontFamily: p.terminalFontFamily,
@@ -237,6 +289,7 @@ function ToolContent({ context, tab, snapshot, active, command, preferences: p, 
           envVars: p.terminalEnvVars,
         }}
         shellIntegration={p.terminalShellIntegration} onFontSizeChange={onFontSizeChange}
+        newTerminalShortcut={normalizeShortcuts(p.shortcuts).newToolTerminal}
         onNewTerminal={() => command({ kind: 'open', request: { kind: 'terminal' } })}
         onRestartTerminal={() => command({ kind: 'restart', id: tab.id })}
         onSendToChat={prompt}

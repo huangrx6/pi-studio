@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>模型、Harness、子智能体与观测 — Pi Studio 文档</title>
+  <meta name="description" content="Pi Studio 多协议模型配置与额度监控、Harness 方案与 AGENTS.md、权限策略与 safeStorage 密钥管理、子智能体角色、Token 用量与请求事件/日志诊断全解。">
+  <link rel="icon" type="image/svg+xml" href="assets/pi-mark.svg">
+  <link rel="stylesheet" href="styles/docs.css">
+</head>
+<body>
+  <div class="reading-progress" id="readingProgress" aria-hidden="true"></div>
+
+  <header class="site-nav">
+    <div class="nav-inner">
+      <a class="brand" href="index.html" aria-label="返回 Pi Studio 产品首页">
+        <img class="brand-mark" src="assets/pi-mark.svg" width="24" height="24" alt="">
+        <span>Pi Studio</span>
+      </a>
+      <nav class="nav-links" aria-label="站点导航">
+        <a href="index.html">产品</a>
+        <a href="guide.html" aria-current="page">文档</a>
+        <a href="plugin-dev.html">插件与扩展开发</a>
+        <a href="architecture.html">架构与实现</a>
+        <a href="https://github.com/huangrx6/pi-studio/releases">Releases ↗</a>
+        <a href="https://github.com/huangrx6/pi-studio">GitHub ↗</a>
+      </nav>
+      <button class="theme-toggle" id="themeToggle" type="button" aria-label="切换亮暗主题">◐</button>
+      <button class="menu-toggle" id="menuToggle" type="button" aria-label="打开文档目录" aria-expanded="false">☰</button>
+    </div>
+  </header>
+
+  <button class="sidebar-scrim" id="sidebarScrim" type="button" aria-label="关闭文档目录"></button>
+
+  <div class="docs-shell">
+    <aside class="docs-sidebar" aria-label="文档目录">
+      <span class="sidebar-label">Directory <span id="docsChapterCount">7 pages</span></span>
+      <label class="docs-search">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+          <circle cx="11" cy="11" r="7"></circle>
+          <path d="m20 20-3.6-3.6"></path>
+        </svg>
+        <input id="docsSearch" type="search" placeholder="全站搜索章节、字段或关键词" autocomplete="off" aria-label="搜索文档章节">
+        <span class="search-hint">/</span>
+      </label>
+      <nav id="docsNav"></nav>
+      <p class="search-empty" id="searchEmpty">没有匹配的章节。试试“模型”“Harness”或“子智能体”。</p>
+    </aside>
+
+    <main class="docs-main">
+      <article class="doc-article">
+        <header class="article-hero">
+          <div class="page-breadcrumb"><a href="guide.html">Pi Studio Docs</a><span>/</span><span>03 · 模型与治理</span></div>
+          <h1>模型、Harness、子智能体与观测</h1>
+          <p class="article-lead">
+            Pi Studio 的强大不在于绑定某一个模型，而在于让你精细控制<strong>用什么模型、遵循什么规则、拥有多大权限、派谁并行执行，以及每一分 Token 花在哪</strong>。
+          </p>
+          <div class="page-toc" aria-label="本页目录">
+            <a href="#models">模型来源、思考强度与额度</a>
+            <a href="#harness">Harness 与 AGENTS.md</a>
+            <a href="#permissions-secrets">权限策略与凭据保险箱</a>
+            <a href="#subagents">子智能体角色与 # 委派</a>
+            <a href="#usage-logs">用量、调用记录与日志诊断</a>
+          </div>
+        </header>
+
+        <section class="doc-section" id="models">
+          <header class="section-heading">
+            <span class="section-kicker">01 / Models &amp; Quota</span>
+            <h2 id="models-title">模型来源、思考强度与额度监控</h2>
+            <p>支持四大主流上游协议、自定义单价换算与任意服务商额度 JSON 字段映射。</p>
+          </header>
+          <div class="doc-copy">
+            <figure class="doc-shot">
+              <img src="assets/screens/models-light.png" width="2880" height="1840" alt="Pi Studio 模型配置界面：展示默认模型、思考强度与已启用模型开关列表。">
+              <figcaption>「设置 → 模型配置」通过顶部页签清晰分离「模型来源」「已启用模型」与「价格总览」。</figcaption>
+            </figure>
+
+            <h3>支持的 4 种标准上游协议</h3>
+            <div class="table-wrap">
+              <table class="doc-table">
+                <thead><tr><th>协议标识 (<code>apiType</code>)</th><th>典型适用服务</th><th>特性说明</th></tr></thead>
+                <tbody>
+                  <tr><td><code>openai-completions</code></td><td>OpenAI、DeepSeek、OpenRouter、vLLM、Ollama、各类中转站</td><td>最广泛兼容的 Chat Completions 流式接口与工具调用。</td></tr>
+                  <tr><td><code>openai-responses</code></td><td>OpenAI GPT-5 / o 系列 / Codex</td><td>支持原生 Responses API 推理强度与工具状态追踪。</td></tr>
+                  <tr><td><code>anthropic-messages</code></td><td>Anthropic Claude 4 / Sonnet / Opus 及兼容网关</td><td>原生 Prompt Caching 缓存命中统计与 Extended Thinking。</td></tr>
+                  <tr><td><code>google-generative-ai</code></td><td>Google Gemini 2.5 / 3 系列</td><td>原生多模态输入与思考预算控制。</td></tr>
+                </tbody>
+              </table>
+            </div>
+
+            <h3>价格总览与额度监控</h3>
+            <ul>
+              <li><strong>自定义模型计价</strong>：支持为任意模型设定输入、输出、缓存读取与缓存写入的每百万 Token 单价，并自由切换显示币种（USD / CNY）与汇率。</li>
+              <li><strong>通用额度监控</strong>：在单个模型来源内开启额度查询后，可配置任意 REST 额度接口、选择鉴权方式（原始 <code>Authorization</code> / API Key Header / 自定义 Header / Query 参数），并将返回 JSON 字段映射为可读中文名称与周期（如「5 小时已用 %」「本周剩余」），实时预览解析结果。</li>
+            </ul>
+          </div>
+        </section>
+
+        <section class="doc-section" id="harness">
+          <header class="section-heading">
+            <span class="section-kicker">02 / Harness &amp; AGENTS.md</span>
+            <h2 id="harness-title">Harness 配置、方案装配与 AGENTS.md</h2>
+            <p>精确规定智能体“看什么提示词、带哪些工具、何时压缩上下文、出错怎么重试”。</p>
+          </header>
+          <div class="doc-copy">
+            <figure class="doc-shot">
+              <img src="assets/screens/harness-light.png" width="2880" height="1840" alt="Pi Studio Harness 提示词与运行配置界面。">
+              <figcaption>将系统提示、工具说明、上下文压缩与重试策略保存为可复用的 Harness 方案。</figcaption>
+            </figure>
+            <ul>
+              <li><strong>三套方案按需装配</strong>：在 <strong>设置 → 智能体配置</strong> 中，你可以为「主对话」「临时对话」与「子智能体」分别绑定独立的 <strong>工具方案</strong>、<strong>权限方案</strong> 与 <strong>Harness 方案</strong>，并支持按工作区覆盖。</li>
+              <li><strong>自动加载 <code>AGENTS.md</code></strong>：当你的项目根目录存在 <code>AGENTS.md</code> 时，Pi Studio 会自动将其注入编码上下文，让团队的目录规范、测试命令与禁忌事项成为硬约束。</li>
+              <li><strong>智能体工具白名单</strong>：在 <strong>设置 → 智能体工具</strong> 支持按工具来源或通配符精确启用/禁用工具，防止高风险或冗余工具撑大上下文窗口。</li>
+            </ul>
+          </div>
+        </section>
+
+        <section class="doc-section" id="permissions-secrets">
+          <header class="section-heading">
+            <span class="section-kicker">03 / Permissions &amp; Secrets</span>
+            <h2 id="permissions-secrets-title">三档权限策略与凭据保险箱</h2>
+            <p>既不用每次读文件都点同意，也能把高风险命令和密钥死死锁在安全边界内。</p>
+          </header>
+          <div class="doc-copy">
+            <div class="table-wrap">
+              <table class="doc-table">
+                <thead><tr><th>权限模式</th><th>界面名称</th><th>实际行为</th><th>适用场景</th></tr></thead>
+                <tbody>
+                  <tr><td><code>ask</code></td><td><strong>请求批准</strong></td><td>任何文件编辑、Shell 命令执行或联网请求前均弹窗征求批准。</td><td>首次接触陌生仓库、生产相关配置修改。</td></tr>
+                  <tr><td><code>smart</code></td><td><strong>帮我批准</strong></td><td>安全只读检索自动放行，仅对写文件、删改或高风险命令请求批准。</td><td>日常主力开发（推荐默认）。</td></tr>
+                  <tr><td><code>full</code></td><td><strong>完全权限</strong></td><td>不再弹窗询问，工具调用直接执行。</td><td>隔离测试目录、可信任的沙箱或自动化实验。</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <ul>
+              <li><strong>凭据保险箱（设置 → 密钥管理）</strong>：存放测试账号密码、Webhook Token 等敏感凭据。全部密文经操作系统 <code>safeStorage</code>（macOS Keychain / Windows DPAPI）加密保存在主进程，<strong>绝不写入日志、绝不投影到扩展数据、绝不明文下发给渲染进程</strong>。</li>
+            </ul>
+          </div>
+        </section>
+
+        <section class="doc-section" id="subagents">
+          <header class="section-heading">
+            <span class="section-kicker">04 / Subagents</span>
+            <h2 id="subagents-title">可复用子智能体角色与 <code>#</code> 委派</h2>
+            <p>把代码审查、边界测试、源码调研交给独立上下文的子智能体并行跑，主对话保持干净。</p>
+          </header>
+          <div class="doc-copy">
+            <figure class="doc-shot">
+              <img src="assets/screens/subagents-light.png" width="2880" height="1840" alt="Pi Studio 子智能体角色管理界面。">
+              <figcaption>在「设置 → 子智能体」定义专属角色、头像、模型、思考强度、预算与工具白名单。</figcaption>
+            </figure>
+            <ul>
+              <li><strong>角色化配置</strong>：每个子智能体拥有独立的 Durable 会话上下文，可指定专属模型（例如主对话用顶级推理模型，子智能体调研用高速高性价比模型）、最大步数/预算限制与工作树隔离策略。</li>
+              <li><strong>对话内 <code>#</code> 精准召唤</strong>：在输入框键入 <code>#</code> 即可弹出已配置的子智能体角色列表，选中后主 Agent 会按需派发任务并在完成后回收结构化结论。</li>
+            </ul>
+          </div>
+        </section>
+
+        <section class="doc-section" id="usage-logs">
+          <header class="section-heading">
+            <span class="section-kicker">05 / Usage, Request Events &amp; Diagnostics</span>
+            <h2 id="usage-logs-title">用量统计、调用记录与日志诊断中心</h2>
+            <p>每笔费用、每次首字延迟、每条异常日志都有完整现场可查。</p>
+          </header>
+          <div class="doc-copy">
+            <figure class="doc-shot">
+              <img src="assets/screens/usage-light.png" width="2880" height="1840" alt="Pi Studio Token 使用量与热力图统计界面。">
+              <figcaption>按日期范围、项目与模型拆解 Token 输入/输出/缓存命中率、估算费用与每日活跃热力图。</figcaption>
+            </figure>
+            <ul>
+              <li><strong>调用记录（设置 → 调用记录）</strong>：记录每一次底层模型请求，点击任意一行展开右侧 600px 详情抽屉，查看 <strong>TTFT 首字延迟、TPS 生成速度、缓存命中率、多币种费用拆解与脱敏请求快照</strong>。</li>
+              <li><strong>应用日志与诊断中心（设置 → 存储与日志）</strong>：采用单写入器结构化日志引擎；出现异常时底部状态栏亮起未读红点，点击即可打开独立日志查看器，并可一键导出经过二次脱敏的诊断包便于排障。</li>
+              <li><strong>网络代理与免密钥测速（设置 → 网络代理）</strong>：支持跟随系统、手动 HTTP/HTTPS/SOCKS5 代理或直连，内置零凭据泄露测速探针，即时返回实际出口与耗时。</li>
+            </ul>
+          </div>
+        </section>
+
+        <nav class="doc-pager" id="docPager" aria-label="文档翻页"></nav>
+      </article>
+    </main>
+  </div>
+
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <a class="footer-brand" href="index.html">
+        <img class="brand-mark" src="assets/pi-mark.svg" width="20" height="20" alt="">
+        <span>Pi Studio</span>
+      </a>
+      <span>MIT License · 本地优先桌面 Agent 工作台</span>
+    </div>
+  </footer>
+
+  <button class="back-top" id="backTop" type="button" aria-label="返回顶部">↑</button>
+  <script src="scripts/docs-nav.js"></script>
+  <script src="scripts/docs.js"></script>
+</body>
+</html>

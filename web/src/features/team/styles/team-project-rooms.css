@@ -1,107 +1,764 @@
-.team-project-rooms {
-  width: 100%;
+/* ============================================================================
+ * Team Project Rooms — Mirrors Pi Studio Conversation & Temporary Chat 1:1
+ * Zero redundant top bar, native WelcomeBackdrop + WelcomeHero empty stage,
+ * open-canvas Markdown turns, and native .composer floating dock.
+ * ============================================================================ */
+
+.tm-scroll:has(> .tr-stage) {
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.tr-stage {
+  --tr-content: clamp(720px, 62cqw, 820px);
+  flex: 1 1 auto;
+  min-height: 0;
   min-width: 0;
-  container: team-project-rooms / inline-size;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  container-type: inline-size;
+  container-name: team-room-stage;
+}
+
+.tr-room-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* ---------- 1. Chat Shell (Mirrors TemporaryChat & New Conversation) ---------- */
+.tr-chat-shell {
+  position: relative;
+  isolation: isolate;
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.tr-chat-shell.is-empty {
+  justify-content: safe center;
+  overflow-y: auto;
+  padding-block: var(--space-4);
+}
+
+.tr-chat-shell.is-empty > .tr-timeline-scroll {
+  position: relative;
+  z-index: 1;
+  flex: 0 0 auto;
+  overflow: visible;
+  scrollbar-gutter: auto;
+  mask-image: none;
+  -webkit-mask-image: none;
+  padding: 0 var(--session-gutter);
+}
+
+.tr-chat-shell.is-empty > .tr-composer-dock {
+  position: relative;
+  z-index: 1;
+  padding-block: 0;
+  padding-inline: var(--session-gutter);
+  background: var(--transparent);
+}
+
+.tr-timeline-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  padding: var(--space-6) var(--session-gutter) var(--space-8);
+  mask-image: linear-gradient(to bottom, var(--mask-opaque) 0, var(--mask-opaque) calc(100% - 26px), transparent 100%);
+  -webkit-mask-image: linear-gradient(to bottom, var(--mask-opaque) 0, var(--mask-opaque) calc(100% - 26px), transparent 100%);
+}
+
+.tr-timeline-inner {
+  width: min(var(--tr-content), 100%);
+  min-height: 100%;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+}
+
+/* ---------- 2. Native Pi Studio Message Turns ---------- */
+.tr-messages {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  padding: var(--space-2) 0;
+}
+
+.tr-turn {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.tr-turn.is-human {
+  align-items: flex-end;
+}
+
+.tr-human-bubble {
+  max-width: min(85%, 640px);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-panel) var(--radius-panel) var(--radius-tag) var(--radius-panel);
+  background: var(--surface-soft);
+  color: var(--text);
+  font-size: var(--chat-font-size);
+  line-height: var(--chat-line-height);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.tr-inline-mention {
+  display: inline;
+  padding: 1px 6px;
+  margin-inline: 1px;
+  border-radius: var(--radius-tag);
+  background: var(--accent-soft);
+  color: var(--accent-foreground);
+  font-weight: var(--weight-medium);
+}
+
+.tr-turn.is-bot {
+  align-items: stretch;
+  gap: 8px;
+}
+
+.tr-bot-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.tr-bot-head .team-bot-avatar {
+  --team-bot-avatar-size: 24px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.tr-bot-head strong {
+  font-size: var(--text-label);
+  font-weight: var(--weight-semibold);
   color: var(--text);
 }
 
-.team-rooms-heading, .team-room-members-heading {
+.tr-bot-head time {
+  margin-inline-start: 2px;
+  color: var(--faint);
+  font-size: var(--text-caption);
+  font-variant-numeric: tabular-nums;
+}
+
+.tr-bot-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding-inline-start: 32px;
+  min-width: 0;
+}
+
+.tr-bot-body .assistant-content blockquote,
+.tr-bot-body .assistant-content blockquote p,
+.tr-bot-body .assistant-content blockquote li {
+  color: var(--text-2);
+}
+
+.tr-stream-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 1px 7px;
+  border-radius: var(--radius-round);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: var(--text-caption);
+  font-variant-numeric: tabular-nums;
+}
+
+.tr-stream-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  flex: none;
+  animation: trPulseDot 1.3s ease-in-out infinite;
+}
+
+@keyframes trPulseDot {
+  0%, 100% { opacity: 0.35; transform: scale(0.88); }
+  50% { opacity: 1; transform: scale(1.1); }
+}
+
+.tr-stop-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-round);
+  background: var(--surface-raised);
+  color: var(--muted);
+  font-size: var(--text-caption);
+  cursor: pointer;
+  transition: border-color var(--transition-fast), color var(--transition-fast), background var(--transition-fast);
+}
+
+.tr-stop-btn:hover {
+  border-color: var(--error-border);
+  background: var(--error-soft);
+  color: var(--error);
+}
+
+/* Collapsible Thinking Block (aligns with Conversation / Temporary Chat reasoning block) */
+.tr-thinking-box {
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-control);
+  background: var(--surface-raised);
+  overflow: hidden;
+}
+
+.tr-thinking-box.is-live {
+  border-color: var(--accent-soft-border);
+}
+
+.tr-thinking-toggle {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: var(--text-caption);
+  font-weight: var(--weight-medium);
+  cursor: pointer;
+  transition: background var(--transition-fast), color var(--transition-fast);
+}
+
+.tr-thinking-toggle:hover {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.tr-thinking-body {
+  padding: 8px 12px 10px;
+  border-top: 1px solid var(--divider);
+  color: var(--muted);
+  font-size: var(--text-description);
+  line-height: var(--leading-relaxed);
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 240px;
+  overflow-y: auto;
+}
+
+/* Tool Call Trace Chips */
+.tr-tool-trace {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.tr-tool-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  padding: 3px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-inner);
+  background: var(--surface-raised);
+  color: var(--muted);
+  font-size: var(--text-caption);
+}
+
+.tr-tool-chip strong {
+  color: var(--text);
+  font-family: var(--mono);
+  font-weight: var(--weight-medium);
+  flex: none;
+}
+
+.tr-tool-chip small {
+  font-family: var(--mono);
+  color: var(--faint);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 280px;
+}
+
+/* Live Active Room Task Status Banner above Composer */
+.tr-active-tasks {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: var(--space-2);
+}
+
+.tr-active-task-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 7px 12px;
+  border: 1px solid var(--accent-soft-border);
+  border-radius: var(--radius-control);
+  background: var(--surface-raised);
+  color: var(--text);
+  font-size: var(--text-caption);
+}
+
+.tr-active-task-row svg {
+  color: var(--accent);
+  flex: none;
+}
+
+.tr-active-task-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+}
+
+.tr-active-task-label strong {
+  flex: none;
+  font-weight: var(--weight-semibold);
+}
+
+.tr-active-task-label span {
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tr-active-task-time {
+  color: var(--faint);
+  font-variant-numeric: tabular-nums;
+  flex: none;
+}
+
+.tr-active-task-btn {
+  height: 22px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-round);
+  background: var(--surface-canvas);
+  color: var(--text);
+  font-size: var(--text-caption);
+  cursor: pointer;
+  flex: none;
+  transition: border-color var(--transition-fast), background var(--transition-fast);
+}
+
+.tr-active-task-btn:hover {
+  border-color: var(--border-hover);
+  background: var(--surface-hover);
+}
+
+.tr-turn-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 24px;
+  margin-top: 2px;
+  padding-inline-start: 32px;
+  opacity: 0;
+  transition: opacity var(--transition);
+}
+
+.tr-turn-actions.is-end {
+  justify-content: flex-end;
+  padding-inline-start: 0;
+}
+
+.tr-turn:hover .tr-turn-actions,
+.tr-turn:focus-within .tr-turn-actions {
+  opacity: 1;
+}
+
+.tr-turn-action {
+  display: grid;
+  place-items: center;
+  width: var(--icon-button-compact);
+  height: var(--icon-button-compact);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-tag);
+  background: transparent;
+  color: var(--faint);
+  cursor: pointer;
+  transition: background var(--transition-fast), color var(--transition-fast);
+}
+
+.tr-turn-action:hover:not(:disabled) {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.tr-turn-action:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.tr-turn-action.is-copied {
+  color: var(--success);
+}
+
+.tr-turn-time {
+  padding: 0 4px;
+  color: var(--faint);
+  font-size: var(--text-caption);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- 3. Native Pi Studio Composer Dock ---------- */
+.tr-composer-dock {
+  flex: none;
+  padding: var(--space-3) var(--session-gutter) var(--workbench-bottom-inset);
+  background: var(--surface);
+  z-index: 10;
+}
+
+.tr-composer-wrap {
+  position: relative;
+  width: min(var(--tr-content), 100%);
+  margin: 0 auto;
+}
+
+.tr-composer {
+  display: flex;
+  flex-direction: column;
+  max-width: none;
+}
+
+.tr-composer-input {
+  display: block;
+  width: 100%;
+  min-height: 56px;
+  max-height: 200px;
+  padding: 14px 16px 6px;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  caret-color: var(--text);
+  font-family: inherit;
+  font-size: var(--chat-font-size);
+  line-height: var(--chat-line-height);
+  resize: none;
+  outline: none;
+  box-sizing: border-box;
+}
+
+.tr-composer-input::placeholder {
+  color: var(--faint);
+}
+
+.tr-composer-bar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: var(--space-2);
+  padding: 2px 10px 8px;
 }
 
-.team-rooms-heading { margin-bottom: var(--space-3); }
-.team-project-rooms :is(h2, h3, h4, p, ul) { margin: 0; }
-.team-project-rooms :is(h2, h3, h4) { font-weight: var(--weight-semibold); }
-.team-rooms-heading h2 { font-size: var(--text-subtitle); }
-.team-room-action {
+.tr-composer-left,
+.tr-composer-right {
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 4px;
+  min-width: 0;
+}
+
+.tr-tool-btn {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-1);
-  min-height: var(--control-sm);
-  padding: 0 var(--space-2);
+  gap: 5px;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid transparent;
   border-radius: var(--radius-control);
-  background: var(--surface-soft);
-  color: var(--text);
-  font-size: var(--text-label);
+  background: transparent;
+  color: var(--muted);
+  font-size: var(--text-caption);
+  font-weight: var(--weight-medium);
+  cursor: pointer;
+  transition: background var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast);
 }
-.team-room-action:hover { background: var(--surface-hover); }
-.team-project-rooms svg { flex: none; width: var(--icon-sm); height: var(--icon-sm); }
-.team-project-rooms button:focus-visible { outline: 2px solid var(--focus-color); outline-offset: -2px; }
 
-.team-room-browser, .team-project-rooms > .team-room-placeholder {
-  border: 1px solid var(--border);
-  border-radius: var(--radius-card);
+.tr-tool-btn:hover {
+  background: var(--surface-hover);
+  color: var(--text);
 }
-.team-room-browser {
+
+.tr-tool-btn.is-active {
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
+  color: var(--accent-foreground);
+}
+
+.tr-tool-icon-btn {
   display: grid;
-  grid-template-columns: minmax(140px, 29%) minmax(0, 1fr);
-  overflow: hidden;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  transition: background var(--transition-fast), color var(--transition-fast);
 }
-.team-room-list {
+
+.tr-tool-icon-btn:hover {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+/* Compact 3D Member Selector tucked inside composer bar (mirrors ModelPicker) */
+.tr-roster-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 9px 0 5px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--muted);
+  font-size: var(--text-caption);
+  font-weight: var(--weight-medium);
+  cursor: pointer;
+  transition: background var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast);
+}
+
+.tr-roster-trigger:hover {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.tr-roster-trigger.is-empty {
+  padding: 0 9px;
+  color: var(--accent-foreground);
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+}
+
+.tr-roster-trigger.is-empty:hover {
+  border-color: var(--accent);
+}
+
+.tr-avatar-stack {
+  display: inline-flex;
+  align-items: center;
+}
+
+.tr-avatar-stack .team-bot-avatar {
+  --team-bot-avatar-size: 18px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1.5px var(--surface-floating);
+}
+
+.tr-avatar-stack .team-bot-avatar + .team-bot-avatar {
+  margin-left: -5px;
+}
+
+.tr-roster-count {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- 4. @ Mention & / Command Autocomplete Popover ---------- */
+.tr-mention-popover {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 8px);
+  z-index: 25;
+  width: min(440px, 100%);
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
-  max-height: min(480px, 62dvh);
-  overflow-y: auto;
-  padding: var(--space-2);
-  border-inline-end: 1px solid var(--divider);
+  overflow: hidden;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-card);
+  background: var(--surface-floating);
+  box-shadow: var(--shadow-popover);
+  transition: opacity var(--motion-enter), transform var(--motion-enter);
 }
-.team-room-list button {
-  display: flex;
-  align-items: center;
-  flex: none;
-  gap: var(--space-2);
-  min-height: var(--row-height);
-  min-width: 0;
-  padding: var(--space-2);
-  border-radius: var(--radius-control);
-  color: var(--muted);
-  text-align: start;
-}
-.team-room-list button:hover { color: var(--text); background: var(--surface-hover); }
-.team-room-list button[aria-current="true"] { color: var(--text); background: var(--nav-selected-bg); }
-.team-room-list button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.team-room-detail { display: flex; flex-direction: column; min-width: 0; }
-.team-room-title, .team-room-members { padding: var(--space-4); border-bottom: 1px solid var(--divider); }
-.team-room-title h3 { font-size: var(--text-subtitle); overflow-wrap: anywhere; }
-.team-room-members { display: grid; gap: var(--space-2); }
-.team-room-members h4 { font-size: var(--text-label); }
-.team-room-members ul { display: flex; flex-wrap: wrap; gap: var(--space-2); padding: 0; list-style: none; }
-.team-room-members li {
-  display: flex;
-  align-items: center;
-  gap: var(--space-1);
-  max-width: 100%;
-  padding: var(--space-1) var(--space-2);
-  border-radius: var(--radius-tag);
-  background: var(--surface-soft);
-  font-size: var(--text-body);
-}
-.team-room-members li span { overflow-wrap: anywhere; min-width: 0; }
-.team-room-members li svg { color: var(--muted); }
-.team-room-members p, .team-room-placeholder p, .team-room-conversation p {
-  color: var(--muted);
-  font-size: var(--text-description);
-  line-height: var(--leading-body);
-}
-.team-room-placeholder, .team-room-conversation {
-  display: grid;
-  flex: 1;
-  place-content: center;
-  justify-items: center;
-  gap: var(--space-2);
-  min-height: 144px;
-  padding: var(--space-5);
-  text-align: center;
-}
-.team-room-placeholder h3 { font-size: var(--text-subtitle); }
-.team-room-placeholder svg, .team-room-conversation svg { width: var(--icon-lg); height: var(--icon-lg); color: var(--muted); }
 
-@container team-project-rooms (max-width: 520px) {
-  .team-room-browser { grid-template-columns: minmax(0, 1fr); }
-  .team-room-list { max-height: min(168px, 30dvh); border-inline-end: none; border-bottom: 1px solid var(--divider); }
+@starting-style {
+  .tr-mention-popover {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+.tr-mention-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--divider);
+  font-size: var(--text-caption);
+  font-weight: var(--weight-medium);
+  color: var(--faint);
+}
+
+.tr-mention-scroll {
+  max-height: 240px;
+  overflow-y: auto;
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.tr-mention-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 9px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--transition-fast), border-color var(--transition-fast);
+}
+
+.tr-mention-item:hover {
+  background: var(--surface-hover);
+}
+
+.tr-mention-item.is-active {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+}
+
+.tr-mention-item .team-bot-avatar {
+  --team-bot-avatar-size: 26px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.tr-mention-cmd-icon {
+  width: 26px;
+  height: 26px;
+  border-radius: var(--radius-control);
+  background: var(--surface-soft);
+  border: 1px solid var(--border);
+  color: var(--accent);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.tr-mention-item-copy {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.tr-mention-item-copy strong {
+  font-size: var(--text-label);
+  font-weight: var(--weight-semibold);
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tr-mention-item-copy small {
+  font-size: var(--text-caption);
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tr-mention-empty {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  font-size: var(--text-caption);
+  color: var(--muted);
+}
+
+.tr-mention-foot {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: 6px 12px;
+  border-top: 1px solid var(--divider);
+  font-size: var(--text-caption);
+  color: var(--faint);
+}
+
+/* ---------- 5. Empty Project (Zero Rooms) ---------- */
+.tr-no-rooms {
+  position: relative;
+  isolation: isolate;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-6);
+}
+
+.tr-no-rooms-inner {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: min(520px, 100%);
+}
+
+.tr-no-rooms-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+}
+
+@container team-room-stage (max-width: 720px) {
+  .tr-timeline-scroll {
+    padding: var(--space-4) var(--space-3) var(--space-6);
+  }
+  .tr-composer-dock {
+    padding: var(--space-2) var(--space-3) var(--space-3);
+  }
+  .tr-bot-body,
+  .tr-turn-actions:not(.is-end) {
+    padding-inline-start: 0;
+  }
+}
+
+@container team-room-stage (max-width: 520px) {
+  .tr-tool-btn span {
+    display: none;
+  }
+  .tr-tool-btn {
+    padding: 0 6px;
+  }
 }

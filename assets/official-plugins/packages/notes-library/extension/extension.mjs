@@ -139,6 +139,7 @@ export async function activate({ dataDirectory }, native = desktop) {
           return settings;
         }
         case 'read': return await store.read(path, library);
+        case 'readAttachment': return await store.readAttachment({ path, library });
         case 'readDraft': return await store.readDraft(params);
         case 'writeDraft': return await store.writeDraft(params);
         case 'search': return await store.search(query, { library, section, signal: context.signal });

@@ -247,11 +247,8 @@ export function AgentToolsSettings({
     <SettingsPageHeader
       title="智能体工具"
       iconPosition="end"
+      iconName="tools"
       meta="管理可复用的扩展工具与 MCP 能力方案。"
-      icon={<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-        <path d="M2 11h28v16H2zM11 11V7.5A2.5 2.5 0 0 1 13.5 5h5A2.5 2.5 0 0 1 21 7.5V11M2 17h11m6 0h11" />
-        <rect x="13" y="15" width="6" height="5" rx="1" />
-      </svg>}
     />
 
     <SettingsProfileLibrary

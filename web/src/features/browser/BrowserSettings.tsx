@@ -649,11 +649,7 @@ export function BrowserSettings({ onOpenBrowser }: { onOpenBrowser?: (url?: stri
 
   return (
     <div className="settings-preference-page browser-settings">
-      <SettingsPageHeader title="浏览器" iconPosition="end" meta="工作台浏览器行为、数据与站点策略。"
-        icon={<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round">
-          <rect x="3" y="5" width="26" height="22" rx="3.5" /><path d="M3 12h26" />
-          <path d="M8 8.5h5" stroke="var(--accent)" />
-        </svg>} />
+      <SettingsPageHeader title="浏览器" iconPosition="end" iconName="browser" meta="工作台浏览器行为、数据与站点策略。" />
 
       {!prefs && busy && <div className="settings-loading-card"><LoadingState variant="section">正在读取浏览器设置…</LoadingState></div>}
       {!prefs && !busy && (

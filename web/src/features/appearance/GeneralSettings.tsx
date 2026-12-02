@@ -42,14 +42,7 @@ export function GeneralSettings({
     <SettingsPageHeader
       className="general-page-header"
       iconPosition="end"
-      icon={
-        <svg className="general-tuning-mark" viewBox="0 0 32 32" fill="none" stroke="currentColor"
-          strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
-          <path d="M1 10h18m6 0h6M1 22h6m6 0h18" />
-          <rect className="general-tuning-accent" x="19" y="6" width="6" height="8" rx="2.5" />
-          <rect x="7" y="18" width="6" height="8" rx="2.5" />
-        </svg>
-      }
+      iconName="general"
       title="通用"
       meta="对话展示、自动命名与桌面驻留。"
     />

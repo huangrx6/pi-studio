@@ -19,8 +19,18 @@ const IMAGES = {
   '.png': 'image/png', '.gif': 'image/gif', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg',
   '.webp': 'image/webp', '.avif': 'image/avif', '.svg': 'image/svg+xml',
 };
+const DOCUMENTS = {
+  '.pdf': { kind: 'pdf', mime: 'application/pdf' },
+  '.xlsx': { kind: 'spreadsheet', mime: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' },
+  '.xls': { kind: 'spreadsheet', mime: 'application/vnd.ms-excel' },
+  '.csv': { kind: 'spreadsheet', mime: 'text/csv' },
+  '.docx': { kind: 'docx', mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' },
+  '.pptx': { kind: 'pptx', mime: 'application/vnd.openxmlformats-officedocument.presentationml.presentation' },
+};
 const MAX_NOTE = 2 * 1024 * 1024;
-const MAX_IMAGE = 4 * 1024 * 1024;
+const MAX_IMAGE = 6 * 1024 * 1024;
+const MAX_ATTACHMENT = 10 * 1024 * 1024;
+const MAX_LOCAL_SCRIPT = 512 * 1024;
 const MAX_ENTRIES = 8_000;
 const MAX_SEARCH_BYTES = 64 * 1024 * 1024;
 const hash = value => createHash('sha256').update(value).digest('hex');
@@ -42,7 +52,7 @@ function classify(name) {
   if (extension === '.md' || extension === '.markdown') return 'markdown';
   if (extension === '.html' || extension === '.htm') return 'html';
   if (Object.hasOwn(IMAGES, extension)) return 'image';
-  if (extension === '.pdf') return 'pdf';
+  if (Object.hasOwn(DOCUMENTS, extension)) return DOCUMENTS[extension].kind;
   return null;
 }
 
@@ -513,11 +523,63 @@ export async function openNotesStore(dataDirectory) {
     const relative = entryPath(from, href);
     const extension = path.extname(relative).toLowerCase();
     const imageType = Object.hasOwn(IMAGES, extension) ? IMAGES[extension] : '';
-    if (!imageType && extension !== '.css') throw new NotesError('此资源格式无法预览。');
+    if (!imageType && extension !== '.css' && extension !== '.js' && extension !== '.mjs') {
+      throw new NotesError('此资源格式无法预览。');
+    }
     const { absolute } = await resolveEntry(root, relative);
-    if (!imageType) return { path: relative, css: (await readText(absolute, 196_608)).text };
+    if (extension === '.css') return { path: relative, css: (await readText(absolute, 196_608)).text };
+    if (extension === '.js' || extension === '.mjs') return { path: relative, js: (await readText(absolute, MAX_LOCAL_SCRIPT)).text };
     const { bytes } = await readBytes(absolute, MAX_IMAGE);
     return { path: relative, dataUrl: 'data:' + imageType + ';base64,' + bytes.toString('base64') };
+  }
+  async function readAttachment({ path: relative, library }) {
+    const root = selected(library);
+    relativeParts(relative);
+    const extension = path.extname(relative).toLowerCase();
+    const isImage = Object.hasOwn(IMAGES, extension);
+    const docMeta = Object.hasOwn(DOCUMENTS, extension) ? DOCUMENTS[extension] : null;
+    if (!isImage && !docMeta) throw new NotesError('暂不支持此文件格式的内置预览。');
+    const { absolute, stat } = await resolveEntry(root, relative);
+    if (!stat?.isFile()) throw new NotesError('请选择普通文件。');
+    const limit = isImage ? MAX_IMAGE : MAX_ATTACHMENT;
+    if (stat.size > limit) {
+      return {
+        path: relative,
+        name: path.posix.basename(relative),
+        kind: isImage ? 'image' : docMeta.kind,
+        ext: extension,
+        mimeType: isImage ? IMAGES[extension] : docMeta.mime,
+        size: stat.size,
+        modifiedAt: stat.mtime.toISOString(),
+        tooLarge: true,
+        limitBytes: limit,
+      };
+    }
+    const { bytes } = await readBytes(absolute, limit);
+    const mimeType = isImage ? IMAGES[extension] : docMeta.mime;
+    if (extension === '.csv') {
+      const text = new TextDecoder('utf-8', { fatal: false, ignoreBOM: true }).decode(bytes);
+      return {
+        path: relative,
+        name: path.posix.basename(relative),
+        kind: 'spreadsheet',
+        ext: extension,
+        mimeType,
+        size: bytes.length,
+        modifiedAt: stat.mtime.toISOString(),
+        text,
+      };
+    }
+    return {
+      path: relative,
+      name: path.posix.basename(relative),
+      kind: isImage ? 'image' : docMeta.kind,
+      ext: extension,
+      mimeType,
+      size: bytes.length,
+      modifiedAt: stat.mtime.toISOString(),
+      dataUrl: 'data:' + mimeType + ';base64,' + bytes.toString('base64'),
+    };
   }
   async function openFile({ path: relative, library }, openPath) {
     if (!classify(relative)) throw new NotesError('请选择笔记或附件。');
@@ -526,6 +588,6 @@ export async function openNotesStore(dataDirectory) {
     if (await openPath(absolute)) throw new NotesError('系统无法打开这个文件。');
     return true;
   }
-  return { state, viewAppearance, setAppearance, invalidate, watchLibrary, bind, tree, read, search, backlinks, save, create, move, trash, initialize,
+  return { state, viewAppearance, setAppearance, invalidate, watchLibrary, bind, tree, read, readAttachment, search, backlinks, save, create, move, trash, initialize,
     asset, openFile, readDraft, writeDraft };
 }

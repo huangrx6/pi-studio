@@ -280,10 +280,10 @@ export function RemoteSettingsDrawer({
               </label>
 
               <label className="rc-drawer-field">
-                <span>手机端访问域名（生成扫码链接）</span>
+                <span>手机端访问域名（可选，原生 App 可留空）</span>
                 <input
                   type="url"
-                  placeholder="https://app.example.cn"
+                  placeholder="留空生成原生 App 扫码链接，网页端填 https://..."
                   value={appOrigin}
                   onChange={(e) => setAppOrigin(e.target.value)}
                 />

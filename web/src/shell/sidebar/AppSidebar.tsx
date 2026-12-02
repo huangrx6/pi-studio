@@ -223,7 +223,6 @@ function AppSidebarView({
               projects={visibleProjects}
               loading={stateLoading}
               hasWorkspaces={workspaces.length > 0}
-              onOpenRoom={(cwd, roomId) => onTeamNavigate({ view: 'workspace', cwd, roomId })}
               activeWorkspace={workspace}
               activeSessionId={sessionId}
               expanded={expanded}
@@ -279,9 +278,15 @@ function AppSidebarView({
           {section === 'team' && <nav className="sidebar-context" aria-label="团队菜单">
             {teamMenu.map(({ id, label, icon: Icon }) =>
               <NavigationRow key={id} icon={<Icon />} label={label}
-                active={teamRoute.view === id && !(teamRoute.view === 'workspace' && teamRoute.cwd)} onClick={() => onTeamNavigate({ view: id })} />)}
-            <TeamSidebarProjects workspaces={workspaces} expanded={expanded} route={teamRoute} navigate={onTeamNavigate}
-              toggle={(key, open) => sidebarActions.onToggleWorkspace(key, open, false)} />
+                active={teamRoute.view === id} onClick={() => onTeamNavigate({ view: id })} />)}
+            <TeamSidebarProjects
+              workspaces={workspaces}
+              expanded={expanded}
+              route={teamRoute}
+              navigate={onTeamNavigate}
+              onAddProject={onChooseFile}
+              toggle={(key, open) => sidebarActions.onToggleWorkspace(key, open, false)}
+            />
           </nav>}
           {section === 'mobile' && <nav className="sidebar-context" aria-label="手机端菜单">
             {mobileMenu.map(({ id, label, icon: Icon }) =>

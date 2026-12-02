@@ -99,7 +99,13 @@ export function derivePairingKeys(secretBytes: Uint8Array): {
   pskKey: Uint8Array;
   proofHashHex: string;
 };
-export function buildPairingQrUrl(appOrigin: string, relayOrigin: string, secretBytes: Uint8Array): string;
+export const NATIVE_PAIRING_APP_ORIGIN: 'pistudio://pair';
+export function isLocalOrPrivateHost(hostname: string): boolean;
+export function buildPairingQrUrl(
+  appOrigin: string | null | undefined,
+  relayOrigin: string,
+  secretBytes: Uint8Array,
+): string;
 export function parsePairingQrUrl(rawUrl: string): { relayOrigin: string; secretBytes: Uint8Array };
 export function buildControlSigningInput(input: {
   method: string;

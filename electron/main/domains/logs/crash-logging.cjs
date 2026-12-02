@@ -14,11 +14,27 @@ function safeFlushSync(logger) {
   }
 }
 
+function isBenignPipeError(error) {
+  const code = error && typeof error === 'object' ? error.code : '';
+  return code === 'EPIPE' || code === 'ERR_STREAM_DESTROYED';
+}
+
 function installCrashLogging({ processObj = process, app, getLogger } = {}) {
   let handlingUncaught = false;
   let handlingRejection = false;
 
+  // Detached dev terminals or closed stdio pipes emit async EPIPE on stdout/stderr.
+  // Swallowing EPIPE on stdio streams prevents console mirroring from crashing Electron.
+  const onStdioError = (error) => {
+    if (!isBenignPipeError(error)) {
+      throw error;
+    }
+  };
+  processObj?.stdout?.on?.('error', onStdioError);
+  processObj?.stderr?.on?.('error', onStdioError);
+
   const onUncaughtException = (error, origin) => {
+    if (isBenignPipeError(error)) return;
     if (handlingUncaught) return;
     handlingUncaught = true;
     try {
@@ -99,6 +115,8 @@ function installCrashLogging({ processObj = process, app, getLogger } = {}) {
   app?.on?.('child-process-gone', onChildProcessGone);
 
   return function uninstallCrashLogging() {
+    processObj?.stdout?.off?.('error', onStdioError);
+    processObj?.stderr?.off?.('error', onStdioError);
     processObj?.off?.('uncaughtExceptionMonitor', onUncaughtException);
     processObj?.off?.('unhandledRejection', onUnhandledRejection);
     app?.off?.('render-process-gone', onRenderProcessGone);

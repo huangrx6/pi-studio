@@ -112,6 +112,24 @@ export function SidebarActions({ kind, id, name, pinned, archived, sessionCount,
     setPosition({ left: Math.max(8, Math.min(rect.left, window.innerWidth - 208)), top: rect.bottom + 5 });
   }
 
+  // Support right-click context menu dispatched on the parent row shell.
+  useEffect(() => {
+    const shell = trigger.current?.closest('.sidebar-row-shell');
+    if (!shell) return undefined;
+    const onOpenContext = (event: Event) => {
+      const detail = (event as CustomEvent<{ x: number; y: number }>).detail;
+      if (!detail || busy || disabled) return;
+      rememberFocus(trigger.current);
+      initialMenuFocus.current = 'first';
+      setPosition({
+        left: Math.max(8, Math.min(detail.x, window.innerWidth - 208)),
+        top: Math.max(8, detail.y),
+      });
+    };
+    shell.addEventListener('pi:open-sidebar-context-menu', onOpenContext);
+    return () => shell.removeEventListener('pi:open-sidebar-context-menu', onOpenContext);
+  }, [busy, disabled]);
+
   // Measure the actual menu rather than estimating item count; constrained
   // windows and larger text still keep the focused first/last item in view.
   useLayoutEffect(() => {

@@ -14,12 +14,15 @@ const path = require('node:path');
 
 const EXTENSION_VIEW_SCHEME = 'pi-ext';
 const EXTENSION_VIEW_HOST = 'view';
+const EXTENSION_SANDBOX_HOST = 'sandbox';
+const EXTENSION_SANDBOX_PREVIEW_URL = `${EXTENSION_VIEW_SCHEME}://${EXTENSION_SANDBOX_HOST}/preview.html`;
 const MAX_VIEW_PAYLOAD_BYTES = 16 * 1024 * 1024;
 const EXTENSION_ID_RE = /^(builtin|user|project):([a-z0-9][a-z0-9._-]{1,63})$/;
 const VIEW_METHOD_RE = /^[A-Za-z][A-Za-z0-9._-]{0,63}$/;
 const VIEW_SCOPES = Object.freeze(['session', 'global']);
 
 const VIEW_MIME_TYPES = Object.freeze({
+  bcmap: 'application/octet-stream',
   css: 'text/css; charset=utf-8',
   gif: 'image/gif',
   htm: 'text/html; charset=utf-8',
@@ -30,6 +33,8 @@ const VIEW_MIME_TYPES = Object.freeze({
   js: 'text/javascript; charset=utf-8',
   json: 'application/json; charset=utf-8',
   mjs: 'text/javascript; charset=utf-8',
+  otf: 'font/otf',
+  pfb: 'application/octet-stream',
   png: 'image/png',
   svg: 'image/svg+xml',
   ttf: 'font/ttf',
@@ -136,20 +141,69 @@ function resolveExtensionViewAsset(uiRoot, relativePath) {
   return { filePath: fileReal, mimeType, size: stat.size };
 }
 
+function isExtensionSandboxPreviewUrl(rawUrl) {
+  try {
+    const parsed = new URL(String(rawUrl || ''));
+    return parsed.protocol === `${EXTENSION_VIEW_SCHEME}:`
+      && parsed.hostname === EXTENSION_SANDBOX_HOST
+      && parsed.pathname === '/preview.html'
+      && !parsed.search
+      && !parsed.hash;
+  } catch {
+    return false;
+  }
+}
+
 function extensionViewContentSecurityPolicy() {
   return [
     "default-src 'none'",
     "script-src 'self'",
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data: blob:",
-    "font-src 'self' data:",
+    "font-src 'self' data: blob:",
     "connect-src 'self' data: blob:",
     "worker-src 'self' blob:",
-    "frame-src 'none'",
+    `frame-src ${EXTENSION_VIEW_SCHEME}://${EXTENSION_SANDBOX_HOST}`,
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'none'",
   ].join('; ');
+}
+
+function extensionSandboxPreviewContentSecurityPolicy() {
+  return [
+    "default-src 'none'",
+    "script-src 'unsafe-inline' blob: data:",
+    "style-src 'unsafe-inline'",
+    "img-src data: blob:",
+    "font-src data: blob:",
+    "connect-src blob: data:",
+    "base-uri 'none'",
+    "form-action 'none'",
+    "frame-src 'none'",
+    "object-src 'none'",
+  ].join('; ');
+}
+
+function extensionSandboxPreviewHtml() {
+  return [
+    '<!doctype html>',
+    '<html><head><meta charset="utf-8"></head><body><script>',
+    '(function(){',
+    '  var rendered = false;',
+    '  window.addEventListener("message", function(event) {',
+    '    if (rendered || event.source !== window.parent) return;',
+    '    var payload = event.data;',
+    '    if (!payload || payload.type !== "pi-sandbox:render" || typeof payload.html !== "string") return;',
+    '    rendered = true;',
+    '    document.open();',
+    '    document.write(payload.html);',
+    '    document.close();',
+    '  });',
+    '  window.parent.postMessage({ type: "pi-sandbox:ready" }, "*");',
+    '})();',
+    '</script></body></html>',
+  ].join('');
 }
 
 function normalizeViewMethod(method) {
@@ -180,6 +234,11 @@ function allowExtensionSubframeNavigation({ currentUrl = '', targetUrl = '' } = 
   const currentIsExt = /^pi-ext:/i.test(current);
   const targetIsExt = /^pi-ext:/i.test(target);
 
+  if (isExtensionSandboxPreviewUrl(current)) {
+    // Once a subframe is a sandboxed document preview, it may never navigate elsewhere.
+    return isExtensionSandboxPreviewUrl(target);
+  }
+
   if (currentIsExt) {
     // Once a subframe belongs to an extension, it may NEVER navigate to a
     // different extensionId or escape to another scheme.
@@ -194,6 +253,7 @@ function allowExtensionSubframeNavigation({ currentUrl = '', targetUrl = '' } = 
   }
 
   if (targetIsExt) {
+    if (isExtensionSandboxPreviewUrl(target)) return true;
     try {
       parseExtensionViewUrl(target);
       return true;
@@ -206,13 +266,18 @@ function allowExtensionSubframeNavigation({ currentUrl = '', targetUrl = '' } = 
 }
 
 module.exports = {
+  EXTENSION_SANDBOX_HOST,
+  EXTENSION_SANDBOX_PREVIEW_URL,
   EXTENSION_VIEW_HOST,
   EXTENSION_VIEW_SCHEME,
   MAX_VIEW_PAYLOAD_BYTES,
   VIEW_SCOPES,
   allowExtensionSubframeNavigation,
+  extensionSandboxPreviewContentSecurityPolicy,
+  extensionSandboxPreviewHtml,
   extensionViewContentSecurityPolicy,
   extensionViewUrl,
+  isExtensionSandboxPreviewUrl,
   mimeTypeForViewAsset,
   normalizeViewEntry,
   normalizeViewMethod,

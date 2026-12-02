@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { formatShortcut } from '../../shared/lib/shortcuts';
 import {
   Archive,
   ArrowUpFromLine,
@@ -107,7 +108,7 @@ function CommitForm({ sessionId, state, disabled, busy, staged, conflicts, execu
       value={message}
       maxLength={32000}
       rows={2}
-      placeholder="简述本次修改…（⌘Enter 提交）"
+      placeholder={`简述本次修改…（${formatShortcut('Mod+Enter')} 提交）`}
       readOnly={busy}
       onChange={e => update(e.target.value)}
       onKeyDown={(e) => {

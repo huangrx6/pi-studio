@@ -1,7 +1,7 @@
 import {
-  Activity, ArchiveRestore, ArrowLeftRight, BarChart3, Bot, Code2, Cpu, HardDrive, Info, Keyboard, KeyRound,
+  Activity, ArchiveRestore, ArrowLeftRight, BarChart3, Bot, Code2, Cpu, HardDrive, Inbox, Info, Keyboard, KeyRound,
   Globe, Package, Palette, Monitor, Server, Settings, ShieldCheck, Wrench, AppWindow, Plug, FileCode2, Layers3,
-  CalendarDays, Columns3, FolderOpen, LayoutGrid, MessageCircleDashed, MessagesSquare,
+  CalendarDays, Columns3, FolderOpen, LayoutGrid, LayoutTemplate, MessageCircleDashed, MessagesSquare,
   MonitorSmartphone, QrCode, Smartphone, SquareTerminal, UsersRound, Network,
 } from 'lucide-react';
 import { BranchIcon } from '../../features/git/git-icons';
@@ -9,10 +9,10 @@ import { BranchIcon } from '../../features/git/git-icons';
 export const sidebarSections = {
   conversations: { label: '对话', icon: MessagesSquare },
   temporary: { label: '临时对话', icon: MessageCircleDashed },
+  team: { label: '团队', icon: UsersRound },
   plugins: { label: '插件', icon: LayoutGrid },
   plans: { label: '计划', icon: CalendarDays },
   hosts: { label: '主机', icon: Server },
-  team: { label: '团队', icon: UsersRound },
   mobile: { label: '手机端', icon: Smartphone },
 };
 
@@ -31,9 +31,10 @@ export const pluginMenu = [
 ] as const;
 
 export const teamMenu = [
-  { id: 'workspace', label: '工作区', icon: FolderOpen },
-  { id: 'members', label: 'AI 成员', icon: Bot },
+  { id: 'inbox', label: '指挥台', icon: Inbox },
   { id: 'board', label: '协作看板', icon: Columns3 },
+  { id: 'members', label: 'AI 成员', icon: Bot },
+  { id: 'templates', label: '模板库', icon: LayoutTemplate },
 ] as const;
 
 export const mobileMenu = [

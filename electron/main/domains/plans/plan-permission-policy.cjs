@@ -124,6 +124,12 @@ const BUILTIN_TOOL_ANNOTATIONS = Object.freeze({
   subagent: Object.freeze({ category: 'orchestration', untrustedInput: false, egressChannel: false, requiresAudit: false }),
   subagent_stop: Object.freeze({ category: 'orchestration', untrustedInput: false, egressChannel: false, requiresAudit: false }),
   bg_wait: Object.freeze({ category: 'orchestration', untrustedInput: false, egressChannel: false, requiresAudit: false }),
+  team_read_context: Object.freeze({ category: 'orchestration', untrustedInput: false, egressChannel: false, requiresAudit: false }),
+  team_post_update: Object.freeze({ category: 'orchestration', untrustedInput: false, egressChannel: false, requiresAudit: false }),
+  team_message_peer: Object.freeze({ category: 'orchestration', untrustedInput: false, egressChannel: false, requiresAudit: false }),
+  team_propose_dag: Object.freeze({ category: 'orchestration', untrustedInput: false, egressChannel: false, requiresAudit: false }),
+  team_submit_review_notes: Object.freeze({ category: 'orchestration', untrustedInput: false, egressChannel: false, requiresAudit: false }),
+  team_ask_human: Object.freeze({ category: 'interactive', untrustedInput: false, egressChannel: false, requiresAudit: false }),
 
   // Shell (sub-classified per command by classifyBashCapability)
   bash: Object.freeze({ category: 'shell', untrustedInput: false, egressChannel: true, requiresAudit: true }),

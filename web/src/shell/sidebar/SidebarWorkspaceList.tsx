@@ -1,5 +1,5 @@
 import { lazy, Suspense, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent } from 'react';
-import { ChevronDown, UsersRound } from 'lucide-react';
+import { ChevronDown } from 'lucide-react';
 import { BranchIcon } from '../../features/git/git-icons';
 import { LoadingIndicator } from '../../shared/ui/LoadingState';
 import { HintButton } from '../../shared/ui/HintButton';
@@ -29,7 +29,6 @@ export type SidebarWorkspaceActions = {
   onClearDragPreview: () => void;
 };
 export type SidebarWorkspaceListProps = {
-  onOpenRoom: (cwd: string, roomId: string) => void;
   projects: SidebarProject<PiWorkspace>[]; loading: boolean; hasWorkspaces: boolean;
   activeWorkspace: string; activeSessionId?: string; expanded: Set<string>;
   filtering: boolean; searchCollapsed: Set<string>; filterKey: string; visible: boolean;
@@ -37,13 +36,13 @@ export type SidebarWorkspaceListProps = {
   actionsDisabled?: boolean;
 };
 type DragItem = { kind: 'workspace' | 'session'; cwd: string; sessionId?: string };
-type LogicalRow = { key: string; cwd: string; kind: 'workspace' | 'session' | 'room'; sessionId?: string; index?: number };
+type LogicalRow = { key: string; cwd: string; kind: 'workspace' | 'session'; sessionId?: string; index?: number };
 const INITIAL_SESSION_ROW_HEIGHT = 28;
 const workspaceKey = (cwd: string) => `w:${cwd}`;
 const sessionKey = (id: string) => `s:${id}`;
 
 /** Owns sidebar scrolling/keyboard/drag state; application data and writes stay in App. */
-export const SidebarWorkspaceList = memo(function SidebarWorkspaceList({ projects, onOpenRoom, loading, hasWorkspaces, activeWorkspace, activeSessionId, expanded, filtering, searchCollapsed, filterKey, visible, actions, actionsDisabled = false }: SidebarWorkspaceListProps) {
+export const SidebarWorkspaceList = memo(function SidebarWorkspaceList({ projects, loading, hasWorkspaces, activeWorkspace, activeSessionId, expanded, filtering, searchCollapsed, filterKey, visible, actions, actionsDisabled = false }: SidebarWorkspaceListProps) {
   const root = useRef<HTMLDivElement>(null);
   const [managed, setManaged] = useState<{ projectKey: string; cwd: string; name: string } | null>(null);
   const [viewport, setViewport] = useState({ top: 0, height: 600, rowHeight: INITIAL_SESSION_ROW_HEIGHT, groups: {} as Record<string, number> });
@@ -72,7 +71,6 @@ export const SidebarWorkspaceList = memo(function SidebarWorkspaceList({ project
       for (const item of project.workspaces) {
         rows.push({ key: workspaceKey(item.cwd), cwd: item.cwd, kind: 'workspace' });
         if (!shown(item.cwd)) continue;
-        item.rooms?.forEach(room => rows.push({ key: 'room:' + room.id, cwd: item.cwd, kind: 'room' }));
         item.sessions.forEach((session, index) => {
           rows.push({ key: sessionKey(session.id), cwd: item.cwd, kind: 'session', sessionId: session.id, index });
         });
@@ -349,11 +347,11 @@ export const SidebarWorkspaceList = memo(function SidebarWorkspaceList({ project
       {project.nested && projectHeading(project)}
       {(!project.nested || isOpen(project.key)) && project.workspaces.map(item => {
         const name = item.name;
-        const hasSessions = item.sessions.length > 0 || Boolean(item.rooms?.length);
+        const hasSessions = item.sessions.length > 0;
         const open = hasSessions && isOpen(item.cwd);
         const active = activeWorkspace === item.cwd && (open || !hasSessions);
         const hasRunning = !open && item.sessions.some((session) => session.running);
-        const sessionTotal = (item.sessionCount ?? item.sessions.length) + (item.rooms?.length ?? 0);
+        const sessionTotal = item.sessionCount ?? item.sessions.length;
         const key = workspaceKey(item.cwd);
         const focused = logicalRows.find((row) => row.key === focusedKey && row.cwd === item.cwd);
         const retained = focused?.index !== undefined ? focusNeighborIndices(focused.index, item.sessions.length) : [];
@@ -384,20 +382,28 @@ export const SidebarWorkspaceList = memo(function SidebarWorkspaceList({ project
             <SidebarActions disabled={actionsDisabled} kind="workspace" id={item.cwd} name={name} sessionCount={item.sessionCount} archivedCount={item.archivedCount}
               onNew={item.missing ? undefined : () => actions.onStartSession(item.cwd)} onAction={(action, name) => actions.onAction('workspace', item.cwd, action, name)} onInteractionChange={(active) => retainInteraction(key, active)} onRestoreFocusFallback={() => restoreRemovedRow({ key, kind: 'workspace', cwd: item.cwd })} />
           </div>
-          {open && Boolean(item.rooms?.length) && <div className="sessions" aria-label="团队群聊">
-            {item.rooms!.map(room => <div key={room.id} className="session-row-shell sidebar-row-shell" data-sidebar-key={'room:' + room.id}>
-              <button type="button" className="session-row" title={'团队群聊 · ' + room.name} onClick={() => onOpenRoom(item.cwd, room.id)}>
-                <UsersRound size={14} /><span className="session-title">{room.name}</span>
-              </button>
-            </div>)}
-          </div>}
           {open && item.sessions.length > 0 && <div className={`sessions ${virtual ? 'is-virtualized' : ''}`} style={virtual ? { height: item.sessions.length * viewport.rowHeight } : undefined} data-session-group={item.cwd} role="list" aria-label={`${item.name}的会话`}>
             {sessionWindowSegments(indices, item.sessions.length).map((segment) => {
               if (segment.kind === 'gap') return <div key={`gap:${segment.from}`} className="sidebar-session-gap" style={{ height: segment.count * viewport.rowHeight }} aria-hidden="true" />;
               const index = segment.index; const session = item.sessions[index]; const sessionRowKey = sessionKey(session.id);
               const logicalRow: LogicalRow = { key: sessionRowKey, kind: 'session', cwd: item.cwd, sessionId: session.id, index };
               const inViewport = (viewport.groups[item.cwd] ?? 0) + (index + 1) * viewport.rowHeight > viewport.top && (viewport.groups[item.cwd] ?? 0) + index * viewport.rowHeight < viewport.top + viewport.height;
-              return <div className={`sidebar-row-shell session-row-shell ${session.pinned ? 'is-pinned' : ''}`} key={session.id} data-sidebar-key={sessionRowKey} data-session-id={session.id} data-session-index={index} role="listitem" aria-posinset={index + 1} aria-setsize={item.sessions.length}>
+              return <div
+                className={`sidebar-row-shell session-row-shell ${session.pinned ? 'is-pinned' : ''}`}
+                key={session.id}
+                data-sidebar-key={sessionRowKey}
+                data-session-id={session.id}
+                data-session-index={index}
+                role="listitem"
+                aria-posinset={index + 1}
+                aria-setsize={item.sessions.length}
+                onContextMenu={(event) => {
+                  event.preventDefault();
+                  event.currentTarget.dispatchEvent(new CustomEvent('pi:open-sidebar-context-menu', {
+                    detail: { x: event.clientX, y: event.clientY },
+                  }));
+                }}
+              >
                 <button className={`session-row ${activeSessionId === session.id ? 'is-active' : ''} ${session.running ? 'is-running' : ''} ${dropHint === sessionRowKey ? 'drop-before' : ''} ${dragging?.sessionId === session.id ? 'is-dragging' : ''} ${justDropped === sessionRowKey ? 'just-dropped' : ''}`} title={`${session.title}${session.pinned ? ' · 已置顶' : ''}`} aria-current={activeSessionId === session.id ? 'page' : undefined} draggable
                   onDragStart={(event) => startDrag(event, { kind: 'session', cwd: item.cwd, sessionId: session.id }, session.title)}
                   onDragOver={(event) => { const drag = dragRef.current; if (drag?.kind !== 'session' || drag.cwd !== item.cwd || drag.sessionId === session.id) return; event.preventDefault(); event.dataTransfer.dropEffect = 'move'; setDropHint(sessionRowKey); }}

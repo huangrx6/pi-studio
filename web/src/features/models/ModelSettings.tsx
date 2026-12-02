@@ -931,10 +931,7 @@ export function ModelSettings({
     <SettingsPageHeader
       title="模型配置"
       iconPosition="end"
-      icon={<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" strokeLinejoin="round" strokeLinecap="round" aria-hidden="true">
-        <path d="m2.5 10 13.5-7 13.5 7L16 17zM2.5 16l13.5 7 13.5-7M2.5 22l13.5 7 13.5-7" />
-        <path d="m12.5 10 3.5-1.8 3.5 1.8-3.5 1.8z" />
-      </svg>}
+      iconName="models"
     />
 
     <div className="settings-preference-groups">

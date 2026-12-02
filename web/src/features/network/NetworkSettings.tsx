@@ -123,12 +123,8 @@ export function NetworkSettings() {
   const groupsReveal = useDeferredEnter(Boolean(draft));
 
   return <div className="settings-preference-page network-settings">
-    <SettingsPageHeader title="网络代理" iconPosition="end"
-      meta="配置模型请求与资源下载的连接方式。"
-      icon={<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" strokeLinecap="round">
-        <circle cx="16" cy="16" r="12" /><ellipse cx="16" cy="16" rx="5.5" ry="12" />
-        <path d="M4 16h24" /><circle cx="21.5" cy="16" r="2.25" fill="currentColor" stroke="none" />
-      </svg>} />
+    <SettingsPageHeader title="网络代理" iconPosition="end" iconName="network"
+      meta="配置模型请求与资源下载的连接方式。" />
     {!draft && busy && <div className="settings-loading-card"><LoadingState variant="section">正在读取代理设置…</LoadingState></div>}
     {!draft && !busy && <div className="settings-load-error">
       {loadError && <p role="alert">{loadError}</p>}

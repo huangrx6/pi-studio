@@ -329,6 +329,22 @@ test('QR URL uses fragment only and round-trips secret and relay origin', () => 
   const parsed = parsePairingQrUrl(qr);
   assert.equal(parsed.relayOrigin, 'https://relay.pi-studio.cn');
   assert.equal(equalBytes(parsed.secretBytes, secret), true);
+
+  // Native App deep link supports public IP http:// relay without requiring a public HTTPS PWA domain
+  const nativeFromEmpty = buildPairingQrUrl('', 'http://47.100.1.2:8787', secret);
+  assert.ok(nativeFromEmpty.startsWith('pistudio://pair#r='));
+  const parsedNative = parsePairingQrUrl(nativeFromEmpty);
+  assert.equal(parsedNative.relayOrigin, 'http://47.100.1.2:8787');
+  assert.equal(equalBytes(parsedNative.secretBytes, secret), true);
+
+  const nativeExplicit = buildPairingQrUrl('pistudio://pair', 'http://47.100.1.2:8787/v1/ws', secret);
+  assert.equal(nativeExplicit, nativeFromEmpty);
+
+  // Public HTTP web app origins remain rejected to prevent plaintext PWA tampering
+  assert.throws(
+    () => buildPairingQrUrl('http://app.example.com', 'http://47.100.1.2:8787', secret),
+    /App origin must use https/,
+  );
 });
 
 test('Padding aligns to 256-byte buckets and rejects non-zero trailing bytes', () => {

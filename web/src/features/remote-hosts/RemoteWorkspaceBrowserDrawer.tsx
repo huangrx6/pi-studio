@@ -19,6 +19,7 @@ import { LoadingState } from '../../shared/ui/LoadingState';
 import { RemoteCodeEmptyVisual } from '../../shared/settings/SettingsEmptyVisuals';
 import { useSettingsToast } from '../../shared/settings/SettingsToast';
 import { errorText } from '../../shared/lib/error-text';
+import { formatShortcut } from '../../shared/lib/shortcuts';
 import type {
   RemoteHost,
   RemoteHostFingerprintChallenge,
@@ -459,7 +460,7 @@ export function RemoteWorkspaceBrowserDrawer({
                         >
                           <Save aria-hidden="true" />
                           <span>{savingFile ? '保存中…' : '保存'}</span>
-                          <kbd>⌘S</kbd>
+                          <kbd>{formatShortcut('Mod+S')}</kbd>
                         </button>
                       )}
                     </div>
@@ -504,7 +505,7 @@ export function RemoteWorkspaceBrowserDrawer({
                 <div className="remote-ide-empty-stage">
                   <RemoteCodeEmptyVisual />
                   <strong>选择左侧文件查看或编辑</strong>
-                  <p>按 ⌘S 保存，支持 1 MB 以内文本文件。</p>
+                  <p>按 {formatShortcut('Mod+S')} 保存，支持 1 MB 以内文本文件。</p>
                   <button
                     type="button"
                     className="settings-outline"

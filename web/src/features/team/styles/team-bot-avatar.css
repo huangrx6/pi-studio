@@ -1,0 +1,29 @@
+.team-bot-avatar {
+  display: block;
+  width: var(--team-bot-avatar-size, 30px);
+  height: var(--team-bot-avatar-size, 30px);
+  flex: none;
+  border-radius: var(--radius-control);
+  object-fit: cover;
+}
+
+.team-avatar-choice .team-bot-avatar {
+  --team-bot-avatar-size: 36px;
+}
+
+.team-squad-chip .team-bot-avatar,
+.team-card-assignee .team-bot-avatar,
+.team-assignee-chip .team-bot-avatar,
+.team-wb-bot .team-bot-avatar,
+.team-room-member-pill .team-bot-avatar,
+.team-room-msg-meta .team-bot-avatar,
+.team-dep-item .team-bot-avatar,
+.team-member-options .team-bot-avatar {
+  --team-bot-avatar-size: 20px;
+  border-radius: var(--radius-inner);
+}
+
+.team-run-who .team-bot-avatar {
+  --team-bot-avatar-size: 22px;
+  border-radius: var(--radius-inner);
+}

@@ -27,6 +27,7 @@ import { LogViewerModal } from './features/logs/LogViewerModal';
 import { AppSidebar, type HostsView, type MobileView, type PlansView, type SidebarSection } from './shell/sidebar/AppSidebar';
 import { apiTypeOptions, settingsPages, type PluginWorkspaceSection, type SettingsTab } from './shell/layout/app-shell-config';
 import { AppDialogs } from './shell/layout/AppDialogs';
+import { QuitConfirmDialog } from './shell/layout/QuitConfirmDialog';
 import { SettingsEditorDialog } from './shell/settings/SettingsEditorDialog';
 import type { ModalDismiss } from './shared/ui/useModalDialog';
 import { BackgroundLayer, BackgroundMediaNode } from './shell/layout/BackgroundLayer';
@@ -1114,11 +1115,14 @@ export function App() {
   );
   useEffect(() => (
     window.piApi.onWorkbenchRefresh?.(event => {
-      if (event.scope === 'all' || event.scope === 'sessions') void loadState().catch(() => { /* 刷新失败不打断界面 */ });
+      if (event.scope === 'all' || event.scope === 'sessions') void loadState({ silent: true }).catch(() => { /* 刷新失败不打断界面 */ });
     })
   ), [loadState]);
 
   const toolKey = workbench.owner || 'studio';
+  useEffect(() => {
+    void window.piApi.setToolWindowShortcuts?.(preferences.shortcuts)?.catch(() => {});
+  }, [preferences.shortcuts]);
   useEffect(() => {
     if (settingsOpen) void window.piApi.hideToolWindow().catch(cause => setError(errorText(cause)));
   }, [settingsOpen, setError]);
@@ -1438,6 +1442,9 @@ export function App() {
           setMobileView('devices');
           onSidebarSectionChange('mobile');
         }}
+        onOpenTeamInbox={() => {
+          navigateTeam({ view: 'inbox' });
+        }}
         onOpenRequestEvents={(cid) => openSessionRequestEvents(cid)}
         gitControls={panelWorkspace && repositories.selected && (
           <GitStatusPicker
@@ -1542,6 +1549,8 @@ export function App() {
         shortcuts={{ open: shortcutsOpen, close: () => setShortcutsOpen(false) }}
         controller={settingsWorkspace.controller}
       />
+
+      <QuitConfirmDialog />
 
       {projectLauncherOpen && (
         <Suspense fallback={null}>

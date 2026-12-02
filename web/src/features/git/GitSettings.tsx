@@ -246,9 +246,9 @@ export function GitSettings({ cwd, workspaces, preferences, onChange, onOpenWork
   return <div className="settings-preference-page git-settings">
     <SettingsPageHeader
       iconPosition="end"
+      iconName="git"
       title="Git"
       meta="管理仓库状态、工作树与代码差异。"
-      icon={<BranchIcon aria-hidden="true" />}
     />
     <div className="settings-preference-groups">
       <GitRepositoryContext.Provider value={repositories}>

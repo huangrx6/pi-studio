@@ -4,9 +4,9 @@
 
 # Pi Studio
 
-**基于 Pi Durable 的下一代本地优先 AI Agent 桌面工作台（Windows & macOS）**
+**基于 Pi Durable 的下一代本地优先 AI Agent 与多智能体研发桌面工作台（Windows & macOS）**
 
-把多工作树代码协作、沙箱插件生态、全局任务看板、PARA 本地知识库、定时执行日程、远程 SSH 主机与端到端加密移动控制融进同一个桌面窗口。
+把多工作树代码协作、**异构多智能体团队工作台**（AI 成员 / 模板库 / 项目群聊 / 协作看板 / 审阅台与三栏合并）、沙箱插件生态、全局任务看板、PARA 本地知识库、定时执行日程、远程 SSH 主机与端到端加密移动控制融进同一个桌面窗口。
 
 [下载 Windows / macOS 版](https://github.com/huangrx6/pi-studio/releases/latest) · [产品官网](https://huangrx6.github.io/pi-studio/) · [在线手册](https://huangrx6.github.io/pi-studio/guide.html) · [版本记录](./docs/releases/README.md) · [反馈问题](https://github.com/huangrx6/pi-studio/issues)
 
@@ -35,7 +35,24 @@
 
 ---
 
-### 2. 官方插件生态：任务看板、知识库与 Excalidraw 白板
+### 2. 多智能体团队协作与研发工作台（Team Workbench）
+
+在一座统一桌面工作台里编排 **Pi Studio 内置引擎** 与 **Claude Code、Codex CLI、OpenCode、Gemini CLI、Antigravity CLI、Qwen Code、Kimi CLI、CodeBuddy、Cursor Agent、Kiro CLI、Copilot CLI、Factory Droid、Pi CLI** 等 15+ 官方 Coding Agent CLI：
+
+- **AI 成员与独立模板库**：可收藏式 3D 角色卡片与独立悬浮详情抽屉，为每位成员独立配置官方引擎、模型、思考强度、隔离方式、本机/远程 SSH 执行主机以及按需注入隔离 Worktree 的 Skills 与 MCP；支持一键从模板创建成员或将常用配置保存进 SQLite 模板库。
+- **项目群聊频道**：与主对话一致的沉浸体验，支持 `@` 成员选择面板、`/` 快捷命令（`/plan` 只读拆解 DAG 依赖图、`/task` 建卡派发）、实时流式输出与折叠「思考过程 / 工具调用轨迹」、按频道自动复用外部 CLI Session，以及带轮次上限的受控成员互聊与任务实时进度条。
+- **协作看板、DAG 拓扑与 Fan-Out 方案竞速**：按隔离 Git Worktree 并行派发多个异构成员，支持看板 / DAG 依赖图 / Best-of-N 多引擎竞速对比、独立并发配额与预算熔断。
+- **沉浸式审阅台、主 Agent 自动审查与三栏冲突合并**：行级代码批注、Worktree 隔离终端、一键/自动主 Agent 代码审查返工闭环、精准按文件 Squash 合并，遇冲突自动弹出 **JetBrains IDEA 风格三栏可视化合并器**（左：当前分支、中：实时合并结果与手工编辑、右：任务分支，逐块 `»` / `«` / 双向保留）。
+
+| AI 成员与 15+ 官方 CLI 引擎 | 协作看板、DAG 拓扑与方案竞速 |
+| :---: | :---: |
+| ![AI 成员管理与官方 CLI 生态](./website/assets/screens/team-members-dark.png) | ![多智能体协作看板](./website/assets/screens/team-board-dark.png) |
+
+![沉浸式审阅台：行级代码批注、AI 自动审查与分体交付](./website/assets/screens/team-review-dark.png)
+
+---
+
+### 3. 官方插件生态：任务看板、知识库与 Excalidraw 白板
 
 Pi Studio 通过声明式协议与受控沙箱视图（`pi-ext://` + `iframe sandbox` + JSON `postMessage` 桥）加载独立交互应用，并直接向 AI 暴露读写工具与技能。
 
@@ -51,11 +68,11 @@ Pi Studio 通过声明式协议与受控沙箱视图（`pi-ext://` + `iframe san
 
 ---
 
-### 3. 定时计划、远程主机与端到端加密远控
+### 4. 定时计划、远程主机与端到端加密远控
 
 - **执行日程与定时计划**：内置周视图 / 日视图可视化排程，为每个定时任务独立绑定工作区、固定模型与无人值守权限白名单，支持唤醒补跑与运行报告归档。
 - **远程主机管理**：统一纳管多台 SSH 服务器，支持环境与 CLI 自动探针、跳板机、远程文件、端口映射与快捷终端。
-- **移动端 PWA 远程控制**：搭配 Go 单二进制盲转发中继 `pi-relay`（支持局域网、Tailscale 或公网反向代理 `wss://`）与扫码配对，全链路端到端加密远程下发与查看桌面任务。
+- **原生移动 App & PWA 远程控制**：提供 React Native + Expo 原生 iOS/Android 移动 App（`remote/app/`）与独立移动端 PWA（`remote/web/`），搭配 Go 单二进制盲转发中继 `pi-relay` 与扫码配对，全链路端到端加密远程审批与查看桌面任务。
 
 | 定时计划与执行日程 | 远程 SSH 主机与环境探针 |
 | :---: | :---: |
@@ -63,7 +80,7 @@ Pi Studio 通过声明式协议与受控沙箱视图（`pi-ext://` + `iframe san
 
 ---
 
-### 4. 多协议模型、Harness 装配与用量分析
+### 5. 多协议模型、Harness 装配与用量分析
 
 | 能力 | 说明 | 界面预览 |
 | --- | --- | --- |
@@ -133,7 +150,7 @@ pnpm run qa:website
 | `electron/main/` | Electron 主进程后端：`core/` 基础能力、`runtime/` Durable 运行时、`domains/` 垂直业务域与 IPC |
 | `electron/preload/` | 主窗口与菜单栏窗口的隔离桥接层 |
 | `web/` | 桌面前端：React 主工作台（`shell/`、`features/`、`shared/`、`styles/`）与独立菜单栏页（`menubar/`） |
-| `remote/` | 远程控制子系统：端到端加密协议（`protocol/`）、Go 盲转发中继（`relay/`）与移动端 PWA（`web/`） |
+| `remote/` | 远程控制子系统：端到端加密协议（`protocol/`）、Go 盲转发中继（`relay/`）、Expo 原生 iOS/Android 移动 App（`app/`）与移动端 PWA（`web/`） |
 | `assets/official-plugins/` | 随应用分发的官方插件包（任务看板、知识库、Excalidraw）与注册表 `registry.json` |
 | `website/` | 产品官网（3D 空间交互主页）与在线使用手册（GitHub Pages 直接发布） |
 | `docs/` | 按架构、开发指南、扩展、维护与发布分类的 Markdown 文档（入口见 [docs/README.md](./docs/README.md)） |

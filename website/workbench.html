@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>工作台与日常使用 — Pi Studio 文档</title>
+  <meta name="description" content="Pi Studio 工作区与 Git 工作树、会话与 /goal、悬浮聚合大纲、多格式文件预览、右侧 Git 面板、内嵌浏览器操控与内置终端完整指南。">
+  <link rel="icon" type="image/svg+xml" href="assets/pi-mark.svg">
+  <link rel="stylesheet" href="styles/docs.css">
+</head>
+<body>
+  <div class="reading-progress" id="readingProgress" aria-hidden="true"></div>
+
+  <header class="site-nav">
+    <div class="nav-inner">
+      <a class="brand" href="index.html" aria-label="返回 Pi Studio 产品首页">
+        <img class="brand-mark" src="assets/pi-mark.svg" width="24" height="24" alt="">
+        <span>Pi Studio</span>
+      </a>
+      <nav class="nav-links" aria-label="站点导航">
+        <a href="index.html">产品</a>
+        <a href="guide.html" aria-current="page">文档</a>
+        <a href="plugin-dev.html">插件与扩展开发</a>
+        <a href="architecture.html">架构与实现</a>
+        <a href="https://github.com/huangrx6/pi-studio/releases">Releases ↗</a>
+        <a href="https://github.com/huangrx6/pi-studio">GitHub ↗</a>
+      </nav>
+      <button class="theme-toggle" id="themeToggle" type="button" aria-label="切换亮暗主题">◐</button>
+      <button class="menu-toggle" id="menuToggle" type="button" aria-label="打开文档目录" aria-expanded="false">☰</button>
+    </div>
+  </header>
+
+  <button class="sidebar-scrim" id="sidebarScrim" type="button" aria-label="关闭文档目录"></button>
+
+  <div class="docs-shell">
+    <aside class="docs-sidebar" aria-label="文档目录">
+      <span class="sidebar-label">Directory <span id="docsChapterCount">7 pages</span></span>
+      <label class="docs-search">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+          <circle cx="11" cy="11" r="7"></circle>
+          <path d="m20 20-3.6-3.6"></path>
+        </svg>
+        <input id="docsSearch" type="search" placeholder="全站搜索章节、字段或关键词" autocomplete="off" aria-label="搜索文档章节">
+        <span class="search-hint">/</span>
+      </label>
+      <nav id="docsNav"></nav>
+      <p class="search-empty" id="searchEmpty">没有匹配的章节。试试“工作树”“浏览器”或“终端”。</p>
+    </aside>
+
+    <main class="docs-main">
+      <article class="doc-article">
+        <header class="article-hero">
+          <div class="page-breadcrumb"><a href="guide.html">Pi Studio Docs</a><span>/</span><span>02 · 工作台与日常使用</span></div>
+          <h1>工作台与日常使用</h1>
+          <p class="article-lead">
+            从新建多工作树并行开发、在超长会话中精准定位，到用内嵌浏览器实时监督 AI 操作页面——这里讲透日常高频使用的每一个工作台能力。
+          </p>
+          <div class="page-toc" aria-label="本页目录">
+            <a href="#workspaces">工作区与多工作树</a>
+            <a href="#conversations">会话、/goal 与临时对话</a>
+            <a href="#team-workbench">多智能体团队与研发工作台</a>
+            <a href="#files-changes">文件预览与右侧 Git</a>
+            <a href="#browser-desktop">内嵌浏览器、终端与桌面操控</a>
+          </div>
+        </header>
+
+        <section class="doc-section" id="workspaces">
+          <header class="section-heading">
+            <span class="section-kicker">01 / Workspaces &amp; Worktrees</span>
+            <h2 id="workspaces-title">工作区与多 Git 工作树</h2>
+            <p>一个仓库同时开发多个功能分支，会话、打开的文件标签与 Diff 互不打架。</p>
+          </header>
+          <div class="doc-copy">
+            <h3>添加与切换工作区</h3>
+            <ul>
+              <li><strong>双栏项目启动器</strong>：点击侧边栏「添加项目」即可在「本机电脑」与已配置的「SSH 远程主机」之间直接选择目录。</li>
+              <li><strong>长路径与多项目优化</strong>：当工作区数量增多或嵌套路径很长时，输入框左下角工作区选择器自动展开搜索框，并将父目录自动简化为 <code>~/…</code>，重名项目自动多展示一层父目录防止混淆。</li>
+              <li><strong>单工作区多 Git 仓库</strong>：若一个文件夹下包含多个子仓库，右侧 Git 面板支持直接切换当前操作的子仓库，分支、改动与提交历史同步联动。</li>
+            </ul>
+
+            <h3>Git 工作树并行开发 &amp; 分支标签记忆</h3>
+            <ul>
+              <li>在 <strong>设置 → Git</strong> 或工作区右键「管理工作树」中，可从已有分支或新分支创建独立 Git Worktree（支持指定其他磁盘并在创建前检查可用空间）。</li>
+              <li>左侧列表按仓库自动归组主分支与各工作树，每个工作树支持同时打开多个会话标签与文件标签；切换分支时自动恢复该分支上次打开的标签集合。</li>
+              <li>删除工作树前，Studio 会自动扫描未提交变更，确认后安全移入系统回收站而非直接永久抹除。</li>
+            </ul>
+          </div>
+        </section>
+
+        <section class="doc-section" id="conversations">
+          <header class="section-heading">
+            <span class="section-kicker">02 / Conversations &amp; /goal</span>
+            <h2 id="conversations-title">会话、/goal 长期目标与临时对话</h2>
+            <p>长对话不卡顿、工具步骤透明可查、失败回合一键重试，临时问答不脏项目历史。</p>
+          </header>
+          <div class="doc-copy">
+            <figure class="doc-shot">
+              <img src="assets/screens/conversation-dark.png" width="2880" height="1840" alt="Atlas Notes 深色会话界面：顶部执行过程摘要、Markdown 代码块与底部模型选择器。">
+              <figcaption>最终回答保持干净聚焦，点击顶部「执行过程」即可随时展开核对每一步读取与文件改动。</figcaption>
+            </figure>
+
+            <h3>让长对话也始终清晰可控的 5 个细节</h3>
+            <div class="table-wrap">
+              <table class="doc-table">
+                <thead><tr><th>功能</th><th>怎么用</th><th>解决什么痛点</th></tr></thead>
+                <tbody>
+                  <tr><td><strong>固定槽位悬浮聚合大纲</strong></td><td>位于对话左侧，悬停展开时间线目录，点击任意条目直达对应回合。</td><td>即使聊了 50+ 轮，悬浮导航条高度始终固定——远离当前视野的早期/晚期节点自动上下聚合为圆点，不再无限拉长遮挡画面。</td></tr>
+                  <tr><td><strong>执行过程折叠 &amp; 思维链路</strong></td><td>多步工具调用默认自动折叠为一行摘要；回答底部可打开「思维链路」时间线弹层。</td><td>正文专注最终结论，但任何时候都能逐条审计文件读取、命令输出与推理过程。</td></tr>
+                  <tr><td><strong><code>/goal</code> 长期目标</strong></td><td>在输入框以 <code>/goal &lt;目标&gt;</code> 发起，自动生成任务计划并可随时暂停、恢复或交由后台子智能体推进。</td><td>避免大型重构或跨多模块任务聊到一半丢失上下文或中途断线。</td></tr>
+                  <tr><td><strong>原样重发与消息队列</strong></td><td>正在生成时继续输入会自动进入消息队列；点击已发消息的「编辑」即使不改字也能直接「重新发送」。</td><td>网络波动或审批拒绝后，无需复制粘贴即可一键重试该回合。</td></tr>
+                  <tr><td><strong>独立临时对话</strong></td><td>切换到侧边栏「临时对话」，与主对话共用同一套欢迎氛围与输入框结构，但不绑定项目历史。</td><td>快速问概念、翻译、写一次性脚本，同时支持独立历史列表、重命名与归档。</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <section class="doc-section" id="team-workbench">
+          <header class="section-heading">
+            <span class="section-kicker">03 / Multi-Agent Team Workbench</span>
+            <h2 id="team-workbench-title">多智能体团队与异构 CLI 研发工作台</h2>
+            <p>把 Pi Studio 内置引擎与 Claude Code、Codex、OpenCode、Gemini、Kiro、Pi CLI 等 15+ 官方 Coding Agent 编排进同一条研发流水线。</p>
+          </header>
+          <div class="doc-copy">
+            <figure class="doc-shot">
+              <img src="assets/screens/team-members-dark.png" width="1440" height="900" alt="Pi Studio AI 成员管理界面：15+ 官方 Coding Agent CLI 探测条、独立并发配额与 3D 角色卡片。">
+              <figcaption>「团队 → AI 成员」自动探测本机官方 CLI，支持独立模型、思考强度、隔离模式、SSH 远程执行主机与模板库复用。</figcaption>
+            </figure>
+
+            <h3>四大核心协作能力</h3>
+            <ul>
+              <li><strong>AI 成员 &amp; 独立模板库</strong>：每位成员独立配置官方引擎、模型、角色指令与按需注入隔离 Worktree 的 Skills / MCP（通过 <code>.git/info/exclude</code> 隐形投影、零污染 Git 状态）；支持从内置或自定义模板一键建档，点击卡片通过独立悬浮抽屉查看详情。</li>
+              <li><strong>项目群聊频道</strong>：采用与主对话一致的沉浸画布与输入框，支持 <code>@</code> 选择成员面板、<code>/plan</code> 只读拆解 DAG 依赖图、<code>/task</code> 建卡派发、实时流式输出与折叠「思考过程 / 工具调用轨迹」、按频道复用外部 CLI Session、受控成员接力讨论以及侧栏右键重命名与删除。</li>
+              <li><strong>协作看板、DAG 拓扑与 Fan-Out 方案竞速</strong>：在隔离 Git Worktree 中并行派发多成员任务，支持看板 / DAG 依赖图 / Best-of-N 多引擎竞速横评，任意状态任务均可随时取消排队、停止或彻底删除并清理工作树。</li>
+              <li><strong>沉浸式审阅台、主 Agent 自动审查与三栏冲突合并</strong>：支持逐行代码批注与退回精修、自动/一键触发主 Agent 审查 Diff、按文件精准 Squash 合并；遇到 Git 冲突时自动弹出 <strong>JetBrains IDEA 风格三栏可视化合并器</strong>（左：当前分支、中：实时合并结果与手工编辑、右：任务分支，支持逐块 <code>»</code> / <code>«</code> / 双向保留）。</li>
+            </ul>
+
+            <figure class="doc-shot">
+              <img src="assets/screens/team-review-dark.png" width="1440" height="900" alt="Pi Studio 沉浸式审阅台：行级代码批注、AI 自动审查、隔离工作树终端与合并交付操作栏。">
+              <figcaption>沉浸式审阅台将 Diff 逐行批注、一键 AI 自动审查、执行实况、Worktree 终端与三栏冲突合并整合在同一视图。</figcaption>
+            </figure>
+          </div>
+        </section>
+
+        <section class="doc-section" id="files-changes">
+          <header class="section-heading">
+            <span class="section-kicker">04 / Files &amp; Git</span>
+            <h2 id="files-changes-title">多格式文件预览与右侧 Git 面板</h2>
+            <p>写完代码不用切出去开别的软件——文件检索、办公文档预览与 Git 提交在右侧一气呵成。</p>
+          </header>
+          <div class="doc-copy">
+            <ul>
+              <li><strong>多格式直览</strong>：内置 Monaco 源码编辑器（带语法高亮、预览/源码/分栏切换），并原生支持 <strong>Markdown（含 Mermaid/KaTeX）、PDF、Word (.docx)、Excel (.xlsx)、PPT (.pptx)、常见图片及压缩包目录</strong>直接预览。</li>
+              <li><strong>右侧 Git 全套工作流</strong>：点击顶部「Git」切入变更列表，支持逐文件审阅 Diff、单文件/全部暂存、撰写 Commit 提交、Fetch / Pull / Push 同步预览（支持修改 Remote 地址），以及可调高度/最大化的提交历史详情面板。</li>
+              <li><strong>文件引用与附件</strong>：输入框支持拖放图片与本地文件，或输入 <code>@</code> 模糊检索项目文件；会话附件按「项目 → 会话」分层归档，不会散落污染代码仓库。</li>
+            </ul>
+          </div>
+        </section>
+
+        <section class="doc-section" id="browser-desktop">
+          <header class="section-heading">
+            <span class="section-kicker">05 / Browser, Terminal &amp; Desktop Control</span>
+            <h2 id="browser-desktop-title">内嵌浏览器、内置终端与电脑操控</h2>
+            <p>当任务需要验证网页 UI、跑终端命令或操作本机桌面软件时，一切都在你的视线与权限控制内完成。</p>
+          </header>
+          <div class="doc-copy">
+            <h3>右侧多标签内嵌浏览器</h3>
+            <ul>
+              <li>内置独立多标签浏览器，具备地址栏、历史、下载管理、站点策略与 Guest 隔离分区。</li>
+              <li>向 Agent 开放完整的浏览器操控工具：打开页面、导航、DOM 快照、悬停、点击、输入、按键、拖拽、视口模拟、按元素截图，以及查看 Console 与 Network 请求。</li>
+              <li><strong>可视化实时接管</strong>：AI 操作网页时，界面会实时高亮目标元素并展示操作光标；你可以随时点击「停止接管」收回控制权。高敏能力（如脚本求值、外接 Chrome CDP 调试）默认关闭，可在 <strong>设置 → 浏览器</strong> 中按需开启。</li>
+            </ul>
+
+            <h3>内置 PTY 终端与运行服务</h3>
+            <ul>
+              <li>基于 <code>xterm.js</code> + <code>node-pty</code> 的真终端，支持多标签、输出搜索、命令导航、多行粘贴防误触确认、链接直达、文件拖放与 <code>zsh</code> 集成。</li>
+              <li>在 <strong>设置 → 终端</strong> 可切换配色主题预设、字体（macOS SF Mono / Windows Cascadia Mono &amp; Consolas）、自定义背景色与光标形状。</li>
+              <li>通过终端或工具启动的本地开发服务（如 <code>localhost:5173</code>）会被底部状态栏「相关服务」自动感知，方便随时查看端口与关闭进程。</li>
+            </ul>
+
+            <h3>电脑操控（Desktop Control）</h3>
+            <ul>
+              <li>在 <strong>设置 → 电脑操控</strong> 授权辅助功能与录屏权限后，Agent 可在你的批准下查看指定窗口截图（支持保留焦点捕获搜索下拉弹窗）并执行键鼠操作，用于跨桌面软件联调。</li>
+            </ul>
+          </div>
+        </section>
+
+        <nav class="doc-pager" id="docPager" aria-label="文档翻页"></nav>
+      </article>
+    </main>
+  </div>
+
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <a class="footer-brand" href="index.html">
+        <img class="brand-mark" src="assets/pi-mark.svg" width="20" height="20" alt="">
+        <span>Pi Studio</span>
+      </a>
+      <span>MIT License · 本地优先桌面 Agent 工作台</span>
+    </div>
+  </footer>
+
+  <button class="back-top" id="backTop" type="button" aria-label="返回顶部">↑</button>
+  <script src="scripts/docs-nav.js"></script>
+  <script src="scripts/docs.js"></script>
+</body>
+</html>

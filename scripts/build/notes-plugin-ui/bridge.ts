@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { applyStudioTheme } from '../../../sdk/extensions/view-theme.mjs';
 import type { Appearance, Scheme } from './appearance';
 
-export type Kind = 'folder' | 'markdown' | 'html' | 'image' | 'pdf';
+export type Kind = 'folder' | 'markdown' | 'html' | 'image' | 'pdf' | 'spreadsheet' | 'docx' | 'pptx';
 export type Library = { id: string; name: string };
 export type Section = { id: string; name: string };
 export type Entry = { path: string; parent: string; name: string; kind: Kind; section?: string };
@@ -10,7 +10,20 @@ export type Tree = { entries: Entry[]; sections: Record<string, string>; partial
 export type Note = { path: string; format: 'markdown' | 'html'; text: string; revision: string; modifiedAt: string };
 export type Search = { matches: Array<Entry & { excerpt: string }>; partial: boolean };
 export type Save = { status: 'saved'; note: Note } | { status: 'conflict'; current: Note | null };
-export type LocalAsset = { path: string; dataUrl?: string; css?: string };
+export type LocalAsset = { path: string; dataUrl?: string; css?: string; js?: string };
+export type AttachmentData = {
+  path: string;
+  name: string;
+  kind: Exclude<Kind, 'folder' | 'markdown' | 'html'>;
+  ext: string;
+  mimeType: string;
+  size: number;
+  modifiedAt: string;
+  dataUrl?: string;
+  text?: string;
+  tooLarge?: boolean;
+  limitBytes?: number;
+};
 type Snapshot = { library: Library | null; sections: Section[]; revision: number; appearance?: Appearance };
 
 const PROTOCOL = 'pi-studio:ext-view:v1';
@@ -78,7 +91,7 @@ export function message(error: unknown) {
 }
 
 export function label(name: string) {
-  return name.replace(/\.(?:md|markdown|html?|pdf)$/i, '');
+  return name.replace(/\.(?:md|markdown|html?)$/i, '');
 }
 
 export function notePath(from: string, link: string) {

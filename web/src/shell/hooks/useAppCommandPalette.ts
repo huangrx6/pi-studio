@@ -36,6 +36,8 @@ type AppCommandPaletteDependencies = {
   openSettings: () => Promise<void>;
   closePanel: () => void;
   openPanel: () => void;
+  toggleToolWindow: () => void;
+  toggleToolWindowMaximize: () => void;
   openBrowserTab: () => void;
   openTerminalTab: () => void;
   stopFocusedGeneration: () => void;
@@ -80,6 +82,8 @@ export function useAppCommandPalette({
   openSettings,
   closePanel,
   openPanel,
+  toggleToolWindow,
+  toggleToolWindowMaximize,
   openBrowserTab,
   openTerminalTab,
   stopFocusedGeneration,
@@ -133,10 +137,17 @@ export function useAppCommandPalette({
           case 'newChat':
             void conversationNavigationRef.current.start();
             return;
+          case 'toggleToolWindow':
+            toggleToolWindow();
+            return;
+          case 'toggleToolWindowMaximize':
+            toggleToolWindowMaximize();
+            return;
           case 'openBrowser':
             openBrowserTab();
             return;
           case 'openTerminal':
+          case 'newToolTerminal':
             openTerminalTab();
             return;
           case 'stopGeneration':
@@ -168,7 +179,7 @@ export function useAppCommandPalette({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [shortcuts, settingsOpen, filesOpen, closePanel, openPanel, stopFocusedGeneration, shortcutSessions, session?.id]);
+  }, [shortcuts, settingsOpen, filesOpen, closePanel, openPanel, toggleToolWindow, toggleToolWindowMaximize, openBrowserTab, openTerminalTab, stopFocusedGeneration, shortcutSessions, session?.id]);
 
   useEffect(() => { setActionPaletteOpen(false); }, [session?.id, workspace, settingsOpen]);
 

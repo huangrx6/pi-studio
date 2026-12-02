@@ -9,6 +9,7 @@ import { ExtensionSummaries, type ExtensionSummaryContext } from '../../features
 import { ExtensionViewPanel, type ExtensionViewSize, type ExtensionViewWorkspace, type OpenTemporaryChatOptions } from '../../features/extensions/ExtensionViewPanel';
 import { RuntimeServicesStatus } from '../../features/runtime-services/RuntimeServicesStatus';
 import { RemoteControlStatusChip } from '../../features/mobile/RemoteControlStatusChip';
+import { TeamFleetStatusChip } from '../../features/team/TeamFleetStatusChip';
 import { ToolPanelLauncher } from './ToolPanelLauncher';
 import { LoadingIndicator } from '../../shared/ui/LoadingState';
 import { PopoverSurface } from '../../shared/ui/PopoverSurface';
@@ -32,6 +33,7 @@ type StatusBarProps = {
   unreadErrorCount?: number;
   onOpenLogs?: () => void;
   onOpenRemoteControl?: () => void;
+  onOpenTeamInbox?: () => void;
   onOpenRequestEvents?: (conversationId?: string) => void;
   onOpenTemporaryChat: (options?: OpenTemporaryChatOptions) => void;
   onClose: () => void;
@@ -51,6 +53,7 @@ export function StudioStatusBar({
   unreadErrorCount = 0,
   onOpenLogs,
   onOpenRemoteControl,
+  onOpenTeamInbox,
   onOpenRequestEvents,
   onOpenTemporaryChat,
   onClose,
@@ -118,6 +121,7 @@ export function StudioStatusBar({
           <span>日志 {unreadErrorCount > 99 ? '99+' : unreadErrorCount}</span>
         </button>
       )}
+      <TeamFleetStatusChip onOpen={onOpenTeamInbox} />
       <RemoteControlStatusChip onOpen={onOpenRemoteControl} />
       <RuntimeServicesStatus cwd={extensions.cwd} workspace={workspace} />
       <ToolPanelLauncher />

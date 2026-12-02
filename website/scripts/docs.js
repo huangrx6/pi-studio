@@ -9,7 +9,8 @@
   const searchEmpty = document.getElementById("searchEmpty");
   const navItems = Array.from(document.querySelectorAll(".nav-group li[data-search]"));
   const sections = Array.from(document.querySelectorAll(".doc-section[id]"));
-  const navLinks = Array.from(document.querySelectorAll('.nav-group a[href^="#"]'));
+  const navLinks = Array.from(document.querySelectorAll('.nav-group li a'));
+  const samePageLinks = Array.from(document.querySelectorAll('.nav-group a[href^="#"]'));
   const progress = document.getElementById("readingProgress");
   const backTop = document.getElementById("backTop");
 
@@ -85,7 +86,7 @@
   });
 
   function setActive(id) {
-    navLinks.forEach((link) => {
+    samePageLinks.forEach((link) => {
       link.classList.toggle("is-active", link.getAttribute("href") === `#${id}`);
       if (link.classList.contains("is-active")) {
         link.setAttribute("aria-current", "location");
