@@ -148,10 +148,13 @@ function wireDownloadItem(item, entry) {
   });
 }
 
-function installBrowserDownloads() {
-  if (installed) return getBrowserSession();
-  installed = true;
-  const browserSession = getBrowserSession();
+const installedPartitions = new Set();
+
+function installBrowserDownloads(partition) {
+  const browserSession = getBrowserSession(partition);
+  const key = String(partition || 'persist:pi-browser');
+  if (installedPartitions.has(key)) return browserSession;
+  installedPartitions.add(key);
   browserSession.on('will-download', (event, item) => {
     const id = nextId();
     const filename = item.getFilename() || 'download';

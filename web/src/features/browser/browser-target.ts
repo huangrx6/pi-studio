@@ -1,3 +1,21 @@
+export type BrowserSearchEngineId = 'google' | 'bing' | 'baidu' | 'duckduckgo' | 'off';
+
+export const SEARCH_ENGINE_CATALOG: ReadonlyArray<{
+  id: BrowserSearchEngineId;
+  label: string;
+  template: string;
+}> = [
+  { id: 'google', label: 'Google', template: 'https://www.google.com/search?q={q}' },
+  { id: 'bing', label: 'Bing', template: 'https://www.bing.com/search?q={q}' },
+  { id: 'baidu', label: '百度', template: 'https://www.baidu.com/s?wd={q}' },
+  { id: 'duckduckgo', label: 'DuckDuckGo', template: 'https://duckduckgo.com/?q={q}' },
+  { id: 'off', label: '关闭（仅访问网址）', template: '' },
+];
+
+export function searchEngineLabel(id?: string): string {
+  return SEARCH_ENGINE_CATALOG.find((item) => item.id === id)?.label || 'Google';
+}
+
 /**
  * Address-bar normalisation for the in-app browser.
  *
@@ -33,4 +51,24 @@ export function normalizeBrowserTarget(input: string) {
     return `https://${text}`;
   }
   return '';
+}
+
+/**
+ * Resolve address bar submission with optional search-engine fallback for
+ * free-text queries (still blocks explicit dangerous schemes & non-HTML local paths).
+ */
+export function resolveBrowserAddressInput(
+  input: string,
+  searchEngine: BrowserSearchEngineId | string = 'google',
+): string {
+  const direct = normalizeBrowserTarget(input);
+  if (direct) return direct;
+  const text = String(input || '').trim();
+  if (!text) return '';
+  // Never turn explicit schemes (javascript:, file:, data:) or absolute local paths into web searches.
+  if (/^[a-z][a-z0-9+.-]*:/i.test(text)) return '';
+  if (text.startsWith('/') || /^[A-Za-z]:[\\/]/.test(text)) return '';
+  const engine = SEARCH_ENGINE_CATALOG.find((item) => item.id === searchEngine);
+  if (!engine || !engine.template) return '';
+  return engine.template.replace('{q}', encodeURIComponent(text));
 }

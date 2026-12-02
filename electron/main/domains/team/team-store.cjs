@@ -42,6 +42,14 @@ const DEFAULT_TEAM_SETTINGS = Object.freeze({
   maxConcurrentTasks: 3,
   globalConcurrencyCap: 8,
   defaultDeliveryByWorkspace: {},
+  maxRoomRelayDepth: 2,
+  autoDispatchDag: true,
+  autoReviewOnComplete: false,
+  defaultReviewerBotId: '',
+  autoCleanupWorktreeOnDelivery: true,
+  defaultIsolation: 'worktree',
+  visualTheme: 'anime',
+  engines: {},
 });
 
 const BUILTIN_SQUADS = Object.freeze([
@@ -411,6 +419,35 @@ function ensureBuiltinSquads(studio) {
   }
 }
 
+function sanitizeEnginePreference(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const enabled = raw.enabled === undefined ? true : Boolean(raw.enabled);
+  const defaultModel = typeof raw.defaultModel === 'string' ? raw.defaultModel.trim().slice(0, 180) : '';
+  const defaultReasoning = ENGINE_REASONING_SET.has(raw.defaultReasoning) ? raw.defaultReasoning : 'default';
+  const defaultPermissionMode = ENGINE_PERMISSION_SET.has(raw.defaultPermissionMode) ? raw.defaultPermissionMode : 'cli_default';
+  const extraArgs = typeof raw.extraArgs === 'string' ? raw.extraArgs.trim().slice(0, 400) : '';
+  const binaryOverride = typeof raw.binaryOverride === 'string' ? raw.binaryOverride.trim().slice(0, 400) : '';
+  return {
+    enabled,
+    defaultModel,
+    defaultReasoning,
+    defaultPermissionMode,
+    extraArgs,
+    binaryOverride,
+  };
+}
+
+function sanitizeEnginesMap(raw) {
+  const result = {};
+  if (!raw || typeof raw !== 'object') return result;
+  for (const [engineId, pref] of Object.entries(raw)) {
+    if (!isValidEngineId(engineId)) continue;
+    const clean = sanitizeEnginePreference(pref);
+    if (clean) result[engineId] = clean;
+  }
+  return result;
+}
+
 function getTeamSettings() {
   const studio = getStudioDatabase();
   const raw = studio.getSetting(TEAM_SETTINGS_KEY, DEFAULT_TEAM_SETTINGS);
@@ -425,10 +462,24 @@ function getTeamSettings() {
       if (typeof key === 'string' && DELIVERY_MODES.has(mode)) map[key] = mode;
     }
   }
+  const relayRaw = raw?.maxRoomRelayDepth;
+  const maxRoomRelayDepth = relayRaw === undefined || relayRaw === null
+    ? DEFAULT_TEAM_SETTINGS.maxRoomRelayDepth
+    : Math.max(0, Math.min(5, Math.floor(Number(relayRaw) || 0)));
   return {
     maxConcurrentTasks,
     globalConcurrencyCap,
     defaultDeliveryByWorkspace: map,
+    maxRoomRelayDepth,
+    autoDispatchDag: raw?.autoDispatchDag === undefined ? DEFAULT_TEAM_SETTINGS.autoDispatchDag : Boolean(raw.autoDispatchDag),
+    autoReviewOnComplete: raw?.autoReviewOnComplete === undefined ? DEFAULT_TEAM_SETTINGS.autoReviewOnComplete : Boolean(raw.autoReviewOnComplete),
+    defaultReviewerBotId: typeof raw?.defaultReviewerBotId === 'string' ? raw.defaultReviewerBotId.trim().slice(0, 120) : '',
+    autoCleanupWorktreeOnDelivery: raw?.autoCleanupWorktreeOnDelivery === undefined
+      ? DEFAULT_TEAM_SETTINGS.autoCleanupWorktreeOnDelivery
+      : Boolean(raw.autoCleanupWorktreeOnDelivery),
+    defaultIsolation: ISOLATION_MODES.has(raw?.defaultIsolation) ? raw.defaultIsolation : DEFAULT_TEAM_SETTINGS.defaultIsolation,
+    visualTheme: raw?.visualTheme === 'sculpture' ? 'sculpture' : 'anime',
+    engines: sanitizeEnginesMap(raw?.engines),
   };
 }
 
@@ -436,6 +487,23 @@ function saveTeamSettings(patch = {}) {
   const studio = getStudioDatabase();
   return studio.transaction(() => {
     const current = getTeamSettings();
+    const nextEngines = { ...current.engines };
+    if (patch.engines && typeof patch.engines === 'object') {
+      for (const [engineId, enginePatch] of Object.entries(patch.engines)) {
+        if (!isValidEngineId(engineId)) continue;
+        if (enginePatch === null) {
+          delete nextEngines[engineId];
+          continue;
+        }
+        if (enginePatch && typeof enginePatch === 'object') {
+          const merged = sanitizeEnginePreference({
+            ...(current.engines[engineId] || {}),
+            ...enginePatch,
+          });
+          if (merged) nextEngines[engineId] = merged;
+        }
+      }
+    }
     const next = {
       maxConcurrentTasks: patch.maxConcurrentTasks !== undefined
         ? Math.max(1, Math.min(8, Math.floor(Number(patch.maxConcurrentTasks) || current.maxConcurrentTasks)))
@@ -444,6 +512,28 @@ function saveTeamSettings(patch = {}) {
         ? Math.max(0, Math.min(32, Math.floor(Number(patch.globalConcurrencyCap))))
         : current.globalConcurrencyCap,
       defaultDeliveryByWorkspace: { ...current.defaultDeliveryByWorkspace },
+      maxRoomRelayDepth: patch.maxRoomRelayDepth !== undefined
+        ? Math.max(0, Math.min(5, Math.floor(Number(patch.maxRoomRelayDepth) || 0)))
+        : current.maxRoomRelayDepth,
+      autoDispatchDag: patch.autoDispatchDag !== undefined
+        ? Boolean(patch.autoDispatchDag)
+        : current.autoDispatchDag,
+      autoReviewOnComplete: patch.autoReviewOnComplete !== undefined
+        ? Boolean(patch.autoReviewOnComplete)
+        : current.autoReviewOnComplete,
+      defaultReviewerBotId: patch.defaultReviewerBotId !== undefined
+        ? (typeof patch.defaultReviewerBotId === 'string' ? patch.defaultReviewerBotId.trim().slice(0, 120) : '')
+        : current.defaultReviewerBotId,
+      autoCleanupWorktreeOnDelivery: patch.autoCleanupWorktreeOnDelivery !== undefined
+        ? Boolean(patch.autoCleanupWorktreeOnDelivery)
+        : current.autoCleanupWorktreeOnDelivery,
+      defaultIsolation: patch.defaultIsolation !== undefined && ISOLATION_MODES.has(patch.defaultIsolation)
+        ? patch.defaultIsolation
+        : current.defaultIsolation,
+      visualTheme: patch.visualTheme === 'anime' || patch.visualTheme === 'sculpture'
+        ? patch.visualTheme
+        : current.visualTheme,
+      engines: nextEngines,
     };
     if (patch.defaultDeliveryByWorkspace && typeof patch.defaultDeliveryByWorkspace === 'object') {
       for (const [key, mode] of Object.entries(patch.defaultDeliveryByWorkspace)) {
@@ -1231,10 +1321,19 @@ function teamOverview(cwd) {
   };
 }
 
+function getEngineBinaryOverrides() {
+  const enginesMap = getTeamSettings().engines || {};
+  const overrides = {};
+  for (const [id, pref] of Object.entries(enginesMap)) {
+    if (pref?.binaryOverride) overrides[id] = pref.binaryOverride;
+  }
+  return overrides;
+}
+
 async function teamBotResources(cwd) {
   const [resources, engines] = await Promise.all([
     roleResources(cwd || ''),
-    discoverLocalEngines(),
+    discoverLocalEngines({ binaryOverrides: getEngineBinaryOverrides() }),
   ]);
   const subagentProfiles = listSubagentProfiles().map((p) => ({
     id: p.id,
@@ -1438,6 +1537,7 @@ module.exports = {
   getTeamBot,
   getTeamBotTemplate,
   getTeamSettings,
+  getEngineBinaryOverrides,
   getTeamTask,
   importTeamBotFromSubagent,
   listTaskRuns,

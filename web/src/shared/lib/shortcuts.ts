@@ -37,6 +37,7 @@ export const SHORTCUT_ACTIONS = [
   { id: 'prevSession', label: '上一个会话', default: 'Mod+Shift+[', group: 'general' as ShortcutGroupId },
   { id: 'nextSession', label: '下一个会话', default: 'Mod+Shift+]', group: 'general' as ShortcutGroupId },
   { id: 'stopGeneration', label: '停止当前生成', default: 'Mod+.', group: 'general' as ShortcutGroupId },
+  { id: 'speechDictation', label: '语音听写', default: 'Mod+E', group: 'general' as ShortcutGroupId },
   { id: 'toggleToolWindow', label: '打开 / 收起工具面板', default: 'Mod+\\', group: 'toolWindow' as ShortcutGroupId },
   { id: 'toggleToolWindowMaximize', label: '放大 / 还原工具面板', default: 'Mod+Shift+M', group: 'toolWindow' as ShortcutGroupId },
   { id: 'openTerminal', label: '在工具面板打开终端', default: 'Mod+`', group: 'toolWindow' as ShortcutGroupId },

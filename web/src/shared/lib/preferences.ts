@@ -164,12 +164,28 @@ export function matchTypographyPreset(sizes: TypographySizes): TypographyPresetI
 export type TerminalCursorStyle = 'bar' | 'block' | 'underline';
 /** 终端背景来源：跟随主题 / 跟随界面明暗 / 自定义纯色。 */
 export type TerminalBackgroundMode = 'theme' | 'system' | 'custom';
-/** 终端右键行为：弹出菜单 / 有选区复制无选区粘贴。 */
-export type TerminalRightClickBehavior = 'menu' | 'copy-paste';
+/** 终端右键行为：弹出菜单 / 有选区复制无选区粘贴 / 直接粘贴。 */
+export type TerminalRightClickBehavior = 'menu' | 'copy-paste' | 'paste';
 /** 终端响铃提示方式。 */
 export type TerminalBellStyle = 'none' | 'visual' | 'sound';
 /** 终端内边距密度。 */
 export type TerminalPadding = 'compact' | 'comfortable';
+/** 终端 GPU 渲染加速模式。 */
+export type TerminalGpuAcceleration = 'auto' | 'on' | 'off';
+/** 终端最小对比度模式。 */
+export type TerminalContrastMode = 'auto' | 'off' | 'custom';
+/** 终端深浅主题模式：跟随应用明暗 / 始终深色主题 / 始终浅色主题。 */
+export type TerminalThemeMode = 'follow' | 'dark' | 'light';
+/** macOS Option 作为 Alt/Meta 的按键策略。 */
+export type TerminalMacOptionMode = 'auto' | 'both' | 'left' | 'right' | 'off';
+/** 用户从 Warp YAML / Ghostty / JSON 导入的自定义终端主题。 */
+export type CustomTerminalTheme = {
+  id: string;
+  label: string;
+  tone: 'dark' | 'light';
+  colors: Record<string, string>;
+};
+export const DEFAULT_TERMINAL_WORD_SEPARATOR = " ()[]{}'\",;`─‘’“”|";
 /** 由主进程复制到应用私有目录的背景媒体。 */
 export type BackgroundMedia = {
   kind: 'image' | 'video';
@@ -192,16 +208,38 @@ export type Preferences = {
   palette: PalettePreference;
   /** 全局语义字号表（px）；对应 typography.css 的 --text-* 令牌。 */
   typography: TypographySizes;
+  /** 全局界面字体族；空串表示跟随系统默认无衬线字体栈。 */
+  uiFontFamily: string;
+  /** 全局代码与等宽字体族；空串表示跟随系统默认等宽字体栈。 */
+  codeFontFamily: string;
+  /** 用户界面缩放百分比（75–150，默认 100）。 */
+  uiZoom: number;
   /** null 跟随全局正文字号，数字是用户选择的对话字号（px）。 */
   fontSize: number | null;
   /** 终端字号（px），独立于对话正文；终端需要比正文更紧凑的等宽排版。 */
   terminalFontSize: number;
-  /** 终端配色主题 id；studio 表示跟随界面明暗。 */
+  /** 终端配色主题 id；studio 表示跟随界面明暗（兼容旧版单主题）。 */
   terminalTheme: string;
+  /** 终端深浅主题模式：follow 随应用切换深/浅主题，dark/light 固定采用对应主题。 */
+  terminalThemeMode: TerminalThemeMode;
+  /** 深色模式下使用的终端主题 id。 */
+  terminalDarkTheme: string;
+  /** 浅色模式下使用的终端主题 id。 */
+  terminalLightTheme: string;
+  /** 已导入的自定义终端主题表（Warp YAML / Ghostty / JSON）。 */
+  terminalCustomThemes: Record<string, CustomTerminalTheme>;
   /** 终端背景模式：跟随所选主题、跟随界面明暗或使用自定义纯色。 */
   terminalBackgroundMode: TerminalBackgroundMode;
   /** 自定义终端背景色（#rrggbb），仅在 terminalBackgroundMode === 'custom' 时生效。 */
   terminalCustomBackground: string;
+  /** 终端 GPU 加速模式（WebGL / DOM 回退）。 */
+  terminalGpuAcceleration: TerminalGpuAcceleration;
+  /** 终端最小色彩对比度模式。 */
+  terminalContrastMode: TerminalContrastMode;
+  /** 自定义最小色彩对比度比例（1–21）。 */
+  terminalContrastRatio: number;
+  /** 是否启用编程字体连字（Ligatures）。 */
+  terminalFontLigatures: boolean;
   /** 终端字体族；空串表示跟随系统的等宽字体栈。 */
   terminalFontFamily: string;
   /** 终端行高倍数。 */
@@ -214,16 +252,34 @@ export type Preferences = {
   terminalLetterSpacing: number;
   /** 终端内边距密度。 */
   terminalPadding: TerminalPadding;
+  /** 普通滚轮速度倍率（0.5–5）。 */
+  terminalScrollSensitivity: number;
+  /** 按住修饰键快速滚动时的倍率（1–10）。 */
+  terminalFastScrollSensitivity: number;
+  /** 平滑滚动动画时长（0–250 ms，0 为即时滚动）。 */
+  terminalSmoothScrollDuration: number;
+  /** 键盘输入时自动滚动到底部。 */
+  terminalScrollOnUserInput: boolean;
+  /** 鼠标悬停在终端区域上时自动聚焦。 */
+  terminalFocusFollowsMouse: boolean;
+  /** 允许终端 TUI 应用通过 OSC 52 写入系统剪贴板。 */
+  terminalAllowOsc52Clipboard: boolean;
   /** 是否在划选文本后自动复制到剪贴板。 */
   terminalCopyOnSelect: boolean;
   /** 终端右键行为。 */
   terminalRightClickBehavior: TerminalRightClickBehavior;
-  /** macOS 上是否将 Option 键映射为 Meta 键。 */
+  /** macOS 上是否将 Option 键映射为 Meta 键（与 terminalMacOptionMode 保持同步）。 */
   terminalMacOptionIsMeta: boolean;
+  /** macOS Option 作为 Alt/Meta 的按键范围。 */
+  terminalMacOptionMode: TerminalMacOptionMode;
   /** 多行或长文本粘贴前是否弹出确认框。 */
   terminalConfirmMultiLinePaste: boolean;
   /** 终端滚屏回溯行数。 */
   terminalScrollback: number;
+  /** 双击选词时的单词分隔符集合。 */
+  terminalWordSeparator: string;
+  /** 允许同时运行的最大本地终端数量。 */
+  terminalMaxSessions: number;
   /** 终端响铃提示方式。 */
   terminalBellStyle: TerminalBellStyle;
   /** 自定义默认 Shell 路径；空串表示跟随系统默认。 */
@@ -290,22 +346,42 @@ export const DEFAULT_PREFERENCES: Preferences = {
   theme: 'light',
   palette: 'ocean',
   typography: { ...DEFAULT_TYPOGRAPHY },
+  uiFontFamily: '',
+  codeFontFamily: '',
+  uiZoom: 100,
   fontSize: null,
   terminalFontSize: 12,
   terminalTheme: 'studio',
+  terminalThemeMode: 'follow',
+  terminalDarkTheme: 'studio',
+  terminalLightTheme: 'studio',
+  terminalCustomThemes: {},
   terminalBackgroundMode: 'theme',
   terminalCustomBackground: '',
+  terminalGpuAcceleration: 'auto',
+  terminalContrastMode: 'auto',
+  terminalContrastRatio: 4.5,
+  terminalFontLigatures: true,
   terminalFontFamily: '',
   terminalLineHeight: 1.25,
   terminalCursorStyle: 'bar',
   terminalCursorBlink: true,
   terminalLetterSpacing: 0,
   terminalPadding: 'comfortable',
+  terminalScrollSensitivity: 1,
+  terminalFastScrollSensitivity: 5,
+  terminalSmoothScrollDuration: 0,
+  terminalScrollOnUserInput: true,
+  terminalFocusFollowsMouse: false,
+  terminalAllowOsc52Clipboard: true,
   terminalCopyOnSelect: false,
   terminalRightClickBehavior: 'menu',
   terminalMacOptionIsMeta: true,
+  terminalMacOptionMode: 'auto',
   terminalConfirmMultiLinePaste: true,
-  terminalScrollback: 8_000,
+  terminalScrollback: 10_000,
+  terminalWordSeparator: DEFAULT_TERMINAL_WORD_SEPARATOR,
+  terminalMaxSessions: 16,
   terminalBellStyle: 'none',
   terminalShellPath: '',
   terminalShellArgs: '',
@@ -349,10 +425,38 @@ const WELCOME_BACKDROP_STYLE_IDS = new Set<WelcomeBackdropStyle>(WELCOME_BACKDRO
 const EXTENSION_PLACEMENTS = new Set<ExtensionPlacement>(['above', 'below', 'statusbar', 'hidden']);
 const TERMINAL_CURSOR_STYLES = new Set<TerminalCursorStyle>(['bar', 'block', 'underline']);
 const TERMINAL_BACKGROUND_MODES = new Set<TerminalBackgroundMode>(['theme', 'system', 'custom']);
-const TERMINAL_RIGHT_CLICK_BEHAVIORS = new Set<TerminalRightClickBehavior>(['menu', 'copy-paste']);
+const TERMINAL_RIGHT_CLICK_BEHAVIORS = new Set<TerminalRightClickBehavior>(['menu', 'copy-paste', 'paste']);
 const TERMINAL_BELL_STYLES = new Set<TerminalBellStyle>(['none', 'visual', 'sound']);
 const TERMINAL_PADDINGS = new Set<TerminalPadding>(['compact', 'comfortable']);
+const TERMINAL_GPU_MODES = new Set<TerminalGpuAcceleration>(['auto', 'on', 'off']);
+const TERMINAL_CONTRAST_MODES = new Set<TerminalContrastMode>(['auto', 'off', 'custom']);
+const TERMINAL_THEME_MODES = new Set<TerminalThemeMode>(['follow', 'dark', 'light']);
+const TERMINAL_MAC_OPTION_MODES = new Set<TerminalMacOptionMode>(['auto', 'both', 'left', 'right', 'off']);
 const MAX_MEDIA_FIELD_LENGTH = 4_096;
+
+function normalizeCustomTerminalThemes(value: unknown): Record<string, CustomTerminalTheme> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+  const result: Record<string, CustomTerminalTheme> = {};
+  let count = 0;
+  for (const [rawId, rawTheme] of Object.entries(value as Record<string, unknown>)) {
+    if (count >= 40) break;
+    if (!rawTheme || typeof rawTheme !== 'object' || Array.isArray(rawTheme)) continue;
+    const item = rawTheme as Partial<CustomTerminalTheme>;
+    const id = typeof item.id === 'string' && item.id.trim() ? item.id.trim().slice(0, 64) : rawId.trim().slice(0, 64);
+    const label = typeof item.label === 'string' && item.label.trim() ? item.label.trim().slice(0, 64) : '';
+    const tone = item.tone === 'light' || item.tone === 'dark' ? item.tone : 'dark';
+    if (!id || !label || !item.colors || typeof item.colors !== 'object' || Array.isArray(item.colors)) continue;
+    const colors: Record<string, string> = {};
+    for (const [ck, cv] of Object.entries(item.colors)) {
+      const hex = normalizeTerminalCustomBackground(cv);
+      if (hex && ck.length <= 32) colors[ck] = hex;
+    }
+    if (!colors.background || !colors.foreground) continue;
+    result[id] = { id, label, tone, colors };
+    count += 1;
+  }
+  return result;
+}
 
 function normalizeTerminalEnvVars(value: unknown): Record<string, string> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
@@ -467,6 +571,13 @@ export function normalizePreferences(value: unknown): Preferences {
       : DEFAULT_PREFERENCES.theme,
     palette: normalizePalette(source.palette),
     typography: normalizeTypography(source.typography),
+    uiFontFamily: typeof source.uiFontFamily === 'string' && source.uiFontFamily.length <= 120
+      ? source.uiFontFamily.trim()
+      : DEFAULT_PREFERENCES.uiFontFamily,
+    codeFontFamily: typeof source.codeFontFamily === 'string' && source.codeFontFamily.length <= 120
+      ? source.codeFontFamily.trim()
+      : DEFAULT_PREFERENCES.codeFontFamily,
+    uiZoom: clampNumber(source.uiZoom, DEFAULT_PREFERENCES.uiZoom, 75, 150),
     // 旧版启动时会把默认的 15 px 一并保存。迁移一次后，用户仍可显式选回 15。
     fontSize: source.schemaVersion === undefined && source.fontSize === 15
       ? null : clampNumber(source.fontSize, null, CHAT_FONT_SIZE_RANGE.min, CHAT_FONT_SIZE_RANGE.max),
@@ -479,10 +590,37 @@ export function normalizePreferences(value: unknown): Preferences {
     terminalTheme: typeof source.terminalTheme === 'string' && source.terminalTheme.length <= 64
       ? source.terminalTheme
       : DEFAULT_PREFERENCES.terminalTheme,
+    terminalThemeMode: TERMINAL_THEME_MODES.has(source.terminalThemeMode as TerminalThemeMode)
+      ? source.terminalThemeMode as TerminalThemeMode
+      : DEFAULT_PREFERENCES.terminalThemeMode,
+    terminalDarkTheme: typeof source.terminalDarkTheme === 'string' && source.terminalDarkTheme.length <= 64
+      ? source.terminalDarkTheme
+      : (typeof source.terminalTheme === 'string' && source.terminalTheme.length <= 64
+        ? source.terminalTheme
+        : DEFAULT_PREFERENCES.terminalDarkTheme),
+    terminalLightTheme: typeof source.terminalLightTheme === 'string' && source.terminalLightTheme.length <= 64
+      ? source.terminalLightTheme
+      : DEFAULT_PREFERENCES.terminalLightTheme,
+    terminalCustomThemes: normalizeCustomTerminalThemes(source.terminalCustomThemes),
     terminalBackgroundMode: TERMINAL_BACKGROUND_MODES.has(source.terminalBackgroundMode as TerminalBackgroundMode)
       ? source.terminalBackgroundMode as TerminalBackgroundMode
       : DEFAULT_PREFERENCES.terminalBackgroundMode,
     terminalCustomBackground: normalizeTerminalCustomBackground(source.terminalCustomBackground),
+    terminalGpuAcceleration: TERMINAL_GPU_MODES.has(source.terminalGpuAcceleration as TerminalGpuAcceleration)
+      ? source.terminalGpuAcceleration as TerminalGpuAcceleration
+      : DEFAULT_PREFERENCES.terminalGpuAcceleration,
+    terminalContrastMode: TERMINAL_CONTRAST_MODES.has(source.terminalContrastMode as TerminalContrastMode)
+      ? source.terminalContrastMode as TerminalContrastMode
+      : DEFAULT_PREFERENCES.terminalContrastMode,
+    terminalContrastRatio: clampDecimal(
+      source.terminalContrastRatio,
+      DEFAULT_PREFERENCES.terminalContrastRatio,
+      1,
+      21,
+    ),
+    terminalFontLigatures: typeof source.terminalFontLigatures === 'boolean'
+      ? source.terminalFontLigatures
+      : DEFAULT_PREFERENCES.terminalFontLigatures,
     terminalFontFamily: typeof source.terminalFontFamily === 'string' && source.terminalFontFamily.length <= 120
       ? source.terminalFontFamily
       : DEFAULT_PREFERENCES.terminalFontFamily,
@@ -507,6 +645,33 @@ export function normalizePreferences(value: unknown): Preferences {
     terminalPadding: TERMINAL_PADDINGS.has(source.terminalPadding as TerminalPadding)
       ? source.terminalPadding as TerminalPadding
       : DEFAULT_PREFERENCES.terminalPadding,
+    terminalScrollSensitivity: clampDecimal(
+      source.terminalScrollSensitivity,
+      DEFAULT_PREFERENCES.terminalScrollSensitivity,
+      0.5,
+      5,
+    ),
+    terminalFastScrollSensitivity: clampDecimal(
+      source.terminalFastScrollSensitivity,
+      DEFAULT_PREFERENCES.terminalFastScrollSensitivity,
+      1,
+      10,
+    ),
+    terminalSmoothScrollDuration: clampNumber(
+      source.terminalSmoothScrollDuration,
+      DEFAULT_PREFERENCES.terminalSmoothScrollDuration,
+      0,
+      250,
+    ),
+    terminalScrollOnUserInput: typeof source.terminalScrollOnUserInput === 'boolean'
+      ? source.terminalScrollOnUserInput
+      : DEFAULT_PREFERENCES.terminalScrollOnUserInput,
+    terminalFocusFollowsMouse: typeof source.terminalFocusFollowsMouse === 'boolean'
+      ? source.terminalFocusFollowsMouse
+      : DEFAULT_PREFERENCES.terminalFocusFollowsMouse,
+    terminalAllowOsc52Clipboard: typeof source.terminalAllowOsc52Clipboard === 'boolean'
+      ? source.terminalAllowOsc52Clipboard
+      : DEFAULT_PREFERENCES.terminalAllowOsc52Clipboard,
     terminalCopyOnSelect: typeof source.terminalCopyOnSelect === 'boolean'
       ? source.terminalCopyOnSelect
       : DEFAULT_PREFERENCES.terminalCopyOnSelect,
@@ -516,6 +681,9 @@ export function normalizePreferences(value: unknown): Preferences {
     terminalMacOptionIsMeta: typeof source.terminalMacOptionIsMeta === 'boolean'
       ? source.terminalMacOptionIsMeta
       : DEFAULT_PREFERENCES.terminalMacOptionIsMeta,
+    terminalMacOptionMode: TERMINAL_MAC_OPTION_MODES.has(source.terminalMacOptionMode as TerminalMacOptionMode)
+      ? source.terminalMacOptionMode as TerminalMacOptionMode
+      : (source.terminalMacOptionIsMeta === false ? 'off' : DEFAULT_PREFERENCES.terminalMacOptionMode),
     terminalConfirmMultiLinePaste: typeof source.terminalConfirmMultiLinePaste === 'boolean'
       ? source.terminalConfirmMultiLinePaste
       : DEFAULT_PREFERENCES.terminalConfirmMultiLinePaste,
@@ -523,7 +691,16 @@ export function normalizePreferences(value: unknown): Preferences {
       source.terminalScrollback,
       DEFAULT_PREFERENCES.terminalScrollback,
       1_000,
-      50_000,
+      100_000,
+    ),
+    terminalWordSeparator: typeof source.terminalWordSeparator === 'string' && source.terminalWordSeparator.length > 0 && source.terminalWordSeparator.length <= 128
+      ? source.terminalWordSeparator
+      : DEFAULT_PREFERENCES.terminalWordSeparator,
+    terminalMaxSessions: clampNumber(
+      source.terminalMaxSessions,
+      DEFAULT_PREFERENCES.terminalMaxSessions,
+      4,
+      64,
     ),
     terminalBellStyle: TERMINAL_BELL_STYLES.has(source.terminalBellStyle as TerminalBellStyle)
       ? source.terminalBellStyle as TerminalBellStyle
@@ -717,6 +894,19 @@ export function resolveTheme(theme: ThemePreference): 'light' | 'dark' {
   return theme;
 }
 
+const SYSTEM_UI_FONT_FALLBACK = '-apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif';
+const SYSTEM_CODE_FONT_FALLBACK = '"SF Mono", "JetBrains Mono", "Fira Code", Consolas, monospace';
+
+export function buildUiFontStack(fontFamily: string): string {
+  const cleaned = fontFamily.trim().replaceAll('"', '').slice(0, 120);
+  return cleaned ? `"${cleaned}", ${SYSTEM_UI_FONT_FALLBACK}` : SYSTEM_UI_FONT_FALLBACK;
+}
+
+export function buildCodeFontStack(fontFamily: string): string {
+  const cleaned = fontFamily.trim().replaceAll('"', '').slice(0, 120);
+  return cleaned ? `"${cleaned}", ${SYSTEM_CODE_FONT_FALLBACK}` : SYSTEM_CODE_FONT_FALLBACK;
+}
+
 export function applyWindowAppearance(preferences: Preferences, root = document.documentElement) {
   root.dataset.theme = resolveTheme(preferences.theme);
   root.dataset.palette = preferences.palette;
@@ -736,4 +926,8 @@ export function applyWindowAppearance(preferences: Preferences, root = document.
     if (size === role.defaultSize) root.style.removeProperty(role.cssVar);
     else root.style.setProperty(role.cssVar, `${size}px`);
   }
+  if (preferences.uiFontFamily) root.style.setProperty('--font', buildUiFontStack(preferences.uiFontFamily));
+  else root.style.removeProperty('--font');
+  if (preferences.codeFontFamily) root.style.setProperty('--mono', buildCodeFontStack(preferences.codeFontFamily));
+  else root.style.removeProperty('--mono');
 }

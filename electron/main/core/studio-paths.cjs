@@ -85,6 +85,14 @@ function modelCatalogsDirectory(root = studioDataDirectory()) {
   return path.join(root, STUDIO_CACHE_DIR, 'model-catalogs');
 }
 
+function speechModelsDirectory(root = studioDataDirectory()) {
+  return path.join(root, STUDIO_MANAGED_DATA_DIR, 'speech', 'models');
+}
+
+function speechDownloadsDirectory(root = studioDataDirectory()) {
+  return path.join(root, STUDIO_CACHE_DIR, 'speech-downloads');
+}
+
 function logsDirectory(root = studioDataDirectory()) {
   return path.join(root, STUDIO_LOGS_DIR);
 }
@@ -165,6 +173,8 @@ module.exports = {
   pluginDataDirectory,
   quarantineDirectory,
   remoteHostCoversDirectory,
+  speechDownloadsDirectory,
+  speechModelsDirectory,
   studioDataDirectory,
   worktreesDirectory,
 };

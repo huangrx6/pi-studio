@@ -68,10 +68,19 @@ function TeamEditDialog({ editor, bots, onSave, onClose }: {
           )}
         </div>
       ) : (
-        <label className="settings-field">
-          <span>群聊名称</span>
-          <input value={name} maxLength={100} placeholder="例如：核心研发频道" onChange={(event) => setName(event.target.value)} />
-        </label>
+        <div className="team-bot-form">
+          <label className="settings-field">
+            <span>群聊名称</span>
+            <input
+              autoFocus
+              required
+              value={name}
+              maxLength={100}
+              placeholder="例如：核心研发频道"
+              onChange={(event) => setName(event.target.value)}
+            />
+          </label>
+        </div>
       )}
     </SettingsDialog>
   );
@@ -88,7 +97,7 @@ export function TeamCollection({
   project: { cwd: string; name: string };
   roomId?: string;
   createRoomToken?: number;
-  onOpenRoom: (id: string) => void;
+  onOpenRoom: (id?: string) => void;
   onOpenBoard?: () => void;
   onOpenTask?: (cwd: string, taskId: string, openWorkbench?: boolean) => void;
 }) {
@@ -106,7 +115,9 @@ export function TeamCollection({
 
   useEffect(() => {
     let active = true;
-    async function load() {
+    let reloadTimer: ReturnType<typeof setTimeout> | undefined;
+
+    async function load(silent = false) {
       try {
         const overview = typeof window.piApi.teamOverview === 'function'
           ? await window.piApi.teamOverview(cwd)
@@ -116,12 +127,57 @@ export function TeamCollection({
           : await window.piApi.teamProject(cwd);
         if (active) setState(result);
       } catch (cause) {
-        if (active) setError(errorText(cause));
+        if (active && !silent) setError(errorText(cause));
       }
     }
-    void load();
-    return () => { active = false; };
+
+    function scheduleSilentReload() {
+      if (reloadTimer) clearTimeout(reloadTimer);
+      reloadTimer = setTimeout(() => {
+        void load(true);
+      }, 60);
+    }
+
+    void load(false);
+
+    const unsubTeam = typeof window.piApi.onTeamStateChanged === 'function'
+      ? window.piApi.onTeamStateChanged((event) => {
+          if (event?.kind === 'bot' || event?.kind === 'squad') {
+            scheduleSilentReload();
+            return;
+          }
+          if (event?.kind === 'room' && event.meta && (!event.workspace || event.workspace === cwd)) {
+            if (event.deleted && event.id) {
+              setState((current) => current && {
+                ...current,
+                rooms: current.rooms.filter((item) => item.id !== event.id),
+              });
+            }
+            scheduleSilentReload();
+          }
+        })
+      : undefined;
+
+    const unsubList = typeof window.piApi.onConversationListChanged === 'function'
+      ? window.piApi.onConversationListChanged(() => {
+          scheduleSilentReload();
+        })
+      : undefined;
+
+    return () => {
+      active = false;
+      if (reloadTimer) clearTimeout(reloadTimer);
+      unsubTeam?.();
+      unsubList?.();
+    };
   }, [cwd, attempt]);
+
+  useEffect(() => {
+    if (!state || !roomId) return;
+    if (!state.rooms.some((item) => item.id === roomId)) {
+      onOpenRoom(state.rooms[0]?.id);
+    }
+  }, [state, roomId, onOpenRoom]);
 
   async function save(name: string, botIds: string[]) {
     if (editor?.kind === 'room') {

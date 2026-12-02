@@ -247,7 +247,14 @@ async function currentBranchName(workspace) {
 }
 
 async function prepareTaskWorktree(task, bot, options = {}) {
-  const isolation = bot?.defaultIsolation || 'worktree';
+  let defaultIsolation = 'worktree';
+  try {
+    const { getTeamSettings } = require('./team-store.cjs');
+    defaultIsolation = getTeamSettings().defaultIsolation || 'worktree';
+  } catch {
+    defaultIsolation = 'worktree';
+  }
+  const isolation = bot?.defaultIsolation || defaultIsolation;
   const port = await allocateWorktreePort(task.id);
   // Planning tasks (/plan) are strictly read-only DAG proposals: never create a worktree or feature branch.
   if (task.requirePlanApproval || isolation !== 'worktree' || !(await isGitRepository(task.workspace))) {
@@ -639,14 +646,23 @@ async function deliverTaskWorktree(
         '-m', finalMessage,
       ]);
     }
-    await discardManagedWorktree(record.id, { force: true, missingOk: true }, options);
-    await deleteLocalBranch(record.repositoryRoot, branchName);
+    let autoCleanupWorktree = true;
+    try {
+      const { getTeamSettings } = require('./team-store.cjs');
+      autoCleanupWorktree = getTeamSettings().autoCleanupWorktreeOnDelivery !== false;
+    } catch {
+      autoCleanupWorktree = true;
+    }
+    if (autoCleanupWorktree) {
+      await discardManagedWorktree(record.id, { force: true, missingOk: true }, options);
+      await deleteLocalBranch(record.repositoryRoot, branchName);
+    }
     await restoreAutoStash();
     releaseWorktreePort(task.id);
     const updated = updateTeamTask(task.id, {
       status: 'done',
       reviewVerdict: 'approved',
-      worktreeId: '',
+      ...(autoCleanupWorktree ? { worktreeId: '' } : {}),
       lastError: '',
     });
     return {

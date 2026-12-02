@@ -1,0 +1,246 @@
+.speech-hud-layer {
+  position: fixed;
+  top: calc(var(--header-height) + var(--space-2));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 950;
+  pointer-events: none;
+  max-width: min(560px, calc(100vw - var(--space-8)));
+}
+
+@keyframes speech-hud-enter {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.speech-hud-pill,
+.speech-hud-banner,
+.speech-hud-card {
+  pointer-events: auto;
+  border: 1px solid var(--border);
+  background: var(--surface-floating);
+  backdrop-filter: blur(14px);
+  box-shadow: var(--shadow-popover);
+  color: var(--text);
+  font: var(--font-description);
+  animation: speech-hud-enter var(--motion-enter) both;
+}
+
+.speech-hud-pill,
+.speech-hud-banner {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-round);
+}
+
+.speech-hud-pill.is-listening {
+  border-color: var(--error-border);
+}
+
+.speech-hud-status-dot {
+  display: inline-grid;
+  place-items: center;
+  width: var(--icon-button-compact);
+  height: var(--icon-button-compact);
+  border-radius: 50%;
+  background: var(--error-soft);
+  color: var(--error);
+  flex-shrink: 0;
+}
+
+.speech-hud-pill.is-processing .speech-hud-status-dot {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.speech-hud-waveform {
+  display: flex;
+  align-items: center;
+  gap: 2.5px;
+  height: 16px;
+}
+
+.speech-hud-bar {
+  width: 2.5px;
+  height: 100%;
+  border-radius: var(--radius-round);
+  background: var(--error);
+  transform-origin: center;
+  transition: transform 60ms linear;
+}
+
+.speech-hud-timer {
+  font: var(--weight-semibold) var(--text-label)/1 var(--mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+
+.speech-hud-target {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding-left: var(--space-2);
+  border-left: 1px solid var(--divider);
+  color: var(--muted);
+  font: var(--weight-regular) var(--text-caption)/1 var(--font);
+  white-space: nowrap;
+}
+
+.speech-hud-hint {
+  color: var(--muted);
+  font: var(--weight-regular) var(--text-caption)/1 var(--font);
+  white-space: nowrap;
+  padding-inline: var(--space-1);
+}
+
+.speech-hud-label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-weight: var(--weight-medium);
+  white-space: nowrap;
+}
+
+.speech-hud-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.speech-hud-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  height: var(--icon-button-compact);
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-round);
+  border: 1px solid var(--border);
+  background: var(--control-bg);
+  color: var(--text);
+  font: var(--weight-medium) var(--text-label)/1 var(--font);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.speech-hud-btn.is-icon {
+  width: var(--icon-button-compact);
+  padding: 0;
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted);
+}
+
+.speech-hud-btn.is-icon:hover {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.speech-hud-btn:hover {
+  background: var(--control-hover-bg);
+}
+
+.speech-hud-btn.is-primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-button);
+}
+
+.speech-hud-btn.is-primary:hover {
+  opacity: 0.92;
+}
+
+.speech-hud-banner {
+  border-radius: var(--radius-card);
+  padding: var(--space-2) var(--space-3);
+}
+
+.speech-hud-banner.is-error,
+.speech-hud-card.is-error {
+  border-color: var(--error-border);
+}
+
+.speech-hud-banner-text {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+  font: var(--weight-medium) var(--text-label)/var(--leading-normal) var(--font);
+}
+
+.speech-hud-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  width: min(440px, calc(100vw - var(--space-8)));
+  padding: var(--space-2) var(--space-3) var(--space-3);
+  border-radius: var(--radius-card);
+}
+
+.speech-hud-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  color: var(--muted);
+}
+
+.speech-hud-card-body {
+  max-height: 78px;
+  overflow-y: auto;
+  padding: var(--space-2);
+  border-radius: var(--radius-inner);
+  background: var(--surface-subtle);
+  color: var(--text);
+  font: var(--weight-regular) var(--text-description)/var(--leading-normal) var(--font);
+  user-select: text;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.speech-hud-card-foot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .speech-hud-pill,
+  .speech-hud-banner,
+  .speech-hud-card {
+    animation: none;
+  }
+}
+
+/* Composer 工具栏麦克风按钮 */
+.composer-mic-button {
+  display: inline-grid;
+  place-items: center;
+  width: var(--control-sm);
+  height: var(--control-sm);
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  transition: background-color var(--transition-fast), color var(--transition-fast);
+}
+
+.composer-mic-button:hover:not(:disabled) {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.composer-mic-button.is-active {
+  background: var(--error-soft);
+  color: var(--error);
+}

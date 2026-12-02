@@ -1,0 +1,131 @@
+name: Mobile App
+
+# Dedicated mobile build pipeline — kept completely separate from Desktop Release (`v*`).
+# - Manual runs default to updating one rolling `mobile-latest` pre-release so Releases stay clean.
+# - Pushing a `mobile-v*` tag publishes a pinned versioned mobile release.
+on:
+  push:
+    tags: ["mobile-v*"]
+  workflow_dispatch:
+    inputs:
+      publish_release:
+        description: "Publish to GitHub Releases (overwrites mobile-latest by default)"
+        type: boolean
+        default: true
+      release_tag:
+        description: "Target release tag (default: mobile-latest)"
+        type: string
+        default: "mobile-latest"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: mobile-app-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-ios-ipa:
+    name: Build iOS Unsigned IPA (SideStore / AltStore)
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v5
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: remote/app/pnpm-lock.yaml
+
+      - name: Install mobile dependencies
+        working-directory: remote/app
+        run: pnpm install --frozen-lockfile
+
+      - name: Typecheck mobile app
+        working-directory: remote/app
+        run: pnpm run typecheck
+
+      - name: Verify Xcode & CocoaPods
+        run: |
+          xcodebuild -version
+          pod --version
+
+      - name: Resolve version & output filename
+        id: meta
+        run: |
+          APP_VERSION=$(node -p "require('./remote/app/package.json').version")
+          SHORT_SHA="${GITHUB_SHA::7}"
+          if [[ "${GITHUB_EVENT_NAME}" == "push" ]]; then
+            TAG_NAME="${GITHUB_REF_NAME}"
+            IS_PRERELEASE="false"
+            FILE_NAME="PiStudio-Mobile-${TAG_NAME#mobile-}-iOS-unsigned.ipa"
+          else
+            TAG_NAME="${{ inputs.release_tag }}"
+            TAG_NAME="${TAG_NAME:-mobile-latest}"
+            if [[ "$TAG_NAME" == "mobile-latest" ]]; then
+              IS_PRERELEASE="true"
+              FILE_NAME="PiStudio-Mobile-latest-iOS-unsigned.ipa"
+            else
+              IS_PRERELEASE="false"
+              FILE_NAME="PiStudio-Mobile-${TAG_NAME#mobile-}-iOS-unsigned.ipa"
+            fi
+          fi
+          echo "version=$APP_VERSION" >> "$GITHUB_OUTPUT"
+          echo "short_sha=$SHORT_SHA" >> "$GITHUB_OUTPUT"
+          echo "tag_name=$TAG_NAME" >> "$GITHUB_OUTPUT"
+          echo "is_prerelease=$IS_PRERELEASE" >> "$GITHUB_OUTPUT"
+          echo "file_name=$FILE_NAME" >> "$GITHUB_OUTPUT"
+          echo "ipa_path=$GITHUB_WORKSPACE/release/$FILE_NAME" >> "$GITHUB_OUTPUT"
+
+      - name: Build unsigned iOS IPA
+        run: bash scripts/build/build-mobile-ipa.sh "${{ steps.meta.outputs.ipa_path }}"
+
+      - name: Upload Actions artifact
+        uses: actions/upload-artifact@v6
+        with:
+          name: mobile-ios-ipa
+          path: ${{ steps.meta.outputs.ipa_path }}
+          retention-days: 14
+
+      - name: Prepare categorized Release notes
+        if: ${{ github.event_name == 'push' || inputs.publish_release }}
+        run: |
+          FILE_NAME="${{ steps.meta.outputs.file_name }}"
+          TAG_NAME="${{ steps.meta.outputs.tag_name }}"
+          APP_VER="${{ steps.meta.outputs.version }}"
+          SHORT_SHA="${{ steps.meta.outputs.short_sha }}"
+          DL_URL="https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG_NAME}/${FILE_NAME}"
+          cat <<EOF > "$RUNNER_TEMP/mobile-release-body.md"
+          ## Pi Studio 手机端（Mobile App）
+
+          > 版本：\`v${APP_VER}\` · 提交：\`${SHORT_SHA}\` · 全程 Noise 端到端加密（支持公网 IP / HTTPS 私有中继）
+
+          ### 移动端下载
+
+          | 平台 | 文件 | 安装方式 |
+          | :--- | :--- | :--- |
+          | **iOS (iPhone / iPad)** | [${FILE_NAME}](${DL_URL}) | 传到手机后用 **SideStore** 或 **AltStore** 导入签名安装 |
+
+          ### 侧载说明
+          1. 在 iPhone 上安装 [SideStore](https://sidestore.io)（推荐，装完可脱离电脑无线续签）或 [AltStore](https://altstore.io/)。
+          2. 直接在手机 Safari 点击上方表格中的 \`.ipa\` 链接下载到「文件」。
+          3. 打开 SideStore → 点右上角 \`+\` → 选中该 \`.ipa\` 即可签名安装到桌面。
+          EOF
+
+      - name: Publish Mobile Release
+        if: ${{ github.event_name == 'push' || inputs.publish_release }}
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag_name }}
+          name: ${{ steps.meta.outputs.tag_name == 'mobile-latest' && 'Pi Studio Mobile (Latest)' || format('Pi Studio Mobile {0}', steps.meta.outputs.tag_name) }}
+          prerelease: ${{ steps.meta.outputs.is_prerelease == 'true' }}
+          make_latest: "false"
+          body_path: ${{ runner.temp }}/mobile-release-body.md
+          overwrite_files: true
+          fail_on_unmatched_files: true
+          files: ${{ steps.meta.outputs.ipa_path }}

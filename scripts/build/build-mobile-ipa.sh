@@ -1,18 +1,30 @@
 #!/usr/bin/env bash
 # Build an unsigned iOS .ipa of remote/app for SideStore / AltStore sideloading.
-# Requires macOS with Xcode Command Line Tools and CocoaPods installed.
+# Requires macOS with full Xcode.app and CocoaPods installed.
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 APP_DIR="$ROOT_DIR/remote/app"
 OUT_DIR="$ROOT_DIR/release"
-OUT_IPA="$OUT_DIR/PiStudio-Remote-unsigned.ipa"
+OUT_IPA="${1:-$OUT_DIR/PiStudio-Remote-unsigned.ipa}"
 
-mkdir -p "$OUT_DIR"
+mkdir -p "$(dirname "$OUT_IPA")"
 cd "$APP_DIR"
 
+if ! xcodebuild -version >/dev/null 2>&1; then
+  if [[ -d "/Applications/Xcode.app/Contents/Developer" ]]; then
+    export DEVELOPER_DIR="/Applications/Xcode.app/Contents/Developer"
+  else
+    echo "ERROR: Full Xcode.app is required to run xcodebuild (CommandLineTools alone cannot build iOS apps)." >&2
+    echo "Install Xcode from the App Store, or build the unsigned .ipa via GitHub Actions (.github/workflows/mobile-release.yml)." >&2
+    exit 1
+  fi
+fi
+
+export NODE_BINARY="${NODE_BINARY:-$(command -v node)}"
+
 echo "==> [1/4] Generating native iOS project (expo prebuild)..."
-npx expo prebuild --platform ios --non-interactive
+CI=1 npx expo prebuild --platform ios --clean --no-install
 
 echo "==> [2/4] Installing CocoaPods dependencies..."
 (cd ios && pod install)

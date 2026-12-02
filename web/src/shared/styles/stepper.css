@@ -9,6 +9,19 @@
   border: var(--field-border-width) solid var(--border);
   border-radius: var(--radius-control);
   background: var(--surface);
+  transition: border-color var(--transition-fast);
+}
+.settings-stepper.is-compact {
+  height: var(--control-sm);
+}
+.settings-stepper.is-compact .settings-stepper-step {
+  width: var(--control-sm);
+  font-size: var(--icon-sm);
+}
+.settings-stepper.is-compact .settings-stepper-value,
+.settings-stepper.is-compact .settings-stepper-input {
+  min-width: 56px;
+  padding: 0 var(--space-2);
 }
 
 .settings-stepper-step {

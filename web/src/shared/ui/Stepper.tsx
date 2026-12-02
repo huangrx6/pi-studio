@@ -12,6 +12,8 @@ type StepperProps = {
   /** Suffix shown next to the number, e.g. " px". */
   unit?: string;
   disabled?: boolean;
+  compact?: boolean;
+  className?: string;
   onChange: (value: number) => void;
 };
 
@@ -30,6 +32,8 @@ export function Stepper({
   step = 1,
   unit = '',
   disabled = false,
+  compact = false,
+  className = '',
   onChange,
 }: StepperProps) {
   const [editing, setEditing] = useState(false);
@@ -84,7 +88,14 @@ export function Stepper({
     if (draft.trim() && Number.isFinite(parsed)) apply(parsed);
   }
 
-  return <div className={`settings-stepper ${disabled ? 'is-disabled' : ''}`}>
+  const classes = [
+    'settings-stepper',
+    compact ? 'is-compact' : '',
+    disabled ? 'is-disabled' : '',
+    className,
+  ].filter(Boolean).join(' ');
+
+  return <div className={classes}>
     <button
       type="button"
       className="settings-stepper-step"

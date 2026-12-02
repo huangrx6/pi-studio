@@ -111,9 +111,9 @@ export function TeamRoomActions({
     setError(null);
     try {
       await window.piApi.teamDeleteRoom(cwd, roomId);
+      onAfterDelete?.();
       toast.success(`已删除群聊「${name}」`);
       await dismiss(() => setConfirmingDelete(false));
-      onAfterDelete?.();
     } catch (cause) {
       setError(errorText(cause));
     } finally {

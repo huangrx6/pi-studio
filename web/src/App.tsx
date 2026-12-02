@@ -22,6 +22,8 @@ import { RemoteHostsCanvas } from './features/remote-hosts/RemoteHostsCanvas';
 import type { RemoteHost, RemoteWorkspace } from './types/remote-hosts';
 import { MobileCanvas } from './features/mobile/MobileCanvas';
 import { RemotePairingConfirmModal } from './features/mobile/RemotePairingConfirmModal';
+import { DictationProvider } from './features/speech/DictationProvider';
+import { smartJoinInsertion } from './features/speech/target-router';
 import { TeamCanvas, type TeamRoute } from './features/team/TeamCanvas';
 import { LogViewerModal } from './features/logs/LogViewerModal';
 import { AppSidebar, type HostsView, type MobileView, type PlansView, type SidebarSection } from './shell/sidebar/AppSidebar';
@@ -503,6 +505,8 @@ export function App() {
             return;
           }
         }
+        openBrowserTab(raw, { background: Boolean(settings?.openLinksInBackground) });
+        return;
       } catch {
         // Fall through to workbench browser.
       }
@@ -1163,10 +1167,43 @@ export function App() {
     if (last?.cwd !== workbench.cwd || last.owner === workbench.layoutOwner) return;
     void tabNavigation.current.openWorktree(workbench.cwd);
   }, [navigationReady, workbench.ready, workbench.shared, workbench.cwd, workbench.layoutOwner]);
+  const handleInsertDictationToConversation = useCallback(async (text: string): Promise<boolean> => {
+    const cleaned = text.trim();
+    if (!cleaned) return false;
+    if (settingsOpen && !await closeSettings({ restoreFocus: false })) return false;
+    if (section !== 'conversations' || appHubOpen) selectSection('conversations');
+    workbench.activate('chat');
+    requestAnimationFrame(() => {
+      const editor = composerEditorRef.current;
+      if (editor) {
+        const current = editor.value;
+        const joined = smartJoinInsertion(current.slice(-1), cleaned);
+        editor.focus();
+        editor.setSelectionRange(current.length, current.length);
+        editor.replaceSelection(joined);
+        return;
+      }
+      setPrompt((prev) => `${prev}${smartJoinInsertion(prev.slice(-1), cleaned)}`);
+      requestAnimationFrame(() => {
+        const mounted = composerEditorRef.current;
+        if (!mounted) return;
+        mounted.focus();
+        const len = mounted.value.length;
+        mounted.setSelectionRange(len, len);
+      });
+    });
+    return true;
+  }, [settingsOpen, closeSettings, section, appHubOpen, selectSection, workbench, composerEditorRef, setPrompt]);
   return (
     <GitRepositoryContext.Provider value={repositories}>
     <MarkdownActions.Provider value={markdownActionsValue}>
     <ExtensionAppearanceContext.Provider value={preferences.extensionAppearances}>
+    <DictationProvider
+      workspace={workspace}
+      shortcuts={preferences.shortcuts}
+      onOpenSpeechSettings={() => openSettingsPage('speech')}
+      onInsertToConversation={handleInsertDictationToConversation}
+    >
     {/* 四周留白使用独立的背景透明度、柔化和遮罩设置。 */}
     {preferences.backgroundMedia && <BackgroundLayer
       media={preferences.backgroundMedia}
@@ -1229,6 +1266,7 @@ export function App() {
           loadingProjects={stateLoading}
           projectsError={conversationListRefreshError}
           onReloadProjects={loadState}
+          onOpenSettings={openSettingsPage}
           onExpandSidebar={sidebarCollapsed ? () => setSidebarCollapsed(false) : undefined}
         />;
         if (section === 'mobile') return <MobileCanvas
@@ -1236,6 +1274,7 @@ export function App() {
           sidebarCollapsed={sidebarCollapsed}
           onExpandSidebar={() => setSidebarCollapsed(false)}
           onSelectView={setMobileView}
+          onOpenMobileSettings={() => void settingsWorkspace.controller.openSettings('mobile')}
         />;
         return appHubOpen ? (
           <SurfaceActiveContext.Provider value={!settingsOpen && !workbench.activeTab}>
@@ -1305,6 +1344,10 @@ export function App() {
         onOpenGitChanges={() => openGit('changes')}
         onChooseWorkspace={chooseFile}
         onOpenBrowser={(url) => openBrowserTab(url || '')}
+        onOpenMobileView={(view) => {
+          setMobileView(view);
+          onSidebarSectionChange('mobile');
+        }}
         onOpenLogs={() => setLogViewerOpen(true)}
         onOpenConversation={(id) => { void conversation.openSession({ id }); }}
         sidebar={{ collapsed: sidebarCollapsed, setCollapsed: setSidebarCollapsed }}
@@ -1582,6 +1625,7 @@ export function App() {
       <RemotePairingConfirmModal />
 
     </div>
+    </DictationProvider>
     </ExtensionAppearanceContext.Provider>
     </MarkdownActions.Provider>
     </GitRepositoryContext.Provider>

@@ -62,6 +62,7 @@
 
 | 版本 | 平台支持 | 主要变化 |
 | --- | --- | --- |
+| [v0.0.14](../../.github/release-notes/v0.0.14.md) | macOS / Windows | 多智能体团队工作台与外部 CLI 引擎编排、本地离线（sherpa-onnx）/ 云端双轨语音听写、桌面通知中心、浮动工作区设置、Expo 原生移动端与三栏 Git 冲突解决、终端主题导入与浏览器增强 |
 | [v0.0.13](../../.github/release-notes/v0.0.13.md) | macOS / Windows | 官方沙箱插件生态（任务看板 v2.1.7 / PARA 知识库 v1.4.2 / Excalidraw）、内嵌浏览器操控接管、无人值守定时计划（Plans）、SSH 远程主机、E2EE 手机远控、子智能体角色、应用日志与请求事件中心、全新视觉与官网 |
 | [v0.0.12](../../.github/release-notes/v0.0.12.md) | macOS / Windows | 长对话流式前缀冻结与虚拟滚动、终端批处理、壁纸 2560px 降耗、更新三步闭环修复、用户消息附件合并气泡 |
 | [v0.0.11](../../.github/release-notes/v0.0.11.md) | macOS / Windows | HTTP/SOCKS5 网络代理与免密钥测速、全应用 38 处折叠区与表单统一、实时流式 Token/TPS 指标、额度扩展认证 |

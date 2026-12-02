@@ -38,7 +38,11 @@ const {
 const PRIORITY_WEIGHT = { urgent: 0, high: 1, medium: 2, low: 3 };
 
 const activeExecutions = new Map(); // taskId -> { runId, botId, workspace, controller, promise }
+const activeReviews = new Map(); // taskId -> { controller, promise }
 const activeRoomReplies = new Map(); // messageId -> { roomId, botId, workspace, controller, promise }
+const pendingDispatchNotes = new Map(); // taskId -> { extraNote, trigger }
+const STREAM_PERSIST_INTERVAL_MS = 300;
+const MAX_ROOM_SESSION_CACHE_SIZE = 512;
 const listeners = new Set();
 let customTaskExecutor = null;
 let customAutoReviewer = null;
@@ -175,6 +179,7 @@ async function runAutoReviewWithEngine({ task, reviewerBot, prompt, signal }) {
     bot: {
       ...reviewerBot,
       enableTeamMcp: false,
+      enginePermissionMode: 'cli_default',
     },
     run: {
       id: `review-run-${Date.now()}`,
@@ -319,6 +324,7 @@ function launchExecution(task, bot, trigger = 'dispatch', extraNote = '') {
       }
       const freshTask = getTeamTask(task.id) || task;
       const prompt = buildTeamTaskPrompt(freshTask, bot, worktreeInfo, extraNote);
+      let lastPersistAt = 0;
       const outcome = await runner({
         task: freshTask,
         bot,
@@ -328,8 +334,11 @@ function launchExecution(task, bot, trigger = 'dispatch', extraNote = '') {
         signal: controller.signal,
         onTeamChange: emitTeamChange,
         onTranscriptUpdate: (transcript) => {
+          const now = Date.now();
+          if (lastPersistAt !== 0 && now - lastPersistAt < STREAM_PERSIST_INTERVAL_MS) return;
+          lastPersistAt = now;
           updateTaskRun(run.id, { transcript });
-          emitTeamChange({ workspace: task.workspace, kind: 'task', id: task.id });
+          emitTeamChange({ workspace: task.workspace, kind: 'task', id: task.id, streaming: true });
         },
       });
 
@@ -401,10 +410,19 @@ function launchExecution(task, bot, trigger = 'dispatch', extraNote = '') {
         return;
       }
 
-      // Independent Auto-Review Squad: run read-only Reviewer Bot if configured and changes exist.
-      const reviewerBot = latest.reviewerBotId && latest.reviewerBotId !== bot.id
+      // Independent Auto-Review Squad: run read-only Reviewer Bot if configured on the task or enabled globally in Team Orchestration settings.
+      const teamSettings = getTeamSettings();
+      let reviewerBot = latest.reviewerBotId && latest.reviewerBotId !== bot.id
         ? getTeamBot(latest.reviewerBotId)
         : null;
+      if (!reviewerBot && teamSettings.autoReviewOnComplete) {
+        const defaultRev = teamSettings.defaultReviewerBotId && teamSettings.defaultReviewerBotId !== bot.id
+          ? getTeamBot(teamSettings.defaultReviewerBotId)
+          : null;
+        reviewerBot = defaultRev
+          || listTeamBots().find((candidate) => candidate.id !== bot.id && candidate.roleKind === 'reviewer')
+          || null;
+      }
       const autoFixCount = countAutoReviewFixRuns(task.id);
       if (reviewerBot && diffDetail?.changed) {
         updateTeamTask(task.id, { status: 'auto_reviewing' });
@@ -545,7 +563,10 @@ async function pumpTeamQueue() {
         if (!bot) continue;
         const botLimit = Math.max(1, Number(bot.runtimeOverrides?.maxConcurrent || 1));
         if (activeCountForBot(bot.id) >= botLimit) continue;
-        launchExecution(task, bot, task.latestRun ? 'review_feedback' : 'dispatch');
+        const pending = pendingDispatchNotes.get(task.id);
+        pendingDispatchNotes.delete(task.id);
+        const resolvedTrigger = pending?.trigger || (task.latestRun ? 'review_feedback' : 'dispatch');
+        launchExecution(task, bot, resolvedTrigger, pending?.extraNote || '');
       }
     } while (pumpAgain);
   } finally {
@@ -556,7 +577,7 @@ async function pumpTeamQueue() {
 function dispatchTeamTask(taskId, { botId, extraNote = '', trigger = '' } = {}) {
   const current = getTeamTask(taskId);
   if (!current) throw new Error('任务不存在');
-  if (activeExecutions.has(taskId) || current.status === 'in_progress' || current.status === 'auto_reviewing') {
+  if (activeExecutions.has(taskId) || activeReviews.has(taskId) || current.status === 'in_progress' || current.status === 'auto_reviewing') {
     throw new Error('该任务正在执行中');
   }
   const effectiveBotId = botId || current.assigneeBotId;
@@ -594,9 +615,11 @@ function dispatchTeamTask(taskId, { botId, extraNote = '', trigger = '' } = {}) 
       && (settings.globalConcurrencyCap === 0 || activeExecutions.size + countActiveSubagents() < settings.globalConcurrencyCap)
       && activeCountForBot(bot.id) < botLimit;
     if (canStartNow) {
+      pendingDispatchNotes.delete(taskId);
       launchExecution(updated, bot, resolvedTrigger, extraNote);
       return getTeamTask(taskId);
     }
+    pendingDispatchNotes.set(taskId, { extraNote, trigger: resolvedTrigger });
   }
   void pumpTeamQueue();
   return getTeamTask(taskId);
@@ -665,24 +688,32 @@ async function readTeamTaskTranscript(taskId, { limit = 60 } = {}) {
 }
 
 async function stopTeamTask(taskId) {
+  pendingDispatchNotes.delete(taskId);
   const task = getTeamTask(taskId);
   if (!task) throw new Error('任务不存在');
+  const activeReview = activeReviews.get(taskId);
+  if (activeReview) {
+    activeReview.controller.abort();
+    await activeReview.promise?.catch(() => {});
+  }
   const active = activeExecutions.get(taskId);
   if (active) {
     active.controller.abort();
     await active.promise.catch(() => {});
     return getTeamTask(taskId);
   }
-  if (task.status === 'queued' || task.status === 'in_progress' || task.status === 'auto_reviewing') {
+  const latest = getTeamTask(taskId) || task;
+  if (latest.status === 'queued' || latest.status === 'in_progress' || latest.status === 'auto_reviewing') {
     const updated = updateTeamTask(taskId, { status: 'backlog', lastError: '' });
     emitTeamChange({ workspace: updated.workspace, kind: 'task', id: updated.id });
     return updated;
   }
-  return task;
+  return latest;
 }
 
 function recoverTeamTasksOnStartup() {
   const studio = getStudioDatabase();
+  const now = Date.now();
   const stuck = studio.db.prepare(
     "SELECT id, workspace FROM team_board_tasks WHERE status IN ('in_progress', 'auto_reviewing')",
   ).all();
@@ -693,19 +724,99 @@ function recoverTeamTasksOnStartup() {
           last_error = '上次应用退出时任务被中断，可点击重新派发继续执行',
           updated_at = ?
       WHERE id = ?
-    `).run(Date.now(), row.id);
+    `).run(now, row.id);
     studio.db.prepare(`
       UPDATE team_board_task_runs
       SET status = 'stopped', finished_at = COALESCE(finished_at, ?)
       WHERE task_id = ? AND status = 'running'
-    `).run(Date.now(), row.id);
+    `).run(now, row.id);
   }
+
+  // Also clear any project-room bot replies left stuck in `streaming: true` from a crash/quit.
+  let recoveredRoomMessages = 0;
+  try {
+    const streamingRows = studio.db.prepare(
+      "SELECT id, content, payload_json FROM team_room_messages WHERE payload_json LIKE '%\"streaming\":true%'",
+    ).all();
+    for (const row of streamingRows) {
+      let payload = {};
+      try {
+        payload = JSON.parse(row.payload_json || '{}') || {};
+      } catch {
+        payload = {};
+      }
+      if (!payload.streaming) continue;
+      const nextPayload = { ...payload, streaming: false, error: true };
+      const currentText = String(row.content || '').trim();
+      const nextContent = !currentText || currentText === '正在思考…'
+        ? '上次应用退出时回复被中断，可重新 @ 成员继续'
+        : currentText;
+      studio.db.prepare(
+        'UPDATE team_room_messages SET content = ?, payload_json = ? WHERE id = ?',
+      ).run(nextContent, JSON.stringify(nextPayload), row.id);
+      recoveredRoomMessages += 1;
+    }
+  } catch {
+    // Ignore if table not present in minimal test DB.
+  }
+
   void pumpTeamQueue();
-  return { recovered: stuck.length };
+  return { recovered: stuck.length, recoveredRoomMessages };
 }
 
-const MAX_ROOM_RELAY_DEPTH = 2;
+function getMaxRoomRelayDepth() {
+  try {
+    const val = Number(getTeamSettings().maxRoomRelayDepth);
+    if (Number.isFinite(val)) return Math.max(0, Math.min(5, Math.floor(val)));
+  } catch {
+    // Fallback to default in isolated environments.
+  }
+  return 2;
+}
 const roomBotSessionCache = new Map(); // `${roomId}:${botId}` -> engineSessionId
+
+function setRoomBotSessionCache(key, sessionId) {
+  if (!key || !sessionId) return;
+  if (roomBotSessionCache.has(key)) {
+    roomBotSessionCache.delete(key);
+  } else if (roomBotSessionCache.size >= MAX_ROOM_SESSION_CACHE_SIZE) {
+    const oldestKey = roomBotSessionCache.keys().next().value;
+    if (oldestKey !== undefined) roomBotSessionCache.delete(oldestKey);
+  }
+  roomBotSessionCache.set(key, sessionId);
+}
+
+function stopRoomChatRepliesForRoom(roomId) {
+  if (!roomId) return 0;
+  let stopped = 0;
+  for (const [messageId, entry] of activeRoomReplies.entries()) {
+    if (entry.roomId === roomId) {
+      entry.controller.abort();
+      stopped += 1;
+    }
+  }
+  const prefix = `${roomId}:`;
+  for (const key of [...roomBotSessionCache.keys()]) {
+    if (key.startsWith(prefix)) roomBotSessionCache.delete(key);
+  }
+  return stopped;
+}
+
+function stopRoomChatRepliesForBot(botId) {
+  if (!botId) return 0;
+  let stopped = 0;
+  for (const entry of activeRoomReplies.values()) {
+    if (entry.botId === botId) {
+      entry.controller.abort();
+      stopped += 1;
+    }
+  }
+  const suffix = `:${botId}`;
+  for (const key of [...roomBotSessionCache.keys()]) {
+    if (key.endsWith(suffix)) roomBotSessionCache.delete(key);
+  }
+  return stopped;
+}
 
 function summarizeToolArguments(args) {
   if (!args || typeof args !== 'object') return '';
@@ -771,7 +882,7 @@ function findLastRoomBotSessionId(roomId, botId, history = []) {
       && item.payload.engineSessionId.trim()
     ) {
       const sid = item.payload.engineSessionId.trim();
-      roomBotSessionCache.set(key, sid);
+      setRoomBotSessionCache(key, sid);
       return sid;
     }
   }
@@ -819,7 +930,7 @@ function buildRoomChatPrompt({ room, bot, roomBots, history, triggerMessage, rel
     '[群聊回复要求]',
     '1. 请直接、简洁、自然地回复最新消息，使用与用户相同的语言。',
     '2. 当前处于项目群聊讨论模式：除非用户明确要求修改文件，否则仅回答问题、给出思路或阅读分析；若需在隔离工作树中执行较重的代码开发，可提示用户使用 /task 或 /plan 建卡派发。',
-    relayDepth < MAX_ROOM_RELAY_DEPTH
+    relayDepth < getMaxRoomRelayDepth()
       ? '3. 若你需要频道内某位队友接力回应（例如用户要求你们互相讨论、对接方案或由对方补充审查意见），可在回复中明确写出 `@成员全名` 将话筒交给对方（仅在确有实质问题需对方回应时使用，勿做无意义寒暄）。'
       : '3. 本轮为接力讨论收口轮，请直接给出明确结论，不要再 @ 其他成员触发下一轮。',
   );
@@ -910,6 +1021,7 @@ function triggerRoomChatReplies({ room, message, targets = [], roomBots = [], re
 
     const runWithSession = async (sessionId, effectivePrompt) => {
       let lastLiveKey = '';
+      let lastPersistAt = 0;
       return runner({
         task: makeSyntheticTask(sessionId),
         bot: chatBot,
@@ -921,8 +1033,14 @@ function triggerRoomChatReplies({ room, message, targets = [], roomBots = [], re
         onTranscriptUpdate: (transcript) => {
           const live = extractReplyStateFromTranscript(transcript);
           const liveKey = `${live.text.length}:${live.thinking.length}:${live.toolCalls.length}`;
-          if ((live.text || live.thinking || live.toolCalls.length) && liveKey !== lastLiveKey) {
+          const now = Date.now();
+          if (
+            (live.text || live.thinking || live.toolCalls.length)
+            && liveKey !== lastLiveKey
+            && (lastPersistAt === 0 || now - lastPersistAt >= STREAM_PERSIST_INTERVAL_MS)
+          ) {
             lastLiveKey = liveKey;
+            lastPersistAt = now;
             updateRoomMessage(placeholder.id, {
               content: live.text || '正在思考…',
               payload: {
@@ -932,7 +1050,7 @@ function triggerRoomChatReplies({ room, message, targets = [], roomBots = [], re
                 toolCalls: live.toolCalls,
               },
             });
-            emitTeamChange({ workspace: room.workspace, kind: 'room', id: room.id });
+            emitTeamChange({ workspace: room.workspace, kind: 'room', id: room.id, streaming: true });
           }
         },
       });
@@ -969,7 +1087,7 @@ function triggerRoomChatReplies({ room, message, targets = [], roomBots = [], re
           || (controller.signal.aborted ? '已停止回复' : '已完成思考，但未返回文本内容');
         const nextSessionId = String(outcome?.engineSessionId || outcome?.conversationId || existingSessionId || '').trim();
         if (nextSessionId && !controller.signal.aborted) {
-          roomBotSessionCache.set(`${room.id}:${bot.id}`, nextSessionId);
+          setRoomBotSessionCache(`${room.id}:${bot.id}`, nextSessionId);
         }
 
         const finalized = updateRoomMessage(placeholder.id, {
@@ -989,7 +1107,7 @@ function triggerRoomChatReplies({ room, message, targets = [], roomBots = [], re
         });
 
         // Controlled Bot-to-Bot Relay: if this bot explicitly @mentioned another member in the room, pass the mic (max 2 hops).
-        if (!controller.signal.aborted && relayDepth < MAX_ROOM_RELAY_DEPTH && roomBots.length > 1) {
+        if (!controller.signal.aborted && relayDepth < getMaxRoomRelayDepth() && roomBots.length > 1) {
           const peers = roomBots.filter((peer) => peer.id !== bot.id);
           const mentionedPeers = extractMentionedBots(finalText, peers).slice(0, 1);
           if (mentionedPeers.length > 0 && finalized) {
@@ -1029,119 +1147,173 @@ function triggerRoomChatReplies({ room, message, targets = [], roomBots = [], re
 async function triggerTaskAutoReview(taskId, { reviewerBotId = '', autoFix = true } = {}) {
   const task = getTeamTask(taskId);
   if (!task) throw new Error('任务不存在');
-  if (task.status === 'in_progress' || task.status === 'auto_reviewing' || task.status === 'queued') {
+  if (
+    activeExecutions.has(taskId)
+    || activeReviews.has(taskId)
+    || task.status === 'in_progress'
+    || task.status === 'auto_reviewing'
+    || task.status === 'queued'
+  ) {
     throw new Error('任务正在运行中，请等待完成后再发起 AI 自动审查');
   }
-  const allBots = listTeamBots();
-  const requestedReviewer = reviewerBotId ? getTeamBot(reviewerBotId) : null;
-  const configuredReviewer = task.reviewerBotId ? getTeamBot(task.reviewerBotId) : null;
-  const fallbackReviewer = allBots.find((b) => b.id !== task.assigneeBotId && b.roleKind === 'reviewer')
-    || allBots.find((b) => b.id !== task.assigneeBotId && b.roleKind === 'lead')
-    || allBots.find((b) => b.id !== task.assigneeBotId)
-    || allBots[0]
-    || null;
-  const reviewerBot = requestedReviewer || configuredReviewer || fallbackReviewer;
-  if (!reviewerBot) throw new Error('尚未创建可用于自动审查的 AI 成员，请先在「AI 成员」中添加');
+  const reviewController = new AbortController();
+  const reviewEntry = { controller: reviewController, promise: null };
+  activeReviews.set(taskId, reviewEntry);
 
-  const fullDiff = await inspectTaskDiff(task.id);
-  if (!fullDiff.changed) {
-    throw new Error('当前任务工作树暂无代码差异，无法发起自动审查');
-  }
+  const runReview = async () => {
+    const allBots = listTeamBots();
+    const teamSettings = getTeamSettings();
+    const requestedReviewer = reviewerBotId ? getTeamBot(reviewerBotId) : null;
+    const configuredReviewer = task.reviewerBotId ? getTeamBot(task.reviewerBotId) : null;
+    const settingsDefaultReviewer = teamSettings.defaultReviewerBotId && teamSettings.defaultReviewerBotId !== task.assigneeBotId
+      ? getTeamBot(teamSettings.defaultReviewerBotId)
+      : null;
+    const fallbackReviewer = allBots.find((b) => b.id !== task.assigneeBotId && b.roleKind === 'reviewer')
+      || allBots.find((b) => b.id !== task.assigneeBotId && b.roleKind === 'lead')
+      || allBots.find((b) => b.id !== task.assigneeBotId)
+      || allBots[0]
+      || null;
+    const reviewerBot = requestedReviewer || configuredReviewer || settingsDefaultReviewer || fallbackReviewer;
+    if (!reviewerBot) throw new Error('尚未创建可用于自动审查的 AI 成员，请先在「AI 成员」中添加');
 
-  if (task.reviewerBotId !== reviewerBot.id && reviewerBot.id !== task.assigneeBotId) {
-    updateTeamTask(task.id, { reviewerBotId: reviewerBot.id });
-  }
-  updateTeamTask(task.id, { status: 'auto_reviewing', lastError: '' });
-  emitTeamChange({ workspace: task.workspace, kind: 'task', id: task.id });
-
-  try {
-    const reviewerFn = customAutoReviewer || runAutoReviewWithEngine;
-    const reviewOutcome = await reviewerFn({
-      task: getTeamTask(task.id) || task,
-      reviewerBot,
-      diff: fullDiff,
-      prompt: buildAutoReviewPrompt(task, reviewerBot, fullDiff),
-    });
-    const roundNo = (task.latestRun?.runNo || 0) + 1;
-    const notes = Array.isArray(reviewOutcome?.notes) ? reviewOutcome.notes : [];
-    const savedNotes = [];
-    for (const note of notes) {
-      if (!note?.body) continue;
-      savedNotes.push(saveReviewAnnotation({
-        scopeKind: 'team_task',
-        scopeId: task.id,
-        targetKind: 'diff_line',
-        filePath: note.filePath || '',
-        side: note.side || 'right',
-        startLine: note.startLine,
-        endLine: note.endLine,
-        codeSnippet: note.codeSnippet || '',
-        authorType: 'reviewer_bot',
-        authorId: reviewerBot.id,
-        severity: note.severity || 'suggestion',
-        body: note.body,
-        status: 'submitted',
-        roundNo,
-      }));
+    const fullDiff = await inspectTaskDiff(task.id);
+    if (reviewController.signal.aborted) {
+      return {
+        ok: false,
+        verdict: 'approved',
+        summary: '自动审查已取消',
+        notesCount: 0,
+        mustFixCount: 0,
+        autoFixTriggered: false,
+        reviewerBotName: reviewerBot.name,
+        task: getTeamTask(task.id),
+      };
     }
-    const mustFixes = savedNotes.filter((n) => n.severity === 'must_fix');
-    const verdict = reviewOutcome?.verdict === 'changes_requested' || mustFixes.length > 0
-      ? 'changes_requested'
-      : 'approved';
-    const summary = String(reviewOutcome?.summary || '').trim()
-      || (verdict === 'approved' ? `${reviewerBot.name} 审查通过，未发现阻塞缺陷。` : `${reviewerBot.name} 发现 ${savedNotes.length} 项待修改意见。`);
-
-    const assigneeBot = task.assigneeBotId ? getTeamBot(task.assigneeBotId) : null;
-    let autoFixTriggered = false;
-    if (autoFix && verdict === 'changes_requested' && assigneeBot && assigneeBot.id !== reviewerBot.id) {
-      updateTeamTask(task.id, { status: 'queued', reviewVerdict: 'changes_requested' });
-      const fixPrompt = formatAnnotationsPrompt(
-        mustFixes.length ? mustFixes : savedNotes,
-        `主 Agent 自动审查（${reviewerBot.name}）提出以下修改意见，请在原 Worktree 完成修复：`,
-      );
-      launchExecution(getTeamTask(task.id), assigneeBot, 'auto_review_fix', fixPrompt);
-      autoFixTriggered = true;
-    } else {
-      updateTeamTask(task.id, { status: 'in_review', reviewVerdict: verdict });
+    if (!fullDiff.changed) {
+      throw new Error('当前任务工作树暂无代码差异，无法发起自动审查');
     }
 
-    if (task.roomId) {
-      postRoomMessage(task.roomId, {
-        taskId: task.id,
-        senderType: 'bot',
-        senderBotId: reviewerBot.id,
-        messageKind: 'chat',
-        content: `[AI 自动审查 · 任务 #${task.seqNo}] ${verdict === 'approved' ? '✅ 审查通过' : '⚠️ 建议修改'}${autoFixTriggered ? '（已自动打回执行成员修复）' : ''}\n\n${summary}`,
-        payload: {
-          streaming: false,
-          engineId: reviewerBot.engineId || 'pi-studio',
-          reviewVerdict: verdict,
-          notesCount: savedNotes.length,
-        },
+    if (task.reviewerBotId !== reviewerBot.id && reviewerBot.id !== task.assigneeBotId) {
+      updateTeamTask(task.id, { reviewerBotId: reviewerBot.id });
+    }
+    updateTeamTask(task.id, { status: 'auto_reviewing', lastError: '' });
+    emitTeamChange({ workspace: task.workspace, kind: 'task', id: task.id });
+
+    try {
+      const reviewerFn = customAutoReviewer || runAutoReviewWithEngine;
+      const reviewOutcome = await reviewerFn({
+        task: getTeamTask(task.id) || task,
+        reviewerBot,
+        diff: fullDiff,
+        prompt: buildAutoReviewPrompt(task, reviewerBot, fullDiff),
+        signal: reviewController.signal,
       });
-    }
+      if (reviewController.signal.aborted) {
+        updateTeamTask(task.id, { status: 'in_review' });
+        emitTeamChange({ workspace: task.workspace, kind: 'task', id: task.id });
+        return {
+          ok: false,
+          verdict: 'approved',
+          summary: '自动审查已取消',
+          notesCount: 0,
+          mustFixCount: 0,
+          autoFixTriggered: false,
+          reviewerBotName: reviewerBot.name,
+          task: getTeamTask(task.id),
+        };
+      }
+      const roundNo = (task.latestRun?.runNo || 0) + 1;
+      const notes = Array.isArray(reviewOutcome?.notes) ? reviewOutcome.notes : [];
+      const savedNotes = [];
+      for (const note of notes) {
+        if (!note?.body) continue;
+        savedNotes.push(saveReviewAnnotation({
+          scopeKind: 'team_task',
+          scopeId: task.id,
+          targetKind: 'diff_line',
+          filePath: note.filePath || '',
+          side: note.side || 'right',
+          startLine: note.startLine,
+          endLine: note.endLine,
+          codeSnippet: note.codeSnippet || '',
+          authorType: 'reviewer_bot',
+          authorId: reviewerBot.id,
+          severity: note.severity || 'suggestion',
+          body: note.body,
+          status: 'submitted',
+          roundNo,
+        }));
+      }
+      const mustFixes = savedNotes.filter((n) => n.severity === 'must_fix');
+      const verdict = reviewOutcome?.verdict === 'changes_requested' || mustFixes.length > 0
+        ? 'changes_requested'
+        : 'approved';
+      const summary = String(reviewOutcome?.summary || '').trim()
+        || (verdict === 'approved' ? `${reviewerBot.name} 审查通过，未发现阻塞缺陷。` : `${reviewerBot.name} 发现 ${savedNotes.length} 项待修改意见。`);
 
-    emitTeamChange({ workspace: task.workspace, kind: 'task', id: task.id });
-    return {
-      ok: true,
-      verdict,
-      summary,
-      notesCount: savedNotes.length,
-      mustFixCount: mustFixes.length,
-      autoFixTriggered,
-      reviewerBotName: reviewerBot.name,
-      task: getTeamTask(task.id),
-    };
-  } catch (error) {
-    updateTeamTask(task.id, { status: 'in_review' });
-    emitTeamChange({ workspace: task.workspace, kind: 'task', id: task.id });
-    throw error;
-  }
+      const assigneeBot = task.assigneeBotId ? getTeamBot(task.assigneeBotId) : null;
+      let autoFixTriggered = false;
+      if (autoFix && verdict === 'changes_requested' && assigneeBot && assigneeBot.id !== reviewerBot.id) {
+        updateTeamTask(task.id, { status: 'queued', reviewVerdict: 'changes_requested' });
+        const fixPrompt = formatAnnotationsPrompt(
+          mustFixes.length ? mustFixes : savedNotes,
+          `主 Agent 自动审查（${reviewerBot.name}）提出以下修改意见，请在原 Worktree 完成修复：`,
+        );
+        launchExecution(getTeamTask(task.id), assigneeBot, 'auto_review_fix', fixPrompt);
+        autoFixTriggered = true;
+      } else {
+        updateTeamTask(task.id, { status: 'in_review', reviewVerdict: verdict });
+      }
+
+      if (task.roomId) {
+        postRoomMessage(task.roomId, {
+          taskId: task.id,
+          senderType: 'bot',
+          senderBotId: reviewerBot.id,
+          messageKind: 'chat',
+          content: `[AI 自动审查 · 任务 #${task.seqNo}] ${verdict === 'approved' ? '✅ 审查通过' : '⚠️ 建议修改'}${autoFixTriggered ? '（已自动打回执行成员修复）' : ''}\n\n${summary}`,
+          payload: {
+            streaming: false,
+            engineId: reviewerBot.engineId || 'pi-studio',
+            reviewVerdict: verdict,
+            notesCount: savedNotes.length,
+          },
+        });
+      }
+
+      emitTeamChange({ workspace: task.workspace, kind: 'task', id: task.id });
+      return {
+        ok: true,
+        verdict,
+        summary,
+        notesCount: savedNotes.length,
+        mustFixCount: mustFixes.length,
+        autoFixTriggered,
+        reviewerBotName: reviewerBot.name,
+        task: getTeamTask(task.id),
+      };
+    } catch (error) {
+      updateTeamTask(task.id, { status: 'in_review' });
+      emitTeamChange({ workspace: task.workspace, kind: 'task', id: task.id });
+      throw error;
+    }
+  };
+
+  reviewEntry.promise = runReview().finally(() => {
+    if (activeReviews.get(taskId) === reviewEntry) {
+      activeReviews.delete(taskId);
+    }
+  });
+  return reviewEntry.promise;
 }
 
 async function shutdownTeamOrchestrator() {
   const pending = [];
   for (const entry of activeExecutions.values()) {
+    entry.controller.abort();
+    if (entry.promise) pending.push(entry.promise.catch(() => {}));
+  }
+  for (const entry of activeReviews.values()) {
     entry.controller.abort();
     if (entry.promise) pending.push(entry.promise.catch(() => {}));
   }
@@ -1154,9 +1326,10 @@ async function shutdownTeamOrchestrator() {
 }
 
 async function waitForTeamExecutionsForTest() {
-  while (activeExecutions.size > 0 || activeRoomReplies.size > 0) {
+  while (activeExecutions.size > 0 || activeReviews.size > 0 || activeRoomReplies.size > 0) {
     await Promise.allSettled([
       ...[...activeExecutions.values()].map((entry) => entry.promise),
+      ...[...activeReviews.values()].map((entry) => entry.promise),
       ...[...activeRoomReplies.values()].map((entry) => entry.promise),
     ]);
   }
@@ -1176,6 +1349,8 @@ module.exports = {
   setTeamTaskExecutorForTest,
   shutdownTeamOrchestrator,
   steerTeamTask,
+  stopRoomChatRepliesForBot,
+  stopRoomChatRepliesForRoom,
   stopRoomChatReply,
   stopTeamTask,
   triggerRoomChatReplies,

@@ -1,0 +1,481 @@
+/* Settings -> 智能体与安全 -> 外部 CLI 引擎 & 团队编排 */
+
+.team-settings-page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-5);
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.team-settings-page .settings-preference-card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.team-settings-inline-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font-size: inherit;
+  font-weight: var(--weight-medium);
+  cursor: pointer;
+}
+
+.team-settings-inline-link:hover {
+  text-decoration: underline;
+}
+
+/* Engine rows (aligned with Orca Agents list + Pi Studio PreferenceRow rhythm) */
+.team-engine-list {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border-top: 1px solid var(--divider);
+}
+
+.team-engine-row {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border-bottom: 1px solid var(--divider);
+}
+
+.team-engine-row:last-child {
+  border-bottom: 0;
+}
+
+.team-engine-row.is-disabled > .team-engine-row-head {
+  opacity: 0.62;
+}
+
+.team-engine-row-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+  padding-block: var(--space-3);
+  padding-inline: 0;
+  min-height: 58px;
+  min-width: 0;
+}
+
+.team-engine-row-main {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.team-engine-row-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.team-engine-row-title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+
+.team-engine-row-title strong {
+  font-size: var(--text-label);
+  font-weight: var(--weight-semibold);
+  color: var(--text);
+}
+
+.team-engine-row-meta {
+  font-size: var(--text-description);
+  color: var(--muted);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.team-engine-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 20px;
+  padding: 0 7px;
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-round);
+  background: var(--surface-subtle);
+  color: var(--muted);
+  font-size: var(--text-caption);
+  font-weight: var(--weight-medium);
+  white-space: nowrap;
+}
+
+.team-engine-tag.is-ok {
+  color: var(--success);
+  background: var(--badge-emerald-soft);
+  border-color: var(--success-border);
+}
+
+.team-engine-tag.is-warn {
+  color: var(--warning);
+  background: var(--badge-amber-soft);
+  border-color: var(--warning-border);
+}
+
+.team-engine-tag.is-error {
+  color: var(--error);
+  background: var(--error-soft);
+  border-color: var(--error-border);
+}
+
+.team-engine-row-controls {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex: none;
+}
+
+.team-engine-probe-btn,
+.team-engine-expand-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: var(--control-sm);
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--muted);
+  font-size: var(--text-caption);
+  font-weight: var(--weight-medium);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast);
+}
+
+.team-engine-probe-btn:hover:not(:disabled),
+.team-engine-expand-btn:hover:not(:disabled) {
+  background: var(--surface-hover);
+  border-color: var(--border-hover);
+  color: var(--text);
+}
+
+.team-engine-expand-btn {
+  width: var(--control-sm);
+  padding: 0;
+  border-color: transparent;
+}
+
+.team-engine-expand-btn svg {
+  transition: transform var(--transition-fast);
+}
+
+.team-engine-expand-btn.is-open svg {
+  transform: rotate(90deg);
+}
+
+.team-engine-drawer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin-bottom: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-control);
+  background: var(--surface-subtle);
+}
+
+.team-engine-path-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-control);
+  background: var(--surface-floating);
+  font-size: var(--text-caption);
+  color: var(--muted);
+}
+
+.team-engine-path-row code {
+  font-family: var(--mono);
+  font-size: var(--text-code);
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.team-engine-health-note {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-control);
+  background: var(--surface-floating);
+  font-size: var(--text-description);
+  color: var(--muted);
+}
+
+.team-engine-health-note.is-ok {
+  border-color: var(--success-border);
+  color: var(--text);
+}
+
+.team-engine-health-note.is-error {
+  border-color: var(--error-border);
+  background: var(--error-soft);
+  color: var(--error);
+}
+
+.team-engine-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+
+.team-engine-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--settings-field-gap);
+  min-width: 0;
+}
+
+.team-engine-field.is-wide {
+  grid-column: 1 / -1;
+}
+
+.team-engine-field > span {
+  font-size: var(--text-description);
+  color: var(--muted);
+}
+
+.team-engine-field > input {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.team-engine-drawer-foot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+.team-engine-install-cmd {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 210px;
+  height: var(--control-sm);
+  padding: 0 9px;
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-control);
+  background: var(--surface-subtle);
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: var(--text-caption);
+  cursor: pointer;
+  transition: background var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast);
+}
+
+.team-engine-install-cmd:hover {
+  background: var(--surface-hover);
+  border-color: var(--border-hover);
+  color: var(--text);
+}
+
+.team-engine-install-cmd svg {
+  flex: none;
+}
+
+.team-engine-install-cmd span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.team-settings-group-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: var(--control-sm);
+  padding: 0 11px;
+  font-size: var(--text-caption);
+  white-space: nowrap;
+}
+
+/* Orchestration settings (aligned with Orca Orchestration page) */
+.team-orch-bridge-banner {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding-block: var(--space-4);
+  padding-inline: 0;
+  border-top: 1px solid var(--divider);
+  border-bottom: 1px solid var(--divider);
+}
+
+.team-orch-bridge-copy {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.team-orch-bridge-icon {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  flex: none;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface-subtle);
+  color: var(--accent);
+}
+
+.team-orch-bridge-copy h3 {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-label);
+  font-weight: var(--weight-semibold);
+  color: var(--text);
+}
+
+.team-orch-bridge-copy p {
+  margin: 4px 0 0;
+  font-size: var(--text-description);
+  color: var(--muted);
+  line-height: var(--leading-normal);
+}
+
+.team-orch-coverage {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding-block: var(--space-3) var(--space-4);
+  padding-inline: 0;
+}
+
+.team-orch-coverage-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  font-size: var(--text-caption);
+  color: var(--muted);
+}
+
+.team-orch-coverage-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.team-orch-cov-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-round);
+  background: var(--surface-subtle);
+  color: var(--text);
+  font-size: var(--text-caption);
+  font-weight: var(--weight-medium);
+}
+
+.team-orch-cov-chip small {
+  color: var(--muted);
+  font-weight: var(--weight-regular);
+}
+
+.team-orch-cov-chip.is-ready small {
+  color: var(--success);
+}
+
+.team-orch-cov-chip.is-limited small {
+  color: var(--warning);
+}
+
+.team-orch-guide-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+  padding-block: var(--space-4);
+  padding-inline: 0;
+  border-top: 1px solid var(--divider);
+}
+
+.team-orch-guide-card {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-card);
+  background: var(--surface-subtle);
+}
+
+.team-orch-guide-icon {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  flex: none;
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-control);
+  background: var(--surface-floating);
+  color: var(--muted);
+}
+
+.team-orch-guide-card h4 {
+  margin: 0;
+  font-size: var(--text-label);
+  font-weight: var(--weight-semibold);
+  color: var(--text);
+}
+
+.team-orch-guide-card p {
+  margin: 4px 0 0;
+  font-size: var(--text-description);
+  color: var(--muted);
+  line-height: var(--leading-normal);
+}
+
+.team-settings-select {
+  min-width: 176px;
+}
+
+@media (max-width: 720px) {
+  .team-engine-form-grid,
+  .team-orch-guide-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .team-engine-row-head {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .team-engine-row-controls {
+    justify-content: flex-end;
+  }
+}

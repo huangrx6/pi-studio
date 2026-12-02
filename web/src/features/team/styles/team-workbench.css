@@ -5,53 +5,6 @@
   flex-wrap: wrap;
 }
 
-/* Concurrency governance bar */
-.team-concurrency-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-  flex-wrap: wrap;
-  padding: var(--space-3) var(--space-4);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-card);
-  background: var(--surface-raised);
-}
-
-.team-concurrency-title {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  flex-wrap: wrap;
-  font-size: var(--text-body);
-}
-
-.team-concurrency-title span {
-  color: var(--muted);
-  font-size: var(--text-description);
-}
-
-.team-concurrency-controls {
-  display: flex;
-  align-items: center;
-  gap: var(--space-4);
-  flex-wrap: wrap;
-}
-
-.team-inline-select {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  font-size: var(--text-description);
-  color: var(--muted);
-}
-
-.team-inline-select .pi-select {
-  width: auto;
-  min-width: 120px;
-  flex: 0 0 auto;
-}
-
 /* Members & Squads */
 .team-section {
   display: flex;
@@ -205,7 +158,12 @@
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  gap: 6px;
+  gap: var(--settings-field-gap);
+}
+
+.team-bot-form .settings-field > span {
+  font-size: var(--text-description);
+  color: var(--muted);
 }
 
 .team-bot-form .settings-field > input,
@@ -224,6 +182,33 @@
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
+.team-avatar-picker {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.team-avatar-pack-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.team-avatar-pack-bar .tm-segmented {
+  height: var(--control-sm);
+}
+
+.team-avatar-pack-bar .tm-segmented button {
+  font-size: var(--text-caption);
+}
+
+.team-avatar-selected-label {
+  font-size: var(--text-caption);
+  color: var(--muted);
+}
+
 .team-avatar-grid {
   display: grid;
   grid-template-columns: repeat(9, minmax(0, 1fr));
@@ -238,6 +223,13 @@
   border: 1.5px solid transparent;
   background: var(--surface-subtle);
   cursor: pointer;
+  transition: border-color var(--transition-fast), background var(--transition-fast), transform var(--transition-fast);
+}
+
+.team-avatar-choice:hover {
+  border-color: var(--border-hover);
+  background: var(--surface-hover);
+  transform: translateY(-1px);
 }
 
 .team-avatar-choice.is-selected {
@@ -270,9 +262,22 @@
 
 .team-board-toolbar .pi-select {
   width: auto;
-  min-width: 132px;
-  max-width: 200px;
+  min-width: 124px;
+  max-width: 196px;
   flex: 0 0 auto;
+}
+
+.team-board-toolbar .pi-select-trigger {
+  height: var(--control);
+  border-width: 1px;
+  border-color: var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface-raised);
+  font-size: var(--text-label);
+}
+
+.team-board-toolbar .pi-select-trigger:hover:not(:disabled) {
+  border-color: var(--border-hover);
 }
 
 .team-board-toolbar .team-view-toggle {
@@ -282,40 +287,57 @@
 .team-search-box {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  flex: 1;
-  min-width: 220px;
-  max-width: 360px;
-  padding: 5px 10px;
-  border: 1px solid var(--border-strong);
+  gap: var(--space-2);
+  flex: 1 1 220px;
+  min-width: 200px;
+  max-width: 340px;
+  height: var(--control);
+  padding: 0 var(--space-3);
+  box-sizing: border-box;
+  border: 1px solid var(--border);
   border-radius: var(--radius-control);
-  background: var(--surface-canvas);
+  background: var(--surface-raised);
   color: var(--muted);
+  transition: border-color var(--transition-fast);
+}
+
+.team-search-box:hover {
+  border-color: var(--border-hover);
+}
+
+.team-search-box:focus-within {
+  border-color: var(--accent);
 }
 
 .team-search-box input {
   width: 100%;
+  height: 100%;
+  padding: 0;
   border: 0;
   background: transparent;
   color: var(--text);
   outline: none;
-  font-size: var(--text-body);
+  font-size: var(--text-label);
 }
 
 .team-kanban-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(208px, 1fr);
   gap: var(--space-3);
-  align-items: start;
+  align-items: stretch;
+  overflow-x: auto;
+  padding-bottom: var(--space-2);
 }
 
 .team-kanban-col {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
-  min-height: 360px;
+  min-width: 0;
+  min-height: 440px;
   padding: var(--space-3);
-  border: 1px solid var(--border);
+  border: 1px solid var(--divider);
   border-radius: var(--radius-card);
   background: var(--surface-subtle);
   transition: border-color var(--transition-fast), background-color var(--transition-fast);
@@ -330,39 +352,74 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 2px 4px var(--space-2);
+  gap: var(--space-2);
+  min-height: 24px;
+  padding: 0 2px var(--space-2);
+}
+
+.team-kanban-col-title {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.team-col-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: var(--text-3);
+}
+
+.team-col-dot.is-planning,
+.team-col-dot.is-in_review {
+  background: var(--warning);
+}
+
+.team-col-dot.is-active {
+  background: var(--accent);
+}
+
+.team-col-dot.is-done {
+  background: var(--success);
 }
 
 .team-kanban-col-head h2 {
   margin: 0;
   font-size: var(--text-label);
-  font-weight: var(--weight-semibold);
+  font-weight: var(--weight-medium);
+  color: var(--text);
 }
 
 .team-col-count {
-  min-width: 20px;
-  padding: 1px 7px;
-  border-radius: var(--radius-round);
-  text-align: center;
   font-size: var(--text-caption);
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.team-col-add-btn {
+  width: 24px;
+  height: 24px;
   color: var(--muted);
-  background: var(--surface-canvas);
-  border: 1px solid var(--border);
+}
+
+.team-col-add-btn:hover {
+  color: var(--text);
 }
 
 .team-kanban-cards {
+  flex: 1;
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
 }
 
 .team-kanban-empty {
-  padding: var(--space-6) var(--space-3);
+  padding: var(--space-7) var(--space-3);
   text-align: center;
   color: var(--text-3);
   font-size: var(--text-caption);
-  border: 1px dashed var(--border);
-  border-radius: var(--radius-control);
 }
 
 .team-task-card {
@@ -617,8 +674,8 @@
 .td-close-btn {
   display: grid;
   place-items: center;
-  width: var(--icon-button);
-  height: var(--icon-button);
+  width: var(--control-sm);
+  height: var(--control-sm);
   padding: 0;
   border: 1px solid var(--border);
   border-radius: 50%;
@@ -1048,8 +1105,8 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  height: var(--control-sm);
-  padding: 0 10px;
+  height: var(--control);
+  padding: 0 var(--space-3);
   border: 1px solid transparent;
   border-radius: var(--radius-control);
   background: transparent;
@@ -1310,6 +1367,13 @@
   flex-wrap: wrap;
 }
 
+.team-wb-actions > .icon-button {
+  width: var(--control);
+  height: var(--control);
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+}
+
 .team-verify-badge {
   display: inline-flex;
   align-items: center;
@@ -1542,12 +1606,13 @@
 
 .team-steer-bar input {
   flex: 1;
-  padding: 7px 12px;
+  height: var(--control);
+  padding: 0 var(--space-3);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-control);
   background: var(--surface-canvas);
   color: var(--text);
-  font-size: var(--text-body);
+  font-size: var(--text-label);
 }
 
 .team-cmd-presets {
@@ -1620,7 +1685,10 @@
 .team-view-toggle {
   display: inline-flex;
   align-items: center;
+  gap: 2px;
+  height: var(--control);
   padding: 2px;
+  box-sizing: border-box;
   border-radius: var(--radius-control);
   border: 1px solid var(--border);
   background: var(--surface-subtle);
@@ -1631,13 +1699,20 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 5px 10px;
+  height: 100%;
+  padding: 0 10px;
   border: 0;
   border-radius: var(--radius-inner);
   background: transparent;
   color: var(--muted);
-  font-size: var(--text-description);
+  font-size: var(--text-label);
+  white-space: nowrap;
   cursor: pointer;
+  transition: background var(--transition-fast), color var(--transition-fast);
+}
+
+.team-view-toggle-btn:hover:not(.is-active) {
+  color: var(--text);
 }
 
 .team-view-toggle-btn.is-active {
@@ -1900,12 +1975,13 @@
 .team-escalation-reply input {
   flex: 1;
   min-width: 180px;
-  padding: 7px 10px;
+  height: var(--control);
+  padding: 0 var(--space-3);
   border-radius: var(--radius-control);
   border: 1px solid var(--border);
   background: var(--surface-subtle);
   color: var(--text);
-  font-size: var(--text-body);
+  font-size: var(--text-label);
 }
 
 /* Visible Mailbox Cards & Peer Handoffs */

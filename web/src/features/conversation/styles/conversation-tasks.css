@@ -21,21 +21,27 @@
   gap: var(--space-2);
 }
 .session-tasks-toolbar > .pi-select { grid-area: filter; width: 112px; max-width: 100%; }
-.session-tasks-toolbar .pi-select-trigger { font-size: var(--text-label); }
+.session-tasks-toolbar .pi-select-trigger { height: var(--control); border-width: 1px; border-color: var(--border); font-size: var(--text-label); }
 .session-tasks-views {
   grid-area: views;
   display: inline-flex;
+  align-items: center;
   justify-self: start;
-  padding: 3px;
+  height: var(--control);
+  padding: 2px;
   gap: 2px;
+  box-sizing: border-box;
   border-radius: var(--radius-control);
   background: var(--surface-raised);
   border: 1px solid var(--border);
 }
 .session-tasks-views button {
-  min-height: var(--icon-button);
-  padding: var(--space-1) var(--space-2);
-  border-radius: var(--radius-tag);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-inner);
   color: var(--text-2);
   font-size: var(--text-label);
   white-space: nowrap;
@@ -53,7 +59,7 @@
   color: var(--text-2);
   pointer-events: none;
 }
-.session-tasks-search input[type="search"] { width: 100%; padding-inline: var(--space-7) var(--space-2); font-size: var(--text-label); }
+.session-tasks-search input[type="search"] { width: 100%; height: var(--control); padding-inline: var(--space-7) var(--space-2); border-width: 1px; border-color: var(--border); font-size: var(--text-label); }
 .session-tasks-results {
   flex: 1;
   min-height: 0;

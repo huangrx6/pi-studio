@@ -97,6 +97,82 @@
 }
 .studio-statusbar .tools-window-entry > svg { width: var(--icon-md); height: var(--icon-md); }
 
+.floating-workspace-fab {
+  position: absolute;
+  right: var(--space-4);
+  bottom: calc(100% + var(--space-3));
+  z-index: 6;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: var(--row-height);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-round);
+  background: color-mix(in srgb, var(--surface-floating) 90%, var(--bg));
+  color: var(--text);
+  font-size: var(--text-caption);
+  font-weight: var(--weight-medium);
+  line-height: 1;
+  box-shadow: var(--shadow-float);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  cursor: pointer;
+  transition:
+    opacity var(--motion-enter),
+    transform var(--motion-enter),
+    background var(--transition-fast),
+    border-color var(--transition-fast),
+    box-shadow var(--transition-fast),
+    color var(--transition-fast);
+}
+@starting-style {
+  .floating-workspace-fab {
+    opacity: 0;
+    transform: translateY(4px) scale(0.96);
+  }
+}
+.floating-workspace-fab > svg {
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+  color: var(--muted);
+  transition: color var(--transition-fast);
+}
+.floating-workspace-fab-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--muted);
+  opacity: 0.48;
+  transition: background var(--transition-fast), opacity var(--transition-fast), box-shadow var(--transition-fast);
+}
+.floating-workspace-fab:hover {
+  transform: translateY(-1px);
+  border-color: color-mix(in srgb, var(--accent) 44%, var(--border-strong));
+  background: color-mix(in srgb, var(--surface-floating) 96%, var(--bg));
+}
+.floating-workspace-fab:hover > svg {
+  color: var(--text);
+}
+.floating-workspace-fab:active {
+  transform: translateY(0);
+}
+.floating-workspace-fab.is-open {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--border-strong));
+  background: color-mix(in srgb, var(--accent-soft) 52%, var(--surface-floating));
+}
+.floating-workspace-fab.is-open > svg {
+  color: var(--accent);
+}
+.floating-workspace-fab.is-open .floating-workspace-fab-dot {
+  background: var(--accent);
+  opacity: 1;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 24%, transparent);
+}
+.floating-workspace-fab-label {
+  white-space: nowrap;
+}
+
 [data-status-popover] {
   opacity: 1;
   transform: none;

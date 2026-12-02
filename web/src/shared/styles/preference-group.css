@@ -84,6 +84,13 @@
 }
 .preference-row-control .pi-select { min-width: 0; max-width: 100%; }
 .preference-row-control button svg, .preference-group-actions button svg { width: var(--icon-sm); height: var(--icon-sm); }
+@container settings-preferences (max-width: 560px) {
+  .preference-row:has(.settings-segments) { grid-template-columns: minmax(0, 1fr); }
+  .preference-row:has(.settings-segments) .preference-row-control {
+    justify-content: flex-start;
+    justify-self: start;
+  }
+}
 @container settings-preferences (max-width: 355px) {
   .preference-row:has(.pi-select) { grid-template-columns: minmax(0, 1fr); }
   .preference-row:has(.pi-select) .preference-row-control { justify-self: start; }

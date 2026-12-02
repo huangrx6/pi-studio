@@ -40,7 +40,7 @@ for (const [category, names] of Object.entries({
   attachments: ['attachments'],
   worktrees: ['worktrees'],
   media: ['background-media', 'remote-host-covers', 'plan-icons'],
-  resources: [PLUGIN_DATA_DIRECTORY, 'extension-data', 'extension-state'],
+  resources: [PLUGIN_DATA_DIRECTORY, 'extension-data', 'extension-state', 'speech'],
 })) {
   for (const name of names) managedDataCategories.set(name.toLowerCase(), category);
 }

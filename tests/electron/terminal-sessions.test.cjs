@@ -259,3 +259,38 @@ test('readWorkspaceScripts parses package.json scripts with lockfile manager det
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('terminal session manager supports live listing, killById, killAll, and dynamic maxSessions', () => {
+  const created = [];
+  const events = [];
+  const manager = createTerminalSessionManager({
+    spawnPty: () => {
+      const pty = new FakePty();
+      pty.pid = 4000 + created.length;
+      created.push(pty);
+      return pty;
+    },
+    send: (_ownerId, _channel, payload) => events.push(payload),
+    maxSessions: 4,
+  });
+
+  assert.equal(manager.getMaxSessions(), 4);
+  assert.equal(manager.setMaxSessions(20), 20);
+  assert.equal(manager.setMaxSessions(999), 64);
+  assert.equal(manager.setMaxSessions(1), 4);
+
+  manager.create({ ownerId: 1, id: 's1', cwd: os.tmpdir() });
+  manager.create({ ownerId: 1, id: 's2', cwd: os.tmpdir() });
+  const list = manager.listSessions();
+  assert.equal(list.length, 2);
+  assert.equal(list[0].remote, false);
+  assert.equal(list[0].pid, 4000);
+
+  assert.deepEqual(manager.killById('s1'), { ok: true });
+  assert.equal(created[0].killed, true);
+  assert.equal(manager.listSessions().length, 1);
+
+  assert.deepEqual(manager.killAll(), { ok: true, killed: 1 });
+  assert.equal(created[1].killed, true);
+  assert.equal(manager.listSessions().length, 0);
+});

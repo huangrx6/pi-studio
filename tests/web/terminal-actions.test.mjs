@@ -186,7 +186,7 @@ test('新增终端交互、Shell 与环境变量偏好会被安全归一化', as
   assert.equal(prefs.terminalRightClickBehavior, 'copy-paste');
   assert.equal(prefs.terminalMacOptionIsMeta, false);
   assert.equal(prefs.terminalConfirmMultiLinePaste, false);
-  assert.equal(prefs.terminalScrollback, 50_000);
+  assert.equal(prefs.terminalScrollback, 100_000);
   assert.equal(prefs.terminalBellStyle, 'visual');
   assert.equal(prefs.terminalShellPath, '/bin/zsh');
   assert.equal(prefs.terminalShellArgs, '-i');

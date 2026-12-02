@@ -1,4 +1,24 @@
 {
+  "anime": {
+    "anime-lead-mina": "深蓝架构师 · Mina",
+    "anime-reviewer-sora": "银发审阅官 · Sora",
+    "anime-dev-hana": "珊瑚全栈 · Hana",
+    "anime-backend-ren": "松绿后端 · Ren",
+    "anime-design-momo": "粉贝雷设计 · Momo",
+    "anime-sec-kai": "墨蓝安全官 · Kai",
+    "anime-qa-yuzu": "元气测开 · Yuzu",
+    "anime-ai-rei": "星紫研究员 · Rei",
+    "anime-ops-haru": "疾风运维 · Haru",
+    "anime-neko-rin": "猫耳前端 · Rin",
+    "anime-fox-leo": "狐耳架构 · Leo",
+    "anime-cyber-nova": "赛博极客 · Nova",
+    "anime-samurai-jin": "静谧主程 · Jin",
+    "anime-writer-saki": "暖咖文档 · Saki",
+    "anime-bunny-mei": "兔耳速攻 · Mei",
+    "anime-pet-shiba": "柴犬程序员 · Mochi",
+    "anime-pet-kuro": "黑猫架构师 · Kuro",
+    "anime-pet-panda": "小熊猫侦察 · Pao"
+  },
   "mecha": {
     "bot-cobalt-visor": "钴蓝领航员",
     "bot-amber-lens": "琥珀侦察机",

@@ -20,6 +20,7 @@ import { useComposerPersistence } from '../../features/conversation/composer/use
 import type { ChatMessage, TurnDiff, TurnDiffFile } from '../../types/chat-types';
 import type { OutlineData } from '../../features/conversation/outline/outline-model';
 import type { PiSessionSummary, PanelFileSource } from '../layout/app-types';
+import type { SettingsTab } from '../layout/app-shell-config';
 import { useSessionInspection } from './useSessionInspection';
 import { inspectionSummary, type Inspection } from '../session/session-inspection';
 import { useSettingsWorkspace } from './useSettingsWorkspace';
@@ -678,6 +679,61 @@ export function useConversationController(foundation: AppFoundation) {
   useEffect(() => {
     if (section === 'conversations' && !settingsOpen && session?.id && !turnActive) window.piApi.markMenuBarSessionSeen?.(session.id);
   }, [section, settingsOpen, session?.id, turnActive]);
+
+  useEffect(() => {
+    window.piApi?.setNotificationActiveContext?.({
+      conversationId: settingsOpen ? '' : (session?.id || ''),
+      cwd: workspace || '',
+      section: settingsOpen ? 'settings' : section,
+    });
+  }, [section, settingsOpen, session?.id, workspace]);
+
+  useEffect(() => window.piApi?.onNotificationNavigate?.((route) => {
+    if (!route || typeof route !== 'object') return;
+    if (route.kind === 'session' && route.id) {
+      const summary = workspaces
+        .flatMap((item) => item.sessions)
+        .find((item) => item.id === route.id)
+        ?? {
+          id: route.id,
+          cwd: route.cwd || '',
+          title: route.title || '会话',
+          kind: 'conversation' as const,
+          goal: '',
+          pinned: false,
+          archived: false,
+          createdAt: Date.now(),
+          updatedAt: Date.now(),
+          messageCount: 0,
+        };
+      void settingsNavigationRef.current.close().then(() => {
+        selectSection('conversations');
+        void conversationNavigationRef.current.open(summary);
+      });
+      return;
+    }
+    if (route.kind === 'settings') {
+      void settingsNavigationRef.current.open((route.tab || 'notifications') as SettingsTab);
+      return;
+    }
+    if (route.kind === 'team') {
+      void settingsNavigationRef.current.close().then(() => {
+        selectSection('team');
+      });
+      return;
+    }
+    if (route.kind === 'plans') {
+      void settingsNavigationRef.current.close().then(() => {
+        selectSection('plans');
+      });
+      return;
+    }
+    if (route.kind === 'terminal') {
+      void settingsNavigationRef.current.close().then(() => {
+        void window.piApi?.openToolWindow?.({ kind: 'terminal', tabId: route.terminalId });
+      });
+    }
+  }) ?? (() => {}), [workspaces, selectSection]);
 
   useEffect(() => window.piApi.onOpenSettings(() => { void settingsNavigationRef.current.open(); }), []);
   useEffect(() => window.piApi.onOpenMain(() => { void settingsNavigationRef.current.close(); }), []);

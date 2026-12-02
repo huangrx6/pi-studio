@@ -12,7 +12,7 @@ import type {
   TeamEnginePermissionMode,
   TeamIsolationMode,
 } from '../../types/team';
-import { TeamBotAvatar } from './TeamBotAvatar';
+import { TeamAvatarPicker } from './TeamBotAvatar';
 import { ENGINE_META } from './TeamEngineBadge';
 
 const CATEGORY_OPTIONS: { value: TeamBotTemplateCategoryId; label: string }[] = [
@@ -94,8 +94,8 @@ export function TeamBotTemplateEditorModal({
     : mode === 'from_bot'
       ? '保存为 Team Bot 模板'
       : mode === 'clone'
-        ? '另存为我的模板'
-        : '新建 Team Bot 模板';
+        ? '复制定制模板'
+        : '新建模板';
 
   const dialogDesc = mode === 'from_bot'
     ? '已提取该成员的头像、引擎、权限与角色指令，保存后可在模板库中随时复用。'
@@ -268,20 +268,12 @@ export function TeamBotTemplateEditorModal({
         {avatars.length > 0 && (
           <div className="settings-field">
             <span>默认 3D 头像</span>
-            <div className="team-avatar-grid" role="radiogroup" aria-label="选择模板默认头像">
-              {avatars.map((id) => (
-                <button
-                  key={id}
-                  type="button"
-                  role="radio"
-                  aria-checked={avatarId === id}
-                  className={'team-avatar-choice' + (avatarId === id ? ' is-selected' : '')}
-                  onClick={() => setAvatarId(id)}
-                >
-                  <TeamBotAvatar id={id} />
-                </button>
-              ))}
-            </div>
+            <TeamAvatarPicker
+              avatars={avatars}
+              value={avatarId}
+              onChange={setAvatarId}
+              ariaLabel="选择模板默认头像"
+            />
           </div>
         )}
 

@@ -83,7 +83,10 @@ export function TeamSidebarProjects({ workspaces, expanded, toggle, route, navig
                 name={room.name}
                 onAfterDelete={() => {
                   if (selected && current?.roomId === room.id) {
-                    navigate({ view: 'workspace', cwd });
+                    const remaining = rooms.filter((item) => item.id !== room.id);
+                    navigate(remaining.length > 0
+                      ? { view: 'workspace', cwd, roomId: remaining[0].id }
+                      : { view: 'workspace', cwd });
                   }
                 }}
               />

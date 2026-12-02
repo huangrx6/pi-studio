@@ -7,13 +7,16 @@ import {
   ExternalLink,
   Globe,
   Hand,
+  House,
   Laptop,
+  Minus,
   Monitor,
   MoreHorizontal,
   Play,
   Plus,
   RotateCcw,
   RotateCw,
+  Settings,
   Shield,
   Smartphone,
   Square,
@@ -26,7 +29,12 @@ import {
 import { useActionConfirmation } from '../../shared/ui/ConfirmDialog';
 import { errorText } from '../../shared/lib/error-text';
 import './styles/browser-panel.css';
-import { normalizeBrowserTarget } from './browser-target.ts';
+import {
+  normalizeBrowserTarget,
+  resolveBrowserAddressInput,
+  searchEngineLabel,
+  type BrowserSearchEngineId,
+} from './browser-target.ts';
 import {
   clearBrowserHistory,
   clearBrowserProfile,
@@ -57,10 +65,21 @@ type WebviewElement = HTMLElement & {
   openDevTools(): void;
   closeDevTools(): void;
   isDevToolsOpened(): boolean;
+  setZoomFactor?: (factor: number) => void;
+  insertCSS?: (css: string) => Promise<string>;
   getWebContentsId?: () => number;
   addEventListener(type: string, listener: (event: unknown) => void): void;
   removeEventListener(type: string, listener: (event: unknown) => void): void;
 };
+
+function hashWorkspacePartition(key: string): string {
+  let hash = 2166136261;
+  for (let i = 0; i < key.length; i += 1) {
+    hash ^= key.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return `persist:pi-browser-ws-${(hash >>> 0).toString(36)}`;
+}
 
 type BrowserViewportOverride = {
   width: number;
@@ -142,6 +161,9 @@ function downloadLabel(item: BrowserDownload) {
 function GuestFrame({
   tab,
   active,
+  partition,
+  zoomPercent,
+  appearance,
   onReady,
   onPatch,
   onHistory,
@@ -149,6 +171,9 @@ function GuestFrame({
 }: {
   tab: BrowserGuestTab;
   active: boolean;
+  partition: string;
+  zoomPercent: number;
+  appearance: 'system' | 'light' | 'dark';
   onReady: (id: string, webContentsId: number | null) => void;
   onPatch: (id: string, patch: Partial<BrowserGuestTab>) => void;
   onHistory: (url: string, title: string) => void;
@@ -157,12 +182,49 @@ function GuestFrame({
   const viewRef = useRef<WebviewElement | null>(null);
   // React must not reassign src after guest navigations/redirects.
   const initialSrc = useRef(tab.url || 'about:blank');
+  const zoomRef = useRef(zoomPercent);
+  zoomRef.current = zoomPercent;
+  const appearanceRef = useRef(appearance);
+  appearanceRef.current = appearance;
+
+  const applyViewTuning = useCallback((view: WebviewElement) => {
+    try {
+      view.setZoomFactor?.(Math.max(0.5, Math.min(2, zoomRef.current / 100)));
+    } catch {
+      // Guest may not be attached yet.
+    }
+    try {
+      const scheme = appearanceRef.current === 'system'
+        ? (document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light')
+        : appearanceRef.current;
+      void view.insertCSS?.(`:root { color-scheme: ${scheme}; }`)?.catch(() => {});
+    } catch {
+      // Ignore if guest is not ready.
+    }
+  }, []);
+
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!view) return;
+    try {
+      view.setZoomFactor?.(Math.max(0.5, Math.min(2, zoomPercent / 100)));
+    } catch {
+      // Guest may still be booting.
+    }
+  }, [zoomPercent]);
+
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!view) return;
+    applyViewTuning(view);
+  }, [appearance, applyViewTuning]);
 
   useEffect(() => {
     const view = viewRef.current;
     if (!view) return () => {};
     registerView(tab.id, view);
     const handleReady = () => {
+      applyViewTuning(view);
       let webContentsId: number | null = null;
       try {
         const id = view.getWebContentsId?.();
@@ -240,7 +302,7 @@ function GuestFrame({
   return <Webview
     ref={viewRef}
     src={initialSrc.current}
-    partition="persist:pi-browser"
+    partition={partition}
     webpreferences="contextIsolation=yes,sandbox=yes,nodeIntegration=no,plugins=no"
     allowpopups="false"
     className={`browser-frame ${active ? 'is-active' : ''}`}
@@ -248,25 +310,43 @@ function GuestFrame({
   />;
 }
 
+const mountedBrowserTabs = new Map<string, { visible: boolean; hibernated: boolean }>();
+
+function emitBrowserTabsHealth(memorySaverEnabled: boolean) {
+  let hiddenLoadedTabs = 0;
+  for (const state of mountedBrowserTabs.values()) {
+    if (!state.visible && !state.hibernated) hiddenLoadedTabs += 1;
+  }
+  window.piApi?.reportBrowserTabsState?.({
+    totalTabs: mountedBrowserTabs.size,
+    hiddenLoadedTabs,
+    memorySaverEnabled,
+  });
+}
+
 export function BrowserPanel({
   url,
   id,
   visible,
+  workspaceKey,
   onNewTab,
   libraryRequest,
   onLibraryOpened,
   onUrlChange,
   onTitleChange,
+  onOpenSettings,
   onClose,
 }: {
   url: string;
   id: string;
   visible: boolean;
+  workspaceKey?: string;
   onNewTab: (url?: string) => void;
   libraryRequest?: { id: string; view: BrowserLibraryView };
   onLibraryOpened?: (id: string) => void;
   onUrlChange?: (url: string) => void;
   onTitleChange?: (title: string) => void;
+  onOpenSettings?: () => void;
   onClose?: () => void;
 }) {
   const [active, setPage] = useState(() => createBrowserGuestTab({ id, url }));
@@ -306,13 +386,66 @@ export function BrowserPanel({
     onLibraryOpened?.(libraryRequest.id);
   }, [libraryRequest, onLibraryOpened]);
   const [showFullUrl, setShowFullUrl] = useState(false);
+  const [defaultHomepage, setDefaultHomepage] = useState('');
+  const [searchEngine, setSearchEngine] = useState<BrowserSearchEngineId>('google');
+  const [defaultZoom, setDefaultZoom] = useState(100);
+  const [tabZoom, setTabZoom] = useState<number | null>(null);
+  const [browserAppearance, setBrowserAppearance] = useState<'system' | 'light' | 'dark'>('system');
+  const [memorySaverEnabled, setMemorySaverEnabled] = useState(false);
+  const [memorySaverIdleHours, setMemorySaverIdleHours] = useState(4);
+  const [hibernated, setHibernated] = useState(false);
+  const [partition, setPartition] = useState('persist:pi-browser');
   const [addressFocused, setAddressFocused] = useState(false);
   type ExternalSession = { sessionId: string; targetId: string; title: string; url: string; attachedAt?: number };
   const [externalSessions, setExternalSessions] = useState<ExternalSession[]>([]);
+  const applyPreferences = useCallback((prefs?: {
+    showFullUrl?: boolean;
+    evaluateEnabled?: boolean;
+    defaultHomepage?: string;
+    defaultSearchEngine?: string;
+    defaultZoom?: number;
+    browserAppearance?: string;
+    memorySaverEnabled?: boolean;
+    memorySaverIdleHours?: number;
+    profileMode?: string;
+    activeProfileId?: string;
+    profiles?: Array<{ id: string; partition: string }>;
+  }) => {
+    if (!prefs) return;
+    if (typeof prefs.showFullUrl === 'boolean') setShowFullUrl(prefs.showFullUrl);
+    if (typeof prefs.evaluateEnabled === 'boolean') setEvaluateEnabled(prefs.evaluateEnabled);
+    if (typeof prefs.defaultHomepage === 'string') setDefaultHomepage(prefs.defaultHomepage);
+    if (typeof prefs.defaultSearchEngine === 'string') {
+      setSearchEngine((prefs.defaultSearchEngine as BrowserSearchEngineId) || 'google');
+    }
+    if (typeof prefs.defaultZoom === 'number' && Number.isFinite(prefs.defaultZoom)) {
+      setDefaultZoom(prefs.defaultZoom);
+    }
+    if (prefs.browserAppearance === 'light' || prefs.browserAppearance === 'dark' || prefs.browserAppearance === 'system') {
+      setBrowserAppearance(prefs.browserAppearance);
+    }
+    if (typeof prefs.memorySaverEnabled === 'boolean') setMemorySaverEnabled(prefs.memorySaverEnabled);
+    if (typeof prefs.memorySaverIdleHours === 'number' && Number.isFinite(prefs.memorySaverIdleHours)) {
+      setMemorySaverIdleHours(prefs.memorySaverIdleHours);
+    }
+    if (prefs.profileMode === 'workspace' && workspaceKey) {
+      const nextPart = hashWorkspacePartition(workspaceKey);
+      setPartition(nextPart);
+      void window.piApi.browserPreparePartition?.({ partition: nextPart }).catch(() => {});
+    } else if (Array.isArray(prefs.profiles) && prefs.activeProfileId) {
+      const match = prefs.profiles.find((item) => item.id === prefs.activeProfileId);
+      const nextPart = match?.partition || 'persist:pi-browser';
+      setPartition(nextPart);
+      if (nextPart !== 'persist:pi-browser') {
+        void window.piApi.browserPreparePartition?.({ partition: nextPart }).catch(() => {});
+      }
+    }
+  }, [workspaceKey]);
+
   useEffect(() => {
     let cancelled = false;
     void window.piApi.browserAdvancedSettings?.().then((result) => {
-      if (!cancelled) setShowFullUrl(Boolean(result?.showFullUrl));
+      if (!cancelled) applyPreferences(result);
     }).catch(() => {});
     void window.piApi.browserExternalSessions?.().then((result) => {
       if (!cancelled && Array.isArray(result?.sessions)) {
@@ -322,11 +455,11 @@ export function BrowserPanel({
     const off = window.piApi.onBrowserEvent?.((event) => {
       const payload = event as {
         type?: string;
-        preferences?: { showFullUrl?: boolean; evaluateEnabled?: boolean };
+        preferences?: Record<string, unknown>;
         sessions?: ExternalSession[];
       };
       if (payload?.type === 'preferences' && payload.preferences) {
-        setShowFullUrl(Boolean(payload.preferences.showFullUrl));
+        applyPreferences(payload.preferences as Parameters<typeof applyPreferences>[0]);
       }
       if (payload?.type === 'external' && Array.isArray(payload.sessions)) {
         setExternalSessions(payload.sessions);
@@ -336,7 +469,7 @@ export function BrowserPanel({
       cancelled = true;
       off?.();
     };
-  }, []);
+  }, [applyPreferences]);
 
   const [downloads, setDownloads] = useState<BrowserDownload[]>([]);
   const [actionError, setActionError] = useState('');
@@ -545,11 +678,51 @@ export function BrowserPanel({
     };
   }, [menu]);
 
+  // Memory Saver: release hidden guest renderer after idle timeout; seamlessly reload when revisited.
+  useEffect(() => {
+    if (visible) {
+      setHibernated(false);
+      return () => {};
+    }
+    if (!memorySaverEnabled || agentActivity.active || active.url === 'about:blank') {
+      return () => {};
+    }
+    const delayMs = Math.max(60_000, Math.round(memorySaverIdleHours * 3600_000));
+    const timer = window.setTimeout(() => {
+      setHibernated(true);
+      setContentsId(null);
+    }, delayMs);
+    return () => window.clearTimeout(timer);
+  }, [visible, memorySaverEnabled, memorySaverIdleHours, agentActivity.active, active.url]);
+
+  useEffect(() => {
+    mountedBrowserTabs.set(id, { visible, hibernated });
+    emitBrowserTabsHealth(memorySaverEnabled);
+    return () => {
+      mountedBrowserTabs.delete(id);
+      emitBrowserTabsHealth(memorySaverEnabled);
+    };
+  }, [id, visible, hibernated, memorySaverEnabled]);
+
+  const effectiveZoom = tabZoom ?? defaultZoom;
+
+  function adjustZoom(delta: number) {
+    const next = Math.max(50, Math.min(200, effectiveZoom + delta));
+    setTabZoom(next);
+  }
+
   function submitAddress() {
     if (!active) return;
-    const target = normalizeBrowserTarget(active.address);
+    const target = resolveBrowserAddressInput(active.address, searchEngine);
     if (!target) {
-      updateTab(active.id, { failed: '请输入网址，或本地 HTML 文件（file:///.../*.html）' });
+      updateTab(
+        active.id,
+        {
+          failed: searchEngine === 'off'
+            ? '请输入网址，或本地 HTML 文件（file:///.../*.html）'
+            : '不支持该协议，请输入网址、搜索关键词或本地 HTML 文件',
+        },
+      );
       return;
     }
     navigate(active.id, target);
@@ -791,12 +964,21 @@ export function BrowserPanel({
         title="刷新"
         onClick={() => guest.current?.reload()}
       ><RotateCw className={active?.loading ? 'spin' : undefined} /></button>
+      {defaultHomepage && (
+        <button
+          type="button"
+          className="icon-button"
+          aria-label="主页"
+          title={`主页 (${defaultHomepage})`}
+          onClick={() => active && navigate(active.id, defaultHomepage)}
+        ><House /></button>
+      )}
       <form className="browser-address" onSubmit={(event) => { event.preventDefault(); submitAddress(); }}>
         <Globe aria-hidden="true" />
         <input
           value={addressBarValue(active?.address || '', active?.url || '', showFullUrl, addressFocused)}
           aria-label="浏览器地址"
-          placeholder="输入网址"
+          placeholder={searchEngine === 'off' ? '输入网址' : `输入网址或使用 ${searchEngineLabel(searchEngine)} 搜索`}
           spellCheck={false}
           title={active?.url || active?.address || ''}
           onChange={(event) => active && updateTab(active.id, { address: event.target.value })}
@@ -806,6 +988,16 @@ export function BrowserPanel({
           }}
           onBlur={() => setAddressFocused(false)}
         />
+        {effectiveZoom !== 100 && (
+          <button
+            type="button"
+            className="browser-zoom-chip"
+            title={`当前缩放 ${effectiveZoom}%，点击恢复默认 (${defaultZoom}%)`}
+            onClick={() => setTabZoom(null)}
+          >
+            {effectiveZoom}%
+          </button>
+        )}
       </form>
       <div className="browser-toolbar-actions" ref={actionsRef}>
         <button
@@ -1006,6 +1198,14 @@ export function BrowserPanel({
         )}
       </>}
       {menu === 'more' && <div className="browser-more-menu">
+        <div className="browser-more-zoom-row" role="group" aria-label="页面缩放">
+          <span>缩放</span>
+          <div className="browser-more-zoom-controls">
+            <button type="button" className="icon-button" aria-label="缩小" title="缩小" onClick={() => adjustZoom(-10)}><Minus aria-hidden="true" /></button>
+            <button type="button" className="browser-more-zoom-value" title="重置为默认缩放" onClick={() => setTabZoom(null)}>{effectiveZoom}%</button>
+            <button type="button" className="icon-button" aria-label="放大" title="放大" onClick={() => adjustZoom(10)}><Plus aria-hidden="true" /></button>
+          </div>
+        </div>
         <button type="button" onClick={() => openGuestTab()}><Plus aria-hidden="true" />新建标签页</button>
         <button type="button" onClick={() => void toggleAgentPause()}>
           <Hand aria-hidden="true" />{agentPaused ? '继续 Agent 操作' : '暂停 Agent 操作'}
@@ -1020,6 +1220,9 @@ export function BrowserPanel({
         <button type="button" disabled={clearing} onClick={() => void clearProfileData()}>
           <Trash2 aria-hidden="true" />{clearing ? '正在清除…' : '清除浏览器数据'}
         </button>
+        {onOpenSettings && <button type="button" onClick={() => { setMenu(null); onOpenSettings(); }}>
+          <Settings aria-hidden="true" />浏览器设置
+        </button>}
         {onClose && <button type="button" onClick={() => { setMenu(null); onClose(); }}>
           <X aria-hidden="true" />关闭浏览器
         </button>}
@@ -1120,8 +1323,25 @@ export function BrowserPanel({
               transform: emulatedScale < 0.999 ? `scale(${emulatedScale})` : undefined,
             } : undefined}
           >
-            <GuestFrame tab={active} active onReady={markReady} onPatch={updateTab}
-              onHistory={rememberHistory} registerView={registerView} />
+            {hibernated ? (
+              <div className="browser-hibernated" role="status">
+                <p>此标签页已休眠以节省内存</p>
+                <button type="button" className="settings-outline" onClick={() => setHibernated(false)}>恢复页面</button>
+              </div>
+            ) : (
+              <GuestFrame
+                key={partition}
+                tab={active}
+                active
+                partition={partition}
+                zoomPercent={effectiveZoom}
+                appearance={browserAppearance}
+                onReady={markReady}
+                onPatch={updateTab}
+                onHistory={rememberHistory}
+                registerView={registerView}
+              />
+            )}
           </div>
           {viewportOverride && <>
             <div

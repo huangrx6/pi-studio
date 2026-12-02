@@ -8,6 +8,7 @@ const sections = (Object.keys(sidebarSections) as SidebarSection[]).filter(id =>
 const permanent: readonly SidebarSection[] = ['conversations', 'temporary', 'team', 'plugins'];
 const optional: SidebarSection[] = sections.filter(id => !permanent.includes(id));
 const storageKey = 'pi-studio:sidebar-pinned-sections';
+const pinsChangedEvent = 'pi-studio:sidebar-pins-changed';
 
 function readPins(): SidebarSection[] {
   try {
@@ -25,11 +26,19 @@ export function SidebarRail({ section, hidden, onSelect, onSettings }: {
   const id = useId();
   const overflowActive = section !== 'settings' && optional.includes(section) && !pins.includes(section);
   useEffect(() => { panel.current?.hidePopover(); }, [hidden, section]);
+  useEffect(() => {
+    const sync = () => setPins(readPins());
+    window.addEventListener(pinsChangedEvent, sync);
+    return () => window.removeEventListener(pinsChangedEvent, sync);
+  }, []);
 
   function togglePin(key: SidebarSection) {
     const next = pins.includes(key) ? pins.filter(item => item !== key) : [...pins, key];
     setPins(next);
-    try { localStorage.setItem(storageKey, JSON.stringify(next)); } catch { /* Keep window preference in memory. */ }
+    try {
+      localStorage.setItem(storageKey, JSON.stringify(next));
+      window.dispatchEvent(new Event(pinsChangedEvent));
+    } catch { /* Keep window preference in memory. */ }
   }
 
   return <nav className="sidebar-rail" aria-label="主导航">

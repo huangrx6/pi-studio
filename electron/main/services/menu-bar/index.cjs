@@ -419,18 +419,6 @@ function menuBarSessionTitle(id, title) {
 function menuBarSessionFinished(input) {
   const completed = state.finish(input);
   if (!completed) return;
-  if (completed.status === 'cancelled') {
-    refreshTray();
-    return;
-  }
-  if (app.isQuitting) { refreshTray(); return; }
-  const main = getWindow();
-  if (!shouldPresentBackgroundNotification(main)) {
-    refreshTray();
-    return;
-  }
-  playCompletionChime();
-  showCompletionNotification(completed);
   refreshTray();
 }
 

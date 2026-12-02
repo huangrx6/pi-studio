@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  ArrowUpRight,
   BookmarkPlus,
   Check,
   Copy,
@@ -7,10 +8,10 @@ import {
   FolderGit2,
   Layers,
   LayoutTemplate,
+  MessagesSquare,
   Plus,
-  RefreshCw,
   Server,
-  Settings2,
+  SlidersHorizontal,
   Trash2,
 } from 'lucide-react';
 import { errorText } from '../../shared/lib/error-text';
@@ -18,6 +19,7 @@ import { LoadingState } from '../../shared/ui/LoadingState';
 import { Select } from '../../shared/ui/Select';
 import { SettingsDialog } from '../../shared/settings/SettingsDialog';
 import { useToast } from '../../shared/ui/Toast';
+import type { SettingsTab } from '../../shell/layout/app-shell-config';
 import type { PiWorkspace } from '../../shell/layout/app-types';
 import type {
   TeamBot,
@@ -33,11 +35,12 @@ import type {
   TeamEngineReasoning,
   TeamExecutionHost,
   TeamIsolationMode,
+  TeamSettings,
 } from '../../types/team';
 import { ROLE_KIND_LABEL } from './team-display';
 import { botToTemplateDraft } from './team-bot-templates';
 import { ROLE_WATERMARK_TEXT, resolveBotCardTone } from './team-card-tones';
-import { TeamBotAvatar } from './TeamBotAvatar';
+import { TeamAvatarPicker, TeamBotAvatar } from './TeamBotAvatar';
 import { TeamBotTemplateEditorModal } from './TeamBotTemplateEditorModal';
 import { TeamBotDetailDrawer } from './TeamDetailDrawers';
 import { ENGINE_META, TeamEngineBadge, TeamEngineIcon } from './TeamEngineBadge';
@@ -85,6 +88,7 @@ export function BotEditorDialog({
   resources,
   engines,
   hosts,
+  teamSettings,
   onSave,
   onClose,
 }: {
@@ -94,10 +98,12 @@ export function BotEditorDialog({
   resources: TeamBotResources | null;
   engines: TeamEngineInfo[];
   hosts: TeamExecutionHost[];
+  teamSettings?: TeamSettings | null;
   onSave: (input: TeamBotInput) => Promise<void>;
   onClose: () => void;
 }) {
   const initialResolvedEngineId = bot?.engineId || template?.engineId || initialEngineId || 'pi-studio';
+  const initialEnginePref = teamSettings?.engines?.[initialResolvedEngineId];
   const [name, setName] = useState(bot?.name || template?.name || '');
   const [title, setTitle] = useState(bot?.title || template?.title || '');
   const [avatarId, setAvatarId] = useState(
@@ -109,13 +115,14 @@ export function BotEditorDialog({
     bot?.model || (initialResolvedEngineId === 'pi-studio' ? (template?.engineModel || '') : ''),
   );
   const [engineModel, setEngineModel] = useState(
-    bot?.engineModel || (initialResolvedEngineId !== 'pi-studio' ? (template?.engineModel || '') : ''),
+    bot?.engineModel
+      || (initialResolvedEngineId !== 'pi-studio' ? (template?.engineModel || initialEnginePref?.defaultModel || '') : ''),
   );
   const [engineReasoning, setEngineReasoning] = useState<TeamEngineReasoning>(
-    bot?.engineReasoning || template?.engineReasoning || 'default',
+    bot?.engineReasoning || template?.engineReasoning || initialEnginePref?.defaultReasoning || 'default',
   );
   const [enginePermissionMode, setEnginePermissionMode] = useState<TeamEnginePermissionMode>(
-    bot?.enginePermissionMode || template?.enginePermissionMode || 'cli_default',
+    bot?.enginePermissionMode || template?.enginePermissionMode || initialEnginePref?.defaultPermissionMode || 'cli_default',
   );
   const [engineLaunchMode, setEngineLaunchMode] = useState<TeamEngineLaunchMode>(
     bot?.engineLaunchMode || template?.engineLaunchMode || 'chat',
@@ -134,7 +141,7 @@ export function BotEditorDialog({
   const [customBinaryPath, setCustomBinaryPath] = useState(bot?.customEngine?.binaryPath || '');
   const [customArgsText, setCustomArgsText] = useState((bot?.customEngine?.args || []).join(' '));
   const [defaultIsolation, setDefaultIsolation] = useState<TeamIsolationMode>(
-    bot?.defaultIsolation || template?.defaultIsolation || 'worktree',
+    bot?.defaultIsolation || template?.defaultIsolation || teamSettings?.defaultIsolation || 'worktree',
   );
   const [maxConcurrent, setMaxConcurrent] = useState(String(bot?.runtimeOverrides?.maxConcurrent ?? 1));
   const [description, setDescription] = useState(bot?.description || template?.description || '');
@@ -265,6 +272,14 @@ export function BotEditorDialog({
                   onClick={() => {
                     setEngineId(engine.id);
                     setCopiedHint(false);
+                    if (!bot) {
+                      const nextPref = teamSettings?.engines?.[engine.id];
+                      if (nextPref && engine.id !== 'pi-studio') {
+                        setEngineModel(nextPref.defaultModel || '');
+                        setEngineReasoning(nextPref.defaultReasoning || 'default');
+                        setEnginePermissionMode(nextPref.defaultPermissionMode || 'cli_default');
+                      }
+                    }
                     if (!engine.supportsChat && engine.supportsTerminal) {
                       setEngineLaunchMode('terminal');
                     } else if (engine.supportsChat) {
@@ -551,21 +566,13 @@ export function BotEditorDialog({
 
         {avatars.length > 0 && (
           <div className="settings-field">
-            <span>头像</span>
-            <div className="team-avatar-grid" role="radiogroup" aria-label="选择成员头像">
-              {avatars.map((id) => (
-                <button
-                  key={id}
-                  type="button"
-                  role="radio"
-                  aria-checked={avatarId === id}
-                  className={'team-avatar-choice' + (avatarId === id ? ' is-selected' : '')}
-                  onClick={() => setAvatarId(id)}
-                >
-                  <TeamBotAvatar id={id} />
-                </button>
-              ))}
-            </div>
+            <span>3D 头像</span>
+            <TeamAvatarPicker
+              avatars={avatars}
+              value={avatarId}
+              onChange={setAvatarId}
+              ariaLabel="选择成员头像"
+            />
           </div>
         )}
 
@@ -638,21 +645,21 @@ export function BotEditorDialog({
 export function TeamMembersView({
   workspaces,
   onOpenTemplates,
+  onOpenSettings,
 }: {
   workspaces: PiWorkspace[];
   onOpenTemplates?: () => void;
+  onOpenSettings?: (page?: SettingsTab) => void;
 }) {
   const toast = useToast();
   const { overview, loading, error, reload } = useTeamWorkspace();
   const [resources, setResources] = useState<TeamBotResources | null>(null);
   const [engines, setEngines] = useState<TeamEngineInfo[]>([]);
   const [hosts, setHosts] = useState<TeamExecutionHost[]>([]);
-  const [scanningEngines, setScanningEngines] = useState(false);
   const [editingBot, setEditingBot] = useState<TeamBot | null | undefined>(undefined);
   const [inspectingBotId, setInspectingBotId] = useState<string | null>(null);
   const [preselectedEngineId, setPreselectedEngineId] = useState<string | undefined>(undefined);
   const [savingTemplateBot, setSavingTemplateBot] = useState<TeamBot | null>(null);
-  const [savingSettings, setSavingSettings] = useState(false);
 
   const loadResources = useCallback(async () => {
     try {
@@ -669,23 +676,14 @@ export function TeamMembersView({
     void loadResources();
   }, [loadResources]);
 
-  const handleScanEngines = useCallback(async () => {
-    setScanningEngines(true);
-    try {
-      const [nextEngines, nextHosts] = await Promise.all([
-        window.piApi.teamEngines({ forceRefresh: true }),
-        window.piApi.teamHosts(),
-      ]);
-      setEngines(nextEngines);
-      setHosts(nextHosts);
-      const readyCount = nextEngines.filter((e) => e.group !== 'custom' && e.available).length;
-      toast.success(`已扫描完成：${readyCount} 个官方 CLI 引擎已就绪`);
-    } catch (cause) {
-      toast.error(cause);
-    } finally {
-      setScanningEngines(false);
-    }
-  }, [toast]);
+  useEffect(() => {
+    const unsub = window.piApi?.onTeamStateChanged?.((event) => {
+      if (event?.kind === 'settings') {
+        void loadResources();
+      }
+    });
+    return () => unsub?.();
+  }, [loadResources]);
 
   const engineById = useMemo(
     () => new Map(engines.map((e) => [e.id, e])),
@@ -696,8 +694,42 @@ export function TeamMembersView({
     [hosts],
   );
 
+  const enginePrefs = overview?.settings?.engines || {};
   const officialEngines = useMemo(() => engines.filter((e) => e.group !== 'custom'), [engines]);
-  const availableOfficialEngines = useMemo(() => officialEngines.filter((e) => e.available), [officialEngines]);
+  const availableOfficialEngines = useMemo(
+    () => officialEngines.filter((e) => e.available && (e.id === 'pi-studio' || enginePrefs[e.id]?.enabled !== false)),
+    [officialEngines, enginePrefs],
+  );
+  const pickerEngines = useMemo(() => {
+    const boundEngineId = editingBot?.engineId;
+    return engines.filter((e) => (
+      e.id === 'pi-studio'
+      || e.id === boundEngineId
+      || enginePrefs[e.id]?.enabled !== false
+    ));
+  }, [engines, enginePrefs, editingBot?.engineId]);
+
+  const activeTaskByBotId = useMemo(() => {
+    const map = new Map<string, { seqNo: number; title: string; status: string }>();
+    for (const task of overview?.tasks || []) {
+      if (task.assigneeBotId && (task.status === 'in_progress' || task.status === 'auto_reviewing')) {
+        if (!map.has(task.assigneeBotId)) {
+          map.set(task.assigneeBotId, { seqNo: task.seqNo, title: task.title, status: task.status });
+        }
+      }
+    }
+    return map;
+  }, [overview?.tasks]);
+
+  const roomCountByBotId = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const room of overview?.rooms || []) {
+      for (const botId of room.botIds || []) {
+        map.set(botId, (map.get(botId) || 0) + 1);
+      }
+    }
+    return map;
+  }, [overview?.rooms]);
 
   const opsMetrics: TeamOpsMetric[] = useMemo(() => {
     if (!overview) return [];
@@ -793,18 +825,6 @@ export function TeamMembersView({
     }
   }
 
-  async function handleUpdateConcurrency(patch: { maxConcurrentTasks?: number; globalConcurrencyCap?: number }) {
-    setSavingSettings(true);
-    try {
-      await window.piApi.teamSaveSettings(patch);
-      await reload(true);
-    } catch (cause) {
-      toast.error(cause);
-    } finally {
-      setSavingSettings(false);
-    }
-  }
-
   function openCreateBlank(engineId?: string) {
     setPreselectedEngineId(engineId);
     setEditingBot(null);
@@ -821,24 +841,25 @@ export function TeamMembersView({
       count={overview.bots.length}
       opsMetrics={opsMetrics}
       opsColumns={3}
-      opsAriaLabel="AI 成员与官方 CLI 概览"
+      opsAriaLabel="AI 成员与协作概览"
       statusPill={
         <span className="tm-status-pill" data-tone="success">
           <span className="tm-status-dot" aria-hidden="true" />
-          {availableOfficialEngines.length} 个官方引擎在线
+          {availableOfficialEngines.length} 个引擎已就绪
         </span>
       }
       actions={
         <>
-          <button
-            type="button"
-            className="secondary-button"
-            disabled={scanningEngines}
-            onClick={() => void handleScanEngines()}
-          >
-            <RefreshCw size={14} aria-hidden="true" />
-            {scanningEngines ? '扫描中…' : '扫描本机 CLI'}
-          </button>
+          {onOpenSettings && (
+            <button
+              type="button"
+              className="secondary-button"
+              onClick={() => onOpenSettings('team-engines')}
+            >
+              <SlidersHorizontal size={14} aria-hidden="true" />
+              引擎与编排设置
+            </button>
+          )}
           <button
             type="button"
             className="primary-button"
@@ -850,76 +871,35 @@ export function TeamMembersView({
         </>
       }
     >
-      {/* Official CLI Telemetry Strip */}
-      {officialEngines.length > 0 && (
-        <section className="team-section" aria-label="本机官方 CLI 引擎探测状态">
-          <div className="team-section-head">
-            <h2>官方 Coding Agent CLI 生态</h2>
-            <span>点击任意官方引擎即可快速创建对应 AI 成员</span>
-          </div>
-          <div className="tm-engines-strip">
-            {officialEngines.map((engine) => {
-              const meta = ENGINE_META[engine.id];
-              return (
-                <button
-                  key={engine.id}
-                  type="button"
-                  className={'tm-engine-chip' + (engine.available ? '' : ' is-missing')}
-                  title={engine.available
-                    ? `${engine.name} (${engine.version || '已就绪'}) — 点击新建成员`
-                    : `${engine.name} 未检测到 · 安装提示：${engine.installHint}`}
-                  onClick={() => openCreateBlank(engine.id)}
-                >
-                  <span className={`tm-engine-dot ${engine.available ? 'is-online' : 'is-missing'}`} aria-hidden="true" />
-                  <TeamEngineIcon engineId={engine.id} size={13} />
-                  <span>{meta?.shortName || engine.name}</span>
-                  {engine.available && engine.version && <small>{engine.version}</small>}
-                </button>
-              );
-            })}
-          </div>
-        </section>
-      )}
-
-      {/* Concurrency Governance */}
-      <section className="team-concurrency-bar" aria-label="并发配额治理">
-        <div className="team-concurrency-title">
-          <Settings2 size={15} aria-hidden="true" />
-          <strong>独立并发配额</strong>
-          <span>控制团队看板与工作树并行执行的活跃任务上限</span>
-        </div>
-        <div className="team-concurrency-controls">
-          <div className="team-inline-select">
-            <span>团队并行上限</span>
-            <Select
-              label="团队并行上限"
-              disabled={savingSettings}
-              value={String(overview.settings.maxConcurrentTasks)}
-              options={[1, 2, 3, 4, 5, 6, 8].map((n) => ({ value: String(n), label: `${n} 个任务` }))}
-              onChange={(value) => void handleUpdateConcurrency({ maxConcurrentTasks: Number(value) })}
-            />
-          </div>
-          <div className="team-inline-select">
-            <span>全局安全阀</span>
-            <Select
-              label="全局安全阀"
-              disabled={savingSettings}
-              value={String(overview.settings.globalConcurrencyCap)}
-              options={[
-                { value: '0', label: '关闭限制' },
-                ...[4, 6, 8, 10, 12, 16].map((n) => ({ value: String(n), label: `最多 ${n} 活跃` })),
-              ]}
-              onChange={(value) => void handleUpdateConcurrency({ globalConcurrencyCap: Number(value) })}
-            />
-          </div>
-        </div>
-      </section>
-
       {/* AI Members Grid or Flagship 3D Empty Stage */}
       <section className="team-section" aria-label="AI 成员列表">
         <div className="team-section-head">
           <h2>AI 成员 ({overview.bots.length})</h2>
-          <span>每个成员独立建档，可加入多个项目群聊并承接看板任务</span>
+          <div className="tm-roster-head-links">
+            {onOpenSettings ? (
+              <>
+                <button
+                  type="button"
+                  className="tm-roster-setting-link"
+                  onClick={() => onOpenSettings('team-engines')}
+                >
+                  <span>管理外部 CLI 引擎</span>
+                  <ArrowUpRight size={13} aria-hidden="true" />
+                </button>
+                <span className="tm-roster-link-sep" aria-hidden="true">·</span>
+                <button
+                  type="button"
+                  className="tm-roster-setting-link"
+                  onClick={() => onOpenSettings('team-orchestration')}
+                >
+                  <span>编排与并发配额</span>
+                  <ArrowUpRight size={13} aria-hidden="true" />
+                </button>
+              </>
+            ) : (
+              <span>每个成员独立建档，可加入多个项目群聊并承接看板任务</span>
+            )}
+          </div>
         </div>
         {overview.bots.length ? (
           <div className="tm-char-grid">
@@ -931,6 +911,8 @@ export function TeamMembersView({
               const role = bot.roleKind || 'worker';
               const tone = resolveBotCardTone(bot.avatarId, role);
               const isOnline = engineInfo ? engineInfo.available : eId === 'pi-studio';
+              const activeTask = activeTaskByBotId.get(bot.id);
+              const roomCount = roomCountByBotId.get(bot.id) || 0;
               return (
                 <article
                   key={bot.id}
@@ -956,7 +938,7 @@ export function TeamMembersView({
                           className={'tm-char-status-dot' + (isOnline ? ' is-online' : '')}
                           aria-hidden="true"
                         />
-                        {ROLE_KIND_LABEL[role]}
+                        {activeTask ? `执行中 #${activeTask.seqNo}` : ROLE_KIND_LABEL[role]}
                       </span>
                       <div className="tm-char-actions" onClick={(e) => e.stopPropagation()}>
                         <button
@@ -1011,7 +993,12 @@ export function TeamMembersView({
                         available={engineInfo?.available}
                       />
                       <span className="tm-char-spec">
-                        {hostInfo && hostInfo.kind === 'remote_ssh' ? (
+                        {roomCount > 0 ? (
+                          <>
+                            <MessagesSquare size={12} aria-hidden="true" />
+                            {roomCount} 个群聊
+                          </>
+                        ) : hostInfo && hostInfo.kind === 'remote_ssh' ? (
                           <>
                             <Server size={12} aria-hidden="true" />
                             {hostInfo.name}
@@ -1102,8 +1089,9 @@ export function TeamMembersView({
           bot={editingBot}
           initialEngineId={preselectedEngineId}
           resources={resources}
-          engines={engines}
+          engines={pickerEngines}
           hosts={hosts}
+          teamSettings={overview.settings}
           onSave={handleSaveBot}
           onClose={() => {
             setEditingBot(undefined);

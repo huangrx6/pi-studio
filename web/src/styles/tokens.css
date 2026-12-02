@@ -8,9 +8,30 @@
   inherits: false;
 }
 
+@property --session-glow-x {
+  syntax: '<percentage>';
+  initial-value: 16%;
+  inherits: false;
+}
+
+@property --session-glow-alpha {
+  syntax: '<number>';
+  initial-value: 0;
+  inherits: false;
+}
+
+@property --session-beam-x {
+  syntax: '<percentage>';
+  initial-value: 16%;
+  inherits: true;
+}
+
 /* Shared dimensions and surfaces for the whole desktop workspace. */
 :root {
   --pi-glow-angle: 0deg;
+  --session-glow-x: 16%;
+  --session-glow-alpha: 0;
+  --session-beam-x: 16%;
   /* 间距：以 4px 为基础，1–6 依次为 4/8/12/16/20/24，8/10 为 32/40；数字是档位名
   而不是像素数。布局内边距、卡片间距和表单行距都从这里取。
    */

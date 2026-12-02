@@ -32,9 +32,12 @@ import { formatShortcut, resolvePlatform } from '../../shared/lib/shortcuts';
 import { ActionMenu, type MenuAction } from '../../shared/ui/ActionMenu';
 import { JumpToLatestButton } from '../../shared/ui/JumpToLatestButton';
 import { TerminalPasteDialog } from './TerminalPasteDialog';
+import { registerDictationTarget } from '../speech/target-router';
 import { restoreTerminalReplay } from './terminal-replay';
 import {
   composeTerminalColors,
+  customThemeCssVariables,
+  isBuiltinTerminalTheme,
   isTerminalTheme,
   normalizeHexColor,
   terminalTheme as themedTerminal,
@@ -51,8 +54,12 @@ import {
   type CommandMark,
 } from './terminal-commands';
 import type {
+  CustomTerminalTheme,
   TerminalBellStyle,
+  TerminalContrastMode,
   TerminalCursorStyle,
+  TerminalGpuAcceleration,
+  TerminalMacOptionMode,
   TerminalPadding,
   TerminalRightClickBehavior,
 } from '../../shared/lib/preferences';
@@ -123,7 +130,7 @@ function terminalTheme(): ITheme {
 
 function terminalColorOptions(appearance: TerminalAppearance, host: HTMLElement) {
   const baseTheme = terminalTheme();
-  const preset = themedTerminal(appearance.themeId);
+  const preset = themedTerminal(appearance.themeId, appearance.customThemes);
   const backgroundMode = appearance.backgroundMode ?? 'theme';
   const readsHostContrast = backgroundMode === 'theme' || (!preset && backgroundMode === 'system');
   const baseMinimumContrast = readsHostContrast
@@ -135,6 +142,8 @@ function terminalColorOptions(appearance: TerminalAppearance, host: HTMLElement)
     backgroundMode,
     customBackground: appearance.customBackground ?? '',
     baseMinimumContrast,
+    contrastMode: appearance.contrastMode ?? 'auto',
+    contrastRatio: appearance.contrastRatio ?? 4.5,
   });
   return {
     theme,
@@ -183,7 +192,7 @@ function registerFileLinks(term: Terminal, open: (target: TerminalLinkTarget) =>
   });
 }
 
-/** 终端外观：主题、字体、排版与光标。全部来自偏好，改动即时生效。 */
+/** 终端外观：主题、字体、排版、渲染加速与光标。全部来自偏好，改动即时生效。 */
 export type TerminalAppearance = {
   fontSize: number;
   fontFamily: string;
@@ -193,8 +202,13 @@ export type TerminalAppearance = {
   letterSpacing?: number;
   padding?: TerminalPadding;
   themeId: string;
+  customThemes?: Record<string, CustomTerminalTheme>;
   backgroundMode?: TerminalBackgroundMode;
   customBackground?: string;
+  gpuAcceleration?: TerminalGpuAcceleration;
+  contrastMode?: TerminalContrastMode;
+  contrastRatio?: number;
+  fontLigatures?: boolean;
 };
 
 /** 终端交互与启动行为偏好。 */
@@ -202,13 +216,45 @@ export type TerminalBehavior = {
   copyOnSelect?: boolean;
   rightClickBehavior?: TerminalRightClickBehavior;
   macOptionIsMeta?: boolean;
+  macOptionMode?: TerminalMacOptionMode;
   confirmMultiLinePaste?: boolean;
   scrollback?: number;
+  scrollSensitivity?: number;
+  fastScrollSensitivity?: number;
+  smoothScrollDuration?: number;
+  scrollOnUserInput?: boolean;
+  focusFollowsMouse?: boolean;
+  allowOsc52Clipboard?: boolean;
+  wordSeparator?: string;
   bellStyle?: TerminalBellStyle;
   shellPath?: string;
   shellArgs?: string;
   envVars?: Record<string, string>;
 };
+
+function resolveMacOptionMetaFlag(behavior: TerminalBehavior): boolean {
+  const mode = behavior.macOptionMode;
+  if (mode === 'off') return false;
+  if (mode === 'left' || mode === 'right') return false;
+  if (mode === 'both' || mode === 'auto') return true;
+  return behavior.macOptionIsMeta ?? true;
+}
+
+function decodeOsc52Text(payload: string): string | null {
+  const sep = payload.indexOf(';');
+  if (sep < 0) return null;
+  const data = payload.slice(sep + 1).trim();
+  // Never respond to OSC 52 clipboard read queries ('?') for security.
+  if (!data || data === '?' || data.length > 1_400_000) return null;
+  try {
+    const binary = atob(data);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+    return new TextDecoder('utf-8', { fatal: false }).decode(bytes);
+  } catch {
+    return null;
+  }
+}
 
 type WorkspaceScriptItem = {
   name: string;
@@ -416,6 +462,17 @@ export function TerminalPanel({
     if (shouldConfirm && needsPasteConfirm(text)) setPendingPaste(text);
     else term.paste(text);
   }, [running]);
+
+  useEffect(() => (typeof registerDictationTarget === 'function'
+    ? registerDictationTarget(hostRef.current, {
+      kind: 'terminal',
+      insert(text) {
+        if (!running || !activeRef.current || !terminalRef.current) return { inserted: false };
+        pasteText(text);
+        return { inserted: true };
+      },
+    })
+    : undefined), [pasteText, running]);
 
   const pasteFromClipboard = useCallback(async () => {
     const target = terminalRef.current;
@@ -666,17 +723,17 @@ export function TerminalPanel({
       cursorBlink: appearanceRef.current.cursorBlink ?? true,
       cursorInactiveStyle: 'outline',
       cursorStyle: appearanceRef.current.cursorStyle,
-      // macOS 上默认按 ⌥ 会输入特殊字符，shell 的 ⌥←/⌥→ 就用不了；可通过设置关闭。
-      macOptionIsMeta: behaviorRef.current.macOptionIsMeta ?? true,
-      fastScrollSensitivity: 3,
-      scrollSensitivity: 1,
-      // Animated scroll feels laggy on dense output; jump immediately.
-      smoothScrollDuration: 0,
+      // macOS Option 键模式（自动 / 两个键 / 左键 / 右键 / 关）。
+      macOptionIsMeta: resolveMacOptionMetaFlag(behaviorRef.current),
+      fastScrollSensitivity: behaviorRef.current.fastScrollSensitivity ?? 5,
+      scrollSensitivity: behaviorRef.current.scrollSensitivity ?? 1,
+      smoothScrollDuration: behaviorRef.current.smoothScrollDuration ?? 0,
+      ...(behaviorRef.current.wordSeparator ? { wordSeparator: behaviorRef.current.wordSeparator } : {}),
       fontFamily: fontFamilyOf(appearanceRef.current.fontFamily),
       fontSize,
       lineHeight: appearanceRef.current.lineHeight,
       letterSpacing: appearanceRef.current.letterSpacing ?? 0,
-      scrollback: behaviorRef.current.scrollback ?? 8_000,
+      scrollback: behaviorRef.current.scrollback ?? 10_000,
       ...terminalColorOptions(appearanceRef.current, host),
     });
     const fit = new FitAddon();
@@ -734,6 +791,31 @@ export function TerminalPanel({
       if (nextCwd) setWorkingDirectory(nextCwd);
       return true;
     });
+    const osc52Subscription = term.parser.registerOscHandler(52, (payload) => {
+      if (behaviorRef.current.allowOsc52Clipboard === false) return true;
+      const decoded = decodeOsc52Text(payload);
+      if (decoded !== null) {
+        void navigator.clipboard.writeText(decoded).catch(() => {});
+      }
+      return true;
+    });
+    // Support macOS Left-only / Right-only Option-as-Alt mode dynamically.
+    let activeAltLocation = 0;
+    term.attachCustomKeyEventHandler((event) => {
+      const mode = behaviorRef.current.macOptionMode;
+      if (mode === 'left' || mode === 'right') {
+        if (event.key === 'Alt') {
+          activeAltLocation = event.type === 'keyup' ? 0 : event.location;
+        }
+        if (event.altKey) {
+          const wantLocation = mode === 'left' ? 1 : 2;
+          term.options.macOptionIsMeta = activeAltLocation === wantLocation;
+        } else {
+          term.options.macOptionIsMeta = false;
+        }
+      }
+      return true;
+    });
     const serialize = new SerializeAddon();
     term.loadAddon(serialize);
     serializeRef.current = serialize;
@@ -746,7 +828,8 @@ export function TerminalPanel({
     // 切回标签时再启用 GPU 渲染，避免打开多个终端后上下文耗尽。
     let webgl: WebglAddon | null = null;
     const updateRenderer = (visible: boolean) => {
-      if (!visible) {
+      const gpuMode = appearanceRef.current.gpuAcceleration ?? 'auto';
+      if (!visible || gpuMode === 'off') {
         try { webgl?.dispose(); } catch { /* 已经释放 */ }
         webgl = null;
         return;
@@ -968,6 +1051,9 @@ export function TerminalPanel({
     const unsubscribe = window.piApi.onTerminalEvent(applyEvent);
     const input = term.onData((data) => {
       if (disposed || !ready) return;
+      if (behaviorRef.current.scrollOnUserInput !== false) {
+        term.scrollToBottom();
+      }
       writeToPty(data);
     });
     const selection = term.onSelectionChange(() => {
@@ -980,7 +1066,20 @@ export function TerminalPanel({
     });
     const bell = typeof term.onBell === 'function'
       ? term.onBell(() => {
-        if (disposed || !activeRef.current) return;
+        if (disposed) return;
+        const stageFocused = Boolean(
+          document.hasFocus()
+          && activeRef.current
+          && hostRef.current?.contains(document.activeElement),
+        );
+        window.piApi?.reportTerminalBell?.({
+          terminalId: id,
+          title: cwd.split(/[\\/]/).filter(Boolean).pop() || '终端',
+          cwd,
+          focused: stageFocused,
+          hostId: remoteHostId,
+        });
+        if (!activeRef.current) return;
         const style = behaviorRef.current.bellStyle ?? 'none';
         if (style === 'visual') {
           setBellFlashing(true);
@@ -1093,6 +1192,7 @@ export function TerminalPanel({
       fileLinks.dispose();
       oscSubscription.dispose();
       cwdSubscription.dispose();
+      osc52Subscription.dispose();
       for (const entry of commandMarks) entry.decoration?.dispose();
       commandMarksRef.current = [];
       searchResults.dispose();
@@ -1146,22 +1246,29 @@ export function TerminalPanel({
     if (!keepRenderer && !active) updateRendererRef.current?.(false);
   }, [keepRenderer, active]);
 
-  // 主题、字体、行高、字间距、光标与内边距：只改渲染参数，不重建会话。
+  // 主题、字体、行高、字间距、对比度、GPU 加速、光标与内边距：只改渲染参数，不重建会话。
   useEffect(() => {
     const term = terminalRef.current;
     const host = hostRef.current;
     if (!term || !host) return;
     const previous = appliedAppearanceRef.current;
     if (previous.themeId === appearance.themeId
+      && previous.customThemes === appearance.customThemes
       && previous.backgroundMode === appearance.backgroundMode
       && previous.customBackground === appearance.customBackground
+      && previous.gpuAcceleration === appearance.gpuAcceleration
+      && previous.contrastMode === appearance.contrastMode
+      && previous.contrastRatio === appearance.contrastRatio
+      && previous.fontLigatures === appearance.fontLigatures
       && previous.fontFamily === appearance.fontFamily
       && previous.lineHeight === appearance.lineHeight
       && previous.letterSpacing === appearance.letterSpacing
       && previous.cursorStyle === appearance.cursorStyle
       && previous.cursorBlink === appearance.cursorBlink
       && previous.padding === appearance.padding) return;
+    const gpuChanged = previous.gpuAcceleration !== appearance.gpuAcceleration;
     appliedAppearanceRef.current = appearance;
+    if (gpuChanged) updateRendererRef.current?.(activeRef.current);
     applyTerminalColorOptions(term, appearance, host);
     term.options.fontFamily = fontFamilyOf(appearance.fontFamily);
     term.options.lineHeight = appearance.lineHeight;
@@ -1172,8 +1279,13 @@ export function TerminalPanel({
     term.refresh(0, term.rows - 1);
   }, [
     appearance.themeId,
+    appearance.customThemes,
     appearance.backgroundMode,
     appearance.customBackground,
+    appearance.gpuAcceleration,
+    appearance.contrastMode,
+    appearance.contrastRatio,
+    appearance.fontLigatures,
     appearance.fontFamily,
     appearance.lineHeight,
     appearance.letterSpacing,
@@ -1182,16 +1294,26 @@ export function TerminalPanel({
     appearance.padding,
   ]);
 
-  // 运行期交互参数（回溯行数 / macOS Option=Meta）：即时更新 xterm，无需重启 PTY。
+  // 运行期交互参数（回溯行数 / 滚动速度 / 单词分隔符 / macOS Option 模式）：即时更新 xterm，无需重启 PTY。
   useEffect(() => {
     const term = terminalRef.current;
     if (!term) return;
     const next = behavior ?? {};
     const prev = appliedBehaviorRef.current;
-    if (prev.scrollback === next.scrollback && prev.macOptionIsMeta === next.macOptionIsMeta) return;
+    if (prev.scrollback === next.scrollback
+      && prev.macOptionIsMeta === next.macOptionIsMeta
+      && prev.macOptionMode === next.macOptionMode
+      && prev.scrollSensitivity === next.scrollSensitivity
+      && prev.fastScrollSensitivity === next.fastScrollSensitivity
+      && prev.smoothScrollDuration === next.smoothScrollDuration
+      && prev.wordSeparator === next.wordSeparator) return;
     appliedBehaviorRef.current = next;
     if (typeof next.scrollback === 'number') term.options.scrollback = next.scrollback;
-    if (typeof next.macOptionIsMeta === 'boolean') term.options.macOptionIsMeta = next.macOptionIsMeta;
+    term.options.macOptionIsMeta = resolveMacOptionMetaFlag(next);
+    if (typeof next.scrollSensitivity === 'number') term.options.scrollSensitivity = next.scrollSensitivity;
+    if (typeof next.fastScrollSensitivity === 'number') term.options.fastScrollSensitivity = next.fastScrollSensitivity;
+    if (typeof next.smoothScrollDuration === 'number') term.options.smoothScrollDuration = next.smoothScrollDuration;
+    if (typeof next.wordSeparator === 'string' && next.wordSeparator.length > 0) term.options.wordSeparator = next.wordSeparator;
   }, [behavior]);
 
   // 字号变化只改渲染参数，不重建会话。
@@ -1280,7 +1402,9 @@ export function TerminalPanel({
     run: () => runWorkspaceScript(script.command),
   }));
 
-  const customTheme = isTerminalTheme(appearance.themeId);
+  const customTheme = isTerminalTheme(appearance.themeId, appearance.customThemes);
+  const builtinTheme = isBuiltinTerminalTheme(appearance.themeId);
+  const importedThemeObj = !builtinTheme && appearance.customThemes ? appearance.customThemes[appearance.themeId] : undefined;
   const backgroundMode = appearance.backgroundMode ?? 'theme';
   const customBg = backgroundMode === 'custom' ? normalizeHexColor(appearance.customBackground) : '';
   const usesPresetChrome = backgroundMode === 'theme' && customTheme;
@@ -1289,20 +1413,28 @@ export function TerminalPanel({
     if (!customBg) return undefined;
     const base = terminalTheme();
     const { theme } = composeTerminalColors({
-      theme: themedTerminal(appearance.themeId),
+      theme: themedTerminal(appearance.themeId, appearance.customThemes),
       baseTheme: base,
       backgroundMode: 'custom',
       customBackground: customBg,
     });
     return theme.foreground || base.foreground;
   })();
-  const panelStyle = usesCustomBgChrome
-    ? ({ '--terminal-bg': customBg, ...(customChromeFg ? { '--terminal-fg': customChromeFg } : {}) } as CSSProperties)
-    : undefined;
+  const panelStyle: CSSProperties | undefined = (() => {
+    const vars: Record<string, string> = {};
+    if (usesPresetChrome && importedThemeObj) {
+      Object.assign(vars, customThemeCssVariables(importedThemeObj));
+    }
+    if (usesCustomBgChrome) {
+      vars['--terminal-bg'] = customBg;
+      if (customChromeFg) vars['--terminal-fg'] = customChromeFg;
+    }
+    return Object.keys(vars).length > 0 ? (vars as CSSProperties) : undefined;
+  })();
   return <section
     className={`terminal-panel ${usesPresetChrome || usesCustomBgChrome ? 'has-custom-theme' : ''}`}
     aria-label="终端"
-    data-terminal-theme={usesPresetChrome ? appearance.themeId : undefined}
+    data-terminal-theme={usesPresetChrome && builtinTheme ? appearance.themeId : undefined}
     data-padding={appearance.padding ?? 'comfortable'}
     style={panelStyle}
   >
@@ -1418,8 +1550,14 @@ export function TerminalPanel({
       <div
         ref={hostRef}
         className="terminal-host"
+        data-ligatures={appearance.fontLigatures === false ? 'off' : 'on'}
         aria-label="交互式终端"
         onPointerDown={focusTerminal}
+        onMouseEnter={() => {
+          if (behaviorRef.current.focusFollowsMouse && activeRef.current && !document.querySelector('dialog[open]')) {
+            focusTerminal();
+          }
+        }}
         onFocus={focusTerminal}
         onPasteCapture={(event) => {
           // 在 xterm 的原生 paste 监听器之前处理系统「编辑 > 粘贴」。
@@ -1429,14 +1567,21 @@ export function TerminalPanel({
         }}
         onContextMenu={(event) => {
           event.preventDefault();
-          if (behaviorRef.current.rightClickBehavior === 'copy-paste') {
-            if (terminalRef.current?.hasSelection()) {
-              void copySelection();
-              terminalRef.current.clearSelection();
-            } else {
+          const rc = behaviorRef.current.rightClickBehavior;
+          if (!event.ctrlKey && !event.shiftKey) {
+            if (rc === 'paste') {
               void pasteFromClipboard();
+              return;
             }
-            return;
+            if (rc === 'copy-paste') {
+              if (terminalRef.current?.hasSelection()) {
+                void copySelection();
+                terminalRef.current.clearSelection();
+              } else {
+                void pasteFromClipboard();
+              }
+              return;
+            }
           }
           setMenu({ x: event.clientX, y: event.clientY });
         }}

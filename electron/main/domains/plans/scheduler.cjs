@@ -26,11 +26,20 @@ function logPlanWarn(event, message, error, ctx) {
   } catch { /* best effort */ }
 }
 
-function defaultNotifyUser({ title, body }) {
+function defaultNotifyUser(payload) {
+  try {
+    const notifications = require('../notifications/index.cjs');
+    if (notifications && typeof notifications.notifyPlanEvent === 'function') {
+      notifications.notifyPlanEvent(payload);
+      return;
+    }
+  } catch {
+    // Fallback to direct Electron notification in isolated test environments.
+  }
   try {
     const { Notification } = require('electron');
     if (Notification && typeof Notification.isSupported === 'function' && Notification.isSupported()) {
-      new Notification({ title, body }).show();
+      new Notification({ title: payload?.title, body: payload?.body }).show();
     }
   } catch {
     // Non-Electron test environment or notification unavailable.

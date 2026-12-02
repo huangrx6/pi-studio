@@ -8,7 +8,8 @@ import { trackDismissFocus } from '../../shared/lib/keyboard-navigation';
 import { useSettingsToast } from '../../shared/settings/SettingsToast';
 import { errorText } from '../../shared/lib/error-text';
 import { SurfaceActiveContext } from '../../shared/lib/surface-visibility';
-import { applyWindowAppearance, loadPreferences, savePreferences, setActivePreferences, type Preferences } from '../../shared/lib/preferences';
+import { applyWindowAppearance, loadPreferences, resolveTheme, savePreferences, setActivePreferences, type Preferences } from '../../shared/lib/preferences';
+import { resolveEffectiveTerminalThemeId } from '../terminal/terminal-themes';
 import type { ToolTab, ToolWindowCommand, ToolWindowGroup, ToolWindowState } from '../../types/tool-window';
 import type { ExtensionUiSnapshot } from '../../types/extension-types';
 import type { RemoteHost } from '../../types/remote-hosts';
@@ -262,6 +263,13 @@ function ToolContent({ context, tab, snapshot, selected, keepRenderer, active, c
   const panel = tab.kind === 'extension' ? snapshot.items.find(item => item.slot === 'tool.view' && item.id === tab.panelId) : undefined;
   useEffect(() => { if (panel?.title) title(panel.title); }, [panel?.title, title]);
   if (!visited.current && !active && !tab.loadGuest) return null;
+  const effectiveTerminalThemeId = resolveEffectiveTerminalThemeId({
+    themeMode: p.terminalThemeMode,
+    darkTheme: p.terminalDarkTheme,
+    lightTheme: p.terminalLightTheme,
+    legacyTheme: p.terminalTheme,
+    appTone: resolveTheme(p.theme),
+  });
   return <div className="tool-content" hidden={!selected}>
     <SurfaceActiveContext.Provider value={active}><Suspense fallback={<div className="tool-message" role="status">正在打开工具…</div>}>
       {tab.kind === 'terminal' && <TerminalPanel id={tab.id} cwd={context.cwd || ''} remoteHostId={tab.remoteHostId} active={active} keepRenderer={keepRenderer} focusRef={active ? focusTerminal : undefined} onTitle={title}
@@ -273,16 +281,29 @@ function ToolContent({ context, tab, snapshot, selected, keepRenderer, active, c
           cursorStyle: p.terminalCursorStyle,
           cursorBlink: p.terminalCursorBlink,
           padding: p.terminalPadding,
-          themeId: p.terminalTheme,
+          themeId: effectiveTerminalThemeId,
+          customThemes: p.terminalCustomThemes,
           backgroundMode: p.terminalBackgroundMode,
           customBackground: p.terminalCustomBackground,
+          gpuAcceleration: p.terminalGpuAcceleration,
+          contrastMode: p.terminalContrastMode,
+          contrastRatio: p.terminalContrastRatio,
+          fontLigatures: p.terminalFontLigatures,
         }}
         behavior={{
           copyOnSelect: p.terminalCopyOnSelect,
           rightClickBehavior: p.terminalRightClickBehavior,
           macOptionIsMeta: p.terminalMacOptionIsMeta,
+          macOptionMode: p.terminalMacOptionMode,
           confirmMultiLinePaste: p.terminalConfirmMultiLinePaste,
           scrollback: p.terminalScrollback,
+          scrollSensitivity: p.terminalScrollSensitivity,
+          fastScrollSensitivity: p.terminalFastScrollSensitivity,
+          smoothScrollDuration: p.terminalSmoothScrollDuration,
+          scrollOnUserInput: p.terminalScrollOnUserInput,
+          focusFollowsMouse: p.terminalFocusFollowsMouse,
+          allowOsc52Clipboard: p.terminalAllowOsc52Clipboard,
+          wordSeparator: p.terminalWordSeparator,
           bellStyle: p.terminalBellStyle,
           shellPath: p.terminalShellPath,
           shellArgs: p.terminalShellArgs,
@@ -296,7 +317,9 @@ function ToolContent({ context, tab, snapshot, selected, keepRenderer, active, c
         onOpenSettings={() => command({ kind: 'action', action: { kind: 'settings', page: 'terminal' } })}
         onOpenFile={path => command({ kind: 'action', action: { kind: 'file', path } })} onOpenUrl={browser}/>}
       {tab.kind === 'browser' && <BrowserPanel id={tab.id} url={tab.url || 'about:blank'} visible={active}
+        workspaceKey={context.cwd || context.key}
         onTitleChange={title} onUrlChange={url} onNewTab={browser} onClose={close}
+        onOpenSettings={() => command({ kind: 'action', action: { kind: 'settings', page: 'browser' } })}
         libraryRequest={tab.libraryRequest} onLibraryOpened={acknowledged}/>}
       {tab.kind === 'extension' && (panel?.view ? <ExtensionViewPanel view={panel.view} title={panel.title}
         cwd={context.cwd} sessionId={context.sessionId} workspaces={context.workspaces || []} generation={snapshot.syncedAt}

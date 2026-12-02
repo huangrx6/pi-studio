@@ -40,7 +40,7 @@ const {
 const DATABASE_NAME = 'pi-studio.sqlite';
 const { migrateWorktreeLayouts } = require('../domains/git/worktree-layout-migration.cjs');
 const { migrateInstalledPluginPanels } = require('../domains/extensions/installed-plugin-panels.cjs');
-const SCHEMA_VERSION = 48;
+const SCHEMA_VERSION = 49;
 
 // Uninstall stages the code directory before deleting its database row.
 // Resolve the surviving parent so workspace aliases still revoke the same grant.
@@ -2325,6 +2325,62 @@ class StudioDatabase {
             instructions TEXT NOT NULL DEFAULT '',
             created_at INTEGER NOT NULL DEFAULT 0,
             updated_at INTEGER NOT NULL DEFAULT 0
+          );
+        `);
+      }
+      if (current < 49) {
+        this.db.exec(`
+          CREATE TABLE IF NOT EXISTS speech_settings (
+            id TEXT PRIMARY KEY CHECK(id = 'default'),
+            enabled INTEGER NOT NULL DEFAULT 0,
+            trigger_mode TEXT NOT NULL DEFAULT 'auto'
+              CHECK(trigger_mode IN ('auto', 'hold', 'toggle')),
+            engine TEXT NOT NULL DEFAULT 'cloud'
+              CHECK(engine IN ('local', 'cloud')),
+            local_model_id TEXT NOT NULL DEFAULT '',
+            cloud_provider_id TEXT NOT NULL DEFAULT '',
+            cloud_model_id TEXT NOT NULL DEFAULT '',
+            language TEXT NOT NULL DEFAULT 'auto',
+            microphone_device_id TEXT NOT NULL DEFAULT 'default',
+            silence_timeout_sec INTEGER NOT NULL DEFAULT 60,
+            remove_fillers INTEGER NOT NULL DEFAULT 1,
+            use_repo_name_hint INTEGER NOT NULL DEFAULT 1,
+            ai_cleanup_enabled INTEGER NOT NULL DEFAULT 0,
+            ai_cleanup_model_ref TEXT NOT NULL DEFAULT '',
+            ai_cleanup_style TEXT NOT NULL DEFAULT 'minimal'
+              CHECK(ai_cleanup_style IN ('minimal', 'structured')),
+            use_gpu INTEGER NOT NULL DEFAULT 1,
+            keep_loaded_minutes INTEGER NOT NULL DEFAULT 15,
+            download_mirror TEXT NOT NULL DEFAULT 'auto'
+              CHECK(download_mirror IN ('auto', 'official', 'hf-mirror')),
+            updated_at INTEGER NOT NULL DEFAULT 0
+          );
+
+          CREATE TABLE IF NOT EXISTS speech_vocabulary (
+            id TEXT PRIMARY KEY,
+            scope_type TEXT NOT NULL CHECK(scope_type IN ('global', 'workspace')),
+            workspace_path TEXT NOT NULL DEFAULT '',
+            term TEXT NOT NULL,
+            misheard_json TEXT NOT NULL DEFAULT '[]',
+            enabled INTEGER NOT NULL DEFAULT 1,
+            created_at INTEGER NOT NULL DEFAULT 0,
+            updated_at INTEGER NOT NULL DEFAULT 0,
+            UNIQUE(scope_type, workspace_path, term)
+          );
+
+          CREATE INDEX IF NOT EXISTS idx_speech_vocab_scope
+            ON speech_vocabulary(scope_type, workspace_path);
+
+          CREATE TABLE IF NOT EXISTS speech_local_models (
+            model_id TEXT PRIMARY KEY,
+            version TEXT NOT NULL DEFAULT '1',
+            install_dir TEXT NOT NULL DEFAULT '',
+            size_bytes INTEGER NOT NULL DEFAULT 0,
+            sha256 TEXT NOT NULL DEFAULT '',
+            status TEXT NOT NULL DEFAULT 'ready'
+              CHECK(status IN ('downloading', 'verifying', 'ready', 'corrupted')),
+            downloaded_at INTEGER NOT NULL DEFAULT 0,
+            last_used_at INTEGER NOT NULL DEFAULT 0
           );
         `);
       }

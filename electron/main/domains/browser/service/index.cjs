@@ -7,10 +7,16 @@
 const { app } = require('electron');
 const {
   BROWSER_PARTITION,
+  clearBrowserCookies,
   clearBrowserData,
+  getBrowserCookieStats,
   getBrowserSession,
+  importBrowserCookies,
   installBrowserSessionGuards,
   isAllowedRequest,
+  isBrowserPermissionAllowed,
+  normalizePartition,
+  parseImportedCookies,
 } = require('./session.cjs');
 const {
   cancelBrowserDownload,
@@ -97,13 +103,16 @@ const {
   assertBrowserEvaluateAllowed,
   assertBrowserExternalChromeAllowed,
   assertBrowserHistoryAccess,
+  createBrowserProfile,
   getBrowserAdvancedSettings,
   getBrowserPreferences,
   isBrowserAgentControlEnabled,
   isBrowserCdpEnabled,
   isBrowserEvaluateEnabled,
   isBrowserExternalChromeEnabled,
+  removeBrowserProfile,
   resolveLinkOpenTarget,
+  resolveProfilePartition,
   setBrowserEvaluateEnabled,
   setBrowserPreferences,
   subscribeBrowserPreferences,
@@ -124,6 +133,9 @@ const {
   subscribeExternalChromeSessions,
 } = require('./external-chrome.cjs');
 const {
+  clearAllBrowserPasswords,
+  getBiometricStatus,
+  importBrowserPasswordsCsv,
   listBrowserContacts,
   listBrowserPasswords,
   removeBrowserContact,
@@ -133,10 +145,15 @@ const {
   upsertBrowserPassword,
 } = require('./vault.cjs');
 const {
+  defaultChromePickerDirectory,
+  installChromeWebStoreExtension,
   listBrowserExtensions,
   loadBrowserExtension,
   removeBrowserExtension,
   restoreBrowserExtensions,
+  scanLocalChromeExtensions,
+  setBrowserExtensionsEnabled,
+  toggleBrowserExtension,
 } = require('./extensions.cjs');
 const {
   beginBrowserActivity,
@@ -160,9 +177,25 @@ const {
   upsertSitePolicy,
 } = require('./site-policy.cjs');
 
+function ensureBrowserPartitionReady(partition) {
+  const key = normalizePartition(partition);
+  installBrowserSessionGuards(key);
+  installBrowserDownloads(key);
+  return getBrowserSession(key);
+}
+
 function initializeBrowserService() {
-  installBrowserSessionGuards();
-  installBrowserDownloads();
+  ensureBrowserPartitionReady(BROWSER_PARTITION);
+  try {
+    const profiles = getBrowserPreferences().profiles || [];
+    for (const profile of profiles) {
+      if (profile?.partition && profile.partition !== BROWSER_PARTITION) {
+        ensureBrowserPartitionReady(profile.partition);
+      }
+    }
+  } catch {
+    // Ignore early boot preference errors.
+  }
   installBrowserTabWatchers(app);
   void restoreBrowserExtensions().catch(() => {});
   return getBrowserSession();
@@ -187,12 +220,15 @@ module.exports = {
   captureBrowserScreenshot,
   captureBrowserSnapshot,
   formatSnapshotOutline,
+  clearAllBrowserPasswords,
+  clearBrowserCookies,
   clearBrowserData,
   clearBrowserDownload,
   clearBrowserDownloads,
   clearBrowserHighlights,
   clickBrowserRef,
   controlBrowserTab,
+  createBrowserProfile,
   detachBrowserCdp,
   detachExternalChrome,
   downloadsDirectory,
@@ -200,11 +236,14 @@ module.exports = {
   endBrowserActivity,
   endBrowserSession,
   enqueueBrowserAction,
+  ensureBrowserPartitionReady,
   evaluateBrowserScript,
   evaluateExternalChrome,
+  getBiometricStatus,
   getBrowserActivityState,
   getBrowserAdvancedSettings,
   getBrowserControlState,
+  getBrowserCookieStats,
   getBrowserPreferences,
   getBrowserSession,
   getBrowserTab,
@@ -214,9 +253,14 @@ module.exports = {
   hasActiveBrowserSession,
   highlightBrowserRef,
   hoverBrowserRef,
+  importBrowserCookies,
+  importBrowserPasswordsCsv,
   initializeBrowserService,
   installBrowserSessionGuards,
+  defaultChromePickerDirectory,
+  installChromeWebStoreExtension,
   isAllowedRequest,
+  isBrowserPermissionAllowed,
   isBrowserAgentControlEnabled,
   isSystemBrowserOpenCommand,
   isBrowserCdpEnabled,
@@ -237,8 +281,10 @@ module.exports = {
   loadBrowserExtension,
   navigateBrowserTab,
   navigateExternalChrome,
+  normalizePartition,
   openBrowserDownload,
   openBrowserDownloadsFolder,
+  parseImportedCookies,
   parseKeyCombo,
   preferWorkbenchForLocalHtml,
   preferWorkbenchForWeb,
@@ -248,6 +294,7 @@ module.exports = {
   removeBrowserContact,
   removeBrowserExtension,
   removeBrowserPassword,
+  removeBrowserProfile,
   removeSitePolicy,
   requestCloseBrowserTab,
   requestFocusBrowserTab,
@@ -257,6 +304,7 @@ module.exports = {
   resolveBrowserTab,
   resolveBrowserOpenUrl,
   resolveOpenDestination,
+  resolveProfilePartition,
   resolveViewportSpec,
   isWorkbenchBrowsableTarget,
   resolveLinkOpenTarget,
@@ -265,11 +313,13 @@ module.exports = {
   revealBrowserDownload,
   revealBrowserPassword,
   saveSitePolicies,
+  scanLocalChromeExtensions,
   scrollBrowser,
   selectBrowserRef,
   sendBrowserCdp,
   sendExternalChromeCdp,
   setActiveBrowserTab,
+  setBrowserExtensionsEnabled,
   setBrowserOverlayVisible,
   setBrowserViewport,
   shouldBlockSystemBrowserOpen,
@@ -283,6 +333,7 @@ module.exports = {
   subscribeBrowserTabs,
   subscribeExternalChromeSessions,
   systemBrowserOpenBlockMessage,
+  toggleBrowserExtension,
   trimSnapshot,
   typeBrowserRef,
   unregisterBrowserTab,

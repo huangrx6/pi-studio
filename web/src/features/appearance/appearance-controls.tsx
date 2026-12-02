@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { PreferenceRow } from '../../shared/settings/PreferenceGroup';
+import { SegmentedControl } from '../../shared/settings/SegmentedControl';
 import type { Preferences } from '../../shared/lib/preferences';
 import type { ModelOption } from '../../types/model-types';
 
@@ -35,11 +36,13 @@ export function SegmentedOptions<T extends string>({
   onChange: (value: T) => void;
   className?: string;
 }) {
-  return <div className={`settings-segments ${className}`.trim()} role="group" aria-label={label}>
-    {options.map(({ value: option, label: optionLabel }) => (
-      <button type="button" key={option} aria-pressed={value === option} onClick={() => onChange(option)}>
-        {optionLabel}
-      </button>
-    ))}
-  </div>;
+  return (
+    <SegmentedControl
+      label={label}
+      value={value}
+      options={options}
+      onChange={onChange}
+      className={className}
+    />
+  );
 }

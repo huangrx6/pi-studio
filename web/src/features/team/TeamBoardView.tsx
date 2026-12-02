@@ -13,7 +13,6 @@ import {
   Search,
   Square,
   Swords,
-  UsersRound,
   XCircle,
 } from 'lucide-react';
 import { errorText } from '../../shared/lib/error-text';
@@ -38,7 +37,7 @@ import {
 } from './team-display';
 import { TeamEngineBadge } from './TeamEngineBadge';
 import { CreateFanoutDialog, TeamFanoutCompare } from './TeamFanoutCompare';
-import { TeamHeroSculpture, TeamWorkspaceShell, type TeamOpsMetric } from './TeamStage';
+import { TeamHeroSculpture, TeamWorkspaceShell } from './TeamStage';
 import { TeamTaskDrawer } from './TeamTaskDrawer';
 import { TeamTaskWorkbench } from './TeamTaskWorkbench';
 import { TeamDagView } from './TeamDagView';
@@ -231,7 +230,6 @@ export function TeamBoardView({
   initialTaskId,
   initialOpenWorkbench,
   onSelectProject,
-  onOpenMembers,
   onOpenProjectPicker,
 }: {
   workspaces: PiWorkspace[];
@@ -239,7 +237,7 @@ export function TeamBoardView({
   initialTaskId?: string;
   initialOpenWorkbench?: boolean;
   onSelectProject: (cwd: string) => void;
-  onOpenMembers: () => void;
+  onOpenMembers?: () => void;
   onOpenProjectPicker: () => Promise<void>;
 }) {
   const toast = useToast();
@@ -301,53 +299,22 @@ export function TeamBoardView({
   const selectedTask = selectedTaskId ? taskById.get(selectedTaskId) || null : null;
   const workbenchTask = workbenchTaskId ? taskById.get(workbenchTaskId) || null : null;
 
-  const opsMetrics: TeamOpsMetric[] = useMemo(() => {
-    if (!overview) return [];
-    const ratio = overview.fleet.maxConcurrent > 0
-      ? Math.round((overview.fleet.active / overview.fleet.maxConcurrent) * 100)
-      : 0;
-    return [
-      {
-        key: 'active',
-        label: '并行执行中',
-        value: (
-          <>
-            {overview.fleet.active}
-            <small>/ {overview.fleet.maxConcurrent}</small>
-          </>
-        ),
-        badge: overview.fleet.queued > 0 ? `排队 ${overview.fleet.queued}` : '席位充足',
-        badgeTone: overview.fleet.active > 0 ? 'success' : 'neutral',
-        progress: ratio,
-        sub: overview.fleet.active > 0 ? '隔离 Git Worktree 并行运行中' : '按 C 新建任务或拖拽卡片到进行中即可派发',
-      },
-      {
-        key: 'blocked',
-        label: '受阻 / 待拍板',
-        value: overview.fleet.blocked,
-        badge: overview.fleet.blocked > 0 ? '需关注' : '畅通',
-        badgeTone: overview.fleet.blocked > 0 ? 'warning' : 'neutral',
-        wash: overview.fleet.blocked > 0 ? 'warning' : 'none',
-        sub: '依赖锁定或 CLI 求助均自动高亮提示',
-      },
-      {
-        key: 'review',
-        label: '待审阅交付',
-        value: overview.fleet.inReview,
-        badge: overview.fleet.inReview > 0 ? '就绪' : '无积压',
-        badgeTone: overview.fleet.inReview > 0 ? 'accent' : 'neutral',
-        wash: overview.fleet.inReview > 0 ? 'accent' : 'none',
-        sub: `本项目已交付 ${overview.fleet.done} 个任务`,
-      },
-      {
-        key: 'cost',
-        label: '本项目参考成本',
-        value: formatCostUsd(overview.fleet.totalCostUsd),
-        badge: `${overview.tasks.length} 张卡片`,
-        badgeTone: 'neutral',
-        sub: `默认交付方式：${(overview.defaultDelivery || 'merge').toUpperCase()}`,
-      },
-    ];
+  const statusSummary = useMemo(() => {
+    if (!overview) return null;
+    const { fleet } = overview;
+    const parts = [`运行 ${fleet.active}/${fleet.maxConcurrent}`];
+    if (fleet.blocked > 0) parts.push(`受阻 ${fleet.blocked}`);
+    if (fleet.inReview > 0) parts.push(`待验收 ${fleet.inReview}`);
+    if (fleet.totalCostUsd > 0) parts.push(formatCostUsd(fleet.totalCostUsd));
+    const tone: 'warning' | 'success' | 'accent' | undefined =
+      fleet.blocked > 0
+        ? 'warning'
+        : fleet.active > 0
+          ? 'success'
+          : fleet.inReview > 0
+            ? 'accent'
+            : undefined;
+    return { text: parts.join(' · '), tone };
   }, [overview]);
 
   if (workbenchTask && overview) {
@@ -444,8 +411,14 @@ export function TeamBoardView({
       art="board"
       wide
       count={overview?.tasks.length}
-      opsMetrics={opsMetrics}
-      opsAriaLabel="项目看板运行态势"
+      statusPill={
+        statusSummary ? (
+          <span className="tm-status-pill" data-tone={statusSummary.tone}>
+            <span className="tm-status-dot" aria-hidden="true" />
+            {statusSummary.text}
+          </span>
+        ) : undefined
+      }
       headerExtra={
         <Select
           className="team-project-select"
@@ -460,10 +433,6 @@ export function TeamBoardView({
       }
       actions={
         <>
-          <button type="button" className="secondary-button" onClick={onOpenMembers}>
-            <UsersRound size={14} aria-hidden="true" />
-            AI 成员 ({overview?.bots.length ?? 0})
-          </button>
           <button
             type="button"
             className="secondary-button"
@@ -474,9 +443,14 @@ export function TeamBoardView({
             <Swords size={14} aria-hidden="true" />
             发起竞速
           </button>
-          <button type="button" className="primary-button" onClick={() => setCreating(true)}>
+          <button
+            type="button"
+            className="primary-button"
+            title="新建任务（快捷键 C）"
+            onClick={() => setCreating(true)}
+          >
             <Plus size={14} aria-hidden="true" />
-            新建任务 (C)
+            新建任务
           </button>
         </>
       }
@@ -594,8 +568,22 @@ export function TeamBoardView({
               }}
             >
               <header className="team-kanban-col-head">
-                <h2>{column.label}</h2>
-                <span className="team-col-count">{column.tasks.length}</span>
+                <div className="team-kanban-col-title">
+                  <span className={`team-col-dot is-${column.id}`} aria-hidden="true" />
+                  <h2>{column.label}</h2>
+                  <span className="team-col-count">{column.tasks.length}</span>
+                </div>
+                {column.id === 'backlog' && (
+                  <button
+                    type="button"
+                    className="icon-button team-col-add-btn"
+                    title="新建任务（快捷键 C）"
+                    aria-label="在待分派新建任务"
+                    onClick={() => setCreating(true)}
+                  >
+                    <Plus size={13} aria-hidden="true" />
+                  </button>
+                )}
               </header>
               <div className="team-kanban-cards">
                 {column.tasks.map((task) => {
@@ -719,7 +707,7 @@ export function TeamBoardView({
                 })}
                 {column.tasks.length === 0 && (
                   <div className="team-kanban-empty">
-                    {column.id === 'backlog' ? '按 C 新建任务' : '拖拽卡片到此列'}
+                    {column.id === 'backlog' ? '暂无任务，按 C 新建' : '拖拽任务到此列'}
                   </div>
                 )}
               </div>

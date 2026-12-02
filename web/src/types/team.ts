@@ -277,10 +277,42 @@ export type TeamTaskInput = {
   maxTurns?: number | null;
 };
 
+export type TeamEnginePreference = {
+  enabled: boolean;
+  defaultModel: string;
+  defaultReasoning: TeamEngineReasoning;
+  defaultPermissionMode: TeamEnginePermissionMode;
+  extraArgs: string;
+  binaryOverride: string;
+};
+
+export type TeamEngineHealthResult = {
+  engineId: string;
+  ok: boolean;
+  available: boolean;
+  version: string;
+  binaryPath: string;
+  authStatus: 'ready' | 'unconfigured' | 'unknown' | 'missing';
+  authDetail: string;
+  mcpSupported: boolean;
+  checkedAt: number;
+  durationMs: number;
+};
+
+export type TeamVisualTheme = 'anime' | 'sculpture';
+
 export type TeamSettings = {
   maxConcurrentTasks: number;
   globalConcurrencyCap: number;
   defaultDeliveryByWorkspace: Record<string, TeamDeliveryMode>;
+  maxRoomRelayDepth?: number;
+  autoDispatchDag?: boolean;
+  autoReviewOnComplete?: boolean;
+  defaultReviewerBotId?: string;
+  autoCleanupWorktreeOnDelivery?: boolean;
+  defaultIsolation?: TeamIsolationMode;
+  visualTheme?: TeamVisualTheme;
+  engines?: Record<string, TeamEnginePreference>;
 };
 
 export type TeamFleetStats = {
@@ -379,8 +411,11 @@ export type TeamBotResources = {
 
 export type TeamStateChangedEvent = {
   workspace?: string;
-  kind?: 'bot' | 'squad' | 'room' | 'task' | 'settings';
+  kind?: 'bot' | 'squad' | 'room' | 'task' | 'settings' | 'template';
   id?: string;
+  meta?: boolean;
+  deleted?: boolean;
+  streaming?: boolean;
 };
 
 export type ReviewScopeKind = 'team_task' | 'conversation';

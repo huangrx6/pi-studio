@@ -1,5 +1,6 @@
 :is(.settings-segments, .settings-tabs) {
   --segment-inset: 3px;
+  position: relative;
   max-width: 100%;
   padding: var(--segment-inset);
   border: 1px solid var(--divider);
@@ -13,7 +14,28 @@
   gap: 2px;
 }
 
+.settings-segments-thumb {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 0;
+  border-radius: var(--radius-inner);
+  background: var(--segment-active-bg);
+  box-shadow: var(--segment-active-shadow);
+  pointer-events: none;
+  will-change: transform, width;
+}
+
+.settings-segments.is-animated > .settings-segments-thumb {
+  transition:
+    transform var(--settings-page-enter) var(--settings-motion-out),
+    width var(--settings-page-enter) var(--settings-motion-out),
+    height var(--settings-page-enter) var(--settings-motion-out);
+}
+
 :is(.settings-segments, .settings-tabs) > :where(button, label) {
+  position: relative;
+  z-index: 1;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -27,7 +49,7 @@
   font-weight: var(--weight-medium);
   line-height: var(--leading-normal);
   text-align: center;
-  overflow-wrap: anywhere;
+  white-space: nowrap;
   transition: background-color var(--transition-fast), color var(--transition-fast), box-shadow var(--transition-fast);
 }
 
@@ -37,7 +59,7 @@
   color: var(--text);
 }
 
-.settings-segments > :is(button[aria-pressed='true'], label:has(> input:checked)),
+.settings-segments:not(.is-sliding) > :is(button[aria-pressed='true'], label:has(> input:checked)),
 .settings-tabs::before {
   background: var(--segment-active-bg);
   box-shadow: var(--segment-active-shadow);
@@ -54,6 +76,11 @@
   outline-offset: 2px;
 }
 
+.settings-content :is(.settings-segments, .settings-tabs) > :where(button, label) {
+  min-height: var(--icon-button);
+}
+
 @media (prefers-reduced-motion: reduce) {
-  :is(.settings-segments, .settings-tabs) > :is(button, label) { transition: none; }
+  :is(.settings-segments, .settings-tabs) > :is(button, label),
+  .settings-segments.is-animated > .settings-segments-thumb { transition: none; }
 }

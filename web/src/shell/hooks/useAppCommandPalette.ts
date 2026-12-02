@@ -58,7 +58,7 @@ type AppCommandPaletteDependencies = {
     name?: string,
     options?: { preserveCurrentView?: boolean; notify?: boolean },
   ) => Promise<unknown>;
-  openSettingsPage: (page: 'models' | 'mcp') => Promise<void>;
+  openSettingsPage: (page: 'models' | 'mcp' | 'speech') => Promise<void>;
 };
 
 export function useAppCommandPalette({
@@ -237,6 +237,8 @@ export function useAppCommandPalette({
       case 'files': openFilesTab(); break;
       case 'models': await openSettingsPage('models'); break;
       case 'mcp': await openSettingsPage('mcp'); break;
+      case 'speech-toggle': window.dispatchEvent(new CustomEvent('pi-speech:toggle-dictation')); break;
+      case 'speech-settings': await openSettingsPage('speech'); break;
     }
   }
 

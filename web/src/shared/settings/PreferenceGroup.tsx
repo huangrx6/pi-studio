@@ -42,7 +42,7 @@ export function PreferenceGroup({ title, summary, description, actions, classNam
 }
 
 export function PreferenceRow({ title, description, control, className = '', copyClassName = '', controlClassName = '', descriptionClassName }: {
-  title: string;
+  title: ReactNode;
   description?: ReactNode;
   control: ReactNode;
   className?: string;

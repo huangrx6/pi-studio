@@ -2407,6 +2407,18 @@
   flex-wrap: wrap;
 }
 
+.rh-workspace-actions > :is(.primary-button, .secondary-button, .icon-button) {
+  height: var(--control);
+  box-sizing: border-box;
+  border-radius: var(--radius-control);
+}
+
+.rh-workspace-actions > .icon-button {
+  width: var(--control);
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+}
+
 .rh-workspace-body {
   display: flex;
   flex-direction: column;
@@ -2473,6 +2485,14 @@
   align-items: center;
   gap: var(--space-2);
   flex-wrap: wrap;
+}
+
+.rh-toolbar-right .pi-select-trigger {
+  height: var(--control);
+  border-width: 1px;
+  border-color: var(--border);
+  border-radius: var(--radius-field);
+  background: var(--surface-raised);
 }
 
 .rh-seg-pills {

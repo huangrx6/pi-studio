@@ -1,11 +1,16 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { RotateCcw, X } from 'lucide-react';
 import { PreferenceGroup } from '../../shared/settings/PreferenceGroup';
 import { LoadingIndicator } from '../../shared/ui/LoadingState';
 import { SettingsPageHeader } from '../../shared/settings/SettingsPageHeader';
+import { Select, type SelectOption } from '../../shared/ui/Select';
 import { Stepper } from '../../shared/ui/Stepper';
 import { RangeControl } from '../../shared/ui/RangeControl';
 import { MediaUploadHint } from '../../shared/ui/MediaUploadHint';
+import { desktopPlatform } from '../../shared/lib/desktop-platform';
 import {
+  buildCodeFontStack,
+  buildUiFontStack,
   CHAT_FONT_SIZE_RANGE,
   DEFAULT_PREFERENCES,
   DEFAULT_TYPOGRAPHY,
@@ -30,6 +35,52 @@ import { SegmentedOptions, SettingRow, type AppearanceSettingsProps } from './ap
 import './styles/general-settings.css';
 
 const PREVIEW_THINKING_LEVELS: ThinkingLevel[] = ['off', 'low', 'medium', 'high', 'max'];
+const CUSTOM_FONT_SENTINEL = '__custom__';
+
+const PRESET_UI_FONTS = [
+  'Geist',
+  'Inter',
+  ...(desktopPlatform() === 'win32' ? ['Segoe UI', 'Microsoft YaHei UI'] : ['SF Pro Text', 'PingFang SC']),
+  'HarmonyOS Sans',
+  'MiSans',
+  'IBM Plex Sans',
+  'SF Mono',
+  'Menlo',
+  'JetBrains Mono',
+  'Fira Code',
+];
+
+const PRESET_CODE_FONTS = [
+  ...(desktopPlatform() === 'win32' ? ['Cascadia Mono', 'Consolas'] : []),
+  'SF Mono',
+  'Menlo',
+  'Monaco',
+  'JetBrains Mono',
+  'Fira Code',
+  'Berkeley Mono',
+  'IBM Plex Mono',
+  'Maple Mono',
+];
+
+const UI_FONT_OPTIONS: SelectOption[] = [
+  { value: '', label: '系统默认' },
+  ...PRESET_UI_FONTS.map((font) => ({
+    value: font,
+    label: font,
+    labelStyle: { fontFamily: buildUiFontStack(font) },
+  })),
+  { value: CUSTOM_FONT_SENTINEL, label: '自定义字体…' },
+];
+
+const CODE_FONT_OPTIONS: SelectOption[] = [
+  { value: '', label: '系统等宽' },
+  ...PRESET_CODE_FONTS.map((font) => ({
+    value: font,
+    label: font,
+    labelStyle: { fontFamily: buildCodeFontStack(font) },
+  })),
+  { value: CUSTOM_FONT_SENTINEL, label: '自定义字体…' },
+];
 
 export function AppearanceSettings({
   preferences,
@@ -43,12 +94,38 @@ export function AppearanceSettings({
   'preferences' | 'onChange' | 'backgroundBusy' | 'onChooseBackground' | 'onRemoveBackground' | 'onBackgroundUnavailable'
 >) {
   const [previewThinkingLevel, setPreviewThinkingLevel] = useState<ConcreteThinkingLevel>('high');
+  const isPresetUiFont = !preferences.uiFontFamily || PRESET_UI_FONTS.includes(preferences.uiFontFamily);
+  const [customUiFontMode, setCustomUiFontMode] = useState(!isPresetUiFont);
+  const [customUiFontDraft, setCustomUiFontDraft] = useState(preferences.uiFontFamily);
+
+  const isPresetCodeFont = !preferences.codeFontFamily || PRESET_CODE_FONTS.includes(preferences.codeFontFamily);
+  const [customCodeFontMode, setCustomCodeFontMode] = useState(!isPresetCodeFont);
+  const [customCodeFontDraft, setCustomCodeFontDraft] = useState(preferences.codeFontFamily);
+
+  useEffect(() => {
+    setCustomUiFontDraft(preferences.uiFontFamily);
+    if (preferences.uiFontFamily && !PRESET_UI_FONTS.includes(preferences.uiFontFamily)) {
+      setCustomUiFontMode(true);
+    }
+  }, [preferences.uiFontFamily]);
+
+  useEffect(() => {
+    setCustomCodeFontDraft(preferences.codeFontFamily);
+    if (preferences.codeFontFamily && !PRESET_CODE_FONTS.includes(preferences.codeFontFamily)) {
+      setCustomCodeFontMode(true);
+    }
+  }, [preferences.codeFontFamily]);
+
   const media = preferences.backgroundMedia;
   const typography = preferences.typography;
+  const uiZoom = preferences.uiZoom ?? 100;
   const activeTypographyPreset = matchTypographyPreset(typography);
   const typographyCustomized = TYPOGRAPHY_ROLES.some(
     (role) => typography[role.id] !== DEFAULT_TYPOGRAPHY[role.id],
-  ) || preferences.fontSize !== null;
+  ) || preferences.fontSize !== null
+    || Boolean(preferences.uiFontFamily)
+    || Boolean(preferences.codeFontFamily)
+    || uiZoom !== 100;
   const defaultChatFontSize = typography.body;
   const chatFontSize = preferences.fontSize ?? defaultChatFontSize;
   const backgroundAdjusted = Boolean(media) && (
@@ -67,9 +144,9 @@ export function AppearanceSettings({
   const thinkingStyleLabel = THINKING_SLIDER_STYLES.find((item) => item.id === preferences.thinkingSliderStyle)?.label ?? '默认';
   const motionSummary = `${glowOn ? '流光已开' : '流光关闭'} · 思考滑块 ${thinkingStyleLabel}`;
 
-  const typographySummary = preferences.fontSize !== null && preferences.fontSize !== typography.body
-    ? `正文 ${typography.body} px · 对话 ${chatFontSize} px · 代码 ${typography.code} px`
-    : `正文 ${typography.body} px · 代码 ${typography.code} px · 说明 ${typography.description} px`;
+  const uiFontLabel = preferences.uiFontFamily || '系统默认';
+  const codeFontLabel = preferences.codeFontFamily || '系统等宽';
+  const typographySummary = `${uiFontLabel} · 正文 ${typography.body} px · 代码 ${typography.code} px${uiZoom !== 100 ? ` · ${uiZoom}%` : ''}`;
 
   function updateTypographyRole(role: TypographyRole, value: number) {
     onChange('typography', { ...typography, [role]: value });
@@ -90,6 +167,11 @@ export function AppearanceSettings({
   function resetTypography() {
     onChange('typography', { ...DEFAULT_TYPOGRAPHY });
     if (preferences.fontSize !== null) onChange('fontSize', null);
+    if (preferences.uiFontFamily) onChange('uiFontFamily', '');
+    if (preferences.codeFontFamily) onChange('codeFontFamily', '');
+    if (uiZoom !== 100) onChange('uiZoom', 100);
+    setCustomUiFontMode(false);
+    setCustomCodeFontMode(false);
   }
 
   function resetBackgroundAdjustments() {
@@ -149,10 +231,143 @@ export function AppearanceSettings({
       </PreferenceGroup>
 
       <PreferenceGroup
-        title="字号与排版"
+        title="字体与排版"
         summary={typographySummary}
         defaultOpen
       >
+        <SettingRow
+          label="用户界面缩放"
+          description="等比缩放整个窗口界面（75% ~ 150%），浮动工具面板将自动同步比例"
+        >
+          <div className="appearance-zoom-control">
+            <Stepper
+              label="用户界面缩放"
+              value={uiZoom}
+              min={75}
+              max={150}
+              step={5}
+              unit="%"
+              onChange={(value) => onChange('uiZoom', value)}
+            />
+            <button
+              type="button"
+              className="settings-outline appearance-zoom-reset"
+              disabled={uiZoom === 100}
+              onClick={() => onChange('uiZoom', 100)}
+            >
+              <RotateCcw aria-hidden="true" />
+              重置
+            </button>
+          </div>
+        </SettingRow>
+        <SettingRow
+          label="界面字体"
+          description="应用于侧边栏、设置页、对话正文与按钮等全部界面文字"
+        >
+          <div className="appearance-font-picker">
+            <Select
+              label="界面字体"
+              value={customUiFontMode ? CUSTOM_FONT_SENTINEL : preferences.uiFontFamily}
+              options={UI_FONT_OPTIONS}
+              onChange={(value) => {
+                if (value === CUSTOM_FONT_SENTINEL) {
+                  setCustomUiFontMode(true);
+                } else {
+                  setCustomUiFontMode(false);
+                  onChange('uiFontFamily', value);
+                }
+              }}
+            />
+            {(preferences.uiFontFamily || customUiFontMode) && (
+              <button
+                type="button"
+                className="icon-button appearance-font-clear"
+                aria-label="恢复默认界面字体"
+                title="恢复系统默认"
+                onClick={() => {
+                  setCustomUiFontMode(false);
+                  setCustomUiFontDraft('');
+                  onChange('uiFontFamily', '');
+                }}
+              >
+                <X aria-hidden="true" />
+              </button>
+            )}
+          </div>
+        </SettingRow>
+        {customUiFontMode && (
+          <SettingRow
+            label="自定义界面字体名"
+            description="输入本机已安装的字体名称，例如 Geist、Inter、HarmonyOS Sans SC"
+          >
+            <input
+              type="text"
+              className="appearance-font-input"
+              aria-label="自定义界面字体名称"
+              placeholder="例如：Geist、Inter、LXGW WenKai"
+              value={customUiFontDraft}
+              onChange={(event) => setCustomUiFontDraft(event.target.value)}
+              onBlur={() => onChange('uiFontFamily', customUiFontDraft.trim().slice(0, 120))}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') event.currentTarget.blur();
+              }}
+            />
+          </SettingRow>
+        )}
+        <SettingRow
+          label="代码字体"
+          description="应用于代码块、行内代码、Git 差异视图与等宽数据展示"
+        >
+          <div className="appearance-font-picker">
+            <Select
+              label="代码字体"
+              value={customCodeFontMode ? CUSTOM_FONT_SENTINEL : preferences.codeFontFamily}
+              options={CODE_FONT_OPTIONS}
+              onChange={(value) => {
+                if (value === CUSTOM_FONT_SENTINEL) {
+                  setCustomCodeFontMode(true);
+                } else {
+                  setCustomCodeFontMode(false);
+                  onChange('codeFontFamily', value);
+                }
+              }}
+            />
+            {(preferences.codeFontFamily || customCodeFontMode) && (
+              <button
+                type="button"
+                className="icon-button appearance-font-clear"
+                aria-label="恢复默认代码字体"
+                title="恢复系统等宽"
+                onClick={() => {
+                  setCustomCodeFontMode(false);
+                  setCustomCodeFontDraft('');
+                  onChange('codeFontFamily', '');
+                }}
+              >
+                <X aria-hidden="true" />
+              </button>
+            )}
+          </div>
+        </SettingRow>
+        {customCodeFontMode && (
+          <SettingRow
+            label="自定义代码字体名"
+            description="输入本机已安装的等宽字体名称，例如 Maple Mono NF CN、Sarasa Mono SC"
+          >
+            <input
+              type="text"
+              className="appearance-font-input"
+              aria-label="自定义代码字体名称"
+              placeholder="例如：Maple Mono NF CN、MesloLGS NF"
+              value={customCodeFontDraft}
+              onChange={(event) => setCustomCodeFontDraft(event.target.value)}
+              onBlur={() => onChange('codeFontFamily', customCodeFontDraft.trim().slice(0, 120))}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') event.currentTarget.blur();
+              }}
+            />
+          </SettingRow>
+        )}
         <SettingRow label="阅读比例">
           <SegmentedOptions
             label="阅读比例"
@@ -186,11 +401,11 @@ export function AppearanceSettings({
             onChange={(value) => onChange('fontSize', value === defaultChatFontSize ? null : value)}
           />
         </SettingRow>
-        <div className="general-typography-preview" aria-label="字号实时预览">
+        <div className="general-typography-preview" aria-label="字体与字号实时预览">
           <div className="general-typography-preview-head">
             <span>排版预览</span>
             <div className="appearance-inline-actions">
-              <span className="general-typography-preview-badge">默认正文 14 px</span>
+              <span className="general-typography-preview-badge">{uiFontLabel} / {codeFontLabel}</span>
               <button
                 type="button"
                 className="settings-outline appearance-compact-btn"

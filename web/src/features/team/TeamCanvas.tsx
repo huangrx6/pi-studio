@@ -9,7 +9,7 @@ import { TeamHeroSculpture } from './TeamStage';
 import { LoadingState } from '../../shared/ui/LoadingState';
 import { errorText } from '../../shared/lib/error-text';
 import { ShellHeader } from '../../shell/layout/ShellLayout';
-import { teamMenu } from '../../shell/layout/app-shell-config';
+import { teamMenu, type SettingsTab } from '../../shell/layout/app-shell-config';
 import type { PiWorkspace } from '../../shell/layout/app-types';
 import './styles/team-canvas.css';
 import './styles/team-workbench.css';
@@ -21,7 +21,7 @@ export type TeamRoute =
   | { view: 'board'; cwd?: string; taskId?: string; openWorkbench?: boolean }
   | { view: 'workspace'; cwd?: string; roomId?: string; createRoom?: number };
 
-export function TeamCanvas({ tabs, route, onNavigate, workspaces, loadingProjects, projectsError, onReloadProjects, onExpandSidebar }: {
+export function TeamCanvas({ tabs, route, onNavigate, workspaces, loadingProjects, projectsError, onReloadProjects, onOpenSettings, onExpandSidebar }: {
   tabs?: import('react').ReactNode;
   route: TeamRoute;
   onNavigate: (next: TeamRoute) => void;
@@ -29,6 +29,7 @@ export function TeamCanvas({ tabs, route, onNavigate, workspaces, loadingProject
   loadingProjects: boolean;
   projectsError: boolean;
   onReloadProjects: () => Promise<void>;
+  onOpenSettings?: (page?: SettingsTab) => void;
   onExpandSidebar?: () => void;
 }) {
   const [browsing, setBrowsing] = useState(false);
@@ -93,6 +94,7 @@ export function TeamCanvas({ tabs, route, onNavigate, workspaces, loadingProject
             <TeamMembersView
               workspaces={workspaces}
               onOpenTemplates={() => onNavigate({ view: 'templates' })}
+              onOpenSettings={onOpenSettings}
             />
           )}
           {route.view === 'templates' && (

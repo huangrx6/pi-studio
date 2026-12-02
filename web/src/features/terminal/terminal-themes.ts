@@ -12,6 +12,11 @@
  */
 
 import type { ITheme } from '@xterm/xterm';
+import type {
+  CustomTerminalTheme,
+  TerminalContrastMode,
+  TerminalThemeMode,
+} from '../../shared/lib/preferences.ts';
 
 /** 默认主题：跟随界面明暗，颜色从 palette.css 的语义 token 读。 */
 export const STUDIO_TERMINAL_THEME = 'studio';
@@ -68,13 +73,62 @@ const MIN_READABLE_CONTRAST = 4.5;
 const MIXED_ANSI_MIN_CONTRAST = 2.2;
 
 /** 主题 id 是否可用；未知 id 一律退回 Studio 默认配色。 */
-export function isTerminalTheme(id: string | undefined): boolean {
+export function isTerminalTheme(
+  id: string | undefined,
+  customThemes?: Record<string, CustomTerminalTheme>,
+): boolean {
+  if (typeof id !== 'string' || !id || id === STUDIO_TERMINAL_THEME) return false;
+  if (TERMINAL_THEMES.some((theme) => theme.id === id)) return true;
+  return Boolean(customThemes && Object.prototype.hasOwnProperty.call(customThemes, id));
+}
+
+export function isBuiltinTerminalTheme(id: string | undefined): boolean {
   return typeof id === 'string' && id !== STUDIO_TERMINAL_THEME && TERMINAL_THEMES.some((theme) => theme.id === id);
 }
 
-export function terminalThemeTone(id: string | undefined): TerminalThemeTone | null {
-  if (!isTerminalTheme(id)) return null;
-  return TERMINAL_THEMES.find((theme) => theme.id === id)?.tone ?? null;
+export function terminalThemeTone(
+  id: string | undefined,
+  customThemes?: Record<string, CustomTerminalTheme>,
+): TerminalThemeTone | null {
+  if (!isTerminalTheme(id, customThemes)) return null;
+  const builtin = TERMINAL_THEMES.find((theme) => theme.id === id);
+  if (builtin) return builtin.tone;
+  return customThemes?.[id as string]?.tone ?? null;
+}
+
+export function resolveEffectiveTerminalThemeId({
+  themeMode = 'follow',
+  darkTheme,
+  lightTheme,
+  legacyTheme,
+  appTone,
+}: {
+  themeMode?: TerminalThemeMode;
+  darkTheme?: string;
+  lightTheme?: string;
+  legacyTheme?: string;
+  appTone: TerminalThemeTone;
+}): string {
+  const effectiveTone: TerminalThemeTone = themeMode === 'dark'
+    ? 'dark'
+    : themeMode === 'light'
+      ? 'light'
+      : appTone;
+  if (effectiveTone === 'dark') {
+    return darkTheme || legacyTheme || STUDIO_TERMINAL_THEME;
+  }
+  return lightTheme || STUDIO_TERMINAL_THEME;
+}
+
+export function customThemeCssVariables(custom: CustomTerminalTheme | undefined): Record<string, string> {
+  if (!custom?.colors) return {};
+  const vars: Record<string, string> = {};
+  for (const [field, cssVar] of Object.entries(THEME_VARS)) {
+    const key = field === 'selection' ? 'selectionBackground' : field;
+    const value = custom.colors[key];
+    if (value) vars[cssVar] = value;
+  }
+  return vars;
 }
 
 /** 规范化自定义背景色为 `#rrggbb`（小写）；非法输入返回空串。 */
@@ -163,19 +217,31 @@ export function composeTerminalColors({
   backgroundMode = 'theme',
   customBackground = '',
   baseMinimumContrast = 1,
+  contrastMode = 'auto',
+  contrastRatio = 4.5,
 }: {
   theme: ITheme | null;
   baseTheme: ITheme;
   backgroundMode?: TerminalBackgroundMode;
   customBackground?: string;
   baseMinimumContrast?: number;
+  contrastMode?: TerminalContrastMode;
+  contrastRatio?: number;
 }): { theme: ITheme; minimumContrastRatio: number; foregroundAdjusted: boolean } {
   const source = theme ?? baseTheme;
+  const resolveFinalContrast = (computed: number) => {
+    if (contrastMode === 'off') return 1;
+    if (contrastMode === 'custom') {
+      const clamped = Number.isFinite(contrastRatio) ? Math.min(21, Math.max(1, contrastRatio)) : 4.5;
+      return clamped;
+    }
+    return computed;
+  };
   const safeBaseContrast = Number.isFinite(baseMinimumContrast) && baseMinimumContrast > 0
     ? baseMinimumContrast
     : 1;
   if (backgroundMode === 'theme') {
-    return { theme: source, minimumContrastRatio: safeBaseContrast, foregroundAdjusted: false };
+    return { theme: source, minimumContrastRatio: resolveFinalContrast(safeBaseContrast), foregroundAdjusted: false };
   }
 
   const normalizedCustom = normalizeHexColor(customBackground);
@@ -215,7 +281,7 @@ export function composeTerminalColors({
       cursorAccent: background,
       selectionBackground,
     },
-    minimumContrastRatio,
+    minimumContrastRatio: resolveFinalContrast(minimumContrastRatio),
     foregroundAdjusted: fg.adjusted || toneClashes,
   };
 }
@@ -223,14 +289,20 @@ export function composeTerminalColors({
 const paletteCache = new Map<string, ITheme | null>();
 
 /**
- * 读取某个主题在 xterm 里的 ITheme。
- *
- * 用一个脱离布局的探针元素套上 `data-terminal-theme`，让浏览器解析出那组变量，
- * 读完立即移除；结果按主题 id 缓存，切主题只会读一次。
+ * 读取某个主题在 xterm 里的 ITheme（支持内置主题与用户导入的自定义主题）。
  */
-export function terminalTheme(id: string | undefined): ITheme | null {
-  if (!isTerminalTheme(id)) return null;
+export function terminalTheme(
+  id: string | undefined,
+  customThemes?: Record<string, CustomTerminalTheme>,
+): ITheme | null {
+  if (!isTerminalTheme(id, customThemes)) return null;
   const key = id as string;
+  if (customThemes && Object.prototype.hasOwnProperty.call(customThemes, key)) {
+    const custom = customThemes[key];
+    if (custom?.colors?.background) {
+      return { ...custom.colors } as ITheme;
+    }
+  }
   if (paletteCache.has(key)) return paletteCache.get(key) ?? null;
   if (typeof document === 'undefined' || !document.body) return null;
   const probe = document.createElement('div');

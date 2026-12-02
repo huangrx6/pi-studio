@@ -174,7 +174,158 @@ async function removeBrowserPassword(id) {
   return { ok: true, passwords: next.map((row) => projectPassword(row)) };
 }
 
+async function clearAllBrowserPasswords() {
+  await readUnlockedPasswords();
+  await writePasswords([]);
+  return { ok: true, passwords: [] };
+}
+
+function getBiometricStatus() {
+  if (process.platform !== 'darwin') {
+    return { supported: false, label: 'Touch ID' };
+  }
+  try {
+    const { systemPreferences } = require('electron');
+    const supported = Boolean(systemPreferences && typeof systemPreferences.canPromptTouchID === 'function' && systemPreferences.canPromptTouchID());
+    return { supported, label: 'Touch ID' };
+  } catch {
+    return { supported: false, label: 'Touch ID' };
+  }
+}
+
+async function promptBiometricIfRequired(reason) {
+  let required = false;
+  try {
+    const { getBrowserPreferences } = require('./settings.cjs');
+    required = Boolean(getBrowserPreferences().requireBiometricForPasswords);
+  } catch {
+    required = false;
+  }
+  if (!required) return;
+  const status = getBiometricStatus();
+  if (!status.supported) return;
+  const { systemPreferences } = require('electron');
+  try {
+    await systemPreferences.promptTouchID(reason);
+  } catch {
+    throw new Error('未通过 Touch ID 验证，已取消查看密码');
+  }
+}
+
+/** RFC-4180 CSV parser supporting quoted fields & embedded newlines. */
+function parseCsvRows(text) {
+  const rows = [];
+  let row = [];
+  let field = '';
+  let inQuotes = false;
+  const src = String(text || '').replace(/^\uFEFF/, '');
+  for (let i = 0; i < src.length; i += 1) {
+    const ch = src[i];
+    if (inQuotes) {
+      if (ch === '"') {
+        if (src[i + 1] === '"') {
+          field += '"';
+          i += 1;
+        } else {
+          inQuotes = false;
+        }
+      } else {
+        field += ch;
+      }
+      continue;
+    }
+    if (ch === '"') {
+      inQuotes = true;
+    } else if (ch === ',') {
+      row.push(field);
+      field = '';
+    } else if (ch === '\r') {
+      if (src[i + 1] === '\n') i += 1;
+      row.push(field);
+      rows.push(row);
+      row = [];
+      field = '';
+    } else if (ch === '\n') {
+      row.push(field);
+      rows.push(row);
+      row = [];
+      field = '';
+    } else {
+      field += ch;
+    }
+  }
+  if (field.length > 0 || row.length > 0) {
+    row.push(field);
+    rows.push(row);
+  }
+  return rows.filter((r) => r.some((cell) => cell.trim() !== ''));
+}
+
+function parsePasswordsCsv(csvText) {
+  const rows = parseCsvRows(csvText);
+  if (rows.length < 2) return [];
+  const header = rows[0].map((cell) => cell.trim().toLowerCase());
+  const findCol = (names) => header.findIndex((h) => names.includes(h));
+  const urlCol = findCol(['url', 'origin', 'website', 'site', '网址', '网站']);
+  const userCol = findCol(['username', 'user', 'login', 'email', 'account', '用户名', '账号']);
+  const passCol = findCol(['password', 'pass', 'pwd', '密码']);
+  const noteCol = findCol(['note', 'notes', 'comment', '备注']);
+  const nameCol = findCol(['name', 'title', '名称']);
+  if (urlCol < 0 || userCol < 0 || passCol < 0) {
+    throw new Error('CSV 缺少必要列（需要 url、username、password 表头）');
+  }
+  const entries = [];
+  for (const cols of rows.slice(1)) {
+    const origin = normalizeOrigin(cols[urlCol]);
+    const username = String(cols[userCol] || '').trim().slice(0, 200);
+    const password = String(cols[passCol] || '');
+    const note = String((noteCol >= 0 ? cols[noteCol] : '') || (nameCol >= 0 ? cols[nameCol] : '') || '').trim().slice(0, 200);
+    if (!origin || !username || !password) continue;
+    entries.push({ origin, username, password, note });
+  }
+  return entries;
+}
+
+async function importBrowserPasswordsCsv(csvText) {
+  const parsed = parsePasswordsCsv(csvText);
+  if (parsed.length === 0) throw new Error('CSV 中没有可导入的有效密码记录');
+  const existing = await readUnlockedPasswords();
+  const byKey = new Map(existing.map((row) => [`${row.origin}\0${row.username}`, row]));
+  let imported = 0;
+  let updated = 0;
+  for (const item of parsed) {
+    const key = `${item.origin}\0${item.username}`;
+    const prev = byKey.get(key);
+    if (prev) {
+      prev.password = item.password;
+      if (item.note) prev.note = item.note;
+      prev.updatedAt = Date.now();
+      updated += 1;
+    } else {
+      const nextRow = {
+        id: nextId('pwd'),
+        origin: item.origin,
+        username: item.username,
+        password: item.password,
+        note: item.note,
+        updatedAt: Date.now(),
+      };
+      byKey.set(key, nextRow);
+      existing.unshift(nextRow);
+      imported += 1;
+    }
+  }
+  const saved = await writePasswords(existing);
+  return {
+    ok: true,
+    imported,
+    updated,
+    passwords: saved.map((row) => projectPassword(row)),
+  };
+}
+
 async function revealBrowserPassword(id) {
+  await promptBiometricIfRequired('查看已保存的浏览器密码');
   const rows = await readUnlockedPasswords();
   const row = rows.find((item) => item.id === String(id || ''));
   if (!row) throw new Error('找不到该密码');
@@ -210,8 +361,12 @@ function removeBrowserContact(id) {
 }
 
 module.exports = {
+  clearAllBrowserPasswords,
+  getBiometricStatus,
+  importBrowserPasswordsCsv,
   listBrowserContacts,
   listBrowserPasswords,
+  parsePasswordsCsv,
   removeBrowserContact,
   removeBrowserPassword,
   revealBrowserPassword,

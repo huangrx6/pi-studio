@@ -14,6 +14,8 @@ const {
   deleteTeamBotTemplate,
   deleteTeamSquad,
   deleteTeamTask,
+  getEngineBinaryOverrides,
+  getTeamSettings,
   listTaskRuns,
   listTeamBotTemplates,
   listTeamSquads,
@@ -44,6 +46,8 @@ const {
   pumpTeamQueue,
   readTeamTaskTranscript,
   steerTeamTask,
+  stopRoomChatRepliesForBot,
+  stopRoomChatRepliesForRoom,
   stopRoomChatReply,
   stopTeamTask,
   triggerRoomChatReplies,
@@ -73,17 +77,20 @@ const {
   sendHumanRoomMessage,
 } = require('./team-mailbox.cjs');
 const { getTeamAttentionSnapshot } = require('./team-attention.cjs');
-const { discoverLocalEngines, listExecutionHosts, prewarmLocalEngines } = require('./engines/index.cjs');
+const { clearEngineDiscoveryCache, discoverLocalEngines, listExecutionHosts, prewarmLocalEngines, probeLocalEngineHealth } = require('./engines/index.cjs');
 
 let unsubscribeBroadcast = null;
 let prewarmScheduled = false;
 
 function broadcastTeamStateChanged(payload) {
   let badgeCounts = null;
-  try {
-    badgeCounts = getTeamAttentionSnapshot().counts;
-  } catch {
-    // Database may not be initialized in unit tests.
+  // Mid-token streaming updates do not change task/attention counts; skip full SQLite aggregation.
+  if (!payload?.streaming) {
+    try {
+      badgeCounts = getTeamAttentionSnapshot().counts;
+    } catch {
+      // Database may not be initialized in unit tests.
+    }
   }
   for (const win of BrowserWindow.getAllWindows()) {
     if (win.isDestroyed() || win.webContents.isDestroyed()) continue;
@@ -111,10 +118,14 @@ function registerTeamIpc() {
     emitTeamChange({ kind: 'bot', id: bot.id });
     return bot;
   });
-  ipcMain.handle('pi:team-create-room', (event, cwd, name) => {
+  ipcMain.handle('pi:team-create-room', (_event, cwd, name) => {
     const room = teamCreateRoom(cwd, name);
-    event.sender.send('pi:conversation-list-changed');
-    emitTeamChange({ workspace: cwd, kind: 'room', id: room.id });
+    for (const win of BrowserWindow.getAllWindows()) {
+      if (!win.isDestroyed() && !win.webContents.isDestroyed()) {
+        win.webContents.send('pi:conversation-list-changed');
+      }
+    }
+    emitTeamChange({ workspace: cwd, kind: 'room', id: room.id, meta: true });
     return room;
   });
   ipcMain.handle('pi:team-rename-room', (_event, cwd, roomId, name) => {
@@ -124,22 +135,23 @@ function registerTeamIpc() {
         win.webContents.send('pi:conversation-list-changed');
       }
     }
-    emitTeamChange({ workspace: cwd, kind: 'room', id: room.id });
+    emitTeamChange({ workspace: cwd, kind: 'room', id: room.id, meta: true });
     return room;
   });
   ipcMain.handle('pi:team-delete-room', (_event, cwd, roomId) => {
+    stopRoomChatRepliesForRoom(roomId);
     const res = teamDeleteRoom(cwd, roomId);
     for (const win of BrowserWindow.getAllWindows()) {
       if (!win.isDestroyed() && !win.webContents.isDestroyed()) {
         win.webContents.send('pi:conversation-list-changed');
       }
     }
-    emitTeamChange({ workspace: cwd, kind: 'room', id: roomId });
+    emitTeamChange({ workspace: cwd, kind: 'room', id: roomId, meta: true, deleted: true });
     return res;
   });
   ipcMain.handle('pi:team-set-room-bots', (_event, cwd, roomId, botIds) => {
     const room = teamSetRoomBots(cwd, roomId, botIds);
-    emitTeamChange({ workspace: cwd, kind: 'room', id: room.id });
+    emitTeamChange({ workspace: cwd, kind: 'room', id: room.id, meta: true });
     return room;
   });
 
@@ -153,6 +165,7 @@ function registerTeamIpc() {
     return bot;
   });
   ipcMain.handle('pi:team-delete-bot', (_event, id) => {
+    stopRoomChatRepliesForBot(id);
     const result = deleteTeamBot(id);
     emitTeamChange({ kind: 'bot', id });
     return result;
@@ -194,6 +207,9 @@ function registerTeamIpc() {
 
   ipcMain.handle('pi:team-save-settings', (_event, patch) => {
     const settings = saveTeamSettings(patch);
+    if (patch && typeof patch === 'object' && patch.engines) {
+      clearEngineDiscoveryCache();
+    }
     emitTeamChange({ kind: 'settings' });
     void pumpTeamQueue();
     return settings;
@@ -214,7 +230,7 @@ function registerTeamIpc() {
   });
   ipcMain.handle('pi:team-delete-task', async (_event, taskId) => {
     try {
-      stopTeamTask(taskId);
+      await stopTeamTask(taskId);
     } catch {
       // Task may already be idle or not running.
     }
@@ -346,7 +362,17 @@ function registerTeamIpc() {
   });
 
   // Heterogeneous official CLI engines & execution hosts.
-  ipcMain.handle('pi:team-engines', (_event, options) => discoverLocalEngines(options || {}));
+  ipcMain.handle('pi:team-engines', (_event, options) => discoverLocalEngines({
+    ...(options || {}),
+    binaryOverrides: getEngineBinaryOverrides(),
+  }));
+  ipcMain.handle('pi:team-probe-engine', (_event, engineId, options) => {
+    const enginesMap = getTeamSettings().engines || {};
+    const customBinary = typeof options?.customBinary === 'string' && options.customBinary.trim()
+      ? options.customBinary.trim()
+      : (enginesMap[engineId]?.binaryOverride || '');
+    return probeLocalEngineHealth(engineId, { customBinary });
+  });
   ipcMain.handle('pi:team-hosts', () => listExecutionHosts());
 
   // Milestone 4: Fan-Out Best-of-N comparison & visual/browser annotations.

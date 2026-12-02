@@ -32,13 +32,17 @@ if (process.isMainFrame) {
     runExtensionCommand: invoke('pi:extensions-command'),
     onBrowserCommand: subscribe('pi:browser-command'),
     onBrowserEvent: subscribe('pi:browser-event'),
+    reportTerminalBell: (payload) => ipcRenderer.send('pi:notifications-terminal-bell', payload),
+    reportBrowserTabsState: (payload) => ipcRenderer.send('pi:notifications-browser-tabs-state', payload),
+    setNotificationActiveContext: (ctx) => ipcRenderer.send('pi:notifications-active-context', ctx),
     logsReport: invoke('pi:logs-report'),
   };
   for (const [name, channel] of Object.entries({
     browserDownloads: 'downloads', browserDownloadCancel: 'download-cancel',
     browserDownloadClear: 'download-clear', browserDownloadReveal: 'download-reveal',
     browserDownloadOpen: 'download-open', browserDownloadsFolder: 'downloads-folder',
-    browserClearData: 'clear-data', browserAdvancedSettings: 'advanced-settings',
+    browserClearData: 'clear-data', browserPreparePartition: 'partition-prepare',
+    browserAdvancedSettings: 'advanced-settings',
     browserExternalSessions: 'external-sessions', browserExternalDetach: 'external-detach',
     browserTabRegister: 'tab-register', browserTabUnregister: 'tab-unregister',
     browserTabUpdate: 'tab-update',

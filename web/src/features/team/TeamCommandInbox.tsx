@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   CheckCircle2,
@@ -54,17 +54,23 @@ export function TeamCommandInbox({
   const [error, setError] = useState('');
   const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
   const [busyId, setBusyId] = useState('');
+  const requestSeqRef = useRef(0);
 
   const reload = useCallback(async (silent = false) => {
+    const seq = ++requestSeqRef.current;
     if (!silent) setLoading(true);
     setError('');
     try {
       const next = await window.piApi.teamAttention(selectedCwd || undefined);
-      setSnapshot(next);
+      if (requestSeqRef.current === seq) {
+        setSnapshot(next);
+      }
     } catch (cause) {
-      setError(errorText(cause));
+      if (requestSeqRef.current === seq) {
+        setError(errorText(cause));
+      }
     } finally {
-      if (!silent) setLoading(false);
+      if (!silent && requestSeqRef.current === seq) setLoading(false);
     }
   }, [selectedCwd]);
 
@@ -73,10 +79,18 @@ export function TeamCommandInbox({
   }, [reload]);
 
   useEffect(() => {
-    const unsub = window.piApi?.onTeamStateChanged?.(() => {
-      void reload(true);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const unsub = window.piApi?.onTeamStateChanged?.((event) => {
+      if (event?.streaming) return;
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => {
+        void reload(true);
+      }, 120);
     });
-    return () => unsub?.();
+    return () => {
+      if (timer) clearTimeout(timer);
+      unsub?.();
+    };
   }, [reload]);
 
   const botById = useMemo(

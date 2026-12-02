@@ -14,7 +14,7 @@ const path = require('node:path');
 const { createTerminalReplay } = require('./terminal-replay.cjs');
 const { SUPPORTED_SHELLS, shellIntegrationSetup } = require('./shell-integration.cjs');
 
-const MAX_SESSIONS_PER_RENDERER = 8;
+const MAX_SESSIONS_PER_RENDERER = 16;
 const MAX_OUTPUT_CHARS = 1_000_000;
 const MAX_WRITE_CHARS = 64 * 1024;
 const MAX_CUSTOM_ENV_ENTRIES = 64;
@@ -252,7 +252,7 @@ function createTerminalSessionManager(options = {}) {
     return nodePty.spawn(shell, args, spawnOptions);
   });
   const send = options.send || (() => {});
-  const maxSessions = options.maxSessions || MAX_SESSIONS_PER_RENDERER;
+  let maxSessions = options.maxSessions || MAX_SESSIONS_PER_RENDERER;
   const maxOutputChars = options.maxOutputChars || MAX_OUTPUT_CHARS;
   const batchOutput = options.batchOutput === true;
   const now = options.now || Date.now;
@@ -480,7 +480,64 @@ function createTerminalSessionManager(options = {}) {
     return running;
   }
 
-  return { create, write, resize, close, closeOwner, shutdown, snapshot, runningSessions };
+  function listSessions() {
+    return [...sessions.values()].map((session) => ({
+      ...sessionDto(session, false),
+      pid: Number.isInteger(session.ptyProcess?.pid) ? session.ptyProcess.pid : undefined,
+      remote: false,
+    }));
+  }
+
+  function killById(id) {
+    const session = sessions.get(id);
+    if (!session) return { ok: false };
+    flushOutput(session);
+    sessions.delete(id);
+    try {
+      session.ptyProcess.kill();
+    } catch {
+      // Process may already have exited.
+    }
+    emit(session, { id, type: 'exit', exitCode: -1, signal: 'SIGTERM', status: 'exited' });
+    return { ok: true };
+  }
+
+  function killAll() {
+    const ids = [...sessions.keys()];
+    let killed = 0;
+    for (const id of ids) {
+      if (killById(id).ok) killed += 1;
+    }
+    return { ok: true, killed };
+  }
+
+  function setMaxSessions(next) {
+    const numeric = Number(next);
+    if (Number.isFinite(numeric)) {
+      maxSessions = Math.min(64, Math.max(4, Math.round(numeric)));
+    }
+    return maxSessions;
+  }
+
+  function getMaxSessions() {
+    return maxSessions;
+  }
+
+  return {
+    create,
+    write,
+    resize,
+    close,
+    closeOwner,
+    shutdown,
+    snapshot,
+    runningSessions,
+    listSessions,
+    killById,
+    killAll,
+    setMaxSessions,
+    getMaxSessions,
+  };
 }
 
 module.exports = {

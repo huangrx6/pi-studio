@@ -12,6 +12,7 @@ import {
   Columns3,
   Copy,
   ListPlus,
+  Mic,
   Network,
   Slash,
   Sparkles,
@@ -33,6 +34,7 @@ import type {
   TeamTask,
 } from '../../types/team';
 import { TeamBotAvatar } from './TeamBotAvatar';
+import { useDictation } from '../speech/DictationProvider';
 import { TeamEngineBadge } from './TeamEngineBadge';
 import { STATUS_LABEL, formatDurationMs } from './team-display';
 import {
@@ -166,6 +168,7 @@ export function TeamRoomView({
   onOpenTask?: (cwd: string, taskId: string, openWorkbench?: boolean) => void;
 }) {
   const toast = useToast();
+  const dictation = useDictation();
   const [messages, setMessages] = useState<TeamRoomMessage[]>([]);
   const [activeRoomTasks, setActiveRoomTasks] = useState<TeamTask[]>([]);
   const [nowTs, setNowTs] = useState(() => Date.now());
@@ -243,7 +246,23 @@ export function TeamRoomView({
     return () => clearTimeout(timer);
   }, [copiedId]);
 
+  const mountedRef = useRef(true);
+  const deletedRef = useRef(false);
+  const reloadSeqRef = useRef(0);
+  const stickToBottomRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    deletedRef.current = false;
+    stickToBottomRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, [room.id]);
+
   const reload = useCallback(async (silent = false) => {
+    if (deletedRef.current) return;
+    const seq = ++reloadSeqRef.current;
     if (!silent) setLoading(true);
     setError('');
     try {
@@ -251,6 +270,7 @@ export function TeamRoomView({
         window.piApi.teamRoomMessages(room.id, { limit: 150 }),
         window.piApi.teamOverview(projectCwd).catch(() => null),
       ]);
+      if (!mountedRef.current || deletedRef.current || reloadSeqRef.current !== seq) return;
       setMessages(rows);
       if (overview?.tasks) {
         setActiveRoomTasks(
@@ -261,9 +281,15 @@ export function TeamRoomView({
         );
       }
     } catch (cause) {
-      setError(errorText(cause));
+      if (!mountedRef.current || reloadSeqRef.current !== seq) return;
+      const msg = errorText(cause);
+      if (msg.includes('群聊频道不存在')) {
+        deletedRef.current = true;
+        return;
+      }
+      setError(msg);
     } finally {
-      if (!silent) setLoading(false);
+      if (!silent && mountedRef.current && reloadSeqRef.current === seq) setLoading(false);
     }
   }, [room.id, projectCwd]);
 
@@ -283,11 +309,39 @@ export function TeamRoomView({
   }, [reload]);
 
   useEffect(() => {
-    const unsub = window.piApi?.onTeamStateChanged?.(() => {
-      void reload(true);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const scheduleReload = () => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => {
+        void reload(true);
+      }, 80);
+    };
+    const unsub = window.piApi?.onTeamStateChanged?.((event) => {
+      if (event?.kind === 'room' && event.id === room.id && event.deleted) {
+        deletedRef.current = true;
+        return;
+      }
+      if (event?.kind === 'room') {
+        if (event.id && event.id !== room.id) return;
+        if (event.deleted) return;
+        scheduleReload();
+        return;
+      }
+      if (event?.kind === 'task') {
+        if (event.streaming) return;
+        if (event.workspace && event.workspace !== projectCwd) return;
+        scheduleReload();
+        return;
+      }
+      if (!event?.kind || event.kind === 'bot') {
+        scheduleReload();
+      }
     });
-    return () => unsub?.();
-  }, [reload]);
+    return () => {
+      if (timer) clearTimeout(timer);
+      unsub?.();
+    };
+  }, [reload, room.id, projectCwd]);
 
   const lastMessageScrollKey = messages.length > 0
     ? `${messages[messages.length - 1].id}:${messages[messages.length - 1].content.length}:${String(messages[messages.length - 1].payload?.thinking || '').length}:${Array.isArray(messages[messages.length - 1].payload?.toolCalls) ? (messages[messages.length - 1].payload?.toolCalls as unknown[]).length : 0}`
@@ -295,12 +349,26 @@ export function TeamRoomView({
 
   useEffect(() => {
     const el = listRef.current;
-    if (el) el.scrollTop = el.scrollHeight;
+    if (!el) return;
+    const onScroll = () => {
+      const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+      stickToBottomRef.current = distanceFromBottom <= 120;
+    };
+    el.addEventListener('scroll', onScroll, { passive: true });
+    return () => el.removeEventListener('scroll', onScroll);
+  }, [room.id]);
+
+  useEffect(() => {
+    const el = listRef.current;
+    if (el && stickToBottomRef.current) {
+      el.scrollTop = el.scrollHeight;
+    }
   }, [messages.length, lastMessageScrollKey]);
 
   async function handleSend() {
     const text = draft.trim();
     if (!text || sending) return;
+    stickToBottomRef.current = true;
     setSending(true);
     try {
       const res = await window.piApi.teamSendRoomMessage(room.id, {
@@ -324,7 +392,7 @@ export function TeamRoomView({
   async function handleApproveDag(messageId: string) {
     setBusyMessageId(messageId);
     try {
-      const res = await window.piApi.teamApproveDag(messageId, { autoDispatch: true });
+      const res = await window.piApi.teamApproveDag(messageId);
       toast.success(`已批准计划并创建 ${res.tasks.length} 个任务`);
       await reload(true);
     } catch (cause) {
@@ -988,23 +1056,42 @@ export function TeamRoomView({
                         ))}
                       </span>
                       <span className="tr-roster-count">{members.length} 名成员</span>
+                      <ChevronDown size={12} className="tr-roster-caret" aria-hidden="true" />
                     </>
                   ) : (
                     <>
-                      <UserPlus size={13} aria-hidden="true" />
-                      <span>邀请 AI 成员</span>
+                      <UserPlus size={14} className="tr-roster-empty-icon" aria-hidden="true" />
+                      <span>邀请成员</span>
                     </>
                   )}
                 </button>
                 {onOpenBoard && (
                   <button
                     type="button"
-                    className="tr-tool-icon-btn"
+                    className="tr-tool-btn tr-board-btn"
                     title="打开本项目协作看板"
                     aria-label="打开协作看板"
                     onClick={onOpenBoard}
                   >
                     <Columns3 size={14} aria-hidden="true" />
+                    <span>看板</span>
+                  </button>
+                )}
+                <span className="tr-composer-sep" aria-hidden="true" />
+                {dictation && (
+                  <button
+                    type="button"
+                    className={`composer-mic-button ${dictation.isActive ? 'is-active' : ''}`}
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={() => dictation.toggleFromButton({ preferElement: inputRef.current })}
+                    aria-label={dictation.isActive ? '结束语音听写' : '语音听写'}
+                    title={dictation.isActive
+                      ? `点击结束听写 · ${dictation.shortcutLabel}`
+                      : dictation.enabled && dictation.ready
+                        ? `语音听写 · ${dictation.shortcutLabel}`
+                        : '配置语音听写'}
+                  >
+                    <Mic size={16} aria-hidden="true" />
                   </button>
                 )}
                 <button

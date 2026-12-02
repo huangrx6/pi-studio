@@ -198,6 +198,18 @@
   width: 100%;
 }
 
+.plans-scope-select .pi-select-trigger {
+  height: var(--control);
+  border-width: 1px;
+  border-color: var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface-raised);
+}
+
+.settings-content .plans-scope-select .pi-select-trigger {
+  height: var(--settings-control-height);
+}
+
 /* 3-Column Sculpted Schedule Blueprint Ticket Cards (Ref 7 + Ref 8 inspired — ZERO colored side border!) */
 .plans-card-grid {
   display: grid;

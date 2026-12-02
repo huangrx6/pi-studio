@@ -3,7 +3,7 @@ import { LoadingState } from '../../shared/ui/LoadingState';
 import type { DiscoveredModel } from '../../features/models/model-settings-types';
 import type { ModelOption, ModelSelection } from '../../types/model-types';
 import type { SettingsDraftGuard } from '../../shared/settings/settings-draft-guard';
-import type { PermissionMode, SettingsTab } from '../layout/app-shell-config';
+import type { MobileView, PermissionMode, SettingsTab } from '../layout/app-shell-config';
 import type {
   SettingsSnapshot,
   PiWorkspace,
@@ -23,38 +23,50 @@ const loadPermissionPolicySettings = () => import('../../features/permissions/Pe
 const loadSecretVaultSettings = () => import('../../features/secrets/SecretVaultSettings');
 const loadAgentsSettings = () => import('../../features/agents/AgentsSettings');
 const loadSubagentSettings = () => import('../../features/subagents/SubagentSettings');
+const loadTeamEnginesSettings = () => import('../../features/team/TeamEnginesSettings');
+const loadTeamOrchestrationSettings = () => import('../../features/team/TeamOrchestrationSettings');
 const loadUsageSettings = () => import('../../features/usage/UsageSettings');
 const loadRequestEventsSettings = () => import('../../features/usage/RequestEventsSettings');
 const loadArchivedConversationsSettings = () => import('../../features/archives/ArchivedConversationsSettings');
 const loadDeviceStorageSettings = () => import('../../features/storage/DeviceStorageSettings');
 const loadShortcutSettings = () => import('../../features/shortcuts/ShortcutSettings');
+const loadSpeechSettings = () => import('../../features/speech/SpeechSettings');
 const loadModelSettings = () => import('../../features/models/ModelSettings');
 const loadGeneralSettings = () => import('../../features/appearance/GeneralSettings');
 const loadAppearanceSettings = () => import('../../features/appearance/AppearanceSettings');
+const loadNotificationSettings = () => import('../../features/notifications/NotificationSettings');
 const loadTerminalSettings = () => import('../../features/terminal/TerminalSettings');
+const loadFloatingWorkspaceSettings = () => import('../../features/tool-window/FloatingWorkspaceSettings');
 const loadNetworkSettings = () => import('../../features/network/NetworkSettings');
 const loadGitSettings = () => import('../../features/git/GitSettings');
 const loadAboutSettings = () => import('../../features/about/AboutSettings');
 const loadBrowserSettings = () => import('../../features/browser/BrowserSettings');
 const loadDesktopControlSettings = () => import('../../features/desktop-control/DesktopControlSettings');
+const loadMobileSettings = () => import('../../features/mobile/MobileSettings');
 
 const TAB_PRELOADERS: Record<string, Array<() => Promise<unknown>>> = {
   general: [loadGeneralSettings],
   appearance: [loadAppearanceSettings],
+  notifications: [loadNotificationSettings],
   shortcuts: [loadShortcutSettings],
+  speech: [loadSpeechSettings],
   models: [loadModelSettings],
   usage: [loadUsageSettings],
   'request-events': [loadRequestEventsSettings],
   agents: [loadAgentsSettings],
   subagents: [loadSubagentSettings],
+  'team-engines': [loadTeamEnginesSettings],
+  'team-orchestration': [loadTeamOrchestrationSettings],
   tools: [loadAgentToolsSettings],
   permissions: [loadPermissionPolicySettings],
   harness: [loadHarnessSettings],
   secrets: [loadSecretVaultSettings],
+  'floating-workspace': [loadFloatingWorkspaceSettings],
   terminal: [loadTerminalSettings],
   browser: [loadBrowserSettings],
   'desktop-control': [loadDesktopControlSettings],
   git: [loadGitSettings],
+  mobile: [loadMobileSettings],
   network: [loadNetworkSettings],
   archives: [loadArchivedConversationsSettings],
   storage: [loadDeviceStorageSettings],
@@ -73,20 +85,26 @@ const PermissionPolicySettings = lazy(async () => ({ default: (await loadPermiss
 const SecretVaultSettings = lazy(async () => ({ default: (await loadSecretVaultSettings()).SecretVaultSettings }));
 const AgentsSettings = lazy(async () => ({ default: (await loadAgentsSettings()).AgentsSettings }));
 const SubagentSettings = lazy(async () => ({ default: (await loadSubagentSettings()).SubagentSettings }));
+const TeamEnginesSettings = lazy(async () => ({ default: (await loadTeamEnginesSettings()).TeamEnginesSettings }));
+const TeamOrchestrationSettings = lazy(async () => ({ default: (await loadTeamOrchestrationSettings()).TeamOrchestrationSettings }));
 const UsageSettings = lazy(async () => ({ default: (await loadUsageSettings()).UsageSettings }));
 const RequestEventsSettings = lazy(async () => ({ default: (await loadRequestEventsSettings()).RequestEventsSettings }));
 const ArchivedConversationsSettings = lazy(async () => ({ default: (await loadArchivedConversationsSettings()).ArchivedConversationsSettings }));
 const DeviceStorageSettings = lazy(async () => ({ default: (await loadDeviceStorageSettings()).DeviceStorageSettings }));
 const ShortcutSettings = lazy(async () => ({ default: (await loadShortcutSettings()).ShortcutSettings }));
+const SpeechSettings = lazy(async () => ({ default: (await loadSpeechSettings()).SpeechSettings }));
 const ModelSettings = lazy(async () => ({ default: (await loadModelSettings()).ModelSettings }));
 const GeneralSettings = lazy(async () => ({ default: (await loadGeneralSettings()).GeneralSettings }));
 const AppearanceSettings = lazy(async () => ({ default: (await loadAppearanceSettings()).AppearanceSettings }));
+const NotificationSettings = lazy(async () => ({ default: (await loadNotificationSettings()).NotificationSettings }));
 const TerminalSettings = lazy(async () => ({ default: (await loadTerminalSettings()).TerminalSettings }));
+const FloatingWorkspaceSettings = lazy(async () => ({ default: (await loadFloatingWorkspaceSettings()).FloatingWorkspaceSettings }));
 const NetworkSettings = lazy(async () => ({ default: (await loadNetworkSettings()).NetworkSettings }));
 const GitSettings = lazy(async () => ({ default: (await loadGitSettings()).GitSettings }));
 const AboutSettings = lazy(async () => ({ default: (await loadAboutSettings()).AboutSettings }));
 const BrowserSettings = lazy(async () => ({ default: (await loadBrowserSettings()).BrowserSettings }));
 const DesktopControlSettings = lazy(async () => ({ default: (await loadDesktopControlSettings()).DesktopControlSettings }));
+const MobileSettings = lazy(async () => ({ default: (await loadMobileSettings()).MobileSettings }));
 
 type WorkspaceNotices = {
   conversationListRefreshError: boolean;
@@ -102,6 +120,7 @@ export type SettingsOverlayProps = {
   onOpenGitChanges: () => void;
   onChooseWorkspace: () => void;
   onOpenBrowser: (url?: string) => void;
+  onOpenMobileView?: (view: MobileView) => void;
   onOpenLogs: () => void;
   onOpenConversation?: (conversationId: string) => void;
   sessionId?: string;
@@ -133,6 +152,7 @@ export function SettingsOverlay({
   onOpenGitChanges,
   onChooseWorkspace,
   onOpenBrowser,
+  onOpenMobileView,
   onOpenLogs,
   onOpenConversation,
   sessionId,
@@ -272,13 +292,47 @@ export function SettingsOverlay({
                 )}
                 {tab === 'general' && <GeneralSettings {...appearance} models={modelOptions} />}
                 {tab === 'appearance' && <AppearanceSettings {...appearance} />}
+                {tab === 'notifications' && (
+                  <NotificationSettings
+                    onOpenStorage={() => select('storage')}
+                    onOpenBrowserSettings={() => select('browser')}
+                  />
+                )}
                 {tab === 'shortcuts' && <ShortcutSettings preferences={appearance.preferences} onChange={appearance.onChange} />}
+                {tab === 'speech' && (
+                  <SpeechSettings
+                    workspace={workspace}
+                    models={modelOptions}
+                    preferences={appearance.preferences}
+                    onChangePreference={appearance.onChange}
+                    onOpenModels={() => select('models')}
+                  />
+                )}
+                {tab === 'floating-workspace' && (
+                  <FloatingWorkspaceSettings
+                    onOpenToolPanel={() => {
+                      void controller.closeSettings({ restoreFocus: false }).then((closed) => {
+                        if (closed) void window.piApi.openToolWindow?.();
+                      });
+                    }}
+                    onOpenShortcuts={() => select('shortcuts')}
+                  />
+                )}
                 {tab === 'terminal' && <TerminalSettings preferences={appearance.preferences} onChange={appearance.onChange} />}
                 {tab === 'network' && <NetworkSettings />}
                 {tab === 'browser' && <BrowserSettings onOpenBrowser={(view) => {
                   void controller.closeSettings({ restoreFocus: false }).then(closed => { if (closed) onOpenBrowser(view); });
                 }} />}
                 {tab === 'desktop-control' && <DesktopControlSettings />}
+                {tab === 'mobile' && (
+                  <MobileSettings
+                    onOpenMobileView={onOpenMobileView ? (view) => {
+                      void controller.closeSettings({ restoreFocus: false }).then((closed) => {
+                        if (closed) onOpenMobileView(view);
+                      });
+                    } : undefined}
+                  />
+                )}
                 {tab === 'secrets' && <SecretVaultSettings />}
                 {tab === 'git' && <GitSettings
                   cwd={workspace}
@@ -368,6 +422,16 @@ export function SettingsOverlay({
                     enabledAgentTools={activeMainToolProfile?.enabled}
                     onOpenAgentTools={() => select('tools')}
                     onWorktreesRevealed={settingsAnchor === 'subagent-worktrees' ? clearSettingsAnchor : undefined}
+                  />
+                )}
+                {tab === 'team-engines' && (
+                  <TeamEnginesSettings
+                    onOpenOrchestration={() => select('team-orchestration')}
+                  />
+                )}
+                {tab === 'team-orchestration' && (
+                  <TeamOrchestrationSettings
+                    onOpenEngines={() => select('team-engines')}
                   />
                 )}
                 {tab === 'usage' && (

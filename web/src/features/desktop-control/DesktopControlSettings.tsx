@@ -245,16 +245,22 @@ export function DesktopControlSettings() {
       if (!accepted) return;
     }
     const id = ++generation.current;
-    setBusy('save');
+    const previous = status;
+    const optimistic: DesktopControlStatus = { ...status, ...partial };
+    cachedDesktopStatus = optimistic;
+    setStatus(optimistic);
     try {
       const result = await window.piApi.desktopControlSetPreferences(partial);
       if (id !== generation.current) return;
-      setStatus(mergeStatus(status, result));
+      const merged = mergeStatus(optimistic, result);
+      cachedDesktopStatus = merged;
+      setStatus(merged);
       showToast('已保存');
     } catch (cause) {
-      if (id === generation.current) showToast(errorText(cause), 'error');
-    } finally {
-      if (id === generation.current) setBusy('');
+      if (id !== generation.current) return;
+      cachedDesktopStatus = previous;
+      setStatus(previous);
+      showToast(errorText(cause), 'error');
     }
   }
 

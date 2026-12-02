@@ -11,13 +11,20 @@ function centeredOrigin(area, width, height) {
   };
 }
 
-function fitToolBounds(area, placement, maximized) {
+const SIZE_PRESET_SPECS = {
+  compact: { widthRatio: 0.62, minW: 420, maxW: 720, heightRatio: 0.48, minH: 260, maxH: 440, aspect: 440 / 720 },
+  standard: { widthRatio: 0.77, minW: 500, maxW: 920, heightRatio: 0.56, minH: 300, maxH: 560, aspect: 560 / 920 },
+  large: { widthRatio: 0.88, minW: 640, maxW: 1180, heightRatio: 0.72, minH: 380, maxH: 720, aspect: 720 / 1180 },
+};
+
+function fitToolBounds(area, placement, maximized, sizePreset = 'standard') {
   const { x, y, width, height, zoom } = area;
   if (maximized) return { x, y, width, height };
+  const spec = SIZE_PRESET_SPECS[sizePreset] || SIZE_PRESET_SPECS.standard;
   const gutter = GUTTERS * zoom;
-  const defaultWidth = clamp(width * .77, 500 * zoom, 920 * zoom);
+  const defaultWidth = clamp(width * spec.widthRatio, spec.minW * zoom, spec.maxW * zoom);
   const contentWidth = Math.min(defaultWidth, Math.max(0, width - gutter));
-  const defaultHeight = clamp(Math.min(height * .56, contentWidth * 560 / 920), 300 * zoom, 560 * zoom);
+  const defaultHeight = clamp(Math.min(height * spec.heightRatio, contentWidth * spec.aspect), spec.minH * zoom, spec.maxH * zoom);
   const preferredWidth = placement.width === undefined ? defaultWidth + gutter : Math.max(MIN_WIDTH, placement.width) * zoom;
   const preferredHeight = placement.height === undefined ? defaultHeight + gutter : Math.max(MIN_HEIGHT, placement.height) * zoom;
   const panelWidth = Math.min(width, Math.round(preferredWidth));

@@ -1,6 +1,6 @@
 {
   "name": "pi-studio",
-  "version": "0.0.13",
+  "version": "0.0.14",
   "private": true,
   "type": "module",
   "description": "Pi Studio — a native desktop workspace built on Pi Durable.",
@@ -82,15 +82,16 @@
     "plugin": "node sdk/cli/pi-studio-plugin.mjs"
   },
   "dependencies": {
-    "@pi-studio/remote-protocol": "workspace:*",
     "@earendil-works/chord": "1.5.2",
     "@earendil-works/pi-ai": "1.5.2",
     "@earendil-works/pi-durable": "1.5.2",
     "@earendil-works/pi-mcp": "1.5.2",
     "@earendil-works/pi-telemetry": "1.5.2",
+    "@pi-studio/remote-protocol": "workspace:*",
     "@vscode/ripgrep": "1.18.0",
     "electron-updater": "^6.8.11",
     "node-pty": "^1.1.0",
+    "sherpa-onnx-node": "^2.0.3",
     "ssh2": "^1.17.0",
     "typescript": "5.9.3",
     "yaml": "2.9.0"
@@ -145,7 +146,8 @@
     "afterPack": "scripts/release/electron-builder-after-pack.cjs",
     "asarUnpack": [
       "node_modules/node-pty/**",
-      "node_modules/@vscode/ripgrep-*/bin/**"
+      "node_modules/@vscode/ripgrep-*/bin/**",
+      "node_modules/sherpa-onnx-*/**"
     ],
     "directories": {
       "output": "release"
@@ -186,6 +188,10 @@
       "icon": "assets/icon.icns",
       "category": "public.app-category.developer-tools",
       "hardenedRuntime": false,
+      "extendInfo": {
+        "NSMicrophoneUsageDescription": "Pi Studio 需要访问麦克风以提供语音听写输入功能。",
+        "NSUserNotificationAlertStyle": "banner"
+      },
       "artifactName": "Pi-Studio-${version}-${arch}.${ext}",
       "target": [
         "dmg",

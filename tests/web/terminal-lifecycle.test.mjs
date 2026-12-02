@@ -110,6 +110,8 @@ function harness(platform = 'darwin') {
     focus() { this.focuses++; }
     blur() { this.blurs = (this.blurs ?? 0) + 1; }
     onData(fn) { this.input = fn; return { dispose: () => { this.inputDisposed = true; } }; }
+    onBell(fn) { this.bellHandler = fn; return { dispose: () => { this.bellDisposed = true; } }; }
+    attachCustomKeyEventHandler(fn) { this.customKeyHandler = fn; }
     dispose() { this.disposed = true; }
   }
   class SearchAddon {
@@ -166,7 +168,9 @@ function harness(platform = 'darwin') {
       if (name.endsWith('/terminal-themes')) {
         return {
           STUDIO_TERMINAL_THEME: 'studio',
+          isBuiltinTerminalTheme: () => false,
           isTerminalTheme: () => false,
+          customThemeCssVariables: () => ({}),
           normalizeHexColor: () => '',
           terminalTheme: () => null,
           composeTerminalColors: ({ theme, baseTheme, baseMinimumContrast = 1 }) => ({
@@ -174,6 +178,11 @@ function harness(platform = 'darwin') {
             minimumContrastRatio: baseMinimumContrast,
             foregroundAdjusted: false,
           }),
+        };
+      }
+      if (name.endsWith('/target-router')) {
+        return {
+          registerDictationTarget: () => () => {},
         };
       }
       if (name.endsWith('/terminal-actions')) {

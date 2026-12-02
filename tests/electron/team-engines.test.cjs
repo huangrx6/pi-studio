@@ -441,3 +441,412 @@ console.log('claude 2.2.0-updated');
   const [a, b] = await Promise.all([discoverLocalEngines(), discoverLocalEngines()]);
   assert.strictEqual(a, b);
 });
+
+test('teamSettings persists orchestration policies and per-engine preferences, and probeLocalEngineHealth checks CLI health safely', async (t) => {
+  const { dir } = createFixture(t, { withGit: false });
+  const { getTeamSettings, saveTeamSettings } = require('../../electron/main/domains/team/team-store.cjs');
+  const { probeLocalEngineHealth } = require('../../electron/main/domains/team/engines/discovery.cjs');
+
+  const saved = saveTeamSettings({
+    maxConcurrentTasks: 5,
+    globalConcurrencyCap: 12,
+    maxRoomRelayDepth: 3,
+    autoDispatchDag: false,
+    autoReviewOnComplete: true,
+    defaultReviewerBotId: 'reviewer-1',
+    autoCleanupWorktreeOnDelivery: false,
+    defaultIsolation: 'workspace',
+    engines: {
+      opencode: {
+        enabled: false,
+        defaultModel: 'opencode-go/deepseek-v4.1-flash',
+        defaultReasoning: 'high',
+        defaultPermissionMode: 'full_auto',
+        extraArgs: '--profile fast',
+        binaryOverride: '/usr/local/bin/opencode',
+      },
+      'non-existent-engine': {
+        enabled: false,
+      },
+    },
+  });
+
+  assert.equal(saved.maxConcurrentTasks, 5);
+  assert.equal(saved.globalConcurrencyCap, 12);
+  assert.equal(saved.maxRoomRelayDepth, 3);
+  assert.equal(saved.autoDispatchDag, false);
+  assert.equal(saved.autoReviewOnComplete, true);
+  assert.equal(saved.defaultReviewerBotId, 'reviewer-1');
+  assert.equal(saved.autoCleanupWorktreeOnDelivery, false);
+  assert.equal(saved.defaultIsolation, 'workspace');
+  assert.equal(saved.engines.opencode.enabled, false);
+  assert.equal(saved.engines.opencode.defaultModel, 'opencode-go/deepseek-v4.1-flash');
+  assert.equal(saved.engines.opencode.defaultReasoning, 'high');
+  assert.equal(saved.engines.opencode.defaultPermissionMode, 'full_auto');
+  assert.equal(saved.engines.opencode.extraArgs, '--profile fast');
+  assert.equal(saved.engines['non-existent-engine'], undefined);
+
+  const reloaded = getTeamSettings();
+  assert.equal(reloaded.maxRoomRelayDepth, 3);
+  assert.equal(reloaded.engines.opencode.enabled, false);
+
+  // Builtin engine probe is always ready.
+  const builtinHealth = await probeLocalEngineHealth('pi-studio');
+  assert.equal(builtinHealth.ok, true);
+  assert.equal(builtinHealth.authStatus, 'ready');
+  assert.equal(builtinHealth.mcpSupported, true);
+
+  // External CLI probe honors customBinary and detects env auth indicator without leaking values.
+  const fakeOc = path.join(dir, 'fake-opencode');
+  fs.writeFileSync(fakeOc, `#!${process.execPath}\nconsole.log('opencode 1.25.0');\n`, { mode: 0o755 });
+  const ocHealth = await probeLocalEngineHealth('opencode', {
+    customBinary: fakeOc,
+    env: { PATH: dir, OPENCODE_API_KEY: 'super-secret-value-never-returned' },
+  });
+  assert.equal(ocHealth.ok, true);
+  assert.equal(ocHealth.available, true);
+  assert.equal(ocHealth.version, '1.25.0');
+  assert.equal(ocHealth.binaryPath, fakeOc);
+  assert.equal(ocHealth.authStatus, 'ready');
+  assert.equal(ocHealth.authDetail.includes('super-secret-value-never-returned'), false);
+  assert.equal(ocHealth.mcpSupported, true);
+
+  // Missing engine returns clean missing state.
+  const missingHealth = await probeLocalEngineHealth('aider', { env: { PATH: dir } });
+  assert.equal(missingHealth.ok, false);
+  assert.equal(missingHealth.available, false);
+  assert.equal(missingHealth.authStatus, 'missing');
+
+  // applyEngineSettingsToBot applies engine defaults only where the bot omitted them, and splits quoted extraArgs.
+  const { applyEngineSettingsToBot, splitCliArgs } = require('../../electron/main/domains/team/engines/index.cjs');
+  assert.deepEqual(splitCliArgs('--profile "fast dev" --flag=\'a b\''), ['--profile', 'fast dev', '--flag=a b']);
+  const mergedBot = applyEngineSettingsToBot(
+    {
+      id: 'b-1',
+      engineId: 'opencode',
+      engineModel: '',
+      engineReasoning: 'default',
+      enginePermissionMode: 'cli_default',
+      customEngine: { args: ['--bot-flag'] },
+    },
+    saved.engines.opencode,
+  );
+  assert.equal(mergedBot.engineModel, 'opencode-go/deepseek-v4.1-flash');
+  assert.equal(mergedBot.engineReasoning, 'high');
+  assert.equal(mergedBot.enginePermissionMode, 'full_auto');
+  assert.equal(mergedBot.customEngine.binaryPath, '/usr/local/bin/opencode');
+  assert.deepEqual(mergedBot.customEngine.args, ['--profile', 'fast', '--bot-flag']);
+
+  // PATH helpers preserve login shell PATH entries and prepend binary dir for `#!/usr/bin/env node` shims.
+  const { mergeLoginAndProcessEnv, prependBinaryDirToEnv } = require('../../electron/main/domains/team/engines/discovery.cjs');
+  const mergedEnv = mergeLoginAndProcessEnv(
+    { PATH: '/Users/dev/.nvm/versions/node/v24.16.0/bin:/opt/homebrew/bin', CUSTOM_TOKEN: 'ok' },
+    { PATH: '/usr/bin:/bin' },
+  );
+  assert.equal(mergedEnv.CUSTOM_TOKEN, 'ok');
+  assert.equal(mergedEnv.PATH.startsWith('/Users/dev/.nvm/versions/node/v24.16.0/bin'), true);
+  assert.equal(mergedEnv.PATH.includes('/usr/bin'), true);
+
+  const prepended = prependBinaryDirToEnv({ PATH: '/usr/bin:/bin' }, '/opt/custom/bin/codex');
+  assert.equal(prepended.PATH.startsWith('/opt/custom/bin'), true);
+
+  // Failing CLI surfaces first stderr diagnostic line instead of generic Command failed message.
+  const brokenCli = path.join(dir, 'broken-codex');
+  fs.writeFileSync(brokenCli, `#!${process.execPath}\nconsole.error('missing runtime lib');\nprocess.exit(1);\n`, { mode: 0o755 });
+  const brokenHealth = await probeLocalEngineHealth('codex', { customBinary: brokenCli, env: { PATH: '/usr/bin:/bin' } });
+  assert.equal(brokenHealth.ok, false);
+  assert.equal(brokenHealth.authDetail.includes('missing runtime lib'), true);
+});
+
+test('CLI invocation builders, Pi CLI JSON parser, stdio MCP forwarder, @all mentions, and queued extraNote work end-to-end', async (t) => {
+  const { repo } = createFixture(t);
+  const { getEngineSpec } = require('../../electron/main/domains/team/engines/catalog.cjs');
+  const {
+    buildStreamCliInvocation,
+    createStreamAccumulator,
+  } = require('../../electron/main/domains/team/engines/adapters/stream-cli-adapter.cjs');
+  const {
+    issueTaskMcpBridgeGrant,
+  } = require('../../electron/main/domains/team/engines/team-mcp-bridge.cjs');
+  const { extractMentionedBots } = require('../../electron/main/domains/team/team-mailbox.cjs');
+
+  // 1. Codex 0.173+ flags: never emits removed --full-auto, supports resume & non-git --skip-git-repo-check.
+  const codexFresh = buildStreamCliInvocation(getEngineSpec('codex'), {
+    bot: { engineModel: 'o3', engineReasoning: 'high', enginePermissionMode: 'full_auto' },
+    prompt: '- fix bug',
+    isolated: false,
+  });
+  assert.equal(codexFresh.args.includes('--full-auto'), false);
+  assert.equal(codexFresh.args.includes('--dangerously-bypass-approvals-and-sandbox'), true);
+  assert.equal(codexFresh.args.includes('--skip-git-repo-check'), true);
+  assert.deepEqual(codexFresh.args.slice(-2), ['--', '- fix bug']);
+
+  const codexResume = buildStreamCliInvocation(getEngineSpec('codex'), {
+    bot: { enginePermissionMode: 'workspace_auto' },
+    prompt: 'continue',
+    sessionId: 'thr_123',
+    isolated: true,
+  });
+  assert.deepEqual(codexResume.args.slice(0, 3), ['exec', 'resume', '--json']);
+  assert.equal(codexResume.args.includes('--sandbox'), false);
+  assert.equal(codexResume.args.includes('sandbox_mode="workspace-write"'), true);
+  assert.deepEqual(codexResume.args.slice(-3), ['--', 'thr_123', 'continue']);
+
+  // 2. OpenCode flags include --auto on full_auto and `--` before prompt.
+  const ocInv = buildStreamCliInvocation(getEngineSpec('opencode'), {
+    bot: { engineModel: 'openai/gpt-5', engineReasoning: 'high', enginePermissionMode: 'full_auto' },
+    prompt: '- list files',
+  });
+  assert.equal(ocInv.args.includes('--auto'), true);
+  assert.deepEqual(ocInv.args.slice(-2), ['--', '- list files']);
+
+  // 3. Pi CLI `--mode json` streaming + message_end deduplication.
+  const piInv = buildStreamCliInvocation(getEngineSpec('pi-cli'), {
+    bot: { engineModel: 'sonnet', engineReasoning: 'medium' },
+    prompt: '- hello',
+  });
+  assert.deepEqual(piInv.args.slice(0, 4), ['-p', '--mode', 'json', '--no-session']);
+  assert.deepEqual(piInv.args.slice(-2), ['--', '- hello']);
+
+  const acc = createStreamAccumulator('hello');
+  acc.ingestLine(JSON.stringify({ type: 'session', id: 'pi_ses_01' }));
+  acc.ingestLine(JSON.stringify({ type: 'message_update', assistantMessageEvent: { type: 'thinking_delta', delta: '思考中' } }));
+  acc.ingestLine(JSON.stringify({ type: 'message_update', assistantMessageEvent: { type: 'text_delta', delta: '半截' } }));
+  assert.equal(acc.summary(), '半截');
+  acc.ingestLine(JSON.stringify({
+    type: 'message_end',
+    message: {
+      role: 'assistant',
+      content: [
+        { type: 'thinking', thinking: '完整思考' },
+        { type: 'toolCall', id: 'tc1', name: 'read', arguments: { path: 'index.js' } },
+        { type: 'text', text: '完整回复内容' },
+      ],
+      usage: { totalTokens: 321, cost: { total: 0.0042 } },
+    },
+  }));
+  assert.equal(acc.state.sessionId, 'pi_ses_01');
+  assert.equal(acc.state.tokens, 321);
+  assert.equal(acc.state.costUsd, 0.0042);
+  assert.equal(acc.summary(), '完整回复内容');
+
+  // 4. Real child-process spawn of team-mcp-stdio.cjs with ELECTRON_RUN_AS_NODE=1 over stdio JSON-RPC.
+  const { spawn } = require('node:child_process');
+  const botA = saveTeamBot({ name: 'Alpha', engineId: 'codex', roleKind: 'lead' });
+  const botB = saveTeamBot({ name: 'Beta', engineId: 'opencode', roleKind: 'worker' });
+  const room = teamCreateRoom(repo, '联调频道');
+  const task = createTeamTask(repo, { title: 'stdio MCP 实测', assigneeBotId: botA.id, roomId: room.id });
+  const grant = await issueTaskMcpBridgeGrant({ taskId: task.id, botId: botA.id });
+  t.after(() => grant.revoke());
+  assert.equal(grant.stdioServerSpec.env.ELECTRON_RUN_AS_NODE, '1');
+
+  const stdioReplies = await new Promise((resolve, reject) => {
+    const child = spawn(grant.stdioServerSpec.command, grant.stdioServerSpec.args, {
+      env: { ...process.env, ...grant.stdioServerSpec.env },
+      stdio: ['pipe', 'pipe', 'pipe'],
+    });
+    const out = [];
+    let buf = '';
+    child.stdout.on('data', (chunk) => {
+      buf += chunk.toString('utf8');
+      const lines = buf.split('\n');
+      buf = lines.pop() || '';
+      for (const l of lines) {
+        if (l.trim()) out.push(JSON.parse(l));
+      }
+      if (out.length >= 2) {
+        child.stdin.end();
+      }
+    });
+    child.on('error', reject);
+    child.on('close', () => resolve(out));
+    child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} })}\n`);
+    child.stdin.write(`${JSON.stringify({
+      jsonrpc: '2.0',
+      id: 2,
+      method: 'tools/call',
+      params: { name: 'team_post_update', arguments: { message: 'stdio 桥接实测通过' } },
+    })}\n`);
+  });
+  assert.equal(stdioReplies[0].result.serverInfo.name, 'pi-studio-team');
+  assert.equal(stdioReplies[1].result.isError, undefined);
+  assert.ok(listRoomMessages(room.id).some((m) => m.content.includes('stdio 桥接实测通过')));
+
+  // 5. @all and @所有人 mention all joined bots.
+  assert.equal(extractMentionedBots('@all 大家看下这个方案', [botA, botB]).length, 2);
+  assert.equal(extractMentionedBots('@所有人 请同步进度', [botA, botB]).length, 2);
+});
+
+test('bounded stream/PTY buffers, process-group abort, discovery override cache, and stuck room-stream recovery hold under stress', async (t) => {
+  const { dir, repo } = createFixture(t);
+  const { createTailBuffer, truncateToolArguments } = require('../../electron/main/domains/team/engines/adapters/process-utils.cjs');
+  const { createStreamAccumulator, executeStreamCliAdapter } = require('../../electron/main/domains/team/engines/adapters/stream-cli-adapter.cjs');
+  const { executePtyAdapter } = require('../../electron/main/domains/team/engines/adapters/pty-adapter.cjs');
+  const { discoverLocalEngines, clearEngineDiscoveryCache } = require('../../electron/main/domains/team/engines/discovery.cjs');
+  const { postRoomMessage } = require('../../electron/main/domains/team/team-mailbox.cjs');
+  const {
+    recoverTeamTasksOnStartup,
+    setAutoReviewerForTest,
+    stopTeamTask,
+    triggerTaskAutoReview,
+  } = require('../../electron/main/domains/team/team-orchestrator.cjs');
+
+  // 1. Bounded tail buffer & stream accumulator under 5,000 lines (>1MB) + huge tool arguments.
+  const tail = createTailBuffer(1_000, '\n');
+  for (let i = 0; i < 400; i += 1) {
+    tail.push(`line-${i}-${'x'.repeat(20)}`);
+  }
+  const tailOut = tail.toString();
+  assert.ok(tailOut.length <= 1_000);
+  assert.equal(tailOut.includes('line-399-'), true);
+
+  const hugeArgs = truncateToolArguments({ content: 'A'.repeat(20_000), keep: 42 });
+  assert.ok(hugeArgs.content.length <= 1_505);
+  assert.equal(hugeArgs.keep, 42);
+
+  const acc = createStreamAccumulator('stress');
+  const t0 = Date.now();
+  for (let i = 0; i < 3_000; i += 1) {
+    acc.ingestLine(JSON.stringify({ type: 'text', part: { text: `chunk-${i}-${'y'.repeat(180)}` } }));
+  }
+  acc.ingestLine(JSON.stringify({
+    type: 'tool_use',
+    part: { id: 'big-tc', tool: 'write', input: { filePath: 'a.ts', body: 'Z'.repeat(50_000) } },
+  }));
+  const elapsedMs = Date.now() - t0;
+  assert.ok(elapsedMs < 1_500, `3k-line ingest should stay fast, took ${elapsedMs}ms`);
+  assert.equal(acc.state.rawLines.length, 200);
+  assert.equal(acc.state.rawLines.at(-1).includes('big-tc'), true);
+  assert.ok(acc.state.toolCalls.at(-1).arguments.body.length <= 1_505);
+  const tr = acc.buildTranscript();
+  const assistantText = tr[1].content.find((b) => b.type === 'text')?.text || '';
+  assert.ok(assistantText.length <= 16_000);
+  assert.equal(assistantText.includes('chunk-2999-'), true);
+
+  // 2. PTY adapter retains final output even after >300 stdout chunks.
+  const noisyPty = path.join(dir, 'noisy-pty');
+  fs.writeFileSync(
+    noisyPty,
+    `#!${process.execPath}\nfor (let i = 0; i < 350; i++) process.stdout.write('step-' + i + '\\n');\nprocess.stdout.write('FINAL_MARKER_OK\\n');\n`,
+    { mode: 0o755 },
+  );
+  const ptyOutcome = await executePtyAdapter({
+    task: { id: 't-pty' },
+    bot: { engineId: 'custom-cli', customEngine: { binaryPath: noisyPty, args: [] } },
+    worktreeInfo: { cwd: repo, isolated: false, port: 0 },
+    prompt: 'go',
+    overlay: {},
+  });
+  assert.equal(ptyOutcome.status, 'completed');
+  assert.equal(ptyOutcome.summary.includes('FINAL_MARKER_OK'), true);
+
+  // 3. Process-group abort terminates child and detached grandchild cleanly on POSIX.
+  if (process.platform !== 'win32') {
+    const pidFile = path.join(dir, 'grandchild.pid');
+    const sleeper = path.join(dir, 'sleeper-cli');
+    fs.writeFileSync(
+      sleeper,
+      `#!${process.execPath}\n`
+        + `const fs = require('node:fs');\n`
+        + `const { spawn } = require('node:child_process');\n`
+        + `const gc = spawn(${JSON.stringify(process.execPath)}, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });\n`
+        + `fs.writeFileSync(${JSON.stringify(pidFile)}, String(gc.pid));\n`
+        + `console.log(JSON.stringify({ type: 'text', part: { text: 'started' } }));\n`
+        + `setInterval(() => {}, 1000);\n`,
+      { mode: 0o755 },
+    );
+    const ac = new AbortController();
+    const runPromise = executeStreamCliAdapter({
+      task: { id: 't-abort' },
+      bot: { engineId: 'custom-cli', customEngine: { binaryPath: sleeper, args: [] } },
+      worktreeInfo: { cwd: repo, isolated: false, port: 0 },
+      prompt: 'wait',
+      overlay: {},
+      signal: ac.signal,
+      onTranscriptUpdate: () => {
+        if (!ac.signal.aborted) ac.abort();
+      },
+    });
+    const abortOutcome = await runPromise;
+    assert.equal(abortOutcome.status, 'stopped');
+    const gcPid = Number(fs.readFileSync(pidFile, 'utf8').trim());
+    assert.ok(gcPid > 0);
+    await new Promise((r) => setTimeout(r, 150));
+    let gcAlive = false;
+    try {
+      process.kill(gcPid, 0);
+      gcAlive = true;
+    } catch {
+      gcAlive = false;
+    }
+    assert.equal(gcAlive, false, 'grandchild process should be terminated with process group');
+  }
+
+  // 4. discoverLocalEngines caches custom binaryOverrides instead of rescanning every call.
+  clearEngineDiscoveryCache();
+  const overrides = { codex: noisyPty };
+  const firstScan = await discoverLocalEngines({ binaryOverrides: overrides });
+  const tCache0 = Date.now();
+  const secondScan = await discoverLocalEngines({ binaryOverrides: overrides });
+  assert.strictEqual(secondScan, firstScan);
+  assert.ok(Date.now() - tCache0 < 50);
+  clearEngineDiscoveryCache();
+
+  // 5. recoverTeamTasksOnStartup clears stuck streaming:true room messages.
+  const bot = saveTeamBot({ name: 'RecoverBot', engineId: 'pi-studio', roleKind: 'worker' });
+  const room = teamCreateRoom(repo, '恢复测试频道');
+  const stuckMsg = postRoomMessage(room.id, {
+    senderType: 'bot',
+    senderBotId: bot.id,
+    messageKind: 'chat',
+    content: '正在思考…',
+    payload: { streaming: true, engineId: 'pi-studio' },
+  });
+  const rec = recoverTeamTasksOnStartup();
+  assert.ok(rec.recoveredRoomMessages >= 1);
+  const updatedMsg = listRoomMessages(room.id).find((m) => m.id === stuckMsg.id);
+  assert.equal(updatedMsg.payload.streaming, false);
+  assert.equal(updatedMsg.payload.error, true);
+  assert.equal(updatedMsg.content.includes('中断'), true);
+
+  // 6. triggerTaskAutoReview rejects concurrent duplicate calls and honors stopTeamTask abort.
+  const reviewBot = saveTeamBot({ name: 'GateReviewer', engineId: 'pi-studio', roleKind: 'reviewer' });
+  const task = createTeamTask(repo, { title: '并发审查保护', assigneeBotId: bot.id, reviewerBotId: reviewBot.id });
+  const { prepareTaskWorktree } = require('../../electron/main/domains/team/team-worktree.cjs');
+  const wt = await prepareTaskWorktree(task, bot);
+  const { updateTeamTask } = require('../../electron/main/domains/team/team-store.cjs');
+  updateTeamTask(task.id, { worktreeId: wt.worktreeId, branchName: wt.branchName, baseBranch: wt.baseBranch, status: 'in_review' });
+  fs.writeFileSync(path.join(wt.cwd, 'review-probe.txt'), 'change\n');
+
+  let releaseReview;
+  let markReviewStarted;
+  const reviewStarted = new Promise((resolve) => {
+    markReviewStarted = resolve;
+  });
+  let abortedObserved = false;
+  setAutoReviewerForTest(async ({ signal }) => new Promise((resolve) => {
+    markReviewStarted?.();
+    if (signal?.aborted) {
+      abortedObserved = true;
+      resolve({ verdict: 'approved', summary: 'aborted', notes: [] });
+      return;
+    }
+    signal?.addEventListener('abort', () => {
+      abortedObserved = true;
+      resolve({ verdict: 'approved', summary: 'aborted', notes: [] });
+    }, { once: true });
+    releaseReview = () => resolve({ verdict: 'approved', summary: 'ok', notes: [] });
+  }));
+  t.after(() => {
+    setAutoReviewerForTest(null);
+    releaseReview?.();
+  });
+
+  const p1 = triggerTaskAutoReview(task.id, { autoFix: false });
+  await reviewStarted;
+  await assert.rejects(() => triggerTaskAutoReview(task.id, { autoFix: false }), /运行中/);
+  await stopTeamTask(task.id);
+  const r1 = await p1;
+  assert.equal(abortedObserved, true);
+  assert.equal(r1.ok, false);
+});

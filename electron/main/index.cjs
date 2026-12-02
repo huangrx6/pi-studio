@@ -39,6 +39,7 @@ const { shutdownTerminalSessions } = require('./domains/terminal/ipc.cjs');
 const { recoverPlacementsOnStartup, shutdownRemoteHosts } = require('./domains/remote-hosts/index.cjs');
 const { startRemoteControlOnStartup, shutdownRemoteControl } = require('./domains/remote-control/index.cjs');
 const { stopDesktopControlHelper } = require('./domains/desktop-control/service/index.cjs');
+const { stopSpeechRuntime } = require('./domains/speech/index.cjs');
 const { createWindow, showMainWindow, installMenu, watchSystemTheme } = require('./services/window/index.cjs');
 const { BACKGROUND_SCHEME } = require('./domains/appearance/background-media.cjs');
 const { EXTENSION_VIEW_SCHEME } = require('./domains/extensions/extension-view.cjs');
@@ -52,6 +53,10 @@ const {
   registerMenuBarIpc,
   shutdownMenuBar,
 } = require('./services/menu-bar/index.cjs');
+const {
+  initializeNotifications,
+  shutdownNotifications,
+} = require('./domains/notifications/index.cjs');
 const {
   initializeUpdater,
   openAndCheckForUpdates,
@@ -138,6 +143,7 @@ if (primaryInstance) {
     updaterOwnsQuit: updaterOwnsApplicationQuit,
     confirmQuit: () => require('./services/tool-window/index.cjs').confirmQuitIfToolsActive(),
     stopUi: () => {
+      shutdownNotifications();
       shutdownMenuBar();
       shutdownUpdater();
     },
@@ -151,6 +157,7 @@ if (primaryInstance) {
         { label: 'remote host sessions', run: shutdownRemoteHosts, timeoutMs: 2_000 },
         { label: 'remote control sessions', run: shutdownRemoteControl, timeoutMs: 2_000 },
         { label: 'computer use helper', run: stopDesktopControlHelper, timeoutMs: 2_000 },
+        { label: 'speech runtime', run: stopSpeechRuntime, timeoutMs: 2_000 },
       ],
       [{ label: 'Durable runtime', run: closeDurableRuntime, timeoutMs: 8_000 }],
     ],
@@ -272,6 +279,7 @@ if (primaryInstance) {
       if (app.isQuitting) return;
       installMenu({ onCheckForUpdates: openAndCheckForUpdates });
       if (requestedBeforeReady) showMainWindow();
+      initializeNotifications();
       initializeMenuBar();
       initializeUpdater();
     },

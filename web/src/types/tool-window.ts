@@ -9,8 +9,8 @@ export type ToolWindowContext = {
 };
 
 export type ToolWindowRequest =
-  | { kind: 'browser'; url?: string; library?: 'history' | 'downloads' }
-  | { kind: 'terminal'; remoteHostId?: string; title?: string }
+  | { kind: 'browser'; url?: string; library?: 'history' | 'downloads'; background?: boolean }
+  | { kind: 'terminal'; tabId?: string; remoteHostId?: string; title?: string }
   | { kind: 'extension'; panelId: string; title?: string };
 
 export type ToolWindowAction =
@@ -76,3 +76,23 @@ export type QuitConfirmRequest = {
 };
 
 export type QuitConfirmAction = 'cancel' | 'quit' | 'quit-clear';
+
+export type FloatingWorkspaceLauncherPosition = 'statusbar' | 'floating' | 'both' | 'hidden';
+export type FloatingWorkspaceTerminalCwdPolicy = 'workspace-first' | 'always-default';
+export type FloatingWorkspaceEmptyPanelAction = 'picker' | 'terminal' | 'browser';
+export type FloatingWorkspaceSizePreset = 'compact' | 'standard' | 'large' | 'maximized';
+export type FloatingWorkspaceScopeMode = 'per-session' | 'global';
+export type FloatingWorkspaceQuitPolicy = 'ask' | 'keep' | 'clear';
+
+export type FloatingWorkspacePreferences = {
+  enabled: boolean;
+  launcherPosition: FloatingWorkspaceLauncherPosition;
+  defaultTerminalCwd: string;
+  terminalCwdPolicy: FloatingWorkspaceTerminalCwdPolicy;
+  emptyPanelAction: FloatingWorkspaceEmptyPanelAction;
+  defaultSizePreset: FloatingWorkspaceSizePreset;
+  rememberPlacement: boolean;
+  scopeMode: FloatingWorkspaceScopeMode;
+  autoHideOnDialog: boolean;
+  quitPolicy: FloatingWorkspaceQuitPolicy;
+};

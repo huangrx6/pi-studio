@@ -91,13 +91,14 @@ export function ConversationTitleSettings({ models = [] }: Props) {
     : '已关闭';
 
   async function savePatch(patch: Partial<TitleSettings>, notice: string) {
-    if (busy || typeof window.piApi?.saveConversationTitleSettings !== 'function') return;
+    if (busy === 'test' || typeof window.piApi?.saveConversationTitleSettings !== 'function') return;
     const id = ++generation.current;
     const previous = saved;
     const optimistic = { ...saved, ...patch };
-    setBusy('save');
+    cachedSettings = optimistic;
     setSaved(optimistic);
     if (patch.customPrompt !== undefined) setPromptDraft(patch.customPrompt);
+    if (patch.enabled === false) setTestResult(null);
     try {
       const next = await window.piApi.saveConversationTitleSettings(patch);
       if (id !== generation.current) return;
@@ -108,11 +109,10 @@ export function ConversationTitleSettings({ models = [] }: Props) {
       showToast(notice);
     } catch (error) {
       if (id !== generation.current) return;
+      cachedSettings = previous;
       setSaved(previous);
       if (patch.customPrompt !== undefined) setPromptDraft(previous.customPrompt);
       showToast(`保存失败：${errorText(error)}`, 'error');
-    } finally {
-      if (id === generation.current) setBusy('');
     }
   }
 

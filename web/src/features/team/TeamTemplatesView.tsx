@@ -33,6 +33,7 @@ import {
   type TeamBotTemplateCategory,
 } from './team-bot-templates';
 import { ROLE_WATERMARK_TEXT, resolveBotCardTone } from './team-card-tones';
+import { resolveTemplateDisplayAvatar, useTeamVisualTheme } from './team-visual-theme';
 import { TeamBotAvatar } from './TeamBotAvatar';
 import { TeamBotTemplateEditorModal } from './TeamBotTemplateEditorModal';
 import { TeamTemplateDetailDrawer } from './TeamDetailDrawers';
@@ -103,6 +104,7 @@ export function TeamTemplatesView({
   onOpenMembers?: () => void;
 }) {
   const toast = useToast();
+  const [visualTheme] = useTeamVisualTheme();
   const { overview, loading: loadingOverview, error: overviewError, reload: reloadOverview } = useTeamWorkspace();
   const [customTemplates, setCustomTemplates] = useState<TeamBotTemplateRecord[]>([]);
   const [loadingTemplates, setLoadingTemplates] = useState(true);
@@ -152,11 +154,14 @@ export function TeamTemplatesView({
   }, [loadTemplates, loadResources]);
 
   useEffect(() => {
-    const unsub = window.piApi?.onTeamStateChanged?.(() => {
+    const unsub = window.piApi?.onTeamStateChanged?.((event) => {
       void loadTemplates(true);
+      if (event?.kind === 'settings') {
+        void loadResources();
+      }
     });
     return () => unsub?.();
-  }, [loadTemplates]);
+  }, [loadTemplates, loadResources]);
 
   const allTemplates = useMemo<TeamBotTemplateRecord[]>(
     () => [...customTemplates, ...TEAM_BOT_TEMPLATES],
@@ -182,10 +187,17 @@ export function TeamTemplatesView({
     });
   }, [allTemplates, sourceFilter, categoryFilter, query]);
 
+  const enginePrefs = overview?.settings?.engines || {};
+
+  const enabledEngines = useMemo(
+    () => engines.filter((e) => e.id === 'pi-studio' || enginePrefs[e.id]?.enabled !== false),
+    [engines, enginePrefs],
+  );
+
   const preferredEngineId = useMemo(() => {
-    const externalReady = engines.find((e) => e.group !== 'custom' && e.id !== 'pi-studio' && e.available);
+    const externalReady = enabledEngines.find((e) => e.group !== 'custom' && e.id !== 'pi-studio' && e.available);
     return externalReady?.id || 'pi-studio';
-  }, [engines]);
+  }, [enabledEngines]);
 
   const existingBots = overview?.bots || [];
 
@@ -263,7 +275,7 @@ export function TeamTemplatesView({
         name: tpl.builtin ? `${tpl.name}（自定义）` : `${tpl.name} 副本`,
         title: tpl.title,
         category: tpl.category,
-        avatarId: tpl.avatarId,
+        avatarId: resolveTemplateDisplayAvatar(tpl, visualTheme),
         roleKind: tpl.roleKind,
         engineId: tpl.engineId || '',
         engineModel: tpl.engineModel || '',
@@ -399,7 +411,8 @@ export function TeamTemplatesView({
         {filteredTemplates.length > 0 ? (
           <div className="tm-char-grid">
             {filteredTemplates.map((tpl) => {
-              const tone = resolveBotCardTone(tpl.avatarId, tpl.roleKind);
+              const displayAvatarId = resolveTemplateDisplayAvatar(tpl, visualTheme);
+              const tone = resolveBotCardTone(displayAvatarId, tpl.roleKind);
               return (
                 <article
                   key={tpl.id}
@@ -431,8 +444,8 @@ export function TeamTemplatesView({
                           <button
                             type="button"
                             className="tm-char-action-btn"
-                            title="另存为我的模板"
-                            aria-label={`另存 ${tpl.name} 为我的模板`}
+                            title="复制定制"
+                            aria-label={`复制定制 ${tpl.name}`}
                             onClick={() => void handleDuplicateTemplate(tpl)}
                           >
                             <Copy size={13} />
@@ -472,7 +485,7 @@ export function TeamTemplatesView({
                     </div>
                     <div className="tm-char-halo" aria-hidden="true" />
                     <div className="tm-char-portrait">
-                      <TeamBotAvatar id={tpl.avatarId} />
+                      <TeamBotAvatar id={displayAvatarId} />
                     </div>
                   </div>
 
@@ -609,11 +622,19 @@ export function TeamTemplatesView({
       {creatingFromTemplate && (
         <BotEditorDialog
           bot={null}
-          template={creatingFromTemplate}
+          template={{
+            ...creatingFromTemplate,
+            avatarId: resolveTemplateDisplayAvatar(creatingFromTemplate, visualTheme),
+          }}
           initialEngineId={creatingFromTemplate.engineId || preferredEngineId}
           resources={resources}
-          engines={engines}
+          engines={engines.filter((e) => (
+            e.id === 'pi-studio'
+            || e.id === creatingFromTemplate.engineId
+            || enginePrefs[e.id]?.enabled !== false
+          ))}
           hosts={hosts}
+          teamSettings={overview?.settings}
           onSave={handleCreateBotFromTemplate}
           onClose={() => setCreatingFromTemplate(null)}
         />

@@ -54,6 +54,48 @@ function installRendererSecurity(contents, rendererUrl) {
         },
       });
     });
+    const isTrustedAudioRequest = (url, mediaTypes) => {
+      const trusted = isTrustedRendererUrl(url, {
+        dev: DEV,
+        devUrl: 'http://127.0.0.1:5180/',
+        productionUrl: rendererUrl,
+      });
+      if (!trusted) return false;
+      if (Array.isArray(mediaTypes) && mediaTypes.length > 0) {
+        return mediaTypes.every((kind) => kind === 'audio');
+      }
+      return true;
+    };
+    session.setPermissionRequestHandler((webContents, permission, callback, details) => {
+      const requestingUrl = details?.requestingUrl || webContents.getURL();
+      if (permission === 'media') {
+        callback(isTrustedAudioRequest(requestingUrl, details?.mediaTypes));
+        return;
+      }
+      if (permission === 'clipboard-read' || permission === 'clipboard-sanitized-write') {
+        callback(isTrustedRendererUrl(requestingUrl, {
+          dev: DEV,
+          devUrl: 'http://127.0.0.1:5180/',
+          productionUrl: rendererUrl,
+        }));
+        return;
+      }
+      callback(false);
+    });
+    session.setPermissionCheckHandler((webContents, permission, requestingOrigin, details) => {
+      const url = details?.requestingUrl || webContents?.getURL?.() || requestingOrigin || '';
+      if (permission === 'media') {
+        return isTrustedAudioRequest(url, details?.mediaType ? [details.mediaType] : undefined);
+      }
+      if (permission === 'clipboard-read' || permission === 'clipboard-sanitized-write') {
+        return isTrustedRendererUrl(url, {
+          dev: DEV,
+          devUrl: 'http://127.0.0.1:5180/',
+          productionUrl: rendererUrl,
+        });
+      }
+      return false;
+    });
     configuredCspSessions.add(session);
   }
 

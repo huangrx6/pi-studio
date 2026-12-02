@@ -66,12 +66,16 @@
 .sidebar-worktree + .sidebar-worktree { margin-block-start: var(--space-1); }
 .sidebar-worktree.is-current {
   display: flow-root;
+  padding-block-end: var(--space-1);
   border-radius: var(--radius-control);
   background: var(--nav-hover-bg);
   box-shadow: inset 0 0 0 1px var(--border);
 }
+.sidebar-worktree.is-current > .sessions {
+  margin-inline-end: var(--space-2);
+  margin-block-end: 0;
+}
 .sidebar-worktree.is-current .session-row[aria-current="page"] {
-  background: transparent;
   color: var(--text);
   font-weight: var(--weight-medium);
 }

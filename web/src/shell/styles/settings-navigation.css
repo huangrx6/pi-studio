@@ -35,6 +35,7 @@
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
+  scrollbar-gutter: stable;
   padding: var(--space-3) 0 var(--space-1);
   -webkit-app-region: no-drag;
 }

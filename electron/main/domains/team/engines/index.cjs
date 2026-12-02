@@ -61,6 +61,71 @@ async function executeRemoteHostTask({ task, bot, prompt }) {
   };
 }
 
+function splitCliArgs(raw) {
+  const input = String(raw || '').trim();
+  if (!input) return [];
+  const args = [];
+  let current = '';
+  let quote = '';
+  for (let i = 0; i < input.length; i += 1) {
+    const ch = input[i];
+    if (quote) {
+      if (ch === quote) quote = '';
+      else if (ch === '\\' && quote === '"' && i + 1 < input.length) current += input[++i];
+      else current += ch;
+      continue;
+    }
+    if (ch === '"' || ch === '\'') {
+      quote = ch;
+    } else if (/\s/.test(ch)) {
+      if (current) {
+        args.push(current);
+        current = '';
+      }
+    } else {
+      current += ch;
+    }
+  }
+  if (current) args.push(current);
+  return args;
+}
+
+function applyEngineSettingsToBot(bot, enginePref) {
+  if (!bot || !enginePref || typeof enginePref !== 'object') return bot;
+  const botCustom = bot.customEngine && typeof bot.customEngine === 'object' ? bot.customEngine : {};
+  const prefArgs = splitCliArgs(enginePref.extraArgs);
+  const botArgs = Array.isArray(botCustom.args) ? botCustom.args : [];
+  const mergedArgs = [...prefArgs, ...botArgs];
+  const mergedBinary = (typeof botCustom.binaryPath === 'string' && botCustom.binaryPath.trim())
+    ? botCustom.binaryPath.trim()
+    : (typeof enginePref.binaryOverride === 'string' ? enginePref.binaryOverride.trim() : '');
+
+  return {
+    ...bot,
+    engineModel: bot.engineModel || enginePref.defaultModel || '',
+    engineReasoning: bot.engineReasoning && bot.engineReasoning !== 'default'
+      ? bot.engineReasoning
+      : (enginePref.defaultReasoning || 'default'),
+    enginePermissionMode: bot.enginePermissionMode && bot.enginePermissionMode !== 'cli_default'
+      ? bot.enginePermissionMode
+      : (enginePref.defaultPermissionMode || 'cli_default'),
+    customEngine: {
+      ...botCustom,
+      ...(mergedBinary ? { binaryPath: mergedBinary } : {}),
+      ...(mergedArgs.length ? { args: mergedArgs } : {}),
+    },
+  };
+}
+
+function readEnginePreferenceSafe(engineId) {
+  try {
+    const { getTeamSettings } = require('../team-store.cjs');
+    return getTeamSettings().engines?.[engineId] || null;
+  } catch {
+    return null;
+  }
+}
+
 async function executeWithEngineAdapter({
   task,
   bot,
@@ -72,18 +137,21 @@ async function executeWithEngineAdapter({
   onTranscriptUpdate,
 }) {
   const spec = catalog.getEngineSpec(bot?.engineId);
+  const effectiveBot = spec.id === 'pi-studio'
+    ? bot
+    : applyEngineSettingsToBot(bot, readEnginePreferenceSafe(spec.id));
 
   if (spec.id === 'pi-studio') {
-    return executePiStudioAdapter({ task, bot, run, worktreeInfo, prompt, signal, onTranscriptUpdate });
+    return executePiStudioAdapter({ task, bot: effectiveBot, run, worktreeInfo, prompt, signal, onTranscriptUpdate });
   }
 
-  if (bot?.executionHostId && bot.executionHostId !== 'local') {
-    return executeRemoteHostTask({ task, bot, prompt });
+  if (effectiveBot?.executionHostId && effectiveBot.executionHostId !== 'local') {
+    return executeRemoteHostTask({ task, bot: effectiveBot, prompt });
   }
 
   const overlay = await capabilityOverlay.prepareCapabilityOverlay({
     task,
-    bot,
+    bot: effectiveBot,
     executionCwd: worktreeInfo.cwd,
     isolated: Boolean(worktreeInfo.isolated),
     onTeamChange,
@@ -94,10 +162,10 @@ async function executeWithEngineAdapter({
     : prompt;
 
   try {
-    if (bot.engineLaunchMode === 'terminal' || spec.protocol === 'pty') {
+    if (effectiveBot.engineLaunchMode === 'terminal' || spec.protocol === 'pty') {
       return await executePtyAdapter({
         task,
-        bot,
+        bot: effectiveBot,
         worktreeInfo,
         prompt: effectivePrompt,
         overlay,
@@ -108,7 +176,7 @@ async function executeWithEngineAdapter({
     if (spec.protocol === 'acp') {
       return await executeAcpAdapter({
         task,
-        bot,
+        bot: effectiveBot,
         worktreeInfo,
         prompt: effectivePrompt,
         overlay,
@@ -118,7 +186,7 @@ async function executeWithEngineAdapter({
     }
     return await executeStreamCliAdapter({
       task,
-      bot,
+      bot: effectiveBot,
       worktreeInfo,
       prompt: effectivePrompt,
       overlay,
@@ -135,9 +203,11 @@ module.exports = {
   ...discovery,
   ...capabilityOverlay,
   ...teamMcpBridge,
+  applyEngineSettingsToBot,
   executeAcpAdapter,
   executePiStudioAdapter,
   executePtyAdapter,
   executeStreamCliAdapter,
   executeWithEngineAdapter,
+  splitCliArgs,
 };

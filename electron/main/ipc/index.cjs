@@ -47,6 +47,8 @@ const { registerDesktopControlIpc } = require('../domains/desktop-control/ipc.cj
 const { registerLogsIpc } = require('../domains/logs/ipc.cjs');
 const { registerRemoteHostsIpc } = require('../domains/remote-hosts/ipc.cjs');
 const { registerRemoteControlIpc } = require('../domains/remote-control/ipc.cjs');
+const { registerSpeechIpc } = require('../domains/speech/ipc.cjs');
+const { registerNotificationsIpc } = require('../domains/notifications/ipc.cjs');
 
 function registerIpc(waitForStartup) {
   registerSystemIpc(waitForStartup);
@@ -75,6 +77,8 @@ function registerIpc(waitForStartup) {
   registerLogsIpc();
   registerRemoteHostsIpc();
   registerRemoteControlIpc();
+  registerSpeechIpc();
+  registerNotificationsIpc();
 }
 
 module.exports = { registerIpc };

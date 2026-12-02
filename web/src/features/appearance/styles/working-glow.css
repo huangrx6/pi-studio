@@ -1,5 +1,5 @@
 /* 克制的工作流光动效：仅在智能体工作或会话运行时激活，空闲自动淡出零占用。
- * 所有色彩均取自 palette.css 的 --glow-* 语义令牌，亮暗主题与配色自动跟随。 */
+ * 所有色彩均取自 palette.css 的 --glow-* / --session-glow-* 语义令牌，亮暗主题与配色自动跟随。 */
 
 @keyframes pi-glow-spin {
   from { --pi-glow-angle: 0deg; }
@@ -11,9 +11,19 @@
   50% { opacity: 1; }
 }
 
-@keyframes pi-sidebar-sweep {
-  0% { background-position: 160% 50%; }
-  100% { background-position: -60% 50%; }
+@keyframes pi-session-marquee {
+  0% {
+    --session-glow-x: 12%;
+    --session-beam-x: 12%;
+  }
+  50% {
+    --session-glow-x: 88%;
+    --session-beam-x: 88%;
+  }
+  100% {
+    --session-glow-x: 12%;
+    --session-beam-x: 12%;
+  }
 }
 
 /* 输入框运行微光边：不改变输入框尺寸，不裁切上方浮层 */
@@ -81,39 +91,73 @@
   animation: pi-glow-breathe 3s ease-in-out infinite;
 }
 
-/* 侧栏运行中会话：克制的底边柔扫光 + 极浅流动底色 */
-.session-row {
+/* 侧栏运行中会话走马灯流光：仅在对话进行中（is-running）显示底边高光束 + 柔光漫射，空闲零光效 */
+.session-row,
+.general-glow-preview-session {
   position: relative;
 }
 
-:root[data-sidebar-glow="on"] .session-row.is-running,
+:root[data-sidebar-glow="on"] .app .shell-sidebar .session-row.is-running,
 .general-glow-preview-session.is-running {
-  background-image: linear-gradient(90deg, transparent, var(--glow-wash), transparent);
+  --session-glow-x: 12%;
+  --session-beam-x: 12%;
+  background-image:
+    radial-gradient(
+      ellipse 30% 56% at var(--session-glow-x) 108%,
+      var(--session-glow-bounce) 0%,
+      transparent 72%
+    ),
+    radial-gradient(
+      ellipse 56% 114% at var(--session-glow-x) 118%,
+      var(--session-glow-core) 0%,
+      var(--session-glow-mid) 44%,
+      transparent 78%
+    );
+  animation: pi-session-marquee 3.2s ease-in-out infinite;
 }
 
-:root[data-sidebar-glow="on"] .session-row.is-running::after,
+:root[data-sidebar-glow="on"] .app .shell-sidebar .session-row.is-running.is-active,
+:root[data-sidebar-glow="on"] .app .shell-sidebar .session-row.is-running.is-active:hover {
+  background-image:
+    radial-gradient(
+      ellipse 30% 56% at var(--session-glow-x) 108%,
+      var(--session-glow-bounce) 0%,
+      transparent 72%
+    ),
+    radial-gradient(
+      ellipse 56% 114% at var(--session-glow-x) 118%,
+      var(--session-glow-core) 0%,
+      var(--session-glow-mid) 44%,
+      transparent 78%
+    ),
+    var(--session-active-bg);
+}
+
+:root[data-sidebar-glow="on"] .app .shell-sidebar .session-row.is-running::after,
 .general-glow-preview-session.is-running::after {
   content: '';
   position: absolute;
-  top: auto;
-  left: 10px;
-  right: 10px;
-  bottom: 0;
-  width: auto;
-  height: 2px;
-  border-radius: var(--radius-round);
+  inset: 0;
+  padding: 1px;
+  border-radius: inherit;
   pointer-events: none;
-  background: linear-gradient(
-    90deg,
-    transparent 0%,
-    var(--glow-c1) 28%,
-    var(--glow-c2) 52%,
-    var(--glow-c3) 76%,
-    transparent 100%
+  z-index: 2;
+  background: radial-gradient(
+    ellipse 44% 52% at var(--session-beam-x) 104%,
+    var(--session-edge-core) 0%,
+    var(--session-edge-mid) 42%,
+    var(--session-edge-soft) 70%,
+    transparent 94%
   );
-  background-size: 220% 100%;
-  opacity: 0.92;
-  animation: pi-sidebar-sweep 2.4s ease-in-out infinite;
+  -webkit-mask:
+    linear-gradient(var(--mask-opaque) 0 0) content-box,
+    linear-gradient(var(--mask-opaque) 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(var(--mask-opaque) 0 0) content-box,
+    linear-gradient(var(--mask-opaque) 0 0);
+  mask-composite: exclude;
+  opacity: 1;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -121,7 +165,9 @@
   :root[data-composer-glow="on"] .composer.is-working::after,
   .general-glow-preview-composer.is-working::before,
   .general-glow-preview-composer.is-working::after,
-  :root[data-sidebar-glow="on"] .session-row.is-running::after,
+  :root[data-sidebar-glow="on"] .app .shell-sidebar .session-row.is-running,
+  .general-glow-preview-session.is-running,
+  :root[data-sidebar-glow="on"] .app .shell-sidebar .session-row.is-running::after,
   .general-glow-preview-session.is-running::after {
     animation: none;
   }
@@ -132,9 +178,9 @@
     opacity: 0.65;
   }
 
-  :root[data-sidebar-glow="on"] .session-row.is-running::after,
-  .general-glow-preview-session.is-running::after {
-    background-position: 50% 50%;
-    opacity: 0.72;
+  :root[data-sidebar-glow="on"] .app .shell-sidebar .session-row.is-running,
+  .general-glow-preview-session.is-running {
+    --session-glow-x: 28%;
+    --session-beam-x: 28%;
   }
 }

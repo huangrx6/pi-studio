@@ -1,4 +1,4 @@
-import { memo, useMemo, useState } from 'react';
+import { memo, useEffect, useMemo, useState } from 'react';
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
 import {
   ShieldCheck,
@@ -34,6 +34,7 @@ import { WorkspacePicker } from '../../../shell/layout/WorkspacePicker';
 import { Select } from '../../../shared/ui/Select';
 import { composerKeyAction } from './composer-submit';
 import { ComposerEditor, type ComposerEditorHandle } from './ComposerEditor';
+import { registerPrimaryComposerFallback, smartJoinInsertion } from '../../speech/target-router';
 import { planComposerPaste } from './composer-paste';
 import { pasteExceedsBudget } from './composer-budget.ts';
 import { ComposerImageAttachment } from './ComposerImageAttachment';
@@ -241,6 +242,23 @@ function ComposerDockComponent({
   const hasUsableModel = Boolean(modelSelection.modelRef) && !modelSelection.unavailable;
   const [modelHintOpen, setModelHintOpen] = useState(false);
   const [dragOver, setDragOver] = useState(false);
+  useEffect(() => registerPrimaryComposerFallback({
+    kind: 'composer',
+    isVisible() {
+      const wrap = composerWrapRef.current;
+      return Boolean(wrap && wrap.isConnected && wrap.offsetParent !== null && !wrap.closest('[hidden]'));
+    },
+    insert(text) {
+      const editor = composerEditorRef.current;
+      if (!editor) return { inserted: false };
+      const currentValue = editor.value;
+      const joined = smartJoinInsertion(currentValue.slice(-1), text);
+      editor.focus();
+      editor.setSelectionRange(currentValue.length, currentValue.length);
+      editor.replaceSelection(joined);
+      return { inserted: true };
+    },
+  }), [composerEditorRef, composerWrapRef]);
   const extensionContext = {
     surface: extensionSurface,
     cwd: session?.cwd || workspace,

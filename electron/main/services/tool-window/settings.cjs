@@ -1,0 +1,181 @@
+/**
+ * Persisted preferences for the Floating Workspace (in-app tool panel).
+ * Stored in Studio SQLite so main process (window bounds, terminal cwd, quit gate)
+ * and renderer (launcher placement, settings UI) share one source of truth.
+ */
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { getStudioDatabase } = require('../../core/studio-db.cjs');
+
+const PREFERENCES_KEY = 'studio.floatingWorkspace.preferences';
+const PLACEMENT_KEY = 'studio.floatingWorkspace.placement';
+
+const LAUNCHER_POSITIONS = new Set(['statusbar', 'floating', 'both', 'hidden']);
+const TERMINAL_CWD_POLICIES = new Set(['workspace-first', 'always-default']);
+const EMPTY_PANEL_ACTIONS = new Set(['picker', 'terminal', 'browser']);
+const SIZE_PRESETS = new Set(['compact', 'standard', 'large', 'maximized']);
+const SCOPE_MODES = new Set(['per-session', 'global']);
+const QUIT_POLICIES = new Set(['ask', 'keep', 'clear']);
+
+const DEFAULT_FLOATING_WORKSPACE_PREFERENCES = Object.freeze({
+  /** Master switch: show floating workspace launchers and allow opening the panel. */
+  enabled: true,
+  /** Where the quick-toggle button appears: statusbar, floating pill, both, or shortcut-only. */
+  launcherPosition: 'statusbar',
+  /** Default starting directory for global / fallback terminals (supports `~`). */
+  defaultTerminalCwd: '~',
+  /** Whether project sessions prefer the active workspace cwd or always start in defaultTerminalCwd. */
+  terminalCwdPolicy: 'workspace-first',
+  /** What opens when toggling an empty panel with no tabs yet. */
+  emptyPanelAction: 'picker',
+  /** Default panel size preset when not manually resized. */
+  defaultSizePreset: 'standard',
+  /** Remember dragged position and custom dimensions across app restarts. */
+  rememberPlacement: true,
+  /** Whether tool panel tabs isolate per conversation or stay shared globally. */
+  scopeMode: 'per-session',
+  /** Automatically collapse the floating panel when a modal dialog opens. */
+  autoHideOnDialog: true,
+  /** Behavior on app quit when running terminals or SSH tunnels exist. */
+  quitPolicy: 'ask',
+});
+
+/** @type {Set<(preferences: object) => void>} */
+const listeners = new Set();
+
+function normalizeBoolean(value, fallback) {
+  if (typeof value === 'boolean') return value;
+  if (value === 'true' || value === 1 || value === '1') return true;
+  if (value === 'false' || value === 0 || value === '0') return false;
+  return fallback;
+}
+
+function normalizeChoice(value, allowed, fallback) {
+  const next = String(value || '').trim().toLowerCase();
+  return allowed.has(next) ? next : fallback;
+}
+
+function normalizeTerminalCwdInput(value) {
+  const raw = String(value ?? '').trim();
+  if (!raw) return '~';
+  if (raw === '~' || raw.startsWith('~/') || raw.startsWith('~\\')) return raw;
+  if (path.isAbsolute(raw)) return path.normalize(raw);
+  return '~';
+}
+
+function normalizeFloatingWorkspacePreferences(input) {
+  const source = input && typeof input === 'object' ? input : {};
+  return {
+    enabled: normalizeBoolean(source.enabled, DEFAULT_FLOATING_WORKSPACE_PREFERENCES.enabled),
+    launcherPosition: normalizeChoice(source.launcherPosition, LAUNCHER_POSITIONS, DEFAULT_FLOATING_WORKSPACE_PREFERENCES.launcherPosition),
+    defaultTerminalCwd: normalizeTerminalCwdInput(
+      source.defaultTerminalCwd !== undefined ? source.defaultTerminalCwd : DEFAULT_FLOATING_WORKSPACE_PREFERENCES.defaultTerminalCwd,
+    ),
+    terminalCwdPolicy: normalizeChoice(source.terminalCwdPolicy, TERMINAL_CWD_POLICIES, DEFAULT_FLOATING_WORKSPACE_PREFERENCES.terminalCwdPolicy),
+    emptyPanelAction: normalizeChoice(source.emptyPanelAction, EMPTY_PANEL_ACTIONS, DEFAULT_FLOATING_WORKSPACE_PREFERENCES.emptyPanelAction),
+    defaultSizePreset: normalizeChoice(source.defaultSizePreset, SIZE_PRESETS, DEFAULT_FLOATING_WORKSPACE_PREFERENCES.defaultSizePreset),
+    rememberPlacement: normalizeBoolean(source.rememberPlacement, DEFAULT_FLOATING_WORKSPACE_PREFERENCES.rememberPlacement),
+    scopeMode: normalizeChoice(source.scopeMode, SCOPE_MODES, DEFAULT_FLOATING_WORKSPACE_PREFERENCES.scopeMode),
+    autoHideOnDialog: normalizeBoolean(source.autoHideOnDialog, DEFAULT_FLOATING_WORKSPACE_PREFERENCES.autoHideOnDialog),
+    quitPolicy: normalizeChoice(source.quitPolicy, QUIT_POLICIES, DEFAULT_FLOATING_WORKSPACE_PREFERENCES.quitPolicy),
+  };
+}
+
+function expandHomePath(rawPath) {
+  const text = String(rawPath || '').trim();
+  if (!text || text === '~') return os.homedir();
+  if (text.startsWith('~/') || text.startsWith('~\\')) {
+    return path.join(os.homedir(), text.slice(2));
+  }
+  return text;
+}
+
+function resolveTerminalStartCwd(workspaceCwd, prefs = getFloatingWorkspacePreferences()) {
+  const configured = expandHomePath(prefs?.defaultTerminalCwd || '~');
+  const validConfigured = configured && fs.existsSync(configured) ? configured : os.homedir();
+  const ws = typeof workspaceCwd === 'string' ? workspaceCwd.trim() : '';
+  if (prefs?.terminalCwdPolicy === 'always-default') {
+    return validConfigured;
+  }
+  if (ws && fs.existsSync(ws)) return ws;
+  return validConfigured;
+}
+
+function getFloatingWorkspacePreferences(db = getStudioDatabase()) {
+  try {
+    return db.getSettingWithRecovery(PREFERENCES_KEY, null, (value) => normalizeFloatingWorkspacePreferences(value));
+  } catch {
+    return { ...DEFAULT_FLOATING_WORKSPACE_PREFERENCES };
+  }
+}
+
+function setFloatingWorkspacePreferences(patch, db = getStudioDatabase()) {
+  const current = getFloatingWorkspacePreferences(db);
+  const next = normalizeFloatingWorkspacePreferences({
+    ...current,
+    ...(patch && typeof patch === 'object' ? patch : {}),
+  });
+  db.setSetting(PREFERENCES_KEY, next);
+  for (const listener of listeners) {
+    try { listener(next); } catch { /* ignore subscriber errors */ }
+  }
+  return next;
+}
+
+function subscribeFloatingWorkspacePreferences(listener) {
+  if (typeof listener !== 'function') return () => {};
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+function normalizePlacement(input) {
+  const source = input && typeof input === 'object' ? input : {};
+  const offsetX = Number.isFinite(source.offsetX) ? source.offsetX : 0;
+  const offsetY = Number.isFinite(source.offsetY) ? source.offsetY : 0;
+  const width = Number.isFinite(source.width) && source.width > 0 ? source.width : undefined;
+  const height = Number.isFinite(source.height) && source.height > 0 ? source.height : undefined;
+  return {
+    offsetX,
+    offsetY,
+    ...(width !== undefined ? { width } : {}),
+    ...(height !== undefined ? { height } : {}),
+  };
+}
+
+function loadSavedToolPlacement(db = getStudioDatabase()) {
+  try {
+    return db.getSettingWithRecovery(PLACEMENT_KEY, null, (value) => normalizePlacement(value));
+  } catch {
+    return { offsetX: 0, offsetY: 0 };
+  }
+}
+
+function saveToolPlacement(next, db = getStudioDatabase()) {
+  const normalized = normalizePlacement(next);
+  try {
+    db.setSetting(PLACEMENT_KEY, normalized);
+  } catch {
+    // Ignore storage errors during shutdown.
+  }
+  return normalized;
+}
+
+function clearSavedToolPlacement(db = getStudioDatabase()) {
+  return saveToolPlacement({ offsetX: 0, offsetY: 0 }, db);
+}
+
+module.exports = {
+  DEFAULT_FLOATING_WORKSPACE_PREFERENCES,
+  PLACEMENT_KEY,
+  PREFERENCES_KEY,
+  clearSavedToolPlacement,
+  expandHomePath,
+  getFloatingWorkspacePreferences,
+  loadSavedToolPlacement,
+  normalizeFloatingWorkspacePreferences,
+  resolveTerminalStartCwd,
+  saveToolPlacement,
+  setFloatingWorkspacePreferences,
+  subscribeFloatingWorkspacePreferences,
+};

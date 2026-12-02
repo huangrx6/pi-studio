@@ -285,8 +285,8 @@ export function useAppFoundation() {
   const openTerminalTab = useCallback(() => {
     void window.piApi.openToolWindow({kind: 'terminal'}).catch(cause => setError(errorText(cause)));
   }, []);
-  const openBrowserTab = useCallback((url?: string) => {
-    void window.piApi.openToolWindow({kind: 'browser', url}).catch(cause => setError(errorText(cause)));
+  const openBrowserTab = useCallback((url?: string, options?: { background?: boolean }) => {
+    void window.piApi.openToolWindow({ kind: 'browser', url, background: options?.background }).catch(cause => setError(errorText(cause)));
   }, []);
   const [models, setModels] = useState<ModelOption[]>([]);
   const showComposerFeedback = useCallback((message: string, tone: 'info' | 'warning' = 'warning') => {

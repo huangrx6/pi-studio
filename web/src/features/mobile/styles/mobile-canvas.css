@@ -19,34 +19,25 @@
   background: var(--surface-canvas);
 }
 
-/* ---- 顶栏单一合并入口 ---- */
+/* ---- 顶栏轻量连接状态指示 ---- */
 .rc-header-right {
   margin-left: auto;
   display: inline-flex;
   align-items: center;
 }
 
-.rc-header-unified {
+.rc-header-status-pill {
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  min-height: var(--icon-button);
+  min-height: 28px;
   padding: 0 var(--space-3);
-  border-radius: var(--radius-control);
-  border: 1px solid var(--border);
-  background: transparent;
+  border-radius: var(--radius-round);
+  border: 1px solid var(--divider);
+  background: var(--tint-neutral);
   color: var(--muted);
-  font-size: var(--text-label);
-  cursor: pointer;
-}
-.rc-header-unified:hover {
-  color: var(--text);
-  background: var(--surface-hover);
-  border-color: var(--border-hover);
-}
-.rc-header-unified svg {
-  width: var(--icon-xs);
-  height: var(--icon-xs);
+  font-size: var(--text-caption);
+  font-weight: var(--weight-medium);
 }
 .rc-status-pill-dot {
   width: 6px;
@@ -54,17 +45,11 @@
   border-radius: 50%;
   background: var(--border-strong);
 }
-.rc-header-unified.is-ready .rc-status-pill-dot {
+.rc-header-status-pill.is-ready .rc-status-pill-dot {
   background: var(--success);
 }
-.rc-header-unified.is-error .rc-status-pill-dot {
+.rc-header-status-pill.is-error .rc-status-pill-dot {
   background: var(--error);
-}
-.rc-header-sep {
-  width: 1px;
-  height: 11px;
-  background: var(--divider);
-  margin: 0 2px;
 }
 
 /* ---- 旗舰级 Web3 单画布主舞台（零分栏） ---- */

@@ -489,6 +489,18 @@
   gap: var(--space-2);
 }
 
+.ps-workspace-actions > :is(.primary-button, .secondary-button, .icon-button) {
+  height: var(--control);
+  box-sizing: border-box;
+  border-radius: var(--radius-control);
+}
+
+.ps-workspace-actions > .icon-button {
+  width: var(--control);
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+}
+
 .ps-workspace-body {
   display: flex;
   flex-direction: column;

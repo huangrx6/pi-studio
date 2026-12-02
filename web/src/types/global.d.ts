@@ -529,13 +529,42 @@ interface NativeWindowState {
   fullscreen: boolean;
 }
 
+type BrowserMediaPermissions = {
+  camera: boolean;
+  microphone: boolean;
+  notifications: boolean;
+  clipboard: boolean;
+  geolocation: boolean;
+  fullscreen: boolean;
+};
+
+type BrowserProfile = {
+  id: string;
+  name: string;
+  partition: string;
+  builtIn?: boolean;
+};
+
 type BrowserPreferences = {
   agentControlEnabled: boolean;
+  defaultHomepage?: string;
+  defaultSearchEngine?: 'google' | 'bing' | 'baidu' | 'duckduckgo' | 'off' | string;
+  defaultZoom?: number;
+  memorySaverEnabled?: boolean;
+  memorySaverIdleHours?: number;
+  browserAppearance?: 'system' | 'light' | 'dark' | string;
   showFullUrl: boolean;
   webLinkOpenTarget: 'workbench' | 'system' | string;
   localLinkOpenTarget: 'workbench' | 'system' | string;
+  openLinksInBackground?: boolean;
   linkOpenInstructAgent?: boolean;
   linkOpenBlockExternal?: boolean;
+  mediaPermissions?: BrowserMediaPermissions;
+  profileMode?: 'shared' | 'workspace' | string;
+  activeProfileId?: string;
+  profiles?: BrowserProfile[];
+  requireBiometricForPasswords?: boolean;
+  extensionsEnabled?: boolean;
   annotatedScreenshots: 'always' | 'never' | string;
   askDownloadPath: boolean;
   downloadDirectory: string;
@@ -545,6 +574,8 @@ type BrowserPreferences = {
   externalChromeEnabled: boolean;
   externalChromeEndpoint: string;
   defaultDownloadDirectory?: string;
+  biometricSupported?: boolean;
+  biometricLabel?: string;
 };
 
 type DesktopAllowApp = {
@@ -616,8 +647,70 @@ declare global {
       setToolWindowShortcuts(shortcuts: Record<string, string>): Promise<void>;
       toolWindowVisible(): Promise<boolean>;
       onToolWindowVisibility(listener: (visible: boolean) => void): () => void;
+      floatingWorkspaceSettings(): Promise<import('./tool-window').FloatingWorkspacePreferences>;
+      floatingWorkspaceSetSettings(
+        patch: Partial<import('./tool-window').FloatingWorkspacePreferences>,
+      ): Promise<import('./tool-window').FloatingWorkspacePreferences>;
+      floatingWorkspacePickDirectory(): Promise<{
+        cancelled: boolean;
+        path?: string;
+        preferences: import('./tool-window').FloatingWorkspacePreferences;
+      }>;
+      floatingWorkspaceResetPlacement(): Promise<{ ok: boolean }>;
+      onFloatingWorkspaceChanged(
+        listener: (preferences: import('./tool-window').FloatingWorkspacePreferences) => void,
+      ): () => void;
       onQuitConfirmRequest(listener: (request: import('./tool-window').QuitConfirmRequest) => void): () => void;
       respondQuitConfirm(payload: { requestId: string; action: import('./tool-window').QuitConfirmAction }): Promise<void>;
+      notificationsSnapshot?(): Promise<import('./notifications').NotificationsSnapshot>;
+      notificationsSetSettings?(
+        patch: Partial<import('./notifications').NotificationPreferences>,
+      ): Promise<{
+        preferences: import('./notifications').NotificationPreferences;
+        status: import('./notifications').NotificationDeliveryStatus;
+      }>;
+      notificationsTest?(kind?: 'completed' | 'input'): Promise<{
+        delivered: boolean;
+        reason: string;
+        status: import('./notifications').NotificationDeliveryStatus;
+      }>;
+      notificationsPreviewSound?(soundId: string): Promise<{ played: boolean }>;
+      notificationsOpenSystemSettings?(): Promise<{ opened: boolean }>;
+      notificationsClearHistory?(): Promise<{ ok: boolean }>;
+      notificationsMarkAllRead?(): Promise<{ ok: boolean }>;
+      notificationsNavigate?(route: import('./notifications').NotificationRoute, itemId?: string): Promise<{ ok: boolean }>;
+      setNotificationActiveContext?(ctx: {
+        conversationId?: string;
+        cwd?: string;
+        terminalId?: string;
+        section?: string;
+        toolWindowVisible?: boolean;
+        toolWindowMode?: string;
+      }): void;
+      reportTerminalBell?(payload: {
+        terminalId?: string;
+        title?: string;
+        cwd?: string;
+        focused?: boolean;
+        hostId?: string;
+      }): void;
+      reportBrowserTabsState?(payload: {
+        totalTabs: number;
+        hiddenLoadedTabs: number;
+        memorySaverEnabled: boolean;
+      }): void;
+      onNotificationsChanged?(
+        listener: (preferences: import('./notifications').NotificationPreferences) => void,
+      ): () => void;
+      onNotificationsHistoryChanged?(
+        listener: (items: import('./notifications').NotificationHistoryItem[]) => void,
+      ): () => void;
+      onNotificationsStatusChanged?(
+        listener: (status: import('./notifications').NotificationDeliveryStatus) => void,
+      ): () => void;
+      onNotificationNavigate?(
+        listener: (route: import('./notifications').NotificationRoute) => void,
+      ): () => void;
       setToolWindowContext(context: import('./tool-window').ToolWindowContext): Promise<void>;
       openToolWindow(request?: import('./tool-window').ToolWindowRequest): Promise<void>;
       onToolWindowAction(listener: (action: import('./tool-window').ToolWindowAction & { ownerKey: string }) => void): () => void;
@@ -634,6 +727,7 @@ declare global {
         palette: import('../shared/lib/preferences').PalettePreference,
         radiusStyle: 'square' | 'compact' | 'standard' | 'soft',
       ): Promise<void>;
+      setWindowZoom?(factor: number): Promise<{ zoomFactor: number }>;
       /** Read the native window chrome state used by the shell layout. */
       windowState(): Promise<NativeWindowState>;
       deviceStorage(): Promise<DeviceStorageSnapshot>;
@@ -906,6 +1000,7 @@ declare global {
       teamPromoteMessage(messageId: string, overrides?: Partial<import('./team').TeamTaskInput>): Promise<{ task: import('./team').TeamTask }>;
       teamPostPeerMessage(input: { taskId?: string; roomId?: string; fromBotId: string; toBotId: string; content: string }): Promise<{ ok: boolean; circuitBroken: boolean; reason?: string; message?: import('./team').TeamRoomMessage; escalation?: import('./team').TeamRoomMessage }>;
       teamEngines(options?: { forceRefresh?: boolean }): Promise<import('./team').TeamEngineInfo[]>;
+      teamProbeEngine?(engineId: string, options?: { customBinary?: string }): Promise<import('./team').TeamEngineHealthResult>;
       teamHosts(): Promise<import('./team').TeamExecutionHost[]>;
       teamCreateFanout(cwd: string, input: import('./team').TeamFanoutBatchInput): Promise<{ fanoutGroupId: string; title: string; tasks: import('./team').TeamTask[] }>;
       teamListFanoutGroups(cwd?: string): Promise<import('./team').TeamFanoutGroupSummary[]>;
@@ -972,7 +1067,13 @@ declare global {
       browserDownloadOpen(id: string): Promise<{ ok: boolean }>;
       browserDownloadsFolder(): Promise<{ ok: boolean; path?: string }>;
       /** 清除内嵌浏览器 Cookie、缓存与站点存储（不删下载文件）。 */
-      browserClearData(): Promise<{ ok: boolean }>;
+      browserClearData(payload?: { profileId?: string; partition?: string }): Promise<{ ok: boolean }>;
+      browserPreparePartition?(payload?: { profileId?: string; partition?: string }): Promise<{ ok: boolean; partition: string }>;
+      browserProfileCreate?(payload: { name: string }): Promise<{ ok: boolean; profile?: BrowserProfile; preferences?: BrowserPreferences }>;
+      browserProfileRemove?(payload: { id: string }): Promise<{ ok: boolean; preferences?: BrowserPreferences }>;
+      browserCookiesStats?(payload?: { profileId?: string; partition?: string }): Promise<{ ok: boolean; partition?: string; count: number; domains: Array<{ domain: string; count: number }> }>;
+      browserCookiesClear?(payload?: { profileId?: string; partition?: string }): Promise<{ ok: boolean; cleared?: number; partition?: string }>;
+      browserCookiesImport?(payload?: { profileId?: string; partition?: string; text?: string }): Promise<{ ok: boolean; cancelled?: boolean; imported?: number; failed?: number; stats?: { count: number; domains: Array<{ domain: string; count: number }> } }>;
       browserTabs(): Promise<{ tabs: Array<{
         id: string;
         url: string;
@@ -1048,12 +1149,33 @@ declare global {
       browserPasswords(): Promise<{ ok: boolean; available?: boolean; locked?: boolean; passwords: Array<{ id: string; origin: string; username: string; note?: string; updatedAt?: number }> }>;
       browserPasswordUpsert(payload: { id?: string; origin: string; username: string; password?: string; note?: string }): Promise<{ ok: boolean; passwords?: unknown }>;
       browserPasswordRemove(payload: { id: string }): Promise<{ ok: boolean; passwords?: unknown }>;
+      browserPasswordsClearAll?(): Promise<{ ok: boolean; passwords?: unknown }>;
+      browserPasswordsImportCsv?(payload?: { csv?: string }): Promise<{ ok: boolean; cancelled?: boolean; imported?: number; updated?: number; passwords?: unknown }>;
       browserPasswordReveal(payload: { id: string }): Promise<{ ok: boolean; password?: { id: string; origin: string; username: string; password: string } }>;
       browserContacts(): Promise<{ ok: boolean; contacts: Array<{ id: string; name: string; phone?: string; email?: string; address?: string; updatedAt?: number }> }>;
       browserContactUpsert(payload: { id?: string; name: string; phone?: string; email?: string; address?: string }): Promise<{ ok: boolean; contacts?: unknown }>;
       browserContactRemove(payload: { id: string }): Promise<{ ok: boolean; contacts?: unknown }>;
       browserExtensions(): Promise<{ ok: boolean; supported?: boolean; extensions: Array<{ id: string; name: string; version?: string; path?: string; enabled?: boolean; loaded?: boolean }> }>;
       browserExtensionLoad(payload?: { path?: string }): Promise<{ ok: boolean; cancelled?: boolean; extensions?: unknown }>;
+      browserExtensionToggle?(payload: { id?: string; path?: string; enabled: boolean }): Promise<{ ok: boolean; extensions?: unknown }>;
+      browserExtensionScanChrome?(payload?: { pickDirectory?: boolean }): Promise<{
+        ok: boolean;
+        cancelled?: boolean;
+        extensions: Array<{
+          id: string;
+          name: string;
+          description?: string;
+          version?: string;
+          browser: string;
+          profile?: string;
+          path: string;
+          installed?: boolean;
+        }>;
+        permissionDenied?: Array<{ browser: string; dir: string; code: string }>;
+        customDir?: string;
+      }>;
+      browserExtensionOpenPrivacySettings?(): Promise<{ ok: boolean }>;
+      browserExtensionInstallStore?(payload: { input: string }): Promise<{ ok: boolean; extensions?: unknown }>;
       browserExtensionRemove(payload: { id?: string; path?: string }): Promise<{ ok: boolean; extensions?: unknown }>;
       desktopControlStatus(): Promise<DesktopControlStatus>;
       desktopControlPreferences(): Promise<DesktopControlPreferences>;
@@ -1179,6 +1301,33 @@ declare global {
           isDefault: boolean;
           integrationSupported: boolean;
         }[];
+      }>;
+      terminalSessionsList?(): Promise<{
+        sessions: Array<{
+          id: string;
+          title: string;
+          shell: string;
+          cwd: string;
+          status: 'running' | 'exited';
+          createdAt: number;
+          exitedAt?: number;
+          exitCode?: number;
+          pid?: number;
+          remote?: boolean;
+        }>;
+        maxSessions: number;
+        systemPtyLimit: number | null;
+      }>;
+      terminalSessionKill?(id: string): Promise<{ ok: boolean }>;
+      terminalSessionsKillAll?(): Promise<{ ok: boolean; killed: number }>;
+      terminalSetMaxSessions?(maxSessions: number): Promise<{ maxSessions: number }>;
+      terminalImportThemeFile?(): Promise<{
+        cancelled: boolean;
+        filename?: string;
+        content?: string;
+      }>;
+      terminalScanWarpThemes?(): Promise<{
+        themes: Array<{ filename: string; content: string }>;
       }>;
       /** 读取工作区可供一键运行的脚本（package.json scripts / Makefile）。 */
       terminalWorkspaceScripts(payload: { cwd?: string } | string): Promise<{
@@ -1731,6 +1880,62 @@ declare global {
       remoteControlListAudit(opts?: { limit?: number; offset?: number }): Promise<import('./remote-control').RemoteControlAuditEntry[]>;
       remoteControlResetHostIdentity(): Promise<{ hostId: string; hostFingerprint: string }>;
       onRemoteControlEvent(listener: (event: import('./remote-control').RemoteControlPushEvent) => void): () => void;
+      speechState(payload?: { workspacePath?: string }): Promise<import('./speech-types').SpeechStateSnapshot>;
+      speechSaveSettings(payload: {
+        patch: Partial<import('./speech-types').SpeechSettings>;
+        workspacePath?: string;
+      }): Promise<import('./speech-types').SpeechStateSnapshot>;
+      speechVocabAdd(payload: {
+        scopeType: 'global' | 'workspace';
+        workspacePath?: string;
+        term: string;
+        misheard?: string | string[];
+      }): Promise<{ entry: import('./speech-types').SpeechVocabularyEntry; state: import('./speech-types').SpeechStateSnapshot }>;
+      speechVocabUpdate(payload: {
+        id: string;
+        term?: string;
+        misheard?: string | string[];
+        enabled?: boolean;
+        workspacePath?: string;
+      }): Promise<{ entry: import('./speech-types').SpeechVocabularyEntry; state: import('./speech-types').SpeechStateSnapshot }>;
+      speechVocabDelete(payload: {
+        id: string;
+        workspacePath?: string;
+      }): Promise<{ deleted: boolean; state: import('./speech-types').SpeechStateSnapshot }>;
+      speechVocabExport(payload: { workspacePath: string }): Promise<{ filePath: string; count: number }>;
+      speechPermissionStatus(): Promise<import('./speech-types').SpeechPermissionStatus>;
+      speechPermissionRequest(): Promise<{ granted: boolean; status: string; platform: string }>;
+      speechPermissionOpenSettings(): Promise<boolean>;
+      speechCloudTest(payload: {
+        providerId: string;
+        modelId?: string;
+      }): Promise<import('./speech-types').SpeechCloudTestResult>;
+      speechLocalDownload(payload: {
+        modelId: string;
+        workspacePath?: string;
+      }): Promise<import('./speech-types').SpeechStateSnapshot>;
+      speechLocalCancel(payload: { modelId: string }): Promise<{ cancelled: boolean }>;
+      speechLocalDelete(payload: {
+        modelId: string;
+        workspacePath?: string;
+      }): Promise<import('./speech-types').SpeechStateSnapshot>;
+      speechSessionStart(payload?: {
+        workspacePath?: string;
+        sampleRate?: number;
+      }): Promise<import('./speech-types').SpeechSessionStartResult>;
+      speechSessionChunk(payload: {
+        sessionId: string;
+        chunk: Uint8Array;
+      }): Promise<{ accepted: boolean; capped: boolean; totalBytes: number }>;
+      speechSessionFinish(payload: {
+        sessionId: string;
+        skipAiCleanup?: boolean;
+      }): Promise<import('./speech-types').SpeechTranscriptResult>;
+      speechSkipCleanup(): Promise<{ skipped: boolean }>;
+      speechSessionCancel(payload?: {
+        sessionId?: string;
+      }): Promise<{ cancelled: boolean }>;
+      onSpeechEvent(listener: (event: import('./speech-types').SpeechPushEvent) => void): () => void;
     };
   }
 }

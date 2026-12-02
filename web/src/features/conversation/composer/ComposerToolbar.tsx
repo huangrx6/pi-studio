@@ -1,8 +1,9 @@
 import type { ReactNode } from 'react';
-import { ArrowUp, ListPlus, Play, Plus, Square } from 'lucide-react';
+import { ArrowUp, ListPlus, Mic, Play, Plus, Square } from 'lucide-react';
 import { LoadingIndicator } from '../../../shared/ui/LoadingState';
 import { formatShortcut } from '../../../shared/lib/shortcuts';
 import { resolveComposerPrimaryAction } from './composer-primary-action';
+import { useDictation } from '../../speech/DictationProvider';
 import '../styles/composer-toolbar.css';
 
 export { resolveComposerPrimaryAction } from './composer-primary-action';
@@ -37,6 +38,7 @@ export function ComposerToolbar({
   onQueue: () => void;
   onContinue?: () => void;
 }) {
+  const dictation = useDictation();
   const primary = resolveComposerPrimaryAction({ running, stopping, preparing, canContinue, hasContent });
   const canDispatch = !loading && !stopping && !preparing && !compacting
     && (isCommand || (hasWorkspace && hasModel));
@@ -58,6 +60,22 @@ export function ComposerToolbar({
     </div>
     <div className="composer-right">
       {model}
+      {dictation && (
+        <button
+          type="button"
+          className={`composer-mic-button ${dictation.isActive ? 'is-active' : ''}`}
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={() => dictation.toggleFromButton({ preferPrimaryComposer: true })}
+          aria-label={dictation.isActive ? '结束语音听写' : '语音听写'}
+          title={dictation.isActive
+            ? `点击结束听写 · ${dictation.shortcutLabel}`
+            : dictation.enabled && dictation.ready
+              ? `语音听写 · ${dictation.shortcutLabel}`
+              : '配置语音听写'}
+        >
+          <Mic size={16} aria-hidden="true" />
+        </button>
+      )}
       {primary === 'stop' || primary === 'stopping' ? (
         <button
           type="button"

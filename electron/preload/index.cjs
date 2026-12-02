@@ -44,12 +44,48 @@ contextBridge.exposeInMainWorld('piApi', {
     ipcRenderer.on('pi:tool-window-visibility', handle);
     return () => ipcRenderer.removeListener('pi:tool-window-visibility', handle);
   },
+  floatingWorkspaceSettings: () => ipcRenderer.invoke('pi:floating-workspace-settings'),
+  floatingWorkspaceSetSettings: (patch) => ipcRenderer.invoke('pi:floating-workspace-set-settings', patch || {}),
+  floatingWorkspacePickDirectory: () => ipcRenderer.invoke('pi:floating-workspace-pick-dir'),
+  floatingWorkspaceResetPlacement: () => ipcRenderer.invoke('pi:floating-workspace-reset-placement'),
+  onFloatingWorkspaceChanged: listener => {
+    const handle = (_event, prefs) => listener(prefs);
+    ipcRenderer.on('pi:floating-workspace-changed', handle);
+    return () => ipcRenderer.removeListener('pi:floating-workspace-changed', handle);
+  },
   onQuitConfirmRequest: listener => {
     const handle = (_event, request) => listener(request);
     ipcRenderer.on('pi:quit-confirm-request', handle);
     return () => ipcRenderer.removeListener('pi:quit-confirm-request', handle);
   },
   respondQuitConfirm: (payload) => ipcRenderer.invoke('pi:quit-confirm-response', payload),
+  notificationsSnapshot: () => ipcRenderer.invoke('pi:notifications-snapshot'),
+  notificationsSetSettings: (patch) => ipcRenderer.invoke('pi:notifications-set-settings', patch || {}),
+  notificationsTest: (kind) => ipcRenderer.invoke('pi:notifications-test', kind),
+  notificationsPreviewSound: (soundId) => ipcRenderer.invoke('pi:notifications-preview-sound', soundId),
+  notificationsOpenSystemSettings: () => ipcRenderer.invoke('pi:notifications-open-system-settings'),
+  notificationsClearHistory: () => ipcRenderer.invoke('pi:notifications-clear-history'),
+  notificationsMarkAllRead: () => ipcRenderer.invoke('pi:notifications-mark-all-read'),
+  notificationsNavigate: (route, itemId) => ipcRenderer.invoke('pi:notifications-navigate', route, itemId),
+  setNotificationActiveContext: (ctx) => ipcRenderer.send('pi:notifications-active-context', ctx),
+  reportTerminalBell: (payload) => ipcRenderer.send('pi:notifications-terminal-bell', payload),
+  reportBrowserTabsState: (payload) => ipcRenderer.send('pi:notifications-browser-tabs-state', payload),
+  onNotificationsChanged: (listener) => {
+    const handler = (_event, prefs) => listener(prefs);
+    ipcRenderer.on('pi:notifications-changed', handler);
+    return () => ipcRenderer.removeListener('pi:notifications-changed', handler);
+  },
+  onNotificationsHistoryChanged: (listener) => {
+    const handler = (_event, items) => listener(items);
+    ipcRenderer.on('pi:notifications-history-changed', handler);
+    return () => ipcRenderer.removeListener('pi:notifications-history-changed', handler);
+  },
+  onNotificationsStatusChanged: (listener) => {
+    const handler = (_event, status) => listener(status);
+    ipcRenderer.on('pi:notifications-status-changed', handler);
+    return () => ipcRenderer.removeListener('pi:notifications-status-changed', handler);
+  },
+  onNotificationNavigate: navigationEvent('pi:notification-navigate'),
   waitForStartup: () => ipcRenderer.invoke('pi:startup-ready'),
   networkSettings: () => ipcRenderer.invoke('pi:network-settings'),
   saveNetworkSettings: (settings) => ipcRenderer.invoke('pi:network-save', settings),
@@ -72,11 +108,18 @@ contextBridge.exposeInMainWorld('piApi', {
   setAppearance: (theme, palette, radiusStyle) => (
     ipcRenderer.invoke('pi:set-appearance', theme, palette, radiusStyle)
   ),
+  setWindowZoom: (factor) => ipcRenderer.invoke('pi:set-window-zoom', factor),
   windowState: () => ipcRenderer.invoke('pi:window-state'),
   deviceStorage: () => ipcRenderer.invoke('pi:device-storage'),
   deviceStorageLocation: (id, action) => ipcRenderer.invoke('pi:device-storage-location', id, action),
   deviceStorageCleanup: () => ipcRenderer.invoke('pi:device-storage-cleanup'),
   terminalShells: () => ipcRenderer.invoke('pi:terminal-shells'),
+  terminalSessionsList: () => ipcRenderer.invoke('pi:terminal-sessions-list'),
+  terminalSessionKill: (id) => ipcRenderer.invoke('pi:terminal-session-kill', { id }),
+  terminalSessionsKillAll: () => ipcRenderer.invoke('pi:terminal-sessions-kill-all'),
+  terminalSetMaxSessions: (maxSessions) => ipcRenderer.invoke('pi:terminal-set-max-sessions', { maxSessions }),
+  terminalImportThemeFile: () => ipcRenderer.invoke('pi:terminal-import-theme'),
+  terminalScanWarpThemes: () => ipcRenderer.invoke('pi:terminal-scan-warp-themes'),
   remoteHostsList: () => ipcRenderer.invoke('pi:remote-hosts-list'),
   remoteHostSave: (input) => ipcRenderer.invoke('pi:remote-host-save', input),
   remoteHostDelete: (id) => ipcRenderer.invoke('pi:remote-host-delete', id),
@@ -219,6 +262,7 @@ contextBridge.exposeInMainWorld('piApi', {
   teamPromoteMessage: (messageId, overrides) => ipcRenderer.invoke('pi:team-promote-message', messageId, overrides),
   teamPostPeerMessage: (input) => ipcRenderer.invoke('pi:team-post-peer-message', input),
   teamEngines: (options) => ipcRenderer.invoke('pi:team-engines', options),
+  teamProbeEngine: (engineId, options) => ipcRenderer.invoke('pi:team-probe-engine', engineId, options),
   teamHosts: () => ipcRenderer.invoke('pi:team-hosts'),
   teamCreateFanout: (cwd, input) => ipcRenderer.invoke('pi:team-create-fanout', cwd, input),
   teamListFanoutGroups: (cwd) => ipcRenderer.invoke('pi:team-list-fanout-groups', cwd),
@@ -300,7 +344,13 @@ contextBridge.exposeInMainWorld('piApi', {
   browserDownloadReveal: (id) => ipcRenderer.invoke('pi:browser-download-reveal', id),
   browserDownloadOpen: (id) => ipcRenderer.invoke('pi:browser-download-open', id),
   browserDownloadsFolder: () => ipcRenderer.invoke('pi:browser-downloads-folder'),
-  browserClearData: () => ipcRenderer.invoke('pi:browser-clear-data'),
+  browserClearData: (payload) => ipcRenderer.invoke('pi:browser-clear-data', payload),
+  browserPreparePartition: (payload) => ipcRenderer.invoke('pi:browser-partition-prepare', payload || {}),
+  browserProfileCreate: (payload) => ipcRenderer.invoke('pi:browser-profile-create', payload || {}),
+  browserProfileRemove: (payload) => ipcRenderer.invoke('pi:browser-profile-remove', payload || {}),
+  browserCookiesStats: (payload) => ipcRenderer.invoke('pi:browser-cookies-stats', payload || {}),
+  browserCookiesClear: (payload) => ipcRenderer.invoke('pi:browser-cookies-clear', payload || {}),
+  browserCookiesImport: (payload) => ipcRenderer.invoke('pi:browser-cookies-import', payload || {}),
   browserTabs: () => ipcRenderer.invoke('pi:browser-tabs'),
   browserControlState: () => ipcRenderer.invoke('pi:browser-control-state'),
   browserControlPause: (payload) => ipcRenderer.invoke('pi:browser-control-pause', payload),
@@ -319,12 +369,18 @@ contextBridge.exposeInMainWorld('piApi', {
   browserPasswords: () => ipcRenderer.invoke('pi:browser-passwords'),
   browserPasswordUpsert: (payload) => ipcRenderer.invoke('pi:browser-password-upsert', payload),
   browserPasswordRemove: (payload) => ipcRenderer.invoke('pi:browser-password-remove', payload),
+  browserPasswordsClearAll: () => ipcRenderer.invoke('pi:browser-passwords-clear-all'),
+  browserPasswordsImportCsv: (payload) => ipcRenderer.invoke('pi:browser-passwords-import-csv', payload || {}),
   browserPasswordReveal: (payload) => ipcRenderer.invoke('pi:browser-password-reveal', payload),
   browserContacts: () => ipcRenderer.invoke('pi:browser-contacts'),
   browserContactUpsert: (payload) => ipcRenderer.invoke('pi:browser-contact-upsert', payload),
   browserContactRemove: (payload) => ipcRenderer.invoke('pi:browser-contact-remove', payload),
   browserExtensions: () => ipcRenderer.invoke('pi:browser-extensions'),
   browserExtensionLoad: (payload) => ipcRenderer.invoke('pi:browser-extension-load', payload || {}),
+  browserExtensionToggle: (payload) => ipcRenderer.invoke('pi:browser-extension-toggle', payload || {}),
+  browserExtensionScanChrome: (payload) => ipcRenderer.invoke('pi:browser-extension-scan-chrome', payload || {}),
+  browserExtensionOpenPrivacySettings: () => ipcRenderer.invoke('pi:browser-extension-open-privacy'),
+  browserExtensionInstallStore: (payload) => ipcRenderer.invoke('pi:browser-extension-install-store', payload || {}),
   browserExtensionRemove: (payload) => ipcRenderer.invoke('pi:browser-extension-remove', payload),
   onBrowserEvent: (listener) => {
     const handler = (_event, payload) => listener(payload);
@@ -562,5 +618,29 @@ contextBridge.exposeInMainWorld('piApi', {
     const handler = (_event, payload) => listener(payload);
     ipcRenderer.on('pi:remote-control-event', handler);
     return () => ipcRenderer.removeListener('pi:remote-control-event', handler);
+  },
+  // ---- 语音听写（Speech-to-Text Dictation）----
+  speechState: (payload) => ipcRenderer.invoke('pi:speech-state', payload),
+  speechSaveSettings: (payload) => ipcRenderer.invoke('pi:speech-save-settings', payload),
+  speechVocabAdd: (payload) => ipcRenderer.invoke('pi:speech-vocab-add', payload),
+  speechVocabUpdate: (payload) => ipcRenderer.invoke('pi:speech-vocab-update', payload),
+  speechVocabDelete: (payload) => ipcRenderer.invoke('pi:speech-vocab-delete', payload),
+  speechVocabExport: (payload) => ipcRenderer.invoke('pi:speech-vocab-export', payload),
+  speechPermissionStatus: () => ipcRenderer.invoke('pi:speech-permission-status'),
+  speechPermissionRequest: () => ipcRenderer.invoke('pi:speech-permission-request'),
+  speechPermissionOpenSettings: () => ipcRenderer.invoke('pi:speech-permission-open-settings'),
+  speechCloudTest: (payload) => ipcRenderer.invoke('pi:speech-cloud-test', payload),
+  speechLocalDownload: (payload) => ipcRenderer.invoke('pi:speech-local-download', payload),
+  speechLocalCancel: (payload) => ipcRenderer.invoke('pi:speech-local-cancel', payload),
+  speechLocalDelete: (payload) => ipcRenderer.invoke('pi:speech-local-delete', payload),
+  speechSessionStart: (payload) => ipcRenderer.invoke('pi:speech-session-start', payload),
+  speechSessionChunk: (payload) => ipcRenderer.invoke('pi:speech-session-chunk', payload),
+  speechSessionFinish: (payload) => ipcRenderer.invoke('pi:speech-session-finish', payload),
+  speechSkipCleanup: () => ipcRenderer.invoke('pi:speech-skip-cleanup'),
+  speechSessionCancel: (payload) => ipcRenderer.invoke('pi:speech-session-cancel', payload),
+  onSpeechEvent: (listener) => {
+    const handler = (_event, payload) => listener(payload);
+    ipcRenderer.on('pi:speech-event', handler);
+    return () => ipcRenderer.removeListener('pi:speech-event', handler);
   },
 });

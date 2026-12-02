@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { Box, Sparkles } from 'lucide-react';
 import { InfoHint } from '../../shared/ui/InfoHint';
 import inboxDarkUrl from './assets/inbox-hero-dark.jpg';
 import inboxLightUrl from './assets/inbox-hero-light.jpg';
@@ -8,6 +9,16 @@ import membersDarkUrl from './assets/members-hero-dark.jpg';
 import membersLightUrl from './assets/members-hero-light.jpg';
 import workspaceDarkUrl from './assets/workspace-hero-dark.jpg';
 import workspaceLightUrl from './assets/workspace-hero-light.jpg';
+import animeInboxDarkUrl from './assets/anime-inbox-hero-dark.jpg';
+import animeInboxLightUrl from './assets/anime-inbox-hero-light.jpg';
+import animeBoardDarkUrl from './assets/anime-board-hero-dark.jpg';
+import animeBoardLightUrl from './assets/anime-board-hero-light.jpg';
+import animeMembersDarkUrl from './assets/anime-members-hero-dark.jpg';
+import animeMembersLightUrl from './assets/anime-members-hero-light.jpg';
+import animeWorkspaceDarkUrl from './assets/anime-workspace-hero-dark.jpg';
+import animeWorkspaceLightUrl from './assets/anime-workspace-hero-light.jpg';
+import type { TeamVisualTheme } from '../../types/team';
+import { useTeamVisualTheme } from './team-visual-theme';
 import './styles/team-stage.css';
 
 export type TeamArtKind = 'inbox' | 'board' | 'members' | 'templates' | 'workspace';
@@ -19,6 +30,18 @@ export const TEAM_HERO_ARTS: Record<TeamArtKind, { dark: string; light: string }
   templates: { dark: workspaceDarkUrl, light: workspaceLightUrl },
   workspace: { dark: workspaceDarkUrl, light: workspaceLightUrl },
 };
+
+export const TEAM_ANIME_HERO_ARTS: Record<TeamArtKind, { dark: string; light: string }> = {
+  inbox: { dark: animeInboxDarkUrl, light: animeInboxLightUrl },
+  board: { dark: animeBoardDarkUrl, light: animeBoardLightUrl },
+  members: { dark: animeMembersDarkUrl, light: animeMembersLightUrl },
+  templates: { dark: animeWorkspaceDarkUrl, light: animeWorkspaceLightUrl },
+  workspace: { dark: animeWorkspaceDarkUrl, light: animeWorkspaceLightUrl },
+};
+
+function resolveHeroPair(art: TeamArtKind, visualTheme: TeamVisualTheme) {
+  return visualTheme === 'anime' ? TEAM_ANIME_HERO_ARTS[art] : TEAM_HERO_ARTS[art];
+}
 
 export const TEAM_SECTION_META: Record<
   TeamArtKind,
@@ -62,11 +85,12 @@ export function TeamHeroSculpture({
   art: TeamArtKind;
   className?: string;
 }) {
-  const pair = TEAM_HERO_ARTS[art];
+  const [visualTheme] = useTeamVisualTheme();
+  const pair = resolveHeroPair(art, visualTheme);
   return (
     <div className={`tm-sculpture-wrap ${className}`.trim()} aria-hidden="true">
-      <img src={pair.dark} alt="" className="tm-hero-art is-dark-art" />
-      <img src={pair.light} alt="" className="tm-hero-art is-light-art" />
+      <img src={pair.dark} alt="" className="tm-hero-art is-dark-art" decoding="async" />
+      <img src={pair.light} alt="" className="tm-hero-art is-light-art" decoding="async" />
     </div>
   );
 }
@@ -156,13 +180,14 @@ export function TeamWorkspaceShell({
   wide?: boolean;
   children: ReactNode;
 }) {
-  const pair = TEAM_HERO_ARTS[art];
+  const [visualTheme, setVisualTheme] = useTeamVisualTheme();
+  const pair = resolveHeroPair(art, visualTheme);
   const meta = TEAM_SECTION_META[art];
   return (
-    <div className="tm-workspace" data-section={art}>
+    <div className="tm-workspace" data-section={art} data-visual-theme={visualTheme}>
       <div className="tm-workspace-ambient" aria-hidden="true">
-        <img src={pair.dark} alt="" className="tm-ambient-art is-dark-art" />
-        <img src={pair.light} alt="" className="tm-ambient-art is-light-art" />
+        <img src={pair.dark} alt="" className="tm-ambient-art is-dark-art" decoding="async" />
+        <img src={pair.light} alt="" className="tm-ambient-art is-light-art" decoding="async" />
       </div>
 
       <div className={'tm-workspace-shell' + (wide ? ' is-wide' : '')}>
@@ -172,14 +197,18 @@ export function TeamWorkspaceShell({
               <h1>{title || meta.title}</h1>
               {typeof count === 'number' && <span className="tm-count-pill">{count}</span>}
               {statusPill}
-              {headerExtra}
             </div>
             <div className="tm-workspace-sub">
               <span>{description || meta.description}</span>
               {meta.hint && <InfoHint label={meta.hint} />}
             </div>
           </div>
-          {actions && <div className="tm-workspace-actions">{actions}</div>}
+          {(headerExtra || actions) && (
+            <div className="tm-workspace-actions">
+              {headerExtra}
+              {actions}
+            </div>
+          )}
         </header>
 
         {opsMetrics && opsMetrics.length > 0 && (
@@ -193,8 +222,33 @@ export function TeamWorkspaceShell({
         <div className="tm-workspace-body">{children}</div>
 
         <footer className="tm-workspace-footer">
-          <span>{footerLeft || 'Pi Studio 多智能体协作与研发工作台'}</span>
-          <span>{meta.footHint}</span>
+          <div className="tm-workspace-footer-left">
+            <span>{footerLeft || 'Pi Studio 多智能体协作与研发工作台'}</span>
+            <span className="tm-footer-hint-sep" aria-hidden="true">·</span>
+            <span>{meta.footHint}</span>
+          </div>
+          <div className="tm-segmented tm-theme-switch" role="group" aria-label="切换团队视觉主题">
+            <button
+              type="button"
+              className={visualTheme === 'anime' ? 'is-active' : ''}
+              aria-pressed={visualTheme === 'anime'}
+              title="切换为日系 3D 动漫风主题"
+              onClick={() => setVisualTheme('anime')}
+            >
+              <Sparkles size={12} aria-hidden="true" />
+              <span>3D 动漫风</span>
+            </button>
+            <button
+              type="button"
+              className={visualTheme === 'sculpture' ? 'is-active' : ''}
+              aria-pressed={visualTheme === 'sculpture'}
+              title="切换为 3D 科技雕塑主题"
+              onClick={() => setVisualTheme('sculpture')}
+            >
+              <Box size={12} aria-hidden="true" />
+              <span>3D 科技雕塑</span>
+            </button>
+          </div>
         </footer>
       </div>
     </div>

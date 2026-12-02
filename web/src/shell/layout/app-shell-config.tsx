@@ -1,8 +1,8 @@
 import {
-  Activity, ArchiveRestore, ArrowLeftRight, BarChart3, Bot, Code2, Cpu, HardDrive, Inbox, Info, Keyboard, KeyRound,
-  Globe, Package, Palette, Monitor, Server, Settings, ShieldCheck, Wrench, AppWindow, Plug, FileCode2, Layers3,
+  Activity, ArchiveRestore, ArrowLeftRight, BarChart3, Bell, Bot, Code2, Cpu, HardDrive, Inbox, Info, Keyboard, KeyRound,
+  Globe, Mic, Package, Palette, Monitor, Server, Settings, ShieldCheck, Wrench, AppWindow, Plug, FileCode2, Layers3,
   CalendarDays, Columns3, FolderOpen, LayoutGrid, LayoutTemplate, MessageCircleDashed, MessagesSquare,
-  MonitorSmartphone, QrCode, Smartphone, SquareTerminal, UsersRound, Network,
+  MonitorSmartphone, PanelsTopLeft, QrCode, Smartphone, SquareTerminal, Terminal, UsersRound, Network, Workflow,
 } from 'lucide-react';
 import { BranchIcon } from '../../features/git/git-icons';
 
@@ -68,11 +68,25 @@ export const settingsPages = [
     keywords: ['外观', '主题', '深色', '浅色', '强调色', '颜色', '圆角', '字体', '字号', '排版', '对话字号', '背景', '壁纸', '欢迎页', '氛围', '透明度', '柔化', '遮罩', '动效', '流光', '光效', '思考滑块'],
   },
   {
+    id: 'notifications',
+    group: '外观与交互',
+    label: '通知',
+    icon: Bell,
+    keywords: ['通知', '桌面通知', '提醒', '声音', '提示音', '音效', '响铃', '免打扰', '专注', '抑制', '审批', '磁盘空间', '浏览器标签', 'notification', 'sound', 'bell', 'dock'],
+  },
+  {
     id: 'shortcuts',
     group: '外观与交互',
     label: '快捷键',
     icon: Keyboard,
     keywords: ['键盘', '热键', 'shortcut'],
+  },
+  {
+    id: 'speech',
+    group: '外观与交互',
+    label: '语音',
+    icon: Mic,
+    keywords: ['语音', '听写', '语音输入', '麦克风', 'ASR', 'STT', 'Whisper', 'SenseVoice', 'Parakeet', 'dictation', 'voice', 'speech', '词汇', '词表', 'AI 整理'],
   },
   // 2. 模型与用量
   {
@@ -112,6 +126,20 @@ export const settingsPages = [
     keywords: ['子代理', '多智能体', '角色', '并行', '预算', '工作树', 'worktree', 'subagent'],
   },
   {
+    id: 'team-engines',
+    group: '智能体与安全',
+    label: '外部 CLI 引擎',
+    icon: Terminal,
+    keywords: ['CLI', '外部引擎', 'Claude', 'Codex', 'OpenCode', 'Gemini', 'Antigravity', 'Cursor', 'Kiro', 'Copilot', 'Qwen', 'Kimi', 'Droid', 'Aider', 'ACP', '连通性', '自检', '代理'],
+  },
+  {
+    id: 'team-orchestration',
+    group: '智能体与安全',
+    label: '团队编排',
+    icon: Workflow,
+    keywords: ['编排', '多智能体', '并发', '安全阀', 'Team MCP', '桥接', '接力', '自动审查', 'Worktree', 'DAG', 'orchestration'],
+  },
+  {
     id: 'tools',
     group: '智能体与安全',
     label: '智能体工具',
@@ -141,6 +169,13 @@ export const settingsPages = [
   },
   // 4. 工作台能力
   {
+    id: 'floating-workspace',
+    group: '工作台能力',
+    label: '浮动工作区',
+    icon: PanelsTopLeft,
+    keywords: ['浮动', '浮动工作区', '工具面板', '浮窗', '状态栏', '浮动按钮', '终端目录', '全局', '按会话', '尺寸', '位置', '退出确认', 'floating', 'workspace', 'tool panel'],
+  },
+  {
     id: 'terminal',
     group: '工作台能力',
     label: '终端',
@@ -167,6 +202,13 @@ export const settingsPages = [
     label: 'Git',
     icon: BranchIcon,
     keywords: ['仓库', 'Git 工作流', 'Git 与 Worktree', '工作树', 'worktree', 'Git workflow', 'gitworkflow', '差异', '换行', '分支'],
+  },
+  {
+    id: 'mobile',
+    group: '工作台能力',
+    label: '移动端',
+    icon: Smartphone,
+    keywords: ['手机', '手机端', '远程', '远程控制', '中继', '配对', '二维码', 'Noise', 'iPhone', 'Android', 'SideStore', '防休眠', 'mobile', 'relay'],
   },
   // 5. 系统与数据
   {

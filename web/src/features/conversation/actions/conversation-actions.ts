@@ -35,6 +35,8 @@ export function conversationActions(ctx: ConversationActionContext, commands: Co
     { id: 'files', title: '浏览工作区文件', description: '在右侧打开文件面板', group: 'workspace', keywords: ['file', '目录'], disabledReason: !ctx.workspace ? '请先选择工作区' : undefined },
     { id: 'models', title: '模型配置', description: '管理模型来源与可用模型', group: 'workspace', keywords: ['model', 'provider'] },
     { id: 'mcp', title: 'MCP 服务器', description: '管理连接、工具与认证', group: 'workspace', keywords: ['工具', 'oauth', '服务器'] },
+    { id: 'speech-toggle', title: '语音听写', description: '开始或结束语音听写输入', group: 'workspace', keywords: ['speech', 'voice', 'dictation', '语音', '听写', '麦克风'] },
+    { id: 'speech-settings', title: '语音设置', description: '配置语音模型、麦克风、词表与 AI 整理', group: 'workspace', keywords: ['speech', 'voice', 'dictation', '语音', '听写', '设置'] },
   ];
   const seen = new Set<string>();
   for (const command of commands) {

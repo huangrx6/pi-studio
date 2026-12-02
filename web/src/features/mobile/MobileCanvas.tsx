@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight, Check, CheckCircle2, ChevronDown, Copy, Lock, Pencil, Plus,
-  QrCode, RefreshCw, ShieldCheck, SlidersHorizontal, Smartphone, Trash2,
+  QrCode, RefreshCw, ShieldCheck, Smartphone, Trash2,
   X, XCircle,
 } from 'lucide-react';
 import { mobileMenu, type MobileView } from '../../shell/layout/app-shell-config';
@@ -18,7 +18,6 @@ import heroArtDarkUrl from './assets/remote-hero.jpg';
 import heroArtLightUrl from './assets/remote-hero-light.jpg';
 import { DEFAULT_MOBILE_DEVICE_ART, resolveDeviceVisual } from './device-icons';
 import { buildQrSvgPath } from './qr-svg';
-import { RemoteSettingsDrawer } from './RemoteSettingsDrawer';
 import './styles/mobile-canvas.css';
 
 type AccessPresetId = 'readonly' | 'standard' | 'full';
@@ -96,18 +95,19 @@ export function MobileCanvas({
   sidebarCollapsed,
   onExpandSidebar,
   onSelectView,
+  onOpenMobileSettings,
 }: {
   view: MobileView;
   sidebarCollapsed: boolean;
   onExpandSidebar: () => void;
   onSelectView?: (view: MobileView) => void;
+  onOpenMobileSettings?: () => void;
 }) {
   const title = mobileMenu.find((item) => item.id === view)?.label || '手机端';
   const toast = useToast();
 
   const [state, setState] = useState<RemoteControlState | null>(null);
   const [devices, setDevices] = useState<RemoteControlDevice[]>([]);
-  const [settingsOpen, setSettingsOpen] = useState(false);
 
   // Onboarding setup fields (shown automatically when not configured or disabled)
   const [setupRelay, setSetupRelay] = useState('');
@@ -364,17 +364,12 @@ export function MobileCanvas({
         <span className="main-app-title">{title}</span>
         {!needsSetup && (
           <div className="rc-header-right">
-            <button
-              type="button"
-              className={`rc-header-unified ${relayReady ? 'is-ready' : ''} ${state?.status === 'error' ? 'is-error' : ''}`}
-              onClick={() => setSettingsOpen(true)}
+            <span
+              className={`rc-header-status-pill ${relayReady ? 'is-ready' : ''} ${state?.status === 'error' ? 'is-error' : ''}`}
             >
               <span className="rc-status-pill-dot" />
               <span>{statusText}</span>
-              <span className="rc-header-sep" aria-hidden="true" />
-              <SlidersHorizontal aria-hidden="true" />
-              <span>设置</span>
-            </button>
+            </span>
           </div>
         )}
       </ShellHeader>
@@ -405,8 +400,8 @@ export function MobileCanvas({
                     <button
                       type="button"
                       className="rc-meta-link"
-                      title="修改中继通道与安全设置"
-                      onClick={() => setSettingsOpen(true)}
+                      title="前往设置修改中继通道与主机名称"
+                      onClick={() => onOpenMobileSettings?.()}
                     >
                       <span className={`rc-web3-pill-dot ${relayReady ? 'is-ok' : ''}`} />
                       <span>{hostName}</span>
@@ -903,35 +898,22 @@ export function MobileCanvas({
 
                 <footer className="rc-devices-foot">
                   <span>权限调整与撤销即时生效，被撤销设备立即断开端到端加密路由</span>
-                  <button
-                    type="button"
-                    className="rc-foot-link"
-                    onClick={() => setSettingsOpen(true)}
-                  >
-                    <span>连接与安全设置</span>
-                    <ArrowRight aria-hidden="true" />
-                  </button>
+                  {onOpenMobileSettings && (
+                    <button
+                      type="button"
+                      className="rc-foot-link"
+                      onClick={() => onOpenMobileSettings()}
+                    >
+                      <span>前往设置 → 移动端</span>
+                      <ArrowRight aria-hidden="true" />
+                    </button>
+                  )}
                 </footer>
               </div>
             </div>
           )}
         </div>
       </main>
-
-      <RemoteSettingsDrawer
-        open={settingsOpen}
-        state={state}
-        deviceCount={devices.length}
-        onClose={() => setSettingsOpen(false)}
-        onStateUpdated={(next) => {
-          setState(next);
-          setSetupRelay(next.config.relayOrigin || '');
-          setSetupAppOrigin(next.config.appOrigin || '');
-          setSetupHostName(next.config.hostName || '');
-          setSetupKeepAwake(Boolean(next.config.autoKeepAwake));
-        }}
-        onDevicesChanged={loadAll}
-      />
     </>
   );
 }

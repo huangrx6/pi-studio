@@ -11,6 +11,13 @@ const { isAllowedLocalHtmlUrl } = require('../../domains/browser/local-html.cjs'
 const { installRendererSecurity, showMainWindow } = require('../window/index.cjs');
 const { fitToolBounds, dragToolBounds, placementForBounds } = require('./bounds.cjs');
 const { TOOL_SHORTCUT_DEFAULTS, matchToolWindowShortcut, normalizeToolShortcuts } = require('./shortcuts.cjs');
+const {
+  clearSavedToolPlacement,
+  getFloatingWorkspacePreferences,
+  loadSavedToolPlacement,
+  saveToolPlacement,
+  setFloatingWorkspacePreferences,
+} = require('./settings.cjs');
 
 const groups = new Set();
 let context = { key: 'studio', title: 'Pi Studio' };
@@ -23,10 +30,57 @@ const anchors = new WeakMap();
 let attached = false;
 let maximized = false;
 let placement = { offsetX: 0, offsetY: 0 };
+let placementLoaded = false;
+let defaultMaximizedApplied = false;
 let drag;
 let toolShortcuts = { ...TOOL_SHORTCUT_DEFAULTS };
 let pendingQuitConfirm = null;
 const dragHandles = new Set(['move', 'n', 'ne', 'e', 'se', 's', 'sw', 'w', 'nw']);
+
+function ensurePlacementLoaded() {
+  if (placementLoaded) return;
+  placementLoaded = true;
+  const prefs = getFloatingWorkspacePreferences();
+  if (prefs.rememberPlacement) {
+    placement = loadSavedToolPlacement();
+  }
+  if (prefs.defaultSizePreset === 'maximized' && !defaultMaximizedApplied) {
+    maximized = true;
+    defaultMaximizedApplied = true;
+  }
+}
+
+function effectiveOwner(owner = context) {
+  const prefs = getFloatingWorkspacePreferences();
+  if (prefs.scopeMode === 'global') {
+    return {
+      key: 'studio',
+      title: '浮动工作区',
+      cwd: owner?.cwd || context.cwd,
+      sessionId: owner?.sessionId || context.sessionId,
+      workspaces: owner?.workspaces || context.workspaces,
+    };
+  }
+  return owner;
+}
+
+function broadcastFloatingWorkspacePreferences(prefs) {
+  const win = getWindow();
+  if (win && !win.isDestroyed() && !win.webContents.isDestroyed()) {
+    win.webContents.send('pi:floating-workspace-changed', prefs);
+  }
+}
+
+function resetToolWindowPlacement() {
+  drag = undefined;
+  maximized = false;
+  defaultMaximizedApplied = true;
+  placementLoaded = true;
+  placement = { offsetX: 0, offsetY: 0 };
+  clearSavedToolPlacement();
+  fitView();
+  if (toolView) publish();
+}
 
 function toolContents() {
   const contents = toolView?.webContents;
@@ -110,11 +164,24 @@ function openTab(group, request) {
   if (!request || !['browser', 'terminal', 'extension'].includes(request.kind)) throw new Error('未知工具');
   let tab;
   const { kind } = request;
-  if (kind === 'extension') {
+  if (typeof request.tabId === 'string' && request.tabId) {
+    tab = group.tabs.find(item => item.id === request.tabId);
+  }
+  if (!tab && kind === 'extension') {
     if (typeof request.panelId !== 'string' || !request.panelId || request.panelId.length > 300) throw new Error('请选择插件');
     tab = group.tabs.find(item => item.kind === kind && item.panelId === request.panelId);
   }
-  const url = kind === 'browser' ? browserUrl(request.url, group.context.cwd) : undefined;
+  let requestedUrl = request.url;
+  if (kind === 'browser' && !requestedUrl && !request.library) {
+    try {
+      const { getBrowserPreferences } = require('../../domains/browser/service/settings.cjs');
+      const homepage = getBrowserPreferences().defaultHomepage;
+      if (homepage) requestedUrl = homepage;
+    } catch {
+      // Fallback to about:blank.
+    }
+  }
+  const url = kind === 'browser' ? browserUrl(requestedUrl, group.context.cwd) : undefined;
   if (kind === 'browser' && !request.newTab) {
     tab = group.tabs.find(item => item.kind === 'browser' && (item.url === url || (!request.url && request.library)));
   }
@@ -133,9 +200,10 @@ function openTab(group, request) {
     if (kind === 'extension') tab.panelId = request.panelId;
     group.tabs.push(tab);
   }
-  if (request.loadGuest) tab.loadGuest = true;
+  if (request.loadGuest || request.background) tab.loadGuest = true;
   if (request.library === 'history' || request.library === 'downloads') tab.libraryRequest = { id: randomUUID(), view: request.library };
-  group.active = tab.id;
+  const keepCurrentActive = Boolean(request.background) && Boolean(group.active) && group.tabs.some(item => item.id === group.active);
+  if (!keepCurrentActive) group.active = tab.id;
   save(group);
   return tab;
 }
@@ -158,9 +226,12 @@ function sameBounds(a, b) {
 
 function fitView() {
   if (!toolView || !host || host.isDestroyed()) return;
+  ensurePlacementLoaded();
   const area = viewArea();
   if (drag && (drag.area.zoom !== area.zoom || !sameBounds(drag.area, area))) drag = undefined;
-  const bounds = fitToolBounds(area, placement, maximized);
+  const prefs = getFloatingWorkspacePreferences();
+  const preset = prefs.defaultSizePreset === 'maximized' ? 'standard' : prefs.defaultSizePreset;
+  const bounds = fitToolBounds(area, placement, maximized, preset);
   if (!sameBounds(toolView.getBounds(), bounds)) toolView.setBounds(bounds);
 }
 
@@ -181,6 +252,9 @@ function dragView({ phase, handle, x, y }) {
   const wasMaximized = maximized;
   maximized = atStart && start.maximized;
   if (!sameBounds(toolView.getBounds(), bounds)) toolView.setBounds(bounds);
+  if (phase === 'end' && getFloatingWorkspacePreferences().rememberPlacement) {
+    saveToolPlacement(placement);
+  }
   if (maximized !== wasMaximized) publish();
 }
 
@@ -221,13 +295,13 @@ function loadView() {
       return;
     }
     if (action === 'newToolTerminal' || action === 'openTerminal') {
-      openTab(groupFor(context), { kind: 'terminal' });
+      openTab(groupFor(effectiveOwner(context)), { kind: 'terminal' });
       contents.focus();
       publish();
       return;
     }
     if (action === 'openBrowser') {
-      openTab(groupFor(context), { kind: 'browser', newTab: true });
+      openTab(groupFor(effectiveOwner(context)), { kind: 'browser', newTab: true });
       contents.focus();
       publish();
     }
@@ -256,6 +330,8 @@ function loadView() {
     pendingReveal = false;
     maximized = false;
     placement = { offsetX: 0, offsetY: 0 };
+    placementLoaded = false;
+    defaultMaximizedApplied = false;
     drag = undefined;
     groups.clear();
     if (!main.isDestroyed()) main.webContents.send('pi:tool-window-visibility', false);
@@ -265,6 +341,7 @@ function loadView() {
 }
 
 async function reveal() {
+  ensurePlacementLoaded();
   pendingReveal = true;
   await loadView();
   if (!pendingReveal || !toolContents() || host.isDestroyed()) return;
@@ -280,14 +357,27 @@ async function reveal() {
   publishVisibility();
 }
 
-async function openTools(request, owner = context) {
-  const group = groupFor(owner);
-  const tab = request ? openTab(group, request) : null;
-  if (owner.key === context.key) {
-    activeKey = owner.key;
+async function openTools(request, owner = context, options = {}) {
+  const prefs = getFloatingWorkspacePreferences();
+  if (!prefs.enabled && !options.allowWhenDisabled) return undefined;
+  const targetOwner = effectiveOwner(owner);
+  const group = groupFor(targetOwner);
+  let effectiveRequest = request;
+  if (!effectiveRequest && group.tabs.length === 0 && prefs.emptyPanelAction !== 'picker') {
+    effectiveRequest = { kind: prefs.emptyPanelAction };
+  }
+  const tab = effectiveRequest ? openTab(group, effectiveRequest) : null;
+  if (effectiveRequest?.background) {
+    await loadView();
+    publish();
+    return tab?.id;
+  }
+  const currentOwner = effectiveOwner(context);
+  if (targetOwner.key === currentOwner.key) {
+    activeKey = targetOwner.key;
     await reveal();
   } else {
-    groupFor(context);
+    groupFor(currentOwner);
     await loadView();
     publish();
   }
@@ -370,17 +460,18 @@ async function command(key, value) {
       publish();
       return;
     } else if (value.kind === 'status-detail') {
-      if (key !== context.key) throw new Error('请先切回此工具所属的对话');
+      if (key !== effectiveOwner(context).key) throw new Error('请先切回此工具所属的对话');
       hideTools();
-      showMainWindow().webContents.send('pi:extension-panel-requested', { panelId: value.panelId, ownerKey: key, sessionId: context.sessionId });
+      showMainWindow().webContents.send('pi:extension-panel-requested', { panelId: value.panelId, ownerKey: context.key, sessionId: context.sessionId });
       return;
     } else if (value.kind === 'action') {
-      if (key !== context.key) throw new Error('请先切回此工具所属的对话');
-      if (key === 'studio' && ['prompt', 'file'].includes(value.action?.kind)) throw new Error('请先选择要接收内容的对话');
-      if (key.startsWith('room:') && value.action?.kind === 'prompt') throw new Error('团队群聊暂不支持从工具面板发送提示词');
+      if (key !== effectiveOwner(context).key) throw new Error('请先切回此工具所属的对话');
+      const targetKey = context.key;
+      if (targetKey === 'studio' && ['prompt', 'file'].includes(value.action?.kind)) throw new Error('请先选择要接收内容的对话');
+      if (targetKey.startsWith('room:') && value.action?.kind === 'prompt') throw new Error('团队群聊暂不支持从工具面板发送提示词');
       hideTools();
       const win = showMainWindow();
-      win.webContents.send('pi:tool-window-action', { ...value.action, ownerKey: key });
+      win.webContents.send('pi:tool-window-action', { ...value.action, ownerKey: targetKey });
       return;
     } else return;
   }
@@ -391,7 +482,7 @@ async function command(key, value) {
 async function dispatchBrowserCommand(command) {
   if (command.type === 'open') {
     const owner = command.owner ? (groupByKey(command.owner.key)?.context || command.owner) : context;
-    return openTools({ kind: 'browser', url: command.url, newTab: command.newTab, loadGuest: true }, owner);
+    return openTools({ kind: 'browser', url: command.url, newTab: command.newTab, loadGuest: true }, owner, { allowWhenDisabled: true });
   }
   const match = findToolTab(command.tabId);
   if (!match) return;
@@ -399,7 +490,7 @@ async function dispatchBrowserCommand(command) {
   if (command.type === 'focus' || command.type === 'reveal') {
     match.group.active = match.tab.id;
     save(match.group);
-    if (match.group.context.key === context.key) await reveal();
+    if (match.group.context.key === effectiveOwner(context).key) await reveal();
     else publish();
     return;
   }
@@ -453,14 +544,22 @@ function forgetToolWindowOwners(keys) {
       }
     }
     groups.delete(group);
-    if (key === context.key) { context = { key: 'studio', title: 'Pi Studio' }; activeKey = context.key; }
+    if (key === context.key) {
+      context = { key: 'studio', title: 'Pi Studio' };
+      activeKey = effectiveOwner(context).key;
+    }
   }
-  if (toolView) { groupFor(context); publish(); }
+  if (toolView) { groupFor(effectiveOwner(context)); publish(); }
 }
 
 async function toggleMaximizeTools() {
+  if (!getFloatingWorkspacePreferences().enabled) {
+    hideTools();
+    return;
+  }
   if (!attached) {
     maximized = true;
+    defaultMaximizedApplied = true;
     await openTools();
     return;
   }
@@ -567,6 +666,14 @@ async function confirmQuitIfToolsActive() {
     return { proceed: true };
   }
 
+  const quitPolicy = getFloatingWorkspacePreferences().quitPolicy;
+  if (quitPolicy === 'keep') {
+    return { proceed: true };
+  }
+  if (quitPolicy === 'clear') {
+    return { proceed: true, onConfirmed: clearTerminalTabsOnQuit };
+  }
+
   const mainWin = getWindow();
   if (mainWin && !mainWin.isDestroyed() && !mainWin.webContents.isDestroyed()) {
     const wasAttached = attached;
@@ -652,9 +759,10 @@ function registerToolWindowIpc() {
     if (typeof next?.key !== 'string' || !next.key || next.key.length > 8192) throw new Error('无效会话');
     if (next.key !== context.key) pendingReveal = false;
     context = { key: next.key, title: String(next.title || 'Pi Studio'), cwd: next.cwd, sessionId: next.sessionId, workspaces: next.workspaces };
-    activeKey = context.key;
+    const target = effectiveOwner(context);
+    activeKey = target.key;
     if (toolView) {
-      groupFor(context);
+      groupFor(target);
       publish();
     }
   });
@@ -679,6 +787,10 @@ function registerToolWindowIpc() {
   });
   ipcMain.handle('pi:tool-window-toggle', event => {
     assertSender(event, getWindow()?.webContents);
+    if (!getFloatingWorkspacePreferences().enabled) {
+      hideTools();
+      return;
+    }
     return attached || pendingReveal ? hideTools() : openTools();
   });
   ipcMain.handle('pi:tool-window-maximize', event => {
@@ -688,6 +800,63 @@ function registerToolWindowIpc() {
   ipcMain.handle('pi:tool-window-shortcuts', (event, next) => {
     assertSender(event, getWindow()?.webContents);
     toolShortcuts = normalizeToolShortcuts(next);
+  });
+  ipcMain.handle('pi:floating-workspace-settings', event => {
+    assertSender(event, getWindow()?.webContents);
+    return getFloatingWorkspacePreferences();
+  });
+  ipcMain.handle('pi:floating-workspace-set-settings', (event, patch = {}) => {
+    assertSender(event, getWindow()?.webContents);
+    const next = setFloatingWorkspacePreferences(patch);
+    if (!next.enabled) {
+      hideTools();
+    }
+    if (patch && Object.prototype.hasOwnProperty.call(patch, 'defaultSizePreset')) {
+      if (next.defaultSizePreset === 'maximized') {
+        maximized = true;
+        defaultMaximizedApplied = true;
+      } else {
+        maximized = false;
+        defaultMaximizedApplied = true;
+        placement = { offsetX: placement.offsetX || 0, offsetY: placement.offsetY || 0 };
+        if (next.rememberPlacement) saveToolPlacement(placement);
+      }
+      fitView();
+      if (toolView) publish();
+    }
+    if (patch && Object.prototype.hasOwnProperty.call(patch, 'rememberPlacement')) {
+      if (!next.rememberPlacement) clearSavedToolPlacement();
+      else saveToolPlacement(placement);
+    }
+    if (patch && Object.prototype.hasOwnProperty.call(patch, 'scopeMode')) {
+      const target = effectiveOwner(context);
+      activeKey = target.key;
+      if (toolView) {
+        groupFor(target);
+        publish();
+      }
+    }
+    broadcastFloatingWorkspacePreferences(next);
+    return next;
+  });
+  ipcMain.handle('pi:floating-workspace-pick-dir', async (event) => {
+    const main = getWindow();
+    assertSender(event, main?.webContents);
+    const picked = await dialog.showOpenDialog(main, {
+      title: '选择默认终端目录',
+      properties: ['openDirectory', 'createDirectory'],
+    });
+    if (picked.canceled || !picked.filePaths?.[0]) {
+      return { cancelled: true, preferences: getFloatingWorkspacePreferences() };
+    }
+    const next = setFloatingWorkspacePreferences({ defaultTerminalCwd: picked.filePaths[0] });
+    broadcastFloatingWorkspacePreferences(next);
+    return { cancelled: false, path: picked.filePaths[0], preferences: next };
+  });
+  ipcMain.handle('pi:floating-workspace-reset-placement', (event) => {
+    assertSender(event, getWindow()?.webContents);
+    resetToolWindowPlacement();
+    return { ok: true };
   });
   ipcMain.handle('pi:quit-confirm-response', (event, payload = {}) => {
     assertSender(event, getWindow()?.webContents);

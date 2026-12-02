@@ -267,7 +267,16 @@ function proposeDagPlan({ roomId, botId = '', summary = '', nodes = [] }) {
   });
 }
 
-function approveDagPlan(messageId, { nodesOverride, autoDispatch = true } = {}, { dispatchTask } = {}) {
+function approveDagPlan(messageId, { nodesOverride, autoDispatch } = {}, { dispatchTask } = {}) {
+  let effectiveAutoDispatch = autoDispatch;
+  if (effectiveAutoDispatch === undefined) {
+    try {
+      const { getTeamSettings } = require('./team-store.cjs');
+      effectiveAutoDispatch = getTeamSettings().autoDispatchDag !== false;
+    } catch {
+      effectiveAutoDispatch = true;
+    }
+  }
   const studio = getStudioDatabase();
   const msg = getRoomMessage(messageId);
   if (!msg || msg.messageKind !== 'plan_approval') {
@@ -337,7 +346,7 @@ function approveDagPlan(messageId, { nodesOverride, autoDispatch = true } = {}, 
     resolved: true,
   });
 
-  if (autoDispatch && typeof dispatchTask === 'function') {
+  if (effectiveAutoDispatch && typeof dispatchTask === 'function') {
     for (const { task } of createdTasks) {
       const fresh = getTeamTask(task.id);
       if (fresh?.assigneeBotId) {
@@ -439,6 +448,9 @@ function updateRoomMessage(messageId, { content, payload, resolved } = {}) {
 
 function extractMentionedBots(content, roomBots) {
   const lower = String(content || '').toLowerCase();
+  if (/(?:^|\s)@(?:all|所有人)(?=\s|$|[，。！？,.!?:：])/.test(lower)) {
+    return [...roomBots];
+  }
   const ordered = [...roomBots].sort((a, b) => String(b.name || '').length - String(a.name || '').length);
   const mentioned = [];
   let remaining = lower;

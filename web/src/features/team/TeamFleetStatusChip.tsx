@@ -28,12 +28,8 @@ export function TeamFleetStatusChip({ onOpen }: TeamFleetStatusChipProps) {
     const unsubBadge = window.piApi?.onAttentionBadgeChanged?.((next) => {
       setCounts(next);
     });
-    const unsubTeam = window.piApi?.onTeamStateChanged?.(() => {
-      void refresh();
-    });
     return () => {
       unsubBadge?.();
-      unsubTeam?.();
     };
   }, [refresh]);
 

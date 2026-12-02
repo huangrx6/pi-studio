@@ -12,8 +12,8 @@
   display: flex;
   align-items: center;
   height: 30px;
-  gap: 5px;
-  padding: 0 8px;
+  gap: 6px;
+  padding: 0 10px;
   white-space: nowrap;
   background: transparent;
   color: var(--muted);
@@ -21,10 +21,14 @@
   border-radius: var(--radius-control);
   flex: none;
 }
+.session-content-tabs > button[role='tab'] {
+  min-width: 120px;
+  padding: 0 12px;
+}
 .session-content-tabs button span {
   overflow: hidden;
   text-overflow: ellipsis;
-  max-width: clamp(68px, 12vw, 180px);
+  max-width: clamp(88px, 14vw, 200px);
 }
 .session-content-tabs svg {
   width: var(--icon-sm);
@@ -45,11 +49,12 @@
 .document-tab {
   display: flex;
   flex: none;
+  min-width: 120px;
   max-width: 100%;
   align-items: center;
   border-radius: var(--radius-control);
 }
-.document-tab button[role='tab'] { flex: 0 1 auto; min-width: 0; }
+.document-tab button[role='tab'] { flex: 1 1 auto; min-width: 0; padding: 0 6px 0 10px; }
 .conversation-tab-running {
   width: 6px;
   height: 6px;
@@ -91,10 +96,12 @@
   height: var(--control-sm);
   color: var(--muted);
   font-size: var(--text-label);
+  font-weight: var(--weight-medium);
   border-radius: var(--radius-tag);
+  transition: background-color var(--transition-fast), color var(--transition-fast);
 }
 .workspace-side-modes button[aria-pressed]:hover { background: var(--surface-hover); color: var(--text); }
-.workspace-side-modes button[aria-pressed='true'] { color: var(--text); font-weight: var(--weight-semibold); }
+.workspace-side-modes button[aria-pressed='true'] { color: var(--text); }
 .workspace-side-modes button[aria-pressed='true']::after {
   content: '';
   position: absolute;

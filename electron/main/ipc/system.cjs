@@ -70,6 +70,16 @@ function registerSystemIpc(waitForStartup) {
     'pi:set-appearance',
     (_event, theme, palette, radiusStyle) => applyAppearance(theme, palette, radiusStyle),
   );
+  ipcMain.handle('pi:set-window-zoom', (event, factor) => {
+    const main = getWindow();
+    if (!main || main.isDestroyed() || event.sender !== main.webContents || event.senderFrame !== main.webContents.mainFrame) {
+      return { zoomFactor: 1 };
+    }
+    const numeric = Number(factor);
+    const clamped = Number.isFinite(numeric) ? Math.min(1.5, Math.max(0.75, Math.round(numeric * 100) / 100)) : 1;
+    main.webContents.setZoomFactor(clamped);
+    return { zoomFactor: clamped };
+  });
   ipcMain.handle('pi:window-state', () => windowState());
   ipcMain.handle('pi:background-media-choose', (_event, payload) => chooseBackgroundMedia(payload));
   ipcMain.handle('pi:background-media-remove', (_event, url) => removeBackgroundMedia(url));

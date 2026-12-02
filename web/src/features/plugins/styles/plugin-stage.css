@@ -208,6 +208,19 @@
   gap: var(--space-2);
 }
 
+.plg-workspace-actions > :is(.primary-button, .secondary-button, .settings-outline, .settings-add-button, .icon-button),
+.settings-content .plg-workspace-actions > :is(.primary-button, .secondary-button, .settings-outline, .settings-add-button, .icon-button) {
+  height: var(--control);
+  min-height: var(--control);
+  box-sizing: border-box;
+  border-radius: var(--radius-control);
+}
+
+.plg-workspace-actions > .icon-button,
+.settings-content .plg-workspace-actions > .icon-button {
+  width: var(--control);
+}
+
 /* Elevated frosted button treatment over the ambient sculpture */
 .plg-workspace-actions > .settings-outline,
 .plg-workspace-actions > .icon-button {

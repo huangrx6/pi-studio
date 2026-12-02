@@ -2,6 +2,9 @@
 
 const { spawn } = require('node:child_process');
 const { resolveEngineBinary } = require('../discovery.cjs');
+const { DETACHED_SPAWN, createTailBuffer, killProcessTree } = require('./process-utils.cjs');
+
+const MAX_PTY_OUTPUT_CHARS = 196_608;
 
 /**
  * Fallback / terminal-mode CLI execution adapter for interactive or PTY-first
@@ -58,10 +61,10 @@ async function executePtyAdapter({
   };
 
   const startedAt = Date.now();
-  const chunks = [];
+  const outputBuf = createTailBuffer(MAX_PTY_OUTPUT_CHARS, '');
 
   const buildTranscript = () => {
-    const output = stripAnsi(chunks.join('')).trim().slice(-16_000);
+    const output = stripAnsi(outputBuf.toString()).trim().slice(-16_000);
     return [
       { role: 'user', content: [{ type: 'text', text: String(prompt || '').slice(0, 8_000) }], timestamp: startedAt },
       ...(output ? [{ role: 'assistant', content: [{ type: 'text', text: output }], timestamp: Date.now() }] : []),
@@ -73,23 +76,26 @@ async function executePtyAdapter({
       cwd: worktreeInfo.cwd,
       env: childEnv,
       stdio: ['ignore', 'pipe', 'pipe'],
+      detached: DETACHED_SPAWN,
       windowsHide: true,
     });
 
     let settled = false;
+    let killTimer = null;
     const finish = (fn, value) => {
       if (settled) return;
       settled = true;
+      if (killTimer) clearTimeout(killTimer);
       if (signal) signal.removeEventListener('abort', onAbort);
       fn(value);
     };
 
     const onAbort = () => {
-      try {
-        child.kill('SIGTERM');
-      } catch {
-        // ignore
-      }
+      killProcessTree(child, 'SIGTERM');
+      killTimer = setTimeout(() => {
+        killProcessTree(child, 'SIGKILL');
+      }, 3_000);
+      killTimer.unref?.();
     };
     if (signal) {
       if (signal.aborted) onAbort();
@@ -98,7 +104,7 @@ async function executePtyAdapter({
 
     let lastEmit = 0;
     const push = (buf) => {
-      if (chunks.length < 200) chunks.push(buf.toString('utf8'));
+      outputBuf.push(buf.toString('utf8'));
       const now = Date.now();
       if (typeof onTranscriptUpdate === 'function' && now - lastEmit >= 500) {
         lastEmit = now;
@@ -118,7 +124,7 @@ async function executePtyAdapter({
 
     child.on('close', (code) => {
       const transcript = buildTranscript();
-      const cleanOutput = stripAnsi(chunks.join('')).trim();
+      const cleanOutput = stripAnsi(outputBuf.toString()).trim();
       if (signal?.aborted) {
         finish(resolve, {
           conversationId: '',

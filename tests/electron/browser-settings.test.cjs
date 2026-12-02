@@ -14,11 +14,14 @@ const {
   assertBrowserEvaluateAllowed,
   assertBrowserExternalChromeAllowed,
   assertBrowserHistoryAccess,
+  createBrowserProfile,
   getBrowserPreferences,
   isBrowserCdpEnabled,
   isBrowserEvaluateEnabled,
   isBrowserExternalChromeEnabled,
+  removeBrowserProfile,
   resolveLinkOpenTarget,
+  resolveProfilePartition,
   setBrowserEvaluateEnabled,
   setBrowserPreferences,
   subscribeBrowserPreferences,
@@ -26,13 +29,18 @@ const {
 const {
   listBrowserContacts,
   listBrowserPasswords,
+  parsePasswordsCsv,
   removeBrowserContact,
   removeBrowserPassword,
   revealBrowserPassword,
   upsertBrowserContact,
   upsertBrowserPassword,
 } = require('../../electron/main/domains/browser/service/vault.cjs');
-const { listBrowserExtensions } = require('../../electron/main/domains/browser/service/extensions.cjs');
+const {
+  listBrowserExtensions,
+  parseChromeExtensionId,
+} = require('../../electron/main/domains/browser/service/extensions.cjs');
+const { parseImportedCookies } = require('../../electron/main/domains/browser/service/session.cjs');
 const { upsertSitePolicy, removeSitePolicy } = require('../../electron/main/domains/browser/service/site-policy.cjs');
 
 test.after(() => {
@@ -207,4 +215,129 @@ test('extensions list reports support flag without throwing', () => {
   assert.equal(listed.ok, true);
   assert.ok(Array.isArray(listed.extensions));
   assert.equal(typeof listed.supported, 'boolean');
+});
+
+test('new browsing preferences normalize homepage, search, zoom, memory saver, appearance, and media permissions', () => {
+  const next = setBrowserPreferences({
+    defaultHomepage: 'google.com',
+    defaultSearchEngine: 'baidu',
+    defaultZoom: 112,
+    memorySaverEnabled: true,
+    memorySaverIdleHours: 2.5,
+    browserAppearance: 'dark',
+    openLinksInBackground: true,
+    mediaPermissions: { camera: true, microphone: false, notifications: true, clipboard: true, geolocation: false, fullscreen: true },
+  });
+  assert.equal(next.defaultHomepage, 'https://google.com/');
+  assert.equal(next.defaultSearchEngine, 'baidu');
+  assert.equal(next.defaultZoom, 110);
+  assert.equal(next.memorySaverEnabled, true);
+  assert.equal(next.memorySaverIdleHours, 2.5);
+  assert.equal(next.browserAppearance, 'dark');
+  assert.equal(next.openLinksInBackground, true);
+  assert.equal(next.mediaPermissions.camera, true);
+  assert.equal(next.mediaPermissions.notifications, true);
+  assert.equal(next.mediaPermissions.clipboard, true);
+  assert.equal(next.mediaPermissions.microphone, false);
+  // Restore defaults for cleanliness
+  setBrowserPreferences({ defaultHomepage: '', defaultSearchEngine: 'google', defaultZoom: 100, memorySaverEnabled: false });
+});
+
+test('browser profiles create, resolve isolated partition, and remove safely', () => {
+  const created = createBrowserProfile('工作账号');
+  assert.ok(created.profile.id);
+  assert.equal(created.profile.name, '工作账号');
+  assert.match(created.profile.partition, /^persist:pi-browser-/);
+  assert.equal(resolveProfilePartition(created.profile.id), created.profile.partition);
+  const removed = removeBrowserProfile(created.profile.id);
+  assert.equal(removed.removed.id, created.profile.id);
+  assert.equal(resolveProfilePartition(created.profile.id), 'persist:pi-browser');
+});
+
+test('CSV password parser supports Chrome/1Password quoted exports', () => {
+  const csv = [
+    'name,url,username,password,note',
+    'GitHub,https://github.com/login,octocat,"p@ss,word""1",work account',
+    'Local,example.org,alice,secret123,',
+  ].join('\n');
+  const rows = parsePasswordsCsv(csv);
+  assert.equal(rows.length, 2);
+  assert.equal(rows[0].origin, 'https://github.com');
+  assert.equal(rows[0].username, 'octocat');
+  assert.equal(rows[0].password, 'p@ss,word"1');
+  assert.equal(rows[0].note, 'work account');
+  assert.equal(rows[1].origin, 'https://example.org');
+  assert.equal(rows[1].note, 'Local');
+});
+
+test('cookie importer parses JSON arrays and Netscape cookies.txt', () => {
+  const jsonCookies = parseImportedCookies(JSON.stringify([
+    { name: 'sid', value: 'abc', domain: '.example.com', path: '/', secure: true, httpOnly: true },
+  ]));
+  assert.equal(jsonCookies.length, 1);
+  assert.equal(jsonCookies[0].url, 'https://example.com/');
+  assert.equal(jsonCookies[0].name, 'sid');
+
+  const netscape = '# Netscape HTTP Cookie File\n.github.com\tTRUE\t/\tTRUE\t1893456000\tlogged_in\tyes\n';
+  const txtCookies = parseImportedCookies(netscape);
+  assert.equal(txtCookies.length, 1);
+  assert.equal(txtCookies[0].url, 'https://github.com/');
+  assert.equal(txtCookies[0].value, 'yes');
+});
+
+test('Chrome Web Store extension id parser accepts store URLs and raw IDs', () => {
+  const id = 'cjpalhdlnbpafiamejdnhcphjbkeiagm';
+  assert.equal(parseChromeExtensionId(id), id);
+  assert.equal(parseChromeExtensionId(`https://chromewebstore.google.com/detail/ublock-origin/${id}`), id);
+  assert.equal(parseChromeExtensionId(`https://chrome.google.com/webstore/detail/foo/${id}?hl=zh-CN`), id);
+  assert.equal(parseChromeExtensionId('not-an-id'), '');
+});
+
+test('scanLocalChromeExtensions scans Default and Profile N with numeric version sort and case-insensitive locales', () => {
+  const { compareExtensionVersions, scanLocalChromeExtensions } = require('../../electron/main/domains/browser/service/extensions.cjs');
+  assert.ok(compareExtensionVersions('10.0.1', '2.9.9') > 0);
+
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'pi-chrome-scan-'));
+  try {
+    const extAId = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+    const extBId = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
+
+    // Default profile with two versions (2.9.0 and 10.1.0)
+    const extAOld = path.join(root, 'Default', 'Extensions', extAId, '2.9.0_0');
+    const extANew = path.join(root, 'Default', 'Extensions', extAId, '10.1.0_0');
+    fs.mkdirSync(extAOld, { recursive: true });
+    fs.mkdirSync(extANew, { recursive: true });
+    fs.writeFileSync(path.join(extAOld, 'manifest.json'), JSON.stringify({ name: 'Alpha Old', version: '2.9.0' }));
+    fs.writeFileSync(path.join(extANew, 'manifest.json'), JSON.stringify({ name: 'Alpha New', version: '10.1.0' }));
+
+    // Profile 2 with localized __MSG_AppName__ using lowercase key in messages.json
+    const extBDir = path.join(root, 'Profile 2', 'Extensions', extBId, '1.4.2_0');
+    fs.mkdirSync(path.join(extBDir, '_locales', 'zh_CN'), { recursive: true });
+    fs.writeFileSync(path.join(extBDir, 'manifest.json'), JSON.stringify({
+      name: '__MSG_AppName__',
+      default_locale: 'zh_CN',
+      version: '1.4.2',
+    }));
+    fs.writeFileSync(path.join(extBDir, '_locales', 'zh_CN', 'messages.json'), JSON.stringify({
+      appname: { message: '沉浸式翻译' },
+    }));
+
+    // Scan browser User Data root
+    const res = scanLocalChromeExtensions({ customDir: root });
+    assert.equal(res.extensions.length, 2);
+    const alpha = res.extensions.find((item) => item.id === extAId);
+    const beta = res.extensions.find((item) => item.id === extBId);
+    assert.equal(alpha.name, 'Alpha New');
+    assert.equal(alpha.version, '10.1.0');
+    assert.equal(alpha.profile, 'Default');
+    assert.equal(beta.name, '沉浸式翻译');
+    assert.equal(beta.profile, 'Profile 2');
+
+    // Scan directly from Extensions/ folder
+    const extOnly = scanLocalChromeExtensions({ customDir: path.join(root, 'Profile 2', 'Extensions') });
+    assert.equal(extOnly.extensions.length, 1);
+    assert.equal(extOnly.extensions[0].name, '沉浸式翻译');
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
 });

@@ -5,6 +5,8 @@ import appearanceLight from './assets/icons/appearance-light.jpg';
 import appearanceDark from './assets/icons/appearance-dark.jpg';
 import shortcutsLight from './assets/icons/shortcuts-light.jpg';
 import shortcutsDark from './assets/icons/shortcuts-dark.jpg';
+import speechLight from './assets/icons/speech-light.jpg';
+import speechDark from './assets/icons/speech-dark.jpg';
 import modelsLight from './assets/icons/models-light.jpg';
 import modelsDark from './assets/icons/models-dark.jpg';
 import usageLight from './assets/icons/usage-light.jpg';
@@ -37,12 +39,15 @@ import archivesLight from './assets/icons/archives-light.jpg';
 import archivesDark from './assets/icons/archives-dark.jpg';
 import storageLight from './assets/icons/storage-light.jpg';
 import storageDark from './assets/icons/storage-dark.jpg';
+import mobileLight from './assets/icons/mobile-light.jpg';
+import mobileDark from './assets/icons/mobile-dark.jpg';
 import '../styles/settings-page-header.css';
 
 export type Settings3DIconName =
   | 'general'
   | 'appearance'
   | 'shortcuts'
+  | 'speech'
   | 'models'
   | 'usage'
   | 'request-events'
@@ -58,12 +63,14 @@ export type Settings3DIconName =
   | 'git'
   | 'network'
   | 'archives'
-  | 'storage';
+  | 'storage'
+  | 'mobile';
 
 const SETTINGS_3D_ICONS: Record<Settings3DIconName, { light: string; dark: string }> = {
   general: { light: generalLight, dark: generalDark },
   appearance: { light: appearanceLight, dark: appearanceDark },
   shortcuts: { light: shortcutsLight, dark: shortcutsDark },
+  speech: { light: speechLight, dark: speechDark },
   models: { light: modelsLight, dark: modelsDark },
   usage: { light: usageLight, dark: usageDark },
   'request-events': { light: requestEventsLight, dark: requestEventsDark },
@@ -80,6 +87,7 @@ const SETTINGS_3D_ICONS: Record<Settings3DIconName, { light: string; dark: strin
   network: { light: networkLight, dark: networkDark },
   archives: { light: archivesLight, dark: archivesDark },
   storage: { light: storageLight, dark: storageDark },
+  mobile: { light: mobileLight, dark: mobileDark },
 };
 
 export function SettingsIcon3D({ name }: { name: Settings3DIconName }) {

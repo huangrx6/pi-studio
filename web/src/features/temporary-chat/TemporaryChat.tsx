@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { ArrowUp, ImagePlus, Square } from 'lucide-react';
+import { ArrowUp, ImagePlus, Mic, Square } from 'lucide-react';
+import { useDictation } from '../speech/DictationProvider';
 import { JumpToLatestButton } from '../../shared/ui/JumpToLatestButton';
 import { LoadingIndicator, LoadingState } from '../../shared/ui/LoadingState';
 import { ChatMessageView } from '../conversation/transcript/ChatMessage';
@@ -36,6 +37,8 @@ export function TemporaryChat({ id, onManage, savedScroll, layoutReady, onScroll
 }) {
   const state = useSyncExternalStore(listener => subscribeTemporary(id, listener), () => temporaryState(id, initialSelection));
   const upload = useRef<HTMLInputElement>(null), scroll = useRef<HTMLDivElement>(null);
+  const dictation = useDictation();
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
   const following = useRef(true), picking = useRef(false);
   const autoScrollFrame = useRef<number | null>(null);
   const programmedScrollTop = useRef<number | null>(null);
@@ -344,7 +347,7 @@ export function TemporaryChat({ id, onManage, savedScroll, layoutReady, onScroll
           index={index}
           onRemove={() => updateTemporary(id, { images: state.images.filter(item => item.id !== image.id) })}
         />)}</AttachmentStrip>}
-        <textarea rows={1} className="temporary-textarea" aria-label="临时聊天消息" placeholder="输入消息…" value={state.draft} onChange={event => updateTemporary(id, { draft: event.target.value })} onKeyDown={event => {
+        <textarea ref={textareaRef} rows={1} className="temporary-textarea" aria-label="临时聊天消息" placeholder="输入消息…" value={state.draft} onChange={event => updateTemporary(id, { draft: event.target.value })} onKeyDown={event => {
           const action = temporaryChatEnterAction({
             ...submissionState,
             draft: event.currentTarget.value,
@@ -367,6 +370,22 @@ export function TemporaryChat({ id, onManage, savedScroll, layoutReady, onScroll
           </div>
           <div className="composer-right">
             <ModelPicker selection={state.selection} scope="session" contextKey={`temporary:${id}`} disabled={state.busy} hidden={false} loadCatalog={() => window.piApi.models()} onSelectModel={modelRef => chooseModel(modelRef)} onSelectThinking={level => chooseModel(state.selection.modelRef, level)} onManage={onManage} />
+            {dictation && (
+              <button
+                type="button"
+                className={`composer-mic-button ${dictation.isActive ? 'is-active' : ''}`}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => dictation.toggleFromButton({ preferElement: textareaRef.current })}
+                aria-label={dictation.isActive ? '结束语音听写' : '语音听写'}
+                title={dictation.isActive
+                  ? `点击结束听写 · ${dictation.shortcutLabel}`
+                  : dictation.enabled && dictation.ready
+                    ? `语音听写 · ${dictation.shortcutLabel}`
+                    : '配置语音听写'}
+              >
+                <Mic size={16} aria-hidden="true" />
+              </button>
+            )}
             {state.busy
               ? <button type="button" className="send-button is-stop" disabled={stopping} aria-label={stopping ? '正在停止临时回复' : '停止临时回复'} title={stopping ? '正在停止临时回复' : '停止临时回复'} onClick={() => void stop()}>{stopping ? <LoadingIndicator /> : <Square fill="currentColor" aria-hidden="true" />}</button>
               : <button type="button" className="send-button" aria-label="发送临时消息" title={!hasUsableModel ? '选择可用模型后才能发送' : undefined} disabled={!canSubmit} onClick={() => { resumeFollow(); void sendTemporary(id); }}><ArrowUp /></button>}

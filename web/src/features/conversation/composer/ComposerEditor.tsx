@@ -1,9 +1,10 @@
-import { forwardRef, useImperativeHandle, useLayoutEffect, useMemo, useRef } from 'react';
+import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef } from 'react';
 import type { ClipboardEventHandler, HTMLAttributes, KeyboardEvent } from 'react';
 import { ReferenceChip } from './ReferenceChip';
 import { useSubagentProfiles } from '../../subagents/useSubagentProfiles';
 import { splitComposerText } from './references';
 import { editorSelection, readEditorText, setEditorSelection } from './composer-editor-dom';
+import { registerDictationTarget, smartJoinInsertion } from '../../speech/target-router';
 
 export type ComposerEditorHandle = {
   focus: (options?: FocusOptions) => void;
@@ -175,6 +176,41 @@ export const ComposerEditor = forwardRef<ComposerEditorHandle, Props>(function C
     get selectionStart() { return root.current ? editorSelection(root.current)[0] : 0; },
     get selectionEnd() { return root.current ? editorSelection(root.current)[1] : 0; },
   }));
+
+  useEffect(() => {
+    const node = root.current;
+    if (!node || readOnly) return undefined;
+    return registerDictationTarget(node, {
+      kind: 'composer',
+      insert(text) {
+        if (!root.current || readOnly) return { inserted: false };
+        const [start, end] = editorSelection(root.current);
+        const before = current.current.slice(0, start);
+        const after = current.current.slice(end);
+        const joined = smartJoinInsertion(before.slice(-1), text, after.slice(0, 1));
+        const previousValue = current.current;
+        const caret = start + joined.length;
+        commit(`${before}${joined}${after}`, [caret, caret], { value: previousValue, selection: [start, end] });
+        root.current.focus();
+        return {
+          inserted: true,
+          replaceLast(rawText) {
+            if (!root.current || readOnly) return false;
+            const rawJoined = smartJoinInsertion(before.slice(-1), rawText, after.slice(0, 1));
+            commit(`${before}${rawJoined}${after}`, [start + rawJoined.length, start + rawJoined.length]);
+            root.current.focus();
+            return true;
+          },
+          undo() {
+            if (!root.current || readOnly) return false;
+            commit(previousValue, [end, end]);
+            root.current.focus();
+            return true;
+          },
+        };
+      },
+    });
+  }, [readOnly]);
 
   function handleKey(event: KeyboardEvent<HTMLDivElement>) {
     if (readOnly) return;

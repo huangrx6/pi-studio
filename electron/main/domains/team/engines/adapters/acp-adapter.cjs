@@ -3,6 +3,19 @@
 const { spawn } = require('node:child_process');
 const readline = require('node:readline');
 const { resolveEngineBinary } = require('../discovery.cjs');
+const {
+  DETACHED_SPAWN,
+  createTailBuffer,
+  killProcessTree,
+  truncateToolArguments,
+} = require('./process-utils.cjs');
+
+const ACP_HANDSHAKE_TIMEOUT_MS = 30_000;
+const ACP_EMIT_INTERVAL_MS = 250;
+const MAX_ACP_TEXT_CHARS = 196_608;
+const MAX_ACP_THINKING_CHARS = 65_536;
+const MAX_ACP_STDERR_CHARS = 32_768;
+const MAX_ACP_TOOL_CALLS = 64;
 
 /**
  * Standard Agent Client Protocol (ACP) JSON-RPC 2.0 over stdio adapter.
@@ -35,21 +48,21 @@ async function executeAcpAdapter({
   };
 
   const startedAt = Date.now();
-  const textChunks = [];
-  const thinkingChunks = [];
+  const textBuf = createTailBuffer(MAX_ACP_TEXT_CHARS, '');
+  const thinkingBuf = createTailBuffer(MAX_ACP_THINKING_CHARS, '');
+  const stderrBuf = createTailBuffer(MAX_ACP_STDERR_CHARS, '');
   const toolCalls = [];
-  const stderrChunks = [];
   let sessionId = task.engineSessionId || '';
 
   const buildTranscript = () => {
     const blocks = [];
-    const thinking = thinkingChunks.join('').trim();
-    if (thinking) blocks.push({ type: 'thinking', thinking: thinking.slice(0, 8_000) });
-    for (const tc of toolCalls.slice(0, 40)) {
+    const thinking = thinkingBuf.toString().trim();
+    if (thinking) blocks.push({ type: 'thinking', thinking: thinking.slice(-8_000) });
+    for (const tc of toolCalls.slice(-40)) {
       blocks.push({ type: 'toolCall', id: tc.id, name: tc.name, arguments: tc.arguments });
     }
-    const text = textChunks.join('').trim();
-    if (text) blocks.push({ type: 'text', text: text.slice(0, 16_000) });
+    const text = textBuf.toString().trim();
+    if (text) blocks.push({ type: 'text', text: text.slice(-16_000) });
     return [
       { role: 'user', content: [{ type: 'text', text: String(prompt || '').slice(0, 8_000) }], timestamp: startedAt },
       ...(blocks.length ? [{ role: 'assistant', content: blocks, timestamp: Date.now() }] : []),
@@ -60,22 +73,48 @@ async function executeAcpAdapter({
     cwd: worktreeInfo.cwd,
     env: childEnv,
     stdio: ['pipe', 'pipe', 'pipe'],
+    detached: DETACHED_SPAWN,
     windowsHide: true,
   });
 
   let nextId = 1;
+  let lastEmit = 0;
+  let killTimer = null;
+  let spawnError = null;
   const pending = new Map();
 
-  function sendRpc(payload) {
-    if (!child.stdin.writable) return;
-    child.stdin.write(`${JSON.stringify(payload)}\n`);
+  function rejectAllPending(err) {
+    for (const entry of pending.values()) {
+      if (entry.timer) clearTimeout(entry.timer);
+      entry.reject(err);
+    }
+    pending.clear();
   }
 
-  function callRpc(method, params = {}) {
+  function sendRpc(payload) {
+    if (!child.stdin || !child.stdin.writable) return;
+    try {
+      child.stdin.write(`${JSON.stringify(payload)}\n`);
+    } catch {
+      // ignore broken pipe
+    }
+  }
+
+  function callRpc(method, params = {}, timeoutMs = 0) {
+    if (spawnError) return Promise.reject(spawnError);
     const id = nextId;
     nextId += 1;
     return new Promise((resolve, reject) => {
-      pending.set(id, { resolve, reject });
+      let timer = null;
+      if (timeoutMs > 0) {
+        timer = setTimeout(() => {
+          if (!pending.has(id)) return;
+          pending.delete(id);
+          reject(new Error(`${spec.name} ACP 请求 ${method} 超时（${Math.round(timeoutMs / 1000)}s）`));
+        }, timeoutMs);
+        timer.unref?.();
+      }
+      pending.set(id, { resolve, reject, timer });
       sendRpc({ jsonrpc: '2.0', id, method, params });
     });
   }
@@ -87,20 +126,25 @@ async function executeAcpAdapter({
       const update = params.update || params;
       const kind = update.sessionUpdate || update.type || '';
       if (kind === 'agent_message_chunk' && typeof update.content?.text === 'string') {
-        textChunks.push(update.content.text);
+        textBuf.push(update.content.text);
       } else if (kind === 'agent_thought_chunk' && typeof update.content?.text === 'string') {
-        thinkingChunks.push(update.content.text);
+        thinkingBuf.push(update.content.text);
       } else if (kind === 'tool_call') {
+        if (toolCalls.length >= MAX_ACP_TOOL_CALLS) toolCalls.shift();
         toolCalls.push({
           id: update.toolCallId || `acp-tool-${toolCalls.length + 1}`,
-          name: update.title || update.name || 'tool',
-          arguments: update.rawInput || {},
+          name: String(update.title || update.name || 'tool').slice(0, 120),
+          arguments: truncateToolArguments(update.rawInput),
         });
       }
-      try {
-        onTranscriptUpdate?.(buildTranscript());
-      } catch {
-        // ignore
+      const now = Date.now();
+      if (typeof onTranscriptUpdate === 'function' && (lastEmit === 0 || now - lastEmit >= ACP_EMIT_INTERVAL_MS)) {
+        lastEmit = now;
+        try {
+          onTranscriptUpdate(buildTranscript());
+        } catch {
+          // ignore
+        }
       }
     }
   }
@@ -141,24 +185,28 @@ async function executeAcpAdapter({
     if (msg.id !== undefined && msg.method) {
       handleAgentRequest(msg);
     } else if (msg.id !== undefined && pending.has(msg.id)) {
-      const { resolve, reject } = pending.get(msg.id);
+      const entry = pending.get(msg.id);
       pending.delete(msg.id);
-      if (msg.error) reject(new Error(msg.error.message || 'ACP 请求失败'));
-      else resolve(msg.result);
+      if (entry.timer) clearTimeout(entry.timer);
+      if (msg.error) entry.reject(new Error(msg.error.message || 'ACP 请求失败'));
+      else entry.resolve(msg.result);
     } else if (msg.method) {
       handleAgentNotification(msg);
     }
   });
 
   child.stderr.on('data', (chunk) => {
-    if (stderrChunks.length < 30) stderrChunks.push(chunk.toString('utf8').slice(0, 1_000));
+    stderrBuf.push(chunk.toString('utf8'));
   });
 
+  const onError = (err) => {
+    spawnError = new Error(`启动 ${spec.name} ACP 失败：${err.message}`);
+    rejectAllPending(spawnError);
+  };
+  child.on('error', onError);
+
   const onExit = (code) => {
-    for (const { reject } of pending.values()) {
-      reject(new Error(`${spec.name} ACP 进程提前退出（退出码 ${code}）：${stderrChunks.join('').trim().slice(0, 400)}`));
-    }
-    pending.clear();
+    rejectAllPending(new Error(`${spec.name} ACP 进程提前退出（退出码 ${code}）：${stderrBuf.toString().trim().slice(-400)}`));
   };
   child.on('exit', onExit);
 
@@ -166,11 +214,11 @@ async function executeAcpAdapter({
     if (sessionId) {
       sendRpc({ jsonrpc: '2.0', method: 'session/cancel', params: { sessionId } });
     }
-    try {
-      child.kill('SIGTERM');
-    } catch {
-      // ignore
-    }
+    killProcessTree(child, 'SIGTERM');
+    killTimer = setTimeout(() => {
+      killProcessTree(child, 'SIGKILL');
+    }, 3_000);
+    killTimer.unref?.();
   };
   if (signal) {
     if (signal.aborted) onAbort();
@@ -182,12 +230,12 @@ async function executeAcpAdapter({
       protocolVersion: 1,
       clientCapabilities: { fs: { readTextFile: false, writeTextFile: false } },
       clientInfo: { name: 'pi-studio', version: '1.0.0' },
-    });
+    }, ACP_HANDSHAKE_TIMEOUT_MS);
 
     const created = await callRpc('session/new', {
       cwd: worktreeInfo.cwd,
       mcpServers: overlay?.acpMcpServers || [],
-    });
+    }, ACP_HANDSHAKE_TIMEOUT_MS);
     sessionId = created?.sessionId || sessionId || '';
 
     const promptRes = await callRpc('session/prompt', {
@@ -196,7 +244,7 @@ async function executeAcpAdapter({
     });
 
     if (typeof promptRes?.text === 'string' && promptRes.text.trim()) {
-      textChunks.push(promptRes.text);
+      textBuf.push(promptRes.text);
     }
 
     const transcript = buildTranscript();
@@ -204,17 +252,21 @@ async function executeAcpAdapter({
       conversationId: '',
       engineSessionId: sessionId,
       status: signal?.aborted ? 'stopped' : 'completed',
-      summary: (textChunks.join('').trim() || '已完成 ACP 执行').slice(0, 600),
+      summary: (textBuf.toString().trim() || '已完成 ACP 执行').slice(0, 600),
       tokens: 0,
       costUsd: 0,
       transcript,
     };
   } finally {
+    if (killTimer) clearTimeout(killTimer);
     if (signal) signal.removeEventListener('abort', onAbort);
     child.removeListener('exit', onExit);
+    child.removeListener('error', onError);
+    rejectAllPending(new Error('ACP 会话已结束'));
     try {
-      child.stdin.end();
-      child.kill('SIGTERM');
+      rl.close();
+      child.stdin?.end();
+      killProcessTree(child, 'SIGTERM');
     } catch {
       // ignore
     }

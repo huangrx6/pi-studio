@@ -3,6 +3,27 @@ import type { TeamBotRoleKind } from '../../types/team';
 export type TeamCardTone = 'ocean' | 'teal' | 'emerald' | 'amber' | 'rose' | 'violet' | 'slate';
 
 const AVATAR_TONE_MAP: Record<string, TeamCardTone> = {
+  // Japanese 3D Anime character pack
+  'anime-lead-mina': 'ocean',
+  'anime-reviewer-sora': 'violet',
+  'anime-dev-hana': 'rose',
+  'anime-backend-ren': 'emerald',
+  'anime-design-momo': 'rose',
+  'anime-sec-kai': 'slate',
+  'anime-qa-yuzu': 'amber',
+  'anime-ai-rei': 'violet',
+  'anime-ops-haru': 'ocean',
+  'anime-neko-rin': 'teal',
+  'anime-fox-leo': 'amber',
+  'anime-cyber-nova': 'teal',
+  'anime-samurai-jin': 'ocean',
+  'anime-writer-saki': 'amber',
+  'anime-bunny-mei': 'rose',
+  'anime-pet-shiba': 'amber',
+  'anime-pet-kuro': 'teal',
+  'anime-pet-panda': 'emerald',
+
+  // Classic 3D Mecha & Companions pack
   'bot-cobalt-visor': 'ocean',
   'bot-whale-architect': 'ocean',
   'bot-astro-helm': 'ocean',

@@ -255,11 +255,21 @@ export function TeamFanoutCompare({
   }, [selectedGroupId, loadComparison]);
 
   useEffect(() => {
-    const unsub = window.piApi?.onTeamStateChanged?.(() => {
-      void loadGroups(true);
-      if (selectedGroupId) void loadComparison(selectedGroupId);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const unsub = window.piApi?.onTeamStateChanged?.((event) => {
+      // Avoid running git diff across all N worktrees on every mid-token streaming tick.
+      if (event?.streaming) return;
+      if (event?.kind === 'room' || event?.kind === 'settings' || event?.kind === 'template') return;
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => {
+        void loadGroups(true);
+        if (selectedGroupId) void loadComparison(selectedGroupId);
+      }, 250);
     });
-    return () => unsub?.();
+    return () => {
+      if (timer) clearTimeout(timer);
+      unsub?.();
+    };
   }, [loadGroups, loadComparison, selectedGroupId]);
 
   const groupOptions = useMemo(

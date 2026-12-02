@@ -3,6 +3,7 @@ import {
   File,
   GitCompare,
   MessageCircle,
+  UsersRound,
   X,
 } from 'lucide-react';
 import { DeferredFilePreview } from '../../shared/files/DeferredFilePreview';
@@ -112,7 +113,7 @@ export function SessionContentTabs({ controller, chatTabTitle, sessions = [], on
         title={chatTabTitle}
         onClick={() => activate('chat')}
       >
-        <MessageCircle />
+        {controller.layoutOwner.startsWith('room:') ? <UsersRound /> : <MessageCircle />}
         <span>{chatTabTitle}</span>
       </button>}
       {tabs.map((tab) => {

@@ -1,16 +1,26 @@
 /**
  * IPC surface for the in-app browser shell.
  */
+const fs = require('node:fs');
 const { assertToolTab, toolContents } = require('../../services/tool-window/index.cjs');
 const { getWindow } = require('../../core/state.cjs');
-const { dialog, ipcMain, webContents } = require('electron');
+const { dialog, ipcMain, shell, webContents } = require('electron');
 const {
   cancelBrowserDownload,
+  clearAllBrowserPasswords,
+  clearBrowserCookies,
   clearBrowserData,
   clearBrowserDownload,
   clearBrowserDownloads,
+  createBrowserProfile,
+  defaultChromePickerDirectory,
   downloadsDirectory,
+  ensureBrowserPartitionReady,
   getBrowserControlState,
+  getBrowserCookieStats,
+  importBrowserCookies,
+  importBrowserPasswordsCsv,
+  installChromeWebStoreExtension,
   listBrowserContacts,
   listBrowserDownloads,
   listBrowserExtensions,
@@ -29,18 +39,23 @@ const {
   removeBrowserContact,
   removeBrowserExtension,
   removeBrowserPassword,
+  removeBrowserProfile,
   removeSitePolicy,
+  resolveProfilePartition,
   resolveSiteAction,
   revealBrowserDownload,
   revealBrowserPassword,
+  scanLocalChromeExtensions,
   setBrowserControlPaused,
   setBrowserEvaluateEnabled,
+  setBrowserExtensionsEnabled,
   setBrowserPreferences,
   subscribeBrowserControl,
   subscribeBrowserDownloads,
   subscribeBrowserPreferences,
   subscribeBrowserTabs,
   subscribeExternalChromeSessions,
+  toggleBrowserExtension,
   unregisterBrowserTab,
   updateBrowserTab,
   upsertBrowserContact,
@@ -101,9 +116,67 @@ function registerBrowserIpc() {
     return { ok: true, path: preferences.downloadDirectory, preferences: getBrowserAdvancedSettings() };
   });
 
-  ipcMain.handle('pi:browser-clear-data', async (event) => {
+  ipcMain.handle('pi:browser-clear-data', async (event, payload) => {
     assertBrowserHost(event);
-    return clearBrowserData();
+    const partition = payload?.partition || (payload?.profileId ? resolveProfilePartition(payload.profileId) : undefined);
+    return clearBrowserData(partition);
+  });
+
+  ipcMain.handle('pi:browser-partition-prepare', (event, payload = {}) => {
+    assertBrowserHost(event);
+    const partition = payload?.partition || resolveProfilePartition(payload?.profileId);
+    ensureBrowserPartitionReady(partition);
+    return { ok: true, partition };
+  });
+
+  ipcMain.handle('pi:browser-profile-create', (event, payload = {}) => {
+    assertBrowserHost(event);
+    const result = createBrowserProfile(payload?.name);
+    ensureBrowserPartitionReady(result.profile.partition);
+    return { ok: true, profile: result.profile, preferences: getBrowserAdvancedSettings() };
+  });
+
+  ipcMain.handle('pi:browser-profile-remove', async (event, payload = {}) => {
+    assertBrowserHost(event);
+    const result = removeBrowserProfile(payload?.id);
+    if (result.removed?.partition) {
+      await clearBrowserData(result.removed.partition).catch(() => {});
+    }
+    return { ok: true, preferences: getBrowserAdvancedSettings() };
+  });
+
+  ipcMain.handle('pi:browser-cookies-stats', async (event, payload = {}) => {
+    assertBrowserHost(event);
+    const partition = payload?.partition || resolveProfilePartition(payload?.profileId);
+    const stats = await getBrowserCookieStats(partition);
+    return { ok: true, partition, ...stats };
+  });
+
+  ipcMain.handle('pi:browser-cookies-clear', async (event, payload = {}) => {
+    assertBrowserHost(event);
+    const partition = payload?.partition || resolveProfilePartition(payload?.profileId);
+    const result = await clearBrowserCookies(partition);
+    return { ...result, partition };
+  });
+
+  ipcMain.handle('pi:browser-cookies-import', async (event, payload = {}) => {
+    const win = assertBrowserHost(event);
+    const partition = payload?.partition || resolveProfilePartition(payload?.profileId);
+    let rawText = typeof payload?.text === 'string' ? payload.text : '';
+    if (!rawText) {
+      const picked = await dialog.showOpenDialog(win, {
+        title: '选择要导入的 Cookie 文件（JSON 或 cookies.txt）',
+        properties: ['openFile'],
+        filters: [
+          { name: 'Cookie 文件', extensions: ['json', 'txt'] },
+          { name: '所有文件', extensions: ['*'] },
+        ],
+      });
+      if (picked.canceled || !picked.filePaths?.[0]) return { ok: false, cancelled: true };
+      rawText = fs.readFileSync(picked.filePaths[0], 'utf8');
+    }
+    ensureBrowserPartitionReady(partition);
+    return importBrowserCookies(rawText, partition);
   });
 
   ipcMain.handle('pi:browser-tabs', (event) => {
@@ -180,10 +253,14 @@ function registerBrowserIpc() {
     return { evaluateEnabled: enabled, ...getBrowserAdvancedSettings() };
   });
 
-  ipcMain.handle('pi:browser-set-preferences', (event, payload = {}) => {
+  ipcMain.handle('pi:browser-set-preferences', async (event, payload = {}) => {
     assertBrowserHost(event);
-    const preferences = setBrowserPreferences(payload && typeof payload === 'object' ? payload : {});
-    return { ok: true, preferences, ...getBrowserAdvancedSettings() };
+    const input = payload && typeof payload === 'object' ? payload : {};
+    const preferences = setBrowserPreferences(input);
+    if (typeof input.extensionsEnabled === 'boolean') {
+      await setBrowserExtensionsEnabled(preferences.extensionsEnabled).catch(() => {});
+    }
+    return { ok: true, preferences: getBrowserAdvancedSettings(), ...getBrowserAdvancedSettings() };
   });
 
   ipcMain.handle('pi:browser-passwords', async (event) => {
@@ -197,6 +274,27 @@ function registerBrowserIpc() {
   ipcMain.handle('pi:browser-password-remove', async (event, payload = {}) => {
     assertBrowserHost(event);
     return removeBrowserPassword(payload.id);
+  });
+  ipcMain.handle('pi:browser-passwords-clear-all', async (event) => {
+    assertBrowserHost(event);
+    return clearAllBrowserPasswords();
+  });
+  ipcMain.handle('pi:browser-passwords-import-csv', async (event, payload = {}) => {
+    const win = assertBrowserHost(event);
+    let csvText = typeof payload?.csv === 'string' ? payload.csv : '';
+    if (!csvText) {
+      const picked = await dialog.showOpenDialog(win, {
+        title: '选择密码 CSV 文件（Chrome / Edge / Safari / 1Password）',
+        properties: ['openFile'],
+        filters: [
+          { name: 'CSV 文件', extensions: ['csv'] },
+          { name: '所有文件', extensions: ['*'] },
+        ],
+      });
+      if (picked.canceled || !picked.filePaths?.[0]) return { ok: false, cancelled: true };
+      csvText = fs.readFileSync(picked.filePaths[0], 'utf8');
+    }
+    return importBrowserPasswordsCsv(csvText);
   });
   ipcMain.handle('pi:browser-password-reveal', async (event, payload = {}) => {
     assertBrowserHost(event);
@@ -230,6 +328,37 @@ function registerBrowserIpc() {
       target = picked.filePaths[0];
     }
     return loadBrowserExtension(target);
+  });
+  ipcMain.handle('pi:browser-extension-toggle', async (event, payload = {}) => {
+    assertBrowserHost(event);
+    return toggleBrowserExtension(payload.id || payload.path, payload.enabled);
+  });
+  ipcMain.handle('pi:browser-extension-scan-chrome', async (event, payload = {}) => {
+    const win = assertBrowserHost(event);
+    if (payload?.pickDirectory) {
+      const picked = await dialog.showOpenDialog(win, {
+        title: '选择 Chrome / Edge 用户数据或 Extensions 扩展目录',
+        defaultPath: defaultChromePickerDirectory(),
+        properties: ['openDirectory', 'showHiddenFiles'],
+      });
+      if (picked.canceled || !picked.filePaths?.[0]) {
+        return { ok: true, cancelled: true, extensions: [], permissionDenied: [] };
+      }
+      return scanLocalChromeExtensions({ customDir: picked.filePaths[0] });
+    }
+    return scanLocalChromeExtensions();
+  });
+  ipcMain.handle('pi:browser-extension-open-privacy', async (event) => {
+    assertBrowserHost(event);
+    if (process.platform === 'darwin') {
+      await shell.openExternal('x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles');
+      return { ok: true };
+    }
+    return { ok: false };
+  });
+  ipcMain.handle('pi:browser-extension-install-store', async (event, payload = {}) => {
+    assertBrowserHost(event);
+    return installChromeWebStoreExtension(payload.input || payload.id || payload.url);
   });
   ipcMain.handle('pi:browser-extension-remove', (event, payload = {}) => {
     assertBrowserHost(event);

@@ -9,7 +9,7 @@
 .settings-nav { gap: var(--space-1); }
 .settings-search { margin: var(--space-4) 0 var(--space-3); }
 .nav-section-label { margin: var(--space-2) var(--space-3); color: var(--faint); font-size: var(--text-caption); }
-.settings-content { overflow-y: auto; overscroll-behavior: contain; padding: var(--space-8) var(--session-gutter); }
+.settings-content { overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; padding: var(--space-8) var(--session-gutter); }
 .settings-sections, .settings-card, .settings-error { max-width: var(--content); margin-inline: auto; }
 .settings-sections {
   display: grid;
@@ -161,7 +161,7 @@
 .dialog-header h2 { margin: 0; font-size: var(--text-heading); font-weight: var(--weight-semibold); letter-spacing: -.3px; }
 .dialog-header p { margin: var(--space-1) 0 0; color: var(--muted); font-size: var(--text-description); }
 .dialog-header .icon-button { margin-top: -4px; margin-right: -8px; }
-.dialog-body { padding: var(--space-1) var(--space-6) var(--space-6); overflow-y: auto; min-height: 0; }
+.dialog-body { padding: var(--space-1) var(--space-6) var(--space-6); overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; min-height: 0; }
 .dialog-body fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
 .dialog-body .field-wide { grid-column: 1 / -1; }
 .dialog-body small { color: var(--faint); font-size: var(--text-description); line-height: var(--leading-relaxed); font-weight: var(--weight-regular); }

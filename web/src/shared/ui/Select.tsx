@@ -10,7 +10,7 @@
  *
  * 纯 UI 组件，不涉及 IPC。选项禁用时不可选，但当前值仍会显示。
  */
-import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, ChevronDown } from 'lucide-react';
 import { PopoverSurface, popoverPortalTarget, scrollMovedAnchor } from './PopoverSurface';
@@ -18,7 +18,15 @@ import { useSurfaceActive } from '../lib/surface-visibility';
 import { isComposingKey, menuFocusIndex } from '../lib/keyboard-navigation';
 
 /** 一个选项；description 作为次要说明展示在标签下方，也参与视觉分组。 */
-export type SelectOption = { value: string; label: string; description?: string; title?: string; icon?: ReactNode; disabled?: boolean };
+export type SelectOption = {
+  value: string;
+  label: string;
+  description?: string;
+  title?: string;
+  icon?: ReactNode;
+  disabled?: boolean;
+  labelStyle?: CSSProperties;
+};
 
 /** Select 的受控 props。 */
 type SelectProps = {
@@ -237,7 +245,7 @@ export function Select({ value, options, onChange, label, title, placeholder = '
         }}
       >
         {selectedIcon && <span className="pi-select-leading" aria-hidden="true">{selectedIcon}</span>}
-        <span className={selected ? 'pi-select-value' : 'pi-select-placeholder'}>{selected?.label ?? placeholder}</span>
+        <span className={selected ? 'pi-select-value' : 'pi-select-placeholder'} style={selected?.labelStyle}>{selected?.label ?? placeholder}</span>
         <ChevronDown className="pi-select-chevron" />
       </button>
       {open && active && createPortal(
@@ -270,7 +278,7 @@ export function Select({ value, options, onChange, label, title, placeholder = '
             >
               {option.icon && <span className="pi-select-leading" aria-hidden="true">{option.icon}</span>}
               <span className="pi-select-option-text">
-                <span className="pi-select-option-label">{option.label}</span>
+                <span className="pi-select-option-label" style={option.labelStyle}>{option.label}</span>
                 {option.description && <small>{option.description}</small>}
               </span>
               {option.value === value && <Check />}

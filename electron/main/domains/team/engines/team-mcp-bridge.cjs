@@ -394,6 +394,7 @@ async function issueTaskMcpBridgeGrant({ taskId, botId = '', onChange } = {}) {
       command: process.execPath,
       args: [stdioScript],
       env: {
+        ELECTRON_RUN_AS_NODE: '1',
         PI_TEAM_BRIDGE_URL: url,
         PI_TEAM_BRIDGE_TOKEN: token,
       },

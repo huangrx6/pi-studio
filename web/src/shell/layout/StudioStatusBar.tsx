@@ -10,7 +10,7 @@ import { ExtensionViewPanel, type ExtensionViewSize, type ExtensionViewWorkspace
 import { RuntimeServicesStatus } from '../../features/runtime-services/RuntimeServicesStatus';
 import { RemoteControlStatusChip } from '../../features/mobile/RemoteControlStatusChip';
 import { TeamFleetStatusChip } from '../../features/team/TeamFleetStatusChip';
-import { ToolPanelLauncher } from './ToolPanelLauncher';
+import { FloatingWorkspaceFab, ToolPanelLauncher } from './ToolPanelLauncher';
 import { LoadingIndicator } from '../../shared/ui/LoadingState';
 import { PopoverSurface } from '../../shared/ui/PopoverSurface';
 import { restoreDismissedFocus } from '../../shared/lib/keyboard-navigation';
@@ -127,6 +127,7 @@ export function StudioStatusBar({
       <ToolPanelLauncher />
     </div>
     <span className="studio-statusbar-loading" role="status" aria-label="正在加载状态栏"><LoadingIndicator /></span>
+    <FloatingWorkspaceFab />
     {panel && <PopoverSurface ref={surface} role="dialog" aria-label={panelTitle} tabIndex={-1}
       className="studio-status-details" data-status-popover={phase} data-size={panel.size}
       heading={<><ExtensionStatusIcon item={panel} />{panelTitle}</>} onClose={closeAndRestoreFocus}>

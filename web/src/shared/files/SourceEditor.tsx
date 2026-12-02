@@ -4,6 +4,7 @@ import { acquireModel, monaco, sourceOptions } from './monaco-runtime';
 import { editorView, type SourceView } from './editor-state';
 import { errorText } from '../lib/error-text';
 import { desktopPlatform } from '../lib/desktop-platform';
+import { registerDictationTarget } from '../../features/speech/target-router';
 import type { CodeLocation } from '../../types/workspace';
 
 type Props = { path: string; label: string; text: string; editing: boolean; lineNumbers: boolean;
@@ -31,6 +32,57 @@ export function SourceEditor(props: Props) {
     const instance = monaco.editor.create(host.current!, { ...sourceOptions(), model: resource.model,
       ariaLabel: initial.label, readOnly: !initial.editing, lineNumbers: initial.lineNumbers ? 'on' : 'off' });
     editor.current = instance;
+    const unregisterDictation = typeof registerDictationTarget === 'function'
+      ? registerDictationTarget(host.current, {
+        kind: 'editor',
+        insert(insertedText) {
+          if (!latest.current.editing) return { inserted: false };
+          const selection = instance.getSelection();
+          const range = selection || new monaco.Range(1, 1, 1, 1);
+          const beforeText = resource.model.getValueInRange(range);
+          instance.focus();
+          instance.pushUndoStop();
+          const applied = instance.executeEdits('pi-speech', [{
+            range,
+            text: insertedText,
+            forceMoveMarkers: true,
+          }]);
+          instance.pushUndoStop();
+          if (!applied) return { inserted: false };
+          const endPos = instance.getPosition();
+          const insertedRange = endPos
+            ? new monaco.Range(range.startLineNumber, range.startColumn, endPos.lineNumber, endPos.column)
+            : range;
+          return {
+            inserted: true,
+            replaceLast(rawText) {
+              if (!latest.current.editing) return false;
+              instance.focus();
+              instance.pushUndoStop();
+              const ok = instance.executeEdits('pi-speech', [{
+                range: insertedRange,
+                text: rawText,
+                forceMoveMarkers: true,
+              }]);
+              instance.pushUndoStop();
+              return ok;
+            },
+            undo() {
+              if (!latest.current.editing) return false;
+              instance.focus();
+              instance.pushUndoStop();
+              const ok = instance.executeEdits('pi-speech', [{
+                range: insertedRange,
+                text: beforeText,
+                forceMoveMarkers: true,
+              }]);
+              instance.pushUndoStop();
+              return ok;
+            },
+          };
+        },
+      })
+      : () => {};
     if (state?.editor) instance.restoreViewState(state.editor);
     else if (initial.view?.scroll) instance.setScrollTop(initial.view.scroll);
     appliedJump.current = state?.jump;
@@ -98,6 +150,7 @@ export function SourceEditor(props: Props) {
       clearTimeout(scrollTimer); scrollTimer = setTimeout(flush, 220);
     });
     return () => {
+      unregisterDictation();
       requestId.current++; clearTimeout(scrollTimer); flush();
       if (state) state.editor = instance.saveViewState();
       instance.dispose(); resource.release(); editor.current = undefined;

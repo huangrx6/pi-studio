@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-const { normalizeBrowserTarget } = await import('../../web/src/features/browser/browser-target.ts');
+const { normalizeBrowserTarget, resolveBrowserAddressInput } = await import('../../web/src/features/browser/browser-target.ts');
 
 test('accepts full URLs and bare hosts, refuses other schemes', () => {
   assert.equal(normalizeBrowserTarget('https://example.com/a'), 'https://example.com/a');
@@ -28,4 +28,16 @@ test('accepts absolute HTML paths and file:// HTML URLs', () => {
     'file:///tmp/%E7%9F%A5%E8%AF%86%E9%97%AE%E7%AD%94/index.html',
   );
   assert.equal(normalizeBrowserTarget('/tmp/demo/notes.md'), '');
+});
+
+test('resolves free-text queries via selected search engine while blocking unsafe schemes', () => {
+  assert.equal(resolveBrowserAddressInput('pi studio electron', 'google'), 'https://www.google.com/search?q=pi%20studio%20electron');
+  assert.equal(resolveBrowserAddressInput('天气预报', 'baidu'), 'https://www.baidu.com/s?wd=%E5%A4%A9%E6%B0%94%E9%A2%84%E6%8A%A5');
+  assert.equal(resolveBrowserAddressInput('react hooks', 'bing'), 'https://www.bing.com/search?q=react%20hooks');
+  assert.equal(resolveBrowserAddressInput('privacy', 'duckduckgo'), 'https://duckduckgo.com/?q=privacy');
+  assert.equal(resolveBrowserAddressInput('react hooks', 'off'), '');
+  assert.equal(resolveBrowserAddressInput('javascript:alert(1)', 'google'), '');
+  assert.equal(resolveBrowserAddressInput('file:///etc/passwd', 'google'), '');
+  assert.equal(resolveBrowserAddressInput('/tmp/demo/notes.md', 'google'), '');
+  assert.equal(resolveBrowserAddressInput('github.com/openai', 'google'), 'https://github.com/openai');
 });

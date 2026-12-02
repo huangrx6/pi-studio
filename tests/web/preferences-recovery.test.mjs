@@ -270,3 +270,37 @@ test('toastPosition validates supported placements and syncs to root dataset', (
   applyWindowAppearance(normalizePreferences({ toastPosition: 'top-right' }), root);
   assert.equal(root.dataset.toastPosition, 'top-right');
 });
+
+test('uiFontFamily, codeFontFamily, and uiZoom normalize safely and sync CSS variables', () => {
+  assert.equal(DEFAULT_PREFERENCES.uiFontFamily, '');
+  assert.equal(DEFAULT_PREFERENCES.codeFontFamily, '');
+  assert.equal(DEFAULT_PREFERENCES.uiZoom, 100);
+
+  const normalized = normalizePreferences({
+    uiFontFamily: '  Geist  ',
+    codeFontFamily: 'JetBrains Mono',
+    uiZoom: 115,
+  });
+  assert.equal(normalized.uiFontFamily, 'Geist');
+  assert.equal(normalized.codeFontFamily, 'JetBrains Mono');
+  assert.equal(normalized.uiZoom, 115);
+
+  assert.equal(normalizePreferences({ uiZoom: 40 }).uiZoom, 75);
+  assert.equal(normalizePreferences({ uiZoom: 300 }).uiZoom, 150);
+
+  const applied = new Map();
+  const root = {
+    dataset: {},
+    style: {
+      setProperty: (name, value) => applied.set(name, value),
+      removeProperty: (name) => applied.delete(name),
+    },
+  };
+  applyWindowAppearance(normalized, root);
+  assert.match(applied.get('--font') || '', /^"Geist", /);
+  assert.match(applied.get('--mono') || '', /^"JetBrains Mono", /);
+
+  applyWindowAppearance(DEFAULT_PREFERENCES, root);
+  assert.equal(applied.has('--font'), false);
+  assert.equal(applied.has('--mono'), false);
+});

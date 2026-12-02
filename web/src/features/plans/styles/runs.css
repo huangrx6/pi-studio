@@ -187,16 +187,25 @@
   pointer-events: none;
 }
 
-.settings-content .plan-runs-search input,
 .plan-runs-search input {
   width: 100%;
-  height: 32px;
+  height: var(--control);
   padding: 0 28px 0 32px;
   border: 1px solid var(--border);
   border-radius: var(--radius-control);
   background: var(--surface-raised);
   color: var(--text);
-  font-size: var(--text-description);
+  font-size: var(--text-label);
+}
+
+.settings-content .plan-runs-search input {
+  height: var(--settings-control-height);
+  padding: 0 28px 0 32px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface-raised);
+  color: var(--text);
+  font-size: var(--text-label);
 }
 
 .plan-runs-search-clear {

@@ -3,6 +3,19 @@
 const { spawn } = require('node:child_process');
 const readline = require('node:readline');
 const { resolveEngineBinary } = require('../discovery.cjs');
+const {
+  DETACHED_SPAWN,
+  createTailBuffer,
+  killProcessTree,
+  truncateToolArguments,
+} = require('./process-utils.cjs');
+
+const MAX_TEXT_CHARS = 196_608;
+const MAX_THINKING_CHARS = 65_536;
+const MAX_STDERR_CHARS = 32_768;
+const MAX_RAW_LINES = 200;
+const MAX_TOOL_CALLS = 64;
+const STREAM_EMIT_INTERVAL_MS = 250;
 
 /**
  * Headless JSON-stream adapter for official coding agent CLIs:
@@ -15,7 +28,7 @@ const { resolveEngineBinary } = require('../discovery.cjs');
  * - Antigravity / Kimi / CodeBuddy / Copilot / Droid / Pi CLI
  */
 
-function buildStreamCliInvocation(spec, { bot, prompt, sessionId = '', overlay }) {
+function buildStreamCliInvocation(spec, { bot, prompt, sessionId = '', overlay, isolated = true }) {
   const model = String(bot?.engineModel || '').trim();
   const reasoning = String(bot?.engineReasoning || 'default').trim();
   const perm = String(bot?.enginePermissionMode || 'cli_default').trim();
@@ -33,14 +46,22 @@ function buildStreamCliInvocation(spec, { bot, prompt, sessionId = '', overlay }
       return { args };
     }
     case 'codex': {
-      const args = ['exec', '--json'];
+      const resuming = Boolean(sessionId);
+      const args = resuming ? ['exec', 'resume', '--json'] : ['exec', '--json'];
+      if (!isolated) args.push('--skip-git-repo-check');
       if (model) args.push('--model', model);
       if (reasoning && reasoning !== 'default' && reasoning !== 'off') {
         args.push('-c', `model_reasoning_effort=${JSON.stringify(reasoning)}`);
       }
-      if (perm === 'workspace_auto') args.push('--sandbox', 'workspace-write');
-      else if (perm === 'full_auto') args.push('--full-auto');
-      args.push(...extraOverlayArgs, ...customArgs, prompt);
+      if (perm === 'workspace_auto') {
+        if (resuming) args.push('-c', 'sandbox_mode="workspace-write"');
+        else args.push('--sandbox', 'workspace-write');
+      } else if (perm === 'full_auto') {
+        args.push('--dangerously-bypass-approvals-and-sandbox');
+      }
+      args.push(...extraOverlayArgs, ...customArgs, '--');
+      if (resuming) args.push(sessionId, prompt);
+      else args.push(prompt);
       return { args };
     }
     case 'opencode': {
@@ -50,7 +71,8 @@ function buildStreamCliInvocation(spec, { bot, prompt, sessionId = '', overlay }
       if (reasoning && reasoning !== 'default' && reasoning !== 'off') {
         args.push('--variant', reasoning);
       }
-      args.push(...extraOverlayArgs, ...customArgs, prompt);
+      if (perm === 'full_auto') args.push('--auto');
+      args.push(...extraOverlayArgs, ...customArgs, '--', prompt);
       return { args };
     }
     case 'gemini-cli': {
@@ -111,10 +133,10 @@ function buildStreamCliInvocation(spec, { bot, prompt, sessionId = '', overlay }
       return { args };
     }
     case 'pi-cli': {
-      const args = ['-p', prompt, '--mode', 'json'];
+      const args = ['-p', '--mode', 'json', '--no-session'];
       if (model) args.push('--model', model);
       if (reasoning && reasoning !== 'default') args.push('--thinking', reasoning);
-      args.push(...extraOverlayArgs, ...customArgs);
+      args.push(...extraOverlayArgs, ...customArgs, '--', prompt);
       return { args };
     }
     default: {
@@ -131,21 +153,36 @@ function buildStreamCliInvocation(spec, { bot, prompt, sessionId = '', overlay }
 
 function createStreamAccumulator(prompt) {
   const startedAt = Date.now();
+  const textBuf = createTailBuffer(MAX_TEXT_CHARS, '\n');
+  const thinkingBuf = createTailBuffer(MAX_THINKING_CHARS, '\n');
+  const liveTextBuf = createTailBuffer(MAX_TEXT_CHARS, '');
+  const liveThinkingBuf = createTailBuffer(MAX_THINKING_CHARS, '');
   const state = {
     sessionId: '',
-    textChunks: [],
-    thinkingChunks: [],
     toolCalls: [],
+    errors: [],
     rawLines: [],
     tokens: 0,
     costUsd: 0,
     finalResultText: '',
   };
 
+  function pushToolCall(id, name, args) {
+    if (state.toolCalls.length >= MAX_TOOL_CALLS) {
+      state.toolCalls.shift();
+    }
+    state.toolCalls.push({
+      id: id || `tool-${state.toolCalls.length + 1}`,
+      name: String(name || 'tool').slice(0, 120),
+      arguments: truncateToolArguments(args),
+    });
+  }
+
   function ingestLine(line) {
     const trimmed = String(line || '').trim();
     if (!trimmed) return;
-    if (state.rawLines.length < 200) state.rawLines.push(trimmed.slice(0, 1_000));
+    if (state.rawLines.length >= MAX_RAW_LINES) state.rawLines.shift();
+    state.rawLines.push(trimmed.slice(0, 1_000));
 
     let obj = null;
     if (trimmed.startsWith('{') && trimmed.endsWith('}')) {
@@ -156,7 +193,7 @@ function createStreamAccumulator(prompt) {
       }
     }
     if (!obj || typeof obj !== 'object') {
-      state.textChunks.push(trimmed);
+      textBuf.push(trimmed);
       return;
     }
 
@@ -169,6 +206,7 @@ function createStreamAccumulator(prompt) {
     if (typeof obj.total_cost_usd === 'number') state.costUsd = obj.total_cost_usd;
     else if (typeof obj.cost_usd === 'number') state.costUsd = obj.cost_usd;
     else if (typeof obj.part?.cost === 'number') state.costUsd += obj.part.cost;
+    else if (typeof obj.message?.usage?.cost?.total === 'number') state.costUsd = Math.max(state.costUsd, obj.message.usage.cost.total);
 
     const usage = obj.usage || obj.stats || obj.part?.tokens || obj.message?.usage;
     if (usage && typeof usage === 'object') {
@@ -183,82 +221,117 @@ function createStreamAccumulator(prompt) {
       }
     }
 
+    // Structured error events (Codex `error` / `turn.failed`, OpenCode `error`, etc.).
+    if (obj.type === 'error' || obj.type === 'turn.failed') {
+      const errMsg = typeof obj.message === 'string'
+        ? obj.message
+        : (typeof obj.error?.message === 'string' ? obj.error.message : '');
+      if (errMsg.trim()) {
+        if (state.errors.length >= 16) state.errors.shift();
+        state.errors.push(errMsg.trim().slice(0, 400));
+      }
+      return;
+    }
+
+    // Pi CLI (`pi --mode json`) session & assistant message events.
+    if (obj.type === 'session' && typeof obj.id === 'string' && obj.id.trim()) {
+      state.sessionId = obj.id.trim();
+      return;
+    }
+    if (obj.type === 'message_update' && obj.assistantMessageEvent && typeof obj.assistantMessageEvent === 'object') {
+      const ev = obj.assistantMessageEvent;
+      if (ev.type === 'text_delta' && typeof ev.delta === 'string') {
+        liveTextBuf.push(ev.delta);
+      } else if (ev.type === 'thinking_delta' && typeof ev.delta === 'string') {
+        liveThinkingBuf.push(ev.delta);
+      }
+      return;
+    }
+    if (obj.type === 'message_end' && obj.message?.role === 'assistant' && Array.isArray(obj.message.content)) {
+      liveTextBuf.clear();
+      liveThinkingBuf.clear();
+      for (const block of obj.message.content) {
+        if (block?.type === 'text' && typeof block.text === 'string' && block.text.trim()) {
+          textBuf.push(block.text);
+        } else if (block?.type === 'thinking' && typeof block.thinking === 'string' && block.thinking.trim()) {
+          thinkingBuf.push(block.thinking);
+        } else if (block?.type === 'toolCall') {
+          pushToolCall(block.id, block.name, block.arguments);
+        }
+      }
+      return;
+    }
+
     // OpenCode JSON events: { type: 'text' | 'reasoning' | 'tool_use' | 'step_finish', part: { ... } }
     if (obj.type === 'text' && typeof obj.part?.text === 'string') {
-      state.textChunks.push(obj.part.text);
+      textBuf.push(obj.part.text);
       return;
     }
     if (obj.type === 'reasoning' && typeof obj.part?.text === 'string') {
-      state.thinkingChunks.push(obj.part.text);
+      thinkingBuf.push(obj.part.text);
       return;
     }
     if (obj.type === 'tool_use' && obj.part) {
-      state.toolCalls.push({
-        id: obj.part.callID || obj.part.id || `tool-${state.toolCalls.length + 1}`,
-        name: obj.part.tool || obj.part.name || 'tool',
-        arguments: obj.part.state?.input || obj.part.input || {},
-      });
+      pushToolCall(
+        obj.part.callID || obj.part.id,
+        obj.part.tool || obj.part.name,
+        obj.part.state?.input || obj.part.input,
+      );
       return;
     }
 
     // Claude Code / Qwen / Gemini stream-json assistant messages.
     if (obj.type === 'assistant' && Array.isArray(obj.message?.content)) {
       for (const block of obj.message.content) {
-        if (block?.type === 'text' && typeof block.text === 'string') state.textChunks.push(block.text);
-        else if (block?.type === 'thinking' && typeof block.thinking === 'string') state.thinkingChunks.push(block.thinking);
+        if (block?.type === 'text' && typeof block.text === 'string') textBuf.push(block.text);
+        else if (block?.type === 'thinking' && typeof block.thinking === 'string') thinkingBuf.push(block.thinking);
         else if (block?.type === 'tool_use') {
-          state.toolCalls.push({
-            id: block.id || `tool-${state.toolCalls.length + 1}`,
-            name: block.name || 'tool',
-            arguments: block.input || {},
-          });
+          pushToolCall(block.id, block.name, block.input);
         }
       }
       return;
     }
     if (obj.type === 'result' && typeof obj.result === 'string' && obj.result.trim()) {
-      state.finalResultText = obj.result.trim();
+      state.finalResultText = obj.result.trim().slice(0, MAX_TEXT_CHARS);
       return;
     }
 
     // Codex exec --json events: { type: 'item.completed', item: { type: 'agent_message' | 'reasoning' | 'command_execution', ... } }
     if (obj.item && typeof obj.item === 'object') {
       if (obj.item.type === 'agent_message' && typeof obj.item.text === 'string') {
-        state.textChunks.push(obj.item.text);
+        textBuf.push(obj.item.text);
         return;
       }
       if (obj.item.type === 'reasoning' && typeof obj.item.text === 'string') {
-        state.thinkingChunks.push(obj.item.text);
+        thinkingBuf.push(obj.item.text);
         return;
       }
       if (obj.item.type === 'command_execution' || obj.item.type === 'mcp_tool_call') {
-        state.toolCalls.push({
-          id: obj.item.id || `tool-${state.toolCalls.length + 1}`,
-          name: obj.item.tool || obj.item.type,
-          arguments: { command: obj.item.command || '' },
-        });
+        pushToolCall(obj.item.id, obj.item.tool || obj.item.type, { command: obj.item.command || '' });
         return;
       }
     }
 
     // Generic text delta / message content fallback (Gemini CLI, Pi CLI, etc.).
     if (typeof obj.content === 'string' && obj.role !== 'user') {
-      state.textChunks.push(obj.content);
+      textBuf.push(obj.content);
     } else if (typeof obj.delta === 'string') {
-      state.textChunks.push(obj.delta);
+      textBuf.push(obj.delta);
     } else if (typeof obj.text === 'string' && obj.type !== 'user') {
-      state.textChunks.push(obj.text);
+      textBuf.push(obj.text);
     }
   }
 
   function buildTranscript() {
     const assistantBlocks = [];
-    const thinking = state.thinkingChunks.join('\n').trim();
-    if (thinking) assistantBlocks.push({ type: 'thinking', thinking: thinking.slice(0, 8_000) });
-    for (const tc of state.toolCalls.slice(0, 40)) {
+    const thinking = thinkingBuf.toString(liveThinkingBuf.toString()).trim();
+    if (thinking) assistantBlocks.push({ type: 'thinking', thinking: thinking.slice(-8_000) });
+    for (const tc of state.toolCalls.slice(-40)) {
       assistantBlocks.push({ type: 'toolCall', id: tc.id, name: tc.name, arguments: tc.arguments });
     }
-    const body = (state.finalResultText || state.textChunks.join('\n').trim() || '').slice(0, 16_000);
+    const mergedText = textBuf.toString(liveTextBuf.toString()).trim();
+    const rawBody = state.finalResultText || mergedText || '';
+    const body = rawBody.length > 16_000 ? rawBody.slice(-16_000) : rawBody;
     if (body) assistantBlocks.push({ type: 'text', text: body });
 
     const messages = [
@@ -279,7 +352,8 @@ function createStreamAccumulator(prompt) {
   }
 
   function summary() {
-    const text = (state.finalResultText || state.textChunks.join('\n').trim()).trim();
+    const mergedText = textBuf.toString(liveTextBuf.toString()).trim();
+    const text = (state.finalResultText || mergedText).trim();
     return (text || '已完成本轮执行').slice(0, 600);
   }
 
@@ -305,6 +379,7 @@ async function executeStreamCliAdapter({
     prompt,
     sessionId: spec.supportsResume ? (task.engineSessionId || '') : '',
     overlay,
+    isolated: Boolean(worktreeInfo?.isolated),
   });
 
   const childEnv = {
@@ -315,38 +390,37 @@ async function executeStreamCliAdapter({
   };
 
   const acc = createStreamAccumulator(prompt);
-  const stderrChunks = [];
+  const stderrBuf = createTailBuffer(MAX_STDERR_CHARS, '');
 
   return new Promise((resolve, reject) => {
     const child = spawn(probe.binaryPath, invocation.args, {
       cwd: worktreeInfo.cwd,
       env: childEnv,
       stdio: ['ignore', 'pipe', 'pipe'],
+      detached: DETACHED_SPAWN,
       windowsHide: true,
     });
 
+    const rl = readline.createInterface({ input: child.stdout, crlfDelay: Infinity });
     let settled = false;
     let killTimer = null;
     const finish = (fn, value) => {
       if (settled) return;
       settled = true;
       if (killTimer) clearTimeout(killTimer);
+      try {
+        rl.close();
+      } catch {
+        // ignore
+      }
       if (signal) signal.removeEventListener('abort', onAbort);
       fn(value);
     };
 
     const onAbort = () => {
-      try {
-        child.kill('SIGTERM');
-      } catch {
-        // ignore
-      }
+      killProcessTree(child, 'SIGTERM');
       killTimer = setTimeout(() => {
-        try {
-          child.kill('SIGKILL');
-        } catch {
-          // ignore
-        }
+        killProcessTree(child, 'SIGKILL');
       }, 3_000);
       killTimer.unref?.();
     };
@@ -359,12 +433,11 @@ async function executeStreamCliAdapter({
       }
     }
 
-    const rl = readline.createInterface({ input: child.stdout, crlfDelay: Infinity });
     let lastEmit = 0;
     rl.on('line', (line) => {
       acc.ingestLine(line);
       const now = Date.now();
-      if (typeof onTranscriptUpdate === 'function' && (lastEmit === 0 || now - lastEmit >= 120)) {
+      if (typeof onTranscriptUpdate === 'function' && (lastEmit === 0 || now - lastEmit >= STREAM_EMIT_INTERVAL_MS)) {
         lastEmit = now;
         try {
           onTranscriptUpdate(acc.buildTranscript());
@@ -375,8 +448,7 @@ async function executeStreamCliAdapter({
     });
 
     child.stderr.on('data', (chunk) => {
-      const text = chunk.toString('utf8');
-      if (stderrChunks.length < 40) stderrChunks.push(text.slice(0, 1_000));
+      stderrBuf.push(chunk.toString('utf8'));
     });
 
     child.on('error', (err) => {
@@ -398,8 +470,9 @@ async function executeStreamCliAdapter({
         return;
       }
       if (code !== 0) {
-        const stderrText = stderrChunks.join('').trim() || acc.state.rawLines.slice(-5).join('\n');
-        finish(reject, new Error(`${spec.name} 执行失败（退出码 ${code}）：${stderrText.slice(0, 600) || '无错误输出'}`));
+        const structuredError = acc.state.errors.at(-1) || '';
+        const stderrText = structuredError || stderrBuf.toString().trim() || acc.state.rawLines.slice(-5).join('\n');
+        finish(reject, new Error(`${spec.name} 执行失败（退出码 ${code}）：${stderrText.slice(-600) || '无错误输出'}`));
         return;
       }
       finish(resolve, {
