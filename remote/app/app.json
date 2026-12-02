@@ -5,11 +5,17 @@
     "scheme": "pistudio",
     "version": "0.1.0",
     "orientation": "portrait",
+    "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "dev.pi.studio.remote",
+      "icon": {
+        "light": "./assets/icon.png",
+        "dark": "./assets/icon-dark.png",
+        "tinted": "./assets/icon-tinted.png"
+      },
       "infoPlist": {
         "NSCameraUsageDescription": "用于扫描桌面端 Pi Studio 显示的配对二维码，建立端到端加密连接。",
         "NSAppTransportSecurity": {
@@ -20,7 +26,9 @@
     "android": {
       "package": "dev.pi.studio.remote",
       "adaptiveIcon": {
-        "backgroundColor": "#141414"
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "monochromeImage": "./assets/monochrome-icon.png",
+        "backgroundColor": "#28292E"
       },
       "permissions": [
         "CAMERA"
