@@ -141,11 +141,11 @@
               </table>
             </div>
 
-            <h3>3 步完成手机配对</h3>
+            <h3>3 步完成手机配对（原生 App &amp; PWA 双形态）</h3>
             <ol>
               <li>启动 <code>pi-relay</code>（参考仓库 <code>remote/relay/README.md</code>，一行 <code>go run .</code> 或 Docker / systemd 即可启动）。</li>
-              <li>在 Pi Studio 左侧进入 <strong>手机端 → 手机配对</strong>，填入中继服务器地址并开启远程待机，生成一次性配对二维码。</li>
-              <li>用手机浏览器打开配套 PWA（<code>remote/web/</code>）扫码，在桌面端点击弹窗确认配对即可开始使用；随时可在「已配对设备」一键吊销任意手机权限。</li>
+              <li>在 Pi Studio 左侧进入 <strong>手机端</strong> 或 <strong>设置 → 手机端</strong>，填入中继服务器地址并开启远程待机，生成一次性配对二维码。</li>
+              <li>使用 <strong>Expo 原生 iOS / Android 移动 App</strong>（<code>remote/app/</code>，iOS 可在 GitHub Releases 下载无签名 <code>.ipa</code> 通过 SideStore / AltStore 侧载安装）或移动端 <strong>PWA</strong>（<code>remote/web/</code>）扫码，在桌面端弹窗确认指纹配对即可使用；随时可在「已配对设备」一键吊销任意手机权限并查阅分页审计日志。</li>
             </ol>
           </div>
         </section>

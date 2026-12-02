@@ -6,7 +6,7 @@
 
 **基于 Pi Durable 的下一代本地优先 AI Agent 与多智能体研发桌面工作台（Windows & macOS）**
 
-把多工作树代码协作、**异构多智能体团队工作台**（AI 成员 / 模板库 / 项目群聊 / 协作看板 / 审阅台与三栏合并）、沙箱插件生态、全局任务看板、PARA 本地知识库、定时执行日程、远程 SSH 主机与端到端加密移动控制融进同一个桌面窗口。
+把多工作树代码协作、**异构多智能体团队工作台**（AI 成员 / 模板库 / 项目群聊 / 协作看板 / 审阅台与三栏合并）、**本地离线与云端语音听写**、**桌面通知中心**、沙箱插件生态、全局任务看板、PARA 本地知识库、定时执行日程、远程 SSH 主机与端到端加密移动控制融进同一个桌面窗口。
 
 [下载 Windows / macOS 版](https://github.com/huangrx6/pi-studio/releases/latest) · [产品官网](https://huangrx6.github.io/pi-studio/) · [在线手册](https://huangrx6.github.io/pi-studio/guide.html) · [版本记录](./docs/releases/README.md) · [反馈问题](https://github.com/huangrx6/pi-studio/issues)
 
@@ -72,7 +72,7 @@ Pi Studio 通过声明式协议与受控沙箱视图（`pi-ext://` + `iframe san
 
 - **执行日程与定时计划**：内置周视图 / 日视图可视化排程，为每个定时任务独立绑定工作区、固定模型与无人值守权限白名单，支持唤醒补跑与运行报告归档。
 - **远程主机管理**：统一纳管多台 SSH 服务器，支持环境与 CLI 自动探针、跳板机、远程文件、端口映射与快捷终端。
-- **原生移动 App & PWA 远程控制**：提供 React Native + Expo 原生 iOS/Android 移动 App（`remote/app/`）与独立移动端 PWA（`remote/web/`），搭配 Go 单二进制盲转发中继 `pi-relay` 与扫码配对，全链路端到端加密远程审批与查看桌面任务。
+- **原生移动 App & PWA 远程控制**：提供 React Native + Expo 原生 iOS/Android 移动 App（`remote/app/`，支持 GitHub Actions 自动打包无签名 iOS `.ipa` 供 SideStore / AltStore 侧载）与独立移动端 PWA（`remote/web/`），搭配 Go 单二进制盲转发中继 `pi-relay` 与独立「设置 → 手机端」配对审计台，全链路端到端加密远程审批与查看桌面任务。
 
 | 定时计划与执行日程 | 远程 SSH 主机与环境探针 |
 | :---: | :---: |
@@ -87,7 +87,8 @@ Pi Studio 通过声明式协议与受控沙箱视图（`pi-ext://` + `iframe san
 | **多协议模型接入与单价** | 原生支持 OpenAI Completions / Responses、Anthropic Messages、Google Generative AI；支持每百万 Token 自定义单价、多币种切换与输入框实时切模型 / 思考强度。 | [查看模型配置截图](./website/assets/screens/models-light.png) |
 | **Harness 提示词与运行** | 按场景维护系统指令、技能说明、工具策略与上下文压缩方案；自动读取项目根目录 `AGENTS.md` 团队规范。 | [查看 Harness 截图](./website/assets/screens/harness-light.png) |
 | **Token 用量与调用记录** | 按项目、日期与模型统计输入/输出/缓存命中率，配合年度活动热力图与逐次请求 Trace 追踪。 | [查看用量分析截图](./website/assets/screens/usage-light.png) |
-| **悬浮桌面工具箱** | 同一窗口内随时呼出 PTY 终端、内嵌浏览器、插件视图与运行服务监控，收起后后台进程持续运行。 | [查看欢迎页截图](./website/assets/screens/home-light.png) |
+| **悬浮桌面工具箱与浮动工作区** | 同一窗口内随时呼出 PTY 终端（支持主题导入与 OSC 52）、内嵌浏览器、插件视图与运行服务监控；支持自定义入口位置、尺寸预设与退出保活策略。 | [查看欢迎页截图](./website/assets/screens/home-light.png) |
+| **双轨语音听写与桌面通知** | 内置 `sherpa-onnx` 离线模型（SenseVoice / Whisper / Parakeet + Silero VAD）与云端转写双轨听写、工作区词表与 AI 文本整理；支持后台任务、权限审批、团队决策与终端响铃系统通知。 | [查看在线手册](https://huangrx6.github.io/pi-studio/workbench.html) |
 
 ---
 

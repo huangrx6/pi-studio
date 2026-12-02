@@ -25,7 +25,7 @@
         { id: "conversations", title: "会话、/goal 与临时对话", keywords: "会话 对话 goal 长期目标 临时对话 悬浮大纲 聚合胶囊 思维链路 过程折叠 原样重发" },
         { id: "team-workbench", title: "多智能体团队与研发工作台", keywords: "团队 多智能体 AI 成员 模板库 项目群聊 协作看板 DAG 拓扑 方案竞速 审阅台 AI 自动审查 三栏合并 冲突 OpenCode Claude Codex" },
         { id: "files-changes", title: "文件预览与右侧 Git", keywords: "文件树 搜索 预览 PDF DOCX XLSX PPTX Diff 差异 提交 历史 同步" },
-        { id: "browser-desktop", title: "内嵌浏览器、终端与桌面操控", keywords: "内嵌浏览器 浏览器接管 CDP 终端 PTY zsh 主题 电脑操控 桌面控制" },
+        { id: "browser-desktop", title: "内嵌浏览器、终端、语音听写与桌面通知", keywords: "内嵌浏览器 浏览器接管 CDP 终端 PTY zsh 主题导入 OSC52 浮动工作区 语音 听写 sherpa-onnx SenseVoice Whisper 通知 提示音 健康巡检 电脑操控 桌面控制" },
       ],
     },
     {
@@ -49,7 +49,7 @@
       items: [
         { id: "plans", title: "定时计划与执行日程 (Plans)", keywords: "定时计划 Plans 执行日程 周视图 日视图 模板库 无人值守 白名单 风险指纹 熔断 报告" },
         { id: "remote-hosts", title: "SSH 远程主机集群", keywords: "远程主机 SSH 服务器 ssh config 跳板机 bastion TOFU SFTP 端口映射 后台任务" },
-        { id: "mobile-remote", title: "E2EE 手机远控与 pi-relay", keywords: "手机端 远程控制 远控 E2EE 加密 Noise pi-relay 中继服务器 局域网 公网 HTTPS WSS Caddy Nginx PWA 扫码配对" },
+        { id: "mobile-remote", title: "E2EE 手机远控（原生 App / PWA）与 pi-relay", keywords: "手机端 远程控制 远控 E2EE 加密 Noise pi-relay 中继服务器 局域网 公网 HTTPS WSS Caddy Nginx PWA Expo iOS Android IPA SideStore AltStore 扫码配对" },
       ],
     },
     {

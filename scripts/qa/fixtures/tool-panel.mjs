@@ -23,7 +23,7 @@ export async function openToolPanel(app, mainPage, open) {
   await mainPage.locator('.app').waitFor();
   if (open) await open();
   else if (!await mainPage.evaluate(() => window.piApi.toolWindowVisible())) {
-    await mainPage.getByRole('button', { name: '打开工具面板', exact: true }).click();
+    await mainPage.getByRole('button', { name: /^(打开浮动工作区|打开工具面板)$/ }).first().click();
   }
   return getToolPanel(app, mainPage);
 }

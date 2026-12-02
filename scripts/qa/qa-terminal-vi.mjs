@@ -22,13 +22,15 @@ const env = {
 delete env.ELECTRON_RUN_AS_NODE;
 delete env.PI_STUDIO_DEV;
 let app;
+let mainPage;
 try {
   for (const name of ['.zshenv', '.zshrc', '.zprofile', '.zlogin']) {
     await writeFile(path.join(profile, name), '');
   }
   await writeFile(sample, 'alpha\nbravo\ncharlie\n');
   app = await _electron.launch({ executablePath, args: executablePath ? [] : [root], cwd: profile, env });
-  let page = await app.firstWindow();
+  mainPage = await app.firstWindow();
+  let page = mainPage;
   page.setDefaultTimeout(15000);
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
@@ -73,6 +75,9 @@ try {
   assert.deepEqual(errors, [], 'The built terminal must parse Vim mode queries without freezing');
   console.log('Passed vi arrows, undo/redo, insert, Escape and save after tab reactivation.');
 } finally {
+  try {
+    await mainPage?.evaluate(() => window.piApi?.floatingWorkspaceSetSettings?.({ quitPolicy: 'clear' }));
+  } catch { /* ignore */ }
   await app?.close();
   await rm(profile, { recursive: true, force: true });
 }
