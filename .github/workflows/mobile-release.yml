@@ -50,9 +50,48 @@ jobs:
         working-directory: remote/app
         run: pnpm run typecheck
 
+      - name: Select Xcode with Swift >= 6.2
+        run: |
+          SELECTED=$(node -e '
+            const fs = require("node:fs");
+            const { execFileSync } = require("node:child_process");
+            const apps = fs.readdirSync("/Applications")
+              .filter((name) => /^Xcode.*\.app$/.test(name))
+              .map((name) => `/Applications/${name}/Contents/Developer`)
+              .filter((dev) => fs.existsSync(dev));
+            const candidates = [];
+            for (const dev of apps) {
+              try {
+                const out = execFileSync("xcrun", ["swift", "--version"], {
+                  env: { ...process.env, DEVELOPER_DIR: dev },
+                  encoding: "utf8",
+                });
+                const m = out.match(/Swift version (\d+)\.(\d+)(?:\.(\d+))?/);
+                if (!m) continue;
+                const ver = [Number(m[1]), Number(m[2]), Number(m[3] || 0)];
+                console.error(`Found ${dev} -> Swift ${ver.join(".")}`);
+                if (ver[0] > 6 || (ver[0] === 6 && ver[1] >= 2)) {
+                  candidates.push({ dev, ver });
+                }
+              } catch {}
+            }
+            candidates.sort((a, b) =>
+              b.ver[0] - a.ver[0] || b.ver[1] - a.ver[1] || b.ver[2] - a.ver[2]
+            );
+            if (!candidates.length) {
+              console.error("No Xcode with Swift >= 6.2 found under /Applications");
+              process.exit(1);
+            }
+            process.stdout.write(candidates[0].dev);
+          ')
+          echo "Selected DEVELOPER_DIR=$SELECTED"
+          sudo xcode-select -s "$SELECTED"
+          echo "DEVELOPER_DIR=$SELECTED" >> "$GITHUB_ENV"
+
       - name: Verify Xcode & CocoaPods
         run: |
           xcodebuild -version
+          xcrun swift --version
           pod --version
 
       - name: Resolve version & output filename
