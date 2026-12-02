@@ -1,7 +1,26 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
 
-const { parseKeyCombo, resolveViewportSpec } = require('../../electron/main/domains/browser/service/actions.cjs');
+const {
+  COMMIT_NATIVE_SELECT_HELPER,
+  DISPATCH_SPEC_CLICK_HELPER,
+  parseKeyCombo,
+  resolveMediaSpec,
+  resolveViewportSpec,
+  validateBatchSteps,
+} = require('../../electron/main/domains/browser/service/actions.cjs');
+const {
+  captureFullPageScreenshotCdp,
+  getMatchedStylesCdp,
+  getTabMediaEmulation,
+  setTabMediaEmulation,
+} = require('../../electron/main/domains/browser/service/cdp.cjs');
+const {
+  buildElementInspectScript,
+  buildMotionInspectScript,
+  buildScrollChoreographyScript,
+  buildTokensInspectScript,
+} = require('../../electron/main/domains/browser/service/inspect.cjs');
 const {
   buildAgentCursorScript,
   buildAgentCursorStatusScript,
@@ -100,4 +119,292 @@ test('browser activity queue stays active in thinking state across a continuous 
     endBrowserSession();
     off();
   }
+});
+
+test('resolveMediaSpec validates colorScheme and reducedMotion values and reset aliases', () => {
+  assert.equal(resolveMediaSpec({}), null);
+  assert.deepEqual(resolveMediaSpec({ colorScheme: 'light' }), { colorScheme: 'light' });
+  assert.deepEqual(resolveMediaSpec({ colorScheme: 'DARK', reducedMotion: 'reduce' }), {
+    colorScheme: 'dark',
+    reducedMotion: 'reduce',
+  });
+  assert.deepEqual(resolveMediaSpec({ colorScheme: 'reset' }), { colorScheme: '' });
+  assert.deepEqual(resolveMediaSpec({ colorScheme: 'system', reducedMotion: 'reset' }), {
+    colorScheme: '',
+    reducedMotion: '',
+  });
+  assert.throws(() => resolveMediaSpec({ colorScheme: 'sepia' }), /不支持的 colorScheme/);
+  assert.throws(() => resolveMediaSpec({ reducedMotion: 'fast' }), /不支持的 reducedMotion/);
+});
+
+test('COMMIT_NATIVE_SELECT_HELPER commits single, empty-value, normalized-text, and multi selects without corrupting on miss', () => {
+  const runCommit = new Function(
+    'window', 'HTMLSelectElement', 'HTMLOptionElement', 'Event', 'selectEl', 'wanted', 'explicitOpt',
+    `${COMMIT_NATIVE_SELECT_HELPER}\nreturn commitNativeSelect(selectEl, wanted, explicitOpt);`,
+  );
+
+  function createFakeSelect(defs, { multiple = false } = {}) {
+    class FakeOption {
+      constructor({ value, text, label = '', disabled = false, selected = false }) {
+        this.value = value;
+        this.textContent = text;
+        this.label = label;
+        this.disabled = disabled;
+        this._selected = selected;
+      }
+      get selected() { return this._selected; }
+      set selected(v) { this._selected = Boolean(v); }
+    }
+    class FakeSelect {
+      constructor() {
+        this.tagName = 'SELECT';
+        this.disabled = false;
+        this.multiple = multiple;
+        this.focused = false;
+        this.events = [];
+        this.setterCalls = [];
+        this.trackerHistory = [];
+        this._valueTracker = { setValue: (v) => this.trackerHistory.push(v) };
+        this.options = defs.map((d) => new FakeOption(d));
+        this._selectedIndex = Math.max(0, this.options.findIndex((o) => o.selected));
+        if (this.options[this._selectedIndex]) this.options[this._selectedIndex]._selected = true;
+      }
+      get selectedIndex() { return this._selectedIndex; }
+      set selectedIndex(idx) {
+        this._selectedIndex = idx;
+        if (!this.multiple) {
+          this.options.forEach((o, i) => { o._selected = i === idx; });
+        }
+      }
+      get value() {
+        const opt = this.options.find((o) => o._selected);
+        return opt ? opt.value : '';
+      }
+      set value(next) {
+        this.setterCalls.push(next);
+        const idx = this.options.findIndex((o) => o.value === String(next));
+        if (idx >= 0) this.selectedIndex = idx;
+      }
+      focus() { this.focused = true; }
+      dispatchEvent(evt) { this.events.push(evt); return true; }
+    }
+    class FakeEvent {
+      constructor(type, init = {}) {
+        this.type = type;
+        this.bubbles = Boolean(init.bubbles);
+        this.composed = Boolean(init.composed);
+      }
+    }
+    const win = { HTMLSelectElement: FakeSelect, HTMLOptionElement: FakeOption };
+    const select = new FakeSelect();
+    select.ownerDocument = { defaultView: win };
+    return { win, FakeSelect, FakeOption, FakeEvent, select };
+  }
+
+  // 1. Single select by normalized text + native value setter + _valueTracker + composed input event.
+  const s1 = createFakeSelect([
+    { value: 'dark', text: '  Dark\n  Mode  ', selected: true },
+    { value: 'light', text: '  Light\n  Mode  ' },
+    { value: '', text: 'Follow System' },
+  ]);
+  const res1 = runCommit(s1.win, s1.FakeSelect, s1.FakeOption, s1.FakeEvent, s1.select, ['Light Mode'], null);
+  assert.equal(res1.ok, true);
+  assert.equal(s1.select.value, 'light');
+  assert.equal(s1.select.focused, true);
+  assert.deepEqual(s1.select.setterCalls, ['light']);
+  assert.deepEqual(s1.select.trackerHistory, ['dark']);
+  assert.deepEqual(s1.select.events.map((e) => [e.type, e.bubbles, e.composed]), [
+    ['input', true, true],
+    ['change', true, false],
+  ]);
+
+  // 2. Empty-string option value "" works cleanly.
+  const resEmpty = runCommit(s1.win, s1.FakeSelect, s1.FakeOption, s1.FakeEvent, s1.select, [''], null);
+  assert.equal(resEmpty.ok, true);
+  assert.equal(s1.select.value, '');
+
+  // 3. Non-matching value does NOT corrupt current selection and lists available options.
+  const resMiss = runCommit(s1.win, s1.FakeSelect, s1.FakeOption, s1.FakeEvent, s1.select, ['nonexistent'], null);
+  assert.equal(resMiss.ok, false);
+  assert.match(resMiss.error, /Light Mode \(light\)/);
+  assert.equal(s1.select.value, '');
+
+  // 4. Multi-select updates all matched options.
+  const s2 = createFakeSelect([
+    { value: 'a', text: 'Alpha', selected: true },
+    { value: 'b', text: 'Beta' },
+    { value: 'c', text: 'Gamma' },
+  ], { multiple: true });
+  const res2 = runCommit(s2.win, s2.FakeSelect, s2.FakeOption, s2.FakeEvent, s2.select, ['b', 'gamma'], null);
+  assert.equal(res2.ok, true);
+  assert.deepEqual(s2.select.options.map((o) => o.selected), [false, true, true]);
+});
+
+test('DISPATCH_SPEC_CLICK_HELPER fires pointer/mouse/focus/click in spec order with mouse PointerEvent metadata', () => {
+  const events = [];
+  class FakeEvent {
+    constructor(type, init = {}) {
+      this.type = type;
+      Object.assign(this, init);
+    }
+  }
+  const win = { PointerEvent: FakeEvent, MouseEvent: FakeEvent };
+  const el = {
+    ownerDocument: { defaultView: win },
+    dispatchEvent(evt) { events.push({ kind: evt.type, buttons: evt.buttons, pointerType: evt.pointerType, isPrimary: evt.isPrimary }); },
+    focus() { events.push({ kind: 'focus' }); },
+    click() { events.push({ kind: 'click' }); },
+  };
+  const runClick = new Function(
+    'window', 'PointerEvent', 'MouseEvent', 'el',
+    `${DISPATCH_SPEC_CLICK_HELPER}\ndispatchSpecClick(el, 20, 30, 0, false);`,
+  );
+  runClick(win, FakeEvent, FakeEvent, el);
+  assert.deepEqual(events.map((e) => e.kind), [
+    'pointerover', 'mouseover', 'pointerdown', 'mousedown', 'focus', 'pointerup', 'mouseup', 'click',
+  ]);
+  const down = events.find((e) => e.kind === 'pointerdown');
+  const up = events.find((e) => e.kind === 'pointerup');
+  assert.equal(down.pointerType, 'mouse');
+  assert.equal(down.isPrimary, true);
+  assert.equal(down.buttons, 1);
+  assert.equal(up.buttons, 0);
+});
+
+test('setTabMediaEmulation toggles prefers-color-scheme via Emulation.setEmulatedMedia and cleans up on reset', async () => {
+  const calls = [];
+  let attached = false;
+  let cssCounter = 0;
+  const fakeContents = {
+    id: 901,
+    isDestroyed: () => false,
+    once: () => {},
+    insertCSS: async (css) => {
+      cssCounter += 1;
+      const key = `css_${cssCounter}`;
+      calls.push({ op: 'insertCSS', css, key });
+      return key;
+    },
+    removeInsertedCSS: async (key) => {
+      calls.push({ op: 'removeInsertedCSS', key });
+    },
+    debugger: {
+      isAttached: () => attached,
+      attach: (ver) => { attached = true; calls.push({ op: 'attach', ver }); },
+      detach: () => { attached = false; calls.push({ op: 'detach' }); },
+      sendCommand: async (method, params) => {
+        calls.push({ op: 'cdp', method, params });
+        return {};
+      },
+    },
+  };
+
+  const state1 = await setTabMediaEmulation(fakeContents, 'tab_media_1', { colorScheme: 'light' });
+  assert.deepEqual(state1, { colorScheme: 'light', reducedMotion: null });
+  assert.deepEqual(getTabMediaEmulation('tab_media_1'), { colorScheme: 'light', reducedMotion: null });
+  assert.equal(attached, true);
+  assert.deepEqual(calls.find((c) => c.op === 'cdp'), {
+    op: 'cdp',
+    method: 'Emulation.setEmulatedMedia',
+    params: { features: [{ name: 'prefers-color-scheme', value: 'light' }] },
+  });
+  assert.ok(calls.some((c) => c.op === 'insertCSS' && c.css.includes('color-scheme: light')));
+
+  const state2 = await setTabMediaEmulation(fakeContents, 'tab_media_1', { colorScheme: '' });
+  assert.deepEqual(state2, { colorScheme: null, reducedMotion: null });
+  assert.equal(attached, false);
+  assert.ok(calls.some((c) => c.op === 'removeInsertedCSS' && c.key === 'css_1'));
+  assert.ok(calls.some((c) => c.op === 'detach'));
+});
+
+test('validateBatchSteps validates allowed batch actions and enforces bounds', () => {
+  const valid = validateBatchSteps([
+    { action: 'click', ref: 'e1' },
+    { action: 'type', ref: 'e2', text: 'hello' },
+    { action: 'select', ref: 'e3', values: ['light'] },
+    { action: 'wait', networkIdle: true },
+    { action: 'viewport', colorScheme: 'light' },
+  ]);
+  assert.equal(valid.length, 5);
+  assert.throws(() => validateBatchSteps([]), /需要非空的 steps 数组/);
+  assert.throws(() => validateBatchSteps(Array.from({ length: 16 }, () => ({ action: 'click', ref: 'e1' }))), /单次最多执行 15 步/);
+  assert.throws(() => validateBatchSteps([{ action: 'evaluate' }]), /不支持的 action/);
+});
+
+test('inspect.cjs scripts compile cleanly for tokens, element, motion, and scroll modes', () => {
+  const tokensScript = buildTokensInspectScript();
+  const elementScript = buildElementInspectScript({ ref: 'e12' });
+  const motionScript = buildMotionInspectScript();
+  const scrollScript = buildScrollChoreographyScript(5);
+
+  for (const [label, script] of [
+    ['tokens', tokensScript],
+    ['element', elementScript],
+    ['motion', motionScript],
+    ['scroll', scrollScript],
+  ]) {
+    assert.doesNotThrow(() => new Function(script), `${label} inspect script must compile`);
+  }
+  assert.match(tokensScript, /resolveColorHex|canvas/);
+  assert.match(tokensScript, /cssVariables/);
+  assert.match(tokensScript, /spacing/);
+  assert.match(elementScript, /targetRef = "e12"/);
+  assert.match(elementScript, /::before/);
+  assert.match(motionScript, /spring/);
+  assert.match(motionScript, /keyframes/);
+  assert.match(scrollScript, /stickyOrFixed/);
+  assert.match(scrollScript, /transformMotion/);
+});
+
+test('read-only CDP helpers (getMatchedStylesCdp & captureFullPageScreenshotCdp) auto-detach when unowned', async () => {
+  const calls = [];
+  let attached = false;
+  const fakeContents = {
+    id: 902,
+    isDestroyed: () => false,
+    executeJavaScript: async () => ({ width: 1280, height: 2400, viewportWidth: 1280, dpr: 2 }),
+    debugger: {
+      isAttached: () => attached,
+      attach: (ver) => { attached = true; calls.push({ op: 'attach', ver }); },
+      detach: () => { attached = false; calls.push({ op: 'detach' }); },
+      sendCommand: async (method, params) => {
+        calls.push({ op: 'cdp', method, params });
+        if (method === 'DOM.getDocument') return { root: { nodeId: 1 } };
+        if (method === 'DOM.querySelector') return { nodeId: 42 };
+        if (method === 'CSS.getMatchedStylesForNode') {
+          return {
+            matchedCSSRules: [{
+              rule: {
+                origin: 'regular',
+                selectorList: { text: '.btn-primary' },
+                style: { cssProperties: [{ name: 'background-color', value: 'rgb(15, 23, 42)' }] },
+              },
+            }],
+            cssKeyframesRules: [{
+              animationName: { text: 'fadeIn' },
+              keyframes: [{ keyText: { text: '0%' }, style: { cssProperties: [{ name: 'opacity', value: '0' }] } }],
+            }],
+          };
+        }
+        if (method === 'Page.captureScreenshot') {
+          return { data: Buffer.from('fake-jpeg').toString('base64') };
+        }
+        return {};
+      },
+    },
+  };
+
+  const matched = await getMatchedStylesCdp(fakeContents, 'tab_cdp_ro_1', '[data-pi-ref="e5"]');
+  assert.equal(attached, false, 'read-only matched styles must auto-detach');
+  assert.equal(matched.matchedRules.length, 1);
+  assert.equal(matched.matchedRules[0].selector, '.btn-primary');
+  assert.equal(matched.keyframes[0].name, 'fadeIn');
+
+  const full = await captureFullPageScreenshotCdp(fakeContents, 'tab_cdp_ro_1');
+  assert.equal(attached, false, 'read-only fullPage capture must auto-detach');
+  assert.equal(full.mimeType, 'image/jpeg');
+  assert.equal(full.width, 1280);
+  assert.equal(full.height, 2400);
+  assert.equal(full.fullPage, true);
+  assert.equal(Buffer.from(full.data, 'base64').toString('utf8'), 'fake-jpeg');
 });

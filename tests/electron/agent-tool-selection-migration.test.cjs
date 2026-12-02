@@ -28,6 +28,8 @@ test('defaults include browser act tools', () => {
   assert.ok(DEFAULT_AGENT_TOOLS.includes('browser_click'));
   assert.ok(DEFAULT_AGENT_TOOLS.includes('browser_type'));
   assert.ok(DEFAULT_AGENT_TOOLS.includes('browser_wait'));
+  assert.ok(DEFAULT_AGENT_TOOLS.includes('browser_inspect'));
+  assert.ok(DEFAULT_AGENT_TOOLS.includes('browser_batch'));
   assert.ok(DEFAULT_AGENT_TOOLS.includes('browser_highlight'));
   assert.ok(DEFAULT_AGENT_TOOLS.includes('workbench_refresh'));
   assert.ok(!DEFAULT_AGENT_TOOLS.includes('browser_evaluate'));
@@ -44,8 +46,8 @@ test('version 3 selections migrate through browser act tools', () => {
   for (const name of [
     'browser_tabs', 'browser_open', 'browser_navigate', 'browser_snapshot', 'browser_screenshot',
     'browser_click', 'browser_hover', 'browser_type', 'browser_press', 'browser_drag',
-    'browser_scroll', 'browser_wait', 'browser_select', 'browser_viewport',
-    'browser_console', 'browser_network',
+    'browser_scroll', 'browser_wait', 'browser_select', 'browser_batch', 'browser_viewport',
+    'browser_inspect', 'browser_console', 'browser_network',
     'browser_dialog', 'browser_download', 'browser_highlight', 'workbench_refresh',
     'desktop_status', 'desktop_apps', 'desktop_windows', 'desktop_launch', 'desktop_act', 'desktop_snapshot', 'desktop_screenshot',
     'desktop_click', 'desktop_type', 'desktop_scroll', 'desktop_drag', 'desktop_hotkey',
@@ -53,7 +55,7 @@ test('version 3 selections migrate through browser act tools', () => {
     assert.ok(next.enabled.includes(name), `missing ${name}`);
   }
   assert.ok(!next.enabled.includes('browser_evaluate'), 'evaluate must not auto-enable');
-  assert.equal(db.getSetting('studio.agent.tools.version'), 13);
+  assert.equal(db.getSetting('studio.agent.tools.version'), 14);
 });
 
 test('version 12 removes the retired desktop tool from selections and every stored profile', () => {

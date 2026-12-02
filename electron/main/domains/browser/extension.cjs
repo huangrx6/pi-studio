@@ -19,12 +19,15 @@ const {
   endBrowserSession,
   evaluateBrowserScript,
   evaluateExternalChrome,
+  executeBrowserBatch,
+  fillBrowserFields,
   getBrowserPreferences,
   getElementRect,
   getTabWebContents,
   handleBrowserDialog,
   highlightBrowserRef,
   hoverBrowserRef,
+  inspectBrowserPage,
   isBrowserEvaluateEnabled,
   listBrowserConsole,
   listBrowserDialogs,
@@ -37,6 +40,7 @@ const {
   navigateExternalChrome,
   browserPreferenceInstructions,
   pressBrowserKey,
+  rememberTabOutline,
   requestCloseBrowserTab,
   requestFocusBrowserTab,
   requestOpenBrowserTab,
@@ -61,6 +65,61 @@ function textResult(text, details) {
   const payload = { output: [{ type: 'text', text: String(text || '') }] };
   if (details !== undefined) payload.details = details;
   return payload;
+}
+
+function formatActionSnapshot(snapshot) {
+  if (!snapshot) return '';
+  if (snapshot.delta) {
+    if (snapshot.delta.mode === 'unchanged') {
+      return '（页面结构无变化）';
+    }
+    if (snapshot.delta.mode === 'diff' && snapshot.delta.text) {
+      return [
+        snapshot.url ? `url: ${snapshot.url}` : '',
+        `变更（+${snapshot.delta.additions}/-${snapshot.delta.removals}）：`,
+        snapshot.delta.text,
+      ].filter(Boolean).join('\n');
+    }
+  }
+  if (!snapshot.outline) return '';
+  const scroll = snapshot.scroll
+    ? `viewport: ${snapshot.scroll.viewportWidth}×${snapshot.scroll.viewportHeight}, scroll: ${snapshot.scroll.y}/${Math.max(0, snapshot.scroll.height - snapshot.scroll.viewportHeight)}px`
+    : '';
+  return [
+    snapshot.url ? `url: ${snapshot.url}` : '',
+    snapshot.title ? `title: ${snapshot.title}` : '',
+    scroll,
+    snapshot.outline,
+  ].filter(Boolean).join('\n');
+}
+
+function actionTextResult(headline, result) {
+  const block = formatActionSnapshot(result?.snapshot);
+  return textResult(block ? `${headline}\n${block}` : headline, result);
+}
+
+async function captureCompactTabSnapshot(tabId, enabled) {
+  if (enabled === false || !tabId) return undefined;
+  try {
+    const entry = resolveBrowserTab(tabId);
+    const contents = getTabWebContents(entry);
+    if (!contents) return undefined;
+    const snap = await captureBrowserSnapshot(contents, { maxChars: 4_500, viewportOnly: true });
+    const outline = snap.outline || '';
+    rememberTabOutline(entry.id, snap.url || entry.url, outline);
+    return {
+      url: snap.url,
+      title: snap.title,
+      mode: snap.mode,
+      scroll: snap.scroll,
+      nodeCount: Object.keys(snap.refs || {}).length,
+      truncated: snap.truncated,
+      warnings: snap.warnings,
+      outline,
+    };
+  } catch {
+    return undefined;
+  }
 }
 
 function formatTabs(tabs) {
@@ -115,10 +174,11 @@ function createBrowserTools(durable, { temporary = false } = {}) {
 
   const browserOpen = defineTool({
     name: 'browser_open',
-    description: 'PRIMARY browser tool: open a page in the Studio tool window browser where the user watches and interacts live. Always prefer Studio workbench browser_* tools over external Chrome DevTools MCP for opening pages, UI testing, clicking, forms, screenshots, console/network checks, and responsive viewport inspection.',
+    description: 'PRIMARY browser tool: open a page in the Studio tool window browser where the user watches and interacts live. Returns a compact initial DOM snapshot with [eN] refs so you can interact immediately without an extra snapshot or screenshot turn.',
     parameters: Type.Object({
       url: Type.String({ description: 'http(s) URL, about:blank, file:// HTML URL, or absolute/relative path to a .html file' }),
       newTab: Type.Optional(Type.Boolean({ description: 'Force a new tab even if URL is already open' })),
+      snapshot: Type.Optional(Type.Boolean({ description: 'Include initial viewport snapshot with [eN] refs (default true)' })),
     }),
     async execute(args, api, context) {
       ensureAgentBrowser();
@@ -136,7 +196,8 @@ function createBrowserTools(durable, { temporary = false } = {}) {
         if (tab?.id) {
           void showBrowserCursorAction(tab.id, { label: `已打开 ${url.slice(0, 48)}`, kind: 'move' });
         }
-        return textResult(`已打开：${tab.url || url}`, { tab, tabs: listBrowserTabs() });
+        const snapshot = tab?.id ? await captureCompactTabSnapshot(tab.id, args.snapshot) : undefined;
+        return actionTextResult(`已打开：${tab.url || url}`, { tab, tabs: listBrowserTabs(), snapshot });
       } finally {
         endBrowserActivity(token);
       }
@@ -145,11 +206,12 @@ function createBrowserTools(durable, { temporary = false } = {}) {
 
   const browserNavigate = defineTool({
     name: 'browser_navigate',
-    description: 'Navigate the active (or specified) workbench browser tab: load a URL, go back/forward, or reload.',
+    description: 'Navigate the active (or specified) workbench browser tab: load a URL, go back/forward, or reload. Includes a compact updated snapshot with [eN] refs by default.',
     parameters: Type.Object({
       tabId: Type.Optional(Type.String({ description: 'Target tab id; defaults to the active tab' })),
       url: Type.Optional(Type.String({ description: 'URL to load' })),
       action: Type.Optional(Type.String({ description: 'back | forward | reload when not loading a URL' })),
+      snapshot: Type.Optional(Type.Boolean({ description: 'Include compact post-navigation snapshot (default true)' })),
     }),
     async execute(args) {
       ensureAgentBrowser();
@@ -173,7 +235,8 @@ function createBrowserTools(durable, { temporary = false } = {}) {
           throw new Error('请提供 url，或 action（back/forward/reload）');
         }
         if (tab?.id) void showBrowserCursorAction(tab.id, { label, kind: 'move' });
-        return textResult(`${tab.title || ''} ${tab.url || ''}`.trim(), { tab });
+        const snapshot = tab?.id ? await captureCompactTabSnapshot(tab.id, args.snapshot) : undefined;
+        return actionTextResult(`${tab.title || ''} ${tab.url || ''}`.trim(), { tab, snapshot });
       } finally {
         endBrowserActivity(token);
       }
@@ -182,10 +245,11 @@ function createBrowserTools(durable, { temporary = false } = {}) {
 
   const browserSnapshot = defineTool({
     name: 'browser_snapshot',
-    description: 'PRIMARY page reading & targeting tool. Captures a compact structural outline of the page with element ref ids (e.g. [e12]) for browser_click/browser_type/browser_scroll. Use viewportOnly=true after scrolling long pages to inspect on-screen elements, selector to scope to a region (e.g. main/table/form), or mode="text" to extract clean readable prose and Markdown tables. Prefer browser_snapshot over browser_screenshot for reading text, tables, and locating interactive controls.',
+    description: 'PRIMARY page reading & targeting tool. Captures a compact structural outline of the page with stable [eN] ref ids for browser_click/browser_type/browser_select/browser_batch. Use interactiveOnly=true for ultra-compact interactive-only trees (like snapshot -i), viewportOnly=true after scrolling long pages, selector to scope to a region, or mode="text" for readable prose and Markdown tables.',
     parameters: Type.Object({
       tabId: Type.Optional(Type.String({ description: 'Target tab id; defaults to the active tab' })),
       mode: Type.Optional(Type.String({ description: 'dom_lite (default) | a11y | text (clean main text & Markdown tables)' })),
+      interactiveOnly: Type.Optional(Type.Boolean({ description: 'Only include interactive controls and top headings (ultra-compact, inspired by snapshot -i)' })),
       viewportOnly: Type.Optional(Type.Boolean({ description: 'Only include elements currently visible in the viewport (recommended after scrolling long pages)' })),
       selector: Type.Optional(Type.String({ description: 'Optional CSS selector to scope the snapshot (e.g. main, article, table, form)' })),
       maxChars: Type.Optional(Type.Number({ minimum: 2000, maximum: 40000, description: 'Soft size budget for the snapshot output' })),
@@ -201,10 +265,14 @@ function createBrowserTools(durable, { temporary = false } = {}) {
       const snapshot = await captureBrowserSnapshot(contents, {
         maxChars: args.maxChars,
         mode: args.mode,
+        interactiveOnly: args.interactiveOnly === true,
         viewportOnly: args.viewportOnly === true,
         selector: args.selector,
         includeIframes: args.includeIframes,
       });
+      if (snapshot.mode !== 'text' && snapshot.outline) {
+        rememberTabOutline(entry.id, snapshot.url || entry.url, snapshot.outline);
+      }
       const details = {
         tabId: entry.id,
         url: snapshot.url,
@@ -241,15 +309,19 @@ function createBrowserTools(durable, { temporary = false } = {}) {
 
   const browserScreenshot = defineTool({
     name: 'browser_screenshot',
-    description: 'Capture a JPEG screenshot of the current workbench browser viewport or a specific element by ref. Use for visual layout verification, charts/canvas, or when the user asks for a screenshot — prefer browser_snapshot for routine reading and element targeting.',
+    description: 'Capture a compact JPEG screenshot of the current workbench browser viewport, a full scrollable page (fullPage=true), or a specific element by ref. Use ONLY when visual appearance matters (layout, CSS styling, colors, light/dark themes, charts/canvas, or user-requested screenshots). Do NOT take screenshots after routine clicks, typing, selecting, or navigation — those tools already return compact DOM diffs.',
     parameters: Type.Object({
       tabId: Type.Optional(Type.String({ description: 'Target tab id; defaults to the active tab' })),
       ref: Type.Optional(Type.String({ description: 'Optional element ref from browser_snapshot to crop the screenshot to that element' })),
+      fullPage: Type.Optional(Type.Boolean({ description: 'Capture the full scrollable page in one shot (up to 6400px height; incompatible with ref)' })),
       clean: Type.Optional(Type.Boolean({ description: 'Temporarily hide the live AI cursor overlay during capture (default true)' })),
     }),
     replay: 'safe',
     async execute(args) {
       ensureAgentBrowser();
+      if (args.ref && args.fullPage === true) {
+        throw new Error('ref 与 fullPage 不能同时指定');
+      }
       const entry = resolveBrowserTab(args.tabId);
       assertSiteActionAllowed(entry.url, 'read');
       const contents = getTabWebContents(entry);
@@ -263,11 +335,15 @@ function createBrowserTools(durable, { temporary = false } = {}) {
       if (hideOverlay) await setBrowserOverlayVisible(entry.id, false);
       let shot;
       try {
-        shot = await captureBrowserScreenshot(contents, { rect });
+        shot = await captureBrowserScreenshot(contents, {
+          tabId: entry.id,
+          rect,
+          fullPage: args.fullPage === true,
+        });
       } finally {
         if (hideOverlay) await setBrowserOverlayVisible(entry.id, true);
       }
-      const label = `${entry.title || entry.url || entry.id}${args.ref ? ` [${args.ref}]` : ''} (${shot.width}×${shot.height})`;
+      const label = `${entry.title || entry.url || entry.id}${args.ref ? ` [${args.ref}]` : args.fullPage ? ' [全页]' : ''} (${shot.width}×${shot.height})`;
       return {
         output: [
           { type: 'text', text: `截图：${label}` },
@@ -278,10 +354,37 @@ function createBrowserTools(durable, { temporary = false } = {}) {
           url: entry.url,
           title: entry.title,
           ref: args.ref || undefined,
+          fullPage: Boolean(shot.fullPage),
           width: shot.width,
           height: shot.height,
         },
       };
+    },
+  });
+
+  const browserInspect = defineTool({
+    name: 'browser_inspect',
+    description: 'Read-only design system, CSS cascade, motion, interactive state diff, and scroll choreography inspector for cloning or analyzing websites without screenshots or L4 eval. Modes: "tokens" (CSS variables, normalized hex palette, typography scale, spacing grid, radii, shadows, button/input styles, breakpoints, SVGs), "element" (exact box model, computed styles, ::before/::after, cross-origin matched CSS rules & @keyframes via read-only CDP, inline SVG), "motion" (durations, spring/easing curves per component context, @keyframes, active Web Animations, automatic hover interactiveDeltas or targeted hoverRef/focusRef/clickRef style diff), "scroll" (multi-stop scroll choreography detecting sticky/fixed, parallax transforms, opacity reveals, and header transitions).',
+    parameters: Type.Object({
+      mode: Type.Optional(Type.String({ description: 'tokens (default) | element | motion | scroll' })),
+      tabId: Type.Optional(Type.String({ description: 'Target tab id; defaults to the active tab' })),
+      ref: Type.Optional(Type.String({ description: 'Element ref from browser_snapshot (for mode="element")' })),
+      selector: Type.Optional(Type.String({ description: 'CSS selector (for mode="element")' })),
+      hoverRef: Type.Optional(Type.String({ description: 'Trigger real hover on this ref and report before/after CSS diff (for mode="motion")' })),
+      focusRef: Type.Optional(Type.String({ description: 'Trigger focus on this ref and report before/after CSS diff (for mode="motion")' })),
+      clickRef: Type.Optional(Type.String({ description: 'Trigger click on this ref and report before/after CSS diff (for mode="motion")' })),
+      sampleHover: Type.Optional(Type.Boolean({ description: 'Automatically sample hover deltas across visible buttons/links in mode="motion" (default true)' })),
+      stops: Type.Optional(Type.Number({ minimum: 3, maximum: 8, description: 'Number of scroll positions to sample in mode="scroll" (default 5)' })),
+      includeSvg: Type.Optional(Type.Boolean({ description: 'Include inline SVG markup in mode="element" (default true)' })),
+      includeMatchedCss: Type.Optional(Type.Boolean({ description: 'Include matched author CSS rules & @keyframes via read-only CDP in mode="element" (default true)' })),
+    }),
+    replay: 'safe',
+    async execute(args) {
+      ensureAgentBrowser();
+      const result = await inspectBrowserPage(args.tabId, args);
+      const serialized = JSON.stringify(result, null, 2);
+      const clipped = serialized.length > 16_000 ? `${serialized.slice(0, 15_960)}\n... (truncated)` : serialized;
+      return textResult(clipped, result);
     },
   });
 
@@ -302,7 +405,7 @@ function createBrowserTools(durable, { temporary = false } = {}) {
         doubleClick: args.doubleClick,
         snapshot: args.snapshot,
       });
-      return textResult(`已点击 ${args.ref}（${result.element?.name || result.element?.tag || ''}）`, result);
+      return actionTextResult(`已点击 ${args.ref}（${result.element?.name || result.element?.tag || ''}）`, result);
     },
   });
 
@@ -312,34 +415,49 @@ function createBrowserTools(durable, { temporary = false } = {}) {
     parameters: Type.Object({
       ref: Type.String({ description: 'Element ref from browser_snapshot (e.g. e12)' }),
       tabId: Type.Optional(Type.String()),
-      snapshot: Type.Optional(Type.Boolean({ description: 'Include a compact follow-up snapshot summary (default true)' })),
+      snapshot: Type.Optional(Type.Boolean({ description: 'Include a compact follow-up snapshot outline (default true)' })),
     }),
     async execute(args) {
       ensureAgentBrowser();
       const result = await hoverBrowserRef(args.tabId, args.ref, { snapshot: args.snapshot });
-      return textResult(`已悬停 ${args.ref}（${result.element?.name || result.element?.tag || ''}）`, result);
+      return actionTextResult(`已悬停 ${args.ref}（${result.element?.name || result.element?.tag || ''}）`, result);
     },
   });
 
   const browserType = defineTool({
     name: 'browser_type',
-    description: 'Type a full text string in one call with live cursor feedback into an element by ref, or into the currently focused input when ref is omitted (e.g. after pressing "/" to open search). Always use browser_type for entering words or queries instead of calling browser_press letter-by-letter.',
+    description: 'Fill an input/textarea/contenteditable/select in one fast call (or fill multiple form fields in a single call via fields=[{ref, value}]). Always prefer fields=[...] to fill multi-field forms in one turn instead of calling browser_type repeatedly.',
     parameters: Type.Object({
-      ref: Type.Optional(Type.String({ description: 'Optional element ref from browser_snapshot; omit to type into the currently focused input' })),
-      text: Type.String({ description: 'Full text to type in one call' }),
+      ref: Type.Optional(Type.String({ description: 'Element ref from browser_snapshot; omit to type into the currently focused input' })),
+      text: Type.Optional(Type.String({ description: 'Full text to type when filling a single field' })),
+      fields: Type.Optional(Type.Array(Type.Object({
+        ref: Type.String({ description: 'Element ref from browser_snapshot' }),
+        value: Type.String({ description: 'Text, select option value/label, or "true"/"false" for checkbox/radio' }),
+        clear: Type.Optional(Type.Boolean({ description: 'Clear existing value first (default true)' })),
+      }), { description: 'Optional batch of form fields to fill in one turn' })),
       tabId: Type.Optional(Type.String()),
       clear: Type.Optional(Type.Boolean({ description: 'Clear existing value first (default true)' })),
       submit: Type.Optional(Type.Boolean({ description: 'Press Enter / submit form after typing' })),
-      snapshot: Type.Optional(Type.Boolean()),
+      snapshot: Type.Optional(Type.Boolean({ description: 'Include compact post-action snapshot outline (default true)' })),
     }),
     async execute(args) {
       ensureAgentBrowser();
+      if (Array.isArray(args.fields) && args.fields.length > 0) {
+        const result = await fillBrowserFields(args.tabId, args.fields, {
+          submit: args.submit,
+          snapshot: args.snapshot,
+        });
+        return actionTextResult(`已批量填写 ${result.filled.length} 个字段`, result);
+      }
+      if (args.text === undefined || args.text === null) {
+        throw new Error('请提供 text，或提供 fields 数组进行批量填写');
+      }
       const result = await typeBrowserRef(args.tabId, args.ref, args.text, {
         clear: args.clear,
         submit: args.submit,
         snapshot: args.snapshot,
       });
-      return textResult(args.ref ? `已输入到 ${args.ref}` : '已输入到当前聚焦输入框', result);
+      return actionTextResult(args.ref ? `已输入到 ${args.ref}` : '已输入到当前聚焦输入框', result);
     },
   });
 
@@ -350,7 +468,7 @@ function createBrowserTools(durable, { temporary = false } = {}) {
       key: Type.String({ description: 'Key or chord such as Escape, Tab, Shift+Tab, Enter, Space, ArrowDown, Meta+K' }),
       ref: Type.Optional(Type.String({ description: 'Optional element ref to focus before pressing the key' })),
       tabId: Type.Optional(Type.String()),
-      snapshot: Type.Optional(Type.Boolean({ description: 'Include a compact follow-up snapshot summary (default false)' })),
+      snapshot: Type.Optional(Type.Boolean({ description: 'Include a compact follow-up snapshot outline (default false)' })),
     }),
     async execute(args) {
       ensureAgentBrowser();
@@ -358,7 +476,7 @@ function createBrowserTools(durable, { temporary = false } = {}) {
         ref: args.ref,
         snapshot: args.snapshot,
       });
-      return textResult(`已按下 ${result.key}`, result);
+      return actionTextResult(`已按下 ${result.key}`, result);
     },
   });
 
@@ -374,27 +492,36 @@ function createBrowserTools(durable, { temporary = false } = {}) {
     async execute(args) {
       ensureAgentBrowser();
       const result = await dragBrowserRefs(args.tabId, args.sourceRef, args.targetRef, { snapshot: args.snapshot });
-      return textResult(`已拖拽 ${args.sourceRef} → ${args.targetRef}`, result);
+      return actionTextResult(`已拖拽 ${args.sourceRef} → ${args.targetRef}`, result);
     },
   });
 
   const browserViewport = defineTool({
     name: 'browser_viewport',
-    description: 'Emulate a specific viewport size or responsive preset in the workbench browser (desktop 1440×900, laptop 1280×800, tablet 768×1024, mobile 390×844, or reset). Because the right-side workbench panel is narrower than a desktop screen, call browser_viewport(preset="laptop" or "desktop") before performing desktop UI testing, layout inspection, or visual screenshots; reset afterwards if appropriate.',
+    description: 'Emulate viewport size/presets (desktop 1440×900, laptop 1280×800, tablet 768×1024, mobile 390×844, or reset) and/or CSS media features (colorScheme: "light" | "dark" | "no-preference" | "reset" for prefers-color-scheme, reducedMotion: "reduce" | "no-preference" | "reset"). You can pass colorScheme alone without changing viewport dimensions to capture light/dark screenshots directly in the workbench browser.',
     parameters: Type.Object({
       preset: Type.Optional(Type.String({ description: 'desktop | laptop | tablet | mobile | reset' })),
       width: Type.Optional(Type.Number({ minimum: 320, maximum: 2560, description: 'Viewport width in CSS pixels' })),
       height: Type.Optional(Type.Number({ minimum: 320, maximum: 1800, description: 'Viewport height in CSS pixels' })),
-      reset: Type.Optional(Type.Boolean({ description: 'Reset to responsive panel width when true' })),
+      colorScheme: Type.Optional(Type.String({ description: 'Emulate prefers-color-scheme: light | dark | no-preference | reset' })),
+      reducedMotion: Type.Optional(Type.String({ description: 'Emulate prefers-reduced-motion: reduce | no-preference | reset' })),
+      reset: Type.Optional(Type.Boolean({ description: 'Reset viewport and active media emulation when true' })),
       tabId: Type.Optional(Type.String()),
     }),
     async execute(args) {
       ensureAgentBrowser();
       const result = await setBrowserViewport(args.tabId, args);
-      const summary = result.viewport
-        ? `已设置视口：${result.viewport.width}×${result.viewport.height}（实际 ${result.actual?.innerWidth || '?'}×${result.actual?.innerHeight || '?'}）`
-        : `已恢复自适应视口（实际 ${result.actual?.innerWidth || '?'}×${result.actual?.innerHeight || '?'}）`;
-      return textResult(summary, result);
+      const parts = [];
+      if (Object.hasOwn(result, 'viewport')) {
+        parts.push(result.viewport
+          ? `视口 ${result.viewport.width}×${result.viewport.height}（实际 ${result.actual?.innerWidth || '?'}×${result.actual?.innerHeight || '?'}）`
+          : `自适应视口（实际 ${result.actual?.innerWidth || '?'}×${result.actual?.innerHeight || '?'}）`);
+      }
+      if (result.media) {
+        parts.push(`prefers-color-scheme=${result.actual?.prefersColorScheme || result.media.colorScheme || 'default'}`);
+        if (result.media.reducedMotion) parts.push(`prefers-reduced-motion=${result.media.reducedMotion}`);
+      }
+      return textResult(`已更新模拟：${parts.join('，') || '完成'}`, result);
     },
   });
 
@@ -450,50 +577,58 @@ function createBrowserTools(durable, { temporary = false } = {}) {
 
   const browserScroll = defineTool({
     name: 'browser_scroll',
-    description: 'Scroll the page by direction/amount, jump directly to top/bottom (position), or scroll a specific ref or CSS selector (e.g. #browser_compatibility) into view.',
+    description: 'Scroll the page by direction/amount, jump directly to top/bottom (position), scroll a specific ref or CSS selector into view, or scroll inside a scrollable container (pass both ref and direction). Includes a compact updated viewport snapshot by default.',
     parameters: Type.Object({
       tabId: Type.Optional(Type.String()),
-      ref: Type.Optional(Type.String({ description: 'If set, scroll this ref into view' })),
+      ref: Type.Optional(Type.String({ description: 'Element ref to scroll into view, or scrollable container ref when paired with direction' })),
       selector: Type.Optional(Type.String({ description: 'Optional CSS selector (e.g. #browser_compatibility, h2) to scroll directly into view' })),
       position: Type.Optional(Type.String({ description: 'top | bottom to jump directly to the top or bottom of the page' })),
       direction: Type.Optional(Type.String({ description: 'down | up | left | right' })),
       amount: Type.Optional(Type.Number({ minimum: 1, maximum: 4000 })),
+      snapshot: Type.Optional(Type.Boolean({ description: 'Include compact updated viewport snapshot (default true)' })),
     }),
     async execute(args) {
       ensureAgentBrowser();
       const result = await scrollBrowser(args.tabId, args);
       const maxScroll = Math.max(0, (result.scrollHeight || 0) - (result.viewportHeight || 0));
-      const pos = Number.isFinite(result.y) && result.scrollHeight
-        ? `（scrollY=${result.y}/${maxScroll}px）`
-        : '';
-      const label = result.mode === 'ref'
-        ? `已滚到 ${args.ref}`
-        : result.mode === 'selector'
-          ? `已滚到 ${args.selector}`
-          : result.mode === 'top'
-            ? '已滚回顶部'
-            : result.mode === 'bottom'
-              ? '已滚到底部'
-              : `已滚动 ${args.direction || 'down'}`;
-      return textResult(`${label}${pos}`, result);
+      const pos = result.containerScroll
+        ? `（容器 scrollTop=${result.containerScroll.y}/${Math.max(0, result.containerScroll.scrollHeight - result.containerScroll.clientHeight)}px）`
+        : Number.isFinite(result.y) && result.scrollHeight
+          ? `（scrollY=${result.y}/${maxScroll}px）`
+          : '';
+      const label = result.mode === 'container'
+        ? `已在容器 ${args.ref} 内滚动 ${args.direction || 'down'}`
+        : result.mode === 'ref'
+          ? `已滚到 ${args.ref}`
+          : result.mode === 'selector'
+            ? `已滚到 ${args.selector}`
+            : result.mode === 'top'
+              ? '已滚回顶部'
+              : result.mode === 'bottom'
+                ? '已滚到底部'
+                : `已滚动 ${args.direction || 'down'}`;
+      return actionTextResult(`${label}${pos}`, result);
     },
   });
 
   const browserWait = defineTool({
     name: 'browser_wait',
-    description: 'Wait until a ref appears, URL contains text, or page text matches.',
+    description: 'Wait until a CSS selector or ref appears, URL contains text, page text appears (textIncludes), loading text disappears (textGone), or network becomes idle (networkIdle).',
     parameters: Type.Object({
       tabId: Type.Optional(Type.String()),
       ref: Type.Optional(Type.String()),
+      selector: Type.Optional(Type.String({ description: 'CSS selector to wait for (e.g. [role="dialog"], .toast)' })),
       urlIncludes: Type.Optional(Type.String()),
       textIncludes: Type.Optional(Type.String()),
+      textGone: Type.Optional(Type.String({ description: 'Wait until this text disappears from the page (e.g. Loading...)' })),
+      networkIdle: Type.Optional(Type.Boolean({ description: 'Wait until all in-flight HTTP requests settle (~280ms quiet window)' })),
       timeoutMs: Type.Optional(Type.Number({ minimum: 100, maximum: 60000 })),
     }),
     replay: 'safe',
     async execute(args) {
       ensureAgentBrowser();
-      if (!args.ref && !args.urlIncludes && !args.textIncludes) {
-        throw new Error('请提供 ref、urlIncludes 或 textIncludes');
+      if (!args.ref && !args.selector && !args.urlIncludes && !args.textIncludes && !args.textGone && args.networkIdle !== true) {
+        throw new Error('请提供 selector、ref、urlIncludes、textIncludes、textGone 或 networkIdle');
       }
       const result = await waitBrowser(args.tabId, args);
       return textResult(`等待完成（${result.waitedMs}ms） ${result.url || ''}`.trim(), result);
@@ -502,7 +637,7 @@ function createBrowserTools(durable, { temporary = false } = {}) {
 
   const browserSelect = defineTool({
     name: 'browser_select',
-    description: 'Select option(s) on a <select> element by ref.',
+    description: 'Select option(s) on a native <select> or custom ARIA combobox/listbox select by ref. Accepts option values or visible labels and returns the updated viewport diff.',
     parameters: Type.Object({
       ref: Type.String(),
       values: Type.Array(Type.String(), { description: 'Option values or visible labels' }),
@@ -512,7 +647,58 @@ function createBrowserTools(durable, { temporary = false } = {}) {
     async execute(args) {
       ensureAgentBrowser();
       const result = await selectBrowserRef(args.tabId, args.ref, args.values, { snapshot: args.snapshot });
-      return textResult(`已选择 ${result.selected?.join(', ') || ''}`, result);
+      const label = result.selected?.join(', ') || result.value || '';
+      return actionTextResult(`已选择 ${label}${result.value !== undefined && result.value !== label ? `（当前值：${result.value}）` : ''}`, result);
+    },
+  });
+
+  const browserBatch = defineTool({
+    name: 'browser_batch',
+    description: 'Execute a sequence of up to 15 browser actions (click, hover, type, select, press, scroll, wait, viewport) in a single turn with one final DOM diff. Dramatically faster than calling individual tools one turn at a time.',
+    parameters: Type.Object({
+      steps: Type.Array(Type.Object({
+        action: Type.String({ description: 'click | hover | type | select | press | scroll | wait | viewport' }),
+        ref: Type.Optional(Type.String()),
+        text: Type.Optional(Type.String()),
+        value: Type.Optional(Type.String()),
+        values: Type.Optional(Type.Array(Type.String())),
+        fields: Type.Optional(Type.Array(Type.Object({
+          ref: Type.String(),
+          value: Type.String(),
+          clear: Type.Optional(Type.Boolean()),
+        }))),
+        key: Type.Optional(Type.String()),
+        button: Type.Optional(Type.String()),
+        doubleClick: Type.Optional(Type.Boolean()),
+        clear: Type.Optional(Type.Boolean()),
+        submit: Type.Optional(Type.Boolean()),
+        selector: Type.Optional(Type.String()),
+        position: Type.Optional(Type.String()),
+        direction: Type.Optional(Type.String()),
+        amount: Type.Optional(Type.Number()),
+        urlIncludes: Type.Optional(Type.String()),
+        textIncludes: Type.Optional(Type.String()),
+        textGone: Type.Optional(Type.String()),
+        networkIdle: Type.Optional(Type.Boolean()),
+        timeoutMs: Type.Optional(Type.Number()),
+        preset: Type.Optional(Type.String()),
+        width: Type.Optional(Type.Number()),
+        height: Type.Optional(Type.Number()),
+        colorScheme: Type.Optional(Type.String()),
+        reducedMotion: Type.Optional(Type.String()),
+        reset: Type.Optional(Type.Boolean()),
+      }), { description: 'Ordered list of steps to execute sequentially (1–15)' }),
+      tabId: Type.Optional(Type.String()),
+      stopOnError: Type.Optional(Type.Boolean({ description: 'Abort on first failed step (default true)' })),
+      snapshot: Type.Optional(Type.Boolean({ description: 'Include final compact DOM diff after batch completes (default true)' })),
+    }),
+    async execute(args) {
+      ensureAgentBrowser();
+      const result = await executeBrowserBatch(args.tabId, args.steps, {
+        stopOnError: args.stopOnError,
+        snapshot: args.snapshot,
+      });
+      return actionTextResult(`已批量完成 ${result.completed}/${result.total} 步操作`, result);
     },
   });
 
@@ -687,6 +873,7 @@ function createBrowserTools(durable, { temporary = false } = {}) {
       browserNavigate,
       browserSnapshot,
       browserScreenshot,
+      browserInspect,
       browserClick,
       browserHover,
       browserType,
@@ -695,6 +882,7 @@ function createBrowserTools(durable, { temporary = false } = {}) {
       browserScroll,
       browserWait,
       browserSelect,
+      browserBatch,
       browserViewport,
       browserConsole,
       browserNetwork,

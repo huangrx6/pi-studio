@@ -100,6 +100,19 @@ function getBrowserSession(partition = BROWSER_PARTITION) {
   return target;
 }
 
+function isManagedBrowserSession(targetSession) {
+  if (!targetSession) return false;
+  if (targetSession === getBrowserSession()) return true;
+  for (const managed of browserSessions.values()) {
+    if (managed === targetSession) return true;
+  }
+  return false;
+}
+
+function clearLocalHtmlRoot(webContentsId) {
+  localHtmlRoots.delete(Number(webContentsId));
+}
+
 function installBrowserSessionGuards(partition = BROWSER_PARTITION) {
   const key = normalizePartition(partition);
   const target = getBrowserSession(key);
@@ -266,12 +279,14 @@ module.exports = {
   BROWSER_PARTITION,
   clearBrowserCookies,
   clearBrowserData,
+  clearLocalHtmlRoot,
   getBrowserCookieStats,
   getBrowserSession,
   importBrowserCookies,
   installBrowserSessionGuards,
   isAllowedRequest,
   isBrowserPermissionAllowed,
+  isManagedBrowserSession,
   normalizePartition,
   parseImportedCookies,
 };

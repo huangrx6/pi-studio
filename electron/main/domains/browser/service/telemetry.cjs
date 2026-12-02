@@ -271,6 +271,16 @@ function listBrowserConsole(tabId, options = {}) {
   return { tabId: entry.id, url, ...data };
 }
 
+function getInflightRequestCount(webContentsId) {
+  const id = Number(webContentsId);
+  if (!Number.isSafeInteger(id) || id <= 0) return 0;
+  let count = 0;
+  for (const item of inflightRequests.values()) {
+    if (item.webContentsId === id) count += 1;
+  }
+  return count;
+}
+
 function listBrowserNetwork(tabId, options = {}) {
   const { resolveBrowserTab } = require('./tabs.cjs');
   const entry = resolveBrowserTab(tabId);
@@ -283,6 +293,7 @@ module.exports = {
   MAX_NETWORK_ENTRIES,
   attachWebContentsTelemetry,
   clearTabTelemetry,
+  getInflightRequestCount,
   installBrowserNetworkTelemetry,
   listBrowserConsole,
   listBrowserNetwork,

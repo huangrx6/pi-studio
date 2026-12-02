@@ -181,12 +181,18 @@ function buildSnapshotScript(options = {}) {
   const maxNodes = Math.min(800, Math.max(50, Number(options.maxNodes) || MAX_NODES));
   const includeIframes = options.includeIframes !== false;
   const viewportOnly = options.viewportOnly === true;
+  const interactiveOnly = options.interactiveOnly === true;
+  const stampRefs = options.stampRefs !== false;
+  const preserveRefs = options.preserveRefs === true;
   const selector = typeof options.selector === 'string' ? options.selector.trim().slice(0, 300) : '';
   return `(() => {
   const maxNodes = ${maxNodes};
   const mode = ${JSON.stringify(mode)};
   const includeIframes = ${includeIframes ? 'true' : 'false'};
   const viewportOnly = ${viewportOnly ? 'true' : 'false'};
+  const interactiveOnly = ${interactiveOnly ? 'true' : 'false'};
+  const stampRefs = ${stampRefs ? 'true' : 'false'};
+  const preserveRefs = ${preserveRefs ? 'true' : 'false'};
   const selector = ${JSON.stringify(selector)};
   const interesting = new Set([
     'a', 'button', 'input', 'textarea', 'select', 'option', 'label',
@@ -198,8 +204,25 @@ function buildSnapshotScript(options = {}) {
   const tree = [];
   const warnings = [];
   let count = 0;
+  let seq = preserveRefs && Number.isFinite(window.__piRefSeq) ? Math.max(0, Math.floor(window.__piRefSeq)) : 0;
   let omitted = 0;
   let stamped = 0;
+
+  function allocateRef(el) {
+    count += 1;
+    if (preserveRefs && el && typeof el.getAttribute === 'function') {
+      const existing = el.getAttribute('data-pi-ref');
+      if (existing && /^e\\d+$/.test(existing) && !Object.prototype.hasOwnProperty.call(refs, existing)) {
+        const num = Number(existing.slice(1));
+        if (Number.isFinite(num) && num > seq) seq = num;
+        return existing;
+      }
+    }
+    seq += 1;
+    const ref = 'e' + seq;
+    stamp(el, ref);
+    return ref;
+  }
 
   const docEl = document.documentElement;
   const vw = Math.max(1, window.innerWidth || docEl?.clientWidth || 0);
@@ -214,6 +237,7 @@ function buildSnapshotScript(options = {}) {
   };
 
   function clearOldMarks(root) {
+    if (!stampRefs || preserveRefs) return;
     try {
       root.querySelectorAll('[data-pi-ref]').forEach((el) => el.removeAttribute('data-pi-ref'));
       const all = root.querySelectorAll('*');
@@ -272,12 +296,22 @@ function buildSnapshotScript(options = {}) {
   }
 
   function nameOf(el) {
-    const labelled = el.getAttribute('aria-label')
-      || el.getAttribute('alt')
-      || el.getAttribute('title')
-      || el.getAttribute('placeholder')
-      || '';
-    if (labelled) return labelled.trim().slice(0, 120);
+    const cleanName = (raw) => String(raw || '').replace(/[\\u200B\\u200C\\u200D\\u2060\\uFEFF]/g, '').replace(/\\s+/g, ' ').trim().slice(0, 120);
+    const labelledBy = el.getAttribute('aria-labelledby');
+    if (labelledBy) {
+      try {
+        const root = el.getRootNode && el.getRootNode().getElementById ? el.getRootNode() : document;
+        const parts = labelledBy.split(/\\s+/).map((id) => {
+          const node = (root.getElementById && root.getElementById(id)) || document.getElementById(id);
+          return node ? cleanName(node.innerText || node.textContent) : '';
+        }).filter(Boolean);
+        if (parts.length) return cleanName(parts.join(' '));
+      } catch {
+        // ignore
+      }
+    }
+    const explicitLabel = cleanName(el.getAttribute('aria-label'));
+    if (explicitLabel) return explicitLabel;
     if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT') {
       const id = el.getAttribute('id');
       if (id) {
@@ -293,7 +327,29 @@ function buildSnapshotScript(options = {}) {
           // ignore
         }
       }
+      try {
+        const wrappingLabel = typeof el.closest === 'function' ? el.closest('label') : null;
+        if (wrappingLabel) {
+          const clone = wrappingLabel.cloneNode(true);
+          clone.querySelectorAll('select, input, textarea').forEach((node) => node.remove());
+          const text = (clone.textContent || '').replace(/\\s+/g, ' ').trim();
+          if (text) return text.slice(0, 120);
+        }
+      } catch {
+        // ignore
+      }
+      if (el.tagName === 'SELECT') {
+        const selOpt = el.selectedOptions && el.selectedOptions[0];
+        const fallback = el.getAttribute('name')
+          || (selOpt ? (selOpt.label || selOpt.textContent || '').replace(/\\s+/g, ' ').trim() : '');
+        if (fallback) return fallback.slice(0, 120);
+      }
     }
+    const secondary = el.getAttribute('alt')
+      || el.getAttribute('title')
+      || el.getAttribute('placeholder')
+      || '';
+    if (secondary.trim()) return secondary.trim().slice(0, 120);
     const text = (el.innerText || el.textContent || '').replace(/\\s+/g, ' ').trim();
     return text.slice(0, 120);
   }
@@ -311,6 +367,11 @@ function buildSnapshotScript(options = {}) {
       if (tag === 'dialog' && !el.open) return true;
       const style = window.getComputedStyle(el);
       if (style.display === 'none' || style.visibility === 'hidden') return true;
+      // Skip 1px visually-hidden form-mirror <select aria-hidden="true" tabindex="-1"> (Radix/Shadcn/Ark UI).
+      if (tag === 'select' && el.getAttribute('aria-hidden') === 'true' && el.tabIndex < 0) {
+        const rect = el.getBoundingClientRect();
+        if (rect.width <= 2 || rect.height <= 2) return true;
+      }
       return false;
     } catch {
       return false;
@@ -321,6 +382,9 @@ function buildSnapshotScript(options = {}) {
     try {
       const style = window.getComputedStyle(el);
       if (style.display === 'none' || style.visibility === 'hidden' || Number(style.opacity) === 0) return null;
+      if (style.display !== 'contents' && typeof el.checkVisibility === 'function') {
+        if (!el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) return null;
+      }
       const rect = el.getBoundingClientRect();
       if (rect.width <= 0 || rect.height <= 0) return null;
       return rect;
@@ -335,11 +399,31 @@ function buildSnapshotScript(options = {}) {
   }
 
   function stamp(el, ref) {
+    if (!stampRefs) return;
     try {
       el.setAttribute('data-pi-ref', ref);
       stamped += 1;
     } catch {
       // ignore
+    }
+  }
+
+  function isClickablePointerLeaf(el) {
+    const tag = el.tagName.toLowerCase();
+    if (tag !== 'div' && tag !== 'span') return false;
+    if (el.hasAttribute('onclick')) return true;
+    try {
+      const style = window.getComputedStyle(el);
+      if (style.cursor !== 'pointer') return false;
+      const parent = el.parentElement;
+      if (parent && window.getComputedStyle(parent).cursor === 'pointer') return false;
+      if (el.querySelector && el.querySelector('a, button, input, select, textarea, [role="button"], [role="link"], [role="combobox"]')) {
+        return false;
+      }
+      const text = (el.innerText || el.textContent || '').replace(/\\s+/g, ' ').trim();
+      return text.length > 0 && text.length <= 80;
+    } catch {
+      return false;
     }
   }
 
@@ -350,6 +434,7 @@ function buildSnapshotScript(options = {}) {
     if (el.getAttribute('role')) return true;
     if (el.tabIndex >= 0) return true;
     if (el.isContentEditable) return true;
+    if (isClickablePointerLeaf(el)) return true;
     if (['link', 'button', 'textbox', 'checkbox', 'radio', 'combobox', 'menuitem', 'tab', 'switch'].includes(role)) {
       return true;
     }
@@ -390,9 +475,7 @@ function buildSnapshotScript(options = {}) {
       if (!childDoc || !childDoc.documentElement) {
         warnings.push('iframe:cross-origin omitted');
         if (count >= maxNodes) { omitted += 1; return null; }
-        count += 1;
-        const ref = 'e' + count;
-        stamp(el, ref);
+        const ref = allocateRef(el);
         const name = nameOf(el) || el.getAttribute('src') || 'iframe';
         refs[ref] = {
           role: 'iframe',
@@ -404,9 +487,7 @@ function buildSnapshotScript(options = {}) {
         return { ref, role: 'iframe', name: refs[ref].name };
       }
       if (count >= maxNodes) { omitted += 1; return null; }
-      count += 1;
-      const ref = 'e' + count;
-      stamp(el, ref);
+      const ref = allocateRef(el);
       const frameName = nameOf(el) || el.getAttribute('name') || el.getAttribute('src') || ('frame-' + count);
       refs[ref] = {
         role: 'iframe',
@@ -441,9 +522,17 @@ function buildSnapshotScript(options = {}) {
       return null;
     }
 
-    const keep = mode === 'a11y'
-      ? a11yInteresting(el)
-      : (interesting.has(tag) || tag === 'dialog' || Boolean(el.getAttribute('role')) || el.tabIndex >= 0 || el.isContentEditable);
+    const clickableLeaf = !interesting.has(tag) && !el.getAttribute('role') && isClickablePointerLeaf(el);
+    const isInteractiveNode = interactiveTags.has(tag)
+      || clickableLeaf
+      || el.tabIndex >= 0
+      || el.isContentEditable
+      || ['link', 'button', 'textbox', 'checkbox', 'radio', 'combobox', 'listbox', 'option', 'menuitem', 'menuitemradio', 'tab', 'switch', 'slider', 'searchbox', 'spinbutton'].includes(roleOf(el));
+    const keep = interactiveOnly
+      ? (isInteractiveNode || /^h[1-3]$/.test(tag) || tag === 'dialog')
+      : mode === 'a11y'
+        ? a11yInteresting(el)
+        : (interesting.has(tag) || tag === 'dialog' || Boolean(el.getAttribute('role')) || el.tabIndex >= 0 || el.isContentEditable || clickableLeaf);
 
     // When viewportOnly is enabled, still traverse through containers so on-screen descendants are captured.
     const onScreen = !viewportOnly || depth === 0 || tag === 'option' || inViewport(rect);
@@ -471,7 +560,7 @@ function buildSnapshotScript(options = {}) {
     }
 
     const children = [];
-    const role = roleOf(el);
+    const role = clickableLeaf ? 'button' : roleOf(el);
     const isContainerOnly = ['body', 'nav', 'main', 'header', 'footer', 'section', 'article', 'form', 'list', 'group'].includes(role)
       || ['body', 'nav', 'main', 'header', 'footer', 'section', 'article', 'form'].includes(tag);
 
@@ -486,18 +575,16 @@ function buildSnapshotScript(options = {}) {
       return { role, children };
     }
 
-    count += 1;
-    const ref = 'e' + count;
-    stamp(el, ref);
+    const ref = allocateRef(el);
     const name = isContainerOnly ? (el.getAttribute('aria-label') || '') : nameOf(el);
     const value = valueOf(el);
     const states = [];
-    if (el.disabled) states.push('disabled');
+    if (el.disabled || el.getAttribute('aria-disabled') === 'true') states.push('disabled');
     if (el.checked) states.push('checked');
     if (el.readOnly) states.push('readonly');
     if (el.getAttribute('aria-expanded') === 'true') states.push('expanded');
     if (el.getAttribute('aria-pressed') === 'true') states.push('pressed');
-    if (el.getAttribute('aria-selected') === 'true') states.push('selected');
+    if (el.getAttribute('aria-selected') === 'true' || (el.tagName === 'OPTION' && el.selected)) states.push('selected');
     if (mode === 'a11y' && el.getAttribute('aria-required') === 'true') states.push('required');
 
     refs[ref] = {
@@ -509,9 +596,16 @@ function buildSnapshotScript(options = {}) {
       ...(framePath && framePath !== 'top' ? { frame: framePath } : {}),
     };
 
-    for (const child of kidsRaw) {
-      const node = walk(child, depth + 1, framePath);
-      if (node) children.push(node);
+    // Redundant child pruning (inspired by browser-use): a named leaf button/link/option
+    // does not need redundant non-interactive child text nodes duplicated underneath it.
+    const pruneKids = (tag === 'button' || tag === 'a' || tag === 'option')
+      && name
+      && (!el.querySelector || !el.querySelector('a, button, input, select, textarea, [role="button"], [role="combobox"], [role="option"]'));
+    if (!pruneKids) {
+      for (const child of kidsRaw) {
+        const node = walk(child, depth + 1, framePath);
+        if (node) children.push(node);
+      }
     }
     return {
       ref,
@@ -532,6 +626,9 @@ function buildSnapshotScript(options = {}) {
   if (!rootEl) rootEl = document.body || document.documentElement;
   const root = walk(rootEl, 0, 'top');
   if (root) tree.push(root);
+  if (stampRefs) {
+    try { window.__piRefSeq = seq; } catch {}
+  }
   return {
     url: location.href,
     title: document.title || '',
@@ -726,6 +823,9 @@ async function captureBrowserSnapshot(contents, options = {}) {
     maxNodes: options.maxNodes,
     includeIframes: options.includeIframes,
     viewportOnly: options.viewportOnly === true,
+    interactiveOnly: options.interactiveOnly === true,
+    stampRefs: options.stampRefs !== false,
+    preserveRefs: options.preserveRefs !== false,
     selector: options.selector,
   });
   const raw = await contents.executeJavaScript(script, true);
@@ -740,10 +840,143 @@ async function captureBrowserSnapshot(contents, options = {}) {
   return snapshot;
 }
 
-const MAX_SCREENSHOT_BYTES = 1_200_000;
+/**
+ * Compact line-level snapshot diff (inspired by vercel-labs/agent-browser diff.rs)
+ * so routine actions return only added/removed lines instead of repeating the whole page.
+ */
+/** @type {Map<string, { url: string, outline: string }>} */
+const lastOutlineByTab = new Map();
+
+function rememberTabOutline(tabId, url, outline) {
+  const key = String(tabId || '');
+  if (!key || typeof outline !== 'string') return;
+  if (lastOutlineByTab.size > 64 && !lastOutlineByTab.has(key)) {
+    const oldest = lastOutlineByTab.keys().next().value;
+    if (oldest !== undefined) lastOutlineByTab.delete(oldest);
+  }
+  lastOutlineByTab.set(key, { url: String(url || ''), outline });
+}
+
+function clearTabOutline(tabId) {
+  lastOutlineByTab.delete(String(tabId || ''));
+}
+
+function diffSnapshotOutlines(beforeText, afterText) {
+  const before = String(beforeText || '');
+  const after = String(afterText || '');
+  if (before === after) {
+    return { changed: false, additions: 0, removals: 0, diff: '' };
+  }
+  const aLines = before ? before.split('\n') : [];
+  const bLines = after ? after.split('\n') : [];
+  // Fast bounded LCS for <= 260 lines; fallback to multiset diff for huge outlines.
+  if (aLines.length <= 260 && bLines.length <= 260) {
+    const m = aLines.length;
+    const n = bLines.length;
+    const dp = Array.from({ length: m + 1 }, () => new Uint16Array(n + 1));
+    for (let i = m - 1; i >= 0; i -= 1) {
+      for (let j = n - 1; j >= 0; j -= 1) {
+        dp[i][j] = aLines[i] === bLines[j]
+          ? dp[i + 1][j + 1] + 1
+          : Math.max(dp[i + 1][j], dp[i][j + 1]);
+      }
+    }
+    const ops = [];
+    let i = 0;
+    let j = 0;
+    let additions = 0;
+    let removals = 0;
+    while (i < m && j < n) {
+      if (aLines[i] === bLines[j]) {
+        ops.push({ tag: ' ', line: aLines[i] });
+        i += 1;
+        j += 1;
+      } else if (dp[i + 1][j] >= dp[i][j + 1]) {
+        ops.push({ tag: '-', line: aLines[i] });
+        removals += 1;
+        i += 1;
+      } else {
+        ops.push({ tag: '+', line: bLines[j] });
+        additions += 1;
+        j += 1;
+      }
+    }
+    while (i < m) { ops.push({ tag: '-', line: aLines[i] }); removals += 1; i += 1; }
+    while (j < n) { ops.push({ tag: '+', line: bLines[j] }); additions += 1; j += 1; }
+    const diffLines = [];
+    for (let idx = 0; idx < ops.length; idx += 1) {
+      const op = ops[idx];
+      if (op.tag !== ' ') {
+        diffLines.push(`${op.tag} ${op.line}`);
+      } else {
+        const nearChange = (idx > 0 && ops[idx - 1].tag !== ' ')
+          || (idx + 1 < ops.length && ops[idx + 1].tag !== ' ');
+        if (nearChange) diffLines.push(`  ${op.line}`);
+      }
+    }
+    return {
+      changed: additions > 0 || removals > 0,
+      additions,
+      removals,
+      diff: diffLines.join('\n'),
+    };
+  }
+  const aSet = new Set(aLines);
+  const bSet = new Set(bLines);
+  const removed = aLines.filter((l) => !bSet.has(l)).map((l) => `- ${l}`);
+  const added = bLines.filter((l) => !aSet.has(l)).map((l) => `+ ${l}`);
+  return {
+    changed: added.length > 0 || removed.length > 0,
+    additions: added.length,
+    removals: removed.length,
+    diff: [...removed, ...added].join('\n'),
+  };
+}
+
+function computeTabOutlineDelta(tabId, url, nextOutline) {
+  const key = String(tabId || '');
+  const prev = key ? lastOutlineByTab.get(key) : null;
+  const nextUrl = String(url || '');
+  const outline = String(nextOutline || '');
+  rememberTabOutline(key, nextUrl, outline);
+  if (!prev || prev.url !== nextUrl || !prev.outline) {
+    return { mode: 'full', changed: true, text: outline };
+  }
+  const result = diffSnapshotOutlines(prev.outline, outline);
+  if (!result.changed) {
+    return { mode: 'unchanged', changed: false, additions: 0, removals: 0, text: '' };
+  }
+  if (result.diff.length > 0 && result.diff.length < outline.length * 0.65) {
+    return {
+      mode: 'diff',
+      changed: true,
+      additions: result.additions,
+      removals: result.removals,
+      text: result.diff,
+    };
+  }
+  return {
+    mode: 'full',
+    changed: true,
+    additions: result.additions,
+    removals: result.removals,
+    text: outline,
+  };
+}
+
+const MAX_SCREENSHOT_BYTES = 380_000;
+const MAX_SCREENSHOT_EDGE = 1_440;
 
 async function captureBrowserScreenshot(contents, options = {}) {
   if (!contents || contents.isDestroyed()) throw new Error('浏览器标签尚未就绪');
+  if (options.fullPage === true && !options.rect) {
+    const { captureFullPageScreenshotCdp } = require('./cdp.cjs');
+    return captureFullPageScreenshotCdp(contents, options.tabId || contents.id, {
+      maxWidth: MAX_SCREENSHOT_EDGE,
+      maxHeight: options.maxHeight || 6400,
+      quality: 76,
+    });
+  }
   const rect = options.rect
     && Number.isFinite(options.rect.width)
     && Number.isFinite(options.rect.height)
@@ -759,18 +992,29 @@ async function captureBrowserScreenshot(contents, options = {}) {
   const image = rect ? await contents.capturePage(rect) : await contents.capturePage();
   if (!image || image.isEmpty()) throw new Error('无法截取当前页面');
   let working = image;
-  let encoded = working.toJPEG(82);
+  // Cap Retina 2x captures to logical 1x desktop edge (<=1440px) so vision turns stay fast and crisp.
+  const initialSize = working.getSize();
+  const longestEdge = Math.max(initialSize.width || 0, initialSize.height || 0);
+  if (longestEdge > MAX_SCREENSHOT_EDGE) {
+    const downscale = MAX_SCREENSHOT_EDGE / longestEdge;
+    working = working.resize({
+      width: Math.max(1, Math.round(initialSize.width * downscale)),
+      height: Math.max(1, Math.round(initialSize.height * downscale)),
+      quality: 'good',
+    });
+  }
+  let encoded = working.toJPEG(78);
   for (let attempt = 0; attempt < 5 && encoded.length > MAX_SCREENSHOT_BYTES; attempt += 1) {
     const size = working.getSize();
-    const scale = attempt === 0 ? 0.75 : 0.7;
+    const scale = attempt === 0 ? 0.8 : 0.72;
     working = working.resize({
       width: Math.max(1, Math.round(size.width * scale)),
       height: Math.max(1, Math.round(size.height * scale)),
       quality: 'good',
     });
-    encoded = working.toJPEG(78 - attempt * 4);
+    encoded = working.toJPEG(Math.max(58, 74 - attempt * 4));
   }
-  if (!encoded.length || encoded.length > MAX_SCREENSHOT_BYTES * 1.5) {
+  if (!encoded.length || encoded.length > MAX_SCREENSHOT_BYTES * 2) {
     throw new Error('截图过大，请缩小窗口或滚动到关键区域后再试');
   }
   return {
@@ -791,6 +1035,10 @@ module.exports = {
   buildSnapshotScript,
   captureBrowserScreenshot,
   captureBrowserSnapshot,
+  clearTabOutline,
+  computeTabOutlineDelta,
+  diffSnapshotOutlines,
   formatSnapshotOutline,
+  rememberTabOutline,
   trimSnapshot,
 };

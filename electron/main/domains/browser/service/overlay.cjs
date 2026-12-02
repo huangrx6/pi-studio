@@ -101,6 +101,7 @@ function overlayBootstrapSnippet() {
       window.__piOverlayHumanDismissBound = true;
       const onHumanInput = (event) => {
         if (!event || !event.isTrusted) return;
+        if (window.__piAgentInputInFlight) return;
         if (!document.getElementById('pi-agent-overlay-root')) return;
         dismissPiOverlaySoon(false);
       };

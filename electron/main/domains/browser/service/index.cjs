@@ -50,7 +50,11 @@ const {
 const {
   captureBrowserScreenshot,
   captureBrowserSnapshot,
+  clearTabOutline,
+  computeTabOutlineDelta,
+  diffSnapshotOutlines,
   formatSnapshotOutline,
+  rememberTabOutline,
   trimSnapshot,
 } = require('./snapshot.cjs');
 const {
@@ -66,6 +70,8 @@ const {
   clickBrowserRef,
   dragBrowserRefs,
   evaluateBrowserScript,
+  executeBrowserBatch,
+  fillBrowserFields,
   getElementRect,
   handleBrowserDialog,
   highlightBrowserRef,
@@ -73,6 +79,7 @@ const {
   listBrowserDialogs,
   parseKeyCombo,
   pressBrowserKey,
+  resolveMediaSpec,
   resolveViewportSpec,
   scrollBrowser,
   selectBrowserRef,
@@ -80,9 +87,15 @@ const {
   setBrowserViewport,
   showBrowserCursorAction,
   typeBrowserRef,
+  validateBatchSteps,
   waitBrowser,
 } = require('./actions.cjs');
 const {
+  INSPECT_MODES,
+  inspectBrowserPage,
+} = require('./inspect.cjs');
+const {
+  getInflightRequestCount,
   listBrowserConsole,
   listBrowserNetwork,
 } = require('./telemetry.cjs');
@@ -118,9 +131,13 @@ const {
   subscribeBrowserPreferences,
 } = require('./settings.cjs');
 const {
+  captureFullPageScreenshotCdp,
   detachBrowserCdp,
+  getMatchedStylesCdp,
+  getTabMediaEmulation,
   listBrowserCdpSessions,
   sendBrowserCdp,
+  setTabMediaEmulation,
 } = require('./cdp.cjs');
 const {
   attachExternalChromeTarget,
@@ -203,6 +220,7 @@ function initializeBrowserService() {
 
 module.exports = {
   BROWSER_PARTITION,
+  INSPECT_MODES,
   VIEWPORT_PRESETS,
   withBrowserOwner,
   activeBrowserTab,
@@ -219,7 +237,12 @@ module.exports = {
   cancelBrowserDownload,
   captureBrowserScreenshot,
   captureBrowserSnapshot,
+  captureFullPageScreenshotCdp,
+  clearTabOutline,
+  computeTabOutlineDelta,
+  diffSnapshotOutlines,
   formatSnapshotOutline,
+  rememberTabOutline,
   clearAllBrowserPasswords,
   clearBrowserCookies,
   clearBrowserData,
@@ -239,6 +262,8 @@ module.exports = {
   ensureBrowserPartitionReady,
   evaluateBrowserScript,
   evaluateExternalChrome,
+  executeBrowserBatch,
+  fillBrowserFields,
   getBiometricStatus,
   getBrowserActivityState,
   getBrowserAdvancedSettings,
@@ -248,6 +273,9 @@ module.exports = {
   getBrowserSession,
   getBrowserTab,
   getElementRect,
+  getInflightRequestCount,
+  getMatchedStylesCdp,
+  getTabMediaEmulation,
   getTabWebContents,
   handleBrowserDialog,
   hasActiveBrowserSession,
@@ -256,6 +284,7 @@ module.exports = {
   importBrowserCookies,
   importBrowserPasswordsCsv,
   initializeBrowserService,
+  inspectBrowserPage,
   installBrowserSessionGuards,
   defaultChromePickerDirectory,
   installChromeWebStoreExtension,
@@ -305,6 +334,7 @@ module.exports = {
   resolveBrowserOpenUrl,
   resolveOpenDestination,
   resolveProfilePartition,
+  resolveMediaSpec,
   resolveViewportSpec,
   isWorkbenchBrowsableTarget,
   resolveLinkOpenTarget,
@@ -322,6 +352,7 @@ module.exports = {
   setBrowserExtensionsEnabled,
   setBrowserOverlayVisible,
   setBrowserViewport,
+  setTabMediaEmulation,
   shouldBlockSystemBrowserOpen,
   showBrowserCursorAction,
   setBrowserControlPaused,
@@ -342,5 +373,6 @@ module.exports = {
   upsertBrowserContact,
   upsertBrowserPassword,
   upsertSitePolicy,
+  validateBatchSteps,
   waitBrowser,
 };

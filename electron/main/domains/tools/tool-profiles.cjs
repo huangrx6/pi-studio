@@ -11,7 +11,7 @@ const { getStudioDatabase } = require('../../core/studio-db.cjs');
 
 const SETTING_KEY = 'studio.agent.tools';
 const SETTING_VERSION_KEY = 'studio.agent.tools.version';
-const SETTING_VERSION = 13;
+const SETTING_VERSION = 14;
 const MCP_RULES_KEY = 'studio.mcp.methodRules.v1';
 const TOOL_PROFILES_KEY = 'studio.agent.toolProfiles.v1';
 
@@ -22,9 +22,9 @@ const DESKTOP_CONTROL_TOOLS = Object.freeze([
 
 const DEFAULT_AGENT_TOOLS = Object.freeze([
   'read', 'write', 'edit', 'bash', 'grep', 'find', 'ls', 'todo', 'tool_search', 'workbench_refresh',
-  'browser_tabs', 'browser_open', 'browser_navigate', 'browser_snapshot', 'browser_screenshot',
+  'browser_tabs', 'browser_open', 'browser_navigate', 'browser_snapshot', 'browser_inspect', 'browser_screenshot',
   'browser_click', 'browser_hover', 'browser_type', 'browser_press', 'browser_drag',
-  'browser_scroll', 'browser_wait', 'browser_select', 'browser_viewport',
+  'browser_scroll', 'browser_wait', 'browser_select', 'browser_batch', 'browser_viewport',
   'browser_console', 'browser_network',
   'browser_dialog', 'browser_download', 'browser_highlight',
   ...DESKTOP_CONTROL_TOOLS,
@@ -217,6 +217,13 @@ function readAgentToolSelection(db = getStudioDatabase()) {
       if (selection.enabled.length >= MAX_AGENT_TOOLS) break;
       selection.enabled.push(name);
     }
+    if (version < 14 && selection.enabled.some((pattern) => matches(pattern, 'browser_open'))) {
+      for (const name of ['browser_inspect', 'browser_batch']) {
+        if (selection.enabled.some((pattern) => matches(pattern, name))) continue;
+        if (selection.enabled.length >= MAX_AGENT_TOOLS) break;
+        selection.enabled.push(name);
+      }
+    }
     const migrated = normalizeSelection(selection);
     try {
       db.transaction(() => {
@@ -231,6 +238,9 @@ function readAgentToolSelection(db = getStudioDatabase()) {
               const additions = [
                 ...(version < 8 && main.enabled.some(pattern => matches(pattern, 'browser_open'))
                   ? ['browser_hover', 'browser_press', 'browser_drag', 'browser_viewport', 'browser_console', 'browser_network']
+                  : []),
+                ...(version < 14 && main.enabled.some(pattern => matches(pattern, 'browser_open'))
+                  ? ['browser_inspect', 'browser_batch']
                   : []),
                 ...(selectionExists && version < 11 ? DESKTOP_CONTROL_TOOLS : []),
               ];

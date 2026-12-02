@@ -209,6 +209,7 @@ const AUDITED_BROWSER_MUTATING_TOOLS = new Set([
   'browser_press',
   'browser_drag',
   'browser_select',
+  'browser_batch',
   'browser_dialog',
   'browser_evaluate',
   'browser_cdp',

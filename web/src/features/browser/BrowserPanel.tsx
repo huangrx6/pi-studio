@@ -67,6 +67,7 @@ type WebviewElement = HTMLElement & {
   isDevToolsOpened(): boolean;
   setZoomFactor?: (factor: number) => void;
   insertCSS?: (css: string) => Promise<string>;
+  removeInsertedCSS?: (key: string) => Promise<void>;
   getWebContentsId?: () => number;
   addEventListener(type: string, listener: (event: unknown) => void): void;
   removeEventListener(type: string, listener: (event: unknown) => void): void;
@@ -186,6 +187,7 @@ function GuestFrame({
   zoomRef.current = zoomPercent;
   const appearanceRef = useRef(appearance);
   appearanceRef.current = appearance;
+  const appearanceCssKeyRef = useRef<string | null>(null);
 
   const applyViewTuning = useCallback((view: WebviewElement) => {
     try {
@@ -194,10 +196,17 @@ function GuestFrame({
       // Guest may not be attached yet.
     }
     try {
+      const prevKey = appearanceCssKeyRef.current;
+      appearanceCssKeyRef.current = null;
+      if (prevKey) {
+        void view.removeInsertedCSS?.(prevKey)?.catch(() => {});
+      }
       const scheme = appearanceRef.current === 'system'
         ? (document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light')
         : appearanceRef.current;
-      void view.insertCSS?.(`:root { color-scheme: ${scheme}; }`)?.catch(() => {});
+      void view.insertCSS?.(`:root { color-scheme: ${scheme}; }`)?.then((key) => {
+        if (typeof key === 'string' && key) appearanceCssKeyRef.current = key;
+      })?.catch(() => {});
     } catch {
       // Ignore if guest is not ready.
     }

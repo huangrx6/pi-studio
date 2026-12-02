@@ -6,8 +6,9 @@
  */
 const { AsyncLocalStorage } = require('node:async_hooks');
 const { webContents } = require('electron');
-const { getBrowserSession } = require('./session.cjs');
+const { clearLocalHtmlRoot, isManagedBrowserSession } = require('./session.cjs');
 const { attachWebContentsTelemetry } = require('./telemetry.cjs');
+const { clearTabOutline } = require('./snapshot.cjs');
 
 /** @type {Map<string, object>} */
 const tabs = new Map();
@@ -155,6 +156,7 @@ function unregisterBrowserTab(id) {
   const entry = getBrowserTab(id);
   if (!entry) return false;
   tabs.delete(entry.id);
+  clearTabOutline(entry.id);
   if (entry.webContentsId) byWebContentsId.delete(entry.webContentsId);
   if (activeId === entry.id) {
     activeId = tabs.keys().next().value || '';
@@ -247,10 +249,11 @@ function subscribeBrowserTabs(listener) {
 
 function installBrowserTabWatchers(app) {
   app.on('web-contents-created', (_event, contents) => {
-    if (contents.getType() !== 'webview' || contents.session !== getBrowserSession()) return;
+    if (contents.getType() !== 'webview' || !isManagedBrowserSession(contents.session)) return;
     const id = contents.id;
     attachWebContentsTelemetry(contents);
     contents.on('destroyed', () => {
+      clearLocalHtmlRoot(id);
       unregisterByWebContentsId(id);
     });
   });

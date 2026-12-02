@@ -33,7 +33,13 @@ test('trimSnapshot compacts oversized trees', () => {
   assert.ok(snapshot.warnings.some((item) => /truncat|compact/i.test(item)));
 });
 
-const { buildSnapshotScript, formatSnapshotOutline } = require('../../electron/main/domains/browser/service/snapshot.cjs');
+const {
+  buildSnapshotScript,
+  clearTabOutline,
+  computeTabOutlineDelta,
+  diffSnapshotOutlines,
+  formatSnapshotOutline,
+} = require('../../electron/main/domains/browser/service/snapshot.cjs');
 
 test('buildSnapshotScript compiles valid JS across all modes and options', () => {
   const domLite = buildSnapshotScript({ mode: 'dom_lite', maxNodes: 50 });
@@ -52,6 +58,24 @@ test('buildSnapshotScript compiles valid JS across all modes and options', () =>
   assert.doesNotThrow(() => new Function(textMode), 'text mode script must be valid JS');
   assert.match(textMode, /mode: 'text'/);
   assert.match(textMode, /formatTable/);
+
+  const nonStamping = buildSnapshotScript({ mode: 'dom_lite', stampRefs: false });
+  assert.doesNotThrow(() => new Function(nonStamping), 'non-stamping script must be valid JS');
+  assert.match(nonStamping, /stampRefs = false/);
+  assert.match(nonStamping, /el\.tagName === 'OPTION' && el\.selected/);
+  assert.match(nonStamping, /aria-hidden/);
+  assert.match(nonStamping, /aria-labelledby/);
+  assert.match(nonStamping, /isClickablePointerLeaf/);
+
+  const preserved = buildSnapshotScript({ mode: 'dom_lite', preserveRefs: true, viewportOnly: true });
+  assert.doesNotThrow(() => new Function(preserved), 'preserveRefs script must be valid JS');
+  assert.match(preserved, /preserveRefs = true/);
+  assert.match(preserved, /__piRefSeq/);
+
+  const interactive = buildSnapshotScript({ mode: 'dom_lite', interactiveOnly: true });
+  assert.doesNotThrow(() => new Function(interactive), 'interactiveOnly script must be valid JS');
+  assert.match(interactive, /interactiveOnly = true/);
+  assert.match(interactive, /checkVisibility/);
 });
 
 test('formatSnapshotOutline produces compact single-pass outline without duplicating refs JSON', () => {
@@ -88,4 +112,62 @@ test('trimSnapshot preserves mode and warnings', () => {
   assert.equal(snapshot.mode, 'a11y');
   assert.deepEqual(snapshot.warnings, ['iframe:cross-origin omitted']);
   assert.equal(snapshot.stampedCount, 1);
+});
+
+test('diffSnapshotOutlines and computeTabOutlineDelta produce compact diffs and handle unchanged/URL switches', () => {
+  const before = [
+    '- heading "Settings" [e1]',
+    '- navigation "Primary Sidebar" [e2]',
+    '- link "General Preferences" [e3]',
+    '- link "Appearance & Theme" [e4]',
+    '- link "Keyboard Shortcuts" [e5]',
+    '- link "Connected Accounts" [e6]',
+    '- combobox "Theme" [e7] val="dark"',
+    '- button "Save Changes" [e8]',
+    '- text "Status: idle"',
+    '- link "Documentation" [e9]',
+    '- link "Release Notes" [e10]',
+    '- link "Help Center" [e11]',
+  ].join('\n');
+  const after = [
+    '- heading "Settings" [e1]',
+    '- navigation "Primary Sidebar" [e2]',
+    '- link "General Preferences" [e3]',
+    '- link "Appearance & Theme" [e4]',
+    '- link "Keyboard Shortcuts" [e5]',
+    '- link "Connected Accounts" [e6]',
+    '- combobox "Theme" [e7] val="light"',
+    '- button "Save Changes" [e8]',
+    '- text "Status: saved"',
+    '- link "Documentation" [e9]',
+    '- link "Release Notes" [e10]',
+    '- link "Help Center" [e11]',
+  ].join('\n');
+
+  const unchanged = diffSnapshotOutlines(before, before);
+  assert.equal(unchanged.changed, false);
+  assert.equal(unchanged.additions, 0);
+  assert.equal(unchanged.removals, 0);
+
+  const changed = diffSnapshotOutlines(before, after);
+  assert.equal(changed.changed, true);
+  assert.equal(changed.additions, 2);
+  assert.equal(changed.removals, 2);
+  assert.match(changed.diff, /- - combobox "Theme" \[e7\] val="dark"/);
+  assert.match(changed.diff, /\+ - combobox "Theme" \[e7\] val="light"/);
+
+  clearTabOutline('tab_diff_test');
+  const first = computeTabOutlineDelta('tab_diff_test', 'https://a.test/', before);
+  assert.equal(first.mode, 'full');
+
+  const same = computeTabOutlineDelta('tab_diff_test', 'https://a.test/', before);
+  assert.equal(same.mode, 'unchanged');
+
+  const delta = computeTabOutlineDelta('tab_diff_test', 'https://a.test/', after);
+  assert.equal(delta.mode, 'diff');
+  assert.match(delta.text, /val="light"/);
+
+  const nav = computeTabOutlineDelta('tab_diff_test', 'https://b.test/', after);
+  assert.equal(nav.mode, 'full');
+  clearTabOutline('tab_diff_test');
 });

@@ -5,7 +5,8 @@
  */
 const { getTabWebContents, listBrowserTabs, resolveBrowserTab } = require('./tabs.cjs');
 const { scopedTypography } = require('../../appearance/theme.cjs');
-const { captureBrowserSnapshot } = require('./snapshot.cjs');
+const { captureBrowserSnapshot, computeTabOutlineDelta } = require('./snapshot.cjs');
+const { getInflightRequestCount } = require('./telemetry.cjs');
 const {
   beginBrowserActivity,
   endBrowserActivity,
@@ -16,6 +17,7 @@ const {
 const { requestRevealBrowserTab, requestSetBrowserViewport } = require('./commands.cjs');
 const { assertSiteActionAllowed } = require('./site-policy.cjs');
 const { assertBrowserEvaluateAllowed, getBrowserPreferences } = require('./settings.cjs');
+const { setTabMediaEmulation } = require('./cdp.cjs');
 const {
   buildAgentCursorScript,
   buildAgentCursorStatusScript,
@@ -23,12 +25,12 @@ const {
   buildOverlayVisibilityScript,
 } = require('./overlay.cjs');
 
-const VISUAL_GLIDE_MS = 220;
+const VISUAL_GLIDE_MS = 40;
 
 const FIND_REF_HELPER = `
-  const findPiRef = (ref) => {
-    if (!ref) return null;
-    const selector = '[data-pi-ref=' + JSON.stringify(String(ref)) + ']';
+  const findAttrDeep = (attr, val) => {
+    if (!attr) return null;
+    const selector = '[' + attr + '=' + JSON.stringify(String(val)) + ']';
     const search = (root) => {
       if (!root || typeof root.querySelector !== 'function') return null;
       try {
@@ -54,6 +56,251 @@ const FIND_REF_HELPER = `
       return null;
     };
     return search(document);
+  };
+  const clearAttrDeep = (attr) => {
+    const selector = '[' + attr + ']';
+    const clear = (root) => {
+      if (!root || typeof root.querySelectorAll !== 'function') return;
+      try {
+        root.querySelectorAll(selector).forEach((el) => el.removeAttribute(attr));
+        for (const el of root.querySelectorAll('*')) {
+          if (el.shadowRoot) clear(el.shadowRoot);
+          if (el.tagName === 'IFRAME') {
+            try { if (el.contentDocument) clear(el.contentDocument); } catch {}
+          }
+        }
+      } catch {}
+    };
+    clear(document);
+  };
+  const findPiRef = (ref) => (ref ? findAttrDeep('data-pi-ref', ref) : null);
+`;
+
+const COMMIT_NATIVE_SELECT_HELPER = `
+  const normSelectText = (raw) => String(raw ?? '')
+    .replace(/[\\u200B\\u200C\\u200D\\u2060\\uFEFF]/g, '')
+    .replace(/\\s+/g, ' ')
+    .trim();
+  const isNodeDisabled = (node) => Boolean(
+    node && (node.disabled || (typeof node.matches === 'function' && node.matches(':disabled')) || node.closest?.('[inert]'))
+  );
+  const commitNativeSelect = (selectEl, wantedList, explicitOption = null) => {
+    if (!selectEl || selectEl.tagName !== 'SELECT') {
+      return { ok: false, error: '目标不是下拉框' };
+    }
+    if (isNodeDisabled(selectEl)) {
+      return { ok: false, error: '下拉框处于禁用状态' };
+    }
+    const win = selectEl.ownerDocument?.defaultView || window;
+    const options = Array.from(selectEl.options || []);
+    let matches = [];
+    if (explicitOption) {
+      const idx = options.indexOf(explicitOption);
+      if (idx >= 0) {
+        if (isNodeDisabled(explicitOption)) return { ok: false, error: '该选项处于禁用状态' };
+        matches = [{
+          index: idx,
+          option: explicitOption,
+          text: normSelectText(explicitOption.label || explicitOption.textContent),
+        }];
+      }
+    }
+    if (!matches.length) {
+      const wanted = Array.isArray(wantedList)
+        ? wantedList.map((v) => String(v ?? ''))
+        : [String(wantedList ?? '')];
+      const matchedIndexes = new Set();
+      for (const w of wanted) {
+        const wNorm = normSelectText(w);
+        const wLower = wNorm.toLowerCase();
+        let foundIdx = options.findIndex((opt) => {
+          if (isNodeDisabled(opt)) return false;
+          const optVal = String(opt.value ?? '');
+          const optText = normSelectText(opt.textContent);
+          const optLabel = normSelectText(opt.label);
+          return optVal === w
+            || (optText && optText === wNorm)
+            || (optLabel && optLabel === wNorm);
+        });
+        if (foundIdx < 0) {
+          foundIdx = options.findIndex((opt) => {
+            if (isNodeDisabled(opt)) return false;
+            const optVal = String(opt.value ?? '').trim().toLowerCase();
+            const optText = normSelectText(opt.textContent).toLowerCase();
+            const optLabel = normSelectText(opt.label).toLowerCase();
+            return optVal === wLower
+              || (optText && optText === wLower)
+              || (optLabel && optLabel === wLower);
+          });
+        }
+        if (foundIdx >= 0 && !matchedIndexes.has(foundIdx)) {
+          matchedIndexes.add(foundIdx);
+          const opt = options[foundIdx];
+          const optText = normSelectText(opt.textContent);
+          const optLabel = normSelectText(opt.label);
+          matches.push({ index: foundIdx, option: opt, text: optText || optLabel || String(opt.value ?? '') });
+        }
+      }
+    }
+    if (!matches.length) {
+      const available = options
+        .filter((opt) => !isNodeDisabled(opt))
+        .slice(0, 12)
+        .map((opt) => {
+          const text = normSelectText(opt.label || opt.textContent);
+          const val = String(opt.value ?? '');
+          return val && text && val !== text ? text + ' (' + val + ')' : (text || val);
+        })
+        .filter(Boolean);
+      return {
+        ok: false,
+        error: available.length ? ('没有匹配的选项（可选：' + available.join(' / ') + '）') : '没有匹配的选项',
+      };
+    }
+    if (!selectEl.multiple && matches.length > 1) {
+      matches = [matches[0]];
+    }
+    const prevValue = String(selectEl.value ?? '');
+    if (typeof selectEl.focus === 'function') selectEl.focus();
+    const selectProto = win.HTMLSelectElement?.prototype || HTMLSelectElement.prototype;
+    const optProto = win.HTMLOptionElement?.prototype || HTMLOptionElement.prototype;
+    const selectValSetter = Object.getOwnPropertyDescriptor(selectProto, 'value')?.set;
+    const optSelSetter = Object.getOwnPropertyDescriptor(optProto, 'selected')?.set;
+    const setOptSelected = (opt, flag) => {
+      if (optSelSetter) optSelSetter.call(opt, flag);
+      else opt.selected = flag;
+    };
+    if (selectEl.multiple) {
+      const hitSet = new Set(matches.map((m) => m.option));
+      for (const opt of options) setOptSelected(opt, hitSet.has(opt));
+    } else {
+      const chosen = matches[0];
+      try {
+        if (selectEl._valueTracker && typeof selectEl._valueTracker.setValue === 'function') {
+          selectEl._valueTracker.setValue(prevValue);
+        }
+      } catch {}
+      selectEl.selectedIndex = chosen.index;
+      if (selectValSetter) selectValSetter.call(selectEl, chosen.option.value);
+      else selectEl.value = chosen.option.value;
+      if (!chosen.option.selected) setOptSelected(chosen.option, true);
+    }
+    selectEl.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
+    selectEl.dispatchEvent(new Event('change', { bubbles: true }));
+    return {
+      ok: true,
+      kind: 'native-select',
+      multiple: Boolean(selectEl.multiple),
+      expectedValue: selectEl.multiple ? null : String(matches[0].option.value ?? ''),
+      selected: matches.map((m) => (m.option.value !== '' ? m.option.value : m.text)),
+      selectedText: matches.map((m) => m.text).filter(Boolean),
+      value: String(selectEl.value ?? ''),
+    };
+  };
+`;
+
+const COMPUTE_TOP_POINT_HELPER = `
+  const computeTopViewportPoint = (el) => {
+    const rect = el.getBoundingClientRect();
+    if (rect.width <= 0 && rect.height <= 0) return null;
+    const cx = rect.left + Math.min(rect.width / 2, Math.max(4, rect.width - 4));
+    const cy = rect.top + Math.min(rect.height / 2, Math.max(4, rect.height - 4));
+    let topX = cx;
+    let topY = cy;
+    let curWin = el.ownerDocument?.defaultView || window;
+    while (curWin && curWin !== window) {
+      const frame = curWin.frameElement;
+      if (!frame) break;
+      const fr = frame.getBoundingClientRect();
+      const cs = (frame.ownerDocument?.defaultView || window).getComputedStyle(frame);
+      topX += fr.left + (parseFloat(cs.borderLeftWidth) || 0) + (parseFloat(cs.paddingLeft) || 0);
+      topY += fr.top + (parseFloat(cs.borderTopWidth) || 0) + (parseFloat(cs.paddingTop) || 0);
+      curWin = frame.ownerDocument?.defaultView;
+    }
+    const hitDeep = (root, x, y) => {
+      if (!root || typeof root.elementFromPoint !== 'function') return null;
+      let hit = root.elementFromPoint(x, y);
+      while (hit) {
+        if (hit === el || (typeof el.contains === 'function' && el.contains(hit))) return hit;
+        if (hit.shadowRoot && typeof hit.shadowRoot.elementFromPoint === 'function') {
+          const next = hit.shadowRoot.elementFromPoint(x, y);
+          if (!next || next === hit) break;
+          hit = next;
+          continue;
+        }
+        if (hit.tagName === 'IFRAME') {
+          try {
+            const doc = hit.contentDocument;
+            if (!doc) break;
+            const fr = hit.getBoundingClientRect();
+            const cs = (hit.ownerDocument?.defaultView || window).getComputedStyle(hit);
+            const ix = x - fr.left - (parseFloat(cs.borderLeftWidth) || 0) - (parseFloat(cs.paddingLeft) || 0);
+            const iy = y - fr.top - (parseFloat(cs.borderTopWidth) || 0) - (parseFloat(cs.paddingTop) || 0);
+            hit = doc.elementFromPoint(ix, iy);
+            x = ix;
+            y = iy;
+            continue;
+          } catch {
+            break;
+          }
+        }
+        break;
+      }
+      return hit;
+    };
+    const vw = window.innerWidth || document.documentElement?.clientWidth || 0;
+    const vh = window.innerHeight || document.documentElement?.clientHeight || 0;
+    const inViewport = topX >= 0 && topY >= 0 && topX <= vw && topY <= vh;
+    const hit = inViewport ? hitDeep(document, topX, topY) : null;
+    const hittable = Boolean(
+      hit && (
+        hit === el
+        || (typeof el.contains === 'function' && el.contains(hit))
+        || (typeof hit.contains === 'function' && hit.contains(el))
+      )
+    );
+    return {
+      cx,
+      cy,
+      topX: Math.round(topX),
+      topY: Math.round(topY),
+      hittable,
+      inViewport,
+    };
+  };
+`;
+
+const DISPATCH_SPEC_CLICK_HELPER = `
+  const dispatchSpecClick = (el, cx, cy, btn, dbl) => {
+    const win = el.ownerDocument?.defaultView || window;
+    const PtrEvent = win.PointerEvent || PointerEvent;
+    const MsEvent = win.MouseEvent || MouseEvent;
+    const base = { bubbles: true, cancelable: true, composed: true, view: win, clientX: cx, clientY: cy, button: btn };
+    const downMouse = { ...base, buttons: btn === 2 ? 2 : btn === 1 ? 4 : 1 };
+    const upMouse = { ...base, buttons: 0 };
+    const downPtr = { ...downMouse, pointerId: 1, pointerType: 'mouse', isPrimary: true };
+    const upPtr = { ...upMouse, pointerId: 1, pointerType: 'mouse', isPrimary: true };
+    el.dispatchEvent(new PtrEvent('pointerover', upPtr));
+    el.dispatchEvent(new MsEvent('mouseover', upMouse));
+    el.dispatchEvent(new PtrEvent('pointerdown', downPtr));
+    el.dispatchEvent(new MsEvent('mousedown', downMouse));
+    if (typeof el.focus === 'function') el.focus();
+    el.dispatchEvent(new PtrEvent('pointerup', upPtr));
+    el.dispatchEvent(new MsEvent('mouseup', upMouse));
+    if (btn === 2) {
+      el.dispatchEvent(new MsEvent('contextmenu', upMouse));
+    } else {
+      if (typeof el.click === 'function') el.click();
+      else el.dispatchEvent(new MsEvent('click', { ...upMouse, detail: 1 }));
+      if (dbl) {
+        el.dispatchEvent(new PtrEvent('pointerdown', { ...downPtr, detail: 2 }));
+        el.dispatchEvent(new MsEvent('mousedown', { ...downMouse, detail: 2 }));
+        el.dispatchEvent(new PtrEvent('pointerup', { ...upPtr, detail: 2 }));
+        el.dispatchEvent(new MsEvent('mouseup', { ...upMouse, detail: 2 }));
+        if (typeof el.click === 'function') el.click();
+        el.dispatchEvent(new MsEvent('dblclick', { ...upMouse, detail: 2 }));
+      }
+    }
   };
 `;
 
@@ -186,23 +433,65 @@ function withTabAction(tabId, actionClass, work, meta = {}) {
   });
 }
 
-async function maybeSnapshot(entry, enabled) {
+async function maybeSnapshot(entry, enabled, opts = {}) {
   if (enabled === false) return undefined;
   const contents = getTabWebContents(entry);
   if (!contents) return undefined;
   try {
-    const snapshot = await captureBrowserSnapshot(contents, { maxChars: 6_000 });
+    // Preserve existing data-pi-ref stamps so parallel/chained actions never break,
+    // while stamping newly revealed elements (dropdowns, modals, errors) and returning
+    // a compact viewport outline directly to the Agent to avoid blind extra turns/screenshots.
+    const snapshot = await captureBrowserSnapshot(contents, {
+      maxChars: Number(opts.maxChars) || 3_600,
+      viewportOnly: opts.viewportOnly !== false,
+      preserveRefs: opts.preserveRefs !== false,
+    });
+    const outline = snapshot.outline || '';
+    const delta = opts.fullOutline === true
+      ? { mode: 'full', changed: true, text: outline }
+      : computeTabOutlineDelta(entry.id, snapshot.url || entry.url, outline);
     return {
       url: snapshot.url,
       title: snapshot.title,
       mode: snapshot.mode,
+      scroll: snapshot.scroll,
       nodeCount: Object.keys(snapshot.refs || {}).length,
       truncated: snapshot.truncated,
       warnings: snapshot.warnings,
+      outline,
+      delta,
     };
   } catch {
     return undefined;
   }
+}
+
+async function withAgentInputFlag(contents, work) {
+  if (!contents || contents.isDestroyed?.()) return work();
+  try { await contents.executeJavaScript('window.__piAgentInputInFlight = true;', true); } catch {}
+  try {
+    return await work();
+  } finally {
+    try { await contents.executeJavaScript('window.__piAgentInputInFlight = false;', true); } catch {}
+  }
+}
+
+async function sendNativeMouseClick(contents, topX, topY, { buttonName = 'left', doubleClick = false } = {}) {
+  if (!contents || typeof contents.sendInputEvent !== 'function') return false;
+  const zoom = typeof contents.getZoomFactor === 'function' ? (Number(contents.getZoomFactor()) || 1) : 1;
+  const x = Math.max(0, Math.round(topX * zoom));
+  const y = Math.max(0, Math.round(topY * zoom));
+  await withAgentInputFlag(contents, async () => {
+    contents.sendInputEvent({ type: 'mouseMove', x, y });
+    contents.sendInputEvent({ type: 'mouseDown', x, y, button: buttonName, clickCount: 1 });
+    contents.sendInputEvent({ type: 'mouseUp', x, y, button: buttonName, clickCount: 1 });
+    if (doubleClick) {
+      contents.sendInputEvent({ type: 'mouseDown', x, y, button: buttonName, clickCount: 2 });
+      contents.sendInputEvent({ type: 'mouseUp', x, y, button: buttonName, clickCount: 2 });
+    }
+    await sleep(50);
+  });
+  return true;
 }
 
 function highlightScript(ref, label, clearOthers) {
@@ -371,46 +660,91 @@ async function clickBrowserRef(tabId, ref, options = {}) {
   const actionLabel = doubleClick ? '双击' : buttonName === 'right' ? '右键点击' : '点击';
   return withTabAction(tabId, 'act', async (id) => {
     await flashHighlight(id, target, options.label || actionLabel, 'click');
-    const { entry, result } = await runInTab(id, `(() => {
+    const { entry, contents, result: probe } = await runInTab(id, `(async () => {
       ${FIND_REF_HELPER}
-      const el = findPiRef(${JSON.stringify(target)});
+      ${COMMIT_NATIVE_SELECT_HELPER}
+      ${COMPUTE_TOP_POINT_HELPER}
+      let el = findPiRef(${JSON.stringify(target)});
       if (!el) return { ok: false, error: '找不到元素，请重新 snapshot' };
-      el.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
-      const rect = el.getBoundingClientRect();
-      const cx = rect.left + Math.min(rect.width / 2, Math.max(4, rect.width - 4));
-      const cy = rect.top + Math.min(rect.height / 2, Math.max(4, rect.height - 4));
-      const btn = ${buttonIndex};
-      const dbl = ${doubleClick ? 'true' : 'false'};
-      const opts = { bubbles: true, cancelable: true, view: window, clientX: cx, clientY: cy, button: btn, buttons: btn === 2 ? 2 : btn === 1 ? 4 : 1 };
-      el.dispatchEvent(new PointerEvent('pointerover', opts));
-      el.dispatchEvent(new MouseEvent('mouseover', opts));
-      el.dispatchEvent(new PointerEvent('pointerdown', opts));
-      el.dispatchEvent(new MouseEvent('mousedown', opts));
-      if (typeof el.focus === 'function') el.focus();
-      if (btn === 2) {
-        el.dispatchEvent(new PointerEvent('pointerup', opts));
-        el.dispatchEvent(new MouseEvent('mouseup', opts));
-        el.dispatchEvent(new MouseEvent('contextmenu', opts));
-      } else {
-        if (typeof el.click === 'function') el.click();
-        el.dispatchEvent(new PointerEvent('pointerup', opts));
-        el.dispatchEvent(new MouseEvent('mouseup', opts));
-        if (dbl) {
-          el.dispatchEvent(new MouseEvent('mousedown', { ...opts, detail: 2 }));
-          if (typeof el.click === 'function') el.click();
-          el.dispatchEvent(new MouseEvent('mouseup', { ...opts, detail: 2 }));
-          el.dispatchEvent(new MouseEvent('dblclick', { ...opts, detail: 2 }));
+      if (el.tagName === 'LABEL' && el.control) el = el.control;
+      if (el.closest?.('[inert]')) return { ok: false, error: '目标处于不可交互区域（inert）' };
+      if (typeof el.matches === 'function' && el.matches(':disabled')) return { ok: false, error: '目标处于禁用状态' };
+      if (el.tagName === 'OPTION') {
+        const selectEl = typeof el.closest === 'function' ? el.closest('select') : null;
+        if (selectEl) {
+          const committed = commitNativeSelect(selectEl, [], el);
+          if (!committed.ok) return committed;
+          return {
+            ok: true,
+            handled: true,
+            tag: 'option',
+            name: String(el.label || el.textContent || el.value || '').replace(/\\s+/g, ' ').trim().slice(0, 80),
+            value: committed.value,
+            selected: committed.selected,
+          };
         }
       }
+      el.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
+      // Actionability stability check (inspired by playwright-mcp): wait up to ~100ms
+      // if an animated drawer/button is still moving before measuring click coordinates.
+      let prev = el.getBoundingClientRect();
+      const settleEnd = performance.now() + 100;
+      while (performance.now() < settleEnd) {
+        await new Promise((r) => requestAnimationFrame(r));
+        const cur = el.getBoundingClientRect();
+        if (Math.abs(cur.left - prev.left) <= 1 && Math.abs(cur.top - prev.top) <= 1) break;
+        prev = cur;
+      }
+      const point = computeTopViewportPoint(el);
       return {
         ok: true,
+        handled: false,
         tag: el.tagName.toLowerCase(),
-        name: String(el.getAttribute('aria-label') || el.innerText || el.value || '').trim().slice(0, 80),
-        x: Math.round(cx),
-        y: Math.round(cy),
+        name: String(el.getAttribute('aria-label') || el.innerText || el.value || '').replace(/\\s+/g, ' ').trim().slice(0, 80),
+        point,
       };
     })()`);
-    if (!result?.ok) throw new Error(result?.error || '点击失败');
+    if (!probe?.ok) throw new Error(probe?.error || '点击失败');
+
+    let finalElement = {
+      ok: true,
+      tag: probe.tag,
+      name: probe.name,
+      x: probe.point?.topX ?? 0,
+      y: probe.point?.topY ?? 0,
+      ...(probe.value !== undefined ? { value: probe.value } : {}),
+      ...(probe.selected ? { selected: probe.selected } : {}),
+    };
+
+    if (!probe.handled) {
+      // Native <select> opens a blocking OS NSMenu modal loop on macOS when clicked via
+      // sendInputEvent; use spec-ordered DOM events for <select> or non-hittable elements,
+      // and real Chromium trusted mouse input for normal visible controls (buttons, Radix triggers, options).
+      const useNativeClick = probe.tag !== 'select'
+        && Boolean(probe.point?.hittable)
+        && typeof contents?.sendInputEvent === 'function';
+      if (useNativeClick) {
+        await sendNativeMouseClick(contents, probe.point.topX, probe.point.topY, {
+          buttonName,
+          doubleClick,
+        });
+      } else {
+        const { result: dispatched } = await runInTab(id, `(() => {
+          ${FIND_REF_HELPER}
+          ${DISPATCH_SPEC_CLICK_HELPER}
+          const el = findPiRef(${JSON.stringify(target)});
+          if (!el) return { ok: false, error: '找不到元素，请重新 snapshot' };
+          const rect = el.getBoundingClientRect();
+          const cx = rect.left + Math.min(rect.width / 2, Math.max(4, rect.width - 4));
+          const cy = rect.top + Math.min(rect.height / 2, Math.max(4, rect.height - 4));
+          dispatchSpecClick(el, cx, cy, ${buttonIndex}, ${doubleClick ? 'true' : 'false'});
+          return { ok: true, x: Math.round(cx), y: Math.round(cy) };
+        })()`);
+        if (!dispatched?.ok) throw new Error(dispatched?.error || '点击失败');
+        finalElement = { ...finalElement, x: dispatched.x, y: dispatched.y };
+      }
+    }
+
     return {
       ok: true,
       tabId: entry.id,
@@ -418,7 +752,7 @@ async function clickBrowserRef(tabId, ref, options = {}) {
       ref: target,
       button: buttonName,
       doubleClick,
-      element: result,
+      element: finalElement,
       snapshot: await maybeSnapshot(entry, options.snapshot),
     };
   }, { action: 'click', label: `${actionLabel} ${target}` });
@@ -431,8 +765,9 @@ async function hoverBrowserRef(tabId, ref, options = {}) {
     await flashHighlight(id, target, options.label || '悬停', 'move');
     const { entry, contents, result } = await runInTab(id, `(() => {
       ${FIND_REF_HELPER}
-      const el = findPiRef(${JSON.stringify(target)});
+      let el = findPiRef(${JSON.stringify(target)});
       if (!el) return { ok: false, error: '找不到元素，请重新 snapshot' };
+      if (el.tagName === 'LABEL' && el.control) el = el.control;
       el.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
       const rect = el.getBoundingClientRect();
       const cx = rect.left + Math.min(rect.width / 2, Math.max(4, rect.width - 4));
@@ -499,13 +834,14 @@ async function typeBrowserRef(tabId, ref, text, options = {}) {
           kind: 'click',
           ...(box ? { x: box.x, y: box.y } : {}),
         });
-        if (shouldAnimateOverlay()) await sleep(160);
+        if (shouldAnimateOverlay()) await sleep(VISUAL_GLIDE_MS);
       } catch {
         await showBrowserCursorAction(id, { label, kind: 'click' });
       }
     }
     const { entry, result } = await runInTab(id, `(async () => {
       ${FIND_REF_HELPER}
+      ${COMMIT_NATIVE_SELECT_HELPER}
       const targetRef = ${JSON.stringify(target)};
       let el = null;
       if (targetRef) {
@@ -520,74 +856,61 @@ async function typeBrowserRef(tabId, ref, text, options = {}) {
           return { ok: false, error: '当前没有已聚焦的输入框，请先点击输入框或提供 ref' };
         }
       }
+      if (el.tagName === 'LABEL' && el.control && !el.isContentEditable) {
+        el = el.control;
+      }
+      if (isNodeDisabled(el)) return { ok: false, error: '输入框处于禁用状态' };
       el.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
       if (typeof el.focus === 'function') el.focus();
       const text = ${JSON.stringify(value)};
       const clear = ${clear ? 'true' : 'false'};
-      const animate = ${shouldAnimateOverlay() ? 'true' : 'false'};
-      const chars = Array.from(text);
-      const stepSize = chars.length <= 28 ? 1 : Math.max(2, Math.ceil(chars.length / 22));
-      const delayMs = animate && chars.length > 1 ? Math.min(26, Math.max(12, Math.round(420 / Math.ceil(chars.length / stepSize)))) : 0;
-      const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-      if (el.isContentEditable) {
-        if (clear) el.textContent = '';
-        if (delayMs > 0) {
-          for (let i = 0; i < chars.length; i += stepSize) {
-            const chunk = chars.slice(i, i + stepSize).join('');
-            el.textContent = (el.textContent || '') + chunk;
-            el.dispatchEvent(new InputEvent('input', { bubbles: true, data: chunk, inputType: 'insertText' }));
-            if (i + stepSize < chars.length) await pause(delayMs);
-          }
-        } else {
-          el.textContent = (el.textContent || '') + text;
-          el.dispatchEvent(new InputEvent('input', { bubbles: true, data: text, inputType: 'insertText' }));
-        }
+      if (el.tagName === 'SELECT') {
+        const committed = commitNativeSelect(el, [text]);
+        if (!committed.ok) return committed;
+      } else if (el.isContentEditable) {
+        el.textContent = clear ? text : ((el.textContent || '') + text);
+        el.dispatchEvent(new InputEvent('input', { bubbles: true, composed: true, data: text, inputType: 'insertText' }));
       } else if ('value' in el) {
+        const win = el.ownerDocument?.defaultView || window;
         const proto = el.tagName === 'TEXTAREA'
-          ? window.HTMLTextAreaElement.prototype
-          : window.HTMLInputElement.prototype;
+          ? (win.HTMLTextAreaElement?.prototype || HTMLTextAreaElement.prototype)
+          : (win.HTMLInputElement?.prototype || HTMLInputElement.prototype);
         const descriptor = Object.getOwnPropertyDescriptor(proto, 'value');
         const setter = descriptor && descriptor.set;
-        const setVal = (next) => {
-          if (setter) setter.call(el, next);
-          else el.value = next;
-        };
-        let current = clear ? '' : String(el.value || '');
-        if (clear) {
-          setVal('');
-          el.dispatchEvent(new Event('input', { bubbles: true }));
-        }
-        if (delayMs > 0) {
-          for (let i = 0; i < chars.length; i += stepSize) {
-            const chunk = chars.slice(i, i + stepSize).join('');
-            current += chunk;
-            setVal(current);
-            el.dispatchEvent(new InputEvent('input', { bubbles: true, data: chunk, inputType: 'insertText' }));
-            if (i + stepSize < chars.length) await pause(delayMs);
+        const prevVal = String(el.value || '');
+        const nextVal = clear ? text : (prevVal + text);
+        try {
+          if (el._valueTracker && typeof el._valueTracker.setValue === 'function') {
+            el._valueTracker.setValue(prevVal);
           }
-        } else {
-          setVal(current + text);
-          el.dispatchEvent(new Event('input', { bubbles: true }));
+        } catch {}
+        if (setter) setter.call(el, nextVal);
+        else el.value = nextVal;
+        const inputType = el.tagName === 'INPUT' ? String(el.type || '').toLowerCase() : '';
+        if (['date', 'time', 'datetime-local', 'month', 'week', 'color', 'range'].includes(inputType) && nextVal && String(el.value || '') !== nextVal) {
+          if (setter) setter.call(el, prevVal);
+          else el.value = prevVal;
+          return { ok: false, error: '原生 ' + inputType + ' 控件值格式无效（请使用标准 ISO 格式）' };
         }
+        el.dispatchEvent(new InputEvent('input', { bubbles: true, composed: true, data: text, inputType: 'insertText' }));
         el.dispatchEvent(new Event('change', { bubbles: true }));
       } else {
         return { ok: false, error: '该元素不支持输入' };
       }
       if (${submit ? 'true' : 'false'}) {
-        // Allow reactive web components / frameworks (Lit, React) to flush the final character before submitting.
-        await pause(80);
+        // Allow reactive web components / frameworks (Lit, React) to flush state before submitting.
         await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-        if ('value' in el && !el.isContentEditable && clear && String(el.value || '') !== text) {
+        if ('value' in el && el.tagName !== 'SELECT' && !el.isContentEditable && clear && String(el.value || '') !== text) {
+          const win = el.ownerDocument?.defaultView || window;
           const proto = el.tagName === 'TEXTAREA'
-            ? window.HTMLTextAreaElement.prototype
-            : window.HTMLInputElement.prototype;
+            ? (win.HTMLTextAreaElement?.prototype || HTMLTextAreaElement.prototype)
+            : (win.HTMLInputElement?.prototype || HTMLInputElement.prototype);
           const setter = Object.getOwnPropertyDescriptor(proto, 'value')?.set;
           if (setter) setter.call(el, text);
           else el.value = text;
-          el.dispatchEvent(new Event('input', { bubbles: true }));
+          el.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
           el.dispatchEvent(new Event('change', { bubbles: true }));
-          await pause(40);
         }
         const form = typeof el.form !== 'undefined' ? el.form : el.closest('form');
         if (form && typeof form.requestSubmit === 'function') form.requestSubmit();
@@ -608,6 +931,88 @@ async function typeBrowserRef(tabId, ref, text, options = {}) {
       url: entry.url,
       ...(target ? { ref: target } : {}),
       element: result,
+      snapshot: await maybeSnapshot(entry, options.snapshot),
+    };
+  }, { action: 'type', label });
+}
+
+async function fillBrowserFields(tabId, fields, options = {}) {
+  const list = Array.isArray(fields) ? fields.filter((item) => item && typeof item === 'object') : [];
+  if (!list.length) throw new Error('需要至少一个表单字段（fields）');
+  if (list.length > 30) throw new Error('单次批量填写最多支持 30 个字段');
+  const normalized = list.map((item) => {
+    const ref = String(item.ref || '').trim();
+    if (!ref) throw new Error('每个字段都需要 ref');
+    const value = String(item.value ?? item.text ?? '');
+    if (value.length > 20_000) throw new Error(`字段 ${ref} 输入过长`);
+    return { ref, value, clear: item.clear !== false };
+  });
+  const submit = options.submit === true;
+  const label = `批量填写 ${normalized.length} 项`;
+  return withTabAction(tabId, 'act', async (id) => {
+    await showBrowserCursorAction(id, { ref: normalized[0].ref, label, kind: 'click' });
+    const { entry, result } = await runInTab(id, `(async () => {
+      ${FIND_REF_HELPER}
+      ${COMMIT_NATIVE_SELECT_HELPER}
+      const items = ${JSON.stringify(normalized)};
+      const filled = [];
+      let lastEl = null;
+      for (const item of items) {
+        const el = findPiRef(item.ref);
+        if (!el) return { ok: false, error: '找不到元素 ' + item.ref + '，请重新 snapshot', filled };
+        el.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
+        if (typeof el.focus === 'function') el.focus();
+        lastEl = el;
+        if (el.tagName === 'SELECT') {
+          const committed = commitNativeSelect(el, [item.value]);
+          if (!committed.ok) return { ok: false, error: item.ref + ': ' + committed.error, filled };
+          filled.push({ ref: item.ref, tag: 'select', value: committed.value });
+        } else if (el.tagName === 'INPUT' && (String(el.type || '').toLowerCase() === 'checkbox' || String(el.type || '').toLowerCase() === 'radio')) {
+          const wantChecked = ['true', '1', 'yes', 'on', 'checked'].includes(item.value.trim().toLowerCase());
+          if (Boolean(el.checked) !== wantChecked) el.click();
+          filled.push({ ref: item.ref, tag: 'input', checked: Boolean(el.checked) });
+        } else if (el.isContentEditable) {
+          el.textContent = item.clear ? item.value : ((el.textContent || '') + item.value);
+          el.dispatchEvent(new InputEvent('input', { bubbles: true, composed: true, data: item.value, inputType: 'insertText' }));
+          filled.push({ ref: item.ref, tag: el.tagName.toLowerCase(), value: String(el.textContent || '').slice(0, 80) });
+        } else if ('value' in el) {
+          const win = el.ownerDocument?.defaultView || window;
+          const proto = el.tagName === 'TEXTAREA'
+            ? (win.HTMLTextAreaElement?.prototype || HTMLTextAreaElement.prototype)
+            : (win.HTMLInputElement?.prototype || HTMLInputElement.prototype);
+          const setter = Object.getOwnPropertyDescriptor(proto, 'value')?.set;
+          const prevVal = String(el.value || '');
+          const nextVal = item.clear ? item.value : (prevVal + item.value);
+          try {
+            if (el._valueTracker && typeof el._valueTracker.setValue === 'function') {
+              el._valueTracker.setValue(prevVal);
+            }
+          } catch {}
+          if (setter) setter.call(el, nextVal);
+          else el.value = nextVal;
+          el.dispatchEvent(new InputEvent('input', { bubbles: true, composed: true, data: item.value, inputType: 'insertText' }));
+          el.dispatchEvent(new Event('change', { bubbles: true }));
+          const isPassword = el.tagName === 'INPUT' && String(el.type || '').toLowerCase() === 'password';
+          filled.push({ ref: item.ref, tag: el.tagName.toLowerCase(), value: isPassword ? '••••••' : String(el.value || '').slice(0, 80) });
+        } else {
+          return { ok: false, error: '元素 ' + item.ref + ' 不支持输入', filled };
+        }
+      }
+      if (${submit ? 'true' : 'false'} && lastEl) {
+        await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        const form = typeof lastEl.form !== 'undefined' ? lastEl.form : lastEl.closest?.('form');
+        if (form && typeof form.requestSubmit === 'function') form.requestSubmit();
+        else if (form) form.submit();
+        else lastEl.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', bubbles: true }));
+      }
+      return { ok: true, filled };
+    })()`);
+    if (!result?.ok) throw new Error(result?.error || '批量填写失败');
+    return {
+      ok: true,
+      tabId: entry.id,
+      url: entry.url,
+      filled: result.filled,
       snapshot: await maybeSnapshot(entry, options.snapshot),
     };
   }, { action: 'type', label });
@@ -686,24 +1091,26 @@ async function pressBrowserKey(tabId, key, options = {}) {
     const contents = getTabWebContents(entry);
     if (!contents) throw new Error('浏览器标签尚未就绪');
     if (typeof contents.sendInputEvent === 'function') {
-      contents.sendInputEvent({
-        type: 'keyDown',
-        keyCode: parsed.keyCode,
-        modifiers: parsed.modifiers,
-      });
-      if (parsed.keyCode.length === 1 && !parsed.modifiers.includes('control') && !parsed.modifiers.includes('meta')) {
+      await withAgentInputFlag(contents, async () => {
         contents.sendInputEvent({
-          type: 'char',
+          type: 'keyDown',
           keyCode: parsed.keyCode,
           modifiers: parsed.modifiers,
         });
-      }
-      contents.sendInputEvent({
-        type: 'keyUp',
-        keyCode: parsed.keyCode,
-        modifiers: parsed.modifiers,
+        if (parsed.keyCode.length === 1 && !parsed.modifiers.includes('control') && !parsed.modifiers.includes('meta')) {
+          contents.sendInputEvent({
+            type: 'char',
+            keyCode: parsed.keyCode,
+            modifiers: parsed.modifiers,
+          });
+        }
+        contents.sendInputEvent({
+          type: 'keyUp',
+          keyCode: parsed.keyCode,
+          modifiers: parsed.modifiers,
+        });
+        await sleep(80);
       });
-      await sleep(80);
     } else {
       await runInTab(id, `(() => {
         const target = document.activeElement || document.body || document.documentElement;
@@ -770,10 +1177,13 @@ async function dragBrowserRefs(tabId, sourceRef, targetRef, options = {}) {
     if (shouldAnimateOverlay()) await sleep(VISUAL_GLIDE_MS);
     try {
       if (typeof contents.sendInputEvent === 'function') {
-        contents.sendInputEvent({ type: 'mouseDown', x: result.sx, y: result.sy, button: 'left', clickCount: 1 });
-        contents.sendInputEvent({ type: 'mouseMove', x: Math.round((result.sx + result.dx) / 2), y: Math.round((result.sy + result.dy) / 2), modifiers: ['leftButtonDown'] });
-        contents.sendInputEvent({ type: 'mouseMove', x: result.dx, y: result.dy, modifiers: ['leftButtonDown'] });
-        contents.sendInputEvent({ type: 'mouseUp', x: result.dx, y: result.dy, button: 'left', clickCount: 1 });
+        await withAgentInputFlag(contents, async () => {
+          contents.sendInputEvent({ type: 'mouseDown', x: result.sx, y: result.sy, button: 'left', clickCount: 1 });
+          contents.sendInputEvent({ type: 'mouseMove', x: Math.round((result.sx + result.dx) / 2), y: Math.round((result.sy + result.dy) / 2), modifiers: ['leftButtonDown'] });
+          contents.sendInputEvent({ type: 'mouseMove', x: result.dx, y: result.dy, modifiers: ['leftButtonDown'] });
+          contents.sendInputEvent({ type: 'mouseUp', x: result.dx, y: result.dy, button: 'left', clickCount: 1 });
+          await sleep(40);
+        });
       }
     } catch {
       // Continue with DOM drop dispatch.
@@ -826,64 +1236,504 @@ function resolveViewportSpec(options = {}) {
   return { width: clampedW, height: clampedH, label: `${clampedW}×${clampedH}` };
 }
 
+function resolveMediaSpec(options = {}) {
+  const media = {};
+  let hasMedia = false;
+  if (options.colorScheme !== undefined && options.colorScheme !== null) {
+    const raw = String(options.colorScheme).trim().toLowerCase();
+    if (raw === 'reset' || raw === '' || raw === 'system' || raw === 'auto') {
+      media.colorScheme = '';
+      hasMedia = true;
+    } else if (raw === 'light' || raw === 'dark' || raw === 'no-preference') {
+      media.colorScheme = raw;
+      hasMedia = true;
+    } else {
+      throw new Error(`不支持的 colorScheme：${options.colorScheme}（支持 light / dark / no-preference / reset）`);
+    }
+  }
+  if (options.reducedMotion !== undefined && options.reducedMotion !== null) {
+    const raw = String(options.reducedMotion).trim().toLowerCase();
+    if (raw === 'reset' || raw === '' || raw === 'auto') {
+      media.reducedMotion = '';
+      hasMedia = true;
+    } else if (raw === 'reduce' || raw === 'no-preference') {
+      media.reducedMotion = raw;
+      hasMedia = true;
+    } else {
+      throw new Error(`不支持的 reducedMotion：${options.reducedMotion}（支持 reduce / no-preference / reset）`);
+    }
+  }
+  return hasMedia ? media : null;
+}
+
 async function setBrowserViewport(tabId, options = {}) {
-  const spec = resolveViewportSpec(options);
-  const label = spec ? `设置视口 ${spec.label}` : '恢复自适应视口';
+  const hasViewportInput = options.reset === true
+    || options.preset !== undefined
+    || options.width !== undefined
+    || options.height !== undefined;
+  const mediaInput = resolveMediaSpec(options);
+  const fullReset = options.reset === true || String(options.preset || '').trim().toLowerCase() === 'reset';
+  if (!hasViewportInput && !mediaInput) {
+    throw new Error('请提供 width 和 height、preset（desktop/laptop/tablet/mobile/reset），或 colorScheme（light/dark/no-preference/reset）');
+  }
+  const spec = hasViewportInput ? resolveViewportSpec(options) : undefined;
+  const mediaToApply = mediaInput || (fullReset ? { colorScheme: '', reducedMotion: '' } : null);
+  const labelParts = [];
+  if (hasViewportInput) labelParts.push(spec ? `视口 ${spec.label}` : '恢复自适应视口');
+  if (mediaInput?.colorScheme !== undefined) {
+    labelParts.push(mediaInput.colorScheme ? `配色 ${mediaInput.colorScheme}` : '恢复默认配色');
+  }
+  if (mediaInput?.reducedMotion !== undefined) {
+    labelParts.push(mediaInput.reducedMotion ? `动态偏好 ${mediaInput.reducedMotion}` : '恢复动态偏好');
+  }
+  const label = labelParts.join(' · ') || '设置视口与媒体模拟';
+
   return withTabAction(tabId, 'act', async (id) => {
-    requestSetBrowserViewport(id, spec);
+    if (hasViewportInput) {
+      requestSetBrowserViewport(id, spec);
+    }
+    let mediaState;
+    if (mediaToApply) {
+      const live = resolveBrowserTab(id);
+      const contents = getTabWebContents(live);
+      if (!contents) throw new Error('浏览器标签尚未就绪');
+      mediaState = await setTabMediaEmulation(contents, live.id, mediaToApply);
+    }
     await showBrowserCursorAction(id, { label, kind: 'move' });
-    await sleep(260);
+    await sleep(hasViewportInput ? 120 : 30);
     const { entry, result } = await runInTab(id, `(async () => {
       await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      const prefersDark = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-color-scheme: dark)').matches;
+      const prefersLight = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-color-scheme: light)').matches;
+      const prefersReducedMotion = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
       return {
         innerWidth: window.innerWidth,
         innerHeight: window.innerHeight,
         devicePixelRatio: window.devicePixelRatio || 1,
+        prefersColorScheme: prefersDark ? 'dark' : prefersLight ? 'light' : 'no-preference',
+        prefersReducedMotion,
       };
     })()`);
     return {
       ok: true,
       tabId: entry.id,
       url: entry.url,
-      viewport: spec,
+      ...(hasViewportInput ? { viewport: spec } : {}),
+      ...(mediaState ? { media: mediaState } : {}),
       actual: result,
     };
   }, { action: 'viewport', label });
 }
 
+function buildFindCustomOptionScript(wantedList, triggerSelector) {
+  return `(() => {
+    ${FIND_REF_HELPER}
+    ${COMPUTE_TOP_POINT_HELPER}
+    const wanted = ${JSON.stringify(wantedList)}.map((v) => String(v ?? ''));
+    const norm = (raw) => String(raw ?? '')
+      .replace(/[\\u200B\\u200C\\u200D\\u2060\\uFEFF]/g, '')
+      .replace(/\\s+/g, ' ')
+      .trim();
+    const wantedNorm = wanted.map(norm);
+    const wantedLower = wantedNorm.map((v) => v.toLowerCase());
+    const trigger = ${triggerSelector};
+    const optionNameOf = (node) => {
+      const labelledBy = String(node.getAttribute('aria-labelledby') || '').trim();
+      if (labelledBy) {
+        const root = node.getRootNode?.() || document;
+        const parts = labelledBy.split(/\\s+/).map((id) => {
+          const el = root.getElementById?.(id) || document.getElementById(id);
+          return el ? norm(el.textContent) : '';
+        }).filter(Boolean);
+        if (parts.length) return norm(parts.join(' '));
+      }
+      return norm(node.getAttribute('aria-label')) || norm(node.innerText || node.textContent);
+    };
+    const isVisible = (node) => {
+      if (!node || node.nodeType !== 1) return false;
+      try {
+        const win = node.ownerDocument?.defaultView || window;
+        const style = win.getComputedStyle(node);
+        if (style.display === 'none' || style.visibility === 'hidden' || Number(style.opacity) === 0) return false;
+        const rect = node.getBoundingClientRect();
+        return rect.width > 0 && rect.height > 0;
+      } catch {
+        return false;
+      }
+    };
+    const optionSelector = '[role="option"], [role="menuitemradio"], [role="menuitem"], [data-radix-collection-item]';
+    const seen = new Set();
+    const candidates = [];
+    const addCandidate = (node) => {
+      if (!node || node.nodeType !== 1 || seen.has(node)) return;
+      if (node.getAttribute('aria-disabled') === 'true' || node.disabled) return;
+      if (!isVisible(node)) return;
+      seen.add(node);
+      candidates.push(node);
+    };
+    const collectUnder = (root) => {
+      if (!root || typeof root.querySelectorAll !== 'function') return;
+      try {
+        root.querySelectorAll(optionSelector).forEach(addCandidate);
+      } catch {}
+    };
+    let explicitControlPending = false;
+    if (trigger) {
+      const rootNode = trigger.getRootNode?.() || document;
+      const ctrlIds = String(trigger.getAttribute('aria-controls') || trigger.getAttribute('aria-owns') || '')
+        .split(/\\s+/)
+        .map((id) => id.trim())
+        .filter(Boolean);
+      if (ctrlIds.length > 0) {
+        let foundControlled = false;
+        for (const cid of ctrlIds) {
+          try {
+            const controlled = rootNode.getElementById?.(cid) || document.getElementById(cid);
+            if (controlled) {
+              foundControlled = true;
+              collectUnder(controlled);
+            }
+          } catch {}
+        }
+        // Radix sets aria-controls before the portal popup mounts: wait for that target
+        // rather than accidentally grabbing options from another listbox on the page.
+        if (!foundControlled) explicitControlPending = true;
+      }
+      if (['listbox', 'menu'].includes(String(trigger.getAttribute('role') || '').toLowerCase())) {
+        collectUnder(trigger);
+      }
+    }
+    if (explicitControlPending) return { ok: false, pending: true, count: 0 };
+    const scanDeep = (root) => {
+      if (!root || typeof root.querySelectorAll !== 'function') return;
+      collectUnder(root);
+      try {
+        for (const node of root.querySelectorAll('*')) {
+          if (node.shadowRoot) scanDeep(node.shadowRoot);
+          if (node.tagName === 'IFRAME') {
+            try { if (node.contentDocument) scanDeep(node.contentDocument); } catch {}
+          }
+        }
+      } catch {}
+    };
+    if (!candidates.length) scanDeep(document);
+    if (!candidates.length) return { ok: false, pending: true, count: 0 };
+
+    const matchCandidates = (caseInsensitive) => {
+      for (const node of candidates) {
+        const dataVal = norm(node.getAttribute('data-value'));
+        const attrVal = norm(node.getAttribute('value'));
+        const ariaLabel = norm(node.getAttribute('aria-label'));
+        const accName = optionNameOf(node);
+        const text = norm(node.innerText || node.textContent);
+        const vals = [dataVal, attrVal].filter((v, idx, arr) => v && arr.indexOf(v) === idx);
+        const labels = [accName, text, ariaLabel].filter((v, idx, arr) => v && arr.indexOf(v) === idx);
+        const hit = caseInsensitive
+          ? (
+            vals.some((v) => wantedLower.includes(v.toLowerCase()))
+            || labels.some((l) => wantedLower.includes(l.toLowerCase()))
+          )
+          : (
+            vals.some((v) => wanted.includes(v) || wantedNorm.includes(v))
+            || labels.some((l) => wantedNorm.includes(l))
+          );
+        if (hit) {
+          const alreadySelected = Boolean(
+            trigger
+            && trigger.getAttribute('aria-multiselectable') === 'true'
+            && node.getAttribute('aria-selected') === 'true'
+          );
+          return {
+            node,
+            alreadySelected,
+            value: dataVal || attrVal || accName || text,
+            text: accName || text || dataVal,
+          };
+        }
+      }
+      return null;
+    };
+    const matched = matchCandidates(false) || matchCandidates(true);
+    if (!matched) {
+      const available = candidates
+        .slice(0, 12)
+        .map((node) => optionNameOf(node) || norm(node.getAttribute('data-value')))
+        .filter(Boolean);
+      return { ok: false, pending: false, count: candidates.length, available };
+    }
+    clearAttrDeep('data-pi-select-opt');
+    matched.node.setAttribute('data-pi-select-opt', '1');
+    matched.node.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
+    return {
+      ok: true,
+      alreadySelected: matched.alreadySelected,
+      value: matched.value,
+      text: matched.text,
+      point: computeTopViewportPoint(matched.node),
+    };
+  })()`;
+}
+
 async function selectBrowserRef(tabId, ref, values, options = {}) {
   const target = String(ref || '').trim();
   if (!target) throw new Error('需要 ref（先 browser_snapshot）');
-  const list = Array.isArray(values) ? values.map((item) => String(item)) : [String(values ?? '')];
-  if (!list.length || list.every((item) => !item)) throw new Error('需要 values');
+  const rawList = Array.isArray(values)
+    ? values
+    : (values === undefined || values === null ? [] : [values]);
+  const list = rawList.filter((item) => item !== undefined && item !== null).map((item) => String(item));
+  if (!list.length) throw new Error('需要 values');
+
   return withTabAction(tabId, 'act', async (id) => {
     await flashHighlight(id, target, options.label || `选择「${list[0]}」`, 'click');
-    const { entry, result } = await runInTab(id, `(() => {
+    const { entry, contents, result: initial } = await runInTab(id, `(async () => {
       ${FIND_REF_HELPER}
-      const el = findPiRef(${JSON.stringify(target)});
+      ${COMMIT_NATIVE_SELECT_HELPER}
+      ${COMPUTE_TOP_POINT_HELPER}
+      let el = findPiRef(${JSON.stringify(target)});
       if (!el) return { ok: false, error: '找不到元素，请重新 snapshot' };
-      if (el.tagName !== 'SELECT') return { ok: false, error: '目标不是下拉框' };
+      if (el.tagName === 'LABEL' && el.control) el = el.control;
       const wanted = ${JSON.stringify(list)};
-      const selected = [];
-      for (const option of Array.from(el.options || [])) {
-        const match = wanted.includes(option.value) || wanted.includes(option.textContent.trim());
-        option.selected = match;
-        if (match) selected.push(option.value || option.textContent.trim());
+
+      const findPairedCombobox = (selectNode) => {
+        const scopes = [selectNode.parentElement, selectNode.parentElement?.parentElement].filter(Boolean);
+        for (const scope of scopes) {
+          const hit = scope.querySelector('[role="combobox"], [aria-haspopup="listbox"], [aria-haspopup="menu"]');
+          if (!hit || hit === selectNode) continue;
+          const rect = hit.getBoundingClientRect();
+          if (rect.width > 2 && rect.height > 2) return hit;
+        }
+        return null;
+      };
+
+      const runNative = async (selectNode, explicitOpt = null) => {
+        const committed = commitNativeSelect(selectNode, wanted, explicitOpt);
+        if (!committed.ok) return committed;
+        // Let controlled frameworks (React/Vue/Lit) flush onChange state updates and verify commit.
+        await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        if (selectNode.isConnected && !committed.multiple && String(selectNode.value ?? '') !== committed.expectedValue) {
+          const paired = findPairedCombobox(selectNode);
+          if (paired) {
+            clearAttrDeep('data-pi-select-tmp');
+            paired.setAttribute('data-pi-select-tmp', '1');
+            paired.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
+            return {
+              ok: false,
+              mode: 'custom-trigger',
+              useTmpTrigger: true,
+              expanded: paired.getAttribute('aria-expanded') === 'true',
+              point: computeTopViewportPoint(paired),
+            };
+          }
+          return {
+            ok: false,
+            error: '下拉框未能提交所选值（当前值仍为 ' + JSON.stringify(String(selectNode.value ?? '')) + '）',
+          };
+        }
+        return {
+          ok: true,
+          kind: 'native-select',
+          selected: committed.selected,
+          selectedText: committed.selectedText,
+          value: selectNode.isConnected ? String(selectNode.value ?? '') : committed.value,
+        };
+      };
+
+      if (el.tagName === 'SELECT') {
+        return runNative(el);
       }
-      if (!selected.length) return { ok: false, error: '没有匹配的选项' };
-      el.dispatchEvent(new Event('input', { bubbles: true }));
-      el.dispatchEvent(new Event('change', { bubbles: true }));
-      return { ok: true, selected };
+      if (el.tagName === 'OPTION') {
+        const parentSelect = typeof el.closest === 'function' ? el.closest('select') : null;
+        if (parentSelect) return runNative(parentSelect);
+      }
+
+      const role = String(el.getAttribute('role') || '').toLowerCase();
+      const hasPopup = String(el.getAttribute('aria-haspopup') || '').toLowerCase();
+      if (role === 'option' || role === 'menuitemradio' || role === 'menuitem') {
+        el.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
+        return {
+          ok: false,
+          mode: 'direct-option',
+          value: String(el.getAttribute('data-value') || el.getAttribute('value') || normSelectText(el.innerText || el.textContent)),
+          text: normSelectText(el.innerText || el.textContent || el.getAttribute('aria-label')),
+          point: computeTopViewportPoint(el),
+        };
+      }
+      if (role === 'listbox' || role === 'menu') {
+        return { ok: false, mode: 'open-listbox', useTmpTrigger: false };
+      }
+      if (
+        role === 'combobox'
+        || hasPopup === 'listbox'
+        || hasPopup === 'menu'
+        || hasPopup === 'true'
+        || el.hasAttribute('aria-expanded')
+        || el.hasAttribute('aria-controls')
+      ) {
+        el.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
+        return {
+          ok: false,
+          mode: 'custom-trigger',
+          useTmpTrigger: false,
+          expanded: el.getAttribute('aria-expanded') === 'true',
+          point: computeTopViewportPoint(el),
+        };
+      }
+      // Wrapper around a single visible native <select> or combobox.
+      const nestedSelect = typeof el.querySelector === 'function' ? el.querySelector('select') : null;
+      if (nestedSelect) return runNative(nestedSelect);
+      const nestedCombo = typeof el.querySelector === 'function'
+        ? el.querySelector('[role="combobox"], [aria-haspopup="listbox"]')
+        : null;
+      if (nestedCombo) {
+        clearAttrDeep('data-pi-select-tmp');
+        nestedCombo.setAttribute('data-pi-select-tmp', '1');
+        nestedCombo.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
+        return {
+          ok: false,
+          mode: 'custom-trigger',
+          useTmpTrigger: true,
+          expanded: nestedCombo.getAttribute('aria-expanded') === 'true',
+          point: computeTopViewportPoint(nestedCombo),
+        };
+      }
+      return { ok: false, error: '目标不是下拉框（tag=' + el.tagName.toLowerCase() + (role ? ', role=' + role : '') + '）' };
     })()`);
-    if (!result?.ok) throw new Error(result?.error || '选择失败');
-    return {
-      ok: true,
-      tabId: entry.id,
-      url: entry.url,
-      ref: target,
-      selected: result.selected,
-      snapshot: await maybeSnapshot(entry, options.snapshot),
+
+    if (initial?.ok) {
+      return {
+        ok: true,
+        tabId: entry.id,
+        url: entry.url,
+        ref: target,
+        kind: initial.kind,
+        selected: initial.selected,
+        selectedText: initial.selectedText,
+        value: initial.value,
+        snapshot: await maybeSnapshot(entry, options.snapshot),
+      };
+    }
+
+    if (!initial?.mode) {
+      throw new Error(initial?.error || '选择失败');
+    }
+
+    const triggerExpr = initial.useTmpTrigger
+      ? "findAttrDeep('data-pi-select-tmp', '1')"
+      : `findPiRef(${JSON.stringify(target)})`;
+
+    const clickTargetInGuest = async (selectorExpr, point) => {
+      if (point?.hittable && typeof contents?.sendInputEvent === 'function') {
+        await sendNativeMouseClick(contents, point.topX, point.topY, { buttonName: 'left' });
+        return;
+      }
+      await runInTab(id, `(() => {
+        ${FIND_REF_HELPER}
+        ${DISPATCH_SPEC_CLICK_HELPER}
+        const node = ${selectorExpr};
+        if (!node) return;
+        const rect = node.getBoundingClientRect();
+        const cx = rect.left + Math.min(rect.width / 2, Math.max(4, rect.width - 4));
+        const cy = rect.top + Math.min(rect.height / 2, Math.max(4, rect.height - 4));
+        dispatchSpecClick(node, cx, cy, 0, false);
+      })()`);
     };
+
+    try {
+      if (initial.mode === 'direct-option') {
+        await clickTargetInGuest(`findPiRef(${JSON.stringify(target)})`, initial.point);
+        await sleep(60);
+        return {
+          ok: true,
+          tabId: entry.id,
+          url: entry.url,
+          ref: target,
+          kind: 'combobox-option',
+          selected: [initial.value || initial.text],
+          selectedText: initial.text ? [initial.text] : [],
+          value: initial.value,
+          snapshot: await maybeSnapshot(entry, options.snapshot),
+        };
+      }
+
+      if (initial.mode === 'custom-trigger' && !initial.expanded) {
+        await clickTargetInGuest(triggerExpr, initial.point);
+      }
+
+      const findScript = buildFindCustomOptionScript(list, triggerExpr);
+      let optionHit = null;
+      let lastAvailable = [];
+      const deadline = Date.now() + 550;
+      let triedKeyboardOpen = false;
+      while (Date.now() < deadline) {
+        const { result: found } = await runInTab(id, findScript);
+        if (found?.ok) {
+          optionHit = found;
+          break;
+        }
+        if (Array.isArray(found?.available) && found.available.length) {
+          lastAvailable = found.available;
+          break;
+        }
+        if (!triedKeyboardOpen && initial.mode === 'custom-trigger' && Date.now() + 300 >= deadline) {
+          triedKeyboardOpen = true;
+          await runInTab(id, `(() => {
+            ${FIND_REF_HELPER}
+            const node = ${triggerExpr};
+            if (node && typeof node.focus === 'function') node.focus();
+            if (node) node.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', code: 'ArrowDown', bubbles: true, cancelable: true }));
+          })()`);
+          if (typeof contents?.sendInputEvent === 'function') {
+            await withAgentInputFlag(contents, async () => {
+              contents.sendInputEvent({ type: 'keyDown', keyCode: 'Down', modifiers: [] });
+              contents.sendInputEvent({ type: 'keyUp', keyCode: 'Down', modifiers: [] });
+            });
+          }
+        }
+        await sleep(45);
+      }
+
+      if (!optionHit) {
+        const hint = lastAvailable.length ? `（可选：${lastAvailable.join(' / ')}）` : '（未检测到展开的下拉选项）';
+        throw new Error(`没有匹配的选项${hint}`);
+      }
+
+      if (!optionHit.alreadySelected) {
+        await clickTargetInGuest("findAttrDeep('data-pi-select-opt', '1')", optionHit.point);
+        await sleep(70);
+      }
+      const { result: after } = await runInTab(id, `(async () => {
+        ${FIND_REF_HELPER}
+        await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        const node = ${triggerExpr};
+        const norm = (raw) => String(raw ?? '').replace(/\\s+/g, ' ').trim();
+        return {
+          text: node ? norm(node.innerText || node.textContent || node.getAttribute('aria-label')) : '',
+          value: node && 'value' in node ? String(node.value ?? '') : '',
+        };
+      })()`);
+
+      return {
+        ok: true,
+        tabId: entry.id,
+        url: entry.url,
+        ref: target,
+        kind: 'combobox',
+        selected: [optionHit.value || optionHit.text],
+        selectedText: optionHit.text ? [optionHit.text] : [],
+        value: after?.value || optionHit.value || after?.text || optionHit.text,
+        snapshot: await maybeSnapshot(entry, options.snapshot),
+      };
+    } finally {
+      try {
+        await runInTab(id, `(() => {
+          ${FIND_REF_HELPER}
+          clearAttrDeep('data-pi-select-tmp');
+          clearAttrDeep('data-pi-select-opt');
+        })()`);
+      } catch {
+        // Ignore navigation/destruction during cleanup.
+      }
+    }
   }, { action: 'select', label: `选择 ${list.join(', ')}` });
 }
 
@@ -893,6 +1743,7 @@ async function scrollBrowser(tabId, options = {}) {
   const position = ['top', 'bottom'].includes(String(options.position || '').toLowerCase())
     ? String(options.position).toLowerCase()
     : '';
+  const hasExplicitDirection = options.direction !== undefined && String(options.direction || '').trim() !== '';
   const direction = String(options.direction || 'down').toLowerCase();
   const dirLabel = position === 'top'
     ? '滚回顶部'
@@ -909,54 +1760,52 @@ async function scrollBrowser(tabId, options = {}) {
       right: [amount, 0],
       left: [-amount, 0],
     }[direction] || [0, amount];
-    if (ref) await flashHighlight(id, ref, '滚动到目标', 'move');
+    if (ref) await flashHighlight(id, ref, hasExplicitDirection ? `容器内${dirLabel}` : '滚动到目标', 'move');
     else {
       const actionText = (position || selector) ? dirLabel : `${dirLabel} ${amount}px`;
       await showBrowserCursorAction(id, { label: actionText, kind: 'move' });
-      if (shouldAnimateOverlay()) await sleep(100);
     }
     const { entry, result } = await runInTab(id, `(async () => {
       ${FIND_REF_HELPER}
       const ref = ${JSON.stringify(ref)};
       const selector = ${JSON.stringify(selector)};
       const position = ${JSON.stringify(position)};
+      const scrollContainer = ${hasExplicitDirection ? 'true' : 'false'};
       let mode = 'window';
+      let containerScroll = null;
       if (ref) {
         const el = findPiRef(ref);
         if (!el) return { ok: false, error: '找不到元素，请重新 snapshot' };
-        el.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'smooth' });
-        mode = 'ref';
+        if (scrollContainer && (el.scrollHeight > el.clientHeight + 2 || el.scrollWidth > el.clientWidth + 2)) {
+          el.scrollBy({ left: ${delta[0]}, top: ${delta[1]}, behavior: 'instant' });
+          mode = 'container';
+          containerScroll = {
+            x: Math.round(el.scrollLeft || 0),
+            y: Math.round(el.scrollTop || 0),
+            scrollHeight: Math.round(el.scrollHeight || 0),
+            clientHeight: Math.round(el.clientHeight || 0),
+          };
+        } else {
+          el.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
+          mode = 'ref';
+        }
       } else if (selector) {
         let el = null;
         try { el = document.querySelector(selector); } catch { return { ok: false, error: '无效的 selector' }; }
         if (!el) return { ok: false, error: '找不到匹配元素：' + selector };
-        el.scrollIntoView({ block: 'start', inline: 'nearest', behavior: 'smooth' });
+        el.scrollIntoView({ block: 'start', inline: 'nearest', behavior: 'instant' });
         mode = 'selector';
       } else if (position === 'top') {
-        window.scrollTo({ top: 0, left: 0, behavior: 'smooth' });
+        window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
         mode = 'top';
       } else if (position === 'bottom') {
         const maxH = Math.max(document.documentElement?.scrollHeight || 0, document.body?.scrollHeight || 0);
-        window.scrollTo({ top: maxH, behavior: 'smooth' });
+        window.scrollTo({ top: maxH, behavior: 'instant' });
         mode = 'bottom';
       } else {
-        window.scrollBy({ left: ${delta[0]}, top: ${delta[1]}, behavior: 'smooth' });
+        window.scrollBy({ left: ${delta[0]}, top: ${delta[1]}, behavior: 'instant' });
       }
-      // Wait for smooth scroll animation to settle so reported scrollY is accurate.
-      let lastY = Math.round(window.scrollY || 0);
-      let stable = 0;
-      const deadline = Date.now() + 600;
-      while (Date.now() < deadline) {
-        await new Promise((resolve) => setTimeout(resolve, 60));
-        const curY = Math.round(window.scrollY || 0);
-        if (Math.abs(curY - lastY) <= 1) {
-          stable += 1;
-          if (stable >= 2) break;
-        } else {
-          stable = 0;
-          lastY = curY;
-        }
-      }
+      await new Promise((resolve) => requestAnimationFrame(() => resolve()));
       return {
         ok: true,
         mode,
@@ -965,43 +1814,83 @@ async function scrollBrowser(tabId, options = {}) {
         y: Math.round(window.scrollY || 0),
         scrollHeight: Math.round(document.documentElement?.scrollHeight || document.body?.scrollHeight || 0),
         viewportHeight: Math.round(window.innerHeight || 0),
+        ...(containerScroll ? { containerScroll } : {}),
       };
     })()`);
     if (!result?.ok) throw new Error(result?.error || '滚动失败');
-    return { ok: true, tabId: entry.id, url: entry.url, ...result };
+    return {
+      ok: true,
+      tabId: entry.id,
+      url: entry.url,
+      ...result,
+      snapshot: await maybeSnapshot(entry, options.snapshot),
+    };
   }, { action: 'scroll', label: ref ? `滚动到 ${ref}` : dirLabel });
 }
 
 async function waitBrowser(tabId, options = {}) {
   const timeoutMs = Math.min(60_000, Math.max(100, Number(options.timeoutMs) || 10_000));
   const ref = String(options.ref || '').trim();
+  const selector = String(options.selector || '').trim().slice(0, 300);
   const urlIncludes = String(options.urlIncludes || '').trim();
   const textIncludes = String(options.textIncludes || '').trim();
+  const textGone = String(options.textGone || '').trim();
+  const networkIdle = options.networkIdle === true;
   const waitDesc = textIncludes
     ? `等待「${textIncludes.slice(0, 24)}」`
-    : urlIncludes
-      ? `等待跳转 ${urlIncludes.slice(0, 28)}`
-      : `等待元素 ${ref}`;
+    : textGone
+      ? `等待「${textGone.slice(0, 20)}」消失`
+      : selector
+        ? `等待 ${selector.slice(0, 24)}`
+        : urlIncludes
+          ? `等待跳转 ${urlIncludes.slice(0, 28)}`
+          : networkIdle
+            ? '等待网络空闲'
+            : `等待元素 ${ref}`;
   return withTabAction(tabId, 'wait', async (id) => {
     await showBrowserCursorAction(id, { label: waitDesc, kind: 'move', idleMs: Math.min(timeoutMs + 1000, 12_000) });
     const started = Date.now();
+    let idleSince = 0;
     let lastError = '等待超时';
     while (Date.now() - started < timeoutMs) {
+      const live = resolveBrowserTab(id);
+      if (networkIdle) {
+        const inflight = getInflightRequestCount(live.webContentsId);
+        if (inflight > 0 || live.loading) {
+          idleSince = 0;
+          lastError = `仍有 ${inflight} 个在途请求`;
+          await sleep(80);
+          continue;
+        }
+        if (!idleSince) idleSince = Date.now();
+        if (Date.now() - idleSince < 280) {
+          await sleep(80);
+          continue;
+        }
+      }
       const { entry, result } = await runInTab(id, `(() => {
         ${FIND_REF_HELPER}
         const ref = ${JSON.stringify(ref)};
+        const selector = ${JSON.stringify(selector)};
         const urlIncludes = ${JSON.stringify(urlIncludes)};
         const textIncludes = ${JSON.stringify(textIncludes)};
+        const textGone = ${JSON.stringify(textGone)};
         if (ref) {
           const el = findPiRef(ref);
           if (!el) return { ok: false, error: 'ref 尚未出现' };
         }
+        if (selector) {
+          let hit = null;
+          try { hit = document.querySelector(selector); } catch { return { ok: false, error: '无效的 selector' }; }
+          if (!hit) return { ok: false, error: '元素尚未出现：' + selector };
+        }
         if (urlIncludes && !String(location.href).includes(urlIncludes)) {
           return { ok: false, error: 'URL 尚未匹配' };
         }
-        if (textIncludes) {
+        if (textIncludes || textGone) {
           const body = document.body ? (document.body.innerText || '') : '';
-          if (!body.includes(textIncludes)) return { ok: false, error: '文本尚未出现' };
+          if (textIncludes && !body.includes(textIncludes)) return { ok: false, error: '文本尚未出现' };
+          if (textGone && body.includes(textGone)) return { ok: false, error: '文本尚未消失' };
         }
         return { ok: true, url: location.href, title: document.title || '' };
       })()`);
@@ -1016,10 +1905,118 @@ async function waitBrowser(tabId, options = {}) {
         };
       }
       lastError = result?.error || lastError;
-      await sleep(200);
+      await sleep(80);
     }
     throw new Error(`${lastError}（${timeoutMs}ms）`);
   }, { action: 'wait', label: waitDesc });
+}
+
+const BATCH_ACTIONS = new Set(['click', 'hover', 'type', 'select', 'press', 'scroll', 'wait', 'viewport']);
+
+function validateBatchSteps(steps) {
+  if (!Array.isArray(steps) || steps.length === 0) {
+    throw new Error('browser_batch 需要非空的 steps 数组');
+  }
+  if (steps.length > 15) {
+    throw new Error('browser_batch 单次最多执行 15 步');
+  }
+  return steps.map((step, index) => {
+    if (!step || typeof step !== 'object') {
+      throw new Error(`第 ${index + 1} 步参数无效`);
+    }
+    const action = String(step.action || '').trim().toLowerCase();
+    if (!BATCH_ACTIONS.has(action)) {
+      throw new Error(`第 ${index + 1} 步不支持的 action：${step.action}（支持 ${[...BATCH_ACTIONS].join('/')}）`);
+    }
+    return { ...step, action };
+  });
+}
+
+async function executeBrowserBatch(tabId, steps, options = {}) {
+  const validated = validateBatchSteps(steps);
+  const stopOnError = options.stopOnError !== false;
+  const results = [];
+  let lastTabId = tabId;
+
+  for (let i = 0; i < validated.length; i += 1) {
+    const step = validated[i];
+    try {
+      let out;
+      if (step.action === 'click') {
+        out = await clickBrowserRef(lastTabId, step.ref, {
+          button: step.button,
+          doubleClick: step.doubleClick,
+          snapshot: false,
+        });
+      } else if (step.action === 'hover') {
+        out = await hoverBrowserRef(lastTabId, step.ref, { snapshot: false });
+      } else if (step.action === 'type') {
+        if (Array.isArray(step.fields) && step.fields.length) {
+          out = await fillBrowserFields(lastTabId, step.fields, { submit: step.submit, snapshot: false });
+        } else {
+          out = await typeBrowserRef(lastTabId, step.ref, step.text ?? step.value ?? '', {
+            clear: step.clear,
+            submit: step.submit,
+            snapshot: false,
+          });
+        }
+      } else if (step.action === 'select') {
+        const vals = Array.isArray(step.values) ? step.values : (step.value !== undefined ? [step.value] : []);
+        out = await selectBrowserRef(lastTabId, step.ref, vals, { snapshot: false });
+      } else if (step.action === 'press') {
+        out = await pressBrowserKey(lastTabId, step.key, { ref: step.ref, snapshot: false });
+      } else if (step.action === 'scroll') {
+        out = await scrollBrowser(lastTabId, {
+          ref: step.ref,
+          selector: step.selector,
+          position: step.position,
+          direction: step.direction,
+          amount: step.amount,
+          snapshot: false,
+        });
+      } else if (step.action === 'wait') {
+        out = await waitBrowser(lastTabId, {
+          ref: step.ref,
+          selector: step.selector,
+          urlIncludes: step.urlIncludes,
+          textIncludes: step.textIncludes,
+          textGone: step.textGone,
+          networkIdle: step.networkIdle,
+          timeoutMs: step.timeoutMs,
+        });
+      } else if (step.action === 'viewport') {
+        out = await setBrowserViewport(lastTabId, {
+          preset: step.preset,
+          width: step.width,
+          height: step.height,
+          colorScheme: step.colorScheme,
+          reducedMotion: step.reducedMotion,
+          reset: step.reset,
+        });
+      }
+      if (out?.tabId) lastTabId = out.tabId;
+      results.push({ step: i + 1, action: step.action, ok: true });
+    } catch (error) {
+      const message = error && error.message ? String(error.message) : String(error || '执行失败');
+      results.push({ step: i + 1, action: step.action, ok: false, error: message });
+      if (stopOnError) {
+        const err = new Error(`批量操作在第 ${i + 1} 步（${step.action}）失败：${message}`);
+        err.details = { results };
+        throw err;
+      }
+    }
+  }
+
+  const entry = resolveBrowserTab(lastTabId);
+  return {
+    ok: results.every((r) => r.ok),
+    tabId: entry.id,
+    url: entry.url,
+    completed: results.filter((r) => r.ok).length,
+    total: results.length,
+    results,
+    snapshot: await maybeSnapshot(entry, options.snapshot),
+  };
 }
 
 async function installDialogBridge(tabId) {
@@ -1141,11 +2138,15 @@ async function evaluateBrowserScript(tabId, expression, options = {}) {
 }
 
 module.exports = {
+  COMMIT_NATIVE_SELECT_HELPER,
+  DISPATCH_SPEC_CLICK_HELPER,
   VIEWPORT_PRESETS,
   clearBrowserHighlights,
   clickBrowserRef,
   dragBrowserRefs,
   evaluateBrowserScript,
+  executeBrowserBatch,
+  fillBrowserFields,
   getElementRect,
   handleBrowserDialog,
   highlightBrowserRef,
@@ -1154,6 +2155,7 @@ module.exports = {
   listBrowserDialogs,
   parseKeyCombo,
   pressBrowserKey,
+  resolveMediaSpec,
   resolveViewportSpec,
   scrollBrowser,
   selectBrowserRef,
@@ -1161,5 +2163,6 @@ module.exports = {
   setBrowserViewport,
   showBrowserCursorAction,
   typeBrowserRef,
+  validateBatchSteps,
   waitBrowser,
 };

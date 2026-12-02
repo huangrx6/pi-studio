@@ -238,7 +238,11 @@ function enqueueBrowserAction(tabId, work) {
     .finally(() => {
       release();
     });
-  tails.set(key, gate.then(() => next).catch(() => {}));
+  const tail = gate.then(() => next).catch(() => {});
+  tails.set(key, tail);
+  void tail.finally(() => {
+    if (tails.get(key) === tail) tails.delete(key);
+  });
   return next;
 }
 

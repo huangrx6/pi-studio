@@ -192,13 +192,16 @@ Studio 优先服务开发与项目交付，不把「替用户逛全网」当作�
 | `browser_tabs` | L0 | 列出/聚焦标签 | `action: list\|focus`，`tabId?` | 标签列表（id、title、url、active） |
 | `browser_open` | L0 | 打开或复用 | `url`，`newTab?`，`tabId?` | `tabId`、最终 url |
 | `browser_navigate` | L0 | 当前标签导航 | `tabId?`，`url` \| `back` \| `forward` \| `reload` | 导航后 url/title |
-| `browser_snapshot` | L1 | 结构化页面快照 | `tabId?`，`mode?: dom_lite\|a11y`，`maxChars?`，`includeIframes?` | 见 §6.2；写入 `data-pi-ref` |
-| `browser_screenshot` | L1 | 视口或全页图 | `tabId?`，`fullPage?` | 图片进入会话附件管道（主进程落盘/投影），不内嵌巨大 base64 到工具 JSON |
-| `browser_click` | L2 | 点击 | `ref` 或坐标策略见下 | 成功/失败原因；可选新 snapshot 摘要 |
-| `browser_type` | L2 | 输入 | `ref`，`text`，`submit?`，`clear?` | 同上 |
-| `browser_scroll` | L2 | 滚动 | `ref?`，`direction`，`amount?` | 同上 |
-| `browser_wait` | L2 | 等待 | `ref?`，`urlIncludes?`，`timeoutMs` | 超时为明确错误 |
-| `browser_select` | L2 | 下拉等 | `ref`，`values` | 同上 |
+| `browser_snapshot` | L1 | 结构化页面快照 | `tabId?`，`interactiveOnly?`，`viewportOnly?`，`maxChars?`，`includeIframes?` | 见 §6.2；写入稳定 `data-pi-ref`，支持增量 diff 压缩 |
+| `browser_inspect` | L1 | 设计系统、样式、动效与滚动提取 | `mode: tokens\|element\|motion\|scroll`，`ref?`，`hoverRef?`，`focusRef?`，`clickRef?` | 只读结构化提取：CSS 变量/色彩/字体/间距、元素计算样式与受限只读 CDP 匹配规则、`@keyframes`/自动 hover `interactiveDeltas`、多停靠点滚动编排 |
+| `browser_screenshot` | L1 | 视口或全页图 | `tabId?`，`fullPage?` | 1× 逻辑上限 JPEG（视口 1440px / 全页受限只读 CDP 拼接），进入会话附件管道 |
+| `browser_click` | L2 | 点击 | `ref` 或坐标策略见下 | 成功/失败原因；返回紧凑增量 snapshot 摘要 |
+| `browser_type` | L2 | 输入 / 批量填表 | `ref`+`text` 或 `fields[]`，`submit?`，`clear?` | 支持 `<label>` 自动重定向、受控表单 setter 与日期/范围校验 |
+| `browser_scroll` | L2 | 滚动 | `ref?`，`direction`，`amount?` | 即时滚动，支持页面或滚动容器 |
+| `browser_wait` | L2 | 等待 | `ref?`，`selector?`，`text?`，`textGone?`，`urlIncludes?`，`networkIdle?`，`timeoutMs` | 超时为明确错误 |
+| `browser_select` | L2 | 原生 `<select>` / 自定义 ARIA 下拉选择 | `ref`，`values` | 支持受控 `<select>`、`<option>` 与 Radix/ARIA combobox/listbox |
+| `browser_batch` | L2 | 批量多步交互 | `steps[]`（1–15 步 `click`/`hover`/`type`/`select`/`press`/`scroll`/`wait`/`viewport`） | 单轮串行执行，仅末尾采集一次紧凑 diff 快照 |
+| `browser_viewport` | L2 | 视口尺寸与媒体特性模拟 | `preset?`，`width?`，`height?`，`colorScheme?`，`reducedMotion?`，`reset?` | 支持 `prefers-color-scheme` / `prefers-reduced-motion` 模拟与截图验收 |
 | `browser_dialog` | L3 | 处理对话框 | `accept?`，`promptText?` | 需权限 |
 | `browser_download` | L3 | 查询/保存下载 | `id`，`action` | 路径不直接回给不可信方；对 Agent 给安全投影 |
 | `browser_highlight` | L1 | 页面标注 | `ref?`，`clear?`，`label?` | 给人看 Agent 目标；动作前也会自动高亮 |
