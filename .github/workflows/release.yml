@@ -29,7 +29,7 @@ jobs:
   build-macos:
     if: ${{ !inputs.windows_only }}
     name: Build macOS (arm64 + x64)
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v5
@@ -119,11 +119,47 @@ jobs:
           echo "PI_STUDIO_SIGNING_CERTIFICATE=$certificate" >> "$GITHUB_ENV"
           echo "PI_STUDIO_SIGNING_PASSWORD_FILE=$password_file" >> "$GITHUB_ENV"
 
+      - name: Resolve Xcode >= 26 for macOS icon catalog
+        shell: bash
+        run: |
+          ICON_DEV_DIR=$(node -e '
+            const fs = require("node:fs");
+            const { execFileSync } = require("node:child_process");
+            const seen = new Set();
+            const candidates = [];
+            for (const name of fs.readdirSync("/Applications")) {
+              if (!/^Xcode.*\.app$/.test(name)) continue;
+              const dev = `/Applications/${name}/Contents/Developer`;
+              if (!fs.existsSync(dev)) continue;
+              const real = fs.realpathSync(dev);
+              if (seen.has(real)) continue;
+              seen.add(real);
+              try {
+                const sdk = execFileSync("xcrun", ["--sdk", "macosx", "--show-sdk-version"], {
+                  env: { ...process.env, DEVELOPER_DIR: real },
+                  encoding: "utf8",
+                }).trim();
+                const parts = sdk.split(".").map((n) => Number.parseInt(n, 10) || 0);
+                console.error(`Found ${real} -> macosx SDK ${sdk}`);
+                if ((parts[0] || 0) >= 26) candidates.push({ dev: real, parts });
+              } catch {}
+            }
+            candidates.sort((a, b) =>
+              (b.parts[0] - a.parts[0]) || (b.parts[1] - a.parts[1]) || (b.parts[2] - a.parts[2])
+            );
+            if (!candidates.length) {
+              console.error("No Xcode with macosx SDK >= 26 found under /Applications");
+              process.exit(1);
+            }
+            process.stdout.write(candidates[0].dev);
+          ')
+          echo "PI_STUDIO_ICON_DEVELOPER_DIR=$ICON_DEV_DIR" >> "$GITHUB_ENV"
+          echo "Selected PI_STUDIO_ICON_DEVELOPER_DIR=$ICON_DEV_DIR"
+
       - name: Build & package (DMG + auto-update ZIP)
         shell: bash
         env:
           npm_config_python: python3
-          PI_STUDIO_ICON_DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
         run: pnpm release:dist
 
       - name: Packaged startup regression
