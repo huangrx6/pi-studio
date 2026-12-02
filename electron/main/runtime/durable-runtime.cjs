@@ -48,8 +48,10 @@ const {
   ensureStudioExtensionIntegrity,
   installBuiltinExtension,
   onStudioExtensionEnabled,
+  reconcileStudioExtensionsForWorkspace,
   reloadStudioExtensions,
   uninstallStudioExtensions,
+  waitForStudioExtensionsIdle,
 } = require('../domains/extensions/studio-extensions.cjs');
 const {
   cleanupManagedWorktrees,
@@ -394,30 +396,46 @@ async function closeDurableRuntime() {
   }
 }
 
+let workspaceReconcileQueue = Promise.resolve();
+
+function serializeWorkspaceReconcile(operation) {
+  const next = workspaceReconcileQueue.then(operation, operation);
+  workspaceReconcileQueue = next.catch(() => {});
+  return next;
+}
+
 async function refreshExtensionRuntime(cwd) {
-  const runtime = await getDurableRuntime();
-  const mcp = await reloadMcpServers(runtime);
-  const studio = await reloadStudioExtensions(runtime, cwd);
-  syncMetricsExtensionRuntime(runtime);
-  state.workspace = cwd || '';
-  return {
-    status: 'ready',
-    studio,
-    mcp,
-    refreshedAt: Date.now(),
-  };
+  return serializeWorkspaceReconcile(async () => {
+    const runtime = await getDurableRuntime();
+    const mcp = await reloadMcpServers(runtime);
+    const studio = await reloadStudioExtensions(runtime, cwd);
+    syncMetricsExtensionRuntime(runtime);
+    if (state === runtime) state.workspace = cwd || '';
+    return {
+      status: 'ready',
+      studio,
+      mcp,
+      refreshedAt: Date.now(),
+    };
+  });
 }
 
 async function reconcileRuntimeForWorkspace(cwd, options = {}) {
-  const runtime = await getDurableRuntime();
-  if (state?.workspace !== cwd) {
-    await reloadStudioExtensions(runtime, cwd);
-    syncMetricsExtensionRuntime(runtime);
-    state.workspace = cwd;
-  } else if (options.verifyExtensionIntegrity) {
-    await ensureStudioExtensionIntegrity(runtime, cwd);
-  }
-  return runtime;
+  return serializeWorkspaceReconcile(async () => {
+    const runtime = await getDurableRuntime();
+    await waitForStudioExtensionsIdle();
+    let reloaded = false;
+    if (state === runtime && state.workspace !== cwd) {
+      const result = await reconcileStudioExtensionsForWorkspace(runtime, cwd);
+      reloaded = Boolean(result?.reloaded);
+      if (reloaded) syncMetricsExtensionRuntime(runtime);
+      if (state === runtime) state.workspace = cwd;
+    }
+    if (!reloaded && options.verifyExtensionIntegrity) {
+      await ensureStudioExtensionIntegrity(runtime, cwd);
+    }
+    return runtime;
+  });
 }
 
 async function latestEntry(conversation) {

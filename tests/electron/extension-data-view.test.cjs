@@ -671,3 +671,44 @@ test('IPC prefers the host provider over a colliding runtime fallback', async ()
     sender: renderer,
   }, opened.subscriptionId);
 });
+
+test('IPC open waits for in-flight extension reloads instead of failing with DATA_SOURCE_FORBIDDEN', async () => {
+  const handlers = new Map();
+  const renderer = ipcRendererTarget(36);
+  let ready = false;
+  let releaseReload;
+  const pendingReload = new Promise((resolve) => {
+    releaseReload = () => {
+      ready = true;
+      resolve();
+    };
+  });
+
+  registerExtensionDataViewIpc({
+    ipcMain: {
+      handle(channel, handler) {
+        handlers.set(channel, handler);
+      },
+    },
+    resolveRuntime: async () => ({}),
+    waitForStudioExtensionsIdle: () => pendingReload,
+    availableExtensionRow: (id) => (ready ? metricsExtension(id) : undefined),
+    extensionDataSource: (sourceId) => (
+      ready && sourceId === 'builtin:studio-metrics/live'
+        ? { read: async () => [{ kind: 'text', text: 'reloaded ok' }] }
+        : undefined
+    ),
+  });
+
+  const openPromise = handlers.get('pi:extension-data-view-open')({
+    sender: renderer,
+  }, {
+    sourceId: 'builtin:studio-metrics/live',
+  });
+  setTimeout(releaseReload, 15);
+  const opened = await openPromise;
+  assert.equal(opened.snapshot.content[0].text, 'reloaded ok');
+  await handlers.get('pi:extension-data-view-close')({
+    sender: renderer,
+  }, opened.subscriptionId);
+});

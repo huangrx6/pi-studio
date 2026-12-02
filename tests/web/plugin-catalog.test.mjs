@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { matchesPluginQuery, pluginCatalogEntries } from '../../web/src/features/plugins/plugin-catalog.ts';
+import {
+  comparePluginVersions,
+  getPluginVersionRelation,
+  matchesPluginQuery,
+  pluginCatalogEntries,
+} from '../../web/src/features/plugins/plugin-catalog.ts';
 import { getPluginMarket, loadPluginMarket } from '../../web/src/features/plugins/plugin-market.ts';
 
 const installed = { id: 'studio.canvas', name: 'Canvas Local', version: '1', enabled: false, provides: { skills: [{ name: 'draw-map', path: 'skills/maps' }] } };
@@ -62,4 +67,15 @@ test('reopening shares pending and fresh snapshots; expired and manual reads kee
   calls[2].resolve(old);
   await expired;
   assert.equal(getPluginMarket().catalog, replacement, 'late reads cannot restore a removed source');
+});
+
+test('version comparison classifies upgrades, equal versions, ahead local versions, and prereleases', () => {
+  assert.equal(comparePluginVersions('2.2.0', '2.1.3'), 1);
+  assert.equal(comparePluginVersions('2.1.3', '2.1.3'), 0);
+  assert.equal(comparePluginVersions('2.1.3', '2.10.0'), -1);
+  assert.equal(comparePluginVersions('2.2.0', '2.2.0-beta.1'), 1);
+  assert.equal(getPluginVersionRelation('2.1.3', '2.2.0'), 'update');
+  assert.equal(getPluginVersionRelation('2.1.3', '2.1.3'), 'latest');
+  assert.equal(getPluginVersionRelation('2.2.0', '2.1.3'), 'ahead');
+  assert.equal(getPluginVersionRelation(undefined, '2.1.3'), 'none');
 });

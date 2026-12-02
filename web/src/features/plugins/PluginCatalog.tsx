@@ -1,4 +1,4 @@
-import { ArrowUpRight, Search } from 'lucide-react';
+import { ArrowUpCircle, ArrowUpRight, Search } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Accordion } from '../../shared/ui/Accordion';
 import { LoadingIndicator, LoadingState } from '../../shared/ui/LoadingState';
@@ -8,9 +8,9 @@ import { PluginPreview, extractPluginCapabilityLabels } from './PluginPreview';
 import { PluginHeroSculpture } from './PluginStage';
 import { Select } from '../../shared/ui/Select';
 import type { PluginMarketItem, PluginMarketSnapshot, StudioPluginSummary } from '../../types/global';
-import { matchesPluginQuery, pluginCatalogEntries, type PluginCatalogEntry } from './plugin-catalog';
+import { getPluginVersionRelation, matchesPluginQuery, pluginCatalogEntries, type PluginCatalogEntry } from './plugin-catalog';
 
-type InstallFilter = 'all' | 'installed' | 'available';
+type InstallFilter = 'all' | 'installed' | 'updatable' | 'available';
 
 type CardActions = {
   busy: boolean;
@@ -39,20 +39,33 @@ function PluginPackageCard({
   const preparing = preparingId === item.id;
   const description = listing?.summary || item.description || installed?.description;
   const panel = installed?.enabled && openablePanels?.get(item.id);
-  const update = listing && installed && installed.version !== listing.latestVersion;
+  const versionRelation = getPluginVersionRelation(installed?.version, listing?.latestVersion);
+  const update = Boolean(listing && installed && versionRelation === 'update');
   const status = update ? '有新版本' : installed ? (installed.enabled ? '已启用' : '已停用') : '';
   const statusState = update ? 'update' : installed ? (installed.enabled ? 'enabled' : 'disabled') : 'available';
   const versionText = installed?.version || listing?.latestVersion || '';
+  const versionDisplay = update && installed && listing
+    ? `${installed.version}→${listing.latestVersion}`
+    : versionText ? `v${versionText}` : '—';
+  const versionTitle = update && installed && listing
+    ? `当前 v${installed.version}，可更新至 v${listing.latestVersion}`
+    : versionDisplay;
   const sourceText = item.publisher || listing?.sourceName || '本地安装';
   const capabilities = extractPluginCapabilityLabels(item);
   const capabilitySummary = capabilities.length ? capabilities.slice(0, 2).join(' · ') : '插件包';
 
   let label = '查看能力';
   let primaryCta = false;
+  let updateCta = false;
   let action = (_origin: HTMLButtonElement) => onOpen(entry, 'resources');
   if (!installed && listing) {
     label = '安装';
     primaryCta = true;
+    action = origin => onInstall(listing, origin);
+  } else if (update && listing) {
+    label = '更新';
+    primaryCta = true;
+    updateCta = true;
     action = origin => onInstall(listing, origin);
   } else if (installed && !installed.enabled) {
     label = '启用';
@@ -108,7 +121,7 @@ function PluginPackageCard({
         </div>
         <div>
           <dt>版本</dt>
-          <dd className="is-mono">{versionText ? `v${versionText}` : '—'}</dd>
+          <dd className={`is-mono${update ? ' is-update' : ''}`} title={versionTitle}>{versionDisplay}</dd>
         </div>
         <div>
           <dt>来源</dt>
@@ -121,17 +134,30 @@ function PluginPackageCard({
           <i className="plugin-card-status-dot" aria-hidden="true" />
           <span>{status || (listing ? '可安装' : '本地插件')}</span>
         </small>
-        <button
-          type="button"
-          className={primaryCta ? 'plugin-card-primary-btn' : 'settings-outline'}
-          aria-label={`${label} ${item.name}`}
-          disabled={busy || (!installed && catalogUnavailable)}
-          aria-busy={preparing || undefined}
-          onClick={event => action(event.currentTarget)}
-        >
-          {preparing ? <LoadingIndicator /> : null}
-          {label}
-        </button>
+        <div className="plugin-card-footer-actions">
+          {update && panel && onOpenApp && (
+            <button
+              type="button"
+              className="settings-outline"
+              aria-label={`打开 ${item.name}`}
+              disabled={busy}
+              onClick={() => onOpenApp(panel)}
+            >
+              打开
+            </button>
+          )}
+          <button
+            type="button"
+            className={primaryCta ? `plugin-card-primary-btn${updateCta ? ' is-update' : ''}` : 'settings-outline'}
+            aria-label={`${label} ${item.name}`}
+            disabled={busy || ((!installed || updateCta) && catalogUnavailable)}
+            aria-busy={preparing || undefined}
+            onClick={event => action(event.currentTarget)}
+          >
+            {preparing ? <LoadingIndicator /> : updateCta ? <ArrowUpCircle aria-hidden="true" /> : null}
+            {label}
+          </button>
+        </div>
       </div>
     </li>
   );
@@ -154,12 +180,20 @@ export function PluginCatalog({ plugins, catalog, loading, error, showStatusFilt
   const listings = selectedSource ? directory?.plugins : catalog?.plugins;
   const entries = useMemo(() => pluginCatalogEntries(listings ?? [], plugins, !selectedSource), [listings, plugins, selectedSource]);
   const installedCount = useMemo(() => entries.filter(entry => Boolean(entry.installed)).length, [entries]);
+  const updatableCount = useMemo(() => entries.filter(entry => {
+    const listing = 'sourceId' in entry.item ? entry.item : undefined;
+    return Boolean(listing && entry.installed && getPluginVersionRelation(entry.installed.version, listing.latestVersion) === 'update');
+  }).length, [entries]);
   const availableCount = entries.length - installedCount;
   const categories = [...new Set(entries.map(({ item }) => item.category).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'zh-CN'));
   const selectedCategory = categories.includes(category) ? category : '';
   const normalizedQuery = query.trim().toLowerCase();
   const visible = entries.filter(entry => {
     if (showStatusFilter && installFilter === 'installed' && !entry.installed) return false;
+    if (showStatusFilter && installFilter === 'updatable') {
+      const listing = 'sourceId' in entry.item ? entry.item : undefined;
+      if (!listing || !entry.installed || getPluginVersionRelation(entry.installed.version, listing.latestVersion) !== 'update') return false;
+    }
     if (showStatusFilter && installFilter === 'available' && entry.installed) return false;
     return (!selectedCategory || entry.item.category === selectedCategory) && matchesPluginQuery(entry, normalizedQuery);
   });
@@ -176,14 +210,19 @@ export function PluginCatalog({ plugins, catalog, loading, error, showStatusFilt
             {([
               ['all', `全部 ${entries.length}`],
               ['installed', `已安装 ${installedCount}`],
+              ['updatable', `可更新 ${updatableCount}`],
               ['available', `未安装 ${availableCount}`],
-            ] as const).filter(([key]) => key !== 'available' || availableCount > 0 || installFilter === key).map(([key, label]) => (
+            ] as const).filter(([key]) => {
+              if (key === 'available') return availableCount > 0 || installFilter === key;
+              if (key === 'updatable') return updatableCount > 0 || installFilter === key;
+              return true;
+            }).map(([key, label]) => (
               <button
                 key={key}
                 type="button"
                 role="tab"
                 aria-selected={installFilter === key}
-                className={`plugin-status-tab${installFilter === key ? ' is-active' : ''}`}
+                className={`plugin-status-tab${installFilter === key ? ' is-active' : ''}${key === 'updatable' ? ' is-updatable' : ''}`}
                 onClick={() => setInstallFilter(key)}
               >
                 {label}

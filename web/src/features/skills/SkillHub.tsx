@@ -217,7 +217,7 @@ function SkillHubScope({
       onCommitted={onCommitted}
       onInstalled={async (result, cwd) => {
         await onInstalled(result, cwd);
-        if (live.current) void load(true);
+        if (live.current) void load(false);
       }}
     />}
   </section>;
@@ -394,8 +394,21 @@ function SkillInstallPreviewDialog({
   onCommitted?: (result: InstallResult, cwd: string) => void;
 }) {
   const showToast = useSettingsToast();
-  const [scope, setScope] = useState<SkillInstallPreview['scope']>('user');
-  const [targetWorkspace, setTargetWorkspace] = useState(workspace || workspaces[0]?.cwd || '');
+  const initialLocation = useMemo(() => {
+    const installedPath = item.installedPath || '';
+    if (installedPath) {
+      if (sharedSkillsPath && installedPath.startsWith(sharedSkillsPath)) {
+        return { scope: 'shared' as const, workspace: workspace || workspaces[0]?.cwd || '' };
+      }
+      const matchedWorkspace = workspaces.find((entry) => entry.cwd && installedPath.startsWith(entry.cwd));
+      if (matchedWorkspace) {
+        return { scope: 'project' as const, workspace: matchedWorkspace.cwd };
+      }
+    }
+    return { scope: 'user' as const, workspace: workspace || workspaces[0]?.cwd || '' };
+  }, [item.installedPath, sharedSkillsPath, workspace, workspaces]);
+  const [scope, setScope] = useState<SkillInstallPreview['scope']>(initialLocation.scope);
+  const [targetWorkspace, setTargetWorkspace] = useState(initialLocation.workspace);
   const [preview, setPreview] = useState<SkillInstallPreview | null>(null);
   const [loading, setLoading] = useState(true);
   const [installState, setInstallState] = useState<SkillInstallState>({ busy: false, attempted: false, result: null, error: '', complete: false });
@@ -499,6 +512,8 @@ function SkillInstallPreviewDialog({
 
   const version = preview?.version ?? item.version;
   const sourceName = preview?.sourceName ?? item.sourceName;
+  const isUpToDate = Boolean(preview?.alreadyInstalled && !preview.canUpdate);
+  const showReinstallAction = Boolean(isUpToDate && !committed && !installState.attempted && preview);
 
   return <DetailDialog className="skill-install-dialog" onClose={close}>
     <header className="detail-header">
@@ -558,12 +573,34 @@ function SkillInstallPreviewDialog({
         </>}
     </div>
     <footer className="detail-footer">
-      {preview?.canUpdate && <small className="skill-install-update-note">将更新已安装的 v{preview.installedVersion}</small>}
+      {preview?.canUpdate ? (
+        <small className="skill-install-update-note">将更新已安装的 v{preview.installedVersion}</small>
+      ) : isUpToDate ? (
+        <small className="skill-install-update-note is-current">
+          <CheckCircle2 aria-hidden="true" />
+          当前范围已是最新版本 v{preview?.installedVersion || version}
+        </small>
+      ) : null}
       <div className="skill-install-footer-actions">
-        <button type="button" className="settings-outline" disabled={installing} onClick={close}>{committed ? '关闭' : '取消'}</button>
-        <button type="button" className="settings-save" disabled={loading || installing} onClick={() => void install()}>
-          {installing ? <LoadingIndicator /> : <Download aria-hidden="true" />}
-          {installing ? committed ? '正在恢复…' : '正在安装…' : committed ? installState.result?.projection.status === 'error' ? '重试刷新' : '重试页面更新' : installState.attempted || !preview ? '重新预览' : preview?.canUpdate ? '更新技能' : '安装技能'}
+        <button type="button" className="settings-outline" disabled={installing} onClick={close}>{committed || isUpToDate ? '关闭' : '取消'}</button>
+        <button
+          type="button"
+          className={showReinstallAction ? 'settings-outline' : 'settings-save'}
+          disabled={loading || installing}
+          onClick={() => void install()}
+        >
+          {installing ? <LoadingIndicator /> : showReinstallAction ? <RefreshCw aria-hidden="true" /> : <Download aria-hidden="true" />}
+          {installing
+            ? committed ? '正在恢复…' : '正在安装…'
+            : committed
+              ? installState.result?.projection.status === 'error' ? '重试刷新' : '重试页面更新'
+              : installState.attempted || !preview
+                ? '重新预览'
+                : preview?.canUpdate
+                  ? '更新技能'
+                  : isUpToDate
+                    ? '重新安装'
+                    : '安装技能'}
         </button>
       </div>
     </footer>

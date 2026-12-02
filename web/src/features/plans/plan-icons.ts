@@ -6,12 +6,12 @@ import {
   type IconBadgePreset,
   type IconBadgeValue,
 } from '../../shared/ui/IconBadge';
-import briefingIcon from './assets/icons/briefing.jpg';
-import codeAuditIcon from './assets/icons/code-audit.jpg';
-import backupIcon from './assets/icons/backup.jpg';
-import monitorIcon from './assets/icons/monitor.jpg';
-import analyticsIcon from './assets/icons/analytics.jpg';
-import notifyIcon from './assets/icons/notify.jpg';
+import briefingIcon from './assets/icons/briefing.webp';
+import codeAuditIcon from './assets/icons/code-audit.webp';
+import backupIcon from './assets/icons/backup.webp';
+import monitorIcon from './assets/icons/monitor.webp';
+import analyticsIcon from './assets/icons/analytics.webp';
+import notifyIcon from './assets/icons/notify.webp';
 
 export const PLAN_ICON_PRESETS: readonly IconBadgePreset[] = [
   { id: 'briefing', label: '资讯简报', src: briefingIcon },

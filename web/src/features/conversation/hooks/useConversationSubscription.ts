@@ -376,11 +376,15 @@ export function useConversationSubscription({
         connecting = false;
         bufferEvents = false;
         buffered.length = 0;
+        const message = errorText(cause);
         setConversationSubscriptionError({
           sessionId: conversationId,
-          message: errorText(cause),
+          message,
           retrying: false,
         });
+        if (message.includes('会话不存在')) {
+          void loadState();
+        }
       });
     };
 

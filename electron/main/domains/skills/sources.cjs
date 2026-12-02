@@ -52,6 +52,7 @@ const ARCHIVE_LIMITS = {
 
 const catalogsBySource = new Map();
 const refreshes = new Map();
+const activeRefreshes = new Map();
 const prepared = new Map();
 
 const isRemote = (location) => /^https?:\/\//i.test(location);
@@ -88,6 +89,7 @@ const linked = createLinkedSourceAdapter({
 function invalidateCatalog(id) {
   catalogsBySource.delete(id);
   refreshes.delete(id);
+  activeRefreshes.delete(id);
 }
 
 function errorMessage(error) {
@@ -405,12 +407,16 @@ function directoryEntries(source) {
 function catalogSnapshot() {
   const db = getStudioDatabase();
   const sources = db.listSkillSources();
-  const installations = db.listSkillInstallations();
+  // Only count live skill-source installations; plugin-managed skills (origin === 'plugin')
+  // belong to their owning plugin and must not mark unrelated skill sources as installed.
+  const installations = db.listSkillInstallations().filter((row) => (
+    row.origin !== 'plugin' && row.path && fs.existsSync(row.path)
+  ));
   const catalogs = sources.map((source) => {
     const cached = source.enabled ? catalogsBySource.get(source.id) : undefined;
     const items = (cached?.entries || []).map((item) => {
-      const owned = installations.find((row) => row.sourceId === source.id && row.listingId === item.id);
-      const installation = owned || installations.find((row) => row.name === item.name);
+      const ownedRows = installations.filter((row) => row.sourceId === source.id && row.listingId === item.id);
+      const owned = ownedRows.find((row) => row.version !== item.version) || ownedRows[0];
       return {
         id: `${source.id}:${item.id}`,
         listingId: item.id,
@@ -426,10 +432,10 @@ function catalogSnapshot() {
         resourceCount: item.resourceCount,
         totalBytes: item.totalBytes,
         promptTokens: item.promptTokens,
-        installed: Boolean(installation),
-        installedVersion: installation?.version,
-        installedPath: installation?.path,
-        updateAvailable: Boolean(owned && owned.version !== item.version),
+        installed: Boolean(owned),
+        installedVersion: owned?.version,
+        installedPath: owned?.path,
+        updateAvailable: ownedRows.some((row) => row.version !== item.version),
       };
     });
     return { source, items, diagnostics: cached?.diagnostics || [], skipped: !source.enabled };
@@ -440,28 +446,38 @@ function catalogSnapshot() {
 async function refreshSkillCatalog() {
   const db = getStudioDatabase();
   await Promise.all(db.listSkillSources().map(async (source) => {
-    invalidateCatalog(source.id);
-    if (!source.enabled) return;
+    if (!source.enabled) {
+      invalidateCatalog(source.id);
+      return;
+    }
     const generation = Symbol(source.id);
     refreshes.set(source.id, generation);
     const current = () => refreshes.get(source.id) === generation;
-    try {
-      const result = await readSource(source);
-      // Editing/removing a source or starting a newer refresh invalidates this
-      // request. Its delayed response must not repopulate the old catalog.
-      if (!current()) return;
-      db.setSkillSourceStatus(source.id, {
-        lastSyncedAt: Date.now(), itemCount: result.entries.length, lastError: '',
-      });
-      catalogsBySource.set(source.id, result);
-    } catch (error) {
-      if (!current()) return;
-      const message = errorMessage(error);
-      db.setSkillSourceStatus(source.id, { lastError: message, itemCount: 0 });
-      catalogsBySource.set(source.id, {
-        entries: [], diagnostics: [{ path: source.location, message }],
-      });
-    }
+    const task = (async () => {
+      try {
+        const result = await readSource(source);
+        // Editing/removing a source or starting a newer refresh invalidates this
+        // request. Its delayed response must not repopulate the old catalog.
+        if (!current()) return;
+        db.setSkillSourceStatus(source.id, {
+          lastSyncedAt: Date.now(), itemCount: result.entries.length, lastError: '',
+        });
+        catalogsBySource.set(source.id, result);
+      } catch (error) {
+        if (!current()) return;
+        const message = errorMessage(error);
+        db.setSkillSourceStatus(source.id, { lastError: message, itemCount: 0 });
+        catalogsBySource.set(source.id, {
+          entries: [], diagnostics: [{ path: source.location, message }],
+        });
+      } finally {
+        if (activeRefreshes.get(source.id) === task) {
+          activeRefreshes.delete(source.id);
+        }
+      }
+    })();
+    activeRefreshes.set(source.id, task);
+    await task;
   }));
   return catalogSnapshot();
 }
@@ -562,7 +578,15 @@ async function prepareSkillInstall({ sourceId: requestedSourceId, listingId, sco
     .find((item) => item.id === requestedSourceId);
   if (!source) throw new Error('技能源不存在');
   if (!source.enabled) throw new Error('技能源已停用');
-  const item = catalogsBySource.get(source.id)?.entries.find((entry) => entry.id === listingId);
+  let item = catalogsBySource.get(source.id)?.entries.find((entry) => entry.id === listingId);
+  if (!item && activeRefreshes.has(source.id)) {
+    await activeRefreshes.get(source.id);
+    const refreshedSource = getStudioDatabase().listSkillSources()
+      .find((entry) => entry.id === requestedSourceId);
+    if (!refreshedSource) throw new Error('技能源不存在');
+    if (!refreshedSource.enabled) throw new Error('技能源已停用');
+    item = catalogsBySource.get(source.id)?.entries.find((entry) => entry.id === listingId);
+  }
   if (!item) throw new Error('技能目录已变化，请刷新技能源后重试');
   fs.mkdirSync(quarantineRoot(), { recursive: true, mode: 0o700 });
   const token = prepareToken();
@@ -610,7 +634,18 @@ async function prepareSkillInstall({ sourceId: requestedSourceId, listingId, sco
       sha256: directoryDetails(contentRoot).contentHash,
     });
     const target = path.join(installRoot(scope, cwd), skill.name);
-    const owned = getStudioDatabase().getSkillInstallation(target);
+    const owned = fs.existsSync(target) ? getStudioDatabase().getSkillInstallation(target) : undefined;
+    const sameOwned = Boolean(
+      owned
+      && owned.origin !== 'plugin'
+      && owned.sourceId === source.id
+      && owned.listingId === item.id,
+    );
+    const upToDate = Boolean(
+      sameOwned
+      && owned.version === value.skill.version
+      && (!owned.sha256 || owned.sha256 === value.sha256),
+    );
     return {
       token,
       sourceId: source.id,
@@ -619,7 +654,8 @@ async function prepareSkillInstall({ sourceId: requestedSourceId, listingId, sco
       sourceType: source.type,
       scope,
       requiresTrust: scope === 'project',
-      canUpdate: Boolean(owned && owned.sourceId === source.id && owned.listingId === item.id),
+      alreadyInstalled: sameOwned,
+      canUpdate: sameOwned && !upToDate,
       installedVersion: owned?.version || '',
       ...value.skill,
       files: value.files,
@@ -649,9 +685,12 @@ function installPreparedSkill({ token, cwd } = {}) {
   const root = installRoot(pending.scope, pending.cwd);
   const target = path.join(root, pending.skill.name);
   const db = getStudioDatabase();
-  const existing = db.listSkillInstallations().find((installation) => (
-    path.resolve(installation.path) === path.resolve(target)
-  ));
+  const targetExists = fs.existsSync(target);
+  const existing = targetExists
+    ? db.listSkillInstallations().find((installation) => (
+      path.resolve(installation.path) === path.resolve(target)
+    ))
+    : undefined;
   if (
     existing
     && (
@@ -661,7 +700,7 @@ function installPreparedSkill({ token, cwd } = {}) {
   ) {
     throw new Error(`目标目录已由另一个技能源管理：${existing.name}`);
   }
-  if (fs.existsSync(target) && !existing) {
+  if (targetExists && !existing) {
     throw new Error(`同名技能目录已存在：${target}。请先确认它不是由技能源安装的。`);
   }
   fs.mkdirSync(root, { recursive: true, mode: 0o700 });

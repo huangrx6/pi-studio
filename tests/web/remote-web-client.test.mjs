@@ -236,7 +236,10 @@ test('PWA pairWithHost + RemoteHostClient connects to real pi-relay and Pi Studi
 
   // Self-revoke removes host from PWA storage and revokes device on desktop
   await client.rpc('device.revokeSelf', {});
-  await new Promise((r) => setTimeout(r, 120));
+  const revokeDeadline = Date.now() + 2_000;
+  while (!revokedFired && Date.now() < revokeDeadline) {
+    await new Promise((r) => setTimeout(r, 40));
+  }
   assert.equal(revokedFired, true);
   assert.equal((await pwaStorage.listHosts()).length, 0);
   assert.equal(service.listDevices().length, 0);

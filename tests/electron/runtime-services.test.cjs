@@ -355,3 +355,51 @@ test('processIsAlive distinguishes gone processes from inaccessible processes', 
   assert.equal(processIsAlive(42, () => { throw Object.assign(new Error('denied'), { code: 'EPERM' }); }), true);
   assert.equal(processIsAlive(42, () => { throw Object.assign(new Error('gone'), { code: 'ESRCH' }); }), false);
 });
+
+test('darwin lsof avoids blocking kernel mount stats, coalesces concurrent scans, and degrades cleanly on timeout', async () => {
+  const lsofCalls = [];
+  let shouldTimeout = false;
+  let now = 200_000;
+  const scanner = createRuntimeServiceScanner({
+    platform: 'darwin',
+    processId: 100,
+    userId: 501,
+    now: () => now,
+    async execute(command, args) {
+      if (command === 'lsof') {
+        lsofCalls.push(args);
+        if (args.includes('-d')) return 'p200\nfcwd\nn/workspace/app\n';
+        await new Promise((resolve) => setTimeout(resolve, 10));
+        if (shouldTimeout) {
+          throw Object.assign(new Error('Command failed: lsof'), { killed: true, signal: 'SIGTERM' });
+        }
+        return 'p200\ncnode\nn127.0.0.1:5180\n';
+      }
+      if (command === 'ps') return '100 1 501 05:00 studio\n200 100 501 00:30 node vite\n';
+      throw new Error(`unexpected ${command}`);
+    },
+  });
+
+  const [a, b] = await Promise.all([
+    scanner.scan({ cwd: '/workspace/app' }),
+    scanner.scan({ cwd: '/workspace/app' }),
+  ]);
+  const listenerCalls = lsofCalls.filter((args) => args.includes('-FpcPn'));
+  const cwdCalls = lsofCalls.filter((args) => args.includes('-d'));
+  assert.equal(listenerCalls.length, 1, 'concurrent scans share one lsof discovery subprocess');
+  assert.ok(listenerCalls[0].includes('-b') && listenerCalls[0].includes('-w'));
+  assert.ok(cwdCalls[0].includes('-b') && cwdCalls[0].includes('-w'));
+  assert.equal(a.services.length, 1);
+  assert.equal(b.services.length, 1);
+
+  shouldTimeout = true;
+  now += 5_000;
+  const degraded = await scanner.scan({ cwd: '/workspace/app' });
+  assert.equal(degraded.supported, true);
+  assert.equal(degraded.services.length, 1, 'timeout retains last observed listeners instead of failing IPC');
+  assert.match(degraded.warning, /超时/);
+  await assert.rejects(
+    scanner.stop({ pid: 200, port: 5180, startedAt: a.services[0].startedAt }),
+    /本地端口扫描超时/,
+  );
+});

@@ -17,6 +17,7 @@ const {
 } = require('../../electron/main/core/studio-db.cjs');
 const {
   addSkillSource,
+  disposePreparedSkill,
   listSkillSources,
   removeSkillSource,
   installPreparedSkill,
@@ -295,10 +296,54 @@ test('directory and registry skill sources share preview, install, and update fl
     listingId: item.listingId,
     scope: 'user',
   });
+  assert.equal(preview.alreadyInstalled, true);
   assert.equal(preview.canUpdate, true);
   const updated = installPreparedSkill({ token: preview.token });
   assert.equal(updated.version, '1.1.0');
   assert.match(fs.readFileSync(updated.path, 'utf8'), /An updated directory skill/);
+
+  hub = await skillHubSnapshot();
+  item = hub.catalogs.find((catalog) => catalog.source.id === source.id).items.find((entry) => entry.name === 'directory-demo');
+  assert.equal(item.updateAvailable, false);
+  preview = await prepareSkillInstall({
+    sourceId: source.id,
+    listingId: item.listingId,
+    scope: 'user',
+  });
+  assert.equal(preview.alreadyInstalled, true);
+  assert.equal(preview.canUpdate, false);
+  assert.equal(preview.installedVersion, '1.1.0');
+  disposePreparedSkill(preview.token);
+
+  // A plugin-managed skill with the same name must not mark an unrelated skill source item as installed.
+  const pluginSkillDir = path.join(temporary, 'plugin-skills', 'plugin-shared-skill');
+  writeSkill(pluginSkillDir, 'plugin-shared-skill', '1.0.0', 'Bundled by a plugin.');
+  writeSkill(path.join(directorySource, 'plugin-shared-skill'), 'plugin-shared-skill', '2.0.0', 'Listed in skill source.');
+  require('../../electron/main/core/studio-db.cjs').getStudioDatabase().upsertSkillInstallation({
+    path: pluginSkillDir,
+    sourceId: 'plugin:studio.excalidraw',
+    listingId: 'skills/plugin-shared-skill',
+    name: 'plugin-shared-skill',
+    version: '1.0.0',
+    sha256: 'b'.repeat(64),
+    origin: 'plugin',
+    ownerPluginId: 'studio.excalidraw',
+    managed: true,
+    userOverride: false,
+  });
+  hub = await refreshSkillCatalog();
+  const pluginNamed = hub.catalogs.find((catalog) => catalog.source.id === source.id).items.find((entry) => entry.name === 'plugin-shared-skill');
+  assert.equal(pluginNamed.installed, false);
+  assert.equal(pluginNamed.installedVersion, undefined);
+  assert.equal(pluginNamed.updateAvailable, false);
+  const pluginNamedPreview = await prepareSkillInstall({
+    sourceId: source.id,
+    listingId: pluginNamed.listingId,
+    scope: 'user',
+  });
+  assert.equal(pluginNamedPreview.alreadyInstalled, false);
+  assert.equal(pluginNamedPreview.canUpdate, false);
+  disposePreparedSkill(pluginNamedPreview.token);
 
   const registryArchive = createZipArchive([
     {
@@ -527,4 +572,43 @@ test('registry integrity, archive format, traversal and same-name ownership fail
     () => installPreparedSkill({ token: secondPreview.token }),
     /另一个技能源管理/,
   );
+});
+
+test('prepareSkillInstall succeeds while refreshSkillCatalog is in-flight', async (t) => {
+  const original = global.fetch;
+  const added = [];
+  t.after(() => {
+    global.fetch = original;
+    for (const id of added) removeSkillSource(id);
+  });
+  const commit = 'd'.repeat(40);
+  const archive = createZipArchive([
+    { path: 'repo/skills/inflight-demo/SKILL.md', content: Buffer.from('---\nname: inflight-demo\ndescription: Inflight fixture.\n---\nBody\n') },
+  ]);
+  let releaseRefresh;
+  let blockNextRefresh = false;
+  global.fetch = async (url) => {
+    if (blockNextRefresh && url.endsWith('/commits/HEAD')) {
+      await new Promise((resolve) => { releaseRefresh = resolve; });
+    }
+    return url.endsWith('/commits/HEAD')
+      ? Response.json({ sha: commit })
+      : new Response(archive);
+  };
+  const source = saveSkillSource({ type: 'github', location: 'https://github.com/example/inflight-repo' });
+  added.push(source.id);
+  await refreshSkillCatalog();
+
+  // Start a slow refresh; cached catalog entries remain available immediately.
+  blockNextRefresh = true;
+  const refreshPromise = refreshSkillCatalog();
+  const preview = await prepareSkillInstall({
+    sourceId: source.id,
+    listingId: 'github:skills/inflight-demo',
+    scope: 'user',
+  });
+  assert.equal(preview.name, 'inflight-demo');
+  disposePreparedSkill(preview.token);
+  releaseRefresh();
+  await refreshPromise;
 });

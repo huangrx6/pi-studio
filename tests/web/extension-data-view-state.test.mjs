@@ -2,7 +2,10 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   acceptsExtensionDataViewSnapshot,
+  EXTENSION_DATA_VIEW_RETRY_DELAYS_MS,
   extensionDataViewRequestKey,
+  isTransientExtensionDataViewError,
+  nextExtensionDataViewRetryDelay,
 } from '../../web/src/features/extensions/extension-data-view-state.ts';
 
 const snapshot = (revision, text = `revision ${revision}`) => ({
@@ -53,4 +56,23 @@ test('a retry with a new subscription accepts its lower revision and replaces st
     acceptsExtensionDataViewSnapshot(null, 'subscription-b', snapshot(1)),
     true,
   );
+});
+
+test('transient reload and timeout errors schedule bounded retries while permanent permission errors do not', () => {
+  assert.equal(isTransientExtensionDataViewError(new Error('实时数据源不存在或所属扩展不可用')), true);
+  assert.equal(isTransientExtensionDataViewError(new Error('实时数据源当前不可用')), true);
+  assert.equal(isTransientExtensionDataViewError('连接超时'), true);
+  assert.equal(isTransientExtensionDataViewError(new Error('扩展未声明 ui.data 权限')), false);
+  assert.equal(isTransientExtensionDataViewError(new Error('实时数据源 ID 不能为空')), false);
+
+  const transient = new Error('实时数据源不存在或所属扩展不可用');
+  assert.deepEqual(
+    EXTENSION_DATA_VIEW_RETRY_DELAYS_MS.map((_, index) => nextExtensionDataViewRetryDelay(transient, index)),
+    [...EXTENSION_DATA_VIEW_RETRY_DELAYS_MS],
+  );
+  assert.equal(
+    nextExtensionDataViewRetryDelay(transient, EXTENSION_DATA_VIEW_RETRY_DELAYS_MS.length),
+    null,
+  );
+  assert.equal(nextExtensionDataViewRetryDelay(new Error('扩展未声明 ui.data 权限'), 0), null);
 });

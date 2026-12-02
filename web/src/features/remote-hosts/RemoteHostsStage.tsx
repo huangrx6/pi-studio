@@ -1,13 +1,13 @@
 import type { ReactNode } from 'react';
 import { Lock } from 'lucide-react';
-import hostsHeroDarkUrl from './assets/hosts-hero-dark.jpg';
-import hostsHeroLightUrl from './assets/hosts-hero-light.jpg';
-import workspacesHeroDarkUrl from './assets/workspaces-hero-dark.jpg';
-import workspacesHeroLightUrl from './assets/workspaces-hero-light.jpg';
-import tunnelsHeroDarkUrl from './assets/tunnels-hero-dark.jpg';
-import tunnelsHeroLightUrl from './assets/tunnels-hero-light.jpg';
-import placementsHeroDarkUrl from './assets/placements-hero-dark.jpg';
-import placementsHeroLightUrl from './assets/placements-hero-light.jpg';
+import hostsHeroDarkUrl from './assets/hosts-hero-dark.webp';
+import hostsHeroLightUrl from './assets/hosts-hero-light.webp';
+import workspacesHeroDarkUrl from './assets/workspaces-hero-dark.webp';
+import workspacesHeroLightUrl from './assets/workspaces-hero-light.webp';
+import tunnelsHeroDarkUrl from './assets/tunnels-hero-dark.webp';
+import tunnelsHeroLightUrl from './assets/tunnels-hero-light.webp';
+import placementsHeroDarkUrl from './assets/placements-hero-dark.webp';
+import placementsHeroLightUrl from './assets/placements-hero-light.webp';
 
 export type RemoteArtKind = 'hosts' | 'workspaces' | 'tunnels' | 'placements';
 

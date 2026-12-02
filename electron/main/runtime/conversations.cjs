@@ -302,6 +302,10 @@ async function getConversationHandle(id, options = {}) {
   const row = await getConversationRow(id);
   const normalized = normalizeId(row?.id);
   if (!normalized) return undefined;
+  const db = getStudioDatabase();
+  if (db.hasDurableConversations() && !db.hasDurableConversation(normalized)) {
+    return undefined;
+  }
   if (row?.workspace) await reconcileRuntimeForWorkspace(row.workspace, options);
   const runtime = await getDurableRuntime();
   if (!conversationAvailable(row.id)) return undefined;

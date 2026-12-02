@@ -373,7 +373,7 @@ export function useConversationSessions({
           outline,
           children,
         });
-        while (transcriptCacheRef.current.size > 1) {
+        while (transcriptCacheRef.current.size > 8) {
           transcriptCacheRef.current.delete(transcriptCacheRef.current.keys().next().value as string);
         }
       }

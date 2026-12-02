@@ -1,7 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSurfaceActive } from '../../shared/lib/surface-visibility';
 import type { ExtensionDataViewOpenRequest, ExtensionDataViewSnapshot } from '../../types/extension-types';
-import { acceptsExtensionDataViewSnapshot, type OwnedExtensionDataViewSnapshot } from './extension-data-view-state';
+import {
+  acceptsExtensionDataViewSnapshot,
+  nextExtensionDataViewRetryDelay,
+  type OwnedExtensionDataViewSnapshot,
+} from './extension-data-view-state';
 
 export function useExtensionDataView(
   { sourceId, cwd, sessionId, modelRef, viewParams }: ExtensionDataViewOpenRequest,
@@ -13,14 +17,28 @@ export function useExtensionDataView(
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
+  const autoRetriesRef = useRef(0);
   const beforeCloseRef = useRef(beforeClose);
   beforeCloseRef.current = beforeClose;
   const serializedParams = useMemo(() => (viewParams ? JSON.stringify(viewParams) : ''), [viewParams]);
 
   useEffect(() => {
+    autoRetriesRef.current = 0;
+  }, [cwd, modelRef, serializedParams, sessionId, sourceId]);
+
+  useEffect(() => {
+    if (!surfaceActive || typeof window.piApi.onExtensionsChanged !== 'function') return;
+    return window.piApi.onExtensionsChanged(() => {
+      autoRetriesRef.current = 0;
+      setAttempt(previous => previous + 1);
+    });
+  }, [surfaceActive]);
+
+  useEffect(() => {
     if (!surfaceActive) return;
     let disposed = false;
     let subscriptionId = '';
+    let retryTimer: ReturnType<typeof setTimeout> | null = null;
     const early = new Map<string, ExtensionDataViewSnapshot>();
     const parsedParams = serializedParams ? JSON.parse(serializedParams) as Record<string, unknown> : undefined;
     setLoading(!current.current);
@@ -32,6 +50,7 @@ export function useExtensionDataView(
         current.current = { subscriptionId: id, snapshot };
         setOwned(current.current);
       }
+      if (!snapshot.error) autoRetriesRef.current = 0;
       setError(snapshot.error || '');
       setLoading(false);
     };
@@ -56,15 +75,39 @@ export function useExtensionDataView(
       early.clear();
     }).catch(reason => {
       if (disposed) return;
+      const delay = nextExtensionDataViewRetryDelay(reason, autoRetriesRef.current);
+      if (delay !== null) {
+        const retryIndex = autoRetriesRef.current;
+        autoRetriesRef.current = retryIndex + 1;
+        // Keep the first brief retry silent so transient reload races do not
+        // flash "实时数据暂不可用" in the status bar before recovering.
+        if (retryIndex > 0) {
+          setError(reason instanceof Error ? reason.message : String(reason));
+          setLoading(false);
+        }
+        retryTimer = setTimeout(() => {
+          if (!disposed) setAttempt(previous => previous + 1);
+        }, delay);
+        return;
+      }
       setError(reason instanceof Error ? reason.message : String(reason));
       setLoading(false);
     });
     return () => {
       disposed = true;
+      if (retryTimer) clearTimeout(retryTimer);
       off();
       if (subscriptionId) void close(subscriptionId);
     };
   }, [attempt, cwd, modelRef, serializedParams, sessionId, sourceId, surfaceActive]);
 
-  return { owned, loading, error, retry: () => setAttempt(current => current + 1) };
+  return {
+    owned,
+    loading,
+    error,
+    retry: () => {
+      autoRetriesRef.current = 0;
+      setAttempt(previous => previous + 1);
+    },
+  };
 }

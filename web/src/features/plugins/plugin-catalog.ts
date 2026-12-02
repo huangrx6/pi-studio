@@ -5,6 +5,53 @@ export type PluginCatalogEntry = {
   installed?: StudioPluginSummary;
 };
 
+export type PluginVersionRelation = 'update' | 'ahead' | 'latest' | 'none';
+
+function parseSemverParts(version: string) {
+  const clean = version.trim().replace(/^v/i, '');
+  const [core, prerelease = ''] = clean.split('-', 2);
+  const nums = core.split('.').map(part => {
+    const parsed = Number.parseInt(part, 10);
+    return Number.isFinite(parsed) ? parsed : 0;
+  });
+  while (nums.length < 3) nums.push(0);
+  return { nums, prerelease };
+}
+
+export function comparePluginVersions(a: string, b: string): number {
+  if (a.trim() === b.trim()) return 0;
+  const pa = parseSemverParts(a);
+  const pb = parseSemverParts(b);
+  const len = Math.max(pa.nums.length, pb.nums.length);
+  for (let i = 0; i < len; i += 1) {
+    const diff = (pa.nums[i] ?? 0) - (pb.nums[i] ?? 0);
+    if (diff !== 0) return diff > 0 ? 1 : -1;
+  }
+  if (!pa.prerelease && pb.prerelease) return 1;
+  if (pa.prerelease && !pb.prerelease) return -1;
+  return pa.prerelease.localeCompare(pb.prerelease);
+}
+
+export function getPluginVersionRelation(installedVersion?: string | null, latestVersion?: string | null): PluginVersionRelation {
+  if (!installedVersion || !latestVersion) return 'none';
+  const cmp = comparePluginVersions(latestVersion, installedVersion);
+  if (cmp > 0) return 'update';
+  if (cmp < 0) return 'ahead';
+  return 'latest';
+}
+
+export function formatPluginTimestamp(timestamp?: number): string {
+  if (!timestamp || !Number.isFinite(timestamp)) return '';
+  const date = new Date(timestamp);
+  if (Number.isNaN(date.getTime())) return '';
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  const hour = String(date.getHours()).padStart(2, '0');
+  const minute = String(date.getMinutes()).padStart(2, '0');
+  return `${year}/${month}/${day} ${hour}:${minute}`;
+}
+
 /** A source filter selects that source's version. The full directory also includes local-only installs. */
 export function pluginCatalogEntries(listings: readonly PluginMarketItem[], installed: readonly StudioPluginSummary[], includeLocal: boolean) {
   const installs = new Map(installed.map(plugin => [plugin.id, plugin]));

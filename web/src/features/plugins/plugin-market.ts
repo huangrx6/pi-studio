@@ -18,21 +18,25 @@ function publish(next: Partial<MarketState>) {
 }
 
 /** Both directory views share the earliest expiry reported by their enabled sources. */
-export async function loadPluginMarket(refresh = false) {
-  if (!refresh && (activeRequest || (state.catalog && state.catalog.expiresAt > Date.now()))) return;
+export async function loadPluginMarket(refresh = false): Promise<PluginMarketSnapshot | undefined> {
+  if (!refresh && (activeRequest || (state.catalog && state.catalog.expiresAt > Date.now()))) {
+    return state.catalog;
+  }
   const request = activeRequest = Symbol();
   publish({ loading: true, error: '' });
   try {
     if (!refresh && !state.catalog) {
       const preview = await window.piApi.pluginMarket({ cachedOnly: true });
-      if (activeRequest !== request) return;
+      if (activeRequest !== request) return state.catalog;
       publish({ catalog: preview });
-      if (preview.expiresAt > Date.now()) return;
+      if (preview.expiresAt > Date.now()) return preview;
     }
     const catalog = await window.piApi.pluginMarket({ refresh });
     if (activeRequest === request) publish({ catalog });
+    return catalog;
   } catch (error) {
     if (activeRequest === request) publish({ error: errorText(error) });
+    return undefined;
   } finally {
     if (activeRequest === request) {
       activeRequest = undefined;

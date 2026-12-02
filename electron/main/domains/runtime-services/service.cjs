@@ -11,11 +11,22 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { execFile } = require('node:child_process');
 
-const COMMAND_TIMEOUT_MS = 4_000;
+const COMMAND_TIMEOUT_MS = 10_000;
 const COMMAND_BUFFER_BYTES = 2 * 1024 * 1024;
 const CWD_BATCH_SIZE = 80;
 const PROCESS_TERM_GRACE_MS = 1_200;
 const PROCESS_TERM_POLL_MS = 100;
+
+function isCommandTimeout(error) {
+  return Boolean(
+    error && (
+      error.killed
+      || error.signal === 'SIGTERM'
+      || error.signal === 'SIGKILL'
+      || error.code === 'ETIMEDOUT'
+    ),
+  );
+}
 
 function executeFile(file, args) {
   return new Promise((resolve, reject) => {
@@ -340,6 +351,8 @@ function createRuntimeServiceScanner(options = {}) {
   const stopProcess = options.stopProcess || terminateProcess;
   const seen = new Map();
   let initialized = false;
+  let lastSnapshot = null;
+  let inflightDiscovery = null;
 
   async function readCwdBatch(pids) {
     if (platform === 'linux') {
@@ -354,7 +367,8 @@ function createRuntimeServiceScanner(options = {}) {
     }
     if (platform !== 'darwin') return new Map();
     try {
-      const output = await execute('lsof', ['-a', '-p', pids.join(','), '-d', 'cwd', '-Fn']);
+      // -b avoids blocking kernel stat()/readlink() on unresponsive NFS/FUSE mounts (e.g. OrbStack).
+      const output = await execute('lsof', ['-b', '-w', '-a', '-p', pids.join(','), '-d', 'cwd', '-Fn']);
       return parseLsofCwdOutput(output);
     } catch (error) {
       if (Number(error.code) === 1) return parseLsofCwdOutput(error.stdout);
@@ -383,10 +397,23 @@ function createRuntimeServiceScanner(options = {}) {
     let processTable = new Map();
     if (platform === 'darwin') {
       const [listenerResult, processResult] = await Promise.allSettled([
-        execute('lsof', ['-nP', '-iTCP', '-sTCP:LISTEN', '-FpcPn']),
+        // -b skips blocking kernel mount stat() calls; -w suppresses mount warning spam on stderr.
+        execute('lsof', ['-b', '-w', '-nP', '-iTCP', '-sTCP:LISTEN', '-FpcPn']),
         readProcessTable(),
       ]);
+      if (processResult.status === 'fulfilled') {
+        processTable = processResult.value;
+      }
       if (listenerResult.status === 'rejected') {
+        if (isCommandTimeout(listenerResult.reason)) {
+          return {
+            supported: true,
+            timedOut: true,
+            warning: '本地端口扫描超时，系统负载较高或存在阻塞的挂载目录，稍后会自动重试',
+            listeners: [],
+            processTable,
+          };
+        }
         if (Number(listenerResult.reason?.code) !== 1) throw listenerResult.reason;
         // lsof uses exit code 1 for "no matches" and can still emit partial
         // results when some processes are permission-restricted.
@@ -394,21 +421,42 @@ function createRuntimeServiceScanner(options = {}) {
       } else {
         listeners = parseLsofListeners(listenerResult.value);
       }
-      if (processResult.status === 'fulfilled') {
-        processTable = processResult.value;
-      }
     } else if (platform === 'linux') {
       const [listenerResult, processResult] = await Promise.allSettled([
         execute('ss', ['-H', '-ltnp']),
         readProcessTable(),
       ]);
-      if (listenerResult.status === 'rejected') throw listenerResult.reason;
-      listeners = parseSsListeners(listenerResult.value);
       if (processResult.status === 'fulfilled') {
         processTable = processResult.value;
       }
+      if (listenerResult.status === 'rejected') {
+        if (isCommandTimeout(listenerResult.reason)) {
+          return {
+            supported: true,
+            timedOut: true,
+            warning: '本地端口扫描超时，系统负载较高，稍后会自动重试',
+            listeners: [],
+            processTable,
+          };
+        }
+        throw listenerResult.reason;
+      }
+      listeners = parseSsListeners(listenerResult.value);
     } else if (platform === 'win32') {
-      listeners = parseNetstatListeners(await execute('netstat', ['-ano', '-p', 'tcp']));
+      try {
+        listeners = parseNetstatListeners(await execute('netstat', ['-ano', '-p', 'tcp']));
+      } catch (error) {
+        if (isCommandTimeout(error)) {
+          return {
+            supported: true,
+            timedOut: true,
+            warning: '本地端口扫描超时，系统负载较高，稍后会自动重试',
+            listeners: [],
+            processTable,
+          };
+        }
+        throw error;
+      }
     } else {
       return {
         supported: false,
@@ -419,13 +467,38 @@ function createRuntimeServiceScanner(options = {}) {
     return { listeners, processTable };
   }
 
+  function sharedDiscover() {
+    if (!inflightDiscovery) {
+      inflightDiscovery = discover().finally(() => {
+        inflightDiscovery = null;
+      });
+    }
+    return inflightDiscovery;
+  }
+
   async function scan({ cwd, roots = [], registeredWorkspaceCount } = {}) {
     const scannedAt = now();
-    const discovery = await discover();
+    const discovery = await sharedDiscover();
     if (discovery.supported === false) {
       return {
         scannedAt,
         supported: false,
+        warning: discovery.warning,
+        services: [],
+        summary: { total: 0, related: 0, agent: 0, workspace: 0, other: 0 },
+      };
+    }
+    if (discovery.timedOut) {
+      if (lastSnapshot) {
+        return {
+          ...lastSnapshot,
+          scannedAt,
+          warning: discovery.warning,
+        };
+      }
+      return {
+        scannedAt,
+        supported: true,
         warning: discovery.warning,
         services: [],
         summary: { total: 0, related: 0, agent: 0, workspace: 0, other: 0 },
@@ -495,7 +568,9 @@ function createRuntimeServiceScanner(options = {}) {
       totalPids: pids.length,
       unreadablePidCwds: pids.filter(pid => !cwdByPid.get(pid)).length,
     };
-    return { scannedAt, supported: true, warning: '', coverage, services, summary };
+    const snapshot = { scannedAt, supported: true, warning: '', coverage, services, summary };
+    lastSnapshot = snapshot;
+    return snapshot;
   }
 
   async function stop({ pid, port, startedAt } = {}) {
@@ -506,6 +581,7 @@ function createRuntimeServiceScanner(options = {}) {
 
     const discovery = await discover();
     if (discovery.supported === false) throw new Error(discovery.warning);
+    if (discovery.timedOut) throw new Error('本地端口扫描超时，请稍后重试终止操作');
     const target = discovery.listeners.find((record) => record.pid === pid && record.port === port);
     if (!target) throw new Error('服务已结束，或监听端口已经变化');
 

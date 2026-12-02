@@ -200,6 +200,7 @@ export type SkillInstallPreview = {
   /** user = Studio 应用目录，shared = ~/.agents/skills，project = 工作区 .pi-studio/skills。 */
   scope: 'user' | 'shared' | 'project';
   requiresTrust: boolean;
+  alreadyInstalled?: boolean;
   canUpdate: boolean;
   installedVersion: string;
   name: string;

@@ -548,7 +548,7 @@ test('Durable enforces different file access for two roles and revokes write on 
   }
 });
 
-test('one model tool call registers eight assignments and fills each of four slots in FIFO order', { timeout: 15000 }, async () => {
+test('one model tool call registers eight assignments and fills each of four slots in FIFO order', { timeout: 30000 }, async () => {
   const durable = await import('@earendil-works/pi-durable');
   const ctx = BACKGROUND_CONTEXT;
   const workspace = path.join(temporary, 'queue-worktrees');

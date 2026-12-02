@@ -18,6 +18,8 @@ let conversationModule;
 function databaseFacade() {
   return {
     getConversation: (...args) => studioDatabase.getConversation(...args),
+    hasDurableConversations: (...args) => studioDatabase.hasDurableConversations(...args),
+    hasDurableConversation: (...args) => studioDatabase.hasDurableConversation(...args),
     isLegacySubagentInput: (...args) => studioDatabase.isLegacySubagentInput(...args),
     updateConversation: (...args) => {
       if (behavior.failProjection) throw new Error('synthetic projection failure');

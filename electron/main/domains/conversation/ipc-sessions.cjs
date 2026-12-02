@@ -37,6 +37,7 @@ const {
   executeStudioExtensionCommand,
   extensionDataSource,
   extensionUiSnapshot,
+  waitForStudioExtensionsIdle,
 } = require('../extensions/studio-extensions.cjs');
 const {
   ExtensionDataViewError,
@@ -181,6 +182,7 @@ function registerExtensionDataViewIpc(options = {}) {
   ));
   const readAvailableExtension = options.availableExtensionRow || availableExtensionRow;
   const readDataSource = options.extensionDataSource || extensionDataSource;
+  const waitForExtensions = options.waitForStudioExtensionsIdle || waitForStudioExtensionsIdle;
   const readConversationSnapshot = options.conversationSnapshot || conversationSnapshot;
   const createService = options.createExtensionDataViewService
     || createExtensionDataViewService;
@@ -227,6 +229,7 @@ function registerExtensionDataViewIpc(options = {}) {
 
     cleanWhenDestroyed(event.sender);
     const runtime = await resolveRuntime(cwd);
+    await waitForExtensions();
     const row = readAvailableExtension(sourceId.split('/', 1)[0]);
     if (!row?.manifest?.contributes?.dataSources?.some(source => contributionId(row, row.scope, source.id) === sourceId)) {
       throw new ExtensionDataViewError('DATA_SOURCE_FORBIDDEN', '实时数据源不存在或所属扩展不可用');
@@ -328,18 +331,23 @@ function registerConversationIpc() {
   ipcMain.handle('pi:conversation-snapshot', async (_event, id) => conversationSnapshot(id));
 
   ipcMain.handle('pi:conversation-subscribe', async (event, id) => {
-    const cleanup = closeConversationResource(id, event);
-    const snapshot = await subscribeConversation(
-      id,
-      event.sender.id,
-      broadcastConversationEvent,
-      notifyConversationTitle,
-    );
-    if (!snapshot) {
+    closeConversationResource(id, event);
+    try {
+      const snapshot = await subscribeConversation(
+        id,
+        event.sender.id,
+        broadcastConversationEvent,
+        notifyConversationTitle,
+      );
+      if (!snapshot) {
+        releaseConversationResource(event.sender, id);
+        throw new Error('会话不存在');
+      }
+      return snapshot;
+    } catch (error) {
       releaseConversationResource(event.sender, id);
-      throw new Error('会话不存在');
+      throw error;
     }
-    return snapshot;
   });
 
   ipcMain.handle('pi:conversation-unsubscribe', async (event, id) => {
@@ -426,6 +434,7 @@ function registerConversationIpc() {
 
   ipcMain.handle('pi:extensions-ui', async (_event, cwd) => {
     if (typeof cwd === 'string' && cwd) await reconcileRuntimeForWorkspace(cwd);
+    else await waitForStudioExtensionsIdle();
     return extensionUiSnapshot();
   });
   ipcMain.handle('pi:extensions-command', async (_event, payload = {}) => (

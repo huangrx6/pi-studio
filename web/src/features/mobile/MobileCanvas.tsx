@@ -14,8 +14,8 @@ import type {
   RemoteControlScope,
   RemoteControlState,
 } from '../../types/remote-control';
-import heroArtDarkUrl from './assets/remote-hero.jpg';
-import heroArtLightUrl from './assets/remote-hero-light.jpg';
+import heroArtDarkUrl from './assets/remote-hero.webp';
+import heroArtLightUrl from './assets/remote-hero-light.webp';
 import { DEFAULT_MOBILE_DEVICE_ART, resolveDeviceVisual } from './device-icons';
 import { buildQrSvgPath } from './qr-svg';
 import './styles/mobile-canvas.css';

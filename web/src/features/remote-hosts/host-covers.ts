@@ -1,14 +1,14 @@
 import { useEffect, useState } from 'react';
-import monolithDark from './assets/hosts-hero-dark.jpg';
-import monolithLight from './assets/hosts-hero-light.jpg';
-import auroraDark from './assets/covers/aurora-dark.jpg';
-import auroraLight from './assets/covers/aurora-light.jpg';
-import emberDark from './assets/covers/ember-dark.jpg';
-import emberLight from './assets/covers/ember-light.jpg';
-import glacierDark from './assets/covers/glacier-dark.jpg';
-import glacierLight from './assets/covers/glacier-light.jpg';
-import emeraldDark from './assets/covers/emerald-dark.jpg';
-import emeraldLight from './assets/covers/emerald-light.jpg';
+import monolithDark from './assets/hosts-hero-dark.webp';
+import monolithLight from './assets/hosts-hero-light.webp';
+import auroraDark from './assets/covers/aurora-dark.webp';
+import auroraLight from './assets/covers/aurora-light.webp';
+import emberDark from './assets/covers/ember-dark.webp';
+import emberLight from './assets/covers/ember-light.webp';
+import glacierDark from './assets/covers/glacier-dark.webp';
+import glacierLight from './assets/covers/glacier-light.webp';
+import emeraldDark from './assets/covers/emerald-dark.webp';
+import emeraldLight from './assets/covers/emerald-light.webp';
 
 export type HostCoverPresetId = 'monolith' | 'aurora' | 'ember' | 'glacier' | 'emerald';
 

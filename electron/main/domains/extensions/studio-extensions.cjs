@@ -167,6 +167,10 @@ function serializeExtensionRuntime(operation) {
   return next;
 }
 
+function waitForStudioExtensionsIdle() {
+  return extensionRuntimeQueue;
+}
+
 function userExtensionsDirectory() {
   return path.join(studioDataDirectory(), 'extensions');
 }
@@ -1260,6 +1264,8 @@ async function reloadStudioExtensionsUnlocked(runtime, cwd, prepared = {}) {
       loadUnavailable.add(row.id);
     }
   }
+  const hasProjectExtensions = rows.some((row) => row.scope === 'project')
+    || (Boolean(effectiveCwd) && directoryHasEntries(projectExtensionsDirectory(effectiveCwd)));
   host = {
     runtime,
     cwd: effectiveCwd,
@@ -1267,16 +1273,61 @@ async function reloadStudioExtensionsUnlocked(runtime, cwd, prepared = {}) {
     commands,
     dataSources,
     errors,
+    hasProjectExtensions,
     runtimeSignature: inventory.signature,
     syncedAt: Date.now(),
   };
   return extensionHostSnapshot();
 }
 
+function directoryHasEntries(directory) {
+  try {
+    return fs.readdirSync(directory).length > 0;
+  } catch {
+    return false;
+  }
+}
+
+function workspaceHasProjectExtensions(cwd) {
+  if (!cwd) return false;
+  if (directoryHasEntries(projectExtensionsDirectory(cwd))) return true;
+  return getStudioDatabase().listExtensions().some(
+    (row) => row.scope === 'project' && rowVisibleForWorkspace(row, cwd),
+  );
+}
+
+function hostHasProjectExtensions(currentHost) {
+  if (!currentHost) return false;
+  if (currentHost.hasProjectExtensions) return true;
+  return [...currentHost.installed.keys()].some((id) => id.startsWith('project:'));
+}
+
 async function reloadStudioExtensions(runtime, cwd) {
   return serializeExtensionRuntime(() => (
     reloadStudioExtensionsUnlocked(runtime, cwd)
   ));
+}
+
+/**
+ * Switch the active workspace for the extension host without tearing down
+ * global/user/plugin extensions or closing live data views when neither the
+ * previous nor the target workspace defines project-scoped extensions.
+ */
+async function reconcileStudioExtensionsForWorkspace(runtime, cwd) {
+  return serializeExtensionRuntime(async () => {
+    const effectiveCwd = cwd ? path.resolve(cwd) : '';
+    if (host?.runtime === runtime) {
+      if (host.cwd === effectiveCwd) {
+        return { reloaded: false, snapshot: extensionHostSnapshot() };
+      }
+      if (!hostHasProjectExtensions(host) && !workspaceHasProjectExtensions(effectiveCwd)) {
+        host.cwd = effectiveCwd;
+        return { reloaded: false, snapshot: extensionHostSnapshot() };
+      }
+    }
+    const snapshot = await reloadStudioExtensionsUnlocked(runtime, effectiveCwd);
+    return { reloaded: true, snapshot };
+  });
 }
 
 /**
@@ -1916,6 +1967,7 @@ module.exports = {
   projectExtensionsDirectory,
   purgeProjectWorkspaceState,
   providerCredentialCapability,
+  reconcileStudioExtensionsForWorkspace,
   removeStudioExtension,
   reloadStudioExtensions,
   runtimeExtensionName,
@@ -1929,5 +1981,6 @@ module.exports = {
   toolConflictDiagnostics,
   uninstallStudioExtensions,
   userExtensionsDirectory,
+  waitForStudioExtensionsIdle,
   autoUpdateOfficialExtensions,
 };

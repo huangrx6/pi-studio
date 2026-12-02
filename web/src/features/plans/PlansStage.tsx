@@ -1,11 +1,11 @@
 import type { ReactNode } from 'react';
 import { ShieldCheck } from 'lucide-react';
-import scheduleDarkUrl from './assets/schedule-hero-dark.jpg';
-import scheduleLightUrl from './assets/schedule-hero-light.jpg';
-import plansDarkUrl from './assets/plans-hero-dark.jpg';
-import plansLightUrl from './assets/plans-hero-light.jpg';
-import runsDarkUrl from './assets/runs-hero-dark.jpg';
-import runsLightUrl from './assets/runs-hero-light.jpg';
+import scheduleDarkUrl from './assets/schedule-hero-dark.webp';
+import scheduleLightUrl from './assets/schedule-hero-light.webp';
+import plansDarkUrl from './assets/plans-hero-dark.webp';
+import plansLightUrl from './assets/plans-hero-light.webp';
+import runsDarkUrl from './assets/runs-hero-dark.webp';
+import runsLightUrl from './assets/runs-hero-light.webp';
 
 export type PlanArtKind = 'schedule' | 'plans' | 'runs';
 

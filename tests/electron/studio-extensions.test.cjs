@@ -1778,3 +1778,51 @@ test('extension views open in the tool window or the status details popover', ()
   assert.throws(() => panels([{ id: 'app', title: 'App', slot: 'panel.side' }]), /未知 slot/);
   assert.throws(() => panels([{ id: 'app', title: 'App', slot: 'tool.view', surface: 'inspector' }]), /surface/);
 });
+
+test('reconcileStudioExtensionsForWorkspace skips reload between workspaces without project extensions', async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'studio-ext-switch-'));
+  const workspaceA = path.join(root, 'workspace-a');
+  const workspaceB = path.join(root, 'workspace-b');
+  const workspaceWithProjectExt = path.join(root, 'workspace-c');
+  fs.mkdirSync(workspaceA, { recursive: true });
+  fs.mkdirSync(workspaceB, { recursive: true });
+  const projectExtDir = path.join(workspaceWithProjectExt, '.pi-studio', 'extensions', 'local-ext');
+  fs.mkdirSync(projectExtDir, { recursive: true });
+  fs.writeFileSync(path.join(projectExtDir, 'pi-studio.extension.json'), JSON.stringify(manifest({
+    id: 'local-ext',
+    version: '1.0.0',
+    permissions: ['ui.commands'],
+    runtime: { durableEntry: 'extension.mjs' },
+    contributes: { commands: [{ id: 'ping', title: 'Ping' }] },
+  })));
+  writeEntry(projectExtDir, 'export const commands = { ping: () => ({ ok: true }) };');
+
+  let installCount = 0;
+  let uninstallCount = 0;
+  const runtime = {
+    builtinExtensions: new Map(),
+    registry: {
+      install() { installCount += 1; },
+      uninstall() { uninstallCount += 1; },
+    },
+  };
+  t.after(async () => {
+    await studioExtensions.uninstallStudioExtensions();
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+
+  await studioExtensions.reloadStudioExtensions(runtime, workspaceA);
+  const installsAfterInit = installCount;
+  const uninstallsAfterInit = uninstallCount;
+
+  const fastSwitch = await studioExtensions.reconcileStudioExtensionsForWorkspace(runtime, workspaceB);
+  assert.equal(fastSwitch.reloaded, false);
+  assert.equal(installCount, installsAfterInit);
+  assert.equal(uninstallCount, uninstallsAfterInit);
+
+  const projectSwitch = await studioExtensions.reconcileStudioExtensionsForWorkspace(runtime, workspaceWithProjectExt);
+  assert.equal(projectSwitch.reloaded, true);
+
+  const leaveProjectSwitch = await studioExtensions.reconcileStudioExtensionsForWorkspace(runtime, workspaceA);
+  assert.equal(leaveProjectSwitch.reloaded, true);
+});

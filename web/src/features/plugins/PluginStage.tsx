@@ -1,14 +1,14 @@
 import type { ReactNode, Ref } from 'react';
 import { InfoHint } from '../../shared/ui/InfoHint';
 import type { PluginWorkspaceSection } from '../../shell/layout/app-shell-config';
-import catalogDarkUrl from './assets/catalog-hero-dark.jpg';
-import catalogLightUrl from './assets/catalog-hero-light.jpg';
-import mcpDarkUrl from './assets/mcp-hero-dark.jpg';
-import mcpLightUrl from './assets/mcp-hero-light.jpg';
-import skillsDarkUrl from './assets/skills-hero-dark.jpg';
-import skillsLightUrl from './assets/skills-hero-light.jpg';
-import extensionsDarkUrl from './assets/extensions-hero-dark.jpg';
-import extensionsLightUrl from './assets/extensions-hero-light.jpg';
+import catalogDarkUrl from './assets/catalog-hero-dark.webp';
+import catalogLightUrl from './assets/catalog-hero-light.webp';
+import mcpDarkUrl from './assets/mcp-hero-dark.webp';
+import mcpLightUrl from './assets/mcp-hero-light.webp';
+import skillsDarkUrl from './assets/skills-hero-dark.webp';
+import skillsLightUrl from './assets/skills-hero-light.webp';
+import extensionsDarkUrl from './assets/extensions-hero-dark.webp';
+import extensionsLightUrl from './assets/extensions-hero-light.webp';
 import './styles/plugin-stage.css';
 
 export const PLUGIN_HERO_ARTS: Record<PluginWorkspaceSection, { dark: string; light: string }> = {

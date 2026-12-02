@@ -10,6 +10,7 @@ import type { ModalDismiss } from '../../shared/ui/useModalDialog';
 import type { PluginInstallPreview, PluginMarketItem, SettingsSnapshot, StudioPluginSummary } from '../../types/global';
 import { PluginDetail, PluginInstallReview, type OpenPluginResource, type PluginSection } from './PluginDetails';
 import { PluginCatalog } from './PluginCatalog';
+import { getPluginVersionRelation } from './plugin-catalog';
 import { getPluginMarket, loadPluginMarket, subscribePluginMarket } from './plugin-market';
 import { PluginSources } from './PluginSources';
 import { PluginWorkspaceAction } from './PluginWorkspaceHeader';
@@ -56,6 +57,7 @@ export function PluginSettings({
   const [review, setReview] = useState<PluginInstallPreview>();
   const [installError, setInstallError] = useState('');
   const [sourcesOpen, setSourcesOpen] = useState(false);
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
   const { catalog, loading: catalogLoading, error: catalogError } = useSyncExternalStore(subscribePluginMarket, getPluginMarket);
   const locked = busy || operation !== undefined;
   const catalogUnavailable = (!catalog && catalogLoading) || Boolean(catalogError);
@@ -143,12 +145,48 @@ export function PluginSettings({
     });
   }
 
-  function prepareMarket(item: PluginMarketItem, origin: HTMLButtonElement) {
+  function prepareMarket(item: PluginMarketItem, origin: HTMLButtonElement, version?: string) {
     void prepare(origin, () => window.piApi.prepareMarketPlugin({
       id: item.id,
       sourceId: item.sourceId,
-      version: item.latestVersion || undefined,
+      version: version || item.latestVersion || undefined,
     }), item.sourceId, item.id);
+  }
+
+  async function handleCheckUpdate(item: PluginMarketItem, current?: StudioPluginSummary) {
+    if (checkingUpdate || locked) return;
+    setCheckingUpdate(true);
+    try {
+      const nextCatalog = await loadPluginMarket(true);
+      if (!active.current) return;
+      const latestState = getPluginMarket();
+      if (latestState.error && !nextCatalog) {
+        showToast(`检查更新失败：${latestState.error}`, 'error');
+        return;
+      }
+      const sourceCatalog = nextCatalog?.catalogs.find(entry => entry.source.id === item.sourceId);
+      const sourceError = sourceCatalog?.error || nextCatalog?.errors.find(entry => entry.sourceId === item.sourceId)?.message;
+      const refreshed = sourceCatalog?.plugins.find(entry => entry.id === item.id)
+        ?? nextCatalog?.plugins.find(entry => entry.id === item.id);
+      if (sourceError && !refreshed) {
+        showToast(`检查更新失败：${sourceError}`, 'error');
+        return;
+      }
+      const latestVersion = refreshed?.latestVersion || item.latestVersion;
+      const installedVersion = current?.version;
+      const relation = getPluginVersionRelation(installedVersion, latestVersion);
+      if (relation === 'update') {
+        showToast(`发现新版本 v${latestVersion}`, 'info');
+      } else if (relation === 'ahead') {
+        showToast(`当前版本 v${installedVersion} 高于来源版本 v${latestVersion}`, 'info');
+      } else if (latestVersion) {
+        showToast(`已是最新版本 v${latestVersion}`, 'success');
+      } else {
+        showToast('插件目录已刷新', 'success');
+      }
+    } finally {
+      if (active.current) setCheckingUpdate(false);
+    }
   }
 
   async function install(dismiss: ModalDismiss) {
@@ -158,7 +196,12 @@ export function PluginSettings({
       const result = await window.piApi.installPlugin({ token: review.token, cwd });
       reviewToken.current = '';
       reviewOrigin.current = undefined;
-      onChanged(result.settings, review.existingVersion ? '插件已更新' : '插件已安装');
+      const doneMessage = review.upgrade
+        ? '插件已更新'
+        : review.existingVersion
+          ? (review.existingVersion === review.version ? '插件已重新安装' : '插件版本已切换')
+          : '插件已安装';
+      onChanged(result.settings, doneMessage);
       await dismiss(() => {
         setReview(undefined);
         setDetail({ id: result.plugin.id, sourceId: reviewSource.current });
@@ -252,12 +295,14 @@ export function PluginSettings({
             installed={installed}
             busy={locked}
             preparing={operation === 'prepare' && preparingId === detailItem.id}
+            checkingUpdate={checkingUpdate}
             catalogUnavailable={catalogUnavailable}
             openablePanelId={openablePanels?.get(detailItem.id)}
             onOpenApp={onOpenApp ? (panelId) => requestClose(() => onOpenApp(panelId)) : undefined}
             onClose={() => requestClose()}
             onOpenResource={onOpenResource ? (nextSection) => requestClose(() => onOpenResource(nextSection)) : undefined}
             onInstall={prepareMarket}
+            onCheckUpdate={handleCheckUpdate}
             onUninstall={uninstall}
           />
         )}
