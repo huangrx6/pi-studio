@@ -27,7 +27,7 @@ concurrency:
 jobs:
   build-ios-ipa:
     name: Build iOS Unsigned IPA (SideStore / AltStore)
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5
@@ -50,15 +50,22 @@ jobs:
         working-directory: remote/app
         run: pnpm run typecheck
 
-      - name: Select Xcode with Swift >= 6.2
+      - name: Select Xcode with Swift >= 6.3
         run: |
           SELECTED=$(node -e '
             const fs = require("node:fs");
             const { execFileSync } = require("node:child_process");
-            const apps = fs.readdirSync("/Applications")
-              .filter((name) => /^Xcode.*\.app$/.test(name))
-              .map((name) => `/Applications/${name}/Contents/Developer`)
-              .filter((dev) => fs.existsSync(dev));
+            const seen = new Set();
+            const apps = [];
+            for (const name of fs.readdirSync("/Applications")) {
+              if (!/^Xcode.*\.app$/.test(name)) continue;
+              const dev = `/Applications/${name}/Contents/Developer`;
+              if (!fs.existsSync(dev)) continue;
+              const real = fs.realpathSync(dev);
+              if (seen.has(real)) continue;
+              seen.add(real);
+              apps.push(real);
+            }
             const candidates = [];
             for (const dev of apps) {
               try {
@@ -70,7 +77,7 @@ jobs:
                 if (!m) continue;
                 const ver = [Number(m[1]), Number(m[2]), Number(m[3] || 0)];
                 console.error(`Found ${dev} -> Swift ${ver.join(".")}`);
-                if (ver[0] > 6 || (ver[0] === 6 && ver[1] >= 2)) {
+                if (ver[0] > 6 || (ver[0] === 6 && ver[1] >= 3)) {
                   candidates.push({ dev, ver });
                 }
               } catch {}
@@ -79,7 +86,7 @@ jobs:
               b.ver[0] - a.ver[0] || b.ver[1] - a.ver[1] || b.ver[2] - a.ver[2]
             );
             if (!candidates.length) {
-              console.error("No Xcode with Swift >= 6.2 found under /Applications");
+              console.error("No Xcode with Swift >= 6.3 found under /Applications");
               process.exit(1);
             }
             process.stdout.write(candidates[0].dev);
