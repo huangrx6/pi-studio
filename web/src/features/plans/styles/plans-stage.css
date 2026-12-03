@@ -44,6 +44,18 @@
   mix-blend-mode: multiply;
 }
 
+:root[data-visual-style='pop3d'] .ps-sculpture-wrap,
+:root[data-visual-style='pop3d'][data-theme='light'] .ps-sculpture-wrap {
+  mix-blend-mode: normal;
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+
+:root[data-visual-style='pop3d'] .ps-hero-art.is-dark-art,
+:root[data-visual-style='pop3d'][data-theme='light'] .ps-hero-art.is-light-art {
+  filter: none;
+}
+
 .ps-hero-art {
   width: 100%;
   height: 100%;
@@ -368,6 +380,14 @@
 :root[data-theme='light'] .ps-workspace-ambient {
   opacity: 0.52;
   mix-blend-mode: multiply;
+}
+
+:root[data-visual-style='pop3d'] .ps-workspace-ambient,
+:root[data-visual-style='pop3d'][data-theme='light'] .ps-workspace-ambient {
+  mix-blend-mode: normal;
+  opacity: 0.44;
+  -webkit-mask-image: none;
+  mask-image: none;
 }
 
 .ps-ambient-art {

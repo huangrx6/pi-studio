@@ -20,9 +20,11 @@ const {
   PALETTES,
   RADIUS_STYLES,
   THEMES,
+  VISUAL_STYLES,
   getPalette,
   getRadiusStyle,
   getTheme,
+  getVisualStyle,
   getMenuBarEnabled,
   getWindowBounds,
   setWindowBounds,
@@ -39,6 +41,39 @@ const { isAllowedLocalHtmlUrl } = require('../../domains/browser/local-html.cjs'
 
 const configuredCspSessions = new WeakSet();
 let awaitingFirstPaint;
+let lastAppliedIconKey = '';
+
+function appIconPath(visualStyle, dark) {
+  const filename = visualStyle === 'pop3d'
+    ? (dark ? 'icon-pop3d.png' : 'icon-pop3d-light.png')
+    : (dark ? 'icon.png' : 'icon-light.png');
+  return path.join(__dirname, '../../../../assets', filename);
+}
+
+function hasSystemAssetCatalogIcon() {
+  return Boolean(
+    app.dock
+    && app.isPackaged
+    && Number.parseInt(process.getSystemVersion(), 10) >= 26
+    && fs.existsSync(path.join(process.resourcesPath, 'Assets.car')),
+  );
+}
+
+function syncAppIcon(visualStyle = getVisualStyle(), dark = nativeTheme.shouldUseDarkColors) {
+  const iconFile = appIconPath(visualStyle, dark);
+  const iconKey = `${visualStyle}:${dark ? 'dark' : 'light'}`;
+  if (app.dock) {
+    const keepSystemIcon = visualStyle === 'sculpture' && hasSystemAssetCatalogIcon() && !lastAppliedIconKey.startsWith('pop3d:');
+    if (!keepSystemIcon && lastAppliedIconKey !== iconKey && fs.existsSync(iconFile)) {
+      app.dock.setIcon(iconFile);
+      lastAppliedIconKey = iconKey;
+    }
+  }
+  const win = getWindow();
+  if (process.platform !== 'darwin' && win && !win.isDestroyed() && fs.existsSync(iconFile)) {
+    win.setIcon(iconFile);
+  }
+}
 
 function installRendererSecurity(contents, rendererUrl) {
   const session = contents.session;
@@ -234,7 +269,7 @@ function createWindow() {
       ? { autoHideMenuBar: true }
       : { titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 16, y: 15 } }),
     backgroundColor: themeBackground(preference, nativeTheme.shouldUseDarkColors),
-    ...(process.platform === 'darwin' ? {} : { icon: path.join(__dirname, '../../../../assets/icon.png') }),
+    ...(process.platform === 'darwin' ? {} : { icon: appIconPath(getVisualStyle(), nativeTheme.shouldUseDarkColors) }),
     webPreferences: {
       preload: path.join(__dirname, '../../../preload/index.cjs'),
       contextIsolation: true,
@@ -341,43 +376,44 @@ function installMenu({ onCheckForUpdates } = {}) {
 }
 
 /**
- * 切换主题、配色与圆角：持久化到 Studio SQLite，同步窗口底色并通知菜单栏。
+ * 切换主题、配色、圆角与全局视觉风格：持久化到 Studio SQLite，同步窗口底色、应用图标并通知菜单栏。
  */
-function applyAppearance(theme, palette, radiusStyle) {
+function applyAppearance(theme, palette, radiusStyle, visualStyle) {
   if (!THEMES.has(theme)) throw new Error('无效的主题');
   if (palette !== undefined && !PALETTES.has(palette)) throw new Error('无效的配色方案');
   if (radiusStyle !== undefined && !RADIUS_STYLES.has(radiusStyle)) {
     throw new Error('无效的圆角风格');
   }
+  if (visualStyle !== undefined && !VISUAL_STYLES.has(visualStyle)) {
+    throw new Error('无效的视觉风格');
+  }
   const db = getStudioDatabase();
   const nextPalette = palette === undefined ? getPalette() : palette;
   const nextRadiusStyle = radiusStyle === undefined ? getRadiusStyle() : radiusStyle;
+  const nextVisualStyle = visualStyle === undefined ? getVisualStyle() : visualStyle;
   db.setSetting('studio.app.theme', theme);
   db.setSetting('studio.app.palette', nextPalette);
   db.setSetting('studio.app.radiusStyle', nextRadiusStyle);
+  db.setSetting('studio.app.visualStyle', nextVisualStyle);
   nativeTheme.themeSource = theme;
+  const dark = nativeTheme.shouldUseDarkColors;
+  syncAppIcon(nextVisualStyle, dark);
   const win = getWindow();
-  if (win && !win.isDestroyed()) win.setBackgroundColor(themeBackground(theme, nativeTheme.shouldUseDarkColors));
+  if (win && !win.isDestroyed()) win.setBackgroundColor(themeBackground(theme, dark));
   publishMenuBarEvent({
     type: 'appearance',
     theme,
     palette: nextPalette,
     radiusStyle: nextRadiusStyle,
+    visualStyle: nextVisualStyle,
   });
 }
 
-/** Packaged macOS 26+ apps leave icon appearance selection to the Dock and Finder. */
+/** Packaged macOS 26+ apps leave default sculpture icon appearance selection to the Dock and Finder unless pop3d is chosen. */
 function watchSystemTheme() {
-  const dock = app.dock;
-  const hasSystemIcon = dock && app.isPackaged && Number.parseInt(process.getSystemVersion(), 10) >= 26
-    && fs.existsSync(path.join(process.resourcesPath, 'Assets.car'));
-  let lastDockTheme;
   function syncAppearance() {
     const dark = nativeTheme.shouldUseDarkColors;
-    if (dock && !hasSystemIcon && lastDockTheme !== dark) {
-      dock.setIcon(path.join(__dirname, '../../../../assets', dark ? 'icon.png' : 'icon-light.png'));
-      lastDockTheme = dark;
-    }
+    syncAppIcon(getVisualStyle(), dark);
     const win = getWindow();
     if (win && !win.isDestroyed()) {
       win.setBackgroundColor(themeBackground(nativeTheme.themeSource, dark));

@@ -1,9 +1,10 @@
-import type { PalettePreference, RadiusStyle, ThemePreference } from './preferences';
+import type { PalettePreference, RadiusStyle, ThemePreference, VisualStyle } from './preferences';
 
 export type NativeAppearancePreferences = {
   theme: ThemePreference;
   palette: PalettePreference;
   radiusStyle: RadiusStyle;
+  visualStyle?: VisualStyle;
 };
 
 export function nativeAppearanceKey(preferences: NativeAppearancePreferences): string {
@@ -11,6 +12,7 @@ export function nativeAppearanceKey(preferences: NativeAppearancePreferences): s
     preferences.theme,
     preferences.palette,
     preferences.radiusStyle,
+    preferences.visualStyle ?? 'sculpture',
   ]);
 }
 

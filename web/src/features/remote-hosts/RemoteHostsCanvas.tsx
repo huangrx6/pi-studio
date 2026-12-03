@@ -52,6 +52,7 @@ import { RemoteWorkspaceEditor } from './RemoteWorkspaceEditor';
 import { RemotePlacementsView } from './RemotePlacementsView';
 import { RemotePlacementLaunchDialog } from './RemotePlacementLaunchDialog';
 import { RemoteHeroSculpture, RemoteStageFrame, RemoteWorkspaceShell } from './RemoteHostsStage';
+import { useVisualStyle } from '../../shared/lib/visual-style';
 import { deleteHostCover, resolveHostCoverUrls, useHostCoverMap } from './host-covers';
 import type { HostsView } from '../../shell/layout/app-shell-config';
 import './styles/remote-hosts.css';
@@ -87,6 +88,7 @@ export function RemoteHostsCanvas({
   } | null>(null);
   const [menu, setMenu] = useState<{ host: RemoteHost; anchor: HTMLElement } | null>(null);
   const coverMap = useHostCoverMap();
+  const visualStyle = useVisualStyle();
   const confirm = useActionConfirmation();
   const toast = useSettingsToast();
 
@@ -459,7 +461,7 @@ export function RemoteHostsCanvas({
                         const clis = visibleCliBadges(host);
                         const reachable = host.lastStatus === 'reachable';
                         const nodeIndex = String(idx + 1).padStart(2, '0');
-                        const cover = resolveHostCoverUrls(host.id, coverMap, idx);
+                        const cover = resolveHostCoverUrls(host.id, coverMap, idx, visualStyle);
                         const jumpName = host.jumpHostId ? hostNameById.get(host.jumpHostId) : undefined;
                         const footMeta = [
                           host.groupName,

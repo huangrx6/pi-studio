@@ -334,8 +334,9 @@ test('Electron reads the shell frame colour from the same palette', () => {
 test('the first paint uses the same saved appearance as the application', () => {
   const bootstrap = fs.readFileSync('web/public/launch-appearance.js', 'utf8');
   const preferences = paletteIds.flatMap(palette =>
-    ['light', 'dark', 'system'].map(theme => JSON.stringify({ theme, palette })));
-  for (const raw of [null, '{', '{"theme":"invalid","palette":"unknown"}', ...preferences]) {
+    ['light', 'dark', 'system'].flatMap(theme =>
+      ['sculpture', 'pop3d'].map(visualStyle => JSON.stringify({ theme, palette, visualStyle }))));
+  for (const raw of [null, '{', '{"theme":"invalid","palette":"unknown","visualStyle":"anime"}', ...preferences]) {
     let saved;
     try { saved = JSON.parse(raw); } catch { /* Corrupt storage uses defaults. */ }
     const expected = normalizePreferences(saved);
@@ -347,7 +348,7 @@ test('the first paint uses the same saved appearance as the application', () => 
         matchMedia: () => ({ matches: systemDark }),
       });
       const theme = expected.theme === 'system' ? (systemDark ? 'dark' : 'light') : expected.theme;
-      assert.deepEqual(dataset, { theme, palette: expected.palette });
+      assert.deepEqual(dataset, { theme, palette: expected.palette, visualStyle: expected.visualStyle });
     }
   }
 });

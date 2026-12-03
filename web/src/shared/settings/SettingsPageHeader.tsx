@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { useVisualStyle } from '../lib/visual-style';
 import generalLight from './assets/icons/general-light.jpg';
 import generalDark from './assets/icons/general-dark.jpg';
 import appearanceLight from './assets/icons/appearance-light.jpg';
@@ -41,6 +42,48 @@ import storageLight from './assets/icons/storage-light.jpg';
 import storageDark from './assets/icons/storage-dark.jpg';
 import mobileLight from './assets/icons/mobile-light.jpg';
 import mobileDark from './assets/icons/mobile-dark.jpg';
+import popGeneralLight from './assets/icons/pop-general-light.webp';
+import popGeneralDark from './assets/icons/pop-general-dark.webp';
+import popAppearanceLight from './assets/icons/pop-appearance-light.webp';
+import popAppearanceDark from './assets/icons/pop-appearance-dark.webp';
+import popShortcutsLight from './assets/icons/pop-shortcuts-light.webp';
+import popShortcutsDark from './assets/icons/pop-shortcuts-dark.webp';
+import popSpeechLight from './assets/icons/pop-speech-light.webp';
+import popSpeechDark from './assets/icons/pop-speech-dark.webp';
+import popModelsLight from './assets/icons/pop-models-light.webp';
+import popModelsDark from './assets/icons/pop-models-dark.webp';
+import popUsageLight from './assets/icons/pop-usage-light.webp';
+import popUsageDark from './assets/icons/pop-usage-dark.webp';
+import popRequestEventsLight from './assets/icons/pop-request-events-light.webp';
+import popRequestEventsDark from './assets/icons/pop-request-events-dark.webp';
+import popAgentsLight from './assets/icons/pop-agents-light.webp';
+import popAgentsDark from './assets/icons/pop-agents-dark.webp';
+import popSubagentsLight from './assets/icons/pop-subagents-light.webp';
+import popSubagentsDark from './assets/icons/pop-subagents-dark.webp';
+import popToolsLight from './assets/icons/pop-tools-light.webp';
+import popToolsDark from './assets/icons/pop-tools-dark.webp';
+import popPermissionsLight from './assets/icons/pop-permissions-light.webp';
+import popPermissionsDark from './assets/icons/pop-permissions-dark.webp';
+import popHarnessLight from './assets/icons/pop-harness-light.webp';
+import popHarnessDark from './assets/icons/pop-harness-dark.webp';
+import popSecretsLight from './assets/icons/pop-secrets-light.webp';
+import popSecretsDark from './assets/icons/pop-secrets-dark.webp';
+import popTerminalLight from './assets/icons/pop-terminal-light.webp';
+import popTerminalDark from './assets/icons/pop-terminal-dark.webp';
+import popBrowserLight from './assets/icons/pop-browser-light.webp';
+import popBrowserDark from './assets/icons/pop-browser-dark.webp';
+import popDesktopControlLight from './assets/icons/pop-desktop-control-light.webp';
+import popDesktopControlDark from './assets/icons/pop-desktop-control-dark.webp';
+import popGitLight from './assets/icons/pop-git-light.webp';
+import popGitDark from './assets/icons/pop-git-dark.webp';
+import popNetworkLight from './assets/icons/pop-network-light.webp';
+import popNetworkDark from './assets/icons/pop-network-dark.webp';
+import popArchivesLight from './assets/icons/pop-archives-light.webp';
+import popArchivesDark from './assets/icons/pop-archives-dark.webp';
+import popStorageLight from './assets/icons/pop-storage-light.webp';
+import popStorageDark from './assets/icons/pop-storage-dark.webp';
+import popMobileLight from './assets/icons/pop-mobile-light.webp';
+import popMobileDark from './assets/icons/pop-mobile-dark.webp';
 import '../styles/settings-page-header.css';
 
 export type Settings3DIconName =
@@ -90,8 +133,33 @@ const SETTINGS_3D_ICONS: Record<Settings3DIconName, { light: string; dark: strin
   mobile: { light: mobileLight, dark: mobileDark },
 };
 
+const SETTINGS_POP_ICONS: Record<Settings3DIconName, { light: string; dark: string }> = {
+  general: { light: popGeneralLight, dark: popGeneralDark },
+  appearance: { light: popAppearanceLight, dark: popAppearanceDark },
+  shortcuts: { light: popShortcutsLight, dark: popShortcutsDark },
+  speech: { light: popSpeechLight, dark: popSpeechDark },
+  models: { light: popModelsLight, dark: popModelsDark },
+  usage: { light: popUsageLight, dark: popUsageDark },
+  'request-events': { light: popRequestEventsLight, dark: popRequestEventsDark },
+  agents: { light: popAgentsLight, dark: popAgentsDark },
+  subagents: { light: popSubagentsLight, dark: popSubagentsDark },
+  tools: { light: popToolsLight, dark: popToolsDark },
+  permissions: { light: popPermissionsLight, dark: popPermissionsDark },
+  harness: { light: popHarnessLight, dark: popHarnessDark },
+  secrets: { light: popSecretsLight, dark: popSecretsDark },
+  terminal: { light: popTerminalLight, dark: popTerminalDark },
+  browser: { light: popBrowserLight, dark: popBrowserDark },
+  'desktop-control': { light: popDesktopControlLight, dark: popDesktopControlDark },
+  git: { light: popGitLight, dark: popGitDark },
+  network: { light: popNetworkLight, dark: popNetworkDark },
+  archives: { light: popArchivesLight, dark: popArchivesDark },
+  storage: { light: popStorageLight, dark: popStorageDark },
+  mobile: { light: popMobileLight, dark: popMobileDark },
+};
+
 export function SettingsIcon3D({ name }: { name: Settings3DIconName }) {
-  const pair = SETTINGS_3D_ICONS[name];
+  const visualStyle = useVisualStyle();
+  const pair = visualStyle === 'pop3d' ? SETTINGS_POP_ICONS[name] : SETTINGS_3D_ICONS[name];
   return (
     <>
       <img src={pair.dark} alt="" className="settings-header-art-3d is-dark-art" decoding="async" />

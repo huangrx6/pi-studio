@@ -29,11 +29,11 @@ import {
   customCoverSrc,
   defaultPresetForHost,
   getHostCover,
-  HOST_COVER_PRESETS,
   isManagedHostCoverUrl,
   readCustomCoverFile,
   removeManagedHostCover,
   setHostCover,
+  useHostCoverPresets,
   type HostCoverChoice,
 } from './host-covers';
 
@@ -93,6 +93,7 @@ export function RemoteHostEditor({
   onClose: () => void;
   onSaved: (saved: RemoteHost, probeAfterSave: boolean) => void;
 }) {
+  const hostCoverPresets = useHostCoverPresets();
   const agentSupported = isAgentAuthSupported(platform);
   const initialAuth: RemoteHostAuthMethod = host?.authMethod
     || (agentSupported ? 'agent' : 'password');
@@ -488,7 +489,7 @@ export function RemoteHostEditor({
           <div className="remote-field">
             <span>卡片封面配图（自动适配深浅主题，支持自定义上传）</span>
             <div className="rh-cover-picker" role="radiogroup" aria-label="选择主机卡片封面">
-              {HOST_COVER_PRESETS.map((preset) => {
+              {hostCoverPresets.map((preset) => {
                 const selected = coverChoice.kind === 'preset' && coverChoice.id === preset.id;
                 return (
                   <button

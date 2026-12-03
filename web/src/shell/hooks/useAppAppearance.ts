@@ -39,6 +39,7 @@ export function useAppAppearance() {
         preferences.theme,
         preferences.palette,
         preferences.radiusStyle,
+        preferences.visualStyle,
       ).catch((error) => {
         // A later preference edit may retry the native projection. Renderer
         // appearance remains available in the meantime.

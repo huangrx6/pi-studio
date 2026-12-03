@@ -7,6 +7,7 @@ import {
 import { mobileMenu, type MobileView } from '../../shell/layout/app-shell-config';
 import { ShellHeader } from '../../shell/layout/ShellLayout';
 import { errorText } from '../../shared/lib/error-text';
+import { useVisualStyle } from '../../shared/lib/visual-style';
 import { useToast } from '../../shared/ui/Toast';
 import type {
   RemoteControlDevice,
@@ -16,7 +17,9 @@ import type {
 } from '../../types/remote-control';
 import heroArtDarkUrl from './assets/remote-hero.webp';
 import heroArtLightUrl from './assets/remote-hero-light.webp';
-import { DEFAULT_MOBILE_DEVICE_ART, resolveDeviceVisual } from './device-icons';
+import popHeroArtDarkUrl from './assets/pop-remote-hero-dark.webp';
+import popHeroArtLightUrl from './assets/pop-remote-hero-light.webp';
+import { DEFAULT_MOBILE_DEVICE_ART, POP_DEFAULT_MOBILE_DEVICE_ART, resolveDeviceVisual } from './device-icons';
 import { buildQrSvgPath } from './qr-svg';
 import './styles/mobile-canvas.css';
 
@@ -105,6 +108,10 @@ export function MobileCanvas({
 }) {
   const title = mobileMenu.find((item) => item.id === view)?.label || '手机端';
   const toast = useToast();
+  const visualStyle = useVisualStyle();
+  const activeHeroDarkUrl = visualStyle === 'pop3d' ? popHeroArtDarkUrl : heroArtDarkUrl;
+  const activeHeroLightUrl = visualStyle === 'pop3d' ? popHeroArtLightUrl : heroArtLightUrl;
+  const activeDefaultDeviceArt = visualStyle === 'pop3d' ? POP_DEFAULT_MOBILE_DEVICE_ART : DEFAULT_MOBILE_DEVICE_ART;
 
   const [state, setState] = useState<RemoteControlState | null>(null);
   const [devices, setDevices] = useState<RemoteControlDevice[]>([]);
@@ -381,8 +388,8 @@ export function MobileCanvas({
             <div className={`rc-web3-canvas ${pairing ? 'is-qr-active' : ''} ${needsSetup ? 'is-setup-active' : ''}`}>
               {(pairing || needsSetup) && (
                 <div className="rc-web3-backdrop" aria-hidden="true">
-                  <img src={heroArtDarkUrl} alt="" className="rc-web3-hero-img is-dark-art" />
-                  <img src={heroArtLightUrl} alt="" className="rc-web3-hero-img is-light-art" />
+                  <img src={activeHeroDarkUrl} alt="" className="rc-web3-hero-img is-dark-art" decoding="async" />
+                  <img src={activeHeroLightUrl} alt="" className="rc-web3-hero-img is-light-art" decoding="async" />
                   <div className="rc-web3-vignette" />
                 </div>
               )}
@@ -506,8 +513,8 @@ export function MobileCanvas({
                   /* UNIFIED CENTERED COMPOSITION: 3D SCULPTURE + INVERTED-PYRAMID HEADLINE & CTA */
                   <section className="rc-web3-hero rc-web3-hero-landing">
                     <div className="rc-sculpture-stage" aria-hidden="true">
-                      <img src={heroArtDarkUrl} alt="" className="rc-sculpture-img is-dark-art" />
-                      <img src={heroArtLightUrl} alt="" className="rc-sculpture-img is-light-art" />
+                      <img src={activeHeroDarkUrl} alt="" className="rc-sculpture-img is-dark-art" decoding="async" />
+                      <img src={activeHeroLightUrl} alt="" className="rc-sculpture-img is-light-art" decoding="async" />
                     </div>
 
                     <div className="rc-hero-copy">
@@ -686,8 +693,8 @@ export function MobileCanvas({
             /* ARCHITECTURAL FULL-WIDTH PAIRED DEVICES WORKSPACE */
             <div className="rc-devices-full">
               <div className="rc-devices-ambient" aria-hidden="true">
-                <img src={heroArtDarkUrl} alt="" className="rc-devices-ambient-img is-dark-art" />
-                <img src={heroArtLightUrl} alt="" className="rc-devices-ambient-img is-light-art" />
+                <img src={activeHeroDarkUrl} alt="" className="rc-devices-ambient-img is-dark-art" decoding="async" />
+                <img src={activeHeroLightUrl} alt="" className="rc-devices-ambient-img is-light-art" decoding="async" />
               </div>
 
               <div className="rc-devices-shell">
@@ -727,8 +734,8 @@ export function MobileCanvas({
                 {devices.length === 0 ? (
                   <section className="rc-devices-empty">
                     <div className="rc-empty-ring rc-empty-ring-3d">
-                      <img src={DEFAULT_MOBILE_DEVICE_ART.darkSrc} alt="" className="rc-empty-art-3d is-dark-art" />
-                      <img src={DEFAULT_MOBILE_DEVICE_ART.lightSrc} alt="" className="rc-empty-art-3d is-light-art" />
+                      <img src={activeDefaultDeviceArt.darkSrc} alt="" className="rc-empty-art-3d is-dark-art" decoding="async" />
+                      <img src={activeDefaultDeviceArt.lightSrc} alt="" className="rc-empty-art-3d is-light-art" decoding="async" />
                     </div>
                     <h2>暂未配对随身设备</h2>
                     <p>在「手机配对」中扫码授权后，设备与实时权限将显示在此处。</p>
@@ -748,7 +755,7 @@ export function MobileCanvas({
                       const pendingFirst = dev.status === 'pending_first_connect';
                       const preset = getDevicePreset(dev.scopes);
                       const hasApprove = dev.scopes.includes('approve');
-                      const visual = resolveDeviceVisual(dev.platform, dev.name);
+                      const visual = resolveDeviceVisual(dev.platform, dev.name, visualStyle);
                       const isRenaming = renamingDeviceId === dev.id;
 
                       return (

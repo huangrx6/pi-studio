@@ -22,6 +22,8 @@ test('native appearance changes only for theme, palette and radius', () => {
   assert.equal(nativeAppearanceChange(initial.key, { ...base, theme: 'dark' }).changed, true);
   assert.equal(nativeAppearanceChange(initial.key, { ...base, palette: 'amber' }).changed, true);
   assert.equal(nativeAppearanceChange(initial.key, { ...base, radiusStyle: 'soft' }).changed, true);
+  assert.equal(nativeAppearanceChange(initial.key, { ...base, visualStyle: 'pop3d' }).changed, true);
+  assert.equal(nativeAppearanceChange(initial.key, { ...base, visualStyle: 'sculpture' }).changed, false);
 });
 
 test('native appearance key is stable for an unchanged preference object', () => {

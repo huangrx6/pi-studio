@@ -2096,6 +2096,15 @@
   filter: contrast(1.04) saturate(1.06);
 }
 
+:root[data-visual-style='pop3d'] .rh-hero-art.is-dark-art,
+:root[data-visual-style='pop3d'][data-theme='light'] .rh-hero-art.is-light-art {
+  opacity: 1;
+  mix-blend-mode: normal;
+  filter: none;
+  mask-image: none;
+  -webkit-mask-image: none;
+}
+
 .rh-stage-content {
   position: relative;
   flex: 1;
@@ -2336,6 +2345,14 @@
   display: block;
   opacity: 0.36;
   mix-blend-mode: multiply;
+}
+
+:root[data-visual-style='pop3d'] .rh-ambient-art.is-dark-art,
+:root[data-visual-style='pop3d'][data-theme='light'] .rh-ambient-art.is-light-art {
+  opacity: 0.36;
+  mix-blend-mode: normal;
+  mask-image: none;
+  -webkit-mask-image: none;
 }
 
 .rh-workspace-shell {
@@ -2964,6 +2981,12 @@
   opacity: 0.94;
   mix-blend-mode: multiply;
   filter: saturate(1.2) contrast(1.06);
+}
+:root[data-visual-style='pop3d'] .rh-notch-banner-art.is-dark-art,
+:root[data-visual-style='pop3d'][data-theme='light'] .rh-notch-banner-art.is-light-art {
+  opacity: 1;
+  mix-blend-mode: normal;
+  filter: none;
 }
 :root[data-theme='light'] .rh-notch-banner.is-custom {
   background: var(--surface-raised);

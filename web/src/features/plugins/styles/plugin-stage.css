@@ -97,6 +97,28 @@
   mix-blend-mode: multiply;
 }
 
+:root[data-visual-style='pop3d'] .plg-workspace-ambient,
+:root[data-visual-style='pop3d'][data-theme='light'] .plg-workspace-ambient {
+  mix-blend-mode: normal;
+  opacity: 0.56;
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+
+:root[data-visual-style='pop3d'] .plg-sculpture-wrap,
+:root[data-visual-style='pop3d'][data-theme='light'] .plg-sculpture-wrap {
+  mix-blend-mode: normal;
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+
+:root[data-visual-style='pop3d'] .plg-ambient-art.is-dark-art,
+:root[data-visual-style='pop3d'] .plg-hero-art.is-dark-art,
+:root[data-visual-style='pop3d'][data-theme='light'] .plg-ambient-art.is-light-art,
+:root[data-visual-style='pop3d'][data-theme='light'] .plg-hero-art.is-light-art {
+  filter: none;
+}
+
 .plg-workspace-shell {
   position: relative;
   width: 100%;

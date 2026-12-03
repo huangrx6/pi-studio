@@ -1,5 +1,6 @@
 import type { ReactNode, Ref } from 'react';
 import { InfoHint } from '../../shared/ui/InfoHint';
+import { useVisualStyle } from '../../shared/lib/visual-style';
 import type { PluginWorkspaceSection } from '../../shell/layout/app-shell-config';
 import catalogDarkUrl from './assets/catalog-hero-dark.webp';
 import catalogLightUrl from './assets/catalog-hero-light.webp';
@@ -9,6 +10,14 @@ import skillsDarkUrl from './assets/skills-hero-dark.webp';
 import skillsLightUrl from './assets/skills-hero-light.webp';
 import extensionsDarkUrl from './assets/extensions-hero-dark.webp';
 import extensionsLightUrl from './assets/extensions-hero-light.webp';
+import popCatalogDarkUrl from './assets/pop-catalog-hero-dark.webp';
+import popCatalogLightUrl from './assets/pop-catalog-hero-light.webp';
+import popMcpDarkUrl from './assets/pop-mcp-hero-dark.webp';
+import popMcpLightUrl from './assets/pop-mcp-hero-light.webp';
+import popSkillsDarkUrl from './assets/pop-skills-hero-dark.webp';
+import popSkillsLightUrl from './assets/pop-skills-hero-light.webp';
+import popExtensionsDarkUrl from './assets/pop-extensions-hero-dark.webp';
+import popExtensionsLightUrl from './assets/pop-extensions-hero-light.webp';
 import './styles/plugin-stage.css';
 
 export const PLUGIN_HERO_ARTS: Record<PluginWorkspaceSection, { dark: string; light: string }> = {
@@ -16,6 +25,13 @@ export const PLUGIN_HERO_ARTS: Record<PluginWorkspaceSection, { dark: string; li
   mcp: { dark: mcpDarkUrl, light: mcpLightUrl },
   skills: { dark: skillsDarkUrl, light: skillsLightUrl },
   extensions: { dark: extensionsDarkUrl, light: extensionsLightUrl },
+};
+
+export const PLUGIN_POP_HERO_ARTS: Record<PluginWorkspaceSection, { dark: string; light: string }> = {
+  plugins: { dark: popCatalogDarkUrl, light: popCatalogLightUrl },
+  mcp: { dark: popMcpDarkUrl, light: popMcpLightUrl },
+  skills: { dark: popSkillsDarkUrl, light: popSkillsLightUrl },
+  extensions: { dark: popExtensionsDarkUrl, light: popExtensionsLightUrl },
 };
 
 export const PLUGIN_SECTION_META: Record<
@@ -54,11 +70,12 @@ export function PluginHeroSculpture({
   section: PluginWorkspaceSection;
   className?: string;
 }) {
-  const pair = PLUGIN_HERO_ARTS[section];
+  const visualStyle = useVisualStyle();
+  const pair = visualStyle === 'pop3d' ? PLUGIN_POP_HERO_ARTS[section] : PLUGIN_HERO_ARTS[section];
   return (
     <div className={`plg-sculpture-wrap ${className}`.trim()} aria-hidden="true">
-      <img src={pair.dark} alt="" className="plg-hero-art is-dark-art" />
-      <img src={pair.light} alt="" className="plg-hero-art is-light-art" />
+      <img src={pair.dark} alt="" className="plg-hero-art is-dark-art" decoding="async" />
+      <img src={pair.light} alt="" className="plg-hero-art is-light-art" decoding="async" />
     </div>
   );
 }
@@ -135,13 +152,14 @@ export function PluginWorkspaceShell({
   footerLeft?: ReactNode;
   children: ReactNode;
 }) {
-  const pair = PLUGIN_HERO_ARTS[section];
+  const visualStyle = useVisualStyle();
+  const pair = visualStyle === 'pop3d' ? PLUGIN_POP_HERO_ARTS[section] : PLUGIN_HERO_ARTS[section];
   const meta = PLUGIN_SECTION_META[section];
   return (
     <div className="plg-workspace plugin-workspace" data-section={section}>
       <div className="plg-workspace-ambient" aria-hidden="true">
-        <img src={pair.dark} alt="" className="plg-ambient-art is-dark-art" />
-        <img src={pair.light} alt="" className="plg-ambient-art is-light-art" />
+        <img src={pair.dark} alt="" className="plg-ambient-art is-dark-art" decoding="async" />
+        <img src={pair.light} alt="" className="plg-ambient-art is-light-art" decoding="async" />
       </div>
 
       <div className="plg-workspace-shell">

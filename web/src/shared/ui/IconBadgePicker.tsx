@@ -1,6 +1,7 @@
 import { Check, ImagePlus, RotateCcw, Search, Sparkles, Upload, X } from 'lucide-react';
 import { icons } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useVisualStyle } from '../lib/visual-style';
 import {
   customIconBadgeSrc,
   ICON_BADGE_COLORS,
@@ -198,6 +199,7 @@ export function IconBadgePicker({
   onError?: (message: string) => void;
   label?: string;
 }) {
+  const visualStyle = useVisualStyle();
   const [tab, setTab] = useState<PickerTab>(() => (
     value?.kind === 'preset' && presets.length > 0
       ? 'preset'
@@ -511,7 +513,14 @@ export function IconBadgePicker({
                   onClick={() => onChange({ kind: 'preset', id: preset.id })}
                 >
                   <span className="ibp-preset-thumb">
-                    <img src={preset.src} alt="" draggable={false} />
+                    {visualStyle === 'pop3d' && preset.popDarkSrc && preset.popLightSrc ? (
+                      <>
+                        <img src={preset.popDarkSrc} alt="" className="is-dark-art" draggable={false} decoding="async" />
+                        <img src={preset.popLightSrc} alt="" className="is-light-art" draggable={false} decoding="async" />
+                      </>
+                    ) : (
+                      <img src={preset.src} alt="" draggable={false} decoding="async" />
+                    )}
                     {selected && (
                       <span className="ibp-preset-check" aria-hidden="true">
                         <Check size={11} />

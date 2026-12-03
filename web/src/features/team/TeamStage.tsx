@@ -1,5 +1,4 @@
 import type { ReactNode } from 'react';
-import { Box, Sparkles } from 'lucide-react';
 import { InfoHint } from '../../shared/ui/InfoHint';
 import inboxDarkUrl from './assets/inbox-hero-dark.webp';
 import inboxLightUrl from './assets/inbox-hero-light.webp';
@@ -9,14 +8,14 @@ import membersDarkUrl from './assets/members-hero-dark.webp';
 import membersLightUrl from './assets/members-hero-light.webp';
 import workspaceDarkUrl from './assets/workspace-hero-dark.webp';
 import workspaceLightUrl from './assets/workspace-hero-light.webp';
-import animeInboxDarkUrl from './assets/anime-inbox-hero-dark.webp';
-import animeInboxLightUrl from './assets/anime-inbox-hero-light.webp';
-import animeBoardDarkUrl from './assets/anime-board-hero-dark.webp';
-import animeBoardLightUrl from './assets/anime-board-hero-light.webp';
-import animeMembersDarkUrl from './assets/anime-members-hero-dark.webp';
-import animeMembersLightUrl from './assets/anime-members-hero-light.webp';
-import animeWorkspaceDarkUrl from './assets/anime-workspace-hero-dark.webp';
-import animeWorkspaceLightUrl from './assets/anime-workspace-hero-light.webp';
+import popInboxDarkUrl from './assets/pop-inbox-hero-dark.webp';
+import popInboxLightUrl from './assets/pop-inbox-hero-light.webp';
+import popBoardDarkUrl from './assets/pop-board-hero-dark.webp';
+import popBoardLightUrl from './assets/pop-board-hero-light.webp';
+import popMembersDarkUrl from './assets/pop-members-hero-dark.webp';
+import popMembersLightUrl from './assets/pop-members-hero-light.webp';
+import popWorkspaceDarkUrl from './assets/pop-workspace-hero-dark.webp';
+import popWorkspaceLightUrl from './assets/pop-workspace-hero-light.webp';
 import type { TeamVisualTheme } from '../../types/team';
 import { useTeamVisualTheme } from './team-visual-theme';
 import './styles/team-stage.css';
@@ -31,16 +30,16 @@ export const TEAM_HERO_ARTS: Record<TeamArtKind, { dark: string; light: string }
   workspace: { dark: workspaceDarkUrl, light: workspaceLightUrl },
 };
 
-export const TEAM_ANIME_HERO_ARTS: Record<TeamArtKind, { dark: string; light: string }> = {
-  inbox: { dark: animeInboxDarkUrl, light: animeInboxLightUrl },
-  board: { dark: animeBoardDarkUrl, light: animeBoardLightUrl },
-  members: { dark: animeMembersDarkUrl, light: animeMembersLightUrl },
-  templates: { dark: animeWorkspaceDarkUrl, light: animeWorkspaceLightUrl },
-  workspace: { dark: animeWorkspaceDarkUrl, light: animeWorkspaceLightUrl },
+export const TEAM_POP_HERO_ARTS: Record<TeamArtKind, { dark: string; light: string }> = {
+  inbox: { dark: popInboxDarkUrl, light: popInboxLightUrl },
+  board: { dark: popBoardDarkUrl, light: popBoardLightUrl },
+  members: { dark: popMembersDarkUrl, light: popMembersLightUrl },
+  templates: { dark: popWorkspaceDarkUrl, light: popWorkspaceLightUrl },
+  workspace: { dark: popWorkspaceDarkUrl, light: popWorkspaceLightUrl },
 };
 
 function resolveHeroPair(art: TeamArtKind, visualTheme: TeamVisualTheme) {
-  return visualTheme === 'anime' ? TEAM_ANIME_HERO_ARTS[art] : TEAM_HERO_ARTS[art];
+  return visualTheme === 'anime' ? TEAM_POP_HERO_ARTS[art] : TEAM_HERO_ARTS[art];
 }
 
 export const TEAM_SECTION_META: Record<
@@ -180,7 +179,7 @@ export function TeamWorkspaceShell({
   wide?: boolean;
   children: ReactNode;
 }) {
-  const [visualTheme, setVisualTheme] = useTeamVisualTheme();
+  const [visualTheme] = useTeamVisualTheme();
   const pair = resolveHeroPair(art, visualTheme);
   const meta = TEAM_SECTION_META[art];
   return (
@@ -226,28 +225,6 @@ export function TeamWorkspaceShell({
             <span>{footerLeft || 'Pi Studio 多智能体协作与研发工作台'}</span>
             <span className="tm-footer-hint-sep" aria-hidden="true">·</span>
             <span>{meta.footHint}</span>
-          </div>
-          <div className="tm-segmented tm-theme-switch" role="group" aria-label="切换团队视觉主题">
-            <button
-              type="button"
-              className={visualTheme === 'anime' ? 'is-active' : ''}
-              aria-pressed={visualTheme === 'anime'}
-              title="切换为日系 3D 动漫风主题"
-              onClick={() => setVisualTheme('anime')}
-            >
-              <Sparkles size={12} aria-hidden="true" />
-              <span>3D 动漫风</span>
-            </button>
-            <button
-              type="button"
-              className={visualTheme === 'sculpture' ? 'is-active' : ''}
-              aria-pressed={visualTheme === 'sculpture'}
-              title="切换为 3D 科技雕塑主题"
-              onClick={() => setVisualTheme('sculpture')}
-            >
-              <Box size={12} aria-hidden="true" />
-              <span>3D 科技雕塑</span>
-            </button>
           </div>
         </footer>
       </div>

@@ -728,11 +728,12 @@ declare global {
       /** 主进程的平台标识（process.platform），渲染层不再靠 navigator 猜。 */
       readonly platform: 'darwin' | 'win32' | 'linux' | string;
       // ---- 主题、状态与会话 ----
-      /** 切换原生窗口、菜单栏与全局组件圆角。 */
+      /** 切换原生窗口、应用图标、菜单栏与全局组件圆角。 */
       setAppearance(
         theme: 'light' | 'dark' | 'system',
         palette: import('../shared/lib/preferences').PalettePreference,
         radiusStyle: 'square' | 'compact' | 'standard' | 'soft',
+        visualStyle?: import('../shared/lib/preferences').VisualStyle,
       ): Promise<void>;
       setWindowZoom?(factor: number): Promise<{ zoomFactor: number }>;
       /** Read the native window chrome state used by the shell layout. */

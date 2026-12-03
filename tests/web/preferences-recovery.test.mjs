@@ -319,3 +319,19 @@ test('liveIndicatorStyle defaults to matrix, validates values, and syncs to data
   applyWindowAppearance(normalizePreferences({ liveIndicatorStyle: 'orbit' }), root);
   assert.equal(root.dataset.liveIndicatorStyle, 'orbit');
 });
+
+test('visualStyle defaults to sculpture, validates values, and syncs to dataset', () => {
+  assert.equal(DEFAULT_PREFERENCES.visualStyle, 'sculpture');
+  assert.equal(normalizePreferences({ visualStyle: 'sculpture' }).visualStyle, 'sculpture');
+  assert.equal(normalizePreferences({ visualStyle: 'pop3d' }).visualStyle, 'pop3d');
+  assert.equal(normalizePreferences({ visualStyle: 'anime' }).visualStyle, 'sculpture');
+
+  const root = {
+    dataset: {},
+    style: { setProperty: () => {}, removeProperty: () => {} },
+  };
+  applyWindowAppearance(normalizePreferences({ visualStyle: 'pop3d' }), root);
+  assert.equal(root.dataset.visualStyle, 'pop3d');
+  applyWindowAppearance(DEFAULT_PREFERENCES, root);
+  assert.equal(root.dataset.visualStyle, 'sculpture');
+});

@@ -318,6 +318,145 @@
   border-top: 0;
 }
 
+.appearance-visual-style-block {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3) 0;
+  border-top: 1px solid var(--divider);
+}
+
+.appearance-visual-style-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+
+.appearance-visual-style-card {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-card);
+  background: var(--surface-soft);
+  cursor: pointer;
+  user-select: none;
+  transition: border-color var(--transition-fast), background-color var(--transition-fast);
+}
+
+.appearance-visual-style-card input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+}
+
+.appearance-visual-style-card:hover {
+  border-color: var(--border-hover);
+  background: var(--surface-hover);
+}
+
+.appearance-visual-style-card.is-selected {
+  border-color: var(--accent);
+  background: var(--accent-tint);
+}
+
+.appearance-visual-style-card:has(input:focus-visible) {
+  outline: 2px solid var(--focus-color);
+  outline-offset: 1px;
+}
+
+.appearance-visual-style-badge {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 44px;
+  flex: none;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--divider);
+  background: var(--surface-canvas);
+}
+
+.appearance-visual-style-badge svg {
+  width: 30px;
+  height: 28px;
+  overflow: visible;
+}
+
+.appearance-visual-style-card.is-sculpture .visual-preview-outline {
+  opacity: 0;
+}
+
+.appearance-visual-style-card.is-sculpture .visual-preview-body {
+  fill: var(--text);
+}
+
+.appearance-visual-style-card.is-sculpture .visual-preview-cube {
+  fill: var(--accent);
+}
+
+.appearance-visual-style-card.is-pop3d .visual-preview-sculpt {
+  transform-box: fill-box;
+  transform-origin: center;
+  transform: skewX(-8deg);
+  filter:
+    drop-shadow(1px 1px 0 var(--text))
+    drop-shadow(1px 1px 0 var(--text))
+    drop-shadow(1px 1px 0 var(--text));
+}
+
+:root[data-theme='dark'] .appearance-visual-style-card.is-pop3d .visual-preview-sculpt {
+  filter:
+    drop-shadow(1px 1px 0 color-mix(in srgb, var(--accent) 78%, var(--bg)))
+    drop-shadow(1px 1px 0 color-mix(in srgb, var(--accent) 78%, var(--bg)))
+    drop-shadow(1px 1px 0 color-mix(in srgb, var(--accent) 78%, var(--bg)));
+}
+
+.appearance-visual-style-card.is-pop3d .visual-preview-outline {
+  fill: var(--text);
+  stroke: var(--text);
+  stroke-width: 6.2;
+  stroke-linejoin: round;
+}
+
+:root[data-theme='dark'] .appearance-visual-style-card.is-pop3d .visual-preview-outline {
+  fill: var(--bg);
+  stroke: var(--bg);
+}
+
+.appearance-visual-style-card.is-pop3d .visual-preview-body {
+  fill: color-mix(in srgb, var(--accent) 42%, var(--surface-floating));
+}
+
+:root[data-theme='dark'] .appearance-visual-style-card.is-pop3d .visual-preview-body {
+  fill: color-mix(in srgb, var(--accent) 42%, var(--text));
+}
+
+.appearance-visual-style-card.is-pop3d .visual-preview-cube {
+  fill: var(--accent);
+}
+
+.appearance-visual-style-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.appearance-visual-style-copy strong {
+  color: var(--text);
+  font-size: var(--text-label);
+  font-weight: var(--weight-semibold);
+}
+
+.appearance-visual-style-copy small {
+  color: var(--muted);
+  font-size: var(--text-caption);
+  line-height: var(--leading-tight);
+}
+
 .general-live-indicator-swatch {
   --live-tone: color-mix(in srgb, var(--live) 78%, var(--text));
   display: grid;

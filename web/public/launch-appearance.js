@@ -12,6 +12,7 @@
   root.dataset.theme = dark ? 'dark' : 'light';
   root.dataset.palette = ['ocean', 'teal', 'jade', 'gold', 'amber', 'rose', 'berry', 'slate'].includes(preferences?.palette)
     ? preferences.palette : 'ocean';
+  root.dataset.visualStyle = preferences?.visualStyle === 'pop3d' ? 'pop3d' : 'sculpture';
   const radiusPresets = {
     square: { tag: 0, control: 0, card: 0, panel: 0, round: 0 },
     compact: { tag: 3, control: 6, card: 9, panel: 12, round: 999 },

@@ -34,6 +34,7 @@ const KEYS = Object.freeze({
   windowBounds: 'studio.window.bounds',
   palette: 'studio.app.palette',
   radiusStyle: 'studio.app.radiusStyle',
+  visualStyle: 'studio.app.visualStyle',
   menuBarEnabled: 'studio.app.menuBarEnabled',
   permissionMode: 'studio.permissions.mode',
   permissionPolicy: 'studio.permissions.policy',
@@ -58,6 +59,8 @@ const RADIUS_PRESETS = Object.freeze({
   soft: Object.freeze({ tag: 6, control: 10, card: 16, panel: 22, round: 999 }),
 });
 const DEFAULT_RADIUS_STYLE = 'standard';
+const VISUAL_STYLES = new Set(['sculpture', 'pop3d']);
+const DEFAULT_VISUAL_STYLE = 'sculpture';
 const PERMISSION_MODES = new Set(['ask', 'smart', 'full']);
 const TOOL_EXECUTION_MODES = new Set(['parallel', 'sequential']);
 const HARNESS_PROFILE_ID = /^[a-z0-9][a-z0-9._-]{1,63}$/;
@@ -582,6 +585,18 @@ function getRadiusStyle() {
 
 function getRadiusPreset(style = getRadiusStyle()) {
   return { ...RADIUS_PRESETS[normalizeRadiusStyle(style)] };
+}
+
+function normalizeVisualStyle(value, fallback = DEFAULT_VISUAL_STYLE) {
+  return VISUAL_STYLES.has(value) ? value : fallback;
+}
+
+function getVisualStyle() {
+  return readSettingWithRecovery(
+    KEYS.visualStyle,
+    DEFAULT_VISUAL_STYLE,
+    normalizeVisualStyle,
+  );
 }
 
 function getMenuBarEnabled() {
@@ -1892,6 +1907,8 @@ module.exports = {
   PALETTES,
   RADIUS_PRESETS,
   RADIUS_STYLES,
+  DEFAULT_VISUAL_STYLE,
+  VISUAL_STYLES,
   PERMISSION_MODES,
   RUNTIME_POLICY_DEFAULTS,
   TEMPORARY_HARNESS_SECTIONS,
@@ -1918,6 +1935,7 @@ module.exports = {
   getWindowBounds,
   getRadiusPreset,
   getRadiusStyle,
+  getVisualStyle,
   getPermissionMode,
   getPermissionPolicyStore,
   getRuntimePolicy,
@@ -1930,6 +1948,7 @@ module.exports = {
   normalizeLoggingSettings,
   normalizeRuntimePolicy,
   normalizeRadiusStyle,
+  normalizeVisualStyle,
   normalizeSectionOverrides,
   normalizeToolGuidance,
   resetHarnessProfile,

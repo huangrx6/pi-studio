@@ -1,4 +1,5 @@
 import { icons, Sparkles, type LucideIcon } from 'lucide-react';
+import { useVisualStyle } from '../lib/visual-style';
 import '../styles/icon-badge-picker.css';
 
 export type IconBadgeColor =
@@ -15,6 +16,8 @@ export type IconBadgePreset = {
   id: string;
   label: string;
   src: string;
+  popDarkSrc?: string;
+  popLightSrc?: string;
   description?: string;
 };
 
@@ -60,6 +63,7 @@ export function IconBadge({
   fallbackColor?: IconBadgeColor;
   className?: string;
 }) {
+  const visualStyle = useVisualStyle();
   const iconPixel = size === 'sm' ? 14 : size === 'lg' ? 22 : 17;
 
   if (value?.kind === 'custom') {
@@ -76,9 +80,17 @@ export function IconBadge({
   if (value?.kind === 'preset') {
     const matched = presets.find((item) => item.id === value.id);
     if (matched) {
+      const usePop = visualStyle === 'pop3d' && Boolean(matched.popDarkSrc && matched.popLightSrc);
       return (
         <span className={`pi-icon-badge is-size-${size} is-image is-preset${className ? ` ${className}` : ''}`} aria-hidden="true">
-          <img src={matched.src} alt="" draggable={false} />
+          {usePop ? (
+            <>
+              <img src={matched.popDarkSrc} alt="" className="is-dark-art" draggable={false} decoding="async" />
+              <img src={matched.popLightSrc} alt="" className="is-light-art" draggable={false} decoding="async" />
+            </>
+          ) : (
+            <img src={matched.src} alt="" draggable={false} decoding="async" />
+          )}
         </span>
       );
     }

@@ -24,6 +24,7 @@ function compile(path, stubs) {
       if (id.endsWith('.css')) return {};
       if (id.endsWith('.webp') || id.endsWith('.jpg') || id.endsWith('.png')) return id;
       if (id.endsWith('/Accordion')) return { Accordion };
+      if (id.endsWith('/visual-style')) return { useVisualStyle: () => 'sculpture', readVisualStyle: () => 'sculpture' };
       if (id.endsWith('/PluginStage')) return compile('plugins/PluginStage.tsx', { react: React, '../../shared/ui/InfoHint': { InfoHint: () => null } });
       if (id.endsWith('/SettingsEmptyState')) return compile('../shared/settings/SettingsEmptyState.tsx', {});
       if (id.endsWith('/SettingsEmptyVisuals')) return compile('../shared/settings/SettingsEmptyVisuals.tsx', {});

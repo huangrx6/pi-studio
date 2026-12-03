@@ -65,10 +65,10 @@ function registerSystemIpc(waitForStartup) {
     catch { throw new Error('存储整理未能完成，请稍后重试。'); }
   });
   ipcMain.handle('pi:startup-ready', () => waitForStartup());
-  // 渲染进程切换外观（设置页），持久化并同步原生窗口与菜单栏。
+  // 渲染进程切换外观（设置页），持久化并同步原生窗口、应用图标与菜单栏。
   ipcMain.handle(
     'pi:set-appearance',
-    (_event, theme, palette, radiusStyle) => applyAppearance(theme, palette, radiusStyle),
+    (_event, theme, palette, radiusStyle, visualStyle) => applyAppearance(theme, palette, radiusStyle, visualStyle),
   );
   ipcMain.handle('pi:set-window-zoom', (event, factor) => {
     const main = getWindow();

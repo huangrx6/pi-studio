@@ -12,14 +12,26 @@ import backupIcon from './assets/icons/backup.webp';
 import monitorIcon from './assets/icons/monitor.webp';
 import analyticsIcon from './assets/icons/analytics.webp';
 import notifyIcon from './assets/icons/notify.webp';
+import popBriefingDark from './assets/icons/pop-briefing-dark.webp';
+import popBriefingLight from './assets/icons/pop-briefing-light.webp';
+import popCodeAuditDark from './assets/icons/pop-code-audit-dark.webp';
+import popCodeAuditLight from './assets/icons/pop-code-audit-light.webp';
+import popBackupDark from './assets/icons/pop-backup-dark.webp';
+import popBackupLight from './assets/icons/pop-backup-light.webp';
+import popMonitorDark from './assets/icons/pop-monitor-dark.webp';
+import popMonitorLight from './assets/icons/pop-monitor-light.webp';
+import popAnalyticsDark from './assets/icons/pop-analytics-dark.webp';
+import popAnalyticsLight from './assets/icons/pop-analytics-light.webp';
+import popNotifyDark from './assets/icons/pop-notify-dark.webp';
+import popNotifyLight from './assets/icons/pop-notify-light.webp';
 
 export const PLAN_ICON_PRESETS: readonly IconBadgePreset[] = [
-  { id: 'briefing', label: '资讯简报', src: briefingIcon },
-  { id: 'code-audit', label: '代码巡检', src: codeAuditIcon },
-  { id: 'backup', label: '数据备份', src: backupIcon },
-  { id: 'monitor', label: '监控告警', src: monitorIcon },
-  { id: 'analytics', label: '研报分析', src: analyticsIcon },
-  { id: 'notify', label: '消息推送', src: notifyIcon },
+  { id: 'briefing', label: '资讯简报', src: briefingIcon, popDarkSrc: popBriefingDark, popLightSrc: popBriefingLight },
+  { id: 'code-audit', label: '代码巡检', src: codeAuditIcon, popDarkSrc: popCodeAuditDark, popLightSrc: popCodeAuditLight },
+  { id: 'backup', label: '数据备份', src: backupIcon, popDarkSrc: popBackupDark, popLightSrc: popBackupLight },
+  { id: 'monitor', label: '监控告警', src: monitorIcon, popDarkSrc: popMonitorDark, popLightSrc: popMonitorLight },
+  { id: 'analytics', label: '研报分析', src: analyticsIcon, popDarkSrc: popAnalyticsDark, popLightSrc: popAnalyticsLight },
+  { id: 'notify', label: '消息推送', src: notifyIcon, popDarkSrc: popNotifyDark, popLightSrc: popNotifyLight },
 ];
 
 const STORAGE_KEY = 'pi-studio:plan-icons:v1';

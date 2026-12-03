@@ -75,6 +75,12 @@ export const THINKING_SLIDER_PALETTES = [
   { id: 'mono', label: '钛银单色', description: '无彩感高级冷银金属单色' },
 ] as const;
 export type ThinkingSliderPalette = typeof THINKING_SLIDER_PALETTES[number]['id'];
+/** 全局视觉风格：默认 3D 雕塑风，可一键切换为粗描边立体潮酷风（联动启动页、全站主视觉配图与应用图标）。 */
+export const VISUAL_STYLES = [
+  { id: 'sculpture', label: '3D 雕塑风', description: '黑曜石钛金属与磨砂水晶工业雕塑，端正克制' },
+  { id: 'pop3d', label: '粗描边潮酷风', description: '粗黑描边、实心 3D 挤出底厚与高对比色块，启动页同款潮流质感' },
+] as const;
+export type VisualStyle = typeof VISUAL_STYLES[number]['id'];
 /** 回复处理中的实时加载指示样式：默认微点阵波浪，可在外观设置中自由切换。 */
 export const LIVE_INDICATOR_STYLES = [
   { id: 'matrix', label: '微点阵波浪', description: '3×3 精密像素点阵沿对角线柔光流转，极客终端质感' },
@@ -325,6 +331,8 @@ export type Preferences = {
   thinkingSliderStyle: ThinkingSliderStyle;
   /** 思考强度滑块配色；theme 表示默认跟随主题强调色。 */
   thinkingSliderPalette: ThinkingSliderPalette;
+  /** 全局视觉风格（启动页、全站配图与运行时应用图标）。 */
+  visualStyle: VisualStyle;
   /** 回复处理中的实时加载指示样式。 */
   liveIndicatorStyle: LiveIndicatorStyle;
   /** 新聊天与临时聊天欢迎页的氛围背景风格。 */
@@ -413,6 +421,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   glowPalette: 'accent',
   thinkingSliderStyle: 'bands',
   thinkingSliderPalette: 'theme',
+  visualStyle: 'sculpture',
   liveIndicatorStyle: 'matrix',
   welcomeBackdrop: 'shader',
   backgroundMedia: null,
@@ -434,6 +443,7 @@ const RADIUS_STYLES = new Set<RadiusStyle>(['square', 'compact', 'standard', 'so
 const GLOW_PALETTE_IDS = new Set<GlowPalette>(GLOW_PALETTES.map((item) => item.id));
 const THINKING_SLIDER_STYLE_IDS = new Set<ThinkingSliderStyle>(THINKING_SLIDER_STYLES.map((item) => item.id));
 const THINKING_SLIDER_PALETTE_IDS = new Set<ThinkingSliderPalette>(THINKING_SLIDER_PALETTES.map((item) => item.id));
+const VISUAL_STYLE_IDS = new Set<VisualStyle>(VISUAL_STYLES.map((item) => item.id));
 const LIVE_INDICATOR_STYLE_IDS = new Set<LiveIndicatorStyle>(LIVE_INDICATOR_STYLES.map((item) => item.id));
 const WELCOME_BACKDROP_STYLE_IDS = new Set<WelcomeBackdropStyle>(WELCOME_BACKDROP_STYLES.map((item) => item.id));
 const EXTENSION_PLACEMENTS = new Set<ExtensionPlacement>(['above', 'below', 'statusbar', 'hidden']);
@@ -766,6 +776,9 @@ export function normalizePreferences(value: unknown): Preferences {
     thinkingSliderPalette: THINKING_SLIDER_PALETTE_IDS.has(source.thinkingSliderPalette as ThinkingSliderPalette)
       ? source.thinkingSliderPalette as ThinkingSliderPalette
       : DEFAULT_PREFERENCES.thinkingSliderPalette,
+    visualStyle: VISUAL_STYLE_IDS.has(source.visualStyle as VisualStyle)
+      ? source.visualStyle as VisualStyle
+      : DEFAULT_PREFERENCES.visualStyle,
     liveIndicatorStyle: LIVE_INDICATOR_STYLE_IDS.has(source.liveIndicatorStyle as LiveIndicatorStyle)
       ? source.liveIndicatorStyle as LiveIndicatorStyle
       : DEFAULT_PREFERENCES.liveIndicatorStyle,
@@ -932,6 +945,7 @@ export function applyWindowAppearance(preferences: Preferences, root = document.
   root.dataset.glowPalette = preferences.glowPalette;
   root.dataset.thinkingStyle = preferences.thinkingSliderStyle;
   root.dataset.thinkingPalette = preferences.thinkingSliderPalette;
+  root.dataset.visualStyle = preferences.visualStyle;
   root.dataset.liveIndicatorStyle = preferences.liveIndicatorStyle;
   root.dataset.welcomeBackdrop = preferences.welcomeBackdrop;
   root.dataset.toastPosition = preferences.toastPosition;

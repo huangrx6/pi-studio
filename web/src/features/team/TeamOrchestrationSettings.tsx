@@ -13,9 +13,8 @@ import { SettingsPageHeader } from '../../shared/settings/SettingsPageHeader';
 import { LoadingState } from '../../shared/ui/LoadingState';
 import { Select } from '../../shared/ui/Select';
 import { useToast } from '../../shared/ui/Toast';
-import type { TeamBot, TeamEngineInfo, TeamIsolationMode, TeamSettings, TeamVisualTheme } from '../../types/team';
+import type { TeamBot, TeamEngineInfo, TeamIsolationMode, TeamSettings } from '../../types/team';
 import { ENGINE_META, TeamEngineIcon } from './TeamEngineBadge';
-import { applyTeamVisualThemeLocally } from './team-visual-theme';
 import './styles/team-settings.css';
 
 const TEAM_CONCURRENCY_OPTIONS = [1, 2, 3, 4, 5, 6, 8].map((n) => ({
@@ -43,11 +42,6 @@ const RELAY_DEPTH_OPTIONS = [
 const ISOLATION_OPTIONS: Array<{ value: TeamIsolationMode; label: string }> = [
   { value: 'worktree', label: '独立 Git Worktree（推荐）' },
   { value: 'workspace', label: '共享当前工作区' },
-];
-
-const VISUAL_THEME_OPTIONS: Array<{ value: TeamVisualTheme; label: string }> = [
-  { value: 'anime', label: '3D 动漫风（日系角色与微缩场景）' },
-  { value: 'sculpture', label: '3D 科技雕塑（极简工坊与机械风）' },
 ];
 
 export function TeamOrchestrationSettings({
@@ -336,24 +330,6 @@ export function TeamOrchestrationSettings({
                     value={settings.defaultIsolation || 'worktree'}
                     onChange={(val) => void patchSettings({ defaultIsolation: val as TeamIsolationMode }, '已更新默认隔离方式')}
                     options={ISOLATION_OPTIONS}
-                  />
-                </div>
-              }
-            />
-            <PreferenceRow
-              title="团队视觉主题"
-              description="在「3D 动漫风」与「3D 科技雕塑」两套视觉之间切换（含工作台主图、卡片氛围与内置模板默认角色），随时可从团队页底栏快速切换。"
-              control={
-                <div className="team-settings-select">
-                  <Select
-                    label="团队视觉主题"
-                    value={settings.visualTheme || 'anime'}
-                    onChange={(val) => {
-                      const nextTheme = val as TeamVisualTheme;
-                      applyTeamVisualThemeLocally(nextTheme);
-                      void patchSettings({ visualTheme: nextTheme }, nextTheme === 'anime' ? '已切换为 3D 动漫风主题' : '已切换为 3D 科技雕塑主题');
-                    }}
-                    options={VISUAL_THEME_OPTIONS}
                   />
                 </div>
               }

@@ -15,7 +15,7 @@ function compile(relative) {
   }).outputText;
 }
 const compiled = compile('../../web/src/features/about/AboutSettings.tsx');
-const header = { exports: {}, require: id => id.endsWith('.css') ? {} : id.endsWith('.jpg') ? id : require(id) };
+const header = { exports: {}, require: id => id.endsWith('.css') ? {} : (id.endsWith('.jpg') || id.endsWith('.webp')) ? id : id.endsWith('/visual-style') ? { useVisualStyle: () => 'sculpture', readVisualStyle: () => 'sculpture' } : require(id) };
 vm.runInNewContext(compile('../../web/src/shared/settings/SettingsPageHeader.tsx'), header);
 const groups = { exports: {}, require: id => id.endsWith('.css') ? {} : require(id) };
 vm.runInNewContext(compile('../../web/src/shared/settings/PreferenceGroup.tsx'), groups);
@@ -28,6 +28,7 @@ function component(react = React, api = {}, showToast = () => {}) {
     if (id.endsWith('/PreferenceGroup')) return groups.exports;
     if (id.endsWith('/SettingsToast')) return { useSettingsToast: () => showToast };
     if (id.endsWith('/error-text')) return { errorText };
+    if (id.endsWith('/visual-style')) return { useVisualStyle: () => 'sculpture', readVisualStyle: () => 'sculpture' };
     if (id.endsWith('/desktop-platform')) return { revealFileLabel: () => '在访达中显示', desktopPlatform: () => 'darwin' };
     return require(id);
   } };

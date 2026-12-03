@@ -53,19 +53,13 @@
   overflow: visible;
 }
 
-/* Sculpted neo-graphic 3D block: thick ink outline + luminous tinted face +
-   solid chained 6px isometric extrusion that tracks every animated stroke. */
+/* Default visual style: 3D Sculpture — crisp upright architectural π. with refined glow.
+   Alternate visual style (data-visual-style="pop3d"): bold outline + solid 6px 3D extrusion + kinetic italic. */
 .launch-sculpt {
   transform-box: fill-box;
   transform-origin: center;
-  transform: skewX(-8deg);
-  filter:
-    drop-shadow(1px 1.15px 0 var(--launch-extrude))
-    drop-shadow(1px 1.15px 0 var(--launch-extrude))
-    drop-shadow(1px 1.15px 0 var(--launch-extrude))
-    drop-shadow(1px 1.15px 0 var(--launch-extrude))
-    drop-shadow(1px 1.15px 0 var(--launch-extrude))
-    drop-shadow(1px 1.15px 0 var(--launch-extrude));
+  transform: none;
+  filter: drop-shadow(0 12px 24px var(--shadow-color));
 }
 
 .launch-part {
@@ -74,6 +68,7 @@
 }
 
 .launch-outline-layer {
+  opacity: 0;
   fill: var(--launch-ink);
   stroke: var(--launch-ink);
   stroke-width: 6.4;
@@ -81,7 +76,7 @@
 }
 
 .launch-body-fill {
-  fill: var(--launch-fill);
+  fill: var(--text);
 }
 
 .launch-cube-fill {
@@ -97,19 +92,51 @@
 .launch-wordmark {
   display: inline-flex;
   align-items: baseline;
-  gap: 0.16em;
+  gap: 0.2em;
   font-family: var(--font);
-  font-size: calc(var(--text-display) * 1.92);
-  font-weight: var(--weight-bold);
-  font-style: italic;
+  font-size: calc(var(--text-display) * 1.78);
+  font-weight: var(--weight-semibold);
+  font-style: normal;
   line-height: 1;
-  letter-spacing: -.055em;
+  letter-spacing: -.04em;
   white-space: nowrap;
-  -webkit-text-stroke: 0.9px currentColor;
   -webkit-font-smoothing: antialiased;
 }
 
 .launch-word-studio {
+  color: color-mix(in srgb, var(--text) 76%, var(--muted));
+}
+
+/* Pop3D (粗描边潮酷风): seamless bold ink outline, solid 6px 3D extrusion & heavy italic wordmark. */
+:root[data-visual-style='pop3d'] .launch-sculpt {
+  transform: skewX(-8deg);
+  filter:
+    drop-shadow(1px 1.15px 0 var(--launch-extrude))
+    drop-shadow(1px 1.15px 0 var(--launch-extrude))
+    drop-shadow(1px 1.15px 0 var(--launch-extrude))
+    drop-shadow(1px 1.15px 0 var(--launch-extrude))
+    drop-shadow(1px 1.15px 0 var(--launch-extrude))
+    drop-shadow(1px 1.15px 0 var(--launch-extrude));
+}
+
+:root[data-visual-style='pop3d'] .launch-outline-layer {
+  opacity: 1;
+}
+
+:root[data-visual-style='pop3d'] .launch-body-fill {
+  fill: var(--launch-fill);
+}
+
+:root[data-visual-style='pop3d'] .launch-wordmark {
+  gap: 0.16em;
+  font-size: calc(var(--text-display) * 1.92);
+  font-weight: var(--weight-bold);
+  font-style: italic;
+  letter-spacing: -.055em;
+  -webkit-text-stroke: 0.9px currentColor;
+}
+
+:root[data-visual-style='pop3d'] .launch-word-studio {
   color: color-mix(in srgb, var(--text) 86%, var(--muted));
 }
 

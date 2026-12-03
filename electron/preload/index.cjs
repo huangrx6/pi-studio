@@ -105,8 +105,8 @@ contextBridge.exposeInMainWorld('piApi', {
   temporaryStop: (id) => ipcRenderer.invoke('pi:temporary-stop', id),
   temporaryClose: (id) => ipcRenderer.invoke('pi:temporary-close', id),
   onTemporary: (listener) => { const handler = (_event, payload) => listener(payload); ipcRenderer.on('pi:temporary-event', handler); return () => ipcRenderer.removeListener('pi:temporary-event', handler); },
-  setAppearance: (theme, palette, radiusStyle) => (
-    ipcRenderer.invoke('pi:set-appearance', theme, palette, radiusStyle)
+  setAppearance: (theme, palette, radiusStyle, visualStyle) => (
+    ipcRenderer.invoke('pi:set-appearance', theme, palette, radiusStyle, visualStyle)
   ),
   setWindowZoom: (factor) => ipcRenderer.invoke('pi:set-window-zoom', factor),
   windowState: () => ipcRenderer.invoke('pi:window-state'),

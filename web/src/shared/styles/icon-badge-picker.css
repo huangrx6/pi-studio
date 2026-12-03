@@ -104,6 +104,21 @@
   display: block;
 }
 
+.pi-icon-badge.is-image.is-preset img.is-light-art,
+.ibp-preset-thumb img.is-light-art {
+  display: none;
+}
+
+:root[data-theme='light'] .pi-icon-badge.is-image.is-preset img.is-dark-art,
+:root[data-theme='light'] .ibp-preset-thumb img.is-dark-art {
+  display: none;
+}
+
+:root[data-theme='light'] .pi-icon-badge.is-image.is-preset img.is-light-art,
+:root[data-theme='light'] .ibp-preset-thumb img.is-light-art {
+  display: block;
+}
+
 .pi-icon-badge.is-image.is-custom {
   padding: 4px;
   background: var(--surface-raised);

@@ -23,6 +23,7 @@ import {
   THINKING_SLIDER_STYLES,
   TYPOGRAPHY_PRESETS,
   TYPOGRAPHY_ROLES,
+  VISUAL_STYLES,
   WELCOME_BACKDROP_STYLES,
   type TypographyPresetId,
   type TypographyRole,
@@ -195,6 +196,54 @@ export function AppearanceSettings({
     <div className="settings-preference-groups general-settings">
       <PreferenceGroup title="主题与风格">
         <ThemeModePicker value={preferences.theme} onChange={value => onChange('theme', value)} />
+        <div className="appearance-visual-style-block">
+          <div className="general-thinking-subhead">
+            <span>全局视觉风格</span>
+            <small>统一联动启动页、全站主视觉配图与桌面运行时应用图标</small>
+          </div>
+          <div className="appearance-visual-style-grid" role="radiogroup" aria-label="全局视觉风格">
+            {VISUAL_STYLES.map((preset) => {
+              const selected = preferences.visualStyle === preset.id;
+              return (
+                <label
+                  key={preset.id}
+                  className={`appearance-visual-style-card is-${preset.id}${selected ? ' is-selected' : ''}`}
+                  title={preset.description}
+                >
+                  <input
+                    type="radio"
+                    name="visual-style"
+                    value={preset.id}
+                    checked={selected}
+                    onChange={() => onChange('visualStyle', preset.id)}
+                  />
+                  <span className="appearance-visual-style-badge" aria-hidden="true">
+                    <svg viewBox="-8 -8 86 82" fill="none">
+                      <g className="visual-preview-sculpt">
+                        <g className="visual-preview-outline">
+                          <rect x="11" y="15" width="11.5" height="40" rx="1.5" />
+                          <rect x="36.5" y="15" width="11.5" height="40" rx="1.5" />
+                          <rect x="1.5" y="7" width="54.5" height="11.5" rx="1.5" />
+                          <rect x="53.5" y="43" width="12" height="12" rx="1.5" />
+                        </g>
+                        <g className="visual-preview-fill">
+                          <rect className="visual-preview-body" x="11" y="15" width="11.5" height="40" rx="1.5" />
+                          <rect className="visual-preview-body" x="36.5" y="15" width="11.5" height="40" rx="1.5" />
+                          <rect className="visual-preview-body" x="1.5" y="7" width="54.5" height="11.5" rx="1.5" />
+                          <rect className="visual-preview-cube" x="53.5" y="43" width="12" height="12" rx="1.5" />
+                        </g>
+                      </g>
+                    </svg>
+                  </span>
+                  <span className="appearance-visual-style-copy">
+                    <strong>{preset.label}</strong>
+                    <small>{preset.description}</small>
+                  </span>
+                </label>
+              );
+            })}
+          </div>
+        </div>
         <SettingRow label="强调色">
           <div className="general-swatch-grid" role="radiogroup" aria-label="强调色">
             {PALETTE_PRESETS.map((preset) => (

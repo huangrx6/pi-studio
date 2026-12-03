@@ -1,10 +1,12 @@
 import { useEffect, useRef } from 'react';
 import { BookOpen, Code2, ExternalLink, MessageSquare, RotateCw } from 'lucide-react';
 import appIcon from '../../../../assets/icon.png';
+import appIconPop3d from '../../../../assets/icon-pop3d.png';
 import type { UpdateSnapshot } from '../../types/update-types';
 import type { StudioRuntimeVersions } from '../../types/runtime-types';
 import { useSettingsToast } from '../../shared/settings/SettingsToast';
 import { errorText } from '../../shared/lib/error-text';
+import { useVisualStyle } from '../../shared/lib/visual-style';
 import { PreferenceGroup, PreferenceRow } from '../../shared/settings/PreferenceGroup';
 import { SettingsPageHeader } from '../../shared/settings/SettingsPageHeader';
 import './styles/about-settings.css';
@@ -21,6 +23,8 @@ export function AboutSettings({
   onOpenStorage?: () => void;
 }) {
   const showToast = useSettingsToast();
+  const visualStyle = useVisualStyle();
+  const activeIcon = visualStyle === 'pop3d' ? appIconPop3d : appIcon;
   const active = useRef(false);
   const request = useRef(0);
   useEffect(() => { active.current = true; return () => { active.current = false; request.current++; }; }, []);
@@ -47,7 +51,7 @@ export function AboutSettings({
   ] as const;
 
   return <div className="settings-preference-page about-page">
-    <SettingsPageHeader icon={<img src={appIcon} alt="" />} iconPosition="end"
+    <SettingsPageHeader icon={<img src={activeIcon} alt="" />} iconPosition="end"
       title="Pi Studio" meta="基于 Pi Durable 的桌面智能体工作台。" />
     <div className="settings-preference-groups">
       <PreferenceGroup title="版本与支持" description={snapshot.currentVersion ? `当前版本 v${snapshot.currentVersion}` : '版本信息尚未加载'}

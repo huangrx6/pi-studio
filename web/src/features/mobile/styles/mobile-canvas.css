@@ -138,6 +138,22 @@
   mix-blend-mode: multiply;
 }
 
+:root[data-visual-style='pop3d'] .rc-sculpture-img.is-dark-art,
+:root[data-visual-style='pop3d'][data-theme='light'] .rc-sculpture-img.is-light-art {
+  opacity: 1;
+  mix-blend-mode: normal;
+  filter: none;
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+
+:root[data-visual-style='pop3d'] .rc-web3-hero-img.is-dark-art,
+:root[data-visual-style='pop3d'][data-theme='light'] .rc-web3-hero-img.is-light-art {
+  opacity: 0.32;
+  mix-blend-mode: normal;
+  filter: none;
+}
+
 .rc-web3-vignette {
   position: absolute;
   inset: 0;
@@ -792,6 +808,14 @@
   display: block;
   opacity: 0.42;
   mix-blend-mode: multiply;
+}
+
+:root[data-visual-style='pop3d'] .rc-devices-ambient-img.is-dark-art,
+:root[data-visual-style='pop3d'][data-theme='light'] .rc-devices-ambient-img.is-light-art {
+  mix-blend-mode: normal;
+  opacity: 0.34;
+  -webkit-mask-image: none;
+  mask-image: none;
 }
 
 .rc-devices-shell {
