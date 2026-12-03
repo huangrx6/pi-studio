@@ -21,6 +21,8 @@ if (process.isMainFrame) {
     remoteHostsList: invoke('pi:remote-hosts-list'),
     remoteHostTrustFingerprint: invoke('pi:remote-host-trust-fingerprint'),
     filePathOf: file => webUtils.getPathForFile(file),
+    readClipboardText: invoke('pi:clipboard-read-text'),
+    writeClipboardText: invoke('pi:clipboard-write-text'),
     openLink: invoke('pi:tool-window-external'),
     openExternal: invoke('pi:tool-window-external'),
     extensionsUi: invoke('pi:extensions-ui'),

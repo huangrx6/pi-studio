@@ -474,10 +474,27 @@ export function TerminalPanel({
     })
     : undefined), [pasteText, running]);
 
+  const readClipboardText = useCallback(async () => {
+    const nativeRead = window.piApi?.readClipboardText;
+    if (typeof nativeRead === 'function') {
+      return nativeRead();
+    }
+    return navigator.clipboard.readText();
+  }, []);
+
+  const writeClipboardText = useCallback(async (text: string) => {
+    const nativeWrite = window.piApi?.writeClipboardText;
+    if (typeof nativeWrite === 'function') {
+      await nativeWrite(text);
+      return;
+    }
+    await navigator.clipboard.writeText(text);
+  }, []);
+
   const pasteFromClipboard = useCallback(async () => {
     const target = terminalRef.current;
     try {
-      const text = await navigator.clipboard.readText();
+      const text = await readClipboardText();
       if (target !== terminalRef.current || document.querySelector('dialog[open]')) return;
       pasteText(text);
     } catch (cause) {
@@ -485,14 +502,14 @@ export function TerminalPanel({
       // 剪贴板权限失败不代表 PTY 断了；保留终端可用，并给出局部提示。
       setPasteNotice(`无法读取剪贴板：${errorText(cause)}`);
     }
-  }, [pasteText]);
+  }, [pasteText, readClipboardText]);
 
   /** 把缓冲区里的全部输出（含回看）复制成纯文本。 */
   const copyAllOutput = useCallback(async () => {
     const serialized = serializeRef.current?.serialize({ scrollback: 100_000 }) ?? '';
     if (!serialized.trim()) return;
-    try { await navigator.clipboard.writeText(serialized); } catch { /* 剪贴板不可用时静默 */ }
-  }, []);
+    try { await writeClipboardText(serialized); } catch { /* 剪贴板不可用时静默 */ }
+  }, [writeClipboardText]);
 
   /** 复制最近一条已完成命令的输出块（需开启 Shell 集成）。 */
   const copyLastCommandOutput = useCallback(async () => {
@@ -503,8 +520,8 @@ export function TerminalPanel({
     if (!range) return;
     const text = readBufferLines(term, range.start, range.end);
     if (!text.trim()) return;
-    try { await navigator.clipboard.writeText(text); } catch { /* 剪贴板不可用时静默 */ }
-  }, []);
+    try { await writeClipboardText(text); } catch { /* 剪贴板不可用时静默 */ }
+  }, [writeClipboardText]);
 
   /** 导出当前终端缓冲区的纯文本日志到本地文件。 */
   const exportTerminalLog = useCallback(async () => {
@@ -568,12 +585,12 @@ export function TerminalPanel({
     const selection = terminalRef.current?.getSelection() ?? '';
     if (!selection) return false;
     try {
-      await navigator.clipboard.writeText(selection);
+      await writeClipboardText(selection);
       return true;
     } catch {
       return false;
     }
-  }, []);
+  }, [writeClipboardText]);
 
   const clearScreen = useCallback(() => {
     const term = terminalRef.current;
@@ -795,7 +812,7 @@ export function TerminalPanel({
       if (behaviorRef.current.allowOsc52Clipboard === false) return true;
       const decoded = decodeOsc52Text(payload);
       if (decoded !== null) {
-        void navigator.clipboard.writeText(decoded).catch(() => {});
+        void writeClipboardText(decoded).catch(() => {});
       }
       return true;
     });
@@ -1061,7 +1078,7 @@ export function TerminalPanel({
       setHasSelection(selected);
       if (selected && behaviorRef.current.copyOnSelect) {
         const text = term.getSelection();
-        if (text) void navigator.clipboard.writeText(text).catch(() => {});
+        if (text) void writeClipboardText(text).catch(() => {});
       }
     });
     const bell = typeof term.onBell === 'function'

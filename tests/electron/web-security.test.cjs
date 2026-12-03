@@ -2,6 +2,7 @@ const assert = require('node:assert/strict');
 const test = require('node:test');
 const { pathToFileURL } = require('node:url');
 const {
+  isTrustedRendererPermission,
   isTrustedRendererUrl,
   rendererContentSecurityPolicy,
 } = require('../../electron/main/core/web-security.cjs');
@@ -37,4 +38,46 @@ test('renderer navigation is limited to the app URL', () => {
     dev: true,
     devUrl: 'http://127.0.0.1:5180/',
   }), false);
+});
+
+test('renderer permission check allows main & tool windows on file:/// origin while blocking subframes and external sites', () => {
+  const indexUrl = pathToFileURL('/Applications/Pi Studio.app/dist/renderer/index.html').href;
+  const toolsUrl = pathToFileURL('/Applications/Pi Studio.app/dist/renderer/tools.html').href;
+  const options = { productionUrls: [indexUrl, toolsUrl] };
+
+  // Packaged main window & tool window with Chromium origin-only "file:///" requestingUrl
+  assert.equal(isTrustedRendererPermission({
+    requestingUrl: 'file:///',
+    webContentsUrl: indexUrl,
+    requestingOrigin: 'file:///',
+    isMainFrame: true,
+  }, options), true);
+  assert.equal(isTrustedRendererPermission({
+    requestingUrl: 'file:///',
+    webContentsUrl: toolsUrl,
+    requestingOrigin: 'file:///',
+    isMainFrame: true,
+  }, options), true);
+  assert.equal(isTrustedRendererPermission({
+    requestingUrl: toolsUrl,
+    webContentsUrl: toolsUrl,
+    isMainFrame: true,
+  }, options), true);
+
+  // Extension iframe / subframe and external pages remain strictly rejected
+  assert.equal(isTrustedRendererPermission({
+    requestingUrl: 'pi-ext://studio.notes-library/index.html',
+    webContentsUrl: toolsUrl,
+    isMainFrame: false,
+  }, options), false);
+  assert.equal(isTrustedRendererPermission({
+    requestingUrl: 'file:///',
+    webContentsUrl: toolsUrl,
+    isMainFrame: false,
+  }, options), false);
+  assert.equal(isTrustedRendererPermission({
+    requestingUrl: 'https://example.com/page',
+    webContentsUrl: toolsUrl,
+    isMainFrame: true,
+  }, options), false);
 });

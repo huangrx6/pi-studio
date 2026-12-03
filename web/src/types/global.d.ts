@@ -1354,6 +1354,10 @@ declare global {
         suggestedName?: string;
         cwd?: string;
       }): Promise<{ ok: boolean; canceled?: boolean; path?: string }>;
+      /** 通过受信任主帧读取系统剪贴板纯文本（避免 file:// 与工具窗口的 Chromium 权限拒绝）。 */
+      readClipboardText?(): Promise<string>;
+      /** 通过受信任主帧写入系统剪贴板纯文本。 */
+      writeClipboardText?(text: string): Promise<boolean>;
       /** 创建或重新连接当前窗口独占的 PTY 会话。 */
       terminalCreate(payload: {
         id: string;

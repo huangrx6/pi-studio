@@ -41,7 +41,33 @@ function isTrustedRendererUrl(value, { dev = false, devUrl, productionUrl } = {}
   return parsed.protocol === 'file:' && parsed.href === expected.href;
 }
 
+function resolvePermissionRequestUrl({ requestingUrl, webContentsUrl, requestingOrigin } = {}) {
+  const req = typeof requestingUrl === 'string' ? requestingUrl.trim() : '';
+  // On file:// pages Chromium reports origin-only "file:///" or "null" for
+  // clipboard permission checks instead of the full document URL.
+  if (req && req !== 'file:///' && req !== 'null') return req;
+  const page = typeof webContentsUrl === 'string' ? webContentsUrl.trim() : '';
+  if (page) return page;
+  const origin = typeof requestingOrigin === 'string' ? requestingOrigin.trim() : '';
+  return origin || req;
+}
+
+function isTrustedRendererPermission(
+  { requestingUrl, webContentsUrl, requestingOrigin, isMainFrame = true } = {},
+  { dev = false, devUrl, productionUrls = [] } = {},
+) {
+  if (isMainFrame === false) return false;
+  const candidate = resolvePermissionRequestUrl({ requestingUrl, webContentsUrl, requestingOrigin });
+  if (!candidate) return false;
+  if (dev) return isTrustedRendererUrl(candidate, { dev: true, devUrl });
+  return productionUrls.some((productionUrl) => (
+    isTrustedRendererUrl(candidate, { dev: false, productionUrl })
+  ));
+}
+
 module.exports = {
+  isTrustedRendererPermission,
   isTrustedRendererUrl,
   rendererContentSecurityPolicy,
+  resolvePermissionRequestUrl,
 };

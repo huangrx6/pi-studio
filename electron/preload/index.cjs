@@ -574,6 +574,8 @@ contextBridge.exposeInMainWorld('piApi', {
     return () => ipcRenderer.removeListener('pi:extensions-changed', handler);
   },
   removeCustomModel: (payload) => ipcRenderer.invoke('pi:remove-custom-model', payload),
+  readClipboardText: () => ipcRenderer.invoke('pi:clipboard-read-text'),
+  writeClipboardText: (text) => ipcRenderer.invoke('pi:clipboard-write-text', text),
   // ---- 主进程 → 渲染进程 的事件订阅（返回取消订阅函数）----
   onConfirmRequest: (listener) => { const handler = (_event, payload) => listener(payload); ipcRenderer.on('pi:confirm-request', handler); return () => ipcRenderer.removeListener('pi:confirm-request', handler); },
   onConfirmDismissed: (listener) => { const handler = (_event, id) => listener(id); ipcRenderer.on('pi:confirm-dismissed', handler); return () => ipcRenderer.removeListener('pi:confirm-dismissed', handler); },

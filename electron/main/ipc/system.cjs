@@ -12,7 +12,7 @@ const { createDeviceStorageService, updateCacheDirectory } = require('../domains
 const { getAppLogger } = require('../domains/logs/app-logger.cjs');
 const { listWorkspaces, refreshRuntimeState } = require('../runtime/conversations.cjs');
 const { DEFAULT_CWD, modelInfo } = require('../domains/models/models.cjs');
-const { applyAppearance, windowState } = require('../services/window/index.cjs');
+const { applyAppearance, isTrustedStudioWebContents, windowState } = require('../services/window/index.cjs');
 const { chooseBackgroundMedia, removeBackgroundMedia } = require('../domains/appearance/background.cjs');
 
 async function deviceStorageSources() {
@@ -81,6 +81,22 @@ function registerSystemIpc(waitForStartup) {
     return { zoomFactor: clamped };
   });
   ipcMain.handle('pi:window-state', () => windowState());
+  ipcMain.handle('pi:clipboard-read-text', (event) => {
+    if (!isTrustedStudioWebContents(event.sender) || event.senderFrame !== event.sender.mainFrame) {
+      throw new Error('当前窗口无权读取系统剪贴板');
+    }
+    return clipboard.readText();
+  });
+  ipcMain.handle('pi:clipboard-write-text', (event, text) => {
+    if (!isTrustedStudioWebContents(event.sender) || event.senderFrame !== event.sender.mainFrame) {
+      throw new Error('当前窗口无权写入系统剪贴板');
+    }
+    if (typeof text !== 'string' || text.length > 4 * 1024 * 1024) {
+      throw new Error('剪贴板内容无效或超出长度限制');
+    }
+    clipboard.writeText(text);
+    return true;
+  });
   ipcMain.handle('pi:background-media-choose', (_event, payload) => chooseBackgroundMedia(payload));
   ipcMain.handle('pi:background-media-remove', (_event, url) => removeBackgroundMedia(url));
 

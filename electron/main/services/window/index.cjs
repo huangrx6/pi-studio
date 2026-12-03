@@ -13,6 +13,7 @@ const { DEV, getWindow, setWindow } = require('../../core/state.cjs');
 const { normalizeExternalHttpUrl } = require('../../core/external-url.cjs');
 const { allowExtensionSubframeNavigation } = require('../../domains/extensions/extension-view.cjs');
 const {
+  isTrustedRendererPermission,
   isTrustedRendererUrl,
   rendererContentSecurityPolicy,
 } = require('../../core/web-security.cjs');
@@ -39,7 +40,8 @@ const { themeBackground } = require('../../domains/appearance/theme.cjs');
 const { publishMenuBarEvent } = require('../menu-bar/events.cjs');
 const { isAllowedLocalHtmlUrl } = require('../../domains/browser/local-html.cjs');
 
-const configuredCspSessions = new WeakSet();
+const configuredCspSessions = new WeakMap();
+const trustedWebContents = new WeakSet();
 let awaitingFirstPaint;
 let lastAppliedIconKey = '';
 
@@ -75,9 +77,17 @@ function syncAppIcon(visualStyle = getVisualStyle(), dark = nativeTheme.shouldUs
   }
 }
 
+function isTrustedStudioWebContents(contents) {
+  return Boolean(contents && !contents.isDestroyed?.() && trustedWebContents.has(contents));
+}
+
 function installRendererSecurity(contents, rendererUrl) {
+  trustedWebContents.add(contents);
   const session = contents.session;
-  if (!configuredCspSessions.has(session)) {
+  let trustedUrls = configuredCspSessions.get(session);
+  if (!trustedUrls) {
+    trustedUrls = new Set();
+    configuredCspSessions.set(session, trustedUrls);
     const filter = DEV
       ? { urls: ['http://127.0.0.1:5180/*'] }
       : { urls: ['file://*/*'] };
@@ -89,50 +99,52 @@ function installRendererSecurity(contents, rendererUrl) {
         },
       });
     });
-    const isTrustedAudioRequest = (url, mediaTypes) => {
-      const trusted = isTrustedRendererUrl(url, {
+    const isTrustedPermission = (webContents, requestingOrigin, details) => (
+      isTrustedRendererPermission({
+        requestingUrl: details?.requestingUrl,
+        webContentsUrl: webContents?.getURL?.(),
+        requestingOrigin,
+        isMainFrame: details?.isMainFrame,
+      }, {
         dev: DEV,
         devUrl: 'http://127.0.0.1:5180/',
-        productionUrl: rendererUrl,
-      });
-      if (!trusted) return false;
+        productionUrls: [...trustedUrls],
+      })
+    );
+    const isTrustedAudioRequest = (webContents, requestingOrigin, details, mediaTypes) => {
+      if (!isTrustedPermission(webContents, requestingOrigin, details)) return false;
       if (Array.isArray(mediaTypes) && mediaTypes.length > 0) {
         return mediaTypes.every((kind) => kind === 'audio');
       }
       return true;
     };
     session.setPermissionRequestHandler((webContents, permission, callback, details) => {
-      const requestingUrl = details?.requestingUrl || webContents.getURL();
       if (permission === 'media') {
-        callback(isTrustedAudioRequest(requestingUrl, details?.mediaTypes));
+        callback(isTrustedAudioRequest(webContents, '', details, details?.mediaTypes));
         return;
       }
       if (permission === 'clipboard-read' || permission === 'clipboard-sanitized-write') {
-        callback(isTrustedRendererUrl(requestingUrl, {
-          dev: DEV,
-          devUrl: 'http://127.0.0.1:5180/',
-          productionUrl: rendererUrl,
-        }));
+        callback(isTrustedPermission(webContents, '', details));
         return;
       }
       callback(false);
     });
     session.setPermissionCheckHandler((webContents, permission, requestingOrigin, details) => {
-      const url = details?.requestingUrl || webContents?.getURL?.() || requestingOrigin || '';
       if (permission === 'media') {
-        return isTrustedAudioRequest(url, details?.mediaType ? [details.mediaType] : undefined);
+        return isTrustedAudioRequest(
+          webContents,
+          requestingOrigin,
+          details,
+          details?.mediaType ? [details.mediaType] : undefined,
+        );
       }
       if (permission === 'clipboard-read' || permission === 'clipboard-sanitized-write') {
-        return isTrustedRendererUrl(url, {
-          dev: DEV,
-          devUrl: 'http://127.0.0.1:5180/',
-          productionUrl: rendererUrl,
-        });
+        return isTrustedPermission(webContents, requestingOrigin, details);
       }
       return false;
     });
-    configuredCspSessions.add(session);
   }
+  trustedUrls.add(rendererUrl);
 
   contents.on('will-navigate', (event, target) => {
     if (!isTrustedRendererUrl(target, {
@@ -423,4 +435,4 @@ function watchSystemTheme() {
   syncAppearance();
 }
 
-module.exports = { installRendererSecurity, createWindow, showMainWindow, installMenu, applyAppearance, watchSystemTheme, windowState };
+module.exports = { installRendererSecurity, isTrustedStudioWebContents, createWindow, showMainWindow, installMenu, applyAppearance, watchSystemTheme, windowState };
