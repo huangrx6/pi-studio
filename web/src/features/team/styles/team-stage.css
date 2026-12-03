@@ -725,6 +725,13 @@
 
 .tm-engine-banner code {
   color: var(--text);
+  font-family: var(--mono);
+  font-size: var(--text-caption);
+  padding: 1px 6px;
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-tag);
+  background: var(--surface-soft);
+  word-break: break-all;
 }
 
 .tm-engine-install-row {
@@ -732,6 +739,41 @@
   align-items: center;
   flex-wrap: wrap;
   gap: 6px;
+  min-width: 0;
+  line-height: 1.45;
+}
+
+.tm-engine-copy-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  flex: none;
+  height: 24px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-tag);
+  background: var(--surface);
+  color: var(--muted);
+  font-size: var(--text-caption);
+  line-height: 1;
+  white-space: nowrap;
+  transition: background var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast);
+}
+
+.tm-engine-copy-btn:hover {
+  border-color: var(--border-hover);
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.tm-engine-copy-btn.is-copied {
+  border-color: var(--success-border, var(--border-hover));
+  color: var(--success, var(--text));
+}
+
+.tm-engine-copy-btn svg {
+  flex: none;
 }
 
 /* Team Bot Template Library */

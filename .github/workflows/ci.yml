@@ -8,15 +8,18 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
+
 jobs:
-  build-test:
-    name: Typecheck · Build · Test
+  build:
+    name: Typecheck and build renderer
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    env:
-      # CI only type-checks/builds the web bundle and runs unit tests;
-      # skip downloading the Electron binary to speed things up.
-      ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
     steps:
       - uses: actions/checkout@v5
 
@@ -25,6 +28,33 @@ jobs:
 
       - name: Setup Node.js
         uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Typecheck & build web bundle
+        run: pnpm run build
+
+      - name: Upload web bundle
+        uses: actions/upload-artifact@v6
+        with:
+          name: desktop-renderer
+          path: dist/renderer/
+          retention-days: 7
+
+  test:
+    name: Run tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: pnpm/action-setup@v5
+
+      - uses: actions/setup-node@v6
         with:
           node-version: 22
           cache: pnpm
@@ -38,15 +68,15 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Typecheck & build web bundle
-        run: pnpm run build
-
-      - name: Run unit tests
+      - name: Run unit and integration tests
         run: pnpm test
 
-      - name: Upload web bundle
-        uses: actions/upload-artifact@v6
-        with:
-          name: desktop-renderer
-          path: dist/renderer/
-          retention-days: 7
+  build-test:
+    name: Typecheck · Build · Test
+    needs: [build, test]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require both CI jobs to pass
+        run: test '${{ needs.build.result }}' = success && test '${{ needs.test.result }}' = success

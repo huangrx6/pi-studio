@@ -2,7 +2,8 @@ import { useId } from 'react';
 import { Columns3, Plus } from 'lucide-react';
 import { WelcomeBackdrop } from '../../shared/ui/WelcomeBackdrop';
 import { WelcomeHero } from '../../shared/ui/WelcomeHero';
-import type { TeamBot, TeamRoom } from '../../types/team';
+import type { TeamBot, TeamRoom, TeamRoomViewMode } from '../../types/team';
+import { TeamCliWallView } from './TeamCliWallView';
 import { TeamRoomView } from './TeamRoomView';
 import './styles/team-project-rooms.css';
 
@@ -12,6 +13,7 @@ type Props = {
   rooms: TeamRoom[];
   bots: TeamBot[];
   roomId?: string;
+  viewMode?: TeamRoomViewMode;
   onOpenRoom: (id: string) => void;
   onOpenBoard?: () => void;
   onCreateRoom: () => void;
@@ -25,6 +27,7 @@ export function TeamProjectRooms({
   rooms,
   bots,
   roomId,
+  viewMode = 'chat',
   onOpenBoard,
   onCreateRoom,
   onManageMembers,
@@ -65,16 +68,27 @@ export function TeamProjectRooms({
 
   return (
     <section id={detailId} className="tr-room-body" aria-label={room.name}>
-      <TeamRoomView
-        key={room.id}
-        projectCwd={projectCwd}
-        projectName={projectName}
-        room={room}
-        bots={bots}
-        onManageMembers={onManageMembers}
-        onOpenBoard={onOpenBoard}
-        onOpenTask={onOpenTask}
-      />
+      {viewMode === 'cli-wall' ? (
+        <TeamCliWallView
+          key={room.id}
+          projectName={projectName}
+          room={room}
+          bots={bots}
+          onManageMembers={() => onManageMembers(room)}
+          onOpenTask={onOpenTask ? (taskId) => onOpenTask(projectCwd, taskId, true) : undefined}
+        />
+      ) : (
+        <TeamRoomView
+          key={room.id}
+          projectCwd={projectCwd}
+          projectName={projectName}
+          room={room}
+          bots={bots}
+          onManageMembers={onManageMembers}
+          onOpenBoard={onOpenBoard}
+          onOpenTask={onOpenTask}
+        />
+      )}
     </section>
   );
 }

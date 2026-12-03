@@ -12,6 +12,7 @@ module.exports = {
   ...require('./team-store.cjs'),
   ...require('./team-worktree.cjs'),
   ...require('./team-orchestrator.cjs'),
+  ...require('./team-terminal-wall.cjs'),
   ...require('./review-annotations.cjs'),
   ...require('./team-mailbox.cjs'),
   ...require('./team-attention.cjs'),

@@ -9,6 +9,7 @@ const {
   stampUpdateMetadataFiles,
 } = require('../../scripts/release/stamp-update-metadata.cjs');
 const { buildNumberAt } = require('../../scripts/release/build-identity.cjs');
+const { mergeMacUpdateMetadata } = require('../../scripts/release/merge-mac-update-metadata.cjs');
 
 test('updater metadata receives a build id without losing artifact fields', () => {
   const source = [
@@ -53,4 +54,39 @@ test('Windows and Mac rebuilds stamp only their own update feed', (t) => {
 
 test('native macOS build numbers are valid segmented integers', () => {
   assert.equal(buildNumberAt(Date.UTC(2026, 10, 4, 12, 34, 56)), '20261104123456');
+});
+
+const version = '0.0.17';
+const buildId = 'd1335b14b48ba576';
+
+function macManifest(arch) {
+  return {
+    version,
+    buildId,
+    releaseDate: '2026-12-03T09:34:09.263Z',
+    files: ['zip', 'dmg'].map((extension, index) => ({
+      url: `Pi-Studio-${version}-${arch}.${extension}`,
+      sha512: Buffer.alloc(64, index + (arch === 'arm64' ? 2 : 0)).toString('base64'),
+      size: 1024,
+    })),
+  };
+}
+
+test('parallel macOS builds publish one updater feed with both architectures', () => {
+  const x64 = macManifest('x64');
+  const arm64 = macManifest('arm64');
+  const manifest = mergeMacUpdateMetadata(x64, arm64, version, buildId);
+  assert.deepEqual(manifest.files, [x64.files[0], arm64.files[0], x64.files[1], arm64.files[1]]);
+  assert.equal(manifest.path, x64.files[0].url);
+  assert.equal(manifest.sha512, x64.files[0].sha512);
+  assert.equal(manifest.releaseDate, x64.releaseDate);
+  assert.equal(manifest.buildId, buildId);
+});
+
+test('parallel macOS builds reject mismatched or incomplete updater metadata', () => {
+  const x64 = macManifest('x64');
+  const arm64 = macManifest('arm64');
+  assert.throws(() => mergeMacUpdateMetadata(x64, { ...arm64, buildId: 'another-build' }, version, buildId), /build ID/);
+  assert.throws(() => mergeMacUpdateMetadata(x64, { ...arm64, version: '0.0.16' }, version, buildId), /version/);
+  assert.throws(() => mergeMacUpdateMetadata(x64, x64, version, buildId), /Missing updater entry .*arm64\.zip/);
 });

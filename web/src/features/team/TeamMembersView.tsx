@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowUpRight,
   BookmarkPlus,
@@ -37,7 +37,7 @@ import type {
   TeamIsolationMode,
   TeamSettings,
 } from '../../types/team';
-import { ROLE_KIND_LABEL } from './team-display';
+import { ROLE_KIND_LABEL, copyTeamText, resolveEngineInstallAction } from './team-display';
 import { botToTemplateDraft } from './team-bot-templates';
 import { ROLE_WATERMARK_TEXT, resolveBotCardTone } from './team-card-tones';
 import { TeamAvatarPicker, TeamBotAvatar } from './TeamBotAvatar';
@@ -150,13 +150,25 @@ export function BotEditorDialog({
   const [toolProfileId, setToolProfileId] = useState(bot?.toolProfileId || '');
   const [permissionProfileId, setPermissionProfileId] = useState(bot?.permissionProfileId || '');
   const [copiedHint, setCopiedHint] = useState(false);
+  const copiedHintTimerRef = useRef<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => () => {
+    if (copiedHintTimerRef.current !== null) {
+      window.clearTimeout(copiedHintTimerRef.current);
+      copiedHintTimerRef.current = null;
+    }
+  }, []);
 
   const avatars = (resources?.avatars || []).slice(0, 18);
   const selectedEngine = useMemo(
     () => engines.find((e) => e.id === engineId) || engines[0] || null,
     [engines, engineId],
+  );
+  const selectedInstallAction = useMemo(
+    () => resolveEngineInstallAction(selectedEngine),
+    [selectedEngine],
   );
   const isBuiltinEngine = engineId === 'pi-studio';
   const isCustomEngine = engineId === 'custom-acp' || engineId === 'custom-cli';
@@ -178,11 +190,17 @@ export function BotEditorDialog({
     setter(list.includes(value) ? list.filter((item) => item !== value) : [...list, value]);
   }
 
-  function handleCopyInstallHint(hint: string) {
-    void navigator.clipboard?.writeText(hint).then(() => {
-      setCopiedHint(true);
-      setTimeout(() => setCopiedHint(false), 1800);
-    }).catch(() => {});
+  async function handleCopyInstallCommand(command: string) {
+    const ok = await copyTeamText(command);
+    if (!ok) return;
+    setCopiedHint(true);
+    if (copiedHintTimerRef.current !== null) {
+      window.clearTimeout(copiedHintTimerRef.current);
+    }
+    copiedHintTimerRef.current = window.setTimeout(() => {
+      copiedHintTimerRef.current = null;
+      setCopiedHint(false);
+    }, 1800);
   }
 
   return (
@@ -313,20 +331,27 @@ export function BotEditorDialog({
                   已就绪 · {selectedEngine.name}
                   {selectedEngine.version ? ` (${selectedEngine.version})` : ''} · 协议：{selectedEngine.protocol}
                 </span>
+              ) : selectedInstallAction.kind === 'command' ? (
+                <span className="tm-engine-install-row">
+                  <span>未在本机 PATH 检测到 {selectedEngine.name}，安装命令：</span>
+                  <code>{selectedInstallAction.command}</code>
+                  <button
+                    type="button"
+                    className={`tm-engine-copy-btn${copiedHint ? ' is-copied' : ''}`}
+                    onClick={() => void handleCopyInstallCommand(selectedInstallAction.command)}
+                  >
+                    {copiedHint ? <Check size={12} aria-hidden="true" /> : <Copy size={12} aria-hidden="true" />}
+                    <span>{copiedHint ? '已复制' : '复制命令'}</span>
+                  </button>
+                </span>
               ) : (
                 <span className="tm-engine-install-row">
-                  <span>未在本机 PATH 检测到 {selectedEngine.name}，安装参考：</span>
-                  <code>{selectedEngine.installHint}</code>
-                  {selectedEngine.installHint && (
-                    <button
-                      type="button"
-                      className="text-button"
-                      onClick={() => handleCopyInstallHint(selectedEngine.installHint)}
-                    >
-                      {copiedHint ? <Check size={12} aria-hidden="true" /> : <Copy size={12} aria-hidden="true" />}
-                      {copiedHint ? '已复制' : '复制命令'}
-                    </button>
-                  )}
+                  <span>
+                    未在本机 PATH 检测到 {selectedEngine.name}
+                    {selectedInstallAction.kind === 'note'
+                      ? `，${/^(通过|在|请)/.test(selectedInstallAction.hint) ? `请${selectedInstallAction.hint.replace(/^请/, '')}` : `安装参考：${selectedInstallAction.hint}`}`
+                      : ''}
+                  </span>
                 </span>
               )}
               <span>支持：{selectedEngine.locationSupport.includes('remote_ssh') ? '本机 + 远程 SSH' : '仅本机'}</span>

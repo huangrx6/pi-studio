@@ -90,9 +90,12 @@ function ExtensionViewConnection({
       ...(view.scope === 'global' ? {} : { cwd, sessionId }),
       viewParams,
     },
-    id => {
-      const pending = pendingInvokesRef.current.get(id);
-      return pending?.size ? Promise.allSettled([...pending]) : undefined;
+    {
+      keepAliveWhileHidden: true,
+      beforeClose: id => {
+        const pending = pendingInvokesRef.current.get(id);
+        return pending?.size ? Promise.allSettled([...pending]) : undefined;
+      },
     },
   );
   const frameVisible = (frameReady || frameLoaded) && (!compactSize || !loading);

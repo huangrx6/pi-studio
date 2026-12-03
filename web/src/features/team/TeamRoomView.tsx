@@ -1,6 +1,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
+  AlertCircle,
   ArrowRight,
   ArrowUp,
   AtSign,
@@ -12,13 +13,16 @@ import {
   Columns3,
   Copy,
   ListPlus,
+  Loader2,
   Mic,
   Network,
   Slash,
   Sparkles,
   Square,
+  Terminal,
   UserPlus,
   Wrench,
+  XCircle,
 } from 'lucide-react';
 import { errorText } from '../../shared/lib/error-text';
 import { Markdown } from '../../shared/markdown/Markdown';
@@ -77,6 +81,188 @@ interface RoomToolCallItem {
   id: string;
   name: string;
   summary?: string;
+  status?: 'running' | 'completed' | 'failed';
+}
+
+function cleanToolCommandSummary(summary?: string): string {
+  const raw = String(summary || '').trim();
+  if (!raw) return '';
+  const match = raw.match(/^(?:\/(?:usr\/)?bin\/(?:zsh|bash|sh)|zsh|bash|sh)\s+-(?:l?c)\s+([\s\S]+)$/);
+  if (!match) return raw;
+  let inner = match[1].trim();
+  if ((inner.startsWith('"') && inner.endsWith('"')) || (inner.startsWith("'") && inner.endsWith("'"))) {
+    inner = inner.slice(1, -1);
+  }
+  return inner.trim() || raw;
+}
+
+function formatToolDisplayName(name: string): string {
+  switch (name) {
+    case 'command_execution':
+    case 'run_command':
+    case 'bash':
+    case 'shell':
+      return '终端命令';
+    case 'mcp_tool_call':
+      return 'MCP 工具';
+    case 'view_file':
+    case 'read_file':
+      return '读取文件';
+    case 'grep_search':
+    case 'find_by_name':
+      return '代码检索';
+    case 'write_file':
+    case 'edit_file':
+    case 'replace_file_content':
+      return '编辑文件';
+    default:
+      return name;
+  }
+}
+
+function isShellToolName(name: string): boolean {
+  return name === 'command_execution' || name === 'run_command' || name === 'bash' || name === 'shell';
+}
+
+function RoomToolTracePanel({
+  toolCalls,
+  isStreaming,
+  hasText,
+}: {
+  toolCalls: RoomToolCallItem[];
+  isStreaming: boolean;
+  hasText: boolean;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const latest = toolCalls[toolCalls.length - 1];
+  const latestCmd = cleanToolCommandSummary(latest?.summary);
+  const runningCount = toolCalls.filter((tc) => tc.status === 'running').length;
+  const failedCount = toolCalls.filter((tc) => tc.status === 'failed').length;
+  const liveActive = isStreaming && !hasText;
+  const previewRows = liveActive && !expanded ? toolCalls.slice(-3) : [];
+
+  return (
+    <div className={`tr-activity-box${liveActive ? ' is-live' : ''}`}>
+      <button
+        type="button"
+        className="tr-activity-toggle"
+        aria-expanded={expanded}
+        onClick={() => setExpanded((v) => !v)}
+      >
+        <span className="tr-activity-chevron" aria-hidden="true">
+          {expanded ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+        </span>
+        <span className="tr-activity-icon" aria-hidden="true">
+          {liveActive ? (
+            <Loader2 size={13} className="spin" />
+          ) : failedCount > 0 ? (
+            <AlertCircle size={13} />
+          ) : (
+            <CheckCircle2 size={13} />
+          )}
+        </span>
+        <span className="tr-activity-title">
+          {liveActive
+            ? `正在执行步骤（${toolCalls.length}${runningCount > 0 ? ' · 运行中' : ''}）`
+            : `已完成 ${toolCalls.length} 个执行步骤${failedCount > 0 ? `（${failedCount} 项异常）` : ''}`}
+        </span>
+        {!expanded && latestCmd && (
+          <code className="tr-activity-latest" title={latestCmd}>
+            {latestCmd}
+          </code>
+        )}
+        <span className="tr-activity-count">
+          {expanded ? '收起' : '详情'}
+        </span>
+      </button>
+
+      {!expanded && previewRows.length > 0 && (
+        <div className="tr-activity-live-tail" aria-live="polite">
+          {previewRows.map((tc, idx) => {
+            const cmd = cleanToolCommandSummary(tc.summary);
+            const stepNo = toolCalls.length - previewRows.length + idx + 1;
+            const isRunning = tc.status === 'running' || (liveActive && idx === previewRows.length - 1);
+            return (
+              <div key={tc.id} className={`tr-activity-row${isRunning ? ' is-running' : ''}`}>
+                <span className="tr-activity-step-no">#{stepNo}</span>
+                <span className="tr-activity-step-badge">
+                  {isShellToolName(tc.name) ? <Terminal size={11} aria-hidden="true" /> : <Wrench size={11} aria-hidden="true" />}
+                  {formatToolDisplayName(tc.name)}
+                </span>
+                <code className="tr-activity-step-cmd" title={cmd || tc.name}>{cmd || tc.name}</code>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {expanded && (
+        <div className="tr-activity-list" role="list" aria-label="工具调用步骤详情">
+          {toolCalls.map((tc, idx) => {
+            const cmd = cleanToolCommandSummary(tc.summary);
+            const status = tc.status || 'completed';
+            return (
+              <div key={tc.id} role="listitem" className={`tr-activity-row is-${status}`}>
+                <span className="tr-activity-status-icon" aria-hidden="true">
+                  {status === 'running' ? (
+                    <Loader2 size={11} className="spin" />
+                  ) : status === 'failed' ? (
+                    <XCircle size={11} />
+                  ) : (
+                    <Check size={11} />
+                  )}
+                </span>
+                <span className="tr-activity-step-no">#{idx + 1}</span>
+                <span className="tr-activity-step-badge">
+                  {isShellToolName(tc.name) ? <Terminal size={11} aria-hidden="true" /> : <Wrench size={11} aria-hidden="true" />}
+                  {formatToolDisplayName(tc.name)}
+                </span>
+                <code className="tr-activity-step-cmd" title={cmd || tc.name}>{cmd || tc.name}</code>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function RoomErrorCard({ content }: { content: string }) {
+  const [showRaw, setShowRaw] = useState(false);
+  const rawText = String(content || '').trim();
+  const agyMarker = rawText.indexOf('AGY_ERROR:');
+  let summary = rawText;
+  let rawDetail = '';
+  if (agyMarker !== -1) {
+    summary = rawText.slice(0, agyMarker).trim();
+    rawDetail = rawText.slice(agyMarker).trim();
+  } else if (rawText.length > 260) {
+    summary = `${rawText.slice(0, 240).trim()}…`;
+    rawDetail = rawText;
+  }
+
+  return (
+    <div className="tr-error-card" role="alert">
+      <div className="tr-error-card-head">
+        <AlertCircle size={15} className="tr-error-card-icon" aria-hidden="true" />
+        <div className="tr-error-card-text">{summary}</div>
+      </div>
+      {rawDetail && (
+        <div className="tr-error-card-detail">
+          <button
+            type="button"
+            className="tr-error-detail-toggle"
+            aria-expanded={showRaw}
+            onClick={() => setShowRaw((v) => !v)}
+          >
+            {showRaw ? <ChevronDown size={12} aria-hidden="true" /> : <ChevronRight size={12} aria-hidden="true" />}
+            <span>{showRaw ? '收起原始错误日志' : '查看原始错误日志'}</span>
+          </button>
+          {showRaw && <pre className="tr-error-raw">{rawDetail}</pre>}
+        </div>
+      )}
+    </div>
+  );
 }
 
 function RoomThinkingPanel({
@@ -758,15 +944,11 @@ export function TeamRoomView({
                       )}
 
                       {toolCalls.length > 0 && (
-                        <div className="tr-tool-trace" aria-label="工具调用步骤">
-                          {toolCalls.map((tc) => (
-                            <span key={tc.id} className="tr-tool-chip" title={tc.summary || tc.name}>
-                              <Wrench size={11} aria-hidden="true" />
-                              <strong>{tc.name}</strong>
-                              {tc.summary && <small>{tc.summary}</small>}
-                            </span>
-                          ))}
-                        </div>
+                        <RoomToolTracePanel
+                          toolCalls={toolCalls}
+                          isStreaming={isStreaming}
+                          hasText={hasRealText}
+                        />
                       )}
 
                       {isThinkingPlaceholder ? (
@@ -775,7 +957,7 @@ export function TeamRoomView({
                           正在思考{elapsedSec > 0 ? `（${elapsedSec}s）` : '…'}
                         </div>
                       ) : isError ? (
-                        <div className="settings-error" role="alert">{msg.content}</div>
+                        <RoomErrorCard content={msg.content} />
                       ) : hasRealText ? (
                         <div className="assistant-content">
                           <Markdown streaming={isStreaming}>{msg.content}</Markdown>

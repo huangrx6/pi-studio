@@ -4,6 +4,7 @@ import {
   formatCostUsd,
   formatDurationMs,
   groupBoardTasks,
+  resolveEngineInstallAction,
   splitUnifiedPatchByFile,
 } from '../../web/src/features/team/team-display.ts';
 import {
@@ -183,4 +184,37 @@ test('merge hunk engine aligns equal/conflict blocks and composes live merged ou
   const merged = composeMergedText(hunks, choices, trailingNewline);
   assert.equal(hasRawConflictMarkers(merged), false);
   assert.equal(merged, 'line 1\nconst a = 1;\nline 3\nconst b = "left";\nconst b = "right";\nline 5\n');
+});
+
+test('resolveEngineInstallAction distinguishes runnable shell commands from descriptive install notes', () => {
+  assert.deepEqual(
+    resolveEngineInstallAction({
+      installHint: '通过 Antigravity 官方安装包安装 agy CLI',
+      installCommand: '',
+    }),
+    { kind: 'note', hint: '通过 Antigravity 官方安装包安装 agy CLI' },
+  );
+
+  assert.deepEqual(
+    resolveEngineInstallAction({
+      installHint: 'curl -fsSL https://opencode.ai/install | bash 或 npm install -g opencode-ai',
+      installCommand: 'curl -fsSL https://opencode.ai/install | bash',
+    }),
+    {
+      kind: 'command',
+      command: 'curl -fsSL https://opencode.ai/install | bash',
+      hint: 'curl -fsSL https://opencode.ai/install | bash 或 npm install -g opencode-ai',
+    },
+  );
+
+  // Legacy payloads without installCommand still avoid exposing Chinese prose as a copyable command.
+  assert.deepEqual(
+    resolveEngineInstallAction({ installHint: '通过 AWS Kiro 官方脚本安装 kiro-cli' }),
+    { kind: 'note', hint: '通过 AWS Kiro 官方脚本安装 kiro-cli' },
+  );
+  assert.deepEqual(
+    resolveEngineInstallAction({ installHint: 'npm install -g @openai/codex' }),
+    { kind: 'command', command: 'npm install -g @openai/codex', hint: 'npm install -g @openai/codex' },
+  );
+  assert.deepEqual(resolveEngineInstallAction({ installHint: '', installCommand: '' }), { kind: 'none' });
 });

@@ -85,6 +85,17 @@ test('official engine catalog excludes community wrappers, separates gemini-cli 
   assert.ok(ids.has('kiro-cli'));
   assert.equal(ids.has('zcode'), false);
 
+  for (const spec of specs) {
+    assert.equal(typeof spec.installCommand, 'string', `${spec.id} must define string installCommand`);
+    if (spec.installCommand) {
+      assert.equal(/[\u4e00-\u9fff]/.test(spec.installCommand), false, `${spec.id} installCommand must be runnable shell command`);
+    }
+  }
+  assert.equal(specs.find((s) => s.id === 'antigravity-cli')?.installCommand, '');
+  assert.equal(specs.find((s) => s.id === 'kiro-cli')?.installCommand, '');
+  assert.equal(specs.find((s) => s.id === 'opencode')?.installCommand, 'curl -fsSL https://opencode.ai/install | bash');
+  assert.equal(specs.find((s) => s.id === 'claude-code')?.installCommand, 'npm install -g @anthropic-ai/claude-code');
+
   // Two distinct bots can share the exact same official CLI with independent model, reasoning, permission & instructions.
   const architect = saveTeamBot({
     name: '架构师-Claude',
@@ -849,4 +860,104 @@ test('bounded stream/PTY buffers, process-group abort, discovery override cache,
   const r1 = await p1;
   assert.equal(abortedObserved, true);
   assert.equal(r1.ok, false);
+});
+
+test('antigravity stream-json parsing, codex tool-call deduplication, and sequential @A -> @B pipeline handoff', async (t) => {
+  const { repo } = createFixture(t);
+  const { getEngineSpec } = require('../../electron/main/domains/team/engines/catalog.cjs');
+  const {
+    buildStreamCliInvocation,
+    createStreamAccumulator,
+  } = require('../../electron/main/domains/team/engines/adapters/stream-cli-adapter.cjs');
+  const {
+    extractMentionedBots,
+    listRoomMessages,
+    sendHumanRoomMessage,
+  } = require('../../electron/main/domains/team/team-mailbox.cjs');
+  const {
+    setTeamTaskExecutorForTest,
+    triggerRoomChatReplies,
+    waitForTeamExecutionsForTest,
+  } = require('../../electron/main/domains/team/team-orchestrator.cjs');
+  const { teamCreateRoom, teamSetRoomBots } = require('../../electron/main/domains/team/team-project.cjs');
+
+  // 1. Antigravity CLI stream-json invocation includes --output-format stream-json, default model fallback, and --resume.
+  const agyInv = buildStreamCliInvocation(getEngineSpec('antigravity-cli'), {
+    bot: { engineModel: '', engineReasoning: 'high', enginePermissionMode: 'workspace_auto' },
+    prompt: 'hello',
+    sessionId: 'conv-agy-123',
+  });
+  assert.ok(agyInv.args.includes('--output-format'));
+  assert.ok(agyInv.args.includes('stream-json'));
+  assert.ok(agyInv.args.includes('--model'));
+  assert.ok(agyInv.args.includes('--resume'));
+  assert.ok(agyInv.args.includes('conv-agy-123'));
+  assert.ok(agyInv.args.includes('--effort'));
+  assert.ok(agyInv.args.includes('--mode'));
+
+  // 2. Antigravity stream-json NDJSON frames stream text_delta, capture conversation_id & tokens.
+  const agyAcc = createStreamAccumulator('hi');
+  agyAcc.ingestLine(JSON.stringify({ event: 'init', conversation_id: 'conv-live-1', init: { model: 'gemini-4-carbon-medium' } }));
+  agyAcc.ingestLine(JSON.stringify({ event: 'step_update', step_update: { step_index: 1, state: 'ACTIVE', step_type: 'agent_response', text_delta: '你好，' } }));
+  agyAcc.ingestLine(JSON.stringify({ event: 'step_update', step_update: { step_index: 1, state: 'ACTIVE', step_type: 'agent_response', text_delta: '世界！' } }));
+  assert.equal(agyAcc.summary(), '你好，世界！');
+  agyAcc.ingestLine(JSON.stringify({ event: 'result', result: { conversation_id: 'conv-live-1', status: 'SUCCESS', response: '你好，世界！', usage: { total_tokens: 420 } } }));
+  assert.equal(agyAcc.state.sessionId, 'conv-live-1');
+  assert.equal(agyAcc.state.tokens, 420);
+
+  // 3. Codex item.started + item.completed deduplicate by id and strip /bin/zsh -lc wrapper.
+  const codexAcc = createStreamAccumulator('inspect');
+  codexAcc.ingestLine(JSON.stringify({
+    type: 'item.started',
+    item: { id: 'cmd_1', type: 'command_execution', command: '/bin/zsh -lc "rg foo src"', status: 'in_progress' },
+  }));
+  assert.equal(codexAcc.state.toolCalls.length, 1);
+  assert.equal(codexAcc.state.toolCalls[0].status, 'running');
+  assert.equal(codexAcc.state.toolCalls[0].arguments.command, 'rg foo src');
+  codexAcc.ingestLine(JSON.stringify({
+    type: 'item.completed',
+    item: { id: 'cmd_1', type: 'command_execution', command: '/bin/zsh -lc "rg foo src"', status: 'completed', exit_code: 0 },
+  }));
+  assert.equal(codexAcc.state.toolCalls.length, 1, 'Completed item must update in-place instead of duplicating');
+  assert.equal(codexAcc.state.toolCalls[0].status, 'completed');
+
+  // 4. Sequential `@A 先...后 @B ...` runs A first then B exactly once (even if A mentions @B).
+  const botA = saveTeamBot({ name: 'SKILL评测官', engineId: 'pi-studio', roleKind: 'reviewer' });
+  const botB = saveTeamBot({ name: '王霸天', engineId: 'pi-studio', roleKind: 'lead' });
+  assert.deepEqual(
+    extractMentionedBots('@王霸天 和 @SKILL评测官', [botA, botB]).map((b) => b.name),
+    ['王霸天', 'SKILL评测官'],
+    'extractMentionedBots must preserve exact appearance order in text',
+  );
+
+  const room = teamCreateRoom(repo, '顺序接力频道');
+  teamSetRoomBots(repo, room.id, [botA.id, botB.id]);
+
+  const callOrder = [];
+  setTeamTaskExecutorForTest(async ({ bot }) => {
+    callOrder.push(bot.name);
+    if (bot.id === botA.id) {
+      return {
+        status: 'completed',
+        summary: '评测完毕 @王霸天 请给出重构优先级',
+        transcript: [{ role: 'assistant', content: [{ type: 'text', text: '评测完毕 @王霸天 请给出重构优先级' }] }],
+      };
+    }
+    return {
+      status: 'completed',
+      summary: '收到评测，已给出重构优先级方案',
+      transcript: [{ role: 'assistant', content: [{ type: 'text', text: '收到评测，已给出重构优先级方案' }] }],
+    };
+  });
+  t.after(() => setTeamTaskExecutorForTest(null));
+
+  sendHumanRoomMessage(
+    room.id,
+    { content: '@SKILL评测官 先评测 ppt-authoring 列出问题后，@王霸天 给出重构优先级。' },
+    { triggerChatReplies: triggerRoomChatReplies },
+  );
+  await waitForTeamExecutionsForTest();
+  assert.deepEqual(callOrder, ['SKILL评测官', '王霸天'], 'Sequential handoff must run A then B exactly once without double-firing B');
+  const msgs = listRoomMessages(room.id);
+  assert.equal(msgs.filter((m) => m.senderBotId === botB.id).length, 1);
 });

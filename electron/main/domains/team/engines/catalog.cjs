@@ -30,6 +30,7 @@ const OFFICIAL_ENGINE_CATALOG = Object.freeze([
     mcpInjection: 'native',
     worktreeMcpFile: '',
     installHint: '已内置，无需安装',
+    installCommand: '',
     reasoningLevels: ['default', 'off', 'low', 'medium', 'high'],
   }),
   Object.freeze({
@@ -49,6 +50,7 @@ const OFFICIAL_ENGINE_CATALOG = Object.freeze([
     mcpInjection: 'flag_mcp_config',
     worktreeMcpFile: '',
     installHint: 'npm install -g @anthropic-ai/claude-code',
+    installCommand: 'npm install -g @anthropic-ai/claude-code',
     reasoningLevels: ['default', 'low', 'medium', 'high', 'max'],
   }),
   Object.freeze({
@@ -68,6 +70,7 @@ const OFFICIAL_ENGINE_CATALOG = Object.freeze([
     mcpInjection: 'flag_codex_override',
     worktreeMcpFile: '',
     installHint: 'npm install -g @openai/codex',
+    installCommand: 'npm install -g @openai/codex',
     reasoningLevels: ['default', 'low', 'medium', 'high', 'max'],
   }),
   Object.freeze({
@@ -88,6 +91,7 @@ const OFFICIAL_ENGINE_CATALOG = Object.freeze([
     mcpInjection: 'worktree_json',
     worktreeMcpFile: '.gemini/settings.json',
     installHint: 'npm install -g @google/gemini-cli',
+    installCommand: 'npm install -g @google/gemini-cli',
     reasoningLevels: ['default', 'low', 'medium', 'high'],
   }),
   Object.freeze({
@@ -101,12 +105,13 @@ const OFFICIAL_ENGINE_CATALOG = Object.freeze([
     protocol: 'stream-json',
     supportsChat: true,
     supportsTerminal: true,
-    supportsResume: false,
+    supportsResume: true,
     locationSupport: ['local', 'remote_ssh'],
     skillDirs: ['.agents/skills'],
     mcpInjection: 'prompt_only',
     worktreeMcpFile: '',
     installHint: '通过 Antigravity 官方安装包安装 agy CLI',
+    installCommand: '',
     reasoningLevels: ['default', 'low', 'medium', 'high'],
   }),
   Object.freeze({
@@ -127,6 +132,7 @@ const OFFICIAL_ENGINE_CATALOG = Object.freeze([
     mcpInjection: 'worktree_json',
     worktreeMcpFile: 'opencode.json',
     installHint: 'curl -fsSL https://opencode.ai/install | bash 或 npm install -g opencode-ai',
+    installCommand: 'curl -fsSL https://opencode.ai/install | bash',
     reasoningLevels: ['default', 'low', 'medium', 'high'],
   }),
   Object.freeze({
@@ -146,6 +152,7 @@ const OFFICIAL_ENGINE_CATALOG = Object.freeze([
     mcpInjection: 'worktree_json',
     worktreeMcpFile: '.qwen/settings.json',
     installHint: 'npm install -g @qwen-code/qwen-code',
+    installCommand: 'npm install -g @qwen-code/qwen-code',
     reasoningLevels: ['default', 'low', 'medium', 'high'],
   }),
   Object.freeze({
@@ -165,6 +172,7 @@ const OFFICIAL_ENGINE_CATALOG = Object.freeze([
     mcpInjection: 'flag_mcp_config',
     worktreeMcpFile: '',
     installHint: 'uv tool install kimi-cli',
+    installCommand: 'uv tool install kimi-cli',
     reasoningLevels: ['default', 'low', 'medium', 'high'],
   }),
   Object.freeze({
@@ -184,6 +192,7 @@ const OFFICIAL_ENGINE_CATALOG = Object.freeze([
     mcpInjection: 'flag_mcp_config',
     worktreeMcpFile: '',
     installHint: 'npm install -g @tencent-ai/codebuddy-code',
+    installCommand: 'npm install -g @tencent-ai/codebuddy-code',
     reasoningLevels: ['default', 'low', 'medium', 'high'],
   }),
   Object.freeze({
@@ -203,6 +212,7 @@ const OFFICIAL_ENGINE_CATALOG = Object.freeze([
     mcpInjection: 'worktree_json',
     worktreeMcpFile: '.cursor/mcp.json',
     installHint: 'curl https://cursor.com/install -fsS | bash',
+    installCommand: 'curl https://cursor.com/install -fsS | bash',
     reasoningLevels: ['default', 'low', 'medium', 'high'],
   }),
   Object.freeze({
@@ -223,6 +233,7 @@ const OFFICIAL_ENGINE_CATALOG = Object.freeze([
     mcpInjection: 'acp_session',
     worktreeMcpFile: '',
     installHint: '通过 AWS Kiro 官方脚本安装 kiro-cli',
+    installCommand: '',
     reasoningLevels: ['default', 'low', 'medium', 'high'],
   }),
   Object.freeze({
@@ -242,6 +253,7 @@ const OFFICIAL_ENGINE_CATALOG = Object.freeze([
     mcpInjection: 'prompt_only',
     worktreeMcpFile: '',
     installHint: 'npm install -g @github/copilot',
+    installCommand: 'npm install -g @github/copilot',
     reasoningLevels: ['default', 'low', 'medium', 'high'],
   }),
   Object.freeze({
@@ -261,6 +273,7 @@ const OFFICIAL_ENGINE_CATALOG = Object.freeze([
     mcpInjection: 'prompt_only',
     worktreeMcpFile: '',
     installHint: 'npm install -g @factory/cli',
+    installCommand: 'npm install -g @factory/cli',
     reasoningLevels: ['default', 'low', 'medium', 'high'],
   }),
   Object.freeze({
@@ -280,6 +293,7 @@ const OFFICIAL_ENGINE_CATALOG = Object.freeze([
     mcpInjection: 'prompt_only',
     worktreeMcpFile: '',
     installHint: 'npm install -g @mariozechner/pi-coding-agent',
+    installCommand: 'npm install -g @mariozechner/pi-coding-agent',
     reasoningLevels: ['default', 'off', 'low', 'medium', 'high'],
   }),
   Object.freeze({
@@ -299,6 +313,7 @@ const OFFICIAL_ENGINE_CATALOG = Object.freeze([
     mcpInjection: 'prompt_only',
     worktreeMcpFile: '',
     installHint: 'pip install aider-chat',
+    installCommand: 'pip install aider-chat',
     reasoningLevels: ['default'],
   }),
   Object.freeze({
@@ -318,6 +333,7 @@ const OFFICIAL_ENGINE_CATALOG = Object.freeze([
     mcpInjection: 'acp_session',
     worktreeMcpFile: '',
     installHint: '在成员配置中填写 ACP 启动命令与参数',
+    installCommand: '',
     reasoningLevels: ['default', 'low', 'medium', 'high'],
   }),
   Object.freeze({
@@ -337,6 +353,7 @@ const OFFICIAL_ENGINE_CATALOG = Object.freeze([
     mcpInjection: 'prompt_only',
     worktreeMcpFile: '',
     installHint: '在成员配置中填写 CLI 启动命令与参数模板',
+    installCommand: '',
     reasoningLevels: ['default'],
   }),
 ]);
@@ -355,12 +372,151 @@ function listEngineSpecs() {
   return OFFICIAL_ENGINE_CATALOG.map((spec) => ({ ...spec }));
 }
 
+/**
+ * Build interactive TUI invocation arguments for launching an official CLI
+ * directly inside a Bot Terminal Wall PTY pane (no `-p` / headless print flags).
+ */
+function buildInteractiveCliInvocation(specInput, { bot = {}, sessionId = '', overlay = null, isolated = true } = {}) {
+  const spec = typeof specInput === 'string' ? getEngineSpec(specInput) : (specInput || getEngineSpec(bot?.engineId));
+  const model = String(bot?.engineModel || '').trim();
+  const reasoning = String(bot?.engineReasoning || 'default').trim();
+  const perm = String(bot?.enginePermissionMode || 'cli_default').trim();
+  const extraOverlayArgs = Array.isArray(overlay?.extraArgs) ? overlay.extraArgs : [];
+  const customArgs = Array.isArray(bot?.customEngine?.args) ? bot.customEngine.args : [];
+  const cleanSessionId = String(sessionId || '').trim();
+
+  switch (spec.id) {
+    case 'claude-code': {
+      const args = [];
+      if (model) args.push('--model', model);
+      if (cleanSessionId) args.push('--resume', cleanSessionId);
+      if (perm === 'workspace_auto') args.push('--permission-mode', 'acceptEdits');
+      else if (perm === 'full_auto') args.push('--dangerously-skip-permissions');
+      args.push(...extraOverlayArgs, ...customArgs);
+      return { args, supportsBracketedPaste: true };
+    }
+    case 'codex': {
+      const args = cleanSessionId ? ['resume', cleanSessionId] : [];
+      if (model) args.push('--model', model);
+      if (reasoning && reasoning !== 'default' && reasoning !== 'off') {
+        args.push('-c', `model_reasoning_effort=${JSON.stringify(reasoning)}`);
+      }
+      if (perm === 'workspace_auto') {
+        args.push('--sandbox', 'workspace-write');
+      } else if (perm === 'full_auto') {
+        args.push('--dangerously-bypass-approvals-and-sandbox');
+      }
+      if (!isolated) args.push('-c', 'approval_policy="on-request"');
+      args.push(...extraOverlayArgs, ...customArgs);
+      return { args, supportsBracketedPaste: true };
+    }
+    case 'opencode': {
+      const args = [];
+      if (model) args.push('--model', model);
+      if (cleanSessionId) args.push('--session', cleanSessionId);
+      args.push(...extraOverlayArgs, ...customArgs);
+      return { args, supportsBracketedPaste: true };
+    }
+    case 'gemini-cli': {
+      const args = [];
+      if (model) args.push('-m', model);
+      if (cleanSessionId) args.push('--resume', cleanSessionId);
+      if (perm === 'full_auto' || perm === 'workspace_auto') args.push('--yolo');
+      args.push(...extraOverlayArgs, ...customArgs);
+      return { args, supportsBracketedPaste: true };
+    }
+    case 'qwen-code': {
+      const args = [];
+      if (model) args.push('-m', model);
+      if (cleanSessionId) args.push('--resume', cleanSessionId);
+      if (perm === 'full_auto' || perm === 'workspace_auto') args.push('--yolo');
+      args.push(...extraOverlayArgs, ...customArgs);
+      return { args, supportsBracketedPaste: true };
+    }
+    case 'cursor-agent': {
+      const args = [];
+      if (model) args.push('--model', model);
+      if (cleanSessionId) args.push('--resume', cleanSessionId);
+      if (perm === 'full_auto') args.push('--force');
+      args.push(...extraOverlayArgs, ...customArgs);
+      return { args, supportsBracketedPaste: true };
+    }
+    case 'kiro-cli': {
+      const args = ['chat'];
+      if (cleanSessionId) args.push('--resume');
+      args.push(...extraOverlayArgs, ...customArgs);
+      return { args, supportsBracketedPaste: true };
+    }
+    case 'kimi-cli': {
+      const args = [];
+      if (model) args.push('--model', model);
+      if (perm === 'full_auto') args.push('--yolo');
+      args.push(...extraOverlayArgs, ...customArgs);
+      return { args, supportsBracketedPaste: true };
+    }
+    case 'codebuddy-cli': {
+      const args = [];
+      if (model) args.push('--model', model);
+      if (perm === 'full_auto') args.push('--dangerously-skip-permissions');
+      args.push(...extraOverlayArgs, ...customArgs);
+      return { args, supportsBracketedPaste: true };
+    }
+    case 'antigravity-cli': {
+      const args = [];
+      if (model) args.push('--model', model);
+      if (cleanSessionId) args.push('--resume', cleanSessionId);
+      if (reasoning && reasoning !== 'default' && reasoning !== 'off') {
+        args.push('--effort', reasoning);
+      }
+      if (perm === 'full_auto') args.push('--dangerously-skip-permissions');
+      else if (perm === 'workspace_auto') args.push('--mode', 'accept-edits');
+      args.push(...extraOverlayArgs, ...customArgs);
+      return { args, supportsBracketedPaste: true };
+    }
+    case 'copilot-cli': {
+      const args = [];
+      if (model) args.push('--model', model);
+      if (perm === 'full_auto') args.push('--allow-all-tools');
+      args.push(...extraOverlayArgs, ...customArgs);
+      return { args, supportsBracketedPaste: true };
+    }
+    case 'factory-droid': {
+      const args = [];
+      if (model) args.push('--model', model);
+      if (perm === 'full_auto') args.push('--auto', 'high');
+      else if (perm === 'workspace_auto') args.push('--auto', 'medium');
+      args.push(...extraOverlayArgs, ...customArgs);
+      return { args, supportsBracketedPaste: true };
+    }
+    case 'pi-cli': {
+      const args = [];
+      if (model) args.push('--model', model);
+      if (reasoning && reasoning !== 'default') args.push('--thinking', reasoning);
+      args.push(...extraOverlayArgs, ...customArgs);
+      return { args, supportsBracketedPaste: true };
+    }
+    case 'aider': {
+      const args = [];
+      if (model) args.push('--model', model);
+      if (perm === 'full_auto') args.push('--yes-always');
+      args.push(...extraOverlayArgs, ...customArgs);
+      return { args, supportsBracketedPaste: true };
+    }
+    default: {
+      const args = customArgs.filter((arg) => !String(arg).includes('{{prompt}}'));
+      args.push(...extraOverlayArgs);
+      return { args, supportsBracketedPaste: true };
+    }
+  }
+}
+
 module.exports = {
   CAPABILITY_MODES,
   ENGINE_LAUNCH_MODES,
   ENGINE_PERMISSION_MODES,
   ENGINE_REASONING_LEVELS,
   OFFICIAL_ENGINE_CATALOG,
+  buildInteractiveCliInvocation,
   getEngineSpec,
   isValidEngineId,
   listEngineSpecs,

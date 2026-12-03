@@ -41,7 +41,7 @@ const activeExecutions = new Map(); // taskId -> { runId, botId, workspace, cont
 const activeReviews = new Map(); // taskId -> { controller, promise }
 const activeRoomReplies = new Map(); // messageId -> { roomId, botId, workspace, controller, promise }
 const pendingDispatchNotes = new Map(); // taskId -> { extraNote, trigger }
-const STREAM_PERSIST_INTERVAL_MS = 300;
+const STREAM_PERSIST_INTERVAL_MS = 150;
 const MAX_ROOM_SESSION_CACHE_SIZE = 512;
 const listeners = new Set();
 let customTaskExecutor = null;
@@ -849,13 +849,19 @@ function extractReplyStateFromTranscript(transcript) {
           thinkingParts.push(block.thinking.trim());
         } else if (block.type === 'toolCall' && typeof block.name === 'string') {
           const id = String(block.id || `${block.name}-${toolCalls.length + 1}`);
-          if (seenTools.has(id)) continue;
-          seenTools.add(id);
-          toolCalls.push({
+          const nextItem = {
             id,
             name: block.name,
             summary: summarizeToolArguments(block.arguments),
-          });
+            status: block.status === 'running' || block.status === 'failed' ? block.status : 'completed',
+          };
+          if (seenTools.has(id)) {
+            const existingIdx = toolCalls.findIndex((tc) => tc.id === id);
+            if (existingIdx !== -1) toolCalls[existingIdx] = nextItem;
+          } else {
+            seenTools.add(id);
+            toolCalls.push(nextItem);
+          }
         }
       }
     }
@@ -863,7 +869,7 @@ function extractReplyStateFromTranscript(transcript) {
   return {
     text: textParts.join('\n\n').trim(),
     thinking: thinkingParts.join('\n\n').trim().slice(0, 12_000),
-    toolCalls: toolCalls.slice(0, 24),
+    toolCalls: toolCalls.slice(-48),
   };
 }
 
@@ -944,11 +950,23 @@ function stopRoomChatReply(messageId) {
   return { ok: true, stopped: true };
 }
 
-function triggerRoomChatReplies({ room, message, targets = [], roomBots = [], relayDepth = 0 } = {}) {
+function triggerRoomChatReplies({
+  room,
+  message,
+  targets = [],
+  pipelineTargets = [],
+  roomBots = [],
+  relayDepth = 0,
+  turnTriggeredBotIds = null,
+} = {}) {
   if (!room?.id || !Array.isArray(targets) || targets.length === 0) return [];
   const history = listRoomMessages(room.id, { limit: 24 });
   const runner = customTaskExecutor || executeWithEngineAdapter;
   const createdPlaceholders = [];
+  const triggeredSet = turnTriggeredBotIds instanceof Set ? turnTriggeredBotIds : new Set();
+  for (const t of targets) {
+    if (t?.id) triggeredSet.add(t.id);
+  }
 
   for (const bot of targets) {
     if (!bot?.id) continue;
@@ -1032,7 +1050,8 @@ function triggerRoomChatReplies({ room, message, targets = [], roomBots = [], re
         onTeamChange: emitTeamChange,
         onTranscriptUpdate: (transcript) => {
           const live = extractReplyStateFromTranscript(transcript);
-          const liveKey = `${live.text.length}:${live.thinking.length}:${live.toolCalls.length}`;
+          const lastTool = live.toolCalls.at(-1);
+          const liveKey = `${live.text.length}:${live.thinking.length}:${live.toolCalls.length}:${lastTool ? `${lastTool.id}:${lastTool.status}` : ''}`;
           const now = Date.now();
           if (
             (live.text || live.thinking || live.toolCalls.length)
@@ -1106,9 +1125,23 @@ function triggerRoomChatReplies({ room, message, targets = [], roomBots = [], re
           },
         });
 
-        // Controlled Bot-to-Bot Relay: if this bot explicitly @mentioned another member in the room, pass the mic (max 2 hops).
-        if (!controller.signal.aborted && relayDepth < getMaxRoomRelayDepth() && roomBots.length > 1) {
-          const peers = roomBots.filter((peer) => peer.id !== bot.id);
+        // 1. Explicit sequential pipeline handoff (`@A 先...后 @B ...`): automatically pass the baton to the next queued target once.
+        if (!controller.signal.aborted && Array.isArray(pipelineTargets) && pipelineTargets.length > 0 && finalized) {
+          const [nextBot, ...restPipeline] = pipelineTargets;
+          if (nextBot && !triggeredSet.has(nextBot.id)) {
+            triggerRoomChatReplies({
+              room,
+              message: finalized,
+              targets: [nextBot],
+              pipelineTargets: restPipeline,
+              roomBots,
+              relayDepth: relayDepth + 1,
+              turnTriggeredBotIds: triggeredSet,
+            });
+          }
+        } else if (!controller.signal.aborted && relayDepth < getMaxRoomRelayDepth() && roomBots.length > 1) {
+          // 2. Controlled Bot-to-Bot Relay: skip bots already triggered in this same turn to avoid duplicate replies.
+          const peers = roomBots.filter((peer) => peer.id !== bot.id && !triggeredSet.has(peer.id));
           const mentionedPeers = extractMentionedBots(finalText, peers).slice(0, 1);
           if (mentionedPeers.length > 0 && finalized) {
             triggerRoomChatReplies({
@@ -1117,6 +1150,7 @@ function triggerRoomChatReplies({ room, message, targets = [], roomBots = [], re
               targets: mentionedPeers,
               roomBots,
               relayDepth: relayDepth + 1,
+              turnTriggeredBotIds: triggeredSet,
             });
           }
         }
@@ -1307,6 +1341,16 @@ async function triggerTaskAutoReview(taskId, { reviewerBotId = '', autoFix = tru
   return reviewEntry.promise;
 }
 
+function getActiveTaskForBot(botId, workspace = '') {
+  if (!botId) return null;
+  for (const [taskId, entry] of activeExecutions.entries()) {
+    if (entry.botId !== botId) continue;
+    if (workspace && entry.workspace && entry.workspace !== workspace) continue;
+    return getTeamTask(taskId) || { id: taskId, workspace: entry.workspace, status: 'in_progress' };
+  }
+  return null;
+}
+
 async function shutdownTeamOrchestrator() {
   const pending = [];
   for (const entry of activeExecutions.values()) {
@@ -1322,6 +1366,12 @@ async function shutdownTeamOrchestrator() {
     if (entry.promise) pending.push(entry.promise.catch(() => {}));
   }
   await Promise.allSettled(pending);
+  try {
+    const { shutdownTeamTerminalWall } = require('./team-terminal-wall.cjs');
+    shutdownTeamTerminalWall();
+  } catch {
+    // Ignore if terminal wall module is not loaded.
+  }
   await shutdownTeamMcpBridge().catch(() => {});
 }
 
@@ -1340,6 +1390,7 @@ module.exports = {
   buildTeamTaskPrompt,
   dispatchTeamTask,
   emitTeamChange,
+  getActiveTaskForBot,
   onTeamStateChanged,
   pumpTeamQueue,
   readTeamTaskTranscript,

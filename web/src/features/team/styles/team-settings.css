@@ -310,6 +310,21 @@
   white-space: nowrap;
 }
 
+.team-engine-install-note {
+  display: inline-flex;
+  align-items: center;
+  max-width: 240px;
+  height: var(--control-sm);
+  padding: 0 9px;
+  border: 1px dashed var(--divider);
+  border-radius: var(--radius-control);
+  color: var(--muted);
+  font-size: var(--text-caption);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .team-settings-group-btn {
   display: inline-flex;
   align-items: center;

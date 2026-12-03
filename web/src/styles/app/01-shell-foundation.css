@@ -126,6 +126,9 @@ html:is([data-platform='win32'], [data-window-fullscreen='true']) :is(.app.has-c
 .secondary-button:disabled { border-color: var(--border); background: var(--surface-soft); color: var(--faint); }
 .secondary-button > :is(svg, span) { flex: none; }
 .secondary-button svg { width: var(--icon-sm); height: var(--icon-sm); }
+.text-button { display: inline-flex; align-items: center; justify-content: center; gap: 4px; flex: none; padding: 2px 6px; border-radius: var(--radius-tag); color: var(--muted); font-size: inherit; line-height: 1.3; white-space: nowrap; transition: background var(--transition), color var(--transition); }
+.text-button:hover:not(:disabled) { background: var(--surface-soft); color: var(--text); }
+.text-button svg { flex: none; }
 .brand-mark { width: var(--icon-xl); height: var(--icon-xl); display: block; object-fit: contain; flex: none; }
 .settings-save, .settings-outline, .settings-mini-button { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2); height: var(--control); flex: none; padding: 0 var(--space-3); border: 1px solid var(--transparent); border-radius: var(--radius-control); font-size: var(--text-label); font-weight: var(--weight-medium); white-space: nowrap; }
 .settings-save { background: var(--button-bg); color: var(--on-button); }

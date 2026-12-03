@@ -1,6 +1,7 @@
 import type {
   TeamBotRoleKind,
   TeamDeliveryMode,
+  TeamEngineInfo,
   TeamTask,
   TeamTaskPriority,
   TeamTaskStatus,
@@ -199,4 +200,54 @@ export function formatDurationMs(ms?: number): string {
 export function formatCostUsd(cost?: number): string {
   if (!cost) return '$0.00';
   return cost < 0.01 ? `$${cost.toFixed(4)}` : `$${cost.toFixed(2)}`;
+}
+
+export type EngineInstallAction =
+  | { kind: 'command'; command: string; hint: string }
+  | { kind: 'note'; hint: string }
+  | { kind: 'none' };
+
+const SHELL_INSTALL_COMMAND_RE = /^(?:npm|pnpm|yarn|bun|npx|uv|pip|pip3|pipx|brew|curl|wget|cargo|go|winget|scoop|choco)\s+\S+/;
+
+export function resolveEngineInstallAction(
+  engine?: Pick<TeamEngineInfo, 'installCommand' | 'installHint'> | null,
+): EngineInstallAction {
+  const explicitCommand = String(engine?.installCommand || '').trim();
+  const hint = String(engine?.installHint || '').trim();
+  if (explicitCommand) {
+    return { kind: 'command', command: explicitCommand, hint: hint || explicitCommand };
+  }
+  if (
+    engine?.installCommand === undefined
+    && hint
+    && !/[\u4e00-\u9fff]/.test(hint)
+    && SHELL_INSTALL_COMMAND_RE.test(hint)
+  ) {
+    return { kind: 'command', command: hint, hint };
+  }
+  if (hint) {
+    return { kind: 'note', hint };
+  }
+  return { kind: 'none' };
+}
+
+export async function copyTeamText(text: string): Promise<boolean> {
+  if (!text) return false;
+  if (typeof window !== 'undefined' && window.piApi?.writeClipboardText) {
+    try {
+      const ok = await window.piApi.writeClipboardText(text);
+      if (ok) return true;
+    } catch {
+      // Fall through to Web Clipboard API.
+    }
+  }
+  if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  return false;
 }

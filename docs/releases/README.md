@@ -14,6 +14,13 @@
    ```
 4. **工作流自动校验与标题提取**：`.github/workflows/release.yml` 会在构建开始前运行 `scripts/release/validate-release-notes.mjs`，校验失败立即中止；发布阶段自动将第一行 `# vX.Y.Z · <简短主题>` 提取为 GitHub Release 标题，并在正文中去除重复的一级标题。
 
+## 重建当前版本
+
+1. 保留 `package.json` 版本号，更新同一版本的发布说明，将候选提交推送到 `main`。
+2. 手动运行 `Release`，选择候选提交所在分支，输入现有 `tag` 并启用 `verify_only`。待普通 CI、两种 macOS 架构的签名与安装包回归、Windows 安装回归及自动更新清单检查通过，再更新 tag。
+3. 记录现有 tag 的引用，用 `git push --force-with-lease=refs/tags/<tag>:<旧引用> origin <已验证提交>:refs/tags/<tag>` 更新同名 tag。跟进 tag 触发的 `Release`，确认现有 GitHub Release 的三个安装包和自动更新文件均已更新。
+4. 候选构建失败时保留当前正式发布，修复后用同一版本重新验证。若 tag 触发的构建失败，将 tag 恢复到上次验证通过的提交，再修复和重试。
+
 ## 发布说明模板
 
 `.github/release-notes/vX.Y.Z.md` 必须严格遵循以下结构（仅保留有内容的分类小节，按固定顺序排列，可搭配 `> [!TIP]` 速览卡片、`###` 分层小节与平台下载矩阵表格提升阅读体验）：
@@ -62,7 +69,7 @@
 
 | 版本 | 平台支持 | 主要变化 |
 | --- | --- | --- |
-| [v0.0.17](../../.github/release-notes/v0.0.17.md) | macOS / Windows | 新增「全局视觉风格」双轨切换（3D 雕塑风 / 粗描边潮酷风），全面联动启动页、桌面运行时 Dock/窗口图标、移动端图标构建配置及全站 5 大模块与 21 个设置页共 106 张亮/暗双色配图与图标，统一收口团队主题，并修复跨项目切换会话流式残影、插件视图重载断连（`DATA_SOURCE_FORBIDDEN`）、打包版/浮动终端剪贴板读取权限拒绝与删除临时对话 SQL 报错问题 |
+| [v0.0.17](../../.github/release-notes/v0.0.17.md) | macOS / Windows | 新增团队群聊页签与多成员 CLI 终端墙，支持广播指令、终端休眠和 Worktree 隔离。全局视觉风格联动启动页、应用图标和全站配图。修复跨项目会话流式残影、插件视图重载断连、打包版终端剪贴板权限和临时对话删除报错 |
 | [v0.0.16](../../.github/release-notes/v0.0.16.md) | macOS / Windows | 雕塑立体 `π. Pi Studio` 启动动效、外观设置新增 6 套可配置回复加载样式与等待行严格左对齐、悬浮工作区最大化 8px 同心呼吸边、全站 5 大模块（计划/插件/团队/远程控制/远程主机）3D 大配图融合隔离修复 |
 | [v0.0.15](../../.github/release-notes/v0.0.15.md) | macOS / Windows | 工作台浏览器重构（`browser_inspect` / `browser_batch` / LCS 增量快照 / `<select>` 修复 / 媒体特性模拟）、插件版本管理与一键检查更新、技能安装状态精准识别、`tool_search` 已加载工具直达提示、官方插件解耦与全量 WebP 瘦身、切工作区零抖动与 `lsof -b` 防阻塞加固、移动端深浅/着色图标 |
 | [v0.0.14](../../.github/release-notes/v0.0.14.md) | macOS / Windows | 多智能体团队工作台与外部 CLI 引擎编排、本地离线（sherpa-onnx）/ 云端双轨语音听写、桌面通知中心、浮动工作区设置与最大化铺满修复、独立官方远程插件源与任务看板 v2.1.8 分列独立滚动、Expo 原生移动端与三栏 Git 冲突解决、终端主题导入与浏览器增强 |

@@ -30,6 +30,7 @@ export type TeamEngineInfo = {
   skillDirs: string[];
   mcpInjection: string;
   installHint: string;
+  installCommand?: string;
   reasoningLevels: TeamEngineReasoning[];
   available: boolean;
   binaryPath: string;
@@ -300,6 +301,8 @@ export type TeamEngineHealthResult = {
 };
 
 export type TeamVisualTheme = 'anime' | 'sculpture';
+export type TeamRoomViewMode = 'chat' | 'cli-wall';
+export type TeamWallIsolationMode = 'worktree' | 'shared';
 
 export type TeamSettings = {
   maxConcurrentTasks: number;
@@ -312,6 +315,10 @@ export type TeamSettings = {
   autoCleanupWorktreeOnDelivery?: boolean;
   defaultIsolation?: TeamIsolationMode;
   visualTheme?: TeamVisualTheme;
+  defaultRoomViewMode?: TeamRoomViewMode;
+  cliWallIsolationMode?: TeamWallIsolationMode;
+  maxActiveBotTerminals?: number;
+  idleTerminalHibernateMinutes?: number;
   engines?: Record<string, TeamEnginePreference>;
 };
 
@@ -665,4 +672,89 @@ export type TeamFanoutWinnerResult = {
 
 export type VisualAnnotationInput = ReviewAnnotationInput & {
   imageDataUrl?: string;
+};
+
+export type TeamBotTerminalKind = 'pty' | 'task_mirror' | 'durable_pane';
+export type TeamBotTerminalStatus =
+  | 'idle'
+  | 'starting'
+  | 'running'
+  | 'awaiting_input'
+  | 'hibernated'
+  | 'exited'
+  | 'error';
+
+export type TeamBotTerminalReplay = {
+  cols: number;
+  rows: number;
+  steps: Array<
+    | { type: 'data'; data: string }
+    | { type: 'resize'; cols: number; rows: number }
+  >;
+  truncated: boolean;
+};
+
+export type TeamBotTerminalSlot = {
+  roomId: string;
+  botId: string;
+  botName: string;
+  botTitle: string;
+  avatarId: string;
+  engineId: string;
+  engineName: string;
+  supportsResume: boolean;
+  kind: TeamBotTerminalKind;
+  status: TeamBotTerminalStatus;
+  awaitingInput: boolean;
+  cwd: string;
+  branchName: string;
+  isolated: boolean;
+  exitCode: number | null;
+  error: string;
+  sequence: number;
+  engineSessionId: string;
+  bracketedPaste: boolean;
+  hibernatedSnapshot: string;
+  lastActivityAt: number;
+  startedAt: number;
+  activeTaskId: string;
+  activeTaskSeqNo: number;
+  activeTaskTitle: string;
+  activeTaskBranch: string;
+  replay?: TeamBotTerminalReplay;
+  delta?: string;
+  replayMode?: 'noop' | 'delta' | 'snapshot';
+};
+
+export type TeamWallSnapshot = {
+  roomId: string;
+  workspace: string;
+  activePtyCount: number;
+  maxActiveBotTerminals: number;
+  cliWallIsolationMode: TeamWallIsolationMode;
+  slots: TeamBotTerminalSlot[];
+};
+
+export type TeamWallRoomBadge = {
+  runningCount: number;
+  awaitingCount: number;
+  hibernatedCount: number;
+};
+
+export type TeamWallEvent =
+  | { type: 'data'; roomId: string; botId: string; data: string; sequence: number }
+  | { type: 'slot'; roomId: string; botId: string; slot: TeamBotTerminalSlot }
+  | { type: 'exit'; roomId: string; botId: string; exitCode: number; signal: string | number | null; slot: TeamBotTerminalSlot };
+
+export type TeamWallBroadcastResult = {
+  ok: boolean;
+  roomId: string;
+  results: Array<{
+    botId: string;
+    botName: string;
+    mode: TeamBotTerminalKind;
+    ok: boolean;
+    usedBracketedPaste?: boolean;
+    error?: string;
+  }>;
 };

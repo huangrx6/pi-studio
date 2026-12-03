@@ -269,6 +269,23 @@ contextBridge.exposeInMainWorld('piApi', {
   teamInspectFanout: (fanoutGroupId) => ipcRenderer.invoke('pi:team-inspect-fanout', fanoutGroupId),
   teamSelectFanoutWinner: (fanoutGroupId, winnerTaskId, options) => ipcRenderer.invoke('pi:team-select-fanout-winner', fanoutGroupId, winnerTaskId, options),
   reviewSaveVisualAnnotation: (input) => ipcRenderer.invoke('pi:review-save-visual-annotation', input),
+  teamWallAttach: (roomId, options) => ipcRenderer.invoke('pi:team-wall-attach', roomId, options),
+  teamWallDetach: (roomId) => ipcRenderer.invoke('pi:team-wall-detach', roomId),
+  teamWallSnapshot: (roomId, options) => ipcRenderer.invoke('pi:team-wall-snapshot', roomId, options),
+  teamWallBadges: (workspace) => ipcRenderer.invoke('pi:team-wall-badges', workspace),
+  teamWallStart: (roomId, botId, options) => ipcRenderer.invoke('pi:team-wall-start', roomId, botId, options),
+  teamWallWrite: (roomId, botId, data) => ipcRenderer.invoke('pi:team-wall-write', roomId, botId, data),
+  teamWallResize: (roomId, botId, cols, rows) => ipcRenderer.invoke('pi:team-wall-resize', roomId, botId, cols, rows),
+  teamWallSignal: (roomId, botId, signal) => ipcRenderer.invoke('pi:team-wall-signal', roomId, botId, signal),
+  teamWallBroadcast: (roomId, payload) => ipcRenderer.invoke('pi:team-wall-broadcast', roomId, payload),
+  teamWallHibernate: (roomId, botId, options) => ipcRenderer.invoke('pi:team-wall-hibernate', roomId, botId, options),
+  teamWallRestart: (roomId, botId, options) => ipcRenderer.invoke('pi:team-wall-restart', roomId, botId, options),
+  teamWallStop: (roomId, botId) => ipcRenderer.invoke('pi:team-wall-stop', roomId, botId),
+  onTeamWallEvent: (listener) => {
+    const handler = (_event, payload) => listener(payload);
+    ipcRenderer.on('pi:team-wall-event', handler);
+    return () => ipcRenderer.removeListener('pi:team-wall-event', handler);
+  },
   onTeamStateChanged: (listener) => {
     const handler = (_event, payload) => listener(payload);
     ipcRenderer.on('pi:team-state-changed', handler);

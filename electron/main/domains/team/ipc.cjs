@@ -78,9 +78,49 @@ const {
 } = require('./team-mailbox.cjs');
 const { getTeamAttentionSnapshot } = require('./team-attention.cjs');
 const { clearEngineDiscoveryCache, discoverLocalEngines, listExecutionHosts, prewarmLocalEngines, probeLocalEngineHealth } = require('./engines/index.cjs');
+const {
+  attachRoomTerminalWall,
+  broadcastRoomTerminal,
+  detachRoomTerminalWall,
+  disposeBotTerminalsAcrossRooms,
+  disposeRoomBotTerminal,
+  disposeRoomTerminalWall,
+  getRoomTerminalWallSnapshot,
+  getWorkspaceTerminalWallBadges,
+  hibernateBotTerminal,
+  resizeBotTerminal,
+  restartBotTerminal,
+  signalBotTerminal,
+  startBotTerminal,
+  stopBotTerminal,
+  subscribeTeamWallEvents,
+  writeBotTerminal,
+} = require('./team-terminal-wall.cjs');
 
 let unsubscribeBroadcast = null;
+let unsubscribeWallEvents = null;
 let prewarmScheduled = false;
+const watchedWallOwners = new Set();
+
+function sendWallEventToWindows(event, targetOwnerIds) {
+  const targetSet = Array.isArray(targetOwnerIds) ? new Set(targetOwnerIds) : null;
+  for (const win of BrowserWindow.getAllWindows()) {
+    if (win.isDestroyed() || win.webContents.isDestroyed()) continue;
+    if (targetSet && !targetSet.has(win.webContents.id)) continue;
+    win.webContents.send('pi:team-wall-event', event);
+  }
+}
+
+function trackWallOwner(sender) {
+  if (!sender || typeof sender.id !== 'number') return;
+  const ownerId = sender.id;
+  if (watchedWallOwners.has(ownerId)) return;
+  watchedWallOwners.add(ownerId);
+  sender.once('destroyed', () => {
+    watchedWallOwners.delete(ownerId);
+    detachRoomTerminalWall(ownerId);
+  });
+}
 
 function broadcastTeamStateChanged(payload) {
   let badgeCounts = null;
@@ -104,6 +144,9 @@ function broadcastTeamStateChanged(payload) {
 function registerTeamIpc() {
   if (!unsubscribeBroadcast) {
     unsubscribeBroadcast = onTeamStateChanged(broadcastTeamStateChanged);
+  }
+  if (!unsubscribeWallEvents) {
+    unsubscribeWallEvents = subscribeTeamWallEvents(sendWallEventToWindows);
   }
   if (!prewarmScheduled) {
     prewarmScheduled = true;
@@ -140,6 +183,7 @@ function registerTeamIpc() {
   });
   ipcMain.handle('pi:team-delete-room', (_event, cwd, roomId) => {
     stopRoomChatRepliesForRoom(roomId);
+    disposeRoomTerminalWall(roomId);
     const res = teamDeleteRoom(cwd, roomId);
     for (const win of BrowserWindow.getAllWindows()) {
       if (!win.isDestroyed() && !win.webContents.isDestroyed()) {
@@ -150,7 +194,16 @@ function registerTeamIpc() {
     return res;
   });
   ipcMain.handle('pi:team-set-room-bots', (_event, cwd, roomId, botIds) => {
+    const prevRoom = teamProject(cwd).rooms.find((r) => r.id === roomId);
     const room = teamSetRoomBots(cwd, roomId, botIds);
+    if (prevRoom) {
+      const nextSet = new Set(room.botIds);
+      for (const oldBotId of prevRoom.botIds) {
+        if (!nextSet.has(oldBotId)) {
+          disposeRoomBotTerminal(roomId, oldBotId);
+        }
+      }
+    }
     emitTeamChange({ workspace: cwd, kind: 'room', id: room.id, meta: true });
     return room;
   });
@@ -166,6 +219,7 @@ function registerTeamIpc() {
   });
   ipcMain.handle('pi:team-delete-bot', (_event, id) => {
     stopRoomChatRepliesForBot(id);
+    disposeBotTerminalsAcrossRooms(id);
     const result = deleteTeamBot(id);
     emitTeamChange({ kind: 'bot', id });
     return result;
@@ -394,6 +448,45 @@ function registerTeamIpc() {
     emitTeamChange({ kind: 'task', id: annotation.scopeId });
     return annotation;
   });
+
+  // Milestone 7: Multi-Bot CLI Terminal Wall.
+  ipcMain.handle('pi:team-wall-attach', (event, roomId, options) => {
+    trackWallOwner(event.sender);
+    return attachRoomTerminalWall(event.sender.id, roomId, options || {});
+  });
+  ipcMain.handle('pi:team-wall-detach', (event, roomId) => (
+    detachRoomTerminalWall(event.sender.id, roomId || '')
+  ));
+  ipcMain.handle('pi:team-wall-snapshot', (_event, roomId, options) => (
+    getRoomTerminalWallSnapshot(roomId, options || {})
+  ));
+  ipcMain.handle('pi:team-wall-badges', (_event, workspace) => (
+    getWorkspaceTerminalWallBadges(workspace || '')
+  ));
+  ipcMain.handle('pi:team-wall-start', (_event, roomId, botId, options) => (
+    startBotTerminal(roomId, botId, options || {})
+  ));
+  ipcMain.handle('pi:team-wall-write', (_event, roomId, botId, data) => (
+    writeBotTerminal(roomId, botId, data)
+  ));
+  ipcMain.handle('pi:team-wall-resize', (_event, roomId, botId, cols, rows) => (
+    resizeBotTerminal(roomId, botId, cols, rows)
+  ));
+  ipcMain.handle('pi:team-wall-signal', (_event, roomId, botId, signal) => (
+    signalBotTerminal(roomId, botId, signal)
+  ));
+  ipcMain.handle('pi:team-wall-broadcast', (_event, roomId, payload) => (
+    broadcastRoomTerminal(roomId, payload || {})
+  ));
+  ipcMain.handle('pi:team-wall-hibernate', (_event, roomId, botId, options) => (
+    hibernateBotTerminal(roomId, botId, options || {})
+  ));
+  ipcMain.handle('pi:team-wall-restart', (_event, roomId, botId, options) => (
+    restartBotTerminal(roomId, botId, options || {})
+  ));
+  ipcMain.handle('pi:team-wall-stop', (_event, roomId, botId) => (
+    stopBotTerminal(roomId, botId)
+  ));
 }
 
 module.exports = { registerTeamIpc };

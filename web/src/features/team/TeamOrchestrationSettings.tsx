@@ -13,7 +13,14 @@ import { SettingsPageHeader } from '../../shared/settings/SettingsPageHeader';
 import { LoadingState } from '../../shared/ui/LoadingState';
 import { Select } from '../../shared/ui/Select';
 import { useToast } from '../../shared/ui/Toast';
-import type { TeamBot, TeamEngineInfo, TeamIsolationMode, TeamSettings } from '../../types/team';
+import type {
+  TeamBot,
+  TeamEngineInfo,
+  TeamIsolationMode,
+  TeamRoomViewMode,
+  TeamSettings,
+  TeamWallIsolationMode,
+} from '../../types/team';
 import { ENGINE_META, TeamEngineIcon } from './TeamEngineBadge';
 import './styles/team-settings.css';
 
@@ -42,6 +49,32 @@ const RELAY_DEPTH_OPTIONS = [
 const ISOLATION_OPTIONS: Array<{ value: TeamIsolationMode; label: string }> = [
   { value: 'worktree', label: '独立 Git Worktree（推荐）' },
   { value: 'workspace', label: '共享当前工作区' },
+];
+
+const ROOM_VIEW_MODE_OPTIONS: Array<{ value: TeamRoomViewMode; label: string }> = [
+  { value: 'chat', label: '群聊模式（默认）' },
+  { value: 'cli-wall', label: '多 Bot CLI 终端墙' },
+];
+
+const CLI_WALL_ISOLATION_OPTIONS: Array<{ value: TeamWallIsolationMode; label: string }> = [
+  { value: 'worktree', label: '每成员独立 Worktree（推荐）' },
+  { value: 'shared', label: '共享当前项目目录' },
+];
+
+const MAX_ACTIVE_TERMINALS_OPTIONS = [
+  { value: '4', label: '最多 4 个活跃终端' },
+  { value: '6', label: '最多 6 个活跃终端' },
+  { value: '8', label: '最多 8 个活跃终端（推荐）' },
+  { value: '12', label: '最多 12 个活跃终端' },
+  { value: '16', label: '最多 16 个活跃终端' },
+];
+
+const HIBERNATE_IDLE_OPTIONS = [
+  { value: '0', label: '关闭自动休眠' },
+  { value: '10', label: '空闲 10 分钟后休眠' },
+  { value: '15', label: '空闲 15 分钟后休眠（推荐）' },
+  { value: '30', label: '空闲 30 分钟后休眠' },
+  { value: '60', label: '空闲 60 分钟后休眠' },
 ];
 
 export function TeamOrchestrationSettings({
@@ -330,6 +363,68 @@ export function TeamOrchestrationSettings({
                     value={settings.defaultIsolation || 'worktree'}
                     onChange={(val) => void patchSettings({ defaultIsolation: val as TeamIsolationMode }, '已更新默认隔离方式')}
                     options={ISOLATION_OPTIONS}
+                  />
+                </div>
+              }
+            />
+          </PreferenceGroup>
+
+          <PreferenceGroup
+            title="多群聊与 CLI 终端墙"
+            description="控制进入项目群聊时的默认视图、多 Bot 交互式 CLI 终端墙的目录隔离策略、全局 PTY 并发保护上限与空闲自动休眠。"
+          >
+            <PreferenceRow
+              title="群聊默认打开视图"
+              description="首次打开项目群聊时默认展示群聊对话流，还是直接进入多 Bot 并排 CLI 终端墙（每个群聊也可在顶栏随时独立切换）。"
+              control={
+                <div className="team-settings-select">
+                  <Select
+                    label="群聊默认打开视图"
+                    value={settings.defaultRoomViewMode || 'chat'}
+                    onChange={(val) => void patchSettings({ defaultRoomViewMode: val as TeamRoomViewMode }, '已更新群聊默认视图')}
+                    options={ROOM_VIEW_MODE_OPTIONS}
+                  />
+                </div>
+              }
+            />
+            <PreferenceRow
+              title="CLI 终端墙目录隔离策略"
+              description="独立 Worktree 避免多个交互式 CLI 同时改同一文件冲突；共享目录适合轻量查阅与本地联调。"
+              control={
+                <div className="team-settings-select">
+                  <Select
+                    label="CLI 终端墙目录隔离策略"
+                    value={settings.cliWallIsolationMode || 'worktree'}
+                    onChange={(val) => void patchSettings({ cliWallIsolationMode: val as TeamWallIsolationMode }, '已更新终端墙隔离策略')}
+                    options={CLI_WALL_ISOLATION_OPTIONS}
+                  />
+                </div>
+              }
+            />
+            <PreferenceRow
+              title="全局活跃 Bot 终端上限"
+              description="跨所有项目群聊同时保持运行态的最大交互式 CLI 进程数；超出后将自动休眠最久未操作的后台终端以节省内存。"
+              control={
+                <div className="team-settings-select">
+                  <Select
+                    label="全局活跃 Bot 终端上限"
+                    value={String(settings.maxActiveBotTerminals ?? 8)}
+                    onChange={(val) => void patchSettings({ maxActiveBotTerminals: Number(val) }, '已更新终端上限')}
+                    options={MAX_ACTIVE_TERMINALS_OPTIONS}
+                  />
+                </div>
+              }
+            />
+            <PreferenceRow
+              title="空闲终端自动休眠"
+              description="交互式 CLI 长时间无输入输出时自动保存末屏快照并回收子进程内存，再次点击一键 --resume 恢复会话。"
+              control={
+                <div className="team-settings-select">
+                  <Select
+                    label="空闲终端自动休眠"
+                    value={String(settings.idleTerminalHibernateMinutes ?? 15)}
+                    onChange={(val) => void patchSettings({ idleTerminalHibernateMinutes: Number(val) }, '已更新自动休眠时长')}
+                    options={HIBERNATE_IDLE_OPTIONS}
                   />
                 </div>
               }

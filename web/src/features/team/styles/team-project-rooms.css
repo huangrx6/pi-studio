@@ -72,9 +72,9 @@
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-gutter: stable;
-  padding: var(--space-6) var(--session-gutter) var(--space-8);
-  mask-image: linear-gradient(to bottom, var(--mask-opaque) 0, var(--mask-opaque) calc(100% - 26px), transparent 100%);
-  -webkit-mask-image: linear-gradient(to bottom, var(--mask-opaque) 0, var(--mask-opaque) calc(100% - 26px), transparent 100%);
+  padding: var(--space-6) var(--session-gutter) 48px;
+  mask-image: linear-gradient(to bottom, var(--mask-opaque) 0, var(--mask-opaque) calc(100% - 14px), transparent 100%);
+  -webkit-mask-image: linear-gradient(to bottom, var(--mask-opaque) 0, var(--mask-opaque) calc(100% - 14px), transparent 100%);
 }
 
 .tr-timeline-inner {
@@ -160,9 +160,16 @@
 .tr-bot-body {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
+  gap: 10px;
   padding-inline-start: 32px;
   min-width: 0;
+  max-width: 100%;
+}
+
+.tr-bot-body .assistant-content {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 
 .tr-bot-body .assistant-content blockquote,
@@ -262,40 +269,225 @@
   overflow-y: auto;
 }
 
-/* Tool Call Trace Chips */
-.tr-tool-trace {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
+/* Collapsible Tool Call Activity Trace (replaces noisy vertical pill walls) */
+.tr-activity-box {
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-control);
+  background: var(--surface-raised);
+  overflow: hidden;
+  max-width: 100%;
 }
 
-.tr-tool-chip {
-  display: inline-flex;
+.tr-activity-box.is-live {
+  border-color: var(--accent-soft-border);
+}
+
+.tr-activity-toggle {
+  width: 100%;
+  min-height: 32px;
+  display: flex;
   align-items: center;
-  gap: 5px;
-  max-width: 100%;
-  padding: 3px 8px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-inner);
-  background: var(--surface-raised);
+  gap: 7px;
+  padding: 5px 10px;
+  border: 0;
+  background: transparent;
   color: var(--muted);
   font-size: var(--text-caption);
-}
-
-.tr-tool-chip strong {
-  color: var(--text);
-  font-family: var(--mono);
   font-weight: var(--weight-medium);
-  flex: none;
+  cursor: pointer;
+  text-align: left;
+  transition: background var(--transition-fast), color var(--transition-fast);
 }
 
-.tr-tool-chip small {
+.tr-activity-toggle:hover {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.tr-activity-chevron,
+.tr-activity-icon {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.tr-activity-box.is-live .tr-activity-icon {
+  color: var(--accent);
+}
+
+.tr-activity-box:not(.is-live) .tr-activity-icon {
+  color: var(--success);
+}
+
+.tr-activity-title {
+  color: var(--text);
+  font-weight: var(--weight-medium);
+  flex-shrink: 0;
+}
+
+.tr-activity-latest {
+  flex: 1;
+  min-width: 0;
   font-family: var(--mono);
+  font-size: var(--text-description);
   color: var(--faint);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  max-width: 280px;
+}
+
+.tr-activity-count {
+  margin-inline-start: auto;
+  padding: 1px 6px;
+  border-radius: var(--radius-tag);
+  background: var(--surface-soft);
+  color: var(--muted);
+  font-size: var(--text-description);
+  flex-shrink: 0;
+}
+
+.tr-activity-live-tail,
+.tr-activity-list {
+  border-top: 1px solid var(--divider);
+  padding: 6px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  background: color-mix(in srgb, var(--surface) 60%, var(--surface-raised));
+}
+
+.tr-activity-list {
+  max-height: 240px;
+  overflow-y: auto;
+}
+
+.tr-activity-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 24px;
+  padding: 2px 4px;
+  border-radius: var(--radius-inner);
+  font-size: var(--text-label);
+  min-width: 0;
+}
+
+.tr-activity-row.is-running {
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+
+.tr-activity-status-icon {
+  display: inline-flex;
+  align-items: center;
+  color: var(--success);
+  flex-shrink: 0;
+}
+
+.tr-activity-row.is-running .tr-activity-status-icon {
+  color: var(--accent);
+}
+
+.tr-activity-row.is-failed .tr-activity-status-icon {
+  color: var(--error);
+}
+
+.tr-activity-step-no {
+  font-family: var(--mono);
+  font-size: var(--text-description);
+  color: var(--faint);
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+
+.tr-activity-step-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 6px;
+  border-radius: var(--radius-tag);
+  background: var(--surface-soft);
+  color: var(--muted);
+  font-size: var(--text-description);
+  flex-shrink: 0;
+}
+
+.tr-activity-step-cmd {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--mono);
+  font-size: var(--text-description);
+  color: var(--text-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Clean, Unclipped Bot Error Card */
+.tr-error-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 11px 14px;
+  border: 1px solid var(--error-border);
+  border-radius: var(--radius-control);
+  background: var(--error-soft);
+  color: var(--error);
+  font-size: var(--text-body);
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.tr-error-card-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.tr-error-card-icon {
+  margin-top: 2px;
+  flex-shrink: 0;
+}
+
+.tr-error-card-text {
+  flex: 1;
+  min-width: 0;
+  white-space: pre-wrap;
+}
+
+.tr-error-card-detail {
+  padding-inline-start: 23px;
+}
+
+.tr-error-detail-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: var(--text-description);
+  cursor: pointer;
+}
+
+.tr-error-detail-toggle:hover {
+  color: var(--text);
+}
+
+.tr-error-raw {
+  margin: 6px 0 0;
+  padding: 8px 10px;
+  border-radius: var(--radius-inner);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: var(--text-description);
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 160px;
+  overflow-y: auto;
 }
 
 /* Live Active Room Task Status Banner above Composer */

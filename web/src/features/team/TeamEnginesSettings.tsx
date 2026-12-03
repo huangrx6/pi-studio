@@ -21,6 +21,7 @@ import type {
   TeamSettings,
 } from '../../types/team';
 import { ENGINE_META, TeamEngineIcon } from './TeamEngineBadge';
+import { copyTeamText, resolveEngineInstallAction } from './team-display';
 import './styles/team-settings.css';
 
 const REASONING_OPTIONS: Array<{ value: TeamEngineReasoning; label: string }> = [
@@ -220,7 +221,7 @@ export function TeamEnginesSettings({
     const health = healthMap[engine.id];
     const isProbing = probingId === engine.id;
     const isSaving = savingId === engine.id;
-    const installHint = engine.installHint || '';
+    const installAction = resolveEngineInstallAction(engine);
     const hasDraftChanges = !isSameEnginePref(draft, saved);
     const mcpSupported = Boolean(engine.mcpInjection && engine.mcpInjection !== 'prompt_only');
 
@@ -298,21 +299,26 @@ export function TeamEnginesSettings({
                   </button>
                 )}
               </>
-            ) : installHint ? (
+            ) : installAction.kind === 'command' ? (
               <button
                 type="button"
                 className="team-engine-install-cmd"
-                title={`复制安装命令：${installHint}`}
+                title={`复制安装命令：${installAction.command}`}
                 onClick={() => {
-                  void navigator.clipboard?.writeText(installHint).then(() => {
+                  void copyTeamText(installAction.command).then((ok) => {
+                    if (!ok) return;
                     setCopiedCmd(engine.id);
                     toast.success('已复制安装命令');
-                  }).catch(() => {});
+                  });
                 }}
               >
                 {copiedCmd === engine.id ? <Check size={12} aria-hidden="true" /> : <Copy size={12} aria-hidden="true" />}
-                <span>{installHint}</span>
+                <span>{installAction.command}</span>
               </button>
+            ) : installAction.kind === 'note' ? (
+              <span className="team-engine-install-note" title={installAction.hint}>
+                {installAction.hint}
+              </span>
             ) : null}
             {engine.id !== 'pi-studio' && (
               <button

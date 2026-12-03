@@ -14,11 +14,29 @@ type SubscriptionWaiter = {
   timer: ReturnType<typeof setTimeout>;
 };
 
+export type UseExtensionDataViewOptions = {
+  beforeClose?: (subscriptionId: string) => Promise<unknown> | undefined;
+  /**
+   * Keep the live subscription connected while the surrounding surface is hidden
+   * (e.g. a mounted interactive extension iframe inside an inactive tool tab),
+   * so blur/debounced saves and background updates never stall or disconnect.
+   */
+  keepAliveWhileHidden?: boolean;
+};
+
 export function useExtensionDataView(
   { sourceId, cwd, sessionId, modelRef, viewParams }: ExtensionDataViewOpenRequest,
-  beforeClose?: (subscriptionId: string) => Promise<unknown> | undefined,
+  beforeCloseOrOptions?:
+    | ((subscriptionId: string) => Promise<unknown> | undefined)
+    | UseExtensionDataViewOptions,
 ) {
+  const options: UseExtensionDataViewOptions = typeof beforeCloseOrOptions === 'function'
+    ? { beforeClose: beforeCloseOrOptions }
+    : (beforeCloseOrOptions ?? {});
   const surfaceActive = useSurfaceActive();
+  const active = Boolean(options.keepAliveWhileHidden) || surfaceActive;
+  const activeRef = useRef(active);
+  activeRef.current = active;
   const [owned, setOwned] = useState<OwnedExtensionDataViewSnapshot | null>(null);
   const current = useRef<OwnedExtensionDataViewSnapshot | null>(null);
   const liveRef = useRef<OwnedExtensionDataViewSnapshot | null>(null);
@@ -28,8 +46,8 @@ export function useExtensionDataView(
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
   const autoRetriesRef = useRef(0);
-  const beforeCloseRef = useRef(beforeClose);
-  beforeCloseRef.current = beforeClose;
+  const beforeCloseRef = useRef(options.beforeClose);
+  beforeCloseRef.current = options.beforeClose;
   const serializedParams = useMemo(() => (viewParams ? JSON.stringify(viewParams) : ''), [viewParams]);
 
   const settleWaitersWith = useCallback((value: OwnedExtensionDataViewSnapshot) => {
@@ -51,9 +69,12 @@ export function useExtensionDataView(
 
   const waitForSubscription = useCallback((options?: { excludeId?: string; timeoutMs?: number }) => {
     const excludeId = options?.excludeId;
-    const active = liveRef.current;
-    if (active && (!excludeId || active.subscriptionId !== excludeId)) {
-      return Promise.resolve(active);
+    const live = liveRef.current;
+    if (live && (!excludeId || live.subscriptionId !== excludeId)) {
+      return Promise.resolve(live);
+    }
+    if (!activeRef.current) {
+      return Promise.reject(new Error('插件视图当前未激活'));
     }
     const timeoutMs = options?.timeoutMs ?? 8_000;
     return new Promise<OwnedExtensionDataViewSnapshot>((resolve, reject) => {
@@ -97,17 +118,18 @@ export function useExtensionDataView(
   }, [cwd, modelRef, serializedParams, sessionId, sourceId]);
 
   useEffect(() => {
-    if (!surfaceActive || typeof window.piApi.onExtensionsChanged !== 'function') return;
+    if (!active || typeof window.piApi.onExtensionsChanged !== 'function') return;
     return window.piApi.onExtensionsChanged(() => {
       liveRef.current = null;
       autoRetriesRef.current = 0;
       setAttempt(previous => previous + 1);
     });
-  }, [surfaceActive]);
+  }, [active]);
 
   useEffect(() => {
-    if (!surfaceActive) {
+    if (!active) {
       liveRef.current = null;
+      rejectAllWaiters(new Error('插件视图当前未激活'));
       return;
     }
     let disposed = false;
@@ -183,7 +205,7 @@ export function useExtensionDataView(
       off();
       if (subscriptionId) void close(subscriptionId);
     };
-  }, [attempt, cwd, modelRef, rejectAllWaiters, serializedParams, sessionId, settleWaitersWith, sourceId, surfaceActive]);
+  }, [active, attempt, cwd, modelRef, rejectAllWaiters, serializedParams, sessionId, settleWaitersWith, sourceId]);
 
   return {
     owned,

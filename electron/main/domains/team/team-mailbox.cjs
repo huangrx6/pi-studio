@@ -452,17 +452,28 @@ function extractMentionedBots(content, roomBots) {
     return [...roomBots];
   }
   const ordered = [...roomBots].sort((a, b) => String(b.name || '').length - String(a.name || '').length);
-  const mentioned = [];
-  let remaining = lower;
+  const matched = [];
+  let masked = lower;
   for (const bot of ordered) {
     const token = `@${String(bot.name || '').trim().toLowerCase()}`;
     if (token.length <= 1) continue;
-    if (remaining.includes(token)) {
-      mentioned.push(bot);
-      remaining = remaining.split(token).join(' ');
+    const pos = masked.indexOf(token);
+    if (pos !== -1) {
+      matched.push({ bot, pos });
+      masked = masked.split(token).join(' '.repeat(token.length));
     }
   }
-  return mentioned;
+  // Preserve the exact mention order written by the user so `@A 先...后 @B ...` stays ordered.
+  matched.sort((a, b) => a.pos - b.pos);
+  return matched.map((item) => item.bot);
+}
+
+function isSequentialMentionPipeline(content, targets) {
+  if (!Array.isArray(targets) || targets.length < 2) return false;
+  const text = String(content || '');
+  if (/(?:^|\s)@(?:all|所有人)(?=\s|$|[，。！？,.!?:：])/i.test(text)) return false;
+  // Detect explicit handoff / staged ordering cues like `先...后`, `再`, `然后`, `接着`, `随后`, `完成后`, `->`, `→`, `then`.
+  return /(?:先[\s\S]{1,160}(?:后|再|然后|接着|随后|完成后)|完成后[\s\S]{0,40}@|(?:->|→)\s*@|\bthen\s+@)/i.test(text);
 }
 
 function sendHumanRoomMessage(
@@ -558,6 +569,7 @@ function sendHumanRoomMessage(
       ? targets.slice(0, 3)
       : (joinedBots.length > 0 ? [leadInRoom || joinedBots[0]].filter(Boolean) : []);
     if (replyTargets.length > 0) {
+      const sequential = isSequentialMentionPipeline(text, replyTargets);
       triggerChatReplies({
         room: {
           id: room.id,
@@ -566,7 +578,8 @@ function sendHumanRoomMessage(
           leadBotId: room.lead_bot_id || '',
         },
         message,
-        targets: replyTargets,
+        targets: sequential ? [replyTargets[0]] : replyTargets,
+        pipelineTargets: sequential ? replyTargets.slice(1) : [],
         roomBots: joinedBots.length ? joinedBots : targets,
       });
     }

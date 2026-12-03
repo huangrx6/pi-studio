@@ -49,6 +49,10 @@ const DEFAULT_TEAM_SETTINGS = Object.freeze({
   autoCleanupWorktreeOnDelivery: true,
   defaultIsolation: 'worktree',
   visualTheme: 'anime',
+  defaultRoomViewMode: 'chat',
+  cliWallIsolationMode: 'worktree',
+  maxActiveBotTerminals: 8,
+  idleTerminalHibernateMinutes: 15,
   engines: {},
 });
 
@@ -479,6 +483,14 @@ function getTeamSettings() {
       : Boolean(raw.autoCleanupWorktreeOnDelivery),
     defaultIsolation: ISOLATION_MODES.has(raw?.defaultIsolation) ? raw.defaultIsolation : DEFAULT_TEAM_SETTINGS.defaultIsolation,
     visualTheme: raw?.visualTheme === 'sculpture' ? 'sculpture' : 'anime',
+    defaultRoomViewMode: raw?.defaultRoomViewMode === 'cli-wall' ? 'cli-wall' : 'chat',
+    cliWallIsolationMode: raw?.cliWallIsolationMode === 'shared' ? 'shared' : 'worktree',
+    maxActiveBotTerminals: Number.isFinite(Number(raw?.maxActiveBotTerminals))
+      ? Math.max(2, Math.min(16, Math.floor(Number(raw.maxActiveBotTerminals))))
+      : DEFAULT_TEAM_SETTINGS.maxActiveBotTerminals,
+    idleTerminalHibernateMinutes: raw?.idleTerminalHibernateMinutes !== undefined && Number.isFinite(Number(raw.idleTerminalHibernateMinutes))
+      ? Math.max(0, Math.min(240, Math.floor(Number(raw.idleTerminalHibernateMinutes))))
+      : DEFAULT_TEAM_SETTINGS.idleTerminalHibernateMinutes,
     engines: sanitizeEnginesMap(raw?.engines),
   };
 }
@@ -533,6 +545,18 @@ function saveTeamSettings(patch = {}) {
       visualTheme: patch.visualTheme === 'anime' || patch.visualTheme === 'sculpture'
         ? patch.visualTheme
         : current.visualTheme,
+      defaultRoomViewMode: patch.defaultRoomViewMode === 'chat' || patch.defaultRoomViewMode === 'cli-wall'
+        ? patch.defaultRoomViewMode
+        : current.defaultRoomViewMode,
+      cliWallIsolationMode: patch.cliWallIsolationMode === 'worktree' || patch.cliWallIsolationMode === 'shared'
+        ? patch.cliWallIsolationMode
+        : current.cliWallIsolationMode,
+      maxActiveBotTerminals: patch.maxActiveBotTerminals !== undefined
+        ? Math.max(2, Math.min(16, Math.floor(Number(patch.maxActiveBotTerminals) || current.maxActiveBotTerminals)))
+        : current.maxActiveBotTerminals,
+      idleTerminalHibernateMinutes: patch.idleTerminalHibernateMinutes !== undefined
+        ? Math.max(0, Math.min(240, Math.floor(Number(patch.idleTerminalHibernateMinutes))))
+        : current.idleTerminalHibernateMinutes,
       engines: nextEngines,
     };
     if (patch.defaultDeliveryByWorkspace && typeof patch.defaultDeliveryByWorkspace === 'object') {

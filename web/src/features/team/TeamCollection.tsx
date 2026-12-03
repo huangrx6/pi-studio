@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { errorText } from '../../shared/lib/error-text';
 import { LoadingState } from '../../shared/ui/LoadingState';
 import { SettingsDialog } from '../../shared/settings/SettingsDialog';
-import type { TeamBot, TeamProjectState, TeamRoom } from '../../types/team';
+import type { TeamBot, TeamProjectState, TeamRoom, TeamRoomViewMode } from '../../types/team';
 import { TeamBotAvatar } from './TeamBotAvatar';
 import { TeamEngineBadge } from './TeamEngineBadge';
 import { TeamProjectRooms } from './TeamProjectRooms';
@@ -89,17 +89,23 @@ function TeamEditDialog({ editor, bots, onSave, onClose }: {
 export function TeamCollection({
   project,
   roomId,
+  viewMode = 'chat',
   createRoomToken,
   onOpenRoom,
   onOpenBoard,
   onOpenTask,
+  onRoomsSync,
+  onDefaultViewModeSync,
 }: {
   project: { cwd: string; name: string };
   roomId?: string;
+  viewMode?: TeamRoomViewMode;
   createRoomToken?: number;
   onOpenRoom: (id?: string) => void;
   onOpenBoard?: () => void;
   onOpenTask?: (cwd: string, taskId: string, openWorkbench?: boolean) => void;
+  onRoomsSync?: (rooms: TeamRoom[]) => void;
+  onDefaultViewModeSync?: (mode: TeamRoomViewMode) => void;
 }) {
   const [state, setState] = useState<TeamProjectState | null>(null);
   const [editor, setEditor] = useState<TeamEditor | null>(null);
@@ -125,7 +131,12 @@ export function TeamCollection({
         const result = overview
           ? { bots: overview.bots, rooms: overview.rooms }
           : await window.piApi.teamProject(cwd);
-        if (active) setState(result);
+        if (active) {
+          setState(result);
+          if (overview?.settings?.defaultRoomViewMode) {
+            onDefaultViewModeSync?.(overview.settings.defaultRoomViewMode);
+          }
+        }
       } catch (cause) {
         if (active && !silent) setError(errorText(cause));
       }
@@ -171,6 +182,10 @@ export function TeamCollection({
       unsubList?.();
     };
   }, [cwd, attempt]);
+
+  useEffect(() => {
+    if (state) onRoomsSync?.(state.rooms);
+  }, [state, onRoomsSync]);
 
   useEffect(() => {
     if (!state || !roomId) return;
@@ -230,6 +245,7 @@ export function TeamCollection({
         rooms={state.rooms}
         bots={state.bots}
         roomId={roomId}
+        viewMode={viewMode}
         onOpenRoom={onOpenRoom}
         onOpenBoard={onOpenBoard}
         onCreateRoom={() => setEditor({ kind: 'room' })}
