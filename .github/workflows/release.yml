@@ -260,7 +260,7 @@ jobs:
             binary_arch=arm64
           fi
           executable="$PWD/release/$app_dir/Pi Studio.app/Contents/MacOS/Pi Studio"
-          lipo -verify_arch "$binary_arch" "$executable"
+          lipo "$executable" -verify_arch "$binary_arch"
           echo "PI_STUDIO_PACKAGED_APP=$executable" >> "$GITHUB_ENV"
 
       - name: Packaged startup regression

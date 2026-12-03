@@ -241,7 +241,7 @@ function compileHelperExecutable(executablePath, { arch, quiet }) {
   // The release workflow keys this file by target architecture, toolchain and source.
   const compilerOutputCache = process.env.PI_STUDIO_SWIFT_HELPER_CACHE;
   if (compilerOutputCache && fs.statSync(compilerOutputCache, { throwIfNoEntry: false })?.size > 0) {
-    execFileSync('/usr/bin/lipo', ['-verify_arch', binaryArch, compilerOutputCache]);
+    execFileSync('/usr/bin/lipo', [compilerOutputCache, '-verify_arch', binaryArch]);
     fs.copyFileSync(compilerOutputCache, executablePath);
     if (!quiet) console.log(`[computer-use] Reused Swift compiler output (${arch})`);
     return;
