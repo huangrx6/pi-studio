@@ -62,9 +62,11 @@ jobs:
           node scripts/release/validate-release-notes.mjs "$RELEASE_TAG"
           echo "commit=$commit" >> "$GITHUB_OUTPUT"
           release_script=$(node -p 'require("./package.json").scripts["release:dist"].split(" ").at(-1)')
+          # The x64 cross-build uses a different Apple Silicon runner image so it
+          # does not compete with the arm64 build for the same image allocation.
           # Older tagged scripts only accept --current for single-architecture builds.
           x64_runner=macos-26-intel
-          if [[ "$(bash "$release_script" --help)" == *--x64* ]]; then x64_runner=macos-26; fi
+          if [[ "$(bash "$release_script" --help)" == *--x64* ]]; then x64_runner=macos-15; fi
           echo "x64_runner=$x64_runner" >> "$GITHUB_OUTPUT"
           node <<'NODE' >> "$GITHUB_OUTPUT"
           const { dirname } = require('node:path');
@@ -80,6 +82,7 @@ jobs:
     name: Build macOS (${{ matrix.arch }})
     strategy:
       fail-fast: false
+      max-parallel: 2
       matrix:
         arch: [arm64, x64]
     runs-on: ${{ matrix.arch == 'x64' && needs.prepare-macos.outputs.x64_runner || 'macos-26' }}
