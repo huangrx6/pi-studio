@@ -257,7 +257,7 @@ test('broadcastRoomTerminal lazy-starts PTY with Bracketed Paste, steers task_mi
   const h = createHarness();
   h.setActiveTask('bot-codex', { id: 'task-88', seqNo: 88, title: '重构路由' });
 
-  // Override spawnPty to immediately announce Bracketed Paste support (\x1b[?2004h).
+  // The fake PTY stays silent through startup, so the readiness timeout must deliver the broadcast.
   const res = await h.manager.broadcastRoomTerminal('room-1', {
     text: '第一行需求\n第二行补充说明',
     all: true,
@@ -266,6 +266,7 @@ test('broadcastRoomTerminal lazy-starts PTY with Bracketed Paste, steers task_mi
 
   assert.equal(res.ok, true);
   assert.equal(h.spawned.length, 1, 'Only external idle PTY bot should be lazy-started');
+  assert.deepEqual(h.spawned[0].pty.written, ['第一行需求\n第二行补充说明\r']);
   assert.equal(h.steered.length, 1);
   assert.equal(h.steered[0].taskId, 'task-88');
   assert.equal(h.durableBroadcasts.length, 1);

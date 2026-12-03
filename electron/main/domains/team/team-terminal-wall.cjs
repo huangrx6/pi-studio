@@ -914,7 +914,6 @@ function createTeamTerminalWallManager(deps = {}) {
         resolve();
       };
       const timer = setTimeout(finish, timeoutMs);
-      if (typeof timer.unref === 'function') timer.unref();
       session.firstDataResolvers.push(finish);
     });
   }
