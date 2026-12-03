@@ -98,4 +98,11 @@ test('temporary chat restores its own transcript, images and model context after
   assert.equal(chat.temporaryHistory().length, 1);
   assert.deepEqual(getStudioDatabase().listConversations(), []);
   assert.deepEqual(getStudioDatabase().listWorkspaces(), []);
+
+  // Permanently deleting a temporary chat against real Pi Durable tables must clean
+  // up pi_temporary_* rows (including scope_kind/owner_id documents) without SQL errors.
+  const deleted = await chat.deleteTemporaryChat(2, id);
+  assert.deepEqual(deleted, { ok: true, deleted: true });
+  assert.deepEqual(chat.temporaryHistory(), []);
+  assert.equal(await chat.temporaryRead(id), null);
 });

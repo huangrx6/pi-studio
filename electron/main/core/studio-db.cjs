@@ -3060,14 +3060,48 @@ class StudioDatabase {
         const tableExists = (name) => Boolean(
           this.db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(name),
         );
-        if (tableExists('pi_temporary_documents') && tableExists('pi_temporary_document_revisions')) {
+        const taskIds = tableExists('pi_temporary_tasks')
+          ? this.db.prepare('SELECT id FROM pi_temporary_tasks WHERE conversation_id = ?')
+            .all(durableId)
+            .map((row) => Number(row.id))
+            .filter((value) => Number.isSafeInteger(value) && value > 0)
+          : [];
+        const entryIds = tableExists('pi_temporary_entries')
+          ? this.db.prepare('SELECT id FROM pi_temporary_entries WHERE conversation_id = ?')
+            .all(durableId)
+            .map((row) => Number(row.id))
+            .filter((value) => Number.isSafeInteger(value) && value > 0)
+          : [];
+        const submissionIds = tableExists('pi_temporary_submissions')
+          ? this.db.prepare('SELECT id FROM pi_temporary_submissions WHERE conversation_id = ?')
+            .all(durableId)
+            .map((row) => Number(row.id))
+            .filter((value) => Number.isSafeInteger(value) && value > 0)
+          : [];
+        const documentIds = tableExists('pi_temporary_documents')
+          ? this.db.prepare(`
+              SELECT id FROM pi_temporary_documents
+              WHERE (scope_kind = 'conversation' AND owner_id = ?)
+                OR (scope_kind = 'task' AND owner_id IN (SELECT value FROM json_each(?)))
+            `).all(durableId, JSON.stringify(taskIds))
+            .map((row) => Number(row.id))
+            .filter((value) => Number.isSafeInteger(value) && value > 0)
+          : [];
+
+        if (documentIds.length) {
+          const encodedDocuments = JSON.stringify(documentIds);
+          if (tableExists('pi_temporary_document_revisions')) {
+            this.db.prepare(`
+              DELETE FROM pi_temporary_document_revisions
+              WHERE document_id IN (SELECT value FROM json_each(?))
+            `).run(encodedDocuments);
+          }
           this.db.prepare(`
-            DELETE FROM pi_temporary_document_revisions
-            WHERE document_id IN (SELECT id FROM pi_temporary_documents WHERE conversation_id = ?)
-          `).run(durableId);
+            DELETE FROM pi_temporary_documents
+            WHERE id IN (SELECT value FROM json_each(?))
+          `).run(encodedDocuments);
         }
         for (const [table, column] of [
-          ['pi_temporary_documents', 'conversation_id'],
           ['pi_temporary_submissions', 'conversation_id'],
           ['pi_temporary_tasks', 'conversation_id'],
           ['pi_temporary_entries', 'conversation_id'],
@@ -3076,6 +3110,13 @@ class StudioDatabase {
           if (tableExists(table)) {
             this.db.prepare(`DELETE FROM ${table} WHERE ${column} = ?`).run(durableId);
           }
+        }
+        if (tableExists('pi_temporary_record_ids')) {
+          const recordIds = [durableId, ...entryIds, ...submissionIds, ...taskIds, ...documentIds];
+          this.db.prepare(`
+            DELETE FROM pi_temporary_record_ids
+            WHERE id IN (SELECT value FROM json_each(?))
+          `).run(JSON.stringify(recordIds));
         }
       }
       return existing;
