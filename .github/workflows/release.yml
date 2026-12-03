@@ -213,12 +213,21 @@ jobs:
             arch -x86_64 /usr/bin/true
           fi
 
+      - name: Fingerprint the renderer inputs
+        id: renderer-inputs
+        shell: bash
+        run: &renderer-cache-key |
+          fingerprint=$(git ls-tree HEAD -- web assets sdk remote/protocol vite.config.ts tsconfig.json \
+            scripts/icons/material-file-theme.ts scripts/build/pdfjs-assets.ts package.json pnpm-lock.yaml \
+            pnpm-workspace.yaml .npmrc .env .env.production .env.local .env.production.local | git hash-object --stdin)
+          echo "key=desktop-renderer-v2-$fingerprint" >> "$GITHUB_OUTPUT"
+
       - name: Restore the validated desktop renderer
         id: renderer-cache
         uses: actions/cache/restore@v5
         with: &renderer-cache
           path: dist/renderer
-          key: desktop-renderer-v1-${{ hashFiles('web/**', 'assets/**', 'sdk/**', 'remote/protocol/**', 'vite.config.*', 'tsconfig*.json', 'scripts/icons/material-file-theme.ts', 'scripts/build/pdfjs-assets.ts', 'package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', '.npmrc', '.env*') }}
+          key: ${{ steps.renderer-inputs.outputs.key }}
           enableCrossOsArchive: true
 
       - name: Identify the Swift compiler and SDK
@@ -355,6 +364,11 @@ jobs:
             git apply --directory="$builder" "$patch"
           fi
       - run: pnpm run extension validate extensions/pi-project-scripts --scope user --json
+
+      - name: Fingerprint the renderer inputs
+        id: renderer-inputs
+        shell: bash
+        run: *renderer-cache-key
 
       - name: Restore the validated desktop renderer
         id: renderer-cache

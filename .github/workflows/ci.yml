@@ -38,13 +38,23 @@ jobs:
       - name: Typecheck & build web bundle
         run: pnpm run build
 
-      - name: Look up the renderer cache for release packaging
+      - name: Fingerprint the renderer inputs
         if: github.event_name == 'push' && github.ref_name == github.event.repository.default_branch
+        id: renderer-inputs
+        shell: bash
+        run: |
+          fingerprint=$(git ls-tree HEAD -- web assets sdk remote/protocol vite.config.ts tsconfig.json \
+            scripts/icons/material-file-theme.ts scripts/build/pdfjs-assets.ts package.json pnpm-lock.yaml \
+            pnpm-workspace.yaml .npmrc .env .env.production .env.local .env.production.local | git hash-object --stdin)
+          echo "key=desktop-renderer-v2-$fingerprint" >> "$GITHUB_OUTPUT"
+
+      - name: Look up the renderer cache for release packaging
+        if: steps.renderer-inputs.outputs.key
         id: renderer-cache
         uses: actions/cache/restore@v5
         with:
           path: dist/renderer
-          key: desktop-renderer-v1-${{ hashFiles('web/**', 'assets/**', 'sdk/**', 'remote/protocol/**', 'vite.config.*', 'tsconfig*.json', 'scripts/icons/material-file-theme.ts', 'scripts/build/pdfjs-assets.ts', 'package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', '.npmrc', '.env*') }}
+          key: ${{ steps.renderer-inputs.outputs.key }}
           enableCrossOsArchive: true
           lookup-only: true
 
