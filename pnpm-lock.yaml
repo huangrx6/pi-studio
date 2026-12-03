@@ -27,8 +27,8 @@ importers:
         specifier: 1.5.2
         version: 1.5.2
       '@earendil-works/pi-telemetry':
-        specifier: 1.5.2
-        version: 1.5.2
+        specifier: 1.7.0
+        version: 1.7.0
       '@pi-studio/remote-protocol':
         specifier: workspace:*
         version: link:remote/protocol
@@ -419,6 +419,10 @@ packages:
 
   '@earendil-works/pi-telemetry@1.5.2':
     resolution: {integrity: sha512-m+cumjIqNh1aMISi/9ttcG3ZOwIdriPbz/eMyWmRMJCGa/WcgY1RX4lrb7HvsHhSfI/JUeBESA4nOCr8C3y5ow==}
+    engines: {node: '>=22.19.0'}
+
+  '@earendil-works/pi-telemetry@1.7.0':
+    resolution: {integrity: sha512-QZkngqktohuFZ2TZuJSXDuUntld4sCMW1tkUPaD4moMEX/z1lwcjycXnd9ChO9HNxm/Jfo+UTiC+N2hkAF9b0w==}
     engines: {node: '>=22.19.0'}
 
   '@electron-internal/extract-zip@1.0.6':
@@ -4422,6 +4426,8 @@ snapshots:
   '@earendil-works/pi-schema@1.5.2': {}
 
   '@earendil-works/pi-telemetry@1.5.2': {}
+
+  '@earendil-works/pi-telemetry@1.7.0': {}
 
   '@electron-internal/extract-zip@1.0.6': {}
 
