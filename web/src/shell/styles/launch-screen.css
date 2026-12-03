@@ -1,5 +1,12 @@
 /* The document paints this before React or workspace data is ready. */
 .launch-screen {
+  --launch-duration: 1850ms;
+  --launch-snap: cubic-bezier(.22, 1.18, .36, 1);
+  --launch-glide: cubic-bezier(.22, 1, .36, 1);
+  --launch-ink: var(--text);
+  --launch-fill: color-mix(in srgb, var(--accent) 40%, var(--surface-floating));
+  --launch-cube-fill: var(--accent);
+  --launch-extrude: var(--text);
   position: fixed;
   inset: 0;
   z-index: 10000;
@@ -12,142 +19,285 @@
   -webkit-app-region: drag;
 }
 
-.launch-mark {
-  --launch-duration: 2350ms;
-  --write-ease: cubic-bezier(.32,.12,.32,1);
-  --lift-ease: cubic-bezier(.4,0,.25,1);
+:root[data-theme='dark'] .launch-screen {
+  --launch-ink: var(--bg);
+  --launch-fill: color-mix(in srgb, var(--accent) 42%, var(--text));
+  --launch-cube-fill: var(--accent);
+  --launch-extrude: color-mix(in srgb, var(--accent) 78%, var(--bg));
+}
+
+.launch-stage {
   display: grid;
-  justify-items: center;
-  gap: var(--space-3);
+  place-items: center;
+  padding: var(--space-6);
 }
 
-.launch-symbol {
-  --unit: calc(100% / 64); /* The source mark has a 64 × 64 viewBox. */
+.launch-lockup {
+  --lockup-shift: 108px;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-5);
+}
+
+.launch-mark-wrap {
   position: relative;
+  width: 86px;
+  height: 82px;
+  flex: none;
+}
+
+.launch-mark-svg {
   display: block;
-  width: 76px;
-  aspect-ratio: 1;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
 }
 
-.launch-symbol > .pi-mark,
-.launch-strokes > span,
-.launch-strokes::after {
-  position: absolute;
-  inset: 0;
+/* Sculpted neo-graphic 3D block: thick ink outline + luminous tinted face +
+   solid chained 6px isometric extrusion that tracks every animated stroke. */
+.launch-sculpt {
+  transform-box: fill-box;
+  transform-origin: center;
+  transform: skewX(-8deg);
+  filter:
+    drop-shadow(1px 1.15px 0 var(--launch-extrude))
+    drop-shadow(1px 1.15px 0 var(--launch-extrude))
+    drop-shadow(1px 1.15px 0 var(--launch-extrude))
+    drop-shadow(1px 1.15px 0 var(--launch-extrude))
+    drop-shadow(1px 1.15px 0 var(--launch-extrude))
+    drop-shadow(1px 1.15px 0 var(--launch-extrude));
 }
 
-.launch-symbol > .pi-mark { width: 100%; }
-
-/* Both layers sample the same SVG. Only the ink revealed behind its mask moves. */
-.launch-strokes.pi-mark {
-  clip-path: var(--pi-body-clip);
-  background: transparent;
-}
-.launch-strokes > span,
-.launch-strokes::after {
-  background: currentColor;
-}
-.launch-strokes::after { content: ''; } /* The finished frame uses the whole body mask. */
-.launch-strokes > .launch-beam {
-  left: calc(.25 * var(--unit));
-  right: calc((64 - 55.5) * var(--unit));
-  bottom: calc((64 - 15.75) * var(--unit));
-  transform-origin: left center;
-}
-.launch-strokes > .launch-leg-left,
-.launch-strokes > .launch-leg-right {
-  top: calc(13 * var(--unit));
-  bottom: calc((64 - 53.75) * var(--unit));
-  transform-origin: center top;
-}
-.launch-strokes > .launch-leg-left { right: 50%; }
-.launch-strokes > .launch-leg-right { left: 50%; }
-.launch-cursor {
-  /* Each offset puts the center of the original cursor (60.375, 50.375) on the nib. */
-  --beam-start: calc((.25 - 60.375) * var(--unit));
-  --beam-end: calc((55.5 - 60.375) * var(--unit));
-  --left-leg: calc((14.5 - 60.375) * var(--unit));
-  --right-leg: calc((42.75 - 60.375) * var(--unit));
-  --cap: calc((13 - 50.375) * var(--unit));
-  --foot: calc((53.75 - 50.375) * var(--unit));
-  color: color-mix(in srgb, var(--scheme-ocean) 75%, var(--text));
-  clip-path: var(--pi-cursor-clip);
+.launch-part {
+  transform-box: fill-box;
+  transform-origin: center;
 }
 
-@media (forced-colors: active) {
-  .launch-strokes.pi-mark {
-    color: CanvasText;
-    background: transparent !important;
-  }
+.launch-outline-layer {
+  fill: var(--launch-ink);
+  stroke: var(--launch-ink);
+  stroke-width: 6.4;
+  stroke-linejoin: round;
+}
+
+.launch-body-fill {
+  fill: var(--launch-fill);
+}
+
+.launch-cube-fill {
+  fill: var(--launch-cube-fill);
+}
+
+.launch-wordmark-clip {
+  overflow: hidden;
+  padding: var(--space-2) var(--space-3) var(--space-2) var(--space-1);
+  margin: calc(var(--space-2) * -1) calc(var(--space-3) * -1) calc(var(--space-2) * -1) calc(var(--space-1) * -1);
 }
 
 .launch-wordmark {
-  font: var(--weight-medium) var(--text-heading)/1 var(--font);
-  letter-spacing: -.035em;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.16em;
+  font-family: var(--font);
+  font-size: calc(var(--text-display) * 1.92);
+  font-weight: var(--weight-bold);
+  font-style: italic;
+  line-height: 1;
+  letter-spacing: -.055em;
+  white-space: nowrap;
+  -webkit-text-stroke: 0.9px currentColor;
   -webkit-font-smoothing: antialiased;
 }
 
-@media (prefers-reduced-motion: no-preference) {
-  .launch-beam { animation: launch-write-beam var(--launch-duration) var(--write-ease) both; }
-  .launch-leg-left { animation: launch-write-left var(--launch-duration) var(--write-ease) both; }
-  .launch-leg-right { animation: launch-write-right var(--launch-duration) var(--write-ease) both; }
-  .launch-strokes::after { animation: launch-set-ink var(--launch-duration) step-end both; }
-  .launch-cursor {
-    animation:
-      launch-write-cursor var(--launch-duration) var(--write-ease) both,
-      launch-waiting-cursor 1.4s ease-in-out var(--launch-duration) infinite;
+.launch-word-studio {
+  color: color-mix(in srgb, var(--text) 86%, var(--muted));
+}
+
+@media (forced-colors: active) {
+  .launch-sculpt {
+    filter: none;
   }
+
+  .launch-outline-layer {
+    fill: CanvasText;
+    stroke: CanvasText;
+  }
+
+  .launch-body-fill {
+    fill: Canvas;
+  }
+
+  .launch-cube-fill {
+    fill: Highlight;
+  }
+
   .launch-wordmark {
-    animation: launch-wordmark-in var(--launch-duration) cubic-bezier(.18,.5,.25,1) both;
+    -webkit-text-stroke: 0;
   }
 }
 
-@keyframes launch-write-beam {
-  from { transform: scaleX(0); }
-  24%, to { transform: scaleX(1); }
-}
-@keyframes launch-write-left {
-  from, 34% { transform: scaleY(0); }
-  53%, to { transform: scaleY(1); }
-}
-@keyframes launch-write-right {
-  from, 65% { transform: scaleY(0); }
-  82%, to { transform: scaleY(1); }
-}
-@keyframes launch-set-ink {
-  from { opacity: 0; }
-  82%, to { opacity: 1; }
+@media (prefers-reduced-motion: no-preference) {
+  .launch-mark-wrap {
+    animation: launch-mark-slide var(--launch-duration) var(--launch-glide) both;
+  }
+
+  .launch-mark-svg {
+    animation: launch-mark-impact var(--launch-duration) var(--launch-snap) both;
+  }
+
+  .launch-leg-left {
+    animation: launch-leg-left-in var(--launch-duration) var(--launch-snap) both;
+  }
+
+  .launch-leg-right {
+    animation: launch-leg-right-in var(--launch-duration) var(--launch-snap) both;
+  }
+
+  .launch-beam {
+    animation: launch-beam-in var(--launch-duration) var(--launch-snap) both;
+  }
+
+  .launch-cube {
+    animation:
+      launch-cube-in var(--launch-duration) var(--launch-snap) both,
+      launch-cube-wait 1.35s ease-in-out var(--launch-duration) infinite;
+  }
+
+  .launch-wordmark {
+    animation: launch-wordmark-reveal var(--launch-duration) var(--launch-glide) both;
+  }
 }
 
-@keyframes launch-write-cursor {
-  from { transform: translate(var(--beam-start), var(--cap)); }
-  24% {
-    transform: translate(var(--beam-end), var(--cap));
+/* Twin chunky blocks pop apart, then slam inward and stretch into the π pillars. */
+@keyframes launch-leg-left-in {
+  0% {
+    opacity: 0;
+    transform: translate(-26px, 5px) scale(0.45, 0.34) rotate(-14deg);
+  }
+  15% {
     opacity: 1;
-    animation-timing-function: var(--lift-ease);
+    transform: translate(-18px, 0) scale(1.06, 0.42) rotate(-7deg);
   }
-  29% { opacity: .58; }
-  34% { transform: translate(var(--left-leg), var(--cap)); opacity: 1; }
-  53% {
-    transform: translate(var(--left-leg), var(--foot));
+  26% {
     opacity: 1;
-    animation-timing-function: var(--lift-ease);
+    transform: translate(-13px, 0) scale(1.02, 0.48) rotate(-3deg);
   }
-  59% { opacity: .58; }
-  65% { transform: translate(var(--right-leg), var(--cap)); opacity: 1; }
-  82% {
-    transform: translate(var(--right-leg), var(--foot));
-    animation-timing-function: var(--lift-ease);
+  37% {
+    opacity: 1;
+    transform: translate(2px, 0) scale(0.94, 1.08) rotate(1.5deg);
   }
-  89%, to { transform: translate(0, 0); }
+  47%, 100% {
+    opacity: 1;
+    transform: translate(0, 0) scale(1, 1) rotate(0deg);
+  }
 }
 
-@keyframes launch-waiting-cursor {
-  0%, 100% { opacity: 1; }
-  50% { opacity: .3; }
+@keyframes launch-leg-right-in {
+  0% {
+    opacity: 0;
+    transform: translate(26px, 5px) scale(0.45, 0.34) rotate(14deg);
+  }
+  15% {
+    opacity: 1;
+    transform: translate(18px, 0) scale(1.06, 0.42) rotate(7deg);
+  }
+  26% {
+    opacity: 1;
+    transform: translate(13px, 0) scale(1.02, 0.48) rotate(3deg);
+  }
+  37% {
+    opacity: 1;
+    transform: translate(-2px, 0) scale(0.94, 1.08) rotate(-1.5deg);
+  }
+  47%, 100% {
+    opacity: 1;
+    transform: translate(0, 0) scale(1, 1) rotate(0deg);
+  }
 }
 
-@keyframes launch-wordmark-in {
-  from, 60% { transform: translateY(5px); opacity: 0; }
-  87%, to { transform: translateY(0); opacity: 1; }
+/* Heavy top beam slams across right as the pillars collide. */
+@keyframes launch-beam-in {
+  0%, 24% {
+    opacity: 0;
+    transform: translateY(-10px) scaleX(0);
+  }
+  36% {
+    opacity: 1;
+    transform: translateY(2px) scaleX(1.08);
+  }
+  46%, 100% {
+    opacity: 1;
+    transform: translateY(0) scaleX(1);
+  }
+}
+
+/* Chunky accent cursor block pops into the bottom-right corner with elastic bounce. */
+@keyframes launch-cube-in {
+  0%, 34% {
+    opacity: 0;
+    transform: translate(-16px, -14px) scale(0) rotate(-32deg);
+  }
+  46% {
+    opacity: 1;
+    transform: translate(2.5px, 1.5px) scale(1.24) rotate(8deg);
+  }
+  55%, 100% {
+    opacity: 1;
+    transform: translate(0, 0) scale(1) rotate(0deg);
+  }
+}
+
+/* Whole-emblem squash-and-stretch on impact. */
+@keyframes launch-mark-impact {
+  0%, 30% { transform: scale(1, 1); }
+  37% { transform: scale(1.1, 0.91); }
+  45% { transform: scale(0.96, 1.05); }
+  53%, 100% { transform: scale(1, 1); }
+}
+
+/* Mark begins dead-center, then glides left to unveil the heavy italic wordmark. */
+@keyframes launch-mark-slide {
+  0%, 54% {
+    transform: translateX(var(--lockup-shift)) rotate(0deg);
+  }
+  72% {
+    transform: translateX(-5px) rotate(-3.5deg);
+  }
+  84%, 100% {
+    transform: translateX(0) rotate(0deg);
+  }
+}
+
+/* Heavy italic Pi Studio wordmark unmasks briskly from behind the emblem. */
+@keyframes launch-wordmark-reveal {
+  0%, 56% {
+    opacity: 0;
+    transform: translateX(-40px) skewX(-6deg);
+    clip-path: inset(-18% 100% -18% 0);
+  }
+  62% {
+    opacity: 1;
+  }
+  80% {
+    opacity: 1;
+    transform: translateX(4px) skewX(1.5deg);
+    clip-path: inset(-18% -8% -18% 0);
+  }
+  90%, 100% {
+    opacity: 1;
+    transform: translateX(0) skewX(0deg);
+    clip-path: inset(-18% -8% -18% 0);
+  }
+}
+
+/* Living pulse if runtime startup continues past the intro reveal. */
+@keyframes launch-cube-wait {
+  0%, 100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  50% {
+    opacity: 0.52;
+    transform: translateY(-3px) scale(0.9);
+  }
 }

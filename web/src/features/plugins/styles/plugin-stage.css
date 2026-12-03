@@ -15,6 +15,7 @@
   overflow-y: auto;
   overflow-x: hidden;
   padding: 0;
+  background: var(--surface-canvas);
 }
 
 /* ---- Populated Flagship Workspace ---- */
@@ -37,8 +38,8 @@
   aspect-ratio: 16 / 9;
   pointer-events: none;
   user-select: none;
-  z-index: 0;
   opacity: 0.72;
+  mix-blend-mode: lighten;
   -webkit-mask-image: radial-gradient(ellipse 68% 68% at 54% 48%, var(--mask-opaque) 42%, transparent 92%);
   mask-image: radial-gradient(ellipse 68% 68% at 54% 48%, var(--mask-opaque) 42%, transparent 92%);
 }
@@ -54,7 +55,6 @@
 .plg-ambient-art.is-dark-art,
 .plg-hero-art.is-dark-art {
   display: block;
-  mix-blend-mode: lighten;
   filter: saturate(1.1) contrast(1.06);
 }
 
@@ -71,12 +71,12 @@
 :root[data-theme='light'] .plg-ambient-art.is-light-art,
 :root[data-theme='light'] .plg-hero-art.is-light-art {
   display: block;
-  mix-blend-mode: multiply;
   filter: saturate(1.1) contrast(1.05);
 }
 
 :root[data-theme='light'] .plg-workspace-ambient {
   opacity: 0.88;
+  mix-blend-mode: multiply;
 }
 
 .plg-sculpture-wrap {
@@ -88,13 +88,17 @@
   justify-content: center;
   pointer-events: none;
   user-select: none;
+  mix-blend-mode: lighten;
   -webkit-mask-image: radial-gradient(ellipse 68% 68% at 50% 50%, var(--mask-opaque) 48%, transparent 94%);
   mask-image: radial-gradient(ellipse 68% 68% at 50% 50%, var(--mask-opaque) 48%, transparent 94%);
 }
 
+:root[data-theme='light'] .plg-sculpture-wrap {
+  mix-blend-mode: multiply;
+}
+
 .plg-workspace-shell {
   position: relative;
-  z-index: 1;
   width: 100%;
   max-width: 1120px;
   min-height: calc(100vh - 116px);

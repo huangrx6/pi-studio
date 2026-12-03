@@ -14,19 +14,22 @@ export function useLaunchScreen(viewReady: boolean, wallpaperUrl: string | undef
 
     const reveal = async () => {
       // This animation starts at first paint. A ready workspace waits only for
-      // the part of the writing and its final hold that is still on screen.
-      const writing = screen.querySelector('.launch-cursor')?.getAnimations().find(
-        animation => animation instanceof CSSAnimation && animation.animationName === 'launch-write-cursor',
+      // the remaining part of the kinetic brand reveal that is still on screen.
+      const intro = screen.querySelector('.launch-wordmark')?.getAnimations().find(
+        animation => animation instanceof CSSAnimation && animation.animationName === 'launch-wordmark-reveal',
       );
-      if (writing && !reducedMotion.matches) {
-        await writing.finished.catch(() => {}); // Reduced motion cancels the CSS animation.
+      if (intro && !reducedMotion.matches) {
+        await intro.finished.catch(() => {}); // Reduced motion cancels the CSS animation.
       }
       if (!current || !screen.isConnected || screen.dataset.leaving) return;
       screen.dataset.leaving = 'true';
       if (!reducedMotion.matches) {
-        const fade = screen.animate([{ opacity: 1 }, { opacity: 0 }], {
-          duration: 240,
-          easing: 'ease-in-out',
+        const fade = screen.animate([
+          { opacity: 1, transform: 'scale(1)' },
+          { opacity: 0, transform: 'scale(1.028)' },
+        ], {
+          duration: 260,
+          easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
           fill: 'forwards',
         });
         const skipFade = () => { if (reducedMotion.matches) fade.finish(); };

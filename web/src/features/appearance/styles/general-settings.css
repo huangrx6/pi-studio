@@ -318,6 +318,55 @@
   border-top: 0;
 }
 
+.general-live-indicator-swatch {
+  --live-tone: color-mix(in srgb, var(--live) 78%, var(--text));
+  display: grid;
+  place-items: center;
+  height: 36px;
+  border-radius: var(--radius-tag);
+  background: var(--surface-canvas);
+  border: 1px solid var(--divider);
+}
+
+.general-thinking-style-card.is-selected .general-live-indicator-swatch {
+  border-color: color-mix(in srgb, var(--accent) 42%, var(--divider));
+}
+
+.general-live-indicator-preview {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+  margin-top: var(--space-1);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-card);
+  background: var(--surface-canvas);
+}
+
+.general-live-indicator-preview-row {
+  --live-tone: color-mix(in srgb, var(--live) 76%, var(--text));
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--live-tone);
+  font-size: var(--text-description);
+}
+
+.general-live-indicator-preview-row.is-retrying {
+  --live-tone: var(--warning);
+}
+
+.general-live-indicator-preview-label {
+  font-weight: var(--weight-medium);
+}
+
+.general-live-indicator-preview-meta {
+  color: color-mix(in srgb, var(--live-tone) 54%, var(--muted));
+  font-variant-numeric: tabular-nums;
+}
+
 .general-glow-preview {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));

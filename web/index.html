@@ -12,16 +12,33 @@
   </head>
   <body>
     <section id="launch-screen" class="launch-screen" role="status" aria-label="正在启动">
-      <div class="launch-mark" aria-hidden="true">
-        <span class="launch-symbol">
-          <span class="launch-strokes pi-mark">
-            <span class="launch-beam"></span>
-            <span class="launch-leg-left"></span>
-            <span class="launch-leg-right"></span>
-          </span>
-          <span class="launch-cursor pi-mark"></span>
-        </span>
-        <span class="launch-wordmark">Pi Studio</span>
+      <div class="launch-stage" aria-hidden="true">
+        <div class="launch-lockup">
+          <div class="launch-mark-wrap">
+            <svg class="launch-mark-svg" viewBox="-8 -8 86 82" fill="none">
+              <g class="launch-sculpt">
+                <g class="launch-outline-layer">
+                  <g class="launch-part launch-leg-left"><rect x="11" y="15" width="11.5" height="40" rx="1.5" /></g>
+                  <g class="launch-part launch-leg-right"><rect x="36.5" y="15" width="11.5" height="40" rx="1.5" /></g>
+                  <g class="launch-part launch-beam"><rect x="1.5" y="7" width="54.5" height="11.5" rx="1.5" /></g>
+                  <g class="launch-part launch-cube"><rect x="53.5" y="43" width="12" height="12" rx="1.5" /></g>
+                </g>
+                <g class="launch-fill-layer">
+                  <g class="launch-part launch-leg-left"><rect class="launch-body-fill" x="11" y="15" width="11.5" height="40" rx="1.5" /></g>
+                  <g class="launch-part launch-leg-right"><rect class="launch-body-fill" x="36.5" y="15" width="11.5" height="40" rx="1.5" /></g>
+                  <g class="launch-part launch-beam"><rect class="launch-body-fill" x="1.5" y="7" width="54.5" height="11.5" rx="1.5" /></g>
+                  <g class="launch-part launch-cube"><rect class="launch-cube-fill" x="53.5" y="43" width="12" height="12" rx="1.5" /></g>
+                </g>
+              </g>
+            </svg>
+          </div>
+          <div class="launch-wordmark-clip">
+            <span class="launch-wordmark">
+              <span class="launch-word-pi">Pi</span>
+              <span class="launch-word-studio">Studio</span>
+            </span>
+          </div>
+        </div>
       </div>
     </section>
     <div id="root" inert></div>

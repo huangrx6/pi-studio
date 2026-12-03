@@ -15,6 +15,7 @@ import {
   DEFAULT_PREFERENCES,
   DEFAULT_TYPOGRAPHY,
   GLOW_PALETTES,
+  LIVE_INDICATOR_STYLES,
   LOCKED_TYPOGRAPHY_ROLES,
   matchTypographyPreset,
   PALETTE_PRESETS,
@@ -29,6 +30,7 @@ import {
 import { WelcomeBackdrop } from '../../shared/ui/WelcomeBackdrop';
 import { BackgroundMediaPreview } from '../../shell/layout/BackgroundLayer';
 import type { ConcreteThinkingLevel, ThinkingLevel } from '../../types/model-types';
+import { LiveIndicatorGlyph } from '../conversation/transcript/LiveIndicatorGlyph';
 import { ThinkingIntensitySlider, ThinkingStyleSwatch } from '../models/ThinkingIntensitySlider';
 import { ThemeModePicker } from './ThemeModePicker';
 import { SegmentedOptions, SettingRow, type AppearanceSettingsProps } from './appearance-controls';
@@ -141,8 +143,9 @@ export function AppearanceSettings({
     : `${welcomeLabel}氛围 · 无壁纸`;
 
   const glowOn = preferences.composerGlow || preferences.sidebarGlow;
+  const liveIndicatorLabel = LIVE_INDICATOR_STYLES.find((item) => item.id === preferences.liveIndicatorStyle)?.label ?? '微点阵波浪';
   const thinkingStyleLabel = THINKING_SLIDER_STYLES.find((item) => item.id === preferences.thinkingSliderStyle)?.label ?? '默认';
-  const motionSummary = `${glowOn ? '流光已开' : '流光关闭'} · 思考滑块 ${thinkingStyleLabel}`;
+  const motionSummary = `${glowOn ? '流光已开' : '流光关闭'} · 加载 ${liveIndicatorLabel} · 思考滑块 ${thinkingStyleLabel}`;
 
   const uiFontLabel = preferences.uiFontFamily || '系统默认';
   const codeFontLabel = preferences.codeFontFamily || '系统等宽';
@@ -615,6 +618,51 @@ export function AppearanceSettings({
             </div>
           </>
         )}
+
+        <div className="appearance-subsection">
+          <div className="general-thinking-style-block">
+            <div className="general-thinking-subhead">
+              <span>回复加载样式</span>
+              <small>选择对话处理中与重试态的实时状态图标</small>
+            </div>
+            <div className="general-thinking-style-grid" role="radiogroup" aria-label="回复加载样式">
+              {LIVE_INDICATOR_STYLES.map((preset) => {
+                const selected = preferences.liveIndicatorStyle === preset.id;
+                return (
+                  <label
+                    key={preset.id}
+                    className={`general-thinking-style-card${selected ? ' is-selected' : ''}`}
+                    title={preset.description}
+                  >
+                    <input
+                      type="radio"
+                      name="live-indicator-style"
+                      value={preset.id}
+                      checked={selected}
+                      onChange={() => onChange('liveIndicatorStyle', preset.id)}
+                    />
+                    <span className="general-live-indicator-swatch" aria-hidden="true">
+                      <LiveIndicatorGlyph style={preset.id} />
+                    </span>
+                    <span className="general-thinking-style-name">{preset.label}</span>
+                  </label>
+                );
+              })}
+            </div>
+          </div>
+          <div className="general-live-indicator-preview" aria-label="回复加载效果预览">
+            <span className="general-live-indicator-preview-row">
+              <LiveIndicatorGlyph style={preferences.liveIndicatorStyle} />
+              <span className="general-live-indicator-preview-label">正在处理</span>
+              <span className="general-live-indicator-preview-meta" aria-hidden="true">·</span>
+              <span className="general-live-indicator-preview-meta">用时 5秒</span>
+            </span>
+            <span className="general-live-indicator-preview-row is-retrying">
+              <LiveIndicatorGlyph style={preferences.liveIndicatorStyle} />
+              <span className="general-live-indicator-preview-label">正在重试请求（1/3）</span>
+            </span>
+          </div>
+        </div>
 
         <div className="appearance-subsection">
           <div className="general-thinking-style-block">

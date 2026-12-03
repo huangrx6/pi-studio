@@ -502,6 +502,7 @@
 
 /* One status at the end of the active reply, from the first wait to completion. */
 .narrative-live-status {
+  --live-tone: color-mix(in srgb, var(--live) 76%, var(--text));
   display: flex;
   align-items: center;
   flex-wrap: wrap;
@@ -509,7 +510,7 @@
   margin: var(--space-4) 0 var(--space-2);
   padding-top: var(--space-3);
   border-top: 1px solid var(--divider);
-  color: color-mix(in srgb, var(--live) 72%, var(--text));
+  color: var(--live-tone);
   font-size: var(--chat-text-detail);
   line-height: var(--leading-normal);
 }
@@ -517,40 +518,52 @@
 .assistant-turn-head + .narrative-live-status {
   margin-top: var(--space-1);
   padding-top: 0;
-  padding-left: 30px;
   border-top: 0;
 }
 
 .narrative-live-status.is-retrying {
-  color: var(--warning);
+  --live-tone: var(--warning);
 }
 
-.narrative-live-dot {
-  width: 7px;
-  height: 7px;
-  flex: none;
-  border-radius: 50%;
-  background: currentColor;
-  animation: narrative-pulse 1.5s ease-in-out infinite;
+.narrative-live-label {
+  font-weight: var(--weight-medium);
+  background: linear-gradient(
+    110deg,
+    color-mix(in srgb, var(--live-tone) 82%, var(--muted)) 0%,
+    color-mix(in srgb, var(--live-tone) 82%, var(--muted)) 38%,
+    color-mix(in srgb, var(--live-tone) 88%, var(--text)) 50%,
+    color-mix(in srgb, var(--live-tone) 82%, var(--muted)) 62%,
+    color-mix(in srgb, var(--live-tone) 82%, var(--muted)) 100%
+  );
+  background-size: 240% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: narrative-label-sheen 2.4s ease-in-out infinite;
+}
+
+.narrative-live-sep,
+.narrative-live-duration {
+  color: color-mix(in srgb, var(--live-tone) 54%, var(--muted));
 }
 
 .narrative-live-duration {
   font-variant-numeric: tabular-nums;
 }
 
-.narrative-live-ellipsis {
-  animation: narrative-pulse 1.5s ease-in-out infinite;
-}
-
-@keyframes narrative-pulse {
-  0%, 100% { opacity: 0.42; transform: scale(0.86); }
-  50% { opacity: 1; transform: scale(1.12); }
+@keyframes narrative-label-sheen {
+  0% { background-position: 100% 0; }
+  100% { background-position: -100% 0; }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .narrative-running-dot,
-  .narrative-live-dot,
-  .narrative-live-ellipsis {
+  .narrative-live-label {
     animation: none;
+  }
+
+  .narrative-live-label {
+    background: none;
+    color: var(--live-tone);
   }
 }

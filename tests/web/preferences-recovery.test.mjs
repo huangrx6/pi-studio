@@ -304,3 +304,18 @@ test('uiFontFamily, codeFontFamily, and uiZoom normalize safely and sync CSS var
   assert.equal(applied.has('--font'), false);
   assert.equal(applied.has('--mono'), false);
 });
+
+test('liveIndicatorStyle defaults to matrix, validates values, and syncs to dataset', () => {
+  assert.equal(DEFAULT_PREFERENCES.liveIndicatorStyle, 'matrix');
+  for (const style of ['matrix', 'spark', 'orbit', 'bars', 'beam', 'ring']) {
+    assert.equal(normalizePreferences({ liveIndicatorStyle: style }).liveIndicatorStyle, style);
+  }
+  assert.equal(normalizePreferences({ liveIndicatorStyle: 'invalid-style' }).liveIndicatorStyle, 'matrix');
+
+  const root = {
+    dataset: {},
+    style: { setProperty: () => {}, removeProperty: () => {} },
+  };
+  applyWindowAppearance(normalizePreferences({ liveIndicatorStyle: 'orbit' }), root);
+  assert.equal(root.dataset.liveIndicatorStyle, 'orbit');
+});

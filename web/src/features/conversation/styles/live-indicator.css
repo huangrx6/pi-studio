@@ -1,0 +1,293 @@
+/* Configurable live reply status indicators (token-only, zero raw colors). */
+
+.live-glyph {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  color: var(--live-tone, color-mix(in srgb, var(--live) 76%, var(--text)));
+}
+
+/* 1. Matrix Pulse: 3×3 diagonal luminous pixel wave */
+.live-glyph--matrix {
+  display: inline-grid;
+  grid-template-columns: repeat(3, 2.5px);
+  gap: 2.5px;
+  width: 14px;
+  height: 14px;
+  place-content: center;
+}
+
+.live-glyph--matrix i {
+  display: block;
+  width: 2.5px;
+  height: 2.5px;
+  border-radius: var(--radius-tag);
+  background: currentColor;
+  opacity: 0.22;
+  animation: live-matrix-wave 1.35s ease-in-out infinite;
+}
+
+.live-glyph--matrix i[data-wave='0'] { animation-delay: 0ms; }
+.live-glyph--matrix i[data-wave='1'] { animation-delay: 140ms; }
+.live-glyph--matrix i[data-wave='2'] { animation-delay: 280ms; }
+.live-glyph--matrix i[data-wave='3'] { animation-delay: 420ms; }
+.live-glyph--matrix i[data-wave='4'] { animation-delay: 560ms; }
+
+@keyframes live-matrix-wave {
+  0%, 100% {
+    opacity: 0.2;
+    transform: scale(0.84);
+    box-shadow: none;
+  }
+  38% {
+    opacity: 1;
+    transform: scale(1.12);
+    box-shadow: 0 0 4px color-mix(in srgb, currentColor 65%, transparent);
+  }
+  72% {
+    opacity: 0.26;
+    transform: scale(0.9);
+    box-shadow: none;
+  }
+}
+
+/* 2. Diamond Spark: four-point star + breathing satellite */
+.live-glyph--spark {
+  width: 15px;
+  height: 15px;
+}
+
+.live-glyph--spark svg {
+  width: 15px;
+  height: 15px;
+  overflow: visible;
+}
+
+.live-glyph-star {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: live-spark-breathe 1.9s ease-in-out infinite;
+}
+
+.live-glyph-satellite {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: live-spark-satellite 1.9s ease-in-out infinite;
+}
+
+@keyframes live-spark-breathe {
+  0%, 100% {
+    opacity: 0.62;
+    transform: scale(0.86) rotate(0deg);
+    filter: none;
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.06) rotate(12deg);
+    filter: drop-shadow(0 0 3px color-mix(in srgb, currentColor 62%, transparent));
+  }
+}
+
+@keyframes live-spark-satellite {
+  0%, 100% {
+    opacity: 0.92;
+    transform: scale(1.08);
+  }
+  50% {
+    opacity: 0.32;
+    transform: scale(0.72);
+  }
+}
+
+/* 3. Tilted Twin Orbit: elliptical rail + depth-cued twin nodes */
+.live-glyph--orbit {
+  width: 16px;
+  height: 16px;
+}
+
+.live-glyph--orbit svg {
+  width: 16px;
+  height: 16px;
+  overflow: visible;
+}
+
+.live-glyph-orbit-track {
+  opacity: 0.28;
+}
+
+.live-glyph-orbit-dot {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 3.4px;
+  height: 3.4px;
+  margin: -1.7px 0 0 -1.7px;
+  border-radius: 50%;
+  background: currentColor;
+  animation: live-orbit-path 1.8s linear infinite;
+}
+
+.live-glyph-orbit-dot.is-primary {
+  box-shadow: 0 0 4px color-mix(in srgb, currentColor 68%, transparent);
+}
+
+.live-glyph-orbit-dot.is-secondary {
+  animation-delay: -0.9s;
+}
+
+@keyframes live-orbit-path {
+  0% {
+    transform: translate(5.5px, -2.9px) scale(0.92);
+    opacity: 0.72;
+  }
+  12.5% {
+    transform: translate(4.8px, -0.3px) scale(1.04);
+    opacity: 0.92;
+  }
+  25% {
+    transform: translate(1.4px, 2.6px) scale(1.12);
+    opacity: 1;
+  }
+  37.5% {
+    transform: translate(-2.9px, 3.9px) scale(1.02);
+    opacity: 0.9;
+  }
+  50% {
+    transform: translate(-5.5px, 2.9px) scale(0.88);
+    opacity: 0.66;
+  }
+  62.5% {
+    transform: translate(-4.8px, 0.3px) scale(0.78);
+    opacity: 0.42;
+  }
+  75% {
+    transform: translate(-1.4px, -2.6px) scale(0.72);
+    opacity: 0.32;
+  }
+  87.5% {
+    transform: translate(2.9px, -3.9px) scale(0.8);
+    opacity: 0.48;
+  }
+  100% {
+    transform: translate(5.5px, -2.9px) scale(0.92);
+    opacity: 0.72;
+  }
+}
+
+/* 4. Micro Signal Bars: symmetrical telemetry bars */
+.live-glyph--bars {
+  gap: 2px;
+  width: 14px;
+  height: 14px;
+}
+
+.live-glyph--bars i {
+  display: block;
+  width: 1.75px;
+  height: 12px;
+  border-radius: var(--radius-round);
+  background: currentColor;
+  transform-origin: center;
+  animation: live-bars-wave 1.15s ease-in-out infinite;
+}
+
+.live-glyph--bars i:nth-child(1) { animation-delay: 0ms; }
+.live-glyph--bars i:nth-child(2) { animation-delay: 150ms; }
+.live-glyph--bars i:nth-child(3) { animation-delay: 300ms; }
+.live-glyph--bars i:nth-child(4) { animation-delay: 450ms; }
+
+@keyframes live-bars-wave {
+  0%, 100% {
+    transform: scaleY(0.32);
+    opacity: 0.42;
+  }
+  45% {
+    transform: scaleY(1);
+    opacity: 1;
+  }
+}
+
+/* 5. Luminous Beam Pill: micro glow beam echoing the composer glow */
+.live-glyph--beam {
+  width: 22px;
+  height: 3.5px;
+  border-radius: var(--radius-round);
+  background: color-mix(in srgb, currentColor 18%, transparent);
+  overflow: hidden;
+}
+
+.live-glyph--beam i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 11px;
+  border-radius: var(--radius-round);
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    currentColor 60%,
+    color-mix(in srgb, currentColor 65%, var(--text)) 100%
+  );
+  box-shadow: 0 0 6px color-mix(in srgb, currentColor 68%, transparent);
+  animation: live-beam-sweep 1.35s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite alternate;
+}
+
+@keyframes live-beam-sweep {
+  from { transform: translateX(-4px); }
+  to { transform: translateX(15px); }
+}
+
+/* 6. Orbital Halo Ring: classic ultra-fine tapered arc */
+.live-glyph--ring {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+}
+
+.live-glyph--ring::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 1.5px solid color-mix(in srgb, currentColor 18%, transparent);
+}
+
+.live-glyph--ring::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: conic-gradient(
+    from 0deg,
+    transparent 0deg 200deg,
+    color-mix(in srgb, currentColor 40%, transparent) 288deg,
+    currentColor 354deg,
+    transparent 360deg
+  );
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 1.75px), currentColor calc(100% - 1.25px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 1.75px), currentColor calc(100% - 1.25px));
+  filter: drop-shadow(0 0 3px color-mix(in srgb, currentColor 42%, transparent));
+  animation: live-ring-orbit 1.05s linear infinite;
+}
+
+@keyframes live-ring-orbit {
+  to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .live-glyph--matrix i,
+  .live-glyph-star,
+  .live-glyph-satellite,
+  .live-glyph-orbit-dot,
+  .live-glyph--bars i,
+  .live-glyph--beam i,
+  .live-glyph--ring::after {
+    animation: none;
+  }
+
+  .live-glyph--matrix i { opacity: 0.72; }
+  .live-glyph--bars i:nth-child(odd) { transform: scaleY(0.55); opacity: 0.65; }
+  .live-glyph--bars i:nth-child(even) { transform: scaleY(0.95); opacity: 0.95; }
+  .live-glyph--beam i { transform: translateX(5px); }
+}

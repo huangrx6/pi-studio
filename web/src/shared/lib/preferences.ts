@@ -75,6 +75,16 @@ export const THINKING_SLIDER_PALETTES = [
   { id: 'mono', label: '钛银单色', description: '无彩感高级冷银金属单色' },
 ] as const;
 export type ThinkingSliderPalette = typeof THINKING_SLIDER_PALETTES[number]['id'];
+/** 回复处理中的实时加载指示样式：默认微点阵波浪，可在外观设置中自由切换。 */
+export const LIVE_INDICATOR_STYLES = [
+  { id: 'matrix', label: '微点阵波浪', description: '3×3 精密像素点阵沿对角线柔光流转，极客终端质感' },
+  { id: 'spark', label: '四芒微星', description: '锐利内凹四芒星与卫星微点缓慢呼吸，原生 AI 思考感' },
+  { id: 'orbit', label: '双星斜轨', description: '倾角椭圆细轨与一明一暗双核交错穿梭，灵动立体' },
+  { id: 'bars', label: '律动竖条', description: '4 根极细圆角条居中对称呼吸起伏，克制仪器风' },
+  { id: 'beam', label: '流光胶囊', description: '微缩蓝光束在暗槽内往返滑行，呼应输入框流光边' },
+  { id: 'ring', label: '极细微弧', description: '极淡静态底环与渐隐尾迹弧线匀速旋转，经典克制' },
+] as const;
+export type LiveIndicatorStyle = typeof LIVE_INDICATOR_STYLES[number]['id'];
 /** 欢迎页氛围背景风格：微光点阵 / 丝绸光纹 / 穹顶光幕 / 流动暗光 / 极简纯色。 */
 export const WELCOME_BACKDROP_STYLES = [
   { id: 'spotlight', label: '微光点阵', description: '活体呼吸点阵叠加指针磁吸微膨胀与主题柔光，精致极客感' },
@@ -315,6 +325,8 @@ export type Preferences = {
   thinkingSliderStyle: ThinkingSliderStyle;
   /** 思考强度滑块配色；theme 表示默认跟随主题强调色。 */
   thinkingSliderPalette: ThinkingSliderPalette;
+  /** 回复处理中的实时加载指示样式。 */
+  liveIndicatorStyle: LiveIndicatorStyle;
   /** 新聊天与临时聊天欢迎页的氛围背景风格。 */
   welcomeBackdrop: WelcomeBackdropStyle;
   /** 当前背景媒体；null 表示使用纯色背景。 */
@@ -401,6 +413,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   glowPalette: 'accent',
   thinkingSliderStyle: 'bands',
   thinkingSliderPalette: 'theme',
+  liveIndicatorStyle: 'matrix',
   welcomeBackdrop: 'shader',
   backgroundMedia: null,
   backgroundOpacity: 68,
@@ -421,6 +434,7 @@ const RADIUS_STYLES = new Set<RadiusStyle>(['square', 'compact', 'standard', 'so
 const GLOW_PALETTE_IDS = new Set<GlowPalette>(GLOW_PALETTES.map((item) => item.id));
 const THINKING_SLIDER_STYLE_IDS = new Set<ThinkingSliderStyle>(THINKING_SLIDER_STYLES.map((item) => item.id));
 const THINKING_SLIDER_PALETTE_IDS = new Set<ThinkingSliderPalette>(THINKING_SLIDER_PALETTES.map((item) => item.id));
+const LIVE_INDICATOR_STYLE_IDS = new Set<LiveIndicatorStyle>(LIVE_INDICATOR_STYLES.map((item) => item.id));
 const WELCOME_BACKDROP_STYLE_IDS = new Set<WelcomeBackdropStyle>(WELCOME_BACKDROP_STYLES.map((item) => item.id));
 const EXTENSION_PLACEMENTS = new Set<ExtensionPlacement>(['above', 'below', 'statusbar', 'hidden']);
 const TERMINAL_CURSOR_STYLES = new Set<TerminalCursorStyle>(['bar', 'block', 'underline']);
@@ -752,6 +766,9 @@ export function normalizePreferences(value: unknown): Preferences {
     thinkingSliderPalette: THINKING_SLIDER_PALETTE_IDS.has(source.thinkingSliderPalette as ThinkingSliderPalette)
       ? source.thinkingSliderPalette as ThinkingSliderPalette
       : DEFAULT_PREFERENCES.thinkingSliderPalette,
+    liveIndicatorStyle: LIVE_INDICATOR_STYLE_IDS.has(source.liveIndicatorStyle as LiveIndicatorStyle)
+      ? source.liveIndicatorStyle as LiveIndicatorStyle
+      : DEFAULT_PREFERENCES.liveIndicatorStyle,
     welcomeBackdrop: WELCOME_BACKDROP_STYLE_IDS.has(source.welcomeBackdrop as WelcomeBackdropStyle)
       ? source.welcomeBackdrop as WelcomeBackdropStyle
       : DEFAULT_PREFERENCES.welcomeBackdrop,
@@ -915,6 +932,7 @@ export function applyWindowAppearance(preferences: Preferences, root = document.
   root.dataset.glowPalette = preferences.glowPalette;
   root.dataset.thinkingStyle = preferences.thinkingSliderStyle;
   root.dataset.thinkingPalette = preferences.thinkingSliderPalette;
+  root.dataset.liveIndicatorStyle = preferences.liveIndicatorStyle;
   root.dataset.welcomeBackdrop = preferences.welcomeBackdrop;
   root.dataset.toastPosition = preferences.toastPosition;
   const radii = RADIUS_PRESETS[preferences.radiusStyle] || RADIUS_PRESETS.standard;

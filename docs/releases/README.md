@@ -62,6 +62,7 @@
 
 | 版本 | 平台支持 | 主要变化 |
 | --- | --- | --- |
+| [v0.0.16](../../.github/release-notes/v0.0.16.md) | macOS / Windows | 雕塑立体 `π. Pi Studio` 启动动效、外观设置新增 6 套可配置回复加载样式与等待行严格左对齐、悬浮工作区最大化 8px 同心呼吸边、全站 5 大模块（计划/插件/团队/远程控制/远程主机）3D 大配图融合隔离修复 |
 | [v0.0.15](../../.github/release-notes/v0.0.15.md) | macOS / Windows | 工作台浏览器重构（`browser_inspect` / `browser_batch` / LCS 增量快照 / `<select>` 修复 / 媒体特性模拟）、插件版本管理与一键检查更新、技能安装状态精准识别、`tool_search` 已加载工具直达提示、官方插件解耦与全量 WebP 瘦身、切工作区零抖动与 `lsof -b` 防阻塞加固、移动端深浅/着色图标 |
 | [v0.0.14](../../.github/release-notes/v0.0.14.md) | macOS / Windows | 多智能体团队工作台与外部 CLI 引擎编排、本地离线（sherpa-onnx）/ 云端双轨语音听写、桌面通知中心、浮动工作区设置与最大化铺满修复、独立官方远程插件源与任务看板 v2.1.8 分列独立滚动、Expo 原生移动端与三栏 Git 冲突解决、终端主题导入与浏览器增强 |
 | [v0.0.13](../../.github/release-notes/v0.0.13.md) | macOS / Windows | 官方沙箱插件生态（任务看板 v2.1.7 / PARA 知识库 v1.4.2 / Excalidraw）、内嵌浏览器操控接管、无人值守定时计划（Plans）、SSH 远程主机、E2EE 手机远控、子智能体角色、应用日志与请求事件中心、全新视觉与官网 |

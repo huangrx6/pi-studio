@@ -15,6 +15,7 @@
   overflow-y: auto;
   overflow-x: hidden;
   padding: 0;
+  background: var(--surface-canvas);
 }
 
 .tm-workspace {
@@ -36,7 +37,6 @@
   aspect-ratio: 16 / 9;
   pointer-events: none;
   user-select: none;
-  z-index: 0;
   opacity: 0.78;
   mix-blend-mode: lighten;
   -webkit-mask-image: radial-gradient(ellipse 68% 68% at 54% 48%, var(--mask-opaque) 42%, transparent 92%);
@@ -98,7 +98,6 @@
 
 .tm-workspace-shell {
   position: relative;
-  z-index: 1;
   width: 100%;
   max-width: 1220px;
   min-height: calc(100vh - 116px);

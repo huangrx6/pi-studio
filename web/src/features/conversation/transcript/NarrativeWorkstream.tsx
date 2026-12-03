@@ -18,6 +18,7 @@ import type { StepCollapse, StepDisplay } from '../../../shared/lib/preferences'
 import type { ChatMessage } from '../../../types/chat-types';
 import { ActivityDetails } from '../tasks/ActivityDetails';
 import { ConversationImagePreview, type ConversationImage } from './ConversationImageGallery';
+import { LiveIndicatorGlyph } from './LiveIndicatorGlyph';
 import {
   buildNarrativePhases,
   formatTurnDuration,
@@ -373,11 +374,10 @@ export function NarrativeLiveStatus({
   const duration = formatTurnDuration(now - start) || '用时 0秒';
   return (
     <div className={`narrative-live-status${retry ? ' is-retrying' : ''}`}>
-      <span className="narrative-live-dot" aria-hidden="true" />
-      <span role="status">{label}</span>
-      <span aria-hidden="true">·</span>
+      <LiveIndicatorGlyph />
+      <span className="narrative-live-label" role="status">{label}</span>
+      <span className="narrative-live-sep" aria-hidden="true">·</span>
       <span className="narrative-live-duration">{duration}</span>
-      <span className="narrative-live-ellipsis" aria-hidden="true">…</span>
     </div>
   );
 }

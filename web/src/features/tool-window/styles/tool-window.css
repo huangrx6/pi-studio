@@ -5,7 +5,7 @@ html.tool-panel-page, html.tool-panel-page body { background: transparent; }
   padding: var(--space-3);
 }
 .tool-panel-page #root:has(> .tool-window-frame[data-maximized='true']) {
-  padding: 0;
+  padding: var(--space-2);
 }
 .tool-window-frame {
   position: relative;
@@ -25,9 +25,9 @@ html.tool-panel-page, html.tool-panel-page body { background: transparent; }
   color: var(--text);
 }
 .tool-window-frame[data-maximized='true'] > .tool-window {
-  border-color: var(--divider);
-  border-radius: var(--radius-panel);
-  box-shadow: none;
+  border-color: var(--border-strong);
+  border-radius: var(--radius-card);
+  box-shadow: 0 6px 20px var(--shadow-deep), 0 1px 4px var(--shadow-color);
 }
 .tool-group {
   display: flex;
@@ -67,23 +67,23 @@ html.tool-panel-page, html.tool-panel-page body { background: transparent; }
 }
 .tool-resize-handle[data-tool-drag='se']:hover::after { opacity: 1; }
 .tool-window-frame[data-maximized='true'] > .tool-resize-handle {
-  width: 5px;
-  height: 5px;
+  width: 10px;
+  height: 10px;
 }
-.tool-window-frame[data-maximized='true'] > .tool-resize-handle[data-tool-drag*='n'] { top: 0; }
-.tool-window-frame[data-maximized='true'] > .tool-resize-handle[data-tool-drag*='s'] { bottom: 0; }
-.tool-window-frame[data-maximized='true'] > .tool-resize-handle[data-tool-drag*='e'] { right: 0; }
-.tool-window-frame[data-maximized='true'] > .tool-resize-handle[data-tool-drag*='w'] { left: 0; }
+.tool-window-frame[data-maximized='true'] > .tool-resize-handle[data-tool-drag*='n'] { top: -4px; }
+.tool-window-frame[data-maximized='true'] > .tool-resize-handle[data-tool-drag*='s'] { bottom: -4px; }
+.tool-window-frame[data-maximized='true'] > .tool-resize-handle[data-tool-drag*='e'] { right: -4px; }
+.tool-window-frame[data-maximized='true'] > .tool-resize-handle[data-tool-drag*='w'] { left: -4px; }
 .tool-window-frame[data-maximized='true'] > .tool-resize-handle:is([data-tool-drag='n'], [data-tool-drag='s']) {
-  left: 8px;
-  right: 8px;
+  left: 10px;
+  right: 10px;
   width: auto;
-  height: 5px;
+  height: 8px;
 }
 .tool-window-frame[data-maximized='true'] > .tool-resize-handle:is([data-tool-drag='e'], [data-tool-drag='w']) {
-  top: 8px;
-  bottom: 8px;
-  width: 6px;
+  top: 10px;
+  bottom: 10px;
+  width: 8px;
   height: auto;
 }
 .tool-window-frame[data-maximized='true'] > .tool-resize-handle[data-tool-drag='se']::after { opacity: 0; }

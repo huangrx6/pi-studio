@@ -15,6 +15,7 @@
   overflow-y: auto;
   overflow-x: hidden;
   padding: 0;
+  background: var(--surface-canvas);
 }
 
 .plans-loading-center {
@@ -34,8 +35,13 @@
   justify-content: center;
   pointer-events: none;
   user-select: none;
+  mix-blend-mode: lighten;
   -webkit-mask-image: radial-gradient(ellipse 68% 68% at 50% 50%, var(--text) 48%, transparent 94%);
   mask-image: radial-gradient(ellipse 68% 68% at 50% 50%, var(--text) 48%, transparent 94%);
+}
+
+:root[data-theme='light'] .ps-sculpture-wrap {
+  mix-blend-mode: multiply;
 }
 
 .ps-hero-art {
@@ -47,7 +53,6 @@
 
 .ps-hero-art.is-dark-art {
   display: block;
-  mix-blend-mode: lighten;
   filter: saturate(1.1) contrast(1.06);
 }
 
@@ -61,7 +66,6 @@
 
 :root[data-theme='light'] .ps-hero-art.is-light-art {
   display: block;
-  mix-blend-mode: multiply;
   filter: saturate(1.12) contrast(1.05);
 }
 
@@ -161,7 +165,7 @@
   align-items: center;
   text-align: center;
   gap: var(--space-4);
-  transform: translateY(-10px);
+  padding-bottom: 10px;
 }
 
 .ps-empty-copy {
@@ -356,13 +360,14 @@
   pointer-events: none;
   user-select: none;
   opacity: 0.62;
+  mix-blend-mode: lighten;
   -webkit-mask-image: radial-gradient(ellipse 68% 66% at 60% 44%, var(--text) 30%, transparent 82%);
   mask-image: radial-gradient(ellipse 68% 66% at 60% 44%, var(--text) 30%, transparent 82%);
-  z-index: 0;
 }
 
 :root[data-theme='light'] .ps-workspace-ambient {
   opacity: 0.52;
+  mix-blend-mode: multiply;
 }
 
 .ps-ambient-art {
@@ -374,7 +379,6 @@
 
 .ps-ambient-art.is-dark-art {
   display: block;
-  mix-blend-mode: lighten;
 }
 
 .ps-ambient-art.is-light-art {
@@ -387,12 +391,10 @@
 
 :root[data-theme='light'] .ps-ambient-art.is-light-art {
   display: block;
-  mix-blend-mode: multiply;
 }
 
 .ps-workspace-shell {
   position: relative;
-  z-index: 1;
   width: 100%;
   max-width: 1120px;
   flex: 1;

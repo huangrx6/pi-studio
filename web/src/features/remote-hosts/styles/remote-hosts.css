@@ -2077,6 +2077,7 @@
 .rh-hero-art.is-dark-art {
   display: block;
   opacity: 0.94;
+  mix-blend-mode: lighten;
   filter: saturate(1.06);
 }
 
@@ -2097,7 +2098,6 @@
 
 .rh-stage-content {
   position: relative;
-  z-index: 2;
   flex: 1;
   display: flex;
   flex-direction: column;
@@ -2324,6 +2324,7 @@
 .rh-ambient-art.is-dark-art {
   display: block;
   opacity: 0.24;
+  mix-blend-mode: lighten;
 }
 .rh-ambient-art.is-light-art {
   display: none;
