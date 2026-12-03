@@ -777,6 +777,8 @@ export function useConversationController(foundation: AppFoundation) {
     // 会话 id 变化时 openSession 已经带上 detail.compacting 作为权威值；这里再清零会把它覆盖成
     // false，压缩进行中的会话就会显示成可发送。只在回到空白态（无会话）时兜底清空。
     if (!session?.id) setCompaction({ active: false });
+    // 切换会话时清除旧会话的实时 diff，避免串到新会话的最后一轮回复上。
+    setLiveDiff(null);
   }, [session?.id]);
 
   useEffect(() => {

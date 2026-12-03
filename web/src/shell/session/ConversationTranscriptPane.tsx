@@ -169,7 +169,7 @@ function TranscriptMessageListComponent({
     >
       <div className="chat-column" ref={chatContentRef}>
         {messageCount > 0 && (
-          <div className="messages">
+          <div className="messages" key={sessionId || 'draft'}>
             <div ref={topSentinelRef} className="transcript-window-sentinel" aria-hidden="true" />
             {visibleTurns.map((turn, offset) => {
               const index = offset + turnWindowFrom;

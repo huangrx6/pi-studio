@@ -319,7 +319,10 @@ class ExtensionDataViewService {
 
   async invokeView(id, target, method, params) {
     const record = this.subscriptions.get(id);
-    if (!record?.view || record.targetId !== target?.id || typeof record.provider.invoke !== 'function') {
+    if (!record || record.closed) {
+      throw fail('DATA_VIEW_CLOSED', '插件视图连接已失效，正在重新连接');
+    }
+    if (!record.view || record.targetId !== target?.id || typeof record.provider.invoke !== 'function') {
       throw fail('DATA_SOURCE_FORBIDDEN', '当前窗口无权调用这个插件视图');
     }
     const normalizedMethod = normalizeViewMethod(method);

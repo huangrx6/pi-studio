@@ -344,7 +344,9 @@ export function useConversationSessions({
       setModelSelection(configuredModel
         ? { ...configuredModel, pending: Boolean(detail.running) }
         : detail.model ?? createEmptyModelSelection());
-      setMessages(detail.messages);
+      setMessages(detail.running
+        ? detail.messages
+        : detail.messages.map((message) => (message.streaming ? { ...message, streaming: false } : message)));
       setTranscriptTruncated(Boolean(detail.page?.hasNewer));
       transcriptPageRef.current = { sessionId: detail.id, page: detail.page ?? { hasOlder: false } };
       setRequestTraces(Array.isArray(detail.requestTraces) ? detail.requestTraces : []);
@@ -449,7 +451,9 @@ export function useConversationSessions({
       if (!detail || generation !== sessionLoadRef.current || sessionRef.current?.id !== sessionId || transcriptPageRef.current !== request) return false;
       if (!detail.messages.some(message => message.sourceIndex === around)) return false;
       transcriptPageRef.current = { sessionId, page: detail.page ?? { hasOlder: false } };
-      setMessages(detail.messages);
+      setMessages(detail.running
+        ? detail.messages
+        : detail.messages.map((message) => (message.streaming ? { ...message, streaming: false } : message)));
       setTranscriptTruncated(Boolean(detail.page?.hasNewer));
       return true;
     } catch { return false; }

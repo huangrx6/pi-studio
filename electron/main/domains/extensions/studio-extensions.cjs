@@ -616,10 +616,11 @@ function extensionRuntimeInventory(rows, cwd, initialErrors = []) {
       || left.message.localeCompare(right.message)
     ));
   signatures.sort((left, right) => left.id.localeCompare(right.id));
+  const hasProjectRows = rows.some((row) => row.scope === 'project');
   return {
     errors: normalizedErrors,
     signature: JSON.stringify({
-      cwd: cwd || '',
+      cwd: hasProjectRows ? (cwd || '') : '',
       rows: signatures,
       errors: normalizedErrors,
     }),

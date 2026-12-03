@@ -5,6 +5,7 @@ import { errorText } from '../../shared/lib/error-text';
 import { LoadingState } from '../../shared/ui/LoadingState';
 import type { ExtensionViewUiDescriptor } from '../../types/extension-types';
 import type { ExtensionNotice } from './ExtensionSlot';
+import { isClosedExtensionViewInvokeError } from './extension-data-view-state';
 import { useExtensionDataView } from './use-extension-data-view';
 import './styles/extension-view.css';
 
@@ -83,7 +84,7 @@ function ExtensionViewConnection({
     [workspacesKey],
   );
 
-  const { owned, error, loading, retry } = useExtensionDataView(
+  const { owned, error, loading, retry, reconnect, waitForSubscription } = useExtensionDataView(
     {
       sourceId: view.sourceId,
       ...(view.scope === 'global' ? {} : { cwd, sessionId }),
@@ -172,10 +173,28 @@ function ExtensionViewConnection({
     pushSnapshot();
   }, [frameReady, pushSnapshot]);
 
-  const ownedRef = useRef(owned);
-  ownedRef.current = owned;
-  const callbacksRef = useRef({ onSendPrompt, onOpenTemporaryChat, onNotify, onClose, retry, pushContext, pushSnapshot });
-  callbacksRef.current = { onSendPrompt, onOpenTemporaryChat, onNotify, onClose, retry, pushContext, pushSnapshot };
+  const callbacksRef = useRef({
+    onSendPrompt,
+    onOpenTemporaryChat,
+    onNotify,
+    onClose,
+    retry,
+    reconnect,
+    waitForSubscription,
+    pushContext,
+    pushSnapshot,
+  });
+  callbacksRef.current = {
+    onSendPrompt,
+    onOpenTemporaryChat,
+    onNotify,
+    onClose,
+    retry,
+    reconnect,
+    waitForSubscription,
+    pushContext,
+    pushSnapshot,
+  };
 
   useLayoutEffect(() => {
     const onMessage = (event: MessageEvent) => {
@@ -244,31 +263,47 @@ function ExtensionViewConnection({
       if (payload.type === 'view:invoke') {
         const requestId = typeof payload.requestId === 'string' ? payload.requestId : '';
         const method = typeof payload.method === 'string' ? payload.method : '';
-        const currentOwned = ownedRef.current;
         if (!requestId) return;
-        if (!currentOwned?.subscriptionId || !currentOwned.snapshot.viewInvocable) {
-          postToView({ type: 'host:response', requestId, ok: false, error: '插件数据源当前不可写' });
-          return;
-        }
-        const subId = currentOwned.subscriptionId;
-        const invokePromise = window.piApi.invokeExtensionView({
-          subscriptionId: subId,
-          method,
-          params: payload.params,
-        });
-        let set = pendingInvokesRef.current.get(subId);
-        if (!set) {
-          set = new Set();
-          pendingInvokesRef.current.set(subId, set);
-        }
-        set.add(invokePromise);
-        void invokePromise.then(
+        const trackInvoke = (subId: string) => {
+          const invokePromise = window.piApi.invokeExtensionView({
+            subscriptionId: subId,
+            method,
+            params: payload.params,
+          });
+          let set = pendingInvokesRef.current.get(subId);
+          if (!set) {
+            set = new Set();
+            pendingInvokesRef.current.set(subId, set);
+          }
+          set.add(invokePromise);
+          return invokePromise.finally(() => {
+            set?.delete(invokePromise);
+            if (set && set.size === 0) pendingInvokesRef.current.delete(subId);
+          });
+        };
+        const runInvoke = async () => {
+          const active = await callbacksRef.current.waitForSubscription();
+          if (!active.snapshot.viewInvocable) {
+            throw new Error('插件数据源当前不可写');
+          }
+          try {
+            return await trackInvoke(active.subscriptionId);
+          } catch (reason) {
+            if (!isClosedExtensionViewInvokeError(reason)) throw reason;
+            callbacksRef.current.reconnect(active.subscriptionId);
+            const refreshed = await callbacksRef.current.waitForSubscription({
+              excludeId: active.subscriptionId,
+            });
+            if (!refreshed.snapshot.viewInvocable) {
+              throw new Error('插件数据源当前不可写');
+            }
+            return await trackInvoke(refreshed.subscriptionId);
+          }
+        };
+        void runInvoke().then(
           result => postToView({ type: 'host:response', requestId, ok: true, result }),
           reason => postToView({ type: 'host:response', requestId, ok: false, error: errorText(reason) }),
-        ).finally(() => {
-          set?.delete(invokePromise);
-          if (set && set.size === 0) pendingInvokesRef.current.delete(subId);
-        });
+        );
       }
     };
 

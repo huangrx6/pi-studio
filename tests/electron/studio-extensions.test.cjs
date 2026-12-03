@@ -1820,6 +1820,11 @@ test('reconcileStudioExtensionsForWorkspace skips reload between workspaces with
   assert.equal(installCount, installsAfterInit);
   assert.equal(uninstallCount, uninstallsAfterInit);
 
+  const integrityAfterFastSwitch = await studioExtensions.ensureStudioExtensionIntegrity(runtime, workspaceB);
+  assert.equal(integrityAfterFastSwitch.reloaded, false);
+  assert.equal(installCount, installsAfterInit);
+  assert.equal(uninstallCount, uninstallsAfterInit);
+
   const projectSwitch = await studioExtensions.reconcileStudioExtensionsForWorkspace(runtime, workspaceWithProjectExt);
   assert.equal(projectSwitch.reloaded, true);
 

@@ -92,7 +92,10 @@ test('generic plugin view invokes are bound to a live renderer subscription and 
   assert.equal((await service.invokeView(opened.subscriptionId, renderer, 'save', state)).revision, 1);
   assert.deepEqual(invoked, ['public-session', '7', 'save', 0]);
   await service.close(opened.subscriptionId, renderer);
-  await assert.rejects(service.invokeView(opened.subscriptionId, renderer, 'save', state), /无权/);
+  await assert.rejects(
+    service.invokeView(opened.subscriptionId, renderer, 'save', state),
+    (error) => error.code === 'DATA_VIEW_CLOSED' && /失效/.test(error.message),
+  );
 });
 
 function ipcRendererTarget(id = 1) {
@@ -711,4 +714,38 @@ test('IPC open waits for in-flight extension reloads instead of failing with DAT
   await handlers.get('pi:extension-data-view-close')({
     sender: renderer,
   }, opened.subscriptionId);
+});
+
+test('invokeView distinguishes closed subscriptions (DATA_VIEW_CLOSED) from unauthorized windows (DATA_SOURCE_FORBIDDEN)', async () => {
+  const service = new ExtensionDataViewService({ normalizeContentList });
+  const ownerRenderer = target(41);
+  const otherRenderer = target(42);
+  const opened = await service.open({
+    sourceId: 'user:notes/library-data',
+    extensionId: 'user:notes',
+    target: ownerRenderer,
+    owner,
+    view: true,
+    normalizeAction,
+  }, {
+    read: async () => ({ viewData: { ready: true } }),
+    invoke: async (_ctx, method) => ({ ok: true, method }),
+  });
+
+  // Cross-window invoke on a live subscription remains forbidden.
+  await assert.rejects(
+    service.invokeView(opened.subscriptionId, otherRenderer, 'writeDraft', {}),
+    (error) => error.code === 'DATA_SOURCE_FORBIDDEN',
+  );
+
+  // Closing the subscription (e.g. during reload) surfaces DATA_VIEW_CLOSED instead of DATA_SOURCE_FORBIDDEN.
+  await service.closeAll({ reloading: true });
+  await assert.rejects(
+    service.invokeView(opened.subscriptionId, ownerRenderer, 'writeDraft', {}),
+    (error) => error.code === 'DATA_VIEW_CLOSED',
+  );
+  await assert.rejects(
+    service.invokeView('missing-subscription-id', ownerRenderer, 'writeDraft', {}),
+    (error) => error.code === 'DATA_VIEW_CLOSED',
+  );
 });

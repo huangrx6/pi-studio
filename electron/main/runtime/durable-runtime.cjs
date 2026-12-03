@@ -7,6 +7,7 @@
  */
 
 const path = require('node:path');
+const { webContents } = require('electron');
 const {
   closeStudioDatabase,
   databasePath,
@@ -420,6 +421,13 @@ async function refreshExtensionRuntime(cwd) {
   });
 }
 
+function broadcastExtensionsChanged() {
+  if (!webContents || typeof webContents.getAllWebContents !== 'function') return;
+  for (const target of webContents.getAllWebContents()) {
+    if (!target.isDestroyed()) target.send('pi:extensions-changed');
+  }
+}
+
 async function reconcileRuntimeForWorkspace(cwd, options = {}) {
   return serializeWorkspaceReconcile(async () => {
     const runtime = await getDurableRuntime();
@@ -428,11 +436,15 @@ async function reconcileRuntimeForWorkspace(cwd, options = {}) {
     if (state === runtime && state.workspace !== cwd) {
       const result = await reconcileStudioExtensionsForWorkspace(runtime, cwd);
       reloaded = Boolean(result?.reloaded);
-      if (reloaded) syncMetricsExtensionRuntime(runtime);
       if (state === runtime) state.workspace = cwd;
     }
     if (!reloaded && options.verifyExtensionIntegrity) {
-      await ensureStudioExtensionIntegrity(runtime, cwd);
+      const verified = await ensureStudioExtensionIntegrity(runtime, cwd);
+      reloaded = Boolean(verified?.reloaded);
+    }
+    if (reloaded) {
+      syncMetricsExtensionRuntime(runtime);
+      broadcastExtensionsChanged();
     }
     return runtime;
   });

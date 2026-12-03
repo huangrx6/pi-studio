@@ -116,11 +116,11 @@ export function useConversationSubscription({
     let streamRunActive = false;
     const modelScope = `session:${conversationId}`;
     const subscriptionModelRevision = modelRevisionRef.current.get(modelScope) ?? 0;
+    const isCurrentConversation = () => !disposed && sessionRef.current?.id === conversationId;
     const clearStopping = () => {
       setStoppingSessionIds((ids) => ids.filter((id) => id !== conversationId));
     };
-    const modelReadCurrent = (revision: number) => !disposed
-      && sessionRef.current?.id === conversationId
+    const modelReadCurrent = (revision: number) => isCurrentConversation()
       && revision === (modelRevisionRef.current.get(modelScope) ?? 0)
       && !modelWritesRef.current.has(modelScope);
 
@@ -129,16 +129,24 @@ export function useConversationSubscription({
       if (batch.length === 0) return;
       const pending = batch;
       batch = [];
-      setMessages((current) => pending.reduce(
-        (list, item) => mergeStreamMessage(list, item.message, item.type),
-        current,
-      ));
+      if (!isCurrentConversation()) return;
+      setMessages((current) => {
+        if (!isCurrentConversation()) return current;
+        return pending.reduce(
+          (list, item) => mergeStreamMessage(list, item.message, item.type),
+          current,
+        );
+      });
     };
     const flushNow = () => {
-      if (frame) cancelAnimationFrame(frame);
+      if (frame) {
+        cancelAnimationFrame(frame);
+        frame = 0;
+      }
       flush();
     };
     const schedule = (message: ChatMessage, type: StreamMessageType) => {
+      if (!isCurrentConversation()) return;
       batch.push({ message, type });
       if (!frame) frame = requestAnimationFrame(flush);
     };
@@ -147,7 +155,7 @@ export function useConversationSubscription({
       snapshot: ConversationSnapshot | undefined,
       recoveredClosedStream = false,
     ) => {
-      if (disposed || !snapshot) return;
+      if (!isCurrentConversation() || !snapshot) return;
       const pendingLocalSubmission = pendingLocalSubmissionRef.current.has(conversationId);
       const effectiveRunning = resolveSubscriptionSnapshotBusy({
         snapshotRunning: Boolean(snapshot.running),
@@ -186,16 +194,21 @@ export function useConversationSubscription({
           }
         : current);
       if (snapshot.requestId) requestRef.current = snapshot.requestId;
-      if (snapshot.generation && snapshot.generation.role === 'assistant') {
+      if (effectiveRunning && snapshot.generation && snapshot.generation.role === 'assistant') {
         schedule({ ...snapshot.generation, streaming: true }, 'message_update');
       }
     };
 
     const refreshCompletion = () => {
+      if (!isCurrentConversation()) return;
       flushNow();
       pendingLocalSubmissionRef.current.delete(conversationId);
       setRetryInfo(null);
-      setMessages((current) => current.map((message) => ({ ...message, streaming: false })));
+      setMessages((current) => (
+        isCurrentConversation()
+          ? current.map((message) => ({ ...message, streaming: false }))
+          : current
+      ));
       setBusy(false);
       setError(null);
       setCompaction({ active: false });
@@ -204,13 +217,14 @@ export function useConversationSubscription({
       void loadState().catch(() => { /* 刷新失败不覆盖当前对话 */ });
       const revision = modelRevisionRef.current.get(modelScope) ?? 0;
       void window.piApi.conversationSnapshot(conversationId).then((snapshot) => {
+        if (!isCurrentConversation()) return;
         if (modelReadCurrent(revision) && snapshot?.model) setModelSelection(snapshot.model);
-        if (!disposed && Array.isArray(snapshot?.requestTraces)) {
+        if (Array.isArray(snapshot?.requestTraces)) {
           setRequestTraces(snapshot.requestTraces);
         }
         // The turn diff can land after its event or be missed entirely; re-read
         // the stored rows so the file summary shows git counts, not a fallback.
-        if (!disposed && snapshot) {
+        if (snapshot) {
           setSession((current) => current?.id === conversationId
             ? {
                 ...current,
@@ -223,7 +237,7 @@ export function useConversationSubscription({
         }
       }).catch(() => {});
       void refreshOutline(conversationId).then((outline) => {
-        if (!outline || disposed) return;
+        if (!outline || !isCurrentConversation()) return;
         setOutlineItems(outline.items);
         setOutlineTotalMessages(outline.totalMessages);
         setOutlineActive((current) => Math.min(current, Math.max(0, outline.items.length - 1)));
@@ -231,7 +245,7 @@ export function useConversationSubscription({
     };
 
     const handle = (event: ConversationEvent) => {
-      if (event.conversationId !== conversationId) return;
+      if (event.conversationId !== conversationId || !isCurrentConversation()) return;
       if (!ready) {
         if (bufferEvents) buffered.push(event);
         return;
@@ -250,7 +264,7 @@ export function useConversationSubscription({
           });
           setBusy(streamRunActive);
           setCompaction({ active: event.payload.compactions.length > 0 });
-          if (event.payload.generation?.role === 'assistant') {
+          if (streamRunActive && event.payload.generation?.role === 'assistant') {
             schedule({ ...event.payload.generation, streaming: true }, 'message_update');
           }
           return;
@@ -294,7 +308,11 @@ export function useConversationSubscription({
             void loadState().catch(() => {});
             if (event.type === 'run.failed') {
               setRetryInfo(null);
-              setMessages((current) => current.map((message) => ({ ...message, streaming: false })));
+              setMessages((current) => (
+                isCurrentConversation()
+                  ? current.map((message) => ({ ...message, streaming: false }))
+                  : current
+              ));
               setCompaction({ active: false });
               if (event.payload.reason === 'aborted') requestRef.current = '';
             }
@@ -326,7 +344,7 @@ export function useConversationSubscription({
           return;
         case 'turn.diff':
           setLiveDiff(event.payload.diff);
-          setSession((current) => current
+          setSession((current) => current?.id === conversationId
             ? {
                 ...current,
                 turnDiffs: [
@@ -354,12 +372,12 @@ export function useConversationSubscription({
     };
 
     const connect = (restoreFocus = false) => {
-      if (disposed || connecting) return;
+      if (!isCurrentConversation() || connecting) return;
       connecting = true;
       bufferEvents = true;
       const generation = ++connectionGeneration;
       void window.piApi.subscribeConversation(conversationId).then((snapshot) => {
-        if (disposed || generation !== connectionGeneration) return;
+        if (!isCurrentConversation() || generation !== connectionGeneration) return;
         const recoveredClosedStream = recoveringClosedStream;
         recoveringClosedStream = false;
         connecting = false;
@@ -372,7 +390,7 @@ export function useConversationSubscription({
           requestAnimationFrame(() => composerEditorRef.current?.focus({ preventScroll: true }));
         }
       }).catch((cause) => {
-        if (disposed || generation !== connectionGeneration) return;
+        if (!isCurrentConversation() || generation !== connectionGeneration) return;
         connecting = false;
         bufferEvents = false;
         buffered.length = 0;
@@ -394,12 +412,17 @@ export function useConversationSubscription({
     connect();
     return () => {
       disposed = true;
+      batch = [];
+      buffered.length = 0;
       connectionGeneration += 1;
       if (subscriptionRetryRef.current === recovery) {
         subscriptionRetryRef.current = null;
       }
       unsubscribe();
-      if (frame) cancelAnimationFrame(frame);
+      if (frame) {
+        cancelAnimationFrame(frame);
+        frame = 0;
+      }
       void window.piApi.unsubscribeConversation(conversationId).catch(() => {});
     };
   }, [loadState, sessionId]);
@@ -420,9 +443,13 @@ export function useConversationSubscription({
     const verifyRunState = async () => {
       try {
         const snapshot = await window.piApi.conversationSnapshot(sessionId);
-        if (disposed || snapshot?.running) return;
+        if (disposed || sessionRef.current?.id !== sessionId || snapshot?.running) return;
         pendingLocalSubmissionRef.current.delete(sessionId);
-        setMessages((current) => current.map((message) => ({ ...message, streaming: false })));
+        setMessages((current) => (
+          !disposed && sessionRef.current?.id === sessionId
+            ? current.map((message) => ({ ...message, streaming: false }))
+            : current
+        ));
         setBusy(false);
         setCompaction({ active: false });
         setRetryInfo(null);

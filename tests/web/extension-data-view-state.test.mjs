@@ -4,6 +4,7 @@ import {
   acceptsExtensionDataViewSnapshot,
   EXTENSION_DATA_VIEW_RETRY_DELAYS_MS,
   extensionDataViewRequestKey,
+  isClosedExtensionViewInvokeError,
   isTransientExtensionDataViewError,
   nextExtensionDataViewRetryDelay,
 } from '../../web/src/features/extensions/extension-data-view-state.ts';
@@ -75,4 +76,28 @@ test('transient reload and timeout errors schedule bounded retries while permane
     null,
   );
   assert.equal(nextExtensionDataViewRetryDelay(new Error('扩展未声明 ui.data 权限'), 0), null);
+});
+
+test('closed extension view invoke errors are distinguished from permission errors', () => {
+  assert.equal(
+    isClosedExtensionViewInvokeError(Object.assign(new Error('插件视图连接已失效，正在重新连接'), { code: 'DATA_VIEW_CLOSED' })),
+    true,
+  );
+  assert.equal(
+    isClosedExtensionViewInvokeError(new Error("Error invoking remote method 'pi:extension-view-invoke': ExtensionDataViewError: 插件视图连接已失效，正在重新连接")),
+    true,
+  );
+  assert.equal(
+    isClosedExtensionViewInvokeError(new Error('实时数据视图已关闭')),
+    true,
+  );
+  assert.equal(
+    isClosedExtensionViewInvokeError(new Error('当前窗口无权调用这个插件视图')),
+    false,
+  );
+  assert.equal(
+    isClosedExtensionViewInvokeError(new Error('扩展未声明 ui.data 权限')),
+    false,
+  );
+  assert.equal(isTransientExtensionDataViewError(new Error('插件视图连接已失效，正在重新连接')), true);
 });

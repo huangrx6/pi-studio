@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSurfaceActive } from '../../shared/lib/surface-visibility';
 import type { ExtensionDataViewOpenRequest, ExtensionDataViewSnapshot } from '../../types/extension-types';
 import {
@@ -7,6 +7,13 @@ import {
   type OwnedExtensionDataViewSnapshot,
 } from './extension-data-view-state';
 
+type SubscriptionWaiter = {
+  excludeId?: string;
+  resolve: (value: OwnedExtensionDataViewSnapshot) => void;
+  reject: (reason: Error) => void;
+  timer: ReturnType<typeof setTimeout>;
+};
+
 export function useExtensionDataView(
   { sourceId, cwd, sessionId, modelRef, viewParams }: ExtensionDataViewOpenRequest,
   beforeClose?: (subscriptionId: string) => Promise<unknown> | undefined,
@@ -14,6 +21,9 @@ export function useExtensionDataView(
   const surfaceActive = useSurfaceActive();
   const [owned, setOwned] = useState<OwnedExtensionDataViewSnapshot | null>(null);
   const current = useRef<OwnedExtensionDataViewSnapshot | null>(null);
+  const liveRef = useRef<OwnedExtensionDataViewSnapshot | null>(null);
+  const waitersRef = useRef<Set<SubscriptionWaiter>>(new Set());
+  const reconnectedIdsRef = useRef<Set<string>>(new Set());
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
@@ -22,6 +32,66 @@ export function useExtensionDataView(
   beforeCloseRef.current = beforeClose;
   const serializedParams = useMemo(() => (viewParams ? JSON.stringify(viewParams) : ''), [viewParams]);
 
+  const settleWaitersWith = useCallback((value: OwnedExtensionDataViewSnapshot) => {
+    for (const waiter of [...waitersRef.current]) {
+      if (waiter.excludeId && waiter.excludeId === value.subscriptionId) continue;
+      clearTimeout(waiter.timer);
+      waitersRef.current.delete(waiter);
+      waiter.resolve(value);
+    }
+  }, []);
+
+  const rejectAllWaiters = useCallback((reason: Error) => {
+    for (const waiter of [...waitersRef.current]) {
+      clearTimeout(waiter.timer);
+      waitersRef.current.delete(waiter);
+      waiter.reject(reason);
+    }
+  }, []);
+
+  const waitForSubscription = useCallback((options?: { excludeId?: string; timeoutMs?: number }) => {
+    const excludeId = options?.excludeId;
+    const active = liveRef.current;
+    if (active && (!excludeId || active.subscriptionId !== excludeId)) {
+      return Promise.resolve(active);
+    }
+    const timeoutMs = options?.timeoutMs ?? 8_000;
+    return new Promise<OwnedExtensionDataViewSnapshot>((resolve, reject) => {
+      const waiter: SubscriptionWaiter = {
+        excludeId,
+        resolve,
+        reject,
+        timer: setTimeout(() => {
+          waitersRef.current.delete(waiter);
+          reject(new Error('插件视图重新连接超时，请重试'));
+        }, timeoutMs),
+      };
+      waitersRef.current.add(waiter);
+    });
+  }, []);
+
+  const reconnect = useCallback((staleSubscriptionId?: string) => {
+    if (staleSubscriptionId) {
+      if (liveRef.current?.subscriptionId === staleSubscriptionId) {
+        liveRef.current = null;
+      }
+      if (reconnectedIdsRef.current.has(staleSubscriptionId)) return;
+      reconnectedIdsRef.current.add(staleSubscriptionId);
+      if (reconnectedIdsRef.current.size > 32) {
+        const oldest = reconnectedIdsRef.current.values().next().value;
+        if (oldest) reconnectedIdsRef.current.delete(oldest);
+      }
+    } else {
+      liveRef.current = null;
+    }
+    autoRetriesRef.current = 0;
+    setAttempt(previous => previous + 1);
+  }, []);
+
+  useEffect(() => () => {
+    rejectAllWaiters(new Error('插件视图已关闭'));
+  }, [rejectAllWaiters]);
+
   useEffect(() => {
     autoRetriesRef.current = 0;
   }, [cwd, modelRef, serializedParams, sessionId, sourceId]);
@@ -29,13 +99,17 @@ export function useExtensionDataView(
   useEffect(() => {
     if (!surfaceActive || typeof window.piApi.onExtensionsChanged !== 'function') return;
     return window.piApi.onExtensionsChanged(() => {
+      liveRef.current = null;
       autoRetriesRef.current = 0;
       setAttempt(previous => previous + 1);
     });
   }, [surfaceActive]);
 
   useEffect(() => {
-    if (!surfaceActive) return;
+    if (!surfaceActive) {
+      liveRef.current = null;
+      return;
+    }
     let disposed = false;
     let subscriptionId = '';
     let retryTimer: ReturnType<typeof setTimeout> | null = null;
@@ -46,9 +120,14 @@ export function useExtensionDataView(
 
     const accept = (snapshot: ExtensionDataViewSnapshot, id: string) => {
       if (snapshot.sourceId !== sourceId || !acceptsExtensionDataViewSnapshot(current.current, id, snapshot)) return;
+      const next: OwnedExtensionDataViewSnapshot = { subscriptionId: id, snapshot };
       if (!snapshot.error || !current.current) {
-        current.current = { subscriptionId: id, snapshot };
-        setOwned(current.current);
+        current.current = next;
+        setOwned(next);
+      }
+      if (!disposed) {
+        liveRef.current = next;
+        settleWaitersWith(next);
       }
       if (!snapshot.error) autoRetriesRef.current = 0;
       setError(snapshot.error || '');
@@ -90,24 +169,28 @@ export function useExtensionDataView(
         }, delay);
         return;
       }
-      setError(reason instanceof Error ? reason.message : String(reason));
+      const errMessage = reason instanceof Error ? reason.message : String(reason);
+      setError(errMessage);
       setLoading(false);
+      rejectAllWaiters(new Error(errMessage));
     });
     return () => {
       disposed = true;
+      if (subscriptionId && liveRef.current?.subscriptionId === subscriptionId) {
+        liveRef.current = null;
+      }
       if (retryTimer) clearTimeout(retryTimer);
       off();
       if (subscriptionId) void close(subscriptionId);
     };
-  }, [attempt, cwd, modelRef, serializedParams, sessionId, sourceId, surfaceActive]);
+  }, [attempt, cwd, modelRef, rejectAllWaiters, serializedParams, sessionId, settleWaitersWith, sourceId, surfaceActive]);
 
   return {
     owned,
     loading,
     error,
-    retry: () => {
-      autoRetriesRef.current = 0;
-      setAttempt(previous => previous + 1);
-    },
+    retry: () => reconnect(),
+    reconnect,
+    waitForSubscription,
   };
 }
