@@ -213,12 +213,35 @@ jobs:
             arch -x86_64 /usr/bin/true
           fi
 
+      - name: Restore the validated desktop renderer
+        id: renderer-cache
+        uses: actions/cache/restore@v5
+        with: &renderer-cache
+          path: dist/renderer
+          key: desktop-renderer-v1-${{ hashFiles('web/**', 'assets/**', 'sdk/**', 'remote/protocol/**', 'vite.config.*', 'tsconfig*.json', 'scripts/icons/material-file-theme.ts', 'scripts/build/pdfjs-assets.ts', 'package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', '.npmrc', '.env*') }}
+          enableCrossOsArchive: true
+
+      - name: Identify the Swift compiler and SDK
+        id: swift
+        shell: bash
+        run: |
+          toolchain=$({ swiftc --version && xcrun --sdk macosx --show-sdk-build-version; } | shasum -a 256 | cut -d ' ' -f 1)
+          echo "toolchain=$toolchain" >> "$GITHUB_OUTPUT"
+
+      - name: Cache the Swift helper executable before signing
+        uses: actions/cache@v5
+        with:
+          path: ${{ runner.temp }}/pi-studio-swift-cache/PiStudioComputerUse
+          key: mac-swift-helper-v1-${{ matrix.arch }}-${{ steps.swift.outputs.toolchain }}-${{ hashFiles('scripts/build/build-computer-use-helper.mjs', 'scripts/build/computer-use-helper/*.swift') }}
+
       - name: Build & package (DMG + auto-update ZIP)
         shell: bash
         env:
           npm_config_python: python3
           PI_STUDIO_BUILD_ID: ${{ needs.prepare-macos.outputs.build_id }}
           PI_STUDIO_BUILD_NUMBER: ${{ needs.prepare-macos.outputs.build_number }}
+          PI_STUDIO_REUSE_RENDERER: ${{ steps.renderer-cache.outputs.cache-hit }}
+          PI_STUDIO_SWIFT_HELPER_CACHE: ${{ runner.temp }}/pi-studio-swift-cache/PiStudioComputerUse
         run: |
           if [[ "$(node -p process.arch)" == "$MAC_ARCH" ]]; then
             pnpm release:dist --current
@@ -332,8 +355,26 @@ jobs:
             git apply --directory="$builder" "$patch"
           fi
       - run: pnpm run extension validate extensions/pi-project-scripts --scope user --json
+
+      - name: Restore the validated desktop renderer
+        id: renderer-cache
+        uses: actions/cache/restore@v5
+        with: *renderer-cache
+
       - name: Build Windows installer
-        run: pnpm dist
+        shell: bash
+        env:
+          PI_STUDIO_REUSE_RENDERER: ${{ steps.renderer-cache.outputs.cache-hit }}
+        run: |
+          if [[ "$PI_STUDIO_REUSE_RENDERER" == true && -s dist/renderer/index.html && -s dist/renderer/tools.html ]]; then
+            release_dir=$(node -p 'require("node:path").dirname(require("./package.json").build.afterPack)')
+            if [[ -f "$release_dir/build-distribution.cjs" ]]; then
+              echo "Using the desktop renderer built by CI"
+              node "$release_dir/build-distribution.cjs"
+              exit 0
+            fi
+          fi
+          pnpm dist
 
       - name: Install the release and exercise its desktop and terminal
         run: |

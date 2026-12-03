@@ -236,6 +236,45 @@ function signBundle(appBundlePath, signing) {
   execFileSync('/usr/bin/codesign', ['--force', '--deep', '--sign', '-', appBundlePath], { stdio: 'pipe' });
 }
 
+function compileHelperExecutable(executablePath, { arch, quiet }) {
+  const binaryArch = arch === 'x64' ? 'x86_64' : 'arm64';
+  // The release workflow keys this file by target architecture, toolchain and source.
+  const compilerOutputCache = process.env.PI_STUDIO_SWIFT_HELPER_CACHE;
+  if (compilerOutputCache && fs.statSync(compilerOutputCache, { throwIfNoEntry: false })?.size > 0) {
+    execFileSync('/usr/bin/lipo', ['-verify_arch', binaryArch, compilerOutputCache]);
+    fs.copyFileSync(compilerOutputCache, executablePath);
+    if (!quiet) console.log(`[computer-use] Reused Swift compiler output (${arch})`);
+    return;
+  }
+
+  const moduleCachePath = path.join(os.tmpdir(), 'pi-studio-swift-module-cache');
+  fs.mkdirSync(moduleCachePath, { recursive: true });
+  execFileSync('/usr/bin/swiftc', [
+    '-O',
+    '-target', `${binaryArch}-apple-macosx13.0`,
+    '-module-cache-path', moduleCachePath,
+    '-framework', 'Foundation',
+    '-framework', 'AppKit',
+    '-framework', 'CoreGraphics',
+    '-framework', 'ApplicationServices',
+    '-framework', 'ImageIO',
+    '-framework', 'UniformTypeIdentifiers',
+    '-framework', 'ScreenCaptureKit',
+    ...SOURCE_FILES,
+    '-o', executablePath,
+  ], {
+    stdio: quiet ? 'pipe' : 'inherit',
+    env: {
+      ...process.env,
+      CLANG_MODULE_CACHE_PATH: moduleCachePath,
+    },
+  });
+  if (compilerOutputCache) {
+    fs.mkdirSync(path.dirname(compilerOutputCache), { recursive: true });
+    fs.copyFileSync(executablePath, compilerOutputCache);
+  }
+}
+
 export function buildComputerUseHelper(rawOptions = {}) {
   if (process.platform !== 'darwin') {
     return { skipped: true, reason: 'non-darwin' };
@@ -273,29 +312,7 @@ export function buildComputerUseHelper(rawOptions = {}) {
   fs.mkdirSync(macOsDir, { recursive: true });
   fs.mkdirSync(resourcesDir, { recursive: true });
 
-  const swiftTarget = options.arch === 'x64' ? 'x86_64-apple-macosx13.0' : 'arm64-apple-macosx13.0';
-  const moduleCachePath = path.join(os.tmpdir(), 'pi-studio-swift-module-cache');
-  fs.mkdirSync(moduleCachePath, { recursive: true });
-  execFileSync('/usr/bin/swiftc', [
-    '-O',
-    '-target', swiftTarget,
-    '-module-cache-path', moduleCachePath,
-    '-framework', 'Foundation',
-    '-framework', 'AppKit',
-    '-framework', 'CoreGraphics',
-    '-framework', 'ApplicationServices',
-    '-framework', 'ImageIO',
-    '-framework', 'UniformTypeIdentifiers',
-    '-framework', 'ScreenCaptureKit',
-    ...SOURCE_FILES,
-    '-o', executablePath,
-  ], {
-    stdio: options.quiet ? 'pipe' : 'inherit',
-    env: {
-      ...process.env,
-      CLANG_MODULE_CACHE_PATH: moduleCachePath,
-    },
-  });
+  compileHelperExecutable(executablePath, options);
   fs.chmodSync(executablePath, 0o755);
 
   fs.writeFileSync(path.join(contentsDir, 'Info.plist'), renderInfoPlist(version), 'utf8');

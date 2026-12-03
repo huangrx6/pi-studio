@@ -96,7 +96,11 @@ if ! security find-certificate -c "$identity" "$keychain" >/dev/null; then
   exit 1
 fi
 
-pnpm run build
+if [[ "${PI_STUDIO_REUSE_RENDERER:-}" == true && -s dist/renderer/index.html && -s dist/renderer/tools.html ]]; then
+  echo "Using the desktop renderer built by CI"
+else
+  pnpm run build
+fi
 builder_args=(exec electron-builder --mac)
 builder_args+=("${arches[@]}")
 builder_args+=(--publish never)

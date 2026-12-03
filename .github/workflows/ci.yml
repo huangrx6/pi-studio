@@ -38,6 +38,24 @@ jobs:
       - name: Typecheck & build web bundle
         run: pnpm run build
 
+      - name: Look up the renderer cache for release packaging
+        if: github.event_name == 'push' && github.ref_name == github.event.repository.default_branch
+        id: renderer-cache
+        uses: actions/cache/restore@v5
+        with:
+          path: dist/renderer
+          key: desktop-renderer-v1-${{ hashFiles('web/**', 'assets/**', 'sdk/**', 'remote/protocol/**', 'vite.config.*', 'tsconfig*.json', 'scripts/icons/material-file-theme.ts', 'scripts/build/pdfjs-assets.ts', 'package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', '.npmrc', '.env*') }}
+          enableCrossOsArchive: true
+          lookup-only: true
+
+      - name: Save the renderer cache for release packaging
+        if: steps.renderer-cache.outputs.cache-primary-key && steps.renderer-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v5
+        with:
+          path: dist/renderer
+          key: ${{ steps.renderer-cache.outputs.cache-primary-key }}
+          enableCrossOsArchive: true
+
       - name: Upload web bundle
         uses: actions/upload-artifact@v6
         with:

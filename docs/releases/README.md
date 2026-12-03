@@ -14,6 +14,7 @@
    ```
 4. **工作流自动校验与标题提取**：`.github/workflows/release.yml` 会在构建开始前运行 `scripts/release/validate-release-notes.mjs`，校验失败立即中止；发布阶段自动将第一行 `# vX.Y.Z · <简短主题>` 提取为 GitHub Release 标题，并在正文中去除重复的一级标题。
 5. **macOS 架构分开打包**：arm64 使用 `macos-26`，x64 使用 `macos-15` 的 Apple Silicon runner，两种镜像各自排队。x64 使用 Xcode 26 工具编译应用图标，通过 Rosetta 运行打包后的启动和终端回归。发布时合并两份架构更新元数据。
+6. **复用编译产物**：默认分支 CI 按前端构建输入缓存渲染层，macOS 和 Windows 打包可复用命中的产物。macOS 按目标架构、Swift 工具链和源码缓存签名前的 Computer Use 可执行文件。缓存缺失时重新编译，每次发布都重新打包、执行签名校验和安装包回归。
 
 ## 重建当前版本
 
