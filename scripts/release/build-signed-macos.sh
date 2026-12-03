@@ -7,6 +7,9 @@ arches=('--arm64' '--x64')
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
+    --arm64|--x64)
+      arches=("$1")
+      ;;
     --current)
       case "$node_arch" in
         arm64|x64) arches=("--$node_arch") ;;
@@ -17,9 +20,10 @@ while [[ $# -gt 0 ]]; do
       package_mode='dir'
       ;;
     --help|-h)
-      echo "Usage: $0 [--current] [--dir]"
-      echo "  --current  build only the host architecture"
-      echo "  --dir      create an unpacked .app without DMG or ZIP archives"
+      echo "Usage: $0 [--arm64 | --x64 | --current] [--dir]"
+      echo "  --arm64, --x64  build only the selected architecture"
+      echo "  --current       build only the host architecture"
+      echo "  --dir           create an unpacked .app without DMG or ZIP archives"
       exit 0
       ;;
     *)

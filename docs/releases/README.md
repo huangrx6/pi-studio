@@ -13,6 +13,7 @@
    git diff --check
    ```
 4. **工作流自动校验与标题提取**：`.github/workflows/release.yml` 会在构建开始前运行 `scripts/release/validate-release-notes.mjs`，校验失败立即中止；发布阶段自动将第一行 `# vX.Y.Z · <简短主题>` 提取为 GitHub Release 标题，并在正文中去除重复的一级标题。
+5. **macOS 架构分开打包**：两个 Apple Silicon runner 并行生成 arm64 与 x64 安装包。x64 通过交叉构建生成，再通过 Rosetta 运行打包后的启动和终端回归。发布时合并两份架构更新元数据。
 
 ## 重建当前版本
 

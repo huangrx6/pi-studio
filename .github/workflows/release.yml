@@ -39,6 +39,7 @@ jobs:
       commit: ${{ steps.identity.outputs.commit }}
       build_id: ${{ steps.identity.outputs.build_id }}
       build_number: ${{ steps.identity.outputs.build_number }}
+      x64_runner: ${{ steps.identity.outputs.x64_runner }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -60,6 +61,11 @@ jobs:
           fi
           node scripts/release/validate-release-notes.mjs "$RELEASE_TAG"
           echo "commit=$commit" >> "$GITHUB_OUTPUT"
+          release_script=$(node -p 'require("./package.json").scripts["release:dist"].split(" ").at(-1)')
+          # Older tagged scripts only accept --current for single-architecture builds.
+          x64_runner=macos-26-intel
+          if [[ "$(bash "$release_script" --help)" == *--x64* ]]; then x64_runner=macos-26; fi
+          echo "x64_runner=$x64_runner" >> "$GITHUB_OUTPUT"
           node <<'NODE' >> "$GITHUB_OUTPUT"
           const { dirname } = require('node:path');
           const releaseDir = dirname(require('./package.json').build.afterPack);
@@ -75,13 +81,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - arch: arm64
-            runner: macos-26
-          - arch: x64
-            runner: macos-26-intel
-    runs-on: ${{ matrix.runner }}
+        arch: [arm64, x64]
+    runs-on: ${{ matrix.arch == 'x64' && needs.prepare-macos.outputs.x64_runner || 'macos-26' }}
     timeout-minutes: 40
+    env:
+      MAC_ARCH: ${{ matrix.arch }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -197,16 +201,41 @@ jobs:
           echo "PI_STUDIO_ICON_DEVELOPER_DIR=$ICON_DEV_DIR" >> "$GITHUB_ENV"
           echo "Selected PI_STUDIO_ICON_DEVELOPER_DIR=$ICON_DEV_DIR"
 
+      - name: Ensure x64 binaries can run on Apple Silicon
+        if: matrix.arch == 'x64'
+        shell: bash
+        run: |
+          if [[ "$(uname -m)" == arm64 ]] && ! arch -x86_64 /usr/bin/true; then
+            sudo /usr/sbin/softwareupdate --install-rosetta --agree-to-license
+            arch -x86_64 /usr/bin/true
+          fi
+
       - name: Build & package (DMG + auto-update ZIP)
         shell: bash
         env:
           npm_config_python: python3
           PI_STUDIO_BUILD_ID: ${{ needs.prepare-macos.outputs.build_id }}
           PI_STUDIO_BUILD_NUMBER: ${{ needs.prepare-macos.outputs.build_number }}
-          MAC_ARCH: ${{ matrix.arch }}
         run: |
-          test "$(node -p process.arch)" = "$MAC_ARCH"
-          pnpm release:dist --current
+          if [[ "$(node -p process.arch)" == "$MAC_ARCH" ]]; then
+            pnpm release:dist --current
+          else
+            pnpm release:dist "--$MAC_ARCH"
+          fi
+
+      - name: Select the packaged app for regression checks
+        shell: bash
+        run: |
+          if [[ "$MAC_ARCH" == x64 ]]; then
+            app_dir=mac
+            binary_arch=x86_64
+          else
+            app_dir=mac-arm64
+            binary_arch=arm64
+          fi
+          executable="$PWD/release/$app_dir/Pi Studio.app/Contents/MacOS/Pi Studio"
+          lipo -verify_arch "$binary_arch" "$executable"
+          echo "PI_STUDIO_PACKAGED_APP=$executable" >> "$GITHUB_ENV"
 
       - name: Packaged startup regression
         run: pnpm run qa:startup
@@ -214,14 +243,10 @@ jobs:
       - name: Packaged vi interaction regression
         shell: bash
         run: |
-          app_dir=mac
-          if [ "$(uname -m)" = arm64 ]; then app_dir=mac-arm64; fi
           qa_dir=$(node -p 'require("node:path").dirname(require("./package.json").scripts["qa:startup"].split(" ").at(-1))')
-          PI_STUDIO_PACKAGED_APP="$PWD/release/$app_dir/Pi Studio.app/Contents/MacOS/Pi Studio" node "$qa_dir/qa-terminal-vi.mjs"
+          node "$qa_dir/qa-terminal-vi.mjs"
 
       - name: Export updater metadata for this architecture
-        env:
-          MAC_ARCH: ${{ matrix.arch }}
         run: |
           node <<'NODE'
           const fs = require('node:fs');
