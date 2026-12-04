@@ -654,11 +654,18 @@ async function showBrowserCursorAction(tabId, options = {}) {
   }
 }
 
-async function setBrowserOverlayVisible(tabId, visible) {
+const { withTimeout } = require('../../../core/abortable.cjs');
+
+async function setBrowserOverlayVisible(tabId, visible, options = {}) {
   try {
-    await runInTab(tabId, buildOverlayVisibilityScript(visible));
+    await withTimeout(
+      runInTab(tabId, buildOverlayVisibilityScript(visible)),
+      2_500,
+      '切换浏览器浮层超时',
+      options.signal,
+    );
   } catch {
-    // Best-effort for clean screenshots.
+    // Best-effort for clean screenshots; must never hang capture or cleanup.
   }
 }
 

@@ -139,8 +139,22 @@ function formatStatus(status) {
   return lines.join('\n');
 }
 
+const { raceWithAbort } = require('../../core/abortable.cjs');
+
 function createDesktopControlTools(durable, observeDesktopRun) {
-  const { defineExtension, defineTool } = durable;
+  const { defineExtension } = durable;
+  function defineTool(spec) {
+    return durable.defineTool({
+      ...spec,
+      execute(args, api, context) {
+        return raceWithAbort(
+          () => spec.execute(args, api, context),
+          context?.abortSignal,
+          `桌面操作 ${spec.name} 已取消`,
+        );
+      },
+    });
+  }
   const Type = toolSchema;
   const chatTarget = Type.Optional(Type.Object({
     requested: Type.String({ description: 'Exact recipient named by the user' }),

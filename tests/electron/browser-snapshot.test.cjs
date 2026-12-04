@@ -183,3 +183,79 @@ test('diffSnapshotOutlines and computeTabOutlineDelta produce compact diffs and 
   assert.equal(nav.mode, 'full');
   clearTabOutline('tab_diff_test');
 });
+
+test('raceWithAbort and withTimeout reject hung promises promptly without unhandled rejections', async () => {
+  const { raceWithAbort, withTimeout } = require('../../electron/main/core/abortable.cjs');
+  const controller = new AbortController();
+  const never = new Promise(() => {});
+  const aborted = raceWithAbort(() => never, controller.signal, '已取消测试操作');
+  controller.abort();
+  await assert.rejects(aborted, (error) => error?.name === 'AbortError' && /已取消测试操作/.test(error.message));
+
+  await assert.rejects(
+    withTimeout(never, 20, '测试超时'),
+    (error) => error?.name === 'TimeoutError' && error?.code === 'ETIMEDOUT' && /测试超时/.test(error.message),
+  );
+});
+
+test('captureBrowserScreenshot falls back to CDP when capturePage stalls and aborts immediately on AbortSignal', async () => {
+  const { captureBrowserScreenshot } = require('../../electron/main/domains/browser/service/snapshot.cjs');
+  let cdpCalls = 0;
+  let attached = false;
+  let pendingCapture;
+  const stubContents = {
+    id: 9001,
+    isDestroyed: () => false,
+    on: () => {},
+    once: () => {},
+    mainFrame: {
+      url: 'http://localhost:3000/',
+      origin: 'http://localhost:3000',
+      framesInSubtree: [],
+    },
+    capturePage: () => new Promise(() => {}), // Simulates Electron capturePage hanging indefinitely on a hidden tab.
+    debugger: {
+      isAttached: () => attached,
+      attach: () => { attached = true; },
+      detach: () => { attached = false; },
+      sendCommand: async (method) => {
+        if (method === 'Page.captureScreenshot') {
+          cdpCalls += 1;
+          return pendingCapture ? pendingCapture() : { data: Buffer.from('fake-jpeg').toString('base64') };
+        }
+        return {};
+      },
+    },
+  };
+
+  // 1. Timeout on capturePage falls back cleanly to CDP Page.captureScreenshot.
+  const shot = await captureBrowserScreenshot(stubContents, { tabId: 'tab_hang', timeoutMs: 25 });
+  assert.equal(cdpCalls, 1);
+  assert.equal(shot.mimeType, 'image/jpeg');
+  assert.equal(shot.data, Buffer.from('fake-jpeg').toString('base64'));
+
+  // 2. AbortSignal cancels an in-flight hung screenshot immediately without waiting for timeout or fallback.
+  const controller = new AbortController();
+  const startedAt = Date.now();
+  const pending = captureBrowserScreenshot(stubContents, {
+    tabId: 'tab_abort',
+    timeoutMs: 10_000,
+    signal: controller.signal,
+  });
+  setTimeout(() => controller.abort(), 15);
+  await assert.rejects(pending, (error) => error?.name === 'AbortError');
+  assert.ok(Date.now() - startedAt < 500, 'abort must reject promptly rather than waiting for capturePage timeout');
+  assert.equal(cdpCalls, 1, 'aborted capture must not run CDP fallback');
+
+  const cdpController = new AbortController();
+  pendingCapture = () => {
+    queueMicrotask(() => cdpController.abort());
+    return new Promise(() => {});
+  };
+  await assert.rejects(
+    captureBrowserScreenshot(stubContents, { tabId: 'tab_hang', timeoutMs: 25, signal: cdpController.signal }),
+    { name: 'AbortError' },
+  );
+  assert.equal(cdpCalls, 2);
+  assert.equal(attached, false, 'aborting CDP capture releases the scoped debugger');
+});

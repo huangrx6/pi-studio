@@ -147,12 +147,18 @@ function ensureAgentBrowser() {
   assertBrowserAgentControlEnabled();
 }
 
+const { raceWithAbort } = require('../../core/abortable.cjs');
+
 function createBrowserTools(durable, { temporary = false } = {}) {
   const { defineExtension } = durable;
   function defineTool(spec) {
     return durable.defineTool({ ...spec, execute(args, api, context) {
       const owner = require('../../services/tool-window/index.cjs').browserConversationOwner(api.conversationId, temporary);
-      return withBrowserOwner(owner, () => spec.execute(args, api, context));
+      return raceWithAbort(
+        () => withBrowserOwner(owner, () => spec.execute(args, api, context)),
+        context?.abortSignal,
+        `浏览器操作 ${spec.name} 已取消`,
+      );
     } });
   }
   const Type = toolSchema;
@@ -418,8 +424,9 @@ function createBrowserTools(durable, { temporary = false } = {}) {
       clean: Type.Optional(Type.Boolean({ description: 'Temporarily hide the live AI cursor overlay during capture (default true)' })),
     }),
     replay: 'safe',
-    async execute(args) {
+    async execute(args, _api, context) {
       ensureAgentBrowser();
+      const signal = context?.abortSignal;
       if (args.ref && args.fullPage === true) {
         throw new Error('ref 与 fullPage 不能同时指定');
       }
@@ -433,16 +440,21 @@ function createBrowserTools(durable, { temporary = false } = {}) {
         rect = await getElementRect(entry.id, args.ref);
         if (!rect) throw new Error(`找不到截图目标元素 ${args.ref}，请重新 browser_snapshot`);
       }
-      if (hideOverlay) await setBrowserOverlayVisible(entry.id, false);
+      if (hideOverlay) await setBrowserOverlayVisible(entry.id, false, { signal });
       let shot;
       try {
         shot = await captureBrowserScreenshot(contents, {
           tabId: entry.id,
           rect,
           fullPage: args.fullPage === true,
+          signal,
         });
       } finally {
-        if (hideOverlay) await setBrowserOverlayVisible(entry.id, true);
+        if (hideOverlay && !signal?.aborted) {
+          await setBrowserOverlayVisible(entry.id, true);
+        } else if (hideOverlay) {
+          void setBrowserOverlayVisible(entry.id, true);
+        }
       }
       const label = `${entry.title || entry.url || entry.id}${args.ref ? ` [${args.ref}]` : args.fullPage ? ' [全页]' : ''} (${shot.width}×${shot.height})`;
       return {

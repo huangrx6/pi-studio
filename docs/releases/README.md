@@ -19,9 +19,9 @@
 ## 重建当前版本
 
 1. 保留 `package.json` 版本号，更新同一版本的发布说明，将候选提交推送到 `main`。
-2. 手动运行 `Release`，选择候选提交所在分支，输入现有 `tag` 并启用 `verify_only`。待普通 CI、两种 macOS 架构的签名与安装包回归、Windows 安装回归及自动更新清单检查通过，再更新 tag。
-3. 记录现有 tag 的引用，用 `git push --force-with-lease=refs/tags/<tag>:<旧引用> origin <已验证提交>:refs/tags/<tag>` 更新同名 tag。跟进 tag 触发的 `Release`，确认现有 GitHub Release 的三个安装包和自动更新文件均已更新。
-4. 候选构建失败时保留当前正式发布，修复后用同一版本重新验证。若 tag 触发的构建失败，将 tag 恢复到上次验证通过的提交，再修复和重试。
+2. 在 `main` 手动运行 `Release`，输入现有 `tag`，开启 `publish_candidate` 并关闭 `draft`。工作流完成两种 macOS 架构的签名及安装包回归、Windows 安装回归和更新清单校验后，更新同名 tag 并用本次安装包覆盖现有 GitHub Release。
+3. 确认 GitHub Release 的三个安装包和自动更新文件均已更新。候选构建失败时，现有 tag 和安装包会保留。若只有发布任务失败，可单独重跑该任务，继续使用同一轮已经校验的产物。
+4. 如果只需构建验证，可以开启 `verify_only`。此模式保留当前 tag 和 Release，并将安装包保存在工作流产物中。
 
 ## 发布说明模板
 

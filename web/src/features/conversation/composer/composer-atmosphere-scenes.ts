@@ -41,42 +41,30 @@ function lightSpot(rgb: string, core: number) {
 
 function snow({ ctx, width, height, dark, preview, image }: SceneOptions): Frame {
   const rim = height - rimInset;
-  const powder = lightSpot(dark ? '223,242,255' : '113,149,174', 0.28);
-  const count = Math.max(10, Math.round(Math.min(width, 900) / (preview ? 27 : 21)));
+  const powder = lightSpot(dark ? '228,244,255' : '113,149,174', 0.24);
+  const count = Math.max(8, Math.round(Math.min(width, 900) / (preview ? 36 : 29)));
   const flakes = Array.from({ length: count }, (_, i) => ({
     x: (i + Math.random()) / count * width, y: random(-3, rim),
-    size: i % 9 === 0 ? random(4, 7) : random(1.35, 3.8),
-    speed: random(7, 21), phase: random(0, TAU),
+    size: i % 10 === 0 ? random(2.8, 4.2) : random(1.1, 2.5),
+    speed: random(6, 16), phase: random(0, TAU),
   }));
   return (delta, time) => {
     if (image?.naturalWidth) {
-      const bank = Math.min(width * 0.48, 327);
-      const thickness = bank * image.naturalHeight / image.naturalWidth * 0.68;
-      ctx.globalAlpha = dark ? 0.79 : 0.9;
-      ctx.drawImage(image, width * 0.96 - bank, rim - thickness * 0.77, bank, thickness);
-      ctx.save();
-      ctx.translate(width * 0.96 - bank, rim + 3);
-      ctx.scale(1, -0.42);
-      ctx.globalAlpha = dark ? 0.16 : 0.22;
-      ctx.drawImage(image, 0, -thickness * 0.77, bank, thickness);
-      ctx.restore();
-      ctx.save();
-      ctx.translate(width * 0.3, rim + 0.8);
-      ctx.scale(-1, 1);
-      ctx.globalAlpha *= 0.58;
-      ctx.drawImage(image, 0, -thickness * 0.27, bank * 0.46, thickness * 0.33);
-      ctx.restore();
+      const bank = Math.min(width * 0.44, 290);
+      const thickness = bank * image.naturalHeight / image.naturalWidth * 0.56;
+      ctx.globalAlpha = dark ? 0.58 : 0.72;
+      ctx.drawImage(image, width * 0.95 - bank, rim - thickness * 0.72, bank, thickness);
     }
     for (const flake of flakes) {
-      flake.x += delta * (3 + Math.sin(time * 0.6 + flake.phase) * 5);
+      flake.x += delta * (2.2 + Math.sin(time * 0.55 + flake.phase) * 3.8);
       flake.y += delta * flake.speed;
       if (flake.y >= rim || flake.x > width + 5) {
         flake.x = random(0, width);
         flake.y = -3;
       }
-      const focus = flake.size > 4 ? 0.28 : 0.76;
-      ctx.globalAlpha = focus * unit(flake.y / 14) * unit((rim - flake.y) / 5);
-      ctx.drawImage(powder, flake.x, flake.y, flake.size, flake.size * 1.12);
+      const focus = flake.size > 3 ? 0.26 : 0.58;
+      ctx.globalAlpha = focus * unit(flake.y / 18) * unit((rim - flake.y) / 6);
+      ctx.drawImage(powder, flake.x, flake.y, flake.size, flake.size * 1.08);
     }
   };
 }
@@ -84,35 +72,35 @@ function snow({ ctx, width, height, dark, preview, image }: SceneOptions): Frame
 function sakura({ ctx, width, height, dark, preview, image }: SceneOptions): Frame {
   const rim = height - rimInset;
   const reflection = lightSpot(dark ? '255,179,192' : '211,110,147', 0.09);
-  const count = Math.max(5, Math.round(Math.min(width, 920) / (preview ? 76 : 64)));
+  const count = Math.max(4, Math.round(Math.min(width, 920) / (preview ? 96 : 82)));
   const petals = Array.from({ length: count }, (_, i) => ({
     x: (i + Math.random()) * width / count, y: random(-3, rim),
-    size: i % 4 === 0 ? random(17, 25) : random(6, 13),
-    phase: random(0, TAU), flutter: random(0.6, 1.24), speed: random(5, 11),
+    size: i % 5 === 0 ? random(10, 13.5) : random(5, 9),
+    phase: random(0, TAU), flutter: random(0.55, 1.05), speed: random(4.5, 9),
   }));
   return (delta, time) => {
     if (!image?.naturalWidth) return;
     for (const petal of petals) {
       const angle = time * petal.flutter + petal.phase;
       const face = Math.cos(angle);
-      petal.x += delta * (13 + 7 * Math.sin(angle));
-      petal.y += delta * (petal.speed + 4 * Math.cos(angle));
+      petal.x += delta * (10 + 5 * Math.sin(angle));
+      petal.y += delta * (petal.speed + 3 * Math.cos(angle));
       if (petal.y >= rim + 1 || petal.x > width + petal.size) {
         petal.y = random(-10, -3);
         petal.x = random(-10, width);
       }
-      const size = petal.size * (preview ? 0.87 : 1);
-      const proximity = unit(1 - Math.abs(rim - petal.y) / 30);
+      const size = petal.size * (preview ? 0.85 : 1);
+      const proximity = unit(1 - Math.abs(rim - petal.y) / 24);
       if (proximity > 0) {
-        const spread = size * (4.2 - 1.1 * proximity);
-        ctx.globalAlpha = 0.36 * proximity * Math.abs(face);
-        ctx.drawImage(reflection, petal.x - spread / 2, rim - 2, spread, 9);
+        const spread = size * (3.2 - 0.8 * proximity);
+        ctx.globalAlpha = 0.18 * proximity * Math.abs(face);
+        ctx.drawImage(reflection, petal.x - spread / 2, rim - 2, spread, 6);
       }
       ctx.save();
       ctx.translate(petal.x, petal.y);
-      ctx.rotate(Math.sin(angle * 0.69) * 1.12 + petal.phase);
-      ctx.scale(1, (face < 0 ? -1 : 1) * (0.19 + 0.81 * Math.abs(face)));
-      ctx.globalAlpha = (dark ? 0.84 : 0.94) * unit((petal.y + 2) / 14) * unit((rim + 2 - petal.y) / 8);
+      ctx.rotate(Math.sin(angle * 0.69) * 1.05 + petal.phase);
+      ctx.scale(1, (face < 0 ? -1 : 1) * (0.22 + 0.78 * Math.abs(face)));
+      ctx.globalAlpha = (dark ? 0.72 : 0.84) * unit((petal.y + 2) / 16) * unit((rim + 2 - petal.y) / 8);
       ctx.drawImage(image, -size / 2, -size / 2, size, size * 0.93);
       ctx.restore();
     }
@@ -124,57 +112,56 @@ function fireflies({ ctx, width, height, dark, preview }: SceneOptions): Frame {
   const color = dark ? '220,229,154' : '133,149,64';
   const amber = dark ? '255,200,122' : '192,136,58';
   const lights = [lightSpot(color, 0.1), lightSpot(amber, 0.08)];
-  const count = Math.max(5, Math.round(Math.min(width, 900) / (preview ? 65 : 55)));
+  const count = Math.max(4, Math.round(Math.min(width, 900) / (preview ? 86 : 74)));
   const swarm = Array.from({ length: count }, (_, i) => ({
     home: (i + random(0.15, 0.85)) / count,
-    altitude: random(0.24, 0.8) * rim, span: Math.min(width * 0.065, random(20, 40)),
-    phase: random(0, TAU), speed: random(0.51, 0.92), tint: i % 2, defocused: i % 4 === 0,
+    altitude: random(0.28, 0.78) * rim, span: Math.min(width * 0.055, random(16, 32)),
+    phase: random(0, TAU), speed: random(0.42, 0.78), tint: i % 2, defocused: i % 4 === 0,
   }));
   return (_delta, time) => {
     for (const fly of swarm) {
       const phase = time * fly.speed + fly.phase;
-      const x = (t: number) => width * fly.home + fly.span * (Math.sin(t) + 0.24 * Math.cos(t * 1.9));
-      const y = (t: number) => fly.altitude + rim * 0.16 * Math.sin(t * 1.72 + fly.phase);
+      const x = (t: number) => width * fly.home + fly.span * (Math.sin(t) + 0.2 * Math.cos(t * 1.9));
+      const y = (t: number) => fly.altitude + rim * 0.14 * Math.sin(t * 1.6 + fly.phase);
       const headX = x(phase), headY = y(phase);
-      const pulse = 0.14 + 0.86 * (0.5 + 0.5 * Math.cos(phase * 1.7 + fly.home * 4)) ** 2;
+      const pulse = 0.14 + 0.86 * (0.5 + 0.5 * Math.cos(phase * 1.5 + fly.home * 4)) ** 2;
       const rgb = fly.tint ? amber : color;
       if (!fly.defocused) {
-        // A short exposure records a curved trace only while the firefly is in flight.
-        const tail = phase - 0.47;
+        const tail = phase - 0.34;
         const trail = ctx.createLinearGradient(x(tail), y(tail), headX, headY);
         trail.addColorStop(0, `rgba(${rgb},0)`);
-        trail.addColorStop(0.72, `rgba(${rgb},.4)`);
-        trail.addColorStop(1, `rgba(${rgb},.88)`);
-        ctx.globalAlpha = pulse;
+        trail.addColorStop(0.72, `rgba(${rgb},.24)`);
+        trail.addColorStop(1, `rgba(${rgb},.58)`);
+        ctx.globalAlpha = pulse * 0.75;
         ctx.strokeStyle = trail;
-        ctx.lineWidth = 1;
+        ctx.lineWidth = 0.85;
         ctx.beginPath();
         ctx.moveTo(x(tail), y(tail));
-        for (let sample = 1; sample <= 6; sample++) {
-          const t = tail + 0.47 * sample / 6;
+        for (let sample = 1; sample <= 5; sample++) {
+          const t = tail + 0.34 * sample / 5;
           ctx.lineTo(x(t), y(t));
         }
         ctx.stroke();
       }
-      const diameter = fly.defocused ? 17 + pulse * 9 : 5 + pulse * 7;
-      ctx.globalAlpha = pulse * (fly.defocused ? 0.4 : 0.95);
+      const diameter = fly.defocused ? 11 + pulse * 5 : 3.8 + pulse * 4.4;
+      ctx.globalAlpha = pulse * (fly.defocused ? 0.28 : 0.78);
       ctx.drawImage(lights[fly.tint], headX - diameter / 2, headY - diameter / 2, diameter, diameter);
-      ctx.globalAlpha = pulse * 0.48 * unit(headY / rim);
-      ctx.drawImage(lights[fly.tint], headX - 24, rim - 2, 48, 7);
+      ctx.globalAlpha = pulse * 0.22 * unit(headY / rim);
+      ctx.drawImage(lights[fly.tint], headX - 18, rim - 1.5, 36, 5);
     }
   };
 }
 
 function rain({ ctx, width, height, dark, preview }: SceneOptions): Frame {
   const rim = height - rimInset;
-  const count = Math.max(7, Math.round(Math.min(width, 900) / (preview ? 47 : 37)));
+  const count = Math.max(6, Math.round(Math.min(width, 900) / (preview ? 60 : 48)));
   const rgb = dark ? '171,209,226' : '88,135,155';
   const drops = Array.from({ length: count }, (_, i) => {
-    const flight = random(0.46, 0.78);
-    const cycle = flight + random(1.05, 1.8);
+    const flight = random(0.48, 0.8);
+    const cycle = flight + random(1.15, 1.9);
     return {
-      x: width * (i + Math.random()) / count, y: rim + random(-1.1, 3.8),
-      width: random(12, 25), flight, cycle, age: Math.random() * cycle,
+      x: width * (i + Math.random()) / count, y: rim + random(-0.8, 2.6),
+      width: random(9, 18), flight, cycle, age: Math.random() * cycle,
     };
   });
   return (delta) => {
@@ -185,39 +172,35 @@ function rain({ ctx, width, height, dark, preview }: SceneOptions): Frame {
         drop.age %= drop.cycle;
         drop.x = random(0, width);
       }
-      ctx.lineWidth = 0.85;
+      ctx.lineWidth = 0.72;
       if (drop.age < drop.flight) {
         const progress = drop.age / drop.flight;
         const y = drop.y * progress ** 1.35;
-        const x = drop.x + (drop.y - y) * 0.24;
-        const length = 4 + 10 * progress;
+        const x = drop.x + (drop.y - y) * 0.2;
+        const length = 3.5 + 8 * progress;
         const streak = ctx.createLinearGradient(x, y - length, x, y);
         streak.addColorStop(0, `rgba(${rgb},0)`);
-        streak.addColorStop(1, `rgba(${rgb},.74)`);
+        streak.addColorStop(1, `rgba(${rgb},.56)`);
         ctx.strokeStyle = streak;
-        ctx.globalAlpha = unit(y / 16);
+        ctx.globalAlpha = unit(y / 18);
         ctx.beginPath();
-        ctx.moveTo(x + length * 0.24, y - length);
+        ctx.moveTo(x + length * 0.2, y - length);
         ctx.lineTo(x, y);
         ctx.stroke();
       } else {
-        const age = unit((drop.age - drop.flight) / 0.9);
+        const age = unit((drop.age - drop.flight) / 0.85);
         if (age >= 1) continue;
         const radius = 1 + drop.width * (1 - (1 - age) ** 2);
-        ctx.globalAlpha = 0.85 * (1 - age) ** 1.3;
+        ctx.globalAlpha = 0.56 * (1 - age) ** 1.4;
         const sheen = ctx.createLinearGradient(drop.x - radius, drop.y, drop.x + radius, drop.y);
         sheen.addColorStop(0, `rgba(${rgb},0)`);
-        sheen.addColorStop(0.25, `rgba(${rgb},.85)`);
-        sheen.addColorStop(0.51, `rgba(${rgb},.13)`);
-        sheen.addColorStop(0.8, `rgba(${rgb},.95)`);
+        sheen.addColorStop(0.28, `rgba(${rgb},.65)`);
+        sheen.addColorStop(0.51, `rgba(${rgb},.12)`);
+        sheen.addColorStop(0.78, `rgba(${rgb},.7)`);
         sheen.addColorStop(1, `rgba(${rgb},0)`);
         ctx.strokeStyle = sheen;
         ctx.beginPath();
-        ctx.ellipse(drop.x, drop.y, radius, radius * 0.13, -0.025, 0, TAU);
-        ctx.stroke();
-        ctx.globalAlpha *= 0.5;
-        ctx.beginPath();
-        ctx.ellipse(drop.x, drop.y + 0.6, radius * 0.71, radius * 0.08, -0.025, 0.15, 2.9);
+        ctx.ellipse(drop.x, drop.y, radius, radius * 0.12, -0.02, 0, TAU);
         ctx.stroke();
       }
     }
@@ -228,13 +211,13 @@ function aurora({ ctx, width, height, dark, image }: SceneOptions): Frame {
   const rim = height - rimInset;
   return (_delta, time) => {
     if (!image?.naturalWidth) return;
-    const breath = Math.sin(time * 0.39);
-    const length = width * (0.85 + 0.025 * Math.cos(time * 0.31));
-    const depth = Math.min(height * 0.82, length * 0.11) * (0.88 + 0.12 * breath);
-    const center = width * (0.52 + 0.024 * Math.sin(time * 0.25));
-    ctx.translate(center, rim + 1.5);
-    ctx.transform(1, Math.sin(time * 0.34) * depth / length * 0.16, 0.18 * breath, 1, 0, 0);
-    ctx.globalAlpha = dark ? 0.62 : 0.83;
+    const breath = Math.sin(time * 0.32);
+    const length = width * (0.8 + 0.02 * Math.cos(time * 0.26));
+    const depth = Math.min(height * 0.72, length * 0.09) * (0.9 + 0.1 * breath);
+    const center = width * (0.52 + 0.02 * Math.sin(time * 0.22));
+    ctx.translate(center, rim + 1);
+    ctx.transform(1, Math.sin(time * 0.28) * depth / length * 0.12, 0.12 * breath, 1, 0, 0);
+    ctx.globalAlpha = dark ? 0.42 : 0.58;
     ctx.drawImage(image, -length / 2, -depth, length, depth);
   };
 }

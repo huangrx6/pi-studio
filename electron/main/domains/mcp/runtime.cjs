@@ -15,6 +15,7 @@ const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { getStudioDatabase } = require('../../core/studio-db.cjs');
 const { normalizeSecureHttpUrl } = require('../../core/external-url.cjs');
+const { raceWithAbort } = require('../../core/abortable.cjs');
 const { runtimeOAuthProvider } = require('./oauth.cjs');
 
 const RUNTIME_PREFIX = 'studio-mcp:';
@@ -407,15 +408,19 @@ function mcpToolRegistration(entry, rawTool, registeredName, exposure, durable, 
     async execute(args, api, context) {
       entry.activeCalls += 1;
       try {
-        const result = await entry.client.callTool(rawTool.name, args || {}, {
-          signal: context.abortSignal,
-          timeoutMs: Math.max(1, Number(server.timeoutSeconds) || 60) * 1_000,
-          onProgress: (progress) => {
-            const total = progress.total === undefined ? '' : `/${progress.total}`;
-            const message = progress.message || `Progress ${progress.progress}${total}`;
-            if (typeof api.output === 'function') api.output(`${message}\n`);
-          },
-        });
+        const result = await raceWithAbort(
+          () => entry.client.callTool(rawTool.name, args || {}, {
+            signal: context.abortSignal,
+            timeoutMs: Math.max(1, Number(server.timeoutSeconds) || 60) * 1_000,
+            onProgress: (progress) => {
+              const total = progress.total === undefined ? '' : `/${progress.total}`;
+              const message = progress.message || `Progress ${progress.progress}${total}`;
+              if (typeof api.output === 'function') api.output(`${message}\n`);
+            },
+          }),
+          context.abortSignal,
+          `MCP 工具 ${server.name}/${rawTool.name} 已取消`,
+        );
         const bounded = await boundedMcpOutput(Mcp.toLlmContent(result));
         return {
           output: bounded.content,

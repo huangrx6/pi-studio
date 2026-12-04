@@ -50,8 +50,15 @@ const currentDocumentCheck = `
   };
 `;
 
-function executeBrowserRefScript(contents, script, locator) {
-  return contents.executeJavaScript(`(() => {
+const { withTimeout } = require('../../../core/abortable.cjs');
+
+const SCRIPT_EXEC_TIMEOUT_MS = 15_000;
+const CAPTURE_PAGE_TIMEOUT_MS = 10_000;
+
+function executeBrowserRefScript(contents, script, locator, options = {}) {
+  const timeoutMs = Number(options.timeoutMs) > 0 ? Number(options.timeoutMs) : SCRIPT_EXEC_TIMEOUT_MS;
+  return withTimeout(
+    contents.executeJavaScript(`(() => {
   const piDocumentRevision = ${documentRevision(contents)};
   ${currentDocumentCheck}
   ${locator ? `${elementSemantics}
@@ -66,7 +73,11 @@ const locator = ${JSON.stringify(locator)};` : ''}
     return element;
   };
   return ${script};
-  })()`, true);
+  })()`, true),
+    timeoutMs,
+    '页面脚本执行超时，页面可能正忙或无响应',
+    options.signal,
+  );
 }
 
 const elementRefRegistry = `
@@ -1155,6 +1166,7 @@ async function captureApprovedScreenshot(contents, options) {
       maxWidth: MAX_SCREENSHOT_EDGE,
       maxHeight: options.maxHeight || 6400,
       quality: 76,
+      signal: options.signal,
     });
   }
   const rect = options.rect
@@ -1169,7 +1181,29 @@ async function captureApprovedScreenshot(contents, options) {
       height: Math.max(1, Math.round(options.rect.height)),
     }
     : undefined;
-  const image = rect ? await contents.capturePage(rect) : await contents.capturePage();
+  const captureTimeoutMs = Number(options.timeoutMs) > 0 ? Number(options.timeoutMs) : CAPTURE_PAGE_TIMEOUT_MS;
+  let image;
+  try {
+    image = await withTimeout(
+      rect ? contents.capturePage(rect) : contents.capturePage(),
+      captureTimeoutMs,
+      '页面截图超时，正在尝试备用截图通道',
+      options.signal,
+    );
+  } catch (error) {
+    if (error?.name === 'AbortError' || options.signal?.aborted) throw error;
+    // Electron's capturePage() can stall indefinitely when a background/occluded
+    // WebContents has no active compositor frame. Fall back to bounded CDP capture.
+    if (error?.code === 'ETIMEDOUT' && !contents.isDestroyed() && contents.debugger) {
+      const { captureViewportScreenshotCdp } = require('./cdp.cjs');
+      return captureViewportScreenshotCdp(contents, options.tabId || contents.id, {
+        rect,
+        quality: 76,
+        signal: options.signal,
+      });
+    }
+    throw error;
+  }
   if (!image || image.isEmpty()) throw new Error('无法截取当前页面');
   let working = image;
   // Cap Retina 2x captures to logical 1x desktop edge (<=1440px) so vision turns stay fast and crisp.

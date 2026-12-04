@@ -17,16 +17,14 @@
   left: 0;
   right: 0;
   bottom: calc(100% - 12px);
-  height: 78px;
+  height: 64px;
   pointer-events: none;
-}
-
-.composer-atmosphere-stage:is(.is-fireflies, .is-aurora) {
-  mask-image: linear-gradient(to right, transparent, var(--mask-opaque) 12px, var(--mask-opaque) calc(100% - 12px), transparent);
+  -webkit-mask-image: linear-gradient(to right, transparent, var(--mask-opaque) 20px, var(--mask-opaque) calc(100% - 20px), transparent);
+  mask-image: linear-gradient(to right, transparent, var(--mask-opaque) 20px, var(--mask-opaque) calc(100% - 20px), transparent);
 }
 
 .composer-atmosphere-stage.is-preview {
-  height: 54px;
+  height: 46px;
 }
 
 .composer-atmosphere-canvas {

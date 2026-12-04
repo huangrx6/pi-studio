@@ -21,6 +21,10 @@ on:
         description: "Build the selected ref and verify installers before updating the tag"
         type: boolean
         default: false
+      publish_candidate:
+        description: "Build the default branch once and replace the published release for this tag (set draft to false)"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -31,18 +35,40 @@ concurrency:
 
 jobs:
   prepare-macos:
-    if: ${{ !inputs.windows_only }}
+    if: ${{ !inputs.windows_only || inputs.publish_candidate }}
     name: Verify release tag and resolve macOS build identity
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
       commit: ${{ steps.identity.outputs.commit }}
+      previous_tag: ${{ steps.release-target.outputs.previous_tag }}
       build_id: ${{ steps.identity.outputs.build_id }}
       build_number: ${{ steps.identity.outputs.build_number }}
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: ${{ inputs.verify_only && github.sha || format('refs/tags/{0}', inputs.tag || github.ref_name) }}
+          ref: ${{ (inputs.verify_only || inputs.publish_candidate) && github.sha || format('refs/tags/{0}', inputs.tag || github.ref_name) }}
+
+      - name: Record the existing release tag
+        id: release-target
+        if: inputs.publish_candidate
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.tag }}
+          DRAFT: ${{ inputs.draft }}
+          VERIFY_ONLY: ${{ inputs.verify_only }}
+          WINDOWS_ONLY: ${{ inputs.windows_only }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          if [[ "$GITHUB_REF" != "refs/heads/$DEFAULT_BRANCH" || "$DRAFT" == true || "$VERIFY_ONLY" == true || "$WINDOWS_ONLY" == true ]]; then
+            echo "::error::publish_candidate requires the default branch with draft, verify_only and windows_only disabled"
+            exit 1
+          fi
+          test "$(gh release view "$RELEASE_TAG" --json isDraft --jq .isDraft)" = false
+          previous_tag=$(git ls-remote --exit-code origin "refs/tags/$RELEASE_TAG" | cut -f1)
+          test -n "$previous_tag"
+          echo "previous_tag=$previous_tag" >> "$GITHUB_OUTPUT"
 
       - name: Verify release source and notes
         id: identity
@@ -286,6 +312,7 @@ jobs:
           if-no-files-found: error
 
   build-windows:
+    if: ${{ !(inputs.publish_candidate && (inputs.verify_only || inputs.windows_only || inputs.draft)) }}
     name: Build and install on Windows (x64)
     runs-on: windows-2025
     timeout-minutes: 40
@@ -295,11 +322,11 @@ jobs:
 
       - uses: actions/checkout@v5
         with:
-          ref: ${{ github.event_name == 'workflow_dispatch' && !inputs.verify_only && format('refs/tags/{0}', inputs.tag) || github.sha }}
+          ref: ${{ github.event_name == 'workflow_dispatch' && !inputs.verify_only && !inputs.publish_candidate && format('refs/tags/{0}', inputs.tag) || github.sha }}
           fetch-depth: 0
 
       - name: Use current packaging tools with the tagged application
-        if: github.event_name == 'workflow_dispatch' && !inputs.verify_only
+        if: github.event_name == 'workflow_dispatch' && !inputs.verify_only && !inputs.publish_candidate
         shell: bash
         run: |
           git restore --source="$GITHUB_SHA" --worktree -- scripts/release scripts/qa/qa-windows-installer.mjs
@@ -327,7 +354,7 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
       - name: Apply Windows packaging fixes when rebuilding an older tag
-        if: github.event_name == 'workflow_dispatch' && !inputs.verify_only
+        if: github.event_name == 'workflow_dispatch' && !inputs.verify_only && !inputs.publish_candidate
         shell: bash
         run: |
           # Keep the application's tagged lockfile. Apply the same builder patch
@@ -410,7 +437,7 @@ jobs:
       - uses: actions/checkout@v5
         if: ${{ !inputs.windows_only && !inputs.verify_only }}
         with:
-          ref: ${{ format('refs/tags/{0}', env.RELEASE_TAG) }}
+          ref: ${{ inputs.publish_candidate && needs.prepare-macos.outputs.commit || format('refs/tags/{0}', env.RELEASE_TAG) }}
       - uses: actions/download-artifact@v7
         with:
           pattern: pi-studio-*
@@ -450,19 +477,41 @@ jobs:
           gh release upload "$RELEASE_TAG" artifacts/*-Windows-x64-Setup.exe{,.blockmap} --repo "$GITHUB_REPOSITORY" --clobber
           gh release upload "$RELEASE_TAG" artifacts/latest.yml --repo "$GITHUB_REPOSITORY" --clobber
 
-      - name: Verify published tag and prepare release notes
+      - name: Prepare release notes from the built commit
         id: release-notes
         if: ${{ !inputs.windows_only && !inputs.verify_only }}
         shell: bash
         env:
           BUILT_COMMIT: ${{ needs.prepare-macos.outputs.commit }}
         run: |
-          git fetch --no-tags origin "refs/tags/${RELEASE_TAG}"
-          test "$(git rev-parse 'FETCH_HEAD^{commit}')" = "$BUILT_COMMIT"
           test "$(git rev-parse HEAD)" = "$BUILT_COMMIT"
           node scripts/release/validate-release-notes.mjs "$RELEASE_TAG" \
             --write-body "$RUNNER_TEMP/release-body.md" \
             --github-output "$GITHUB_OUTPUT"
+
+      - name: Update the existing tag to the verified commit
+        if: inputs.publish_candidate
+        shell: bash
+        env:
+          BUILT_COMMIT: ${{ needs.prepare-macos.outputs.commit }}
+          PREVIOUS_TAG: ${{ needs.prepare-macos.outputs.previous_tag }}
+        run: |
+          ref="refs/tags/$RELEASE_TAG"
+          current=$(git ls-remote --exit-code origin "$ref" | cut -f1)
+          if [[ "$current" != "$BUILT_COMMIT" ]]; then
+            test -n "$PREVIOUS_TAG"
+            # Use the workflow token to avoid triggering another tag build.
+            git push --force-with-lease="$ref:$PREVIOUS_TAG" origin "$BUILT_COMMIT:$ref"
+          fi
+
+      - name: Verify the remote tag matches the installers
+        if: ${{ !inputs.windows_only && !inputs.verify_only }}
+        shell: bash
+        env:
+          BUILT_COMMIT: ${{ needs.prepare-macos.outputs.commit }}
+        run: |
+          git fetch --no-tags origin "refs/tags/$RELEASE_TAG"
+          test "$(git rev-parse 'FETCH_HEAD^{commit}')" = "$BUILT_COMMIT"
 
       - name: Create GitHub Release
         if: ${{ !inputs.windows_only && !inputs.verify_only }}
