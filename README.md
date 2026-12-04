@@ -99,7 +99,7 @@ Pi Studio 通过声明式协议与受控沙箱视图（`pi-ext://` + `iframe san
    在 [Releases 最新版本](https://github.com/huangrx6/pi-studio/releases/latest) 中下载对应平台安装包：
    - Windows x64：运行 `Windows-x64-Setup.exe`
    - Apple 芯片 Mac：打开 `arm64.dmg` 并将 Pi Studio 拖入「应用程序」
-   - Intel Mac：打开 `x64.dmg` 并拖入「应用程序」
+   - Intel Mac 可下载 [v0.0.17](https://github.com/huangrx6/pi-studio/releases/tag/v0.0.17)
    - *说明：macOS 安装包使用项目自签名证书，尚未经过 Apple 公证；首次打开若提示无法验证开发者，确认来源后可在「系统设置 → 隐私与安全性」点击「仍要打开」（[Apple 官方说明](https://support.apple.com/zh-cn/102445)）。*
 2. **接入模型**
    打开「设置 → 模型配置」，添加模型服务商地址与 API Key，启用至少一个模型。

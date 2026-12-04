@@ -3,13 +3,14 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const test = require('node:test');
+const { MacUpdater } = require('electron-updater/out/MacUpdater');
 const YAML = require('yaml');
 const {
   stampUpdateMetadata,
   stampUpdateMetadataFiles,
 } = require('../../scripts/release/stamp-update-metadata.cjs');
 const { buildNumberAt } = require('../../scripts/release/build-identity.cjs');
-const { mergeMacUpdateMetadata } = require('../../scripts/release/merge-mac-update-metadata.cjs');
+const { verifyMacUpdateMetadata } = require('../../scripts/release/verify-mac-update-metadata.cjs');
 
 test('updater metadata receives a build id without losing artifact fields', () => {
   const source = [
@@ -72,21 +73,22 @@ function macManifest(arch) {
   };
 }
 
-test('parallel macOS builds publish one updater feed with both architectures', () => {
-  const x64 = macManifest('x64');
+test('the macOS updater feed contains only Apple Silicon downloads', () => {
   const arm64 = macManifest('arm64');
-  const manifest = mergeMacUpdateMetadata(x64, arm64, version, buildId);
-  assert.deepEqual(manifest.files, [x64.files[0], arm64.files[0], x64.files[1], arm64.files[1]]);
-  assert.equal(manifest.path, x64.files[0].url);
-  assert.equal(manifest.sha512, x64.files[0].sha512);
-  assert.equal(manifest.releaseDate, x64.releaseDate);
+  const manifest = verifyMacUpdateMetadata(arm64, version, buildId);
+  assert.deepEqual(manifest.files, arm64.files);
+  assert.equal(manifest.path, arm64.files[0].url);
+  assert.equal(manifest.sha512, arm64.files[0].sha512);
+  assert.equal(manifest.releaseDate, arm64.releaseDate);
   assert.equal(manifest.buildId, buildId);
+  const downloads = manifest.files.map(info => ({ info, url: new URL(info.url, 'https://example.test/') }));
+  assert.deepEqual(MacUpdater.filterFilesForArch(downloads, true), downloads);
+  assert.deepEqual(MacUpdater.filterFilesForArch(downloads, false), []);
 });
 
-test('parallel macOS builds reject mismatched or incomplete updater metadata', () => {
-  const x64 = macManifest('x64');
+test('the macOS updater verifier rejects the wrong build, version or architecture', () => {
   const arm64 = macManifest('arm64');
-  assert.throws(() => mergeMacUpdateMetadata(x64, { ...arm64, buildId: 'another-build' }, version, buildId), /build ID/);
-  assert.throws(() => mergeMacUpdateMetadata(x64, { ...arm64, version: '0.0.16' }, version, buildId), /version/);
-  assert.throws(() => mergeMacUpdateMetadata(x64, x64, version, buildId), /Missing updater entry .*arm64\.zip/);
+  assert.throws(() => verifyMacUpdateMetadata({ ...arm64, buildId: 'another-build' }, version, buildId), /build ID/);
+  assert.throws(() => verifyMacUpdateMetadata({ ...arm64, version: '0.0.16' }, version, buildId), /version/);
+  assert.throws(() => verifyMacUpdateMetadata(macManifest('x64'), version, buildId), /Missing updater entry .*arm64\.zip/);
 });

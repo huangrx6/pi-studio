@@ -3,7 +3,7 @@ set -euo pipefail
 
 package_mode='release'
 node_arch="$(node -p 'process.arch')"
-arches=('--arm64' '--x64')
+arches=('--arm64')
 
 while [[ $# -gt 0 ]]; do
   case "$1" in

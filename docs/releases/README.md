@@ -13,14 +13,14 @@
    git diff --check
    ```
 4. **工作流自动校验与标题提取**：`.github/workflows/release.yml` 会在构建开始前运行 `scripts/release/validate-release-notes.mjs`，校验失败立即中止；发布阶段自动将第一行 `# vX.Y.Z · <简短主题>` 提取为 GitHub Release 标题，并在正文中去除重复的一级标题。
-5. **macOS 架构分开打包**：arm64 使用 `macos-26`，x64 使用 `macos-26-intel`。两个架构并行打包，各自在原生 runner 上执行签名验证、启动和终端回归。发布时合并两份架构的自动更新清单。
+5. **桌面平台并行打包**：Apple Silicon 使用 `macos-26`，Windows x64 使用 `windows-2025`。macOS 在原生 runner 上执行签名验证、启动和终端回归。macOS 更新清单只包含 arm64 安装产物。
 6. **复用编译产物**：默认分支 CI 按前端构建输入缓存渲染层，macOS 和 Windows 打包可复用命中的产物。macOS 按目标架构、Swift 工具链和源码缓存签名前的 Computer Use 可执行文件。缓存缺失时重新编译，每次发布都重新打包、执行签名校验和安装包回归。
 
 ## 重建当前版本
 
 1. 保留 `package.json` 版本号，更新同一版本的发布说明，将候选提交推送到 `main`。
-2. 在 `main` 手动运行 `Release`，输入现有 `tag`，开启 `publish_candidate` 并关闭 `draft`。工作流完成两种 macOS 架构的签名及安装包回归、Windows 安装回归和更新清单校验后，更新同名 tag 并用本次安装包覆盖现有 GitHub Release。
-3. 确认 GitHub Release 的三个安装包和自动更新文件均已更新。候选构建失败时，现有 tag 和安装包会保留。若只有发布任务失败，可单独重跑该任务，继续使用同一轮已经校验的产物。
+2. 在 `main` 手动运行 `Release`，输入现有 `tag`，开启 `publish_candidate` 并关闭 `draft`。工作流完成 Apple Silicon 签名及安装包回归、Windows 安装回归和更新清单校验后，更新同名 tag 并用本次安装包覆盖现有 GitHub Release。
+3. 确认 GitHub Release 的两个安装包和自动更新文件均已更新。候选构建失败时，现有 tag 和安装包会保留。若只有发布任务失败，可单独重跑该任务，继续使用同一轮已经校验的产物。
 4. 如果只需构建验证，可以开启 `verify_only`。此模式保留当前 tag 和 Release，并将安装包保存在工作流产物中。
 
 ## 发布说明模板
@@ -57,7 +57,6 @@
 | 平台 | 架构 | 安装包 |
 | --- | --- | --- |
 | **macOS** | Apple Silicon (M 系列) | `Pi-Studio-X.Y.Z-arm64.dmg` |
-| **macOS** | Intel (x64) | `Pi-Studio-X.Y.Z-x64.dmg` |
 | **Windows** | x64 (64 位) | `Pi-Studio-X.Y.Z-Windows-x64-Setup.exe` |
 
 - **安装与更新**：补充平台安装或自动更新提示。
@@ -90,4 +89,4 @@
 | [v0.0.2](../../.github/release-notes/v0.0.2.md) | macOS | 全面迁入 Pi Durable 1.5.0、`/goal` 长期任务、独立加密凭据与 Git 工作树并行对比 |
 | [v0.0.1](../../.github/release-notes/v0.0.1.md) | macOS | 首个整合里程碑：项目工作区流式对话、独立临时对话、模型与工具权限管理、子智能体分工 |
 
-从 `v0.0.6` 起，所有正式版本均同步提供 Apple 芯片 Mac、Intel Mac 与 Windows x64 安装包。[前往下载最新版](https://github.com/huangrx6/pi-studio/releases/latest)
+从 `v0.0.18` 起，正式版本提供 Apple 芯片 Mac 和 Windows x64 安装包。[前往下载最新版](https://github.com/huangrx6/pi-studio/releases/latest) · [Intel Mac 下载 v0.0.17](https://github.com/huangrx6/pi-studio/releases/tag/v0.0.17)
