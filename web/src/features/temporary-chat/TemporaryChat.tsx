@@ -12,7 +12,7 @@ import { outlineFromMessages } from '../conversation/outline/outline-model';
 import { AttachmentStrip } from '../conversation/composer/AttachmentStrip';
 import { ComposerImageAttachment } from '../conversation/composer/ComposerImageAttachment';
 import { ComposerFeedback } from '../conversation/composer/ComposerFeedback';
-import { ComposerAtmosphere } from '../conversation/composer/ComposerAtmosphere';
+import { ComposerAtmosphere, ComposerAtmosphereDismiss, useComposerAtmosphereStyle } from '../conversation/composer/ComposerAtmosphere';
 import { ModelPicker } from '../models/ModelPicker';
 import { ProviderQuotaStatus } from '../models/ProviderQuotaView';
 import { modelQuotaSource } from '../../types/provider-quota';
@@ -37,6 +37,7 @@ export function TemporaryChat({ id, onManage, savedScroll, layoutReady, onScroll
   quotaProviders?: SettingsSnapshot['providers'];
 }) {
   const state = useSyncExternalStore(listener => subscribeTemporary(id, listener), () => temporaryState(id, initialSelection));
+  const atmosphereStyle = useComposerAtmosphereStyle();
   const upload = useRef<HTMLInputElement>(null), scroll = useRef<HTMLDivElement>(null);
   const dictation = useDictation();
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -342,7 +343,7 @@ export function TemporaryChat({ id, onManage, savedScroll, layoutReady, onScroll
     }}>
       {state.error && <ComposerFeedback message={state.error} onDismiss={() => updateTemporary(id, { error: '' })} />}
       <div className="composer temporary-composer">
-        <ComposerAtmosphere />
+        <ComposerAtmosphere style={atmosphereStyle} />
         {state.images.length > 0 && <AttachmentStrip className="composer-attachments temporary-attachments" role="group" aria-label="待发送图片">{state.images.map((image, index) => <ComposerImageAttachment
           key={image.id}
           images={images}
@@ -371,6 +372,7 @@ export function TemporaryChat({ id, onManage, savedScroll, layoutReady, onScroll
             <button type="button" className="composer-attach-button" disabled={state.busy || !hasUsableModel} title={!hasUsableModel ? '选择可用模型后再添加图片' : state.selection.supportsImages === false ? '当前模型不支持图片' : '添加图片'} aria-label="临时聊天添加图片" onClick={() => upload.current?.click()}><ImagePlus /></button>
           </div>
           <div className="composer-right">
+            <ComposerAtmosphereDismiss style={atmosphereStyle} />
             <ModelPicker selection={state.selection} scope="session" contextKey={`temporary:${id}`} disabled={state.busy} hidden={false} loadCatalog={() => window.piApi.models()} onSelectModel={modelRef => chooseModel(modelRef)} onSelectThinking={level => chooseModel(state.selection.modelRef, level)} onManage={onManage} />
             {dictation && (
               <button

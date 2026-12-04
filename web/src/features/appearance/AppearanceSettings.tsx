@@ -611,6 +611,7 @@ export function AppearanceSettings({
           description={COMPOSER_ATMOSPHERE_STYLES.find((item) => item.id === preferences.composerAtmosphere)?.description}
         >
           <SegmentedOptions
+            className="general-atmosphere-options"
             label="输入框氛围动效"
             value={preferences.composerAtmosphere}
             options={COMPOSER_ATMOSPHERE_STYLES.map((item) => ({ value: item.id, label: item.label }))}
@@ -620,9 +621,8 @@ export function AppearanceSettings({
         {preferences.composerAtmosphere !== 'off' && (
           <div className="general-atmosphere-preview-wrap" aria-label="输入框氛围动效预览">
             <div className="composer general-atmosphere-preview-composer">
-              <ComposerAtmosphere styleOverride={preferences.composerAtmosphere} preview />
-              <span>输入框氛围动效预览</span>
-              <small>悬浮输入框可一键隐藏</small>
+              <ComposerAtmosphere style={preferences.composerAtmosphere} preview />
+              <span>输入消息…</span>
             </div>
           </div>
         )}

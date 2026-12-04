@@ -339,6 +339,7 @@ export function BrowserPanel({
   url,
   id,
   visible,
+  loadRequest,
   workspaceKey,
   onNewTab,
   libraryRequest,
@@ -351,6 +352,7 @@ export function BrowserPanel({
   url: string;
   id: string;
   visible: boolean;
+  loadRequest?: string;
   workspaceKey?: string;
   onNewTab: (url?: string) => void;
   libraryRequest?: { id: string; view: BrowserLibraryView };
@@ -700,6 +702,10 @@ export function BrowserPanel({
     };
   }, [menu]);
 
+  useEffect(() => {
+    if (loadRequest) setHibernated(false);
+  }, [loadRequest]);
+
   // Memory Saver: release hidden guest renderer after idle timeout; seamlessly reload when revisited.
   useEffect(() => {
     if (visible) {
@@ -879,6 +885,7 @@ export function BrowserPanel({
   }
 
   const activeFailed = active?.failed || actionError;
+  const agentOnThisTab = agentActivity.active && agentActivity.tabId === id;
   const ViewportIcon = !viewportOverride
     ? Monitor
     : viewportOverride.width <= 480
@@ -1287,7 +1294,7 @@ export function BrowserPanel({
 
     <div
       ref={stageRef}
-      className={`browser-stage ${agentActivity.active && !agentPaused ? 'is-agent-active' : ''} ${viewportOverride ? 'is-viewport-emulated' : ''} ${viewportDragging ? 'is-viewport-dragging' : ''}`}
+      className={`browser-stage ${agentOnThisTab && !agentPaused ? 'is-agent-active' : ''} ${viewportOverride ? 'is-viewport-emulated' : ''} ${viewportDragging ? 'is-viewport-dragging' : ''}`}
     >
       {/* Keep wrapper depth invariant so toggling viewport presets never remounts live <webview> guests. */}
       <div className={`browser-viewport-scroll ${viewportOverride ? 'is-emulated' : 'is-fluid'}`}>
@@ -1412,7 +1419,7 @@ export function BrowserPanel({
         loading={Boolean(contentsId && !timeline?.batches)}
         onClose={() => { setTimelineOpen(false); timelineButton.current?.focus(); }}
       />}
-      {(agentActivity.active || agentPaused) && <div className="browser-live-controls" role="region" aria-label="AI 浏览器操控状态">
+      {(agentOnThisTab || agentPaused) && <div className="browser-live-controls" role="region" aria-label="AI 浏览器操控状态">
         {agentPaused ? (
           <button type="button" className="browser-live-resume" onClick={() => void toggleAgentPause()}>
             <Play aria-hidden="true" />

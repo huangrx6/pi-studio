@@ -13,7 +13,6 @@ const { clickPointerTarget } = require('./actions.cjs');
 const { getTabWebContents, resolveBrowserTab } = require('./tabs.cjs');
 const { assertSiteActionAllowed } = require('./site-policy.cjs');
 const { beginBrowserActivity, endBrowserActivity, enqueueBrowserAction } = require('./queue.cjs');
-const { requestRevealBrowserTab } = require('./commands.cjs');
 const { getMatchedStylesCdp } = require('./cdp.cjs');
 const { executeBrowserRefScript } = require('./snapshot.cjs');
 
@@ -1045,9 +1044,6 @@ async function inspectBrowserPage(tabId, options = {}) {
     assertSiteActionAllowed(live.url, needsAct ? 'act' : 'read');
     const contents = getTabWebContents(live);
     if (!contents) throw new Error('浏览器标签尚未就绪');
-    if (needsAct) {
-      try { requestRevealBrowserTab(live.id); } catch {}
-    }
     const token = beginBrowserActivity({
       tabId: live.id,
       action: 'inspect',

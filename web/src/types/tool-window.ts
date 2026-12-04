@@ -29,11 +29,13 @@ export type ToolTab = {
   remoteHostId?: string;
   suspended?: boolean;
   loadGuest?: boolean;
+  loadRequest?: string;
+  agentOwnerKey?: string;
   libraryRequest?: { id: string; view: 'history' | 'downloads' };
 };
 
 export type ToolWindowGroup = { mountId: string; context: ToolWindowContext; tabs: ToolTab[]; active: string };
-export type ToolWindowState = { groups: ToolWindowGroup[]; key: string; visible: boolean; maximized: boolean; detached: boolean };
+export type ToolWindowState = { groups: ToolWindowGroup[]; key: string; visible: boolean; maximized: boolean; detached: boolean; browserStage?: boolean };
 
 export type ToolWindowDragHandle = 'move' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w' | 'nw';
 export type ToolWindowDrag = {

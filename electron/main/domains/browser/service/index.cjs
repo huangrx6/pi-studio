@@ -65,7 +65,6 @@ const {
   requestCloseBrowserTab,
   requestFocusBrowserTab,
   requestOpenBrowserTab,
-  requestRevealBrowserTab,
   requestSetBrowserViewport,
 } = require('./commands.cjs');
 const {
@@ -336,7 +335,6 @@ module.exports = {
   requestCloseBrowserTab,
   requestFocusBrowserTab,
   requestOpenBrowserTab,
-  requestRevealBrowserTab,
   requestSetBrowserViewport,
   resolveBrowserTab,
   resolveBrowserOpenUrl,

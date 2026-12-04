@@ -338,10 +338,10 @@ test('visualStyle defaults to sculpture, validates values, and syncs to dataset'
 
 test('composerAtmosphere defaults to snow, validates styles, and syncs to dataset', () => {
   assert.equal(DEFAULT_PREFERENCES.composerAtmosphere, 'snow');
-  for (const style of ['off', 'snow', 'sakura', 'fireflies']) {
+  for (const style of ['off', 'snow', 'sakura', 'fireflies', 'rain', 'aurora']) {
     assert.equal(normalizePreferences({ composerAtmosphere: style }).composerAtmosphere, style);
   }
-  assert.equal(normalizePreferences({ composerAtmosphere: 'rain' }).composerAtmosphere, 'snow');
+  assert.equal(normalizePreferences({ composerAtmosphere: 'unknown' }).composerAtmosphere, 'snow');
 
   const root = {
     dataset: {},

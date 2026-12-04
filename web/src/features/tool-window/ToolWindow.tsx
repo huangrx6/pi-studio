@@ -82,10 +82,37 @@ export function ToolWindow() {
     if (!savePreferences(next)) toast('终端字号保存失败', 'error');
     setPreferences(next);
   }, [toast]);
+  if (state?.browserStage) {
+    return <ToolWindowFrame detached maximized={false}>
+      <AgentBrowserStage group={state.groups[0]} visible={state.visible} />
+    </ToolWindowFrame>;
+  }
   return <ToolWindowFrame detached={Boolean(state?.detached)} maximized={Boolean(state?.maximized)}>{state?.groups.map(group =>
     <ToolGroup key={group.mountId} group={group} selected={group.context.key === state.key}
       visible={state.visible} detached={state.detached} maximized={state.maximized} preferences={preferences} onFontSizeChange={onFontSizeChange} />
   )}</ToolWindowFrame>;
+}
+
+function AgentBrowserStage({ group, visible }: { group: ToolWindowGroup; visible: boolean }) {
+  const tab = group.tabs[0];
+  const { context } = group;
+  const toast = useSettingsToast();
+  const command = useCallback((value: ToolWindowCommand) => {
+    void window.toolWindowApi.command(context.key, value).catch(error => toast(errorText(error), 'error'));
+  }, [context.key, toast]);
+  const title = useCallback((title: string) => command({ kind: 'update', id: tab.id, title }), [command, tab.id]);
+  const url = useCallback((url: string) => command({ kind: 'update', id: tab.id, url }), [command, tab.id]);
+  return <section className="tool-group" aria-label="AI 浏览器">
+    <div className="tool-content">
+      <Suspense fallback={<div className="tool-message" role="status">正在打开浏览器…</div>}>
+        <BrowserPanel id={tab.id} url={tab.url || 'about:blank'} visible={visible} loadRequest={tab.loadRequest}
+          workspaceKey={context.cwd || context.key} onTitleChange={title} onUrlChange={url}
+          onNewTab={url => command({ kind: 'open', request: { kind: 'browser', url } })}
+          onOpenSettings={() => command({ kind: 'action', action: { kind: 'settings', page: 'browser' } })}
+          onClose={() => command({ kind: 'close', id: tab.id })} />
+      </Suspense>
+    </div>
+  </section>;
 }
 
 function ToolGroup({ group, selected, visible, detached, maximized, ...appearance }: WindowPreferences & {
@@ -116,7 +143,7 @@ function ToolGroup({ group, selected, visible, detached, maximized, ...appearanc
   const command = useCallback((value: ToolWindowCommand) => {
     void window.toolWindowApi.command(context.key, value).catch(error => toast(errorText(error), 'error'));
   }, [context.key, toast]);
-  useEffect(() => { setMenu(null); }, [active, shown, tabs.length]);
+  useEffect(() => { setMenu(null); }, [active, shown]);
   useEffect(() => { if (!shown) setEditingTabId(null); }, [shown, context.key]);
   useEffect(() => {
     if (!menu) return;
@@ -201,7 +228,7 @@ function ToolGroup({ group, selected, visible, detached, maximized, ...appearanc
   const maximizeHint = formatShortcut(shortcuts.toggleToolWindowMaximize);
   const toggleHint = formatShortcut(shortcuts.toggleToolWindow);
   const placementLabel = detached ? '移回主窗口' : '弹出为独立窗口';
-  return <section className="tool-group" hidden={!selected} aria-label={context.title} data-menu-open={menu ? true : undefined}>
+  return <section className="tool-group" hidden={!selected} {...(!selected && { inert: '' })} aria-label={context.title} data-menu-open={menu ? true : undefined}>
     <header className="tool-tabs" data-tool-drag={detached || maximized ? undefined : 'move'}
       onDoubleClick={event => { if (!detached && !(event.target as Element).closest('button, .tool-tab, input')) command({ kind: 'maximize' }); }}>
       <ToolTabList tabs={tabs} active={active} visible={shown} editingId={editingTabId}
@@ -253,7 +280,7 @@ function ToolGroup({ group, selected, visible, detached, maximized, ...appearanc
         </button>)}
       </div>
     </section>}
-    {tabs.map(tab => <ToolContent key={tab.id} tab={tab} context={context} snapshot={snapshot}
+    {tabs.filter(tab => !tab.agentOwnerKey).map(tab => <ToolContent key={tab.id} tab={tab} context={context} snapshot={snapshot}
       selected={active === tab.id} keepRenderer={selected && active === tab.id}
       active={shown && active === tab.id} command={command} focusTerminal={focusTerminal} {...appearance}/>)}
   </section>;
@@ -290,7 +317,7 @@ function ToolContent({ context, tab, snapshot, selected, keepRenderer, active, c
     legacyTheme: p.terminalTheme,
     appTone: resolveTheme(p.theme),
   });
-  return <div className="tool-content" hidden={!selected}>
+  return <div className="tool-content" hidden={!selected} {...(!selected && { inert: '' })} data-browser-live={tab.kind === 'browser' || undefined}>
     <SurfaceActiveContext.Provider value={active}><Suspense fallback={<div className="tool-message" role="status">正在打开工具…</div>}>
       {tab.kind === 'terminal' && <TerminalPanel id={tab.id} cwd={context.cwd || ''} remoteHostId={tab.remoteHostId} active={active} keepRenderer={keepRenderer} focusRef={active ? focusTerminal : undefined} onTitle={title}
         appearance={{

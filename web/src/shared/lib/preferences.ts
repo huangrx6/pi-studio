@@ -100,12 +100,14 @@ export const WELCOME_BACKDROP_STYLES = [
   { id: 'minimal', label: '极简纯色', description: '关闭氛围背景，仅保留纯色画布与问候语' },
 ] as const;
 export type WelcomeBackdropStyle = typeof WELCOME_BACKDROP_STYLES[number]['id'];
-/** 输入框上方与内部联动的氛围动效风格：关闭 / 飘雪 / 樱花 / 萤火虫。 */
+/** 输入框上方与内部联动的氛围动效风格：关闭 / 飘雪 / 樱花 / 萤火虫 / 细雨 / 极光。 */
 export const COMPOSER_ATMOSPHERE_STYLES = [
   { id: 'off', label: '关闭', hideLabel: '', description: '不显示输入框氛围动效，保持纯粹克制' },
-  { id: 'snow', label: '飘雪', hideLabel: '隐藏飘雪', description: '细雪飘落并在输入框顶边凝结有机积雪与右上角寒霜质感' },
-  { id: 'sakura', label: '樱花', hideLabel: '隐藏樱花', description: '浅粉樱瓣随风轻舞，输入框上缘泛起柔和暖粉微晕' },
-  { id: 'fireflies', label: '萤火虫', hideLabel: '隐藏萤火虫', description: '暖金微光萤火缓缓升腾，点亮输入框角落星芒' },
+  { id: 'snow', label: '飘雪', hideLabel: '隐藏飘雪', description: '细雪掠过薄冰，框沿透出冷白色折光' },
+  { id: 'sakura', label: '樱花', hideLabel: '隐藏樱花', description: '薄透的樱瓣缓缓翻面，淡粉色光影落在框沿' },
+  { id: 'fireflies', label: '萤火虫', hideLabel: '隐藏萤火虫', description: '琥珀色和浅黄绿的萤光交错游动，留下一瞬光迹' },
+  { id: 'rain', label: '细雨', hideLabel: '隐藏细雨', description: '细雨斜落，水面折光随涟漪向两侧散开' },
+  { id: 'aurora', label: '极光', hideLabel: '隐藏极光', description: '薄荷绿与鸢尾紫在半透明光幕的褶面上流动' },
 ] as const;
 export type ComposerAtmosphereStyle = typeof COMPOSER_ATMOSPHERE_STYLES[number]['id'];
 /** 全局 Toast 提示的展示位置。 */
@@ -331,7 +333,7 @@ export type Preferences = {
   radiusStyle: RadiusStyle;
   /** 智能体工作时输入框是否显示微光流光边。 */
   composerGlow: boolean;
-  /** 输入框上方与内部联动的氛围动效风格（关闭 / 飘雪 / 樱花 / 萤火虫）。 */
+  /** 输入框上方与内部联动的氛围动效风格（关闭 / 飘雪 / 樱花 / 萤火虫 / 细雨 / 极光）。 */
   composerAtmosphere: ComposerAtmosphereStyle;
   /** 侧栏运行中会话是否显示底部柔扫光。 */
   sidebarGlow: boolean;

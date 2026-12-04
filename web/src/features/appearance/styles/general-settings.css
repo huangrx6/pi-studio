@@ -599,7 +599,7 @@
 .general-settings .general-setting-control:has(> .settings-segments) {
   width: 17rem;
 }
-.general-settings .general-setting-control:has(> .general-welcome-options) {
+.general-settings .general-setting-control:has(> .general-welcome-options, > .general-atmosphere-options) {
   width: min(24rem, 100%);
 }
 .general-settings .general-setting-control > .settings-segments {
@@ -989,6 +989,13 @@
 .appearance-range-foot {
   display: flex;
   justify-content: flex-end;
+}
+
+@container settings-preferences (max-width: 340px) {
+  .general-settings .general-setting-control > .general-atmosphere-options {
+    grid-auto-flow: row;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
 }
 
 @container settings-preferences (max-width: 520px) {

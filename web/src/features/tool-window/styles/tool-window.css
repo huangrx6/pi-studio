@@ -14,6 +14,7 @@ html.tool-panel-page, html.tool-panel-page body { background: transparent; }
   min-height: 0;
 }
 .tool-window {
+  position: relative;
   display: flex;
   min-height: 0;
   min-width: 0;
@@ -38,6 +39,7 @@ html.tool-panel-page, html.tool-panel-page body { background: transparent; }
   box-shadow: none;
 }
 .tool-group {
+  position: relative;
   display: flex;
   flex: 1;
   flex-direction: column;
@@ -45,6 +47,15 @@ html.tool-panel-page, html.tool-panel-page body { background: transparent; }
   min-height: 0;
 }
 .tool-group[hidden], .tool-content[hidden] { display: none; }
+
+/* Preserve native browser layout without showing a background tab or taking input from the user. */
+.tool-group[hidden]:has(> .tool-content[data-browser-live]), .tool-content[hidden][data-browser-live] {
+  display: flex;
+  position: absolute;
+  inset: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
 
 /* The grips straddle the panel border and its shadow gutter. */
 .tool-resize-handle {

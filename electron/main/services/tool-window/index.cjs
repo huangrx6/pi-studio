@@ -28,6 +28,10 @@ let context = { key: 'studio', title: 'Pi Studio' };
 let activeKey = context.key;
 let toolView;
 let host;
+let browserStageWindow;
+let visibleBrowserStage;
+const browserStages = new Map();
+const browserStageHosts = new WeakSet();
 let detachedWindow;
 let windowModeOverride;
 let loading;
@@ -99,6 +103,19 @@ function toolContents() {
   return contents && !contents.isDestroyed() ? contents : undefined;
 }
 
+function browserStageFor(contents) {
+  return [...browserStages.values()].find(stage => stage.view.webContents === contents);
+}
+
+function isBrowserToolContents(contents) {
+  return Boolean(contents && (contents === toolContents() || browserStageFor(contents)));
+}
+
+function browserToolContents() {
+  return [toolContents(), ...[...browserStages.values()].map(stage => stage.view.webContents)]
+    .filter(contents => contents && !contents.isDestroyed());
+}
+
 function assertSender(event, contents) {
   if (!contents || contents.isDestroyed() || event.sender !== contents || event.senderFrame !== contents.mainFrame) {
     throw new Error('工具面板请求来源无效');
@@ -116,6 +133,9 @@ function state() {
 
 function publish() {
   toolContents()?.send('pi:tool-window-state-changed', state());
+  for (const stage of browserStages.values()) {
+    if (!stage.view.webContents.isDestroyed()) stage.view.webContents.send('pi:tool-window-state-changed', browserStageState(stage));
+  }
 }
 
 function publishVisibility() {
@@ -153,7 +173,8 @@ function groupFor(owner) {
           suspended: true,
         };
       });
-    const active = saved?.active === '' || tabs.some(tab => tab.id === saved?.active) ? saved.active : tabs[0]?.id || '';
+    const manual = tabs.filter(tab => !tab.agentOwnerKey);
+    const active = saved?.active === '' || manual.some(tab => tab.id === saved?.active) ? saved.active : manual[0]?.id || '';
     group = { mountId: randomUUID(), context: owner, tabs, active };
     groups.add(group);
   } else {
@@ -165,7 +186,7 @@ function groupFor(owner) {
 function save(group) {
   getStudioDatabase().setSessionLayout(group.context.key, 'tools', {
     active: group.active,
-    tabs: group.tabs.map(({ id, kind, title, customTitle, url, panelId, remoteHostId }) => ({
+    tabs: group.tabs.map(({ id, kind, title, customTitle, url, panelId, remoteHostId, agentOwnerKey }) => ({
       id,
       kind,
       title,
@@ -173,11 +194,12 @@ function save(group) {
       url,
       panelId,
       ...(remoteHostId ? { remoteHostId } : {}),
+      ...(agentOwnerKey ? { agentOwnerKey } : {}),
     })),
   });
 }
 
-function openTab(group, request) {
+function openTab(group, request, { agentOwnerKey } = {}) {
   if (!request || !['browser', 'terminal', 'extension'].includes(request.kind)) throw new Error('未知工具');
   let tab;
   const { kind } = request;
@@ -200,7 +222,8 @@ function openTab(group, request) {
   }
   const url = kind === 'browser' ? browserUrl(requestedUrl, group.context.cwd) : undefined;
   if (kind === 'browser' && !request.newTab) {
-    tab = group.tabs.find(item => item.kind === 'browser' && (item.url === url || (!request.url && request.library)));
+    tab = group.tabs.find(item => item.kind === 'browser' && item.agentOwnerKey === agentOwnerKey
+      && (item.url === url || (!request.url && request.library)));
   }
   if (!tab) {
     const customTitle = typeof request.title === 'string' && request.title.trim() ? request.title.trim().slice(0, 160) : '';
@@ -219,9 +242,13 @@ function openTab(group, request) {
   }
   delete tab.suspended;
   if (request.loadGuest || request.background) tab.loadGuest = true;
+  if (agentOwnerKey) {
+    tab.agentOwnerKey = agentOwnerKey;
+    tab.loadRequest = randomUUID();
+  }
   if (request.library === 'history' || request.library === 'downloads') tab.libraryRequest = { id: randomUUID(), view: request.library };
   const keepCurrentActive = Boolean(request.background) && Boolean(group.active) && group.tabs.some(item => item.id === group.active);
-  if (!keepCurrentActive) group.active = tab.id;
+  if (!agentOwnerKey && !keepCurrentActive) group.active = tab.id;
   save(group);
   return tab;
 }
@@ -385,20 +412,29 @@ function toggleMaximized() {
   publish();
 }
 
+function createToolView(browserStage = false) {
+  const view = new WebContentsView({ webPreferences: {
+    preload: path.join(__dirname, '../../../preload/tool-window.cjs'),
+    sandbox: true, nodeIntegration: false, contextIsolation: true, webSecurity: true, webviewTag: true,
+    focusOnNavigation: false,
+  } });
+  const source = DEV ? 'http://127.0.0.1:5180/tools.html' : pathToFileURL(path.join(__dirname, '../../../../dist/renderer/tools.html')).href;
+  const url = browserStage ? source + '?mode=browser-stage' : source;
+  installRendererSecurity(view.webContents, url);
+  return { view, url };
+}
+
 function loadView() {
   if (toolView) return loading;
   const main = getWindow();
   if (!main || main.isDestroyed()) throw new Error('主窗口不可用');
-  const view = new WebContentsView({ webPreferences: {
-    preload: path.join(__dirname, '../../../preload/tool-window.cjs'),
-    sandbox: true, nodeIntegration: false, contextIsolation: true, webSecurity: true, webviewTag: true,
-  } });
+  const { view, url } = createToolView();
   toolView = view;
   host = main;
   const contents = view.webContents;
   view.setBackgroundColor('#00000000');
-  const handleShortcut = (event, input) => {
-    if (!visible()) return;
+  const handleShortcut = (event, input, source = contents) => {
+    if (!visible() || !source.isFocused()) return;
     const action = matchToolWindowShortcut(input, toolShortcuts, process.platform);
     if (!action) return;
     event.preventDefault();
@@ -418,10 +454,10 @@ function loadView() {
     }
   };
   contents.on('before-input-event', handleShortcut);
-  contents.on('did-attach-webview', (_event, guest) => guest.on('before-input-event', handleShortcut));
+  contents.on('did-attach-webview', (_event, guest) => {
+    guest.on('before-input-event', (event, input) => handleShortcut(event, input, guest));
+  });
   fitView();
-  const url = DEV ? 'http://127.0.0.1:5180/tools.html' : pathToFileURL(path.join(__dirname, '../../../../dist/renderer/tools.html')).href;
-  installRendererSecurity(contents, url);
   for (const event of visibilityEvents) main.on(event, publishVisibility);
   main.on('resize', fitView);
   const close = () => { if (!contents.isDestroyed()) contents.close(); };
@@ -445,11 +481,119 @@ function loadView() {
     placementLoaded = false;
     defaultMaximizedApplied = false;
     drag = undefined;
-    groups.clear();
+    for (const group of groups) {
+      if (main.isDestroyed() || !group.tabs.some(tab => browserStages.has(tab.id))) groups.delete(group);
+      else for (const tab of group.tabs) {
+        if (tab.agentOwnerKey) continue;
+        tab.suspended = true;
+        delete tab.loadGuest;
+      }
+    }
     if (!main.isDestroyed()) main.webContents.send('pi:tool-window-visibility', false, false);
   });
   loading = contents.loadURL(url).catch(error => { close(); throw error; });
   return loading;
+}
+
+function browserStageState(stage) {
+  const context = { ...stage.group.context, key: stage.tab.agentOwnerKey };
+  return {
+    groups: [{ mountId: stage.tab.id, context, tabs: [stage.tab], active: stage.tab.id }],
+    key: context.key, browserStage: true, detached: true, maximized: false,
+    visible: visibleBrowserStage === stage && Boolean(browserStageWindow?.isVisible() && !browserStageWindow.isMinimized()),
+  };
+}
+
+function loadBrowserStage(group, tab) {
+  const existing = browserStages.get(tab.id);
+  if (existing) return existing;
+  const main = getWindow();
+  if (!main || main.isDestroyed()) throw new Error('主窗口不可用');
+  const { view, url } = createToolView(true);
+  view.setBounds({ x: 0, y: 0, width: 960, height: 680 });
+  const stage = { group, tab, view, main };
+  browserStages.set(tab.id, stage);
+  const close = () => closeBrowserStage(tab.id);
+  if (!browserStageHosts.has(main)) {
+    browserStageHosts.add(main);
+    main.once('closed', () => {
+      for (const item of browserStages.values()) if (item.main === main) closeBrowserStage(item.tab.id);
+    });
+  }
+  view.webContents.once('render-process-gone', close);
+  view.webContents.once('destroyed', () => {
+    if (browserStages.get(tab.id) === stage) close();
+  });
+  stage.loading = view.webContents.loadURL(url).catch(error => { close(); throw error; });
+  return stage;
+}
+
+function closeBrowserStage(tabId) {
+  const stage = browserStages.get(tabId);
+  if (!stage) return;
+  browserStages.delete(tabId);
+  if (visibleBrowserStage === stage) {
+    visibleBrowserStage = undefined;
+    browserStageWindow.contentView.removeChildView(stage.view);
+    browserStageWindow.hide();
+  }
+  if (!stage.view.webContents.isDestroyed()) stage.view.webContents.close();
+  if (!browserStages.size && browserStageWindow) browserStageWindow.destroy();
+}
+
+async function openBrowserStage(group, tab) {
+  delete tab.suspended;
+  tab.loadGuest = true;
+  tab.loadRequest = randomUUID();
+  const stage = loadBrowserStage(group, tab);
+  await stage.loading;
+  if (browserStages.get(tab.id) !== stage) return;
+  if (!browserStageWindow) {
+    const area = screen.getDisplayMatching(getWindow().getBounds()).workArea;
+    const window = new BaseWindow({ show: false, title: 'AI 浏览器 · Pi Studio', autoHideMenuBar: true,
+      width: Math.min(area.width, 1000), height: Math.min(area.height, 720) });
+    browserStageWindow = window;
+    const fit = () => {
+      const [width, height] = window.getContentSize();
+      visibleBrowserStage?.view.setBounds({ x: 0, y: 0, width, height });
+    };
+    window.on('resize', fit);
+    for (const event of visibilityEvents) window.on(event, publish);
+    window.on('close', event => {
+      if (app.isQuitting) return;
+      event.preventDefault();
+      window.hide();
+    });
+    window.on('closed', () => { browserStageWindow = undefined; visibleBrowserStage = undefined; publish(); });
+  }
+  if (visibleBrowserStage !== stage) {
+    if (visibleBrowserStage) browserStageWindow.contentView.removeChildView(visibleBrowserStage.view);
+    visibleBrowserStage = stage;
+    browserStageWindow.contentView.addChildView(stage.view);
+  }
+  const [width, height] = browserStageWindow.getContentSize();
+  stage.view.setBounds({ x: 0, y: 0, width, height });
+  if (browserStageWindow.isMinimized()) browserStageWindow.restore();
+  browserStageWindow.show();
+  stage.view.webContents.focus();
+  publish();
+}
+
+async function browserStageCommand(stage, key, value) {
+  if (key !== stage.tab.agentOwnerKey) throw new Error('浏览器工作区已切换');
+  if (value.kind === 'update' && value.id === stage.tab.id) return command(stage.group.context.key, value);
+  if (visibleBrowserStage !== stage || !browserStageWindow?.isVisible()) return;
+  if (value.kind === 'hide') return browserStageWindow.hide();
+  if (value.kind === 'close' && value.id === stage.tab.id) return closeTabs(stage.group, [stage.tab.id]);
+  if (value.kind === 'action' && value.action?.kind === 'settings' && value.action.page === 'browser') {
+    browserStageWindow.hide();
+    showMainWindow().webContents.send('pi:tool-window-action', { ...value.action, ownerKey: context.key });
+  }
+  if (value.kind === 'open' && value.request?.kind === 'browser') {
+    const tab = openTab(stage.group, { kind: 'browser', url: value.request.url, newTab: true, background: true },
+      { agentOwnerKey: stage.tab.agentOwnerKey });
+    return openBrowserStage(stage.group, tab);
+  }
 }
 
 async function reveal() {
@@ -521,12 +665,14 @@ function closeTabs(group, ids, keepId) {
   let active = group.active;
   if (closing.has(active)) {
     const index = previous.findIndex(tab => tab.id === active);
-    active = previous.slice(0, index).findLast(tab => !closing.has(tab.id))?.id ?? tabs[0]?.id ?? '';
+    active = previous.slice(0, index).findLast(tab => !closing.has(tab.id) && !tab.agentOwnerKey)?.id
+      ?? tabs.find(tab => !tab.agentOwnerKey)?.id ?? '';
   }
   // A failed layout write must leave the user's running terminals available for a retry.
   save({ ...group, tabs, active });
   Object.assign(group, { tabs, active });
   for (const tab of previous) {
+    if (tab.agentOwnerKey && closing.has(tab.id)) closeBrowserStage(tab.id);
     if (toolView && tab.kind === 'terminal' && closing.has(tab.id)) {
       require('../../domains/terminal/ipc.cjs').closeTerminalForOwner(toolView.webContents.id, tab.id);
     }
@@ -559,6 +705,7 @@ async function command(key, value) {
     else if (value.kind === 'activate') {
       const tab = group.tabs.find(item => item.id === value.id);
       if (!tab) return;
+      if (tab.agentOwnerKey) return openBrowserStage(group, tab);
       delete tab.suspended;
       group.active = tab.id;
     } else if (value.kind === 'rename') {
@@ -603,20 +750,18 @@ async function command(key, value) {
 async function dispatchBrowserCommand(command) {
   if (command.type === 'open') {
     const owner = command.owner ? (groupByKey(command.owner.key)?.context || command.owner) : context;
-    return openTools({ kind: 'browser', url: command.url, newTab: command.newTab, loadGuest: true }, owner, { allowWhenDisabled: true });
+    const target = effectiveOwner(owner);
+    const group = groupFor(target.key === 'studio' ? effectiveOwner(context) : target);
+    const tab = openTab(group, { kind: 'browser', url: command.url, newTab: command.newTab, background: true }, { agentOwnerKey: owner.key });
+    const stage = loadBrowserStage(group, tab);
+    await stage.loading;
+    publish();
+    return tab.id;
   }
   const match = findToolTab(command.tabId);
   if (!match) return;
   if (command.type === 'close-tab') return closeTabs(match.group, [match.tab.id]);
-  if (command.type === 'focus' || command.type === 'reveal') {
-    delete match.tab.suspended;
-    match.group.active = match.tab.id;
-    save(match.group);
-    if (match.group.context.key === effectiveOwner(context).key) await reveal();
-    else publish();
-    return;
-  }
-  toolContents()?.send('pi:browser-command', command);
+  (browserStages.get(match.tab.id)?.view.webContents || toolContents())?.send('pi:browser-command', command);
 }
 
 function browserConversationOwner(id, temporary) {
@@ -632,10 +777,11 @@ function browserConversationOwner(id, temporary) {
 }
 
 function assertToolTab(event, id, kind) {
-  assertSender(event, toolContents());
   const match = findToolTab(id);
   if (!match || match.tab.kind !== kind) throw new Error('工具标签已关闭');
-  return match.group.context;
+  assertSender(event, match.tab.agentOwnerKey ? browserStages.get(id)?.view.webContents : toolContents());
+  const { agentOwnerKey } = match.tab;
+  return agentOwnerKey ? { ...match.group.context, key: agentOwnerKey } : match.group.context;
 }
 
 // A draft becomes the new conversation while its native guests and PTYs stay mounted.
@@ -655,6 +801,10 @@ function adoptDraftTools(cwd, publicId, title) {
 }
 
 function forgetToolWindowOwners(keys) {
+  const global = groupByKey('studio');
+  if (global && !keys.includes('studio')) {
+    closeTabs(global, global.tabs.filter(tab => keys.includes(tab.agentOwnerKey)).map(tab => tab.id));
+  }
   for (const key of keys) {
     try { require('../../domains/browser/service/queue.cjs').endBrowserSession(key); } catch { /* ignore */ }
     const group = groupByKey(key);
@@ -662,6 +812,7 @@ function forgetToolWindowOwners(keys) {
     for (const tab of group.tabs) {
       if (tab.kind === 'terminal' && toolView) require('../../domains/terminal/ipc.cjs').closeTerminalForOwner(toolView.webContents.id, tab.id);
       if (tab.kind === 'browser') {
+        closeBrowserStage(tab.id);
         try { require('../../domains/browser/service/tabs.cjs').unregisterBrowserTab(tab.id); } catch { /* ignore */ }
       }
     }
@@ -1002,18 +1153,29 @@ function registerToolWindowIpc() {
     return visible();
   });
   ipcMain.handle('pi:tool-window-command', (event, key, next) => {
+    const stage = browserStageFor(event.sender);
+    if (stage) {
+      assertSender(event, stage.view.webContents);
+      return browserStageCommand(stage, key, next);
+    }
     assertSender(event, toolContents());
     return command(key, next);
   });
-  ipcMain.handle('pi:tool-window-state', event => { assertSender(event, toolContents()); return state(); });
+  ipcMain.handle('pi:tool-window-state', event => {
+    const stage = browserStageFor(event.sender);
+    assertSender(event, stage?.view.webContents || toolContents());
+    return stage ? browserStageState(stage) : state();
+  });
   ipcMain.handle('pi:tool-window-external', (event, url) => {
-    assertSender(event, toolContents());
+    assertSender(event, browserStageFor(event.sender)?.view.webContents || toolContents());
     return shell.openExternal(normalizeExternalHttpUrl(url));
   });
 }
 
 module.exports = {
   toolContents,
+  browserToolContents,
+  isBrowserToolContents,
   registerToolWindowIpc,
   dispatchBrowserCommand,
   browserConversationOwner,

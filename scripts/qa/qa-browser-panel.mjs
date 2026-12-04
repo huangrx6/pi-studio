@@ -7,6 +7,7 @@ import { runBrowserExtractQa, serveBrowserExtractFixture } from './fixtures/brow
 import { fieldDiscoveryFrame, runFieldDiscoveryQa, serveFieldDiscoveryFixture } from './fixtures/browser-field-discovery.mjs';
 import { runOrderPagesQa, serveOrderPagesFixture } from './fixtures/browser-order-pages.mjs';
 import { runOrderBatchesQa, serveOrderBatchesFixture } from './fixtures/browser-order-batches.mjs';
+import { runBrowserBackgroundQa, serveBrowserBackgroundFixture } from './fixtures/browser-background.mjs';
 import { frameForm, frameNames, verifyFrameActions } from './fixtures/browser-frame-actions.mjs';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
@@ -24,12 +25,13 @@ const extractBenchmark = process.argv.includes('--extract-benchmark');
 const fieldDiscovery = process.argv.includes('--field-discovery');
 const orderPages = process.argv.includes('--order-pages');
 const orderBatches = process.argv.includes('--order-batches');
+const backgroundStage = process.argv.includes('--background-stage');
 const iterations = Number(process.argv.find(arg => arg.startsWith('--iterations='))?.slice('--iterations='.length) ?? 10);
 if ((batchBenchmark || extractBenchmark) && (!Number.isInteger(iterations) || iterations < 1 || iterations > 100)) {
   throw new Error('--iterations must be an integer from 1 to 100');
 }
 const root = fileURLToPath(new URL('../..', import.meta.url));
-const output = path.join(root, '.qa', orderBatches ? 'browser-order-batches' : orderPages ? 'browser-order-pages' : fieldDiscovery ? 'browser-field-discovery' : extractBenchmark ? 'browser-extract-benchmark' : batchBenchmark ? 'browser-batch-benchmark'
+const output = path.join(root, '.qa', backgroundStage ? 'browser-background-stage' : orderBatches ? 'browser-order-batches' : orderPages ? 'browser-order-pages' : fieldDiscovery ? 'browser-field-discovery' : extractBenchmark ? 'browser-extract-benchmark' : batchBenchmark ? 'browser-batch-benchmark'
   : batchTimeline ? 'browser-batch-timeline' : accessibilityOnly ? 'browser-accessibility' : actionsOnly ? 'browser-actions' : 'browser-panel');
 await mkdir(output, { recursive: true });
 const profile = mkdtempSync(path.join(tmpdir(), 'pi-studio-browser-qa-'));
@@ -60,6 +62,7 @@ const sameProcessOrigin = `http://127.0.0.1:${frameServer.address().port}`;
 const crossSiteOrigin = `http://localhost:${frameServer.address().port}`;
 const server = createServer((request, response) => {
   result.requests.push(request.url);
+  if (backgroundStage && serveBrowserBackgroundFixture(request.url, response)) return;
   if (batchBenchmark && serveBrowserBatchBenchmark(request.url, response)) return;
   if (extractBenchmark && serveBrowserExtractFixture(request.url, response, crossSiteOrigin)) return;
   if (fieldDiscovery && serveFieldDiscoveryFixture(request.url, response, crossSiteOrigin)) return;
@@ -188,6 +191,11 @@ async function runBrowserPanelQa() {
   const sessionId = await main.evaluate(async cwd => (await window.piApi.createConversation({ cwd, title: '网页控制台验收' })).id, workspace);
   await selectTestSession(main, workspace, sessionId);
   await main.evaluate(() => window.piApi.browserSetPreferences({showFullUrl:true}));
+  if (backgroundStage) {
+    await runBrowserBackgroundQa({ app, main, workspace, origin, owner: sessionId, result,
+      tool: readBrowserTool, selectSession: id => selectTestSession(main, workspace, id) });
+    return;
+  }
   const openEmbeddedPanel = accessibilityOnly || batchBenchmark ? () => main.evaluate(async () => {
     await window.piApi.floatingWorkspaceSetSettings({ defaultWindowMode: 'embedded' });
     if (!await window.piApi.toolWindowVisible()) await window.piApi.toggleToolWindow();

@@ -1,9 +1,8 @@
 /**
- * Ask renderer browser shells to open or focus tabs, then wait for registry.
+ * Ask the workbench to mount a guest, then select it for this Agent only.
  */
 const {
   getBrowserTab,
-  projectTab,
   subscribeBrowserTabs,
   currentBrowserOwner,
   setActiveBrowserTab,
@@ -17,34 +16,26 @@ async function requestOpenBrowserTab(url, options = {}) {
   const id = await dispatch({
     type: 'open', url, newTab: options.newTab === true, owner: currentBrowserOwner(),
   });
-  const tab = getBrowserTab(id);
-  if (tab) return projectTab(tab);
-  return new Promise((resolve, reject) => {
-    const off = subscribeBrowserTabs(event => {
-      if (event.tab?.id !== id) return;
-      clearTimeout(timer);
-      off();
-      resolve(event.tab);
+  if (!getBrowserTab(id)) {
+    await new Promise((resolve, reject) => {
+      const off = subscribeBrowserTabs(event => {
+        if (event.type !== 'tab' || event.tab?.id !== id) return;
+        clearTimeout(timer);
+        off();
+        resolve();
+      });
+      const timer = setTimeout(() => {
+        off();
+        reject(new Error('浏览器标签未能完成加载'));
+      }, options.timeoutMs || 12000);
+      timer.unref?.();
     });
-    const timer = setTimeout(() => {
-      off();
-      reject(new Error('浏览器标签未能完成加载'));
-    }, options.timeoutMs || 12000);
-    timer.unref?.();
-  });
+  }
+  return setActiveBrowserTab(id);
 }
 
-async function requestFocusBrowserTab(tabId) {
-  const tab = getBrowserTab(tabId);
-  if (!tab) throw new Error(`找不到浏览器标签：${tabId}`);
-  setActiveBrowserTab(tab.id);
-  await dispatch({ type: 'focus', tabId: tab.id });
-  return tab;
-}
-
-function requestRevealBrowserTab(tabId) {
-  const tab = tabId ? getBrowserTab(tabId) : null;
-  void dispatch({ type: 'reveal', tabId: tab?.id || String(tabId || '') }).catch(() => {});
+function requestFocusBrowserTab(tabId) {
+  return setActiveBrowserTab(tabId);
 }
 
 function requestCloseBrowserTab(tabId) {
@@ -72,6 +63,5 @@ module.exports = {
   requestCloseBrowserTab,
   requestFocusBrowserTab,
   requestOpenBrowserTab,
-  requestRevealBrowserTab,
   requestSetBrowserViewport,
 };

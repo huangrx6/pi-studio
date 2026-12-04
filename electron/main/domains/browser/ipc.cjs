@@ -2,7 +2,7 @@
  * IPC surface for the in-app browser shell.
  */
 const fs = require('node:fs');
-const { assertToolTab, toolContents } = require('../../services/tool-window/index.cjs');
+const { assertToolTab, browserToolContents, isBrowserToolContents } = require('../../services/tool-window/index.cjs');
 const { getWindow } = require('../../core/state.cjs');
 const { dialog, ipcMain, shell, webContents } = require('electron');
 const { readBatchTimeline, subscribeBatchTimeline } = require('./service/batch-timeline.cjs');
@@ -68,7 +68,7 @@ const {
 function assertBrowserHost(event) {
   const win = getWindow();
   if (!win || win.isDestroyed() || event.senderFrame !== event.sender.mainFrame ||
-      (event.sender !== win.webContents && event.sender !== toolContents())) throw new Error('浏览器请求来源无效');
+      (event.sender !== win.webContents && !isBrowserToolContents(event.sender))) throw new Error('浏览器请求来源无效');
   return win;
 }
 
@@ -400,13 +400,13 @@ function registerBrowserIpc() {
   function broadcast(payload) {
     const main = getWindow();
     if (main && !main.isDestroyed()) main.webContents.send('pi:browser-event', payload);
-    toolContents()?.send('pi:browser-event', payload);
+    for (const host of browserToolContents()) host.send('pi:browser-event', payload);
   }
   subscribeBrowserDownloads(broadcast);
   subscribeBrowserTabs(payload => broadcast({ ...payload, type: payload.type || 'tab' }));
   subscribeBatchTimeline((contents, tabId) => {
-    const host = toolContents();
-    if (!host || contents.hostWebContents !== host || getBrowserTab(tabId)?.webContentsId !== contents.id) return;
+    const host = contents.hostWebContents;
+    if (!host || !isBrowserToolContents(host) || getBrowserTab(tabId)?.webContentsId !== contents.id) return;
     const [latest] = readBatchTimeline(contents, tabId);
     host.send('pi:browser-event', { type: 'batch-timeline', tabId, webContentsId: contents.id, batchStatus: latest?.status });
   });

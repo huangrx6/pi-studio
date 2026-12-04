@@ -31,6 +31,7 @@ test.after(() => {
 
 const {
   installBrowserTabWatchers,
+  getTabWebContents,
   listBrowserTabs,
   resolveBrowserTab,
   withBrowserOwner,
@@ -118,5 +119,45 @@ test('background conversations list and operate only on their own browser guests
   } finally {
     unregisterBrowserTab('scope:a');
     unregisterBrowserTab('scope:b');
+  }
+});
+
+test('Agent tab selection stays independent of the user, and overlapping calls release background rendering', async () => {
+  const key = 'conversation:workspace';
+  registerBrowserTab({ id: 'workspace:user', ownerKey: key, webContentsId: 121, active: true });
+  registerBrowserTab({ id: 'workspace:agent', ownerKey: key, webContentsId: 122 });
+  const guest = { backgroundThrottling: true, isDestroyed: () => false };
+  fakeContents.set(122, guest);
+  const firstReady = Promise.withResolvers();
+  const secondReady = Promise.withResolvers();
+  const finishFirst = Promise.withResolvers();
+  const finishSecond = Promise.withResolvers();
+  try {
+    const first = withBrowserOwner({ key }, async () => {
+      setActiveBrowserTab('workspace:agent');
+      assert.equal(getTabWebContents(resolveBrowserTab()), guest);
+      firstReady.resolve();
+      await finishFirst.promise;
+    });
+    await firstReady.promise;
+    const second = withBrowserOwner({ key }, async () => {
+      assert.equal(getTabWebContents(resolveBrowserTab()), guest);
+      secondReady.resolve();
+      await finishSecond.promise;
+      throw new Error('tool cancelled');
+    });
+    await secondReady.promise;
+    assert.equal(resolveBrowserTab().id, 'workspace:user');
+    assert.equal(guest.backgroundThrottling, false);
+    finishFirst.resolve();
+    await first;
+    assert.equal(guest.backgroundThrottling, false);
+    finishSecond.resolve();
+    await assert.rejects(second, /tool cancelled/);
+    assert.equal(guest.backgroundThrottling, true);
+  } finally {
+    unregisterBrowserTab('workspace:user');
+    unregisterBrowserTab('workspace:agent');
+    fakeContents.delete(122);
   }
 });

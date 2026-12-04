@@ -23,7 +23,7 @@ const {
   hasActiveBrowserSession,
   subscribeBrowserControl,
 } = require('./queue.cjs');
-const { requestRevealBrowserTab, requestSetBrowserViewport } = require('./commands.cjs');
+const { requestSetBrowserViewport } = require('./commands.cjs');
 const { assertSiteActionAllowed, frameOrigin } = require('./site-policy.cjs');
 const { assertBrowserEvaluateAllowed, getBrowserPreferences } = require('./settings.cjs');
 const { setTabMediaEmulation } = require('./cdp.cjs');
@@ -446,9 +446,6 @@ function withTabAction(tabId, actionClass, work, meta = {}) {
     assertNotPaused(entry.id);
     const live = resolveBrowserTab(entry.id);
     assertSiteActionAllowed(live.url, actionClass);
-    if (meta.reveal !== false) {
-      try { requestRevealBrowserTab(live.id); } catch { /* best-effort */ }
-    }
     const token = meta.trackActivity === false
       ? null
       : beginBrowserActivity({
@@ -620,7 +617,7 @@ async function clearBrowserHighlights(tabId) {
     const { entry, result } = await runInTab(id, highlightScript('', '', true));
     try { await runInTab(id, buildClearOverlayScript()); } catch { /* ignore */ }
     return { ok: true, tabId: entry.id, url: entry.url, cleared: true, ...result };
-  }, { reveal: false, trackActivity: false });
+  }, { trackActivity: false });
 }
 
 async function highlightBrowserRef(tabId, ref, options = {}) {

@@ -39,7 +39,7 @@ import { planComposerPaste } from './composer-paste';
 import { pasteExceedsBudget } from './composer-budget.ts';
 import { ComposerImageAttachment } from './ComposerImageAttachment';
 import { ComposerFeedback } from './ComposerFeedback';
-import { ComposerAtmosphere } from './ComposerAtmosphere';
+import { ComposerAtmosphere, ComposerAtmosphereDismiss, useComposerAtmosphereStyle } from './ComposerAtmosphere';
 import { ComposerToolbar } from './ComposerToolbar';
 import { ComposerSuggestions } from './ComposerSuggestions';
 import { NewConversationWelcome } from '../transcript/NewConversationWelcome';
@@ -225,6 +225,7 @@ function ComposerDockComponent({
   extensionSurface,
   notifyExtension,
 }: ComposerDockProps) {
+  const atmosphereStyle = useComposerAtmosphereStyle();
   const choosingCapabilityCategory = composerMenu?.kind === 'capability' && !composerMenu.capabilityType;
   const composerOptionsCount = composerMenu?.kind === 'slash'
     ? composerCommandOptions.length
@@ -388,7 +389,7 @@ function ComposerDockComponent({
         onDismiss={() => setComposerFeedback(null)}
       />}
       <div className={`composer${dragOver ? ' is-drag-over' : ''}${turnActive || compaction.active ? ' is-working' : ''}`}>
-        <ComposerAtmosphere />
+        <ComposerAtmosphere style={atmosphereStyle} />
         {composerAttachments.length > 0 && <AttachmentStrip className="composer-attachments" role="group" aria-label="待发送附件">
           {composerAttachments.map((attachment) => {
             if (attachment.kind === 'image') return <ComposerImageAttachment
@@ -569,6 +570,7 @@ function ComposerDockComponent({
             />}
           </>}
           model={<>
+            <ComposerAtmosphereDismiss style={atmosphereStyle} />
             <ModelPicker
               contextKey={modelPickerContextKey}
               selection={modelSelection}

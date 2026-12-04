@@ -1,7 +1,6 @@
 const { setTimeout: delay } = require('node:timers/promises');
 const { withAgentInputFlag } = require('./actions.cjs');
 const { clickNativePagination, readNativeRef, refreshPaginationFrame } = require('./accessibility.cjs');
-const { requestRevealBrowserTab } = require('./commands.cjs');
 const { discoverBrowserFields, paginationDiscoverySeed } = require('./discover-fields.cjs');
 const { normalizeExtractOptions, readPaginationExtract, triggerPaginationScroll } = require('./extract.cjs');
 const { assertNotPaused, beginBrowserActivity, endBrowserActivity, enqueueBrowserAction } = require('./queue.cjs');
@@ -325,7 +324,6 @@ async function extractBrowserPages(args, { signal } = {}) {
         };
         try {
           beforeInput();
-          requestRevealBrowserTab(id);
           const onInput = state => { flip.input = state; };
           const bindingArgs = { tabId: id, frameRef: page.binding.frameRef };
           const beforePress = async () => {

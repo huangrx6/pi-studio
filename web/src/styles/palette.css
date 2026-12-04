@@ -581,24 +581,21 @@ success/warning/error 等语义状态保持不变，避免配色切换改变状�
   --session-edge-core: color-mix(in srgb, var(--glow-c2) 94%, transparent);
   --session-edge-mid: color-mix(in srgb, var(--glow-c1) 62%, transparent);
   --session-edge-soft: color-mix(in srgb, var(--glow-c3) 22%, transparent);
-  /* 输入框氛围动效（飘雪 / 樱花 / 萤火虫）表面与霜晶语义令牌 */
+  /* 输入框氛围动效在内沿的薄光 */
   --atmosphere-snow-veil:
-    radial-gradient(ellipse 36% 72% at 96% 6%, rgb(148 188 236 / 22%) 0%, rgb(178 210 248 / 10%) 48%, transparent 78%),
-    linear-gradient(to bottom, rgb(164 200 242 / 14%) 0%, transparent 34%);
-  --atmosphere-snow-frost:
-    radial-gradient(1.2px 1.2px at 84% 16%, rgb(120 166 224 / 75%) 0%, transparent 100%),
-    radial-gradient(1.5px 1.5px at 91% 24%, rgb(255 255 255 / 95%) 0%, transparent 100%),
-    radial-gradient(1px 1px at 78% 28%, rgb(132 176 228 / 65%) 0%, transparent 100%),
-    radial-gradient(1.3px 1.3px at 95% 38%, rgb(255 255 255 / 90%) 0%, transparent 100%),
-    radial-gradient(1px 1px at 87% 48%, rgb(132 176 228 / 55%) 0%, transparent 100%),
-    linear-gradient(135deg, transparent 44%, rgb(166 204 248 / 16%) 78%, rgb(255 255 255 / 36%) 100%);
+    radial-gradient(ellipse 47% 44px at 78% -9px, rgb(145 193 213 / 36%), transparent),
+    linear-gradient(to bottom, rgb(206 225 235 / 27%), transparent 20px);
   --atmosphere-sakura-veil:
-    radial-gradient(ellipse 38% 72% at 94% 8%, rgb(244 148 184 / 20%) 0%, rgb(248 176 204 / 8%) 52%, transparent 80%),
-    linear-gradient(to bottom, rgb(246 166 196 / 11%) 0%, transparent 34%);
+    radial-gradient(ellipse 33% 55px at 77% -10px, rgb(227 150 177 / 22%), transparent),
+    radial-gradient(ellipse 21% 26px at 89% 0, rgb(244 194 165 / 23%), transparent);
   --atmosphere-fireflies-veil:
-    radial-gradient(ellipse 36% 70% at 94% 10%, rgb(232 176 62 / 16%) 0%, rgb(124 194 132 / 6%) 52%, transparent 80%),
-    linear-gradient(to bottom, rgb(236 186 82 / 8%) 0%, transparent 34%);
-  --atmosphere-dismiss-bg: color-mix(in srgb, var(--surface-floating, var(--surface)) 92%, var(--bg));
+    radial-gradient(ellipse 35% 40px at 73% -9px, rgb(187 177 102 / 18%), transparent);
+  --atmosphere-aurora-veil:
+    radial-gradient(ellipse 36% 44px at 68% -8px, rgb(158 143 216 / 18%), transparent),
+    radial-gradient(ellipse 33% 26px at 45% 0, rgb(134 208 193 / 19%), transparent);
+  --atmosphere-rain-veil:
+    radial-gradient(ellipse 37% 33px at 51% -11px, rgb(147 186 204 / 21%), transparent),
+    linear-gradient(to bottom, rgb(194 217 224 / 27%), transparent 17px);
 }
 
 :root[data-theme="dark"] {
@@ -620,27 +617,19 @@ success/warning/error 等语义状态保持不变，避免配色切换改变状�
   --session-edge-mid: color-mix(in srgb, var(--glow-c1) 86%, transparent);
   --session-edge-soft: color-mix(in srgb, var(--glow-c3) 28%, transparent);
   --atmosphere-snow-veil:
-    radial-gradient(ellipse 34% 68% at 96% 6%, rgb(226 240 255 / 22%) 0%, rgb(202 224 252 / 9%) 46%, transparent 78%),
-    radial-gradient(ellipse 26% 52% at 6% 4%, rgb(220 236 255 / 10%) 0%, transparent 72%),
-    linear-gradient(to bottom, rgb(232 244 255 / 12%) 0%, rgb(220 236 255 / 3%) 18%, transparent 40%);
-  --atmosphere-snow-frost:
-    radial-gradient(1.1px 1.1px at 84% 16%, rgb(255 255 255 / 90%) 0%, transparent 100%),
-    radial-gradient(1.4px 1.4px at 91% 24%, rgb(235 246 255 / 85%) 0%, transparent 100%),
-    radial-gradient(0.9px 0.9px at 78% 28%, rgb(255 255 255 / 72%) 0%, transparent 100%),
-    radial-gradient(1.2px 1.2px at 95% 38%, rgb(225 242 255 / 80%) 0%, transparent 100%),
-    radial-gradient(0.9px 0.9px at 87% 48%, rgb(255 255 255 / 65%) 0%, transparent 100%),
-    radial-gradient(1.3px 1.3px at 72% 14%, rgb(236 246 255 / 70%) 0%, transparent 100%),
-    radial-gradient(0.8px 0.8px at 64% 22%, rgb(255 255 255 / 55%) 0%, transparent 100%),
-    radial-gradient(1px 1px at 93% 62%, rgb(230 244 255 / 55%) 0%, transparent 100%),
-    radial-gradient(1.1px 1.1px at 81% 36%, rgb(240 248 255 / 68%) 0%, transparent 100%),
-    linear-gradient(135deg, transparent 42%, rgb(225 240 255 / 14%) 76%, rgb(255 255 255 / 24%) 100%);
+    radial-gradient(ellipse 46% 45px at 78% -8px, rgb(160 197 219 / 25%), transparent),
+    linear-gradient(to bottom, rgb(208 228 243 / 11%), transparent 19px);
   --atmosphere-sakura-veil:
-    radial-gradient(ellipse 38% 72% at 94% 8%, rgb(252 176 204 / 18%) 0%, rgb(244 152 188 / 6%) 52%, transparent 80%),
-    linear-gradient(to bottom, rgb(252 188 212 / 9%) 0%, transparent 34%);
+    radial-gradient(ellipse 32% 54px at 78% -8px, rgb(215 142 171 / 19%), transparent),
+    radial-gradient(ellipse 19% 24px at 91% 0, rgb(243 173 143 / 18%), transparent);
   --atmosphere-fireflies-veil:
-    radial-gradient(ellipse 36% 70% at 94% 10%, rgb(252 206 108 / 15%) 0%, rgb(154 224 154 / 5%) 52%, transparent 80%),
-    linear-gradient(to bottom, rgb(252 212 122 / 7%) 0%, transparent 34%);
-  --atmosphere-dismiss-bg: color-mix(in srgb, var(--surface-floating, var(--surface)) 92%, var(--bg));
+    radial-gradient(ellipse 35% 41px at 73% -9px, rgb(175 180 109 / 15%), transparent);
+  --atmosphere-aurora-veil:
+    radial-gradient(ellipse 34% 46px at 68% -8px, rgb(158 137 230 / 18%), transparent),
+    radial-gradient(ellipse 35% 31px at 45% 0, rgb(126 213 185 / 15%), transparent);
+  --atmosphere-rain-veil:
+    radial-gradient(ellipse 36% 30px at 51% -9px, rgb(157 197 219 / 20%), transparent),
+    linear-gradient(to bottom, rgb(157 202 223 / 11%), transparent 17px);
   --glow-aurora-1: #38bdf8;
   --glow-aurora-2: #2dd4bf;
   --glow-aurora-3: #a78bfa;

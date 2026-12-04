@@ -203,6 +203,7 @@ function installRendererSecurity(contents, rendererUrl) {
     webPreferences.nodeIntegrationInSubFrames = false;
     webPreferences.contextIsolation = true;
     webPreferences.sandbox = true;
+    webPreferences.focusOnNavigation = false;
   });
 }
 

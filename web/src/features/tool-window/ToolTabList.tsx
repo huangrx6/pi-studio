@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Blocks, Globe, SquareTerminal, X } from 'lucide-react';
+import { Blocks, Bot, Globe, SquareTerminal, X } from 'lucide-react';
 import { ScrollableTabList } from '../../shared/ui/ScrollableTabList';
 import type { ToolTab } from '../../types/tool-window';
 
@@ -71,13 +71,14 @@ export function ToolTabList({
 
   return <ScrollableTabList activeId={active} visible={visible} className="tool-tab-list" role="navigation" label="工具标签页">
     {tabs.map(tab => {
-      const Icon = icons[tab.kind];
+      const Icon = tab.kind === 'browser' && tab.agentOwnerKey ? Bot : icons[tab.kind];
       const current = active === tab.id;
       const editing = editingId === tab.id;
       const displayTitle = tab.customTitle || tab.title;
+      const label = tab.agentOwnerKey ? `AI 浏览器 · ${displayTitle}` : displayTitle;
       const hint = tab.customTitle && tab.customTitle !== tab.title
-        ? `${displayTitle}（${tab.title}）· 双击重命名`
-        : `${displayTitle} · 双击重命名`;
+        ? `${label}（${tab.title}）· 双击重命名`
+        : `${label} · 双击重命名`;
       return <div className="tool-tab-slot" key={tab.id} ref={current ? activeSlot : undefined} data-current-tab={current || undefined}
         onAnimationEnd={event => event.currentTarget.classList.remove('is-entering')}>
         <div className={`tool-tab${editing ? ' is-editing' : ''}`} data-active={current}
@@ -116,7 +117,7 @@ export function ToolTabList({
               />
             </div>
           ) : (
-            <button type="button" title={hint} aria-current={current ? 'page' : undefined} aria-keyshortcuts="Shift+F10"
+            <button type="button" title={hint} aria-label={tab.agentOwnerKey ? label : undefined} aria-current={current ? 'page' : undefined} aria-keyshortcuts="Shift+F10"
               onClick={() => onSelect(tab)}
               onDoubleClick={event => {
                 event.stopPropagation();

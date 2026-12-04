@@ -48,7 +48,6 @@ const {
   requestCloseBrowserTab,
   requestFocusBrowserTab,
   requestOpenBrowserTab,
-  requestRevealBrowserTab,
   resolveBrowserOpenUrl,
   resolveBrowserTab,
   scrollBrowser,
@@ -160,7 +159,7 @@ function createBrowserTools(durable, { temporary = false } = {}) {
 
   const browserTabs = defineTool({
     name: 'browser_tabs',
-    description: 'List, focus, or close tabs in the Studio workbench browser.',
+    description: 'List, select, or close Studio workbench browser tabs. Focus selects the target for subsequent Agent tools within this conversation and leaves the user’s window and selected tab alone.',
     parameters: Type.Object({
       action: Type.Optional(Type.String({ description: 'list (default), focus, or close' })),
       tabId: Type.Optional(Type.String({ description: 'Tab id when action is focus or close' })),
@@ -172,7 +171,7 @@ function createBrowserTools(durable, { temporary = false } = {}) {
       if (action === 'focus') {
         if (!args.tabId) throw new Error('聚焦标签需要 tabId');
         const tab = await requestFocusBrowserTab(args.tabId);
-        return textResult(`已聚焦：${tab.title || tab.url || tab.id}`, { tab, tabs: listBrowserTabs() });
+        return textResult(`已选择 AI 操作标签：${tab.title || tab.url || tab.id}`, { tab, tabs: listBrowserTabs() });
       }
       if (action === 'close') {
         if (!args.tabId) throw new Error('关闭标签需要 tabId');
@@ -187,7 +186,7 @@ function createBrowserTools(durable, { temporary = false } = {}) {
 
   const browserOpen = defineTool({
     name: 'browser_open',
-    description: 'PRIMARY browser tool: open a page in the Studio tool window browser where the user watches and interacts live. Returns a compact initial DOM snapshot with [eN] refs so you can interact immediately without an extra snapshot or screenshot turn.',
+    description: 'Open a page in the conversation’s Studio browser workspace in the background. Returns a compact initial DOM snapshot with [eN] refs. The user can open the workbench and select the live AI browser tab whenever they want to watch or take over.',
     parameters: Type.Object({
       url: Type.String({ description: 'http(s) URL, about:blank, file:// HTML URL, or absolute/relative path to a .html file' }),
       newTab: Type.Optional(Type.Boolean({ description: 'Force a new tab even if URL is already open' })),
@@ -237,12 +236,10 @@ function createBrowserTools(durable, { temporary = false } = {}) {
         let tab;
         if (url) {
           assertSiteActionAllowed(url, 'navigate');
-          requestRevealBrowserTab(tabId || '');
           tab = await navigateBrowserTab(tabId, url);
         } else if (action) {
           const current = resolveBrowserTab(tabId);
           assertSiteActionAllowed(current.url, 'navigate');
-          requestRevealBrowserTab(current.id);
           tab = await controlBrowserTab(tabId, action);
         } else {
           throw new Error('请提供 url，或 action（back/forward/reload）');

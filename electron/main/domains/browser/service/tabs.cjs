@@ -13,12 +13,40 @@ const { clearTabOutline } = require('./snapshot.cjs');
 /** @type {Map<string, object>} */
 const tabs = new Map();
 const browserOwner = new AsyncLocalStorage();
+const agentActiveByOwner = new Map();
+const renderingLeases = new WeakMap();
 
 function withBrowserOwner(owner, action) {
-  return browserOwner.run(owner, action);
+  const scope = { owner, guests: new Set(), finished: false };
+  return browserOwner.run(scope, async () => {
+    try {
+      return await action();
+    } finally {
+      scope.finished = true;
+      for (const guest of scope.guests) {
+        const lease = renderingLeases.get(guest);
+        if (--lease.users > 0) continue;
+        renderingLeases.delete(guest);
+        if (!guest.isDestroyed()) guest.backgroundThrottling = lease.previous;
+      }
+    }
+  });
 }
 
-function currentBrowserOwner() { return browserOwner.getStore(); }
+function currentBrowserOwner() { return browserOwner.getStore()?.owner; }
+
+function keepGuestRendering(contents) {
+  const scope = browserOwner.getStore();
+  if (!scope || scope.finished || scope.guests.has(contents) || typeof contents.backgroundThrottling !== 'boolean') return;
+  let lease = renderingLeases.get(contents);
+  if (!lease) {
+    lease = { users: 0, previous: contents.backgroundThrottling };
+    contents.backgroundThrottling = false;
+    renderingLeases.set(contents, lease);
+  }
+  lease.users++;
+  scope.guests.add(contents);
+}
 
 function ownerMatches(tab) {
   const owner = currentBrowserOwner();
@@ -36,12 +64,12 @@ function nextGuestId() {
   return `guest_${Date.now().toString(36)}_${sequence}`;
 }
 
-function projectTab(entry) {
+function projectTab(entry, selectedId = currentBrowserOwner() ? activeBrowserTab()?.id : activeId) {
   return {
     id: entry.id,
     url: entry.url || 'about:blank',
     title: entry.title || '',
-    active: entry.id === activeId,
+    active: entry.id === selectedId,
     loading: Boolean(entry.loading),
     webContentsId: entry.webContentsId || null,
   };
@@ -59,10 +87,11 @@ function emit(type, entry) {
 }
 
 function listBrowserTabs() {
+  const selectedId = currentBrowserOwner() ? activeBrowserTab()?.id : activeId;
   return [...tabs.values()]
     .filter(ownerMatches)
     .sort((left, right) => left.createdAt - right.createdAt)
-    .map(projectTab);
+    .map(tab => projectTab(tab, selectedId));
 }
 
 function getBrowserTab(id) {
@@ -71,7 +100,7 @@ function getBrowserTab(id) {
 }
 
 function activeBrowserTab() {
-  return getBrowserTab(activeId) || [...tabs.values()].filter(ownerMatches)
+  return getBrowserTab(agentActiveByOwner.get(currentBrowserOwner()?.key)) || getBrowserTab(activeId) || [...tabs.values()].filter(ownerMatches)
     .sort((left, right) => right.lastActivated - left.lastActivated)[0] || null;
 }
 
@@ -91,6 +120,7 @@ function getTabWebContents(entry) {
   try {
     const contents = webContents.fromId(entry.webContentsId);
     if (!contents || contents.isDestroyed()) return null;
+    keepGuestRendering(contents);
     return contents;
   } catch {
     return null;
@@ -150,12 +180,17 @@ function adoptBrowserTabs(oldKey, newKey) {
   for (const tab of tabs.values()) {
     if (tab.ownerKey === oldKey) tab.ownerKey = newKey;
   }
+  if (agentActiveByOwner.has(oldKey)) {
+    agentActiveByOwner.set(newKey, agentActiveByOwner.get(oldKey));
+    agentActiveByOwner.delete(oldKey);
+  }
 }
 
 function unregisterBrowserTab(id) {
   const entry = getBrowserTab(id);
   if (!entry) return false;
   tabs.delete(entry.id);
+  if (agentActiveByOwner.get(entry.ownerKey) === entry.id) agentActiveByOwner.delete(entry.ownerKey);
   clearTabOutline(entry.id);
   if (entry.webContentsId) byWebContentsId.delete(entry.webContentsId);
   if (activeId === entry.id) {
@@ -173,6 +208,11 @@ function unregisterByWebContentsId(webContentsId) {
 
 function setActiveBrowserTab(id) {
   const entry = resolveBrowserTab(id);
+  const owner = currentBrowserOwner();
+  if (owner) {
+    agentActiveByOwner.set(owner.key, entry.id);
+    return projectTab(entry);
+  }
   activeId = entry.id;
   entry.lastActivated = Date.now();
   emit('tab', entry);
