@@ -2,6 +2,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { execFileSync } = require('node:child_process');
 const test = require('node:test');
 const {
   createTerminalSessionManager,
@@ -212,6 +213,35 @@ test('shell integration supports zsh, bash, and fish without modifying user dotf
     assert.ok(fs.existsSync(fish.env.PI_STUDIO_SHELL_INTEGRATION));
   } finally {
     fs.rmSync(dataDir, { recursive: true, force: true });
+  }
+});
+
+test('managed zsh fills missing Home and End bindings without replacing user bindings or enabling command markers', {
+  skip: !fs.existsSync('/bin/zsh'),
+}, () => {
+  const { shellIntegrationSetup } = require('../../electron/main/domains/terminal/shell-integration.cjs');
+  const fixture = fs.mkdtempSync(path.join(os.tmpdir(), 'pi-studio-zsh-keys-'));
+  try {
+    const userDirectory = path.join(fixture, 'user');
+    fs.mkdirSync(userDirectory);
+    fs.writeFileSync(path.join(userDirectory, '.zshrc'), "bindkey -e\nbindkey $'\\e[H' end-of-line\n");
+    fs.writeFileSync(path.join(userDirectory, '.zlogin'), 'print -r -- "user login $ZDOTDIR"\n');
+    const setup = shellIntegrationSetup({
+      dataDirectory: fixture, shell: '/bin/zsh', commandTracking: false, environment: { ZDOTDIR: userDirectory },
+    });
+    const output = execFileSync('/bin/zsh', ['-lic', [
+      "bindkey $'\\e[H'", "bindkey $'\\e[F'", "bindkey $'\\eOH'", "bindkey $'\\eOF'",
+    ].join('; ')], {
+      encoding: 'utf8', timeout: 5000,
+      env: { HOME: fixture, PATH: '/usr/bin:/bin', TERM: 'xterm-256color', ...setup.env },
+    });
+    assert.deepEqual(output.trim().split('\n'), [
+      `user login ${userDirectory}`,
+      '"^[[H" end-of-line', '"^[[F" end-of-line', '"^[OH" beginning-of-line', '"^[OF" end-of-line',
+    ]);
+    assert.equal(setup.env.PI_STUDIO_SHELL_INTEGRATION, '');
+  } finally {
+    fs.rmSync(fixture, { recursive: true, force: true });
   }
 });
 

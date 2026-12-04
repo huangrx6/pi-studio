@@ -129,7 +129,11 @@ export function PluginSettings({
       reviewOrigin.current = origin;
       reviewSource.current = sourceId;
       setInstallError('');
-      setReview(preview);
+      if (preview.requiresExecutionReview && preview.canInstall) {
+        lock.current = 'install';
+        setOperation('install');
+        await installPreview(preview);
+      } else setReview(preview);
     } catch (error) {
       if (active.current) showToast(errorText(error), 'error');
     } finally {
@@ -191,26 +195,39 @@ export function PluginSettings({
 
   async function install(dismiss: ModalDismiss) {
     if (!review?.canInstall || !begin('install')) return;
+    try { await installPreview(review, dismiss); }
+    finally { finish(); }
+  }
+
+  async function installPreview(preview: PluginInstallPreview, dismiss?: ModalDismiss) {
     setInstallError('');
     try {
-      const result = await window.piApi.installPlugin({ token: review.token, cwd });
+      const result = await window.piApi.installPlugin({ token: preview.token, cwd });
+      if (result.cancelled) {
+        if (dismiss) await dismiss(closeReview);
+        else closeReview();
+        return;
+      }
       reviewToken.current = '';
       reviewOrigin.current = undefined;
-      const doneMessage = review.upgrade
+      const doneMessage = preview.upgrade
         ? '插件已更新'
-        : review.existingVersion
-          ? (review.existingVersion === review.version ? '插件已重新安装' : '插件版本已切换')
+        : preview.existingVersion
+          ? (preview.existingVersion === preview.version ? '插件已重新安装' : '插件版本已切换')
           : '插件已安装';
       onChanged(result.settings, doneMessage);
-      await dismiss(() => {
+      const finishReview = () => {
         setReview(undefined);
         setDetail({ id: result.plugin.id, sourceId: reviewSource.current });
-      });
+      };
+      if (dismiss) await dismiss(finishReview);
+      else if (active.current) finishReview();
     } catch (error) {
-      if (active.current) setInstallError(errorText(error));
-      else disposeReview();
-    } finally {
-      finish();
+      if (active.current && dismiss) setInstallError(errorText(error));
+      else if (active.current) {
+        closeReview();
+        showToast(errorText(error), 'error');
+      } else disposeReview();
     }
   }
 

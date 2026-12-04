@@ -36,11 +36,17 @@ function unavailable(reason) {
 
 function parseStatus(stdout) {
   const dirty = emptyDirty();
-  let upstream, ahead, behind, ignored = false;
+  let branch, commit, upstream, ahead, behind, ignored = false, groupedUntracked = false;
   const records = stdout.split('\0');
   for (let i = 0; i < records.length; i++) {
     const line = records[i];
-    if (line.startsWith('# branch.upstream ')) upstream = line.slice('# branch.upstream '.length);
+    if (line.startsWith('# branch.oid ')) {
+      const oid = line.slice('# branch.oid '.length).trim();
+      if (oid && oid !== '(initial)') commit = oid.slice(0, 7);
+    } else if (line.startsWith('# branch.head ')) {
+      const head = line.slice('# branch.head '.length).trim();
+      if (head && head !== '(detached)') branch = head;
+    } else if (line.startsWith('# branch.upstream ')) upstream = line.slice('# branch.upstream '.length);
     else if (line.startsWith('# branch.ab ')) {
       const match = /^# branch\.ab \+(\d+) -(\d+)$/.exec(line);
       if (match) { ahead = Number(match[1]); behind = Number(match[2]); }
@@ -49,6 +55,7 @@ function parseStatus(stdout) {
     } else if (line.startsWith('? ')) {
       dirty.untracked += 1;
       dirty.total += 1;
+      groupedUntracked ||= line.endsWith('/');
     } else if (/^[12u] /.test(line)) {
       dirty.total += 1;
       if (line[2] !== '.') dirty.staged += 1;
@@ -56,7 +63,7 @@ function parseStatus(stdout) {
       if (line[0] === '2') i++; // Renames and copies include a separate NUL-delimited source path.
     }
   }
-  return { dirty, ignored, upstream: upstream ? { name: upstream, ahead, behind } : undefined };
+  return { branch, commit, dirty, ignored, groupedUntracked, upstream: upstream ? { name: upstream, ahead, behind } : undefined };
 }
 
 function parseWorktrees(stdout, repositoryRoot) {
@@ -102,16 +109,9 @@ function findWorktree(worktrees, cwd) {
     .sort((left, right) => right.path.length - left.path.length)[0] || null;
 }
 
-async function getGitWorkspaceStatus(cwd) {
-  if (typeof cwd !== 'string' || !cwd.trim()) return unavailable('no-workspace');
+const inFlightWorkspaceStatus = new Map();
 
-  let resolvedCwd;
-  try {
-    resolvedCwd = path.resolve(cwd);
-  } catch {
-    return unavailable('invalid-workspace');
-  }
-
+async function readGitWorkspaceStatus(resolvedCwd, summary) {
   const rootResult = await runGit(resolvedCwd, ['rev-parse', '--show-toplevel']);
   if (rootResult.error) {
     if (rootResult.error.code === 'ENOENT' || rootResult.error.code === 'ENOTDIR') {
@@ -122,27 +122,27 @@ async function getGitWorkspaceStatus(cwd) {
   }
 
   const repositoryRoot = path.resolve(rootResult.stdout.trim() || resolvedCwd);
-  const [branchResult, commitResult, statusResult, worktreeResult] = await Promise.all([
-    runGit(resolvedCwd, ['branch', '--show-current']),
-    runGit(resolvedCwd, ['rev-parse', '--short', 'HEAD']),
-    runGit(resolvedCwd, ['--no-optional-locks', 'status', '--porcelain=v2', '--branch', '-z', '--untracked-files=all'], { timeout: 30_000, maxBuffer: 32 * 1024 * 1024 }),
+  const [statusResult, worktreeResult] = await Promise.all([
+    runGit(resolvedCwd, ['--no-optional-locks', 'status', '--porcelain=v2', '--branch', '-z',
+      summary ? '--untracked-files=normal' : '--untracked-files=all'], { timeout: 30_000, maxBuffer: 32 * 1024 * 1024 }),
     runGit(resolvedCwd, ['worktree', 'list', '--porcelain', '-z']),
   ]);
 
   const worktrees = await describeWorktrees(worktreeResult.stdout, repositoryRoot);
   const selected = findWorktree(worktrees, repositoryRoot);
   const main = worktrees[0] || null;
-  const branch = branchResult.stdout.trim() || null;
-  const commit = commitResult.stdout.trim() || null;
+  const { branch: parsedBranch, commit: parsedCommit, dirty, groupedUntracked, upstream } = parseStatus(statusResult.stdout);
+  const branch = parsedBranch || selected?.branch || null;
+  const commit = parsedCommit || (selected?.head ? selected.head.slice(0, 7) : null);
   const isWorktree = Boolean(selected && main && selected.path !== main.path);
 
-  const { dirty, upstream } = parseStatus(statusResult.stdout);
   return {
     available: true,
     repositoryRoot,
     branch,
     commit,
     dirty, upstream,
+    ...(summary && groupedUntracked && { groupedUntracked: true }),
     statusReadFailed: Boolean(statusResult.error),
     worktree: {
       isWorktree,
@@ -153,6 +153,28 @@ async function getGitWorkspaceStatus(cwd) {
     },
     worktrees,
   };
+}
+
+async function getGitWorkspaceStatus(cwd, mode) {
+  if (typeof cwd !== 'string' || !cwd.trim()) return unavailable('no-workspace');
+
+  let resolvedCwd;
+  try {
+    resolvedCwd = path.resolve(cwd);
+  } catch {
+    return unavailable('invalid-workspace');
+  }
+
+  const summary = mode === 'summary';
+  const key = `${resolvedCwd}\0${summary ? 'summary' : 'exact'}`;
+  const existing = inFlightWorkspaceStatus.get(key);
+  if (existing) return existing;
+
+  const pending = readGitWorkspaceStatus(resolvedCwd, summary).finally(() => {
+    inFlightWorkspaceStatus.delete(key);
+  });
+  inFlightWorkspaceStatus.set(key, pending);
+  return pending;
 }
 
 module.exports = { getGitWorkspaceStatus, parseStatus, parseWorktrees, describeWorktrees, runGit };

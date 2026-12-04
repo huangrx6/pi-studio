@@ -64,7 +64,7 @@ export function WorkbenchPane({
           )}
         </nav>
         <div
-          className="panel-resize-handle"
+          className="workspace-splitter panel-resize-handle"
           role="separator"
           aria-orientation="vertical"
           aria-label="调整右侧面板宽度"
@@ -76,13 +76,17 @@ export function WorkbenchPane({
             if (e.button !== 0 || drag.current) return;
             e.preventDefault();
             e.currentTarget.setPointerCapture(e.pointerId);
+            e.currentTarget.classList.add('is-resizing');
             drag.current = { pointerId: e.pointerId, x: e.clientX, width: panelWidth };
           }}
           onPointerMove={(e) => {
             if (drag.current?.pointerId === e.pointerId) resizePanel(drag.current.width + drag.current.x - e.clientX);
           }}
           onLostPointerCapture={(e) => {
-            if (drag.current?.pointerId === e.pointerId) drag.current = undefined;
+            if (drag.current?.pointerId === e.pointerId) {
+              e.currentTarget.classList.remove('is-resizing');
+              drag.current = undefined;
+            }
           }}
           onKeyDown={(e) => {
             if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {

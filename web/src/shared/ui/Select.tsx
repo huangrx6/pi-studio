@@ -49,6 +49,8 @@ type SelectProps = {
   className?: string;
   /** 追加到弹出菜单的 class（用于宽度/样式微调）。 */
   menuClassName?: string;
+  /** 在紧凑面板中将菜单对齐到触发按钮的宽度。 */
+  matchTriggerWidth?: boolean;
   /** 触发器前置图标；与文字同属一个点击区域。 */
   leadingIcon?: ReactNode;
 };
@@ -70,7 +72,7 @@ const MENU_GAP = 5;
  *
  * 按菜单实际高度选择展开方向，并在弹出方向的可用空间内滚动。
  */
-export function Select({ value, options, onChange, label, title, placeholder = '请选择', disabled = false, autoFocus = false, className = '', menuClassName = '', leadingIcon }: SelectProps) {
+export function Select({ value, options, onChange, label, title, placeholder = '请选择', disabled = false, autoFocus = false, className = '', menuClassName = '', matchTriggerWidth = false, leadingIcon }: SelectProps) {
   const [open, setOpen] = useState(false);
   const active = useSurfaceActive();
   useEffect(() => { if (!active) setOpen(false); }, [active]);
@@ -105,7 +107,8 @@ export function Select({ value, options, onChange, label, title, placeholder = '
       const roomBelow = Math.max(0, bottom - MENU_EDGE_INSET - rect.bottom - MENU_GAP);
       const roomAbove = Math.max(0, rect.top - MENU_GAP - top - MENU_EDGE_INSET);
       const hasDescriptions = options.some(option => option.description);
-      const width = Math.min(rightBound - leftBound, Math.max(rect.width, hasDescriptions ? 288 : 160));
+      const preferredWidth = matchTriggerWidth ? rect.width : Math.max(rect.width, hasDescriptions ? 288 : 160);
+      const width = Math.min(rightBound - leftBound, preferredWidth);
       menu.style.width = `${width}px`;
       menu.style.removeProperty('max-height');
       const box = menu.getBoundingClientRect();
@@ -131,7 +134,7 @@ export function Select({ value, options, onChange, label, title, placeholder = '
       window.removeEventListener('resize', update);
       window.removeEventListener('scroll', onScroll, true);
     };
-  }, [open, options]);
+  }, [open, options, matchTriggerWidth]);
 
   // 点击菜单与触发按钮之外的地方关闭；用 pointerdown 能覆盖鼠标、触控与手写笔。
   useEffect(() => {

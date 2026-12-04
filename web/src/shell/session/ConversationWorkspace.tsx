@@ -1,4 +1,4 @@
-import { memo, useEffect, type ReactNode, type ComponentProps } from 'react';
+import { memo, useCallback, useEffect, type ReactNode, type ComponentProps } from 'react';
 import { ComposerDock } from '../../features/conversation/composer/ComposerDock';
 import { DesktopControlPreview } from '../../features/desktop-control/DesktopControlPreview';
 import { WelcomeBackdrop } from '../../shared/ui/WelcomeBackdrop';
@@ -157,6 +157,8 @@ function ConversationWorkspaceComponent({
   const showSessionError = Boolean(error)
     && !(Boolean(error) && !turnActive && lastAssistantError === error);
 
+  const handleExpandSidebar = useCallback(() => setSidebarCollapsed(false), [setSidebarCollapsed]);
+  const handleContinue = useCallback(() => { void actions.continueGeneration(); }, [actions]);
 
   return (
     <>
@@ -164,7 +166,7 @@ function ConversationWorkspaceComponent({
         <ConversationHeader
           {...header}
           sidebarCollapsed={sidebarCollapsed}
-          onExpandSidebar={() => setSidebarCollapsed(false)}
+          onExpandSidebar={handleExpandSidebar}
           isNewConversation={isNewConversation}
           title={session?.title || 'Pi Studio'}
         />
@@ -192,7 +194,7 @@ function ConversationWorkspaceComponent({
         continueReason={session?.continueReason}
         continuing={continuing}
         longTaskCanResume={longTaskCanResume}
-        onContinue={() => { void actions.continueGeneration(); }}
+        onContinue={handleContinue}
         error={error}
         setError={setError}
         retryInfo={retryInfo}

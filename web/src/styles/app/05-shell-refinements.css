@@ -81,8 +81,9 @@ just-dropped 只有一次短动画，不改变最终布局。 */
 .workspace-row[draggable="true"], .session-row[draggable="true"] { cursor: pointer; }
 .workspace-row.is-dragging, .session-row.is-dragging { cursor: grabbing; }
 .workspace-row, .session-row { position: relative; transition: background var(--transition), opacity var(--transition), color var(--transition); }
-.workspace-row.drop-before, .session-row.drop-before { background: var(--surface); }
-.workspace-row.drop-before::before, .session-row.drop-before::before { position: absolute; z-index: 3; content: ''; left: 6px; right: 6px; top: -3px; height: 2px; border-radius: var(--radius-tag); background: var(--text); transform-origin: left; animation: drop-line .16s ease-out; }
+.workspace-row.drop-before, .session-row:is(.drop-before, .drop-after) { background: var(--surface); }
+.workspace-row.drop-before::before, .session-row:is(.drop-before, .drop-after)::before { position: absolute; z-index: 3; content: ''; left: 6px; right: 6px; top: -3px; height: 2px; border-radius: var(--radius-tag); background: var(--text); transform-origin: left; animation: drop-line .16s ease-out; }
+.session-row.drop-after::before { top: auto; bottom: -3px; }
 .workspace-row.is-dragging, .session-row.is-dragging { opacity: .3; }
 .workspace-row.is-dragging > *, .session-row.is-dragging > * { opacity: .75; }
 .workspace-row.just-dropped, .session-row.just-dropped { animation: row-settle .22s ease-out; }

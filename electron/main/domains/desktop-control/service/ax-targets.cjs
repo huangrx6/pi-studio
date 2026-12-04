@@ -18,11 +18,12 @@ function bindSnapshotNodes(sessionId, windowId, pid, nodes) {
     const prior = previous?.pid === pid ? previous.paths.get(node.path) : null;
     const identity = node.axIdentity;
     const ref = prior && prior.identity === identity ? prior.ref : `n${nextRef++}`;
-    const target = { pid, path: node.path, identity, ref, secure: node.secure };
+    const target = { pid, path: node.path, identity, ref, secure: node.secure, native: node.native === true };
     paths.set(node.path, target);
     refs.set(ref, target);
     node.ref = ref;
     delete node.axIdentity;
+    delete node.native;
   }
   snapshots.delete(key);
   snapshots.set(key, { pid, paths, refs });

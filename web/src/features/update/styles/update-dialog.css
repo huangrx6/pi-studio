@@ -533,20 +533,32 @@
   color: var(--text);
 }
 
-.update-dialog .settings-save {
+.update-dialog .update-footer > .settings-save {
   border: 1px solid var(--text);
   background: var(--text);
   color: var(--bg);
+  box-shadow: none;
+  transition: opacity var(--transition-fast), transform var(--motion-press), background var(--transition-fast), border-color var(--transition-fast);
 }
 
-.update-dialog .settings-save:hover:not(:disabled) {
+.update-dialog .update-footer > .settings-save:hover:not(:disabled) {
+  border-color: var(--text);
+  background: var(--text);
+  color: var(--bg);
+  box-shadow: none;
   opacity: 0.88;
 }
 
-.update-dialog .settings-save:disabled {
+.update-dialog .update-footer > .settings-save:active:not(:disabled) {
+  transform: scale(0.98);
+  opacity: 0.82;
+}
+
+.update-dialog .update-footer > .settings-save:disabled {
   border-color: var(--divider);
   background: var(--surface-raised);
   color: var(--disabled-text);
+  box-shadow: none;
   opacity: 1;
 }
 

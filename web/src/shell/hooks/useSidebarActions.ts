@@ -1,6 +1,7 @@
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
 import type { ActionConfirmOptions } from '../../shared/ui/ConfirmDialog';
 import { useSettingsToast } from '../../shared/settings/SettingsToast';
+import { useStableCallback } from '../../shared/lib/use-stable-callback';
 import type { SidebarAction } from '../sidebar/SidebarActions';
 import type { PiSessionSummary, PiWorkspace } from '../layout/app-types';
 import type { ConversationSummary } from '../../types/durable-types';
@@ -187,9 +188,12 @@ export function useSidebarActions({
     showToast(`「${label}」中的 ${sessionIds.length} 个归档会话已删除。`);
   }
 
+  const stableRefreshConversationList = useStableCallback(refreshConversationList);
+  const stableSidebarAction = useStableCallback(sidebarAction);
+
   return {
-    refreshConversationList,
-    sidebarAction,
+    refreshConversationList: stableRefreshConversationList,
+    sidebarAction: stableSidebarAction,
     restoreArchivedConversation,
     permanentlyDeleteArchivedConversation,
     deleteArchivedGroup,

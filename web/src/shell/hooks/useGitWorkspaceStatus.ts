@@ -11,32 +11,40 @@ const EMPTY_STATUS: GitWorkspaceStatus = {
 
 /**
  * Reads Git state for the active directory and refreshes it while the
- * conversation is visible. The directory is part of the request key, so
- * switching sessions/workspaces immediately discards the previous status.
+ * workbench is visible. The directory and repository identify the requested
+ * status, even when multiple conversations share them.
  */
-export function useGitWorkspaceStatus(cwd?: string, repository?: string, layoutOwner?: string) {
-  const [result, setResult] = useState<{ cwd?: string; repository?: string; layoutOwner?: string; status: GitWorkspaceStatus }>();
+export function useGitWorkspaceStatus(cwd?: string, repository?: string) {
+  const [result, setResult] = useState<{ cwd?: string; repository?: string; status: GitWorkspaceStatus }>();
   const requestRef = useRef(0);
   const reading = useRef(0);
+  const lastSignatureRef = useRef('');
+  const commitResult = useCallback((next: GitWorkspaceStatus) => {
+    const signature = `${cwd || ''}\0${repository || ''}\0${JSON.stringify(next)}`;
+    if (signature === lastSignatureRef.current) return;
+    lastSignatureRef.current = signature;
+    setResult({ cwd, repository, status: next });
+  }, [cwd, repository]);
+
   const refresh = useCallback(async () => {
     const request = ++requestRef.current;
     if (!cwd?.trim() || !repository) {
-      setResult({ cwd, repository, layoutOwner, status: EMPTY_STATUS });
+      commitResult(EMPTY_STATUS);
       return EMPTY_STATUS;
     }
     reading.current = request;
     try {
-      const next = await window.piApi.gitWorkspaceStatus(cwd, repository);
-      if (request === requestRef.current) setResult({ cwd, repository, layoutOwner, status: next });
+      const next = await window.piApi.gitWorkspaceStatus(cwd, repository, 'summary');
+      if (request === requestRef.current) commitResult(next);
       return next;
     } catch (error) {
       const next = { ...EMPTY_STATUS, reason: error instanceof Error ? error.message : 'git-status-error' };
-      if (request === requestRef.current) setResult({ cwd, repository, layoutOwner, status: next });
+      if (request === requestRef.current) commitResult(next);
       return next;
     } finally {
       if (reading.current === request) reading.current = 0;
     }
-  }, [cwd, repository, layoutOwner]);
+  }, [cwd, repository, commitResult]);
 
   useEffect(() => {
     requestRef.current += 1;
@@ -45,7 +53,7 @@ export function useGitWorkspaceStatus(cwd?: string, repository?: string, layoutO
     const onVisibilityChange = () => {
       if (!reading.current && document.visibilityState === 'visible') void refresh();
     };
-    const timer = window.setInterval(onVisibilityChange, 10_000);
+    const timer = window.setInterval(onVisibilityChange, 20_000);
     document.addEventListener('visibilitychange', onVisibilityChange);
     const onChanged = () => { if (!document.hidden) void refresh(); };
     window.addEventListener('pi-studio:git-changed', onChanged);
@@ -57,5 +65,5 @@ export function useGitWorkspaceStatus(cwd?: string, repository?: string, layoutO
     };
   }, [cwd, repository, refresh]);
 
-  return { status: result && result.cwd === cwd && result.repository === repository && result.layoutOwner === layoutOwner ? result.status : null, refresh };
+  return { status: result && result.cwd === cwd && result.repository === repository ? result.status : null, refresh };
 }

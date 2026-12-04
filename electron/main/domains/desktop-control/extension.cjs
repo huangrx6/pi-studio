@@ -39,6 +39,7 @@ function screenshotBlocks(shot, header = '') {
     const main = image === shot;
     const parts = main ? [header, `主窗口 #${shot.windowId}`].filter(Boolean)
       : [`同应用弹窗 #${image.windowId}，点击这张图时使用 desktop_click 或单步 desktop_act，主窗口 windowId=${shot.windowId}，动作 popupWindowId=${image.windowId}`];
+    if (shot.frameId) parts.push(`frameId=${shot.frameId}（坐标点击请携带）`);
     if (image.bounds) parts.push(`窗口 ${image.bounds.width}×${image.bounds.height} @(${image.bounds.x},${image.bounds.y})`);
     if (image.imageWidth && image.imageHeight) parts.push(`图片 ${image.imageWidth}×${image.imageHeight}`);
     if (main && shot.popupRegions?.length) {
@@ -47,6 +48,9 @@ function screenshotBlocks(shot, header = '') {
     }
     if (main && shot.captureMode && !shot.popupRegions?.length && shot.overlayCount === 0) parts.push('仅取得主窗口画面，独立弹窗 0 个；搜索结果可能显示在主图中');
     if (main && shot.accessibilityOptions?.length) parts.push(`输入控件中可见的候选项：${JSON.stringify(shot.accessibilityOptions)}`);
+    if (main && shot.searchObservation?.readiness === 'focus_changed') {
+      parts.push('搜索后焦点发生变化。请重新观察同一窗口并核对已输入的查询，再选择候选项。');
+    }
     parts.push('normX/normY 以这张图为基准 (0–1000)');
     blocks.push({ type: 'text', text: parts.join(' · ') }, { type: 'image', mimeType: image.mimeType, data: image.data });
   }
@@ -60,11 +64,13 @@ function screenshotMetadata(image) {
     imageWidth: image.imageWidth || null,
     imageHeight: image.imageHeight || null,
     bytes: image.bytes,
+    ...(image.frameId ? { frameId: image.frameId } : {}),
     ...(image.captureMode ? { captureMode: image.captureMode, overlayCount: image.overlayCount ?? 0 } : {}),
     mimeType: image.mimeType,
     ...(image.panels?.length ? { panels: image.panels.map(screenshotMetadata) } : {}),
     ...(image.popupRegions?.length ? { popupRegions: image.popupRegions } : {}),
     ...(image.accessibilityOptions?.length ? { accessibilityOptions: image.accessibilityOptions } : {}),
+    ...(image.searchObservation ? { searchObservation: image.searchObservation } : {}),
   };
 }
 
@@ -282,6 +288,7 @@ function createDesktopControlTools(durable, observeDesktopRun) {
       actions: Type.Array(Type.Object({
         type: Type.String({ description: 'Action kind: launch | click | double_click | right_click | type | hotkey | scroll | drag | wait' }),
         popupWindowId: Type.Optional(Type.Number({ description: 'For click, double_click or right_click on a separately returned popup image, use its windowId here and its own normX/normY. Keep the main windowId on the batch.' })),
+        frameId: Type.Optional(Type.String({ description: 'Frame ID shown with the image, for coordinate clicks' })),
         ref: Type.Optional(Type.String({ description: 'Optional accessibility ref from desktop_snapshot' })),
         elementPath: Type.Optional(Type.String({ description: 'Optional accessibility path' })),
         normX: Type.Optional(Type.Number({ minimum: 0, maximum: 1000, description: 'Window-normalized X (0=left edge, 1000=right edge). Preferred for visual clicks!' })),
@@ -307,7 +314,12 @@ function createDesktopControlTools(durable, observeDesktopRun) {
         toRy: Type.Optional(Type.Number({ description: 'Drag end window-relative Y' })),
         toX: Type.Optional(Type.Number({ description: 'Drag end screen X' })),
         toY: Type.Optional(Type.Number({ description: 'Drag end screen Y' })),
-        ms: Type.Optional(Type.Number({ minimum: 30, maximum: 5000, description: 'Wait duration in milliseconds' })),
+        ms: Type.Optional(Type.Number({ minimum: 30, maximum: 5000, description: 'Wait duration, or a timeout when waitFor is supplied, in milliseconds' })),
+        waitFor: Type.Optional(Type.Object({
+          name: Type.String({ minLength: 1, maxLength: 240, description: 'Exact accessible control name or description' }),
+          state: Type.Union([Type.Literal('visible'), Type.Literal('absent'), Type.Literal('enabled'), Type.Literal('focused'), Type.Literal('value')]),
+          value: Type.Optional(Type.String({ maxLength: 240, description: 'Expected exact value when state is value' })),
+        })),
         waitMs: Type.Optional(Type.Number({ minimum: 0, maximum: 15000, description: 'Launch wait timeout in milliseconds' })),
       }), { description: 'Ordered list of up to 16 micro-actions to run sequentially (e.g. click input -> type text with submit:true)' }),
       screenshot: Type.Optional(Type.Boolean({ description: 'Capture updated window and available same-app popup images (default true)' })),
@@ -329,8 +341,8 @@ function createDesktopControlTools(durable, observeDesktopRun) {
         sessionId: sessionIdFromApi(api),
       });
       const stepLines = (result.steps || []).map((step) => {
-        const outcome = step.ok ? (step.type === 'type' ? formatTypeOutcome(step) : 'ok')
-          : `fail (${step.code || ''} ${step.error || ''})`;
+        const outcome = step.ok ? (step.type === 'type' ? formatTypeOutcome(step) : (step.effect === 'delivered' ? '已派发，效果待核对' : '已核对'))
+          : `${step.effect === 'unknown' ? '结果待核对' : '未完成'} (${step.code || ''} ${step.error || ''})`;
         return `${step.index}. ${step.type}: ${outcome}`;
       });
       const lines = [
@@ -370,6 +382,7 @@ function createDesktopControlTools(durable, observeDesktopRun) {
       windowId: Type.Optional(Type.Number({ description: 'CG window id from desktop_windows' })),
       maxNodes: Type.Optional(Type.Number({ minimum: 10, maximum: 200, description: 'Max accessibility nodes' })),
       maxChars: Type.Optional(Type.Number({ minimum: 1000, maximum: 40000, description: 'Soft JSON size budget' })),
+      since: Type.Optional(Type.String({ description: 'Previous observationId for this window. Returns changed nodes plus removedRefs if the base remains available.' })),
     }),
     replay: 'safe',
     async execute(args, api) {
@@ -380,6 +393,7 @@ function createDesktopControlTools(durable, observeDesktopRun) {
         windowId: args.windowId,
         maxNodes: args.maxNodes,
         maxChars: args.maxChars,
+        since: args.since,
         sessionId: sessionIdFromApi(api),
       });
       const summary = [
@@ -387,7 +401,8 @@ function createDesktopControlTools(durable, observeDesktopRun) {
         `windowId: ${snapshot.windowId ?? ''}`,
         `title: ${snapshot.title || ''}`,
         `nodes: ${snapshot.nodeCount || 0}${snapshot.truncated ? ' (truncated)' : ''}`,
-        JSON.stringify({ nodes: snapshot.nodes }, null, 2),
+        JSON.stringify({ observationId: snapshot.observationId, baseObservationId: snapshot.baseObservationId,
+          removedRefs: snapshot.removedRefs, nodes: snapshot.nodes }, null, 2),
       ].join('\n');
       return textResult(summary, snapshot);
     },
@@ -431,6 +446,7 @@ function createDesktopControlTools(durable, observeDesktopRun) {
       path: Type.Optional(Type.String({ description: 'Application path' })),
       windowId: Type.Number({ description: 'Window id from desktop_windows (required)' }),
       popupWindowId: Type.Optional(Type.Number({ description: 'For coordinates from a separately returned popup image, use its window ID. For the main image, omit this field.' })),
+      frameId: Type.Optional(Type.String({ description: 'Frame ID shown with the image, for coordinate clicks' })),
       chatTarget,
       ref: Type.Optional(Type.String({ description: 'Node ref from desktop_snapshot, e.g. n12' })),
       elementPath: Type.Optional(Type.String({ description: 'Node path from desktop_snapshot, e.g. 1/2/3' })),
@@ -453,6 +469,7 @@ function createDesktopControlTools(durable, observeDesktopRun) {
         path: args.path,
         windowId: args.windowId,
         popupWindowId: args.popupWindowId,
+        frameId: args.frameId,
         ref: args.ref,
         elementPath: args.elementPath,
         normX: args.normX,
@@ -679,6 +696,7 @@ function createDesktopControlTools(durable, observeDesktopRun) {
         if (!agent.tools.some((tool) => tool.name === 'desktop_act' || tool.name === 'desktop_type')) return undefined;
         return [
           'For general desktop tasks, connect to the app with desktop_launch when available, then reuse its windowId. Use the image already returned to choose the next batch.',
+          'Use desktop_snapshot refs for accessible controls. Use since with the latest observationId to inspect changes in the same window. For a coordinate click pass the frameId displayed with the image. If the frame or control is stale, observe again. A delivered step without effect evidence needs observation before any retry. For an exact accessible control state use a wait action with waitFor instead of a fixed delay.',
           'Keep the current app and Space in place on macOS. Reuse the main windowId on the Virtual Stage, including in Mission Control. Only the user can bring the app forward with the preview button. Use desktop tools for all desktop interaction; a shell, clipboard command or AppleScript cannot be used as a fallback.',
           'For search and autocomplete, use desktop_act with searchField:true to focus the field and type once in the same batch, or desktop_type with searchField:true if already focused. Leave submit and settleMs unset to observe the dropdown in the same call. If the query is already there, observe the same window without another click or keystroke.',
           'For messaging tasks, inspect the launch image first. If the requested chat is already open, skip search. If its full name is visible in the conversation list, click that row and verify the header. Otherwise search for the literal query with clear:true on the type step. The query text alone does not establish that results appeared or that there were no matches. If the query is already visible, select the matching result only when you can read the complete row. On the main image, click the result once in main-image coordinates. For a separate popup image, use its popupWindowId and its own normalized coordinates. Make the result click a single action, then check the opened conversation.',

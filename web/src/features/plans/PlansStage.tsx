@@ -1,5 +1,4 @@
 import type { ReactNode } from 'react';
-import { ShieldCheck } from 'lucide-react';
 import { useVisualStyle } from '../../shared/lib/visual-style';
 import scheduleDarkUrl from './assets/schedule-hero-dark.webp';
 import scheduleLightUrl from './assets/schedule-hero-light.webp';
@@ -45,49 +44,8 @@ export function PlanHeroSculpture({
   );
 }
 
-/**
- * Flagship empty-state stage shell for Plans views (top edge status corners +
- * bottom hairline footbar), allowing each of the 3 views to render its own
- * distinct editorial layout inside `children`.
- */
-export function PlanStageFrame({
-  sectionLabel,
-  ready = true,
-  badgeText = '无人值守权限隔离 · 独立报告归档',
-  footLeft,
-  footRight,
-  children,
-}: {
-  sectionLabel: string;
-  ready?: boolean;
-  badgeText?: string;
-  footLeft: ReactNode;
-  footRight?: ReactNode;
-  children: ReactNode;
-}) {
-  return (
-    <div className="ps-stage">
-      <div className="ps-stage-content">
-        <header className="ps-stage-topmeta">
-          <span className="ps-meta-tag">
-            <span className={`ps-meta-dot${ready ? ' is-ready' : ''}`} aria-hidden="true" />
-            <span>{sectionLabel}</span>
-          </span>
-          <span className="ps-meta-badge">
-            <ShieldCheck aria-hidden="true" />
-            <span>{badgeText}</span>
-          </span>
-        </header>
-
-        <div className="ps-stage-body">{children}</div>
-
-        <footer className="ps-stage-footbar">
-          <div className="ps-foot-side">{footLeft}</div>
-          {footRight && <div className="ps-foot-side">{footRight}</div>}
-        </footer>
-      </div>
-    </div>
-  );
+export function PlanStageFrame({ children }: { children: ReactNode }) {
+  return <div className="ps-stage">{children}</div>;
 }
 
 /**

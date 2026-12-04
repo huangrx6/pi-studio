@@ -10,9 +10,11 @@ const {
   expandHomePath,
   getFloatingWorkspacePreferences,
   loadSavedToolPlacement,
+  loadDetachedToolBounds,
   normalizeFloatingWorkspacePreferences,
   resolveTerminalStartCwd,
   saveToolPlacement,
+  saveDetachedToolBounds,
   setFloatingWorkspacePreferences,
   subscribeFloatingWorkspacePreferences,
 } = require('../../electron/main/services/tool-window/settings.cjs');
@@ -39,6 +41,7 @@ test('normalizeFloatingWorkspacePreferences applies defaults and rejects invalid
     defaultTerminalCwd: '~/projects',
     terminalCwdPolicy: 'always-default',
     emptyPanelAction: 'terminal',
+    defaultWindowMode: 'DETACHED',
     defaultSizePreset: 'large',
     rememberPlacement: false,
     scopeMode: 'global',
@@ -50,6 +53,7 @@ test('normalizeFloatingWorkspacePreferences applies defaults and rejects invalid
     defaultTerminalCwd: '~/projects',
     terminalCwdPolicy: 'always-default',
     emptyPanelAction: 'terminal',
+    defaultWindowMode: 'detached',
     defaultSizePreset: 'large',
     rememberPlacement: false,
     scopeMode: 'global',
@@ -60,6 +64,7 @@ test('normalizeFloatingWorkspacePreferences applies defaults and rejects invalid
   const recovered = normalizeFloatingWorkspacePreferences({
     launcherPosition: 'invalid',
     defaultTerminalCwd: 'relative/path',
+    defaultWindowMode: 'outside',
     terminalCwdPolicy: 'bogus',
     emptyPanelAction: 'unknown',
     defaultSizePreset: 'giant',
@@ -96,6 +101,14 @@ test('expandHomePath and resolveTerminalStartCwd honor workspace-first vs always
       terminalCwdPolicy: 'always-default',
     });
     assert.equal(resolveTerminalStartCwd(wsDir, prefsMissingDefault), home);
+    const file = path.join(tmpDir, 'file.txt');
+    fs.writeFileSync(file, '');
+    assert.equal(resolveTerminalStartCwd(file, prefsWorkspaceFirst), tmpDir);
+    const db = createMockDb();
+    setFloatingWorkspacePreferences({ defaultTerminalCwd: tmpDir }, db);
+    assert.throws(() => setFloatingWorkspacePreferences({ defaultTerminalCwd: 'relative/path' }, db), /绝对路径/);
+    assert.throws(() => setFloatingWorkspacePreferences({ defaultTerminalCwd: file }, db), /文件夹/);
+    assert.equal(getFloatingWorkspacePreferences(db).defaultTerminalCwd, tmpDir);
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
     fs.rmSync(wsDir, { recursive: true, force: true });
@@ -123,8 +136,14 @@ test('settings persistence, subscribers, and placement save/clear roundtrip', ()
     saveToolPlacement({ offsetX: 48, offsetY: -32, width: 920, height: 610 }, db);
     assert.deepEqual(loadSavedToolPlacement(db), { offsetX: 48, offsetY: -32, width: 920, height: 610 });
 
+    assert.equal(loadDetachedToolBounds(db), null);
+    const detached = { x: -720, y: 70, width: 640, height: 440 };
+    saveDetachedToolBounds(detached, db);
+    assert.deepEqual(loadDetachedToolBounds(db), detached);
+
     clearSavedToolPlacement(db);
     assert.deepEqual(loadSavedToolPlacement(db), { offsetX: 0, offsetY: 0 });
+    assert.deepEqual(loadDetachedToolBounds(db), detached);
   } finally {
     off();
   }

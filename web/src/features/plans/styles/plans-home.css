@@ -714,14 +714,8 @@
   transition: opacity var(--transition-fast);
 }
 
-.pdd-btn-primary:hover:not(:disabled) {
+.pdd-btn-primary:hover:not(:disabled, .danger-button) {
   opacity: 0.88;
-}
-
-.pdd-btn-primary.is-stop {
-  border-color: var(--error);
-  background: var(--error);
-  color: var(--on-button);
 }
 
 .pdd-btn-secondary {

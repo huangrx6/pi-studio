@@ -4,6 +4,7 @@ const { execFile, spawn } = require('node:child_process');
 const readline = require('node:readline');
 const { promisify } = require('node:util');
 const { resolveEngineBinary } = require('../discovery.cjs');
+const { createStreamUpdates } = require('../../team-stream-updates.cjs');
 const {
   DETACHED_SPAWN,
   createTailBuffer,
@@ -123,7 +124,7 @@ function buildStreamCliInvocation(spec, { bot, prompt, sessionId = '', overlay, 
 
   switch (spec.id) {
     case 'claude-code': {
-      const args = ['-p', prompt, '--output-format', 'stream-json', '--verbose'];
+      const args = ['-p', prompt, '--output-format', 'stream-json', '--verbose', '--include-partial-messages'];
       if (model) args.push('--model', model);
       if (sessionId) args.push('--resume', sessionId);
       if (perm === 'workspace_auto') args.push('--permission-mode', 'acceptEdits');
@@ -152,6 +153,7 @@ function buildStreamCliInvocation(spec, { bot, prompt, sessionId = '', overlay, 
     }
     case 'opencode': {
       const args = ['run', '--format', 'json'];
+      if (reasoning !== 'off') args.push('--thinking');
       if (model) args.push('--model', model);
       if (sessionId) args.push('--session', sessionId);
       if (reasoning && reasoning !== 'default' && reasoning !== 'off') {
@@ -257,12 +259,14 @@ function createStreamAccumulator(prompt) {
     tokens: 0,
     costUsd: 0,
     finalResultText: '',
+    terminalError: false,
   };
 
   const itemTextMap = new Map();
   const itemReasoningMap = new Map();
 
-  function pushToolCall(id, name, args, status = 'completed') {
+  function pushToolCall(id, name, args, status = 'completed', output = '') {
+    const resultText = typeof output === 'string' ? output.slice(-1000) : '';
     const cleanId = id ? String(id) : '';
     const normalizedArgs = args && typeof args === 'object' && typeof args.command === 'string'
       ? { ...args, command: stripShellCommandWrapper(args.command) }
@@ -274,6 +278,7 @@ function createStreamAccumulator(prompt) {
         if (name) existing.name = String(name).slice(0, 120);
         if (truncated && Object.keys(truncated).length > 0) existing.arguments = truncated;
         if (status) existing.status = status;
+        if (resultText) existing.output = resultText;
         return;
       }
     }
@@ -285,6 +290,7 @@ function createStreamAccumulator(prompt) {
       name: String(name || 'tool').slice(0, 120),
       arguments: truncated,
       status,
+      ...(resultText ? { output: resultText } : {}),
     });
   }
 
@@ -333,9 +339,10 @@ function createStreamAccumulator(prompt) {
 
     // Structured error events (Codex `error` / `turn.failed`, OpenCode `error`, etc.).
     if (obj.type === 'error' || obj.type === 'turn.failed') {
+      if (obj.type === 'turn.failed' || (obj.type === 'error' && obj.error?.name && obj.error?.data)) state.terminalError = true;
       const errMsg = typeof obj.message === 'string'
         ? obj.message
-        : (typeof obj.error?.message === 'string' ? obj.error.message : '');
+        : [obj.error?.message, obj.error?.data?.message, obj.error?.name].find((value) => typeof value === 'string') || '';
       if (errMsg.trim()) {
         if (state.errors.length >= 16) state.errors.shift();
         state.errors.push(errMsg.trim().slice(0, 400));
@@ -363,7 +370,7 @@ function createStreamAccumulator(prompt) {
       for (const block of obj.message.content) {
         if (block?.type === 'text' && typeof block.text === 'string' && block.text.trim()) {
           textBuf.push(block.text);
-        } else if (block?.type === 'thinking' && typeof block.thinking === 'string' && block.thinking.trim()) {
+        } else if (block?.type === 'thinking' && !block.redacted && typeof block.thinking === 'string' && block.thinking.trim()) {
           thinkingBuf.push(block.thinking);
         } else if (block?.type === 'toolCall') {
           pushToolCall(block.id, block.name, block.arguments);
@@ -386,19 +393,51 @@ function createStreamAccumulator(prompt) {
         obj.part.callID || obj.part.id,
         obj.part.tool || obj.part.name,
         obj.part.state?.input || obj.part.input,
+        obj.part.state?.status === 'error' ? 'failed' : 'completed',
+        obj.part.state?.output || obj.part.state?.error,
       );
       return;
     }
 
-    // Claude Code / Qwen / Gemini stream-json assistant messages.
+    // Claude sends both deltas and an authoritative assistant block.
+    if (obj.type === 'stream_event') {
+      const event = obj.event;
+      if (event?.type === 'content_block_delta') {
+        if (event.delta?.type === 'text_delta') liveTextBuf.push(event.delta.text);
+        if (event.delta?.type === 'thinking_delta') liveThinkingBuf.push(event.delta.thinking);
+      } else if (event?.type === 'content_block_start' && event.content_block?.type === 'tool_use') {
+        const block = event.content_block;
+        pushToolCall(block.id, block.name, block.input, 'running');
+      }
+      return;
+    }
+    if (obj.type === 'user' && Array.isArray(obj.message?.content)) {
+      for (const block of obj.message.content) {
+        if (block?.type !== 'tool_result' || !block.tool_use_id) continue;
+        const output = typeof block.content === 'string' ? block.content
+          : Array.isArray(block.content) ? block.content.filter((part) => part?.type === 'text').at(-1)?.text : '';
+        pushToolCall(block.tool_use_id, '', {}, block.is_error ? 'failed' : 'completed', output);
+      }
+      return;
+    }
     if (obj.type === 'assistant' && Array.isArray(obj.message?.content)) {
       for (const block of obj.message.content) {
-        if (block?.type === 'text' && typeof block.text === 'string') textBuf.push(block.text);
-        else if (block?.type === 'thinking' && typeof block.thinking === 'string') thinkingBuf.push(block.thinking);
-        else if (block?.type === 'tool_use') {
-          pushToolCall(block.id, block.name, block.input);
+        if (block?.type === 'text' && typeof block.text === 'string') {
+          liveTextBuf.clear();
+          textBuf.push(block.text);
+        } else if (block?.type === 'thinking' && !block.redacted && typeof block.thinking === 'string') {
+          liveThinkingBuf.clear();
+          thinkingBuf.push(block.thinking);
+        } else if (block?.type === 'tool_use') {
+          pushToolCall(block.id, block.name, block.input, 'running');
         }
       }
+      return;
+    }
+    if (obj.type === 'result' && obj.is_error === true) {
+      state.terminalError = true;
+      if (state.errors.length >= 16) state.errors.shift();
+      state.errors.push(formatCliErrorSummary(obj.result || obj.errors?.at?.(-1) || '引擎报告执行失败'));
       return;
     }
     if (obj.type === 'result' && typeof obj.result === 'string' && obj.result.trim()) {
@@ -463,6 +502,7 @@ function createStreamAccumulator(prompt) {
           liveTextBuf.clear();
         }
         if (res.status === 'ERROR' || res.error) {
+          state.terminalError = true;
           const errText = formatCliErrorSummary(typeof res.error === 'string' ? res.error : res.error?.message || res.message);
           if (errText) state.errors.push(errText);
         }
@@ -516,6 +556,7 @@ function createStreamAccumulator(prompt) {
           obj.item.tool || obj.item.type,
           { command: obj.item.command || '' },
           status,
+          typeof obj.item.aggregated_output === 'string' ? obj.item.aggregated_output : '',
         );
         return;
       }
@@ -542,6 +583,7 @@ function createStreamAccumulator(prompt) {
         name: tc.name,
         arguments: tc.arguments,
         status: tc.status || 'completed',
+        ...(tc.output ? { output: tc.output } : {}),
       });
     }
     const mergedText = textBuf.toString(liveTextBuf.toString()).trim();
@@ -623,9 +665,11 @@ async function executeStreamCliAdapter({
     const rl = readline.createInterface({ input: child.stdout, crlfDelay: Infinity });
     let settled = false;
     let killTimer = null;
+    const updates = createStreamUpdates(STREAM_EMIT_INTERVAL_MS, () => onTranscriptUpdate?.(acc.buildTranscript()));
     const finish = (fn, value) => {
       if (settled) return;
       settled = true;
+      updates.flush();
       if (killTimer) clearTimeout(killTimer);
       try {
         rl.close();
@@ -652,18 +696,9 @@ async function executeStreamCliAdapter({
       }
     }
 
-    let lastEmit = 0;
     rl.on('line', (line) => {
       acc.ingestLine(line);
-      const now = Date.now();
-      if (typeof onTranscriptUpdate === 'function' && (lastEmit === 0 || now - lastEmit >= STREAM_EMIT_INTERVAL_MS)) {
-        lastEmit = now;
-        try {
-          onTranscriptUpdate(acc.buildTranscript());
-        } catch {
-          // ignore
-        }
-      }
+      if (onTranscriptUpdate) updates.schedule();
     });
 
     child.stderr.on('data', (chunk) => {
@@ -688,10 +723,11 @@ async function executeStreamCliAdapter({
         });
         return;
       }
-      if (code !== 0) {
+      if (code !== 0 || acc.state.terminalError) {
         const structuredError = acc.state.errors.at(-1) || '';
-        const stderrText = structuredError || stderrBuf.toString().trim() || acc.state.rawLines.slice(-5).join('\n');
-        finish(reject, new Error(`${spec.name} 执行失败（退出码 ${code}）：${formatCliErrorSummary(stderrText)}`));
+        const stderrText = structuredError || stderrBuf.toString().trim()
+          || acc.state.rawLines.filter((line) => !line.startsWith('{') && !line.startsWith('[')).slice(-5).join('\n');
+        finish(reject, new Error(`${spec.name} 执行失败${code ? `（退出码 ${code}）` : ''}：${formatCliErrorSummary(stderrText)}`));
         return;
       }
       finish(resolve, {

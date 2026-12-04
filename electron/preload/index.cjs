@@ -34,13 +34,13 @@ contextBridge.exposeInMainWorld('piApi', {
   openToolWindow: (request) => ipcRenderer.invoke('pi:tool-window-open', request),
   onToolWindowAction: navigationEvent('pi:tool-window-action'),
   setToolWindowAnchor: rect => ipcRenderer.invoke('pi:tool-window-anchor', rect),
-  hideToolWindow: () => ipcRenderer.invoke('pi:tool-window-hide'),
+  hideToolWindow: options => ipcRenderer.invoke('pi:tool-window-hide', options),
   toggleToolWindow: () => ipcRenderer.invoke('pi:tool-window-toggle'),
   toggleToolWindowMaximize: () => ipcRenderer.invoke('pi:tool-window-maximize'),
   setToolWindowShortcuts: (shortcuts) => ipcRenderer.invoke('pi:tool-window-shortcuts', shortcuts),
   toolWindowVisible: () => ipcRenderer.invoke('pi:tool-window-visible'),
   onToolWindowVisibility: listener => {
-    const handle = (_event, visible) => listener(visible);
+    const handle = (_event, visible, overlayVisible) => listener(visible, overlayVisible);
     ipcRenderer.on('pi:tool-window-visibility', handle);
     return () => ipcRenderer.removeListener('pi:tool-window-visibility', handle);
   },
@@ -217,6 +217,7 @@ contextBridge.exposeInMainWorld('piApi', {
   teamDeleteRoom: (cwd, roomId) => ipcRenderer.invoke('pi:team-delete-room', cwd, roomId),
   teamSetRoomBots: (cwd, roomId, botIds) => ipcRenderer.invoke('pi:team-set-room-bots', cwd, roomId, botIds),
   teamOverview: (cwd) => ipcRenderer.invoke('pi:team-overview', cwd),
+  teamRoomContext: (cwd) => ipcRenderer.invoke('pi:team-room-context', cwd),
   teamBotResources: (cwd) => ipcRenderer.invoke('pi:team-bot-resources', cwd),
   teamSaveBot: (input) => ipcRenderer.invoke('pi:team-save-bot', input),
   teamDeleteBot: (id) => ipcRenderer.invoke('pi:team-delete-bot', id),
@@ -241,7 +242,7 @@ contextBridge.exposeInMainWorld('piApi', {
   teamInspectMergeConflicts: (taskId) => ipcRenderer.invoke('pi:team-inspect-merge-conflicts', taskId),
   teamDeliverTask: (taskId, options) => ipcRenderer.invoke('pi:team-deliver-task', taskId, options),
   teamDiscardTaskWorktree: (taskId, options) => ipcRenderer.invoke('pi:team-discard-task-worktree', taskId, options),
-  teamSteerTask: (taskId, message) => ipcRenderer.invoke('pi:team-steer-task', taskId, message),
+  teamSteerTask: (taskId, message, expectedRunId) => ipcRenderer.invoke('pi:team-steer-task', taskId, message, expectedRunId),
   teamTaskTranscript: (taskId, options) => ipcRenderer.invoke('pi:team-task-transcript', taskId, options),
   teamVerifyTask: (taskId, options) => ipcRenderer.invoke('pi:team-verify-task', taskId, options),
   teamRunWorktreeCommand: (taskId, command) => ipcRenderer.invoke('pi:team-run-worktree-command', taskId, command),
@@ -254,6 +255,7 @@ contextBridge.exposeInMainWorld('piApi', {
   reviewSubmitBatch: (scopeKind, scopeId, options) => ipcRenderer.invoke('pi:review-submit-batch', scopeKind, scopeId, options),
   teamAttention: (cwd) => ipcRenderer.invoke('pi:team-attention', cwd),
   teamRoomMessages: (roomId, options) => ipcRenderer.invoke('pi:team-room-messages', roomId, options),
+  teamRoomActiveTasks: (roomId) => ipcRenderer.invoke('pi:team-room-active-tasks', roomId),
   teamSendRoomMessage: (roomId, input) => ipcRenderer.invoke('pi:team-send-room-message', roomId, input),
   teamStopRoomReply: (messageId) => ipcRenderer.invoke('pi:team-stop-room-reply', messageId),
   teamProposeDag: (input) => ipcRenderer.invoke('pi:team-propose-dag', input),
@@ -297,7 +299,7 @@ contextBridge.exposeInMainWorld('piApi', {
     return () => ipcRenderer.removeListener('pi:attention-badge-changed', handler);
   },
   gitRepositories: (cwd) => ipcRenderer.invoke('pi:git-repositories', cwd),
-  gitWorkspaceStatus: (cwd, repository) => ipcRenderer.invoke('pi:git-workspace-status', cwd, repository),
+  gitWorkspaceStatus: (cwd, repository, mode) => ipcRenderer.invoke('pi:git-workspace-status', cwd, repository, mode),
   gitWorkspaceChanges: (cwd, repository) => ipcRenderer.invoke('pi:git-workspace-changes', cwd, repository),
   gitWorktree: (cwd, input) => ipcRenderer.invoke('pi:git-worktree', cwd, input),
   gitBranches: (cwd, repository) => ipcRenderer.invoke('pi:git-branches', cwd, repository),

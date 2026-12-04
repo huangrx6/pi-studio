@@ -22,7 +22,8 @@ const HELPER_DISPLAY_NAME = 'Pi Studio Computer Use';
 const HELPER_EXECUTABLE_NAME = 'PiStudioComputerUse';
 const HELPER_BUNDLE_ID = 'dev.pi.studio.computer-use';
 
-const SOURCE_FILES = ['main.swift', 'WindowRestoration.swift'].map(name => path.join(__dirname, 'computer-use-helper', name));
+const SOURCE_FILES = ['main.swift', 'AccessibilityObservation.swift', 'SearchObservation.swift', 'WindowRestoration.swift']
+  .map(name => path.join(__dirname, 'computer-use-helper', name));
 const ICON_FILE = path.join(REPO_ROOT, 'assets', 'icon.icns');
 const PACKAGE_JSON = path.join(REPO_ROOT, 'package.json');
 const DEFAULT_OUT_DIR = path.join(REPO_ROOT, 'dist', 'computer-use');

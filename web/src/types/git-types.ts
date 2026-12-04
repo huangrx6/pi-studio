@@ -40,6 +40,8 @@ export type GitWorkspaceStatus = {
   branch?: string | null;
   commit?: string | null;
   dirty: GitDirtyStatus;
+  /** In summary mode, one or more untracked directories count as one entry each. */
+  groupedUntracked?: boolean;
   upstream?: { name: string; ahead?: number; behind?: number };
   statusReadFailed?: boolean;
   worktree: {

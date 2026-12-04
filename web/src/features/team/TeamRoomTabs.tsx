@@ -1,18 +1,28 @@
 import { useEffect, useRef, useState } from 'react';
 import {
+  Columns2,
+  Columns3,
+  FolderOpen,
   MessagesSquare,
   Plus,
   TerminalSquare,
+  UserPlus,
   Users,
   X,
 } from 'lucide-react';
 import type { TeamRoom, TeamRoomViewMode, TeamWallRoomBadge } from '../../types/team';
 
+const roomViews = [
+  { id: 'chat', label: '群聊', icon: MessagesSquare },
+  { id: 'split', label: '群聊 + 终端', icon: Columns2 },
+  { id: 'cli-wall', label: '终端墙', icon: TerminalSquare },
+] as const;
+
 export function TeamRoomTabs({
   projectName,
   rooms,
   openRoomIds,
-  activeRoomId,
+  activeRoom,
   viewMode,
   badges,
   unreadRoomIds,
@@ -21,11 +31,13 @@ export function TeamRoomTabs({
   onOpenExistingRoom,
   onCreateRoom,
   onChangeViewMode,
+  onManageMembers,
+  onOpenBoard,
 }: {
   projectName: string;
   rooms: TeamRoom[];
   openRoomIds: string[];
-  activeRoomId?: string;
+  activeRoom: TeamRoom;
   viewMode: TeamRoomViewMode;
   badges: Record<string, TeamWallRoomBadge>;
   unreadRoomIds: Set<string>;
@@ -34,6 +46,8 @@ export function TeamRoomTabs({
   onOpenExistingRoom: (roomId: string) => void;
   onCreateRoom: () => void;
   onChangeViewMode: (mode: TeamRoomViewMode) => void;
+  onManageMembers: () => void;
+  onOpenBoard: () => void;
 }) {
   const [pickerOpen, setPickerOpen] = useState(false);
   const pickerRef = useRef<HTMLDivElement>(null);
@@ -43,7 +57,10 @@ export function TeamRoomTabs({
     .map((id) => roomById.get(id))
     .filter((r): r is TeamRoom => Boolean(r));
   const closedRooms = rooms.filter((r) => !openRoomIds.includes(r.id));
-  const activeBadge = activeRoomId ? badges[activeRoomId] : undefined;
+  const activeBadge = badges[activeRoom.id];
+  const memberCount = activeRoom.botIds.length;
+  const membersLabel = memberCount ? `管理群聊成员（${memberCount} 位）` : '邀请成员';
+  const MemberIcon = memberCount ? Users : UserPlus;
 
   useEffect(() => {
     if (!pickerOpen) return;
@@ -65,66 +82,72 @@ export function TeamRoomTabs({
 
   return (
     <div className="tm-room-tabs-bar" role="region" aria-label={`${projectName} 群聊页签与视图切换`}>
-      <div className="tm-room-tabs-strip" role="tablist" aria-label="已打开的群聊页签">
-        {openRooms.map((room) => {
-          const isActive = room.id === activeRoomId;
-          const badge = badges[room.id];
-          const hasAwaiting = (badge?.awaitingCount ?? 0) > 0;
-          const hasRunning = (badge?.runningCount ?? 0) > 0;
-          const hasHibernated = !hasRunning && (badge?.hibernatedCount ?? 0) > 0;
-          const hasUnread = !isActive && unreadRoomIds.has(room.id);
+      <div className="tm-room-project" title={projectName}>
+        <FolderOpen size={14} aria-hidden="true" />
+        <span>{projectName}</span>
+      </div>
+      <div className="tm-room-tab-region">
+        <div className="tm-room-tabs-strip" role="tablist" aria-label="已打开的群聊页签">
+          {openRooms.map((room) => {
+            const isActive = room.id === activeRoom.id;
+            const badge = badges[room.id];
+            const hasAwaiting = (badge?.awaitingCount ?? 0) > 0;
+            const hasRunning = (badge?.runningCount ?? 0) > 0;
+            const hasHibernated = !hasRunning && (badge?.hibernatedCount ?? 0) > 0;
+            const hasUnread = !isActive && unreadRoomIds.has(room.id);
 
-          return (
-            <div
-              key={room.id}
-              role="tab"
-              aria-selected={isActive}
-              tabIndex={isActive ? 0 : -1}
-              className={`tm-room-tab${isActive ? ' is-active' : ''}${hasAwaiting ? ' is-awaiting' : ''}`}
-              title={`${room.name}${hasAwaiting ? ' · 有 CLI 等待确认' : hasRunning ? ` · ${badge?.runningCount} 个 CLI 运行中` : ''}`}
-              onClick={() => onSelectRoom(room.id)}
-              onAuxClick={(event) => {
-                if (event.button === 1 && openRooms.length > 1) {
-                  event.preventDefault();
-                  onCloseRoom(room.id);
-                }
-              }}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter' || event.key === ' ') {
-                  event.preventDefault();
-                  onSelectRoom(room.id);
-                }
-              }}
-            >
-              <Users size={13} className="tm-room-tab-icon" aria-hidden="true" />
-              <span className="tm-room-tab-name">{room.name}</span>
-              {hasAwaiting ? (
-                <span className="tm-room-tab-dot is-awaiting" aria-label="等待确认" />
-              ) : hasRunning ? (
-                <span className="tm-room-tab-dot is-running" aria-label="运行中" />
-              ) : hasUnread ? (
-                <span className="tm-room-tab-dot is-unread" aria-label="未读消息" />
-              ) : hasHibernated ? (
-                <span className="tm-room-tab-dot is-hibernated" aria-label="已休眠" />
-              ) : null}
-              {openRooms.length > 1 && (
-                <button
-                  type="button"
-                  className="tm-room-tab-close"
-                  aria-label={`关闭页签 ${room.name}（后台进程保持运行）`}
-                  title="关闭页签（不终止后台终端）"
-                  onClick={(event) => {
-                    event.stopPropagation();
+            return (
+              <div
+                key={room.id}
+                role="tab"
+                aria-selected={isActive}
+                tabIndex={isActive ? 0 : -1}
+                className={`tm-room-tab${isActive ? ' is-active' : ''}${hasAwaiting ? ' is-awaiting' : ''}`}
+                title={`${room.name}${hasAwaiting ? ' · 有 CLI 等待确认' : hasRunning ? ` · ${badge?.runningCount} 个 CLI 运行中` : ''}`}
+                onClick={() => onSelectRoom(room.id)}
+                onAuxClick={(event) => {
+                  if (event.button === 1 && openRooms.length > 1) {
+                    event.preventDefault();
                     onCloseRoom(room.id);
-                  }}
-                >
-                  <X size={11} aria-hidden="true" />
-                </button>
-              )}
-            </div>
-          );
-        })}
-
+                  }
+                }}
+                onKeyDown={(event) => {
+                  if (event.target !== event.currentTarget) return;
+                  if (event.key === 'Enter' || event.key === ' ') {
+                    event.preventDefault();
+                    onSelectRoom(room.id);
+                  }
+                }}
+              >
+                <Users size={13} className="tm-room-tab-icon" aria-hidden="true" />
+                <span className="tm-room-tab-name">{room.name}</span>
+                {hasAwaiting ? (
+                  <span className="tm-room-tab-dot is-awaiting" aria-label="等待确认" />
+                ) : hasRunning ? (
+                  <span className="tm-room-tab-dot is-running" aria-label="运行中" />
+                ) : hasUnread ? (
+                  <span className="tm-room-tab-dot is-unread" aria-label="未读消息" />
+                ) : hasHibernated ? (
+                  <span className="tm-room-tab-dot is-hibernated" aria-label="已休眠" />
+                ) : null}
+                {openRooms.length > 1 && (
+                  <button
+                    type="button"
+                    className="tm-room-tab-close"
+                    aria-label={`关闭页签 ${room.name}（后台进程保持运行）`}
+                    title="关闭页签（不终止后台终端）"
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      onCloseRoom(room.id);
+                    }}
+                  >
+                    <X size={11} aria-hidden="true" />
+                  </button>
+                )}
+              </div>
+            );
+          })}
+        </div>
         <div className="tm-room-tab-add-wrap" ref={pickerRef}>
           <button
             type="button"
@@ -187,35 +210,40 @@ export function TeamRoomTabs({
         </div>
       </div>
 
-      {activeRoomId && (
-        <div className="tm-room-mode-switch" role="tablist" aria-label="群聊视图切换">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={viewMode === 'chat'}
-            className={`tm-room-mode-btn${viewMode === 'chat' ? ' is-active' : ''}`}
-            onClick={() => onChangeViewMode('chat')}
-          >
-            <MessagesSquare size={13} aria-hidden="true" />
-            <span>群聊模式</span>
+      <div className="tm-room-header-tools">
+        <div className="tm-room-mode-switch" role="group" aria-label="群聊视图">
+          {roomViews.map(({ id, label, icon: Icon }) => (
+            <button
+              key={id}
+              type="button"
+              aria-label={label}
+              aria-pressed={viewMode === id}
+              title={label}
+              className={`tm-room-mode-btn${viewMode === id ? ' is-active' : ''}`}
+              onClick={() => onChangeViewMode(id)}
+            >
+              <Icon size={13} aria-hidden="true" />
+              <span className="tm-room-mode-label">{label}</span>
+              {id === 'cli-wall' && ((activeBadge?.awaitingCount ?? 0) > 0 ? (
+                <span className="tm-room-mode-count is-awaiting" title="等待输入">{activeBadge?.awaitingCount}</span>
+              ) : (activeBadge?.runningCount ?? 0) > 0 ? (
+                <span className="tm-room-mode-count is-running" title="运行中">{activeBadge?.runningCount}</span>
+              ) : null)}
+            </button>
+          ))}
+        </div>
+        <div className="tm-room-actions" role="group" aria-label="群聊操作">
+          <button type="button" className={`tm-room-action${memberCount ? '' : ' is-invite'}`}
+            aria-label={membersLabel} title={membersLabel} onClick={onManageMembers}>
+            <MemberIcon size={15} aria-hidden="true" />
+            <span className={memberCount ? 'tm-room-member-count' : 'tm-room-action-label'}>{memberCount || '邀请成员'}</span>
           </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={viewMode === 'cli-wall'}
-            className={`tm-room-mode-btn${viewMode === 'cli-wall' ? ' is-active' : ''}`}
-            onClick={() => onChangeViewMode('cli-wall')}
-          >
-            <TerminalSquare size={13} aria-hidden="true" />
-            <span>CLI 终端墙</span>
-            {(activeBadge?.awaitingCount ?? 0) > 0 ? (
-              <span className="tm-room-mode-count is-awaiting">{activeBadge?.awaitingCount}</span>
-            ) : (activeBadge?.runningCount ?? 0) > 0 ? (
-              <span className="tm-room-mode-count is-running">{activeBadge?.runningCount}</span>
-            ) : null}
+          <button type="button" className="tm-room-action"
+            aria-label="打开项目看板" title="打开项目看板" onClick={onOpenBoard}>
+            <Columns3 size={15} aria-hidden="true" />
           </button>
         </div>
-      )}
+      </div>
     </div>
   );
 }

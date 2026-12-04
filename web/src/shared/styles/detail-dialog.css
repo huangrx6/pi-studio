@@ -39,12 +39,12 @@
   background: var(--surface-hover);
   color: var(--text);
 }
-.detail-dialog > .detail-footer > .settings-save {
+.detail-dialog > .detail-footer > .settings-save:where(:not(.danger-button)) {
   border: 1px solid var(--text);
   background: var(--text);
   color: var(--bg);
 }
-.detail-dialog > .detail-footer > .settings-save:hover:not(:disabled) {
+.detail-dialog > .detail-footer > .settings-save:hover:not(:disabled, .danger-button) {
   border-color: var(--text);
   background: var(--text);
   color: var(--bg);

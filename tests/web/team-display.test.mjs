@@ -18,6 +18,7 @@ import {
   countUnresolvedHunks,
   hasRawConflictMarkers,
 } from '../../web/src/features/team/team-merge-hunks.ts';
+import { getTaskProgress } from '../../web/src/features/team/team-task-workbench-state.ts';
 
 function sampleTask(overrides = {}) {
   return {
@@ -57,6 +58,16 @@ function sampleTask(overrides = {}) {
     ...overrides,
   };
 }
+
+test('task workbench distinguishes prerequisites, human decisions, and acceptance', () => {
+  assert.equal(getTaskProgress(sampleTask(), false, false).title, '待指派');
+  assert.equal(getTaskProgress(sampleTask({ status: 'queued' }), true, false).title, '等待调度');
+  const waiting = getTaskProgress(sampleTask({ status: 'queued', blockedByOpenIds: ['t-2'] }), true, false);
+  assert.equal(waiting.title, '等待前置任务');
+  assert.equal(waiting.tab, 'live');
+  assert.equal(getTaskProgress(sampleTask({ status: 'blocked' }), true, true).title, '等待人工决定');
+  assert.equal(getTaskProgress(sampleTask({ status: 'in_review' }), true, false).tab, 'diff');
+});
 
 test('groupBoardTasks hides empty planning column and groups active sub-states together', () => {
   const tasks = [

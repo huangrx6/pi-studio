@@ -26,12 +26,21 @@ export function installPerformanceFixture({ sessionCount, turnCount }) {
     state: async () => ({ expandedProjects: [cwd], workspaces: [{ cwd, name: '合成性能数据', sessions }], model }),
     settings: async () => ({ providers: [], customModels: [], mcp: [], skills: [] }),
     models: async () => ({ models: [], enabled: [], selection: model, defaultSelection: model }),
-    conversationPage: async ({ id, limit, cursor }) => {
-      qa.pageCalls.push({ id, limit, cursor: cursor || null });
+    conversationPage: async ({ id, limit, turnLimit, cursor, before, after, around }) => {
+      qa.pageCalls.push({ id, limit, turnLimit, cursor: cursor || null, before, after, around });
       const messages = messagesFor(id);
-      const end = cursor ? Number(cursor) : messages.length;
-      const start = Math.max(0, end - limit);
-      return { ...snapshot(id), messages: messages.slice(start, end), messageStart: start, page: { hasOlder: start > 0, nextCursor: start > 0 ? String(start) : undefined } };
+      const size = turnLimit ? turnLimit * 2 : limit || 40;
+      const end = before ? before.entryId
+        : after ? Math.min(messages.length, after.entryId + 1 + size)
+        : around !== undefined ? Math.min(messages.length, around + Math.ceil(size / 2))
+        : cursor ? Number(cursor) : messages.length;
+      const start = after ? after.entryId + 1 : Math.max(0, end - size);
+      return {
+        ...snapshot(id),
+        messages: messages.slice(start, end),
+        messageStart: start,
+        page: { hasOlder: start > 0, hasNewer: end < messages.length, nextCursor: start > 0 ? String(start) : undefined },
+      };
     },
     conversationOutline: async (id) => ({ id, items: messagesFor(id).filter((item) => item.role === 'user').map((item) => ({ sourceIndex: item.sourceIndex, text: item.content[0].text, timestamp: item.timestamp })), totalMessages: messagesFor(id).length }),
     conversationSnapshot: async (id) => snapshot(id),

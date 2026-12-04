@@ -122,6 +122,7 @@ export function GitStatusPicker({ cwd, status, onOpenGit, onOpenWorktree }: GitS
   const worktreePath = status?.available ? status.worktree.path || '' : '';
   const hasWorktree = Boolean(worktreePath);
   const trimmedQuery = query.trim();
+  const dirtyLabel = status?.groupedUntracked ? `至少 ${summary.dirtyCount}` : String(summary.dirtyCount);
 
   const hintLines = [
     summary.showRepo ? `仓库：${summary.repoLabel}` : undefined,
@@ -129,7 +130,7 @@ export function GitStatusPicker({ cwd, status, onOpenGit, onOpenWorktree }: GitS
     worktreePath && status
       ? `工作树：${worktreeHint(worktreePath, worktreePath === status.worktree.mainPath)}`
       : undefined,
-    summary.dirtyCount > 0 ? `${summary.dirtyCount} 项未提交修改` : undefined,
+    summary.dirtyCount > 0 ? `${dirtyLabel} 项未提交修改` : undefined,
   ].filter(Boolean).join('\n');
 
   const ariaLabel = [
@@ -212,8 +213,8 @@ export function GitStatusPicker({ cwd, status, onOpenGit, onOpenWorktree }: GitS
             <Folders className="git-status-worktree-mark" aria-hidden="true" />
           )}
           {summary.dirtyCount > 0 && (
-            <span className="git-status-dirty-badge" aria-label={`${summary.dirtyCount} 项未提交修改`}>
-              {summary.dirtyCount}
+            <span className="git-status-dirty-badge" aria-label={`${dirtyLabel} 项未提交修改`}>
+              {status?.groupedUntracked ? `≥${summary.dirtyCount}` : summary.dirtyCount}
             </span>
           )}
           <ChevronDown className="git-status-chevron" aria-hidden="true" />
@@ -228,7 +229,7 @@ export function GitStatusPicker({ cwd, status, onOpenGit, onOpenWorktree }: GitS
                   <span>{summary.repoLabel}</span>
                 </span>
                 {summary.dirtyCount > 0 && (
-                  <span className="git-panel-dirty-pill">{summary.dirtyCount} 项变更</span>
+                  <span className="git-panel-dirty-pill">{dirtyLabel} 项变更</span>
                 )}
               </div>
               {status?.available && (

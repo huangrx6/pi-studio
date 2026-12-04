@@ -34,18 +34,51 @@ test('migration requires new consent for previously trusted executable extension
   assert.equal(db.getExtension('user:code').enabled, true);
 });
 
-test('installation and manual trust require the native decision before importing code', async t => {
+test('plugin and extension installation require trusted consent before importing code', async t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'studio-extension-consent-'));
   process.env.PI_STUDIO_USER_DATA = root;
   process.env.PI_STUDIO_DB = path.join(root, 'studio.sqlite');
   const originalLoad = Module._load;
   const dbSafeStorage = installElectronSafeStorage(t);
-  const channels = new Map(), dialogs = [];
+  const channels = new Map(), dialogs = [], pluginReviews = [];
   const sender = Object.assign(new EventEmitter(), { id: 1, mainFrame: {}, isDestroyed: () => false });
-  const main = { webContents: sender, isDestroyed: () => false };
+  const main = { webContents: sender, isDestroyed: () => false, getContentSize: () => [1100, 760] };
   const source = path.join(root, 'package'), marker = path.join(root, 'activations');
   let response = 0, onPrompt;
+  class ReviewWindow extends EventEmitter {
+    constructor(options) {
+      super();
+      assert.equal(options.parent, main);
+      assert.equal(options.modal, true);
+      assert.equal(options.webPreferences.sandbox, true);
+      const channels = this.channels = new Map();
+      this.webContents = Object.assign(new EventEmitter(), {
+        mainFrame: {}, setWindowOpenHandler() {},
+        session: { setPermissionCheckHandler() {}, setPermissionRequestHandler() {} },
+        ipc: { handle(name, handler) { channels.set(name, handler); } },
+      });
+    }
+    async loadURL(url) {
+      this.webContents.mainFrame.url = url;
+      const frame = { sender: this.webContents, senderFrame: this.webContents.mainFrame };
+      const read = this.channels.get('pi:plugin-review-read');
+      const respond = this.channels.get('pi:plugin-review-respond');
+      assert.throws(() => read({ sender, senderFrame: sender.mainFrame }), /来源无效/);
+      respond({ sender, senderFrame: sender.mainFrame }, true);
+      respond({ ...frame, senderFrame: { url } }, true);
+      assert.equal(this.isDestroyed(), false);
+      const data = read(frame);
+      assert.equal(Object.hasOwn(data.preview, 'token'), false);
+      pluginReviews.push(data);
+      respond(frame, response === 1);
+    }
+    isDestroyed() { return this.closed === true; }
+    close() { this.closed = true; this.emit('closed'); }
+    destroy() { this.close(); }
+  }
   const electron = {
+    BrowserWindow: ReviewWindow,
+    nativeTheme: { shouldUseDarkColors: true },
     safeStorage: dbSafeStorage,
     app: { getPath: () => root },
     ipcMain: { handle: (name, handler) => channels.set(name, handler) },
@@ -86,7 +119,7 @@ test('installation and manual trust require the native decision before importing
       if (id === '../services/settings.cjs') return { settingsSnapshot: () => studio.extensionHostSnapshot() };
       if (id === '../domains/conversation/ipc-sessions.cjs') return { closeExtensionDataViews() {}, closeReloadableExtensionDataViews() {} };
       if (id.startsWith('node:') || id === 'electron' || id === '../core/state.cjs' || id === '../core/studio-db.cjs'
-        || /domains\/(extensions|plugins)\/(studio-extensions|extension-consent|extension-install-recovery|extension-mutation-recovery|plugin-distribution)\.cjs$/.test(id)) return fromIpc(id);
+        || /domains\/(extensions|plugins)\/(studio-extensions|extension-consent|extension-install-recovery|extension-mutation-recovery|plugin-distribution|plugin-install-review)\.cjs$/.test(id)) return fromIpc(id);
       return {};
     },
   });
@@ -116,9 +149,11 @@ test('installation and manual trust require the native decision before importing
     publisher: 'Studio', provides: { extension: { path: 'extension' } },
   }));
   const plugin = await invoke('pi:plugin-prepare', { source: bundle });
-  await assert.rejects(invoke('pi:plugin-install', { ...payload, token: plugin.token }), /已取消/);
+  assert.equal((await invoke('pi:plugin-install', { ...payload, token: plugin.token })).cancelled, true);
   assert.equal(db.getPlugin('test.bundle'), undefined);
-  assert.equal(dialogs.length, 3);
+  assert.equal(dialogs.length, 2);
+  assert.equal(pluginReviews.length, 1);
+  assert.equal(pluginReviews[0].execution.contentHash, plugin.provides.extension.treeSha256 ?? preview.treeSha256);
   assert.equal(service.getInstalled(manifest.id, 'user'), undefined);
   await studio.reloadStudioExtensions(runtime, root);
   assert.equal(fs.existsSync(marker), false);

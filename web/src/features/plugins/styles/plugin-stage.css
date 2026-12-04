@@ -81,7 +81,7 @@
 
 .plg-sculpture-wrap {
   position: relative;
-  width: min(360px, 84%);
+  width: min(250px, 84%);
   aspect-ratio: 16 / 9;
   display: flex;
   align-items: center;
@@ -161,22 +161,6 @@
   font-weight: var(--weight-semibold);
   letter-spacing: -0.025em;
   line-height: var(--leading-tight);
-}
-
-.plg-count-pill {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 24px;
-  height: 22px;
-  padding: 0 var(--space-2);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-round);
-  background: var(--surface-raised);
-  color: var(--muted);
-  font-size: var(--text-caption);
-  font-weight: var(--weight-medium);
-  font-variant-numeric: tabular-nums;
 }
 
 .plg-status-pill {
@@ -264,118 +248,7 @@
   color: var(--text);
 }
 
-/* ---- Bento Ops Telemetry Strip (3 Cards) ---- */
-.plg-ops-strip {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--space-3);
-}
-
-.plg-ops-card {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  min-width: 0;
-  padding: var(--space-4);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-card);
-  background: var(--surface-raised);
-  overflow: hidden;
-  transition: border-color var(--transition-fast);
-}
-
-.plg-ops-card[data-wash='warning'] {
-  border-color: var(--warning-border);
-}
-
-.plg-ops-card:hover {
-  border-color: var(--border-hover);
-}
-
-.plg-ops-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
-}
-
-.plg-ops-label {
-  color: var(--muted);
-  font-size: var(--text-caption);
-  font-weight: var(--weight-medium);
-}
-
-.plg-ops-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-  padding: 2px var(--space-2);
-  border: 1px solid var(--divider);
-  border-radius: var(--radius-round);
-  background: var(--surface-inset);
-  color: var(--text-2);
-  font-size: var(--text-caption);
-  font-weight: var(--weight-medium);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-.plg-ops-badge[data-tone='warning'] {
-  border-color: var(--warning-border);
-  background: var(--warning-soft);
-  color: var(--warning);
-}
-
-.plg-ops-badge[data-tone='error'] {
-  border-color: var(--error-border);
-  background: var(--error-soft);
-  color: var(--error);
-}
-
-.plg-ops-value {
-  display: flex;
-  align-items: baseline;
-  gap: var(--space-2);
-  color: var(--text);
-  font-size: var(--text-title);
-  font-weight: var(--weight-semibold);
-  letter-spacing: -0.02em;
-  line-height: 1.15;
-  font-variant-numeric: tabular-nums;
-}
-
-.plg-ops-value small {
-  color: var(--muted);
-  font-size: var(--text-description);
-  font-weight: var(--weight-regular);
-  letter-spacing: 0;
-}
-
-.plg-ops-meter {
-  height: 4px;
-  border-radius: var(--radius-round);
-  background: var(--tint-neutral);
-  overflow: hidden;
-}
-
-.plg-ops-meter-fill {
-  height: 100%;
-  border-radius: var(--radius-round);
-  background: var(--accent);
-  transition: width var(--motion-enter);
-}
-
-.plg-ops-sub {
-  color: var(--muted);
-  font-size: var(--text-caption);
-  line-height: var(--leading-normal);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* ---- Main Workspace Body & Hairline Footer ---- */
+/* ---- Main workspace body ---- */
 .plg-workspace-body {
   flex: 1;
   display: flex;
@@ -390,20 +263,7 @@
   margin-inline: 0;
 }
 
-.plg-workspace-footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: var(--space-2) var(--space-4);
-  margin-top: auto;
-  padding-top: var(--space-4);
-  border-top: 1px solid var(--divider);
-  color: var(--muted);
-  font-size: var(--text-caption);
-}
-
-/* ---- Flagship Empty Stage (shared across Plugins / MCP / Skills / Extensions) ---- */
+/* ---- Empty state ---- */
 .plg-empty-stage {
   display: flex;
   flex-direction: column;
@@ -417,7 +277,7 @@
   background-image: var(--card-stage-glow);
 }
 
-.plg-empty-stage h3 {
+.plg-empty-stage :is(h2, h3) {
   margin: 0;
   color: var(--text);
   font-size: var(--text-heading);
@@ -432,35 +292,6 @@
   line-height: var(--leading-body);
 }
 
-.plg-empty-pillars {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-3);
-  width: min(560px, 100%);
-  text-align: start;
-}
-
-.plg-empty-pillar {
-  display: grid;
-  gap: var(--space-1);
-  padding: var(--space-3) var(--space-4);
-  border: 1px solid var(--divider);
-  border-radius: var(--radius-card);
-  background: var(--tint-neutral);
-}
-
-.plg-empty-pillar strong {
-  color: var(--text);
-  font-size: var(--text-label);
-  font-weight: var(--weight-medium);
-}
-
-.plg-empty-pillar span {
-  color: var(--muted);
-  font-size: var(--text-caption);
-  line-height: var(--leading-normal);
-}
-
 .plg-empty-actions {
   display: flex;
   align-items: center;
@@ -472,15 +303,9 @@
 
 /* ---- Responsive Container Queries ---- */
 @container plugin-hub (max-width: 760px) {
-  .plg-ops-strip {
-    grid-template-columns: minmax(0, 1fr);
-  }
   .plg-workspace-ambient {
     width: 220px;
     opacity: 0.48;
-  }
-  .plg-empty-pillars {
-    grid-template-columns: minmax(0, 1fr);
   }
 }
 

@@ -279,9 +279,7 @@ function VersionManagementCard({
           <span className="plugin-version-tag is-latest">已是最新版本</span>
         ) : versionRelation === 'ahead' && listing ? (
           <span className="plugin-version-tag">来源版本 v{listing.latestVersion}</span>
-        ) : installed ? (
-          <span className="plugin-version-tag">本地安装</span>
-        ) : (
+        ) : !installed && (
           <span className="plugin-version-tag">未安装</span>
         )}
       </div>
@@ -709,22 +707,23 @@ export function PluginDetail({
   </section>;
 }
 
-export function PluginInstallReview({ preview, busy, error, onClose, onSubmit }: {
-  preview: PluginInstallPreview;
+export function PluginInstallReview({ preview, execution, busy, error, onClose, onSubmit }: {
+  preview: Omit<PluginInstallPreview, 'token'>;
+  execution?: { id: string; name: string; version: string; contentHash: string };
   busy: boolean;
   error: string;
   onClose: () => void;
   onSubmit: (dismiss: ModalDismiss) => void;
 }) {
-  const action = preview.upgrade
+  const action = execution ? (preview.upgrade ? '更新并信任' : '安装并信任') : preview.upgrade
     ? `更新到 v${preview.version}`
     : preview.existingVersion
       ? (preview.existingVersion === preview.version ? '重新安装' : `切换到 v${preview.version}`)
       : '确认安装';
   const busyAction = preview.upgrade ? '正在更新…' : '正在安装…';
-  return <SettingsDialog wide className="plugin-form-dialog" title="安装预览" description="确认插件版本和附带资源后继续。"
+  return <SettingsDialog wide className="plugin-form-dialog" title={preview.upgrade ? '更新预览' : '安装预览'}
     action={action} busyAction={busyAction} busy={busy} loading={false} unavailable={!preview.canInstall}
-    error={error || null} autoFocusFirstField={false} onClose={onClose} onSubmit={onSubmit}>
+    error={error || null} autoFocusFirstField={false} confirmSave={false} onClose={onClose} onSubmit={onSubmit}>
     <div className="plugin-flat-form plugin-install-review">
       <section className="plugin-flat-section">
         <div className="plugin-review-hero">
@@ -741,6 +740,19 @@ export function PluginInstallReview({ preview, busy, error, onClose, onSubmit }:
           <div><dt>安装版本</dt><dd>v{preview.version}</dd></div>
         </dl>
       </section>
+      {execution && <section className="plugin-flat-section plugin-review-trust" aria-label="扩展信任">
+        <h3>此插件会在电脑上运行代码</h3>
+        <p>它可以访问你有权限访问的文件和其他本机资源。</p>
+        <details>
+          <summary>查看扩展授权详情</summary>
+          <dl className="detail-list plugin-review-facts">
+            <div><dt>扩展</dt><dd>{execution.name} <code>{execution.id} · v{execution.version}</code></dd></div>
+            <div><dt>安装范围</dt><dd>用户</dd></div>
+            <div><dt>来源</dt><dd><code>{preview.source}</code></dd></div>
+            <div><dt>内容摘要</dt><dd><code>{execution.contentHash}</code></dd></div>
+          </dl>
+        </details>
+      </section>}
       {pluginResourceLabels(preview.provides).length > 0 && <section className="plugin-flat-section">
         <h3>附带资源</h3>
         <PackageResources provides={preview.provides} />

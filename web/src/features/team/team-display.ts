@@ -37,7 +37,7 @@ export const STATUS_LABEL: Record<TeamTaskStatus, string> = {
 export const DELIVERY_LABEL: Record<TeamDeliveryMode, string> = {
   merge: '合并到分支',
   apply: '应用到工作区',
-  pr: '推送并创建 PR',
+  pr: '推送分支并准备 PR 文案',
 };
 
 export type BoardColumnId = 'backlog' | 'planning' | 'active' | 'in_review' | 'done';

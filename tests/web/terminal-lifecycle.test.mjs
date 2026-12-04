@@ -172,6 +172,7 @@ function harness(platform = 'darwin') {
           isTerminalTheme: () => false,
           customThemeCssVariables: () => ({}),
           normalizeHexColor: () => '',
+          studioTerminalTheme: () => ({}),
           terminalTheme: () => null,
           composeTerminalColors: ({ theme, baseTheme, baseMinimumContrast = 1 }) => ({
             theme: theme ?? baseTheme,

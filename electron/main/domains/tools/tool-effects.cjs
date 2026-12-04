@@ -2,7 +2,7 @@
 // Pure Studio coordination is allowed to proceed while an agent waits for review.
 const observations = new Set(['read', 'ls', 'find', 'grep', 'tool_search', 'todo', 'long_task',
   'subagent', 'bg_wait', 'contact_supervisor', 'subagent_supervisor', 'subagent_stop',
-  'desktop_status', 'desktop_apps', 'desktop_windows', 'browser_tabs', 'browser_snapshot']);
+  'desktop_status', 'desktop_apps', 'desktop_windows', 'browser_tabs', 'browser_snapshot', 'browser_discover_fields', 'browser_extract']);
 
 function mayHaveExternalEffect(name) { return !observations.has(name); }
 

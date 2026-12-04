@@ -147,21 +147,3 @@
   justify-content: flex-end;
   gap: var(--space-2);
 }
-
-.settings-danger-solid {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  height: var(--control);
-  padding: 0 var(--space-4);
-  border: 0;
-  border-radius: var(--radius-control);
-  background: var(--error);
-  color: var(--on-button);
-  font: var(--font-label);
-  font-weight: var(--weight-medium);
-}
-
-.settings-danger-solid:hover {
-  opacity: 0.92;
-}

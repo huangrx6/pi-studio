@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
   AlertTriangle,
@@ -41,43 +41,41 @@ import type {
 import { TeamMergeConflictModal } from './TeamMergeConflictModal';
 import {
   DELIVERY_LABEL,
-  STATUS_LABEL,
   formatCostUsd,
   formatDurationMs,
   splitUnifiedPatchByFile,
 } from './team-display';
 import { TeamEngineBadge } from './TeamEngineBadge';
+import { teamTranscriptText } from './team-transcript';
+import { getTaskProgress } from './team-task-workbench-state';
 
 type WorkbenchTab = 'diff' | 'live' | 'terminal';
-
-function renderMessageText(content: unknown): string {
-  if (typeof content === 'string') return content;
-  if (!Array.isArray(content)) return '';
-  return content
-    .map((block: Record<string, unknown>) => {
-      if (block?.type === 'text' && typeof block.text === 'string') return block.text;
-      if (block?.type === 'toolCall' && typeof block.name === 'string') return `[工具调用] ${block.name}`;
-      return '';
-    })
-    .filter(Boolean)
-    .join('\n');
-}
 
 export function TeamTaskWorkbench({
   task,
   bots,
+  blockers,
   defaultDelivery,
   onBack,
+  backLabel,
+  onOpenDetails,
+  onOpenBlocker,
+  onOpenRoom,
   onRefresh,
 }: {
   task: TeamTask;
   bots: TeamBot[];
+  blockers: TeamTask[];
   defaultDelivery: TeamDeliveryMode;
   onBack: () => void;
+  backLabel: string;
+  onOpenDetails: () => void;
+  onOpenBlocker: (id: string) => void;
+  onOpenRoom?: () => void;
   onRefresh: () => Promise<void>;
 }) {
   const toast = useToast();
-  const [tab, setTab] = useState<WorkbenchTab>('diff');
+  const [selectedTab, setTab] = useState<WorkbenchTab | null>(null);
   const [diff, setDiff] = useState<TeamTaskDiff | null>(null);
   const [diffLoading, setDiffLoading] = useState(true);
   const [diffError, setDiffError] = useState('');
@@ -94,12 +92,14 @@ export function TeamTaskWorkbench({
   const [transcriptLoading, setTranscriptLoading] = useState(false);
   const [steerText, setSteerText] = useState('');
   const [steering, setSteering] = useState(false);
+  const [steerFeedback, setSteerFeedback] = useState<{ text: string; error?: boolean } | null>(null);
 
   const [cmdInput, setCmdInput] = useState('');
   const [cmdRunning, setCmdRunning] = useState(false);
   const [cmdHistory, setCmdHistory] = useState<WorktreeCommandResult[]>([]);
 
   const [deliveryMode, setDeliveryMode] = useState<TeamDeliveryMode>(defaultDelivery);
+  const deliveryToggleRef = useRef<HTMLButtonElement>(null);
   const [deliveryMenuOpen, setDeliveryMenuOpen] = useState(false);
   const [mergeConflictMsg, setMergeConflictMsg] = useState('');
   const [conflictReport, setConflictReport] = useState<TeamMergeConflictReport | null>(null);
@@ -110,6 +110,20 @@ export function TeamTaskWorkbench({
     [bots, task.assigneeBotId],
   );
   const isRunning = task.status === 'in_progress' || task.status === 'auto_reviewing' || task.status === 'queued';
+  const pendingRoomDecision = task.status === 'blocked' && Boolean(transcript?.pendingRoomDecision);
+  const progress = getTaskProgress(task, Boolean(assignee), pendingRoomDecision);
+  const tab = selectedTab ?? progress.tab;
+  const canDispatch = Boolean(assignee) && !pendingRoomDecision && (task.status !== 'blocked' || Boolean(transcript));
+  const canDeliver = !isRunning && !pendingRoomDecision && !task.requirePlanApproval
+    && task.status !== 'done' && task.status !== 'cancelled'
+    && (task.status === 'in_review' || task.status === 'changes_requested'
+      || Boolean(diff?.changed || task.latestRun?.changedFiles));
+  const canSendLive = task.status === 'in_progress' && Boolean(transcript?.canSteer);
+  const canSendNewRun = !isRunning && canDispatch && Boolean(task.latestRun) && task.status !== 'cancelled';
+  const steerAction = canSendLive ? '发送实时指令' : '追加指令并重新派发';
+  const blockedSteerReason = task.status === 'in_progress'
+    ? '当前执行尚未接通实时指令，或此成员的引擎需要在成员终端中交互。'
+    : task.status === 'queued' ? '任务已在队列中。开始执行后，可根据引擎支持情况追加指令。' : '';
 
   useEffect(() => {
     setDeliveryMode(defaultDelivery);
@@ -159,20 +173,24 @@ export function TeamTaskWorkbench({
   }, [task.id, toast]);
 
   useEffect(() => {
+    if (tab !== 'diff') return;
     void loadDiff();
     void loadAnnotations();
-    void loadSetupStatus();
-  }, [loadDiff, loadAnnotations, loadSetupStatus, task.updatedAt]);
+  }, [tab, loadDiff, loadAnnotations, task.updatedAt]);
 
   useEffect(() => {
-    if (tab !== 'live') return undefined;
+    void loadSetupStatus();
+  }, [loadSetupStatus]);
+
+  useEffect(() => {
+    if (tab !== 'live' && task.status !== 'blocked') return undefined;
     void loadTranscript(false);
-    if (!isRunning) return undefined;
+    if (task.status !== 'in_progress') return undefined;
     const timer = setInterval(() => {
       void loadTranscript(true);
     }, 2500);
     return () => clearInterval(timer);
-  }, [tab, isRunning, loadTranscript]);
+  }, [tab, task.status, task.latestRun?.id, loadTranscript]);
 
   const diffFiles = useMemo<TurnDiffFile[]>(() => {
     if (!diff?.files.length) return [];
@@ -295,15 +313,18 @@ export function TeamTaskWorkbench({
 
   async function handleSteer() {
     const text = steerText.trim();
-    if (!text || steering) return;
+    if (!text || steering || (!canSendLive && !canSendNewRun)) return;
     setSteering(true);
+    setSteerFeedback(null);
     try {
-      const res = await window.piApi.teamSteerTask(task.id, text);
+      const res = await window.piApi.teamSteerTask(task.id, text, canSendLive ? transcript?.activeRunId : undefined);
       setSteerText('');
+      setSteerFeedback({ text: res.mode === 'steered'
+        ? '指令已提交到当前会话。'
+        : res.task.status === 'queued' ? '指令已附加到新一轮任务，正在排队。' : '已附加指令并开始新一轮执行。' });
       await Promise.all([onRefresh(), loadTranscript(true)]);
-      toast.success(res.mode === 'steered' ? '已向运行中的成员发送实时纠偏指令' : '已派发新一轮精修执行');
     } catch (cause) {
-      toast.error(cause);
+      setSteerFeedback({ text: errorText(cause), error: true });
     } finally {
       setSteering(false);
     }
@@ -332,12 +353,14 @@ export function TeamTaskWorkbench({
     try {
       const result = await window.piApi.teamReviewTask(task.id, { autoFix: true });
       await Promise.all([loadAnnotations(), loadDiff(), onRefresh()]);
-      if (result.autoFixTriggered) {
-        toast.info(`${result.reviewerBotName} 发现 ${result.mustFixCount || result.notesCount} 项问题，已自动打回执行成员修复`);
+      if (!result.ok) {
+        toast.info(result.summary);
+      } else if (result.autoFixTriggered) {
+        toast.info(`${result.reviewerBotName} 要求修改，已发回执行成员修复`);
       } else if (result.verdict === 'approved') {
         toast.success(`${result.reviewerBotName} 自动审查通过：${result.summary.slice(0, 80)}`);
       } else {
-        toast.info(`${result.reviewerBotName} 自动审查完成（${result.notesCount} 条意见）`);
+        toast.info(`${result.reviewerBotName} 建议修改：${result.summary.slice(0, 80)}`);
       }
     } catch (cause) {
       toast.error(cause);
@@ -412,8 +435,9 @@ export function TeamTaskWorkbench({
         await window.piApi.teamStopTask(task.id);
         toast.info(`已停止任务 #${task.seqNo}`);
       } else {
-        await window.piApi.teamDispatchTask(task.id);
-        toast.success(`已派发任务 #${task.seqNo}`);
+        const next = await window.piApi.teamDispatchTask(task.id);
+        setTab(null);
+        toast.success(next.status === 'queued' ? `任务 #${task.seqNo} 已加入队列` : `已派发任务 #${task.seqNo}`);
       }
       await onRefresh();
     } catch (cause) {
@@ -438,62 +462,41 @@ export function TeamTaskWorkbench({
   }
 
   return (
-    <section className="team-workbench" aria-label={`任务 #${task.seqNo} 沉浸式审阅台`}>
+    <section className="team-workbench" aria-label={`任务 #${task.seqNo} 工作台`}>
       <header className="team-wb-header">
-        <div className="team-wb-title-row">
-          <button type="button" className="secondary-button" onClick={onBack}>
+        <div className="team-wb-identity">
+          <button type="button" className="text-button team-wb-back" onClick={onBack}>
             <ArrowLeft size={14} aria-hidden="true" />
-            返回看板
+            {backLabel}
           </button>
-          <span className="team-task-seq">#{task.seqNo}</span>
-          <h1 className="team-wb-title" title={task.title}>{task.title}</h1>
-          <span className={`team-status-pill is-${task.status}`}>{STATUS_LABEL[task.status]}</span>
-          {task.branchName && (
-            <span className="team-branch-pill" title={task.branchName}>
-              <GitBranch size={12} aria-hidden="true" />
-              {task.branchName}
-            </span>
-          )}
-          {assignee && (
-            <>
-              <span className="team-wb-bot">
-                <TeamBotAvatar id={assignee.avatarId} />
-                <span>{assignee.name}</span>
+          <div className="team-wb-title-row">
+            <span className="team-task-seq">#{task.seqNo}</span>
+            <h1 className="team-wb-title" title={task.title}>{task.title}</h1>
+          </div>
+          <div className="team-wb-meta">
+            {task.branchName && (
+              <span className="team-branch-pill" title={task.branchName}>
+                <GitBranch size={12} aria-hidden="true" />
+                <span>{task.branchName}</span>
               </span>
-              <TeamEngineBadge
-                engineId={assignee.engineId}
-                engineModel={assignee.engineId && assignee.engineId !== 'pi-studio' ? assignee.engineModel : assignee.model}
-              />
-            </>
-          )}
-          <span className="team-wb-cost">{formatCostUsd(task.totalCostUsd)}</span>
+            )}
+            {assignee && (
+              <>
+                <span className="team-wb-bot">
+                  <TeamBotAvatar id={assignee.avatarId} />
+                  <span>{assignee.name}</span>
+                </span>
+                <TeamEngineBadge
+                  engineId={assignee.engineId}
+                  engineModel={assignee.engineId && assignee.engineId !== 'pi-studio' ? assignee.engineModel : assignee.model}
+                />
+              </>
+            )}
+            <span className="team-wb-cost">{formatCostUsd(task.totalCostUsd)}</span>
+          </div>
         </div>
 
         <div className="team-wb-actions">
-          {task.reviewVerdict === 'approved' && (
-            <span className="team-verify-badge is-passed">
-              <ShieldCheck size={13} aria-hidden="true" />
-              AI 审查通过
-            </span>
-          )}
-          {task.reviewVerdict === 'changes_requested' && (
-            <span className="team-verify-badge is-failed">
-              <AlertTriangle size={13} aria-hidden="true" />
-              AI 建议修改
-            </span>
-          )}
-          {task.verifyStatus === 'passed' && (
-            <span className="team-verify-badge is-passed">
-              <CheckCircle2 size={13} aria-hidden="true" />
-              验证通过
-            </span>
-          )}
-          {task.verifyStatus === 'failed' && (
-            <span className="team-verify-badge is-failed">
-              <XCircle size={13} aria-hidden="true" />
-              验证失败
-            </span>
-          )}
           {setupStatus?.exists && setupStatus.config.verifyCommand && setupStatus.trusted && (
             <button
               type="button"
@@ -506,7 +509,9 @@ export function TeamTaskWorkbench({
             </button>
           )}
 
-          {!isRunning && task.status !== 'done' && (Boolean(diff?.changed) || Boolean(task.worktreeId)) && (
+          {!isRunning && !task.requirePlanApproval && !pendingRoomDecision && task.status !== 'done' && (
+            Boolean(diff?.changed) || Boolean(task.worktreeId)
+          ) && (
             <button
               type="button"
               className="secondary-button"
@@ -519,17 +524,19 @@ export function TeamTaskWorkbench({
             </button>
           )}
 
-          <button
-            type="button"
-            className="secondary-button"
-            disabled={Boolean(busyAction)}
-            onClick={() => void handleStopOrDispatch()}
-          >
-            {isRunning ? <Square size={13} aria-hidden="true" /> : <Play size={13} aria-hidden="true" />}
-            {isRunning ? '停止任务' : '重新派发'}
-          </button>
+          {(isRunning || canDispatch) && (
+            <button
+              type="button"
+              className={isRunning || canDeliver || task.status === 'done' || task.status === 'cancelled' ? 'secondary-button' : 'primary-button'}
+              disabled={Boolean(busyAction)}
+              onClick={() => void handleStopOrDispatch()}
+            >
+              {isRunning ? <Square size={13} aria-hidden="true" /> : <Play size={13} aria-hidden="true" />}
+              {task.status === 'queued' ? '取消排队' : isRunning ? '停止任务' : task.blockedByOpenIds.length ? '加入队列' : task.latestRun ? '重新派发' : '派发任务'}
+            </button>
+          )}
 
-          {!isRunning && task.status !== 'done' && (
+          {canDeliver && (
             <div className="team-split-button">
               <button
                 type="button"
@@ -543,6 +550,7 @@ export function TeamTaskWorkbench({
               <button
                 type="button"
                 className="primary-button team-split-caret"
+                ref={deliveryToggleRef}
                 aria-label="切换交付方式"
                 aria-expanded={deliveryMenuOpen}
                 disabled={Boolean(busyAction)}
@@ -558,7 +566,11 @@ export function TeamTaskWorkbench({
                       type="button"
                       role="menuitemradio"
                       aria-checked={deliveryMode === mode}
-                      onClick={() => void handleDeliver(mode)}
+                      onClick={() => {
+                        setDeliveryMode(mode);
+                        setDeliveryMenuOpen(false);
+                        deliveryToggleRef.current?.focus();
+                      }}
                     >
                       <span>{DELIVERY_LABEL[mode]}</span>
                       {deliveryMode === mode && <Check size={13} />}
@@ -583,6 +595,42 @@ export function TeamTaskWorkbench({
           )}
         </div>
       </header>
+
+      <section className="team-wb-progress" aria-label="任务进度">
+        <div className="team-wb-progress-info">
+          <div className="team-wb-progress-line">
+            <span className={`team-status-pill is-${task.status}`}>{progress.title}</span>
+            {task.reviewVerdict === 'approved' && <span className="team-verify-badge is-passed"><ShieldCheck size={13} aria-hidden="true" /> AI 审查通过</span>}
+            {task.reviewVerdict === 'changes_requested' && <span className="team-verify-badge is-failed"><AlertTriangle size={13} aria-hidden="true" /> AI 建议修改</span>}
+            {task.verifyStatus === 'passed' && <span className="team-verify-badge is-passed"><CheckCircle2 size={13} aria-hidden="true" /> 验证通过</span>}
+            {task.verifyStatus === 'failed' && <span className="team-verify-badge is-failed"><XCircle size={13} aria-hidden="true" /> 验证失败</span>}
+            {progress.description && <p>{progress.description}</p>}
+          </div>
+          {blockers.length > 0 && (
+            <div className="team-wb-progress-line" aria-label="未完成的前置任务">
+              {blockers.map((blocker) => (
+                <button type="button" className="text-button" key={blocker.id} onClick={() => onOpenBlocker(blocker.id)}>
+                  #{blocker.seqNo} {blocker.title}
+                </button>
+              ))}
+            </div>
+          )}
+          {task.acceptanceCriteria && (
+            <details className="team-wb-criteria">
+              <summary>验收标准</summary>
+              <p>{task.acceptanceCriteria}</p>
+            </details>
+          )}
+        </div>
+        <div className="team-wb-progress-actions">
+          <button type="button" className="text-button" onClick={onOpenDetails}>
+            {!assignee && (task.status === 'backlog' || task.status === 'planning') ? '指派成员' : '任务详情'}
+          </button>
+          {onOpenRoom && pendingRoomDecision && (
+            <button type="button" className="primary-button" onClick={onOpenRoom}>去群聊处理</button>
+          )}
+        </div>
+      </section>
 
       {setupStatus?.exists && setupStatus.hasCommands && !setupStatus.trusted && (
         <div className="team-trust-banner" role="region" aria-label="Worktree 钩子信任提示">
@@ -649,8 +697,8 @@ export function TeamTaskWorkbench({
         </div>
       )}
 
-      <div className="team-wb-body">
-        <aside className="team-wb-sidebar" aria-label="变更文件与待发批注">
+      <div className={`team-wb-body${tab === 'diff' ? ' has-files' : ''}`}>
+        {tab === 'diff' && <aside className="team-wb-sidebar" aria-label="变更文件与待发批注">
           <div className="team-wb-side-section">
             <div className="team-wb-side-head">
               <strong>变更文件 ({diffFiles.length})</strong>
@@ -726,17 +774,17 @@ export function TeamTaskWorkbench({
               <p className="team-wb-side-empty">悬停代码行号点击「+」添加行级批注（按住 Shift 可圈选多行）。</p>
             )}
           </div>
-        </aside>
+        </aside>}
 
         <div className="team-wb-main">
-          <nav className="team-drawer-tabs" role="tablist" aria-label="审阅工作台分区">
+          <nav className="team-drawer-tabs" role="tablist" aria-label="任务工作台分区">
             <button type="button" role="tab" aria-selected={tab === 'diff'} onClick={() => setTab('diff')}>
               <FileDiff size={14} aria-hidden="true" />
-              代码变更 ({diffFiles.length})
+              代码变更{diff ? ` (${diffFiles.length})` : ''}
             </button>
             <button type="button" role="tab" aria-selected={tab === 'live'} onClick={() => setTab('live')}>
               <Activity size={14} aria-hidden="true" />
-              执行实况 &amp; 纠偏
+              执行实况
             </button>
             <button type="button" role="tab" aria-selected={tab === 'terminal'} onClick={() => setTab('terminal')}>
               <Terminal size={14} aria-hidden="true" />
@@ -790,11 +838,11 @@ export function TeamTaskWorkbench({
                   <div className="team-empty-card">
                     <Activity size={24} aria-hidden="true" />
                     <strong>暂无会话实况记录</strong>
-                    <p>派发任务执行后，AI 成员的思考、工具调用与交付汇报将实时展示于此。</p>
+                    <p>这里会显示执行引擎已记录的输出。</p>
                   </div>
                 )}
                 {transcript && transcript.messages.map((msg, idx) => {
-                  const text = renderMessageText(msg.content);
+                  const text = teamTranscriptText(msg.content);
                   if (!text) return null;
                   return (
                     <article key={idx} className={`team-live-msg is-${msg.role}`}>
@@ -806,30 +854,34 @@ export function TeamTaskWorkbench({
                   );
                 })}
               </div>
-              <div className="team-steer-bar">
+              {steerFeedback && (
+                <p className={`team-steer-feedback${steerFeedback.error ? ' is-error' : ''}`} role={steerFeedback.error ? 'alert' : 'status'}>
+                  {steerFeedback.text}
+                </p>
+              )}
+              {canSendLive || canSendNewRun ? (
+              <form className="team-steer-bar" onSubmit={(event) => {
+                event.preventDefault();
+                void handleSteer();
+              }}>
                 <input
                   type="text"
                   value={steerText}
                   disabled={steering}
-                  placeholder={isRunning ? '运行中实时插话纠偏（直接转向，不中断工作树）…' : '向该任务追加一轮精修指令…'}
+                  aria-label={canSendLive ? '实时指令' : '新一轮任务指令'}
+                  placeholder={canSendLive ? '向当前会话补充指令…' : '描述下一轮要继续处理的内容…'}
                   onChange={(e) => setSteerText(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' && !e.shiftKey) {
-                      e.preventDefault();
-                      void handleSteer();
-                    }
-                  }}
                 />
                 <button
-                  type="button"
+                  type="submit"
                   className="primary-button"
                   disabled={!steerText.trim() || steering}
-                  onClick={() => void handleSteer()}
                 >
                   <Send size={13} aria-hidden="true" />
-                  {steering ? '发送中…' : isRunning ? '实时纠偏' : '发送精修'}
+                  {steering ? '发送中…' : steerAction}
                 </button>
-              </div>
+              </form>
+              ) : blockedSteerReason && <p className="team-steer-feedback">{blockedSteerReason}</p>}
             </div>
           )}
 

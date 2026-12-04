@@ -229,14 +229,18 @@ export function TeamBoardView({
   selectedCwd,
   initialTaskId,
   initialOpenWorkbench,
+  sourceRoomId,
   onSelectProject,
+  onOpenRoom,
   onOpenProjectPicker,
 }: {
   workspaces: PiWorkspace[];
   selectedCwd?: string;
   initialTaskId?: string;
   initialOpenWorkbench?: boolean;
+  sourceRoomId?: string;
   onSelectProject: (cwd: string) => void;
+  onOpenRoom: (cwd: string, roomId: string) => void;
   onOpenMembers?: () => void;
   onOpenProjectPicker: () => Promise<void>;
 }) {
@@ -264,6 +268,7 @@ export function TeamBoardView({
       setWorkbenchTaskId(initialTaskId);
       setSelectedTaskId(null);
     } else {
+      setWorkbenchTaskId(null);
       setSelectedTaskId(initialTaskId);
     }
   }, [initialTaskId, initialOpenWorkbench]);
@@ -317,15 +322,47 @@ export function TeamBoardView({
     return { text: parts.join(' · '), tone };
   }, [overview]);
 
+  const taskDrawer = selectedTask && overview ? (
+    <TeamTaskDrawer
+      task={selectedTask}
+      allTasks={overview.tasks}
+      bots={overview.bots}
+      defaultDelivery={overview.defaultDelivery}
+      onClose={() => setSelectedTaskId(null)}
+      onOpenWorkbench={() => {
+        setSelectedTaskId(null);
+        setWorkbenchTaskId(selectedTask.id);
+      }}
+      onRefresh={() => reload(true)}
+      onDeleted={() => {
+        setSelectedTaskId(null);
+        if (workbenchTaskId === selectedTask.id) setWorkbenchTaskId(null);
+        void reload(true);
+      }}
+    />
+  ) : null;
+
   if (workbenchTask && overview) {
     return (
-      <TeamTaskWorkbench
-        task={workbenchTask}
-        bots={overview.bots}
-        defaultDelivery={overview.defaultDelivery}
-        onBack={() => setWorkbenchTaskId(null)}
-        onRefresh={() => reload(true)}
-      />
+      <>
+        <TeamTaskWorkbench
+          key={workbenchTask.id}
+          task={workbenchTask}
+          bots={overview.bots}
+          blockers={workbenchTask.blockedByOpenIds.flatMap((id) => {
+            const blocker = taskById.get(id);
+            return blocker ? [blocker] : [];
+          })}
+          defaultDelivery={overview.defaultDelivery}
+          backLabel={sourceRoomId ? '返回群聊' : '返回看板'}
+          onBack={() => sourceRoomId ? onOpenRoom(workbenchTask.workspace, sourceRoomId) : setWorkbenchTaskId(null)}
+          onOpenDetails={() => setSelectedTaskId(workbenchTask.id)}
+          onOpenBlocker={setWorkbenchTaskId}
+          onOpenRoom={workbenchTask.roomId ? () => onOpenRoom(workbenchTask.workspace, workbenchTask.roomId) : undefined}
+          onRefresh={() => reload(true)}
+        />
+        {taskDrawer}
+      </>
     );
   }
 
@@ -490,12 +527,12 @@ export function TeamBoardView({
             />
           </>
         )}
-        <div className="team-view-toggle" role="tablist" aria-label="切换任务视图">
+        <div className="tm-segmented" role="tablist" aria-label="切换任务视图">
           <button
             type="button"
             role="tab"
             aria-selected={viewMode === 'kanban'}
-            className={'team-view-toggle-btn' + (viewMode === 'kanban' ? ' is-active' : '')}
+            className={viewMode === 'kanban' ? 'is-active' : undefined}
             onClick={() => setViewMode('kanban')}
           >
             <Columns3 size={13} aria-hidden="true" />
@@ -505,7 +542,7 @@ export function TeamBoardView({
             type="button"
             role="tab"
             aria-selected={viewMode === 'dag'}
-            className={'team-view-toggle-btn' + (viewMode === 'dag' ? ' is-active' : '')}
+            className={viewMode === 'dag' ? 'is-active' : undefined}
             onClick={() => setViewMode('dag')}
           >
             <Network size={13} aria-hidden="true" />
@@ -515,7 +552,7 @@ export function TeamBoardView({
             type="button"
             role="tab"
             aria-selected={viewMode === 'fanout'}
-            className={'team-view-toggle-btn' + (viewMode === 'fanout' ? ' is-active' : '')}
+            className={viewMode === 'fanout' ? 'is-active' : undefined}
             onClick={() => setViewMode('fanout')}
           >
             <Swords size={13} aria-hidden="true" />
@@ -603,8 +640,7 @@ export function TeamBoardView({
                         setDragTaskId(null);
                         setDragOverColumn(null);
                       }}
-                      onClick={() => setSelectedTaskId(task.id)}
-                      onDoubleClick={() => setWorkbenchTaskId(task.id)}
+                      onClick={() => setWorkbenchTaskId(task.id)}
                     >
                       <div className="team-card-top">
                         <span className={`team-priority-dot is-${task.priority}`} title={`优先级：${PRIORITY_LABEL[task.priority]}`} />
@@ -621,8 +657,8 @@ export function TeamBoardView({
                           <button
                             type="button"
                             className="icon-button"
-                            title="进入沉浸式审阅台"
-                            aria-label={`审阅 #${task.seqNo}`}
+                            title="打开任务工作台"
+                            aria-label={`打开任务 #${task.seqNo} 工作台`}
                             onClick={() => setWorkbenchTaskId(task.id)}
                           >
                             <Maximize2 size={12} />
@@ -749,24 +785,7 @@ export function TeamBoardView({
         />
       )}
 
-      {selectedTask && overview && (
-        <TeamTaskDrawer
-          task={selectedTask}
-          allTasks={overview.tasks}
-          bots={overview.bots}
-          defaultDelivery={overview.defaultDelivery}
-          onClose={() => setSelectedTaskId(null)}
-          onOpenWorkbench={() => {
-            setSelectedTaskId(null);
-            setWorkbenchTaskId(selectedTask.id);
-          }}
-          onRefresh={() => reload(true)}
-          onDeleted={() => {
-            setSelectedTaskId(null);
-            void reload(true);
-          }}
-        />
-      )}
+      {taskDrawer}
     </TeamWorkspaceShell>
   );
 }

@@ -316,6 +316,8 @@ userOverride    用户改过托管 MCP/Skill 配置时为 true
 | 个人 / 团队 | 用户添加 | 自有 registry URL、GitHub org、本地目录 |
 | 直接安装 | 始终可用 | 本地目录、`.pi-plugin.zip` / 现有 extension 包、HTTPS、`github:owner/repo@ref`、`registry:id@version` |
 
+插件安装预览同时展示版本、附带资源和可执行扩展授权。可执行扩展的确认由独立的应用内审查窗口接收，授权绑定到具体扩展内容摘要。更新时，只有相同插件拥有仍有效的相同内容授权，才复用授权。内容变化或撤销授权后会重新审查。
+
 用户自定义插件作者路径：
 
 1. 本地目录开发（`provides` 指向同仓 mcp 配置草稿、skill、extension）；

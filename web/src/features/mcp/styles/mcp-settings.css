@@ -4,6 +4,25 @@
  * ========================================================================== */
 
 .mcp-settings { min-width: 0; container-type: inline-size; }
+
+.plugin-workspace-panel:has(.mcp-empty-state),
+.mcp-settings:has(.mcp-empty-state) {
+  display: flex;
+  flex: 1;
+}
+
+.plg-empty-stage.mcp-empty-state {
+  align-self: center;
+  width: 100%;
+  padding: var(--space-6) 0;
+  border: 0;
+  background: none;
+}
+
+.mcp-empty-state .plg-sculpture-wrap {
+  width: min(330px, 100%);
+}
+
 .mcp-server-groups { display: grid; gap: var(--space-5); }
 .mcp-server-group { display: grid; gap: var(--space-3); min-width: 0; }
 
@@ -74,22 +93,6 @@
 }
 .mcp-server-row[data-state='disabled'] {
   opacity: 0.78;
-}
-
-/* Subtle architectural watermark (Ref 4) */
-.mcp-card-watermark {
-  position: absolute;
-  top: var(--space-2);
-  right: var(--space-4);
-  font-size: var(--text-display);
-  font-weight: var(--weight-bold);
-  font-family: var(--mono);
-  letter-spacing: 0.08em;
-  line-height: 1;
-  color: var(--card-watermark);
-  pointer-events: none;
-  user-select: none;
-  z-index: 0;
 }
 
 .mcp-node-head {
@@ -256,42 +259,6 @@
   line-height: var(--leading-normal);
 }
 
-/* 3-Column Spec Telemetry Bar (Ref 4) */
-.mcp-node-specs {
-  position: relative;
-  z-index: 1;
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--space-2);
-  margin: auto 0 0;
-  padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--divider);
-  border-radius: var(--radius-control);
-  background: var(--tint-neutral);
-}
-.mcp-node-specs > div {
-  display: grid;
-  gap: 2px;
-  min-width: 0;
-}
-.mcp-node-specs dt {
-  color: var(--muted);
-  font-size: var(--text-caption);
-}
-.mcp-node-specs dd {
-  margin: 0;
-  color: var(--text);
-  font-size: var(--text-caption);
-  font-weight: var(--weight-medium);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.mcp-node-specs dd.is-mono {
-  font-family: var(--mono);
-  font-variant-numeric: tabular-nums;
-}
-
 .mcp-node-footer {
   position: relative;
   z-index: 1;
@@ -299,28 +266,11 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
+  margin-top: auto;
   padding-top: var(--space-2);
   border-top: 1px solid var(--divider);
-}
-
-.mcp-node-detail-hint {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
   color: var(--muted);
   font-size: var(--text-caption);
-  transition: color var(--transition-fast);
-}
-.mcp-node-detail-hint svg {
-  width: var(--icon-xs);
-  height: var(--icon-xs);
-  transition: transform var(--transition-fast);
-}
-.mcp-server-row:hover .mcp-node-detail-hint {
-  color: var(--text);
-}
-.mcp-server-row:hover .mcp-node-detail-hint svg {
-  transform: translate(1px, -1px);
 }
 
 .mcp-server-actions {

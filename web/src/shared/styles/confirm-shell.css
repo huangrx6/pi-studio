@@ -30,12 +30,12 @@ dialog.confirm-native-dialog .confirm-card { padding: var(--settings-group-gap);
   background: var(--surface-hover);
   color: var(--text);
 }
-.confirm-native-dialog .confirm-accept:not(.is-danger) {
+.confirm-native-dialog .confirm-accept:not(.danger-button) {
   border-color: var(--text);
   background: var(--text);
   color: var(--bg);
 }
-.confirm-native-dialog .confirm-accept:not(.is-danger):hover:not(:disabled) {
+.confirm-native-dialog .confirm-accept:not(.danger-button):hover:not(:disabled) {
   border-color: var(--text);
   background: var(--text);
   color: var(--bg);

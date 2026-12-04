@@ -90,6 +90,18 @@ function sendSocketRequest(socketPath, payload, timeoutMs = DEFAULT_REQUEST_TIME
       finish(error);
     }, timeoutMs);
 
+    function parseReply(line) {
+      if (!line) {
+        finish(Object.assign(new Error('Pi Studio Computer Use helper closed connection without response'), { code: 'desktop_helper_reply_missing' }));
+        return;
+      }
+      try {
+        finish(null, JSON.parse(line));
+      } catch (cause) {
+        finish(Object.assign(new Error('Pi Studio Computer Use helper returned malformed JSON', { cause }), { code: 'desktop_helper_reply_invalid' }));
+      }
+    }
+
     socket.on('connect', () => {
       dispatched = true;
       socket.write(`${JSON.stringify(payload)}\n`);
@@ -98,28 +110,12 @@ function sendSocketRequest(socketPath, payload, timeoutMs = DEFAULT_REQUEST_TIME
     socket.on('data', (chunk) => {
       buffer += chunk.toString('utf8');
       const newline = buffer.indexOf('\n');
-      if (newline !== -1) {
-        const line = buffer.slice(0, newline).trim();
-        try {
-          finish(null, JSON.parse(line));
-        } catch (parseErr) {
-          finish(parseErr);
-        }
-      }
+      if (newline !== -1) parseReply(buffer.slice(0, newline).trim());
     });
 
     socket.on('end', () => {
       if (settled) return;
-      const line = buffer.trim();
-      if (!line) {
-        finish(new Error('Pi Studio Computer Use helper closed connection without response'));
-        return;
-      }
-      try {
-        finish(null, JSON.parse(line));
-      } catch (parseErr) {
-        finish(parseErr);
-      }
+      parseReply(buffer.trim());
     });
 
     socket.on('error', (err) => {
@@ -251,7 +247,7 @@ function createComputerUseHelperClient(deps = {}) {
   async function call(op, extra = {}, options = {}) {
     const active = options.restart ? await restart() : await ensureStarted();
     const timeoutMs = Number(options.timeoutMs || DEFAULT_REQUEST_TIMEOUT_MS);
-    const canPostInput = ['exec', 'stage_act'].includes(op);
+    const canPostInput = ['exec', 'stage_act'].includes(op) || (op === 'ax_target' && Boolean(extra.axAction));
     try {
       return await requestOverSocket(
         active.socketPath,
@@ -346,6 +342,21 @@ function createComputerUseHelperClient(deps = {}) {
     return response;
   }
 
+  async function accessibility(op, target, options = {}) {
+    const response = await call(op, {
+      ...options,
+      appName: target.name,
+      bundleId: target.bundleId,
+      appPath: target.path,
+    }, { timeoutMs: 6000 });
+    if (!response || typeof response.ok !== 'boolean') {
+      if (options.axAction) throw unknownExecutionOutcome(new Error('Missing accessibility acknowledgement'));
+      throw new Error('未收到有效的辅助功能回执。');
+    }
+    if (!response.ok) throw Object.assign(new Error(response.error || '辅助功能请求失败。'), { code: response.code });
+    return response;
+  }
+
   /**
    * Query whether the macOS CGVirtualDisplay Virtual Stage is active and which windows are staged.
    */
@@ -410,15 +421,19 @@ function createComputerUseHelperClient(deps = {}) {
       appPath: String(options.appPath || options.path || ''),
       actions: Array.isArray(options.actions) ? options.actions : [],
       ...(options.searchField ? { searchField: true } : {}),
+      ...(options.requireSearchInPlace ? { requireSearchInPlace: true } : {}),
       captureAfter: options.captureAfter !== false,
       settleMs: options.settleMs != null ? Number(options.settleMs) : 260,
       popupWaitMs: options.popupWaitMs || 0,
       includePopups: options.includePopups !== false,
       maxEdge: Number(options.maxEdge || 1440),
       restoreFocus: options.restoreFocus !== false,
+      observedBounds: options.observedBounds,
     }, { timeoutMs });
     if (!response || typeof response.ok !== 'boolean') {
-      throw unknownExecutionOutcome(new Error(response?.error || 'Missing virtual stage execution acknowledgement'));
+      const error = new Error(response?.error || 'Missing virtual stage execution acknowledgement');
+      error.code = response?.code || 'desktop_helper_reply_invalid';
+      throw unknownExecutionOutcome(error);
     }
     if (!response.ok && !Array.isArray(response.steps)) {
       const error = new Error(String(response?.error || 'Virtual stage action failed').trim());
@@ -447,6 +462,7 @@ function createComputerUseHelperClient(deps = {}) {
     getPermissions,
     requestPermission,
     exec,
+    accessibility,
     captureWindow,
     stageStatus,
     stageWindow,

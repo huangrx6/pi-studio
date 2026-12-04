@@ -13,6 +13,7 @@ import { LoadingIndicator, LoadingState } from '../../shared/ui/LoadingState';
 import type {
   RuntimeService,
   RuntimeServiceOwnership,
+  RuntimeServiceScanMode,
   RuntimeServiceSnapshot,
 } from '../../types/runtime-panel-types';
 import { errorText } from '../../shared/lib/error-text';
@@ -171,10 +172,12 @@ function ServicesPopover({ open, onOpenChange, count, partial, loading, children
 
 type Props = { cwd?: string; workspace?: string };
 
-export function RuntimeServicesStatus(props: Props) {
-  // A workspace switch starts a fresh projection and confirmation lifetime.
-  // In-flight work from an old root cannot delay or populate the new root.
-  return <RuntimeServicesScope key={JSON.stringify([props.cwd || '', props.workspace || ''])} {...props} />;
+export function RuntimeServicesStatus({ cwd, workspace }: Props) {
+  const root = cwd || workspace;
+  const extraRoot = workspace === root ? undefined : workspace;
+  // Global pages can unset cwd while keeping the same workspace. Only a
+  // changed scope should reset the rows and cancel pending confirmations.
+  return <RuntimeServicesScope key={JSON.stringify([root, extraRoot])} cwd={root} workspace={extraRoot} />;
 }
 
 function RuntimeServicesScope({ cwd, workspace }: Props) {
@@ -197,7 +200,10 @@ function RuntimeServicesScope({ cwd, workspace }: Props) {
   const actionConfirmation = useActionConfirmation('runtime-service-confirm');
   const roots = useMemo(() => [...new Set([cwd, workspace].filter(Boolean))] as string[], [cwd, workspace]);
 
-  const scan = useCallback(async (reason: 'automatic' | 'manual' | 'after-stop' = 'automatic') => {
+  const scan = useCallback(async (
+    reason: 'automatic' | 'manual' | 'after-stop' = 'automatic',
+    mode: RuntimeServiceScanMode = 'summary',
+  ) => {
     if (!mountedRef.current) return;
     if (reason === 'after-stop') {
       // A completed stop invalidates pre-stop data even if the window became
@@ -212,7 +218,7 @@ function RuntimeServicesScope({ cwd, workspace }: Props) {
     busyRef.current = true;
     const request = ++requestRef.current;
     try {
-      const next = await window.piApi.runtimeServices({ cwd, roots });
+      const next = await window.piApi.runtimeServices({ cwd, roots, mode: reason === 'automatic' ? mode : 'refresh' });
       if (!next?.summary || !Array.isArray(next.services)) throw new Error('无法读取运行服务状态');
       if (!mountedRef.current || document.hidden || request !== requestRef.current) return;
       setSnapshot(next);
@@ -244,8 +250,9 @@ function RuntimeServicesScope({ cwd, workspace }: Props) {
     const schedule = (scanNow: boolean) => {
       window.clearInterval(refresh);
       if (document.hidden) return;
-      if (scanNow) void scan();
-      refresh = window.setInterval(() => void scan(), open ? 2_500 : 15_000);
+      const read = () => void scan('automatic', open ? 'detail' : 'summary');
+      if (scanNow) read();
+      refresh = window.setInterval(read, open ? 2_500 : 60_000);
     };
     const onVisibility = () => schedule(true);
     schedule(open);

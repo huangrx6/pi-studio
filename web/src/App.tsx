@@ -7,30 +7,23 @@ import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRe
 import type { CSSProperties } from 'react';
 import { ExtensionSlot } from './features/extensions/ExtensionSlot';
 import type { ExtensionSummaryContext } from './features/extensions/ExtensionSummaries';
-import { PluginHubCanvas, preloadPluginHub } from './features/plugins/PluginHubCanvas';
 import { StudioStatusBar } from './shell/layout/StudioStatusBar';
 import { useSettingsToast } from './shared/settings/SettingsToast';
 import { SurfaceActiveContext } from './shared/lib/surface-visibility';
 import { SettingsDraftContext } from './shared/settings/SettingsDraftGuard';
 import { ExtensionAppearanceContext } from './features/extensions/ExtensionStatusIcon';
 import { ConversationActionPalette } from './features/conversation/actions/ConversationActionPalette';
-import { TurnRequestsDrawer, type TurnRequestsTarget } from './features/conversation/diff-and-trace/TurnRequestsDrawer';
+import type { TurnRequestsTarget } from './features/conversation/diff-and-trace/TurnRequestsDrawer';
 import type { QueuedPreview } from './features/conversation/composer/QueuedMessages';
-import { TemporaryChatCanvas } from './features/temporary-chat/TemporaryChatCanvas';
-import { PlansCanvas } from './features/plans/PlansCanvas';
-import { RemoteHostsCanvas } from './features/remote-hosts/RemoteHostsCanvas';
 import type { RemoteHost, RemoteWorkspace } from './types/remote-hosts';
-import { MobileCanvas } from './features/mobile/MobileCanvas';
 import { RemotePairingConfirmModal } from './features/mobile/RemotePairingConfirmModal';
 import { DictationProvider } from './features/speech/DictationProvider';
 import { smartJoinInsertion } from './features/speech/target-router';
-import { TeamCanvas, type TeamRoute } from './features/team/TeamCanvas';
-import { LogViewerModal } from './features/logs/LogViewerModal';
+import type { TeamRoute } from './features/team/TeamCanvas';
 import { AppSidebar, type HostsView, type MobileView, type PlansView, type SidebarSection } from './shell/sidebar/AppSidebar';
 import { apiTypeOptions, settingsPages, type PluginWorkspaceSection, type SettingsTab } from './shell/layout/app-shell-config';
 import { AppDialogs } from './shell/layout/AppDialogs';
 import { QuitConfirmDialog } from './shell/layout/QuitConfirmDialog';
-import { SettingsEditorDialog } from './shell/settings/SettingsEditorDialog';
 import type { ModalDismiss } from './shared/ui/useModalDialog';
 import { BackgroundLayer, BackgroundMediaNode } from './shell/layout/BackgroundLayer';
 import { ConversationProgress } from './shell/session/ConversationProgress';
@@ -39,7 +32,6 @@ import { GitRepositoryContext, useWorkspaceRepositories } from './features/git/u
 import { GitStatusPicker } from './features/git/GitStatusPicker';
 import { ConversationWorkspace } from './shell/session/ConversationWorkspace';
 import { SettingsNavigation } from './shell/settings/SettingsNavigation';
-import { SettingsOverlay, preloadSettingsTab } from './shell/settings/SettingsOverlay';
 import { ShellLayout, WorkspacePanelToggle } from './shell/layout/ShellLayout';
 import { SidebarResizeHandle, useSidebarWidth } from './shell/sidebar/SidebarResizeHandle';
 import { useAppFoundation } from './shell/hooks/useAppFoundation';
@@ -51,6 +43,7 @@ import { longTaskPresentation } from './features/conversation/tasks/long-task-pr
 import { MarkdownActions } from './shared/markdown/markdown-actions';
 import { preloadFilePreview } from './shared/files/DeferredFilePreview';
 import { errorText } from './shared/lib/error-text';
+import { LoadingState } from './shared/ui/LoadingState';
 
 let workbenchPanePromise: Promise<typeof import('./shell/right-panel/WorkbenchPane')> | null = null;
 
@@ -66,9 +59,25 @@ const WorkbenchPane = lazy(async () => {
   const module = await preloadWorkbenchPane();
   return { default: module.WorkbenchPane };
 });
+const PluginHubCanvas = lazy(() => import('./features/plugins/PluginHubCanvas').then(module => ({ default: module.PluginHubCanvas })));
+const TemporaryChatCanvas = lazy(() => import('./features/temporary-chat/TemporaryChatCanvas').then(module => ({ default: module.TemporaryChatCanvas })));
+const PlansCanvas = lazy(() => import('./features/plans/PlansCanvas').then(module => ({ default: module.PlansCanvas })));
+const RemoteHostsCanvas = lazy(() => import('./features/remote-hosts/RemoteHostsCanvas').then(module => ({ default: module.RemoteHostsCanvas })));
+const MobileCanvas = lazy(() => import('./features/mobile/MobileCanvas').then(module => ({ default: module.MobileCanvas })));
+const TeamCanvas = lazy(() => import('./features/team/TeamCanvas').then(module => ({ default: module.TeamCanvas })));
+const SettingsOverlay = lazy(() => import('./shell/settings/SettingsOverlay').then(module => ({ default: module.SettingsOverlay })));
+const SettingsEditorDialog = lazy(() => import('./shell/settings/SettingsEditorDialog').then(module => ({ default: module.SettingsEditorDialog })));
+const LogViewerModal = lazy(() => import('./features/logs/LogViewerModal').then(module => ({ default: module.LogViewerModal })));
+const TurnRequestsDrawer = lazy(() => import('./features/conversation/diff-and-trace/TurnRequestsDrawer').then(module => ({ default: module.TurnRequestsDrawer })));
 const ComparisonFileDialog = lazy(() => import('./shell/right-panel/WorkspaceFiles').then(module => ({ default: module.ComparisonFileDialog })));
 const ProjectLauncherModal = lazy(() => import('./shell/sidebar/ProjectLauncherModal').then(module => ({ default: module.ProjectLauncherModal })));
 const RemoteWorkspaceBrowserDrawer = lazy(() => import('./features/remote-hosts/RemoteWorkspaceBrowserDrawer').then(module => ({ default: module.RemoteWorkspaceBrowserDrawer })));
+
+function preloadDeferredSettingsTab(id: string) {
+  void import('./shell/settings/SettingsOverlay')
+    .then(module => module.preloadSettingsTab(id))
+    .catch(() => {});
+}
 
 /** Application composition root: foundation state, conversation runtime, then layout. */
 export function App() {
@@ -79,13 +88,12 @@ export function App() {
     const warm = () => {
       void preloadWorkbenchPane().catch(() => {});
       void preloadFilePreview().catch(() => {});
-      void preloadPluginHub().catch(() => {});
     };
     if (typeof window.requestIdleCallback === 'function') {
-      const id = window.requestIdleCallback(warm, { timeout: 1500 });
+      const id = window.requestIdleCallback(warm, { timeout: 2500 });
       return () => window.cancelIdleCallback(id);
     }
-    const timer = window.setTimeout(warm, 600);
+    const timer = window.setTimeout(warm, 1200);
     return () => window.clearTimeout(timer);
   }, []);
   const foundation = useAppFoundation();
@@ -364,7 +372,7 @@ export function App() {
   // 否则安装插件会以空工作区刷新运行时，把项目技能与项目路径覆盖成空。
   const ipcWorkspace = panelWorkspace || workspace;
   const repositories = useWorkspaceRepositories(panelWorkspace);
-  const { status: gitStatus } = useGitWorkspaceStatus(panelWorkspace, repositories.selected?.id, workbench.layoutOwner);
+  const { status: gitStatus } = useGitWorkspaceStatus(panelWorkspace, repositories.selected?.id);
   const checkout = gitStatus?.worktrees.find(tree => tree.path === panelWorkspace);
   const checkedOutBranch = checkout?.branch || checkout?.head?.slice(0, 8);
   const listedBranch = workspaces.find(row => row.cwd === panelWorkspace)?.worktree?.branch;
@@ -549,7 +557,7 @@ export function App() {
   const onSidebarRefreshList = useCallback(() => { void refreshConversationList(); }, [refreshConversationList]);
   const onSidebarCollapse = useCallback(() => setSidebarCollapsed(true), [setSidebarCollapsed]);
   const [catalogVisit, setCatalogVisit] = useState(0);
-  const [logViewerOpen, setLogViewerOpen] = useState(false);
+  const [logViewerOpen, setLogViewerOpen] = useState<boolean>();
   const [unreadErrorCount, setUnreadErrorCount] = useState(0);
   useEffect(() => {
     let active = true;
@@ -576,7 +584,7 @@ export function App() {
   const settingsNavigation = settingsOpen && <SettingsNavigation
     pages={settingsPages}
     activeId={settingsTab}
-    searchShortcut={preferences.shortcuts.palette} onPreload={preloadSettingsTab}
+    searchShortcut={preferences.shortcuts.palette} onPreload={preloadDeferredSettingsTab}
     onSelect={id => { void settingsWorkspace.controller.selectSettingsTab(id as SettingsTab); }}
     collapsed={sidebarCollapsed} onCollapsedChange={setSidebarCollapsed}
   />;
@@ -822,7 +830,7 @@ export function App() {
     await loadState();
     await tabNavigation.current.openWorktree(cwd);
   }, [loadState]);
-  const workspaceHeader = { tabs: contentTabs, update: headerUpdate };
+  const workspaceHeader = useMemo(() => ({ tabs: contentTabs, update: headerUpdate }), [contentTabs, headerUpdate]);
   const openGitChangesRef = useRef<() => void>(() => {});
   openGitChangesRef.current = () => openGit('changes');
   const handleOpenGitChanges = useCallback(() => {
@@ -1128,7 +1136,7 @@ export function App() {
     void window.piApi.setToolWindowShortcuts?.(preferences.shortcuts)?.catch(() => {});
   }, [preferences.shortcuts]);
   useEffect(() => {
-    if (settingsOpen) void window.piApi.hideToolWindow().catch(cause => setError(errorText(cause)));
+    if (settingsOpen) void window.piApi.hideToolWindow({ overlayOnly: true }).catch(cause => setError(errorText(cause)));
   }, [settingsOpen, setError]);
   const toolSessionId = section === 'conversations' ? session?.id : undefined;
   useLayoutEffect(() => {
@@ -1155,10 +1163,6 @@ export function App() {
     });
   }), [toolKey, toolSessionId, temporaryId, section, openFile, openSettingsPage, openTemporaryChat, runInWorkbench, sendPromptFromExtension, workbench.activate]);
   const navigationReady = useSessionNavigation(foundation, conversation);
-  const statusBarLoading = !foundation.initialStateSettled || (foundation.workspacesLoaded && !navigationReady)
-    || !conversationExtensions.ready || !repositories.ready || Boolean(repositories.selected && !gitStatus)
-    || (section === 'conversations' && (sessionLoading || conversation.draftModelLoading))
-    || (section === 'temporary' && !temporaryModel);
   const previousTree = useRef<{ cwd: string; owner: string }>();
   useEffect(() => {
     if (!navigationReady || !workbench.ready || !workbench.shared) return;
@@ -1239,13 +1243,13 @@ export function App() {
         sidebar={sidebarNode}
       >
       {(() => {
-        if (section === 'temporary') return <TemporaryChatCanvas
+        if (section === 'temporary') return <Suspense fallback={null}><TemporaryChatCanvas
           id={temporaryId}
           tabs={contentTabs} layout={workbench}
           onManage={openModelsSettings}
           onExpandSidebar={sidebarCollapsed ? () => setSidebarCollapsed(false) : undefined}
-        />;
-        if (section === 'plans') return <PlansCanvas
+        /></Suspense>;
+        if (section === 'plans') return <Suspense fallback={null}><PlansCanvas
           view={plansView}
           onViewChange={setPlansView}
           workspaces={workspaces}
@@ -1253,12 +1257,12 @@ export function App() {
           onReloadProjects={loadState}
           onOpenSession={id => { void conversation.openSession({ id }); }}
           onExpandSidebar={sidebarCollapsed ? () => setSidebarCollapsed(false) : undefined}
-        />;
-        if (section === 'hosts') return <RemoteHostsCanvas
+        /></Suspense>;
+        if (section === 'hosts') return <Suspense fallback={null}><RemoteHostsCanvas
           view={hostsView}
           onExpandSidebar={sidebarCollapsed ? () => setSidebarCollapsed(false) : undefined}
-        />;
-        if (section === 'team') return <TeamCanvas
+        /></Suspense>;
+        if (section === 'team') return <Suspense fallback={null}><TeamCanvas
           tabs={contentTabs}
           route={teamRoute}
           onNavigate={navigateTeam}
@@ -1268,39 +1272,41 @@ export function App() {
           onReloadProjects={loadState}
           onOpenSettings={openSettingsPage}
           onExpandSidebar={sidebarCollapsed ? () => setSidebarCollapsed(false) : undefined}
-        />;
-        if (section === 'mobile') return <MobileCanvas
+        /></Suspense>;
+        if (section === 'mobile') return <Suspense fallback={null}><MobileCanvas
           view={mobileView}
           sidebarCollapsed={sidebarCollapsed}
           onExpandSidebar={() => setSidebarCollapsed(false)}
           onSelectView={setMobileView}
           onOpenMobileSettings={() => void settingsWorkspace.controller.openSettings('mobile')}
-        />;
+        /></Suspense>;
         return appHubOpen ? (
           <SurfaceActiveContext.Provider value={!settingsOpen && !workbench.activeTab}>
-            <PluginHubCanvas
-              section={settingsWorkspace.state.pluginSection}
-              onSectionChange={handleSelectPluginSection}
-              catalogVisit={catalogVisit}
-              cwd={ipcWorkspace}
-              workspace={workspace}
-              workspaces={workspaces}
-              workspaceRef={foundation.workspaceRef}
-              activeWorkspaceName={activeWorkspace?.name}
-              settings={settingsWorkspace}
-              settingsError={settingsError}
-              panels={conversationExtensions.panels}
-              extensionOrder={{
-                items: conversationExtensions.orderableItems,
-                order: conversationExtensions.order,
-                saving: conversationExtensions.savingOrder,
-                onSave: conversationExtensions.saveOrder,
-                onRetry: conversationExtensions.retryOrder,
-              }}
-              sidebarCollapsed={sidebarCollapsed}
-              onExpandSidebar={() => setSidebarCollapsed(false)}
-              onOpenApp={openLaunchableApp}
-            />
+            <Suspense fallback={null}>
+              <PluginHubCanvas
+                section={settingsWorkspace.state.pluginSection}
+                onSectionChange={handleSelectPluginSection}
+                catalogVisit={catalogVisit}
+                cwd={ipcWorkspace}
+                workspace={workspace}
+                workspaces={workspaces}
+                workspaceRef={foundation.workspaceRef}
+                activeWorkspaceName={activeWorkspace?.name}
+                settings={settingsWorkspace}
+                settingsError={settingsError}
+                panels={conversationExtensions.panels}
+                extensionOrder={{
+                  items: conversationExtensions.orderableItems,
+                  order: conversationExtensions.order,
+                  saving: conversationExtensions.savingOrder,
+                  onSave: conversationExtensions.saveOrder,
+                  onRetry: conversationExtensions.retryOrder,
+                }}
+                sidebarCollapsed={sidebarCollapsed}
+                onExpandSidebar={() => setSidebarCollapsed(false)}
+                onOpenApp={openLaunchableApp}
+              />
+            </Suspense>
           </SurfaceActiveContext.Provider>
         ) : (
           <SurfaceActiveContext.Provider value={workspaceShell.visible}>
@@ -1339,64 +1345,75 @@ export function App() {
       </Suspense>}
       </ShellLayout>
 
-      <SettingsOverlay
-        onOpenWorktree={openRegisteredWorktree}
-        onOpenGitChanges={() => openGit('changes')}
-        onChooseWorkspace={chooseFile}
-        onOpenBrowser={(url) => openBrowserTab(url || '')}
-        onOpenMobileView={(view) => {
-          setMobileView(view);
-          onSidebarSectionChange('mobile');
-        }}
-        onOpenLogs={() => setLogViewerOpen(true)}
-        onOpenConversation={(id) => { void conversation.openSession({ id }); }}
-        sidebar={{ collapsed: sidebarCollapsed, setCollapsed: setSidebarCollapsed }}
-        workspace={workspace}
-        workspaces={workspaces}
-        sessionId={session?.id}
-        models={models}
-        defaultModelSelection={defaultModelSelection}
-        settings={settingsWorkspace}
-        settingsError={settingsError}
-        draftGuard={settingsDraftGuard}
-        workspaceNotices={{
-          conversationListRefreshError,
-          stateLoading,
-          onRefreshConversations: () => void refreshConversationList(),
-        }}
-        appearance={{
-          preferences,
-          onChange: foundation.updatePreference,
-          backgroundBusy: foundation.backgroundBusy,
-          onChooseBackground: () => void foundation.chooseBackground(),
-          onRemoveBackground: () => void foundation.removeBackground(),
-          onBackgroundUnavailable: handleBackgroundUnavailable,
-          menuBar: foundation.menuBarPreference,
-          menuBarBusy: foundation.menuBarBusy,
-          onMenuBarChange: (enabled) => void foundation.changeMenuBarVisibility(enabled),
-        }}
-        permission={{
-          cwd: workspace,
-          sessionId: session?.id,
-          onPolicyChanged: foundation.acceptPermissionState,
-        }}
-        archives={{
-          actionsDisabled: sidebarMutating || conversationListRefreshError,
-          workspaces,
-          onRestore: restoreArchivedConversation,
-          onDelete: permanentlyDeleteArchivedConversation,
-          onDeleteGroup: deleteArchivedGroup,
-        }}
-        about={{
-          snapshot: updateSnapshot,
-          runtime: settingsData?.runtimeVersions,
-          onOpenUpdates: openUpdateDialog,
-        }}
-      />
+      {settingsOpen && (
+        <Suspense fallback={
+          <section className="settings-overlay" aria-busy="true">
+            <div className="content-region">
+              <LoadingState variant="panel">正在打开设置…</LoadingState>
+            </div>
+          </section>
+        }>
+          <SettingsOverlay
+            onOpenWorktree={openRegisteredWorktree}
+            onOpenGitChanges={() => openGit('changes')}
+            onChooseWorkspace={chooseFile}
+            onOpenBrowser={(url) => openBrowserTab(url || '')}
+            onOpenMobileView={(view) => {
+              setMobileView(view);
+              onSidebarSectionChange('mobile');
+            }}
+            onOpenLogs={() => setLogViewerOpen(true)}
+            onOpenConversation={(id) => { void conversation.openSession({ id }); }}
+            sidebar={{ collapsed: sidebarCollapsed, setCollapsed: setSidebarCollapsed }}
+            workspace={workspace}
+            workspaces={workspaces}
+            sessionId={session?.id}
+            models={models}
+            defaultModelSelection={defaultModelSelection}
+            settings={settingsWorkspace}
+            settingsError={settingsError}
+            draftGuard={settingsDraftGuard}
+            workspaceNotices={{
+              conversationListRefreshError,
+              stateLoading,
+              onRefreshConversations: () => void refreshConversationList(),
+            }}
+            appearance={{
+              preferences,
+              onChange: foundation.updatePreference,
+              backgroundBusy: foundation.backgroundBusy,
+              onChooseBackground: () => void foundation.chooseBackground(),
+              onRemoveBackground: () => void foundation.removeBackground(),
+              onBackgroundUnavailable: handleBackgroundUnavailable,
+              menuBar: foundation.menuBarPreference,
+              menuBarBusy: foundation.menuBarBusy,
+              onMenuBarChange: (enabled) => void foundation.changeMenuBarVisibility(enabled),
+            }}
+            permission={{
+              cwd: workspace,
+              sessionId: session?.id,
+              onPolicyChanged: foundation.acceptPermissionState,
+            }}
+            archives={{
+              actionsDisabled: sidebarMutating || conversationListRefreshError,
+              workspaces,
+              onRestore: restoreArchivedConversation,
+              onDelete: permanentlyDeleteArchivedConversation,
+              onDeleteGroup: deleteArchivedGroup,
+            }}
+            about={{
+              snapshot: updateSnapshot,
+              runtime: settingsData?.runtimeVersions,
+              onOpenUpdates: openUpdateDialog,
+            }}
+          />
+        </Suspense>
+      )}
 
       {settingsWorkspace.state.editor && (
         <SettingsDraftContext.Provider value={settingsDraftGuard}>
-          <SettingsEditorDialog
+          <Suspense fallback={null}>
+            <SettingsEditorDialog
             editor={settingsWorkspace.state.editor}
             editorError={settingsWorkspace.state.editorError}
             editorLoading={settingsWorkspace.state.editorLoading}
@@ -1463,19 +1480,23 @@ export function App() {
             }}
             onSubmit={settingsWorkspace.submitEditor}
           />
+          </Suspense>
         </SettingsDraftContext.Provider>
       )}
 
-      <LogViewerModal
-        open={logViewerOpen}
-        onClose={() => {
-          setLogViewerOpen(false);
-          setUnreadErrorCount(0);
-        }}
-      />
+      {logViewerOpen !== undefined && (
+        <Suspense fallback={null}>
+          <LogViewerModal
+            open={logViewerOpen}
+            onClose={() => {
+              setLogViewerOpen(false);
+              setUnreadErrorCount(0);
+            }}
+          />
+        </Suspense>
+      )}
 
       <StudioStatusBar
-        loading={statusBarLoading}
         unreadErrorCount={unreadErrorCount}
         sessionMessages={messages}
         turnActive={turnActive}
@@ -1513,11 +1534,13 @@ export function App() {
       />
 
       {turnRequestsTarget && (
-        <TurnRequestsDrawer
-          target={turnRequestsTarget}
-          onClose={() => setTurnRequestsTarget(null)}
-          onOpenSessionEvents={(cid) => openSessionRequestEvents(cid)}
-        />
+        <Suspense fallback={null}>
+          <TurnRequestsDrawer
+            target={turnRequestsTarget}
+            onClose={() => setTurnRequestsTarget(null)}
+            onOpenSessionEvents={(cid) => openSessionRequestEvents(cid)}
+          />
+        </Suspense>
       )}
 
       <AppDialogs

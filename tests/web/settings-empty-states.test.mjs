@@ -106,7 +106,7 @@ test('installed skills render one empty state and only populated groups', () => 
   const empty = render([]);
   assert.doesNotMatch(empty, />0 个</);
   assert.doesNotMatch(empty, /暂无技能/);
-  assert.equal((empty.match(/还没有已安装技能/g) || []).length, 1);
+  assert.equal((empty.match(/还没有安装技能/g) || []).length, 1);
   assert.match(empty, /<button[^>]*aria-haspopup="dialog"[^>]*>.*?技能目录<\/button>/);
   assert.doesNotMatch(empty, /\/skills\/user-studio/);
 
@@ -152,10 +152,10 @@ test('MCP zero state relies on the primary add action without a redundant zero c
   const html = renderToStaticMarkup(React.createElement(McpSettings, {
     servers: [], busy: false, onAdd() {}, onOpen() {}, onEdit() {}, onToggle() {}, onDelete() {},
   }));
-  assert.match(html, /添加服务器/);
-  assert.match(html, /还没有 MCP 服务器/);
+  assert.match(html, /添加外部工具<\/button>/);
+  assert.match(html, /还没有添加外部工具<\/h2>/);
   assert.doesNotMatch(html, /0 个服务器/);
-  assert.doesNotMatch(html, /tool_search/);
+  assert.doesNotMatch(html, /tool_search|STDIO|OAuth/);
 });
 
 test('zero usage hides empty charts and zero-value workbench behind one first-run state', () => {

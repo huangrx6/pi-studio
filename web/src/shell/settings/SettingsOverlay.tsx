@@ -316,6 +316,8 @@ export function SettingsOverlay({
                       });
                     }}
                     onOpenShortcuts={() => select('shortcuts')}
+                    onOpenTerminalSettings={() => select('terminal')}
+                    onOpenBrowserSettings={() => select('browser')}
                   />
                 )}
                 {tab === 'terminal' && <TerminalSettings preferences={appearance.preferences} onChange={appearance.onChange} />}

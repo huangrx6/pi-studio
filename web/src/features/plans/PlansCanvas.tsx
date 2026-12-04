@@ -7,7 +7,6 @@ import {
   ChevronRight,
   Clock,
   Ellipsis,
-  FileText,
   History,
   LayoutTemplate,
   Pause,
@@ -16,7 +15,6 @@ import {
   Plus,
   Search,
   ShieldCheck,
-  Sparkles,
   Square,
   Trash2,
   X,
@@ -319,24 +317,13 @@ export function PlansCanvas({ view, onViewChange, workspaces, currentWorkspace, 
             <LoadingState variant="section">正在读取计划…</LoadingState>
           </div>
         ) : isEmptySchedule ? (
-          <PlanStageFrame
-            sectionLabel="执行日程 · 本机定时引擎运行中"
-            ready
-            badgeText="支持唤醒合并补跑 · 到期自动结束"
-            footLeft={
-              <>
-                <Clock aria-hidden="true" />
-                <span>支持单次、间隔、每日、工作日与每月灵活排期</span>
-              </>
-            }
-            footRight={<span>每次自动执行独立归档 Markdown 报告</span>}
-          >
+          <PlanStageFrame>
             <section className="ps-empty-centered">
               <PlanHeroSculpture art="schedule" />
               <div className="ps-empty-copy">
-                <h1 className="ps-stage-title">让周期工作按时自动运转</h1>
+                <h1 className="ps-stage-title">还没有执行日程</h1>
                 <p className="ps-stage-sub">
-                  设置一次规则，由本机引擎按周排程自动执行，并在唤醒后智能补跑与生成完整报告
+                  新建计划后，可以在这里查看它什么时候运行。
                 </p>
               </div>
               <div className="ps-stage-actions">
@@ -353,42 +340,13 @@ export function PlansCanvas({ view, onViewChange, workspaces, currentWorkspace, 
             </section>
           </PlanStageFrame>
         ) : isEmptyPlans ? (
-          <PlanStageFrame
-            sectionLabel="全部计划 · 自动化任务编排"
-            ready
-            badgeText="权限白名单隔离 · 固定模型执行"
-            footLeft={
-              <>
-                <ShieldCheck aria-hidden="true" />
-                <span>无人值守任务支持独立只读目录与敏感动作审计</span>
-              </>
-            }
-            footRight={<span>可随时暂停、单次试跑或查看未来 5 次排期</span>}
-          >
+          <PlanStageFrame>
             <section className="ps-empty-gallery">
               <div className="ps-empty-gallery-copy">
-                <span className="ps-eyebrow-pill">
-                  <Sparkles aria-hidden="true" />
-                  <span>无人值守自动化工作流</span>
-                </span>
-                <h1 className="ps-stage-title">把重复任务沉淀为可审计的定时计划</h1>
+                <h1 className="ps-stage-title">还没有计划</h1>
                 <p className="ps-stage-sub">
-                  支持独立计划与绑定项目工作区，精确控制模型、权限边界与报告保留策略。
+                  设置任务和时间，让 AI 定时帮你完成。
                 </p>
-                <ul className="ps-capability-list">
-                  <li>
-                    <Clock aria-hidden="true" />
-                    <span>5 维度定时规则，可视化查看接下来 5 次运行倒计时</span>
-                  </li>
-                  <li>
-                    <ShieldCheck aria-hidden="true" />
-                    <span>安全模式 / 工作区 / 自定义权限白名单，越权动作自动拦截</span>
-                  </li>
-                  <li>
-                    <FileText aria-hidden="true" />
-                    <span>每次执行自动生成 Markdown 报告、产出文件清单与审计日志</span>
-                  </li>
-                </ul>
                 <div className="ps-stage-actions">
                   <button type="button" className="ps-cta-primary" onClick={createPlan}>
                     <Plus aria-hidden="true" />
@@ -397,18 +355,13 @@ export function PlansCanvas({ view, onViewChange, workspaces, currentWorkspace, 
                   </button>
                   <button type="button" className="ps-cta-glass" onClick={() => setShowTemplates(true)}>
                     <LayoutTemplate aria-hidden="true" />
-                    <span>从模板快速创建</span>
+                    <span>从模板创建</span>
                   </button>
                 </div>
               </div>
 
               <div className="ps-empty-gallery-visual">
                 <PlanHeroSculpture art="plans" />
-                <div className="ps-rule-chips" aria-hidden="true">
-                  <code>09:00 · 工作日</code>
-                  <code>*/30m · 巡检</code>
-                  <code>月末 · 汇总</code>
-                </div>
               </div>
             </section>
           </PlanStageFrame>

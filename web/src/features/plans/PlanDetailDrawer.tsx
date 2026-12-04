@@ -240,7 +240,7 @@ export function PlanDetailDrawer({
             <div className="pdd-actions">
               <button
                 type="button"
-                className={`pdd-btn-primary${isRunning ? ' is-stop' : ''}`}
+                className={`pdd-btn-primary${isRunning ? ' danger-button' : ''}`}
                 disabled={pending}
                 onClick={() => void onAction(isRunning ? 'stop' : 'run', plan.activeRunId || plan.id)}
               >

@@ -33,7 +33,8 @@ const {
 } = require('./platform/index.cjs');
 const { defaultHelperClient } = require('./helper-client.cjs');
 const { createDesktopStageLifecycle } = require('./stage-lifecycle.cjs');
-const { popupObservation, bindPopupClick, popupChanged } = require('./popup-observation.cjs');
+const { randomUUID } = require('node:crypto');
+const { popupObservation, bindPopupClick, popupChanged, bindFrame, sameBounds } = require('./popup-observation.cjs');
 const { defaultRunner } = require('./observe.cjs');
 const { getWindow } = require('../../../core/state.cjs');
 const { getStudioDatabase } = require('../../../core/studio-db.cjs');
@@ -72,6 +73,7 @@ const DESKTOP_CONTROL_ACTIONS = Object.freeze([
 ]);
 
 const SEARCH_POPUP_WAIT_MS = 1200;
+const PREVIEW_REUSE_MS = 500;
 
 function recordActivity(input, db) {
   try {
@@ -138,7 +140,7 @@ function emitDesktopPreview(payload = {}) {
       ...(dataUrl ? { imageDataUrl: dataUrl, panels: previewPanels(payload.screenshot) } : {}),
       ...(payload.imageWidth ? { imageWidth: Number(payload.imageWidth) } : {}),
       ...(payload.imageHeight ? { imageHeight: Number(payload.imageHeight) } : {}),
-      updatedAt: Date.now(),
+      updatedAt: payload.screenshot?.capturedAt || Date.now(),
     });
   } catch {
     /* preview broadcasting must never interrupt desktop actions */
@@ -188,10 +190,43 @@ function canUseVirtualStageActions(actions) {
   return actions.every((item) => {
     if (!item || typeof item !== 'object') return false;
     const kind = String(item.type || item.action || '').trim().toLowerCase();
-    if (kind === 'launch') return false;
+    if (kind === 'launch' || item.waitFor) return false;
     if (item.ref || item.elementPath || item.path || item.toRef || item.toElementPath || item.toPath) return false;
     return true;
   });
+}
+
+function stepEffect(step) {
+  if (!step.ok) {
+    if (step.type === 'wait' || ['desktop_target_not_found', 'desktop_frame_changed', 'desktop_popup_changed',
+      'desktop_target_not_enabled', 'desktop_secure_target', 'desktop_window_required', 'desktop_act_invalid',
+      'desktop_input_not_delivered'].includes(step.code)) return 'not_dispatched';
+    return 'unknown';
+  }
+  return ['launch', 'wait'].includes(step.type) || step.valueVerified === true ? 'confirmed' : 'delivered';
+}
+
+async function waitForControl(adapter, target, windowId, condition, timeout, deps) {
+  const { name, state, value } = condition;
+  if (!name || !['visible', 'absent', 'enabled', 'focused', 'value'].includes(state) || (state === 'value' && typeof value !== 'string')) {
+    throw Object.assign(new Error('请为等待条件指定控件名称和有效状态。'), { code: 'desktop_act_invalid' });
+  }
+  const started = performance.now();
+  do {
+    const snapshot = await adapter.captureSnapshot(target, { windowId, maxNodes: 120 }, deps);
+    const candidates = snapshot.nodes.filter(node => !node.secure && (node.name === name || node.description === name));
+    if (state === 'absent' && candidates.length === 0 && !snapshot.truncated) return Math.round(performance.now() - started);
+    if (candidates.length === 1) {
+      const [node] = candidates;
+      const matched = state === 'visible' ? node.bounds?.width > 0 && node.bounds?.height > 0
+        : state === 'value' ? node.value === value : node[state] === true;
+      if (matched) return Math.round(performance.now() - started);
+    }
+    const remaining = timeout - (performance.now() - started);
+    if (remaining <= 0) break;
+    await new Promise(resolve => setTimeout(resolve, Math.min(80, remaining)));
+  } while (performance.now() - started < timeout);
+  throw Object.assign(new Error('等待目标控件状态变化超时，请检查最新窗口。'), { code: 'desktop_wait_timeout' });
 }
 
 function createDesktopControlService(deps = {}) {
@@ -203,6 +238,8 @@ function createDesktopControlService(deps = {}) {
   );
   const observeDeps = {
     runner: deps.runner || (useHelperRunner ? (cmd, args, opts) => helperClient.exec(cmd, args, opts) : undefined),
+    accessibility: useHelperRunner && !deps.listWindows && typeof helperClient.accessibility === 'function'
+      ? (op, target, options) => helperClient.accessibility(op, target, options) : undefined,
     localRunner: deps.localRunner || deps.runner || defaultRunner,
     captureWindow: deps.captureWindow || (useHelperRunner && typeof helperClient.captureWindow === 'function' ? (opts) => helperClient.captureWindow(opts) : undefined),
     stageWindow: deps.stageWindow || (useHelperRunner && typeof helperClient.stageWindow === 'function' ? (opts) => helperClient.stageWindow(opts) : undefined),
@@ -226,6 +263,9 @@ function createDesktopControlService(deps = {}) {
     launchApp: deps.launchApp,
   };
   let badgeRunId;
+  const recentModelFrames = new Map();
+  const pendingModelCaptures = new Map();
+  const pendingPreviews = new Map();
   const lifecycle = createDesktopStageLifecycle({
     release: observeDeps.stageRelease,
     onClose(sessionId, runId) {
@@ -238,12 +278,45 @@ function createDesktopControlService(deps = {}) {
   });
   for (const method of ['stageAct', 'stageWindow']) {
     const native = observeDeps[method];
-    if (native) observeDeps[method] = opts => lifecycle.stage(native, opts);
+    if (native) observeDeps[method] = opts => {
+      const work = () => lifecycle.stage(native, opts);
+      if (method !== 'stageAct' || opts.captureAfter === false) return work();
+      return trackModelCapture({ name: opts.appName, bundleId: opts.bundleId, path: opts.appPath }, opts.windowId, work);
+    };
   }
   if (observeDeps.stageRelease) observeDeps.stageRelease = lifecycle.releaseExplicitly;
   function rememberModelScreenshot(target, windowId, shot) {
     const run = lifecycle.current();
-    if (run && !run.closed) run.popupObservation = shot?.data ? popupObservation(target, windowId, shot) : undefined;
+    if (!run || run.closed) return;
+    const key = previewKey(run.sessionId, target, windowId);
+    if (!shot?.data) {
+      run.popupObservation = undefined;
+      recentModelFrames.delete(key);
+      return;
+    }
+    shot.frameId = randomUUID();
+    shot.capturedAt = Date.now();
+    run.popupObservation = popupObservation(target, windowId, shot);
+    recentModelFrames.delete(key);
+    recentModelFrames.set(key, { at: shot.capturedAt, bounds: shot.bounds, pid: shot.ownerPid });
+    if (recentModelFrames.size > 32) recentModelFrames.delete(recentModelFrames.keys().next().value);
+  }
+
+  function previewKey(sessionId, target, windowId) {
+    return JSON.stringify([String(sessionId || ''), target.bundleId || target.path || target.name, Number(windowId)]);
+  }
+
+  async function trackModelCapture(target, windowId, capture) {
+    const run = lifecycle.current();
+    if (!run) return capture();
+    const key = previewKey(run.sessionId, target, windowId);
+    pendingModelCaptures.set(key, (pendingModelCaptures.get(key) || 0) + 1);
+    try { return await capture(); }
+    finally {
+      const count = pendingModelCaptures.get(key) - 1;
+      if (count) pendingModelCaptures.set(key, count);
+      else pendingModelCaptures.delete(key);
+    }
   }
 
   function stageCaptureResult(result, target, windowId, bounds) {
@@ -256,10 +329,12 @@ function createDesktopControlService(deps = {}) {
     const screenshot = {
       appName: target.name || '', bundleId: target.bundleId || '', path: target.path || '', windowId,
       bounds: shot.bounds || bounds || null, mimeType: shot.mimeType || 'image/png', data: shot.data,
+      ownerPid: result.ownerPid,
       bytes: Number(shot.bytes || 0), scaled: Boolean(shot.scaled), overlayCount: Number(shot.overlayCount || 0),
       panels: shot.panels || [], popupRegions: shot.popupRegions || [],
       accessibilityOptions: shot.accessibilityOptions || [],
       captureMode: shot.captureMode || 'sck_display_composite',
+      ...(shot.searchObservation ? { searchObservation: shot.searchObservation } : {}),
       imageWidth: Number(shot.imageWidth) || null, imageHeight: Number(shot.imageHeight) || null,
     };
     rememberModelScreenshot(target, windowId, screenshot);
@@ -693,14 +768,29 @@ function createDesktopControlService(deps = {}) {
       const running = await adapter.listRunningApps(observeDeps);
       const target = resolveAppTarget(query, running);
       await ensureAppAllowed(target, { sessionId: query.sessionId, db, actionLabel: '读取该应用窗口的无障碍结构。' });
-      if (query.windowId != null) {
-        await adapter.assertWindowOwnership(target, query.windowId, observeDeps);
-      }
+      const ownedWindow = query.windowId == null ? undefined : await adapter.assertWindowOwnership(target, query.windowId, observeDeps);
       const result = await adapter.captureSnapshot(target, {
         windowId: query.windowId,
         maxNodes: query.maxNodes,
         maxChars: query.maxChars,
-      }, { ...observeDeps, sessionId: query.sessionId });
+      }, { ...observeDeps, ownedWindow, sessionId: query.sessionId });
+      const run = lifecycle.current();
+      if (run && result.windowId != null) {
+        const key = previewKey(run.sessionId, target, result.windowId);
+        run.axSnapshots ||= new Map();
+        const previous = run.axSnapshots.get(key);
+        const observationId = randomUUID();
+        const nodes = new Map(result.nodes.map(node => [node.ref, JSON.stringify(node)]));
+        run.axSnapshots.delete(key);
+        run.axSnapshots.set(key, { observationId, nodes, truncated: result.truncated });
+        if (run.axSnapshots.size > 4) run.axSnapshots.delete(run.axSnapshots.keys().next().value);
+        result.observationId = observationId;
+        if (query.since && previous?.observationId === query.since && !previous.truncated && !result.truncated) {
+          result.nodes = result.nodes.filter(node => previous.nodes.get(node.ref) !== nodes.get(node.ref));
+          result.removedRefs = [...previous.nodes.keys()].filter(ref => !nodes.has(ref));
+          result.baseObservationId = query.since;
+        }
+      }
       recordActivity({
         tool: 'desktop_snapshot',
         ok: true,
@@ -746,7 +836,8 @@ function createDesktopControlService(deps = {}) {
         error.code = 'desktop_window_not_visible';
         throw error;
       }
-      const result = await adapter.captureScreenshot(target, { windowId: query.windowId }, { ...observeDeps, ownedWindow: owned });
+      const result = await trackModelCapture(target, query.windowId,
+        () => adapter.captureScreenshot(target, { windowId: query.windowId }, { ...observeDeps, ownedWindow: owned }));
       recordActivity({
         tool: 'desktop_screenshot',
         ok: true,
@@ -759,6 +850,7 @@ function createDesktopControlService(deps = {}) {
       const payload = {
         ...result,
         bounds: result.bounds || owned.bounds || null,
+        ownerPid: owned.pid,
       };
       rememberModelScreenshot(target, query.windowId, payload);
       publishPreview({
@@ -803,7 +895,8 @@ function createDesktopControlService(deps = {}) {
         error.code = 'desktop_window_required';
         throw error;
       }
-      const action = bindPopupClick({
+      const latest = lifecycle.current()?.popupObservation;
+      const action = bindPopupClick(bindFrame({
         type: query.button === 'right' ? 'right_click' : (query.double ? 'double_click' : 'click'),
         popupWindowId: query.popupWindowId,
         ref: query.ref,
@@ -811,8 +904,10 @@ function createDesktopControlService(deps = {}) {
         x: query.x, y: query.y, rx: query.rx, ry: query.ry,
         normX: query.normX, normY: query.normY,
         imageWidth: query.imageWidth, imageHeight: query.imageHeight,
+        frameId: query.frameId,
         button: query.button, double: query.double, clickCount: query.clickCount,
-      }, lifecycle.current()?.popupObservation, target, query.windowId);
+      }, latest, target, query.windowId, query.frameId ? await adapter.assertWindowOwnership(target, query.windowId, observeDeps) : null),
+      latest, target, query.windowId);
       if (platform === 'darwin' && typeof observeDeps.stageAct === 'function' && !action.ref && !action.elementPath) {
         try {
           const stageRes = await observeDeps.stageAct({
@@ -821,6 +916,8 @@ function createDesktopControlService(deps = {}) {
             bundleId: target.bundleId,
             appPath: target.path,
             actions: [action],
+            observedBounds: action.observedBounds,
+            pid: action.observedPid,
             captureAfter: false,
             restoreFocus: true,
           });
@@ -1283,8 +1380,10 @@ function createDesktopControlService(deps = {}) {
   async function captureActionResult(adapter, target, windowId, settleMs = 0, popupWaitMs = 0) {
     try {
       await assertDesktopPermissions('screenshot', permissionDeps);
-      if (settleMs > 0) await new Promise((resolve) => setTimeout(resolve, settleMs));
-      const screenshot = await adapter.captureScreenshot(target, { windowId, popupWaitMs }, observeDeps);
+      const screenshot = await trackModelCapture(target, windowId, async () => {
+        if (settleMs > 0) await new Promise((resolve) => setTimeout(resolve, settleMs));
+        return adapter.captureScreenshot(target, { windowId, popupWaitMs }, observeDeps);
+      });
       if (!screenshot?.data) throw new Error('截图未返回图像。');
       rememberModelScreenshot(target, windowId, screenshot);
       return { screenshot };
@@ -1538,6 +1637,7 @@ function createDesktopControlService(deps = {}) {
     let target = null;
     let windowId = query.windowId != null ? Number(query.windowId) : null;
     let currentBounds = null;
+    let currentWindow;
     const steps = [];
     let failedStep = null;
 
@@ -1598,6 +1698,7 @@ function createDesktopControlService(deps = {}) {
         const wins = await adapter.listWindowsForApp(target, observeDeps).catch(() => []);
         const visible = chooseWindow(wins, platform);
         if (visible) {
+          currentWindow = visible;
           windowId = visible.windowId;
           currentBounds = visible.bounds || null;
         } else if (!hasExplicitLaunch && query.autoLaunch !== false) {
@@ -1613,11 +1714,13 @@ function createDesktopControlService(deps = {}) {
           steps.push({ index: 0, type: 'launch', ok: true, windowId, auto: true });
         }
       } else {
-        const owned = await adapter.assertWindowOwnership(target, windowId, observeDeps);
-        currentBounds = owned.bounds || null;
+        currentWindow = await adapter.assertWindowOwnership(target, windowId, observeDeps);
+        currentBounds = currentWindow.bounds || null;
       }
 
-      const boundActions = rawActions.map(action => bindPopupClick(action, lifecycle.current()?.popupObservation, target, windowId));
+      const latest = lifecycle.current()?.popupObservation;
+      const boundActions = rawActions.map(action => bindPopupClick(bindFrame(action, latest, target, windowId, currentWindow), latest, target, windowId));
+      const visualAction = boundActions.find(action => action?.observedBounds);
       const hasPopupClick = boundActions.some(action => action?.popupWindowId != null);
       if (hasPopupClick && boundActions.length !== 1) {
         throw Object.assign(new Error('请单独点击截图中的弹窗，然后读取新的窗口画面。'), { code: 'desktop_act_invalid' });
@@ -1634,6 +1737,8 @@ function createDesktopControlService(deps = {}) {
             bundleId: target.bundleId,
             appPath: target.path,
             actions: boundActions,
+            observedBounds: visualAction?.observedBounds,
+            pid: visualAction?.observedPid,
             searchField: query.searchField === true,
             captureAfter: wantScreenshot,
             settleMs,
@@ -1698,7 +1803,7 @@ function createDesktopControlService(deps = {}) {
             bundleId: target.bundleId || '',
             windowId,
             bounds: stageBounds,
-            steps: [...steps, ...stageSteps],
+            steps: [...steps, ...stageSteps].map(step => ({ ...step, effect: stepEffect(step) })),
             ...(stageFailed ? { failedStep: stageFailed } : {}),
             ...stageCapture,
           };
@@ -1733,8 +1838,14 @@ function createDesktopControlService(deps = {}) {
             steps.push({ index: i + 1, type: 'launch', ok: true, windowId, alreadyRunning: launched.alreadyRunning });
           } else if (kind === 'wait') {
             const ms = Math.min(Math.max(Number(item.ms) || 300, 30), 5000);
-            await new Promise((resolve) => setTimeout(resolve, ms));
-            steps.push({ index: i + 1, type: 'wait', ok: true, ms });
+            if (item.waitFor) {
+              if (windowId == null) throw Object.assign(new Error('等待控件需要明确的窗口。'), { code: 'desktop_window_required' });
+              const elapsed = await waitForControl(adapter, target, windowId, item.waitFor, ms, actionDeps);
+              steps.push({ index: i + 1, type: 'wait', ok: true, ms: elapsed });
+            } else {
+              await new Promise((resolve) => setTimeout(resolve, ms));
+              steps.push({ index: i + 1, type: 'wait', ok: true, ms });
+            }
           } else {
             if (windowId == null) {
               const error = new Error(`应用「${target.name}」当前没有可见窗口，无法执行 ${kind || '操作'}。`);
@@ -1746,6 +1857,8 @@ function createDesktopControlService(deps = {}) {
                 windowId,
                 popupWindowId: item.popupWindowId,
                 popupBounds: item.popupBounds,
+                observedBounds: item.observedBounds,
+                observedPid: item.observedPid,
                 ref: item.ref,
                 path: item.elementPath || item.path,
                 x: item.x,
@@ -1848,7 +1961,9 @@ function createDesktopControlService(deps = {}) {
           }
           if (currentBounds && !['launch', 'wait'].includes(kind) && !['AXPress', 'AXValue'].includes(steps.at(-1)?.method)) showControlBadge(currentBounds);
           // Natural micro-pacing between chained UI actions so animations/focus settle.
-          if (i < rawActions.length - 1 && kind !== 'wait' && kind !== 'launch') {
+          const next = rawActions[i + 1];
+          const observedByNext = String(next?.type || next?.action || '').toLowerCase() === 'wait';
+          if (next && !observedByNext && !['wait', 'launch'].includes(kind) && steps.at(-1)?.valueVerified !== true && steps.at(-1)?.method !== 'AXPress') {
             await new Promise((resolve) => setTimeout(resolve, 90));
           }
         } catch (stepErr) {
@@ -1864,8 +1979,10 @@ function createDesktopControlService(deps = {}) {
         }
       }
 
+      const semanticBatch = steps.length > 0 && steps.every(step => step.method === 'AXPress' || step.valueVerified === true);
       const capture = wantScreenshot && windowId != null
-        ? await captureActionResult(adapter, target, windowId, rawActions.length > 0 && !failedStep ? settleMs : 0, failedStep ? 0 : popupWaitMs)
+        ? await captureActionResult(adapter, target, windowId,
+          rawActions.length > 0 && !failedStep && !(semanticBatch && query.settleMs == null) ? settleMs : 0, failedStep ? 0 : popupWaitMs)
         : {};
       if (capture.screenshot?.bounds) {
         currentBounds = capture.screenshot.bounds;
@@ -1924,7 +2041,7 @@ function createDesktopControlService(deps = {}) {
         bundleId: target.bundleId || '',
         windowId,
         bounds: currentBounds,
-        steps,
+        steps: steps.map(step => ({ ...step, effect: stepEffect(step) })),
         ...(failedStep ? { failedStep } : {}),
         ...capture,
       };
@@ -1974,13 +2091,31 @@ function createDesktopControlService(deps = {}) {
       error.code = 'desktop_window_not_visible';
       throw error;
     }
-    const shot = await adapter.captureScreenshot(target, {
+    const key = previewKey(query.sessionId, target, windowId);
+    const recent = recentModelFrames.get(key);
+    if (query.ifUpdatedAfter > 0 && pendingModelCaptures.has(key)) {
+      return { ok: true, unchanged: true, windowId, updatedAt: query.ifUpdatedAfter };
+    }
+    if (recent && query.ifUpdatedAfter === recent.at && Date.now() - recent.at < PREVIEW_REUSE_MS &&
+        (recent.pid == null || recent.pid === owned.pid) && sameBounds(recent.bounds, owned.bounds)) {
+      return { ok: true, unchanged: true, windowId, updatedAt: recent.at };
+    }
+    const captureOptions = {
       windowId,
       maxEdge: Number(query.maxEdge) || 640,
       format: 'jpeg',
       quality: 0.72,
       includePopups: true,
-    }, { ...observeDeps, ownedWindow: owned });
+    };
+    const captureKey = JSON.stringify([key, captureOptions.maxEdge, owned.pid, owned.bounds]);
+    let capture = pendingPreviews.get(captureKey);
+    if (!capture) {
+      capture = adapter.captureScreenshot(target, captureOptions, { ...observeDeps, ownedWindow: owned });
+      pendingPreviews.set(captureKey, capture);
+    }
+    let shot;
+    try { shot = await capture; }
+    finally { if (pendingPreviews.get(captureKey) === capture) pendingPreviews.delete(captureKey); }
     return {
       ok: true,
       sessionId: String(query.sessionId || ''),

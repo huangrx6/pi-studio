@@ -1,0 +1,77 @@
+const path = require('node:path');
+const { pathToFileURL } = require('node:url');
+const { BrowserWindow, nativeTheme } = require('electron');
+const { DEV, getWindow } = require('../../core/state.cjs');
+
+let activeReview;
+
+function assertPluginInstallSender(event) {
+  const parent = getWindow();
+  if (!parent || parent.isDestroyed() || event.sender !== parent.webContents ||
+      !event.senderFrame || event.senderFrame !== parent.webContents.mainFrame) {
+    throw new Error('插件安装只能从 Pi Studio 主窗口发起。');
+  }
+  return parent;
+}
+
+function confirmPluginInstall(event, review) {
+  const parent = assertPluginInstallSender(event);
+  if (activeReview) throw new Error('请先完成已打开的插件安装预览。');
+  const [width, height] = parent.getContentSize();
+  const window = new BrowserWindow({
+    parent, modal: true, frame: false, transparent: true, show: false,
+    width: Math.min(width, 800), height: Math.min(height, 660),
+    movable: false, resizable: false, skipTaskbar: true,
+    title: 'Pi Studio · 插件安装预览',
+    webPreferences: {
+      preload: path.join(__dirname, '../../../preload/plugin-review.cjs'),
+      sandbox: true, contextIsolation: true, nodeIntegration: false,
+      partition: 'studio-plugin-review', devTools: false, webviewTag: false,
+    },
+  });
+  activeReview = window;
+  const contents = window.webContents;
+  const url = DEV ? 'http://127.0.0.1:5180/plugin-review.html'
+    : pathToFileURL(path.join(__dirname, '../../../../dist/renderer/plugin-review.html')).href;
+  contents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  contents.on('will-navigate', navigation => navigation.preventDefault());
+  contents.on('will-redirect', navigation => navigation.preventDefault());
+  contents.session.setPermissionCheckHandler(() => false);
+  contents.session.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
+
+  // Only this window's top frame receives the preview and can answer it.
+  const validReviewFrame = request => request.sender === contents && request.senderFrame === contents.mainFrame &&
+    request.senderFrame?.url === url;
+  const plain = value => String(value ?? '').replace(/[\p{Cc}\p{Cf}]/gu, ' ');
+  return new Promise((resolve, reject) => {
+    let decision;
+    contents.ipc.handle('pi:plugin-review-read', request => {
+      if (!validReviewFrame(request)) throw new Error('插件安装预览来源无效。');
+      return {
+        preview: {
+          ...review.preview, name: plain(review.preview.name), publisher: plain(review.preview.publisher),
+          source: plain(review.preview.source), description: plain(review.preview.description),
+        },
+        execution: { ...review.execution, name: plain(review.execution.name) },
+        theme: nativeTheme.shouldUseDarkColors ? 'dark' : 'light',
+      };
+    });
+    contents.ipc.handle('pi:plugin-review-respond', (request, accepted) => {
+      if (!validReviewFrame(request) || decision !== undefined || typeof accepted !== 'boolean') return;
+      decision = accepted;
+      window.close();
+    });
+    window.once('closed', () => {
+      activeReview = undefined;
+      resolve(decision === true);
+    });
+    window.once('ready-to-show', () => { if (!window.isDestroyed()) window.show(); });
+    contents.once('render-process-gone', () => { if (!window.isDestroyed()) window.destroy(); });
+    void window.loadURL(url).catch(error => {
+      reject(new Error('无法打开插件安装预览。', { cause: error }));
+      if (!window.isDestroyed()) window.destroy();
+    });
+  });
+}
+
+module.exports = { assertPluginInstallSender, confirmPluginInstall };

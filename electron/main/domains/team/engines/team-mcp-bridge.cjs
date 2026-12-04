@@ -221,6 +221,7 @@ function executeTeamBridgeTool(toolName, args = {}, grant) {
     if (!task.roomId) throw new Error('提交 DAG 计划需要任务关联一个项目群聊频道');
     const msg = proposeDagPlan({
       roomId: task.roomId,
+      taskId: task.id,
       botId: bot?.id || '',
       summary: args.summary,
       nodes: args.nodes,

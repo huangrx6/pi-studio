@@ -2,20 +2,24 @@ const path = require('node:path');
 const { execFile } = require('node:child_process');
 const { randomUUID } = require('node:crypto');
 const { pathToFileURL } = require('node:url');
-const { WebContentsView, dialog, ipcMain, shell } = require('electron');
+const { app, BaseWindow, WebContentsView, dialog, ipcMain, screen, shell } = require('electron');
 const { DEV, getWindow } = require('../../core/state.cjs');
 const { getStudioDatabase } = require('../../core/studio-db.cjs');
 const { resolveBrowserOpenUrl } = require('../../domains/browser/service/open-target.cjs');
 const { normalizeExternalHttpUrl } = require('../../core/external-url.cjs');
 const { isAllowedLocalHtmlUrl } = require('../../domains/browser/local-html.cjs');
 const { installRendererSecurity, showMainWindow } = require('../window/index.cjs');
-const { fitToolBounds, dragToolBounds, placementForBounds } = require('./bounds.cjs');
+const {
+  fitToolBounds, dragToolBounds, placementForBounds, detachedToolBounds, restoreDetachedToolBounds, MIN_WIDTH, MIN_HEIGHT,
+} = require('./bounds.cjs');
 const { TOOL_SHORTCUT_DEFAULTS, matchToolWindowShortcut, normalizeToolShortcuts } = require('./shortcuts.cjs');
 const {
   clearSavedToolPlacement,
   getFloatingWorkspacePreferences,
   loadSavedToolPlacement,
+  loadDetachedToolBounds,
   saveToolPlacement,
+  saveDetachedToolBounds,
   setFloatingWorkspacePreferences,
 } = require('./settings.cjs');
 
@@ -24,10 +28,12 @@ let context = { key: 'studio', title: 'Pi Studio' };
 let activeKey = context.key;
 let toolView;
 let host;
+let detachedWindow;
+let windowModeOverride;
 let loading;
 let pendingReveal = false;
 const anchors = new WeakMap();
-let attached = false;
+let embedded = false;
 let maximized = false;
 let placement = { offsetX: 0, offsetY: 0 };
 let placementLoaded = false;
@@ -36,6 +42,7 @@ let drag;
 let toolShortcuts = { ...TOOL_SHORTCUT_DEFAULTS };
 let pendingQuitConfirm = null;
 const dragHandles = new Set(['move', 'n', 'ne', 'e', 'se', 's', 'sw', 'w', 'nw']);
+const visibilityEvents = ['show', 'hide', 'minimize', 'restore'];
 
 function ensurePlacementLoaded() {
   if (placementLoaded) return;
@@ -78,6 +85,11 @@ function resetToolWindowPlacement() {
   placementLoaded = true;
   placement = { offsetX: 0, offsetY: 0 };
   clearSavedToolPlacement();
+  saveDetachedToolBounds(null);
+  if (detachedWindow) {
+    if (detachedWindow.isMaximized()) detachedWindow.unmaximize();
+    detachedWindow.setBounds(defaultDetachedPlacement().bounds);
+  }
   fitView();
   if (toolView) publish();
 }
@@ -94,11 +106,12 @@ function assertSender(event, contents) {
 }
 
 function visible() {
-  return Boolean(attached && host && !host.isDestroyed() && host.isVisible() && !host.isMinimized());
+  const window = detachedWindow || (embedded ? host : undefined);
+  return Boolean(window && !window.isDestroyed() && window.isVisible() && !window.isMinimized());
 }
 
 function state() {
-  return { groups: [...groups], key: activeKey, maximized, visible: visible() };
+  return { groups: [...groups], key: activeKey, detached: Boolean(detachedWindow), maximized, visible: visible() };
 }
 
 function publish() {
@@ -107,7 +120,10 @@ function publish() {
 
 function publishVisibility() {
   publish();
-  if (host && !host.isDestroyed()) host.webContents.send('pi:tool-window-visibility', visible());
+  if (host && !host.isDestroyed()) {
+    const isVisible = visible();
+    host.webContents.send('pi:tool-window-visibility', isVisible, isVisible && embedded);
+  }
 }
 
 function browserUrl(value, cwd) {
@@ -134,6 +150,7 @@ function groupFor(owner) {
         return {
           ...tab,
           ...(customTitle ? { customTitle } : {}),
+          suspended: true,
         };
       });
     const active = saved?.active === '' || tabs.some(tab => tab.id === saved?.active) ? saved.active : tabs[0]?.id || '';
@@ -200,6 +217,7 @@ function openTab(group, request) {
     if (kind === 'extension') tab.panelId = request.panelId;
     group.tabs.push(tab);
   }
+  delete tab.suspended;
   if (request.loadGuest || request.background) tab.loadGuest = true;
   if (request.library === 'history' || request.library === 'downloads') tab.libraryRequest = { id: randomUUID(), view: request.library };
   const keepCurrentActive = Boolean(request.background) && Boolean(group.active) && group.tabs.some(item => item.id === group.active);
@@ -225,7 +243,7 @@ function sameBounds(a, b) {
 }
 
 function fitView() {
-  if (!toolView || !host || host.isDestroyed()) return;
+  if (!toolView || detachedWindow || !host || host.isDestroyed()) return;
   ensurePlacementLoaded();
   const area = viewArea();
   if (drag && (drag.area.zoom !== area.zoom || !sameBounds(drag.area, area))) drag = undefined;
@@ -236,7 +254,7 @@ function fitView() {
 }
 
 function dragView({ phase, handle, x, y }) {
-  if (!attached || !dragHandles.has(handle) || !Number.isFinite(x) || !Number.isFinite(y)) return;
+  if (!embedded || !dragHandles.has(handle) || !Number.isFinite(x) || !Number.isFinite(y)) return;
   if (phase === 'start') {
     if (!maximized || handle !== 'move') drag = { handle, x, y, area: viewArea(), bounds: toolView.getBounds(), placement, maximized };
     return;
@@ -258,14 +276,113 @@ function dragView({ phase, handle, x, y }) {
   if (maximized !== wasMaximized) publish();
 }
 
-function hideTools() {
+function hideTools({ overlayOnly = false } = {}) {
+  if (overlayOnly && detachedWindow) return;
   pendingReveal = false;
   drag = undefined;
-  if (!attached || !host || host.isDestroyed()) return;
-  attached = false;
+  if (detachedWindow) {
+    detachedWindow.hide();
+    return;
+  }
+  if (!embedded || !host || host.isDestroyed()) return;
+  embedded = false;
   host.contentView.removeChildView(toolView);
   if (host.isVisible() && !host.isMinimized()) host.webContents.focus();
   publishVisibility();
+}
+
+function defaultDetachedPlacement() {
+  const mainBounds = host.getBounds();
+  const { workArea } = screen.getDisplayMatching(mainBounds);
+  const prefs = getFloatingWorkspacePreferences();
+  const panelBounds = fitToolBounds(viewArea(), placement, false, prefs.defaultSizePreset);
+  return { workArea, bounds: detachedToolBounds(workArea, mainBounds, panelBounds) };
+}
+
+function recordDetachedPlacement(window) {
+  if (!window.isDestroyed() && getFloatingWorkspacePreferences().rememberPlacement) {
+    saveDetachedToolBounds(window.getNormalBounds());
+  }
+}
+
+function createDetachedWindow(prefs) {
+  const initial = defaultDetachedPlacement();
+  const saved = prefs.rememberPlacement ? loadDetachedToolBounds() : null;
+  const display = saved && screen.getDisplayMatching(saved);
+  const restored = display && restoreDetachedToolBounds(saved, display.workArea);
+  const area = restored ? display.workArea : initial.workArea;
+  const window = new BaseWindow({
+    ...(restored || initial.bounds),
+    minWidth: Math.min(MIN_WIDTH, area.width),
+    minHeight: Math.min(MIN_HEIGHT, area.height),
+    title: '浮动工作区 · Pi Studio',
+    backgroundColor: host.getBackgroundColor(),
+    autoHideMenuBar: true,
+    show: false,
+  });
+  const view = toolView;
+  const fitDetachedView = () => {
+    const [width, height] = window.getContentSize();
+    view.setBounds({ x: 0, y: 0, width, height });
+  };
+  let placementTimer;
+  const savePlacement = () => {
+    clearTimeout(placementTimer);
+    recordDetachedPlacement(window);
+  };
+  const schedulePlacement = () => {
+    clearTimeout(placementTimer);
+    placementTimer = setTimeout(savePlacement, 300);
+  };
+  for (const event of visibilityEvents) window.on(event, publishVisibility);
+  window.on('resize', fitDetachedView);
+  window.on('resize', schedulePlacement);
+  window.on('move', schedulePlacement);
+  window.on('hide', savePlacement);
+  window.on('close', event => {
+    if (app.isQuitting) { savePlacement(); return; }
+    event.preventDefault();
+    hideTools();
+  });
+  window.on('closed', () => {
+    clearTimeout(placementTimer);
+    if (detachedWindow !== window) return;
+    detachedWindow = undefined;
+    publishVisibility();
+  });
+  // Move the existing view so native browser guests and running terminals keep their owners.
+  drag = undefined;
+  if (embedded) host.contentView.removeChildView(view);
+  embedded = false;
+  detachedWindow = window;
+  window.contentView.addChildView(view);
+  fitDetachedView();
+}
+
+function closeDetachedWindow() {
+  if (!detachedWindow) return;
+  const window = detachedWindow;
+  recordDetachedPlacement(window);
+  detachedWindow = undefined;
+  window.contentView.removeChildView(toolView);
+  window.destroy();
+}
+
+function changeWindowMode(mode) {
+  windowModeOverride = mode;
+  return reveal();
+}
+
+function toggleMaximized() {
+  if (detachedWindow) {
+    if (detachedWindow.isMaximized()) detachedWindow.unmaximize();
+    else detachedWindow.maximize();
+    return;
+  }
+  drag = undefined;
+  maximized = !maximized;
+  fitView();
+  publish();
 }
 
 function loadView() {
@@ -281,19 +398,13 @@ function loadView() {
   const contents = view.webContents;
   view.setBackgroundColor('#00000000');
   const handleShortcut = (event, input) => {
-    if (!attached) return;
+    if (!visible()) return;
     const action = matchToolWindowShortcut(input, toolShortcuts, process.platform);
     if (!action) return;
     event.preventDefault();
     if (input.isAutoRepeat) return;
     if (action === 'toggleToolWindow') return hideTools();
-    if (action === 'toggleToolWindowMaximize') {
-      drag = undefined;
-      maximized = !maximized;
-      fitView();
-      publish();
-      return;
-    }
+    if (action === 'toggleToolWindowMaximize') return toggleMaximized();
     if (action === 'newToolTerminal' || action === 'openTerminal') {
       openTab(groupFor(effectiveOwner(context)), { kind: 'terminal' });
       contents.focus();
@@ -311,7 +422,6 @@ function loadView() {
   fitView();
   const url = DEV ? 'http://127.0.0.1:5180/tools.html' : pathToFileURL(path.join(__dirname, '../../../../dist/renderer/tools.html')).href;
   installRendererSecurity(contents, url);
-  const visibilityEvents = ['show', 'hide', 'minimize', 'restore'];
   for (const event of visibilityEvents) main.on(event, publishVisibility);
   main.on('resize', fitView);
   const close = () => { if (!contents.isDestroyed()) contents.close(); };
@@ -322,11 +432,13 @@ function loadView() {
     main.removeListener('resize', fitView);
     main.removeListener('closed', close);
     if (toolView !== view) return;
-    if (attached && !main.isDestroyed()) main.contentView.removeChildView(view);
+    if (embedded && !main.isDestroyed()) main.contentView.removeChildView(view);
+    closeDetachedWindow();
     toolView = undefined;
     host = undefined;
     loading = undefined;
-    attached = false;
+    embedded = false;
+    windowModeOverride = undefined;
     pendingReveal = false;
     maximized = false;
     placement = { offsetX: 0, offsetY: 0 };
@@ -334,7 +446,7 @@ function loadView() {
     defaultMaximizedApplied = false;
     drag = undefined;
     groups.clear();
-    if (!main.isDestroyed()) main.webContents.send('pi:tool-window-visibility', false);
+    if (!main.isDestroyed()) main.webContents.send('pi:tool-window-visibility', false, false);
   });
   loading = contents.loadURL(url).catch(error => { close(); throw error; });
   return loading;
@@ -346,12 +458,20 @@ async function reveal() {
   await loadView();
   if (!pendingReveal || !toolContents() || host.isDestroyed()) return;
   pendingReveal = false;
-  showMainWindow();
-  if (!attached) {
-    fitView();
-    host.contentView.addChildView(toolView);
-    attached = true;
-    fitView();
+  const prefs = getFloatingWorkspacePreferences();
+  if ((windowModeOverride || prefs.defaultWindowMode) === 'detached') {
+    if (!detachedWindow) createDetachedWindow(prefs);
+    if (detachedWindow.isMinimized()) detachedWindow.restore();
+    detachedWindow.show();
+  } else {
+    closeDetachedWindow();
+    showMainWindow();
+    if (!embedded) {
+      fitView();
+      host.contentView.addChildView(toolView);
+      embedded = true;
+      fitView();
+    }
   }
   toolView.webContents.focus();
   publishVisibility();
@@ -436,8 +556,12 @@ async function command(key, value) {
       return;
     }
     if (value.kind === 'start') group.active = '';
-    else if (value.kind === 'activate' && group.tabs.some(tab => tab.id === value.id)) group.active = value.id;
-    else if (value.kind === 'rename') {
+    else if (value.kind === 'activate') {
+      const tab = group.tabs.find(item => item.id === value.id);
+      if (!tab) return;
+      delete tab.suspended;
+      group.active = tab.id;
+    } else if (value.kind === 'rename') {
       const tab = group.tabs.find(item => item.id === value.id);
       if (!tab) return;
       const nextCustom = typeof value.title === 'string' ? value.title.trim().slice(0, 80) : '';
@@ -453,15 +577,12 @@ async function command(key, value) {
       tab.id = randomUUID();
       group.active = tab.id;
     } else if (value.kind === 'hide') { hideTools(); return; }
-    else if (value.kind === 'maximize') {
-      drag = undefined;
-      maximized = !maximized;
-      fitView();
-      publish();
-      return;
-    } else if (value.kind === 'status-detail') {
+    else if (value.kind === 'maximize') return toggleMaximized();
+    else if (value.kind === 'detach') return changeWindowMode('detached');
+    else if (value.kind === 'embed') return changeWindowMode('embedded');
+    else if (value.kind === 'status-detail') {
       if (key !== effectiveOwner(context).key) throw new Error('请先切回此工具所属的对话');
-      hideTools();
+      hideTools({ overlayOnly: true });
       showMainWindow().webContents.send('pi:extension-panel-requested', { panelId: value.panelId, ownerKey: context.key, sessionId: context.sessionId });
       return;
     } else if (value.kind === 'action') {
@@ -469,7 +590,7 @@ async function command(key, value) {
       const targetKey = context.key;
       if (targetKey === 'studio' && ['prompt', 'file'].includes(value.action?.kind)) throw new Error('请先选择要接收内容的对话');
       if (targetKey.startsWith('room:') && value.action?.kind === 'prompt') throw new Error('团队群聊暂不支持从工具面板发送提示词');
-      hideTools();
+      hideTools({ overlayOnly: true });
       const win = showMainWindow();
       win.webContents.send('pi:tool-window-action', { ...value.action, ownerKey: targetKey });
       return;
@@ -488,6 +609,7 @@ async function dispatchBrowserCommand(command) {
   if (!match) return;
   if (command.type === 'close-tab') return closeTabs(match.group, [match.tab.id]);
   if (command.type === 'focus' || command.type === 'reveal') {
+    delete match.tab.suspended;
     match.group.active = match.tab.id;
     save(match.group);
     if (match.group.context.key === effectiveOwner(context).key) await reveal();
@@ -553,20 +675,23 @@ function forgetToolWindowOwners(keys) {
 }
 
 async function toggleMaximizeTools() {
-  if (!getFloatingWorkspacePreferences().enabled) {
+  const prefs = getFloatingWorkspacePreferences();
+  if (!prefs.enabled) {
     hideTools();
     return;
   }
-  if (!attached) {
+  if (detachedWindow || (!embedded && (windowModeOverride || prefs.defaultWindowMode) === 'detached')) {
+    if (!visible()) await openTools();
+    if (detachedWindow && visible()) toggleMaximized();
+    return;
+  }
+  if (!embedded) {
     maximized = true;
     defaultMaximizedApplied = true;
     await openTools();
     return;
   }
-  drag = undefined;
-  maximized = !maximized;
-  fitView();
-  publish();
+  toggleMaximized();
 }
 
 function detectChildCommandsByPpid(pids) {
@@ -676,8 +801,8 @@ async function confirmQuitIfToolsActive() {
 
   const mainWin = getWindow();
   if (mainWin && !mainWin.isDestroyed() && !mainWin.webContents.isDestroyed()) {
-    const wasAttached = attached;
-    if (attached) hideTools();
+    const wasEmbedded = embedded;
+    if (wasEmbedded) hideTools();
     if (!mainWin.isVisible() || mainWin.isMinimized()) showMainWindow();
     else mainWin.focus();
 
@@ -702,7 +827,7 @@ async function confirmQuitIfToolsActive() {
     });
 
     if (action === 'cancel') {
-      if (wasAttached) void reveal().catch(() => {});
+      if (wasEmbedded) void reveal().catch(() => {});
       return { proceed: false };
     }
     if (action === 'quit-clear') {
@@ -738,7 +863,7 @@ async function confirmQuitIfToolsActive() {
     title: '确认退出 Pi Studio',
     message: `当前有 ${summaryParts.join('，且有 ')}。是否确认退出？`,
     detail: lines.join('\n'),
-    buttons: ['退出并清空终端标签', '退出并保留标签', '取消'],
+    buttons: ['退出并保留标签', '退出并清空终端标签', '取消'],
     defaultId: 2,
     cancelId: 2,
     noLink: true,
@@ -747,7 +872,7 @@ async function confirmQuitIfToolsActive() {
     if (process.platform !== 'darwin' && (!mainWin || mainWin.isDestroyed())) showMainWindow();
     return { proceed: false };
   }
-  if (response === 0) {
+  if (response === 1) {
     return { proceed: true, onConfirmed: clearTerminalTabsOnQuit };
   }
   return { proceed: true };
@@ -777,9 +902,9 @@ function registerToolWindowIpc() {
     assertSender(event, getWindow()?.webContents);
     return openTools(request);
   });
-  ipcMain.handle('pi:tool-window-hide', event => {
+  ipcMain.handle('pi:tool-window-hide', (event, options) => {
     assertSender(event, getWindow()?.webContents);
-    hideTools();
+    hideTools({ overlayOnly: options?.overlayOnly === true });
   });
   ipcMain.handle('pi:tool-window-drag', (event, gesture) => {
     assertSender(event, toolContents());
@@ -791,7 +916,7 @@ function registerToolWindowIpc() {
       hideTools();
       return;
     }
-    return attached || pendingReveal ? hideTools() : openTools();
+    return embedded || pendingReveal ? hideTools() : openTools();
   });
   ipcMain.handle('pi:tool-window-maximize', event => {
     assertSender(event, getWindow()?.webContents);
@@ -808,6 +933,7 @@ function registerToolWindowIpc() {
   ipcMain.handle('pi:floating-workspace-set-settings', (event, patch = {}) => {
     assertSender(event, getWindow()?.webContents);
     const next = setFloatingWorkspacePreferences(patch);
+    if (Object.hasOwn(patch ?? {}, 'defaultWindowMode')) windowModeOverride = undefined;
     if (!next.enabled) {
       hideTools();
     }
@@ -825,8 +951,13 @@ function registerToolWindowIpc() {
       if (toolView) publish();
     }
     if (patch && Object.prototype.hasOwnProperty.call(patch, 'rememberPlacement')) {
-      if (!next.rememberPlacement) clearSavedToolPlacement();
-      else saveToolPlacement(placement);
+      if (!next.rememberPlacement) {
+        clearSavedToolPlacement();
+        saveDetachedToolBounds(null);
+      } else {
+        saveToolPlacement(placement);
+        if (detachedWindow) recordDetachedPlacement(detachedWindow);
+      }
     }
     if (patch && Object.prototype.hasOwnProperty.call(patch, 'scopeMode')) {
       const target = effectiveOwner(context);

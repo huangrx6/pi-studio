@@ -32,8 +32,8 @@ type Env = {
 type Scene = NonNullable<ReturnType<typeof buildScene>>;
 
 const RANGE = { intensity: [0, 1, 0.7], scale: [0.25, 4, 1], speed: [0, 4, 1] };
-/** DPR cap, pixel budget, pull easing (per s), first second of flow, longest frame step (s). */
-const LIMITS = { dpr: 2, ease: 3, pixels: 2_000_000, start: 80, step: 0.1 };
+/** DPR cap, pixel budget, pull easing (per s), first second of flow, longest frame step (s), frame interval (ms). */
+const LIMITS = { dpr: 1, ease: 3, pixels: 360_000, start: 80, step: 0.1, minFrameMs: 32 };
 const UNIFORMS = ['view', 'field', 'base', 'accent', 'ink'];
 const VERTEX = `attribute vec2 position;
 void main() { gl_Position = vec4(position, 0.0, 1.0); }`;
@@ -149,7 +149,7 @@ class Field {
   private stopPointer: (() => void) | null = null;
   private scene: Scene | null = null;
   private live: Live | null = null;
-  private box: { height: number; width: number };
+  private box: { left: number; top: number; height: number; width: number };
   private onScreen = true;
   private frame = 0;
   private last = 0;
@@ -244,7 +244,8 @@ class Field {
 
   private aim(event: PointerEvent | null) {
     const { canvas } = this.env;
-    const { height, left, top, width } = canvas.getBoundingClientRect();
+    const rect = this.box.width >= 1 && this.box.height >= 1 ? this.box : canvas.getBoundingClientRect();
+    const { height, left, top, width } = rect;
     const side = Math.max(1, Math.min(width, height));
     const [centreX, centreY] = [left + width / 2, top + height / 2];
     const x = event ? (event.clientX - centreX) / side : this.pointer.x;
@@ -268,6 +269,10 @@ class Field {
     const { live, motion, onScreen, scene } = this;
     const held = !(live && scene && onScreen) || live.paused || motion.matches;
     const running = !(held || document.hidden);
+    if (running && this.last && now - this.last < LIMITS.minFrameMs) {
+      this.frame = requestAnimationFrame(this.tick);
+      return;
+    }
     const step = running && this.last ? (now - this.last) / 1000 : 0;
     this.last = running ? now : 0;
     this.frame = running ? requestAnimationFrame(this.tick) : 0;

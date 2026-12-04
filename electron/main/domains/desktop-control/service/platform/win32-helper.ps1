@@ -408,12 +408,56 @@ public static class PiWin32Desktop
         catch { return null; }
     }
 
-    public static Dictionary<string, object> SnapshotWindow(long hwndLong, int maxNodes)
+    private static AutomationElement WindowElement(long hwndLong, int pid)
     {
         IntPtr hwnd = new IntPtr(hwndLong);
-        if (!IsWindow(hwnd)) throw new Exception("window_not_found");
+        uint owner;
+        GetWindowThreadProcessId(hwnd, out owner);
+        if (!IsWindow(hwnd) || owner != (uint)pid) throw new InvalidOperationException("desktop_window_mismatch");
         var root = AutomationElement.FromHandle(hwnd);
         if (root == null) throw new Exception("window_not_found");
+        return root;
+    }
+
+    private static string ElementIdentity(AutomationElement el)
+    {
+        try
+        {
+            var id = el.GetRuntimeId();
+            if (id == null || id.Length == 0) return "";
+            var info = el.Current;
+            var fields = new string[] { string.Join(".", id), info.ProcessId.ToString(), info.AutomationId,
+                info.ControlType.ProgrammaticName, info.Name, info.ClassName };
+            return string.Concat(Array.ConvertAll(fields, v => (v ?? "").Length + ":" + (v ?? "")));
+        }
+        catch { return ""; }
+    }
+
+    public static Dictionary<string, object> ResolveElement(long hwnd, int pid, string path, string identity)
+    {
+        if (string.IsNullOrEmpty(path) || string.IsNullOrEmpty(identity)) throw new InvalidOperationException("desktop_target_not_found");
+        var parts = path.Split('/');
+        if (parts[0] != "1" || parts.Length > 25) throw new InvalidOperationException("desktop_target_not_found");
+        var element = WindowElement(hwnd, pid);
+        var walker = TreeWalker.ControlViewWalker;
+        for (int depth = 1; depth < parts.Length; depth++)
+        {
+            int index;
+            if (!int.TryParse(parts[depth], out index) || index < 1 || index > 200)
+                throw new InvalidOperationException("desktop_target_not_found");
+            element = walker.GetFirstChild(element);
+            while (element != null && --index > 0) element = walker.GetNextSibling(element);
+            if (element == null) throw new InvalidOperationException("desktop_target_not_found");
+        }
+        if (ElementIdentity(element) != identity) throw new InvalidOperationException("desktop_target_not_found");
+        if (IsSecureElement(element)) throw new InvalidOperationException("desktop_secure_target");
+        if (!element.Current.IsEnabled) throw new InvalidOperationException("desktop_target_not_enabled");
+        return new Dictionary<string, object> { { "bounds", SafeBounds(element) } };
+    }
+
+    public static Dictionary<string, object> SnapshotWindow(long hwndLong, int pid, int maxNodes)
+    {
+        var root = WindowElement(hwndLong, pid);
 
         var nodes = new List<Dictionary<string, object>>();
         bool truncated = false;
@@ -423,7 +467,7 @@ public static class PiWin32Desktop
         return new Dictionary<string, object>
         {
             { "windowId", hwndLong },
-            { "title", GetTitle(hwnd) },
+            { "title", GetTitle(new IntPtr(hwndLong)) },
             { "nodes", nodes },
             { "truncated", truncated }
         };
@@ -455,6 +499,7 @@ public static class PiWin32Desktop
             var node = new Dictionary<string, object>
             {
                 { "ref", "n" + (nodes.Count + 1) },
+                { "identity", ElementIdentity(el) },
                 { "role", role },
                 { "name", name },
                 { "value", val },
@@ -464,6 +509,7 @@ public static class PiWin32Desktop
                 { "bounds", bounds },
                 { "secure", secure }
             };
+            try { node["enabled"] = el.Current.IsEnabled; node["focused"] = el.Current.HasKeyboardFocus; } catch { }
             nodes.Add(node);
         }
 
@@ -527,12 +573,37 @@ public static class PiWin32Desktop
         inp[0].U.mi.dy = ay;
         inp[0].U.mi.mouseData = mouseData;
         inp[0].U.mi.dwFlags = flags | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK;
-        SendInput(1, inp, Marshal.SizeOf(typeof(INPUT)));
+        if (SendInput(1, inp, Marshal.SizeOf(typeof(INPUT))) != 1)
+            throw new InvalidOperationException("desktop_action_outcome_unknown");
     }
 
     public static void ClickAt(long hwndLong, int x, int y, string button)
     {
         ClickChecked(x, y, button, () => RequirePoint(hwndLong, x, y));
+    }
+
+    public static void ClickFrame(long hwnd, int pid, int left, int top, int width, int height, int x, int y, string button)
+    {
+        ClickChecked(x, y, button, () => {
+            var window = new IntPtr(hwnd);
+            var rect = GetBounds(window);
+            if (!IsOwnedSurface(window, window, pid) || Math.Abs(rect.Left - left) > 1 || Math.Abs(rect.Top - top) > 1 ||
+                Math.Abs(rect.Right - rect.Left - width) > 1 || Math.Abs(rect.Bottom - rect.Top - height) > 1)
+                throw new InvalidOperationException("desktop_frame_changed");
+            RequirePoint(hwnd, x, y);
+        });
+    }
+
+    public static void ClickElement(long hwnd, int pid, string path, string identity, int x, int y, string button)
+    {
+        ClickChecked(x, y, button, () => {
+            RequirePoint(hwnd, x, y);
+            var rect = ResolveElement(hwnd, pid, path, identity)["bounds"] as Dictionary<string, object>;
+            if (rect == null || Math.Abs((int)rect["x"] + (int)rect["width"] / 2.0 - x) > 1 ||
+                Math.Abs((int)rect["y"] + (int)rect["height"] / 2.0 - y) > 1)
+                throw new InvalidOperationException("desktop_target_not_found");
+            RequirePoint(hwnd, x, y);
+        });
     }
 
     public static void ClickPopup(long windowId, int pid, long popupId, int left, int top, int width, int height, int x, int y, string button)
@@ -606,10 +677,16 @@ public static class PiWin32Desktop
     {
         RequireForeground(hwndLong);
         if (string.IsNullOrEmpty(text)) return;
+        bool sent = false;
         foreach (char ch in text)
         {
             if (ch == '\r') continue;
-            RequireForeground(hwndLong);
+            try { RequireForeground(hwndLong); }
+            catch
+            {
+                if (sent) throw new InvalidOperationException("desktop_action_outcome_unknown");
+                throw;
+            }
             var pair = new INPUT[2];
             pair[0].type = INPUT_KEYBOARD;
             pair[0].U.ki.wScan = (ushort)ch;
@@ -617,7 +694,13 @@ public static class PiWin32Desktop
             pair[1].type = INPUT_KEYBOARD;
             pair[1].U.ki.wScan = (ushort)ch;
             pair[1].U.ki.dwFlags = KEYEVENTF_UNICODE | KEYEVENTF_KEYUP;
-            SendInput(2, pair, Marshal.SizeOf(typeof(INPUT)));
+            uint delivered = SendInput(2, pair, Marshal.SizeOf(typeof(INPUT)));
+            if (delivered != 2)
+            {
+                if (delivered == 1) SendInput(1, new INPUT[] { pair[1] }, Marshal.SizeOf(typeof(INPUT)));
+                throw new InvalidOperationException(sent || delivered != 0 ? "desktop_action_outcome_unknown" : "desktop_input_not_delivered");
+            }
+            sent = true;
             Thread.Sleep(4);
         }
     }
@@ -761,7 +844,10 @@ while ($true) {
             }
             'snapshot' {
                 $maxNodes = if ($p.maxNodes) { [int]$p.maxNodes } else { 80 }
-                $data = [PiWin32Desktop]::SnapshotWindow([long]$p.windowId, $maxNodes)
+                $data = [PiWin32Desktop]::SnapshotWindow([long]$p.windowId, [int]$p.pid, $maxNodes)
+            }
+            'resolve_element' {
+                $data = [PiWin32Desktop]::ResolveElement([long]$p.windowId, [int]$p.pid, [string]$p.path, [string]$p.identity)
             }
             'screenshot' {
                 $maxEdge = if ($p.maxEdge) { [int]$p.maxEdge } else { 1600 }
@@ -775,6 +861,13 @@ while ($true) {
                     $b = $p.popupBounds
                     [PiWin32Desktop]::ClickPopup([long]$p.windowId, [int]$p.pid, [long]$p.popupWindowId,
                         [int]$b.x, [int]$b.y, [int]$b.width, [int]$b.height, [int]$p.x, [int]$p.y, [string]$p.button)
+                } elseif ($p.elementIdentity) {
+                    [PiWin32Desktop]::ClickElement([long]$p.windowId, [int]$p.pid, [string]$p.elementPath,
+                        [string]$p.elementIdentity, [int]$p.x, [int]$p.y, [string]$p.button)
+                } elseif ($p.frameBounds) {
+                    $b = $p.frameBounds
+                    [PiWin32Desktop]::ClickFrame([long]$p.windowId, [int]$p.pid, [int]$b.x, [int]$b.y,
+                        [int]$b.width, [int]$b.height, [int]$p.x, [int]$p.y, [string]$p.button)
                 } else {
                     [PiWin32Desktop]::ClickAt([long]$p.windowId, [int]$p.x, [int]$p.y, [string]$p.button)
                 }

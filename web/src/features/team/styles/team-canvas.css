@@ -1,4 +1,14 @@
-/* Shared Team header breadcrumb, notices, and dialog member checkboxes */
+/* Primary actions follow the same theme-inverted colors as settings and plans. */
+.tm-canvas .primary-button:not(:disabled) {
+  background: var(--text);
+  border-color: var(--text);
+  color: var(--bg);
+}
+
+.tm-canvas .primary-button:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--text) 88%, var(--bg));
+  border-color: transparent;
+}
 
 .team-breadcrumb,
 .team-notice {

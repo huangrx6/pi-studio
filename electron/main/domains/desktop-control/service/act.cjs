@@ -353,19 +353,27 @@ function run(argv) {
 }
 `.trim();
     try {
-      const { stdout } = await runner('/usr/bin/osascript', [
-        '-l', 'JavaScript', '-e', script, appTarget.name || '', appTarget.bundleId || '', appTarget.path || '',
-        String(windowId), JSON.stringify(expected), JSON.stringify(axAction),
-      ], { timeout: 15000 });
       let node;
-      try {
-        node = JSON.parse(stdout);
-        if (!node || typeof node.role !== 'string') throw new Error('invalid AX node acknowledgement');
-      } catch (cause) {
-        if (axAction) {
-          throw Object.assign(new Error('未收到有效的控件操作回执，请先核对窗口。', { cause }), { code: 'desktop_action_outcome_unknown' });
+      if (expected.native) {
+        if (!deps.accessibility) throw Object.assign(new Error('请重新读取目标窗口的辅助功能结构。'), { code: 'desktop_target_not_found' });
+        const result = await deps.accessibility('ax_target', appTarget, {
+          windowId, pid: expected.pid, elementToken: expected.identity, elementPath: expected.path, axAction,
+        });
+        node = { ...result, bounds: result.elementBounds };
+      } else {
+        const { stdout } = await runner('/usr/bin/osascript', [
+          '-l', 'JavaScript', '-e', script, appTarget.name || '', appTarget.bundleId || '', appTarget.path || '',
+          String(windowId), JSON.stringify(expected), JSON.stringify(axAction),
+        ], { timeout: 15000 });
+        try {
+          node = JSON.parse(stdout);
+          if (!node || typeof node.role !== 'string') throw new Error('invalid AX node acknowledgement');
+        } catch (cause) {
+          if (axAction) {
+            throw Object.assign(new Error('未收到有效的控件操作回执，请先核对窗口。', { cause }), { code: 'desktop_action_outcome_unknown' });
+          }
+          throw cause;
         }
-        throw cause;
       }
       const point = centerOfBounds(node.bounds);
       if (!node.method) {
@@ -471,6 +479,7 @@ function run(argv) {
   var y = Number(argv[2] || 0);
   var button = String(argv[3] || 'left');
   var clicks = Math.max(1, Math.min(3, Number(argv[4] || 1)));
+  var frame = JSON.parse(argv[8] || 'null');
   ObjC.bindFunction('CGPreflightPostEventAccess', ['bool', []]);
   if (!$.CGPreflightPostEventAccess()) throw new Error('desktop_mouse_permission');
   // A headless osascript needs an AppKit application connection for cross-process hit tests.
@@ -483,6 +492,12 @@ function run(argv) {
   for (var i = 1; i <= clicks; i++) {
     try {
       requireForeground(target);
+      if (frame) {
+        var win = listCgWindowsForPid(target.pid).find(function(row) { return row.windowId === windowId; });
+        if (!win || (frame.pid && target.pid !== frame.pid) || ['x', 'y', 'width', 'height'].some(function(key) {
+          return Math.abs(win[key] - frame.bounds[key]) > 1;
+        })) throw new Error('desktop_frame_changed');
+      }
       if (!hitTarget(windowId, x, y, target.pid)) throw new Error('desktop_foreground_required');
     } catch (e) {
       if (i > 1) throw new Error('desktop_partial_click：已发出部分点击，请先检查窗口。');
@@ -505,7 +520,8 @@ function run(argv) {
     await runner(
       '/usr/bin/osascript',
       ['-l', 'JavaScript', '-e', script, processName, String(target.point.x), String(target.point.y), button, String(clickCount),
-        String(target.windowId), String(appTarget?.bundleId || ''), String(appTarget?.path || '')],
+        String(target.windowId), String(appTarget?.bundleId || ''), String(appTarget?.path || ''),
+        JSON.stringify(options.observedBounds ? { bounds: options.observedBounds, pid: options.observedPid } : null)],
       { timeout: 10000 },
     );
     return {
@@ -527,6 +543,9 @@ function run(argv) {
     };
   } catch (cause) {
     if (cause?.code === 'desktop_action_outcome_unknown') throw cause;
+    if (String(cause?.stderr || cause?.message || cause).includes('desktop_frame_changed')) {
+      throw Object.assign(new Error('窗口已改变，请重新截图后操作。'), { code: 'desktop_frame_changed' });
+    }
     if (String(cause?.message || cause).includes('desktop_mouse_permission')) {
       const error = new Error('macOS 未允许发送鼠标事件。请在系统设置的辅助功能中授权 Pi Studio Computer Use，然后刷新权限。', { cause });
       error.code = 'desktop_accessibility_permission';

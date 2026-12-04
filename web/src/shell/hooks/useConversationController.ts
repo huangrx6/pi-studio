@@ -14,6 +14,7 @@ import { useConversationSubscription } from '../../features/conversation/hooks/u
 import { peekTemporary } from '../../features/temporary-chat/temporary-chat-store';
 import { errorText } from '../../shared/lib/error-text';
 import { restoreDismissedFocus } from '../../shared/lib/keyboard-navigation';
+import { useStableCallback } from '../../shared/lib/use-stable-callback';
 import { useTranscriptNavigation } from '../../features/conversation/hooks/useTranscriptNavigation';
 import { useComposerCommands } from '../../features/conversation/composer/useComposerCommands';
 import { useComposerPersistence } from '../../features/conversation/composer/useComposerPersistence';
@@ -784,16 +785,26 @@ export function useConversationController(foundation: AppFoundation) {
   useEffect(() => {
     // loadState 在「最新一次请求失败」时会 rethrow；焦点回调没人接，必须自己吞掉，
     // 否则窗口获焦时变成一次 unhandledrejection（列表停在旧数据且无提示）。
-    const refresh = () => { void loadState({ silent: true }).catch(() => { /* 保留旧列表 */ }); };
+    let lastFocusRefreshAt = 0;
+    const refresh = () => {
+      lastFocusRefreshAt = Date.now();
+      void loadState({ silent: true }).catch(() => { /* 保留旧列表 */ });
+    };
+    const refreshOnFocus = () => {
+      const now = Date.now();
+      if (now - lastFocusRefreshAt < 20_000) return;
+      lastFocusRefreshAt = now;
+      void loadState({ silent: true }).catch(() => { /* 保留旧列表 */ });
+    };
     const unsubscribe = window.piApi.onConversationListChanged(refresh);
-    window.addEventListener('focus', refresh);
+    window.addEventListener('focus', refreshOnFocus);
     return () => {
       unsubscribe();
-      window.removeEventListener('focus', refresh);
+      window.removeEventListener('focus', refreshOnFocus);
     };
   }, [loadState]);
 
-  const { retryConversationSubscription } = useConversationSubscription({
+  const { retryConversationSubscription: rawRetryConversationSubscription } = useConversationSubscription({
     sessionId: session?.id,
     turnActive,
     sessionRef,
@@ -889,6 +900,20 @@ export function useConversationController(foundation: AppFoundation) {
     makeDragPreview: foundation.makeDragPreview,
   });
 
+  const stopFocusedGeneration = useStableCallback(() => {
+    if (section === 'temporary' && peekTemporary(temporary.activeId)?.busy) {
+      void window.piApi.temporaryStop(temporary.activeId).catch(cause => showToast(errorText(cause), 'error'));
+    } else if (section === 'conversations' && turnActive) {
+      void stopGeneration();
+    }
+  });
+  const resetToLatestAndFollow = useStableCallback(async () => {
+    await resetToLatestRef.current();
+    resumeTranscriptFollow(true);
+  });
+  const openSettingsPage = useStableCallback((page: Parameters<typeof openSettings>[0]) => openSettings(page));
+  const retryConversationSubscription = useStableCallback(rawRetryConversationSubscription);
+
   const {
     actionPaletteOpen,
     setActionPaletteOpen,
@@ -921,13 +946,7 @@ export function useConversationController(foundation: AppFoundation) {
     toggleToolWindowMaximize: foundation.toggleToolWindowMaximize,
     openBrowserTab: foundation.openBrowserTab,
     openTerminalTab: foundation.openTerminalTab,
-    stopFocusedGeneration: () => {
-      if (section === 'temporary' && peekTemporary(temporary.activeId)?.busy) {
-        void window.piApi.temporaryStop(temporary.activeId).catch(cause => showToast(errorText(cause), 'error'));
-      } else if (section === 'conversations' && turnActive) {
-        void stopGeneration();
-      }
-    },
+    stopFocusedGeneration,
     focusConversation,
     openAgentOverview,
     openExtensions: openAppHub,
@@ -939,7 +958,7 @@ export function useConversationController(foundation: AppFoundation) {
     sendPromptFromExtension,
     executeExtensionCommand,
     sidebarAction,
-    openSettingsPage: page => openSettings(page),
+    openSettingsPage,
   });
 
   return {
@@ -1009,10 +1028,7 @@ export function useConversationController(foundation: AppFoundation) {
     handleTranscriptScroll,
     jumpToOutline,
     jumpToMessage,
-    resetToLatest: async () => {
-      await resetToLatestRef.current();
-      resumeTranscriptFollow(true);
-    },
+    resetToLatest: resetToLatestAndFollow,
     transcriptTruncated,
     notifyExtension,
     focusConversation,

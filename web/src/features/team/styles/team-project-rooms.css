@@ -30,6 +30,91 @@
   flex-direction: column;
 }
 
+.tr-room-layout,
+.tr-room-chat,
+.tr-room-terminal {
+  flex: 1 1 auto;
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex-direction: column;
+}
+
+.tr-room-chat {
+  container: team-room-chat / inline-size;
+}
+
+.tr-room-chat[hidden] {
+  display: none;
+}
+
+.tr-room-layout.is-split {
+  --tr-chat-width: 52%;
+  --tr-chat-drag-width: var(--tr-chat-width);
+  display: grid;
+  grid-template-columns: minmax(0, var(--tr-chat-drag-width, var(--tr-chat-width))) var(--workspace-splitter-width) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  --session-gutter: var(--space-4);
+}
+
+.tr-chat-shell .team-dag-preview-list {
+  padding-inline-start: 0;
+}
+
+.tr-chat-shell .team-room-card {
+  padding: var(--space-4);
+  border-radius: var(--radius-panel);
+  background: var(--surface-canvas);
+}
+
+.tr-chat-shell .team-room-card.is-pending {
+  border-color: var(--accent-soft-border);
+}
+
+.tr-chat-shell .is-escalation.is-pending {
+  border-color: var(--warning-border);
+}
+
+.tr-decision-kind {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--text);
+  font: var(--weight-semibold) var(--text-label) var(--font);
+}
+
+.is-pending .tr-decision-kind svg { color: var(--accent); }
+.is-escalation.is-pending .tr-decision-kind svg { color: var(--warning); }
+
+.tr-chat-shell .team-room-card-actions button,
+.tr-chat-shell .team-escalation-options button,
+.tr-chat-shell .team-escalation-reply button,
+.tr-chat-shell .team-escalation-reply input {
+  min-height: var(--control-sm);
+  height: var(--control-sm);
+}
+
+.tr-chat-shell .team-escalation-reply input {
+  min-width: 0;
+}
+
+.tr-chat-intro {
+  margin: 0 auto var(--space-4);
+  text-align: center;
+}
+
+.tr-chat-intro h3 {
+  margin: 0;
+  color: var(--text);
+  font-size: var(--text-display);
+  font-weight: var(--weight-semibold);
+}
+
+.tr-chat-intro p {
+  color: var(--muted);
+  font-size: var(--text-label);
+}
+
 /* ---------- 1. Chat Shell (Mirrors TemporaryChat & New Conversation) ---------- */
 .tr-chat-shell {
   position: relative;
@@ -93,6 +178,103 @@
   padding: var(--space-2) 0;
 }
 
+.tr-task-event {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-2);
+  color: var(--text-2);
+}
+
+.tr-event-mark {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--radius-inner);
+  background: var(--surface-subtle);
+  color: var(--muted);
+}
+
+.tr-task-event.is-pending {
+  padding: var(--space-4);
+  border: 1px solid var(--accent-soft-border);
+  border-radius: var(--radius-panel);
+  background: color-mix(in srgb, var(--accent-soft) 32%, var(--surface-canvas));
+}
+
+.tr-task-event.is-pending .tr-event-mark {
+  background: var(--accent-soft);
+  color: var(--accent-foreground);
+}
+
+.tr-task-event.is-complete .tr-event-mark {
+  background: var(--success-soft);
+  color: var(--success);
+}
+
+.tr-event-head {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  min-height: 24px;
+  line-height: 24px;
+  font-size: var(--text-label);
+  color: var(--muted);
+}
+
+.tr-event-head strong { color: var(--text); font-weight: var(--weight-semibold); }
+.tr-event-head time { font-size: var(--text-caption); font-variant-numeric: tabular-nums; }
+.tr-event-seq, .tr-lines-added, .tr-lines-removed { font-family: var(--mono); }
+.tr-event-changes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2);
+  margin-block: var(--space-1);
+  font-size: var(--text-label);
+  color: var(--muted);
+}
+.tr-lines-added { color: var(--success); }
+.tr-lines-removed { color: var(--error); }
+
+.tr-event-title, .tr-event-detail {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: var(--chat-font-size);
+  line-height: var(--chat-line-height);
+}
+
+.tr-event-title { color: var(--text); }
+.is-pending .tr-event-title { font-weight: var(--weight-semibold); }
+.tr-event-detail { margin-top: var(--space-1); color: var(--text-2); font-size: var(--text-label); }
+
+.tr-event-task-link, .tr-event-open {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  text-align: start;
+  font-family: inherit;
+  cursor: pointer;
+  border-radius: var(--radius-inner);
+}
+
+.tr-event-task-link svg { display: inline; vertical-align: middle; color: var(--muted); }
+.tr-event-task-link:hover, .tr-event-open:hover { text-decoration: underline; text-underline-offset: 3px; }
+.tr-event-task-link:focus-visible, .tr-event-open:focus-visible { outline: 2px solid var(--focus-color); outline-offset: 2px; }
+.tr-event-open {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: var(--control-sm);
+  margin-top: var(--space-2);
+  color: var(--accent-foreground);
+  font-size: var(--text-label);
+  font-weight: var(--weight-semibold);
+}
+
 .tr-turn {
   display: flex;
   flex-direction: column;
@@ -106,9 +288,9 @@
 .tr-human-bubble {
   max-width: min(85%, 640px);
   padding: var(--space-3) var(--space-4);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-panel) var(--radius-panel) var(--radius-tag) var(--radius-panel);
-  background: var(--surface-soft);
+  border: 1px solid var(--message-border);
+  border-radius: var(--radius-panel);
+  background: var(--message-bg);
   color: var(--text);
   font-size: var(--chat-font-size);
   line-height: var(--chat-line-height);
@@ -134,7 +316,8 @@
 .tr-bot-head {
   display: flex;
   align-items: center;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-2);
   min-width: 0;
 }
 
@@ -145,6 +328,7 @@
 }
 
 .tr-bot-head strong {
+  overflow-wrap: anywhere;
   font-size: var(--text-label);
   font-weight: var(--weight-semibold);
   color: var(--text);
@@ -179,14 +363,11 @@
 }
 
 .tr-stream-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 1px 7px;
+  border: 1px solid transparent;
   border-radius: var(--radius-round);
   background: var(--accent-soft);
-  color: var(--accent);
-  font-size: var(--text-caption);
+  color: var(--accent-foreground);
+  font-weight: var(--weight-medium);
   font-variant-numeric: tabular-nums;
 }
 
@@ -205,16 +386,10 @@
 }
 
 .tr-stop-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  height: 22px;
-  padding: 0 8px;
   border: 1px solid var(--border);
   border-radius: var(--radius-round);
   background: var(--surface-raised);
   color: var(--muted);
-  font-size: var(--text-caption);
   cursor: pointer;
   transition: border-color var(--transition-fast), color var(--transition-fast), background var(--transition-fast);
 }
@@ -376,6 +551,24 @@
   background: color-mix(in srgb, var(--accent) 8%, transparent);
 }
 
+.tr-activity-row:has(.tr-tool-output) { flex-wrap: wrap; }
+.tr-tool-output {
+  flex-basis: 100%;
+  margin: 0;
+  max-height: 7em;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--text-2);
+  font: var(--text-code)/1.5 var(--mono);
+}
+.tr-thinking-preview {
+  padding: 0 12px 8px;
+  color: var(--muted);
+  font-size: var(--text-label);
+  overflow-wrap: anywhere;
+}
+
 .tr-activity-status-icon {
   display: inline-flex;
   align-items: center;
@@ -515,6 +708,20 @@
   flex: none;
 }
 
+.tr-active-task-copy {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.tr-active-task-preview {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+}
+
 .tr-active-task-label {
   display: inline-flex;
   align-items: center;
@@ -637,7 +844,7 @@
 }
 
 .tr-composer:has(.tr-composer-input:focus) {
-  border-color: var(--accent);
+  border-color: var(--focus-color);
   box-shadow: inset 0 1px 0 var(--composer-highlight), var(--composer-focus-shadow);
 }
 
@@ -707,70 +914,6 @@
   border-color: var(--accent-border);
   background: var(--accent-soft);
   color: var(--accent-foreground);
-}
-
-.tr-composer-sep {
-  width: 1px;
-  height: 16px;
-  margin: 0 3px;
-  flex: none;
-  background: var(--border);
-}
-
-/* Compact 3D Member Selector tucked inside composer bar (mirrors ModelPicker) */
-.tr-roster-trigger {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: var(--control-sm);
-  padding: 0 9px;
-  border: 0;
-  border-radius: var(--radius-control);
-  background: transparent;
-  color: var(--muted);
-  font-size: var(--text-label);
-  font-weight: var(--weight-medium);
-  white-space: nowrap;
-  cursor: pointer;
-  transition: background var(--transition-fast), color var(--transition-fast);
-}
-
-.tr-roster-trigger:hover {
-  background: var(--surface-hover);
-  color: var(--text);
-}
-
-.tr-roster-trigger.is-empty {
-  color: var(--text);
-}
-
-.tr-roster-empty-icon {
-  color: var(--accent);
-  flex: none;
-}
-
-.tr-roster-caret {
-  color: var(--faint);
-  flex: none;
-}
-
-.tr-avatar-stack {
-  display: inline-flex;
-  align-items: center;
-}
-
-.tr-avatar-stack .team-bot-avatar {
-  --team-bot-avatar-size: 18px;
-  border-radius: 50%;
-  box-shadow: 0 0 0 1.5px var(--surface-floating);
-}
-
-.tr-avatar-stack .team-bot-avatar + .team-bot-avatar {
-  margin-left: -5px;
-}
-
-.tr-roster-count {
-  font-variant-numeric: tabular-nums;
 }
 
 /* ---------- 4. @ Mention & / Command Autocomplete Popover ---------- */
@@ -932,7 +1075,7 @@
   gap: var(--space-2);
 }
 
-@container team-room-stage (max-width: 720px) {
+@container team-room-chat (max-width: 720px) {
   .tr-timeline-scroll {
     padding: var(--space-4) var(--space-3) var(--space-6);
   }
@@ -945,11 +1088,27 @@
   }
 }
 
-@container team-room-stage (max-width: 520px) {
+@container team-room-chat (max-width: 420px) {
   .tr-tool-btn span {
     display: none;
   }
   .tr-tool-btn {
     padding: 0 6px;
+  }
+}
+
+@container team-room-stage (max-width: 700px) {
+  .tr-room-layout.is-split {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(340px, 1.2fr) minmax(280px, 1fr);
+    overflow-y: auto;
+  }
+
+  .tr-room-divider {
+    display: none;
+  }
+
+  .tr-room-layout.is-split > .tr-room-terminal {
+    border-top: 1px solid var(--border);
   }
 }

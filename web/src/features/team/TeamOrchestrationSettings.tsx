@@ -53,6 +53,7 @@ const ISOLATION_OPTIONS: Array<{ value: TeamIsolationMode; label: string }> = [
 
 const ROOM_VIEW_MODE_OPTIONS: Array<{ value: TeamRoomViewMode; label: string }> = [
   { value: 'chat', label: '群聊模式（默认）' },
+  { value: 'split', label: '群聊与终端并排' },
   { value: 'cli-wall', label: '多 Bot CLI 终端墙' },
 ];
 

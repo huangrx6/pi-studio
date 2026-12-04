@@ -73,7 +73,7 @@ function harness(initial = { cwd: '/A', workspace: '/A' }, hidden = false) {
   toggle(true);
   const renderOpen = next => { render(next); toggle(true); };
   return {
-    scans, stops, confirmations, copies, toasts, intervals, timeouts, render: renderOpen, toggle,
+    scans, stops, confirmations, copies, toasts, intervals, timeouts, render: renderOpen, renderClosed: render, toggle,
     rows() { return nodes(tree).filter(node => node.props?.service); },
     button(label) { return nodes(tree).find(node => node.type === 'button' && (node.props['aria-label'] === label || node.props.children === label || (Array.isArray(node.props.children) && node.props.children[0] === label))); },
     text() { return JSON.stringify(tree); },
@@ -112,6 +112,20 @@ test('failed first scan never claims empty services; failed refresh explicitly r
   assert.equal(h.rows().length, 1); assert.match(h.text(), /以下显示上次扫描结果/);
   h.button('重试').props.onClick(); h.scans[3].resolve(snapshot()); await flush(); h.render();
   assert.match(h.text(), /暂无相关服务/); assert.doesNotMatch(h.text(), /refresh offline/);
+});
+
+test('scan warnings appear and clear even when the service list stays the same', async () => {
+  const h = harness();
+  const initial = snapshot(service());
+  h.scans[0].resolve(initial); await flush(); h.render();
+  h.poll();
+  h.scans[1].resolve({ ...initial, warning: '扫描超时，显示上次结果' });
+  await flush(); h.render();
+  assert.match(h.text(), /扫描超时，显示上次结果/);
+  assert.equal(h.rows().length, 1);
+  h.poll();
+  h.scans[2].resolve(initial); await flush(); h.render();
+  assert.doesNotMatch(h.text(), /扫描超时/);
 });
 
 // Feed deterministic OS command output through discovery and into the real panel.
@@ -169,7 +183,7 @@ test('81 listener PIDs show one unreadable directory, then identify the service 
   h.button('本机全部').props.onClick(); h.render(); assert.equal(h.rows().length, 162);
   h.button('相关服务').props.onClick(); h.render();
   directories[80] = '/A';
-  h.poll(); h.scans[1].resolve(await scanner.scan(h.scans[1].input)); await flush(); h.render();
+  h.poll(); h.scans[1].resolve(await scanner.scan({ ...h.scans[1].input, mode: 'refresh' })); await flush(); h.render();
   assert.match(h.text(), /已检查 81 个监听 PID，0 个未读到工作目录/);
   assert.equal(h.rows().length, 2);
   assert.ok(h.rows().every(row => row.props.service.pid === 1080));
@@ -226,10 +240,22 @@ test('stop completing while hidden invalidates older scan and resumes a fresh vi
 test('a collapsed service counter uses a single slower poll and shares an in-flight read when opened', async () => {
   const h = harness(); h.toggle(false);
   assert.equal(h.scans.length, 1);
-  assert.deepEqual([...h.intervals.values()].map(timer => timer.ms), [15_000]);
+  assert.equal(h.scans[0].input.mode, 'summary');
+  assert.deepEqual([...h.intervals.values()].map(timer => timer.ms), [60_000]);
   h.toggle(true);
   assert.equal(h.scans.length, 1);
   assert.deepEqual([...h.intervals.values()].map(timer => timer.ms), [2500]);
+  h.unmount();
+});
+
+test('switching menus in the same workspace keeps the status and avoids repeat scans', async () => {
+  const h = harness();
+  h.scans[0].resolve(snapshot(service())); await flush(); h.render();
+  h.toggle(false);
+  h.renderClosed({ cwd: '' });
+  h.renderClosed({ cwd: '/A' });
+  assert.equal(h.scans.length, 1);
+  assert.match(h.text(), /"count":1/);
   h.unmount();
 });
 

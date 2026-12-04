@@ -703,7 +703,7 @@ try {
       assert.equal(await content.getByRole('group', { name: '热力图日期范围', exact: true }).count(), 0, 'zero usage does not offer a range switch without data');
     }
     if (route.label === 'MCP 服务器') {
-      await content.getByRole('heading', { name: '还没有 MCP 服务器' }).waitFor();
+      await content.getByRole('heading', { name: '还没有添加外部工具' }).waitFor();
       assert.doesNotMatch(await content.locator('.settings-page-header').innerText(), /0 个服务器/, 'empty MCP header omits a redundant zero count');
     }
     if (route.label === '技能') {

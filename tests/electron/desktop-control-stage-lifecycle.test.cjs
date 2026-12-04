@@ -44,12 +44,15 @@ test('macOS stage verifies and reapplies a frame resized after a display move', 
   });
 });
 
-function fixture() {
+function fixture(release) {
   const closed = [];
   const released = [];
   const observers = new Map();
   const { withRun, stage, current, releaseExplicitly } = createDesktopStageLifecycle({
-    release: async options => { released.push(options); return { ok: true }; },
+    release: async options => {
+      released.push(options);
+      return release ? release(options) : { ok: true };
+    },
     onClose: (sessionId, runId) => closed.push([sessionId, runId]),
   });
   function execute(sessionId, work, signal) {
@@ -67,6 +70,25 @@ function fixture() {
   const borrow = windowId => stage(async () => ({ staged: true }), { windowId });
   return { closed, released, observers, execute, tick, borrow, current, stage, releaseExplicitly };
 }
+
+test('a completed run exposes its pending restore so measurements can await cleanup', async () => {
+  let completeRestore;
+  const f = fixture(() => new Promise(resolve => { completeRestore = resolve; }));
+  await f.execute('previous', () => f.borrow(10));
+  const finished = f.observers.get('previous').end();
+  let nextStarted = false;
+  const next = f.execute('search', () => f.stage(async () => {
+    nextStarted = true;
+    return { staged: false };
+  }, { windowId: 10 }));
+  await f.tick();
+  assert.equal(nextStarted, false);
+  assert.equal(typeof finished.then, 'function');
+  completeRestore({ ok: true });
+  await finished;
+  await next;
+  assert.equal(nextStarted, true);
+});
 
 test('Durable completion, failure, and a queued replacement restore only the final borrower', async () => {
   const f = fixture();

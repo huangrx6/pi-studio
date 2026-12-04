@@ -223,24 +223,13 @@ export function PlanRuns({
   }
   if (!items.length && !filter) {
     return (
-      <PlanStageFrame
-        sectionLabel="运行记录 · 报告与审计归档"
-        ready
-        badgeText="Markdown 报告 · 产出清单 · 外部动作审计"
-        footLeft={
-          <>
-            <FileText aria-hidden="true" />
-            <span>每次运行独立隔离产出目录，不污染原工作区</span>
-          </>
-        }
-        footRight={<span>所有高风险外部调用均留存完整审计轨迹</span>}
-      >
+      <PlanStageFrame>
         <section className="ps-empty-centered">
           <PlanHeroSculpture art="runs" />
           <div className="ps-empty-copy">
-            <h1 className="ps-stage-title">每次运行都将留下可追溯报告</h1>
+            <h1 className="ps-stage-title">还没有运行记录</h1>
             <p className="ps-stage-sub">
-              计划到点自动触发或点击「立即运行」后，将按次归档 Markdown 报告、产出文件与动作审计
+              计划运行后，可以在这里查看结果和生成的文件。
             </p>
           </div>
           {(onCreatePlan || onBackToPlans) && (

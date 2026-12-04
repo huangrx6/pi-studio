@@ -3,6 +3,7 @@
  */
 const toolSchema = require('../tools/tool-schema.cjs');
 const {
+  ACTION_SNAPSHOT_OPTIONS,
   assertBrowserAgentControlEnabled,
   assertSiteActionAllowed,
   attachExternalChromeTarget,
@@ -14,12 +15,15 @@ const {
   clickBrowserRef,
   controlBrowserTab,
   detachExternalChrome,
+  discoverBrowserFields,
   dragBrowserRefs,
   endBrowserActivity,
   endBrowserSession,
   evaluateBrowserScript,
   evaluateExternalChrome,
   executeBrowserBatch,
+  extractBrowserData,
+  extractBrowserPages,
   fillBrowserFields,
   getBrowserPreferences,
   getElementRect,
@@ -98,15 +102,24 @@ function actionTextResult(headline, result) {
   return textResult(block ? `${headline}\n${block}` : headline, result);
 }
 
+function batchTextResult(headline, result) {
+  const lines = result.results.map(({ step, action, ok, status, diagnostic }) => {
+    const phases = diagnostic.phases.map(({ phase, durationMs, code }) =>
+      `${phase} ${durationMs}ms${code ? ` [${code}]` : ''}`).join(' / ');
+    return `#${step} ${action} ${status ?? (ok ? 'ok' : 'failed')} ${diagnostic.durationMs}ms · ${diagnostic.input} · ${phases}`;
+  });
+  return actionTextResult([headline, ...lines].join('\n'), result);
+}
+
 async function captureCompactTabSnapshot(tabId, enabled) {
   if (enabled === false || !tabId) return undefined;
   try {
     const entry = resolveBrowserTab(tabId);
     const contents = getTabWebContents(entry);
     if (!contents) return undefined;
-    const snap = await captureBrowserSnapshot(contents, { maxChars: 4_500, viewportOnly: true });
+    const snap = await captureBrowserSnapshot(contents, ACTION_SNAPSHOT_OPTIONS);
     const outline = snap.outline || '';
-    rememberTabOutline(entry.id, snap.url || entry.url, outline);
+    rememberTabOutline(entry.id, snap.url || entry.url, outline, snap.outlineScope);
     return {
       url: snap.url,
       title: snap.title,
@@ -245,15 +258,16 @@ function createBrowserTools(durable, { temporary = false } = {}) {
 
   const browserSnapshot = defineTool({
     name: 'browser_snapshot',
-    description: 'PRIMARY page reading & targeting tool. Captures a compact structural outline of the page with stable [eN] ref ids for browser_click/browser_type/browser_select/browser_batch. Use interactiveOnly=true for ultra-compact interactive-only trees (like snapshot -i), viewportOnly=true after scrolling long pages, selector to scope to a region, or mode="text" for readable prose and Markdown tables.',
+    description: 'PRIMARY page reading & targeting tool. Use the default DOM snapshot for everyday actions, or mode="ax" for Chromium accessibility and authorized cross-origin iframes. An iframe ref can scope another AX snapshot using frameRef. AX control refs work with browser_click. Use interactiveOnly or selector to keep results compact.',
     parameters: Type.Object({
       tabId: Type.Optional(Type.String({ description: 'Target tab id; defaults to the active tab' })),
-      mode: Type.Optional(Type.String({ description: 'dom_lite (default) | a11y | text (clean main text & Markdown tables)' })),
+      mode: Type.Optional(Type.String({ description: 'dom_lite (default) | a11y (DOM outline) | ax (Chromium accessibility tree) | text (main text and Markdown tables)' })),
+      frameRef: Type.Optional(Type.String({ description: 'In mode="ax", a frame ref from an AX snapshot to read that iframe.' })),
       interactiveOnly: Type.Optional(Type.Boolean({ description: 'Only include interactive controls and top headings (ultra-compact, inspired by snapshot -i)' })),
       viewportOnly: Type.Optional(Type.Boolean({ description: 'Only include elements currently visible in the viewport (recommended after scrolling long pages)' })),
       selector: Type.Optional(Type.String({ description: 'Optional CSS selector to scope the snapshot (e.g. main, article, table, form)' })),
       maxChars: Type.Optional(Type.Number({ minimum: 2000, maximum: 40000, description: 'Soft size budget for the snapshot output' })),
-      includeIframes: Type.Optional(Type.Boolean({ description: 'Walk same-origin iframes (default true)' })),
+      includeIframes: Type.Optional(Type.Boolean({ description: 'Include iframe outlines (default true). Cross-origin content is available in ax mode with explicit read permission for the iframe origin.' })),
     }),
     replay: 'safe',
     async execute(args) {
@@ -265,13 +279,15 @@ function createBrowserTools(durable, { temporary = false } = {}) {
       const snapshot = await captureBrowserSnapshot(contents, {
         maxChars: args.maxChars,
         mode: args.mode,
+        frameRef: args.frameRef,
+        tabId: entry.id,
         interactiveOnly: args.interactiveOnly === true,
         viewportOnly: args.viewportOnly === true,
         selector: args.selector,
         includeIframes: args.includeIframes,
       });
       if (snapshot.mode !== 'text' && snapshot.outline) {
-        rememberTabOutline(entry.id, snapshot.url || entry.url, snapshot.outline);
+        rememberTabOutline(entry.id, snapshot.url || entry.url, snapshot.outline, snapshot.outlineScope);
       }
       const details = {
         tabId: entry.id,
@@ -294,6 +310,9 @@ function createBrowserTools(durable, { temporary = false } = {}) {
       const body = snapshot.mode === 'text'
         ? (snapshot.text || '（页面无可读文本）')
         : (snapshot.outline || JSON.stringify({ refs: snapshot.refs, tree: snapshot.tree }));
+      const frameRefs = snapshot.mode === 'ax'
+        ? Object.entries(snapshot.refs).filter(([, ref]) => ref.role === 'iframe').slice(0, 10)
+        : [];
       const summary = [
         `url: ${snapshot.url || entry.url || ''}`,
         `title: ${snapshot.title || entry.title || ''}`,
@@ -301,9 +320,94 @@ function createBrowserTools(durable, { temporary = false } = {}) {
         scrollLine,
         snapshot.mode !== 'text' ? `nodes: ${details.nodeCount}${snapshot.truncated ? ' (truncated)' : ''}` : '',
         snapshot.warnings?.length ? `warnings: ${snapshot.warnings.join('; ')}` : '',
+        ...frameRefs.map(([ref, frame]) => `iframe [${ref}] ${frame.name}${frame.states?.length ? ` (${frame.states.join(',')})` : ''}`),
         body,
       ].filter(Boolean).join('\n');
       return textResult(summary, details);
+    },
+  });
+
+  const browserDiscoverFields = defineTool({
+    name: 'browser_discover_fields',
+    description: 'List visible native and ARIA table candidates and their field labels when the scope or exact headers are unknown. Optionally give a table hint and exact field label aliases. Multiple matches remain candidates; select one explicitly. Only a single table with uniquely matched requested fields gets ready browser_extract arguments.',
+    parameters: Type.Object({
+      tabId: Type.Optional(Type.String({ description: 'Target tab id; defaults to the active tab' })),
+      frameRef: Type.Optional(Type.String({ description: 'Authorized iframe ref from an AX snapshot' })),
+      selector: Type.Optional(Type.String({ maxLength: 512, description: 'Optional selector for visible scopes; multiple scopes are searched without picking one. Defaults to the whole page.' })),
+      tableHint: Type.Optional(Type.String({ maxLength: 128, description: 'Literal match against a visible table caption, heading, accessible label, or element id' })),
+      fields: Type.Optional(Type.Array(Type.Object({
+        name: Type.String({ maxLength: 40, description: 'Output field name and the default exact label when aliases are omitted' }),
+        labels: Type.Optional(Type.Array(Type.String({ maxLength: 128 }), { minItems: 1, maxItems: 8, description: 'Exact acceptable header aliases; no fuzzy matching' })),
+        type: Type.Optional(Type.Union([Type.Literal('string'), Type.Literal('number'), Type.Literal('boolean')], { description: 'Type to pass to extraction when uniquely matched; default string' })),
+      }), { maxItems: 12 })),
+      offset: Type.Optional(Type.Number({ minimum: 0, maximum: 10000, description: 'Zero-based table offset; use nextOffset to continue' })),
+      limit: Type.Optional(Type.Number({ minimum: 1, maximum: 8, description: 'Maximum tables in this result (default 5)' })),
+      columnOffset: Type.Optional(Type.Number({ minimum: 0, maximum: 511, description: 'Zero-based field offset; use nextColumnOffset for a specific table' })),
+      columnLimit: Type.Optional(Type.Number({ minimum: 1, maximum: 32, description: 'Maximum displayed fields per table (default 16)' })),
+    }),
+    replay: 'safe',
+    async execute(args) {
+      ensureAgentBrowser();
+      const result = await discoverBrowserFields(args);
+      return textResult(result.text, result.details);
+    },
+  });
+
+  const extractScope = {
+    tabId: Type.Optional(Type.String({ description: 'Target tab id; defaults to the active tab' })),
+    frameRef: Type.Optional(Type.String({ description: 'Authorized iframe reference from an AX snapshot' })),
+    candidateId: Type.Optional(Type.String({ maxLength: 64, description: 'Binds extraction to the chosen table from browser_discover_fields' })),
+    selector: Type.Optional(Type.String({ maxLength: 512, description: 'Unique visible scope selector. Required for column extraction; defaults to body for selector extraction.' })),
+    rowSelector: Type.Optional(Type.String({ maxLength: 512, description: 'Record selector within the scope. Omit for one record or automatic native table rows.' })),
+    fields: Type.Array(Type.Object({
+      name: Type.String({ maxLength: 40, description: 'Unique output field name' }),
+      type: Type.Union([Type.Literal('string'), Type.Literal('number'), Type.Literal('boolean')]),
+      column: Type.Optional(Type.String({ maxLength: 128, description: 'Exact visible native table header; when used with columnIndex it also checks the chosen header' })),
+      columnIndex: Type.Optional(Type.Number({ minimum: 1, maximum: 512, description: 'One-based logical native table column; use a discovered index to disambiguate duplicate titles' })),
+      selector: Type.Optional(Type.String({ maxLength: 512, description: 'Unique visible field selector relative to the row; :scope reads the row itself' })),
+      required: Type.Optional(Type.Boolean({ description: 'Mark unresolved values as required issues (default true); optional issues are also reported' })),
+      enum: Type.Optional(Type.Array(Type.String({ maxLength: 256 }), { minItems: 1, maxItems: 20, description: 'Allowed exact values for a string field' })),
+    }), { minItems: 1, maxItems: 12 }),
+  };
+
+  const browserExtract = defineTool({
+    name: 'browser_extract',
+    description: 'Read typed records from an open workbench page. For a native table, give a unique table selector and exact column headers or explicit column indexes. For cards or ARIA grids, give a rowSelector and field selectors relative to each row. When scope or columns are unknown, call browser_discover_fields first and preserve its candidateId. Values, sources and issues are returned together. Use nextOffset for more rows on the current page.',
+    parameters: Type.Object({
+      ...extractScope,
+      offset: Type.Optional(Type.Number({ minimum: 0, maximum: 10000, description: 'Zero-based visible record offset' })),
+      limit: Type.Optional(Type.Number({ minimum: 1, maximum: 50, description: 'Maximum records (default 20); output size may end this page sooner' })),
+    }),
+    replay: 'safe',
+    async execute(args) {
+      ensureAgentBrowser();
+      const result = await extractBrowserData(args);
+      return textResult(result.text, result.details);
+    },
+  });
+
+  const browserExtractPages = defineTool({
+    name: 'browser_extract_pages',
+    description: 'After field discovery, extract orders from a tab in successive batches using Next, Load more, or infinite scrolling. Choose the mode from the actual page controls and pass discovery extractArgs unchanged. Trigger once per batch and confirm stable new order numbers. Preserve sources and stop on ambiguity, unconfirmed input, or no new orders. Next mode can renew iframe references and rediscover fields after navigation. The other modes stay in the current document.',
+    parameters: Type.Object({
+      extract: Type.Object(extractScope, { description: 'Extract arguments, including candidateId when returned by browser_discover_fields. Omit offset and limit.' }),
+      orderField: Type.String({ minLength: 1, maxLength: 40, description: 'String field holding the literal order number' }),
+      mode: Type.Optional(Type.Union([Type.Literal('next'), Type.Literal('load_more'), Type.Literal('infinite_scroll')], { description: 'Loading mechanism. Default: next.' })),
+      nextSelector: Type.Optional(Type.String({ minLength: 1, maxLength: 512, description: 'Required in next and load_more modes. Selector for the unique visible control.' })),
+      scrollSelector: Type.Optional(Type.String({ minLength: 1, maxLength: 512, description: 'Infinite scroll only. Unique scroll container containing the table. Default: document viewport.' })),
+      virtualized: Type.Optional(Type.Boolean({ description: 'Infinite scroll only. Use half-viewport moves and require overlapping successive rendered windows.' })),
+      markerSelector: Type.Optional(Type.String({ minLength: 1, maxLength: 512, description: 'Unique current page or batch marker whose visible text must advance' })),
+      endSelector: Type.Optional(Type.String({ minLength: 1, maxLength: 512, description: 'Unique visible end-of-list marker. Never click or scroll when present.' })),
+      readySelector: Type.Optional(Type.String({ minLength: 1, maxLength: 512, description: 'Unique visible element indicating that the current page finished loading' })),
+      maxPages: Type.Optional(Type.Number({ minimum: 1, maximum: 10, description: 'Maximum accepted pages or batches including the initial observation (default 5)' })),
+      timeoutMs: Type.Optional(Type.Number({ minimum: 250, maximum: 15000, description: 'Verification deadline for each transition (default 5000 ms)' })),
+    }),
+    replay: 'unsafe',
+    executionMode: 'sequential',
+    async execute(args, _api, context) {
+      ensureAgentBrowser();
+      const result = await extractBrowserPages(args, { signal: context?.abortSignal });
+      return textResult(JSON.stringify(result), result);
     },
   });
 
@@ -390,7 +494,7 @@ function createBrowserTools(durable, { temporary = false } = {}) {
 
   const browserClick = defineTool({
     name: 'browser_click',
-    description: 'Click an element from the latest browser_snapshot by ref (supports left/right/middle click and doubleClick, with live visible cursor feedback).',
+    description: 'Click an element by ref (left/right/middle or double click). AX refs inside a cross-origin iframe require read and act permission for the iframe origin. Re-snapshot after navigation and dismiss any covering UI before retrying.',
     parameters: Type.Object({
       ref: Type.String({ description: 'Element ref from browser_snapshot (e.g. e12)' }),
       tabId: Type.Optional(Type.String()),
@@ -426,7 +530,7 @@ function createBrowserTools(durable, { temporary = false } = {}) {
 
   const browserType = defineTool({
     name: 'browser_type',
-    description: 'Fill an input/textarea/contenteditable/select in one fast call (or fill multiple form fields in a single call via fields=[{ref, value}]). Always prefer fields=[...] to fill multi-field forms in one turn instead of calling browser_type repeatedly.',
+    description: 'Fill one or more form fields by ref. For an iframe use control refs from an AX snapshot and allow read and act for the iframe origin. An AX fields list must use one document. Submit an iframe form with browser_batch and a frame-local expect.',
     parameters: Type.Object({
       ref: Type.Optional(Type.String({ description: 'Element ref from browser_snapshot; omit to type into the currently focused input' })),
       text: Type.Optional(Type.String({ description: 'Full text to type when filling a single field' })),
@@ -440,6 +544,7 @@ function createBrowserTools(durable, { temporary = false } = {}) {
       submit: Type.Optional(Type.Boolean({ description: 'Press Enter / submit form after typing' })),
       snapshot: Type.Optional(Type.Boolean({ description: 'Include compact post-action snapshot outline (default true)' })),
     }),
+    replay: 'unsafe',
     async execute(args) {
       ensureAgentBrowser();
       if (Array.isArray(args.fields) && args.fields.length > 0) {
@@ -463,13 +568,14 @@ function createBrowserTools(durable, { temporary = false } = {}) {
 
   const browserPress = defineTool({
     name: 'browser_press',
-    description: 'Send a single keyboard special key or shortcut to the workbench browser (e.g. Escape, Tab, Shift+Tab, Enter, ArrowDown, /, Meta+K, Control+A). Never call browser_press repeatedly letter-by-letter to type words — use browser_type instead.',
+    description: 'Send one key or shortcut (e.g. Escape, Tab, Shift+Tab, Enter, ArrowDown, Meta+K). Use an AX control ref in an iframe. If pressing a key submits a form, use browser_batch with expect. Use browser_type for text.',
     parameters: Type.Object({
       key: Type.String({ description: 'Key or chord such as Escape, Tab, Shift+Tab, Enter, Space, ArrowDown, Meta+K' }),
       ref: Type.Optional(Type.String({ description: 'Optional element ref to focus before pressing the key' })),
       tabId: Type.Optional(Type.String()),
       snapshot: Type.Optional(Type.Boolean({ description: 'Include a compact follow-up snapshot outline (default false)' })),
     }),
+    replay: 'unsafe',
     async execute(args) {
       ensureAgentBrowser();
       const result = await pressBrowserKey(args.tabId, args.key, {
@@ -637,13 +743,14 @@ function createBrowserTools(durable, { temporary = false } = {}) {
 
   const browserSelect = defineTool({
     name: 'browser_select',
-    description: 'Select option(s) on a native <select> or custom ARIA combobox/listbox select by ref. Accepts option values or visible labels and returns the updated viewport diff.',
+    description: 'Select native <select> options by value or label, including iframe controls by AX ref. DOM refs also support custom ARIA widgets. For custom widgets inside an iframe, open the widget, take a frame AX snapshot and click the option ref.',
     parameters: Type.Object({
       ref: Type.String(),
       values: Type.Array(Type.String(), { description: 'Option values or visible labels' }),
       tabId: Type.Optional(Type.String()),
       snapshot: Type.Optional(Type.Boolean()),
     }),
+    replay: 'unsafe',
     async execute(args) {
       ensureAgentBrowser();
       const result = await selectBrowserRef(args.tabId, args.ref, args.values, { snapshot: args.snapshot });
@@ -652,13 +759,33 @@ function createBrowserTools(durable, { temporary = false } = {}) {
     },
   });
 
+  const batchCondition = {
+    selector: Type.Optional(Type.String({ description: 'CSS selector. When paired with a text check, limits the check to matching elements.' })),
+    textIncludes: Type.Optional(Type.String()),
+    textGone: Type.Optional(Type.String()),
+    urlIncludes: Type.Optional(Type.String()),
+    timeoutMs: Type.Optional(Type.Number({ minimum: 100, maximum: 60000 })),
+  };
+
   const browserBatch = defineTool({
     name: 'browser_batch',
-    description: 'Execute a sequence of up to 15 browser actions (click, hover, type, select, press, scroll, wait, viewport) in a single turn with one final DOM diff. Dramatically faster than calling individual tools one turn at a time.',
+    description: 'Run up to 15 sequential browser actions. Use target for DOM role and exact name, or an AX ref for an iframe control. For an iframe AX ref, waitFor and expect apply to its original frame document. Always describe a new result with expect for submissions. An unconfirmed submission stops the batch without retrying.',
     parameters: Type.Object({
       steps: Type.Array(Type.Object({
         action: Type.String({ description: 'click | hover | type | select | press | scroll | wait | viewport' }),
         ref: Type.Optional(Type.String()),
+        target: Type.Optional(Type.Object({
+          role: Type.String({ description: 'Element role, for example button, textbox, or link' }),
+          name: Type.String({ description: 'Exact element name, ignoring surrounding and repeated whitespace' }),
+          within: Type.Optional(Type.Object({
+            role: Type.Optional(Type.String({ description: 'Ancestor role, for example row or dialog' })),
+            name: Type.Optional(Type.String({ description: 'Exact ancestor name' })),
+            textIncludes: Type.Optional(Type.String({ description: 'Text in the ancestor, for example an order number' })),
+            selector: Type.Optional(Type.String({ description: 'Ancestor CSS selector' })),
+          }, { description: 'Use one or more conditions to identify the containing row, section, or dialog.' })),
+        }, { description: 'Semantic target instead of ref. Waits up to 3000 ms by default for a unique, visible target and for it to be enabled for input actions.' })),
+        waitFor: Type.Optional(Type.Object(batchCondition, { description: 'Conditions that must all hold before acting. With a target or ref, timeoutMs alone waits for the target to be ready.' })),
+        expect: Type.Optional(Type.Object(batchCondition, { description: 'Conditions that must all become true after the action. A condition already satisfied before the action is rejected. Default timeout: 5000 ms.' })),
         text: Type.Optional(Type.String()),
         value: Type.Optional(Type.String()),
         values: Type.Optional(Type.Array(Type.String())),
@@ -689,16 +816,31 @@ function createBrowserTools(durable, { temporary = false } = {}) {
         reset: Type.Optional(Type.Boolean()),
       }), { description: 'Ordered list of steps to execute sequentially (1–15)' }),
       tabId: Type.Optional(Type.String()),
-      stopOnError: Type.Optional(Type.Boolean({ description: 'Abort on first failed step (default true)' })),
+      stopOnError: Type.Optional(Type.Boolean({ description: 'Abort on the first failed step (default true). A failed step with expect always stops the batch.' })),
       snapshot: Type.Optional(Type.Boolean({ description: 'Include final compact DOM diff after batch completes (default true)' })),
     }),
+    replay: 'unsafe',
+    executionMode: 'sequential',
     async execute(args) {
       ensureAgentBrowser();
-      const result = await executeBrowserBatch(args.tabId, args.steps, {
-        stopOnError: args.stopOnError,
-        snapshot: args.snapshot,
-      });
-      return actionTextResult(`已批量完成 ${result.completed}/${result.total} 步操作`, result);
+      let result;
+      try {
+        result = await executeBrowserBatch(args.tabId, args.steps, {
+          stopOnError: args.stopOnError,
+          snapshot: args.snapshot,
+        });
+      } catch (error) {
+        if (!error?.details?.results) throw error;
+        // Durable drops details from thrown errors. Keep the failed step and any
+        // completed steps in the tool result while still marking it as an error.
+        return { ...batchTextResult(error.message, error.details), isError: true };
+      }
+      if (result.status === 'unconfirmed') {
+        const step = result.results.at(-1);
+        const actionState = step.diagnostic.input === 'unknown' ? '输入可能已送出' : '动作已执行';
+        return batchTextResult(`第 ${step.step} 步${actionState}，结果未确认，批次已停止。请先检查页面，避免重复提交。${step.error}`, result);
+      }
+      return batchTextResult(`已批量完成 ${result.completed}/${result.total} 步操作`, result);
     },
   });
 
@@ -872,6 +1014,9 @@ function createBrowserTools(durable, { temporary = false } = {}) {
       browserOpen,
       browserNavigate,
       browserSnapshot,
+      browserDiscoverFields,
+      browserExtract,
+      browserExtractPages,
       browserScreenshot,
       browserInspect,
       browserClick,

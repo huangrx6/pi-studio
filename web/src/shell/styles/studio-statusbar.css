@@ -20,19 +20,6 @@
 /* 详情浮层与侧栏拖拽手柄（30）重叠时，由浮层接收点击。 */
 .studio-statusbar:has(> .studio-status-details) { z-index: 31; }
 .studio-statusbar-controls { display: contents; }
-.studio-statusbar-loading {
-  display: none;
-  align-items: center;
-  justify-content: center;
-  width: var(--icon-button-compact);
-  color: var(--loading);
-}
-.studio-statusbar-loading > svg { width: var(--loading-icon-size); height: var(--loading-icon-size); }
-/* Keep every reader mounted so both ends of the bar can appear in the same paint. */
-.studio-statusbar-controls:is([aria-busy="true"], :has(> button[aria-busy="true"], .extension-summary-content [aria-busy="true"])) {
-  display: none;
-  & + .studio-statusbar-loading { display: inline-flex; }
-}
 .studio-statusbar-controls > .extension-summaries {
   flex: 1 1 auto;
   min-width: 0;
@@ -109,14 +96,12 @@
   padding: 0 var(--space-3);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-round);
-  background: color-mix(in srgb, var(--surface-floating) 90%, var(--bg));
+  background: color-mix(in srgb, var(--surface-floating) 95%, var(--bg));
   color: var(--text);
   font-size: var(--text-caption);
   font-weight: var(--weight-medium);
   line-height: 1;
   box-shadow: var(--shadow-float);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
   cursor: pointer;
   transition:
     opacity var(--motion-enter),

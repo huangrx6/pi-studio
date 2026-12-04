@@ -474,6 +474,7 @@ async function preparePluginInstall(source, options = {}) {
     const db = getStudioDatabase();
     const existing = db.getPlugin(validated.manifest.id);
     const collisions = resourceCollisions(db, validated.manifest, extension);
+    const execution = pluginExecutionReview(db, validated.manifest.id, extension);
     const preview = {
       token,
       sourceKind,
@@ -497,6 +498,7 @@ async function preparePluginInstall(source, options = {}) {
       ),
       collisions,
       canInstall: collisions.length === 0,
+      requiresExecutionReview: Boolean(execution),
     };
     prepared.set(token, {
       token,
@@ -517,12 +519,42 @@ async function preparePluginInstall(source, options = {}) {
   }
 }
 
-function installPreparedPlugin(token, options = {}) {
+function getPreparedPlugin(token) {
   const pending = prepared.get(token);
   if (!pending || pending.expiresAt < Date.now()) {
     cleanupPrepared(token);
     throw pluginError('PREVIEW_EXPIRED', '插件安装预览已过期，请重新选择');
   }
+  return pending;
+}
+
+function pluginExecutionReview(db, pluginId, extension) {
+  if (!extension?.manifest.runtime?.durableEntry) return null;
+  const extensionId = `user:${extension.manifest.id}`;
+  const installed = db.getExtension(extensionId);
+  if (installed?.ownerPluginId === pluginId && installed.managed && installed.trusted &&
+      installed.contentHash === extension.treeSha256 &&
+      db.extensionTrust(extensionId, installed.source)?.contentHash === extension.treeSha256) return null;
+  const { id, name, version } = extension.manifest;
+  return { id, name, version, contentHash: extension.treeSha256, executable: true, scope: 'user' };
+}
+
+function getPreparedPluginExecutionReview(token) {
+  const pending = getPreparedPlugin(token);
+  const db = getStudioDatabase();
+  const conflicts = resourceCollisions(db, pending.validated.manifest, pending.extension);
+  if (conflicts.length) {
+    throw pluginError(conflicts[0].kind === 'mcp' ? 'MCP_COLLISION' : 'EXTENSION_COLLISION',
+      '已存在同名的 MCP 或扩展资源，安装已取消');
+  }
+  const execution = pluginExecutionReview(db, pending.validated.manifest.id, pending.extension);
+  if (!execution) return null;
+  const { token: _token, ...preview } = pending.preview;
+  return { preview, execution };
+}
+
+function installPreparedPlugin(token, options = {}) {
+  const pending = getPreparedPlugin(token);
   const { validated, packageDirectory, extension } = pending;
   const manifest = validated.manifest;
   const target = installRootFor(manifest.id, manifest.version);
@@ -533,9 +565,10 @@ function installPreparedPlugin(token, options = {}) {
       '已存在同名的 MCP 或扩展资源，安装已取消');
   }
   const executable = Boolean(extension?.manifest.runtime?.durableEntry);
-  if (executable) {
+  const execution = pluginExecutionReview(db, manifest.id, extension);
+  if (execution) {
     requireExtensionConsent(options.confirmExecution, {
-      ...extension.manifest, executable, scope: 'user', source: pending.source, contentHash: extension.treeSha256,
+      ...execution, source: pending.source,
     });
   }
 
@@ -855,6 +888,7 @@ module.exports = {
   PLUGIN_PACKAGE_LIMITS,
   assertDirectoryWithinLimits,
   preparePluginInstall,
+  getPreparedPluginExecutionReview,
   installPreparedPlugin,
   uninstallPlugin,
   setPluginEnabled,

@@ -40,7 +40,8 @@ test('字号夹在 11–20 之间，越界与非法值都有确定结果', () =>
 test('只有多行或超长的粘贴才需要确认', () => {
   assert.equal(needsPasteConfirm('ls -la'), false);
   assert.equal(needsPasteConfirm(''), false);
-  assert.equal(needsPasteConfirm('git status\n'), false, '结尾换行不算第二条命令');
+  assert.equal(needsPasteConfirm('git status\n'), true, '结尾换行可能提交命令');
+  assert.equal(needsPasteConfirm('git status\r'), true);
   assert.equal(needsPasteConfirm('pnpm build\npnpm test'), true);
   assert.equal(needsPasteConfirm('pnpm build\r\npnpm test\r\n'), true);
   assert.equal(needsPasteConfirm('pnpm build\rpnpm test'), true);

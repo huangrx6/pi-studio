@@ -5,6 +5,7 @@ const net = require('node:net');
 const path = require('node:path');
 const { promisify } = require('node:util');
 const { getStudioDatabase } = require('../../core/studio-db.cjs');
+const { completeTaskDelivery } = require('./team-mailbox.cjs');
 const {
   acquireManagedWorktree,
   applyManagedWorktree,
@@ -473,33 +474,24 @@ async function deliverTaskWorktree(
     throw new Error('任务仍在运行中，请等待完成或先停止后再交付');
   }
 
-  setProjectDefaultDelivery(task.workspace, mode);
-
-  if (!task.worktreeId) {
-    const updated = updateTeamTask(task.id, { status: 'done', reviewVerdict: 'approved', lastError: '' });
-    releaseWorktreePort(task.id);
-    return { ok: true, mode, changedFiles: 0, task: updated };
+  if (!['merge', 'apply', 'pr'].includes(mode)) throw new Error('不支持的交付方式');
+  function finish(changedFiles, releaseWorktree, details = {}) {
+    const updated = completeTaskDelivery(task.id, { mode, changedFiles, releaseWorktree, ...details });
+    if (!details.prTitle) releaseWorktreePort(task.id);
+    setProjectDefaultDelivery(task.workspace, mode);
+    return { ok: true, mode, changedFiles, task: updated, ...details };
   }
+
+  if (!task.worktreeId) return finish(0, false);
 
   const database = options.database || getStudioDatabase();
   const record = database.getManagedWorktree(task.worktreeId);
-  if (!record) {
-    const updated = updateTeamTask(task.id, { status: 'done', reviewVerdict: 'approved', worktreeId: '' });
-    releaseWorktreePort(task.id);
-    return { ok: true, mode, changedFiles: 0, task: updated };
-  }
+  if (!record) throw new Error('找不到任务工作树，请检查变更后再交付');
 
   if (mode === 'apply') {
     const applied = await applyManagedWorktree(record.id, options);
     await deleteLocalBranch(record.repositoryRoot, record.branchName || task.branchName);
-    releaseWorktreePort(task.id);
-    const updated = updateTeamTask(task.id, {
-      status: 'done',
-      reviewVerdict: 'approved',
-      worktreeId: '',
-      lastError: '',
-    });
-    return { ok: true, mode: 'apply', changedFiles: applied.changedFiles || 0, task: updated };
+    return finish(applied.changedFiles || 0, true);
   }
 
   const finalMessage = String(commitMessage || '').trim() || `feat(team): #${task.seqNo} ${task.title}`;
@@ -507,14 +499,7 @@ async function deliverTaskWorktree(
   if (!detail.changed) {
     await discardManagedWorktree(record.id, { force: true, missingOk: true }, options);
     await deleteLocalBranch(record.repositoryRoot, record.branchName || task.branchName);
-    releaseWorktreePort(task.id);
-    const updated = updateTeamTask(task.id, {
-      status: 'done',
-      reviewVerdict: 'approved',
-      worktreeId: '',
-      lastError: '',
-    });
-    return { ok: true, mode, changedFiles: 0, task: updated };
+    return finish(0, true);
   }
 
   if (mode === 'merge') {
@@ -564,21 +549,7 @@ async function deliverTaskWorktree(
           await commitWorktreeChanges(record.repositoryRoot, finalMessage);
         }
         await restoreAutoStash();
-        releaseWorktreePort(task.id);
-        const updated = updateTeamTask(task.id, {
-          status: 'done',
-          reviewVerdict: 'approved',
-          worktreeId: '',
-          lastError: '',
-        });
-        return {
-          ok: true,
-          mode: 'merge',
-          changedFiles: applied.changedFiles || 0,
-          autoStashed,
-          stashPopConflict,
-          task: updated,
-        };
+        return finish(applied.changedFiles || 0, true, { autoStashed, stashPopConflict });
       } catch (error) {
         await restoreAutoStash();
         throw error;
@@ -658,22 +629,7 @@ async function deliverTaskWorktree(
       await deleteLocalBranch(record.repositoryRoot, branchName);
     }
     await restoreAutoStash();
-    releaseWorktreePort(task.id);
-    const updated = updateTeamTask(task.id, {
-      status: 'done',
-      reviewVerdict: 'approved',
-      ...(autoCleanupWorktree ? { worktreeId: '' } : {}),
-      lastError: '',
-    });
-    return {
-      ok: true,
-      mode: 'merge',
-      changedFiles: detail.changedFiles || 0,
-      branchName,
-      autoStashed,
-      stashPopConflict,
-      task: updated,
-    };
+    return finish(detail.changedFiles || 0, autoCleanupWorktree, { branchName, autoStashed, stashPopConflict });
   }
 
   if (mode === 'pr') {
@@ -691,20 +647,7 @@ async function deliverTaskWorktree(
       `- 分支：\`${branchName}\``,
       `- 变更文件：${detail.changedFiles || 0} 个（+${detail.totalAdded || 0} / -${detail.totalRemoved || 0}）`,
     ].join('\n');
-    const updated = updateTeamTask(task.id, {
-      status: 'done',
-      reviewVerdict: 'approved',
-      lastError: '',
-    });
-    return {
-      ok: true,
-      mode: 'pr',
-      branchName,
-      changedFiles: detail.changedFiles || 0,
-      prTitle,
-      prBody,
-      task: updated,
-    };
+    return finish(detail.changedFiles || 0, false, { branchName, prTitle, prBody });
   }
 
   throw new Error('不支持的交付方式');
@@ -839,6 +782,7 @@ module.exports = {
   inspectTaskMergeConflicts,
   prepareTaskWorktree,
   readWorktreeSetupStatus,
+  resolveTaskExecutionCwd,
   runTaskVerification,
   runWorktreeCommand,
   trustWorktreeSetupConfig,

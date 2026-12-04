@@ -331,6 +331,20 @@ test('validateBatchSteps validates allowed batch actions and enforces bounds', (
   assert.throws(() => validateBatchSteps([{ action: 'evaluate' }]), /不支持的 action/);
 });
 
+test('validateBatchSteps checks locators and observation conditions before execution', () => {
+  const [step] = validateBatchSteps([{
+    action: 'click',
+    target: { role: 'button', name: ' 查看   详情 ', within: { role: 'row', textIncludes: '订单 A-2002' } },
+    waitFor: { timeoutMs: 1200 },
+    expect: { selector: '#status', textIncludes: '订单 A-2002' },
+  }]);
+  assert.equal(step.target.name, '查看 详情');
+  assert.deepEqual(step.waitFor, { checks: {}, timeoutMs: 1200 });
+  assert.deepEqual(step.expect, { checks: { selector: '#status', textIncludes: '订单 A-2002' }, timeoutMs: 5000 });
+  assert.throws(() => validateBatchSteps([{ action: 'click', ref: 'e2', target: step.target }]), /不能与其他定位参数一起使用/);
+  assert.throws(() => validateBatchSteps([{ action: 'click', ref: 'e2', expect: { timeoutMs: 500 } }]), /expect 至少需要/);
+});
+
 test('inspect.cjs scripts compile cleanly for tokens, element, motion, and scroll modes', () => {
   const tokensScript = buildTokensInspectScript();
   const elementScript = buildElementInspectScript({ ref: 'e12' });

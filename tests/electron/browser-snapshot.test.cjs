@@ -70,12 +70,24 @@ test('buildSnapshotScript compiles valid JS across all modes and options', () =>
   const preserved = buildSnapshotScript({ mode: 'dom_lite', preserveRefs: true, viewportOnly: true });
   assert.doesNotThrow(() => new Function(preserved), 'preserveRefs script must be valid JS');
   assert.match(preserved, /preserveRefs = true/);
-  assert.match(preserved, /__piRefSeq/);
+  assert.match(preserved, /__piSnapshotRefs/);
 
   const interactive = buildSnapshotScript({ mode: 'dom_lite', interactiveOnly: true });
   assert.doesNotThrow(() => new Function(interactive), 'interactiveOnly script must be valid JS');
   assert.match(interactive, /interactiveOnly = true/);
   assert.match(interactive, /checkVisibility/);
+});
+
+test('snapshot diffs start over when capture scope or the document changes', (t) => {
+  const tabId = 'tab_diff_scope';
+  t.after(() => clearTabOutline(tabId));
+  const url = 'https://a.test/';
+  const outline = '- button "Save" [e8]';
+
+  assert.equal(computeTabOutlineDelta(tabId, url, outline, 'revision-1:interactive').mode, 'full');
+  assert.equal(computeTabOutlineDelta(tabId, url, outline, 'revision-1:viewport').mode, 'full');
+  assert.equal(computeTabOutlineDelta(tabId, url, outline, 'revision-1:viewport').mode, 'unchanged');
+  assert.equal(computeTabOutlineDelta(tabId, url, outline, 'revision-2:viewport').mode, 'full');
 });
 
 test('formatSnapshotOutline produces compact single-pass outline without duplicating refs JSON', () => {

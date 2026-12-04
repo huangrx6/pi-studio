@@ -121,6 +121,8 @@
   --error: #b12f36;
   --error-soft: #fff1f2;
   --error-border: #edc2c5;
+  --error-button-bg: var(--error);
+  --error-button-text: #ffffff;
   --error-button-hover: #92272d;
   --error-button-active: #7c2126;
   --warning: #815c13;
@@ -306,8 +308,9 @@
   --error: #ff989e;
   --error-soft: #301d20;
   --error-border: #6b383f;
-  --error-button-hover: #ffaeb3;
-  --error-button-active: #ffc4c8;
+  --error-button-bg: #be434d;
+  --error-button-hover: #c54a55;
+  --error-button-active: #a5333d;
   --warning: #e7c273;
   --warning-soft: #2b2519;
   --warning-border: #615033;

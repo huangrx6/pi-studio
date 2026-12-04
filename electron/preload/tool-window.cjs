@@ -48,6 +48,7 @@ if (process.isMainFrame) {
     browserExternalSessions: 'external-sessions', browserExternalDetach: 'external-detach',
     browserTabRegister: 'tab-register', browserTabUnregister: 'tab-unregister',
     browserTabUpdate: 'tab-update',
+    browserBatchTimeline: 'batch-timeline',
     browserControlState: 'control-state',
     browserControlPause: 'control-pause', browserSitePolicies: 'site-policies',
     browserSitePolicyUpsert: 'site-policy-upsert', browserSitePolicyRemove: 'site-policy-remove',

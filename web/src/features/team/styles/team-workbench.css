@@ -118,11 +118,7 @@
 .team-role-badge,
 .team-pill,
 .team-status-pill {
-  display: inline-flex;
-  align-items: center;
-  padding: 1px 8px;
   border-radius: var(--radius-round);
-  font-size: var(--text-caption);
   font-weight: var(--weight-medium);
   background: var(--surface-subtle);
   color: var(--muted);
@@ -280,7 +276,7 @@
   border-color: var(--border-hover);
 }
 
-.team-board-toolbar .team-view-toggle {
+.team-board-toolbar > .tm-segmented {
   margin-inline-start: auto;
 }
 
@@ -594,7 +590,12 @@
   color: var(--warning);
 }
 
-.team-status-pill.is-in_review,
+.team-status-pill.is-in_review {
+  background: var(--accent-soft);
+  border-color: var(--accent-soft-border);
+  color: var(--accent-foreground);
+}
+
 .team-status-pill.is-done {
   background: var(--success-soft);
   border-color: var(--success-border);
@@ -652,15 +653,10 @@
 }
 
 .td-seq-badge {
-  display: inline-flex;
-  align-items: center;
-  height: 22px;
-  padding: 0 7px;
   border-radius: var(--radius-inner);
   border: 1px solid var(--border);
   background: var(--surface-raised);
   font-family: var(--mono);
-  font-size: var(--text-caption);
   font-weight: var(--weight-semibold);
   color: var(--muted);
 }
@@ -692,20 +688,14 @@
 }
 
 .team-branch-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
   max-width: 240px;
-  padding: 2px 8px;
   border-radius: var(--radius-inner);
   border: 1px solid var(--border);
   background: var(--surface-subtle);
-  font-size: var(--text-caption);
   font-family: var(--mono);
   color: var(--muted);
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .team-split-button {
@@ -1313,32 +1303,64 @@
 
 .team-wb-header {
   display: flex;
-  align-items: center;
+  align-items: flex-end;
   justify-content: space-between;
   gap: var(--space-3);
   flex-wrap: wrap;
-  padding: var(--space-3) var(--space-4);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-card);
-  background: var(--surface-raised);
+  padding-block-end: var(--space-2);
+}
+
+.team-wb-identity {
+  flex: 1 1 320px;
+  min-width: 0;
+  display: grid;
+  justify-items: start;
+  gap: var(--space-2);
+}
+
+.team-wb-back {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--muted);
+  padding-inline: 0;
 }
 
 .team-wb-title-row {
   display: flex;
-  align-items: center;
+  align-items: baseline;
   gap: var(--space-2);
-  flex-wrap: wrap;
   min-width: 0;
+  max-width: 100%;
 }
 
 .team-wb-title {
   margin: 0;
-  font-size: var(--text-label);
+  font-size: var(--text-title);
   font-weight: var(--weight-semibold);
-  max-width: 360px;
+  line-height: var(--leading-tight);
+  overflow-wrap: anywhere;
+}
+
+.team-wb-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  max-width: 100%;
+}
+
+.team-wb-meta .team-branch-pill {
+  padding: 0;
+  max-width: min(240px, 100%);
+  border: 0;
+  background: transparent;
+}
+
+.team-wb-meta .team-branch-pill span {
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .team-wb-bot {
@@ -1370,17 +1392,53 @@
 .team-wb-actions > .icon-button {
   width: var(--control);
   height: var(--control);
-  border: 1px solid var(--border-strong);
-  background: var(--surface);
+  color: var(--muted);
+}
+
+.team-wb-progress {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  background: var(--surface-subtle);
+  border-radius: var(--radius-control);
+}
+
+.team-wb-progress-info {
+  min-width: 0;
+  display: grid;
+  gap: var(--space-2);
+}
+
+.team-wb-progress-line,
+.team-wb-progress-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.team-wb-progress-line p,
+.team-wb-criteria {
+  margin: 0;
+  color: var(--text-2);
+  font-size: var(--text-description);
+}
+
+.team-wb-criteria summary {
+  cursor: pointer;
+}
+
+.team-wb-criteria p {
+  margin: var(--space-2) 0 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .team-verify-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 2px 8px;
   border-radius: var(--radius-round);
-  font-size: var(--text-caption);
   font-weight: var(--weight-medium);
 }
 
@@ -1424,9 +1482,13 @@
 .team-wb-body {
   flex: 1;
   display: grid;
-  grid-template-columns: 280px minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-3);
   min-height: 0;
+}
+
+.team-wb-body.has-files {
+  grid-template-columns: 280px minmax(0, 1fr);
 }
 
 .team-wb-sidebar {
@@ -1434,9 +1496,8 @@
   flex-direction: column;
   gap: var(--space-3);
   padding: var(--space-3);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-card);
-  background: var(--surface-raised);
+  border-radius: var(--radius-control);
+  background: var(--surface-subtle);
   overflow: auto;
 }
 
@@ -1606,6 +1667,7 @@
 
 .team-steer-bar input {
   flex: 1;
+  min-width: 0;
   height: var(--control);
   padding: 0 var(--space-3);
   border: 1px solid var(--border-strong);
@@ -1613,6 +1675,18 @@
   background: var(--surface-canvas);
   color: var(--text);
   font-size: var(--text-label);
+}
+
+.team-steer-feedback {
+  margin: 0;
+  padding: var(--space-2) var(--space-4);
+  border-top: 1px solid var(--divider);
+  color: var(--text-2);
+  font-size: var(--text-description);
+}
+
+.team-steer-feedback.is-error {
+  color: var(--error);
 }
 
 .team-cmd-presets {
@@ -1673,7 +1747,7 @@
 }
 
 @media (max-width: 900px) {
-  .team-wb-body {
+  .team-wb-body.has-files {
     grid-template-columns: 1fr;
   }
 }
@@ -1681,45 +1755,6 @@
 /* --------------------------------------------------------------------------
  * Milestone 3: Command Inbox, Visible Mailbox Room View, DAG Canvas
  * -------------------------------------------------------------------------- */
-
-.team-view-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  height: var(--control);
-  padding: 2px;
-  box-sizing: border-box;
-  border-radius: var(--radius-control);
-  border: 1px solid var(--border);
-  background: var(--surface-subtle);
-  margin-left: auto;
-}
-
-.team-view-toggle-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 100%;
-  padding: 0 10px;
-  border: 0;
-  border-radius: var(--radius-inner);
-  background: transparent;
-  color: var(--muted);
-  font-size: var(--text-label);
-  white-space: nowrap;
-  cursor: pointer;
-  transition: background var(--transition-fast), color var(--transition-fast);
-}
-
-.team-view-toggle-btn:hover:not(.is-active) {
-  color: var(--text);
-}
-
-.team-view-toggle-btn.is-active {
-  background: var(--surface-canvas);
-  color: var(--text);
-  font-weight: var(--weight-medium);
-}
 
 /* DAG Topology View */
 .team-dag-canvas {
@@ -1990,26 +2025,10 @@
   flex-direction: column;
   gap: var(--space-2);
   padding: var(--space-3) var(--space-4);
-  border-radius: var(--radius-card);
-  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  border: 1px solid var(--divider);
   background: var(--surface-raised);
   overflow: hidden;
-}
-
-.team-room-card.is-plan {
-  border-color: var(--accent-border);
-  box-shadow: inset 3px 0 0 var(--accent);
-}
-
-.team-room-card.is-escalation {
-  border-color: var(--error-border);
-  box-shadow: inset 3px 0 0 var(--error);
-}
-
-.team-room-card.is-review_ready,
-.team-room-card.is-merge_receipt {
-  border-color: var(--success-border);
-  box-shadow: inset 3px 0 0 var(--success);
 }
 
 .team-room-card-head {

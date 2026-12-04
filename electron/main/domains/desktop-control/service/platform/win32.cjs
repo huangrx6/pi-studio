@@ -13,6 +13,7 @@ const crypto = require('node:crypto');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { bindSnapshotNodes, snapshotTarget } = require('../ax-targets.cjs');
 
 const HELPER_SCRIPT = path.join(__dirname, 'win32-helper.ps1');
 
@@ -217,17 +218,22 @@ function createWin32HelperClient(options = {}) {
     }
     const id = `w${++reqSeq}`;
     const proc = child;
+    const mayPostInput = ['click', 'type', 'scroll', 'drag', 'hotkey'].includes(action);
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         pending.delete(id);
         const err = new Error(`Windows 电脑操控请求超时（${action}）`);
-        err.code = 'desktop_helper_timeout';
+        err.code = mayPostInput ? 'desktop_action_outcome_unknown' : 'desktop_helper_timeout';
         reject(err);
         // Terminate a blocked worker so queued input cannot run after its caller timed out.
         if (child === proc) stop();
       }, timeoutMs);
       timer.unref?.();
-      pending.set(id, { resolve, reject, timer });
+      pending.set(id, { resolve, reject: error => {
+        if (mayPostInput && ['desktop_helper_exited', 'desktop_helper_stopped'].includes(error.code)) {
+          reject(Object.assign(new Error('Windows 输入可能已派发，请核对目标窗口。', { cause: error }), { code: 'desktop_action_outcome_unknown' }));
+        } else reject(error);
+      }, timer });
       proc.stdin.write(`${JSON.stringify({ id, action, params })}\n`);
     });
   }
@@ -493,18 +499,20 @@ async function captureSnapshot(appTarget, options = {}, deps = {}) {
   const maxNodes = Math.min(Math.max(Number(options.maxNodes) || DEFAULT_MAX_NODES, 10), 200);
   const maxChars = Math.min(Math.max(Number(options.maxChars) || DEFAULT_MAX_CHARS, 1000), 40000);
   let windowId = options.windowId != null ? Number(options.windowId) : null;
+  let owned;
   if (windowId != null && !Number.isNaN(windowId)) {
-    await assertWindowOwnership(appTarget, windowId, deps);
+    owned = deps.ownedWindow?.windowId === windowId ? deps.ownedWindow : await assertWindowOwnership(appTarget, windowId, deps);
   } else {
     const wins = await listWindowsForApp(appTarget, deps);
     if (!wins.length) {
       return { appName: appTarget.name, bundleId: appTarget.bundleId || '', path: appTarget.path || '', windowId: null, title: '', nodes: [], truncated: false, nodeCount: 0 };
     }
-    windowId = wins[0].windowId;
+    owned = wins[0];
+    windowId = owned.windowId;
   }
 
   const bridge = getBridge(deps);
-  const payload = await bridge.request('snapshot', { windowId, maxNodes }, 15000);
+  const payload = await bridge.request('snapshot', { windowId, pid: owned.pid, maxNodes }, 15000);
   const rawNodes = Array.isArray(payload?.nodes) ? payload.nodes : [];
   const limited = [];
   let used = 0;
@@ -520,12 +528,15 @@ async function captureSnapshot(appTarget, options = {}, deps = {}) {
       path: clampText(node.path, 120),
       bounds: node.bounds || null,
       secure: Boolean(node.secure),
+      ...(typeof node.enabled === 'boolean' ? { enabled: node.enabled } : {}),
+      ...(node.focused === true ? { focused: true } : {}),
     };
     const cost = JSON.stringify(next).length + 1;
     if (used + cost > maxChars) { truncated = true; break; }
-    limited.push(next);
+    limited.push({ ...next, axIdentity: node.identity || '' });
     used += cost;
   }
+  bindSnapshotNodes(`win32:${deps.sessionId || ''}`, windowId, owned.pid, limited);
   return {
     appName: String(appTarget?.name || ''),
     bundleId: String(appTarget?.bundleId || ''),
@@ -571,6 +582,7 @@ async function captureScreenshot(appTarget, options = {}, deps = {}) {
     bundleId: String(appTarget?.bundleId || ''),
     title: owned.title || '',
     bounds: shot?.bounds || owned.bounds || null,
+    ownerPid: owned.pid,
     imageWidth: dims ? dims.width : null,
     imageHeight: dims ? dims.height : null,
     bytes: Number(shot?.bytes) || 0,
@@ -586,11 +598,17 @@ async function resolveTargetPoint(appTarget, options, deps, owned) {
   const nodePath = String(options.path || '').trim();
   if (ref || nodePath) {
     let node = null;
+    let bound;
     if (typeof deps.resolveNode === 'function') {
       node = await deps.resolveNode(appTarget, { windowId: owned.windowId, ref, path: nodePath });
     } else {
-      const snap = await captureSnapshot(appTarget, { windowId: owned.windowId, maxNodes: 200, maxChars: 40000 }, deps);
-      node = snap.nodes.find((n) => (ref && n.ref === ref) || (nodePath && n.path === nodePath)) || null;
+      bound = snapshotTarget(`win32:${deps.sessionId || ''}`, owned.windowId, ref, nodePath);
+      if (bound.secure) throw Object.assign(new Error('不会点击密码或安全输入控件。'), { code: 'desktop_secure_target' });
+      if (bound.pid === owned.pid && bound.identity) {
+        node = await getBridge(deps).request('resolve_element', {
+          windowId: owned.windowId, pid: owned.pid, path: bound.path, identity: bound.identity,
+        }, 5000);
+      }
     }
     if (!node) {
       const err = new Error('找不到指定控件。请重新 desktop_snapshot 后再试。');
@@ -613,7 +631,7 @@ async function resolveTargetPoint(appTarget, options, deps, owned) {
       err.code = 'desktop_target_outside_window';
       throw err;
     }
-    return { point, ref: node.ref || ref, path: node.path || nodePath, mode: 'ref' };
+    return { point, ref: bound?.ref || node.ref || ref, path: bound?.path || node.path || nodePath, identity: bound?.identity, mode: 'ref' };
   }
 
   if (options.normX != null && options.normY != null) {
@@ -693,10 +711,17 @@ async function click(appTarget, options = {}, deps = {}) {
   }
   const bridge = getBridge(deps);
   for (let i = 0; i < clickCount; i += 1) {
-    await bridge.request('click', {
-      windowId: owned.windowId, x: target.point.x, y: target.point.y, button,
-      ...(popup ? { pid: owned.pid, popupWindowId: options.popupWindowId, popupBounds: options.popupBounds } : {}),
-    }, 10000);
+    try {
+      await bridge.request('click', {
+        windowId: owned.windowId, x: target.point.x, y: target.point.y, button,
+        ...(target.identity ? { pid: owned.pid, elementPath: target.path, elementIdentity: target.identity } : {}),
+        ...(popup ? { pid: owned.pid, popupWindowId: options.popupWindowId, popupBounds: options.popupBounds } : {}),
+        ...(options.observedBounds ? { frameBounds: options.observedBounds, pid: options.observedPid || owned.pid } : {}),
+      }, 10000);
+    } catch (error) {
+      if (i === 0) throw error;
+      throw Object.assign(new Error('多次点击只完成了部分，请核对窗口。', { cause: error }), { code: 'desktop_action_outcome_unknown' });
+    }
   }
   return {
     ok: true,

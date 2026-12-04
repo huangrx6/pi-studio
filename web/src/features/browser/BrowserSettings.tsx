@@ -1180,7 +1180,7 @@ export function BrowserSettings({ onOpenBrowser }: { onOpenBrowser?: (url?: stri
                     className="browser-inline-input"
                     value={homepageDraft}
                     disabled={disabled}
-                    placeholder="https://google.com"
+                    placeholder="未设置，打开空白页"
                     aria-label="默认主页"
                     spellCheck={false}
                     onChange={(event) => setHomepageDraft(event.target.value)}
@@ -1972,7 +1972,7 @@ export function BrowserSettings({ onOpenBrowser }: { onOpenBrowser?: (url?: stri
           </PreferenceGroup>
 
           {/* 8. 智能体控制与站点权限策略 */}
-          <PreferenceGroup title="智能体控制与站点策略" description={policies.length ? `${policies.length} 条站点例外` : '控制 AI 智能体对内置浏览器的操作、历史读取与站点例外规则。'}>
+          <PreferenceGroup title="智能体控制与站点策略" description={`${policies.length ? `${policies.length} 条站点例外。` : '控制 AI 智能体对内置浏览器的操作、历史读取与站点例外规则。'}跨域 iframe 需要按框自身的来源分别允许读取和操作。`}>
             <PreferenceRow
               title="允许智能体控制浏览器"
               description="开启后，智能体可打开页面、读取快照并执行点击、输入与截图操作"

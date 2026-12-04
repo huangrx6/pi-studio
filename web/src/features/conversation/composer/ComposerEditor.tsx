@@ -74,15 +74,27 @@ export const ComposerEditor = forwardRef<ComposerEditorHandle, Props>(function C
           && expectedTokens.every((token, index) => token === actualTokens[index]);
       }
     }
-    const scrollTop = root.current.scrollTop;
+    let rebuilt = false;
     if (!shapeMatches || (hasRole && paintedProfiles.current !== profiles)) {
+      const scrollTop = root.current.scrollTop;
       root.current.replaceChildren(...Array.from(template.current.childNodes, node => node.cloneNode(true)));
       root.current.scrollTop = scrollTop;
+      rebuilt = true;
     }
     paintedProfiles.current = profiles;
     if (selection) {
-      setEditorSelection(root.current, ...selection);
-      keepCaretVisible(selection);
+      if (rebuilt) {
+        setEditorSelection(root.current, ...selection);
+        keepCaretVisible(selection);
+      } else {
+        // Normal user typing keeps DOM shape and native caret/scroll intact;
+        // avoid forcing two synchronous getBoundingClientRect reflows per keystroke.
+        const currentSelection = editorSelection(root.current);
+        if (currentSelection[0] !== selection[0] || currentSelection[1] !== selection[1]) {
+          setEditorSelection(root.current, ...selection);
+          keepCaretVisible(selection);
+        }
+      }
     }
   }
 

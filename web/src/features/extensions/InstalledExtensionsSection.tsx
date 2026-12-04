@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { ArrowDown, ArrowUp, ListOrdered, Plus, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, ListOrdered, X } from 'lucide-react';
 import { Accordion } from '../../shared/ui/Accordion';
 import { DetailDialog } from '../../shared/ui/DetailDialog';
 import { SettingsEmptyState } from '../../shared/settings/SettingsEmptyState';
@@ -61,14 +61,12 @@ function ExtensionDisplayOrder({ items, order, saving, onSave, onRetry }: Extens
   </>;
 }
 
-export function InstalledExtensionsSection({ items, errors = [], displayOrder, publisherSettings, onOpenDetail, onInstall, installDisabled = false, onBrowsePlugins }: {
+export function InstalledExtensionsSection({ items, errors = [], displayOrder, publisherSettings, onOpenDetail, onBrowsePlugins }: {
   items: ExtensionHostItem[];
   errors?: ExtensionHostError[];
   displayOrder: ExtensionDisplayOrderProps;
   publisherSettings?: ReactNode;
   onOpenDetail: (item: ExtensionHostItem) => void;
-  onInstall?: () => void;
-  installDisabled?: boolean;
   onBrowsePlugins?: () => void;
 }) {
   const installed = items.filter(item => item.scope !== 'builtin');
@@ -87,7 +85,7 @@ export function InstalledExtensionsSection({ items, errors = [], displayOrder, p
   return <>
     <section className="installed-extension-section" aria-label="已安装扩展">
       <header className="extension-library-heading">
-        <h2>已安装扩展 <span>{installedIds.size}</span></h2>
+        <h2>已安装扩展{installedIds.size > 0 && <> <span>{installedIds.size}</span></>}</h2>
         <div className="extension-library-actions">
           {publisherSettings}
           {displayOrder.items.length > 1 && <ExtensionDisplayOrder {...displayOrder} />}
@@ -101,12 +99,11 @@ export function InstalledExtensionsSection({ items, errors = [], displayOrder, p
         className="extension-library-empty"
         heading="h3"
         title="还没有安装扩展"
-        description="从本地目录、扩展包或插件市场安装界面与能力模块。"
+        description="可以安装本地扩展，也可以去插件目录查找。"
         visual={<ExtensionEmptyVisual />}
-        actions={(onInstall || onBrowsePlugins) && <>
-          {onInstall && <button type="button" className="settings-save" disabled={installDisabled} onClick={onInstall}><Plus aria-hidden="true" />安装扩展</button>}
-          {onBrowsePlugins && <button type="button" className="settings-outline" onClick={onBrowsePlugins}>浏览插件</button>}
-        </>}
+        actions={onBrowsePlugins && (
+          <button type="button" className="settings-outline" onClick={onBrowsePlugins}>浏览插件</button>
+        )}
       />}
     </section>
     {builtins.length > 0 && <Accordion

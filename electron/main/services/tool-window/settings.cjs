@@ -1,5 +1,5 @@
 /**
- * Persisted preferences for the Floating Workspace (in-app tool panel).
+ * Persisted preferences and placement for the Floating Workspace.
  * Stored in Studio SQLite so main process (window bounds, terminal cwd, quit gate)
  * and renderer (launcher placement, settings UI) share one source of truth.
  */
@@ -10,10 +10,12 @@ const { getStudioDatabase } = require('../../core/studio-db.cjs');
 
 const PREFERENCES_KEY = 'studio.floatingWorkspace.preferences';
 const PLACEMENT_KEY = 'studio.floatingWorkspace.placement';
+const DETACHED_BOUNDS_KEY = 'studio.floatingWorkspace.detachedBounds';
 
 const LAUNCHER_POSITIONS = new Set(['statusbar', 'floating', 'both', 'hidden']);
 const TERMINAL_CWD_POLICIES = new Set(['workspace-first', 'always-default']);
 const EMPTY_PANEL_ACTIONS = new Set(['picker', 'terminal', 'browser']);
+const WINDOW_MODES = new Set(['embedded', 'detached']);
 const SIZE_PRESETS = new Set(['compact', 'standard', 'large', 'maximized']);
 const SCOPE_MODES = new Set(['per-session', 'global']);
 const QUIT_POLICIES = new Set(['ask', 'keep', 'clear']);
@@ -29,6 +31,7 @@ const DEFAULT_FLOATING_WORKSPACE_PREFERENCES = Object.freeze({
   terminalCwdPolicy: 'workspace-first',
   /** What opens when toggling an empty panel with no tabs yet. */
   emptyPanelAction: 'picker',
+  defaultWindowMode: 'embedded',
   /** Default panel size preset when not manually resized. */
   defaultSizePreset: 'standard',
   /** Remember dragged position and custom dimensions across app restarts. */
@@ -74,6 +77,7 @@ function normalizeFloatingWorkspacePreferences(input) {
     ),
     terminalCwdPolicy: normalizeChoice(source.terminalCwdPolicy, TERMINAL_CWD_POLICIES, DEFAULT_FLOATING_WORKSPACE_PREFERENCES.terminalCwdPolicy),
     emptyPanelAction: normalizeChoice(source.emptyPanelAction, EMPTY_PANEL_ACTIONS, DEFAULT_FLOATING_WORKSPACE_PREFERENCES.emptyPanelAction),
+    defaultWindowMode: normalizeChoice(source.defaultWindowMode, WINDOW_MODES, DEFAULT_FLOATING_WORKSPACE_PREFERENCES.defaultWindowMode),
     defaultSizePreset: normalizeChoice(source.defaultSizePreset, SIZE_PRESETS, DEFAULT_FLOATING_WORKSPACE_PREFERENCES.defaultSizePreset),
     rememberPlacement: normalizeBoolean(source.rememberPlacement, DEFAULT_FLOATING_WORKSPACE_PREFERENCES.rememberPlacement),
     scopeMode: normalizeChoice(source.scopeMode, SCOPE_MODES, DEFAULT_FLOATING_WORKSPACE_PREFERENCES.scopeMode),
@@ -93,13 +97,18 @@ function expandHomePath(rawPath) {
 
 function resolveTerminalStartCwd(workspaceCwd, prefs = getFloatingWorkspacePreferences()) {
   const configured = expandHomePath(prefs?.defaultTerminalCwd || '~');
-  const validConfigured = configured && fs.existsSync(configured) ? configured : os.homedir();
+  const validConfigured = isDirectory(configured) ? configured : os.homedir();
   const ws = typeof workspaceCwd === 'string' ? workspaceCwd.trim() : '';
   if (prefs?.terminalCwdPolicy === 'always-default') {
     return validConfigured;
   }
-  if (ws && fs.existsSync(ws)) return ws;
+  if (ws && isDirectory(ws)) return ws;
   return validConfigured;
+}
+
+function isDirectory(value) {
+  try { return fs.statSync(value, { throwIfNoEntry: false })?.isDirectory() === true; }
+  catch { return false; }
 }
 
 function getFloatingWorkspacePreferences(db = getStudioDatabase()) {
@@ -111,6 +120,12 @@ function getFloatingWorkspacePreferences(db = getStudioDatabase()) {
 }
 
 function setFloatingWorkspacePreferences(patch, db = getStudioDatabase()) {
+  if (Object.hasOwn(patch ?? {}, 'defaultTerminalCwd')) {
+    const raw = String(patch.defaultTerminalCwd ?? '').trim() || '~';
+    const normalized = normalizeTerminalCwdInput(raw);
+    if (normalized === '~' && raw !== '~') throw new Error('请输入以 ~ 开头的主目录路径或绝对路径');
+    if (!isDirectory(expandHomePath(normalized))) throw new Error('此终端目录不存在或无法访问，请选择一个文件夹');
+  }
   const current = getFloatingWorkspacePreferences(db);
   const next = normalizeFloatingWorkspacePreferences({
     ...current,
@@ -165,6 +180,20 @@ function clearSavedToolPlacement(db = getStudioDatabase()) {
   return saveToolPlacement({ offsetX: 0, offsetY: 0 }, db);
 }
 
+function loadDetachedToolBounds(db = getStudioDatabase()) {
+  try {
+    return db.getSettingWithRecovery(DETACHED_BOUNDS_KEY, null, value => (
+      value && ['x', 'y', 'width', 'height'].every(key => Number.isInteger(value[key])) && value.width > 0 && value.height > 0
+        ? { x: value.x, y: value.y, width: value.width, height: value.height }
+        : null
+    ));
+  } catch { return null; }
+}
+
+function saveDetachedToolBounds(bounds, db = getStudioDatabase()) {
+  try { db.setSetting(DETACHED_BOUNDS_KEY, bounds); } catch { /* Window placement is best effort. */ }
+}
+
 module.exports = {
   DEFAULT_FLOATING_WORKSPACE_PREFERENCES,
   PLACEMENT_KEY,
@@ -173,9 +202,11 @@ module.exports = {
   expandHomePath,
   getFloatingWorkspacePreferences,
   loadSavedToolPlacement,
+  loadDetachedToolBounds,
   normalizeFloatingWorkspacePreferences,
   resolveTerminalStartCwd,
   saveToolPlacement,
+  saveDetachedToolBounds,
   setFloatingWorkspacePreferences,
   subscribeFloatingWorkspacePreferences,
 };

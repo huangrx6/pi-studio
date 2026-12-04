@@ -1,5 +1,6 @@
 import type { ComposerEditorHandle } from '../composer/ComposerEditor';
 import { useRef, useState } from 'react';
+import { useStableCallback } from '../../../shared/lib/use-stable-callback';
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
 import type {
   ChatMessage,
@@ -459,14 +460,19 @@ export function useConversationSessions({
     } catch { return false; }
   }
 
+  const stableStartSession = useStableCallback(startSession);
+  const stableSelectDraftWorkspace = useStableCallback(selectDraftWorkspace);
+  const stablePrefetchSession = useStableCallback(prefetchSession);
+  const stableOpenSession = useStableCallback(openSession);
+
   return {
     draftModelLoading: pendingDraftModel === sessionLoadRef.current,
-    startSession,
-    selectDraftWorkspace,
-    prefetchSession,
+    startSession: stableStartSession,
+    selectDraftWorkspace: stableSelectDraftWorkspace,
+    prefetchSession: stablePrefetchSession,
     applyOutline,
     refreshOutline,
-    openSession,
+    openSession: stableOpenSession,
     loadOlderMessages,
     loadNewerMessages,
     loadMessageWindow,

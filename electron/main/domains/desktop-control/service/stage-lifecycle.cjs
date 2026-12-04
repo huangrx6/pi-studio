@@ -20,7 +20,7 @@ function createDesktopStageLifecycle({ release, onClose }) {
   }
 
   function finish(run) {
-    if (run.closed) return;
+    if (run.closed) return run.cleanup;
     run.closed = true;
     runs.delete(run.sessionId);
     // Durable observers are synchronous. Keep IPC and native work off the commit line.
@@ -28,7 +28,7 @@ function createDesktopStageLifecycle({ release, onClose }) {
       run.observation?.detach();
       onClose(run.sessionId, run.id);
     });
-    void enqueue(async () => {
+    run.cleanup = enqueue(async () => {
       for (const [windowId, borrowers] of owners) {
         if (!borrowers.delete(run) || borrowers.size) continue;
         owners.delete(windowId);
@@ -57,6 +57,7 @@ function createDesktopStageLifecycle({ release, onClose }) {
         }
       }
     });
+    return run.cleanup;
   }
 
   function attach(sessionId, observe) {
@@ -73,7 +74,7 @@ function createDesktopStageLifecycle({ release, onClose }) {
         latest = call.value;
         changed(latest);
       },
-      end() { finish(run); },
+      end() { return finish(run); },
     })).then(observation => {
       run.observation = observation;
       if (run.closed) { observation?.detach(); return; }
@@ -94,7 +95,7 @@ function createDesktopStageLifecycle({ release, onClose }) {
     signal?.throwIfAborted();
     // A cancelled native request may still complete. Invalidate its scope
     // immediately; restoration is queued behind the native acknowledgement.
-    const abort = () => finish(run);
+    const abort = () => { finish(run); };
     signal?.addEventListener('abort', abort, { once: true });
     try { return await scope.run(run, work); }
     finally { signal?.removeEventListener('abort', abort); }

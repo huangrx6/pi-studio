@@ -53,6 +53,7 @@ function getTeamAttentionSnapshot(cwd) {
   const escalations = [];
   const planApprovals = [];
   const escalationTaskIds = new Set();
+  const approvalTaskIds = new Set();
 
   for (const row of msgRows) {
     const item = {
@@ -72,10 +73,12 @@ function getTeamAttentionSnapshot(cwd) {
       if (row.task_id) escalationTaskIds.add(row.task_id);
     } else if (row.message_kind === 'plan_approval') {
       planApprovals.push(item);
+      if (row.task_id) approvalTaskIds.add(row.task_id);
     }
   }
 
-  const blockedTasks = allTasks.filter((t) => t.status === 'blocked' && !escalationTaskIds.has(t.id));
+  const blockedTasks = allTasks.filter((t) => t.status === 'blocked'
+    && !escalationTaskIds.has(t.id) && !approvalTaskIds.has(t.id));
   const planningTasks = allTasks.filter((t) => t.status === 'planning');
   const inReviewTasks = allTasks.filter((t) => t.status === 'in_review');
   const activeTasks = allTasks.filter((t) => t.status === 'in_progress' || t.status === 'auto_reviewing');

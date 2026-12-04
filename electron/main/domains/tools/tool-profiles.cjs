@@ -11,7 +11,7 @@ const { getStudioDatabase } = require('../../core/studio-db.cjs');
 
 const SETTING_KEY = 'studio.agent.tools';
 const SETTING_VERSION_KEY = 'studio.agent.tools.version';
-const SETTING_VERSION = 14;
+const SETTING_VERSION = 17;
 const MCP_RULES_KEY = 'studio.mcp.methodRules.v1';
 const TOOL_PROFILES_KEY = 'studio.agent.toolProfiles.v1';
 
@@ -22,7 +22,7 @@ const DESKTOP_CONTROL_TOOLS = Object.freeze([
 
 const DEFAULT_AGENT_TOOLS = Object.freeze([
   'read', 'write', 'edit', 'bash', 'grep', 'find', 'ls', 'todo', 'tool_search', 'workbench_refresh',
-  'browser_tabs', 'browser_open', 'browser_navigate', 'browser_snapshot', 'browser_inspect', 'browser_screenshot',
+  'browser_tabs', 'browser_open', 'browser_navigate', 'browser_snapshot', 'browser_discover_fields', 'browser_extract', 'browser_extract_pages', 'browser_inspect', 'browser_screenshot',
   'browser_click', 'browser_hover', 'browser_type', 'browser_press', 'browser_drag',
   'browser_scroll', 'browser_wait', 'browser_select', 'browser_batch', 'browser_viewport',
   'browser_console', 'browser_network',
@@ -61,6 +61,14 @@ function matches(pattern, name) {
   if (pattern === '*' || pattern === name) return true;
   if (!pattern.includes('*')) return false;
   return new RegExp(`^${pattern.split('*').map(escapeRegExp).join('.*')}$`).test(name);
+}
+
+function addBrowserPaginationTool(enabled) {
+  const includesTool = name => enabled.some(pattern => matches(pattern, name));
+  if (enabled.length < MAX_AGENT_TOOLS && includesTool('browser_extract')
+      && (includesTool('browser_click') || includesTool('browser_batch')) && !includesTool('browser_extract_pages')) {
+    enabled.push('browser_extract_pages');
+  }
 }
 
 function normalizeNames(input, strict = false, fallback = DEFAULT_AGENT_TOOLS) {
@@ -224,6 +232,17 @@ function readAgentToolSelection(db = getStudioDatabase()) {
         selection.enabled.push(name);
       }
     }
+    if (version < 15 && selection.enabled.length < MAX_AGENT_TOOLS
+        && selection.enabled.some(pattern => matches(pattern, 'browser_snapshot'))
+        && !selection.enabled.some(pattern => matches(pattern, 'browser_extract'))) {
+      selection.enabled.push('browser_extract');
+    }
+    if (version < 16 && selection.enabled.length < MAX_AGENT_TOOLS
+        && selection.enabled.some(pattern => matches(pattern, 'browser_extract'))
+        && !selection.enabled.some(pattern => matches(pattern, 'browser_discover_fields'))) {
+      selection.enabled.push('browser_discover_fields');
+    }
+    if (version < 17) addBrowserPaginationTool(selection.enabled);
     const migrated = normalizeSelection(selection);
     try {
       db.transaction(() => {
@@ -242,12 +261,20 @@ function readAgentToolSelection(db = getStudioDatabase()) {
                 ...(version < 14 && main.enabled.some(pattern => matches(pattern, 'browser_open'))
                   ? ['browser_inspect', 'browser_batch']
                   : []),
+                ...(version < 15 && main.enabled.some(pattern => matches(pattern, 'browser_snapshot'))
+                  ? ['browser_extract']
+                  : []),
+                ...(version < 16 && (main.enabled.some(pattern => matches(pattern, 'browser_extract'))
+                    || (version < 15 && main.enabled.some(pattern => matches(pattern, 'browser_snapshot'))))
+                  ? ['browser_discover_fields']
+                  : []),
                 ...(selectionExists && version < 11 ? DESKTOP_CONTROL_TOOLS : []),
               ];
               for (const name of additions) {
                 if (main.enabled.length >= MAX_AGENT_TOOLS) break;
                 if (!main.enabled.some(pattern => matches(pattern, name))) main.enabled.push(name);
               }
+              if (version < 17) addBrowserPaginationTool(main.enabled);
             }
             db.setSetting(TOOL_PROFILES_KEY, store);
           }

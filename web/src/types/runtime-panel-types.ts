@@ -69,6 +69,8 @@ export type RuntimeService = {
   isNew: boolean;
 };
 
+export type RuntimeServiceScanMode = 'summary' | 'detail' | 'refresh';
+
 export type RuntimeServiceSnapshot = {
   scannedAt: number;
   supported: boolean;

@@ -67,10 +67,10 @@ export function InstalledSkills<T extends InstalledSkill>({ skills, errors, path
       </header>
 
       {!skills.length ? (
-        <div className="plg-empty-stage installed-skills-empty">
+        <div className="plg-empty-stage">
           <PluginHeroSculpture section="skills" />
-          <h3>还没有已安装技能</h3>
-          <p>技能以标准化 <code>SKILL.md</code> 指令包形式存在，可自动发现或通过斜杠命令按需触发，为智能体注入领域规范与工作流。</p>
+          <h3>还没有安装技能</h3>
+          <p>可以添加本地技能，也可以从下方的技能源安装。</p>
         </div>
       ) : (
         <div className="skill-groups-stack">

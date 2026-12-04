@@ -2,6 +2,19 @@
   width: 44rem;
 }
 
+.plugin-review-page, .plugin-review-page body { background: transparent; }
+.plugin-review-page .settings-dialog::backdrop { background: transparent; backdrop-filter: none; }
+.plugin-review-trust {
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface-soft);
+}
+.plugin-review-trust p { margin: 0; overflow-wrap: anywhere; }
+.plugin-review-trust summary { color: var(--muted); cursor: pointer; font: var(--font-description); }
+.plugin-review-trust details > dl { margin-block-start: var(--space-2); }
+.plugin-review-trust code { white-space: normal; overflow-wrap: anywhere; }
+
 .plugin-form-dialog .icon-button,
 .plugin-package-dialog .icon-button,
 .mcp-detail-dialog .icon-button,

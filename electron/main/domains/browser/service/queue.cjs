@@ -247,6 +247,7 @@ function enqueueBrowserAction(tabId, work) {
 }
 
 module.exports = {
+  assertNotPaused,
   beginBrowserActivity,
   beginBrowserSession,
   endBrowserActivity,

@@ -192,22 +192,69 @@ Studio 优先服务开发与项目交付，不把「替用户逛全网」当作�
 | `browser_tabs` | L0 | 列出/聚焦标签 | `action: list\|focus`，`tabId?` | 标签列表（id、title、url、active） |
 | `browser_open` | L0 | 打开或复用 | `url`，`newTab?`，`tabId?` | `tabId`、最终 url |
 | `browser_navigate` | L0 | 当前标签导航 | `tabId?`，`url` \| `back` \| `forward` \| `reload` | 导航后 url/title |
-| `browser_snapshot` | L1 | 结构化页面快照 | `tabId?`，`interactiveOnly?`，`viewportOnly?`，`maxChars?`，`includeIframes?` | 见 §6.2；写入稳定 `data-pi-ref`，支持增量 diff 压缩 |
+| `browser_snapshot` | L1 | 结构化页面快照 | `tabId?`，`mode?`，`frameRef?`，`interactiveOnly?`，`viewportOnly?`，`maxChars?`，`includeIframes?` | DOM 快照与 Chromium 原生无障碍树，支持增量 diff 压缩 |
+| `browser_discover_fields` | L1 | 查找表格候选与实际字段 | `selector?`，`tableHint?`，`fields?`，`frameRef?`，分页参数 | 列出原生和 ARIA 表格、字段与候选列。只有范围和请求字段均唯一时提供 `extractArgs` |
+| `browser_extract` | L1 | 按字段提取页面记录 | `selector?`，`rowSelector?`，`fields[]`，`frameRef?`，`candidateId?`，`offset?`，`limit?` | 结构化值、逐字段来源和问题，支持原生表格及行内选择器 |
+| `browser_extract_pages` | L2 | 逐页或逐批提取订单表 | `extract`，`orderField`，`mode?`，`nextSelector?`，`scrollSelector?`，`virtualized?`，`markerSelector?`，`readySelector?`，`endSelector?`，`maxPages?`，`timeoutMs?` | 支持下一页、加载更多和无限滚动。保留去重结果、来源和每次输入的验证状态 |
 | `browser_inspect` | L1 | 设计系统、样式、动效与滚动提取 | `mode: tokens\|element\|motion\|scroll`，`ref?`，`hoverRef?`，`focusRef?`，`clickRef?` | 只读结构化提取：CSS 变量/色彩/字体/间距、元素计算样式与受限只读 CDP 匹配规则、`@keyframes`/自动 hover `interactiveDeltas`、多停靠点滚动编排 |
 | `browser_screenshot` | L1 | 视口或全页图 | `tabId?`，`fullPage?` | 1× 逻辑上限 JPEG（视口 1440px / 全页受限只读 CDP 拼接），进入会话附件管道 |
 | `browser_click` | L2 | 点击 | `ref` 或坐标策略见下 | 成功/失败原因；返回紧凑增量 snapshot 摘要 |
-| `browser_type` | L2 | 输入 / 批量填表 | `ref`+`text` 或 `fields[]`，`submit?`，`clear?` | 支持 `<label>` 自动重定向、受控表单 setter 与日期/范围校验 |
+| `browser_type` | L2 | 输入 / 批量填表 | `ref`+`text` 或 `fields[]`，`submit?`，`clear?` | 框内用 AX 控件编号。AX 批量填写须同一文档，框内提交用带 `expect` 的批次 |
+| `browser_press` | L2 | 按键和快捷键 | `key`、`ref?` | 框内用 AX 控件编号，焦点复核后发送 Chromium 键盘事件 |
 | `browser_scroll` | L2 | 滚动 | `ref?`，`direction`，`amount?` | 即时滚动，支持页面或滚动容器 |
 | `browser_wait` | L2 | 等待 | `ref?`，`selector?`，`text?`，`textGone?`，`urlIncludes?`，`networkIdle?`，`timeoutMs` | 超时为明确错误 |
-| `browser_select` | L2 | 原生 `<select>` / 自定义 ARIA 下拉选择 | `ref`，`values` | 支持受控 `<select>`、`<option>` 与 Radix/ARIA combobox/listbox |
-| `browser_batch` | L2 | 批量多步交互 | `steps[]`（1–15 步 `click`/`hover`/`type`/`select`/`press`/`scroll`/`wait`/`viewport`） | 单轮串行执行，仅末尾采集一次紧凑 diff 快照 |
+| `browser_select` | L2 | 原生 `<select>` / 自定义 ARIA 下拉选择 | `ref`，`values` | 支持框内原生单选和多选。DOM 路径也支持 Radix/ARIA 下拉 |
+| `browser_batch` | L2 | 批量多步交互 | `steps[]`（1–15 步），每步可传 `target`、`waitFor`、`expect` | 同一标签队列串行执行，逐步返回阶段耗时、失败码和输入状态，结果未确认时停止 |
 | `browser_viewport` | L2 | 视口尺寸与媒体特性模拟 | `preset?`，`width?`，`height?`，`colorScheme?`，`reducedMotion?`，`reset?` | 支持 `prefers-color-scheme` / `prefers-reduced-motion` 模拟与截图验收 |
 | `browser_dialog` | L3 | 处理对话框 | `accept?`，`promptText?` | 需权限 |
 | `browser_download` | L3 | 查询/保存下载 | `id`，`action` | 路径不直接回给不可信方；对 Agent 给安全投影 |
 | `browser_highlight` | L1 | 页面标注 | `ref?`，`clear?`，`label?` | 给人看 Agent 目标；动作前也会自动高亮 |
 | `browser_evaluate` | L4 | 页内脚本求值 | `expression`，`tabId?` | **默认关**；需高级开关 + 站点 evaluate allow |
 
-**元素定位**：优先使用 snapshot 返回的稳定 `ref`（短 id），避免模型直接拼脆弱 XPath。坐标点击仅作为无障碍树缺失时的后备，并在审计中标记。
+**元素定位**优先使用 snapshot 返回的 `ref`。点击前检查目标是否能收到指针事件，遇到遮挡时返回错误，等待上层界面处理后重试。
+
+**字段发现与提取**分别使用 `browser_discover_fields` 和 `browser_extract`。发现返回可见表格的标题、实际列名、重复列及候选位置。可选 `tableHint` 按表格标题、附近标题、无障碍名称或 DOM ID 做字面筛选，字段别名做精确匹配。如果多个范围或列符合条件，工具保留候选。调用方可显式选择某张表的 `extractScope` 和某列的 `extractField`。
+
+原生表格按完整列标题或从 1 起算的逻辑列序号取值。可以同时指定标题和序号，验证该列标题仍然匹配。卡片、列表或自定义表格使用范围、行选择器以及行内字段选择器。发现返回的 `candidateId` 绑定当前文档的表格节点。ARIA 表格还会复核用于生成选择器的表头与布局。字段支持字符串、数字、布尔值、字符串允许值与必填标识。缺失、歧义和不符合约束的数据统一保留为 `null`，并附字段问题。
+
+发现和提取都在隔离世界读取当前文档，沿用站点 read 授权。跨域子框使用 AX `frameRef` 绑定原文档并独立授权。提取来源含 URL、范围和每条记录的坐标。原生表格坐标是 1 起算的物理行与单元格，选择器模式使用行／范围内的相对 CSS 路径。长列表返回 `nextOffset`，单次最多 50 条和约 20 KB 模型正文。复跑用 `pnpm run qa:browser-panel --field-discovery` 和 `pnpm run qa:browser-panel --extract-benchmark --iterations=10`。
+
+**订单表逐页提取**复用发现结果的 `extractArgs`，第一页保留 `candidateId`，并由调用方提供字符串订单字段和唯一的下一页控件。`extract-pages.cjs` 在同一标签动作队列中读取整页。选中控件必须满足站点 `read` / `act` 授权及 Chromium 指针命中检查，每次翻页只发送一次左键。点击后的轮询只读取证据。表格绑定有效、订单集合变化且读数稳定后才接收下一页。提供 `markerSelector` 时页码也必须变化，可用 `readySelector` 和 `aria-busy` 标记加载状态。
+
+顶层支持同源整页导航。iframe 内原文档更新仍校验原表结构。子框整页跳转后，旧编号继续失效。分页仅在自己的点击之后，按原 Chromium frame 和各级父文档的嵌入节点找回同一框，以提交后的 loader 和来源分配新引用。已知异源链接在点击前校验目标授权，实际提交的来源在字段发现和读取前复核 `read` / `act`。以原表格名称和确切字段别名重新发现，唯一结果可以使用新的选择器和列序。匹配歧义、框被替换或权限不满足时停止。
+
+每个订单保留首次读到的值、字段问题和所有已接收页的来源坐标。`records[].sources[].page` 对应 `pages[].page` 的 URL 和页码标记。框内来源还记录该页使用的框引用和范围选择器。`flips[]` 记录输入是否发出及是否确认。若下一页无新订单或结果无法确认，保留已接收页并停止。相同停止现场再次调用会返回 `previous_stop`。该工具是会改变网页状态的交互工具，纳入计划审计，Durable 恢复时不自动重放。默认最多 5 页，硬上限 10 页、每页 200 条和约 40 KB 输出，达到限制时停止。
+
+**无分页按钮的订单表**使用 `mode: "load_more"` 或 `"infinite_scroll"`。加载更多要求 `nextSelector` 唯一，沿用只点击一次的原生点击路径。无限滚动默认移动文档视口，也可用 `scrollSelector` 指定包含表格的唯一滚动容器。追加式列表单次滚到底，验证原订单仍在渲染范围且出现新订单。回收行节点的虚拟表显式传 `virtualized: true`，每次移动半个视口，通过旧窗口后缀和新窗口前缀的连续重叠确认位置衔接。
+
+滚动在 Chromium 隔离世界复核原表、容器身份、位置和内容后消费一次本地凭据，再执行一次 `scrollTo`。这两种模式在当前文档内读取。授权读取无需 `act`，执行加载需按实际框来源检查 `read` / `act`。`pages[]` 在此代表确认过的批次，滚动批次还带 `scrollTop`。累积视图中原坐标仍在的订单只记录原来源，实际新增的重复订单行可附第二个来源。虚拟表记录首次看到的窗口，避免将回收的行位置算作新来源。
+
+稳定观测一直没有新订单号时返回 `no_new_orders`。加载未稳定、虚拟窗口无法衔接或原文档已变时返回 `unconfirmed`。`endSelector` 指向唯一可见的结束提示，出现时不发下一次输入。两种逐批模式沿用 5 批默认值、10 批上限和约 40 KB 输出上限，每次观察最多扫描 500 条渲染行。
+
+隔离 Electron Guest 回归使用 `pnpm run qa:browser-panel --order-pages` 和 `pnpm run qa:browser-panel --order-batches`，核对点击和滚动次数以及返回的来源坐标。
+
+批次步骤可以用 `target` 按角色和确切名称在 DOM 中查找元素。用 `within` 按祖先角色、名称、CSS 选择器或文本缩小范围。匹配多个元素时报告歧义。语义定位默认等待目标可见，点击、输入、选择和按键还会等到目标启用。现有 `ref` 步骤可传 `waitFor` 进行同样的等待。跨域 iframe 使用原生 AX 控件编号，`waitFor`、结果基线和 `expect` 都在该编号绑定的框内文档观察。子框换页后，旧文档的未确认结果会停止整个批次。
+
+`waitFor` 和 `expect` 支持可见 CSS 匹配、文本出现、文本消失和 URL 包含指定内容。与选择器一起使用时，文本条件在匹配元素内检查。提交步骤用 `expect` 表达本次提交的结果。条件在动作前已成立时拒绝执行。动作可能已经送出且无法确认结果时，返回 `status: "unconfirmed"` 和 `stoppedAt`，省略最终快照。即使 `stopOnError` 为 `false`，后续步骤也不会执行。先在页面上确认结果，再决定是否重试。
+
+每个已尝试步骤通过 `results[].diagnostic` 返回目标类型、可用的元素编号、输入状态、耗时和阶段列表。阶段包括来源与文档预检、等待及语义定位、结果基线、文档复检、动作、DOM 点击探测和结果验证。实际经过的阶段才会出现，动作阶段的耗时包含嵌套的探测。`not_dispatched` 表示在发送前已失败，`unknown` 表示输入可能已送出，`dispatched` 表示输入调用已完成，`not_applicable` 用于等待和视口设置。`confirmed` 表示工具观察到了调用方指定的结果条件。工具错误保留结构化诊断，模型同时能看到每步的简短摘要。
+
+浏览器工具栏的「操作时间线」显示当前标签最近 20 个批次，包含进行中的步骤。失败行直接显示失败阶段和已知原因，展开后可核对定位类型或编号、等待条件类型、输入状态、验证范围与各阶段耗时。未确认批次显示跳过的步骤数。历史仅存于当前 Guest 的内存，导航复用该 Guest 时保留。面板浮在宿主 UI 中，开关面板保持页面尺寸和 WebContents 不变。
+
+主进程从批次执行路径投影元数据，IPC 通知只发送 Guest 归属和批次状态。工具面板读取批次前校验发送方、标签所属会话和 Guest 宿主。时间线展示条件的类型、时限和诊断错误码，不投影输入值、定位文本、选择器、网址与页面错误原文。复跑面板行为使用 `pnpm run qa:browser-panel --batch-timeline`。
+
+从仓库根目录先运行 `pnpm run build`，再运行 `pnpm run qa:browser-panel --batch-benchmark --iterations=10`。基准用一个隔离的 Electron Guest 检查遮挡、换页后使用旧编号和异步提交未确认，结果写入 `.qa/browser-batch-benchmark/results.json`。
+
+```json
+{
+  "steps": [{
+    "action": "click",
+    "target": { "role": "button", "name": "查看详情", "within": { "role": "row", "textIncludes": "订单 A-2002" } },
+    "waitFor": { "timeoutMs": 3000 },
+    "expect": { "selector": "[role=dialog]", "textIncludes": "订单 A-2002", "timeoutMs": 5000 }
+  }]
+}
+```
 
 **默认不开放**的工具：任意 `eval`/CDP（仅高级开关后的 `browser_evaluate`）、读取本地任意路径、把 guest Cookie 明文导出到模型上下文。
 
@@ -233,8 +280,13 @@ Studio 优先服务开发与项目交付，不把「替用户逛全网」当作�
 
 约定：
 
-- `ref` 在同一次快照内唯一；导航或大改 DOM 后失效，工具应提示重新 snapshot。
-- 默认省略跨域 iframe 内部、隐藏节点的大规模文本；密码字段 value 永远不返回明文。
+- 同一文档中仍然存在的元素保留 `ref`。元素被移除或主文档因导航、后退或刷新而替换后，旧引用失效。工具会提示重新采集快照。
+- 页面地址、文档和采集条件一致时，动作结果可以返回增量。切换快照模式、筛选条件或输出预算后，下一次动作返回完整的精简快照作为基线。
+- 默认 DOM 快照只遍历同源 iframe。用 `browser_snapshot({ mode: 'ax' })` 读取 Chromium 原生无障碍树以及已授权的跨域 iframe。iframe 编号用于 `browser_snapshot({ mode: 'ax', frameRef })`，框内控件编号用于 `browser_click`、`browser_type`、`browser_select` 和 `browser_press`。框内自定义下拉可以先打开，再通过 AX 快照点击具体选项编号。
+- 跨域 iframe 需要在「设置 → 浏览器 → 智能体控制与站点策略」为框的实际来源单独允许读取和操作。来源包含协议、主机和端口。未获读取授权时，原生树只显示该框的来源和授权状态。截图也要求内嵌框可读取，对已聚焦的 iframe 发送键盘输入时会检查该框权限。
+- iframe 文档重新加载或导航后，需要重新获取框内编号。原生点击使用真实指针输入，在内层控件和外层 iframe 边界依次检查命中位置。
+- 框内写入用隔离世界解析 Chromium 后端节点，在操作前复核已提交的 loader、安全来源和读写授权。`browser_type` 的 `submit: true` 和可识别的框内表单提交键要求在带 `expect` 的批次中执行。批次内触发一次提交，然后只观察结果。复跑含权限撤销、按键、旧编号和异步确认的 Guest 用例可用 `pnpm run qa:browser-panel --accessibility-only`。
+- 隐藏节点的大规模文本会被省略。密码字段的明文值不进入快照。
 - 超长页面截断并声明 `truncated` / `omittedCount`，由模型缩小范围或滚动后再采。
 
 ### 6.3 执行与并发
@@ -256,7 +308,7 @@ Studio 优先服务开发与项目交付，不把「替用户逛全网」当作�
 
 ### 7.2 工具面板与会话
 
-工具面板、快捷键和会话链接都可打开浏览器标签。浏览器与终端、插件共用工具面板标签栏。点击主窗口右下角的按钮可展开面板。收起后可以继续使用对话及文件标签，再打开会恢复当前会话的工具标签。切换会话时，各自的工具标签组独立，切回后可继续使用已运行的页面。Studio SQLite 保存打开的标签、活动标签和页面地址。应用重启后按需创建页面，优先加载活动标签。
+工具面板、快捷键和会话链接都可打开浏览器标签。浏览器与终端、插件共用工具面板标签栏。点击主窗口右下角的按钮可展开面板。收起后可以继续使用对话及文件标签，再打开会恢复当前会话的工具标签。切换会话时，各自的工具标签组独立，切回后可继续使用已运行的页面。Studio SQLite 保存打开的标签、活动标签和页面地址。退出确认默认保留标签，应用重启后先恢复标签栏，打开某个标签时才加载其内容。
 
 ### 7.3 渲染技术路径
 

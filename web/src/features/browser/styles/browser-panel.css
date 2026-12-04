@@ -367,15 +367,12 @@
   letter-spacing: 0.01em;
   pointer-events: auto;
   cursor: pointer;
-  transition: transform 140ms ease, filter 140ms ease, box-shadow 140ms ease;
+  transition: transform 140ms ease, background-color 140ms ease, box-shadow 140ms ease;
 }
 .browser-live-stop {
-  background: var(--error);
-  color: var(--on-button);
   box-shadow: var(--shadow-popover);
 }
 .browser-live-stop:hover {
-  filter: brightness(1.06);
   transform: translateY(-1px);
 }
 .browser-live-stop:active {

@@ -63,6 +63,23 @@ test('Git workspace status degrades safely outside a repository', async () => {
   assert.equal((await getGitWorkspaceStatus(path.join(directory, 'missing'))).reason, 'invalid-workspace');
 });
 
+test('Git status distinguishes exact counts from a grouped untracked directory', async t => {
+  const root = fixture();
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const directory = path.join(root, 'untracked');
+  fs.mkdirSync(directory);
+  for (const file of ['one', 'two', 'three']) fs.writeFileSync(path.join(directory, file), file);
+
+  const [summary, detail] = await Promise.all([
+    getGitWorkspaceStatus(root, 'summary'),
+    getGitWorkspaceStatus(root),
+  ]);
+  assert.equal(summary.groupedUntracked, true);
+  assert.equal(summary.dirty.total, 1);
+  assert.equal(detail.groupedUntracked, undefined);
+  assert.deepEqual(detail.dirty, { total: 3, staged: 0, unstaged: 0, untracked: 3 });
+});
+
 test('Git settings report local upstream distance and count renamed paths once', async t => {
   const root = fixture();
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));

@@ -208,7 +208,7 @@ export function ActionConfirmDialog({
     </div>}
     <footer className="confirm-actions">
       <button type="button" className="confirm-cancel" onClick={() => void dismiss(onCancel)} autoFocus={tone === 'danger' || undefined}>{cancelLabel}</button>
-      <button type="button" className={`confirm-accept ${tone === 'danger' ? 'is-danger' : ''}`} onClick={() => void dismiss(onConfirm)} autoFocus={tone !== 'danger' || undefined}>{confirmLabel}</button>
+      <button type="button" className={`confirm-accept${tone === 'danger' ? ' danger-button' : ''}`} onClick={() => void dismiss(onConfirm)} autoFocus={tone !== 'danger' || undefined}>{confirmLabel}</button>
     </footer>
     </>}
   </ConfirmShell>;
@@ -387,7 +387,7 @@ export function FullPermissionDialog({ acknowledged, onAcknowledgedChange, onCon
 
     <footer className="confirm-actions">
       <button type="button" className="confirm-cancel" onClick={() => void dismiss(onCancel)}>取消</button>
-      <button type="button" className="confirm-accept is-danger" disabled={!acknowledged} onClick={() => void dismiss(onConfirm)}>启用完全权限</button>
+      <button type="button" className="confirm-accept danger-button" disabled={!acknowledged} onClick={() => void dismiss(onConfirm)}>启用完全权限</button>
     </footer>
     </>}
   </ConfirmShell>;

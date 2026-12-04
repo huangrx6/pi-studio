@@ -9,6 +9,9 @@ function tool(name, args = {}) {
 test('browser tools map to browser activity kind', () => {
   assert.equal(activityKind(tool('browser_open', { url: 'https://example.com' })), 'browser');
   assert.equal(activityKind(tool('browser_snapshot')), 'browser');
+  assert.equal(activityKind(tool('browser_extract')), 'browser');
+  assert.equal(activityKind(tool('browser_extract_pages')), 'browser');
+  assert.equal(activityKind(tool('browser_discover_fields')), 'browser');
   assert.equal(activityKind(tool('browser_inspect', { mode: 'tokens' })), 'browser');
   assert.equal(activityKind(tool('browser_batch', { steps: [{ action: 'click', ref: 'e1' }] })), 'browser');
   assert.equal(activityKind(tool('browser_click', { ref: 'e1' })), 'browser');

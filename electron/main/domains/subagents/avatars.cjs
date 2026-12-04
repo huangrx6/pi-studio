@@ -1,6 +1,6 @@
 const { randomInt } = require('node:crypto');
 
-// Each permanent ID names one illustration together with its original palette.
+// Each permanent ID identifies the same character across visual styles.
 const avatarGroups = require('../../../../assets/settings/subagent-avatars.json');
 const avatarCatalog = Object.assign({}, ...Object.values(avatarGroups));
 const avatarIds = Object.keys(avatarCatalog);

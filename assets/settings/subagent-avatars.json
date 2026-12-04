@@ -15,7 +15,9 @@
     "auburn-locks": "红棕中分长发",
     "peach-topknot": "杏桃高发髻",
     "black-hime": "墨黑姬发",
-    "olive-braids": "橄榄双辫"
+    "olive-braids": "橄榄双辫",
+    "mint-jellyfish": "浅青水母头",
+    "plum-blue-glasses": "梅紫蓝框镜"
   },
   "boys": {
     "boy-ink-fringe": "墨蓝斜刘海",
@@ -33,7 +35,9 @@
     "boy-auburn-braid": "赭红侧辫",
     "boy-black-bun": "乌墨高髻",
     "boy-ash-cap": "灰帽短发",
-    "boy-olive-shag": "橄榄碎发"
+    "boy-olive-shag": "橄榄碎发",
+    "boy-silver-moustache": "银灰翘胡",
+    "boy-emerald-curls": "翡翠卷发"
   },
   "animals": {
     "fox-apricot": "杏色狐狸",
@@ -51,6 +55,8 @@
     "deer-sky": "天青小鹿",
     "seal-salmon": "珊瑚海豹",
     "hedgehog-sage": "鼠尾草刺猬",
-    "raccoon-lemon": "柠檬浣熊"
+    "raccoon-lemon": "柠檬浣熊",
+    "penguin-mint": "薄荷企鹅",
+    "capybara-sky": "天蓝水豚"
   }
 }

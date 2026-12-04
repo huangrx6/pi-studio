@@ -1,13 +1,22 @@
 /**
- * DOM actions against guest tabs using data-pi-ref from the last snapshot,
+ * DOM actions against guest tabs using document-scoped refs from snapshots,
  * enhanced with real-time virtual AI cursor, floating action pills, click
  * ripples, native keyboard/hover input, drag-and-drop, and viewport emulation.
  */
-const { getTabWebContents, listBrowserTabs, resolveBrowserTab } = require('./tabs.cjs');
+const { AsyncLocalStorage } = require('node:async_hooks');
+const { getBrowserTab, getTabWebContents, listBrowserTabs, resolveBrowserTab } = require('./tabs.cjs');
+const { beginBatchTimeline } = require('./batch-timeline.cjs');
+const {
+  assertFocusedFrameAct, clickNativeReference, readNativeRef, sameNativeDocument, withNativeFrame,
+} = require('./accessibility.cjs');
 const { scopedTypography } = require('../../appearance/theme.cjs');
-const { captureBrowserSnapshot, computeTabOutlineDelta } = require('./snapshot.cjs');
+const {
+  ACTION_SNAPSHOT_OPTIONS, captureBrowserSnapshot, computeTabOutlineDelta, documentRevision,
+  executeBrowserRefScript, resolveBrowserActionTarget,
+} = require('./snapshot.cjs');
 const { getInflightRequestCount } = require('./telemetry.cjs');
 const {
+  assertNotPaused,
   beginBrowserActivity,
   endBrowserActivity,
   enqueueBrowserAction,
@@ -15,7 +24,7 @@ const {
   subscribeBrowserControl,
 } = require('./queue.cjs');
 const { requestRevealBrowserTab, requestSetBrowserViewport } = require('./commands.cjs');
-const { assertSiteActionAllowed } = require('./site-policy.cjs');
+const { assertSiteActionAllowed, frameOrigin } = require('./site-policy.cjs');
 const { assertBrowserEvaluateAllowed, getBrowserPreferences } = require('./settings.cjs');
 const { setTabMediaEmulation } = require('./cdp.cjs');
 const {
@@ -26,6 +35,7 @@ const {
 } = require('./overlay.cjs');
 
 const VISUAL_GLIDE_MS = 40;
+const browserBatchContext = new AsyncLocalStorage();
 
 const FIND_REF_HELPER = `
   const findAttrDeep = (attr, val) => {
@@ -73,7 +83,6 @@ const FIND_REF_HELPER = `
     };
     clear(document);
   };
-  const findPiRef = (ref) => (ref ? findAttrDeep('data-pi-ref', ref) : null);
 `;
 
 const COMMIT_NATIVE_SELECT_HELPER = `
@@ -192,6 +201,7 @@ const COMMIT_NATIVE_SELECT_HELPER = `
       kind: 'native-select',
       multiple: Boolean(selectEl.multiple),
       expectedValue: selectEl.multiple ? null : String(matches[0].option.value ?? ''),
+      expectedValues: matches.map((m) => m.option.value),
       selected: matches.map((m) => (m.option.value !== '' ? m.option.value : m.text)),
       selectedText: matches.map((m) => m.text).filter(Boolean),
       value: String(selectEl.value ?? ''),
@@ -202,7 +212,7 @@ const COMMIT_NATIVE_SELECT_HELPER = `
 const COMPUTE_TOP_POINT_HELPER = `
   const computeTopViewportPoint = (el) => {
     const rect = el.getBoundingClientRect();
-    if (rect.width <= 0 && rect.height <= 0) return null;
+    if (rect.width <= 0 || rect.height <= 0) return null;
     const cx = rect.left + Math.min(rect.width / 2, Math.max(4, rect.width - 4));
     const cy = rect.top + Math.min(rect.height / 2, Math.max(4, rect.height - 4));
     let topX = cx;
@@ -221,7 +231,7 @@ const COMPUTE_TOP_POINT_HELPER = `
       if (!root || typeof root.elementFromPoint !== 'function') return null;
       let hit = root.elementFromPoint(x, y);
       while (hit) {
-        if (hit === el || (typeof el.contains === 'function' && el.contains(hit))) return hit;
+        if (hit.tagName !== 'IFRAME' && (hit === el || (typeof el.contains === 'function' && el.contains(hit)))) return hit;
         if (hit.shadowRoot && typeof hit.shadowRoot.elementFromPoint === 'function') {
           const next = hit.shadowRoot.elementFromPoint(x, y);
           if (!next || next === hit) break;
@@ -248,27 +258,42 @@ const COMPUTE_TOP_POINT_HELPER = `
       }
       return hit;
     };
+    topX = Math.round(topX);
+    topY = Math.round(topY);
     const vw = window.innerWidth || document.documentElement?.clientWidth || 0;
     const vh = window.innerHeight || document.documentElement?.clientHeight || 0;
-    const inViewport = topX >= 0 && topY >= 0 && topX <= vw && topY <= vh;
+    const inViewport = topX >= 0 && topY >= 0 && topX < vw && topY < vh;
     const hit = inViewport ? hitDeep(document, topX, topY) : null;
     const hittable = Boolean(
-      hit && (
+      hit && hit.tagName !== 'IFRAME' && (
         hit === el
         || (typeof el.contains === 'function' && el.contains(hit))
-        || (typeof hit.contains === 'function' && hit.contains(el))
+        || hit.closest?.('label')?.control === el
       )
     );
     return {
       cx,
       cy,
-      topX: Math.round(topX),
-      topY: Math.round(topY),
+      topX,
+      topY,
       hittable,
       inViewport,
+      blocker: hit && !hittable ? hit.localName + (hit.id ? '#' + hit.id.slice(0, 80) : '') : '',
     };
   };
 `;
+
+function browserActionError(code, message) {
+  return Object.assign(new Error(message), { code });
+}
+
+function assertPointerTarget(point) {
+  if (!point?.inViewport) throw browserActionError('browser_target_not_visible', '目标元素不可见或不在视口内');
+  if (!point.hittable) {
+    const blocker = point.blocker ? `（${point.blocker}）` : '';
+    throw browserActionError('browser_target_blocked', `目标元素被遮挡或无法接收点击${blocker}，请先处理遮挡，再试一次`);
+  }
+}
 
 const DISPATCH_SPEC_CLICK_HELPER = `
   const dispatchSpecClick = (el, cx, cy, btn, dbl) => {
@@ -394,11 +419,16 @@ function shouldAnimateOverlay() {
   }
 }
 
+function executeActionScript(contents, script) {
+  const locator = browserBatchContext.getStore()?.locator;
+  return executeBrowserRefScript(contents, script, locator);
+}
+
 function runInTab(tabId, script) {
   const entry = resolveBrowserTab(tabId);
   const contents = getTabWebContents(entry);
   if (!contents) throw new Error('浏览器标签尚未就绪');
-  return contents.executeJavaScript(script, true).then((result) => {
+  return executeActionScript(contents, script).then((result) => {
     try {
       entry.url = contents.getURL() || entry.url;
       entry.title = contents.getTitle() || entry.title;
@@ -412,7 +442,8 @@ function runInTab(tabId, script) {
 function withTabAction(tabId, actionClass, work, meta = {}) {
   const entry = resolveBrowserTab(tabId);
   assertSiteActionAllowed(entry.url, actionClass);
-  return enqueueBrowserAction(entry.id, async () => {
+  const run = async () => {
+    assertNotPaused(entry.id);
     const live = resolveBrowserTab(entry.id);
     assertSiteActionAllowed(live.url, actionClass);
     if (meta.reveal !== false) {
@@ -430,26 +461,19 @@ function withTabAction(tabId, actionClass, work, meta = {}) {
     } finally {
       if (token !== null) endBrowserActivity(token);
     }
-  });
+  };
+  const batch = browserBatchContext.getStore();
+  return batch?.active && batch.tabId === entry.id ? run() : enqueueBrowserAction(entry.id, run);
 }
 
-async function maybeSnapshot(entry, enabled, opts = {}) {
+async function maybeSnapshot(entry, enabled, options = ACTION_SNAPSHOT_OPTIONS) {
   if (enabled === false) return undefined;
   const contents = getTabWebContents(entry);
   if (!contents) return undefined;
   try {
-    // Preserve existing data-pi-ref stamps so parallel/chained actions never break,
-    // while stamping newly revealed elements (dropdowns, modals, errors) and returning
-    // a compact viewport outline directly to the Agent to avoid blind extra turns/screenshots.
-    const snapshot = await captureBrowserSnapshot(contents, {
-      maxChars: Number(opts.maxChars) || 3_600,
-      viewportOnly: opts.viewportOnly !== false,
-      preserveRefs: opts.preserveRefs !== false,
-    });
+    const snapshot = await captureBrowserSnapshot(contents, options);
     const outline = snapshot.outline || '';
-    const delta = opts.fullOutline === true
-      ? { mode: 'full', changed: true, text: outline }
-      : computeTabOutlineDelta(entry.id, snapshot.url || entry.url, outline);
+    const delta = computeTabOutlineDelta(entry.id, snapshot.url || entry.url, outline, snapshot.outlineScope);
     return {
       url: snapshot.url,
       title: snapshot.title,
@@ -468,30 +492,55 @@ async function maybeSnapshot(entry, enabled, opts = {}) {
 
 async function withAgentInputFlag(contents, work) {
   if (!contents || contents.isDestroyed?.()) return work();
-  try { await contents.executeJavaScript('window.__piAgentInputInFlight = true;', true); } catch {}
+  // Keep the flag tied to the input's frame, so cleanup can finish while a click navigates away.
+  const frame = contents.mainFrame || contents;
+  try { await frame.executeJavaScript('window.__piAgentInputInFlight = true;', true); } catch {}
   try {
     return await work();
   } finally {
-    try { await contents.executeJavaScript('window.__piAgentInputInFlight = false;', true); } catch {}
+    try { await frame.executeJavaScript('window.__piAgentInputInFlight = false;', true); } catch {}
   }
 }
 
-async function sendNativeMouseClick(contents, topX, topY, { buttonName = 'left', doubleClick = false } = {}) {
-  if (!contents || typeof contents.sendInputEvent !== 'function') return false;
-  const zoom = typeof contents.getZoomFactor === 'function' ? (Number(contents.getZoomFactor()) || 1) : 1;
-  const x = Math.max(0, Math.round(topX * zoom));
-  const y = Math.max(0, Math.round(topY * zoom));
-  await withAgentInputFlag(contents, async () => {
-    contents.sendInputEvent({ type: 'mouseMove', x, y });
-    contents.sendInputEvent({ type: 'mouseDown', x, y, button: buttonName, clickCount: 1 });
-    contents.sendInputEvent({ type: 'mouseUp', x, y, button: buttonName, clickCount: 1 });
-    if (doubleClick) {
-      contents.sendInputEvent({ type: 'mouseDown', x, y, button: buttonName, clickCount: 2 });
-      contents.sendInputEvent({ type: 'mouseUp', x, y, button: buttonName, clickCount: 2 });
+async function clickPointerTarget(contents, selectorExpr, { buttonName = 'left', doubleClick = false, useDomEvents = false, onInput } = {}) {
+  const native = !useDomEvents && typeof contents.sendInputEvent === 'function';
+  const buttonIndex = buttonName === 'right' ? 2 : buttonName === 'middle' ? 1 : 0;
+  return withAgentInputFlag(contents, async () => {
+    if (!native) onInput?.('unknown');
+    const result = await executeActionScript(contents, `(() => {
+      ${FIND_REF_HELPER}
+      ${COMPUTE_TOP_POINT_HELPER}
+      ${native ? '' : DISPATCH_SPEC_CLICK_HELPER}
+      let el = ${selectorExpr};
+      if (!el) return { code: 'browser_ref_stale', error: '元素引用已失效，请重新 browser_snapshot' };
+      if (el.tagName === 'IFRAME') return { error: '请使用原生无障碍快照中的框内控件编号点击' };
+      if (el.tagName === 'LABEL' && el.control) el = el.control;
+      if (el.closest('[inert]')) return { error: '目标处于不可交互区域（inert）' };
+      if (el.matches(':disabled') || el.closest('[aria-disabled="true"]')) return { error: '目标处于禁用状态' };
+      const point = computeTopViewportPoint(el);
+      ${native ? '' : `if (point?.hittable) dispatchSpecClick(el, point.cx, point.cy, ${buttonIndex}, ${doubleClick});`}
+      return { point };
+    })()`);
+    if (!native && result) onInput?.(!result.error && result.point?.hittable ? 'dispatched' : 'not_dispatched');
+    if (result?.error) throw browserActionError(result.code, result.error);
+    assertPointerTarget(result?.point);
+    if (native) {
+      const zoom = typeof contents.getZoomFactor === 'function' ? (Number(contents.getZoomFactor()) || 1) : 1;
+      const x = Math.round(result.point.topX * zoom);
+      const y = Math.round(result.point.topY * zoom);
+      contents.sendInputEvent({ type: 'mouseMove', x, y });
+      onInput?.('unknown');
+      contents.sendInputEvent({ type: 'mouseDown', x, y, button: buttonName, clickCount: 1 });
+      contents.sendInputEvent({ type: 'mouseUp', x, y, button: buttonName, clickCount: 1 });
+      onInput?.('dispatched');
+      if (doubleClick) {
+        contents.sendInputEvent({ type: 'mouseDown', x, y, button: buttonName, clickCount: 2 });
+        contents.sendInputEvent({ type: 'mouseUp', x, y, button: buttonName, clickCount: 2 });
+      }
+      await sleep(50);
     }
-    await sleep(50);
+    return result.point;
   });
-  return true;
 }
 
 function highlightScript(ref, label, clearOthers) {
@@ -546,6 +595,7 @@ function highlightScript(ref, label, clearOthers) {
       if (!badge) {
         badge = document.createElement('div');
         badge.id = 'pi-browser-highlight-label';
+      badge.setAttribute('aria-hidden', 'true');
         badge.dataset.platform = ${JSON.stringify(process.platform)};
         document.documentElement.appendChild(badge);
       }
@@ -651,51 +701,66 @@ async function getElementRect(tabId, ref) {
 
 async function clickBrowserRef(tabId, ref, options = {}) {
   const target = String(ref || '').trim();
-  if (!target) throw new Error('需要 ref（先 browser_snapshot）');
+  if (!target) throw browserActionError('browser_ref_required', '需要 ref（先 browser_snapshot）');
+  const trace = options.trace;
   const doubleClick = options.doubleClick === true;
   const buttonName = ['left', 'right', 'middle'].includes(String(options.button || '').toLowerCase())
     ? String(options.button).toLowerCase()
     : 'left';
-  const buttonIndex = buttonName === 'right' ? 2 : buttonName === 'middle' ? 1 : 0;
   const actionLabel = doubleClick ? '双击' : buttonName === 'right' ? '右键点击' : '点击';
   return withTabAction(tabId, 'act', async (id) => {
+    const entry = resolveBrowserTab(id);
+    const contents = getTabWebContents(entry);
+    const native = readNativeRef(contents, target);
+    if (native) {
+      const element = await withAgentInputFlag(contents, () => clickNativeReference(contents, id, native, {
+        button: buttonName, doubleClick, beforeInput: () => assertNotPaused(id), onInput: trace?.setInput,
+      }));
+      if (!contents.isLoadingMainFrame()) {
+        void showBrowserCursorAction(id, { label: actionLabel, kind: 'click', x: element.x, y: element.y }).catch(() => {});
+      }
+      return {
+        ok: true, tabId: id, url: contents.getURL(), ref: target, button: buttonName, doubleClick, element,
+        snapshot: await maybeSnapshot(entry, options.snapshot, { ...ACTION_SNAPSHOT_OPTIONS, mode: 'ax', tabId: id }),
+      };
+    }
     await flashHighlight(id, target, options.label || actionLabel, 'click');
-    const { entry, contents, result: probe } = await runInTab(id, `(async () => {
+    const probe = await traceBatchPhase(trace, 'probe', async () => {
+      // The guest can commit a native option while probing. Until it replies,
+      // a transport failure leaves the input state unknown.
+      trace?.setInput('unknown');
+      const { result } = await runInTab(id, `(async () => {
       ${FIND_REF_HELPER}
       ${COMMIT_NATIVE_SELECT_HELPER}
       ${COMPUTE_TOP_POINT_HELPER}
       let el = findPiRef(${JSON.stringify(target)});
-      if (!el) return { ok: false, error: '找不到元素，请重新 snapshot' };
+      if (!el) return { ok: false, code: 'browser_ref_stale', error: '元素引用已失效，请重新 browser_snapshot' };
+      if (el.tagName === 'IFRAME') return { ok: false, error: '请使用原生无障碍快照中的框内控件编号点击' };
       if (el.tagName === 'LABEL' && el.control) el = el.control;
-      if (el.closest?.('[inert]')) return { ok: false, error: '目标处于不可交互区域（inert）' };
-      if (typeof el.matches === 'function' && el.matches(':disabled')) return { ok: false, error: '目标处于禁用状态' };
-      if (el.tagName === 'OPTION') {
-        const selectEl = typeof el.closest === 'function' ? el.closest('select') : null;
-        if (selectEl) {
-          const committed = commitNativeSelect(selectEl, [], el);
-          if (!committed.ok) return committed;
-          return {
-            ok: true,
-            handled: true,
-            tag: 'option',
-            name: String(el.label || el.textContent || el.value || '').replace(/\\s+/g, ' ').trim().slice(0, 80),
-            value: committed.value,
-            selected: committed.selected,
-          };
-        }
+      const selectEl = el.tagName === 'OPTION' ? el.closest('select') : null;
+      const pointerTarget = selectEl || el;
+      if (el.closest('[inert]')) return { ok: false, error: '目标处于不可交互区域（inert）' };
+      if (el.matches(':disabled') || pointerTarget.closest('[aria-disabled="true"]')) {
+        return { ok: false, error: '目标处于禁用状态' };
       }
-      el.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
+      pointerTarget.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
       // Actionability stability check (inspired by playwright-mcp): wait up to ~100ms
       // if an animated drawer/button is still moving before measuring click coordinates.
-      let prev = el.getBoundingClientRect();
+      let prev = pointerTarget.getBoundingClientRect();
       const settleEnd = performance.now() + 100;
       while (performance.now() < settleEnd) {
         await new Promise((r) => requestAnimationFrame(r));
-        const cur = el.getBoundingClientRect();
-        if (Math.abs(cur.left - prev.left) <= 1 && Math.abs(cur.top - prev.top) <= 1) break;
+        const cur = pointerTarget.getBoundingClientRect();
+        if (['left', 'top', 'width', 'height'].every(key => Math.abs(cur[key] - prev[key]) <= 1)) break;
         prev = cur;
       }
-      const point = computeTopViewportPoint(el);
+      if (!el.isConnected) return { ok: false, code: 'browser_ref_stale', error: '元素引用已失效，请重新 browser_snapshot' };
+      const point = computeTopViewportPoint(pointerTarget);
+      if (point?.hittable && selectEl) {
+        const committed = commitNativeSelect(selectEl, [], el);
+        if (!committed.ok) return committed;
+        return { ok: true, handled: true, tag: 'option', name: el.label, point, value: committed.value, selected: committed.selected };
+      }
       return {
         ok: true,
         handled: false,
@@ -704,46 +769,21 @@ async function clickBrowserRef(tabId, ref, options = {}) {
         point,
       };
     })()`);
-    if (!probe?.ok) throw new Error(probe?.error || '点击失败');
+      if (result) trace?.setInput(result.handled ? 'dispatched' : 'not_dispatched');
+      if (!result?.ok) throw browserActionError(result?.code, result?.error || '点击失败');
+      assertPointerTarget(result.point);
+      return result;
+    });
 
-    let finalElement = {
-      ok: true,
-      tag: probe.tag,
-      name: probe.name,
-      x: probe.point?.topX ?? 0,
-      y: probe.point?.topY ?? 0,
-      ...(probe.value !== undefined ? { value: probe.value } : {}),
-      ...(probe.selected ? { selected: probe.selected } : {}),
-    };
-
-    if (!probe.handled) {
-      // Native <select> opens a blocking OS NSMenu modal loop on macOS when clicked via
-      // sendInputEvent; use spec-ordered DOM events for <select> or non-hittable elements,
-      // and real Chromium trusted mouse input for normal visible controls (buttons, Radix triggers, options).
-      const useNativeClick = probe.tag !== 'select'
-        && Boolean(probe.point?.hittable)
-        && typeof contents?.sendInputEvent === 'function';
-      if (useNativeClick) {
-        await sendNativeMouseClick(contents, probe.point.topX, probe.point.topY, {
-          buttonName,
-          doubleClick,
-        });
-      } else {
-        const { result: dispatched } = await runInTab(id, `(() => {
-          ${FIND_REF_HELPER}
-          ${DISPATCH_SPEC_CLICK_HELPER}
-          const el = findPiRef(${JSON.stringify(target)});
-          if (!el) return { ok: false, error: '找不到元素，请重新 snapshot' };
-          const rect = el.getBoundingClientRect();
-          const cx = rect.left + Math.min(rect.width / 2, Math.max(4, rect.width - 4));
-          const cy = rect.top + Math.min(rect.height / 2, Math.max(4, rect.height - 4));
-          dispatchSpecClick(el, cx, cy, ${buttonIndex}, ${doubleClick ? 'true' : 'false'});
-          return { ok: true, x: Math.round(cx), y: Math.round(cy) };
-        })()`);
-        if (!dispatched?.ok) throw new Error(dispatched?.error || '点击失败');
-        finalElement = { ...finalElement, x: dispatched.x, y: dispatched.y };
-      }
-    }
+    const point = probe.handled ? probe.point : await clickPointerTarget(
+      contents, `findPiRef(${JSON.stringify(target)})`, {
+        buttonName,
+        doubleClick,
+        // Native <select> opens a blocking NSMenu when clicked via sendInputEvent on macOS.
+        useDomEvents: probe.tag === 'select',
+        onInput: trace?.setInput,
+      },
+    );
 
     return {
       ok: true,
@@ -752,7 +792,15 @@ async function clickBrowserRef(tabId, ref, options = {}) {
       ref: target,
       button: buttonName,
       doubleClick,
-      element: finalElement,
+      element: {
+        ok: true,
+        tag: probe.tag,
+        name: probe.name,
+        x: point.topX,
+        y: point.topY,
+        ...(probe.value !== undefined ? { value: probe.value } : {}),
+        ...(probe.selected ? { selected: probe.selected } : {}),
+      },
       snapshot: await maybeSnapshot(entry, options.snapshot),
     };
   }, { action: 'click', label: `${actionLabel} ${target}` });
@@ -807,6 +855,127 @@ async function hoverBrowserRef(tabId, ref, options = {}) {
   }, { action: 'hover', label: `悬停 ${target}` });
 }
 
+const WRITE_TEXT_VALUE_HELPER = `
+  const writeTextValue = (el, text, clear) => {
+    if (el.tagName === 'SELECT') {
+      const committed = commitNativeSelect(el, [text]);
+      if (!committed.ok) return committed;
+    } else if (el.isContentEditable) {
+      el.textContent = clear ? text : ((el.textContent || '') + text);
+      el.dispatchEvent(new InputEvent('input', { bubbles: true, composed: true, data: text, inputType: 'insertText' }));
+    } else if ('value' in el) {
+      const win = el.ownerDocument?.defaultView || window;
+      const proto = el.tagName === 'TEXTAREA'
+        ? (win.HTMLTextAreaElement?.prototype || HTMLTextAreaElement.prototype)
+        : (win.HTMLInputElement?.prototype || HTMLInputElement.prototype);
+      const descriptor = Object.getOwnPropertyDescriptor(proto, 'value');
+      const setter = descriptor && descriptor.set;
+      const prevVal = String(el.value || '');
+      const nextVal = clear ? text : (prevVal + text);
+      try {
+        if (el._valueTracker && typeof el._valueTracker.setValue === 'function') {
+          el._valueTracker.setValue(prevVal);
+        }
+      } catch {}
+      if (setter) setter.call(el, nextVal);
+      else el.value = nextVal;
+      const inputType = el.tagName === 'INPUT' ? String(el.type || '').toLowerCase() : '';
+      if (['date', 'time', 'datetime-local', 'month', 'week', 'color', 'range'].includes(inputType) && nextVal && String(el.value || '') !== nextVal) {
+        if (setter) setter.call(el, prevVal);
+        else el.value = prevVal;
+        return { ok: false, error: '原生 ' + inputType + ' 控件值格式无效（请使用标准 ISO 格式）' };
+      }
+      el.dispatchEvent(new InputEvent('input', { bubbles: true, composed: true, data: text, inputType: 'insertText' }));
+      el.dispatchEvent(new Event('change', { bubbles: true }));
+    } else {
+      return { ok: false, error: '该元素不支持输入' };
+    }
+    return { ok: true };
+  };
+`;
+
+const NATIVE_TARGET_HELPER = `
+  const checkTarget = (el, writing = true) => {
+    if (!el?.isConnected || el.ownerDocument !== document) return { stale: true };
+    if (!el.getClientRects().length || !el.checkVisibility({ visibilityProperty: true, opacityProperty: true })) {
+      return { error: '目标元素尚不可见', reason: 'target_hidden' };
+    }
+    for (let node = el; node; node = node.parentElement || node.getRootNode().host) {
+      if (node.matches(':disabled, [inert], [aria-disabled="true"]')) return { error: '目标元素尚未启用', reason: 'target_disabled' };
+    }
+    if (writing && el.matches('[readonly], [aria-readonly="true"]')) return { error: '目标元素为只读' };
+    return {};
+  };
+`;
+
+function assertNativeActionResult(result) {
+  if (!result?.ok) throw browserActionError('browser_target_unavailable', result?.error || 'iframe 控件操作失败');
+  return result;
+}
+
+async function fillNativeFields(contents, tabId, records, fields, options) {
+  const record = records[0];
+  if (!records.every(target => sameNativeDocument(record, target))) {
+    throw browserActionError('browser_frame_scope_mismatch', '批量填写的编号须来自同一 AX 文档，可在 browser_batch 中分步骤填写');
+  }
+  if (record.isChild && options.submit && !options.hasExpectation) {
+    throw browserActionError('browser_confirmation_required', 'iframe 提交须使用带有 expect 的 browser_batch 步骤');
+  }
+  const trace = options.trace;
+  return withNativeFrame(contents, tabId, record, 'act', async frame => {
+    const nodes = await Promise.all(records.map(target => frame.resolve(target)));
+    const filled = [];
+    for (const [index, item] of fields.entries()) {
+      assertNotPaused(tabId);
+      const result = await frame.call(nodes[index], `function ({ value, clear, allowCheck }) {
+        ${NATIVE_TARGET_HELPER}
+        ${COMMIT_NATIVE_SELECT_HELPER}
+        ${WRITE_TEXT_VALUE_HELPER}
+        const el = this.control || this;
+        const check = checkTarget(el);
+        if (check.stale || check.error) return { ...check, input: 'not_dispatched' };
+        const toggle = allowCheck && el.matches('input[type="checkbox"], input[type="radio"]');
+        const editable = el.isContentEditable || el.matches('select, textarea, input:not([type="hidden"]):not([type="file"]):not([type="button"]):not([type="submit"]):not([type="reset"]):not([type="image"]):not([type="checkbox"]):not([type="radio"])');
+        if (!toggle && !editable) return { error: '该元素不支持输入', input: 'not_dispatched' };
+        el.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
+        el.focus();
+        if (!el.isConnected) return { stale: true };
+        if (toggle) {
+          const checked = ['true', '1', 'yes', 'on'].includes(value.toLowerCase());
+          Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'checked').set.call(el, checked);
+          el.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
+          el.dispatchEvent(new Event('change', { bubbles: true }));
+        } else {
+          const result = writeTextValue(el, value, clear);
+          if (!result.ok) return { ...result, input: 'not_dispatched' };
+        }
+        const displayed = el.type === 'password' ? '••••••'
+          : toggle ? String(el.checked) : String(el.isContentEditable ? el.textContent : el.value).slice(0, 120);
+        return { ok: true, input: 'dispatched', tag: el.localName, value: displayed };
+      }`, [{ ...item, allowCheck: options.multi }], state => {
+        if (!filled.length || state !== 'not_dispatched') trace?.setInput(state);
+        else trace?.setInput('dispatched');
+      });
+      const { tag, value } = assertNativeActionResult(result);
+      filled.push({ ref: item.ref, tag, value });
+    }
+    if (options.submit) {
+      assertNotPaused(tabId);
+      assertNativeActionResult(await frame.call(nodes.at(-1), `function () {
+        ${NATIVE_TARGET_HELPER}
+        const el = this.control || this;
+        const check = checkTarget(el);
+        if (check.stale || check.error) return check;
+        const form = el.form || el.closest('form');
+        if (!form) return { error: '找不到待提交的表单，请用带 expect 的按键或点击步骤' };
+        HTMLFormElement.prototype.requestSubmit.call(form);
+        return { ok: true, input: 'dispatched' };
+      }`, [], trace?.setInput));
+    }
+    return filled;
+  });
+}
+
 async function typeBrowserRef(tabId, ref, text, options = {}) {
   const target = String(ref || '').trim();
   const value = String(text ?? '');
@@ -816,6 +985,17 @@ async function typeBrowserRef(tabId, ref, text, options = {}) {
   const preview = value.length > 20 ? `${value.slice(0, 20)}…` : value;
   const label = options.label || (preview ? `输入「${preview}」` : '输入文本');
   return withTabAction(tabId, 'act', async (id) => {
+    const activeEntry = resolveBrowserTab(id);
+    const contents = getTabWebContents(activeEntry);
+    const native = readNativeRef(contents, target);
+    if (native) {
+      const [element] = await fillNativeFields(contents, id, [native], [{ ref: target, value, clear }], options);
+      return {
+        ok: true, tabId: id, url: contents.getURL(), ref: target,
+        element: { ok: true, tag: element.tag, value: element.value },
+        snapshot: await maybeSnapshot(activeEntry, options.snapshot, { ...ACTION_SNAPSHOT_OPTIONS, mode: 'ax', tabId: id }),
+      };
+    }
     if (target) {
       await flashHighlight(id, target, label, 'click');
     } else {
@@ -842,11 +1022,12 @@ async function typeBrowserRef(tabId, ref, text, options = {}) {
     const { entry, result } = await runInTab(id, `(async () => {
       ${FIND_REF_HELPER}
       ${COMMIT_NATIVE_SELECT_HELPER}
+      ${WRITE_TEXT_VALUE_HELPER}
       const targetRef = ${JSON.stringify(target)};
       let el = null;
       if (targetRef) {
         el = findPiRef(targetRef);
-        if (!el) return { ok: false, error: '找不到元素，请重新 snapshot' };
+        if (!el) return { ok: false, code: 'browser_ref_stale', error: '元素引用已失效，请重新 browser_snapshot' };
       } else {
         el = document.activeElement;
         while (el && el.shadowRoot && el.shadowRoot.activeElement) {
@@ -865,39 +1046,8 @@ async function typeBrowserRef(tabId, ref, text, options = {}) {
       const text = ${JSON.stringify(value)};
       const clear = ${clear ? 'true' : 'false'};
 
-      if (el.tagName === 'SELECT') {
-        const committed = commitNativeSelect(el, [text]);
-        if (!committed.ok) return committed;
-      } else if (el.isContentEditable) {
-        el.textContent = clear ? text : ((el.textContent || '') + text);
-        el.dispatchEvent(new InputEvent('input', { bubbles: true, composed: true, data: text, inputType: 'insertText' }));
-      } else if ('value' in el) {
-        const win = el.ownerDocument?.defaultView || window;
-        const proto = el.tagName === 'TEXTAREA'
-          ? (win.HTMLTextAreaElement?.prototype || HTMLTextAreaElement.prototype)
-          : (win.HTMLInputElement?.prototype || HTMLInputElement.prototype);
-        const descriptor = Object.getOwnPropertyDescriptor(proto, 'value');
-        const setter = descriptor && descriptor.set;
-        const prevVal = String(el.value || '');
-        const nextVal = clear ? text : (prevVal + text);
-        try {
-          if (el._valueTracker && typeof el._valueTracker.setValue === 'function') {
-            el._valueTracker.setValue(prevVal);
-          }
-        } catch {}
-        if (setter) setter.call(el, nextVal);
-        else el.value = nextVal;
-        const inputType = el.tagName === 'INPUT' ? String(el.type || '').toLowerCase() : '';
-        if (['date', 'time', 'datetime-local', 'month', 'week', 'color', 'range'].includes(inputType) && nextVal && String(el.value || '') !== nextVal) {
-          if (setter) setter.call(el, prevVal);
-          else el.value = prevVal;
-          return { ok: false, error: '原生 ' + inputType + ' 控件值格式无效（请使用标准 ISO 格式）' };
-        }
-        el.dispatchEvent(new InputEvent('input', { bubbles: true, composed: true, data: text, inputType: 'insertText' }));
-        el.dispatchEvent(new Event('change', { bubbles: true }));
-      } else {
-        return { ok: false, error: '该元素不支持输入' };
-      }
+      const written = writeTextValue(el, text, clear);
+      if (!written.ok) return written;
       if (${submit ? 'true' : 'false'}) {
         // Allow reactive web components / frameworks (Lit, React) to flush state before submitting.
         await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
@@ -924,7 +1074,10 @@ async function typeBrowserRef(tabId, ref, text, options = {}) {
         value: isPassword ? '••••••' : ('value' in el ? String(el.value || '') : String(el.textContent || '')).slice(0, 120),
       };
     })()`);
-    if (!result?.ok) throw new Error(result?.error || '输入失败');
+    if (!result?.ok) {
+      if (result?.code === 'browser_ref_stale') options.trace?.setInput('not_dispatched');
+      throw browserActionError(result?.code, result?.error || '输入失败');
+    }
     return {
       ok: true,
       tabId: entry.id,
@@ -950,6 +1103,16 @@ async function fillBrowserFields(tabId, fields, options = {}) {
   const submit = options.submit === true;
   const label = `批量填写 ${normalized.length} 项`;
   return withTabAction(tabId, 'act', async (id) => {
+    const activeEntry = resolveBrowserTab(id);
+    const contents = getTabWebContents(activeEntry);
+    const native = normalized.map(field => readNativeRef(contents, field.ref));
+    if (native.some(Boolean)) {
+      const filled = await fillNativeFields(contents, id, native, normalized, { ...options, multi: true });
+      return {
+        ok: true, tabId: id, url: contents.getURL(), filled,
+        snapshot: await maybeSnapshot(activeEntry, options.snapshot, { ...ACTION_SNAPSHOT_OPTIONS, mode: 'ax', tabId: id }),
+      };
+    }
     await showBrowserCursorAction(id, { ref: normalized[0].ref, label, kind: 'click' });
     const { entry, result } = await runInTab(id, `(async () => {
       ${FIND_REF_HELPER}
@@ -1072,46 +1235,153 @@ function parseKeyCombo(combo) {
   };
 }
 
+function sendBrowserKeyEvents(contents, parsed) {
+  const event = { keyCode: parsed.keyCode, modifiers: parsed.modifiers };
+  contents.sendInputEvent({ type: 'keyDown', ...event });
+  if (parsed.keyCode.length === 1 && !parsed.modifiers.includes('control') && !parsed.modifiers.includes('meta')) {
+    contents.sendInputEvent({ type: 'char', ...event });
+  }
+  contents.sendInputEvent({ type: 'keyUp', ...event });
+}
+
+const CDP_KEY_CODES = {
+  Escape: 27, Enter: 13, Tab: 9, Space: 32, Backspace: 8, Delete: 46,
+  ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40,
+  Home: 36, End: 35, PageUp: 33, PageDown: 34, Insert: 45,
+};
+const CDP_PUNCTUATION = {
+  '-': ['Minus', 189], '=': ['Equal', 187], '[': ['BracketLeft', 219], ']': ['BracketRight', 221],
+  '\\': ['Backslash', 220], ';': ['Semicolon', 186], "'": ['Quote', 222], ',': ['Comma', 188],
+  '.': ['Period', 190], '/': ['Slash', 191], '`': ['Backquote', 192],
+};
+const CDP_MODIFIERS = { alt: 1, control: 2, meta: 4, shift: 8 };
+
+function nativeKeyEvent(parsed) {
+  const { keyCode, domKey, modifiers } = parsed;
+  let code = keyCode === 'Space' ? 'Space' : domKey;
+  let key = domKey;
+  let windowsVirtualKeyCode = Object.hasOwn(CDP_KEY_CODES, code) ? CDP_KEY_CODES[code] : undefined;
+  if (/^[a-z]$/i.test(keyCode)) {
+    code = 'Key' + keyCode.toUpperCase();
+    key = modifiers.includes('shift') ? keyCode.toUpperCase() : keyCode.toLowerCase();
+    windowsVirtualKeyCode = keyCode.toUpperCase().charCodeAt(0);
+  } else if (/^\d$/.test(keyCode)) {
+    code = 'Digit' + keyCode;
+    windowsVirtualKeyCode = keyCode.charCodeAt(0);
+  } else if (Object.hasOwn(CDP_PUNCTUATION, keyCode)) {
+    [code, windowsVirtualKeyCode] = CDP_PUNCTUATION[keyCode];
+  } else if (/^F(?:[1-9]|1\d|2[0-4])$/.test(keyCode)) {
+    windowsVirtualKeyCode = 111 + Number(keyCode.slice(1));
+  }
+  if (!windowsVirtualKeyCode) throw browserActionError('browser_key_unsupported', 'AX 按键不支持这个键名，请使用标准键名');
+  const modifierMask = modifiers.reduce((mask, modifier) => mask | CDP_MODIFIERS[modifier], 0);
+  let text = '';
+  if ((modifierMask & 7) === 0) {
+    if (keyCode === 'Enter') text = '\r';
+    else if (key.length === 1) text = key;
+  }
+  const event = { key, code, windowsVirtualKeyCode, modifiers: modifierMask };
+  return {
+    down: { ...event, type: text ? 'keyDown' : 'rawKeyDown', ...(text ? { text } : {}) },
+    up: { ...event, type: 'keyUp' },
+  };
+}
+
+async function pressNativeReference(contents, tabId, record, parsed, options) {
+  const { down, up } = nativeKeyEvent(parsed);
+  const requireConfirmation = record.isChild && !options.hasExpectation && parsed.modifiers.length === 0;
+  await withAgentInputFlag(contents, () => withNativeFrame(contents, tabId, record, 'act', async frame => {
+    const node = await frame.resolve(record);
+    assertNotPaused(tabId);
+    const result = await frame.call(node, `function (submissionKey) {
+      ${NATIVE_TARGET_HELPER}
+      const el = this.control || this;
+      const check = checkTarget(el, false);
+      if (check.stale || check.error) return check;
+      if (submissionKey && el.form) {
+        const submitter = el.matches('button[type="submit"], button:not([type]), input[type="submit"], input[type="image"]');
+        const implicitSubmit = submissionKey === 'Enter' && el.matches('input') &&
+          ['text', 'search', 'email', 'password', 'url', 'tel', 'number', 'date', 'time', 'week', 'month', 'datetime-local'].includes(el.type);
+        if (submitter || implicitSubmit) return { confirmationRequired: true };
+      }
+      el.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
+      el.focus();
+      if (!el.isConnected) return { stale: true };
+      if (el.getRootNode().activeElement !== el) return { error: '目标无法获得键盘焦点' };
+      const path = [];
+      for (let child = window; child !== child.parent; child = child.parent) {
+        const parent = child.parent;
+        let index = 0;
+        while (index < parent.length && parent[index] !== child) index += 1;
+        if (index === parent.length) return { error: '目标 iframe 已离开页面' };
+        path.unshift(index);
+      }
+      return { ok: true, path };
+    }`, [requireConfirmation && ['Enter', 'Space'].includes(parsed.keyCode) ? parsed.keyCode : null]);
+    if (result.confirmationRequired) {
+      throw browserActionError('browser_confirmation_required', 'iframe 表单提交按键须使用带有 expect 的 browser_batch 步骤');
+    }
+    assertNativeActionResult(result);
+    assertNotPaused(tabId);
+    frame.assertAccess();
+    const expected = result.path.reduce((parent, index) => parent?.frames[index], contents.mainFrame);
+    const remainsFocused = () => {
+      const focused = contents.focusedFrame;
+      return focused && expected?.frameTreeNodeId === focused.frameTreeNodeId
+        && frameOrigin(focused.origin) === frameOrigin(record.origin);
+    };
+    if (!remainsFocused()) {
+      throw browserActionError('browser_frame_focus_changed', '键盘焦点已离开目标 iframe，已停止发送按键');
+    }
+    assertFocusedFrameAct(contents);
+    options.trace?.setInput('unknown');
+    await frame.dispatchKey(down);
+    options.trace?.setInput('dispatched');
+    // Tab and page handlers can move focus. Dispatch no further events when
+    // focus has moved to another frame after keydown.
+    if (remainsFocused()) {
+      assertNotPaused(tabId);
+      await frame.dispatchKey(up);
+    }
+  }));
+  await sleep(80);
+}
+
 async function pressBrowserKey(tabId, key, options = {}) {
   const parsed = parseKeyCombo(key);
   const targetRef = String(options.ref || '').trim();
   return withTabAction(tabId, 'act', async (id) => {
-    if (targetRef) {
+    const entry = resolveBrowserTab(id);
+    const contents = getTabWebContents(entry);
+    if (!contents) throw new Error('浏览器标签尚未就绪');
+    const native = readNativeRef(contents, targetRef);
+    if (native) {
+      await pressNativeReference(contents, id, native, parsed, options);
+    } else if (targetRef) {
       await flashHighlight(id, targetRef, `按键 ${parsed.raw}`, 'move');
-      await runInTab(id, `(() => {
+      const { result: focused } = await runInTab(id, `(() => {
         ${FIND_REF_HELPER}
         const el = findPiRef(${JSON.stringify(targetRef)});
-        if (el && typeof el.focus === 'function') el.focus();
+        if (!el) return false;
+        el.focus?.();
+        return true;
       })()`);
+      if (!focused) {
+        options.trace?.setInput('not_dispatched');
+        throw browserActionError('browser_ref_stale', '元素引用已失效，请重新 browser_snapshot');
+      }
     } else {
       await showBrowserCursorAction(id, { label: `按下 ${parsed.raw}`, kind: 'move' });
       if (shouldAnimateOverlay()) await sleep(120);
     }
-    const entry = resolveBrowserTab(id);
-    const contents = getTabWebContents(entry);
-    if (!contents) throw new Error('浏览器标签尚未就绪');
-    if (typeof contents.sendInputEvent === 'function') {
+    if (!native && typeof contents.sendInputEvent === 'function') {
       await withAgentInputFlag(contents, async () => {
-        contents.sendInputEvent({
-          type: 'keyDown',
-          keyCode: parsed.keyCode,
-          modifiers: parsed.modifiers,
-        });
-        if (parsed.keyCode.length === 1 && !parsed.modifiers.includes('control') && !parsed.modifiers.includes('meta')) {
-          contents.sendInputEvent({
-            type: 'char',
-            keyCode: parsed.keyCode,
-            modifiers: parsed.modifiers,
-          });
-        }
-        contents.sendInputEvent({
-          type: 'keyUp',
-          keyCode: parsed.keyCode,
-          modifiers: parsed.modifiers,
-        });
+        assertFocusedFrameAct(contents);
+        sendBrowserKeyEvents(contents, parsed);
         await sleep(80);
       });
-    } else {
+    } else if (!native) {
+      assertFocusedFrameAct(contents);
       await runInTab(id, `(() => {
         const target = document.activeElement || document.body || document.documentElement;
         const init = {
@@ -1133,7 +1403,8 @@ async function pressBrowserKey(tabId, key, options = {}) {
       url: entry.url,
       key: parsed.raw,
       modifiers: parsed.modifiers,
-      snapshot: await maybeSnapshot(entry, options.snapshot === true),
+      snapshot: await maybeSnapshot(entry, options.snapshot === true,
+        native ? { ...ACTION_SNAPSHOT_OPTIONS, mode: 'ax', tabId: id } : ACTION_SNAPSHOT_OPTIONS),
     };
   }, { action: 'press', label: `按下 ${parsed.raw}` });
 }
@@ -1328,7 +1599,6 @@ async function setBrowserViewport(tabId, options = {}) {
 function buildFindCustomOptionScript(wantedList, triggerSelector) {
   return `(() => {
     ${FIND_REF_HELPER}
-    ${COMPUTE_TOP_POINT_HELPER}
     const wanted = ${JSON.stringify(wantedList)}.map((v) => String(v ?? ''));
     const norm = (raw) => String(raw ?? '')
       .replace(/[\\u200B\\u200C\\u200D\\u2060\\uFEFF]/g, '')
@@ -1469,9 +1739,37 @@ function buildFindCustomOptionScript(wantedList, triggerSelector) {
       alreadySelected: matched.alreadySelected,
       value: matched.value,
       text: matched.text,
-      point: computeTopViewportPoint(matched.node),
     };
   })()`;
+}
+
+async function selectNativeReference(contents, tabId, record, values, trace) {
+  return withNativeFrame(contents, tabId, record, 'act', async frame => {
+    const node = await frame.resolve(record);
+    assertNotPaused(tabId);
+    const committed = assertNativeActionResult(await frame.call(node, `function (values) {
+      ${NATIVE_TARGET_HELPER}
+      ${COMMIT_NATIVE_SELECT_HELPER}
+      let el = this.control || this;
+      if (el.localName === 'option') el = el.closest('select');
+      const check = checkTarget(el);
+      if (check.stale || check.error) return { ...check, input: 'not_dispatched' };
+      if (el.localName !== 'select') return { error: '目标不是原生下拉框，请用 AX 选项编号点击自定义下拉选项', input: 'not_dispatched' };
+      const result = commitNativeSelect(el, values);
+      if (!result.ok) return { ...result, input: 'not_dispatched' };
+      return { ...result, input: 'dispatched' };
+    }`, [values], trace?.setInput));
+    const current = await frame.call(node, `function () {
+      let el = this.control || this;
+      if (el.localName === 'option') el = el.closest('select');
+      if (!el?.isConnected) return { stale: true };
+      return { value: el.value, selected: Array.from(el.selectedOptions, option => option.value) };
+    }`);
+    if (JSON.stringify(current.selected.sort()) !== JSON.stringify(committed.expectedValues.sort())) {
+      throw browserActionError('browser_selection_unconfirmed', 'iframe 下拉框未保留所选值');
+    }
+    return { kind: 'native-select', selected: committed.selected, selectedText: committed.selectedText, value: current.value };
+  });
 }
 
 async function selectBrowserRef(tabId, ref, values, options = {}) {
@@ -1484,13 +1782,22 @@ async function selectBrowserRef(tabId, ref, values, options = {}) {
   if (!list.length) throw new Error('需要 values');
 
   return withTabAction(tabId, 'act', async (id) => {
+    const activeEntry = resolveBrowserTab(id);
+    const activeContents = getTabWebContents(activeEntry);
+    const native = readNativeRef(activeContents, target);
+    if (native) {
+      const selection = await selectNativeReference(activeContents, id, native, list, options.trace);
+      return {
+        ok: true, tabId: id, url: activeContents.getURL(), ref: target, ...selection,
+        snapshot: await maybeSnapshot(activeEntry, options.snapshot, { ...ACTION_SNAPSHOT_OPTIONS, mode: 'ax', tabId: id }),
+      };
+    }
     await flashHighlight(id, target, options.label || `选择「${list[0]}」`, 'click');
     const { entry, contents, result: initial } = await runInTab(id, `(async () => {
       ${FIND_REF_HELPER}
       ${COMMIT_NATIVE_SELECT_HELPER}
-      ${COMPUTE_TOP_POINT_HELPER}
       let el = findPiRef(${JSON.stringify(target)});
-      if (!el) return { ok: false, error: '找不到元素，请重新 snapshot' };
+      if (!el) return { ok: false, code: 'browser_ref_stale', error: '元素引用已失效，请重新 browser_snapshot' };
       if (el.tagName === 'LABEL' && el.control) el = el.control;
       const wanted = ${JSON.stringify(list)};
 
@@ -1521,7 +1828,6 @@ async function selectBrowserRef(tabId, ref, values, options = {}) {
               mode: 'custom-trigger',
               useTmpTrigger: true,
               expanded: paired.getAttribute('aria-expanded') === 'true',
-              point: computeTopViewportPoint(paired),
             };
           }
           return {
@@ -1555,7 +1861,6 @@ async function selectBrowserRef(tabId, ref, values, options = {}) {
           mode: 'direct-option',
           value: String(el.getAttribute('data-value') || el.getAttribute('value') || normSelectText(el.innerText || el.textContent)),
           text: normSelectText(el.innerText || el.textContent || el.getAttribute('aria-label')),
-          point: computeTopViewportPoint(el),
         };
       }
       if (role === 'listbox' || role === 'menu') {
@@ -1575,7 +1880,6 @@ async function selectBrowserRef(tabId, ref, values, options = {}) {
           mode: 'custom-trigger',
           useTmpTrigger: false,
           expanded: el.getAttribute('aria-expanded') === 'true',
-          point: computeTopViewportPoint(el),
         };
       }
       // Wrapper around a single visible native <select> or combobox.
@@ -1593,7 +1897,6 @@ async function selectBrowserRef(tabId, ref, values, options = {}) {
           mode: 'custom-trigger',
           useTmpTrigger: true,
           expanded: nestedCombo.getAttribute('aria-expanded') === 'true',
-          point: computeTopViewportPoint(nestedCombo),
         };
       }
       return { ok: false, error: '目标不是下拉框（tag=' + el.tagName.toLowerCase() + (role ? ', role=' + role : '') + '）' };
@@ -1614,33 +1917,17 @@ async function selectBrowserRef(tabId, ref, values, options = {}) {
     }
 
     if (!initial?.mode) {
-      throw new Error(initial?.error || '选择失败');
+      if (initial?.code === 'browser_ref_stale') options.trace?.setInput('not_dispatched');
+      throw browserActionError(initial?.code, initial?.error || '选择失败');
     }
 
     const triggerExpr = initial.useTmpTrigger
       ? "findAttrDeep('data-pi-select-tmp', '1')"
       : `findPiRef(${JSON.stringify(target)})`;
 
-    const clickTargetInGuest = async (selectorExpr, point) => {
-      if (point?.hittable && typeof contents?.sendInputEvent === 'function') {
-        await sendNativeMouseClick(contents, point.topX, point.topY, { buttonName: 'left' });
-        return;
-      }
-      await runInTab(id, `(() => {
-        ${FIND_REF_HELPER}
-        ${DISPATCH_SPEC_CLICK_HELPER}
-        const node = ${selectorExpr};
-        if (!node) return;
-        const rect = node.getBoundingClientRect();
-        const cx = rect.left + Math.min(rect.width / 2, Math.max(4, rect.width - 4));
-        const cy = rect.top + Math.min(rect.height / 2, Math.max(4, rect.height - 4));
-        dispatchSpecClick(node, cx, cy, 0, false);
-      })()`);
-    };
-
     try {
       if (initial.mode === 'direct-option') {
-        await clickTargetInGuest(`findPiRef(${JSON.stringify(target)})`, initial.point);
+        await clickPointerTarget(contents, `findPiRef(${JSON.stringify(target)})`);
         await sleep(60);
         return {
           ok: true,
@@ -1656,7 +1943,7 @@ async function selectBrowserRef(tabId, ref, values, options = {}) {
       }
 
       if (initial.mode === 'custom-trigger' && !initial.expanded) {
-        await clickTargetInGuest(triggerExpr, initial.point);
+        await clickPointerTarget(contents, triggerExpr);
       }
 
       const findScript = buildFindCustomOptionScript(list, triggerExpr);
@@ -1698,7 +1985,7 @@ async function selectBrowserRef(tabId, ref, values, options = {}) {
       }
 
       if (!optionHit.alreadySelected) {
-        await clickTargetInGuest("findAttrDeep('data-pi-select-opt', '1')", optionHit.point);
+        await clickPointerTarget(contents, "findAttrDeep('data-pi-select-opt', '1')");
         await sleep(70);
       }
       const { result: after } = await runInTab(id, `(async () => {
@@ -1828,8 +2115,12 @@ async function scrollBrowser(tabId, options = {}) {
   }, { action: 'scroll', label: ref ? `滚动到 ${ref}` : dirLabel });
 }
 
+function waitBrowserTimeout(timeoutMs) {
+  return Math.min(60_000, Math.max(100, Number(timeoutMs) || 10_000));
+}
+
 async function waitBrowser(tabId, options = {}) {
-  const timeoutMs = Math.min(60_000, Math.max(100, Number(options.timeoutMs) || 10_000));
+  const timeoutMs = waitBrowserTimeout(options.timeoutMs);
   const ref = String(options.ref || '').trim();
   const selector = String(options.selector || '').trim().slice(0, 300);
   const urlIncludes = String(options.urlIncludes || '').trim();
@@ -1907,11 +2198,120 @@ async function waitBrowser(tabId, options = {}) {
       lastError = result?.error || lastError;
       await sleep(80);
     }
-    throw new Error(`${lastError}（${timeoutMs}ms）`);
+    throw browserActionError('browser_wait_timeout', `${lastError}（${timeoutMs}ms）`);
   }, { action: 'wait', label: waitDesc });
 }
 
 const BATCH_ACTIONS = new Set(['click', 'hover', 'type', 'select', 'press', 'scroll', 'wait', 'viewport']);
+const BATCH_REF_ACTIONS = new Set(['click', 'hover', 'type', 'select', 'press', 'scroll', 'wait']);
+const ENABLED_TARGET_ACTIONS = new Set(['click', 'type', 'select', 'press']);
+const OBSERVATION_FIELDS = ['selector', 'textIncludes', 'textGone', 'urlIncludes'];
+
+function batchFailureCode(error) {
+  const code = error?.code;
+  return typeof code === 'string' && /^(?:browser_[a-z_]+|site_policy_(?:ask|deny)|paused_by_user)$/.test(code)
+    ? code
+    : 'browser_action_failed';
+}
+
+function createBatchTrace(step, publish) {
+  const started = performance.now();
+  let kind = step.action === 'press' ? 'focused' : 'page';
+  if (step.target) kind = 'semantic';
+  else if (step.ref) kind = 'ref';
+  else if (step.fields?.length) kind = 'fields';
+  else if (step.selector) kind = 'selector';
+  const diagnostic = {
+    target: { kind },
+    input: step.action === 'wait' || step.action === 'viewport' ? 'not_applicable' : 'not_dispatched',
+    phases: [],
+  };
+  const describeCondition = condition => condition && {
+    timeoutMs: condition.timeoutMs,
+    checks: OBSERVATION_FIELDS.filter(field => Object.hasOwn(condition.checks, field)),
+  };
+  let wait = describeCondition(step.waitFor);
+  if (!wait && step.action === 'wait') {
+    wait = {
+      timeoutMs: waitBrowserTimeout(step.timeoutMs),
+      checks: [...OBSERVATION_FIELDS, 'ref', 'networkIdle'].filter(field => Boolean(step[field])),
+    };
+  } else if (!wait && step.target) {
+    wait = { timeoutMs: 3_000, checks: [] };
+  }
+  const expect = describeCondition(step.expect);
+  const finish = () => ({ ...diagnostic, durationMs: Math.round(performance.now() - started) });
+  let scope = 'page';
+  const notify = (status = 'running', code) => publish?.({ status, code, diagnostic: finish(), wait, expect, scope });
+  return {
+    diagnostic,
+    notify,
+    setInput(state) {
+      diagnostic.input = state;
+      notify();
+    },
+    setRef(ref) {
+      if (typeof ref === 'string' && /^e\d{1,20}$/.test(ref)) diagnostic.target.ref = ref;
+    },
+    setScope(native) { scope = native?.isChild ? 'frame' : 'page'; },
+    finish,
+  };
+}
+
+async function traceBatchPhase(trace, phase, work) {
+  if (!trace) return work();
+  const started = performance.now();
+  const record = { phase, status: 'running' };
+  trace.diagnostic.phases.push(record);
+  trace.notify();
+  try {
+    const result = await work();
+    record.status = 'ok';
+    return result;
+  } catch (error) {
+    record.status = 'failed';
+    record.code = batchFailureCode(error);
+    if (error?.waitReason) record.reason = error.waitReason;
+    throw error;
+  } finally {
+    record.durationMs = Math.round(performance.now() - started);
+    trace.notify();
+  }
+}
+
+function normalizeLocatorText(value) {
+  return typeof value === 'string' ? value.replace(/\s+/g, ' ').trim() : '';
+}
+
+function normalizeBatchTarget(target) {
+  const role = normalizeLocatorText(target?.role).toLowerCase();
+  const name = normalizeLocatorText(target?.name);
+  if (!role || !name) throw new Error('target 需要 role 和 name');
+  if (target.within === undefined) return { role, name };
+  const within = {
+    role: normalizeLocatorText(target.within?.role).toLowerCase(),
+    name: normalizeLocatorText(target.within?.name),
+    textIncludes: normalizeLocatorText(target.within?.textIncludes),
+    selector: typeof target.within?.selector === 'string' ? target.within.selector.trim() : '',
+  };
+  if (!Object.values(within).some(Boolean)) throw new Error('target.within 至少需要一个范围条件');
+  return { role, name, within };
+}
+
+function normalizeBatchCondition(condition, label, { requiresCondition, defaultTimeoutMs }) {
+  if (!condition || typeof condition !== 'object' || Array.isArray(condition)) throw new Error(`${label} 需要条件对象`);
+  const checks = Object.fromEntries(OBSERVATION_FIELDS.map(field => [
+    field, typeof condition[field] === 'string' ? condition[field].trim() : '',
+  ]).filter(([, value]) => value));
+  if (requiresCondition && Object.keys(checks).length === 0) {
+    throw new Error(`${label} 至少需要 selector、textIncludes、textGone 或 urlIncludes 之一`);
+  }
+  const timeoutMs = condition.timeoutMs ?? defaultTimeoutMs;
+  if (!Number.isFinite(timeoutMs) || timeoutMs < 100 || timeoutMs > 60_000) {
+    throw new Error(`${label}.timeoutMs 必须在 100 到 60000 毫秒之间`);
+  }
+  return { checks, timeoutMs };
+}
 
 function validateBatchSteps(steps) {
   if (!Array.isArray(steps) || steps.length === 0) {
@@ -1928,94 +2328,339 @@ function validateBatchSteps(steps) {
     if (!BATCH_ACTIONS.has(action)) {
       throw new Error(`第 ${index + 1} 步不支持的 action：${step.action}（支持 ${[...BATCH_ACTIONS].join('/')}）`);
     }
-    return { ...step, action };
+    const supported = { ...step, action };
+    try {
+      if (step.target !== undefined) {
+        if (!BATCH_REF_ACTIONS.has(action) || step.ref || step.fields?.length || (action === 'scroll' && step.selector)) {
+          throw new Error('target 只用于支持元素定位的步骤，且不能与其他定位参数一起使用');
+        }
+        supported.target = normalizeBatchTarget(step.target);
+      }
+      if (step.waitFor !== undefined) {
+        supported.waitFor = normalizeBatchCondition(step.waitFor, 'waitFor', {
+          requiresCondition: !supported.target && !step.ref, defaultTimeoutMs: 3_000,
+        });
+      }
+      if (step.expect !== undefined) {
+        supported.expect = normalizeBatchCondition(step.expect, 'expect', { requiresCondition: true, defaultTimeoutMs: 5_000 });
+      }
+    } catch (error) {
+      throw new Error(`第 ${index + 1} 步参数无效：${error.message}`);
+    }
+    return supported;
+  });
+}
+
+function batchPage(tabId, actionClass) {
+  assertNotPaused(tabId);
+  const entry = resolveBrowserTab(tabId);
+  const contents = getTabWebContents(entry);
+  if (!contents) throw new Error('浏览器标签尚未就绪');
+  const url = contents.getURL() || entry.url;
+  assertSiteActionAllowed(url, actionClass);
+  return { contents, url, revision: documentRevision(contents) };
+}
+
+function sameBatchDocument(before, current) {
+  return before.contents === current.contents && before.revision === current.revision && before.url === current.url;
+}
+
+async function observeBatchCondition(contents, checks, nativeFrame) {
+  if (Object.keys(checks).length === 0) return {};
+  const expression = `(() => {
+    const checks = ${JSON.stringify(checks)};
+    let scope = [document.body];
+    if (checks.selector) {
+      try {
+        scope = Array.from(document.querySelectorAll(checks.selector))
+          .filter(node => node.checkVisibility({ visibilityProperty: true, opacityProperty: true }));
+      }
+      catch { return { error: '无效的 selector' }; }
+      if (!scope.length) return { pending: '匹配元素尚未出现', reason: 'selector_missing' };
+    }
+    if (checks.urlIncludes && !location.href.includes(checks.urlIncludes)) return { pending: 'URL 尚未匹配', reason: 'url_not_matched' };
+    if (checks.textIncludes || checks.textGone) {
+      const texts = scope.map(node => node?.innerText || '');
+      if (checks.textIncludes && !texts.some(text => text.includes(checks.textIncludes))) return { pending: '文本尚未出现', reason: 'text_missing' };
+      if (checks.textGone && texts.some(text => text.includes(checks.textGone))) return { pending: '文本尚未消失', reason: 'text_still_present' };
+    }
+    return {};
+  })()`;
+  const result = await (nativeFrame ? nativeFrame.evaluate(expression) : executeBrowserRefScript(contents, expression));
+  if (result?.error) throw browserActionError('browser_condition_invalid', result.error);
+  return result;
+}
+
+async function waitForBatchCheck(check, timeoutMs, timeoutCode) {
+  const deadline = performance.now() + timeoutMs;
+  let reason = '页面尚未就绪';
+  let waitReason;
+  while (performance.now() < deadline) {
+    let timer;
+    try {
+      // A renderer already navigating may defer JS execution until after load.
+      const outcome = await Promise.race([
+        check(),
+        new Promise(resolve => {
+          timer = setTimeout(() => resolve({ pending: reason, reason: waitReason }), Math.max(0, Math.ceil(deadline - performance.now())));
+        }),
+      ]);
+      if (!outcome.pending && performance.now() <= deadline) return outcome;
+      reason = outcome.pending || reason;
+      waitReason = outcome.reason;
+    } finally {
+      clearTimeout(timer);
+    }
+    const remaining = deadline - performance.now();
+    if (remaining > 0) await sleep(Math.min(80, remaining));
+  }
+  const error = browserActionError(timeoutCode, `${reason}（${timeoutMs}ms）`);
+  if (waitReason) error.waitReason = waitReason;
+  throw error;
+}
+
+async function verifyBatchAction(tabId, expect, native) {
+  await waitForBatchCheck(async () => {
+    const before = batchPage(tabId, 'read');
+    if (native?.isChild) {
+      return withNativeFrame(before.contents, tabId, native, 'read',
+        frame => observeBatchCondition(before.contents, expect.checks, frame));
+    }
+    if (before.contents.isLoadingMainFrame?.()) return { pending: '页面仍在加载', reason: 'page_loading' };
+    let observation;
+    try {
+      observation = await observeBatchCondition(before.contents, expect.checks);
+    } catch (error) {
+      if (sameBatchDocument(before, batchPage(tabId, 'read')) && !before.contents.isLoadingMainFrame?.()) throw error;
+      return { pending: '页面已导航，等待结果', reason: 'page_navigating' };
+    }
+    const after = batchPage(tabId, 'read');
+    return sameBatchDocument(before, after) ? observation : { pending: '页面已导航，等待结果', reason: 'page_navigating' };
+  }, expect.timeoutMs, 'browser_confirmation_timeout');
+}
+
+function batchNativeTarget(contents, step) {
+  if (step.action === 'type' && Array.isArray(step.fields) && step.fields.length) {
+    const records = step.fields.map(field => readNativeRef(contents, String(field?.ref || '').trim()));
+    const native = records.find(Boolean);
+    if (native && !records.every(record => sameNativeDocument(native, record))) {
+      throw browserActionError('browser_frame_scope_mismatch', '批量填写的编号须来自同一 AX 文档，可在 browser_batch 中分步骤填写');
+    }
+    return native;
+  }
+  return readNativeRef(contents, String(step.ref || '').trim());
+}
+
+async function prepareBatchAction(tabId, step, trace) {
+  const { target, ref, waitFor, expect } = step;
+  if (!target && !waitFor && !expect) {
+    const contents = getTabWebContents(resolveBrowserTab(tabId));
+    const native = batchNativeTarget(contents, step);
+    trace.setScope(native);
+    return { ref, native };
+  }
+  const actionClass = step.action === 'wait' ? 'wait' : 'act';
+  const before = await traceBatchPhase(trace, 'preflight', () => batchPage(tabId, actionClass));
+  const native = batchNativeTarget(before.contents, step);
+  trace.setScope(native);
+  const assertSameDocument = () => {
+    const current = batchPage(tabId, actionClass);
+    if (!sameBatchDocument(before, current)) {
+      throw browserActionError('browser_document_changed', '动作前页面已导航，请重新确认目标');
+    }
+    return current;
+  };
+  let resolved;
+  if (target || waitFor) {
+    resolved = await traceBatchPhase(trace, 'wait', () => waitForBatchCheck(async () => {
+      const current = assertSameDocument();
+      assertSiteActionAllowed(current.url, 'read');
+      if (current.contents.isLoadingMainFrame?.()) return { pending: '页面仍在加载', reason: 'page_loading' };
+      if (native) {
+        return withNativeFrame(current.contents, tabId, native, 'read', async frame => {
+          const condition = await observeBatchCondition(current.contents, waitFor?.checks || {}, native.isChild ? frame : undefined);
+          if (condition.pending) return condition;
+          const node = await frame.resolve(native);
+          const state = await frame.call(node, `function () {
+            ${NATIVE_TARGET_HELPER}
+            const el = this.control || this;
+            return checkTarget(el, false);
+          }`);
+          return state.error ? { pending: state.error, reason: state.reason } : { ref };
+        });
+      }
+      const condition = await observeBatchCondition(current.contents, waitFor?.checks || {});
+      if (condition.pending || (!target && !ref)) return condition;
+      const locator = await resolveBrowserActionTarget(current.contents, { target, ref, requireEnabled: ENABLED_TARGET_ACTIONS.has(step.action) });
+      if (locator.error) throw browserActionError(locator.code, locator.error);
+      return locator;
+    }, waitFor?.timeoutMs ?? 3_000, 'browser_precondition_timeout'));
+    trace.setRef(resolved?.ref || ref);
+  }
+  if (expect) {
+    await traceBatchPhase(trace, 'baseline', async () => {
+      const { contents } = batchPage(tabId, 'read');
+      const observation = await waitForBatchCheck(async () => ({
+        observed: native?.isChild
+          ? await withNativeFrame(contents, tabId, native, 'read', frame => observeBatchCondition(contents, expect.checks, frame))
+          : await observeBatchCondition(contents, expect.checks),
+      }), expect.timeoutMs, 'browser_baseline_timeout');
+      if (!observation.observed.pending) {
+        throw browserActionError('browser_condition_already_met', '结果条件在动作执行前已成立，请使用能确认本次结果的条件');
+      }
+    });
+  }
+  return traceBatchPhase(trace, 'recheck', () => {
+    assertSameDocument();
+    return { ref: resolved?.ref || ref, native };
   });
 }
 
 async function executeBrowserBatch(tabId, steps, options = {}) {
   const validated = validateBatchSteps(steps);
-  const stopOnError = options.stopOnError !== false;
-  const results = [];
-  let lastTabId = tabId;
-
-  for (let i = 0; i < validated.length; i += 1) {
-    const step = validated[i];
-    try {
-      let out;
-      if (step.action === 'click') {
-        out = await clickBrowserRef(lastTabId, step.ref, {
-          button: step.button,
-          doubleClick: step.doubleClick,
-          snapshot: false,
-        });
-      } else if (step.action === 'hover') {
-        out = await hoverBrowserRef(lastTabId, step.ref, { snapshot: false });
-      } else if (step.action === 'type') {
-        if (Array.isArray(step.fields) && step.fields.length) {
-          out = await fillBrowserFields(lastTabId, step.fields, { submit: step.submit, snapshot: false });
-        } else {
-          out = await typeBrowserRef(lastTabId, step.ref, step.text ?? step.value ?? '', {
-            clear: step.clear,
-            submit: step.submit,
-            snapshot: false,
-          });
-        }
-      } else if (step.action === 'select') {
-        const vals = Array.isArray(step.values) ? step.values : (step.value !== undefined ? [step.value] : []);
-        out = await selectBrowserRef(lastTabId, step.ref, vals, { snapshot: false });
-      } else if (step.action === 'press') {
-        out = await pressBrowserKey(lastTabId, step.key, { ref: step.ref, snapshot: false });
-      } else if (step.action === 'scroll') {
-        out = await scrollBrowser(lastTabId, {
-          ref: step.ref,
-          selector: step.selector,
-          position: step.position,
-          direction: step.direction,
-          amount: step.amount,
-          snapshot: false,
-        });
-      } else if (step.action === 'wait') {
-        out = await waitBrowser(lastTabId, {
-          ref: step.ref,
-          selector: step.selector,
-          urlIncludes: step.urlIncludes,
-          textIncludes: step.textIncludes,
-          textGone: step.textGone,
-          networkIdle: step.networkIdle,
-          timeoutMs: step.timeoutMs,
-        });
-      } else if (step.action === 'viewport') {
-        out = await setBrowserViewport(lastTabId, {
-          preset: step.preset,
-          width: step.width,
-          height: step.height,
-          colorScheme: step.colorScheme,
-          reducedMotion: step.reducedMotion,
-          reset: step.reset,
-        });
+  const { id } = resolveBrowserTab(tabId);
+  // Keep the action and its verification in the same tab queue slot.
+  return enqueueBrowserAction(id, () => {
+    const timeline = beginBatchTimeline(getTabWebContents(getBrowserTab(id)), id, validated.length);
+    const batch = { tabId: id, active: true, timeline };
+    return browserBatchContext.run(batch, async () => {
+      let status = 'failed';
+      try {
+        const result = await executeBatchSteps(id, validated, options);
+        status = result.status === 'unconfirmed' ? 'unconfirmed' : result.ok ? 'completed' : 'failed';
+        return result;
+      } finally {
+        batch.active = false;
+        timeline?.finish(status);
       }
-      if (out?.tabId) lastTabId = out.tabId;
-      results.push({ step: i + 1, action: step.action, ok: true });
+    });
+  });
+}
+
+async function performBatchAction(tabId, step, ref, trace) {
+  if (step.action === 'click') {
+    await clickBrowserRef(tabId, ref, {
+      button: step.button,
+      doubleClick: step.doubleClick,
+      trace,
+      snapshot: false,
+    });
+  } else if (step.action === 'hover') {
+    await hoverBrowserRef(tabId, ref, { snapshot: false });
+  } else if (step.action === 'type') {
+    const options = { submit: step.submit, hasExpectation: Boolean(step.expect), trace, snapshot: false };
+    if (Array.isArray(step.fields) && step.fields.length) {
+      await fillBrowserFields(tabId, step.fields, options);
+    } else {
+      await typeBrowserRef(tabId, ref, step.text ?? step.value ?? '', {
+        ...options,
+        clear: step.clear,
+      });
+    }
+  } else if (step.action === 'select') {
+    const vals = Array.isArray(step.values) ? step.values : (step.value !== undefined ? [step.value] : []);
+    await selectBrowserRef(tabId, ref, vals, { trace, snapshot: false });
+  } else if (step.action === 'press') {
+    await pressBrowserKey(tabId, step.key, { ref, trace, hasExpectation: Boolean(step.expect), snapshot: false });
+  } else if (step.action === 'scroll') {
+    await scrollBrowser(tabId, {
+      ref,
+      selector: step.selector,
+      position: step.position,
+      direction: step.direction,
+      amount: step.amount,
+      snapshot: false,
+    });
+  } else if (step.action === 'wait') {
+    await waitBrowser(tabId, {
+      ref,
+      selector: step.selector,
+      urlIncludes: step.urlIncludes,
+      textIncludes: step.textIncludes,
+      textGone: step.textGone,
+      networkIdle: step.networkIdle,
+      timeoutMs: step.timeoutMs,
+    });
+  } else if (step.action === 'viewport') {
+    await setBrowserViewport(tabId, {
+      preset: step.preset,
+      width: step.width,
+      height: step.height,
+      colorScheme: step.colorScheme,
+      reducedMotion: step.reducedMotion,
+      reset: step.reset,
+    });
+  }
+}
+
+async function executeBatchSteps(tabId, validated, options) {
+  const stopOnError = options.stopOnError !== false;
+  const batch = browserBatchContext.getStore();
+  const results = [];
+  let unconfirmed;
+
+  for (const [index, step] of validated.entries()) {
+    const record = { step: index + 1, action: step.action };
+    const trace = createBatchTrace(step, batch.timeline && (update => batch.timeline.updateStep({ ...record, ...update })));
+    trace.setRef(step.ref);
+    trace.notify();
+    let actionCompleted = false;
+    try {
+      const { ref, native } = await prepareBatchAction(tabId, step, trace);
+      if (step.target) batch.locator = { ref, target: step.target };
+      // Clicks can report their input boundary precisely. Other input helpers
+      // may partially complete before failing, so assume unknown until they return.
+      const trackedInput = step.action === 'click' || (native && ['press', 'type', 'select'].includes(step.action));
+      const genericInput = !trackedInput && trace.diagnostic.input !== 'not_applicable';
+      await traceBatchPhase(trace, 'action', async () => {
+        if (genericInput) trace.setInput('unknown');
+        await performBatchAction(tabId, step, ref, trace);
+        if (genericInput) trace.setInput('dispatched');
+      });
+      actionCompleted = true;
+      if (step.expect) await traceBatchPhase(trace, 'verify', () => verifyBatchAction(tabId, step.expect, native));
+      results.push({ ...record, ok: true, ...(step.expect ? { status: 'confirmed' } : {}), diagnostic: trace.finish() });
+      trace.notify(step.expect ? 'confirmed' : 'ok');
     } catch (error) {
-      const message = error && error.message ? String(error.message) : String(error || '执行失败');
-      results.push({ step: i + 1, action: step.action, ok: false, error: message });
-      if (stopOnError) {
-        const err = new Error(`批量操作在第 ${i + 1} 步（${step.action}）失败：${message}`);
+      const message = error?.message ? String(error.message) : String(error || '执行失败');
+      const failed = { ...record, ok: false, error: message, diagnostic: trace.finish() };
+      const inputMayHaveRun = ['unknown', 'dispatched'].includes(failed.diagnostic.input);
+      if (step.expect && (actionCompleted || inputMayHaveRun)) {
+        unconfirmed = { ...failed, status: 'unconfirmed' };
+        results.push(unconfirmed);
+        trace.notify('unconfirmed', batchFailureCode(error));
+        break;
+      }
+      results.push(failed);
+      trace.notify('failed', batchFailureCode(error));
+      if (stopOnError || step.expect || error?.code === 'paused_by_user' || error?.code === 'browser_confirmation_required') {
+        const err = browserActionError(batchFailureCode(error), `批量操作在第 ${record.step} 步（${step.action}）失败：${message}`);
         err.details = { results };
         throw err;
       }
+    } finally {
+      batch.locator = undefined;
     }
   }
 
-  const entry = resolveBrowserTab(lastTabId);
+  let url = '';
+  let snapshot;
+  try {
+    const page = batchPage(tabId, 'read');
+    url = page.url;
+    if (!unconfirmed && !page.contents.isLoadingMainFrame?.()) snapshot = await maybeSnapshot(resolveBrowserTab(tabId), options.snapshot);
+  } catch {
+    // The batch result is still authoritative when the user takes over or the tab is gone.
+  }
   return {
     ok: results.every((r) => r.ok),
-    tabId: entry.id,
-    url: entry.url,
+    tabId,
+    url,
     completed: results.filter((r) => r.ok).length,
-    total: results.length,
+    total: validated.length,
     results,
-    snapshot: await maybeSnapshot(entry, options.snapshot),
+    ...(unconfirmed ? { status: 'unconfirmed', stoppedAt: unconfirmed.step } : {}),
+    snapshot,
   };
 }
 
@@ -2143,6 +2788,7 @@ module.exports = {
   VIEWPORT_PRESETS,
   clearBrowserHighlights,
   clickBrowserRef,
+  clickPointerTarget,
   dragBrowserRefs,
   evaluateBrowserScript,
   executeBrowserBatch,
@@ -2165,4 +2811,5 @@ module.exports = {
   typeBrowserRef,
   validateBatchSteps,
   waitBrowser,
+  withAgentInputFlag,
 };

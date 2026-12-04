@@ -21,8 +21,8 @@ import { SearchAddon } from '@xterm/addon-search';
 import { SerializeAddon } from '@xterm/addon-serialize';
 import { Unicode11Addon } from '@xterm/addon-unicode11';
 import { WebLinksAddon } from '@xterm/addon-web-links';
-import { WebglAddon } from '@xterm/addon-webgl';
-import { Terminal, type ITheme } from '@xterm/xterm';
+import type { WebglAddon } from '@xterm/addon-webgl';
+import { Terminal } from '@xterm/xterm';
 import '@xterm/xterm/css/xterm.css';
 import type { TerminalEvent, TerminalSessionStatus } from '../../types/runtime-panel-types';
 import type { RemoteHostFingerprintChallenge } from '../../types/remote-hosts';
@@ -40,6 +40,7 @@ import {
   isBuiltinTerminalTheme,
   isTerminalTheme,
   normalizeHexColor,
+  studioTerminalTheme,
   terminalTheme as themedTerminal,
   type TerminalBackgroundMode,
 } from './terminal-themes';
@@ -102,34 +103,8 @@ function decodeTerminalCwd(payload: string): string | null {
   }
 }
 
-function terminalTheme(): ITheme {
-  return {
-    background: token('--surface'),
-    foreground: token('--text'),
-    cursor: token('--accent'),
-    cursorAccent: token('--surface'),
-    selectionBackground: token('--surface-active'),
-    black: token('--terminal-ansi-black'),
-    red: token('--terminal-ansi-red'),
-    green: token('--terminal-ansi-green'),
-    yellow: token('--terminal-ansi-yellow'),
-    blue: token('--terminal-ansi-blue'),
-    magenta: token('--terminal-ansi-magenta'),
-    cyan: token('--terminal-ansi-cyan'),
-    white: token('--terminal-ansi-white'),
-    brightBlack: token('--terminal-ansi-bright-black'),
-    brightRed: token('--terminal-ansi-bright-red'),
-    brightGreen: token('--terminal-ansi-bright-green'),
-    brightYellow: token('--terminal-ansi-bright-yellow'),
-    brightBlue: token('--terminal-ansi-bright-blue'),
-    brightMagenta: token('--terminal-ansi-bright-magenta'),
-    brightCyan: token('--terminal-ansi-bright-cyan'),
-    brightWhite: token('--terminal-ansi-bright-white'),
-  };
-}
-
 function terminalColorOptions(appearance: TerminalAppearance, host: HTMLElement) {
-  const baseTheme = terminalTheme();
+  const baseTheme = studioTerminalTheme();
   const preset = themedTerminal(appearance.themeId, appearance.customThemes);
   const backgroundMode = appearance.backgroundMode ?? 'theme';
   const readsHostContrast = backgroundMode === 'theme' || (!preset && backgroundMode === 'system');
@@ -372,7 +347,7 @@ export function TerminalPanel({
   const [searchCaseSensitive, setSearchCaseSensitive] = useState(false);
   const [searchWholeWord, setSearchWholeWord] = useState(false);
   const [searchRegex, setSearchRegex] = useState(false);
-  const [pendingPaste, setPendingPaste] = useState<string | null>(null);
+  const [pendingPaste, setPendingPaste] = useState<{ text: string; target: Terminal } | null>(null);
   const [pasteNotice, setPasteNotice] = useState<string | null>(null);
   const [searchHits, setSearchHits] = useState({ index: -1, count: 0 });
   const [failedCommands, setFailedCommands] = useState(0);
@@ -459,7 +434,7 @@ export function TerminalPanel({
     // 也覆盖从菜单发起的粘贴，让原生弹框关闭时把焦点还给这个终端。
     term.focus();
     const shouldConfirm = behaviorRef.current.confirmMultiLinePaste !== false;
-    if (shouldConfirm && needsPasteConfirm(text)) setPendingPaste(text);
+    if (shouldConfirm && needsPasteConfirm(text)) setPendingPaste({ text, target: term });
     else term.paste(text);
   }, [running]);
 
@@ -844,15 +819,19 @@ export function TerminalPanel({
     // 后台终端仍保留自己的滚动缓冲，但不为每个隐藏标签占一个 WebGL 上下文。
     // 切回标签时再启用 GPU 渲染，避免打开多个终端后上下文耗尽。
     let webgl: WebglAddon | null = null;
+    let loadingWebgl = false;
+    let wantsWebgl = false;
     const updateRenderer = (visible: boolean) => {
-      const gpuMode = appearanceRef.current.gpuAcceleration ?? 'auto';
-      if (!visible || gpuMode === 'off') {
+      wantsWebgl = visible && appearanceRef.current.gpuAcceleration !== 'off';
+      if (!wantsWebgl) {
         try { webgl?.dispose(); } catch { /* 已经释放 */ }
         webgl = null;
         return;
       }
-      if (webgl || document.hidden || disposed) return;
-      try {
+      if (!ready || webgl || loadingWebgl || document.hidden || disposed) return;
+      loadingWebgl = true;
+      void import('@xterm/addon-webgl').then(({ WebglAddon }) => {
+        if (!wantsWebgl || !activeRef.current || document.hidden || disposed || failed) return;
         const next = new WebglAddon();
         next.onContextLoss(() => {
           try { next.dispose(); } catch { /* 已经释放 */ }
@@ -860,12 +839,11 @@ export function TerminalPanel({
         });
         term.loadAddon(next);
         webgl = next;
-      } catch {
+      }).catch(() => {
         // 没有 GPU 就继续用 DOM 渲染器
-      }
+      }).finally(() => { loadingWebgl = false; });
     };
     updateRendererRef.current = updateRenderer;
-    updateRenderer(active);
     terminalRef.current = term;
     searchRef.current = search;
     fitRef.current = () => {
@@ -1182,6 +1160,7 @@ export function TerminalPanel({
       scheduleFit();
       if (mayFocus && !document.hidden && document.hasFocus() && host.isConnected) term.focus();
       stopWatchingFocus();
+      updateRenderer(activeRef.current);
     }).catch((cause) => {
       if (disposed) return;
       failed = true;
@@ -1428,7 +1407,7 @@ export function TerminalPanel({
   const usesCustomBgChrome = Boolean(customBg);
   const customChromeFg = (() => {
     if (!customBg) return undefined;
-    const base = terminalTheme();
+    const base = studioTerminalTheme();
     const { theme } = composeTerminalColors({
       theme: themedTerminal(appearance.themeId, appearance.customThemes),
       baseTheme: base,
@@ -1557,9 +1536,12 @@ export function TerminalPanel({
       <button type="button" aria-label="关闭搜索" title="关闭" onClick={() => { setSearchOpen(false); setSearchQuery(''); terminalRef.current?.focus(); }}><X /></button>
     </div>}
     {active && running && pendingPaste !== null && <TerminalPasteDialog
-      text={pendingPaste}
+      text={pendingPaste.text}
       onCancel={() => setPendingPaste(null)}
-      onConfirm={() => { terminalRef.current?.paste(pendingPaste); setPendingPaste(null); }}
+      onConfirm={() => {
+        if (activeRef.current && terminalRef.current === pendingPaste.target) pendingPaste.target.paste(pendingPaste.text);
+        setPendingPaste(null);
+      }}
     />}
     {pasteNotice && <div className="terminal-paste-notice" role="status">{pasteNotice}</div>}
     {historyTruncated && <div className="terminal-history-note" role="status">较早输出已清理，历史画面可能不完整。</div>}

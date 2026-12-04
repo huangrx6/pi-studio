@@ -14,6 +14,8 @@ const { execFile } = require('node:child_process');
 const COMMAND_TIMEOUT_MS = 10_000;
 const COMMAND_BUFFER_BYTES = 2 * 1024 * 1024;
 const CWD_BATCH_SIZE = 80;
+const SUMMARY_MAX_AGE_MS = 15_000;
+const DETAIL_MAX_AGE_MS = 2_000;
 const PROCESS_TERM_GRACE_MS = 1_200;
 const PROCESS_TERM_POLL_MS = 100;
 
@@ -351,8 +353,9 @@ function createRuntimeServiceScanner(options = {}) {
   const stopProcess = options.stopProcess || terminateProcess;
   const seen = new Map();
   let initialized = false;
-  let lastSnapshot = null;
-  let inflightDiscovery = null;
+  let cachedInventory = null;
+  let inflightInventory = null;
+  let inventoryRevision = 0;
 
   async function readCwdBatch(pids) {
     if (platform === 'linux') {
@@ -467,65 +470,26 @@ function createRuntimeServiceScanner(options = {}) {
     return { listeners, processTable };
   }
 
-  function sharedDiscover() {
-    if (!inflightDiscovery) {
-      inflightDiscovery = discover().finally(() => {
-        inflightDiscovery = null;
-      });
-    }
-    return inflightDiscovery;
-  }
-
-  async function scan({ cwd, roots = [], registeredWorkspaceCount } = {}) {
+  async function discoverInventory(revision) {
     const scannedAt = now();
-    const discovery = await sharedDiscover();
-    if (discovery.supported === false) {
-      return {
-        scannedAt,
-        supported: false,
-        warning: discovery.warning,
-        services: [],
-        summary: { total: 0, related: 0, agent: 0, workspace: 0, other: 0 },
-      };
-    }
-    if (discovery.timedOut) {
-      if (lastSnapshot) {
-        return {
-          ...lastSnapshot,
-          scannedAt,
-          warning: discovery.warning,
-        };
-      }
-      return {
-        scannedAt,
-        supported: true,
-        warning: discovery.warning,
-        services: [],
-        summary: { total: 0, related: 0, agent: 0, workspace: 0, other: 0 },
-      };
+    const discovery = await discover();
+    if (discovery.supported === false || discovery.timedOut) {
+      return { scannedAt, supported: discovery.supported, timedOut: discovery.timedOut, warning: discovery.warning, services: [] };
     }
     const pids = [...new Set(discovery.listeners.map(record => record.pid))];
     const cwdByPid = await cwdMapFor(pids);
     const descendants = descendantsOf(studioPid, discovery.processTable);
-    const workspaceRoots = normalizeRoots(cwd, roots);
+    const current = revision === inventoryRevision;
     const currentKeys = new Set();
     const services = discovery.listeners.map((record) => {
       const info = discovery.processTable.get(record.pid);
       const processCwd = cwdByPid.get(record.pid);
-      const ownership = classifyOwnership({
-        pid: record.pid,
-        processInfo: info,
-        processCwd,
-        descendantPids: descendants,
-        roots: workspaceRoots,
-        studioPid,
-      });
       const key = `${record.pid}:${record.protocol}:${record.address}`;
       const wasSeen = seen.has(key);
-      const firstObservedAt = seen.get(key) || scannedAt;
+      const firstObservedAt = seen.get(key) ?? scannedAt;
       const stopReason = stopBlockedReason(record.pid, discovery.processTable, studioPid, userId, descendants);
       currentKeys.add(key);
-      if (!wasSeen) seen.set(key, scannedAt);
+      if (current && !wasSeen) seen.set(key, scannedAt);
       return {
         id: key,
         port: record.port,
@@ -540,13 +504,56 @@ function createRuntimeServiceScanner(options = {}) {
         cwd: processCwd,
         elapsedSeconds: info?.elapsedSeconds,
         startedAt: info?.startedAt,
-        ownership: ownership.kind,
         canStop: !stopReason,
         stopBlockedReason: stopReason,
-        evidence: ownership.evidence,
         firstObservedAt,
         isNew: initialized && !wasSeen,
       };
+    });
+    if (current) {
+      initialized = true;
+      for (const key of seen.keys()) if (!currentKeys.has(key)) seen.delete(key);
+    }
+    return {
+      scannedAt, supported: true, warning: '', services, descendants, processTable: discovery.processTable,
+      totalPids: pids.length, unreadablePidCwds: pids.filter(pid => !cwdByPid.get(pid)).length,
+    };
+  }
+
+  function readInventory(mode) {
+    const maxAge = mode === 'summary' ? SUMMARY_MAX_AGE_MS : mode === 'refresh' ? 0 : DETAIL_MAX_AGE_MS;
+    if (cachedInventory && maxAge > 0 && now() - cachedInventory.at < maxAge) {
+      return cachedInventory.inventory;
+    }
+    if (inflightInventory) return inflightInventory;
+    const request = discoverInventory(inventoryRevision).then(inventory => {
+      if (inflightInventory !== request) return inventory;
+      if (inventory.timedOut) {
+        return cachedInventory ? { ...cachedInventory.inventory, warning: inventory.warning } : inventory;
+      }
+      cachedInventory = { inventory, at: now() };
+      return inventory;
+    }).finally(() => {
+      if (inflightInventory === request) inflightInventory = null;
+    });
+    inflightInventory = request;
+    return request;
+  }
+
+  async function scan({ cwd, roots = [], registeredWorkspaceCount, mode } = {}) {
+    const inventory = await readInventory(mode);
+    const { scannedAt, supported, warning } = inventory;
+    const workspaceRoots = normalizeRoots(cwd, roots);
+    const services = inventory.services.map(service => {
+      const ownership = classifyOwnership({
+        pid: service.pid,
+        processInfo: inventory.processTable.get(service.pid),
+        processCwd: service.cwd,
+        descendantPids: inventory.descendants,
+        roots: workspaceRoots,
+        studioPid,
+      });
+      return { ...service, ownership: ownership.kind, evidence: ownership.evidence };
     });
     const summary = services.reduce((counts, service) => {
       counts.total += 1;
@@ -556,21 +563,17 @@ function createRuntimeServiceScanner(options = {}) {
       if (service.ownership === 'other') counts.other += 1;
       return counts;
     }, { total: 0, related: 0, agent: 0, workspace: 0, other: 0 });
-    initialized = true;
-    for (const key of [...seen.keys()]) if (!currentKeys.has(key)) seen.delete(key);
     services.sort((left, right) => {
       const rank = { agent: 0, workspace: 1, app: 2, other: 3 };
       return rank[left.ownership] - rank[right.ownership] || left.port - right.port;
     });
-    const coverage = {
+    const coverage = inventory.totalPids === undefined ? undefined : {
       totalWorkspaces: registeredWorkspaceCount ?? workspaceRoots.length,
       scannedWorkspaces: workspaceRoots.length,
-      totalPids: pids.length,
-      unreadablePidCwds: pids.filter(pid => !cwdByPid.get(pid)).length,
+      totalPids: inventory.totalPids,
+      unreadablePidCwds: inventory.unreadablePidCwds,
     };
-    const snapshot = { scannedAt, supported: true, warning: '', coverage, services, summary };
-    lastSnapshot = snapshot;
-    return snapshot;
+    return { scannedAt, supported, warning, coverage, services, summary };
   }
 
   async function stop({ pid, port, startedAt } = {}) {
@@ -603,7 +606,7 @@ function createRuntimeServiceScanner(options = {}) {
     const affectedPorts = [...new Set(
       discovery.listeners.filter(record => record.pid === pid || descendantPids.has(record.pid)).map(record => record.port),
     )].sort((left, right) => left - right);
-    const result = await stopProcess(pid, {
+    const stopOptions = {
       platform, execute, descendantPids,
       async matchLiveProcesses(pids) {
         // A PID may have exited, become a zombie, or been reused during the grace period.
@@ -620,7 +623,17 @@ function createRuntimeServiceScanner(options = {}) {
         }
         return pids.filter(target => live.has(target));
       },
-    });
+    };
+    let result;
+    try {
+      result = await stopProcess(pid, stopOptions);
+    } finally {
+      // A pre-stop read can finish after the process exits. Discard it so the
+      // next caller starts a fresh inventory instead of reviving old ports.
+      inventoryRevision += 1;
+      cachedInventory = null;
+      inflightInventory = null;
+    }
     return {
       ok: true,
       pid,

@@ -27,12 +27,13 @@ export type ToolTab = {
   url?: string;
   panelId?: string;
   remoteHostId?: string;
+  suspended?: boolean;
   loadGuest?: boolean;
   libraryRequest?: { id: string; view: 'history' | 'downloads' };
 };
 
 export type ToolWindowGroup = { mountId: string; context: ToolWindowContext; tabs: ToolTab[]; active: string };
-export type ToolWindowState = { groups: ToolWindowGroup[]; key: string; visible: boolean; maximized: boolean };
+export type ToolWindowState = { groups: ToolWindowGroup[]; key: string; visible: boolean; maximized: boolean; detached: boolean };
 
 export type ToolWindowDragHandle = 'move' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w' | 'nw';
 export type ToolWindowDrag = {
@@ -50,7 +51,7 @@ export type ToolWindowCommand =
   | { kind: 'update'; id: string; title?: string; url?: string; acknowledged?: string }
   | { kind: 'action'; action: ToolWindowAction }
   | { kind: 'status-detail'; panelId: string }
-  | { kind: 'start' | 'hide' | 'maximize' };
+  | { kind: 'start' | 'hide' | 'maximize' | 'detach' | 'embed' };
 
 export type QuitConfirmTerminalItem = {
   id: string;
@@ -80,6 +81,7 @@ export type QuitConfirmAction = 'cancel' | 'quit' | 'quit-clear';
 export type FloatingWorkspaceLauncherPosition = 'statusbar' | 'floating' | 'both' | 'hidden';
 export type FloatingWorkspaceTerminalCwdPolicy = 'workspace-first' | 'always-default';
 export type FloatingWorkspaceEmptyPanelAction = 'picker' | 'terminal' | 'browser';
+export type FloatingWorkspaceWindowMode = 'embedded' | 'detached';
 export type FloatingWorkspaceSizePreset = 'compact' | 'standard' | 'large' | 'maximized';
 export type FloatingWorkspaceScopeMode = 'per-session' | 'global';
 export type FloatingWorkspaceQuitPolicy = 'ask' | 'keep' | 'clear';
@@ -90,6 +92,7 @@ export type FloatingWorkspacePreferences = {
   defaultTerminalCwd: string;
   terminalCwdPolicy: FloatingWorkspaceTerminalCwdPolicy;
   emptyPanelAction: FloatingWorkspaceEmptyPanelAction;
+  defaultWindowMode: FloatingWorkspaceWindowMode;
   defaultSizePreset: FloatingWorkspaceSizePreset;
   rememberPlacement: boolean;
   scopeMode: FloatingWorkspaceScopeMode;

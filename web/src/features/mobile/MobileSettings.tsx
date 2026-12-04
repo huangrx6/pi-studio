@@ -528,7 +528,7 @@ export function MobileSettings({
                   </button>
                   <button
                     type="button"
-                    className="mobile-settings-danger-solid"
+                    className="settings-save danger-button"
                     onClick={() => void (confirmAction === 'revokeAll' ? handleRevokeAll() : handleResetIdentity())}
                   >
                     确认执行

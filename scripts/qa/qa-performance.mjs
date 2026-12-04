@@ -11,6 +11,7 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
+import { composerValue } from './fixtures/composer-editor.mjs';
 import { serveProductionRenderer } from './fixtures/production-renderer-server.mjs';
 import { installPerformanceFixture } from './fixtures/performance.mjs';
 
@@ -42,7 +43,7 @@ async function ready(page) {
     const start = performance.now();
     const check = () => {
       const input = document.querySelector('[role="textbox"][aria-label="发送给 Pi 的消息"]');
-      if (input && !input.disabled && input.getBoundingClientRect().width > 0) requestAnimationFrame(() => requestAnimationFrame(() => resolve(performance.now())));
+      if (input?.isContentEditable && input.getBoundingClientRect().width > 0) requestAnimationFrame(() => requestAnimationFrame(() => resolve(performance.now())));
       else if (performance.now() - start > 15000) reject(new Error('Composer never became editable'));
       else requestAnimationFrame(check);
     }; check();
@@ -57,7 +58,9 @@ async function openSession(page, title) {
     row.click();
     const check = () => {
       const input = document.querySelector('[role="textbox"][aria-label="发送给 Pi 的消息"]');
-      if (document.querySelector('.chat-heading h1')?.textContent === expected && document.querySelector('.assistant-response') && input && !input.disabled) {
+      const title = document.querySelector('.chat-heading [role="tab"][aria-selected="true"]')?.getAttribute('aria-label')
+        ?? document.querySelector('.chat-heading h1')?.textContent;
+      if (title === expected && document.querySelector('.assistant-response') && input?.isContentEditable) {
         requestAnimationFrame(() => requestAnimationFrame(() => resolve({ start, end: performance.now(), ms: performance.now() - start, pageCalls: window.__performanceQa.pageCalls.length - callsBefore })));
       } else if (performance.now() - start > 20000) reject(new Error(`Session did not render: ${expected}`));
       else requestAnimationFrame(check);
@@ -87,7 +90,7 @@ async function inputFeedback(page) {
   });
   await input.pressSequentially('local input feedback', { delay: 40 });
   await page.waitForFunction(() => window.__inputFeedback.length === 20);
-  assert.equal(await input.inputValue(), 'local input feedback');
+  assert.equal(await composerValue(input), 'local input feedback');
   return page.evaluate(() => window.__inputFeedback);
 }
 async function scroll(page) {

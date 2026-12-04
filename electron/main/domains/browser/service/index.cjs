@@ -5,6 +5,9 @@
  * controlled DOM actions. Agent tools call into this service from the browser capability.
  */
 const { app } = require('electron');
+const { extractBrowserData } = require('./extract.cjs');
+const { extractBrowserPages } = require('./extract-pages.cjs');
+const { discoverBrowserFields } = require('./discover-fields.cjs');
 const {
   BROWSER_PARTITION,
   clearBrowserCookies,
@@ -48,6 +51,7 @@ const {
   updateBrowserTab,
 } = require('./tabs.cjs');
 const {
+  ACTION_SNAPSHOT_OPTIONS,
   captureBrowserScreenshot,
   captureBrowserSnapshot,
   clearTabOutline,
@@ -219,6 +223,7 @@ function initializeBrowserService() {
 }
 
 module.exports = {
+  ACTION_SNAPSHOT_OPTIONS,
   BROWSER_PARTITION,
   INSPECT_MODES,
   VIEWPORT_PRESETS,
@@ -238,6 +243,9 @@ module.exports = {
   captureBrowserScreenshot,
   captureBrowserSnapshot,
   captureFullPageScreenshotCdp,
+  extractBrowserData,
+  extractBrowserPages,
+  discoverBrowserFields,
   clearTabOutline,
   computeTabOutlineDelta,
   diffSnapshotOutlines,

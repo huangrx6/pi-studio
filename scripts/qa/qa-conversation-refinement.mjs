@@ -4,31 +4,19 @@ import { composerValue } from './fixtures/composer-editor.mjs';
  * Owns its HTTP server and browser; never reads real userData or calls a model.
  */
 import assert from 'node:assert/strict';
-import { createServer } from 'node:http';
-import { readFile, mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
 import { installConversationFixture } from './fixtures/conversation-refinement.mjs';
+import { serveProductionRenderer } from './fixtures/production-renderer-server.mjs';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
-const dist = path.join(root, 'dist/renderer');
 const output = path.join(root, '.qa', 'conversation-refinement');
 await mkdir(output, { recursive: true });
 const result = { pageErrors: [], screenshots: [], checks: [], fixtureSessions: 125 };
 const loadedResources = new Set();
-const server = createServer(async (request, response) => {
-  try {
-    const pathname = decodeURIComponent(new URL(request.url, 'http://localhost').pathname);
-    const file = path.resolve(dist, `.${pathname === '/' ? '/index.html' : pathname}`);
-    if (!file.startsWith(`${dist}${path.sep}`)) { response.writeHead(403).end(); return; }
-    const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2' };
-    response.writeHead(200, { 'Content-Type': types[path.extname(file)] || 'application/octet-stream' });
-    response.end(await readFile(file));
-  } catch { response.writeHead(404).end(); }
-});
-await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
-const origin = `http://127.0.0.1:${server.address().port}`;
+const { origin, close: closeServer } = await serveProductionRenderer(root);
 let browser;
 let page;
 async function capture(name) {
@@ -126,12 +114,12 @@ try {
   assert.deepEqual(await page.locator('.workspace-row').evaluateAll((rows) => rows.map((row) => [row.textContent, row.getAttribute('aria-expanded')])), expansionBefore, 'search leaves the saved workspace expansion state unchanged');
   await searchTrigger.click();
   await search.fill('精准目标');
-  const shell = page.locator('.session-row-shell').filter({ has: page.locator('.session-title', { hasText: '精准目标' }) });
-  const trigger = page.getByRole('button', { name: '精准目标：组件可读性审查的更多操作', exact: true });
+  const shell = page.locator('[data-session-id="history"]');
+  const trigger = shell.getByRole('button', { name: /的更多操作$/ });
   await shell.hover();
   await trigger.focus();
   await trigger.press('ArrowDown');
-  const menu = page.getByRole('menu', { name: '精准目标：组件可读性审查的操作', exact: true });
+  const menu = page.getByRole('menu', { name: /^精准目标：.*的操作$/ });
   const items = menu.getByRole('menuitem');
   await menu.waitFor();
   await focused(items.first());
@@ -169,9 +157,25 @@ try {
   await trigger.focus();
   await trigger.press('Enter');
   await menu.getByRole('menuitem', { name: '重命名', exact: true }).click();
-  await renameDialog.getByRole('button', { name: '保存', exact: true }).click();
+  const renamedTitle = '精准目标：组件可读性审查（已更新）';
+  const nameField = renameDialog.getByRole('textbox', { name: '名称', exact: true });
+  const save = renameDialog.getByRole('button', { name: '保存', exact: true });
+  const saveConfirm = page.getByRole('dialog', { name: '确认保存？', exact: true });
+  await nameField.fill(renamedTitle);
+  await save.click();
+  await saveConfirm.getByRole('button', { name: '返回修改', exact: true }).click();
+  await saveConfirm.waitFor({ state: 'detached' });
+  assert.equal(await nameField.inputValue(), renamedTitle, 'returning from confirmation keeps the edit');
+  await save.click();
+  await saveConfirm.getByRole('button', { name: '确认保存', exact: true }).click();
+  await saveConfirm.waitFor({ state: 'detached' });
   await renameDialog.waitFor({ state: 'detached' });
   await focused(trigger);
+  await shell.getByText(renamedTitle, { exact: true }).waitFor();
+  assert.deepEqual(await page.evaluate(() => window.__conversationQa.calls.filter(call => call.action === 'rename')), [
+    { kind: 'session', id: 'history', action: 'rename', name: renamedTitle },
+  ]);
+  result.checks.push('rename cancel restores focus; save confirmation preserves edits when declined and commits once when accepted');
   await trigger.press('Enter');
   await menu.waitFor();
   await page.evaluate(() => document.querySelector('.chat-scroll')?.dispatchEvent(new Event('scroll')));
@@ -184,7 +188,7 @@ try {
   await menu.waitFor();
   await page.keyboard.press('Tab');
   await menu.waitFor({ state: 'detached' });
-  await focused(page.getByRole('button', { name: '归档会话：精准目标：组件可读性审查', exact: true }));
+  await focused(shell.getByRole('button', { name: `归档会话：${renamedTitle}`, exact: true }));
   await trigger.focus();
   await trigger.press('Enter');
   await menu.waitFor();
@@ -230,5 +234,5 @@ try {
 } finally {
   await writeFile(path.join(output, 'results.json'), JSON.stringify(result, null, 2));
   if (browser) await browser.close();
-  await new Promise((resolve) => server.close(resolve));
+  await closeServer();
 }

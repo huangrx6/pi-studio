@@ -471,6 +471,7 @@ test('screenshot and search typing tools return popup images, coordinate labels 
     windowId: 11, appName: 'Fixture', data: 'bWFpbg==', mimeType: 'image/png', popupRegions: [region],
     panels: [{ windowId: 33, data: 'cGFuZWw=', mimeType: 'image/png', bounds: region.bounds }],
     accessibilityOptions: ['Orbit'],
+    searchObservation: { readiness: 'focus_changed', waitMs: 140, inventoryRetries: 0, captureMs: 60 },
   };
   t.mock.method(service, 'captureAllowedDesktopScreenshot', async () => shot);
   t.mock.method(service, 'typeAllowedDesktop', async args => {
@@ -486,10 +487,12 @@ test('screenshot and search typing tools return popup images, coordinate labels 
     assert.deepEqual(result.output.map(block => block.type), ['text', 'image', 'text', 'image']);
     assert.match(result.output[0].text, /主图内的弹窗 #22.*主图坐标/);
     assert.match(result.output[0].text, /Orbit/);
+    assert.match(result.output[0].text, /焦点发生变化.*重新观察同一窗口/);
     assert.match(result.output[2].text, /同应用弹窗 #33.*popupWindowId=33/);
   }
   assert.deepEqual(shotResult.details.popupRegions, [region]);
   assert.equal(typed.details.screenshot.panels[0].windowId, 33);
+  assert.deepEqual(typed.details.screenshot.searchObservation, shot.searchObservation);
   assert.equal(typed.details.chars, 2);
 });
 
@@ -497,7 +500,8 @@ test('search typing observes the focused field in one call and a later wait neve
   const app = { name: 'Search Fixture', bundleId: 'test.search' };
   const target = { appName: app.name, windowId: 11 };
   const bounds = { x: 120, y: 80, width: 480, height: 320 };
-  const image = { windowId: 11, bounds, data: 'bWFpbg==', mimeType: 'image/png', accessibilityOptions: ['Orbit'] };
+  const image = { windowId: 11, bounds, data: 'bWFpbg==', mimeType: 'image/png', accessibilityOptions: ['Orbit'],
+    searchObservation: { readiness: 'popup', waitMs: 50, inventoryRetries: 1, captureMs: 80 } };
   const calls = [];
   let captureFails = false;
   setDesktopControlPreferences({ enabled: true, alwaysAllow: [app] });
@@ -515,6 +519,7 @@ test('search typing observes the focused field in one call and a later wait neve
   const typed = await service.type({ ...target, text: 'or', searchField: true });
   assert.equal(typed.staged, false);
   assert.deepEqual(typed.screenshot.accessibilityOptions, ['Orbit']);
+  assert.deepEqual(typed.screenshot.searchObservation, image.searchObservation);
   assert.equal(calls.length, 1);
   assert.equal(calls[0][1].actions[0].text, 'or');
   assert.equal(calls[0][1].captureAfter, true);

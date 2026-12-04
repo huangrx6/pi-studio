@@ -29,6 +29,8 @@ test('defaults include browser act tools', () => {
   assert.ok(DEFAULT_AGENT_TOOLS.includes('browser_type'));
   assert.ok(DEFAULT_AGENT_TOOLS.includes('browser_wait'));
   assert.ok(DEFAULT_AGENT_TOOLS.includes('browser_inspect'));
+  assert.ok(DEFAULT_AGENT_TOOLS.includes('browser_extract'));
+  assert.ok(DEFAULT_AGENT_TOOLS.includes('browser_extract_pages'));
   assert.ok(DEFAULT_AGENT_TOOLS.includes('browser_batch'));
   assert.ok(DEFAULT_AGENT_TOOLS.includes('browser_highlight'));
   assert.ok(DEFAULT_AGENT_TOOLS.includes('workbench_refresh'));
@@ -47,7 +49,7 @@ test('version 3 selections migrate through browser act tools', () => {
     'browser_tabs', 'browser_open', 'browser_navigate', 'browser_snapshot', 'browser_screenshot',
     'browser_click', 'browser_hover', 'browser_type', 'browser_press', 'browser_drag',
     'browser_scroll', 'browser_wait', 'browser_select', 'browser_batch', 'browser_viewport',
-    'browser_inspect', 'browser_console', 'browser_network',
+    'browser_inspect', 'browser_extract', 'browser_discover_fields', 'browser_extract_pages', 'browser_console', 'browser_network',
     'browser_dialog', 'browser_download', 'browser_highlight', 'workbench_refresh',
     'desktop_status', 'desktop_apps', 'desktop_windows', 'desktop_launch', 'desktop_act', 'desktop_snapshot', 'desktop_screenshot',
     'desktop_click', 'desktop_type', 'desktop_scroll', 'desktop_drag', 'desktop_hotkey',
@@ -55,7 +57,37 @@ test('version 3 selections migrate through browser act tools', () => {
     assert.ok(next.enabled.includes(name), `missing ${name}`);
   }
   assert.ok(!next.enabled.includes('browser_evaluate'), 'evaluate must not auto-enable');
-  assert.equal(db.getSetting('studio.agent.tools.version'), 14);
+  assert.equal(db.getSetting('studio.agent.tools.version'), 17);
+});
+
+test('browser tool migrations respect default selections and leave custom profiles alone', () => {
+  const db = getStudioDatabase();
+  const profiles = 'studio.agent.toolProfiles.v1';
+  const selected = 'studio.agent.tools';
+  try {
+    const cases = [
+      [14, ['read'], []],
+      [14, ['browser_snapshot'], ['browser_extract', 'browser_discover_fields']],
+      [14, ['browser_*'], []],
+      [15, ['browser_snapshot'], []],
+      [15, ['browser_extract'], ['browser_discover_fields']],
+      [16, ['browser_extract', 'browser_discover_fields'], []],
+      [16, ['browser_extract', 'browser_click'], ['browser_extract_pages']],
+      [16, ['browser_extract', 'browser_batch'], ['browser_extract_pages']],
+      [16, ['browser_click'], []],
+    ];
+    for (const [version, enabled, additions] of cases) {
+      db.setSetting(selected, { enabled, sources: {} });
+      db.setSetting(profiles, { profiles: { 'main-default': { enabled }, custom: { enabled: ['browser_snapshot'] } } });
+      db.setSetting('studio.agent.tools.version', version);
+      const expected = [...enabled, ...additions];
+      assert.deepEqual(readAgentToolSelection(db).enabled, expected);
+      assert.deepEqual(db.getSetting(profiles).profiles['main-default'].enabled, expected);
+      assert.deepEqual(db.getSetting(profiles).profiles.custom.enabled, ['browser_snapshot']);
+    }
+  } finally {
+    db.deleteSetting(profiles);
+  }
 });
 
 test('version 12 removes the retired desktop tool from selections and every stored profile', () => {

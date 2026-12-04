@@ -344,6 +344,9 @@ rl.on('line', (line) => {
     receivedMcpCount = Array.isArray(msg.params?.mcpServers) ? msg.params.mcpServers.length : 0;
     console.log(JSON.stringify({ jsonrpc: '2.0', id: msg.id, result: { sessionId: 'acp_ses_99' } }));
   } else if (msg.method === 'session/prompt') {
+    const update = (payload) => console.log(JSON.stringify({ jsonrpc: '2.0', method: 'session/update', params: { update: payload } }));
+    update({ sessionUpdate: 'tool_call', toolCallId: 'read-1', title: 'Read', status: 'in_progress' });
+    update({ sessionUpdate: 'tool_call_update', toolCallId: 'read-1', status: 'completed', content: [{ type: 'content', content: { type: 'text', text: 'sample output' } }] });
     console.log(JSON.stringify({ jsonrpc: '2.0', method: 'session/update', params: { update: { sessionUpdate: 'agent_thought_chunk', content: { text: 'ACP thinking...' } } } }));
     console.log(JSON.stringify({ jsonrpc: '2.0', method: 'session/update', params: { update: { sessionUpdate: 'agent_message_chunk', content: { text: 'ACP done with mcp=' + receivedMcpCount } } } }));
     console.log(JSON.stringify({ jsonrpc: '2.0', id: msg.id, result: { stopReason: 'end_turn' } }));
@@ -372,7 +375,36 @@ rl.on('line', (line) => {
   assert.equal(outcome.status, 'completed');
   assert.equal(outcome.engineSessionId, 'acp_ses_99');
   assert.match(outcome.summary, /ACP done with mcp=1/);
+  const tools = outcome.transcript[1].content.filter((block) => block.type === 'toolCall');
+  assert.equal(tools.length, 1);
+  assert.equal(tools[0].name, 'Read');
+  assert.equal(tools[0].status, 'completed');
+  assert.equal(tools[0].output, 'sample output');
   assert.equal(outcome.transcript.length, 2);
+});
+
+test('Claude streams public deltas before final blocks and preserves tool results across a failed turn', () => {
+  const { createStreamAccumulator, buildStreamCliInvocation } = require('../../electron/main/domains/team/engines/adapters/stream-cli-adapter.cjs');
+  const invocation = buildStreamCliInvocation({ id: 'claude-code' }, { prompt: 'sample' });
+  assert.ok(invocation.args.includes('--include-partial-messages'));
+  const acc = createStreamAccumulator('sample');
+  const emit = (message) => acc.ingestLine(JSON.stringify(message));
+  const delta = (delta) => emit({ type: 'stream_event', event: { type: 'content_block_delta', delta } });
+  delta({ type: 'thinking_delta', thinking: '核对' });
+  delta({ type: 'text_delta', text: '结果' });
+  assert.equal(acc.summary(), '结果');
+  emit({ type: 'assistant', message: { content: [
+    { type: 'thinking', thinking: '核对' }, { type: 'thinking', redacted: true, thinking: 'opaque' },
+    { type: 'tool_use', id: 'r', name: 'Read', input: { path: 'sample' } }, { type: 'text', text: '结果' },
+  ] } });
+  emit({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'r', content: 'OK' }] } });
+  emit({ type: 'result', is_error: true, result: '请求超时' });
+  const blocks = acc.buildTranscript()[1].content;
+  assert.deepEqual(blocks.filter((b) => b.type === 'thinking').map((b) => b.thinking), ['核对']);
+  assert.equal(acc.summary(), '结果');
+  assert.equal(blocks.find((b) => b.name === 'Read').output, 'OK');
+  assert.equal(acc.state.terminalError, true);
+  assert.equal(acc.state.errors.at(-1), '请求超时');
 });
 
 test('discoverLocalEngines resolves npm package versions without spawning and caches native CLI versions by stat signature', async (t) => {
@@ -609,6 +641,10 @@ test('CLI invocation builders, Pi CLI JSON parser, stdio MCP forwarder, @all men
     prompt: '- list files',
   });
   assert.equal(ocInv.args.includes('--auto'), true);
+  assert.equal(ocInv.args.includes('--thinking'), true);
+  assert.equal(buildStreamCliInvocation(getEngineSpec('opencode'), {
+    bot: { engineReasoning: 'off' }, prompt: 'hello',
+  }).args.includes('--thinking'), false);
   assert.deepEqual(ocInv.args.slice(-2), ['--', '- list files']);
 
   // 3. Pi CLI `--mode json` streaming + message_end deduplication.

@@ -314,8 +314,8 @@ export function RemoteHostsCanvas({
               <section className="rh-hosts-empty-poster">
                 <RemoteHeroSculpture art="hosts" className="rh-sculpture-hosts" />
                 <div className="rh-hero-copy">
-                  <h1 className="rh-stage-title">随时连接与管理你的云端算力</h1>
-                  <p className="rh-stage-sub">标准 SSH 加密直连，统一调度服务器、跳板机与快捷终端</p>
+                  <h1 className="rh-stage-title">还没有远程主机</h1>
+                  <p className="rh-stage-sub">添加 SSH 主机或导入已有配置，即可打开远程终端、浏览文件和设置端口映射。</p>
                 </div>
                 <div className="rh-stage-actions">
                   <button

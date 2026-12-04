@@ -1,9 +1,11 @@
 import { useMemo, useState } from 'react';
 import { Bot } from 'lucide-react';
+import { useVisualStyle } from '../../shared/lib/visual-style';
 import './styles/team-bot-avatar.css';
 
 const portraits = import.meta.glob<string>('./avatars/*.webp', { eager: true, import: 'default' });
-const portraitEntries = Object.entries(portraits).sort(([a], [b]) => a.localeCompare(b));
+const popPortraits = import.meta.glob<string>('./avatars/pop3d/*.webp', { eager: true, import: 'default' });
+const portraitPaths = Object.keys(portraits).sort((a, b) => a.localeCompare(b));
 
 export type AvatarStylePack = 'anime' | 'mecha';
 
@@ -46,14 +48,14 @@ const AVATAR_LABELS: Record<string, string> = {
   'bot-whale-architect': '蓝鲸架构师',
 };
 
-function fallbackPortraitFor(id?: string): string | undefined {
-  if (!portraitEntries.length) return undefined;
+function fallbackPortraitPath(id?: string): string | undefined {
+  if (!portraitPaths.length) return undefined;
   const key = id || 'anime-lead-mina';
   let hash = 0;
   for (let i = 0; i < key.length; i += 1) {
     hash = ((hash * 31) + key.charCodeAt(i)) >>> 0;
   }
-  return portraitEntries[hash % portraitEntries.length]?.[1];
+  return portraitPaths[hash % portraitPaths.length];
 }
 
 export function isAnimeAvatarId(id?: string): boolean {
@@ -61,7 +63,12 @@ export function isAnimeAvatarId(id?: string): boolean {
 }
 
 export function TeamBotAvatar({ id, className = '' }: { id?: string; className?: string }) {
-  const src = (id ? portraits[`./avatars/${id}.webp`] : undefined) || fallbackPortraitFor(id);
+  const style = useVisualStyle();
+  const requestedPath = `./avatars/${id}.webp`;
+  const path = id && portraits[requestedPath] ? requestedPath : fallbackPortraitPath(id);
+  const popPath = path?.replace('./avatars/', './avatars/pop3d/');
+  const styledPortrait = style === 'pop3d' && popPath ? popPortraits[popPath] : undefined;
+  const src = styledPortrait || (path ? portraits[path] : undefined);
   const cls = className ? `team-bot-avatar ${className}` : 'team-bot-avatar';
   return src
     ? <img className={cls} src={src} alt="" draggable={false} />

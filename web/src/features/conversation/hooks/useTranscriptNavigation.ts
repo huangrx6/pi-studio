@@ -1,5 +1,6 @@
 import type { ReadingPosition } from '../../../shell/session/session-layout';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useStableCallback } from '../../../shared/lib/use-stable-callback';
 import type { ChatMessage, RequestTrace, TodoDetails } from '../../../types/chat-types';
 import type { OutlineItem } from '../outline/outline-model';
 import { NO_ANSWER_TEXT } from '../outline/outline-model';
@@ -257,24 +258,40 @@ export function useTranscriptNavigation({
   const turnWindowFrom = 0;
   const visibleTurns = transcriptTurns;
 
-  function capturePageAnchor() {
+  function visibleAnchors(inset: number, limit: number) {
     const root = scrollRef.current;
-    if (!root) return [];
+    const nodes = topSentinelRef.current?.parentElement?.children;
+    if (!root || !nodes?.length) return [];
     const rect = root.getBoundingClientRect();
-    const nodes = Array.from(root.querySelectorAll<HTMLElement>('.messages > [id]'));
-    const visible = nodes.filter(node => {
+    const topEdge = rect.top + inset;
+    const bottomEdge = rect.bottom - inset;
+    let low = 0;
+    let high = nodes.length;
+    while (low < high) {
+      const mid = (low + high) >> 1;
+      if (nodes[mid].getBoundingClientRect().bottom <= topEdge) low = mid + 1;
+      else high = mid;
+    }
+    const anchors: Array<{ id: string; offset: number }> = [];
+    for (let i = low; i < nodes.length && anchors.length < limit; i += 1) {
+      const node = nodes[i];
       const box = node.getBoundingClientRect();
-      return box.bottom > rect.top && box.top < rect.bottom;
-    });
+      if (box.top >= bottomEdge) break;
+      if (node.id && box.bottom > topEdge) anchors.push({ id: node.id, offset: box.top - rect.top });
+    }
+    return anchors;
+  }
+
+  function capturePageAnchor() {
+    const anchors = visibleAnchors(0, Infinity);
     // Keep several anchors so a recycled DOM id still has a fallback, but the
     // first visible node is the reading pin re-applied while images settle.
     pageAnchorRef.current = {
       session: windowSession,
-      anchors: visible
-        .map(node => ({ id: node.id, offset: node.getBoundingClientRect().top - rect.top })),
+      anchors,
       sticky: true,
     };
-    return visible.map(node => Number(node.id.split('-').at(-1))).filter(Number.isFinite);
+    return anchors.map(anchor => Number(anchor.id.split('-').at(-1))).filter(Number.isFinite);
   }
 
   function applyPageAnchor() {
@@ -291,9 +308,9 @@ export function useTranscriptNavigation({
       });
       if (shouldCorrectReadingPin(delta)) {
         root.scrollTop += delta;
+        programmedTopRef.current = root.scrollTop;
+        lastTranscriptScrollTopRef.current = root.scrollTop;
       }
-      programmedTopRef.current = root.scrollTop;
-      lastTranscriptScrollTopRef.current = root.scrollTop;
       return true;
     }
     return false;
@@ -301,22 +318,15 @@ export function useTranscriptNavigation({
 
   /** While the reader browses history, rebind the pin to what is on screen. */
   function rebindPageAnchorFromViewport() {
-    const root = scrollRef.current;
-    if (!root || followBottomRef.current || olderLoadingRef.current) return;
-    const rect = root.getBoundingClientRect();
-    const nodes = Array.from(root.querySelectorAll<HTMLElement>('.messages > [id]'));
-    const visible = nodes.filter(node => {
-      const box = node.getBoundingClientRect();
-      return box.bottom > rect.top + 8 && box.top < rect.bottom - 8;
-    });
-    if (!visible.length) return;
+    if (followBottomRef.current) return;
+    const anchors = visibleAnchors(8, 4);
+    if (!anchors.length) return;
     pageAnchorRef.current = {
       session: windowSession,
-      anchors: visible
-        .slice(0, 4)
-        .map(node => ({ id: node.id, offset: node.getBoundingClientRect().top - rect.top })),
+      anchors,
       sticky: true,
     };
+    return anchors[0];
   }
 
   async function loadWithAnchor(direction: 'older' | 'newer') {
@@ -467,18 +477,18 @@ export function useTranscriptNavigation({
       else pauseTranscriptFollow();
     }
     lastTranscriptScrollTopRef.current = nextTop;
-    // After the user moves, pin whatever is now on screen so a later image
-    // decode holds that reading place instead of an obsolete pre-scroll node.
-    if (!followBottomRef.current && userScrollIntentRef.current) {
-      rebindPageAnchorFromViewport();
-    }
-    if (visible && layoutReady && onReading && userScrollIntentRef.current) {
-      const anchor = pageAnchorRef.current?.anchors[0];
-      const entry = Number(anchor?.id.split('-').at(-1));
-      const value = !nextFollow && anchor && Number.isSafeInteger(entry) ? {entry,offset:anchor.offset} : undefined;
-      lastReading.current = {save:onReading, value};
-      clearTimeout(readingTimer.current);
-      readingTimer.current = setTimeout(flushReading,160);
+    if (userScrollIntentRef.current) {
+      // Capture while this session still owns the viewport. A tab switch can
+      // commit before the next frame, so debounce only the layout write.
+      const anchor = rebindPageAnchorFromViewport();
+      if (visible && layoutReady && onReading) {
+        const entry = Number(anchor?.id.split('-').at(-1));
+        if (followBottomRef.current || (anchor && Number.isSafeInteger(entry))) {
+          lastReading.current = { save: onReading, value: anchor ? { entry, offset: anchor.offset } : undefined };
+          clearTimeout(readingTimer.current);
+          readingTimer.current = setTimeout(flushReading, 160);
+        }
+      }
     }
     scheduleOutlineSync();
   }
@@ -586,10 +596,18 @@ export function useTranscriptNavigation({
         contentHeight: content.scrollHeight,
       };
       resizeMetricsRef.current = next;
-      if (!followBottomRef.current || !previous) return;
+      if (!previous) return;
+
+      const contentChanged = Math.abs(next.contentHeight - previous.contentHeight) > 0.5;
+      if (!followBottomRef.current) {
+        // Late image or Markdown growth should hold the saved reading place.
+        if (contentChanged && pageAnchorRef.current?.sticky && !userScrollIntentRef.current) {
+          applyPageAnchor();
+        }
+        return;
+      }
 
       const viewportDelta = previous.viewportHeight - next.viewportHeight;
-      const contentChanged = Math.abs(next.contentHeight - previous.contentHeight) > 0.5;
       const wasNearBottom = isNearBottom({
         scrollTop: viewport.scrollTop,
         clientHeight: previous.viewportHeight,
@@ -611,14 +629,7 @@ export function useTranscriptNavigation({
       // transcript's natural height. Those updates still need the normal
       // coalesced follow-to-bottom pass while the reader is following live
       // output.
-      if (contentChanged) {
-        if (followBottomRef.current) {
-          scheduleTranscriptPin();
-        } else if (pageAnchorRef.current?.sticky && !userScrollIntentRef.current) {
-          // Hold the reading place while lazy images and markdown finish.
-          applyPageAnchor();
-        }
-      }
+      if (contentChanged) scheduleTranscriptPin();
     });
     observer.observe(content);
     observer.observe(viewport);
@@ -640,6 +651,13 @@ export function useTranscriptNavigation({
     return () => cancelAnimationFrame(frame);
   }, [messages.length, messages[0]?.sourceIndex, messages.at(-1)?.sourceIndex, sessionId, filesOpen, outlineItems.length]);
 
+  const stableMarkUserScrollIntent = useStableCallback(markUserScrollIntent);
+  const stablePauseTranscriptFollow = useStableCallback(pauseTranscriptFollow);
+  const stableResumeTranscriptFollow = useStableCallback(resumeTranscriptFollow);
+  const stableHandleTranscriptScroll = useStableCallback(handleTranscriptScroll);
+  const stableJumpToOutline = useStableCallback(jumpToOutline);
+  const stableJumpToMessage = useStableCallback(jumpToMessage);
+
   return {
     scrollRef,
     topSentinelRef,
@@ -656,11 +674,11 @@ export function useTranscriptNavigation({
     pendingAssistantVisible,
     pendingTurnError,
     outlineSamples,
-    markUserScrollIntent,
-    pauseTranscriptFollow,
-    resumeTranscriptFollow,
-    handleTranscriptScroll,
-    jumpToOutline,
-    jumpToMessage,
+    markUserScrollIntent: stableMarkUserScrollIntent,
+    pauseTranscriptFollow: stablePauseTranscriptFollow,
+    resumeTranscriptFollow: stableResumeTranscriptFollow,
+    handleTranscriptScroll: stableHandleTranscriptScroll,
+    jumpToOutline: stableJumpToOutline,
+    jumpToMessage: stableJumpToMessage,
   };
 }

@@ -483,7 +483,7 @@ function getTeamSettings() {
       : Boolean(raw.autoCleanupWorktreeOnDelivery),
     defaultIsolation: ISOLATION_MODES.has(raw?.defaultIsolation) ? raw.defaultIsolation : DEFAULT_TEAM_SETTINGS.defaultIsolation,
     visualTheme: raw?.visualTheme === 'sculpture' ? 'sculpture' : 'anime',
-    defaultRoomViewMode: raw?.defaultRoomViewMode === 'cli-wall' ? 'cli-wall' : 'chat',
+    defaultRoomViewMode: ['cli-wall', 'split'].includes(raw?.defaultRoomViewMode) ? raw.defaultRoomViewMode : 'chat',
     cliWallIsolationMode: raw?.cliWallIsolationMode === 'shared' ? 'shared' : 'worktree',
     maxActiveBotTerminals: Number.isFinite(Number(raw?.maxActiveBotTerminals))
       ? Math.max(2, Math.min(16, Math.floor(Number(raw.maxActiveBotTerminals))))
@@ -545,7 +545,7 @@ function saveTeamSettings(patch = {}) {
       visualTheme: patch.visualTheme === 'anime' || patch.visualTheme === 'sculpture'
         ? patch.visualTheme
         : current.visualTheme,
-      defaultRoomViewMode: patch.defaultRoomViewMode === 'chat' || patch.defaultRoomViewMode === 'cli-wall'
+      defaultRoomViewMode: ['chat', 'split', 'cli-wall'].includes(patch.defaultRoomViewMode)
         ? patch.defaultRoomViewMode
         : current.defaultRoomViewMode,
       cliWallIsolationMode: patch.cliWallIsolationMode === 'worktree' || patch.cliWallIsolationMode === 'shared'
@@ -1031,6 +1031,20 @@ function listTeamTasks(cwd, { roomId, status } = {}) {
   return hydrateTasks(studio, rows);
 }
 
+function listActiveRoomTasks(roomId) {
+  const studio = getStudioDatabase();
+  return studio.db.prepare(`
+    SELECT t.id, t.seq_no AS seqNo, t.title, t.status,
+           COALESCE(t.assignee_bot_id, '') AS assigneeBotId,
+           COALESCE((SELECT started_at FROM team_board_task_runs WHERE task_id = t.id ORDER BY run_no DESC LIMIT 1),
+                    t.updated_at, t.created_at) AS startedAt
+    FROM team_board_tasks t
+    WHERE t.room_id = ? AND t.status IN ('in_progress', 'auto_reviewing', 'queued')
+    ORDER BY t.sort_order ASC, t.seq_no DESC
+    LIMIT 2
+  `).all(roomId);
+}
+
 function getTeamTask(taskId) {
   if (typeof taskId !== 'string' || !taskId) return null;
   const studio = getStudioDatabase();
@@ -1068,74 +1082,76 @@ function setTeamTaskDependencies(taskId, dependsOnIds = []) {
   return studio.transaction(() => setTeamTaskDependenciesInTx(studio, taskId, dependsOnIds));
 }
 
+function createTeamTaskInTx(studio, cwd, input = {}) {
+  const workspace = requireRegisteredWorkspace(studio, cwd);
+  const title = cleanSingleLine(input.title, '任务标题', 180, true);
+  const description = cleanMultiline(input.description || '', '任务描述', 16_000);
+  const acceptanceCriteria = cleanMultiline(input.acceptanceCriteria || '', '验收标准', 8_000);
+  const priority = input.priority ? (TASK_PRIORITIES.has(input.priority) ? input.priority : 'medium') : 'medium';
+  const status = input.status && TASK_STATUSES.has(input.status) ? input.status : 'backlog';
+  const assigneeBotId = input.assigneeBotId || null;
+  const reviewerBotId = input.reviewerBotId || null;
+  const roomId = input.roomId || null;
+  if (assigneeBotId && !studio.db.prepare('SELECT id FROM team_bots WHERE id = ?').get(assigneeBotId)) {
+    throw new Error('指派的 AI 成员不存在');
+  }
+  if (reviewerBotId && !studio.db.prepare('SELECT id FROM team_bots WHERE id = ?').get(reviewerBotId)) {
+    throw new Error('指定的审阅官不存在');
+  }
+  if (roomId && !studio.db.prepare('SELECT id FROM team_rooms WHERE id = ? AND workspace = ?').get(roomId, workspace)) {
+    throw new Error('关联的群聊频道不存在');
+  }
+  const maxSeq = studio.db.prepare('SELECT COALESCE(MAX(seq_no), 0) AS max_seq FROM team_board_tasks WHERE workspace = ?').get(workspace);
+  const seqNo = Number(maxSeq?.max_seq || 0) + 1;
+  const id = randomUUID();
+  const now = Date.now();
+  const budgetUsd = input.budgetUsd !== undefined && input.budgetUsd !== null && input.budgetUsd !== ''
+    ? Math.max(0.01, Number(input.budgetUsd))
+    : null;
+  const maxTurns = input.maxTurns !== undefined && input.maxTurns !== null && input.maxTurns !== ''
+    ? Math.max(1, Math.floor(Number(input.maxTurns)))
+    : null;
+
+  studio.db.prepare(`
+    INSERT INTO team_board_tasks(
+      id, seq_no, workspace, room_id, parent_task_id, fanout_group_id, fanout_label,
+      title, description, acceptance_criteria, plan_markdown, require_plan_approval,
+      priority, status, assignee_bot_id, reviewer_bot_id, budget_usd, max_turns,
+      sort_order, created_at, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `).run(
+    id,
+    seqNo,
+    workspace,
+    roomId,
+    input.parentTaskId || null,
+    input.fanoutGroupId || '',
+    input.fanoutLabel || '',
+    title,
+    description,
+    acceptanceCriteria,
+    cleanMultiline(input.planMarkdown || '', '方案说明', 16_000),
+    input.requirePlanApproval ? 1 : 0,
+    priority,
+    status,
+    assigneeBotId,
+    reviewerBotId,
+    Number.isFinite(budgetUsd) ? budgetUsd : null,
+    Number.isFinite(maxTurns) ? maxTurns : null,
+    Number(input.sortOrder ?? now),
+    now,
+    now,
+  );
+
+  if (Array.isArray(input.dependsOnIds) && input.dependsOnIds.length) {
+    setTeamTaskDependenciesInTx(studio, id, input.dependsOnIds);
+  }
+  return getTeamTask(id);
+}
+
 function createTeamTask(cwd, input = {}) {
   const studio = getStudioDatabase();
-  return studio.transaction(() => {
-    const workspace = requireRegisteredWorkspace(studio, cwd);
-    const title = cleanSingleLine(input.title, '任务标题', 180, true);
-    const description = cleanMultiline(input.description || '', '任务描述', 16_000);
-    const acceptanceCriteria = cleanMultiline(input.acceptanceCriteria || '', '验收标准', 8_000);
-    const priority = input.priority ? (TASK_PRIORITIES.has(input.priority) ? input.priority : 'medium') : 'medium';
-    const status = input.status && TASK_STATUSES.has(input.status) ? input.status : 'backlog';
-    const assigneeBotId = input.assigneeBotId || null;
-    const reviewerBotId = input.reviewerBotId || null;
-    const roomId = input.roomId || null;
-    if (assigneeBotId && !studio.db.prepare('SELECT id FROM team_bots WHERE id = ?').get(assigneeBotId)) {
-      throw new Error('指派的 AI 成员不存在');
-    }
-    if (reviewerBotId && !studio.db.prepare('SELECT id FROM team_bots WHERE id = ?').get(reviewerBotId)) {
-      throw new Error('指定的审阅官不存在');
-    }
-    if (roomId && !studio.db.prepare('SELECT id FROM team_rooms WHERE id = ? AND workspace = ?').get(roomId, workspace)) {
-      throw new Error('关联的群聊频道不存在');
-    }
-    const maxSeq = studio.db.prepare('SELECT COALESCE(MAX(seq_no), 0) AS max_seq FROM team_board_tasks WHERE workspace = ?').get(workspace);
-    const seqNo = Number(maxSeq?.max_seq || 0) + 1;
-    const id = randomUUID();
-    const now = Date.now();
-    const budgetUsd = input.budgetUsd !== undefined && input.budgetUsd !== null && input.budgetUsd !== ''
-      ? Math.max(0.01, Number(input.budgetUsd))
-      : null;
-    const maxTurns = input.maxTurns !== undefined && input.maxTurns !== null && input.maxTurns !== ''
-      ? Math.max(1, Math.floor(Number(input.maxTurns)))
-      : null;
-
-    studio.db.prepare(`
-      INSERT INTO team_board_tasks(
-        id, seq_no, workspace, room_id, parent_task_id, fanout_group_id, fanout_label,
-        title, description, acceptance_criteria, plan_markdown, require_plan_approval,
-        priority, status, assignee_bot_id, reviewer_bot_id, budget_usd, max_turns,
-        sort_order, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `).run(
-      id,
-      seqNo,
-      workspace,
-      roomId,
-      input.parentTaskId || null,
-      input.fanoutGroupId || '',
-      input.fanoutLabel || '',
-      title,
-      description,
-      acceptanceCriteria,
-      cleanMultiline(input.planMarkdown || '', '方案说明', 16_000),
-      input.requirePlanApproval ? 1 : 0,
-      priority,
-      status,
-      assigneeBotId,
-      reviewerBotId,
-      Number.isFinite(budgetUsd) ? budgetUsd : null,
-      Number.isFinite(maxTurns) ? maxTurns : null,
-      Number(input.sortOrder ?? now),
-      now,
-      now,
-    );
-
-    if (Array.isArray(input.dependsOnIds) && input.dependsOnIds.length) {
-      setTeamTaskDependenciesInTx(studio, id, input.dependsOnIds);
-    }
-    return getTeamTask(id);
-  });
+  return studio.transaction(() => createTeamTaskInTx(studio, cwd, input));
 }
 
 function updateTeamTask(taskId, patch = {}) {
@@ -1342,6 +1358,15 @@ function teamOverview(cwd) {
       done: doneCount,
       totalCostUsd: Math.round(totalCostUsd * 10_000) / 10_000,
     },
+  };
+}
+
+function getTeamRoomContext(cwd) {
+  const studio = getStudioDatabase();
+  return {
+    bots: listTeamBots(),
+    rooms: listProjectRooms(studio, requireRegisteredWorkspace(studio, cwd)),
+    defaultViewMode: getTeamSettings().defaultRoomViewMode,
   };
 }
 
@@ -1554,6 +1579,7 @@ module.exports = {
   countActiveTeamRuns,
   createTaskRun,
   createTeamTask,
+  createTeamTaskInTx,
   deleteTeamBot,
   deleteTeamBotTemplate,
   deleteTeamSquad,
@@ -1569,14 +1595,17 @@ module.exports = {
   listTeamBotTemplates,
   listTeamSquads,
   listTeamTasks,
+  listActiveRoomTasks,
   saveTeamBot,
   saveTeamBotTemplate,
   saveTeamSettings,
   saveTeamSquad,
   setProjectDefaultDelivery,
   setTeamTaskDependencies,
+  setTeamTaskDependenciesInTx,
   teamBotResources,
   teamOverview,
+  getTeamRoomContext,
   updateTaskRun,
   updateTeamTask,
 };

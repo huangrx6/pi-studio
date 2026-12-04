@@ -84,10 +84,13 @@ export function resolveRoomViewMode(
   savedMap: Record<string, TeamRoomViewMode>,
   defaultMode: TeamRoomViewMode = 'chat',
 ): TeamRoomViewMode {
-  if (roomId && (savedMap[roomId] === 'chat' || savedMap[roomId] === 'cli-wall')) {
-    return savedMap[roomId];
-  }
-  return defaultMode === 'cli-wall' ? 'cli-wall' : 'chat';
+  const saved = roomId ? savedMap[roomId] : undefined;
+  if (isRoomViewMode(saved)) return saved;
+  return isRoomViewMode(defaultMode) ? defaultMode : 'chat';
+}
+
+function isRoomViewMode(mode: unknown): mode is TeamRoomViewMode {
+  return mode === 'chat' || mode === 'split' || mode === 'cli-wall';
 }
 
 export function readOpenRoomTabsMap(): Record<string, string[]> {
@@ -124,7 +127,7 @@ export function readRoomViewModesMap(): Record<string, TeamRoomViewMode> {
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
     const out: Record<string, TeamRoomViewMode> = {};
     for (const [roomId, mode] of Object.entries(parsed)) {
-      if (mode === 'chat' || mode === 'cli-wall') out[roomId] = mode;
+      if (isRoomViewMode(mode)) out[roomId] = mode;
     }
     return out;
   } catch {

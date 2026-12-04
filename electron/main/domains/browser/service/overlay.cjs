@@ -18,36 +18,6 @@ const overlayTypography = scopedTypography('.pi-layer');
 
 function overlayBootstrapSnippet() {
   return `
-    const findPiRefDeep = (ref) => {
-      if (!ref) return null;
-      const selector = '[data-pi-ref=' + JSON.stringify(String(ref)) + ']';
-      const search = (root) => {
-        if (!root || typeof root.querySelector !== 'function') return null;
-        try {
-          const direct = root.querySelector(selector);
-          if (direct) return direct;
-          const all = root.querySelectorAll('*');
-          for (const el of all) {
-            if (el.shadowRoot) {
-              const hit = search(el.shadowRoot);
-              if (hit) return hit;
-            }
-            if (el.tagName === 'IFRAME') {
-              try {
-                const doc = el.contentDocument;
-                if (doc) {
-                  const hit = search(doc);
-                  if (hit) return hit;
-                }
-              } catch {}
-            }
-          }
-        } catch {}
-        return null;
-      };
-      return search(document);
-    };
-
     const cleanupPiOverlayDom = (genExpected) => {
       if (typeof genExpected === 'number' && window.__piOverlayGen !== genExpected) return;
       if (window.__piOverlayRaf) {
@@ -116,6 +86,7 @@ function overlayBootstrapSnippet() {
       if (host && host.shadowRoot) return host;
       host = document.createElement('div');
       host.id = 'pi-agent-overlay-root';
+      host.setAttribute('aria-hidden', 'true');
       host.style.cssText = 'position:fixed;inset:0;z-index:2147483647;pointer-events:none;overflow:hidden;';
       const shadow = host.attachShadow({ mode: 'open' });
       const style = document.createElement('style');
@@ -288,7 +259,7 @@ function buildAgentCursorScript({ ref = '', label = '', kind = 'move', x = null,
     let elementMeta = null;
 
     if (targetRef) {
-      const el = findPiRefDeep(targetRef);
+      const el = findPiRef(targetRef);
       if (el) {
         try { el.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'smooth' }); } catch {}
         const rect = el.getBoundingClientRect();

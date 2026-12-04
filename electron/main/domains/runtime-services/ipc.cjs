@@ -20,7 +20,7 @@ function registerRuntimeServicesIpc() {
   const scanner = createRuntimeServiceScanner();
   ipcMain.handle('pi:runtime-services', (_event, payload = {}) => {
     const scope = selectRegisteredWorkspaceScope(requestedRoots(payload), registeredWorkspaceRoots());
-    return scanner.scan(scope);
+    return scanner.scan({ ...scope, mode: payload.mode });
   });
   ipcMain.handle('pi:runtime-service-stop', (_event, payload = {}) => {
     return scanner.stop({ pid: payload.pid, port: payload.port, startedAt: payload.startedAt });

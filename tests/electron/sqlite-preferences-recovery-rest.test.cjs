@@ -350,6 +350,9 @@ test('tool-selection saves and migrations commit their value and version togethe
       'desktop_hotkey',
       'browser_inspect',
       'browser_batch',
+      'browser_extract',
+      'browser_discover_fields',
+      'browser_extract_pages',
     ]);
     assert.deepEqual(readSetting(AGENT_TOOLS_KEY).value, {
       enabled: ['read', 'write'],
@@ -421,10 +424,13 @@ test('agent tool recovery repairs the latest payload and keeps explicit empty se
     'desktop_hotkey',
     'browser_inspect',
     'browser_batch',
+    'browser_extract',
+    'browser_discover_fields',
+    'browser_extract_pages',
   ]);
   assert.deepEqual(Object.keys(migrated.sources), ['read']);
   assert.deepEqual(readSetting(AGENT_TOOLS_KEY).value, migrated);
-  assert.equal(readSetting(AGENT_TOOLS_VERSION_KEY).value, 14);
+  assert.equal(readSetting(AGENT_TOOLS_VERSION_KEY).value, 17);
 
   db.setSetting(AGENT_TOOLS_KEY, { enabled: [], sources: {} });
   db.setSetting(AGENT_TOOLS_VERSION_KEY, 12);
@@ -471,8 +477,11 @@ test('agent tool recovery repairs the latest payload and keeps explicit empty se
     'desktop_hotkey',
     'browser_inspect',
     'browser_batch',
+    'browser_extract',
+    'browser_discover_fields',
+    'browser_extract_pages',
   ]);
-  assert.equal(readSetting(AGENT_TOOLS_VERSION_KEY).value, 14);
+  assert.equal(readSetting(AGENT_TOOLS_VERSION_KEY).value, 17);
   const updatedAt = readRawSetting(AGENT_TOOLS_KEY).updated_at;
   readAgentToolSelection(db);
   assert.equal(readRawSetting(AGENT_TOOLS_KEY).updated_at, updatedAt);

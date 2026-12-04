@@ -8,7 +8,7 @@ import ScreenCaptureKit
 import UniformTypeIdentifiers
 
 @_silgen_name("_AXUIElementGetWindow")
-private func _AXUIElementGetWindow(_ element: AXUIElement, _ windowID: UnsafeMutablePointer<CGWindowID>) -> AXError
+func _AXUIElementGetWindow(_ element: AXUIElement, _ windowID: UnsafeMutablePointer<CGWindowID>) -> AXError
 
 struct HelperConfig: Decodable {
   let socketPath: String
@@ -81,10 +81,16 @@ struct HelperRequest: Decodable {
   let teardownIfEmpty: Bool?
   let actions: [StageActionInput]?
   let searchField: Bool?
+  let requireSearchInPlace: Bool?
   let captureAfter: Bool?
   let settleMs: Int?
   let popupWaitMs: Int?
   let restoreFocus: Bool?
+  let maxNodes: Int?
+  let elementToken: String?
+  let elementPath: String?
+  let axAction: AccessibilityAction?
+  let observedBounds: ObservedWindowBounds?
 }
 
 private let HELPER_NAME = "Pi Studio Computer Use"
@@ -137,6 +143,7 @@ private func currentPermissionPayload() -> [String: Any] {
   payload["screenRecording"] = screenGranted ? "granted" : "not-determined"
   payload["accessibility"] = accessibilityGranted
   payload["virtualStageSupported"] = VirtualStageManager.isSupported
+  payload["foregroundSearchGuard"] = true
   return payload
 }
 
@@ -367,6 +374,17 @@ private func popupFrames(above mainId: CGWindowID, owner: pid_t, mainFrame: CGRe
   return frames
 }
 
+private func foregroundSearchFocusChanged(pid: pid_t, windowId: CGWindowID) -> Bool {
+  guard NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else { return true }
+  let app = AXUIElementCreateApplication(pid)
+  AXUIElementSetMessagingTimeout(app, 0.06)
+  var value: CFTypeRef?
+  guard AXUIElementCopyAttributeValue(app, kAXFocusedWindowAttribute as CFString, &value) == .success,
+        let focused = value, CFGetTypeID(focused) == AXUIElementGetTypeID() else { return false }
+  var id: CGWindowID = 0
+  return _AXUIElementGetWindow(focused as! AXUIElement, &id) == .success && id != 0 && id != windowId
+}
+
 // Read only items exposed by the expanded, focused control in the bound window.
 // Custom-drawn search lists often expose neither an expanded state nor AX items.
 private func expandedSearchOptions(pid: pid_t, windowId: CGWindowID) -> [String] {
@@ -413,10 +431,15 @@ private func captureWindowSCKAsync(
   maxEdge: Int,
   format: String,
   quality: Double,
-  popupWaitMs: Int
+  popupWaitMs: Int,
+  searchLabelsBeforeInput: Set<String>?,
+  requireSearchFocus: Bool
 ) async -> [String: Any] {
   do {
     var searchOptions: [String] = []
+    var readiness: SearchReadiness?
+    var searchWaitMs = 0
+    var observedPopups: Set<CGWindowID> = []
     if includePopups, popupWaitMs > 0,
        let id = CGWindowID(exactly: windowId),
        let rows = CGWindowListCopyWindowInfo(.optionIncludingWindow, id) as? [[String: Any]],
@@ -424,16 +447,34 @@ private func captureWindowSCKAsync(
        let pid = row[kCGWindowOwnerPID as String] as? pid_t,
        let bounds = row[kCGWindowBounds as String] as? NSDictionary,
        let frame = CGRect(dictionaryRepresentation: bounds) {
-      let deadline = ProcessInfo.processInfo.systemUptime + Double(min(popupWaitMs, 3000)) / 1000
-      repeat {
-        if !popupFrames(above: id, owner: pid, mainFrame: frame).isEmpty { break }
-        searchOptions = expandedSearchOptions(pid: pid, windowId: id)
-        if !searchOptions.isEmpty || ProcessInfo.processInfo.systemUptime >= deadline { break }
-        try await Task.sleep(nanoseconds: 60_000_000)
-      } while true
+      let started = ProcessInfo.processInfo.systemUptime
+      let deadline = started + Double(min(popupWaitMs, 3000)) / 1000
+      while true {
+        let status = searchReadiness(
+          focusChanged: { requireSearchFocus && foregroundSearchFocusChanged(pid: pid, windowId: id) },
+          hasPopup: {
+            observedPopups = Set(popupFrames(above: id, owner: pid, mainFrame: frame).map(\.id))
+            return !observedPopups.isEmpty
+          },
+          hasExpandedOptions: {
+            searchOptions = expandedSearchOptions(pid: pid, windowId: id)
+            return !searchOptions.isEmpty
+          },
+          labelsBeforeInput: searchLabelsBeforeInput,
+          currentLabels: { AccessibilityObservation.shared.searchLabels(pid: pid, windowId: id) },
+          deadlineReached: { ProcessInfo.processInfo.systemUptime >= deadline }
+        )
+        if status != .waiting { readiness = status; break }
+        let remaining = max(0, deadline - ProcessInfo.processInfo.systemUptime)
+        if remaining == 0 { readiness = .deadline; break }
+        try await Task.sleep(nanoseconds: UInt64(min(0.06, remaining) * 1_000_000_000))
+      }
+      searchWaitMs = Int(((ProcessInfo.processInfo.systemUptime - started) * 1000).rounded())
     }
     // Take the shareable-window inventory after waiting, so it includes the new panel.
-    let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false)
+    let captureStarted = ProcessInfo.processInfo.systemUptime
+    var inventoryRetries = 0
+    var content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false)
     guard let targetWindow = content.windows.first(where: { Int($0.windowID) == windowId }) else {
       return [
         "ok": false,
@@ -444,6 +485,31 @@ private func captureWindowSCKAsync(
 
     let targetFrame = targetWindow.frame
     let pid = targetWindow.owningApplication?.processID ?? 0
+    if requireSearchFocus, readiness != nil, readiness != .focusChanged,
+       foregroundSearchFocusChanged(pid: pid, windowId: targetWindow.windowID) {
+      readiness = .focusChanged
+      searchOptions = []
+    }
+    // WindowServer can report a new panel before ScreenCaptureKit lists it.
+    // Only refresh while an observed panel is still visible and owned by the target.
+    if readiness == .popup {
+      for _ in 0..<2 {
+        if requireSearchFocus && foregroundSearchFocusChanged(pid: pid, windowId: targetWindow.windowID) {
+          readiness = .focusChanged
+          break
+        }
+        let visible = Set(popupFrames(above: targetWindow.windowID, owner: pid, mainFrame: targetFrame).map(\.id))
+        let shareable = Set(content.windows.filter { $0.isOnScreen && $0.owningApplication?.processID == pid }.map(\.windowID))
+        guard shouldRefreshSearchPopupInventory(observed: observedPopups, visible: visible, shareable: shareable,
+                                               retries: inventoryRetries) else { break }
+        inventoryRetries += 1
+        try await Task.sleep(nanoseconds: 45_000_000)
+        guard let refreshed = try? await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false),
+              refreshed.windows.contains(where: { $0.windowID == targetWindow.windowID &&
+                $0.owningApplication?.processID == pid && $0.frame == targetFrame }) else { break }
+        content = refreshed
+      }
+    }
 
     func captureSingleWindow(_ window: SCWindow) async throws -> (CGImage, Bool, CGRect) {
       let targetFrame = window.frame
@@ -557,7 +623,7 @@ private func captureWindowSCKAsync(
       ]
     }
 
-    return [
+    var result: [String: Any] = [
       "ok": true,
       "mimeType": encoded.mimeType,
       "data": encoded.data.base64EncodedString(),
@@ -577,6 +643,11 @@ private func captureWindowSCKAsync(
         "height": Double(capturedBounds.height),
       ],
     ]
+    if let readiness {
+      result["searchObservation"] = ["readiness": readiness.rawValue, "waitMs": searchWaitMs,
+        "inventoryRetries": inventoryRetries, "captureMs": Int(((ProcessInfo.processInfo.systemUptime - captureStarted) * 1000).rounded())]
+    }
+    return result
   } catch {
     return [
       "ok": false,
@@ -593,7 +664,9 @@ private func captureWindowPayload(
   format: String,
   quality: Double,
   timeoutMs: Int,
-  popupWaitMs: Int = 0
+  popupWaitMs: Int = 0,
+  searchLabelsBeforeInput: Set<String>? = nil,
+  requireSearchFocus: Bool = false
 ) -> [String: Any] {
   guard windowId > 0 else {
     return [
@@ -622,7 +695,9 @@ private func captureWindowPayload(
       maxEdge: maxEdge,
       format: format,
       quality: quality,
-      popupWaitMs: popupWaitMs
+      popupWaitMs: popupWaitMs,
+      searchLabelsBeforeInput: searchLabelsBeforeInput,
+      requireSearchFocus: requireSearchFocus
     )
     box.set(result)
     semaphore.signal()
@@ -1603,6 +1678,10 @@ private final class VirtualStageManager {
     }
 
     let actions = request.actions ?? []
+    let observed = request.observedBounds
+    if let observed, cgWindowInfo(windowId: windowId).map({ observed.matches($0.bounds) }) != true {
+      return ["ok": false, "code": "desktop_frame_changed", "error": "窗口位置或大小已改变，请重新截图。"]
+    }
     let hasPopupClick = actions.contains { $0.popupWindowId != nil }
     if hasPopupClick && (actions.count != 1 || !["click", "double_click", "right_click"].contains((actions[0].type ?? actions[0].action ?? "").lowercased())) {
       return ["ok": false, "code": "desktop_act_invalid", "error": "请单独点击观察到的搜索面板，再核对结果。"]
@@ -1616,6 +1695,11 @@ private final class VirtualStageManager {
     let foregroundTarget = frontPid != nil && cgWindowInfo(windowId: windowId)?.pid == frontPid
     let searchInPlace = foregroundTarget && request.searchField == true && input?.type == "type" && input?.submit != true
       && edits.dropLast().allSatisfy { $0.type == "click" || $0.type == "hotkey" }
+    if request.requireSearchInPlace == true {
+      guard searchInPlace, let pid = frontPid, isFocusedWindow(pid: pid, id: windowId), stagedWindows[windowId] == nil else {
+        return ["ok": false, "code": "desktop_foreground_required", "error": "目标窗口已离开前台，本次搜索已停止。"]
+      }
+    }
     let clickInPlace = foregroundTarget && edits.count == 1 && first?.type == "click"
     let stageRes = stageWindowOnMain(
       windowId: windowId,
@@ -1632,11 +1716,18 @@ private final class VirtualStageManager {
     guard NSRunningApplication(processIdentifier: targetPid) != nil else {
       return ["ok": false, "code": "desktop_process_not_found", "error": "目标应用进程已退出。"]
     }
+    let inputFrame = cgWindowInfo(windowId: windowId)?.bounds
+    if let observed, let inputFrame,
+       abs(inputFrame.width - observed.width) > 1 || abs(inputFrame.height - observed.height) > 1 {
+      return ["ok": false, "code": "desktop_frame_changed", "error": "目标窗口移动时改变了大小，请重新截图。"]
+    }
 
     let captureAfter = request.captureAfter ?? true
     let includePopups = request.includePopups ?? true
     let maxEdge = request.maxEdge ?? 1440
     let settleMs = max(0, min(request.settleMs ?? 260, 3000))
+    let searchLabels = request.searchField == true && (request.popupWaitMs ?? 0) > 0
+      ? AccessibilityObservation.shared.searchLabels(pid: targetPid, windowId: CGWindowID(windowId)) : nil
 
     // Deliver input to the owning process on its current display.
     var steps: [[String: Any]] = []
@@ -1648,6 +1739,12 @@ private final class VirtualStageManager {
       let kind = (item.type ?? item.action ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
       if let fresh = cgWindowInfo(windowId: windowId) {
         latestBounds = fresh.bounds
+      }
+
+      if observed != nil && (item.x != nil || item.rx != nil || item.normX != nil) && inputFrame != latestBounds {
+        failedStep = ["index": stepIndex, "type": kind, "code": "desktop_frame_changed", "error": "窗口位置或大小已改变，请重新截图。"]
+        steps.append(failedStep!.merging(["ok": false]) { _, new in new })
+        break
       }
 
       if searchInPlace && kind != "wait" {
@@ -1864,7 +1961,7 @@ private final class VirtualStageManager {
         break
       }
 
-      if idx < actions.count - 1 {
+      if idx < actions.count - 1 && (actions[idx + 1].type ?? actions[idx + 1].action) != "wait" {
         pumpMainRunLoop(0.09)
       }
     }
@@ -1883,7 +1980,9 @@ private final class VirtualStageManager {
         format: "png",
         quality: 0.78,
         timeoutMs: 10_000,
-        popupWaitMs: failedStep == nil ? (request.popupWaitMs ?? 0) : 0
+        popupWaitMs: failedStep == nil ? (request.popupWaitMs ?? 0) : 0,
+        searchLabelsBeforeInput: searchLabels,
+        requireSearchFocus: searchInPlace
       )
       if (shot["ok"] as? Bool) == true {
         screenshotPayload = shot
@@ -1906,6 +2005,7 @@ private final class VirtualStageManager {
       "displayID": Int(displayID),
       "displayBounds": rectToDict(displayBounds),
       "bounds": rectToDict(latestBounds),
+      "ownerPid": Int(targetPid),
       "steps": steps,
     ]
     if let fail = failedStep {
@@ -2075,6 +2175,9 @@ private func handleClient(fd: Int32, expectedToken: String) {
     let timeoutMs = request.timeoutMs ?? 15_000
     let payload = runAllowedCommand(command: command, args: args, timeoutMs: timeoutMs)
     writeJsonResponse(fd: fd, payload: payload)
+
+  case "running_apps", "window_info", "ax_snapshot", "ax_target":
+    writeJsonResponse(fd: fd, payload: AccessibilityObservation.shared.handle(op, request: request))
 
   case "capture_window":
     let windowId = request.windowId ?? 0

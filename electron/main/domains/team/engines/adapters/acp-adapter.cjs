@@ -3,6 +3,7 @@
 const { spawn } = require('node:child_process');
 const readline = require('node:readline');
 const { resolveEngineBinary } = require('../discovery.cjs');
+const { createStreamUpdates } = require('../../team-stream-updates.cjs');
 const {
   DETACHED_SPAWN,
   createTailBuffer,
@@ -59,7 +60,7 @@ async function executeAcpAdapter({
     const thinking = thinkingBuf.toString().trim();
     if (thinking) blocks.push({ type: 'thinking', thinking: thinking.slice(-8_000) });
     for (const tc of toolCalls.slice(-40)) {
-      blocks.push({ type: 'toolCall', id: tc.id, name: tc.name, arguments: tc.arguments });
+      blocks.push({ type: 'toolCall', ...tc });
     }
     const text = textBuf.toString().trim();
     if (text) blocks.push({ type: 'text', text: text.slice(-16_000) });
@@ -78,7 +79,7 @@ async function executeAcpAdapter({
   });
 
   let nextId = 1;
-  let lastEmit = 0;
+  const updates = createStreamUpdates(ACP_EMIT_INTERVAL_MS, () => onTranscriptUpdate?.(buildTranscript()));
   let killTimer = null;
   let spawnError = null;
   const pending = new Map();
@@ -129,23 +130,22 @@ async function executeAcpAdapter({
         textBuf.push(update.content.text);
       } else if (kind === 'agent_thought_chunk' && typeof update.content?.text === 'string') {
         thinkingBuf.push(update.content.text);
-      } else if (kind === 'tool_call') {
-        if (toolCalls.length >= MAX_ACP_TOOL_CALLS) toolCalls.shift();
-        toolCalls.push({
-          id: update.toolCallId || `acp-tool-${toolCalls.length + 1}`,
-          name: String(update.title || update.name || 'tool').slice(0, 120),
-          arguments: truncateToolArguments(update.rawInput),
-        });
-      }
-      const now = Date.now();
-      if (typeof onTranscriptUpdate === 'function' && (lastEmit === 0 || now - lastEmit >= ACP_EMIT_INTERVAL_MS)) {
-        lastEmit = now;
-        try {
-          onTranscriptUpdate(buildTranscript());
-        } catch {
-          // ignore
+      } else if (kind === 'tool_call' || kind === 'tool_call_update') {
+        let call = toolCalls.find((tool) => tool.id === update.toolCallId);
+        if (!call) {
+          if (toolCalls.length >= MAX_ACP_TOOL_CALLS) toolCalls.shift();
+          call = { id: update.toolCallId || `acp-tool-${toolCalls.length + 1}`, name: 'tool', arguments: {}, status: 'running' };
+          toolCalls.push(call);
         }
-      }
+        if (update.title || update.name) call.name = String(update.title || update.name).slice(0, 120);
+        if (update.rawInput) call.arguments = truncateToolArguments(update.rawInput);
+        if (update.status) call.status = ['completed', 'failed'].includes(update.status) ? update.status : 'running';
+        if (Array.isArray(update.content)) {
+          const last = update.content.filter((part) => part?.type === 'content' && part.content?.type === 'text').at(-1);
+          if (typeof last?.content.text === 'string') call.output = last.content.text.slice(-1000);
+        }
+      } else return;
+      if (onTranscriptUpdate) updates.schedule();
     }
   }
 
@@ -258,6 +258,7 @@ async function executeAcpAdapter({
       transcript,
     };
   } finally {
+    updates.flush();
     if (killTimer) clearTimeout(killTimer);
     if (signal) signal.removeEventListener('abort', onAbort);
     child.removeListener('exit', onExit);

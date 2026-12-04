@@ -41,6 +41,20 @@ summary { list-style: none; }
 summary::marker { content: ''; }
 summary::-webkit-details-marker { display: none; }
 button:focus-visible, summary:focus-visible { outline: 1.5px solid var(--focus-color); outline-offset: -1.5px; }
+button.danger-button {
+  border-color: var(--error-button-bg);
+  background: var(--error-button-bg);
+  color: var(--error-button-text);
+}
+button.danger-button:hover:not(:disabled) {
+  border-color: var(--error-button-hover);
+  background: var(--error-button-hover);
+}
+button.danger-button:active:not(:disabled) {
+  border-color: var(--error-button-active);
+  background: var(--error-button-active);
+}
+button.danger-button:focus-visible { outline-offset: 2px; }
 input[type="checkbox"]:focus-visible { outline: 2px solid var(--focus-color); outline-offset: 2px; }
 input:not([type="checkbox"]), select { min-width: 0; height: var(--control); padding: 0 var(--space-3); border: 1px solid var(--border-strong); border-radius: var(--radius-control); background: var(--surface); font-size: var(--text-label); outline: none; transition: border-color var(--transition), box-shadow var(--transition); }
 :where(textarea) { min-width: 0; padding: 10px var(--space-3); border: var(--field-border-width) solid var(--border-strong); border-radius: var(--radius-control); background: var(--surface); font-size: var(--text-label); line-height: var(--leading-body); outline: none; transition: border-color var(--transition), box-shadow var(--transition); }

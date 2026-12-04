@@ -9,9 +9,11 @@ const MAX_PATH_LENGTH = 4_096;
 export const STORED_UI_KEYS = {
   workspaceOrder: 'pi-studio:workspace-order',
   sessionOrder: 'pi-studio:session-order',
+  temporaryChatOrder: 'pi-studio:temporary-chat-order',
 } as const;
 
 export type StoredSessionOrder = Record<string, string[]>;
+type StoredTemporaryChatOrder = { active: string[]; archived: string[] };
 
 function browserStorage(): KeyValueStorage | null {
   try {
@@ -129,4 +131,35 @@ export function loadStoredSessionOrder(
     () => ({}),
     normalizeStoredSessionOrder,
   );
+}
+
+export function loadStoredTemporaryChatOrder(
+  storage: KeyValueStorage | null = browserStorage(),
+): StoredTemporaryChatOrder {
+  const emptyOrder = () => ({ active: [], archived: [] });
+  return readNormalized(
+    storage,
+    STORED_UI_KEYS.temporaryChatOrder,
+    emptyOrder,
+    value => {
+      if (!value || typeof value !== 'object') return emptyOrder();
+      return {
+        active: uniqueStrings('active' in value ? value.active : undefined, Infinity, safeId),
+        archived: uniqueStrings('archived' in value ? value.archived : undefined, Infinity, safeId),
+      };
+    },
+  );
+}
+
+export function saveStoredTemporaryChatOrder(
+  order: StoredTemporaryChatOrder,
+  storage: KeyValueStorage | null = browserStorage(),
+): boolean {
+  if (!storage) return false;
+  try {
+    storage.setItem(STORED_UI_KEYS.temporaryChatOrder, JSON.stringify(order));
+    return true;
+  } catch {
+    return false;
+  }
 }

@@ -117,6 +117,7 @@ function PluginNavigation({ panels, onOpen }: {
   panels: ExtensionUiItem[];
   onOpen: (id: string) => void;
 }) {
+  if (!panels.length) return null;
   const groups = new Map<string, ExtensionUiItem[]>();
   for (const panel of panels) {
     const group = groups.get(panel.extensionId);
@@ -125,7 +126,6 @@ function PluginNavigation({ panels, onOpen }: {
   }
   return <div className="sidebar-context-scroll">
     <h3 className="sidebar-group-title">快捷打开</h3>
-    {panels.length === 0 && <p className="sidebar-list-notice">暂无可打开的插件</p>}
     {Array.from(groups, ([extensionId, items]) => <div key={extensionId} className="sidebar-plugin-group">
       {items.length > 1 && <h4>{items[0].extensionName}</h4>}
       {items.map(panel => <NavigationRow key={panel.id}
@@ -250,7 +250,7 @@ function AppSidebarView({
               onDelete={onDeleteTemporaryHistory}
             />
           </section>}
-          {section === 'plugins' && <section className="sidebar-context" aria-label="插件菜单">
+          {section === 'plugins' && <nav className="sidebar-context workspace-section-menu" aria-label="插件菜单">
             {pluginMenu.map(({ id, label, icon: Icon }) => (
               <NavigationRow
                 key={id}
@@ -261,8 +261,8 @@ function AppSidebarView({
               />
             ))}
             <PluginNavigation panels={launchableApps} onOpen={onOpenApp} />
-          </section>}
-          {section === 'plans' && <nav className="sidebar-context" aria-label="计划菜单">
+          </nav>}
+          {section === 'plans' && <nav className="sidebar-context workspace-section-menu" aria-label="计划菜单">
             <NavigationRow icon={<CalendarDays />} label="执行日程" active={plansView === 'schedule'}
               onClick={() => onPlansViewChange('schedule')} />
             <NavigationRow icon={<CalendarCheck />} label="全部计划" active={plansView === 'plans'}
@@ -270,7 +270,7 @@ function AppSidebarView({
             <NavigationRow icon={<History />} label="运行记录" active={plansView === 'runs'}
               onClick={() => onPlansViewChange('runs')} />
           </nav>}
-          {section === 'hosts' && <nav className="sidebar-context" aria-label="主机菜单">
+          {section === 'hosts' && <nav className="sidebar-context workspace-section-menu" aria-label="主机菜单">
             {hostsMenu.map(({ id, label, icon: Icon }) =>
               <NavigationRow key={id} icon={<Icon aria-hidden="true" />} label={label}
                 active={hostsView === id} onClick={() => onHostsViewChange(id)} />)}
@@ -278,7 +278,10 @@ function AppSidebarView({
           {section === 'team' && <nav className="sidebar-context" aria-label="团队菜单">
             {teamMenu.map(({ id, label, icon: Icon }) =>
               <NavigationRow key={id} icon={<Icon />} label={label}
-                active={teamRoute.view === id} onClick={() => onTeamNavigate({ view: id })} />)}
+                active={teamRoute.view === id}
+                onClick={() => onTeamNavigate(id === 'board' && 'cwd' in teamRoute
+                  ? { view: 'board', cwd: teamRoute.cwd }
+                  : { view: id })} />)}
             <TeamSidebarProjects
               workspaces={workspaces}
               expanded={expanded}
@@ -288,7 +291,7 @@ function AppSidebarView({
               toggle={(key, open) => sidebarActions.onToggleWorkspace(key, open, false)}
             />
           </nav>}
-          {section === 'mobile' && <nav className="sidebar-context" aria-label="手机端菜单">
+          {section === 'mobile' && <nav className="sidebar-context workspace-section-menu" aria-label="手机端菜单">
             {mobileMenu.map(({ id, label, icon: Icon }) =>
               <NavigationRow key={id} icon={<Icon />} label={label}
                 active={mobileView === id} onClick={() => onMobileViewChange(id)} />)}

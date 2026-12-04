@@ -1,6 +1,8 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { errorText } from '../../shared/lib/error-text';
 import type { GitRepository } from '../../types/git-types';
+
+const EMPTY_REPOSITORIES: GitRepository[] = [];
 
 export function useWorkspaceRepositories(cwd = '') {
   const [revision, setRevision] = useState(0);
@@ -33,16 +35,24 @@ export function useWorkspaceRepositories(cwd = '') {
     })
   ), [refresh]);
   const storageKey = 'pi-studio:git-repository:' + cwd;
-  const select = (id: string) => {
+  const select = useCallback((id: string) => {
     sessionStorage.setItem(storageKey, id);
     setChoice({ cwd, id });
-  };
+  }, [cwd, storageKey]);
   const current = read?.cwd === cwd ? read : undefined;
-  const repositories = current?.items || known.current.get(cwd) || [];
+  const repositories = current?.items || known.current.get(cwd) || EMPTY_REPOSITORIES;
   const preferred = choice?.cwd === cwd ? choice.id : sessionStorage.getItem(storageKey);
-  const selected = repositories.find(repo => repo.id === preferred) || repositories[0];
+  const selected = useMemo(
+    () => repositories.find(repo => repo.id === preferred) || repositories[0],
+    [repositories, preferred],
+  );
   const ready = !cwd || current !== undefined;
-  return { cwd, repositories, selected, select, refresh, ready, loading: !!cwd && current?.revision !== revision, error: current?.error };
+  const loading = !!cwd && current?.revision !== revision;
+  const error = current?.error;
+  return useMemo(
+    () => ({ cwd, repositories, selected, select, refresh, ready, loading, error }),
+    [cwd, repositories, selected, select, refresh, ready, loading, error],
+  );
 }
 
 export const GitRepositoryContext = createContext<ReturnType<typeof useWorkspaceRepositories> | null>(null);

@@ -1,6 +1,7 @@
 'use strict';
 
 const { getStudioDatabase } = require('../../../../core/studio-db.cjs');
+const { createStreamUpdates } = require('../../team-stream-updates.cjs');
 const { updateTaskRun, updateTeamTask } = require('../../team-store.cjs');
 
 function normalizeAssistantBlocks(content) {
@@ -11,8 +12,8 @@ function normalizeAssistantBlocks(content) {
   const blocks = [];
   for (const block of content) {
     if (!block || typeof block !== 'object') continue;
-    if (block.type === 'thinking' && typeof block.thinking === 'string' && block.thinking.trim()) {
-      blocks.push({ type: 'thinking', thinking: block.thinking.slice(0, 12_000) });
+    if (block.type === 'thinking' && !block.redacted && typeof block.thinking === 'string' && block.thinking.trim()) {
+      blocks.push({ type: 'thinking', thinking: block.thinking.slice(-12_000) });
     } else if (block.type === 'toolCall' && typeof block.name === 'string') {
       blocks.push({
         type: 'toolCall',
@@ -78,13 +79,32 @@ async function executePiStudioAdapter({ task, bot, run, worktreeInfo, prompt, si
 
   const watchOwner = `team-adapter:${run?.id || task.id}:${Date.now()}`;
   let watching = false;
-  let lastEmitAt = 0;
   let latestLiveBlocks = [];
+  const toolProgress = new Map();
+  const updates = createStreamUpdates(120, () => {
+    const content = [...toolProgress.values(), ...latestLiveBlocks.filter((block) => block.type !== 'toolCall')];
+    onTranscriptUpdate?.([
+      { role: 'user', content: [{ type: 'text', text: prompt }] },
+      { role: 'assistant', content },
+    ]);
+  });
 
   if (typeof onTranscriptUpdate === 'function' && typeof subscribeConversation === 'function') {
     try {
       await subscribeConversation(sessionPublicId, watchOwner, (event) => {
         if (!event || signal?.aborted) return;
+        if (event.type === 'transcript.appended') {
+          for (const result of event.payload?.messages || []) {
+            if (result.role !== 'toolResult') continue;
+            const tool = toolProgress.get(result.toolCallId);
+            if (!tool) continue;
+            const text = normalizeAssistantBlocks(result.content).filter((block) => block.type === 'text').at(-1)?.text;
+            tool.status = result.isError ? 'failed' : 'completed';
+            if (text) tool.output = text.slice(-1000);
+            updates.schedule();
+          }
+          return;
+        }
         const msg = event.type === 'assistant.updated'
           ? event.payload?.message
           : event.payload?.message?.role === 'assistant'
@@ -94,18 +114,15 @@ async function executePiStudioAdapter({ task, bot, run, worktreeInfo, prompt, si
         const blocks = normalizeAssistantBlocks(msg.content);
         if (!blocks.length) return;
         latestLiveBlocks = blocks;
-        const now = Date.now();
-        if (lastEmitAt === 0 || now - lastEmitAt >= 120) {
-          lastEmitAt = now;
-          try {
-            onTranscriptUpdate([
-              { role: 'user', content: [{ type: 'text', text: prompt }] },
-              { role: 'assistant', content: blocks },
-            ]);
-          } catch {
-            // Never disrupt Durable event loop.
+        for (const block of blocks) {
+          if (block.type === 'toolCall' && !toolProgress.has(block.id)) {
+            toolProgress.set(block.id, { ...block, status: 'running' });
+            if (toolProgress.size > 48) toolProgress.delete(toolProgress.keys().next().value);
+          } else if (block.type === 'toolCall') {
+            toolProgress.get(block.id).arguments = block.arguments;
           }
         }
+        updates.schedule();
       });
       watching = true;
     } catch {
@@ -154,7 +171,13 @@ async function executePiStudioAdapter({ task, bot, run, worktreeInfo, prompt, si
     for (const msg of assistantMessages) {
       combinedBlocks.push(...normalizeAssistantBlocks(msg.content));
     }
-    const finalBlocks = combinedBlocks.length ? combinedBlocks : latestLiveBlocks;
+    const finalContent = combinedBlocks.length ? combinedBlocks : latestLiveBlocks;
+    const finalBlocks = finalContent.map((block) => block.type === 'toolCall' && toolProgress.has(block.id)
+      ? { ...block, ...toolProgress.get(block.id) } : block);
+    const finalTools = new Set(finalBlocks.filter((block) => block.type === 'toolCall').map((block) => block.id));
+    for (const tool of toolProgress.values()) {
+      if (!finalTools.has(tool.id)) finalBlocks.push(tool);
+    }
     const text = finalBlocks
       .filter((block) => block.type === 'text')
       .map((block) => block.text)
@@ -181,6 +204,7 @@ async function executePiStudioAdapter({ task, bot, run, worktreeInfo, prompt, si
     if (watching && typeof stopConversationWatch === 'function') {
       await stopConversationWatch(sessionPublicId, watchOwner).catch(() => {});
     }
+    updates.flush();
     try {
       await conversation.abort(context, { background: true });
     } finally {

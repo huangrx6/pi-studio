@@ -14,6 +14,7 @@ const path = require('node:path');
 const { STUDIO_MANAGED_DATA_DIR } = require('../../core/studio-paths.cjs');
 
 const SUPPORTED_SHELLS = new Set(['zsh', 'bash', 'fish']);
+const preparedZshDirectories = new Set();
 
 /** zsh hook：用 add-zsh-hook 叠加，不覆盖用户自己的 preexec/precmd。 */
 const ZSH_INTEGRATION_SCRIPT = `# Pi Studio 终端集成（由 Pi Studio 生成，请勿手动修改）
@@ -39,19 +40,27 @@ if [[ -o interactive ]]; then
 fi
 `;
 
-const ZSHENV = `# Pi Studio 生成：先加载用户自己的 .zshenv，保持原有环境变量语义
-if [[ -n "\${PI_STUDIO_USER_ZDOTDIR:-}" && -f "\${PI_STUDIO_USER_ZDOTDIR}/.zshenv" ]]; then
-  source "\${PI_STUDIO_USER_ZDOTDIR}/.zshenv"
-elif [[ -f "$HOME/.zshenv" ]]; then
-  source "$HOME/.zshenv"
+function zshUserStartupFile(name) {
+  return `# Pi Studio 生成：在用户原有的 ZDOTDIR 环境下加载启动文件。
+_pi_studio_managed_zdotdir="$ZDOTDIR"
+if [[ -n "\${PI_STUDIO_USER_ZDOTDIR:-}" ]]; then
+  export ZDOTDIR="$PI_STUDIO_USER_ZDOTDIR"
+else
+  unset ZDOTDIR
 fi
+if [[ "\${ZDOTDIR:-$HOME}" != "$_pi_studio_managed_zdotdir" && -f "\${ZDOTDIR:-$HOME}/${name}" ]]; then
+  source "\${ZDOTDIR:-$HOME}/${name}"
+fi
+export PI_STUDIO_USER_ZDOTDIR="\${ZDOTDIR:-}"
+export ZDOTDIR="$_pi_studio_managed_zdotdir"
+unset _pi_studio_managed_zdotdir
 `;
+}
 
-const ZPROFILE = `# Pi Studio 生成：先加载用户自己的 .zprofile（brew shellenv 等）
-if [[ -n "\${PI_STUDIO_USER_ZDOTDIR:-}" && -f "\${PI_STUDIO_USER_ZDOTDIR}/.zprofile" ]]; then
-  source "\${PI_STUDIO_USER_ZDOTDIR}/.zprofile"
-elif [[ -f "$HOME/.zprofile" ]]; then
-  source "$HOME/.zprofile"
+const restoreZshDirectory = `if [[ -n "\${PI_STUDIO_USER_ZDOTDIR:-}" ]]; then
+  export ZDOTDIR="$PI_STUDIO_USER_ZDOTDIR"
+else
+  unset ZDOTDIR
 fi
 `;
 
@@ -60,15 +69,39 @@ const ZSHRC = `# Pi Studio 生成：挂上集成钩子，再加载用户自己�
 if [[ -f "\${PI_STUDIO_SHELL_INTEGRATION:-}" ]]; then
   source "\${PI_STUDIO_SHELL_INTEGRATION}"
 fi
-if [[ -n "\${PI_STUDIO_USER_ZDOTDIR:-}" && -f "\${PI_STUDIO_USER_ZDOTDIR}/.zshrc" ]]; then
-  source "\${PI_STUDIO_USER_ZDOTDIR}/.zshrc"
-elif [[ -f "$HOME/.zshrc" ]]; then
-  source "$HOME/.zshrc"
-fi
+${zshUserStartupFile('.zshrc')}
 if [[ -f "\${PI_STUDIO_SHELL_INTEGRATION:-}" ]]; then
   source "\${PI_STUDIO_SHELL_INTEGRATION}"
 fi
+
+# xterm can send either form depending on cursor mode. Only fill gaps in ZLE.
+() {
+  emulate -L zsh
+  local keymap sequence index
+  local -a keys widgets bindings
+  keys=($'\\e[H' $'\\eOH' $'\\e[F' $'\\eOF')
+  widgets=(beginning-of-line beginning-of-line end-of-line end-of-line)
+  for keymap in emacs viins vicmd main; do
+    bindings=("\${(@f)$(for sequence in "\${keys[@]}"; do bindkey -M "$keymap" "$sequence" 2>/dev/null; done)}")
+    for (( index = 1; index <= \${#keys}; index++ )); do
+      if [[ "\${bindings[index]}" == *' undefined-key' ]]; then
+        bindkey -M "$keymap" "\${keys[index]}" "\${widgets[index]}"
+      fi
+    done
+  done
+}
+if [[ ! -o login ]]; then
+${restoreZshDirectory}fi
 `;
+
+const ZSH_FILES = {
+  'integration.zsh': ZSH_INTEGRATION_SCRIPT,
+  '.zshenv': zshUserStartupFile('.zshenv'),
+  '.zprofile': zshUserStartupFile('.zprofile'),
+  '.zshrc': ZSHRC,
+  '.zlogin': zshUserStartupFile('.zlogin') + restoreZshDirectory,
+  '.zlogout': zshUserStartupFile('.zlogout'),
+};
 
 /** bash 启动与钩子脚本：先加载登录/交互配置，再通过 DEBUG trap 与 PROMPT_COMMAND 发出 OSC 133/7。 */
 const BASH_INIT_SCRIPT = `# Pi Studio bash 终端集成（由 Pi Studio 生成，请勿手动修改）
@@ -145,10 +178,10 @@ function shellBasename(shell) {
 /**
  * 写出（或更新）hook 文件，返回需要合并进 PTY 的环境变量补丁与可选启动参数。
  *
- * @param {{ dataDirectory: string, shell: string, shellArgs?: string[], environment?: NodeJS.ProcessEnv }} options
+ * @param {{ dataDirectory: string, shell: string, shellArgs?: string[], environment?: NodeJS.ProcessEnv, commandTracking?: boolean }} options
  * @returns {{ env: Record<string, string>, args: string[] }}
  */
-function shellIntegrationSetup({ dataDirectory, shell, shellArgs = [], environment = process.env }) {
+function shellIntegrationSetup({ dataDirectory, shell, shellArgs = [], environment = process.env, commandTracking = true }) {
   const executable = shellBasename(shell);
   if (!SUPPORTED_SHELLS.has(executable)) {
     return { env: {}, args: shellArgs };
@@ -157,23 +190,25 @@ function shellIntegrationSetup({ dataDirectory, shell, shellArgs = [], environme
   if (executable === 'zsh') {
     const root = path.join(dataDirectory, STUDIO_MANAGED_DATA_DIR, 'shell', 'zsh');
     try {
-      fs.mkdirSync(root, { recursive: true });
-      fs.writeFileSync(path.join(root, 'integration.zsh'), ZSH_INTEGRATION_SCRIPT);
-      fs.writeFileSync(path.join(root, '.zshenv'), ZSHENV);
-      fs.writeFileSync(path.join(root, '.zprofile'), ZPROFILE);
-      fs.writeFileSync(path.join(root, '.zshrc'), ZSHRC);
+      if (!preparedZshDirectories.has(root) || !fs.existsSync(path.join(root, '.zshrc'))) {
+        fs.mkdirSync(root, { recursive: true });
+        for (const [name, source] of Object.entries(ZSH_FILES)) fs.writeFileSync(path.join(root, name), source);
+        preparedZshDirectories.add(root);
+      }
     } catch {
       return { env: {}, args: shellArgs };
     }
     return {
       env: {
         ZDOTDIR: root,
-        PI_STUDIO_SHELL_INTEGRATION: path.join(root, 'integration.zsh'),
-        PI_STUDIO_USER_ZDOTDIR: environment.ZDOTDIR || '',
+        PI_STUDIO_SHELL_INTEGRATION: commandTracking ? path.join(root, 'integration.zsh') : '',
+        PI_STUDIO_USER_ZDOTDIR: (environment.ZDOTDIR === root ? environment.PI_STUDIO_USER_ZDOTDIR : environment.ZDOTDIR) || '',
       },
       args: shellArgs,
     };
   }
+
+  if (!commandTracking) return { env: {}, args: shellArgs };
 
   if (executable === 'bash') {
     const root = path.join(dataDirectory, STUDIO_MANAGED_DATA_DIR, 'shell', 'bash');

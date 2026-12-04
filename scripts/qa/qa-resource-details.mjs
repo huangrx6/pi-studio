@@ -248,7 +248,9 @@ try {
   await qa('open', 'perf-1');
   await services().waitFor({ state: 'detached' });
   await pending('runtimeServices', 'B');
-  await page.getByRole('status', { name: '正在加载状态栏' }).waitFor();
+  await page.locator('.runtime-status-trigger[aria-busy="true"]').waitFor();
+  assert.ok(await trigger.isVisible(), 'the status bar can be used while the new scope is still loading');
+  assert.ok(await page.locator('.studio-statusbar .tools-window-entry').isVisible(), 'independent status-bar controls remain visible');
   await qa('release', 'runtimeServices', 'B');
   await trigger.click();
   const empty = services().getByText('暂无相关服务', { exact: true });
@@ -283,7 +285,7 @@ try {
     assert.match(await trigger.getAttribute('aria-label'), /已确认 0 个相关服务/);
   }
   result.checks.push('13 workspaces and 81 PIDs separately show incomplete coverage and a qualified empty result');
-  result.checks.push('the status bar indicates the initial scan; empty and populated lists share anchored bounds and scroll inside short windows');
+  result.checks.push('service loading stays local to its status item; empty and populated lists share anchored bounds and scroll inside short windows');
   result.checks.push('synthetic runtime scope A/B held scan isolation, first failure vs stale projection retry, filters, outside/multiport confirmation, pre-confirm scope invalidation, late stop rejection isolation, stop error survives scans, pre-stop read cannot resurrect rows, hidden poll pauses/visible refresh, PID timestamp contract');
   assert.deepEqual(result.pageErrors, []); assert.deepEqual(result.blockedRequests, []);
   result.calls = await page.evaluate(() => window.__resourceDetailsQa.calls); assert.equal(result.calls.some(call => call.method === 'conversationSubmit'), false);

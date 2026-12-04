@@ -16,6 +16,7 @@ const {
   deleteTeamTask,
   getEngineBinaryOverrides,
   getTeamSettings,
+  getTeamRoomContext,
   listTaskRuns,
   listTeamBotTemplates,
   listTeamSquads,
@@ -42,6 +43,7 @@ const {
 const {
   dispatchTeamTask,
   emitTeamChange,
+  listRoomTasksWithProgress,
   onTeamStateChanged,
   pumpTeamQueue,
   readTeamTaskTranscript,
@@ -210,6 +212,7 @@ function registerTeamIpc() {
 
   // Milestone 1: full overview, independent bot/squad management, task board & worktree dispatch.
   ipcMain.handle('pi:team-overview', (_event, cwd) => teamOverview(cwd));
+  ipcMain.handle('pi:team-room-context', (_event, cwd) => getTeamRoomContext(cwd));
   ipcMain.handle('pi:team-bot-resources', (_event, cwd) => teamBotResources(cwd));
 
   ipcMain.handle('pi:team-save-bot', (_event, input) => {
@@ -322,7 +325,7 @@ function registerTeamIpc() {
   });
 
   // Milestone 2: review annotations, live steering, transcript, worktree setup & verification.
-  ipcMain.handle('pi:team-steer-task', (_event, taskId, message) => steerTeamTask(taskId, message));
+  ipcMain.handle('pi:team-steer-task', (_event, taskId, message, expectedRunId) => steerTeamTask(taskId, message, expectedRunId));
   ipcMain.handle('pi:team-task-transcript', (_event, taskId, options) => readTeamTaskTranscript(taskId, options));
   ipcMain.handle('pi:team-verify-task', async (_event, taskId, options) => {
     const result = await runTaskVerification(taskId, options);
@@ -379,6 +382,7 @@ function registerTeamIpc() {
   // Milestone 3: attention inbox, visible mailbox, DAG proposal/approval & escalations.
   ipcMain.handle('pi:team-attention', (_event, cwd) => getTeamAttentionSnapshot(cwd));
   ipcMain.handle('pi:team-room-messages', (_event, roomId, options) => listRoomMessages(roomId, options));
+  ipcMain.handle('pi:team-room-active-tasks', (_event, roomId) => listRoomTasksWithProgress(roomId));
   ipcMain.handle('pi:team-send-room-message', (_event, roomId, input) => {
     const res = sendHumanRoomMessage(roomId, input, {
       dispatchTask: dispatchTeamTask,

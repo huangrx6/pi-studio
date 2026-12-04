@@ -11,7 +11,6 @@ import { RuntimeServicesStatus } from '../../features/runtime-services/RuntimeSe
 import { RemoteControlStatusChip } from '../../features/mobile/RemoteControlStatusChip';
 import { TeamFleetStatusChip } from '../../features/team/TeamFleetStatusChip';
 import { FloatingWorkspaceFab, ToolPanelLauncher } from './ToolPanelLauncher';
-import { LoadingIndicator } from '../../shared/ui/LoadingState';
 import { PopoverSurface } from '../../shared/ui/PopoverSurface';
 import { restoreDismissedFocus } from '../../shared/lib/keyboard-navigation';
 import { useStatusBarPopover } from '../../shared/ui/useStatusBarPopover';
@@ -20,7 +19,6 @@ import type { ExtensionUiItem } from '../../types/extension-types';
 import '../styles/studio-statusbar.css';
 
 type StatusBarProps = {
-  loading: boolean;
   gitControls?: ReactNode;
   extensions: ExtensionSummaryContext;
   items: ExtensionUiItem[];
@@ -40,7 +38,6 @@ type StatusBarProps = {
 };
 
 export function StudioStatusBar({
-  loading,
   gitControls,
   extensions,
   items,
@@ -106,7 +103,7 @@ export function StudioStatusBar({
     : panel?.title || '';
 
   return <footer className="studio-statusbar" aria-label="状态栏">
-    <div className="studio-statusbar-controls" aria-busy={loading}>
+    <div className="studio-statusbar-controls">
       {gitControls}
       <ExtensionSummaries {...extensions} items={items} slot="status.chip" placement="statusbar" openPanelId={panelId} />
       {unreadErrorCount > 0 && onOpenLogs && (
@@ -126,7 +123,6 @@ export function StudioStatusBar({
       <RuntimeServicesStatus cwd={extensions.cwd} workspace={workspace} />
       <ToolPanelLauncher />
     </div>
-    <span className="studio-statusbar-loading" role="status" aria-label="正在加载状态栏"><LoadingIndicator /></span>
     <FloatingWorkspaceFab />
     {panel && <PopoverSurface ref={surface} role="dialog" aria-label={panelTitle} tabIndex={-1}
       className="studio-status-details" data-status-popover={phase} data-size={panel.size}

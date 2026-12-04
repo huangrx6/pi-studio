@@ -987,6 +987,14 @@ test('built-in responsibilities use independent runtimes and explicit dependency
     [...builtins.values()].map((extension) => extension.name).sort(),
     BUILTIN_MANIFESTS.map((manifest) => manifest.runtimeName).sort(),
   );
+  const browserTools = builtins.get('builtin:studio-browser-tools').tools;
+  const pagination = browserTools.find(tool => tool.name === 'browser_extract_pages');
+  assert.equal(pagination.replay, 'unsafe');
+  assert.equal(pagination.executionMode, 'sequential');
+  assert.deepEqual(pagination.parameters.required, ['extract', 'orderField']);
+  assert.deepEqual(pagination.parameters.properties.extract.required, ['fields']);
+  assert.deepEqual(pagination.parameters.properties.mode.anyOf.map(mode => mode.const), ['next', 'load_more', 'infinite_scroll']);
+  assert.equal(pagination.parameters.properties.maxPages.type, 'number');
   assert.equal(
     BUILTIN_MANIFESTS.find((manifest) => manifest.id === 'studio-permissions').tier,
     'core',

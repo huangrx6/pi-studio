@@ -65,4 +65,35 @@ function placementForBounds(area, bounds, previous, handle) {
   };
 }
 
-module.exports = { fitToolBounds, dragToolBounds, placementForBounds };
+function detachedToolBounds(workArea, mainBounds, panelBounds) {
+  const gap = 12;
+  const width = Math.min(workArea.width, Math.max(MIN_WIDTH, panelBounds.width));
+  const height = Math.min(workArea.height, Math.max(MIN_HEIGHT, panelBounds.height));
+  const rightEdge = workArea.x + workArea.width;
+  const besideRight = mainBounds.x + mainBounds.width + gap;
+  const besideLeft = mainBounds.x - gap - width;
+  let x = rightEdge - width - gap;
+  if (besideRight + width <= rightEdge) x = besideRight;
+  else if (besideLeft >= workArea.x) x = besideLeft;
+  return {
+    x: clamp(x, workArea.x, rightEdge - width),
+    y: clamp(mainBounds.y + panelBounds.y, workArea.y, workArea.y + workArea.height - height),
+    width,
+    height,
+  };
+}
+
+function restoreDetachedToolBounds(saved, area) {
+  if (!saved || saved.x >= area.x + area.width || saved.y >= area.y + area.height ||
+      saved.x + saved.width <= area.x || saved.y + saved.height <= area.y) return null;
+  const width = Math.min(area.width, Math.max(MIN_WIDTH, saved.width));
+  const height = Math.min(area.height, Math.max(MIN_HEIGHT, saved.height));
+  return {
+    x: clamp(saved.x, area.x, area.x + area.width - width),
+    y: clamp(saved.y, area.y, area.y + area.height - height),
+    width,
+    height,
+  };
+}
+
+module.exports = { fitToolBounds, dragToolBounds, placementForBounds, detachedToolBounds, restoreDetachedToolBounds, MIN_WIDTH, MIN_HEIGHT };

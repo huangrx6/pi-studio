@@ -103,7 +103,7 @@ export function SettingsEditorDialog({
   return <SettingsDialog
     wide={editor.kind === 'mcp' || (editor.kind === 'provider' && !editor.editId)}
     className={isPluginResourceForm ? 'plugin-form-dialog' : ''}
-    title={editor.kind === 'provider' ? editor.editId ? '编辑模型来源' : '添加模型来源' : editor.kind === 'model' ? editor.editId ? (customModel.origin === 'builtin' ? '调整内置模型' : '编辑模型') : '添加模型' : editor.kind === 'mcp' ? editor.editId ? '编辑 MCP 服务器' : '添加 MCP 服务器' : '添加技能'}
+    title={editor.kind === 'provider' ? editor.editId ? '编辑模型来源' : '添加模型来源' : editor.kind === 'model' ? editor.editId ? (customModel.origin === 'builtin' ? '调整内置模型' : '编辑模型') : '添加模型' : editor.kind === 'mcp' ? editor.editId ? '编辑外部工具' : '添加外部工具' : '添加技能'}
     action={editorCommitted ? '重试刷新' : editor.editId && editorUnavailable ? '重新读取' : editor.kind === 'skill' ? '选择文件夹并添加' : editor.editId ? '保存更改' : '添加'}
     closeLabel={editorCommitted ? '关闭' : '取消'}
     busy={editorSaving}

@@ -1,5 +1,6 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const net = require('node:net');
 const os = require('node:os');
 const path = require('node:path');
 const test = require('node:test');
@@ -11,6 +12,7 @@ const {
   HELPER_EXECUTABLE_NAME,
   resolveHelperAppPath,
   createComputerUseHelperClient,
+  sendSocketRequest,
 } = require('../../electron/main/domains/desktop-control/service/helper-client.cjs');
 const {
   getDesktopPermissionStatus,
@@ -204,4 +206,45 @@ test('a lost, malformed or timed-out execution acknowledgement never repeats a d
   }
   assert.equal((await client.exec('/usr/bin/osascript')).stdout, 'ack');
   assert.equal(dispatches, 5); // One connection was lost before a command could be dispatched.
+});
+
+test('a search action with a closed helper socket reports the transport cause without sending input again', async t => {
+  const runtimeDir = fs.mkdtempSync(path.join(process.platform === 'darwin' ? '/tmp' : os.tmpdir(), 'pi-cu-search-'));
+  const servers = [];
+  let launches = 0;
+  let dispatched = 0;
+  const client = createComputerUseHelperClient({
+    platform: 'darwin', runtimeDir,
+    resolveHelperAppPath: () => HELPER_APP_NAME,
+    launcher: async (_path, configPath) => {
+      launches++;
+      const config = JSON.parse(fs.readFileSync(configPath, 'utf8'));
+      const address = process.platform === 'win32' ? `\\\\.\\pipe\\pi-cu-${process.pid}-${path.basename(runtimeDir)}` : config.socketPath;
+      const server = net.createServer(socket => {
+        socket.once('data', chunk => {
+          const request = JSON.parse(chunk.toString());
+          if (request.op === 'stage_act') {
+            dispatched++;
+            socket.end();
+          } else socket.end('{"ok":true}\n');
+        });
+      });
+      servers.push({ server, address });
+      await new Promise((resolve, reject) => server.once('error', reject).listen(address, resolve));
+    },
+    sendSocketRequest: (socketPath, request, timeoutMs) => sendSocketRequest(servers.at(-1)?.address || socketPath, request, timeoutMs),
+  });
+  t.after(async () => {
+    await client.stop();
+    await Promise.all(servers.map(({ server }) => new Promise(resolve => server.close(resolve))));
+    fs.rmSync(runtimeDir, { recursive: true, force: true });
+  });
+  await assert.rejects(client.stageAct({ windowId: 7, searchField: true, actions: [{ type: 'type', text: 'fixture' }] }), error => {
+    assert.equal(error.code, 'desktop_action_outcome_unknown');
+    assert.equal(error.cause.code, 'desktop_helper_reply_missing');
+    assert.equal(error.cause.dispatched, true);
+    return true;
+  });
+  assert.equal(launches, 1);
+  assert.equal(dispatched, 1);
 });

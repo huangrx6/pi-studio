@@ -92,15 +92,15 @@ function createHarness(overrides = {}) {
       durableBroadcasts.push({ roomId, botId: bot.id, text });
       return { ok: true };
     },
-    resolveBinary: async (spec) => ({
+    resolveBinary: overrides.useDefaultBinaryResolver ? undefined : async (spec) => ({
       binaryPath: `/usr/local/bin/${spec.binaries?.[0] || spec.id}`,
       env: { PATH: '/usr/local/bin:/usr/bin' },
     }),
-    prepareOverlay: async () => ({
+    prepareOverlay: overrides.prepareOverlay || (async () => ({
       extraArgs: [],
       extraEnv: { TEST_OVERLAY: '1' },
       cleanup: () => {},
-    }),
+    })),
     isGitRepository: async () => false,
     spawnPty: (file, args, opts) => {
       const pty = createFakePty(nextPid++);
@@ -253,9 +253,77 @@ test('BEL vs OSC title and trailing prompt detection transition awaiting_input a
   h.manager.shutdownTeamTerminalWall();
 });
 
+test('terminal startup uses the discovered executable path with the production resolver', async (t) => {
+  if (process.platform === 'win32') return t.skip('Uses a local POSIX executable');
+  const h = createHarness({
+    useDefaultBinaryResolver: true,
+    bots: [{ id: 'bot-shell', name: '配置的终端', engineId: 'custom-cli', customEngine: { binaryPath: '/bin/sh' } }],
+  });
+  try {
+    const slot = await h.manager.startBotTerminal('room-1', 'bot-shell');
+    assert.equal(slot.status, 'running');
+    assert.equal(h.spawned[0].file, '/bin/sh');
+  } finally {
+    h.manager.shutdownTeamTerminalWall();
+  }
+});
+
+test('concurrent terminal starts reserve capacity, deduplicate, and cancel before spawning', async () => {
+  const cleanups = [];
+  const prepared = [];
+  const h = createHarness({
+    settings: { maxActiveBotTerminals: 2 },
+    prepareOverlay: ({ task }) => new Promise((resolve) => {
+      prepared.push(() => resolve({ cleanup: () => cleanups.push(task.id) }));
+    }),
+  });
+  try {
+    const first = h.manager.startBotTerminal('room-1', 'bot-claude');
+    const duplicate = h.manager.startBotTerminal('room-1', 'bot-claude');
+    const second = h.manager.startBotTerminal('room-1', 'bot-codex');
+    await assert.rejects(h.manager.startBotTerminal('room-2', 'bot-claude'), /全局活跃/);
+    await assert.rejects(h.manager.startBotTerminal('room-2', 'bot-pi'), /不在此群聊/);
+
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(prepared.length, 2);
+    const cancelled = assert.rejects(second, /启动已取消/);
+    h.manager.stopBotTerminal('room-1', 'bot-codex');
+    for (const release of prepared) release();
+    await cancelled;
+    assert.deepEqual(await first, await duplicate);
+    assert.equal(h.spawned.length, 1);
+    assert.equal(h.manager.countActivePtySessions(), 1);
+    assert.deepEqual(cleanups, ['wall:room-1:bot-codex']);
+  } finally {
+    h.manager.shutdownTeamTerminalWall();
+  }
+});
+
+test('reattaching a different visible member supplies its replay without serializing hidden panes', async () => {
+  const h = createHarness();
+  try {
+    await h.manager.startBotTerminal('room-1', 'bot-claude');
+    await h.manager.startBotTerminal('room-1', 'bot-codex');
+    h.spawned[0].pty.emitData('claude output');
+    h.spawned[1].pty.emitData('codex output');
+
+    for (const botId of ['bot-claude', 'bot-codex', 'bot-claude']) {
+      const snap = h.manager.attachRoomTerminalWall(10, 'room-1', { visibleBotIds: [botId] });
+      assert.equal(snap.slots.find((slot) => slot.botId === botId).replayMode, 'snapshot');
+      assert.ok(snap.slots.filter((slot) => slot.botId !== botId).every((slot) => !slot.replay));
+    }
+  } finally {
+    h.manager.shutdownTeamTerminalWall();
+  }
+});
+
 test('broadcastRoomTerminal lazy-starts PTY with Bracketed Paste, steers task_mirror, and triggers durable_pane', async () => {
   const h = createHarness();
   h.setActiveTask('bot-codex', { id: 'task-88', seqNo: 88, title: '重构路由' });
+  await assert.rejects(h.manager.broadcastRoomTerminal('room-1', {
+    text: '不要发送',
+    targetBotIds: [],
+  }), /暂无可广播/);
 
   // The fake PTY stays silent through startup, so the readiness timeout must deliver the broadcast.
   const res = await h.manager.broadcastRoomTerminal('room-1', {

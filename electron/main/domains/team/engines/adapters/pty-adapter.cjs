@@ -2,6 +2,7 @@
 
 const { spawn } = require('node:child_process');
 const { resolveEngineBinary } = require('../discovery.cjs');
+const { createStreamUpdates } = require('../../team-stream-updates.cjs');
 const { DETACHED_SPAWN, createTailBuffer, killProcessTree } = require('./process-utils.cjs');
 
 const MAX_PTY_OUTPUT_CHARS = 196_608;
@@ -82,9 +83,11 @@ async function executePtyAdapter({
 
     let settled = false;
     let killTimer = null;
+    const updates = createStreamUpdates(250, () => onTranscriptUpdate?.(buildTranscript()));
     const finish = (fn, value) => {
       if (settled) return;
       settled = true;
+      updates.flush();
       if (killTimer) clearTimeout(killTimer);
       if (signal) signal.removeEventListener('abort', onAbort);
       fn(value);
@@ -102,18 +105,9 @@ async function executePtyAdapter({
       else signal.addEventListener('abort', onAbort, { once: true });
     }
 
-    let lastEmit = 0;
     const push = (buf) => {
       outputBuf.push(buf.toString('utf8'));
-      const now = Date.now();
-      if (typeof onTranscriptUpdate === 'function' && now - lastEmit >= 500) {
-        lastEmit = now;
-        try {
-          onTranscriptUpdate(buildTranscript());
-        } catch {
-          // ignore
-        }
-      }
+      if (onTranscriptUpdate) updates.schedule();
     };
     child.stdout.on('data', push);
     child.stderr.on('data', push);

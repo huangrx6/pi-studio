@@ -353,17 +353,6 @@ export function PlanEditor({ initial, workspaces, currentWorkspace, onChooseWork
           </div>
         </div>
 
-        <IconBadgePicker
-          label="计划图标与配色"
-          value={iconChoice}
-          onChange={setIconChoice}
-          presets={PLAN_ICON_PRESETS}
-          defaultIcon={autoIconFallback.icon}
-          defaultColor={autoIconFallback.color}
-          onPickCustomImage={typeof window.piApi.planChooseIcon === 'function' ? pickCustomPlanIcon : undefined}
-          onError={(msg) => setError(msg)}
-        />
-
         <label className="settings-field">
           <span>执行指令</span>
           <textarea
@@ -454,6 +443,17 @@ export function PlanEditor({ initial, workspaces, currentWorkspace, onChooseWork
             </div>
           </div>
         </section>
+
+        <IconBadgePicker
+          label="计划图标与配色"
+          value={iconChoice}
+          onChange={setIconChoice}
+          presets={PLAN_ICON_PRESETS}
+          defaultIcon={autoIconFallback.icon}
+          defaultColor={autoIconFallback.color}
+          onPickCustomImage={typeof window.piApi.planChooseIcon === 'function' ? pickCustomPlanIcon : undefined}
+          onError={(msg) => setError(msg)}
+        />
 
         <section className="plan-editor-section" aria-labelledby="plan-runtime-config-heading">
           <h3 id="plan-runtime-config-heading"><FolderOpen aria-hidden="true" />模型与目录边界</h3>

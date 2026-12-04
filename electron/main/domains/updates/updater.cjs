@@ -280,6 +280,9 @@ async function downloadUpdate() {
 }
 
 function installUpdate() {
+  if (installing) {
+    return { started: true };
+  }
   if (updateState.state !== 'downloaded') {
     throw new Error('更新尚未下载完成。');
   }

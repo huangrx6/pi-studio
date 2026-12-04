@@ -387,6 +387,7 @@ test('darwin lsof avoids blocking kernel mount stats, coalesces concurrent scans
   const listenerCalls = lsofCalls.filter((args) => args.includes('-FpcPn'));
   const cwdCalls = lsofCalls.filter((args) => args.includes('-d'));
   assert.equal(listenerCalls.length, 1, 'concurrent scans share one lsof discovery subprocess');
+  assert.equal(cwdCalls.length, 1, 'concurrent scans share the directory lookup too');
   assert.ok(listenerCalls[0].includes('-b') && listenerCalls[0].includes('-w'));
   assert.ok(cwdCalls[0].includes('-b') && cwdCalls[0].includes('-w'));
   assert.equal(a.services.length, 1);
@@ -402,4 +403,73 @@ test('darwin lsof avoids blocking kernel mount stats, coalesces concurrent scans
     scanner.stop({ pid: 200, port: 5180, startedAt: a.services[0].startedAt }),
     /本地端口扫描超时/,
   );
+});
+
+test('recent inventory is shared across workspaces, and manual refresh bypasses it', async () => {
+  let now = 200_000;
+  const commands = [];
+  let failListenerScan = false;
+  const scanner = createRuntimeServiceScanner({
+    platform: 'darwin', processId: 100, userId: 501, now: () => now,
+    async execute(file, args) {
+      commands.push([file, args]);
+      if (file === 'ps') return '100 1 501 05:00 studio\n200 1 501 00:30 node vite\n';
+      if (args.includes('-d')) return 'p200\nn/workspace/A\n';
+      if (failListenerScan) throw Object.assign(new Error('lsof timeout'), { code: 'ETIMEDOUT' });
+      return 'p200\ncnode\nn127.0.0.1:5180\n';
+    },
+  });
+  const scopeA = { cwd: '/workspace/A', mode: 'summary' };
+  const scopeB = { cwd: '/workspace/B', mode: 'summary' };
+  const a = await scanner.scan(scopeA);
+  assert.equal(a.summary.related, 1);
+  const initialCommands = commands.length;
+  now += 4_000;
+  const b = await scanner.scan(scopeB);
+  assert.equal(b.summary.related, 0);
+  assert.equal(b.scannedAt, a.scannedAt);
+  assert.equal(commands.length, initialCommands);
+
+  failListenerScan = true;
+  const degraded = await scanner.scan({ ...scopeB, mode: 'refresh' });
+  assert.ok(commands.length > initialCommands);
+  assert.match(degraded.warning, /超时/);
+  assert.equal(degraded.summary.related, 0, 'timeout still projects the requested workspace');
+  assert.equal(degraded.scannedAt, a.scannedAt);
+
+  failListenerScan = false;
+  now += 15_000;
+  const newer = await scanner.scan(scopeA);
+  assert.equal(newer.scannedAt, now);
+  assert.equal(newer.summary.related, 1);
+});
+
+test('stopping a service invalidates the cached inventory and any scan that started earlier', async () => {
+  const listener = 'p200\ncnode\nn127.0.0.1:5180\n';
+  let running = true;
+  let pendingListenerRead;
+  const scanner = createRuntimeServiceScanner({
+    platform: 'darwin', processId: 100, userId: 501, now: () => 200_000,
+    async execute(file, args) {
+      if (file === 'ps') return '100 1 501 05:00 studio\n200 1 501 00:30 node vite\n';
+      if (args.includes('-d')) return 'p200\nn/workspace/A\n';
+      if (pendingListenerRead) {
+        const pending = pendingListenerRead;
+        pendingListenerRead = null;
+        return pending;
+      }
+      return running ? listener : '';
+    },
+    async stopProcess() { running = false; },
+  });
+  const { services: [service] } = await scanner.scan();
+  let finishOldRead;
+  pendingListenerRead = new Promise(resolve => { finishOldRead = resolve; });
+  const oldScan = scanner.scan({ mode: 'refresh' });
+  await scanner.stop(service);
+  const afterStop = await scanner.scan({ mode: 'summary' });
+  assert.equal(afterStop.summary.total, 0);
+  finishOldRead(listener);
+  await oldScan;
+  assert.equal((await scanner.scan({ mode: 'summary' })).summary.total, 0);
 });

@@ -39,7 +39,6 @@ const {
   getEngineSpec,
 } = require('./engines/catalog.cjs');
 const {
-  buildEnrichedEnv,
   prependBinaryDirToEnv,
   resolveEngineBinary,
 } = require('./engines/discovery.cjs');
@@ -188,10 +187,9 @@ function createTeamTerminalWallManager(deps = {}) {
   const resolveBinary = typeof deps.resolveBinary === 'function'
     ? deps.resolveBinary
     : async (spec, bot, overrides) => {
-        const enriched = await buildEnrichedEnv();
-        const customBin = bot?.customEngine?.binaryPath || overrides?.[spec.id] || '';
-        const binaryPath = await resolveEngineBinary(spec, { customBinary: customBin, env: enriched });
-        return { binaryPath, env: enriched };
+        const binaryPath = bot?.customEngine?.binaryPath || overrides?.[spec.id] || '';
+        const { probe, env } = await resolveEngineBinary(spec.id, { binaryPath });
+        return { binaryPath: probe.available ? probe.binaryPath : '', env };
       };
   const prepareOverlay = typeof deps.prepareOverlay === 'function'
     ? deps.prepareOverlay
@@ -220,6 +218,7 @@ function createTeamTerminalWallManager(deps = {}) {
 
   // Map<`${roomId}:${botId}`, SessionRecord>
   const sessions = new Map();
+  const starting = new Map();
   // Map<ownerId, { roomId: string, visibleBotIds: Set<string>, focusedBotId: string }>
   const viewers = new Map();
   // Set<(event, targetOwnerIds | null) => void>
@@ -491,6 +490,7 @@ function createTeamTerminalWallManager(deps = {}) {
         // Process may already have exited.
       }
     }
+    for (const done of session.firstDataResolvers?.splice(0) || []) done();
 
     if (session.overlayCleanup) {
       try {
@@ -521,7 +521,8 @@ function createTeamTerminalWallManager(deps = {}) {
   function enforceGlobalCap(excludeKey = '') {
     const settings = getSettings();
     const cap = Math.max(2, Math.min(16, Number(settings?.maxActiveBotTerminals || 8)));
-    while (countActivePtySessions() >= cap) {
+    const reserved = [...starting.keys()].filter((key) => !sessions.get(key)?.ptyProcess).length;
+    while (countActivePtySessions() + reserved >= cap) {
       // Pick LRU candidate that is not focused (prefer not visible).
       let candidate = null;
       for (const s of sessions.values()) {
@@ -573,7 +574,7 @@ function createTeamTerminalWallManager(deps = {}) {
     return hibernated;
   }
 
-  function getRoomTerminalWallSnapshot(roomId, { includeReplay = false, lastSequences = null } = {}) {
+  function getRoomTerminalWallSnapshot(roomId, { includeReplay = false, lastSequences = null, replayBotIds = null } = {}) {
     const room = loadRoom(roomId);
     if (!room) throw new Error('群聊不存在');
     const allBots = new Map(listBots().map((b) => [b.id, b]));
@@ -585,7 +586,10 @@ function createTeamTerminalWallManager(deps = {}) {
       const sinceSeq = lastSequences && Object.prototype.hasOwnProperty.call(lastSequences, botId)
         ? Number(lastSequences[botId])
         : null;
-      slots.push(toSlotDto(room, bot, existing, { includeReplay, sinceSequence: sinceSeq }));
+      slots.push(toSlotDto(room, bot, existing, {
+        includeReplay: includeReplay && (!replayBotIds || replayBotIds.has(botId)),
+        sinceSequence: sinceSeq,
+      }));
     }
     const settings = getSettings();
     return {
@@ -619,13 +623,19 @@ function createTeamTerminalWallManager(deps = {}) {
 
   function attachRoomTerminalWall(ownerId, roomId, { visibleBotIds = [], focusedBotId = '', lastSequences = null } = {}) {
     const visibleSet = new Set(Array.isArray(visibleBotIds) ? visibleBotIds.filter(Boolean) : []);
+    // Flush under the old audience before the snapshot. A timed batch must not
+    // straddle the snapshot sequence and repeat bytes already in its replay.
+    for (const botId of visibleSet) {
+      const session = sessions.get(sessionKey(roomId, botId));
+      if (session) flushSessionOutput(session);
+    }
     viewers.set(ownerId, {
       roomId,
       visibleBotIds: visibleSet,
       focusedBotId: typeof focusedBotId === 'string' ? focusedBotId : '',
     });
     startIdleSweeper();
-    return getRoomTerminalWallSnapshot(roomId, { includeReplay: true, lastSequences });
+    return getRoomTerminalWallSnapshot(roomId, { includeReplay: true, lastSequences, replayBotIds: visibleSet });
   }
 
   function detachRoomTerminalWall(ownerId, roomId = '') {
@@ -638,12 +648,22 @@ function createTeamTerminalWallManager(deps = {}) {
   }
 
   async function startBotTerminal(roomId, botId, options = {}) {
+    const key = sessionKey(roomId, botId);
+    const pending = starting.get(key);
+    if (pending) {
+      if (!pending.cancelled) return pending.promise;
+      // Wait for a stopped launch to release its overlay/worktree before reusing the slot.
+      await pending.promise.catch(() => {});
+      return startBotTerminal(roomId, botId, options);
+    }
+
     const room = loadRoom(roomId);
     if (!room) throw new Error('群聊不存在');
+    if (!room.botIds.includes(botId)) throw new Error('该 AI 成员不在此群聊');
     const bot = getBot(botId);
     if (!bot) throw new Error('AI 成员不存在');
 
-    const { kind, spec, activeTask } = resolveSlotKind(bot, room.workspace);
+    const { kind, spec } = resolveSlotKind(bot, room.workspace);
     if (kind === 'task_mirror') {
       return toSlotDto(room, bot, null);
     }
@@ -651,7 +671,6 @@ function createTeamTerminalWallManager(deps = {}) {
       return toSlotDto(room, bot, null);
     }
 
-    const key = sessionKey(roomId, botId);
     const existing = sessions.get(key);
     if (existing && existing.ptyProcess && !options.forceRestart && (existing.status === 'running' || existing.status === 'awaiting_input' || existing.status === 'starting')) {
       return toSlotDto(room, bot, existing, { includeReplay: false });
@@ -663,6 +682,32 @@ function createTeamTerminalWallManager(deps = {}) {
 
     enforceGlobalCap(key);
 
+    const launch = { roomId, botId, cancelled: false, worktree: null, overlayCleanup: null };
+    launch.promise = Promise.resolve()
+      .then(() => launchBotTerminal(room, bot, spec, existing, options, launch))
+      .finally(async () => {
+        try {
+          if (launch.overlayCleanup) {
+            try { launch.overlayCleanup(); } catch { /* best-effort cleanup */ }
+          }
+          if (launch.worktree) {
+            try { await discardWorktree(launch.worktree, { force: true }); } catch { /* best-effort cleanup */ }
+          }
+        } finally {
+          starting.delete(key);
+        }
+      });
+    starting.set(key, launch);
+    return launch.promise;
+  }
+
+  async function launchBotTerminal(room, bot, spec, existing, options, launch) {
+    const { roomId, botId } = launch;
+    const key = sessionKey(roomId, botId);
+    const ensureLaunchActive = () => {
+      if (launch.cancelled) throw new Error('终端启动已取消');
+    };
+    ensureLaunchActive();
     const cols = clampDim(options.cols, 100, 20, 400);
     const rows = clampDim(options.rows, 28, 6, 160);
     const settings = getSettings();
@@ -672,6 +717,7 @@ function createTeamTerminalWallManager(deps = {}) {
 
     const overrides = getBinaryOverrides();
     const { binaryPath, env: enrichedEnv } = await resolveBinary(spec, bot, overrides);
+    ensureLaunchActive();
     if (!binaryPath) {
       const errorMsg = `本机未检测到 ${spec.name}（${spec.binaries.join(' / ') || '自定义 CLI'}），请先安装或配置路径`;
       const failedSession = existing || {
@@ -705,6 +751,7 @@ function createTeamTerminalWallManager(deps = {}) {
         isolated = true;
       } else {
         const isRepo = await Promise.resolve(checkGitRepo(room.workspace)).catch(() => false);
+        ensureLaunchActive();
         if (isRepo) {
           try {
             const roomShort = slugSegment(roomId.slice(0, 8), 'room');
@@ -714,6 +761,7 @@ function createTeamTerminalWallManager(deps = {}) {
               branchName: `pi-team/wall-${roomShort}-${botSlug}`,
               label: `wall-${roomShort}-${botSlug}`,
             });
+            launch.worktree = worktreeHandle;
             if (worktreeHandle?.path) {
               executionCwd = worktreeHandle.path;
               branchName = worktreeHandle.branch || `pi-team/wall-${roomShort}-${botSlug}`;
@@ -729,6 +777,7 @@ function createTeamTerminalWallManager(deps = {}) {
         }
       }
     }
+    ensureLaunchActive();
 
     // Prepare capability overlay (Skills + Loopback Team MCP) if configured.
     let overlay = null;
@@ -743,6 +792,16 @@ function createTeamTerminalWallManager(deps = {}) {
     } catch {
       overlay = null;
     }
+    launch.overlayCleanup = overlay?.cleanup || null;
+    ensureLaunchActive();
+
+    // A board run may have claimed this member while the CLI was preparing.
+    const current = loadRoom(roomId);
+    const currentBot = getBot(botId);
+    if (!current?.botIds.includes(botId) || !currentBot) throw new Error('该 AI 成员不在此群聊');
+    const currentSlot = resolveSlotKind(currentBot, room.workspace);
+    if (currentSlot.kind !== 'pty') return toSlotDto(current, currentBot, null);
+    if (currentSlot.spec?.id !== spec.id) throw new Error('成员的执行引擎已变化，请重新启动终端');
 
     const resumeSessionId = options.resume !== false && spec.supportsResume
       ? (existing?.engineSessionId || '')
@@ -803,6 +862,8 @@ function createTeamTerminalWallManager(deps = {}) {
     };
 
     sessions.set(key, session);
+    launch.worktree = null;
+    launch.overlayCleanup = null;
     startIdleSweeper();
 
     let ptyProc;
@@ -976,8 +1037,10 @@ function createTeamTerminalWallManager(deps = {}) {
 
   function hibernateBotTerminal(roomId, botId, { screenSnapshot = '', reason = 'manual' } = {}) {
     const key = sessionKey(roomId, botId);
+    const pending = starting.get(key);
+    if (pending) pending.cancelled = true;
     const session = sessions.get(key);
-    if (!session) return { ok: false };
+    if (!session) return { ok: Boolean(pending) };
 
     const snapshotText = typeof screenSnapshot === 'string' && screenSnapshot.trim()
       ? screenSnapshot.slice(-MAX_HIBERNATE_SNAPSHOT_CHARS)
@@ -1005,6 +1068,8 @@ function createTeamTerminalWallManager(deps = {}) {
 
   function stopBotTerminal(roomId, botId) {
     const key = sessionKey(roomId, botId);
+    const pending = starting.get(key);
+    if (pending) pending.cancelled = true;
     const session = sessions.get(key);
     if (!session) return { ok: true };
     session.status = 'exited';
@@ -1025,7 +1090,7 @@ function createTeamTerminalWallManager(deps = {}) {
     const allBots = new Map(listBots().map((b) => [b.id, b]));
     const candidateIds = all
       ? [...room.botIds]
-      : (Array.isArray(targetBotIds) && targetBotIds.length > 0 ? targetBotIds : [...room.botIds]);
+      : (Array.isArray(targetBotIds) ? targetBotIds : []);
     const validIds = [...new Set(candidateIds)].filter((id) => room.botIds.includes(id) && allBots.has(id));
     if (validIds.length === 0) throw new Error('当前群聊暂无可广播的目标成员');
 
@@ -1060,14 +1125,17 @@ function createTeamTerminalWallManager(deps = {}) {
             });
             continue;
           }
-          await waitForSessionReady(session);
         }
+        if (!session.hasReceivedData) await waitForSessionReady(session);
 
         const needsBracketed = cleanText.includes('\n') || cleanText.length > 120;
         const payload = (needsBracketed && session.bracketedPaste)
           ? `${BRACKETED_PASTE_START}${cleanText}${BRACKETED_PASTE_END}`
           : cleanText;
-        writeBotTerminal(roomId, botId, submit ? `${payload}\r` : payload);
+        if (sessions.get(sessionKey(roomId, botId)) !== session
+          || !writeBotTerminal(roomId, botId, submit ? `${payload}\r` : payload).ok) {
+          throw new Error('终端已停止，指令未发送');
+        }
         results.push({
           botId,
           botName: bot.name,
@@ -1091,6 +1159,8 @@ function createTeamTerminalWallManager(deps = {}) {
 
   function disposeRoomBotTerminal(roomId, botId, { removeWorktree = true } = {}) {
     const key = sessionKey(roomId, botId);
+    const pending = starting.get(key);
+    if (pending) pending.cancelled = true;
     const session = sessions.get(key);
     if (!session) return { ok: true };
     sessions.delete(key);
@@ -1099,6 +1169,9 @@ function createTeamTerminalWallManager(deps = {}) {
   }
 
   function disposeRoomTerminalWall(roomId, { removeWorktree = true } = {}) {
+    for (const launch of starting.values()) {
+      if (launch.roomId === roomId) launch.cancelled = true;
+    }
     for (const [key, session] of [...sessions.entries()]) {
       if (session.roomId !== roomId) continue;
       sessions.delete(key);
@@ -1111,6 +1184,9 @@ function createTeamTerminalWallManager(deps = {}) {
   }
 
   function disposeBotTerminalsAcrossRooms(botId, { removeWorktree = true } = {}) {
+    for (const launch of starting.values()) {
+      if (launch.botId === botId) launch.cancelled = true;
+    }
     for (const [key, session] of [...sessions.entries()]) {
       if (session.botId !== botId) continue;
       sessions.delete(key);
@@ -1120,6 +1196,7 @@ function createTeamTerminalWallManager(deps = {}) {
   }
 
   function shutdownTeamTerminalWall() {
+    for (const launch of starting.values()) launch.cancelled = true;
     if (idleSweepTimer) {
       clearInterval(idleSweepTimer);
       idleSweepTimer = null;

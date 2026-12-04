@@ -294,15 +294,3 @@
   justify-content: flex-end;
   gap: var(--space-2);
 }
-
-.mobile-settings-danger-solid {
-  height: 34px;
-  padding: 0 14px;
-  border-radius: var(--radius-control);
-  border: none;
-  background: var(--error);
-  color: var(--on-button);
-  font-size: var(--text-label);
-  font-weight: var(--weight-semibold);
-  cursor: pointer;
-}

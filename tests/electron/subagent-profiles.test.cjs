@@ -52,16 +52,19 @@ test('saved roles survive reopen, rename, concurrent editing and deletion withou
   assert.deepEqual(listSubagentProfiles(), []);
 });
 
-test('the three portrait families each ship sixteen different selectable assets', () => {
+test('each subagent portrait family ships eighteen paired identities', () => {
   const groups = require('../../assets/settings/subagent-avatars.json');
   const ids = Object.values(groups).flatMap(group => Object.keys(group));
   assert.deepEqual(Object.keys(groups), ['girls', 'boys', 'animals']);
-  assert.ok(Object.values(groups).every(group => Object.keys(group).length === 16));
-  assert.equal(new Set(ids).size, 48);
+  assert.ok(Object.values(groups).every(group => Object.keys(group).length === 18));
+  assert.equal(new Set(ids).size, 54);
   const dir = path.join(__dirname, '../../web/src/features/subagents/avatars');
-  const contents = ids.map(id => fs.readFileSync(path.join(dir, id + '.webp')));
+  const contents = ids.flatMap(id => [
+    fs.readFileSync(path.join(dir, id + '.webp')),
+    fs.readFileSync(path.join(dir, 'pop3d', id + '.webp')),
+  ]);
   assert.ok(contents.every(file => file.toString('ascii', 8, 12) === 'WEBP'));
-  assert.equal(new Set(contents.map(file => require('node:crypto').createHash('sha256').update(file).digest('hex'))).size, 48);
+  assert.equal(new Set(contents.map(file => require('node:crypto').createHash('sha256').update(file).digest('hex'))).size, 108);
 });
 
 test('role overrides stay sparse across save, legacy edits and changes to workspace defaults', () => {

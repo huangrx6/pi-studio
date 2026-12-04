@@ -179,3 +179,19 @@ test('resolveUpdateFlowPhase maps installer snapshots without inventing a mid-do
   assert.equal(resolveUpdateFlowPhase('downloaded', { progress: 100 }, 'install'), 'installing');
   assert.equal(resolveUpdateFlowPhase('available', { progress: 0 }), null);
 });
+
+test('install keeps the dialog locked in restarting state after onInstall resolves', async () => {
+  let calls = 0;
+  const h = harness({ state: 'downloaded' }, { onInstall: async () => { calls += 1; } });
+  h.button('立即重启并更新').props.onClick();
+  await tick();
+  h.refresh();
+  assert.equal(calls, 1);
+  const restarting = h.button('正在重启…');
+  assert.ok(restarting, 'install button stays in restarting state until app quits');
+  assert.equal(restarting.props.disabled, true);
+  assert.equal(h.button('稍后安装').props.disabled, true);
+  restarting.props.onClick();
+  await tick();
+  assert.equal(calls, 1);
+});

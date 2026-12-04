@@ -702,32 +702,32 @@ export function MobileCanvas({
                   <div className="rc-devices-hero-left">
                     <div className="rc-devices-title-row">
                       <h1>已配对设备</h1>
-                      <span className="rc-devices-count">{devices.length}</span>
+                      {devices.length > 0 && <span className="rc-devices-count">{devices.length}</span>}
                     </div>
                     <div className="rc-devices-host-meta">
                       <span className={`rc-web3-pill-dot ${relayReady ? 'is-ok' : ''}`} />
                       <span>{hostName}</span>
                       <span className="rc-pill-divider" aria-hidden="true" />
-                      <button
+                      {fpGroups.length >= 6 ? <button
                         type="button"
                         className="rc-fp-copy-inline"
                         title="点击复制本机指纹"
                         onClick={handleCopyFp}
                       >
-                        <code>{fpGroups.length >= 6 ? fpGroups.join(' · ') : '待生成指纹'}</code>
+                        <code>{fpGroups.join(' · ')}</code>
                         {copiedFp ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
-                      </button>
+                      </button> : <span>待生成指纹</span>}
                     </div>
                   </div>
 
-                  <button
+                  {devices.length > 0 && <button
                     type="button"
                     className="rc-web3-cta-primary rc-cta-compact"
                     onClick={() => onSelectView?.('pairing')}
                   >
                     <Plus aria-hidden="true" />
                     <span>配对新设备</span>
-                  </button>
+                  </button>}
                 </header>
 
 
@@ -737,14 +737,14 @@ export function MobileCanvas({
                       <img src={activeDefaultDeviceArt.darkSrc} alt="" className="rc-empty-art-3d is-dark-art" decoding="async" />
                       <img src={activeDefaultDeviceArt.lightSrc} alt="" className="rc-empty-art-3d is-light-art" decoding="async" />
                     </div>
-                    <h2>暂未配对随身设备</h2>
-                    <p>在「手机配对」中扫码授权后，设备与实时权限将显示在此处。</p>
+                    <h2>还没有配对设备</h2>
+                    <p>配对后，可在这里查看设备的连接状态和访问权限。</p>
                     <button
                       type="button"
                       className="rc-web3-cta-primary rc-cta-compact"
                       onClick={() => onSelectView?.('pairing')}
                     >
-                      <span>前往签发配对码</span>
+                      <span>前往手机配对</span>
                       <ArrowRight aria-hidden="true" />
                     </button>
                   </section>
@@ -863,7 +863,7 @@ export function MobileCanvas({
                                   </button>
                                   <button
                                     type="button"
-                                    className="rc-btn-mini is-danger"
+                                    className="rc-btn-mini danger-button"
                                     onClick={() => void handleRevokeDevice(dev.id)}
                                   >
                                     撤销

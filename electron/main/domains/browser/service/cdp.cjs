@@ -11,6 +11,7 @@ const { assertBrowserCdpAllowed, isBrowserCdpEnabled } = require('./settings.cjs
 const attachedByTab = new Map();
 /** @type {Map<string, { colorScheme: string, reducedMotion: string, cssKey: string }>} */
 const emulatedMediaByTab = new Map();
+const scopedDebuggers = new WeakMap();
 
 const VALID_COLOR_SCHEMES = new Set(['light', 'dark', 'no-preference', '']);
 const VALID_REDUCED_MOTIONS = new Set(['reduce', 'no-preference', '']);
@@ -121,10 +122,15 @@ async function setTabMediaEmulation(contents, tabId, options = {}) {
         // Ignore if debugger detached mid-navigation.
       }
       if (!attachedByTab.has(key)) {
-        try {
-          contents.debugger.detach();
-        } catch {
-          // Best effort.
+        const lease = scopedDebuggers.get(contents);
+        if (lease && emulatedMediaByTab.has(key)) {
+          lease.owned = true;
+        } else if (!lease) {
+          try {
+            contents.debugger.detach();
+          } catch {
+            // Best effort.
+          }
         }
       }
     }
@@ -147,29 +153,103 @@ function getTabMediaEmulation(tabId) {
 }
 
 /**
- * Run a tightly scoped, read-only internal CDP operation and detach the debugger
- * immediately afterwards unless L4 browser_cdp or active media emulation owns it.
+ * Lease the debugger for a scoped internal operation. Release it after the
+ * last operation unless L4 access or media emulation still owns the connection.
  */
-async function withReadOnlyCdp(contents, tabId, work) {
+async function withScopedCdp(contents, tabId, work) {
   if (!contents || contents.isDestroyed()) throw new Error('标签页面不可用');
   const key = String(tabId || contents.id || '');
-  const wasAttached = isDebuggerAttached(contents);
-  if (!wasAttached) {
-    contents.debugger.attach('1.3');
+  let lease = scopedDebuggers.get(contents);
+  if (!lease) {
+    lease = { users: 0, owned: !isDebuggerAttached(contents) };
+    if (lease.owned) contents.debugger.attach('1.3');
+    scopedDebuggers.set(contents, lease);
   }
+  lease.users += 1;
   try {
     return await work(contents.debugger);
   } finally {
-    if (!wasAttached && !attachedByTab.has(key) && !emulatedMediaByTab.has(key)) {
-      try {
-        if (!contents.isDestroyed() && isDebuggerAttached(contents)) {
-          contents.debugger.detach();
+    lease.users -= 1;
+    if (lease.users === 0) {
+      scopedDebuggers.delete(contents);
+      if (lease.owned && !attachedByTab.has(key) && !emulatedMediaByTab.has(key)) {
+        try {
+          if (!contents.isDestroyed() && isDebuggerAttached(contents)) contents.debugger.detach();
+        } catch {
+          // Best effort.
         }
-      } catch {
-        // Best effort.
       }
     }
   }
+}
+
+/** Own a short-lived session on this guest. Flattened child sessions cover frames in other renderers. */
+async function withFrameCdp(contents, tabId, { includeIframes = true, frameTreeTimeoutMs }, work) {
+  return withScopedCdp(contents, tabId, async (debuggerClient) => {
+    const { targetInfo } = await debuggerClient.sendCommand('Target.getTargetInfo');
+    const { sessionId: rootSession } = await debuggerClient.sendCommand('Target.attachToTarget', {
+      targetId: targetInfo.targetId,
+      flatten: true,
+    });
+    const sessions = new Map([[rootSession, null]]);
+    const onMessage = (_event, method, params, session) => {
+      if (!sessions.has(session)) return;
+      if (method === 'Target.attachedToTarget' && params.targetInfo.type === 'iframe') {
+        sessions.set(params.sessionId, { session, frameId: params.targetInfo.parentFrameId, targetId: params.targetInfo.targetId });
+      }
+      if (method === 'Target.detachedFromTarget') sessions.delete(params.sessionId);
+    };
+    const send = (session, method, args = {}) => debuggerClient.sendCommand(method, args, session);
+    async function sendFrameDiscovery(session, method, args) {
+      if (!frameTreeTimeoutMs || session === rootSession) return send(session, method, args);
+      // A child renderer can disappear while Chromium is still holding its session open.
+      let timer;
+      try {
+        return await Promise.race([
+          send(session, method, args),
+          new Promise((_, reject) => {
+            timer = setTimeout(() => reject(new Error('iframe 的渲染进程正在切换')), frameTreeTimeoutMs);
+          }),
+        ]);
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+    const frames = new Map();
+    let root;
+    function addTree(tree, session, parentId) {
+      if (frames.size >= 100) return;
+      const { id, loaderId, securityOrigin, url } = tree.frame;
+      const frame = { id, loaderId, securityOrigin, url, session, parentId };
+      frames.set(id, frame);
+      if (session === rootSession && !root) root = frame;
+      if (includeIframes) {
+        for (const child of tree.childFrames || []) addTree(child, session, id);
+      }
+    }
+    debuggerClient.on('message', onMessage);
+    try {
+      // Map iteration also visits sessions attached while walking an ancestor session.
+      for (const [session, parent] of sessions) {
+        if (frames.size >= 100) break;
+        try {
+          if (includeIframes) {
+            await sendFrameDiscovery(session, 'Target.setAutoAttach', {
+              autoAttach: true, waitForDebuggerOnStart: false, flatten: true, filter: [{ type: 'iframe' }],
+            });
+          }
+          const { frameTree } = await sendFrameDiscovery(session, 'Page.getFrameTree');
+          addTree(frameTree, session, parent?.frameId || frameTree.frame.parentId || '');
+        } catch (error) {
+          if (!parent || sessions.has(session)) throw error;
+        }
+      }
+      return await work({ root, rootSession, frames, sessions, send });
+    } finally {
+      debuggerClient.removeListener('message', onMessage);
+      await debuggerClient.sendCommand('Target.detachFromTarget', { sessionId: rootSession }).catch(() => {});
+    }
+  });
 }
 
 /**
@@ -180,7 +260,7 @@ async function getMatchedStylesCdp(contents, tabId, selector) {
   const sel = String(selector || '').trim();
   if (!sel) return null;
   try {
-    return await withReadOnlyCdp(contents, tabId, async (dbg) => {
+    return await withScopedCdp(contents, tabId, async (dbg) => {
       await dbg.sendCommand('DOM.enable').catch(() => {});
       await dbg.sendCommand('CSS.enable').catch(() => {});
       const doc = await dbg.sendCommand('DOM.getDocument', { depth: 1, pierce: true });
@@ -261,7 +341,7 @@ async function captureFullPageScreenshotCdp(contents, tabId, options = {}) {
   const targetWidth = Math.max(1, Math.min(dims.viewportWidth || dims.width, dims.width));
   const clippedHeight = Math.min(maxHeight, dims.height);
   const scale = Math.min(1, maxWidth / Math.max(1, targetWidth));
-  const shot = await withReadOnlyCdp(contents, tabId, async (dbg) => dbg.sendCommand('Page.captureScreenshot', {
+  const shot = await withScopedCdp(contents, tabId, async (dbg) => dbg.sendCommand('Page.captureScreenshot', {
     format: 'jpeg',
     quality,
     captureBeyondViewport: true,
@@ -355,4 +435,5 @@ module.exports = {
   listBrowserCdpSessions,
   sendBrowserCdp,
   setTabMediaEmulation,
+  withFrameCdp,
 };

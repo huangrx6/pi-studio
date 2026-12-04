@@ -16,6 +16,7 @@ import { LoadingState } from '../../shared/ui/LoadingState';
 import { SettingsDialog } from '../../shared/settings/SettingsDialog';
 import { useSettingsToast } from '../../shared/settings/SettingsToast';
 import { errorText } from '../../shared/lib/error-text';
+import { loadStoredTemporaryChatOrder, saveStoredTemporaryChatOrder } from '../../shared/lib/stored-ui-state';
 
 function formatCompactTime(timestamp: number): string {
   if (!timestamp || !Number.isFinite(timestamp)) return '';
@@ -29,6 +30,13 @@ function formatCompactTime(timestamp: number): string {
   if (diffDay < 7) return `${diffDay}d`;
   const date = new Date(timestamp);
   return `${date.getMonth() + 1}/${date.getDate()}`;
+}
+
+function applyHistoryOrder(history: readonly TemporaryChatSummary[], order: readonly string[]) {
+  if (!order.length) return history;
+  const positions = new Map(order.map((id, index) => [id, index]));
+  // New records retain their recent-first placement ahead of manually sorted records.
+  return [...history].sort((a, b) => (positions.get(a.id) ?? -1) - (positions.get(b.id) ?? -1));
 }
 
 export function TemporaryHistoryList({
@@ -64,22 +72,44 @@ export function TemporaryHistoryList({
   const [renameBusy, setRenameBusy] = useState(false);
   const [renameError, setRenameError] = useState<string | null>(null);
   const [mutatingId, setMutatingId] = useState<string | null>(null);
+  const [order, setOrder] = useState(loadStoredTemporaryChatOrder);
+  const [dragSource, setDragSource] = useState<{ id: string; archived: boolean } | null>(null);
+  const [dropId, setDropId] = useState<string | null>(null);
 
   const normalizedQuery = query.trim().toLowerCase();
+  const activeRows = useMemo(() => applyHistoryOrder(history, order.active), [history, order.active]);
+  const archivedRows = useMemo(() => applyHistoryOrder(archivedHistory, order.archived), [archivedHistory, order.archived]);
   const filteredActive = useMemo(
     () => (normalizedQuery
-      ? history.filter(item => (item.title || '临时对话').toLowerCase().includes(normalizedQuery))
-      : history),
-    [history, normalizedQuery],
+      ? activeRows.filter(item => (item.title || '临时对话').toLowerCase().includes(normalizedQuery))
+      : activeRows),
+    [activeRows, normalizedQuery],
   );
   const filteredArchived = useMemo(
     () => (normalizedQuery
-      ? archivedHistory.filter(item => (item.title || '临时对话').toLowerCase().includes(normalizedQuery))
-      : archivedHistory),
-    [archivedHistory, normalizedQuery],
+      ? archivedRows.filter(item => (item.title || '临时对话').toLowerCase().includes(normalizedQuery))
+      : archivedRows),
+    [archivedRows, normalizedQuery],
   );
   const totalCount = history.length + archivedHistory.length;
   const archivedExpanded = showArchived || Boolean(normalizedQuery && filteredArchived.length > 0);
+  const dragRows = dragSource?.archived ? archivedRows : activeRows;
+  const dragIndex = dragSource ? dragRows.findIndex(item => item.id === dragSource.id) : -1;
+
+  function clearDrag() {
+    setDragSource(null);
+    setDropId(null);
+  }
+
+  function dropOn(item: TemporaryChatSummary) {
+    const targetIndex = dragRows.indexOf(item);
+    const reordered = dragRows.map(row => row.id);
+    reordered.splice(targetIndex, 0, ...reordered.splice(dragIndex, 1));
+    const nextOrder = { ...order, [dragSource?.archived ? 'archived' : 'active']: reordered };
+    setOrder(nextOrder);
+    if (!saveStoredTemporaryChatOrder(nextOrder)) showToast('临时对话排序保存失败', 'error');
+    clearDrag();
+  }
 
   function openRename(item: TemporaryChatSummary) {
     setRenameTarget(item);
@@ -154,10 +184,32 @@ export function TemporaryHistoryList({
     const isActive = item.id === activeId;
     const isBusy = mutatingId === item.id;
     const isMenuOpen = menuState?.item.id === item.id;
+    const isDragging = dragSource?.id === item.id;
+    const canDrop = dragIndex >= 0 && dragSource?.archived === isArchived && !isDragging;
+    const dropClass = canDrop && dropId === item.id
+      ? (dragRows.indexOf(item) > dragIndex ? ' drop-after' : ' drop-before')
+      : '';
     return (
       <div
         key={item.id}
+        role="listitem"
         className={`sidebar-row-shell session-row-shell temp-history-row-shell${isMenuOpen ? ' is-menu-open' : ''}`}
+        onDragOver={(event) => {
+          if (!canDrop) return;
+          event.preventDefault();
+          event.dataTransfer.dropEffect = 'move';
+          setDropId(item.id);
+        }}
+        onDragLeave={(event) => {
+          const next = event.relatedTarget;
+          if (next instanceof Node && event.currentTarget.contains(next)) return;
+          setDropId(current => current === item.id ? null : current);
+        }}
+        onDrop={(event) => {
+          if (!canDrop) return;
+          event.preventDefault();
+          dropOn(item);
+        }}
         onContextMenu={(event) => {
           event.preventDefault();
           const moreBtn = event.currentTarget.querySelector<HTMLButtonElement>('button[aria-haspopup="menu"]');
@@ -166,9 +218,16 @@ export function TemporaryHistoryList({
       >
         <button
           type="button"
-          className={`session-row temp-history-row${isActive ? ' is-active' : ''}${isArchived ? ' is-archived' : ''}`}
+          className={`session-row temp-history-row${isActive ? ' is-active' : ''}${isArchived ? ' is-archived' : ''}${isDragging ? ' is-dragging' : ''}${dropClass}`}
           aria-current={isActive ? 'page' : undefined}
           title={label}
+          draggable
+          onDragStart={(event) => {
+            event.dataTransfer.effectAllowed = 'move';
+            event.dataTransfer.setData('application/x-pi-studio-temporary-chat', item.id);
+            setDragSource({ id: item.id, archived: isArchived });
+          }}
+          onDragEnd={clearDrag}
           onClick={() => onOpen(item.id)}
         >
           <span className="session-title">{label}</span>

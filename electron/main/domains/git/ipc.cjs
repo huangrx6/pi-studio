@@ -75,13 +75,13 @@ function registerGitWorkspaceIpc() {
         : handler(cwd, input);
     });
   }
-  ipcMain.handle('pi:git-workspace-status', async (event, cwd, repository) => {
+  ipcMain.handle('pi:git-workspace-status', async (event, cwd, repository, mode) => {
     assertMainWindow(event);
     if (repository && repository !== '.') {
       checkWorkspace(cwd);
-      return getGitWorkspaceStatus(await resolveGitRepository(cwd, repository));
+      return getGitWorkspaceStatus(await resolveGitRepository(cwd, repository), mode);
     }
-    return getGitWorkspaceStatus(typeof cwd === 'string' ? cwd : '');
+    return getGitWorkspaceStatus(typeof cwd === 'string' ? cwd : '', mode);
   });
   ipcMain.handle('pi:git-worktree', async (event, cwd, input) => {
     assertMainWindow(event);

@@ -166,16 +166,21 @@
   min-height: var(--control-sm);
   height: auto;
   padding: var(--space-1) var(--space-3);
-  border: 1px solid var(--text);
+  border-width: 1px;
+  border-style: solid;
   border-radius: var(--radius-button);
-  background: var(--text);
-  color: var(--bg);
   font-size: var(--text-label);
   font-weight: var(--weight-medium);
   box-shadow: none;
 }
 
-.settings-content :is(.settings-save, .primary-button, .settings-page-header .settings-add-button):hover:not(:disabled) {
+.settings-content :is(.settings-save, .primary-button, .settings-page-header .settings-add-button):where(:not(.danger-button)) {
+  border-color: var(--text);
+  background: var(--text);
+  color: var(--bg);
+}
+
+.settings-content :is(.settings-save, .primary-button, .settings-page-header .settings-add-button):hover:not(:disabled, .danger-button) {
   border-color: var(--text);
   background: var(--text);
   color: var(--bg);

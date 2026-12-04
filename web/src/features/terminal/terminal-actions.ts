@@ -11,7 +11,6 @@ export const MAX_TERMINAL_FONT_SIZE = 20;
 export const DEFAULT_TERMINAL_FONT_SIZE = 12;
 
 /** 粘贴内容超过这些阈值就先确认：终端里一次回车就可能执行整段脚本。 */
-const PASTE_LINE_THRESHOLD = 1;
 const PASTE_CHAR_THRESHOLD = 400;
 
 /** 把字号夹到可用区间；非法输入退回默认值。 */
@@ -35,9 +34,7 @@ export function stepTerminalFontSize(current: unknown, direction: 1 | -1): numbe
  */
 export function needsPasteConfirm(text: string): boolean {
   if (typeof text !== 'string' || !text) return false;
-  if (text.length > PASTE_CHAR_THRESHOLD) return true;
-  const lines = text.split(/\r\n?|\n/u).filter((line) => line.trim().length > 0);
-  return lines.length > PASTE_LINE_THRESHOLD;
+  return text.length > PASTE_CHAR_THRESHOLD || /[\r\n]/u.test(text);
 }
 
 /** 终端里的按键意图；null 表示交回 xterm 与 shell。 */

@@ -11,8 +11,27 @@ function popupObservation(target, windowId, shot) {
   }
   return {
     target: targetKey(target), windowId: Number(windowId), bounds: shot.bounds,
+    frameId: shot.frameId, imageWidth: shot.imageWidth, imageHeight: shot.imageHeight, ownerPid: shot.ownerPid,
     regions: geometry(shot.popupRegions), panels: geometry(shot.panels),
   };
+}
+
+function frameChanged() {
+  return Object.assign(new Error('窗口画面已失效，请重新截取目标窗口后再坐标操作。'), { code: 'desktop_frame_changed' });
+}
+
+function sameBounds(previous, current) {
+  return previous && current && ['x', 'y', 'width', 'height'].every(key => Math.abs(previous[key] - current[key]) <= 1);
+}
+
+function bindFrame(action, observation, target, windowId, owned) {
+  if (!action?.frameId) return action;
+  if (observation?.frameId !== action.frameId || observation.windowId !== Number(windowId) ||
+      observation.target !== targetKey(target) || !sameBounds(observation.bounds, owned?.bounds) ||
+      (observation.ownerPid != null && observation.ownerPid !== owned?.pid)) throw frameChanged();
+  if (action.popupWindowId == null && ((action.imageWidth != null && action.imageWidth !== observation.imageWidth) ||
+      (action.imageHeight != null && action.imageHeight !== observation.imageHeight))) throw frameChanged();
+  return { ...action, observedBounds: observation.bounds, observedPid: owned?.pid };
 }
 
 function popupChanged() {
@@ -56,4 +75,4 @@ function bindPopupClick(action, observation, target, windowId) {
     popupWindowId: region.windowId, popupBounds: region.bounds };
 }
 
-module.exports = { popupObservation, bindPopupClick, popupChanged };
+module.exports = { popupObservation, bindPopupClick, popupChanged, bindFrame, sameBounds };

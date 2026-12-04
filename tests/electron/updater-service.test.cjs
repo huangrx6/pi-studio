@@ -51,7 +51,7 @@ function fixture() {
   });
   module.exports.initializeUpdater();
   return {
-    service: module.exports, notifications,
+    service: module.exports, notifications, autoUpdater,
     emit: info => autoUpdater.emit('update-downloaded', info),
     get reveals() { return reveals; },
     get opens() { return messages.filter(message => message.channel === 'pi:open-update').length; },
@@ -93,4 +93,14 @@ test('buildless release metadata deduplicates using its version', () => {
   const h = fixture(); h.emit({ version: '1.3.0' }); h.emit({ version: '1.3.0' });
   h.emit({ version: '1.4.0' });
   assert.equal(h.opens, 2); assert.equal(h.notifications.length, 2);
+});
+
+test('installUpdate ignores repeated clicks once quitAndInstall is in progress', () => {
+  const h = fixture();
+  let quitCalls = 0;
+  h.autoUpdater.quitAndInstall = () => { quitCalls += 1; };
+  h.emit({ version: '1.3.0', buildId: 'build-a' });
+  assert.equal(h.service.installUpdate().started, true);
+  assert.equal(h.service.installUpdate().started, true);
+  assert.equal(quitCalls, 1);
 });

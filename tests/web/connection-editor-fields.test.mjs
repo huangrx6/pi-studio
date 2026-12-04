@@ -76,7 +76,7 @@ test('configured provider advanced fields are discoverable; collapsed invalid fi
 test('MCP retains explicit credential clearing after the text is erased and restores text after cancelling clear', () => {
   let draft = { ...mcp, env: '' };
   const h = harness('mcp/McpEditorFields.tsx', 'McpEditorFields', { draft, setDraft: update => { draft = update(draft); }, editing: true, mcpTesting: false, settingsBusy: false, testCurrentMcp() {}, testResult: null });
-  assert.match(h.text(), /全局 MCP 连接/); assert.match(h.text(), /清除全部已保存环境变量/);
+  assert.match(h.text(), /适用于所有工作区/); assert.match(h.text(), /清除全部已保存环境变量/);
   h.find(input('mcp-env')).props.onChange({ target: { value: 'TOKEN=unchanged-draft' } });
   h.find(node => node.props?.type === 'checkbox').props.onChange({ target: { checked: true } }); h.render({ draft });
   assert.equal(h.find(input('mcp-env')).props.disabled, true); assert.match(h.text(), /上方输入不会生效/);

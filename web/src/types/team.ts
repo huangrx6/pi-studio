@@ -301,7 +301,12 @@ export type TeamEngineHealthResult = {
 };
 
 export type TeamVisualTheme = 'anime' | 'sculpture';
-export type TeamRoomViewMode = 'chat' | 'cli-wall';
+export type TeamRoomViewMode = 'chat' | 'split' | 'cli-wall';
+
+export type TeamRoomActiveTask = Pick<TeamTask, 'id' | 'seqNo' | 'title' | 'status' | 'assigneeBotId'> & {
+  startedAt: number;
+  preview?: string;
+};
 export type TeamWallIsolationMode = 'worktree' | 'shared';
 
 export type TeamSettings = {
@@ -418,8 +423,11 @@ export type TeamBotResources = {
 
 export type TeamStateChangedEvent = {
   workspace?: string;
+  roomId?: string;
+  preview?: string;
   kind?: 'bot' | 'squad' | 'room' | 'task' | 'settings' | 'template';
   id?: string;
+  messageId?: string;
   meta?: boolean;
   deleted?: boolean;
   streaming?: boolean;
@@ -525,6 +533,9 @@ export type TeamTaskTranscript = {
   messages: import('./chat-types').ChatMessage[];
   running: boolean;
   hasOlder: boolean;
+  activeRunId: string;
+  canSteer: boolean;
+  pendingRoomDecision: boolean;
 };
 
 export type TeamRoomMessageKind =

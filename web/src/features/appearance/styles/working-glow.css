@@ -1,28 +1,21 @@
 /* 克制的工作流光动效：仅在智能体工作或会话运行时激活，空闲自动淡出零占用。
+ * 全部动画仅驱动 GPU 合成属性（opacity / transform），避免 @property 渐变在主线程逐帧重绘。
  * 所有色彩均取自 palette.css 的 --glow-* / --session-glow-* 语义令牌，亮暗主题与配色自动跟随。 */
 
-@keyframes pi-glow-spin {
-  from { --pi-glow-angle: 0deg; }
-  to { --pi-glow-angle: 360deg; }
-}
-
 @keyframes pi-glow-breathe {
-  0%, 100% { opacity: 0.62; }
+  0%, 100% { opacity: 0.52; }
   50% { opacity: 1; }
 }
 
 @keyframes pi-session-marquee {
   0% {
-    --session-glow-x: 12%;
-    --session-beam-x: 12%;
+    transform: translate3d(-45%, 0, 0);
   }
   50% {
-    --session-glow-x: 88%;
-    --session-beam-x: 88%;
+    transform: translate3d(45%, 0, 0);
   }
   100% {
-    --session-glow-x: 12%;
-    --session-beam-x: 12%;
+    transform: translate3d(-45%, 0, 0);
   }
 }
 
@@ -45,14 +38,11 @@
   inset: -2px;
   padding: 2px;
   z-index: 2;
-  background: conic-gradient(
-    from var(--pi-glow-angle),
-    transparent 0deg,
-    transparent 165deg,
-    var(--glow-c1) 245deg,
-    var(--glow-c2) 305deg,
-    var(--glow-c3) 344deg,
-    transparent 360deg
+  background: linear-gradient(
+    120deg,
+    var(--glow-c1) 0%,
+    var(--glow-c2) 50%,
+    var(--glow-c3) 100%
   );
   -webkit-mask:
     linear-gradient(var(--mask-opaque) 0 0) content-box,
@@ -82,16 +72,18 @@
 :root[data-composer-glow="on"] .composer.is-working::before,
 .general-glow-preview-composer.is-working::before {
   opacity: 1;
-  animation: pi-glow-spin 3.2s linear infinite;
+  animation: pi-glow-breathe 2.6s ease-in-out infinite;
+  will-change: opacity;
 }
 
 :root[data-composer-glow="on"] .composer.is-working::after,
 .general-glow-preview-composer.is-working::after {
   opacity: 1;
-  animation: pi-glow-breathe 3s ease-in-out infinite;
+  animation: pi-glow-breathe 2.6s ease-in-out infinite;
+  will-change: opacity;
 }
 
-/* 侧栏运行中会话走马灯流光：仅在对话进行中（is-running）显示底边高光束 + 柔光漫射，空闲零光效 */
+/* 侧栏运行中会话走马灯流光：仅在对话进行中（is-running）显示 GPU 合成底边高光束，空闲零光效 */
 .session-row,
 .general-glow-preview-session {
   position: relative;
@@ -99,37 +91,18 @@
 
 :root[data-sidebar-glow="on"] .app .shell-sidebar .session-row.is-running,
 .general-glow-preview-session.is-running {
-  --session-glow-x: 12%;
-  --session-beam-x: 12%;
-  background-image:
-    radial-gradient(
-      ellipse 30% 56% at var(--session-glow-x) 108%,
-      var(--session-glow-bounce) 0%,
-      transparent 72%
-    ),
-    radial-gradient(
-      ellipse 56% 114% at var(--session-glow-x) 118%,
-      var(--session-glow-core) 0%,
-      var(--session-glow-mid) 44%,
-      transparent 78%
-    );
-  animation: pi-session-marquee 3.2s ease-in-out infinite;
+  overflow: hidden;
+  background-image: linear-gradient(
+    to top,
+    var(--session-glow-bounce) 0%,
+    transparent 62%
+  );
 }
 
 :root[data-sidebar-glow="on"] .app .shell-sidebar .session-row.is-running.is-active,
 :root[data-sidebar-glow="on"] .app .shell-sidebar .session-row.is-running.is-active:hover {
   background-image:
-    radial-gradient(
-      ellipse 30% 56% at var(--session-glow-x) 108%,
-      var(--session-glow-bounce) 0%,
-      transparent 72%
-    ),
-    radial-gradient(
-      ellipse 56% 114% at var(--session-glow-x) 118%,
-      var(--session-glow-core) 0%,
-      var(--session-glow-mid) 44%,
-      transparent 78%
-    ),
+    linear-gradient(to top, var(--session-glow-bounce) 0%, transparent 62%),
     var(--session-active-bg);
 }
 
@@ -137,26 +110,22 @@
 .general-glow-preview-session.is-running::after {
   content: '';
   position: absolute;
-  inset: 0;
-  padding: 1px;
-  border-radius: inherit;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
   pointer-events: none;
   z-index: 2;
-  background: radial-gradient(
-    ellipse 44% 52% at var(--session-beam-x) 104%,
-    var(--session-edge-core) 0%,
-    var(--session-edge-mid) 42%,
-    var(--session-edge-soft) 70%,
-    transparent 94%
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    var(--session-edge-soft) 24%,
+    var(--session-edge-core) 50%,
+    var(--session-edge-soft) 76%,
+    transparent 100%
   );
-  -webkit-mask:
-    linear-gradient(var(--mask-opaque) 0 0) content-box,
-    linear-gradient(var(--mask-opaque) 0 0);
-  -webkit-mask-composite: xor;
-  mask:
-    linear-gradient(var(--mask-opaque) 0 0) content-box,
-    linear-gradient(var(--mask-opaque) 0 0);
-  mask-composite: exclude;
+  animation: pi-session-marquee 2.8s ease-in-out infinite;
+  will-change: transform;
   opacity: 1;
 }
 

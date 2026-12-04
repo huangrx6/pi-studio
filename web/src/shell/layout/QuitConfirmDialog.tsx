@@ -6,11 +6,11 @@ import '../styles/quit-confirm-dialog.css';
 
 export function QuitConfirmDialog() {
   const [request, setRequest] = useState<QuitConfirmRequest | null>(null);
-  const [clearTerminalTabs, setClearTerminalTabs] = useState(true);
+  const [clearTerminalTabs, setClearTerminalTabs] = useState(false);
 
   useEffect(() => {
     const off = window.piApi.onQuitConfirmRequest?.((next) => {
-      setClearTerminalTabs(true);
+      setClearTerminalTabs(false);
       setRequest(next);
     });
     return () => { off?.(); };
@@ -95,7 +95,7 @@ export function QuitConfirmDialog() {
               />
               <span>
                 <strong>退出时清空已终止的终端标签</strong>
-                <small>下次打开对应会话不再自动恢复这些终端；浏览器与插件标签仍会保留。</small>
+                <small>下次打开对应会话时，标签栏将移除这些终端标签。</small>
               </span>
             </label>
           </div>
@@ -104,7 +104,7 @@ export function QuitConfirmDialog() {
             <button type="button" className="settings-outline" onClick={close}>取消</button>
             <button
               type="button"
-              className="settings-danger-solid"
+              className="settings-save danger-button"
               onClick={() => respond(clearTerminalTabs ? 'quit-clear' : 'quit')}
             >
               {clearTerminalTabs ? '清空终端并退出' : '保留标签并退出'}

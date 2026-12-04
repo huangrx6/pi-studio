@@ -5,7 +5,6 @@ import { LoadingIndicator, LoadingState } from '../../shared/ui/LoadingState';
 import { SettingsEmptyState } from '../../shared/settings/SettingsEmptyState';
 import { SearchEmptyArt } from '../../shell/session/SessionEmptyArt';
 import { PluginPreview, extractPluginCapabilityLabels } from './PluginPreview';
-import { PluginHeroSculpture } from './PluginStage';
 import { Select } from '../../shared/ui/Select';
 import type { PluginMarketItem, PluginMarketSnapshot, StudioPluginSummary } from '../../types/global';
 import { getPluginVersionRelation, matchesPluginQuery, pluginCatalogEntries, type PluginCatalogEntry } from './plugin-catalog';
@@ -201,6 +200,7 @@ export function PluginCatalog({ plugins, catalog, loading, error, showStatusFilt
   const sourceErrors = catalog?.errors ?? [];
   const showingLastCatalog = catalog?.catalogs.some(item => item.error && item.plugins.length > 0);
   const unreadable = Boolean(directory?.error || (!selectedSource && sourceErrors.length && !listings?.length));
+  const installedIsEmpty = showStatusFilter && installFilter === 'installed' && !installedCount && !normalizedQuery && !selectedCategory && !selectedSource;
 
   return (
     <section className="plugin-catalog" aria-label="插件目录">
@@ -254,7 +254,7 @@ export function PluginCatalog({ plugins, catalog, loading, error, showStatusFilt
       </div>
 
       {error && <p className="settings-error" role="alert">插件目录读取失败：{error}</p>}
-      {loading && !catalog && <div className="settings-loading-card"><LoadingState variant="section">正在读取插件目录…</LoadingState></div>}
+      {loading && !visible.length && <div className="settings-loading-card"><LoadingState variant="section">正在读取插件目录…</LoadingState></div>}
 
       {visible.length > 0 ? (
         <ul className="plugin-card-grid" aria-label="插件卡片">
@@ -265,17 +265,16 @@ export function PluginCatalog({ plugins, catalog, loading, error, showStatusFilt
           <SettingsEmptyState
             role="status"
             visual={<SearchEmptyArt />}
-            title="暂无匹配插件"
-            description="可调整上方筛选或搜索条件。"
+            title={installedIsEmpty ? '还没有安装插件' : '暂无匹配插件'}
+            description={installedIsEmpty ? '可在「全部」中浏览插件，也可以从本地安装。' : '可调整上方筛选或搜索条件。'}
           />
         ) : (
           <div className="plg-empty-stage" role="status">
-            <PluginHeroSculpture section="plugins" />
-            <h3>{unreadable ? '插件源暂不可读' : '暂无可用插件'}</h3>
+            <h2>{unreadable ? '无法读取插件目录' : '目录里暂时没有插件'}</h2>
             <p>
               {unreadable
-                ? '可在插件源中检查地址或刷新重试，也可以直接从本地目录或插件包安装。'
-                : '通过插件包一站式引入独立工作台面板、MCP 工具服务、指令技能与原生扩展。'}
+                ? '可以刷新目录，或检查插件源的地址。'
+                : '如果你已有插件包，可以从本地安装。'}
             </p>
           </div>
         )

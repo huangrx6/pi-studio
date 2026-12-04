@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
   AlertCircle,
@@ -7,10 +7,11 @@ import {
   AtSign,
   Brain,
   Check,
+  CheckCheck,
   CheckCircle2,
+  ClipboardCheck,
   ChevronDown,
   ChevronRight,
-  Columns3,
   Copy,
   ListPlus,
   Loader2,
@@ -29,17 +30,19 @@ import { Markdown } from '../../shared/markdown/Markdown';
 import { LoadingState } from '../../shared/ui/LoadingState';
 import { useToast } from '../../shared/ui/Toast';
 import { WelcomeBackdrop } from '../../shared/ui/WelcomeBackdrop';
-import { WelcomeHero } from '../../shared/ui/WelcomeHero';
 import type {
   TeamBot,
   TeamDagProposalNode,
   TeamRoom,
   TeamRoomMessage,
-  TeamTask,
+  TeamRoomActiveTask,
 } from '../../types/team';
+import type { useTeamRoomMessages } from './useTeamRoomMessages';
 import { TeamBotAvatar } from './TeamBotAvatar';
 import { useDictation } from '../speech/DictationProvider';
 import { TeamEngineBadge } from './TeamEngineBadge';
+import { TeamDagApprovalPreview } from './TeamDagApprovalPreview';
+import { describeEscalationDecision, TeamEscalationDecision } from './TeamEscalationDecision';
 import { STATUS_LABEL, formatDurationMs } from './team-display';
 import {
   applyRoomComposerTrigger,
@@ -81,6 +84,7 @@ interface RoomToolCallItem {
   id: string;
   name: string;
   summary?: string;
+  output?: string;
   status?: 'running' | 'completed' | 'failed';
 }
 
@@ -138,8 +142,8 @@ function RoomToolTracePanel({
   const latestCmd = cleanToolCommandSummary(latest?.summary);
   const runningCount = toolCalls.filter((tc) => tc.status === 'running').length;
   const failedCount = toolCalls.filter((tc) => tc.status === 'failed').length;
-  const liveActive = isStreaming && !hasText;
-  const previewRows = liveActive && !expanded ? toolCalls.slice(-3) : [];
+  const liveActive = isStreaming && runningCount > 0;
+  const previewRows = isStreaming && (liveActive || !hasText) && !expanded ? toolCalls.slice(-3) : [];
 
   return (
     <div className={`tr-activity-box${liveActive ? ' is-live' : ''}`}>
@@ -164,7 +168,7 @@ function RoomToolTracePanel({
         <span className="tr-activity-title">
           {liveActive
             ? `正在执行步骤（${toolCalls.length}${runningCount > 0 ? ' · 运行中' : ''}）`
-            : `已完成 ${toolCalls.length} 个执行步骤${failedCount > 0 ? `（${failedCount} 项异常）` : ''}`}
+            : `执行记录（${toolCalls.length}${failedCount > 0 ? ` · ${failedCount} 项异常` : ''}）`}
         </span>
         {!expanded && latestCmd && (
           <code className="tr-activity-latest" title={latestCmd}>
@@ -181,7 +185,7 @@ function RoomToolTracePanel({
           {previewRows.map((tc, idx) => {
             const cmd = cleanToolCommandSummary(tc.summary);
             const stepNo = toolCalls.length - previewRows.length + idx + 1;
-            const isRunning = tc.status === 'running' || (liveActive && idx === previewRows.length - 1);
+            const isRunning = tc.status === 'running';
             return (
               <div key={tc.id} className={`tr-activity-row${isRunning ? ' is-running' : ''}`}>
                 <span className="tr-activity-step-no">#{stepNo}</span>
@@ -190,6 +194,7 @@ function RoomToolTracePanel({
                   {formatToolDisplayName(tc.name)}
                 </span>
                 <code className="tr-activity-step-cmd" title={cmd || tc.name}>{cmd || tc.name}</code>
+                {tc.output && <pre className="tr-tool-output">{tc.output}</pre>}
               </div>
             );
           })}
@@ -203,9 +208,9 @@ function RoomToolTracePanel({
             const status = tc.status || 'completed';
             return (
               <div key={tc.id} role="listitem" className={`tr-activity-row is-${status}`}>
-                <span className="tr-activity-status-icon" aria-hidden="true">
+                <span className="tr-activity-status-icon" title={status === 'running' && !isStreaming ? '未收到结束状态' : undefined}>
                   {status === 'running' ? (
-                    <Loader2 size={11} className="spin" />
+                    <Loader2 size={11} className={isStreaming ? 'spin' : undefined} />
                   ) : status === 'failed' ? (
                     <XCircle size={11} />
                   ) : (
@@ -218,6 +223,7 @@ function RoomToolTracePanel({
                   {formatToolDisplayName(tc.name)}
                 </span>
                 <code className="tr-activity-step-cmd" title={cmd || tc.name}>{cmd || tc.name}</code>
+                {tc.output && <pre className="tr-tool-output">{tc.output}</pre>}
               </div>
             );
           })}
@@ -292,13 +298,14 @@ function RoomThinkingPanel({
         <Brain size={13} aria-hidden="true" />
         <span>
           {isStreaming && !hasText
-            ? `正在深度思考${elapsedSec > 0 ? ` · ${elapsedSec}s` : '…'}`
-            : `思考过程 · ${thinking.length} 字`}
+            ? `思考摘要${elapsedSec > 0 ? ` · ${elapsedSec}s` : '…'}`
+            : `思考摘要 · ${thinking.length} 字`}
         </span>
       </button>
       {open && (
         <div className="tr-thinking-body">{thinking}</div>
       )}
+      {!open && isStreaming && userExpanded === null && <div className="tr-thinking-preview">{thinking.slice(-160)}</div>}
     </div>
   );
 }
@@ -338,33 +345,34 @@ function PeerHandoffItem({
 
 export function TeamRoomView({
   projectCwd,
-  projectName,
+  visible,
+  activity,
   room,
   bots,
   onManageMembers,
-  onOpenBoard,
   onOpenTask,
 }: {
   projectCwd: string;
-  projectName: string;
+  visible: boolean;
+  activity: ReturnType<typeof useTeamRoomMessages>;
   room: TeamRoom;
   bots: TeamBot[];
   onManageMembers: (room: TeamRoom) => void;
-  onOpenBoard?: () => void;
   onOpenTask?: (cwd: string, taskId: string, openWorkbench?: boolean) => void;
 }) {
   const toast = useToast();
   const dictation = useDictation();
-  const [messages, setMessages] = useState<TeamRoomMessage[]>([]);
-  const [activeRoomTasks, setActiveRoomTasks] = useState<TeamTask[]>([]);
+  const { messages, loading, error, reload } = activity;
+  const [activeRoomTasks, setActiveRoomTasks] = useState<TeamRoomActiveTask[]>([]);
   const [nowTs, setNowTs] = useState(() => Date.now());
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
   const [draft, setDraft] = useState('');
   const [cursorPos, setCursorPos] = useState(0);
   const [dismissedTriggerKey, setDismissedTriggerKey] = useState('');
   const [activeOptionIndex, setActiveOptionIndex] = useState(0);
   const [createTaskMode, setCreateTaskMode] = useState(false);
+  const draftCommand = /^\/(plan|task)(?:\s|$)/i.exec(draft.trimStart())?.[1].toLowerCase();
+  const sendLabel = draftCommand === 'plan' ? '派发规划任务' : createTaskMode || draftCommand ? '创建并派发任务' : '发送消息';
+  const canSend = Boolean(draft.trim()) && !/^\/(plan|task)$/i.test(draft.trim());
   const [sending, setSending] = useState(false);
   const [busyMessageId, setBusyMessageId] = useState('');
   const [copiedId, setCopiedId] = useState('');
@@ -424,7 +432,7 @@ export function TeamRoomView({
     if (!el) return;
     el.style.height = 'auto';
     el.style.height = `${Math.min(200, Math.max(52, el.scrollHeight))}px`;
-  }, [draft]);
+  }, [draft, visible]);
 
   useEffect(() => {
     if (!copiedId) return;
@@ -432,128 +440,86 @@ export function TeamRoomView({
     return () => clearTimeout(timer);
   }, [copiedId]);
 
-  const mountedRef = useRef(true);
-  const deletedRef = useRef(false);
-  const reloadSeqRef = useRef(0);
   const stickToBottomRef = useRef(true);
-
-  useEffect(() => {
-    mountedRef.current = true;
-    deletedRef.current = false;
-    stickToBottomRef.current = true;
-    return () => {
-      mountedRef.current = false;
-    };
-  }, [room.id]);
-
-  const reload = useCallback(async (silent = false) => {
-    if (deletedRef.current) return;
-    const seq = ++reloadSeqRef.current;
-    if (!silent) setLoading(true);
-    setError('');
-    try {
-      const [rows, overview] = await Promise.all([
-        window.piApi.teamRoomMessages(room.id, { limit: 150 }),
-        window.piApi.teamOverview(projectCwd).catch(() => null),
-      ]);
-      if (!mountedRef.current || deletedRef.current || reloadSeqRef.current !== seq) return;
-      setMessages(rows);
-      if (overview?.tasks) {
-        setActiveRoomTasks(
-          overview.tasks.filter(
-            (t) => t.roomId === room.id
-              && (t.status === 'in_progress' || t.status === 'auto_reviewing' || t.status === 'queued'),
-          ),
-        );
-      }
-    } catch (cause) {
-      if (!mountedRef.current || reloadSeqRef.current !== seq) return;
-      const msg = errorText(cause);
-      if (msg.includes('群聊频道不存在')) {
-        deletedRef.current = true;
-        return;
-      }
-      setError(msg);
-    } finally {
-      if (!silent && mountedRef.current && reloadSeqRef.current === seq) setLoading(false);
-    }
-  }, [room.id, projectCwd]);
-
+  const scrollTopRef = useRef(0);
   const hasStreamingMessage = useMemo(
     () => messages.some((m) => Boolean(m.payload?.streaming)),
     [messages],
   );
 
   useEffect(() => {
-    if (!hasStreamingMessage && activeRoomTasks.length === 0) return undefined;
+    if (!visible || (!hasStreamingMessage && activeRoomTasks.length === 0)) return;
+    setNowTs(Date.now());
     const timer = setInterval(() => setNowTs(Date.now()), 1000);
     return () => clearInterval(timer);
-  }, [hasStreamingMessage, activeRoomTasks.length]);
+  }, [visible, hasStreamingMessage, activeRoomTasks.length]);
 
   useEffect(() => {
-    void reload(false);
-  }, [reload]);
-
-  useEffect(() => {
+    if (!visible) return;
+    let generation = 0;
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const scheduleReload = () => {
-      if (timer) clearTimeout(timer);
-      timer = setTimeout(() => {
-        void reload(true);
-      }, 80);
+    const refresh = async () => {
+      const request = ++generation;
+      try {
+        const rows = await window.piApi.teamRoomActiveTasks(room.id);
+        if (request === generation) setActiveRoomTasks(rows);
+      } catch {
+        // Keep the last known task status until the next refresh.
+      }
     };
-    const unsub = window.piApi?.onTeamStateChanged?.((event) => {
-      if (event?.kind === 'room' && event.id === room.id && event.deleted) {
-        deletedRef.current = true;
+    void refresh();
+    const off = window.piApi?.onTeamStateChanged?.((event) => {
+      if (event?.workspace && event.workspace !== projectCwd) return;
+      if (event?.streaming) {
+        if (event.kind === 'task' && event.roomId === room.id && typeof event.preview === 'string') {
+          setActiveRoomTasks((rows) => {
+            const index = rows.findIndex((row) => row.id === event.id && row.status === 'in_progress');
+            if (index < 0 || rows[index].preview === event.preview) return rows;
+            const next = [...rows];
+            next[index] = { ...rows[index], preview: event.preview };
+            return next;
+          });
+        }
         return;
       }
-      if (event?.kind === 'room') {
-        if (event.id && event.id !== room.id) return;
-        if (event.deleted) return;
-        scheduleReload();
-        return;
-      }
-      if (event?.kind === 'task') {
-        if (event.streaming) return;
-        if (event.workspace && event.workspace !== projectCwd) return;
-        scheduleReload();
-        return;
-      }
-      if (!event?.kind || event.kind === 'bot') {
-        scheduleReload();
-      }
+      if (event?.kind === 'room' && event.id && event.id !== room.id) return;
+      if (event?.kind && event.kind !== 'task' && event.kind !== 'room') return;
+      if (timer) return;
+      timer = setTimeout(() => {
+        timer = undefined;
+        void refresh();
+      }, 80);
     });
     return () => {
+      generation += 1;
       if (timer) clearTimeout(timer);
-      unsub?.();
+      off?.();
     };
-  }, [reload, room.id, projectCwd]);
-
-  const lastMessageScrollKey = messages.length > 0
-    ? `${messages[messages.length - 1].id}:${messages[messages.length - 1].content.length}:${String(messages[messages.length - 1].payload?.thinking || '').length}:${Array.isArray(messages[messages.length - 1].payload?.toolCalls) ? (messages[messages.length - 1].payload?.toolCalls as unknown[]).length : 0}`
-    : '';
+  }, [visible, room.id, projectCwd]);
 
   useEffect(() => {
     const el = listRef.current;
     if (!el) return;
+    if (!stickToBottomRef.current) el.scrollTop = scrollTopRef.current;
     const onScroll = () => {
+      scrollTopRef.current = el.scrollTop;
       const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
       stickToBottomRef.current = distanceFromBottom <= 120;
     };
     el.addEventListener('scroll', onScroll, { passive: true });
     return () => el.removeEventListener('scroll', onScroll);
-  }, [room.id]);
+  }, [visible]);
 
   useEffect(() => {
     const el = listRef.current;
     if (el && stickToBottomRef.current) {
       el.scrollTop = el.scrollHeight;
     }
-  }, [messages.length, lastMessageScrollKey]);
+  }, [visible, messages]);
 
   async function handleSend() {
     const text = draft.trim();
-    if (!text || sending) return;
+    if (!canSend || sending) return;
     stickToBottomRef.current = true;
     setSending(true);
     try {
@@ -561,11 +527,12 @@ export function TeamRoomView({
         content: text,
         createTask: createTaskMode,
       });
-      setDraft('');
+      setDraft((current) => current === draft ? '' : current);
+      setCreateTaskMode(false);
       setCursorPos(0);
       setDismissedTriggerKey('');
       if (res.createdTasks.length > 0) {
-        toast.success(`已创建并分派 ${res.createdTasks.length} 个协作任务`);
+        toast.success(`已创建 ${res.createdTasks.length} 个协作任务`);
       }
       await reload(true);
     } catch (cause) {
@@ -593,9 +560,11 @@ export function TeamRoomView({
     if (!clean) return;
     setBusyMessageId(messageId);
     try {
-      await window.piApi.teamReplyEscalation(messageId, { reply: clean, resume: true });
+      const result = await window.piApi.teamReplyEscalation(messageId, { reply: clean, resume: true });
       setEscalationDrafts((prev) => ({ ...prev, [messageId]: '' }));
-      toast.success('已回复决策并继续任务');
+      const payload = result.escalation.payload;
+      if (payload?.resumeState === 'failed') toast.error(describeEscalationDecision(payload));
+      else toast.success(describeEscalationDecision(payload));
       await reload(true);
     } catch (cause) {
       toast.error(cause);
@@ -677,10 +646,9 @@ export function TeamRoomView({
     focusAtPos(`${before}${inserted}${after}`, before.length + inserted.length);
   }
 
+  if (!visible) return null;
+
   const isEmptyState = !loading && !error && messages.length === 0;
-  const memberTooltip = members.length > 0
-    ? `频道成员：${members.map((m) => m.name).join('、')}（点击管理）`
-    : '邀请 AI 成员加入此频道';
 
   return (
     <div className={'tr-chat-shell' + (isEmptyState ? ' is-empty' : '')}>
@@ -697,16 +665,14 @@ export function TeamRoomView({
           )}
 
           {isEmptyState && (
-            <WelcomeHero
-              badge={`项目群聊 · ${projectName}`}
-              title={members.length > 0 ? `在「${room.name}」开始协作。` : `为「${room.name}」邀请 AI 成员。`}
-              subtitle={
+            <div className="tr-chat-intro">
+              <h3>{members.length > 0 ? `在「${room.name}」开始协作` : '邀请 AI 成员开始协作'}</h3>
+              <p>{
                 members.length > 0
-                  ? `频道内已有 ${members.map((m) => m.name).join('、')}，输入 @ 呼叫成员，输入 / 拆解计划或建卡。`
-                  : '点击输入框右下角邀请 AI 成员加入频道，即可在同一对话流里多智能体协同开发。'
-              }
-              headingLevel={2}
-            />
+                  ? '用 @ 选择成员。要让成员开始工作，开启「派发任务」后发送要求。'
+                  : '用上方的「邀请成员」选择参与者。加入后，就能在群聊里给他们分派工作。'
+              }</p>
+            </div>
           )}
 
           {!isEmptyState && messages.length > 0 && (
@@ -726,31 +692,19 @@ export function TeamRoomView({
                 if (msg.messageKind === 'plan_approval') {
                   const nodes = (Array.isArray(msg.payload?.nodes) ? msg.payload.nodes : []) as TeamDagProposalNode[];
                   return (
-                    <article key={msg.id} className="team-room-card is-plan">
+                    <article key={msg.id} className={`team-room-card is-plan${msg.resolved ? '' : ' is-pending'}`}>
                       <header className="team-room-card-head">
-                        <span className="team-badge-kind">DAG 计划审批</span>
+                        <span className="tr-decision-kind"><Network size={15} aria-hidden="true" />{msg.resolved ? '协作计划' : '计划待审批'}</span>
                         <strong>{senderLabel}</strong>
                         {senderBot && <TeamEngineBadge engineId={senderBot.engineId} />}
                         <time>{formatClock(msg.createdAt)}</time>
                       </header>
                       <p className="team-room-msg-text">{msg.content}</p>
-                      {nodes.length > 0 && (
-                        <ul className="team-dag-preview-list">
-                          {nodes.map((node) => (
-                            <li key={node.key}>
-                              <strong>{node.title}</strong>
-                              {node.assigneeName && <span className="team-role-pill">{node.assigneeName}</span>}
-                              {node.dependsOnKeys && node.dependsOnKeys.length > 0 && (
-                                <small>依赖：{node.dependsOnKeys.join(', ')}</small>
-                              )}
-                            </li>
-                          ))}
-                        </ul>
-                      )}
+                      <TeamDagApprovalPreview nodes={nodes} botById={botById} />
                       <div className="team-room-card-actions">
                         {msg.resolved ? (
                           <span className="team-resolved-tag">
-                            <CheckCircle2 size={13} aria-hidden="true" /> 已批准并派发
+                            <CheckCircle2 size={13} aria-hidden="true" /> 已批准
                           </span>
                         ) : (
                           <button
@@ -775,19 +729,17 @@ export function TeamRoomView({
                   const replyDraft = escalationDrafts[msg.id] || '';
                   const resolvedReply = typeof msg.payload?.reply === 'string' ? msg.payload.reply : '';
                   return (
-                    <article key={msg.id} className="team-room-card is-escalation">
+                    <article key={msg.id} className={`team-room-card is-escalation${msg.resolved ? '' : ' is-pending'}`}>
                       <header className="team-room-card-head">
-                        <span className="team-badge-kind is-warn">遇阻求助</span>
+                        <span className="tr-decision-kind"><AlertCircle size={15} aria-hidden="true" />遇阻求助</span>
                         <strong>{senderLabel}</strong>
                         {senderBot && <TeamEngineBadge engineId={senderBot.engineId} />}
                         <time>{formatClock(msg.createdAt)}</time>
                       </header>
                       <p className="team-room-msg-text">{msg.content}</p>
-                      {msg.resolved ? (
-                        <p className="team-resolved-tag">
-                          <CheckCircle2 size={13} aria-hidden="true" />
-                          已拍板：{resolvedReply || '已处理'}
-                        </p>
+                      {msg.resolved || resolvedReply ? (
+                        <TeamEscalationDecision payload={msg.payload} busy={busyMessageId === msg.id}
+                          onRetry={msg.resolved ? undefined : () => void handleReplyEscalation(msg.id, resolvedReply)} />
                       ) : (
                         <>
                           {options.length > 0 && (
@@ -833,29 +785,54 @@ export function TeamRoomView({
                 }
 
                 if (msg.messageKind === 'review_ready' || msg.messageKind === 'task_card' || msg.messageKind === 'merge_receipt') {
+                  const review = msg.messageKind === 'review_ready';
+                  const pending = review && !msg.resolved;
+                  const delivered = msg.messageKind === 'merge_receipt';
+                  const Icon = review ? (pending ? ClipboardCheck : CheckCircle2) : delivered ? CheckCheck : Activity;
+                  const label = review ? (pending ? '待验收' : '已验收') : delivered ? '已交付' : '任务动态';
+                  const payload = msg.payload;
+                  const title = typeof payload?.title === 'string' ? payload.title : '';
+                  const hasReviewNote = review && title && typeof payload?.reviewNote === 'string';
+                  const activity = typeof payload?.activity === 'string' ? payload.activity : '';
+                  const [firstLine, ...remainingLines] = msg.content.split('\n');
+                  const headline = hasReviewNote ? title : activity || firstLine;
+                  const detail = hasReviewNote ? String(payload.reviewNote) : remainingLines.join('\n');
                   return (
-                    <article key={msg.id} className={`team-room-card is-${msg.messageKind}`}>
-                      <header className="team-room-card-head">
-                        <span className="team-badge-kind">
-                          {msg.messageKind === 'review_ready' ? '待验收' : msg.messageKind === 'merge_receipt' ? '已交付' : '任务动态'}
-                        </span>
-                        <strong>{senderLabel}</strong>
-                        {senderBot && <TeamEngineBadge engineId={senderBot.engineId} />}
-                        <time>{formatClock(msg.createdAt)}</time>
-                      </header>
-                      <p className="team-room-msg-text">{msg.content}</p>
-                      {msg.taskId && onOpenTask && (
-                        <div className="team-room-card-actions">
-                          <button
-                            type="button"
-                            className="secondary-button"
-                            onClick={() => onOpenTask(projectCwd, msg.taskId, msg.messageKind === 'review_ready')}
-                          >
-                            <Columns3 size={13} aria-hidden="true" />
-                            {msg.messageKind === 'review_ready' ? '打开审阅工作台' : '查看任务'}
+                    <article key={msg.id} className={`tr-task-event${pending ? ' is-pending' : ''}${delivered || (review && msg.resolved) ? ' is-complete' : ''}`}>
+                      <span className="tr-event-mark"><Icon size={15} aria-hidden="true" /></span>
+                      <div className="tr-event-body">
+                        <header className="tr-event-head">
+                          <strong>{label}</strong>
+                          {(activity || hasReviewNote) && typeof payload.seqNo === 'number' && <span className="tr-event-seq">#{payload.seqNo}</span>}
+                          {msg.senderType !== 'system' && <span>{senderLabel}</span>}
+                          <time>{formatClock(msg.createdAt)}</time>
+                        </header>
+                        {msg.taskId && onOpenTask && !pending ? (
+                          <button type="button" className="tr-event-title tr-event-task-link" title={title ? `打开任务：${title}` : '打开任务工作台'}
+                            aria-label={title ? `${headline}，查看任务：${title}` : undefined}
+                            onClick={() => onOpenTask(projectCwd, msg.taskId, true)}>
+                            {headline} <ChevronRight size={13} aria-hidden="true" />
                           </button>
-                        </div>
-                      )}
+                        ) : <p className="tr-event-title">{headline}</p>}
+                        {hasReviewNote && typeof payload.changedFiles === 'number' && (
+                          <div className="tr-event-changes">
+                            <span>{payload.changedFiles} 个变更文件</span>
+                            {typeof payload.addedLines === 'number' && <span className="tr-lines-added" aria-label={`新增 ${payload.addedLines} 行`}>+{payload.addedLines}</span>}
+                            {typeof payload.removedLines === 'number' && <span className="tr-lines-removed" aria-label={`删除 ${payload.removedLines} 行`}>−{payload.removedLines}</span>}
+                          </div>
+                        )}
+                        {review && typeof payload.resultSummary === 'string' && payload.resultSummary && (
+                          <p className="tr-event-detail">{payload.resultSummary}</p>
+                        )}
+                        {detail && <p className="tr-event-detail">{detail}</p>}
+                        {pending && msg.taskId && onOpenTask && (
+                          <button type="button" className="tr-event-open"
+                            onClick={() => onOpenTask(projectCwd, msg.taskId, true)}>
+                            查看变更并验收
+                            <ArrowRight size={13} aria-hidden="true" />
+                          </button>
+                        )}
+                      </div>
                     </article>
                   );
                 }
@@ -894,11 +871,12 @@ export function TeamRoomView({
 
                 const isStreaming = Boolean(msg.payload?.streaming);
                 const isError = Boolean(msg.payload?.error);
+                const errorMessage = isError ? String(msg.payload?.errorMessage || msg.content) : '';
                 const thinkingText = typeof msg.payload?.thinking === 'string' ? msg.payload.thinking.trim() : '';
                 const toolCalls = Array.isArray(msg.payload?.toolCalls)
                   ? (msg.payload.toolCalls as RoomToolCallItem[]).filter((tc) => tc && typeof tc.name === 'string')
                   : [];
-                const hasRealText = Boolean(msg.content.trim() && msg.content.trim() !== '正在思考…');
+                const hasRealText = Boolean(msg.content.trim() && msg.content.trim() !== '正在思考…' && msg.content !== errorMessage);
                 const isThinkingPlaceholder = isStreaming && !hasRealText && !thinkingText && toolCalls.length === 0;
                 const durationMs = Number(msg.payload?.durationMs || 0);
                 const tokens = Number(msg.payload?.tokens || 0);
@@ -927,7 +905,7 @@ export function TeamRoomView({
                           className="tr-stop-btn"
                           onClick={() => void window.piApi.teamStopRoomReply(msg.id)}
                         >
-                          <Square size={10} aria-hidden="true" />
+                          <Square size={13} aria-hidden="true" />
                           停止
                         </button>
                       )}
@@ -954,15 +932,15 @@ export function TeamRoomView({
                       {isThinkingPlaceholder ? (
                         <div className="thinking" role="status" aria-live="polite">
                           <span /><span /><span />
-                          正在思考{elapsedSec > 0 ? `（${elapsedSec}s）` : '…'}
+                          等待成员返回内容{elapsedSec > 0 ? `（${elapsedSec}s）` : '…'}
                         </div>
-                      ) : isError ? (
-                        <RoomErrorCard content={msg.content} />
                       ) : hasRealText ? (
                         <div className="assistant-content">
                           <Markdown streaming={isStreaming}>{msg.content}</Markdown>
                         </div>
                       ) : null}
+                      {errorMessage && <RoomErrorCard content={errorMessage} />}
+                      {msg.payload?.stopped === true && msg.content !== '回复已取消' && <small>回复已停止</small>}
                     </div>
 
                     {!isStreaming && (
@@ -1007,18 +985,21 @@ export function TeamRoomView({
         <div className="tr-composer-wrap">
           {activeRoomTasks.length > 0 && (
             <div className="tr-active-tasks" role="status" aria-live="polite">
-              {activeRoomTasks.slice(0, 2).map((task) => {
+              {activeRoomTasks.map((task) => {
                 const assignee = task.assigneeBotId ? botById.get(task.assigneeBotId) : null;
-                const taskStart = task.latestRun?.startedAt || task.updatedAt || task.createdAt;
+                const taskStart = task.startedAt;
                 const taskElapsedSec = taskStart ? Math.max(0, Math.floor((nowTs - taskStart) / 1000)) : 0;
                 return (
                   <div key={task.id} className="tr-active-task-row">
                     <span className="tr-stream-dot" aria-hidden="true" />
                     <Activity size={13} aria-hidden="true" />
-                    <span className="tr-active-task-label">
-                      <strong>{assignee?.name || 'AI 成员'}</strong>
-                      <span>正在{STATUS_LABEL[task.status]} #{task.seqNo} {task.title}</span>
-                    </span>
+                    <div className="tr-active-task-copy">
+                      <span className="tr-active-task-label">
+                        <strong>{assignee?.name || 'AI 成员'}</strong>
+                        <span>{STATUS_LABEL[task.status]} · #{task.seqNo} {task.title}</span>
+                      </span>
+                      {task.preview && <span className="tr-active-task-preview" aria-live="off">{task.preview}</span>}
+                    </div>
                     {taskElapsedSec > 0 && <span className="tr-active-task-time">{taskElapsedSec}s</span>}
                     {onOpenTask && (
                       <button
@@ -1034,7 +1015,7 @@ export function TeamRoomView({
                       className="tr-stop-btn"
                       onClick={() => void window.piApi.teamStopTask(task.id).then(() => reload(true))}
                     >
-                      <Square size={10} aria-hidden="true" />
+                      <Square size={13} aria-hidden="true" />
                       停止
                     </button>
                   </div>
@@ -1140,9 +1121,10 @@ export function TeamRoomView({
               className="tr-composer-input"
               rows={1}
               value={draft}
+              aria-label="群聊消息"
               aria-autocomplete="list"
               aria-expanded={pickerOpen}
-              placeholder="输入消息，输入 @ 选择成员，输入 / 拆解计划或建卡…"
+              placeholder={members.length ? '输入消息，或使用 @成员 与命令…' : '输入消息，邀请成员后可分派任务…'}
               onChange={(e) => {
                 setDraft(e.target.value);
                 setCursorPos(e.target.selectionStart ?? e.target.value.length);
@@ -1197,7 +1179,7 @@ export function TeamRoomView({
                   onClick={() => triggerSymbol('@')}
                 >
                   <AtSign size={14} aria-hidden="true" />
-                  <span>成员</span>
+                  <span>@成员</span>
                 </button>
                 <button
                   type="button"
@@ -1214,52 +1196,16 @@ export function TeamRoomView({
                   role="switch"
                   aria-checked={createTaskMode}
                   className={'tr-tool-btn' + (createTaskMode ? ' is-active' : '')}
-                  title="开启后，发送消息的同时自动创建并派发看板任务"
+                  title="将本条消息建为任务并派发给成员"
+                  disabled={sending}
                   onClick={() => setCreateTaskMode((v) => !v)}
                 >
                   <Sparkles size={13} aria-hidden="true" />
-                  <span>同时建卡</span>
+                  <span>派发任务</span>
                 </button>
               </div>
 
               <div className="tr-composer-right">
-                <button
-                  type="button"
-                  className={'tr-roster-trigger' + (members.length === 0 ? ' is-empty' : '')}
-                  title={memberTooltip}
-                  aria-label={members.length > 0 ? `管理频道成员（${members.length} 名成员）` : '邀请 AI 成员'}
-                  onClick={() => onManageMembers(room)}
-                >
-                  {members.length > 0 ? (
-                    <>
-                      <span className="tr-avatar-stack" aria-hidden="true">
-                        {members.slice(0, 4).map((m) => (
-                          <TeamBotAvatar key={m.id} id={m.avatarId} />
-                        ))}
-                      </span>
-                      <span className="tr-roster-count">{members.length} 名成员</span>
-                      <ChevronDown size={12} className="tr-roster-caret" aria-hidden="true" />
-                    </>
-                  ) : (
-                    <>
-                      <UserPlus size={14} className="tr-roster-empty-icon" aria-hidden="true" />
-                      <span>邀请成员</span>
-                    </>
-                  )}
-                </button>
-                {onOpenBoard && (
-                  <button
-                    type="button"
-                    className="tr-tool-btn tr-board-btn"
-                    title="打开本项目协作看板"
-                    aria-label="打开协作看板"
-                    onClick={onOpenBoard}
-                  >
-                    <Columns3 size={14} aria-hidden="true" />
-                    <span>看板</span>
-                  </button>
-                )}
-                <span className="tr-composer-sep" aria-hidden="true" />
                 {dictation && (
                   <button
                     type="button"
@@ -1279,9 +1225,9 @@ export function TeamRoomView({
                 <button
                   type="button"
                   className="send-button"
-                  disabled={!draft.trim() || sending}
-                  title="发送消息（Enter）"
-                  aria-label="发送"
+                  disabled={!canSend || sending}
+                  title={`${sendLabel}（Enter）`}
+                  aria-label={sendLabel}
                   onClick={() => void handleSend()}
                 >
                   <ArrowUp size={15} aria-hidden="true" />

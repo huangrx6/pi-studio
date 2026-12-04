@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { FolderOpen, Keyboard, PanelsTopLeft, RotateCcw } from 'lucide-react';
+import { ChevronRight, FolderOpen, Keyboard, PanelsTopLeft, RotateCcw } from 'lucide-react';
 import { SettingsPageHeader } from '../../shared/settings/SettingsPageHeader';
 import { PreferenceGroup, PreferenceRow } from '../../shared/settings/PreferenceGroup';
 import { SegmentedControl } from '../../shared/settings/SegmentedControl';
@@ -18,6 +18,7 @@ import type {
   FloatingWorkspaceScopeMode,
   FloatingWorkspaceSizePreset,
   FloatingWorkspaceTerminalCwdPolicy,
+  FloatingWorkspaceWindowMode,
 } from '../../types/tool-window';
 import './styles/floating-workspace-settings.css';
 
@@ -35,8 +36,13 @@ const CWD_POLICY_OPTIONS: ReadonlyArray<{ value: FloatingWorkspaceTerminalCwdPol
 
 const EMPTY_ACTION_OPTIONS: ReadonlyArray<{ value: FloatingWorkspaceEmptyPanelAction; label: string }> = [
   { value: 'picker', label: '工具起始页' },
-  { value: 'terminal', label: '新建终端' },
-  { value: 'browser', label: '打开浏览器' },
+  { value: 'terminal', label: '终端' },
+  { value: 'browser', label: '浏览器' },
+];
+
+const WINDOW_MODE_OPTIONS: ReadonlyArray<{ value: FloatingWorkspaceWindowMode; label: string }> = [
+  { value: 'embedded', label: '主窗口内' },
+  { value: 'detached', label: '独立窗口' },
 ];
 
 const SCOPE_OPTIONS: ReadonlyArray<{ value: FloatingWorkspaceScopeMode; label: string }> = [
@@ -48,7 +54,7 @@ const SIZE_PRESET_OPTIONS: ReadonlyArray<{ value: FloatingWorkspaceSizePreset; l
   { value: 'compact', label: '紧凑' },
   { value: 'standard', label: '标准' },
   { value: 'large', label: '宽屏' },
-  { value: 'maximized', label: '默认全屏' },
+  { value: 'maximized', label: '铺满内容区' },
 ];
 
 const QUIT_POLICY_OPTIONS: ReadonlyArray<{ value: FloatingWorkspaceQuitPolicy; label: string }> = [
@@ -71,9 +77,13 @@ let cachedFloatingWorkspacePrefs: FloatingWorkspacePreferences | null = null;
 export function FloatingWorkspaceSettings({
   onOpenToolPanel,
   onOpenShortcuts,
+  onOpenTerminalSettings,
+  onOpenBrowserSettings,
 }: {
   onOpenToolPanel?: () => void;
   onOpenShortcuts?: () => void;
+  onOpenTerminalSettings?: () => void;
+  onOpenBrowserSettings?: () => void;
 }) {
   const showToast = useSettingsToast();
   const [prefs, setPrefs] = useState<FloatingWorkspacePreferences | null>(cachedFloatingWorkspacePrefs);
@@ -103,9 +113,10 @@ export function FloatingWorkspaceSettings({
     void load();
     const off = window.piApi.onFloatingWorkspaceChanged?.((next) => {
       if (!next) return;
+      const previousCwd = cachedFloatingWorkspacePrefs?.defaultTerminalCwd || '~';
       cachedFloatingWorkspacePrefs = next;
       setPrefs(next);
-      setCwdDraft(next.defaultTerminalCwd || '~');
+      setCwdDraft(draft => draft === previousCwd ? next.defaultTerminalCwd : draft);
     });
     return () => { off?.(); };
   }, [load]);
@@ -119,7 +130,6 @@ export function FloatingWorkspaceSettings({
       prefsRef.current = optimistic;
       setPrefs(optimistic);
       publishFloatingWorkspacePrefs(optimistic);
-      if (update.defaultTerminalCwd !== undefined) setCwdDraft(optimistic.defaultTerminalCwd || '~');
     }
     try {
       const next = await window.piApi.floatingWorkspaceSetSettings(update);
@@ -128,7 +138,7 @@ export function FloatingWorkspaceSettings({
       prefsRef.current = next;
       setPrefs(next);
       publishFloatingWorkspacePrefs(next);
-      setCwdDraft(next.defaultTerminalCwd || '~');
+      if (update.defaultTerminalCwd !== undefined) setCwdDraft(next.defaultTerminalCwd);
       if (message) showToast(message);
     } catch (cause) {
       if (id !== generation.current) return;
@@ -137,7 +147,6 @@ export function FloatingWorkspaceSettings({
         prefsRef.current = current;
         setPrefs(current);
         publishFloatingWorkspacePrefs(current);
-        setCwdDraft(current.defaultTerminalCwd || '~');
       }
       showToast(errorText(cause), 'error');
     }
@@ -171,7 +180,7 @@ export function FloatingWorkspaceSettings({
     setBusy('reset');
     try {
       await window.piApi.floatingWorkspaceResetPlacement();
-      if (id === generation.current) showToast('已恢复默认居中位置与尺寸');
+      if (id === generation.current) showToast('已重置两个窗口模式的位置与尺寸');
     } catch (cause) {
       if (id === generation.current) showToast(errorText(cause), 'error');
     } finally {
@@ -234,7 +243,7 @@ export function FloatingWorkspaceSettings({
                 onClick={() => void resetPlacement()}
               >
                 <RotateCcw aria-hidden="true" />
-                恢复居中
+                重置窗口位置
               </button>
               {onOpenToolPanel && (
                 <button
@@ -251,7 +260,35 @@ export function FloatingWorkspaceSettings({
             </div>
           </div>
 
-          {/* 1. 显示与入口 */}
+          <PreferenceGroup title="默认打开">
+            <PreferenceRow
+              title="默认窗口方式"
+              description="选择打开浮动工作区时使用的窗口。使用中可以切换，重新启动后按此设置打开。"
+              control={(
+                <SegmentedControl
+                  label="默认窗口方式"
+                  value={prefs.defaultWindowMode}
+                  options={WINDOW_MODE_OPTIONS}
+                  disabled={disabled || !prefs.enabled}
+                  onChange={(value) => void patch({ defaultWindowMode: value })}
+                />
+              )}
+            />
+            <PreferenceRow
+              title="没有标签页时打开"
+              description="有标签页时会回到上次使用的标签。"
+              control={(
+                <SegmentedControl
+                  label="没有标签页时打开"
+                  value={prefs.emptyPanelAction}
+                  options={EMPTY_ACTION_OPTIONS}
+                  disabled={disabled || !prefs.enabled}
+                  onChange={(value) => void patch({ emptyPanelAction: value })}
+                />
+              )}
+            />
+          </PreferenceGroup>
+
           <PreferenceGroup title="显示与入口">
             <PreferenceRow
               title="启用浮动工作区"
@@ -303,11 +340,10 @@ export function FloatingWorkspaceSettings({
             />
           </PreferenceGroup>
 
-          {/* 2. 目录与默认打开 */}
-          <PreferenceGroup title="目录与默认打开">
+          <PreferenceGroup title="终端与浏览器">
             <PreferenceRow
               title="默认终端目录"
-              description="新浮动终端标签页的默认起始路径，支持 ~ 表示用户主目录"
+              description="输入绝对路径，或用 ~ 表示用户主目录。"
               controlClassName="fw-dir-control"
               control={(
                 <form
@@ -356,21 +392,17 @@ export function FloatingWorkspaceSettings({
               )}
             />
             <PreferenceRow
-              title="空面板默认打开"
-              description="当浮动工作区尚无已打开的标签页时，呼出面板自动进入的视图"
-              control={(
-                <SegmentedControl
-                  label="空面板默认打开"
-                  value={prefs.emptyPanelAction}
-                  options={EMPTY_ACTION_OPTIONS}
-                  disabled={disabled}
-                  onChange={(value) => void patch({ emptyPanelAction: value })}
-                />
-              )}
+              title="终端设置"
+              description="设置 Shell、字体、主题和终端交互。"
+              control={onOpenTerminalSettings && <button type="button" className="settings-outline fw-tool-settings-link" onClick={onOpenTerminalSettings}>打开终端设置<ChevronRight aria-hidden="true" /></button>}
+            />
+            <PreferenceRow
+              title="浏览器设置"
+              description="设置新标签页的主页、搜索引擎和链接打开位置。"
+              control={onOpenBrowserSettings && <button type="button" className="settings-outline fw-tool-settings-link" onClick={onOpenBrowserSettings}>打开浏览器设置<ChevronRight aria-hidden="true" /></button>}
             />
           </PreferenceGroup>
 
-          {/* 3. 窗口形态与作用域 */}
           <PreferenceGroup title="窗口形态与作用域">
             <PreferenceRow
               title="标签页作用域"
@@ -389,11 +421,11 @@ export function FloatingWorkspaceSettings({
               )}
             />
             <PreferenceRow
-              title="默认窗口尺寸"
-              description="未手动拖拽调整大小时，浮动工作区打开的默认窗口比例"
+              title="主窗口内默认尺寸"
+              description="设置主窗口内面板的初始尺寸。独立窗口可以直接拖动边缘调整。"
               control={(
                 <SegmentedControl
-                  label="默认窗口尺寸"
+                  label="主窗口内默认尺寸"
                   value={prefs.defaultSizePreset}
                   options={SIZE_PRESET_OPTIONS}
                   disabled={disabled}
@@ -402,13 +434,13 @@ export function FloatingWorkspaceSettings({
               )}
             />
             <PreferenceRow
-              title="记住位置与自定义尺寸"
-              description="跨会话及应用重启后自动恢复上次拖拽停靠的位置与自定义宽高"
+              title="记住位置与尺寸"
+              description="分别记住主窗口内面板和独立窗口的位置与大小，重启后恢复。"
               control={(
                 <Toggle
                   checked={prefs.rememberPlacement}
                   disabled={disabled}
-                  label="记住位置与自定义尺寸"
+                  label="记住位置与尺寸"
                   onChange={(checked) => void patch({ rememberPlacement: checked })}
                 />
               )}
@@ -419,7 +451,7 @@ export function FloatingWorkspaceSettings({
           <PreferenceGroup title="运行与退出保护">
             <PreferenceRow
               title="弹窗打开时自动收起"
-              description="当应用内弹出确认框或设置对话框时自动隐藏浮窗，避免遮挡交互"
+              description="主窗口弹出确认框或设置对话框时，自动收起窗口内的工具面板"
               control={(
                 <Toggle
                   checked={prefs.autoHideOnDialog}

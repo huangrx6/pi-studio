@@ -16,13 +16,13 @@ export interface RoomSlashCommand {
 export const ROOM_SLASH_COMMANDS: RoomSlashCommand[] = [
   {
     command: '/plan',
-    label: '拆解 DAG 编排计划',
-    description: '让负责人调研项目并提交并行子任务依赖图审批',
+    label: '请负责人拟定计划',
+    description: '负责人拆分任务、安排先后顺序，交给你审批',
   },
   {
     command: '/task',
-    label: '快速建卡并派发',
-    description: '一句话创建看板任务并在独立 Git Worktree 中开跑',
+    label: '派发任务',
+    description: '创建看板任务，交给指定成员执行',
   },
 ];
 

@@ -59,6 +59,8 @@ const {
 } = require('../../runtime/durable-runtime.cjs');
 const { publishMenuBarEvent } = require('../../services/menu-bar/events.cjs');
 
+const STREAM_UPDATE_COALESCE_MS = 33;
+
 // The terminal Durable event owns the tray transition, even for a slow abort.
 const menuBarRuns = new Map();
 
@@ -89,7 +91,9 @@ function closeReloadableExtensionDataViews() {
 
 function notifyConversationList() {
   for (const target of webContents.getAllWebContents()) {
-    if (!target.isDestroyed()) target.send('pi:conversation-list-changed');
+    if (!target.isDestroyed() && target.getType?.() !== 'webview') {
+      target.send('pi:conversation-list-changed');
+    }
   }
 }
 
@@ -108,30 +112,54 @@ function watchCleanupKey(sender, id) {
   return `${sender.id}:${id}`;
 }
 
-function closeConversationResource(id, event) {
-  const key = watchCleanupKey(event.sender, id);
-  const previous = watchCleanups.get(key);
-  if (previous) event.sender.removeListener('destroyed', previous);
-  const cleanup = () => {
-    watchCleanups.delete(key);
-    void stopConversationWatch(id, event.sender.id);
-  };
-  watchCleanups.set(key, cleanup);
-  event.sender.once('destroyed', cleanup);
-  return cleanup;
-}
-
-function releaseConversationResource(sender, id) {
-  const key = watchCleanupKey(sender, id);
-  const cleanup = watchCleanups.get(key);
-  if (cleanup) sender.removeListener('destroyed', cleanup);
+async function releaseConversationResource(sender, key) {
+  const resource = watchCleanups.get(key);
+  if (!resource) return;
   watchCleanups.delete(key);
+  sender.removeListener('destroyed', resource.onDestroyed);
+  resource.delivery.dispose();
+  // A read in progress may register its watch after the renderer has left.
+  if (resource.pending) await resource.pending.catch(() => {});
+  await stopConversationWatch(resource.id, resource.owner);
 }
 
-function broadcastConversationEvent(event) {
-  for (const target of webContents.getAllWebContents()) {
-    if (!target.isDestroyed()) target.send('pi:conversation-event', event);
+function conversationResource(sender, id, key) {
+  const existing = watchCleanups.get(key);
+  if (existing) return existing;
+  const resource = {
+    id,
+    owner: Symbol('desktop conversation subscription'),
+    delivery: createConversationEventDelivery(sender),
+    onDestroyed() {
+      void releaseConversationResource(sender, key).catch(() => {});
+    },
+    emit(event) {
+      if (watchCleanups.get(key) !== resource) return;
+      resource.delivery.publish(event);
+      handleConversationLifecycleEvent(event);
+    },
+    pending: undefined,
+  };
+  watchCleanups.set(key, resource);
+  sender.once('destroyed', resource.onDestroyed);
+  return resource;
+}
+
+// Deduplicate lifecycle side-effects (menu bar + list refresh) when multiple windows subscribe to one watch.
+const handledLifecycleEvents = new WeakSet();
+
+function handleConversationLifecycleEvent(event) {
+  if (
+    !event
+    || (event.type !== 'run.started'
+      && event.type !== 'run.completed'
+      && event.type !== 'run.failed'
+      && event.type !== 'stream.closed')
+  ) {
+    return;
   }
+  if (handledLifecycleEvents.has(event)) return;
+  handledLifecycleEvents.add(event);
   if (event.type === 'run.started') {
     notifyConversationList();
     const id = event.conversationId;
@@ -171,6 +199,57 @@ function broadcastConversationEvent(event) {
   } else if (event.type === 'stream.closed') {
     menuBarRuns.delete(event.conversationId);
   }
+}
+
+function createConversationEventDelivery(sender) {
+  let pending;
+  let timer;
+
+  function send(event) {
+    if (sender.isDestroyed?.()) return;
+    try {
+      sender.send?.('pi:conversation-event', event);
+    } catch (error) {
+      console.warn('[pi-studio] conversation IPC delivery failed', error);
+    }
+  }
+
+  function clear() {
+    clearTimeout(timer);
+    timer = undefined;
+    const event = pending;
+    pending = undefined;
+    return event;
+  }
+
+  function startWindow() {
+    timer = setTimeout(() => {
+      const event = clear();
+      if (event) {
+        startWindow();
+        send(event);
+      }
+    }, STREAM_UPDATE_COALESCE_MS);
+    timer.unref?.();
+  }
+
+  return {
+    publish(event) {
+      if (event.type !== 'assistant.updated') {
+        // Every ordered event is a boundary, including messages appended
+        // before Durable publishes the corresponding tool or run transition.
+        const previous = clear();
+        if (previous) send(previous);
+        send(event);
+      } else if (timer) {
+        pending = event;
+      } else {
+        startWindow();
+        send(event);
+      }
+    },
+    dispose: clear,
+  };
 }
 
 function registerExtensionDataViewIpc(options = {}) {
@@ -330,29 +409,27 @@ function registerConversationIpc() {
   ipcMain.handle('pi:conversation-todo', async (_event, id) => conversationTodo(id));
   ipcMain.handle('pi:conversation-snapshot', async (_event, id) => conversationSnapshot(id));
 
-  ipcMain.handle('pi:conversation-subscribe', async (event, id) => {
-    closeConversationResource(id, event);
-    try {
-      const snapshot = await subscribeConversation(
-        id,
-        event.sender.id,
-        broadcastConversationEvent,
-        notifyConversationTitle,
-      );
-      if (!snapshot) {
-        releaseConversationResource(event.sender, id);
-        throw new Error('会话不存在');
-      }
-      return snapshot;
-    } catch (error) {
-      releaseConversationResource(event.sender, id);
-      throw error;
-    }
+  ipcMain.handle('pi:conversation-subscribe', (event, id) => {
+    const sender = event.sender;
+    const key = watchCleanupKey(sender, id);
+    const resource = conversationResource(sender, id, key);
+    resource.pending ??= subscribeConversation(id, resource.owner, resource.emit, notifyConversationTitle)
+      .then(snapshot => {
+        if (!snapshot) throw new Error('会话不存在');
+        return snapshot;
+      })
+      .catch(error => {
+        if (watchCleanups.get(key) === resource) {
+          void releaseConversationResource(sender, key).catch(() => {});
+        }
+        throw error;
+      })
+      .finally(() => { resource.pending = undefined; });
+    return resource.pending;
   });
 
   ipcMain.handle('pi:conversation-unsubscribe', async (event, id) => {
-    releaseConversationResource(event.sender, id);
-    await stopConversationWatch(id, event.sender.id);
+    await releaseConversationResource(event.sender, watchCleanupKey(event.sender, id));
     return { ok: true };
   });
 

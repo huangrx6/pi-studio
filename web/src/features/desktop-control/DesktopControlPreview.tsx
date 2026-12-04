@@ -108,7 +108,7 @@ function LiveWindowPreview({ sessionId }: { sessionId: string }) {
     });
   }, [sessionId]);
 
-  const captureOnce = useCallback(async (target: DesktopPreviewState) => {
+  const captureOnce = useCallback(async (target: DesktopPreviewState, force = false) => {
     if (inFlightRef.current) return;
     if (typeof window.piApi?.desktopControlPreviewCapture !== 'function') return;
     const revision = frameRevision.current;
@@ -121,6 +121,7 @@ function LiveWindowPreview({ sessionId }: { sessionId: string }) {
         windowId: target.windowId,
         sessionId: target.sessionId,
         maxEdge: expanded ? 920 : 640,
+        ifUpdatedAfter: !force && target.imageDataUrl ? target.updatedAt : undefined,
       });
       if (res && res.ok && res.imageDataUrl) {
         if (frameRevision.current !== revision) return;
@@ -221,7 +222,7 @@ function LiveWindowPreview({ sessionId }: { sessionId: string }) {
             aria-label="刷新画面"
             title="立即刷新窗口画面"
             disabled={refreshing}
-            onClick={() => void captureOnce(preview)}
+            onClick={() => void captureOnce(preview, true)}
           >
             <RefreshCw className={refreshing ? 'spin' : undefined} aria-hidden="true" />
           </button>

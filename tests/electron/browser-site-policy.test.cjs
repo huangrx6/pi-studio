@@ -9,6 +9,7 @@ process.env.PI_STUDIO_DB = path.join(temporary, 'studio.sqlite');
 
 const { closeStudioDatabase } = require('../../electron/main/core/studio-db.cjs');
 const {
+  assertFrameSiteActionAllowed,
   resolveSiteAction,
   upsertSitePolicy,
   removeSitePolicy,
@@ -23,6 +24,20 @@ const {
 test.after(() => {
   closeStudioDatabase();
   fs.rmSync(temporary, { recursive: true, force: true });
+});
+
+test('cross-origin frames require separate explicit read and act permissions', () => {
+  const main = 'http://127.0.0.1:9310';
+  const frame = 'http://127.0.0.1:9311';
+  upsertSitePolicy({ originPattern: main, actionClass: 'read', decision: 'allow' });
+  assert.doesNotThrow(() => assertFrameSiteActionAllowed(main, main, 'read'));
+  assert.throws(() => assertFrameSiteActionAllowed(main, frame, 'read'), { code: 'site_policy_ask' });
+  upsertSitePolicy({ originPattern: frame, actionClass: 'read', decision: 'allow' });
+  assert.doesNotThrow(() => assertFrameSiteActionAllowed(main, frame, 'read'));
+  assert.throws(() => assertFrameSiteActionAllowed(main, frame, 'act'), { code: 'site_policy_ask' });
+  assert.throws(() => assertFrameSiteActionAllowed(main, '://', 'read'), { code: 'site_policy_deny' });
+  removeSitePolicy(main, 'read');
+  removeSitePolicy(frame, 'read');
 });
 
 test('localhost defaults allow act and read', () => {

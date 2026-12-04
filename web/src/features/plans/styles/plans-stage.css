@@ -83,89 +83,11 @@
 
 /* ---- Empty Stage Shell ---- */
 .ps-stage {
-  position: relative;
   min-height: 100%;
-  display: flex;
-  flex-direction: column;
-  padding: var(--space-5) clamp(20px, 4cqi, 48px) var(--space-5);
+  display: grid;
+  place-items: center;
+  padding: var(--space-5) clamp(20px, 4cqi, 48px);
   box-sizing: border-box;
-}
-
-.ps-stage-content {
-  width: 100%;
-  max-width: 1060px;
-  min-height: calc(100vh - 110px);
-  margin: 0 auto;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  gap: var(--space-6);
-}
-
-.ps-stage-topmeta {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: var(--space-2) var(--space-4);
-  font-size: var(--text-caption);
-  color: var(--muted);
-}
-
-.ps-meta-tag,
-.ps-meta-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-}
-
-.ps-meta-badge svg {
-  width: var(--icon-xs);
-  height: var(--icon-xs);
-  color: var(--accent);
-}
-
-.ps-meta-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--text-3);
-}
-
-.ps-meta-dot.is-ready {
-  background: var(--success);
-}
-
-.ps-stage-body {
-  flex: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding-block: var(--space-2);
-}
-
-.ps-stage-footbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: var(--space-2) var(--space-4);
-  padding-top: var(--space-4);
-  border-top: 1px solid var(--divider);
-  font-size: var(--text-caption);
-  color: var(--muted);
-}
-
-.ps-foot-side {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-}
-
-.ps-foot-side svg {
-  width: var(--icon-xs);
-  height: var(--icon-xs);
-  color: var(--accent);
 }
 
 /* ---- Distinct Empty Stage Layouts (Schedule / Plans / Runs) ---- */
@@ -230,48 +152,6 @@
   gap: var(--space-4);
 }
 
-.ps-eyebrow-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px var(--space-3);
-  border-radius: var(--radius-round);
-  border: 1px solid var(--border);
-  background: var(--surface-raised);
-  color: var(--accent);
-  font-size: var(--text-caption);
-  font-weight: var(--weight-medium);
-}
-
-.ps-eyebrow-pill svg {
-  width: var(--icon-xs);
-  height: var(--icon-xs);
-}
-
-.ps-capability-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  gap: var(--space-2);
-  width: 100%;
-}
-
-.ps-capability-list li {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  font-size: var(--text-description);
-  color: var(--text-2);
-}
-
-.ps-capability-list svg {
-  width: var(--icon-sm);
-  height: var(--icon-sm);
-  color: var(--accent);
-  flex: none;
-}
-
 .ps-empty-gallery-visual {
   display: flex;
   flex-direction: column;
@@ -281,24 +161,6 @@
 
 .ps-empty-gallery-visual .ps-sculpture-wrap {
   width: min(460px, 100%);
-}
-
-.ps-rule-chips {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-}
-
-.ps-rule-chips code {
-  padding: 4px var(--space-3);
-  border-radius: var(--radius-button);
-  border: 1px solid var(--border);
-  background: var(--surface-raised);
-  font-family: var(--mono);
-  font-size: var(--text-caption);
-  color: var(--muted);
 }
 
 /* ---- Unified Global-Radius Action Buttons ---- */
@@ -553,9 +415,6 @@
   .ps-empty-gallery-copy {
     align-items: center;
     text-align: center;
-  }
-  .ps-capability-list li {
-    justify-content: center;
   }
   .ps-workspace-ambient {
     opacity: 0.34;

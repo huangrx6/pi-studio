@@ -25,7 +25,7 @@ export function useSidebarWidth() {
   return [width, setWidth] as const;
 }
 
-type SidebarDrag = { pointerId: number; offset: number; min: number; max: number };
+type SidebarDrag = { pointerId: number; offset: number; min: number; max: number; appEl: HTMLElement | null; lastWidth: number | null };
 
 export function SidebarResizeHandle({ onResize }: { onResize: (width: number) => void }) {
   const drag = useRef<SidebarDrag | null>(null);
@@ -47,6 +47,8 @@ export function SidebarResizeHandle({ onResize }: { onResize: (width: number) =>
       min: parseFloat(style.getPropertyValue('--sidebar-min-width')),
       max: parseFloat(style.getPropertyValue('--sidebar-max-width')),
       pointerId: event.pointerId,
+      appEl: handle.closest<HTMLElement>('.app'),
+      lastWidth: null,
     };
     handle.setPointerCapture(event.pointerId);
     setResizing(true);
@@ -55,22 +57,45 @@ export function SidebarResizeHandle({ onResize }: { onResize: (width: number) =>
   function move(event: PointerEvent<HTMLDivElement>) {
     const bounds = drag.current;
     if (!bounds || event.pointerId !== bounds.pointerId) return;
-    const width = Math.round(event.clientX - bounds.offset);
-    onResize(Math.min(bounds.max, Math.max(bounds.min, width)));
+    const clamped = Math.min(bounds.max, Math.max(bounds.min, Math.round(event.clientX - bounds.offset)));
+    if (clamped === bounds.lastWidth) return;
+    bounds.lastWidth = clamped;
+    if (bounds.appEl) {
+      bounds.appEl.style.setProperty('--sidebar-preferred-width', `${clamped}px`);
+    } else {
+      onResize(clamped);
+    }
   }
 
   function finish() {
+    const finalWidth = drag.current?.lastWidth ?? null;
     drag.current = null;
     setResizing(false);
+    if (finalWidth !== null) {
+      onResize(finalWidth);
+    }
   }
 
   return <div
-    className={`sidebar-resize-handle${resizing ? ' is-resizing' : ''}`}
+    className={`workspace-splitter sidebar-resize-handle${resizing ? ' is-resizing' : ''}`}
     role="separator"
     aria-label="调整侧边栏宽度"
     aria-orientation="vertical"
+    tabIndex={0}
     onPointerDown={start}
     onPointerMove={move}
     onLostPointerCapture={finish}
+    onKeyDown={(event) => {
+      if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+      const style = getComputedStyle(event.currentTarget);
+      const min = parseFloat(style.getPropertyValue('--sidebar-min-width'));
+      const max = parseFloat(style.getPropertyValue('--sidebar-max-width'));
+      const width = parseFloat(style.left);
+      if (![min, max, width].every(Number.isFinite)) return;
+      event.preventDefault();
+      if (event.key === 'Home') onResize(min);
+      else if (event.key === 'End') onResize(max);
+      else onResize(Math.min(max, Math.max(min, width + (event.key === 'ArrowLeft' ? -24 : 24))));
+    }}
   />;
 }

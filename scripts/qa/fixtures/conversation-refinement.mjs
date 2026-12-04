@@ -15,6 +15,13 @@ export function installConversationFixture() {
   ];
   const temporary = { id: 'temporary-review', title: '整理评审会的问题', createdAt: now - 180_000, updatedAt: now - 120_000,
     modelRef: model.modelRef, thinkingLevel: model.thinkingLevel };
+  const temporaryRows = [
+    temporary,
+    { ...temporary, id: 'temporary-release', title: '核对发布说明', updatedAt: now - 130_000 },
+    { ...temporary, id: 'temporary-summary', title: '汇总评审结论', updatedAt: now - 140_000 },
+    { ...temporary, id: 'temporary-archive-first', title: '归档：旧草稿', archived: true, updatedAt: now - 150_000 },
+    { ...temporary, id: 'temporary-archive-last', title: '归档：讨论提纲', archived: true, updatedAt: now - 160_000 },
+  ];
   const image = { type: 'image', mimeType: 'image/png', data: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jP1sAAAAASUVORK5CYII=' };
   const calls = [
     { type: 'toolCall', id: 'read-1', name: 'read', arguments: { path: 'src/readable.tsx' } },
@@ -29,7 +36,7 @@ export function installConversationFixture() {
   ];
   const snapshot = (id) => ({ ...sessions.find((item) => item.id === id), model, requestId: id === 'running' ? 'qa-request' : '', requestTraces: [], turnDiffs: [], compacting: false, inbox: [], tools: [], nestedTools: [], usage: {}, agent: { cwd: sessions.find((item) => item.id === id)?.cwd || cwd, name: 'QA Agent' } });
   const callsLog = [];
-  window.__conversationQa = { calls: callsLog };
+  window.__conversationQa = { calls: callsLog, temporaryRows };
   localStorage.setItem('pi-studio:preferences', JSON.stringify({ theme: 'light', stepDisplay: 'standard', stepCollapse: 'after-answer', showCodeView: false }));
   window.piApi = new Proxy({
     state: async () => ({ workspaces: [{ cwd, name: 'Alpha 项目', sessions: sessions.filter((item) => item.cwd === cwd) }, { cwd: beta, name: 'Beta 文档', sessions: sessions.filter((item) => item.cwd === beta) }], model }),
@@ -37,7 +44,7 @@ export function installConversationFixture() {
     models: async () => ({ models: [], enabled: [], selection: model, defaultSelection: model }),
     conversationPage: async ({ id }) => ({ ...snapshot(id), messages, page: { hasOlder: false }, messageStart: 0 }),
     temporaryModel: async () => model,
-    temporaryHistory: async () => [temporary],
+    temporaryHistory: async ({ includeArchived } = {}) => temporaryRows.filter(row => includeArchived || !row.archived),
     temporaryRead: async id => id === temporary.id ? { ...temporary, messages: [
       { role: 'user', timestamp: temporary.createdAt, content: [{ type: 'text', text: '评审会上有哪些问题值得先讨论？' }] },
       { role: 'assistant', timestamp: temporary.updatedAt, content: [{ type: 'text', text: '先确认本次变更影响哪些用户，再讨论验收条件和发布时间。' }] },

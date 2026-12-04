@@ -232,8 +232,15 @@ function run() {
 `.trim();
 
   try {
-    const { stdout } = await runner('/usr/bin/osascript', ['-l', 'JavaScript', '-e', script], { timeout: 8000 });
-    const rows = parseJsonLines(stdout);
+    let rows;
+    if (deps.accessibility) {
+      try { rows = (await deps.accessibility('running_apps', {})).apps; }
+      catch (error) { if (error.code !== 'unknown_op') throw error; }
+    }
+    if (!Array.isArray(rows)) {
+      const { stdout } = await runner('/usr/bin/osascript', ['-l', 'JavaScript', '-e', script], { timeout: 8000 });
+      rows = parseJsonLines(stdout);
+    }
     const seen = new Set();
     const apps = [];
     for (const row of rows) {
@@ -498,6 +505,14 @@ async function assertWindowBelongsToApp(appTarget, windowId, deps = {}) {
     error.code = 'desktop_window_required';
     throw error;
   }
+  if (deps.accessibility) {
+    try {
+      const native = await deps.accessibility('window_info', appTarget, { windowId: id });
+      if (native.visible || typeof native.minimized === 'boolean') return native;
+    } catch (error) {
+      if (error.code !== 'unknown_op') throw error;
+    }
+  }
   const windows = await listDesktopWindowsForApp(appTarget, deps);
   const match = windows.find((row) => Number(row.windowId) === id);
   if (!match) {
@@ -509,6 +524,7 @@ async function assertWindowBelongsToApp(appTarget, windowId, deps = {}) {
   }
   return {
     windowId: id,
+    ...(match.pid != null ? { pid: match.pid } : {}),
     title: String(match.title || ''),
     appName: String(match.appName || appTarget?.name || ''),
     minimized: match.minimized == null ? null : Boolean(match.minimized),
@@ -542,7 +558,7 @@ async function captureDesktopSnapshot(appTarget, options = {}, deps = {}) {
 
   // Require explicit window ownership when an id is provided; otherwise pin to first owned window.
   if (windowId != null) {
-    await assertWindowBelongsToApp(appTarget, windowId, deps);
+    if (deps.ownedWindow?.windowId !== windowId) await assertWindowBelongsToApp(appTarget, windowId, deps);
   } else {
     const windows = await listDesktopWindowsForApp(appTarget, deps);
     if (!windows.length) {
@@ -711,9 +727,17 @@ function run(argv) {
   ];
 
   try {
-    const { stdout } = await runner('/usr/bin/osascript', args, { timeout: 15000 });
-    const rows = parseJsonLines(stdout);
-    const payload = rows[0] || {};
+    let payload;
+    if (deps.accessibility) {
+      try { payload = await deps.accessibility('ax_snapshot', appTarget, { windowId, maxNodes }); }
+      catch (error) {
+        if (!['unknown_op', 'desktop_ax_window_unresolved'].includes(error.code)) throw error;
+      }
+    }
+    if (!payload) {
+      const { stdout } = await runner('/usr/bin/osascript', args, { timeout: 15000 });
+      payload = parseJsonLines(stdout)[0] || {};
+    }
     const nodes = Array.isArray(payload.nodes) ? payload.nodes : [];
     let used = 0;
     const limited = [];
@@ -737,6 +761,8 @@ function run(argv) {
         path: clampText(node.path, 120),
         bounds,
         secure: Boolean(node.secure),
+        ...(typeof node.enabled === 'boolean' ? { enabled: node.enabled } : {}),
+        ...(node.focused === true ? { focused: true } : {}),
       };
       const cost = JSON.stringify(next).length + 1;
       if (used + cost > maxChars) {
@@ -744,6 +770,7 @@ function run(argv) {
         break;
       }
       next.axIdentity = node.axIdentity;
+      next.native = node.native;
       limited.push(next);
       used += cost;
     }
@@ -759,6 +786,7 @@ function run(argv) {
       nodeCount: limited.length,
     };
   } catch (cause) {
+    if (String(cause?.code || '').startsWith('desktop_')) throw cause;
     const message = String(cause?.stderr || cause?.message || cause);
     if (/ax_window_unresolved/i.test(message)) {
       const error = new Error(`窗口 ${windowId} 仍存在，但辅助功能未能唯一识别它。可以用同一 windowId 检查单窗口画面。`);
@@ -844,6 +872,7 @@ async function captureDesktopScreenshot(appTarget, options = {}, deps = {}) {
           bundleId: String(appTarget?.bundleId || ''),
           title: owned.title || '',
           bounds: sck.bounds || owned.bounds || null,
+          ownerPid: owned.pid,
           imageWidth: Number(sck.imageWidth) || null,
           imageHeight: Number(sck.imageHeight) || null,
           bytes: Number(sck.bytes) || Buffer.byteLength(String(sck.data), 'base64'),
@@ -852,6 +881,7 @@ async function captureDesktopScreenshot(appTarget, options = {}, deps = {}) {
           panels: sck.panels || [],
           accessibilityOptions: sck.accessibilityOptions || [],
           popupRegions: sck.popupRegions || [],
+          ...(sck.searchObservation ? { searchObservation: sck.searchObservation } : {}),
           ...(sck.captureMode ? { captureMode: String(sck.captureMode) } : {}),
         };
       }

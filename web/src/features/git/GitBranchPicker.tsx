@@ -375,7 +375,7 @@ export function BranchOptions({ status, cwd, repository, onOpenGit, query, close
     {dirtyCount > 0 && (
       <div className="git-branch-dirty">
         <FilePenLine aria-hidden="true" />
-        <span>{dirtyCount} 项未提交修改</span>
+        <span>{status.groupedUntracked ? `至少 ${dirtyCount}` : dirtyCount} 项未提交修改</span>
         <button
           type="button"
           className="git-branch-dirty-action"

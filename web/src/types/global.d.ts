@@ -10,6 +10,7 @@
  */
 
 export {};
+import type { BrowserBatchStatus, BrowserBatchTimelineSnapshot } from './browser-timeline';
 import type { FileContentResults, FileSearchOptions, PiWorkspace } from './workspace';
 import type { ProviderQuotaConfig, ProviderQuotaSnapshot, QuotaFieldSuggestion, QuotaMetric, QuotaPreviewInput } from './provider-quota';
 import type { CommittedProjection, MutationProjection } from './mutation-types';
@@ -65,6 +66,7 @@ import type { UpdateSnapshot } from './update-types';
 import type { RuntimeRefreshSnapshot, StudioRuntimeVersions } from './runtime-types';
 import type { GitAction, GitBranches, GitCheckout, GitHead, GitReadParams, GitReadResult, GitRepository, GitWorkspaceStatus, WorktreeInputs, WorktreeResults } from './git-types';
 import type {
+  RuntimeServiceScanMode,
   RuntimeServiceSnapshot,
   RuntimeServiceStopResult,
   TerminalEvent,
@@ -421,6 +423,7 @@ export type PluginInstallPreview = {
   alreadyInstalled: boolean;
   collisions: Array<{ kind: string; name: string; origin?: string; ownerPluginId?: string }>;
   canInstall: boolean;
+  requiresExecutionReview?: boolean;
 };
 
 export interface SettingsSnapshot {
@@ -648,12 +651,12 @@ declare global {
     };
     piApi: {
       setToolWindowAnchor(rect: { x: number; y: number; width: number; height: number }): Promise<void>;
-      hideToolWindow(): Promise<void>;
+      hideToolWindow(options?: { overlayOnly?: boolean }): Promise<void>;
       toggleToolWindow(): Promise<void>;
       toggleToolWindowMaximize(): Promise<void>;
       setToolWindowShortcuts(shortcuts: Record<string, string>): Promise<void>;
       toolWindowVisible(): Promise<boolean>;
-      onToolWindowVisibility(listener: (visible: boolean) => void): () => void;
+      onToolWindowVisibility(listener: (visible: boolean, overlayVisible: boolean) => void): () => void;
       floatingWorkspaceSettings(): Promise<import('./tool-window').FloatingWorkspacePreferences>;
       floatingWorkspaceSetSettings(
         patch: Partial<import('./tool-window').FloatingWorkspacePreferences>,
@@ -829,7 +832,7 @@ declare global {
       state(cwd?: string): Promise<{ expandedProjects: string[]; workspaces: PiWorkspace[]; model: ModelSelection; cwd: string }>;
       /** 当前会话目录的 Git 分支、提交、改动和 worktree 状态。 */
       gitRepositories(cwd: string): Promise<GitRepository[]>;
-      gitWorkspaceStatus(cwd?: string, repository?: string): Promise<GitWorkspaceStatus>;
+      gitWorkspaceStatus(cwd?: string, repository?: string, mode?: 'summary'): Promise<GitWorkspaceStatus>;
       gitWorkspaceChanges(cwd: string, repository: string): Promise<import('./git-types').GitFile[]>;
       gitWorktree<K extends keyof WorktreeInputs>(cwd: string, input: { kind: K; repository?: string } & WorktreeInputs[K]): Promise<WorktreeResults[K]>;
       gitBranches(cwd: string, repository: string): Promise<GitBranches>;
@@ -963,6 +966,7 @@ declare global {
       teamDeleteRoom(cwd: string, roomId: string): Promise<{ ok: boolean; id: string; name: string }>;
       teamSetRoomBots(cwd: string, roomId: string, botIds: string[]): Promise<import('./team').TeamRoom>;
       teamOverview(cwd?: string): Promise<import('./team').TeamOverview>;
+      teamRoomContext(cwd: string): Promise<import('./team').TeamProjectState & { defaultViewMode: import('./team').TeamRoomViewMode }>;
       teamBotResources(cwd?: string): Promise<import('./team').TeamBotResources>;
       teamSaveBot(input: import('./team').TeamBotInput): Promise<import('./team').TeamBot>;
       teamDeleteBot(id: string): Promise<{ ok: boolean; id: string }>;
@@ -987,7 +991,7 @@ declare global {
       teamInspectMergeConflicts(taskId: string): Promise<import('./team').TeamMergeConflictReport>;
       teamDeliverTask(taskId: string, options?: { mode?: import('./team').TeamDeliveryMode; commitMessage?: string; conflictStrategy?: 'abort' | 'theirs'; resolvedFiles?: Record<string, string | null> }): Promise<import('./team').TeamDeliverResult>;
       teamDiscardTaskWorktree(taskId: string, options?: { force?: boolean; markCancelled?: boolean }): Promise<{ ok: boolean; task: import('./team').TeamTask }>;
-      teamSteerTask(taskId: string, message: string): Promise<{ mode: 'steered' | 'dispatched'; task: import('./team').TeamTask }>;
+      teamSteerTask(taskId: string, message: string, expectedRunId?: string): Promise<{ mode: 'steered' | 'dispatched'; task: import('./team').TeamTask }>;
       teamTaskTranscript(taskId: string, options?: { limit?: number }): Promise<import('./team').TeamTaskTranscript>;
       teamVerifyTask(taskId: string, options?: { command?: string }): Promise<import('./team').WorktreeVerifyResult>;
       teamRunWorktreeCommand(taskId: string, command: string): Promise<import('./team').WorktreeCommandResult>;
@@ -999,12 +1003,13 @@ declare global {
       reviewResolveAnnotation(id: string, status?: import('./team').ReviewAnnotationStatus): Promise<import('./team').ReviewAnnotation>;
       reviewSubmitBatch(scopeKind: import('./team').ReviewScopeKind, scopeId: string, options?: { summaryNote?: string; annotationIds?: string[]; dispatch?: boolean }): Promise<import('./team').ReviewSubmitBatchResult>;
       teamAttention(cwd?: string): Promise<import('./team').TeamAttentionSnapshot>;
-      teamRoomMessages(roomId: string, options?: { limit?: number }): Promise<import('./team').TeamRoomMessage[]>;
+      teamRoomMessages(roomId: string, options?: { limit?: number; messageIds?: string[] }): Promise<import('./team').TeamRoomMessage[]>;
+      teamRoomActiveTasks(roomId: string): Promise<import('./team').TeamRoomActiveTask[]>;
       teamSendRoomMessage(roomId: string, input: { content: string; mentionBotIds?: string[]; createTask?: boolean }): Promise<{ message: import('./team').TeamRoomMessage; createdTasks: import('./team').TeamTask[] }>;
       teamStopRoomReply(messageId: string): Promise<{ ok: boolean; stopped: boolean }>;
       teamProposeDag(input: { roomId: string; botId?: string; summary?: string; nodes: import('./team').TeamDagProposalNode[] }): Promise<import('./team').TeamRoomMessage>;
       teamApproveDag(messageId: string, options?: { nodesOverride?: import('./team').TeamDagProposalNode[]; autoDispatch?: boolean }): Promise<{ message: import('./team').TeamRoomMessage; tasks: import('./team').TeamTask[] }>;
-      teamReplyEscalation(messageId: string, options: { reply: string; resume?: boolean }): Promise<{ escalation: import('./team').TeamRoomMessage; replyMessage: import('./team').TeamRoomMessage; task: import('./team').TeamTask | null }>;
+      teamReplyEscalation(messageId: string, options: { reply: string; resume?: boolean }): Promise<{ escalation: import('./team').TeamRoomMessage; replyMessage: import('./team').TeamRoomMessage | null; task: import('./team').TeamTask | null }>;
       teamPromoteMessage(messageId: string, overrides?: Partial<import('./team').TeamTaskInput>): Promise<{ task: import('./team').TeamTask }>;
       teamPostPeerMessage(input: { taskId?: string; roomId?: string; fromBotId: string; toBotId: string; content: string }): Promise<{ ok: boolean; circuitBroken: boolean; reason?: string; message?: import('./team').TeamRoomMessage; escalation?: import('./team').TeamRoomMessage }>;
       teamEngines(options?: { forceRefresh?: boolean }): Promise<import('./team').TeamEngineInfo[]>;
@@ -1119,6 +1124,7 @@ declare global {
         active?: boolean;
       }): Promise<{ ok: boolean; tab?: unknown }>;
       browserTabUnregister(id: string): Promise<{ ok: boolean }>;
+      browserBatchTimeline?(tabId: string): Promise<BrowserBatchTimelineSnapshot | null>;
       browserControlState(): Promise<{
         paused: boolean;
         pausedTabs: string[];
@@ -1230,8 +1236,10 @@ declare global {
         windowId: number;
         sessionId?: string;
         maxEdge?: number;
+        ifUpdatedAfter?: number;
       }): Promise<{
         ok: boolean;
+        unchanged?: boolean;
         sessionId?: string;
         appName?: string;
         bundleId?: string;
@@ -1276,6 +1284,8 @@ declare global {
       }) => void): () => void;
       onBrowserEvent(listener: (event: {
         type: string;
+        webContentsId?: number;
+        batchStatus?: BrowserBatchStatus;
         preferences?: BrowserPreferences;
         sessions?: Array<{ sessionId: string; targetId: string; title: string; url: string; attachedAt?: number }>;
         paused?: boolean;
@@ -1397,7 +1407,7 @@ declare global {
       filePathOf(file: File): string;
       onTerminalEvent(listener: (event: TerminalEvent) => void): () => void;
       /** 扫描 TCP 监听端口，并按当前任务/工作区标记归属依据。 */
-      runtimeServices(payload: { cwd?: string; roots?: string[] }): Promise<RuntimeServiceSnapshot>;
+      runtimeServices(payload: { cwd?: string; roots?: string[]; mode?: RuntimeServiceScanMode }): Promise<RuntimeServiceSnapshot>;
       /** 终止已经通过主进程身份与操作系统用户校验的服务。 */
       runtimeServiceStop(payload: {
         pid: number;
@@ -1691,7 +1701,7 @@ declare global {
       addExtension(payload: { scope: string; cwd?: string }): Promise<any>;
       pickPluginSource(kind: 'directory' | 'package'): Promise<string | undefined>;
       preparePluginInstall(payload: { source: string }): Promise<PluginInstallPreview>;
-      installPlugin(payload: { token: string; cwd?: string }): Promise<{ plugin: StudioPluginSummary; installed: { mcp: string[]; skills: Array<{ name: string; path: string }>; extension: string[]; cli: string[] }; settings: SettingsSnapshot }>;
+      installPlugin(payload: { token: string; cwd?: string }): Promise<{ cancelled: true } | { cancelled?: false; plugin: StudioPluginSummary; installed: { mcp: string[]; skills: Array<{ name: string; path: string }>; extension: string[]; cli: string[] }; settings: SettingsSnapshot }>;
       disposePluginInstall(token: string): Promise<{ ok: boolean }>;
       uninstallPlugin(payload: { id: string; cwd?: string; keepOverrides?: boolean }): Promise<{ id: string; removed: unknown; settings: SettingsSnapshot }>;
       setPluginEnabled(payload: { id: string; enabled: boolean; cwd?: string }): Promise<{ plugin: StudioPluginSummary; settings: SettingsSnapshot }>;

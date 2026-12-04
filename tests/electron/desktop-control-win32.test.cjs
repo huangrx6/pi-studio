@@ -159,6 +159,7 @@ function createMockWin32Bridge(overrides = {}) {
           nodes: [
             {
               ref: 'n1',
+              identity: 'search-identity',
               role: 'Edit',
               name: '搜索',
               value: 'hello',
@@ -170,6 +171,7 @@ function createMockWin32Bridge(overrides = {}) {
             },
             {
               ref: 'n2',
+              identity: 'password-identity',
               role: 'Edit',
               name: '密码',
               value: 'should-never-leak',
@@ -181,6 +183,7 @@ function createMockWin32Bridge(overrides = {}) {
             },
             {
               ref: 'n3',
+              identity: 'send-identity',
               role: 'Button',
               name: '发送',
               value: '',
@@ -193,6 +196,13 @@ function createMockWin32Bridge(overrides = {}) {
           ],
           truncated: false,
         };
+      }
+      if (action === 'resolve_element') {
+        if (state.replaced || !['search-identity', 'send-identity'].includes(params.identity)) {
+          throw Object.assign(new Error('UIA element replaced'), { code: 'desktop_target_not_found' });
+        }
+        return { bounds: params.identity === 'search-identity' ? { x: 1960, y: 160, width: 200, height: 32 }
+          : { x: 2900, y: 820, width: 80, height: 32 } };
       }
       if (action === 'screenshot') {
         const png = Buffer.from('win32-png-bytes');
@@ -328,9 +338,13 @@ test('Windows end-to-end service: status, mappings, observe, screenshot, act, la
   // 4. Snapshot redacts password field
   const snap = await service.snapshot({ appName: '示例应用', windowId: 1001 });
   assert.equal(snap.nodeCount, 3);
-  assert.equal(snap.nodes.find((n) => n.ref === 'n1')?.value, 'hello');
-  assert.equal(snap.nodes.find((n) => n.ref === 'n2')?.secure, true);
-  assert.equal(snap.nodes.find((n) => n.ref === 'n2')?.value, '');
+  const search = snap.nodes.find(n => n.name === '搜索');
+  const password = snap.nodes.find(n => n.name === '密码');
+  const send = snap.nodes.find(n => n.name === '发送');
+  assert.equal(search?.value, 'hello');
+  assert.equal(password?.secure, true);
+  assert.equal(password?.value, '');
+  assert.equal(send?.axIdentity, undefined);
 
   // 5. Screenshot succeeds on visible window and refuses minimized window
   const shot = await service.screenshot({ appName: '示例应用', windowId: 1001 });
@@ -343,17 +357,23 @@ test('Windows end-to-end service: status, mappings, observe, screenshot, act, la
   );
 
   // 6. Click / Type / Scroll / Drag / Hotkey
-  const clickRes = await service.click({ appName: '示例应用', windowId: 1001, ref: 'n3' });
+  const clickRes = await service.click({ appName: '示例应用', windowId: 1001, ref: send.ref });
   assert.equal(clickRes.ok, true);
   assert.equal(clickRes.x, 2940);
   assert.equal(clickRes.y, 836);
+  assert.equal(bridge.calls.filter(call => call.action === 'snapshot').length, 1);
+  assert.equal(bridge.calls.find(call => call.action === 'click').params.elementIdentity, 'send-identity');
+  bridge.state.replaced = true;
+  await assert.rejects(() => service.click({ appName: '示例应用', windowId: 1001, ref: send.ref }), { code: 'desktop_target_not_found' });
+  assert.equal(bridge.calls.filter(call => call.action === 'click').length, 1);
+  bridge.state.replaced = false;
 
   await assert.rejects(
-    () => service.click({ appName: '示例应用', windowId: 1001, ref: 'n2' }),
+    () => service.click({ appName: '示例应用', windowId: 1001, ref: password.ref }),
     (err) => err && err.code === 'desktop_secure_target',
   );
 
-  const typeRes = await service.type({ appName: '示例应用', windowId: 1001, ref: 'n1', text: '测试 Windows 输入' });
+  const typeRes = await service.type({ appName: '示例应用', windowId: 1001, ref: search.ref, text: '测试 Windows 输入' });
   assert.equal(typeRes.ok, true);
   assert.equal(typeRes.chars, 13);
 

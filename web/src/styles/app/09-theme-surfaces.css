@@ -265,20 +265,6 @@ body { background: var(--bg); color: var(--text); }
 .confirm-cancel:hover { background: var(--surface-hover); }
 .confirm-accept { border-color: var(--button-bg); background: var(--button-bg); color: var(--on-button); }
 .confirm-accept:hover:not(:disabled) { border-color: var(--button-hover); background: var(--button-hover); }
-.confirm-accept.is-danger {
-  border-color: var(--error);
-  background: var(--error);
-  color: var(--bg);
-}
-.confirm-accept.is-danger:hover:not(:disabled) {
-  border-color: var(--error-button-hover);
-  background: var(--error-button-hover);
-  color: var(--bg);
-}
-.confirm-accept.is-danger:active:not(:disabled) {
-  border-color: var(--error-button-active);
-  background: var(--error-button-active);
-}
 .confirm-accept:disabled { opacity: .45; cursor: not-allowed; }
 
 .compaction-banner { display: flex; align-items: center; gap: 7px; margin-bottom: 8px; padding: 7px 10px; border: 1px solid var(--accent-border); border-radius: var(--radius-control); background: var(--accent-soft); color: var(--accent-foreground); font-size: var(--text-description); }

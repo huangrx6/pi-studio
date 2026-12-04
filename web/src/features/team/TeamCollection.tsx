@@ -91,31 +91,41 @@ export function TeamCollection({
   roomId,
   viewMode = 'chat',
   createRoomToken,
+  memberRoomId,
+  onManageMembers,
+  onCloseMembers,
   onOpenRoom,
   onOpenBoard,
   onOpenTask,
   onRoomsSync,
   onDefaultViewModeSync,
+  onChangeViewMode,
 }: {
   project: { cwd: string; name: string };
   roomId?: string;
   viewMode?: TeamRoomViewMode;
   createRoomToken?: number;
+  memberRoomId?: string;
+  onManageMembers: (roomId: string) => void;
+  onCloseMembers: () => void;
   onOpenRoom: (id?: string) => void;
   onOpenBoard?: () => void;
   onOpenTask?: (cwd: string, taskId: string, openWorkbench?: boolean) => void;
   onRoomsSync?: (rooms: TeamRoom[]) => void;
   onDefaultViewModeSync?: (mode: TeamRoomViewMode) => void;
+  onChangeViewMode: (mode: TeamRoomViewMode) => void;
 }) {
   const [state, setState] = useState<TeamProjectState | null>(null);
-  const [editor, setEditor] = useState<TeamEditor | null>(null);
+  const [creatingRoom, setCreatingRoom] = useState(false);
+  const memberRoom = state?.rooms.find((room) => room.id === memberRoomId);
+  const editor: TeamEditor | null = memberRoom ? { kind: 'members', room: memberRoom } : creatingRoom ? { kind: 'room' } : null;
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
   const cwd = project.cwd;
 
   useEffect(() => {
     if (createRoomToken) {
-      setEditor({ kind: 'room' });
+      setCreatingRoom(true);
     }
   }, [createRoomToken]);
 
@@ -125,17 +135,10 @@ export function TeamCollection({
 
     async function load(silent = false) {
       try {
-        const overview = typeof window.piApi.teamOverview === 'function'
-          ? await window.piApi.teamOverview(cwd)
-          : null;
-        const result = overview
-          ? { bots: overview.bots, rooms: overview.rooms }
-          : await window.piApi.teamProject(cwd);
+        const { bots, rooms, defaultViewMode } = await window.piApi.teamRoomContext(cwd);
         if (active) {
-          setState(result);
-          if (overview?.settings?.defaultRoomViewMode) {
-            onDefaultViewModeSync?.(overview.settings.defaultRoomViewMode);
-          }
+          setState({ bots, rooms });
+          onDefaultViewModeSync?.(defaultViewMode);
         }
       } catch (cause) {
         if (active && !silent) setError(errorText(cause));
@@ -153,7 +156,7 @@ export function TeamCollection({
 
     const unsubTeam = typeof window.piApi.onTeamStateChanged === 'function'
       ? window.piApi.onTeamStateChanged((event) => {
-          if (event?.kind === 'bot' || event?.kind === 'squad') {
+          if (event?.kind === 'bot' || event?.kind === 'squad' || event?.kind === 'settings') {
             scheduleSilentReload();
             return;
           }
@@ -169,17 +172,10 @@ export function TeamCollection({
         })
       : undefined;
 
-    const unsubList = typeof window.piApi.onConversationListChanged === 'function'
-      ? window.piApi.onConversationListChanged(() => {
-          scheduleSilentReload();
-        })
-      : undefined;
-
     return () => {
       active = false;
       if (reloadTimer) clearTimeout(reloadTimer);
       unsubTeam?.();
-      unsubList?.();
     };
   }, [cwd, attempt]);
 
@@ -246,18 +242,19 @@ export function TeamCollection({
         bots={state.bots}
         roomId={roomId}
         viewMode={viewMode}
-        onOpenRoom={onOpenRoom}
         onOpenBoard={onOpenBoard}
-        onCreateRoom={() => setEditor({ kind: 'room' })}
-        onManageMembers={(room) => setEditor({ kind: 'members', room })}
+        onCreateRoom={() => setCreatingRoom(true)}
+        onManageMembers={(room) => onManageMembers(room.id)}
         onOpenTask={onOpenTask}
+        onChangeViewMode={onChangeViewMode}
       />
       {editor && (
         <TeamEditDialog
+          key={editor.kind === 'members' ? editor.room.id : 'create'}
           editor={editor}
           bots={state.bots}
           onSave={save}
-          onClose={() => setEditor(null)}
+          onClose={editor.kind === 'members' ? onCloseMembers : () => setCreatingRoom(false)}
         />
       )}
     </div>

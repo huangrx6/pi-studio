@@ -590,7 +590,7 @@ function createRpcRouter({
           const team = require('../team/index.cjs');
           const res = team.approveDagPlan(
             messageId,
-            { autoDispatch: params.autoDispatch !== false },
+            { autoDispatch: typeof params.autoDispatch === 'boolean' ? params.autoDispatch : undefined },
             { dispatchTask: team.dispatchTeamTask },
           );
           team.emitTeamChange({ kind: 'room', id: res.message?.roomId || messageId });

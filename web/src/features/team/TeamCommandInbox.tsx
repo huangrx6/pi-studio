@@ -25,6 +25,8 @@ import type {
 } from '../../types/team';
 import { STATUS_LABEL, formatCostUsd } from './team-display';
 import { TeamEngineBadge } from './TeamEngineBadge';
+import { TeamDagApprovalPreview } from './TeamDagApprovalPreview';
+import { describeEscalationDecision, TeamEscalationDecision } from './TeamEscalationDecision';
 import { TeamHeroSculpture, TeamWorkspaceShell, type TeamOpsMetric } from './TeamStage';
 
 function workspaceNameOf(cwd: string, workspaces: PiWorkspace[]): string {
@@ -101,7 +103,7 @@ export function TeamCommandInbox({
   async function handleApproveDag(messageId: string) {
     setBusyId(messageId);
     try {
-      const res = await window.piApi.teamApproveDag(messageId, { autoDispatch: true });
+      const res = await window.piApi.teamApproveDag(messageId);
       toast.success(`已批准 DAG 计划并创建 ${res.tasks.length} 个任务`);
       await reload(true);
     } catch (cause) {
@@ -116,9 +118,11 @@ export function TeamCommandInbox({
     if (!clean) return;
     setBusyId(messageId);
     try {
-      await window.piApi.teamReplyEscalation(messageId, { reply: clean, resume: true });
+      const result = await window.piApi.teamReplyEscalation(messageId, { reply: clean, resume: true });
       setReplyDrafts((prev) => ({ ...prev, [messageId]: '' }));
-      toast.success('已回复决策并唤醒任务继续执行');
+      const payload = result.escalation.payload;
+      if (payload?.resumeState === 'failed') toast.error(describeEscalationDecision(payload));
+      else toast.success(describeEscalationDecision(payload));
       await reload(true);
     } catch (cause) {
       toast.error(cause);
@@ -314,25 +318,13 @@ export function TeamCommandInbox({
                   return (
                     <article key={item.id} className="team-inbox-card is-plan">
                       <div className="team-inbox-card-head">
-                        <span className="team-badge-kind">DAG 计划审批</span>
+                        <span className="team-badge-kind">计划待审批</span>
                         <span className="team-inbox-project">{workspaceNameOf(item.workspace, workspaces)} · {item.roomName}</span>
                         {bot && <span className="team-inbox-bot">{bot.name}</span>}
                         {bot && <TeamEngineBadge engineId={bot.engineId} />}
                       </div>
                       <p className="team-inbox-card-body">{item.content}</p>
-                      {nodes.length > 0 && (
-                        <ul className="team-dag-preview-list">
-                          {nodes.map((node) => (
-                            <li key={node.key}>
-                              <strong>{node.title}</strong>
-                              {node.assigneeName && <span className="team-role-pill">{node.assigneeName}</span>}
-                              {node.dependsOnKeys && node.dependsOnKeys.length > 0 && (
-                                <small>依赖：{node.dependsOnKeys.join(', ')}</small>
-                              )}
-                            </li>
-                          ))}
-                        </ul>
-                      )}
+                      <TeamDagApprovalPreview nodes={nodes} botById={botById} />
                       <div className="team-inbox-card-actions">
                         <button
                           type="button"
@@ -362,6 +354,7 @@ export function TeamCommandInbox({
                     ? item.payload.options.map((o) => String(o)).filter(Boolean)
                     : [];
                   const draft = replyDrafts[item.id] || '';
+                  const savedReply = String(item.payload?.reply || '');
                   return (
                     <article key={item.id} className="team-inbox-card is-escalation">
                       <div className="team-inbox-card-head">
@@ -371,7 +364,11 @@ export function TeamCommandInbox({
                         {bot && <TeamEngineBadge engineId={bot.engineId} />}
                       </div>
                       <p className="team-inbox-card-body">{item.content}</p>
-                      {options.length > 0 && (
+                      {savedReply && (
+                        <TeamEscalationDecision payload={item.payload} busy={busyId === item.id}
+                          onRetry={() => void handleReplyEscalation(item.id, savedReply)} />
+                      )}
+                      {!savedReply && options.length > 0 && (
                         <div className="team-escalation-options">
                           {options.map((opt) => (
                             <button
@@ -387,6 +384,7 @@ export function TeamCommandInbox({
                         </div>
                       )}
                       <div className="team-escalation-reply">
+                        {!savedReply && <>
                         <input
                           value={draft}
                           placeholder="输入你的拍板决定，发送后将唤醒 AI 继续执行…"
@@ -407,6 +405,7 @@ export function TeamCommandInbox({
                           <Send size={13} aria-hidden="true" />
                           回复并继续
                         </button>
+                        </>}
                         {item.taskId && (
                           <button
                             type="button"

@@ -13,6 +13,7 @@ const DEFAULT_PREFS: FloatingWorkspacePreferences = {
   defaultTerminalCwd: '~',
   terminalCwdPolicy: 'workspace-first',
   emptyPanelAction: 'picker',
+  defaultWindowMode: 'embedded',
   defaultSizePreset: 'standard',
   rememberPlacement: true,
   scopeMode: 'per-session',
@@ -29,11 +30,12 @@ export function publishFloatingWorkspacePrefs(next: FloatingWorkspacePreferences
   for (const listener of prefListeners) listener(next);
 }
 
-let cachedVisibility: boolean | undefined;
+type ToolWindowVisibility = 'hidden' | 'embedded' | 'detached';
+let cachedVisibility: ToolWindowVisibility | undefined;
 let visibilitySubscribed = false;
-const visibilityListeners = new Set<(next: boolean) => void>();
+const visibilityListeners = new Set<(next: ToolWindowVisibility) => void>();
 
-function publishVisibility(next: boolean) {
+function publishVisibility(next: ToolWindowVisibility) {
   cachedVisibility = next;
   for (const listener of visibilityListeners) listener(next);
 }
@@ -62,7 +64,7 @@ function useFloatingWorkspacePrefs(): FloatingWorkspacePreferences {
 }
 
 function useToolWindowVisibility() {
-  const [visible, setVisible] = useState<boolean | undefined>(() => cachedVisibility);
+  const [visible, setVisible] = useState(() => cachedVisibility);
   const toast = useSettingsToast();
   useEffect(() => {
     visibilityListeners.add(setVisible);
@@ -70,17 +72,17 @@ function useToolWindowVisibility() {
     if (!visibilitySubscribed) {
       visibilitySubscribed = true;
       let received = false;
-      window.piApi.onToolWindowVisibility((value) => {
+      window.piApi.onToolWindowVisibility((value, overlayVisible) => {
         received = true;
-        publishVisibility(Boolean(value));
+        publishVisibility(!value ? 'hidden' : overlayVisible ? 'embedded' : 'detached');
       });
       void window.piApi.toolWindowVisible()
         .then((value) => {
-          if (!received) publishVisibility(Boolean(value));
+          if (!received) publishVisibility(value ? 'embedded' : 'hidden');
         })
         .catch((error) => {
           if (received) return;
-          publishVisibility(false);
+          publishVisibility('hidden');
           toast(errorText(error), 'error');
         });
     }
@@ -121,7 +123,7 @@ export function ToolPanelAnchor() {
     const dismissForDialog = (event: Event) => {
       if (!autoHideRef.current) return;
       if (event.target instanceof HTMLDialogElement && (event as ToggleEvent).newState === 'open') {
-        void window.piApi.hideToolWindow().catch(error => toast(errorText(error), 'error'));
+        void window.piApi.hideToolWindow({ overlayOnly: true }).catch(error => toast(errorText(error), 'error'));
       }
     };
     document.addEventListener('beforetoggle', dismissForDialog, true);
@@ -133,7 +135,7 @@ export function ToolPanelAnchor() {
 
 export function ToolPanelLauncher() {
   const prefs = useFloatingWorkspacePrefs();
-  const visible = useToolWindowVisibility();
+  const visibility = useToolWindowVisibility();
   const toast = useSettingsToast();
 
   if (!prefs.enabled || (prefs.launcherPosition !== 'statusbar' && prefs.launcherPosition !== 'both')) {
@@ -142,7 +144,8 @@ export function ToolPanelLauncher() {
 
   const shortcuts = normalizeShortcuts(getActivePreferences().shortcuts);
   const toggleHint = formatShortcut(shortcuts.toggleToolWindow);
-  const label = visible ? '收起浮动工作区' : '打开浮动工作区';
+  const visible = visibility === undefined ? undefined : visibility !== 'hidden';
+  const label = toolWindowLabel(visibility);
   // The native tools view can cover the area above the status bar while open.
   return <HintButton className="tools-window-entry icon-button" placement={visible ? 'left' : 'above-end'}
     aria-label={label} hint={`${label} (${toggleHint})`} aria-expanded={visible} aria-busy={visible === undefined}
@@ -155,7 +158,7 @@ export function ToolPanelLauncher() {
 /** Elevated bottom-right floating pill launcher when user selects "floating" or "both". */
 export function FloatingWorkspaceFab() {
   const prefs = useFloatingWorkspacePrefs();
-  const visible = useToolWindowVisibility();
+  const visibility = useToolWindowVisibility();
   const toast = useSettingsToast();
 
   if (!prefs.enabled || (prefs.launcherPosition !== 'floating' && prefs.launcherPosition !== 'both')) {
@@ -164,7 +167,8 @@ export function FloatingWorkspaceFab() {
 
   const shortcuts = normalizeShortcuts(getActivePreferences().shortcuts);
   const toggleHint = formatShortcut(shortcuts.toggleToolWindow);
-  const label = visible ? '收起浮动工作区' : '打开浮动工作区';
+  const visible = visibility === undefined ? undefined : visibility !== 'hidden';
+  const label = toolWindowLabel(visibility);
 
   return (
     <HintButton
@@ -181,4 +185,10 @@ export function FloatingWorkspaceFab() {
       <span className="floating-workspace-fab-label">工作区</span>
     </HintButton>
   );
+}
+
+function toolWindowLabel(visibility: ToolWindowVisibility | undefined) {
+  if (visibility === 'detached') return '切换到浮动工作区';
+  if (visibility === 'embedded') return '收起浮动工作区';
+  return '打开浮动工作区';
 }

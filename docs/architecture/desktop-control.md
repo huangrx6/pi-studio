@@ -1,6 +1,6 @@
 # Desktop control
 
-Pi Studio’s desktop tools observe and operate application windows on macOS and Windows. The service checks the user’s desktop-control settings and the permissions available on the host. Implementation details live in `electron/main/services/desktop-control/` and `electron/main/capabilities/desktop-control/`.
+Pi Studio’s desktop tools observe and operate application windows on macOS and Windows. The service checks the user’s desktop-control settings and the permissions available on the host. Implementation lives in `electron/main/domains/desktop-control/` and the platform helpers it invokes.
 
 Related: [capabilities](capabilities.md), [browser](browser.md).
 
@@ -61,11 +61,19 @@ Settings UI shows status and opens the matching macOS Privacy pane. Permission s
 
 On macOS, WindowServer can present search results in a separate same-process window above the main window. The capture helper composites eligible visible panels into the main image. A click taken from that image is bound to the observed panel ID and frame and rechecked before dispatch. A visible panel can be clicked on its current display. Some apps dismiss panels when they lose focus, so a background search can show the query without exposing results.
 
-For autocomplete, set `searchField: true` on `desktop_type` or on a `desktop_act` batch that focuses the field and types the query. Leave `submit` unset. The same tool result includes the window image. The helper watches for a popup for up to 1.2 seconds and takes a final window image for suggestions drawn inline. On macOS it also reads visible item titles when the focused expanded control exposes them through Accessibility. On Windows it captures visible popups owned by the selected window as separate images. Each popup click rechecks the owner and observed frame.
+For autocomplete, set `searchField: true` on `desktop_type` or on a `desktop_act` batch that focuses the field and types the query. Leave `submit` unset. The same tool result includes the window image. The helper watches for a popup for up to 1.2 seconds. On macOS it also looks for visible options on the expanded field and new accessible labels in the target window. Foreground search ends the wait when the target loses focus and returns the current scoped image. If a panel is visible in WindowServer while ScreenCaptureKit is still missing it, the helper can refresh the inventory twice while the same panel remains visible. The tool reports the wait reason, duration, and capture time. Windows captures visible popups owned by the selected window as separate images. Each popup click rechecks the owner and observed frame.
 
 A wait-only batch with a window ID leaves the window on its current display. For an app with a known rendering delay, an explicit final wait or `settleMs` on `desktop_act` sets the capture time. If a user changes focus and the app closes its suggestions, inspect the returned image or use `desktop_snapshot` on the same window before selecting anything.
 
+When the next step depends on an accessible control, a `desktop_act` wait step can specify `waitFor` with an exact `name`, a `state` of `visible`, `absent`, `enabled`, `focused` or `value`, and the expected `value` for a value check. `ms` bounds polling. An absence check requires a complete observation. A timeout stops further steps and the normal capture option can return the current view. Step `effect` distinguishes confirmed results, dispatched actions that need observation, and failures where the effect may be unknown.
+
+`desktop_snapshot` returns an `observationId` during a run. Pass it as `since` for the same window to get changed nodes and removed refs when the complete base is still available. Coordinate clicks can pass the `frameId` shown with the screenshot. The desktop service checks the run, owning application, window and geometry before acting. The preview reuses a recently displayed model frame and coalesces concurrent preview reads. Manual refresh requests a fresh image.
+
 On macOS 14 or later, run `node scripts/qa/qa-desktop-search-dropdown.cjs` with the development helper already authorized for Accessibility and Screen Recording to check this behavior. The fixture delays both a separate panel and an inline suggestion, dismisses them on focus loss, and saves the captured images under `.qa/`.
+
+Run the same command with `--benchmark=30` for repeated AppKit fixture tests of semantic clicks, visual input with preview, search suggestions, stale controls, and stale frames. The fixture opens in the foreground for these input checks and stops if the user switches away. The harness awaits the previous run's restoration before resetting or measuring the next case. It records service latency, fixture-confirmed success, unintended clicks, image bytes, native calls, and the search outcome in `samples.ndjson`. Window restoration is timed in `cleanup.ndjson` and summarized in `benchmark.json`. Reports use an isolated Studio data directory under `.qa/`. `PI_STUDIO_COMPUTER_USE_APP` selects the helper bundle for a given run.
+
+Use `--search-once` with an already-authorized helper for one detached popup and one inline suggestion. This mode uses the fixture's foreground window in place, exits on focus loss, and reports wait, capture, and window restoration timings separately.
 
 ## Agent tools
 

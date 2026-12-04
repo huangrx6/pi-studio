@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -9,6 +9,7 @@ import {
   Hand,
   House,
   Laptop,
+  ListChecks,
   Minus,
   Monitor,
   MoreHorizontal,
@@ -28,6 +29,7 @@ import {
 } from 'lucide-react';
 import { useActionConfirmation } from '../../shared/ui/ConfirmDialog';
 import { errorText } from '../../shared/lib/error-text';
+import { BrowserBatchTimeline, useBrowserBatchTimeline } from './BrowserBatchTimeline';
 import './styles/browser-panel.css';
 import {
   normalizeBrowserTarget,
@@ -359,6 +361,8 @@ export function BrowserPanel({
   onClose?: () => void;
 }) {
   const [active, setPage] = useState(() => createBrowserGuestTab({ id, url }));
+  const addressInput = useRef<HTMLInputElement>(null);
+  const firstShow = useRef(true);
   const [nav, setNav] = useState({ back: false, forward: false });
   const [menu, setMenu] = useState<'viewport' | 'history' | 'downloads' | 'more' | null>(null);
   const [viewportZoomMode, setViewportZoomMode] = useState<ViewportZoomMode>('fit');
@@ -378,6 +382,11 @@ export function BrowserPanel({
   const [history, setHistory] = useState<BrowserHistoryEntry[]>(() => loadBrowserHistory());
   const historyButtonRef = useRef<HTMLButtonElement>(null);
   const downloadsButtonRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!visible || !firstShow.current) return;
+    firstShow.current = false;
+    if (active.url === 'about:blank' && !libraryRequest) addressInput.current?.focus({ preventScroll: true });
+  }, [visible, active.url, libraryRequest]);
   useEffect(() => {
     const reset = () => setHistory([]);
     const sync = () => setHistory(loadBrowserHistory());
@@ -498,6 +507,10 @@ export function BrowserPanel({
   }>>([]);
   const guest = useRef<WebviewElement | null>(null);
   const [contentsId, setContentsId] = useState<number | null>(null);
+  const [timelineOpen, setTimelineOpen] = useState(false);
+  const timelineId = useId();
+  const timelineButton = useRef<HTMLButtonElement>(null);
+  const timeline = useBrowserBatchTimeline(id, contentsId, visible, timelineOpen);
   const syncNav = useCallback(() => {
     const view = guest.current;
     if (!view) {
@@ -721,7 +734,7 @@ export function BrowserPanel({
   }
 
   function submitAddress() {
-    if (!active) return;
+    if (!active.address.trim()) return;
     const target = resolveBrowserAddressInput(active.address, searchEngine);
     if (!target) {
       updateTab(
@@ -985,6 +998,7 @@ export function BrowserPanel({
       <form className="browser-address" onSubmit={(event) => { event.preventDefault(); submitAddress(); }}>
         <Globe aria-hidden="true" />
         <input
+          ref={addressInput}
           value={addressBarValue(active?.address || '', active?.url || '', showFullUrl, addressFocused)}
           aria-label="浏览器地址"
           placeholder={searchEngine === 'off' ? '输入网址' : `输入网址或使用 ${searchEngineLabel(searchEngine)} 搜索`}
@@ -1042,6 +1056,18 @@ export function BrowserPanel({
           title={agentPaused ? '继续 Agent 操作' : '暂停 Agent 操作（接管）'}
           onClick={() => void toggleAgentPause()}
         ><Hand /></button>
+        <button
+          ref={timelineButton}
+          type="button"
+          className={`icon-button browser-timeline-button${timelineOpen ? ' is-active' : ''}`}
+          aria-label="操作时间线"
+          aria-expanded={timelineOpen}
+          aria-controls={timelineOpen ? timelineId : undefined}
+          title={timeline?.latest === 'unconfirmed' ? '操作时间线 · 上次结果未确认'
+            : timeline?.latest === 'failed' ? '操作时间线 · 上次操作有失败' : '操作时间线'}
+          data-status={timeline?.latest}
+          onClick={() => { setMenu(null); setTimelineOpen(open => !open); }}
+        ><ListChecks aria-hidden="true" /></button>
         <button ref={historyButtonRef} type="button" className={`icon-button ${menu === 'history' ? 'is-active' : ''}`} aria-label="历史记录" title="历史记录" aria-expanded={menu === 'history'} onClick={() => setMenu((current) => current === 'history' ? null : 'history')}><Clock3 /></button>
         <button ref={downloadsButtonRef} type="button" className={`icon-button ${menu === 'downloads' ? 'is-active' : ''}`} aria-label="下载" title="下载" aria-expanded={menu === 'downloads'} onClick={() => setMenu((current) => current === 'downloads' ? null : 'downloads')}><Download /></button>
         <button
@@ -1379,6 +1405,13 @@ export function BrowserPanel({
         </div>
       </div>
 
+      {timelineOpen && <BrowserBatchTimeline
+        key={contentsId}
+        id={timelineId}
+        state={timeline}
+        loading={Boolean(contentsId && !timeline?.batches)}
+        onClose={() => { setTimelineOpen(false); timelineButton.current?.focus(); }}
+      />}
       {(agentActivity.active || agentPaused) && <div className="browser-live-controls" role="region" aria-label="AI 浏览器操控状态">
         {agentPaused ? (
           <button type="button" className="browser-live-resume" onClick={() => void toggleAgentPause()}>
@@ -1388,7 +1421,7 @@ export function BrowserPanel({
         ) : (
           <button
             type="button"
-            className="browser-live-stop"
+            className="browser-live-stop danger-button"
             title={agentActivity.label ? `正在执行：${agentActivity.label}（点击立即停止并接管）` : '点击立即停止并接管浏览器'}
             onClick={() => void toggleAgentPause()}
           >
@@ -1404,8 +1437,9 @@ export function BrowserPanel({
 
 
 function addressBarValue(address: string, url: string, full: boolean, focused: boolean) {
-  const raw = address || url || '';
-  if (full || focused || !raw) return address || raw;
+  if (focused) return address;
+  const raw = address || (url === 'about:blank' ? '' : url);
+  if (full || !raw) return raw;
   try {
     const parsed = new URL(raw);
     if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Check,
@@ -78,6 +78,7 @@ export function TeamTaskDrawer({
   const [extraNote, setExtraNote] = useState('');
   const [advancedOpen, setAdvancedOpen] = useState(task.dependsOnIds.length > 0);
   const [deliveryMode, setDeliveryMode] = useState<TeamDeliveryMode>(defaultDelivery);
+  const deliveryToggleRef = useRef<HTMLButtonElement>(null);
   const [deliveryMenuOpen, setDeliveryMenuOpen] = useState(false);
   const [mergeConflictMsg, setMergeConflictMsg] = useState('');
   const [conflictReport, setConflictReport] = useState<TeamMergeConflictReport | null>(null);
@@ -272,12 +273,14 @@ export function TeamTaskDrawer({
     try {
       const result = await window.piApi.teamReviewTask(task.id, { autoFix: true });
       await onRefresh();
-      if (result.autoFixTriggered) {
-        toast.info(`${result.reviewerBotName} 发现 ${result.mustFixCount || result.notesCount} 项问题，已自动打回执行成员修复`);
+      if (!result.ok) {
+        toast.info(result.summary);
+      } else if (result.autoFixTriggered) {
+        toast.info(`${result.reviewerBotName} 要求修改，已发回执行成员修复`);
       } else if (result.verdict === 'approved') {
         toast.success(`${result.reviewerBotName} 自动审查通过：${result.summary.slice(0, 80)}`);
       } else {
-        toast.info(`${result.reviewerBotName} 自动审查完成（${result.notesCount} 条意见）`);
+        toast.info(`${result.reviewerBotName} 建议修改：${result.summary.slice(0, 80)}`);
       }
     } catch (cause) {
       toast.error(cause);
@@ -833,6 +836,7 @@ export function TeamTaskDrawer({
                 <button
                   type="button"
                   className={`${isReviewPrimary ? 'primary-button' : 'secondary-button'} team-split-caret`}
+                  ref={deliveryToggleRef}
                   aria-label="切换交付方式"
                   aria-expanded={deliveryMenuOpen}
                   disabled={Boolean(busyAction)}
@@ -848,7 +852,11 @@ export function TeamTaskDrawer({
                         type="button"
                         role="menuitemradio"
                         aria-checked={deliveryMode === mode}
-                        onClick={() => void handleDeliver(mode)}
+                        onClick={() => {
+                          setDeliveryMode(mode);
+                          setDeliveryMenuOpen(false);
+                          deliveryToggleRef.current?.focus();
+                        }}
                       >
                         <span>{DELIVERY_LABEL[mode]}</span>
                         {deliveryMode === mode && <Check size={13} />}

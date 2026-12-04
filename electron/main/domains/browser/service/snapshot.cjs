@@ -4,15 +4,219 @@
  * Stamps data-pi-ref on visited elements so act tools can target them.
  *
  * Supports:
- * - mode: 'dom_lite' (default) | 'a11y' | 'text'
+ * - mode: 'dom_lite' (default) | 'a11y' | 'ax' (Chromium accessibility) | 'text'
  * - viewportOnly: focus on elements visible in the current viewport
  * - selector: optional CSS selector scoping the snapshot subtree
  * - open Shadow DOM + same-origin iframe traversal
  */
 
 const DEFAULT_MAX_CHARS = 12_000;
+const ACTION_SNAPSHOT_OPTIONS = Object.freeze({ maxChars: 3_600, viewportOnly: true });
 const MAX_NODES = 400;
-const SNAPSHOT_MODES = new Set(['dom_lite', 'a11y', 'text']);
+const SNAPSHOT_MODES = new Set(['dom_lite', 'a11y', 'ax', 'text']);
+const documentRevisions = new WeakMap();
+let nextRefNumber = 0;
+
+function allocateBrowserRef() {
+  return `e${++nextRefNumber}`;
+}
+
+function documentRevision(contents) {
+  let revision = documentRevisions.get(contents);
+  if (revision === undefined) {
+    revision = 0;
+    documentRevisions.set(contents, revision);
+    const advance = () => documentRevisions.set(contents, documentRevisions.get(contents) + 1);
+    contents.on?.('did-navigate', advance);
+    contents.on?.('render-process-gone', advance);
+  }
+  return revision;
+}
+
+const currentDocumentCheck = `
+  const inCurrentDocument = (element) => {
+    if (!element?.isConnected) return false;
+    try {
+      let doc = element.ownerDocument;
+      while (doc && doc !== document) {
+        const frame = doc.defaultView?.frameElement;
+        if (!frame?.isConnected || frame.contentDocument !== doc) return false;
+        doc = frame.ownerDocument;
+      }
+      return doc === document;
+    } catch {
+      return false;
+    }
+  };
+`;
+
+function executeBrowserRefScript(contents, script, locator) {
+  return contents.executeJavaScript(`(() => {
+  const piDocumentRevision = ${documentRevision(contents)};
+  ${currentDocumentCheck}
+  ${locator ? `${elementSemantics}
+${semanticTargetMatch}
+const locator = ${JSON.stringify(locator)};` : ''}
+  const findPiRef = (ref) => {
+    const state = window.__piSnapshotRefs;
+    if (state?.revision !== piDocumentRevision || state.document !== document) return null;
+    const element = state.byRef.get(ref);
+    if (!inCurrentDocument(element)) return null;
+    ${locator ? 'if (ref === locator.ref && !matchesSemanticTarget(element, locator.target)) return null;' : ''}
+    return element;
+  };
+  return ${script};
+  })()`, true);
+}
+
+const elementRefRegistry = `
+  function getElementRefState(revision, preserve, store) {
+    const previous = window.__piSnapshotRefs;
+    const sameDocument = previous?.document === document;
+    if (sameDocument && previous.revision > revision) throw new Error('页面已导航，请重新 browser_snapshot');
+    const state = preserve && sameDocument && previous.revision === revision
+      ? previous
+      : { revision, document, byElement: new WeakMap(), byRef: new Map() };
+    if (store) {
+      for (const [ref, element] of state.byRef) {
+        if (!inCurrentDocument(element)) {
+          state.byRef.delete(ref);
+          state.byElement.delete(element);
+        }
+      }
+      window.__piSnapshotRefs = state;
+    }
+    return state;
+  }
+
+  function recordElementRef(state, element, ref) {
+    state.byRef.set(ref, element);
+    state.byElement.set(element, ref);
+    try {
+      element.setAttribute('data-pi-ref', ref);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+`;
+
+const elementSemantics = `
+  function roleOf(el) {
+    const explicit = el.getAttribute('role');
+    if (explicit) return explicit;
+    const tag = el.tagName.toLowerCase();
+    if (tag === 'a') return 'link';
+    if (tag === 'button') return 'button';
+    if (tag === 'input') {
+      const type = String(el.type || 'text').toLowerCase();
+      if (type === 'submit' || type === 'button' || type === 'reset') return 'button';
+      if (type === 'checkbox') return 'checkbox';
+      if (type === 'radio') return 'radio';
+      if (type === 'file') return 'button';
+      return 'textbox';
+    }
+    if (tag === 'textarea') return 'textbox';
+    if (tag === 'select') return 'combobox';
+    if (tag === 'img') return 'image';
+    if (/^h[1-6]$/.test(tag)) return 'heading';
+    if (tag === 'nav') return 'navigation';
+    if (tag === 'main') return 'main';
+    if (tag === 'form') return 'form';
+    if (tag === 'label') return 'label';
+    if (tag === 'li') return 'listitem';
+    if (tag === 'ul' || tag === 'ol') return 'list';
+    if (tag === 'tr') return 'row';
+    if (tag === 'table') return 'table';
+    return tag;
+  }
+
+  function escapeAttrValue(value) {
+    if (typeof CSS !== 'undefined' && typeof CSS.escape === 'function') {
+      return CSS.escape(String(value));
+    }
+    return String(value).split('\\\\').join('\\\\\\\\').split('"').join('\\\\"');
+  }
+
+  function nameOf(el) {
+    const cleanName = (raw) => String(raw || '').replace(/[\\u200B\\u200C\\u200D\\u2060\\uFEFF]/g, '').replace(/\\s+/g, ' ').trim().slice(0, 120);
+    const labelledBy = el.getAttribute('aria-labelledby');
+    if (labelledBy) {
+      try {
+        const root = el.getRootNode && el.getRootNode().getElementById ? el.getRootNode() : document;
+        const parts = labelledBy.split(/\\s+/).map((id) => {
+          const node = (root.getElementById && root.getElementById(id)) || document.getElementById(id);
+          return node ? cleanName(node.innerText || node.textContent) : '';
+        }).filter(Boolean);
+        if (parts.length) return cleanName(parts.join(' '));
+      } catch {
+        // ignore
+      }
+    }
+    const explicitLabel = cleanName(el.getAttribute('aria-label'));
+    if (explicitLabel) return explicitLabel;
+    if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT') {
+      const id = el.getAttribute('id');
+      if (id) {
+        try {
+          const esc = escapeAttrValue(id);
+          const root = el.getRootNode && el.getRootNode().querySelector ? el.getRootNode() : document;
+          const label = root.querySelector('label[for="' + esc + '"]');
+          if (label) {
+            const text = (label.innerText || label.textContent || '').replace(/\\s+/g, ' ').trim();
+            if (text) return text.slice(0, 120);
+          }
+        } catch {
+          // ignore
+        }
+      }
+      try {
+        const wrappingLabel = typeof el.closest === 'function' ? el.closest('label') : null;
+        if (wrappingLabel) {
+          const clone = wrappingLabel.cloneNode(true);
+          clone.querySelectorAll('select, input, textarea').forEach((node) => node.remove());
+          const text = (clone.textContent || '').replace(/\\s+/g, ' ').trim();
+          if (text) return text.slice(0, 120);
+        }
+      } catch {
+        // ignore
+      }
+      if (el.tagName === 'SELECT') {
+        const selOpt = el.selectedOptions && el.selectedOptions[0];
+        const fallback = el.getAttribute('name')
+          || (selOpt ? (selOpt.label || selOpt.textContent || '').replace(/\\s+/g, ' ').trim() : '');
+        if (fallback) return fallback.slice(0, 120);
+      }
+    }
+    const secondary = el.getAttribute('alt')
+      || el.getAttribute('title')
+      || el.getAttribute('placeholder')
+      || '';
+    if (secondary.trim()) return secondary.trim().slice(0, 120);
+    const text = (el.innerText || el.textContent || '').replace(/\\s+/g, ' ').trim();
+    return text.slice(0, 120);
+  }
+`;
+
+const semanticTargetMatch = `
+    const normalizeName = (value) => String(value || '').replace(/\\s+/g, ' ').trim();
+    const parent = (element) => element.parentElement || element.getRootNode().host || element.ownerDocument.defaultView?.frameElement;
+    const matchesScope = (element, scope) => {
+      for (let node = parent(element); node; node = parent(node)) {
+        if ((!scope.role || roleOf(node) === scope.role) && (!scope.name || normalizeName(nameOf(node)) === scope.name)
+          && (!scope.selector || node.matches(scope.selector))
+          && (!scope.textIncludes || normalizeName(node.innerText).includes(scope.textIncludes))) return true;
+      }
+      return false;
+    };
+    const matchesSemanticTarget = (element, target) => roleOf(element) === target.role
+      && normalizeName(nameOf(element)) === target.name
+      && (!target.within || matchesScope(element, target.within));
+`;
+
+function snapshotNodeLimit(value) {
+  return Math.floor(Math.min(800, Math.max(50, Number(value) || MAX_NODES)));
+}
 
 function buildTextSnapshotScript(options = {}) {
   const maxChars = Math.min(40_000, Math.max(1_000, Number(options.maxChars) || DEFAULT_MAX_CHARS));
@@ -178,14 +382,16 @@ function buildSnapshotScript(options = {}) {
   if (mode === 'text') {
     return buildTextSnapshotScript(options);
   }
-  const maxNodes = Math.min(800, Math.max(50, Number(options.maxNodes) || MAX_NODES));
+  const maxNodes = snapshotNodeLimit(options.maxNodes);
   const includeIframes = options.includeIframes !== false;
   const viewportOnly = options.viewportOnly === true;
   const interactiveOnly = options.interactiveOnly === true;
   const stampRefs = options.stampRefs !== false;
   const preserveRefs = options.preserveRefs === true;
+  const refBase = options.refBase ?? 0;
   const selector = typeof options.selector === 'string' ? options.selector.trim().slice(0, 300) : '';
   return `(() => {
+  ${currentDocumentCheck}
   const maxNodes = ${maxNodes};
   const mode = ${JSON.stringify(mode)};
   const includeIframes = ${includeIframes ? 'true' : 'false'};
@@ -204,23 +410,20 @@ function buildSnapshotScript(options = {}) {
   const tree = [];
   const warnings = [];
   let count = 0;
-  let seq = preserveRefs && Number.isFinite(window.__piRefSeq) ? Math.max(0, Math.floor(window.__piRefSeq)) : 0;
+  let seq = ${refBase};
   let omitted = 0;
   let stamped = 0;
+  ${elementRefRegistry}
+  const revision = ${options.revision ?? 0};
+  const previous = window.__piSnapshotRefs;
+  const refState = getElementRefState(revision, preserveRefs, stampRefs);
 
   function allocateRef(el) {
     count += 1;
-    if (preserveRefs && el && typeof el.getAttribute === 'function') {
-      const existing = el.getAttribute('data-pi-ref');
-      if (existing && /^e\\d+$/.test(existing) && !Object.prototype.hasOwnProperty.call(refs, existing)) {
-        const num = Number(existing.slice(1));
-        if (Number.isFinite(num) && num > seq) seq = num;
-        return existing;
-      }
-    }
-    seq += 1;
-    const ref = 'e' + seq;
-    stamp(el, ref);
+    const existing = refState.byElement.get(el);
+    if (existing) return existing;
+    const ref = 'e' + (++seq);
+    if (stampRefs && recordElementRef(refState, el, ref)) stamped += 1;
     return ref;
   }
 
@@ -237,7 +440,7 @@ function buildSnapshotScript(options = {}) {
   };
 
   function clearOldMarks(root) {
-    if (!stampRefs || preserveRefs) return;
+    if (!stampRefs || refState === previous || previous?.document !== document) return;
     try {
       root.querySelectorAll('[data-pi-ref]').forEach((el) => el.removeAttribute('data-pi-ref'));
       const all = root.querySelectorAll('*');
@@ -260,99 +463,7 @@ function buildSnapshotScript(options = {}) {
     return list;
   }
 
-  function roleOf(el) {
-    const explicit = el.getAttribute('role');
-    if (explicit) return explicit;
-    const tag = el.tagName.toLowerCase();
-    if (tag === 'a') return 'link';
-    if (tag === 'button') return 'button';
-    if (tag === 'input') {
-      const type = String(el.type || 'text').toLowerCase();
-      if (type === 'submit' || type === 'button' || type === 'reset') return 'button';
-      if (type === 'checkbox') return 'checkbox';
-      if (type === 'radio') return 'radio';
-      if (type === 'file') return 'button';
-      return 'textbox';
-    }
-    if (tag === 'textarea') return 'textbox';
-    if (tag === 'select') return 'combobox';
-    if (tag === 'img') return 'image';
-    if (/^h[1-6]$/.test(tag)) return 'heading';
-    if (tag === 'nav') return 'navigation';
-    if (tag === 'main') return 'main';
-    if (tag === 'form') return 'form';
-    if (tag === 'label') return 'label';
-    if (tag === 'li') return 'listitem';
-    if (tag === 'ul' || tag === 'ol') return 'list';
-    if (tag === 'table') return 'table';
-    return tag;
-  }
-
-  function escapeAttrValue(value) {
-    if (typeof CSS !== 'undefined' && typeof CSS.escape === 'function') {
-      return CSS.escape(String(value));
-    }
-    return String(value).split('\\\\').join('\\\\\\\\').split('"').join('\\\\"');
-  }
-
-  function nameOf(el) {
-    const cleanName = (raw) => String(raw || '').replace(/[\\u200B\\u200C\\u200D\\u2060\\uFEFF]/g, '').replace(/\\s+/g, ' ').trim().slice(0, 120);
-    const labelledBy = el.getAttribute('aria-labelledby');
-    if (labelledBy) {
-      try {
-        const root = el.getRootNode && el.getRootNode().getElementById ? el.getRootNode() : document;
-        const parts = labelledBy.split(/\\s+/).map((id) => {
-          const node = (root.getElementById && root.getElementById(id)) || document.getElementById(id);
-          return node ? cleanName(node.innerText || node.textContent) : '';
-        }).filter(Boolean);
-        if (parts.length) return cleanName(parts.join(' '));
-      } catch {
-        // ignore
-      }
-    }
-    const explicitLabel = cleanName(el.getAttribute('aria-label'));
-    if (explicitLabel) return explicitLabel;
-    if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT') {
-      const id = el.getAttribute('id');
-      if (id) {
-        try {
-          const esc = escapeAttrValue(id);
-          const root = el.getRootNode && el.getRootNode().querySelector ? el.getRootNode() : document;
-          const label = root.querySelector('label[for="' + esc + '"]');
-          if (label) {
-            const text = (label.innerText || label.textContent || '').replace(/\\s+/g, ' ').trim();
-            if (text) return text.slice(0, 120);
-          }
-        } catch {
-          // ignore
-        }
-      }
-      try {
-        const wrappingLabel = typeof el.closest === 'function' ? el.closest('label') : null;
-        if (wrappingLabel) {
-          const clone = wrappingLabel.cloneNode(true);
-          clone.querySelectorAll('select, input, textarea').forEach((node) => node.remove());
-          const text = (clone.textContent || '').replace(/\\s+/g, ' ').trim();
-          if (text) return text.slice(0, 120);
-        }
-      } catch {
-        // ignore
-      }
-      if (el.tagName === 'SELECT') {
-        const selOpt = el.selectedOptions && el.selectedOptions[0];
-        const fallback = el.getAttribute('name')
-          || (selOpt ? (selOpt.label || selOpt.textContent || '').replace(/\\s+/g, ' ').trim() : '');
-        if (fallback) return fallback.slice(0, 120);
-      }
-    }
-    const secondary = el.getAttribute('alt')
-      || el.getAttribute('title')
-      || el.getAttribute('placeholder')
-      || '';
-    if (secondary.trim()) return secondary.trim().slice(0, 120);
-    const text = (el.innerText || el.textContent || '').replace(/\\s+/g, ' ').trim();
-    return text.slice(0, 120);
-  }
+  ${elementSemantics}
 
   function valueOf(el) {
     if (el.tagName === 'INPUT' && (el.type === 'password' || el.type === 'hidden')) return '';
@@ -396,16 +507,6 @@ function buildSnapshotScript(options = {}) {
   function inViewport(rect) {
     if (!rect) return false;
     return rect.bottom >= -40 && rect.top <= vh + 40 && rect.right >= -40 && rect.left <= vw + 40;
-  }
-
-  function stamp(el, ref) {
-    if (!stampRefs) return;
-    try {
-      el.setAttribute('data-pi-ref', ref);
-      stamped += 1;
-    } catch {
-      // ignore
-    }
   }
 
   function isClickablePointerLeaf(el) {
@@ -626,9 +727,6 @@ function buildSnapshotScript(options = {}) {
   if (!rootEl) rootEl = document.body || document.documentElement;
   const root = walk(rootEl, 0, 'top');
   if (root) tree.push(root);
-  if (stampRefs) {
-    try { window.__piRefSeq = seq; } catch {}
-  }
   return {
     url: location.href,
     title: document.title || '',
@@ -817,18 +915,39 @@ async function captureBrowserSnapshot(contents, options = {}) {
   const mode = SNAPSHOT_MODES.has(String(options.mode || '').toLowerCase())
     ? String(options.mode).toLowerCase()
     : 'dom_lite';
-  const script = buildSnapshotScript({
+  const scope = {
     mode,
     maxChars,
-    maxNodes: options.maxNodes,
-    includeIframes: options.includeIframes,
+    maxNodes: snapshotNodeLimit(options.maxNodes),
+    includeIframes: options.includeIframes !== false,
     viewportOnly: options.viewportOnly === true,
     interactiveOnly: options.interactiveOnly === true,
+    selector: typeof options.selector === 'string' ? options.selector.trim().slice(0, 300) : '',
+  };
+  const frameRef = typeof options.frameRef === 'string' ? options.frameRef.trim() : '';
+  if (frameRef && mode !== 'ax') throw new Error('frameRef 仅用于 mode="ax" 的原生无障碍快照');
+  if (mode === 'ax') {
+    const { captureAccessibilitySnapshot } = require('./accessibility.cjs');
+    const snapshot = await captureAccessibilitySnapshot(contents, {
+      ...scope, frameRef, tabId: options.tabId, allocateRef: allocateBrowserRef,
+    });
+    snapshot.outline = formatSnapshotOutline(snapshot, maxChars);
+    snapshot.outlineScope = JSON.stringify([contents.id, documentRevision(contents), { ...scope, frameRef }]);
+    return snapshot;
+  }
+  const revision = documentRevision(contents);
+  // Reserve disjoint ranges before dispatch, including when captures overlap a navigation.
+  const refBase = nextRefNumber;
+  if (mode !== 'text') nextRefNumber += scope.maxNodes;
+  const script = buildSnapshotScript({
+    ...scope,
+    refBase,
+    revision,
     stampRefs: options.stampRefs !== false,
     preserveRefs: options.preserveRefs !== false,
-    selector: options.selector,
   });
   const raw = await contents.executeJavaScript(script, true);
+  if (documentRevision(contents) !== revision) throw new Error('采集快照时页面已导航，请重新 browser_snapshot');
   // Keep raw tree/refs intact for outline formatting up to a generous internal budget, then apply outline budget.
   const structuredBudget = mode === 'text' ? maxChars : Math.max(maxChars * 3, 36_000);
   const snapshot = trimSnapshot(raw && typeof raw === 'object' ? raw : {}, structuredBudget);
@@ -836,25 +955,81 @@ async function captureBrowserSnapshot(contents, options = {}) {
   snapshot.mode = mode;
   if (mode !== 'text') {
     snapshot.outline = formatSnapshotOutline(snapshot, maxChars);
+    snapshot.outlineScope = JSON.stringify([contents.id, revision, scope]);
   }
   return snapshot;
+}
+
+async function resolveBrowserActionTarget(contents, { target, ref, requireEnabled }) {
+  const revision = documentRevision(contents);
+  const newRef = target ? `e${++nextRefNumber}` : '';
+  const result = await executeBrowserRefScript(contents, `(() => {
+    ${elementSemantics}
+    ${elementRefRegistry}
+    const target = ${JSON.stringify(target || null)};
+    ${semanticTargetMatch}
+    const visible = (element) => element.getClientRects().length > 0 && element.checkVisibility({
+      opacityProperty: true, visibilityProperty: true,
+    });
+    function* elementsIn(root) {
+      for (const element of root.querySelectorAll('*')) {
+        yield element;
+        if (element.shadowRoot) yield* elementsIn(element.shadowRoot);
+        if (element.tagName === 'IFRAME' && element.contentDocument && visible(element)) {
+          yield* elementsIn(element.contentDocument);
+        }
+      }
+    }
+    let element = null;
+    if (target) {
+      if (target.within?.selector) {
+        try { document.querySelector(target.within.selector); }
+        catch { return { code: 'browser_locator_invalid', error: 'target.within.selector 无效' }; }
+      }
+      for (const candidate of elementsIn(document)) {
+        if (!matchesSemanticTarget(candidate, target) || !visible(candidate)) continue;
+        if (element) return { code: 'browser_locator_ambiguous', error: '语义目标匹配多个元素，请缩小 within 范围' };
+        element = candidate;
+      }
+      if (!element) return { pending: '语义目标尚未出现', reason: 'target_missing' };
+    } else {
+      element = findPiRef(${JSON.stringify(ref || '')});
+      if (!element) return { code: 'browser_ref_stale', error: '元素引用已失效，请重新 browser_snapshot' };
+      if (!visible(element)) return { pending: '目标元素尚不可见', reason: 'target_hidden' };
+    }
+    if (${Boolean(requireEnabled)}) {
+      const control = element.control || element;
+      if (control.matches(':disabled') || control.closest('[inert], [aria-disabled="true"]')) {
+        return { pending: '目标元素尚未启用', reason: 'target_disabled' };
+      }
+    }
+    if (!target) return { ref: ${JSON.stringify(ref || '')} };
+    const state = getElementRefState(piDocumentRevision, true, true);
+    const existing = state.byElement.get(element);
+    if (existing) return { ref: existing };
+    recordElementRef(state, element, ${JSON.stringify(newRef)});
+    return { ref: ${JSON.stringify(newRef)} };
+  })()`);
+  if (documentRevision(contents) !== revision) {
+    throw Object.assign(new Error('定位时页面已导航，请重新确认目标'), { code: 'browser_document_changed' });
+  }
+  return result;
 }
 
 /**
  * Compact line-level snapshot diff (inspired by vercel-labs/agent-browser diff.rs)
  * so routine actions return only added/removed lines instead of repeating the whole page.
  */
-/** @type {Map<string, { url: string, outline: string }>} */
 const lastOutlineByTab = new Map();
 
-function rememberTabOutline(tabId, url, outline) {
+function rememberTabOutline(tabId, url, outline, scope) {
   const key = String(tabId || '');
   if (!key || typeof outline !== 'string') return;
   if (lastOutlineByTab.size > 64 && !lastOutlineByTab.has(key)) {
     const oldest = lastOutlineByTab.keys().next().value;
     if (oldest !== undefined) lastOutlineByTab.delete(oldest);
   }
-  lastOutlineByTab.set(key, { url: String(url || ''), outline });
+  lastOutlineByTab.set(key, { url: String(url || ''), outline, scope });
 }
 
 function clearTabOutline(tabId) {
@@ -933,13 +1108,13 @@ function diffSnapshotOutlines(beforeText, afterText) {
   };
 }
 
-function computeTabOutlineDelta(tabId, url, nextOutline) {
+function computeTabOutlineDelta(tabId, url, nextOutline, scope) {
   const key = String(tabId || '');
   const prev = key ? lastOutlineByTab.get(key) : null;
   const nextUrl = String(url || '');
   const outline = String(nextOutline || '');
-  rememberTabOutline(key, nextUrl, outline);
-  if (!prev || prev.url !== nextUrl || !prev.outline) {
+  rememberTabOutline(key, nextUrl, outline, scope);
+  if (!prev || prev.url !== nextUrl || prev.scope !== scope || !prev.outline) {
     return { mode: 'full', changed: true, text: outline };
   }
   const result = diffSnapshotOutlines(prev.outline, outline);
@@ -969,6 +1144,11 @@ const MAX_SCREENSHOT_EDGE = 1_440;
 
 async function captureBrowserScreenshot(contents, options = {}) {
   if (!contents || contents.isDestroyed()) throw new Error('浏览器标签尚未就绪');
+  const { withScreenshotFrameAccess } = require('./accessibility.cjs');
+  return withScreenshotFrameAccess(contents, () => captureApprovedScreenshot(contents, options));
+}
+
+async function captureApprovedScreenshot(contents, options) {
   if (options.fullPage === true && !options.rect) {
     const { captureFullPageScreenshotCdp } = require('./cdp.cjs');
     return captureFullPageScreenshotCdp(contents, options.tabId || contents.id, {
@@ -1027,6 +1207,8 @@ async function captureBrowserScreenshot(contents, options = {}) {
 }
 
 module.exports = {
+  ACTION_SNAPSHOT_OPTIONS,
+  allocateBrowserRef,
   DEFAULT_MAX_CHARS,
   MAX_NODES,
   MAX_SCREENSHOT_BYTES,
@@ -1038,7 +1220,10 @@ module.exports = {
   clearTabOutline,
   computeTabOutlineDelta,
   diffSnapshotOutlines,
+  documentRevision,
+  executeBrowserRefScript,
   formatSnapshotOutline,
   rememberTabOutline,
+  resolveBrowserActionTarget,
   trimSnapshot,
 };

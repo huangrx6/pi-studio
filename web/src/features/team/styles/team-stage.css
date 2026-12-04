@@ -171,15 +171,7 @@
   border-width: 1px;
   border-color: var(--border-strong);
   border-radius: var(--radius-control);
-  background: var(--card-floating-chip-bg);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-}
-
-.tm-fanout-bar .pi-select-trigger {
   background: var(--surface);
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
 }
 
 .tm-workspace-title-row h1 {
@@ -277,17 +269,20 @@
 
 .tm-workspace-actions > .secondary-button:not(:disabled),
 .tm-workspace-actions > .icon-button:not(:disabled) {
-  background: var(--card-floating-chip-bg);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
+  background: var(--surface-raised);
+}
+
+.tm-workspace-actions > :is(.secondary-button, .icon-button):hover:not(:disabled),
+.tm-workspace-actions .pi-select-trigger:hover:not(:disabled) {
+  background: var(--surface-hover);
 }
 
 .tm-workspace-actions > .secondary-button:disabled,
 .tm-workspace-actions > .icon-button:disabled {
   border-color: var(--border);
   background: var(--surface-raised);
-  color: var(--faint);
-  opacity: 0.62;
+  color: var(--disabled-text);
+  opacity: 1;
 }
 
 /* Bento Ops Telemetry Strip */
@@ -557,20 +552,34 @@
   color: var(--faint);
 }
 
-/* Official CLI Engine Picker Bar (Orca-inspired clarity + Pi Studio aesthetic) */
-.tm-engine-pill {
+/* Inline badges share a footprint in chat headers, task cards and run history. */
+.tm-engine-pill,
+.tr-stream-pill,
+.tr-stop-btn,
+.team-role-badge,
+.team-pill,
+.team-status-pill,
+.team-verify-badge,
+.td-seq-badge,
+.team-branch-pill {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: var(--space-1);
+  box-sizing: border-box;
+  min-height: var(--icon-button-compact);
+  padding: 0 var(--space-2);
+  font-size: var(--text-caption);
+  line-height: var(--leading-tight);
+  white-space: nowrap;
+}
+
+.tm-engine-pill {
   max-width: 100%;
-  padding: 2px 8px;
   border: 1px solid var(--border);
   border-radius: var(--radius-round);
   background: var(--surface-inset);
   color: var(--text-2);
-  font-size: var(--text-caption);
   font-weight: var(--weight-medium);
-  white-space: nowrap;
 }
 
 .tm-engine-pill > span,
@@ -824,13 +833,14 @@
   box-sizing: border-box;
   border-radius: var(--radius-control);
   border: 1px solid var(--border);
-  background: var(--surface-inset);
+  background: var(--surface-raised);
 }
 
 .tm-segmented button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  gap: var(--space-1);
   height: 100%;
   padding: 0 10px;
   border: 0;
@@ -844,11 +854,13 @@
 }
 
 .tm-segmented button:hover:not(.is-active) {
+  background: var(--surface-hover);
   color: var(--text);
 }
 
 .tm-segmented button.is-active {
-  background: var(--surface-raised);
+  background: var(--segment-active-bg);
+  box-shadow: var(--segment-active-shadow);
   color: var(--text);
   font-weight: var(--weight-medium);
 }

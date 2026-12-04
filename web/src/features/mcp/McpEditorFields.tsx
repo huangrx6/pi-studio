@@ -47,9 +47,9 @@ export function McpEditorFields({ draft, setDraft, editing, mcpTesting, settings
     <section className="plugin-flat-section" aria-label="基本信息">
       <div className="mcp-editor-identity">
         <label>名称<input autoFocus required value={draft.name} onChange={event => update('name', event.target.value)} placeholder="例如 filesystem" /></label>
-        <div className="settings-field"><span>传输方式</span><Select label="传输方式" disabled={settingsBusy} value={draft.transport} onChange={value => update('transport', value)} options={[{ value: 'stdio', label: '本地进程 · stdio' }, { value: 'http', label: 'Streamable HTTP' }]} /></div>
+        <div className="settings-field"><span>连接方式</span><Select label="连接方式" disabled={settingsBusy} value={draft.transport} onChange={value => update('transport', value)} options={[{ value: 'stdio', label: '运行本机命令 (stdio)' }, { value: 'http', label: '连接服务地址 (Streamable HTTP)' }]} /></div>
       </div>
-      <p className="mcp-editor-note">全局 MCP 连接，所有工作区共享配置与凭据。</p>
+      <p className="mcp-editor-note">这项连接和登录信息适用于所有工作区。</p>
     </section>
 
     <section className="plugin-flat-section" aria-label="连接与凭据">
@@ -88,10 +88,10 @@ export function McpEditorFields({ draft, setDraft, editing, mcpTesting, settings
     <section className="plugin-flat-section" aria-label="工具与运行">
       <div className="mcp-editor-exposure-row">
         <div className="mcp-editor-exposure-copy">
-          <h3>工具暴露</h3>
+          <h3>AI 如何使用工具</h3>
         </div>
-        <Select label="工具暴露" disabled={settingsBusy} value={draft.exposure} onChange={value => update('exposure', value)}
-          options={[{ value: 'deferred', label: '按需搜索 · tool_search' }, { value: 'direct', label: '直接提供' }, { value: 'hidden', label: '不提供给模型' }]} />
+        <Select label="AI 如何使用工具" disabled={settingsBusy} value={draft.exposure} onChange={value => update('exposure', value)}
+          options={[{ value: 'deferred', label: '需要时查找' }, { value: 'direct', label: '始终可用' }, { value: 'hidden', label: '不提供给 AI' }]} />
       </div>
       <Accordion className="plugin-flat-disclosure mcp-editor-advanced" open={advancedOpen} onToggle={event => setAdvancedOpen(event.currentTarget.open)}
         onInvalidCapture={event => { event.currentTarget.open = true; setAdvancedOpen(true); }}

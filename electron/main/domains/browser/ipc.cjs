@@ -5,6 +5,8 @@ const fs = require('node:fs');
 const { assertToolTab, toolContents } = require('../../services/tool-window/index.cjs');
 const { getWindow } = require('../../core/state.cjs');
 const { dialog, ipcMain, shell, webContents } = require('electron');
+const { readBatchTimeline, subscribeBatchTimeline } = require('./service/batch-timeline.cjs');
+const { getBrowserTab, getTabWebContents } = require('./service/tabs.cjs');
 const {
   cancelBrowserDownload,
   clearAllBrowserPasswords,
@@ -214,6 +216,15 @@ function registerBrowserIpc() {
     return getBrowserControlState();
   });
 
+  ipcMain.handle('pi:browser-batch-timeline', (event, tabId) => {
+    const owner = assertToolTab(event, tabId, 'browser');
+    const entry = getBrowserTab(tabId);
+    if (entry?.ownerKey !== owner.key) return null;
+    const contents = getTabWebContents(entry);
+    if (!contents || contents.hostWebContents !== event.sender) return null;
+    return { webContentsId: contents.id, batches: readBatchTimeline(contents, tabId) };
+  });
+
   ipcMain.handle('pi:browser-control-pause', (event, payload) => {
     assertBrowserHost(event);
     const paused = payload?.paused !== false;
@@ -393,6 +404,12 @@ function registerBrowserIpc() {
   }
   subscribeBrowserDownloads(broadcast);
   subscribeBrowserTabs(payload => broadcast({ ...payload, type: payload.type || 'tab' }));
+  subscribeBatchTimeline((contents, tabId) => {
+    const host = toolContents();
+    if (!host || contents.hostWebContents !== host || getBrowserTab(tabId)?.webContentsId !== contents.id) return;
+    const [latest] = readBatchTimeline(contents, tabId);
+    host.send('pi:browser-event', { type: 'batch-timeline', tabId, webContentsId: contents.id, batchStatus: latest?.status });
+  });
   subscribeBrowserControl(broadcast);
   subscribeBrowserPreferences(preferences => broadcast({ type: 'preferences', preferences }));
   subscribeExternalChromeSessions(broadcast);

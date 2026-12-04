@@ -42,8 +42,10 @@ const {
 } = require('../domains/conversation/ipc-sessions.cjs');
 const { settingsSnapshot } = require('../services/settings.cjs');
 const { createExtensionInstallRecovery } = require('../domains/extensions/extension-install-recovery.cjs');
+const { assertPluginInstallSender, confirmPluginInstall } = require('../domains/plugins/plugin-install-review.cjs');
 const {
   preparePluginInstall,
+  getPreparedPluginExecutionReview,
   installPreparedPlugin,
   uninstallPlugin,
   setPluginEnabled,
@@ -652,9 +654,17 @@ function registerSettingsIpc() {
   });
 
   ipcMain.handle('pi:plugin-install', async (event, payload = {}) => {
+    assertPluginInstallSender(event);
     const token = typeof payload.token === 'string' ? payload.token : '';
     if (!token) throw new Error('缺少安装预览');
-    const result = installPreparedPlugin(token, { enabled: payload.enabled, confirmExecution: nativeExtensionConsent(event, 'install') });
+    const review = getPreparedPluginExecutionReview(token);
+    if (review && !await confirmPluginInstall(event, review)) return { cancelled: true };
+    assertPluginInstallSender(event);
+    const result = installPreparedPlugin(token, {
+      enabled: payload.enabled,
+      confirmExecution: details => Boolean(review && details.id === review.execution.id &&
+        details.contentHash === review.execution.contentHash),
+    });
     const cwd = typeof payload.cwd === 'string' ? payload.cwd : DEFAULT_CWD;
     try {
       await refreshExtensionRuntime(cwd);

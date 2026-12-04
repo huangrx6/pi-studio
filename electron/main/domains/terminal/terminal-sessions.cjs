@@ -347,9 +347,9 @@ function createTerminalSessionManager(options = {}) {
     const baseShellArgs = [...shellArgsForPlatform(shell, platform), ...extraArgs];
     const customEnv = normalizeCustomEnv(requestedEnv);
     const workingDirectory = normalizeCwd(cwd);
-    // 只有用户显式开启时才注入 OSC 133 钩子；关闭时 shell 行为与平时完全一致。
-    const integration = shellIntegration
-      ? shellIntegrationSetup({ dataDirectory, shell, shellArgs: baseShellArgs, environment })
+    // Zsh fills missing editing keys independently of optional OSC command tracking.
+    const integration = platform !== 'win32'
+      ? shellIntegrationSetup({ dataDirectory, shell, shellArgs: baseShellArgs, environment, commandTracking: Boolean(shellIntegration) })
       : { env: {}, args: baseShellArgs };
     const shellArgs = integration.args;
     const title = path.basename(shell).replace(/\.exe$/i, '') || 'shell';

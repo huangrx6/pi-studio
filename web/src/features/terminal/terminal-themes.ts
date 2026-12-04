@@ -286,6 +286,34 @@ export function composeTerminalColors({
   };
 }
 
+export function studioTerminalTheme(): ITheme {
+  const rootStyle = getComputedStyle(document.documentElement);
+  const token = (name: string) => rootStyle.getPropertyValue(name).trim();
+  return {
+    background: token('--surface'),
+    foreground: token('--text'),
+    cursor: token('--accent'),
+    cursorAccent: token('--surface'),
+    selectionBackground: token('--surface-active'),
+    black: token('--terminal-ansi-black'),
+    red: token('--terminal-ansi-red'),
+    green: token('--terminal-ansi-green'),
+    yellow: token('--terminal-ansi-yellow'),
+    blue: token('--terminal-ansi-blue'),
+    magenta: token('--terminal-ansi-magenta'),
+    cyan: token('--terminal-ansi-cyan'),
+    white: token('--terminal-ansi-white'),
+    brightBlack: token('--terminal-ansi-bright-black'),
+    brightRed: token('--terminal-ansi-bright-red'),
+    brightGreen: token('--terminal-ansi-bright-green'),
+    brightYellow: token('--terminal-ansi-bright-yellow'),
+    brightBlue: token('--terminal-ansi-bright-blue'),
+    brightMagenta: token('--terminal-ansi-bright-magenta'),
+    brightCyan: token('--terminal-ansi-bright-cyan'),
+    brightWhite: token('--terminal-ansi-bright-white'),
+  };
+}
+
 const paletteCache = new Map<string, ITheme | null>();
 
 /**

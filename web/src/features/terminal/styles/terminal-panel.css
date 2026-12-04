@@ -147,15 +147,22 @@
 .terminal-search button svg { width: var(--icon-sm); height: var(--icon-sm); }
 .terminal-search-hits { flex: none; min-width: 30px; color: var(--faint); font-size: var(--text-caption); text-align: right; font-variant-numeric: tabular-nums; }
 
-.terminal-paste-meta { color: var(--muted); font: var(--font-description); font-variant-numeric: tabular-nums; }
-.terminal-paste-preview {
-  min-height: 0;
-  margin-top: var(--space-3);
+.confirm-card.terminal-paste-card { max-height: calc(100dvh - 2 * var(--space-5)); }
+.terminal-paste-meta {
+  margin: var(--space-1) 0 0;
+  color: var(--muted);
+  font: var(--font-description);
+  font-variant-numeric: tabular-nums;
+}
+.terminal-paste-card .terminal-paste-preview {
+  flex: 1 1 auto;
+  min-block-size: 0;
+  max-block-size: min(50dvh, 24rem);
+  margin-block-start: var(--space-3);
   tab-size: 4;
   user-select: text;
 }
-.terminal-paste-accept { display: inline-flex; align-items: center; gap: var(--space-2); }
-.terminal-paste-accept svg { width: var(--icon-xs); height: var(--icon-xs); }
+.terminal-paste-preview:focus-visible { outline: 2px solid var(--focus-color); outline-offset: -2px; }
 .terminal-paste-notice {
   flex: none;
   padding: 6px var(--space-3);

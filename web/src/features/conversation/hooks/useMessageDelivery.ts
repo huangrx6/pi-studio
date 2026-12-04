@@ -1,5 +1,6 @@
 import type { ComposerEditorHandle } from '../composer/ComposerEditor';
 import { useEffect, useRef, useState } from 'react';
+import { useStableCallback } from '../../../shared/lib/use-stable-callback';
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
 import type {
   ChatMessage,
@@ -1307,6 +1308,11 @@ export function useMessageDelivery({
     stopping,
   ]);
 
+  const stableHandleEditMessage = useStableCallback(handleEditMessage);
+  const stableContinueGeneration = useStableCallback(continueGeneration);
+  const stableSend = useStableCallback(send);
+  const stableStopGeneration = useStableCallback(stopGeneration);
+
   return {
     currentComposerDraft,
     checkpointComposerDraft,
@@ -1321,14 +1327,14 @@ export function useMessageDelivery({
     clearSessionQueuedPrompts,
     prepareSubmission,
     dispatchSubmission,
-    handleEditMessage,
-    send,
+    handleEditMessage: stableHandleEditMessage,
+    send: stableSend,
     sendQueuedNow,
     sendAllQueued,
     executeLongTaskAction,
     changeLongTaskStatus,
-    stopGeneration,
-    continueGeneration,
+    stopGeneration: stableStopGeneration,
+    continueGeneration: stableContinueGeneration,
     continuing,
     editQueued,
     deleteQueued,

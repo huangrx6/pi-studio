@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
-const { dragToolBounds, fitToolBounds, placementForBounds } = require('../../electron/main/services/tool-window/bounds.cjs');
+const { detachedToolBounds, dragToolBounds, fitToolBounds, placementForBounds, restoreDetachedToolBounds } = require('../../electron/main/services/tool-window/bounds.cjs');
 
 const area = { x: 190, y: 44, width: 1400, height: 900, zoom: 1 };
 const initial = { offsetX: 0, offsetY: 0 };
@@ -44,4 +44,20 @@ test('drag limits keep the opposite corner fixed and the complete panel inside t
   const placement = placementForBounds(area, moved, initial, 'move');
   assert.equal(placement.width, undefined, 'moving an auto-sized panel keeps responsive sizing');
   assert.deepEqual(fitToolBounds(area, placement, false), moved);
+});
+
+test('the detached window uses the space beside the main window when available', () => {
+  const display = { x: -1920, y: 30, width: 1920, height: 1020 };
+  const panel = { x: 50, y: 100, width: 640, height: 420 };
+  const main = { x: -1920, y: 60, width: 1040, height: 760 };
+  assert.deepEqual(detachedToolBounds(display, main, panel), { x: -868, y: 160, width: 640, height: 420 });
+  assert.equal(detachedToolBounds(display, { ...main, x: -1040 }, panel).x, -1692);
+  assert.deepEqual(detachedToolBounds(display, display, { ...panel, width: 2800, height: 1400 }), display);
+});
+
+test('detached placement fits the current display and discards bounds from a removed display', () => {
+  const area = { x: 0, y: 30, width: 1200, height: 750 };
+  assert.deepEqual(restoreDetachedToolBounds({ x: 780, y: 20, width: 600, height: 422 }, area),
+    { x: 600, y: 30, width: 600, height: 422 });
+  assert.equal(restoreDetachedToolBounds({ x: -720, y: 140, width: 600, height: 422 }, area), null);
 });

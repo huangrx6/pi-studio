@@ -90,9 +90,9 @@ export function useAppWorkbenchController({
   useEffect(() => {
     if (!drawerOpen) return;
     // A narrow window has room for one overlay. The most recently opened one wins.
-    void window.piApi.hideToolWindow().catch(cause => setError(errorText(cause)));
-    return window.piApi.onToolWindowVisibility(visible => {
-      if (visible) closePanel();
+    void window.piApi.hideToolWindow({ overlayOnly: true }).catch(cause => setError(errorText(cause)));
+    return window.piApi.onToolWindowVisibility((_visible, overlayVisible) => {
+      if (overlayVisible) closePanel();
     });
   }, [drawerOpen, closePanel, setError]);
   const selected = layout.tabs.find(tab => tab.id === layout.active);

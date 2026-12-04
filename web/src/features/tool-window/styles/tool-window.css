@@ -29,6 +29,14 @@ html.tool-panel-page, html.tool-panel-page body { background: transparent; }
   border-radius: var(--radius-card);
   box-shadow: 0 6px 20px var(--shadow-deep), 0 1px 4px var(--shadow-color);
 }
+.tool-panel-page #root:has(> .tool-window-frame[data-detached]) {
+  padding: 0;
+}
+.tool-window-frame[data-detached] > .tool-window {
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
 .tool-group {
   display: flex;
   flex: 1;
@@ -201,6 +209,20 @@ html.tool-panel-page, html.tool-panel-page body { background: transparent; }
   color: var(--muted);
 }
 .tool-tabs .icon-button svg { width: var(--icon-sm); height: var(--icon-sm); }
+.tool-window-controls .tool-placement-button > span { display: none; }
+@media (min-width: 520px) {
+  .tool-window-controls .tool-placement-button {
+    display: inline-flex;
+    width: auto;
+    padding-inline: var(--space-2);
+    gap: var(--space-1);
+  }
+  .tool-window-controls .tool-placement-button > span {
+    display: inline;
+    font-size: var(--text-caption);
+    white-space: nowrap;
+  }
+}
 .tool-tabs-menu { max-width: calc(100vw - 16px); overflow-y: auto; overscroll-behavior: contain; }
 .tool-tabs-menu > button { justify-content: flex-start; }
 .tool-tabs-menu > button > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -226,7 +248,7 @@ html.tool-panel-page, html.tool-panel-page body { background: transparent; }
   display: grid;
   align-self: safe center;
   justify-self: center;
-  gap: 3px;
+  gap: var(--space-2);
   width: min(100%, 360px);
 }
 .tool-picker button {
@@ -241,6 +263,12 @@ html.tool-panel-page, html.tool-panel-page body { background: transparent; }
   text-align: left;
 }
 .tool-picker button:is(:hover, :focus-visible) { background: var(--surface-hover); }
+.tool-picker .tool-picker-primary {
+  min-height: calc(var(--control) + var(--space-2));
+  border: 1px solid var(--border);
+  background: var(--surface-canvas);
+  font-weight: var(--weight-medium);
+}
 .tool-picker button > :is(svg, img) {
   flex: none;
   width: calc(var(--icon-sm) + 1px);

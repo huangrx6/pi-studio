@@ -141,6 +141,12 @@ export function UpdateDialog({ snapshot, onClose, onCheck, onDownload, onInstall
   }, []);
   useEffect(() => {
     if (snapshot.state === 'error' && snapshot.error) showToast(snapshot.error, 'error');
+    // If quitAndInstall failed asynchronously (transitioning away from downloaded),
+    // release the install lock so the user can inspect the error or retry.
+    if (pendingRef.current === 'install' && snapshot.state !== 'downloaded') {
+      pendingRef.current = null;
+      setPendingAction(null);
+    }
   }, [snapshot, showToast]);
 
   const progress = normalizeUpdateProgress(snapshot.progress);
@@ -189,17 +195,25 @@ export function UpdateDialog({ snapshot, onClose, onCheck, onDownload, onInstall
     if (!mountedRef.current || pendingRef.current) return;
     pendingRef.current = action;
     setPendingAction(action);
+    let keepLocked = false;
     try {
       await callback();
+      // installUpdate() returns immediately while Electron/Squirrel quits asynchronously.
+      // Keep the button in its disabled "正在重启…" state until the app exits (or an error state arrives).
+      if (action === 'install') keepLocked = true;
     } catch (cause) {
       if (mountedRef.current) showToast(errorText(cause), 'error');
     } finally {
-      pendingRef.current = null;
-      if (mountedRef.current) setPendingAction(null);
+      if (!keepLocked) {
+        pendingRef.current = null;
+        if (mountedRef.current) setPendingAction(null);
+      }
     }
   }
 
-  return <DetailDialog className={`update-dialog is-${snapshot.state}`} onClose={onClose} label="应用更新">{close => <>
+  const installing = pendingAction === 'install';
+
+  return <DetailDialog className={`update-dialog is-${snapshot.state}`} onClose={onClose} label="应用更新" dismissable={!installing}>{close => <>
     <header className="update-header">
       <div className={`update-mark ${markTone(snapshot.state)}`} aria-hidden="true">
         <MarkIcon state={snapshot.state} />
@@ -210,7 +224,7 @@ export function UpdateDialog({ snapshot, onClose, onCheck, onDownload, onInstall
         {subline && <p className="update-subline">{subline}</p>}
         {meta && <p className="update-meta">{meta}</p>}
       </div>
-      <button className="icon-button update-close" type="button" aria-label="关闭更新窗口" onClick={close}><X /></button>
+      <button className="icon-button update-close" type="button" aria-label="关闭更新窗口" disabled={installing} onClick={close}><X /></button>
     </header>
 
     <div className="update-body">
@@ -301,7 +315,7 @@ export function UpdateDialog({ snapshot, onClose, onCheck, onDownload, onInstall
     </div>
 
     <footer className="update-footer">
-      <button type="button" className="settings-outline" onClick={close}>{snapshot.state === 'downloaded' ? '稍后安装' : snapshot.state === 'available' ? '稍后' : '关闭'}</button>
+      <button type="button" className="settings-outline" disabled={installing} onClick={close}>{snapshot.state === 'downloaded' ? '稍后安装' : snapshot.state === 'available' ? '稍后' : '关闭'}</button>
       {snapshot.state === 'downloaded' ? <button type="button" className="settings-save" disabled={pendingAction !== null} onClick={() => void run('install', onInstall)}>
         {pendingAction === 'install' ? '正在重启…' : '立即重启并更新'}
       </button> : snapshot.state === 'available' ? <button type="button" className="settings-save" disabled={pendingAction !== null} onClick={() => void run('download', onDownload)}>

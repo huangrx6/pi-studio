@@ -1233,11 +1233,6 @@
   font-size: var(--text-caption);
   cursor: pointer;
 }
-.rc-btn-mini.is-danger {
-  border-color: var(--error);
-  background: var(--error);
-  color: var(--on-button);
-}
 
 /* ---- 通用徽标、Switch 与按钮 ---- */
 .rc-badge {
@@ -1356,24 +1351,6 @@
 .rc-btn-danger-ghost svg {
   width: var(--icon-sm);
   height: var(--icon-sm);
-}
-
-.rc-btn-danger-solid {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: var(--control);
-  padding: 0 var(--space-3);
-  border-radius: var(--radius-control);
-  border: 1px solid var(--error);
-  background: var(--error);
-  color: var(--on-button);
-  font-size: var(--text-label);
-  font-weight: var(--weight-medium);
-  cursor: pointer;
-}
-.rc-btn-danger-solid:hover {
-  background: var(--error-button-hover);
 }
 
 .rc-inline-error {

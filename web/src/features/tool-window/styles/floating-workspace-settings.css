@@ -95,10 +95,16 @@
 }
 .fw-dir-input {
   flex: 1 1 auto;
-  min-width: 180px;
+  min-width: 0;
   font-family: var(--mono);
   font-size: var(--text-code);
 }
+.fw-tool-settings-link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+.fw-tool-settings-link > svg { width: var(--icon-sm); height: var(--icon-sm); }
 .fw-icon-outline {
   display: inline-flex;
   align-items: center;

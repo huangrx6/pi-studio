@@ -9,38 +9,15 @@
  * scroll/hover state diffing — while staying strictly within Pi Studio's
  * L1 read-only / no-arbitrary-eval / no-cookie security boundary.
  */
+const { clickPointerTarget } = require('./actions.cjs');
 const { getTabWebContents, resolveBrowserTab } = require('./tabs.cjs');
 const { assertSiteActionAllowed } = require('./site-policy.cjs');
 const { beginBrowserActivity, endBrowserActivity, enqueueBrowserAction } = require('./queue.cjs');
 const { requestRevealBrowserTab } = require('./commands.cjs');
 const { getMatchedStylesCdp } = require('./cdp.cjs');
+const { executeBrowserRefScript } = require('./snapshot.cjs');
 
 const INSPECT_MODES = new Set(['tokens', 'element', 'motion', 'scroll']);
-
-const FIND_DEEP_SNIPPET = `
-  const findPiRefDeep = (ref) => {
-    if (!ref) return null;
-    const selector = '[data-pi-ref=' + JSON.stringify(String(ref)) + ']';
-    const search = (root) => {
-      if (!root || typeof root.querySelector !== 'function') return null;
-      try {
-        const direct = root.querySelector(selector);
-        if (direct) return direct;
-        for (const el of root.querySelectorAll('*')) {
-          if (el.shadowRoot) {
-            const hit = search(el.shadowRoot);
-            if (hit) return hit;
-          }
-          if (el.tagName === 'IFRAME') {
-            try { if (el.contentDocument) { const hit = search(el.contentDocument); if (hit) return hit; } } catch {}
-          }
-        }
-      } catch {}
-      return null;
-    };
-    return search(document);
-  };
-`;
 
 /**
  * Modern CSS color resolver (inspired by dembrandt/lib/extractors/colors.ts):
@@ -405,13 +382,12 @@ function buildTokensInspectScript() {
 
 function buildElementInspectScript({ ref = '', selector = '', includeSvg = true } = {}) {
   return `(() => {
-    ${FIND_DEEP_SNIPPET}
     ${COLOR_NORMALIZER_SNIPPET}
     const targetRef = ${JSON.stringify(String(ref || ''))};
     const targetSel = ${JSON.stringify(String(selector || ''))};
     let el = null;
     if (targetRef) {
-      el = findPiRefDeep(targetRef);
+      el = findPiRef(targetRef);
     } else if (targetSel) {
       try { el = document.querySelector(targetSel); } catch { return { ok: false, error: '无效的 CSS selector' }; }
     }
@@ -846,9 +822,8 @@ async function captureInteractiveStateDiff(contents, { ref, trigger = 'hover' })
   const target = String(ref || '').trim();
   if (!target) return null;
   const readStyleScript = `(() => {
-    ${FIND_DEEP_SNIPPET}
     ${COLOR_NORMALIZER_SNIPPET}
-    const el = findPiRefDeep(${JSON.stringify(target)});
+    const el = findPiRef(${JSON.stringify(target)});
     if (!el) return null;
     el.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
     const win = el.ownerDocument?.defaultView || window;
@@ -887,7 +862,7 @@ async function captureInteractiveStateDiff(contents, { ref, trigger = 'hover' })
     };
   })()`;
 
-  const before = await contents.executeJavaScript(readStyleScript, true);
+  const before = await executeBrowserRefScript(contents, readStyleScript);
   if (!before) return { ok: false, error: `找不到元素 ${target}` };
 
   const zoom = typeof contents.getZoomFactor === 'function' ? (Number(contents.getZoomFactor()) || 1) : 1;
@@ -900,30 +875,24 @@ async function captureInteractiveStateDiff(contents, { ref, trigger = 'hover' })
       if (typeof contents.sendInputEvent === 'function') {
         contents.sendInputEvent({ type: 'mouseMove', x: ix, y: iy });
       }
-      await contents.executeJavaScript(`(() => {
-        ${FIND_DEEP_SNIPPET}
-        const el = findPiRefDeep(${JSON.stringify(target)});
+      await executeBrowserRefScript(contents, `(() => {
+        const el = findPiRef(${JSON.stringify(target)});
         if (!el) return;
         const opts = { bubbles: true, cancelable: true, clientX: ${before.topX}, clientY: ${before.topY} };
         el.dispatchEvent(new PointerEvent('pointerover', { ...opts, pointerType: 'mouse', isPrimary: true }));
         el.dispatchEvent(new MouseEvent('mouseover', opts));
         el.dispatchEvent(new MouseEvent('mouseenter', { ...opts, bubbles: false }));
-      })()`, true);
+      })()`);
     } else if (trigger === 'focus') {
-      await contents.executeJavaScript(`(() => {
-        ${FIND_DEEP_SNIPPET}
-        const el = findPiRefDeep(${JSON.stringify(target)});
+      await executeBrowserRefScript(contents, `(() => {
+        const el = findPiRef(${JSON.stringify(target)});
         if (el && typeof el.focus === 'function') el.focus();
-      })()`, true);
+      })()`);
     } else if (trigger === 'click') {
-      if (typeof contents.sendInputEvent === 'function') {
-        contents.sendInputEvent({ type: 'mouseMove', x: ix, y: iy });
-        contents.sendInputEvent({ type: 'mouseDown', x: ix, y: iy, button: 'left', clickCount: 1 });
-        contents.sendInputEvent({ type: 'mouseUp', x: ix, y: iy, button: 'left', clickCount: 1 });
-      }
+      await clickPointerTarget(contents, `findPiRef(${JSON.stringify(target)})`, { useDomEvents: before.tag === 'select' });
     }
     await new Promise((r) => setTimeout(r, 120));
-    const after = await contents.executeJavaScript(readStyleScript, true);
+    const after = await executeBrowserRefScript(contents, readStyleScript);
     const styleDiff = {};
     if (after?.styles) {
       for (const [k, afterVal] of Object.entries(after.styles)) {
@@ -1093,9 +1062,8 @@ async function inspectBrowserPage(tabId, options = {}) {
         const ref = String(options.ref || '').trim();
         const selector = String(options.selector || '').trim().slice(0, 300);
         if (!ref && !selector) throw new Error('element 模式需要提供 ref 或 selector');
-        const raw = await contents.executeJavaScript(
-          buildElementInspectScript({ ref, selector, includeSvg: options.includeSvg !== false }),
-          true,
+        const raw = await executeBrowserRefScript(
+          contents, buildElementInspectScript({ ref, selector, includeSvg: options.includeSvg !== false }),
         );
         if (!raw?.ok) throw new Error(raw?.error || '元素检查失败');
         let matchedCss = null;

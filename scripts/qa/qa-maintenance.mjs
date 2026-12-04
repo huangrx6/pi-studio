@@ -14,7 +14,7 @@ const result = { startedAt: new Date().toISOString(), scope: 'Built renderer in 
 const server = await serveProductionRenderer(root); let browser, page;
 const update = () => page.locator('dialog:has(> .update-dialog)');
 const mcp = () => page.locator('dialog:has(> .mcp-detail-dialog)');
-const mcpEditor = () => page.getByRole('dialog', { name: '编辑 MCP 服务器', exact: true });
+const mcpEditor = () => page.getByRole('dialog', { name: '编辑外部工具', exact: true });
 const composer = () => page.getByRole('textbox', { name: '发送给 Pi 的消息', exact: true });
 async function settle() { await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))); }
 async function qa(method, ...args) { await page.evaluate(({ method, args }) => window.__maintenanceQa[method](...args), { method, args }); await settle(); }

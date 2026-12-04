@@ -74,6 +74,15 @@
   box-shadow: var(--session-active-hover-shadow);
 }
 
+.app .shell-sidebar .workspace-section-menu > .nav-row.is-active {
+  background: var(--nav-selected-bg);
+  box-shadow: none;
+}
+
+.app .shell-sidebar .workspace-section-menu > .nav-row.is-active:hover {
+  background: var(--nav-selected-hover-bg);
+}
+
 .app .shell-sidebar .session-row.is-active > svg,
 .app .shell-sidebar .sidebar-context .nav-row.is-active > svg {
   color: var(--text-1);

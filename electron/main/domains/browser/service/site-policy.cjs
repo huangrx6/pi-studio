@@ -160,8 +160,10 @@ function assertSiteActionAllowed(url, actionClass, options = {}) {
     error.details = resolved;
     throw error;
   }
-  if (resolved.decision === 'ask' && options.requireAllow) {
-    const error = new Error(`站点策略要求确认 ${actionClass}：${resolved.origin || url || 'unknown'}（可在浏览器菜单中允许该站点）`);
+  if ((resolved.decision === 'ask' && options.requireAllow)
+      || (options.requireExplicitAllow && (resolved.source !== 'policy' || resolved.decision !== 'allow'))) {
+    const location = options.requireExplicitAllow ? '设置 → 浏览器 → 智能体控制与站点策略' : '浏览器菜单';
+    const error = new Error(`站点策略要求确认 ${actionClass}：${resolved.origin || url || 'unknown'}（可在${location}中允许该站点）`);
     error.code = 'site_policy_ask';
     error.details = resolved;
     throw error;
@@ -169,9 +171,25 @@ function assertSiteActionAllowed(url, actionClass, options = {}) {
   return resolved;
 }
 
+function frameOrigin(securityOrigin) {
+  return /^https?:\/\//i.test(securityOrigin || '') ? originOf(securityOrigin) : '';
+}
+
+function assertFrameSiteActionAllowed(mainOrigin, securityOrigin, actionClass) {
+  const origin = frameOrigin(securityOrigin);
+  if (!origin) {
+    const error = new Error('iframe 来源不透明或不支持站点授权');
+    error.code = 'site_policy_deny';
+    throw error;
+  }
+  return assertSiteActionAllowed(origin, actionClass, { requireExplicitAllow: origin !== frameOrigin(mainOrigin) });
+}
+
 module.exports = {
   ACTION_CLASSES,
+  assertFrameSiteActionAllowed,
   assertSiteActionAllowed,
+  frameOrigin,
   isLocalHost,
   originOf,
   readSitePolicies,

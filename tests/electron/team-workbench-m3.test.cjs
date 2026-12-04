@@ -17,14 +17,20 @@ const {
   getTeamTask,
   listReviewAnnotations,
   listRoomMessages,
+  listRoomTasksWithProgress,
+  onTeamStateChanged,
+  postEscalation,
   postPeerMessage,
   promoteMessageToTask,
   proposeDagPlan,
+  readTeamTaskTranscript,
   replyEscalationMessage,
   saveTeamBot,
+  saveTeamSettings,
   sendHumanRoomMessage,
   setAutoReviewerForTest,
   setTeamTaskExecutorForTest,
+  steerTeamTask,
   teamCreateRoom,
   teamSetRoomBots,
   triggerRoomChatReplies,
@@ -157,6 +163,26 @@ test('builtin:studio-team tools work inside bound team conversations and reject 
   assert.equal(messages.filter((m) => m.messageKind === 'escalation').length, 1);
 });
 
+test('waiting tasks keep their dispatch intent and unresolved room decisions', async (t) => {
+  const { repo } = createFixture(t, { withGit: false });
+  const bot = saveTeamBot({ name: '实现成员' });
+  const room = teamCreateRoom(repo, '审批与排队');
+  teamSetRoomBots(repo, room.id, [bot.id]);
+  const blocker = createTeamTask(repo, { title: '先确认需求', assigneeBotId: bot.id, roomId: room.id });
+  postEscalation({ taskId: blocker.id, roomId: room.id, botId: bot.id, question: '是否继续？' });
+  const queued = createTeamTask(repo, {
+    title: '再执行变更', assigneeBotId: bot.id, roomId: room.id, dependsOnIds: [blocker.id],
+  });
+  dispatchTeamTask(queued.id, { extraNote: '原始指令' });
+  await assert.rejects(steerTeamTask(queued.id, '覆盖指令'), /排队/);
+  await assert.rejects(steerTeamTask(queued.id, '迟到的实时指令', 'finished-run'), /这轮执行已经结束/);
+  assert.equal(getTeamTask(queued.id).status, 'queued');
+  assert.equal((await readTeamTaskTranscript(queued.id)).canSteer, false);
+  await assert.rejects(steerTeamTask(blocker.id, '绕过群聊决定'), /群聊/);
+  assert.equal((await readTeamTaskTranscript(blocker.id)).pendingRoomDecision, true);
+  assert.equal(getTeamTask(blocker.id).status, 'blocked');
+});
+
 test('peer messaging enforces anti-loop circuit breaker and escalation reply resumes task', async (t) => {
   const { repo } = createFixture(t, { withGit: false });
   const botA = saveTeamBot({ name: '后端工程师', defaultIsolation: 'workspace' });
@@ -206,6 +232,58 @@ test('peer messaging enforces anti-loop circuit breaker and escalation reply res
   assert.equal(receivedNotes.length, 1);
   assert.match(receivedNotes[0], /JWT Bearer Token/);
   assert.equal(getTeamTask(task.id).status, 'in_review');
+});
+
+test('a decision received during the original run resumes once after it releases the task', async (t) => {
+  const { repo } = createFixture(t, { withGit: false });
+  const bot = saveTeamBot({ name: '执行成员', defaultIsolation: 'workspace' });
+  const room = teamCreateRoom(repo, '决策频道');
+  const task = createTeamTask(repo, { title: '等待决策', assigneeBotId: bot.id, roomId: room.id });
+  const prompts = [];
+  const original = Promise.withResolvers();
+  const asked = Promise.withResolvers();
+  setTeamTaskExecutorForTest(async ({ prompt }) => {
+    prompts.push(prompt);
+    if (prompts.length === 1) {
+      asked.resolve(postEscalation({ taskId: task.id, question: '使用哪种规则？' }).message);
+      await original.promise;
+    }
+    return { summary: '执行结束' };
+  });
+
+  dispatchTeamTask(task.id);
+  const message = await asked.promise;
+  try {
+    const decision = replyEscalationMessage(message.id, { reply: '使用原始精度' }, { dispatchTask: dispatchTeamTask });
+    assert.equal(decision.escalation.payload.resumeState, 'waiting');
+    assert.equal(decision.escalation.resolved, false);
+    assert.equal(prompts.length, 1);
+  } finally {
+    original.resolve();
+  }
+  await waitForTeamExecutionsForTest();
+
+  const messages = listRoomMessages(room.id);
+  assert.equal(messages.find((item) => item.id === message.id).resolved, true);
+  assert.equal(prompts.length, 2);
+  assert.match(prompts[1], /使用原始精度/);
+  assert.equal(messages.filter((item) => item.payload?.replyToMessageId === message.id).length, 1);
+  assert.equal(getTeamTask(task.id).status, 'in_review');
+});
+
+test('an empty room never dispatches work to a member from another room', (t) => {
+  const { repo } = createFixture(t, { withGit: false });
+  const bot = saveTeamBot({ name: '其他房间的成员' });
+  const room = teamCreateRoom(repo, '空房间');
+  const otherRoom = teamCreateRoom(repo, '另一间群聊');
+  teamSetRoomBots(repo, otherRoom.id, [bot.id]);
+  const dispatchTask = () => assert.fail('Unexpected dispatch');
+  assert.throws(() => sendHumanRoomMessage(room.id, { content: '/task 调研接口' }, { dispatchTask }), /邀请/);
+  assert.throws(() => sendHumanRoomMessage(room.id, {
+    content: '请调研接口',
+    mentionBotIds: [bot.id],
+  }), /离开群聊/);
+  assert.deepEqual(listRoomMessages(room.id), []);
 });
 
 test('proposeDagPlan rejects cycles and approveDagPlan creates tasks, wires dependencies, and auto-dispatches', async (t) => {
@@ -274,6 +352,74 @@ test('proposeDagPlan rejects cycles and approveDagPlan creates tasks, wires depe
   const chatMsg = sendHumanRoomMessage(room.id, { content: '记得检查 Safari 兼容样式' }).message;
   const promoted = promoteMessageToTask(chatMsg.id);
   assert.match(promoted.task.title, /Safari/);
+});
+
+test('DAG approval rolls back partial creation and repeated approval returns the same receipt', (t) => {
+  const { repo } = createFixture(t, { withGit: false });
+  const room = teamCreateRoom(repo, '审批验证');
+  const proposal = proposeDagPlan({
+    roomId: room.id,
+    nodes: [
+      { key: 'first', title: '第一步' },
+      { key: 'second', title: '第二步', dependsOnKeys: ['first'] },
+    ],
+  });
+  const { db } = getStudioDatabase();
+  db.exec(`
+    CREATE TEMP TRIGGER fail_second_task BEFORE INSERT ON team_board_tasks
+    WHEN NEW.title = '第二步' BEGIN SELECT RAISE(ABORT, 'second insert failed'); END
+  `);
+  assert.throws(() => approveDagPlan(proposal.id), /second insert failed/);
+  assert.equal(db.prepare('SELECT COUNT(*) AS count FROM team_board_tasks WHERE room_id = ?').get(room.id).count, 0);
+  assert.deepEqual(listRoomMessages(room.id), [proposal]);
+  db.exec('DROP TRIGGER fail_second_task');
+
+  const first = approveDagPlan(proposal.id, { autoDispatch: false });
+  const retry = approveDagPlan(proposal.id, { autoDispatch: false });
+  assert.deepEqual(retry, first);
+  assert.deepEqual(first.tasks[1].dependsOnIds, [first.tasks[0].id]);
+  assert.equal(listRoomMessages(room.id).length, 2);
+});
+
+test('planning tasks require a proposal from their own run and remain paused until approval', async (t) => {
+  const { repo } = createFixture(t, { withGit: false });
+  const bot = saveTeamBot({ name: '规划成员', defaultIsolation: 'workspace' });
+  const room = teamCreateRoom(repo, '规划频道');
+  const task = createTeamTask(repo, {
+    title: '拆解需求',
+    roomId: room.id,
+    assigneeBotId: bot.id,
+    requirePlanApproval: true,
+  });
+  setTeamTaskExecutorForTest(async () => ({ summary: '只返回文本' }));
+  dispatchTeamTask(task.id);
+  await waitForTeamExecutionsForTest();
+  assert.equal(getTeamTask(task.id).status, 'blocked');
+  assert.match(getTeamTask(task.id).lastError, /未提交审批计划/);
+
+  let proposal;
+  setTeamTaskExecutorForTest(async () => {
+    const input = {
+      roomId: room.id,
+      taskId: task.id,
+      botId: bot.id,
+      nodes: [{ key: 'step', title: '第一步', assigneeBotId: bot.id }],
+    };
+    proposal = proposeDagPlan(input);
+    assert.equal(proposeDagPlan({ ...input, summary: '更新后的计划' }).id, proposal.id);
+    return { summary: '已提交计划' };
+  });
+  dispatchTeamTask(task.id);
+  await waitForTeamExecutionsForTest();
+  assert.equal(getTeamTask(task.id).status, 'blocked');
+  assert.equal(getTeamTask(task.id).reviewVerdict, '');
+  assert.equal(getTeamAttentionSnapshot(repo).planApprovals.length, 1);
+  assert.equal(getTeamAttentionSnapshot(repo).blockedTasks.length, 0);
+  saveTeamSettings({ autoDispatchDag: false });
+  const approved = approveDagPlan(proposal.id, {}, { dispatchTask: dispatchTeamTask });
+  assert.equal(getTeamTask(task.id).status, 'done');
+  assert.equal(approved.tasks[0].parentTaskId, task.id);
+  assert.equal(approved.tasks[0].status, 'backlog');
 });
 
 test('independent Auto-Review Squad loops up to MAX_AUTO_REVIEW_ROUNDS and posts review_ready card', async (t) => {
@@ -441,6 +587,69 @@ test('group chat messages trigger async bot replies for both plain messages and 
   assert.match(botReplies[1].content, /Pi Studio 架构审阅官/);
 });
 
+test('native task transcript includes the current generation until Durable publishes the completed message', async (t) => {
+  const { repo } = createFixture(t, { withGit: false });
+  const task = createTeamTask(repo, { title: '实时输出' });
+  updateTeamTask(task.id, { conversationId: 'test-live-generation' });
+  const messages = [{ role: 'user', content: [{ type: 'text', text: '开始' }] }];
+  const generation = { role: 'assistant', content: [{ type: 'thinking', thinking: '核对' }] };
+  const page = t.mock.method(require('../../electron/main/runtime/conversations.cjs'), 'conversationPage',
+    async () => ({ running: true, messages, generation }));
+  assert.deepEqual((await readTeamTaskTranscript(task.id)).messages, [...messages, generation]);
+  page.mock.mockImplementation(async () => ({ running: false, messages: [...messages, generation] }));
+  assert.deepEqual((await readTeamTaskTranscript(task.id)).messages, [...messages, generation]);
+});
+
+test('room and dispatched task retain the last streamed correction when their engine times out', async (t) => {
+  const { repo } = createFixture(t, { withGit: false });
+  const bot = saveTeamBot({ name: '流式验证员', engineId: 'codex', defaultIsolation: 'workspace' });
+  const room = teamCreateRoom(repo, '流式超时');
+  teamSetRoomBots(repo, room.id, [bot.id]);
+  const send = (content) => sendHumanRoomMessage(room.id, { content }, { triggerChatReplies: triggerRoomChatReplies });
+  setTeamTaskExecutorForTest(async () => ({ status: 'completed', engineSessionId: 'cached-session', summary: 'ready' }));
+  send('准备');
+  await waitForTeamExecutionsForTest();
+  let attempts = 0;
+  const live = [];
+  const off = onTeamStateChanged((event) => {
+    if (!event.streaming) return;
+    if (event.kind === 'room') live.push(listRoomMessages(room.id).at(-1).content);
+    if (event.kind === 'task') live.push(listRoomTasksWithProgress(room.id).find((row) => row.id === event.id)?.preview);
+  });
+  t.after(off);
+  setTeamTaskExecutorForTest(async ({ task, onTranscriptUpdate }) => {
+    attempts++;
+    if (task.ephemeral) assert.equal(task.engineSessionId, 'cached-session');
+    for (const text of ['甲', '乙']) {
+      onTranscriptUpdate([{ role: 'assistant', content: [
+        { type: 'thinking', thinking: '准备读取' }, { type: 'thinking', thinking: 'opaque', redacted: true },
+        { type: 'toolCall', id: 'r', name: 'Read', status: 'completed', output: '42' }, { type: 'text', text },
+      ] }]);
+    }
+    throw new Error('请求超时');
+  });
+  send('开始');
+  await waitForTeamExecutionsForTest();
+  assert.equal(attempts, 1);
+  const reply = listRoomMessages(room.id).at(-1);
+  assert.equal(reply.content, '乙');
+  assert.equal(reply.payload.thinking, '准备读取');
+  assert.equal(reply.payload.toolCalls[0].output, '42');
+  assert.match(reply.payload.errorMessage, /请求超时/);
+  assert.equal(reply.payload.streaming, false);
+  assert.deepEqual(live, ['甲', '乙']);
+  live.length = 0;
+  const task = createTeamTask(repo, { title: '流式验证', assigneeBotId: bot.id, roomId: room.id });
+  dispatchTeamTask(task.id);
+  await waitForTeamExecutionsForTest();
+  assert.deepEqual(live, ['甲', '乙']);
+  assert.equal(getTeamTask(task.id).status, 'blocked');
+  const { messages } = await readTeamTaskTranscript(task.id);
+  assert.equal(messages.at(-2).content.at(-1).text, '乙');
+  assert.match(messages.at(-1).content[0].text, /请求超时/);
+  assert.match(listRoomMessages(room.id).at(-1).content, /乙\n请求超时/);
+});
+
 test('room chat persists thinking/toolCalls, reuses per-room engineSessionId, supports controlled bot relay, and supports room rename/delete', async (t) => {
   const { repo } = createFixture(t, { withGit: false });
   const {
@@ -558,6 +767,8 @@ test('triggerTaskAutoReview runs real JSON review parser and deliverTaskWorktree
       fs.writeFileSync(path.join(worktreeInfo.cwd, 'helper.js'), 'export const double = (x) => x * 2;\n', 'utf8');
       return { status: 'completed', summary: '已新增 helper.js', tokens: 120, costUsd: 0.001 };
     }
+    assert.notEqual(worktreeInfo.cwd, repo);
+    assert.match(fs.readFileSync(path.join(worktreeInfo.cwd, 'helper.js'), 'utf8'), /double/);
     // Simulate real Reviewer Bot outputting fenced JSON review result.
     return {
       status: 'completed',
@@ -587,6 +798,64 @@ test('triggerTaskAutoReview runs real JSON review parser and deliverTaskWorktree
   assert.equal(fs.existsSync(path.join(repo, 'helper.js')), true);
   assert.equal(fs.readFileSync(path.join(repo, 'local-wip.txt'), 'utf8'), 'untracked work in progress\n');
   assert.match(gitSync(repo, ['status', '--porcelain']), /\?\? local-wip\.txt/);
+  const messages = listRoomMessages(room.id).filter((m) => m.taskId === task.id);
+  assert.ok(messages.some((m) => m.messageKind === 'review_ready' && m.resolved));
+  assert.ok(messages.some((m) => m.messageKind === 'merge_receipt' && m.payload.mode === 'merge'));
+});
+
+test('an inconclusive reviewer reply stays visible through manual acceptance without an AI approval', async (t) => {
+  const { repo } = createFixture(t);
+  const { deliverTaskWorktree } = require('../../electron/main/domains/team/index.cjs');
+  const room = teamCreateRoom(repo, '验收');
+  const worker = saveTeamBot({ name: '实现', defaultIsolation: 'worktree' });
+  const reviewer = saveTeamBot({ name: '验证', roleKind: 'reviewer' });
+  const task = createTeamTask(repo, { title: '修改数值', assigneeBotId: worker.id, reviewerBotId: reviewer.id, roomId: room.id });
+  setTeamTaskExecutorForTest(async ({ bot, worktreeInfo }) => {
+    if (bot.id === worker.id) fs.writeFileSync(path.join(worktreeInfo.cwd, 'app.js'), 'export const value = 2;\n');
+    return { status: 'completed', summary: '未能核对文件，本轮无法出具结论。' };
+  });
+  dispatchTeamTask(task.id);
+  await waitForTeamExecutionsForTest();
+  assert.equal(getTeamTask(task.id).status, 'in_review');
+  assert.equal(getTeamTask(task.id).reviewVerdict, '');
+  assert.match(getTeamTask(task.id).lastError, /自动审查未完成/);
+  await deliverTaskWorktree(task.id, { mode: 'apply' });
+  await deliverTaskWorktree(task.id, { mode: 'apply' });
+  assert.equal(getTeamTask(task.id).status, 'done');
+  assert.equal(getTeamTask(task.id).reviewVerdict, '');
+  const receipts = listRoomMessages(room.id).filter((m) => m.messageKind === 'merge_receipt');
+  assert.equal(receipts.length, 1);
+  assert.equal(receipts[0].payload.changedFiles, 1);
+});
+
+test('stopping an active manual review returns to human acceptance with no AI verdict', async (t) => {
+  const { repo } = createFixture(t);
+  const { stopTeamTask, triggerTaskAutoReview } = require('../../electron/main/domains/team/index.cjs');
+  const worker = saveTeamBot({ name: '执行', defaultIsolation: 'worktree' });
+  const reviewer = saveTeamBot({ name: '审阅', roleKind: 'reviewer' });
+  saveTeamSettings({ autoReviewOnComplete: false });
+  const task = createTeamTask(repo, { title: '修改数值', assigneeBotId: worker.id });
+  let signalReviewStarted;
+  const reviewStarted = new Promise((resolve) => { signalReviewStarted = resolve; });
+  setTeamTaskExecutorForTest(async ({ bot, worktreeInfo, signal }) => {
+    if (bot.id === worker.id) {
+      fs.writeFileSync(path.join(worktreeInfo.cwd, 'app.js'), 'export const value = 2;\n');
+      return { status: 'completed', summary: '完成修改' };
+    }
+    signalReviewStarted();
+    await new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason), { once: true }));
+  });
+  dispatchTeamTask(task.id);
+  await waitForTeamExecutionsForTest();
+  const review = triggerTaskAutoReview(task.id, { reviewerBotId: reviewer.id });
+  await reviewStarted;
+  await stopTeamTask(task.id);
+  const result = await review;
+  assert.equal(result.ok, false);
+  assert.equal(result.verdict, '');
+  assert.match(result.summary, /已取消/);
+  assert.equal(result.task.reviewVerdict, '');
+  assert.equal(result.task.status, 'in_review');
 });
 
 test('inspectTaskMergeConflicts reads 3-way add/add conflicts in memory and deliverTaskWorktree commits user resolvedFiles cleanly', async (t) => {

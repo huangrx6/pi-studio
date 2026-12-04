@@ -27,11 +27,13 @@ import './styles/team-canvas.css';
 import './styles/team-workbench.css';
 import './styles/team-cli-wall.css';
 
+const EMPTY_ROOMS: TeamRoom[] = [];
+
 export type TeamRoute =
   | { view: 'inbox'; cwd?: string }
   | { view: 'members' }
   | { view: 'templates' }
-  | { view: 'board'; cwd?: string; taskId?: string; openWorkbench?: boolean }
+  | { view: 'board'; cwd?: string; taskId?: string; openWorkbench?: boolean; sourceRoomId?: string }
   | { view: 'workspace'; cwd?: string; roomId?: string; createRoom?: number };
 
 export function TeamCanvas({ tabs, route, onNavigate, workspaces, loadingProjects, projectsError, onReloadProjects, onOpenSettings, onExpandSidebar }: {
@@ -47,27 +49,28 @@ export function TeamCanvas({ tabs, route, onNavigate, workspaces, loadingProject
 }) {
   const [browsing, setBrowsing] = useState(false);
   const [browseError, setBrowseError] = useState('');
-  const [workspaceRooms, setWorkspaceRooms] = useState<TeamRoom[]>([]);
+  const [roomSnapshot, setRoomSnapshot] = useState<{ cwd: string; rooms: TeamRoom[] }>();
   const [defaultRoomViewMode, setDefaultRoomViewMode] = useState<TeamRoomViewMode>('chat');
   const [openTabsByWorkspace, setOpenTabsByWorkspace] = useState<Record<string, string[]>>(() => readOpenRoomTabsMap());
   const [roomViewModes, setRoomViewModes] = useState<Record<string, TeamRoomViewMode>>(() => readRoomViewModesMap());
   const [wallBadges, setWallBadges] = useState<Record<string, TeamWallRoomBadge>>({});
   const [unreadRoomIds, setUnreadRoomIds] = useState<Set<string>>(() => new Set());
   const [localCreateToken, setLocalCreateToken] = useState(0);
+  const [memberRoomId, setMemberRoomId] = useState<string>();
 
   const project = route.view === 'workspace'
     ? (workspaces.find((item) => item.cwd === route.cwd) ?? workspaces[0])
     : undefined;
   const projectCwd = project?.cwd || '';
+  const workspaceRooms = roomSnapshot?.cwd === projectCwd ? roomSnapshot.rooms : EMPTY_ROOMS;
   const sectionLabel = teamMenu.find((item) => item.id === route.view)?.label ?? '项目群聊';
   const openProject = useCallback(
     (cwd: string, roomId?: string) => onNavigate({ view: 'workspace', cwd, roomId }),
     [onNavigate],
   );
 
-  // Reset room cache when switching projects.
-  useEffect(() => {
-    setWorkspaceRooms([]);
+  const syncWorkspaceRooms = useCallback((rooms: TeamRoom[]) => {
+    setRoomSnapshot({ cwd: projectCwd, rooms });
   }, [projectCwd]);
 
   const activeRoomId = useMemo(() => {
@@ -77,6 +80,11 @@ export function TeamCanvas({ tabs, route, onNavigate, workspaces, loadingProject
     }
     return workspaceRooms[0]?.id;
   }, [route, workspaceRooms]);
+  const activeRoom = workspaceRooms.find((room) => room.id === activeRoomId);
+
+  useEffect(() => {
+    setMemberRoomId(undefined);
+  }, [projectCwd, activeRoomId]);
 
   const openRoomIds = useMemo(() => {
     if (!projectCwd || workspaceRooms.length === 0) return [];
@@ -209,20 +217,20 @@ export function TeamCanvas({ tabs, route, onNavigate, workspaces, loadingProject
   }
 
   const openTask = (cwd: string, taskId: string, openWorkbench = false) => {
-    onNavigate({ view: 'board', cwd, taskId, openWorkbench });
+    onNavigate({ view: 'board', cwd, taskId, openWorkbench, sourceRoomId: route.view === 'workspace' ? activeRoomId : undefined });
   };
 
   const mergedCreateRoomToken = (route.view === 'workspace' ? (route.createRoom || 0) : 0) + localCreateToken;
 
   return (
     <>
-      <ShellHeader className="chat-header" onExpandSidebar={onExpandSidebar}>
-        {route.view === 'workspace' && project && workspaceRooms.length > 0 ? (
+      <ShellHeader className={activeRoom ? 'chat-header tm-room-header' : 'chat-header'} onExpandSidebar={onExpandSidebar}>
+        {project && activeRoom ? (
           <TeamRoomTabs
             projectName={project.name}
             rooms={workspaceRooms}
             openRoomIds={openRoomIds}
-            activeRoomId={activeRoomId}
+            activeRoom={activeRoom}
             viewMode={activeViewMode}
             badges={wallBadges}
             unreadRoomIds={unreadRoomIds}
@@ -231,6 +239,8 @@ export function TeamCanvas({ tabs, route, onNavigate, workspaces, loadingProject
             onOpenExistingRoom={(id) => openProject(project.cwd, id)}
             onCreateRoom={() => setLocalCreateToken((n) => n + 1)}
             onChangeViewMode={handleChangeViewMode}
+            onManageMembers={() => setMemberRoomId(activeRoom.id)}
+            onOpenBoard={() => onNavigate({ view: 'board', cwd: project.cwd })}
           />
         ) : (tabs ?? (project ? (
           <nav className="team-breadcrumb" aria-label="项目群聊路径">
@@ -276,7 +286,9 @@ export function TeamCanvas({ tabs, route, onNavigate, workspaces, loadingProject
               selectedCwd={route.cwd}
               initialTaskId={route.taskId}
               initialOpenWorkbench={route.openWorkbench}
+              sourceRoomId={route.sourceRoomId}
               onSelectProject={(cwd) => onNavigate({ view: 'board', cwd })}
+              onOpenRoom={openProject}
               onOpenMembers={() => onNavigate({ view: 'members' })}
               onOpenProjectPicker={() => browseProjects(true)}
             />
@@ -288,11 +300,15 @@ export function TeamCanvas({ tabs, route, onNavigate, workspaces, loadingProject
               roomId={activeRoomId ?? route.roomId}
               viewMode={activeViewMode}
               createRoomToken={mergedCreateRoomToken}
+              memberRoomId={memberRoomId}
+              onManageMembers={setMemberRoomId}
+              onCloseMembers={() => setMemberRoomId(undefined)}
               onOpenRoom={(id) => openProject(project.cwd, id)}
               onOpenBoard={() => onNavigate({ view: 'board', cwd: project.cwd })}
               onOpenTask={openTask}
-              onRoomsSync={setWorkspaceRooms}
+              onRoomsSync={syncWorkspaceRooms}
               onDefaultViewModeSync={setDefaultRoomViewMode}
+              onChangeViewMode={handleChangeViewMode}
             />
           ) : (
             <div className="tr-stage">
