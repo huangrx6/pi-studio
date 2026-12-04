@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useId, useRef, useState, type Ref } from 'react';
-import { AppWindow, ExternalLink, Globe, House, Maximize2, Minus, Minimize2, PanelsTopLeft, Pencil, Plus, RotateCcw, Server, SquareTerminal } from 'lucide-react';
+import { AppWindow, ArrowLeft, Bot, ExternalLink, Globe, House, Maximize2, Minus, Minimize2, PanelsTopLeft, Pencil, Plus, RotateCcw, Server, SquareTerminal } from 'lucide-react';
 import { ActionMenu, type MenuAction } from '../../shared/ui/ActionMenu';
 import { TabActionsButton } from '../../shared/ui/ScrollableTabList';
 import { tabCloseActions } from '../../shared/lib/tab-close-actions';
@@ -83,8 +83,8 @@ export function ToolWindow() {
     setPreferences(next);
   }, [toast]);
   if (state?.browserStage) {
-    return <ToolWindowFrame detached maximized={false}>
-      <AgentBrowserStage group={state.groups[0]} visible={state.visible} />
+    return <ToolWindowFrame detached={state.detached} maximized={state.maximized}>
+      <AgentBrowserStage state={state} />
     </ToolWindowFrame>;
   }
   return <ToolWindowFrame detached={Boolean(state?.detached)} maximized={Boolean(state?.maximized)}>{state?.groups.map(group =>
@@ -93,7 +93,9 @@ export function ToolWindow() {
   )}</ToolWindowFrame>;
 }
 
-function AgentBrowserStage({ group, visible }: { group: ToolWindowGroup; visible: boolean }) {
+function AgentBrowserStage({ state }: { state: ToolWindowState }) {
+  const { visible, stageDocked, detached, maximized } = state;
+  const group = state.groups[0];
   const tab = group.tabs[0];
   const { context } = group;
   const toast = useSettingsToast();
@@ -102,10 +104,24 @@ function AgentBrowserStage({ group, visible }: { group: ToolWindowGroup; visible
   }, [context.key, toast]);
   const title = useCallback((title: string) => command({ kind: 'update', id: tab.id, title }), [command, tab.id]);
   const url = useCallback((url: string) => command({ kind: 'update', id: tab.id, url }), [command, tab.id]);
+  const placementLabel = stageDocked ? '弹出为独立窗口' : '移回浮动工作区';
   return <section className="tool-group" aria-label="AI 浏览器">
+    <header className="tool-tabs" data-tool-drag={detached || maximized ? undefined : 'move'}>
+      {stageDocked && <button type="button" className="icon-button" title="返回工具标签" aria-label="返回工具标签"
+        onClick={() => command({ kind: 'return-to-tabs' })}><ArrowLeft /></button>}
+      <span className="tool-stage-title"><Bot aria-hidden="true" /><span>{tab.customTitle || tab.title}</span></span>
+      <div className="tool-window-controls">
+        <button type="button" className="icon-button tool-placement-button" title={placementLabel} aria-label={placementLabel}
+          onClick={() => command({ kind: stageDocked ? 'detach' : 'embed' })}>
+          {stageDocked ? <ExternalLink aria-hidden="true" /> : <PanelsTopLeft aria-hidden="true" />}<span>{placementLabel}</span>
+        </button>
+        {!detached && <button type="button" className="icon-button" title="收起工具面板" aria-label="收起工具面板"
+          onClick={() => command({ kind: 'hide' })}><Minus /></button>}
+      </div>
+    </header>
     <div className="tool-content">
       <Suspense fallback={<div className="tool-message" role="status">正在打开浏览器…</div>}>
-        <BrowserPanel id={tab.id} url={tab.url || 'about:blank'} visible={visible} loadRequest={tab.loadRequest}
+        <BrowserPanel id={tab.id} url={tab.url || 'about:blank'} visible={visible} autoFocusAddress={false} loadRequest={tab.loadRequest}
           workspaceKey={context.cwd || context.key} onTitleChange={title} onUrlChange={url}
           onNewTab={url => command({ kind: 'open', request: { kind: 'browser', url } })}
           onOpenSettings={() => command({ kind: 'action', action: { kind: 'settings', page: 'browser' } })}

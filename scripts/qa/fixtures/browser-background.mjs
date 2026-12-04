@@ -10,9 +10,12 @@ export function serveBrowserBackgroundFixture(url, response) {
     <p id="status" role="status">waiting</p>
     <script>
       window.evidence = { clicks: 0, trusted: false, enter: 0 };
-      document.querySelector('#probe').addEventListener('click', event => {
+      document.querySelector('#probe').addEventListener('click', async event => {
         evidence.clicks++;
         evidence.trusted = event.isTrusted;
+        if (location.pathname.endsWith('/placement')) {
+          await new Promise(resolve => document.addEventListener('qa-confirm', resolve, { once: true }));
+        }
         requestAnimationFrame(() => { document.querySelector('#status').textContent = 'checked'; });
       });
       document.querySelector('#entry').addEventListener('keydown', event => {
@@ -22,7 +25,7 @@ export function serveBrowserBackgroundFixture(url, response) {
   return true;
 }
 
-export async function runBrowserBackgroundQa({ app, main, owner, workspace, origin, result, tool, selectSession }) {
+export async function runBrowserBackgroundQa({ app, main, owner, workspace, origin, result, tool, selectSession, placementOnly }) {
   const href = path => `${origin}/background-stage/${path}`;
   const setup = patch => main.evaluate(value => window.piApi.floatingWorkspaceSetSettings(value), patch);
   const isVisible = () => main.evaluate(() => window.piApi.toolWindowVisible());
@@ -33,6 +36,7 @@ export async function runBrowserBackgroundQa({ app, main, owner, workspace, orig
 
   const fixture = await app.evaluate(async ({ BrowserWindow }, mainUrl) => {
     const studio = BrowserWindow.getAllWindows().find(window => window.webContents.getURL() === mainUrl);
+    if (studio.listenerCount('ready-to-show')) await process.getBuiltinModule('events').once(studio, 'ready-to-show', { signal: AbortSignal.timeout(10_000) });
     if (!studio.isVisible()) await process.getBuiltinModule('events').once(studio, 'show', { signal: AbortSignal.timeout(10_000) });
     const other = new BrowserWindow({ width: 380, height: 200, show: false });
     await other.loadURL('data:text/html,<input id="user" value="user work">');
@@ -41,13 +45,23 @@ export async function runBrowserBackgroundQa({ app, main, owner, workspace, orig
     await other.webContents.executeJavaScript('document.querySelector("input").focus()');
     const activity = { focus: 0, show: 0, restore: 0 };
     for (const event of Object.keys(activity)) studio.on(event, () => activity[event]++);
+    activity.otherBlur = 0;
+    other.on('blur', () => activity.otherBlur++);
     globalThis.backgroundQa = { studio, other, activity };
     return other.id;
   }, main.url());
   const focusState = () => app.evaluate(async ({ BaseWindow }) => {
     const { studio, other, activity } = globalThis.backgroundQa;
     return { id: BaseWindow.getFocusedWindow()?.id, mainFocused: studio.isFocused(), activity: { ...activity },
-      input: await other.webContents.executeJavaScript('document.activeElement.id + ":" + document.querySelector("input").value') };
+      inputFocused: await other.webContents.executeJavaScript('document.activeElement.id === "user"'),
+      inputIntact: await other.webContents.executeJavaScript('document.querySelector("input").value === "user work"') };
+  });
+  const focusOther = () => app.evaluate(async () => {
+    const { other } = globalThis.backgroundQa;
+    if (other.isFocused()) return;
+    const focused = process.getBuiltinModule('events').once(other, 'focus', { signal: AbortSignal.timeout(5000) });
+    other.focus();
+    await focused;
   });
   const guestState = webContentsId => app.evaluate(({ webContents }, id) => webContents.fromId(id)?.executeJavaScript(`({
     ...window.evidence, width: innerWidth, height: innerHeight, value: document.querySelector('#entry').value
@@ -73,10 +87,12 @@ export async function runBrowserBackgroundQa({ app, main, owner, workspace, orig
     return id;
   };
 
-  try {
+  async function checkBackground() {
+    await focusOther();
     const before = await focusState();
     const expectSameWindow = async label => assert.deepEqual(await focusState(), before, label);
     assert.equal(before.id, fixture);
+    assert.ok(before.inputFocused && before.inputIntact);
     assert.equal(await isVisible(), false);
     const first = (await run('browser_open', { url: href('agent') })).tab;
     await expectSameWindow('background open changed native focus');
@@ -170,7 +186,7 @@ export async function runBrowserBackgroundQa({ app, main, owner, workspace, orig
     await closeStage();
     await main.evaluate(() => window.piApi.hideToolWindow());
     assert.equal(await isVisible(), false);
-    await app.evaluate(() => globalThis.backgroundQa.other.focus());
+    await focusOther();
     const beforeDetached = await focusState();
     assert.equal(beforeDetached.id, fixture);
     const detached = await run('browser_snapshot', { tabId: first.id, interactiveOnly: true, viewportOnly: true });
@@ -180,6 +196,155 @@ export async function runBrowserBackgroundQa({ app, main, owner, workspace, orig
     assert.deepEqual(await stageView(), { visible: false, guestId: first.webContentsId });
     assert.deepEqual(await focusState(), beforeDetached);
     result.checks.push('Closing the Agent’s live viewer hides it, and further actions keep the viewer hidden with its original Guest');
+  }
+
+  async function checkPlacement() {
+    const panel = await openToolPanel(app, main, () =>
+      main.evaluate(url => window.piApi.openToolWindow({ kind: 'browser', url }), href('manual-placement')));
+    const selectedGuest = () => panel.locator('.tool-group:visible .tool-content:visible webview').evaluate(view => view.getWebContentsId());
+    await panel.waitForFunction(url => {
+      try { return document.querySelector('.tool-group:not([hidden]) .tool-content:not([hidden]) webview')?.getURL() === url; } catch { return false; }
+    }, href('manual-placement'));
+    const manualGuest = await selectedGuest();
+    const moving = (await run('browser_open', { url: href('placement') })).tab;
+    const movingTab = panel.getByRole('button', { name: 'AI 浏览器 · Browser workspace placement', exact: true });
+    await movingTab.click();
+    // Stage renderers share the same trusted URL. Match the guest, including when other sessions are live.
+    let movingPage;
+    for (const page of main.context().pages()) {
+      if (page.url().includes('mode=browser-stage') &&
+          await page.evaluate(() => document.querySelector('webview')?.getWebContentsId()).catch(() => null) === moving.webContentsId) {
+        movingPage = page;
+        break;
+      }
+    }
+    assert.ok(movingPage, 'expected the live stage page');
+    const dock = movingPage.getByRole('button', { name: '移回浮动工作区', exact: true });
+    const pop = movingPage.getByRole('button', { name: '弹出为独立窗口', exact: true });
+    const placement = () => app.evaluate(({ BaseWindow, webContents }, guestId) => {
+      const guest = webContents.fromId(guestId);
+      const stage = guest.hostWebContents;
+      const parents = BaseWindow.getAllWindows().filter(win => win.contentView.children.some(view => view.webContents === stage));
+      return { id: stage.id, containers: parents.map(win => win.id), visible: parents.every(win => win.isVisible()) };
+    }, moving.webContentsId);
+    const windowHome = await placement();
+    assert.equal(windowHome.containers.length, 1);
+    const mainId = await app.evaluate(() => globalThis.backgroundQa.studio.id);
+    const panelHome = { ...windowHome, containers: [mainId] };
+    assert.notDeepEqual(windowHome, panelHome);
+
+    const controls = await run('browser_snapshot', { tabId: moving.id, interactiveOnly: true });
+    await run('browser_type', { tabId: moving.id, ref: ref(controls, 'Test input'), text: 'unsaved draft', snapshot: false });
+    const inGuest = script => app.evaluate(({ webContents }, { id, script }) =>
+      webContents.fromId(id).executeJavaScript(script), { id: moving.webContentsId, script });
+    const documentStamp = await inGuest('performance.timeOrigin');
+    await focusOther();
+    const whileMoving = await focusState();
+    assert.equal(whileMoving.id, fixture);
+    assert.ok(whileMoving.inputFocused && whileMoving.inputIntact);
+    const started = inGuest(`window.evidence.clicks ? window.evidence.trusted :
+      new Promise(resolve => document.addEventListener('click', event => resolve(event.isTrusted), { once: true }))`);
+    const batch = run('browser_batch', { tabId: moving.id, steps: [
+      { action: 'click', ref: ref(controls, 'Run check'), expect: { textIncludes: 'checked', timeoutMs: 12000 } },
+      { action: 'press', ref: ref(controls, 'Test input'), key: 'Enter' },
+    ], snapshot: false });
+    // Dispatch the toolbar control without giving Playwright an opportunity to activate its native window.
+    const switchUsing = async (button, next, expected) => {
+      await button.evaluate(el => el.click());
+      await next.waitFor();
+      assert.deepEqual(await placement(), expected);
+      assert.deepEqual(await focusState(), whileMoving);
+    };
+    try {
+      const earlyCompletion = batch.then(() => { throw new Error('Batch ended before the test confirmed the click'); });
+      assert.equal(await Promise.race([started, earlyCompletion]), true);
+      await switchUsing(dock, pop, panelHome);
+      await switchUsing(pop, dock, windowHome);
+      await switchUsing(dock, pop, panelHome);
+    } finally {
+      await inGuest("document.dispatchEvent(new Event('qa-confirm'))");
+      assert.equal((await batch).ok, true);
+    }
+    assert.deepEqual(await focusState(), whileMoving);
+    const finished = await guestState(moving.webContentsId);
+    assert.deepEqual([finished.value, finished.clicks, finished.enter], ['unsaved draft', 1, 1]);
+    assert.equal(await inGuest('performance.timeOrigin'), documentStamp);
+    assert.equal(result.requests.filter(url => url === '/background-stage/placement').length, 1);
+    const image = await run('browser_screenshot', { tabId: moving.id });
+    assert.ok(image.width > 0 && image.height > 0);
+    assert.deepEqual(await focusState(), whileMoving);
+    result.checks.push('Repeated dock and pop-out preserve both native view identities, one document load, its unsaved input and an in-flight batch with one trusted click');
+    result.checks.push('Both moves, the subsequent Agent keypress and a screenshot of the docked guest preserve the unrelated native window, text field and blur count');
+
+    await movingPage.getByRole('button', { name: '返回工具标签' }).click();
+    assert.equal(await selectedGuest(), manualGuest);
+    assert.equal((await placement()).containers.length, 0);
+    await movingTab.click();
+    await pop.waitFor();
+    assert.deepEqual(await placement(), panelHome);
+    await movingPage.getByRole('button', { name: '收起工具面板' }).click();
+    assert.equal(await isVisible(), false);
+    assert.deepEqual((await placement()).containers, []);
+    await assert.rejects(tool(other, 'browser_snapshot', { tabId: moving.id }), /找不到浏览器标签/);
+    await main.evaluate(() => window.piApi.toggleToolWindow());
+    await pop.click();
+    await dock.waitFor();
+    assert.deepEqual(await placement(), windowHome);
+    assert.equal((await guestState(moving.webContentsId)).value, 'unsaved draft');
+    result.checks.push('Returning to manual tabs, reselecting the docked AI tab, collapsing and reopening retain the original manual and Agent guests and owner checks');
+
+    await main.evaluate(() => window.piApi.hideToolWindow());
+    await app.evaluate(() => {
+      const { studio } = globalThis.backgroundQa;
+      studio.focus();
+      studio.webContents.focus();
+    });
+    await main.evaluate(() => {
+      const input = document.createElement('input');
+      input.id = 'qa-local-draft';
+      input.value = 'workbench draft';
+      input.dataset.blurs = '0';
+      input.onblur = () => input.dataset.blurs = String(Number(input.dataset.blurs) + 1);
+      document.body.append(input);
+      input.focus();
+    });
+    const editorFocus = () => main.evaluate(() => [document.hasFocus(), document.activeElement?.id,
+      document.querySelector('#qa-local-draft').dataset.blurs]);
+    const activeEditor = [true, 'qa-local-draft', '0'];
+    assert.deepEqual(await editorFocus(), activeEditor);
+    await dock.evaluate(el => el.click());
+    await pop.waitFor();
+    assert.deepEqual(await placement(), panelHome);
+    assert.deepEqual(await editorFocus(), activeEditor, 'docking into a collapsed panel moved the editor focus');
+    await run('browser_click', { tabId: moving.id, ref: ref(controls, 'Run check'), snapshot: false });
+    await run('browser_type', { tabId: moving.id, ref: ref(controls, 'Test input'), text: 'still live', snapshot: false });
+    assert.deepEqual(await editorFocus(), activeEditor, 'native Agent input moved focus within the workbench window');
+    await pop.evaluate(el => el.click());
+    await dock.waitFor();
+    assert.deepEqual(await editorFocus(), activeEditor, 'popping out displaced the editor');
+    result.checks.push('Docking into a collapsed panel, acting in its guest and popping out preserve the focused input in the same main window');
+
+    await main.evaluate(() => window.piApi.hideToolWindow());
+    await setup({ defaultWindowMode: 'detached' });
+    await focusOther();
+    const beforeFloating = await focusState();
+    assert.equal(beforeFloating.id, fixture);
+    await dock.evaluate(el => el.click());
+    await pop.waitFor();
+    const floatingId = await app.evaluate(({ BaseWindow }) => BaseWindow.getAllWindows().find(win => win.getTitle() === '浮动工作区 · Pi Studio')?.id);
+    assert.ok(floatingId);
+    assert.deepEqual(await placement(), { ...windowHome, containers: [floatingId] });
+    await pop.evaluate(el => el.click());
+    await dock.waitFor();
+    assert.deepEqual(await placement(), windowHome);
+    assert.deepEqual(await focusState(), beforeFloating);
+    assert.equal(await inGuest('performance.timeOrigin'), documentStamp);
+    result.checks.push('The detached workbench can also host and release the same stage without activating either destination window');
+  }
+
+  try {
+    if (!placementOnly) await checkBackground();
+    await checkPlacement();
   } finally {
     await app.evaluate(() => {
       globalThis.backgroundQa?.other.destroy();

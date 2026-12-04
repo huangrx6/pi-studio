@@ -339,6 +339,7 @@ export function BrowserPanel({
   url,
   id,
   visible,
+  autoFocusAddress = true,
   loadRequest,
   workspaceKey,
   onNewTab,
@@ -352,6 +353,7 @@ export function BrowserPanel({
   url: string;
   id: string;
   visible: boolean;
+  autoFocusAddress?: boolean;
   loadRequest?: string;
   workspaceKey?: string;
   onNewTab: (url?: string) => void;
@@ -387,8 +389,8 @@ export function BrowserPanel({
   useEffect(() => {
     if (!visible || !firstShow.current) return;
     firstShow.current = false;
-    if (active.url === 'about:blank' && !libraryRequest) addressInput.current?.focus({ preventScroll: true });
-  }, [visible, active.url, libraryRequest]);
+    if (autoFocusAddress && active.url === 'about:blank' && !libraryRequest) addressInput.current?.focus({ preventScroll: true });
+  }, [visible, active.url, libraryRequest, autoFocusAddress]);
   useEffect(() => {
     const reset = () => setHistory([]);
     const sync = () => setHistory(loadBrowserHistory());

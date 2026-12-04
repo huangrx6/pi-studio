@@ -15,23 +15,42 @@ const owner = { key: 'draft:/restore-fixture', title: 'Restore fixture' };
 
 function createToolWindow() {
   const handlers = new Map();
+  const windows = [];
+  const contentView = () => ({
+    children: [],
+    addChildView(view) { this.children.push(view); },
+    removeChildView(view) { this.children = this.children.filter(child => child !== view); },
+  });
   const makeContents = () => Object.assign(new EventEmitter(), {
     mainFrame: {}, isDestroyed: () => false, focus() {}, send() {}, getZoomFactor: () => 1,
   });
   const host = Object.assign(new EventEmitter(), {
     webContents: makeContents(),
-    contentView: { addChildView() {}, removeChildView() {} },
-    getContentSize: () => [1200, 800], isDestroyed: () => false, isVisible: () => true, isMinimized: () => false,
+    contentView: contentView(), getBounds: () => ({ x: 0, y: 0, width: 1200, height: 800 }),
+    getContentSize: () => [1200, 800], isDestroyed: () => false, isVisible: () => true, isMinimized: () => false, isFocused: () => true,
   });
+  class StageWindow extends EventEmitter {
+    contentView = contentView();
+    visible = false;
+    constructor() { super(); windows.push(this); }
+    getContentSize() { return [1000, 720]; }
+    isVisible() { return this.visible; }
+    isMinimized() { return false; }
+    showInactive() { this.visible = true; this.emit('show'); }
+    hide() { this.visible = false; this.emit('hide'); }
+  }
   class ToolView {
-    webContents = Object.assign(makeContents(), { loadURL: async () => {} });
-    setBounds() {}
-    getBounds() { return {}; }
+    loads = 0;
+    webContents = Object.assign(makeContents(), { loadURL: async () => { this.loads++; } });
+    setBounds(bounds) { this.bounds = bounds; }
+    getBounds() { return this.bounds || {}; }
     setBackgroundColor() {}
   }
   const module = { exports: {} };
   load(request => {
-    if (request === 'electron') return { WebContentsView: ToolView, ipcMain: { handle: (name, fn) => handlers.set(name, fn) } };
+    if (request === 'electron') return { BaseWindow: StageWindow, WebContentsView: ToolView,
+      screen: { getDisplayMatching: () => ({ workArea: host.getBounds() }) },
+      ipcMain: { handle: (name, fn) => handlers.set(name, fn) } };
     if (request === '../../core/state.cjs') return { getWindow: () => host };
     if (request === '../window/index.cjs') return { showMainWindow: () => host, installRendererSecurity() {} };
     return requireFromService(request);
@@ -40,6 +59,9 @@ function createToolWindow() {
   service.registerToolWindowIpc();
   const invoke = (sender, name, ...args) => handlers.get(`pi:tool-window-${name}`)({ sender, senderFrame: sender.mainFrame }, ...args);
   return {
+    host, windows,
+    openAgent: () => service.dispatchBrowserCommand({ type: 'open', owner, url: 'https://example.test/agent' }),
+    stageCommand: (stage, value) => invoke(stage.webContents, 'command', owner.key, value),
     open: request => invoke(host.webContents, 'open', request),
     setOwner: next => invoke(host.webContents, 'context', next),
     hide: () => invoke(host.webContents, 'hide'),
@@ -51,8 +73,8 @@ function createToolWindow() {
   };
 }
 
-test('cold tool panel restores all saved tabs without opening content, even for the selected tab', async t => {
-  const directory = mkdtempSync(path.join(tmpdir(), 'pi-studio-tool-window-restore-'));
+function isolateToolDatabase(t) {
+  const directory = mkdtempSync(path.join(tmpdir(), 'pi-studio-tool-window-'));
   const originalDatabase = process.env.PI_STUDIO_DB;
   process.env.PI_STUDIO_DB = path.join(directory, 'studio.sqlite');
   t.after(() => {
@@ -61,6 +83,43 @@ test('cold tool panel restores all saved tabs without opening content, even for 
     else process.env.PI_STUDIO_DB = originalDatabase;
     rmSync(directory, { recursive: true, force: true });
   });
+}
+
+test('docking a live stage follows its workspace and rejects late placement commands from parked stages', async t => {
+  isolateToolDatabase(t);
+  const workbench = createToolWindow();
+  workbench.setOwner(owner);
+  const manual = await workbench.open({ kind: 'browser', url: 'https://example.test/manual' });
+  const agent = await workbench.openAgent();
+  await workbench.command({ kind: 'activate', id: agent });
+  const [viewer] = workbench.windows;
+  const [stage] = viewer.contentView.children;
+  const move = kind => workbench.stageCommand(stage, { kind });
+  workbench.setOwner({ key: 'draft:/second', title: 'Other workspace' });
+  await move('embed');
+  await move('detach');
+  assert.equal(viewer.isVisible(), false);
+  assert.ok(!workbench.host.contentView.children.includes(stage));
+
+  workbench.setOwner(owner);
+  assert.equal(workbench.host.contentView.children.at(-1), stage);
+  assert.equal(workbench.group().active, manual);
+  await move('embed');
+  await move('detach');
+  await move('detach');
+  assert.deepEqual(viewer.contentView.children, [stage]);
+  assert.ok(!workbench.host.contentView.children.includes(stage));
+  await move('embed');
+  await move('return-to-tabs');
+  await move('detach');
+  assert.equal(viewer.isVisible(), false);
+  assert.ok(!workbench.host.contentView.children.includes(stage));
+  assert.equal(stage.loads, 1);
+  assert.equal(getStudioDatabase().getSessionLayout(owner.key, 'tools').active, manual);
+});
+
+test('cold tool panel restores all saved tabs without opening content, even for the selected tab', async t => {
+  isolateToolDatabase(t);
   const initial = createToolWindow();
   initial.setOwner(owner);
   const terminal = await initial.open({ kind: 'terminal', remoteHostId: 'qa-host' });
