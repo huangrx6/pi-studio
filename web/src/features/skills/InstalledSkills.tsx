@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ArrowUpRight, BookOpen, FileCode2, Folder, FolderOpen, Folders, Library, Puzzle, Trash2, X } from 'lucide-react';
+import { ArrowUpRight, BookOpen, FileCode2, Folder, FolderOpen, Folders, Library, Puzzle, RotateCw, Trash2, X } from 'lucide-react';
 import { Accordion } from '../../shared/ui/Accordion';
 import { DetailDialog } from '../../shared/ui/DetailDialog';
 import { StatusGlyph } from '../../shared/ui/StatusGlyph';
@@ -28,6 +28,7 @@ export type InstalledSkill = {
   path: string;
   scope: 'user' | 'project';
   origin: 'studio' | 'agents' | 'plugin';
+  finderAliasPath?: string;
   ownerPluginId?: string;
   managed?: boolean;
   userOverride?: boolean;
@@ -37,12 +38,14 @@ export type InstalledSkill = {
   disableModelInvocation: boolean;
 };
 
-export function InstalledSkills<T extends InstalledSkill>({ skills, errors, paths, workspaceName, busy, onOpen, onTrust, onDelete }: {
+export function InstalledSkills<T extends InstalledSkill>({ skills, errors, paths, workspaceName, busy, refreshing = false, onRefresh, onOpen, onTrust, onDelete }: {
   skills: readonly T[];
   errors: readonly { path: string; message: string }[];
   paths: { userStudio: string; userAgents: string; projectStudio: string; projectAgents: string };
   workspaceName?: string;
   busy: boolean;
+  refreshing?: boolean;
+  onRefresh?: () => void;
   onOpen: (skill: T) => void;
   onTrust: (skill: T) => void;
   onDelete: (skill: T) => void;
@@ -59,11 +62,19 @@ export function InstalledSkills<T extends InstalledSkill>({ skills, errors, path
     <section className="installed-skills" aria-label="已安装技能">
       <header className="skill-library-heading">
         <h2>已安装技能{groups.length > 1 && <span>{skills.length}</span>}</h2>
-        {directories.length > 0 && (
-          <button type="button" className="skill-library-action" aria-haspopup="dialog" onClick={() => setShowDirectories(true)}>
-            <FolderOpen aria-hidden="true" />技能目录
-          </button>
-        )}
+        <div className="skill-library-actions">
+          {directories.length > 0 && (
+            <button type="button" className="skill-library-action" aria-haspopup="dialog" onClick={() => setShowDirectories(true)}>
+              <FolderOpen aria-hidden="true" />技能目录
+            </button>
+          )}
+          {onRefresh && (
+            <button type="button" className="skill-library-action" disabled={busy || refreshing} onClick={onRefresh}>
+              <RotateCw aria-hidden="true" className={refreshing ? 'spin' : undefined} />
+              {refreshing ? '正在刷新…' : '刷新已安装技能'}
+            </button>
+          )}
+        </div>
       </header>
 
       {!skills.length ? (
@@ -117,7 +128,7 @@ export function InstalledSkills<T extends InstalledSkill>({ skills, errors, path
                                   {status.trustLabel}
                                 </button>
                               )}
-                              <button
+                              {!skill.finderAliasPath && <button
                                 type="button"
                                 className="icon-button"
                                 data-destructive="true"
@@ -127,7 +138,7 @@ export function InstalledSkills<T extends InstalledSkill>({ skills, errors, path
                                 onClick={() => onDelete(skill)}
                               >
                                 <Trash2 />
-                              </button>
+                              </button>}
                             </div>
                           </div>
 
@@ -149,7 +160,9 @@ export function InstalledSkills<T extends InstalledSkill>({ skills, errors, path
                               {pluginOwned ? (
                                 <span className="installed-skill-origin">{pluginOwnershipBadge(skill)}</span>
                               ) : (
-                                <span className="installed-skill-origin">{skill.scope === 'project' ? '项目级' : '全局'}</span>
+                                <span className="installed-skill-origin" title={skill.finderAliasPath}>
+                                  {skill.finderAliasPath ? 'Finder 替身' : skill.scope === 'project' ? '项目级' : '全局'}
+                                </span>
                               )}
                             </div>
                             <span className="installed-skill-jump" aria-hidden="true">

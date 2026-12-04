@@ -359,6 +359,19 @@ export function useAppSettingsController(deps: AppSettingsDependencies) {
     }
   }
 
+  async function refreshPluginResources() {
+    if (resourceWriteRef.current || resourceCommitRef.current || editorSaveRef.current) return;
+    const request = ++settingsRequestRef.current;
+    const current = () => request === settingsRequestRef.current && workspace === workspaceRef.current;
+    setSettingsError(null);
+    try {
+      const snapshot = await window.piApi.settings(workspace);
+      if (current()) setSettingsData(snapshot);
+    } catch (error) {
+      if (current()) setSettingsError(errorText(error));
+    }
+  }
+
   async function selectSettingsTab(tab: SettingsTab) {
     if (isPluginWorkspaceTab(tab)) {
       const destination = resolveSettingsDestination(tab);
@@ -1741,7 +1754,6 @@ export function useAppSettingsController(deps: AppSettingsDependencies) {
     }
     setPluginSection(section);
     onOpenPluginHub?.(section);
-    await refreshSettingsSnapshot();
   }
 
   async function selectAgentSection(section: AgentConfigSection) {
@@ -1758,6 +1770,7 @@ export function useAppSettingsController(deps: AppSettingsDependencies) {
     acceptRuntimeSnapshot,
     canLeaveSettings,
     refreshSettingsSnapshot,
+    refreshPluginResources,
     selectSettingsTab,
     selectPluginSection,
     selectAgentSection,

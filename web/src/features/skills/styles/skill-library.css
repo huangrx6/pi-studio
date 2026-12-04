@@ -21,6 +21,14 @@
   font-weight: var(--weight-regular);
   font-variant-numeric: tabular-nums;
 }
+.skill-library-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-1);
+  margin-inline-start: auto;
+}
 .skill-library-action {
   display: inline-flex;
   align-items: center;
@@ -34,7 +42,7 @@
   transition: background-color var(--transition-fast), color var(--transition-fast);
 }
 .skill-library-action > svg { flex: none; width: var(--icon-sm); height: var(--icon-sm); }
-.skill-library-action:hover { background: var(--surface-hover); color: var(--text); }
+.skill-library-action:not(:disabled):hover { background: var(--surface-hover); color: var(--text); }
 .skill-library-action:focus-visible { outline: 2px solid var(--focus-color); outline-offset: 1px; }
 .skill-library-list {
   overflow: hidden;

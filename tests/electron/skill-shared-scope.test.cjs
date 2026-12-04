@@ -1,5 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
+const { execFileSync } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -14,10 +15,15 @@ process.env.PI_STUDIO_USER_DATA = path.join(temporary, 'user-data');
 process.env.PI_STUDIO_DB = path.join(temporary, 'studio.sqlite');
 
 const { closeStudioDatabase } = require('../../electron/main/core/studio-db.cjs');
+const { resolveFileRequest } = require('../../electron/main/domains/workspace/ipc.cjs');
 const {
+  discoverSkills,
+  expandSkillCommand,
   installPreparedSkill,
+  isSharedSkillAliasDirectory,
   prepareSkillInstall,
   refreshSkillCatalog,
+  removeSkill,
   saveSkillSource,
   skillHubSnapshot,
 } = require('../../electron/main/domains/skills/index.cjs');
@@ -61,6 +67,51 @@ test('skills can be installed into the shared Agent directory', async () => {
   assert.equal(installed.baseDir, path.join(process.env.HOME, '.agents', 'skills', 'shared-demo'));
   assert.match(fs.readFileSync(path.join(installed.baseDir, 'SKILL.md'), 'utf8'), /Use shared-demo\./);
   assert.equal(fs.readFileSync(path.join(installed.baseDir, 'references', 'guide.md'), 'utf8'), '1.4.0\n');
+});
+
+test('macOS Finder aliases expose shared skills and follow a moved target', { skip: process.platform !== 'darwin' }, () => {
+  const target = path.join(temporary, 'finder-source', 'linked-demo');
+  writeSkill(target, 'linked-demo', '1.0.0');
+  const root = path.join(process.env.HOME, '.agents', 'skills');
+  fs.mkdirSync(root, { recursive: true });
+  const alias = path.join(root, 'linked-demo');
+  const script = `
+    function run([target, alias]) {
+      ObjC.import('Foundation');
+      const url = $.NSURL.fileURLWithPath(target);
+      const bookmark = url.bookmarkDataWithOptionsIncludingResourceValuesForKeysRelativeToURLError(1 << 10, $(), $(), null);
+      return $.NSURL.writeBookmarkDataToURLOptionsError(bookmark, $.NSURL.fileURLWithPath(alias), 0, null);
+    }
+  `;
+  const result = execFileSync('/usr/bin/osascript', ['-l', 'JavaScript', '-e', script, target, alias], {
+    encoding: 'utf8', timeout: 5000,
+  });
+  assert.equal(result.trim(), 'true');
+
+  const canonicalTarget = fs.realpathSync(target);
+  const readSkill = () => discoverSkills('').skills.find(skill => skill.name === 'linked-demo');
+  const skill = readSkill();
+  assert.equal(skill.origin, 'agents');
+  assert.equal(skill.scope, 'user');
+  assert.equal(skill.finderAliasPath, alias);
+  assert.equal(skill.baseDir, canonicalTarget);
+  assert.equal(isSharedSkillAliasDirectory(canonicalTarget), true);
+  assert.equal(isSharedSkillAliasDirectory(path.dirname(canonicalTarget)), false);
+  assert.equal(resolveFileRequest({ cwd: skill.baseDir, path: 'SKILL.md' }), skill.path);
+  assert.match(expandSkillCommand('/skill:linked-demo', ''), /Use linked-demo\./);
+  assert.throws(() => removeSkill(skill.path, ''), /不能删除这个位置/);
+
+  const movedParent = path.join(temporary, 'moved-finder-source');
+  fs.renameSync(path.dirname(target), movedParent);
+  const movedTarget = fs.realpathSync(path.join(movedParent, 'linked-demo'));
+  assert.equal(readSkill().baseDir, movedTarget);
+  assert.equal(isSharedSkillAliasDirectory(canonicalTarget), false);
+  assert.equal(isSharedSkillAliasDirectory(movedTarget), true);
+
+  fs.unlinkSync(alias);
+  assert.equal(readSkill(), undefined);
+  assert.equal(isSharedSkillAliasDirectory(movedTarget), false);
+  assert.throws(() => resolveFileRequest({ cwd: movedTarget, path: 'SKILL.md' }), /请选择已打开的工作区/);
 });
 
 test('an unknown install scope is rejected instead of guessing a directory', async () => {

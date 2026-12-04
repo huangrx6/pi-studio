@@ -19,11 +19,12 @@ const {
 } = require('./workspace.cjs');
 const { searchFileContents } = require('./workspace-text-search.cjs');
 const { readFilePreview, readFilePreviewAt } = require('./file-preview.cjs');
-const { resolveUserTarget } = require('./file-target.cjs');
+const { assertNotProtected, resolveUserTarget } = require('./file-target.cjs');
 const { normalizeExternalHttpUrl } = require('../../core/external-url.cjs');
 const { applicationsForFile, applicationIcon, openWithApp } = require('./mac-apps.cjs');
 const { resolveAttachmentFile } = require('../conversation/attachments.cjs');
 const { resolveTurnDiffAbsoluteFile } = require('../conversation/turn-diff.cjs');
+const { isSharedSkillAliasDirectory } = require('../skills/index.cjs');
 
 function assertMainWindow(event) {
   const window = getWindow();
@@ -55,7 +56,8 @@ function containedByRoot(root, target) {
 /**
  * Installed skills live outside registered project workspaces (e.g. ~/.pi-studio/skills,
  * ~/.agents/skills, ~/.pi-studio/plugins/<id>/skills, or <workspace>/.pi-studio/skills).
- * Allow read-only inspection strictly for real directories containing SKILL.md inside those roots.
+ * Allow read-only inspection for skill directories inside those roots or
+ * explicitly linked from the user's shared skill directory.
  */
 function isRegisteredSkillDirectory(cwd) {
   if (typeof cwd !== 'string' || !path.isAbsolute(cwd)) return false;
@@ -90,7 +92,10 @@ function isRegisteredSkillDirectory(cwd) {
     catch { realRoot = path.resolve(root); }
     if (containedByRoot(realRoot, realCwd)) return true;
   }
-  return false;
+  if (!isSharedSkillAliasDirectory(realCwd)) return false;
+  try { assertNotProtected(realCwd); }
+  catch { return false; }
+  return true;
 }
 
 function assertReadableRoot(cwd) {

@@ -13,7 +13,7 @@
    git diff --check
    ```
 4. **工作流自动校验与标题提取**：`.github/workflows/release.yml` 会在构建开始前运行 `scripts/release/validate-release-notes.mjs`，校验失败立即中止；发布阶段自动将第一行 `# vX.Y.Z · <简短主题>` 提取为 GitHub Release 标题，并在正文中去除重复的一级标题。
-5. **macOS 架构分开打包**：arm64 使用 `macos-26`，x64 使用 `macos-15` 的 Apple Silicon runner，两种镜像各自排队。x64 使用 Xcode 26 工具编译应用图标，通过 Rosetta 运行打包后的启动和终端回归。发布时合并两份架构更新元数据。
+5. **macOS 架构分开打包**：arm64 使用 `macos-26`，x64 使用 `macos-26-intel`。两个架构并行打包，各自在原生 runner 上执行签名验证、启动和终端回归。发布时合并两份架构的自动更新清单。
 6. **复用编译产物**：默认分支 CI 按前端构建输入缓存渲染层，macOS 和 Windows 打包可复用命中的产物。macOS 按目标架构、Swift 工具链和源码缓存签名前的 Computer Use 可执行文件。缓存缺失时重新编译，每次发布都重新打包、执行签名校验和安装包回归。
 
 ## 重建当前版本
@@ -71,7 +71,7 @@
 
 | 版本 | 平台支持 | 主要变化 |
 | --- | --- | --- |
-| [v0.0.18](../../.github/release-notes/v0.0.18.md) | macOS / Windows | 浏览器字段发现、逐页数据提取与操作时间线，桌面操控增量观测，浮动工作区独立窗口，插件安装审查和团队交互改进 |
+| [v0.0.18](../../.github/release-notes/v0.0.18.md) | macOS / Windows | 浏览器字段发现、逐页数据提取与操作时间线，桌面操控增量观测，独立浮动工作区、插件安装审查、输入框氛围动效和共享技能刷新 |
 | [v0.0.17](../../.github/release-notes/v0.0.17.md) | macOS / Windows | 新增团队群聊页签与多成员 CLI 终端墙，支持广播指令、终端休眠和 Worktree 隔离。全局视觉风格联动启动页、应用图标和全站配图。修复跨项目会话流式残影、插件视图重载断连、打包版终端剪贴板权限和临时对话删除报错 |
 | [v0.0.16](../../.github/release-notes/v0.0.16.md) | macOS / Windows | 雕塑立体 `π. Pi Studio` 启动动效、外观设置新增 6 套可配置回复加载样式与等待行严格左对齐、悬浮工作区最大化 8px 同心呼吸边、全站 5 大模块（计划/插件/团队/远程控制/远程主机）3D 大配图融合隔离修复 |
 | [v0.0.15](../../.github/release-notes/v0.0.15.md) | macOS / Windows | 工作台浏览器重构（`browser_inspect` / `browser_batch` / LCS 增量快照 / `<select>` 修复 / 媒体特性模拟）、插件版本管理与一键检查更新、技能安装状态精准识别、`tool_search` 已加载工具直达提示、官方插件解耦与全量 WebP 瘦身、切工作区零抖动与 `lsof -b` 防阻塞加固、移动端深浅/着色图标 |

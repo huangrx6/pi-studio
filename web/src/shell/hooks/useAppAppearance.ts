@@ -5,6 +5,7 @@ import { useSettingsToast } from '../../shared/settings/SettingsToast';
 import {
   applyWindowAppearance,
   loadPreferences,
+  PREFERENCE_PATCH_EVENT,
   savePreferences,
   setActivePreferences,
   type Preferences,
@@ -66,6 +67,17 @@ export function useAppAppearance() {
       .then((settings) => { if (active && settings) setMenuBarPreference(settings); })
       .catch(() => { /* Menu-bar support is optional in browser-only development. */ });
     return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
+    const onPatch = (event: Event) => {
+      const detail = (event as CustomEvent<{ key?: keyof Preferences; value?: Preferences[keyof Preferences] }>).detail;
+      if (!detail || typeof detail.key !== 'string') return;
+      const { key, value } = detail;
+      setPreferences((current) => (Object.is(current[key], value) ? current : { ...current, [key]: value }));
+    };
+    window.addEventListener(PREFERENCE_PATCH_EVENT, onPatch);
+    return () => window.removeEventListener(PREFERENCE_PATCH_EVENT, onPatch);
   }, []);
 
   function updatePreference<K extends keyof Preferences>(key: K, value: Preferences[K]) {

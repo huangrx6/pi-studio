@@ -1,0 +1,172 @@
+/* 输入框氛围动效（飘雪 / 樱花 / 萤火虫）：
+ * 所有色彩令牌统一定义在 palette.css 的 --atmosphere-* 变量中。 */
+
+.composer {
+  position: relative;
+}
+
+.composer > :not(.composer-atmosphere-stage):not(.composer-atmosphere-surface):not(.composer-atmosphere-dismiss) {
+  position: relative;
+  z-index: 1;
+}
+
+.composer-atmosphere-stage {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(100% - 1px);
+  height: 86px;
+  pointer-events: none;
+  z-index: 2;
+  overflow: visible;
+}
+
+.composer-atmosphere-stage.is-preview {
+  height: 54px;
+}
+
+.composer-atmosphere-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* 输入框内部联动的表面质感（微霜结晶 / 柔粉落樱 / 萤火微光） */
+.composer-atmosphere-surface {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.composer-atmosphere-surface.is-snow::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--atmosphere-snow-veil);
+}
+
+.composer-atmosphere-surface.is-snow::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: min(210px, 46%);
+  height: 100%;
+  opacity: 0.44;
+  background-image: var(--atmosphere-snow-frost);
+  -webkit-mask-image: radial-gradient(ellipse 95% 95% at 98% 8%, var(--mask-opaque) 18%, transparent 78%);
+  mask-image: radial-gradient(ellipse 95% 95% at 98% 8%, var(--mask-opaque) 18%, transparent 78%);
+}
+
+.composer-atmosphere-surface.is-sakura::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--atmosphere-sakura-veil);
+}
+
+.composer-atmosphere-surface.is-fireflies::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--atmosphere-fireflies-veil);
+}
+
+/* 悬浮输入框时右上角浮出的快捷隐藏按钮（如「隐藏飘雪」） */
+.composer-atmosphere-dismiss {
+  position: absolute;
+  right: 12px;
+  bottom: calc(100% + 7px);
+  z-index: 6;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 9px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-round);
+  background: var(--atmosphere-dismiss-bg);
+  color: var(--muted);
+  font-size: var(--text-caption);
+  font-weight: var(--weight-medium);
+  line-height: 1;
+  white-space: nowrap;
+  box-shadow: var(--shadow-control);
+  opacity: 0;
+  transform: translateY(3px);
+  pointer-events: none;
+  cursor: pointer;
+  transition:
+    opacity var(--transition-fast),
+    transform var(--transition-fast),
+    border-color var(--transition-fast),
+    color var(--transition-fast),
+    background var(--transition-fast);
+}
+
+/* 隐形下方悬停桥，避免鼠标从输入框向上移到按钮时丢失 :hover */
+.composer-atmosphere-dismiss::after {
+  content: '';
+  position: absolute;
+  left: -4px;
+  right: -4px;
+  top: 100%;
+  height: 10px;
+}
+
+.composer-atmosphere-dismiss svg {
+  width: 11px;
+  height: 11px;
+  flex: none;
+}
+
+.composer:hover .composer-atmosphere-dismiss,
+.composer-atmosphere-dismiss:hover,
+.composer-atmosphere-dismiss:focus-visible {
+  opacity: 1;
+  transform: translateY(0);
+  pointer-events: auto;
+}
+
+.composer-atmosphere-dismiss:hover {
+  border-color: var(--border-hover);
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+/* 外观设置内的预览卡片 */
+.general-atmosphere-preview-wrap {
+  margin-top: var(--space-2);
+  padding: 58px var(--space-3) var(--space-3);
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-card);
+  background: var(--bg);
+}
+
+.general-atmosphere-preview-composer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-height: 54px;
+  padding: 0 var(--space-4);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-panel);
+  background: var(--surface);
+  font-size: var(--text-label);
+  color: var(--muted);
+}
+
+.general-atmosphere-preview-composer small {
+  font-size: var(--text-caption);
+  color: var(--faint);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .composer-atmosphere-dismiss {
+    transition: none;
+  }
+}

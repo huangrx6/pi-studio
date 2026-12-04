@@ -255,6 +255,9 @@ export function AgentToolsSettings({
       title="工具方案"
       count={ready && snapshot ? snapshot.profiles.length : 0}
       actions={<>
+        <button type="button" className="settings-outline" disabled={loadingProfiles || busy} onClick={() => void loadProfiles()}>
+          <RotateCw aria-hidden="true" className={loadingProfiles ? 'spin' : undefined} />刷新方案
+        </button>
         <button
           type="button"
           className="settings-outline"

@@ -5,6 +5,11 @@ repository, and a static registry JSON document. All of them share the same
 discovery, quarantine preview, integrity verification, atomic install, and
 update flow.
 
+Use **刷新已安装技能** on the Skills page to pick up changes made on disk.
+On macOS, a Finder alias placed directly in `~/.agents/skills` is recognized as a
+user-shared skill when its target directory contains `SKILL.md`. Manage the
+alias itself in Finder.
+
 ## Source layout
 
 A directory source is scanned recursively. Every directory that directly

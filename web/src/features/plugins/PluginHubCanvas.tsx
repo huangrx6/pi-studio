@@ -4,6 +4,8 @@ import { ShellHeader } from '../../shell/layout/ShellLayout';
 import { LoadingState } from '../../shared/ui/LoadingState';
 import { SettingsToast, useSettingsToast } from '../../shared/settings/SettingsToast';
 import { errorText } from '../../shared/lib/error-text';
+import { useSurfaceActive } from '../../shared/lib/surface-visibility';
+import { useStableCallback } from '../../shared/lib/use-stable-callback';
 import type { ExtensionUiItem } from '../../types/extension-types';
 import type { PiWorkspace } from '../../shell/layout/app-types';
 import type { PluginWorkspaceSection } from '../../shell/layout/app-shell-config';
@@ -97,6 +99,9 @@ function PluginHubCanvasComponent({
   const showToast = useSettingsToast();
   const scrollRef = useRef<HTMLDivElement>(null);
   const [pluginToolbar, setPluginToolbar] = useState<HTMLDivElement | null>(null);
+  const [refreshingSnapshot, setRefreshingSnapshot] = useState(false);
+  const snapshotRequest = useRef(0);
+  const active = useSurfaceActive();
   const { state, controller } = settings;
   const {
     settingsData: data,
@@ -120,9 +125,23 @@ function PluginHubCanvasComponent({
     toggleSkillTrust,
   } = state;
 
+  const refreshSnapshot = useStableCallback(async () => {
+    const request = ++snapshotRequest.current;
+    setRefreshingSnapshot(true);
+    try {
+      await controller.refreshPluginResources();
+    } finally {
+      if (request === snapshotRequest.current) setRefreshingSnapshot(false);
+    }
+  });
+
   useEffect(() => {
-    void controller.refreshSettingsSnapshot();
-  }, [controller, cwd]);
+    if (!active) return;
+    void refreshSnapshot();
+    const onFocus = () => void refreshSnapshot();
+    window.addEventListener('focus', onFocus);
+    return () => window.removeEventListener('focus', onFocus);
+  }, [active, section, workspace, refreshSnapshot]);
 
   useLayoutEffect(() => {
     if (scrollRef.current) scrollRef.current.scrollTop = 0;
@@ -164,22 +183,22 @@ function PluginHubCanvasComponent({
     : true;
 
   let actions: ReactNode;
-  if (section === 'mcp' && data?.mcp.length) {
+  if (section === 'mcp') {
     actions = <>
       <PluginWorkspaceAction
         label={mcpRefreshBusy ? '正在刷新…' : '刷新状态'}
         ariaLabel="刷新 MCP 服务器状态"
         icon={<RotateCw className={mcpRefreshBusy ? 'spin' : undefined} aria-hidden="true" />}
-        disabled={resourceWriteBusy || mcpRefreshBusy || resourcePendingRef.current.mcp}
+        disabled={resourceWriteBusy || mcpRefreshBusy || resourcePendingRef.current.mcp || waitingForSnapshot}
         onClick={() => void controller.refreshSavedMcpConfiguration()}
       />
-      <PluginWorkspaceAction
+      {Boolean(data?.mcp.length) && <PluginWorkspaceAction
         label="添加外部工具"
         icon={<Plus aria-hidden="true" />}
         primary
         disabled={resourceWriteBusy || mcpRefreshBusy}
         onClick={() => void controller.openEditor('mcp')}
-      />
+      />}
     </>;
   } else if (section === 'skills') {
     actions = (
@@ -240,9 +259,13 @@ function PluginHubCanvasComponent({
             actions={actions}
             actionsRef={section === 'plugins' ? setPluginToolbar : undefined}
           >
-            {settingsError && <div className="settings-error" role="alert">{settingsError}</div>}
+            {settingsError && <SettingsToast tone="error" message={settingsError}>
+              <button type="button" className="settings-outline" disabled={refreshingSnapshot || resourceWriteBusy}
+                onClick={() => void refreshSnapshot()}>重新读取资源</button>
+            </SettingsToast>}
             {section === 'mcp' && mcpRefreshError && (
-              <SettingsToast tone="error" message={`${mcpRefreshSummary}，刷新尚未完成。${mcpRefreshError}`}>
+              <SettingsToast tone="error" message={resourcePendingRef.current.mcp
+                ? `${mcpRefreshSummary}，刷新尚未完成。${mcpRefreshError}` : mcpRefreshError}>
                 <button
                   type="button"
                   className="settings-outline"
@@ -266,7 +289,8 @@ function PluginHubCanvasComponent({
               </SettingsToast>
             )}
             {section === 'skills' && skillRefreshError && (
-              <SettingsToast tone="error" message={`${skillRefreshSummary}，刷新尚未完成。${skillRefreshError}`}>
+              <SettingsToast tone="error" message={resourcePendingRef.current.skills
+                ? `${skillRefreshSummary}，刷新尚未完成。${skillRefreshError}` : `技能刷新失败。${skillRefreshError}`}>
                 <button
                   type="button"
                   className="settings-outline"
@@ -291,6 +315,8 @@ function PluginHubCanvasComponent({
                       busy={resourceWriteBusy}
                       cwd={cwd}
                       catalogVisit={catalogVisit}
+                      refreshingInstalled={refreshingSnapshot}
+                      onRefreshInstalled={refreshSnapshot}
                       showStatusFilter
                       openablePanels={openablePanels}
                       onOpenApp={onOpenApp}
@@ -328,6 +354,8 @@ function PluginHubCanvasComponent({
                         }}
                         workspaceName={activeWorkspaceName}
                         busy={resourceWriteBusy || resourcePendingRef.current.skills}
+                        refreshing={skillRefreshBusy}
+                        onRefresh={() => void controller.refreshSavedSkillConfiguration()}
                         onOpen={openSkillDetail}
                         onTrust={(skill) => toggleSkillTrust(skill, true)}
                         onDelete={(skill) => deleteSkill(skill)}

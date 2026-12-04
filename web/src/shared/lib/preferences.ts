@@ -100,6 +100,14 @@ export const WELCOME_BACKDROP_STYLES = [
   { id: 'minimal', label: '极简纯色', description: '关闭氛围背景，仅保留纯色画布与问候语' },
 ] as const;
 export type WelcomeBackdropStyle = typeof WELCOME_BACKDROP_STYLES[number]['id'];
+/** 输入框上方与内部联动的氛围动效风格：关闭 / 飘雪 / 樱花 / 萤火虫。 */
+export const COMPOSER_ATMOSPHERE_STYLES = [
+  { id: 'off', label: '关闭', hideLabel: '', description: '不显示输入框氛围动效，保持纯粹克制' },
+  { id: 'snow', label: '飘雪', hideLabel: '隐藏飘雪', description: '细雪飘落并在输入框顶边凝结有机积雪与右上角寒霜质感' },
+  { id: 'sakura', label: '樱花', hideLabel: '隐藏樱花', description: '浅粉樱瓣随风轻舞，输入框上缘泛起柔和暖粉微晕' },
+  { id: 'fireflies', label: '萤火虫', hideLabel: '隐藏萤火虫', description: '暖金微光萤火缓缓升腾，点亮输入框角落星芒' },
+] as const;
+export type ComposerAtmosphereStyle = typeof COMPOSER_ATMOSPHERE_STYLES[number]['id'];
 /** 全局 Toast 提示的展示位置。 */
 export const TOAST_POSITIONS = [
   { id: 'bottom-right', label: '右下角' },
@@ -323,6 +331,8 @@ export type Preferences = {
   radiusStyle: RadiusStyle;
   /** 智能体工作时输入框是否显示微光流光边。 */
   composerGlow: boolean;
+  /** 输入框上方与内部联动的氛围动效风格（关闭 / 飘雪 / 樱花 / 萤火虫）。 */
+  composerAtmosphere: ComposerAtmosphereStyle;
   /** 侧栏运行中会话是否显示底部柔扫光。 */
   sidebarGlow: boolean;
   /** 工作流光配色。 */
@@ -417,6 +427,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   toastPosition: 'bottom-right',
   radiusStyle: 'standard',
   composerGlow: true,
+  composerAtmosphere: 'snow',
   sidebarGlow: true,
   glowPalette: 'accent',
   thinkingSliderStyle: 'bands',
@@ -446,6 +457,7 @@ const THINKING_SLIDER_PALETTE_IDS = new Set<ThinkingSliderPalette>(THINKING_SLID
 const VISUAL_STYLE_IDS = new Set<VisualStyle>(VISUAL_STYLES.map((item) => item.id));
 const LIVE_INDICATOR_STYLE_IDS = new Set<LiveIndicatorStyle>(LIVE_INDICATOR_STYLES.map((item) => item.id));
 const WELCOME_BACKDROP_STYLE_IDS = new Set<WelcomeBackdropStyle>(WELCOME_BACKDROP_STYLES.map((item) => item.id));
+const COMPOSER_ATMOSPHERE_STYLE_IDS = new Set<ComposerAtmosphereStyle>(COMPOSER_ATMOSPHERE_STYLES.map((item) => item.id));
 const EXTENSION_PLACEMENTS = new Set<ExtensionPlacement>(['above', 'below', 'statusbar', 'hidden']);
 const TERMINAL_CURSOR_STYLES = new Set<TerminalCursorStyle>(['bar', 'block', 'underline']);
 const TERMINAL_BACKGROUND_MODES = new Set<TerminalBackgroundMode>(['theme', 'system', 'custom']);
@@ -764,6 +776,9 @@ export function normalizePreferences(value: unknown): Preferences {
     composerGlow: typeof source.composerGlow === 'boolean'
       ? source.composerGlow
       : DEFAULT_PREFERENCES.composerGlow,
+    composerAtmosphere: COMPOSER_ATMOSPHERE_STYLE_IDS.has(source.composerAtmosphere as ComposerAtmosphereStyle)
+      ? source.composerAtmosphere as ComposerAtmosphereStyle
+      : DEFAULT_PREFERENCES.composerAtmosphere,
     sidebarGlow: typeof source.sidebarGlow === 'boolean'
       ? source.sidebarGlow
       : DEFAULT_PREFERENCES.sidebarGlow,
@@ -937,10 +952,18 @@ export function buildCodeFontStack(fontFamily: string): string {
   return cleaned ? `"${cleaned}", ${SYSTEM_CODE_FONT_FALLBACK}` : SYSTEM_CODE_FONT_FALLBACK;
 }
 
+export const PREFERENCE_PATCH_EVENT = 'pi-studio:preference-patch';
+
+export function requestPreferenceUpdate<K extends keyof Preferences>(key: K, value: Preferences[K]) {
+  if (typeof window === 'undefined') return;
+  window.dispatchEvent(new CustomEvent(PREFERENCE_PATCH_EVENT, { detail: { key, value } }));
+}
+
 export function applyWindowAppearance(preferences: Preferences, root = document.documentElement) {
   root.dataset.theme = resolveTheme(preferences.theme);
   root.dataset.palette = preferences.palette;
   root.dataset.composerGlow = preferences.composerGlow ? 'on' : 'off';
+  root.dataset.composerAtmosphere = preferences.composerAtmosphere;
   root.dataset.sidebarGlow = preferences.sidebarGlow ? 'on' : 'off';
   root.dataset.glowPalette = preferences.glowPalette;
   root.dataset.thinkingStyle = preferences.thinkingSliderStyle;

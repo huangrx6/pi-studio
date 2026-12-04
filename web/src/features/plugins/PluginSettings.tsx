@@ -30,6 +30,8 @@ export function PluginSettings({
   onOpenApp,
   onChanged,
   onOpenResource,
+  refreshingInstalled,
+  onRefreshInstalled,
 }: {
   plugins: readonly StudioPluginSummary[];
   busy: boolean;
@@ -41,6 +43,8 @@ export function PluginSettings({
   onOpenApp?: (panelId: string) => void;
   onChanged: (settings: SettingsSnapshot, message: string) => void;
   onOpenResource?: OpenPluginResource;
+  refreshingInstalled?: boolean;
+  onRefreshInstalled?: () => Promise<void>;
 }) {
   const showToast = useSettingsToast();
   const confirmation = useActionConfirmation();
@@ -59,6 +63,7 @@ export function PluginSettings({
   const [sourcesOpen, setSourcesOpen] = useState(false);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const { catalog, loading: catalogLoading, error: catalogError } = useSyncExternalStore(subscribePluginMarket, getPluginMarket);
+  const refreshing = catalogLoading || refreshingInstalled;
   const locked = busy || operation !== undefined;
   const catalogUnavailable = (!catalog && catalogLoading) || Boolean(catalogError);
   const installed = detail && plugins.find(plugin => plugin.id === detail.id);
@@ -266,8 +271,8 @@ export function PluginSettings({
 
   return <div className="plugin-settings-page" ref={pageRef}>
     {toolbar && createPortal(<>
-      <button type="button" className="icon-button" aria-label="刷新目录" title="刷新目录" disabled={catalogLoading || locked}
-        onClick={refreshCatalog}><RotateCw className={catalogLoading ? 'spin' : undefined} aria-hidden="true" /></button>
+      <button type="button" className="icon-button" aria-label="刷新插件与目录" title="刷新插件与目录" disabled={refreshing || locked}
+        onClick={() => { refreshCatalog(); void onRefreshInstalled?.(); }}><RotateCw className={refreshing ? 'spin' : undefined} aria-hidden="true" /></button>
       {!showStatusFilter && <PluginWorkspaceAction label="管理插件源" icon={<Settings2 aria-hidden="true" />} disabled={locked} onClick={() => setSourcesOpen(true)} />}
       <PluginWorkspaceAction label={showStatusFilter ? "添加" : "本地安装"} icon={showStatusFilter ? <Plus /> : <FolderOpen />} primary disabled={locked}
         aria-haspopup="menu" aria-expanded={Boolean(localMenu)} onClick={event => setLocalMenu(localMenu ? undefined : event.currentTarget)} />

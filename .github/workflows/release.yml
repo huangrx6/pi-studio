@@ -39,7 +39,6 @@ jobs:
       commit: ${{ steps.identity.outputs.commit }}
       build_id: ${{ steps.identity.outputs.build_id }}
       build_number: ${{ steps.identity.outputs.build_number }}
-      x64_runner: ${{ steps.identity.outputs.x64_runner }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -61,13 +60,6 @@ jobs:
           fi
           node scripts/release/validate-release-notes.mjs "$RELEASE_TAG"
           echo "commit=$commit" >> "$GITHUB_OUTPUT"
-          release_script=$(node -p 'require("./package.json").scripts["release:dist"].split(" ").at(-1)')
-          # The x64 cross-build uses a different Apple Silicon runner image so it
-          # does not compete with the arm64 build for the same image allocation.
-          # Older tagged scripts only accept --current for single-architecture builds.
-          x64_runner=macos-26-intel
-          if [[ "$(bash "$release_script" --help)" == *--x64* ]]; then x64_runner=macos-15; fi
-          echo "x64_runner=$x64_runner" >> "$GITHUB_OUTPUT"
           node <<'NODE' >> "$GITHUB_OUTPUT"
           const { dirname } = require('node:path');
           const releaseDir = dirname(require('./package.json').build.afterPack);
@@ -85,7 +77,7 @@ jobs:
       max-parallel: 2
       matrix:
         arch: [arm64, x64]
-    runs-on: ${{ matrix.arch == 'x64' && needs.prepare-macos.outputs.x64_runner || 'macos-26' }}
+    runs-on: ${{ matrix.arch == 'x64' && 'macos-26-intel' || 'macos-26' }}
     timeout-minutes: 40
     env:
       MAC_ARCH: ${{ matrix.arch }}
@@ -204,15 +196,6 @@ jobs:
           echo "PI_STUDIO_ICON_DEVELOPER_DIR=$ICON_DEV_DIR" >> "$GITHUB_ENV"
           echo "Selected PI_STUDIO_ICON_DEVELOPER_DIR=$ICON_DEV_DIR"
 
-      - name: Ensure x64 binaries can run on Apple Silicon
-        if: matrix.arch == 'x64'
-        shell: bash
-        run: |
-          if [[ "$(uname -m)" == arm64 ]] && ! arch -x86_64 /usr/bin/true; then
-            sudo /usr/sbin/softwareupdate --install-rosetta --agree-to-license
-            arch -x86_64 /usr/bin/true
-          fi
-
       - name: Fingerprint the renderer inputs
         id: renderer-inputs
         shell: bash
@@ -252,11 +235,8 @@ jobs:
           PI_STUDIO_REUSE_RENDERER: ${{ steps.renderer-cache.outputs.cache-hit }}
           PI_STUDIO_SWIFT_HELPER_CACHE: ${{ runner.temp }}/pi-studio-swift-cache/PiStudioComputerUse
         run: |
-          if [[ "$(node -p process.arch)" == "$MAC_ARCH" ]]; then
-            pnpm release:dist --current
-          else
-            pnpm release:dist "--$MAC_ARCH"
-          fi
+          test "$(node -p process.arch)" = "$MAC_ARCH"
+          pnpm release:dist --current
 
       - name: Select the packaged app for regression checks
         shell: bash

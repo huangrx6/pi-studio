@@ -12,6 +12,7 @@ import {
   buildCodeFontStack,
   buildUiFontStack,
   CHAT_FONT_SIZE_RANGE,
+  COMPOSER_ATMOSPHERE_STYLES,
   DEFAULT_PREFERENCES,
   DEFAULT_TYPOGRAPHY,
   GLOW_PALETTES,
@@ -32,6 +33,7 @@ import { WelcomeBackdrop } from '../../shared/ui/WelcomeBackdrop';
 import { BackgroundMediaPreview } from '../../shell/layout/BackgroundLayer';
 import type { ConcreteThinkingLevel, ThinkingLevel } from '../../types/model-types';
 import { LiveIndicatorGlyph } from '../conversation/transcript/LiveIndicatorGlyph';
+import { ComposerAtmosphere } from '../conversation/composer/ComposerAtmosphere';
 import { ThinkingIntensitySlider, ThinkingStyleSwatch } from '../models/ThinkingIntensitySlider';
 import { ThemeModePicker } from './ThemeModePicker';
 import { SegmentedOptions, SettingRow, type AppearanceSettingsProps } from './appearance-controls';
@@ -144,9 +146,10 @@ export function AppearanceSettings({
     : `${welcomeLabel}氛围 · 无壁纸`;
 
   const glowOn = preferences.composerGlow || preferences.sidebarGlow;
+  const atmosphereLabel = COMPOSER_ATMOSPHERE_STYLES.find((item) => item.id === preferences.composerAtmosphere)?.label ?? '关闭';
   const liveIndicatorLabel = LIVE_INDICATOR_STYLES.find((item) => item.id === preferences.liveIndicatorStyle)?.label ?? '微点阵波浪';
   const thinkingStyleLabel = THINKING_SLIDER_STYLES.find((item) => item.id === preferences.thinkingSliderStyle)?.label ?? '默认';
-  const motionSummary = `${glowOn ? '流光已开' : '流光关闭'} · 加载 ${liveIndicatorLabel} · 思考滑块 ${thinkingStyleLabel}`;
+  const motionSummary = `${preferences.composerAtmosphere !== 'off' ? `输入框${atmosphereLabel}` : '氛围关闭'} · ${glowOn ? '流光已开' : '流光关闭'} · 加载 ${liveIndicatorLabel} · 思考滑块 ${thinkingStyleLabel}`;
 
   const uiFontLabel = preferences.uiFontFamily || '系统默认';
   const codeFontLabel = preferences.codeFontFamily || '系统等宽';
@@ -603,6 +606,26 @@ export function AppearanceSettings({
         summary={motionSummary}
         defaultOpen
       >
+        <SettingRow
+          label="输入框氛围动效"
+          description={COMPOSER_ATMOSPHERE_STYLES.find((item) => item.id === preferences.composerAtmosphere)?.description}
+        >
+          <SegmentedOptions
+            label="输入框氛围动效"
+            value={preferences.composerAtmosphere}
+            options={COMPOSER_ATMOSPHERE_STYLES.map((item) => ({ value: item.id, label: item.label }))}
+            onChange={(value) => onChange('composerAtmosphere', value)}
+          />
+        </SettingRow>
+        {preferences.composerAtmosphere !== 'off' && (
+          <div className="general-atmosphere-preview-wrap" aria-label="输入框氛围动效预览">
+            <div className="composer general-atmosphere-preview-composer">
+              <ComposerAtmosphere styleOverride={preferences.composerAtmosphere} preview />
+              <span>输入框氛围动效预览</span>
+              <small>悬浮输入框可一键隐藏</small>
+            </div>
+          </div>
+        )}
         <SettingRow label="输入框流光边" description="运行期间沿输入框边缘流转">
           <button
             type="button"

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Plus, SlidersHorizontal, Undo2 } from 'lucide-react';
+import { Plus, RotateCw, SlidersHorizontal, Undo2 } from 'lucide-react';
 import { useActionConfirmation } from '../../shared/ui/ConfirmDialog';
 import { errorText } from '../../shared/lib/error-text';
 import { LoadingState } from '../../shared/ui/LoadingState';
@@ -96,7 +96,9 @@ export function HarnessSettings({ cwd, initial, enabledTools, onUpdated, onCompa
       const next = await window.piApi.harnessSettings(cwd);
       if (owner.current(ticket)) accept(next);
     } catch (cause) {
-      if (owner.current(ticket) && !cachedHarnessByCwd.get(cwd)) setLoadError(errorText(cause));
+      if (!owner.current(ticket)) return;
+      if (!cachedHarnessByCwd.get(cwd)) setLoadError(errorText(cause));
+      else if (explicit) showToast(errorText(cause), 'error');
     } finally {
       if (owner.current(ticket)) setLoading(false);
     }
@@ -177,6 +179,9 @@ export function HarnessSettings({ cwd, initial, enabledTools, onUpdated, onCompa
   return <div className="settings-preference-page harness-settings">
     <SettingsPageHeader title="提示词与运行" iconPosition="end" iconName="harness" meta="自定义 AI 的系统指令与对话运行策略。" />
     <SettingsProfileLibrary title="配置方案" count={ready ? snapshot.profiles.length : 0} actions={<>
+      <button type="button" className="settings-outline" disabled={loading || busy} onClick={() => void reload(true)}>
+        <RotateCw aria-hidden="true" className={loading ? 'spin' : undefined} />刷新配置
+      </button>
       <button ref={policyButton} type="button" className="settings-outline" aria-haspopup="dialog" disabled={!ready}
         onClick={() => open({ kind: 'policy' })}><SlidersHorizontal aria-hidden="true" />全局运行策略</button>
       <button ref={createButton} type="button" className="settings-save" aria-haspopup="dialog" disabled={!ready}

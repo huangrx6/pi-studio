@@ -16,6 +16,7 @@ const { parse: parseYaml } = require('yaml');
 const { getStudioDatabase } = require('../../core/studio-db.cjs');
 const { studioDataDirectory } = require('../../core/studio-paths.cjs');
 const { cleanupCommittedSkillDirectory, retryCommittedSkillCleanup } = require('./cleanup.cjs');
+const { finderAliasesInDirectory } = require('./finder-aliases.cjs');
 
 const SKILL_FILE = 'SKILL.md';
 const MAX_SKILL_BYTES = 2 * 1024 * 1024;
@@ -509,6 +510,48 @@ function discoverRoot(root, scope, cwd, output, safetyRoot, origin) {
   visit(root, 0);
 }
 
+function sharedSkillAliasFile(target) {
+  if (!target) throw new Error('Finder 替身的目标不可用');
+  const directory = fs.realpathSync(target);
+  const home = fs.realpathSync(os.homedir());
+  if (containedBy(path.join(home, '.pi'), directory)) throw new Error('Finder 替身指向 Pi CLI 数据目录');
+  const file = path.join(directory, SKILL_FILE);
+  if (!fs.lstatSync(file, { throwIfNoEntry: false })?.isFile()) {
+    throw new Error('Finder 替身的目标目录需要直接包含 SKILL.md');
+  }
+  return file;
+}
+
+function sharedSkillAliases() {
+  return finderAliasesInDirectory(sharedUserSkillsDirectory(), MAX_TREE_ENTRIES);
+}
+
+function isSharedSkillAliasDirectory(directory) {
+  try {
+    return sharedSkillAliases().some(({ target }) => {
+      try { return path.dirname(sharedSkillAliasFile(target)) === directory; }
+      catch { return false; }
+    });
+  } catch {
+    return false;
+  }
+}
+
+function discoverSharedSkillAliases(output) {
+  try {
+    for (const { file, target } of sharedSkillAliases()) {
+      try {
+        const skill = skillFromFile(sharedSkillAliasFile(target), 'user', '', 'agents');
+        output.candidates.push({ ...skill, finderAliasPath: file });
+      } catch (error) {
+        output.diagnostics.push({ path: file, message: errorMessage(error) });
+      }
+    }
+  } catch {
+    output.diagnostics.push({ path: sharedUserSkillsDirectory(), message: '无法读取 Finder 替身，请刷新技能列表后重试' });
+  }
+}
+
 function inspectSkillDirectory(root) {
   const output = { candidates: [], diagnostics: [] };
   const source = path.resolve(String(root || ''));
@@ -634,6 +677,7 @@ function discoverSkills(cwd) {
       source.safetyRoot,
       source.origin,
     );
+    if (source.scope === 'user' && source.origin === 'agents') discoverSharedSkillAliases(output);
   }
 
   const seenFiles = new Set();
@@ -873,6 +917,7 @@ module.exports = {
   importSkill,
   inspectSingleSkillDirectory,
   inspectSkillDirectory,
+  isSharedSkillAliasDirectory,
   parseFrontmatter,
   projectSkillRoots,
   projectSkillsDirectory,

@@ -465,6 +465,7 @@ export interface SettingsSnapshot {
     baseDir: string;
     scope: 'user' | 'project';
     origin: 'studio' | 'agents' | 'plugin';
+    finderAliasPath?: string;
     ownerPluginId?: string;
     managed?: boolean;
     userOverride?: boolean;
