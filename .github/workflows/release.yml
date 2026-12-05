@@ -125,7 +125,7 @@ jobs:
           cache: pnpm
 
       - name: Setup Go for pi-relay tests
-        uses: actions/setup-go@v5
+        uses: actions/setup-go@v7
         with:
           go-version-file: remote/relay/go.mod
           cache-dependency-path: remote/relay/go.sum
