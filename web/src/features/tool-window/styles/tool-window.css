@@ -118,7 +118,7 @@ html.tool-panel-page, html.tool-panel-page body { background: transparent; }
   user-select: none;
 }
 .tool-tab-list {
-  --tool-tab-width: clamp(96px, 16vw, 136px);
+  --tool-tab-width: clamp(112px, 19vw, 176px);
   padding: 2px;
 }
 .tool-tab-slot { flex: none; width: var(--tool-tab-width); }
@@ -168,7 +168,72 @@ html.tool-panel-page, html.tool-panel-page body { background: transparent; }
 }
 .tool-tab > button:first-child { flex: 1; height: 100%; padding-inline: var(--space-2) var(--space-1); }
 .tool-tab[data-active='true'] > button:first-child { font-weight: var(--weight-medium); }
-.tool-tab button span {
+.tool-tab button span.tool-tab-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.tool-tab-origin {
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 2px;
+  max-width: 68px;
+  padding: 1px 5px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-tag);
+  background: var(--surface-soft);
+  color: var(--muted);
+  font-size: var(--text-caption);
+  font-weight: var(--weight-regular);
+  line-height: 1.2;
+}
+.tool-tab-origin > span {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.tool-tab-origin .tool-tab-lock {
+  flex: none;
+  width: 9px;
+  height: 9px;
+}
+.tool-tab[data-agent-tab='true'] > button:first-child > svg:first-child {
+  color: var(--accent);
+}
+.tool-scope-filter {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  max-width: 148px;
+  padding: 0 7px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface-soft);
+  color: var(--muted);
+  font-size: var(--text-caption);
+  cursor: pointer;
+}
+.tool-scope-filter:hover {
+  background: var(--nav-hover-bg);
+  color: var(--text);
+}
+.tool-scope-filter[data-active='true'] {
+  border-color: var(--accent);
+  background: var(--nav-selected-bg);
+  color: var(--text);
+}
+.tool-scope-filter svg {
+  flex: none;
+  width: var(--icon-xs);
+  height: var(--icon-xs);
+}
+.tool-scope-filter span {
   min-width: 0;
   overflow: hidden;
   white-space: nowrap;

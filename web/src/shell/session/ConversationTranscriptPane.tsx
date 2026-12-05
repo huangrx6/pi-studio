@@ -36,6 +36,7 @@ type MessageListProps = {
   sessionCwd?: string;
   messageCount: number;
   turnActive: boolean;
+  runStartedAt?: number;
   busy: boolean;
   stopping: boolean;
   compactionActive: boolean;
@@ -78,6 +79,7 @@ function TranscriptMessageListComponent({
   sessionCwd,
   messageCount,
   turnActive,
+  runStartedAt,
   busy,
   stopping,
   compactionActive,
@@ -203,6 +205,7 @@ function TranscriptMessageListComponent({
               }
               const previousTurn = index > 0 ? transcriptTurns[index - 1] : undefined;
               const isTailAssistant = continueEligible && !pendingAssistantVisible && index === lastTurnIndex;
+              const isLiveTailAssistant = turnActive && index === transcriptTurns.length - 1;
               return <AssistantTurnView
                 key={`assistant-${turn.messages[0]?.sourceIndex ?? turn.messages[0]?.timestamp ?? index}`}
                 id={turn.messages[0]?.sourceIndex !== undefined ? `chat-assistant-turn-${turn.messages[0].sourceIndex}` : undefined}
@@ -210,8 +213,9 @@ function TranscriptMessageListComponent({
                 toolResults={toolResultMap}
                 requestTraces={requestPlacement.byAssistantTurn.get(index)}
                 startedAt={previousTurn?.kind === 'user' ? previousTurn.message.timestamp : undefined}
+                runStartedAt={isLiveTailAssistant ? runStartedAt : undefined}
                 cwd={sessionCwd}
-                busy={turnActive && index === transcriptTurns.length - 1}
+                busy={isLiveTailAssistant}
                 retry={index === lastAssistantTurnIndex && retryInfo ? retryInfo : undefined}
                 canContinue={isTailAssistant}
                 continueReason={isTailAssistant ? continueReason : undefined}
@@ -238,6 +242,7 @@ function TranscriptMessageListComponent({
                 toolResults={toolResultMap}
                 requestTraces={requestPlacement.pending}
                 startedAt={tailTurn?.kind === 'user' ? tailTurn.message.timestamp : undefined}
+                runStartedAt={turnActive ? runStartedAt : undefined}
                 cwd={sessionCwd}
                 busy={turnActive}
                 turnError={pendingTurnError}
@@ -303,6 +308,7 @@ function ConversationTranscriptPaneComponent({
   sessionCwd,
   messageCount,
   turnActive,
+  runStartedAt,
   busy,
   stopping,
   compactionActive,
@@ -363,6 +369,7 @@ function ConversationTranscriptPaneComponent({
         sessionCwd={sessionCwd}
         messageCount={messageCount}
         turnActive={turnActive}
+        runStartedAt={runStartedAt}
         busy={busy}
         stopping={stopping}
         compactionActive={compactionActive}

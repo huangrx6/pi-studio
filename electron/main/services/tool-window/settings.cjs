@@ -11,6 +11,7 @@ const { getStudioDatabase } = require('../../core/studio-db.cjs');
 const PREFERENCES_KEY = 'studio.floatingWorkspace.preferences';
 const PLACEMENT_KEY = 'studio.floatingWorkspace.placement';
 const DETACHED_BOUNDS_KEY = 'studio.floatingWorkspace.detachedBounds';
+const SCOPE_DEFAULT_MIGRATION_KEY = 'studio.floatingWorkspace.scopeDefaultV2Migrated';
 
 const LAUNCHER_POSITIONS = new Set(['statusbar', 'floating', 'both', 'hidden']);
 const TERMINAL_CWD_POLICIES = new Set(['workspace-first', 'always-default']);
@@ -36,8 +37,8 @@ const DEFAULT_FLOATING_WORKSPACE_PREFERENCES = Object.freeze({
   defaultSizePreset: 'standard',
   /** Remember dragged position and custom dimensions across app restarts. */
   rememberPlacement: true,
-  /** Whether tool panel tabs isolate per conversation or stay shared globally. */
-  scopeMode: 'per-session',
+  /** Whether tool panel tabs stay unified globally (default) or isolate per conversation. */
+  scopeMode: 'global',
   /** Automatically collapse the floating panel when a modal dialog opens. */
   autoHideOnDialog: true,
   /** Behavior on app quit when running terminals or SSH tunnels exist. */
@@ -113,7 +114,16 @@ function isDirectory(value) {
 
 function getFloatingWorkspacePreferences(db = getStudioDatabase()) {
   try {
-    return db.getSettingWithRecovery(PREFERENCES_KEY, null, (value) => normalizeFloatingWorkspacePreferences(value));
+    const normalized = db.getSettingWithRecovery(PREFERENCES_KEY, null, (value) => normalizeFloatingWorkspacePreferences(value));
+    if (typeof db.getSetting === 'function' && !db.getSetting(SCOPE_DEFAULT_MIGRATION_KEY)) {
+      db.setSetting(SCOPE_DEFAULT_MIGRATION_KEY, 1);
+      if (normalized.scopeMode === 'per-session') {
+        const migrated = { ...normalized, scopeMode: 'global' };
+        db.setSetting(PREFERENCES_KEY, migrated);
+        return migrated;
+      }
+    }
+    return normalized;
   } catch {
     return { ...DEFAULT_FLOATING_WORKSPACE_PREFERENCES };
   }
@@ -125,6 +135,9 @@ function setFloatingWorkspacePreferences(patch, db = getStudioDatabase()) {
     const normalized = normalizeTerminalCwdInput(raw);
     if (normalized === '~' && raw !== '~') throw new Error('请输入以 ~ 开头的主目录路径或绝对路径');
     if (!isDirectory(expandHomePath(normalized))) throw new Error('此终端目录不存在或无法访问，请选择一个文件夹');
+  }
+  if (Object.hasOwn(patch ?? {}, 'scopeMode') && typeof db.setSetting === 'function') {
+    db.setSetting(SCOPE_DEFAULT_MIGRATION_KEY, 1);
   }
   const current = getFloatingWorkspacePreferences(db);
   const next = normalizeFloatingWorkspacePreferences({

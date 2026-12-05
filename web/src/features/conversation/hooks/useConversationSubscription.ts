@@ -17,6 +17,7 @@ type SessionState = {
   longTask?: LongTaskState;
   canContinue?: boolean;
   continueReason?: ContinueReason;
+  runStartedAt?: number;
   turnDiffs?: TurnDiff[];
   totalMessages?: number;
 };
@@ -263,6 +264,14 @@ export function useConversationSubscription({
             pendingLocalSubmission: pendingLocalSubmissionRef.current.has(conversationId),
           });
           setBusy(streamRunActive);
+          setSession((current) => current?.id === conversationId
+            ? {
+                ...current,
+                runStartedAt: streamRunActive
+                  ? (event.payload.runStartedAt ?? current.runStartedAt)
+                  : undefined,
+              }
+            : current);
           setCompaction({ active: event.payload.compactions.length > 0 });
           if (streamRunActive && event.payload.generation?.role === 'assistant') {
             schedule({ ...event.payload.generation, streaming: true }, 'message_update');
@@ -294,8 +303,20 @@ export function useConversationSubscription({
           setBusy(true);
           setError(null);
           setSession((current) => current?.id === conversationId
-            ? { ...current, canContinue: false, continueReason: undefined }
+            ? {
+                ...current,
+                canContinue: false,
+                continueReason: undefined,
+                runStartedAt: event.payload.runStartedAt ?? Date.now(),
+              }
             : current);
+          return;
+        case 'todo.changed':
+          if (typeof event.payload.runStartedAt === 'number' && Number.isFinite(event.payload.runStartedAt)) {
+            setSession((current) => current?.id === conversationId
+              ? { ...current, runStartedAt: event.payload.runStartedAt }
+              : current);
+          }
           return;
         case 'run.completed':
         case 'run.failed': {
@@ -317,6 +338,9 @@ export function useConversationSubscription({
               if (event.payload.reason === 'aborted') requestRef.current = '';
             }
           } else {
+            setSession((current) => current?.id === conversationId
+              ? { ...current, runStartedAt: undefined }
+              : current);
             refreshCompletion();
           }
           if (event.type === 'run.failed' && event.payload.reason !== 'aborted') {

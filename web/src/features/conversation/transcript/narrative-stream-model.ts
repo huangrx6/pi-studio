@@ -645,48 +645,245 @@ export function buildNarrativePhases(
   });
 }
 
+const TRACE_CLOCK_SKEW_MS = 5_000;
+const QUEUE_WAIT_THRESHOLD_MS = 60_000;
+const IDLE_GAP_THRESHOLD_MS = 60_000;
+
 function validTimestamp(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value) && value > 0;
 }
 
-/** Compute the actual start & end epoch ms for a single assistant turn. */
+function validDuration(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value) && value > 0;
+}
+
+function minDefined(a: number | undefined, b: number | undefined): number | undefined {
+  if (a === undefined) return b;
+  if (b === undefined) return a;
+  return Math.min(a, b);
+}
+
+function maxDefined(a: number | undefined, b: number | undefined): number | undefined {
+  if (a === undefined) return b;
+  if (b === undefined) return a;
+  return Math.max(a, b);
+}
+
+export type TurnTimingOptions = {
+  live?: boolean;
+  runStartedAt?: number;
+};
+
+export type TurnTiming = {
+  /** Earliest start timestamp of the turn (used for request inspector range queries). */
+  startMs?: number;
+  /** Latest completion timestamp of the turn (including assistant generation durationMs). */
+  endMs?: number;
+  /** Active elapsed duration in ms for a completed turn (excluding long idle pauses across resumes). */
+  durationMs?: number;
+  /** For a live turn: accumulated active duration from closed prior segments before a pause/resume. */
+  priorActiveMs: number;
+  /** For a live turn: start timestamp of the currently active segment. */
+  liveStartMs?: number;
+};
+
+type ActiveInterval = { start: number; end: number; open?: boolean };
+
+/** Compute accurate active start, end, and elapsed duration for a single assistant turn. */
 export function computeTurnTiming(
   messages: readonly ChatMessage[],
   toolResults: ReadonlyMap<string, ChatMessage>,
-  requestTraces: readonly Pick<RequestTrace, 'createdAt'>[] = [],
+  requestTraces: readonly Pick<RequestTrace, 'createdAt' | 'taskId'>[] = [],
   startedAt?: number,
-): { startMs?: number; endMs?: number } {
-  const traceStarts = requestTraces.map((trace) => trace.createdAt).filter(validTimestamp);
-  const msgTimes = messages.map((message) => message.timestamp).filter(validTimestamp);
-  const resultTimes: number[] = [];
+  options: TurnTimingOptions = {},
+): TurnTiming {
+  const live = Boolean(options.live);
+  const runStartedAt = validTimestamp(options.runStartedAt) ? options.runStartedAt : undefined;
+  const userStart = validTimestamp(startedAt) ? startedAt : undefined;
+
+  const messageTaskIds = new Set<string>();
+  const msgStarts: number[] = [];
   for (const message of messages) {
+    if (message.taskId) messageTaskIds.add(message.taskId);
+    if (validTimestamp(message.timestamp)) msgStarts.push(message.timestamp);
+  }
+  const firstMsgTime = msgStarts.length > 0 ? Math.min(...msgStarts) : undefined;
+
+  // Filter out stale traces from before the user message or from superseded earlier attempts.
+  const traceStarts: number[] = [];
+  for (const trace of requestTraces) {
+    if (!validTimestamp(trace.createdAt)) continue;
+    if (userStart !== undefined && trace.createdAt < userStart - TRACE_CLOCK_SKEW_MS) continue;
+    if (
+      firstMsgTime !== undefined
+      && trace.createdAt < firstMsgTime - QUEUE_WAIT_THRESHOLD_MS
+      && !(trace.taskId && messageTaskIds.has(trace.taskId))
+    ) {
+      continue;
+    }
+    traceStarts.push(trace.createdAt);
+  }
+
+  const earliestTrace = traceStarts.length > 0 ? Math.min(...traceStarts) : undefined;
+  const latestTrace = traceStarts.length > 0 ? Math.max(...traceStarts) : undefined;
+  const earliestExec = minDefined(earliestTrace, firstMsgTime);
+
+  let turnStartMs: number | undefined;
+  if (userStart !== undefined) {
+    if (earliestExec !== undefined && earliestExec - userStart > QUEUE_WAIT_THRESHOLD_MS) {
+      // User message sat in queue or earlier failed attempts were superseded: start from execution.
+      turnStartMs = earliestExec;
+    } else if (earliestExec === undefined && live && runStartedAt !== undefined && runStartedAt - userStart > QUEUE_WAIT_THRESHOLD_MS) {
+      turnStartMs = runStartedAt;
+    } else {
+      turnStartMs = earliestTrace !== undefined ? Math.min(userStart, earliestTrace) : userStart;
+    }
+  } else {
+    turnStartMs = live ? minDefined(earliestExec, runStartedAt) : earliestExec;
+  }
+
+  const intervals: ActiveInterval[] = [];
+  let prevClosedEnd: number | undefined;
+
+  for (const message of messages) {
+    const mStart = validTimestamp(message.timestamp) ? message.timestamp : undefined;
+    const mDur = validDuration(message.durationMs) ? message.durationMs : undefined;
+    const resolvedResults: ChatMessage[] = [];
+    let hasUnresolvedCall = false;
     for (const block of message.content) {
       if (block.type !== 'toolCall') continue;
-      const ts = toolResults.get(block.id)?.timestamp;
-      if (validTimestamp(ts)) resultTimes.push(ts);
+      const result = toolResults.get(block.id);
+      if (result && validTimestamp(result.timestamp)) {
+        resolvedResults.push(result);
+      } else if (live) {
+        hasUnresolvedCall = true;
+      }
+    }
+
+    if (mStart !== undefined) {
+      if (live && message.streaming) {
+        intervals.push({ start: mStart, end: mStart, open: true });
+      } else if (hasUnresolvedCall) {
+        intervals.push({ start: mStart, end: mDur !== undefined ? mStart + mDur : mStart, open: true });
+      } else if (mDur !== undefined) {
+        const end = mStart + mDur;
+        intervals.push({ start: mStart, end });
+        prevClosedEnd = maxDefined(prevClosedEnd, end);
+      } else if (resolvedResults.length > 0) {
+        const maxResEnd = Math.max(...resolvedResults.map((r) => r.timestamp!));
+        const end = Math.max(mStart, maxResEnd);
+        intervals.push({ start: mStart, end });
+        prevClosedEnd = maxDefined(prevClosedEnd, end);
+      } else {
+        // Legacy or synthetic message without durationMs: bridge from the previous step
+        // unless an explicit trace indicates a separate resumed attempt after an idle gap.
+        const hasRestartTrace = prevClosedEnd !== undefined
+          && traceStarts.some((t) => t > prevClosedEnd! + IDLE_GAP_THRESHOLD_MS && t <= mStart);
+        const bridgeStart = prevClosedEnd !== undefined && mStart > prevClosedEnd && !hasRestartTrace
+          ? prevClosedEnd
+          : mStart;
+        intervals.push({ start: bridgeStart, end: mStart });
+        prevClosedEnd = maxDefined(prevClosedEnd, mStart);
+      }
+    }
+
+    for (const result of resolvedResults) {
+      const rEnd = result.timestamp!;
+      const rStart = validDuration(result.durationMs)
+        ? Math.max(mStart ?? 0, rEnd - result.durationMs)
+        : (mStart !== undefined && mDur !== undefined
+          ? Math.min(rEnd, mStart + mDur)
+          : (mStart ?? rEnd));
+      intervals.push({ start: Math.min(rStart, rEnd), end: rEnd });
+      prevClosedEnd = maxDefined(prevClosedEnd, rEnd);
     }
   }
 
-  const allEnds = [...msgTimes, ...resultTimes, ...traceStarts];
-  const endMs = allEnds.length > 0 ? Math.max(...allEnds) : undefined;
-  const earliestTrace = traceStarts.length > 0 ? Math.min(...traceStarts) : undefined;
-  const firstMsgTime = msgTimes.length > 0 ? Math.min(...msgTimes) : undefined;
+  if (intervals.length > 0 && turnStartMs !== undefined) {
+    const firstIntStart = Math.min(...intervals.map((item) => item.start));
+    if (firstIntStart >= turnStartMs) {
+      // Include dispatch latency from turn start to first step; also bridge paged-out
+      // early steps of an active run when userStart is outside the loaded window.
+      const bridgePagedLiveRun = userStart === undefined && live && runStartedAt !== undefined && turnStartMs === runStartedAt;
+      if (firstIntStart - turnStartMs <= IDLE_GAP_THRESHOLD_MS || bridgePagedLiveRun) {
+        intervals.push({ start: turnStartMs, end: firstIntStart });
+      }
+    }
+  } else if (intervals.length === 0) {
+    if (live && runStartedAt !== undefined && latestTrace !== undefined && runStartedAt - latestTrace > IDLE_GAP_THRESHOLD_MS) {
+      // Pending retry after an earlier failed attempt with no messages: start fresh from runStartedAt.
+      intervals.push({ start: runStartedAt, end: runStartedAt, open: true });
+    } else if (turnStartMs !== undefined) {
+      const end = latestTrace !== undefined && latestTrace >= turnStartMs ? latestTrace : turnStartMs;
+      intervals.push({ start: turnStartMs, end, open: live });
+    }
+  }
 
-  let startMs: number | undefined;
-  if (validTimestamp(startedAt) && (!endMs || startedAt <= endMs)) {
-    // If the user message sat in queue for >60s before the first provider request, measure from execution start.
-    if (earliestTrace !== undefined && earliestTrace - startedAt > 60_000) {
-      startMs = earliestTrace;
+  for (const traceTime of traceStarts) {
+    if (turnStartMs !== undefined && traceTime < turnStartMs) continue;
+    if (
+      messages.length === 0
+      && live
+      && runStartedAt !== undefined
+      && runStartedAt - traceTime > IDLE_GAP_THRESHOLD_MS
+    ) {
+      continue;
+    }
+    intervals.push({ start: traceTime, end: traceTime });
+  }
+
+  intervals.sort((left, right) => left.start - right.start || left.end - right.end);
+  const merged: ActiveInterval[] = [];
+  for (const item of intervals) {
+    const last = merged.at(-1);
+    if (!last) {
+      merged.push({ ...item });
+      continue;
+    }
+    if (last.open || item.start - last.end <= IDLE_GAP_THRESHOLD_MS) {
+      last.end = Math.max(last.end, item.end);
+      if (item.open) last.open = true;
     } else {
-      startMs = earliestTrace !== undefined ? Math.min(startedAt, earliestTrace) : startedAt;
+      merged.push({ ...item });
     }
-  } else if (earliestTrace !== undefined) {
-    startMs = firstMsgTime !== undefined ? Math.min(earliestTrace, firstMsgTime) : earliestTrace;
-  } else if (firstMsgTime !== undefined) {
-    startMs = firstMsgTime;
   }
 
-  return { startMs, endMs };
+  if (live && runStartedAt !== undefined) {
+    const last = merged.at(-1);
+    if (!last) {
+      merged.push({ start: runStartedAt, end: runStartedAt, open: true });
+    } else if (!last.open && runStartedAt - last.end > IDLE_GAP_THRESHOLD_MS) {
+      // Resumed turn after an idle gap: keep prior completed segments closed and start a new live segment.
+      merged.push({ start: runStartedAt, end: runStartedAt, open: true });
+    }
+  }
+
+  const startMs = merged[0]?.start ?? turnStartMs;
+  const endMs = merged.length > 0 ? merged[merged.length - 1].end : undefined;
+  const durationMs = merged.length > 0
+    ? merged.reduce((sum, segment) => sum + Math.max(0, segment.end - segment.start), 0)
+    : undefined;
+
+  let priorActiveMs = 0;
+  let liveStartMs: number | undefined;
+  if (live) {
+    if (merged.length > 0) {
+      for (let i = 0; i < merged.length - 1; i += 1) {
+        priorActiveMs += Math.max(0, merged[i].end - merged[i].start);
+      }
+      liveStartMs = merged[merged.length - 1].start;
+    } else {
+      liveStartMs = runStartedAt ?? turnStartMs;
+    }
+  }
+
+  return {
+    startMs,
+    endMs,
+    durationMs,
+    priorActiveMs,
+    liveStartMs,
+  };
 }
 
 /** Format turn elapsed duration in natural Chinese (e.g. "用时 18秒", "用时 2分 17秒"). */

@@ -16,7 +16,7 @@ const DEFAULT_PREFS: FloatingWorkspacePreferences = {
   defaultWindowMode: 'embedded',
   defaultSizePreset: 'standard',
   rememberPlacement: true,
-  scopeMode: 'per-session',
+  scopeMode: 'global',
   autoHideOnDialog: true,
   quitPolicy: 'ask',
 };

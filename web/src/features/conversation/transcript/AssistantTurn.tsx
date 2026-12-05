@@ -29,6 +29,7 @@ type AssistantTurnViewProps = {
   toolResults: Map<string, ChatMessage>;
   requestTraces?: RequestTrace[];
   startedAt?: number;
+  runStartedAt?: number;
   busy: boolean;
   id?: string;
   turnError?: string;
@@ -56,6 +57,7 @@ function AssistantTurnViewComponent({
   toolResults,
   requestTraces = [],
   startedAt,
+  runStartedAt,
   busy,
   id,
   turnError,
@@ -134,11 +136,11 @@ function AssistantTurnViewComponent({
     onOpenGit?.();
   }
 
-  const { startMs, endMs } = useMemo(
-    () => computeTurnTiming(activeMessages, toolResults, requestTraces, startedAt),
-    [activeMessages, requestTraces, startedAt, toolResults],
+  const { startMs, endMs, durationMs, priorActiveMs, liveStartMs } = useMemo(
+    () => computeTurnTiming(activeMessages, toolResults, requestTraces, startedAt, { live, runStartedAt }),
+    [activeMessages, live, requestTraces, runStartedAt, startedAt, toolResults],
   );
-  const durationLabel = startMs !== undefined && endMs !== undefined ? formatTurnDuration(endMs - startMs) : '';
+  const durationLabel = durationMs !== undefined ? formatTurnDuration(durationMs) : '';
   const headerTimeLabel = !live ? durationLabel || (latest?.timestamp ? formatTime(latest.timestamp) : '') : '';
   const headerTimeTitle = endMs
     ? new Date(endMs).toLocaleString('zh-CN')
@@ -314,7 +316,7 @@ function AssistantTurnViewComponent({
           </MessageActions>
         );
       })()}
-      {live && <NarrativeLiveStatus startedAt={startMs} retry={retry} />}
+      {live && <NarrativeLiveStatus startedAt={liveStartMs} priorActiveMs={priorActiveMs} retry={retry} />}
     </div>
   </div>;
 }
@@ -336,6 +338,7 @@ function sameAssistantTurnViewProps(previous: AssistantTurnViewProps, next: Assi
   return previous.busy === next.busy
     && previous.id === next.id
     && previous.startedAt === next.startedAt
+    && previous.runStartedAt === next.runStartedAt
     && previous.turnError === next.turnError
     && previous.canContinue === next.canContinue
     && previous.continueReason === next.continueReason

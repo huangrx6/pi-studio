@@ -102,11 +102,42 @@ function matchToolWindowShortcut(input, bindings = TOOL_SHORTCUT_DEFAULTS, platf
   return null;
 }
 
+/**
+ * Match built-in tab navigation shortcuts inside the focused tool window:
+ * - Close active tab: Cmd+W (macOS) / Ctrl+Shift+W (Win/Linux, avoids bash Ctrl+W)
+ * - Direct tab jump: Mod+1..9 (9 selects the last tab)
+ * - Cycle tabs: Ctrl+Tab / Ctrl+Shift+Tab (all platforms) and Cmd+Shift+[ / ] (macOS)
+ */
+function matchToolWindowTabAction(input, platform = process.platform) {
+  if (!input || input.type !== 'keyDown' || input.isComposing) return null;
+  const isMac = platform === 'darwin';
+  if (input.control && !input.meta && !input.alt && input.key === 'Tab') {
+    return { type: 'cycle-tab', delta: input.shift ? -1 : 1 };
+  }
+  const combo = comboFromElectronInput(input, platform);
+  if (!combo) return null;
+  if ((isMac && combo === 'Mod+W') || (!isMac && combo === 'Mod+Shift+W')) {
+    return { type: 'close-active' };
+  }
+  if (isMac && (combo === 'Mod+Shift+[' || combo === 'Mod+Shift+{')) {
+    return { type: 'cycle-tab', delta: -1 };
+  }
+  if (isMac && (combo === 'Mod+Shift+]' || combo === 'Mod+Shift+}')) {
+    return { type: 'cycle-tab', delta: 1 };
+  }
+  const digitMatch = /^Mod\+([1-9])$/.exec(combo);
+  if (digitMatch) {
+    return { type: 'select-index', index: Number(digitMatch[1]) - 1 };
+  }
+  return null;
+}
+
 module.exports = {
   TOOL_SHORTCUT_DEFAULTS,
   TOOL_SHORTCUT_IDS,
   comboFromElectronInput,
   matchToolWindowShortcut,
+  matchToolWindowTabAction,
   normalizeCombo,
   normalizeToolShortcuts,
 };

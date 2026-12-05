@@ -164,3 +164,48 @@ test('answered attempts are placed on their assistant turn', () => {
   assert.deepEqual(placement.byAssistantTurn.get(3)?.map((item) => item.id), ['next-task']);
   assert.equal(placement.pending.length, 0);
 });
+
+test('compacted historical trace without userTimestamp does not leak onto a later turn or pending', () => {
+  const yesterday = 1_796_367_267_503;
+  const today = 1_796_441_445_953; // ~20h 36m later
+  const windowedTurns = [
+    { kind: 'user', message: { timestamp: today } },
+    { kind: 'assistant', messages: [{ timestamp: today + 600, taskId: '29994' }] },
+  ];
+  const compactedOldTrace = {
+    id: '29392:1',
+    taskId: '29392',
+    createdAt: yesterday,
+    userTimestamp: undefined,
+  };
+  const currentTrace = {
+    id: '29994:1',
+    taskId: '29994',
+    createdAt: today + 550,
+    userTimestamp: today,
+  };
+
+  assert.equal(requestTraceTargetTurnIndex(compactedOldTrace, windowedTurns), -1);
+
+  const placement = placeRequestTraces({
+    traces: [compactedOldTrace, currentTrace],
+    turns: windowedTurns,
+    turnActive: true,
+  });
+  assert.deepEqual(placement.byAssistantTurn.get(1)?.map((item) => item.id), ['29994:1']);
+  assert.equal(placement.pending.length, 0);
+  assert.equal(placement.unansweredByUserTurn.size, 0);
+});
+
+test('off-window trace for an older user message does not pollute pending of a newer user message', () => {
+  const today = 1_796_441_445_953;
+  const placement = placeRequestTraces({
+    traces: [
+      attempt('older-window-trace', { createdAt: today - 3_600_000, userTimestamp: today - 3_601_000, taskId: 'old-task' }),
+    ],
+    turns: [{ kind: 'user', message: { timestamp: today } }],
+    turnActive: true,
+  });
+  assert.equal(placement.pending.length, 0);
+  assert.equal(placement.byAssistantTurn.size, 0);
+});

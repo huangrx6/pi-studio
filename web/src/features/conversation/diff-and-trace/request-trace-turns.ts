@@ -35,13 +35,41 @@ function append<K>(map: Map<K, RequestTrace[]>, key: K, trace: RequestTrace): vo
   else map.set(key, [trace]);
 }
 
+const TRACE_CLOCK_SKEW_MS = 5_000;
+
+function validTimestamp(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value) && value > 0;
+}
+
+function precedingUserTimestamp(turns: readonly RequestTraceTurn[], assistantIndex: number): number | undefined {
+  if (assistantIndex <= 0) return undefined;
+  const previous = turns[assistantIndex - 1];
+  return previous?.kind === 'user' && validTimestamp(previous.message.timestamp)
+    ? previous.message.timestamp
+    : undefined;
+}
+
+function earliestAssistantTimestamp(turn: RequestTraceTurn | undefined): number | undefined {
+  if (turn?.kind !== 'assistant') return undefined;
+  let earliest: number | undefined;
+  for (const message of turn.messages) {
+    if (!validTimestamp(message.timestamp)) continue;
+    earliest = earliest === undefined ? message.timestamp : Math.min(earliest, message.timestamp);
+  }
+  return earliest;
+}
+
+function assistantTurnHasTaskIds(turn: RequestTraceTurn): boolean {
+  return turn.kind === 'assistant' && turn.messages.some((message) => Boolean(message.taskId));
+}
+
 /**
  * A trace belongs to the answer for the newest user message in its captured
  * provider request. Its createdAt may be later than that answer when a retry
  * is cancelled before Durable appends a matching assistant message.
  */
 export function requestTraceTargetTurnIndex(
-  trace: Pick<RequestTrace, 'createdAt' | 'taskId' | 'messages'>,
+  trace: Pick<RequestTrace, 'createdAt' | 'taskId' | 'messages' | 'userTimestamp'>,
   turns: readonly RequestTraceTurn[],
 ): number {
   if (trace.taskId) {
@@ -67,13 +95,19 @@ export function requestTraceTargetTurnIndex(
   // guessed onto a later answer just because that answer has a newer time.
   if (typeof userTimestamp === 'number') return -1;
 
-  // Older traces may not carry message timestamps or task IDs.
-  return turns.findIndex((turn) => (
-    turn.kind === 'assistant'
-    && turn.messages.some((message) => (
+  // Older traces may not carry message timestamps or task IDs. Compacted traces
+  // can also lack a user message while still carrying a taskId from an older,
+  // paged-out turn — never attach them across a user turn boundary or onto an
+  // assistant turn whose messages already carry different Durable task IDs.
+  return turns.findIndex((turn, index) => {
+    if (turn.kind !== 'assistant') return false;
+    if (trace.taskId && assistantTurnHasTaskIds(turn)) return false;
+    const userTs = precedingUserTimestamp(turns, index);
+    if (userTs !== undefined && trace.createdAt < userTs - TRACE_CLOCK_SKEW_MS) return false;
+    return turn.messages.some((message) => (
       typeof message.timestamp === 'number' && message.timestamp >= trace.createdAt
-    ))
-  ));
+    ));
+  });
 }
 
 export type RequestTracePlacement = {
@@ -109,10 +143,25 @@ export function placeRequestTraces(input: {
   ));
   const lastUserIndex = lastIndexOfKind(turns, 'user');
   const lastAssistantIndex = lastIndexOfKind(turns, 'assistant');
+  const lastUserTurn = lastUserIndex >= 0 ? turns[lastUserIndex] : undefined;
+  const lastUserTs = lastUserTurn?.kind === 'user' && validTimestamp(lastUserTurn.message.timestamp)
+    ? lastUserTurn.message.timestamp
+    : undefined;
+  const tailAssistantTurn = lastAssistantIndex >= 0 ? turns[lastAssistantIndex] : undefined;
+  const tailAssistantStartBound = precedingUserTimestamp(turns, lastAssistantIndex)
+    ?? earliestAssistantTimestamp(tailAssistantTurn);
+
   traces.forEach((trace, position) => {
     let target = requestTraceTargetTurnIndex(trace, turns);
-    // Without a user timestamp, a trace can only follow the answer that is currently being produced.
-    if (target < 0 && latestUserTimestamp(trace) === undefined && turnActive && turns.at(-1)?.kind === 'assistant') {
+    // Without a user timestamp, a live trace can follow the answer currently being produced
+    // only if it did not originate before that turn began.
+    if (
+      target < 0
+      && latestUserTimestamp(trace) === undefined
+      && turnActive
+      && turns.at(-1)?.kind === 'assistant'
+      && (tailAssistantStartBound === undefined || trace.createdAt >= tailAssistantStartBound - TRACE_CLOCK_SKEW_MS)
+    ) {
       target = lastAssistantIndex;
     }
     if (target >= 0) {
@@ -121,8 +170,25 @@ export function placeRequestTraces(input: {
     }
     const owner = userTurnIndexFor(trace, turns);
     const newest = position === traces.length - 1;
-    if (owner < 0 || owner === lastUserIndex || (turnActive && newest)) placement.pending.push(trace);
-    else append(placement.unansweredByUserTurn, owner, trace);
+    if (owner === lastUserIndex && lastUserIndex >= 0) {
+      placement.pending.push(trace);
+    } else if (owner >= 0) {
+      if (turnActive && newest) placement.pending.push(trace);
+      else append(placement.unansweredByUserTurn, owner, trace);
+    } else {
+      // Unowned trace (userTimestamp absent after compaction, or outside the loaded window):
+      // never leak historical traces from before the newest turn into pending.
+      const traceUserTs = latestUserTimestamp(trace);
+      const beforeLatestUser = lastUserTs !== undefined && (
+        (traceUserTs !== undefined && traceUserTs < lastUserTs)
+        || (traceUserTs === undefined && trace.createdAt < lastUserTs - TRACE_CLOCK_SKEW_MS)
+      );
+      const beforeLatestAssistant = tailAssistantStartBound !== undefined
+        && trace.createdAt < tailAssistantStartBound - TRACE_CLOCK_SKEW_MS;
+      if (!beforeLatestUser && !beforeLatestAssistant) {
+        placement.pending.push(trace);
+      }
+    }
   });
   return placement;
 }

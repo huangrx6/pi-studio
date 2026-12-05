@@ -4,6 +4,7 @@ const {
   TOOL_SHORTCUT_DEFAULTS,
   comboFromElectronInput,
   matchToolWindowShortcut,
+  matchToolWindowTabAction,
   normalizeToolShortcuts,
 } = require('../../electron/main/services/tool-window/shortcuts.cjs');
 
@@ -46,4 +47,21 @@ test('tool-window shortcuts respect custom bindings and reject wrong modifiers o
   assert.equal(comboFromElectronInput(input('t', { control: true }), 'darwin'), '');
   assert.equal(comboFromElectronInput(input('t', { meta: true }), 'win32'), '');
   assert.equal(comboFromElectronInput(input('t', { meta: true, isComposing: true }), 'darwin'), '');
+});
+
+test('tool-window tab shortcuts support close, direct digit jump, and cycling safely across platforms', () => {
+  assert.deepEqual(matchToolWindowTabAction(input('w', { meta: true }), 'darwin'), { type: 'close-active' });
+  // Ctrl+W must pass through to bash/xterm on both platforms.
+  assert.equal(matchToolWindowTabAction(input('w', { control: true }), 'darwin'), null);
+  assert.equal(matchToolWindowTabAction(input('w', { control: true }), 'win32'), null);
+  assert.deepEqual(matchToolWindowTabAction(input('W', { control: true, shift: true }), 'win32'), { type: 'close-active' });
+
+  assert.deepEqual(matchToolWindowTabAction(input('1', { meta: true }), 'darwin'), { type: 'select-index', index: 0 });
+  assert.deepEqual(matchToolWindowTabAction(input('9', { control: true }), 'linux'), { type: 'select-index', index: 8 });
+  assert.equal(matchToolWindowTabAction(input('0', { meta: true }), 'darwin'), null);
+
+  assert.deepEqual(matchToolWindowTabAction(input('Tab', { control: true }), 'darwin'), { type: 'cycle-tab', delta: 1 });
+  assert.deepEqual(matchToolWindowTabAction(input('Tab', { control: true, shift: true }), 'win32'), { type: 'cycle-tab', delta: -1 });
+  assert.deepEqual(matchToolWindowTabAction(input('{', { meta: true, shift: true }), 'darwin'), { type: 'cycle-tab', delta: -1 });
+  assert.deepEqual(matchToolWindowTabAction(input('}', { meta: true, shift: true }), 'darwin'), { type: 'cycle-tab', delta: 1 });
 });

@@ -17,7 +17,8 @@ export type ToolWindowAction =
   | { kind: 'file'; path: string }
   | { kind: 'prompt'; text: string; submit: boolean }
   | { kind: 'temporary'; options: { prompt?: string; title?: string; autoSubmit?: boolean } }
-  | { kind: 'settings'; page: ExtensionSettingsPage | 'terminal' | 'browser' };
+  | { kind: 'settings'; page: ExtensionSettingsPage | 'terminal' | 'browser' }
+  | { kind: 'focus-owner'; targetOwnerKey: string; cwd?: string };
 
 export type ToolTab = {
   id: string;
@@ -27,6 +28,12 @@ export type ToolTab = {
   url?: string;
   panelId?: string;
   remoteHostId?: string;
+  originKey?: string;
+  originTitle?: string;
+  originCwd?: string;
+  originSessionId?: string;
+  originWorkspaceName?: string;
+  contextLocked?: boolean;
   suspended?: boolean;
   loadGuest?: boolean;
   loadRequest?: string;
@@ -50,6 +57,7 @@ export type ToolWindowCommand =
   | { kind: 'activate' | 'close' | 'restart'; id: string }
   | { kind: 'close-tabs'; ids: string[]; keepId?: string }
   | { kind: 'rename'; id: string; title: string }
+  | { kind: 'toggle-context-lock'; id: string }
   | { kind: 'update'; id: string; title?: string; url?: string; acknowledged?: string }
   | { kind: 'action'; action: ToolWindowAction }
   | { kind: 'status-detail'; panelId: string }

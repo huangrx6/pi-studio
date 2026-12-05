@@ -1,5 +1,5 @@
-import { lazy, Suspense, useCallback, useEffect, useId, useRef, useState, type Ref } from 'react';
-import { AppWindow, ArrowLeft, Bot, ExternalLink, Globe, House, Maximize2, Minus, Minimize2, PanelsTopLeft, Pencil, Plus, RotateCcw, Server, SquareTerminal } from 'lucide-react';
+import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState, type Ref } from 'react';
+import { AppWindow, ArrowLeft, Bot, CornerUpLeft, ExternalLink, Filter, Globe, House, Lock, Maximize2, Minus, Minimize2, PanelsTopLeft, Pencil, Plus, RotateCcw, Server, SquareTerminal, Unlock } from 'lucide-react';
 import { ActionMenu, type MenuAction } from '../../shared/ui/ActionMenu';
 import { TabActionsButton } from '../../shared/ui/ScrollableTabList';
 import { tabCloseActions } from '../../shared/lib/tab-close-actions';
@@ -24,6 +24,20 @@ const TerminalPanel = lazy(loadTerminalPanel);
 const BrowserPanel = lazy(() => import('../browser/BrowserPanel').then(module => ({ default: module.BrowserPanel })));
 const ExtensionSlot = lazy(() => import('../extensions/ExtensionSlot').then(module => ({ default: module.ExtensionSlot })));
 const ExtensionViewPanel = lazy(() => import('../extensions/ExtensionViewPanel').then(module => ({ default: module.ExtensionViewPanel })));
+
+function canJumpToOwner(ownerKey?: string): boolean {
+  return typeof ownerKey === 'string' && /^(?:conversation|temporary|room):.+$/.test(ownerKey);
+}
+
+function workspaceShortName(cwd?: string, workspaces?: Array<{ name: string; path: string }>): string {
+  const clean = typeof cwd === 'string' ? cwd.trim() : '';
+  if (!clean) return '';
+  const matched = workspaces?.find(item => item.path === clean && item.name?.trim());
+  if (matched) return matched.name.trim();
+  const normalized = clean.replace(/[\\/]+$/, '');
+  const parts = normalized.split(/[\\/]/);
+  return parts[parts.length - 1] || normalized;
+}
 
 function Shortcut({ keys }: { keys: string[] }) {
   return <span className="tool-shortcut" aria-hidden="true">
@@ -105,12 +119,22 @@ function AgentBrowserStage({ state }: { state: ToolWindowState }) {
   const title = useCallback((title: string) => command({ kind: 'update', id: tab.id, title }), [command, tab.id]);
   const url = useCallback((url: string) => command({ kind: 'update', id: tab.id, url }), [command, tab.id]);
   const placementLabel = stageDocked ? '弹出为独立窗口' : '移回浮动工作区';
+  const originTag = tab.originWorkspaceName || tab.originTitle;
+  const stageTitle = originTag ? `${originTag} · ${tab.customTitle || tab.title}` : (tab.customTitle || tab.title);
+  const jumpOwnerKey = tab.originKey || tab.agentOwnerKey;
+  const canJump = canJumpToOwner(jumpOwnerKey);
   return <section className="tool-group" aria-label="AI 浏览器">
     <header className="tool-tabs" data-tool-drag={detached || maximized ? undefined : 'move'}>
       {stageDocked && <button type="button" className="icon-button" title="返回工具标签" aria-label="返回工具标签"
         onClick={() => command({ kind: 'return-to-tabs' })}><ArrowLeft /></button>}
-      <span className="tool-stage-title"><Bot aria-hidden="true" /><span>{tab.customTitle || tab.title}</span></span>
+      <span className="tool-stage-title" title={stageTitle}><Bot aria-hidden="true" /><span>{stageTitle}</span></span>
       <div className="tool-window-controls">
+        {canJump && jumpOwnerKey && (
+          <button type="button" className="icon-button tool-placement-button" title={tab.originTitle ? `跳转到所属会话「${tab.originTitle}」` : '跳转到所属会话'} aria-label="跳转到所属会话"
+            onClick={() => command({ kind: 'action', action: { kind: 'focus-owner', targetOwnerKey: jumpOwnerKey, cwd: tab.originCwd } })}>
+            <CornerUpLeft aria-hidden="true" /><span>所属会话</span>
+          </button>
+        )}
         <button type="button" className="icon-button tool-placement-button" title={placementLabel} aria-label={placementLabel}
           onClick={() => command({ kind: stageDocked ? 'detach' : 'embed' })}>
           {stageDocked ? <ExternalLink aria-hidden="true" /> : <PanelsTopLeft aria-hidden="true" />}<span>{placementLabel}</span>
@@ -137,6 +161,7 @@ function ToolGroup({ group, selected, visible, detached, maximized, ...appearanc
   const { tabs, active, context } = group;
   const [menu, setMenu] = useState<ToolMenu | null>(null);
   const [editingTabId, setEditingTabId] = useState<string | null>(null);
+  const [workspaceFilter, setWorkspaceFilter] = useState<'all' | 'current'>('all');
   const [remoteHosts, setRemoteHosts] = useState<RemoteHost[]>([]);
   const shortcuts = normalizeShortcuts(appearance.preferences.shortcuts);
   const tabMenuButton = useRef<HTMLButtonElement>(null);
@@ -146,7 +171,41 @@ function ToolGroup({ group, selected, visible, detached, maximized, ...appearanc
   const returnTab = useRef('');
   const toast = useSettingsToast();
   const shown = selected && visible;
-  const { snapshot } = useExtensionUiSnapshot(context.cwd, shown || tabs.some(tab => tab.kind === 'extension'));
+  const isGlobalGroup = context.key === 'studio';
+  const currentWorkspaceName = workspaceShortName(context.cwd, context.workspaces);
+  const activeTab = tabs.find(tab => tab.id === active);
+  const extensionSnapshotCwd = context.cwd
+    || activeTab?.originCwd
+    || tabs.find(tab => tab.kind === 'extension' && tab.originCwd)?.originCwd
+    || '';
+  const { snapshot } = useExtensionUiSnapshot(extensionSnapshotCwd, shown || tabs.some(tab => tab.kind === 'extension'));
+  const distinctOriginCwds = useMemo(() => {
+    const set = new Set<string>();
+    for (const tab of tabs) {
+      if (tab.originCwd) set.add(tab.originCwd);
+    }
+    return set;
+  }, [tabs]);
+  const showOriginBadges = isGlobalGroup || distinctOriginCwds.size > 1;
+  const currentProjectTabCount = useMemo(() => {
+    if (!context.cwd) return 0;
+    return tabs.filter(tab => tab.originCwd === context.cwd).length;
+  }, [context.cwd, tabs]);
+  const currentFilterVisibleCount = useMemo(() => {
+    if (!context.cwd) return tabs.length;
+    return tabs.filter(tab => !tab.originCwd || tab.originCwd === context.cwd).length;
+  }, [context.cwd, tabs]);
+  const canFilterByWorkspace = isGlobalGroup
+    && Boolean(context.cwd)
+    && currentProjectTabCount > 0
+    && currentFilterVisibleCount < tabs.length;
+  useEffect(() => {
+    if (!canFilterByWorkspace && workspaceFilter !== 'all') setWorkspaceFilter('all');
+  }, [canFilterByWorkspace, workspaceFilter]);
+  const filteredTabs = useMemo(() => {
+    if (!canFilterByWorkspace || workspaceFilter !== 'current' || !context.cwd) return tabs;
+    return tabs.filter(tab => !tab.originCwd || tab.originCwd === context.cwd);
+  }, [canFilterByWorkspace, context.cwd, tabs, workspaceFilter]);
   useEffect(() => {
     if (!shown) return;
     if (menu?.kind !== 'add' && active) return;
@@ -224,6 +283,13 @@ function ToolGroup({ group, selected, visible, detached, maximized, ...appearanc
     ...remoteHostActions,
   ];
   const menuTargetTab = menu?.kind === 'tabs' ? tabs.find(tab => tab.id === menu.tabId) : undefined;
+  const lockWorkspaceLabel = menuTargetTab?.originWorkspaceName || currentWorkspaceName;
+  const canToggleContextLock = Boolean(
+    menuTargetTab?.kind === 'extension'
+    && (menuTargetTab.contextLocked || menuTargetTab.originCwd || context.cwd),
+  );
+  const jumpTargetOwnerKey = menuTargetTab?.originKey || menuTargetTab?.agentOwnerKey;
+  const canJumpMenuTarget = Boolean(menuTargetTab && canJumpToOwner(jumpTargetOwnerKey));
   const tabActions: MenuAction[] = menu?.kind === 'tabs'
     ? [
         ...(menuTargetTab ? [{
@@ -238,7 +304,24 @@ function ToolGroup({ group, selected, visible, detached, maximized, ...appearanc
           icon: RotateCcw,
           run: () => command({ kind: 'rename', id: menuTargetTab.id, title: '' }),
         }] : []),
-        ...tabCloseActions(tabs, menu.tabId, (ids, keepId) => command({ kind: 'close-tabs', ids, keepId })),
+        ...(canJumpMenuTarget && jumpTargetOwnerKey ? [{
+          id: 'jump-owner',
+          label: menuTargetTab?.originTitle ? `跳转到「${menuTargetTab.originTitle}」` : '跳转到所属会话',
+          icon: CornerUpLeft,
+          run: () => command({
+            kind: 'action',
+            action: { kind: 'focus-owner', targetOwnerKey: jumpTargetOwnerKey, cwd: menuTargetTab?.originCwd },
+          }),
+        }] : []),
+        ...(canToggleContextLock && menuTargetTab ? [{
+          id: 'toggle-context-lock',
+          label: menuTargetTab.contextLocked
+            ? '解除项目锁定（跟随当前项目）'
+            : `锁定到项目「${lockWorkspaceLabel || '当前项目'}」`,
+          icon: menuTargetTab.contextLocked ? Unlock : Lock,
+          run: () => command({ kind: 'toggle-context-lock', id: menuTargetTab.id }),
+        }] : []),
+        ...tabCloseActions(filteredTabs, menu.tabId, (ids, keepId) => command({ kind: 'close-tabs', ids, keepId })),
       ]
     : [];
   const maximizeHint = formatShortcut(shortcuts.toggleToolWindowMaximize);
@@ -247,7 +330,8 @@ function ToolGroup({ group, selected, visible, detached, maximized, ...appearanc
   return <section className="tool-group" hidden={!selected} {...(!selected && { inert: '' })} aria-label={context.title} data-menu-open={menu ? true : undefined}>
     <header className="tool-tabs" data-tool-drag={detached || maximized ? undefined : 'move'}
       onDoubleClick={event => { if (!detached && !(event.target as Element).closest('button, .tool-tab, input')) command({ kind: 'maximize' }); }}>
-      <ToolTabList tabs={tabs} active={active} visible={shown} editingId={editingTabId}
+      <ToolTabList tabs={filteredTabs} active={active} visible={shown} editingId={editingTabId}
+        showOriginBadges={showOriginBadges} currentCwd={context.cwd}
         onClose={id => command({ kind: 'close', id })}
         onMenu={(tabId, anchor) => setMenu({ kind: 'tabs', tabId, anchor })}
         onStartRename={id => setEditingTabId(id)}
@@ -264,6 +348,31 @@ function ToolGroup({ group, selected, visible, detached, maximized, ...appearanc
           if (tab.kind === 'terminal' && active === tab.id) focusTerminal.current?.();
           command({ kind: 'activate', id: tab.id });
         }} />
+      {canFilterByWorkspace && (
+        <button
+          type="button"
+          className="tool-scope-filter"
+          data-active={workspaceFilter === 'current' || undefined}
+          aria-pressed={workspaceFilter === 'current'}
+          title={workspaceFilter === 'current'
+            ? `仅显示「${currentWorkspaceName}」和通用标签（${filteredTabs.length}/${tabs.length}），点击显示全部`
+            : `当前显示全部项目标签（${tabs.length}），点击仅看「${currentWorkspaceName}」`}
+          onClick={() => {
+            const nextFilter = workspaceFilter === 'all' ? 'current' : 'all';
+            setWorkspaceFilter(nextFilter);
+            if (nextFilter === 'current' && context.cwd) {
+              const matching = tabs.filter(tab => !tab.originCwd || tab.originCwd === context.cwd);
+              if (active && !matching.some(tab => tab.id === active)) {
+                const fallback = matching.find(tab => !tab.agentOwnerKey);
+                if (fallback) command({ kind: 'activate', id: fallback.id });
+              }
+            }
+          }}
+        >
+          <Filter aria-hidden="true" />
+          <span>{workspaceFilter === 'current' ? `${currentWorkspaceName} (${filteredTabs.length}/${tabs.length})` : '全部'}</span>
+        </button>
+      )}
       {tabs.length > 0 && <TabActionsButton buttonRef={tabMenuButton} expanded={tabMenuExpanded} menuId={menuId}
         onOpen={anchor => setMenu({ kind: 'tabs', tabId: active, anchor })} onClose={() => setMenu(null)} />}
       {tabs.length > 0 && <button type="button" className="icon-button" title="新建工具标签页" aria-label="新建工具标签页" aria-haspopup="menu"
@@ -333,9 +442,13 @@ function ToolContent({ context, tab, snapshot, selected, keepRenderer, active, c
     legacyTheme: p.terminalTheme,
     appTone: resolveTheme(p.theme),
   });
+  const terminalCwd = tab.originCwd || context.cwd || '';
+  const browserWorkspaceKey = tab.originCwd || context.cwd || context.key;
+  const extensionCwd = tab.contextLocked ? (tab.originCwd || context.cwd) : (context.cwd || tab.originCwd);
+  const extensionSessionId = tab.contextLocked ? (tab.originSessionId || context.sessionId) : (context.sessionId || tab.originSessionId);
   return <div className="tool-content" hidden={!selected} {...(!selected && { inert: '' })} data-browser-live={tab.kind === 'browser' || undefined}>
     <SurfaceActiveContext.Provider value={active}><Suspense fallback={<div className="tool-message" role="status">正在打开工具…</div>}>
-      {tab.kind === 'terminal' && <TerminalPanel id={tab.id} cwd={context.cwd || ''} remoteHostId={tab.remoteHostId} active={active} keepRenderer={keepRenderer} focusRef={active ? focusTerminal : undefined} onTitle={title}
+      {tab.kind === 'terminal' && <TerminalPanel id={tab.id} cwd={terminalCwd} remoteHostId={tab.remoteHostId} active={active} keepRenderer={keepRenderer} focusRef={active ? focusTerminal : undefined} onTitle={title}
         appearance={{
           fontSize: p.terminalFontSize,
           fontFamily: p.terminalFontFamily,
@@ -380,16 +493,16 @@ function ToolContent({ context, tab, snapshot, selected, keepRenderer, active, c
         onOpenSettings={() => command({ kind: 'action', action: { kind: 'settings', page: 'terminal' } })}
         onOpenFile={path => command({ kind: 'action', action: { kind: 'file', path } })} onOpenUrl={browser}/>}
       {tab.kind === 'browser' && <BrowserPanel id={tab.id} url={tab.url || 'about:blank'} visible={active}
-        workspaceKey={context.cwd || context.key}
+        workspaceKey={browserWorkspaceKey}
         onTitleChange={title} onUrlChange={url} onNewTab={browser} onClose={close}
         onOpenSettings={() => command({ kind: 'action', action: { kind: 'settings', page: 'browser' } })}
         libraryRequest={tab.libraryRequest} onLibraryOpened={acknowledged}/>}
       {tab.kind === 'extension' && (panel?.view ? <ExtensionViewPanel view={panel.view} title={panel.title}
-        cwd={context.cwd} sessionId={context.sessionId} workspaces={context.workspaces || []} generation={snapshot.syncedAt}
+        cwd={extensionCwd} sessionId={extensionSessionId} workspaces={context.workspaces || []} generation={snapshot.syncedAt}
         onSendPrompt={prompt} onNotify={notify} onClose={close}
         onOpenTemporaryChat={options => command({ kind: 'action', action: { kind: 'temporary', options: options || {} } })}/>
-        : panel ? <ExtensionSlot slot="tool.view" snapshot={snapshot} selectedItemId={panel.id} cwd={context.cwd}
-          sessionId={context.sessionId} presentation="page" onSendPrompt={prompt} onNotify={notify}
+        : panel ? <ExtensionSlot slot="tool.view" snapshot={snapshot} selectedItemId={panel.id} cwd={extensionCwd}
+          sessionId={extensionSessionId} presentation="page" onSendPrompt={prompt} onNotify={notify}
           onOpenSettings={page => command({ kind: 'action', action: { kind: 'settings', page: page || 'extensions' } })}
           onOpenPanel={panelId => {
             const detail = snapshot.items.find(item => item.id === panelId && item.slot === 'status.detail');

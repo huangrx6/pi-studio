@@ -66,6 +66,7 @@ export type ConversationPage = ConversationSummary & {
   };
   messageStart: number;
   running: boolean;
+  runStartedAt?: number;
   canContinue?: boolean;
   continueReason?: ContinueReason;
   requestId: string;
@@ -84,6 +85,7 @@ export type ConversationSnapshot = ConversationSummary & {
   requestTraces: RequestTrace[];
   turnDiffs?: TurnDiff[];
   running: boolean;
+  runStartedAt?: number;
   canContinue?: boolean;
   continueReason?: ContinueReason;
   requestId: string;
@@ -188,6 +190,7 @@ export type ConversationEvent =
       run?: { inputs: string[] };
       /** The whole Studio conversation, including owned background tasks. */
       running: boolean;
+      runStartedAt?: number;
       generation?: ChatMessage;
       tools: unknown[];
       nestedTools: unknown[];
@@ -197,7 +200,7 @@ export type ConversationEvent =
       agent: Record<string, unknown>;
       usage?: unknown;
     }>
-  | EventBase<'run.started' | 'run.completed', { inputs: string[]; running: boolean }>
+  | EventBase<'run.started' | 'run.completed', { inputs: string[]; running: boolean; runStartedAt?: number }>
   | EventBase<'run.failed', {
       taskId: string;
       kind: string;
@@ -210,7 +213,7 @@ export type ConversationEvent =
   | EventBase<'assistant.updated' | 'assistant.completed', { message: ChatMessage }>
   | EventBase<'transcript.appended', { messages: ChatMessage[] }>
   | EventBase<'request.trace', { trace: RequestTrace }>
-  | EventBase<'todo.changed', { turnId?: string }>
+  | EventBase<'todo.changed', { turnId?: string; runStartedAt?: number }>
   | EventBase<'inbox.updated', { items: unknown[] }>
   | EventBase<'agent.updated', { agent: Record<string, unknown> }>
   | EventBase<'usage.updated', { usage: unknown }>

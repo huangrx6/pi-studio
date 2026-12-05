@@ -23,6 +23,9 @@ const { fitToolBounds } = require('../../electron/main/services/tool-window/boun
 function createMockDb() {
   const store = new Map();
   return {
+    getSetting(key) {
+      return store.has(key) ? store.get(key) : null;
+    },
     getSettingWithRecovery(key, _fallback, normalize) {
       const value = store.has(key) ? store.get(key) : null;
       return normalize ? normalize(value) : value;
@@ -35,6 +38,7 @@ function createMockDb() {
 
 test('normalizeFloatingWorkspacePreferences applies defaults and rejects invalid values', () => {
   assert.deepEqual(normalizeFloatingWorkspacePreferences(null), DEFAULT_FLOATING_WORKSPACE_PREFERENCES);
+  assert.equal(DEFAULT_FLOATING_WORKSPACE_PREFERENCES.scopeMode, 'global');
   assert.deepEqual(normalizeFloatingWorkspacePreferences({
     enabled: false,
     launcherPosition: 'floating',
@@ -44,7 +48,7 @@ test('normalizeFloatingWorkspacePreferences applies defaults and rejects invalid
     defaultWindowMode: 'DETACHED',
     defaultSizePreset: 'large',
     rememberPlacement: false,
-    scopeMode: 'global',
+    scopeMode: 'per-session',
     autoHideOnDialog: false,
     quitPolicy: 'clear',
   }), {
@@ -56,7 +60,7 @@ test('normalizeFloatingWorkspacePreferences applies defaults and rejects invalid
     defaultWindowMode: 'detached',
     defaultSizePreset: 'large',
     rememberPlacement: false,
-    scopeMode: 'global',
+    scopeMode: 'per-session',
     autoHideOnDialog: false,
     quitPolicy: 'clear',
   });
@@ -123,14 +127,21 @@ test('settings persistence, subscribers, and placement save/clear roundtrip', ()
     assert.deepEqual(getFloatingWorkspacePreferences(db), DEFAULT_FLOATING_WORKSPACE_PREFERENCES);
     const updated = setFloatingWorkspacePreferences({
       launcherPosition: 'both',
-      scopeMode: 'global',
+      scopeMode: 'per-session',
       quitPolicy: 'keep',
     }, db);
     assert.equal(updated.launcherPosition, 'both');
-    assert.equal(updated.scopeMode, 'global');
+    assert.equal(updated.scopeMode, 'per-session');
     assert.equal(updated.quitPolicy, 'keep');
     assert.equal(seen.length, 1);
     assert.deepEqual(getFloatingWorkspacePreferences(db), updated);
+
+    // One-time migration upgrades legacy default per-session to global, while honoring explicit per-session after.
+    const legacyDb = createMockDb();
+    legacyDb.setSetting('studio.floatingWorkspace.preferences', { ...DEFAULT_FLOATING_WORKSPACE_PREFERENCES, scopeMode: 'per-session' });
+    assert.equal(getFloatingWorkspacePreferences(legacyDb).scopeMode, 'global');
+    setFloatingWorkspacePreferences({ scopeMode: 'per-session' }, legacyDb);
+    assert.equal(getFloatingWorkspacePreferences(legacyDb).scopeMode, 'per-session');
 
     assert.deepEqual(loadSavedToolPlacement(db), { offsetX: 0, offsetY: 0 });
     saveToolPlacement({ offsetX: 48, offsetY: -32, width: 920, height: 610 }, db);

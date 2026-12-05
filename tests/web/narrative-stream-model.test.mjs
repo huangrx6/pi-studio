@@ -138,6 +138,100 @@ test('computeTurnTiming and formatTurnDuration calculate elapsed duration for th
   assert.equal(formatTurnDuration(200), '');
 });
 
+test('computeTurnTiming accounts for assistant durationMs on single-step and final-step turns', () => {
+  const start = 1_796_441_000_000;
+  // Single-step reply: assistant.timestamp is generation start (+200ms), durationMs is 45s.
+  const singleStep = computeTurnTiming(
+    [{ role: 'assistant', timestamp: start + 200, durationMs: 45_000, content: [text('done')] }],
+    new Map(),
+    [{ createdAt: start + 150 }],
+    start,
+  );
+  assert.equal(singleStep.startMs, start);
+  assert.equal(singleStep.endMs, start + 45_200);
+  assert.equal(singleStep.durationMs, 45_200);
+  assert.equal(formatTurnDuration(singleStep.durationMs), '用时 45秒');
+
+  // Multi-step reply: tool took 60s, final assistant generation took 30s.
+  const multiStep = computeTurnTiming(
+    [
+      { role: 'assistant', timestamp: start + 200, durationMs: 9_800, content: [call('c1', 'bash', { command: 'npm test' })] },
+      { role: 'assistant', timestamp: start + 70_100, durationMs: 30_000, content: [text('all green')] },
+    ],
+    new Map([
+      ['c1', { role: 'toolResult', toolCallId: 'c1', timestamp: start + 70_000, durationMs: 59_900, content: [text('ok')] }],
+    ]),
+    [{ createdAt: start + 150 }],
+    start,
+  );
+  assert.equal(multiStep.durationMs, 100_100);
+  assert.equal(formatTurnDuration(multiStep.durationMs), '用时 1分 40秒');
+});
+
+test('computeTurnTiming ignores stale traces and excludes multi-hour idle gaps across resumed runs', () => {
+  const t0 = 1_796_367_267_000;
+  const resumedAt = t0 + 20 * 3_600_000; // 20 hours later
+
+  // Stale trace from hours before user message cannot pull startMs backwards.
+  const withStaleTrace = computeTurnTiming(
+    [{ role: 'assistant', timestamp: resumedAt + 500, durationMs: 12_000, taskId: '29994', content: [text('ok')] }],
+    new Map(),
+    [
+      { createdAt: t0, taskId: '29392' },
+      { createdAt: resumedAt + 450, taskId: '29994' },
+    ],
+    resumedAt,
+  );
+  assert.equal(withStaleTrace.startMs, resumedAt);
+  assert.equal(withStaleTrace.durationMs, 12_500);
+  assert.equal(formatTurnDuration(withStaleTrace.durationMs), '用时 13秒');
+
+  // Turn ran 45s, was aborted, then resumed 20h later and ran live for 10s before finishing at 30s.
+  const seg1Messages = [
+    { role: 'assistant', timestamp: t0 + 200, durationMs: 14_800, taskId: 't1', content: [call('c1', 'bash', { command: 'ls' })] },
+  ];
+  const seg1Results = new Map([
+    ['c1', { role: 'toolResult', toolCallId: 'c1', timestamp: t0 + 45_000, durationMs: 29_900, content: [text('ok')] }],
+  ]);
+
+  // Right after clicking "从断点继续" (live, before new assistant message arrives):
+  const liveResumed = computeTurnTiming(
+    seg1Messages,
+    seg1Results,
+    [{ createdAt: t0 + 150, taskId: 't1' }],
+    t0,
+    { live: true, runStartedAt: resumedAt },
+  );
+  assert.equal(liveResumed.priorActiveMs, 45_000);
+  assert.equal(liveResumed.liveStartMs, resumedAt);
+
+  // After resumed segment completes in 30s:
+  const completedResumed = computeTurnTiming(
+    [
+      ...seg1Messages,
+      { role: 'assistant', timestamp: resumedAt + 200, durationMs: 29_800, taskId: 't2', content: [text('finished')] },
+    ],
+    seg1Results,
+    [{ createdAt: t0 + 150, taskId: 't1' }, { createdAt: resumedAt + 150, taskId: 't2' }],
+    t0,
+  );
+  assert.equal(completedResumed.durationMs, 74_850);
+  assert.equal(formatTurnDuration(completedResumed.durationMs), '用时 1分 15秒');
+});
+
+test('computeTurnTiming keeps live timer continuous while a long tool is executing', () => {
+  const start = 1_796_441_000_000;
+  const liveLongTool = computeTurnTiming(
+    [{ role: 'assistant', timestamp: start + 200, durationMs: 5_000, content: [call('c1', 'bash', { command: 'sleep 300' })] }],
+    new Map(),
+    [{ createdAt: start + 150 }],
+    start,
+    { live: true, runStartedAt: start + 100 },
+  );
+  assert.equal(liveLongTool.priorActiveMs, 0);
+  assert.equal(liveLongTool.liveStartMs, start);
+});
+
 test('live streaming respects browser_type privacy and redacted thinking', () => {
   const built = buildTurnContent([
     {

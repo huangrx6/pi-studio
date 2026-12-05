@@ -333,6 +333,7 @@ export function useConversationSessions({
         longTask: detail.longTask,
         canContinue: Boolean(detail.canContinue),
         continueReason: detail.continueReason,
+        runStartedAt: detail.running ? detail.runStartedAt : undefined,
         turnDiffs: detail.turnDiffs,
         totalMessages: outline?.totalMessages,
       };

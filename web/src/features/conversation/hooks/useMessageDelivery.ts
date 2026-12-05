@@ -61,6 +61,7 @@ export type SessionStateForPersistence = {
   longTask?: LongTaskState;
   canContinue?: boolean;
   continueReason?: ContinueReason;
+  runStartedAt?: number;
   turnDiffs?: TurnDiff[];
   totalMessages?: number;
 } | null;
@@ -1156,7 +1157,7 @@ export function useMessageDelivery({
       pendingLocalSubmissionRef.current.set(sessionId, effectiveRequestId);
       setBusy(true);
       setSession((current) => current?.id === sessionId
-        ? { ...current, canContinue: false, continueReason: undefined }
+        ? { ...current, canContinue: false, continueReason: undefined, runStartedAt: Date.now() }
         : current);
       resumeTranscriptFollow();
       if (result.postCommitError) {

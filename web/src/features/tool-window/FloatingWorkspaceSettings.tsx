@@ -46,8 +46,8 @@ const WINDOW_MODE_OPTIONS: ReadonlyArray<{ value: FloatingWorkspaceWindowMode; l
 ];
 
 const SCOPE_OPTIONS: ReadonlyArray<{ value: FloatingWorkspaceScopeMode; label: string }> = [
+  { value: 'global', label: '全局统一' },
   { value: 'per-session', label: '按会话独立' },
-  { value: 'global', label: '全局共享' },
 ];
 
 const SIZE_PRESET_OPTIONS: ReadonlyArray<{ value: FloatingWorkspaceSizePreset; label: string }> = [
@@ -231,7 +231,7 @@ export function FloatingWorkspaceSettings({
               <strong>浮动工作区</strong>
               <span>
                 {prefs.enabled
-                  ? `${launcherSummary(prefs.launcherPosition)} / ${prefs.scopeMode === 'global' ? '全局共享' : '按会话独立'}`
+                  ? `${launcherSummary(prefs.launcherPosition)} / ${prefs.scopeMode === 'global' ? '全局统一' : '按会话独立'}`
                   : '已停用'}
               </span>
             </div>
@@ -406,7 +406,7 @@ export function FloatingWorkspaceSettings({
           <PreferenceGroup title="窗口形态与作用域">
             <PreferenceRow
               title="标签页作用域"
-              description="按会话独立为每个对话保存各自的终端与浏览器标签；全局共享则跨对话共用一套浮动标签"
+              description="全局统一（默认）：跨菜单与对话共用一套浮动标签，并按来源标明项目与会话、支持多项目筛选；按会话独立则为每个对话分别保存标签。"
               control={(
                 <SegmentedControl
                   label="标签页作用域"
@@ -415,7 +415,7 @@ export function FloatingWorkspaceSettings({
                   disabled={disabled}
                   onChange={(value) => void patch(
                     { scopeMode: value },
-                    value === 'global' ? '已切换为全局共享模式' : '已切换为按会话独立模式',
+                    value === 'global' ? '已切换为全局统一模式' : '已切换为按会话独立模式',
                   )}
                 />
               )}

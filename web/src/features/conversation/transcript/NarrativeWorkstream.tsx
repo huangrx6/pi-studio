@@ -357,9 +357,11 @@ export const NarrativeWorkstream = memo(NarrativeWorkstreamComponent);
 
 export function NarrativeLiveStatus({
   startedAt,
+  priorActiveMs = 0,
   retry,
 }: {
   startedAt?: number;
+  priorActiveMs?: number;
   retry?: { attempt: number; maxAttempts: number };
 }) {
   const [observedAt] = useState(Date.now);
@@ -371,7 +373,8 @@ export function NarrativeLiveStatus({
 
   const label = retry ? `正在重试请求（${retry.attempt}/${retry.maxAttempts}）` : '正在处理';
   const start = startedAt !== undefined && startedAt > 0 ? startedAt : observedAt;
-  const duration = formatTurnDuration(now - start) || '用时 0秒';
+  const elapsedMs = Math.max(0, priorActiveMs) + Math.max(0, now - start);
+  const duration = formatTurnDuration(elapsedMs) || '用时 0秒';
   return (
     <div className={`narrative-live-status${retry ? ' is-retrying' : ''}`}>
       <LiveIndicatorGlyph />

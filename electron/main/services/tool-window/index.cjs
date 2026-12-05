@@ -12,7 +12,7 @@ const { installRendererSecurity, showMainWindow } = require('../window/index.cjs
 const {
   fitToolBounds, dragToolBounds, placementForBounds, detachedToolBounds, restoreDetachedToolBounds, MIN_WIDTH, MIN_HEIGHT,
 } = require('./bounds.cjs');
-const { TOOL_SHORTCUT_DEFAULTS, matchToolWindowShortcut, normalizeToolShortcuts } = require('./shortcuts.cjs');
+const { TOOL_SHORTCUT_DEFAULTS, matchToolWindowShortcut, matchToolWindowTabAction, normalizeToolShortcuts } = require('./shortcuts.cjs');
 const {
   clearSavedToolPlacement,
   getFloatingWorkspacePreferences,
@@ -185,10 +185,60 @@ function groupFor(owner) {
   return group;
 }
 
+function resolveWorkspaceName(cwd, workspaces) {
+  const cleanCwd = typeof cwd === 'string' ? cwd.trim() : '';
+  if (!cleanCwd) return undefined;
+  if (Array.isArray(workspaces)) {
+    const matched = workspaces.find((item) => item && item.path === cleanCwd && typeof item.name === 'string' && item.name.trim());
+    if (matched) return matched.name.trim().slice(0, 60);
+  }
+  const base = path.basename(cleanCwd.replace(/[\\/]+$/, ''));
+  return base ? base.slice(0, 60) : undefined;
+}
+
+function normalizeOriginMeta(origin) {
+  if (!origin || typeof origin !== 'object') return {};
+  const originKey = typeof origin.key === 'string' && origin.key && origin.key !== 'studio'
+    ? origin.key.slice(0, 512)
+    : undefined;
+  const originTitle = typeof origin.title === 'string' && origin.title.trim() && origin.title !== 'Pi Studio' && origin.title !== '浮动工作区'
+    ? origin.title.trim().slice(0, 120)
+    : undefined;
+  const originCwd = typeof origin.cwd === 'string' && origin.cwd.trim()
+    ? origin.cwd.trim().slice(0, 2048)
+    : undefined;
+  const originSessionId = typeof origin.sessionId === 'string' && origin.sessionId.trim()
+    ? origin.sessionId.trim().slice(0, 256)
+    : undefined;
+  const originWorkspaceName = resolveWorkspaceName(originCwd, origin.workspaces || context.workspaces);
+  return {
+    ...(originKey ? { originKey } : {}),
+    ...(originTitle ? { originTitle } : {}),
+    ...(originCwd ? { originCwd } : {}),
+    ...(originSessionId ? { originSessionId } : {}),
+    ...(originWorkspaceName ? { originWorkspaceName } : {}),
+  };
+}
+
 function save(group) {
   getStudioDatabase().setSessionLayout(group.context.key, 'tools', {
     active: group.active,
-    tabs: group.tabs.map(({ id, kind, title, customTitle, url, panelId, remoteHostId, agentOwnerKey }) => ({
+    tabs: group.tabs.map(({
+      id,
+      kind,
+      title,
+      customTitle,
+      url,
+      panelId,
+      remoteHostId,
+      originKey,
+      originTitle,
+      originCwd,
+      originSessionId,
+      originWorkspaceName,
+      contextLocked,
+      agentOwnerKey,
+    }) => ({
       id,
       kind,
       title,
@@ -196,15 +246,22 @@ function save(group) {
       url,
       panelId,
       ...(remoteHostId ? { remoteHostId } : {}),
+      ...(originKey ? { originKey } : {}),
+      ...(originTitle ? { originTitle } : {}),
+      ...(originCwd ? { originCwd } : {}),
+      ...(originSessionId ? { originSessionId } : {}),
+      ...(originWorkspaceName ? { originWorkspaceName } : {}),
+      ...(contextLocked ? { contextLocked: true } : {}),
       ...(agentOwnerKey ? { agentOwnerKey } : {}),
     })),
   });
 }
 
-function openTab(group, request, { agentOwnerKey } = {}) {
+function openTab(group, request, { agentOwnerKey, origin } = {}) {
   if (!request || !['browser', 'terminal', 'extension'].includes(request.kind)) throw new Error('未知工具');
   let tab;
   const { kind } = request;
+  const originMeta = normalizeOriginMeta(origin || group.context);
   if (typeof request.tabId === 'string' && request.tabId) {
     tab = group.tabs.find(item => item.id === request.tabId);
   }
@@ -222,7 +279,7 @@ function openTab(group, request, { agentOwnerKey } = {}) {
       // Fallback to about:blank.
     }
   }
-  const url = kind === 'browser' ? browserUrl(requestedUrl, group.context.cwd) : undefined;
+  const url = kind === 'browser' ? browserUrl(requestedUrl, originMeta.originCwd || group.context.cwd) : undefined;
   if (kind === 'browser' && !request.newTab) {
     tab = group.tabs.find(item => item.kind === 'browser' && item.agentOwnerKey === agentOwnerKey
       && (item.url === url || (!request.url && request.library)));
@@ -234,13 +291,16 @@ function openTab(group, request, { agentOwnerKey } = {}) {
       browser: url === 'about:blank' ? '新标签页' : '浏览器',
       extension: customTitle || '插件',
     };
-    tab = { id: randomUUID(), kind, title: titles[kind] };
+    tab = { id: randomUUID(), kind, title: titles[kind], ...originMeta };
     if (kind === 'terminal' && typeof request.remoteHostId === 'string' && request.remoteHostId.trim()) {
       tab.remoteHostId = request.remoteHostId.trim().slice(0, 128);
     }
     if (kind === 'browser') tab.url = url;
     if (kind === 'extension') tab.panelId = request.panelId;
     group.tabs.push(tab);
+  } else if (kind === 'extension' && !tab.contextLocked && originMeta.originCwd) {
+    // Refresh unlocked extension tab's fallback origin when explicitly opened from a workspace.
+    Object.assign(tab, originMeta);
   }
   delete tab.suspended;
   if (request.loadGuest || request.background) tab.loadGuest = true;
@@ -445,20 +505,74 @@ function loadView() {
   const handleShortcut = (event, input, source = contents) => {
     if (!visible() || !source.isFocused()) return;
     const action = matchToolWindowShortcut(input, toolShortcuts, process.platform);
-    if (!action) return;
+    if (action) {
+      event.preventDefault();
+      if (input.isAutoRepeat) return;
+      if (action === 'toggleToolWindow') return hideTools();
+      if (action === 'toggleToolWindowMaximize') return toggleMaximized();
+      if (action === 'newToolTerminal' || action === 'openTerminal') {
+        openTab(groupFor(effectiveOwner(context)), { kind: 'terminal' }, { origin: context });
+        contents.focus();
+        publish();
+        return;
+      }
+      if (action === 'openBrowser') {
+        openTab(groupFor(effectiveOwner(context)), { kind: 'browser', newTab: true }, { origin: context });
+        contents.focus();
+        publish();
+      }
+      return;
+    }
+    const tabAction = matchToolWindowTabAction(input, process.platform);
+    if (!tabAction) return;
     event.preventDefault();
     if (input.isAutoRepeat) return;
-    if (action === 'toggleToolWindow') return hideTools();
-    if (action === 'toggleToolWindowMaximize') return toggleMaximized();
-    if (action === 'newToolTerminal' || action === 'openTerminal') {
-      openTab(groupFor(effectiveOwner(context)), { kind: 'terminal' });
-      contents.focus();
+    const group = groupFor(effectiveOwner(context));
+    if (tabAction.type === 'close-active') {
+      if (group.dockedBrowserId) {
+        closeTabs(group, [group.dockedBrowserId]);
+      } else if (group.active) {
+        closeTabs(group, [group.active]);
+      } else {
+        hideTools();
+      }
+      return;
+    }
+    if (tabAction.type === 'select-index') {
+      if (group.tabs.length === 0) return;
+      const target = tabAction.index === 8
+        ? group.tabs[group.tabs.length - 1]
+        : group.tabs[tabAction.index];
+      if (!target) return;
+      if (target.agentOwnerKey) {
+        void openBrowserStage(group, target).catch(() => {});
+        return;
+      }
+      delete group.dockedBrowserId;
+      delete target.suspended;
+      group.active = target.id;
+      save(group);
       publish();
       return;
     }
-    if (action === 'openBrowser') {
-      openTab(groupFor(effectiveOwner(context)), { kind: 'browser', newTab: true });
-      contents.focus();
+    if (tabAction.type === 'cycle-tab') {
+      const manual = group.tabs.filter(item => !item.agentOwnerKey);
+      const pool = manual.length > 0 ? manual : group.tabs;
+      if (pool.length <= 1) return;
+      const currentIdx = pool.findIndex(item => item.id === group.active);
+      const nextIdx = currentIdx < 0
+        ? (tabAction.delta > 0 ? 0 : pool.length - 1)
+        : (currentIdx + tabAction.delta + pool.length) % pool.length;
+      const target = pool[nextIdx];
+      if (!target) return;
+      if (target.agentOwnerKey) {
+        void openBrowserStage(group, target).catch(() => {});
+        return;
+      }
+      delete group.dockedBrowserId;
+      delete target.suspended;
+      group.active = target.id;
+      save(group);
       publish();
     }
   };
@@ -654,9 +768,21 @@ async function browserStageCommand(stage, key, value) {
     else browserStageWindow.hide();
     showMainWindow().webContents.send('pi:tool-window-action', { ...value.action, ownerKey: context.key });
   }
+  if (value.kind === 'action' && value.action?.kind === 'focus-owner') {
+    if (presentation.stageDocked) hideTools({ overlayOnly: true });
+    showMainWindow().webContents.send('pi:tool-window-action', { ...value.action, ownerKey: context.key });
+    return;
+  }
   if (value.kind === 'open' && value.request?.kind === 'browser') {
-    const tab = openTab(stage.group, { kind: 'browser', url: value.request.url, newTab: true, background: true },
-      { agentOwnerKey: stage.tab.agentOwnerKey });
+    const tab = openTab(stage.group, { kind: 'browser', url: value.request.url, newTab: true, background: true }, {
+      agentOwnerKey: stage.tab.agentOwnerKey,
+      origin: {
+        key: stage.tab.originKey || stage.tab.agentOwnerKey,
+        title: stage.tab.originTitle,
+        cwd: stage.tab.originCwd,
+        sessionId: stage.tab.originSessionId,
+      },
+    });
     return openBrowserStage(stage.group, tab, presentation.stageDocked);
   }
 }
@@ -698,7 +824,7 @@ async function openTools(request, owner = context, options = {}) {
   if (!effectiveRequest && group.tabs.length === 0 && prefs.emptyPanelAction !== 'picker') {
     effectiveRequest = { kind: prefs.emptyPanelAction };
   }
-  const tab = effectiveRequest ? openTab(group, effectiveRequest) : null;
+  const tab = effectiveRequest ? openTab(group, effectiveRequest, { origin: owner }) : null;
   if (effectiveRequest?.background) {
     await loadView();
     publish();
@@ -765,7 +891,7 @@ async function command(key, value) {
   } else {
     if (key !== activeKey) throw new Error('工具面板已切换到另一个会话');
     if (value.kind === 'open') {
-      openTab(group, { ...value.request, newTab: value.request?.kind === 'browser' && !value.request?.url });
+      openTab(group, { ...value.request, newTab: value.request?.kind === 'browser' && !value.request?.url }, { origin: context });
       publish();
       return;
     }
@@ -786,6 +912,17 @@ async function command(key, value) {
       if ((tab.customTitle || '') === nextCustom) return;
       if (nextCustom) tab.customTitle = nextCustom;
       else delete tab.customTitle;
+    } else if (value.kind === 'toggle-context-lock') {
+      const tab = group.tabs.find(item => item.id === value.id && item.kind === 'extension');
+      if (!tab) return;
+      if (tab.contextLocked) {
+        delete tab.contextLocked;
+      } else {
+        const originMeta = normalizeOriginMeta(context);
+        if (originMeta.originCwd) Object.assign(tab, originMeta);
+        if (!tab.originCwd) return;
+        tab.contextLocked = true;
+      }
     } else if (value.kind === 'close') return closeTabs(group, [value.id]);
     else if (value.kind === 'close-tabs' && Array.isArray(value.ids)) return closeTabs(group, value.ids, value.keepId);
     else if (value.kind === 'restart') {
@@ -823,7 +960,11 @@ async function dispatchBrowserCommand(command) {
     const owner = command.owner ? (groupByKey(command.owner.key)?.context || command.owner) : context;
     const target = effectiveOwner(owner);
     const group = groupFor(target.key === 'studio' ? effectiveOwner(context) : target);
-    const tab = openTab(group, { kind: 'browser', url: command.url, newTab: command.newTab, background: true }, { agentOwnerKey: owner.key });
+    const tab = openTab(
+      group,
+      { kind: 'browser', url: command.url, newTab: command.newTab, background: true },
+      { agentOwnerKey: owner.key, origin: owner },
+    );
     const stage = loadBrowserStage(group, tab);
     await stage.loading;
     publish();
@@ -865,6 +1006,26 @@ function adoptDraftTools(cwd, publicId, title) {
     // a mounted webview in Chromium destroys and recreates its guest.
     group.context = { ...group.context, key, cwd, sessionId: publicId, title };
     require('../../domains/browser/service/tabs.cjs').adoptBrowserTabs(oldKey, key);
+  }
+  const globalGroup = groupByKey('studio');
+  if (globalGroup) {
+    let changed = false;
+    for (const tab of globalGroup.tabs) {
+      if (tab.originKey === oldKey) {
+        tab.originKey = key;
+        tab.originSessionId = publicId;
+        if (title) tab.originTitle = title;
+        changed = true;
+      }
+      if (tab.agentOwnerKey === oldKey) {
+        tab.agentOwnerKey = key;
+        changed = true;
+      }
+    }
+    if (changed) {
+      require('../../domains/browser/service/tabs.cjs').adoptBrowserTabs(oldKey, key);
+      save(globalGroup);
+    }
   }
   if (context.key === oldKey) context = { ...context, key, cwd, sessionId: publicId, title };
   if (activeKey === oldKey) activeKey = key;
@@ -966,11 +1127,11 @@ async function inspectActiveToolActivity() {
 
   const terminals = [...localTerminals, ...remoteTerminals].map((session) => {
     const match = findToolTab(session.id);
-    const ownerKey = match?.group?.context?.key || 'studio';
-    const ownerTitle = match?.group?.context?.title || 'Pi Studio';
+    const ownerKey = match?.tab?.originKey || match?.group?.context?.key || 'studio';
+    const ownerTitle = match?.tab?.originWorkspaceName || match?.tab?.originTitle || match?.group?.context?.title || 'Pi Studio';
     const tabTitle = match?.tab?.customTitle || match?.tab?.title || session.title || '终端';
     const childProcesses = session.pid ? (childMap.get(session.pid) || []) : [];
-    const ownerScope = ownerKey === 'studio' ? 'studio' : 'session';
+    const ownerScope = ownerKey === 'studio' && !match?.tab?.originWorkspaceName ? 'studio' : 'session';
     return {
       id: session.id,
       tabTitle,
@@ -996,7 +1157,9 @@ function clearTerminalTabsOnQuit() {
   for (const group of groups.values()) {
     const remaining = group.tabs.filter(tab => tab.kind !== 'terminal');
     if (remaining.length === group.tabs.length) continue;
-    const nextActive = remaining.some(tab => tab.id === group.active) ? group.active : (remaining[0]?.id || '');
+    const nextActive = remaining.some(tab => tab.id === group.active)
+      ? group.active
+      : (remaining.find(tab => !tab.agentOwnerKey)?.id || '');
     try {
       save({ ...group, tabs: remaining, active: nextActive });
       group.tabs = remaining;
@@ -1104,9 +1267,10 @@ function registerToolWindowIpc() {
   ipcMain.handle('pi:tool-window-context', (event, next) => {
     assertSender(event, getWindow()?.webContents);
     if (typeof next?.key !== 'string' || !next.key || next.key.length > 8192) throw new Error('无效会话');
-    if (next.key !== context.key) pendingReveal = false;
+    const previousEffectiveKey = effectiveOwner(context).key;
     context = { key: next.key, title: String(next.title || 'Pi Studio'), cwd: next.cwd, sessionId: next.sessionId, workspaces: next.workspaces };
     const target = effectiveOwner(context);
+    if (target.key !== previousEffectiveKey) pendingReveal = false;
     activeKey = target.key;
     if (toolView) {
       groupFor(target);

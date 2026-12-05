@@ -19,6 +19,7 @@ type SessionView = {
   title: string;
   canContinue?: boolean;
   continueReason?: ContinueReason;
+  runStartedAt?: number;
   turnDiffs?: TurnDiff[];
   longTask?: { updatedAt: number };
 } | null;
@@ -187,6 +188,7 @@ function ConversationWorkspaceComponent({
         sessionCwd={session?.cwd}
         messageCount={messageCount}
         turnActive={turnActive}
+        runStartedAt={session?.runStartedAt}
         busy={busy}
         stopping={stopping}
         compactionActive={compaction.active}

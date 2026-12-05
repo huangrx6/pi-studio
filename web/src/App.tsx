@@ -1150,6 +1150,24 @@ export function App() {
       return;
     }
     void runInWorkbench(() => {
+      if (action.kind === 'focus-owner') {
+        const target = action.targetOwnerKey;
+        if (target.startsWith('conversation:')) {
+          const id = target.slice('conversation:'.length);
+          if (id) return conversation.openSession({ id });
+        } else if (target.startsWith('temporary:')) {
+          const id = target.slice('temporary:'.length);
+          if (id) {
+            selectSection('temporary');
+            return openTemporaryHistory(id);
+          }
+        } else if (target.startsWith('room:')) {
+          const roomId = target.slice('room:'.length);
+          const cwd = action.cwd || workspaces.find(item => item.rooms?.some(r => r.id === roomId))?.cwd;
+          if (roomId) navigateTeam({ view: 'workspace', cwd, roomId });
+        }
+        return;
+      }
       if (action.kind === 'file') return openFile(action.path, toolSessionId, 'external');
       if (action.kind === 'temporary') return openTemporaryChat(action.options);
       if (action.kind === 'prompt' && section === 'temporary') {
@@ -1161,7 +1179,7 @@ export function App() {
         sendPromptFromExtension(action.text, action.submit);
       }
     });
-  }), [toolKey, toolSessionId, temporaryId, section, openFile, openSettingsPage, openTemporaryChat, runInWorkbench, sendPromptFromExtension, workbench.activate]);
+  }), [toolKey, toolSessionId, temporaryId, section, workspaces, conversation.openSession, selectSection, openTemporaryHistory, navigateTeam, openFile, openSettingsPage, openTemporaryChat, runInWorkbench, sendPromptFromExtension, workbench.activate]);
   const navigationReady = useSessionNavigation(foundation, conversation);
   const previousTree = useRef<{ cwd: string; owner: string }>();
   useEffect(() => {

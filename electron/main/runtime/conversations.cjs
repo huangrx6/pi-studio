@@ -387,6 +387,7 @@ function messageToChat(message, entry) {
       role: 'assistant',
       content: contentToChat(message.content),
       timestamp: message.timestamp,
+      ...(Number.isFinite(message.durationMs) ? { durationMs: message.durationMs } : {}),
       ...(taskId ? { taskId } : {}),
       sourceIndex: Number(entry.id),
       streaming: false,
@@ -718,6 +719,9 @@ async function conversationSnapshot(id) {
     summary: true,
   });
   const effectiveSnapshot = !snapshot?.run && entry?.snapshot?.run ? entry.snapshot : snapshot;
+  const runStartedAt = running
+    ? (entry?.runStartedAt ?? recoverRunStartedAt(undefined, effectiveSnapshot, false))
+    : undefined;
   const dto = liveSnapshotDto(row, effectiveSnapshot, {
     durableSessionId: String(row.id),
     model,
@@ -725,6 +729,7 @@ async function conversationSnapshot(id) {
     longTask,
     canContinue: continueState.canContinue,
     ...(continueState.continueReason ? { continueReason: continueState.continueReason } : {}),
+    ...(runStartedAt !== undefined ? { runStartedAt } : {}),
     requestTraces,
   });
   return conversationAvailable(row.id) ? dto : undefined;
@@ -801,6 +806,9 @@ async function conversationPage(id, options = {}) {
     summary: true,
   });
   const effectiveSnapshot = !snapshot?.run && entry?.snapshot?.run ? entry.snapshot : snapshot;
+  const runStartedAt = running
+    ? (entry?.runStartedAt ?? recoverRunStartedAt(undefined, effectiveSnapshot, false))
+    : undefined;
   return liveSnapshotDto(row, effectiveSnapshot, {
     messages: page.messages,
     model,
@@ -808,6 +816,7 @@ async function conversationPage(id, options = {}) {
     longTask,
     canContinue: continueState.canContinue,
     ...(continueState.continueReason ? { continueReason: continueState.continueReason } : {}),
+    ...(runStartedAt !== undefined ? { runStartedAt } : {}),
     requestTraces,
     page: {
       hasOlder: page.hasOlder,
@@ -2259,6 +2268,32 @@ function applyMetricsView(entry, durableId, previous, next, changes) {
 }
 
 /**
+ * Recover the true start timestamp of an already-running turn when attaching a
+ * watch mid-run (e.g. after reload or switching back to a running conversation),
+ * instead of resetting to Date.now().
+ */
+function recoverRunStartedAt(view, snapshot, fallbackNow = true) {
+  let earliest;
+  const consider = (ts) => {
+    if (typeof ts === 'number' && Number.isFinite(ts) && ts > 0) {
+      earliest = earliest === undefined ? ts : Math.min(earliest, ts);
+    }
+  };
+  const firstInput = Number(snapshot?.run?.inputs?.[0]);
+  if (Array.isArray(view?.entries) && Number.isFinite(firstInput) && firstInput > 0) {
+    for (const record of view.entries) {
+      const entryId = Number(record?.id);
+      if (!Number.isFinite(entryId) || entryId < firstInput) continue;
+      for (const message of entryToMessages(record)) {
+        consider(message.timestamp);
+      }
+    }
+  }
+  consider(snapshot?.generation?.message?.timestamp);
+  return earliest ?? (fallbackNow ? Date.now() : undefined);
+}
+
+/**
  * 把一次会话视图变更翻译成 Studio 的 IPC 事件。
  *
  * 顺序与 1.4.0 的事件流保持一致：先发 entry（对应 `message_end` /
@@ -2302,9 +2337,21 @@ async function applyView(view, entry, conversation, emit) {
   if (next.generation?.message) entry.partial = next.generation.message;
 
   for (const change of changes) {
+    if (change.type === 'todo.changed' && next.run) {
+      // A queued follow-up replaced the previous run in a single commit; reset the run clock.
+      entry.runStartedAt = Date.now();
+      await emit({
+        type: change.type,
+        conversationId: key,
+        revision: entry.revision,
+        payload: { ...change.payload, runStartedAt: entry.runStartedAt },
+      });
+      continue;
+    }
+
     if (change.type === 'run.started') {
       entry.running = true;
-      entry.runStartedAt ||= Date.now();
+      entry.runStartedAt = Date.now();
       runningConversations.add(key);
       // Emit run.started before snapshotting git state so request.trace cannot
       // reach the renderer ahead of run.started while beginRunDiff runs git.
@@ -2312,7 +2359,7 @@ async function applyView(view, entry, conversation, emit) {
         type: 'run.started',
         conversationId: key,
         revision: entry.revision,
-        payload: { inputs: change.payload.inputs, running: true },
+        payload: { inputs: change.payload.inputs, running: true, runStartedAt: entry.runStartedAt },
       });
       await beginRunDiff(entry, conversation, change.payload.inputs);
       continue;
@@ -2323,7 +2370,9 @@ async function applyView(view, entry, conversation, emit) {
       entry.running = Boolean(next.run);
       let lastDurationMs;
       if (!entry.running) {
-        if (entry.runStartedAt !== undefined) lastDurationMs = Math.max(0, endedAt - entry.runStartedAt);
+        if (change.type === 'run.completed' && entry.runStartedAt !== undefined) {
+          lastDurationMs = Math.max(0, endedAt - entry.runStartedAt);
+        }
         entry.runStartedAt = undefined;
         entry.partial = undefined;
       }
@@ -2422,7 +2471,7 @@ async function ensureWatch(id, emit, owner = '__default__') {
     emit: broadcast,
     diffKey: undefined,
     closeWhenIdle: false,
-    runStartedAt: snapshot.run ? Date.now() : undefined,
+    runStartedAt: snapshot.run ? recoverRunStartedAt(watch.value, snapshot) : undefined,
   };
   watches.set(key, entry);
   entry.metricsRuntime?.recordConversationEvent({
@@ -2446,6 +2495,7 @@ async function ensureWatch(id, emit, owner = '__default__') {
     payload: {
       run: snapshot.run,
       running: runningConversations.has(key),
+      ...(entry.runStartedAt !== undefined ? { runStartedAt: entry.runStartedAt } : {}),
       generation: entry.partial ? partialMessage(entry.partial) : undefined,
       tools: snapshot.tools,
       nestedTools: snapshot.nestedTools,
@@ -2513,11 +2563,15 @@ async function subscribeConversation(id, owner, emit, onTitleUpdated) {
     limit: REQUEST_TRACE_PAGE_LIMIT,
   });
   const effectiveSnapshot = !snapshot?.run && entry?.snapshot?.run ? entry.snapshot : snapshot;
+  const runStartedAt = running
+    ? (entry?.runStartedAt ?? recoverRunStartedAt(undefined, effectiveSnapshot, false))
+    : undefined;
   return liveSnapshotDto(row, effectiveSnapshot, {
     model,
     longTask,
     canContinue: continueState.canContinue,
     ...(continueState.continueReason ? { continueReason: continueState.continueReason } : {}),
+    ...(runStartedAt !== undefined ? { runStartedAt } : {}),
     requestTraces,
   });
 }
