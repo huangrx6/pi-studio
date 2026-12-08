@@ -34,6 +34,9 @@ const {
   endBrowserSession,
   getBrowserControlState,
   hasActiveBrowserSession,
+  assertNotPaused,
+  isBrowserControlPaused,
+  releaseBrowserTabControl,
   setBrowserControlPaused,
   subscribeBrowserControl,
 } = require('../../electron/main/domains/browser/service/queue.cjs');
@@ -118,6 +121,62 @@ test('browser activity queue stays active in thinking state across a continuous 
   } finally {
     endBrowserSession();
     off();
+  }
+});
+
+test('per-tab pause hands over one tab without blocking the others', () => {
+  setBrowserControlPaused(false);
+  setBrowserControlPaused(true, 'tab_a');
+  const state = getBrowserControlState();
+  assert.equal(state.paused, false);
+  assert.deepEqual(state.pausedTabs, ['tab_a']);
+  assert.equal(isBrowserControlPaused('tab_a'), true);
+  assert.equal(isBrowserControlPaused('tab_b'), false);
+  assert.throws(() => assertNotPaused('tab_a'), (error) => error.code === 'paused_by_user');
+  assert.doesNotThrow(() => assertNotPaused('tab_b'));
+  // Resuming an unrelated tab leaves this one handed over.
+  setBrowserControlPaused(false, 'tab_b');
+  assert.deepEqual(getBrowserControlState().pausedTabs, ['tab_a']);
+  setBrowserControlPaused(false, 'tab_a');
+  assert.deepEqual(getBrowserControlState().pausedTabs, []);
+  assert.equal(isBrowserControlPaused('tab_a'), false);
+});
+
+test('global pause covers every tab and a global resume also clears per-tab pauses', () => {
+  setBrowserControlPaused(false);
+  setBrowserControlPaused(true, 'tab_a');
+  setBrowserControlPaused(true);
+  assert.equal(getBrowserControlState().paused, true);
+  assert.equal(isBrowserControlPaused('tab_b'), true);
+  assert.throws(() => assertNotPaused('tab_b'), (error) => error.code === 'paused_by_user');
+  setBrowserControlPaused(false);
+  assert.equal(getBrowserControlState().paused, false);
+  assert.deepEqual(getBrowserControlState().pausedTabs, []);
+  assert.equal(isBrowserControlPaused('tab_a'), false);
+});
+
+test('control events carry pausedTabs and releasing a tab only broadcasts when it was paused', () => {
+  const events = [];
+  const off = subscribeBrowserControl((payload) => events.push(payload));
+  try {
+    setBrowserControlPaused(false);
+    events.length = 0;
+    setBrowserControlPaused(true, 'tab_a');
+    const pausedEvent = events.find((e) => e.type === 'control');
+    assert.ok(pausedEvent);
+    assert.equal(pausedEvent.paused, false);
+    assert.deepEqual(pausedEvent.pausedTabs, ['tab_a']);
+    events.length = 0;
+    assert.equal(releaseBrowserTabControl('tab_never_paused'), false);
+    assert.equal(events.length, 0);
+    assert.equal(releaseBrowserTabControl('tab_a'), true);
+    assert.equal(events.length, 1);
+    assert.equal(events[0].type, 'control');
+    assert.deepEqual(events[0].pausedTabs, []);
+    assert.equal(releaseBrowserTabControl('tab_a'), false);
+  } finally {
+    off();
+    setBrowserControlPaused(false);
   }
 });
 

@@ -97,6 +97,12 @@ type BrowserAgentActivity = {
   label?: string;
 };
 
+type BrowserAgentControl = { paused: boolean; pausedTabs: string[] };
+
+function readAgentControl(value: { paused?: boolean; pausedTabs?: string[] } | undefined): BrowserAgentControl {
+  return { paused: Boolean(value?.paused), pausedTabs: Array.isArray(value?.pausedTabs) ? value.pausedTabs : [] };
+}
+
 type BrowserCommand = {
   type: string;
   requestId?: string;
@@ -497,7 +503,10 @@ export function BrowserPanel({
   const [actionError, setActionError] = useState('');
   const [clearing, setClearing] = useState(false);
   const confirmation = useActionConfirmation();
-  const [agentPaused, setAgentPaused] = useState(false);
+  const [agentControl, setAgentControl] = useState<BrowserAgentControl>({ paused: false, pausedTabs: [] });
+  // A tab is handed over when paused on its own or when every tab is paused.
+  const globalAgentPaused = agentControl.paused;
+  const agentPaused = globalAgentPaused || agentControl.pausedTabs.includes(id);
   const [agentActivity, setAgentActivity] = useState<BrowserAgentActivity>({ active: false });
   const [viewportOverride, setViewportOverride] = useState<BrowserViewportOverride | null>(null);
   const stageRef = useRef<HTMLDivElement>(null);
@@ -620,7 +629,7 @@ export function BrowserPanel({
     }).catch(() => {});
     void window.piApi.browserControlState?.().then((state) => {
       if (!cancelled && state) {
-        setAgentPaused(Boolean(state.paused));
+        setAgentControl(readAgentControl(state));
         if (state.activity) {
           setAgentActivity({
             active: Boolean(state.activity.active),
@@ -645,7 +654,7 @@ export function BrowserPanel({
         return;
       }
       if (event?.type === 'control') {
-        setAgentPaused(Boolean((event as { paused?: boolean }).paused));
+        setAgentControl(readAgentControl(event as { paused?: boolean; pausedTabs?: string[] }));
         if (event.activity) {
           setAgentActivity({
             active: Boolean(event.activity.active),
@@ -819,8 +828,10 @@ export function BrowserPanel({
   async function toggleAgentPause() {
     setActionError('');
     try {
-      const next = await window.piApi.browserControlPause({ paused: !agentPaused });
-      setAgentPaused(Boolean(next?.paused));
+      // A global pause can only be lifted as a whole; otherwise hand control back for this tab only.
+      const request = agentPaused && globalAgentPaused ? { paused: false } : { paused: !agentPaused, tabId: id };
+      const next = await window.piApi.browserControlPause(request);
+      setAgentControl(readAgentControl(next));
     } catch (error) {
       setActionError(errorText(error));
     }
@@ -1061,8 +1072,8 @@ export function BrowserPanel({
         <button
           type="button"
           className={`icon-button ${agentPaused ? 'is-active' : ''}`}
-          aria-label={agentPaused ? '继续 Agent 操作' : '暂停 Agent 操作'}
-          title={agentPaused ? '继续 Agent 操作' : '暂停 Agent 操作（接管）'}
+          aria-label={agentPaused ? '继续此标签的 AI 操作' : '接管此标签（暂停 AI 操作）'}
+          title={agentPaused ? '继续此标签的 AI 操作' : '接管此标签（暂停 AI 操作）'}
           onClick={() => void toggleAgentPause()}
         ><Hand /></button>
         <button
@@ -1093,7 +1104,7 @@ export function BrowserPanel({
 
     {agentPaused && <div className="browser-agent-banner" role="status">
       <Hand aria-hidden="true" />
-      <span>已接管：Agent 不会继续操作此浏览器</span>
+      <span>{globalAgentPaused ? '已暂停所有 AI 浏览器操作' : '已接管此标签：AI 不会继续操作'}</span>
       <button type="button" className="text-button" onClick={() => void toggleAgentPause()}>继续</button>
     </div>}
 
@@ -1252,7 +1263,7 @@ export function BrowserPanel({
         </div>
         <button type="button" onClick={() => openGuestTab()}><Plus aria-hidden="true" />新建标签页</button>
         <button type="button" onClick={() => void toggleAgentPause()}>
-          <Hand aria-hidden="true" />{agentPaused ? '继续 Agent 操作' : '暂停 Agent 操作'}
+          <Hand aria-hidden="true" />{agentPaused ? '继续此标签的 AI 操作' : '接管此标签（暂停 AI 操作）'}
         </button>
         <button type="button" onClick={() => void allowCurrentSiteAct()}>
           <Shield aria-hidden="true" />允许当前站点的页面操作
@@ -1431,7 +1442,7 @@ export function BrowserPanel({
           <button
             type="button"
             className="browser-live-stop danger-button"
-            title={agentActivity.label ? `正在执行：${agentActivity.label}（点击立即停止并接管）` : '点击立即停止并接管浏览器'}
+            title={agentActivity.label ? `正在执行：${agentActivity.label}（点击立即停止并接管此标签）` : '点击立即停止并接管此标签'}
             onClick={() => void toggleAgentPause()}
           >
             <Square aria-hidden="true" />

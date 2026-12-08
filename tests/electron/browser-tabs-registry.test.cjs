@@ -42,6 +42,11 @@ const {
 } = require('../../electron/main/domains/browser/service/tabs.cjs');
 const { getBrowserSession } = require('../../electron/main/domains/browser/service/session.cjs');
 const { readConsoleEntries } = require('../../electron/main/domains/browser/service/telemetry.cjs');
+const {
+  getBrowserControlState,
+  isBrowserControlPaused,
+  setBrowserControlPaused,
+} = require('../../electron/main/domains/browser/service/queue.cjs');
 
 test('the Studio guest captures its current document console before tab registration', () => {
   const app = new EventEmitter();
@@ -119,6 +124,24 @@ test('background conversations list and operate only on their own browser guests
   } finally {
     unregisterBrowserTab('scope:a');
     unregisterBrowserTab('scope:b');
+  }
+});
+
+test('closing a handed-over tab releases only its own pause', () => {
+  setBrowserControlPaused(false);
+  registerBrowserTab({ id: 'pause:a', ownerKey: 'conversation:pause', webContentsId: 131 });
+  registerBrowserTab({ id: 'pause:b', ownerKey: 'conversation:pause', webContentsId: 132, active: true });
+  try {
+    setBrowserControlPaused(true, 'pause:a');
+    setBrowserControlPaused(true, 'pause:b');
+    unregisterBrowserTab('pause:a');
+    assert.deepEqual(getBrowserControlState().pausedTabs, ['pause:b']);
+    assert.equal(isBrowserControlPaused('pause:a'), false);
+    assert.equal(isBrowserControlPaused('pause:b'), true);
+    assert.equal(getBrowserControlState().paused, false);
+  } finally {
+    unregisterBrowserTab('pause:b');
+    setBrowserControlPaused(false);
   }
 });
 

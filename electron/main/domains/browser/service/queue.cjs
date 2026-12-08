@@ -211,6 +211,13 @@ function getBrowserControlState() {
   };
 }
 
+/** Drop a closing tab from the per-tab pause set without touching global pause. */
+function releaseBrowserTabControl(tabId) {
+  if (!pausedTabs.delete(String(tabId || ''))) return false;
+  emit();
+  return true;
+}
+
 function subscribeBrowserControl(listener) {
   listeners.add(listener);
   return () => listeners.delete(listener);
@@ -257,6 +264,7 @@ module.exports = {
   getBrowserControlState,
   hasActiveBrowserSession,
   isBrowserControlPaused,
+  releaseBrowserTabControl,
   setBrowserControlPaused,
   subscribeBrowserControl,
 };

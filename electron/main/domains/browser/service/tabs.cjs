@@ -9,6 +9,7 @@ const { webContents } = require('electron');
 const { clearLocalHtmlRoot, isManagedBrowserSession } = require('./session.cjs');
 const { attachWebContentsTelemetry } = require('./telemetry.cjs');
 const { clearTabOutline } = require('./snapshot.cjs');
+const { releaseBrowserTabControl } = require('./queue.cjs');
 
 /** @type {Map<string, object>} */
 const tabs = new Map();
@@ -192,6 +193,7 @@ function unregisterBrowserTab(id) {
   tabs.delete(entry.id);
   if (agentActiveByOwner.get(entry.ownerKey) === entry.id) agentActiveByOwner.delete(entry.ownerKey);
   clearTabOutline(entry.id);
+  releaseBrowserTabControl(entry.id);
   if (entry.webContentsId) byWebContentsId.delete(entry.webContentsId);
   if (activeId === entry.id) {
     activeId = tabs.keys().next().value || '';
