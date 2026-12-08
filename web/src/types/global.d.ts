@@ -646,6 +646,9 @@ declare global {
      */
     toolWindowApi: {
       drag(gesture: import('./tool-window').ToolWindowDrag): Promise<void>;
+      stageAnchor(rect: { x: number; y: number; width: number; height: number }): Promise<void>;
+      stageFrozen(): Promise<void>;
+      onStageFreeze(listener: (dataUrl: string | null) => void): () => void;
       state(): Promise<import('./tool-window').ToolWindowState>;
       onState(listener: (state: import('./tool-window').ToolWindowState) => void): () => void;
       command(owner: string, command: import('./tool-window').ToolWindowCommand): Promise<void>;

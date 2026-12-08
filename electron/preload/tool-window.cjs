@@ -56,6 +56,9 @@ if (process.isMainFrame) {
   contextBridge.exposeInMainWorld('piApi', api);
   contextBridge.exposeInMainWorld('toolWindowApi', {
     drag: invoke('pi:tool-window-drag'),
+    stageAnchor: invoke('pi:tool-window-stage-anchor'),
+    stageFrozen: invoke('pi:tool-window-stage-frozen'),
+    onStageFreeze: subscribe('pi:tool-window-stage-freeze'),
     state: invoke('pi:tool-window-state'),
     onState: subscribe('pi:tool-window-state-changed'),
     command: invoke('pi:tool-window-command'),

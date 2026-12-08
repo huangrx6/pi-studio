@@ -5,7 +5,7 @@ import type { ToolWindowDrag, ToolWindowDragHandle } from '../../types/tool-wind
 
 const edges = ['n', 'ne', 'e', 'se', 's', 'sw', 'w', 'nw'] as const;
 
-export function ToolWindowFrame({ detached, maximized, children }: { detached: boolean; maximized: boolean; children: ReactNode }) {
+export function ToolWindowFrame({ detached, maximized, bare = false, children }: { detached: boolean; maximized: boolean; bare?: boolean; children: ReactNode }) {
   const active = useRef<{ id: number; handle: ToolWindowDragHandle }>();
   const toast = useSettingsToast();
   function send(phase: ToolWindowDrag['phase'], handle: ToolWindowDragHandle, event: PointerEvent) {
@@ -32,11 +32,11 @@ export function ToolWindowFrame({ detached, maximized, children }: { detached: b
     }
     send(phase, current.handle, event);
   }
-  return <div className="tool-window-frame" data-detached={detached || undefined}
+  return <div className="tool-window-frame" data-detached={detached || undefined} data-bare={bare || undefined}
     data-maximized={!detached && maximized ? 'true' : undefined} onPointerDown={start}
     onPointerMove={event => update('update', event)} onPointerUp={event => update('end', event)}
     onPointerCancel={event => update('cancel', event)} onLostPointerCapture={event => update('cancel', event)}>
     <main className="tool-window" aria-label="工具面板">{children}</main>
-    {!detached && edges.map(edge => <div key={edge} className="tool-resize-handle" data-tool-drag={edge} aria-hidden="true" />)}
+    {!detached && !bare && edges.map(edge => <div key={edge} className="tool-resize-handle" data-tool-drag={edge} aria-hidden="true" />)}
   </div>;
 }

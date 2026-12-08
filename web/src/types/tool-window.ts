@@ -42,7 +42,7 @@ export type ToolTab = {
 };
 
 export type ToolWindowGroup = { mountId: string; context: ToolWindowContext; tabs: ToolTab[]; active: string };
-export type ToolWindowState = { groups: ToolWindowGroup[]; key: string; visible: boolean; maximized: boolean; detached: boolean; browserStage?: boolean; stageDocked?: boolean };
+export type ToolWindowState = { groups: ToolWindowGroup[]; key: string; visible: boolean; maximized: boolean; detached: boolean; browserStage?: boolean; stageDocked?: boolean; stageInPanel?: boolean };
 
 export type ToolWindowDragHandle = 'move' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w' | 'nw';
 export type ToolWindowDrag = {
@@ -61,6 +61,7 @@ export type ToolWindowCommand =
   | { kind: 'update'; id: string; title?: string; url?: string; acknowledged?: string }
   | { kind: 'action'; action: ToolWindowAction }
   | { kind: 'status-detail'; panelId: string }
+  | { kind: 'overlay'; open: boolean }
   | { kind: 'start' | 'hide' | 'maximize' | 'detach' | 'embed' | 'return-to-tabs' };
 
 export type QuitConfirmTerminalItem = {

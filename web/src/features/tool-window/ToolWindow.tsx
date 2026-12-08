@@ -97,7 +97,7 @@ export function ToolWindow() {
     setPreferences(next);
   }, [toast]);
   if (state?.browserStage) {
-    return <ToolWindowFrame detached={state.detached} maximized={state.maximized}>
+    return <ToolWindowFrame detached={state.detached} maximized={state.maximized} bare={state.stageInPanel}>
       <AgentBrowserStage state={state} />
     </ToolWindowFrame>;
   }
@@ -123,8 +123,10 @@ function AgentBrowserStage({ state }: { state: ToolWindowState }) {
   const stageTitle = originTag ? `${originTag} · ${tab.customTitle || tab.title}` : (tab.customTitle || tab.title);
   const jumpOwnerKey = tab.originKey || tab.agentOwnerKey;
   const canJump = canJumpToOwner(jumpOwnerKey);
-  return <section className="tool-group" aria-label="AI 浏览器">
-    <header className="tool-tabs" data-tool-drag={detached || maximized ? undefined : 'move'}>
+  // Inside the panel the tab strip belongs to the panel renderer; the stage only renders the page.
+  const inPanel = Boolean(state.stageInPanel);
+  return <section className="tool-group" data-stage-in-panel={inPanel || undefined} aria-label="AI 浏览器">
+    {!inPanel && <header className="tool-tabs" data-tool-drag={detached || maximized ? undefined : 'move'}>
       {stageDocked && <button type="button" className="icon-button" title="返回工具标签" aria-label="返回工具标签"
         onClick={() => command({ kind: 'return-to-tabs' })}><ArrowLeft /></button>}
       <span className="tool-stage-title" title={stageTitle}><Bot aria-hidden="true" /><span>{stageTitle}</span></span>
@@ -142,7 +144,7 @@ function AgentBrowserStage({ state }: { state: ToolWindowState }) {
         {!detached && <button type="button" className="icon-button" title="收起工具面板" aria-label="收起工具面板"
           onClick={() => command({ kind: 'hide' })}><Minus /></button>}
       </div>
-    </header>
+    </header>}
     <div className="tool-content">
       <Suspense fallback={<div className="tool-message" role="status">正在打开浏览器…</div>}>
         <BrowserPanel id={tab.id} url={tab.url || 'about:blank'} visible={visible} autoFocusAddress={false} loadRequest={tab.loadRequest}
@@ -218,6 +220,47 @@ function ToolGroup({ group, selected, visible, detached, maximized, ...appearanc
   const command = useCallback((value: ToolWindowCommand) => {
     void window.toolWindowApi.command(context.key, value).catch(error => toast(errorText(error), 'error'));
   }, [context.key, toast]);
+  // Spike: the active agent tab is covered by its native stage view. Report the slot rect (rAF-coalesced) and
+  // hide the stage only while a DOM menu is open, since the native view sits above every portal.
+  const activeIsAgentStage = Boolean(activeTab?.agentOwnerKey);
+  const stageSlot = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = stageSlot.current;
+    const report = window.toolWindowApi?.stageAnchor;
+    if (!el || !activeIsAgentStage || !shown || !report) return;
+    let frame = 0;
+    let last = '';
+    const send = () => {
+      frame = 0;
+      const rect = el.getBoundingClientRect();
+      if (rect.width < 1 || rect.height < 1) return;
+      const signature = [rect.x, rect.y, rect.width, rect.height].join(',');
+      if (signature === last) return;
+      last = signature;
+      void report({ x: rect.x, y: rect.y, width: rect.width, height: rect.height }).catch(() => {});
+    };
+    const schedule = () => { if (!frame) frame = requestAnimationFrame(send); };
+    const observer = new ResizeObserver(schedule);
+    observer.observe(el);
+    window.addEventListener('resize', schedule);
+    schedule();
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', schedule);
+      if (frame) cancelAnimationFrame(frame);
+    };
+  }, [activeIsAgentStage, shown, active]);
+  const menuOpen = menu !== null;
+  useEffect(() => {
+    if (!activeIsAgentStage && !menuOpen) return;
+    void window.toolWindowApi.command(context.key, { kind: 'overlay', open: menuOpen }).catch(() => {});
+  }, [activeIsAgentStage, menuOpen, context.key]);
+  // Freeze frame: the main process sends the last painted frame right before the native view hides.
+  const [stageFreeze, setStageFreeze] = useState<string | null>(null);
+  useEffect(() => window.toolWindowApi?.onStageFreeze?.((dataUrl: string | null) => {
+    setStageFreeze(dataUrl);
+    if (dataUrl) requestAnimationFrame(() => requestAnimationFrame(() => window.toolWindowApi.stageFrozen().catch(() => {})));
+  }), []);
   useEffect(() => { setMenu(null); }, [active, shown]);
   useEffect(() => { if (!shown) setEditingTabId(null); }, [shown, context.key]);
   useEffect(() => {
@@ -405,6 +448,9 @@ function ToolGroup({ group, selected, visible, detached, maximized, ...appearanc
         </button>)}
       </div>
     </section>}
+    {activeIsAgentStage && <div className="tool-content tool-agent-stage-slot" ref={stageSlot} aria-hidden="true">
+      {stageFreeze && <img className="tool-agent-stage-freeze" src={stageFreeze} alt="" />}
+    </div>}
     {tabs.filter(tab => !tab.agentOwnerKey).map(tab => <ToolContent key={tab.id} tab={tab} context={context} snapshot={snapshot}
       selected={active === tab.id} keepRenderer={selected && active === tab.id}
       active={shown && active === tab.id} command={command} focusTerminal={focusTerminal} {...appearance}/>)}
