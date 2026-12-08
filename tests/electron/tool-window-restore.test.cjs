@@ -188,6 +188,27 @@ test('the mounted stage unmounts for another workspace or a hidden panel and rem
   assert.equal(stage.loads, 1);
 });
 
+test('the standalone window is an explicit alternative that borrows the stage; selecting the panel tab takes it back', async t => {
+  isolateToolDatabase(t);
+  const workbench = createToolWindow();
+  const { agent, stage } = await openPanelWithAgent(workbench);
+  await workbench.command({ kind: 'activate', id: agent });
+  const loads = stage.loads;
+
+  await workbench.command({ kind: 'open-stage-window', id: agent });
+  const [viewer] = workbench.windows;
+  assert.ok(viewer, 'only the explicit command opens a standalone window');
+  assert.equal(viewer.isVisible(), true);
+  assert.deepEqual(viewer.contentView.children, [stage], 'the same stage view moves into the window');
+  assert.ok(!mountedChildren(workbench).includes(stage), 'it is no longer mounted in the panel');
+  assert.equal(stage.loads, loads, 'moving the stage never reloads the guest');
+
+  await workbench.command({ kind: 'activate', id: agent });
+  assert.ok(mountedChildren(workbench).includes(stage), 'selecting the tab takes the stage back');
+  assert.equal(viewer.isVisible(), false);
+  assert.equal(stage.loads, loads);
+});
+
 test('closing the agent tab destroys its stage', async t => {
   isolateToolDatabase(t);
   const workbench = createToolWindow();

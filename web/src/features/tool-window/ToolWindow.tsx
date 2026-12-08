@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState, type Ref } from 'react';
-import { AppWindow, ArrowLeft, Bot, CornerUpLeft, ExternalLink, Filter, Globe, House, Lock, Maximize2, Minus, Minimize2, PanelsTopLeft, Pencil, Plus, RotateCcw, Server, SquareTerminal, Unlock } from 'lucide-react';
+import { AppWindow, Bot, CornerUpLeft, ExternalLink, Filter, Globe, House, Lock, Maximize2, Minus, Minimize2, PanelsTopLeft, Pencil, Plus, RotateCcw, Server, SquareTerminal, Unlock } from 'lucide-react';
 import { ActionMenu, type MenuAction } from '../../shared/ui/ActionMenu';
 import { TabActionsButton } from '../../shared/ui/ScrollableTabList';
 import { tabCloseActions } from '../../shared/lib/tab-close-actions';
@@ -109,7 +109,7 @@ export function ToolWindow() {
 }
 
 function AgentBrowserStage({ state }: { state: ToolWindowState }) {
-  const { visible, stageDocked, detached, maximized } = state;
+  const { visible } = state;
   const group = state.groups[0];
   const tab = group.tabs[0];
   const { context } = group;
@@ -119,17 +119,15 @@ function AgentBrowserStage({ state }: { state: ToolWindowState }) {
   }, [context.key, toast]);
   const title = useCallback((title: string) => command({ kind: 'update', id: tab.id, title }), [command, tab.id]);
   const url = useCallback((url: string) => command({ kind: 'update', id: tab.id, url }), [command, tab.id]);
-  const placementLabel = stageDocked ? '弹出为独立窗口' : '移回浮动工作区';
   const originTag = tab.originWorkspaceName || tab.originTitle;
   const stageTitle = originTag ? `${originTag} · ${tab.customTitle || tab.title}` : (tab.customTitle || tab.title);
   const jumpOwnerKey = tab.originKey || tab.agentOwnerKey;
   const canJump = canJumpToOwner(jumpOwnerKey);
   // Inside the panel the tab strip belongs to the panel renderer; the stage only renders the page.
+  // The standalone window keeps a minimal header: the OS traffic lights close (hide) it.
   const inPanel = Boolean(state.stageInPanel);
   return <section className="tool-group" data-stage-in-panel={inPanel || undefined} aria-label="AI 浏览器">
-    {!inPanel && <header className="tool-tabs" data-tool-drag={detached || maximized ? undefined : 'move'}>
-      {stageDocked && <button type="button" className="icon-button" title="返回工具标签" aria-label="返回工具标签"
-        onClick={() => command({ kind: 'return-to-tabs' })}><ArrowLeft /></button>}
+    {!inPanel && <header className="tool-tabs">
       <span className="tool-stage-title" title={stageTitle}><Bot aria-hidden="true" /><span>{stageTitle}</span></span>
       <div className="tool-window-controls">
         {canJump && jumpOwnerKey && (
@@ -138,12 +136,6 @@ function AgentBrowserStage({ state }: { state: ToolWindowState }) {
             <CornerUpLeft aria-hidden="true" /><span>所属会话</span>
           </button>
         )}
-        <button type="button" className="icon-button tool-placement-button" title={placementLabel} aria-label={placementLabel}
-          onClick={() => command({ kind: stageDocked ? 'detach' : 'embed' })}>
-          {stageDocked ? <ExternalLink aria-hidden="true" /> : <PanelsTopLeft aria-hidden="true" />}<span>{placementLabel}</span>
-        </button>
-        {!detached && <button type="button" className="icon-button" title="收起工具面板" aria-label="收起工具面板"
-          onClick={() => command({ kind: 'hide' })}><Minus /></button>}
       </div>
     </header>}
     <div className="tool-content">
@@ -365,6 +357,12 @@ function ToolGroup({ group, selected, visible, detached, maximized, ...appearanc
             kind: 'action',
             action: { kind: 'focus-owner', targetOwnerKey: jumpTargetOwnerKey, cwd: menuTargetTab?.originCwd },
           }),
+        }] : []),
+        ...(menuTargetTab?.agentOwnerKey ? [{
+          id: 'open-stage-window',
+          label: '在单独窗口中打开',
+          icon: ExternalLink,
+          run: () => command({ kind: 'open-stage-window', id: menuTargetTab.id }),
         }] : []),
         ...(canToggleContextLock && menuTargetTab ? [{
           id: 'toggle-context-lock',

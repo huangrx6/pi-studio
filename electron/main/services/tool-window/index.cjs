@@ -30,7 +30,6 @@ let toolView;
 let host;
 let browserStageWindow;
 let visibleBrowserStage;
-let dockMount;
 // The agent stage mounted over the panel's content slot; hidden only while a tool-view overlay is open.
 let contentStage;
 let contentStageAnchor;
@@ -135,11 +134,10 @@ function visible() {
 }
 
 function state() {
-  return { groups: [...groups], key: activeKey, detached: Boolean(detachedWindow), maximized, visible: visible() && !dockMount };
+  return { groups: [...groups], key: activeKey, detached: Boolean(detachedWindow), maximized, visible: visible() };
 }
 
 function publish() {
-  syncDockedBrowserStage();
   syncContentStage();
   toolContents()?.send('pi:tool-window-state-changed', state());
   for (const stage of browserStages.values()) {
@@ -319,7 +317,6 @@ function openTab(group, request, { agentOwnerKey, origin } = {}) {
   const keepCurrentActive = Boolean(request.background) && Boolean(group.active) && group.tabs.some(item => item.id === group.active);
   if (!agentOwnerKey && !keepCurrentActive) {
     group.active = tab.id;
-    if (!request.background) delete group.dockedBrowserId;
   }
   save(group);
   return tab;
@@ -350,7 +347,6 @@ function fitView() {
   const preset = prefs.defaultSizePreset === 'maximized' ? 'standard' : prefs.defaultSizePreset;
   const bounds = fitToolBounds(area, placement, maximized, preset);
   if (!sameBounds(toolView.getBounds(), bounds)) toolView.setBounds(bounds);
-  fitDockedBrowserStage();
   fitContentStage();
 }
 
@@ -371,7 +367,6 @@ function dragView({ phase, handle, x, y }) {
   const wasMaximized = maximized;
   maximized = atStart && start.maximized;
   if (!sameBounds(toolView.getBounds(), bounds)) toolView.setBounds(bounds);
-  fitDockedBrowserStage();
   fitContentStage();
   if (phase === 'end' && getFloatingWorkspacePreferences().rememberPlacement) {
     saveToolPlacement(placement);
@@ -428,7 +423,6 @@ function createDetachedWindow(prefs) {
   const fitDetachedView = () => {
     const [width, height] = window.getContentSize();
     view.setBounds({ x: 0, y: 0, width, height });
-    fitDockedBrowserStage();
     fitContentStage();
   };
   let placementTimer;
@@ -470,7 +464,6 @@ function closeDetachedWindow() {
   const window = detachedWindow;
   recordDetachedPlacement(window);
   detachedWindow = undefined;
-  syncDockedBrowserStage();
   syncContentStage();
   window.contentView.removeChildView(toolView);
   window.destroy();
@@ -534,9 +527,7 @@ function attachToolShortcuts(contents) {
     if (input.isAutoRepeat) return;
     const group = groupFor(effectiveOwner(context));
     if (tabAction.type === 'close-active') {
-      if (group.dockedBrowserId) {
-        closeTabs(group, [group.dockedBrowserId]);
-      } else if (group.active) {
+      if (group.active) {
         closeTabs(group, [group.active]);
       } else {
         hideTools();
@@ -602,7 +593,6 @@ function loadView() {
     host = undefined;
     loading = undefined;
     embedded = false;
-    syncDockedBrowserStage();
     syncContentStage();
     windowModeOverride = undefined;
     pendingReveal = false;
@@ -627,35 +617,12 @@ function loadView() {
 
 function browserStageState(stage) {
   const context = { ...stage.group.context, key: stage.tab.agentOwnerKey };
-  const docked = dockMount?.stage === stage;
   const inPanel = contentStage?.stage === stage;
   return {
     groups: [{ mountId: stage.tab.id, context, tabs: [stage.tab], active: stage.tab.id }],
-    key: context.key, browserStage: true, stageDocked: docked, stageInPanel: inPanel, detached: !docked || Boolean(detachedWindow),
-    maximized: docked && maximized,
-    visible: docked || inPanel || (visibleBrowserStage === stage && Boolean(browserStageWindow?.isVisible() && !browserStageWindow.isMinimized())),
+    key: context.key, browserStage: true, stageInPanel: inPanel, detached: true, maximized: false,
+    visible: inPanel || (visibleBrowserStage === stage && Boolean(browserStageWindow?.isVisible() && !browserStageWindow.isMinimized())),
   };
-}
-
-function fitDockedBrowserStage() {
-  if (!dockMount || !toolView) return;
-  const bounds = toolView.getBounds();
-  if (!sameBounds(dockMount.stage.view.getBounds(), bounds)) dockMount.stage.view.setBounds(bounds);
-}
-
-function syncDockedBrowserStage() {
-  const stage = browserStages.get(groupByKey(activeKey)?.dockedBrowserId);
-  const parent = stage && toolContents() && visible() ? detachedWindow || host : undefined;
-  if (dockMount && (dockMount.stage !== stage || dockMount.parent !== parent)) {
-    drag = undefined;
-    if (!dockMount.parent.isDestroyed()) dockMount.parent.contentView.removeChildView(dockMount.stage.view);
-    dockMount = undefined;
-  }
-  if (!parent || dockMount) return;
-  // Leave the manual renderer mounted with its current tab and position.
-  dockMount = { stage, parent };
-  fitDockedBrowserStage();
-  parent.contentView.addChildView(stage.view);
 }
 
 /** Map the renderer-reported content slot (tool view CSS px) onto the parent window's view coordinates. */
@@ -690,6 +657,8 @@ function syncContentStage() {
   const parent = stage && toolContents() && visible() ? (detachedWindow || host) : undefined;
   if (contentStage && (contentStage.stage !== stage || contentStage.parent !== parent)) unmountContentStage();
   if (!stage || !parent || contentStage) return;
+  // A stage shown in its standalone window stays there until the tab is explicitly selected again.
+  if (visibleBrowserStage === stage) return;
   contentStage = { stage, parent };
   contentStageHidden = false;
   parent.contentView.addChildView(stage.view);
@@ -725,7 +694,6 @@ async function setContentStageHidden(hidden) {
 }
 
 function activateToolTab(group, tab) {
-  delete group.dockedBrowserId;
   delete tab.suspended;
   group.active = tab.id;
   if (!tab.agentOwnerKey) {
@@ -737,6 +705,12 @@ function activateToolTab(group, tab) {
   const stage = loadBrowserStage(group, tab);
   void stage.loading.then(() => {
     if (group.active !== tab.id) return;
+    // Selecting the tab is the explicit gesture that takes the stage back from its standalone window.
+    if (visibleBrowserStage === stage) {
+      visibleBrowserStage = undefined;
+      browserStageWindow.contentView.removeChildView(stage.view);
+      browserStageWindow.hide();
+    }
     syncContentStage();
     publish();
   }).catch(() => {});
@@ -772,9 +746,7 @@ function closeBrowserStage(tabId) {
   const stage = browserStages.get(tabId);
   if (!stage) return;
   browserStages.delete(tabId);
-  if (stage.group.dockedBrowserId === tabId) delete stage.group.dockedBrowserId;
   if (contentStage?.stage === stage) unmountContentStage();
-  syncDockedBrowserStage();
   if (visibleBrowserStage === stage) {
     visibleBrowserStage = undefined;
     browserStageWindow.contentView.removeChildView(stage.view);
@@ -784,21 +756,20 @@ function closeBrowserStage(tabId) {
   if (!browserStages.size && browserStageWindow) browserStageWindow.destroy();
 }
 
-async function openBrowserStage(group, tab, preferDock = false) {
+/** Open the agent tab's stage in its own window; the in-panel mount remains the default presentation. */
+async function openBrowserStage(group, tab) {
   delete tab.suspended;
   tab.loadGuest = true;
-  tab.loadRequest = randomUUID();
+  // A stage that already runs in the panel must not reload just because it moves to its own window.
+  if (!browserStages.has(tab.id)) tab.loadRequest = randomUUID();
   const stage = loadBrowserStage(group, tab);
   await stage.loading;
   if (browserStages.get(tab.id) !== stage) return;
-  if (preferDock || stage.prefersWorkspace) return dockBrowserStage(stage);
   showBrowserStageWindow(stage);
 }
 
 function showBrowserStageWindow(stage) {
-  stage.prefersWorkspace = false;
-  if (stage.group.dockedBrowserId === stage.tab.id) delete stage.group.dockedBrowserId;
-  syncDockedBrowserStage();
+  if (contentStage?.stage === stage) unmountContentStage();
   if (!browserStageWindow) {
     const area = screen.getDisplayMatching(getWindow().getBounds()).workArea;
     const window = new BaseWindow({ show: false, title: 'AI 浏览器 · Pi Studio', autoHideMenuBar: true,
@@ -828,41 +799,18 @@ function showBrowserStageWindow(stage) {
   publish();
 }
 
-async function dockBrowserStage(stage) {
-  if (!getFloatingWorkspacePreferences().enabled) throw new Error('请先启用浮动工作区');
-  if (visibleBrowserStage === stage) {
-    visibleBrowserStage = undefined;
-    browserStageWindow.contentView.removeChildView(stage.view);
-    browserStageWindow.hide();
-  }
-  stage.prefersWorkspace = true;
-  stage.group.dockedBrowserId = stage.tab.id;
-  // Returning from another conversation must not reveal this page in that conversation.
-  if (stage.group.context.key === activeKey && !visible()) return reveal({ activate: false });
-  publish();
-}
-
 async function browserStageCommand(stage, key, value) {
   if (key !== stage.tab.agentOwnerKey) throw new Error('浏览器工作区已切换');
   if (value.kind === 'update' && value.id === stage.tab.id) return command(stage.group.context.key, value);
   const presentation = browserStageState(stage);
   if (!presentation.visible) return;
-  if (value.kind === 'embed' && !presentation.stageDocked) return dockBrowserStage(stage);
-  if (value.kind === 'detach' && presentation.stageDocked) return showBrowserStageWindow(stage);
-  if (value.kind === 'return-to-tabs' && presentation.stageDocked) {
-    delete stage.group.dockedBrowserId;
-    return publish();
-  }
-  if (value.kind === 'maximize' && presentation.stageDocked) return toggleMaximized();
-  if (value.kind === 'hide') return presentation.stageDocked ? hideTools() : browserStageWindow.hide();
+  if (value.kind === 'hide') return browserStageWindow.hide();
   if (value.kind === 'close' && value.id === stage.tab.id) return closeTabs(stage.group, [stage.tab.id]);
   if (value.kind === 'action' && value.action?.kind === 'settings' && value.action.page === 'browser') {
-    if (presentation.stageDocked) hideTools();
-    else browserStageWindow.hide();
+    browserStageWindow.hide();
     showMainWindow().webContents.send('pi:tool-window-action', { ...value.action, ownerKey: context.key });
   }
   if (value.kind === 'action' && value.action?.kind === 'focus-owner') {
-    if (presentation.stageDocked) hideTools({ overlayOnly: true });
     showMainWindow().webContents.send('pi:tool-window-action', { ...value.action, ownerKey: context.key });
     return;
   }
@@ -876,7 +824,7 @@ async function browserStageCommand(stage, key, value) {
         sessionId: stage.tab.originSessionId,
       },
     });
-    return openBrowserStage(stage.group, tab, presentation.stageDocked);
+    return openBrowserStage(stage.group, tab);
   }
 }
 
@@ -905,7 +853,7 @@ async function reveal({ activate = true } = {}) {
     }
   }
   publishVisibility();
-  if (activate) (dockMount?.stage.view || toolView).webContents.focus();
+  if (activate) toolContents()?.focus();
 }
 
 async function openTools(request, owner = context, options = {}) {
@@ -990,8 +938,10 @@ async function command(key, value) {
       return;
     }
     if (value.kind === 'start') {
-      delete group.dockedBrowserId;
       group.active = '';
+    } else if (value.kind === 'open-stage-window') {
+      const tab = group.tabs.find(item => item.id === value.id);
+      if (tab?.agentOwnerKey) return openBrowserStage(group, tab);
     } else if (value.kind === 'activate') {
       const tab = group.tabs.find(item => item.id === value.id);
       if (!tab) return;
@@ -1396,7 +1346,7 @@ function registerToolWindowIpc() {
   ipcMain.handle('pi:tool-window-drag', (event, gesture) => {
     const stage = browserStageFor(event.sender);
     assertSender(event, stage?.view.webContents || toolContents());
-    if (stage && stage !== dockMount?.stage) return;
+    if (stage) return;
     if (gesture) dragView(gesture);
   });
   ipcMain.handle('pi:tool-window-toggle', event => {
