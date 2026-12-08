@@ -706,7 +706,8 @@ async function setContentStageHidden(hidden) {
   const { stage, parent } = contentStage;
   const started = process.hrtime.bigint();
   if (hidden) {
-    const snapshot = await stage.view.webContents.capturePage().then(image => image.toDataURL()).catch(() => null);
+    // An undrawn or blank guest yields an empty image; fall back to hiding without a freeze frame.
+    const snapshot = await stage.view.webContents.capturePage().then(image => image.isEmpty() ? null : image.toDataURL()).catch(() => null);
     if (!contentStageHideRequested || !contentStage || contentStage.stage !== stage) return;
     if (snapshot) {
       await new Promise(resolve => {

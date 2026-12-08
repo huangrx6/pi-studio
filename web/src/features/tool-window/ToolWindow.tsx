@@ -251,10 +251,21 @@ function ToolGroup({ group, selected, visible, detached, maximized, ...appearanc
     };
   }, [activeIsAgentStage, shown, active]);
   const menuOpen = menu !== null;
+  // Any tool-view-level overlay (menu, toast, dialog) is DOM under the native stage view; hide the stage while one is open.
+  const [portalOverlayOpen, setPortalOverlayOpen] = useState(false);
   useEffect(() => {
-    if (!activeIsAgentStage && !menuOpen) return;
-    void window.toolWindowApi.command(context.key, { kind: 'overlay', open: menuOpen }).catch(() => {});
-  }, [activeIsAgentStage, menuOpen, context.key]);
+    const selector = '[role="menu"], .pi-toast-layer, dialog[open], [role="dialog"]:not([hidden])';
+    const update = () => setPortalOverlayOpen(Boolean(document.querySelector(selector)));
+    const observer = new MutationObserver(update);
+    observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['open', 'hidden'] });
+    update();
+    return () => observer.disconnect();
+  }, []);
+  const overlayOpen = menuOpen || portalOverlayOpen;
+  useEffect(() => {
+    if (!activeIsAgentStage && !overlayOpen) return;
+    void window.toolWindowApi.command(context.key, { kind: 'overlay', open: overlayOpen }).catch(() => {});
+  }, [activeIsAgentStage, overlayOpen, context.key]);
   // Freeze frame: the main process sends the last painted frame right before the native view hides.
   const [stageFreeze, setStageFreeze] = useState<string | null>(null);
   useEffect(() => window.toolWindowApi?.onStageFreeze?.((dataUrl: string | null) => {

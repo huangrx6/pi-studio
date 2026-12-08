@@ -645,6 +645,8 @@ declare global {
      * 所有 invoke 方法都是异步的；事件订阅方法返回取消订阅函数。
      */
     toolWindowApi: {
+      /** QA-only flag (PI_STUDIO_QA=1); production builds expose `false`. */
+      qaToast: boolean;
       drag(gesture: import('./tool-window').ToolWindowDrag): Promise<void>;
       stageAnchor(rect: { x: number; y: number; width: number; height: number }): Promise<void>;
       stageFrozen(): Promise<void>;
@@ -1065,6 +1067,8 @@ declare global {
       attachmentFile(payload: { path: string }): Promise<FilePreviewResult>;
       /** 查询系统里可用来打开该文件的应用。 */
       fileActions(payload: { cwd?: string; path: string; source?: 'workspace' | 'attachment' | 'diff' | 'external'; sessionId?: string }): Promise<{ apps: Array<{ name: string; path: string; icon?: string }> }>;
+      /** 批量确认聊天正文里的路径候选是否真实存在（每次最多 64 条，结果与入参顺序对齐）。 */
+      pathInspect(payload: { cwd?: string; paths: string[] }): Promise<Array<{ exists: boolean; kind?: 'file' | 'directory' }>>;
       /** 用指定应用（或系统默认应用）打开文件。 */
       openWith(payload: { cwd?: string; path: string; appPath?: string; source?: 'workspace' | 'attachment' | 'diff' | 'external'; sessionId?: string }): Promise<{ ok: boolean }>;
       /** 在 Finder 中定位文件。 */

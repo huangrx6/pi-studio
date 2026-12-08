@@ -7,6 +7,7 @@
  * Control: GET http://127.0.0.1:<port>/{probe|snapshot|ai?n=5|count|tabs?n=4|zoom?f=1.25|slow-nav|shot|quit}
  */
 import { createServer } from 'node:http';
+import { randomBytes } from 'node:crypto';
 import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -71,12 +72,49 @@ const guestId = async () => {
   return stagePage ? stagePage.locator('webview').evaluate(v => v.getWebContentsId()) : null;
 };
 let aiRun = null;
+// Loopback + token: this port can drive the isolated test instance, so every request must present the token.
+const token = randomBytes(16).toString('hex');
 const control = createServer(async (req, res) => {
   const json = (value, status = 200) => { res.writeHead(status, { 'content-type': 'application/json' }); res.end(JSON.stringify(value)); };
   const url = new URL(req.url, 'http://x');
+  if (url.searchParams.get('token') !== token) return json({ error: 'forbidden' }, 403);
   try {
     if (url.pathname === '/probe') return json(await probe());
     if (url.pathname === '/state') return json(await tools.evaluate(() => window.toolWindowApi.state()));
+    // QA-only: activate a tab of the current group by id (no arbitrary commands are accepted).
+    if (url.pathname === '/activate') {
+      const id = String(url.searchParams.get('tab') || '');
+      const ok = await tools.evaluate(([key, id]) => window.toolWindowApi.state().then(s => { const g = s.groups.find(x => x.context.key === key); if (!g?.tabs.some(t => t.id === id)) return false; return window.toolWindowApi.command(key, { kind: 'activate', id }).then(() => true); }), [ownerKey, id]);
+      await delay(Number(url.searchParams.get('wait')) || 400);
+      return json({ ok, stage: (await probe()).stage });
+    }
+    // QA-only helpers for the blank/first-navigation cases; URLs are restricted to about:blank or the fixture origin.
+    if (url.pathname === '/nav-blank') {
+      await mainRequire(`const { navigateBrowserTab } = require('./electron/main/domains/browser/service/tabs.cjs'); navigateBrowserTab(arg.tabId, 'about:blank').catch(() => {}); return true;`, { tabId });
+      await delay(Number(url.searchParams.get('wait')) || 600);
+      return json(await probe());
+    }
+    if (url.pathname === '/new-agent') {
+      const target = url.searchParams.get('url') || 'about:blank';
+      if (target !== 'about:blank' && !target.startsWith(origin)) return json({ error: 'url not allowed' }, 400);
+      const id = await mainRequire(`const { requestOpenBrowserTab } = require('./electron/main/domains/browser/service/commands.cjs'); return (await requestOpenBrowserTab(arg.url, { newTab: true })).id;`, { url: target });
+      return json({ tabId: id });
+    }
+    if (url.pathname === '/menu') {
+      const open = url.searchParams.get('close') !== '1';
+      const button = tools.locator('button[aria-label="新建工具标签页"]');
+      if (open) await button.click(); else await tools.keyboard.press('Escape');
+      await delay(Number(url.searchParams.get('wait')) || 900);
+      const freeze = await tools.evaluate(() => { const img = document.querySelector('.tool-agent-stage-freeze'); return { menu: !!document.querySelector('[role="menu"]'), freeze: !!img, natural: img ? img.naturalWidth : 0 }; });
+      return json({ ...freeze, stage: (await probe()).stage });
+    }
+    // QA-only: fire a real toast through the gated hook (PI_STUDIO_QA=1). Fixed message; no code is accepted.
+    if (url.pathname === '/toast') {
+      const tone = ['error', 'info', 'success', 'warning'].includes(url.searchParams.get('tone')) ? url.searchParams.get('tone') : 'error';
+      const duration = Math.min(60_000, Number(url.searchParams.get('ms')) || 8000);
+      const fired = await tools.evaluate(([tone, duration]) => { const t = window.__piQaToast; if (!t) return false; t('QA toast · 测试遮挡', tone, duration); return true; }, [tone, duration]);
+      return json({ fired });
+    }
     // Which webContents actually holds focus right now (main-process truth, not renderer hasFocus).
     if (url.pathname === '/focus') return json(await app.evaluate(({ BrowserWindow, webContents }, mainUrl) => {
       const main = BrowserWindow.getAllWindows().find(w => w.webContents.getURL() === mainUrl);
@@ -99,11 +137,6 @@ const control = createServer(async (req, res) => {
       const cx = wins.toolOwner.x + wins.tool.x + (r.x + r.w / 2) * wins.zoom, cy = wins.toolOwner.y + wins.tool.y + (r.y + r.h / 2) * wins.zoom;
       const win = wins.toolOwner;
       return json({ sel, rect: r, win, tool: wins.tool, zoom: wins.zoom, screen: { x: Math.round(cx), y: Math.round(cy) }, norm: { x: Math.round((cx - win.x) / win.width * 1000), y: Math.round((cy - win.y) / win.height * 1000) } });
-    }
-    if (url.pathname === '/eval') {
-      // QA only: run a snippet in the tool renderer (for toasts and other UI that has no direct trigger).
-      const code = url.searchParams.get('code') || '';
-      return json(await tools.evaluate(new Function('return (async () => { ' + code + ' })()')).catch(error => ({ error: String(error?.message || error) })));
     }
     if (url.pathname === '/guest') return json({ guestId: await guestId(), tabId });
     if (url.pathname === '/snapshot') {
@@ -186,5 +219,6 @@ const control = createServer(async (req, res) => {
 await new Promise(resolve => control.listen(0, '127.0.0.1', resolve));
 const port = control.address().port;
 await writeFile(path.join(output, 'port'), String(port));
+await writeFile(path.join(output, 'token'), token);
 console.log(JSON.stringify({ ready: true, port, tabId, ownerKey, output }));
 process.on('SIGTERM', async () => { await app.close().catch(() => {}); await rm(fixture, { recursive: true, force: true }).catch(() => {}); process.exit(0); });
