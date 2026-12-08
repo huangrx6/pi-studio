@@ -645,8 +645,6 @@ declare global {
      * 所有 invoke 方法都是异步的；事件订阅方法返回取消订阅函数。
      */
     toolWindowApi: {
-      /** QA-only flag (PI_STUDIO_QA=1); production builds expose `false`. */
-      qaToast: boolean;
       drag(gesture: import('./tool-window').ToolWindowDrag): Promise<void>;
       stageAnchor(rect: { x: number; y: number; width: number; height: number }): Promise<void>;
       stageFrozen(): Promise<void>;

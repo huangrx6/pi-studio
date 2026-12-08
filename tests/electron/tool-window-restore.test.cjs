@@ -13,9 +13,10 @@ const load = compileFunction(readFileSync(filename, 'utf8'), ['require', 'module
 const requireFromService = createRequire(filename);
 const owner = { key: 'draft:/restore-fixture', title: 'Restore fixture' };
 
-function createToolWindow() {
+function createToolWindow({ zoom = 1, captureEmpty = false } = {}) {
   const handlers = new Map();
   const windows = [];
+  const views = [];
   const contentView = () => ({
     children: [],
     addChildView(view) { this.children.push(view); },
@@ -23,7 +24,9 @@ function createToolWindow() {
   });
   const sent = [];
   const makeContents = () => Object.assign(new EventEmitter(), {
-    mainFrame: {}, isDestroyed: () => false, focus() {}, send(channel, ...args) { sent.push({ channel, args }); }, getZoomFactor: () => 1,
+    mainFrame: {}, isDestroyed: () => false, focus() {}, send(channel, ...args) { sent.push({ channel, args }); },
+    getZoomFactor: () => zoom, close() { this.closed = true; },
+    capturePage: async () => ({ isEmpty: () => captureEmpty, toDataURL: () => 'data:image/png;base64,freeze' }),
   });
   const host = Object.assign(new EventEmitter(), {
     webContents: makeContents(),
@@ -43,6 +46,7 @@ function createToolWindow() {
   class ToolView {
     loads = 0;
     webContents = Object.assign(makeContents(), { loadURL: async () => { this.loads++; } });
+    constructor() { views.push(this); }
     setBounds(bounds) { this.bounds = bounds; }
     getBounds() { return this.bounds || {}; }
     setBackgroundColor() {}
@@ -60,9 +64,11 @@ function createToolWindow() {
   service.registerToolWindowIpc();
   const invoke = (sender, name, ...args) => handlers.get(`pi:tool-window-${name}`)({ sender, senderFrame: sender.mainFrame }, ...args);
   return {
-    host, windows, sent,
+    host, windows, sent, views,
     openAgent: (targetOwner = owner) => service.dispatchBrowserCommand({ type: 'open', owner: targetOwner, url: 'https://example.test/agent' }),
     stageCommand: (stage, value, targetKey = owner.key) => invoke(stage.webContents, 'command', targetKey, value),
+    stageAnchor: rect => invoke(service.toolContents(), 'stage-anchor', rect),
+    freezeAck: () => invoke(service.toolContents(), 'stage-frozen'),
     open: request => invoke(host.webContents, 'open', request),
     setOwner: next => invoke(host.webContents, 'context', next),
     setSettings: patch => handlers.get('pi:floating-workspace-set-settings')({ sender: host.webContents, senderFrame: host.webContents.mainFrame }, patch),
@@ -90,38 +96,122 @@ function isolateToolDatabase(t) {
   });
 }
 
-test('docking a live stage follows its workspace and rejects late placement commands from parked stages', async t => {
-  isolateToolDatabase(t);
-  const workbench = createToolWindow();
+const mountedChildren = workbench => workbench.host.contentView.children;
+const freezeFrames = workbench => workbench.sent.filter(item => item.channel === 'pi:tool-window-stage-freeze').map(item => item.args[0]);
+
+async function openPanelWithAgent(workbench, options = {}) {
   workbench.setSettings({ scopeMode: 'per-session' });
   workbench.setOwner(owner);
   const manual = await workbench.open({ kind: 'browser', url: 'https://example.test/manual' });
   const agent = await workbench.openAgent();
+  return { manual, agent, stage: workbench.views.at(-1) };
+}
+
+test('activating an agent tab mounts its stage over the panel content slot and unmounts it without reloading on leave', async t => {
+  isolateToolDatabase(t);
+  const workbench = createToolWindow();
+  const { manual, agent, stage } = await openPanelWithAgent(workbench);
+  assert.equal(workbench.windows.length, 0, 'a background open never creates a window');
+  assert.ok(!mountedChildren(workbench).includes(stage));
+
   await workbench.command({ kind: 'activate', id: agent });
-  const [viewer] = workbench.windows;
-  const [stage] = viewer.contentView.children;
-  const move = kind => workbench.stageCommand(stage, { kind });
+  assert.equal(workbench.windows.length, 0, 'activation must not open a separate window');
+  assert.equal(mountedChildren(workbench).at(-1), stage, 'the stage is mounted above the panel renderer');
+  assert.equal(workbench.group().active, agent);
+
+  await workbench.command({ kind: 'activate', id: manual });
+  assert.ok(!mountedChildren(workbench).includes(stage), 'leaving the agent tab unmounts the stage');
+  assert.equal(stage.loads, 1, 'the guest renderer stays alive in the background');
+
+  await workbench.command({ kind: 'activate', id: agent });
+  assert.ok(mountedChildren(workbench).includes(stage));
+  assert.equal(stage.loads, 1);
+});
+
+test('the mounted stage follows the slot rect and zoom reported by the panel renderer', async t => {
+  isolateToolDatabase(t);
+  const workbench = createToolWindow({ zoom: 1.25 });
+  const { agent, stage } = await openPanelWithAgent(workbench);
+  await workbench.command({ kind: 'activate', id: agent });
+  const base = workbench.views[0].getBounds();
+  workbench.stageAnchor({ x: 12, y: 48, width: 600, height: 300 });
+  assert.deepEqual(stage.bounds, { x: base.x + 15, y: base.y + 60, width: 750, height: 375 });
+});
+
+test('a tool-view overlay hides the mounted stage behind a freeze frame and restores it when closed', async t => {
+  isolateToolDatabase(t);
+  const workbench = createToolWindow();
+  const { agent, stage } = await openPanelWithAgent(workbench);
+  await workbench.command({ kind: 'activate', id: agent });
+
+  const hiding = workbench.command({ kind: 'overlay', open: true });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(freezeFrames(workbench), ['data:image/png;base64,freeze'], 'the last painted frame is shown before hiding');
+  assert.ok(mountedChildren(workbench).includes(stage), 'the stage stays until the renderer acknowledged the frame');
+  await workbench.freezeAck();
+  await hiding;
+  assert.ok(!mountedChildren(workbench).includes(stage), 'the stage is detached while the overlay is open');
+
+  await workbench.command({ kind: 'overlay', open: false });
+  assert.ok(mountedChildren(workbench).includes(stage));
+  assert.equal(freezeFrames(workbench).at(-1), null, 'the freeze frame is cleared once the stage is back');
+  assert.equal(stage.loads, 1);
+});
+
+test('an empty capture (undrawn or blank guest) hides the stage without a freeze frame', async t => {
+  isolateToolDatabase(t);
+  const workbench = createToolWindow({ captureEmpty: true });
+  const { agent, stage } = await openPanelWithAgent(workbench);
+  await workbench.command({ kind: 'activate', id: agent });
+  await workbench.command({ kind: 'overlay', open: true });
+  assert.ok(!mountedChildren(workbench).includes(stage), 'the stage still hides');
+  assert.equal(freezeFrames(workbench).length, 0, 'no frame is sent for an empty capture');
+  await workbench.command({ kind: 'overlay', open: false });
+  assert.ok(mountedChildren(workbench).includes(stage));
+});
+
+test('the mounted stage unmounts for another workspace or a hidden panel and remounts without reload', async t => {
+  isolateToolDatabase(t);
+  const workbench = createToolWindow();
+  const { agent, stage } = await openPanelWithAgent(workbench);
+  await workbench.command({ kind: 'activate', id: agent });
   workbench.setOwner({ key: 'draft:/second', title: 'Other workspace' });
-  await move('embed');
-  await move('detach');
-  assert.equal(viewer.isVisible(), false);
-  assert.ok(!workbench.host.contentView.children.includes(stage));
+  assert.ok(!mountedChildren(workbench).includes(stage), 'another workspace never shows this stage');
+  await assert.rejects(workbench.stageCommand(stage, { kind: 'hide' }, 'draft:/second'), /已切换/);
 
   workbench.setOwner(owner);
-  assert.equal(workbench.host.contentView.children.at(-1), stage);
-  assert.equal(workbench.group().active, manual);
-  await move('embed');
-  await move('detach');
-  await move('detach');
-  assert.deepEqual(viewer.contentView.children, [stage]);
-  assert.ok(!workbench.host.contentView.children.includes(stage));
-  await move('embed');
-  await move('return-to-tabs');
-  await move('detach');
-  assert.equal(viewer.isVisible(), false);
-  assert.ok(!workbench.host.contentView.children.includes(stage));
+  assert.ok(mountedChildren(workbench).includes(stage), 'returning to the owning workspace remounts the still-active tab');
+  workbench.hide();
+  assert.ok(!mountedChildren(workbench).includes(stage), 'hiding the panel unmounts the stage');
+  await workbench.open();
+  assert.ok(mountedChildren(workbench).includes(stage), 'showing the panel remounts it');
   assert.equal(stage.loads, 1);
-  assert.equal(getStudioDatabase().getSessionLayout(owner.key, 'tools').active, manual);
+});
+
+test('closing the agent tab destroys its stage', async t => {
+  isolateToolDatabase(t);
+  const workbench = createToolWindow();
+  const { agent, stage } = await openPanelWithAgent(workbench);
+  await workbench.command({ kind: 'activate', id: agent });
+  await workbench.command({ kind: 'close', id: agent });
+  assert.ok(!mountedChildren(workbench).includes(stage));
+  assert.equal(stage.webContents.closed, true);
+});
+
+test('a cold restore never selects an agent tab and creates no stage renderer until it is activated', async t => {
+  isolateToolDatabase(t);
+  const initial = createToolWindow();
+  const { manual, agent } = await openPanelWithAgent(initial);
+  await initial.command({ kind: 'activate', id: agent });
+  closeStudioDatabase();
+
+  const restored = createToolWindow();
+  restored.setOwner(owner);
+  await restored.open();
+  assert.equal(restored.group().active, manual);
+  assert.equal(restored.views.length, 1, 'only the panel renderer exists after a cold restore');
+  await restored.command({ kind: 'activate', id: agent });
+  assert.equal(mountedChildren(restored).at(-1), restored.views.at(-1));
 });
 
 test('cold tool panel restores all saved tabs without opening content, even for the selected tab', async t => {

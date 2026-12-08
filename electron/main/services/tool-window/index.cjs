@@ -31,14 +31,12 @@ let host;
 let browserStageWindow;
 let visibleBrowserStage;
 let dockMount;
-// Spike: one agent stage mounted inside the panel's content area, hidden only while a DOM menu is open.
+// The agent stage mounted over the panel's content slot; hidden only while a tool-view overlay is open.
 let contentStage;
 let contentStageAnchor;
 let contentStageHidden = false;
 let contentStageHideRequested = false;
 let contentStageFreezeAck = null;
-let contentStageToggleCostMs = 0;
-const CONTENT_STAGE_HIDE_MODE = process.env.PI_STUDIO_STAGE_HIDE === 'invisible' ? 'invisible' : 'detach';
 const browserStages = new Map();
 const browserStageHosts = new WeakSet();
 let detachedWindow;
@@ -704,7 +702,6 @@ async function setContentStageHidden(hidden) {
   contentStageHideRequested = hidden;
   if (!contentStage || contentStageHidden === hidden) return;
   const { stage, parent } = contentStage;
-  const started = process.hrtime.bigint();
   if (hidden) {
     // An undrawn or blank guest yields an empty image; fall back to hiding without a freeze frame.
     const snapshot = await stage.view.webContents.capturePage().then(image => image.isEmpty() ? null : image.toDataURL()).catch(() => null);
@@ -718,26 +715,13 @@ async function setContentStageHidden(hidden) {
       if (!contentStageHideRequested || !contentStage) return;
     }
     contentStageHidden = true;
-    if (CONTENT_STAGE_HIDE_MODE === 'invisible') stage.view.setVisible(false);
-    else parent.contentView.removeChildView(stage.view);
+    parent.contentView.removeChildView(stage.view);
   } else {
     contentStageHidden = false;
-    if (CONTENT_STAGE_HIDE_MODE === 'invisible') stage.view.setVisible(true);
-    else { parent.contentView.addChildView(stage.view); fitContentStage(); }
+    parent.contentView.addChildView(stage.view);
+    fitContentStage();
     toolContents()?.send('pi:tool-window-stage-freeze', null);
   }
-  contentStageToggleCostMs = Number(process.hrtime.bigint() - started) / 1e6;
-}
-
-function contentStageProbe() {
-  if (!contentStage) return { mounted: false, hideMode: CONTENT_STAGE_HIDE_MODE };
-  const { stage, parent } = contentStage;
-  return {
-    mounted: true, hideMode: CONTENT_STAGE_HIDE_MODE, hidden: contentStageHidden, toggleCostMs: contentStageToggleCostMs,
-    tabId: stage.tab.id, attached: Boolean(parent) && parent.contentView.children.includes(stage.view),
-    bounds: stage.view.getBounds(), anchor: contentStageAnchor, toolBounds: toolView?.getBounds(),
-    zoom: toolContents()?.getZoomFactor(), detached: Boolean(detachedWindow),
-  };
 }
 
 function activateToolTab(group, tab) {
@@ -1534,7 +1518,6 @@ module.exports = {
   dispatchBrowserCommand,
   browserConversationOwner,
   assertToolTab,
-  contentStageProbe,
   adoptDraftTools,
   forgetToolWindowOwners,
   inspectActiveToolActivity,

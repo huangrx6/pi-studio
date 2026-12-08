@@ -144,15 +144,6 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     };
   }, [api]);
 
-  // QA-only hook for the isolated tool-window test run (gated by PI_STUDIO_QA=1 in the preload); never set in production.
-  useEffect(() => {
-    const bridge = (window as unknown as { toolWindowApi?: { qaToast?: boolean } }).toolWindowApi;
-    if (!bridge?.qaToast) return;
-    const target = window as unknown as { __piQaToast?: typeof api };
-    target.__piQaToast = api;
-    return () => { if (target.__piQaToast === api) delete target.__piQaToast; };
-  }, [api]);
-
   const setAction = useCallback<SetActionToast>((id, entry) => {
     setActions((previous) => {
       const next = new Map(previous);

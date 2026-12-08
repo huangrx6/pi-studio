@@ -17,6 +17,7 @@ import { useExtensionUiSnapshot } from '../extensions/use-extension-ui';
 import type { ExtensionNotice } from '../extensions/ExtensionSlot';
 import { ToolWindowFrame } from './ToolWindowFrame';
 import { ToolTabList } from './ToolTabList';
+import { isToolViewOverlayPresent } from './tool-view-overlay';
 import './styles/tool-window.css';
 
 const loadTerminalPanel = () => import('../terminal/TerminalPanel').then(module => ({ default: module.TerminalPanel }));
@@ -220,8 +221,8 @@ function ToolGroup({ group, selected, visible, detached, maximized, ...appearanc
   const command = useCallback((value: ToolWindowCommand) => {
     void window.toolWindowApi.command(context.key, value).catch(error => toast(errorText(error), 'error'));
   }, [context.key, toast]);
-  // Spike: the active agent tab is covered by its native stage view. Report the slot rect (rAF-coalesced) and
-  // hide the stage only while a DOM menu is open, since the native view sits above every portal.
+  // The active agent tab is covered by its native stage view: report the slot rect (rAF-coalesced) and hide the
+  // stage while any tool-view overlay is open, since the native view sits above every portal (tool-view-overlay.ts).
   const activeIsAgentStage = Boolean(activeTab?.agentOwnerKey);
   const stageSlot = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -251,11 +252,9 @@ function ToolGroup({ group, selected, visible, detached, maximized, ...appearanc
     };
   }, [activeIsAgentStage, shown, active]);
   const menuOpen = menu !== null;
-  // Any tool-view-level overlay (menu, toast, dialog) is DOM under the native stage view; hide the stage while one is open.
   const [portalOverlayOpen, setPortalOverlayOpen] = useState(false);
   useEffect(() => {
-    const selector = '[role="menu"], .pi-toast-layer, dialog[open], [role="dialog"]:not([hidden])';
-    const update = () => setPortalOverlayOpen(Boolean(document.querySelector(selector)));
+    const update = () => setPortalOverlayOpen(isToolViewOverlayPresent());
     const observer = new MutationObserver(update);
     observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['open', 'hidden'] });
     update();

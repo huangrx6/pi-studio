@@ -38,7 +38,7 @@ html.tool-panel-page, html.tool-panel-page body { background: transparent; }
   border-radius: 0;
   box-shadow: none;
 }
-/* Spike: an agent stage embedded in the panel content area has no frame of its own. */
+/* An agent stage embedded in the panel content area has no frame of its own. */
 .tool-panel-page #root:has(> .tool-window-frame[data-bare]) {
   padding: 0;
 }
@@ -333,7 +333,7 @@ html.tool-panel-page, html.tool-panel-page body { background: transparent; }
   flex-direction: column;
   overflow: auto;
 }
-/* Spike: placeholder under the native agent stage view; its rect is reported to the main process. */
+/* Placeholder under the native agent stage view; its rect is reported to the main process. */
 .tool-agent-stage-slot {
   position: relative;
   overflow: hidden;

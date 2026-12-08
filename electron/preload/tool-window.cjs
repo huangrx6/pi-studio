@@ -55,8 +55,6 @@ if (process.isMainFrame) {
   })) api[name] = invoke('pi:browser-' + channel);
   contextBridge.exposeInMainWorld('piApi', api);
   contextBridge.exposeInMainWorld('toolWindowApi', {
-    // QA-only: lets an isolated test run trigger a real toast. Off unless PI_STUDIO_QA=1.
-    qaToast: process.env.PI_STUDIO_QA === '1',
     drag: invoke('pi:tool-window-drag'),
     stageAnchor: invoke('pi:tool-window-stage-anchor'),
     stageFrozen: invoke('pi:tool-window-stage-frozen'),
