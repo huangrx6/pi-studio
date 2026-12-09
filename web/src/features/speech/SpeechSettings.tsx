@@ -18,6 +18,7 @@ import { SettingsPageHeader } from '../../shared/settings/SettingsPageHeader';
 import { PreferenceGroup, PreferenceRow } from '../../shared/settings/PreferenceGroup';
 import { SegmentedOptions } from '../appearance/appearance-controls';
 import { useSettingsToast } from '../../shared/settings/SettingsToast';
+import { useActionConfirmation } from '../../shared/ui/ConfirmDialog';
 import { Select } from '../../shared/ui/Select';
 import { LoadingState } from '../../shared/ui/LoadingState';
 import type { Preferences } from '../../shared/lib/preferences';
@@ -164,6 +165,7 @@ export function SpeechSettings({
   const [saving, setSaving] = useState(false);
 
   // 本地模型实时下载进度
+  const confirmation = useActionConfirmation();
   const [liveProgress, setLiveProgress] = useState<Record<string, SpeechDownloadProgress>>({});
 
   // 快捷键录制
@@ -338,6 +340,13 @@ export function SpeechSettings({
   };
 
   const handleDeleteModel = async (modelId: string, modelName: string) => {
+    const accepted = await confirmation.confirm({
+      title: `删除本地语音模型「${modelName}」？`,
+      description: '删除后将移除本机已下载的模型文件，下次离线使用需要重新下载。',
+      confirmLabel: '删除模型',
+      tone: 'danger',
+    });
+    if (!accepted) return;
     try {
       const next = await window.piApi.speechLocalDelete({ modelId, workspacePath: workspace });
       setState(next);
@@ -1113,6 +1122,7 @@ export function SpeechSettings({
           </PreferenceGroup>
         )}
       </div>
+      {confirmation.dialog}
     </div>
   );
 }

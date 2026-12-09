@@ -195,3 +195,56 @@ test('the queue starts the oldest eligible role within the shared concurrency li
     removeSubagentProfile(role);
   }
 });
+
+test('roleModelSettings resolves unique bare model IDs, accepts inherit tokens, and gives actionable errors', () => {
+  const { roleModelSettings } = require('../../electron/main/domains/subagents/role-runtime.cjs');
+  const catalog = [
+    { provider: 'anthropic', id: 'claude-sonnet-4-5' },
+    { provider: 'zhipu', id: 'glm-5.4' },
+    { provider: 'openai', id: 'shared-model' },
+    { provider: 'azure', id: 'shared-model' },
+  ];
+  const models = {
+    getModels: () => catalog,
+    getModel: (provider, id) => catalog.find(item => item.provider === provider && item.id === id),
+  };
+  const piAi = { getSupportedThinkingLevels: () => ['low', 'medium', 'high'] };
+  const parent = { model: { provider: 'zhipu', modelId: 'glm-5.4' }, thinkingLevel: 'medium' };
+  const defaults = { defaultModel: '', defaultThinking: '', maxThinking: '' };
+
+  // Bare modelId uniquely matching an enabled model resolves automatically.
+  assert.deepEqual(
+    roleModelSettings({ model: 'claude-sonnet-4-5' }, null, defaults, models, piAi, parent).requestedModel,
+    { provider: 'anthropic', modelId: 'claude-sonnet-4-5' },
+  );
+
+  // Bare modelId matching parent provider wins even if another provider also has it.
+  assert.deepEqual(
+    roleModelSettings({ model: 'shared-model' }, null, defaults, models, piAi, {
+      ...parent,
+      model: { provider: 'openai', modelId: 'gpt-5' },
+    }).requestedModel,
+    { provider: 'openai', modelId: 'shared-model' },
+  );
+
+  // Ambiguous bare modelId lists available provider/modelId candidates and hints omitting model.
+  assert.throws(
+    () => roleModelSettings({ model: 'shared-model' }, null, defaults, models, piAi, parent),
+    /openai\/shared-model.*azure\/shared-model.*省略 model/,
+  );
+
+  // Inherit sentinel tokens fall back cleanly instead of throwing.
+  for (const token of ['inherit', 'parent', 'default', '  ']) {
+    assert.equal(roleModelSettings({ model: token }, null, defaults, models, piAi, parent).requestedModel, undefined);
+  }
+
+  // Unknown bare modelId and unknown provider/modelId guide the caller to omit model.
+  assert.throws(
+    () => roleModelSettings({ model: 'nonexistent-sonnet' }, null, defaults, models, piAi, parent),
+    /provider\/modelId.*请省略 model.*zhipu\/glm-5\.4/,
+  );
+  assert.throws(
+    () => roleModelSettings({ model: 'anthropic/missing' }, null, defaults, models, piAi, parent),
+    /不存在或尚未启用.*请省略 model.*zhipu\/glm-5\.4/,
+  );
+});

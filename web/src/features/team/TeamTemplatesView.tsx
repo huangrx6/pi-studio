@@ -11,6 +11,7 @@ import {
   UserPlus,
 } from 'lucide-react';
 import { errorText } from '../../shared/lib/error-text';
+import { useActionConfirmation } from '../../shared/ui/ConfirmDialog';
 import { LoadingState } from '../../shared/ui/LoadingState';
 import { SettingsDialog } from '../../shared/settings/SettingsDialog';
 import { useToast } from '../../shared/ui/Toast';
@@ -114,6 +115,7 @@ export function TeamTemplatesView({
   const [hosts, setHosts] = useState<TeamExecutionHost[]>([]);
 
   const [sourceFilter, setSourceFilter] = useState<SourceFilter>('all');
+  const confirmation = useActionConfirmation();
   const [categoryFilter, setCategoryFilter] = useState<TeamBotTemplateCategory>('all');
   const [query, setQuery] = useState('');
 
@@ -213,39 +215,28 @@ export function TeamTemplatesView({
             <small>个</small>
           </>
         ),
-        badge: `${TEAM_BOT_TEMPLATES.length} 官方内置`,
-        badgeTone: 'neutral',
-        sub: `自定义 ${customTemplates.length} 个 · 内置 ${TEAM_BOT_TEMPLATES.length} 个`,
+        sub: `自定义 ${customTemplates.length} · 内置 ${TEAM_BOT_TEMPLATES.length}`,
       },
       {
         key: 'custom',
-        label: '我的自定义模板',
+        label: '自定义模板',
         value: (
           <>
             {customTemplates.length}
             <small>个</small>
           </>
         ),
-        badge: customTemplates.length > 0 ? '跨项目复用' : '支持沉淀',
-        badgeTone: customTemplates.length > 0 ? 'accent' : 'neutral',
-        sub: customTemplates.length > 0
-          ? `其中 ${boundEngineCount} 个已预设专属官方 CLI 与模型`
-          : '可从零新建，或从「AI 成员」一键保存为模板',
+        sub: boundEngineCount > 0 ? `${boundEngineCount} 个已绑定引擎` : undefined,
       },
       {
         key: 'bots',
-        label: '现有 AI 成员',
+        label: 'AI 成员',
         value: (
           <>
             {existingBots.length}
             <small>名</small>
           </>
         ),
-        badge: existingBots.length > 0 ? '可提取沉淀' : '待创建',
-        badgeTone: existingBots.length > 0 ? 'success' : 'neutral',
-        sub: existingBots.length > 0
-          ? '可将表现优秀的成员配置提取为标准模板'
-          : '点击任意模板即可一键生成首位上岗成员',
       },
     ];
   }, [allTemplates.length, customTemplates, existingBots.length]);
@@ -258,6 +249,13 @@ export function TeamTemplatesView({
 
   async function handleDeleteTemplate(tpl: TeamBotTemplateRecord) {
     if (tpl.builtin) return;
+    const accepted = await confirmation.confirm({
+      title: `删除自定义模板「${tpl.name}」？`,
+      description: '删除后将永久移除该模板配置，无法恢复；已基于此模板创建的 AI 成员不受影响。',
+      confirmLabel: '删除模板',
+      tone: 'danger',
+    });
+    if (!accepted) return;
     try {
       await window.piApi.teamDeleteBotTemplate(tpl.id);
       if (inspectingTemplateId === tpl.id) setInspectingTemplateId(null);
@@ -639,6 +637,7 @@ export function TeamTemplatesView({
           onClose={() => setCreatingFromTemplate(null)}
         />
       )}
+      {confirmation.dialog}
     </TeamWorkspaceShell>
   );
 }

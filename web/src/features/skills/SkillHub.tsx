@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { SettingsEmptyState } from '../../shared/settings/SettingsEmptyState';
 import { SkillSourceEmptyVisual } from '../../shared/settings/SettingsEmptyVisuals';
+import { useActionConfirmation } from '../../shared/ui/ConfirmDialog';
 import { LoadingIndicator, LoadingState } from '../../shared/ui/LoadingState';
 import type {
   SkillCatalogItem,
@@ -64,6 +65,7 @@ function SkillHubScope({
   onCommitted,
   onNotify,
 }: Props) {
+  const confirmation = useActionConfirmation();
   const [snapshot, setSnapshot] = useState<SkillHubSnapshot | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -120,6 +122,13 @@ function SkillHubScope({
   }
 
   async function removeSource(source: SkillSource) {
+    const accepted = await confirmation.confirm({
+      title: `移除技能源「${source.name}」？`,
+      description: '移除后，技能中心将停止读取该来源；已经安装的技能仍可继续使用。',
+      confirmLabel: '移除来源',
+      tone: 'danger',
+    });
+    if (!accepted) return;
     setSourceBusyId(source.id);
     setError('');
     try {
@@ -220,6 +229,7 @@ function SkillHubScope({
         if (live.current) void load(false);
       }}
     />}
+    {confirmation.dialog}
   </section>;
 }
 

@@ -51,11 +51,50 @@ function assertBudgetAvailable(parentConversationId, defaults, state, profile, p
   return { ...usage, parentConversationId, ...(warnings.length ? { warning: warnings.join('\n') } : {}) };
 }
 
+const INHERIT_MODEL_TOKENS = new Set(['parent', 'inherit', 'default']);
+
 function modelRef(value) {
   if (typeof value !== 'string') return undefined;
-  const slash = value.indexOf('/');
-  if (slash <= 0 || slash === value.length - 1) return undefined;
-  return { provider: value.slice(0, slash), modelId: value.slice(slash + 1) };
+  const trimmed = value.trim();
+  const slash = trimmed.indexOf('/');
+  if (slash <= 0 || slash === trimmed.length - 1) return undefined;
+  return { provider: trimmed.slice(0, slash), modelId: trimmed.slice(slash + 1) };
+}
+
+function parentModelLabel(agent) {
+  return agent?.model?.provider && agent?.model?.modelId
+    ? `${agent.model.provider}/${agent.model.modelId}`
+    : '';
+}
+
+function resolveModelArgument(rawValue, models, agent) {
+  if (typeof rawValue !== 'string') return { ref: undefined, inherited: true };
+  const trimmed = rawValue.trim();
+  if (!trimmed || INHERIT_MODEL_TOKENS.has(trimmed.toLowerCase())) {
+    return { ref: undefined, inherited: true };
+  }
+  const explicit = modelRef(trimmed);
+  if (explicit) return { ref: explicit, inherited: false };
+
+  const parentProvider = agent?.model?.provider;
+  if (parentProvider && models?.getModel?.(parentProvider, trimmed)) {
+    return { ref: { provider: parentProvider, modelId: trimmed }, inherited: false };
+  }
+  const catalog = typeof models?.getModels === 'function' ? models.getModels() : [];
+  const exactMatches = catalog.filter((item) => item?.id === trimmed && item?.provider);
+  const matches = exactMatches.length > 0
+    ? exactMatches
+    : catalog.filter((item) => typeof item?.id === 'string' && item.id.toLowerCase() === trimmed.toLowerCase() && item?.provider);
+  if (matches.length === 1) {
+    return { ref: { provider: matches[0].provider, modelId: matches[0].id }, inherited: false };
+  }
+  const parentLabel = parentModelLabel(agent);
+  const inheritHint = `如无需切换模型，请省略 model 参数以继承当前会话模型${parentLabel ? `（${parentLabel}）` : ''}。`;
+  if (matches.length > 1) {
+    const candidates = matches.slice(0, 5).map((item) => `${item.provider}/${item.id}`).join('、');
+    throw new Error(`子智能体模型必须使用 provider/modelId 格式：「${trimmed}」匹配到多个来源（${candidates}）。${inheritHint}`);
+  }
+  throw new Error(`子智能体模型必须使用 provider/modelId 格式（未找到已启用的模型「${trimmed}」）。${inheritHint}`);
 }
 
 function thinkingRank(level) {
@@ -63,10 +102,14 @@ function thinkingRank(level) {
 }
 
 function roleModelSettings(args, profile, defaults, models, piAi, agent) {
-  const selectedModel = profile?.model || args.model || defaults.defaultModel;
-  const requestedModel = profile?.model === 'parent' ? undefined : modelRef(selectedModel);
-  if (args.model && !profile?.model && !requestedModel) {
-    throw new Error('子智能体模型必须使用 provider/modelId 格式');
+  let requestedModel;
+  if (profile?.model) {
+    requestedModel = profile.model === 'parent' ? undefined : modelRef(profile.model);
+  } else if (typeof args.model === 'string' && args.model.trim()) {
+    const resolved = resolveModelArgument(args.model, models, agent);
+    requestedModel = resolved.inherited ? modelRef(defaults.defaultModel) : resolved.ref;
+  } else {
+    requestedModel = modelRef(defaults.defaultModel);
   }
   if (profile?.model && requestedModel) {
     const db = getStudioDatabase();
@@ -93,7 +136,10 @@ function roleModelSettings(args, profile, defaults, models, piAi, agent) {
     ? models.getModel(requestedModel.provider, requestedModel.modelId)
     : undefined;
   if (requestedModel && !childModel) {
-    throw new Error(`子智能体模型不存在或尚未启用：${requestedModel.provider}/${requestedModel.modelId}`);
+    const parentLabel = parentModelLabel(agent);
+    throw new Error(
+      `子智能体模型不存在或尚未启用：${requestedModel.provider}/${requestedModel.modelId}。请省略 model 参数以继承当前会话模型${parentLabel ? `（${parentLabel}）` : ''}，或使用设置中已启用的 provider/modelId。`,
+    );
   }
   const effectiveModel = childModel || (requestedThinking && agent.model && models?.getModel(agent.model.provider, agent.model.modelId));
   if (effectiveModel && requestedThinking) {

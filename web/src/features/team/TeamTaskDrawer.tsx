@@ -20,6 +20,7 @@ import {
   X,
 } from 'lucide-react';
 import { errorText } from '../../shared/lib/error-text';
+import { useActionConfirmation } from '../../shared/ui/ConfirmDialog';
 import { LoadingState } from '../../shared/ui/LoadingState';
 import { Select } from '../../shared/ui/Select';
 import { useToast } from '../../shared/ui/Toast';
@@ -68,6 +69,7 @@ export function TeamTaskDrawer({
   onDeleted: () => void;
 }) {
   const toast = useToast();
+  const confirmation = useActionConfirmation();
   const [tab, setTab] = useState<DrawerTab>(task.status === 'in_review' ? 'diff' : 'overview');
   const [title, setTitle] = useState(task.title);
   const [description, setDescription] = useState(task.description);
@@ -348,6 +350,14 @@ export function TeamTaskDrawer({
   }
 
   async function handleDiscardWorktree() {
+    const accepted = await confirmation.confirm({
+      title: `丢弃任务 #${task.seqNo} 的隔离工作树？`,
+      description: '丢弃后将移除该任务工作树中的未合并代码改动与临时分支，无法恢复。',
+      confirmLabel: '丢弃工作树',
+      tone: 'danger',
+      kind: 'discard',
+    });
+    if (!accepted) return;
     setBusyAction('discard');
     try {
       await window.piApi.teamDiscardTaskWorktree(task.id, { force: false });
@@ -362,6 +372,13 @@ export function TeamTaskDrawer({
   }
 
   async function handleDelete() {
+    const accepted = await confirmation.confirm({
+      title: `删除任务 #${task.seqNo}「${task.title}」？`,
+      description: '删除后将永久移除任务记录、执行日志与相关隔离工作树，无法恢复。',
+      confirmLabel: '删除任务',
+      tone: 'danger',
+    });
+    if (!accepted) return;
     setBusyAction('delete');
     try {
       await window.piApi.teamDeleteTask(task.id);
@@ -869,6 +886,7 @@ export function TeamTaskDrawer({
           </div>
         </footer>
       </aside>
+      {confirmation.dialog}
     </div>
   );
 }

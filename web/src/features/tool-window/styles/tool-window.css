@@ -214,41 +214,6 @@ html.tool-panel-page, html.tool-panel-page body { background: transparent; }
 .tool-tab[data-agent-tab='true'] > button:first-child > svg:first-child {
   color: var(--accent);
 }
-.tool-scope-filter {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: 4px;
-  height: 24px;
-  max-width: 148px;
-  padding: 0 7px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-control);
-  background: var(--surface-soft);
-  color: var(--muted);
-  font-size: var(--text-caption);
-  cursor: pointer;
-}
-.tool-scope-filter:hover {
-  background: var(--nav-hover-bg);
-  color: var(--text);
-}
-.tool-scope-filter[data-active='true'] {
-  border-color: var(--accent);
-  background: var(--nav-selected-bg);
-  color: var(--text);
-}
-.tool-scope-filter svg {
-  flex: none;
-  width: var(--icon-xs);
-  height: var(--icon-xs);
-}
-.tool-scope-filter span {
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
 .tool-tab.is-editing {
   padding-inline: var(--space-2);
   background: var(--surface-canvas);

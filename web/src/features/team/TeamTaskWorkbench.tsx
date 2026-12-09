@@ -19,6 +19,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { errorText } from '../../shared/lib/error-text';
+import { useActionConfirmation } from '../../shared/ui/ConfirmDialog';
 import { LoadingState } from '../../shared/ui/LoadingState';
 import { useToast } from '../../shared/ui/Toast';
 import { FileKindIcon } from '../../shared/files/FileKindIcon';
@@ -75,6 +76,7 @@ export function TeamTaskWorkbench({
   onRefresh: () => Promise<void>;
 }) {
   const toast = useToast();
+  const confirmation = useActionConfirmation();
   const [selectedTab, setTab] = useState<WorkbenchTab | null>(null);
   const [diff, setDiff] = useState<TeamTaskDiff | null>(null);
   const [diffLoading, setDiffLoading] = useState(true);
@@ -448,6 +450,14 @@ export function TeamTaskWorkbench({
   }
 
   async function handleDiscard() {
+    const accepted = await confirmation.confirm({
+      title: `丢弃任务 #${task.seqNo} 的隔离工作树？`,
+      description: '丢弃后将移除该任务工作树中的未合并代码改动与临时分支，无法恢复。',
+      confirmLabel: '丢弃工作树',
+      tone: 'danger',
+      kind: 'discard',
+    });
+    if (!accepted) return;
     setBusyAction('discard');
     try {
       await window.piApi.teamDiscardTaskWorktree(task.id, { force: false });
@@ -954,6 +964,7 @@ export function TeamTaskWorkbench({
           )}
         </div>
       </div>
+      {confirmation.dialog}
     </section>
   );
 }

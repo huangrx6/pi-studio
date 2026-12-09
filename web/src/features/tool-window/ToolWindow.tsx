@@ -1,7 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState, type Ref } from 'react';
-import { AppWindow, Bot, CornerUpLeft, ExternalLink, Filter, Globe, House, Lock, Maximize2, Minus, Minimize2, PanelsTopLeft, Pencil, Pin, PinOff, Plus, RotateCcw, Server, SquareTerminal, Unlock } from 'lucide-react';
+import { AppWindow, Bot, CornerUpLeft, ExternalLink, Globe, House, Lock, Maximize2, Minus, Minimize2, PanelsTopLeft, Pencil, Pin, PinOff, Plus, RotateCcw, Server, SquareTerminal, Unlock } from 'lucide-react';
 import { ActionMenu, type MenuAction } from '../../shared/ui/ActionMenu';
-import { TabActionsButton } from '../../shared/ui/ScrollableTabList';
 import { tabCloseActions } from '../../shared/lib/tab-close-actions';
 import { formatShortcut, formatShortcutParts, matchesShortcut, normalizeShortcuts } from '../../shared/lib/shortcuts';
 import { trackDismissFocus } from '../../shared/lib/keyboard-navigation';
@@ -204,11 +203,8 @@ function ToolGroup({ group, selected, visible, detached, alwaysOnTop, globalPaus
   const [menu, setMenu] = useState<ToolMenu | null>(null);
   const [editingTabId, setEditingTabId] = useState<string | null>(null);
   const [pendingCloseTabId, setPendingCloseTabId] = useState<string | null>(null);
-  const [workspaceFilter, setWorkspaceFilter] = useState<'all' | 'current'>('all');
   const [remoteHosts, setRemoteHosts] = useState<RemoteHost[]>([]);
   const shortcuts = normalizeShortcuts(appearance.preferences.shortcuts);
-  const tabMenuButton = useRef<HTMLButtonElement>(null);
-  const tabMenuExpanded = menu?.kind === 'tabs' && menu.anchor === tabMenuButton.current;
   const menuId = useId();
   const focusTerminal = useRef<() => void>(() => {});
   const returnTab = useRef('');
@@ -230,25 +226,6 @@ function ToolGroup({ group, selected, visible, detached, alwaysOnTop, globalPaus
     return set;
   }, [tabs]);
   const showOriginBadges = isGlobalGroup || distinctOriginCwds.size > 1;
-  const currentProjectTabCount = useMemo(() => {
-    if (!context.cwd) return 0;
-    return tabs.filter(tab => tab.originCwd === context.cwd).length;
-  }, [context.cwd, tabs]);
-  const currentFilterVisibleCount = useMemo(() => {
-    if (!context.cwd) return tabs.length;
-    return tabs.filter(tab => !tab.originCwd || tab.originCwd === context.cwd).length;
-  }, [context.cwd, tabs]);
-  const canFilterByWorkspace = isGlobalGroup
-    && Boolean(context.cwd)
-    && currentProjectTabCount > 0
-    && currentFilterVisibleCount < tabs.length;
-  useEffect(() => {
-    if (!canFilterByWorkspace && workspaceFilter !== 'all') setWorkspaceFilter('all');
-  }, [canFilterByWorkspace, workspaceFilter]);
-  const filteredTabs = useMemo(() => {
-    if (!canFilterByWorkspace || workspaceFilter !== 'current' || !context.cwd) return tabs;
-    return tabs.filter(tab => !tab.originCwd || tab.originCwd === context.cwd);
-  }, [canFilterByWorkspace, context.cwd, tabs, workspaceFilter]);
   useEffect(() => {
     if (!shown) return;
     let alive = true;
@@ -468,7 +445,7 @@ function ToolGroup({ group, selected, visible, detached, alwaysOnTop, globalPaus
         icon: target.contextLocked ? Unlock : Lock,
         run: () => command({ kind: 'toggle-context-lock', id: target.id }),
       }] : []),
-      ...tabCloseActions(filteredTabs, targetTabId, (ids, keepId) => {
+      ...tabCloseActions(tabs, targetTabId, (ids, keepId) => {
         if (ids.length === 1 && keepId === undefined) {
           requestCloseTab(ids[0]);
           return;
@@ -483,7 +460,7 @@ function ToolGroup({ group, selected, visible, detached, alwaysOnTop, globalPaus
         command({ kind: 'close-tabs', ids, keepId });
       }),
     ];
-  }, [agentTabStates, command, context.cwd, currentWorkspaceName, filteredTabs, requestCloseTab, tabs]);
+  }, [agentTabStates, command, context.cwd, currentWorkspaceName, requestCloseTab, tabs]);
 
   const tabActions: MenuAction[] = menu?.kind === 'tabs' ? buildTabActionsFor(menu.tabId) : [];
 
@@ -571,7 +548,7 @@ function ToolGroup({ group, selected, visible, detached, alwaysOnTop, globalPaus
   return <section className="tool-group" hidden={!selected} {...(!selected && { inert: '' })} aria-label={context.title} data-menu-open={menu ? true : undefined}>
     <header className="tool-tabs" data-tool-drag={detached || maximized ? undefined : 'move'}
       onDoubleClick={event => { if (!detached && !(event.target as Element).closest('button, .tool-tab, input')) command({ kind: 'maximize' }); }}>
-      <ToolTabList tabs={filteredTabs} active={active} visible={shown} editingId={editingTabId}
+      <ToolTabList tabs={tabs} active={active} visible={shown} editingId={editingTabId}
         showOriginBadges={showOriginBadges} currentCwd={context.cwd} agentTabStates={agentTabStates}
         onClose={requestCloseTab}
         onMenu={(tabId, anchor) => openNativeOrFallbackMenu('tabs', anchor, tabId)}
@@ -589,33 +566,6 @@ function ToolGroup({ group, selected, visible, detached, alwaysOnTop, globalPaus
           if (tab.kind === 'terminal' && active === tab.id) focusTerminal.current?.();
           command({ kind: 'activate', id: tab.id });
         }} />
-      {canFilterByWorkspace && (
-        <button
-          type="button"
-          className="tool-scope-filter"
-          data-active={workspaceFilter === 'current' || undefined}
-          aria-pressed={workspaceFilter === 'current'}
-          title={workspaceFilter === 'current'
-            ? `仅显示「${currentWorkspaceName}」和通用标签（${filteredTabs.length}/${tabs.length}），点击显示全部`
-            : `当前显示全部项目标签（${tabs.length}），点击仅看「${currentWorkspaceName}」`}
-          onClick={() => {
-            const nextFilter = workspaceFilter === 'all' ? 'current' : 'all';
-            setWorkspaceFilter(nextFilter);
-            if (nextFilter === 'current' && context.cwd) {
-              const matching = tabs.filter(tab => !tab.originCwd || tab.originCwd === context.cwd);
-              if (active && !matching.some(tab => tab.id === active)) {
-                const fallback = matching.find(tab => !tab.agentOwnerKey);
-                if (fallback) command({ kind: 'activate', id: fallback.id });
-              }
-            }
-          }}
-        >
-          <Filter aria-hidden="true" />
-          <span>{workspaceFilter === 'current' ? `${currentWorkspaceName} (${filteredTabs.length}/${tabs.length})` : '全部'}</span>
-        </button>
-      )}
-      {tabs.length > 0 && <TabActionsButton buttonRef={tabMenuButton} expanded={tabMenuExpanded} menuId={menuId}
-        onOpen={anchor => openNativeOrFallbackMenu('tabs', anchor, active)} onClose={() => setMenu(null)} />}
       {tabs.length > 0 && <button type="button" className="icon-button" title="新建工具标签页" aria-label="新建工具标签页" aria-haspopup="menu"
         aria-expanded={menu?.kind === 'add'} aria-controls={menu?.kind === 'add' ? menuId : undefined}
         onClick={event => openNativeOrFallbackMenu('add', event.currentTarget)}

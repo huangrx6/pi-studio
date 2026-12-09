@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowUpRight,
   BookmarkPlus,
   Check,
   Copy,
@@ -15,6 +14,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { errorText } from '../../shared/lib/error-text';
+import { useActionConfirmation } from '../../shared/ui/ConfirmDialog';
 import { LoadingState } from '../../shared/ui/LoadingState';
 import { Select } from '../../shared/ui/Select';
 import { SettingsDialog } from '../../shared/settings/SettingsDialog';
@@ -677,6 +677,7 @@ export function TeamMembersView({
   onOpenSettings?: (page?: SettingsTab) => void;
 }) {
   const toast = useToast();
+  const confirmation = useActionConfirmation();
   const { overview, loading, error, reload } = useTeamWorkspace();
   const [resources, setResources] = useState<TeamBotResources | null>(null);
   const [engines, setEngines] = useState<TeamEngineInfo[]>([]);
@@ -765,47 +766,45 @@ export function TeamMembersView({
     return [
       {
         key: 'bots',
-        label: '已建档 AI 成员',
+        label: 'AI 成员',
         value: (
           <>
             {overview.bots.length}
             <small>名</small>
           </>
         ),
-        badge: externalBotCount > 0 ? `${externalBotCount} 外部 CLI` : '随时扩编',
-        badgeTone: externalBotCount > 0 ? 'accent' : 'neutral',
+        badge: externalBotCount > 0 ? `${externalBotCount} 外部 CLI` : undefined,
+        badgeTone: 'accent',
         sub: overview.bots.length
-          ? `内置 ${overview.bots.length - externalBotCount} 名 · 异构官方 CLI ${externalBotCount} 名`
-          : '可自由绑定任意已安装官方 CLI 或从下方模板快速创建',
+          ? `内置 ${overview.bots.length - externalBotCount} · 外部 ${externalBotCount}`
+          : undefined,
       },
       {
         key: 'engines',
-        label: '官方 CLI 探测',
+        label: '可用引擎',
         value: (
           <>
             {readyOfficialCount}
             <small>/ {officialEngines.length || 15}</small>
           </>
         ),
-        badge: readyOfficialCount > 1 ? '多引擎就绪' : '内置就绪',
-        badgeTone: 'success',
         progress: readyRatio,
-        sub: availableOfficialEngines.map((e) => ENGINE_META[e.id]?.shortName || e.name).join(' · ') || 'Pi Studio 内置引擎',
+        sub: availableOfficialEngines.slice(0, 4).map((e) => ENGINE_META[e.id]?.shortName || e.name).join(' · ') || 'Pi Studio',
       },
       {
         key: 'quota',
-        label: '并行配额与执行位置',
+        label: '并发配额',
         value: (
           <>
             {overview.settings.maxConcurrentTasks}
             <small>并发</small>
           </>
         ),
-        badge: remoteHostCount > 0 ? `本机 + ${remoteHostCount} SSH` : '本机执行',
+        badge: remoteHostCount > 0 ? `本机 + ${remoteHostCount} SSH` : '本机',
         badgeTone: 'neutral',
         sub: overview.settings.globalConcurrencyCap
-          ? `全局安全阀最多 ${overview.settings.globalConcurrencyCap} 活跃`
-          : '团队并行配额完全独立管理',
+          ? `全局上限 ${overview.settings.globalConcurrencyCap}`
+          : undefined,
       },
     ];
   }, [overview, officialEngines, availableOfficialEngines, hosts]);
@@ -840,6 +839,16 @@ export function TeamMembersView({
   }
 
   async function handleDeleteBot(bot: TeamBot) {
+    const activeTask = activeTaskByBotId.get(bot.id);
+    const accepted = await confirmation.confirm({
+      title: `删除 AI 成员「${bot.name}」？`,
+      description: activeTask
+        ? `该成员正在执行任务 #${activeTask.seqNo}。删除后将永久移除成员配置，并从已加入的群聊中移出，无法恢复。`
+        : '删除后将永久移除该成员的引擎、模型与角色指令配置，并从已加入的群聊中移出，无法恢复。',
+      confirmLabel: '删除成员',
+      tone: 'danger',
+    });
+    if (!accepted) return;
     try {
       await window.piApi.teamDeleteBot(bot.id);
       if (inspectingBotId === bot.id) setInspectingBotId(null);
@@ -896,36 +905,13 @@ export function TeamMembersView({
         </>
       }
     >
-      {/* AI Members Grid or Flagship 3D Empty Stage */}
+      {/* AI Members Grid or Empty Stage */}
       <section className="team-section" aria-label="AI 成员列表">
-        <div className="team-section-head">
-          <h2>AI 成员 ({overview.bots.length})</h2>
-          <div className="tm-roster-head-links">
-            {onOpenSettings ? (
-              <>
-                <button
-                  type="button"
-                  className="tm-roster-setting-link"
-                  onClick={() => onOpenSettings('team-engines')}
-                >
-                  <span>管理外部 CLI 引擎</span>
-                  <ArrowUpRight size={13} aria-hidden="true" />
-                </button>
-                <span className="tm-roster-link-sep" aria-hidden="true">·</span>
-                <button
-                  type="button"
-                  className="tm-roster-setting-link"
-                  onClick={() => onOpenSettings('team-orchestration')}
-                >
-                  <span>编排与并发配额</span>
-                  <ArrowUpRight size={13} aria-hidden="true" />
-                </button>
-              </>
-            ) : (
-              <span>每个成员独立建档，可加入多个项目群聊并承接看板任务</span>
-            )}
+        {overview.bots.length > 0 && (
+          <div className="team-section-head">
+            <h2>成员列表 ({overview.bots.length})</h2>
           </div>
-        </div>
+        )}
         {overview.bots.length ? (
           <div className="tm-char-grid">
             {overview.bots.map((bot) => {
@@ -1049,21 +1035,8 @@ export function TeamMembersView({
         ) : (
           <div className="tm-empty-stage">
             <TeamHeroSculpture art="members" />
-            <h3>组建你的异构官方 CLI 研发团队</h3>
-            <p>
-              为不同岗位绑定 Claude Code、Codex、Gemini CLI、Antigravity、OpenCode、Qwen、Kimi 或 Pi Studio 内置引擎，
-              同一 CLI 也能按不同模型与权限档位复用于多个角色。
-            </p>
-            <div className="tm-empty-pillars">
-              <div className="tm-empty-pillar">
-                <strong>零侵入原生配置</strong>
-                <span>外部官方 CLI 默认直接沿用其本地鉴权、Skill 与 MCP，不改动宿主配置目录。</span>
-              </div>
-              <div className="tm-empty-pillar">
-                <strong>Worktree 隔离叠加</strong>
-                <span>需要共享 Studio Skill 时，仅在隔离 Worktree 内软链注入并通过 .git/info/exclude 隐藏。</span>
-              </div>
-            </div>
+            <h3>还没有 AI 成员</h3>
+            <p>为不同岗位绑定本地 CLI 或内置引擎，用于群聊协作和看板任务。</p>
             <div className="tm-empty-actions">
               <button
                 type="button"
@@ -1071,7 +1044,7 @@ export function TeamMembersView({
                 onClick={() => openCreateBlank(undefined)}
               >
                 <Plus size={14} aria-hidden="true" />
-                创建第一位 AI 成员
+                新建 AI 成员
               </button>
               {onOpenTemplates && (
                 <button
@@ -1080,7 +1053,7 @@ export function TeamMembersView({
                   onClick={onOpenTemplates}
                 >
                   <LayoutTemplate size={14} aria-hidden="true" />
-                  前往模板库挑选
+                  从模板库挑选
                 </button>
               )}
             </div>
@@ -1135,6 +1108,7 @@ export function TeamMembersView({
           onClose={() => setSavingTemplateBot(null)}
         />
       )}
+      {confirmation.dialog}
     </TeamWorkspaceShell>
   );
 }

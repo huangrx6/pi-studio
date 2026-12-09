@@ -179,43 +179,42 @@ export function TeamCommandInbox({
     return [
       {
         key: 'active',
-        label: '活跃舰队',
+        label: '运行中',
         value: (
           <>
             {snapshot.counts.active}
             <small>/ {snapshot.counts.maxConcurrent}</small>
           </>
         ),
-        badge: snapshot.counts.queued > 0 ? `排队 ${snapshot.counts.queued}` : '即时响应',
+        badge: snapshot.counts.queued > 0 ? `排队 ${snapshot.counts.queued}` : undefined,
         badgeTone: snapshot.counts.active > 0 ? 'success' : 'neutral',
         progress: ratio,
-        sub: snapshot.counts.active > 0 ? '多个官方 CLI 正在隔离 Worktree 并行开发' : '当前所有执行席位空闲待命',
       },
       {
         key: 'decision',
         label: '需我拍板',
         value: decisionCount,
-        badge: decisionCount > 0 ? '待处理' : '已清零',
-        badgeTone: decisionCount > 0 ? 'warning' : 'neutral',
+        badge: decisionCount > 0 ? '待处理' : undefined,
+        badgeTone: 'warning',
         wash: decisionCount > 0 ? 'warning' : 'none',
-        sub: `DAG 审批 ${snapshot.planApprovals.length} · 遇阻求助 ${snapshot.escalations.length + snapshot.blockedTasks.length}`,
+        sub: decisionCount > 0
+          ? `审批 ${snapshot.planApprovals.length} · 求助 ${snapshot.escalations.length + snapshot.blockedTasks.length}`
+          : undefined,
       },
       {
         key: 'review',
         label: '待我验收',
         value: reviewCount,
-        badge: reviewCount > 0 ? '可交付' : '无积压',
-        badgeTone: reviewCount > 0 ? 'accent' : 'neutral',
+        badge: reviewCount > 0 ? '可交付' : undefined,
+        badgeTone: 'accent',
         wash: reviewCount > 0 ? 'accent' : 'none',
-        sub: `已累计交付完成 ${snapshot.counts.done} 个任务`,
+        sub: `已完成 ${snapshot.counts.done}`,
       },
       {
         key: 'cost',
-        label: '累计参考成本',
+        label: '参考成本',
         value: formatCostUsd(snapshot.totalCostUsd),
-        badge: `${snapshot.bots.length} 名成员`,
-        badgeTone: 'neutral',
-        sub: '跨异构 CLI 运行开销统一归集统计',
+        sub: `${snapshot.bots.length} 名成员`,
       },
     ];
   }, [snapshot, decisionCount, reviewCount]);
@@ -237,7 +236,7 @@ export function TeamCommandInbox({
               ? `${decisionCount} 项待拍板`
               : activeCount > 0
                 ? `${activeCount} 个任务运行中`
-                : '全舰队平稳待命'}
+                : '空闲待命'}
           </span>
         ) : undefined
       }
@@ -268,30 +267,18 @@ export function TeamCommandInbox({
       {completelyIdle ? (
         <div className="tm-empty-stage">
           <TeamHeroSculpture art="inbox" />
-          <h3>指挥台已全部清零，全舰队待命中</h3>
-          <p>
-            当前没有待审批的 DAG 编排计划、遇阻求助或待验收任务。你可以前往协作看板派发并行任务，或在 AI 成员页配置新的官方 CLI 引擎。
-          </p>
-          <div className="tm-empty-pillars">
-            <div className="tm-empty-pillar">
-              <strong>跨项目统一裁决</strong>
-              <span>任何 Worktree 中的 CLI 遇阻求助或 Lead 拆解的 DAG 计划都会自动汇聚至此。</span>
-            </div>
-            <div className="tm-empty-pillar">
-              <strong>多端实时同步</strong>
-              <span>审批、唤醒与待验收计数同步驱动托盘菜单栏与已配对的手机端指挥台。</span>
-            </div>
-          </div>
+          <h3>暂无待办事项</h3>
+          <p>当前没有待审批、遇阻或待验收的任务。</p>
           <div className="tm-empty-actions">
             {onOpenBoard && (
               <button type="button" className="primary-button" onClick={onOpenBoard}>
                 <Columns3 size={14} aria-hidden="true" />
-                前往协作看板派发任务
+                前往协作看板
               </button>
             )}
             {onOpenMembers && (
               <button type="button" className="secondary-button" onClick={onOpenMembers}>
-                管理 AI 成员与官方 CLI
+                管理 AI 成员
               </button>
             )}
           </div>
