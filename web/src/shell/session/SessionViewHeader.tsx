@@ -9,9 +9,9 @@ export function SessionViewHeader({ title, summary, children, back, className = 
   className?: string;
 }) {
   return <header className={`session-view-head${back ? ' has-back' : ''} ${className}`}>
-    <div><h2>{title}</h2>{summary && <p>{summary}</p>}</div>
-    {children}
     {back && <button type="button" className="icon-button session-view-back" aria-label={back.label}
       title={back.label} onClick={back.onClick}><ArrowLeft aria-hidden="true" /></button>}
+    <div className="session-view-title"><h2>{title}</h2>{summary && <p>{summary}</p>}</div>
+    {children && <div className="session-view-actions">{children}</div>}
   </header>;
 }

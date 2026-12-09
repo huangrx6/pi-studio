@@ -159,10 +159,10 @@
 .markdown code {
   padding: 1px 5px;
   margin-inline: 1px;
-  border: 1px solid var(--transcript-code-border);
+  border: 0;
   border-radius: var(--radius-tag);
   background: var(--transcript-code-bg);
-  color: var(--text-1);
+  color: var(--transcript-code-fg);
   font: var(--markdown-code-size)/var(--leading-tight) var(--mono);
 }
 .markdown pre { margin: 14px 0; padding: 14px 16px; overflow: auto; border: 1px solid var(--divider); border-radius: var(--radius-card); background: var(--code-bg); font: var(--markdown-code-size)/var(--leading-relaxed) var(--mono); }

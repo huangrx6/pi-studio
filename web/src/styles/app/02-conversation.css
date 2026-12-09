@@ -237,7 +237,7 @@ composer-dock 仍留在普通文档流中而不是绝对定位，因此消息不
   scroll-behavior: auto;
   scrollbar-gutter: stable;
   contain: layout paint;
-  padding: var(--space-8) var(--session-gutter) var(--space-8);
+  padding: var(--space-8) var(--session-gutter) calc(var(--space-8) + 20px);
   mask-image: linear-gradient(to bottom, var(--mask-opaque) 0, var(--mask-opaque) calc(100% - 26px), transparent 100%);
   -webkit-mask-image: linear-gradient(to bottom, var(--mask-opaque) 0, var(--mask-opaque) calc(100% - 26px), transparent 100%);
 }

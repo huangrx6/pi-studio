@@ -8,7 +8,10 @@ import {
   extractLiveThoughtExcerpt,
   extractThoughtHeadline,
   formatTurnDuration,
+  partitionTurnNarrativeBlocks,
   resolveTurnFilePath,
+  summarizeNarrativeJournal,
+  summarizeNarrativeWorkstream,
 } from '../../web/src/features/conversation/transcript/narrative-stream-model.ts';
 import { buildTurnContent } from '../../web/src/features/conversation/transcript/turn-content.ts';
 
@@ -252,4 +255,94 @@ test('live streaming respects browser_type privacy and redacted thinking', () =>
     ...phases[0].steps.flatMap((step) => [step.prefix, step.fileLabel, step.detail, step.liveThoughtExcerpt]),
   ].filter(Boolean).join(' ');
   assert.doesNotMatch(renderedText, /secret-token|敏感内部推理/);
+});
+
+test('summarizeNarrativeWorkstream and summarizeNarrativeJournal honestly reflect mixed actions with neutral summary icon', () => {
+  const results = new Map([
+    result('e1', [{ type: 'text', text: 'edited' }]),
+    result('c1', [{ type: 'text', text: 'ok' }]),
+    result('c2', [{ type: 'text', text: 'ok' }]),
+    result('m1', [{ type: 'text', text: 'mcp ok' }]),
+  ]);
+  const built = buildTurnContent([
+    {
+      role: 'assistant',
+      content: [
+        thinking('先修改测试脚本，再重新运行校验。'),
+        call('e1', 'edit', { path: 'scripts/qa/qa-browser.mjs' }),
+        call('c1', 'bash', { command: 'node scripts/qa/qa-browser.mjs' }),
+        call('c2', 'bash', { command: 'git diff --stat' }),
+        call('m1', 'mcp__github__list_issues', {}),
+      ],
+    },
+  ], results, false);
+
+  const blocks = buildNarrativeBlocks(built.segments);
+  const phases = buildNarrativePhases(blocks[0].entries, results, blocks[0].toolImages);
+  const allSteps = phases.flatMap((phase) => phase.steps);
+  const summary = summarizeNarrativeWorkstream(phases, allSteps);
+  assert.equal(summary.icon, 'summary');
+  assert.equal(summary.title, '执行过程');
+  assert.equal(summary.meta, '修改 qa-browser.mjs · 运行 2 条命令 · 调用工具 1 次');
+
+  const journalSummary = summarizeNarrativeJournal(allSteps, 1);
+  assert.equal(journalSummary.icon, 'summary');
+  assert.equal(journalSummary.title, '执行过程');
+  assert.equal(journalSummary.meta, '修改 qa-browser.mjs · 运行 2 条命令 · 调用工具 1 次');
+
+  // Mixed bash + thinking never pretends to be bash-only.
+  const bashAndThinkResults = new Map([
+    result('b1', [{ type: 'text', text: 'ok' }]),
+    result('b2', [{ type: 'text', text: 'ok' }]),
+  ]);
+  const bashAndThink = buildTurnContent([
+    {
+      role: 'assistant',
+      content: [
+        thinking('分析命令输出'),
+        call('b1', 'bash', { command: 'ls' }),
+        thinking('继续检查'),
+        call('b2', 'bash', { command: 'pwd' }),
+      ],
+    },
+  ], bashAndThinkResults, false);
+  const btPhases = buildNarrativePhases(buildNarrativeBlocks(bashAndThink.segments)[0].entries, bashAndThinkResults);
+  const btSteps = btPhases.flatMap((phase) => phase.steps);
+  const btJournal = summarizeNarrativeJournal(btSteps, 1);
+  assert.equal(btJournal.icon, 'summary');
+  assert.equal(btJournal.title, '执行过程');
+  assert.equal(btJournal.meta, '运行 2 条命令 · 思考 2 次');
+});
+
+test('partitionTurnNarrativeBlocks folds multi-cycle work + narration ahead of final answer while preserving generated images', () => {
+  const built = buildTurnContent([
+    { role: 'assistant', content: [text('先检查测试日志。'), call('c1', 'bash', { command: 'npm test' })] },
+    { role: 'assistant', content: [text('发现失败点，继续修复。'), call('e1', 'edit', { path: 'src/app.ts' })] },
+    { role: 'assistant', content: [call('g1', 'generate_image', { prompt: 'diagram' })] },
+    { role: 'assistant', content: [text('已定位根因并修复完成。')] },
+  ], new Map([
+    result('c1', [{ type: 'text', text: 'failed' }]),
+    result('e1', [{ type: 'text', text: 'edited' }]),
+    result('g1', [{ type: 'text', text: 'ok' }, tinyPng]),
+  ]), false);
+
+  const blocks = buildNarrativeBlocks(built.segments);
+  const partitioned = partitionTurnNarrativeBlocks(blocks);
+  assert.equal(partitioned.useProcessJournal, true);
+  assert.equal(partitioned.hasFinalAnswer, true);
+  assert.equal(partitioned.processImages.length, 0);
+  assert.equal(partitioned.trailingBlocks.some((block) => block.kind === 'images'), true);
+  assert.equal(partitioned.trailingBlocks.some((block) => block.kind === 'text' && block.text.includes('已定位根因')), true);
+  assert.deepEqual(
+    partitioned.processBlocks.map((block) => block.kind),
+    ['text', 'work', 'text', 'work'],
+  );
+
+  // Single work block + final answer stays a simple NarrativeWorkstream without extra journal wrapping.
+  const simple = partitionTurnNarrativeBlocks(buildNarrativeBlocks(buildTurnContent([
+    { role: 'assistant', content: [call('r1', 'read', { path: 'README.md' })] },
+    { role: 'assistant', content: [text('读取完成。')] },
+  ], new Map([result('r1', [{ type: 'text', text: 'hi' }])]), false).segments));
+  assert.equal(simple.useProcessJournal, false);
+  assert.equal(simple.hasFinalAnswer, true);
 });

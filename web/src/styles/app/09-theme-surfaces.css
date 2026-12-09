@@ -52,7 +52,7 @@ body { background: var(--bg); color: var(--text); }
 .markdown a.md-path-link { color: var(--text-1); }
 .markdown a.md-path-link:hover { color: var(--link); }
 .markdown pre { border-color: var(--divider); background: var(--code-bg); }
-.markdown code { background: var(--transcript-code-bg); border-color: var(--transcript-code-border); }
+.markdown code { background: var(--transcript-code-bg); color: var(--transcript-code-fg); border: 0; }
 .markdown pre code { background: var(--transparent); border: 0; }
 .markdown a.md-path-link > .md-path-label > code,
 .markdown a.md-path-link > code { background: var(--transparent); border: 0; }
@@ -65,7 +65,8 @@ body { background: var(--bg); color: var(--text); }
 .markdown .hljs-comment, .markdown .hljs-quote { color: var(--faint); }
 .assistant-response .markdown h1, .assistant-response .markdown h2 { color: var(--text); }
 .assistant-response .markdown pre { background: var(--code-bg); border-color: var(--divider); }
-.assistant-response .markdown code { background: var(--transcript-code-bg); border-color: var(--transcript-code-border); }
+.assistant-response .markdown code { background: var(--transcript-code-bg); color: var(--transcript-code-fg); border: 0; }
+.assistant-response.is-narration .markdown code { background: var(--narration-code-bg); color: var(--narration-code-fg); border: 0; }
 .assistant-response .markdown pre code { background: var(--transparent); border: 0; }
 .assistant-response .markdown a.md-path-link > .md-path-label > code,
 .assistant-response .markdown a.md-path-link > code { background: var(--transparent); border: 0; }
@@ -434,7 +435,9 @@ body { background: var(--bg); color: var(--text); }
   scroll-behavior: auto;
   scrollbar-gutter: stable;
   contain: layout paint;
-  padding: var(--space-8) var(--space-8) var(--space-6);
+  padding: var(--space-8) var(--session-gutter) calc(var(--space-8) + 20px);
+  mask-image: linear-gradient(to bottom, var(--mask-opaque) 0, var(--mask-opaque) calc(100% - 26px), transparent 100%);
+  -webkit-mask-image: linear-gradient(to bottom, var(--mask-opaque) 0, var(--mask-opaque) calc(100% - 26px), transparent 100%);
 }
 .temporary-scroll > .chat-column { min-height: 100%; }
 .temporary-empty {

@@ -1413,7 +1413,6 @@ class MetricsRuntime {
     return [{
       kind: 'text',
       text: [
-        session.running ? (session.stage || '执行中') : '最近请求',
         `${tpsMetric.value} ${tpsMetric.unit}`,
         `TTFT ${compactFooterDuration(ttft)}`,
       ].join(' · '),

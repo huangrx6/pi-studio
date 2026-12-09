@@ -1,5 +1,5 @@
 import { memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ChevronDown, Maximize2 } from 'lucide-react';
+import { ChevronDown, ChevronUp, Maximize2 } from 'lucide-react';
 import { FileKindIcon } from '../../../shared/files/FileKindIcon';
 import { Markdown } from '../../../shared/markdown/Markdown';
 import type { StepCollapse, StepDisplay } from '../../../shared/lib/preferences';
@@ -10,7 +10,10 @@ import { LiveIndicatorGlyph } from './LiveIndicatorGlyph';
 import {
   buildNarrativePhases,
   formatTurnDuration,
+  summarizeNarrativeJournal,
+  summarizeNarrativeWorkstream,
   type NarrativeStepItem,
+  type ProcessJournalBlock,
 } from './narrative-stream-model.ts';
 import { StepGlyph } from './StepGlyph';
 import type { ActivityEntry } from './turn-content.ts';
@@ -298,9 +301,9 @@ function NarrativeWorkstreamComponent({
     );
   }
 
-  const singleToolPhase = phases.length === 1 && phases[0].toolCount > 0 ? phases[0] : null;
-  const summaryGlyphKind = singleToolPhase ? singleToolPhase.icon : 'summary';
-  const summaryTitle = singleToolPhase ? singleToolPhase.headline : '执行过程';
+  const summary = summarizeNarrativeWorkstream(phases, allSteps);
+  const summaryGlyphKind = summary.icon;
+  const summaryTitle = summary.title;
   const isRunning = live && allSteps.some((step) => step.status === 'running');
   const keepOpen = policy === 'keep-open' || density === 'detailed';
   const isOpen = userOpen ?? (live || keepOpen);
@@ -320,13 +323,13 @@ function NarrativeWorkstreamComponent({
             onClick={() => setUserOpen(!isOpen)}
           >
             <span
-              className={`narrative-icon is-${summaryGlyphKind}${singleToolPhase?.icon === 'agent' && !isRunning ? ' is-agent-done' : ''}`}
+              className={`narrative-icon is-${summaryGlyphKind}${summaryGlyphKind === 'agent' && !isRunning ? ' is-agent-done' : ''}`}
               aria-hidden="true"
             >
               <StepGlyph kind={summaryGlyphKind} />
             </span>
             <span className="narrative-group-title">{summaryTitle}</span>
-            {!singleToolPhase && <span className="narrative-stream-count">{allSteps.length} 步</span>}
+            {summary.meta && <span className="narrative-stream-count">{summary.meta}</span>}
             {isRunning && <span className="narrative-running-dot" aria-hidden="true" />}
             <ChevronDown className="narrative-chevron" aria-hidden="true" />
           </button>
@@ -347,6 +350,196 @@ function NarrativeWorkstreamComponent({
 }
 
 export const NarrativeWorkstream = memo(NarrativeWorkstreamComponent);
+
+export type NarrativeProcessJournalProps = {
+  blocks: readonly ProcessJournalBlock[];
+  results: Map<string, ChatMessage>;
+  cwd?: string;
+  live: boolean;
+  hasFinalAnswer: boolean;
+  density?: StepDisplay;
+  policy?: StepCollapse;
+  onOpenFile?: (path: string) => void;
+  onOpenChangeDiff?: (filePath?: string) => void;
+};
+
+type JournalTimelineItem =
+  | { kind: 'note'; key: string; text: string }
+  | { kind: 'steps'; key: string; steps: NarrativeStepItem[] };
+
+/**
+ * Single-level collapsible turn process journal:
+ * - Collapsed (default once the final answer settles): one quiet semantic summary line.
+ * - Expanded: one flat chronological timeline of steps + inline narration notes (no nested sub-accordions).
+ */
+function NarrativeProcessJournalComponent({
+  blocks,
+  results,
+  cwd,
+  live,
+  hasFinalAnswer,
+  density = 'standard',
+  policy = 'after-answer',
+  onOpenFile,
+  onOpenChangeDiff,
+}: NarrativeProcessJournalProps) {
+  const contentId = useId();
+  const [userOpen, setUserOpen] = useState<boolean | null>(null);
+  const [expandedStepKeys, setExpandedStepKeys] = useState<Set<string>>(() => new Set());
+
+  const { timelineItems, allSteps, noteCount, aggregateDiff, totalRows } = useMemo(() => {
+    const items: JournalTimelineItem[] = [];
+    const collectedSteps: NarrativeStepItem[] = [];
+    let notes = 0;
+    let added = 0;
+    let removed = 0;
+    let rows = 0;
+
+    for (const block of blocks) {
+      if (block.kind === 'text') {
+        if (block.text.trim()) {
+          items.push({ kind: 'note', key: block.key, text: block.text });
+          notes += 1;
+          rows += 1;
+        }
+        continue;
+      }
+      const phases = buildNarrativePhases(block.entries, results, block.toolImages, cwd);
+      const steps = phases.flatMap((phase) => phase.steps);
+      if (steps.length === 0) continue;
+      collectedSteps.push(...steps);
+      for (const step of steps) {
+        if (step.diff) {
+          added += step.diff.added;
+          removed += step.diff.removed;
+        }
+      }
+      items.push({ kind: 'steps', key: block.key, steps });
+      rows += steps.length;
+    }
+
+    return {
+      timelineItems: items,
+      allSteps: collectedSteps,
+      noteCount: notes,
+      aggregateDiff: added > 0 || removed > 0 ? { added, removed } : undefined,
+      totalRows: rows,
+    };
+  }, [blocks, cwd, results]);
+
+  if (timelineItems.length === 0) return null;
+
+  const summary = summarizeNarrativeJournal(allSteps, noteCount);
+  const isRunning = live && allSteps.some((step) => step.status === 'running');
+  const keepOpen = policy === 'keep-open' || density === 'detailed';
+  const isOpen = userOpen ?? (live || !hasFinalAnswer || keepOpen);
+
+  const renderStep = (step: NarrativeStepItem) => (
+    <StepLeafRow
+      key={step.key}
+      step={step}
+      result={step.entry.kind === 'tool' ? results.get(step.entry.call.id) : undefined}
+      expanded={expandedStepKeys.has(step.key)}
+      onToggle={() => {
+        setExpandedStepKeys((current) => {
+          const next = new Set(current);
+          if (!next.delete(step.key)) next.add(step.key);
+          return next;
+        });
+      }}
+      onOpenFile={onOpenFile}
+      onOpenChangeDiff={onOpenChangeDiff}
+    />
+  );
+
+  return (
+    <section
+      className={`narrative-stream is-journal-stream${live ? ' is-live' : ''}`}
+      aria-label="执行进展"
+    >
+      <div className={`narrative-group${isOpen ? ' is-open' : ''}${isRunning ? ' is-running' : ''}`}>
+        <div className="narrative-stream-summary">
+          <button
+            type="button"
+            className="narrative-group-trigger"
+            aria-controls={contentId}
+            aria-expanded={isOpen}
+            onClick={() => setUserOpen(!isOpen)}
+          >
+            <span
+              className={`narrative-icon is-${summary.icon}${summary.icon === 'agent' && !isRunning ? ' is-agent-done' : ''}`}
+              aria-hidden="true"
+            >
+              <StepGlyph kind={summary.icon} />
+            </span>
+            <span className="narrative-group-title">{summary.title}</span>
+            {summary.meta && <span className="narrative-stream-count">{summary.meta}</span>}
+            {isRunning && <span className="narrative-running-dot" aria-hidden="true" />}
+            <ChevronDown className="narrative-chevron" aria-hidden="true" />
+          </button>
+          {aggregateDiff && (
+            onOpenChangeDiff ? (
+              <span
+                role="button"
+                tabIndex={0}
+                className="narrative-inline-diff is-clickable"
+                title="查看本轮文件变更"
+                aria-label={`查看本轮文件变更（+${aggregateDiff.added} -${aggregateDiff.removed}）`}
+                onClick={() => onOpenChangeDiff()}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter' || event.key === ' ') {
+                    event.preventDefault();
+                    onOpenChangeDiff();
+                  }
+                }}
+              >
+                <span className="is-add">{`+${aggregateDiff.added}`}</span>
+                <span className="is-del">{`-${aggregateDiff.removed}`}</span>
+              </span>
+            ) : (
+              <span className="narrative-inline-diff">
+                <span className="is-add">{`+${aggregateDiff.added}`}</span>
+                <span className="is-del">{`-${aggregateDiff.removed}`}</span>
+              </span>
+            )
+          )}
+        </div>
+
+        <div className="narrative-branch is-journal" id={contentId} hidden={!isOpen}>
+          {isOpen && (
+            <>
+              <div className="narrative-journal-timeline">
+                {timelineItems.map((item) => (
+                  item.kind === 'note' ? (
+                    <div className="narrative-journal-note" key={item.key}>
+                      <Markdown>{item.text}</Markdown>
+                    </div>
+                  ) : (
+                    <ul className="narrative-step-list" key={item.key}>
+                      {item.steps.map(renderStep)}
+                    </ul>
+                  )
+                ))}
+              </div>
+              {!live && hasFinalAnswer && totalRows > 6 && (
+                <button
+                  type="button"
+                  className="narrative-collapse-foot"
+                  onClick={() => setUserOpen(false)}
+                >
+                  <ChevronUp aria-hidden="true" />
+                  <span>收起过程</span>
+                </button>
+              )}
+            </>
+          )}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+export const NarrativeProcessJournal = memo(NarrativeProcessJournalComponent);
 
 export function NarrativeLiveStatus({
   startedAt,

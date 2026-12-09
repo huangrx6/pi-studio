@@ -24,16 +24,16 @@
 }
 
 .session-inspector .agent-overview {
-  padding: var(--space-4);
+  padding: var(--space-3);
   scrollbar-gutter: auto;
 }
 
 .session-inspector .session-view-head {
-  margin-bottom: var(--space-3);
+  margin-bottom: var(--space-2);
 }
 
 .session-inspector .session-view-head h2 {
-  font-size: var(--text-subtitle);
+  font-size: var(--text-body);
   letter-spacing: normal;
 }
 
@@ -140,9 +140,8 @@
 }
 
 @container inspection (max-width: 520px) {
-  .session-inspector .session-view-head h2,
-  .session-inspector .progress-head {
-    font-size: var(--text-body);
+  .session-inspector .session-view-head h2 {
+    font-size: var(--text-label);
   }
 
   .session-inspector .progress-section-head h3 {
@@ -220,14 +219,7 @@
   overflow: hidden;
   border-radius: inherit;
 }
-.inspection-card[data-mode="expanded"] { width: min(332px, 100%); height: min(520px, 80%); }
-.inspection-card[data-mode="expanded"]:not([data-sized], [data-maximized]):has(.conversation-progress) {
-  height: auto;
-  max-height: min(520px, 80%);
-}
-.inspection-card[data-mode="expanded"]:not([data-sized], [data-maximized]):has(.conversation-progress) :is(.inspection-content, .session-inspector, .session-inspector-body) {
-  flex: 0 1 auto;
-}
+.inspection-card[data-mode="expanded"] { width: min(336px, 100%); height: min(480px, 72%); }
 .inspection-card[data-maximized] { width: 100%; height: 100%; }
 .inspection-resize {
   position: absolute;
@@ -251,17 +243,16 @@
 .inspection-resize[data-edge="sw"]::after {
   content: '';
   position: absolute;
-  top: 3px;
-  right: 1px;
-  width: 7px;
+  bottom: 4px;
+  left: 4px;
+  width: 6px;
   height: 3px;
   border-block: 1px solid var(--faint);
   transform: rotate(45deg);
   opacity: 0;
   transition: opacity var(--transition-fast), border-color var(--transition-fast);
 }
-.inspection-card:hover .inspection-resize[data-edge="sw"]::after { opacity: 0.55; }
-.inspection-resize[data-edge="sw"]:is(:hover, :focus-visible)::after { opacity: 1; border-color: var(--text); }
+.inspection-resize[data-edge="sw"]:is(:hover, :focus-visible)::after { opacity: 0.85; border-color: var(--text-2); }
 .inspection-bar { flex: none; display: flex; align-items: center; gap: 2px; padding: 4px 5px; }
 .inspection-card[data-mode="expanded"] .inspection-bar { border-bottom: 1px solid var(--divider); }
 .inspection-bar button {

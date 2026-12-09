@@ -12,7 +12,7 @@ import { FileChangeSummary } from '../diff-and-trace/FileChangeSummary';
 import { buildChangeReview, collectFileChanges, sameChangePath } from '../diff-and-trace/file-changes';
 import { formatTime } from './message-content';
 import { MessageActions } from './MessageActions';
-import { NarrativeLiveStatus, NarrativeWorkstream } from './NarrativeWorkstream';
+import { NarrativeLiveStatus, NarrativeProcessJournal, NarrativeWorkstream } from './NarrativeWorkstream';
 import { TurnTaskChecklist } from '../tasks/TurnTaskChecklist';
 import { extractTurnTodo, resolveLiveActivityLabel } from '../tasks/turn-todo';
 import {
@@ -20,6 +20,7 @@ import {
   collectTurnFilePaths,
   computeTurnTiming,
   formatTurnDuration,
+  partitionTurnNarrativeBlocks,
   resolveTurnFilePath,
 } from './narrative-stream-model.ts';
 import { buildTurnContent, partitionAssistantAttempts, type BuiltTurnContent } from './turn-content';
@@ -113,6 +114,7 @@ function AssistantTurnViewComponent({
   const { segments, answerText, sources } = built;
 
   const blocks = useMemo(() => buildNarrativeBlocks(segments), [segments]);
+  const partitioned = useMemo(() => partitionTurnNarrativeBlocks(blocks), [blocks]);
   const turnTodo = useMemo(
     () => extractTurnTodo(activeMessages, toolResults, live, live ? liveTodo : undefined),
     [activeMessages, toolResults, live, liveTodo],
@@ -214,40 +216,75 @@ function AssistantTurnViewComponent({
             </div>
           </details>
         )}
-        {blocks.map((block, index) => {
-          const isTail = index === blocks.length - 1;
-          const prevWasWork = index > 0 && blocks[index - 1].kind === 'work';
-          const hasFollowingWork = blocks.slice(index + 1).some((item) => item.kind === 'work');
-          if (block.kind === 'work') {
+        {partitioned.useProcessJournal ? (
+          <>
+            <NarrativeProcessJournal
+              blocks={partitioned.processBlocks}
+              results={toolResults}
+              cwd={cwd}
+              live={live}
+              hasFinalAnswer={partitioned.hasFinalAnswer}
+              density={stepDisplay}
+              policy={stepCollapse}
+              onOpenFile={onOpenFile}
+              onOpenChangeDiff={onOpenDiff || onOpenGit ? handleOpenChangeDiff : undefined}
+            />
+            {partitioned.processImages.map((imageBlock) => (
+              <ConversationImageGallery key={imageBlock.key} images={imageBlock.images} />
+            ))}
+            {partitioned.trailingBlocks.map((block, index) => {
+              const isTail = index === partitioned.trailingBlocks.length - 1;
+              if (block.kind === 'images') {
+                return <ConversationImageGallery key={block.key} images={block.images} />;
+              }
+              if (block.kind !== 'text') return null;
+              return (
+                <div
+                  className="assistant-response has-preceding-activity is-final-answer"
+                  key={block.key}
+                >
+                  <Markdown streaming={live && isTail}>{block.text}</Markdown>
+                </div>
+              );
+            })}
+          </>
+        ) : (
+          blocks.map((block, index) => {
+            const isTail = index === blocks.length - 1;
+            const prevWasWork = index > 0 && blocks[index - 1].kind === 'work';
+            const hasFollowingWork = blocks.slice(index + 1).some((item) => item.kind === 'work');
+            if (block.kind === 'work') {
+              return (
+                <NarrativeWorkstream
+                  key={block.key}
+                  entries={block.entries}
+                  results={toolResults}
+                  toolImages={block.toolImages}
+                  cwd={cwd}
+                  live={live && (isTail || block.entries.some((entry) => entry.live))}
+                  density={stepDisplay}
+                  policy={stepCollapse}
+                  onOpenFile={onOpenFile}
+                  onOpenChangeDiff={onOpenDiff || onOpenGit ? handleOpenChangeDiff : undefined}
+                />
+              );
+            }
+            if (block.kind === 'images') {
+              return <ConversationImageGallery key={block.key} images={block.images} />;
+            }
+            const isNarration = hasFollowingWork;
+            const isWorkThread = isNarration && prevWasWork;
+            const isFinalAnswer = prevWasWork && !hasFollowingWork;
             return (
-              <NarrativeWorkstream
+              <div
+                className={`assistant-response${prevWasWork ? ' has-preceding-activity' : ''}${isNarration ? ' is-narration' : ''}${isWorkThread ? ' is-work-thread' : ''}${isFinalAnswer ? ' is-final-answer' : ''}`}
                 key={block.key}
-                entries={block.entries}
-                results={toolResults}
-                toolImages={block.toolImages}
-                cwd={cwd}
-                live={live && (isTail || block.entries.some((entry) => entry.live))}
-                density={stepDisplay}
-                policy={stepCollapse}
-                onOpenFile={onOpenFile}
-                onOpenChangeDiff={onOpenDiff || onOpenGit ? handleOpenChangeDiff : undefined}
-              />
+              >
+                <Markdown streaming={live && isTail}>{block.text}</Markdown>
+              </div>
             );
-          }
-          if (block.kind === 'images') {
-            return <ConversationImageGallery key={block.key} images={block.images} />;
-          }
-          const isNarration = hasFollowingWork;
-          const isFinalAnswer = prevWasWork && !hasFollowingWork;
-          return (
-            <div
-              className={`assistant-response${prevWasWork ? ' has-preceding-activity' : ''}${isNarration ? ' is-narration' : ''}${isFinalAnswer ? ' is-final-answer' : ''}`}
-              key={block.key}
-            >
-              <Markdown streaming={live && isTail}>{block.text}</Markdown>
-            </div>
-          );
-        })}
+          })
+        )}
       </MarkdownImageRenderer.Provider>
       </MarkdownActions.Provider>
 
@@ -301,7 +338,7 @@ function AssistantTurnViewComponent({
           onOpenFile={onOpenFile}
         />
       )}
-      {turnTodo && <TurnTaskChecklist details={turnTodo} live={live} />}
+      {live && turnTodo && <TurnTaskChecklist details={turnTodo} live />}
       {/* 流式输出期间底部仅显示运行状态条；本轮定稿后才一次性呈现操作栏、网页来源与请求详情入口，避免流式过程中底部跳动。 */}
       {!live && (() => {
         const turnTaskIds = [...new Set([

@@ -445,7 +445,7 @@ test('restores persisted request metrics after the runtime restarts', async (t) 
   });
   assert.match(
     flatten(footer).find((value) => value?.kind === 'text')?.text,
-    /^最近请求 · \d+(?:\.\d+)? tok\/s · TTFT 0\.25 s$/,
+    /^\d+(?:\.\d+)? tok\/s · TTFT 0\.25 s$/,
   );
   restored.close();
 
@@ -624,7 +624,7 @@ test('streaming counts stay scoped, deduplicate snapshots and reconcile with fin
   const live = runtime.provider.read(context);
   assert.equal(metric(live, 'live-tps').value, '120');
   assert.deepEqual(live.find((block) => block.kind === 'sparkline').values, [100, 120]);
-  assert.match(runtime.provider.read({ ...context, sourceId: METRICS_FOOTER_SOURCE_ID })[0].text, / · 120 tok\/s · /);
+  assert.match(runtime.provider.read({ ...context, sourceId: METRICS_FOOTER_SOURCE_ID })[0].text, /^120 tok\/s · TTFT /);
   finishA(); await a;
   const settled = runtime.provider.read(context);
   assert.equal(metric(settled, 'output-tokens').value, '30', 'replace estimates with provider usage, do not add them');

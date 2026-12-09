@@ -22,9 +22,16 @@
 
 .markdown code {
   padding: 1px 5px;
-  border: 1px solid var(--transcript-code-border);
+  border: 0;
   border-radius: var(--radius-tag);
   background: var(--transcript-code-bg);
+  color: var(--transcript-code-fg);
+}
+
+.assistant-response.is-narration .markdown code,
+.narrative-journal-note .markdown code {
+  background: var(--narration-code-bg);
+  color: var(--narration-code-fg);
 }
 
 .markdown pre code,

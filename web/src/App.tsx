@@ -1263,6 +1263,8 @@ export function App() {
         if (section === 'temporary') return <Suspense fallback={null}><TemporaryChatCanvas
           id={temporaryId}
           tabs={contentTabs} layout={workbench}
+          stepDisplay={preferences.stepDisplay}
+          stepCollapse={preferences.stepCollapse}
           onManage={openModelsSettings}
           onExpandSidebar={sidebarCollapsed ? () => setSidebarCollapsed(false) : undefined}
         /></Suspense>;

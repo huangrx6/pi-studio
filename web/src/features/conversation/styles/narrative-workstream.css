@@ -7,9 +7,9 @@
 .narrative-stream {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 4px;
   min-width: 0;
-  margin: var(--space-2) 0 var(--space-3);
+  margin: 6px 0 4px;
   color: var(--text-2);
   font-size: var(--chat-text-detail);
   line-height: var(--leading-body);
@@ -25,7 +25,7 @@
   display: inline-flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 6px;
   width: fit-content;
   max-width: 100%;
 }
@@ -35,18 +35,19 @@
   align-items: center;
   gap: 8px;
   width: fit-content;
-  max-width: 100%;
+  max-width: calc(100% + 8px);
   min-width: 0;
-  min-height: 28px;
-  padding: 3px 10px 3px 8px;
-  border: 1px solid var(--divider);
-  border-radius: var(--radius-chip);
+  min-height: 26px;
+  padding: 2px 8px 2px 4px;
+  margin-inline-start: -4px;
+  border: 0;
+  border-radius: var(--radius-inner);
   background: var(--workstream-pill-bg);
   color: var(--text-2);
   font: inherit;
   text-align: start;
   cursor: pointer;
-  transition: color var(--transition-fast), background var(--transition-fast), border-color var(--transition-fast);
+  transition: color var(--transition-fast), background var(--transition-fast);
 }
 
 .narrative-group-trigger:hover,
@@ -54,7 +55,6 @@
 .narrative-group.is-running > .narrative-stream-summary > .narrative-group-trigger {
   color: var(--text-1);
   background: var(--workstream-pill-hover-bg);
-  border-color: var(--border);
 }
 
 .narrative-group-trigger:focus-visible {
@@ -140,11 +140,6 @@
   filter: drop-shadow(1px 1px 0 var(--pop3d-ink));
 }
 
-:root[data-visual-style='pop3d'] .narrative-group-trigger {
-  border-color: var(--border-strong);
-  box-shadow: 1.5px 1.5px 0 var(--pop3d-shadow);
-}
-
 .narrative-group-title {
   min-width: 0;
   overflow: hidden;
@@ -176,7 +171,9 @@
 }
 
 .narrative-stream-count {
-  flex: none;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   color: var(--text-3);
   font-size: var(--chat-text-caption);
   font-variant-numeric: tabular-nums;
@@ -197,19 +194,90 @@
   border-inline-start: 1px solid var(--divider);
 }
 
-/* Indented child branch aligned directly beneath the summary pill icon */
+/* Indented child branch aligned directly beneath the summary icon center */
 .narrative-branch {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
-  margin: var(--space-2) 0 var(--space-2) 15px;
-  padding: 2px 0 4px var(--space-4);
-  border-left: 1px solid var(--border);
+  margin: 4px 0 6px 7px;
+  padding: 2px 0 4px 17px;
+  border-left: 1px solid var(--divider);
   min-width: 0;
 }
 
 .narrative-branch[hidden] {
   display: none;
+}
+
+.narrative-journal-timeline {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.narrative-journal-note {
+  padding: 2px 0;
+  color: var(--narration-text);
+}
+
+.narrative-journal-note .markdown {
+  color: var(--narration-text);
+  font-size: var(--chat-text-detail);
+  line-height: var(--leading-relaxed);
+}
+
+.narrative-journal-note .markdown p {
+  margin: 0 0 6px;
+}
+
+.narrative-journal-note .markdown p:last-child {
+  margin-bottom: 0;
+}
+
+.narrative-journal-note .markdown code {
+  border: 0;
+  background: var(--narration-code-bg);
+  color: var(--narration-code-fg);
+}
+
+.narrative-journal-note .markdown pre code,
+.narrative-journal-note .markdown a.md-path-link :is(code) {
+  background: var(--transparent);
+  color: inherit;
+}
+
+.narrative-collapse-foot {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  width: fit-content;
+  margin-top: 4px;
+  padding: 3px 8px 3px 4px;
+  margin-inline-start: -4px;
+  border: 0;
+  border-radius: var(--radius-inner);
+  background: transparent;
+  color: var(--text-3);
+  font-family: var(--font);
+  font-size: var(--chat-text-caption);
+  cursor: pointer;
+  transition: color var(--transition-fast), background var(--transition-fast);
+}
+
+.narrative-collapse-foot:hover {
+  background: var(--surface-subtle);
+  color: var(--text-1);
+}
+
+.narrative-collapse-foot:focus-visible {
+  outline: 2px solid var(--focus-color);
+  outline-offset: 2px;
+}
+
+.narrative-collapse-foot svg {
+  width: var(--icon-xs);
+  height: var(--icon-xs);
 }
 
 .narrative-step-thought {
@@ -375,7 +443,7 @@
   align-items: center;
   gap: 5px;
   flex: none;
-  padding: 1px 6px;
+  padding: 0 3px;
   border-radius: var(--radius-tag);
   background: var(--workstream-diff-bg);
   font-family: var(--mono);
@@ -471,10 +539,10 @@
 
 .narrative-thought-md .markdown code {
   padding: 1px 5px;
-  border: 1px solid var(--transcript-code-border);
+  border: 0;
   border-radius: var(--radius-tag);
-  background: var(--transcript-code-bg);
-  color: color-mix(in srgb, var(--accent-foreground) 72%, var(--text-1));
+  background: var(--narration-code-bg);
+  color: var(--narration-code-fg);
 }
 
 .narrative-thought-md .markdown strong {

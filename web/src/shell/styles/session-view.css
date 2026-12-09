@@ -1,9 +1,58 @@
-.session-view-head { display: flex; flex: none; margin-bottom: var(--space-4); align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--space-2) var(--space-4); }
-.session-view-head h2 { margin: 0; color: var(--text); font-size: var(--text-heading); font-weight: var(--weight-semibold); line-height: var(--leading-tight); }
-.session-view-head p { margin: var(--space-1) 0 0; color: var(--muted); font-size: var(--text-description); line-height: var(--leading-normal); }
-.session-view-head.has-back { justify-content: flex-start; flex-wrap: nowrap; gap: var(--space-2); }
-.session-view-head.has-back > div { min-width: 0; }
-.session-view-head.has-back h2 { font-size: var(--text-subtitle); overflow-wrap: anywhere; }
-.session-view-head.has-back p { margin-top: 2px; font-size: var(--text-description); }
-.session-view-head .session-view-back { margin-inline-start: auto; }
-.session-view-head .session-view-back:is(:hover, :focus-visible) { background: var(--surface-hover); color: var(--text-1); }
+.session-view-head {
+  display: flex;
+  flex: none;
+  margin-bottom: var(--space-3);
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.session-view-head h2 {
+  margin: 0;
+  color: var(--text);
+  font-size: var(--text-subtitle);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-tight);
+}
+.session-view-head p {
+  margin: 2px 0 0;
+  color: var(--text-3);
+  font-size: var(--text-caption);
+  line-height: var(--leading-normal);
+}
+.session-view-head.has-back {
+  justify-content: flex-start;
+  flex-wrap: nowrap;
+  gap: var(--space-2);
+}
+.session-view-head .session-view-title {
+  flex: 1;
+  min-width: 0;
+}
+.session-view-head.has-back h2 {
+  font-size: var(--text-body);
+  overflow-wrap: anywhere;
+}
+.session-view-head .session-view-back {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  margin-inline-start: -4px;
+  color: var(--text-3);
+  border-radius: var(--radius-inner);
+}
+.session-view-head .session-view-back svg {
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+}
+.session-view-head .session-view-back:is(:hover, :focus-visible) {
+  background: var(--surface-hover);
+  color: var(--text-1);
+}
+.session-view-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  flex: none;
+  margin-inline-start: auto;
+}

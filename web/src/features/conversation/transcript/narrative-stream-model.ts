@@ -674,6 +674,264 @@ export function buildNarrativeBlocks(
   return output;
 }
 
+export type ProcessJournalBlock = Exclude<NarrativeBlock, { kind: 'images' }>;
+
+export interface PartitionedTurnNarrative {
+  processBlocks: ProcessJournalBlock[];
+  processImages: Extract<NarrativeBlock, { kind: 'images' }>[];
+  trailingBlocks: NarrativeBlock[];
+  hasFinalAnswer: boolean;
+  useProcessJournal: boolean;
+}
+
+/**
+ * Partition an assistant turn into pre-answer process blocks and trailing final answer blocks.
+ * When >= 2 process blocks precede the final answer (e.g. interleaved work + narration),
+ * the UI collapses them into one single-level flat chronological journal instead of nesting accordions.
+ */
+export function partitionTurnNarrativeBlocks(
+  blocks: readonly NarrativeBlock[],
+): PartitionedTurnNarrative {
+  let lastWorkIndex = -1;
+  for (let i = blocks.length - 1; i >= 0; i -= 1) {
+    if (blocks[i].kind === 'work') {
+      lastWorkIndex = i;
+      break;
+    }
+  }
+
+  if (lastWorkIndex < 0) {
+    return {
+      processBlocks: [],
+      processImages: [],
+      trailingBlocks: [...blocks],
+      hasFinalAnswer: false,
+      useProcessJournal: false,
+    };
+  }
+
+  const prefix = blocks.slice(0, lastWorkIndex + 1);
+  const trailingBlocks = blocks.slice(lastWorkIndex + 1);
+  const processBlocks: ProcessJournalBlock[] = [];
+  const processImages: Extract<NarrativeBlock, { kind: 'images' }>[] = [];
+  for (const block of prefix) {
+    if (block.kind === 'images') processImages.push(block);
+    else processBlocks.push(block);
+  }
+  const hasFinalAnswer = trailingBlocks.some(
+    (block) => block.kind === 'text' && block.text.trim().length > 0,
+  );
+
+  return {
+    processBlocks,
+    processImages,
+    trailingBlocks,
+    hasFinalAnswer,
+    useProcessJournal: processBlocks.length >= 2,
+  };
+}
+
+export interface NarrativeWorkstreamSummary {
+  icon: StepIconKind | 'summary';
+  title: string;
+  /** Muted secondary breakdown (e.g. "修改 1 个文件 · 运行 5 条命令 · 思考 3 次"). */
+  meta?: string;
+}
+
+function summarizeStepBreakdown(
+  steps: readonly NarrativeStepItem[],
+  options?: { includeThinking?: boolean },
+): { parts: string[]; distinctToolKinds: StepIconKind[]; totalToolCalls: number; thinkingCount: number } {
+  const editedFiles = new Set<string>();
+  const readFiles = new Set<string>();
+  let editCalls = 0;
+  let readCalls = 0;
+  let searchCalls = 0;
+  let commandCalls = 0;
+  let verifyCalls = 0;
+  let browserCalls = 0;
+  let webCalls = 0;
+  let agentCalls = 0;
+  let todoCalls = 0;
+  let otherCalls = 0;
+  let thinkingCount = 0;
+
+  for (const step of steps) {
+    if (step.entry.kind === 'thinking') {
+      thinkingCount += 1;
+      continue;
+    }
+    const callName = step.entry.call.name;
+    const rawKind = activityKind(step.entry);
+    if (callName === 'todo') {
+      todoCalls += 1;
+    } else if (step.icon === 'edit') {
+      editCalls += 1;
+      if (step.fileLabel) editedFiles.add(step.fileLabel);
+    } else if (step.icon === 'read') {
+      readCalls += 1;
+      if (step.fileLabel) readFiles.add(step.fileLabel);
+    } else if (step.icon === 'search') {
+      searchCalls += 1;
+      if (step.fileLabel) readFiles.add(step.fileLabel);
+    } else if (step.icon === 'command') {
+      commandCalls += 1;
+    } else if (step.icon === 'verify') {
+      verifyCalls += 1;
+    } else if (step.icon === 'web') {
+      if (rawKind === 'browser') browserCalls += 1;
+      else webCalls += 1;
+    } else if (step.icon === 'agent') {
+      agentCalls += 1;
+    } else {
+      otherCalls += 1;
+    }
+  }
+
+  const distinctToolKinds: StepIconKind[] = [];
+  const parts: string[] = [];
+
+  if (editCalls > 0) {
+    distinctToolKinds.push('edit');
+    if (editedFiles.size === 1) {
+      const onlyFile = [...editedFiles][0];
+      const base = onlyFile.split('/').at(-1) || onlyFile;
+      parts.push(`修改 ${base}`);
+    } else if (editedFiles.size > 1) {
+      parts.push(`修改 ${editedFiles.size} 个文件`);
+    } else {
+      parts.push(`修改 ${editCalls} 处代码`);
+    }
+  }
+  if (readCalls + searchCalls > 0) {
+    distinctToolKinds.push(readCalls > 0 ? 'read' : 'search');
+    if (readFiles.size > 0) {
+      parts.push(`查阅 ${readFiles.size} 个文件`);
+    } else if (searchCalls > 0) {
+      parts.push(`检索代码 ${searchCalls} 次`);
+    } else {
+      parts.push(`读取 ${readCalls} 项内容`);
+    }
+  }
+  if (verifyCalls > 0) {
+    distinctToolKinds.push('verify');
+    parts.push(`页面验证 ${verifyCalls} 次`);
+  }
+  if (browserCalls > 0) {
+    distinctToolKinds.push('web');
+    parts.push(`浏览器 ${browserCalls} 次`);
+  }
+  if (webCalls > 0) {
+    if (!distinctToolKinds.includes('web')) distinctToolKinds.push('web');
+    parts.push(`检索网页 ${webCalls} 次`);
+  }
+  if (commandCalls > 0) {
+    distinctToolKinds.push('command');
+    parts.push(`运行 ${commandCalls} 条命令`);
+  }
+  if (agentCalls > 0) {
+    distinctToolKinds.push('agent');
+    parts.push(`子任务 ${agentCalls} 项`);
+  }
+  if (todoCalls > 0) {
+    distinctToolKinds.push('other');
+    parts.push(`更新计划 ${todoCalls} 次`);
+  }
+  if (otherCalls > 0) {
+    if (!distinctToolKinds.includes('other')) distinctToolKinds.push('other');
+    parts.push(`调用工具 ${otherCalls} 次`);
+  }
+  if (options?.includeThinking && thinkingCount > 0 && parts.length < 3) {
+    parts.push(`思考 ${thinkingCount} 次`);
+  }
+
+  const totalToolCalls = editCalls + readCalls + searchCalls + commandCalls + verifyCalls + browserCalls + webCalls + agentCalls + todoCalls + otherCalls;
+  return { parts, distinctToolKinds, totalToolCalls, thinkingCount };
+}
+
+/**
+ * Produce a concise, honest summary for a single workstream block.
+ * - Single tool category: uses that category's semantic icon + specific headline.
+ * - Mixed categories: uses the neutral "summary" layers icon + concise breakdown so
+ *   a mixed burst never masquerades as a bash-only or edit-only block.
+ */
+export function summarizeNarrativeWorkstream(
+  phases: readonly NarrativePhase[],
+  steps: readonly NarrativeStepItem[],
+): NarrativeWorkstreamSummary {
+  const toolPhases = phases.filter((phase) => phase.toolCount > 0);
+  const running = steps.some((step) => step.status === 'running');
+
+  if (toolPhases.length === 0) {
+    return {
+      icon: 'thinking',
+      title: running ? '正在思考' : '思考过程',
+      meta: steps.length > 1 ? `${steps.length} 段` : undefined,
+    };
+  }
+
+  const { parts, distinctToolKinds, thinkingCount } = summarizeStepBreakdown(steps, { includeThinking: false });
+  if (toolPhases.length === 1 && distinctToolKinds.length === 1 && thinkingCount === 0) {
+    return {
+      icon: toolPhases[0].icon,
+      title: toolPhases[0].headline,
+    };
+  }
+
+  if (parts.length > 0) {
+    const visible = parts.length > 3 ? [...parts.slice(0, 3), `共 ${steps.length} 步`] : parts;
+    return {
+      icon: distinctToolKinds.length === 1 && thinkingCount === 0 ? distinctToolKinds[0] : 'summary',
+      title: running ? '正在执行' : '执行过程',
+      meta: visible.join(' · '),
+    };
+  }
+
+  return {
+    icon: 'summary',
+    title: running ? '正在处理' : '执行过程',
+    meta: `${steps.length} 步`,
+  };
+}
+
+/**
+ * Produce the top-level summary for a collapsed whole-turn process journal
+ * (spanning tools, thinking, and intermediate narration notes).
+ * Always uses the layered "summary" icon so it clearly represents the full process.
+ */
+export function summarizeNarrativeJournal(
+  steps: readonly NarrativeStepItem[],
+  noteCount = 0,
+): NarrativeWorkstreamSummary {
+  const running = steps.some((step) => step.status === 'running');
+  const { parts, totalToolCalls, thinkingCount } = summarizeStepBreakdown(steps, { includeThinking: true });
+
+  if (totalToolCalls === 0 && noteCount === 0 && thinkingCount > 0) {
+    return {
+      icon: 'thinking',
+      title: running ? '正在思考' : '思考过程',
+      meta: thinkingCount > 1 ? `${thinkingCount} 段` : undefined,
+    };
+  }
+
+  if (parts.length > 0) {
+    const visible = parts.length > 3
+      ? [...parts.slice(0, 3), `共 ${steps.length} 步`]
+      : parts;
+    return {
+      icon: 'summary',
+      title: running ? '正在执行' : '执行过程',
+      meta: visible.join(' · '),
+    };
+  }
+
+  return {
+    icon: 'summary',
+    title: running ? '正在处理' : '执行过程',
+    meta: steps.length > 0 ? `${steps.length} 步` : undefined,
+  };
+}
+
 export function buildNarrativePhases(
   entries: ActivityEntry[],
   results: Map<string, ChatMessage>,

@@ -19,6 +19,7 @@ import { modelQuotaSource } from '../../types/provider-quota';
 import type { ExtensionUiItem } from '../../types/extension-types';
 import type { SettingsSnapshot } from '../../types/global.d';
 import { createEmptyModelSelection, type ThinkingLevel } from '../../types/model-types';
+import type { StepCollapse, StepDisplay } from '../../shared/lib/preferences';
 import { loadTemporaryRecord, peekTemporary, sendTemporary, subscribeTemporary, temporaryState, updateTemporary, type TemporaryImage } from './temporary-chat-store';
 import { temporaryChatCanSubmit, temporaryChatEnterAction } from './temporary-chat-input';
 import { isNearBottom, nestedScrollableConsumesWheel } from '../conversation/transcript/chat-scroll.ts';
@@ -29,12 +30,14 @@ import './styles/temporary-chat-canvas.css';
 
 const initialSelection = createEmptyModelSelection();
 
-export function TemporaryChat({ id, onManage, savedScroll, layoutReady, onScrollPosition, quotaItem, quotaProviders }: {
+export function TemporaryChat({ id, onManage, savedScroll, layoutReady, onScrollPosition, quotaItem, quotaProviders, stepDisplay = 'standard', stepCollapse = 'after-answer' }: {
   id: string;
   savedScroll?: number; layoutReady?: boolean; onScrollPosition?: (top:number)=>void;
   onManage: () => void;
   quotaItem?: ExtensionUiItem;
   quotaProviders?: SettingsSnapshot['providers'];
+  stepDisplay?: StepDisplay;
+  stepCollapse?: StepCollapse;
 }) {
   const state = useSyncExternalStore(listener => subscribeTemporary(id, listener), () => temporaryState(id, initialSelection));
   const atmosphereStyle = useComposerAtmosphereStyle();
@@ -303,8 +306,8 @@ export function TemporaryChat({ id, onManage, savedScroll, layoutReady, onScroll
                   toolResults={toolResults}
                   startedAt={previousTurn?.kind === 'user' ? previousTurn.message.timestamp : undefined}
                   busy={state.busy && turn === tailTurn}
-                  stepDisplay="standard"
-                  stepCollapse="keep-open"
+                  stepDisplay={stepDisplay}
+                  stepCollapse={stepCollapse}
                 />;
               });
             })()}

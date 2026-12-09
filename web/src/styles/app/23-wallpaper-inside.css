@@ -68,37 +68,45 @@
   box-shadow: inset 0 1px 0 var(--composer-highlight), var(--composer-focus-shadow);
 }
 
-/* 对话正文只保留一层阅读底，代码内部与表头不再叠加不透明色块。 */
-.app .chat-scroll .markdown :is(.markdown-code, table) {
+/* 对话正文（含临时对话）只保留一层阅读底，代码内部与表头不再叠加不透明色块。 */
+.app :is(.chat-scroll, .temporary-scroll) .markdown :is(.markdown-code, table) {
   background: var(--surface-raised);
   border-color: var(--divider);
 }
 
-.app .chat-scroll .markdown :is(.markdown-code-bar, th) {
+.app :is(.chat-scroll, .temporary-scroll) .markdown :is(.markdown-code-bar, th) {
   background: transparent;
   border-color: var(--divider);
 }
 
-.app .chat-scroll .markdown code {
+.app :is(.chat-scroll, .temporary-scroll) .markdown code {
   background: var(--transcript-code-bg);
-  border-color: var(--transcript-code-border);
+  color: var(--transcript-code-fg);
+  border: 0;
 }
 
-.app .chat-scroll .markdown a.md-path-link :is(code) {
+.app :is(.chat-scroll, .temporary-scroll) .assistant-response.is-narration .markdown code,
+.app :is(.chat-scroll, .temporary-scroll) .narrative-journal-note .markdown code {
+  background: var(--narration-code-bg);
+  color: var(--narration-code-fg);
+  border: 0;
+}
+
+.app :is(.chat-scroll, .temporary-scroll) .markdown a.md-path-link :is(code) {
   background: var(--transparent);
   border: 0;
 }
 
-.app .chat-scroll .markdown .markdown-code :is(pre, code) {
+.app :is(.chat-scroll, .temporary-scroll) .markdown .markdown-code :is(pre, code) {
   background: var(--transparent);
 }
 
-.app .chat-scroll .markdown-code-copy:hover {
+.app :is(.chat-scroll, .temporary-scroll) .markdown-code-copy:hover {
   background: var(--surface-hover);
 }
 
-.app .chat-scroll .markdown-code-copy.is-copied,
-.app .chat-scroll .markdown-code-copy.is-copied:hover {
+.app :is(.chat-scroll, .temporary-scroll) .markdown-code-copy.is-copied,
+.app :is(.chat-scroll, .temporary-scroll) .markdown-code-copy.is-copied:hover {
   background: transparent;
   color: var(--success);
 }
