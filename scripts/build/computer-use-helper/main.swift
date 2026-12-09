@@ -524,6 +524,7 @@ private func captureWindowSCKAsync(
       config.showsCursor = false
       config.scalesToFit = true
       config.ignoreShadowsSingleWindow = true
+      config.backgroundColor = CGColor.clear
       config.captureResolution = .best
       let image = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
       return (image, sized.scaled, targetFrame)
@@ -561,6 +562,7 @@ private func captureWindowSCKAsync(
         config.height = sized.height
         config.showsCursor = false
         config.scalesToFit = true
+        config.backgroundColor = CGColor.clear
         config.captureResolution = .best
         let image = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
         return (image, sized.scaled)
@@ -864,14 +866,25 @@ private final class VirtualStageManager {
 
     virtualDisplay = disp
     displayID = newID
-    pumpMainRunLoop(0.35)
+    for _ in 0..<12 {
+      pumpMainRunLoop(0.03)
+      let curBounds = CGDisplayBounds(newID)
+      if CGDisplayIsActive(newID) != 0 && curBounds.width >= 320 && curBounds.height >= 240 {
+        break
+      }
+    }
 
     // Position the virtual display diagonally outside all physical screens so the user's cursor never strays into it.
+    let beforeMove = CGDisplayBounds(newID)
     var cfg: CGDisplayConfigRef?
     if CGBeginDisplayConfiguration(&cfg) == .success, let configRef = cfg {
       CGConfigureDisplayOrigin(configRef, newID, Int32(maxX), Int32(maxY))
       CGCompleteDisplayConfiguration(configRef, .forAppOnly)
-      pumpMainRunLoop(0.25)
+      for _ in 0..<8 {
+        pumpMainRunLoop(0.03)
+        let afterMove = CGDisplayBounds(newID)
+        if afterMove != beforeMove { break }
+      }
     }
 
     displayBounds = CGDisplayBounds(newID)
@@ -1119,7 +1132,7 @@ private final class VirtualStageManager {
       return [
         "ok": false,
         "code": "desktop_accessibility_permission",
-        "error": "辅助功能权限未开启，无法将窗口移入后台虚拟舞台。",
+        "error": "辅助功能权限未开启，无法在后台接管该窗口。",
       ]
     }
     var cgBefore = cgWindowInfo(windowId: windowId)
@@ -1147,7 +1160,7 @@ private final class VirtualStageManager {
          displays.prefix(Int(count)).contains(where: {
            $0 != displayID && CGDisplayVendorNumber($0) == 0x5354 && CGDisplayModelNumber($0) == 0x5049
          }) {
-        return ["ok": false, "code": "desktop_window_busy", "error": "该窗口正由另一后台舞台使用。"]
+        return ["ok": false, "code": "desktop_window_busy", "error": "该窗口正由另一后台任务使用。"]
       }
     }
 
@@ -1158,6 +1171,15 @@ private final class VirtualStageManager {
         return ["ok": false, "code": "desktop_popup_changed", "error": "原窗口已离开屏幕，请重新读取搜索结果。"]
       }
       return ["ok": true, "staged": stagedWindows[windowId] != nil, "pid": Int(appPid)]
+    }
+
+    if targetApp.isHidden {
+      _ = targetApp.unhide()
+      for _ in 0..<10 {
+        pumpMainRunLoop(0.04)
+        if !targetApp.isHidden { break }
+      }
+      cgBefore = cgWindowInfo(windowId: windowId) ?? cgBefore
     }
 
     // If the user changes Spaces during display creation, reuse only the
@@ -1172,7 +1194,7 @@ private final class VirtualStageManager {
       return [
         "ok": false,
         "code": "virtual_stage_unavailable",
-        "error": "当前 macOS 环境不支持虚拟显示器舞台。",
+        "error": "当前 macOS 环境不支持后台虚拟屏幕。",
       ]
     }
 
@@ -1204,7 +1226,7 @@ private final class VirtualStageManager {
       return [
         "ok": false,
         "code": "stage_window_not_accessible",
-        "error": "未能读取目标窗口的辅助功能句柄，无法移入后台虚拟舞台。",
+        "error": "未能读取目标窗口的辅助功能句柄，无法在后台接管窗口。",
       ]
     }
 
@@ -1242,14 +1264,16 @@ private final class VirtualStageManager {
       return ["ok": false, "code": "stage_window_not_accessible", "error": "无法读取目标窗口的位置与尺寸。"]
     }
 
-    let maxW = max(320, vd.bounds.width - 32)
-    let maxH = max(240, vd.bounds.height - 48)
+    let maxW = max(320, vd.bounds.width - 8)
+    let maxH = max(240, vd.bounds.height - 30)
     let targetW = min(currentOrigBounds.width, maxW)
     let targetH = min(currentOrigBounds.height, maxH)
     let needsResize = abs(targetW - currentOrigBounds.width) > 4 || abs(targetH - currentOrigBounds.height) > 4
+    let centeredY = vd.bounds.origin.y + max(24, floor((vd.bounds.height - targetH) / 2))
+    let clampedY = min(centeredY, vd.bounds.maxY - targetH)
     let targetOrigin = CGPoint(
-      x: vd.bounds.origin.x + max(16, floor((vd.bounds.width - targetW) / 2)),
-      y: vd.bounds.origin.y + max(24, floor((vd.bounds.height - targetH) / 2))
+      x: vd.bounds.origin.x + max(0, floor((vd.bounds.width - targetW) / 2)),
+      y: max(vd.bounds.origin.y, clampedY)
     )
 
     setAXWindowBounds(winEl, origin: targetOrigin, size: needsResize ? CGSize(width: targetW, height: targetH) : nil)
@@ -1278,7 +1302,7 @@ private final class VirtualStageManager {
       return [
         "ok": false,
         "code": "stage_move_failed",
-        "error": "目标窗口未能完整移动到后台虚拟舞台（当前可能被系统锁定或超出舞台边界）。",
+        "error": "目标窗口未能完整移入后台隔离屏幕（当前可能被系统锁定或超出屏幕边界）。",
       ]
     }
 
@@ -2040,7 +2064,7 @@ private final class VirtualStageManager {
       } else {
         screenshotError = [
           "code": (shot["code"] as? String) ?? "desktop_screenshot_failed",
-          "message": (shot["error"] as? String) ?? "后台舞台截图失败。",
+          "message": (shot["error"] as? String) ?? "后台画面截图失败。",
         ]
       }
     }

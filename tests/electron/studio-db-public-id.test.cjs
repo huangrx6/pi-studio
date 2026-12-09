@@ -226,3 +226,36 @@ test('the inspector follows its saved conversation across migration and deletion
     assert.deepEqual(db.getSessionLayout(other, 'inspector'), view);
   } finally { db.close(); }
 });
+
+test('v50 repairs poisoned sub-second last_duration_ms rows from metrics or clears them to undefined', () => {
+  const filename = path.join(temporary, 'v49-duration.sqlite');
+  let db = createStudioDatabase(filename);
+  try {
+    const poisonedWithMetric = db.insertConversation({ id: '71', workspace: temporary, kind: 'durable', title: 'With metric', lastDurationMs: 12 });
+    const poisonedNoMetric = db.insertConversation({ id: '72', workspace: temporary, kind: 'durable', title: 'No metric', lastDurationMs: 0 });
+    const valid = db.insertConversation({ id: '73', workspace: temporary, kind: 'durable', title: 'Valid', lastDurationMs: 62_000 });
+    db.recordMetricRequest({
+      requestId: 'req-v50',
+      conversationId: poisonedWithMetric.id,
+      startedAt: 1000,
+      finishedAt: 19_500,
+      status: 'done',
+      providerId: 'test',
+      modelId: 'model',
+      tps: 40,
+      ttftMs: 400,
+      durationMs: 18_500,
+      inputTokens: 100,
+      outputTokens: 200,
+      cacheReadTokens: 0,
+      cacheWriteTokens: 0,
+      cost: 0,
+    });
+    db.db.exec('PRAGMA user_version = 49');
+    db.close();
+    db = createStudioDatabase(filename);
+    assert.equal(db.getConversation(poisonedWithMetric.publicId).lastDurationMs, 18_500);
+    assert.equal(db.getConversation(poisonedNoMetric.publicId).lastDurationMs, undefined);
+    assert.equal(db.getConversation(valid.publicId).lastDurationMs, 62_000);
+  } finally { db.close(); }
+});

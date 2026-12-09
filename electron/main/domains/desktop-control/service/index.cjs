@@ -701,6 +701,70 @@ function createDesktopControlService(deps = {}) {
     }
   }
 
+  const knownWindowTargets = new Map();
+  function rememberWindowTarget(windowId, target) {
+    const id = Number(windowId);
+    if (!Number.isInteger(id) || id <= 0 || !target) return;
+    const entry = {
+      name: String(target.name || target.displayName || '').trim(),
+      bundleId: String(target.bundleId || '').trim(),
+      path: String(target.path || '').trim(),
+    };
+    if (!entry.name && !entry.bundleId && !entry.path) return;
+    knownWindowTargets.delete(id);
+    knownWindowTargets.set(id, entry);
+    if (knownWindowTargets.size > 64) {
+      knownWindowTargets.delete(knownWindowTargets.keys().next().value);
+    }
+  }
+
+  function bundleBaseName(appPath) {
+    const raw = String(appPath || '').trim();
+    if (!raw) return '';
+    const last = raw.split(/[\\/]/).filter(Boolean).pop() || '';
+    return last.replace(/\.(app|exe)$/i, '').trim().toLowerCase();
+  }
+
+  function matchRunningByQuery(running = [], { wantedName = '', wantedBundle = '', wantedPath = '' } = {}) {
+    const lowerBundle = wantedBundle.toLowerCase();
+    const lowerPath = wantedPath.toLowerCase();
+    const lowerName = wantedName.toLowerCase();
+    return running.filter((app) => {
+      if (lowerBundle && String(app.bundleId || '').toLowerCase() === lowerBundle) return true;
+      if (lowerPath && String(app.path || '').toLowerCase() === lowerPath) return true;
+      if (lowerName) {
+        if (String(app.name || '').toLowerCase() === lowerName) return true;
+        if (bundleBaseName(app.path) === lowerName) return true;
+      }
+      return false;
+    });
+  }
+
+  async function matchStaticMappingTargets(running = [], { wantedName = '', wantedBundle = '', wantedPath = '' } = {}) {
+    const lowerBundle = wantedBundle.toLowerCase();
+    const lowerPath = wantedPath.toLowerCase();
+    const lowerName = wantedName.toLowerCase();
+    if (!lowerBundle && !lowerPath && !lowerName) return { matchedRunning: [], mapped: null };
+    let mappings = [];
+    try { mappings = await readStaticMappings(); } catch { mappings = []; }
+    const mapped = mappings.find((m) => (
+      (lowerBundle && String(m.bundleId || '').toLowerCase() === lowerBundle)
+      || (lowerPath && String(m.path || '').toLowerCase() === lowerPath)
+      || (lowerName && (
+        String(m.displayName || '').toLowerCase() === lowerName
+        || String(m.name || '').toLowerCase() === lowerName
+        || String(m.executableName || '').toLowerCase() === lowerName
+      ))
+    )) || null;
+    if (!mapped) return { matchedRunning: [], mapped: null };
+    const matchedRunning = matchRunningByQuery(running, {
+      wantedBundle: String(mapped.bundleId || '').trim(),
+      wantedPath: String(mapped.path || '').trim(),
+      wantedName: String(mapped.displayName || mapped.name || '').trim(),
+    });
+    return { matchedRunning, mapped };
+  }
+
   async function listWindows(query = {}, db) {
     assertDesktopEnabled({ db: db || deps.db, preferences: preferences(db) });
     await assertDesktopPermissions('windows', permissionDeps);
@@ -708,15 +772,16 @@ function createDesktopControlService(deps = {}) {
     const prefs = preferences(db);
     try {
       const running = await adapter.listRunningApps(observeDeps);
-      const wantedName = String(query.appName || query.name || '').trim().toLowerCase();
-      const wantedBundle = String(query.bundleId || '').trim().toLowerCase();
+      const wantedName = String(query.appName || query.name || '').trim();
+      const wantedBundle = String(query.bundleId || '').trim();
 
-      const targets = running.filter((app) => {
-        if (wantedBundle && String(app.bundleId || '').toLowerCase() === wantedBundle) return true;
-        if (wantedName && String(app.name || '').toLowerCase() === wantedName) return true;
-        if (!wantedName && !wantedBundle) return true;
-        return false;
-      });
+      let targets = (!wantedName && !wantedBundle)
+        ? running
+        : matchRunningByQuery(running, { wantedName, wantedBundle });
+      if (!targets.length && (wantedName || wantedBundle)) {
+        const { matchedRunning } = await matchStaticMappingTargets(running, { wantedName, wantedBundle });
+        targets = matchedRunning;
+      }
 
       const windows = [];
       const skipped = [];
@@ -737,7 +802,14 @@ function createDesktopControlService(deps = {}) {
         allowedTargets.push(app);
       }
       const listed = await adapter.listWindowsForApps(allowedTargets, observeDeps);
-      for (const win of listed) windows.push(win);
+      for (const win of listed) {
+        windows.push(win);
+        rememberWindowTarget(win.windowId, {
+          name: win.appName,
+          bundleId: win.bundleId,
+          path: win.path,
+        });
+      }
       recordActivity({
         tool: 'desktop_windows',
         ok: true,
@@ -759,22 +831,35 @@ function createDesktopControlService(deps = {}) {
     }
   }
 
-  function resolveAppTarget(query = {}, running = []) {
-    const wantedName = String(query.appName || query.name || '').trim();
-    const wantedBundle = String(query.bundleId || '').trim();
-    const wantedPath = String(query.path || '').trim();
+  async function resolveAppTarget(query = {}, running = []) {
+    let wantedName = String(query.appName || query.name || '').trim();
+    let wantedBundle = String(query.bundleId || '').trim();
+    let wantedPath = String(query.path || '').trim();
+    if (!wantedName && !wantedBundle && !wantedPath && query.windowId != null) {
+      const remembered = knownWindowTargets.get(Number(query.windowId));
+      if (remembered) {
+        wantedName = remembered.name;
+        wantedBundle = remembered.bundleId;
+        wantedPath = remembered.path;
+      }
+    }
     if (!wantedName && !wantedBundle && !wantedPath) {
       const error = new Error('请提供 appName、bundleId 或 path。');
       error.code = 'desktop_invalid_app';
       throw error;
     }
-    const match = running.find((app) => {
-      if (wantedBundle && String(app.bundleId || '').toLowerCase() === wantedBundle.toLowerCase()) return true;
-      if (wantedPath && String(app.path || '').toLowerCase() === wantedPath.toLowerCase()) return true;
-      if (wantedName && String(app.name || '').toLowerCase() === wantedName.toLowerCase()) return true;
-      return false;
-    });
-    return match || {
+    const direct = matchRunningByQuery(running, { wantedName, wantedBundle, wantedPath })[0];
+    if (direct) return direct;
+    const { matchedRunning, mapped } = await matchStaticMappingTargets(running, { wantedName, wantedBundle, wantedPath });
+    if (matchedRunning[0]) return matchedRunning[0];
+    if (mapped) {
+      return {
+        name: mapped.displayName || mapped.name || wantedName,
+        bundleId: mapped.bundleId || wantedBundle,
+        path: mapped.path || wantedPath,
+      };
+    }
+    return {
       name: wantedName || wantedBundle || wantedPath,
       bundleId: wantedBundle,
       path: wantedPath,
@@ -787,7 +872,7 @@ function createDesktopControlService(deps = {}) {
     const adapter = getAdapter();
     try {
       const running = await adapter.listRunningApps(observeDeps);
-      const target = resolveAppTarget(query, running);
+      const target = await resolveAppTarget(query, running);
       await ensureAppAllowed(target, { sessionId: query.sessionId, db, actionLabel: '读取该应用窗口的无障碍结构。' });
       const ownedWindow = query.windowId == null ? undefined : await adapter.assertWindowOwnership(target, query.windowId, observeDeps);
       const result = await adapter.captureSnapshot(target, {
@@ -842,7 +927,7 @@ function createDesktopControlService(deps = {}) {
     const adapter = getAdapter();
     try {
       const running = await adapter.listRunningApps(observeDeps);
-      const target = resolveAppTarget(query, running);
+      const target = await resolveAppTarget(query, running);
       await ensureAppAllowed(target, { sessionId: query.sessionId, db, actionLabel: '截取该应用窗口的画面。' });
       if (query.windowId == null) {
         const error = new Error('截图需要明确的 windowId，不会进行全屏截图。请先用 desktop_windows 获取窗口。');
@@ -909,7 +994,7 @@ function createDesktopControlService(deps = {}) {
     const adapter = getAdapter();
     try {
       const running = await adapter.listRunningApps(observeDeps);
-      const target = resolveAppTarget(query, running);
+      const target = await resolveAppTarget(query, running);
       await ensureAppAllowed(target, { sessionId: query.sessionId, db, actionLabel: '在该应用窗口内执行点击。' });
       if (query.windowId == null) {
         const error = new Error('点击需要明确的 windowId。请先用 desktop_windows 获取窗口。');
@@ -939,7 +1024,9 @@ function createDesktopControlService(deps = {}) {
             actions: [action],
             observedBounds: action.observedBounds,
             pid: action.observedPid,
-            captureAfter: false,
+            captureAfter: true,
+            settleMs: 120,
+            maxEdge: 960,
             restoreFocus: true,
           });
           if (stageRes.failedStep) {
@@ -948,6 +1035,15 @@ function createDesktopControlService(deps = {}) {
             throw err;
           }
           const step = (stageRes.steps && stageRes.steps[0]) || {};
+          const previewShot = stageRes.screenshot?.data ? {
+            mimeType: String(stageRes.screenshot.mimeType || 'image/png'),
+            data: String(stageRes.screenshot.data),
+            panels: stageRes.screenshot.panels || [],
+            overlayCount: Number(stageRes.screenshot.overlayCount || 0),
+            imageWidth: Number(stageRes.screenshot.imageWidth) || null,
+            imageHeight: Number(stageRes.screenshot.imageHeight) || null,
+            capturedAt: Date.now(),
+          } : undefined;
           const result = {
             ok: true,
             staged: stageRes.staged === true,
@@ -975,8 +1071,12 @@ function createDesktopControlService(deps = {}) {
             action: '点击',
             status: 'active',
             staged: stageRes.staged === true,
+            overlayCount: previewShot?.overlayCount,
             bounds: result.bounds,
             cursor: normalizeCursorForBounds(result.x, result.y, result.bounds, 'click'),
+            screenshot: previewShot,
+            imageWidth: previewShot?.imageWidth,
+            imageHeight: previewShot?.imageHeight,
           });
           recordActivity({
             tool: 'desktop_click',
@@ -1043,7 +1143,7 @@ function createDesktopControlService(deps = {}) {
     const observeSearch = query.searchField === true && query.submit !== true;
     try {
       const running = await adapter.listRunningApps(observeDeps);
-      const target = resolveAppTarget(query, running);
+      const target = await resolveAppTarget(query, running);
       await ensureAppAllowed(target, { sessionId: query.sessionId, db, actionLabel: '向该应用窗口输入文本。' });
       if (query.windowId == null) {
         const error = new Error('输入需要明确的 windowId。请先用 desktop_windows 获取窗口。');
@@ -1185,7 +1285,7 @@ function createDesktopControlService(deps = {}) {
     const adapter = getAdapter();
     try {
       const running = await adapter.listRunningApps(observeDeps);
-      const target = resolveAppTarget(query, running);
+      const target = await resolveAppTarget(query, running);
       await ensureAppAllowed(target, { sessionId: query.sessionId, db, actionLabel: '在该应用窗口内滚动页面。' });
       if (query.windowId == null) {
         const error = new Error('滚动需要明确的 windowId。请先用 desktop_windows 获取窗口。');
@@ -1241,7 +1341,7 @@ function createDesktopControlService(deps = {}) {
     const adapter = getAdapter();
     try {
       const running = await adapter.listRunningApps(observeDeps);
-      const target = resolveAppTarget(query, running);
+      const target = await resolveAppTarget(query, running);
       await ensureAppAllowed(target, { sessionId: query.sessionId, db, actionLabel: '在该应用窗口内拖拽元素。' });
       if (query.windowId == null) {
         const error = new Error('拖拽需要明确的 windowId。请先用 desktop_windows 获取窗口。');
@@ -1303,7 +1403,7 @@ function createDesktopControlService(deps = {}) {
     const adapter = getAdapter();
     try {
       const running = await adapter.listRunningApps(observeDeps);
-      const target = resolveAppTarget(query, running);
+      const target = await resolveAppTarget(query, running);
       await ensureAppAllowed(target, { sessionId: query.sessionId, db, actionLabel: '向该应用窗口发送快捷键。' });
       if (query.windowId == null) {
         const error = new Error('快捷键需要明确的 windowId。请先用 desktop_windows 获取窗口。');
@@ -1322,7 +1422,9 @@ function createDesktopControlService(deps = {}) {
               key: query.key || query.keys,
               modifiers: query.modifiers || query.mods,
             }],
-            captureAfter: false,
+            captureAfter: true,
+            settleMs: 120,
+            maxEdge: 960,
             restoreFocus: true,
           });
           if (stageRes.failedStep) {
@@ -1331,6 +1433,15 @@ function createDesktopControlService(deps = {}) {
             throw err;
           }
           const step = (stageRes.steps && stageRes.steps[0]) || {};
+          const previewShot = stageRes.screenshot?.data ? {
+            mimeType: String(stageRes.screenshot.mimeType || 'image/png'),
+            data: String(stageRes.screenshot.data),
+            panels: stageRes.screenshot.panels || [],
+            overlayCount: Number(stageRes.screenshot.overlayCount || 0),
+            imageWidth: Number(stageRes.screenshot.imageWidth) || null,
+            imageHeight: Number(stageRes.screenshot.imageHeight) || null,
+            capturedAt: Date.now(),
+          } : undefined;
           const result = {
             ok: true,
             staged: true,
@@ -1351,7 +1462,11 @@ function createDesktopControlService(deps = {}) {
             action: '快捷键',
             status: 'active',
             staged: true,
+            overlayCount: previewShot?.overlayCount,
             bounds: result.bounds,
+            screenshot: previewShot,
+            imageWidth: previewShot?.imageWidth,
+            imageHeight: previewShot?.imageHeight,
           });
           recordActivity({
             tool: 'desktop_hotkey',
@@ -1489,7 +1604,7 @@ function createDesktopControlService(deps = {}) {
             }).catch(() => {});
           }
           await adapter.launchApp(target, launchDeps);
-        } else if (platform === 'darwin' && typeof observeDeps.stageWindow === 'function' && (existingWindow.minimized === true || existingWindow.visible === false || query.stage === true)) {
+        } else if (platform === 'darwin' && typeof observeDeps.stageWindow === 'function' && query.stage !== false) {
           try {
             const stageRes = await observeDeps.stageWindow({
               windowId: existingWindow.windowId,
@@ -1530,7 +1645,7 @@ function createDesktopControlService(deps = {}) {
               bundleId: target.bundleId,
               windowId: existingWindow.windowId,
               title: existingWindow.title || '',
-              action: launchDeps.bringToFront ? '切到前台' : (staged ? '后台舞台就绪' : '连接窗口'),
+              action: launchDeps.bringToFront ? '切到前台' : (staged ? '后台已就绪' : '连接窗口'),
               status: capture.screenshotError ? 'error' : 'active',
               ...(staged ? { staged: true } : (launchDeps.bringToFront ? { staged: false } : {})),
               errorMessage: capture.screenshotError?.message,
@@ -1541,6 +1656,7 @@ function createDesktopControlService(deps = {}) {
               imageHeight: capture.screenshot?.imageHeight,
             });
           }
+          rememberWindowTarget(existingWindow.windowId, target);
           return {
             ok: true,
             alreadyRunning: true,
@@ -1572,8 +1688,27 @@ function createDesktopControlService(deps = {}) {
         await new Promise((resolve) => setTimeout(resolve, 250));
       }
       const primary = chooseWindow(windows, platform);
+      let primaryStaged = false;
+      let primaryBounds = primary ? (primary.bounds || null) : null;
+      if (primary && platform === 'darwin' && !launchDeps.bringToFront && typeof observeDeps.stageWindow === 'function' && query.stage !== false) {
+        try {
+          const stageRes = await observeDeps.stageWindow({
+            windowId: primary.windowId,
+            appName: target.name,
+            bundleId: target.bundleId,
+            appPath: target.path,
+          });
+          if (stageRes && stageRes.ok && stageRes.staged) {
+            primaryStaged = true;
+            if (stageRes.windowBounds) primaryBounds = stageRes.windowBounds;
+          }
+        } catch {
+          /* best effort: keep launched window as-is */
+        }
+      }
       const capture = query.screenshot === true && primary && (platform === 'darwin' || primary.visible !== false) && !primary.minimized
         ? await captureActionResult(adapter, target, primary.windowId) : {};
+      if (capture.screenshot?.bounds) primaryBounds = capture.screenshot.bounds;
       recordActivity({
         tool: 'desktop_launch',
         ok: true,
@@ -1582,7 +1717,7 @@ function createDesktopControlService(deps = {}) {
         windowId: primary ? primary.windowId : null,
         title: primary ? primary.title || '' : '',
         code: capture.screenshotError?.code || '',
-        detail: primary ? `launched #${primary.windowId}${capture.screenshotError ? ' · 截图失败' : ''}` : 'launched (no visible window yet)',
+        detail: primary ? `launched #${primary.windowId}${primaryStaged ? ' · staged' : ''}${capture.screenshotError ? ' · 截图失败' : ''}` : 'launched (no visible window yet)',
       }, db || deps.db);
       if (primary) {
         publishPreview({
@@ -1591,25 +1726,28 @@ function createDesktopControlService(deps = {}) {
           bundleId: target.bundleId,
           windowId: primary.windowId,
           title: primary.title || '',
-          action: '启动应用',
+          action: primaryStaged ? '后台已就绪' : '启动应用',
           status: capture.screenshotError ? 'error' : 'active',
+          ...(primaryStaged ? { staged: true } : {}),
           errorMessage: capture.screenshotError?.message,
           overlayCount: capture.screenshot?.overlayCount,
-          bounds: capture.screenshot?.bounds || primary.bounds || null,
+          bounds: primaryBounds,
           screenshot: capture.screenshot,
           imageWidth: capture.screenshot?.imageWidth,
           imageHeight: capture.screenshot?.imageHeight,
         });
       }
+      if (primary) rememberWindowTarget(primary.windowId, target);
       return {
         ok: true,
         alreadyRunning: false,
+        ...(primaryStaged ? { staged: true } : {}),
         appName: target.name,
         displayName: target.displayName,
         bundleId: target.bundleId,
         path: target.path,
         windowId: primary ? primary.windowId : null,
-        bounds: primary ? (primary.bounds || null) : null,
+        bounds: primaryBounds,
         windows,
         ...capture,
       };
@@ -1669,47 +1807,45 @@ function createDesktopControlService(deps = {}) {
 
     try {
       const running = await adapter.listRunningApps(observeDeps);
-      const wantedName = String(query.appName || query.name || '').trim();
-      const wantedBundle = String(query.bundleId || '').trim();
-      const wantedPath = String(query.path || '').trim();
+      let wantedName = String(query.appName || query.name || '').trim();
+      let wantedBundle = String(query.bundleId || '').trim();
+      let wantedPath = String(query.path || '').trim();
+      if (!wantedName && !wantedBundle && !wantedPath && windowId != null) {
+        const remembered = knownWindowTargets.get(windowId);
+        if (remembered) {
+          wantedName = remembered.name;
+          wantedBundle = remembered.bundleId;
+          wantedPath = remembered.path;
+        }
+      }
       if (!wantedName && !wantedBundle && !wantedPath) {
         const error = new Error('desktop_act 需要提供 appName、bundleId 或 path。');
         error.code = 'desktop_invalid_app';
         throw error;
       }
 
-      // Match running app first; if not running, resolve from static mappings so launch can open it cleanly.
-      const runningMatch = running.find((app) => (
-        (wantedBundle && String(app.bundleId || '').toLowerCase() === wantedBundle.toLowerCase())
-        || (wantedPath && String(app.path || '').toLowerCase() === wantedPath.toLowerCase())
-        || (wantedName && String(app.name || '').toLowerCase() === wantedName.toLowerCase())
-      ));
+      // Match running app first (including English bundle basename); if not found, resolve from static mappings.
+      const runningMatch = matchRunningByQuery(running, { wantedName, wantedBundle, wantedPath })[0];
       if (runningMatch) {
         target = runningMatch;
       } else {
-        let mappings = [];
-        try { mappings = await readStaticMappings(); } catch { mappings = []; }
-        const matched = mappings.find((m) => (
-          (wantedBundle && m.bundleId.toLowerCase() === wantedBundle.toLowerCase())
-          || (wantedPath && m.path.toLowerCase() === wantedPath.toLowerCase())
-          || (wantedName && (
-            m.displayName.toLowerCase() === wantedName.toLowerCase()
-            || m.name.toLowerCase() === wantedName.toLowerCase()
-            || m.executableName.toLowerCase() === wantedName.toLowerCase()
-          ))
-        ));
-        target = matched
-          ? {
-            name: matched.displayName || matched.name,
-            displayName: matched.displayName || matched.name,
-            bundleId: matched.bundleId,
-            path: matched.path,
-          }
-          : {
-            name: wantedName || wantedBundle || wantedPath,
-            bundleId: wantedBundle,
-            path: wantedPath,
-          };
+        const { matchedRunning, mapped } = await matchStaticMappingTargets(running, { wantedName, wantedBundle, wantedPath });
+        if (matchedRunning[0]) {
+          target = matchedRunning[0];
+        } else {
+          target = mapped
+            ? {
+              name: mapped.displayName || mapped.name,
+              displayName: mapped.displayName || mapped.name,
+              bundleId: mapped.bundleId,
+              path: mapped.path,
+            }
+            : {
+              name: wantedName || wantedBundle || wantedPath,
+              bundleId: wantedBundle,
+              path: wantedPath,
+            };
+        }
       }
 
       // Single approval check for the whole batch (shows inline Codex-style card if needed).
@@ -2095,7 +2231,7 @@ function createDesktopControlService(deps = {}) {
     await assertDesktopPermissions('screenshot', permissionDeps);
     const adapter = getAdapter();
     const running = await adapter.listRunningApps(observeDeps);
-    const target = resolveAppTarget(query, running);
+    const target = await resolveAppTarget(query, running);
     const decision = decideDesktopAccess(target, {
       sessionId: query.sessionId,
       preferences: preferences(db),
@@ -2129,8 +2265,7 @@ function createDesktopControlService(deps = {}) {
     const captureOptions = {
       windowId,
       maxEdge: Number(query.maxEdge) || 640,
-      format: 'jpeg',
-      quality: 0.72,
+      format: 'png',
       includePopups: true,
     };
     const captureKey = JSON.stringify([key, captureOptions.maxEdge, owned.pid, owned.bounds]);
@@ -2152,7 +2287,7 @@ function createDesktopControlService(deps = {}) {
       bounds: shot.bounds || owned.bounds || null,
       overlayCount: shot.overlayCount || 0,
       panels: previewPanels(shot),
-      imageDataUrl: `data:${shot.mimeType || 'image/jpeg'};base64,${shot.data}`,
+      imageDataUrl: `data:${shot.mimeType || 'image/png'};base64,${shot.data}`,
       imageWidth: shot.imageWidth || null,
       imageHeight: shot.imageHeight || null,
       updatedAt: Date.now(),
@@ -2168,7 +2303,7 @@ function createDesktopControlService(deps = {}) {
     assertDesktopEnabled({ db: db || deps.db, preferences: preferences(db) });
     const adapter = getAdapter();
     const running = await adapter.listRunningApps(observeDeps);
-    const target = resolveAppTarget(query, running);
+    const target = await resolveAppTarget(query, running);
     const decision = decideDesktopAccess(target, {
       sessionId: query.sessionId,
       preferences: preferences(db),

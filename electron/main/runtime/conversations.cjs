@@ -2337,7 +2337,7 @@ async function applyView(view, entry, conversation, emit) {
   if (next.generation?.message) entry.partial = next.generation.message;
 
   for (const change of changes) {
-    if (change.type === 'todo.changed' && next.run) {
+    if (change.type === 'todo.changed' && next.run?.inputs?.length > 0) {
       // A queued follow-up replaced the previous run in a single commit; reset the run clock.
       entry.runStartedAt = Date.now();
       await emit({
@@ -2370,8 +2370,9 @@ async function applyView(view, entry, conversation, emit) {
       entry.running = Boolean(next.run);
       let lastDurationMs;
       if (!entry.running) {
-        if (change.type === 'run.completed' && entry.runStartedAt !== undefined) {
-          lastDurationMs = Math.max(0, endedAt - entry.runStartedAt);
+        const startedAt = entry.runStartedAt ?? recoverRunStartedAt(view, previous, false);
+        if (change.type === 'run.completed' && startedAt !== undefined) {
+          lastDurationMs = Math.max(0, endedAt - startedAt);
         }
         entry.runStartedAt = undefined;
         entry.partial = undefined;

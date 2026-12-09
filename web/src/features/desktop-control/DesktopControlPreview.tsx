@@ -38,7 +38,7 @@ type DesktopControlPreviewProps = {
   visible: boolean;
 };
 
-const LIVE_POLL_INTERVAL_MS = 1200;
+const LIVE_POLL_INTERVAL_MS = 500;
 
 export function DesktopControlPreview({ sessionId, turnActive, visible }: DesktopControlPreviewProps) {
   if (!visible || !turnActive || !sessionId) return null;
@@ -51,7 +51,7 @@ function LiveWindowPreview({ sessionId }: { sessionId: string }) {
   const [expanded, setExpanded] = useState(false);
   const [minimized, setMinimized] = useState(false);
   const [livePaused, setLivePaused] = useState(false);
-  const [refreshing, setRefreshing] = useState(false);
+  const [manualRefreshing, setManualRefreshing] = useState(false);
   const inFlightRef = useRef(false);
   const frameRevision = useRef(0);
   const lastRun = useRef({ generation: 0, closed: false });
@@ -113,7 +113,7 @@ function LiveWindowPreview({ sessionId }: { sessionId: string }) {
     if (typeof window.piApi?.desktopControlPreviewCapture !== 'function') return;
     const revision = frameRevision.current;
     inFlightRef.current = true;
-    setRefreshing(true);
+    if (force) setManualRefreshing(true);
     try {
       const res = await window.piApi.desktopControlPreviewCapture({
         appName: target.appName,
@@ -146,7 +146,7 @@ function LiveWindowPreview({ sessionId }: { sessionId: string }) {
       /* ignore transient background capture failures */
     } finally {
       inFlightRef.current = false;
-      setRefreshing(false);
+      if (force) setManualRefreshing(false);
     }
   }, [expanded]);
 
@@ -212,10 +212,10 @@ function LiveWindowPreview({ sessionId }: { sessionId: string }) {
             className="desktop-pip-icon-btn"
             aria-label="刷新画面"
             title="立即刷新窗口画面"
-            disabled={refreshing}
+            disabled={manualRefreshing}
             onClick={() => void captureOnce(preview, true)}
           >
-            <RefreshCw className={refreshing ? 'spin' : undefined} aria-hidden="true" />
+            <RefreshCw className={manualRefreshing ? 'spin' : undefined} aria-hidden="true" />
           </button>
           <button
             type="button"
@@ -295,8 +295,8 @@ function LiveWindowPreview({ sessionId }: { sessionId: string }) {
       <div className="desktop-pip-meta">
         <div className="desktop-pip-meta-main">
           {preview.staged && (
-            <span className="desktop-pip-stage-tag" title="正在独立虚拟显示器中后台操作，不影响主屏">
-              后台舞台
+            <span className="desktop-pip-stage-tag" title="正在后台独立画面中操作，不影响当前屏幕">
+              后台运行
             </span>
           )}
           <span className="desktop-pip-action" title={preview.action}>

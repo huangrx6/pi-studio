@@ -211,7 +211,16 @@ final class AccessibilityObservation {
     if let bundle = request.bundleId, !bundle.isEmpty { return app.bundleIdentifier?.caseInsensitiveCompare(bundle) == .orderedSame }
     if let path = request.appPath, !path.isEmpty { return app.bundleURL?.standardizedFileURL.path == URL(fileURLWithPath: path).standardizedFileURL.path }
     guard let name = request.appName, !name.isEmpty else { return false }
-    return app.localizedName?.caseInsensitiveCompare(name) == .orderedSame
+    if app.localizedName?.caseInsensitiveCompare(name) == .orderedSame { return true }
+    if let bundleBase = app.bundleURL?.deletingPathExtension().lastPathComponent,
+       bundleBase.caseInsensitiveCompare(name) == .orderedSame {
+      return true
+    }
+    if let execName = app.executableURL?.lastPathComponent,
+       execName.caseInsensitiveCompare(name) == .orderedSame {
+      return true
+    }
+    return false
   }
 
   private func exactWindow(_ app: AXUIElement, id: CGWindowID) -> AXUIElement? {

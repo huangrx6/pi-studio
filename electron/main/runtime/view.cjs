@@ -116,8 +116,10 @@ function diffLive(previous, next) {
 
   // A queued follow-up can replace one run with another in a single commit.
   // The first input survives tool rounds and Goal handovers within the same run.
-  if (previousRun && nextRun && previousRun.inputs?.[0] !== nextRun.inputs?.[0]) {
-    changes.push({ type: 'todo.changed', payload: { turnId: String(nextRun.inputs?.[0] ?? '') } });
+  // After-run hooks may empty nextRun.inputs while the finishing run is still
+  // active, so only treat a non-empty, different first input as a handover.
+  if (previousRun && nextRun && nextRun.inputs?.length > 0 && previousRun.inputs?.[0] !== nextRun.inputs[0]) {
+    changes.push({ type: 'todo.changed', payload: { turnId: String(nextRun.inputs[0]) } });
   }
 
   if (!previousRun && nextRun) {

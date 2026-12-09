@@ -617,3 +617,74 @@ test('macOS desktop_launch restores a minimized dominant main window instead of 
   assert.equal(fallback.windowId, 196002);
   assert.equal(fallback.alreadyRunning, false);
 });
+
+test('localized running apps match English appName and windowId-only calls across windows, click, and act', async () => {
+  const runningWeChat = { name: '微信', bundleId: 'com.tencent.xinWeChat', path: '/Applications/WeChat.app' };
+  const mappedWeChat = {
+    name: 'WeChat',
+    displayName: '微信',
+    executableName: 'WeChat',
+    bundleId: 'com.tencent.xinWeChat',
+    path: '/Applications/WeChat.app',
+  };
+  setDesktopControlPreferences({ enabled: true, alwaysAllow: [runningWeChat] });
+  const stageCalls = [];
+  const win = {
+    windowId: 196002,
+    title: '微信',
+    appName: '微信',
+    bundleId: 'com.tencent.xinWeChat',
+    path: '/Applications/WeChat.app',
+    visible: true,
+    minimized: false,
+    bounds: { x: 1920, y: 210, width: 1440, height: 870 },
+  };
+
+  const service = createDesktopControlService({
+    platform: 'darwin',
+    helperClient: { getPermissions: async () => ({ screenRecording: 'granted', accessibility: true }) },
+    listInstalledApps: () => [mappedWeChat],
+    listRunningApps: async () => [runningWeChat],
+    listWindows: async (app) => (app.bundleId === 'com.tencent.xinWeChat' ? [win] : []),
+    captureScreenshot: async (_app, { windowId }) => ({
+      data: Buffer.from('png').toString('base64'),
+      mimeType: 'image/png',
+      windowId,
+      bounds: win.bounds,
+    }),
+    stageAct: async (opts) => {
+      stageCalls.push(opts);
+      return {
+        ok: true,
+        staged: false,
+        windowId: opts.windowId,
+        bounds: win.bounds,
+        steps: [{ index: 1, type: 'click', ok: true, x: 2060, y: 290, method: 'virtual_stage_pid' }],
+      };
+    },
+  });
+
+  // 1. desktop_windows with English "WeChat" finds localized running app "微信".
+  const listed = await service.listWindows({ appName: 'WeChat' });
+  assert.equal(listed.windows.length, 1);
+  assert.equal(listed.windows[0].windowId, 196002);
+
+  // 2. desktop_click with English "WeChat" resolves bundleId com.tencent.xinWeChat cleanly.
+  const clickByEnglish = await service.click({ appName: 'WeChat', windowId: 196002, normX: 98, normY: 90 });
+  assert.equal(clickByEnglish.ok, true);
+  assert.equal(stageCalls[0].bundleId, 'com.tencent.xinWeChat');
+
+  // 3. desktop_click with only windowId (omitting appName/bundleId) infers the remembered app target.
+  const clickByWindowId = await service.click({ windowId: 196002, normX: 98, normY: 90 });
+  assert.equal(clickByWindowId.ok, true);
+  assert.equal(stageCalls[1].bundleId, 'com.tencent.xinWeChat');
+
+  // 4. desktop_act with only windowId also resolves cleanly.
+  const actByWindowId = await service.act({
+    windowId: 196002,
+    screenshot: false,
+    actions: [{ type: 'click', normX: 98, normY: 90 }],
+  });
+  assert.equal(actByWindowId.ok, true);
+  assert.equal(stageCalls[2].bundleId, 'com.tencent.xinWeChat');
+});

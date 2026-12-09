@@ -50,8 +50,15 @@ function findRunningApp(name, bundleId, appPath) {
       var b = String(ObjC.unwrap(app.bundleIdentifier) || '').trim();
       var n = String(ObjC.unwrap(app.localizedName) || '').trim();
       var p = '';
+      var bundleBase = '';
       var execName = '';
-      try { var u = app.bundleURL; if (u) p = String(ObjC.unwrap(u.path) || '').trim(); } catch (e) {}
+      try {
+        var u = app.bundleURL;
+        if (u) {
+          p = String(ObjC.unwrap(u.path) || '').trim();
+          bundleBase = String(ObjC.unwrap(u.lastPathComponent) || '').replace(/\.app$/i, '').trim();
+        }
+      } catch (e) {}
       try { var eu = app.executableURL; if (eu) execName = String(ObjC.unwrap(eu.lastPathComponent) || '').trim(); } catch (e) {}
       var pid = Number(app.processIdentifier) || 0;
       if (!pid) continue;
@@ -60,7 +67,7 @@ function findRunningApp(name, bundleId, appPath) {
       if (wantBundle || wantPath) {
         return { pid: pid, name: n || execName, bundleId: b, path: p, execName: execName, nsApp: app };
       }
-      if (!byName && wantName && (n.toLowerCase() === wantName || execName.toLowerCase() === wantName)) {
+      if (!byName && wantName && (n.toLowerCase() === wantName || execName.toLowerCase() === wantName || bundleBase.toLowerCase() === wantName)) {
         byName = { pid: pid, name: n || execName, bundleId: b, path: p, execName: execName, nsApp: app };
       }
     } catch (e) {}

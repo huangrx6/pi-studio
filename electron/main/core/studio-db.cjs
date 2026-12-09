@@ -40,7 +40,7 @@ const {
 const DATABASE_NAME = 'pi-studio.sqlite';
 const { migrateWorktreeLayouts } = require('../domains/git/worktree-layout-migration.cjs');
 const { migrateInstalledPluginPanels } = require('../domains/extensions/installed-plugin-panels.cjs');
-const SCHEMA_VERSION = 49;
+const SCHEMA_VERSION = 50;
 
 // Uninstall stages the code directory before deleting its database row.
 // Resolve the surviving parent so workspace aliases still revoke the same grant.
@@ -2382,6 +2382,22 @@ class StudioDatabase {
             downloaded_at INTEGER NOT NULL DEFAULT 0,
             last_used_at INTEGER NOT NULL DEFAULT 0
           );
+        `);
+      }
+      if (current < 50) {
+        // v50: 修复 after-run 钩子清空 run.inputs 触发误重置 runStartedAt 导致的假性 0s（<1000ms）耗时记录。
+        this.db.exec(`
+          UPDATE conversations
+          SET last_duration_ms = (
+            SELECT CAST(ROUND(metric.duration_ms) AS INTEGER)
+            FROM conversation_metric_requests AS metric
+            WHERE (metric.conversation_id = conversations.id
+                OR metric.conversation_id = conversations.public_id)
+              AND metric.duration_ms >= 1000
+            ORDER BY metric.finished_at DESC, metric.request_id DESC
+            LIMIT 1
+          )
+          WHERE last_duration_ms IS NOT NULL AND last_duration_ms < 1000
         `);
       }
       this.db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`);

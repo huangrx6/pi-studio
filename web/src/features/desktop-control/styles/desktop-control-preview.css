@@ -159,6 +159,7 @@
   width: 100%;
   min-height: 140px;
   max-height: 220px;
+  padding: 6px;
   overflow: hidden;
   background: var(--bg);
   cursor: pointer;
@@ -172,25 +173,31 @@
   position: relative;
   display: inline-flex;
   max-width: 100%;
-  max-height: inherit;
+  max-height: 208px;
+}
+
+.desktop-pip-card.is-expanded .desktop-pip-frame {
+  max-height: 308px;
 }
 
 .desktop-pip-image {
   display: block;
   max-width: 100%;
-  max-height: 220px;
+  max-height: 208px;
   width: auto;
   height: auto;
-  background: var(--bg);
+  background: transparent;
 }
 
 .desktop-pip-card.is-expanded .desktop-pip-image {
-  max-height: 320px;
+  max-height: 308px;
 }
 
 .desktop-pip-panels {
   display: grid;
-  justify-items: start;
+  justify-items: center;
+  gap: 6px;
+  padding: 6px;
   overflow: auto;
   max-height: min(40vh, 320px);
   border-top: 1px solid var(--divider);
@@ -201,6 +208,7 @@
   display: block;
   max-width: 100%;
   height: auto;
+  background: transparent;
 }
 
 .desktop-pip-placeholder {
