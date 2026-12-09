@@ -1,5 +1,6 @@
 const { ipcMain } = require('electron');
 const {
+  temporaryComposerResources,
   temporaryHistory,
   temporaryRead,
   temporaryModel,
@@ -15,6 +16,7 @@ const {
 function registerTemporaryChatIpc() {
   const owners = new Set();
   ipcMain.handle('pi:temporary-history', (_event, options) => temporaryHistory(options));
+  ipcMain.handle('pi:temporary-composer-resources', () => temporaryComposerResources());
   ipcMain.handle('pi:temporary-read', (_event, id) => temporaryRead(id));
   ipcMain.handle('pi:temporary-model', (_event, payload) => temporaryModel(payload));
   ipcMain.handle('pi:temporary-rename', (_event, { id, title } = {}) => renameTemporaryChat(id, title));

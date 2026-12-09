@@ -29,7 +29,7 @@ function harness(api, profiles = []) {
     },
   });
   return {
-    render(menu, cwd = '/a', sessionId = 'a') { cursor = 0; return module.exports.useComposerSuggestions(menu, cwd, sessionId); },
+    render(menu, cwd = '/a', sessionId = 'a', options = undefined) { cursor = 0; return module.exports.useComposerSuggestions(menu, cwd, sessionId, options); },
     commit() { if (effect) { cleanup?.(); cleanup = effect(); effect = undefined; } },
     debounce() { const run = timer; timer = undefined; run?.(); },
     unmount() { cleanup?.(); },
@@ -134,4 +134,40 @@ test('menu keys preserve IME, multiline and reverse tab; explicit modifier send 
   assert.equal(composerKeyAction({ ...key, key: 'ArrowRight', canOpenMethods: true, isComposing: true }), 'none');
   assert.equal(composerKeyAction({ ...key, key: 'Escape', optionCount: 0 }), 'close');
   assert.equal(composerKeyAction({ ...key, optionCount: 0, pending: true }), 'wait');
+});
+
+test('temporary mode restricts menu sigils to $ and reads capabilities from temporaryComposerResources', async () => {
+  const onlyCap = { kinds: ['capability'] };
+  assert.equal(composerMenuAt('$知识库', 4, null, onlyCap)?.kind, 'capability');
+  for (const text of ['@README.md', '#审阅', '/model']) {
+    assert.equal(composerMenuAt(text, text.length, null, onlyCap), null, text);
+  }
+  let tempCalls = 0;
+  let mainCalls = 0;
+  const tempCaps = [
+    { type: 'plugin', id: 'studio.notes', name: '知识库', description: '本地笔记', source: 'Pi Studio' },
+    { type: 'skill', id: 'notes-guide#1', name: 'notes-guide', description: '知识库技能', source: '插件 · 知识库' },
+    { type: 'mcp-server', id: 's1', name: 'docs', description: '文档服务', server: 'docs', source: '个人配置', methodCount: 1 },
+    { type: 'mcp', id: 'm1', name: 'search', description: '检索文档', server: 'docs', serverId: 's1', source: '个人配置' },
+  ];
+  const h = harness({
+    composerResources: async () => { mainCalls++; return { commands: [], skills: [], capabilities: [] }; },
+    temporaryComposerResources: async () => { tempCalls++; return { capabilities: tempCaps }; },
+  });
+  const base = { kind: 'capability', query: '', start: 0, end: 1 };
+  h.render(base, '', undefined, { temporary: true });
+  h.commit();
+  await flush();
+  assert.equal(tempCalls, 0);
+  const pluginMenu = { ...base, capabilityType: 'plugin' };
+  h.render(pluginMenu, '', undefined, { temporary: true });
+  h.commit();
+  await flush();
+  assert.equal(tempCalls, 1);
+  assert.equal(mainCalls, 0);
+  assert.deepEqual(Array.from(h.render(pluginMenu, '', undefined, { temporary: true }).mentions, item => item.id), ['studio.notes']);
+  assert.deepEqual(Array.from(h.render({ ...base, capabilityType: 'skill' }, '', undefined, { temporary: true }).mentions, item => item.id), ['notes-guide#1']);
+  assert.deepEqual(Array.from(h.render({ ...base, capabilityType: 'mcp' }, '', undefined, { temporary: true }).mentions, item => item.id), ['s1']);
+  assert.deepEqual(Array.from(h.render({ ...base, capabilityType: 'mcp', query: 'search' }, '', undefined, { temporary: true }).mentions, item => item.id), ['m1']);
+  h.unmount();
 });

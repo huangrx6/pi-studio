@@ -266,6 +266,7 @@ export function App() {
     handleTranscriptScroll,
     jumpToOutline,
     jumpToMessage,
+    setNearBottomListener,
     resetToLatest,
     transcriptTruncated,
     notifyExtension,
@@ -879,6 +880,7 @@ export function App() {
     resumeTranscriptFollow,
     handleTranscriptScroll,
     jumpToOutline,
+    setNearBottomListener,
   }), [
     bottomSentinelRef,
     chatContentRef,
@@ -896,6 +898,7 @@ export function App() {
     resetTranscriptToLatest,
     resumeTranscriptFollow,
     scrollRef,
+    setNearBottomListener,
     todoDetails,
     toolResultMap,
     topSentinelRef,

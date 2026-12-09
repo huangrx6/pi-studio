@@ -32,6 +32,8 @@ export type StepDisplay = 'compact' | 'standard' | 'detailed';
 export type StepCollapse = 'after-answer' | 'keep-open' | 'manual';
 /** 对话内网页链接的打开方式：系统浏览器或应用内窗口。 */
 export type LinkPreference = 'external' | 'window';
+/** 会话进展浮卡的默认展示状态：隐藏 / 收起为胶囊 / 展开。 */
+export type InspectorDefaultMode = 'hidden' | 'compact' | 'expanded';
 export type ExtensionPlacement = 'above' | 'below' | 'statusbar' | 'hidden';
 /** 全局圆角风格，映射到 RADIUS_PRESETS。 */
 export type RadiusStyle = 'square' | 'compact' | 'standard' | 'soft';
@@ -320,8 +322,8 @@ export type Preferences = {
   stepCollapse: StepCollapse;
   /** 是否展示「代码工作视图」文件清单。 */
   showCodeView: boolean;
-  /** 打开会话时是否默认展开右上角会话进展浮卡。 */
-  inspectorDefaultOpen: boolean;
+  /** 打开会话时右上角会话进展浮卡的默认状态。 */
+  inspectorDefaultMode: InspectorDefaultMode;
   gitDiffLayout: 'auto' | 'unified' | 'split';
   gitDiffWrap: boolean;
   usageIncludeRemovedProjects: boolean;
@@ -422,7 +424,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   stepDisplay: 'standard',
   stepCollapse: 'after-answer',
   showCodeView: false,
-  inspectorDefaultOpen: true,
+  inspectorDefaultMode: 'compact',
   gitDiffLayout: 'auto',
   gitDiffWrap: false,
   usageIncludeRemovedProjects: true,
@@ -451,6 +453,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
 const THEMES = new Set<ThemePreference>(['light', 'dark', 'system']);
 const STEP_DISPLAYS = new Set<StepDisplay>(['compact', 'standard', 'detailed']);
 const STEP_COLLAPSES = new Set<StepCollapse>(['after-answer', 'keep-open', 'manual']);
+const INSPECTOR_DEFAULT_MODES = new Set<InspectorDefaultMode>(['hidden', 'compact', 'expanded']);
 const LINK_PREFERENCES = new Set<LinkPreference>(['external', 'window']);
 const TOAST_POSITION_IDS = new Set<ToastPosition>(TOAST_POSITIONS.map((item) => item.id));
 const RADIUS_STYLES = new Set<RadiusStyle>(['square', 'compact', 'standard', 'soft']);
@@ -763,9 +766,9 @@ export function normalizePreferences(value: unknown): Preferences {
     showCodeView: typeof source.showCodeView === 'boolean'
       ? source.showCodeView
       : DEFAULT_PREFERENCES.showCodeView,
-    inspectorDefaultOpen: typeof source.inspectorDefaultOpen === 'boolean'
-      ? source.inspectorDefaultOpen
-      : DEFAULT_PREFERENCES.inspectorDefaultOpen,
+    inspectorDefaultMode: INSPECTOR_DEFAULT_MODES.has(source.inspectorDefaultMode as InspectorDefaultMode)
+      ? source.inspectorDefaultMode as InspectorDefaultMode
+      : DEFAULT_PREFERENCES.inspectorDefaultMode,
     gitDiffLayout: source.gitDiffLayout === 'split' || source.gitDiffLayout === 'unified'
       ? source.gitDiffLayout : DEFAULT_PREFERENCES.gitDiffLayout,
     usageIncludeRemovedProjects: source.usageIncludeRemovedProjects !== false,

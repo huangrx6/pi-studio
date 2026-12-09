@@ -89,6 +89,7 @@ export function useTranscriptNavigation({
   // editor lives after the viewport in normal flow, so growing it reduces the
   // viewport height while leaving the transcript's scroll height unchanged.
   const resizeMetricsRef = useRef<{ viewportHeight: number; contentHeight: number } | null>(null);
+  const nearBottomListenerRef = useRef<((near: boolean) => void) | null>(null);
   const onLoadOlderRef = useRef(onLoadOlder);
   onLoadOlderRef.current = onLoadOlder;
   const onLoadNewerRef = useRef(onLoadNewer);
@@ -153,6 +154,15 @@ export function useTranscriptNavigation({
     void position();
     return () => { cancelled = true; };
   },[visible,layoutReady,sessionId,Boolean(messages.length)]);
+  function refreshUserScrollIntentTimeout() {
+    if (scrollIntentTimerRef.current !== null) window.clearTimeout(scrollIntentTimerRef.current);
+    scrollIntentTimerRef.current = window.setTimeout(() => {
+      userScrollIntentRef.current = false;
+      pageIntentRef.current = null;
+      scrollIntentTimerRef.current = null;
+    }, SCROLL_INTENT_WINDOW_MS);
+  }
+
   function markUserScrollIntent(deltaY?: number) {
     userScrollIntentRef.current = true;
     pageIntentRef.current = deltaY === undefined ? 'unknown' : deltaY < 0 ? 'older' : 'newer';
@@ -165,12 +175,7 @@ export function useTranscriptNavigation({
       const distance = direction === 'older' ? root.scrollTop : root.scrollHeight - root.scrollTop - root.clientHeight;
       if (distance < 240) void loadWithAnchor(direction);
     });
-    if (scrollIntentTimerRef.current !== null) window.clearTimeout(scrollIntentTimerRef.current);
-    scrollIntentTimerRef.current = window.setTimeout(() => {
-      userScrollIntentRef.current = false;
-      pageIntentRef.current = null;
-      scrollIntentTimerRef.current = null;
-    }, SCROLL_INTENT_WINDOW_MS);
+    refreshUserScrollIntentTimeout();
   }
 
   function pinTranscriptToBottom() {
@@ -186,14 +191,14 @@ export function useTranscriptNavigation({
     const moved = Math.abs(node.scrollTop - target) > 0.5;
     if (moved) {
       node.scrollTop = target;
-      // Only suppress the scroll event caused by an actual programmatic move.
-      // Leaving this marker behind after a no-op pin can swallow the next tiny
-      // trackpad gesture and make follow mode feel unresponsive.
-      programmedTopRef.current = target;
+      // Record the browser's actual clamped scrollTop (which can differ by sub-pixels
+      // on HiDPI displays) so the resulting scroll event is recognized reliably.
+      programmedTopRef.current = node.scrollTop;
     } else {
       programmedTopRef.current = null;
     }
-    lastTranscriptScrollTopRef.current = target;
+    lastTranscriptScrollTopRef.current = node.scrollTop;
+    nearBottomListenerRef.current?.(true);
   }
 
   function scheduleTranscriptPin() {
@@ -470,25 +475,33 @@ export function useTranscriptNavigation({
     const nextTop = node.scrollTop;
     const programmedTop = programmedTopRef.current;
     programmedTopRef.current = null;
-    if (programmedTop !== null && Math.abs(nextTop - programmedTop) < 1) {
+    if (programmedTop !== null && Math.abs(nextTop - programmedTop) <= 1.5) {
       lastTranscriptScrollTopRef.current = nextTop;
       scheduleOutlineSync();
       return;
     }
 
+    // Keep trackpad inertia alive while scroll events continue firing after a wheel gesture.
+    if (userScrollIntentRef.current) {
+      refreshUserScrollIntentTimeout();
+    }
+
+    const moved = nextTop - lastTranscriptScrollTopRef.current;
     if (userScrollIntentRef.current && pageIntentRef.current && !jumpingRef.current) {
-      const moved = nextTop - lastTranscriptScrollTopRef.current;
       if (pageIntentRef.current === 'unknown' && Math.abs(moved) > 0.5) {
         pageIntentRef.current = moved < 0 ? 'older' : 'newer';
       }
       if (pageIntentRef.current === 'older' && nextTop < 240) void loadWithAnchor('older');
       else if (pageIntentRef.current === 'newer' && node.scrollHeight - nextTop - node.clientHeight < 240) void loadWithAnchor('newer');
     }
+    const nearBottom = !hasNewer && !olderLoadingRef.current && isNearBottom(node);
+    const movedTowardStart = moved < -0.5 && !isNearBottom(node, 1);
+    const momentumReachedBottom = !followBottomRef.current && !jumpingRef.current && moved > 0.5 && nearBottom;
     const nextFollow = resolveAutoFollow({
       following: followBottomRef.current,
-      nearBottom: !hasNewer && !olderLoadingRef.current && isNearBottom(node),
-      userInitiated: userScrollIntentRef.current,
-      movedTowardStart: nextTop < lastTranscriptScrollTopRef.current - 0.5,
+      nearBottom,
+      userInitiated: userScrollIntentRef.current || momentumReachedBottom,
+      movedTowardStart,
     });
     if (nextFollow !== followBottomRef.current) {
       if (nextFollow) resumeTranscriptFollow();
@@ -588,7 +601,7 @@ export function useTranscriptNavigation({
   }
 
   useLayoutEffect(() => {
-    // 消息提交后先在绘制前贴底；Markdown、图片或折叠区随后长高时，
+    // 消息、实时任务清单或流式尾块提交后先在绘制前贴底；Markdown、图片或折叠区随后长高时，
     // ResizeObserver 会继续补一次，避免输出中途停在半截。
     if (!visible || !followBottomRef.current) return;
     // Coalesce the commit with the ResizeObserver pass.  React can commit a
@@ -596,7 +609,7 @@ export function useTranscriptNavigation({
     // pinning synchronously here and once more from the observer causes two
     // competing scroll writes in one frame, which is perceived as jitter.
     scheduleTranscriptPin();
-  }, [messages, busy, visible]);
+  }, [messages, todoDetails, pendingAssistantVisible, busy, visible]);
 
   useEffect(() => {
     if (!visible || messages.length === 0) return;
@@ -605,13 +618,13 @@ export function useTranscriptNavigation({
     if (!content || !viewport || typeof ResizeObserver === 'undefined') return;
     resizeMetricsRef.current = {
       viewportHeight: viewport.clientHeight,
-      contentHeight: content.scrollHeight,
+      contentHeight: viewport.scrollHeight,
     };
     const observer = new ResizeObserver(() => {
       const previous = resizeMetricsRef.current;
       const next = {
         viewportHeight: viewport.clientHeight,
-        contentHeight: content.scrollHeight,
+        contentHeight: viewport.scrollHeight,
       };
       resizeMetricsRef.current = next;
       if (!previous) return;
@@ -621,6 +634,9 @@ export function useTranscriptNavigation({
         // Late image or Markdown growth should hold the saved reading place.
         if (contentChanged && pageAnchorRef.current?.sticky && !userScrollIntentRef.current) {
           applyPageAnchor();
+        }
+        if (contentChanged) {
+          nearBottomListenerRef.current?.(isNearBottom(viewport));
         }
         return;
       }
@@ -651,6 +667,7 @@ export function useTranscriptNavigation({
     });
     observer.observe(content);
     observer.observe(viewport);
+    if (content.firstElementChild) observer.observe(content.firstElementChild);
     return () => {
       observer.disconnect();
       resizeMetricsRef.current = null;
@@ -676,6 +693,10 @@ export function useTranscriptNavigation({
   const stableJumpToOutline = useStableCallback(jumpToOutline);
   const stableJumpToMessage = useStableCallback(jumpToMessage);
 
+  const setNearBottomListener = useStableCallback((listener: ((near: boolean) => void) | null) => {
+    nearBottomListenerRef.current = listener;
+  });
+
   return {
     scrollRef,
     topSentinelRef,
@@ -698,5 +719,6 @@ export function useTranscriptNavigation({
     handleTranscriptScroll: stableHandleTranscriptScroll,
     jumpToOutline: stableJumpToOutline,
     jumpToMessage: stableJumpToMessage,
+    setNearBottomListener,
   };
 }

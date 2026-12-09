@@ -103,6 +103,25 @@ final class AccessibilityObservation {
     return labels
   }
 
+  private func cgWindowRow(for cgId: CGWindowID) -> [String: Any]? {
+    if let rows = CGWindowListCopyWindowInfo(.optionIncludingWindow, cgId) as? [[String: Any]],
+       let row = rows.first,
+       (row[kCGWindowNumber as String] as? CGWindowID) == cgId {
+      return row
+    }
+    // CoreGraphics .optionIncludingWindow omits minimized and offscreen windows.
+    // Fall back to .optionAll so minimized/offscreen windows report accurate state
+    // instead of a misleading desktop_window_mismatch error.
+    if let rows = CGWindowListCopyWindowInfo([.optionAll, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] {
+      for row in rows {
+        if (row[kCGWindowNumber as String] as? CGWindowID) == cgId {
+          return row
+        }
+      }
+    }
+    return nil
+  }
+
   private func respond(_ op: String, request: HelperRequest) -> [String: Any] {
     if op == "running_apps" {
       let apps = NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular && !$0.isTerminated }
@@ -112,8 +131,7 @@ final class AccessibilityObservation {
     }
     guard AXIsProcessTrusted() else { return failure("desktop_accessibility_permission", "辅助功能权限不可用。") }
     guard let windowId = request.windowId, let cgId = CGWindowID(exactly: windowId), cgId > 0,
-          let rows = CGWindowListCopyWindowInfo(.optionIncludingWindow, cgId) as? [[String: Any]],
-          let row = rows.first, row[kCGWindowNumber as String] as? CGWindowID == cgId,
+          let row = cgWindowRow(for: cgId),
           let pid = row[kCGWindowOwnerPID as String] as? pid_t,
           let app = NSRunningApplication(processIdentifier: pid), !app.isTerminated,
           matches(app, request: request),
@@ -132,6 +150,9 @@ final class AccessibilityObservation {
       "bounds": bounds(rect), "visible": visible, "captureProtected": row[kCGWindowSharingState as String] as? Int == 0]
     if let minimized { info["minimized"] = minimized }
     if op == "window_info" { return info }
+    if minimized == true {
+      return failure("desktop_window_not_visible", "窗口已最小化，请先通过 desktop_launch 恢复窗口。")
+    }
     guard let window else {
       return failure(op == "ax_target" ? "desktop_target_not_found" : "desktop_ax_window_unresolved", "无法按窗口 ID 核对辅助功能目标，请重新观察。")
     }

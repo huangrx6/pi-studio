@@ -214,3 +214,15 @@ test('paths outside the current workspace stay plain text and slash segments ins
   );
 });
 
+test('disableAtReferences keeps @files and #agents plain while tokenizing $ capability chips for temporary chat', () => {
+  const cap = '$[plugin:studio.notes|%E7%9F%A5%E8%AF%86%E5%BA%93]';
+  const agent = '#[agent:00000000-0000-4000-8000-000000000001|indigo-bob|Reviewer]';
+  const input = `用 ${cap} 看 @src/App.tsx 和 ${agent}`;
+  const segments = splitComposerText(input, new Set(), { disableAtReferences: true });
+  assert.deepEqual(segments.map(item => (item.kind === 'token' ? [item.tokenKind, item.reference?.label] : item.text)), [
+    '用 ',
+    ['plugin', '知识库'],
+    ` 看 @src/App.tsx 和 ${agent}`,
+  ]);
+});
+

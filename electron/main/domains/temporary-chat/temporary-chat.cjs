@@ -19,6 +19,11 @@ const durableView = require('../../runtime/view.cjs');
 const { releaseProviderSession } = require('../../runtime/provider-session.cjs');
 const { temporarySafeExtensions } = require('../extensions/studio-extensions.cjs');
 const { temporaryRuntimeSelection } = require('../tools/tool-selection.cjs');
+const {
+  composerCapabilityCatalog,
+  readableCapabilityReferences,
+  resolveCapabilityReferences,
+} = require('../../runtime/composer-capabilities.cjs');
 const { evaluateTemporaryToolCall } = require('../permissions/index.cjs');
 const { requestPolicyConfirmation } = require('../permissions/confirmations.cjs');
 const { redactToolSecrets, resolveToolSecrets } = require('../secrets/secret-vault.cjs');
@@ -155,17 +160,10 @@ function syncExtensionEntries(runtime, entries, permissionExtension) {
   return installed;
 }
 
-function syncTemporarySafeExtensions(runtime) {
-  const desired = temporarySafeExtensions();
-  const desiredExtensions = desired.map((entry) => entry.extension);
-  const installed = syncExtensionEntries(runtime, desiredExtensions);
-  const installedNames = new Set(installed.map((ext) => ext.name));
-  const extensions = [];
+function safeExtensionSelectionEntries(desired) {
   const tools = [];
-  const signatureEntries = [];
+  const toolEntries = [];
   for (const entry of desired) {
-    if (!installedNames.has(entry.extension.name)) continue;
-    extensions.push(entry.extension);
     const toolsByName = new Map(
       (entry.extension.tools || [])
         .filter((tool) => tool && typeof tool.name === 'string')
@@ -176,14 +174,33 @@ function syncTemporarySafeExtensions(runtime) {
       : [...toolsByName.keys()];
     for (const toolName of entryToolNames) {
       if (typeof toolName === 'string' && toolName) {
-        tools.push(toolsByName.get(toolName) || { name: toolName });
+        const tool = toolsByName.get(toolName) || { name: toolName };
+        tools.push(tool);
+        toolEntries.push({ extension: entry.extension, tool });
       }
     }
-    signatureEntries.push([entry.extension.name, entryToolNames]);
   }
+  return { tools, toolEntries };
+}
+
+function syncTemporarySafeExtensions(runtime) {
+  const desired = temporarySafeExtensions();
+  const desiredExtensions = desired.map((entry) => entry.extension);
+  const installed = syncExtensionEntries(runtime, desiredExtensions);
+  const installedNames = new Set(installed.map((ext) => ext.name));
+  const installedDesired = desired.filter((entry) => installedNames.has(entry.extension.name));
+  const extensions = installedDesired.map((entry) => entry.extension);
+  const { tools, toolEntries } = safeExtensionSelectionEntries(installedDesired);
+  const signatureEntries = installedDesired.map((entry) => {
+    const entryToolNames = Array.isArray(entry.toolNames) && entry.toolNames.length > 0
+      ? entry.toolNames
+      : (entry.extension.tools || []).filter((tool) => tool && typeof tool.name === 'string').map((tool) => tool.name);
+    return [entry.extension.name, entryToolNames];
+  });
   return {
     extensions,
     tools,
+    selection: { tools, toolEntries },
     instructions: buildDefaultInstructions(tools.length > 0),
     signature: JSON.stringify(signatureEntries),
   };
@@ -220,8 +237,20 @@ async function resolveTemporaryCapabilities(runtime, durableRuntime) {
   return {
     extensions: installedExtensions,
     tools,
+    selection,
     instructions,
     signature,
+  };
+}
+
+async function temporaryComposerResources() {
+  const durableRuntime = await getDurableRuntime().catch(() => null);
+  const selection = durableRuntime?.registry
+    ? await temporaryRuntimeSelection()
+    : safeExtensionSelectionEntries(temporarySafeExtensions());
+  return {
+    capabilities: composerCapabilityCatalog('', selection, { temporary: true, includeIcons: true })
+      .map((row) => row.option),
   };
 }
 
@@ -371,8 +400,29 @@ function content(input) {
 }
 
 function entryMessages(record) {
-  if (!['pi.user', 'pi.assistant', 'pi.tool-result'].includes(record.kind)) return [];
-  return (record.model || []).map(serializeMessage).filter(Boolean);
+  if (!['pi.user', 'studio.user', 'pi.assistant', 'pi.tool-result'].includes(record.kind)) return [];
+  const displayText = record.data && typeof record.data === 'object' && typeof record.data.displayText === 'string'
+    ? record.data.displayText
+    : null;
+  return (record.model || [])
+    .map((raw) => {
+      const message = serializeMessage(raw);
+      if (!message) return null;
+      if (message.role === 'user' && displayText !== null) {
+        const images = Array.isArray(message.content)
+          ? message.content.filter((block) => block?.type === 'image')
+          : [];
+        return {
+          ...message,
+          content: [
+            ...(displayText ? [{ type: 'text', text: displayText }] : []),
+            ...images,
+          ],
+        };
+      }
+      return message;
+    })
+    .filter(Boolean);
 }
 
 function temporaryHistory(options = {}) {
@@ -533,6 +583,13 @@ async function submitTemporary(entry, payload, input) {
   if (entry.cancelled) throw new Error('消息发送已取消');
   const runtime = await openTemporaryRuntime();
   const safeTools = await resolveTemporaryCapabilities(runtime, runtime.durableRuntime);
+  const capabilities = resolveCapabilityReferences(
+    input.text,
+    () => composerCapabilityCatalog('', safeTools.selection, { temporary: true }),
+  );
+  const displayText = capabilities.display;
+  const readable = readableCapabilityReferences(displayText);
+  const promptText = [readable, capabilities.context].filter(Boolean).join('\n\n');
   const agent = {
     model: { provider: model.provider, modelId: model.id },
     thinkingLevel: selection.effectiveThinkingLevel,
@@ -564,7 +621,7 @@ async function submitTemporary(entry, payload, input) {
   if (!saved) db.createTemporaryChat({
     id: payload.id,
     durableId: entry.conversation.id,
-    title: Array.from(input.text.replace(/\s+/g, ' ') || '图片对话').slice(0, 60).join(''),
+    title: Array.from(readable.replace(/\s+/g, ' ') || '图片对话').slice(0, 60).join(''),
     titleSource: getConversationTitleSettings().enabled ? 'auto-pending' : 'auto',
     modelRef: selection.modelRef,
     thinkingLevel: selection.thinkingLevel,
@@ -575,8 +632,14 @@ async function submitTemporary(entry, payload, input) {
   try {
     submission = await entry.conversation.submit({
       type: 'input',
-      content: content(input),
+      content: content({ text: promptText, images: input.images }),
       requestId,
+      ...(capabilities.context ? {
+        entry: {
+          kind: 'studio.user',
+          data: { displayText },
+        },
+      } : {}),
     }, runtime.context);
   } catch (error) {
     // On an ambiguous storage failure keep the mapping. Remove it only when
@@ -592,8 +655,8 @@ async function submitTemporary(entry, payload, input) {
     throw error;
   }
   db.touchTemporaryChat(payload.id, selection.modelRef, selection.thinkingLevel, hasImages);
-  if (!saved && input.text) {
-    void generatePendingTemporaryTitle(payload.id, entry.conversation, runtime, input.text);
+  if (!saved && readable) {
+    void generatePendingTemporaryTitle(payload.id, entry.conversation, runtime, readable);
   }
   if (entry.cancelled) await entry.conversation.abort(runtime.context);
   const settled = await submission.wait(runtime.context);
@@ -661,6 +724,7 @@ module.exports = {
   setTemporaryChatArchived,
   shutdownTemporaryChats,
   stopTemporary,
+  temporaryComposerResources,
   temporaryHistory,
   temporaryRead,
   temporaryModel,

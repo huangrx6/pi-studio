@@ -537,3 +537,83 @@ test('search typing observes the focused field in one call and a later wait neve
   assert.equal(afterError.screenshotError.code, 'sc_capture_failed');
   assert.deepEqual(calls.map(([kind]) => kind), ['input', 'capture', 'input', 'input']);
 });
+
+test('macOS desktop_launch restores a minimized dominant main window instead of picking a small offscreen helper panel', async () => {
+  const app = { name: '微信', bundleId: 'com.tencent.xinWeChat', path: '/Applications/WeChat.app' };
+  setDesktopControlPreferences({ enabled: true, alwaysAllow: [app] });
+  const stagedIds = [];
+  const capturedIds = [];
+  let launchCalls = 0;
+  let stageFails = false;
+  let windows = [
+    { windowId: 196002, title: '微信', visible: false, minimized: true, bounds: { x: 144, y: 82, width: 1682, height: 945 } },
+    { windowId: 195975, title: '微信', visible: false, minimized: false, bounds: { x: 794, y: 335, width: 280, height: 380 } },
+  ];
+
+  const service = createDesktopControlService({
+    platform: 'darwin',
+    helperClient: { getPermissions: async () => ({ screenRecording: 'granted', accessibility: true }) },
+    listInstalledApps: () => [app],
+    listRunningApps: async () => [app],
+    listWindows: async () => windows,
+    launchApp: async () => {
+      launchCalls++;
+      windows = [
+        { windowId: 196002, title: '微信', visible: true, minimized: false, bounds: { x: 144, y: 82, width: 1682, height: 945 } },
+        windows[1],
+      ];
+    },
+    stageWindow: async (opts) => {
+      stagedIds.push(opts.windowId);
+      if (stageFails) return { ok: false, code: 'stage_move_failed', error: 'stage failed' };
+      return {
+        ok: true,
+        staged: true,
+        windowId: opts.windowId,
+        windowBounds: { x: 3600, y: 1005, width: 1440, height: 870 },
+      };
+    },
+    stageAct: async () => ({
+      ok: false,
+      staged: true,
+      windowId: 196002,
+      bounds: { x: 3600, y: 1005, width: 1440, height: 870 },
+      steps: [{ index: 1, type: 'click', ok: false, code: 'desktop_target_occluded', error: '所选位置已被遮挡。' }],
+      failedStep: { index: 1, type: 'click', ok: false, code: 'desktop_target_occluded', error: '所选位置已被遮挡。' },
+    }),
+    captureScreenshot: async (_target, { windowId }) => {
+      capturedIds.push(windowId);
+      return {
+        data: Buffer.from('png').toString('base64'),
+        mimeType: 'image/png',
+        windowId,
+        bounds: { x: 3600, y: 1005, width: 1440, height: 870 },
+      };
+    },
+  });
+
+  // 1. Virtual stage succeeds: un-minimizes & stages #196002 in one call without touching #195975.
+  const launched = await service.launch({ bundleId: app.bundleId, screenshot: true });
+  assert.equal(launched.windowId, 196002);
+  assert.equal(launched.staged, true);
+  assert.deepEqual(stagedIds, [196002]);
+  assert.deepEqual(capturedIds, [196002]);
+  assert.equal(launchCalls, 0);
+
+  // 2. Occluded clicks are reported as not_dispatched (never unknown).
+  const occluded = await service.act({
+    bundleId: app.bundleId,
+    windowId: 196002,
+    screenshot: false,
+    actions: [{ type: 'click', normX: 132, normY: 99 }],
+  });
+  assert.equal(occluded.ok, false);
+  assert.equal(occluded.steps[0].effect, 'not_dispatched');
+
+  // 3. If Virtual Stage cannot un-minimize #196002, launch falls through to launchApp cleanly.
+  stageFails = true;
+  const fallback = await service.launch({ bundleId: app.bundleId, screenshot: true });
+  assert.equal(launchCalls, 1);
+  assert.equal(fallback.windowId, 196002);
+  assert.equal(fallback.alreadyRunning, false);
+});

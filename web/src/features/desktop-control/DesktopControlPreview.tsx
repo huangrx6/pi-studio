@@ -205,15 +205,6 @@ function LiveWindowPreview({ sessionId }: { sessionId: string }) {
         <div className="desktop-pip-identity">
           <span className={`desktop-pip-dot${preview.status === 'error' ? ' is-error' : isLive ? ' is-live' : ''}`} aria-hidden="true" />
           <strong title={preview.title || preview.appName}>{preview.appName}</strong>
-          {preview.staged && (
-            <span className="desktop-pip-stage-tag" title="正在独立虚拟显示器中后台操作，不影响主屏">
-              后台舞台
-            </span>
-          )}
-          <span className="desktop-pip-badge">
-            {preview.action}
-            {preview.overlayCount && preview.overlayCount > 0 ? ` · +${preview.overlayCount} 浮层` : ''}
-          </span>
         </div>
         <div className="desktop-pip-tools">
           <button
@@ -271,30 +262,50 @@ function LiveWindowPreview({ sessionId }: { sessionId: string }) {
         title={preview.staged ? '点击将窗口移回主屏并切到前台' : '点击将目标应用切到前台'}
       >
         {preview.imageDataUrl ? (
-          <img
-            className="desktop-pip-image"
-            src={preview.imageDataUrl}
-            alt={`${preview.appName} 实时画面`}
-            draggable={false}
-          />
+          <div className="desktop-pip-frame">
+            <img
+              className="desktop-pip-image"
+              src={preview.imageDataUrl}
+              alt={`${preview.appName} 实时画面`}
+              draggable={false}
+            />
+            {preview.cursor && (
+              <span
+                key={preview.cursorSeq}
+                className="desktop-pip-cursor"
+                style={{
+                  left: `${(preview.cursor.normX / 1000) * 100}%`,
+                  top: `${(preview.cursor.normY / 1000) * 100}%`,
+                }}
+                aria-hidden="true"
+              >
+                <span className="desktop-pip-cursor-ring" />
+                <span className="desktop-pip-cursor-dot" />
+              </span>
+            )}
+          </div>
         ) : (
           <div className="desktop-pip-placeholder">
             <Monitor aria-hidden="true" />
             <span>等待窗口画面…</span>
           </div>
         )}
-        {preview.cursor && (
-          <span
-            key={preview.cursorSeq}
-            className="desktop-pip-cursor"
-            style={{
-              left: `${(preview.cursor.normX / 1000) * 100}%`,
-              top: `${(preview.cursor.normY / 1000) * 100}%`,
-            }}
-            aria-hidden="true"
-          >
-            <span className="desktop-pip-cursor-ring" />
-            <span className="desktop-pip-cursor-dot" />
+      </div>
+
+      <div className="desktop-pip-meta">
+        <div className="desktop-pip-meta-main">
+          {preview.staged && (
+            <span className="desktop-pip-stage-tag" title="正在独立虚拟显示器中后台操作，不影响主屏">
+              后台舞台
+            </span>
+          )}
+          <span className="desktop-pip-action" title={preview.action}>
+            {preview.action}
+          </span>
+        </div>
+        {preview.overlayCount != null && preview.overlayCount > 0 && (
+          <span className="desktop-pip-badge">
+            +{preview.overlayCount} 浮层
           </span>
         )}
       </div>

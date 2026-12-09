@@ -10,10 +10,16 @@ const EMPTY_COMMANDS: ComposerCommand[] = [];
 const EMPTY_FILES: ComposerFile[] = [];
 
 /** Menu requests own their context. Closing or replacing a menu invalidates its response. */
-export function useComposerSuggestions(menu: ComposerMenuState | null, cwd: string, sessionId?: string) {
+export function useComposerSuggestions(
+  menu: ComposerMenuState | null,
+  cwd: string,
+  sessionId?: string,
+  options?: { temporary?: boolean },
+) {
+  const temporary = Boolean(options?.temporary);
   const [revision, setRevision] = useState(0);
   const [result, setResult] = useState<Suggestions>({ key: '', commandScope: '', commands: [], files: [], capabilities: [], loading: false, error: null });
-  const scope = JSON.stringify([cwd, sessionId]);
+  const scope = JSON.stringify([cwd, sessionId, temporary]);
   const kind = menu?.kind === 'capability' && !menu.capabilityType ? undefined : menu?.kind;
   const profiles = useSubagentProfiles(kind === 'agent');
   const query = kind === 'file' ? menu?.query || '' : '';
@@ -26,7 +32,10 @@ export function useComposerSuggestions(menu: ComposerMenuState | null, cwd: stri
     if (!loading) return () => { current = false; };
     const read = async () => {
       try {
-        if (kind === 'slash' || kind === 'capability') {
+        if (temporary && kind === 'capability') {
+          const data = await window.piApi.temporaryComposerResources();
+          if (current) setResult({ key, commandScope: scope, commands: [], files: [], capabilities: data.capabilities || [], loading: false, error: null });
+        } else if (kind === 'slash' || kind === 'capability') {
           const data = await window.piApi.composerResources({ cwd, sessionId, includeCapabilities: kind === 'capability' });
           if (current) setResult({ key, commandScope: scope, commands: [...data.commands, ...data.skills], files: [], capabilities: data.capabilities || [], loading: false, error: null });
         } else {
@@ -40,7 +49,7 @@ export function useComposerSuggestions(menu: ComposerMenuState | null, cwd: stri
     if (kind === 'file') timer = setTimeout(() => void read(), 120);
     else void read();
     return () => { current = false; if (timer) clearTimeout(timer); };
-  }, [key, kind, cwd, sessionId, scope, query]);
+  }, [key, kind, cwd, sessionId, scope, query, temporary]);
   const matches = result.key === key;
   const loading = Boolean(kind && kind !== 'agent' && (kind !== 'file' || cwd) && (!matches || result.loading));
   const error = matches ? result.error : null;

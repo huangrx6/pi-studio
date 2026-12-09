@@ -271,6 +271,9 @@
 .inspection-toggle strong { flex: 1; min-width: 0; max-width: 26ch; text-align: left; font-size: var(--text-label); font-weight: var(--weight-medium); color: var(--text); }
 .inspection-toggle small { font-size: var(--text-caption); color: var(--muted); }
 .inspection-card[data-mode="expanded"] .inspection-toggle strong { max-width: none; }
-.inspection-card[data-mode="compact"] .inspection-close { opacity: 0; }
+.inspection-card[data-mode="compact"] .inspection-close {
+  opacity: 0.5;
+  transition: opacity var(--transition-fast), color var(--transition-fast), background var(--transition-fast);
+}
 .inspection-card[data-mode="compact"]:is(:hover, :focus-within) .inspection-close { opacity: 1; }
 @media (hover: none) { .inspection-card[data-mode="compact"] .inspection-close { opacity: 1; } }

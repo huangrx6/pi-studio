@@ -1047,6 +1047,7 @@ declare global {
       temporaryHistory(options?: { includeArchived?: boolean }): Promise<import('./chat-types').TemporaryChatSummary[]>;
       temporaryRead(id: string): Promise<import('./chat-types').TemporaryChatDetail | null>;
       temporaryModel(payload?: { modelRef?: string; thinkingLevel?: import('./model-types').ThinkingLevel }): Promise<import('./model-types').ModelSelection>;
+      temporaryComposerResources(): Promise<{ capabilities: import('./chat-types').ComposerCapability[] }>;
       temporaryPrompt(payload: { id: string; text: string; images: { data: string; mimeType: string }[]; modelRef: string; thinkingLevel: string }): Promise<{ ok: boolean }>;
       temporaryRename(id: string, title: string): Promise<import('./chat-types').TemporaryChatSummary>;
       temporaryArchive(id: string, archived: boolean): Promise<import('./chat-types').TemporaryChatSummary>;

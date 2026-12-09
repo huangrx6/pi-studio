@@ -23,6 +23,7 @@ let model = {
   input: ['text'],
 };
 let safeExtensionEntries = [];
+let capabilityCatalogRows = [];
 
 function deferred() {
   let resolve;
@@ -120,6 +121,17 @@ function createMockRuntime() {
                 this.aborted = true;
                 calls.push(['conversation', 'abort', id]);
               },
+              async entries() {
+                return {
+                  items: this.submissions.map((item, idx) => ({
+                    id: idx + 1,
+                    kind: item.entry?.kind || 'pi.user',
+                    data: item.entry?.data,
+                    model: [{ role: 'user', content: item.content, timestamp: 1000 + idx }],
+                  })),
+                  next: undefined,
+                };
+              },
               // 1.5.0：实时状态来自会话视图的序列化 watch。
               async watch() {
                 const stream = {
@@ -211,6 +223,13 @@ Module._load = function patchedLoad(request, parent, isMain) {
   if (request.endsWith('/studio-extensions.cjs')) {
     return {
       temporarySafeExtensions: () => safeExtensionEntries,
+    };
+  }
+  if (request === '../../runtime/composer-capabilities.cjs') {
+    const actual = originalLoad.call(this, request, parent, isMain);
+    return {
+      ...actual,
+      composerCapabilityCatalog: () => capabilityCatalogRows,
     };
   }
   if (request.endsWith('core/serialize.cjs')) {
@@ -486,4 +505,62 @@ test('stopping during preparation leaves the draft unsent and out of temporary h
   await temporaryChat.stopTemporary(808, id);
   await assert.rejects(pending, /发送已取消/);
   assert.equal(await temporaryChat.temporaryRead(id), null);
+});
+
+test('temporary chat lists open capabilities, resolves $ references into model context, and restores displayText cleanly', async () => {
+  await temporaryChat.shutdownTemporaryChats();
+  currentRuntime = createMockRuntime();
+  const pluginOption = { type: 'plugin', id: 'studio.notes', name: '知识库', description: '本地笔记', source: 'Pi Studio' };
+  const skillOption = { type: 'skill', id: 'notes-guide#1', name: 'notes-guide', description: '用法', source: '插件 · 知识库' };
+  capabilityCatalogRows = [
+    { option: pluginOption, context: () => 'PLUGIN_CONTEXT_JSON', related: [{ option: skillOption, context: () => '<skill name="notes-guide">GUIDE</skill>' }] },
+    { option: skillOption, context: () => '<skill name="notes-guide">GUIDE</skill>' },
+  ];
+  try {
+    const resources = await temporaryChat.temporaryComposerResources();
+    assert.deepEqual(resources.capabilities.map(item => `${item.type}:${item.id}`), ['plugin:studio.notes', 'skill:notes-guide#1']);
+
+    // Unavailable reference fails before creating a temporary chat record.
+    await assert.rejects(
+      temporaryChat.temporaryPrompt(909, {
+        id: 'revoked-cap-chat',
+        text: '$[plugin:studio.closed|%E6%9C%AA%E5%BC%80%E6%94%BE] 帮我查',
+        images: [],
+        modelRef: 'mock/text-model',
+        thinkingLevel: 'low',
+      }, () => {}),
+      /插件当前不可用/,
+    );
+    assert.equal(await temporaryChat.temporaryRead('revoked-cap-chat'), null);
+
+    const token = `$[plugin:${encodeURIComponent(pluginOption.id)}|${encodeURIComponent(pluginOption.name)}]`;
+    const run = temporaryChat.temporaryPrompt(909, {
+      id: 'cap-chat',
+      text: `${token} 查一下最近笔记`,
+      images: [],
+      modelRef: 'mock/text-model',
+      thinkingLevel: 'low',
+    }, () => {});
+    await new Promise(resolve => setImmediate(resolve));
+    const pending = currentRuntime.pendingSubmits.shift();
+    assert.equal(pending.payload.entry?.kind, 'studio.user');
+    assert.equal(pending.payload.entry?.data?.displayText, `${token} 查一下最近笔记`);
+    assert.equal(
+      pending.payload.content[0].text,
+      '$知识库 查一下最近笔记\n\nPLUGIN_CONTEXT_JSON\n\n<skill name="notes-guide">GUIDE</skill>',
+    );
+    assert.equal(
+      temporaryChat.temporaryHistory().find(chat => chat.id === 'cap-chat')?.title,
+      '$知识库 查一下最近笔记',
+    );
+    pending.settlement.resolve({ status: 'completed' });
+    await run;
+
+    const record = await temporaryChat.temporaryRead('cap-chat');
+    assert.equal(record.messages.length, 1);
+    assert.deepEqual(record.messages[0].content, [{ type: 'text', text: `${token} 查一下最近笔记` }]);
+    await temporaryChat.closeTemporary(909, 'cap-chat');
+  } finally {
+    capabilityCatalogRows = [];
+  }
 });

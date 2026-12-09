@@ -12,6 +12,7 @@ import type { TurnDiff, TurnDiffFile } from '../../types/chat-types';
 import type { ContinueReason } from '../../types/durable-types';
 import {
   isNearBottom,
+  isScrollbarPointerDown,
   nestedScrollableConsumesWheel,
   shouldReleaseFollowOnWheel,
 } from '../../features/conversation/transcript/chat-scroll.ts';
@@ -150,12 +151,21 @@ function TranscriptMessageListComponent({
         markUserScrollIntent();
         pauseTranscriptFollow();
       }}
-      onPointerDown={() => {
+      onPointerDown={(event) => {
+        const container = event.currentTarget;
+        const rect = container.getBoundingClientRect();
+        if (!isScrollbarPointerDown({
+          targetIsContainer: event.target === container,
+          clientX: event.clientX,
+          containerLeft: rect.left,
+          clientWidth: container.clientWidth,
+          offsetWidth: container.offsetWidth,
+        })) return;
         markUserScrollIntent();
         pauseTranscriptFollow();
       }}
       onPointerMove={(event) => {
-        if (event.buttons !== 0) markUserScrollIntent();
+        if (event.buttons !== 0 && event.target === event.currentTarget) markUserScrollIntent();
       }}
       onKeyDown={(event) => {
         if (event.key === 'PageUp' || event.key === 'ArrowUp' || event.key === 'Home') {
@@ -342,6 +352,7 @@ function ConversationTranscriptPaneComponent({
     resumeTranscriptFollow,
     resetToLatest,
     transcriptTruncated,
+    setNearBottomListener,
   } = transcript;
 
   useEffect(() => {
@@ -353,6 +364,11 @@ function ConversationTranscriptPaneComponent({
   const onNearBottomChange = useCallback((near: boolean) => {
     setAtBottom(near);
   }, []);
+
+  useEffect(() => {
+    setNearBottomListener(onNearBottomChange);
+    return () => setNearBottomListener(null);
+  }, [onNearBottomChange, setNearBottomListener]);
 
   async function returnToLatest() {
     if (returningToLatest) return;

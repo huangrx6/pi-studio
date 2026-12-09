@@ -13,6 +13,12 @@ import { AttachmentStrip } from '../conversation/composer/AttachmentStrip';
 import { ComposerImageAttachment } from '../conversation/composer/ComposerImageAttachment';
 import { ComposerFeedback } from '../conversation/composer/ComposerFeedback';
 import { ComposerAtmosphere, ComposerAtmosphereDismiss, useComposerAtmosphereStyle } from '../conversation/composer/ComposerAtmosphere';
+import { ComposerEditor, type ComposerEditorHandle } from '../conversation/composer/ComposerEditor';
+import { ComposerSuggestions } from '../conversation/composer/ComposerSuggestions';
+import { composerCapabilityCategories, composerMenuAt, type ComposerMenuState } from '../conversation/composer/composer-menu';
+import { composerKeyAction } from '../conversation/composer/composer-submit';
+import { formatCapabilityReference, insertComposerToken } from '../conversation/composer/references';
+import { useComposerSuggestions } from '../conversation/composer/useComposerSuggestions';
 import { ModelPicker } from '../models/ModelPicker';
 import { ProviderQuotaStatus } from '../models/ProviderQuotaView';
 import { modelQuotaSource } from '../../types/provider-quota';
@@ -22,13 +28,15 @@ import { createEmptyModelSelection, type ThinkingLevel } from '../../types/model
 import type { StepCollapse, StepDisplay } from '../../shared/lib/preferences';
 import { loadTemporaryRecord, peekTemporary, sendTemporary, subscribeTemporary, temporaryState, updateTemporary, type TemporaryImage } from './temporary-chat-store';
 import { temporaryChatCanSubmit, temporaryChatEnterAction } from './temporary-chat-input';
-import { isNearBottom, nestedScrollableConsumesWheel } from '../conversation/transcript/chat-scroll.ts';
+import { isNearBottom, nestedScrollableConsumesWheel, resolveLiveFollow } from '../conversation/transcript/chat-scroll.ts';
 import { errorText } from '../../shared/lib/error-text';
 import { WelcomeBackdrop } from '../../shared/ui/WelcomeBackdrop';
 import { WelcomeHero } from '../../shared/ui/WelcomeHero';
 import './styles/temporary-chat-canvas.css';
 
 const initialSelection = createEmptyModelSelection();
+const EMPTY_COMMANDS: ReadonlySet<string> = new Set();
+const TEMPORARY_MENU_KINDS = ['capability'] as const;
 
 export function TemporaryChat({ id, onManage, savedScroll, layoutReady, onScrollPosition, quotaItem, quotaProviders, stepDisplay = 'standard', stepCollapse = 'after-answer' }: {
   id: string;
@@ -43,7 +51,15 @@ export function TemporaryChat({ id, onManage, savedScroll, layoutReady, onScroll
   const atmosphereStyle = useComposerAtmosphereStyle();
   const upload = useRef<HTMLInputElement>(null), scroll = useRef<HTMLDivElement>(null);
   const dictation = useDictation();
-  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const editorRef = useRef<ComposerEditorHandle>(null);
+  const composingRef = useRef(false);
+  const [composerMenu, setComposerMenu] = useState<ComposerMenuState | null>(null);
+  const [composerMenuIndex, setComposerMenuIndex] = useState(0);
+  const suggestions = useComposerSuggestions(composerMenu, '', undefined, { temporary: true });
+  const choosingCapabilityCategory = composerMenu?.kind === 'capability' && !composerMenu.capabilityType;
+  const composerOptionsCount = choosingCapabilityCategory
+    ? composerCapabilityCategories.length
+    : suggestions.mentions.length;
   const following = useRef(true), picking = useRef(false);
   const autoScrollFrame = useRef<number | null>(null);
   const programmedScrollTop = useRef<number | null>(null);
@@ -122,6 +138,13 @@ export function TemporaryChat({ id, onManage, savedScroll, layoutReady, onScroll
     [state.images],
   );
   useEffect(() => {
+    setComposerMenu(null);
+    setComposerMenuIndex(0);
+  }, [id]);
+  useEffect(() => {
+    setComposerMenuIndex(index => (composerOptionsCount > 0 ? Math.min(index, composerOptionsCount - 1) : 0));
+  }, [composerOptionsCount]);
+  useEffect(() => {
     if (state.historyStatus === 'loading') void loadTemporaryRecord(id);
   }, [id, state.historyStatus]);
   useEffect(() => {
@@ -148,10 +171,10 @@ export function TemporaryChat({ id, onManage, savedScroll, layoutReady, onScroll
     if (!node || !following.current) return;
     const target = Math.max(0, node.scrollHeight - node.clientHeight);
     if (Math.abs(node.scrollTop - target) > 0.5) {
-      programmedScrollTop.current = target;
       node.scrollTop = target;
+      programmedScrollTop.current = node.scrollTop;
     }
-    lastScrollTop.current = target;
+    lastScrollTop.current = node.scrollTop;
     setAtBottom(true);
   }
   function resumeFollow() {
@@ -165,10 +188,15 @@ export function TemporaryChat({ id, onManage, savedScroll, layoutReady, onScroll
   }
   function onTranscriptScroll(node: HTMLDivElement) {
     const top = node.scrollTop;
-    const pinned = programmedScrollTop.current !== null && Math.abs(top - programmedScrollTop.current) <= 1;
+    const pinned = programmedScrollTop.current !== null && Math.abs(top - programmedScrollTop.current) <= 1.5;
     const nearBottom = isNearBottom(node);
-    if (!pinned && top < lastScrollTop.current - 0.5) pauseFollow();
-    else if (pinned || (nearBottom && top > lastScrollTop.current)) following.current = true;
+    if (!pinned) {
+      const nextFollow = resolveLiveFollow(following.current, lastScrollTop.current, node);
+      if (nextFollow !== following.current) {
+        if (nextFollow) following.current = true;
+        else pauseFollow();
+      }
+    }
     programmedScrollTop.current = null;
     lastScrollTop.current = top;
     setAtBottom(nearBottom);
@@ -253,6 +281,67 @@ export function TemporaryChat({ id, onManage, savedScroll, layoutReady, onScroll
       setStopping(false);
     }
   }
+  function updateComposerMenu(value: string, caret: number) {
+    setComposerMenu(previous => {
+      const next = composerMenuAt(value, caret, previous, { kinds: TEMPORARY_MENU_KINDS });
+      if (!next) return null;
+      if (previous?.kind !== next.kind || previous.start !== next.start) {
+        setComposerMenuIndex(0);
+      }
+      return next;
+    });
+  }
+  function moveWithinMcpMenu(server: ComposerMenuState['mcpServer'], query: string) {
+    if (!composerMenu) return;
+    const { start, end } = composerMenu;
+    const caret = start + 1 + query.length;
+    const editor = editorRef.current;
+    if (composerMenu.query !== query && editor) {
+      editor.replaceText(editor.value.slice(0, start + 1) + query + editor.value.slice(end), caret);
+    }
+    setComposerMenu({ ...composerMenu, mcpServer: server, query, end: caret });
+    setComposerMenuIndex(0);
+    editor?.focus();
+  }
+  function openMcpMethods(index: number) {
+    const item = suggestions.mentions[index];
+    if (composerMenu?.capabilityType === 'mcp' && item?.type === 'mcp-server') {
+      moveWithinMcpMenu({ id: item.id, name: item.name, parentQuery: composerMenu.query }, '');
+    }
+  }
+  function backInCapabilityMenu() {
+    if (composerMenu?.kind !== 'capability') return;
+    if (composerMenu.mcpServer) {
+      moveWithinMcpMenu(undefined, composerMenu.mcpServer.parentQuery);
+      return;
+    }
+    setComposerMenu({ ...composerMenu, capabilityType: undefined });
+    setComposerMenuIndex(0);
+  }
+  function selectComposerOption(index: number) {
+    const menu = composerMenu;
+    if (!menu) return;
+    if (menu.kind === 'capability' && !menu.capabilityType) {
+      const category = composerCapabilityCategories[index];
+      if (!category) return;
+      setComposerMenu({ ...menu, capabilityType: category.type });
+      setComposerMenuIndex(0);
+      return;
+    }
+    const mention = suggestions.mentions[index];
+    if (!mention || 'path' in mention || mention.type === 'agent') return;
+    const token = formatCapabilityReference(mention);
+    const editor = editorRef.current;
+    const insertion = insertComposerToken(editor?.value ?? state.draft, menu.start, menu.end, token);
+    if (editor) {
+      editor.focus();
+      editor.replaceText(insertion.text, insertion.caret);
+    } else {
+      updateTemporary(id, { draft: insertion.text });
+    }
+    setComposerMenu(null);
+    setComposerMenuIndex(0);
+  }
   const hasUsableModel = Boolean(state.selection.modelRef) && !state.selection.unavailable;
   const quotaSource = quotaItem && modelQuotaSource(state.selection, quotaProviders);
   const submissionState = {
@@ -324,78 +413,147 @@ export function TemporaryChat({ id, onManage, savedScroll, layoutReady, onScroll
         />
       )}
     </div>
-    <div className="temporary-composer-dock" onPaste={event => {
-      const images = [...event.clipboardData.files].filter(file => file.type.startsWith('image/'));
-      if (!images.length) return;
-      event.preventDefault();
-      const text = event.clipboardData.getData('text');
-      const target = event.target;
-      if (text && target instanceof HTMLTextAreaElement) {
-        const start = target.selectionStart;
-        const end = target.selectionEnd;
-        target.setRangeText(text, start, end, 'end');
-        updateTemporary(id, { draft: target.value });
-        requestAnimationFrame(() => {
-          target.focus();
-          target.setSelectionRange(start + text.length, start + text.length);
-        });
-      }
-      // Image clipboard data can also carry useful text. Keep both instead of
-      // replacing copied prose with the image attachment.
-      void addImages(images);
-    }}>
-      {state.error && <ComposerFeedback message={state.error} onDismiss={() => updateTemporary(id, { error: '' })} />}
-      <div className="composer temporary-composer">
-        <ComposerAtmosphere style={atmosphereStyle} />
-        {state.images.length > 0 && <AttachmentStrip className="composer-attachments temporary-attachments" role="group" aria-label="待发送图片">{state.images.map((image, index) => <ComposerImageAttachment
-          key={image.id}
-          images={images}
-          index={index}
-          onRemove={() => updateTemporary(id, { images: state.images.filter(item => item.id !== image.id) })}
-        />)}</AttachmentStrip>}
-        <textarea ref={textareaRef} rows={1} className="temporary-textarea" aria-label="临时聊天消息" placeholder="输入消息…" value={state.draft} onChange={event => updateTemporary(id, { draft: event.target.value })} onKeyDown={event => {
-          const action = temporaryChatEnterAction({
-            ...submissionState,
-            draft: event.currentTarget.value,
-            key: event.key,
-            shiftKey: event.shiftKey,
-            altKey: event.altKey,
-            isComposing: event.nativeEvent.isComposing,
-            keyCode: event.nativeEvent.keyCode,
-          });
-          if (action === 'send') {
-            event.preventDefault();
-            resumeFollow();
-            void sendTemporary(id);
-          }
-        }} />
-        <div className="composer-bar">
-          <div className="composer-left">
-            <input ref={upload} type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden onChange={event => { if (event.target.files) void addImages([...event.target.files]); event.target.value = ''; }} />
-            <button type="button" className="composer-attach-button" disabled={state.busy || !hasUsableModel} title={!hasUsableModel ? '选择可用模型后再添加图片' : state.selection.supportsImages === false ? '当前模型不支持图片' : '添加图片'} aria-label="临时聊天添加图片" onClick={() => upload.current?.click()}><ImagePlus /></button>
+    <div className="temporary-composer-dock">
+      <div className="composer-wrap">
+        {composerMenu && <ComposerSuggestions
+          menu={composerMenu}
+          commandOptions={suggestions.commandOptions}
+          mentionOptions={suggestions.mentions}
+          loading={suggestions.loading}
+          error={suggestions.error || ''}
+          activeIndex={composerMenuIndex}
+          workspace=""
+          onHover={setComposerMenuIndex}
+          onSelect={selectComposerOption}
+          onCategory={() => {}}
+          onBack={backInCapabilityMenu}
+          onOpenMethods={openMcpMethods}
+          onRetry={suggestions.retry}
+        />}
+        {state.error && <ComposerFeedback message={state.error} onDismiss={() => updateTemporary(id, { error: '' })} />}
+        <div className="composer temporary-composer">
+          <ComposerAtmosphere style={atmosphereStyle} />
+          {state.images.length > 0 && <AttachmentStrip className="composer-attachments temporary-attachments" role="group" aria-label="待发送图片">{state.images.map((image, index) => <ComposerImageAttachment
+            key={image.id}
+            images={images}
+            index={index}
+            onRemove={() => updateTemporary(id, { images: state.images.filter(item => item.id !== image.id) })}
+          />)}</AttachmentStrip>}
+          <div className="composer-input">
+            <ComposerEditor
+              ref={editorRef}
+              value={state.draft}
+              scope={`temporary:${id}`}
+              disableAtReferences
+              commandNames={EMPTY_COMMANDS}
+              aria-label="临时聊天消息"
+              aria-autocomplete="list"
+              aria-controls={composerMenu ? 'composer-suggestions' : undefined}
+              aria-activedescendant={composerMenu && composerOptionsCount > composerMenuIndex ? `composer-suggestion-${composerMenuIndex}` : undefined}
+              aria-expanded={Boolean(composerMenu)}
+              spellCheck={false}
+              placeholder="输入消息…"
+              onChange={(value, cursor) => {
+                updateTemporary(id, { draft: value });
+                updateComposerMenu(value, cursor);
+              }}
+              onClick={() => {
+                updateComposerMenu(state.draft, editorRef.current?.selectionStart ?? state.draft.length);
+              }}
+              onPaste={event => {
+                const pastedImages = [...event.clipboardData.files].filter(file => file.type.startsWith('image/'));
+                if (!pastedImages.length) return;
+                event.preventDefault();
+                const text = event.clipboardData.getData('text/plain').replace(/\r\n?/g, '\n');
+                // Image clipboard data can also carry useful text. Keep both instead of
+                // replacing copied prose with the image attachment.
+                if (text) editorRef.current?.replaceSelection(text);
+                void addImages(pastedImages);
+              }}
+              onKeyDown={event => {
+                const isComposing = composingRef.current || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229;
+                if (composerMenu) {
+                  const menuAction = composerKeyAction({
+                    key: event.key,
+                    shiftKey: event.shiftKey,
+                    metaKey: event.metaKey,
+                    ctrlKey: event.ctrlKey,
+                    altKey: event.altKey,
+                    isComposing,
+                    busy: state.busy,
+                    menuOpen: true,
+                    optionCount: composerOptionsCount,
+                    canOpenMethods: suggestions.mentions[composerMenuIndex]?.type === 'mcp-server',
+                    pending: suggestions.loading || Boolean(suggestions.error || composerMenu.capabilityType),
+                  });
+                  if (menuAction === 'previous' || menuAction === 'next' || menuAction === 'select' || menuAction === 'methods' || menuAction === 'close' || menuAction === 'wait') {
+                    event.preventDefault();
+                    if (menuAction === 'previous') setComposerMenuIndex(index => (index - 1 + composerOptionsCount) % composerOptionsCount);
+                    else if (menuAction === 'next') setComposerMenuIndex(index => (index + 1) % composerOptionsCount);
+                    else if (menuAction === 'select') selectComposerOption(composerMenuIndex);
+                    else if (menuAction === 'methods') openMcpMethods(composerMenuIndex);
+                    else if (menuAction === 'close') {
+                      if (composerMenu.capabilityType) backInCapabilityMenu();
+                      else setComposerMenu(null);
+                    }
+                    return;
+                  }
+                }
+                const action = temporaryChatEnterAction({
+                  ...submissionState,
+                  draft: editorRef.current?.value ?? state.draft,
+                  key: event.key,
+                  shiftKey: event.shiftKey,
+                  altKey: event.altKey,
+                  isComposing,
+                  keyCode: event.nativeEvent.keyCode,
+                });
+                if (action === 'send') {
+                  event.preventDefault();
+                  setComposerMenu(null);
+                  resumeFollow();
+                  void sendTemporary(id);
+                }
+              }}
+              onCompositionStart={() => { composingRef.current = true; }}
+              onCompositionEnd={() => { composingRef.current = false; }}
+              onBlur={event => {
+                composingRef.current = false;
+                const nextTarget = event.relatedTarget as Node | null;
+                if (composerMenu && (!nextTarget || !event.currentTarget.closest('.composer-wrap')?.querySelector('.composer-picker')?.contains(nextTarget))) {
+                  setComposerMenu(null);
+                }
+              }}
+            />
           </div>
-          <div className="composer-right">
-            <ComposerAtmosphereDismiss style={atmosphereStyle} />
-            <ModelPicker selection={state.selection} scope="session" contextKey={`temporary:${id}`} disabled={state.busy} hidden={false} loadCatalog={() => window.piApi.models()} onSelectModel={modelRef => chooseModel(modelRef)} onSelectThinking={level => chooseModel(state.selection.modelRef, level)} onManage={onManage} />
-            {dictation && (
-              <button
-                type="button"
-                className={`composer-mic-button ${dictation.isActive ? 'is-active' : ''}`}
-                onMouseDown={(event) => event.preventDefault()}
-                onClick={() => dictation.toggleFromButton({ preferElement: textareaRef.current })}
-                aria-label={dictation.isActive ? '结束语音听写' : '语音听写'}
-                title={dictation.isActive
-                  ? `点击结束听写 · ${dictation.shortcutLabel}`
-                  : dictation.enabled && dictation.ready
-                    ? `语音听写 · ${dictation.shortcutLabel}`
-                    : '配置语音听写'}
-              >
-                <Mic size={16} aria-hidden="true" />
-              </button>
-            )}
-            {state.busy
-              ? <button type="button" className="send-button is-stop" disabled={stopping} aria-label={stopping ? '正在停止临时回复' : '停止临时回复'} title={stopping ? '正在停止临时回复' : '停止临时回复'} onClick={() => void stop()}>{stopping ? <LoadingIndicator /> : <Square fill="currentColor" aria-hidden="true" />}</button>
-              : <button type="button" className="send-button" aria-label="发送临时消息" title={!hasUsableModel ? '选择可用模型后才能发送' : undefined} disabled={!canSubmit} onClick={() => { resumeFollow(); void sendTemporary(id); }}><ArrowUp /></button>}
+          <div className="composer-bar">
+            <div className="composer-left">
+              <input ref={upload} type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden onChange={event => { if (event.target.files) void addImages([...event.target.files]); event.target.value = ''; }} />
+              <button type="button" className="composer-attach-button" disabled={state.busy || !hasUsableModel} title={!hasUsableModel ? '选择可用模型后再添加图片' : state.selection.supportsImages === false ? '当前模型不支持图片' : '添加图片'} aria-label="临时聊天添加图片" onClick={() => upload.current?.click()}><ImagePlus /></button>
+            </div>
+            <div className="composer-right">
+              <ComposerAtmosphereDismiss style={atmosphereStyle} />
+              <ModelPicker selection={state.selection} scope="session" contextKey={`temporary:${id}`} disabled={state.busy} hidden={false} loadCatalog={() => window.piApi.models()} onSelectModel={modelRef => chooseModel(modelRef)} onSelectThinking={level => chooseModel(state.selection.modelRef, level)} onManage={onManage} />
+              {dictation && (
+                <button
+                  type="button"
+                  className={`composer-mic-button ${dictation.isActive ? 'is-active' : ''}`}
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => dictation.toggleFromButton({ preferElement: editorRef.current?.element ?? null })}
+                  aria-label={dictation.isActive ? '结束语音听写' : '语音听写'}
+                  title={dictation.isActive
+                    ? `点击结束听写 · ${dictation.shortcutLabel}`
+                    : dictation.enabled && dictation.ready
+                      ? `语音听写 · ${dictation.shortcutLabel}`
+                      : '配置语音听写'}
+                >
+                  <Mic size={16} aria-hidden="true" />
+                </button>
+              )}
+              {state.busy
+                ? <button type="button" className="send-button is-stop" disabled={stopping} aria-label={stopping ? '正在停止临时回复' : '停止临时回复'} title={stopping ? '正在停止临时回复' : '停止临时回复'} onClick={() => void stop()}>{stopping ? <LoadingIndicator /> : <Square fill="currentColor" aria-hidden="true" />}</button>
+                : <button type="button" className="send-button" aria-label="发送临时消息" title={!hasUsableModel ? '选择可用模型后才能发送' : undefined} disabled={!canSubmit} onClick={() => { setComposerMenu(null); resumeFollow(); void sendTemporary(id); }}><ArrowUp /></button>}
+            </div>
           </div>
         </div>
       </div>

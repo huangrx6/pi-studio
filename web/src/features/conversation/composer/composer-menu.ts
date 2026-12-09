@@ -19,14 +19,23 @@ export const composerCapabilityCategories = [
   { type: 'plugin', label: '插件' },
 ] as const satisfies readonly { type: CapabilityType; label: string }[];
 
-export function composerMenuAt(value: string, caret: number, previous?: ComposerMenuState | null): ComposerMenuState | null {
+export function composerMenuAt(
+  value: string,
+  caret: number,
+  previous?: ComposerMenuState | null,
+  options?: { kinds?: readonly ComposerMenuState['kind'][] },
+): ComposerMenuState | null {
+  const allowed = options?.kinds;
+  const allows = (kind: ComposerMenuState['kind']) => !allowed || allowed.includes(kind);
   const before = value.slice(0, caret);
-  const slash = before.match(/(?:^|\s)\/([^\s/]*)$/u);
+  const slash = allows('slash') ? before.match(/(?:^|\s)\/([^\s/]*)$/u) : null;
   if (slash) return { kind: 'slash', query: slash[1], start: caret - slash[1].length - 1, end: caret };
   const match = before.match(/(?:^|[^A-Za-z0-9_@"#$\\/\x60])([@#$])([^\s@#$"'()[\]{}\x60]*)$/u);
   if (!match) {
     // Keep a plugin's multi-word display name searchable while its picker is open.
-    const query = previous?.kind === 'capability' && before[previous.start] === '$' ? before.slice(previous.start + 1) : '';
+    const query = allows('capability') && previous?.kind === 'capability' && before[previous.start] === '$'
+      ? before.slice(previous.start + 1)
+      : '';
     return previous && /^[\p{L}\p{M}\p{N}._/-]+(?: [\p{L}\p{M}\p{N}._/-]*)+$/u.test(query)
       ? { ...previous, query, end: caret } : null;
   }
@@ -35,6 +44,7 @@ export function composerMenuAt(value: string, caret: number, previous?: Composer
   if (sigil === '$' && /^(?:\d|(?:HOME|PATH|PWD|SHELL|USER|LANG|[A-Z]+_[A-Z\d_]+)$)/u.test(query)) return null;
   const start = caret - query.length - 1;
   const kind = sigil === '@' ? 'file' : sigil === '#' ? 'agent' : 'capability';
+  if (!allows(kind)) return null;
   if (kind === 'capability' && previous?.kind === kind && previous.start === start) {
     return { ...previous, end: caret, query };
   }

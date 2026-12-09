@@ -14,6 +14,12 @@ const STEP_DISPLAY_OPTIONS = [
   { value: 'detailed', label: '详细' },
 ] as const;
 
+const INSPECTOR_DEFAULT_OPTIONS = [
+  { value: 'hidden', label: '隐藏' },
+  { value: 'compact', label: '收起' },
+  { value: 'expanded', label: '展开' },
+] as const;
+
 /** Preference persistence and native tray operations remain owned by App. */
 export function GeneralSettings({
   preferences,
@@ -30,6 +36,7 @@ export function GeneralSettings({
   const windows = desktopPlatform() === 'win32';
   const trayLabel = windows ? '系统托盘图标' : '菜单栏图标';
   const stepDisplay = STEP_DISPLAY_OPTIONS.find(option => option.value === preferences.stepDisplay)?.label ?? '标准';
+  const inspectorDefaultLabel = INSPECTOR_DEFAULT_OPTIONS.find(option => option.value === preferences.inspectorDefaultMode)?.label ?? '收起';
   const toastPositionLabel = TOAST_POSITIONS.find(option => option.id === preferences.toastPosition)?.label ?? '右下角';
 
   function handleToastPositionChange(next: ToastPosition) {
@@ -47,7 +54,7 @@ export function GeneralSettings({
       meta="对话展示、自动命名与桌面驻留。"
     />
     <div className="settings-preference-groups general-settings">
-      <PreferenceGroup title="对话展示" summary={`${stepDisplay}步骤 · ${preferences.inspectorDefaultOpen ? '默认展开进展' : '默认收起进展'} · ${preferences.showCodeView ? '显示代码视图' : '隐藏代码视图'}`} defaultOpen>
+      <PreferenceGroup title="对话展示" summary={`${stepDisplay}步骤 · 进展默认${inspectorDefaultLabel} · ${preferences.showCodeView ? '显示代码视图' : '隐藏代码视图'}`} defaultOpen>
         <SettingRow label="工作步骤">
           <SegmentedOptions
             label="工作步骤展示"
@@ -68,18 +75,13 @@ export function GeneralSettings({
             ]}
           />
         </SettingRow>
-        <SettingRow label="默认展开会话进展" description="打开会话时自动显示右上角进展与任务浮卡">
-          <button
-            type="button"
-            className={`switch ${preferences.inspectorDefaultOpen ? 'is-on' : ''}`}
-            role="switch"
-            aria-checked={preferences.inspectorDefaultOpen}
-            aria-label="默认展开会话进展面板"
-            title={preferences.inspectorDefaultOpen ? '改为默认关闭会话进展面板' : '改为默认展开会话进展面板'}
-            onClick={() => onChange('inspectorDefaultOpen', !preferences.inspectorDefaultOpen)}
-          >
-            <span />
-          </button>
+        <SettingRow label="会话进展浮卡" description="打开会话时右上角进展浮卡的默认状态">
+          <SegmentedOptions
+            label="会话进展浮卡默认状态"
+            value={preferences.inspectorDefaultMode}
+            onChange={(value) => onChange('inspectorDefaultMode', value)}
+            options={INSPECTOR_DEFAULT_OPTIONS}
+          />
         </SettingRow>
         <SettingRow label="代码工作视图" description="展示本轮文件变更差异">
           <button

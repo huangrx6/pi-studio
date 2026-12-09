@@ -355,9 +355,10 @@ test('composerAtmosphere defaults to snow, validates styles, and syncs to datase
   assert.equal(root.dataset.composerAtmosphere, 'off');
 });
 
-test('inspectorDefaultOpen defaults to true and validates boolean values', () => {
-  assert.equal(DEFAULT_PREFERENCES.inspectorDefaultOpen, true);
-  assert.equal(normalizePreferences({ inspectorDefaultOpen: false }).inspectorDefaultOpen, false);
-  assert.equal(normalizePreferences({ inspectorDefaultOpen: true }).inspectorDefaultOpen, true);
-  assert.equal(normalizePreferences({ inspectorDefaultOpen: 'no' }).inspectorDefaultOpen, true);
+test('inspectorDefaultMode defaults to compact and validates supported modes', () => {
+  assert.equal(DEFAULT_PREFERENCES.inspectorDefaultMode, 'compact');
+  assert.equal(normalizePreferences({ inspectorDefaultMode: 'hidden' }).inspectorDefaultMode, 'hidden');
+  assert.equal(normalizePreferences({ inspectorDefaultMode: 'compact' }).inspectorDefaultMode, 'compact');
+  assert.equal(normalizePreferences({ inspectorDefaultMode: 'expanded' }).inspectorDefaultMode, 'expanded');
+  assert.equal(normalizePreferences({ inspectorDefaultMode: 'invalid' }).inspectorDefaultMode, 'compact');
 });

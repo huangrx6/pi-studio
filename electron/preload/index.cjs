@@ -98,6 +98,7 @@ contextBridge.exposeInMainWorld('piApi', {
   temporaryHistory: (options) => ipcRenderer.invoke('pi:temporary-history', options),
   temporaryRead: (id) => ipcRenderer.invoke('pi:temporary-read', id),
   temporaryModel: (payload) => ipcRenderer.invoke('pi:temporary-model', payload),
+  temporaryComposerResources: () => ipcRenderer.invoke('pi:temporary-composer-resources'),
   temporaryPrompt: (payload) => ipcRenderer.invoke('pi:temporary-prompt', payload),
   temporaryRename: (id, title) => ipcRenderer.invoke('pi:temporary-rename', { id, title }),
   temporaryArchive: (id, archived) => ipcRenderer.invoke('pi:temporary-archive', { id, archived }),

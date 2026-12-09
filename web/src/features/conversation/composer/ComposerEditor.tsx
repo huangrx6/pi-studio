@@ -15,12 +15,14 @@ export type ComposerEditorHandle = {
   readonly value: string;
   readonly selectionStart: number;
   readonly selectionEnd: number;
+  readonly element: HTMLDivElement | null;
 };
 
 type Props = Omit<HTMLAttributes<HTMLDivElement>, 'onChange'> & {
   value: string;
   scope: string;
   cwd?: string;
+  disableAtReferences?: boolean;
   commandNames: ReadonlySet<string>;
   placeholder: string;
   readOnly?: boolean;
@@ -44,7 +46,7 @@ function mergeTextSegments(items: ComposerSegment[]): ComposerSegment[] {
 
 /** Native editable text with atomic reference chips, serialized as plain prompt text. */
 export const ComposerEditor = forwardRef<ComposerEditorHandle, Props>(function ComposerEditor({
-  value, scope, cwd, commandNames, placeholder, onChange, onKeyDown, onPaste,
+  value, scope, cwd, disableAtReferences = false, commandNames, placeholder, onChange, onKeyDown, onPaste,
   onCompositionStart, onCompositionEnd, onBlur, readOnly = false, className = '', ...props
 }, forwardedRef) {
   const root = useRef<HTMLDivElement>(null);
@@ -56,7 +58,10 @@ export const ComposerEditor = forwardRef<ComposerEditorHandle, Props>(function C
   const history = useRef<{ undo: Snapshot[]; redo: Snapshot[] }>({ undo: [], redo: [] });
   const beforeInput = useRef<Snapshot | null>(null);
   const [existenceVersion, setExistenceVersion] = useState(0);
-  const rawSegments = useMemo(() => splitComposerText(value, commandNames, { cwd }), [value, commandNames, cwd]);
+  const rawSegments = useMemo(
+    () => splitComposerText(value, commandNames, { cwd, disableAtReferences }),
+    [value, commandNames, cwd, disableAtReferences],
+  );
   const canInspectWorkspace = Boolean(
     cwd && typeof window !== 'undefined' && typeof window.piApi?.pathInspect === 'function',
   );
@@ -244,6 +249,7 @@ export const ComposerEditor = forwardRef<ComposerEditorHandle, Props>(function C
     get value() { return current.current; },
     get selectionStart() { return root.current ? editorSelection(root.current)[0] : 0; },
     get selectionEnd() { return root.current ? editorSelection(root.current)[1] : 0; },
+    get element() { return root.current; },
   }));
 
   useEffect(() => {

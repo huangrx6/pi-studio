@@ -1027,6 +1027,29 @@ private final class VirtualStageManager {
       && rect.maxY <= display.maxY + 4
   }
 
+  private static let nonOccludingSystemBundles: Set<String> = [
+    "com.apple.dock",
+    "com.apple.windowmanager",
+    "com.apple.controlcenter",
+    "com.apple.systemuiserver",
+    "com.apple.notificationcenterui",
+  ]
+
+  private func isNonOccludingSystemOverlay(row: [String: Any], targetPid: Int32) -> Bool {
+    let ownerPid = (row[kCGWindowOwnerPID as String] as? Int32) ?? 0
+    if ownerPid == targetPid { return false }
+    let layer = (row[kCGWindowLayer as String] as? Int) ?? 0
+    if layer >= 1000 || layer < 0 { return true }
+    guard layer > 0 else { return false }
+    let ownerName = ((row[kCGWindowOwnerName as String] as? String) ?? "").lowercased()
+    if ownerName == "window server" || ownerName == "dock" || ownerName == "程序坞" { return true }
+    if let bundle = NSRunningApplication(processIdentifier: ownerPid)?.bundleIdentifier?.lowercased(),
+       Self.nonOccludingSystemBundles.contains(bundle) {
+      return true
+    }
+    return false
+  }
+
   private func resolveTargetWindowAtPoint(
     mainWindowId: Int,
     mainBounds: CGRect,
@@ -1034,15 +1057,27 @@ private final class VirtualStageManager {
     targetPid: Int32,
     inPlace: Bool = false
   ) -> (windowId: Int, bounds: CGRect)? {
-    if inPlace {
-      // WindowServer also lists transparent Dock tracking windows above apps.
-      // AppKit hit-testing identifies the window that actually accepts the point.
-      let nsPoint = NSPoint(x: point.x, y: primaryScreenHeight() - point.y)
-      let hit = NSWindow.windowNumber(at: nsPoint, belowWindowWithWindowNumber: 0)
-      if hit == mainWindowId, mainBounds.contains(point) { return (hit, mainBounds) }
-      guard let popup = popupFrames(above: CGWindowID(mainWindowId), owner: targetPid, mainFrame: mainBounds)
-        .first(where: { Int($0.id) == hit && $0.frame.contains(point) }) else { return nil }
+    // WindowServer lists transparent Dock tracking windows (layer=20) above apps on
+    // both physical screens and virtual displays. AppKit hit-testing identifies the
+    // window that actually accepts mouse events at `point`.
+    let nsPoint = NSPoint(x: point.x, y: primaryScreenHeight() - point.y)
+    let hit = NSWindow.windowNumber(at: nsPoint, belowWindowWithWindowNumber: 0)
+    if hit == mainWindowId, mainBounds.contains(point) { return (hit, mainBounds) }
+    if hit > 0, let popup = popupFrames(above: CGWindowID(mainWindowId), owner: targetPid, mainFrame: mainBounds)
+      .first(where: { Int($0.id) == hit && $0.frame.contains(point) }) {
       return (hit, popup.frame)
+    }
+    if inPlace {
+      return nil
+    }
+    // On a newly created virtual display, AppKit hit-testing may return 0 before
+    // screen geometry finishes propagating, or hit a system overlay. Fall back to
+    // CoreGraphics z-order while skipping non-occluding system chrome layers.
+    if hit > 0,
+       let hitRows = CGWindowListCopyWindowInfo(.optionIncludingWindow, CGWindowID(hit)) as? [[String: Any]],
+       let hitRow = hitRows.first,
+       !isNonOccludingSystemOverlay(row: hitRow, targetPid: targetPid) {
+      return nil
     }
     guard let rows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] else {
       return (mainWindowId, mainBounds)
@@ -1052,9 +1087,7 @@ private final class VirtualStageManager {
       guard let wid = row[kCGWindowNumber as String] as? Int, wid > 0 else { continue }
       let alpha = (row[kCGWindowAlpha as String] as? Double) ?? 1.0
       guard alpha > 0.01 else { continue }
-      let layer = (row[kCGWindowLayer as String] as? Int) ?? 0
-      // Skip system cursor / Dock / menu-bar chrome layers above normal app popups.
-      if layer >= 1000 { continue }
+      if isNonOccludingSystemOverlay(row: row, targetPid: targetPid) { continue }
       guard let bounds = row[kCGWindowBounds as String] as? NSDictionary,
             let rect = CGRect(dictionaryRepresentation: bounds) else { continue }
       guard rect.width >= 12 && rect.height >= 12 && rect.contains(point) else { continue }
@@ -1089,7 +1122,7 @@ private final class VirtualStageManager {
         "error": "辅助功能权限未开启，无法将窗口移入后台虚拟舞台。",
       ]
     }
-    let cgBefore = cgWindowInfo(windowId: windowId)
+    var cgBefore = cgWindowInfo(windowId: windowId)
     let resolvedPid = pid ?? cgBefore?.pid
     guard let targetApp = resolveRunningApp(pid: resolvedPid, bundleId: bundleId, appName: appName, appPath: appPath) else {
       return [
@@ -1173,6 +1206,22 @@ private final class VirtualStageManager {
         "code": "stage_window_not_accessible",
         "error": "未能读取目标窗口的辅助功能句柄，无法移入后台虚拟舞台。",
       ]
+    }
+
+    // Un-minimize a minimized window via AX without stealing foreground focus so it
+    // can move cleanly onto the background Virtual Stage in one step.
+    var minVal: CFTypeRef?
+    if AXUIElementCopyAttributeValue(winEl, kAXMinimizedAttribute as CFString, &minVal) == .success,
+       (minVal as? Bool) == true {
+      _ = AXUIElementSetAttributeValue(winEl, kAXMinimizedAttribute as CFString, kCFBooleanFalse)
+      for _ in 0..<14 {
+        pumpMainRunLoop(0.05)
+        if let fresh = cgWindowInfo(windowId: windowId), fresh.onscreen {
+          cgBefore = fresh
+          break
+        }
+      }
+      cgBefore = cgWindowInfo(windowId: windowId) ?? cgBefore
     }
 
     let observedBounds: CGRect? = {
@@ -1454,7 +1503,9 @@ private final class VirtualStageManager {
   private var syntheticEventNumber: Int = 1000
 
   private func primaryScreenHeight() -> CGFloat {
-    NSScreen.screens.first?.frame.size.height ?? 1080
+    let cgHeight = CGDisplayBounds(CGMainDisplayID()).height
+    if cgHeight > 0 { return cgHeight }
+    return NSScreen.screens.first?.frame.size.height ?? 1080
   }
 
   /// Sends a process-targeted mouse click directly to `targetPid` / `targetWindowId`

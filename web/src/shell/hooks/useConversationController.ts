@@ -247,6 +247,7 @@ export function useConversationController(foundation: AppFoundation) {
     handleTranscriptScroll,
     jumpToOutline,
     jumpToMessage,
+    setNearBottomListener,
   } = useTranscriptNavigation({
     savedReading: workbench.reading, layoutReady: workbench.ready, onReading: workbench.saveReading,
     onLoadOlder: (beforeApply) => loadOlderMessagesRef.current(beforeApply),
@@ -275,7 +276,7 @@ export function useConversationController(foundation: AppFoundation) {
     workbench.activate('chat');
     requestAnimationFrame(() => composerEditorRef.current?.focus());
   }, [selectSection, composerEditorRef, workbench.activate]);
-  const inspection = useSessionInspection(session?.id, foundation.preferences.inspectorDefaultOpen, setError);
+  const inspection = useSessionInspection(session?.id, foundation.preferences.inspectorDefaultMode, setError);
   const inspectorToggleRef = useRef<HTMLButtonElement>(null);
   const openInspection = (details: Partial<Inspection>) => {
     if (!session) return;
@@ -1034,6 +1035,7 @@ export function useConversationController(foundation: AppFoundation) {
     handleTranscriptScroll,
     jumpToOutline,
     jumpToMessage,
+    setNearBottomListener,
     resetToLatest: resetToLatestAndFollow,
     transcriptTruncated,
     notifyExtension,

@@ -351,9 +351,10 @@ export function insertComposerToken(
 export function splitComposerText(
   text: string,
   commandNames: ReadonlySet<string>,
-  options?: { cwd?: string },
+  options?: { cwd?: string; disableAtReferences?: boolean },
 ): ComposerSegment[] {
   const cwd = options?.cwd;
+  const disableAtReferences = Boolean(options?.disableAtReferences);
   const segments: ComposerSegment[] = [];
   const pattern = new RegExp(
     String.raw`(^|[^A-Za-z0-9_])(\/[A-Za-z][\w:.-]*|${MENTION_SOURCE})`,
@@ -374,14 +375,17 @@ export function splitComposerText(
     const name = token.slice(1);
     const nextChar = text[start + token.length] || '';
     const isCommandBoundary = (leading === '' || /\s/u.test(leading)) && nextChar !== '/';
-    if (AGENT_TOKEN.test(token) || CAPABILITY_TOKEN.test(token)) {
+    if (CAPABILITY_TOKEN.test(token)) {
       const reference = inlineReference(token);
       segments.push({ kind: 'token', text: token, tokenKind: reference.kind, reference });
-    } else if (token.startsWith('@') && isAtFileToken(token, cwd)) {
+    } else if (!disableAtReferences && AGENT_TOKEN.test(token)) {
+      const reference = inlineReference(token);
+      segments.push({ kind: 'token', text: token, tokenKind: reference.kind, reference });
+    } else if (!disableAtReferences && token.startsWith('@') && isAtFileToken(token, cwd)) {
       segments.push({ kind: 'token', text: token, tokenKind: 'file', reference: inlineReference(token) });
-    } else if (token.startsWith('@')) {
+    } else if (token.startsWith('@') || AGENT_TOKEN.test(token)) {
       pushComposerText(token);
-    } else if (name.startsWith('skill:') && isCommandBoundary) {
+    } else if (!disableAtReferences && name.startsWith('skill:') && isCommandBoundary) {
       segments.push({
         kind: 'token',
         text: token,

@@ -19,6 +19,30 @@ export function isNearBottom(metrics: ScrollMetrics, threshold = FOLLOW_BOTTOM_T
 }
 
 /**
+ * Only a pointer-down directly on the scroll container's scrollbar track should
+ * immediately pause auto-follow. Clicking links, buttons, text, or empty
+ * background inside the transcript (e.g. refocusing the window) must not kill
+ * live auto-scroll.
+ */
+export function isScrollbarPointerDown({
+  targetIsContainer,
+  clientX,
+  containerLeft,
+  clientWidth,
+  offsetWidth,
+}: {
+  targetIsContainer: boolean;
+  clientX: number;
+  containerLeft: number;
+  clientWidth: number;
+  offsetWidth: number;
+}): boolean {
+  if (!targetIsContainer) return false;
+  if (offsetWidth <= clientWidth) return false;
+  return clientX >= containerLeft + clientWidth || clientX < containerLeft;
+}
+
+/**
  * A wheel is scroll-away intent as soon as it has any upward vertical
  * component and is not being consumed by an inner scrollable element such as
  * a code block. Trackpads often begin diagonally with a tiny vertical delta;

@@ -1,6 +1,7 @@
 import type { ChatMessage } from '../../types/chat-types';
 import { createEmptyModelSelection, type ModelSelection } from '../../types/model-types.ts';
 import { errorText } from '../../shared/lib/error-text.ts';
+import { normalizeComposerText } from '../conversation/composer/references.ts';
 import { temporaryChatCanSubmit } from './temporary-chat-input.ts';
 
 export type TemporaryImage = { id: string; name: string; data: string; mimeType: string };
@@ -177,12 +178,13 @@ export async function sendTemporary(id: string) {
     unavailable: state.selection.unavailable,
     busy: state.busy,
   })) return;
+  const text = normalizeComposerText(state.draft);
   const run = ++nextRun;
   const stamp = -Date.now();
-  const message: ChatMessage = { role: 'user', timestamp: stamp, content: [{ type: 'text', text: state.draft }, ...state.images.map(image => ({ type: 'image' as const, data: image.data, mimeType: image.mimeType }))] };
+  const message: ChatMessage = { role: 'user', timestamp: stamp, content: [{ type: 'text', text }, ...state.images.map(image => ({ type: 'image' as const, data: image.data, mimeType: image.mimeType }))] };
   updateTemporary(id, { busy: true, error: '', draft: '', images: [], run, messages: [...state.messages, message] });
   try {
-    await window.piApi.temporaryPrompt({ id, text: state.draft, images: state.images, modelRef: state.selection.modelRef, thinkingLevel: state.selection.thinkingLevel });
+    await window.piApi.temporaryPrompt({ id, text, images: state.images, modelRef: state.selection.modelRef, thinkingLevel: state.selection.thinkingLevel });
   } catch (error) {
     const current = chats.get(id);
     if (!current || current.run !== run) return;

@@ -4,6 +4,7 @@ import {
   FOLLOW_BOTTOM_THRESHOLD,
   distanceFromBottom,
   isNearBottom,
+  isScrollbarPointerDown,
   readingPinDelta,
   resolveAutoFollow,
   resolveLiveFollow,
@@ -82,4 +83,35 @@ test('reading pin delta reports how far a node drifted from its saved offset', (
   assert.equal(shouldCorrectReadingPin(0.4), false);
   assert.equal(shouldCorrectReadingPin(0.6), true);
   assert.equal(shouldCorrectReadingPin(-1), true);
+});
+
+test('only pointer-down on the native scrollbar track counts as scrollbar drag intent', () => {
+  assert.equal(isScrollbarPointerDown({
+    targetIsContainer: false,
+    clientX: 795,
+    containerLeft: 0,
+    clientWidth: 786,
+    offsetWidth: 800,
+  }), false);
+  assert.equal(isScrollbarPointerDown({
+    targetIsContainer: true,
+    clientX: 400,
+    containerLeft: 0,
+    clientWidth: 786,
+    offsetWidth: 800,
+  }), false);
+  assert.equal(isScrollbarPointerDown({
+    targetIsContainer: true,
+    clientX: 792,
+    containerLeft: 0,
+    clientWidth: 800,
+    offsetWidth: 800,
+  }), false);
+  assert.equal(isScrollbarPointerDown({
+    targetIsContainer: true,
+    clientX: 792,
+    containerLeft: 0,
+    clientWidth: 786,
+    offsetWidth: 800,
+  }), true);
 });

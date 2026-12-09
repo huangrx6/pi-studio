@@ -25,12 +25,28 @@ function toolReference(tool) {
   return { tool: tool.name, ...(tool.deferred && { discoverWith: 'tool_search' }) };
 }
 
+function pluginCliEntries(plugin, offered) {
+  if (!offered.has('bash')) return [];
+  return (plugin.provides?.cli || [])
+    .filter(command => !command.platform?.length || command.platform.includes(`${process.platform}-${process.arch}`))
+    .map(command => ({ name: command.name, command: command.absoluteBin || command.command, description: command.description }));
+}
+
+function pluginDeclaresRuntimeCapabilities(plugin, extensionOwnedPluginIds, mcpOwnedPluginIds) {
+  const extProvides = plugin.provides?.extension;
+  const declaresExtTools = extProvides
+    ? !Array.isArray(extProvides.tools) || extProvides.tools.length > 0
+    : extensionOwnedPluginIds.has(plugin.id);
+  const declaresMcp = mcpOwnedPluginIds.has(plugin.id)
+    || (Array.isArray(plugin.provides?.mcp) && plugin.provides.mcp.length > 0);
+  const declaresCli = Array.isArray(plugin.provides?.cli) && plugin.provides.cli.length > 0;
+  return declaresExtTools || declaresMcp || declaresCli;
+}
+
 function pluginCapability({ plugin, skills, methods, tools }, offered, includeIcons) {
   const canRead = offered.has('read') || offered.has('bash');
   const inlineSkills = skills.length === 1 || !canRead ? skills : [];
-  const cli = offered.has('bash') ? (plugin.provides?.cli || [])
-    .filter(command => !command.platform?.length || command.platform.includes(`${process.platform}-${process.arch}`))
-    .map(command => ({ name: command.name, command: command.absoluteBin || command.command, description: command.description })) : [];
+  const cli = pluginCliEntries(plugin, offered);
   if (!skills.length && !methods.length && !tools.length && !cli.length) return undefined;
   const iconDataUrl = includeIcons ? readPluginIcon(plugin.installPath, plugin.icon) : '';
   return {
@@ -59,28 +75,31 @@ function pluginCapability({ plugin, skills, methods, tools }, offered, includeIc
 
 // Build options from the tools actually offered to the conversation and the
 // available skills in its workspace. Resource paths stay in the main process.
-function composerCapabilityCatalog(cwd, selection, { skills = discoverSkills(cwd).skills, includeIcons = false } = {}) {
+function composerCapabilityCatalog(cwd, selection, { skills = discoverSkills(cwd).skills, includeIcons = false, temporary = false } = {}) {
   const db = getStudioDatabase();
   const plugins = new Map(db.listPlugins().map(plugin => [plugin.id, { plugin, skills: [], methods: [], tools: [] }]));
-  const offered = new Set(selection.tools
+  const offered = new Set((selection?.tools || [])
     .filter(tool => !Array.isArray(tool.callers) || tool.callers.includes('model'))
     .map(tool => tool.name));
-  const rows = [];
-  for (const skill of skills) {
-    if (!skill.available) continue;
-    const resources = plugins.get(skill.ownerPluginId);
-    const source = skill.ownerPluginId ? '插件 · ' + (resources?.plugin.name || skill.ownerPluginId) : skill.scope === 'project' ? '当前工作区' : '个人技能';
-    const row = {
-      option: { type: 'skill', id: skillReferenceId(skill), name: skill.name, description: skill.description, source },
-      context: () => readSkillBlock(skill),
-    };
-    rows.push(row);
-    resources?.skills.push({ row, skill });
+  const extensionOwnedPluginIds = new Set();
+  if (plugins.size) {
+    const extensionOwners = new Map();
+    for (const row of db.listExtensions()) {
+      if (!plugins.has(row.ownerPluginId)) continue;
+      extensionOwnedPluginIds.add(row.ownerPluginId);
+      extensionOwners.set(runtimeExtensionName(row.id), row.ownerPluginId);
+    }
+    for (const { extension, tool } of selection?.toolEntries || []) {
+      if (!offered.has(tool.name)) continue;
+      plugins.get(extensionOwners.get(extension.name))?.tools.push(toolReference(tool));
+    }
   }
   const mcp = mcpSnapshot();
+  const mcpOwnedPluginIds = new Set(mcp.tools.map(method => method.ownerPluginId).filter(Boolean));
   const serverDescriptions = new Map(mcp.servers.filter(server => server.connected)
     .map(server => [server.name, server.description]));
   const serverGroups = new Map();
+  const mcpRows = [];
   for (const method of mcp.tools) {
     if (!offered.has(method.name) || method.exposure === 'hidden' || method.enabledOverride === false
       || !serverDescriptions.has(method.server)) continue;
@@ -100,7 +119,7 @@ function composerCapabilityCatalog(cwd, selection, { skills = discoverSkills(cwd
       serverGroups.set(serverId, group);
     }
     (method.exposure === 'deferred' ? group.deferredTools : group.tools).push(method.name);
-    rows.push({
+    mcpRows.push({
       option: {
         type: 'mcp', id, name: method.originalName, server: method.server, serverId, source,
         description: useServerText ? '服务说明 · ' + serverText : method.description,
@@ -110,6 +129,38 @@ function composerCapabilityCatalog(cwd, selection, { skills = discoverSkills(cwd
     });
     resources?.methods.push(reference);
   }
+
+  let temporaryAllowedPlugins = null;
+  if (temporary) {
+    temporaryAllowedPlugins = new Set();
+    for (const [pluginId, resources] of plugins) {
+      if (!resources.plugin.enabled) continue;
+      const hasOfferedRuntime = resources.tools.length > 0
+        || resources.methods.length > 0
+        || pluginCliEntries(resources.plugin, offered).length > 0;
+      if (hasOfferedRuntime || !pluginDeclaresRuntimeCapabilities(resources.plugin, extensionOwnedPluginIds, mcpOwnedPluginIds)) {
+        temporaryAllowedPlugins.add(pluginId);
+      }
+    }
+  }
+
+  const rows = [];
+  for (const skill of skills) {
+    if (!skill.available) continue;
+    if (temporary) {
+      if (skill.scope === 'project') continue;
+      if (skill.ownerPluginId && !temporaryAllowedPlugins.has(skill.ownerPluginId)) continue;
+    }
+    const resources = plugins.get(skill.ownerPluginId);
+    const source = skill.ownerPluginId ? '插件 · ' + (resources?.plugin.name || skill.ownerPluginId) : skill.scope === 'project' ? '当前工作区' : '个人技能';
+    const row = {
+      option: { type: 'skill', id: skillReferenceId(skill), name: skill.name, description: skill.description, source },
+      context: () => readSkillBlock(skill),
+    };
+    rows.push(row);
+    resources?.skills.push({ row, skill });
+  }
+  rows.push(...mcpRows);
   for (const [id, { name, description, source, tools, deferredTools }] of serverGroups) {
     rows.push({
       option: { type: 'mcp-server', id, name, server: name, source, description, methodCount: tools.length + deferredTools.length },
@@ -119,15 +170,9 @@ function composerCapabilityCatalog(cwd, selection, { skills = discoverSkills(cwd
     });
   }
   if (plugins.size) {
-    const extensionOwners = new Map(db.listExtensions()
-      .filter(row => plugins.has(row.ownerPluginId))
-      .map(row => [runtimeExtensionName(row.id), row.ownerPluginId]));
-    for (const { extension, tool } of selection.toolEntries || []) {
-      if (!offered.has(tool.name)) continue;
-      plugins.get(extensionOwners.get(extension.name))?.tools.push(toolReference(tool));
-    }
     for (const resources of plugins.values()) {
       if (!resources.plugin.enabled) continue;
+      if (temporary && !temporaryAllowedPlugins.has(resources.plugin.id)) continue;
       const row = pluginCapability(resources, offered, includeIcons);
       if (row) rows.push(row);
     }

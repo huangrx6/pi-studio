@@ -147,14 +147,8 @@ function emitDesktopPreview(payload = {}) {
   }
 }
 
-function chooseWindow(windows, platform, disambiguate = platform === 'darwin') {
-  if (!disambiguate) return windows.find(win => win.visible !== false && !win.minimized) || windows[0];
-  const open = windows.filter(win => !win.minimized);
-  const main = open.filter(win => win.main === true);
-  if (main.length === 1) return main[0];
-  const visible = open.filter(win => win.visible !== false);
-  const candidates = visible.length ? visible : open;
-  if (candidates.length <= 1) return candidates[0];
+function pickDominantWindow(candidates) {
+  if (candidates.length <= 1) return candidates[0] || null;
   // If one titled primary window clearly dominates small hidden/helper panels,
   // prefer it automatically instead of failing with ambiguity.
   const ranked = candidates
@@ -169,6 +163,33 @@ function chooseWindow(windows, platform, disambiguate = platform === 'darwin') {
   if (top && runnerUp && top.titled && top.w >= 600 && top.h >= 400 && runnerUp.area > 0 && top.area >= runnerUp.area * 2.5) {
     return top.win;
   }
+  return null;
+}
+
+function chooseWindow(windows, platform, disambiguate = platform === 'darwin', { allowMinimized = false } = {}) {
+  if (!disambiguate) return windows.find(win => win.visible !== false && !win.minimized) || windows[0];
+  const open = windows.filter(win => !win.minimized);
+  const main = open.filter(win => win.main === true);
+  if (main.length === 1) return main[0];
+  const visible = open.filter(win => win.visible !== false);
+  if (visible.length) {
+    const picked = pickDominantWindow(visible);
+    if (picked) return picked;
+    const ids = visible.map(win => win.windowId).join(', ');
+    const error = new Error(`此应用有多个候选窗口（${ids}）。请读取候选窗口，确认目标后指定 windowId。`);
+    error.code = 'desktop_window_ambiguous';
+    throw error;
+  }
+  if (allowMinimized && windows.some(win => win.minimized)) {
+    const allMain = windows.filter(win => win.main === true);
+    if (allMain.length === 1) return allMain[0];
+    const dominantAll = pickDominantWindow(windows);
+    if (dominantAll) return dominantAll;
+  }
+  const candidates = open.length ? open : (allowMinimized ? windows : []);
+  if (candidates.length <= 1) return candidates[0];
+  const dominant = pickDominantWindow(candidates);
+  if (dominant) return dominant;
   const ids = candidates.map(win => win.windowId).join(', ');
   const error = new Error(`此应用有多个候选窗口（${ids}）。请读取候选窗口，确认目标后指定 windowId。`);
   error.code = 'desktop_window_ambiguous';
@@ -200,7 +221,7 @@ function stepEffect(step) {
   if (!step.ok) {
     if (step.type === 'wait' || ['desktop_target_not_found', 'desktop_frame_changed', 'desktop_popup_changed',
       'desktop_target_not_enabled', 'desktop_secure_target', 'desktop_window_required', 'desktop_act_invalid',
-      'desktop_input_not_delivered'].includes(step.code)) return 'not_dispatched';
+      'desktop_input_not_delivered', 'desktop_target_occluded'].includes(step.code)) return 'not_dispatched';
     return 'unknown';
   }
   return ['launch', 'wait'].includes(step.type) || step.valueVerified === true ? 'confirmed' : 'delivered';
@@ -1452,7 +1473,8 @@ function createDesktopControlService(deps = {}) {
       } catch {
         existingWindows = [];
       }
-      const existingWindow = platform === 'darwin' ? chooseWindow(existingWindows, platform)
+      const existingWindow = platform === 'darwin'
+        ? chooseWindow(existingWindows, platform, true, { allowMinimized: true })
         : existingWindows.find(win => win.visible !== false && !win.minimized);
       const launchDeps = { ...observeDeps, bringToFront: query.bringToFront === true };
       if (existingWindow) {
@@ -1467,7 +1489,7 @@ function createDesktopControlService(deps = {}) {
             }).catch(() => {});
           }
           await adapter.launchApp(target, launchDeps);
-        } else if (platform === 'darwin' && typeof observeDeps.stageWindow === 'function' && (existingWindow.visible === false || query.stage === true)) {
+        } else if (platform === 'darwin' && typeof observeDeps.stageWindow === 'function' && (existingWindow.minimized === true || existingWindow.visible === false || query.stage === true)) {
           try {
             const stageRes = await observeDeps.stageWindow({
               windowId: existingWindow.windowId,
@@ -1483,52 +1505,56 @@ function createDesktopControlService(deps = {}) {
             /* best effort: keep existing window as-is */
           }
         }
-        const capture = query.screenshot === true
-          ? await captureActionResult(adapter, target, existingWindow.windowId) : {};
-        if (capture.screenshot?.bounds) resolvedBounds = capture.screenshot.bounds;
-        recordActivity({
-          tool: 'desktop_launch',
-          ok: true,
-          appName: target.name,
-          bundleId: target.bundleId,
-          windowId: existingWindow.windowId,
-          title: existingWindow.title || '',
-          code: capture.screenshotError?.code || '',
-          detail: capture.screenshotError
-            ? (staged ? 'already running · staged · 截图失败' : 'already running · 截图失败')
-            : (staged ? 'already running · staged' : 'already running'),
-        }, db || deps.db);
-        if (capture.screenshot || existingWindow) {
-          publishPreview({
-            sessionId: query.sessionId,
+        // If the only chosen window was minimized and could not be un-minimized via
+        // Virtual Stage, fall through to launchApp instead of returning a broken capture.
+        if (!existingWindow.minimized || staged || launchDeps.bringToFront) {
+          const capture = query.screenshot === true
+            ? await captureActionResult(adapter, target, existingWindow.windowId) : {};
+          if (capture.screenshot?.bounds) resolvedBounds = capture.screenshot.bounds;
+          recordActivity({
+            tool: 'desktop_launch',
+            ok: true,
             appName: target.name,
             bundleId: target.bundleId,
             windowId: existingWindow.windowId,
             title: existingWindow.title || '',
-            action: launchDeps.bringToFront ? '切到前台' : (staged ? '后台舞台就绪' : '连接窗口'),
-            status: capture.screenshotError ? 'error' : 'active',
-            ...(staged ? { staged: true } : (launchDeps.bringToFront ? { staged: false } : {})),
-            errorMessage: capture.screenshotError?.message,
-            overlayCount: capture.screenshot?.overlayCount,
+            code: capture.screenshotError?.code || '',
+            detail: capture.screenshotError
+              ? (staged ? 'already running · staged · 截图失败' : 'already running · 截图失败')
+              : (staged ? 'already running · staged' : 'already running'),
+          }, db || deps.db);
+          if (capture.screenshot || existingWindow) {
+            publishPreview({
+              sessionId: query.sessionId,
+              appName: target.name,
+              bundleId: target.bundleId,
+              windowId: existingWindow.windowId,
+              title: existingWindow.title || '',
+              action: launchDeps.bringToFront ? '切到前台' : (staged ? '后台舞台就绪' : '连接窗口'),
+              status: capture.screenshotError ? 'error' : 'active',
+              ...(staged ? { staged: true } : (launchDeps.bringToFront ? { staged: false } : {})),
+              errorMessage: capture.screenshotError?.message,
+              overlayCount: capture.screenshot?.overlayCount,
+              bounds: resolvedBounds,
+              screenshot: capture.screenshot,
+              imageWidth: capture.screenshot?.imageWidth,
+              imageHeight: capture.screenshot?.imageHeight,
+            });
+          }
+          return {
+            ok: true,
+            alreadyRunning: true,
+            ...(staged ? { staged: true } : {}),
+            appName: target.name,
+            displayName: target.displayName,
+            bundleId: target.bundleId,
+            path: target.path,
+            windowId: existingWindow.windowId,
             bounds: resolvedBounds,
-            screenshot: capture.screenshot,
-            imageWidth: capture.screenshot?.imageWidth,
-            imageHeight: capture.screenshot?.imageHeight,
-          });
+            windows: existingWindows,
+            ...capture,
+          };
         }
-        return {
-          ok: true,
-          alreadyRunning: true,
-          ...(staged ? { staged: true } : {}),
-          appName: target.name,
-          displayName: target.displayName,
-          bundleId: target.bundleId,
-          path: target.path,
-          windowId: existingWindow.windowId,
-          bounds: resolvedBounds,
-          windows: existingWindows,
-          ...capture,
-        };
       }
 
       await adapter.launchApp(target, launchDeps);
