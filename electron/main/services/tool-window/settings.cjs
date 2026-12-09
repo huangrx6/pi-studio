@@ -11,6 +11,7 @@ const { getStudioDatabase } = require('../../core/studio-db.cjs');
 const PREFERENCES_KEY = 'studio.floatingWorkspace.preferences';
 const PLACEMENT_KEY = 'studio.floatingWorkspace.placement';
 const DETACHED_BOUNDS_KEY = 'studio.floatingWorkspace.detachedBounds';
+const DETACHED_BOUNDS_BY_DISPLAY_KEY = 'studio.floatingWorkspace.detachedBoundsByDisplay';
 const SCOPE_DEFAULT_MIGRATION_KEY = 'studio.floatingWorkspace.scopeDefaultV2Migrated';
 
 const LAUNCHER_POSITIONS = new Set(['statusbar', 'floating', 'both', 'hidden']);
@@ -37,6 +38,8 @@ const DEFAULT_FLOATING_WORKSPACE_PREFERENCES = Object.freeze({
   defaultSizePreset: 'standard',
   /** Remember dragged position and custom dimensions across app restarts. */
   rememberPlacement: true,
+  /** Optional always-on-top toggle for the detached floating window (default off). */
+  alwaysOnTop: false,
   /** Whether tool panel tabs stay unified globally (default) or isolate per conversation. */
   scopeMode: 'global',
   /** Automatically collapse the floating panel when a modal dialog opens. */
@@ -81,6 +84,7 @@ function normalizeFloatingWorkspacePreferences(input) {
     defaultWindowMode: normalizeChoice(source.defaultWindowMode, WINDOW_MODES, DEFAULT_FLOATING_WORKSPACE_PREFERENCES.defaultWindowMode),
     defaultSizePreset: normalizeChoice(source.defaultSizePreset, SIZE_PRESETS, DEFAULT_FLOATING_WORKSPACE_PREFERENCES.defaultSizePreset),
     rememberPlacement: normalizeBoolean(source.rememberPlacement, DEFAULT_FLOATING_WORKSPACE_PREFERENCES.rememberPlacement),
+    alwaysOnTop: normalizeBoolean(source.alwaysOnTop, DEFAULT_FLOATING_WORKSPACE_PREFERENCES.alwaysOnTop),
     scopeMode: normalizeChoice(source.scopeMode, SCOPE_MODES, DEFAULT_FLOATING_WORKSPACE_PREFERENCES.scopeMode),
     autoHideOnDialog: normalizeBoolean(source.autoHideOnDialog, DEFAULT_FLOATING_WORKSPACE_PREFERENCES.autoHideOnDialog),
     quitPolicy: normalizeChoice(source.quitPolicy, QUIT_POLICIES, DEFAULT_FLOATING_WORKSPACE_PREFERENCES.quitPolicy),
@@ -193,10 +197,26 @@ function clearSavedToolPlacement(db = getStudioDatabase()) {
   return saveToolPlacement({ offsetX: 0, offsetY: 0 }, db);
 }
 
+function isValidDetachedBounds(value) {
+  return Boolean(
+    value
+    && typeof value === 'object'
+    && ['x', 'y', 'width', 'height'].every(key => Number.isInteger(value[key]))
+    && value.width > 0
+    && value.height > 0,
+  );
+}
+
+function displayBoundsKey(display) {
+  if (!display || (typeof display.id !== 'number' && typeof display.id !== 'string')) return '';
+  const scale = Number.isFinite(display.scaleFactor) && display.scaleFactor > 0 ? display.scaleFactor : 1;
+  return `${display.id}@${scale.toFixed(2)}`;
+}
+
 function loadDetachedToolBounds(db = getStudioDatabase()) {
   try {
     return db.getSettingWithRecovery(DETACHED_BOUNDS_KEY, null, value => (
-      value && ['x', 'y', 'width', 'height'].every(key => Number.isInteger(value[key])) && value.width > 0 && value.height > 0
+      isValidDetachedBounds(value)
         ? { x: value.x, y: value.y, width: value.width, height: value.height }
         : null
     ));
@@ -207,19 +227,68 @@ function saveDetachedToolBounds(bounds, db = getStudioDatabase()) {
   try { db.setSetting(DETACHED_BOUNDS_KEY, bounds); } catch { /* Window placement is best effort. */ }
 }
 
+function loadDetachedBoundsMap(db = getStudioDatabase()) {
+  try {
+    return db.getSettingWithRecovery(DETACHED_BOUNDS_BY_DISPLAY_KEY, {}, value => {
+      if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+      const clean = {};
+      for (const [key, item] of Object.entries(value)) {
+        if (typeof key === 'string' && key && isValidDetachedBounds(item)) {
+          clean[key] = { x: item.x, y: item.y, width: item.width, height: item.height };
+        }
+      }
+      return clean;
+    });
+  } catch { return {}; }
+}
+
+function loadDetachedToolBoundsForDisplay(display, db = getStudioDatabase()) {
+  const key = displayBoundsKey(display);
+  if (key) {
+    const byDisplay = loadDetachedBoundsMap(db);
+    if (byDisplay[key]) return byDisplay[key];
+  }
+  return loadDetachedToolBounds(db);
+}
+
+function saveDetachedToolBoundsForDisplay(display, bounds, db = getStudioDatabase()) {
+  if (!bounds) {
+    saveDetachedToolBounds(null, db);
+    try { db.setSetting(DETACHED_BOUNDS_BY_DISPLAY_KEY, {}); } catch { /* best effort */ }
+    return;
+  }
+  if (!isValidDetachedBounds(bounds)) return;
+  const normalized = { x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height };
+  saveDetachedToolBounds(normalized, db);
+  const key = displayBoundsKey(display);
+  if (!key) return;
+  try {
+    const byDisplay = loadDetachedBoundsMap(db);
+    delete byDisplay[key];
+    byDisplay[key] = normalized;
+    const entries = Object.entries(byDisplay);
+    const trimmed = entries.length > 16 ? Object.fromEntries(entries.slice(-16)) : byDisplay;
+    db.setSetting(DETACHED_BOUNDS_BY_DISPLAY_KEY, trimmed);
+  } catch { /* best effort */ }
+}
+
 module.exports = {
   DEFAULT_FLOATING_WORKSPACE_PREFERENCES,
+  DETACHED_BOUNDS_BY_DISPLAY_KEY,
   PLACEMENT_KEY,
   PREFERENCES_KEY,
   clearSavedToolPlacement,
+  displayBoundsKey,
   expandHomePath,
   getFloatingWorkspacePreferences,
   loadSavedToolPlacement,
   loadDetachedToolBounds,
+  loadDetachedToolBoundsForDisplay,
   normalizeFloatingWorkspacePreferences,
   resolveTerminalStartCwd,
   saveToolPlacement,
   saveDetachedToolBounds,
+  saveDetachedToolBoundsForDisplay,
   setFloatingWorkspacePreferences,
   subscribeFloatingWorkspacePreferences,
 };

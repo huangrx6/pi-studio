@@ -67,9 +67,10 @@ export function recordBrowserHistoryVisit(
   if (!url || url === 'about:blank' || url.startsWith('devtools:')) return entries;
   const visitedAt = visit.visitedAt ?? Date.now();
   const title = String(visit.title || '').trim();
+  const previousTitle = entries.find((entry) => entry.url === url)?.title;
   const without = entries.filter((entry) => entry.url !== url);
   return [
-    { url, title: title || without.find((entry) => entry.url === url)?.title || url, visitedAt },
+    { url, title: title || previousTitle || url, visitedAt },
     ...without,
   ].slice(0, MAX_ENTRIES);
 }

@@ -11,7 +11,7 @@ const { getStudioDatabase } = require('../../core/studio-db.cjs');
 
 const SETTING_KEY = 'studio.agent.tools';
 const SETTING_VERSION_KEY = 'studio.agent.tools.version';
-const SETTING_VERSION = 17;
+const SETTING_VERSION = 18;
 const MCP_RULES_KEY = 'studio.mcp.methodRules.v1';
 const TOOL_PROFILES_KEY = 'studio.agent.toolProfiles.v1';
 
@@ -24,7 +24,7 @@ const DEFAULT_AGENT_TOOLS = Object.freeze([
   'read', 'write', 'edit', 'bash', 'grep', 'find', 'ls', 'todo', 'tool_search', 'workbench_refresh',
   'browser_tabs', 'browser_open', 'browser_navigate', 'browser_snapshot', 'browser_discover_fields', 'browser_extract', 'browser_extract_pages', 'browser_inspect', 'browser_screenshot',
   'browser_click', 'browser_hover', 'browser_type', 'browser_press', 'browser_drag',
-  'browser_scroll', 'browser_wait', 'browser_select', 'browser_batch', 'browser_viewport',
+  'browser_scroll', 'browser_wait', 'browser_select', 'browser_batch', 'browser_viewport', 'browser_ask_user',
   'browser_console', 'browser_network',
   'browser_dialog', 'browser_download', 'browser_highlight',
   ...DESKTOP_CONTROL_TOOLS,
@@ -243,6 +243,11 @@ function readAgentToolSelection(db = getStudioDatabase()) {
       selection.enabled.push('browser_discover_fields');
     }
     if (version < 17) addBrowserPaginationTool(selection.enabled);
+    if (version < 18 && selection.enabled.length < MAX_AGENT_TOOLS
+        && selection.enabled.some(pattern => matches(pattern, 'browser_open'))
+        && !selection.enabled.some(pattern => matches(pattern, 'browser_ask_user'))) {
+      selection.enabled.push('browser_ask_user');
+    }
     const migrated = normalizeSelection(selection);
     try {
       db.transaction(() => {
@@ -275,6 +280,11 @@ function readAgentToolSelection(db = getStudioDatabase()) {
                 if (!main.enabled.some(pattern => matches(pattern, name))) main.enabled.push(name);
               }
               if (version < 17) addBrowserPaginationTool(main.enabled);
+              if (version < 18 && main.enabled.length < MAX_AGENT_TOOLS
+                  && main.enabled.some(pattern => matches(pattern, 'browser_open'))
+                  && !main.enabled.some(pattern => matches(pattern, 'browser_ask_user'))) {
+                main.enabled.push('browser_ask_user');
+              }
             }
             db.setSetting(TOOL_PROFILES_KEY, store);
           }

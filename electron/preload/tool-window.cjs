@@ -10,7 +10,6 @@ if (process.isMainFrame) {
   const invoke = channel => (...args) => ipcRenderer.invoke(channel, ...args);
   const api = {
     platform: process.platform,
-    terminalShells: invoke('pi:terminal-shells'),
     terminalWorkspaceScripts: invoke('pi:terminal-workspace-scripts'),
     terminalExportLog: invoke('pi:terminal-export-log'),
     terminalCreate: invoke('pi:terminal-create'),
@@ -36,7 +35,6 @@ if (process.isMainFrame) {
     onBrowserEvent: subscribe('pi:browser-event'),
     reportTerminalBell: (payload) => ipcRenderer.send('pi:notifications-terminal-bell', payload),
     reportBrowserTabsState: (payload) => ipcRenderer.send('pi:notifications-browser-tabs-state', payload),
-    setNotificationActiveContext: (ctx) => ipcRenderer.send('pi:notifications-active-context', ctx),
     logsReport: invoke('pi:logs-report'),
   };
   for (const [name, channel] of Object.entries({
@@ -47,7 +45,7 @@ if (process.isMainFrame) {
     browserAdvancedSettings: 'advanced-settings',
     browserExternalSessions: 'external-sessions', browserExternalDetach: 'external-detach',
     browserTabRegister: 'tab-register', browserTabUnregister: 'tab-unregister',
-    browserTabUpdate: 'tab-update',
+    browserTabUpdate: 'tab-update', browserTabMute: 'tab-mute',
     browserBatchTimeline: 'batch-timeline',
     browserControlState: 'control-state',
     browserControlPause: 'control-pause', browserSitePolicies: 'site-policies',
@@ -59,6 +57,7 @@ if (process.isMainFrame) {
     stageAnchor: invoke('pi:tool-window-stage-anchor'),
     stageFrozen: invoke('pi:tool-window-stage-frozen'),
     onStageFreeze: subscribe('pi:tool-window-stage-freeze'),
+    popupMenu: invoke('pi:tool-window-popup-menu'),
     state: invoke('pi:tool-window-state'),
     onState: subscribe('pi:tool-window-state-changed'),
     command: invoke('pi:tool-window-command'),

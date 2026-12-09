@@ -403,3 +403,134 @@ html.tool-panel-page, html.tool-panel-page body { background: transparent; }
   background: var(--surface-soft);
 }
 .tool-message { margin: auto; padding: 20px; color: var(--muted); }
+
+/* Phase B: AI tab status dot, panel top status bar, inline close confirmation, and top-strip inline toast. */
+.tool-tab-agent-dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--muted);
+}
+.tool-tab-agent-dot[data-state='running'] {
+  background: var(--accent);
+  animation: tool-agent-pulse 1.5s ease-in-out infinite;
+}
+.tool-tab-agent-dot[data-state='needs_you'] {
+  background: var(--warning);
+}
+.tool-tab-agent-dot[data-state='error'] {
+  background: var(--error);
+}
+.tool-tab-agent-dot[data-state='paused'] {
+  background: var(--muted);
+}
+.tool-tab-agent-dot[data-state='done'] {
+  background: var(--success);
+}
+@keyframes tool-agent-pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.45; transform: scale(0.82); }
+}
+
+.tool-agent-status-bar,
+.tool-inline-confirm-bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  min-height: 30px;
+  padding: 4px 10px;
+  border-bottom: 1px solid var(--divider);
+  background: var(--surface-soft);
+  color: var(--text);
+  font-size: var(--text-caption);
+  line-height: 1.3;
+}
+.tool-agent-status-bar[data-tone='warning'] {
+  background: var(--warning-soft);
+  border-bottom-color: var(--warning-border);
+}
+.tool-agent-status-bar[data-tone='error'],
+.tool-inline-confirm-bar {
+  background: var(--error-soft);
+  border-bottom-color: var(--error-border);
+}
+.tool-agent-status-text,
+.tool-inline-confirm-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tool-agent-status-actions,
+.tool-inline-confirm-actions {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+}
+.tool-bar-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  max-width: 180px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--text);
+  font-size: var(--text-caption);
+  cursor: pointer;
+}
+.tool-bar-btn:hover { background: var(--surface-hover); }
+.tool-bar-btn.is-primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-button);
+}
+.tool-bar-btn.is-danger {
+  border-color: var(--error-button-bg);
+  background: var(--error-button-bg);
+  color: var(--error-button-text);
+}
+.tool-bar-btn svg { flex: none; width: 12px; height: 12px; }
+.tool-bar-btn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Inline toast strip sits below the tab bar and above the native agent stage slot, never overlapping it. */
+.tool-top-toast-bar:empty { display: none; }
+.tool-top-toast-bar {
+  flex: none;
+  border-bottom: 1px solid var(--divider);
+  background: var(--surface-soft);
+}
+.pi-toast-inline-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 5px 10px;
+}
+.pi-toast-inline-bar .pi-toast,
+.pi-toast-inline-bar .settings-toast {
+  position: static;
+  width: 100%;
+  max-width: none;
+  box-shadow: none;
+  border-radius: var(--radius-control);
+}
+.tool-tab-interrupted {
+  flex: none;
+  padding: 1px 5px;
+  border-radius: var(--radius-tag);
+  border: 1px solid var(--warning-border);
+  background: var(--warning-soft);
+  color: var(--warning);
+  font-size: var(--text-caption);
+  line-height: 1.2;
+}
+.tool-pin-button[aria-pressed='true'] {
+  color: var(--accent);
+  background: var(--nav-selected-bg);
+}

@@ -23,7 +23,6 @@ const downloads = new Map();
 /** @type {Set<(payload: object) => void>} */
 const listeners = new Set();
 let sequence = 0;
-let installed = false;
 
 function downloadsDirectory() {
   let directory = defaultDownloadsDirectory();
@@ -133,6 +132,11 @@ function wireDownloadItem(item, entry) {
   item.once('done', (_doneEvent, state) => {
     entry.receivedBytes = item.getReceivedBytes();
     entry.totalBytes = item.getTotalBytes() || entry.totalBytes;
+    const savePath = item.getSavePath?.() || '';
+    if (savePath) {
+      entry.path = savePath;
+      entry.filename = path.basename(savePath) || entry.filename;
+    }
     entry.endedAt = Date.now();
     entry.item = null;
     if (state === 'completed') {

@@ -25,6 +25,8 @@ import {
   Tablet,
   Trash2,
   Unplug,
+  Volume2,
+  VolumeX,
   X,
 } from 'lucide-react';
 import { useActionConfirmation } from '../../shared/ui/ConfirmDialog';
@@ -169,7 +171,6 @@ function downloadLabel(item: BrowserDownload) {
 
 function GuestFrame({
   tab,
-  active,
   partition,
   zoomPercent,
   appearance,
@@ -179,7 +180,6 @@ function GuestFrame({
   registerView,
 }: {
   tab: BrowserGuestTab;
-  active: boolean;
   partition: string;
   zoomPercent: number;
   appearance: 'system' | 'light' | 'dark';
@@ -313,6 +313,7 @@ function GuestFrame({
       view.removeEventListener('devtools-opened', handleDevToolsOpened);
       view.removeEventListener('devtools-closed', handleDevToolsClosed);
       registerView(tab.id, null);
+      onReady(tab.id, null);
     };
   }, [tab.id, onReady, onPatch, onHistory, registerView]);
 
@@ -322,8 +323,7 @@ function GuestFrame({
     partition={partition}
     webpreferences="contextIsolation=yes,sandbox=yes,nodeIntegration=no,plugins=no"
     allowpopups="false"
-    className={`browser-frame ${active ? 'is-active' : ''}`}
-    style={{ display: active ? 'flex' : 'none' }}
+    className="browser-frame"
   />;
 }
 
@@ -508,6 +508,9 @@ export function BrowserPanel({
   const globalAgentPaused = agentControl.paused;
   const agentPaused = globalAgentPaused || agentControl.pausedTabs.includes(id);
   const [agentActivity, setAgentActivity] = useState<BrowserAgentActivity>({ active: false });
+  const [tabAgentState, setTabAgentState] = useState<string>('idle');
+  const [isAgentTab, setIsAgentTab] = useState(false);
+  const [tabMuted, setTabMuted] = useState(false);
   const [viewportOverride, setViewportOverride] = useState<BrowserViewportOverride | null>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const [stageSize, setStageSize] = useState({ width: 0, height: 0 });
@@ -538,7 +541,14 @@ export function BrowserPanel({
   }, []);
 
   const rememberHistory = useCallback((nextUrl: string, title: string) => {
-    setHistory((current) => saveBrowserHistory(recordBrowserHistoryVisit(current, { url: nextUrl, title })));
+    const next = saveBrowserHistory(recordBrowserHistoryVisit(loadBrowserHistory(), { url: nextUrl, title }));
+    setHistory(next);
+    window.dispatchEvent(new Event(BROWSER_HISTORY_UPDATED));
+  }, []);
+
+  const clearHistoryEntries = useCallback(() => {
+    setHistory(clearBrowserHistory());
+    window.dispatchEvent(new Event(BROWSER_HISTORY_CLEARED));
   }, []);
 
   const updateTab = useCallback((_id: string, patch: Partial<BrowserGuestTab>) => {
@@ -578,11 +588,20 @@ export function BrowserPanel({
   pageRef.current = active;
   useEffect(() => {
     if (!contentsId) return;
+    let cancelled = false;
     const page = pageRef.current;
     void window.piApi.browserTabRegister({
       id, webContentsId: contentsId, url: page.url, title: page.title, loading: page.loading,
+    }).then((res) => {
+      if (cancelled) return;
+      const tab = (res as { tab?: { isAgentTab?: boolean; muted?: boolean } } | undefined)?.tab;
+      if (tab && typeof tab.isAgentTab === 'boolean') setIsAgentTab(tab.isAgentTab);
+      if (tab && typeof tab.muted === 'boolean') setTabMuted(tab.muted);
     }).catch(() => {});
-    return () => { void window.piApi.browserTabUnregister(id).catch(() => {}); };
+    return () => {
+      cancelled = true;
+      void window.piApi.browserTabUnregister(id).catch(() => {});
+    };
   }, [contentsId, id]);
   useEffect(() => {
     if (!contentsId) return;
@@ -624,12 +643,11 @@ export function BrowserPanel({
     void window.piApi.browserDownloads().then((result) => {
       if (!cancelled) setDownloads(result.downloads || []);
     }).catch(() => {});
-    void window.piApi.browserAdvancedSettings?.().then((state) => {
-      if (!cancelled) setEvaluateEnabled(Boolean(state?.evaluateEnabled));
-    }).catch(() => {});
     void window.piApi.browserControlState?.().then((state) => {
       if (!cancelled && state) {
         setAgentControl(readAgentControl(state));
+        const perTab = (state as { tabStates?: Record<string, { state?: string }> }).tabStates?.[id];
+        setTabAgentState(perTab?.state || 'idle');
         if (state.activity) {
           setAgentActivity({
             active: Boolean(state.activity.active),
@@ -645,6 +663,8 @@ export function BrowserPanel({
     }).catch(() => {});
     const stop = window.piApi.onBrowserEvent((event) => {
       if (event?.type === 'activity') {
+        const perTab = (event as { tabStates?: Record<string, { state?: string }> }).tabStates?.[id];
+        setTabAgentState(perTab?.state || 'idle');
         setAgentActivity({
           active: Boolean(event.active),
           tabId: event.tabId,
@@ -655,6 +675,8 @@ export function BrowserPanel({
       }
       if (event?.type === 'control') {
         setAgentControl(readAgentControl(event as { paused?: boolean; pausedTabs?: string[] }));
+        const perTab = (event as { tabStates?: Record<string, { state?: string }> }).tabStates?.[id];
+        setTabAgentState(perTab?.state || 'idle');
         if (event.activity) {
           setAgentActivity({
             active: Boolean(event.activity.active),
@@ -663,19 +685,6 @@ export function BrowserPanel({
             label: event.activity.label,
           });
         }
-        return;
-      }
-      if (event?.type === 'preferences') {
-        const prefs = (event as { preferences?: { showFullUrl?: boolean; evaluateEnabled?: boolean } }).preferences;
-        if (prefs) {
-          if (typeof prefs.showFullUrl === 'boolean') setShowFullUrl(prefs.showFullUrl);
-          if (typeof prefs.evaluateEnabled === 'boolean') setEvaluateEnabled(prefs.evaluateEnabled);
-        }
-        return;
-      }
-      if (event?.type === 'external') {
-        const sessions = (event as { sessions?: ExternalSession[] }).sessions;
-        if (Array.isArray(sessions)) setExternalSessions(sessions);
         return;
       }
       if (event?.type !== 'download' || !event.download) return;
@@ -689,7 +698,7 @@ export function BrowserPanel({
       cancelled = true;
       stop();
     };
-  }, []);
+  }, [id]);
 
   useEffect(() => {
     if (!menu) return () => {};
@@ -825,6 +834,17 @@ export function BrowserPanel({
     }
   }
 
+  async function toggleTabMute() {
+    setActionError('');
+    try {
+      const nextMuted = !tabMuted;
+      const res = await window.piApi.browserTabMute?.({ id, muted: nextMuted });
+      setTabMuted(typeof res?.tab?.muted === 'boolean' ? res.tab.muted : nextMuted);
+    } catch (error) {
+      setActionError(errorText(error));
+    }
+  }
+
   async function toggleAgentPause() {
     setActionError('');
     try {
@@ -898,7 +918,7 @@ export function BrowserPanel({
   }
 
   const activeFailed = active?.failed || actionError;
-  const agentOnThisTab = agentActivity.active && agentActivity.tabId === id;
+  const agentOnThisTab = !agentPaused && (tabAgentState === 'running' || (agentActivity.active && agentActivity.tabId === id));
   const ViewportIcon = !viewportOverride
     ? Monitor
     : viewportOverride.width <= 480
@@ -1069,6 +1089,17 @@ export function BrowserPanel({
           disabled={!contentsId}
           onClick={toggleDevTools}
         ><SquareTerminal aria-hidden="true" /></button>
+        {(isAgentTab || tabMuted) && (
+          <button
+            type="button"
+            className={`icon-button ${tabMuted ? 'is-active' : ''}`}
+            aria-label={tabMuted ? '取消此 AI 页面静音' : '静音此 AI 页面'}
+            aria-pressed={tabMuted}
+            title={tabMuted ? 'AI 页面已静音（点击取消静音）' : '静音此 AI 页面'}
+            disabled={!contentsId}
+            onClick={() => void toggleTabMute()}
+          >{tabMuted ? <VolumeX aria-hidden="true" /> : <Volume2 aria-hidden="true" />}</button>
+        )}
         <button
           type="button"
           className={`icon-button ${agentPaused ? 'is-active' : ''}`}
@@ -1210,7 +1241,7 @@ export function BrowserPanel({
       {menu === 'history' && <>
         <div className="browser-popover-head">
           <strong>历史记录</strong>
-          <button type="button" className="text-button" disabled={history.length === 0} onClick={() => setHistory(clearBrowserHistory())}>清空</button>
+          <button type="button" className="text-button" disabled={history.length === 0} onClick={clearHistoryEntries}>清空</button>
         </div>
         {history.length === 0 ? <p className="browser-popover-empty">还没有访问记录</p> : (
           <ul className="browser-popover-list">
@@ -1271,7 +1302,7 @@ export function BrowserPanel({
         <button type="button" onClick={() => void allowCurrentSiteEvaluate()}>
           <Shield aria-hidden="true" />允许当前站点的脚本求值
         </button>
-        <button type="button" onClick={() => { setHistory(clearBrowserHistory()); setMenu(null); }}>清除历史记录</button>
+        <button type="button" onClick={() => { clearHistoryEntries(); setMenu(null); }}>清除历史记录</button>
         <button type="button" disabled={clearing} onClick={() => void clearProfileData()}>
           <Trash2 aria-hidden="true" />{clearing ? '正在清除…' : '清除浏览器数据'}
         </button>
@@ -1387,7 +1418,6 @@ export function BrowserPanel({
               <GuestFrame
                 key={partition}
                 tab={active}
-                active
                 partition={partition}
                 zoomPercent={effectiveZoom}
                 appearance={browserAppearance}

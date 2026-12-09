@@ -266,8 +266,7 @@ function scanExtensionsInsideDir({
   for (const idDir of extIds) {
     const extId = idDir.name.toLowerCase();
     if (!EXTENSION_ID_PATTERN.test(extId) || BUILTIN_CHROME_COMPONENT_IDS.has(extId)) continue;
-    const dedupeKey = `${extId}:${profile || ''}`;
-    if (seenKeys.has(extId) || seenKeys.has(dedupeKey)) continue;
+    if (seenKeys.has(extId)) continue;
     const extRoot = path.join(extensionsDir, idDir.name);
     let versions;
     try {
@@ -695,21 +694,29 @@ function removeBrowserExtension(idOrPath) {
       // Best effort.
     }
   }
-  const next = entries.filter((row) => row.id !== key && row.path !== key && (!match || (row.id !== match.id && row.path !== match.path)));
+  const next = entries.filter((row) => {
+    if (key && (row.id === key || row.path === key)) return false;
+    if (match) {
+      if (match.id && row.id === match.id) return false;
+      if (match.path && row.path === match.path) return false;
+    }
+    return true;
+  });
   writeExtensionEntries(next);
   return { ok: true, ...listBrowserExtensions() };
 }
 
 async function restoreBrowserExtensions({ forceEnabled = false } = {}) {
   if (!forceEnabled && !areExtensionsGloballyEnabled()) return { ok: true, restored: 0 };
-  const entries = readExtensionEntries().filter((row) => row.enabled !== false);
+  const allEntries = readExtensionEntries();
   const extensions = getBrowserSession().extensions;
   if (typeof extensions?.loadExtension !== 'function') return { ok: true, restored: 0 };
   let restored = 0;
-  for (const entry of entries) {
+  for (const entry of allEntries) {
+    if (entry.enabled === false) continue;
     if (!entry.path || !fs.existsSync(entry.path)) continue;
     try {
-      const already = listLoadedExtensions().some((ext) => ext.path === entry.path || ext.id === entry.id);
+      const already = listLoadedExtensions().some((ext) => ext.path === entry.path || (entry.id && ext.id === entry.id));
       if (already) continue;
       const ext = await extensions.loadExtension(entry.path, { allowFileAccess: false });
       entry.id = ext.id || entry.id;
@@ -720,7 +727,7 @@ async function restoreBrowserExtensions({ forceEnabled = false } = {}) {
       // Skip broken paths; keep entry for the user to remove.
     }
   }
-  writeExtensionEntries(entries);
+  writeExtensionEntries(allEntries);
   return { ok: true, restored };
 }
 

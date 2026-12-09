@@ -10,11 +10,14 @@ const { withTimeout } = require('../../../core/abortable.cjs');
 
 const DEFAULT_CDP_TIMEOUT_MS = 15_000;
 
-/** @type {Map<string, { attached: boolean }>} */
+/** @type {Map<string, { attached: boolean, contentsId?: number }>} */
 const attachedByTab = new Map();
+/** @type {Set<number>} */
+const attachedByContentsId = new Set();
 /** @type {Map<string, { colorScheme: string, reducedMotion: string, cssKey: string }>} */
 const emulatedMediaByTab = new Map();
 const scopedDebuggers = new WeakMap();
+const cleanupWiredContents = new WeakSet();
 
 const VALID_COLOR_SCHEMES = new Set(['light', 'dark', 'no-preference', '']);
 const VALID_REDUCED_MOTIONS = new Set(['reduce', 'no-preference', '']);
@@ -27,17 +30,23 @@ function isDebuggerAttached(contents) {
   }
 }
 
-function detachDebugger(contents, tabId) {
-  try {
-    if (contents && !contents.isDestroyed() && isDebuggerAttached(contents)) {
-      contents.debugger.detach();
+function clearPersistentAttachment(contents, tabId) {
+  if (tabId) attachedByTab.delete(String(tabId));
+  if (contents && Number.isFinite(contents.id)) {
+    attachedByContentsId.delete(contents.id);
+    for (const [key, state] of attachedByTab.entries()) {
+      if (state.contentsId === contents.id) attachedByTab.delete(key);
     }
-  } catch {
-    // Best effort.
   }
-  if (tabId) {
-    attachedByTab.delete(String(tabId));
-    emulatedMediaByTab.delete(String(tabId));
+}
+
+function wirePersistentAttachmentCleanup(contents, tabId) {
+  if (!contents || cleanupWiredContents.has(contents)) return;
+  cleanupWiredContents.add(contents);
+  const cleanup = () => clearPersistentAttachment(contents, tabId);
+  if (typeof contents.once === 'function') contents.once('destroyed', cleanup);
+  if (typeof contents.debugger?.on === 'function') {
+    contents.debugger.on('detach', cleanup);
   }
 }
 
@@ -46,7 +55,10 @@ function attachDebugger(contents, tabId) {
   if (!isDebuggerAttached(contents)) {
     contents.debugger.attach('1.3');
   }
-  attachedByTab.set(String(tabId), { attached: true });
+  const key = String(tabId);
+  attachedByTab.set(key, { attached: true, contentsId: contents.id });
+  if (Number.isFinite(contents.id)) attachedByContentsId.add(contents.id);
+  wirePersistentAttachmentCleanup(contents, key);
   return contents;
 }
 
@@ -181,7 +193,11 @@ async function withScopedCdp(contents, tabId, work) {
     lease.users -= 1;
     if (lease.users === 0) {
       scopedDebuggers.delete(contents);
-      if (lease.owned && !attachedByTab.has(key) && !emulatedMediaByTab.has(key)) {
+      const keptByPersistent = attachedByTab.has(key)
+        || (Number.isFinite(contents.id) && attachedByContentsId.has(contents.id));
+      const keptByMedia = emulatedMediaByTab.has(key)
+        || (Number.isFinite(contents.id) && emulatedMediaByTab.has(String(contents.id)));
+      if (lease.owned && !keptByPersistent && !keptByMedia) {
         try {
           if (!contents.isDestroyed() && isDebuggerAttached(contents)) contents.debugger.detach();
         } catch {
@@ -472,25 +488,125 @@ async function sendBrowserCdp(tabId, method, params = {}) {
   };
 }
 
-function detachBrowserCdp(tabId) {
-  const entry = resolveBrowserTab(tabId);
-  const contents = getTabWebContents(entry);
-  detachDebugger(contents, entry.id);
-  return { ok: true, tabId: entry.id };
+/**
+ * Whether a guest WebContents supports leased CDP Input.* dispatch (works
+ * without window focus, OS cursor movement, or frontmost activation).
+ */
+function canUseCdpInput(contents) {
+  try {
+    return Boolean(
+      contents
+      && !contents.isDestroyed?.()
+      && contents.debugger
+      && typeof contents.debugger.sendCommand === 'function',
+    );
+  } catch {
+    return false;
+  }
 }
 
-function listBrowserCdpSessions() {
-  return [...attachedByTab.entries()].map(([tabId, state]) => ({ tabId, attached: Boolean(state.attached) }));
+async function dispatchCdpMouseMove(contents, tabId, x, y, options = {}) {
+  const px = Math.max(0, Math.round(Number(x) || 0));
+  const py = Math.max(0, Math.round(Number(y) || 0));
+  const buttons = Number.isFinite(options.buttons) ? options.buttons : 0;
+  return withScopedCdp(contents, tabId, (dbg) => dbg.sendCommand('Input.dispatchMouseEvent', {
+    type: 'mouseMoved',
+    x: px,
+    y: py,
+    buttons,
+    modifiers: Number.isFinite(options.modifiers) ? options.modifiers : 0,
+  }));
+}
+
+async function dispatchCdpMouseClick(contents, tabId, x, y, options = {}) {
+  const px = Math.max(0, Math.round(Number(x) || 0));
+  const py = Math.max(0, Math.round(Number(y) || 0));
+  const button = ['left', 'middle', 'right'].includes(options.button) ? options.button : 'left';
+  const doubleClick = Boolean(options.doubleClick);
+  const onInput = options.onInput;
+  const buttonMask = button === 'right' ? 2 : button === 'middle' ? 4 : 1;
+  return withScopedCdp(contents, tabId, async (dbg) => {
+    await dbg.sendCommand('Input.dispatchMouseEvent', { type: 'mouseMoved', x: px, y: py, buttons: 0 });
+    onInput?.('unknown');
+    await dbg.sendCommand('Input.dispatchMouseEvent', {
+      type: 'mousePressed', x: px, y: py, button, buttons: buttonMask, clickCount: 1,
+    });
+    await dbg.sendCommand('Input.dispatchMouseEvent', {
+      type: 'mouseReleased', x: px, y: py, button, buttons: 0, clickCount: 1,
+    });
+    onInput?.('dispatched');
+    if (doubleClick) {
+      await dbg.sendCommand('Input.dispatchMouseEvent', {
+        type: 'mousePressed', x: px, y: py, button, buttons: buttonMask, clickCount: 2,
+      });
+      await dbg.sendCommand('Input.dispatchMouseEvent', {
+        type: 'mouseReleased', x: px, y: py, button, buttons: 0, clickCount: 2,
+      });
+    }
+  });
+}
+
+async function dispatchCdpMouseDrag(contents, tabId, { sx, sy, dx, dy }) {
+  const x0 = Math.max(0, Math.round(Number(sx) || 0));
+  const y0 = Math.max(0, Math.round(Number(sy) || 0));
+  const x1 = Math.max(0, Math.round(Number(dx) || 0));
+  const y1 = Math.max(0, Math.round(Number(dy) || 0));
+  const mx = Math.round((x0 + x1) / 2);
+  const my = Math.round((y0 + y1) / 2);
+  return withScopedCdp(contents, tabId, async (dbg) => {
+    await dbg.sendCommand('Input.dispatchMouseEvent', { type: 'mouseMoved', x: x0, y: y0, buttons: 0 });
+    await dbg.sendCommand('Input.dispatchMouseEvent', {
+      type: 'mousePressed', x: x0, y: y0, button: 'left', buttons: 1, clickCount: 1,
+    });
+    await dbg.sendCommand('Input.dispatchMouseEvent', {
+      type: 'mouseMoved', x: mx, y: my, button: 'left', buttons: 1,
+    });
+    await dbg.sendCommand('Input.dispatchMouseEvent', {
+      type: 'mouseMoved', x: x1, y: y1, button: 'left', buttons: 1,
+    });
+    await dbg.sendCommand('Input.dispatchMouseEvent', {
+      type: 'mouseReleased', x: x1, y: y1, button: 'left', buttons: 0, clickCount: 1,
+    });
+  });
+}
+
+async function dispatchCdpMouseWheel(contents, tabId, { x = 0, y = 0, deltaX = 0, deltaY = 0 }) {
+  return withScopedCdp(contents, tabId, (dbg) => dbg.sendCommand('Input.dispatchMouseEvent', {
+    type: 'mouseWheel',
+    x: Math.max(0, Math.round(Number(x) || 0)),
+    y: Math.max(0, Math.round(Number(y) || 0)),
+    deltaX: Math.round(Number(deltaX) || 0),
+    deltaY: Math.round(Number(deltaY) || 0),
+  }));
+}
+
+async function dispatchCdpKeyPress(contents, tabId, { down, up }) {
+  return withScopedCdp(contents, tabId, async (dbg) => {
+    await dbg.sendCommand('Input.dispatchKeyEvent', down);
+    await dbg.sendCommand('Input.dispatchKeyEvent', up);
+  });
+}
+
+async function dispatchCdpInsertText(contents, tabId, text) {
+  return withScopedCdp(contents, tabId, (dbg) => dbg.sendCommand('Input.insertText', {
+    text: String(text ?? ''),
+  }));
 }
 
 module.exports = {
+  canUseCdpInput,
   captureFullPageScreenshotCdp,
   captureViewportScreenshotCdp,
-  detachBrowserCdp,
+  dispatchCdpInsertText,
+  dispatchCdpKeyPress,
+  dispatchCdpMouseClick,
+  dispatchCdpMouseDrag,
+  dispatchCdpMouseMove,
+  dispatchCdpMouseWheel,
   getMatchedStylesCdp,
   getTabMediaEmulation,
-  listBrowserCdpSessions,
   sendBrowserCdp,
   setTabMediaEmulation,
   withFrameCdp,
+  withScopedCdp,
 };

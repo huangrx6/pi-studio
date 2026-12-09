@@ -458,6 +458,28 @@ function shutdownNotifications() {
   dispatcher.clearUnreadBadge();
 }
 
+function notifyBrowserAttention({ tabId = '', title = '', body = '', kind = 'needs_you' } = {}) {
+  if (app.isQuitting) return { shown: false, reason: 'quitting' };
+  // Invariant 3.6: only send system notification when Studio is NOT in the foreground.
+  if (isMainWindowFocused()) return { shown: false, reason: 'focused' };
+  const prefs = getNotificationPreferences();
+  if (prefs && prefs.enabled === false) return { shown: false, reason: 'disabled' };
+  const cleanTabId = String(tabId || '');
+  const isError = kind === 'error';
+  const finalTitle = String(title || (isError ? 'AI 浏览器任务出错' : 'AI 浏览器需要你处理')).slice(0, 120);
+  const finalBody = String(body || (isError ? '任务执行遇到错误，点击查看详情。' : '需要你完成登录、验证或确认，点击切到该页面。')).slice(0, 240);
+  // Strictly silent: never ring, never bounce Dock, never flashFrame, never focus until clicked.
+  return deliverElectronNotification({
+    title: finalTitle,
+    body: finalBody,
+    silent: true,
+    urgent: false,
+    onClick: () => {
+      sendRouteToMain({ kind: 'browser', tabId: cleanTabId });
+    },
+  });
+}
+
 module.exports = {
   initializeNotifications,
   shutdownNotifications,
@@ -467,6 +489,7 @@ module.exports = {
   openSystemNotificationSettings,
   sendTestNotification,
   previewNotificationSound,
+  notifyBrowserAttention,
   notifyPlanEvent,
   notifyTerminalBell,
   reportBrowserTabsState: (report) => healthMonitor.reportBrowserTabsState(report),

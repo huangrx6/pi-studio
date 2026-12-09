@@ -733,6 +733,12 @@ export function useConversationController(foundation: AppFoundation) {
       void settingsNavigationRef.current.close().then(() => {
         void window.piApi?.openToolWindow?.({ kind: 'terminal', tabId: route.terminalId });
       });
+      return;
+    }
+    if (route.kind === 'browser') {
+      void settingsNavigationRef.current.close().then(() => {
+        void window.piApi?.openToolWindow?.({ kind: 'browser', tabId: route.tabId });
+      });
     }
   }) ?? (() => {}), [workspaces, selectSection]);
 

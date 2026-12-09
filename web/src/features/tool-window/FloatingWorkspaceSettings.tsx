@@ -435,13 +435,25 @@ export function FloatingWorkspaceSettings({
             />
             <PreferenceRow
               title="记住位置与尺寸"
-              description="分别记住主窗口内面板和独立窗口的位置与大小，重启后恢复。"
+              description="按显示器与缩放分别记住独立窗口和主窗口内面板的位置与大小，重启后恢复。"
               control={(
                 <Toggle
                   checked={prefs.rememberPlacement}
                   disabled={disabled}
                   label="记住位置与尺寸"
                   onChange={(checked) => void patch({ rememberPlacement: checked })}
+                />
+              )}
+            />
+            <PreferenceRow
+              title="独立窗口置顶"
+              description="默认关闭，独立窗口像普通窗口一样自然层叠，不会遮挡其他应用；开启后始终保持在最前。"
+              control={(
+                <Toggle
+                  checked={prefs.alwaysOnTop}
+                  disabled={disabled}
+                  label="独立窗口置顶"
+                  onChange={(checked) => void patch({ alwaysOnTop: checked }, checked ? '已开启独立窗口置顶' : '已关闭独立窗口置顶')}
                 />
               )}
             />

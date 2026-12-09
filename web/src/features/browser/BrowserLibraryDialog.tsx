@@ -97,7 +97,15 @@ export function BrowserLibraryDialog({
       };
     }
     void loadDownloads();
-    return undefined;
+    const off = window.piApi.onBrowserEvent?.((event) => {
+      if (event?.type !== 'download' || !event.download) return;
+      const download = event.download as BrowserDownloadRow;
+      setDownloads((current) => {
+        const without = current.filter((item) => item.id !== download.id);
+        return [download, ...without];
+      });
+    });
+    return () => { off?.(); };
   }, [view, loadDownloads]);
 
   const normalizedQuery = query.trim().toLowerCase();

@@ -31,17 +31,33 @@ function createToolWindow({ zoom = 1, captureEmpty = false } = {}) {
   const host = Object.assign(new EventEmitter(), {
     webContents: makeContents(),
     contentView: contentView(), getBounds: () => ({ x: 0, y: 0, width: 1200, height: 800 }),
-    getContentSize: () => [1200, 800], isDestroyed: () => false, isVisible: () => true, isMinimized: () => false, isFocused: () => true,
+    getContentSize: () => [1200, 800], getBackgroundColor: () => '#ffffff',
+    isDestroyed: () => false, isVisible: () => true, isMinimized: () => false, isFocused: () => true,
   });
   class StageWindow extends EventEmitter {
     contentView = contentView();
     visible = false;
-    constructor() { super(); windows.push(this); }
-    getContentSize() { return [1000, 720]; }
+    alwaysOnTop = false;
+    bounds = { x: 100, y: 100, width: 1000, height: 720 };
+    constructor(opts = {}) {
+      super();
+      if (Number.isInteger(opts.x)) this.bounds = { x: opts.x, y: opts.y, width: opts.width, height: opts.height };
+      windows.push(this);
+    }
+    getContentSize() { return [this.bounds.width, this.bounds.height]; }
+    getNormalBounds() { return { ...this.bounds }; }
+    getBounds() { return { ...this.bounds }; }
+    setBounds(b) { this.bounds = { ...b }; }
+    setAlwaysOnTop(val) { this.alwaysOnTop = Boolean(val); }
+    isAlwaysOnTop() { return this.alwaysOnTop; }
+    isDestroyed() { return false; }
     isVisible() { return this.visible; }
     isMinimized() { return false; }
+    isMaximized() { return false; }
+    show() { this.visible = true; this.emit('show'); }
     showInactive() { this.visible = true; this.emit('show'); }
     hide() { this.visible = false; this.emit('hide'); }
+    destroy() { this.destroyed = true; this.emit('closed'); }
   }
   class ToolView {
     loads = 0;
@@ -65,14 +81,16 @@ function createToolWindow({ zoom = 1, captureEmpty = false } = {}) {
   const invoke = (sender, name, ...args) => handlers.get(`pi:tool-window-${name}`)({ sender, senderFrame: sender.mainFrame }, ...args);
   return {
     host, windows, sent, views,
-    openAgent: (targetOwner = owner) => service.dispatchBrowserCommand({ type: 'open', owner: targetOwner, url: 'https://example.test/agent' }),
+    openAgent: (targetOwner = owner, url = 'https://example.test/agent') => service.dispatchBrowserCommand({ type: 'open', owner: targetOwner, url, newTab: true }),
     stageCommand: (stage, value, targetKey = owner.key) => invoke(stage.webContents, 'command', targetKey, value),
     stageAnchor: rect => invoke(service.toolContents(), 'stage-anchor', rect),
     freezeAck: () => invoke(service.toolContents(), 'stage-frozen'),
     open: request => invoke(host.webContents, 'open', request),
     setOwner: next => invoke(host.webContents, 'context', next),
     setSettings: patch => handlers.get('pi:floating-workspace-set-settings')({ sender: host.webContents, senderFrame: host.webContents.mainFrame }, patch),
+    toggle: () => invoke(host.webContents, 'toggle'),
     hide: () => invoke(host.webContents, 'hide'),
+    state: () => structuredClone(invoke(service.toolContents(), 'state')),
     group: () => {
       const { groups, key } = invoke(service.toolContents(), 'state');
       return structuredClone(groups.find(group => group.context.key === key));
@@ -350,4 +368,102 @@ test('unified global floating panel preserves tabs and origin metadata across me
     cwd: '/tmp/project-alpha',
     ownerKey: 'studio',
   });
+});
+
+test('Phase C: cold restore marks persisted AI tabs interrupted, clears on activation, and caps active live stages at 4', async t => {
+  isolateToolDatabase(t);
+  const initial = createToolWindow();
+  initial.setSettings({ scopeMode: 'per-session' });
+  initial.setOwner(owner);
+  await initial.open({ kind: 'browser', url: 'https://example.test/manual' });
+
+  // Open 5 distinct AI tabs: oldest idle parked stage must be evicted to keep live stages <= 4.
+  const ids = [];
+  for (let i = 1; i <= 5; i += 1) {
+    ids.push(await initial.openAgent(owner, `https://example.test/ai-${i}`));
+  }
+  const st = initial.state();
+  assert.equal(Object.keys(st.agentStageStates).length, 4, 'live AI stages must be capped at 4');
+  assert.equal(st.agentStageStates[ids[0]], undefined, 'oldest idle parked stage must be evicted');
+  assert.equal(initial.group().tabs.find(tab => tab.id === ids[0]).suspended, true);
+
+  // Clicking the evicted AI tab remounts it cleanly into slot.
+  await initial.command({ kind: 'activate', id: ids[0] });
+  assert.equal(initial.state().agentStageStates[ids[0]], 'slot');
+
+  // Notification route open({ kind: 'browser', tabId }) activates the target AI tab directly.
+  await initial.open({ kind: 'browser', tabId: ids[4] });
+  assert.equal(initial.group().active, ids[4]);
+  assert.equal(initial.state().agentStageStates[ids[4]], 'slot');
+
+  // Cold restart marks persisted AI tabs interrupted and leaves them parked.
+  closeStudioDatabase();
+  const restored = createToolWindow();
+  restored.setOwner(owner);
+  await restored.open();
+  const restoredAgentTab = restored.group().tabs.find(tab => tab.id === ids[0]);
+  assert.equal(restoredAgentTab.interrupted, true);
+  assert.equal(restoredAgentTab.suspended, true);
+  assert.equal(Object.keys(restored.state().agentStageStates).length, 0);
+
+  // Activating clears interrupted.
+  await restored.command({ kind: 'activate', id: ids[0] });
+  assert.equal(restored.group().tabs.find(tab => tab.id === ids[0]).interrupted, undefined);
+});
+
+test('Phase C: detached floating window defaults alwaysOnTop=false and toggles via command', async t => {
+  isolateToolDatabase(t);
+  const workbench = createToolWindow();
+  workbench.setOwner(owner);
+  await workbench.open({ kind: 'browser', url: 'https://example.test/manual' });
+  await workbench.command({ kind: 'detach' });
+
+  const detached = workbench.windows.at(-1);
+  assert.ok(detached);
+  assert.equal(detached.isAlwaysOnTop(), false, 'detached window must default to alwaysOnTop=false');
+  assert.equal(workbench.state().alwaysOnTop, false);
+
+  await workbench.command({ kind: 'toggle-always-on-top' });
+  assert.equal(detached.isAlwaysOnTop(), true);
+  assert.equal(workbench.state().alwaysOnTop, true);
+
+  await workbench.command({ kind: 'toggle-always-on-top' });
+  assert.equal(detached.isAlwaysOnTop(), false);
+  assert.equal(workbench.state().alwaysOnTop, false);
+
+  // Toggling from the main window must hide a visible detached floating window.
+  await workbench.toggle();
+  assert.equal(detached.isVisible(), false, 'toggle must hide visible detached window');
+});
+
+test('Audit regression: in-panel agent stage settings command never crashes and eviction protects needs_you tabs', async t => {
+  isolateToolDatabase(t);
+  const queue = require('../../electron/main/domains/browser/service/queue.cjs');
+  const workbench = createToolWindow();
+  workbench.setSettings({ scopeMode: 'per-session' });
+  workbench.setOwner(owner);
+  await workbench.open({ kind: 'browser', url: 'https://example.test/manual' });
+
+  const id1 = await workbench.openAgent(owner, 'https://example.test/need-user');
+  const stage1 = workbench.views.at(-1);
+  await workbench.command({ kind: 'activate', id: id1 });
+
+  // Clicking browser settings inside an in-panel agent stage must not throw when browserStageWindow is absent.
+  await workbench.stageCommand(stage1, { kind: 'action', action: { kind: 'settings', page: 'browser' } });
+  assert.ok(workbench.sent.some(item => item.channel === 'pi:tool-window-action' && item.args[0]?.kind === 'settings'));
+
+  // Park id1 in needs_you state, then open 4 more AI tabs: id1 must NOT be evicted!
+  await workbench.command({ kind: 'activate', id: workbench.group().tabs[0].id });
+  queue.setBrowserTabAttention(id1, { state: 'needs_you', needsYou: '需要登录' });
+  try {
+    const others = [];
+    for (let i = 2; i <= 5; i += 1) {
+      others.push(await workbench.openAgent(owner, `https://example.test/ai-extra-${i}`));
+    }
+    const stages = workbench.state().agentStageStates;
+    assert.ok(stages[id1], 'parked needs_you tab must be protected from eviction');
+    assert.equal(stages[others[0]], undefined, 'oldest idle tab should be evicted instead');
+  } finally {
+    queue.releaseBrowserTabControl(id1);
+  }
 });

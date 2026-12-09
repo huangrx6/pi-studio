@@ -268,8 +268,6 @@
   gap: 8px;
 }
 .browser-more-menu svg { width: var(--icon-sm); height: var(--icon-sm); }
-.browser-panel { position: relative; }
-.browser-frame.is-active { display: flex; }
 
 .browser-agent-banner {
   display: flex;
@@ -511,7 +509,6 @@
   cursor: pointer;
 }
 .browser-canvas-dock-icon:hover { background: var(--surface-soft); color: var(--text); }
-.browser-canvas-dock-icon.is-selected { background: var(--accent-soft); color: var(--accent); }
 .browser-canvas-dock-icon svg { width: calc(var(--icon-xs) + 1px); height: calc(var(--icon-xs) + 1px); }
 .browser-viewport-frame.is-emulated {
   position: relative;

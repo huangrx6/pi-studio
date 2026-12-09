@@ -649,6 +649,11 @@ declare global {
       stageAnchor(rect: { x: number; y: number; width: number; height: number }): Promise<void>;
       stageFrozen(): Promise<void>;
       onStageFreeze(listener: (dataUrl: string | null) => void): () => void;
+      popupMenu?(payload: {
+        x?: number;
+        y?: number;
+        items: import('./tool-window').ToolWindowNativeMenuItem[];
+      }): Promise<{ clickedId: string | null }>;
       state(): Promise<import('./tool-window').ToolWindowState>;
       onState(listener: (state: import('./tool-window').ToolWindowState) => void): () => void;
       command(owner: string, command: import('./tool-window').ToolWindowCommand): Promise<void>;
@@ -1129,6 +1134,7 @@ declare global {
         loading?: boolean;
         active?: boolean;
       }): Promise<{ ok: boolean; tab?: unknown }>;
+      browserTabMute?(payload: { id: string; muted: boolean }): Promise<{ ok: boolean; tab?: { id: string; muted?: boolean; isAgentTab?: boolean } }>;
       browserTabUnregister(id: string): Promise<{ ok: boolean }>;
       browserBatchTimeline?(tabId: string): Promise<BrowserBatchTimelineSnapshot | null>;
       browserControlState(): Promise<{

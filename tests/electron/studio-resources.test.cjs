@@ -724,6 +724,7 @@ test('Agent tool wildcards select MCP namespaces and legacy selections gain new 
   assert.equal(selection.enabled.includes('browser_extract'), true);
   assert.equal(selection.enabled.includes('browser_discover_fields'), true);
   assert.equal(selection.enabled.includes('browser_extract_pages'), true);
+  assert.equal(selection.enabled.includes('browser_ask_user'), true);
   assert.equal(selection.enabled.includes('desktop_act'), true);
-  assert.equal(values.get('studio.agent.tools.version'), 17);
+  assert.equal(values.get('studio.agent.tools.version'), 18);
 });

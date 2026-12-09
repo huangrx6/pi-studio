@@ -97,7 +97,7 @@ function truncateResult(value, limit = 40_000) {
 /**
  * Minimal CDP client over WebSocket (Node 22+ global WebSocket).
  */
-function createCdpSocket(webSocketDebuggerUrl) {
+function createCdpSocket(webSocketDebuggerUrl, { onClose } = {}) {
   if (!webSocketDebuggerUrl) throw new Error('目标缺少 webSocketDebuggerUrl');
   const socket = new WebSocket(webSocketDebuggerUrl);
   let next = 1;
@@ -106,7 +106,10 @@ function createCdpSocket(webSocketDebuggerUrl) {
   let openPromise;
 
   openPromise = new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error('连接 Chrome WebSocket 超时')), 8000);
+    const timer = setTimeout(() => {
+      try { socket.close(); } catch { /* ignore */ }
+      reject(new Error('连接 Chrome WebSocket 超时'));
+    }, 8000);
     socket.addEventListener('open', () => {
       clearTimeout(timer);
       resolve();
@@ -140,6 +143,7 @@ function createCdpSocket(webSocketDebuggerUrl) {
       entry.reject(new Error('Chrome WebSocket 已关闭'));
     }
     pending.clear();
+    try { onClose?.(); } catch { /* ignore */ }
   });
 
   async function send(method, params = {}) {
@@ -221,7 +225,12 @@ async function attachExternalChromeTarget(targetId) {
     }
   }
 
-  const client = createCdpSocket(match.webSocketDebuggerUrl);
+  const id = nextId();
+  const client = createCdpSocket(match.webSocketDebuggerUrl, {
+    onClose: () => {
+      if (sessions.delete(id)) emitExternalSessions('closed');
+    },
+  });
   await client.openPromise;
   try {
     await client.send('Page.enable');
@@ -230,7 +239,6 @@ async function attachExternalChromeTarget(targetId) {
     // Some targets may not support all domains; keep connection.
   }
 
-  const id = nextId();
   const entry = {
     id,
     targetId: match.id,

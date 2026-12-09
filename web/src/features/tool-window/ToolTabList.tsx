@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Blocks, Bot, Globe, Lock, SquareTerminal, X } from 'lucide-react';
 import { ScrollableTabList } from '../../shared/ui/ScrollableTabList';
-import type { ToolTab } from '../../types/tool-window';
+import type { AgentTabStateProjection, ToolTab } from '../../types/tool-window';
 
 const icons = { browser: Globe, terminal: SquareTerminal, extension: Blocks };
 
@@ -43,6 +43,7 @@ export function ToolTabList({
   editingId,
   showOriginBadges = false,
   currentCwd,
+  agentTabStates,
   onSelect,
   onClose,
   onMenu,
@@ -56,6 +57,7 @@ export function ToolTabList({
   editingId: string | null;
   showOriginBadges?: boolean;
   currentCwd?: string;
+  agentTabStates?: Record<string, AgentTabStateProjection>;
   onSelect: (tab: ToolTab) => void;
   onClose: (id: string) => void;
   onMenu: (id: string, anchor: HTMLButtonElement) => void;
@@ -65,6 +67,7 @@ export function ToolTabList({
 }) {
   const activeSlot = useRef<HTMLDivElement>(null);
   const previousTabs = useRef(tabs);
+  const [enteringAgentId, setEnteringAgentId] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const [draft, setDraft] = useState('');
   const committedRef = useRef(false);
@@ -72,10 +75,20 @@ export function ToolTabList({
   useLayoutEffect(() => {
     const previous = previousTabs.current;
     previousTabs.current = tabs;
-    if (visible && active && !previous.some(tab => tab.id === active) && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    const allowMotion = typeof matchMedia !== 'function' || !matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (visible && active && !previous.some(tab => tab.id === active) && allowMotion) {
       activeSlot.current?.classList.add('is-entering');
     }
+    if (visible && allowMotion) {
+      const addedAgent = tabs.find(tab => tab.agentOwnerKey && !previous.some(prev => prev.id === tab.id));
+      if (addedAgent) setEnteringAgentId(addedAgent.id);
+    }
   }, [active, tabs, visible]);
+
+  useEffect(() => {
+    if (!editingId) return;
+    if (!tabs.some(tab => tab.id === editingId)) onCancelRename();
+  }, [editingId, tabs, onCancelRename]);
 
   useEffect(() => {
     if (!editingId) return;
@@ -113,12 +126,22 @@ export function ToolTabList({
       const label = tab.agentOwnerKey ? `AI 浏览器 · ${displayTitle}` : displayTitle;
       const originBadge = originBadgeFor(tab, showOriginBadges, currentCwd);
       const originNote = originTooltipNote(tab);
+      const agentStatus = tab.agentOwnerKey ? agentTabStates?.[tab.id] : undefined;
+      const agentDotState = agentStatus && agentStatus.state !== 'idle' ? agentStatus.state : undefined;
+      const isEnteringAgent = enteringAgentId === tab.id;
+      const showInterrupted = Boolean(tab.agentOwnerKey && tab.interrupted && !agentDotState);
+      const statusText = agentStatus?.label
+        ? ` · ${agentStatus.label}`
+        : (showInterrupted ? ' · 上次中断' : '');
       const hint = tab.customTitle && tab.customTitle !== tab.title
-        ? `${label}（${tab.title}）${originNote} · 双击重命名`
-        : `${label}${originNote} · 双击重命名`;
-      return <div className="tool-tab-slot" key={tab.id} ref={current ? activeSlot : undefined} data-current-tab={current || undefined}
-        onAnimationEnd={event => event.currentTarget.classList.remove('is-entering')}>
-        <div className={`tool-tab${editing ? ' is-editing' : ''}`} data-active={current} data-agent-tab={tab.agentOwnerKey ? 'true' : undefined}
+        ? `${label}（${tab.title}）${originNote}${statusText} · 双击重命名`
+        : `${label}${originNote}${statusText} · 双击重命名`;
+      return <div className={`tool-tab-slot${isEnteringAgent ? ' is-entering' : ''}`} key={tab.id} ref={current ? activeSlot : undefined} data-current-tab={current || undefined}
+        onAnimationEnd={event => {
+          event.currentTarget.classList.remove('is-entering');
+          if (enteringAgentId === tab.id) setEnteringAgentId(null);
+        }}>
+        <div className={`tool-tab${editing ? ' is-editing' : ''}`} data-active={current} data-agent-tab={tab.agentOwnerKey ? 'true' : undefined} data-agent-state={agentDotState}
           onMouseDown={event => { if (event.button === 1) event.preventDefault(); }}
           onAuxClick={event => { if (event.button === 1 && !editing) { event.preventDefault(); onClose(tab.id); } }}
           onContextMenu={event => {
@@ -168,7 +191,9 @@ export function ToolTabList({
                 }
               }}>
               <Icon aria-hidden="true" />
+              {agentDotState && <span className="tool-tab-agent-dot" data-state={agentDotState} aria-hidden="true" />}
               <span className="tool-tab-title">{displayTitle}</span>
+              {showInterrupted && <span className="tool-tab-interrupted">上次中断</span>}
               {originBadge && (
                 <span className="tool-tab-origin" aria-hidden="true">
                   {tab.contextLocked && <Lock className="tool-tab-lock" />}

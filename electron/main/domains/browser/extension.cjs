@@ -56,6 +56,7 @@ const {
   sendExternalChromeCdp,
   setBrowserOverlayVisible,
   setBrowserViewport,
+  setBrowserTabAttention,
   shouldBlockSystemBrowserOpen,
   showBrowserCursorAction,
   systemBrowserOpenBlockMessage,
@@ -961,6 +962,48 @@ function createBrowserTools(durable, { temporary = false } = {}) {
     },
   });
 
+  const browserAskUser = defineTool({
+    name: 'browser_ask_user',
+    label: '请求人工处理网页',
+    description: 'Explicitly ask the user to handle login, CAPTCHA, 2FA, payment confirmation, or sensitive manual steps in the workbench browser. Highlights the AI status bar without stealing focus, and sends a silent system notification only when Studio is not in the foreground. Never autofill passwords, CAPTCHAs, or payment details yourself.',
+    parameters: Type.Object({
+      reason: Type.String({ description: 'Short explanation of what the user needs to do (e.g. "请完成账号登录和图形验证码")' }),
+      kind: Type.Optional(Type.String({ description: 'login | captcha | payment | confirm | other' })),
+      tabId: Type.Optional(Type.String({ description: 'Target tab id (defaults to active AI tab)' })),
+    }),
+    async execute(args) {
+      ensureAgentBrowser();
+      const entry = resolveBrowserTab(args.tabId);
+      const reason = String(args.reason || '').trim().slice(0, 200) || '需要你处理当前网页（登录、验证或确认）';
+      const kind = ['login', 'captcha', 'payment', 'confirm', 'other'].includes(String(args.kind || '').toLowerCase())
+        ? String(args.kind).toLowerCase()
+        : 'other';
+      setBrowserTabAttention(entry.id, {
+        state: 'needs_you',
+        needsYou: reason,
+        label: reason,
+        action: 'ask_user',
+      });
+      let notified = false;
+      try {
+        const { notifyBrowserAttention } = require('../notifications/index.cjs');
+        const delivery = notifyBrowserAttention({
+          tabId: entry.id,
+          title: entry.title ? `AI 浏览器需要你处理 · ${entry.title}` : 'AI 浏览器需要你处理',
+          body: reason,
+          kind: 'needs_you',
+        });
+        notified = Boolean(delivery?.shown);
+      } catch {
+        // Notifications domain optional in isolated unit tests.
+      }
+      return textResult(
+        `已将标签 ${entry.id}（${entry.title || entry.url}）标记为「需要你处理」：${reason}。请暂停等待用户完成操作并告知后再继续。`,
+        { ok: true, tabId: entry.id, url: entry.url, state: 'needs_you', kind, reason, notified },
+      );
+    },
+  });
+
   const browserExternal = defineTool({
     name: 'browser_external',
     description: 'List, attach, drive, or detach a user-launched Chrome with remote debugging. Requires CDP + external Chrome settings. Never the default path.',
@@ -1038,6 +1081,7 @@ function createBrowserTools(durable, { temporary = false } = {}) {
       browserSelect,
       browserBatch,
       browserViewport,
+      browserAskUser,
       browserConsole,
       browserNetwork,
       browserDialog,
@@ -1060,7 +1104,13 @@ function createBrowserTools(durable, { temporary = false } = {}) {
         async beforeTool(call, api) {
           const name = String(call?.name || '');
           if (name.startsWith('browser_')) {
-            beginBrowserSession(api?.conversationId || 'default');
+            let ownerKey = '';
+            try {
+              ownerKey = require('../../services/tool-window/index.cjs').browserConversationOwner(api?.conversationId, temporary)?.key || '';
+            } catch {
+              // Conversation owner lookup is optional in unit tests.
+            }
+            beginBrowserSession(api?.conversationId || 'default', { ownerKey });
             return;
           }
           if (name !== 'bash') return;

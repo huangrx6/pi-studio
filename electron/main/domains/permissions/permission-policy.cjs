@@ -17,7 +17,7 @@ const PRESET_DEFAULTS = Object.freeze({
   smart: 'ask',
   full: 'allow',
 });
-const SAFE_TOOLS = new Set(['read', 'ls', 'find', 'grep', 'tool_search', 'long_task', 'workbench_refresh', 'browser_tabs', 'browser_snapshot', 'browser_discover_fields', 'browser_extract', 'browser_inspect', 'browser_screenshot', 'browser_wait', 'browser_download', 'browser_highlight', 'browser_console', 'browser_network', 'desktop_status', 'desktop_apps', 'desktop_windows']);
+const SAFE_TOOLS = new Set(['read', 'ls', 'find', 'grep', 'tool_search', 'long_task', 'workbench_refresh', 'browser_tabs', 'browser_snapshot', 'browser_discover_fields', 'browser_extract', 'browser_inspect', 'browser_screenshot', 'browser_wait', 'browser_download', 'browser_highlight', 'browser_console', 'browser_network', 'browser_ask_user', 'desktop_status', 'desktop_apps', 'desktop_windows']);
 const PATH_TOOLS = new Set(['read', 'write', 'edit', 'ls', 'find', 'grep']);
 const MAX_TOOL_ENTRIES = 256;
 const MAX_RULES = 128;

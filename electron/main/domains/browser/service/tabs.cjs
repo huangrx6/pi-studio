@@ -55,10 +55,33 @@ function ownerMatches(tab) {
 }
 /** @type {Map<number, string>} */
 const byWebContentsId = new Map();
+/** @type {Set<number>} */
+const agentWebContentsIds = new Set();
 /** @type {Set<(payload: object) => void>} */
 const listeners = new Set();
 let activeId = '';
 let sequence = 0;
+
+function isAgentStageHost(contents) {
+  try {
+    const hostUrl = contents?.hostWebContents?.getURL?.() || '';
+    return hostUrl.includes('mode=browser-stage');
+  } catch {
+    return false;
+  }
+}
+
+function isAgentBrowserWebContents(contentsOrId) {
+  if (contentsOrId == null) return false;
+  if (typeof contentsOrId === 'number') return agentWebContentsIds.has(contentsOrId);
+  const id = Number(contentsOrId.id);
+  if (Number.isSafeInteger(id) && agentWebContentsIds.has(id)) return true;
+  if (isAgentStageHost(contentsOrId)) {
+    if (Number.isSafeInteger(id) && id > 0) agentWebContentsIds.add(id);
+    return true;
+  }
+  return false;
+}
 
 function nextGuestId() {
   sequence += 1;
@@ -73,6 +96,8 @@ function projectTab(entry, selectedId = currentBrowserOwner() ? activeBrowserTab
     active: entry.id === selectedId,
     loading: Boolean(entry.loading),
     webContentsId: entry.webContentsId || null,
+    isAgentTab: Boolean(entry.isAgentTab),
+    muted: Boolean(entry.muted),
   };
 }
 
@@ -138,17 +163,40 @@ function registerBrowserTab(input = {}) {
   const previous = tabs.get(id);
   if (previous && previous.webContentsId && previous.webContentsId !== webContentsId) {
     byWebContentsId.delete(previous.webContentsId);
+    agentWebContentsIds.delete(previous.webContentsId);
   }
   if (existingByContents && existingByContents !== id) {
     const stale = tabs.get(existingByContents);
     if (stale) {
       tabs.delete(existingByContents);
+      if (agentActiveByOwner.get(stale.ownerKey) === existingByContents) {
+        agentActiveByOwner.delete(stale.ownerKey);
+      }
+      clearTabOutline(existingByContents);
+      releaseBrowserTabControl(existingByContents);
+      if (activeId === existingByContents) activeId = '';
       byWebContentsId.delete(webContentsId);
     }
   }
+  let liveContents = null;
+  try {
+    liveContents = webContents?.fromId?.(webContentsId) || null;
+  } catch {
+    liveContents = null;
+  }
+  const isAgentTab = Boolean(
+    input.isAgentTab !== undefined
+      ? input.isAgentTab
+      : (previous?.isAgentTab || agentWebContentsIds.has(webContentsId) || isAgentStageHost(liveContents)),
+  );
+  const muted = input.muted !== undefined
+    ? Boolean(input.muted)
+    : (previous?.muted !== undefined ? Boolean(previous.muted) : isAgentTab);
   const entry = {
     id,
     ownerKey: input.ownerKey,
+    isAgentTab,
+    muted,
     lastActivated: previous?.lastActivated || 0,
     webContentsId,
     url: typeof input.url === 'string' && input.url ? input.url : previous?.url || 'about:blank',
@@ -160,6 +208,12 @@ function registerBrowserTab(input = {}) {
   };
   tabs.set(id, entry);
   byWebContentsId.set(webContentsId, id);
+  if (isAgentTab) {
+    agentWebContentsIds.add(webContentsId);
+    try {
+      if (liveContents && !liveContents.isDestroyed?.()) liveContents.setAudioMuted?.(muted);
+    } catch { /* ignore */ }
+  }
   if (!activeId || input.active === true) activeId = id;
   emit('tab', entry);
   return projectTab(entry);
@@ -194,7 +248,10 @@ function unregisterBrowserTab(id) {
   if (agentActiveByOwner.get(entry.ownerKey) === entry.id) agentActiveByOwner.delete(entry.ownerKey);
   clearTabOutline(entry.id);
   releaseBrowserTabControl(entry.id);
-  if (entry.webContentsId) byWebContentsId.delete(entry.webContentsId);
+  if (entry.webContentsId) {
+    byWebContentsId.delete(entry.webContentsId);
+    agentWebContentsIds.delete(entry.webContentsId);
+  }
   if (activeId === entry.id) {
     activeId = tabs.keys().next().value || '';
   }
@@ -232,16 +289,19 @@ async function navigateBrowserTab(id, url) {
   entry.loading = true;
   entry.url = target;
   emit('tab', entry);
-  await contents.loadURL(target);
   try {
-    entry.url = contents.getURL() || target;
-    entry.title = contents.getTitle() || entry.title;
-  } catch {
-    // Navigation may have replaced the guest.
+    await contents.loadURL(target);
+    try {
+      entry.url = contents.getURL() || target;
+      entry.title = contents.getTitle() || entry.title;
+    } catch {
+      // Navigation may have replaced the guest.
+    }
+  } finally {
+    entry.loading = false;
+    entry.updatedAt = Date.now();
+    emit('tab', entry);
   }
-  entry.loading = false;
-  entry.updatedAt = Date.now();
-  emit('tab', entry);
   return projectTab(entry);
 }
 
@@ -289,12 +349,31 @@ function subscribeBrowserTabs(listener) {
   return () => listeners.delete(listener);
 }
 
+function setBrowserTabMuted(id, muted) {
+  const entry = getBrowserTab(id);
+  if (!entry) return null;
+  entry.muted = Boolean(muted);
+  entry.updatedAt = Date.now();
+  const contents = getTabWebContents(entry);
+  if (contents) {
+    try { contents.setAudioMuted?.(entry.muted); } catch { /* ignore */ }
+  }
+  emit('tab', entry);
+  return projectTab(entry);
+}
+
 function installBrowserTabWatchers(app) {
   app.on('web-contents-created', (_event, contents) => {
     if (contents.getType() !== 'webview' || !isManagedBrowserSession(contents.session)) return;
     const id = contents.id;
+    // Mute and tag AI browser-stage guests at creation time (before first navigation/audio/permission request).
+    if (isAgentStageHost(contents)) {
+      agentWebContentsIds.add(id);
+      try { contents.setAudioMuted?.(true); } catch { /* ignore */ }
+    }
     attachWebContentsTelemetry(contents);
     contents.on('destroyed', () => {
+      agentWebContentsIds.delete(id);
       clearLocalHtmlRoot(id);
       unregisterByWebContentsId(id);
     });
@@ -310,6 +389,7 @@ module.exports = {
   getBrowserTab,
   getTabWebContents,
   installBrowserTabWatchers,
+  isAgentBrowserWebContents,
   listBrowserTabs,
   navigateBrowserTab,
   nextGuestId,
@@ -317,6 +397,7 @@ module.exports = {
   registerBrowserTab,
   resolveBrowserTab,
   setActiveBrowserTab,
+  setBrowserTabMuted,
   subscribeBrowserTabs,
   unregisterBrowserTab,
   unregisterByWebContentsId,

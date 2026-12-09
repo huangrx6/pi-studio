@@ -52,6 +52,7 @@ const {
   setBrowserEvaluateEnabled,
   setBrowserExtensionsEnabled,
   setBrowserPreferences,
+  setBrowserTabMuted,
   subscribeBrowserControl,
   subscribeBrowserDownloads,
   subscribeBrowserPreferences,
@@ -193,9 +194,19 @@ function registerBrowserIpc() {
     if (guest?.getType() !== 'webview' || guest.hostWebContents !== event.sender) throw new Error('浏览器页签来源无效');
     const tab = registerBrowserTab({
       ...(payload && typeof payload === 'object' ? payload : {}),
-      windowId: win.id, ownerKey: owner.key,
+      windowId: win.id,
+      ownerKey: owner.key,
+      isAgentTab: Boolean(owner.isAgentTab),
     });
     return { ok: true, tab };
+  });
+
+  ipcMain.handle('pi:browser-tab-mute', (event, payload) => {
+    assertBrowserHost(event);
+    const id = payload?.id;
+    if (!id) return { ok: false, error: '缺少标签 id' };
+    const tab = setBrowserTabMuted(id, Boolean(payload?.muted));
+    return { ok: Boolean(tab), tab };
   });
 
   ipcMain.handle('pi:browser-tab-update', (event, payload) => {
@@ -399,14 +410,18 @@ function registerBrowserIpc() {
 
   function broadcast(payload) {
     const main = getWindow();
-    if (main && !main.isDestroyed()) main.webContents.send('pi:browser-event', payload);
-    for (const host of browserToolContents()) host.send('pi:browser-event', payload);
+    if (main && !main.isDestroyed() && !main.webContents.isDestroyed()) {
+      main.webContents.send('pi:browser-event', payload);
+    }
+    for (const host of browserToolContents()) {
+      if (!host.isDestroyed()) host.send('pi:browser-event', payload);
+    }
   }
   subscribeBrowserDownloads(broadcast);
   subscribeBrowserTabs(payload => broadcast({ ...payload, type: payload.type || 'tab' }));
   subscribeBatchTimeline((contents, tabId) => {
     const host = contents.hostWebContents;
-    if (!host || !isBrowserToolContents(host) || getBrowserTab(tabId)?.webContentsId !== contents.id) return;
+    if (!host || host.isDestroyed() || !isBrowserToolContents(host) || getBrowserTab(tabId)?.webContentsId !== contents.id) return;
     const [latest] = readBatchTimeline(contents, tabId);
     host.send('pi:browser-event', { type: 'batch-timeline', tabId, webContentsId: contents.id, batchStatus: latest?.status });
   });

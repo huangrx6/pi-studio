@@ -9,7 +9,7 @@ export type ToolWindowContext = {
 };
 
 export type ToolWindowRequest =
-  | { kind: 'browser'; url?: string; library?: 'history' | 'downloads'; background?: boolean }
+  | { kind: 'browser'; tabId?: string; url?: string; library?: 'history' | 'downloads'; background?: boolean }
   | { kind: 'terminal'; tabId?: string; remoteHostId?: string; title?: string }
   | { kind: 'extension'; panelId: string; title?: string };
 
@@ -38,11 +38,50 @@ export type ToolTab = {
   loadGuest?: boolean;
   loadRequest?: string;
   agentOwnerKey?: string;
+  interrupted?: boolean;
   libraryRequest?: { id: string; view: 'history' | 'downloads' };
 };
 
-export type ToolWindowGroup = { mountId: string; context: ToolWindowContext; tabs: ToolTab[]; active: string };
-export type ToolWindowState = { groups: ToolWindowGroup[]; key: string; visible: boolean; maximized: boolean; detached: boolean; browserStage?: boolean; stageInPanel?: boolean };
+export type ToolWindowGroup = {
+  mountId: string;
+  context: ToolWindowContext;
+  tabs: ToolTab[];
+  active: string;
+  lastManualActive?: string;
+};
+export type AgentStageMountState = 'slot' | 'parked' | 'window';
+export type AgentTabStatusKind = 'idle' | 'running' | 'paused' | 'needs_you' | 'done' | 'error';
+export type AgentTabStateProjection = {
+  state: AgentTabStatusKind;
+  step: number;
+  total: number;
+  action: string;
+  label: string;
+  needsYou: string;
+  error: string;
+  updatedAt?: number;
+};
+export type ToolWindowNativeMenuItem = {
+  id?: string;
+  label?: string;
+  type?: 'normal' | 'separator';
+  dividerBefore?: boolean;
+  disabled?: boolean;
+};
+export type ToolWindowState = {
+  groups: ToolWindowGroup[];
+  key: string;
+  visible: boolean;
+  maximized: boolean;
+  detached: boolean;
+  alwaysOnTop?: boolean;
+  globalPaused?: boolean;
+  browserStage?: boolean;
+  stageInPanel?: boolean;
+  mountState?: AgentStageMountState;
+  agentStageStates?: Record<string, AgentStageMountState>;
+  agentTabStates?: Record<string, AgentTabStateProjection>;
+};
 
 export type ToolWindowDragHandle = 'move' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w' | 'nw';
 export type ToolWindowDrag = {
@@ -63,7 +102,7 @@ export type ToolWindowCommand =
   | { kind: 'status-detail'; panelId: string }
   | { kind: 'overlay'; open: boolean }
   | { kind: 'open-stage-window'; id: string }
-  | { kind: 'start' | 'hide' | 'maximize' | 'detach' | 'embed' };
+  | { kind: 'start' | 'hide' | 'maximize' | 'detach' | 'embed' | 'toggle-always-on-top' };
 
 export type QuitConfirmTerminalItem = {
   id: string;
@@ -107,6 +146,7 @@ export type FloatingWorkspacePreferences = {
   defaultWindowMode: FloatingWorkspaceWindowMode;
   defaultSizePreset: FloatingWorkspaceSizePreset;
   rememberPlacement: boolean;
+  alwaysOnTop: boolean;
   scopeMode: FloatingWorkspaceScopeMode;
   autoHideOnDialog: boolean;
   quitPolicy: FloatingWorkspaceQuitPolicy;

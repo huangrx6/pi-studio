@@ -24,6 +24,7 @@ test('browser tools map to browser activity kind', () => {
   assert.equal(activityKind(tool('browser_network', { failedOnly: true })), 'browser');
   assert.equal(activityKind(tool('browser_wait', { urlIncludes: '/done' })), 'browser');
   assert.equal(activityKind(tool('browser_highlight', { ref: 'e1' })), 'browser');
+  assert.equal(activityKind(tool('browser_ask_user', { reason: '请登录' })), 'browser');
   assert.equal(activityKind(tool('browser_evaluate', { expression: '1+1' })), 'browser');
   assert.equal(activityKind(tool('read', { path: 'a.ts' })), 'explore');
 });

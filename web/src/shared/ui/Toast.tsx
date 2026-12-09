@@ -197,7 +197,7 @@ function ToastViewport({
 
   useLayoutEffect(() => {
     const updateHost = () => {
-      const next = activeModal() ?? document.body;
+      const next = activeModal() ?? document.getElementById('pi-tool-toast-bar') ?? document.body;
       setHost((previous) => (previous === next ? previous : next));
     };
     updateHost();
@@ -211,21 +211,23 @@ function ToastViewport({
     return () => observer.disconnect();
   }, []);
 
+  const inlineBar = Boolean(host && host.id === 'pi-tool-toast-bar');
+
   useLayoutEffect(() => {
     const layer = layerRef.current;
-    if (!modal || !layer?.isConnected) return;
+    if (!modal || inlineBar || !layer?.isConnected) return;
     // A native modal sits in the browser top layer; a manual popover keeps toasts above it.
     layer.setAttribute('popover', 'manual');
     layer.showPopover();
     return () => {
       if (layer.matches(':popover-open')) layer.hidePopover();
     };
-  }, [host, modal, showLayer]);
+  }, [host, modal, inlineBar, showLayer]);
 
   if (!host || !showLayer) return null;
 
   return createPortal(
-    <div ref={layerRef} className="pi-toast-layer settings-toast-layer">
+    <div ref={layerRef} className={inlineBar ? 'pi-toast-inline-bar' : 'pi-toast-layer settings-toast-layer'}>
       {visibleActions.map(([id, entry]) => (
         <ToastCard key={id} message={entry.message} tone={entry.tone}>
           {entry.children}

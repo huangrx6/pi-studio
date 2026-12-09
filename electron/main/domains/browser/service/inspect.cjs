@@ -13,7 +13,7 @@ const { clickPointerTarget } = require('./actions.cjs');
 const { getTabWebContents, resolveBrowserTab } = require('./tabs.cjs');
 const { assertSiteActionAllowed } = require('./site-policy.cjs');
 const { beginBrowserActivity, endBrowserActivity, enqueueBrowserAction } = require('./queue.cjs');
-const { getMatchedStylesCdp } = require('./cdp.cjs');
+const { canUseCdpInput, dispatchCdpMouseMove, getMatchedStylesCdp, withScopedCdp } = require('./cdp.cjs');
 const { executeBrowserRefScript } = require('./snapshot.cjs');
 
 const INSPECT_MODES = new Set(['tokens', 'element', 'motion', 'scroll']);
@@ -864,15 +864,14 @@ async function captureInteractiveStateDiff(contents, { ref, trigger = 'hover' })
   const before = await executeBrowserRefScript(contents, readStyleScript);
   if (!before) return { ok: false, error: `找不到元素 ${target}` };
 
-  const zoom = typeof contents.getZoomFactor === 'function' ? (Number(contents.getZoomFactor()) || 1) : 1;
-  const ix = Math.max(0, Math.round(before.topX * zoom));
-  const iy = Math.max(0, Math.round(before.topY * zoom));
+  const ix = Math.max(0, Math.round(before.topX));
+  const iy = Math.max(0, Math.round(before.topY));
 
   try {
     await contents.executeJavaScript('window.__piAgentInputInFlight = true;', true).catch(() => {});
     if (trigger === 'hover') {
-      if (typeof contents.sendInputEvent === 'function') {
-        contents.sendInputEvent({ type: 'mouseMove', x: ix, y: iy });
+      if (canUseCdpInput(contents)) {
+        await dispatchCdpMouseMove(contents, contents.id, ix, iy).catch(() => {});
       }
       await executeBrowserRefScript(contents, `(() => {
         const el = findPiRef(${JSON.stringify(target)});
@@ -913,8 +912,8 @@ async function captureInteractiveStateDiff(contents, { ref, trigger = 'hover' })
       newAnimations: after ? Math.max(0, after.animCount - before.animCount) : 0,
     };
   } finally {
-    if (trigger === 'hover' && typeof contents.sendInputEvent === 'function') {
-      try { contents.sendInputEvent({ type: 'mouseMove', x: 0, y: 0 }); } catch {}
+    if (trigger === 'hover' && canUseCdpInput(contents)) {
+      await dispatchCdpMouseMove(contents, contents.id, 0, 0).catch(() => {});
     } else if (trigger === 'focus') {
       await contents.executeJavaScript('document.activeElement?.blur?.();', true).catch(() => {});
     }
@@ -923,7 +922,7 @@ async function captureInteractiveStateDiff(contents, { ref, trigger = 'hover' })
 }
 
 async function sampleInteractiveHoverDeltas(contents) {
-  if (!contents || typeof contents.sendInputEvent !== 'function') return [];
+  if (!canUseCdpInput(contents)) return [];
   const candidates = await contents.executeJavaScript(`(() => {
     ${COLOR_NORMALIZER_SNIPPET}
     const norm = (s) => String(s || '').replace(/\\s+/g, ' ').trim();
@@ -968,61 +967,67 @@ async function sampleInteractiveHoverDeltas(contents) {
     return out;
   })()`, true);
   if (!Array.isArray(candidates) || !candidates.length) return [];
-  const zoom = typeof contents.getZoomFactor === 'function' ? (Number(contents.getZoomFactor()) || 1) : 1;
   const deltas = [];
   try {
     await contents.executeJavaScript('window.__piAgentInputInFlight = true;', true).catch(() => {});
-    for (const item of candidates) {
-      contents.sendInputEvent({ type: 'mouseMove', x: Math.max(0, Math.round(item.x * zoom)), y: Math.max(0, Math.round(item.y * zoom)) });
-      await new Promise((r) => setTimeout(r, 85));
-      const after = await contents.executeJavaScript(`(() => {
-        ${COLOR_NORMALIZER_SNIPPET}
-        const el = document.querySelector('[data-pi-hover-sample=' + JSON.stringify(${JSON.stringify(item.id)}) + ']');
-        if (!el) return null;
-        const cs = getComputedStyle(el);
-        return {
-          bg: resolveColorHex(cs.backgroundColor) || 'transparent',
-          color: resolveColorHex(cs.color) || cs.color,
-          transform: cs.transform || 'none',
-          opacity: cs.opacity,
-          boxShadow: cs.boxShadow || 'none',
-          borderColor: resolveColorHex(cs.borderTopColor) || cs.borderTopColor,
-        };
-      })()`, true).catch(() => null);
-      if (!after) continue;
-      const diff = {};
-      for (const k of ['bg', 'color', 'transform', 'opacity', 'boxShadow', 'borderColor']) {
-        if (after[k] !== item.before[k]) diff[k] = { from: item.before[k], to: after[k] };
-      }
-      if (Object.keys(diff).length > 0) {
-        let pattern = 'color-shift';
-        if (diff.transform) {
-          const t = String(diff.transform.to || '');
-          const m = t.match(/matrix\(([\d.-]+),\s*[\d.-]+,\s*[\d.-]+,\s*[\d.-]+,\s*([\d.-]+),\s*([\d.-]+)\)/);
-          if (m) {
-            const sx = parseFloat(m[1]), tx = parseFloat(m[2]), ty = parseFloat(m[3]);
-            if (Math.abs(sx - 1) > 0.01) pattern = sx > 1 ? 'scale-up' : 'scale-down';
-            else if (Math.abs(ty) > 0.5) pattern = 'slide-y';
-            else if (Math.abs(tx) > 0.5) pattern = 'slide-x';
-            else pattern = 'transform';
-          } else pattern = 'transform';
-        } else if (diff.boxShadow) {
-          pattern = 'shadow-lift';
-        } else if (diff.opacity) {
-          pattern = parseFloat(diff.opacity.to) > parseFloat(diff.opacity.from) ? 'fade-in' : 'fade-out';
+    await withScopedCdp(contents, contents.id, async (dbg) => {
+      for (const item of candidates) {
+        await dbg.sendCommand('Input.dispatchMouseEvent', {
+          type: 'mouseMoved',
+          x: Math.max(0, Math.round(item.x)),
+          y: Math.max(0, Math.round(item.y)),
+          buttons: 0,
+        }).catch(() => {});
+        await new Promise((r) => setTimeout(r, 85));
+        const after = await contents.executeJavaScript(`(() => {
+          ${COLOR_NORMALIZER_SNIPPET}
+          const el = document.querySelector('[data-pi-hover-sample=' + JSON.stringify(${JSON.stringify(item.id)}) + ']');
+          if (!el) return null;
+          const cs = getComputedStyle(el);
+          return {
+            bg: resolveColorHex(cs.backgroundColor) || 'transparent',
+            color: resolveColorHex(cs.color) || cs.color,
+            transform: cs.transform || 'none',
+            opacity: cs.opacity,
+            boxShadow: cs.boxShadow || 'none',
+            borderColor: resolveColorHex(cs.borderTopColor) || cs.borderTopColor,
+          };
+        })()`, true).catch(() => null);
+        if (!after) continue;
+        const diff = {};
+        for (const k of ['bg', 'color', 'transform', 'opacity', 'boxShadow', 'borderColor']) {
+          if (after[k] !== item.before[k]) diff[k] = { from: item.before[k], to: after[k] };
         }
-        deltas.push({
-          tag: item.tag,
-          ...(item.ref ? { ref: item.ref } : {}),
-          text: item.text,
-          pattern,
-          ...(item.before.transition ? { transition: item.before.transition } : {}),
-          delta: diff,
-        });
+        if (Object.keys(diff).length > 0) {
+          let pattern = 'color-shift';
+          if (diff.transform) {
+            const t = String(diff.transform.to || '');
+            const m = t.match(/matrix\(([\d.-]+),\s*[\d.-]+,\s*[\d.-]+,\s*[\d.-]+,\s*([\d.-]+),\s*([\d.-]+)\)/);
+            if (m) {
+              const sx = parseFloat(m[1]), tx = parseFloat(m[2]), ty = parseFloat(m[3]);
+              if (Math.abs(sx - 1) > 0.01) pattern = sx > 1 ? 'scale-up' : 'scale-down';
+              else if (Math.abs(ty) > 0.5) pattern = 'slide-y';
+              else if (Math.abs(tx) > 0.5) pattern = 'slide-x';
+              else pattern = 'transform';
+            } else pattern = 'transform';
+          } else if (diff.boxShadow) {
+            pattern = 'shadow-lift';
+          } else if (diff.opacity) {
+            pattern = parseFloat(diff.opacity.to) > parseFloat(diff.opacity.from) ? 'fade-in' : 'fade-out';
+          }
+          deltas.push({
+            tag: item.tag,
+            ...(item.ref ? { ref: item.ref } : {}),
+            text: item.text,
+            pattern,
+            ...(item.before.transition ? { transition: item.before.transition } : {}),
+            delta: diff,
+          });
+        }
       }
-    }
+      await dbg.sendCommand('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 0, y: 0, buttons: 0 }).catch(() => {});
+    });
   } finally {
-    try { contents.sendInputEvent({ type: 'mouseMove', x: 0, y: 0 }); } catch {}
     await contents.executeJavaScript(`(() => {
       window.__piAgentInputInFlight = false;
       document.querySelectorAll('[data-pi-hover-sample]').forEach((n) => n.removeAttribute('data-pi-hover-sample'));
@@ -1036,7 +1041,9 @@ async function inspectBrowserPage(tabId, options = {}) {
     ? String(options.mode).trim().toLowerCase()
     : 'tokens';
   const entry = resolveBrowserTab(tabId);
-  const needsAct = mode === 'scroll' || Boolean(options.hoverRef || options.focusRef || options.clickRef);
+  const needsAct = mode === 'scroll'
+    || (mode === 'motion' && options.sampleHover !== false)
+    || Boolean(options.hoverRef || options.focusRef || options.clickRef);
   assertSiteActionAllowed(entry.url, needsAct ? 'act' : 'read');
 
   return enqueueBrowserAction(entry.id, async () => {

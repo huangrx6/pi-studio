@@ -477,7 +477,11 @@ function buildSnapshotScript(options = {}) {
   ${elementSemantics}
 
   function valueOf(el) {
-    if (el.tagName === 'INPUT' && (el.type === 'password' || el.type === 'hidden')) return '';
+    if (el.tagName === 'INPUT' && el.type === 'password') {
+      warnings.push('password-field-detected: call browser_ask_user for login instead of autofilling passwords');
+      return '';
+    }
+    if (el.tagName === 'INPUT' && el.type === 'hidden') return '';
     if ('value' in el && typeof el.value === 'string') return el.value.slice(0, 120);
     return '';
   }
@@ -753,9 +757,6 @@ function buildSnapshotScript(options = {}) {
   };
 })()`;
 }
-
-// Keep a default script export for older tests that inspect SNAPSHOT_SCRIPT.
-const SNAPSHOT_SCRIPT = buildSnapshotScript({ mode: 'dom_lite', maxNodes: MAX_NODES });
 
 /**
  * Render a snapshot tree into a compact indented outline (similar to ARIA YAML)
@@ -1247,7 +1248,6 @@ module.exports = {
   MAX_NODES,
   MAX_SCREENSHOT_BYTES,
   SNAPSHOT_MODES,
-  SNAPSHOT_SCRIPT,
   buildSnapshotScript,
   captureBrowserScreenshot,
   captureBrowserSnapshot,

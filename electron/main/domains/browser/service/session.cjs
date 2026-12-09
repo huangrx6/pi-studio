@@ -51,7 +51,20 @@ function readMediaPermissions() {
   }
 }
 
-function isBrowserPermissionAllowed(permission, details = {}) {
+function isAgentGuestContents(contents) {
+  if (!contents) return false;
+  try {
+    return Boolean(require('./tabs.cjs').isAgentBrowserWebContents?.(contents));
+  } catch {
+    return false;
+  }
+}
+
+function isBrowserPermissionAllowed(permission, details = {}, requestingContents = null) {
+  // AI browser pages default-deny all web permission prompts (notifications,
+  // camera/mic, geolocation, clipboard, fullscreen, etc.) without affecting
+  // manual user browser tabs sharing the same partition.
+  if (isAgentGuestContents(requestingContents)) return false;
   if (ALWAYS_DENIED_PERMISSIONS.has(permission)) return false;
   const media = readMediaPermissions();
   if (permission === 'media') {
@@ -124,11 +137,11 @@ function installBrowserSessionGuards(partition = BROWSER_PARTITION) {
     callback({ cancel: !allowed });
   });
   installBrowserNetworkTelemetry(target);
-  target.setPermissionRequestHandler((_contents, permission, callback, details) => {
-    callback(isBrowserPermissionAllowed(permission, details));
+  target.setPermissionRequestHandler((contents, permission, callback, details) => {
+    callback(isBrowserPermissionAllowed(permission, details, contents));
   });
-  target.setPermissionCheckHandler((_contents, permission, _origin, details) => (
-    isBrowserPermissionAllowed(permission, details)
+  target.setPermissionCheckHandler((contents, permission, _origin, details) => (
+    isBrowserPermissionAllowed(permission, details, contents)
   ));
   return target;
 }

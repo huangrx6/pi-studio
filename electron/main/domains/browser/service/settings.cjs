@@ -419,6 +419,12 @@ function assertBrowserEvaluateAllowed(url, db = getStudioDatabase()) {
     throw error;
   }
   const resolved = resolveSiteAction(url, 'evaluate', db);
+  if (resolved.decision === 'deny' && resolved.matched) {
+    const error = new Error(`站点策略拒绝 evaluate：${resolved.origin || url || 'unknown'}`);
+    error.code = 'site_policy_deny';
+    error.details = resolved;
+    throw error;
+  }
   if (resolved.decision !== 'allow') {
     const error = new Error(
       `站点尚未允许 evaluate：${resolved.origin || url || 'unknown'}（可在浏览器菜单或设置中允许）`,
@@ -427,7 +433,7 @@ function assertBrowserEvaluateAllowed(url, db = getStudioDatabase()) {
     error.details = resolved;
     throw error;
   }
-  return assertSiteActionAllowed(url, 'evaluate', { requireAllow: true });
+  return resolved;
 }
 
 function assertBrowserCdpAllowed(url, db = getStudioDatabase()) {

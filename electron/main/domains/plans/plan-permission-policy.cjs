@@ -147,6 +147,7 @@ const BUILTIN_TOOL_ANNOTATIONS = Object.freeze({
   browser_screenshot: Object.freeze({ category: 'external_read', untrustedInput: true, egressChannel: false, requiresAudit: false }),
   browser_console: Object.freeze({ category: 'external_read', untrustedInput: true, egressChannel: false, requiresAudit: false }),
   browser_network: Object.freeze({ category: 'external_read', untrustedInput: true, egressChannel: false, requiresAudit: false }),
+  browser_ask_user: Object.freeze({ category: 'interactive', untrustedInput: false, egressChannel: false, requiresAudit: false }),
   // URL navigation can exfiltrate data via query parameters and loads untrusted pages.
   browser_open: Object.freeze({ category: 'external_read', untrustedInput: true, egressChannel: true, requiresAudit: true }),
   browser_navigate: Object.freeze({ category: 'external_read', untrustedInput: true, egressChannel: true, requiresAudit: true }),

@@ -21,12 +21,20 @@ const {
   endBrowserActivity,
   enqueueBrowserAction,
   hasActiveBrowserSession,
+  setBrowserTabStepProgress,
   subscribeBrowserControl,
 } = require('./queue.cjs');
 const { requestSetBrowserViewport } = require('./commands.cjs');
 const { assertSiteActionAllowed, frameOrigin } = require('./site-policy.cjs');
 const { assertBrowserEvaluateAllowed, getBrowserPreferences } = require('./settings.cjs');
-const { setTabMediaEmulation } = require('./cdp.cjs');
+const {
+  canUseCdpInput,
+  dispatchCdpKeyPress,
+  dispatchCdpMouseClick,
+  dispatchCdpMouseDrag,
+  dispatchCdpMouseMove,
+  setTabMediaEmulation,
+} = require('./cdp.cjs');
 const {
   buildAgentCursorScript,
   buildAgentCursorStatusScript,
@@ -360,8 +368,30 @@ function setThinkingCursorOnTab(tabId) {
   }
 }
 
+function clearOverlayOnTab(tabId) {
+  const clearScript = buildClearOverlayScript();
+  const target = listBrowserTabs().find((item) => item.id === tabId);
+  if (!target) return;
+  const contents = getTabWebContents(target);
+  if (!contents) return;
+  try {
+    void contents.executeJavaScript(clearScript, true).catch(() => {});
+  } catch {
+    // Ignore destroyed or navigating tabs.
+  }
+}
+
+let lastKnownPausedTabs = new Set();
+
 subscribeBrowserControl((payload) => {
   if (!payload || typeof payload !== 'object') return;
+  if (payload.type === 'control') {
+    const nextPausedTabs = new Set(Array.isArray(payload.pausedTabs) ? payload.pausedTabs : []);
+    for (const pausedId of nextPausedTabs) {
+      if (!lastKnownPausedTabs.has(pausedId)) clearOverlayOnTab(pausedId);
+    }
+    lastKnownPausedTabs = nextPausedTabs;
+  }
   if (payload.type === 'control' && payload.paused === true) {
     if (overlayCleanupTimer) { clearTimeout(overlayCleanupTimer); overlayCleanupTimer = null; }
     if (overlayThinkingTimer) { clearTimeout(overlayThinkingTimer); overlayThinkingTimer = null; }
@@ -499,15 +529,17 @@ async function withAgentInputFlag(contents, work) {
   }
 }
 
-async function clickPointerTarget(contents, selectorExpr, { buttonName = 'left', doubleClick = false, useDomEvents = false, onInput } = {}) {
-  const native = !useDomEvents && typeof contents.sendInputEvent === 'function';
+async function clickPointerTarget(contents, selectorExpr, { tabId = '', buttonName = 'left', doubleClick = false, useDomEvents = false, onInput } = {}) {
+  // Default AI pointer input uses CDP Input.dispatchMouseEvent so clicks work
+  // without OS cursor movement, window focus, or frontmost activation.
+  const useCdp = !useDomEvents && canUseCdpInput(contents);
   const buttonIndex = buttonName === 'right' ? 2 : buttonName === 'middle' ? 1 : 0;
   return withAgentInputFlag(contents, async () => {
-    if (!native) onInput?.('unknown');
+    if (!useCdp) onInput?.('unknown');
     const result = await executeActionScript(contents, `(() => {
       ${FIND_REF_HELPER}
       ${COMPUTE_TOP_POINT_HELPER}
-      ${native ? '' : DISPATCH_SPEC_CLICK_HELPER}
+      ${useCdp ? '' : DISPATCH_SPEC_CLICK_HELPER}
       let el = ${selectorExpr};
       if (!el) return { code: 'browser_ref_stale', error: '元素引用已失效，请重新 browser_snapshot' };
       if (el.tagName === 'IFRAME') return { error: '请使用原生无障碍快照中的框内控件编号点击' };
@@ -515,25 +547,18 @@ async function clickPointerTarget(contents, selectorExpr, { buttonName = 'left',
       if (el.closest('[inert]')) return { error: '目标处于不可交互区域（inert）' };
       if (el.matches(':disabled') || el.closest('[aria-disabled="true"]')) return { error: '目标处于禁用状态' };
       const point = computeTopViewportPoint(el);
-      ${native ? '' : `if (point?.hittable) dispatchSpecClick(el, point.cx, point.cy, ${buttonIndex}, ${doubleClick});`}
+      ${useCdp ? '' : `if (point?.hittable) dispatchSpecClick(el, point.cx, point.cy, ${buttonIndex}, ${doubleClick});`}
       return { point };
     })()`);
-    if (!native && result) onInput?.(!result.error && result.point?.hittable ? 'dispatched' : 'not_dispatched');
+    if (!useCdp && result) onInput?.(!result.error && result.point?.hittable ? 'dispatched' : 'not_dispatched');
     if (result?.error) throw browserActionError(result.code, result.error);
     assertPointerTarget(result?.point);
-    if (native) {
-      const zoom = typeof contents.getZoomFactor === 'function' ? (Number(contents.getZoomFactor()) || 1) : 1;
-      const x = Math.round(result.point.topX * zoom);
-      const y = Math.round(result.point.topY * zoom);
-      contents.sendInputEvent({ type: 'mouseMove', x, y });
-      onInput?.('unknown');
-      contents.sendInputEvent({ type: 'mouseDown', x, y, button: buttonName, clickCount: 1 });
-      contents.sendInputEvent({ type: 'mouseUp', x, y, button: buttonName, clickCount: 1 });
-      onInput?.('dispatched');
-      if (doubleClick) {
-        contents.sendInputEvent({ type: 'mouseDown', x, y, button: buttonName, clickCount: 2 });
-        contents.sendInputEvent({ type: 'mouseUp', x, y, button: buttonName, clickCount: 2 });
-      }
+    if (useCdp) {
+      await dispatchCdpMouseClick(contents, tabId || contents.id, result.point.topX, result.point.topY, {
+        button: buttonName,
+        doubleClick,
+        onInput,
+      });
       await sleep(50);
     }
     return result.point;
@@ -720,12 +745,13 @@ async function clickBrowserRef(tabId, ref, options = {}) {
       const element = await withAgentInputFlag(contents, () => clickNativeReference(contents, id, native, {
         button: buttonName, doubleClick, beforeInput: () => assertNotPaused(id), onInput: trace?.setInput,
       }));
-      if (!contents.isLoadingMainFrame()) {
+      const alive = !contents.isDestroyed();
+      if (alive && !contents.isLoadingMainFrame()) {
         void showBrowserCursorAction(id, { label: actionLabel, kind: 'click', x: element.x, y: element.y }).catch(() => {});
       }
       return {
-        ok: true, tabId: id, url: contents.getURL(), ref: target, button: buttonName, doubleClick, element,
-        snapshot: await maybeSnapshot(entry, options.snapshot, { ...ACTION_SNAPSHOT_OPTIONS, mode: 'ax', tabId: id }),
+        ok: true, tabId: id, url: alive ? contents.getURL() : entry.url, ref: target, button: buttonName, doubleClick, element,
+        snapshot: alive ? await maybeSnapshot(entry, options.snapshot, { ...ACTION_SNAPSHOT_OPTIONS, mode: 'ax', tabId: id }) : null,
       };
     }
     await flashHighlight(id, target, options.label || actionLabel, 'click');
@@ -840,10 +866,10 @@ async function hoverBrowserRef(tabId, ref, options = {}) {
       };
     })()`);
     if (!result?.ok) throw new Error(result?.error || '悬停失败');
-    // Also send a real Chromium mouseMove so CSS :hover selectors genuinely activate.
+    // Also send a CDP mouseMoved so CSS :hover selectors genuinely activate even while unfocused/parked.
     try {
-      if (typeof contents.sendInputEvent === 'function') {
-        contents.sendInputEvent({ type: 'mouseMove', x: result.x, y: result.y });
+      if (canUseCdpInput(contents)) {
+        await withAgentInputFlag(contents, () => dispatchCdpMouseMove(contents, id, result.x, result.y));
       }
     } catch {
       // Fallback JS events already fired.
@@ -994,10 +1020,11 @@ async function typeBrowserRef(tabId, ref, text, options = {}) {
     const native = readNativeRef(contents, target);
     if (native) {
       const [element] = await fillNativeFields(contents, id, [native], [{ ref: target, value, clear }], options);
+      const alive = !contents.isDestroyed();
       return {
-        ok: true, tabId: id, url: contents.getURL(), ref: target,
+        ok: true, tabId: id, url: alive ? contents.getURL() : activeEntry.url, ref: target,
         element: { ok: true, tag: element.tag, value: element.value },
-        snapshot: await maybeSnapshot(activeEntry, options.snapshot, { ...ACTION_SNAPSHOT_OPTIONS, mode: 'ax', tabId: id }),
+        snapshot: alive ? await maybeSnapshot(activeEntry, options.snapshot, { ...ACTION_SNAPSHOT_OPTIONS, mode: 'ax', tabId: id }) : null,
       };
     }
     if (target) {
@@ -1112,9 +1139,10 @@ async function fillBrowserFields(tabId, fields, options = {}) {
     const native = normalized.map(field => readNativeRef(contents, field.ref));
     if (native.some(Boolean)) {
       const filled = await fillNativeFields(contents, id, native, normalized, { ...options, multi: true });
+      const alive = !contents.isDestroyed();
       return {
-        ok: true, tabId: id, url: contents.getURL(), filled,
-        snapshot: await maybeSnapshot(activeEntry, options.snapshot, { ...ACTION_SNAPSHOT_OPTIONS, mode: 'ax', tabId: id }),
+        ok: true, tabId: id, url: alive ? contents.getURL() : activeEntry.url, filled,
+        snapshot: alive ? await maybeSnapshot(activeEntry, options.snapshot, { ...ACTION_SNAPSHOT_OPTIONS, mode: 'ax', tabId: id }) : null,
       };
     }
     await showBrowserCursorAction(id, { ref: normalized[0].ref, label, kind: 'click' });
@@ -1239,13 +1267,9 @@ function parseKeyCombo(combo) {
   };
 }
 
-function sendBrowserKeyEvents(contents, parsed) {
-  const event = { keyCode: parsed.keyCode, modifiers: parsed.modifiers };
-  contents.sendInputEvent({ type: 'keyDown', ...event });
-  if (parsed.keyCode.length === 1 && !parsed.modifiers.includes('control') && !parsed.modifiers.includes('meta')) {
-    contents.sendInputEvent({ type: 'char', ...event });
-  }
-  contents.sendInputEvent({ type: 'keyUp', ...event });
+async function sendBrowserKeyEventsCdp(contents, tabId, parsed) {
+  const { down, up } = nativeKeyEvent(parsed);
+  await dispatchCdpKeyPress(contents, tabId, { down, up });
 }
 
 const CDP_KEY_CODES = {
@@ -1363,14 +1387,20 @@ async function pressBrowserKey(tabId, key, options = {}) {
       await pressNativeReference(contents, id, native, parsed, options);
     } else if (targetRef) {
       await flashHighlight(id, targetRef, `按键 ${parsed.raw}`, 'move');
+      const guestFocused = Boolean(contents.isFocused?.());
       const { result: focused } = await runInTab(id, `(() => {
         ${FIND_REF_HELPER}
         const el = findPiRef(${JSON.stringify(targetRef)});
-        if (!el) return false;
-        el.focus?.();
-        return true;
+        if (!el) return { ok: false };
+        // Invariant 3.5: only move DOM focus when the user is not actively typing elsewhere in a focused AI page.
+        const active = document.activeElement;
+        const userTypingElsewhere = ${guestFocused ? 'true' : 'false'}
+          && active && active !== el && active !== document.body && active !== document.documentElement
+          && (active.isContentEditable || active.tagName === 'INPUT' || active.tagName === 'TEXTAREA');
+        if (!userTypingElsewhere) el.focus?.();
+        return { ok: true };
       })()`);
-      if (!focused) {
+      if (!focused?.ok) {
         options.trace?.setInput('not_dispatched');
         throw browserActionError('browser_ref_stale', '元素引用已失效，请重新 browser_snapshot');
       }
@@ -1378,13 +1408,20 @@ async function pressBrowserKey(tabId, key, options = {}) {
       await showBrowserCursorAction(id, { label: `按下 ${parsed.raw}`, kind: 'move' });
       if (shouldAnimateOverlay()) await sleep(120);
     }
-    if (!native && typeof contents.sendInputEvent === 'function') {
+    let cdpDispatched = false;
+    if (!native && canUseCdpInput(contents)) {
       await withAgentInputFlag(contents, async () => {
         assertFocusedFrameAct(contents);
-        sendBrowserKeyEvents(contents, parsed);
-        await sleep(80);
+        try {
+          await sendBrowserKeyEventsCdp(contents, id, parsed);
+          cdpDispatched = true;
+          await sleep(80);
+        } catch (err) {
+          if (err?.code !== 'browser_key_unsupported') throw err;
+        }
       });
-    } else if (!native) {
+    }
+    if (!native && !cdpDispatched) {
       assertFocusedFrameAct(contents);
       await runInTab(id, `(() => {
         const target = document.activeElement || document.body || document.documentElement;
@@ -1451,12 +1488,9 @@ async function dragBrowserRefs(tabId, sourceRef, targetRef, options = {}) {
     });
     if (shouldAnimateOverlay()) await sleep(VISUAL_GLIDE_MS);
     try {
-      if (typeof contents.sendInputEvent === 'function') {
+      if (canUseCdpInput(contents)) {
         await withAgentInputFlag(contents, async () => {
-          contents.sendInputEvent({ type: 'mouseDown', x: result.sx, y: result.sy, button: 'left', clickCount: 1 });
-          contents.sendInputEvent({ type: 'mouseMove', x: Math.round((result.sx + result.dx) / 2), y: Math.round((result.sy + result.dy) / 2), modifiers: ['leftButtonDown'] });
-          contents.sendInputEvent({ type: 'mouseMove', x: result.dx, y: result.dy, modifiers: ['leftButtonDown'] });
-          contents.sendInputEvent({ type: 'mouseUp', x: result.dx, y: result.dy, button: 'left', clickCount: 1 });
+          await dispatchCdpMouseDrag(contents, id, { sx: result.sx, sy: result.sy, dx: result.dx, dy: result.dy });
           await sleep(40);
         });
       }
@@ -1791,9 +1825,10 @@ async function selectBrowserRef(tabId, ref, values, options = {}) {
     const native = readNativeRef(activeContents, target);
     if (native) {
       const selection = await selectNativeReference(activeContents, id, native, list, options.trace);
+      const alive = !activeContents.isDestroyed();
       return {
-        ok: true, tabId: id, url: activeContents.getURL(), ref: target, ...selection,
-        snapshot: await maybeSnapshot(activeEntry, options.snapshot, { ...ACTION_SNAPSHOT_OPTIONS, mode: 'ax', tabId: id }),
+        ok: true, tabId: id, url: alive ? activeContents.getURL() : activeEntry.url, ref: target, ...selection,
+        snapshot: alive ? await maybeSnapshot(activeEntry, options.snapshot, { ...ACTION_SNAPSHOT_OPTIONS, mode: 'ax', tabId: id }) : null,
       };
     }
     await flashHighlight(id, target, options.label || `选择「${list[0]}」`, 'click');
@@ -1973,10 +2008,9 @@ async function selectBrowserRef(tabId, ref, values, options = {}) {
             if (node && typeof node.focus === 'function') node.focus();
             if (node) node.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', code: 'ArrowDown', bubbles: true, cancelable: true }));
           })()`);
-          if (typeof contents?.sendInputEvent === 'function') {
+          if (canUseCdpInput(contents)) {
             await withAgentInputFlag(contents, async () => {
-              contents.sendInputEvent({ type: 'keyDown', keyCode: 'Down', modifiers: [] });
-              contents.sendInputEvent({ type: 'keyUp', keyCode: 'Down', modifiers: [] });
+              await sendBrowserKeyEventsCdp(contents, id, parseKeyCombo('ArrowDown'));
             });
           }
         }
@@ -2605,6 +2639,12 @@ async function executeBatchSteps(tabId, validated, options) {
 
   for (const [index, step] of validated.entries()) {
     const record = { step: index + 1, action: step.action };
+    setBrowserTabStepProgress(tabId, {
+      step: index + 1,
+      total: validated.length,
+      action: step.action,
+      label: `第 ${index + 1}/${validated.length} 步：${step.action}`,
+    });
     const trace = createBatchTrace(step, batch.timeline && (update => batch.timeline.updateStep({ ...record, ...update })));
     trace.setRef(step.ref);
     trace.notify();

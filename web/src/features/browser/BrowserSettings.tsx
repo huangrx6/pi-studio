@@ -277,7 +277,7 @@ let cachedBrowserPolicies: SitePolicy[] = [];
 export function BrowserSettings({ onOpenBrowser }: { onOpenBrowser?: (url?: string) => void } = {}) {
   const [prefs, setPrefs] = useState<BrowserPreferences | null>(cachedBrowserPrefs);
   const [homepageDraft, setHomepageDraft] = useState(cachedBrowserPrefs?.defaultHomepage || '');
-  const [idleHoursDraft, setIdleHoursDraft] = useState(String(cachedBrowserPrefs?.memorySaverIdleHours ?? 4));
+  const [endpointDraft, setEndpointDraft] = useState(cachedBrowserPrefs?.externalChromeEndpoint || 'http://127.0.0.1:9222');
   const [libraryView, setLibraryView] = useState<BrowserLibraryView | null>(null);
   const [policies, setPolicies] = useState<SitePolicy[]>(cachedBrowserPolicies);
   const [busy, setBusy] = useState(cachedBrowserPrefs ? '' : 'load');
@@ -359,7 +359,7 @@ export function BrowserSettings({ onOpenBrowser }: { onOpenBrowser?: (url?: stri
       cachedBrowserPolicies = nextPolicies;
       setPrefs(nextPrefs);
       setHomepageDraft(nextPrefs.defaultHomepage || '');
-      setIdleHoursDraft(String(nextPrefs.memorySaverIdleHours ?? 4));
+      setEndpointDraft(nextPrefs.externalChromeEndpoint || 'http://127.0.0.1:9222');
       setPolicies(nextPolicies);
       setPasswords(Array.isArray(passwordResult?.passwords) ? passwordResult.passwords as PasswordRow[] : []);
       setPasswordAvailable(passwordResult?.available !== false);
@@ -523,7 +523,7 @@ export function BrowserSettings({ onOpenBrowser }: { onOpenBrowser?: (url?: stri
     prefsRef.current = optimistic;
     setPrefs(optimistic);
     if (partial.defaultHomepage !== undefined) setHomepageDraft(optimistic.defaultHomepage || '');
-    if (partial.memorySaverIdleHours !== undefined) setIdleHoursDraft(String(optimistic.memorySaverIdleHours ?? 4));
+    if (partial.externalChromeEndpoint !== undefined) setEndpointDraft(optimistic.externalChromeEndpoint || '');
     try {
       const result = await window.piApi.browserSetPreferences(partial);
       if (id !== generation.current) return;
@@ -538,7 +538,7 @@ export function BrowserSettings({ onOpenBrowser }: { onOpenBrowser?: (url?: stri
       prefsRef.current = next;
       setPrefs(next);
       if (partial.defaultHomepage !== undefined) setHomepageDraft(next.defaultHomepage || '');
-      if (partial.memorySaverIdleHours !== undefined) setIdleHoursDraft(String(next.memorySaverIdleHours ?? 4));
+      if (partial.externalChromeEndpoint !== undefined) setEndpointDraft(next.externalChromeEndpoint || '');
       if (partial.extensionsEnabled !== undefined) {
         const extRes = await window.piApi.browserExtensions().catch(() => null);
         if (extRes && Array.isArray(extRes.extensions)) setExtensions(extRes.extensions as ExtensionRow[]);
@@ -550,7 +550,7 @@ export function BrowserSettings({ onOpenBrowser }: { onOpenBrowser?: (url?: stri
       prefsRef.current = current;
       setPrefs(current);
       if (partial.defaultHomepage !== undefined) setHomepageDraft(current.defaultHomepage || '');
-      if (partial.memorySaverIdleHours !== undefined) setIdleHoursDraft(String(current.memorySaverIdleHours ?? 4));
+      if (partial.externalChromeEndpoint !== undefined) setEndpointDraft(current.externalChromeEndpoint || '');
       showToast(errorText(cause), 'error');
     }
   }
@@ -563,17 +563,6 @@ export function BrowserSettings({ onOpenBrowser }: { onOpenBrowser?: (url?: stri
       return;
     }
     await patch({ defaultHomepage: trimmed });
-  }
-
-  async function saveIdleHours() {
-    if (!prefs || busy) return;
-    const num = Number(idleHoursDraft);
-    if (!Number.isFinite(num) || num < 0.25 || num > 48) {
-      showToast('休眠时长需在 0.25 到 48 小时之间', 'error');
-      setIdleHoursDraft(String(prefs.memorySaverIdleHours ?? 4));
-      return;
-    }
-    await patch({ memorySaverIdleHours: num });
   }
 
   async function toggleMediaPermission(key: keyof BrowserMediaPermissions, checked: boolean) {
@@ -593,9 +582,11 @@ export function BrowserSettings({ onOpenBrowser }: { onOpenBrowser?: (url?: stri
     const id = ++generation.current;
     setBusy('clear');
     try {
-      await clearBrowserProfile();
-      if (profile && profile.id !== 'default') {
-        await window.piApi.browserClearData({ profileId: profile.id, partition: profile.partition });
+      if (!profile || profile.id === 'default') {
+        await clearBrowserProfile();
+      } else {
+        const res = await window.piApi.browserClearData({ profileId: profile.id, partition: profile.partition });
+        if (!res.ok) throw new Error('无法清除浏览数据');
       }
       if (id === generation.current) {
         showToast('已清除浏览数据');
@@ -777,6 +768,10 @@ export function BrowserSettings({ onOpenBrowser }: { onOpenBrowser?: (url?: stri
   }
 
   async function refreshExternal() {
+    const trimmed = endpointDraft.trim();
+    if (prefs && trimmed !== (prefs.externalChromeEndpoint || '')) {
+      await patch({ externalChromeEndpoint: trimmed });
+    }
     const id = ++generation.current;
     setBusy('external');
     setExternalWarning('');
@@ -1121,7 +1116,6 @@ export function BrowserSettings({ onOpenBrowser }: { onOpenBrowser?: (url?: stri
   const profiles = prefs?.profiles?.length ? prefs.profiles : DEFAULT_PROFILES;
   const activeProfile = profiles.find((p) => p.id === prefs?.activeProfileId) || profiles[0];
   const homepageDirty = (homepageDraft.trim()) !== (prefs?.defaultHomepage || '');
-  const idleHoursDirty = Number(idleHoursDraft) !== Number(prefs?.memorySaverIdleHours ?? 4);
 
   return (
     <div className="settings-preference-page browser-settings">
@@ -1249,7 +1243,6 @@ export function BrowserSettings({ onOpenBrowser }: { onOpenBrowser?: (url?: stri
                       unit=" 小时"
                       disabled={disabled}
                       onChange={(value) => {
-                        setIdleHoursDraft(String(value));
                         void patch({ memorySaverIdleHours: value });
                       }}
                     />
@@ -2147,12 +2140,17 @@ export function BrowserSettings({ onOpenBrowser }: { onOpenBrowser?: (url?: stri
                 <label className="browser-settings-field">
                   <span>调试端点</span>
                   <input
-                    value={prefs.externalChromeEndpoint}
+                    value={endpointDraft}
                     disabled={disabled}
                     spellCheck={false}
                     placeholder="http://127.0.0.1:9222"
-                    onChange={(event) => setPrefs((current) => current ? { ...current, externalChromeEndpoint: event.target.value } : current)}
-                    onBlur={() => void patch({ externalChromeEndpoint: prefs.externalChromeEndpoint })}
+                    onChange={(event) => setEndpointDraft(event.target.value)}
+                    onBlur={() => {
+                      const trimmed = endpointDraft.trim();
+                      if (trimmed !== (prefs.externalChromeEndpoint || '')) {
+                        void patch({ externalChromeEndpoint: trimmed });
+                      }
+                    }}
                   />
                   <small>示例：在终端运行 <code>chrome --remote-debugging-port=9222</code>（命令因系统而异）</small>
                 </label>

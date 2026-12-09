@@ -65,6 +65,7 @@ export type NotificationSourceItem = {
 export type NotificationRoute =
   | { kind: 'session'; id: string; cwd?: string; title?: string }
   | { kind: 'terminal'; terminalId?: string }
+  | { kind: 'browser'; tabId?: string }
   | { kind: 'settings'; tab?: string }
   | { kind: 'plans'; planId?: string }
   | { kind: 'team'; view?: 'inbox' | 'board' };

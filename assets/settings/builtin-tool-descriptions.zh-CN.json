@@ -26,6 +26,7 @@
   "browser_select": "为网页中的原生下拉框或自定义 ARIA 下拉组件选择指定选项。",
   "browser_batch": "在单次调用中按顺序批量执行多步浏览器动作（点击、等待、输入、选择、滚动等），显著减少往返耗时。",
   "browser_viewport": "切换工作台浏览器的视口尺寸/预设，以及模拟 prefers-color-scheme（亮/暗色）和 prefers-reduced-motion。",
+  "browser_ask_user": "当网页遇到登录、验证码、二次认证或付款确认等需要人工处理的环节时，显式请求用户接手处理（状态条变黄，后台时发送静默通知）。",
   "browser_console": "查看工作台浏览器当前标签页的控制台日志、警告与页面错误（无需开启 CDP）。",
   "browser_network": "查看工作台浏览器当前标签页的网络请求、状态码、耗时与失败记录（无需开启 CDP）。",
   "browser_dialog": "查看或处理网页弹出的提示框、确认框和输入框。",
