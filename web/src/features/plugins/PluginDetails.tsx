@@ -707,12 +707,13 @@ export function PluginDetail({
   </section>;
 }
 
-export function PluginInstallReview({ preview, execution, busy, error, onClose, onSubmit }: {
+export function PluginInstallReview({ preview, execution, busy, error, onClose, onRequestClose, onSubmit }: {
   preview: Omit<PluginInstallPreview, 'token'>;
   execution?: { id: string; name: string; version: string; contentHash: string };
   busy: boolean;
   error: string;
   onClose: () => void;
+  onRequestClose?: (dismiss: ModalDismiss) => void;
   onSubmit: (dismiss: ModalDismiss) => void;
 }) {
   const action = execution ? (preview.upgrade ? '更新并信任' : '安装并信任') : preview.upgrade
@@ -723,7 +724,8 @@ export function PluginInstallReview({ preview, execution, busy, error, onClose, 
   const busyAction = preview.upgrade ? '正在更新…' : '正在安装…';
   return <SettingsDialog wide className="plugin-form-dialog" title={preview.upgrade ? '更新预览' : '安装预览'}
     action={action} busyAction={busyAction} busy={busy} loading={false} unavailable={!preview.canInstall}
-    error={error || null} autoFocusFirstField={false} confirmSave={false} onClose={onClose} onSubmit={onSubmit}>
+    error={error || null} autoFocusFirstField={false} confirmDiscard={false} confirmSave={false}
+    onClose={onClose} onRequestClose={onRequestClose} onSubmit={onSubmit}>
     <div className="plugin-flat-form plugin-install-review">
       <section className="plugin-flat-section">
         <div className="plugin-review-hero">

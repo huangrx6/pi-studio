@@ -2,8 +2,37 @@
   width: 44rem;
 }
 
-.plugin-review-page, .plugin-review-page body { background: transparent; }
-.plugin-review-page .settings-dialog::backdrop { background: transparent; backdrop-filter: none; }
+.plugin-review-page,
+.plugin-review-page body,
+.plugin-review-page #root {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background: var(--dialog-surface);
+}
+.plugin-review-page .settings-dialog.plugin-form-dialog {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  animation: none;
+}
+.plugin-review-page .settings-dialog.plugin-form-dialog > form {
+  height: 100%;
+  max-height: none;
+}
+.plugin-review-page .settings-dialog::backdrop {
+  background: transparent;
+  backdrop-filter: none;
+  animation: none;
+}
 .plugin-review-trust {
   padding: var(--space-3);
   border: 1px solid var(--border);

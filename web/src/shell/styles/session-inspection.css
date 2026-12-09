@@ -260,10 +260,12 @@
   padding: 0 4px; border-radius: var(--radius-control); background: transparent; color: var(--muted); cursor: pointer;
 }
 .inspection-bar button:hover, .inspection-bar button:focus-visible { color: var(--text); background: var(--surface-hover); }
-.inspection-bar .inspection-grip { cursor: grab; touch-action: none; opacity: 0.4; transition: opacity var(--transition-fast); }
+.inspection-bar .inspection-action { width: 26px; height: 26px; padding: 0; }
+.inspection-bar .inspection-grip { width: 22px; height: 26px; padding: 0; cursor: grab; touch-action: none; opacity: 0.4; transition: opacity var(--transition-fast); }
 .inspection-bar:hover .inspection-grip, .inspection-bar .inspection-grip:focus-visible { opacity: 0.9; }
 .inspection-bar .inspection-grip:active { cursor: grabbing; }
-.inspection-bar svg { flex: none; width: var(--icon-xs); height: var(--icon-xs); }
+.inspection-bar svg { flex: none; width: var(--icon-sm); height: var(--icon-sm); }
+.inspection-bar .inspection-grip svg { width: var(--icon-xs); height: var(--icon-xs); }
 .inspection-bar .inspection-toggle { flex: 1; min-width: 0; gap: var(--space-2); padding: 0 6px; }
 .inspection-toggle strong, .inspection-toggle small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .inspection-toggle strong { flex: 1; min-width: 0; max-width: 26ch; text-align: left; font-size: var(--text-label); font-weight: var(--weight-medium); color: var(--text); }

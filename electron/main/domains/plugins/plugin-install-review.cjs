@@ -2,6 +2,7 @@ const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { BrowserWindow, nativeTheme } = require('electron');
 const { DEV, getWindow } = require('../../core/state.cjs');
+const { themeBackground } = require('../appearance/theme.cjs');
 
 let activeReview;
 
@@ -18,9 +19,11 @@ function confirmPluginInstall(event, review) {
   const parent = assertPluginInstallSender(event);
   if (activeReview) throw new Error('请先完成已打开的插件安装预览。');
   const [width, height] = parent.getContentSize();
+  const theme = nativeTheme.shouldUseDarkColors ? 'dark' : 'light';
   const window = new BrowserWindow({
-    parent, modal: true, frame: false, transparent: true, show: false,
-    width: Math.min(width, 800), height: Math.min(height, 660),
+    parent, modal: true, frame: false, show: false,
+    backgroundColor: themeBackground(theme, theme === 'dark'),
+    width: Math.min(width, 660), height: Math.min(height, 560),
     movable: false, resizable: false, skipTaskbar: true,
     title: 'Pi Studio · 插件安装预览',
     webPreferences: {
@@ -45,6 +48,18 @@ function confirmPluginInstall(event, review) {
   const plain = value => String(value ?? '').replace(/[\p{Cc}\p{Cf}]/gu, ' ');
   return new Promise((resolve, reject) => {
     let decision;
+    let forceDestroyTimer;
+    const closeReviewWindow = () => {
+      if (window.isDestroyed()) return;
+      window.hide?.();
+      window.close();
+      if (!forceDestroyTimer && typeof window.hide === 'function') {
+        forceDestroyTimer = setTimeout(() => {
+          if (!window.isDestroyed()) window.destroy();
+        }, 350);
+        forceDestroyTimer.unref?.();
+      }
+    };
     contents.ipc.handle('pi:plugin-review-read', request => {
       if (!validReviewFrame(request)) throw new Error('插件安装预览来源无效。');
       return {
@@ -53,17 +68,23 @@ function confirmPluginInstall(event, review) {
           source: plain(review.preview.source), description: plain(review.preview.description),
         },
         execution: { ...review.execution, name: plain(review.execution.name) },
-        theme: nativeTheme.shouldUseDarkColors ? 'dark' : 'light',
+        theme,
       };
     });
     contents.ipc.handle('pi:plugin-review-respond', (request, accepted) => {
       if (!validReviewFrame(request) || decision !== undefined || typeof accepted !== 'boolean') return;
       decision = accepted;
-      window.close();
+      closeReviewWindow();
     });
     window.once('closed', () => {
+      if (forceDestroyTimer) clearTimeout(forceDestroyTimer);
       activeReview = undefined;
-      resolve(decision === true);
+      // Allow macOS to finish unmapping the modal sheet before synchronous plugin file copy starts.
+      if (typeof window.hide === 'function') {
+        setTimeout(() => resolve(decision === true), 40);
+      } else {
+        resolve(decision === true);
+      }
     });
     window.once('ready-to-show', () => { if (!window.isDestroyed()) window.show(); });
     contents.once('render-process-gone', () => { if (!window.isDestroyed()) window.destroy(); });

@@ -1,5 +1,5 @@
 import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode, type RefObject } from 'react';
-import { ChevronDown, ChevronUp, GripVertical, Maximize2, Minimize2, X } from 'lucide-react';
+import { ChevronDown, ChevronUp, GripVertical, X } from 'lucide-react';
 import {
   dragInspectionBounds, inspectionResizeEdges, minimumInspectionSize, type CardBounds, type CardPosition, type Inspection, type InspectionHandle,
 } from './session-inspection';
@@ -8,6 +8,24 @@ import '../styles/session-inspection.css';
 
 type Drag = { id: number; x: number; y: number; handle: InspectionHandle; start: CardBounds; target: HTMLElement };
 const origin = { right: 0, top: 0 };
+
+function CardExpandGlyph({ maximized }: { maximized: boolean }) {
+  return (
+    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      {maximized ? (
+        <>
+          <path d="M12.5 6H10V3.5" />
+          <path d="M3.5 10H6V12.5" />
+        </>
+      ) : (
+        <>
+          <path d="M9.5 3.5H12.5V6.5" />
+          <path d="M6.5 12.5H3.5V9.5" />
+        </>
+      )}
+    </svg>
+  );
+}
 
 export function SessionInspectionCard({ view, title, summary, detail, toggleRef, onChange, onClose, children }: {
   view: Inspection; title: string; summary: string; detail: string;
@@ -135,11 +153,11 @@ export function SessionInspectionCard({ view, title, summary, detail, toggleRef,
             {!expanded && detail && <small aria-live="polite">{detail}</small>}
             {expanded ? <ChevronUp aria-hidden="true" /> : <ChevronDown aria-hidden="true" />}
           </button>
-          {expanded && <button type="button" title={maximizeLabel} aria-label={maximizeLabel} aria-pressed={maximized}
+          {expanded && <button type="button" className="inspection-action" title={maximizeLabel} aria-label={maximizeLabel} aria-pressed={maximized}
             onClick={() => onChange({ maximized: !maximized })}>
-            {maximized ? <Minimize2 aria-hidden="true" /> : <Maximize2 aria-hidden="true" />}
+            <CardExpandGlyph maximized={maximized} />
           </button>}
-          <button type="button" className="inspection-close" title="关闭会话详情" aria-label="关闭会话详情"
+          <button type="button" className="inspection-action inspection-close" title="关闭会话详情" aria-label="关闭会话详情"
             onClick={onClose}><X aria-hidden="true" /></button>
         </div>
         {expanded && children}

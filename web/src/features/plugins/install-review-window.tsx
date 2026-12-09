@@ -19,7 +19,12 @@ declare global {
 }
 
 const api = window.pluginReviewApi;
-const respond = (approved: boolean) => { void api.respond(approved).catch(() => {}); };
+let settled = false;
+const respond = (approved: boolean) => {
+  if (settled) return;
+  settled = true;
+  void api.respond(approved).catch(() => {});
+};
 void api.read().then(({ preview, execution, theme }) => {
   document.documentElement.dataset.theme = theme;
   createRoot(document.getElementById('root')!).render(<PluginInstallReview
@@ -28,6 +33,7 @@ void api.read().then(({ preview, execution, theme }) => {
     busy={false}
     error=""
     onClose={() => respond(false)}
-    onSubmit={dismiss => { void dismiss(() => respond(true)); }}
+    onRequestClose={() => respond(false)}
+    onSubmit={() => respond(true)}
   />);
 }).catch(() => respond(false));
