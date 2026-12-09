@@ -39,7 +39,11 @@
 }
 
 .composer-mode.is-permission-full .pi-select-leading {
-  color: var(--warning);
+  color: var(--permission-full-icon);
+}
+
+.composer-mode.is-permission-full .pi-select-leading svg {
+  filter: drop-shadow(0 0 4px var(--permission-full-glow));
 }
 
 .composer-bar {

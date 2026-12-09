@@ -1,8 +1,9 @@
-import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef } from 'react';
+import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ClipboardEventHandler, HTMLAttributes, KeyboardEvent } from 'react';
 import { ReferenceChip } from './ReferenceChip';
 import { useSubagentProfiles } from '../../subagents/useSubagentProfiles';
-import { splitComposerText } from './references';
+import { getPathExistence, subscribePathExistence } from '../../../shared/files/path-existence.ts';
+import { splitComposerText, type ComposerSegment } from './references';
 import { editorSelection, readEditorText, setEditorSelection } from './composer-editor-dom';
 import { registerDictationTarget, smartJoinInsertion } from '../../speech/target-router';
 
@@ -19,6 +20,7 @@ export type ComposerEditorHandle = {
 type Props = Omit<HTMLAttributes<HTMLDivElement>, 'onChange'> & {
   value: string;
   scope: string;
+  cwd?: string;
   commandNames: ReadonlySet<string>;
   placeholder: string;
   readOnly?: boolean;
@@ -27,9 +29,22 @@ type Props = Omit<HTMLAttributes<HTMLDivElement>, 'onChange'> & {
 };
 type Snapshot = { value: string; selection: [number, number] };
 
+function mergeTextSegments(items: ComposerSegment[]): ComposerSegment[] {
+  const merged: ComposerSegment[] = [];
+  for (const item of items) {
+    const prev = merged[merged.length - 1];
+    if (item.kind === 'text' && prev?.kind === 'text') {
+      merged[merged.length - 1] = { kind: 'text', text: prev.text + item.text };
+    } else {
+      merged.push(item);
+    }
+  }
+  return merged;
+}
+
 /** Native editable text with atomic reference chips, serialized as plain prompt text. */
 export const ComposerEditor = forwardRef<ComposerEditorHandle, Props>(function ComposerEditor({
-  value, scope, commandNames, placeholder, onChange, onKeyDown, onPaste,
+  value, scope, cwd, commandNames, placeholder, onChange, onKeyDown, onPaste,
   onCompositionStart, onCompositionEnd, onBlur, readOnly = false, className = '', ...props
 }, forwardedRef) {
   const root = useRef<HTMLDivElement>(null);
@@ -40,7 +55,49 @@ export const ComposerEditor = forwardRef<ComposerEditorHandle, Props>(function C
   const pendingSelection = useRef<[number, number] | null>(null);
   const history = useRef<{ undo: Snapshot[]; redo: Snapshot[] }>({ undo: [], redo: [] });
   const beforeInput = useRef<Snapshot | null>(null);
-  const segments = useMemo(() => splitComposerText(value, commandNames), [value, commandNames]);
+  const [existenceVersion, setExistenceVersion] = useState(0);
+  const rawSegments = useMemo(() => splitComposerText(value, commandNames, { cwd }), [value, commandNames, cwd]);
+  const canInspectWorkspace = Boolean(
+    cwd && typeof window !== 'undefined' && typeof window.piApi?.pathInspect === 'function',
+  );
+  const candidateFileLocations = useMemo(() => {
+    if (!canInspectWorkspace) return [];
+    const seen = new Set<string>();
+    for (const segment of rawSegments) {
+      if (segment.kind === 'token' && segment.tokenKind === 'file' && segment.reference?.location) {
+        seen.add(segment.reference.location);
+      }
+    }
+    return [...seen];
+  }, [canInspectWorkspace, rawSegments]);
+
+  useEffect(() => {
+    if (!canInspectWorkspace || !cwd || candidateFileLocations.length === 0) return;
+    const unsubs = candidateFileLocations.map((location) =>
+      subscribePathExistence(cwd, location, () => setExistenceVersion((n) => n + 1)),
+    );
+    return () => {
+      for (const unsub of unsubs) unsub();
+    };
+  }, [canInspectWorkspace, cwd, candidateFileLocations]);
+
+  const segments = useMemo(() => {
+    void existenceVersion;
+    if (!canInspectWorkspace || !cwd || candidateFileLocations.length === 0) return rawSegments;
+    let downgraded = false;
+    const next: ComposerSegment[] = rawSegments.map((segment) => {
+      if (segment.kind === 'token' && segment.tokenKind === 'file' && segment.reference?.location) {
+        const existence = getPathExistence(cwd, segment.reference.location);
+        if (existence.state !== 'exists') {
+          downgraded = true;
+          return { kind: 'text', text: segment.text };
+        }
+      }
+      return segment;
+    });
+    return downgraded ? mergeTextSegments(next) : rawSegments;
+  }, [canInspectWorkspace, cwd, candidateFileLocations, rawSegments, existenceVersion]);
+
   const hasRole = segments.some(segment => segment.kind === 'token' && segment.tokenKind === 'agent');
   const { rows: profiles } = useSubagentProfiles(hasRole);
   const paintedProfiles = useRef(profiles);
@@ -141,7 +198,7 @@ export const ComposerEditor = forwardRef<ComposerEditorHandle, Props>(function C
     const selection = pendingSelection.current || (focused && root.current ? editorSelection(root.current) : undefined);
     paint(focused ? selection || undefined : undefined);
     pendingSelection.current = null;
-  }, [value, scope, commandNames, profiles]);
+  }, [value, scope, commandNames, profiles, segments]);
 
   function commit(next: string, selection: [number, number], snapshot?: Snapshot) {
     if (next !== current.current) {

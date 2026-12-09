@@ -142,18 +142,16 @@ export function AppearanceSettings({
 
   const welcomeLabel = WELCOME_BACKDROP_STYLES.find((item) => item.id === preferences.welcomeBackdrop)?.label ?? '极简';
   const backgroundSummary = media
-    ? `${welcomeLabel}氛围 · 已设${media.kind === 'video' ? '视频' : '图片'}壁纸`
-    : `${welcomeLabel}氛围 · 无壁纸`;
+    ? `${welcomeLabel} · ${media.kind === 'video' ? '视频' : '图片'}壁纸`
+    : welcomeLabel;
 
   const glowOn = preferences.composerGlow || preferences.sidebarGlow;
   const atmosphereLabel = COMPOSER_ATMOSPHERE_STYLES.find((item) => item.id === preferences.composerAtmosphere)?.label ?? '关闭';
-  const liveIndicatorLabel = LIVE_INDICATOR_STYLES.find((item) => item.id === preferences.liveIndicatorStyle)?.label ?? '微点阵波浪';
-  const thinkingStyleLabel = THINKING_SLIDER_STYLES.find((item) => item.id === preferences.thinkingSliderStyle)?.label ?? '默认';
-  const motionSummary = `${preferences.composerAtmosphere !== 'off' ? `输入框${atmosphereLabel}` : '氛围关闭'} · ${glowOn ? '流光已开' : '流光关闭'} · 加载 ${liveIndicatorLabel} · 思考滑块 ${thinkingStyleLabel}`;
+  const motionSummary = `${preferences.composerAtmosphere !== 'off' ? atmosphereLabel : '无氛围'} · ${glowOn ? '流光开' : '流光关'}`;
 
   const uiFontLabel = preferences.uiFontFamily || '系统默认';
   const codeFontLabel = preferences.codeFontFamily || '系统等宽';
-  const typographySummary = `${uiFontLabel} · 正文 ${typography.body} px · 代码 ${typography.code} px${uiZoom !== 100 ? ` · ${uiZoom}%` : ''}`;
+  const typographySummary = `${uiFontLabel} · ${typography.body}px${uiZoom !== 100 ? ` · ${uiZoom}%` : ''}`;
 
   function updateTypographyRole(role: TypographyRole, value: number) {
     onChange('typography', { ...typography, [role]: value });
@@ -202,7 +200,7 @@ export function AppearanceSettings({
         <div className="appearance-visual-style-block">
           <div className="general-thinking-subhead">
             <span>全局视觉风格</span>
-            <small>统一联动启动页、全站主视觉配图与桌面运行时应用图标</small>
+            <small>联动图标、主视觉与输入框动效</small>
           </div>
           <div className="appearance-visual-style-grid" role="radiogroup" aria-label="全局视觉风格">
             {VISUAL_STYLES.map((preset) => {
@@ -290,10 +288,7 @@ export function AppearanceSettings({
         summary={typographySummary}
         defaultOpen
       >
-        <SettingRow
-          label="用户界面缩放"
-          description="等比缩放整个窗口界面（75% ~ 150%），浮动工具面板将自动同步比例"
-        >
+        <SettingRow label="界面缩放">
           <div className="appearance-zoom-control">
             <Stepper
               label="用户界面缩放"
@@ -315,10 +310,7 @@ export function AppearanceSettings({
             </button>
           </div>
         </SettingRow>
-        <SettingRow
-          label="界面字体"
-          description="应用于侧边栏、设置页、对话正文与按钮等全部界面文字"
-        >
+        <SettingRow label="界面字体">
           <div className="appearance-font-picker">
             <Select
               label="界面字体"
@@ -369,10 +361,7 @@ export function AppearanceSettings({
             />
           </SettingRow>
         )}
-        <SettingRow
-          label="代码字体"
-          description="应用于代码块、行内代码、Git 差异视图与等宽数据展示"
-        >
+        <SettingRow label="代码字体">
           <div className="appearance-font-picker">
             <Select
               label="代码字体"
@@ -433,7 +422,7 @@ export function AppearanceSettings({
           />
         </SettingRow>
         {TYPOGRAPHY_ROLES.map((role) => (
-          <SettingRow key={role.id} label={role.label} description={role.description}>
+          <SettingRow key={role.id} label={role.label}>
             <Stepper
               label={role.label}
               value={typography[role.id]}
@@ -444,10 +433,7 @@ export function AppearanceSettings({
             />
           </SettingRow>
         ))}
-        <SettingRow
-          label="对话单独字号"
-          description={`默认跟随正文（${defaultChatFontSize} px）`}
-        >
+        <SettingRow label="对话字号">
           <Stepper
             label="对话字号"
             value={chatFontSize}
@@ -525,7 +511,7 @@ export function AppearanceSettings({
         <div className="appearance-subsection">
           <SettingRow
             label="自定义壁纸"
-            description={media ? `当前使用：${media.name}` : '可使用图片或静音循环视频，最大 2 GB。'}
+            description={media ? `当前：${media.name}` : undefined}
           >
             <div className="appearance-inline-actions">
               <button
@@ -606,10 +592,7 @@ export function AppearanceSettings({
         summary={motionSummary}
         defaultOpen
       >
-        <SettingRow
-          label="输入框氛围动效"
-          description={COMPOSER_ATMOSPHERE_STYLES.find((item) => item.id === preferences.composerAtmosphere)?.description}
-        >
+        <SettingRow label="输入框氛围动效">
           <SegmentedOptions
             className="general-atmosphere-options"
             label="输入框氛围动效"
@@ -626,7 +609,7 @@ export function AppearanceSettings({
             </div>
           </div>
         )}
-        <SettingRow label="输入框流光边" description="运行期间沿输入框边缘流转">
+        <SettingRow label="输入框流光边">
           <button
             type="button"
             className={`switch ${preferences.composerGlow ? 'is-on' : ''}`}
@@ -638,7 +621,7 @@ export function AppearanceSettings({
             <span />
           </button>
         </SettingRow>
-        <SettingRow label="侧栏运行扫光" description="运行中的会话底部显示扫光">
+        <SettingRow label="侧栏运行扫光">
           <button
             type="button"
             className={`switch ${preferences.sidebarGlow ? 'is-on' : ''}`}
@@ -695,7 +678,6 @@ export function AppearanceSettings({
           <div className="general-thinking-style-block">
             <div className="general-thinking-subhead">
               <span>回复加载样式</span>
-              <small>选择对话处理中与重试态的实时状态图标</small>
             </div>
             <div className="general-thinking-style-grid" role="radiogroup" aria-label="回复加载样式">
               {LIVE_INDICATOR_STYLES.map((preset) => {
@@ -740,7 +722,6 @@ export function AppearanceSettings({
           <div className="general-thinking-style-block">
             <div className="general-thinking-subhead">
               <span>思考滑块样式</span>
-              <small>悬停或选中卡片可预览实时动态效果</small>
             </div>
             <div className="general-thinking-style-grid" role="radiogroup" aria-label="思考滑块样式">
               {THINKING_SLIDER_STYLES.map((preset) => {

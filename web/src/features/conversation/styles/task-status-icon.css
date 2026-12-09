@@ -1,12 +1,59 @@
 .task-status-icon {
   display: inline-grid;
-  width: var(--icon-lg);
-  height: var(--icon-lg);
+  width: var(--icon-md);
+  height: var(--icon-md);
   flex: none;
   place-items: center;
-  color: var(--text-2);
+  color: var(--text-3);
 }
-.task-status-icon > svg { display: block; width: var(--icon-md); height: var(--icon-md); }
-.task-status-icon[data-status="active"] { color: var(--accent); }
-.task-status-icon[data-status="completed"] { color: color-mix(in srgb, var(--success) 75%, var(--text-2)); }
-.task-status-icon[data-status="blocked"] { color: var(--warning); }
+.task-status-icon > svg {
+  display: block;
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+}
+.task-status-icon[data-status="active"] {
+  color: var(--accent);
+}
+.task-status-icon[data-status="completed"] {
+  color: color-mix(in srgb, var(--success) 82%, var(--text-2));
+  animation: task-check-pop 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.task-status-icon[data-status="blocked"] {
+  color: var(--warning);
+}
+
+.task-active-dots {
+  display: grid;
+  grid-template-columns: repeat(2, 3.5px);
+  grid-template-rows: repeat(2, 3.5px);
+  gap: 2.5px;
+}
+.task-active-dots > i {
+  display: block;
+  width: 3.5px;
+  height: 3.5px;
+  border-radius: 50%;
+  background: currentColor;
+  animation: task-dot-pulse 1.2s ease-in-out infinite;
+}
+.task-active-dots > i[data-dot="0"] { animation-delay: 0ms; }
+.task-active-dots > i[data-dot="1"] { animation-delay: 180ms; }
+.task-active-dots > i[data-dot="2"] { animation-delay: 360ms; }
+.task-active-dots > i[data-dot="3"] { animation-delay: 540ms; }
+
+@keyframes task-dot-pulse {
+  0%, 100% { opacity: 0.28; transform: scale(0.84); }
+  45% { opacity: 1; transform: scale(1.08); }
+}
+
+@keyframes task-check-pop {
+  0% { transform: scale(0.75); opacity: 0.4; }
+  100% { transform: scale(1); opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .task-active-dots > i,
+  .task-status-icon[data-status="completed"] {
+    animation: none;
+  }
+}

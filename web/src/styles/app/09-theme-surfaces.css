@@ -49,8 +49,13 @@ body { background: var(--bg); color: var(--text); }
 .assistant-turn.is-live .assistant-turn-status::before { background: var(--live); }
 .user-bubble { border-color: var(--message-border); background: var(--message-bg); box-shadow: none; }
 .markdown a { color: var(--link); text-decoration-color: var(--link-decoration); }
-.markdown pre { border-color: var(--border); background: var(--surface-soft); }
-.markdown code { background: var(--surface-soft); }
+.markdown a.md-path-link { color: var(--text-1); }
+.markdown a.md-path-link:hover { color: var(--link); }
+.markdown pre { border-color: var(--divider); background: var(--code-bg); }
+.markdown code { background: var(--transcript-code-bg); border-color: var(--transcript-code-border); }
+.markdown pre code { background: var(--transparent); border: 0; }
+.markdown a.md-path-link > .md-path-label > code,
+.markdown a.md-path-link > code { background: var(--transparent); border: 0; }
 .markdown .hljs-keyword, .markdown .hljs-selector-tag, .markdown .hljs-built_in,
 .markdown .hljs-title, .markdown .hljs-function, .markdown .hljs-variable,
 .markdown .hljs-params { color: var(--syntax-keyword); }
@@ -59,7 +64,11 @@ body { background: var(--bg); color: var(--text); }
 .markdown .hljs-number, .markdown .hljs-literal, .markdown .hljs-type { color: var(--syntax-number); }
 .markdown .hljs-comment, .markdown .hljs-quote { color: var(--faint); }
 .assistant-response .markdown h1, .assistant-response .markdown h2 { color: var(--text); }
-.assistant-response .markdown pre, .assistant-response .markdown code { background: var(--surface-soft); border-color: var(--border); }
+.assistant-response .markdown pre { background: var(--code-bg); border-color: var(--divider); }
+.assistant-response .markdown code { background: var(--transcript-code-bg); border-color: var(--transcript-code-border); }
+.assistant-response .markdown pre code { background: var(--transparent); border: 0; }
+.assistant-response .markdown a.md-path-link > .md-path-label > code,
+.assistant-response .markdown a.md-path-link > code { background: var(--transparent); border: 0; }
 .attachment-card { background: var(--surface); border-color: var(--border); }
 .settings-error { border-color: var(--error-border); background: var(--error-soft); box-shadow: none; }
 .outline-line { background: var(--border-strong); }

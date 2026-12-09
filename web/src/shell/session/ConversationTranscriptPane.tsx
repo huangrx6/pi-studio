@@ -109,6 +109,7 @@ function TranscriptMessageListComponent({
     turnWindowFrom,
     visibleTurns,
     toolResultMap,
+    todoDetails,
     transcriptTurns,
     lastAssistantTurnIndex,
     nextUserTimestamps,
@@ -180,6 +181,7 @@ function TranscriptMessageListComponent({
                   <ChatMessageView
                     id={`chat-turn-${turn.message.sourceIndex ?? `pending-${turn.message.timestamp ?? index}`}`}
                     message={turn.message}
+                    cwd={sessionCwd}
                     onOpenFile={actions.openAttachment}
                     onEdit={actions.editMessage}
                     editDisabled={turnActive || busy || compactionActive}
@@ -226,6 +228,7 @@ function TranscriptMessageListComponent({
                 stepCollapse={preferences.stepCollapse}
                 showCodeView={preferences.showCodeView}
                 gitDiff={index === lastAssistantTurnIndex && liveDiff ? liveDiff : turnDiffByIndex.get(index)}
+                liveTodo={isLiveTailAssistant ? todoDetails : undefined}
                 onUndo={turnActive || busy ? undefined : actions.undoTurnDiff}
                 onOpenDiff={actions.openChanges}
                 onOpenGit={actions.openGit}
@@ -255,6 +258,7 @@ function TranscriptMessageListComponent({
                 stepDisplay={preferences.stepDisplay}
                 stepCollapse={preferences.stepCollapse}
                 showCodeView={false}
+                liveTodo={turnActive ? todoDetails : undefined}
               />
               );
             })()}

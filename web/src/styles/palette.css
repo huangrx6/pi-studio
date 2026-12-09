@@ -145,6 +145,32 @@
   --badge-violet-soft: #f2ecfe;
   --badge-slate: #475569;
   --badge-slate-soft: #eef2f6;
+  /* 对话内容区：执行步骤明亮填色图标（对齐 material-icon-theme 的通透质感）与清透行内代码/文件引用。 */
+  --step-icon-thinking: #d97706;
+  --step-icon-read: #0284c7;
+  --step-icon-search: #2563eb;
+  --step-icon-edit: #059669;
+  --step-icon-command: #ea580c;
+  --step-icon-web: #0891b2;
+  --step-icon-verify: #0d9488;
+  --step-icon-agent: #2563eb;
+  --step-icon-other: #0f766e;
+  --step-icon-summary: #0284c7;
+  --step-icon-cutout: #ffffff;
+  --permission-full-icon: #f59e0b;
+  --permission-full-glow: color-mix(in srgb, var(--permission-full-icon) 28%, transparent);
+  --pop3d-ink: #14171f;
+  --pop3d-shadow: #1b202c;
+  --transcript-code-bg: color-mix(in srgb, var(--text-1) 4.5%, transparent);
+  --transcript-code-border: color-mix(in srgb, var(--text-1) 9%, transparent);
+  --md-path-bg: color-mix(in srgb, var(--text-1) 3.8%, transparent);
+  --md-path-hover-bg: color-mix(in srgb, var(--accent) 10%, transparent);
+  --md-path-border: color-mix(in srgb, var(--text-1) 10%, transparent);
+  --md-path-hover-border: color-mix(in srgb, var(--accent) 30%, transparent);
+  --narration-text: color-mix(in srgb, var(--text-1) 74%, var(--text-2));
+  --workstream-pill-bg: color-mix(in srgb, var(--text-1) 3%, transparent);
+  --workstream-pill-hover-bg: color-mix(in srgb, var(--text-1) 5.5%, transparent);
+  --workstream-diff-bg: color-mix(in srgb, var(--text-1) 4%, transparent);
   /* 官方外部 CLI 引擎品牌原色（与各官网主标识保持一致） */
   --engine-tile-bg: #ffffff;
   --engine-claude: #d97757;
@@ -331,6 +357,31 @@
   --badge-violet-soft: #251d38;
   --badge-slate: #cbd5e1;
   --badge-slate-soft: #242930;
+  --step-icon-thinking: #f7ca59;
+  --step-icon-read: #58b8ff;
+  --step-icon-search: #60a5fa;
+  --step-icon-edit: #4ade80;
+  --step-icon-command: #ff8a5b;
+  --step-icon-web: #38d9f5;
+  --step-icon-verify: #38e0c4;
+  --step-icon-agent: #60a5fa;
+  --step-icon-other: #5eead4;
+  --step-icon-summary: #4dc4ff;
+  --step-icon-cutout: #141414;
+  --permission-full-icon: #ffd13b;
+  --permission-full-glow: color-mix(in srgb, var(--permission-full-icon) 42%, transparent);
+  --pop3d-ink: #0a0c10;
+  --pop3d-shadow: #050608;
+  --transcript-code-bg: color-mix(in srgb, var(--text-1) 6%, transparent);
+  --transcript-code-border: color-mix(in srgb, var(--text-1) 9%, transparent);
+  --md-path-bg: color-mix(in srgb, var(--text-1) 5%, transparent);
+  --md-path-hover-bg: color-mix(in srgb, var(--accent) 14%, transparent);
+  --md-path-border: color-mix(in srgb, var(--text-1) 10%, transparent);
+  --md-path-hover-border: color-mix(in srgb, var(--accent) 36%, transparent);
+  --narration-text: color-mix(in srgb, var(--text-1) 76%, var(--text-2));
+  --workstream-pill-bg: color-mix(in srgb, var(--text-1) 3.5%, transparent);
+  --workstream-pill-hover-bg: color-mix(in srgb, var(--text-1) 7%, transparent);
+  --workstream-diff-bg: color-mix(in srgb, var(--text-1) 5%, transparent);
   --engine-tile-bg: #2a2a2d;
   --engine-qwen: #7c68ff;
   --engine-aider: #22c55e;
@@ -588,11 +639,6 @@ success/warning/error 等语义状态保持不变，避免配色切换改变状�
   --atmosphere-sakura-veil:
     radial-gradient(ellipse 30% 36px at 78% -8px, rgb(227 150 177 / 13%), transparent),
     radial-gradient(ellipse 18% 20px at 89% 0, rgb(244 194 165 / 12%), transparent);
-  --atmosphere-fireflies-veil:
-    radial-gradient(ellipse 30% 30px at 74% -8px, rgb(187 177 102 / 11%), transparent);
-  --atmosphere-aurora-veil:
-    radial-gradient(ellipse 32% 32px at 68% -8px, rgb(158 143 216 / 11%), transparent),
-    radial-gradient(ellipse 28% 20px at 45% 0, rgb(134 208 193 / 11%), transparent);
   --atmosphere-rain-veil:
     radial-gradient(ellipse 32% 24px at 51% -9px, rgb(147 186 204 / 12%), transparent),
     linear-gradient(to bottom, rgb(194 217 224 / 14%), transparent 12px);
@@ -622,11 +668,6 @@ success/warning/error 等语义状态保持不变，避免配色切换改变状�
   --atmosphere-sakura-veil:
     radial-gradient(ellipse 28% 36px at 78% -8px, rgb(215 142 171 / 11%), transparent),
     radial-gradient(ellipse 16% 18px at 90% 0, rgb(243 173 143 / 10%), transparent);
-  --atmosphere-fireflies-veil:
-    radial-gradient(ellipse 30% 30px at 74% -8px, rgb(175 180 109 / 9%), transparent);
-  --atmosphere-aurora-veil:
-    radial-gradient(ellipse 30% 32px at 68% -8px, rgb(158 137 230 / 10%), transparent),
-    radial-gradient(ellipse 28% 22px at 45% 0, rgb(126 213 185 / 9%), transparent);
   --atmosphere-rain-veil:
     radial-gradient(ellipse 30% 24px at 51% -9px, rgb(157 197 219 / 11%), transparent),
     linear-gradient(to bottom, rgb(157 202 223 / 6%), transparent 12px);

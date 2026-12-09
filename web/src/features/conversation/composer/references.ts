@@ -108,18 +108,67 @@ function hasFilenameExtension(name: string): boolean {
   return dot > 0 && dot < base.length - 1;
 }
 
+function normalizePosixPath(value: string): string {
+  const unified = value.replaceAll('\\', '/');
+  const driveMatch = /^[a-zA-Z]:/.exec(unified);
+  const drive = driveMatch ? driveMatch[0].toLowerCase() : '';
+  const body = drive ? unified.slice(2) : unified;
+  const rooted = body.startsWith('/');
+  const stack: string[] = [];
+  for (const part of body.split('/')) {
+    if (!part || part === '.') continue;
+    if (part === '..') {
+      if (stack.length > 0 && stack[stack.length - 1] !== '..') stack.pop();
+      else if (!rooted) stack.push('..');
+    } else {
+      stack.push(part);
+    }
+  }
+  const joined = stack.join('/');
+  if (drive) return `${drive}/${joined}`;
+  return rooted ? `/${joined}` : joined;
+}
+
 /**
- * 判断去掉 @ 后的内容是否像工作区文件/目录，而不是 npm 包名。
+ * 判断路径是否落在当前工作空间内。
  *
- * `@file-viewer`、`@babel/core` 这类包名常出现在说明文字里，不应变成文件徽章。
- * 真正的文件引用通常带路径分隔符、扩展名、目录尾斜杠，或来自选择器的引号路径。
+ * - `~/` 与向上越界的 `../` 一律视为空间外路径；
+ * - 绝对路径仅在提供了 `cwd` 且归一化后位于 `cwd` 目录树内时才算空间内；
+ * - 未越界的相对路径（如 `src/App.tsx`、`docs/`）属于当前空间。
  */
-export function isFileReferencePath(path: string): boolean {
+export function isWorkspaceFilePath(path: string, cwd?: string): boolean {
   if (!path) return false;
+  const trimmed = path.replace(/[/\\]+$/, '');
+  if (!trimmed) return false;
+  if (trimmed.startsWith('~/') || trimmed === '~') return false;
+  const isAbsolute = trimmed.startsWith('/') || /^[a-zA-Z]:[\\/]/u.test(trimmed);
+  if (isAbsolute) {
+    if (!cwd) return false;
+    const normPath = normalizePosixPath(trimmed);
+    const normCwd = normalizePosixPath(cwd.replace(/[/\\]+$/, ''));
+    if (!normCwd) return false;
+    const isWindows = /^[a-z]:\//.test(normCwd);
+    const left = isWindows ? normPath.toLowerCase() : normPath;
+    const right = isWindows ? normCwd.toLowerCase() : normCwd;
+    return left === right || left.startsWith(`${right}/`);
+  }
+  const normalized = normalizePosixPath(trimmed);
+  return Boolean(normalized) && normalized !== '..' && !normalized.startsWith('../');
+}
+
+/**
+ * 判断去掉 @ 后的内容是否像当前工作区内的文件/目录，而不是 npm 包名或空间外路径。
+ *
+ * `@file-viewer`、`@babel/core` 这类包名常出现在说明文字里，不应变成文件徽章；
+ * 空间外的绝对路径、`~/` 或越界 `../` 同样保持普通文本，避免与本空间文件混淆。
+ */
+export function isFileReferencePath(path: string, cwd?: string): boolean {
+  if (!path) return false;
+  if (!isWorkspaceFilePath(path, cwd)) return false;
   // 选择器给出的目录会保留尾部斜杠。
   if (/[/\\]$/u.test(path)) return true;
-  // 隐藏文件/相对前缀：`.env`、`./src`、`../pkg`。
-  if (path.startsWith('.') || path.startsWith('~/')) return true;
+  // 隐藏文件/相对前缀：`.env`、`./src`。
+  if (path.startsWith('.')) return true;
   if (path.startsWith('/') || /^[a-zA-Z]:[\\/]/u.test(path)) return true;
 
   const slash = /[/\\]/u.test(path);
@@ -145,12 +194,15 @@ export function isFileReferencePath(path: string): boolean {
   return false;
 }
 
-/** `@…` token 是否应渲染/提取为文件引用（引号路径视为用户显式插入）。 */
-function isAtFileToken(token: string): boolean {
+/** `@…` token 是否应渲染/提取为当前工作区文件引用（空间外路径保持纯文本）。 */
+function isAtFileToken(token: string, cwd?: string): boolean {
   if (!token.startsWith('@')) return false;
   const source = token.slice(1);
-  if (source.startsWith('"')) return Boolean(atReferencePath(token));
-  return isFileReferencePath(source);
+  if (source.startsWith('"')) {
+    const path = atReferencePath(token);
+    return Boolean(path) && isWorkspaceFilePath(path, cwd);
+  }
+  return isFileReferencePath(source, cwd);
 }
 
 function decodeLabel(value: string): string {
@@ -180,17 +232,17 @@ function pushText(out: TextSegment[], text: string): void {
 }
 
 /** 把一段纯文本拆成「文本 + 行内引用」。 */
-function pushInline(chunk: string, out: TextSegment[]): void {
+function pushInline(chunk: string, out: TextSegment[], cwd?: string): void {
   if (!chunk) return;
   let last = 0;
   for (const match of chunk.matchAll(INLINE_REF)) {
     const start = match.index + match[1].length;
     if (start > last) pushText(out, chunk.slice(last, start));
     const token = match[2];
-    if (token.startsWith('/skill:') || AGENT_TOKEN.test(token) || CAPABILITY_TOKEN.test(token) || isAtFileToken(token)) {
+    if (token.startsWith('/skill:') || AGENT_TOKEN.test(token) || CAPABILITY_TOKEN.test(token) || isAtFileToken(token, cwd)) {
       out.push({ kind: 'reference', reference: inlineReference(token) });
     } else {
-      // npm 包名等假阳性：保持原文，不当成选中的文件。
+      // npm 包名或空间外路径等假阳性：保持原文，不当成当前工作区文件。
       pushText(out, token);
     }
     last = start + token.length;
@@ -201,18 +253,19 @@ function pushInline(chunk: string, out: TextSegment[]): void {
 /**
  * 用于消息气泡：优先识别展开后的技能块，其余文本再识别 @ 文件与未展开技能。
  */
-export function splitMessageText(text: string): TextSegment[] {
+export function splitMessageText(text: string, options?: { cwd?: string }): TextSegment[] {
+  const cwd = options?.cwd;
   const segments: TextSegment[] = [];
   let index = 0;
   for (const match of text.matchAll(SKILL_BLOCK)) {
-    pushInline(text.slice(index, match.index), segments);
+    pushInline(text.slice(index, match.index), segments, cwd);
     segments.push({
       kind: 'reference',
       reference: { kind: 'skill', token: match[0], label: match[1], location: match[2] || undefined, body: match[3].trim() },
     });
     index = match.index + match[0].length;
   }
-  pushInline(text.slice(index), segments);
+  pushInline(text.slice(index), segments, cwd);
   return segments;
 }
 
@@ -252,11 +305,12 @@ export function readableComposerReferences(text: string): string {
     AGENT_TOKEN.test(token) || CAPABILITY_TOKEN.test(token) ? boundary + token[0] + inlineReference(token).label : original);
 }
 
-/** 从一段将要发送的文本中提取 @ 文件路径，供主进程注入文件上下文。 */
-export function extractComposerMentions(text: string): string[] {
+/** 从一段将要发送的文本中提取当前工作区内的 @ 文件路径，供主进程注入文件上下文。 */
+export function extractComposerMentions(text: string, options?: { cwd?: string }): string[] {
+  const cwd = options?.cwd;
   return [...text.matchAll(INLINE_MENTION)].flatMap((match) => {
     const token = match[1];
-    if (AGENT_TOKEN.test(token) || !isAtFileToken(token)) return [];
+    if (AGENT_TOKEN.test(token) || !isAtFileToken(token, cwd)) return [];
     const path = atReferencePath(token);
     return path ? [path] : [];
   });
@@ -294,7 +348,12 @@ export function insertComposerToken(
  * @param text 输入框文本
  * @param commandNames 已加载的命令名（不含前导斜杠），用于识别 /new 这类命令
  */
-export function splitComposerText(text: string, commandNames: ReadonlySet<string>): ComposerSegment[] {
+export function splitComposerText(
+  text: string,
+  commandNames: ReadonlySet<string>,
+  options?: { cwd?: string },
+): ComposerSegment[] {
+  const cwd = options?.cwd;
   const segments: ComposerSegment[] = [];
   const pattern = new RegExp(
     String.raw`(^|[^A-Za-z0-9_])(\/[A-Za-z][\w:.-]*|${MENTION_SOURCE})`,
@@ -308,26 +367,35 @@ export function splitComposerText(text: string, commandNames: ReadonlySet<string
   };
   let last = 0;
   for (const match of text.matchAll(pattern)) {
-    const start = match.index + match[1].length;
+    const leading = match[1];
+    const start = match.index + leading.length;
     if (start > last) pushComposerText(text.slice(last, start));
     const token = match[2];
     const name = token.slice(1);
+    const nextChar = text[start + token.length] || '';
+    const isCommandBoundary = (leading === '' || /\s/u.test(leading)) && nextChar !== '/';
     if (AGENT_TOKEN.test(token) || CAPABILITY_TOKEN.test(token)) {
       const reference = inlineReference(token);
       segments.push({ kind: 'token', text: token, tokenKind: reference.kind, reference });
-    } else if (token.startsWith('@') && isAtFileToken(token)) {
+    } else if (token.startsWith('@') && isAtFileToken(token, cwd)) {
       segments.push({ kind: 'token', text: token, tokenKind: 'file', reference: inlineReference(token) });
     } else if (token.startsWith('@')) {
       pushComposerText(token);
-    } else if (name.startsWith('skill:') || commandNames.has(name)) {
+    } else if (name.startsWith('skill:') && isCommandBoundary) {
       segments.push({
         kind: 'token',
         text: token,
-        tokenKind: name.startsWith('skill:') ? 'skill' : 'command',
-        reference: name.startsWith('skill:') ? inlineReference(token) : undefined,
+        tokenKind: 'skill',
+        reference: inlineReference(token),
+      });
+    } else if (commandNames.has(name) && isCommandBoundary) {
+      segments.push({
+        kind: 'token',
+        text: token,
+        tokenKind: 'command',
       });
     } else {
-      // 未识别的斜杠（常见于 /Users/... 这类路径）保持普通文本。
+      // 未识别的斜杠或路径中的片段（如 /Users/.../settings）保持普通文本。
       pushComposerText(token);
     }
     last = start + token.length;

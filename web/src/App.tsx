@@ -394,7 +394,6 @@ export function App() {
       }}
       tasks={todoDetails}
       onOpenTasks={() => openProgress('tasks')}
-      onOpenHistory={() => openProgress('history')}
       agents={subagentWorkspace.subagentChildren}
       onAgents={subagentWorkspace.openAgentOverview}
       onAgent={subagentWorkspace.openAgentTranscript}

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Activity, ArrowUpRight, X } from 'lucide-react';
+import { Activity, ArrowUpRight, ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { LoadingState } from '../../../shared/ui/LoadingState';
 import { SideDrawer } from '../../../shared/ui/SideDrawer';
 import { errorText } from '../../../shared/lib/error-text';
@@ -45,10 +45,36 @@ export function TurnRequestsDrawer({
   const [fallbackTrace, setFallbackTrace] = useState<RequestTrace | null>(null);
   const [revision, setRevision] = useState(0);
   const closeRef = useRef<HTMLButtonElement>(null);
+  const activeStepRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     closeRef.current?.focus({ preventScroll: true });
   }, [target]);
+
+  useEffect(() => {
+    if (items.length <= 1) return;
+    activeStepRef.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [selectedIndex, items.length]);
+
+  useEffect(() => {
+    if (items.length <= 1) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
+      const el = event.target as HTMLElement | null;
+      if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable)) {
+        return;
+      }
+      if (event.key === 'ArrowLeft') {
+        event.preventDefault();
+        setSelectedIndex((prev) => Math.max(0, prev - 1));
+      } else if (event.key === 'ArrowRight') {
+        event.preventDefault();
+        setSelectedIndex((prev) => Math.min(items.length - 1, prev + 1));
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [items.length]);
 
   useEffect(() => {
     let active = true;
@@ -85,6 +111,7 @@ export function TurnRequestsDrawer({
 
   const activeEvent = items[selectedIndex] ?? items[0] ?? null;
   const totalDuration = items.reduce((sum, item) => sum + (item.durationMs || 0), 0);
+  const maxDuration = items.reduce((max, item) => Math.max(max, item.durationMs || 0), 0);
   const totalCostAmount = items.reduce((sum, item) => {
     const formatted = formatEventCost(item, displayCurrency, usdToCnyRate);
     return sum + formatted.amount;
@@ -124,32 +151,82 @@ export function TurnRequestsDrawer({
           </header>
 
           {items.length > 1 && (
-            <div className="turn-requests-steps" role="tablist" aria-label="本轮模型调用列表">
-              {items.map((item, idx) => {
-                const outcome = formatOutcome(item.outcome);
-                const hit = formatCacheHitRate(item.cacheHitRatio);
-                const cost = formatEventCost(item, displayCurrency, usdToCnyRate);
-                const selected = idx === selectedIndex;
-                return (
+            <section className="turn-requests-nav" aria-label="本轮模型调用切换">
+              <div className="turn-requests-nav-bar">
+                <span className="turn-requests-nav-summary">
+                  <strong>#{selectedIndex + 1}</strong>
+                  <span>{activeEvent?.stopReason || (activeEvent ? formatOutcome(activeEvent.outcome).label : '')}</span>
+                  {activeEvent && (
+                    <span className="turn-requests-nav-latency">{formatLatency(activeEvent.durationMs)}</span>
+                  )}
+                </span>
+                <div className="turn-requests-stepper" role="group" aria-label="切换上下一次调用">
                   <button
-                    key={item.requestId}
                     type="button"
-                    role="tab"
-                    aria-selected={selected}
-                    className={`turn-request-step is-${outcome.tone}${selected ? ' is-selected' : ''}`}
-                    onClick={() => setSelectedIndex(idx)}
+                    className="turn-requests-step-btn"
+                    aria-label="上一次调用"
+                    title="上一次调用（←）"
+                    disabled={selectedIndex <= 0}
+                    onClick={() => setSelectedIndex((prev) => Math.max(0, prev - 1))}
                   >
-                    <span className="turn-request-step-index">#{idx + 1}</span>
-                    <span className="turn-request-step-stop">{item.stopReason || outcome.label}</span>
-                    <span className="turn-request-step-meta">
-                      {formatLatency(item.durationMs)}
-                      {hit.tone !== 'none' ? ` · ${hit.label}` : ''}
-                      {cost.label !== '—' ? ` · ${cost.label}` : ''}
-                    </span>
+                    <ChevronLeft aria-hidden="true" />
                   </button>
-                );
-              })}
-            </div>
+                  <span className="turn-requests-step-counter" aria-live="polite">
+                    {selectedIndex + 1} / {items.length}
+                  </span>
+                  <button
+                    type="button"
+                    className="turn-requests-step-btn"
+                    aria-label="下一次调用"
+                    title="下一次调用（→）"
+                    disabled={selectedIndex >= items.length - 1}
+                    onClick={() => setSelectedIndex((prev) => Math.min(items.length - 1, prev + 1))}
+                  >
+                    <ChevronRight aria-hidden="true" />
+                  </button>
+                </div>
+              </div>
+
+              <div className="turn-requests-steps" role="tablist" aria-label="本轮模型调用列表">
+                {items.map((item, idx) => {
+                  const outcome = formatOutcome(item.outcome);
+                  const hit = formatCacheHitRate(item.cacheHitRatio);
+                  const cost = formatEventCost(item, displayCurrency, usdToCnyRate);
+                  const selected = idx === selectedIndex;
+                  const stopLabel = item.stopReason || outcome.label;
+                  const isFinalStop = stopLabel === 'stop';
+                  const ratio = maxDuration > 0 && item.durationMs ? Math.max(10, Math.round((item.durationMs / maxDuration) * 100)) : 0;
+                  const tooltipParts = [
+                    `#${idx + 1}`,
+                    stopLabel,
+                    formatLatency(item.durationMs),
+                    hit.tone !== 'none' ? `缓存 ${hit.label}` : '',
+                    cost.label !== '—' ? cost.label : '',
+                  ].filter(Boolean);
+                  return (
+                    <button
+                      key={item.requestId}
+                      ref={selected ? activeStepRef : undefined}
+                      type="button"
+                      role="tab"
+                      aria-selected={selected}
+                      title={tooltipParts.join(' · ')}
+                      className={`turn-request-step is-${outcome.tone}${isFinalStop ? ' is-stop' : ''}${selected ? ' is-selected' : ''}`}
+                      onClick={() => setSelectedIndex(idx)}
+                    >
+                      <span className="turn-request-step-top">
+                        <span className="turn-request-step-dot" aria-hidden="true" />
+                        <span className="turn-request-step-index">#{idx + 1}</span>
+                        <span className="turn-request-step-meta">{formatLatency(item.durationMs)}</span>
+                      </span>
+                      <span className="turn-request-step-bar" aria-hidden="true">
+                        <span style={{ width: `${ratio}%` }} />
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
           )}
 
           <div className="turn-requests-body">

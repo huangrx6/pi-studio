@@ -80,7 +80,13 @@
 }
 
 .app .chat-scroll .markdown code {
-  background: var(--inline-code-bg);
+  background: var(--transcript-code-bg);
+  border-color: var(--transcript-code-border);
+}
+
+.app .chat-scroll .markdown a.md-path-link :is(code) {
+  background: var(--transparent);
+  border: 0;
 }
 
 .app .chat-scroll .markdown .markdown-code :is(pre, code) {

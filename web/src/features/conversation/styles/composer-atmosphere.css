@@ -17,14 +17,14 @@
   left: 0;
   right: 0;
   bottom: calc(100% - 12px);
-  height: 64px;
+  height: 74px;
   pointer-events: none;
   -webkit-mask-image: linear-gradient(to right, transparent, var(--mask-opaque) 20px, var(--mask-opaque) calc(100% - 20px), transparent);
   mask-image: linear-gradient(to right, transparent, var(--mask-opaque) 20px, var(--mask-opaque) calc(100% - 20px), transparent);
 }
 
 .composer-atmosphere-stage.is-preview {
-  height: 46px;
+  height: 54px;
 }
 
 .composer-atmosphere-canvas {
@@ -49,14 +49,6 @@
   background: var(--atmosphere-sakura-veil);
 }
 
-.composer-atmosphere-surface.is-fireflies {
-  background: var(--atmosphere-fireflies-veil);
-}
-
-.composer-atmosphere-surface.is-aurora {
-  background: var(--atmosphere-aurora-veil);
-}
-
 .composer-atmosphere-surface.is-rain {
   background: var(--atmosphere-rain-veil);
 }
@@ -64,9 +56,7 @@
 /* 编辑时边框从材质取色；发送按钮及工具栏仍使用主题强调色。 */
 :root[data-composer-atmosphere="snow"] { --atmosphere-tint: var(--glow-glacier-2); }
 :root[data-composer-atmosphere="sakura"] { --atmosphere-tint: var(--glow-sakura-2); }
-:root[data-composer-atmosphere="fireflies"] { --atmosphere-tint: var(--glow-warm-1); }
 :root[data-composer-atmosphere="rain"] { --atmosphere-tint: var(--glow-mono-1); }
-:root[data-composer-atmosphere="aurora"] { --atmosphere-tint: var(--glow-aurora-2); }
 
 .app .composer:not(.is-working, .is-drag-over):has(> .composer-atmosphere-surface):has(:is(.composer-editor, .temporary-textarea):focus) {
   --atmosphere-focus: color-mix(in srgb, var(--atmosphere-tint, var(--focus-color)) 52%, var(--text));

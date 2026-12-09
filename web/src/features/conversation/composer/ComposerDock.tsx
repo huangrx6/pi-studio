@@ -34,6 +34,7 @@ import { WorkspacePicker } from '../../../shell/layout/WorkspacePicker';
 import { Select } from '../../../shared/ui/Select';
 import { composerKeyAction } from './composer-submit';
 import { ComposerEditor, type ComposerEditorHandle } from './ComposerEditor';
+import { STUDIO_COMMAND_ROUTES } from './composer-command-routes.ts';
 import { registerPrimaryComposerFallback, smartJoinInsertion } from '../../speech/target-router';
 import { planComposerPaste } from './composer-paste';
 import { pasteExceedsBudget } from './composer-budget.ts';
@@ -231,9 +232,13 @@ function ComposerDockComponent({
     ? composerCommandOptions.length
     : choosingCapabilityCategory ? composerCapabilityCategories.length : composerMentionOptions.length;
   const composerCommandNames = useMemo(
-    () => new Set(composerCommands.map((command) => command.name)),
+    () => new Set([
+      ...Object.keys(STUDIO_COMMAND_ROUTES),
+      ...composerCommands.map((command) => command.name),
+    ]),
     [composerCommands],
   );
+  const activeCwd = session?.cwd || workspace;
   // 提示按会话归属：带了别的会话 id 就不显示；没有归属的（草稿态）照常显示。
   const scopedComposerFeedback = composerFeedback
     && (!composerFeedback.sessionId || composerFeedback.sessionId === session?.id)
@@ -425,6 +430,7 @@ function ComposerDockComponent({
             ref={composerEditorRef}
             value={prompt}
             scope={composerDraftKeyRef.current}
+            cwd={activeCwd}
             commandNames={composerCommandNames}
             onChange={(value, cursor) => {
               // Draft persistence is owned by the prompt effect so typing does not
@@ -541,7 +547,23 @@ function ComposerDockComponent({
                   className="composer-mode-select"
                   value={visiblePermission.mode}
                   options={permissionOptions}
-                  leadingIcon={<ShieldCheck />}
+                  leadingIcon={visiblePermission.mode === 'full' ? (
+                    <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                      <path
+                        d="M8 1.5L13.5 3.6V7.6C13.5 10.95 11.15 13.72 8 14.75C4.85 13.72 2.5 10.95 2.5 7.6V3.6L8 1.5Z"
+                        fill="currentColor"
+                      />
+                      <path
+                        d="M5.65 8.15L7.25 9.75L10.55 6.35"
+                        stroke="var(--step-icon-cutout)"
+                        strokeWidth="1.75"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                    </svg>
+                  ) : (
+                    <ShieldCheck />
+                  )}
                   onChange={(value) => void changePermission(value as PermissionMode)}
                 />
               </span>

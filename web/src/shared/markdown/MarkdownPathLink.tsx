@@ -15,6 +15,7 @@
 import { useContext, useState } from 'react';
 import type { ReactNode } from 'react';
 import { ActionMenu, type MenuAction } from '../ui/ActionMenu';
+import { FileKindIcon, FolderKindIcon } from '../files/FileKindIcon';
 import { isAbsoluteFileToken, resolvePathToken } from '../files/file-path-links.ts';
 import { usePathExistence } from '../files/path-existence.ts';
 import { revealFileLabel } from '../lib/desktop-platform';
@@ -75,7 +76,7 @@ export function MarkdownPathLink({ path, children }: { path: string; children: R
 
   return <>
     <a
-      className="md-path-link"
+      className={`md-path-link${isDirectory ? ' is-directory' : ''}`}
       href="#"
       title={isDirectory ? `${target} — ${revealFileLabel()}` : target}
       onClick={(event) => {
@@ -86,7 +87,12 @@ export function MarkdownPathLink({ path, children }: { path: string; children: R
         event.preventDefault();
         void openMenu(event.clientX, event.clientY);
       }}
-    >{children}</a>
+    >
+      <span className="md-path-icon" aria-hidden="true">
+        {isDirectory ? <FolderKindIcon path={target} expanded={false} /> : <FileKindIcon path={target} />}
+      </span>
+      <span className="md-path-label">{children}</span>
+    </a>
     {menu && items.length > 0 && (
       <ActionMenu x={menu.x} y={menu.y} items={items} onClose={() => setMenu(null)} />
     )}

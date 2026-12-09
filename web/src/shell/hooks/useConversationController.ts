@@ -275,7 +275,7 @@ export function useConversationController(foundation: AppFoundation) {
     workbench.activate('chat');
     requestAnimationFrame(() => composerEditorRef.current?.focus());
   }, [selectSection, composerEditorRef, workbench.activate]);
-  const inspection = useSessionInspection(session?.id, setError);
+  const inspection = useSessionInspection(session?.id, foundation.preferences.inspectorDefaultOpen, setError);
   const inspectorToggleRef = useRef<HTMLButtonElement>(null);
   const openInspection = (details: Partial<Inspection>) => {
     if (!session) return;

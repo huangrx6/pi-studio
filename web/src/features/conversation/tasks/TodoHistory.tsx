@@ -2,9 +2,7 @@ import { useEffect, useState } from 'react';
 import { ChevronRight, Target } from 'lucide-react';
 import type { TodoHistoryPage } from '../../../types/chat-types';
 import { SessionViewHeader } from '../../../shell/session/SessionViewHeader';
-import { TodoHistoryArt } from '../../../shell/session/SessionEmptyArt';
 import { LoadingState } from '../../../shared/ui/LoadingState';
-import { SettingsEmptyState } from '../../../shared/settings/SettingsEmptyState';
 import { TaskStatusIcon } from './TaskStatusIcon';
 import { historyTaskStatus, taskStatusNames } from './todo-status';
 import { useTodoHistoryRevision } from './useTodoHistory';
@@ -38,14 +36,7 @@ export function TodoHistory({ sessionId, goalUpdatedAt, onBack }: {
     <SessionViewHeader title="历史清单" back={{ label: '返回进展', onClick: onBack }} />
     {error ? <p role="alert">{error} <button type="button" onClick={() => setAttempt(value => value + 1)}>重试</button></p>
       : !page ? <LoadingState variant="section">正在读取清单…</LoadingState>
-      : !page.items.length ? <SettingsEmptyState
-        variant="stage"
-        heading="h3"
-        role="status"
-        visual={<TodoHistoryArt />}
-        title="本次会话还没有任务清单"
-        description="后续归档或完成的历史清单会按时间保留在这里，方便随时回溯。"
-      />
+      : !page.items.length ? <p className="inspector-empty-note" role="status">暂无历史任务清单</p>
       : page.items.map(plan => {
         const tasks = plan.tasks.filter(task => task.status !== 'deleted');
         return <details key={plan.planId}><summary>

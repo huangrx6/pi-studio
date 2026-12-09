@@ -44,7 +44,7 @@ test('sigils dispatch to distinct pickers and keep emails, issue numbers and she
   for (const [text, kind] of [['请@README','file'], ['#审阅','agent'], ['$工具','capability'], ['/model','slash']]) {
     assert.equal(composerMenuAt(text, text.length)?.kind, kind);
   }
-  for (const text of ['user@example.org', '#123', '# 标题', '$PATH', '$1', '$(', '$$', 'cost$9', '@"draft #name.md"']) {
+  for (const text of ['user@example.org', '#123', '# 标题', '$PATH', '$1', '$(', '$$', 'cost$9', '@"draft #name.md"', '/Users/me/project']) {
     assert.equal(composerMenuAt(text, text.length), null, text);
   }
   assert.equal(composerMenuAt('$echo', 5, { kind: 'capability', start: 0, capabilityType: 'mcp' }).capabilityType, 'mcp');

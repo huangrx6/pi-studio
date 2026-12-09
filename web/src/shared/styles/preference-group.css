@@ -38,9 +38,17 @@
 .preference-disclosure .preference-disclosure-heading { min-height: var(--space-6); }
 .preference-current-value {
   color: var(--muted);
-  font: var(--font-body);
+  font: var(--font-description);
   text-align: end;
-  overflow-wrap: anywhere;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transition: opacity var(--transition-fast);
+}
+/* Hide summary preview while expanded — the controls below already display every value. */
+.preference-disclosure[open] > summary .preference-current-value {
+  opacity: 0;
+  pointer-events: none;
 }
 .preference-disclosure-heading > svg {
   width: var(--icon-sm);

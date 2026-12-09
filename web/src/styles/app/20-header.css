@@ -22,8 +22,16 @@
 
 .markdown code {
   padding: 1px 5px;
+  border: 1px solid var(--transcript-code-border);
   border-radius: var(--radius-tag);
-  background: var(--inline-code-bg);
+  background: var(--transcript-code-bg);
+}
+
+.markdown pre code,
+.markdown a.md-path-link :is(code) {
+  padding: 0;
+  border: 0;
+  background: var(--transparent);
 }
 
 /* 顶栏更新入口：可用时带一个警示点，下载中旋转，已就绪用强调色。 */

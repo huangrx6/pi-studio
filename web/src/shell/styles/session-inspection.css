@@ -7,60 +7,6 @@
   flex-direction: column;
 }
 
-.session-inspector-tabs {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: 4px;
-  padding: 6px var(--space-3);
-  border-bottom: 1px solid var(--border);
-  background: var(--surface);
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-.session-inspector-tabs::-webkit-scrollbar { display: none; }
-
-.session-inspector-tab {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 28px;
-  padding: 0 10px;
-  border-radius: var(--radius-control);
-  background: var(--transparent);
-  color: var(--muted);
-  font-size: var(--text-label);
-  font-weight: var(--weight-medium);
-  white-space: nowrap;
-  cursor: pointer;
-}
-.session-inspector-tab:hover {
-  background: var(--surface-hover);
-  color: var(--text);
-}
-.session-inspector-tab.is-active {
-  background: var(--surface-active);
-  color: var(--text);
-}
-.session-inspector-tab svg {
-  width: calc(var(--icon-xs) + 1px);
-  height: calc(var(--icon-xs) + 1px);
-  flex: none;
-}
-.session-inspector-tab.is-active svg {
-  color: var(--accent);
-}
-.session-inspector-badge {
-  min-width: 16px;
-  height: 16px;
-  padding: 0 4px;
-  border-radius: var(--radius-round);
-  background: var(--accent-soft);
-  color: var(--accent);
-  font-size: var(--text-caption);
-  line-height: 16px;
-  text-align: center;
-}
 .session-inspector-body {
   display: flex;
   flex: 1;
@@ -104,35 +50,48 @@
   background: var(--surface-floating);
 }
 
-/* 宽屏/最大化检视态：内容边缘与顶栏/标签栏严格左齐右齐，同时切换双栏 Bento 避免单列拉得过长。 */
-@container inspection (min-width: 720px) {
-  .session-inspector-tabs {
-    padding: 8px var(--space-5);
-  }
+.inspector-empty-note {
+  margin: 0;
+  padding: var(--space-3) var(--space-2);
+  color: var(--text-3);
+  font-size: var(--text-description);
+  line-height: var(--leading-normal);
+}
 
+/* 宽屏/最大化检视态：居中阅读轨道 + 顶部目标横条 + 双栏对称卡片，避免内容被无节制拉扁。 */
+@container inspection (min-width: 680px) {
   .session-inspector .conversation-progress {
-    padding: var(--space-5);
+    width: 100%;
+    max-width: 860px;
+    margin-inline: auto;
+    padding: var(--space-6) var(--space-5);
   }
 
   .session-inspector .progress-grid {
-    grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: var(--space-4);
-    align-items: start;
+    align-items: stretch;
   }
 
   .session-inspector .conversation-progress section {
-    padding: var(--space-4);
+    padding: 0;
     border: 1px solid var(--divider);
     border-radius: var(--radius-card);
     background: var(--surface-canvas);
+    overflow: hidden;
   }
 
-  .session-inspector .progress-empty-stage {
-    background: var(--surface-floating);
+  .session-inspector .conversation-progress .progress-goal {
+    grid-column: 1 / -1;
+    padding: var(--space-2) var(--space-3);
   }
 
-  .session-inspector .progress-empty-stage .empty-state-visual {
-    background: var(--surface-canvas);
+  .session-inspector .conversation-progress .progress-tasks,
+  .session-inspector .conversation-progress .progress-agents {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    min-height: 220px;
   }
 
   .session-inspector .agent-overview {
@@ -141,7 +100,8 @@
 
   .session-inspector .agent-overview > * {
     width: 100%;
-    max-width: none;
+    max-width: 960px;
+    margin-inline: auto;
   }
 
   .session-inspector .agent-list-section {
@@ -161,7 +121,8 @@
   .session-inspector .session-tasks-column,
   .session-inspector .todo-history {
     width: 100%;
-    max-width: none;
+    max-width: 960px;
+    margin-inline: auto;
   }
 
   .session-inspector .session-tasks-controls {
@@ -259,8 +220,14 @@
   overflow: hidden;
   border-radius: inherit;
 }
-.inspection-card[data-mode="expanded"] { width: min(320px, 100%); height: min(620px, 86%); }
-.inspection-card[data-mode="expanded"]:not([data-sized], [data-maximized]):has(.conversation-progress) { min-height: min(480px, 76%); height: fit-content; max-height: min(640px, 88%); }
+.inspection-card[data-mode="expanded"] { width: min(332px, 100%); height: min(520px, 80%); }
+.inspection-card[data-mode="expanded"]:not([data-sized], [data-maximized]):has(.conversation-progress) {
+  height: auto;
+  max-height: min(520px, 80%);
+}
+.inspection-card[data-mode="expanded"]:not([data-sized], [data-maximized]):has(.conversation-progress) :is(.inspection-content, .session-inspector, .session-inspector-body) {
+  flex: 0 1 auto;
+}
 .inspection-card[data-maximized] { width: 100%; height: 100%; }
 .inspection-resize {
   position: absolute;
@@ -286,20 +253,24 @@
   position: absolute;
   top: 3px;
   right: 1px;
-  width: 8px;
+  width: 7px;
   height: 3px;
   border-block: 1px solid var(--faint);
   transform: rotate(45deg);
+  opacity: 0;
+  transition: opacity var(--transition-fast), border-color var(--transition-fast);
 }
-.inspection-resize[data-edge="sw"]:is(:hover, :focus-visible)::after { border-color: var(--text); }
-.inspection-bar { flex: none; display: flex; align-items: center; gap: 2px; padding: 3px; }
+.inspection-card:hover .inspection-resize[data-edge="sw"]::after { opacity: 0.55; }
+.inspection-resize[data-edge="sw"]:is(:hover, :focus-visible)::after { opacity: 1; border-color: var(--text); }
+.inspection-bar { flex: none; display: flex; align-items: center; gap: 2px; padding: 4px 5px; }
 .inspection-card[data-mode="expanded"] .inspection-bar { border-bottom: 1px solid var(--divider); }
 .inspection-bar button {
   display: flex; align-items: center; justify-content: center; flex: none; min-height: 26px;
   padding: 0 4px; border-radius: var(--radius-control); background: transparent; color: var(--muted); cursor: pointer;
 }
 .inspection-bar button:hover, .inspection-bar button:focus-visible { color: var(--text); background: var(--surface-hover); }
-.inspection-bar .inspection-grip { cursor: grab; touch-action: none; }
+.inspection-bar .inspection-grip { cursor: grab; touch-action: none; opacity: 0.4; transition: opacity var(--transition-fast); }
+.inspection-bar:hover .inspection-grip, .inspection-bar .inspection-grip:focus-visible { opacity: 0.9; }
 .inspection-bar .inspection-grip:active { cursor: grabbing; }
 .inspection-bar svg { flex: none; width: var(--icon-xs); height: var(--icon-xs); }
 .inspection-bar .inspection-toggle { flex: 1; min-width: 0; gap: var(--space-2); padding: 0 6px; }

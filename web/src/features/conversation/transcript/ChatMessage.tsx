@@ -80,9 +80,9 @@ function MessageReference({ reference }: { reference: Reference }) {
   </>;
 }
 
-/** 用户正文：普通文本原样输出，技能/文件引用替换成徽章（不改变消息本身）。 */
-function UserText({ text }: { text: string }) {
-  const segments = splitMessageText(text);
+/** 用户正文：普通文本原样输出，技能/当前工作区文件引用替换成徽章（不改变消息本身）。 */
+function UserText({ text, cwd }: { text: string; cwd?: string }) {
+  const segments = splitMessageText(text, { cwd });
   const [expanded, setExpanded] = useState(false);
   const [overflow, setOverflow] = useState(false);
   const content = useRef<HTMLDivElement>(null);
@@ -146,12 +146,13 @@ function UserText({ text }: { text: string }) {
 type ChatMessageViewProps = {
   message: ChatMessage;
   id?: string;
+  cwd?: string;
   onOpenFile?: (path: string, title?: string) => void;
   onEdit?: (entryId: number, text: string) => Promise<void>;
   editDisabled?: boolean;
 };
 
-function ChatMessageViewComponent({ message, id, onOpenFile, onEdit, editDisabled = false }: ChatMessageViewProps) {
+function ChatMessageViewComponent({ message, id, cwd, onOpenFile, onEdit, editDisabled = false }: ChatMessageViewProps) {
   const toast = useToast();
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState('');
@@ -163,7 +164,7 @@ function ChatMessageViewComponent({ message, id, onOpenFile, onEdit, editDisable
   const text = textBlocks(message.content);
   const images = imagesFromBlocks(message.content);
   // 历史里技能命令已被展开成 <skill> 块；复制时还原成用户实际输入的命令形式。
-  const segments = splitMessageText(text);
+  const segments = splitMessageText(text, { cwd });
   const hasReferenceChip = segments.some(part => part.kind === 'reference' && (part.reference.kind === 'agent' || part.reference.capabilityId));
   const copyText = segments
     .map((segment) => segment.kind === 'text'
@@ -248,7 +249,7 @@ function ChatMessageViewComponent({ message, id, onOpenFile, onEdit, editDisable
       {editing
         ? <div className="message-edit">
           <div className="message-edit-body">
-            {hasReferenceChip ? <ComposerEditor ref={roleEditRef} value={draft} scope={id || 'edit'} readOnly={savingEdit}
+            {hasReferenceChip ? <ComposerEditor ref={roleEditRef} value={draft} scope={id || 'edit'} cwd={cwd} readOnly={savingEdit}
               aria-label="编辑消息" placeholder="编辑消息" commandNames={editCommands}
               onChange={setDraft} onKeyDown={onEditKey} /> : <textarea
               ref={editRef}
@@ -270,7 +271,7 @@ function ChatMessageViewComponent({ message, id, onOpenFile, onEdit, editDisable
             </button>
           </div>
         </div>
-        : text.trim() && <div className="user-bubble"><UserText text={text} /></div>}
+        : text.trim() && <div className="user-bubble"><UserText text={text} cwd={cwd} /></div>}
     </div>
     {/* 用户消息同样在悬浮时显示复制、编辑与发送时间；复制时带上消息里的图片。 */}
     {!editing && <MessageActions
@@ -288,6 +289,7 @@ function ChatMessageViewComponent({ message, id, onOpenFile, onEdit, editDisable
 export const ChatMessageView = memo(ChatMessageViewComponent, (previous, next) =>
   previous.message === next.message
   && previous.id === next.id
+  && previous.cwd === next.cwd
   && previous.onOpenFile === next.onOpenFile
   && previous.onEdit === next.onEdit
   && previous.editDisabled === next.editDisabled);

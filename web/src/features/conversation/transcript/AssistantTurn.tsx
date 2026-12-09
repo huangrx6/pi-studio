@@ -3,7 +3,7 @@ import { Activity, ChevronRight, CirclePause, History, RotateCw } from 'lucide-r
 import { Markdown } from '../../../shared/markdown/Markdown';
 import { MarkdownActions, MarkdownImageRenderer } from '../../../shared/markdown/markdown-actions';
 import type { StepCollapse, StepDisplay } from '../../../shared/lib/preferences';
-import type { ChatMessage, RequestTrace, TurnDiff, TurnDiffFile } from '../../../types/chat-types';
+import type { ChatMessage, RequestTrace, TodoDetails, TurnDiff, TurnDiffFile } from '../../../types/chat-types';
 import type { ContinueReason } from '../../../types/durable-types';
 import { ConversationError } from './ConversationError';
 import { ConversationMarkdownImage } from './ConversationMarkdownImage';
@@ -13,6 +13,8 @@ import { buildChangeReview, collectFileChanges, sameChangePath } from '../diff-a
 import { formatTime } from './message-content';
 import { MessageActions } from './MessageActions';
 import { NarrativeLiveStatus, NarrativeWorkstream } from './NarrativeWorkstream';
+import { TurnTaskChecklist } from '../tasks/TurnTaskChecklist';
+import { extractTurnTodo, resolveLiveActivityLabel } from '../tasks/turn-todo';
 import {
   buildNarrativeBlocks,
   collectTurnFilePaths,
@@ -45,6 +47,8 @@ type AssistantTurnViewProps = {
   cwd?: string;
   /** 本轮 Git 快照；比工具参数更完整，包含 bash/脚本产生的改动。 */
   gitDiff?: TurnDiff;
+  /** 当前活跃会话的任务快照（仅流式尾部轮次传入，用于零延迟回退与目标联动）。 */
+  liveTodo?: TodoDetails;
   onUndo?: (at: number) => Promise<void>;
   onOpenDiff?: (file: TurnDiffFile | undefined, turn: TurnDiff) => void;
   onOpenGit?: () => void;
@@ -72,6 +76,7 @@ function AssistantTurnViewComponent({
   showCodeView = false,
   cwd,
   gitDiff,
+  liveTodo,
   onUndo,
   onOpenDiff,
   onOpenGit,
@@ -108,6 +113,14 @@ function AssistantTurnViewComponent({
   const { segments, answerText, sources } = built;
 
   const blocks = useMemo(() => buildNarrativeBlocks(segments), [segments]);
+  const turnTodo = useMemo(
+    () => extractTurnTodo(activeMessages, toolResults, live, live ? liveTodo : undefined),
+    [activeMessages, toolResults, live, liveTodo],
+  );
+  const liveActivityLabel = useMemo(
+    () => (live ? resolveLiveActivityLabel({ retry, blocks, toolResults, todo: turnTodo }) : undefined),
+    [live, retry, blocks, toolResults, turnTodo],
+  );
   const parentMarkdownActions = useContext(MarkdownActions);
   const turnFilePaths = useMemo(() => collectTurnFilePaths(activeMessages, gitDiff), [activeMessages, gitDiff]);
   const turnMarkdownActions = useMemo(() => ({
@@ -204,6 +217,7 @@ function AssistantTurnViewComponent({
         {blocks.map((block, index) => {
           const isTail = index === blocks.length - 1;
           const prevWasWork = index > 0 && blocks[index - 1].kind === 'work';
+          const hasFollowingWork = blocks.slice(index + 1).some((item) => item.kind === 'work');
           if (block.kind === 'work') {
             return (
               <NarrativeWorkstream
@@ -223,8 +237,13 @@ function AssistantTurnViewComponent({
           if (block.kind === 'images') {
             return <ConversationImageGallery key={block.key} images={block.images} />;
           }
+          const isNarration = hasFollowingWork;
+          const isFinalAnswer = prevWasWork && !hasFollowingWork;
           return (
-            <div className={`assistant-response${prevWasWork ? ' has-preceding-activity' : ''}`} key={block.key}>
+            <div
+              className={`assistant-response${prevWasWork ? ' has-preceding-activity' : ''}${isNarration ? ' is-narration' : ''}${isFinalAnswer ? ' is-final-answer' : ''}`}
+              key={block.key}
+            >
               <Markdown streaming={live && isTail}>{block.text}</Markdown>
             </div>
           );
@@ -282,6 +301,7 @@ function AssistantTurnViewComponent({
           onOpenFile={onOpenFile}
         />
       )}
+      {turnTodo && <TurnTaskChecklist details={turnTodo} live={live} />}
       {/* 流式输出期间底部仅显示运行状态条；本轮定稿后才一次性呈现操作栏、网页来源与请求详情入口，避免流式过程中底部跳动。 */}
       {!live && (() => {
         const turnTaskIds = [...new Set([
@@ -316,7 +336,7 @@ function AssistantTurnViewComponent({
           </MessageActions>
         );
       })()}
-      {live && <NarrativeLiveStatus startedAt={liveStartMs} priorActiveMs={priorActiveMs} retry={retry} />}
+      {live && <NarrativeLiveStatus startedAt={liveStartMs} priorActiveMs={priorActiveMs} retry={retry} label={liveActivityLabel} />}
     </div>
   </div>;
 }
@@ -351,6 +371,7 @@ function sameAssistantTurnViewProps(previous: AssistantTurnViewProps, next: Assi
     && previous.cwd === next.cwd
     && previous.onUndo === next.onUndo
     && previous.gitDiff === next.gitDiff
+    && previous.liveTodo === next.liveTodo
     && previous.onOpenDiff === next.onOpenDiff
     && previous.onOpenGit === next.onOpenGit
     && previous.onOpenFile === next.onOpenFile

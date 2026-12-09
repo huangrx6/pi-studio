@@ -103,3 +103,25 @@ test('the compact summary reports the current plan and active children', () => {
   assert.equal(inspectionSummary(undefined, [{ status: 'running', task: '核对文档', runId: 'r' }]).activity, 'r');
   assert.equal(inspectionSummary(undefined, [], { enabled: true, status: 'paused', goalId: 'old' }).activity, undefined);
 });
+
+test('configurable defaultMode expands unsaved sessions while honoring explicit hidden layouts and sync calls', () => {
+  assert.deepEqual(emptyInspection('expanded'), { mode: 'expanded', tab: 'progress' });
+  assert.deepEqual(restoreInspection(null, 'expanded'), { mode: 'expanded', tab: 'progress' });
+  assert.deepEqual(restoreInspection({ mode: 'hidden' }, 'expanded'), { mode: 'hidden', tab: 'progress' });
+  assert.deepEqual(restoreInspection({ mode: 'compact' }, 'expanded'), { mode: 'compact', tab: 'progress' });
+
+  const noticed = [];
+  const listen = inspectionActivityListener((id, turn) => noticed.push([id, turn]));
+  listen({ conversationId: 'S', type: 'run.started', payload: { inputs: ['s1'] } });
+  listen({
+    conversationId: 'S',
+    type: 'assistant.completed',
+    payload: { message: { content: [{ type: 'toolCall', id: 'sync-1', name: 'todo', arguments: { action: 'sync' } }] } },
+  });
+  listen({
+    conversationId: 'S',
+    type: 'transcript.appended',
+    payload: { messages: [{ role: 'toolResult', toolCallId: 'sync-1', isError: false, details: { lastTurnId: 's1' } }] },
+  });
+  assert.deepEqual(noticed, [['S', 's1']]);
+});

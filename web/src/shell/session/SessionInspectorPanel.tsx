@@ -1,6 +1,5 @@
 import type { Inspection } from './session-inspection';
 import { lazy, memo, Suspense, type ReactNode } from 'react';
-import { ListChecks, Users } from 'lucide-react';
 import { LoadingState } from '../../shared/ui/LoadingState';
 import type { Preferences } from '../../shared/lib/preferences';
 import type { InspectorTab } from '../layout/app-types';
@@ -44,45 +43,11 @@ export const SessionInspectorPanel = memo(function SessionInspectorPanel({
   onOpenFile,
   onFocusConversation,
 }: SessionInspectorPanelProps) {
-  const runningSubagents = subagents.subagentChildren.filter((child) => child.status === 'running' || child.status === 'pending').length;
-  const availableTabs: Array<{ id: InspectorTab; label: string; icon: ReactNode; badge?: number }> = [
-    { id: 'progress', label: '进展', icon: <ListChecks aria-hidden="true" /> },
-    {
-      id: 'subagents',
-      label: '子智能体',
-      icon: <Users aria-hidden="true" />,
-      badge: runningSubagents > 0 ? runningSubagents : undefined,
-    },
-  ];
-
-  const requested = view.tab;
-  const activeTab: InspectorTab = availableTabs.some((item) => item.id === requested)
-    ? requested
-    : availableTabs[0].id;
+  const activeTab: InspectorTab = view.tab === 'subagents' ? 'subagents' : 'progress';
 
   return (
     <div className="session-inspector">
-      <nav className="session-inspector-tabs" role="tablist" aria-label="会话检视视图">
-        {availableTabs.map((item) => {
-          const selected = item.id === activeTab;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              role="tab"
-              aria-selected={selected}
-              className={`session-inspector-tab${selected ? ' is-active' : ''}`}
-              onClick={() => onSelectTab(item.id)}
-            >
-              {item.icon}
-              <span>{item.label}</span>
-              {item.badge !== undefined && <small className="session-inspector-badge">{item.badge}</small>}
-            </button>
-          );
-        })}
-      </nav>
-
-      <div className="session-inspector-body" role="tabpanel">
+      <div className="session-inspector-body">
         {activeTab === 'progress' && (() => {
           if (!view.progressPage || view.progressPage === 'summary') return progress;
           const detail = {
@@ -111,6 +76,7 @@ export const SessionInspectorPanel = memo(function SessionInspectorPanel({
                   selection={modelSelection}
                   refreshing={subagents.subagentRefreshing}
                   error={subagents.subagentListError}
+                  onBack={() => onSelectTab('progress')}
                   onRefresh={() => void subagents.refreshSubagentChildren(true)}
                   onOpenChild={subagents.openAgentTranscript}
                   onDeleteChild={(target) => void subagents.deleteSubagent(target)}

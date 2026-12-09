@@ -100,14 +100,12 @@ export const WELCOME_BACKDROP_STYLES = [
   { id: 'minimal', label: '极简纯色', description: '关闭氛围背景，仅保留纯色画布与问候语' },
 ] as const;
 export type WelcomeBackdropStyle = typeof WELCOME_BACKDROP_STYLES[number]['id'];
-/** 输入框上方与内部联动的氛围动效风格：关闭 / 飘雪 / 樱花 / 萤火虫 / 细雨 / 极光。 */
+/** 输入框上方与内部联动的氛围动效风格：关闭 / 飘雪 / 樱花 / 细雨。 */
 export const COMPOSER_ATMOSPHERE_STYLES = [
   { id: 'off', label: '关闭', hideLabel: '', description: '不显示输入框氛围动效，保持纯粹克制' },
-  { id: 'snow', label: '飘雪', hideLabel: '隐藏飘雪', description: '细雪掠过薄冰，框沿透出冷白色折光' },
+  { id: 'snow', label: '飘雪', hideLabel: '隐藏飘雪', description: '轻雪飘落，框沿堆起柔和起伏的薄雪' },
   { id: 'sakura', label: '樱花', hideLabel: '隐藏樱花', description: '薄透的樱瓣缓缓翻面，淡粉色光影落在框沿' },
-  { id: 'fireflies', label: '萤火虫', hideLabel: '隐藏萤火虫', description: '琥珀色和浅黄绿的萤光交错游动，留下一瞬光迹' },
   { id: 'rain', label: '细雨', hideLabel: '隐藏细雨', description: '细雨斜落，水面折光随涟漪向两侧散开' },
-  { id: 'aurora', label: '极光', hideLabel: '隐藏极光', description: '薄荷绿与鸢尾紫在半透明光幕的褶面上流动' },
 ] as const;
 export type ComposerAtmosphereStyle = typeof COMPOSER_ATMOSPHERE_STYLES[number]['id'];
 /** 全局 Toast 提示的展示位置。 */
@@ -322,6 +320,8 @@ export type Preferences = {
   stepCollapse: StepCollapse;
   /** 是否展示「代码工作视图」文件清单。 */
   showCodeView: boolean;
+  /** 打开会话时是否默认展开右上角会话进展浮卡。 */
+  inspectorDefaultOpen: boolean;
   gitDiffLayout: 'auto' | 'unified' | 'split';
   gitDiffWrap: boolean;
   usageIncludeRemovedProjects: boolean;
@@ -422,6 +422,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   stepDisplay: 'standard',
   stepCollapse: 'after-answer',
   showCodeView: false,
+  inspectorDefaultOpen: true,
   gitDiffLayout: 'auto',
   gitDiffWrap: false,
   usageIncludeRemovedProjects: true,
@@ -762,6 +763,9 @@ export function normalizePreferences(value: unknown): Preferences {
     showCodeView: typeof source.showCodeView === 'boolean'
       ? source.showCodeView
       : DEFAULT_PREFERENCES.showCodeView,
+    inspectorDefaultOpen: typeof source.inspectorDefaultOpen === 'boolean'
+      ? source.inspectorDefaultOpen
+      : DEFAULT_PREFERENCES.inspectorDefaultOpen,
     gitDiffLayout: source.gitDiffLayout === 'split' || source.gitDiffLayout === 'unified'
       ? source.gitDiffLayout : DEFAULT_PREFERENCES.gitDiffLayout,
     usageIncludeRemovedProjects: source.usageIncludeRemovedProjects !== false,

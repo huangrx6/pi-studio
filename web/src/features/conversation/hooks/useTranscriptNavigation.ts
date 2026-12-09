@@ -232,12 +232,30 @@ export function useTranscriptNavigation({
     }
     const unsubscribe = window.piApi.onConversationEvent(event => {
       if (event.conversationId !== sessionId) return;
-      if (event.type === 'run.started' || event.type === 'run.completed' || event.type === 'run.failed' || event.type === 'todo.changed') {
+      if (event.type === 'run.started' || event.type === 'todo.changed') {
         setPlan(null);
         refresh();
-      } else if (event.type === 'snapshot' || (event.type === 'transcript.appended'
-        && event.payload.messages.some(message => message.toolName === 'todo' || message.toolName === 'long_task'))) {
+      } else if (event.type === 'run.completed' || event.type === 'run.failed') {
         refresh();
+      } else if (event.type === 'snapshot') {
+        refresh();
+      } else if (event.type === 'transcript.appended') {
+        let appliedInlineTodo = false;
+        for (let i = event.payload.messages.length - 1; i >= 0; i--) {
+          const message = event.payload.messages[i];
+          if (message.role === 'toolResult' && message.toolName === 'todo' && !message.isError) {
+            const details = message.details as TodoDetails | undefined;
+            if (details && Array.isArray(details.tasks)) {
+              revision++;
+              setPlan({ session, details });
+              appliedInlineTodo = true;
+              break;
+            }
+          }
+        }
+        if (!appliedInlineTodo && event.payload.messages.some(message => message.toolName === 'todo' || message.toolName === 'long_task')) {
+          refresh();
+        }
       }
     });
     refresh();

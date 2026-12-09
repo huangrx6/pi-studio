@@ -51,7 +51,7 @@ const TOOL_GUIDANCE = Object.freeze({
   ls: 'Use directory listings to orient before opening files.',
   find: 'Locate files by name when the path is unknown, then read the relevant matches.',
   grep: 'Search definitions and call sites before changing an API or shared behavior.',
-  todo: 'For multi-step work, create a compact plan before implementation, keep one task in progress, and complete it immediately after verification. Skip this tool for simple one-step requests.',
+  todo: 'For multi-step work (3+ steps), maintain the live checklist via action="sync" (or createMany + complete with nextId) in parallel with your first tool call of each step. Keep one task in_progress with a concise activeForm and mark all done before your final reply. Skip for simple one-step requests.',
   subagent: 'Delegate only self-contained work. Give the child complete context and incorporate its verified result.',
   browser_open: 'Default primary browser inside Studio workbench with live cursor feedback. Prefer browser_* tools (including browser_inspect for CSS/design-token/motion/scroll extraction, browser_batch for multi-step sequences, browser_console, browser_network, browser_viewport, browser_press, browser_hover) over external Chrome DevTools MCP.',
 });

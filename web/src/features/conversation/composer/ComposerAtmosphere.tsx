@@ -5,6 +5,7 @@ import {
   getActivePreferences,
   requestPreferenceUpdate,
   type ComposerAtmosphereStyle,
+  type VisualStyle,
 } from '../../../shared/lib/preferences';
 import { atmosphereTextures, createAtmosphereScene } from './composer-atmosphere-scenes';
 import '../styles/composer-atmosphere.css';
@@ -28,6 +29,11 @@ function readAtmosphereStyle(): ComposerAtmosphereStyle {
 function readIsDark(): boolean {
   if (typeof document === 'undefined') return true;
   return document.documentElement.dataset.theme !== 'light';
+}
+
+function readVisualStyle(): VisualStyle {
+  if (typeof document === 'undefined') return getActivePreferences().visualStyle;
+  return document.documentElement.dataset.visualStyle === 'pop3d' ? 'pop3d' : 'sculpture';
 }
 
 export function useComposerAtmosphereStyle(): ComposerAtmosphereStyle {
@@ -61,6 +67,7 @@ function AtmosphereCanvas({
     if (!ctx) return undefined;
 
     let dark = readIsDark();
+    let visualStyle = readVisualStyle();
     const textureUrl = atmosphereTextures[mode];
     const image = textureUrl ? new Image() : undefined;
     let width = 0;
@@ -77,7 +84,7 @@ function AtmosphereCanvas({
     let draw: ReturnType<typeof createAtmosphereScene> | undefined;
     const rebuildScene = () => {
       draw = width > 1 && height > 1
-        ? createAtmosphereScene(mode, { ctx, width, height, dark, preview, image })
+        ? createAtmosphereScene(mode, { ctx, width, height, dark, preview, visualStyle, image })
         : undefined;
       draw?.(0, elapsed);
     };
@@ -148,13 +155,18 @@ function AtmosphereCanvas({
     const themeObserver = typeof MutationObserver !== 'undefined'
       ? new MutationObserver(() => {
         const nextDark = readIsDark();
-        if (nextDark !== dark) {
+        const nextStyle = readVisualStyle();
+        if (nextDark !== dark || nextStyle !== visualStyle) {
           dark = nextDark;
+          visualStyle = nextStyle;
           rebuildScene();
         }
       })
       : null;
-    themeObserver?.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+    themeObserver?.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ['data-theme', 'data-visual-style'],
+    });
 
     const onVisibility = () => wake();
     window.addEventListener('resize', resize);

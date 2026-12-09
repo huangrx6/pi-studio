@@ -40,6 +40,7 @@ try {
   await page.getByRole('button', { name: '添加项目', exact: true }).click();
   await page.locator('.project-launcher-primary-strip').click();
   page = await openToolPanel(app, page);
+  page.setDefaultTimeout(15000);
   page.on('pageerror', error => errors.push(error.message));
   await page.getByRole('button', {name:'新终端', exact:true}).click();
   await page.locator('.terminal-live-state').filter({ hasText: '运行中' }).waitFor();
@@ -76,8 +77,24 @@ try {
   console.log('Passed vi arrows, undo/redo, insert, Escape and save after tab reactivation.');
 } finally {
   try {
-    await mainPage?.evaluate(() => window.piApi?.floatingWorkspaceSetSettings?.({ quitPolicy: 'clear' }));
+    await Promise.race([
+      mainPage?.evaluate(() => window.piApi?.floatingWorkspaceSetSettings?.({ quitPolicy: 'clear' })),
+      new Promise(resolve => setTimeout(resolve, 3000)),
+    ]);
   } catch { /* ignore */ }
-  await app?.close();
+  if (app) {
+    const child = app.process();
+    const timer = setTimeout(() => {
+      try { child?.kill('SIGKILL'); } catch { /* ignore */ }
+    }, 10000);
+    timer.unref();
+    try {
+      await app.close();
+    } catch {
+      try { child?.kill('SIGKILL'); } catch { /* ignore */ }
+    } finally {
+      clearTimeout(timer);
+    }
+  }
   await rm(profile, { recursive: true, force: true });
 }

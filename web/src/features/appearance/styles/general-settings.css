@@ -967,10 +967,18 @@
   font-size: var(--text-caption);
 }
 
+.general-settings .preference-group-body {
+  padding-bottom: var(--space-4);
+}
+
 .appearance-subsection {
   margin-top: var(--space-3);
   padding-top: var(--space-2);
   border-top: 1px solid var(--divider);
+}
+
+.appearance-subsection > .media-upload-hint {
+  margin-top: var(--space-2);
 }
 
 .appearance-wallpaper-adjustments {

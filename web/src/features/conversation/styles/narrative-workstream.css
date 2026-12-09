@@ -7,9 +7,9 @@
 .narrative-stream {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 6px;
   min-width: 0;
-  margin: var(--space-3) 0 var(--space-4);
+  margin: var(--space-2) 0 var(--space-3);
   color: var(--text-2);
   font-size: var(--chat-text-detail);
   line-height: var(--leading-body);
@@ -22,36 +22,46 @@
 }
 
 .narrative-stream-summary {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 10px;
+  flex-wrap: wrap;
+  gap: 8px;
+  width: fit-content;
+  max-width: 100%;
 }
 
 .narrative-group-trigger {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   width: fit-content;
   max-width: 100%;
   min-width: 0;
-  min-height: 30px;
-  padding: 2px 0;
-  border: 0;
-  background: transparent;
+  min-height: 28px;
+  padding: 3px 10px 3px 8px;
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-chip);
+  background: var(--workstream-pill-bg);
   color: var(--text-2);
   font: inherit;
   text-align: start;
   cursor: pointer;
-  transition: color var(--transition-fast);
+  transition: color var(--transition-fast), background var(--transition-fast), border-color var(--transition-fast);
 }
 
 .narrative-group-trigger:hover,
 .narrative-group-trigger[aria-expanded="true"],
 .narrative-group.is-running > .narrative-stream-summary > .narrative-group-trigger {
   color: var(--text-1);
+  background: var(--workstream-pill-hover-bg);
+  border-color: var(--border);
 }
 
-.narrative-group-trigger:focus-visible,
+.narrative-group-trigger:focus-visible {
+  outline: 2px solid var(--focus-color);
+  outline-offset: 2px;
+}
+
 .narrative-step-trigger:focus-visible,
 .narrative-file-link:focus-visible,
 .narrative-earlier-btn:focus-visible,
@@ -62,43 +72,77 @@
   border-radius: var(--radius-tag);
 }
 
-/* Restrained semantic icon tints to give clear visual landmarks without garish color */
+/* Luminous filled step glyphs aligned with material-icon-theme's visual weight and clarity */
 .narrative-icon {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex: none;
+  width: var(--icon-md);
+  height: var(--icon-md);
+  color: var(--step-icon-summary);
+  transition: color var(--transition-fast), transform var(--transition-fast);
+}
+
+.narrative-icon.is-thinking { color: var(--step-icon-thinking); }
+.narrative-icon.is-read { color: var(--step-icon-read); }
+.narrative-icon.is-search { color: var(--step-icon-search); }
+.narrative-icon.is-edit { color: var(--step-icon-edit); }
+.narrative-icon.is-command { color: var(--step-icon-command); }
+.narrative-icon.is-web { color: var(--step-icon-web); }
+.narrative-icon.is-verify { color: var(--step-icon-verify); }
+.narrative-icon.is-agent { color: var(--step-icon-agent); }
+.narrative-icon.is-other { color: var(--step-icon-other); }
+.narrative-icon.is-summary { color: var(--step-icon-summary); }
+.narrative-group.is-running > .narrative-stream-summary .narrative-icon.is-summary {
+  color: var(--accent-foreground);
+}
+.narrative-icon.is-agent-done { color: var(--step-icon-edit); }
+
+.narrative-icon .step-glyph {
+  display: block;
   width: var(--icon-sm);
   height: var(--icon-sm);
-  color: var(--text-3);
-  transition: color var(--transition-fast);
 }
 
-.narrative-icon.is-thinking {
-  color: color-mix(in srgb, var(--accent-foreground) 72%, var(--text-3));
+.narrative-icon .narrative-file-icon {
+  width: var(--icon-md);
+  height: var(--icon-md);
 }
 
-.narrative-icon.is-edit {
-  color: color-mix(in srgb, var(--success) 72%, var(--text-3));
+.narrative-edit-dot {
+  position: absolute;
+  right: -1px;
+  bottom: -1px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--step-icon-edit);
+  box-shadow: 0 0 0 1.5px var(--step-icon-cutout);
+  pointer-events: none;
 }
 
-.narrative-icon.is-command {
-  color: color-mix(in srgb, var(--warning) 72%, var(--text-3));
+/* Pop3D (粗描边潮酷风) visual style adaptation: crisp ink contour + subtle 3D sticker offset */
+:root[data-visual-style='pop3d'] .narrative-icon .step-glyph {
+  overflow: visible;
+  filter: drop-shadow(1px 1px 0 var(--pop3d-ink));
 }
 
-.narrative-icon.is-web,
-.narrative-icon.is-verify {
-  color: color-mix(in srgb, var(--info) 74%, var(--text-3));
+:root[data-visual-style='pop3d'] .narrative-icon .step-glyph .step-glyph-body {
+  paint-order: stroke fill;
+  stroke: var(--pop3d-ink);
+  stroke-width: 1.25px;
+  stroke-linejoin: round;
 }
 
-.narrative-icon.is-agent-done {
-  color: var(--success);
+:root[data-visual-style='pop3d'] .narrative-icon .narrative-file-icon {
+  filter: drop-shadow(1px 1px 0 var(--pop3d-ink));
 }
 
-.narrative-icon svg {
-  width: var(--icon-sm);
-  height: var(--icon-sm);
-  stroke-width: 1.75;
+:root[data-visual-style='pop3d'] .narrative-group-trigger {
+  border-color: var(--border-strong);
+  box-shadow: 1.5px 1.5px 0 var(--pop3d-shadow);
 }
 
 .narrative-group-title {
@@ -153,14 +197,14 @@
   border-inline-start: 1px solid var(--divider);
 }
 
-/* Indented child branch aligned directly beneath the center of the 14px parent icon */
+/* Indented child branch aligned directly beneath the summary pill icon */
 .narrative-branch {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
-  margin: var(--space-1) 0 var(--space-2) 6px;
-  padding: 4px 0 4px var(--space-4);
-  border-left: 1px solid var(--divider);
+  margin: var(--space-2) 0 var(--space-2) 15px;
+  padding: 2px 0 4px var(--space-4);
+  border-left: 1px solid var(--border);
   min-width: 0;
 }
 
@@ -202,7 +246,7 @@
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 9px;
+  gap: 3px;
   min-width: 0;
 }
 
@@ -213,7 +257,7 @@
 }
 
 .narrative-step.is-expanded {
-  margin: 4px 0 8px;
+  margin: 0 0 8px;
 }
 
 .narrative-step-line {
@@ -225,22 +269,28 @@
 .narrative-step-trigger {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
+  gap: 9px;
   width: fit-content;
-  max-width: 100%;
+  max-width: calc(100% + 12px);
   min-width: 0;
   min-height: 28px;
-  padding: 2px 0;
+  padding: 3px 8px 3px 6px;
+  margin-inline-start: -6px;
   border: 0;
+  border-radius: var(--radius-inner);
   background: transparent;
   color: var(--text-2);
   font: inherit;
   text-align: start;
   cursor: pointer;
-  transition: color var(--transition-fast);
+  transition: color var(--transition-fast), background var(--transition-fast);
 }
 
-.narrative-step-trigger:hover,
+.narrative-step-trigger:hover {
+  background: var(--surface-subtle);
+  color: var(--text-1);
+}
+
 .narrative-step.is-running .narrative-step-trigger {
   color: var(--text-1);
 }
@@ -260,30 +310,46 @@
 
 .narrative-step-prefix {
   flex: none;
-  color: var(--text-2);
+  color: var(--text-3);
 }
 
+.narrative-step-trigger:hover .narrative-step-prefix,
 .narrative-step.is-expanded .narrative-step-prefix {
-  color: var(--text-1);
+  color: var(--text-2);
 }
 
 .narrative-file-link,
 .narrative-file-label {
+  display: inline-flex;
+  align-items: baseline;
   flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: color-mix(in srgb, var(--link) 78%, var(--text-1));
-  text-decoration: underline;
-  text-underline-offset: 3px;
-  text-decoration-color: color-mix(in srgb, var(--link) 35%, transparent);
-  transition: color var(--transition-fast), text-decoration-color var(--transition-fast);
+  color: var(--text-1);
+  text-decoration: none;
+  transition: color var(--transition-fast);
 }
 
-.narrative-file-link:hover {
+.narrative-file-dir {
+  color: var(--text-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.narrative-file-name {
+  flex: none;
+  color: var(--text-1);
+  font-weight: var(--weight-medium);
+  transition: color var(--transition-fast);
+}
+
+.narrative-step-trigger.is-direct-file:hover .narrative-file-name,
+.narrative-file-link:hover .narrative-file-name {
   color: var(--link);
-  text-decoration-color: var(--link);
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
 .narrative-step-detail {
@@ -309,14 +375,16 @@
   align-items: center;
   gap: 5px;
   flex: none;
+  padding: 1px 6px;
+  border-radius: var(--radius-tag);
+  background: var(--workstream-diff-bg);
   font-family: var(--mono);
-  font-size: var(--text-code);
+  font-size: var(--text-caption);
   font-variant-numeric: tabular-nums;
+  line-height: var(--leading-normal);
 }
 
 .narrative-inline-diff.is-clickable {
-  padding: 1px 6px;
-  border-radius: var(--radius-tag);
   cursor: pointer;
   transition: background var(--transition-fast);
 }
@@ -331,11 +399,11 @@
 }
 
 .narrative-inline-diff .is-add {
-  color: color-mix(in srgb, var(--add) 82%, var(--text-2));
+  color: color-mix(in srgb, var(--add) 78%, var(--text-2));
 }
 
 .narrative-inline-diff .is-del {
-  color: color-mix(in srgb, var(--del) 82%, var(--text-2));
+  color: color-mix(in srgb, var(--del) 78%, var(--text-2));
 }
 
 .narrative-inline-diff.is-clickable:hover .is-add {
@@ -402,9 +470,10 @@
 }
 
 .narrative-thought-md .markdown code {
-  padding: 1px 6px;
+  padding: 1px 5px;
+  border: 1px solid var(--transcript-code-border);
   border-radius: var(--radius-tag);
-  background: var(--inline-code-bg);
+  background: var(--transcript-code-bg);
   color: color-mix(in srgb, var(--accent-foreground) 72%, var(--text-1));
 }
 

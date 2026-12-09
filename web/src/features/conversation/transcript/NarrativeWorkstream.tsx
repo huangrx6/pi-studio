@@ -1,18 +1,6 @@
 import { memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import {
-  BookOpen,
-  Bot,
-  ChevronDown,
-  Globe,
-  Image as ImageIcon,
-  ListTree,
-  Maximize2,
-  Pencil,
-  Search,
-  Sparkles,
-  TerminalSquare,
-  Wrench,
-} from 'lucide-react';
+import { ChevronDown, Maximize2 } from 'lucide-react';
+import { FileKindIcon } from '../../../shared/files/FileKindIcon';
 import { Markdown } from '../../../shared/markdown/Markdown';
 import type { StepCollapse, StepDisplay } from '../../../shared/lib/preferences';
 import type { ChatMessage } from '../../../types/chat-types';
@@ -23,22 +11,16 @@ import {
   buildNarrativePhases,
   formatTurnDuration,
   type NarrativeStepItem,
-  type StepIconKind,
 } from './narrative-stream-model.ts';
+import { StepGlyph } from './StepGlyph';
 import type { ActivityEntry } from './turn-content.ts';
 import '../styles/narrative-workstream.css';
 
-const STEP_ICON: Record<StepIconKind, typeof Search> = {
-  thinking: Sparkles,
-  read: BookOpen,
-  search: Search,
-  edit: Pencil,
-  command: TerminalSquare,
-  web: Globe,
-  verify: ImageIcon,
-  agent: Bot,
-  other: Wrench,
-};
+function splitFileDisplay(label: string): { dir: string; name: string } {
+  const slash = label.lastIndexOf('/');
+  if (slash < 0) return { dir: '', name: label };
+  return { dir: label.slice(0, slash + 1), name: label.slice(slash + 1) };
+}
 
 function StepThumbStrip({ images }: { images: readonly ConversationImage[] }) {
   const [previewIndex, setPreviewIndex] = useState<number | null>(null);
@@ -94,16 +76,16 @@ function StepLeafRow({
   onOpenFile?: (path: string) => void;
   onOpenChangeDiff?: (filePath?: string) => void;
 }) {
-  const Icon = STEP_ICON[step.icon] || Wrench;
   const isRunning = step.status === 'running';
   const isThinking = step.entry.kind === 'thinking';
+  const useFileThemeIcon = Boolean((step.icon === 'read' || step.icon === 'edit') && step.filePath);
   const isDirectFileStep = Boolean(
-    (step.icon === 'read' || step.icon === 'edit')
-    && step.filePath
+    useFileThemeIcon
     && onOpenFile
     && step.status !== 'error',
   );
   const canExpand = !isDirectFileStep;
+  const splitFile = step.fileLabel ? splitFileDisplay(step.fileLabel) : null;
   const showLiveThought = Boolean(
     step.entry.kind === 'thinking'
     && isRunning
@@ -134,10 +116,19 @@ function StepLeafRow({
             onToggle();
           }}
         >
-          <span className={`narrative-icon is-${step.icon}`} aria-hidden="true"><Icon /></span>
+          <span className={`narrative-icon is-${step.icon}${useFileThemeIcon ? ' has-file-icon' : ''}`} aria-hidden="true">
+            {useFileThemeIcon && step.filePath ? (
+              <>
+                <FileKindIcon path={step.filePath} className="narrative-file-icon" />
+                {step.icon === 'edit' && <span className="narrative-edit-dot" />}
+              </>
+            ) : (
+              <StepGlyph kind={step.icon} />
+            )}
+          </span>
           <span className="narrative-step-copy">
             {step.prefix && <span className="narrative-step-prefix">{step.prefix}</span>}
-            {step.fileLabel && (
+            {splitFile && (
               onOpenFile && step.filePath && !isDirectFileStep ? (
                 <span
                   role="link"
@@ -156,11 +147,13 @@ function StepLeafRow({
                     }
                   }}
                 >
-                  {step.fileLabel}
+                  {splitFile.dir && <span className="narrative-file-dir">{splitFile.dir}</span>}
+                  <span className="narrative-file-name">{splitFile.name}</span>
                 </span>
               ) : (
                 <span className={isDirectFileStep ? 'narrative-file-link' : 'narrative-file-label'}>
-                  {step.fileLabel}
+                  {splitFile.dir && <span className="narrative-file-dir">{splitFile.dir}</span>}
+                  <span className="narrative-file-name">{splitFile.name}</span>
                 </span>
               )
             )}
@@ -306,7 +299,7 @@ function NarrativeWorkstreamComponent({
   }
 
   const singleToolPhase = phases.length === 1 && phases[0].toolCount > 0 ? phases[0] : null;
-  const SummaryIcon = singleToolPhase ? (STEP_ICON[singleToolPhase.icon] || Wrench) : ListTree;
+  const summaryGlyphKind = singleToolPhase ? singleToolPhase.icon : 'summary';
   const summaryTitle = singleToolPhase ? singleToolPhase.headline : '执行过程';
   const isRunning = live && allSteps.some((step) => step.status === 'running');
   const keepOpen = policy === 'keep-open' || density === 'detailed';
@@ -327,10 +320,10 @@ function NarrativeWorkstreamComponent({
             onClick={() => setUserOpen(!isOpen)}
           >
             <span
-              className={`narrative-icon${singleToolPhase ? ` is-${singleToolPhase.icon}${singleToolPhase.icon === 'agent' && !isRunning ? ' is-agent-done' : ''}` : ''}`}
+              className={`narrative-icon is-${summaryGlyphKind}${singleToolPhase?.icon === 'agent' && !isRunning ? ' is-agent-done' : ''}`}
               aria-hidden="true"
             >
-              <SummaryIcon />
+              <StepGlyph kind={summaryGlyphKind} />
             </span>
             <span className="narrative-group-title">{summaryTitle}</span>
             {!singleToolPhase && <span className="narrative-stream-count">{allSteps.length} 步</span>}
@@ -359,10 +352,12 @@ export function NarrativeLiveStatus({
   startedAt,
   priorActiveMs = 0,
   retry,
+  label: customLabel,
 }: {
   startedAt?: number;
   priorActiveMs?: number;
   retry?: { attempt: number; maxAttempts: number };
+  label?: string;
 }) {
   const [observedAt] = useState(Date.now);
   const [now, setNow] = useState(observedAt);
@@ -371,7 +366,7 @@ export function NarrativeLiveStatus({
     return () => window.clearInterval(timer);
   }, []);
 
-  const label = retry ? `正在重试请求（${retry.attempt}/${retry.maxAttempts}）` : '正在处理';
+  const label = customLabel || (retry ? `正在重试请求（${retry.attempt}/${retry.maxAttempts}）` : '正在处理');
   const start = startedAt !== undefined && startedAt > 0 ? startedAt : observedAt;
   const elapsedMs = Math.max(0, priorActiveMs) + Math.max(0, now - start);
   const duration = formatTurnDuration(elapsedMs) || '用时 0秒';

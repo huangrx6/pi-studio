@@ -9,6 +9,7 @@ import {
   formatFileReference,
   insertComposerToken,
   isFileReferencePath,
+  isWorkspaceFilePath,
   normalizeComposerText,
   readableComposerReferences,
   splitComposerText,
@@ -171,5 +172,45 @@ test('real file paths still become reference chips', () => {
     'text: then ',
     'ref:Dockerfile',
   ]);
+});
+
+test('paths outside the current workspace stay plain text and slash segments inside paths are not commands', () => {
+  const cwd = '/Users/me/pi-studio';
+  assert.equal(isWorkspaceFilePath('/Users/me/other/README.md', cwd), false);
+  assert.equal(isWorkspaceFilePath('~/Desktop/demo.png', cwd), false);
+  assert.equal(isWorkspaceFilePath('../sibling/index.ts', cwd), false);
+  assert.equal(isWorkspaceFilePath('src/../../outside.ts', cwd), false);
+  assert.equal(isWorkspaceFilePath('/Users/me/pi-studio/src/App.tsx', cwd), true);
+  assert.equal(isWorkspaceFilePath('src/App.tsx', cwd), true);
+
+  const externalInput = '看 @/Users/me/other/README.md 和 @~/Desktop/demo.png 和 @../sibling/index.ts 和 @"/Users/me/other/a b.md"';
+  assert.deepEqual(
+    splitComposerText(externalInput, new Set(['goal', 'model', 'settings']), { cwd }),
+    [{ kind: 'text', text: externalInput }],
+  );
+  assert.deepEqual(
+    splitMessageText(externalInput, { cwd }),
+    [{ kind: 'text', text: externalInput }],
+  );
+  assert.deepEqual(extractComposerMentions(externalInput, { cwd }), []);
+
+  // Absolute path inside cwd still resolves as a workspace reference.
+  assert.equal(
+    splitComposerText('@/Users/me/pi-studio/src/App.tsx', new Set(), { cwd })[0].kind,
+    'token',
+  );
+
+  // Leading slash commands become command tokens, while /model or /settings inside file paths stay plain text.
+  assert.deepEqual(
+    splitComposerText('/goal 完成重构', new Set(['goal', 'model', 'settings']), { cwd }),
+    [
+      { kind: 'token', text: '/goal', tokenKind: 'command' },
+      { kind: 'text', text: ' 完成重构' },
+    ],
+  );
+  assert.deepEqual(
+    splitComposerText('/Users/me/pi-studio/model/foo.ts 和 /tmp/settings', new Set(['goal', 'model', 'settings']), { cwd }),
+    [{ kind: 'text', text: '/Users/me/pi-studio/model/foo.ts 和 /tmp/settings' }],
+  );
 });
 

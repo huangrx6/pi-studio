@@ -47,7 +47,7 @@ export function GeneralSettings({
       meta="对话展示、自动命名与桌面驻留。"
     />
     <div className="settings-preference-groups general-settings">
-      <PreferenceGroup title="对话展示" summary={`${stepDisplay}步骤 · ${preferences.showCodeView ? '显示代码视图' : '隐藏代码视图'}`} defaultOpen>
+      <PreferenceGroup title="对话展示" summary={`${stepDisplay}步骤 · ${preferences.inspectorDefaultOpen ? '默认展开进展' : '默认收起进展'} · ${preferences.showCodeView ? '显示代码视图' : '隐藏代码视图'}`} defaultOpen>
         <SettingRow label="工作步骤">
           <SegmentedOptions
             label="工作步骤展示"
@@ -67,6 +67,19 @@ export function GeneralSettings({
               { value: 'manual', label: '手动控制' },
             ]}
           />
+        </SettingRow>
+        <SettingRow label="默认展开会话进展" description="打开会话时自动显示右上角进展与任务浮卡">
+          <button
+            type="button"
+            className={`switch ${preferences.inspectorDefaultOpen ? 'is-on' : ''}`}
+            role="switch"
+            aria-checked={preferences.inspectorDefaultOpen}
+            aria-label="默认展开会话进展面板"
+            title={preferences.inspectorDefaultOpen ? '改为默认关闭会话进展面板' : '改为默认展开会话进展面板'}
+            onClick={() => onChange('inspectorDefaultOpen', !preferences.inspectorDefaultOpen)}
+          >
+            <span />
+          </button>
         </SettingRow>
         <SettingRow label="代码工作视图" description="展示本轮文件变更差异">
           <button

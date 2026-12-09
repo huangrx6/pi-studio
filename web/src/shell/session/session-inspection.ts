@@ -20,15 +20,15 @@ export type Inspection = {
   seenTurn?: string;
 };
 
-export function emptyInspection(): Inspection {
-  return { mode: 'hidden', tab: 'progress' };
+export function emptyInspection(defaultMode: Inspection['mode'] = 'hidden'): Inspection {
+  return { mode: defaultMode, tab: 'progress' };
 }
 
-export function restoreInspection(raw: unknown): Inspection {
-  const view = emptyInspection();
+export function restoreInspection(raw: unknown, defaultMode: Inspection['mode'] = 'hidden'): Inspection {
+  const view = emptyInspection(defaultMode);
   if (!raw || typeof raw !== 'object') return view;
   const saved = raw as Partial<Inspection>;
-  if (saved.mode === 'compact' || saved.mode === 'expanded') view.mode = saved.mode;
+  if (saved.mode === 'hidden' || saved.mode === 'compact' || saved.mode === 'expanded') view.mode = saved.mode;
   if (saved.tab === 'subagents') view.tab = saved.tab;
   if (saved.progressPage === 'tasks' || saved.progressPage === 'history') view.progressPage = saved.progressPage;
   if (typeof saved.childKey === 'string') view.childKey = saved.childKey;
@@ -114,7 +114,7 @@ export function inspectionActivityListener(notice: (id: string, turn: string) =>
         for (const block of event.payload.message.content) {
           if (block.type !== 'toolCall') continue;
           const action = block.arguments?.action;
-          if ((block.name === 'todo' && (action === 'create' || action === 'createMany'))
+          if ((block.name === 'todo' && (action === 'create' || action === 'createMany' || action === 'sync'))
               || (block.name === 'subagent' && (action === undefined || action === 'run' || action === 'spawn'))) {
             const calls = pending.get(id) ?? new Map<string, 'todo' | 'subagent'>();
             calls.set(block.id, block.name);

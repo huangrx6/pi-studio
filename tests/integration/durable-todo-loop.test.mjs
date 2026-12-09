@@ -290,3 +290,50 @@ test('old tasks and more than 100 new tasks remain pageable across runs, Goal re
     await harness.close(context);
   }
 });
+
+test('todo supports atomic sync, initial in_progress in createMany, and complete with nextId', async () => {
+  const { applyTodoMutation, emptyTodoState } = require('../../electron/main/domains/coding/todo/index.cjs');
+
+  const step1 = applyTodoMutation(emptyTodoState(), {
+    action: 'createMany',
+    items: [
+      { subject: 'Inspect layout', status: 'in_progress', activeForm: '正在检查布局' },
+      { subject: 'Edit styles', blockedBy: [1] },
+      { subject: 'Run tests' },
+    ],
+  }, 1000);
+  assert.equal(step1.changed, true);
+  assert.deepEqual(step1.state.tasks.map(t => [t.id, t.status, t.activeForm]), [
+    [1, 'in_progress', '正在检查布局'],
+    [2, 'pending', undefined],
+    [3, 'pending', undefined],
+  ]);
+
+  // Atomic complete #1 + start #2 even though #2 was blocked by #1.
+  const step2 = applyTodoMutation(step1.state, {
+    action: 'complete',
+    id: 1,
+    nextId: 2,
+  }, 2000);
+  assert.equal(step2.changed, true);
+  assert.equal(step2.state.tasks.find(t => t.id === 1).status, 'completed');
+  assert.equal(step2.state.tasks.find(t => t.id === 2).status, 'in_progress');
+
+  // Atomic sync preserves matching IDs, reorders, adds new task, and soft-deletes omitted task.
+  const step3 = applyTodoMutation(step2.state, {
+    action: 'sync',
+    items: [
+      { id: 1, subject: 'Inspect layout', status: 'completed' },
+      { id: 2, subject: 'Edit styles', status: 'completed' },
+      { subject: 'Verify build', status: 'in_progress', activeForm: '正在验证构建' },
+    ],
+  }, 3000);
+  assert.equal(step3.changed, true);
+  const visible = step3.state.tasks.filter(t => t.status !== 'deleted');
+  assert.deepEqual(visible.map(t => [t.id, t.subject, t.status, t.activeForm]), [
+    [1, 'Inspect layout', 'completed', '正在检查布局'],
+    [2, 'Edit styles', 'completed', undefined],
+    [4, 'Verify build', 'in_progress', '正在验证构建'],
+  ]);
+  assert.equal(step3.state.tasks.find(t => t.id === 3).status, 'deleted');
+});

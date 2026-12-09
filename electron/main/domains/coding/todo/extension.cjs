@@ -18,6 +18,7 @@ const MAX_ACTIVE_FORM_LENGTH = 240;
 const MAX_CLOSE_REASON_LENGTH = 1_000;
 
 const ACTIONS = new Set([
+  'sync',
   'create',
   'createMany',
   'update',
@@ -270,23 +271,140 @@ function itemPatch(item, now) {
   };
 }
 
+function normalizeItemStatus(value, fallback = 'pending') {
+  if (value === undefined || value === null) return fallback;
+  if (!['pending', 'in_progress', 'completed'].includes(value)) {
+    throw new Error('任务状态只能是 pending、in_progress 或 completed');
+  }
+  return value;
+}
+
 function createTask(state, item, now) {
   assertTaskCapacity(state);
   const patch = itemPatch(item, now);
   const blockedBy = validateBlockedBy(state, 0, item?.blockedBy);
+  const status = normalizeItemStatus(item?.status, 'pending');
   const task = {
     id: state.nextId,
     subject: patch.subject,
-    status: 'pending',
+    status,
   };
   if (patch.description) task.description = patch.description;
   if (patch.activeForm) task.activeForm = patch.activeForm;
   if (blockedBy?.length) task.blockedBy = blockedBy;
+  if (status === 'in_progress') assertTaskReady(state, task);
   task.createdAt = now;
   task.updatedAt = now;
   state.nextId += 1;
   state.tasks.push(task);
   return task;
+}
+
+function syncTasks(state, items, now) {
+  if (!Array.isArray(items) || items.length === 0) throw new Error('sync 至少需要一个任务');
+  if (items.length > MAX_CREATE_ITEMS) {
+    throw new Error(`sync 一次最多同步 ${MAX_CREATE_ITEMS} 个任务`);
+  }
+  const preserved = state.tasks.filter((task) => task.status === 'deleted' || Boolean(task.archivedAt));
+  const existingVisible = state.tasks.filter((task) => task.status !== 'deleted' && !task.archivedAt);
+  const previousOrder = existingVisible.map((task) => task.id);
+  const byId = new Map(existingVisible.map((task) => [task.id, task]));
+  const usedIds = new Set();
+  const resolved = [];
+  let newCount = 0;
+
+  for (const item of items) {
+    const subject = requiredText(item?.subject, '任务标题', MAX_SUBJECT_LENGTH);
+    let matched;
+    if (item?.id !== undefined && item?.id !== null) {
+      const candidateId = positiveId(item.id, '任务 ID');
+      const found = byId.get(candidateId);
+      if (found && !usedIds.has(found.id)) matched = found;
+    }
+    if (!matched) {
+      matched = existingVisible.find((task) => !usedIds.has(task.id) && task.subject === subject);
+    }
+    if (matched) usedIds.add(matched.id);
+    else newCount += 1;
+    resolved.push({ item, subject, matched });
+  }
+
+  assertTaskCapacity(state, newCount);
+
+  let changed = false;
+  const nextVisible = [];
+  for (const entry of resolved) {
+    const { item, subject, matched } = entry;
+    const status = normalizeItemStatus(item?.status, matched ? matched.status : 'pending');
+    const description = Object.hasOwn(item || {}, 'description')
+      ? optionalText(item?.description, '任务说明', MAX_DESCRIPTION_LENGTH)
+      : matched?.description;
+    const activeForm = Object.hasOwn(item || {}, 'activeForm')
+      ? optionalText(item?.activeForm, '进行中文案', MAX_ACTIVE_FORM_LENGTH)
+      : matched?.activeForm;
+
+    if (matched) {
+      const patch = {
+        subject,
+        status,
+        description,
+        activeForm,
+        closedAt: undefined,
+        closedReason: undefined,
+      };
+      if (changedTask(matched, patch, now)) changed = true;
+      nextVisible.push(matched);
+      entry.task = matched;
+    } else {
+      const created = {
+        id: state.nextId,
+        subject,
+        status,
+        createdAt: now,
+        updatedAt: now,
+      };
+      if (description) created.description = description;
+      if (activeForm) created.activeForm = activeForm;
+      state.nextId += 1;
+      changed = true;
+      nextVisible.push(created);
+      entry.task = created;
+    }
+  }
+
+  const omittedDeleted = [];
+  for (const task of existingVisible) {
+    if (usedIds.has(task.id)) continue;
+    changedTask(task, {
+      status: 'deleted',
+      archivedAt: undefined,
+      closedAt: undefined,
+      closedReason: undefined,
+    }, now);
+    omittedDeleted.push(task);
+    changed = true;
+  }
+
+  state.tasks = [...preserved, ...omittedDeleted, ...nextVisible];
+
+  for (const entry of resolved) {
+    if (!Object.hasOwn(entry.item || {}, 'blockedBy')) continue;
+    const blockedBy = validateBlockedBy(state, entry.task.id, entry.item.blockedBy);
+    if (changedTask(entry.task, { blockedBy }, now)) changed = true;
+  }
+  for (const task of nextVisible) {
+    if (task.status === 'in_progress') assertTaskReady(state, task);
+  }
+
+  const nextOrder = nextVisible.map((task) => task.id);
+  if (!sameIds(previousOrder, nextOrder)) changed = true;
+
+  const done = nextVisible.filter((task) => task.status === 'completed').length;
+  return {
+    state,
+    changed,
+    message: `已同步 ${nextVisible.length} 项任务（已完成 ${done}/${nextVisible.length}）。`,
+  };
 }
 
 function updatePatch(state, task, args) {
@@ -347,6 +465,9 @@ function applyTodoMutation(inputState, args, nowValue = Date.now()) {
     taskById(state, id, true);
     return { state, changed: false, message: `已读取任务 #${id}。` };
   }
+  if (action === 'sync') {
+    return syncTasks(state, args.items, now);
+  }
   if (action === 'create') {
     const task = createTask(state, args, now);
     return { state, changed: true, message: `已创建任务 #${task.id}。` };
@@ -389,11 +510,27 @@ function applyTodoMutation(inputState, args, nowValue = Date.now()) {
   if (action === 'complete' || action === 'finish') {
     const task = taskById(state, positiveId(args.id));
     if (task.closedAt) throw new Error(`任务 #${task.id} 已结束，请先 reopen`);
-    if (task.status === 'completed') {
-      return { state, changed: false, message: `任务 #${task.id} 已完成。` };
+    let changed = false;
+    if (task.status !== 'completed') {
+      changedTask(task, { status: 'completed' }, now);
+      changed = true;
     }
-    changedTask(task, { status: 'completed' }, now);
-    return { state, changed: true, message: `已完成任务 #${task.id}。` };
+    if (args.nextId !== undefined && args.nextId !== null) {
+      const nextTask = taskById(state, positiveId(args.nextId, '下一个任务 ID'));
+      if (nextTask.closedAt) throw new Error(`任务 #${nextTask.id} 已结束，请先 reopen`);
+      if (nextTask.status === 'completed') throw new Error(`任务 #${nextTask.id} 已完成，请先 reopen`);
+      assertTaskReady(state, nextTask);
+      if (nextTask.status !== 'in_progress') {
+        changedTask(nextTask, { status: 'in_progress' }, now);
+        changed = true;
+      }
+      return { state, changed, message: `已完成任务 #${task.id}，并开始任务 #${nextTask.id}。` };
+    }
+    return {
+      state,
+      changed,
+      message: changed ? `已完成任务 #${task.id}。` : `任务 #${task.id} 已完成。`,
+    };
   }
   if (action === 'reopen') {
     const task = taskById(state, positiveId(args.id));
@@ -495,7 +632,9 @@ function createStudioTodoExtension(durable) {
     Type.Literal('completed'),
   ]);
   const taskItem = Type.Object({
+    id: Type.Optional(Type.Number({ minimum: 1, description: 'Existing task ID when updating with sync.' })),
     subject: Type.String({ minLength: 1, maxLength: MAX_SUBJECT_LENGTH }),
+    status: Type.Optional(status),
     description: Type.Optional(Type.String({ maxLength: MAX_DESCRIPTION_LENGTH })),
     activeForm: Type.Optional(Type.String({ maxLength: MAX_ACTIVE_FORM_LENGTH })),
     blockedBy: Type.Optional(Type.Array(Type.Number({ minimum: 1 }), { maxItems: MAX_BLOCKED_BY })),
@@ -504,15 +643,16 @@ function createStudioTodoExtension(durable) {
   const todo = defineTool({
     name: 'todo',
     description: [
-      'Create and maintain the visible execution plan shown above the composer.',
-      'Use scope="goal" for work on the active persistent goal, including resumes; list that scope before creating tasks. Use scope="turn" for independent requests. Ordinary plans belong to this run.',
-      'For multi-step work, call createMany before implementation, then start and complete tasks as work advances.',
-      'Use one in_progress task at a time, complete each task immediately after its verification succeeds, and use update/list/get for the remaining lifecycle operations.',
-      'Do not use todo for a simple one-step request, and do not describe a plan only in prose when this tool is available.',
+      'Maintain the live execution checklist rendered in the conversation stream and progress card.',
+      'Use scope="goal" for work on the active persistent goal, including resumes; list that scope before creating tasks. Use scope="turn" for independent requests.',
+      'For multi-step work (3+ steps), prefer action="sync" to publish or update the full ordered checklist in one call (or createMany with step 1 status="in_progress", and complete with nextId to advance atomically).',
+      'Call todo in parallel with the first tool call of each step so progress updates immediately with zero extra turn latency. Give the active step a concise present-tense activeForm (e.g. "正在检查主题样式") so the live status stays informative.',
+      'Keep one task in_progress at a time, mark the final step completed before your final reply, and skip todo for simple one-step requests.',
     ].join(' '),
     parameters: Type.Object({
       scope: Type.Optional(Type.Union([Type.Literal('turn'), Type.Literal('goal')])),
       action: Type.Union([
+        Type.Literal('sync'),
         Type.Literal('create'),
         Type.Literal('createMany'),
         Type.Literal('update'),
@@ -529,6 +669,7 @@ function createStudioTodoExtension(durable) {
         Type.Literal('clear'),
       ]),
       id: Type.Optional(Type.Number({ minimum: 1, description: 'Target task ID.' })),
+      nextId: Type.Optional(Type.Number({ minimum: 1, description: 'Optional next task ID to start atomically when completing a task.' })),
       ids: Type.Optional(Type.Array(Type.Number({ minimum: 1 }), {
         maxItems: MAX_CREATE_ITEMS,
         description: 'Target IDs for archive or restore.',

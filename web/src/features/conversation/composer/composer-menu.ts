@@ -21,7 +21,7 @@ export const composerCapabilityCategories = [
 
 export function composerMenuAt(value: string, caret: number, previous?: ComposerMenuState | null): ComposerMenuState | null {
   const before = value.slice(0, caret);
-  const slash = before.match(/(?:^|\s)\/([^\s]*)$/u);
+  const slash = before.match(/(?:^|\s)\/([^\s/]*)$/u);
   if (slash) return { kind: 'slash', query: slash[1], start: caret - slash[1].length - 1, end: caret };
   const match = before.match(/(?:^|[^A-Za-z0-9_@"#$\\/\x60])([@#$])([^\s@#$"'()[\]{}\x60]*)$/u);
   if (!match) {

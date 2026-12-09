@@ -36,7 +36,7 @@
 .markdown-plain { white-space: pre-wrap; }
 .markdown > :first-child { margin-top: 0; }
 .markdown > :last-child { margin-bottom: 0; }
-.markdown p { margin: 0 0 15px; }
+.markdown p { margin: 0 0 13px; }
 .markdown h1, .markdown h2, .markdown h3, .markdown h4 { margin: 26px 0 11px; line-height: var(--leading-normal); letter-spacing: -.2px; color: var(--text-1); }
 .markdown h1 { font-size: calc(1em + var(--text-title) - var(--text-body)); }
 .markdown h2 { font-size: calc(1em + var(--text-heading) - var(--text-body)); }
@@ -101,22 +101,72 @@
 .markdown a { color: var(--accent-foreground); text-decoration: underline; text-underline-offset: 2px; }
 .markdown strong { font-weight: var(--weight-bold); }
 .markdown a.md-path-link {
-  display: inline;
-  padding: 0;
-  color: var(--link);
-  text-decoration: underline;
-  text-decoration-color: var(--link-decoration);
-  text-decoration-style: dotted;
-  text-underline-offset: 2px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  padding: 0 6px 0 4px;
+  margin-inline: 1px;
+  vertical-align: -2px;
+  border: 1px solid var(--md-path-border);
+  border-radius: var(--radius-tag);
+  background: var(--md-path-bg);
+  color: var(--text-1);
+  font-weight: var(--weight-medium);
+  line-height: var(--leading-normal);
+  text-decoration: none;
   cursor: pointer;
+  transition: background var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast);
 }
-.markdown a.md-path-link:hover { text-decoration-style: solid; }
-/* Inline code that turned into a path link keeps its code chrome. */
-.markdown a.md-path-link > code { color: inherit; }
+.markdown a.md-path-link:hover {
+  background: var(--md-path-hover-bg);
+  border-color: var(--md-path-hover-border);
+  color: var(--link);
+}
+:root[data-visual-style='pop3d'] .markdown a.md-path-link {
+  border-color: var(--border-strong);
+  box-shadow: 1.5px 1.5px 0 var(--pop3d-shadow);
+}
+:root[data-visual-style='pop3d'] .markdown a.md-path-link .studio-file-icon {
+  filter: drop-shadow(1px 1px 0 var(--pop3d-ink));
+}
+.markdown a.md-path-link .md-path-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+}
+.markdown a.md-path-link .studio-file-icon {
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+}
+.markdown a.md-path-link .md-path-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* Strip nested inline-code chrome so file pills never draw a box inside a box. */
+.markdown a.md-path-link > .md-path-label > code,
+.markdown a.md-path-link > code {
+  padding: 0;
+  margin: 0;
+  border: 0;
+  background: var(--transparent);
+  color: inherit;
+  font-size: var(--markdown-code-size);
+}
 
-.markdown code { padding: 2px 6px; border-radius: var(--radius-tag); background: var(--inline-code-bg, var(--surface-soft)); font: var(--markdown-code-size)/var(--leading-normal) var(--mono); }
-.markdown pre { margin: 14px 0; padding: 14px 16px; overflow: auto; border: 1px solid var(--divider); border-radius: var(--radius-card); background: var(--surface-raised); font: var(--markdown-code-size)/var(--leading-relaxed) var(--mono); }
-.markdown pre code { padding: 0; border: 0; background: var(--transparent); font: inherit; }
+.markdown code {
+  padding: 1px 5px;
+  margin-inline: 1px;
+  border: 1px solid var(--transcript-code-border);
+  border-radius: var(--radius-tag);
+  background: var(--transcript-code-bg);
+  color: var(--text-1);
+  font: var(--markdown-code-size)/var(--leading-tight) var(--mono);
+}
+.markdown pre { margin: 14px 0; padding: 14px 16px; overflow: auto; border: 1px solid var(--divider); border-radius: var(--radius-card); background: var(--code-bg); font: var(--markdown-code-size)/var(--leading-relaxed) var(--mono); }
+.markdown pre code { padding: 0; margin: 0; border: 0; background: var(--transparent); color: inherit; font: inherit; }
 /* 表格与代码块用同一个圆角：外框画在滚动容器上，单元格只画内部线，
  * 否则 collapse 的单元格边框会把圆角顶成直角。 */
 .markdown-table-scroll {

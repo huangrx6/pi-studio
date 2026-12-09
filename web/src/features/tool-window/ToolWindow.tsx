@@ -495,7 +495,9 @@ function ToolGroup({ group, selected, visible, detached, alwaysOnTop, globalPaus
       }]
       : tools;
     const actionItems = kind === 'add' ? addItems : buildTabActionsFor(tabId);
-    const popup = window.toolWindowApi?.popupMenu;
+    // 仅在 AI 浏览器原生 WebContentsView 覆盖内容区时改用系统原生菜单，避免被原生视图遮挡；
+    // 常规标签（终端、普通浏览器、扩展、起始页）保留自定义主题 ActionMenu（含图标与快捷键）。
+    const popup = activeIsAgentStage ? window.toolWindowApi?.popupMenu : undefined;
     if (popup && actionItems.length > 0) {
       const rect = anchor.getBoundingClientRect();
       const nativeItems: ToolWindowNativeMenuItem[] = actionItems.map(item => ({
@@ -515,7 +517,7 @@ function ToolGroup({ group, selected, visible, detached, alwaysOnTop, globalPaus
         ? null
         : (kind === 'add' ? { kind: 'add', anchor } : { kind: 'tabs', tabId, anchor })
     ));
-  }, [active, buildTabActionsFor, command, tools]);
+  }, [active, activeIsAgentStage, buildTabActionsFor, command, tools]);
 
   const agentTabs = useMemo(() => tabs.filter(tab => Boolean(tab.agentOwnerKey)), [tabs]);
   const agentSummary = useMemo(() => summarizeAgentTabs(agentTabs, agentTabStates), [agentTabs, agentTabStates]);

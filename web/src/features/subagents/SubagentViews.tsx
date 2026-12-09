@@ -22,7 +22,6 @@ import {
   Trash2,
 } from 'lucide-react';
 import { LoadingIndicator, LoadingState } from '../../shared/ui/LoadingState';
-import { SettingsEmptyState } from '../../shared/settings/SettingsEmptyState';
 import type { ModelSelection } from '../../types/model-types';
 import type { StepCollapse, StepDisplay } from '../../shared/lib/preferences';
 import type { SubagentBudgetSnapshot, SubagentChild, SubagentTranscript } from '../../types/subagent-types';
@@ -31,7 +30,6 @@ import { AssistantTurnView } from '../conversation/transcript/AssistantTurn';
 import { groupTranscript } from '../conversation/transcript/turn-content';
 import { Select } from '../../shared/ui/Select';
 import { SessionViewHeader } from '../../shell/session/SessionViewHeader';
-import { SearchEmptyArt, SubagentDispatchArt, TranscriptEmptyArt } from '../../shell/session/SessionEmptyArt';
 import { errorText } from '../../shared/lib/error-text';
 import { duration, hasEnded, isActive, liveDuration, needsAttention, STATUS_LABEL, statusIcon, tokenCount } from './subagent-display';
 import { SubagentFlow } from './SubagentFlow';
@@ -181,6 +179,7 @@ export function SubagentOverview({
   selection,
   refreshing,
   error,
+  onBack,
   onRefresh,
   onOpenChild,
   onDeleteChild,
@@ -197,6 +196,7 @@ export function SubagentOverview({
   selection: ModelSelection;
   refreshing: boolean;
   error?: string | null;
+  onBack?: () => void;
   onRefresh: () => void;
   onOpenChild: (child: SubagentChild) => void;
   onDeleteChild: (child: SubagentChild) => void;
@@ -268,6 +268,7 @@ export function SubagentOverview({
 
   return <div className="agent-overview" hidden={hidden}>
     <SessionViewHeader className="agent-overview-head" title="子智能体"
+      back={onBack ? { label: '返回进展', onClick: onBack } : undefined}
       summary={overviewSummary}>
       <div className="agent-overview-actions">
         {children.length > 1 && <div className="agent-overview-layout" role="group" aria-label="子智能体视图">
@@ -362,21 +363,11 @@ export function SubagentOverview({
           ))}
         </section>
       : !children.length && refreshing ? <LoadingState variant="section">正在读取任务列表…</LoadingState>
-      : !children.length && error ? null : children.length ? <SettingsEmptyState
-        variant="stage"
-        heading="h3"
-        role="status"
-        visual={<SearchEmptyArt />}
-        title="暂无匹配的子智能体"
-        description="可调整上方搜索词或状态筛选。"
-      /> : <SettingsEmptyState
-        variant="stage"
-        heading="h3"
-        role="status"
-        title="暂无子智能体"
-        description="主智能体分派任务后，可在此查看进度与日志。"
-        visual={<SubagentDispatchArt />}
-      />}
+      : !children.length && error ? null : children.length ? <p className="inspector-empty-note" role="status">
+        没有匹配的子智能体
+      </p> : <p className="inspector-empty-note" role="status">
+        暂无子智能体
+      </p>}
   </div>;
 }
 
@@ -506,14 +497,9 @@ export function SubagentTranscriptView({
               onOpenFile={onOpenFile}
             />)}
         </div>}
-        {!loading && !error && transcript && turns.length === 0 && <SettingsEmptyState
-          variant="stage"
-          heading="h3"
-          role="status"
-          visual={<TranscriptEmptyArt />}
-          title="这份会话还没有消息"
-          description="子智能体开始执行并产出推理或工具调用后，详细轨迹会实时显示在这里。"
-        />}
+        {!loading && !error && transcript && turns.length === 0 && <p className="inspector-empty-note" role="status">
+          暂无会话消息
+        </p>}
       </div>
     </div>
   </div>;

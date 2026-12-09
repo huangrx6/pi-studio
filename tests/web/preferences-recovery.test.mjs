@@ -338,10 +338,12 @@ test('visualStyle defaults to sculpture, validates values, and syncs to dataset'
 
 test('composerAtmosphere defaults to snow, validates styles, and syncs to dataset', () => {
   assert.equal(DEFAULT_PREFERENCES.composerAtmosphere, 'snow');
-  for (const style of ['off', 'snow', 'sakura', 'fireflies', 'rain', 'aurora']) {
+  for (const style of ['off', 'snow', 'sakura', 'rain']) {
     assert.equal(normalizePreferences({ composerAtmosphere: style }).composerAtmosphere, style);
   }
-  assert.equal(normalizePreferences({ composerAtmosphere: 'unknown' }).composerAtmosphere, 'snow');
+  for (const retired of ['unknown', 'aurora', 'fireflies']) {
+    assert.equal(normalizePreferences({ composerAtmosphere: retired }).composerAtmosphere, 'snow');
+  }
 
   const root = {
     dataset: {},
@@ -351,4 +353,11 @@ test('composerAtmosphere defaults to snow, validates styles, and syncs to datase
   assert.equal(root.dataset.composerAtmosphere, 'sakura');
   applyWindowAppearance(normalizePreferences({ composerAtmosphere: 'off' }), root);
   assert.equal(root.dataset.composerAtmosphere, 'off');
+});
+
+test('inspectorDefaultOpen defaults to true and validates boolean values', () => {
+  assert.equal(DEFAULT_PREFERENCES.inspectorDefaultOpen, true);
+  assert.equal(normalizePreferences({ inspectorDefaultOpen: false }).inspectorDefaultOpen, false);
+  assert.equal(normalizePreferences({ inspectorDefaultOpen: true }).inspectorDefaultOpen, true);
+  assert.equal(normalizePreferences({ inspectorDefaultOpen: 'no' }).inspectorDefaultOpen, true);
 });

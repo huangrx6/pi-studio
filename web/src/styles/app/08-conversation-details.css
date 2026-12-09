@@ -15,7 +15,7 @@ Markdown 在这里被重新调大行高，标题改用衬线展示字体。 */
 .assistant-turn-rail { position: absolute; top: 1px; left: 0; z-index: 1; display: flex; justify-content: center; }
 .assistant-turn-rail::after { display: none; }
 .assistant-turn-head { display: flex; align-items: center; gap: 8px; min-height: 24px; margin-bottom: 10px; padding-left: 30px; }
-.assistant-turn-main { min-width: 0; }
+.assistant-turn-main { min-width: 0; -webkit-font-smoothing: antialiased; }
 .assistant-orb { display: grid; place-items: center; width: 22px; height: 22px; border: 0; border-radius: var(--radius-tag); background: transparent; color: var(--text-1); font: var(--weight-semibold) var(--text-body)/1 var(--font); box-shadow: none; }
 .assistant-orb .pi-mark { width: calc(var(--icon-md) + 2px); }
 .assistant-turn.is-live .assistant-orb { border: 0; background: transparent; color: var(--accent-foreground); box-shadow: none; }
@@ -78,7 +78,18 @@ Markdown 在这里被重新调大行高，标题改用衬线展示字体。 */
 代码块回到表面色背景。前面的回复卡片规则已被本条覆盖。 */
 
 .assistant-response { margin: 12px 0 0; padding: 0; border: 0; border-radius: 0; background: var(--transparent); box-shadow: none; }
-.assistant-response.has-preceding-activity { margin-top: 16px; }
+.assistant-response.has-preceding-activity { margin-top: 14px; }
+/* Interstitial progress narration stays calmer so the final answer commands focus. */
+.assistant-response.is-narration { margin: 8px 0 6px; }
+.assistant-response.is-narration .markdown { color: var(--narration-text); }
+.assistant-response.is-narration .markdown p { margin-bottom: 10px; }
+.assistant-response.is-narration .markdown code { color: var(--narration-text); }
+/* Clean editorial break when transitioning from execution steps into the final answer. */
+.assistant-response.is-final-answer {
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--divider);
+}
 .assistant-response-divider {
   display: flex;
   align-items: center;
@@ -102,8 +113,11 @@ Markdown 在这里被重新调大行高，标题改用衬线展示字体。 */
 }
 .assistant-response::before { display: none; }
 .assistant-response .markdown { font-size: var(--chat-font-size); line-height: var(--chat-line-height); line-height: round(up, calc(var(--chat-font-size) * var(--chat-line-height)), 1px); }
-.assistant-response .markdown pre { border-color: var(--border); background: var(--surface); }
-.assistant-response .markdown code { background: var(--surface-soft); }
+.assistant-response .markdown pre { border-color: var(--divider); background: var(--code-bg); }
+.assistant-response .markdown code { background: var(--transcript-code-bg); border-color: var(--transcript-code-border); }
+.assistant-response .markdown pre code { background: var(--transparent); border: 0; }
+.assistant-response .markdown a.md-path-link > .md-path-label > code,
+.assistant-response .markdown a.md-path-link > code { background: var(--transparent); border: 0; }
 
 /* Open execution canvas: dot grid, vertical thread, colored nodes, soft log rows. */
 
