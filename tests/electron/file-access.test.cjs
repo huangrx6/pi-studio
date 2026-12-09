@@ -52,10 +52,16 @@ function loadResolver() {
         return { readFilePreview: () => ({ kind: 'text', text: '' }), readFilePreviewAt: () => ({ kind: 'text', text: '' }) };
       }
       if (name === './file-target.cjs') {
+        const external = (requested, { cwd } = {}) => {
+          calls.push({ source: 'external', cwd, requested });
+          return '/resolved/external';
+        };
         return {
-          resolveUserTarget: (requested, { cwd } = {}) => {
-            calls.push({ source: 'external', cwd, requested });
-            return '/resolved/external';
+          resolveUserTarget: external,
+          resolveUserEntry: external,
+          inspectUserEntry: (requested, { cwd } = {}) => {
+            calls.push({ source: 'inspect', cwd, requested });
+            return requested.startsWith('/real/') ? { target: requested, kind: 'directory' } : null;
           },
         };
       }
@@ -80,7 +86,7 @@ function loadResolver() {
       return loadDependency(name);
     },
   }, { filename });
-  return { resolveFileRequest: module.exports.resolveFileRequest, calls };
+  return { ...module.exports, calls };
 }
 
 test('file operations route workspace, attachment, turn-diff, and external paths through their own guards', () => {
@@ -132,6 +138,20 @@ test('file operations route workspace, attachment, turn-diff, and external paths
       requested: '~/Downloads/report.xlsx',
     },
   ]);
+});
+
+test('path candidates are inspected in input order and reject oversized or malformed batches', () => {
+  const { inspectPathCandidates, calls } = loadResolver();
+  // Objects built inside the vm context carry a foreign Object.prototype; normalise before comparing.
+  assert.deepEqual(
+    JSON.parse(JSON.stringify(inspectPathCandidates({ cwd: '/workspace', paths: ['/real/dir/', '/eval', 'docs/PLAN.md'] }))),
+    [{ exists: true, kind: 'directory' }, { exists: false }, { exists: false }],
+  );
+  assert.deepEqual(calls.map(call => call.requested), ['/real/dir/', '/eval', 'docs/PLAN.md']);
+  assert.throws(() => inspectPathCandidates({ paths: new Array(65).fill('/x') }), /无效的路径列表/);
+  assert.throws(() => inspectPathCandidates({ paths: ['/x', 42] }), /无效的路径列表/);
+  assert.throws(() => inspectPathCandidates({ paths: ['/x', ''] }), /无效的路径列表/);
+  assert.throws(() => inspectPathCandidates({}), /无效的路径列表/);
 });
 
 test('installed skill directories inside Studio skill roots are allowed for read-only inspection', () => {

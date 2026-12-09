@@ -5,6 +5,8 @@ const os = require('node:os');
 const path = require('node:path');
 const {
   expandUserPath,
+  inspectUserEntry,
+  resolveUserEntry,
   resolveUserTarget,
 } = require('../../electron/main/domains/workspace/file-target.cjs');
 
@@ -66,4 +68,30 @@ test('凭据目录与系统目录在任何写法下都被拒绝', () => {
   assert.throws(() => resolveUserTarget('/private/etc/hosts'), /不在预览范围内/);
   assert.throws(() => resolveUserTarget('/System/Library/CoreServices/SystemVersion.plist'), /不在预览范围内/);
   assert.throws(() => resolveUserTarget(path.join(os.homedir(), 'credentials.json')), /可能包含凭据/);
+});
+
+test('Finder 定位与「打开方式」接受目录，预览目标仍然只接受文件', () => {
+  const root = fixture();
+  const realRoot = fs.realpathSync(root);
+  assert.equal(resolveUserEntry('out', { cwd: root }), path.join(realRoot, 'out'));
+  assert.equal(resolveUserEntry('out/report.xlsx', { cwd: root }), path.join(realRoot, 'out', 'report.xlsx'));
+  assert.throws(() => resolveUserEntry('out/missing.txt', { cwd: root }), /文件不存在或无法访问/);
+  assert.throws(() => resolveUserTarget('out', { cwd: root }), /不是文件/);
+  assert.throws(() => resolveUserEntry(path.join(os.homedir(), '.ssh')), /不在预览范围内/);
+});
+
+test('inspectUserEntry 只为磁盘上真实存在的文件与目录返回结果，其余一律 null', () => {
+  const root = fixture();
+  const realRoot = fs.realpathSync(root);
+  assert.deepEqual(inspectUserEntry('out/report.xlsx', { cwd: root }), { target: path.join(realRoot, 'out', 'report.xlsx'), kind: 'file' });
+  assert.deepEqual(inspectUserEntry('./out', { cwd: root }), { target: path.join(realRoot, 'out'), kind: 'directory' });
+  assert.deepEqual(inspectUserEntry(path.join(root, 'out/report.xlsx')), { target: path.join(realRoot, 'out', 'report.xlsx'), kind: 'file' });
+  // 聊天正文里的 URL 片段、不存在的交付物、空串与受保护位置都不是可点击的文件。
+  assert.equal(inspectUserEntry('/eval'), null);
+  assert.equal(inspectUserEntry('output/交付.docx', { cwd: root }), null);
+  assert.equal(inspectUserEntry('out/report.xlsx'), null);
+  assert.equal(inspectUserEntry('   '), null);
+  assert.equal(inspectUserEntry('a\0b'), null);
+  assert.equal(inspectUserEntry(path.join(os.homedir(), '.ssh', 'id_rsa')), null);
+  assert.equal(inspectUserEntry(path.join(os.homedir(), 'credentials.json')), null);
 });

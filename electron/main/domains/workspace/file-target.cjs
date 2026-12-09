@@ -108,10 +108,11 @@ function assertNotProtected(target) {
 }
 
 /**
- * 解析一条用户可见的文件引用。
+ * 定位一条用户可见的文件引用：展开、解析、保护检查、realpath，并给出条目类型。
  * 相对路径以当前会话工作目录为基准，工作目录缺失时退回主目录。
+ * 找不到时抛错；调用方决定文件、目录各自是否可用。
  */
-function resolveUserTarget(input, { cwd } = {}) {
+function locateUserEntry(input, { cwd } = {}) {
   const expanded = expandUserPath(input);
   const base = typeof cwd === 'string' && path.isAbsolute(cwd) ? cwd : os.homedir();
   const absolute = path.isAbsolute(expanded) ? path.normalize(expanded) : path.resolve(base, expanded);
@@ -133,8 +134,36 @@ function resolveUserTarget(input, { cwd } = {}) {
   } catch {
     throw new Error('文件不存在或无法访问');
   }
-  if (!stat.isFile()) throw new Error('不是文件');
+  const kind = stat.isFile() ? 'file' : stat.isDirectory() ? 'directory' : 'other';
+  return { target, kind, expanded };
+}
+
+/** 解析一条用户可见的文件引用（预览用）：只接受普通文件。 */
+function resolveUserTarget(input, options) {
+  const { target, kind } = locateUserEntry(input, options);
+  if (kind !== 'file') throw new Error('不是文件');
   return target;
+}
+
+/** 解析一条用户可见的引用，文件与目录都接受：供 Finder 定位、打开方式等不读内容的能力使用。 */
+function resolveUserEntry(input, options) {
+  const { target, kind } = locateUserEntry(input, options);
+  if (kind === 'other') throw new Error('不是文件或目录');
+  return target;
+}
+
+/**
+ * 只判断引用在磁盘上是否存在，任何失败都返回 null：供渲染层决定聊天正文里的
+ * 路径候选要不要渲染成链接。与 resolveUserTarget 共用同一套保护规则，
+ * 受保护的位置在这里同样“不存在”，不泄露它们是否真实存在。
+ */
+function inspectUserEntry(input, options) {
+  try {
+    const { target, kind } = locateUserEntry(input, options);
+    return kind === 'other' ? null : { target, kind };
+  } catch {
+    return null;
+  }
 }
 
 module.exports = {
@@ -142,5 +171,7 @@ module.exports = {
   PROTECTED_HOME_DIRECTORIES,
   assertNotProtected,
   expandUserPath,
+  inspectUserEntry,
+  resolveUserEntry,
   resolveUserTarget,
 };

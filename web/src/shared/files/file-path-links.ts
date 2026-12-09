@@ -9,6 +9,10 @@
  * The rules stay deliberately conservative: a candidate must either start with
  * an explicit path root, or end in a known file extension. Anything that could
  * be prose (spaces, punctuation-heavy, URLs, emails) is left as plain text.
+ *
+ * A token passing these rules is only a *candidate*: `/eval` and `/etc/hosts`
+ * share the same shape. The renderer confirms candidates against the disk
+ * (see path-existence.ts) before turning them into links.
  */
 
 export const KNOWN_EXTENSIONS = new Set([

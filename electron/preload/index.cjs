@@ -353,6 +353,7 @@ contextBridge.exposeInMainWorld('piApi', {
   filePreviewAbsolute: (payload) => ipcRenderer.invoke('pi:file-preview-absolute', payload),
   attachmentFile: (payload) => ipcRenderer.invoke('pi:attachment-file', payload),
   fileActions: (payload) => ipcRenderer.invoke('pi:file-actions', payload),
+  pathInspect: (payload) => ipcRenderer.invoke('pi:path-inspect', payload),
   openWith: (payload) => ipcRenderer.invoke('pi:open-with', payload),
   revealFile: (payload) => ipcRenderer.invoke('pi:reveal-file', payload),
   openExternal: (url) => ipcRenderer.invoke('pi:open-external', url),

@@ -9,8 +9,8 @@ import type { Element, ElementContent, Root, RootContent } from 'hast';
  *   - plain prose tokens such as 见 travel/notes.md — the token alone is a path.
  *
  * Code blocks (`pre`), existing links (`a`) and non-path prose are untouched.
- * The link carries `dataPath` so the renderer can open a preview instead of
- * navigating the window.
+ * The link carries `dataPath` so the renderer can confirm the path on disk and
+ * open a preview instead of navigating the window.
  */
 
 function linkFor(value: string): Element {

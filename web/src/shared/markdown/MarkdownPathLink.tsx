@@ -1,15 +1,22 @@
 /**
  * A local path rendered as an in-text link.
  *
- * Left click asks the host to open the file preview; right click offers the same
- * actions the file panel already exposes (Finder, applications, copy path).
- * Paths resolve against the conversation working directory, so relative
- * deliverables such as `travel/一周旅游计划.md` open where the model meant.
+ * The markdown detector only nominates candidates from text shape; the link
+ * itself appears once the main process confirms the path exists on disk. A URL
+ * fragment such as `/eval`, or a deliverable that was moved, therefore stays
+ * plain text instead of becoming a link that fails on click.
+ *
+ * Left click opens files in the preview and reveals directories in Finder;
+ * right click offers the same actions the file panel exposes (Finder,
+ * applications, copy path). Paths resolve against the conversation working
+ * directory, so relative deliverables such as `travel/一周旅游计划.md` open
+ * where the model meant.
  */
 import { useContext, useState } from 'react';
 import type { ReactNode } from 'react';
 import { ActionMenu, type MenuAction } from '../ui/ActionMenu';
 import { isAbsoluteFileToken, resolvePathToken } from '../files/file-path-links.ts';
+import { usePathExistence } from '../files/path-existence.ts';
 import { revealFileLabel } from '../lib/desktop-platform';
 import { MarkdownActions } from './markdown-actions';
 
@@ -20,8 +27,17 @@ export function MarkdownPathLink({ path, children }: { path: string; children: R
   const [menu, setMenu] = useState<{ x: number; y: number; apps: FileApp[] } | null>(null);
   const resolvedTurnTarget = resolvePath?.(path);
   const target = resolvedTurnTarget || resolvePathToken(path, cwd);
-  const source = isAbsoluteFileToken(target) ? 'external' : 'workspace';
-  const openPreview = () => {
+  const source = !cwd || isAbsoluteFileToken(target) ? 'external' : 'workspace';
+  const existence = usePathExistence(cwd, target);
+  // Not confirmed on disk: keep the text exactly as written, with no link affordance.
+  if (existence.state !== 'exists') return <>{children}</>;
+  const isDirectory = existence.kind === 'directory';
+  const reveal = () => { void window.piApi.revealFile({ cwd, path: target, source }); };
+  const openTarget = () => {
+    if (isDirectory) {
+      reveal();
+      return;
+    }
     if (resolvedTurnTarget && openFile) {
       openFile(resolvedTurnTarget);
       return;
@@ -39,29 +55,32 @@ export function MarkdownPathLink({ path, children }: { path: string; children: R
     }
   }
 
-  const items: MenuAction[] = menu ? [
-    { label: '打开预览', run: openPreview },
-    { label: revealFileLabel(), run: () => { void window.piApi.revealFile({ cwd, path: target, source }); } },
-    ...menu.apps.map((app) => ({
-      label: `用 ${app.name} 打开`,
-      run: () => { void window.piApi.openWith({ cwd, path: target, source, appPath: app.path }); },
-    })),
-    {
-      label: '复制路径',
-      run: () => {
-        void navigator.clipboard?.writeText(target);
+  const items: MenuAction[] = [];
+  if (menu) {
+    if (!isDirectory) items.push({ label: '打开预览', run: openTarget });
+    items.push(
+      { label: revealFileLabel(), run: reveal },
+      ...menu.apps.map((app) => ({
+        label: `用 ${app.name} 打开`,
+        run: () => { void window.piApi.openWith({ cwd, path: target, source, appPath: app.path }); },
+      })),
+      {
+        label: '复制路径',
+        run: () => {
+          void navigator.clipboard?.writeText(target);
+        },
       },
-    },
-  ] : [];
+    );
+  }
 
   return <>
     <a
       className="md-path-link"
       href="#"
-      title={target}
+      title={isDirectory ? `${target} — ${revealFileLabel()}` : target}
       onClick={(event) => {
         event.preventDefault();
-        openPreview();
+        openTarget();
       }}
       onContextMenu={(event) => {
         event.preventDefault();

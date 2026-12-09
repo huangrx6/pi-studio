@@ -19,7 +19,7 @@ const {
 } = require('./workspace.cjs');
 const { searchFileContents } = require('./workspace-text-search.cjs');
 const { readFilePreview, readFilePreviewAt } = require('./file-preview.cjs');
-const { assertNotProtected, resolveUserTarget } = require('./file-target.cjs');
+const { assertNotProtected, inspectUserEntry, resolveUserEntry, resolveUserTarget } = require('./file-target.cjs');
 const { normalizeExternalHttpUrl } = require('../../core/external-url.cjs');
 const { applicationsForFile, applicationIcon, openWithApp } = require('./mac-apps.cjs');
 const { resolveAttachmentFile } = require('../conversation/attachments.cjs');
@@ -111,8 +111,26 @@ function resolveFileRequest({ cwd, path: requested, source = 'workspace', sessio
   if (source === 'workspace') return workspaceFile(assertReadableRoot(cwd), requested);
   if (source === 'attachment') return resolveAttachmentFile(requested);
   if (source === 'diff') return resolveTurnDiffAbsoluteFile({ sessionId, path: requested });
-  if (source === 'external') return resolveUserTarget(requested, { cwd });
+  // 文件与目录都接受：这里的调用方（Finder 定位、打开方式）不读文件内容。
+  if (source === 'external') return resolveUserEntry(requested, { cwd });
   throw new Error('文件来源无效');
+}
+
+/** 单次最多确认多少个路径候选：渲染层按同一上限分批。 */
+const PATH_INSPECT_LIMIT = 64;
+
+/**
+ * 聊天正文里的路径候选只靠文本形状提名的，这里批量确认磁盘上是否真实存在，
+ * 渲染层只为命中的候选渲染链接。保护规则与预览一致，返回顺序与入参一一对齐。
+ */
+function inspectPathCandidates({ cwd, paths } = {}) {
+  if (!Array.isArray(paths) || paths.length > PATH_INSPECT_LIMIT || paths.some(item => typeof item !== 'string' || !item)) {
+    throw new Error('无效的路径列表');
+  }
+  return paths.map(requested => {
+    const hit = inspectUserEntry(requested, { cwd });
+    return hit ? { exists: true, kind: hit.kind } : { exists: false };
+  });
 }
 
 function registerFilesIpc() {
@@ -180,6 +198,11 @@ function registerFilesIpc() {
     }
     const target = resolveUserTarget(requested, { cwd });
     return readFilePreviewAt(target, target);
+  });
+  // 聊天正文里提到的路径：只为磁盘上真实存在的候选渲染链接。
+  ipcMain.handle('pi:path-inspect', (event, payload) => {
+    assertMainWindow(event);
+    return inspectPathCandidates(payload);
   });
 
   // 「打开方式」候选应用 + 图标
@@ -299,4 +322,4 @@ function registerFilesIpc() {
   });
 }
 
-module.exports = { registerFilesIpc, resolveFileRequest };
+module.exports = { registerFilesIpc, resolveFileRequest, inspectPathCandidates };
