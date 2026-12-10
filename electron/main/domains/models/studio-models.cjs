@@ -20,7 +20,7 @@ const {
   DEFAULT_USD_TO_CNY_RATE,
   normalizeFxRate,
   resolveModelPricing,
-} = require('../usage/pricing-engine.cjs');
+} = require('../usage/index.cjs');
 const CATALOG_REVISION_KEY = 'studio.models.catalogRevision';
 // v1 copied every bundled provider and model into SQLite as enabled. v2 keeps
 // the bundled definitions as a lookup catalog and requires explicit setup.

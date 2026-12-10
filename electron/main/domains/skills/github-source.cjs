@@ -2,7 +2,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { extractZipArchive, DEFAULT_ARCHIVE_LIMITS } = require('../extensions/extension-archive.cjs');
+const { extractZipArchive, DEFAULT_ARCHIVE_LIMITS } = require('../extensions/index.cjs');
 const { quarantineDirectory } = require('../../core/studio-paths.cjs');
 const { removeEmptyQuarantine } = require('./cleanup.cjs');
 const { inspectSkillDirectory, directoryDetails } = require('./instructions.cjs');

@@ -4,8 +4,8 @@ import vm from 'node:vm';
 import test from 'node:test';
 import ts from 'typescript';
 
-const source = fs.readFileSync(new URL('../../web/src/shell/hooks/useAppSettings.ts', import.meta.url), 'utf8');
-const ast = ts.createSourceFile('useAppSettings.ts', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+const source = fs.readFileSync(new URL('../../web/src/shell/hooks/useExtensionResourceActions.ts', import.meta.url), 'utf8');
+const ast = ts.createSourceFile('useExtensionResourceActions.ts', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
 const names = ['acceptExtensionResources', 'runExtensionWrite', 'refreshSavedExtensionConfiguration', 'deleteExtension', 'toggleExtension', 'trustExtension', 'rollbackExtension', 'reloadExtensions'];
 const extracted = new Map();
 function visit(node) { if (ts.isFunctionDeclaration(node) && names.includes(node.name?.text)) extracted.set(node.name.text, node.getText(ast)); ts.forEachChild(node, visit); }

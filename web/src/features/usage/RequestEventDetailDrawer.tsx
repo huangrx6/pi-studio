@@ -22,7 +22,7 @@ import type {
   RequestEventItem,
   UsageCurrency,
 } from '../../types/usage-types';
-import { RequestInspector } from '../conversation/diff-and-trace/ModelRequestTrace';
+import { RequestInspector } from '../../shared/ui/ModelRequestTrace';
 import {
   buildEventDiagnostics,
   currencySymbol,
@@ -534,7 +534,7 @@ export function RequestEventDetailDrawer({
 
   return (
     <SideDrawer
-      label="请求事件详情"
+      label="调用记录详情"
       className="req-detail-drawer"
       onClose={onClose}
     >

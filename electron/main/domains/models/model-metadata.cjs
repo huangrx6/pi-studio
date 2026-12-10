@@ -22,7 +22,7 @@ const {
 const {
   modelCatalogsDirectory,
 } = require('../../core/studio-paths.cjs');
-const { extractCatalogCost } = require('../usage/pricing-engine.cjs');
+const { extractCatalogCost } = require('../usage/index.cjs');
 
 const MODELS_DEV_URL = 'https://models.dev/api.json';
 const MODELS_DEV_CACHE_VERSION = 1;

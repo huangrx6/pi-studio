@@ -19,7 +19,7 @@ const MAX_DELAY = 2 ** 31 - 1;
 
 function logPlanWarn(event, message, error, ctx) {
   try {
-    require('../logs/app-logger.cjs').getAppLogger().warn('plans', event, message, {
+    require('../logs/index.cjs').getAppLogger().warn('plans', event, message, {
       ...(ctx ? { ctx } : {}),
       err: error,
     });
@@ -92,7 +92,7 @@ class PlanScheduler {
       if (Number.isFinite(next)) this.arm(next - this.now());
     } catch (error) {
       try {
-        require('../logs/app-logger.cjs').getAppLogger().error('plans', 'plans.scheduler_state_read_failed', 'Unable to read plan scheduler state', { err: error });
+        require('../logs/index.cjs').getAppLogger().error('plans', 'plans.scheduler_state_read_failed', 'Unable to read plan scheduler state', { err: error });
       } catch { /* best effort */ }
       this.arm(30000);
     }
@@ -239,7 +239,7 @@ class PlanScheduler {
       this.clearTimer(this.alarm);
       this.alarm = null;
       try {
-        require('../logs/app-logger.cjs').getAppLogger().error('plans', 'plans.run_result_save_failed', 'Unable to save plan run result', {
+        require('../logs/index.cjs').getAppLogger().error('plans', 'plans.run_result_save_failed', 'Unable to save plan run result', {
           ctx: { planId: String(run?.plan_id ?? ''), runId: String(run?.id ?? '') },
           err: error,
         });

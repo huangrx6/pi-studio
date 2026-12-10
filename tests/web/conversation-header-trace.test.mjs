@@ -39,6 +39,8 @@ function renderHeader({ isNewConversation = false, tabs } = {}) {
   const { ConversationHeader } = compile('../../web/src/shell/session/ConversationHeader.tsx', {
     react: React,
     'lucide-react': icons,
+    '../../features/extensions/ExtensionStatusDetailPopover': { ExtensionStatusDetailPopover: () => null },
+    '../../features/extensions/ExtensionSummaries': { ExtensionSummaries: () => null },
     '../../shared/ui/LoadingState': { LoadingIndicator: () => null },
     '../layout/ShellLayout': shellLayout,
   });

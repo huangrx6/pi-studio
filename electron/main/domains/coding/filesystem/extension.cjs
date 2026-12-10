@@ -3,7 +3,7 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { Worker } = require('node:worker_threads');
-const toolSchema = require('../../tools/tool-schema.cjs');
+const { toolSchema } = require('../../tools/index.cjs');
 
 const MAX_GREP_PATTERN_LENGTH = 512;
 const MAX_GREP_FILE_BYTES = 2 * 1024 * 1024;

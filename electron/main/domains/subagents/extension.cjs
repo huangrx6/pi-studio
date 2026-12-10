@@ -12,7 +12,7 @@ const { stopBackgroundRequests } = require('./queue.cjs');
 const { childReport, supervisorQuestion, deliverChildMessages, deliverySchema } = require('./messages.cjs');
 const { bindProviderOwner } = require('./model-governance.cjs');
 const { joinBackgroundReports } = require('./join.cjs');
-const toolSchema = require('../tools/tool-schema.cjs');
+const { toolSchema } = require('../tools/index.cjs');
 const {
   createProtocol,
   createReporter,

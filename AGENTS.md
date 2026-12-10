@@ -11,7 +11,7 @@
 - `electron/main/index.cjs`：应用生命周期与主进程模块组装。桌面后端在本地 Electron 中运行。
 - `electron/main/core/`：应用状态、SQLite、路径与共享基础能力。
 - `electron/main/runtime/`：Pi Durable 组合、显式内置能力注册表与会话运行时核心代码。
-- `electron/main/domains/`：按业务领域垂直内聚的主进程能力包（`appearance`、`browser`、`coding`、`conversation`、`desktop-control`、`extensions`、`git`、`harness`、`keep-awake`、`logs`、`mcp`、`models`、`network`、`permissions`、`plans`、`plugins`、`remote-control`、`remote-hosts`、`runtime-services`、`secrets`、`skills`、`storage`、`subagents`、`team`、`temporary-chat`、`terminal`、`tools`、`updates`、`usage`、`workspace`）；每个领域将自身的内置能力（`manifest.cjs` / `extension.cjs` / `index.cjs`）、服务实现与 `ipc.cjs` 收口在同一目录内，前后端保持同名对齐。
+- `electron/main/domains/`：按业务领域垂直内聚的主进程能力包（`appearance`、`browser`、`coding`、`conversation`、`desktop-control`、`extensions`、`git`、`harness`、`logs`、`mcp`、`models`、`network`、`permissions`、`plans`、`plugins`、`remote-control`、`remote-hosts`、`runtime-services`、`secrets`、`skills`、`storage`、`subagents`、`team`、`temporary-chat`、`terminal`、`tools`、`updates`、`usage`、`workspace`）；每个领域将自身的内置能力（`manifest.cjs` / `extension.cjs` / `index.cjs`）、服务实现与 `ipc.cjs` 收口在同一目录内，前后端保持同名对齐。
 - `electron/main/services/`：仅保留跨领域桌面壳层与设置基础服务，聚合为 `window/`、`menu-bar/`、`tool-window/` 三个子目录与 `settings.cjs`。
 - `electron/main/ipc/`：仅保留主进程 IPC 汇总入口（`index.cjs`）、通用设置（`settings.cjs`）与系统操作（`system.cjs`）；所有业务领域 IPC 放在对应 `domains/<domain>/ipc*.cjs`。
 - `electron/preload/`：主窗口与菜单栏窗口的隔离桥接，不承载后端服务逻辑。

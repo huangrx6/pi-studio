@@ -11,10 +11,92 @@
   container: conversation-header / inline-size;
 }
 
+.chat-header:has(> .studio-status-details) {
+  z-index: 31;
+}
+
 .chat-header .chat-actions {
   z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   flex: none;
   color: var(--icon);
+  -webkit-app-region: no-drag;
+}
+
+.chat-header .chat-actions .git-status-context {
+  max-width: min(34vw, 280px);
+  margin-inline-end: 0;
+}
+
+.chat-header .extension-summaries.is-header {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+}
+
+.chat-header .extension-summaries.is-header .extension-summary-item {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: var(--icon-button-compact);
+  padding: 0 7px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--muted);
+  font-size: var(--text-caption);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.chat-header .extension-summaries.is-header .extension-summary-item.is-icon-only {
+  width: var(--icon-button-compact);
+  padding: 0;
+}
+
+.chat-header .extension-summaries.is-header .extension-summary-item > svg {
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+  flex-shrink: 0;
+}
+
+.chat-header .extension-summaries.is-header .extension-status-glyph[data-color="neutral"] {
+  color: currentColor !important;
+}
+
+.chat-header .extension-summaries.is-header button.extension-summary-item:hover {
+  color: var(--text);
+  background: var(--nav-hover-bg);
+}
+
+.chat-header .extension-summaries.is-header button.extension-summary-item[aria-expanded="true"] {
+  color: var(--text);
+  background: var(--nav-selected-bg);
+}
+
+.chat-header .studio-status-details.is-header-popover {
+  position: absolute;
+  top: calc(100% + 10px);
+  right: 10px;
+  bottom: auto;
+  z-index: 32;
+  display: flex;
+  flex-direction: column;
+  width: min(440px, calc(100% - 20px));
+  max-height: min(68vh, 560px);
+  overflow: hidden;
+  transform-origin: top right;
+  -webkit-app-region: no-drag;
+}
+
+.chat-header .studio-status-details.is-header-popover[data-size="compact"]:has(> .extension-view-panel) {
+  width: min(320px, calc(100% - 20px));
+  height: auto;
 }
 
 .chat-header .chat-actions .icon-button.is-active { background: var(--surface-soft); color: var(--text); }

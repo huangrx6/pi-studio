@@ -1,4 +1,4 @@
-const { builtinToolContributions } = require('../tools/builtin-tool-contributions.cjs');
+const { builtinToolContributions } = require('../tools/index.cjs');
 
 module.exports = Object.freeze([
   {

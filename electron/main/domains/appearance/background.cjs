@@ -8,7 +8,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { mediaResponse } = require('../conversation/media-response.cjs');
+const { mediaResponse } = require('../../core/media-response.cjs');
 const {
   displayCachePath,
   optimizeImportedBackgroundImage,

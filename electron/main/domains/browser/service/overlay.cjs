@@ -13,7 +13,7 @@
  *   out and clears the overlay.
  */
 
-const { scopedTypography } = require('../../appearance/theme.cjs');
+const { scopedTypography } = require('../../appearance/index.cjs');
 const overlayTypography = scopedTypography('.pi-layer');
 
 function overlayBootstrapSnippet() {

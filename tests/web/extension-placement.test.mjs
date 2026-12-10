@@ -34,6 +34,7 @@ test('placement preferences accept only the current display positions', () => {
   assert.deepEqual(normalized.extensionPlacements, {
     'user:pi-metrics/metrics-chip': 'below',
     'user:tools/summary': 'above',
+    'user:quota/summary': 'header',
   });
   assert.deepEqual(normalizePreferences({}).extensionPlacements, {});
   assert.deepEqual(normalizePreferences({ extensionPlacements: [] }).extensionPlacements, {});
@@ -92,34 +93,58 @@ test('each status field inherits the panel default until overridden for that exa
 
 test('the author controls which display positions a user can choose', () => {
   const values = slots => placementOptionsFor(slots).map(option => option.value);
+  assert.deepEqual(values(['session.header', 'status.chip', 'composer.above', 'composer.below']), ['header', 'above', 'below', 'statusbar', 'hidden']);
   assert.deepEqual(values(['status.chip', 'composer.above', 'composer.below']), ['above', 'below', 'statusbar', 'hidden']);
   assert.deepEqual(values(['status.chip']), ['statusbar', 'hidden']);
   assert.deepEqual(values(['composer.below']), ['below', 'hidden']);
 });
 
 test('removed positions fall back to a declared summary location', () => {
-  assert.equal(placementFor({ x: 'header' }, 'x', ['status.chip']), 'statusbar');
+  assert.equal(placementFor({ x: 'legacy' }, 'x', ['status.chip']), 'statusbar');
   assert.equal(placementFor({ x: 'menu' }, 'x', ['composer.above']), 'above');
+  assert.equal(placementFor({ x: 'header' }, 'x', ['status.chip']), 'statusbar');
+  assert.equal(placementFor({}, 'x', ['session.header', 'status.chip']), 'header');
   assert.equal(placementFor({ x: 'hidden' }, 'x', ['status.chip']), 'hidden');
 });
 
 test('summary layout keeps the chosen location and hides inactive or session-only readings', () => {
-  const quota = { id:'user:pi-quota-status/chip', extensionId:'user:pi-quota-status', slot:'status.chip' };
-  const metrics = { id:'builtin:studio-metrics/chip', extensionId:'builtin:studio-metrics', slot:'status.chip',
-    slots:['status.chip', 'composer.below'], visibility:'while-active' };
-  const view = {id:'project:app/tool', extensionId:'project:app', slot:'tool.view'};
-  const layout = (session, active, placements = {}) => conversationExtensionPositions([quota, metrics, view], placements, session, active);
-  assert.deepEqual(layout(undefined, true).statusBarItems, [quota]);
-  assert.deepEqual(layout('chat', false).statusBarItems, [quota]);
-  assert.deepEqual(layout('chat', true).statusBarItems, [quota, metrics]);
-  assert.deepEqual(layout('chat', true, { [quota.id]:'hidden', [metrics.id]:'below' }).belowItems, [metrics]);
+  const globalDetail = {
+    id: 'user:demo/control', extensionId: 'user:demo', contributionId: 'control', slot: 'status.detail',
+    view: { entry: 'ui/index.html', sourceId: 'user:demo/control', scope: 'global', url: 'pi-ext://view/control.html' },
+  };
+  const globalChip = {
+    id: 'user:demo/chip', extensionId: 'user:demo', slot: 'status.chip', details: 'control',
+  };
+  const metrics = {
+    id: 'builtin:studio-metrics/chip', extensionId: 'builtin:studio-metrics', slot: 'status.chip',
+    slots: ['status.chip', 'composer.below'], visibility: 'while-active',
+  };
+  const view = { id: 'project:app/tool', extensionId: 'project:app', slot: 'tool.view' };
+  const layout = (session, active, placements = {}) => conversationExtensionPositions([globalDetail, globalChip, metrics, view], placements, session, active);
+  assert.deepEqual(layout(undefined, true).statusBarItems, [globalChip]);
+  assert.deepEqual(layout('chat', false).statusBarItems, [globalChip]);
+  assert.deepEqual(layout('chat', true).statusBarItems, [globalChip, metrics]);
+  assert.deepEqual(layout('chat', true, { [globalChip.id]: 'hidden', [metrics.id]: 'below' }).belowItems, [metrics]);
 });
 
-test('the keep-awake control is available before a conversation and across app sections', () => {
-  const chip = { id: 'builtin:studio-keep-awake/chip', extensionId: 'builtin:studio-keep-awake', slot: 'status.chip' };
+test('a summary that opens a global detail view stays available across app sections', () => {
+  const detail = (extensionId, scope) => ({
+    id: `${extensionId}/control`, extensionId, contributionId: 'control', slot: 'status.detail',
+    view: { entry: 'ui/index.html', sourceId: `${extensionId}/control`, scope, url: 'pi-ext://view/control.html' },
+  });
+  const chip = (extensionId, extra) => ({
+    id: `${extensionId}/chip`, extensionId, contributionId: 'chip', slot: 'status.chip',
+    details: 'control', ...extra,
+  });
+  const global = chip('user:keep-awake');
+  const scoped = chip('user:session-readiness');
   const metrics = { id: 'builtin:studio-metrics/chip', extensionId: 'builtin:studio-metrics', slot: 'status.chip' };
-  const layout = (placements, session) => conversationExtensionPositions([metrics, chip], placements, session, false);
-  assert.deepEqual(layout({}).statusBarItems, [chip]);
-  assert.deepEqual(layout({}, 'chat').globalStatusBarItems, [chip]);
-  assert.deepEqual(layout({ [chip.id]: 'hidden' }).globalStatusBarItems, []);
+  const items = [metrics, scoped, detail('user:session-readiness', 'session'), global, detail('user:keep-awake', 'global')];
+  const layout = (placements, session) => conversationExtensionPositions(items, placements, session, false);
+  assert.deepEqual(layout({}).statusBarItems, [global]);
+  assert.deepEqual(layout({}, 'chat').statusBarItems, [metrics, scoped, global]);
+  assert.deepEqual(layout({}, 'chat').globalStatusBarItems, [global]);
+  assert.deepEqual(layout({ [global.id]: 'hidden' }).globalStatusBarItems, []);
+  // A summary without a global detail view still needs a conversation.
+  assert.equal(layout({}).statusBarItems.includes(metrics), false);
 });

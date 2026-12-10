@@ -4,7 +4,6 @@ import test from 'node:test';
 import {
   buildContextBreakdown,
   compactTokens,
-  contextCacheUsage,
   contextUsage,
   usageTokens,
 } from '../../web/src/features/conversation/composer/context-usage.ts';
@@ -62,23 +61,6 @@ test('token labels stay compact across magnitudes', () => {
   assert.equal(compactTokens(1_048_576), '1.0M');
   assert.equal(compactTokens(12_000_000), '12M');
   assert.equal(compactTokens(undefined), '0');
-});
-
-test('contextCacheUsage splits reused cache from new step input', () => {
-  const split = contextCacheUsage([
-    { role: 'assistant', usage: { input: 3_000, cacheRead: 95_000, cacheWrite: 2_000, output: 500 } },
-  ]);
-  assert.deepEqual(split, {
-    inputTokens: 3_000,
-    cacheReadTokens: 95_000,
-    cacheWriteTokens: 2_000,
-    outputTokens: 500,
-    newInputTokens: 5_000,
-    promptTokens: 100_000,
-    cacheReusePercent: 95,
-    newInputPercent: 5,
-  });
-  assert.equal(contextCacheUsage([{ role: 'user' }]), null);
 });
 
 test('buildContextBreakdown scales real trace sections to used tokens and remaining space', () => {

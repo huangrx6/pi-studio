@@ -10,6 +10,7 @@
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
+const { parseByteRange } = require('../../core/media-response.cjs');
 
 const BACKGROUND_SCHEME = 'pi-media';
 const BACKGROUND_HOST = 'background';
@@ -91,30 +92,6 @@ function resolveBackgroundMediaPath(userDataPath, value) {
   const resolved = path.resolve(root, fileName);
   if (path.dirname(resolved) !== root) throw new Error('背景媒体路径越界');
   return resolved;
-}
-
-function parseByteRange(value, size) {
-  if (value == null || String(value).trim() === '') return null;
-  if (!Number.isSafeInteger(size) || size < 0) throw new Error('媒体文件大小无效');
-  const match = /^bytes=(\d*)-(\d*)$/i.exec(String(value).trim());
-  if (!match || (!match[1] && !match[2]) || size === 0) throw new Error('媒体 Range 无效');
-
-  let start;
-  let end;
-  if (!match[1]) {
-    const suffixLength = Number(match[2]);
-    if (!Number.isSafeInteger(suffixLength) || suffixLength <= 0) throw new Error('媒体 Range 无效');
-    start = Math.max(0, size - suffixLength);
-    end = size - 1;
-  } else {
-    start = Number(match[1]);
-    end = match[2] ? Number(match[2]) : size - 1;
-    if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start > end || start >= size) {
-      throw new Error('媒体 Range 无效');
-    }
-    end = Math.min(end, size - 1);
-  }
-  return { start, end };
 }
 
 async function importBackgroundMedia(userDataPath, sourcePath, id = crypto.randomUUID()) {

@@ -212,7 +212,7 @@ export type PiStudioExtensionContent =
       fallback?: PiStudioExtensionContent[];
     };
 
-export type PiStudioExtensionSummarySlot = 'status.chip' | 'composer.above' | 'composer.below';
+export type PiStudioExtensionSummarySlot = 'session.header' | 'status.chip' | 'composer.above' | 'composer.below';
 export type PiStudioExtensionUiSlot = PiStudioExtensionSummarySlot | 'tool.view' | 'status.detail';
 
 export type PiStudioExtensionCommandPlacement =

@@ -2,7 +2,7 @@
 
 const { getStudioDatabase } = require('../../core/studio-db.cjs');
 const { scanSensitiveInput, sensitiveLabels } = require('./sensitive-input.cjs');
-const { requestPolicyConfirmation } = require('../permissions/confirmations.cjs');
+const { requestPolicyConfirmation } = require('../permissions/index.cjs');
 
 const SETTING_KEY = 'studio.sensitive-input-exemptions';
 const MAX_SESSION_IDS = 64;

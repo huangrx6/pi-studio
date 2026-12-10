@@ -59,11 +59,6 @@ type SettingsWorkspaceOptions = {
   settingsDraftGuard: ReturnType<typeof createSettingsDraftGuard>;
   settingsLeaveConfirmation: ReturnType<typeof useActionConfirmation>;
   actionConfirmation: ReturnType<typeof useActionConfirmation>;
-  messages: ChatMessage[];
-  compaction: { active: boolean; reason?: string };
-  setCompaction: Setter<{ active: boolean; reason?: string }>;
-  contextPolicy: ContextPolicy | null;
-  setContextPolicy: Setter<ContextPolicy | null>;
   turnActiveRef: MutableRefObject<boolean>;
   transcriptCacheRef: MutableRefObject<Map<string, {
     at: number;
@@ -71,9 +66,6 @@ type SettingsWorkspaceOptions = {
     outline?: OutlineData;
     children: SubagentChild[];
   }>>;
-  composerAttachments: ComposerAttachment[];
-  setComposerFeedback: Setter<{ message: string; tone: 'info' | 'warning' } | null>;
-  showComposerFeedback: (message: string, tone?: 'info' | 'warning') => void;
   onOpenPluginHub?: (section: PluginWorkspaceSection) => void;
 };
 
@@ -82,6 +74,10 @@ type SettingsWorkspaceOptions = {
  * keeps the active workspace, session and model selection that settings read
  * but does not need to know about editor drafts or resource refresh receipts.
  */
+export type SettingsFocusIntent =
+  | { kind: 'subagent-worktrees'; id: number }
+  | { kind: 'model-pricing'; id: number; modelRef?: string };
+
 export function useSettingsWorkspace(options: SettingsWorkspaceOptions) {
   const {
     workspace,
@@ -105,16 +101,8 @@ export function useSettingsWorkspace(options: SettingsWorkspaceOptions) {
     settingsDraftGuard,
     settingsLeaveConfirmation,
     actionConfirmation,
-    messages,
-    compaction,
-    setCompaction,
-    contextPolicy,
-    setContextPolicy,
     turnActiveRef,
     transcriptCacheRef,
-    composerAttachments,
-    setComposerFeedback,
-    showComposerFeedback,
     onOpenPluginHub,
   } = options;
   const showToast = useSettingsToast();
@@ -165,9 +153,9 @@ export function useSettingsWorkspace(options: SettingsWorkspaceOptions) {
   });
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsTab, setSettingsTab] = useState<SettingsTab>('general');
-  const [settingsAnchor, setSettingsAnchor] = useState<SettingsDestination['anchor']>();
+  const [settingsFocus, setSettingsFocus] = useState<SettingsFocusIntent | null>(null);
+  const settingsFocusSeqRef = useRef(0);
   const [requestEventsFilter, setRequestEventsFilter] = useState<RequestEventsInitialFilter | undefined>();
-  const [modelSettingsFocus, setModelSettingsFocus] = useState<ModelSettingsFocus | null>(null);
   const [pluginSection, setPluginSection] = useState<PluginWorkspaceSection>('plugins');
   const [agentSection, setAgentSection] = useState<import('../layout/app-shell-config').AgentConfigSection>('main');
   const [settingsData, setSettingsData] = useState<SettingsSnapshot | null>(null);
@@ -320,7 +308,8 @@ export function useSettingsWorkspace(options: SettingsWorkspaceOptions) {
     setSettingsOpen,
     settingsTab,
     setSettingsTab,
-    setSettingsAnchor,
+    setSettingsFocus,
+    settingsFocusSeqRef,
     pluginSection,
     setPluginSection,
     onOpenPluginHub,
@@ -415,16 +404,8 @@ export function useSettingsWorkspace(options: SettingsWorkspaceOptions) {
     skillDetailGenerationRef,
     setSkillDetail,
     closeSkillDetail,
-    messages,
-    compaction,
-    setCompaction,
-    contextPolicy,
-    setContextPolicy,
     turnActiveRef,
     transcriptCacheRef,
-    composerAttachments,
-    setComposerFeedback,
-    showComposerFeedback,
     showToast,
     officialCatalogRequestRef,
     originalMcpArgsRef,
@@ -535,19 +516,16 @@ export function useSettingsWorkspace(options: SettingsWorkspaceOptions) {
     setSettingsOpen,
     settingsTab,
     setSettingsTab,
-    settingsAnchor,
-    setSettingsAnchor,
+    settingsFocus,
+    setSettingsFocus,
     requestEventsFilter,
     setRequestEventsFilter,
     openRequestEvents: (filter?: RequestEventsInitialFilter) => {
       setRequestEventsFilter(filter);
       void controller.openSettings('request-events');
     },
-    modelSettingsFocus,
-    setModelSettingsFocus,
     openModelPricing: (modelRef?: string) => {
-      setModelSettingsFocus({ view: 'pricing', modelRef });
-      void controller.openSettings('models');
+      void controller.openSettings('model-pricing', { kind: 'model-pricing', modelRef });
     },
     pluginSection,
     setPluginSection,

@@ -484,7 +484,7 @@ electron/main/domains/remote-control/
 
 - **启动**：若远程控制已启用，先 `POST /v1/hosts` 幂等注册，再对本地 `accepted_pending_activation` 与 `active` 路由执行 `PUT`，然后为每条 `active` 路由启动 `relay-client`。
 - **会话状态**：`relay-client` 认证成功 → 等 `peer_online` → `IK` → 首帧确认 → `ready` → RPC 与事件。收到 `peer_offline` 立即销毁 Noise 会话，等待下一次 `peer_online`。
-- **防休眠**：至少一台设备 `ready` 且 `auto_keep_awake = true` 时，通过 `domains/keep-awake/index.cjs` 声明远程活动。全部离线后释放。
+- **防休眠**：至少一台设备 `ready` 且 `auto_keep_awake = true` 时，远程控制服务用自身的 `powerSaveBlocker` 断言（`prevent-app-suspension`）保活（`reconcileRemoteKeepAwake`）。全部离线后释放。该链路独立于官方防休眠插件，不读也不改插件会话。
 
 ### 11.3 SQLite（经 `studio-db.cjs` 版本化迁移）
 

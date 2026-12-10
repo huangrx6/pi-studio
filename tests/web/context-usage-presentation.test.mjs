@@ -31,3 +31,9 @@ test('missing usage remains unknown and estimates are marked as estimates', () =
   assert.match(contextUsagePresentation(usage, policy).label, /估算/);
   assert.equal(contextUsagePresentation({ ...usage, usedTokens: 300_000 }, policy).percent, 100);
 });
+test('compactionSummary exposes read-only global policy status without deep links', () => {
+  assert.equal(contextUsagePresentation(usage, policy).compactionSummary, '自动压缩 85% · 全局');
+  assert.equal(contextUsagePresentation(usage, { ...policy, compactAtTokens: null }).compactionSummary, '自动压缩未启用 · 全局');
+  assert.equal(contextUsagePresentation(usage, { ...policy, contextWindow: 0, compactAtTokens: null }).compactionSummary, '');
+  assert.equal(contextUsagePresentation(usage, null).compactionSummary, '');
+});

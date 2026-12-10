@@ -97,7 +97,7 @@ const statusItem = object({
   status,
 }, ['id', 'label']);
 
-const summarySlots = ['status.chip', 'composer.above', 'composer.below'];
+const summarySlots = ['session.header', 'status.chip', 'composer.above', 'composer.below'];
 const contributors = {
   tools: array(object({
     name: {

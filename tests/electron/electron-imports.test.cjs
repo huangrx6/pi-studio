@@ -147,7 +147,6 @@ test('capability internals are imported only through their public index', () => 
     'domains/browser',
     'domains/desktop-control',
     'domains/harness',
-    'domains/keep-awake',
     'domains/permissions',
     'domains/skills',
     'domains/subagents',
@@ -198,5 +197,44 @@ test('capability internals are imported only through their public index', () => 
     violations,
     [],
     `capability internals must be accessed through index.cjs:\n${violations.join('\n')}`,
+  );
+});
+
+test('cross-domain imports go through target domain index.cjs', () => {
+  const violations = [];
+  let checked = 0;
+
+  for (const file of electronSources()) {
+    const sourceRel = path.relative(ELECTRON_DIR, file).split(path.sep).join('/');
+    if (!sourceRel.startsWith('domains/')) continue;
+    const sourceDomain = sourceRel.split('/')[1];
+    const source = fs.readFileSync(file, 'utf8');
+
+    for (const match of source.matchAll(ANY_LOCAL_REQUIRE_PATTERN)) {
+      const resolved = resolveLocal(file, match[2]);
+      if (!resolved) continue;
+      const targetRel = path.relative(ELECTRON_DIR, resolved).split(path.sep).join('/');
+      if (!targetRel.startsWith('domains/')) continue;
+      const parts = targetRel.split('/');
+      const targetDomain = parts[1];
+      if (targetDomain === sourceDomain) continue;
+
+      const isDomainIndex = parts.length === 3 && parts[2] === 'index.cjs';
+      const isCodingCapabilityIndex = targetDomain === 'coding' && parts.length === 4 && parts[3] === 'index.cjs';
+      if (isDomainIndex || isCodingCapabilityIndex) {
+        checked += 1;
+        continue;
+      }
+      violations.push(
+        `${path.relative(ROOT, file)} -> ${path.relative(ROOT, resolved)}`,
+      );
+    }
+  }
+
+  assert.ok(checked > 0, 'expected cross-domain imports through index.cjs');
+  assert.deepEqual(
+    violations,
+    [],
+    `cross-domain imports must use the target domain index.cjs facade:\n${violations.join('\n')}`,
   );
 });

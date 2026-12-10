@@ -1,7 +1,7 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
-const { previewFromBytes, previewReadSize, readFilePreview } = require('../workspace/file-preview.cjs');
-const { workspaceFile } = require('../workspace/workspace.cjs');
+const { previewFromBytes, previewReadSize, readFilePreview } = require('../workspace/index.cjs');
+const { workspaceFile } = require('../workspace/index.cjs');
 
 function reference(file, mimeType, text) {
   return { path: file, name: path.basename(file), kind: 'text', mimeType, size: Buffer.byteLength(text), text };

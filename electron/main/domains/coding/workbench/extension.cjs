@@ -1,7 +1,7 @@
 /** Host view refresh tool for agent workflows that mutate files or databases directly. */
 
-const toolSchema = require('../../tools/tool-schema.cjs');
-const { WORKBENCH_REFRESH_SCOPES, refreshWorkbenchViews } = require('../../workspace/workbench-refresh.cjs');
+const { toolSchema } = require('../../tools/index.cjs');
+const { WORKBENCH_REFRESH_SCOPES, refreshWorkbenchViews } = require('../../workspace/index.cjs');
 
 function createWorkbenchTools(durable) {
   const { defineExtension, defineTool } = durable;

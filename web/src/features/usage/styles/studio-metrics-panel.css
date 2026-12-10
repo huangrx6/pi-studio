@@ -1,6 +1,6 @@
 /* 实时指标（会话统计）弹层：基于 Pi Studio 语义令牌，固定头尾、正文可纵向滚动。 */
 
-.studio-statusbar .studio-status-details:has(.studio-metrics-panel) {
+:is(.studio-statusbar, .chat-header) .studio-status-details:has(.studio-metrics-panel) {
   width: min(328px, calc(100% - var(--space-4)));
 }
 

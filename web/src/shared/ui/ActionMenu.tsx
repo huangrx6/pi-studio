@@ -13,8 +13,10 @@ type MenuPosition =
   | { x: number; y: number; anchor?: HTMLElement; placement?: never }
   | { anchor: HTMLElement; placement: 'above' | 'below'; x?: never; y?: never };
 
-export function ActionMenu({ x, y, items, align = 'start', anchor, placement, className = '', id, label, initialFocus, topLayer, onClose }: MenuPosition & {
-  align?: 'start' | 'end'; items: MenuAction[]; className?: string; id?: string; label?: string; initialFocus?: string; topLayer?: boolean; onClose: () => void;
+export type ActionMenuBounds = { left: number; top: number; right: number; bottom: number };
+
+export function ActionMenu({ x, y, items, align = 'start', anchor, placement, bounds, className = '', id, label, initialFocus, topLayer, onClose }: MenuPosition & {
+  align?: 'start' | 'end'; items: MenuAction[]; bounds?: ActionMenuBounds; className?: string; id?: string; label?: string; initialFocus?: string; topLayer?: boolean; onClose: () => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const active = useSurfaceActive();
@@ -31,12 +33,16 @@ export function ActionMenu({ x, y, items, align = 'start', anchor, placement, cl
     const openingRect = anchor?.getBoundingClientRect();
     function positionMenu() {
       const edge = 8;
+      const minLeft = bounds ? bounds.left : edge;
+      const maxRight = bounds ? bounds.right : innerWidth - edge;
+      const minTop = bounds ? bounds.top : edge;
+      const maxBottom = bounds ? bounds.bottom : innerHeight - edge;
       let left: number, top: number;
       if (placement) {
         const gap = 5;
         const rect = openingRect!;
-        const above = Math.max(0, rect.top - gap - edge);
-        const below = Math.max(0, innerHeight - rect.bottom - gap - edge);
+        const above = Math.max(0, rect.top - gap - minTop);
+        const below = Math.max(0, maxBottom - rect.bottom - gap);
         const preferAbove = placement === 'above';
         const fullHeight = menu.scrollHeight + menu.offsetHeight - menu.clientHeight;
         const fits = fullHeight <= (preferAbove ? above : below);
@@ -45,12 +51,12 @@ export function ActionMenu({ x, y, items, align = 'start', anchor, placement, cl
         left = align === 'end' ? rect.right - menu.offsetWidth : rect.left;
         top = showAbove ? rect.top - gap - menu.offsetHeight : rect.bottom + gap;
       } else {
-        menu.style.maxHeight = Math.max(0, innerHeight - edge * 2) + 'px';
+        menu.style.maxHeight = Math.max(0, maxBottom - minTop) + 'px';
         left = align === 'end' ? x - menu.offsetWidth : x;
         top = y;
       }
-      menu.style.left = Math.max(edge, Math.min(left, innerWidth - menu.offsetWidth - edge)) + 'px';
-      menu.style.top = Math.max(edge, Math.min(top, innerHeight - menu.offsetHeight - edge)) + 'px';
+      menu.style.left = Math.max(minLeft, Math.min(left, maxRight - menu.offsetWidth)) + 'px';
+      menu.style.top = Math.max(minTop, Math.min(top, maxBottom - menu.offsetHeight)) + 'px';
     }
     positionMenu();
     const resize = placement ? new ResizeObserver(positionMenu) : null;
@@ -75,7 +81,7 @@ export function ActionMenu({ x, y, items, align = 'start', anchor, placement, cl
         restoreDismissedFocus(previous);
       }
     };
-  }, [x, y, align, anchor, placement, active]);
+  }, [x, y, align, anchor, placement, bounds, active]);
   if (!active) return null;
   return createPortal(<PopoverSurface ref={ref} topLayer={Boolean(topLayer || portalTarget.matches('dialog, .settings-overlay') || anchor?.closest?.('[popover]'))} id={id}
     className={`action-menu ${className}`.trim()} role="menu" aria-label={label ?? (anchor?.getAttribute('aria-label') || undefined)} tabIndex={-1} onKeyDown={event => {

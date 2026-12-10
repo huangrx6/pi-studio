@@ -14,5 +14,13 @@ export default defineConfig(({ command }) => ({
   // when lowering ||= and minifying, freezing output on Vim's mode query.
   // https://github.com/xtermjs/xterm.js/issues/5800
   build: { target: 'es2022', outDir: '../dist/renderer', emptyOutDir: true,
-    rollupOptions: { input: { main: resolve('web/index.html'), tools: resolve('web/tools.html'), pluginReview: resolve('web/plugin-review.html') } } },
+    rollupOptions: {
+      input: {
+        main: resolve('web/index.html'),
+        tools: resolve('web/tools.html'),
+        pluginReview: resolve('web/plugin-review.html'),
+        extensionConsent: resolve('web/extension-consent.html'),
+      },
+    },
+  },
 }));

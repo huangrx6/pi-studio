@@ -7,7 +7,7 @@ import ts from 'typescript';
 // Execute the real ownership functions, with only state and IPC substituted.
 const source = [
   fs.readFileSync(new URL('../../web/src/shell/hooks/useSettingsWorkspace.ts', import.meta.url), 'utf8'),
-  fs.readFileSync(new URL('../../web/src/shell/hooks/useAppSettings.ts', import.meta.url), 'utf8'),
+  fs.readFileSync(new URL('../../web/src/shell/hooks/useMcpSkillResourceActions.ts', import.meta.url), 'utf8'),
 ].join('\n');
 const tree = ts.createSourceFile('mcp-detail-actions.ts', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
 const names = new Set(['openMcpDetail', 'closeMcpDetail', 'refreshMcpDetail']);

@@ -145,9 +145,40 @@ function create({ toolSearch }) {
   return new Map([['builtin:studio-tool-search', wrapToolSearchExtension(toolSearch)]]);
 }
 
-module.exports = {
+const { defineLazyFacade } = require('../../core/domain-facade.cjs');
+
+const exported = defineLazyFacade({
   create,
   manifests,
   matchLoadedTools,
   wrapToolSearchExtension,
-};
+}, [
+  [() => require('./tool-selection.cjs'), [
+    'readAgentToolSelection',
+    'runtimeSelection',
+    'saveInstalledToolSelection',
+    'temporaryRuntimeSelection',
+  ]],
+  [() => require('./tool-effects.cjs'), [
+    'findUncertainTool',
+    'interruptedResult',
+    'mayHaveExternalEffect',
+    'recordedUncertainTool',
+    'uncertainTool',
+  ]],
+  [() => require('./tool-profiles.cjs'), [
+    'getToolProfilesSnapshot',
+    'matches',
+  ]],
+  [() => require('./builtin-tool-contributions.cjs'), [
+    'builtinToolContributions',
+  ]],
+]);
+
+Object.defineProperty(exported, 'toolSchema', {
+  enumerable: true,
+  configurable: true,
+  get: () => require('./tool-schema.cjs'),
+});
+
+module.exports = exported;

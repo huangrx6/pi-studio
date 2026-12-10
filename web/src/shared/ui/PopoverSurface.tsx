@@ -35,6 +35,33 @@ export function resolvePopoverClipBounds(anchor: Element | null): { top: number;
   return { top, bottom };
 }
 
+/**
+ * 解析主内容画布（`.content-region > .shell-canvas`）的可视内框，
+ * 供顶栏或画布内弹层避开外框圆角与边框线；若不在主内容区内则回退到视口。
+ */
+export function resolveContentCanvasBounds(
+  anchor: Element | null,
+  inset = 10,
+): { left: number; top: number; right: number; bottom: number } {
+  const region = anchor?.closest<HTMLElement>('.content-region');
+  const canvas = region?.querySelector<HTMLElement>(':scope > .shell-canvas') ?? region;
+  const rect = canvas?.getBoundingClientRect();
+  if (rect && rect.width > 0 && rect.height > 0) {
+    return {
+      left: rect.left + inset,
+      top: rect.top + inset,
+      right: rect.right - inset,
+      bottom: rect.bottom - inset,
+    };
+  }
+  return {
+    left: inset,
+    top: inset,
+    right: window.innerWidth - inset,
+    bottom: window.innerHeight - inset,
+  };
+}
+
 /** 计算锚定浮层的展开方向与精确最大高度（扣除裁剪边界、偏移间距与视觉留白）。 */
 export function computeAnchoredPopoverPlacement(
   anchor: Element | null,

@@ -10,7 +10,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { fileURLToPath } = require('node:url');
-const { resolveUserTarget } = require('../workspace/file-target.cjs');
+const { resolveUserTarget } = require('../workspace/index.cjs');
 
 function filePathFromUrl(value) {
   const parsed = new URL(String(value));

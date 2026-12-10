@@ -1,4 +1,4 @@
-import type { Dispatch, Ref, SetStateAction } from 'react';
+import type { Dispatch, SetStateAction } from 'react';
 import { Accordion } from '../../shared/ui/Accordion';
 import { Select } from '../../shared/ui/Select';
 import type { RuntimePolicy } from '../../types/harness-types';
@@ -38,19 +38,18 @@ function NumberField({ label, accessibleLabel, value, min, max, unit, disabled, 
   </label>;
 }
 
-function PolicySwitch({ label, enabled, onChange, buttonRef }: {
-  label: string; enabled: boolean; onChange: () => void; buttonRef?: Ref<HTMLButtonElement>;
+function PolicySwitch({ label, enabled, onChange }: {
+  label: string; enabled: boolean; onChange: () => void;
 }) {
   return <div className="harness-setting-row">
     <span>{label}</span>
-    <button ref={buttonRef} type="button" className={`switch ${enabled ? 'is-on' : ''}`} role="switch"
+    <button type="button" className={`switch ${enabled ? 'is-on' : ''}`} role="switch"
       aria-label={label} aria-checked={enabled} onClick={onChange}><span /></button>
   </div>;
 }
 
-export function HarnessRuntimeFields({ policy, setPolicy, compactionSwitch, revealCompaction }: {
+export function HarnessRuntimeFields({ policy, setPolicy }: {
   policy: RuntimePolicy; setPolicy: Dispatch<SetStateAction<RuntimePolicy>>;
-  compactionSwitch: Ref<HTMLButtonElement>; revealCompaction: boolean;
 }) {
   const { retry, compaction, longTask } = policy;
   const threshold = compaction.autoCompactPercent;
@@ -94,10 +93,9 @@ export function HarnessRuntimeFields({ policy, setPolicy, compactionSwitch, reve
           onChange={restartLimit => setPolicy(current => ({ ...current, restartLimit }))} />
       </div>
     </Accordion>
-    <Accordion className="harness-disclosure harness-policy-group" summary="上下文压缩" badge={compressionSummary}
-      defaultOpen={revealCompaction}>
+    <Accordion className="harness-disclosure harness-policy-group" summary="上下文压缩" badge={compressionSummary}>
       <div className="harness-disclosure-body">
-        <PolicySwitch label="自动压缩上下文" enabled={compaction.enabled} buttonRef={compactionSwitch}
+        <PolicySwitch label="自动压缩上下文" enabled={compaction.enabled}
           onChange={() => setPolicy(current => ({ ...current, compaction: { ...current.compaction, enabled: !current.compaction.enabled } }))} />
         <div className="harness-policy-fields">
           <NumberField label="触发阈值" unit="%" accessibleLabel="自动压缩触发阈值（百分比）" value={threshold}

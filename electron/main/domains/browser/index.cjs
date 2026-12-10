@@ -1,14 +1,27 @@
+/**
+ * Public domain boundary for Browser (`electron/main/domains/browser`).
+ */
+const { defineLazyFacade } = require('../../core/domain-facade.cjs');
 const manifests = require('./manifest.cjs');
-const { createBrowserTools } = require('./extension.cjs');
 
 function create({ durable }) {
+  const { createBrowserTools } = require('./extension.cjs');
   return new Map([
     ['builtin:studio-browser-tools', createBrowserTools(durable)],
   ]);
 }
 
-module.exports = {
+module.exports = defineLazyFacade({
   create,
-  createBrowserTools,
   manifests,
-};
+}, [
+  [() => require('./extension.cjs'), [
+    'createBrowserTools',
+  ]],
+  [() => require('./service/queue.cjs'), [
+    'endBrowserSession',
+  ]],
+  [() => require('./service/settings.cjs'), [
+    'isBrowserAgentControlEnabled',
+  ]],
+]);

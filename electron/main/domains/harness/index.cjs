@@ -1,3 +1,4 @@
+const { defineLazyFacade } = require('../../core/domain-facade.cjs');
 const manifests = require('./manifest.cjs');
 const {
   createStudioHarnessExtension,
@@ -10,10 +11,14 @@ function create({ durable }) {
   ]);
 }
 
-module.exports = {
+module.exports = defineLazyFacade({
   ...require('./extension.cjs'),
   create,
   manifests,
   createStudioHarnessExtension,
   renderSection,
-};
+}, [
+  [() => require('./context-policy.cjs'), [
+    'autoCompactReserveTokens',
+  ]],
+]);

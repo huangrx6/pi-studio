@@ -23,7 +23,7 @@ export const LEGACY_ICON_TO_LUCIDE: Record<keyof typeof iconLabels, string> = {
 };
 
 export const colorLabels = {
-  neutral: '中性', accent: '跟随主题', info: '信息蓝', success: '成功绿', warning: '琥珀黄', error: '提示红',
+  neutral: '默认灰', accent: '跟随主题', info: '信息蓝', success: '成功绿', warning: '琥珀黄', error: '提示红',
   ocean: '深海蓝', teal: '青碧', emerald: '翡翠绿', amber: '琥珀金', rose: '玫瑰红', violet: '藤萝紫', slate: '星岩灰',
 } as const satisfies Record<ExtensionIconColor | IconBadgeColor, string>;
 
@@ -84,7 +84,7 @@ export function extensionColorToBadgeColor(color: ExtensionAppearanceColor | und
       return 'rose';
     case 'neutral':
     default:
-      return 'slate';
+      return 'neutral';
   }
 }
 

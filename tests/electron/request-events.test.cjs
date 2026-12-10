@@ -233,3 +233,84 @@ test('request_events persists, correlates 1:1 with request traces, filters, pagi
     cleanup();
   }
 });
+
+test('conversation metrics summary filters sub-50ms and single-chunk TPS outliers', () => {
+  const { db, cleanup } = createTempDb();
+  try {
+    const conv = db.insertConversation({
+      id: '201',
+      workspace: '/tmp/tps',
+      kind: 'durable',
+      title: 'TPS 离群测试',
+    });
+    // Normal streaming sample: 160 tok/s
+    handleCompletedModelRequest({
+      requestId: 'tps-normal',
+      at: 1_760_000_000_000,
+      finishedAt: 1_760_000_002_000,
+      conversationId: String(conv.id),
+      status: 'done',
+      providerId: 'openai',
+      modelId: 'gpt-4o',
+      tps: 160,
+      ttftMs: 400,
+      durationMs: 2_000,
+      input: 1_000,
+      output: 256,
+      cacheRead: 0,
+      cacheWrite: 0,
+      cost: 0,
+    }, { database: db, allCatalogs: [], broadcast: false });
+    // Historical corrupted single-chunk row: ttftMs ≈ durationMs produced 732313.7 tok/s
+    handleCompletedModelRequest({
+      requestId: 'tps-single-chunk',
+      at: 1_760_000_010_000,
+      finishedAt: 1_760_000_012_000,
+      conversationId: String(conv.id),
+      status: 'done',
+      providerId: 'openai',
+      modelId: 'gpt-4o',
+      tps: 732_313.7,
+      ttftMs: 1_999,
+      durationMs: 2_000,
+      input: 1_000,
+      output: 400,
+      cacheRead: 0,
+      cacheWrite: 0,
+      cost: 0,
+    }, { database: db, allCatalogs: [], broadcast: false });
+    // Ultra-short sub-50ms burst: should be ignored
+    handleCompletedModelRequest({
+      requestId: 'tps-sub50',
+      at: 1_760_000_020_000,
+      finishedAt: 1_760_000_020_010,
+      conversationId: String(conv.id),
+      status: 'done',
+      providerId: 'openai',
+      modelId: 'gpt-4o',
+      tps: 95_000,
+      ttftMs: 5,
+      durationMs: 10,
+      input: 100,
+      output: 50,
+      cacheRead: 0,
+      cacheWrite: 0,
+      cost: 0,
+    }, { database: db, allCatalogs: [], broadcast: false });
+
+    const summary = readConversationMetricsSummary({ conversationId: conv.publicId }, { database: db });
+    // Single-chunk row falls back to 400 / 2.0s = 200 tok/s; sub-50ms row is excluded.
+    assert.equal(summary.peakTps, 200);
+    assert.equal(summary.avgTps, 180);
+    assert.equal(summary.tpsSeries.length, 2);
+
+    // Call-record list and detail views also sanitize corrupted historical TPS values.
+    const page = queryRequestEventsPage({ conversationId: conv.publicId }, { database: db });
+    const byId = new Map(page.items.map((item) => [item.requestId, item]));
+    assert.equal(byId.get('tps-normal').tps, 160);
+    assert.equal(byId.get('tps-single-chunk').tps, 200);
+    assert.equal(byId.get('tps-sub50').tps, 0);
+  } finally {
+    cleanup();
+  }
+});

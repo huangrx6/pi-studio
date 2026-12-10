@@ -1,5 +1,5 @@
 const { getSubagentConfig } = require('../../core/app-settings.cjs');
-const { getToolProfilesSnapshot, matches } = require('../tools/tool-profiles.cjs');
+const { getToolProfilesSnapshot, matches } = require('../tools/index.cjs');
 const { evaluateSubagentBudget } = require('./subagent-budget.cjs');
 const { getStudioDatabase } = require('../../core/studio-db.cjs');
 const { roleHarness } = require('./profiles.cjs');

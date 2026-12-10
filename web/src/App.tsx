@@ -243,7 +243,6 @@ export function App() {
     selectThinking,
     activeContextPolicy,
     contextUsageInfo,
-    contextCacheUsageInfo,
     compactContext,
     scrollRef,
     topSentinelRef,
@@ -280,7 +279,6 @@ export function App() {
     closeStatusPanel,
     conversationExtensions,
     openExtensionPanel,
-    quotaSource,
     liveDiff,
     handleOpenFile,
     handleOpenAttachment,
@@ -429,18 +427,6 @@ export function App() {
       title: '本轮请求详情',
     });
   }, [session?.id]);
-  const handleOpenLatestPayload = useCallback(() => {
-    if (!session?.id || !latestRequestTrace) return;
-    setTurnRequestsTarget({
-      conversationId: session.id,
-      taskIds: latestRequestTrace.taskId ? [latestRequestTrace.taskId] : [],
-      fromAt: latestRequestTrace.createdAt - 1_000,
-      toAt: latestRequestTrace.createdAt + 60_000,
-      fallbackTraces: [latestRequestTrace],
-      initialTab: 'payload',
-      title: '最近一次发送载荷',
-    });
-  }, [latestRequestTrace, session?.id]);
   /** Latest browser opener, read through a ref so the context value stays stable. */
   const markdownLinkRef = useRef<(url: string) => void>(() => {});
   markdownLinkRef.current = (url: string) => {
@@ -613,6 +599,8 @@ export function App() {
       onArchiveTemporaryHistory={archiveTemporaryHistory}
       onDeleteTemporaryHistory={deleteTemporaryHistory}
       onOpenSettings={onSidebarOpenSettings}
+      unreadErrorCount={unreadErrorCount}
+      onOpenLogs={() => setLogViewerOpen(true)}
       launchableApps={sidebarLaunchableApps}
       pluginSection={settingsWorkspace.state.pluginSection}
       onSelectPluginSection={handleSelectPluginSection}
@@ -786,7 +774,6 @@ export function App() {
     cwd: panelWorkspace,
     sessionId: session?.id,
     modelRef: modelSelection.modelRef,
-    quotaSource,
     onOpenPanel: panelId => { void openExtensionPanel(panelId); },
     onOpenSettings: openSettingsPage,
     onSendPrompt: (text, submit) => { void runInWorkbench(() => sendPromptFromExtension(text, submit)); },
@@ -798,7 +785,6 @@ export function App() {
     openExtensionPanel,
     openSettingsPage,
     panelWorkspace,
-    quotaSource,
     runInWorkbench,
     sendPromptFromExtension,
     session?.id,
@@ -830,7 +816,66 @@ export function App() {
     await loadState();
     await tabNavigation.current.openWorktree(cwd);
   }, [loadState]);
-  const workspaceHeader = useMemo(() => ({ tabs: contentTabs, update: headerUpdate }), [contentTabs, headerUpdate]);
+  const openStatusPanel = conversationExtensions.statusPanels.find(item => item.id === statusPanelId);
+  const openPanelBelongsToHeader = Boolean(
+    openStatusPanel
+    && section === 'conversations'
+    && conversationExtensions.headerItems.some(
+      item => item.extensionId === openStatusPanel.extensionId && item.details === openStatusPanel.contributionId,
+    ),
+  );
+  const headerStatusPanel = openPanelBelongsToHeader ? openStatusPanel : undefined;
+  const statusBarPanel = openPanelBelongsToHeader ? undefined : openStatusPanel;
+  const statusBarMetricsOpen = statusBarPanel?.extensionId === 'builtin:studio-metrics';
+
+  const conversationGitControls = useMemo(() => (
+    panelWorkspace && repositories.selected ? (
+      <GitStatusPicker
+        cwd={panelWorkspace}
+        status={gitStatus}
+        onOpenGit={!isNewConversation ? () => { void runInWorkbench(() => openGit()); } : undefined}
+        onOpenWorktree={cwd => runInWorkbench(async () => {
+          await openRegisteredWorktree(cwd);
+        })}
+      />
+    ) : null
+  ), [gitStatus, isNewConversation, openGit, openRegisteredWorktree, panelWorkspace, repositories.selected, runInWorkbench]);
+
+  const extensionWorkspaces = useMemo(
+    () => workspaces.map(item => ({ name: item.name, path: item.cwd })),
+    [workspaces],
+  );
+  const headerExtensions = useMemo(() => ({
+    context: chatExtensions,
+    items: conversationExtensions.headerItems,
+    panel: headerStatusPanel,
+    workspaces: extensionWorkspaces,
+    sessionMessages: headerStatusPanel?.extensionId === 'builtin:studio-metrics' ? messages : undefined,
+    turnActive,
+    onOpenRequestEvents: (cid?: string) => openSessionRequestEvents(cid),
+    onOpenTemporaryChat: (options?: import('./features/extensions/ExtensionViewPanel').OpenTemporaryChatOptions) => {
+      void runInWorkbench(() => openTemporaryChat(options));
+    },
+    onClose: closeStatusPanel,
+  }), [
+    chatExtensions,
+    closeStatusPanel,
+    conversationExtensions.headerItems,
+    extensionWorkspaces,
+    headerStatusPanel,
+    messages,
+    openSessionRequestEvents,
+    openTemporaryChat,
+    runInWorkbench,
+    turnActive,
+  ]);
+
+  const workspaceHeader = useMemo(() => ({
+    tabs: contentTabs,
+    gitControls: conversationGitControls,
+    headerExtensions,
+    update: headerUpdate,
+  }), [contentTabs, conversationGitControls, headerExtensions, headerUpdate]);
   const openGitChangesRef = useRef<() => void>(() => {});
   openGitChangesRef.current = () => openGit('changes');
   const handleOpenGitChanges = useCallback(() => {
@@ -983,11 +1028,8 @@ export function App() {
     changePermission,
     retryPermissionMode,
     contextUsageInfo,
-    contextCacheUsageInfo,
     activeContextPolicy,
     latestRequestTrace,
-    onOpenLatestPayload: latestRequestTrace ? handleOpenLatestPayload : undefined,
-    onOpenSessionRequests: session?.id ? () => openSessionRequestEvents(session.id) : undefined,
     compactContext,
     settingsOpen,
     loadModelCatalog,
@@ -996,6 +1038,7 @@ export function App() {
     modelPickerRequest,
     modelPickerContextKey,
     setModelPickerRequest,
+    quotaProviders,
     onConfigureModels: openModelsSettings,
     onOpenSettings: openSettingsPage,
     selectDraftWorkspace,
@@ -1032,7 +1075,6 @@ export function App() {
     composerMenuIndex,
     composerMenuLoading,
     composerWrapRef,
-    contextCacheUsageInfo,
     contextUsageInfo,
     conversationExtensions.aboveItems,
     conversationExtensions.belowItems,
@@ -1043,7 +1085,6 @@ export function App() {
     foundation.setComposerMenu,
     foundation.setComposerMenuIndex,
     foundation.workspacesLoaded,
-    handleOpenLatestPayload,
     isNewConversation,
     latestRequestTrace,
     loadModelCatalog,
@@ -1051,10 +1092,10 @@ export function App() {
     modelPickerContextKey,
     modelPickerRequest,
     modelSelection,
+    quotaProviders,
     notifyExtension,
     openFile,
     openModelsSettings,
-    openSessionRequestEvents,
     openSettingsPage,
     pickComposerAttachments,
     openExtensionPanel,
@@ -1123,10 +1164,6 @@ export function App() {
     openLink: (url: string) => markdownLinkRef.current(url),
   }), [panelWorkspace, session?.id, handleOpenFile, openFile]);
 
-  const extensionWorkspaces = useMemo(
-    () => workspaces.map(item => ({ name: item.name, path: item.cwd })),
-    [workspaces],
-  );
   useEffect(() => (
     window.piApi.onWorkbenchRefresh?.(event => {
       if (event.scope === 'all' || event.scope === 'sessions') void loadState({ silent: true }).catch(() => { /* 刷新失败不打断界面 */ });
@@ -1268,6 +1305,7 @@ export function App() {
           tabs={contentTabs} layout={workbench}
           stepDisplay={preferences.stepDisplay}
           stepCollapse={preferences.stepCollapse}
+          quotaProviders={quotaProviders}
           onManage={openModelsSettings}
           onExpandSidebar={sidebarCollapsed ? () => setSidebarCollapsed(false) : undefined}
         /></Suspense>;
@@ -1519,11 +1557,8 @@ export function App() {
       )}
 
       <StudioStatusBar
-        unreadErrorCount={unreadErrorCount}
-        sessionMessages={messages}
-        turnActive={turnActive}
-        quotaProviders={quotaProviders}
-        onOpenLogs={() => setLogViewerOpen(true)}
+        sessionMessages={statusBarMetricsOpen ? messages : undefined}
+        turnActive={statusBarMetricsOpen ? turnActive : undefined}
         onOpenRemoteControl={() => {
           setMobileView('devices');
           onSidebarSectionChange('mobile');
@@ -1532,23 +1567,19 @@ export function App() {
           navigateTeam({ view: 'inbox' });
         }}
         onOpenRequestEvents={(cid) => openSessionRequestEvents(cid)}
-        gitControls={panelWorkspace && repositories.selected && (
+        gitControls={section === 'team' && panelWorkspace && repositories.selected ? (
           <GitStatusPicker
-            key={panelWorkspace}
             cwd={panelWorkspace}
             status={gitStatus}
-            onOpenGit={section === 'conversations' && !isNewConversation ? () => { void runInWorkbench(() => openGit()); } : undefined}
             onOpenWorktree={cwd => runInWorkbench(async () => {
-              if (section === 'team') {
-                await loadState();
-                navigateTeam({ view: 'workspace', cwd });
-              } else await openRegisteredWorktree(cwd);
+              await loadState();
+              navigateTeam({ view: 'workspace', cwd });
             })}
           />
-        )}
+        ) : undefined}
         extensions={chatExtensions}
         items={section === 'conversations' || section === 'temporary' ? conversationExtensions.statusBarItems : conversationExtensions.globalStatusBarItems}
-        panel={conversationExtensions.statusPanels.find(item => item.id === statusPanelId)}
+        panel={statusBarPanel}
         workspace={workspace}
         workspaces={extensionWorkspaces}
         onOpenTemporaryChat={options => { void runInWorkbench(() => openTemporaryChat(options)); }}

@@ -12,7 +12,6 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { EventEmitter } = require('node:events');
 const { pathToFileURL } = require('node:url');
 const { app } = require('electron');
 const { getStudioDatabase } = require('../../core/studio-db.cjs');
@@ -43,8 +42,8 @@ const {
   pluginDataDirectory,
   studioDataDirectory,
 } = require('../../core/studio-paths.cjs');
-const { readPluginIcon } = require('../plugins/plugin-icon.cjs');
-const { requireExtensionConsent } = require('./extension-consent.cjs');
+const { readPluginIcon } = require('../plugins/index.cjs');
+const { withExtensionConsent } = require('./extension-consent.cjs');
 
 const MANIFEST_NAME = 'pi-studio.extension.json';
 const API_VERSION = 1;
@@ -77,14 +76,9 @@ const TIER_RANK = new Map([
 const PROTECTED_BUILTIN_TIERS = new Set(['core', 'optional']);
 const EXTENSION_CLEANUP_TIMEOUT_MS = 2_000;
 
-// Studio owns quota connections and field mappings. Installed editions only
-// contribute the entry points, including editions that shipped a Node adapter.
-const QUOTA_EXTENSION_ID = 'user:pi-quota-status';
-
 let host;
 let distribution;
 let officialCatalog;
-const enabledEvents = new EventEmitter();
 let extensionRuntimeQueue = Promise.resolve();
 
 function officialExtensionsRoot() {
@@ -1236,7 +1230,7 @@ async function reloadStudioExtensionsUnlocked(runtime, cwd, prepared = {}) {
         }
         loaded = { extension, handlers: new Map(), dataSources: providers };
       } else {
-        if (row.id === QUOTA_EXTENSION_ID || !row.manifest?.runtime?.durableEntry) continue;
+        if (!row.manifest?.runtime?.durableEntry) continue;
         loaded = await loadRuntimeExtension(row, effectiveCwd);
       }
       if (!loaded) continue;
@@ -1456,35 +1450,42 @@ function importStudioExtension(source, scope, cwd, confirmExecution) {
   const target = path.join(root, manifest.id);
   if (fs.existsSync(target)) throw new Error(`同名扩展已存在：${manifest.id}`);
   let approvedHash;
+  const finalizeImport = () => {
+    const sourceData = path.resolve(source, '.data');
+    fs.cpSync(source, target, {
+      recursive: true, errorOnExist: true, dereference: false,
+      filter: file => path.resolve(file) !== sourceData,
+    });
+    if (!realpathContained(root, target)) {
+      fs.rmSync(target, { recursive: true, force: true });
+      throw new Error('导入后的扩展目录通过符号链接越界');
+    }
+    try {
+      assertSymlinkTreeContained(target);
+      const file = path.join(target, MANIFEST_NAME);
+      const imported = readManifestFile(file, scope);
+      if (approvedHash || imported.runtime?.durableEntry) {
+        if (imported.id !== manifest.id || extensionContentFingerprint({ path: file, scope }) !== approvedHash) {
+          throw new Error('扩展内容在确认后发生变化，请重新导入。');
+        }
+        getStudioDatabase().recordExtensionTrust(stableExtensionId(scope, manifest.id), file, approvedHash, 'install', cwd);
+      }
+    } catch (error) {
+      fs.rmSync(target, { recursive: true, force: true });
+      throw error;
+    }
+    syncStudioExtensions(cwd);
+    return getStudioDatabase().getExtension(stableExtensionId(scope, manifest.id));
+  };
   if (manifest.runtime?.durableEntry) {
     approvedHash = extensionContentFingerprint({ path: manifestFile, scope });
-    requireExtensionConsent(confirmExecution, { ...manifest, scope, cwd, source, executable: true, contentHash: approvedHash });
+    return withExtensionConsent(
+      confirmExecution,
+      { ...manifest, scope, cwd, source, executable: true, contentHash: approvedHash },
+      finalizeImport,
+    );
   }
-  const sourceData = path.resolve(source, '.data');
-  fs.cpSync(source, target, {
-    recursive: true, errorOnExist: true, dereference: false,
-    filter: file => path.resolve(file) !== sourceData,
-  });
-  if (!realpathContained(root, target)) {
-    fs.rmSync(target, { recursive: true, force: true });
-    throw new Error('导入后的扩展目录通过符号链接越界');
-  }
-  try {
-    assertSymlinkTreeContained(target);
-    const file = path.join(target, MANIFEST_NAME);
-    const imported = readManifestFile(file, scope);
-    if (approvedHash || imported.runtime?.durableEntry) {
-      if (imported.id !== manifest.id || extensionContentFingerprint({ path: file, scope }) !== approvedHash) {
-        throw new Error('扩展内容在确认后发生变化，请重新导入。');
-      }
-      getStudioDatabase().recordExtensionTrust(stableExtensionId(scope, manifest.id), file, approvedHash, 'install', cwd);
-    }
-  } catch (error) {
-    fs.rmSync(target, { recursive: true, force: true });
-    throw error;
-  }
-  syncStudioExtensions(cwd);
-  return getStudioDatabase().getExtension(stableExtensionId(scope, manifest.id));
+  return finalizeImport();
 }
 
 function extensionRowsForWorkspace(cwd) {
@@ -1504,11 +1505,6 @@ function assertNoActiveDependents(row, cwd, action) {
   }
 }
 
-function onStudioExtensionEnabled(id, listener) {
-  enabledEvents.on(id, listener);
-  return () => enabledEvents.off(id, listener);
-}
-
 function setStudioExtensionEnabled(id, enabled, cwd) {
   const row = extensionRowsForWorkspace(cwd).find((item) => item.id === id);
   if (!row) throw new Error('扩展不存在');
@@ -1519,7 +1515,6 @@ function setStudioExtensionEnabled(id, enabled, cwd) {
     assertNoActiveDependents(row, cwd, '停用');
   }
   const saved = getStudioDatabase().setExtensionEnabled(id, nextEnabled);
-  enabledEvents.emit(id, nextEnabled);
   return saved;
 }
 
@@ -1535,11 +1530,16 @@ function setStudioExtensionTrusted(id, trusted, cwd, confirmExecution) {
   const db = getStudioDatabase();
   if (!nextTrusted) return db.setExtensionTrusted(id, false, contentHash, undefined, cwd);
   const source = fs.realpathSync(row.source);
-  requireExtensionConsent(confirmExecution, { ...row, cwd, source, executable: Boolean(row.manifest.runtime?.durableEntry), contentHash });
-  if (fs.realpathSync(row.source) !== source || fingerprintForRow(row, cwd) !== contentHash) {
-    throw new Error('扩展内容在确认后发生变化，请重新审查。');
-  }
-  return db.setExtensionTrusted(id, true, contentHash, 'settings', cwd);
+  return withExtensionConsent(
+    confirmExecution,
+    { ...row, cwd, source, executable: Boolean(row.manifest.runtime?.durableEntry), contentHash },
+    () => {
+      if (fs.realpathSync(row.source) !== source || fingerprintForRow(row, cwd) !== contentHash) {
+        throw new Error('扩展内容在确认后发生变化，请重新审查。');
+      }
+      return db.setExtensionTrusted(id, true, contentHash, 'settings', cwd);
+    },
+  );
 }
 
 function removeStudioExtension(id, cwd, options = {}) {
@@ -1673,7 +1673,7 @@ function visibleExtensionRows() {
 
 function rowIsAvailable(row, health) {
   const needsRuntime = row.scope === 'builtin'
-    || (row.id !== QUOTA_EXTENSION_ID && Boolean(row.manifest?.runtime?.durableEntry));
+    || Boolean(row.manifest?.runtime?.durableEntry);
   return health.available && (!needsRuntime || Boolean(host?.installed?.has(row.id)));
 }
 
@@ -1743,10 +1743,6 @@ function extensionHostSnapshot() {
   };
 }
 
-function providerQuotaExtensionAvailable() {
-  return Boolean(availableExtensionRow(QUOTA_EXTENSION_ID));
-}
-
 function extensionUiSnapshot() {
   const snapshot = extensionHostSnapshot();
   const plugins = new Map(getStudioDatabase().listPlugins().map(plugin => [plugin.id, plugin]));
@@ -1781,7 +1777,7 @@ function extensionUiSnapshot() {
         size: panel.size || 'regular',
         priority: panel.priority || 0,
         sourceOrder,
-        content: row.id === QUOTA_EXTENSION_ID ? [] : structuredClone(panel.content || []),
+        content: structuredClone(panel.content || []),
         slots: Array.isArray(panel.slots) ? [...panel.slots] : [panel.slot],
         ...(panel.details ? { details: panel.details } : {}),
         ...(panel.visibility ? { visibility: panel.visibility } : {}),
@@ -1953,7 +1949,6 @@ module.exports = {
   extensionHostSnapshot,
   extensionTier,
   extensionUiSnapshot,
-  providerQuotaExtensionAvailable,
   importStudioExtension,
   installBuiltinExtension,
   loadRuntimeExtension,
@@ -1974,7 +1969,6 @@ module.exports = {
   runtimeExtensionName,
   scanStudioExtensions,
   setStudioExtensionEnabled,
-  onStudioExtensionEnabled,
   setStudioExtensionTrusted,
   setOfficialExtensionAutoUpdate,
   stableExtensionId,

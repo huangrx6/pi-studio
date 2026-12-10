@@ -42,11 +42,10 @@ function createDefaultConversationsAdapter() {
 function createDefaultModelsLister() {
   return async (cwd = '') => {
     try {
-      const studioModels = require('../models/studio-models.cjs');
-      if (typeof studioModels.listStudioModelOptions === 'function') {
-        return await studioModels.listStudioModelOptions(cwd);
+      const modelsMod = require('../models/index.cjs');
+      if (typeof modelsMod.listStudioModelOptions === 'function') {
+        return await modelsMod.listStudioModelOptions(cwd);
       }
-      const modelsMod = require('../models/models.cjs');
       if (typeof modelsMod.listEnabledModels === 'function') {
         return await modelsMod.listEnabledModels(cwd);
       }

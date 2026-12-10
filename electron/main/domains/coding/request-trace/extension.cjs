@@ -541,20 +541,20 @@ async function publishRequestTrace(durable, request, api, context) {
         if (pending && typeof pending.then === 'function') {
           pending.catch((error) => {
             try {
-              require('../../logs/app-logger.cjs').getAppLogger().warn('conversation', 'request_trace.listener_failed', 'Request trace listener failed', { err: error });
+              require('../../logs/index.cjs').getAppLogger().warn('conversation', 'request_trace.listener_failed', 'Request trace listener failed', { err: error });
             } catch { /* best effort */ }
           });
         }
       } catch (error) {
         try {
-          require('../../logs/app-logger.cjs').getAppLogger().warn('conversation', 'request_trace.listener_failed', 'Request trace listener failed', { err: error });
+          require('../../logs/index.cjs').getAppLogger().warn('conversation', 'request_trace.listener_failed', 'Request trace listener failed', { err: error });
         } catch { /* best effort */ }
       }
     }
   } catch (error) {
     // Observability must never change the provider request.
     try {
-      require('../../logs/app-logger.cjs').getAppLogger().warn('conversation', 'request_trace.capture_failed', 'Request trace capture failed', { err: error });
+      require('../../logs/index.cjs').getAppLogger().warn('conversation', 'request_trace.capture_failed', 'Request trace capture failed', { err: error });
     } catch { /* best effort */ }
   }
 }

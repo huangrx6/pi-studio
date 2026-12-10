@@ -4,7 +4,7 @@
  * Wraps the existing CoreGraphics / Accessibility / LaunchServices / Swift helper
  * modules behind the shared cross-platform adapter interface.
  */
-const { installedAppMappings } = require('../../../workspace/mac-apps.cjs');
+const { installedAppMappings } = require('../../../workspace/index.cjs');
 const {
   listRunningDesktopApps,
   listDesktopWindowsForApp,

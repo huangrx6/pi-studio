@@ -20,10 +20,7 @@ import { composerKeyAction } from '../conversation/composer/composer-submit';
 import { formatCapabilityReference, insertComposerToken } from '../conversation/composer/references';
 import { useComposerSuggestions } from '../conversation/composer/useComposerSuggestions';
 import { ModelPicker } from '../models/ModelPicker';
-import { ProviderQuotaStatus } from '../models/ProviderQuotaView';
-import { modelQuotaSource } from '../../types/provider-quota';
-import type { ExtensionUiItem } from '../../types/extension-types';
-import type { SettingsSnapshot } from '../../types/global.d';
+import type { QuotaProviderItem } from '../models/ProviderQuotaView';
 import { createEmptyModelSelection, type ThinkingLevel } from '../../types/model-types';
 import type { StepCollapse, StepDisplay } from '../../shared/lib/preferences';
 import { loadTemporaryRecord, peekTemporary, sendTemporary, subscribeTemporary, temporaryState, updateTemporary, type TemporaryImage } from './temporary-chat-store';
@@ -38,12 +35,11 @@ const initialSelection = createEmptyModelSelection();
 const EMPTY_COMMANDS: ReadonlySet<string> = new Set();
 const TEMPORARY_MENU_KINDS = ['capability'] as const;
 
-export function TemporaryChat({ id, onManage, savedScroll, layoutReady, onScrollPosition, quotaItem, quotaProviders, stepDisplay = 'standard', stepCollapse = 'after-answer' }: {
+export function TemporaryChat({ id, onManage, savedScroll, layoutReady, onScrollPosition, quotaProviders, stepDisplay = 'standard', stepCollapse = 'after-answer' }: {
   id: string;
   savedScroll?: number; layoutReady?: boolean; onScrollPosition?: (top:number)=>void;
   onManage: () => void;
-  quotaItem?: ExtensionUiItem;
-  quotaProviders?: SettingsSnapshot['providers'];
+  quotaProviders?: QuotaProviderItem[];
   stepDisplay?: StepDisplay;
   stepCollapse?: StepCollapse;
 }) {
@@ -343,7 +339,6 @@ export function TemporaryChat({ id, onManage, savedScroll, layoutReady, onScroll
     setComposerMenuIndex(0);
   }
   const hasUsableModel = Boolean(state.selection.modelRef) && !state.selection.unavailable;
-  const quotaSource = quotaItem && modelQuotaSource(state.selection, quotaProviders);
   const submissionState = {
     draft: state.draft,
     imageCount: state.images.length,
@@ -533,7 +528,7 @@ export function TemporaryChat({ id, onManage, savedScroll, layoutReady, onScroll
             </div>
             <div className="composer-right">
               <ComposerAtmosphereDismiss style={atmosphereStyle} />
-              <ModelPicker selection={state.selection} scope="session" contextKey={`temporary:${id}`} disabled={state.busy} hidden={false} loadCatalog={() => window.piApi.models()} onSelectModel={modelRef => chooseModel(modelRef)} onSelectThinking={level => chooseModel(state.selection.modelRef, level)} onManage={onManage} />
+              <ModelPicker selection={state.selection} scope="session" contextKey={`temporary:${id}`} disabled={state.busy} hidden={false} quotaProviders={quotaProviders} loadCatalog={() => window.piApi.models()} onSelectModel={modelRef => chooseModel(modelRef)} onSelectThinking={level => chooseModel(state.selection.modelRef, level)} onManage={onManage} />
               {dictation && (
                 <button
                   type="button"
@@ -558,6 +553,5 @@ export function TemporaryChat({ id, onManage, savedScroll, layoutReady, onScroll
         </div>
       </div>
     </div>
-    {quotaItem && quotaSource && <ProviderQuotaStatus key={quotaSource.id} {...quotaSource} item={quotaItem} />}
   </section>;
 }

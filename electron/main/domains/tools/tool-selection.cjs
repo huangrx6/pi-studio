@@ -8,14 +8,14 @@
 
 const path = require('node:path');
 const { getStudioDatabase } = require('../../core/studio-db.cjs');
-const { isBrowserAgentControlEnabled } = require('../browser/service/settings.cjs');
-const { getDesktopControlPreferences } = require('../desktop-control/service/policy.cjs');
+const { isBrowserAgentControlEnabled } = require('../browser/index.cjs');
+const { getDesktopControlPreferences } = require('../desktop-control/index.cjs');
 const { getDurableRuntime } = require('../../runtime/durable-runtime.cjs');
 const {
   extensionHostSnapshot,
   runtimeExtensionName,
   temporarySafeExtensions,
-} = require('../extensions/studio-extensions.cjs');
+} = require('../extensions/index.cjs');
 const { mcpSnapshot } = require('../mcp/index.cjs');
 const {
   LONG_TASK_EXTENSION_NAME,

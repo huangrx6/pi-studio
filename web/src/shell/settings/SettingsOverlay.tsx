@@ -12,7 +12,6 @@ import type { SettingsWorkspace } from '../hooks/useSettingsWorkspace';
 import { SettingsDraftContext } from '../../shared/settings/SettingsDraftGuard';
 import { DeferredSettingsBoundary } from '../../shared/settings/DeferredSettingsBoundary';
 import { SettingsToast } from '../../shared/settings/SettingsToast';
-import { quotaExtensionAvailable } from '../../types/provider-quota';
 import { ShellHeader } from '../layout/ShellLayout';
 import { isComposingKey, restoreDismissedFocus } from '../../shared/lib/keyboard-navigation';
 import type { AppearanceSettingsProps } from '../../features/appearance/appearance-controls';
@@ -171,13 +170,11 @@ export function SettingsOverlay({
   const {
     settingsOpen: open,
     settingsTab: tab,
-    settingsAnchor,
-    setSettingsAnchor,
+    settingsFocus,
+    setSettingsFocus,
     requestEventsFilter,
     setRequestEventsFilter,
     openRequestEvents,
-    modelSettingsFocus,
-    setModelSettingsFocus,
     openModelPricing,
     agentSection,
     settingsData: data,
@@ -219,7 +216,6 @@ export function SettingsOverlay({
   }, [controller, open]);
 
   const expandRef = useRef<HTMLButtonElement>(null);
-  const clearSettingsAnchor = useCallback(() => setSettingsAnchor(undefined), [setSettingsAnchor]);
 
   useEffect(() => {
     if (open && sidebar.collapsed) restoreDismissedFocus(expandRef.current);
@@ -389,7 +385,6 @@ export function SettingsOverlay({
                       ...(data.mcp || []).flatMap(server => server.tools?.filter(tool => tool.enabled).map(tool => tool.name) || []),
                     ]}
                     onUpdated={(harness) => updateData((current) => ({ ...current, harness }))}
-                    onCompactionRevealed={settingsAnchor === 'harness-compaction' ? clearSettingsAnchor : undefined}
                   />
                 )}
                 {tab === 'agents' && (
@@ -423,7 +418,7 @@ export function SettingsOverlay({
                     models={modelOptions}
                     enabledAgentTools={activeMainToolProfile?.enabled}
                     onOpenAgentTools={() => select('tools')}
-                    onWorktreesRevealed={settingsAnchor === 'subagent-worktrees' ? clearSettingsAnchor : undefined}
+                    focusWorktreesToken={settingsFocus?.kind === 'subagent-worktrees' ? settingsFocus.id : undefined}
                   />
                 )}
                 {tab === 'team-engines' && (
@@ -462,7 +457,6 @@ export function SettingsOverlay({
                 {data && tab === 'models' && (
                   <ModelSettings
                     providers={data.providers}
-                    quotaAvailable={quotaExtensionAvailable(data.extensions)}
                     models={modelOptions}
                     enabledModels={enabledModels}
                     defaultModelSelection={defaultModelSelection}
@@ -473,7 +467,7 @@ export function SettingsOverlay({
                     providerCatalogState={providerCatalogState}
                     providerDiscovery={providerDiscovery}
                     expandedProvider={expandedProvider}
-                    initialFocus={modelSettingsFocus ?? (settingsAnchor === 'model-pricing' ? { view: 'pricing' } : null)}
+                    initialFocus={settingsFocus?.kind === 'model-pricing' ? { view: 'pricing', modelRef: settingsFocus.modelRef } : null}
                     modelView={modelView}
                     modelQuery={modelQuery}
                     actions={{
@@ -503,8 +497,7 @@ export function SettingsOverlay({
                       }),
                       onImportModels: (id, items: DiscoveredModel[]) => void controller.importProviderModels(id, items),
                       onFocusConsumed: () => {
-                        setModelSettingsFocus(null);
-                        if (settingsAnchor === 'model-pricing') clearSettingsAnchor();
+                        setSettingsFocus((current) => (current?.kind === 'model-pricing' ? null : current));
                       },
                     }}
                   />

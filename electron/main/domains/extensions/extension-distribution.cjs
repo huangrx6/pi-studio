@@ -6,7 +6,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { systemFetch } = require('../../core/http-fetch.cjs');
 const { migrateExtensionDataV1 } = require('./extension-data-migration.cjs');
-const { requireExtensionConsent } = require('./extension-consent.cjs');
+const { requireExtensionConsentAsync } = require('./extension-consent.cjs');
 const {
   DEFAULT_ARCHIVE_LIMITS,
   extractZipArchive,
@@ -2294,7 +2294,7 @@ class ExtensionDistributionService {
       this.assertPermissionConsent(prepared.summary.addedPermissions, options.acceptedPermissions);
       this.assertCapabilityConsent(prepared.summary, options);
       if (prepared.summary.executable) {
-        requireExtensionConsent(options.confirmExecution, {
+        await requireExtensionConsentAsync(options.confirmExecution, {
           ...prepared.summary, cwd, contentHash: prepared.validated.treeSha256,
         });
         if (typeof this.recordExecutionTrust !== 'function') throw new Error('无法记录扩展授权，安装已取消。');

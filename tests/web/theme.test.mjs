@@ -201,7 +201,6 @@ test('all referenced design tokens resolve', () => {
 test('all page typography consumes shared size and weight tokens', () => {
   const styles = sourceFiles.filter(item => item.endsWith('.css')).concat(
     'web/menubar/styles/popover.css',
-    'electron/main/domains/keep-awake/ui/styles.css',
   );
   for (const file of styles) {
     postcss.parse(fs.readFileSync(file, 'utf8')).walkDecls((decl) => {

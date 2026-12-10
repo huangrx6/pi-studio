@@ -12,7 +12,7 @@ const path = require('node:path');
 const { randomUUID } = require('node:crypto');
 const { BrowserWindow, dialog } = require('electron');
 const { makeAttachmentMarker } = require('../../core/attachment-markers.cjs');
-const { readFilePreviewAt } = require('../workspace/file-preview.cjs');
+const { readFilePreviewAt } = require('../workspace/index.cjs');
 const { attachmentsDirectory, studioDataDirectory } = require('../../core/studio-paths.cjs');
 
 /** 常见扩展名 → MIME。 */

@@ -1,5 +1,5 @@
 const { getWindow } = require('../../core/state.cjs');
-const { refreshExtensionDataViews } = require('../extensions/extension-data-view.cjs');
+const { refreshExtensionDataViews } = require('../extensions/index.cjs');
 
 const WORKBENCH_REFRESH_SCOPES = Object.freeze(['all', 'extensions', 'files', 'git', 'sessions']);
 

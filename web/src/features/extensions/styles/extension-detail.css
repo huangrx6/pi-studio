@@ -2,7 +2,7 @@
 .extension-detail-dialog .detail-header,
 .extension-detail-dialog .detail-footer { flex: none; }
 .extension-detail-dialog .detail-heading > div { min-width: 0; }
-.extension-detail-dialog .detail-icon { width: var(--space-10); height: var(--space-10); }
+.extension-detail-dialog .detail-icon { width: var(--space-10); height: var(--space-10); border: 1px solid var(--border); }
 .extension-detail-dialog .detail-icon img { width: calc(var(--icon-lg) + 4px); height: calc(var(--icon-lg) + 4px); object-fit: contain; }
 .extension-detail-dialog .detail-heading h2,
 .extension-detail-dialog .detail-heading p { overflow-wrap: anywhere; }

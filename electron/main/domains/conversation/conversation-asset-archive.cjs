@@ -50,7 +50,7 @@ function startAssetArchive(studio) {
   try { prepareAssetArchive(studio); prepared = true; }
   catch (error) {
     try {
-      require('../logs/app-logger.cjs').getAppLogger().warn('conversation', 'conversation.asset_archive_init_failed', 'Asset archive initialization failed; will retry', { err: error });
+      require('../logs/index.cjs').getAppLogger().warn('conversation', 'conversation.asset_archive_init_failed', 'Asset archive initialization failed; will retry', { err: error });
     } catch { /* best effort */ }
   }
   let timer;
@@ -81,7 +81,7 @@ function startAssetArchive(studio) {
     } catch (error) {
       if (Date.now() - lastWarning > 60_000) {
         try {
-          require('../logs/app-logger.cjs').getAppLogger().warn('conversation', 'conversation.asset_archive_retry', 'Conversation asset archiving failed; will retry', { err: error });
+          require('../logs/index.cjs').getAppLogger().warn('conversation', 'conversation.asset_archive_retry', 'Conversation asset archiving failed; will retry', { err: error });
         } catch { /* best effort */ }
         lastWarning = Date.now();
       }

@@ -20,7 +20,7 @@
  *    acknowledged, and warnings state plainly that shell can read user-accessible files.
  */
 
-const { parseShell } = require('../permissions/permission-policy.cjs');
+const { parseShell } = require('../permissions/index.cjs');
 const { isManagedPlanPath } = require('./plan-storage.cjs');
 
 /** Timeout for interactive confirmation dialogs during a user-triggered manual plan run. */

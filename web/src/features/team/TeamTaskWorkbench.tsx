@@ -23,9 +23,9 @@ import { useActionConfirmation } from '../../shared/ui/ConfirmDialog';
 import { LoadingState } from '../../shared/ui/LoadingState';
 import { useToast } from '../../shared/ui/Toast';
 import { FileKindIcon } from '../../shared/files/FileKindIcon';
-import { DiffView, type NewDiffAnnotationPayload } from '../conversation/diff-and-trace/DiffView';
+import { DiffView, type NewDiffAnnotationPayload } from '../../shared/ui/DiffView';
 import { AnnotationDraftBar } from '../conversation/diff-and-trace/AnnotationDraftBar';
-import { SEVERITY_LABEL, formatLineRange } from '../conversation/diff-and-trace/DiffAnnotationThread';
+import { SEVERITY_LABEL, formatLineRange } from '../../shared/ui/DiffAnnotationThread';
 import { TeamBotAvatar } from './TeamBotAvatar';
 import type { TurnDiffFile } from '../../types/chat-types';
 import type {

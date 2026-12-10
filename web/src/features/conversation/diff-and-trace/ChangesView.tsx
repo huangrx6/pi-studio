@@ -6,7 +6,7 @@ import { LoadingState } from '../../../shared/ui/LoadingState';
 import { revealFileLabel } from '../../../shared/lib/desktop-platform';
 import type { TurnDiff, TurnDiffFile } from '../../../types/chat-types';
 import type { ReviewAnnotation } from '../../../types/team';
-import { DiffView, type DiffOptions, type NewDiffAnnotationPayload } from './DiffView';
+import { DiffView, type DiffOptions, type NewDiffAnnotationPayload } from '../../../shared/ui/DiffView';
 import { AnnotationDraftBar } from './AnnotationDraftBar';
 import { ActionMenu, type MenuAction } from '../../../shared/ui/ActionMenu';
 import { prefersFilePreview } from '../../../shared/files/file-preview';

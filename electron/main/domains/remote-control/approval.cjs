@@ -142,7 +142,7 @@ function toRemoteApprovalDto(confirmation, device = null) {
 }
 
 function createApprovalBridge({ confirmations } = {}) {
-  const conf = confirmations || require('../permissions/confirmations.cjs');
+  const conf = confirmations || require('../permissions/index.cjs');
 
   function listForDevice(device) {
     const pending = conf.listPendingConfirmations();

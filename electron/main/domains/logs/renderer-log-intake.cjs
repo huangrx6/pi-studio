@@ -26,7 +26,7 @@ const {
   normalizeEvent,
   truncateUtf8,
 } = require('./log-redaction.cjs');
-const { parseExtensionViewUrl } = require('../extensions/extension-view.cjs');
+const { parseExtensionViewUrl } = require('../extensions/index.cjs');
 
 const ALLOWED_RENDERER_LEVELS = Object.freeze(new Set(['error', 'warn']));
 const ALLOWED_RENDERER_CTX_KEYS = Object.freeze(new Set([

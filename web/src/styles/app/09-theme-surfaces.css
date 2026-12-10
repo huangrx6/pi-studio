@@ -80,7 +80,7 @@ body { background: var(--bg); color: var(--text); }
 .outline-preview-role::before { background: var(--accent); }
 .extension-toast.is-warning { border-color: var(--warning-border); background: var(--warning-soft); color: var(--warning); }
 ::selection { background: var(--selection); color: var(--selection-text); }
-.detail-icon, .resource-icon { color: var(--accent); background: var(--accent-soft); border-color: var(--accent-border); }
+.detail-icon, .resource-icon { color: var(--icon); background: var(--surface-soft); border-color: var(--border); }
 .provider-icon { color: var(--muted); background: var(--surface-soft); border-color: var(--border); }
 
 /* Neutralize optional decorative hues; only accent, warning and error remain. */

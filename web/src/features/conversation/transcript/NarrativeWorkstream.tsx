@@ -6,7 +6,7 @@ import type { StepCollapse, StepDisplay } from '../../../shared/lib/preferences'
 import type { ChatMessage } from '../../../types/chat-types';
 import { ActivityDetails } from '../tasks/ActivityDetails';
 import { ConversationImagePreview, type ConversationImage } from './ConversationImageGallery';
-import { LiveIndicatorGlyph } from './LiveIndicatorGlyph';
+import { LiveIndicatorGlyph } from '../../../shared/ui/LiveIndicatorGlyph';
 import {
   buildNarrativePhases,
   formatTurnDuration,

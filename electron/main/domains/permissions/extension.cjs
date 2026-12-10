@@ -1,26 +1,24 @@
 const path = require('node:path');
 const { getStudioDatabase } = require('../../core/studio-db.cjs');
 const {
+  MANUAL_PLAN_CONFIRM_TIMEOUT_MS,
   beginPlanActionAudit,
   checkPlanActionLock,
   completePlanActionAudit,
+  evaluateUnattendedPlanPolicy,
   extractRedactedActionTarget,
   isAuditedExternalAction,
   recordBlockedPlanAction,
-} = require('../plans/plan-action-audit.cjs');
-const {
-  MANUAL_PLAN_CONFIRM_TIMEOUT_MS,
-  evaluateUnattendedPlanPolicy,
-} = require('../plans/plan-permission-policy.cjs');
-const { validatePlanToolPathCall } = require('../plans/plan-path-boundary.cjs');
+  validatePlanToolPathCall,
+} = require('../plans/index.cjs');
 const { requestPolicyConfirmation } = require('./confirmations.cjs');
 const {
   redactToolSecrets,
   resolveToolSecrets,
-} = require('../secrets/secret-vault.cjs');
+} = require('../secrets/index.cjs');
 const { createProtocol } = require('../subagents/index.cjs');
 const { createLongTaskContract } = require('../coding/long-task/index.cjs');
-const { mayHaveExternalEffect, findUncertainTool } = require('../tools/tool-effects.cjs');
+const { mayHaveExternalEffect, findUncertainTool } = require('../tools/index.cjs');
 const {
   evaluateToolCall,
   rememberApproval,
@@ -275,7 +273,7 @@ function createPermissionsExtension(durable, { getDatabase = getStudioDatabase }
                 // The tool was approved for this call. A failed convenience rule
                 // must not turn the approved action into a denial.
                 try {
-                  require('../logs/app-logger.cjs').getAppLogger().warn('permissions', 'permissions.approval_save_failed', 'Unable to remember tool approval', {
+                  require('../logs/index.cjs').getAppLogger().warn('permissions', 'permissions.approval_save_failed', 'Unable to remember tool approval', {
                     ctx: { sessionId: String(sessionId ?? '') },
                     err: error,
                   });

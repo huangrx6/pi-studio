@@ -22,7 +22,7 @@ import type {
   ExtensionUiSnapshot,
 } from '../../../types/extension-types';
 import type { ContextPolicy } from './ContextUsageChip';
-import type { ContextCacheUsage, ContextUsage } from './context-usage';
+import type { ContextUsage } from './context-usage';
 import type { PermissionMode, PermissionUiState, SettingsTab } from '../../../shell/layout/app-shell-config';
 import { permissionOptions } from '../../../shell/layout/app-shell-config';
 import type { ExtensionNotice } from '../../extensions/ExtensionSlot';
@@ -48,6 +48,7 @@ import { QueuedMessages, type QueuedPreview } from './QueuedMessages';
 import { ConversationError } from '../transcript/ConversationError';
 import { ContextUsageChip } from './ContextUsageChip';
 import { ModelPicker } from '../../models/ModelPicker';
+import type { QuotaProviderItem } from '../../models/ProviderQuotaView';
 
 type Setter<T> = Dispatch<SetStateAction<T>>;
 
@@ -112,11 +113,8 @@ export type ComposerDockProps = {
   changePermission: (mode: PermissionMode) => Promise<void>;
   retryPermissionMode: () => Promise<void>;
   contextUsageInfo: ContextUsage | null;
-  contextCacheUsageInfo?: ContextCacheUsage | null;
   activeContextPolicy: ContextPolicy | null;
   latestRequestTrace?: import('../../../types/chat-types').RequestTrace;
-  onOpenLatestPayload?: () => void;
-  onOpenSessionRequests?: () => void;
   compactContext: () => Promise<void>;
   settingsOpen: boolean;
   loadModelCatalog: (cwd: string) => Promise<ModelCatalog>;
@@ -125,6 +123,7 @@ export type ComposerDockProps = {
   modelPickerRequest: ModelPickerRequest | null;
   modelPickerContextKey: string;
   setModelPickerRequest: Setter<ModelPickerRequest | null>;
+  quotaProviders?: QuotaProviderItem[];
   onConfigureModels: () => void;
   onOpenSettings: (page?: SettingsTab) => void;
   selectDraftWorkspace: (cwd: string) => void;
@@ -200,11 +199,8 @@ function ComposerDockComponent({
   changePermission,
   retryPermissionMode,
   contextUsageInfo,
-  contextCacheUsageInfo,
   activeContextPolicy,
   latestRequestTrace,
-  onOpenLatestPayload,
-  onOpenSessionRequests,
   compactContext,
   settingsOpen,
   loadModelCatalog,
@@ -213,6 +209,7 @@ function ComposerDockComponent({
   modelPickerRequest,
   modelPickerContextKey,
   setModelPickerRequest,
+  quotaProviders,
   onConfigureModels,
   onOpenSettings,
   selectDraftWorkspace,
@@ -580,15 +577,11 @@ function ComposerDockComponent({
             {!isNewConversation && <ContextUsageChip
               sessionId={session?.id}
               usage={contextUsageInfo}
-              cacheUsage={contextCacheUsageInfo}
               policy={activeContextPolicy}
               latestTrace={latestRequestTrace}
               compacting={compaction.active}
               disabled={!session?.id || stateLoading}
               onCompact={() => void compactContext()}
-              onOpenSettings={() => onOpenSettings('harness-compaction')}
-              onOpenLatestPayload={onOpenLatestPayload}
-              onOpenSessionRequests={onOpenSessionRequests}
             />}
           </>}
           model={<>
@@ -599,6 +592,7 @@ function ComposerDockComponent({
               scope={session ? 'session' : 'default'}
               disabled={stateLoading || sessionLoading}
               hidden={settingsOpen}
+              quotaProviders={quotaProviders}
               loadCatalog={() => loadModelCatalog(workspace)}
               onSelectModel={selectModel}
               onSelectThinking={selectThinking}

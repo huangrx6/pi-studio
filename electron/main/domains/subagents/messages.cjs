@@ -1,6 +1,6 @@
 // Content is always data. Identity, kind, state and delivery scope are supplied
 // by the host from Durable registrations, never parsed from the child's text.
-const Type = require('../tools/tool-schema.cjs');
+const { toolSchema: Type } = require('../tools/index.cjs');
 const identity = { version: Type.Literal(1), trust: Type.Literal('untrusted'), childId: Type.String(),
   name: Type.String(), content: Type.String() };
 const deliverySchema = Type.Union([Type.String(), Type.Object({ parentId: Type.String(), messages: Type.Array(Type.Union([

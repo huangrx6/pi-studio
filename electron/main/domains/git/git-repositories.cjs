@@ -1,7 +1,7 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { runGit } = require('./git-workspace.cjs');
-const { SEARCH_IGNORED_DIRS } = require('../workspace/workspace.cjs');
+const { SEARCH_IGNORED_DIRS } = require('../workspace/index.cjs');
 
 const scans = new Map();
 const skipDirectory = new Set([...SEARCH_IGNORED_DIRS, '.pi', '.pi-studio', '.hg', '.svn', '.idea', '.gradle', '__pycache__']);

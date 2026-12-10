@@ -10,6 +10,9 @@
  * 界面上把它当作“已用（近似）”，宁可低估也不虚构精度。
  */
 
+import { compactTokens } from '../../../shared/lib/format-tokens.ts';
+export { compactTokens };
+
 export type ContextUsage = {
   /** 已用 tokens（最近一次请求的输入 + 缓存 + 输出）。 */
   usedTokens: number;
@@ -76,20 +79,6 @@ export function contextUsage(
   return null;
 }
 
-/** 紧凑的 token 文案：12.4k / 1.2M，界面标题与提示共用。 */
-export function compactTokens(value: number): string {
-  const tokens = Math.max(0, Math.round(Number(value) || 0));
-  if (tokens >= 1_000_000) {
-    const millions = tokens / 1_000_000;
-    return `${millions >= 10 ? Math.round(millions) : millions.toFixed(1)}M`;
-  }
-  if (tokens >= 1_000) {
-    const thousands = tokens / 1_000;
-    return `${thousands >= 100 ? Math.round(thousands) : thousands.toFixed(1)}k`;
-  }
-  return String(tokens);
-}
-
 export type ContextPolicy = {
   modelRef: string;
   contextWindow: number;
@@ -118,55 +107,14 @@ export function contextUsagePresentation(usage: ContextUsage | null, policy: Con
     ? `${compactTokens(used)} / ${compactTokens(window)} tokens · 估算剩余 ${compactTokens(Math.max(0, window - used))}`
     : usage ? `已用约 ${compactTokens(used)} tokens · 窗口未知` : '尚无上下文读数';
   const compactionHint = !policy ? '自动压缩策略尚未读取。'
-    : activeThreshold ? `约用到 ${compactTokens(compactAt)} tokens（窗口的 ${Math.round(effectivePercent)}%）时自动压缩；压缩期间当前请求暂停，完成后继续。`
-      : policy.autoCompactPercent === 0 || window > 0 ? '自动按比例压缩未启用。'
-        : '当前模型窗口未知，无法计算按比例压缩阈值；实际压缩以运行时配置为准。';
-  return { known, used, percent, tone, label, detail, compactionHint };
-}
-
-export type ContextCacheUsage = {
-  inputTokens: number;
-  cacheReadTokens: number;
-  cacheWriteTokens: number;
-  outputTokens: number;
-  /** 本步新增输入（未命中输入 + 缓存写入）。 */
-  newInputTokens: number;
-  /** 本步总输入（缓存复用 + 新增输入）。 */
-  promptTokens: number;
-  cacheReusePercent: number;
-  newInputPercent: number;
-};
-
-/** 提取最近一条带用量读数消息的缓存复用与新增输入拆分。 */
-export function contextCacheUsage(
-  messages: readonly MessageLike[] | undefined,
-): ContextCacheUsage | null {
-  const list = Array.isArray(messages) ? messages : [];
-  for (let index = list.length - 1; index >= 0; index -= 1) {
-    const message = list[index];
-    if (!message || typeof message !== 'object' || !message.usage || typeof message.usage !== 'object') continue;
-    const raw = message.usage as UsageLike;
-    const inputTokens = positive(raw.input);
-    const cacheReadTokens = positive(raw.cacheRead);
-    const cacheWriteTokens = positive(raw.cacheWrite);
-    const outputTokens = positive(raw.output);
-    const promptTokens = inputTokens + cacheReadTokens + cacheWriteTokens;
-    if (promptTokens <= 0) continue;
-    const newInputTokens = inputTokens + cacheWriteTokens;
-    const cacheReusePercent = Math.min(100, Math.max(0, (cacheReadTokens / promptTokens) * 100));
-    const newInputPercent = Math.max(0, 100 - cacheReusePercent);
-    return {
-      inputTokens,
-      cacheReadTokens,
-      cacheWriteTokens,
-      outputTokens,
-      newInputTokens,
-      promptTokens,
-      cacheReusePercent,
-      newInputPercent,
-    };
-  }
-  return null;
+    : activeThreshold ? `约用到 ${compactTokens(compactAt)} tokens（窗口的 ${Math.round(effectivePercent)}%）时自动压缩（全局策略，对所有会话生效）；压缩期间当前请求暂停，完成后继续。`
+      : policy.autoCompactPercent === 0 || window > 0 ? '自动按比例压缩未启用（全局策略）。'
+        : '当前模型窗口未知，无法计算按比例压缩阈值；实际压缩以全局运行策略为准。';
+  const compactionSummary = !policy ? ''
+    : activeThreshold ? `自动压缩 ${Math.round(effectivePercent)}% · 全局`
+      : policy.autoCompactPercent === 0 || window > 0 ? '自动压缩未启用 · 全局'
+        : '';
+  return { known, used, percent, tone, label, detail, compactionHint, compactionSummary };
 }
 
 export type ContextBreakdownKey =

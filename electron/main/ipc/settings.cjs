@@ -622,7 +622,7 @@ function registerSettingsIpc() {
   ipcMain.handle('pi:add-extension', async (event, { scope, cwd } = {}) => {
     const result = await dialog.showOpenDialog({ properties: ['openDirectory'] });
     if (result.canceled || !result.filePaths[0]) return undefined;
-    importStudioExtension(
+    await importStudioExtension(
       result.filePaths[0],
       scope === 'project' ? 'project' : 'user',
       typeof cwd === 'string' ? cwd : DEFAULT_CWD,

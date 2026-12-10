@@ -41,7 +41,7 @@ async function executePiStudioAdapter({ task, bot, run, worktreeInfo, prompt, si
   } = require('../../../../runtime/conversations.cjs');
   const { getDurableRuntime } = require('../../../../runtime/durable-runtime.cjs');
   const { releaseProviderSession } = require('../../../../runtime/provider-session.cjs');
-  const { endBrowserSession } = require('../../../browser/service/queue.cjs');
+  const { endBrowserSession } = require('../../../browser/index.cjs');
 
   const runtime = await getDurableRuntime();
   const { context, harness, storage } = runtime;

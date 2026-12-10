@@ -9,8 +9,11 @@
 
 const path = require('node:path');
 const { getStudioDatabase } = require('../../core/studio-db.cjs');
-const { getStudioModelsRuntimeSync } = require('../models/studio-models.cjs');
-const { loadCachedModelsDevCatalog, modelSources } = require('../models/model-metadata.cjs');
+const {
+  getStudioModelsRuntimeSync,
+  loadCachedModelsDevCatalog,
+  modelSources,
+} = require('../models/index.cjs');
 const { METRICS_EXTENSION_ID, getActiveMetricsRuntime } = require('./index.cjs');
 const {
   DEFAULT_USD_TO_CNY_RATE,
@@ -289,7 +292,39 @@ function cacheHitRatioForEvent(event) {
   return Math.min(1, Math.max(0, event.cacheReadTokens / totalInput));
 }
 
+const MIN_TPS_DURATION_MS = 50;
+const MAX_REASONABLE_TPS = 10_000;
+
+/**
+ * 过滤极短耗时和离群吞吐样本。
+ *
+ * 历史记录里可能存在因单包返回（duration_ms ≈ ttft_ms）被极短耗时除出的几十万 tok/s 异常值；
+ * 若解码耗时不足 50ms 则改按总耗时折算，超出合理上限或总耗时不足 50ms 的样本直接忽略。
+ */
+function sanitizeTpsSample({ tps, durationMs, ttftMs, outputTokens }) {
+  const rawTps = Math.max(0, Number(tps) || 0);
+  const dur = Math.max(0, Number(durationMs) || 0);
+  if (dur > 0 && dur < MIN_TPS_DURATION_MS) return 0;
+  const hasTtft = ttftMs !== null && ttftMs !== undefined && Number.isFinite(Number(ttftMs));
+  if (hasTtft && dur > 0) {
+    const decodeMs = dur - Math.max(0, Number(ttftMs));
+    if (decodeMs < MIN_TPS_DURATION_MS) {
+      const out = Math.max(0, Number(outputTokens) || 0);
+      if (out <= 0 || dur < MIN_TPS_DURATION_MS) return 0;
+      const fallback = out / (dur / 1_000);
+      return Number.isFinite(fallback) && fallback <= MAX_REASONABLE_TPS ? fallback : 0;
+    }
+  }
+  return rawTps > 0 && rawTps <= MAX_REASONABLE_TPS ? rawTps : 0;
+}
+
 function formatEventForRenderer(event, naming) {
+  const cleanTps = sanitizeTpsSample({
+    tps: event.tps,
+    durationMs: event.durationMs,
+    ttftMs: event.ttftMs,
+    outputTokens: event.outputTokens,
+  });
   return {
     requestId: event.requestId,
     startedAt: event.startedAt,
@@ -307,7 +342,7 @@ function formatEventForRenderer(event, naming) {
     outcome: event.outcome,
     errorMessage: event.errorMessage,
     providerResponseId: event.providerResponseId,
-    tps: event.tps,
+    tps: Math.round(cleanTps * 10) / 10,
     ttftMs: event.ttftMs,
     durationMs: event.durationMs,
     inputTokens: event.inputTokens,
@@ -695,7 +730,12 @@ function readConversationMetricsSummary(payload = {}, options = {}) {
     referenceCostUsd += refUsd;
     const dur = Math.max(0, Number(row.duration_ms) || 0);
     modelDurationMs += dur;
-    const tps = Math.max(0, Number(row.tps) || 0);
+    const tps = sanitizeTpsSample({
+      tps: row.tps,
+      durationMs: dur,
+      ttftMs: row.ttft_ms,
+      outputTokens: out,
+    });
     if (tps > 0) {
       tpsSum += tps;
       tpsCount += 1;
@@ -720,14 +760,21 @@ function readConversationMetricsSummary(payload = {}, options = {}) {
 
   const runtime = options.metricsRuntime || getActiveMetricsRuntime();
   const live = runtime?.liveSessionSnapshot ? runtime.liveSessionSnapshot(durableId) : null;
+  let sanitizedLiveTps = 0;
   if (live) {
     if (live.liveDurationMs > 0) modelDurationMs += live.liveDurationMs;
     if (live.liveOutputTokens > 0) outputTokens += live.liveOutputTokens;
-    if (live.liveTps > 0) {
-      latestTps = live.liveTps;
-      if (live.liveTps > peakTps) peakTps = live.liveTps;
+    sanitizedLiveTps = sanitizeTpsSample({
+      tps: live.liveTps,
+      durationMs: live.liveDurationMs,
+      ttftMs: live.liveTtftMs,
+      outputTokens: live.liveOutputTokens,
+    });
+    if (sanitizedLiveTps > 0) {
+      latestTps = sanitizedLiveTps;
+      if (sanitizedLiveTps > peakTps) peakTps = sanitizedLiveTps;
       allTpsPoints.push({
-        tps: Math.round(live.liveTps * 10) / 10,
+        tps: Math.round(sanitizedLiveTps * 10) / 10,
         at: Date.now(),
         modelId: live.recentModel || recentModel,
         durationMs: live.liveDurationMs,
@@ -746,7 +793,7 @@ function readConversationMetricsSummary(payload = {}, options = {}) {
   const cacheHitRatio = totalInput > 0 && (cacheReadTokens + cacheWriteTokens) > 0
     ? Math.min(1, Math.max(0, cacheReadTokens / totalInput))
     : null;
-  const avgTps = tpsCount > 0 ? tpsSum / tpsCount : (live?.liveTps || 0);
+  const avgTps = tpsCount > 0 ? tpsSum / tpsCount : sanitizedLiveTps;
   const avgTtftMs = ttftCount > 0 ? ttftSum / ttftCount : latestTtftMs;
   const tpsSeries = allTpsPoints.slice(-20);
 

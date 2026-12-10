@@ -15,7 +15,6 @@ const capabilityModules = Object.freeze([
   require('../domains/subagents/index.cjs'),
   require('../domains/team/index.cjs'),
   require('../domains/usage/index.cjs'),
-  require('../domains/keep-awake/index.cjs'),
 ]);
 
 const BUILTIN_MANIFESTS = Object.freeze(

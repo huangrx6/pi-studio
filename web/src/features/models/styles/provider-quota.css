@@ -36,10 +36,6 @@
   padding: var(--space-2) var(--space-4);
 }
 
-.studio-statusbar .studio-status-details:has(.provider-quota-panel) {
-  width: min(420px, calc(100% - var(--space-4)));
-}
-
 .quota-detail-body {
   display: flex;
   flex-direction: column;

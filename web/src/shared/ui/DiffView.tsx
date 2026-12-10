@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
-import { FileKindIcon } from '../../../shared/files/FileKindIcon';
+import { FileKindIcon } from '../files/FileKindIcon';
 import { Columns2, Rows3, FileCode2, Plus } from 'lucide-react';
-import type { TurnDiffFile } from '../../../types/chat-types';
-import type { ReviewAnnotation, ReviewSeverity } from '../../../types/team';
-import { splitPatch, changedRange, type DiffLine } from './diff-rows';
+import type { TurnDiffFile } from '../../types/chat-types';
+import type { ReviewAnnotation, ReviewSeverity } from '../../types/team';
+import { splitPatch, changedRange, type DiffLine } from '../lib/diff-rows';
 import { DiffAnnotationCard, DiffAnnotationEditor } from './DiffAnnotationThread';
 import '../styles/diff-annotations.css';
 

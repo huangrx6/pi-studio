@@ -411,7 +411,7 @@ export function RequestEventsSettings({
     try {
       const result = await window.piApi.usageRequestEventsExport({ filter: activeQuery, format });
       if (!result.canceled) {
-        showToast(`已导出 ${result.count} 条请求事件（${format.toUpperCase()}）。`, 'success');
+        showToast(`已导出 ${result.count} 条调用记录（${format.toUpperCase()}）。`, 'success');
       }
     } catch (cause) {
       showToast(errorText(cause), 'error');
@@ -491,7 +491,7 @@ export function RequestEventsSettings({
               <input
                 ref={searchRef}
                 type="search"
-                aria-label="搜索请求事件"
+                aria-label="搜索调用记录"
                 placeholder="搜索模型、会话或错误信息…"
                 value={searchInput}
                 onChange={(e) => setSearchInput(e.target.value)}
@@ -666,7 +666,7 @@ export function RequestEventsSettings({
                 type="button"
                 className="req-toolbar-pill"
                 disabled={loading}
-                aria-label="刷新请求事件"
+                aria-label="刷新调用记录"
                 title="刷新"
                 onClick={refresh}
               >
@@ -718,7 +718,7 @@ export function RequestEventsSettings({
 
         {error && (
           <div className="usage-read-error" role="alert">
-            <span>请求事件读取失败：{error}</span>
+            <span>调用记录读取失败：{error}</span>
             <button type="button" className="settings-text-button" onClick={refresh}>重试</button>
           </div>
         )}
@@ -761,14 +761,14 @@ export function RequestEventsSettings({
 
             {loading && !page ? (
               <div className="request-events-loading">
-                <LoadingState variant="section">正在读取请求事件…</LoadingState>
+                <LoadingState variant="section">正在读取调用记录…</LoadingState>
               </div>
             ) : isCompletelyEmpty ? (
               <div className="usage-empty-state" role="status">
                 <div className="usage-empty-visual" aria-hidden="true">
                   <RequestEventsEmptyVisual paused={page?.collectionEnabled === false} />
                 </div>
-                <strong>{page?.collectionEnabled === false ? '请求采集已关闭' : '还没有请求事件'}</strong>
+                <strong>{page?.collectionEnabled === false ? '调用采集已关闭' : '还没有调用记录'}</strong>
                 <span>
                   {page?.collectionEnabled === false
                     ? '可在扩展页重新开启内置 Studio Metrics 以记录每次模型请求。'
@@ -780,12 +780,12 @@ export function RequestEventsSettings({
               </div>
             ) : items.length === 0 ? (
               <div className="request-events-empty-filter" role="status">
-                <strong>没有符合条件的请求事件</strong>
+                <strong>没有符合条件的调用记录</strong>
                 <button type="button" className="text-button" onClick={resetAllFilters}>清除全部筛选</button>
               </div>
             ) : (
               <>
-                <div ref={listTopRef} className={`request-events-list${loading ? ' is-paging' : ''}`} role="list" aria-label="请求事件列表">
+                <div ref={listTopRef} className={`request-events-list${loading ? ' is-paging' : ''}`} role="list" aria-label="调用记录列表">
                   {items.map((event) => {
                     const outcome = formatOutcome(event.outcome);
                     const hit = formatCacheHitRate(event.cacheHitRatio);
@@ -896,7 +896,7 @@ export function RequestEventsSettings({
                       </div>
 
                       {totalPages > 1 && (
-                        <nav className="req-pagination-nav" aria-label="请求事件分页">
+                        <nav className="req-pagination-nav" aria-label="调用记录分页">
                           <button
                             type="button"
                             className="req-page-btn"

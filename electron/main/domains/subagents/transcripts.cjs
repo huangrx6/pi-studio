@@ -6,7 +6,7 @@
  * storage path, or raw extension implementation.
  */
 
-const { modelUsageTotals } = require('../usage/usage-totals.cjs');
+const { modelUsageTotals } = require('../usage/index.cjs');
 const { legacyAvatar } = require('./avatars.cjs');
 const { admitQueuedReporters, stopBackgroundRequests } = require('./queue.cjs');
 const { runDefaults } = require('./role-runtime.cjs');

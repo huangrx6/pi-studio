@@ -2,7 +2,7 @@ const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { BrowserWindow, nativeTheme } = require('electron');
 const { DEV, getWindow } = require('../../core/state.cjs');
-const { themeBackground } = require('../appearance/theme.cjs');
+const { themeBackground } = require('../appearance/index.cjs');
 
 let activeReview;
 

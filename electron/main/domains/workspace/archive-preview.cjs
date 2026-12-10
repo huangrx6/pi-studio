@@ -1,4 +1,4 @@
-const { inspectZipEntries } = require('../extensions/extension-archive.cjs');
+const { inspectZipEntries } = require('../extensions/index.cjs');
 
 const MAX_ARCHIVE_BYTES = 16_000_000;
 const formats = new Set(['.docx', '.xlsx', '.pptx', '.zip']);

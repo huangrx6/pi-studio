@@ -1,7 +1,7 @@
 import { createContext, useContext, useState } from 'react';
 import { Eye } from 'lucide-react';
 import './styles/git-file-diff.css';
-import { DiffView } from '../conversation/diff-and-trace/DiffView';
+import { DiffView } from '../../shared/ui/DiffView';
 import { DeferredFilePreview } from '../../shared/files/DeferredFilePreview';
 import { FileKindIcon } from '../../shared/files/FileKindIcon';
 import { LoadingState } from '../../shared/ui/LoadingState';

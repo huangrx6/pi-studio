@@ -1,65 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ExtensionStatusIcon } from '../extensions/ExtensionStatusIcon';
-import type { StatusPanel } from '../../shared/lib/extension-appearance';
 import { CircleAlert, Clock, Gauge, RefreshCw, X } from 'lucide-react';
 import { DetailDialog } from '../../shared/ui/DetailDialog';
 import { LoadingIndicator, LoadingState } from '../../shared/ui/LoadingState';
-import { errorText } from '../../shared/lib/error-text';
 import type { ProviderQuotaSnapshot, QuotaMetric } from '../../types/provider-quota';
-import { useSurfaceActive } from '../../shared/lib/surface-visibility';
+import { useProviderQuota } from './use-provider-quota';
 import './styles/provider-quota.css';
 
 export type QuotaProviderItem = { id: string; name: string };
-
-function useProviderQuota(id: string) {
-  const active = useSurfaceActive();
-  const [snapshot, setSnapshot] = useState<ProviderQuotaSnapshot | null>(null);
-  const [busy, setBusy] = useState(true);
-  const request = useRef(0);
-  const read = useCallback(async (refresh = false) => {
-    const revision = ++request.current;
-    setBusy(true);
-    try {
-      const value = await window.piApi.providerQuota(id, refresh);
-      if (revision === request.current) {
-        setSnapshot(value);
-        if (refresh) window.dispatchEvent(new CustomEvent('pi-studio:quota-refreshed', { detail: { id, snapshot: value } }));
-      }
-    } catch (error) {
-      if (revision === request.current) setSnapshot({ status: 'error', metrics: [], message: errorText(error) });
-    } finally { if (revision === request.current) setBusy(false); }
-  }, [id]);
-  useEffect(() => {
-    const readWhenVisible = () => { if (active && !document.hidden) void read(); };
-    const unsubscribe = window.piApi.onProviderQuotaInvalidated(changedId => {
-      if (changedId !== id) return;
-      ++request.current;
-      setSnapshot(null);
-      setBusy(true);
-      readWhenVisible();
-    });
-    if (!active) return unsubscribe;
-    const onRefreshed = (event: Event) => {
-      const detail = (event as CustomEvent<{ id: string; snapshot: ProviderQuotaSnapshot }>).detail;
-      if (detail?.id !== id) return;
-      ++request.current;
-      setSnapshot(detail.snapshot);
-      setBusy(false);
-    };
-    document.addEventListener('visibilitychange', readWhenVisible);
-    window.addEventListener('pi-studio:quota-refreshed', onRefreshed);
-    readWhenVisible();
-    const timer = window.setInterval(readWhenVisible, 60_000);
-    return () => {
-      ++request.current;
-      unsubscribe();
-      window.clearInterval(timer);
-      document.removeEventListener('visibilitychange', readWhenVisible);
-      window.removeEventListener('pi-studio:quota-refreshed', onRefreshed);
-    };
-  }, [active, id, read]);
-  return { snapshot, busy, read };
-}
 
 const noMappedFields = '返回值与映射不匹配，请检查字段路径和显示格式。';
 function quotaNotice(snapshot: ProviderQuotaSnapshot) {
@@ -127,24 +74,85 @@ export function quotaSummary(metrics: QuotaMetric[]) {
   return metrics.filter(metric => metric.summary && metric.value !== null).map(displayMetric).map(metric => `${metric.label} ${metric.value}`).join(' · ') || `查看全部 ${metrics.length} 项额度`;
 }
 
-export function ProviderQuotaInline({ id, name }: { id: string; name: string }) {
-  const { snapshot, busy } = useProviderQuota(id);
-  const text = snapshot && (snapshot.status === 'ready' || snapshot.status === 'stale'
-    ? quotaSummary(snapshot.metrics) : quotaNotice(snapshot));
-  const label = text || (snapshot ? '额度待更新' : '正在查询额度');
-  return <span aria-busy={!snapshot && busy} title={`${name} · ${label}`}>{label}</span>;
+function highestPercentTone(metrics: QuotaMetric[]): 'normal' | 'warning' | 'critical' {
+  let maxPct = -1;
+  for (const metric of metrics) {
+    if (metric.percent !== undefined && metric.percent > maxPct) {
+      maxPct = metric.percent;
+    }
+  }
+  return maxPct >= 0 ? percentTone(maxPct) : 'normal';
 }
 
-export function ProviderQuotaStatus({ id, name, item }: { id: string; name: string; item: StatusPanel }) {
-  const [open, setOpen] = useState(false);
-  return <div className="extension-summaries is-statusbar" role="group" aria-label="临时对话额度">
-    <button type="button" className="extension-summary-item" aria-haspopup="dialog"
-      aria-label={`查看 ${name} 额度详情`} onClick={() => setOpen(true)}>
-      <ExtensionStatusIcon item={item} />
-      <span className="extension-summary-content"><ProviderQuotaInline id={id} name={name} /></span>
-    </button>
-    {open && <ProviderQuotaDialog id={id} name={name} item={item} onClose={() => setOpen(false)} />}
-  </div>;
+/** 左侧来源分组标题旁的极简额度徽标：命中缓存瞬显，不闪烁占位。 */
+export function ProviderQuotaGroupBadge({ id, name }: { id: string; name: string }) {
+  const { snapshot } = useProviderQuota(id);
+  if (!snapshot || (snapshot.status !== 'ready' && snapshot.status !== 'stale')) return null;
+  const summaryMetrics = snapshot.metrics.filter(metric => metric.summary && metric.value !== null);
+  const text = summaryMetrics.slice(0, 2).map(displayMetric).map(metric => `${metric.label} ${metric.value}`).join(' · ');
+  if (!text) return null;
+  const tone = highestPercentTone(summaryMetrics);
+  return (
+    <span className={`model-group-quota is-${tone}`} title={`${name} · ${quotaSummary(snapshot.metrics)}`}>
+      {text}
+    </span>
+  );
+}
+
+/** 双栏模型选择器右栏内嵌的紧凑额度区。 */
+export function ProviderQuotaCompactSection({
+  id,
+  name,
+  hasMultipleProviders = false,
+  onOpenAll,
+}: {
+  id: string;
+  name: string;
+  hasMultipleProviders?: boolean;
+  onOpenAll?: () => void;
+}) {
+  const { snapshot, busy, read } = useProviderQuota(id);
+  const notice = snapshot ? quotaNotice(snapshot) : undefined;
+  return (
+    <section className="model-picker-quota" aria-label={`${name} 来源额度`}>
+      <div className="model-picker-quota-head">
+        <span className="model-picker-quota-title">来源额度</span>
+        <div className="model-picker-quota-actions">
+          {hasMultipleProviders && onOpenAll && (
+            <button
+              type="button"
+              className="model-picker-quota-all"
+              onClick={onOpenAll}
+            >
+              全部来源
+            </button>
+          )}
+          <button
+            type="button"
+            className="model-picker-quota-refresh"
+            disabled={busy || snapshot?.status === 'disabled'}
+            aria-label={`刷新 ${name} 额度`}
+            title="刷新额度"
+            onClick={() => void read(true)}
+          >
+            {busy ? <LoadingIndicator /> : <RefreshCw aria-hidden="true" />}
+          </button>
+        </div>
+      </div>
+      {!snapshot ? (
+        <LoadingState variant="inline" className="quota-detail-loading">正在查询额度</LoadingState>
+      ) : (
+        <>
+          {notice && (
+            <p className="quota-detail-notice" data-status={snapshot.status} role="status">
+              <CircleAlert aria-hidden="true" /><span>{notice}</span>
+            </p>
+          )}
+          {snapshot.metrics.length > 0 && <QuotaMetricList metrics={snapshot.metrics} emphasize />}
+        </>
+      )}
+    </section>
+  );
 }
 
 export function QuotaMetricList({ metrics, emphasize = false }: { metrics: QuotaMetric[]; emphasize?: boolean }) {
@@ -368,22 +376,23 @@ export function ProviderQuotaPanel({
   </div>;
 }
 
-export function ProviderQuotaDialog({ id, name, item, onClose }: { id: string; name: string; item?: StatusPanel; onClose: () => void }) {
-  const { snapshot, busy, read } = useProviderQuota(id);
+export function ProviderQuotaDialog({
+  id,
+  name,
+  providers,
+  onClose,
+}: {
+  id: string;
+  name: string;
+  providers?: QuotaProviderItem[];
+  onClose: () => void;
+}) {
   return <DetailDialog className="provider-quota-dialog" onClose={onClose}>
     {close => <>
-    <header className="detail-header"><div className="detail-heading"><span className="detail-icon">{item ? <ExtensionStatusIcon item={item} /> : <Gauge />}</span>
-      <div><h2>额度监控</h2><p>{name}</p></div></div>
+    <header className="detail-header"><div className="detail-heading"><span className="detail-icon"><Gauge /></span>
+      <div><h2>来源额度</h2><p>{providers && providers.length > 1 ? `已启用 ${providers.length} 个来源` : name}</p></div></div>
       <button type="button" className="icon-button" aria-label="关闭额度详情" onClick={close}><X /></button></header>
-    <div className="quota-detail-body">
-      <section className="quota-provider-card">
-        <header className="quota-provider-card-head">
-          <h3>{name}</h3>
-        </header>
-        <QuotaMetrics snapshot={snapshot} />
-      </section>
-    </div>
-    <QuotaFooter snapshot={snapshot} busy={busy} refresh={() => void read(true)} />
+    <ProviderQuotaPanel id={id} name={name} providers={providers} />
     </>}
   </DetailDialog>;
 }

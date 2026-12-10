@@ -12,7 +12,7 @@
 
 const { randomUUID } = require('node:crypto');
 const { getStudioDatabase } = require('../../core/studio-db.cjs');
-const { encryptValueAsync, decryptValueAsync } = require('../secrets/secure-value.cjs');
+const { encryptValueAsync, decryptValueAsync } = require('../secrets/index.cjs');
 
 const VALID_COMMAND_NAME_RE = /^[A-Za-z0-9_][A-Za-z0-9._-]{0,63}$/;
 const VALID_RISK_TIERS = new Set(['dev', 'staging', 'prod']);

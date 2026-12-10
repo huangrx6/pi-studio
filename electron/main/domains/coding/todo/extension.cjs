@@ -6,7 +6,7 @@
  * truth for later tool calls, restarts, forks, and context compaction.
  */
 
-const toolSchema = require('../../tools/tool-schema.cjs');
+const { toolSchema } = require('../../tools/index.cjs');
 
 const { TODO_DOC_KIND, TODO_SCHEMA_VERSION, executePlanAction, readTodoDetails, readTodoHistory } = require('./plans.cjs');
 const MAX_TASKS = 100;

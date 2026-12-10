@@ -41,7 +41,7 @@ function createDesktopStageLifecycle({ release, onClose }) {
           try { result = await release(options); }
           catch (error) {
             try {
-              require('../../logs/app-logger.cjs').getAppLogger().warn('desktop-control', 'desktop_control.window_restore_failed', 'Failed to restore background window', {
+              require('../../logs/index.cjs').getAppLogger().warn('desktop-control', 'desktop_control.window_restore_failed', 'Failed to restore background window', {
                 meta: { windowId },
                 err: error,
               });
@@ -50,7 +50,7 @@ function createDesktopStageLifecycle({ release, onClose }) {
         }
         if (result?.reason === 'window_geometry_changed') {
           try {
-            require('../../logs/app-logger.cjs').getAppLogger().warn('desktop-control', 'desktop_control.window_geometry_changed', 'Background window geometry changed on restore', {
+            require('../../logs/index.cjs').getAppLogger().warn('desktop-control', 'desktop_control.window_geometry_changed', 'Background window geometry changed on restore', {
               meta: { windowId },
             });
           } catch { /* best effort */ }

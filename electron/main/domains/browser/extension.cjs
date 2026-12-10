@@ -1,7 +1,7 @@
 /**
  * Agent tools for the in-app browser (Phase 2–4: read, act, highlight, optional evaluate).
  */
-const toolSchema = require('../tools/tool-schema.cjs');
+const { toolSchema } = require('../tools/index.cjs');
 const {
   ACTION_SNAPSHOT_OPTIONS,
   assertBrowserAgentControlEnabled,

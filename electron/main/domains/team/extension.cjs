@@ -1,4 +1,4 @@
-const Type = require('../tools/tool-schema.cjs');
+const { toolSchema: Type } = require('../tools/index.cjs');
 const { getStudioDatabase } = require('../../core/studio-db.cjs');
 const { getTeamBot, getTeamTask, listTeamBots, listTeamTasks } = require('./team-store.cjs');
 const {

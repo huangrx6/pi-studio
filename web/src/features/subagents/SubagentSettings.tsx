@@ -142,52 +142,56 @@ type SubagentSettingsProps = {
   enabledAgentTools?: string[];
   embedded?: boolean;
   onOpenAgentTools?: () => void;
-  onWorktreesRevealed?: () => void;
+  focusWorktreesToken?: number;
 };
 
 export function SubagentSettings(props: SubagentSettingsProps) {
   const [defaultsOpen, setDefaultsOpen] = useState(false);
+  const [focusWorktrees, setFocusWorktrees] = useState(false);
   const defaultsButton = useRef<HTMLButtonElement>(null);
+  const consumedTokenRef = useRef<number | undefined>(undefined);
   useEffect(() => {
-    if (props.onWorktreesRevealed) {
-      defaultsButton.current?.focus({ preventScroll: true });
-      setDefaultsOpen(true);
-    }
-  }, [props.onWorktreesRevealed]);
+    if (props.focusWorktreesToken === undefined || consumedTokenRef.current === props.focusWorktreesToken) return;
+    consumedTokenRef.current = props.focusWorktreesToken;
+    defaultsButton.current?.focus({ preventScroll: true });
+    setFocusWorktrees(true);
+    setDefaultsOpen(true);
+  }, [props.focusWorktreesToken]);
   return <div className={props.embedded ? 'role-settings-page is-embedded' : 'settings-preference-page role-settings-page'}>
     <SubagentProfileLibrary cwd={props.cwd}
       models={props.models}
       embedded={props.embedded}
       canDelegate={props.enabledAgentTools?.some(pattern => matchesTool(pattern, 'subagent'))}
       onOpenAgentTools={props.onOpenAgentTools} defaultsAction={
-        <button ref={defaultsButton} type="button" className="settings-outline" aria-haspopup="dialog" onClick={() => setDefaultsOpen(true)}>
+        <button ref={defaultsButton} type="button" className="settings-outline" aria-haspopup="dialog" onClick={() => { setFocusWorktrees(false); setDefaultsOpen(true); }}>
           <SlidersHorizontal aria-hidden="true" />共用运行默认值
         </button>
       } />
-    {defaultsOpen && <SubagentDefaultsDialog {...props} onClose={() => {
+    {defaultsOpen && <SubagentDefaultsDialog {...props} focusWorktrees={focusWorktrees} onClose={() => {
       setDefaultsOpen(false);
-      props.onWorktreesRevealed?.();
+      setFocusWorktrees(false);
     }} />}
   </div>;
 }
 
 function SubagentDefaultsDialog({
-  cwd, workspaces, enabledAgentTools, onOpenAgentTools, onWorktreesRevealed, onClose,
-}: SubagentSettingsProps & { onClose: () => void }) {
+  cwd, workspaces, enabledAgentTools, onOpenAgentTools, focusWorktrees, onClose,
+}: SubagentSettingsProps & { focusWorktrees: boolean; onClose: () => void }) {
   const showToast = useSettingsToast();
   const inputPrefix = useId();
   const [snapshot, setSnapshot] = useState<SubagentSettingsSnapshot | null>(null);
   const worktreesHeading = useRef<HTMLHeadingElement>(null);
+  const revealedRef = useRef(false);
   useEffect(() => {
-    if (!snapshot || !onWorktreesRevealed) return;
+    if (!snapshot || !focusWorktrees || revealedRef.current) return;
+    revealedRef.current = true;
     const frame = requestAnimationFrame(() => {
       if (!worktreesHeading.current) return;
       worktreesHeading.current.focus({ preventScroll: true });
       worktreesHeading.current.closest('section')?.scrollIntoView({ block: 'start', behavior: 'instant' });
-      onWorktreesRevealed();
     });
     return () => cancelAnimationFrame(frame);
-  }, [snapshot, onWorktreesRevealed]);
+  }, [snapshot, focusWorktrees]);
   const [catalogTools, setCatalogTools] = useState<AgentToolInfo[]>([]);
   const [scope, setScope] = useState<Scope>('user');
   const [targetWorkspace, setTargetWorkspace] = useState(cwd || workspaces[0]?.cwd || '');

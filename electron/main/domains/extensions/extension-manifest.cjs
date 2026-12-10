@@ -48,7 +48,7 @@ const MANIFEST_KEYS = new Set([
   'runtime',
   'contributes',
 ]);
-const SUMMARY_SLOTS = new Set(['status.chip', 'composer.above', 'composer.below']);
+const SUMMARY_SLOTS = new Set(['session.header', 'status.chip', 'composer.above', 'composer.below']);
 const DETAIL_SLOTS = new Set(['tool.view', 'status.detail']);
 const UI_SLOTS = new Set([...SUMMARY_SLOTS, ...DETAIL_SLOTS]);
 const UI_VISIBILITIES = new Set(['always', 'while-active']);
@@ -595,8 +595,8 @@ function normalizeManifest(raw, source, scope, { appVersion } = {}) {
     const declaredSlots = item.slots !== undefined
       ? item.slots
       : [text(item?.slot, 64)];
-    if (declaredSlots.length === 0 || declaredSlots.length > 3) {
-      throw contributionError('panels', index, 'slots 必须声明一至三个位置');
+    if (declaredSlots.length === 0 || declaredSlots.length > SUMMARY_SLOTS.size) {
+      throw contributionError('panels', index, `slots 必须声明一至 ${SUMMARY_SLOTS.size} 个位置`);
     }
     const slots = [];
     for (const rawSlot of declaredSlots) {
@@ -668,10 +668,13 @@ function normalizeManifest(raw, source, scope, { appVersion } = {}) {
         );
       }
     }
+    if ((slots.includes('status.chip') || slots.includes('session.header')) && !details && content.length === 0) {
+      throw contributionError('panels', index, `${slot} 必须用 details 指向本扩展的详情视图`);
+    }
     if (slots.includes('status.chip') && !details) {
       throw contributionError('panels', index, 'status.chip 必须用 details 指向本扩展的详情视图');
     }
-    if (isSummary && !slots.includes('status.chip') && content.length === 0) {
+    if (isSummary && !slots.includes('status.chip') && !(slots.includes('session.header') && details) && content.length === 0) {
       throw contributionError('panels', index, `${slot} 必须声明至少一个摘要 block`);
     }
     return {

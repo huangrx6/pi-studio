@@ -36,7 +36,6 @@ const {
   createMetricsRuntime,
   setActiveMetricsRuntime,
 } = require('../domains/usage/index.cjs');
-const { createKeepAwake, createMacLidControl, viewDirectories: keepAwakeViews } = require('../domains/keep-awake/index.cjs');
 const {
   closeAllExtensionDataViewServices,
 } = require('../domains/extensions/extension-data-view.cjs');
@@ -48,7 +47,6 @@ const {
   autoUpdateOfficialExtensions,
   ensureStudioExtensionIntegrity,
   installBuiltinExtension,
-  onStudioExtensionEnabled,
   reconcileStudioExtensionsForWorkspace,
   reloadStudioExtensions,
   uninstallStudioExtensions,
@@ -254,12 +252,6 @@ async function createRuntime() {
     throw error;
   });
   const stopAssetArchive = require('../domains/conversation/conversation-asset-archive.cjs').startAssetArchive(db);
-  const { powerSaveBlocker, powerMonitor } = require('electron');
-  const keepAwake = createKeepAwake({
-    db, blocker: powerSaveBlocker, powerMonitor, onEnabled: onStudioExtensionEnabled,
-    createLidControl: process.platform === 'darwin' ? createMacLidControl : undefined,
-  });
-  keepAwake.addHarness(harness, context);
   try {
     reconcileInterruptedPlanRuns(db);
   } catch (error) {
@@ -277,11 +269,8 @@ async function createRuntime() {
     context,
     registry,
     builtinExtensions,
-    builtinViewDirectories: keepAwakeViews,
-    keepAwake,
     metricsRuntime,
     extensionDataSources: Object.freeze({
-      ...keepAwake.dataSources,
       [METRICS_SOURCE_ID]: metricsRuntime.provider,
       [METRICS_FOOTER_SOURCE_ID]: metricsRuntime.provider,
     }),
@@ -293,7 +282,6 @@ async function createRuntime() {
     harness.resume();
     return runtime;
   } catch (error) {
-    keepAwake.close();
     await stopAssetArchive();
     metricsRuntime.close();
     await harness.close(context).catch(() => {});
@@ -377,7 +365,6 @@ async function closeDurableRuntime() {
   state = undefined;
   try {
     if (!current) return;
-    current.keepAwake.close();
     try {
       await closeAllExtensionDataViewServices();
     } finally {

@@ -96,7 +96,6 @@ export type ModelSettingsActions = {
   onFocusConsumed?: () => void;
 };
 export type ModelSettingsProps = {
-  quotaAvailable: boolean;
   providers: ModelProvider[];
   models: ModelOption[];
   enabledModels: string[];

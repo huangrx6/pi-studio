@@ -17,7 +17,7 @@ import { prefersFilePreview } from '../../shared/files/file-preview';
 import { buildChangeReview, collectFileChanges, withChangeReview } from '../../features/conversation/diff-and-trace/file-changes';
 import { groupTranscript } from '../../features/conversation/transcript/turn-content';
 import { ChangesView } from '../../features/conversation/diff-and-trace/ChangesView';
-import { DiffView } from '../../features/conversation/diff-and-trace/DiffView';
+import { DiffView } from '../../shared/ui/DiffView';
 import { TurnFilePreview } from '../../features/conversation/transcript/TurnFilePreview';
 import { GitFileDiff, GitDiffDefaults } from '../../features/git/GitFileDiff';
 import { GitRepositoryContext, useGitRepositories } from '../../features/git/useWorkspaceRepositories';

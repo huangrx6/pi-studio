@@ -175,16 +175,16 @@ function initializeUpdater() {
   autoUpdater.fullChangelog = true;
   autoUpdater.logger = {
     info: (message) => {
-      try { require('../logs/app-logger.cjs').getAppLogger().info('updater', 'updater.info', String(message ?? '')); }
+      try { require('../logs/index.cjs').getAppLogger().info('updater', 'updater.info', String(message ?? '')); }
       catch { /* best effort */ }
     },
     warn: (message) => {
-      try { require('../logs/app-logger.cjs').getAppLogger().warn('updater', 'updater.warn', String(message ?? '')); }
+      try { require('../logs/index.cjs').getAppLogger().warn('updater', 'updater.warn', String(message ?? '')); }
       catch { /* best effort */ }
     },
     error: (message) => {
       try {
-        const logger = require('../logs/app-logger.cjs').getAppLogger();
+        const logger = require('../logs/index.cjs').getAppLogger();
         if (message instanceof Error) {
           logger.error('updater', 'updater.error', 'Updater error', { err: message });
         } else {

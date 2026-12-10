@@ -10,8 +10,8 @@
  */
 
 const { randomUUID } = require('node:crypto');
-const { getStudioModelsRuntime } = require('../models/studio-models.cjs');
-const { defaultModelRef, enabledRuntimeModel, splitModelRef } = require('../models/models.cjs');
+const { getStudioModelsRuntime } = require('../models/index.cjs');
+const { defaultModelRef, enabledRuntimeModel, splitModelRef } = require('../models/index.cjs');
 const { getConversationTitleSettings } = require('../../core/app-settings.cjs');
 
 const DEFAULT_CLEANUP_TIMEOUT_MS = 6_000;

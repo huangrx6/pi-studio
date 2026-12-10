@@ -22,29 +22,14 @@ const cachedHarnessByCwd = new Map<string, HarnessSettingsSnapshot>();
 class HarnessReloadError extends Error {}
 type Editor = { kind: 'create' | 'edit'; source: HarnessProfile } | { kind: 'policy' };
 
-function HarnessPolicyDialog({ snapshot, busy, commit, onClose, onCompactionRevealed, cwd }: {
+function HarnessPolicyDialog({ snapshot, busy, commit, onClose, cwd }: {
   snapshot: HarnessSettingsSnapshot; busy: boolean; commit: CommitHarnessChange; onClose: () => void;
-  onCompactionRevealed?: () => void; cwd: string;
+  cwd: string;
 }) {
   const [draft, setDraft] = useState(() => cloneRuntimePolicy(snapshot.runtimePolicy));
   const confirmation = useActionConfirmation();
   const dirty = JSON.stringify(draft) !== JSON.stringify(snapshot.runtimePolicy);
   useSettingsDraftGuard({ label: '全局运行策略', dirty });
-  const compactionSwitch = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    if (!onCompactionRevealed) return;
-    const frame = requestAnimationFrame(() => {
-      const button = compactionSwitch.current;
-      const section = button?.closest('details');
-      const body = section?.closest<HTMLElement>('.dialog-body');
-      if (!button || !section || !body) return;
-      section.open = true;
-      body.scrollTop += section.getBoundingClientRect().top - body.getBoundingClientRect().top - parseFloat(getComputedStyle(body).paddingBlockStart);
-      button.focus({ preventScroll: true });
-      onCompactionRevealed();
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [onCompactionRevealed]);
   return <><SettingsDialog wide title="全局运行策略" description="所有 Harness 方案共用。"
     action="保存策略" loading={false} busy={busy} unavailable={!dirty} error={null} onClose={onClose}
     autoFocusFirstField={false} onRequestClose={async dismiss => {
@@ -53,14 +38,13 @@ function HarnessPolicyDialog({ snapshot, busy, commit, onClose, onCompactionReve
     onSubmit={dismiss => void commit(() => window.piApi.saveRuntimePolicy({ cwd, policy: draft }), '全局运行策略已保存。', () => dismiss(onClose))}
     footerHint={() => <button type="button" className="settings-text-button harness-more" disabled={busy}
       onClick={() => setDraft(cloneRuntimePolicy(snapshot.runtimePolicyDefaults))}><Undo2 aria-hidden="true" />恢复默认值</button>}>
-    <div className="harness-policy-editor"><HarnessRuntimeFields policy={draft} setPolicy={setDraft}
-      compactionSwitch={compactionSwitch} revealCompaction={Boolean(onCompactionRevealed)} /></div>
+    <div className="harness-policy-editor"><HarnessRuntimeFields policy={draft} setPolicy={setDraft} /></div>
   </SettingsDialog>{confirmation.dialog}</>;
 }
 
-export function HarnessSettings({ cwd, initial, enabledTools, onUpdated, onCompactionRevealed }: {
+export function HarnessSettings({ cwd, initial, enabledTools, onUpdated }: {
   cwd: string; initial: HarnessSettingsSnapshot; enabledTools: string[];
-  onUpdated?: (snapshot: HarnessSettingsSnapshot) => void; onCompactionRevealed?: () => void;
+  onUpdated?: (snapshot: HarnessSettingsSnapshot) => void;
 }) {
   const showToast = useSettingsToast();
   const seeded = initial ?? cachedHarnessByCwd.get(cwd);
@@ -70,7 +54,6 @@ export function HarnessSettings({ cwd, initial, enabledTools, onUpdated, onCompa
   const [busy, setBusy] = useState(false);
   const [editor, setEditor] = useState<Editor | null>(null);
   const createButton = useRef<HTMLButtonElement>(null);
-  const policyButton = useRef<HTMLButtonElement>(null);
   const opener = useRef<HTMLElement | null>(null);
   const owner = useRef(createHarnessRequestOwner(cwd)).current;
   owner.setScope(cwd);
@@ -124,13 +107,6 @@ export function HarnessSettings({ cwd, initial, enabledTools, onUpdated, onCompa
       }
     });
   }
-  useEffect(() => {
-    if (ready && onCompactionRevealed) {
-      policyButton.current?.focus({ preventScroll: true });
-      opener.current = policyButton.current;
-      setEditor({ kind: 'policy' });
-    }
-  }, [onCompactionRevealed, ready]);
 
   const commit: CommitHarnessChange = async (write, success, finish) => {
     if (!ready || mutationLock.current) return;
@@ -182,7 +158,7 @@ export function HarnessSettings({ cwd, initial, enabledTools, onUpdated, onCompa
       <button type="button" className="settings-outline" disabled={loading || busy} onClick={() => void reload(true)}>
         <RotateCw aria-hidden="true" className={loading ? 'spin' : undefined} />刷新配置
       </button>
-      <button ref={policyButton} type="button" className="settings-outline" aria-haspopup="dialog" disabled={!ready}
+      <button type="button" className="settings-outline" aria-haspopup="dialog" disabled={!ready}
         onClick={() => open({ kind: 'policy' })}><SlidersHorizontal aria-hidden="true" />全局运行策略</button>
       <button ref={createButton} type="button" className="settings-save" aria-haspopup="dialog" disabled={!ready}
         onClick={createProfile}><Plus aria-hidden="true" />新建配置</button>
@@ -282,7 +258,7 @@ export function HarnessSettings({ cwd, initial, enabledTools, onUpdated, onCompa
       })()}
     </SettingsProfileLibrary>
     {editor?.kind === 'policy' && <HarnessPolicyDialog snapshot={snapshot} busy={busy} commit={commit} cwd={cwd}
-      onClose={() => { close(); onCompactionRevealed?.(); }} onCompactionRevealed={onCompactionRevealed} />}
+      onClose={close} />}
     {editor && editor.kind !== 'policy' && <HarnessProfileEditor key={editor.kind + ':' + editor.source.id} creating={editor.kind === 'create'}
       source={editor.source} snapshot={snapshot} cwd={cwd} enabledTools={enabledTools} busy={busy} commit={commit}
       onClose={close} onApply={apply} onCopy={source => open({ kind: 'create',

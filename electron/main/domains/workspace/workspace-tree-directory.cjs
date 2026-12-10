@@ -1,6 +1,6 @@
 const path = require('node:path');
 const fs = require('node:fs/promises');
-const { parseWorktrees, runGit } = require('../git/git-workspace.cjs');
+const { parseWorktrees, runGit } = require('../git/index.cjs');
 
 const CACHE_TTL_MS = 15_000;
 const WORKTREE_LIST_TIMEOUT_MS = 3_000;

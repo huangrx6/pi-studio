@@ -339,6 +339,7 @@
 .harness-field :is(input, .pi-select) { min-width: 0; width: 100%; }
 .harness-policy-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)); gap: var(--space-3); }
 .harness-disclosure-body > .harness-setting-row { padding-block: 0; min-height: var(--settings-control-height); }
+.harness-disclosure-body > .harness-setting-row > span { color: var(--text); font: var(--font-label); }
 .harness-policy-details .harness-disclosure-body { padding-bottom: var(--space-1); }
 
 @container settings-form (max-width: 580px) {

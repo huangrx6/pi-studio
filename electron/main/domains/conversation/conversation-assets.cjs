@@ -5,7 +5,7 @@ const os = require('node:os');
 const { createHash, randomUUID } = require('node:crypto');
 const { chatAttachments } = require('../../core/attachment-markers.cjs');
 const { STUDIO_MANAGED_DATA_DIR, studioDataDirectory } = require('../../core/studio-paths.cjs');
-const { assertNotProtected, expandUserPath } = require('../workspace/file-target.cjs');
+const { assertNotProtected, expandUserPath } = require('../workspace/index.cjs');
 
 const MAX_FILE_BYTES = 20_000_000;
 const IMAGE_EXTENSIONS = {

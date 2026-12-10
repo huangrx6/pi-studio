@@ -22,7 +22,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { getStudioDatabase } = require('../../core/studio-db.cjs');
-const { createTerminalReplay } = require('../terminal/terminal-replay.cjs');
+const { createTerminalReplay } = require('../terminal/index.cjs');
 const {
   acquireManagedWorktree,
   discardManagedWorktree,

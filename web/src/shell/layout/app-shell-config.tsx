@@ -251,7 +251,6 @@ export type SettingsNavTab = typeof settingsPages[number]['id'];
 export type SettingsTab =
   | SettingsNavTab
   | PluginWorkspaceSection
-  | 'harness-compaction'
   | 'subagent-worktrees'
   | 'temporary-chat'
   | 'main-agent'
@@ -264,7 +263,7 @@ export type SettingsDestination = {
   tab: SettingsNavTab | 'plugins';
   pluginSection?: PluginWorkspaceSection;
   agentSection?: AgentConfigSection;
-  anchor?: 'harness-compaction' | 'subagent-worktrees' | 'model-pricing';
+  anchor?: 'subagent-worktrees' | 'model-pricing';
 };
 
 /** Resolve settings shortcuts to a settings page or the permanent Plugins hub. */
@@ -272,7 +271,6 @@ export function resolveSettingsDestination(tab: SettingsTab): SettingsDestinatio
   if (tab === 'plugins' || tab === 'mcp' || tab === 'skills' || tab === 'extensions') {
     return { tab: 'plugins', pluginSection: tab };
   }
-  if (tab === 'harness-compaction') return { tab: 'harness', anchor: tab };
   if (tab === 'subagent-worktrees') return { tab: 'subagents', anchor: tab };
   if (tab === 'model-pricing') return { tab: 'models', anchor: tab };
   if (tab === 'subagents') return { tab: 'subagents' };

@@ -12,8 +12,8 @@ const {
   getSubagentConfig,
   setSubagentConfig,
 } = require('../../core/app-settings.cjs');
-const { availableModels, modelInfo } = require('../models/models.cjs');
-const { extensionHostSnapshot } = require('../extensions/studio-extensions.cjs');
+const { availableModels, modelInfo } = require('../models/index.cjs');
+const { extensionHostSnapshot } = require('../extensions/index.cjs');
 const { listManagedWorktrees } = require('./worktrees.cjs');
 const { createProtocol, emptyRegistry } = require('./protocol.cjs');
 const { evaluateSubagentBudget } = require('./subagent-budget.cjs');

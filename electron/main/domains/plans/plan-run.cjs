@@ -16,7 +16,7 @@ const {
 const { createConversation, submitConversation } = require('../../runtime/conversations.cjs');
 const { getDurableRuntime } = require('../../runtime/durable-runtime.cjs');
 const { releaseProviderSession } = require('../../runtime/provider-session.cjs');
-const { endBrowserSession } = require('../browser/service/queue.cjs');
+const { endBrowserSession } = require('../browser/index.cjs');
 
 function parseSnapshot(raw) {
   if (typeof raw !== 'string' || !raw) return null;

@@ -27,7 +27,7 @@ export type ExtensionHealth =
   | 'blocked'
   | 'missing';
 
-export type ExtensionSummarySlot = 'status.chip' | 'composer.above' | 'composer.below';
+export type ExtensionSummarySlot = 'session.header' | 'status.chip' | 'composer.above' | 'composer.below';
 export type ExtensionPanelSlot = ExtensionSummarySlot | 'tool.view' | 'status.detail';
 export type ExtensionUiSlot = ExtensionPanelSlot | 'settings.panel';
 

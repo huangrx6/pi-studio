@@ -18,7 +18,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { app } = require('electron');
 const { getStudioDatabase } = require('../../core/studio-db.cjs');
-const { compareSemver } = require('../extensions/extension-semver.cjs');
+const { compareSemver } = require('../extensions/index.cjs');
 const {
   managedDataSubdirectory, PLUGIN_CATALOG_CACHE_DIR, quarantineDirectory, STUDIO_CACHE_DIR, studioDataDirectory,
 } = require('../../core/studio-paths.cjs');

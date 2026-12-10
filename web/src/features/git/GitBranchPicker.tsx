@@ -19,7 +19,8 @@ import {
   Trash2,
 } from 'lucide-react';
 import { BranchIcon } from './git-icons';
-import { ActionMenu, type MenuAction } from '../../shared/ui/ActionMenu';
+import { ActionMenu, type ActionMenuBounds, type MenuAction } from '../../shared/ui/ActionMenu';
+import { resolveContentCanvasBounds } from '../../shared/ui/PopoverSurface';
 import type { GitBranchRef, GitCheckout, GitCheckoutAction, GitWorkspaceStatus } from '../../types/git-types';
 import { useToast } from '../../shared/ui/Toast';
 import { gitChangedEvent } from './useGitTools';
@@ -52,7 +53,13 @@ export function BranchOptions({ status, cwd, repository, onOpenGit, query, close
   const toast = useToast();
   const { data, loading, error } = useGitPickerData(cwd, repository, readBranches);
   const [busy, setBusy] = useState(false);
-  const [branchMenu, setBranchMenu] = useState<{ branch: GitBranchRef; x: number; y: number } | null>(null);
+  const [branchMenu, setBranchMenu] = useState<{
+    branch: GitBranchRef;
+    x: number;
+    y: number;
+    align: 'start' | 'end';
+    bounds: ActionMenuBounds;
+  } | null>(null);
   const [prompt, setPrompt] = useState<InlinePrompt | null>(null);
 
   const matches = data?.branches.filter(b => b.name.toLowerCase().includes(query.toLowerCase())) || [];
@@ -93,10 +100,24 @@ export function BranchOptions({ status, cwd, repository, onOpenGit, query, close
   function openBranchSubmenu(branch: GitBranchRef, event: React.MouseEvent<HTMLButtonElement>) {
     event.preventDefault();
     event.stopPropagation();
-    const rect = event.currentTarget.getBoundingClientRect();
-    const x = event.type === 'contextmenu' ? event.clientX : rect.right + 4;
-    const y = event.type === 'contextmenu' ? event.clientY : rect.top;
-    setBranchMenu({ branch, x, y });
+    const target = event.currentTarget;
+    const rect = target.getBoundingClientRect();
+    const bounds = resolveContentCanvasBounds(target, 10);
+    const panelRect = target.closest<HTMLElement>('.git-status-panel, .git-branch-menu')?.getBoundingClientRect() ?? rect;
+    const menuWidth = 224;
+    if (event.type === 'contextmenu') {
+      const openLeft = event.clientX + menuWidth > bounds.right && event.clientX - menuWidth >= bounds.left;
+      setBranchMenu({ branch, x: event.clientX, y: event.clientY, align: openLeft ? 'end' : 'start', bounds });
+      return;
+    }
+    const gap = 6;
+    if (panelRect.right + gap + menuWidth <= bounds.right) {
+      setBranchMenu({ branch, x: panelRect.right + gap, y: rect.top, align: 'start', bounds });
+    } else if (panelRect.left - gap - menuWidth >= bounds.left) {
+      setBranchMenu({ branch, x: panelRect.left - gap, y: rect.top, align: 'end', bounds });
+    } else {
+      setBranchMenu({ branch, x: rect.right, y: rect.top, align: 'end', bounds });
+    }
   }
 
   function buildBranchMenuItems(branch: GitBranchRef): MenuAction[] {
@@ -396,6 +417,8 @@ export function BranchOptions({ status, cwd, repository, onOpenGit, query, close
       <ActionMenu
         x={branchMenu.x}
         y={branchMenu.y}
+        align={branchMenu.align}
+        bounds={branchMenu.bounds}
         topLayer
         className="git-action-menu"
         label={`${branchMenu.branch.name} 分支操作`}

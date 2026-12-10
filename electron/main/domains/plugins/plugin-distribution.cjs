@@ -11,19 +11,19 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { PLUGIN_INSTALL_DIRECTORY, quarantineDirectory, studioDataDirectory } = require('../../core/studio-paths.cjs');
 const { getStudioDatabase } = require('../../core/studio-db.cjs');
-const { installedPluginManifest } = require('../extensions/installed-plugin-panels.cjs');
+const { installedPluginManifest } = require('../extensions/index.cjs');
 const {
   MANIFEST_NAME,
   pluginError,
   validatePluginDirectory,
 } = require('./plugin-package.cjs');
-const { extractZipArchive } = require('../extensions/extension-archive.cjs');
-const { MANIFEST_NAME: EXTENSION_MANIFEST, validateExtensionDirectory } = require('../extensions/extension-package.cjs');
+const { extractZipArchive } = require('../extensions/index.cjs');
+const { MANIFEST_NAME: EXTENSION_MANIFEST, validateExtensionDirectory } = require('../extensions/index.cjs');
 const { readPluginIcon } = require('./plugin-icon.cjs');
 
 const PREPARED_TTL_MS = 15 * 60 * 1_000;
 const prepared = new Map();
-const { requireExtensionConsent } = require('../extensions/extension-consent.cjs');
+const { requireExtensionConsent } = require('../extensions/index.cjs');
 
 function pluginsRoot() {
   return path.join(studioDataDirectory(), PLUGIN_INSTALL_DIRECTORY);
@@ -370,7 +370,7 @@ function serializeProvides(manifest, extension) {
 
 function syncPluginTools(db, row, added, removed) {
   if (!added.length && !removed.length) return;
-  const { matches, readAgentToolSelection, saveInstalledToolSelection } = require('../tools/tool-selection.cjs');
+  const { matches, readAgentToolSelection, saveInstalledToolSelection } = require('../tools/index.cjs');
   const selection = readAgentToolSelection(db);
   const enabled = selection.enabled.filter(name => !(removed.includes(name) && selection.sources[name]?.source === row.id));
   const sources = { ...selection.sources };

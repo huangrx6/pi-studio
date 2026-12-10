@@ -22,8 +22,8 @@ const { readFilePreview, readFilePreviewAt } = require('./file-preview.cjs');
 const { assertNotProtected, inspectUserEntry, resolveUserEntry, resolveUserTarget } = require('./file-target.cjs');
 const { normalizeExternalHttpUrl } = require('../../core/external-url.cjs');
 const { applicationsForFile, applicationIcon, openWithApp } = require('./mac-apps.cjs');
-const { resolveAttachmentFile } = require('../conversation/attachments.cjs');
-const { resolveTurnDiffAbsoluteFile } = require('../conversation/turn-diff.cjs');
+const { resolveAttachmentFile } = require('../conversation/index.cjs');
+const { resolveTurnDiffAbsoluteFile } = require('../conversation/index.cjs');
 const { isSharedSkillAliasDirectory } = require('../skills/index.cjs');
 
 function assertMainWindow(event) {
@@ -146,15 +146,15 @@ function registerFilesIpc() {
   });
   ipcMain.handle('pi:turn-diff-file', (event, payload) => {
     assertMainWindow(event);
-    return require('../conversation/turn-diff.cjs').readTurnDiffFile(payload);
+    return require('../conversation/index.cjs').readTurnDiffFile(payload);
   });
   ipcMain.handle('pi:turn-file-preview', (event, payload) => {
     assertMainWindow(event);
-    return require('../conversation/turn-diff.cjs').readTurnFilePreview(payload);
+    return require('../conversation/index.cjs').readTurnFilePreview(payload);
   });
   ipcMain.handle('pi:undo-turn-diff', (event, { sessionId, at }) => {
     assertMainWindow(event);
-    return require('../conversation/turn-diff.cjs').undoTurnDiff({ sessionId, at });
+    return require('../conversation/index.cjs').undoTurnDiff({ sessionId, at });
   });
   // 目录列表（右侧文件树与技能详情目录）
   ipcMain.handle('pi:files', async (event, { cwd, path: requested } = {}) => {
@@ -181,7 +181,7 @@ function registerFilesIpc() {
   // turn-diffs. The renderer cannot turn this into a general file reader.
   ipcMain.handle('pi:turn-diff-absolute-file', async (event, payload) => {
     assertMainWindow(event);
-    return require('../conversation/turn-diff.cjs').readTurnDiffAbsoluteFile(payload);
+    return require('../conversation/index.cjs').readTurnDiffAbsoluteFile(payload);
   });
   // 用户点开的任意文件引用：先认变更记录，再按 `~` / 相对 / 绝对路径统一解析。
   // 相对路径以会话工作目录为基准，凭据类路径在 realpath 之后被拒绝。

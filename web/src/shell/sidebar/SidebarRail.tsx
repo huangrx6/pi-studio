@@ -1,4 +1,4 @@
-import { Ellipsis, Settings } from 'lucide-react';
+import { CircleAlert, Ellipsis, Settings } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { sidebarSections, type SidebarSection } from '../layout/app-shell-config';
 import { HintButton } from '../../shared/ui/HintButton';
@@ -17,9 +17,10 @@ function readPins(): SidebarSection[] {
   } catch { return []; }
 }
 
-export function SidebarRail({ section, hidden, onSelect, onSettings }: {
+export function SidebarRail({ section, hidden, onSelect, onSettings, unreadErrorCount = 0, onOpenLogs }: {
   section: SidebarSection | 'settings'; hidden: boolean;
   onSelect: (id: SidebarSection) => void; onSettings: () => void;
+  unreadErrorCount?: number; onOpenLogs?: () => void;
 }) {
   const [pins, setPins] = useState(readPins);
   const panel = useRef<HTMLDivElement>(null);
@@ -73,6 +74,17 @@ export function SidebarRail({ section, hidden, onSelect, onSettings }: {
       </div>
     </div>
     <div className="sidebar-bottom">
+      {unreadErrorCount > 0 && onOpenLogs && (
+        <HintButton
+          placement="right"
+          className="icon-button sidebar-rail-button sidebar-log-trigger"
+          aria-label={`应用日志（${unreadErrorCount} 条未读错误）`}
+          hint={`应用日志 · ${unreadErrorCount > 99 ? '99+' : unreadErrorCount} 条未读错误`}
+          onClick={onOpenLogs}
+        >
+          <CircleAlert aria-hidden="true" />
+        </HintButton>
+      )}
       <HintButton placement="right" className={`icon-button sidebar-rail-button bottom-row${section === 'settings' ? ' is-active' : ''}`}
         aria-label="设置" aria-current={section === 'settings' ? 'page' : undefined}
         onClick={section === 'settings' ? undefined : onSettings}><Settings aria-hidden="true" /></HintButton>

@@ -3,7 +3,6 @@ import { Check, Folder, Image as ImageIcon, Sparkles } from 'lucide-react';
 import type { ConcreteThinkingLevel } from '../../types/model-types';
 import { concreteThinkingLevels, thinkingLabels } from '../../types/model-types';
 import { emptyCustomModelConfig, type MediaModelCandidate } from '../../features/models/model-settings-types';
-import { quotaExtensionAvailable } from '../../types/provider-quota';
 import { ProviderEditorFields } from '../../features/models/ProviderEditorFields';
 import { McpEditorFields, type McpEditorOAuth } from '../../features/mcp/McpEditorFields';
 import { Select, type SelectOption } from '../../shared/ui/Select';
@@ -122,7 +121,6 @@ export function SettingsEditorDialog({
   >
     {editor.kind === 'provider' && <ProviderEditorFields
       key={editorRequestId}
-      quotaAvailable={quotaExtensionAvailable(settingsData?.extensions)}
       draft={providerDraft}
       mediaCandidates={mediaCandidates}
       existingProviderIds={(settingsData?.providers ?? []).map((provider) => provider.id)}

@@ -8,9 +8,9 @@
 
 const { ipcMain } = require('electron');
 const { getStudioDatabase } = require('../../core/studio-db.cjs');
-const { encryptValueAsync } = require('../secrets/secure-value.cjs');
+const { encryptValueAsync } = require('../secrets/index.cjs');
 const { getRuntimePolicy } = require('../../core/app-settings.cjs');
-const { autoCompactReserveTokens } = require('../harness/context-policy.cjs');
+const { autoCompactReserveTokens } = require('../harness/index.cjs');
 const {
   getStudioModelsRuntime,
   rebuildStudioModels,
@@ -45,11 +45,11 @@ const {
   normalizeModelPricingConfig,
   normalizeProviderBillingConfig,
   resolveModelPricing,
-} = require('../usage/pricing-engine.cjs');
+} = require('../usage/index.cjs');
 const {
   readUsageCurrencySettings,
   recalculateModelCosts,
-} = require('../usage/request-events.cjs');
+} = require('../usage/index.cjs');
 
 function normalizeUrl(value, label = '模型列表地址') {
   const url = typeof value === 'string' ? value.trim() : '';
@@ -102,9 +102,7 @@ async function committedModelsProjection(cwd) {
 }
 
 function registerModelsIpc() {
-  const { providerQuotaExtensionAvailable } = require('../extensions/studio-extensions.cjs');
   const quotaMonitor = createProviderQuotaMonitor({
-    isAvailable: providerQuotaExtensionAvailable,
     getProvider: id => getStudioDatabase().getProvider(id),
     readKey: resolveProviderApiKey,
   });

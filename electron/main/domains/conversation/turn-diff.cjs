@@ -19,8 +19,8 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { getStudioDatabase } = require('../../core/studio-db.cjs');
-const { readAbsoluteFile } = require('../workspace/workspace.cjs');
-const { publishFileChanges } = require('../workspace/file-change-events.cjs');
+const { readAbsoluteFile } = require('../workspace/index.cjs');
+const { publishFileChanges } = require('../workspace/index.cjs');
 
 const execFileAsync = promisify(execFile);
 const EMPTY_TREE = '4b825dc642cb6eb9a060e54bf8d69288fbee4904';
@@ -228,8 +228,8 @@ async function readTurnFilePreview(input) {
   if (!['before', 'after'].includes(side) || (side === 'before' && file.status === 'added') || (side === 'after' && file.status === 'deleted')) {
     throw new Error('该文件在所选版本中不存在。');
   }
-  const { previewGitVersion } = require('../git/git-file-preview.cjs');
-  const { runGitCommand } = require('../git/git-tools.cjs');
+  const { previewGitVersion } = require('../git/index.cjs');
+  const { runGitCommand } = require('../git/index.cjs');
   return previewGitVersion(runGitCommand, root, { tree: side === 'before' ? before : after, path: relative });
 }
 

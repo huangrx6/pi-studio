@@ -2,7 +2,7 @@
  * Public desktop-control service API for capabilities and IPC.
  * Supports macOS (`darwin`) and Windows (`win32`) through `./platform/`.
  */
-const { installedAppMappings, applicationIcon } = require('../../workspace/mac-apps.cjs');
+const { installedAppMappings, applicationIcon } = require('../../workspace/index.cjs');
 const {
   getDesktopControlPreferences,
   setDesktopControlPreferences,
@@ -38,7 +38,7 @@ const { popupObservation, bindPopupClick, popupChanged, bindFrame, sameBounds } 
 const { defaultRunner } = require('./observe.cjs');
 const { getWindow } = require('../../../core/state.cjs');
 const { getStudioDatabase } = require('../../../core/studio-db.cjs');
-const { requestPolicyConfirmation } = require('../../permissions/confirmations.cjs');
+const { requestPolicyConfirmation } = require('../../permissions/index.cjs');
 const {
   showWindowControlBadge,
   hideWindowControlBadge,

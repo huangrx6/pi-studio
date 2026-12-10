@@ -224,7 +224,10 @@ function LiveDataViewConnection({
   modelRef,
   compact = false,
 }: LiveDataViewProps) {
-  const { owned, error, loading, retry } = useExtensionDataView({ sourceId: block.sourceId, cwd, sessionId, modelRef });
+  const { owned, error, loading, retry } = useExtensionDataView(
+    { sourceId: block.sourceId, cwd, sessionId, modelRef },
+    compact && sessionId ? { openDelayMs: 180 } : undefined,
+  );
   const snapshot = owned?.snapshot ?? null;
 
   if (error) {

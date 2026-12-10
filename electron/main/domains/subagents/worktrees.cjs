@@ -13,7 +13,7 @@ const { createHash } = require('node:crypto');
 const { execFile } = require('node:child_process');
 const { promisify } = require('node:util');
 const { getStudioDatabase } = require('../../core/studio-db.cjs');
-const { checkWorktreeSpace } = require('../git/worktree-space.cjs');
+const { checkWorktreeSpace } = require('../git/index.cjs');
 const { studioDataDirectory, worktreesDirectory } = require('../../core/studio-paths.cjs');
 
 const execFileAsync = promisify(execFile);

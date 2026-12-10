@@ -18,7 +18,7 @@ const {
   saveUsageCurrencySettings,
   serializeRequestEventsExport,
 } = require('./request-events.cjs');
-const { rebuildStudioModels } = require('../models/studio-models.cjs');
+const { rebuildStudioModels } = require('../models/index.cjs');
 
 function registerUsageIpc() {
   ipcMain.handle('pi:usage-summary', async (_event, payload = {}) => (

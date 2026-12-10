@@ -112,7 +112,7 @@ function flushConversationFileCleanup(studio, ids = null, root = studioDataDirec
     } catch (error) {
       pendingFileCleanups += 1;
       try {
-        require('../logs/app-logger.cjs').getAppLogger().warn('conversation', 'conversation.file_cleanup_deferred', 'Conversation file cleanup failed; will retry on next startup', { err: error });
+        require('../logs/index.cjs').getAppLogger().warn('conversation', 'conversation.file_cleanup_deferred', 'Conversation file cleanup failed; will retry on next startup', { err: error });
       } catch { /* best effort */ }
     }
   }

@@ -9,7 +9,7 @@ const { beginBatchTimeline } = require('./batch-timeline.cjs');
 const {
   assertFocusedFrameAct, clickNativeReference, readNativeRef, sameNativeDocument, withNativeFrame,
 } = require('./accessibility.cjs');
-const { scopedTypography } = require('../../appearance/theme.cjs');
+const { scopedTypography } = require('../../appearance/index.cjs');
 const {
   ACTION_SNAPSHOT_OPTIONS, captureBrowserSnapshot, computeTabOutlineDelta, documentRevision,
   executeBrowserRefScript, resolveBrowserActionTarget,

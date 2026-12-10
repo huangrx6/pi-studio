@@ -138,6 +138,11 @@
   background: var(--accent-tint);
   border-color: var(--accent-soft);
 }
+.pi-icon-badge.is-color-neutral {
+  color: var(--icon);
+  background: var(--surface-soft);
+  border-color: var(--border);
+}
 .pi-icon-badge.is-color-ocean {
   color: var(--badge-ocean);
   background: var(--badge-ocean-soft);
@@ -323,6 +328,10 @@
   border-color: var(--text);
 }
 
+.ibp-swatch.is-color-neutral {
+  background: var(--icon);
+  color: var(--bg);
+}
 .ibp-swatch.is-color-accent { background: var(--accent); }
 .ibp-swatch.is-color-ocean { background: var(--badge-ocean); }
 .ibp-swatch.is-color-teal { background: var(--badge-teal); }
@@ -467,6 +476,11 @@
   border-color: var(--badge-ocean);
   background: var(--badge-ocean-soft);
   color: var(--badge-ocean);
+}
+.ibp-lucide-cell.is-selected.is-color-neutral {
+  border-color: var(--icon);
+  background: var(--surface-soft);
+  color: var(--icon);
 }
 .ibp-lucide-cell.is-selected.is-color-teal {
   border-color: var(--badge-teal);

@@ -13,7 +13,7 @@ import {
   formatLatency,
   formatOutcome,
 } from '../../usage/request-events-presentation';
-import { RequestInspector } from './ModelRequestTrace';
+import { RequestInspector } from '../../../shared/ui/ModelRequestTrace';
 import '../styles/turn-requests-drawer.css';
 import '../../usage/styles/request-events.css';
 
@@ -267,7 +267,7 @@ export function TurnRequestsDrawer({
                   requestClose(() => onOpenSessionEvents(target.conversationId));
                 }}
               >
-                <span>在「请求事件」中查看本会话全部记录</span>
+                <span>在「调用记录」中查看本会话全部记录</span>
                 <ArrowUpRight aria-hidden="true" />
               </button>
             </footer>

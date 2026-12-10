@@ -1,14 +1,31 @@
 import { memo, type ReactNode } from 'react';
-import {
-  ArrowUp, Download,
-} from 'lucide-react';
+import { ArrowUp, Download } from 'lucide-react';
+import { ExtensionStatusDetailPopover } from '../../features/extensions/ExtensionStatusDetailPopover';
+import { ExtensionSummaries, type ExtensionSummaryContext } from '../../features/extensions/ExtensionSummaries';
+import type { ExtensionViewWorkspace, OpenTemporaryChatOptions } from '../../features/extensions/ExtensionViewPanel';
 import { LoadingIndicator } from '../../shared/ui/LoadingState';
+import type { ChatMessage } from '../../types/chat-types';
+import type { ExtensionUiItem } from '../../types/extension-types';
 import { ShellHeader } from '../layout/ShellLayout';
 
 export type UpdateEntryState = 'available' | 'downloading' | 'downloaded';
 
+export type ConversationHeaderExtensions = {
+  context: ExtensionSummaryContext;
+  items: ExtensionUiItem[];
+  panel?: ExtensionUiItem;
+  workspaces: ExtensionViewWorkspace[];
+  sessionMessages?: readonly ChatMessage[];
+  turnActive?: boolean;
+  onOpenRequestEvents?: (conversationId?: string) => void;
+  onOpenTemporaryChat: (options?: OpenTemporaryChatOptions) => void;
+  onClose: () => void;
+};
+
 type ConversationHeaderProps = {
   tabs?: ReactNode;
+  gitControls?: ReactNode;
+  headerExtensions?: ConversationHeaderExtensions;
   update?: {
     state: UpdateEntryState;
     latestVersion?: string;
@@ -20,22 +37,37 @@ type ConversationHeaderProps = {
   onExpandSidebar: () => void;
   isNewConversation: boolean;
   title: string;
-
 };
 
 function ConversationHeaderComponent({
-  tabs, sidebarCollapsed,
+  tabs,
+  gitControls,
+  headerExtensions,
+  sidebarCollapsed,
   onExpandSidebar,
   isNewConversation,
   title,
   update,
 }: ConversationHeaderProps) {
+  const panelId = headerExtensions?.panel?.id;
+
   return (
       <ShellHeader className="chat-header" onExpandSidebar={sidebarCollapsed ? onExpandSidebar : undefined}>
         {(tabs || !isNewConversation) && <div className="chat-heading">
           {tabs ?? <h1 title={title}>{title}</h1>}
         </div>}
         <div className="chat-actions">
+          {gitControls}
+          {headerExtensions && headerExtensions.items.length > 0 && (
+            <ExtensionSummaries
+              {...headerExtensions.context}
+              items={headerExtensions.items}
+              slot="session.header"
+              placement="header"
+              openPanelId={panelId}
+              turnActive={headerExtensions.turnActive}
+            />
+          )}
           {update && <button
             type="button"
             className={`icon-button update-entry is-${update.state}`}
@@ -69,6 +101,19 @@ function ConversationHeaderComponent({
             {update.state === 'downloading' ? <LoadingIndicator /> : update.state === 'downloaded' ? <ArrowUp /> : <Download />}
           </button>}
         </div>
+        {headerExtensions && (
+          <ExtensionStatusDetailPopover
+            placement="header"
+            panel={headerExtensions.panel}
+            context={headerExtensions.context}
+            workspaces={headerExtensions.workspaces}
+            sessionMessages={headerExtensions.sessionMessages}
+            turnActive={headerExtensions.turnActive}
+            onOpenRequestEvents={headerExtensions.onOpenRequestEvents}
+            onOpenTemporaryChat={headerExtensions.onOpenTemporaryChat}
+            onClose={headerExtensions.onClose}
+          />
+        )}
       </ShellHeader>
   );
 }

@@ -24,7 +24,7 @@ import { useActionConfirmation } from '../../shared/ui/ConfirmDialog';
 import { LoadingState } from '../../shared/ui/LoadingState';
 import { Select } from '../../shared/ui/Select';
 import { useToast } from '../../shared/ui/Toast';
-import { DiffView } from '../conversation/diff-and-trace/DiffView';
+import { DiffView } from '../../shared/ui/DiffView';
 import { TeamBotAvatar } from './TeamBotAvatar';
 import type { TurnDiffFile } from '../../types/chat-types';
 import type {

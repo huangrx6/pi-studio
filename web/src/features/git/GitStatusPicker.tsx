@@ -10,7 +10,7 @@ import {
   Settings2,
 } from 'lucide-react';
 import { HintButton } from '../../shared/ui/HintButton';
-import { PopoverSurface } from '../../shared/ui/PopoverSurface';
+import { PopoverSurface, resolveContentCanvasBounds } from '../../shared/ui/PopoverSurface';
 import { isComposingKey, menuFocusIndex } from '../../shared/lib/keyboard-navigation';
 import type { GitWorkspaceStatus } from '../../types/git-types';
 import { BranchIcon } from './git-icons';
@@ -85,18 +85,50 @@ export function GitStatusPicker({ cwd, status, onOpenGit, onOpenWorktree }: GitS
     requestAnimationFrame(() => searchInput.current?.focus({ preventScroll: true }));
   }
 
+  useEffect(() => {
+    setOpen(false);
+    setSlideDir('none');
+    setQuery('');
+  }, [cwd]);
+
   useLayoutEffect(() => {
     if (!open) return;
     const align = () => {
       if (!anchor.current || !menu.current) return;
       const bounds = anchor.current.getBoundingClientRect();
-      menu.current.style.left = Math.max(8, Math.min(bounds.left, innerWidth - 8 - menu.current.offsetWidth)) + 'px';
-      menu.current.style.bottom = innerHeight - bounds.top + 6 + 'px';
-      menu.current.style.maxHeight = Math.max(160, Math.floor(bounds.top - 16)) + 'px';
+      const canvasBounds = resolveContentCanvasBounds(anchor.current, 10);
+      const maxWidth = Math.max(240, Math.floor(canvasBounds.right - canvasBounds.left));
+      menu.current.style.maxWidth = maxWidth + 'px';
+      const menuWidth = menu.current.offsetWidth;
+      const openBelow = bounds.top < innerHeight / 2;
+      const preferredLeft = bounds.left > (canvasBounds.left + canvasBounds.right) / 2
+        ? bounds.right - menuWidth
+        : bounds.left;
+      menu.current.style.left = Math.max(canvasBounds.left, Math.min(preferredLeft, canvasBounds.right - menuWidth)) + 'px';
+      if (openBelow) {
+        const top = Math.max(bounds.bottom + 8, canvasBounds.top);
+        menu.current.style.top = top + 'px';
+        menu.current.style.bottom = 'auto';
+        menu.current.style.maxHeight = Math.max(160, Math.floor(canvasBounds.bottom - top)) + 'px';
+        menu.current.style.transformOrigin = bounds.left > (canvasBounds.left + canvasBounds.right) / 2 ? 'top right' : 'top left';
+      } else {
+        const bottomEdge = Math.min(bounds.top - 8, canvasBounds.bottom);
+        menu.current.style.top = 'auto';
+        menu.current.style.bottom = (innerHeight - bottomEdge) + 'px';
+        menu.current.style.maxHeight = Math.max(160, Math.floor(bottomEdge - canvasBounds.top)) + 'px';
+        menu.current.style.transformOrigin = bounds.left > (canvasBounds.left + canvasBounds.right) / 2 ? 'bottom right' : 'bottom left';
+      }
     };
     align();
+    const region = anchor.current?.closest<HTMLElement>('.content-region');
+    const canvas = region?.querySelector<HTMLElement>(':scope > .shell-canvas') ?? region;
+    const ro = canvas && typeof ResizeObserver !== 'undefined' ? new ResizeObserver(align) : null;
+    if (canvas) ro?.observe(canvas);
     window.addEventListener('resize', align);
-    return () => window.removeEventListener('resize', align);
+    return () => {
+      ro?.disconnect();
+      window.removeEventListener('resize', align);
+    };
   }, [open]);
 
   useEffect(() => {

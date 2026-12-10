@@ -65,16 +65,12 @@ function loadResolver() {
           },
         };
       }
-      if (name === '../conversation/attachments.cjs') {
+      if (name === '../conversation/index.cjs') {
         return {
           resolveAttachmentFile: (requested) => {
             calls.push({ source: 'attachment', requested });
             return '/resolved/attachment';
           },
-        };
-      }
-      if (name === '../conversation/turn-diff.cjs') {
-        return {
           resolveTurnDiffAbsoluteFile: ({ sessionId, path: requested }) => {
             calls.push({ source: 'diff', sessionId, requested });
             return '/resolved/diff';

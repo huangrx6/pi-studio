@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Check, ChevronDown, Copy, Image as ImageIcon, Search, Send, Wrench, X } from 'lucide-react';
-import { LoadingState } from '../../../shared/ui/LoadingState';
-import { JsonViewer, tryParseJsonStructured } from '../../../shared/ui/JsonViewer';
-import type { RequestTrace, RequestTraceContentBlock, RequestTraceMessage } from '../../../types/chat-types';
-import type { StepDisplay } from '../../../shared/lib/preferences';
-import { InfoHint } from '../../../shared/ui/InfoHint';
+import { LoadingState } from './LoadingState';
+import { JsonViewer, tryParseJsonStructured } from './JsonViewer';
+import type { RequestTrace, RequestTraceContentBlock, RequestTraceMessage } from '../../types/chat-types';
+import type { StepDisplay } from '../lib/preferences';
+import { InfoHint } from './InfoHint';
 import '../styles/request-trace.css';
 
 function requestRoleLabel(role: string): string {

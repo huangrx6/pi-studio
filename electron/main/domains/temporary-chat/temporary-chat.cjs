@@ -5,28 +5,29 @@ const { serializeMessage } = require('../../core/serialize.cjs');
 const { databasePath, getStudioDatabase } = require('../../core/studio-db.cjs');
 const { getConversationTitleSettings, getTemporaryHarnessProfile } = require('../../core/app-settings.cjs');
 const { getWindow } = require('../../core/state.cjs');
-const { getStudioModelsRuntime, getStudioModelsRuntimeSync } = require('../models/studio-models.cjs');
 const {
   enabledRuntimeModel,
+  getStudioModelsRuntime,
+  getStudioModelsRuntimeSync,
+  modelInfo,
   modelInfoFor,
   runtimeModelFor,
   splitModelRef,
-} = require('../models/models.cjs');
-const { generateConversationTitleAsync } = require('../conversation/conversation-title.cjs');
+} = require('../models/index.cjs');
+const { generateConversationTitleAsync } = require('../conversation/index.cjs');
 const { getDurableRuntime, sanitizedShellEnv } = require('../../runtime/durable-runtime.cjs');
 const { openDurableStorage } = require('../../runtime/durable-storage.cjs');
 const durableView = require('../../runtime/view.cjs');
 const { releaseProviderSession } = require('../../runtime/provider-session.cjs');
-const { temporarySafeExtensions } = require('../extensions/studio-extensions.cjs');
-const { temporaryRuntimeSelection } = require('../tools/tool-selection.cjs');
+const { temporarySafeExtensions } = require('../extensions/index.cjs');
+const { temporaryRuntimeSelection } = require('../tools/index.cjs');
 const {
   composerCapabilityCatalog,
   readableCapabilityReferences,
   resolveCapabilityReferences,
 } = require('../../runtime/composer-capabilities.cjs');
-const { evaluateTemporaryToolCall } = require('../permissions/index.cjs');
-const { requestPolicyConfirmation } = require('../permissions/confirmations.cjs');
-const { redactToolSecrets, resolveToolSecrets } = require('../secrets/secret-vault.cjs');
+const { evaluateTemporaryToolCall, requestPolicyConfirmation } = require('../permissions/index.cjs');
+const { redactToolSecrets, resolveToolSecrets } = require('../secrets/index.cjs');
 const { CODING_RULES, toolGuidance } = require('../harness/index.cjs');
 
 const chats = new Map();
@@ -308,7 +309,6 @@ async function openTemporaryRuntime() {
       context: durableRuntime.context,
       cleanupSessionResources: durableRuntime.cleanupSessionResources,
       durableRuntime,
-      stopKeepAwake: durableRuntime.keepAwake?.addHarness(harness, durableRuntime.context),
       harness,
       registry,
       storage,
@@ -325,14 +325,13 @@ async function closeTemporaryRuntime() {
   const current = temporaryRuntime;
   temporaryRuntime = undefined;
   if (!current) return;
-  current.stopKeepAwake?.();
   await current.harness.close(current.context).catch(() => {});
   await current.storage.close?.(current.context).catch(() => {});
 }
 
 async function resolveModel(modelRef, thinkingLevel) {
   const studioModels = await getStudioModelsRuntime();
-  const fallback = await require('../models/models.cjs').modelInfo();
+  const fallback = await modelInfo();
   const ref = splitModelRef(modelRef || fallback.modelRef);
   const model = runtimeModelFor(studioModels.models, ref);
   if (!model) throw new Error('请选择一个已配置的模型');

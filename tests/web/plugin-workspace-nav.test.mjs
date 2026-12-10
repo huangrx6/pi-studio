@@ -134,7 +134,8 @@ test('plugin deep links route to sidebar hub while settings close resets transie
     resolveSettingsDestination: mod.resolveSettingsDestination,
     settingsOpen: false,
     settingsTab: 'general',
-    settingsAnchor: undefined,
+    settingsFocus: null,
+    settingsFocusSeqRef: { current: 0 },
     pluginSection: 'plugins',
     agentSection: 'main',
     modelView: 'all',
@@ -168,7 +169,7 @@ test('plugin deep links route to sidebar hub while settings close resets transie
     },
   };
   for (const field of [
-    'SettingsOpen', 'SettingsTab', 'SettingsAnchor', 'PluginSection', 'AgentSection',
+    'SettingsOpen', 'SettingsTab', 'SettingsFocus', 'PluginSection', 'AgentSection',
     'ModelView', 'ModelQuery', 'ExpandedProvider', 'ProviderDiscovery',
     'ExtensionDetail', 'ExtensionInstallerOpen', 'ExtensionInstallPreview',
     'SettingsError', 'SettingsData', 'Models', 'EnabledModels',

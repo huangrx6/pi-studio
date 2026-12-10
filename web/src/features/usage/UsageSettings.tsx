@@ -336,7 +336,7 @@ export function UsageSettings({ active, includeRemoved, onIncludeRemovedChange, 
                 modelKey: modelKey(model.providerId, model.modelId),
                 workspace: project !== 'all' ? project : undefined,
               }) : undefined}
-              title={onOpenRequestEvents ? '点击查看该模型的请求事件明细' : undefined}
+              title={onOpenRequestEvents ? '点击查看该模型的调用记录明细' : undefined}
             >
               <div className="usage-model-title"><strong>{model.displayName}</strong><span>{model.providerName} · {model.modelId}</span></div>
               <div className="usage-model-numbers"><strong title={`${exactNumber(model.totalTokens)} tokens`}>{tokenNumber(model.totalTokens)} tokens</strong><span>{shareLabel(share)} · {exactNumber(model.requests)} 次请求{model.cost > 0 ? ` · ${costNumber(model.cost, displayCurrency, usdToCnyRate)}` : ''}</span></div>

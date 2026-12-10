@@ -1,7 +1,7 @@
 const { randomUUID } = require('node:crypto');
 const { getStudioDatabase } = require('../../core/studio-db.cjs');
 const { getHarnessProfile, getHarnessStore, getPermissionProfilesSnapshot, getSubagentConfig } = require('../../core/app-settings.cjs');
-const { getToolProfilesSnapshot } = require('../tools/tool-profiles.cjs');
+const { getToolProfilesSnapshot } = require('../tools/index.cjs');
 const { normalizeRoleOverrides, resolveRoleDefaults, SUBAGENT_TOOL_NAMES } = require('./subagent-config.cjs');
 const { discoverSkills, skillReferenceId } = require('../skills/index.cjs');
 const { avatarCatalog } = require('./avatars.cjs');
@@ -89,8 +89,8 @@ function removeSubagentProfile({ id, revision }) {
 }
 
 async function roleResources(cwd) {
-  const { availableModels } = require('../models/models.cjs');
-  const { runtimeSelection } = require('../tools/tool-selection.cjs');
+  const { availableModels } = require('../models/index.cjs');
+  const { runtimeSelection } = require('../tools/index.cjs');
   const [{ models }, { tools }] = await Promise.all([availableModels(cwd), runtimeSelection({ cwd })]);
   const skills = discoverSkills(cwd).skills.filter(skill => skill.available && !skill.disableModelInvocation);
   return {

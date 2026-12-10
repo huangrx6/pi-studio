@@ -60,7 +60,6 @@ export function ProviderEditorFields({
   draft,
   setDraft,
   editing,
-  quotaAvailable,
   apiTypeOptions,
   mediaCandidates,
   existingProviderIds = [],
@@ -71,7 +70,6 @@ export function ProviderEditorFields({
   draft: ProviderEditorDraft;
   setDraft: Dispatch<SetStateAction<ProviderEditorDraft>>;
   editing: boolean;
-  quotaAvailable: boolean;
   apiTypeOptions: SelectOption[];
   mediaCandidates: MediaModelCandidate[];
   existingProviderIds?: string[];
@@ -170,7 +168,7 @@ export function ProviderEditorFields({
   const billingFields = (
     <div className="settings-form-grid">
       <div className="settings-field">
-        <span className="settings-field-heading"><span>计费模式</span><InfoHint label="包月/订阅或国内 Coding Plan 可选「套餐 / 订阅制」，请求事件将标为套餐内而不计入按量账单。" /></span>
+        <span className="settings-field-heading"><span>计费模式</span><InfoHint label="包月/订阅或国内 Coding Plan 可选「套餐 / 订阅制」，调用记录将标为套餐内而不计入按量账单。" /></span>
         <Select label="计费模式" disabled={settingsBusy} value={draft.billingMode}
           onChange={value => setDraft(current => ({ ...current, billingMode: value as BillingMode }))}
           options={BILLING_MODE_OPTIONS} />
@@ -369,7 +367,7 @@ export function ProviderEditorFields({
 
     <ProviderMediaFields models={draft.mediaModels} catalog={mediaCandidates}
       onChange={mediaModels => setDraft(current => ({ ...current, mediaModels }))} />
-    {includeQuota && quotaAvailable && <ProviderQuotaFields config={draft.quota} providerId={draft.providerId} apiKey={draft.apiKey}
+    {includeQuota && <ProviderQuotaFields config={draft.quota} providerId={draft.providerId} apiKey={draft.apiKey}
       onChange={quota => setDraft(current => ({ ...current, quota }))} />}
   </div>;
 }

@@ -18,7 +18,7 @@ const {
   DEFAULT_ARCHIVE_LIMITS,
   extractZipArchive,
   sha256,
-} = require('../extensions/extension-archive.cjs');
+} = require('../extensions/index.cjs');
 const { normalizeSecureHttpUrl } = require('../../core/external-url.cjs');
 const { systemFetch } = require('../../core/http-fetch.cjs');
 const { githubRepository, createGithubSourceAdapter } = require('./github-source.cjs');

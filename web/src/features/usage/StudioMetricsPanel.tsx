@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 import { ArrowUpRight, ChevronRight } from 'lucide-react';
 import { LoadingState } from '../../shared/ui/LoadingState';
-import { compactTokens } from '../conversation/composer/context-usage';
+import { compactTokens } from '../../shared/lib/format-tokens';
 import type { ChatMessage } from '../../types/chat-types';
-import type { ConversationMetricsSummary, ConversationTpsPoint } from '../../types/usage-types';
+import type { ConversationTpsPoint } from '../../types/usage-types';
+import { useSessionMetrics } from './use-session-metrics';
 import './styles/studio-metrics-panel.css';
 
 function formatCurrency(usd: number, currency: 'USD' | 'CNY', rate: number): string {
@@ -207,51 +208,12 @@ export function StudioMetricsPanel({
   turnActive?: boolean;
   onOpenRequestEvents?: (conversationId?: string) => void;
 }) {
-  const [summary, setSummary] = useState<ConversationMetricsSummary | null>(null);
-  const [loading, setLoading] = useState(Boolean(sessionId));
   const [moreOpen, setMoreOpen] = useState(false);
-  const reqRef = useRef(0);
-
-  const load = useCallback(async (silent = false) => {
-    if (!sessionId) {
-      setSummary(null);
-      setLoading(false);
-      return;
-    }
-    const rev = ++reqRef.current;
-    if (!silent) setLoading(true);
-    try {
-      const data = await window.piApi.usageSessionMetrics({ conversationId: sessionId });
-      if (rev === reqRef.current) setSummary(data);
-    } catch {
-      if (rev === reqRef.current && !silent) setSummary(null);
-    } finally {
-      if (rev === reqRef.current) setLoading(false);
-    }
-  }, [sessionId]);
-
-  useEffect(() => {
-    void load(false);
-  }, [load]);
-
-  useEffect(() => {
-    if (!sessionId) return;
-    const unsub = window.piApi.onRequestEventRecorded((notice) => {
-      if (!notice.conversationPublicId || notice.conversationPublicId === sessionId) {
-        void load(true);
-      }
-    });
-    return unsub;
-  }, [sessionId, load]);
-
-  const isLive = Boolean(turnActive || summary?.running);
-  useEffect(() => {
-    if (!sessionId || !isLive) return;
-    const timer = window.setInterval(() => {
-      void load(true);
-    }, 1_200);
-    return () => window.clearInterval(timer);
-  }, [sessionId, isLive, load]);
+  const { summary, loading, isLive } = useSessionMetrics(sessionId, {
+    active: Boolean(sessionId),
+    pollLive: true,
+    turnActive,
+  });
 
   const turnCount = useMemo(
     () => (Array.isArray(messages) ? messages.filter((item) => item?.role === 'user').length : 0),
@@ -371,7 +333,7 @@ export function StudioMetricsPanel({
             className="text-button"
             onClick={() => onOpenRequestEvents(sessionId || undefined)}
           >
-            <span>{sessionId ? '查看本会话请求事件' : '查看全部请求事件'}</span>
+            <span>{sessionId ? '查看本会话调用记录' : '查看全部调用记录'}</span>
             <ArrowUpRight aria-hidden="true" />
           </button>
         </footer>

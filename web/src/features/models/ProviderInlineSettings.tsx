@@ -52,14 +52,12 @@ function serializeQuotaPart(draft: ProviderEditorDraft): string {
 export function ProviderInlineSettings({
   provider,
   mode,
-  quotaAvailable,
   mediaCandidates,
   busy,
   onSaved,
 }: {
   provider: ModelProvider;
   mode: 'connection' | 'quota';
-  quotaAvailable: boolean;
   mediaCandidates: MediaModelCandidate[];
   busy: boolean;
   onSaved: (payload: ProviderEditorDraft) => Promise<void>;
@@ -178,7 +176,6 @@ export function ProviderInlineSettings({
           editing
           inline
           includeQuota={false}
-          quotaAvailable={quotaAvailable}
           apiTypeOptions={apiTypeOptions}
           mediaCandidates={mediaCandidates}
           settingsBusy={saving || busy}

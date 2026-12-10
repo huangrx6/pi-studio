@@ -8,8 +8,8 @@
 
 const { systemFetch } = require('../../core/http-fetch.cjs');
 const { getStudioDatabase } = require('../../core/studio-db.cjs');
-const { getStudioModelsRuntime } = require('../models/studio-models.cjs');
-const { providerBaseUrl, resolveProviderApiKey } = require('../models/models.cjs');
+const { getStudioModelsRuntime } = require('../models/index.cjs');
+const { providerBaseUrl, resolveProviderApiKey } = require('../models/index.cjs');
 const { whisperLanguageCode } = require('./catalog.cjs');
 const { createSilentWav, encodePcm16ToWav } = require('./wav.cjs');
 

@@ -334,7 +334,6 @@ function ProviderWorkbenchStage({
   defaultModelBusy,
   busy,
   recoveryPending,
-  quotaAvailable,
   displayCurrency,
   fxRate,
   initialSubTab,
@@ -351,7 +350,6 @@ function ProviderWorkbenchStage({
   defaultModelBusy: boolean;
   busy: boolean;
   recoveryPending: boolean;
-  quotaAvailable: boolean;
   displayCurrency: UsageCurrency;
   fxRate: number;
   initialSubTab?: ProviderSubTab;
@@ -405,12 +403,10 @@ function ProviderWorkbenchStage({
     const list: Array<{ value: ProviderSubTab; label: string; count?: number; dot?: 'ready' | 'warn' }> = [
       { value: 'models', label: '模型', count: modelTotalCount || undefined },
       { value: 'connection', label: '连接与计费', dot: needsAuth ? 'warn' : undefined },
+      { value: 'quota', label: '额度', dot: provider.quotaEnabled ? 'ready' : undefined },
     ];
-    if (quotaAvailable) {
-      list.push({ value: 'quota', label: '额度', dot: provider.quotaEnabled ? 'ready' : undefined });
-    }
     return list;
-  }, [modelTotalCount, provider.quotaEnabled, needsAuth, quotaAvailable]);
+  }, [modelTotalCount, provider.quotaEnabled, needsAuth]);
 
   const mediaCandidates = useMemo(
     () => (catalog || []).map((item) => ({ id: item.model, name: item.name })),
@@ -525,7 +521,6 @@ function ProviderWorkbenchStage({
               key={`${provider.id}:connection`}
               provider={provider}
               mode="connection"
-              quotaAvailable={quotaAvailable}
               mediaCandidates={mediaCandidates}
               busy={busy || recoveryPending}
               onSaved={actions.onSaveProviderInline}
@@ -539,14 +534,13 @@ function ProviderWorkbenchStage({
             </div>
           )}
         </div>
-      ) : subTab === 'quota' && quotaAvailable ? (
+      ) : subTab === 'quota' ? (
         <div className="model-stage-body">
           {actions.onSaveProviderInline ? (
             <ProviderInlineSettings
               key={`${provider.id}:quota`}
               provider={provider}
               mode="quota"
-              quotaAvailable={quotaAvailable}
               mediaCandidates={mediaCandidates}
               busy={busy || recoveryPending}
               onSaved={actions.onSaveProviderInline}
@@ -763,7 +757,6 @@ function ProviderWorkbenchStage({
 /** Same-screen master-detail workbench for providers, enabled models, and pricing overview. */
 export function ModelSettings({
   providers,
-  quotaAvailable,
   models,
   enabledModels,
   defaultModelSelection,
@@ -1096,7 +1089,6 @@ export function ModelSettings({
                   defaultModelBusy={defaultModelBusy}
                   busy={settingsBusy}
                   recoveryPending={recoveryPending}
-                  quotaAvailable={quotaAvailable}
                   displayCurrency={currencyState.displayCurrency}
                   fxRate={currencyState.usdToCnyRate}
                   initialSubTab={providerInitialSubTab}

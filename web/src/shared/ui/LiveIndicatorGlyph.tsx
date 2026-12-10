@@ -3,7 +3,7 @@ import {
   DEFAULT_PREFERENCES,
   LIVE_INDICATOR_STYLES,
   type LiveIndicatorStyle,
-} from '../../../shared/lib/preferences';
+} from '../lib/preferences';
 import '../styles/live-indicator.css';
 
 const VALID_STYLES = new Set<string>(LIVE_INDICATOR_STYLES.map((item) => item.id));

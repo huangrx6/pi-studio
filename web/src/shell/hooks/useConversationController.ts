@@ -25,8 +25,8 @@ import type { SettingsTab } from '../layout/app-shell-config';
 import { useSessionInspection } from './useSessionInspection';
 import { inspectionSummary, type Inspection } from '../session/session-inspection';
 import { useSettingsWorkspace } from './useSettingsWorkspace';
+import { useSessionContextControl } from '../../features/conversation/hooks/useSessionContextControl';
 import { useConversationExtensions } from './useConversationExtensions';
-import { modelQuotaSource } from '../../types/provider-quota';
 import { useSidebarActions } from './useSidebarActions';
 import { useAppCommandPalette } from './useAppCommandPalette';
 import { useSidebarWorkspaceActions } from './useSidebarWorkspaceActions';
@@ -172,16 +172,8 @@ export function useConversationController(foundation: AppFoundation) {
     settingsDraftGuard,
     settingsLeaveConfirmation,
     actionConfirmation,
-    messages,
-    compaction,
-    setCompaction,
-    contextPolicy,
-    setContextPolicy,
     turnActiveRef,
     transcriptCacheRef,
-    composerAttachments,
-    setComposerFeedback,
-    showComposerFeedback,
     onOpenPluginHub: () => selectSection('plugins'),
   });
   const {
@@ -294,10 +286,7 @@ export function useConversationController(foundation: AppFoundation) {
   const temporaryId = section === 'temporary' ? temporary.activeId : undefined;
   useEffect(closeStatusPanel, [closeStatusPanel, section, session?.id, temporaryId, workspace]);
   useEffect(() => { if (settingsOpen) closeStatusPanel(); }, [closeStatusPanel, settingsOpen]);
-  const chatModel = section === 'temporary' ? temporary.selection : modelSelection;
-  const quotaSource = modelQuotaSource(chatModel, settingsData?.providers);
   const conversationExtensions = useConversationExtensions({
-    sourceQuotaEnabled: Boolean(quotaSource),
     cwd: section === 'conversations' ? session?.cwd || workspace : workspace,
     sessionId: section === 'conversations' ? session?.id : undefined,
     turnActive: section === 'conversations' && turnActive,
@@ -404,13 +393,30 @@ export function useConversationController(foundation: AppFoundation) {
     loadOfficialExtensions,
     refreshSavedSkillConfiguration,
     loadModelCatalog,
-    selectModel,
+    writeModelSelection,
+  } = settingsWorkspace.controller;
+  const {
     activeContextPolicy,
     contextUsageInfo,
-    contextCacheUsageInfo,
     compactContext,
+    selectModel,
     selectThinking,
-  } = settingsWorkspace.controller;
+  } = useSessionContextControl({
+    sessionId: session?.id,
+    sessionRef,
+    modelSelection,
+    models,
+    messages,
+    settingsOpen,
+    compaction,
+    setCompaction,
+    contextPolicy,
+    setContextPolicy,
+    composerAttachments,
+    setComposerFeedback,
+    showComposerFeedback,
+    writeModelSelection,
+  });
   const outlineHandlersRef = useRef<{
     applyOutline: (data: OutlineData | undefined, loadedMessages: ChatMessage[], fallbackStart?: number) => void;
     refreshOutline: (sessionId: string, generation?: number) => Promise<OutlineData | undefined>;
@@ -1011,7 +1017,6 @@ export function useConversationController(foundation: AppFoundation) {
     selectModel,
     activeContextPolicy,
     contextUsageInfo,
-    contextCacheUsageInfo,
     compactContext,
     selectThinking,
     scrollRef,
@@ -1050,7 +1055,6 @@ export function useConversationController(foundation: AppFoundation) {
     statusPanelId,
     closeStatusPanel,
     draftModelLoading,
-    quotaSource,
     conversationExtensions,
     openExtensionPanel,
     liveDiff,

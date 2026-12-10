@@ -45,7 +45,22 @@
 .sidebar-rail .sidebar-rail-button:focus-visible,
 .sidebar-context .nav-row:focus-visible { outline-offset: -2px; }
 
-.sidebar-bottom { margin-top: auto; }
+.sidebar-bottom {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-1);
+  margin-top: auto;
+}
+
+.sidebar-rail .sidebar-log-trigger {
+  color: var(--error);
+}
+
+.sidebar-rail .sidebar-log-trigger:hover {
+  background: var(--error-soft);
+  color: var(--error);
+}
 
 .sidebar-secondary, .sidebar-context {
   display: flex;

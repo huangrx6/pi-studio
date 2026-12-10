@@ -48,7 +48,7 @@ const {
   getLastSecretWarmupDurationMs,
   isSecretRedactionCacheFailed,
   isSecretRedactionCacheReady,
-} = require('../secrets/secret-vault.cjs');
+} = require('../secrets/index.cjs');
 
 const LEVEL_RANK = Object.freeze({
   error: 0,

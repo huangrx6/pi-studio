@@ -2,20 +2,17 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useExtensionUiSnapshot } from '../../features/extensions/use-extension-ui';
 import { orderConversationExtensionItems } from '../../features/conversation/actions/conversation-extension-order';
 import { conversationExtensionPositions, isSummarySlot } from '../../features/extensions/extension-placement';
-import { QUOTA_EXTENSION_ID } from '../../types/provider-quota';
 import type { ExtensionPlacement } from '../../shared/lib/preferences';
 import type { ExtensionUiItem } from '../../types/extension-types';
 
 export function useConversationExtensions({
   cwd,
   sessionId,
-  sourceQuotaEnabled,
   turnActive,
   extensionPlacements,
 }: {
   cwd?: string;
   sessionId?: string;
-  sourceQuotaEnabled: boolean;
   turnActive: boolean;
   extensionPlacements: Record<string, ExtensionPlacement>;
 }) {
@@ -39,8 +36,8 @@ export function useConversationExtensions({
   );
   const surface = useMemo(() => ({
     ...discovered,
-    items: orderedItems.filter(item => item.extensionId !== QUOTA_EXTENSION_ID || sourceQuotaEnabled),
-  }), [discovered, orderedItems, sourceQuotaEnabled]);
+    items: orderedItems,
+  }), [discovered, orderedItems]);
   const orderableItems = useMemo(() => {
     const byExtension = new Map<string, ExtensionUiItem>();
     for (const item of orderedItems) {

@@ -34,7 +34,7 @@ export type StepCollapse = 'after-answer' | 'keep-open' | 'manual';
 export type LinkPreference = 'external' | 'window';
 /** 会话进展浮卡的默认展示状态：隐藏 / 收起为胶囊 / 展开。 */
 export type InspectorDefaultMode = 'hidden' | 'compact' | 'expanded';
-export type ExtensionPlacement = 'above' | 'below' | 'statusbar' | 'hidden';
+export type ExtensionPlacement = 'header' | 'above' | 'below' | 'statusbar' | 'hidden';
 /** 全局圆角风格，映射到 RADIUS_PRESETS。 */
 export type RadiusStyle = 'square' | 'compact' | 'standard' | 'soft';
 /** 工作流光配色：跟随主题强调色及 7 套独立校准的高清渐变色板。 */
@@ -464,7 +464,7 @@ const VISUAL_STYLE_IDS = new Set<VisualStyle>(VISUAL_STYLES.map((item) => item.i
 const LIVE_INDICATOR_STYLE_IDS = new Set<LiveIndicatorStyle>(LIVE_INDICATOR_STYLES.map((item) => item.id));
 const WELCOME_BACKDROP_STYLE_IDS = new Set<WelcomeBackdropStyle>(WELCOME_BACKDROP_STYLES.map((item) => item.id));
 const COMPOSER_ATMOSPHERE_STYLE_IDS = new Set<ComposerAtmosphereStyle>(COMPOSER_ATMOSPHERE_STYLES.map((item) => item.id));
-const EXTENSION_PLACEMENTS = new Set<ExtensionPlacement>(['above', 'below', 'statusbar', 'hidden']);
+const EXTENSION_PLACEMENTS = new Set<ExtensionPlacement>(['header', 'above', 'below', 'statusbar', 'hidden']);
 const TERMINAL_CURSOR_STYLES = new Set<TerminalCursorStyle>(['bar', 'block', 'underline']);
 const TERMINAL_BACKGROUND_MODES = new Set<TerminalBackgroundMode>(['theme', 'system', 'custom']);
 const TERMINAL_RIGHT_CLICK_BEHAVIORS = new Set<TerminalRightClickBehavior>(['menu', 'copy-paste', 'paste']);

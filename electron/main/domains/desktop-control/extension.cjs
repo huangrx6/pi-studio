@@ -3,7 +3,7 @@
  */
 const { createDesktopFailureHandling } = require('./tool-failures.cjs');
 const { getStudioDatabase } = require('../../core/studio-db.cjs');
-const toolSchema = require('../tools/tool-schema.cjs');
+const { toolSchema } = require('../tools/index.cjs');
 const {
   withDesktopControlRun,
   getDesktopControlStatus,

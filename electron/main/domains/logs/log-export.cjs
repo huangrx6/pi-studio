@@ -12,7 +12,7 @@ const fsp = require('node:fs/promises');
 const path = require('node:path');
 const { redactExportValue } = require('./log-redaction.cjs');
 const { formatLocalDate } = require('./app-logger.cjs');
-const { getCachedSecretValues } = require('../secrets/secret-vault.cjs');
+const { getCachedSecretValues } = require('../secrets/index.cjs');
 
 const EXPORT_MAX_DAYS = 3;
 const EXPORT_MAX_ENTRIES = 2_000;

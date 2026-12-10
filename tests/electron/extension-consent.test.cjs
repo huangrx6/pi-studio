@@ -40,7 +40,7 @@ test('plugin and extension installation require trusted consent before importing
   process.env.PI_STUDIO_DB = path.join(root, 'studio.sqlite');
   const originalLoad = Module._load;
   const dbSafeStorage = installElectronSafeStorage(t);
-  const channels = new Map(), dialogs = [], pluginReviews = [];
+  const channels = new Map(), consents = [], pluginReviews = [];
   const sender = Object.assign(new EventEmitter(), { id: 1, mainFrame: {}, isDestroyed: () => false });
   const main = { webContents: sender, isDestroyed: () => false, getContentSize: () => [1100, 760] };
   const source = path.join(root, 'package'), marker = path.join(root, 'activations');
@@ -50,7 +50,10 @@ test('plugin and extension installation require trusted consent before importing
       super();
       assert.equal(options.parent, main);
       assert.equal(options.modal, true);
+      assert.equal(options.frame, false);
       assert.equal(options.webPreferences.sandbox, true);
+      assert.equal(options.webPreferences.contextIsolation, true);
+      assert.equal(options.webPreferences.nodeIntegration, false);
       const channels = this.channels = new Map();
       this.webContents = Object.assign(new EventEmitter(), {
         mainFrame: {}, setWindowOpenHandler() {},
@@ -61,15 +64,21 @@ test('plugin and extension installation require trusted consent before importing
     async loadURL(url) {
       this.webContents.mainFrame.url = url;
       const frame = { sender: this.webContents, senderFrame: this.webContents.mainFrame };
-      const read = this.channels.get('pi:plugin-review-read');
-      const respond = this.channels.get('pi:plugin-review-respond');
+      const isConsent = this.channels.has('pi:extension-consent-read');
+      const read = this.channels.get(isConsent ? 'pi:extension-consent-read' : 'pi:plugin-review-read');
+      const respond = this.channels.get(isConsent ? 'pi:extension-consent-respond' : 'pi:plugin-review-respond');
       assert.throws(() => read({ sender, senderFrame: sender.mainFrame }), /来源无效/);
       respond({ sender, senderFrame: sender.mainFrame }, true);
       respond({ ...frame, senderFrame: { url } }, true);
       assert.equal(this.isDestroyed(), false);
       const data = read(frame);
-      assert.equal(Object.hasOwn(data.preview, 'token'), false);
-      pluginReviews.push(data);
+      if (isConsent) {
+        consents.push(data);
+        onPrompt?.();
+      } else {
+        assert.equal(Object.hasOwn(data.preview, 'token'), false);
+        pluginReviews.push(data);
+      }
       respond(frame, response === 1);
     }
     isDestroyed() { return this.closed === true; }
@@ -85,13 +94,8 @@ test('plugin and extension installation require trusted consent before importing
     webContents: { getAllWebContents: () => [] },
     dialog: {
       showOpenDialog: async () => ({ filePaths: [source] }),
-      showMessageBoxSync(parent, options) {
-        assert.equal(parent, main);
-        assert.equal(options.defaultId, options.cancelId);
-        assert.equal(options.buttons[options.cancelId], '取消');
-        dialogs.push(options);
-        onPrompt?.();
-        return response;
+      showMessageBoxSync() {
+        throw new Error('extension consent must not fall back to native OS alert');
       },
     },
   };
@@ -151,7 +155,7 @@ test('plugin and extension installation require trusted consent before importing
   const plugin = await invoke('pi:plugin-prepare', { source: bundle });
   assert.equal((await invoke('pi:plugin-install', { ...payload, token: plugin.token })).cancelled, true);
   assert.equal(db.getPlugin('test.bundle'), undefined);
-  assert.equal(dialogs.length, 2);
+  assert.equal(consents.length, 2);
   assert.equal(pluginReviews.length, 1);
   assert.equal(pluginReviews[0].execution.contentHash, plugin.provides.extension.treeSha256 ?? preview.treeSha256);
   assert.equal(service.getInstalled(manifest.id, 'user'), undefined);
@@ -170,7 +174,9 @@ test('plugin and extension installation require trusted consent before importing
   const row = db.getExtension(stableId);
   assert.equal(db.extensionTrust(stableId, row.source).source, 'install');
   assert.equal(fs.readFileSync(marker, 'utf8'), 'import\nactivate\n');
-  assert.match(dialogs.at(-1).detail, new RegExp(preview.treeSha256));
+  assert.equal(consents.at(-1).contentHash, preview.treeSha256);
+  assert.equal(consents.at(-1).grant, '安装并信任');
+  assert.equal(consents.at(-1).executable, true);
 
   // A discovered project copy has its own identity and has never been imported.
   const projectCode = path.join(root, '.pi-studio', 'extensions', manifest.id);

@@ -8,8 +8,8 @@
  */
 
 const { randomUUID } = require('node:crypto');
-const { mayHaveExternalEffect, interruptedResult, recordedUncertainTool, uncertainTool, findUncertainTool } = require('../../tools/tool-effects.cjs');
-const toolSchema = require('../../tools/tool-schema.cjs');
+const { mayHaveExternalEffect, interruptedResult, recordedUncertainTool, uncertainTool, findUncertainTool } = require('../../tools/index.cjs');
+const { toolSchema } = require('../../tools/index.cjs');
 
 const LONG_TASK_DOC_KIND = 'studio.long-task';
 const LONG_TASK_SCHEMA_VERSION = 3;

@@ -32,21 +32,19 @@ const {
   taskGraph,
 } = require('../../runtime/conversations.cjs');
 const {
+  ExtensionDataViewError,
   availableExtensionRow,
+  closeAllExtensionDataViewServices,
+  closeExtensionDataViewServices,
   contributionId,
+  createExtensionDataViewService,
   executeStudioExtensionCommand,
   extensionDataSource,
   extensionUiSnapshot,
-  waitForStudioExtensionsIdle,
-} = require('../extensions/studio-extensions.cjs');
-const {
-  ExtensionDataViewError,
-  closeAllExtensionDataViewServices,
-  closeExtensionDataViewServices,
-  createExtensionDataViewService,
+  normalizeContentList,
   registerExtensionDataViewService,
-} = require('../extensions/extension-data-view.cjs');
-const { normalizeContentList } = require('../extensions/studio-extension-ui.cjs');
+  waitForStudioExtensionsIdle,
+} = require('../extensions/index.cjs');
 const {
   deleteSubagentChild,
   listSubagentChildren,
@@ -482,7 +480,7 @@ function registerConversationIpc() {
   ipcMain.handle('pi:conversation-action', async (_event, input) => {
     const apply = () => conversationAction(input || {});
     const result = input?.kind === 'workspace' && input.action === 'remove'
-      ? await require('../plans/scheduler.cjs').planScheduler().removingWorkspace(input.id, apply)
+      ? await require('../plans/index.cjs').planScheduler().removingWorkspace(input.id, apply)
       : await apply();
     notifyConversationList();
     return result;

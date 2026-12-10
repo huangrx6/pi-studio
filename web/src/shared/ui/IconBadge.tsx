@@ -3,6 +3,7 @@ import { useVisualStyle } from '../lib/visual-style';
 import '../styles/icon-badge-picker.css';
 
 export type IconBadgeColor =
+  | 'neutral'
   | 'accent'
   | 'ocean'
   | 'teal'
@@ -27,6 +28,7 @@ export type IconBadgeValue =
   | { kind: 'custom'; url: string; dataUrl?: string };
 
 export const ICON_BADGE_COLORS: ReadonlyArray<{ id: IconBadgeColor; label: string }> = [
+  { id: 'neutral', label: '默认灰' },
   { id: 'accent', label: '跟随主题' },
   { id: 'ocean', label: '深海蓝' },
   { id: 'teal', label: '青碧' },

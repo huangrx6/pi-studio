@@ -32,7 +32,7 @@ import {
 import { WelcomeBackdrop } from '../../shared/ui/WelcomeBackdrop';
 import { BackgroundMediaPreview } from '../../shell/layout/BackgroundLayer';
 import type { ConcreteThinkingLevel, ThinkingLevel } from '../../types/model-types';
-import { LiveIndicatorGlyph } from '../conversation/transcript/LiveIndicatorGlyph';
+import { LiveIndicatorGlyph } from '../../shared/ui/LiveIndicatorGlyph';
 import { ComposerAtmosphere } from '../conversation/composer/ComposerAtmosphere';
 import { ThinkingIntensitySlider, ThinkingStyleSwatch } from '../models/ThinkingIntensitySlider';
 import { ThemeModePicker } from './ThemeModePicker';

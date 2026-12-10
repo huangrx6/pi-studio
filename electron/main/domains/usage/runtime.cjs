@@ -282,19 +282,27 @@ function createSession(id) {
   };
 }
 
+const MIN_TPS_DURATION_MS = 50;
+const MAX_REASONABLE_TPS = 10_000;
+
 function requestRate(request) {
   if (!request || !request.output) return 0;
-  const generationMs = Math.max(
-    1,
-    nonNegative(request.durationMs) - nonNegative(request.ttftMs),
-  );
-  return request.output / (generationMs / 1_000);
+  const totalMs = nonNegative(request.durationMs);
+  if (totalMs < MIN_TPS_DURATION_MS) return 0;
+  const decodeMs = totalMs - nonNegative(request.ttftMs);
+  // 非流式或单包到达时 ttftMs ≈ durationMs，相减会坍缩到极短耗时产生几十万 tok/s 假峰值；
+  // 解码阶段不足 50ms 时回退到总耗时计算。
+  const effectiveMs = decodeMs >= MIN_TPS_DURATION_MS ? decodeMs : totalMs;
+  const tps = request.output / (effectiveMs / 1_000);
+  return Number.isFinite(tps) && tps <= MAX_REASONABLE_TPS ? tps : 0;
 }
 
 function estimateRequestRate(request, durationMs) {
   const estimatedTokens = Math.max(request.streamedChars, request.outputChars) / 4;
+  if (estimatedTokens <= 0) return 0;
   const generationMs = Math.max(100, durationMs - nonNegative(request.ttftMs));
-  return estimatedTokens / (generationMs / 1_000);
+  const tps = estimatedTokens / (generationMs / 1_000);
+  return Number.isFinite(tps) && tps <= MAX_REASONABLE_TPS ? tps : 0;
 }
 
 function displayedTps(session, run) {

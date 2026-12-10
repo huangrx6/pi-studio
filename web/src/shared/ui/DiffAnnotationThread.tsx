@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { Check, Edit3, MessageSquarePlus, Send, Trash2, X } from 'lucide-react';
-import { Select } from '../../../shared/ui/Select';
-import { isComposingKey } from '../../../shared/lib/keyboard-navigation';
-import type { ReviewAnnotation, ReviewSeverity } from '../../../types/team';
+import { Select } from './Select';
+import { isComposingKey } from '../lib/keyboard-navigation';
+import type { ReviewAnnotation, ReviewSeverity } from '../../types/team';
 
 export const SEVERITY_OPTIONS: { value: ReviewSeverity; label: string }[] = [
   { value: 'must_fix', label: '必改' },

@@ -64,6 +64,8 @@ type AppSidebarProps = {
   onStartSession: () => void;
   onOpenTemporaryChat: () => void;
   onOpenSettings: (page?: SettingsTab) => void;
+  unreadErrorCount?: number;
+  onOpenLogs?: () => void;
   launchableApps?: ExtensionUiItem[];
   pluginSection?: PluginWorkspaceSection;
   onSelectPluginSection: (section: PluginWorkspaceSection) => void;
@@ -147,6 +149,8 @@ function AppSidebarView({
   onStartSession,
   onOpenTemporaryChat,
   onOpenSettings,
+  unreadErrorCount = 0,
+  onOpenLogs,
   launchableApps = [],
   pluginSection = 'plugins',
   onSelectPluginSection,
@@ -185,7 +189,8 @@ function AppSidebarView({
     <ShellSidebar className="sidebar" label="导航侧边栏" onCollapse={onCollapse}>
       <div className="sidebar-columns">
         <SidebarRail section={settingsOpen ? 'settings' : section} hidden={sidebarCollapsed}
-          onSelect={onSectionChange} onSettings={() => onOpenSettings()} />
+          onSelect={onSectionChange} onSettings={() => onOpenSettings()}
+          unreadErrorCount={unreadErrorCount} onOpenLogs={onOpenLogs} />
         {settingsNavigation}
         <SurfaceActiveContext.Provider value={!settingsOpen && !sidebarCollapsed}>
         <div className="sidebar-secondary" hidden={settingsOpen}>

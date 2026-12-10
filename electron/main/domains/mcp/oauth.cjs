@@ -7,7 +7,7 @@
  */
 
 const { getStudioDatabase } = require('../../core/studio-db.cjs');
-const { scopedTypography } = require('../appearance/theme.cjs');
+const { scopedTypography } = require('../appearance/index.cjs');
 const { app } = require('electron');
 
 const OAUTH_TIMEOUT_MS = 5 * 60_000;

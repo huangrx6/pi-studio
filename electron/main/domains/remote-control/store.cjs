@@ -11,7 +11,7 @@
 
 const os = require('node:os');
 const { getStudioDatabase } = require('../../core/studio-db.cjs');
-const { encryptValueAsync, decryptValueAsync } = require('../secrets/secure-value.cjs');
+const { encryptValueAsync, decryptValueAsync } = require('../secrets/index.cjs');
 const {
   DEFAULT_DEVICE_SCOPES,
   REMOTE_SCOPES,

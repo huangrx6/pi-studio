@@ -10,7 +10,7 @@ const {
   encryptValueAsync,
   secureStorageAvailable,
   secureStorageAsyncAvailable,
-} = require('../../secrets/secure-value.cjs');
+} = require('../../secrets/index.cjs');
 
 const PASSWORDS_KEY = 'studio.browser.passwords';
 const CONTACTS_KEY = 'studio.browser.contacts';
