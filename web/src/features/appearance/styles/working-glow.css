@@ -64,7 +64,7 @@
 
 /* 工作流光开启且正在运行时，收敛实色聚焦框，避免发送后焦点环盖住流光 */
 :root[data-composer-glow="on"] .app .composer.is-working,
-:root[data-composer-glow="on"] .app .composer.is-working:has(:is(.composer-editor, .temporary-textarea):focus) {
+:root[data-composer-glow="on"] .app .composer.is-working:has(:is(.composer-editor, .temporary-textarea, .tr-composer-input):focus) {
   border-color: var(--border);
   box-shadow: inset 0 1px 0 var(--composer-highlight);
 }
@@ -92,18 +92,6 @@
 :root[data-sidebar-glow="on"] .app .shell-sidebar .session-row.is-running,
 .general-glow-preview-session.is-running {
   overflow: hidden;
-  background-image: linear-gradient(
-    to top,
-    var(--session-glow-bounce) 0%,
-    transparent 62%
-  );
-}
-
-:root[data-sidebar-glow="on"] .app .shell-sidebar .session-row.is-running.is-active,
-:root[data-sidebar-glow="on"] .app .shell-sidebar .session-row.is-running.is-active:hover {
-  background-image:
-    linear-gradient(to top, var(--session-glow-bounce) 0%, transparent 62%),
-    var(--session-active-bg);
 }
 
 :root[data-sidebar-glow="on"] .app .shell-sidebar .session-row.is-running::after,

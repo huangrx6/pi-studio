@@ -454,8 +454,8 @@ body { background: var(--bg); color: var(--text); }
   position: relative;
   z-index: 10;
   flex: none;
-  padding: var(--space-3) var(--space-8) var(--space-5);
-  /* 与主会话一致：底部条用画布色且底边距对齐 var(--space-5)。 */
+  padding: var(--space-3) var(--session-gutter) var(--workbench-bottom-inset);
+  /* 与主会话与团队群聊一致：统一使用 --session-gutter 与 --workbench-bottom-inset。 */
   background: var(--surface-canvas);
 }
 .app.has-custom-background .temporary-composer-dock {

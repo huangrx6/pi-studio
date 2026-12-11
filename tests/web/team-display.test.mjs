@@ -4,7 +4,9 @@ import {
   formatCostUsd,
   formatDurationMs,
   groupBoardTasks,
+  groupRoomRuns,
   resolveEngineInstallAction,
+  runStageOfStatus,
   splitUnifiedPatchByFile,
 } from '../../web/src/features/team/team-display.ts';
 import {
@@ -83,6 +85,30 @@ test('groupBoardTasks hides empty planning column and groups active sub-states t
 
   const withPlanning = groupBoardTasks([...tasks, sampleTask({ id: '6', seqNo: 6, status: 'planning' })]);
   assert.deepEqual(withPlanning.map((c) => c.id), ['backlog', 'planning', 'active', 'in_review', 'done']);
+});
+
+test('groupRoomRuns maps 10 internal statuses into 5 concise user-facing Run stages', () => {
+  assert.equal(runStageOfStatus('blocked'), 'needs_you');
+  assert.equal(runStageOfStatus('changes_requested'), 'needs_you');
+  assert.equal(runStageOfStatus('in_progress'), 'running');
+  assert.equal(runStageOfStatus('auto_reviewing'), 'running');
+  assert.equal(runStageOfStatus('planning'), 'running');
+  assert.equal(runStageOfStatus('in_review'), 'in_review');
+  assert.equal(runStageOfStatus('backlog'), 'pending');
+  assert.equal(runStageOfStatus('queued'), 'pending');
+  assert.equal(runStageOfStatus('done'), 'done');
+  assert.equal(runStageOfStatus('cancelled'), null);
+
+  const grouped = groupRoomRuns([
+    sampleTask({ id: '1', seqNo: 1, status: 'done' }),
+    sampleTask({ id: '2', seqNo: 2, status: 'blocked' }),
+    sampleTask({ id: '3', seqNo: 3, status: 'in_progress' }),
+    sampleTask({ id: '4', seqNo: 4, status: 'in_review' }),
+    sampleTask({ id: '5', seqNo: 5, status: 'queued' }),
+    sampleTask({ id: '6', seqNo: 6, status: 'cancelled' }),
+  ]);
+  assert.deepEqual(grouped.map((g) => g.stage), ['needs_you', 'running', 'in_review', 'pending', 'done']);
+  assert.deepEqual(grouped.map((g) => g.label), ['需要你', '运行中', '待验收', '待处理', '已完成']);
 });
 
 test('groupBoardTasks filters by search query, bot, and priority', () => {

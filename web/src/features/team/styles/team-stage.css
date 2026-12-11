@@ -6,7 +6,7 @@
 .tm-canvas {
   position: relative;
   overflow: hidden;
-  background: var(--surface-canvas);
+  background: var(--canvas-surface, var(--surface-canvas));
 }
 
 .tm-scroll {
@@ -15,7 +15,7 @@
   overflow-y: auto;
   overflow-x: hidden;
   padding: 0;
-  background: var(--surface-canvas);
+  background: transparent;
 }
 
 .tm-workspace {
@@ -28,19 +28,20 @@
   overflow-x: clip;
 }
 
-/* Top-right ambient 3D thematic sculpture (seamless Light & Dark blend) */
+/* Top-right ambient 3D thematic sculpture (subtle, non-competing behind header controls) */
 .tm-workspace-ambient {
   position: absolute;
-  top: calc(-1 * var(--space-4));
+  top: calc(-1 * var(--space-3));
   right: clamp(8px, 3cqi, 44px);
-  width: clamp(230px, 28cqi, 370px);
+  width: clamp(200px, 24cqi, 320px);
   aspect-ratio: 16 / 9;
   pointer-events: none;
   user-select: none;
-  opacity: 0.78;
+  z-index: 0;
+  opacity: 0.36;
   mix-blend-mode: lighten;
-  -webkit-mask-image: radial-gradient(ellipse 68% 68% at 54% 48%, var(--mask-opaque) 42%, transparent 92%);
-  mask-image: radial-gradient(ellipse 68% 68% at 54% 48%, var(--mask-opaque) 42%, transparent 92%);
+  -webkit-mask-image: radial-gradient(ellipse 68% 68% at 54% 48%, var(--mask-opaque) 36%, transparent 88%);
+  mask-image: radial-gradient(ellipse 68% 68% at 54% 48%, var(--mask-opaque) 36%, transparent 88%);
 }
 
 .tm-ambient-art,
@@ -74,7 +75,7 @@
 }
 
 :root[data-theme='light'] .tm-workspace-ambient {
-  opacity: 0.9;
+  opacity: 0.44;
   mix-blend-mode: multiply;
 }
 
@@ -99,7 +100,7 @@
 :root[data-visual-style='pop3d'] .tm-workspace-ambient,
 :root[data-visual-style='pop3d'][data-theme='light'] .tm-workspace-ambient {
   mix-blend-mode: normal;
-  opacity: 0.56;
+  opacity: 0.28;
   -webkit-mask-image: none;
   mask-image: none;
 }
@@ -120,6 +121,7 @@
 
 .tm-workspace-shell {
   position: relative;
+  z-index: 1;
   width: 100%;
   max-width: 1220px;
   min-height: calc(100vh - 116px);

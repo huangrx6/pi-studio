@@ -73,7 +73,7 @@ function CreateTaskDialog({
   return (
     <SettingsDialog
       title="新建协作任务"
-      description="创建后可指派 AI 成员在隔离 Git Worktree 中并行开发，完成后进入审阅与交付。"
+      description="创建后可指派 Bot 在隔离 Git Worktree 中并行开发，完成后进入审阅与交付。"
       action={autoDispatch ? '创建并立即派发' : '创建任务'}
       busy={busy}
       loading={false}
@@ -118,9 +118,9 @@ function CreateTaskDialog({
 
         <div className="team-form-grid team-form-grid-3">
           <div className="settings-field">
-            <span>指派 AI 成员</span>
+            <span>指派 Bot</span>
             <Select
-              label="指派 AI 成员"
+              label="指派 Bot"
               value={assigneeBotId}
               options={[
                 { value: '', label: '暂不指派' },
@@ -356,7 +356,6 @@ export function TeamBoardView({
           defaultDelivery={overview.defaultDelivery}
           backLabel={sourceRoomId ? '返回群聊' : '返回看板'}
           onBack={() => sourceRoomId ? onOpenRoom(workbenchTask.workspace, sourceRoomId) : setWorkbenchTaskId(null)}
-          onOpenDetails={() => setSelectedTaskId(workbenchTask.id)}
           onOpenBlocker={setWorkbenchTaskId}
           onOpenRoom={workbenchTask.roomId ? () => onOpenRoom(workbenchTask.workspace, workbenchTask.roomId) : undefined}
           onRefresh={() => reload(true)}
@@ -399,7 +398,7 @@ export function TeamBoardView({
         if (task.status === 'in_progress' || task.status === 'queued') return;
         if (!task.assigneeBotId) {
           setSelectedTaskId(task.id);
-          toast.info('请先在任务详情中指派一名 AI 成员再派发');
+          toast.info('请先在任务详情中指派一名 Bot 再派发');
           return;
         }
         await window.piApi.teamDispatchTask(task.id);
@@ -421,7 +420,7 @@ export function TeamBoardView({
   async function handleQuickDispatch(task: TeamTask) {
     if (!task.assigneeBotId) {
       setSelectedTaskId(task.id);
-      toast.info('请先指派一名 AI 成员');
+      toast.info('请先指派一名 Bot');
       return;
     }
     try {
@@ -474,7 +473,7 @@ export function TeamBoardView({
             type="button"
             className="secondary-button"
             disabled={(overview?.bots.length ?? 0) < 2}
-            title={(overview?.bots.length ?? 0) < 2 ? '至少需要 2 名 AI 成员才能发起竞速' : '并行派发多路方案竞速对比'}
+            title={(overview?.bots.length ?? 0) < 2 ? '至少需要 2 个 Bot 才能发起竞速' : '并行派发多路方案竞速对比'}
             onClick={() => setCreatingFanout(true)}
           >
             <Swords size={14} aria-hidden="true" />

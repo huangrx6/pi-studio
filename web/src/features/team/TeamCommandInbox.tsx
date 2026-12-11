@@ -2,17 +2,18 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   CheckCircle2,
-  Columns3,
+  ChevronRight,
   GitBranch,
-  Inbox,
   MessagesSquare,
-  Play,
   RefreshCw,
+  RotateCw,
   Send,
   Square,
+  Trash2,
   XCircle,
 } from 'lucide-react';
 import { errorText } from '../../shared/lib/error-text';
+import { useActionConfirmation } from '../../shared/ui/ConfirmDialog';
 import { LoadingState } from '../../shared/ui/LoadingState';
 import { Select } from '../../shared/ui/Select';
 import { useToast } from '../../shared/ui/Toast';
@@ -20,17 +21,30 @@ import { TeamBotAvatar } from './TeamBotAvatar';
 import type { PiWorkspace } from '../../shell/layout/app-types';
 import type {
   TeamAttentionSnapshot,
+  TeamBot,
   TeamDagProposalNode,
   TeamTask,
 } from '../../types/team';
-import { STATUS_LABEL, formatCostUsd } from './team-display';
-import { TeamEngineBadge } from './TeamEngineBadge';
+import { STATUS_LABEL } from './team-display';
+import { ENGINE_META, TeamEngineIcon } from './TeamEngineBadge';
 import { TeamDagApprovalPreview } from './TeamDagApprovalPreview';
 import { describeEscalationDecision, TeamEscalationDecision } from './TeamEscalationDecision';
-import { TeamHeroSculpture, TeamWorkspaceShell, type TeamOpsMetric } from './TeamStage';
+import { TeamHeroSculpture, TeamWorkspaceShell } from './TeamStage';
 
 function workspaceNameOf(cwd: string, workspaces: PiWorkspace[]): string {
   return workspaces.find((ws) => ws.cwd === cwd)?.name || cwd.split(/[/\\]/).filter(Boolean).pop() || cwd;
+}
+
+function InboxBotAvatar({ bot }: { bot?: TeamBot }) {
+  const engineMeta = ENGINE_META[bot?.engineId || 'pi-studio'] || ENGINE_META['pi-studio'];
+  return (
+    <div className="team-inbox-avatar-stack">
+      <TeamBotAvatar id={bot?.avatarId} />
+      <span className="team-inbox-engine-crest" title={engineMeta.shortName}>
+        <TeamEngineIcon engineId={bot?.engineId} size={10} />
+      </span>
+    </div>
+  );
 }
 
 export function TeamCommandInbox({
@@ -39,7 +53,6 @@ export function TeamCommandInbox({
   onSelectProject,
   onOpenTask,
   onOpenRoom,
-  onOpenBoard,
   onOpenMembers,
 }: {
   workspaces: PiWorkspace[];
@@ -47,10 +60,10 @@ export function TeamCommandInbox({
   onSelectProject: (cwd: string) => void;
   onOpenTask: (cwd: string, taskId: string, openWorkbench?: boolean) => void;
   onOpenRoom: (cwd: string, roomId: string) => void;
-  onOpenBoard?: () => void;
   onOpenMembers?: () => void;
 }) {
   const toast = useToast();
+  const confirmation = useActionConfirmation();
   const [snapshot, setSnapshot] = useState<TeamAttentionSnapshot | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -104,7 +117,7 @@ export function TeamCommandInbox({
     setBusyId(messageId);
     try {
       const res = await window.piApi.teamApproveDag(messageId);
-      toast.success(`已批准 DAG 计划并创建 ${res.tasks.length} 个任务`);
+      toast.success(`已批准计划并创建 ${res.tasks.length} 个任务`);
       await reload(true);
     } catch (cause) {
       toast.error(cause);
@@ -113,12 +126,16 @@ export function TeamCommandInbox({
     }
   }
 
-  async function handleReplyEscalation(messageId: string, replyText: string) {
+  async function handleReplyEscalation(messageId: string, replyText: string, optionId?: string) {
     const clean = replyText.trim();
     if (!clean) return;
     setBusyId(messageId);
     try {
-      const result = await window.piApi.teamReplyEscalation(messageId, { reply: clean, resume: true });
+      const result = await window.piApi.teamReplyEscalation(messageId, {
+        reply: clean,
+        resume: true,
+        ...(optionId ? { optionId } : {}),
+      });
       setReplyDrafts((prev) => ({ ...prev, [messageId]: '' }));
       const payload = result.escalation.payload;
       if (payload?.resumeState === 'failed') toast.error(describeEscalationDecision(payload));
@@ -157,6 +174,26 @@ export function TeamCommandInbox({
     }
   }
 
+  async function handleDeleteTask(task: TeamTask) {
+    const confirmed = await confirmation.confirm({
+      title: `删除任务 #${task.seqNo}？`,
+      description: `将永久删除「${task.title}」及其隔离工作树与未合并改动，无法恢复。`,
+      confirmLabel: '删除任务',
+      tone: 'danger',
+    });
+    if (!confirmed) return;
+    setBusyId(task.id);
+    try {
+      await window.piApi.teamDeleteTask(task.id);
+      toast.success(`已删除任务 #${task.seqNo}`);
+      await reload(true);
+    } catch (cause) {
+      toast.error(cause);
+    } finally {
+      setBusyId('');
+    }
+  }
+
   const projectOptions = [
     { value: '', label: '全部项目' },
     ...workspaces.map((ws) => ({ value: ws.cwd, label: ws.name })),
@@ -164,86 +201,21 @@ export function TeamCommandInbox({
 
   const decisionCount = snapshot?.counts.needsDecision ?? 0;
   const reviewCount = snapshot?.counts.inReview ?? 0;
-  const activeCount = snapshot?.counts.active ?? 0;
-  const queuedCount = snapshot?.counts.queued ?? 0;
-  const totalAttention = decisionCount + reviewCount;
-  const completelyIdle = Boolean(
-    snapshot && decisionCount === 0 && reviewCount === 0 && activeCount === 0 && queuedCount === 0,
+  const activeTasks = useMemo(
+    () => (snapshot ? [...snapshot.activeTasks, ...snapshot.queuedTasks] : []),
+    [snapshot],
   );
-
-  const opsMetrics: TeamOpsMetric[] = useMemo(() => {
-    if (!snapshot) return [];
-    const ratio = snapshot.counts.maxConcurrent > 0
-      ? Math.round((snapshot.counts.active / snapshot.counts.maxConcurrent) * 100)
-      : 0;
-    return [
-      {
-        key: 'active',
-        label: '运行中',
-        value: (
-          <>
-            {snapshot.counts.active}
-            <small>/ {snapshot.counts.maxConcurrent}</small>
-          </>
-        ),
-        badge: snapshot.counts.queued > 0 ? `排队 ${snapshot.counts.queued}` : undefined,
-        badgeTone: snapshot.counts.active > 0 ? 'success' : 'neutral',
-        progress: ratio,
-      },
-      {
-        key: 'decision',
-        label: '需我拍板',
-        value: decisionCount,
-        badge: decisionCount > 0 ? '待处理' : undefined,
-        badgeTone: 'warning',
-        wash: decisionCount > 0 ? 'warning' : 'none',
-        sub: decisionCount > 0
-          ? `审批 ${snapshot.planApprovals.length} · 求助 ${snapshot.escalations.length + snapshot.blockedTasks.length}`
-          : undefined,
-      },
-      {
-        key: 'review',
-        label: '待我验收',
-        value: reviewCount,
-        badge: reviewCount > 0 ? '可交付' : undefined,
-        badgeTone: 'accent',
-        wash: reviewCount > 0 ? 'accent' : 'none',
-        sub: `已完成 ${snapshot.counts.done}`,
-      },
-      {
-        key: 'cost',
-        label: '参考成本',
-        value: formatCostUsd(snapshot.totalCostUsd),
-        sub: `${snapshot.bots.length} 名成员`,
-      },
-    ];
-  }, [snapshot, decisionCount, reviewCount]);
+  const completelyIdle = Boolean(
+    snapshot && decisionCount === 0 && reviewCount === 0 && activeTasks.length === 0,
+  );
 
   return (
     <TeamWorkspaceShell
       art="inbox"
-      count={totalAttention}
-      opsMetrics={opsMetrics}
-      opsAriaLabel="跨项目舰队态势"
-      statusPill={
-        snapshot ? (
-          <span
-            className="tm-status-pill"
-            data-tone={decisionCount > 0 ? 'warning' : activeCount > 0 ? 'success' : 'neutral'}
-          >
-            <span className="tm-status-dot" aria-hidden="true" />
-            {decisionCount > 0
-              ? `${decisionCount} 项待拍板`
-              : activeCount > 0
-                ? `${activeCount} 个任务运行中`
-                : '空闲待命'}
-          </span>
-        ) : undefined
-      }
       headerExtra={
         <Select
           className="team-project-select"
-          label="按项目筛选指挥台"
+          label="按项目筛选待处理"
           value={selectedCwd || ''}
           options={projectOptions}
           onChange={(val) => onSelectProject(val)}
@@ -252,11 +224,11 @@ export function TeamCommandInbox({
       actions={
         <button type="button" className="secondary-button" onClick={() => void reload(false)}>
           <RefreshCw size={14} aria-hidden="true" />
-          刷新态势
+          刷新
         </button>
       }
     >
-      {loading && !snapshot && <LoadingState variant="section">正在汇聚跨项目注意力收件箱…</LoadingState>}
+      {loading && !snapshot && <LoadingState variant="section">正在加载待处理事项…</LoadingState>}
       {error && (
         <div className="team-notice" role="alert">
           <span>{error}</span>
@@ -267,69 +239,71 @@ export function TeamCommandInbox({
       {completelyIdle ? (
         <div className="tm-empty-stage">
           <TeamHeroSculpture art="inbox" />
-          <h3>暂无待办事项</h3>
-          <p>当前没有待审批、遇阻或待验收的任务。</p>
+          <h3>暂无待处理事项</h3>
+          <p>当前没有待审批、权限确认、提问或待验收的改动，点左侧任意项目即可直接开始协作。</p>
           <div className="tm-empty-actions">
-            {onOpenBoard && (
-              <button type="button" className="primary-button" onClick={onOpenBoard}>
-                <Columns3 size={14} aria-hidden="true" />
-                前往协作看板
+            {(selectedCwd || workspaces[0]?.cwd) && (
+              <button
+                type="button"
+                className="primary-button"
+                onClick={() => onOpenRoom(selectedCwd || workspaces[0].cwd, '')}
+              >
+                <MessagesSquare size={14} aria-hidden="true" />
+                进入项目协作
               </button>
             )}
             {onOpenMembers && (
               <button type="button" className="secondary-button" onClick={onOpenMembers}>
-                管理 AI 成员
+                Team Bots
               </button>
             )}
           </div>
         </div>
       ) : snapshot ? (
         <div className="team-inbox-sections">
-          {/* Section 1: Needs Decision */}
-          <section className="team-inbox-section">
-            <header className="team-inbox-section-head">
-              <h2>需我拍板</h2>
-              <span className="team-column-count">{decisionCount}</span>
-            </header>
+          {decisionCount > 0 && (
+            <section className="team-inbox-section">
+              <header className="team-inbox-section-head">
+                <h2>需我拍板</h2>
+              </header>
 
-            {decisionCount === 0 ? (
-              <div className="team-inbox-empty">
-                <Inbox size={18} aria-hidden="true" />
-                <span>当前没有待审批的计划或遇阻求助。</span>
-              </div>
-            ) : (
-              <div className="team-inbox-cards">
+              <div className="team-inbox-list">
                 {snapshot.planApprovals.map((item) => {
                   const bot = item.senderBotId ? botById.get(item.senderBotId) : undefined;
+                  const engineName = (ENGINE_META[bot?.engineId || 'pi-studio'] || ENGINE_META['pi-studio']).shortName;
                   const nodes = (Array.isArray(item.payload?.nodes) ? item.payload.nodes : []) as TeamDagProposalNode[];
                   return (
-                    <article key={item.id} className="team-inbox-card is-plan">
-                      <div className="team-inbox-card-head">
-                        <span className="team-badge-kind">计划待审批</span>
-                        <span className="team-inbox-project">{workspaceNameOf(item.workspace, workspaces)} · {item.roomName}</span>
-                        {bot && <span className="team-inbox-bot">{bot.name}</span>}
-                        {bot && <TeamEngineBadge engineId={bot.engineId} />}
-                      </div>
-                      <p className="team-inbox-card-body">{item.content}</p>
-                      <TeamDagApprovalPreview nodes={nodes} botById={botById} />
-                      <div className="team-inbox-card-actions">
-                        <button
-                          type="button"
-                          className="primary-button"
-                          disabled={busyId === item.id}
-                          onClick={() => void handleApproveDag(item.id)}
-                        >
-                          <CheckCircle2 size={14} aria-hidden="true" />
-                          批准并创建 {nodes.length} 个任务
-                        </button>
-                        <button
-                          type="button"
-                          className="secondary-button"
-                          onClick={() => onOpenRoom(item.workspace, item.roomId)}
-                        >
-                          <MessagesSquare size={14} aria-hidden="true" />
-                          在群聊中查看
-                        </button>
+                    <article key={item.id} className="team-inbox-row is-rich">
+                      <InboxBotAvatar bot={bot} />
+                      <div className="team-inbox-row-main">
+                        <div className="team-inbox-row-top">
+                          <strong className="team-inbox-row-title">{item.content}</strong>
+                          <span className="team-badge-kind">计划待审批</span>
+                        </div>
+                        <div className="team-inbox-row-sub">
+                          <span>{workspaceNameOf(item.workspace, workspaces)} · {item.roomName}</span>
+                          {bot && <span>· {bot.name} ({engineName})</span>}
+                        </div>
+                        <TeamDagApprovalPreview nodes={nodes} botById={botById} />
+                        <div className="team-inbox-row-inline-actions">
+                          <button
+                            type="button"
+                            className="secondary-button"
+                            onClick={() => onOpenRoom(item.workspace, item.roomId)}
+                          >
+                            <MessagesSquare size={13} aria-hidden="true" />
+                            去群聊查看
+                          </button>
+                          <button
+                            type="button"
+                            className="primary-button"
+                            disabled={busyId === item.id}
+                            onClick={() => void handleApproveDag(item.id)}
+                          >
+                            <CheckCircle2 size={13} aria-hidden="true" />
+                            批准并创建 {nodes.length} 个任务
+                          </button>
+                        </div>
                       </div>
                     </article>
                   );
@@ -337,71 +311,100 @@ export function TeamCommandInbox({
 
                 {snapshot.escalations.map((item) => {
                   const bot = item.senderBotId ? botById.get(item.senderBotId) : undefined;
+                  const engineName = (ENGINE_META[bot?.engineId || 'pi-studio'] || ENGINE_META['pi-studio']).shortName;
+                  const isAcpPermission = item.payload?.kind === 'acp_permission';
+                  const acpOptions = Array.isArray(item.payload?.acpOptions)
+                    ? (item.payload.acpOptions as Array<{ optionId: string; name: string; kind?: string }>)
+                    : [];
                   const options = Array.isArray(item.payload?.options)
                     ? item.payload.options.map((o) => String(o)).filter(Boolean)
                     : [];
                   const draft = replyDrafts[item.id] || '';
                   const savedReply = String(item.payload?.reply || '');
                   return (
-                    <article key={item.id} className="team-inbox-card is-escalation">
-                      <div className="team-inbox-card-head">
-                        <span className="team-badge-kind is-warn">遇阻求助</span>
-                        <span className="team-inbox-project">{workspaceNameOf(item.workspace, workspaces)} · {item.roomName}</span>
-                        {bot && <span className="team-inbox-bot">{bot.name}</span>}
-                        {bot && <TeamEngineBadge engineId={bot.engineId} />}
-                      </div>
-                      <p className="team-inbox-card-body">{item.content}</p>
-                      {savedReply && (
-                        <TeamEscalationDecision payload={item.payload} busy={busyId === item.id}
-                          onRetry={() => void handleReplyEscalation(item.id, savedReply)} />
-                      )}
-                      {!savedReply && options.length > 0 && (
-                        <div className="team-escalation-options">
-                          {options.map((opt) => (
+                    <article key={item.id} className="team-inbox-row is-rich">
+                      <InboxBotAvatar bot={bot} />
+                      <div className="team-inbox-row-main">
+                        <div className="team-inbox-row-top">
+                          <strong className="team-inbox-row-title">{item.content}</strong>
+                          <span className="team-badge-kind is-warn">{isAcpPermission ? '权限确认' : '遇阻求助'}</span>
+                        </div>
+                        <div className="team-inbox-row-sub">
+                          <span>{workspaceNameOf(item.workspace, workspaces)} · {item.roomName}</span>
+                          {bot && <span>· {bot.name} ({engineName})</span>}
+                        </div>
+                        {savedReply && (
+                          <TeamEscalationDecision
+                            payload={item.payload}
+                            busy={busyId === item.id}
+                            onRetry={() => void handleReplyEscalation(item.id, savedReply)}
+                          />
+                        )}
+                        {!savedReply && isAcpPermission && acpOptions.length > 0 && (
+                          <div className="team-escalation-options">
+                            {acpOptions.map((opt) => (
+                              <button
+                                key={opt.optionId}
+                                type="button"
+                                className={opt.kind?.startsWith('allow') ? 'primary-button' : 'secondary-button'}
+                                disabled={busyId === item.id}
+                                onClick={() => void handleReplyEscalation(item.id, opt.name, opt.optionId)}
+                              >
+                                {opt.name}
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                        {!savedReply && !isAcpPermission && options.length > 0 && (
+                          <div className="team-escalation-options">
+                            {options.map((opt) => (
+                              <button
+                                key={opt}
+                                type="button"
+                                className="secondary-button"
+                                disabled={busyId === item.id}
+                                onClick={() => void handleReplyEscalation(item.id, opt)}
+                              >
+                                {opt}
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                        <div className="team-escalation-reply">
+                          {!savedReply && !(isAcpPermission && acpOptions.length > 0) && (
+                            <>
+                              <input
+                                value={draft}
+                                placeholder="输入拍板决定，发送后继续执行…"
+                                onChange={(e) => setReplyDrafts((prev) => ({ ...prev, [item.id]: e.target.value }))}
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                                    e.preventDefault();
+                                    void handleReplyEscalation(item.id, draft);
+                                  }
+                                }}
+                              />
+                              <button
+                                type="button"
+                                className="primary-button"
+                                disabled={!draft.trim() || busyId === item.id}
+                                onClick={() => void handleReplyEscalation(item.id, draft)}
+                              >
+                                <Send size={13} aria-hidden="true" />
+                                回复并继续
+                              </button>
+                            </>
+                          )}
+                          {item.taskId && (
                             <button
-                              key={opt}
                               type="button"
                               className="secondary-button"
-                              disabled={busyId === item.id}
-                              onClick={() => void handleReplyEscalation(item.id, opt)}
+                              onClick={() => onOpenTask(item.workspace, item.taskId, true)}
                             >
-                              {opt}
+                              查看详情
                             </button>
-                          ))}
+                          )}
                         </div>
-                      )}
-                      <div className="team-escalation-reply">
-                        {!savedReply && <>
-                        <input
-                          value={draft}
-                          placeholder="输入你的拍板决定，发送后将唤醒 AI 继续执行…"
-                          onChange={(e) => setReplyDrafts((prev) => ({ ...prev, [item.id]: e.target.value }))}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter' && !e.shiftKey) {
-                              e.preventDefault();
-                              void handleReplyEscalation(item.id, draft);
-                            }
-                          }}
-                        />
-                        <button
-                          type="button"
-                          className="primary-button"
-                          disabled={!draft.trim() || busyId === item.id}
-                          onClick={() => void handleReplyEscalation(item.id, draft)}
-                        >
-                          <Send size={13} aria-hidden="true" />
-                          回复并继续
-                        </button>
-                        </>}
-                        {item.taskId && (
-                          <button
-                            type="button"
-                            className="secondary-button"
-                            onClick={() => onOpenTask(item.workspace, item.taskId, true)}
-                          >
-                            打开工作台
-                          </button>
-                        )}
                       </div>
                     </article>
                   );
@@ -409,188 +412,236 @@ export function TeamCommandInbox({
 
                 {snapshot.blockedTasks.map((task) => {
                   const bot = task.assigneeBotId ? botById.get(task.assigneeBotId) : undefined;
+                  const engineName = (ENGINE_META[bot?.engineId || 'pi-studio'] || ENGINE_META['pi-studio']).shortName;
                   return (
-                    <article key={task.id} className="team-inbox-card is-blocked">
-                      <div className="team-inbox-card-head">
-                        <span className="team-badge-kind is-warn">执行受阻</span>
-                        <span className="team-inbox-project">{workspaceNameOf(task.workspace, workspaces)}</span>
-                        <span className="team-task-seq">#{task.seqNo}</span>
-                      </div>
-                      <strong>{task.title}</strong>
-                      {task.lastError && (
-                        <p className="team-task-error">
-                          <AlertCircle size={13} aria-hidden="true" />
-                          <span>{task.lastError}</span>
-                        </p>
-                      )}
-                      <div className="team-inbox-card-actions">
-                        {bot && (
-                          <span className="team-assignee-chip">
-                            <TeamBotAvatar id={bot.avatarId} />
-                            <span>{bot.name}</span>
+                    <article
+                      key={task.id}
+                      role="button"
+                      tabIndex={0}
+                      className="team-inbox-row is-clickable"
+                      onClick={() => onOpenTask(task.workspace, task.id, true)}
+                      onKeyDown={(e) => {
+                        if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
+                          e.preventDefault();
+                          onOpenTask(task.workspace, task.id, true);
+                        }
+                      }}
+                    >
+                      <InboxBotAvatar bot={bot} />
+                      <div className="team-inbox-row-main">
+                        <div className="team-inbox-row-top">
+                          <strong className="team-inbox-row-title">{task.title}</strong>
+                          <span className="team-badge-kind is-warn">执行受阻</span>
+                          <span className="team-inbox-row-origin">
+                            {workspaceNameOf(task.workspace, workspaces)} · #{task.seqNo}
                           </span>
-                        )}
-                        {bot && <TeamEngineBadge engineId={bot.engineId} />}
+                        </div>
+                        <div className="team-inbox-row-sub">
+                          {task.lastError && (
+                            <span className="team-inbox-row-error">
+                              <AlertCircle size={13} aria-hidden="true" />
+                              <span>{task.lastError}</span>
+                            </span>
+                          )}
+                          {bot && (
+                            <span className="team-inbox-row-actor">
+                              {task.lastError ? '· ' : ''}{bot.name} · {engineName}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                      <div className="team-inbox-row-actions">
                         <button
                           type="button"
-                          className="primary-button"
+                          className="team-inbox-action-btn"
                           disabled={busyId === task.id || !task.assigneeBotId}
-                          onClick={() => void handleRetryTask(task)}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            void handleRetryTask(task);
+                          }}
                         >
-                          <Play size={13} aria-hidden="true" />
-                          重试派发
+                          <RotateCw size={12} aria-hidden="true" />
+                          <span>重试</span>
                         </button>
                         <button
                           type="button"
-                          className="secondary-button"
-                          onClick={() => onOpenTask(task.workspace, task.id, true)}
+                          className="team-inbox-icon-btn is-danger"
+                          disabled={busyId === task.id}
+                          title="删除任务"
+                          aria-label={`删除任务 #${task.seqNo}`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            void handleDeleteTask(task);
+                          }}
                         >
-                          进入工作台
+                          <Trash2 size={13} aria-hidden="true" />
                         </button>
+                        <ChevronRight size={15} className="team-inbox-row-chevron" aria-hidden="true" />
                       </div>
                     </article>
                   );
                 })}
               </div>
-            )}
-          </section>
+            </section>
+          )}
 
-          {/* Section 2: Ready for Review */}
-          <section className="team-inbox-section">
-            <header className="team-inbox-section-head">
-              <h2>待我验收</h2>
-              <span className="team-column-count">{snapshot.inReviewTasks.length}</span>
-            </header>
+          {reviewCount > 0 && (
+            <section className="team-inbox-section">
+              <header className="team-inbox-section-head">
+                <h2>待我验收</h2>
+              </header>
 
-            {snapshot.inReviewTasks.length === 0 ? (
-              <div className="team-inbox-empty">
-                <CheckCircle2 size={18} aria-hidden="true" />
-                <span>暂无等待审阅交付的任务。</span>
-              </div>
-            ) : (
-              <div className="team-inbox-cards">
+              <div className="team-inbox-list">
                 {snapshot.inReviewTasks.map((task) => {
                   const bot = task.assigneeBotId ? botById.get(task.assigneeBotId) : undefined;
+                  const engineName = (ENGINE_META[bot?.engineId || 'pi-studio'] || ENGINE_META['pi-studio']).shortName;
                   return (
-                    <article key={task.id} className="team-inbox-card is-review">
-                      <div className="team-inbox-card-head">
-                        <span className="team-task-seq">#{task.seqNo}</span>
-                        <span className="team-inbox-project">{workspaceNameOf(task.workspace, workspaces)}</span>
-                        {task.branchName && (
-                          <span className="team-branch-pill">
-                            <GitBranch size={11} aria-hidden="true" />
-                            {task.branchName}
+                    <article
+                      key={task.id}
+                      role="button"
+                      tabIndex={0}
+                      className="team-inbox-row is-clickable"
+                      onClick={() => onOpenTask(task.workspace, task.id, true)}
+                      onKeyDown={(e) => {
+                        if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
+                          e.preventDefault();
+                          onOpenTask(task.workspace, task.id, true);
+                        }
+                      }}
+                    >
+                      <InboxBotAvatar bot={bot} />
+                      <div className="team-inbox-row-main">
+                        <div className="team-inbox-row-top">
+                          <strong className="team-inbox-row-title">{task.title}</strong>
+                          {task.verifyStatus === 'passed' && (
+                            <span className="team-verify-badge is-passed">
+                              <CheckCircle2 size={11} aria-hidden="true" /> 验证通过
+                            </span>
+                          )}
+                          {task.verifyStatus === 'failed' && (
+                            <span className="team-verify-badge is-failed">
+                              <XCircle size={11} aria-hidden="true" /> 验证失败
+                            </span>
+                          )}
+                          <span className="team-inbox-row-origin">
+                            {workspaceNameOf(task.workspace, workspaces)} · #{task.seqNo}
                           </span>
-                        )}
-                        {task.verifyStatus === 'passed' && (
-                          <span className="team-verify-badge is-passed">
-                            <CheckCircle2 size={11} aria-hidden="true" /> 验证通过
-                          </span>
-                        )}
-                        {task.verifyStatus === 'failed' && (
-                          <span className="team-verify-badge is-failed">
-                            <XCircle size={11} aria-hidden="true" /> 验证失败
-                          </span>
-                        )}
+                        </div>
+                        <div className="team-inbox-row-sub">
+                          {bot && <span>{bot.name} · {engineName}</span>}
+                          {task.branchName && (
+                            <span className="team-inbox-row-branch">
+                              <GitBranch size={11} aria-hidden="true" />
+                              {task.branchName}
+                            </span>
+                          )}
+                          {task.latestRun && (task.latestRun.addedLines > 0 || task.latestRun.removedLines > 0) && (
+                            <span className="team-diff-stat">
+                              +{task.latestRun.addedLines} -{task.latestRun.removedLines}
+                            </span>
+                          )}
+                        </div>
                       </div>
-                      <strong>{task.title}</strong>
-                      {task.latestRun?.summary && (
-                        <p className="team-inbox-card-body">{task.latestRun.summary}</p>
-                      )}
-                      <div className="team-inbox-card-actions">
-                        {bot && (
-                          <span className="team-assignee-chip">
-                            <TeamBotAvatar id={bot.avatarId} />
-                            <span>{bot.name}</span>
-                          </span>
-                        )}
-                        {bot && <TeamEngineBadge engineId={bot.engineId} />}
-                        {task.latestRun && (task.latestRun.addedLines > 0 || task.latestRun.removedLines > 0) && (
-                          <span className="team-diff-stat">
-                            +{task.latestRun.addedLines} -{task.latestRun.removedLines}
-                          </span>
-                        )}
+                      <div className="team-inbox-row-actions">
+                        <span className="team-inbox-action-label">去验收</span>
                         <button
                           type="button"
-                          className="primary-button"
-                          onClick={() => onOpenTask(task.workspace, task.id, true)}
+                          className="team-inbox-icon-btn is-danger"
+                          disabled={busyId === task.id}
+                          title="删除任务"
+                          aria-label={`删除任务 #${task.seqNo}`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            void handleDeleteTask(task);
+                          }}
                         >
-                          打开审阅工作台
+                          <Trash2 size={13} aria-hidden="true" />
                         </button>
-                        <button
-                          type="button"
-                          className="secondary-button"
-                          onClick={() => onOpenTask(task.workspace, task.id, false)}
-                        >
-                          <Columns3 size={13} aria-hidden="true" />
-                          查看看板
-                        </button>
+                        <ChevronRight size={15} className="team-inbox-row-chevron" aria-hidden="true" />
                       </div>
                     </article>
                   );
                 })}
               </div>
-            )}
-          </section>
+            </section>
+          )}
 
-          {/* Section 3: Active Fleet */}
-          <section className="team-inbox-section">
-            <header className="team-inbox-section-head">
-              <h2>活跃舰队实况</h2>
-              <span className="team-column-count">{snapshot.activeTasks.length + snapshot.queuedTasks.length}</span>
-            </header>
+          {activeTasks.length > 0 && (
+            <section className="team-inbox-section">
+              <header className="team-inbox-section-head">
+                <h2>进行中</h2>
+              </header>
 
-            {snapshot.activeTasks.length === 0 && snapshot.queuedTasks.length === 0 ? (
-              <div className="team-inbox-empty">
-                <span>当前所有 AI 成员空闲待命。</span>
-              </div>
-            ) : (
-              <div className="team-inbox-fleet-grid">
-                {[...snapshot.activeTasks, ...snapshot.queuedTasks].map((task) => {
+              <div className="team-inbox-list">
+                {activeTasks.map((task) => {
                   const bot = task.assigneeBotId ? botById.get(task.assigneeBotId) : undefined;
+                  const engineName = (ENGINE_META[bot?.engineId || 'pi-studio'] || ENGINE_META['pi-studio']).shortName;
                   return (
-                    <article key={task.id} className="team-inbox-fleet-card">
-                      <div className="team-inbox-card-head">
-                        <span className="team-task-seq">#{task.seqNo}</span>
-                        <span className={`team-status-pill is-${task.status}`}>{STATUS_LABEL[task.status]}</span>
-                        <span className="team-inbox-project">{workspaceNameOf(task.workspace, workspaces)}</span>
-                      </div>
-                      <strong>{task.title}</strong>
-                      <div className="team-inbox-card-actions">
-                        {bot && (
-                          <span className="team-assignee-chip">
-                            <TeamBotAvatar id={bot.avatarId} />
-                            <span>{bot.name}</span>
+                    <article
+                      key={task.id}
+                      role="button"
+                      tabIndex={0}
+                      className="team-inbox-row is-clickable"
+                      onClick={() => onOpenTask(task.workspace, task.id, true)}
+                      onKeyDown={(e) => {
+                        if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
+                          e.preventDefault();
+                          onOpenTask(task.workspace, task.id, true);
+                        }
+                      }}
+                    >
+                      <InboxBotAvatar bot={bot} />
+                      <div className="team-inbox-row-main">
+                        <div className="team-inbox-row-top">
+                          <strong className="team-inbox-row-title">{task.title}</strong>
+                          <span className={`team-status-pill is-${task.status}`}>{STATUS_LABEL[task.status]}</span>
+                          <span className="team-inbox-row-origin">
+                            {workspaceNameOf(task.workspace, workspaces)} · #{task.seqNo}
                           </span>
-                        )}
-                        {bot && <TeamEngineBadge engineId={bot.engineId} />}
-                        <button
-                          type="button"
-                          className="secondary-button"
-                          onClick={() => onOpenTask(task.workspace, task.id, true)}
-                        >
-                          实时追踪
-                        </button>
+                        </div>
+                        <div className="team-inbox-row-sub">
+                          {bot && <span>{bot.name} · {engineName}</span>}
+                        </div>
+                      </div>
+                      <div className="team-inbox-row-actions">
                         {(task.status === 'in_progress' || task.status === 'auto_reviewing') && (
                           <button
                             type="button"
-                            className="secondary-button"
+                            className="team-inbox-action-btn is-danger"
                             disabled={busyId === task.id}
-                            onClick={() => void handleStopTask(task)}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              void handleStopTask(task);
+                            }}
                           >
-                            <Square size={12} aria-hidden="true" />
-                            停止
+                            <Square size={11} aria-hidden="true" />
+                            <span>停止</span>
                           </button>
                         )}
+                        <button
+                          type="button"
+                          className="team-inbox-icon-btn is-danger"
+                          disabled={busyId === task.id}
+                          title="删除任务"
+                          aria-label={`删除任务 #${task.seqNo}`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            void handleDeleteTask(task);
+                          }}
+                        >
+                          <Trash2 size={13} aria-hidden="true" />
+                        </button>
+                        <ChevronRight size={15} className="team-inbox-row-chevron" aria-hidden="true" />
                       </div>
                     </article>
                   );
                 })}
               </div>
-            )}
-          </section>
+            </section>
+          )}
         </div>
       ) : null}
+      {confirmation.dialog}
     </TeamWorkspaceShell>
   );
 }

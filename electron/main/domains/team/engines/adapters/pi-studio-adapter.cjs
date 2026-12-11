@@ -34,11 +34,13 @@ function normalizeAssistantBlocks(content) {
  */
 async function executePiStudioAdapter({ task, bot, run, worktreeInfo, prompt, signal, onTranscriptUpdate }) {
   const {
+    configureConversation,
     createConversation,
     stopConversationWatch,
     submitConversation,
     subscribeConversation,
   } = require('../../../../runtime/conversations.cjs');
+  const { modelInfo } = require('../../../models/index.cjs');
   const { getDurableRuntime } = require('../../../../runtime/durable-runtime.cjs');
   const { releaseProviderSession } = require('../../../../runtime/provider-session.cjs');
   const { endBrowserSession } = require('../../../browser/index.cjs');
@@ -49,10 +51,12 @@ async function executePiStudioAdapter({ task, bot, run, worktreeInfo, prompt, si
   const waiting = withAbortSignal(signal, context);
   const studio = getStudioDatabase();
 
-  const modelRef = bot.engineModel || bot.model || '';
+  const modelRef = String(bot.engineModel || bot.model || '').trim();
+  const requestedReasoning = String(bot.engineReasoning || 'default').trim() || 'default';
   const isEphemeral = Boolean(task.ephemeral || run?.ephemeral);
   const sessionPublicId = task.conversationId || (isEphemeral ? `team-chat-${task.id}` : `team-task-${task.id}`);
   let row = studio.getConversation(sessionPublicId);
+  const createdNew = !row;
   if (!row) {
     signal.throwIfAborted();
     await createConversation(
@@ -67,6 +71,32 @@ async function executePiStudioAdapter({ task, bot, run, worktreeInfo, prompt, si
   }
   if (!row) throw new Error('无法创建团队任务执行会话');
 
+  // Ensure mid-conversation bot model / reasoning switches take effect on reused sessions too.
+  if (typeof configureConversation === 'function' && (!createdNew || requestedReasoning !== 'default')) {
+    let targetModelRef = modelRef;
+    try {
+      if (!targetModelRef && !createdNew && typeof modelInfo === 'function') {
+        const fallback = await modelInfo(worktreeInfo.cwd);
+        targetModelRef = String(fallback?.modelRef || '').trim();
+      }
+      if (targetModelRef || requestedReasoning !== 'default') {
+        await configureConversation({
+          id: sessionPublicId,
+          ...(targetModelRef ? { modelRef: targetModelRef } : {}),
+          thinkingLevel: requestedReasoning,
+        });
+      }
+    } catch {
+      if (targetModelRef && requestedReasoning !== 'default') {
+        try {
+          await configureConversation({ id: sessionPublicId, modelRef: targetModelRef });
+        } catch {
+          // Best-effort: keep current session model if requested model is unsupported.
+        }
+      }
+    }
+  }
+
   if (!isEphemeral) {
     if (task.conversationId !== sessionPublicId) {
       updateTeamTask(task.id, { conversationId: sessionPublicId });
@@ -80,12 +110,14 @@ async function executePiStudioAdapter({ task, bot, run, worktreeInfo, prompt, si
   const watchOwner = `team-adapter:${run?.id || task.id}:${Date.now()}`;
   let watching = false;
   let latestLiveBlocks = [];
+  let latestTodoResult = null;
   const toolProgress = new Map();
   const updates = createStreamUpdates(120, () => {
     const content = [...toolProgress.values(), ...latestLiveBlocks.filter((block) => block.type !== 'toolCall')];
     onTranscriptUpdate?.([
       { role: 'user', content: [{ type: 'text', text: prompt }] },
       { role: 'assistant', content },
+      ...(latestTodoResult ? [latestTodoResult] : []),
     ]);
   });
 
@@ -96,11 +128,20 @@ async function executePiStudioAdapter({ task, bot, run, worktreeInfo, prompt, si
         if (event.type === 'transcript.appended') {
           for (const result of event.payload?.messages || []) {
             if (result.role !== 'toolResult') continue;
+            if (result.toolName === 'todo' && result.details && Array.isArray(result.details.tasks)) {
+              latestTodoResult = {
+                role: 'toolResult',
+                toolCallId: result.toolCallId || '',
+                toolName: 'todo',
+                details: result.details,
+              };
+            }
             const tool = toolProgress.get(result.toolCallId);
-            if (!tool) continue;
-            const text = normalizeAssistantBlocks(result.content).filter((block) => block.type === 'text').at(-1)?.text;
-            tool.status = result.isError ? 'failed' : 'completed';
-            if (text) tool.output = text.slice(-1000);
+            if (tool) {
+              const text = normalizeAssistantBlocks(result.content).filter((block) => block.type === 'text').at(-1)?.text;
+              tool.status = result.isError ? 'failed' : 'completed';
+              if (text) tool.output = text.slice(-1000);
+            }
             updates.schedule();
           }
           return;
@@ -157,7 +198,18 @@ async function executePiStudioAdapter({ task, bot, run, worktreeInfo, prompt, si
 
     if (!signal.aborted) await conversation.waitForIdle(waiting);
     const receipt = await storage.entry(conversation.id, settled.answer, context);
-    const assistantMessages = (receipt?.entry?.model || []).filter((message) => message?.role === 'assistant');
+    const modelEntries = Array.isArray(receipt?.entry?.model) ? receipt.entry.model : [];
+    const assistantMessages = modelEntries.filter((message) => message?.role === 'assistant');
+    for (const entry of modelEntries) {
+      if (entry?.role === 'toolResult' && entry.toolName === 'todo' && entry.details && Array.isArray(entry.details.tasks)) {
+        latestTodoResult = {
+          role: 'toolResult',
+          toolCallId: entry.toolCallId || '',
+          toolName: 'todo',
+          details: entry.details,
+        };
+      }
+    }
     const answer = assistantMessages.at(-1);
     if (answer?.stopReason === 'error') {
       throw new Error(answer.errorMessage || '模型请求失败');
@@ -198,6 +250,7 @@ async function executePiStudioAdapter({ task, bot, run, worktreeInfo, prompt, si
       transcript: [
         { role: 'user', content: [{ type: 'text', text: prompt }] },
         { role: 'assistant', content: finalBlocks },
+        ...(latestTodoResult ? [latestTodoResult] : []),
       ],
     };
   } finally {

@@ -10,6 +10,7 @@ import remarkGfm from 'remark-gfm';
 import { Check, Copy } from 'lucide-react';
 import { safeMarkdownImageSource } from '../lib/safe-url.ts';
 import rehypeLocalPaths from './rehype-local-paths.ts';
+import { createRehypeMentions } from './rehype-mentions.ts';
 import { MarkdownActions, MarkdownImageRenderer } from './markdown-actions';
 import { MarkdownPathLink } from './MarkdownPathLink';
 import { localHrefPath, resolvePathToken } from '../files/file-path-links.ts';
@@ -141,14 +142,22 @@ export const MarkdownRenderer = memo(function MarkdownRenderer({
   children,
   codeChrome = true,
   streaming = false,
+  mentionNames,
 }: {
   children: string;
   codeChrome?: boolean;
   /** Live turns skip syntax highlighting until the answer settles. */
   streaming?: boolean;
+  mentionNames?: readonly string[];
 }) {
   const [highlighter, setHighlighter] = useState<MarkdownHighlighterPlugin | null>(loadedMarkdownHighlighter);
   const [highlighterStatus, setHighlighterStatus] = useState<'idle' | 'loading' | 'failed'>('idle');
+  const mentionKey = mentionNames?.length ? mentionNames.join('\0') : '';
+  const mentionPlugin = useMemo(
+    () => (mentionKey && mentionNames ? createRehypeMentions(mentionNames) : null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [mentionKey],
+  );
 
   useEffect(() => {
     // Highlighting is deferred until the turn finishes so streaming tokens only
@@ -167,8 +176,15 @@ export const MarkdownRenderer = memo(function MarkdownRenderer({
   }, [children, highlighter, highlighterStatus, streaming]);
 
   const rehypePlugins = useMemo(
-    () => (highlighter ? [...MARKDOWN_REHYPE_BASE, highlighter] : MARKDOWN_REHYPE_BASE),
-    [highlighter],
+    () => {
+      if (!highlighter && !mentionPlugin) return MARKDOWN_REHYPE_BASE;
+      return [
+        ...MARKDOWN_REHYPE_BASE,
+        ...(mentionPlugin ? [mentionPlugin] : []),
+        ...(highlighter ? [highlighter] : []),
+      ];
+    },
+    [highlighter, mentionPlugin],
   );
 
   return <MarkdownCodeChromeContext.Provider value={codeChrome}>

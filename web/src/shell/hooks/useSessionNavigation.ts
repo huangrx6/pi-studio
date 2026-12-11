@@ -53,7 +53,8 @@ export function useSessionNavigation(foundation: AppFoundation, conversation: Co
         'view' in saved.teamRoute
       ) {
         const route = saved.teamRoute;
-        if (route.view === 'inbox' || route.view === 'members' || route.view === 'board') f.setTeamRoute({ view: route.view });
+        if (route.view === 'inbox' || route.view === 'members') f.setTeamRoute({ view: route.view });
+        else if (route.view === 'board') f.setTeamRoute({ view: 'inbox' });
         else if (
           route.view === 'workspace' &&
           'cwd' in route &&

@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ChevronRight, FolderOpen } from 'lucide-react';
+import { ArrowLeft, ChevronRight, FolderOpen } from 'lucide-react';
 import { TeamCollection } from './TeamCollection';
 import { TeamMembersView } from './TeamMembersView';
 import { TeamTemplatesView } from './TeamTemplatesView';
-import { TeamBoardView } from './TeamBoardView';
+import { TeamTaskRouteView } from './TeamTaskRouteView';
 import { TeamCommandInbox } from './TeamCommandInbox';
 import { TeamHeroSculpture } from './TeamStage';
 import { TeamRoomTabs } from './TeamRoomTabs';
@@ -12,6 +12,7 @@ import {
   ensureRoomTabOpen,
   readOpenRoomTabsMap,
   readRoomViewModesMap,
+  reorderRoomTabs,
   resolveRoomTabShortcut,
   resolveRoomViewMode,
   writeOpenRoomTabsMap,
@@ -29,15 +30,22 @@ import './styles/team-cli-wall.css';
 
 const EMPTY_ROOMS: TeamRoom[] = [];
 
+export type TeamReturnRoute =
+  | { view: 'inbox'; cwd?: string }
+  | { view: 'workspace'; cwd?: string; roomId?: string; roomName?: string };
+
 export type TeamRoute =
   | { view: 'inbox'; cwd?: string }
   | { view: 'members' }
   | { view: 'templates' }
-  | { view: 'board'; cwd?: string; taskId?: string; openWorkbench?: boolean; sourceRoomId?: string }
+  | { view: 'task'; cwd: string; taskId: string; returnTo?: TeamReturnRoute }
   | { view: 'workspace'; cwd?: string; roomId?: string; createRoom?: number };
 
-export function TeamCanvas({ tabs, route, onNavigate, workspaces, loadingProjects, projectsError, onReloadProjects, onOpenSettings, onExpandSidebar }: {
+export function TeamCanvas({ tabs, documentTabs, onActivateChat, gitControls, route, onNavigate, workspaces, loadingProjects, projectsError, onReloadProjects, onOpenSettings, onExpandSidebar }: {
   tabs?: import('react').ReactNode;
+  documentTabs?: import('react').ReactNode;
+  onActivateChat?: () => void;
+  gitControls?: import('react').ReactNode;
   route: TeamRoute;
   onNavigate: (next: TeamRoute) => void;
   workspaces: PiWorkspace[];
@@ -63,7 +71,11 @@ export function TeamCanvas({ tabs, route, onNavigate, workspaces, loadingProject
     : undefined;
   const projectCwd = project?.cwd || '';
   const workspaceRooms = roomSnapshot?.cwd === projectCwd ? roomSnapshot.rooms : EMPTY_ROOMS;
-  const sectionLabel = teamMenu.find((item) => item.id === route.view)?.label ?? '项目群聊';
+  const sectionLabel = route.view === 'templates'
+    ? '模板库'
+    : route.view === 'task'
+      ? '任务详情'
+      : (teamMenu.find((item) => item.id === route.view)?.label ?? '项目群聊');
   const openProject = useCallback(
     (cwd: string, roomId?: string) => onNavigate({ view: 'workspace', cwd, roomId }),
     [onNavigate],
@@ -165,20 +177,44 @@ export function TeamCanvas({ tabs, route, onNavigate, workspaces, loadingProject
     });
   }, [activeRoomId]);
 
-  const handleCloseRoomTab = useCallback((closingId: string) => {
-    if (!projectCwd) return;
-    const { nextOpenIds, nextActiveId } = closeRoomTab(openRoomIds, closingId, activeRoomId);
+  const handleCloseRoomTabs = useCallback((closingIds: string[], keepId?: string) => {
+    if (!projectCwd || !closingIds.length) return;
+    const closingSet = new Set(closingIds);
+    let nextOpenIds = openRoomIds;
+    let nextActiveId = keepId && !closingSet.has(keepId) ? keepId : activeRoomId;
+    for (const id of closingIds) {
+      const step = closeRoomTab(nextOpenIds, id, nextActiveId);
+      nextOpenIds = step.nextOpenIds;
+      if (!keepId || closingSet.has(keepId)) {
+        nextActiveId = step.nextActiveId;
+      }
+    }
     setOpenTabsByWorkspace((prev) => {
       const next = { ...prev, [projectCwd]: nextOpenIds };
       writeOpenRoomTabsMap(next);
       return next;
     });
-    if (nextActiveId && nextActiveId !== activeRoomId) {
+    if (nextOpenIds.length === 0) {
+      onNavigate({ view: 'inbox', cwd: projectCwd });
+    } else if (nextActiveId && nextActiveId !== activeRoomId) {
       openProject(projectCwd, nextActiveId);
     }
-  }, [activeRoomId, openProject, openRoomIds, projectCwd]);
+  }, [activeRoomId, onNavigate, openProject, openRoomIds, projectCwd]);
 
-  // Keyboard shortcuts: Cmd/Ctrl+1..9 switches open room tab; Cmd/Ctrl+W closes tab (only when >1 tab open).
+  const handleReorderRoomTab = useCallback((fromId: string, toId: string) => {
+    if (!projectCwd || fromId === toId) return;
+    const fromIndex = openRoomIds.indexOf(fromId);
+    const toIndex = openRoomIds.indexOf(toId);
+    if (fromIndex < 0 || toIndex < 0) return;
+    const reordered = reorderRoomTabs(openRoomIds, fromIndex, toIndex);
+    setOpenTabsByWorkspace((prev) => {
+      const next = { ...prev, [projectCwd]: reordered };
+      writeOpenRoomTabsMap(next);
+      return next;
+    });
+  }, [openRoomIds, projectCwd]);
+
+  // Keyboard shortcuts: Cmd/Ctrl+1..9 switches open room tab; Cmd/Ctrl+W closes active tab.
   useEffect(() => {
     if (route.view !== 'workspace' || !projectCwd || openRoomIds.length === 0) return;
     const onKeyDown = (event: KeyboardEvent) => {
@@ -189,14 +225,14 @@ export function TeamCanvas({ tabs, route, onNavigate, workspaces, loadingProject
         openProject(projectCwd, targetId);
         return;
       }
-      if (event.key.toLowerCase() === 'w' && openRoomIds.length > 1 && activeRoomId) {
+      if (event.key.toLowerCase() === 'w' && activeRoomId) {
         event.preventDefault();
-        handleCloseRoomTab(activeRoomId);
+        handleCloseRoomTabs([activeRoomId]);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [activeRoomId, handleCloseRoomTab, openProject, openRoomIds, projectCwd, route.view]);
+  }, [activeRoomId, handleCloseRoomTabs, openProject, openRoomIds, projectCwd, route.view]);
 
   async function browseProjects(pick: boolean) {
     setBrowsing(true);
@@ -206,8 +242,7 @@ export function TeamCanvas({ tabs, route, onNavigate, workspaces, loadingProject
       if (pick && !cwd) return;
       await onReloadProjects();
       if (cwd) {
-        if (route.view === 'board') onNavigate({ view: 'board', cwd });
-        else openProject(cwd);
+        openProject(cwd);
       }
     } catch (error) {
       setBrowseError(errorText(error));
@@ -216,9 +251,28 @@ export function TeamCanvas({ tabs, route, onNavigate, workspaces, loadingProject
     }
   }
 
-  const openTask = (cwd: string, taskId: string, openWorkbench = false) => {
-    onNavigate({ view: 'board', cwd, taskId, openWorkbench, sourceRoomId: route.view === 'workspace' ? activeRoomId : undefined });
+  const openTask = (cwd: string, taskId: string) => {
+    const returnTo: TeamReturnRoute = route.view === 'workspace'
+      ? { view: 'workspace', cwd: projectCwd || cwd, roomId: activeRoomId, roomName: activeRoom?.name }
+      : route.view === 'task' && route.returnTo
+        ? route.returnTo
+        : { view: 'inbox', cwd: route.view === 'inbox' ? route.cwd : undefined };
+    onNavigate({ view: 'task', cwd, taskId, returnTo });
   };
+
+  const navigateBackFromTask = (returnTo?: TeamReturnRoute, fallbackCwd?: string) => {
+    if (returnTo?.view === 'workspace') {
+      onNavigate({ view: 'workspace', cwd: returnTo.cwd || fallbackCwd, roomId: returnTo.roomId });
+      return;
+    }
+    onNavigate({ view: 'inbox', cwd: returnTo?.view === 'inbox' ? returnTo.cwd : undefined });
+  };
+
+  const taskBackLabel = route.view === 'task'
+    ? (route.returnTo?.view === 'workspace'
+      ? (route.returnTo.roomName ? `返回「${route.returnTo.roomName}」` : '返回群聊')
+      : '返回待处理')
+    : '返回待处理';
 
   const mergedCreateRoomToken = (route.view === 'workspace' ? (route.createRoom || 0) : 0) + localCreateToken;
 
@@ -234,25 +288,63 @@ export function TeamCanvas({ tabs, route, onNavigate, workspaces, loadingProject
             viewMode={activeViewMode}
             badges={wallBadges}
             unreadRoomIds={unreadRoomIds}
-            onSelectRoom={(id) => openProject(project.cwd, id)}
-            onCloseRoom={handleCloseRoomTab}
-            onOpenExistingRoom={(id) => openProject(project.cwd, id)}
-            onCreateRoom={() => setLocalCreateToken((n) => n + 1)}
-            onChangeViewMode={handleChangeViewMode}
-            onManageMembers={() => setMemberRoomId(activeRoom.id)}
-            onOpenBoard={() => onNavigate({ view: 'board', cwd: project.cwd })}
+            documentTabs={documentTabs}
+            gitControls={gitControls}
+            onSelectRoom={(id) => {
+              onActivateChat?.();
+              openProject(project.cwd, id);
+            }}
+            onCloseRooms={handleCloseRoomTabs}
+            onReorderRoom={handleReorderRoomTab}
+            onOpenExistingRoom={(id) => {
+              onActivateChat?.();
+              openProject(project.cwd, id);
+            }}
+            onCreateRoom={() => {
+              onActivateChat?.();
+              setLocalCreateToken((n) => n + 1);
+            }}
+            onChangeViewMode={(mode) => {
+              onActivateChat?.();
+              handleChangeViewMode(mode);
+            }}
+            onManageMembers={(roomId) => setMemberRoomId(roomId || activeRoom.id)}
           />
-        ) : (tabs ?? (project ? (
-          <nav className="team-breadcrumb" aria-label="项目群聊路径">
-            <span>项目群聊</span>
-            <ChevronRight aria-hidden="true" />
-            {route.view === 'workspace' && route.roomId
-              ? <button onClick={() => openProject(project.cwd)}>{project.name}</button>
-              : <span aria-current="page">{project.name}</span>}
-          </nav>
         ) : (
-          <span className="main-app-title">{sectionLabel}</span>
-        )))}
+          <>
+            {tabs ?? (project ? (
+              <nav className="team-breadcrumb" aria-label="项目群聊路径">
+                <span>项目群聊</span>
+                <ChevronRight aria-hidden="true" />
+                {route.view === 'workspace' && route.roomId
+                  ? <button onClick={() => openProject(project.cwd)}>{project.name}</button>
+                  : <span aria-current="page">{project.name}</span>}
+              </nav>
+            ) : route.view === 'templates' ? (
+              <nav className="team-breadcrumb" aria-label="模板库路径">
+                <button type="button" onClick={() => onNavigate({ view: 'members' })}>Team Bots</button>
+                <ChevronRight aria-hidden="true" />
+                <span aria-current="page">模板库</span>
+              </nav>
+            ) : route.view === 'task' ? (
+              <nav className="team-breadcrumb" aria-label="任务详情路径">
+                <button type="button" className="team-breadcrumb-back" onClick={() => navigateBackFromTask(route.returnTo, route.cwd)}>
+                  <ArrowLeft size={13} aria-hidden="true" />
+                  <span>
+                    {route.returnTo?.view === 'workspace'
+                      ? (route.returnTo.roomName || '项目群聊')
+                      : '待处理'}
+                  </span>
+                </button>
+                <ChevronRight aria-hidden="true" />
+                <span aria-current="page">任务详情</span>
+              </nav>
+            ) : (
+              <span className="main-app-title">{sectionLabel}</span>
+            ))}
+            {gitControls && <div className="chat-actions">{gitControls}</div>}
+          </>
+        )}
       </ShellHeader>
       <main className="main shell-canvas tm-canvas" aria-label={project?.name ?? sectionLabel}>
         <div className="tm-scroll">
@@ -262,8 +354,7 @@ export function TeamCanvas({ tabs, route, onNavigate, workspaces, loadingProject
               selectedCwd={route.cwd}
               onSelectProject={(cwd) => onNavigate({ view: 'inbox', cwd: cwd || undefined })}
               onOpenTask={openTask}
-              onOpenRoom={(cwd, roomId) => openProject(cwd, roomId)}
-              onOpenBoard={() => onNavigate({ view: 'board', cwd: route.cwd || workspaces[0]?.cwd })}
+              onOpenRoom={(cwd, roomId) => openProject(cwd, roomId || undefined)}
               onOpenMembers={() => onNavigate({ view: 'members' })}
             />
           )}
@@ -280,17 +371,15 @@ export function TeamCanvas({ tabs, route, onNavigate, workspaces, loadingProject
               onOpenMembers={() => onNavigate({ view: 'members' })}
             />
           )}
-          {route.view === 'board' && (
-            <TeamBoardView
-              workspaces={workspaces}
-              selectedCwd={route.cwd}
-              initialTaskId={route.taskId}
-              initialOpenWorkbench={route.openWorkbench}
-              sourceRoomId={route.sourceRoomId}
-              onSelectProject={(cwd) => onNavigate({ view: 'board', cwd })}
-              onOpenRoom={openProject}
-              onOpenMembers={() => onNavigate({ view: 'members' })}
-              onOpenProjectPicker={() => browseProjects(true)}
+          {route.view === 'task' && (
+            <TeamTaskRouteView
+              cwd={route.cwd}
+              taskId={route.taskId}
+              backLabel={taskBackLabel}
+              openedFromRoom={route.returnTo?.view === 'workspace'}
+              onBack={() => navigateBackFromTask(route.returnTo, route.cwd)}
+              onOpenTask={(nextTaskId) => onNavigate({ view: 'task', cwd: route.cwd, taskId: nextTaskId, returnTo: route.returnTo })}
+              onOpenRoom={(cwd, roomId) => openProject(cwd, roomId || undefined)}
             />
           )}
           {route.view === 'workspace' && (project ? (
@@ -304,7 +393,7 @@ export function TeamCanvas({ tabs, route, onNavigate, workspaces, loadingProject
               onManageMembers={setMemberRoomId}
               onCloseMembers={() => setMemberRoomId(undefined)}
               onOpenRoom={(id) => openProject(project.cwd, id)}
-              onOpenBoard={() => onNavigate({ view: 'board', cwd: project.cwd })}
+              onOpenMembers={() => onNavigate({ view: 'members' })}
               onOpenTask={openTask}
               onRoomsSync={syncWorkspaceRooms}
               onDefaultViewModeSync={setDefaultRoomViewMode}
@@ -337,8 +426,7 @@ export function TeamCanvas({ tabs, route, onNavigate, workspaces, loadingProject
                       <TeamHeroSculpture art="workspace" />
                       <h3>打开你的第一个项目工作区</h3>
                       <p>
-                        打开任意本机代码仓库后，即可在左侧「项目群聊」中创建频道，使用 @成员 与 /plan 拆解依赖图，
-                        并进入看板并行开发与审阅交付。
+                        打开任意本机代码仓库后，即可在左侧「项目协作」中创建频道，使用 @Bot 与 /plan 拆解协作任务并并行开发验收。
                       </p>
                       <div className="tm-empty-actions">
                         <button

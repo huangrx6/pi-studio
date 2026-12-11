@@ -8,22 +8,34 @@ type HintButtonProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'title'> & 
 
 /** Chromium's interest invoker handles hover, keyboard focus, Escape and top-layer positioning. */
 export const HintButton = forwardRef<HTMLButtonElement, HintButtonProps>(
-  function HintButton({ hint, placement = 'below', children, className = '', onClick, onPointerEnter, onBlur, ...props }, ref) {
+  function HintButton({ hint, placement = 'below', children, className = '', onClick, onPointerDown, onPointerEnter, onPointerLeave, onBlur, ...props }, ref) {
     const hintId = useId();
+    const expanded = Boolean(props['aria-haspopup']) && (props['aria-expanded'] === true || props['aria-expanded'] === 'true');
+    const hideHint = (target: HTMLButtonElement) => {
+      target.setAttribute('data-suppress-hint', '');
+      try { document.getElementById(hintId)?.hidePopover(); } catch { /* ignore */ }
+    };
     return <>
-      <button {...props} {...{ interestfor: hintId }} ref={ref} type="button"
-        aria-describedby={hint ? hintId : undefined} className={`hint-trigger ${className}`}
+      <button {...props} {...(!expanded ? { interestfor: hintId } : {})} ref={ref} type="button"
+        aria-describedby={hint && !expanded ? hintId : undefined} className={`hint-trigger ${className}`}
         onPointerEnter={event => {
-          event.currentTarget.removeAttribute('data-suppress-hint');
+          if (!expanded) event.currentTarget.removeAttribute('data-suppress-hint');
           onPointerEnter?.(event);
+        }}
+        onPointerLeave={event => {
+          event.currentTarget.removeAttribute('data-suppress-hint');
+          onPointerLeave?.(event);
+        }}
+        onPointerDown={event => {
+          hideHint(event.currentTarget);
+          onPointerDown?.(event);
         }}
         onBlur={event => {
           event.currentTarget.removeAttribute('data-suppress-hint');
           onBlur?.(event);
         }}
         onClick={event => {
-          event.currentTarget.setAttribute('data-suppress-hint', '');
-          try { document.getElementById(hintId)?.hidePopover(); } catch { /* ignore */ }
+          hideHint(event.currentTarget);
           onClick?.(event);
         }}>
         {children}

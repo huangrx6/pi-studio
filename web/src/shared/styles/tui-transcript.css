@@ -1,0 +1,549 @@
+/* ============================================================================
+ * TuiTranscriptView — Pi-CLI-faithful Monospace Terminal UI Renderer
+ * Strictly uses Pi Studio semantic design tokens (zero raw hex/rgb/hsl colors).
+ * ============================================================================ */
+
+.tui-shell {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  background: transparent;
+  color: var(--terminal-fg, var(--text));
+  font-family: var(--mono);
+  font-size: var(--text-code);
+  line-height: 1.6;
+}
+
+.tui-banner {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-5);
+  border-bottom: 1px solid var(--divider);
+  background: transparent;
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: var(--text-caption);
+}
+
+.tui-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--space-4) var(--space-5);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.tui-empty {
+  margin: auto;
+  padding: var(--space-5);
+  text-align: center;
+  color: var(--muted);
+  font-size: var(--text-code);
+}
+
+/* User prompt block: full-width flat TUI tint band matching Pi CLI */
+.tui-user-block {
+  padding: var(--space-2) var(--space-3);
+  border: 0;
+  border-radius: 0;
+  background: color-mix(in srgb, var(--terminal-ansi-cyan, var(--accent)) 16%, transparent);
+  color: var(--text);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+/* Task event entry: flat bracketed TUI log line (no web card box) */
+.tui-event-row {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 2px 0 2px var(--space-3);
+  border-left: 2px solid var(--divider);
+  font-family: var(--mono);
+  font-size: var(--text-code);
+  color: var(--muted);
+}
+
+.tui-event-row.is-deleted {
+  opacity: 0.58;
+}
+
+.tui-event-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.tui-event-tag {
+  color: var(--terminal-ansi-yellow, var(--warning));
+  font-size: var(--text-caption);
+}
+
+.tui-event-row.is-deleted .tui-event-tag {
+  color: var(--muted);
+}
+
+.tui-event-open {
+  padding: 0 4px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--terminal-ansi-cyan, var(--accent));
+  font-family: var(--mono);
+  font-size: var(--text-caption);
+  cursor: pointer;
+}
+
+.tui-event-open:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.tui-event-title {
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+
+.tui-event-row.is-deleted .tui-event-title {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+
+.tui-assistant-turn {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+/* Thinking disclosure */
+.tui-thought {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.tui-thought-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  width: fit-content;
+  padding: 1px 4px 1px 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--muted);
+  font-family: inherit;
+  font-size: var(--text-caption);
+  cursor: pointer;
+}
+
+.tui-thought-trigger:hover {
+  color: var(--text);
+}
+
+.tui-thought-body {
+  margin: 0 0 var(--space-1) 6px;
+  padding: var(--space-1) var(--space-3);
+  border-left: 1px solid var(--divider);
+  color: var(--muted);
+  font-size: var(--text-caption);
+  line-height: 1.55;
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+/* Tool execution log */
+.tui-tools {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.tui-tool-item {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.tui-tool-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  width: fit-content;
+  padding: 1px 4px 1px 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--muted);
+  font-family: inherit;
+  font-size: var(--text-caption);
+  cursor: default;
+  text-align: left;
+}
+
+.tui-tool-trigger.is-expandable {
+  cursor: pointer;
+}
+
+.tui-tool-trigger.is-expandable:hover {
+  color: var(--text);
+}
+
+.tui-tool-glyph {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 12px;
+  color: var(--muted);
+}
+
+.tui-tool-item.is-running .tui-tool-glyph {
+  color: var(--accent);
+}
+
+.tui-tool-item.is-failed .tui-tool-glyph {
+  color: var(--error);
+}
+
+.tui-tool-name {
+  flex: none;
+  color: var(--text);
+}
+
+.tui-tool-summary {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+}
+
+.tui-tool-out {
+  margin: 0 0 var(--space-1) 14px;
+  padding: var(--space-1) var(--space-3);
+  border-left: 1px solid var(--divider);
+  background: transparent;
+  color: var(--muted);
+  font-family: inherit;
+  font-size: var(--text-caption);
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 180px;
+  overflow-y: auto;
+}
+
+/* Rendered TUI Markdown: strip web pills/cards/file-icons for genuine CLI rhythm */
+.tui-markdown {
+  min-width: 0;
+  color: var(--terminal-fg, var(--text));
+}
+
+.tui-markdown .markdown {
+  font-family: var(--mono);
+  font-size: var(--text-code);
+  line-height: 1.65;
+  color: var(--terminal-fg, var(--text));
+}
+
+.tui-markdown .markdown p {
+  margin: 0 0 var(--space-2);
+}
+
+.tui-markdown .markdown p:last-child {
+  margin-bottom: 0;
+}
+
+.tui-markdown .markdown :is(h1, h2, h3, h4) {
+  margin: var(--space-3) 0 var(--space-2);
+  font-size: var(--text-code);
+  font-weight: var(--weight-semibold);
+  color: var(--terminal-ansi-yellow, var(--text));
+}
+
+.tui-markdown .markdown strong {
+  color: var(--text);
+  font-weight: var(--weight-semibold);
+}
+
+/* Inline code: clean colored monospace text without noisy pill boxes */
+.tui-markdown .markdown code {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--terminal-ansi-magenta, var(--transcript-code-fg));
+  font-family: var(--mono);
+  font-size: inherit;
+}
+
+/* File paths: strip Material icon badges & web pills, keep clickable terminal link */
+.tui-markdown .markdown a.md-path-link {
+  display: inline;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--terminal-ansi-cyan, var(--link));
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.tui-markdown .markdown a.md-path-link:hover {
+  background: transparent;
+  border: 0;
+  color: var(--text);
+}
+
+.tui-markdown .markdown a.md-path-link .md-path-icon {
+  display: none;
+}
+
+.tui-markdown .markdown a.md-path-link .md-path-label {
+  display: inline;
+}
+
+.tui-markdown .markdown a.md-path-link code {
+  padding: 0;
+  background: transparent;
+  color: inherit;
+}
+
+.tui-markdown .markdown pre {
+  margin: var(--space-2) 0;
+  padding: var(--space-2) var(--space-3);
+  border: 0;
+  border-left: 2px solid var(--divider);
+  border-radius: 0;
+  background: transparent;
+  overflow-x: auto;
+}
+
+.tui-markdown .markdown pre code {
+  padding: 0;
+  background: transparent;
+  color: var(--terminal-fg, var(--text));
+}
+
+/* Flat CLI table: zero rounded card box */
+.tui-markdown .markdown .markdown-table-scroll,
+.tui-markdown .markdown table {
+  border-radius: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.tui-markdown .markdown table {
+  width: 100%;
+  margin: var(--space-2) 0;
+  border-collapse: collapse;
+  font-size: var(--text-caption);
+}
+
+.tui-markdown .markdown th,
+.tui-markdown .markdown td {
+  padding: 5px 14px 5px 0;
+  border: 0;
+  border-bottom: 1px solid var(--divider);
+  background: transparent;
+  text-align: left;
+  vertical-align: top;
+}
+
+.tui-markdown .markdown th {
+  color: var(--text);
+  font-weight: var(--weight-semibold);
+  border-bottom-color: var(--border-strong);
+}
+
+/* Terminal dash lists matching Pi CLI */
+.tui-markdown .markdown ul {
+  margin: var(--space-1) 0 var(--space-2);
+  padding-inline-start: 16px;
+  list-style: none;
+}
+
+.tui-markdown .markdown ul > li {
+  position: relative;
+  margin: 2px 0;
+}
+
+.tui-markdown .markdown ul > li::before {
+  content: '-';
+  position: absolute;
+  left: -14px;
+  color: var(--terminal-ansi-magenta, var(--muted));
+}
+
+.tui-markdown .markdown ol {
+  margin: var(--space-1) 0 var(--space-2);
+  padding-inline-start: 20px;
+}
+
+.tui-markdown .markdown ol > li {
+  margin: 2px 0;
+}
+
+/* Error line: flat terminal error strip */
+.tui-error-block {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-left: 2px solid var(--error);
+  border-radius: 0;
+  background: transparent;
+  color: var(--text-2);
+  font-size: var(--text-code);
+  line-height: 1.55;
+}
+
+.tui-error-icon {
+  flex: none;
+  margin-top: 3px;
+  color: var(--error);
+}
+
+.tui-error-text {
+  min-width: 0;
+  flex: 1 1 auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.tui-error-link {
+  color: var(--terminal-ansi-cyan, var(--text));
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.tui-error-link:hover {
+  color: var(--text);
+}
+
+.tui-waiting {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--muted);
+  font-size: var(--text-caption);
+}
+
+.tui-turn-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  color: var(--muted);
+  opacity: 0.65;
+  font-size: var(--text-caption);
+}
+
+/* Pi CLI signature dual-rule input bar + quiet bottom telemetry row */
+.tui-footer-wrap {
+  flex: none;
+  padding: 0 var(--space-5) var(--space-3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.tui-input-dock {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 36px;
+  padding: 4px 0;
+  border-top: 1px solid color-mix(in srgb, var(--accent) 42%, var(--divider));
+  border-bottom: 1px solid color-mix(in srgb, var(--accent) 42%, var(--divider));
+  background: transparent;
+  transition: border-color var(--transition-fast);
+}
+
+.tui-input-dock:focus-within {
+  border-top-color: var(--accent);
+  border-bottom-color: var(--accent);
+}
+
+.tui-input-dock input.tui-prompt-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--terminal-fg, var(--text));
+  caret-color: var(--terminal-cursor, var(--accent));
+  font-family: var(--mono);
+  font-size: var(--text-code);
+  outline: none;
+}
+
+.tui-input-dock input.tui-prompt-input:focus {
+  border: 0;
+  box-shadow: none;
+  outline: none;
+}
+
+.tui-input-dock input.tui-prompt-input::placeholder {
+  color: var(--muted);
+  opacity: 0.55;
+}
+
+.tui-prompt-send {
+  flex: none;
+  padding: 1px 6px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: var(--text-caption);
+  cursor: pointer;
+}
+
+.tui-prompt-send:hover:not(:disabled) {
+  color: var(--text);
+}
+
+.tui-prompt-send:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.tui-status-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  font-size: var(--text-caption);
+  color: var(--muted);
+  opacity: 0.78;
+}
+
+.tui-status-left,
+.tui-status-right {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

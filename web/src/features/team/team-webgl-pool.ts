@@ -1,6 +1,8 @@
 export const MAX_WEBGL_LEASES = 2;
-export const MAX_VISIBLE_WALL_PANES = 4;
+export const MAX_VISIBLE_WALL_PANES = 2;
 export const NARROW_WALL_BREAKPOINT_PX = 900;
+
+export type WallLayoutMode = 'single' | 'split';
 
 export type WebglLeaseHooks = {
   release: () => void;
@@ -83,21 +85,15 @@ export type WallGridLayout = {
 export function resolveWallGridLayout(
   totalSlots: number,
   containerWidth: number,
-  zoomedBotId = '',
+  layoutMode: WallLayoutMode = 'single',
 ): WallGridLayout {
-  if (zoomedBotId) {
-    return { columns: 1, rows: 1, maxVisible: 1, isNarrow: false };
-  }
   const isNarrow = containerWidth > 0 && containerWidth < NARROW_WALL_BREAKPOINT_PX;
-  if (isNarrow || totalSlots <= 1) {
+  if (layoutMode === 'single' || isNarrow || totalSlots <= 1) {
     return { columns: 1, rows: 1, maxVisible: 1, isNarrow };
-  }
-  if (totalSlots === 2) {
-    return { columns: 2, rows: 1, maxVisible: 2, isNarrow: false };
   }
   return {
     columns: 2,
-    rows: 2,
+    rows: 1,
     maxVisible: MAX_VISIBLE_WALL_PANES,
     isNarrow: false,
   };

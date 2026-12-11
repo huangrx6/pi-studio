@@ -2,7 +2,7 @@ import {
   CalendarCheck, CalendarDays, ChevronsDown, ChevronsRight, FolderPlus,
   History, Search, MessageCirclePlus,
 } from 'lucide-react';
-import { memo, type ReactNode } from 'react';
+import { memo, useEffect, useState, type ReactNode } from 'react';
 import {
   hostsMenu,
   mobileMenu,
@@ -101,9 +101,50 @@ type AppSidebarProps = {
   onCollapse: () => void;
 };
 
-function NavigationRow({ icon, label, active = false, onClick, className = '', title = label }: {
+function useTeamAttentionCount(): { total: number; needsDecision: number; runningRoomIds: ReadonlySet<string> } {
+  const [counts, setCounts] = useState<{ total: number; needsDecision: number; runningRoomIds: ReadonlySet<string> }>({
+    total: 0,
+    needsDecision: 0,
+    runningRoomIds: new Set<string>(),
+  });
+  useEffect(() => {
+    let active = true;
+    const read = async () => {
+      if (!window.piApi?.teamAttention) return;
+      try {
+        const snap = await window.piApi.teamAttention();
+        if (!active || !snap?.counts) return;
+        setCounts({
+          total: snap.counts.totalBadge || (snap.counts.needsDecision + snap.counts.inReview),
+          needsDecision: snap.counts.needsDecision || 0,
+          runningRoomIds: new Set(snap.counts.runningRoomIds ?? []),
+        });
+      } catch {
+        // Ignore before DB init.
+      }
+    };
+    void read();
+    const off = window.piApi?.onAttentionBadgeChanged?.((next) => {
+      if (!active || !next) return;
+      setCounts({
+        total: next.totalBadge || (next.needsDecision + next.inReview),
+        needsDecision: next.needsDecision || 0,
+        runningRoomIds: new Set(next.runningRoomIds ?? []),
+      });
+    });
+    return () => {
+      active = false;
+      off?.();
+    };
+  }, []);
+  return counts;
+}
+
+function NavigationRow({ icon, label, badge, badgeTone = 'neutral', active = false, onClick, className = '', title = label }: {
   icon?: ReactNode;
   label: string;
+  badge?: number;
+  badgeTone?: 'neutral' | 'warning';
   active?: boolean;
   onClick: () => void;
   className?: string;
@@ -112,6 +153,11 @@ function NavigationRow({ icon, label, active = false, onClick, className = '', t
   return <button type="button" className={`nav-row ${className}${active ? ' is-active' : ''}`}
     title={title} aria-current={active ? 'page' : undefined} onClick={onClick}>
     {icon}<span>{label}</span>
+    {typeof badge === 'number' && badge > 0 && (
+      <em className={`nav-row-badge${badgeTone === 'warning' ? ' is-warning' : ''}`}>
+        {badge > 99 ? '99+' : badge}
+      </em>
+    )}
   </button>;
 }
 
@@ -185,11 +231,13 @@ function AppSidebarView({
   sidebarActions,
   onCollapse,
 }: AppSidebarProps) {
+  const teamAttention = useTeamAttentionCount();
   return (
     <ShellSidebar className="sidebar" label="导航侧边栏" onCollapse={onCollapse}>
       <div className="sidebar-columns">
         <SidebarRail section={settingsOpen ? 'settings' : section} hidden={sidebarCollapsed}
           onSelect={onSectionChange} onSettings={() => onOpenSettings()}
+          teamAttentionCount={teamAttention.total}
           unreadErrorCount={unreadErrorCount} onOpenLogs={onOpenLogs} />
         {settingsNavigation}
         <SurfaceActiveContext.Provider value={!settingsOpen && !sidebarCollapsed}>
@@ -283,13 +331,14 @@ function AppSidebarView({
           {section === 'team' && <nav className="sidebar-context" aria-label="团队菜单">
             {teamMenu.map(({ id, label, icon: Icon }) =>
               <NavigationRow key={id} icon={<Icon />} label={label}
+                badge={id === 'inbox' ? teamAttention.total : undefined}
+                badgeTone={teamAttention.needsDecision > 0 ? 'warning' : 'neutral'}
                 active={teamRoute.view === id}
-                onClick={() => onTeamNavigate(id === 'board' && 'cwd' in teamRoute
-                  ? { view: 'board', cwd: teamRoute.cwd }
-                  : { view: id })} />)}
+                onClick={() => onTeamNavigate({ view: id })} />)}
             <TeamSidebarProjects
               workspaces={workspaces}
               expanded={expanded}
+              runningRoomIds={teamAttention.runningRoomIds}
               route={teamRoute}
               navigate={onTeamNavigate}
               onAddProject={onChooseFile}

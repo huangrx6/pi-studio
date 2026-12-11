@@ -21,6 +21,29 @@ export type TemporaryState = {
 const chats = new Map<string, TemporaryState>();
 const listeners = new Map<string, Set<() => void>>();
 const historyListeners = new Set<() => void>();
+const busyListeners = new Set<() => void>();
+let busyIdsSnapshot: ReadonlySet<string> = new Set();
+
+function refreshBusySnapshot() {
+  const next = new Set<string>();
+  chats.forEach((state, id) => {
+    if (state.busy) next.add(id);
+  });
+  if (next.size === busyIdsSnapshot.size && [...next].every((id) => busyIdsSnapshot.has(id))) {
+    return;
+  }
+  busyIdsSnapshot = next;
+  busyListeners.forEach((listener) => listener());
+}
+
+export function subscribeBusyTemporaryIds(listener: () => void) {
+  busyListeners.add(listener);
+  return () => { busyListeners.delete(listener); };
+}
+
+export function getBusyTemporaryIdsSnapshot(): ReadonlySet<string> {
+  return busyIdsSnapshot;
+}
 const pendingSeeds = new Map<string, { draft: string; autoSubmit: boolean }>();
 const pendingHistory = new Set<string>();
 const reading = new Map<string, symbol>();
@@ -124,6 +147,7 @@ export function evictTemporaryChat(id: string) {
   pendingHistory.delete(id);
   reading.delete(id);
   releaseAfterReply.delete(id);
+  refreshBusySnapshot();
   listeners.get(id)?.forEach(listener => listener());
 }
 
@@ -140,7 +164,9 @@ export function subscribeTemporary(id: string, listener: () => void) {
 export function updateTemporary(id: string, patch: Partial<TemporaryState>) {
   const current = chats.get(id);
   if (!current) return;
-  chats.set(id, { ...current, ...patch });
+  const next = { ...current, ...patch };
+  chats.set(id, next);
+  if (next.busy !== current.busy) refreshBusySnapshot();
   listeners.get(id)?.forEach(listener => listener());
 }
 
@@ -149,7 +175,10 @@ function releaseTemporary(id: string) {
   pendingSeeds.delete(id);
   pendingHistory.delete(id);
   releaseAfterReply.delete(id);
-  if (chats.delete(id)) void window.piApi.temporaryClose(id).catch(() => {});
+  if (chats.delete(id)) {
+    refreshBusySnapshot();
+    void window.piApi.temporaryClose(id).catch(() => {});
+  }
 }
 
 function leaveCanvas(id: string) {

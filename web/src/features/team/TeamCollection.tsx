@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
+import { Trash2 } from 'lucide-react';
 import { errorText } from '../../shared/lib/error-text';
+import { useActionConfirmation } from '../../shared/ui/ConfirmDialog';
 import { LoadingState } from '../../shared/ui/LoadingState';
 import { SettingsDialog } from '../../shared/settings/SettingsDialog';
 import type { TeamBot, TeamProjectState, TeamRoom, TeamRoomViewMode } from '../../types/team';
@@ -9,27 +11,66 @@ import { TeamProjectRooms } from './TeamProjectRooms';
 
 type TeamEditor = { kind: 'room' } | { kind: 'members'; room: TeamRoom };
 
-function TeamEditDialog({ editor, bots, onSave, onClose }: {
+function TeamEditDialog({ editor, bots, onSave, onDeleteBot, onClose, onOpenMembers }: {
   editor: TeamEditor;
   bots: TeamBot[];
   onSave: (name: string, botIds: string[]) => Promise<void>;
+  onDeleteBot?: (bot: TeamBot) => Promise<boolean>;
   onClose: () => void;
+  onOpenMembers?: () => void;
 }) {
+  const confirmation = useActionConfirmation();
   const [name, setName] = useState('');
   const [botIds, setBotIds] = useState(editor.kind === 'members' ? editor.room.botIds : []);
+  const [deletingBotId, setDeletingBotId] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const members = editor.kind === 'members';
-  const title = members ? '管理群聊成员' : '新建群聊';
+  const title = members ? '管理频道 Bots' : '新建协作频道';
+
+  async function handleDeleteBot(bot: TeamBot) {
+    if (!onDeleteBot || deletingBotId || busy) return;
+    const confirmed = await confirmation.confirm({
+      title: `删除 Bot「${bot.name}」？`,
+      description: '删除后将永久移除该 Bot 配置并从各频道移出，历史任务记录会保留。',
+      confirmLabel: '删除',
+      tone: 'danger',
+    });
+    if (!confirmed) return;
+    setDeletingBotId(bot.id);
+    setError(null);
+    try {
+      const ok = await onDeleteBot(bot);
+      if (ok) setBotIds((prev) => prev.filter((id) => id !== bot.id));
+    } catch (cause) {
+      setError(errorText(cause));
+    } finally {
+      setDeletingBotId('');
+    }
+  }
+
   return (
+    <>
     <SettingsDialog
       title={title}
-      description={members ? `选择加入「${editor.room.name}」的 AI 成员，加入后即可在群聊中使用 @成员 与 /plan 协作。` : '创建一个新的项目群聊频道，用于 @成员讨论、/plan 编排与协作交付。'}
-      action={members ? '保存成员' : '创建群聊'}
-      busy={busy}
+      description={members ? `选择加入「${editor.room.name}」的 Team Bots，也可直接清理不需要的 Bot。` : '创建一个新的项目协作频道。'}
+      action={members ? '保存' : '创建频道'}
+      busy={busy || Boolean(deletingBotId)}
       loading={false}
       error={error}
-      unavailable={members ? !bots.length : !name.trim()}
+      unavailable={members ? false : !name.trim()}
+      footerHint={members && onOpenMembers ? (
+        <button
+          type="button"
+          className="settings-outline"
+          onClick={() => {
+            onClose();
+            onOpenMembers();
+          }}
+        >
+          管理 Team Bots
+        </button>
+      ) : undefined}
       onClose={onClose}
       onSubmit={async (dismiss) => {
         setBusy(true);
@@ -47,24 +88,38 @@ function TeamEditDialog({ editor, bots, onSave, onClose }: {
         <div className="team-member-options">
           {bots.length ? (
             bots.map((bot) => (
-              <label key={bot.id}>
-                <input
-                  type="checkbox"
-                  checked={botIds.includes(bot.id)}
-                  onChange={(event) =>
-                    setBotIds(event.target.checked ? [...botIds, bot.id] : botIds.filter((id) => id !== bot.id))
-                  }
-                />
-                <TeamBotAvatar id={bot.avatarId} />
-                <span>{bot.name}</span>
-                <TeamEngineBadge
-                  engineId={bot.engineId}
-                  engineModel={bot.engineId && bot.engineId !== 'pi-studio' ? bot.engineModel : bot.model}
-                />
-              </label>
+              <div key={bot.id} className="team-member-option-row">
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={botIds.includes(bot.id)}
+                    onChange={(event) =>
+                      setBotIds(event.target.checked ? [...botIds, bot.id] : botIds.filter((id) => id !== bot.id))
+                    }
+                  />
+                  <TeamBotAvatar id={bot.avatarId} />
+                  <span>{bot.name}</span>
+                  <TeamEngineBadge
+                    engineId={bot.engineId}
+                    engineModel={bot.engineId && bot.engineId !== 'pi-studio' ? bot.engineModel : bot.model}
+                  />
+                </label>
+                {onDeleteBot && (
+                  <button
+                    type="button"
+                    className="team-member-delete-btn"
+                    disabled={busy || Boolean(deletingBotId)}
+                    aria-label={`删除 Bot ${bot.name}`}
+                    title="删除该 Bot"
+                    onClick={() => void handleDeleteBot(bot)}
+                  >
+                    <Trash2 size={14} aria-hidden="true" />
+                  </button>
+                )}
+              </div>
             ))
           ) : (
-            <p>还没有可邀请的 AI 成员。请先在「AI 成员」中新建成员。</p>
+            <p>还没有配置 Team Bots，请先在「Team Bots」中创建角色并绑定引擎。</p>
           )}
         </div>
       ) : (
@@ -83,6 +138,8 @@ function TeamEditDialog({ editor, bots, onSave, onClose }: {
         </div>
       )}
     </SettingsDialog>
+    {confirmation.dialog}
+    </>
   );
 }
 
@@ -95,7 +152,7 @@ export function TeamCollection({
   onManageMembers,
   onCloseMembers,
   onOpenRoom,
-  onOpenBoard,
+  onOpenMembers,
   onOpenTask,
   onRoomsSync,
   onDefaultViewModeSync,
@@ -109,7 +166,7 @@ export function TeamCollection({
   onManageMembers: (roomId: string) => void;
   onCloseMembers: () => void;
   onOpenRoom: (id?: string) => void;
-  onOpenBoard?: () => void;
+  onOpenMembers?: () => void;
   onOpenTask?: (cwd: string, taskId: string, openWorkbench?: boolean) => void;
   onRoomsSync?: (rooms: TeamRoom[]) => void;
   onDefaultViewModeSync?: (mode: TeamRoomViewMode) => void;
@@ -135,7 +192,10 @@ export function TeamCollection({
 
     async function load(silent = false) {
       try {
-        const { bots, rooms, defaultViewMode } = await window.piApi.teamRoomContext(cwd);
+        const res = !silent && typeof window.piApi.teamEnsureDefaultRoom === 'function'
+          ? await window.piApi.teamEnsureDefaultRoom(cwd)
+          : await window.piApi.teamRoomContext(cwd);
+        const { bots, rooms, defaultViewMode } = res;
         if (active) {
           setState({ bots, rooms });
           onDefaultViewModeSync?.(defaultViewMode);
@@ -190,6 +250,18 @@ export function TeamCollection({
     }
   }, [state, roomId, onOpenRoom]);
 
+  async function deleteBot(bot: TeamBot): Promise<boolean> {
+    await window.piApi.teamDeleteBot(bot.id);
+    setState((current) => current && {
+      bots: current.bots.filter((item) => item.id !== bot.id),
+      rooms: current.rooms.map((room) => ({
+        ...room,
+        botIds: room.botIds.filter((id) => id !== bot.id),
+      })),
+    });
+    return true;
+  }
+
   async function save(name: string, botIds: string[]) {
     if (editor?.kind === 'room') {
       const room = await window.piApi.teamCreateRoom(cwd, name);
@@ -242,7 +314,6 @@ export function TeamCollection({
         bots={state.bots}
         roomId={roomId}
         viewMode={viewMode}
-        onOpenBoard={onOpenBoard}
         onCreateRoom={() => setCreatingRoom(true)}
         onManageMembers={(room) => onManageMembers(room.id)}
         onOpenTask={onOpenTask}
@@ -254,7 +325,9 @@ export function TeamCollection({
           editor={editor}
           bots={state.bots}
           onSave={save}
+          onDeleteBot={deleteBot}
           onClose={editor.kind === 'members' ? onCloseMembers : () => setCreatingRoom(false)}
+          onOpenMembers={onOpenMembers}
         />
       )}
     </div>

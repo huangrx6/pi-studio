@@ -1,13 +1,14 @@
 /* 氛围层先于输入内容绘制。工具栏保持 z-index: auto，
  * 让模型等弹层直接按自身的 z-index 参与叠放。 */
 
-.composer:has(> .composer-atmosphere-surface) > :is(.composer-bar, .composer-attachments, .temporary-textarea),
+.composer:has(> .composer-atmosphere-surface) > :is(.composer-bar, .composer-attachments, .temporary-textarea, .tr-composer-input),
 .general-atmosphere-preview-composer > span {
   position: relative;
 }
 
 .composer-dock:has(> .composer-wrap > .composer > .composer-atmosphere-stage) > :is(.queued-panel, .is-composer-above),
-:is(.composer-wrap, .temporary-composer-dock):has(> .composer > .composer-atmosphere-stage) > :is(.compaction-banner, .composer-model-hint, .composer-feedback) {
+:is(.composer-wrap, .temporary-composer-dock):has(> .composer > .composer-atmosphere-stage) > :is(.compaction-banner, .composer-model-hint, .composer-feedback),
+.tr-composer-wrap:has(> .composer > .composer-atmosphere-stage) > .tr-active-tasks {
   position: relative;
   z-index: 1;
 }
@@ -58,7 +59,7 @@
 :root[data-composer-atmosphere="sakura"] { --atmosphere-tint: var(--glow-sakura-2); }
 :root[data-composer-atmosphere="rain"] { --atmosphere-tint: var(--glow-mono-1); }
 
-.app .composer:not(.is-working, .is-drag-over):has(> .composer-atmosphere-surface):has(:is(.composer-editor, .temporary-textarea):focus) {
+.app .composer:not(.is-working, .is-drag-over):has(> .composer-atmosphere-surface):has(:is(.composer-editor, .temporary-textarea, .tr-composer-input):focus) {
   --atmosphere-focus: color-mix(in srgb, var(--atmosphere-tint, var(--focus-color)) 52%, var(--text));
   border-color: color-mix(in srgb, var(--atmosphere-focus) 67%, var(--border-strong));
   box-shadow: inset 0 1px 0 var(--composer-highlight), 0 0 0 3px color-mix(in srgb, var(--atmosphere-focus) 14%, transparent);

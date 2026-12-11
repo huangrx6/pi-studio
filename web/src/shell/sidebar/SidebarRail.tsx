@@ -17,9 +17,10 @@ function readPins(): SidebarSection[] {
   } catch { return []; }
 }
 
-export function SidebarRail({ section, hidden, onSelect, onSettings, unreadErrorCount = 0, onOpenLogs }: {
+export function SidebarRail({ section, hidden, onSelect, onSettings, teamAttentionCount = 0, unreadErrorCount = 0, onOpenLogs }: {
   section: SidebarSection | 'settings'; hidden: boolean;
   onSelect: (id: SidebarSection) => void; onSettings: () => void;
+  teamAttentionCount?: number;
   unreadErrorCount?: number; onOpenLogs?: () => void;
 }) {
   const [pins, setPins] = useState(readPins);
@@ -46,10 +47,15 @@ export function SidebarRail({ section, hidden, onSelect, onSettings, unreadError
     <div className="sidebar-rail-sections">
       {sections.filter(key => !optional.includes(key) || pins.includes(key)).map(key => {
         const { label, icon: Icon } = sidebarSections[key];
+        const hasAttention = key === 'team' && teamAttentionCount > 0;
         return <HintButton key={key} placement="right" data-sidebar-section={key}
           className={`icon-button sidebar-rail-button${section === key ? ' is-active' : ''}`}
-          aria-current={section === key ? 'page' : undefined} aria-label={label} onClick={() => onSelect(key)}>
+          aria-current={section === key ? 'page' : undefined}
+          aria-label={hasAttention ? `${label}（${teamAttentionCount} 项待处理）` : label}
+          hint={hasAttention ? `${label} · ${teamAttentionCount} 项待处理` : label}
+          onClick={() => onSelect(key)}>
           <Icon aria-hidden="true" />
+          {hasAttention && <span className="sidebar-rail-dot" aria-hidden="true" />}
         </HintButton>;
       })}
       <HintButton placement="right" aria-label="更多" hint={overflowActive ? `当前栏目为${sidebarSections[section].label}，点此切换或固定栏目` : '打开更多栏目，或将常用栏目固定到侧边栏'}

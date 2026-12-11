@@ -508,9 +508,10 @@ function getTasksWaitingForEscalationResume() {
   `).all().map((row) => row.task_id);
 }
 
-function replyEscalationMessage(messageId, { reply, resume = true } = {}, { dispatchTask } = {}) {
+function replyEscalationMessage(messageId, { reply, resume = true, optionId = '' } = {}, { dispatchTask } = {}) {
   const text = String(reply || '').trim().slice(0, 15_990);
   if (!text) throw new Error('请输入决策回复内容');
+  const { hasPendingAcpPermission, resolveAcpPermissionRequest } = require('./engines/adapters/acp-adapter.cjs');
   const studio = getStudioDatabase();
   const saved = studio.transaction(() => {
     const msg = getRoomMessage(messageId);
@@ -519,15 +520,16 @@ function replyEscalationMessage(messageId, { reply, resume = true } = {}, { disp
     }
     const task = msg.taskId ? getTeamTask(msg.taskId) : null;
     if (msg.resolved) {
-      return { message: msg, replyMessage: getRoomMessage(msg.payload?.replyMessageId), task, resumeTask: false };
+      return { message: msg, replyMessage: getRoomMessage(msg.payload?.replyMessageId), task, resumeTask: false, liveAcpPermission: false };
     }
 
-    const resumeTask = Boolean(task && resume && typeof dispatchTask === 'function' && task.assigneeBotId);
+    const isLiveAcpPermission = msg.payload?.kind === 'acp_permission' && hasPendingAcpPermission(msg.id);
+    const resumeTask = !isLiveAcpPermission && Boolean(task && resume && typeof dispatchTask === 'function' && task.assigneeBotId);
     const replyMessage = getRoomMessage(msg.payload?.replyMessageId) || postRoomMessage(msg.roomId, {
       taskId: msg.taskId || '',
       senderType: 'human',
       messageKind: 'chat',
-      content: `回复求助：${text}`,
+      content: isLiveAcpPermission ? `权限审批：${text}` : `回复求助：${text}`,
       payload: { replyToMessageId: msg.id },
     });
     const message = updateRoomMessage(msg.id, {
@@ -536,13 +538,18 @@ function replyEscalationMessage(messageId, { reply, resume = true } = {}, { disp
         reply: msg.payload?.reply || text,
         replyMessageId: replyMessage.id,
         repliedAt: msg.payload?.repliedAt || Date.now(),
-        resumeState: resumeTask ? 'waiting' : 'recorded',
+        resumeState: isLiveAcpPermission ? 'live_resumed' : (resumeTask ? 'waiting' : 'recorded'),
         resumeFromRunNo: task?.latestRun?.runNo || 0,
         resumeError: '',
       },
     });
-    return { message, replyMessage, task, resumeTask };
+    return { message, replyMessage, task, resumeTask, liveAcpPermission: isLiveAcpPermission };
   });
+
+  if (saved.liveAcpPermission) {
+    resolveAcpPermissionRequest(messageId, { optionId, reply: text });
+    return { escalation: getRoomMessage(messageId), replyMessage: saved.replyMessage, task: saved.task };
+  }
 
   let task = saved.task;
   if (saved.resumeTask) {
@@ -567,9 +574,16 @@ function promoteMessageToTask(messageId, overrides = {}) {
   postRoomMessage(room.id, {
     taskId: task.id,
     senderType: 'system',
+    targetBotId: task.assigneeBotId || undefined,
     messageKind: 'task_card',
-    content: `已将消息转为看板任务 #${task.seqNo}：${task.title}`,
-    payload: { seqNo: task.seqNo, title: task.title, status: task.status },
+    content: `已将消息转为协作任务 #${task.seqNo}：${task.title}`,
+    payload: {
+      seqNo: task.seqNo,
+      title: task.title,
+      status: task.status,
+      promoted: true,
+      assigneeBotId: task.assigneeBotId || '',
+    },
     resolved: true,
   });
   return { task };
@@ -622,8 +636,15 @@ function isSequentialMentionPipeline(content, targets) {
 
 function sendHumanRoomMessage(
   roomId,
-  { content, mentionBotIds = [], createTask = false } = {},
-  { dispatchTask, triggerChatReplies } = {},
+  {
+    content,
+    mentionBotIds = [],
+    createTask = false,
+    isolation,
+    autoReview,
+    raceBotIds = [],
+  } = {},
+  { dispatchTask, triggerChatReplies, createFanout } = {},
 ) {
   const studio = getStudioDatabase();
   const room = requireRoom(studio, roomId);
@@ -640,8 +661,16 @@ function sendHumanRoomMessage(
   const roomBots = memberIds.map((id) => botById.get(id)).filter(Boolean);
   const isPlanCommand = /^\/plan\s+/i.test(text);
   const isTaskCommand = /^\/task\s+/i.test(text);
-  if ((createTask || isPlanCommand || isTaskCommand) && roomBots.length === 0) {
+  const cleanRaceBotIds = Array.isArray(raceBotIds)
+    ? [...new Set(raceBotIds.filter((id) => typeof id === 'string' && botById.has(id)))]
+    : [];
+  const isRaceDispatch = cleanRaceBotIds.length >= 2 && typeof createFanout === 'function';
+
+  if ((createTask || isPlanCommand || isTaskCommand) && !isRaceDispatch && roomBots.length === 0) {
     throw new Error('请先邀请至少一位成员，再从群聊分派任务');
+  }
+  if (isRaceDispatch && cleanRaceBotIds.length > 6) {
+    throw new Error('单次并行竞速最多支持 6 位成员');
   }
   if (mentionBotIds.some((id) => !memberSet.has(id))) throw new Error('所选成员已离开群聊，请重新选择');
 
@@ -656,10 +685,34 @@ function sendHumanRoomMessage(
     targetBotId: targets[0]?.id || '',
     messageKind: 'chat',
     content: text,
-    payload: { mentionBotIds: targets.map((b) => b.id) },
+    payload: {
+      mentionBotIds: targets.map((b) => b.id),
+      ...(isRaceDispatch ? { raceBotIds: cleanRaceBotIds } : {}),
+    },
   });
 
   const createdTasks = [];
+
+  if (isRaceDispatch) {
+    const cleanBody = text.replace(/^\/(?:plan|task)\s+/i, '').trim() || text;
+    const titleLine = cleanBody.split(/\r?\n/)[0]?.trim().slice(0, 120) || '并行方案竞速';
+    const fanout = createFanout(room.workspace, {
+      title: titleLine,
+      description: cleanBody,
+      roomId: room.id,
+      variants: cleanRaceBotIds.map((botId, idx) => {
+        const bot = botById.get(botId);
+        return {
+          botId,
+          label: `方案 ${String.fromCharCode(65 + idx)} · ${bot?.name || '成员'}`,
+        };
+      }),
+    }, { dispatchTask });
+    if (Array.isArray(fanout?.tasks)) {
+      createdTasks.push(...fanout.tasks);
+    }
+    return { message, createdTasks, fanoutGroupId: fanout?.fanoutGroupId || '' };
+  }
 
   if (createTask || isPlanCommand || isTaskCommand) {
     const cleanBody = text.replace(/^\/(?:plan|task)\s+/i, '').trim() || text;
@@ -676,7 +729,8 @@ function sendHumanRoomMessage(
 
     for (const bot of assignedTargets) {
       const titleLine = cleanBody.replace(new RegExp(`@${bot.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`, 'gi'), '').trim().split(/\r?\n/)[0] || cleanBody;
-      const autoReviewerId = !isPlanCommand && reviewerCandidate && reviewerCandidate.id !== bot.id
+      const wantAutoReview = autoReview === false ? false : true;
+      const autoReviewerId = wantAutoReview && !isPlanCommand && reviewerCandidate && reviewerCandidate.id !== bot.id
         ? reviewerCandidate.id
         : undefined;
       const task = createTeamTask(room.workspace, {
@@ -688,6 +742,7 @@ function sendHumanRoomMessage(
         reviewerBotId: autoReviewerId,
         roomId: room.id,
         requirePlanApproval: isPlanCommand,
+        ...(isolation === 'worktree' || isolation === 'workspace' ? { isolation } : {}),
       });
       let dispatchError = '';
       if (typeof dispatchTask === 'function') {

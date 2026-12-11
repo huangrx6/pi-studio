@@ -444,25 +444,48 @@ async function probeSingleEngine(spec, { env = buildEnrichedEnv(), customBinary 
     }
   }
 
-  if (!binaryPath) {
+  let acpBinaryPath = '';
+  let acpMode = 'none';
+  if (Array.isArray(spec.acpBinaries) && spec.acpBinaries.length > 0) {
+    for (const acpBin of spec.acpBinaries) {
+      const found = await resolveOne(acpBin);
+      if (found.binaryPath) {
+        acpBinaryPath = found.binaryPath;
+        acpMode = 'bridge';
+        break;
+      }
+    }
+  } else if (binaryPath && (spec.protocol === 'acp' || spec.acpNative)) {
+    acpBinaryPath = binaryPath;
+    acpMode = 'native';
+  }
+
+  if (!binaryPath && !acpBinaryPath) {
     return {
       ...spec,
       available: false,
       binaryPath: '',
       version: '',
       error: '',
+      acpAvailable: false,
+      acpBinaryPath: '',
+      acpMode: 'none',
       checkedAt: Date.now(),
     };
   }
 
-  const { version, error } = await probeBinaryVersion(binaryPath, spec, { env, stat: binaryStat });
+  const effectiveBin = binaryPath || acpBinaryPath;
+  const { version, error } = await probeBinaryVersion(effectiveBin, spec, { env, stat: binaryStat });
 
   return {
     ...spec,
     available: true,
-    binaryPath,
+    binaryPath: effectiveBin,
     version,
     error,
+    acpAvailable: Boolean(acpBinaryPath),
+    acpBinaryPath,
+    acpMode,
     checkedAt: Date.now(),
   };
 }
@@ -607,7 +630,10 @@ async function resolveEngineBinary(engineId, customEngine = {}, options = {}) {
   const env = applyStudioProxyEnv(buildEnrichedEnv(baseEnv));
   const customCmd = typeof customEngine?.binaryPath === 'string' ? customEngine.binaryPath.trim() : '';
   const probe = await probeSingleEngine(spec, { env, customBinary: customCmd });
-  const execEnv = probe.binaryPath ? prependBinaryDirToEnv(env, probe.binaryPath) : env;
+  let execEnv = probe.binaryPath ? prependBinaryDirToEnv(env, probe.binaryPath) : env;
+  if (probe.acpBinaryPath && probe.acpBinaryPath !== probe.binaryPath) {
+    execEnv = prependBinaryDirToEnv(execEnv, probe.acpBinaryPath);
+  }
   return { spec, probe, env: execEnv };
 }
 

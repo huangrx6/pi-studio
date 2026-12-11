@@ -27,7 +27,7 @@ export function useSidebarWidth() {
 
 type SidebarDrag = { pointerId: number; offset: number; min: number; max: number; appEl: HTMLElement | null; lastWidth: number | null };
 
-export function SidebarResizeHandle({ onResize }: { onResize: (width: number) => void }) {
+export function SidebarResizeHandle({ collapsed = false, onResize }: { collapsed?: boolean; onResize: (width: number) => void }) {
   const drag = useRef<SidebarDrag | null>(null);
   const [resizing, setResizing] = useState(false);
 
@@ -38,7 +38,7 @@ export function SidebarResizeHandle({ onResize }: { onResize: (width: number) =>
   }, [resizing]);
 
   function start(event: PointerEvent<HTMLDivElement>) {
-    if (event.button !== 0 || drag.current) return;
+    if (collapsed || event.button !== 0 || drag.current) return;
     event.preventDefault();
     const handle = event.currentTarget;
     const style = getComputedStyle(handle);
@@ -81,12 +81,13 @@ export function SidebarResizeHandle({ onResize }: { onResize: (width: number) =>
     role="separator"
     aria-label="调整侧边栏宽度"
     aria-orientation="vertical"
-    tabIndex={0}
+    aria-hidden={collapsed || undefined}
+    tabIndex={collapsed ? -1 : 0}
     onPointerDown={start}
     onPointerMove={move}
     onLostPointerCapture={finish}
     onKeyDown={(event) => {
-      if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+      if (collapsed || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
       const style = getComputedStyle(event.currentTarget);
       const min = parseFloat(style.getPropertyValue('--sidebar-min-width'));
       const max = parseFloat(style.getPropertyValue('--sidebar-max-width'));

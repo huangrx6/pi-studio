@@ -41,12 +41,15 @@ type MarkdownProps = {
   codeChrome?: boolean;
   /** While true, parse updates are coalesced so long streaming answers stay smooth. */
   streaming?: boolean;
+  /** Optional list of `@Name` mention targets to highlight inside Markdown prose. */
+  mentionNames?: readonly string[];
 };
 
 export const Markdown = memo(function Markdown({
   children,
   codeChrome = true,
   streaming = false,
+  mentionNames,
 }: MarkdownProps) {
   const text = useStreamingMarkdownText(children, streaming);
   const parts = streaming ? splitStreamingMarkdown(text) : null;
@@ -56,7 +59,7 @@ export const Markdown = memo(function Markdown({
   const render = (value: string, live: boolean) => (
     <MarkdownBoundary fallback={plain(value)}>
       <Suspense fallback={plain(value, true)}>
-        <LazyMarkdownRenderer codeChrome={codeChrome} streaming={live}>{value}</LazyMarkdownRenderer>
+        <LazyMarkdownRenderer codeChrome={codeChrome} streaming={live} mentionNames={mentionNames}>{value}</LazyMarkdownRenderer>
       </Suspense>
     </MarkdownBoundary>
   );

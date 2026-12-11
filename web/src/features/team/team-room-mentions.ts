@@ -22,7 +22,7 @@ export const ROOM_SLASH_COMMANDS: RoomSlashCommand[] = [
   {
     command: '/task',
     label: '派发任务',
-    description: '创建看板任务，交给指定成员执行',
+    description: '创建协作任务，交给指定成员执行',
   },
 ];
 

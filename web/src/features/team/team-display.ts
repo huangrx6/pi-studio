@@ -93,6 +93,69 @@ export function groupBoardTasks(tasks: TeamTask[], filters: BoardFilters = {}): 
     .filter((column) => !column.hideWhenEmpty || column.tasks.length > 0);
 }
 
+/** Simplified 5 user-facing Run states mapped from the 10 internal task statuses. */
+export type RunStageId = 'needs_you' | 'running' | 'in_review' | 'pending' | 'done';
+
+export const RUN_STAGE_ORDER: readonly RunStageId[] = ['needs_you', 'running', 'in_review', 'pending', 'done'];
+
+export const RUN_STAGE_META: Record<
+  RunStageId,
+  { label: string; tone: 'warning' | 'accent' | 'success' | 'neutral' }
+> = {
+  needs_you: { label: '需要你', tone: 'warning' },
+  running: { label: '运行中', tone: 'accent' },
+  in_review: { label: '待验收', tone: 'success' },
+  pending: { label: '待处理', tone: 'neutral' },
+  done: { label: '已完成', tone: 'neutral' },
+};
+
+export function runStageOfStatus(status: TeamTaskStatus): RunStageId | null {
+  switch (status) {
+    case 'blocked':
+    case 'changes_requested':
+      return 'needs_you';
+    case 'in_progress':
+    case 'auto_reviewing':
+    case 'planning':
+      return 'running';
+    case 'in_review':
+      return 'in_review';
+    case 'backlog':
+    case 'queued':
+      return 'pending';
+    case 'done':
+      return 'done';
+    default:
+      return null;
+  }
+}
+
+export function groupRoomRuns(tasks: TeamTask[]): Array<{
+  stage: RunStageId;
+  label: string;
+  tone: 'warning' | 'accent' | 'success' | 'neutral';
+  tasks: TeamTask[];
+}> {
+  const buckets: Record<RunStageId, TeamTask[]> = {
+    needs_you: [],
+    running: [],
+    in_review: [],
+    pending: [],
+    done: [],
+  };
+  for (const task of tasks) {
+    const stage = runStageOfStatus(task.status);
+    if (stage) buckets[stage].push(task);
+  }
+  return RUN_STAGE_ORDER
+    .filter((stage) => buckets[stage].length > 0)
+    .map((stage) => ({
+      stage,
+      ...RUN_STAGE_META[stage],
+      tasks: buckets[stage],
+    }));
+}
+
 function readGitPathToken(input: string, start: number): { raw: string; end: number } | null {
   let index = start;
   while (index < input.length && input[index] === ' ') index += 1;

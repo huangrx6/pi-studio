@@ -238,6 +238,21 @@
   to { transform: translateX(15px); }
 }
 
+/* Compact beam fit for 16px icon slots (todo rows, sidebar session rows, pills). */
+:is(.task-status-icon, .long-task-icon, .session-running, .tr-stream-pill) .live-glyph--beam {
+  width: 16px;
+}
+
+:is(.task-status-icon, .long-task-icon, .session-running, .tr-stream-pill) .live-glyph--beam i {
+  width: 9px;
+  animation-name: live-beam-sweep-compact;
+}
+
+@keyframes live-beam-sweep-compact {
+  from { transform: translateX(-3px); }
+  to { transform: translateX(10px); }
+}
+
 /* 6. Orbital Halo Ring: classic ultra-fine tapered arc */
 .live-glyph--ring {
   width: 14px;

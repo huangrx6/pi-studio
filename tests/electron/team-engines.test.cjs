@@ -92,6 +92,10 @@ test('official engine catalog excludes community wrappers, separates gemini-cli 
     }
   }
   assert.equal(specs.find((s) => s.id === 'antigravity-cli')?.installCommand, '');
+  assert.equal(specs.find((s) => s.id === 'antigravity-cli')?.acpNative, true);
+  assert.deepEqual(specs.find((s) => s.id === 'antigravity-cli')?.acpArgs, ['acp']);
+  assert.equal(specs.find((s) => s.id === 'antigravity-cli')?.mcpInjection, 'acp_session');
+  assert.deepEqual(specs.find((s) => s.id === 'pi-cli')?.acpBinaries, ['pi-acp']);
   assert.equal(specs.find((s) => s.id === 'kiro-cli')?.installCommand, '');
   assert.equal(specs.find((s) => s.id === 'opencode')?.installCommand, 'curl -fsSL https://opencode.ai/install | bash');
   assert.equal(specs.find((s) => s.id === 'claude-code')?.installCommand, 'npm install -g @anthropic-ai/claude-code');
@@ -996,4 +1000,396 @@ test('antigravity stream-json parsing, codex tool-call deduplication, and sequen
   assert.deepEqual(callOrder, ['SKILL评测官', '王霸天'], 'Sequential handoff must run A then B exactly once without double-firing B');
   const msgs = listRoomMessages(room.id);
   assert.equal(msgs.filter((m) => m.senderBotId === botB.id).length, 1);
+});
+
+test('ACP session pool reuses warm subprocess across turns and bridges live human permission approvals in-place', async (t) => {
+  const { dir, repo } = createFixture(t, { withGit: false });
+  const {
+    getAcpPoolStats,
+    replyEscalationMessage,
+    shutdownAcpSessions,
+    teamSetRoomBots,
+  } = require('../../electron/main/domains/team/index.cjs');
+  t.after(() => shutdownAcpSessions());
+
+  const mockAcp = path.join(dir, 'mock-acp-pool');
+  fs.writeFileSync(
+    mockAcp,
+    `#!${process.execPath}
+const readline = require('node:readline');
+if (process.argv.includes('--version')) {
+  console.log('acp-pool-mock 1.0.0');
+  process.exit(0);
+}
+const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });
+let initCount = 0;
+let turn = 0;
+let pendingPromptId = null;
+rl.on('line', (line) => {
+  const msg = JSON.parse(line);
+  if (msg.method === 'initialize') {
+    initCount += 1;
+    console.log(JSON.stringify({ jsonrpc: '2.0', id: msg.id, result: { protocolVersion: 1 } }));
+  } else if (msg.method === 'session/new') {
+    console.log(JSON.stringify({ jsonrpc: '2.0', id: msg.id, result: { sessionId: 'acp_pool_ses_1' } }));
+  } else if (msg.method === 'session/prompt') {
+    turn += 1;
+    if (turn === 1) {
+      pendingPromptId = msg.id;
+      console.log(JSON.stringify({
+        jsonrpc: '2.0',
+        id: 9001,
+        method: 'session/request_permission',
+        params: {
+          toolCall: { title: '写入 src/app.ts' },
+          options: [
+            { optionId: 'opt_allow_once', name: '允许一次', kind: 'allow_once' },
+            { optionId: 'opt_reject_once', name: '拒绝', kind: 'reject_once' },
+          ],
+        },
+      }));
+    } else {
+      console.log(JSON.stringify({
+        jsonrpc: '2.0',
+        method: 'session/update',
+        params: { update: { sessionUpdate: 'agent_message_chunk', content: { text: 'turn=' + turn + ' init=' + initCount + ' pid=' + process.pid } } },
+      }));
+      console.log(JSON.stringify({ jsonrpc: '2.0', id: msg.id, result: { stopReason: 'end_turn' } }));
+    }
+  } else if (msg.id === 9001 && pendingPromptId !== null) {
+    const chosen = msg.result?.outcome?.optionId || 'cancelled';
+    console.log(JSON.stringify({
+      jsonrpc: '2.0',
+      method: 'session/update',
+      params: { update: { sessionUpdate: 'agent_message_chunk', content: { text: 'approved=' + chosen + ' init=' + initCount + ' pid=' + process.pid } } },
+    }));
+    console.log(JSON.stringify({ jsonrpc: '2.0', id: pendingPromptId, result: { stopReason: 'end_turn' } }));
+    pendingPromptId = null;
+  }
+});
+`,
+    { mode: 0o755 },
+  );
+
+  const bot = saveTeamBot({
+    name: 'ACP 持久化代理',
+    engineId: 'custom-acp',
+    enginePermissionMode: 'cli_default',
+    customEngine: { binaryPath: mockAcp, args: ['acp'] },
+  });
+  const room = teamCreateRoom(repo, 'ACP 审批频道');
+  teamSetRoomBots(repo, room.id, [bot.id]);
+  const task = createTeamTask(repo, { title: '验证 ACP 长连接与审批', assigneeBotId: bot.id, roomId: room.id });
+
+  const { registerPendingAcpPermission } = require('../../electron/main/domains/team/index.cjs');
+  const { postRoomMessage } = require('../../electron/main/domains/team/team-mailbox.cjs');
+
+  let escalationMsgId = '';
+  const firstTurnPromise = executeAcpAdapter({
+    task,
+    bot,
+    worktreeInfo: { cwd: repo, isolated: false },
+    prompt: 'First turn needing permission',
+    sessionPoolKey: `test:${task.id}:${bot.id}`,
+    keepAlive: true,
+    onPermissionRequest: ({ toolCall, options }) => {
+      const msg = postRoomMessage(room.id, {
+        taskId: task.id,
+        senderType: 'bot',
+        senderBotId: bot.id,
+        messageKind: 'escalation',
+        content: `请求权限确认：${toolCall?.title || ''}`,
+        payload: { kind: 'acp_permission', acpOptions: options, options: options.map((o) => o.name) },
+        resolved: false,
+      });
+      escalationMsgId = msg.id;
+      return new Promise((resolve) => {
+        registerPendingAcpPermission(msg.id, { options, resolve });
+      });
+    },
+  });
+
+  // Wait until the ACP subprocess emits session/request_permission.
+  for (let i = 0; i < 60 && !escalationMsgId; i += 1) {
+    await new Promise((r) => setTimeout(r, 25));
+  }
+  assert.ok(escalationMsgId, 'ACP permission request must post an escalation card');
+  assert.equal(getAcpPoolStats().pendingPermissions, 1);
+
+  const replyRes = replyEscalationMessage(escalationMsgId, { reply: '允许一次', optionId: 'opt_allow_once' });
+  assert.equal(replyRes.escalation.resolved, true);
+  assert.equal(replyRes.escalation.payload.resumeState, 'live_resumed');
+
+  const first = await firstTurnPromise;
+  assert.equal(first.status, 'completed');
+  assert.equal(first.reusedSession, false);
+  assert.match(first.summary, /approved=opt_allow_once init=1/);
+  const firstPid = first.summary.match(/pid=(\d+)/)?.[1];
+  assert.ok(firstPid);
+  assert.equal(getAcpPoolStats().activeSessions, 1);
+
+  // Second turn on the same pool key reuses the warm process & sessionId without re-initializing.
+  const second = await executeAcpAdapter({
+    task,
+    bot,
+    worktreeInfo: { cwd: repo, isolated: false },
+    prompt: 'Second turn reusing session',
+    sessionPoolKey: `test:${task.id}:${bot.id}`,
+    keepAlive: true,
+  });
+  assert.equal(second.status, 'completed');
+  assert.equal(second.reusedSession, true);
+  assert.match(second.summary, new RegExp(`turn=2 init=1 pid=${firstPid}`));
+
+  shutdownAcpSessions();
+  assert.equal(getAcpPoolStats().activeSessions, 0);
+});
+
+test('ensureProjectDefaultRoom bootstraps zero-config Lead and room, and composer raceBotIds launches Best-of-N', async (t) => {
+  const { repo } = createFixture(t);
+  const {
+    createFanoutBatch,
+    ensureProjectDefaultRoom,
+    sendHumanRoomMessage,
+    teamSetRoomBots,
+  } = require('../../electron/main/domains/team/index.cjs');
+
+  const first = ensureProjectDefaultRoom(repo);
+  assert.equal(first.bootstrapped, true);
+  assert.equal(first.bots.length, 1);
+  assert.equal(first.bots[0].roleKind, 'lead');
+  assert.equal(first.rooms.length, 1);
+  assert.equal(first.room.name, '主协作频道');
+  assert.deepEqual(first.room.botIds, [first.bots[0].id]);
+
+  // Calling again is idempotent.
+  const second = ensureProjectDefaultRoom(repo);
+  assert.equal(second.bootstrapped, false);
+  assert.equal(second.rooms.length, 1);
+
+  // Composer raceBotIds triggers Best-of-N fanout directly from room chat.
+  const workerB = saveTeamBot({ name: '方案 B 工程师', engineId: 'pi-studio', roleKind: 'worker' });
+  teamSetRoomBots(repo, first.room.id, [first.bots[0].id, workerB.id]);
+  const res = sendHumanRoomMessage(
+    first.room.id,
+    {
+      content: '优化缓存命中率',
+      createTask: true,
+      isolation: 'worktree',
+      raceBotIds: [first.bots[0].id, workerB.id],
+    },
+    { createFanout: createFanoutBatch },
+  );
+  assert.ok(res.fanoutGroupId);
+  assert.equal(res.createdTasks.length, 2);
+  assert.ok(res.createdTasks.every((item) => item.fanoutGroupId === res.fanoutGroupId));
+});
+
+test('room-linked task execution streams live bot message with tool outputs and final Markdown directly in room chat', async (t) => {
+  const { repo } = createFixture(t);
+  const { setTeamTaskExecutorForTest, teamSetRoomBots } = require('../../electron/main/domains/team/index.cjs');
+  const bot = saveTeamBot({ name: 'Team Leader', engineId: 'pi-studio', roleKind: 'lead' });
+  const room = teamCreateRoom(repo, '代码审查频道');
+  teamSetRoomBots(repo, room.id, [bot.id]);
+  const task = createTeamTask(repo, {
+    title: '审查冗余代码',
+    description: '列出可以清理的无用文件',
+    assigneeBotId: bot.id,
+    roomId: room.id,
+    isolationMode: 'workspace',
+  });
+
+  setTeamTaskExecutorForTest(async ({ onTranscriptUpdate }) => {
+    onTranscriptUpdate?.([
+      {
+        role: 'assistant',
+        content: [
+          { type: 'thinking', thinking: '先统计各目录文件数量' },
+          { type: 'toolCall', id: 'tc-1', name: 'bash', arguments: { command: 'wc -l' }, status: 'running' },
+        ],
+      },
+    ]);
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    return {
+      status: 'completed',
+      summary: '审查完成',
+      tokens: 320,
+      costUsd: 0.01,
+      transcript: [
+        {
+          role: 'assistant',
+          content: [
+            { type: 'thinking', thinking: '先统计各目录文件数量' },
+            { type: 'toolCall', id: 'tc-1', name: 'bash', arguments: { command: 'wc -l' } },
+            { type: 'text', text: '## 审查结论\n\n未发现明显死代码。' },
+          ],
+        },
+        {
+          role: 'toolResult',
+          toolCallId: 'tc-1',
+          content: [{ type: 'text', text: '<harness>\nfiles=12\n</harness>' }],
+          isError: false,
+        },
+      ],
+    };
+  });
+  t.after(() => setTeamTaskExecutorForTest(null));
+
+  dispatchTeamTask(task.id);
+  await waitForTeamExecutionsForTest();
+
+  const msgs = listRoomMessages(room.id, { limit: 20 });
+  const liveChatMsg = msgs.find((m) => m.messageKind === 'chat' && m.taskId === task.id && m.payload?.taskRun);
+  assert.ok(liveChatMsg, 'expected live Bot chat message for room-linked task');
+  assert.equal(liveChatMsg.payload.streaming, false);
+  assert.equal(liveChatMsg.content, '## 审查结论\n\n未发现明显死代码。');
+  assert.equal(liveChatMsg.payload.thinking, '先统计各目录文件数量');
+  assert.equal(liveChatMsg.payload.toolCalls.length, 1);
+  assert.equal(liveChatMsg.payload.toolCalls[0].output, 'files=12');
+
+  const reviewMsg = msgs.find((m) => m.messageKind === 'review_ready' && m.taskId === task.id);
+  assert.ok(reviewMsg);
+  assert.equal(reviewMsg.payload.hasLiveMessage, true);
+});
+
+test('ACP adapter applies engineModel (resolving bare IDs against provider/model configOptions) and engineReasoning', async (t) => {
+  const { dir, repo } = createFixture(t);
+  const { resolveAcpModelValue, shutdownAcpSessions } = require('../../electron/main/domains/team/engines/adapters/acp-adapter.cjs');
+  t.after(() => shutdownAcpSessions());
+
+  const sampleOptions = [
+    {
+      id: 'model',
+      category: 'model',
+      currentValue: 'opencode/big-pickle',
+      options: [
+        { value: 'opencode/big-pickle', name: 'OpenCode/Big Pickle' },
+        { value: 'opencode/deepseek-v4.1-flash', name: 'OpenCode/DeepSeek V4.1 Flash' },
+        { value: 'opencode-go/deepseek-v4.1-flash', name: 'OpenCode Go/DeepSeek V4.1 Flash' },
+        { value: 'deepseek/deepseek-flash', name: 'DeepSeek/Flash' },
+      ],
+    },
+  ];
+  assert.equal(resolveAcpModelValue('deepseek-v4.1-flash', { configOptions: sampleOptions }), 'opencode/deepseek-v4.1-flash');
+  assert.equal(resolveAcpModelValue('opencode-go/deepseek-v4.1-flash', { configOptions: sampleOptions }), 'opencode-go/deepseek-v4.1-flash');
+  assert.equal(resolveAcpModelValue('deepseek-flash', { configOptions: sampleOptions }), 'deepseek/deepseek-flash');
+
+  const mockAcp = path.join(dir, 'mock-acp-model.cjs');
+  fs.writeFileSync(
+    mockAcp,
+    `#!${process.execPath}
+const readline = require('node:readline');
+if (process.argv.includes('--version')) {
+  console.log('acp-model-mock 1.0.0');
+  process.exit(0);
+}
+let currentModel = 'opencode/big-pickle';
+let currentEffort = 'low';
+function configOptions() {
+  return [
+    {
+      id: 'model',
+      category: 'model',
+      currentValue: currentModel,
+      options: [
+        { value: 'opencode/big-pickle' },
+        { value: 'opencode/deepseek-v4.1-flash' },
+        { value: 'opencode-go/deepseek-v4.1-flash' },
+      ],
+    },
+    ...(currentModel !== 'opencode/big-pickle' ? [{
+      id: 'effort',
+      category: 'thought_level',
+      currentValue: currentEffort,
+      options: [{ value: 'low' }, { value: 'medium' }, { value: 'high' }],
+    }] : []),
+  ];
+}
+const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });
+rl.on('line', (line) => {
+  const msg = JSON.parse(line);
+  if (msg.method === 'initialize') {
+    console.log(JSON.stringify({ jsonrpc: '2.0', id: msg.id, result: { protocolVersion: 1 } }));
+  } else if (msg.method === 'session/new') {
+    console.log(JSON.stringify({ jsonrpc: '2.0', id: msg.id, result: { sessionId: 'acp_ses_model', configOptions: configOptions() } }));
+  } else if (msg.method === 'session/set_config_option') {
+    if (msg.params?.configId === 'model') currentModel = msg.params.value;
+    if (msg.params?.configId === 'effort') currentEffort = msg.params.value;
+    console.log(JSON.stringify({ jsonrpc: '2.0', id: msg.id, result: { configOptions: configOptions() } }));
+  } else if (msg.method === 'session/prompt') {
+    console.log(JSON.stringify({
+      jsonrpc: '2.0',
+      method: 'session/update',
+      params: { update: { sessionUpdate: 'agent_message_chunk', content: { text: 'model=' + currentModel + ' effort=' + currentEffort } } },
+    }));
+    console.log(JSON.stringify({ jsonrpc: '2.0', id: msg.id, result: { stopReason: 'end_turn' } }));
+  }
+});
+`,
+    { mode: 0o755 },
+  );
+
+  const bot = saveTeamBot({
+    name: 'OpenCode 模型测试',
+    engineId: 'custom-acp',
+    engineModel: 'deepseek-v4.1-flash',
+    engineReasoning: 'high',
+    customEngine: { binaryPath: mockAcp, args: ['acp'] },
+  });
+  const task = createTeamTask(repo, { title: '验证 ACP 模型切换', assigneeBotId: bot.id });
+  const poolKey = `test:model:${task.id}:${bot.id}`;
+
+  const first = await executeAcpAdapter({
+    task,
+    bot,
+    worktreeInfo: { cwd: repo, isolated: false },
+    prompt: 'First prompt',
+    sessionPoolKey: poolKey,
+    keepAlive: true,
+  });
+  assert.equal(first.status, 'completed');
+  assert.match(first.summary, /model=opencode\/deepseek-v4\.1-flash effort=high/);
+
+  // Reusing the warm session after editing the bot's model switches the active model in-place.
+  const second = await executeAcpAdapter({
+    task,
+    bot: { ...bot, engineModel: 'opencode-go/deepseek-v4.1-flash', engineReasoning: 'medium' },
+    worktreeInfo: { cwd: repo, isolated: false },
+    prompt: 'Second prompt',
+    sessionPoolKey: poolKey,
+    keepAlive: true,
+  });
+  assert.equal(second.status, 'completed');
+  assert.equal(second.reusedSession, true);
+  assert.match(second.summary, /model=opencode-go\/deepseek-v4\.1-flash effort=medium/);
+
+  shutdownAcpSessions();
+});
+
+test('resolveAcpPermissionRequest never approves negated replies and prioritizes exact option names', () => {
+  const {
+    registerPendingAcpPermission,
+    resolveAcpPermissionRequest,
+  } = require('../../electron/main/domains/team/engines/adapters/acp-adapter.cjs');
+
+  const options = [
+    { optionId: 'allow-1', name: '允许一次', kind: 'allow_once' },
+    { optionId: 'reject-1', name: '拒绝', kind: 'reject_once' },
+  ];
+
+  const runCase = (id, reply) => {
+    let outcome = null;
+    registerPendingAcpPermission(id, {
+      options,
+      resolve(res) { outcome = res; },
+    });
+    assert.equal(resolveAcpPermissionRequest(id, { reply }), true);
+    return outcome;
+  };
+
+  assert.deepEqual(runCase('perm-neg-zh', '不允许'), { outcome: { outcome: 'selected', optionId: 'reject-1' } });
+  assert.deepEqual(runCase('perm-neg-en', "don't allow"), { outcome: { outcome: 'selected', optionId: 'reject-1' } });
+  assert.deepEqual(runCase('perm-neg-ok', 'not ok'), { outcome: { outcome: 'selected', optionId: 'reject-1' } });
+  assert.deepEqual(runCase('perm-pos-zh', '允许'), { outcome: { outcome: 'selected', optionId: 'allow-1' } });
+  assert.deepEqual(runCase('perm-exact', '拒绝'), { outcome: { outcome: 'selected', optionId: 'reject-1' } });
 });

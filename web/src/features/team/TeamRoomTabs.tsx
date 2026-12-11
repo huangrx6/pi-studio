@@ -1,22 +1,16 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import {
-  Columns2,
-  Columns3,
-  FolderOpen,
-  MessagesSquare,
+  MessageSquare,
   Plus,
   TerminalSquare,
   UserPlus,
   Users,
   X,
 } from 'lucide-react';
+import { tabCloseActions } from '../../shared/lib/tab-close-actions';
+import { ActionMenu, type MenuAction } from '../../shared/ui/ActionMenu';
+import { ScrollableTabList } from '../../shared/ui/ScrollableTabList';
 import type { TeamRoom, TeamRoomViewMode, TeamWallRoomBadge } from '../../types/team';
-
-const roomViews = [
-  { id: 'chat', label: '群聊', icon: MessagesSquare },
-  { id: 'split', label: '群聊 + 终端', icon: Columns2 },
-  { id: 'cli-wall', label: '终端墙', icon: TerminalSquare },
-] as const;
 
 export function TeamRoomTabs({
   projectName,
@@ -26,13 +20,15 @@ export function TeamRoomTabs({
   viewMode,
   badges,
   unreadRoomIds,
+  documentTabs,
+  gitControls,
   onSelectRoom,
-  onCloseRoom,
+  onCloseRooms,
+  onReorderRoom,
   onOpenExistingRoom,
   onCreateRoom,
   onChangeViewMode,
   onManageMembers,
-  onOpenBoard,
 }: {
   projectName: string;
   rooms: TeamRoom[];
@@ -41,16 +37,21 @@ export function TeamRoomTabs({
   viewMode: TeamRoomViewMode;
   badges: Record<string, TeamWallRoomBadge>;
   unreadRoomIds: Set<string>;
+  documentTabs?: ReactNode;
+  gitControls?: ReactNode;
   onSelectRoom: (roomId: string) => void;
-  onCloseRoom: (roomId: string) => void;
+  onCloseRooms: (roomIds: string[], keepId?: string) => void;
+  onReorderRoom: (fromId: string, toId: string) => void;
   onOpenExistingRoom: (roomId: string) => void;
   onCreateRoom: () => void;
   onChangeViewMode: (mode: TeamRoomViewMode) => void;
-  onManageMembers: () => void;
-  onOpenBoard: () => void;
+  onManageMembers: (roomId?: string) => void;
 }) {
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [menu, setMenu] = useState<{ tabId: string; anchor: HTMLElement; point?: { x: number; y: number } }>();
   const pickerRef = useRef<HTMLDivElement>(null);
+  const dragRef = useRef('');
+  const menuId = useId();
 
   const roomById = new Map(rooms.map((r) => [r.id, r]));
   const openRooms = openRoomIds
@@ -59,8 +60,12 @@ export function TeamRoomTabs({
   const closedRooms = rooms.filter((r) => !openRoomIds.includes(r.id));
   const activeBadge = badges[activeRoom.id];
   const memberCount = activeRoom.botIds.length;
-  const membersLabel = memberCount ? `管理群聊成员（${memberCount} 位）` : '邀请成员';
+  const membersLabel = memberCount ? `管理频道 Bots（${memberCount} 位）` : '邀请 Bot';
   const MemberIcon = memberCount ? Users : UserPlus;
+
+  useEffect(() => {
+    setMenu(undefined);
+  }, [activeRoom.id, openRooms.length]);
 
   useEffect(() => {
     if (!pickerOpen) return;
@@ -80,14 +85,78 @@ export function TeamRoomTabs({
     };
   }, [pickerOpen]);
 
+  const menuActions: MenuAction[] = menu
+    ? [
+        {
+          id: 'manage-bots',
+          label: '管理频道 Bots',
+          run: () => onManageMembers(menu.tabId),
+        },
+        {
+          id: 'create-room',
+          label: '新建项目群聊…',
+          run: () => onCreateRoom(),
+        },
+        ...tabCloseActions(openRooms, menu.tabId, onCloseRooms),
+      ]
+    : [];
+
   return (
-    <div className="tm-room-tabs-bar" role="region" aria-label={`${projectName} 群聊页签与视图切换`}>
-      <div className="tm-room-project" title={projectName}>
-        <FolderOpen size={14} aria-hidden="true" />
-        <span>{projectName}</span>
-      </div>
+    <div
+      className="tm-room-tabs-bar"
+      role="region"
+      aria-label={`${projectName} 群聊页签与视图切换`}
+      onContextMenu={(event) => {
+        if (documentTabs) return;
+        const slot = (event.target as Element).closest<HTMLElement>('[data-tab-id]');
+        if (!slot?.dataset.tabId) return;
+        event.preventDefault();
+        setPickerOpen(false);
+        setMenu({
+          tabId: slot.dataset.tabId,
+          anchor: slot,
+          point: { x: event.clientX, y: event.clientY },
+        });
+      }}
+    >
       <div className="tm-room-tab-region">
-        <div className="tm-room-tabs-strip" role="tablist" aria-label="已打开的群聊页签">
+        {documentTabs ? (
+          documentTabs
+        ) : (
+          <>
+        <ScrollableTabList
+          className="tm-room-tabs-strip"
+          activeId={activeRoom.id}
+          label="已打开的群聊页签"
+          onKeyDown={(event) => {
+            const tabs = Array.from(event.currentTarget.querySelectorAll<HTMLElement>('[role="tab"]'));
+            const current = (event.target as Element).closest<HTMLElement>('[role="tab"]');
+            const index = current ? tabs.indexOf(current) : -1;
+            if (index < 0) return;
+            if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) {
+              const tabId = current?.dataset.tabId;
+              if (!tabId) return;
+              event.preventDefault();
+              setMenu({ tabId, anchor: current });
+              return;
+            }
+            const next =
+              event.key === 'ArrowRight'
+                ? (index + 1) % tabs.length
+                : event.key === 'ArrowLeft'
+                  ? (index + tabs.length - 1) % tabs.length
+                  : event.key === 'Home'
+                    ? 0
+                    : event.key === 'End'
+                      ? tabs.length - 1
+                      : -1;
+            if (next >= 0) {
+              event.preventDefault();
+              tabs[next].focus();
+              tabs[next].click();
+            }
+          }}
+        >
           {openRooms.map((room) => {
             const isActive = room.id === activeRoom.id;
             const badge = badges[room.id];
@@ -100,15 +169,40 @@ export function TeamRoomTabs({
               <div
                 key={room.id}
                 role="tab"
+                data-tab-id={room.id}
+                data-current-tab={isActive || undefined}
                 aria-selected={isActive}
+                aria-keyshortcuts="Shift+F10"
                 tabIndex={isActive ? 0 : -1}
                 className={`tm-room-tab${isActive ? ' is-active' : ''}${hasAwaiting ? ' is-awaiting' : ''}`}
                 title={`${room.name}${hasAwaiting ? ' · 有 CLI 等待确认' : hasRunning ? ` · ${badge?.runningCount} 个 CLI 运行中` : ''}`}
+                draggable
+                onDragStart={(event) => {
+                  dragRef.current = room.id;
+                  event.dataTransfer.effectAllowed = 'move';
+                  event.dataTransfer.setData('text/plain', room.name);
+                }}
+                onDragEnd={() => {
+                  dragRef.current = '';
+                }}
+                onDragOver={(event) => {
+                  if (dragRef.current) event.preventDefault();
+                }}
+                onDrop={(event) => {
+                  if (dragRef.current) {
+                    event.preventDefault();
+                    onReorderRoom(dragRef.current, room.id);
+                    dragRef.current = '';
+                  }
+                }}
+                onMouseDown={(event) => {
+                  if (event.button === 1) event.preventDefault();
+                }}
                 onClick={() => onSelectRoom(room.id)}
                 onAuxClick={(event) => {
-                  if (event.button === 1 && openRooms.length > 1) {
+                  if (event.button === 1) {
                     event.preventDefault();
-                    onCloseRoom(room.id);
+                    onCloseRooms([room.id]);
                   }
                 }}
                 onKeyDown={(event) => {
@@ -130,24 +224,23 @@ export function TeamRoomTabs({
                 ) : hasHibernated ? (
                   <span className="tm-room-tab-dot is-hibernated" aria-label="已休眠" />
                 ) : null}
-                {openRooms.length > 1 && (
-                  <button
-                    type="button"
-                    className="tm-room-tab-close"
-                    aria-label={`关闭页签 ${room.name}（后台进程保持运行）`}
-                    title="关闭页签（不终止后台终端）"
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      onCloseRoom(room.id);
-                    }}
-                  >
-                    <X size={11} aria-hidden="true" />
-                  </button>
-                )}
+                <button
+                  type="button"
+                  className="tm-room-tab-close"
+                  aria-label={`关闭页签 ${room.name}`}
+                  title="关闭标签页（不终止后台任务）"
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    onCloseRooms([room.id]);
+                  }}
+                >
+                  <X size={12} aria-hidden="true" />
+                </button>
               </div>
             );
           })}
-        </div>
+        </ScrollableTabList>
+
         <div className="tm-room-tab-add-wrap" ref={pickerRef}>
           <button
             type="button"
@@ -208,42 +301,51 @@ export function TeamRoomTabs({
             </div>
           )}
         </div>
+          </>
+        )}
       </div>
 
       <div className="tm-room-header-tools">
-        <div className="tm-room-mode-switch" role="group" aria-label="群聊视图">
-          {roomViews.map(({ id, label, icon: Icon }) => (
-            <button
-              key={id}
-              type="button"
-              aria-label={label}
-              aria-pressed={viewMode === id}
-              title={label}
-              className={`tm-room-mode-btn${viewMode === id ? ' is-active' : ''}`}
-              onClick={() => onChangeViewMode(id)}
-            >
-              <Icon size={13} aria-hidden="true" />
-              <span className="tm-room-mode-label">{label}</span>
-              {id === 'cli-wall' && ((activeBadge?.awaitingCount ?? 0) > 0 ? (
-                <span className="tm-room-mode-count is-awaiting" title="等待输入">{activeBadge?.awaitingCount}</span>
-              ) : (activeBadge?.runningCount ?? 0) > 0 ? (
-                <span className="tm-room-mode-count is-running" title="运行中">{activeBadge?.runningCount}</span>
-              ) : null)}
-            </button>
-          ))}
-        </div>
-        <div className="tm-room-actions" role="group" aria-label="群聊操作">
-          <button type="button" className={`tm-room-action${memberCount ? '' : ' is-invite'}`}
-            aria-label={membersLabel} title={membersLabel} onClick={onManageMembers}>
-            <MemberIcon size={15} aria-hidden="true" />
-            <span className={memberCount ? 'tm-room-member-count' : 'tm-room-action-label'}>{memberCount || '邀请成员'}</span>
+        {gitControls}
+        <div className="tm-room-actions" role="group" aria-label="协作操作">
+          <button
+            type="button"
+            className={`tm-room-action${viewMode !== 'chat' ? ' is-active' : ''}`}
+            aria-label={viewMode === 'chat' ? '切换到终端模式' : '返回群聊模式'}
+            aria-pressed={viewMode !== 'chat'}
+            title={viewMode === 'chat' ? '切换到终端模式' : '返回群聊模式'}
+            onClick={() => onChangeViewMode(viewMode === 'chat' ? 'cli-wall' : 'chat')}
+          >
+            {viewMode === 'chat' ? <TerminalSquare size={15} aria-hidden="true" /> : <MessageSquare size={15} aria-hidden="true" />}
+            {(activeBadge?.awaitingCount ?? 0) > 0 ? (
+              <span className="tm-room-mode-count is-awaiting" title="等待输入">{activeBadge?.awaitingCount}</span>
+            ) : (activeBadge?.runningCount ?? 0) > 0 ? (
+              <span className="tm-room-mode-count is-running" title="运行中">{activeBadge?.runningCount}</span>
+            ) : null}
           </button>
-          <button type="button" className="tm-room-action"
-            aria-label="打开项目看板" title="打开项目看板" onClick={onOpenBoard}>
-            <Columns3 size={15} aria-hidden="true" />
+          <button
+            type="button"
+            className={`tm-room-action${memberCount ? '' : ' is-invite'}`}
+            aria-label={membersLabel}
+            title={membersLabel}
+            onClick={() => onManageMembers(activeRoom.id)}
+          >
+            <MemberIcon size={15} aria-hidden="true" />
           </button>
         </div>
       </div>
+
+      {menu && (
+        <ActionMenu
+          id={menuId}
+          className="tab-close-menu"
+          label="群聊标签页操作"
+          anchor={menu.anchor}
+          {...(menu.point ?? { placement: 'below' as const })}
+          items={menuActions}
+          onClose={() => setMenu(undefined)}
+        />
+      )}
     </div>
   );
 }

@@ -85,11 +85,12 @@ test('team-webgl-pool enforces <= 2 active leases with LRU eviction and clean re
   assert.deepEqual(released, ['p2', 'p1-v2', 'p3']);
 });
 
-test('resolveWallGridLayout adapts cleanly across 1/2/3/4/6 bots, narrow widths, and zoomed panes', () => {
+test('resolveWallGridLayout defaults to single-pane tabs and caps split mode at 2 side-by-side panes', () => {
   assert.deepEqual(resolveWallGridLayout(1, 1400), { columns: 1, rows: 1, maxVisible: 1, isNarrow: false });
-  assert.deepEqual(resolveWallGridLayout(2, 1400), { columns: 2, rows: 1, maxVisible: 2, isNarrow: false });
-  assert.deepEqual(resolveWallGridLayout(3, 1400), { columns: 2, rows: 2, maxVisible: 4, isNarrow: false });
-  assert.deepEqual(resolveWallGridLayout(6, 1400), { columns: 2, rows: 2, maxVisible: 4, isNarrow: false });
-  assert.deepEqual(resolveWallGridLayout(4, 780), { columns: 1, rows: 1, maxVisible: 1, isNarrow: true });
-  assert.deepEqual(resolveWallGridLayout(4, 1400, 'bot-2'), { columns: 1, rows: 1, maxVisible: 1, isNarrow: false });
+  assert.deepEqual(resolveWallGridLayout(2, 1400), { columns: 1, rows: 1, maxVisible: 1, isNarrow: false });
+  assert.deepEqual(resolveWallGridLayout(6, 1400), { columns: 1, rows: 1, maxVisible: 1, isNarrow: false });
+  assert.deepEqual(resolveWallGridLayout(2, 1400, 'split'), { columns: 2, rows: 1, maxVisible: 2, isNarrow: false });
+  assert.deepEqual(resolveWallGridLayout(6, 1400, 'split'), { columns: 2, rows: 1, maxVisible: 2, isNarrow: false });
+  assert.deepEqual(resolveWallGridLayout(1, 1400, 'split'), { columns: 1, rows: 1, maxVisible: 1, isNarrow: false });
+  assert.deepEqual(resolveWallGridLayout(4, 780, 'split'), { columns: 1, rows: 1, maxVisible: 1, isNarrow: true });
 });

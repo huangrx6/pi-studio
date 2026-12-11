@@ -6,7 +6,17 @@ const capabilityOverlay = require('./capability-overlay.cjs');
 const teamMcpBridge = require('./team-mcp-bridge.cjs');
 const { executePiStudioAdapter } = require('./adapters/pi-studio-adapter.cjs');
 const { executeStreamCliAdapter } = require('./adapters/stream-cli-adapter.cjs');
-const { executeAcpAdapter } = require('./adapters/acp-adapter.cjs');
+const {
+  cancelPendingAcpPermission,
+  closeAcpSession,
+  closeAcpSessionsForBot,
+  executeAcpAdapter,
+  getAcpPoolStats,
+  hasPendingAcpPermission,
+  registerPendingAcpPermission,
+  resolveAcpPermissionRequest,
+  shutdownAcpSessions,
+} = require('./adapters/acp-adapter.cjs');
 const { executePtyAdapter } = require('./adapters/pty-adapter.cjs');
 
 /**
@@ -126,6 +136,21 @@ function readEnginePreferenceSafe(engineId) {
   }
 }
 
+async function shouldPreferAcp(spec, effectiveBot) {
+  if (spec.protocol === 'acp') return true;
+  if (effectiveBot?.customEngine?.preferProtocol === 'stream-json') return false;
+  if (spec.acpNative && !effectiveBot?.customEngine?.binaryPath) return true;
+  if (Array.isArray(spec.acpBinaries) && spec.acpBinaries.length > 0 && !effectiveBot?.customEngine?.binaryPath) {
+    try {
+      const { probe } = await discovery.resolveEngineBinary(spec.id, effectiveBot.customEngine);
+      return Boolean(probe?.acpAvailable && probe?.acpMode === 'bridge');
+    } catch {
+      return false;
+    }
+  }
+  return false;
+}
+
 async function executeWithEngineAdapter({
   task,
   bot,
@@ -135,6 +160,9 @@ async function executeWithEngineAdapter({
   signal,
   onTeamChange,
   onTranscriptUpdate,
+  onPermissionRequest,
+  sessionPoolKey = '',
+  keepAlive,
 }) {
   const spec = catalog.getEngineSpec(bot?.engineId);
   const effectiveBot = spec.id === 'pi-studio'
@@ -161,6 +189,7 @@ async function executeWithEngineAdapter({
     ? `${prompt}\n${overlay.skillPromptBlock}`
     : prompt;
 
+  let overlayClaimed = false;
   try {
     if (effectiveBot.engineLaunchMode === 'terminal' || spec.protocol === 'pty') {
       return await executePtyAdapter({
@@ -173,15 +202,20 @@ async function executeWithEngineAdapter({
         onTranscriptUpdate,
       });
     }
-    if (spec.protocol === 'acp') {
+    const preferAcp = await shouldPreferAcp(spec, effectiveBot);
+    if (preferAcp) {
       return await executeAcpAdapter({
         task,
         bot: effectiveBot,
         worktreeInfo,
         prompt: effectivePrompt,
         overlay,
+        onOverlayClaimed: () => { overlayClaimed = true; },
         signal,
         onTranscriptUpdate,
+        onPermissionRequest,
+        sessionPoolKey,
+        keepAlive,
       });
     }
     return await executeStreamCliAdapter({
@@ -194,7 +228,7 @@ async function executeWithEngineAdapter({
       onTranscriptUpdate,
     });
   } finally {
-    overlay.cleanup();
+    if (!overlayClaimed) overlay.cleanup();
   }
 }
 
@@ -204,10 +238,18 @@ module.exports = {
   ...capabilityOverlay,
   ...teamMcpBridge,
   applyEngineSettingsToBot,
+  cancelPendingAcpPermission,
+  closeAcpSession,
+  closeAcpSessionsForBot,
   executeAcpAdapter,
   executePiStudioAdapter,
   executePtyAdapter,
   executeStreamCliAdapter,
   executeWithEngineAdapter,
+  getAcpPoolStats,
+  hasPendingAcpPermission,
+  registerPendingAcpPermission,
+  resolveAcpPermissionRequest,
+  shutdownAcpSessions,
   splitCliArgs,
 };

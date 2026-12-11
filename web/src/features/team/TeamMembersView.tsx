@@ -44,7 +44,7 @@ import { TeamAvatarPicker, TeamBotAvatar } from './TeamBotAvatar';
 import { TeamBotTemplateEditorModal } from './TeamBotTemplateEditorModal';
 import { TeamBotDetailDrawer } from './TeamDetailDrawers';
 import { ENGINE_META, TeamEngineBadge, TeamEngineIcon } from './TeamEngineBadge';
-import { TeamHeroSculpture, TeamWorkspaceShell, type TeamOpsMetric } from './TeamStage';
+import { TeamHeroSculpture, TeamWorkspaceShell } from './TeamStage';
 import { useTeamWorkspace } from './useTeamWorkspace';
 
 const ROLE_OPTIONS: { value: TeamBotRoleKind; label: string }[] = [
@@ -143,7 +143,7 @@ export function BotEditorDialog({
   const [defaultIsolation, setDefaultIsolation] = useState<TeamIsolationMode>(
     bot?.defaultIsolation || template?.defaultIsolation || teamSettings?.defaultIsolation || 'worktree',
   );
-  const [maxConcurrent, setMaxConcurrent] = useState(String(bot?.runtimeOverrides?.maxConcurrent ?? 1));
+  const maxConcurrent = String(bot?.runtimeOverrides?.maxConcurrent ?? 1);
   const [description, setDescription] = useState(bot?.description || template?.description || '');
   const [instructions, setInstructions] = useState(bot?.instructions || template?.instructions || '');
   const [harnessId, setHarnessId] = useState(bot?.harnessId || '');
@@ -205,8 +205,8 @@ export function BotEditorDialog({
 
   return (
     <SettingsDialog
-      title={bot ? `编辑 AI 成员 · ${bot.name}` : template ? `从模板创建 · ${template.name}` : '新建 AI 成员'}
-      description="每个 AI 成员均可绑定任意官方 Coding Agent CLI、模型、执行主机与按需隔离的 Skill / MCP 能力。"
+      title={bot ? `编辑 Bot · ${bot.name}` : template ? `从模板创建 · ${template.name}` : '新建 Bot'}
+      description="为 Bot 设定角色指令，并绑定官方 CLI 引擎（优先走 ACP 长连接）与权限策略。"
       action={bot ? '保存修改' : '创建成员'}
       busy={busy}
       loading={false}
@@ -264,18 +264,23 @@ export function BotEditorDialog({
       <div className="team-bot-form">
         <div className="team-form-grid">
           <label className="settings-field">
-            <span>成员名称 *</span>
-            <input value={name} maxLength={100} placeholder="例如：前端工程师 / 审阅官" onChange={(e) => setName(e.target.value)} />
+            <span>Bot 名称 *</span>
+            <input value={name} maxLength={100} placeholder="例如：Claude 前端 / Codex 后端" onChange={(e) => setName(e.target.value)} />
           </label>
-          <label className="settings-field">
-            <span>岗位头衔</span>
-            <input value={title} maxLength={60} placeholder="例如：UI 与架构实现" onChange={(e) => setTitle(e.target.value)} />
-          </label>
+          <div className="settings-field">
+            <span>岗位类型</span>
+            <Select
+              label="岗位类型"
+              value={roleKind}
+              options={ROLE_OPTIONS}
+              onChange={(value) => setRoleKind(value as TeamBotRoleKind)}
+            />
+          </div>
         </div>
 
         {/* Official Coding Agent CLI Picker */}
         <div className="settings-field">
-          <span>官方 CLI 引擎（同一 CLI 可被多个成员复用）</span>
+          <span>引擎（优先走 ACP 长连接，未安装桥接器时自动降级）</span>
           <div className="tm-engine-picker-grid" role="radiogroup" aria-label="选择官方 CLI 引擎">
             {engines.map((engine) => {
               const meta = ENGINE_META[engine.id];
@@ -295,7 +300,7 @@ export function BotEditorDialog({
                       if (nextPref && engine.id !== 'pi-studio') {
                         setEngineModel(nextPref.defaultModel || '');
                         setEngineReasoning(nextPref.defaultReasoning || 'default');
-                        setEnginePermissionMode(nextPref.defaultPermissionMode || 'cli_default');
+                        setEnginePermissionMode(nextPref.defaultPermissionMode || 'workspace_auto');
                       }
                     }
                     if (!engine.supportsChat && engine.supportsTerminal) {
@@ -316,9 +321,11 @@ export function BotEditorDialog({
                     />
                   </div>
                   <span className="tm-engine-option-sub">
-                    {engine.available
-                      ? (engine.version || meta?.badge || engine.vendor)
-                      : (meta?.badge || engine.vendor)}
+                    {engine.acpAvailable
+                      ? 'ACP 就绪'
+                      : engine.available
+                        ? (engine.version || meta?.badge || engine.vendor)
+                        : (meta?.badge || engine.vendor)}
                   </span>
                 </button>
               );
@@ -329,7 +336,8 @@ export function BotEditorDialog({
               {selectedEngine.available ? (
                 <span>
                   已就绪 · {selectedEngine.name}
-                  {selectedEngine.version ? ` (${selectedEngine.version})` : ''} · 协议：{selectedEngine.protocol}
+                  {selectedEngine.version ? ` (${selectedEngine.version})` : ''}
+                  {selectedEngine.acpAvailable ? ' · ACP 长连接' : ` · ${selectedEngine.protocol}`}
                 </span>
               ) : selectedInstallAction.kind === 'command' ? (
                 <span className="tm-engine-install-row">
@@ -380,288 +388,249 @@ export function BotEditorDialog({
           </div>
         )}
 
-        {/* Model & Reasoning */}
-        <div className="team-form-grid">
-          {isBuiltinEngine ? (
-            <div className="settings-field">
-              <span>绑定模型</span>
-              <Select
-                label="绑定模型"
-                value={model}
-                options={[
-                  { value: '', label: '跟随项目默认模型' },
-                  ...(resources?.models || []).map((item) => ({ value: item.id, label: item.name })),
-                ]}
-                onChange={setModel}
-              />
-            </div>
-          ) : (
-            <label className="settings-field">
-              <span>引擎模型标识（可选）</span>
-              <input
-                value={engineModel}
-                maxLength={140}
-                placeholder={MODEL_PLACEHOLDER[engineId] || '留空沿用该 CLI 当前默认模型'}
-                onChange={(e) => setEngineModel(e.target.value)}
-              />
-            </label>
-          )}
-          <div className="settings-field">
-            <span>推理强度</span>
-            <div className="tm-segmented" role="radiogroup" aria-label="选择推理强度">
-              {reasoningChoices.map((level) => (
-                <button
-                  key={level}
-                  type="button"
-                  role="radio"
-                  aria-checked={engineReasoning === level}
-                  className={engineReasoning === level ? 'is-active' : ''}
-                  onClick={() => setEngineReasoning(level)}
-                >
-                  {REASONING_LABEL[level]}
-                </button>
-              ))}
-            </div>
-          </div>
-        </div>
-
-        {/* Execution Host, Launch Mode, Permission Mode */}
-        <div className="team-form-grid team-form-grid-3">
-          <div className="settings-field">
-            <span>执行位置（本机 / 远程 SSH）</span>
-            <Select
-              label="执行位置"
-              value={executionHostId}
-              options={hostOptions}
-              onChange={setExecutionHostId}
-            />
-          </div>
-          <div className="settings-field">
-            <span>执行权限策略</span>
-            <Select
-              label="执行权限策略"
-              value={enginePermissionMode}
-              options={PERMISSION_OPTIONS}
-              onChange={(value) => setEnginePermissionMode(value as TeamEnginePermissionMode)}
-            />
-          </div>
-          <div className="settings-field">
-            <span>启动方式</span>
-            <div className="tm-segmented" role="radiogroup" aria-label="选择启动方式">
-              <button
-                type="button"
-                role="radio"
-                aria-checked={engineLaunchMode === 'chat'}
-                disabled={selectedEngine ? !selectedEngine.supportsChat : false}
-                className={engineLaunchMode === 'chat' ? 'is-active' : ''}
-                onClick={() => setEngineLaunchMode('chat')}
-              >
-                聊天流
-              </button>
-              <button
-                type="button"
-                role="radio"
-                aria-checked={engineLaunchMode === 'terminal'}
-                disabled={selectedEngine ? !selectedEngine.supportsTerminal : false}
-                className={engineLaunchMode === 'terminal' ? 'is-active' : ''}
-                onClick={() => setEngineLaunchMode('terminal')}
-              >
-                终端 PTY
-              </button>
-            </div>
-          </div>
-        </div>
-
-        {/* Role, Isolation, Concurrency */}
-        <div className="team-form-grid team-form-grid-3">
-          <div className="settings-field">
-            <span>岗位类型</span>
-            <Select
-              label="岗位类型"
-              value={roleKind}
-              options={ROLE_OPTIONS}
-              onChange={(value) => setRoleKind(value as TeamBotRoleKind)}
-            />
-          </div>
-          <div className="settings-field">
-            <span>默认工作区隔离</span>
-            <Select
-              label="默认工作区隔离"
-              value={defaultIsolation}
-              options={[
-                { value: 'worktree', label: '独立 Git Worktree（推荐）' },
-                { value: 'workspace', label: '共享当前工作区' },
-              ]}
-              onChange={(value) => setDefaultIsolation(value as TeamIsolationMode)}
-            />
-          </div>
-          <label className="settings-field">
-            <span>单成员并发上限</span>
-            <input
-              type="number"
-              min={1}
-              max={8}
-              value={maxConcurrent}
-              onChange={(e) => setMaxConcurrent(e.target.value)}
-            />
-          </label>
-        </div>
-
-        {/* Clean Skill & MCP Capability Injection */}
         <div className="settings-field">
-          <span>Skill 与 MCP 能力托管</span>
-          {!isBuiltinEngine && (
-            <div className="tm-engine-banner">
-              <div className="tm-segmented" role="radiogroup" aria-label="能力托管模式">
-                <button
-                  type="button"
-                  role="radio"
-                  aria-checked={capabilityMode === 'cli_native'}
-                  className={capabilityMode === 'cli_native' ? 'is-active' : ''}
-                  onClick={() => setCapabilityMode('cli_native')}
-                >
-                  沿用 CLI 原生配置
-                </button>
-                <button
-                  type="button"
-                  role="radio"
-                  aria-checked={capabilityMode === 'overlay_studio'}
-                  className={capabilityMode === 'overlay_studio' ? 'is-active' : ''}
-                  onClick={() => setCapabilityMode('overlay_studio')}
-                >
-                  叠加 Pi Studio 能力
-                </button>
-              </div>
-              <span>
-                {capabilityMode === 'cli_native'
-                  ? '零侵入：直接沿用该 CLI 自身的 Skill、MCP 与鉴权'
-                  : '仅在任务隔离 Worktree 软链投影 Skill（.git/info/exclude 隐藏）并按次注入 MCP'}
-              </span>
-            </div>
-          )}
-
-          <label className="team-checkbox-row">
-            <input
-              type="checkbox"
-              checked={enableTeamMcp}
-              onChange={(e) => setEnableTeamMcp(e.target.checked)}
-            />
-            <span>启用本地 Team MCP 协作桥接（允许该成员向指挥台发起求助、提交 DAG 计划与跨成员交接）</span>
-          </label>
-
-          {(isBuiltinEngine || capabilityMode === 'overlay_studio') && (
-            <div className="team-form-grid">
-              {(resources?.skills?.length ?? 0) > 0 && (
-                <div className="settings-field">
-                  <span>叠加 Skill（留空表示不额外挂载）</span>
-                  <div className="team-dep-list">
-                    {(resources?.skills || []).slice(0, 16).map((skill) => (
-                      <label key={skill.id} className="team-dep-item">
-                        <input
-                          type="checkbox"
-                          checked={selectedSkills.includes(skill.name) || selectedSkills.includes(skill.id)}
-                          onChange={() => toggleSelection(selectedSkills, skill.name, setSelectedSkills)}
-                        />
-                        <span>{skill.name}</span>
-                      </label>
-                    ))}
-                  </div>
-                </div>
-              )}
-              {(resources?.mcpServers?.length ?? 0) > 0 && (
-                <div className="settings-field">
-                  <span>叠加 MCP Server（留空表示仅按需桥接）</span>
-                  <div className="team-dep-list">
-                    {(resources?.mcpServers || []).slice(0, 16).map((mcpName) => (
-                      <label key={mcpName} className="team-dep-item">
-                        <input
-                          type="checkbox"
-                          checked={selectedMcps.includes(mcpName)}
-                          onChange={() => toggleSelection(selectedMcps, mcpName, setSelectedMcps)}
-                        />
-                        <span>{mcpName}</span>
-                      </label>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </div>
-          )}
+          <span>权限预设</span>
+          <Select
+            label="权限预设"
+            value={enginePermissionMode}
+            options={PERMISSION_OPTIONS}
+            onChange={(value) => setEnginePermissionMode(value as TeamEnginePermissionMode)}
+          />
         </div>
 
-        {avatars.length > 0 && (
-          <div className="settings-field">
-            <span>3D 头像</span>
-            <TeamAvatarPicker
-              avatars={avatars}
-              value={avatarId}
-              onChange={setAvatarId}
-              ariaLabel="选择成员头像"
-            />
-          </div>
-        )}
-
         <label className="settings-field">
-          <span>职责说明</span>
-          <input
-            value={description}
-            maxLength={400}
-            placeholder="一句话说明该成员擅长负责什么任务"
-            onChange={(e) => setDescription(e.target.value)}
-          />
-        </label>
-
-        <label className="settings-field">
-          <span>专属工作指令</span>
+          <span>专属工作指令（可选）</span>
           <textarea
-            rows={4}
+            rows={3}
             maxLength={16_000}
             value={instructions}
-            placeholder="约束编码风格、验证习惯或审阅标准…"
+            placeholder="例如：专注前端组件实现与样式打磨，完成后运行相关测试…"
             onChange={(e) => setInstructions(e.target.value)}
           />
         </label>
 
-        {isBuiltinEngine && (
-          <div className="team-form-grid team-form-grid-3">
-            <div className="settings-field">
-              <span>Harness 方案</span>
-              <Select
-                label="Harness 方案"
-                value={harnessId}
-                options={[
-                  { value: '', label: '跟随项目默认' },
-                  ...(resources?.harnesses || []).map((h) => ({ value: h.id, label: h.name })),
-                ]}
-                onChange={setHarnessId}
-              />
+        <details className="tm-bot-advanced">
+          <summary>高级选项（模型、隔离、头像与能力托管）</summary>
+          <div className="tm-bot-advanced-body">
+            <div className="team-form-grid">
+              <label className="settings-field">
+                <span>岗位头衔</span>
+                <input value={title} maxLength={60} placeholder="例如：UI 与架构实现" onChange={(e) => setTitle(e.target.value)} />
+              </label>
+              <label className="settings-field">
+                <span>职责说明</span>
+                <input
+                  value={description}
+                  maxLength={400}
+                  placeholder="一句话说明擅长负责的任务"
+                  onChange={(e) => setDescription(e.target.value)}
+                />
+              </label>
             </div>
-            <div className="settings-field">
-              <span>工具方案</span>
-              <Select
-                label="工具方案"
-                value={toolProfileId}
-                options={[
-                  { value: '', label: '跟随项目默认' },
-                  ...(resources?.toolProfiles || []).map((t) => ({ value: t.id, label: t.name })),
-                ]}
-                onChange={setToolProfileId}
-              />
+
+            <div className="team-form-grid">
+              {isBuiltinEngine ? (
+                <div className="settings-field">
+                  <span>绑定模型</span>
+                  <Select
+                    label="绑定模型"
+                    value={model}
+                    options={[
+                      { value: '', label: '跟随项目默认模型' },
+                      ...(resources?.models || []).map((item) => ({ value: item.id, label: item.name })),
+                    ]}
+                    onChange={setModel}
+                  />
+                </div>
+              ) : (
+                <label className="settings-field">
+                  <span>引擎模型标识（可选）</span>
+                  <input
+                    value={engineModel}
+                    maxLength={140}
+                    placeholder={MODEL_PLACEHOLDER[engineId] || '留空沿用该 CLI 当前默认模型'}
+                    onChange={(e) => setEngineModel(e.target.value)}
+                  />
+                </label>
+              )}
+              <div className="settings-field">
+                <span>推理强度</span>
+                <div className="tm-segmented" role="radiogroup" aria-label="选择推理强度">
+                  {reasoningChoices.map((level) => (
+                    <button
+                      key={level}
+                      type="button"
+                      role="radio"
+                      aria-checked={engineReasoning === level}
+                      className={engineReasoning === level ? 'is-active' : ''}
+                      onClick={() => setEngineReasoning(level)}
+                    >
+                      {REASONING_LABEL[level]}
+                    </button>
+                  ))}
+                </div>
+              </div>
             </div>
-            <div className="settings-field">
-              <span>权限方案</span>
-              <Select
-                label="权限方案"
-                value={permissionProfileId}
-                options={[
-                  { value: '', label: '跟随项目默认' },
-                  ...(resources?.permissionProfiles || []).map((p) => ({ value: p.id, label: p.name })),
-                ]}
-                onChange={setPermissionProfileId}
-              />
+
+            <div className="team-form-grid">
+              <div className="settings-field">
+                <span>执行位置（本机 / 远程 SSH）</span>
+                <Select
+                  label="执行位置"
+                  value={executionHostId}
+                  options={hostOptions}
+                  onChange={setExecutionHostId}
+                />
+              </div>
+              <div className="settings-field">
+                <span>默认工作区隔离</span>
+                <Select
+                  label="默认工作区隔离"
+                  value={defaultIsolation}
+                  options={[
+                    { value: 'worktree', label: '独立 Git Worktree（推荐）' },
+                    { value: 'workspace', label: '共享当前工作区' },
+                  ]}
+                  onChange={(value) => setDefaultIsolation(value as TeamIsolationMode)}
+                />
+              </div>
             </div>
+
+            <div className="settings-field">
+              <span>Skill 与 MCP 能力托管</span>
+              {!isBuiltinEngine && (
+                <div className="tm-engine-banner">
+                  <div className="tm-segmented" role="radiogroup" aria-label="能力托管模式">
+                    <button
+                      type="button"
+                      role="radio"
+                      aria-checked={capabilityMode === 'cli_native'}
+                      className={capabilityMode === 'cli_native' ? 'is-active' : ''}
+                      onClick={() => setCapabilityMode('cli_native')}
+                    >
+                      沿用 CLI 原生配置
+                    </button>
+                    <button
+                      type="button"
+                      role="radio"
+                      aria-checked={capabilityMode === 'overlay_studio'}
+                      className={capabilityMode === 'overlay_studio' ? 'is-active' : ''}
+                      onClick={() => setCapabilityMode('overlay_studio')}
+                    >
+                      叠加 Pi Studio 能力
+                    </button>
+                  </div>
+                  <span>
+                    {capabilityMode === 'cli_native'
+                      ? '零侵入：直接沿用该 CLI 自身的 Skill、MCP 与鉴权'
+                      : '仅在任务隔离 Worktree 软链投影 Skill（.git/info/exclude 隐藏）并按次注入 MCP'}
+                  </span>
+                </div>
+              )}
+
+              <label className="team-checkbox-row">
+                <input
+                  type="checkbox"
+                  checked={enableTeamMcp}
+                  onChange={(e) => setEnableTeamMcp(e.target.checked)}
+                />
+                <span>启用本地 Team MCP 协作桥接（支持求助、提交 DAG 计划与跨成员交接）</span>
+              </label>
+
+              {(isBuiltinEngine || capabilityMode === 'overlay_studio') && (
+                <div className="team-form-grid">
+                  {(resources?.skills?.length ?? 0) > 0 && (
+                    <div className="settings-field">
+                      <span>叠加 Skill（留空表示不额外挂载）</span>
+                      <div className="team-dep-list">
+                        {(resources?.skills || []).slice(0, 16).map((skill) => (
+                          <label key={skill.id} className="team-dep-item">
+                            <input
+                              type="checkbox"
+                              checked={selectedSkills.includes(skill.name) || selectedSkills.includes(skill.id)}
+                              onChange={() => toggleSelection(selectedSkills, skill.name, setSelectedSkills)}
+                            />
+                            <span>{skill.name}</span>
+                          </label>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                  {(resources?.mcpServers?.length ?? 0) > 0 && (
+                    <div className="settings-field">
+                      <span>叠加 MCP Server（留空表示仅按需桥接）</span>
+                      <div className="team-dep-list">
+                        {(resources?.mcpServers || []).slice(0, 16).map((mcpName) => (
+                          <label key={mcpName} className="team-dep-item">
+                            <input
+                              type="checkbox"
+                              checked={selectedMcps.includes(mcpName)}
+                              onChange={() => toggleSelection(selectedMcps, mcpName, setSelectedMcps)}
+                            />
+                            <span>{mcpName}</span>
+                          </label>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+
+            {avatars.length > 0 && (
+              <div className="settings-field">
+                <span>成员头像</span>
+                <TeamAvatarPicker
+                  avatars={avatars}
+                  value={avatarId}
+                  onChange={setAvatarId}
+                  ariaLabel="选择成员头像"
+                />
+              </div>
+            )}
+
+            {isBuiltinEngine && (
+              <div className="team-form-grid team-form-grid-3">
+                <div className="settings-field">
+                  <span>Harness 方案</span>
+                  <Select
+                    label="Harness 方案"
+                    value={harnessId}
+                    options={[
+                      { value: '', label: '跟随项目默认' },
+                      ...(resources?.harnesses || []).map((h) => ({ value: h.id, label: h.name })),
+                    ]}
+                    onChange={setHarnessId}
+                  />
+                </div>
+                <div className="settings-field">
+                  <span>工具方案</span>
+                  <Select
+                    label="工具方案"
+                    value={toolProfileId}
+                    options={[
+                      { value: '', label: '跟随项目默认' },
+                      ...(resources?.toolProfiles || []).map((t) => ({ value: t.id, label: t.name })),
+                    ]}
+                    onChange={setToolProfileId}
+                  />
+                </div>
+                <div className="settings-field">
+                  <span>权限方案</span>
+                  <Select
+                    label="权限方案"
+                    value={permissionProfileId}
+                    options={[
+                      { value: '', label: '跟随项目默认' },
+                      ...(resources?.permissionProfiles || []).map((p) => ({ value: p.id, label: p.name })),
+                    ]}
+                    onChange={setPermissionProfileId}
+                  />
+                </div>
+              </div>
+            )}
           </div>
-        )}
+        </details>
       </div>
     </SettingsDialog>
   );
@@ -757,58 +726,6 @@ export function TeamMembersView({
     return map;
   }, [overview?.rooms]);
 
-  const opsMetrics: TeamOpsMetric[] = useMemo(() => {
-    if (!overview) return [];
-    const externalBotCount = overview.bots.filter((b) => b.engineId && b.engineId !== 'pi-studio').length;
-    const readyOfficialCount = availableOfficialEngines.length;
-    const readyRatio = officialEngines.length ? Math.round((readyOfficialCount / officialEngines.length) * 100) : 0;
-    const remoteHostCount = hosts.filter((h) => h.kind === 'remote_ssh').length;
-    return [
-      {
-        key: 'bots',
-        label: 'AI 成员',
-        value: (
-          <>
-            {overview.bots.length}
-            <small>名</small>
-          </>
-        ),
-        badge: externalBotCount > 0 ? `${externalBotCount} 外部 CLI` : undefined,
-        badgeTone: 'accent',
-        sub: overview.bots.length
-          ? `内置 ${overview.bots.length - externalBotCount} · 外部 ${externalBotCount}`
-          : undefined,
-      },
-      {
-        key: 'engines',
-        label: '可用引擎',
-        value: (
-          <>
-            {readyOfficialCount}
-            <small>/ {officialEngines.length || 15}</small>
-          </>
-        ),
-        progress: readyRatio,
-        sub: availableOfficialEngines.slice(0, 4).map((e) => ENGINE_META[e.id]?.shortName || e.name).join(' · ') || 'Pi Studio',
-      },
-      {
-        key: 'quota',
-        label: '并发配额',
-        value: (
-          <>
-            {overview.settings.maxConcurrentTasks}
-            <small>并发</small>
-          </>
-        ),
-        badge: remoteHostCount > 0 ? `本机 + ${remoteHostCount} SSH` : '本机',
-        badgeTone: 'neutral',
-        sub: overview.settings.globalConcurrencyCap
-          ? `全局上限 ${overview.settings.globalConcurrencyCap}`
-          : undefined,
-      },
-    ];
-  }, [overview, officialEngines, availableOfficialEngines, hosts]);
-
   const inspectingBot = useMemo(
     () => (inspectingBotId && overview ? overview.bots.find((b) => b.id === inspectingBotId) || null : null),
     [inspectingBotId, overview],
@@ -827,7 +744,7 @@ export function TeamMembersView({
   if (loading || !overview) {
     return (
       <TeamWorkspaceShell art="members">
-        <LoadingState variant="section">正在读取 AI 成员与官方 CLI 引擎…</LoadingState>
+        <LoadingState variant="section">正在读取 Team Bots 与引擎…</LoadingState>
       </TeamWorkspaceShell>
     );
   }
@@ -835,13 +752,13 @@ export function TeamMembersView({
   async function handleSaveBot(input: TeamBotInput) {
     await window.piApi.teamSaveBot(input);
     await reload(true);
-    toast.success(input.id ? '已更新 AI 成员配置' : '已创建 AI 成员');
+    toast.success(input.id ? '已更新 Bot 配置' : '已创建 Bot');
   }
 
   async function handleDeleteBot(bot: TeamBot) {
     const activeTask = activeTaskByBotId.get(bot.id);
     const accepted = await confirmation.confirm({
-      title: `删除 AI 成员「${bot.name}」？`,
+      title: `删除 Bot「${bot.name}」？`,
       description: activeTask
         ? `该成员正在执行任务 #${activeTask.seqNo}。删除后将永久移除成员配置，并从已加入的群聊中移出，无法恢复。`
         : '删除后将永久移除该成员的引擎、模型与角色指令配置，并从已加入的群聊中移出，无法恢复。',
@@ -873,9 +790,6 @@ export function TeamMembersView({
     <TeamWorkspaceShell
       art="members"
       count={overview.bots.length}
-      opsMetrics={opsMetrics}
-      opsColumns={3}
-      opsAriaLabel="AI 成员与协作概览"
       statusPill={
         <span className="tm-status-pill" data-tone="success">
           <span className="tm-status-dot" aria-hidden="true" />
@@ -884,6 +798,16 @@ export function TeamMembersView({
       }
       actions={
         <>
+          {onOpenTemplates && (
+            <button
+              type="button"
+              className="secondary-button"
+              onClick={onOpenTemplates}
+            >
+              <LayoutTemplate size={14} aria-hidden="true" />
+              模板库
+            </button>
+          )}
           {onOpenSettings && (
             <button
               type="button"
@@ -900,18 +824,13 @@ export function TeamMembersView({
             onClick={() => openCreateBlank(undefined)}
           >
             <Plus size={14} aria-hidden="true" />
-            新建 AI 成员
+            新建 Bot
           </button>
         </>
       }
     >
       {/* AI Members Grid or Empty Stage */}
-      <section className="team-section" aria-label="AI 成员列表">
-        {overview.bots.length > 0 && (
-          <div className="team-section-head">
-            <h2>成员列表 ({overview.bots.length})</h2>
-          </div>
-        )}
+      <section className="team-section" aria-label="Team Bots 列表">
         {overview.bots.length ? (
           <div className="tm-char-grid">
             {overview.bots.map((bot) => {
@@ -1035,28 +954,8 @@ export function TeamMembersView({
         ) : (
           <div className="tm-empty-stage">
             <TeamHeroSculpture art="members" />
-            <h3>还没有 AI 成员</h3>
-            <p>为不同岗位绑定本地 CLI 或内置引擎，用于群聊协作和看板任务。</p>
-            <div className="tm-empty-actions">
-              <button
-                type="button"
-                className="primary-button"
-                onClick={() => openCreateBlank(undefined)}
-              >
-                <Plus size={14} aria-hidden="true" />
-                新建 AI 成员
-              </button>
-              {onOpenTemplates && (
-                <button
-                  type="button"
-                  className="secondary-button"
-                  onClick={onOpenTemplates}
-                >
-                  <LayoutTemplate size={14} aria-hidden="true" />
-                  从模板库挑选
-                </button>
-              )}
-            </div>
+            <h3>还没有配置 Team Bots</h3>
+            <p>点击右上角「新建 Bot」或进入「模板库」即可创建角色。</p>
           </div>
         )}
       </section>

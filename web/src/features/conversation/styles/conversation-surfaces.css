@@ -23,7 +23,7 @@
   background: var(--surface-soft);
 }
 
-.app :is(.chat-scroll, .temporary-scroll) .markdown blockquote {
+.app :is(.chat-scroll, .temporary-scroll, .tr-timeline-scroll) .markdown blockquote {
   background: var(--surface-soft);
   color: var(--text-2);
 }

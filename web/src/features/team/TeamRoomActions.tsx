@@ -140,20 +140,6 @@ export function TeamRoomActions({
       >
         <MoreHorizontal />
       </button>
-      <button
-        type="button"
-        disabled={busy}
-        title="删除群聊"
-        aria-label={`删除群聊：${name}`}
-        onClick={(event) => {
-          event.stopPropagation();
-          setPosition(null);
-          setError(null);
-          setConfirmingDelete(true);
-        }}
-      >
-        <Trash2 />
-      </button>
 
       {surfaceActive && position && createPortal(
         <div
@@ -223,7 +209,7 @@ export function TeamRoomActions({
       {confirmingDelete && createPortal(
         <SettingsDialog
           title="删除这个团队群聊？"
-          description="将永久删除该群聊及频道内的聊天消息；已关联的看板任务会保留在协作看板中。此操作无法恢复。"
+          description="将永久删除该群聊及频道内的聊天消息；已派发的任务与改动记录仍会保留。此操作无法恢复。"
           action="删除群聊"
           busy={busy}
           loading={false}

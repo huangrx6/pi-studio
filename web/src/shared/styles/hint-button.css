@@ -1,6 +1,7 @@
 .hint-trigger { interest-delay: 120ms 80ms; }
 .hint-trigger:focus-visible:not([data-pointer-dismiss]):not([data-suppress-hint]) { interest-delay-start: 0s; }
-.hint-trigger:is([data-pointer-dismiss], [data-suppress-hint]):not(:hover) { interest-delay-start: 999999s; }
+.hint-trigger[data-suppress-hint],
+.hint-trigger[data-pointer-dismiss]:not(:hover) { interest-delay-start: 999999s; }
 
 .button-hint[popover] {
   position: fixed;

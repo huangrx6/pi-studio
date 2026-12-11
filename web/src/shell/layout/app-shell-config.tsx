@@ -1,7 +1,7 @@
 import {
   Activity, ArchiveRestore, ArrowLeftRight, BarChart3, Bell, Bot, Code2, Cpu, HardDrive, Inbox, Info, Keyboard, KeyRound,
   Globe, Mic, Package, Palette, Monitor, Server, Settings, ShieldCheck, Wrench, AppWindow, Plug, FileCode2, Layers3,
-  CalendarDays, Columns3, FolderOpen, LayoutGrid, LayoutTemplate, MessageCircleDashed, MessagesSquare,
+  CalendarDays, FolderOpen, LayoutGrid, MessageCircleDashed, MessagesSquare,
   MonitorSmartphone, PanelsTopLeft, QrCode, Smartphone, SquareTerminal, Terminal, UsersRound, Network, Workflow,
 } from 'lucide-react';
 import { BranchIcon } from '../../features/git/git-icons';
@@ -31,10 +31,8 @@ export const pluginMenu = [
 ] as const;
 
 export const teamMenu = [
-  { id: 'inbox', label: '指挥台', icon: Inbox },
-  { id: 'board', label: '协作看板', icon: Columns3 },
-  { id: 'members', label: 'AI 成员', icon: Bot },
-  { id: 'templates', label: '模板库', icon: LayoutTemplate },
+  { id: 'inbox', label: '待处理', icon: Inbox },
+  { id: 'members', label: 'Team Bots', icon: Bot },
 ] as const;
 
 export const mobileMenu = [
@@ -45,7 +43,7 @@ export const mobileMenu = [
 export type SidebarSection = keyof typeof sidebarSections;
 export type PluginWorkspaceSection = typeof pluginMenu[number]['id'];
 export type HostsView = typeof hostsMenu[number]['id'];
-export type TeamView = typeof teamMenu[number]['id'];
+export type TeamView = 'inbox' | 'board' | 'members' | 'templates';
 export type MobileView = typeof mobileMenu[number]['id'];
 
 // Single source of truth for settings navigation & search keywords.

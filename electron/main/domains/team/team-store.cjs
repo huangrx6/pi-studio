@@ -1244,7 +1244,15 @@ function deleteTeamTask(taskId, { force = false } = {}) {
   if (!force && (row.status === 'in_progress' || row.status === 'auto_reviewing')) {
     throw new Error('任务正在运行中，请先停止后再删除');
   }
-  studio.db.prepare('DELETE FROM team_board_tasks WHERE id = ?').run(taskId);
+  studio.transaction(() => {
+    studio.db.prepare(`
+      UPDATE team_room_messages
+      SET resolved = 1,
+          payload_json = json_set(COALESCE(NULLIF(payload_json, ''), '{}'), '$.taskDeleted', json('true'))
+      WHERE task_id = ?
+    `).run(taskId);
+    studio.db.prepare('DELETE FROM team_board_tasks WHERE id = ?').run(taskId);
+  });
   return { ok: true, id: taskId, workspace: row.workspace, worktreeId: row.worktree_id || '' };
 }
 
@@ -1367,6 +1375,63 @@ function getTeamRoomContext(cwd) {
     bots: listTeamBots(),
     rooms: listProjectRooms(studio, requireRegisteredWorkspace(studio, cwd)),
     defaultViewMode: getTeamSettings().defaultRoomViewMode,
+  };
+}
+
+/**
+ * Zero-config bootstrap: opening a project in Team automatically ensures a
+ * default collaboration room and at least one Lead member so users can start
+ * talking immediately without filling setup forms first.
+ */
+function ensureProjectDefaultRoom(cwd) {
+  const studio = getStudioDatabase();
+  const workspace = requireRegisteredWorkspace(studio, cwd);
+  let bots = listTeamBots();
+  let rooms = listProjectRooms(studio, workspace);
+  let bootstrapped = false;
+
+  if (bots.length === 0) {
+    const defaultLead = saveTeamBot({
+      name: '主控助手',
+      title: '团队主控',
+      avatarId: 'bot-cobalt-visor',
+      roleKind: 'lead',
+      engineId: 'pi-studio',
+      defaultIsolation: 'worktree',
+      description: '默认团队主控，负责理解需求、统筹拆解并行任务与汇总结果。',
+      instructions: '直接自然回复用户需求；需要拆解并行开发时优先使用 team_propose_dag 提出清晰计划并协调成员执行。',
+    });
+    bots = [defaultLead];
+    bootstrapped = true;
+  }
+
+  if (rooms.length === 0) {
+    const leadBot = bots.find((b) => b.roleKind === 'lead') || bots[0];
+    const initialMemberIds = [
+      ...(leadBot ? [leadBot.id] : []),
+      ...bots.filter((b) => b.id !== leadBot?.id).slice(0, 3).map((b) => b.id),
+    ];
+    const roomId = randomUUID();
+    const now = Date.now();
+    studio.transaction(() => {
+      studio.db.prepare(
+        'INSERT INTO team_rooms(id, workspace, name, kind, lead_bot_id, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+      ).run(roomId, workspace, '主协作频道', 'general', leadBot?.id || '', now);
+      const insertMember = studio.db.prepare(
+        'INSERT INTO team_room_bots(room_id, bot_id, position) VALUES (?, ?, ?)',
+      );
+      initialMemberIds.forEach((botId, pos) => insertMember.run(roomId, botId, pos));
+    });
+    rooms = listProjectRooms(studio, workspace);
+    bootstrapped = true;
+  }
+
+  return {
+    bots,
+    rooms,
+    room: rooms[0] || null,
+    defaultViewMode: getTeamSettings().defaultRoomViewMode,
+    bootstrapped,
   };
 }
 
@@ -1584,6 +1649,7 @@ module.exports = {
   deleteTeamBotTemplate,
   deleteTeamSquad,
   deleteTeamTask,
+  ensureProjectDefaultRoom,
   getTeamBot,
   getTeamBotTemplate,
   getTeamSettings,

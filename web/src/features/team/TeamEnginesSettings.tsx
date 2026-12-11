@@ -40,8 +40,9 @@ const PERMISSION_OPTIONS: Array<{ value: TeamEnginePermissionMode; label: string
 ];
 
 const PROTOCOL_LABEL: Record<string, string> = {
+  durable: 'Pi Durable 内置',
   builtin: 'Pi Durable 内置',
-  acp: 'ACP 协议',
+  acp: 'ACP',
   'stream-json': 'Stream JSON',
   pty: '交互终端 PTY',
 };
@@ -223,7 +224,14 @@ export function TeamEnginesSettings({
     const isSaving = savingId === engine.id;
     const installAction = resolveEngineInstallAction(engine);
     const hasDraftChanges = !isSameEnginePref(draft, saved);
-    const mcpSupported = Boolean(engine.mcpInjection && engine.mcpInjection !== 'prompt_only');
+    const mcpSupported = Boolean(
+      (engine.mcpInjection && engine.mcpInjection !== 'prompt_only') || engine.acpAvailable,
+    );
+    const effectiveProtocolLabel = engine.id === 'pi-studio'
+      ? 'Pi Durable 内置'
+      : installed && engine.acpAvailable
+        ? (engine.acpMode === 'bridge' ? 'ACP 桥接' : 'ACP')
+        : (PROTOCOL_LABEL[engine.protocol] || engine.protocol);
 
     return (
       <div
@@ -237,12 +245,35 @@ export function TeamEnginesSettings({
               <div className="team-engine-row-title">
                 <strong>{engine.name}</strong>
                 <span className="team-engine-tag">{ENGINE_META[engine.id]?.badge || engine.vendor}</span>
-                {installed && engine.version && (
+                {installed && engine.version && engine.id !== 'pi-studio' && (
                   <span className="team-engine-tag">{engine.version}</span>
                 )}
-                {installed && (
-                  <span className={`team-engine-tag${mcpSupported ? ' is-ok' : ''}`}>
-                    {engine.id === 'pi-studio' ? '原生 Durable' : mcpSupported ? 'Team MCP' : '基础 CLI'}
+                {installed && engine.id === 'pi-studio' && (
+                  <span
+                    className="team-engine-tag is-ok"
+                    title="进程内 Pi Durable 原生引擎，完整支持常驻会话、团队协作工具与 Studio 模型"
+                  >
+                    原生内置
+                  </span>
+                )}
+                {installed && engine.id !== 'pi-studio' && engine.acpAvailable && (
+                  <span
+                    className="team-engine-tag is-ok"
+                    title={
+                      engine.acpMode === 'bridge'
+                        ? `通过 ACP 桥接（${engine.acpBinaryPath || 'bridge'}）维持常驻会话，支持群聊内权限审批`
+                        : '原生 ACP 常驻长连接，支持多轮上下文复用与群聊内原地权限审批'
+                    }
+                  >
+                    {engine.acpMode === 'bridge' ? 'ACP 桥接' : 'ACP'}
+                  </span>
+                )}
+                {installed && engine.id !== 'pi-studio' && mcpSupported && (
+                  <span
+                    className="team-engine-tag is-ok"
+                    title="支持自动注入团队协作工具（读上下文、汇报进展、向队友发消息、遇阻求助）"
+                  >
+                    协作工具
                   </span>
                 )}
                 {health && (
@@ -266,10 +297,12 @@ export function TeamEnginesSettings({
               </div>
               <div className="team-engine-row-meta">
                 {installed
-                  ? (saved.defaultModel
-                      ? `默认模型：${saved.defaultModel} · ${PROTOCOL_LABEL[engine.protocol] || engine.protocol}`
-                      : `${PROTOCOL_LABEL[engine.protocol] || engine.protocol}${engine.binaryPath && engine.binaryPath !== 'builtin' ? ` · ${engine.binaryPath}` : ''}`)
-                  : `${PROTOCOL_LABEL[engine.protocol] || engine.protocol} · ${engine.description || '安装后即可在团队中创建对应 AI 成员'}`}
+                  ? engine.id === 'pi-studio'
+                    ? effectiveProtocolLabel
+                    : (saved.defaultModel
+                        ? `默认模型：${saved.defaultModel} · ${effectiveProtocolLabel}`
+                        : `${effectiveProtocolLabel}${engine.binaryPath && engine.binaryPath !== 'builtin' ? ` · ${engine.binaryPath}` : ''}`)
+                  : `${effectiveProtocolLabel} · ${engine.description || '安装后即可在 Team Bots 中绑定使用'}`}
               </div>
             </div>
           </div>
@@ -342,6 +375,12 @@ export function TeamEnginesSettings({
                 <code title={engine.binaryPath}>{engine.binaryPath}</code>
               </div>
             )}
+            {installed && !engine.acpAvailable && engine.acpInstallHint && (
+              <div className="team-engine-path-row">
+                <span>可选 ACP 桥接</span>
+                <code title="安装后可升级为 ACP 常驻会话与群聊内权限审批">{engine.acpInstallHint}</code>
+              </div>
+            )}
             {health && (
               <div className={`team-engine-health-note ${health.ok ? 'is-ok' : 'is-error'}`}>
                 <Activity size={14} aria-hidden="true" />
@@ -350,7 +389,7 @@ export function TeamEnginesSettings({
             )}
             <div className="team-engine-form-grid">
               <label className="team-engine-field">
-                <span>默认模型（新建成员时预填，留空沿用 CLI 默认）</span>
+                <span>默认模型（新建 Bot 时预填，留空沿用 CLI 默认）</span>
                 <input
                   value={draft.defaultModel}
                   placeholder="例如：claude-sonnet-4-6 / opencode-go/deepseek-v4.1-flash"
@@ -454,7 +493,7 @@ export function TeamEnginesSettings({
         <>
           <PreferenceGroup
             title={`已安装与可用（${installedEngines.length}）`}
-            description="启用的引擎会出现在新建 AI 成员与快速派发选择器中；点击「自检」可验证可执行状态与登录环境。"
+            description="启用的引擎会出现在新建 Bot 与快速派发选择器中；点击「自检」可验证可执行状态与登录环境。"
             actions={
               <button
                 type="button"

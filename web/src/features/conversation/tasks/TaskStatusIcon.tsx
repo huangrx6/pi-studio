@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { LiveIndicatorGlyph } from '../../../shared/ui/LiveIndicatorGlyph';
 import type { TaskStatus } from './todo-status';
 import '../styles/task-status-icon.css';
 
@@ -29,12 +30,7 @@ export function TaskStatusIcon({ status, label }: { status: TaskStatus; label?: 
         aria-hidden={label ? undefined : true}
         title={label}
       >
-        <span className="task-active-dots" aria-hidden="true">
-          <i data-dot="0" />
-          <i data-dot="1" />
-          <i data-dot="2" />
-          <i data-dot="3" />
-        </span>
+        <LiveIndicatorGlyph />
       </span>
     );
   }

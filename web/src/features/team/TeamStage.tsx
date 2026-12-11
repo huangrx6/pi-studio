@@ -46,20 +46,20 @@ export const TEAM_SECTION_META: Record<
   { title: string; description: string }
 > = {
   inbox: {
-    title: '指挥台',
-    description: '跨项目审批、遇阻求助与待验收任务',
+    title: '待处理',
+    description: '需要你审批的拆解计划、权限确认、提问与待验收改动',
   },
   board: {
     title: '协作看板',
     description: '多成员并行任务看板与交付验收',
   },
   members: {
-    title: 'AI 成员',
-    description: '管理团队成员、绑定引擎与执行配置',
+    title: 'Team Bots',
+    description: '管理协作 Bot，配置角色指令、引擎与权限策略',
   },
   templates: {
     title: '模板库',
-    description: '管理和复用 AI 成员角色模板',
+    description: '管理和复用 Bot 角色模板',
   },
   workspace: {
     title: '工作区与群聊',

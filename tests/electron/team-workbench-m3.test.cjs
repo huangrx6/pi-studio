@@ -611,10 +611,11 @@ test('room and dispatched task retain the last streamed correction when their en
   await waitForTeamExecutionsForTest();
   let attempts = 0;
   const live = [];
+  const liveTask = [];
   const off = onTeamStateChanged((event) => {
     if (!event.streaming) return;
     if (event.kind === 'room') live.push(listRoomMessages(room.id).at(-1).content);
-    if (event.kind === 'task') live.push(listRoomTasksWithProgress(room.id).find((row) => row.id === event.id)?.preview);
+    if (event.kind === 'task') liveTask.push(listRoomTasksWithProgress(room.id).find((row) => row.id === event.id)?.preview);
   });
   t.after(off);
   setTeamTaskExecutorForTest(async ({ task, onTranscriptUpdate }) => {
@@ -639,15 +640,20 @@ test('room and dispatched task retain the last streamed correction when their en
   assert.equal(reply.payload.streaming, false);
   assert.deepEqual(live, ['甲', '乙']);
   live.length = 0;
+  liveTask.length = 0;
   const task = createTeamTask(repo, { title: '流式验证', assigneeBotId: bot.id, roomId: room.id });
   dispatchTeamTask(task.id);
   await waitForTeamExecutionsForTest();
   assert.deepEqual(live, ['甲', '乙']);
+  assert.deepEqual(liveTask, ['甲', '乙']);
   assert.equal(getTeamTask(task.id).status, 'blocked');
   const { messages } = await readTeamTaskTranscript(task.id);
   assert.equal(messages.at(-2).content.at(-1).text, '乙');
   assert.match(messages.at(-1).content[0].text, /请求超时/);
-  assert.match(listRoomMessages(room.id).at(-1).content, /乙\n请求超时/);
+  const taskReply = listRoomMessages(room.id).at(-1);
+  assert.equal(taskReply.content, '乙');
+  assert.match(taskReply.payload.errorMessage, /请求超时/);
+  assert.equal(taskReply.payload.streaming, false);
 });
 
 test('room chat persists thinking/toolCalls, reuses per-room engineSessionId, supports controlled bot relay, and supports room rename/delete', async (t) => {

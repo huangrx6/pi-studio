@@ -14,6 +14,7 @@ const {
   deleteTeamBotTemplate,
   deleteTeamSquad,
   deleteTeamTask,
+  ensureProjectDefaultRoom,
   getEngineBinaryOverrides,
   getTeamSettings,
   getTeamRoomContext,
@@ -79,7 +80,15 @@ const {
   sendHumanRoomMessage,
 } = require('./team-mailbox.cjs');
 const { getTeamAttentionSnapshot } = require('./team-attention.cjs');
-const { clearEngineDiscoveryCache, discoverLocalEngines, listExecutionHosts, prewarmLocalEngines, probeLocalEngineHealth } = require('./engines/index.cjs');
+const {
+  clearEngineDiscoveryCache,
+  closeAcpSession,
+  closeAcpSessionsForBot,
+  discoverLocalEngines,
+  listExecutionHosts,
+  prewarmLocalEngines,
+  probeLocalEngineHealth,
+} = require('./engines/index.cjs');
 const {
   attachRoomTerminalWall,
   broadcastRoomTerminal,
@@ -185,6 +194,7 @@ function registerTeamIpc() {
   });
   ipcMain.handle('pi:team-delete-room', (_event, cwd, roomId) => {
     stopRoomChatRepliesForRoom(roomId);
+    closeAcpSession(`room:${roomId}`);
     disposeRoomTerminalWall(roomId);
     const res = teamDeleteRoom(cwd, roomId);
     for (const win of BrowserWindow.getAllWindows()) {
@@ -213,6 +223,14 @@ function registerTeamIpc() {
   // Milestone 1: full overview, independent bot/squad management, task board & worktree dispatch.
   ipcMain.handle('pi:team-overview', (_event, cwd) => teamOverview(cwd));
   ipcMain.handle('pi:team-room-context', (_event, cwd) => getTeamRoomContext(cwd));
+  ipcMain.handle('pi:team-ensure-default-room', (_event, cwd) => {
+    const res = ensureProjectDefaultRoom(cwd);
+    if (res.bootstrapped) {
+      emitTeamChange({ workspace: cwd, kind: 'room', id: res.room?.id, meta: true });
+      emitTeamChange({ kind: 'bot' });
+    }
+    return res;
+  });
   ipcMain.handle('pi:team-bot-resources', (_event, cwd) => teamBotResources(cwd));
 
   ipcMain.handle('pi:team-save-bot', (_event, input) => {
@@ -222,6 +240,7 @@ function registerTeamIpc() {
   });
   ipcMain.handle('pi:team-delete-bot', (_event, id) => {
     stopRoomChatRepliesForBot(id);
+    closeAcpSessionsForBot(id);
     disposeBotTerminalsAcrossRooms(id);
     const result = deleteTeamBot(id);
     emitTeamChange({ kind: 'bot', id });
@@ -291,6 +310,7 @@ function registerTeamIpc() {
     } catch {
       // Task may already be idle or not running.
     }
+    closeAcpSession(`task:${taskId}`);
     try {
       await discardTaskWorktree(taskId, { force: true });
     } catch {
@@ -387,6 +407,7 @@ function registerTeamIpc() {
     const res = sendHumanRoomMessage(roomId, input, {
       dispatchTask: dispatchTeamTask,
       triggerChatReplies: triggerRoomChatReplies,
+      createFanout: createFanoutBatch,
     });
     emitTeamChange({ kind: 'room', id: roomId });
     return res;
@@ -405,7 +426,12 @@ function registerTeamIpc() {
   });
   ipcMain.handle('pi:team-reply-escalation', (_event, messageId, options) => {
     const res = replyEscalationMessage(messageId, options, { dispatchTask: dispatchTeamTask });
-    emitTeamChange({ workspace: res.task?.workspace, kind: 'task', id: res.task?.id || res.escalation?.roomId });
+    if (res.escalation?.roomId) {
+      emitTeamChange({ workspace: res.task?.workspace, kind: 'room', id: res.escalation.roomId });
+    }
+    if (res.task?.id) {
+      emitTeamChange({ workspace: res.task.workspace, kind: 'task', id: res.task.id });
+    }
     return res;
   });
   ipcMain.handle('pi:team-promote-message', (_event, messageId, overrides) => {

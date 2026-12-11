@@ -1,7 +1,7 @@
 import { lazy, Suspense, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { BranchIcon } from '../../features/git/git-icons';
-import { LoadingIndicator } from '../../shared/ui/LoadingState';
+import { LiveIndicatorGlyph } from '../../shared/ui/LiveIndicatorGlyph';
 import { HintButton } from '../../shared/ui/HintButton';
 import type { ConversationSummary } from '../../types/durable-types';
 import { SidebarActions, type SidebarAction } from './SidebarActions';
@@ -410,7 +410,7 @@ export const SidebarWorkspaceList = memo(function SidebarWorkspaceList({ project
                   onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node)) setDropHint(null); }}
                   onDrop={(event) => { const drag = dragRef.current; event.preventDefault(); event.stopPropagation(); if (drag?.kind === 'session' && drag.cwd === item.cwd && drag.sessionId) { actions.onReorderSessions(item.cwd, drag.sessionId, session.id); markDropped(sessionRowKey); } clearDrag(); }}
                   onClick={() => actions.onOpenSession(session)} onMouseEnter={() => actions.onPrefetchSession(session.id)} onFocus={() => actions.onPrefetchSession(session.id)}>
-                  <span className="session-title">{session.title}</span><span className="session-meta">{session.running ? <span className="session-running" role="status" aria-label="会话正在运行" title="会话正在运行"><LoadingIndicator /></span> : session.pinned ? <span className="session-pin-mark" title="已置顶">置顶</span> : <SessionRecency timestamp={session.updatedAt} durationMs={session.lastDurationMs} visible={visible && inViewport} />}</span>
+                  <span className="session-title">{session.title}</span><span className="session-meta">{session.running ? <span className="session-running" role="status" aria-label="会话正在运行" title="会话正在运行"><LiveIndicatorGlyph /></span> : session.pinned ? <span className="session-pin-mark" title="已置顶">置顶</span> : <SessionRecency timestamp={session.updatedAt} durationMs={session.lastDurationMs} visible={visible && inViewport} />}</span>
                 </button>
                 <SidebarActions disabled={actionsDisabled} kind="session" onInspect={() => actions.onInspectSession(session.id)} id={session.id} name={session.title} pinned={session.pinned} archived={session.archived} onAction={(action, name) => actions.onAction('session', session.id, action, name)} onInteractionChange={(active) => retainInteraction(sessionRowKey, active)} onRestoreFocusFallback={() => restoreRemovedRow(logicalRow)} />
               </div>;

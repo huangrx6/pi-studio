@@ -142,7 +142,7 @@ export function TeamBotDetailDrawer({
         className="tm-float-drawer"
         role="dialog"
         aria-modal="true"
-        aria-label={`AI 成员详情 · ${bot.name}`}
+        aria-label={`Bot 详情 · ${bot.name}`}
         data-tone={tone}
       >
         <div className="tm-detail-hero">

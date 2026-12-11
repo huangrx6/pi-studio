@@ -1,13 +1,19 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ArrowUp,
+  Columns2,
   Ellipsis,
+  ExternalLink,
   Folder,
   GitBranch,
   Moon,
   Play,
-  Send,
+  Radio,
+  Share2,
+  Square,
   TerminalSquare,
   UserPlus,
+  X,
 } from 'lucide-react';
 import type {
   TeamBot,
@@ -21,6 +27,7 @@ import { errorText } from '../../shared/lib/error-text';
 import { useToast } from '../../shared/ui/Toast';
 import { ActionMenu } from '../../shared/ui/ActionMenu';
 import { TeamBotAvatar } from './TeamBotAvatar';
+import { ENGINE_META, TeamEngineIcon } from './TeamEngineBadge';
 import {
   TeamBotTerminalPane,
   type TeamBotTerminalPaneHandle,
@@ -29,6 +36,7 @@ import {
   MAX_VISIBLE_WALL_PANES,
   resolveWallGridLayout,
   teamWebglPool,
+  type WallLayoutMode,
 } from './team-webgl-pool';
 
 export function TeamCliWallView({
@@ -60,24 +68,28 @@ export function TeamCliWallView({
 
   const [snapshot, setSnapshot] = useState<TeamWallSnapshot | null>(null);
   const [focusedBotId, setFocusedBotId] = useState<string>('');
-  const [zoomedBotId, setZoomedBotId] = useState<string>('');
+  const [layoutMode, setLayoutMode] = useState<WallLayoutMode>('single');
   const [visibleBotIds, setVisibleBotIds] = useState<string[]>([]);
   const [containerWidth, setContainerWidth] = useState<number>(1280);
   const [broadcastText, setBroadcastText] = useState('');
-  const [broadcastAll, setBroadcastAll] = useState(false);
+  const [broadcastAll, setBroadcastAll] = useState(true);
   const [selectedTargets, setSelectedTargets] = useState<string[]>([]);
   const [broadcasting, setBroadcasting] = useState(false);
+  const [showBroadcast, setShowBroadcast] = useState(false);
   const [startingIds, setStartingIds] = useState<string[]>([]);
   const [menuAnchor, setMenuAnchor] = useState<HTMLButtonElement | null>(null);
+  const [existingTaskIds, setExistingTaskIds] = useState<Set<string> | null>(null);
 
   const botById = useMemo(() => new Map(bots.map((b) => [b.id, b])), [bots]);
   const slots = snapshot?.slots ?? [];
   const hasMembers = room.botIds.length > 0;
 
   const layout = useMemo(
-    () => resolveWallGridLayout(slots.length, compact ? 1 : containerWidth, compact ? '' : zoomedBotId),
-    [slots.length, compact, containerWidth, zoomedBotId],
+    () => resolveWallGridLayout(slots.length, compact ? 1 : containerWidth, compact ? 'single' : layoutMode),
+    [slots.length, compact, containerWidth, layoutMode],
   );
+  const isSplit = layout.columns > 1;
+  const canSplit = !compact && slots.length >= 2 && !layout.isNarrow;
 
   // Keep visibleBotIds synchronized with room members and maxVisible cap.
   useEffect(() => {
@@ -92,19 +104,16 @@ export function TeamCliWallView({
       return kept;
     });
     setFocusedBotId((prev) => (prev && validIds.includes(prev) ? prev : (validIds[0] || '')));
-    setZoomedBotId((prev) => (prev && validIds.includes(prev) ? prev : ''));
+    if (validIds.length < 2) setLayoutMode('single');
   }, [room.id, room.botIds]);
 
   const effectiveVisibleIds = useMemo(() => {
-    if (!compact && zoomedBotId && room.botIds.includes(zoomedBotId)) {
-      return [zoomedBotId];
-    }
-    if (layout.isNarrow) {
+    if (!isSplit) {
       const target = focusedBotId && room.botIds.includes(focusedBotId) ? focusedBotId : room.botIds[0];
       return target ? [target] : [];
     }
     return visibleBotIds.slice(0, layout.maxVisible);
-  }, [compact, focusedBotId, layout.isNarrow, layout.maxVisible, room.botIds, visibleBotIds, zoomedBotId]);
+  }, [focusedBotId, isSplit, layout.maxVisible, room.botIds, visibleBotIds]);
 
   const visibleKey = effectiveVisibleIds.join(',');
   const visibleKinds = effectiveVisibleIds.map((id) => slots.find((slot) => slot.botId === id)?.kind).join(',');
@@ -112,11 +121,20 @@ export function TeamCliWallView({
   useEffect(() => {
     let active = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    const refreshTasks = () => {
+      void window.piApi.teamOverview(projectCwd).then((overview) => {
+        if (active && overview && Array.isArray(overview.tasks)) {
+          setExistingTaskIds(new Set(overview.tasks.map((t) => t.id)));
+        }
+      }).catch(() => {});
+    };
+    refreshTasks();
     const unsub = window.piApi?.onTeamStateChanged?.((ev) => {
       if (ev?.kind !== 'task' || ev.streaming || (ev.workspace && ev.workspace !== projectCwd)) return;
       if (timer) return;
       timer = setTimeout(() => {
         timer = undefined;
+        refreshTasks();
         void window.piApi.teamWallSnapshot(room.id).then((snap) => {
           if (active) setSnapshot(snap);
         }).catch(() => {});
@@ -258,7 +276,7 @@ export function TeamCliWallView({
     };
   }, [compact, hasMembers]);
 
-  // Re-fit visible panes when zoom or visible set changes.
+  // Re-fit visible panes when layout mode or visible set changes.
   useEffect(() => {
     const timer = setTimeout(() => {
       for (const id of effectiveVisibleIds) {
@@ -266,20 +284,32 @@ export function TeamCliWallView({
       }
     }, 40);
     return () => clearTimeout(timer);
-  }, [effectiveVisibleIds, zoomedBotId]);
+  }, [effectiveVisibleIds, layoutMode]);
 
-  // Keyboard shortcut: Cmd/Ctrl + Shift + Z toggles zoom on focused pane.
+  const toggleSplitMode = useCallback(() => {
+    if (!canSplit) return;
+    if (layoutMode === 'split') {
+      setLayoutMode('single');
+      return;
+    }
+    const primary = focusedBotId && room.botIds.includes(focusedBotId) ? focusedBotId : room.botIds[0];
+    const secondary = room.botIds.find((id) => id !== primary);
+    if (primary && secondary) setVisibleBotIds([primary, secondary]);
+    setLayoutMode('split');
+  }, [canSplit, focusedBotId, layoutMode, room.botIds]);
+
+  // Keyboard shortcut: Cmd/Ctrl + Shift + Z toggles single / split mode.
   useEffect(() => {
     if (compact) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.shiftKey && event.key.toLowerCase() === 'z') {
         event.preventDefault();
-        setZoomedBotId((prev) => (prev ? '' : (focusedBotId || effectiveVisibleIds[0] || '')));
+        toggleSplitMode();
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [compact, effectiveVisibleIds, focusedBotId]);
+  }, [compact, toggleSplitMode]);
 
   const handleStartBot = useCallback(async (botId: string, options?: { resume?: boolean; forceRestart?: boolean }) => {
     setStartingIds((ids) => ids.includes(botId) ? ids : [...ids, botId]);
@@ -340,23 +370,20 @@ export function TeamCliWallView({
   };
 
   const handleSwapVisibleBot = (botId: string) => {
-    if (!compact && zoomedBotId) {
-      setZoomedBotId(botId);
+    if (!isSplit) {
       setFocusedBotId(botId);
+      requestAnimationFrame(() => paneRefs.current.get(botId)?.focus());
       return;
     }
-    if (layout.isNarrow) {
-      setFocusedBotId(botId);
-      return;
-    }
-    if (visibleBotIds.includes(botId)) {
+    if (visibleBotIds.slice(0, MAX_VISIBLE_WALL_PANES).includes(botId)) {
       setFocusedBotId(botId);
       paneRefs.current.get(botId)?.focus();
       return;
     }
     setVisibleBotIds((prev) => {
-      const next = [...prev.slice(0, MAX_VISIBLE_WALL_PANES - 1), botId];
-      return next;
+      const pair = prev.slice(0, MAX_VISIBLE_WALL_PANES);
+      const keep = focusedBotId && pair.includes(focusedBotId) ? focusedBotId : pair[0];
+      return keep && keep !== botId ? [keep, botId] : [botId];
     });
     setFocusedBotId(botId);
   };
@@ -406,7 +433,7 @@ export function TeamCliWallView({
           <p>加入成员后，从成员列表中选择一个终端。</p>
           <button type="button" className="primary-button" onClick={onManageMembers}>
             <UserPlus size={14} aria-hidden="true" />
-            <span>邀请 AI 成员</span>
+            <span>邀请 Bot</span>
           </button>
         </div>
       </div>
@@ -414,26 +441,52 @@ export function TeamCliWallView({
   }
 
   const isoMode = snapshot?.cliWallIsolationMode ?? 'worktree';
-  const zoomed = compact ? '' : zoomedBotId;
   const runningInRoom = slots.filter((slot) => slot.kind === 'pty'
     && (slot.status === 'running' || slot.status === 'awaiting_input')).length;
+  const activeSlot = !isSplit
+    ? slots.find((slot) => slot.botId === effectiveVisibleIds[0]) ?? null
+    : null;
+  const activeIsStarting = Boolean(activeSlot && startingIds.includes(activeSlot.botId));
+  const activeHasRoomHistory = Boolean(
+    activeSlot
+    && roomMessages.some((m) => {
+      if (m.messageKind === 'chat') {
+        return (
+          m.senderBotId === activeSlot.botId
+          || m.targetBotId === activeSlot.botId
+          || (m.senderType === 'human' && m.content.includes(`@${activeSlot.botName}`))
+        );
+      }
+      if (m.messageKind === 'task_card' || m.messageKind === 'review_ready' || m.messageKind === 'merge_receipt') {
+        const assigneeId = typeof m.payload?.assigneeBotId === 'string' ? m.payload.assigneeBotId : '';
+        return m.senderBotId === activeSlot.botId
+          || m.targetBotId === activeSlot.botId
+          || assigneeId === activeSlot.botId
+          || (m.senderType === 'system' && !m.senderBotId && !m.targetBotId && !assigneeId);
+      }
+      return false;
+    }),
+  );
+  const activeEngineShort = activeSlot ? (ENGINE_META[activeSlot.engineId]?.shortName || activeSlot.engineName) : '';
 
   return (
     <section className={`tm-wall-root${compact ? ' is-compact' : ''}`} aria-label={`${projectName} · ${room.name} 成员终端`}>
       <div className="tm-wall-toolbar">
-        <div className="tm-wall-roster-strip" role="group" aria-label="成员终端">
+        <div className="tm-wall-roster-strip" role="tablist" aria-label="成员终端">
           {!snapshot && <span className="tm-wall-roster-loading" role="status">正在读取终端…</span>}
           {slots.map((slot) => {
             const isFocused = focusedBotId === slot.botId;
+            const isInSplit = isSplit && effectiveVisibleIds.includes(slot.botId);
             const isAwaiting = slot.awaitingInput || slot.status === 'awaiting_input';
             const isRunning = slot.status === 'running' || slot.status === 'starting';
             return (
               <button
                 key={slot.botId}
                 type="button"
-                aria-pressed={isFocused}
+                role="tab"
+                aria-selected={isFocused}
                 title={isAwaiting ? `${slot.botName} · 等待输入` : isRunning ? `${slot.botName} · 运行中` : slot.botName}
-                className="tm-wall-roster-tab"
+                className={`tm-wall-roster-tab${isInSplit && !isFocused ? ' is-in-split' : ''}`}
                 onClick={() => handleSwapVisibleBot(slot.botId)}
               >
                 <TeamBotAvatar id={botById.get(slot.botId)?.avatarId || slot.avatarId} className="tm-wall-avatar-xs" />
@@ -448,14 +501,120 @@ export function TeamCliWallView({
           })}
         </div>
         <div className="tm-wall-toolbar-end">
-          {!compact && snapshot && (
-            <span className="tm-wall-running-count" title={`本群聊运行 ${runningInRoom} 个终端，系统上限 ${snapshot.maxActiveBotTerminals} 个`}>
-              {runningInRoom} 个运行中
+          {!compact && activeSlot && (
+            <div className="tm-wall-active-meta">
+              <span className="tm-wall-pane-engine" title={activeSlot.engineName}>
+                <TeamEngineIcon engineId={activeSlot.engineId} size={12} />
+                <span>{activeEngineShort}</span>
+              </span>
+              {activeSlot.branchName && (
+                <span className="tm-wall-pane-branch" title={activeSlot.cwd}>
+                  <GitBranch size={11} aria-hidden="true" />
+                  <span>{activeSlot.branchName.replace(/^pi-team\//, '')}</span>
+                </span>
+              )}
+              {activeSlot.kind === 'pty' && activeSlot.status === 'idle' && !activeIsStarting && activeHasRoomHistory && (
+                <button
+                  type="button"
+                  className="tm-wall-head-cta"
+                  title={`启动独立的 ${activeSlot.engineName} 交互式终端`}
+                  onClick={() => void handleStartBot(activeSlot.botId, { resume: false })}
+                >
+                  <Play size={11} aria-hidden="true" />
+                  <span>启动终端</span>
+                </button>
+              )}
+              {activeSlot.kind === 'pty' && (activeSlot.status === 'running' || activeSlot.status === 'awaiting_input') && (
+                <>
+                  <button
+                    type="button"
+                    className="tm-wall-icon-btn"
+                    title="摘录当前屏幕发送到群聊"
+                    aria-label="发送到群聊"
+                    onClick={() => paneRefs.current.get(activeSlot.botId)?.sendToChat()}
+                  >
+                    <Share2 size={13} aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    className="tm-wall-icon-btn"
+                    title="休眠终端释放内存（保留会话可一键恢复）"
+                    aria-label="休眠终端"
+                    onClick={() => {
+                      const snap = paneRefs.current.get(activeSlot.botId)?.captureSnapshot() || '';
+                      void window.piApi.teamWallHibernate(room.id, activeSlot.botId, { screenSnapshot: snap }).catch((e) => toast.error(errorText(e)));
+                    }}
+                  >
+                    <Moon size={13} aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    className="tm-wall-icon-btn"
+                    title="停止当前 CLI 进程"
+                    aria-label="停止进程"
+                    onClick={() => void window.piApi.teamWallStop(room.id, activeSlot.botId).catch((e) => toast.error(errorText(e)))}
+                  >
+                    <Square size={12} aria-hidden="true" />
+                  </button>
+                </>
+              )}
+              {activeSlot.kind === 'pty' && activeIsStarting && (
+                <button
+                  type="button"
+                  className="tm-wall-icon-btn"
+                  title="取消启动"
+                  aria-label="取消启动"
+                  onClick={() => void window.piApi.teamWallStop(room.id, activeSlot.botId).catch((e) => toast.error(errorText(e)))}
+                >
+                  <Square size={12} aria-hidden="true" />
+                </button>
+              )}
+              {activeSlot.kind === 'task_mirror' && activeSlot.activeTaskId && onOpenTask && (
+                <button
+                  type="button"
+                  className="tm-wall-icon-btn"
+                  title="查看任务详情"
+                  aria-label="查看任务详情"
+                  onClick={() => onOpenTask(activeSlot.activeTaskId)}
+                >
+                  <ExternalLink size={13} aria-hidden="true" />
+                </button>
+              )}
+              <span className="tm-wall-toolbar-sep" aria-hidden="true" />
+            </div>
+          )}
+          {!compact && isSplit && runningInRoom > 0 && (
+            <span className="tm-wall-running-count" title={`本群聊运行 ${runningInRoom} 个终端，系统上限 ${snapshot?.maxActiveBotTerminals ?? 0} 个`}>
+              {runningInRoom} 运行中
             </span>
+          )}
+          {canSplit && (
+            <button
+              type="button"
+              className={`tm-wall-tool-btn${isSplit ? ' is-active' : ''}`}
+              aria-pressed={isSplit}
+              title={isSplit ? '切回单屏模式（⌘⇧Z）' : '开启双栏分屏（⌘⇧Z）'}
+              onClick={toggleSplitMode}
+            >
+              <Columns2 size={13} aria-hidden="true" />
+              <span>{isSplit ? '单屏' : '分屏'}</span>
+            </button>
+          )}
+          {!compact && slots.length > 0 && (
+            <button
+              type="button"
+              className={`tm-wall-tool-btn${showBroadcast ? ' is-active' : ''}`}
+              aria-pressed={showBroadcast}
+              title="向多个成员同时广播指令"
+              onClick={() => setShowBroadcast((prev) => !prev)}
+            >
+              <Radio size={13} aria-hidden="true" />
+              <span>广播</span>
+            </button>
           )}
           <button type="button" className="tm-wall-icon-btn" aria-haspopup="menu" aria-expanded={Boolean(menuAnchor)}
             aria-label="终端操作" title="终端操作" onClick={(event) => setMenuAnchor(menuAnchor ? null : event.currentTarget)}>
-            <Ellipsis size={16} aria-hidden="true" />
+            <Ellipsis size={15} aria-hidden="true" />
           </button>
         </div>
         {menuAnchor && (
@@ -474,13 +633,11 @@ export function TeamCliWallView({
 
       <div
         ref={gridContainerRef}
-        className={`tm-wall-grid cols-${layout.columns} rows-${layout.rows}${layout.columns === 2 && effectiveVisibleIds.length === 3 ? ' has-three-panes' : ''}${zoomed ? ' is-zoomed' : ''}`}
+        className={`tm-wall-grid cols-${layout.columns} rows-${layout.rows}`}
       >
         {slots
-          .filter((slot) => effectiveVisibleIds.includes(slot.botId) || (zoomed && visibleBotIds.includes(slot.botId)))
+          .filter((slot) => effectiveVisibleIds.includes(slot.botId))
           .map((slot: TeamBotTerminalSlot) => {
-            const isZoomed = zoomed === slot.botId;
-            const hiddenByZoom = Boolean(zoomed && zoomed !== slot.botId);
             return (
               <TeamBotTerminalPane
                 key={slot.botId}
@@ -491,15 +648,22 @@ export function TeamCliWallView({
                 slot={slot}
                 bot={botById.get(slot.botId)}
                 roomMessages={roomMessages}
+                existingTaskIds={existingTaskIds}
                 starting={startingIds.includes(slot.botId)}
                 focused={focusedBotId === slot.botId}
                 compact={compact}
-                zoomed={isZoomed}
-                hiddenByZoom={hiddenByZoom}
+                zoomed={!isSplit}
+                hiddenByZoom={false}
+                hideHeader={!compact && !isSplit}
+                hideInlineInput={!compact && showBroadcast}
                 onFocus={() => setFocusedBotId(slot.botId)}
                 onToggleZoom={() => {
-                  setZoomedBotId((prev) => (!compact && prev === slot.botId ? '' : slot.botId));
-                  if (compact) onExpandWall();
+                  if (compact) {
+                    onExpandWall();
+                    return;
+                  }
+                  setFocusedBotId(slot.botId);
+                  setLayoutMode('single');
                 }}
                 onStart={(opts) => void handleStartBot(slot.botId, opts)}
                 onHibernate={(screenSnapshot) => {
@@ -538,68 +702,83 @@ export function TeamCliWallView({
           })}
       </div>
 
-      {!compact && <form className="tm-wall-broadcast" onSubmit={handleBroadcastSubmit}>
-        <div className="tm-wall-broadcast-targets" role="group" aria-label="广播目标成员">
-          <button
-            type="button"
-            className={`tm-wall-target-chip${broadcastAll ? ' is-selected' : ''}`}
-            aria-pressed={broadcastAll}
-            onClick={() => {
-              setBroadcastAll(true);
-              setSelectedTargets([]);
-            }}
-          >
-            @全体成员 ({slots.length})
-          </button>
-          {slots.map((slot) => {
-            const active = !broadcastAll && selectedTargets.includes(slot.botId);
-            return (
+      {!compact && showBroadcast && (
+        <form className="tm-wall-broadcast-bar" onSubmit={handleBroadcastSubmit}>
+          <div className="tm-wall-broadcast-head">
+            <div className="tm-wall-broadcast-targets" role="group" aria-label="广播目标成员">
               <button
-                key={slot.botId}
                 type="button"
-                className={`tm-wall-target-chip${active ? ' is-selected' : ''}`}
-                aria-pressed={active}
-                onClick={() => toggleBroadcastTarget(slot.botId)}
+                className={`tm-wall-target-chip${broadcastAll ? ' is-selected' : ''}`}
+                aria-pressed={broadcastAll}
+                onClick={() => {
+                  setBroadcastAll(true);
+                  setSelectedTargets([]);
+                }}
               >
-                <TeamBotAvatar id={botById.get(slot.botId)?.avatarId || slot.avatarId} className="tm-wall-avatar-xs" />
-                <span>@{slot.botName}</span>
+                @全体 ({slots.length})
               </button>
-            );
-          })}
-        </div>
+              {slots.map((slot) => {
+                const active = !broadcastAll && selectedTargets.includes(slot.botId);
+                return (
+                  <button
+                    key={slot.botId}
+                    type="button"
+                    className={`tm-wall-target-chip${active ? ' is-selected' : ''}`}
+                    aria-pressed={active}
+                    onClick={() => toggleBroadcastTarget(slot.botId)}
+                  >
+                    <TeamBotAvatar id={botById.get(slot.botId)?.avatarId || slot.avatarId} className="tm-wall-avatar-xs" />
+                    <span>{slot.botName}</span>
+                  </button>
+                );
+              })}
+            </div>
+            <button
+              type="button"
+              className="tm-wall-icon-btn"
+              aria-label="关闭广播栏"
+              title="收起广播栏"
+              onClick={() => setShowBroadcast(false)}
+            >
+              <X size={13} aria-hidden="true" />
+            </button>
+          </div>
 
-        <div className="tm-wall-broadcast-row">
-          <textarea
-            rows={1}
-            className="tm-wall-broadcast-input"
-            aria-label="广播指令"
-            value={broadcastText}
-            disabled={broadcasting}
-            onChange={(e) => setBroadcastText(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
-                e.preventDefault();
-                void handleBroadcastSubmit();
+          <div className="tm-wall-broadcast-row">
+            <span className="tm-wall-broadcast-caret" aria-hidden="true">›</span>
+            <textarea
+              rows={1}
+              className="tm-wall-broadcast-input"
+              aria-label="广播指令"
+              value={broadcastText}
+              disabled={broadcasting}
+              onChange={(e) => setBroadcastText(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                  e.preventDefault();
+                  void handleBroadcastSubmit();
+                }
+              }}
+              placeholder={
+                broadcastAll
+                  ? '向全体成员广播指令（Enter 发送，Shift+Enter 换行）…'
+                  : validTargets.length > 0
+                    ? `向选中的 ${validTargets.length} 位成员发送指令…`
+                    : '请选择目标成员或点击 @全体…'
               }
-            }}
-            placeholder={
-              broadcastAll
-                ? '向全体成员广播指令（Enter 发送，Shift+Enter 换行；未启动的 CLI 将自动唤醒）…'
-                : validTargets.length > 0
-                  ? `向选中的 ${validTargets.length} 位成员下发指令…`
-                  : '请先选择至少一位目标成员或点击 @全体成员…'
-            }
-          />
-          <button
-            type="submit"
-            className="primary-button tm-wall-broadcast-send"
-            disabled={broadcasting || !broadcastText.trim() || (!broadcastAll && validTargets.length === 0)}
-          >
-            <Send size={13} aria-hidden="true" />
-            <span>{broadcasting ? '下发中…' : '广播执行'}</span>
-          </button>
-        </div>
-      </form>}
+            />
+            <button
+              type="submit"
+              className="tui-prompt-send tm-wall-broadcast-send"
+              aria-label={broadcasting ? '发送中' : '广播发送'}
+              title="广播发送（Enter）"
+              disabled={broadcasting || !broadcastText.trim() || (!broadcastAll && validTargets.length === 0)}
+            >
+              <ArrowUp size={13} aria-hidden="true" />
+            </button>
+          </div>
+        </form>
+      )}
     </section>
   );
 }

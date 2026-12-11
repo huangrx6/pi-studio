@@ -31,6 +31,10 @@ export type TeamEngineInfo = {
   mcpInjection: string;
   installHint: string;
   installCommand?: string;
+  acpInstallHint?: string;
+  acpAvailable?: boolean;
+  acpBinaryPath?: string;
+  acpMode?: 'native' | 'bridge' | 'none';
   reasoningLevels: TeamEngineReasoning[];
   available: boolean;
   binaryPath: string;
@@ -594,6 +598,7 @@ export type TeamAttentionCounts = {
   done: number;
   totalBadge: number;
   maxConcurrent: number;
+  runningRoomIds?: string[];
 };
 
 export type TeamAttentionSnapshot = {

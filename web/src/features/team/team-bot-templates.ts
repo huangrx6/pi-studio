@@ -10,7 +10,7 @@ export type TeamBotTemplate = TeamBotTemplateRecord;
 
 export const TEAM_BOT_TEMPLATE_CATEGORIES: { id: TeamBotTemplateCategory; label: string }[] = [
   { id: 'all', label: '全部岗位' },
-  { id: 'lead', label: '架构统筹' },
+  { id: 'lead', label: '统筹调度' },
   { id: 'engineering', label: '代码实现' },
   { id: 'quality', label: '质量审阅' },
   { id: 'research', label: '调研分析' },
@@ -18,7 +18,7 @@ export const TEAM_BOT_TEMPLATE_CATEGORIES: { id: TeamBotTemplateCategory; label:
 ];
 
 export const TEMPLATE_CATEGORY_LABEL: Record<TeamBotTemplateCategoryId, string> = {
-  lead: '架构统筹',
+  lead: '统筹调度',
   engineering: '代码实现',
   quality: '质量审阅',
   research: '调研分析',
@@ -66,6 +66,27 @@ export function botToTemplateDraft(bot: TeamBot): TeamBotTemplateInput {
 }
 
 export const TEAM_BOT_TEMPLATES: TeamBotTemplateRecord[] = [
+  {
+    id: 'tpl-team-leader',
+    name: 'Team Leader',
+    title: '团队总控 · 掌控并调度其他 Bots',
+    category: 'lead',
+    avatarId: 'bot-astro-helm',
+    roleKind: 'lead',
+    engineId: 'pi-studio',
+    enginePermissionMode: 'workspace_auto',
+    defaultIsolation: 'workspace',
+    tags: ['总控调度', '全局编排', '统筹验收'],
+    description: '作为团队唯一总控，理解用户意图、拆解任务并调度频道内其他专业 Bot 协同完成，跟进阻塞并统一汇总交付。',
+    instructions: [
+      '你是本团队的 Team Leader（总控调度官），核心职责是掌控全局、拆解任务并调度频道内其他专业 Bot 协同交付，而非自己闷头实现所有细节。',
+      '1. 收到需求后先明确目标、范围与验收标准：简单问答可直接回答；涉及开发、调研、测试或审阅等工作，优先根据频道内各 Bot 的职责与绑定引擎合理分工。',
+      '2. 群聊协作时，直接用 `@Bot名称` 明确指派子任务与输入输出约定；涉及多模块并行改动时，先给出清晰的拆解计划，并使用 `team_propose_dag` 提交依赖图供用户确认后并行派发。',
+      '3. 持续跟踪各 Bot 的执行进展与产出：发现接口冲突、遗漏或阻塞时主动协调；遇到需要业务拍板或高风险变更时及时向用户请示。',
+      '4. 子任务全部完成后，汇总关键改动、验证结果与遗留风险，向用户输出清晰简洁的一站式交付总结。',
+    ].join('\n'),
+    builtin: true,
+  },
   {
     id: 'tpl-architect-lead',
     name: '架构主控',

@@ -6,7 +6,6 @@
   flex: 1;
   min-height: 0;
   width: var(--sidebar-w);
-  margin-inline: calc(-1 * var(--space-3));
 }
 
 .sidebar-rail {
@@ -29,12 +28,24 @@
 }
 
 .sidebar-rail .sidebar-rail-button {
+  position: relative;
   flex: none;
   width: var(--sidebar-nav-height);
   height: var(--sidebar-nav-height);
   padding: 0;
   justify-content: center;
   border-radius: var(--radius-control);
+}
+
+.sidebar-rail-dot {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--warning);
+  pointer-events: none;
 }
 
 .sidebar-rail .sidebar-rail-button > svg {
@@ -124,6 +135,29 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.sidebar-context .nav-row-badge {
+  margin-inline-start: auto;
+  flex: none;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-round);
+  background: var(--surface-hover);
+  color: var(--text-2);
+  font-style: normal;
+  font-size: var(--text-caption);
+  font-weight: var(--weight-semibold);
+  font-variant-numeric: tabular-nums;
+}
+
+.sidebar-context .nav-row-badge.is-warning {
+  background: var(--warning-soft);
+  color: var(--warning);
 }
 
 .sidebar-context-scroll {

@@ -219,6 +219,7 @@ contextBridge.exposeInMainWorld('piApi', {
   teamSetRoomBots: (cwd, roomId, botIds) => ipcRenderer.invoke('pi:team-set-room-bots', cwd, roomId, botIds),
   teamOverview: (cwd) => ipcRenderer.invoke('pi:team-overview', cwd),
   teamRoomContext: (cwd) => ipcRenderer.invoke('pi:team-room-context', cwd),
+  teamEnsureDefaultRoom: (cwd) => ipcRenderer.invoke('pi:team-ensure-default-room', cwd),
   teamBotResources: (cwd) => ipcRenderer.invoke('pi:team-bot-resources', cwd),
   teamSaveBot: (input) => ipcRenderer.invoke('pi:team-save-bot', input),
   teamDeleteBot: (id) => ipcRenderer.invoke('pi:team-delete-bot', id),

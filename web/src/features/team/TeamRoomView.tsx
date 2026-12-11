@@ -4,52 +4,67 @@ import {
   AlertCircle,
   ArrowRight,
   ArrowUp,
-  AtSign,
-  Brain,
   Check,
   CheckCheck,
   CheckCircle2,
   ClipboardCheck,
+  ClipboardPlus,
   ChevronDown,
   ChevronRight,
   Copy,
+  GitBranch,
   ListPlus,
-  Loader2,
+  MessagesSquare,
   Mic,
   Network,
-  Slash,
+  ShieldAlert,
   Sparkles,
   Square,
-  Terminal,
+  Trash2,
   UserPlus,
-  Wrench,
-  XCircle,
+  Zap,
 } from 'lucide-react';
-import { errorText } from '../../shared/lib/error-text';
 import { Markdown } from '../../shared/markdown/Markdown';
+import { useActionConfirmation } from '../../shared/ui/ConfirmDialog';
+import { LiveIndicatorGlyph } from '../../shared/ui/LiveIndicatorGlyph';
 import { LoadingState } from '../../shared/ui/LoadingState';
+import { Select } from '../../shared/ui/Select';
 import { useToast } from '../../shared/ui/Toast';
 import { WelcomeBackdrop } from '../../shared/ui/WelcomeBackdrop';
+import { WelcomeHero } from '../../shared/ui/WelcomeHero';
+import type { TodoDetails } from '../../types/chat-types';
+import {
+  ComposerAtmosphere,
+  ComposerAtmosphereDismiss,
+  useComposerAtmosphereStyle,
+} from '../conversation/composer/ComposerAtmosphere';
+import { TurnTaskChecklist } from '../conversation/tasks/TurnTaskChecklist';
 import type {
   TeamBot,
   TeamDagProposalNode,
   TeamRoom,
   TeamRoomMessage,
   TeamRoomActiveTask,
+  TeamTask,
 } from '../../types/team';
 import type { useTeamRoomMessages } from './useTeamRoomMessages';
 import { TeamBotAvatar } from './TeamBotAvatar';
+import { TeamBotModelPopover } from './TeamBotModelPopover';
 import { useDictation } from '../speech/DictationProvider';
-import { TeamEngineBadge } from './TeamEngineBadge';
+import { ENGINE_META, TeamEngineBadge, TeamEngineIcon } from './TeamEngineBadge';
 import { TeamDagApprovalPreview } from './TeamDagApprovalPreview';
 import { describeEscalationDecision, TeamEscalationDecision } from './TeamEscalationDecision';
-import { STATUS_LABEL, formatDurationMs } from './team-display';
+import { RUN_STAGE_META, STATUS_LABEL, formatDurationMs, groupRoomRuns, runStageOfStatus } from './team-display';
 import {
   applyRoomComposerTrigger,
   detectRoomComposerTrigger,
   filterRoomMentionBots,
   filterRoomSlashCommands,
 } from './team-room-mentions';
+import {
+  TeamWorkstreamBlock,
+  type RoomToolCallItem,
+} from './TeamTraceBlocks';
 
 function formatClock(ts: number): string {
   if (!ts) return '';
@@ -80,232 +95,106 @@ function renderHumanTextWithMentions(content: string, botNames: string[]) {
   ));
 }
 
-interface RoomToolCallItem {
-  id: string;
-  name: string;
-  summary?: string;
-  output?: string;
-  status?: 'running' | 'completed' | 'failed';
+function classifyRoomErrorTitle(text: string): string {
+  const lower = text.toLowerCase();
+  if (/model access|model_not_found|unsupported model|模型不可用|无权访问/.test(lower)) return '模型访问受限';
+  if (/api key|unauthorized|forbidden|401|403|auth|登录|凭据|token/.test(lower)) return '认证或权限异常';
+  if (/rate limit|too many requests|429|quota|insufficient|额度|限流/.test(lower)) return '请求限流或额度不足';
+  if (/timeout|timed out|超时/.test(lower)) return '执行超时';
+  if (/not found|enoent|未检测到|未安装/.test(lower)) return '引擎或环境异常';
+  return '执行失败';
 }
 
-function cleanToolCommandSummary(summary?: string): string {
-  const raw = String(summary || '').trim();
-  if (!raw) return '';
-  const match = raw.match(/^(?:\/(?:usr\/)?bin\/(?:zsh|bash|sh)|zsh|bash|sh)\s+-(?:l?c)\s+([\s\S]+)$/);
-  if (!match) return raw;
-  let inner = match[1].trim();
-  if ((inner.startsWith('"') && inner.endsWith('"')) || (inner.startsWith("'") && inner.endsWith("'"))) {
-    inner = inner.slice(1, -1);
+function renderErrorTextWithLinks(text: string) {
+  const parts = text.split(/(https?:\/\/[^\s<>'"]+)/gi);
+  if (parts.length <= 1) return text;
+  return parts.map((part, idx) => {
+    if (idx % 2 === 1) {
+      const cleaned = part.replace(/[.,;:!?)]+$/, '');
+      const trailing = part.slice(cleaned.length);
+      return (
+        <Fragment key={idx}>
+          <a
+            href={cleaned}
+            className="tr-error-link"
+            onClick={(event) => {
+              event.preventDefault();
+              void window.piApi.openLink(cleaned, 'external');
+            }}
+          >
+            {cleaned}
+          </a>
+          {trailing}
+        </Fragment>
+      );
+    }
+    return <Fragment key={idx}>{part}</Fragment>;
+  });
+}
+
+function formatRoomErrorSummary(cleanBody: string, actionUrl: string): { summary: string; hasExtraRaw: boolean } {
+  let text = cleanBody
+    .replace(/^(?:internal\s+error|api\s+error|rpc\s+error|error)[:：]\s*/i, '')
+    .trim();
+  let strippedUrl = false;
+  if (actionUrl) {
+    // Strip trailing boilerplate sentence that only points to the extracted URL.
+    const withoutTail = text
+      .replace(/\s*(?:change|manage|update|enable|configure|visit|see|check|open)\b[^.。\n]*https?:\/\/[^\s<>'"]+[.。]?\s*$/i, '')
+      .replace(actionUrl, '')
+      .replace(/\s+(?:at|in|via|on)\s*[.。]?\s*$/i, '')
+      .trim();
+    if (withoutTail && withoutTail !== text) {
+      text = withoutTail;
+      strippedUrl = true;
+    }
   }
-  return inner.trim() || raw;
-}
-
-function formatToolDisplayName(name: string): string {
-  switch (name) {
-    case 'command_execution':
-    case 'run_command':
-    case 'bash':
-    case 'shell':
-      return '终端命令';
-    case 'mcp_tool_call':
-      return 'MCP 工具';
-    case 'view_file':
-    case 'read_file':
-      return '读取文件';
-    case 'grep_search':
-    case 'find_by_name':
-      return '代码检索';
-    case 'write_file':
-    case 'edit_file':
-    case 'replace_file_content':
-      return '编辑文件';
-    default:
-      return name;
-  }
-}
-
-function isShellToolName(name: string): boolean {
-  return name === 'command_execution' || name === 'run_command' || name === 'bash' || name === 'shell';
-}
-
-function RoomToolTracePanel({
-  toolCalls,
-  isStreaming,
-  hasText,
-}: {
-  toolCalls: RoomToolCallItem[];
-  isStreaming: boolean;
-  hasText: boolean;
-}) {
-  const [expanded, setExpanded] = useState(false);
-  const latest = toolCalls[toolCalls.length - 1];
-  const latestCmd = cleanToolCommandSummary(latest?.summary);
-  const runningCount = toolCalls.filter((tc) => tc.status === 'running').length;
-  const failedCount = toolCalls.filter((tc) => tc.status === 'failed').length;
-  const liveActive = isStreaming && runningCount > 0;
-  const previewRows = isStreaming && (liveActive || !hasText) && !expanded ? toolCalls.slice(-3) : [];
-
-  return (
-    <div className={`tr-activity-box${liveActive ? ' is-live' : ''}`}>
-      <button
-        type="button"
-        className="tr-activity-toggle"
-        aria-expanded={expanded}
-        onClick={() => setExpanded((v) => !v)}
-      >
-        <span className="tr-activity-chevron" aria-hidden="true">
-          {expanded ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
-        </span>
-        <span className="tr-activity-icon" aria-hidden="true">
-          {liveActive ? (
-            <Loader2 size={13} className="spin" />
-          ) : failedCount > 0 ? (
-            <AlertCircle size={13} />
-          ) : (
-            <CheckCircle2 size={13} />
-          )}
-        </span>
-        <span className="tr-activity-title">
-          {liveActive
-            ? `正在执行步骤（${toolCalls.length}${runningCount > 0 ? ' · 运行中' : ''}）`
-            : `执行记录（${toolCalls.length}${failedCount > 0 ? ` · ${failedCount} 项异常` : ''}）`}
-        </span>
-        {!expanded && latestCmd && (
-          <code className="tr-activity-latest" title={latestCmd}>
-            {latestCmd}
-          </code>
-        )}
-        <span className="tr-activity-count">
-          {expanded ? '收起' : '详情'}
-        </span>
-      </button>
-
-      {!expanded && previewRows.length > 0 && (
-        <div className="tr-activity-live-tail" aria-live="polite">
-          {previewRows.map((tc, idx) => {
-            const cmd = cleanToolCommandSummary(tc.summary);
-            const stepNo = toolCalls.length - previewRows.length + idx + 1;
-            const isRunning = tc.status === 'running';
-            return (
-              <div key={tc.id} className={`tr-activity-row${isRunning ? ' is-running' : ''}`}>
-                <span className="tr-activity-step-no">#{stepNo}</span>
-                <span className="tr-activity-step-badge">
-                  {isShellToolName(tc.name) ? <Terminal size={11} aria-hidden="true" /> : <Wrench size={11} aria-hidden="true" />}
-                  {formatToolDisplayName(tc.name)}
-                </span>
-                <code className="tr-activity-step-cmd" title={cmd || tc.name}>{cmd || tc.name}</code>
-                {tc.output && <pre className="tr-tool-output">{tc.output}</pre>}
-              </div>
-            );
-          })}
-        </div>
-      )}
-
-      {expanded && (
-        <div className="tr-activity-list" role="list" aria-label="工具调用步骤详情">
-          {toolCalls.map((tc, idx) => {
-            const cmd = cleanToolCommandSummary(tc.summary);
-            const status = tc.status || 'completed';
-            return (
-              <div key={tc.id} role="listitem" className={`tr-activity-row is-${status}`}>
-                <span className="tr-activity-status-icon" title={status === 'running' && !isStreaming ? '未收到结束状态' : undefined}>
-                  {status === 'running' ? (
-                    <Loader2 size={11} className={isStreaming ? 'spin' : undefined} />
-                  ) : status === 'failed' ? (
-                    <XCircle size={11} />
-                  ) : (
-                    <Check size={11} />
-                  )}
-                </span>
-                <span className="tr-activity-step-no">#{idx + 1}</span>
-                <span className="tr-activity-step-badge">
-                  {isShellToolName(tc.name) ? <Terminal size={11} aria-hidden="true" /> : <Wrench size={11} aria-hidden="true" />}
-                  {formatToolDisplayName(tc.name)}
-                </span>
-                <code className="tr-activity-step-cmd" title={cmd || tc.name}>{cmd || tc.name}</code>
-                {tc.output && <pre className="tr-tool-output">{tc.output}</pre>}
-              </div>
-            );
-          })}
-        </div>
-      )}
-    </div>
-  );
+  text = text.replace(/[.。]+$/, '').trim();
+  return { summary: text || cleanBody, hasExtraRaw: strippedUrl };
 }
 
 function RoomErrorCard({ content }: { content: string }) {
   const [showRaw, setShowRaw] = useState(false);
   const rawText = String(content || '').trim();
   const agyMarker = rawText.indexOf('AGY_ERROR:');
-  let summary = rawText;
+  let body = rawText;
   let rawDetail = '';
   if (agyMarker !== -1) {
-    summary = rawText.slice(0, agyMarker).trim();
+    body = rawText.slice(0, agyMarker).trim();
     rawDetail = rawText.slice(agyMarker).trim();
   } else if (rawText.length > 260) {
-    summary = `${rawText.slice(0, 240).trim()}…`;
+    body = `${rawText.slice(0, 220).trim()}…`;
     rawDetail = rawText;
   }
+  const cleanBody = body.replace(/^(?:回复失败|执行失败)[:：]\s*/, '').trim() || rawText;
+  const title = classifyRoomErrorTitle(rawText);
+  const urlMatch = cleanBody.match(/https?:\/\/[^\s<>'"]+/i);
+  const actionUrl = urlMatch ? urlMatch[0].replace(/[.,;:!?)]+$/, '') : '';
+  const { summary, hasExtraRaw } = formatRoomErrorSummary(cleanBody, actionUrl);
+  const candidateDetail = rawDetail || (hasExtraRaw ? cleanBody : rawText);
+  const detailText = candidateDetail && candidateDetail.trim() !== summary.trim() ? candidateDetail : '';
 
   return (
     <div className="tr-error-card" role="alert">
-      <div className="tr-error-card-head">
-        <AlertCircle size={15} className="tr-error-card-icon" aria-hidden="true" />
-        <div className="tr-error-card-text">{summary}</div>
-      </div>
-      {rawDetail && (
-        <div className="tr-error-card-detail">
+      <div className="tr-error-row">
+        <AlertCircle size={14} className="tr-error-icon" aria-hidden="true" />
+        <strong className="tr-error-title">{title}</strong>
+        {detailText && (
           <button
             type="button"
             className="tr-error-detail-toggle"
             aria-expanded={showRaw}
             onClick={() => setShowRaw((v) => !v)}
           >
-            {showRaw ? <ChevronDown size={12} aria-hidden="true" /> : <ChevronRight size={12} aria-hidden="true" />}
-            <span>{showRaw ? '收起原始错误日志' : '查看原始错误日志'}</span>
+            <span>{showRaw ? '收起' : '详情'}</span>
+            {showRaw ? <ChevronDown size={11} aria-hidden="true" /> : <ChevronRight size={11} aria-hidden="true" />}
           </button>
-          {showRaw && <pre className="tr-error-raw">{rawDetail}</pre>}
-        </div>
+        )}
+      </div>
+      <p className="tr-error-summary">{summary}</p>
+      {showRaw && detailText && (
+        <div className="tr-error-raw">{renderErrorTextWithLinks(detailText)}</div>
       )}
-    </div>
-  );
-}
-
-function RoomThinkingPanel({
-  thinking,
-  isStreaming,
-  hasText,
-  elapsedSec,
-}: {
-  thinking: string;
-  isStreaming: boolean;
-  hasText: boolean;
-  elapsedSec: number;
-}) {
-  const [userExpanded, setUserExpanded] = useState<boolean | null>(null);
-  const autoExpanded = isStreaming && !hasText;
-  const open = userExpanded !== null ? userExpanded : autoExpanded;
-
-  return (
-    <div className={`tr-thinking-box${isStreaming && !hasText ? ' is-live' : ''}`}>
-      <button
-        type="button"
-        className="tr-thinking-toggle"
-        aria-expanded={open}
-        onClick={() => setUserExpanded(!open)}
-      >
-        {open ? <ChevronDown size={13} aria-hidden="true" /> : <ChevronRight size={13} aria-hidden="true" />}
-        <Brain size={13} aria-hidden="true" />
-        <span>
-          {isStreaming && !hasText
-            ? `思考摘要${elapsedSec > 0 ? ` · ${elapsedSec}s` : '…'}`
-            : `思考摘要 · ${thinking.length} 字`}
-        </span>
-      </button>
-      {open && (
-        <div className="tr-thinking-body">{thinking}</div>
-      )}
-      {!open && isStreaming && userExpanded === null && <div className="tr-thinking-preview">{thinking.slice(-160)}</div>}
     </div>
   );
 }
@@ -361,22 +250,36 @@ export function TeamRoomView({
   onOpenTask?: (cwd: string, taskId: string, openWorkbench?: boolean) => void;
 }) {
   const toast = useToast();
+  const confirmation = useActionConfirmation();
   const dictation = useDictation();
+  const atmosphereStyle = useComposerAtmosphereStyle();
   const { messages, loading, error, reload } = activity;
   const [activeRoomTasks, setActiveRoomTasks] = useState<TeamRoomActiveTask[]>([]);
+  const [roomRuns, setRoomRuns] = useState<TeamTask[]>([]);
+  const [existingTaskIds, setExistingTaskIds] = useState<Set<string> | null>(null);
+  const [runsExpanded, setRunsExpanded] = useState(false);
   const [nowTs, setNowTs] = useState(() => Date.now());
   const [draft, setDraft] = useState('');
   const [cursorPos, setCursorPos] = useState(0);
   const [dismissedTriggerKey, setDismissedTriggerKey] = useState('');
   const [activeOptionIndex, setActiveOptionIndex] = useState(0);
   const [createTaskMode, setCreateTaskMode] = useState(false);
+  const [isolation, setIsolation] = useState<'worktree' | 'workspace'>('worktree');
+  const [raceCount, setRaceCount] = useState(1);
   const draftCommand = /^\/(plan|task)(?:\s|$)/i.exec(draft.trimStart())?.[1].toLowerCase();
-  const sendLabel = draftCommand === 'plan' ? '派发规划任务' : createTaskMode || draftCommand ? '创建并派发任务' : '发送消息';
+  const sendLabel = raceCount > 1
+    ? `发起 ${raceCount} 路并行竞速`
+    : draftCommand === 'plan'
+      ? '派发规划任务'
+      : createTaskMode || draftCommand
+        ? '创建并派发任务'
+        : '发送消息';
   const canSend = Boolean(draft.trim()) && !/^\/(plan|task)$/i.test(draft.trim());
   const [sending, setSending] = useState(false);
   const [busyMessageId, setBusyMessageId] = useState('');
   const [copiedId, setCopiedId] = useState('');
   const [escalationDrafts, setEscalationDrafts] = useState<Record<string, string>>({});
+  const [modelPickerReq, setModelPickerReq] = useState<{ botId: string; token: number } | null>(null);
   const listRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
   const pickerScrollRef = useRef<HTMLDivElement | null>(null);
@@ -385,6 +288,16 @@ export function TeamRoomView({
   const allBotNames = useMemo(() => bots.map((b) => b.name), [bots]);
   const members = useMemo(() => bots.filter((b) => room.botIds.includes(b.id)), [bots, room.botIds]);
   const memberNames = useMemo(() => members.map((m) => m.name), [members]);
+  const preferredModelBotId = useMemo(() => {
+    if (draft.includes('@') && members.length > 0) {
+      const lowerDraft = draft.toLowerCase();
+      const sorted = [...members].sort((a, b) => b.name.length - a.name.length);
+      const mentioned = sorted.find((m) => lowerDraft.includes(`@${m.name.toLowerCase()}`));
+      if (mentioned) return mentioned.id;
+    }
+    const lead = members.find((m) => m.id === room.leadBotId || m.roleKind === 'lead');
+    return lead?.id || members[0]?.id || '';
+  }, [draft, members, room.leadBotId]);
 
   const rawTrigger = useMemo(
     () => detectRoomComposerTrigger(draft, cursorPos, memberNames),
@@ -461,8 +374,16 @@ export function TeamRoomView({
     const refresh = async () => {
       const request = ++generation;
       try {
-        const rows = await window.piApi.teamRoomActiveTasks(room.id);
-        if (request === generation) setActiveRoomTasks(rows);
+        const [rows, overview] = await Promise.all([
+          window.piApi.teamRoomActiveTasks(room.id),
+          window.piApi.teamOverview(projectCwd).catch(() => null),
+        ]);
+        if (request !== generation) return;
+        setActiveRoomTasks(Array.isArray(rows) ? rows : []);
+        if (overview && Array.isArray(overview.tasks)) {
+          setRoomRuns(overview.tasks.filter((item) => item.roomId === room.id && item.status !== 'cancelled'));
+          setExistingTaskIds(new Set(overview.tasks.map((item) => item.id)));
+        }
       } catch {
         // Keep the last known task status until the next refresh.
       }
@@ -523,15 +444,22 @@ export function TeamRoomView({
     stickToBottomRef.current = true;
     setSending(true);
     try {
+      const effectiveRaceCount = members.length >= 2 ? Math.min(raceCount, members.length) : 1;
+      const raceBotIds = effectiveRaceCount >= 2 ? members.slice(0, effectiveRaceCount).map((b) => b.id) : undefined;
       const res = await window.piApi.teamSendRoomMessage(room.id, {
         content: text,
-        createTask: createTaskMode,
+        createTask: createTaskMode || Boolean(raceBotIds),
+        isolation,
+        ...(raceBotIds ? { raceBotIds } : {}),
       });
       setDraft((current) => current === draft ? '' : current);
       setCreateTaskMode(false);
+      setRaceCount(1);
       setCursorPos(0);
       setDismissedTriggerKey('');
-      if (res.createdTasks.length > 0) {
+      if (raceBotIds && res.createdTasks.length > 0) {
+        toast.success(`已发起 ${res.createdTasks.length} 路并行竞速`);
+      } else if (res.createdTasks.length > 0) {
         toast.success(`已创建 ${res.createdTasks.length} 个协作任务`);
       }
       await reload(true);
@@ -555,12 +483,16 @@ export function TeamRoomView({
     }
   }
 
-  async function handleReplyEscalation(messageId: string, replyText: string) {
+  async function handleReplyEscalation(messageId: string, replyText: string, optionId?: string) {
     const clean = replyText.trim();
     if (!clean) return;
     setBusyMessageId(messageId);
     try {
-      const result = await window.piApi.teamReplyEscalation(messageId, { reply: clean, resume: true });
+      const result = await window.piApi.teamReplyEscalation(messageId, {
+        reply: clean,
+        resume: true,
+        ...(optionId ? { optionId } : {}),
+      });
       setEscalationDrafts((prev) => ({ ...prev, [messageId]: '' }));
       const payload = result.escalation.payload;
       if (payload?.resumeState === 'failed') toast.error(describeEscalationDecision(payload));
@@ -577,12 +509,48 @@ export function TeamRoomView({
     setBusyMessageId(messageId);
     try {
       const res = await window.piApi.teamPromoteMessage(messageId);
-      toast.success(`已转为看板任务 #${res.task.seqNo}`);
+      toast.success(`已转为协作任务 #${res.task.seqNo}`);
       await reload(true);
     } catch (cause) {
       toast.error(cause);
     } finally {
       setBusyMessageId('');
+    }
+  }
+
+  async function handleQuickAcceptTask(taskId: string, messageId: string) {
+    setBusyMessageId(messageId);
+    try {
+      await window.piApi.teamDeliverTask(taskId, { mode: 'apply' });
+      toast.success('已验收完成');
+      await reload(true);
+    } catch (cause) {
+      toast.error(cause);
+    } finally {
+      setBusyMessageId('');
+    }
+  }
+
+  async function handleDeleteRun(task: TeamTask) {
+    const confirmed = await confirmation.confirm({
+      title: `删除任务 #${task.seqNo}？`,
+      description: `将永久删除「${task.title}」及其隔离工作树与未合并改动，无法恢复。`,
+      confirmLabel: '删除任务',
+      tone: 'danger',
+    });
+    if (!confirmed) return;
+    try {
+      await window.piApi.teamDeleteTask(task.id);
+      setRoomRuns((prev) => prev.filter((item) => item.id !== task.id));
+      setExistingTaskIds((prev) => {
+        if (!prev) return prev;
+        const next = new Set(prev);
+        next.delete(task.id);
+        return next;
+      });
+      toast.success(`已删除任务 #${task.seqNo}`);
+    } catch (cause) {
+      toast.error(cause);
     }
   }
 
@@ -618,33 +586,23 @@ export function TeamRoomView({
     if (cmd) selectPickerInsertion(cmd.command);
   }
 
-  function focusAtPos(nextText: string, nextCursor: number) {
-    setDraft(nextText);
-    setCursorPos(nextCursor);
-    setDismissedTriggerKey('');
-    requestAnimationFrame(() => {
-      const el = inputRef.current;
-      if (el) {
-        el.focus();
-        el.setSelectionRange(nextCursor, nextCursor);
+  const groupedRuns = useMemo(() => groupRoomRuns(roomRuns), [roomRuns]);
+  const maxRaceCount = Math.min(members.length, 4);
+  const effectiveRaceCount = raceCount > 1 && maxRaceCount >= 2 ? Math.min(raceCount, maxRaceCount) : 1;
+  const composerModeValue = effectiveRaceCount > 1 ? `race:${effectiveRaceCount}` : createTaskMode ? 'task' : 'chat';
+  const composerModeOptions = useMemo(() => {
+    const opts: Array<{ value: string; label: string; description?: string }> = [
+      { value: 'chat', label: '群聊讨论', description: '在频道内直接讨论或 @Bot 回复' },
+      { value: 'task', label: '派发任务', description: '作为独立协作任务派发执行并追踪变更' },
+    ];
+    if (members.length >= 2) {
+      const maxN = Math.min(members.length, 4);
+      for (let n = 2; n <= maxN; n += 1) {
+        opts.push({ value: `race:${n}`, label: `竞速 ×${n}`, description: `由 ${n} 位成员在独立 Worktree 并行实现对比` });
       }
-    });
-  }
-
-  function triggerSymbol(symbol: '@' | '/') {
-    if (symbol === '/') {
-      const clean = draft.replace(/^\/[^\s]*\s*/, '');
-      focusAtPos(`/${clean}`, 1);
-      return;
     }
-    const el = inputRef.current;
-    const pos = el ? (el.selectionStart ?? draft.length) : draft.length;
-    const before = draft.slice(0, pos);
-    const after = draft.slice(pos);
-    const needsLeadingSpace = before.length > 0 && !/\s$/.test(before);
-    const inserted = needsLeadingSpace ? ' @' : '@';
-    focusAtPos(`${before}${inserted}${after}`, before.length + inserted.length);
-  }
+    return opts;
+  }, [members.length]);
 
   if (!visible) return null;
 
@@ -653,6 +611,76 @@ export function TeamRoomView({
   return (
     <div className={'tr-chat-shell' + (isEmptyState ? ' is-empty' : '')}>
       {isEmptyState && <WelcomeBackdrop variant="conversation" />}
+
+      {groupedRuns.length > 0 && (
+        <div className="tr-runs-bar" role="region" aria-label="本频道运行进度">
+          <div className="tr-runs-inner">
+            <button
+              type="button"
+              className="tr-runs-toggle"
+              aria-expanded={runsExpanded}
+              onClick={() => setRunsExpanded((prev) => !prev)}
+            >
+              <span className="tr-runs-toggle-left">
+                {runsExpanded ? <ChevronDown size={13} aria-hidden="true" /> : <ChevronRight size={13} aria-hidden="true" />}
+                <span className="tr-runs-title">任务进度</span>
+                <span className="tr-runs-pills">
+                  {groupedRuns.map((group) => (
+                    <span key={group.stage} className={`tr-run-pill is-${group.tone}`}>
+                      {group.label} {group.tasks.length}
+                    </span>
+                  ))}
+                </span>
+              </span>
+              <span className="tr-runs-total">{roomRuns.length} 项</span>
+            </button>
+
+            {runsExpanded && (
+              <div className="tr-runs-list">
+                {groupedRuns.flatMap((group) => group.tasks).map((task) => {
+                  const assignee = task.assigneeBotId ? botById.get(task.assigneeBotId) : null;
+                  const stage = runStageOfStatus(task.status);
+                  const stageMeta = stage ? RUN_STAGE_META[stage] : null;
+                  const latestRun = task.latestRun;
+                  return (
+                    <div key={task.id} className="tr-run-row-shell">
+                      <button
+                        type="button"
+                        className="tr-run-row"
+                        onClick={() => onOpenTask?.(projectCwd, task.id, true)}
+                      >
+                        <span className="tr-run-row-seq">#{task.seqNo}</span>
+                        {assignee && <TeamBotAvatar id={assignee.avatarId} />}
+                        <span className="tr-run-row-title">{task.title}</span>
+                        {assignee && <TeamEngineBadge engineId={assignee.engineId} />}
+                        {latestRun && (latestRun.addedLines > 0 || latestRun.removedLines > 0) && (
+                          <span className="tr-run-row-diff">
+                            {latestRun.addedLines > 0 && <em className="is-add">+{latestRun.addedLines}</em>}
+                            {latestRun.removedLines > 0 && <em className="is-del">-{latestRun.removedLines}</em>}
+                          </span>
+                        )}
+                        {stageMeta && (
+                          <span className={`tr-run-pill is-${stageMeta.tone}`}>{stageMeta.label}</span>
+                        )}
+                        <ChevronRight size={13} className="tr-run-row-arrow" aria-hidden="true" />
+                      </button>
+                      <button
+                        type="button"
+                        className="tr-run-delete-btn"
+                        title={`删除任务 #${task.seqNo}`}
+                        aria-label={`删除任务 #${task.seqNo}`}
+                        onClick={() => void handleDeleteRun(task)}
+                      >
+                        <Trash2 size={12} aria-hidden="true" />
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
 
       <div className="tr-timeline-scroll" ref={listRef}>
         <div className="tr-timeline-inner">
@@ -665,14 +693,12 @@ export function TeamRoomView({
           )}
 
           {isEmptyState && (
-            <div className="tr-chat-intro">
-              <h3>{members.length > 0 ? `在「${room.name}」开始协作` : '邀请 AI 成员开始协作'}</h3>
-              <p>{
-                members.length > 0
-                  ? '用 @ 选择成员。要让成员开始工作，开启「派发任务」后发送要求。'
-                  : '用上方的「邀请成员」选择参与者。加入后，就能在群聊里给他们分派工作。'
-              }</p>
-            </div>
+            <WelcomeHero
+              badge="项目协作"
+              title={`在「${room.name}」开始协作`}
+              subtitle="直接发送需求由主控统筹，或用 @ 点名成员、开启派发与竞速。"
+              headingLevel={2}
+            />
           )}
 
           {!isEmptyState && messages.length > 0 && (
@@ -687,7 +713,7 @@ export function TeamRoomView({
                   ? '我'
                   : msg.senderType === 'system'
                     ? '系统调度'
-                    : senderBot?.name || 'AI 成员';
+                    : senderBot?.name || 'Bot';
 
                 if (msg.messageKind === 'plan_approval') {
                   const nodes = (Array.isArray(msg.payload?.nodes) ? msg.payload.nodes : []) as TeamDagProposalNode[];
@@ -727,11 +753,18 @@ export function TeamRoomView({
                     ? msg.payload.options.map((o) => String(o)).filter(Boolean)
                     : [];
                   const replyDraft = escalationDrafts[msg.id] || '';
+                  const isAcpPermission = msg.payload?.kind === 'acp_permission';
+                  const acpOptions = Array.isArray(msg.payload?.acpOptions)
+                    ? (msg.payload.acpOptions as Array<{ optionId: string; name: string; kind?: string }>)
+                    : [];
                   const resolvedReply = typeof msg.payload?.reply === 'string' ? msg.payload.reply : '';
                   return (
                     <article key={msg.id} className={`team-room-card is-escalation${msg.resolved ? '' : ' is-pending'}`}>
                       <header className="team-room-card-head">
-                        <span className="tr-decision-kind"><AlertCircle size={15} aria-hidden="true" />遇阻求助</span>
+                        <span className="tr-decision-kind">
+                          {isAcpPermission ? <ShieldAlert size={15} aria-hidden="true" /> : <AlertCircle size={15} aria-hidden="true" />}
+                          {isAcpPermission ? '权限确认' : '遇阻求助'}
+                        </span>
                         <strong>{senderLabel}</strong>
                         {senderBot && <TeamEngineBadge engineId={senderBot.engineId} />}
                         <time>{formatClock(msg.createdAt)}</time>
@@ -742,42 +775,60 @@ export function TeamRoomView({
                           onRetry={msg.resolved ? undefined : () => void handleReplyEscalation(msg.id, resolvedReply)} />
                       ) : (
                         <>
-                          {options.length > 0 && (
+                          {isAcpPermission && acpOptions.length > 0 ? (
                             <div className="team-escalation-options">
-                              {options.map((opt) => (
+                              {acpOptions.map((opt) => (
                                 <button
-                                  key={opt}
+                                  key={opt.optionId}
                                   type="button"
-                                  className="secondary-button"
+                                  className={opt.kind?.startsWith('allow') ? 'primary-button' : 'secondary-button'}
                                   disabled={busyMessageId === msg.id}
-                                  onClick={() => void handleReplyEscalation(msg.id, opt)}
+                                  onClick={() => void handleReplyEscalation(msg.id, opt.name, opt.optionId)}
                                 >
-                                  {opt}
+                                  {opt.name}
                                 </button>
                               ))}
                             </div>
+                          ) : (
+                            <>
+                              {options.length > 0 && (
+                                <div className="team-escalation-options">
+                                  {options.map((opt) => (
+                                    <button
+                                      key={opt}
+                                      type="button"
+                                      className="secondary-button"
+                                      disabled={busyMessageId === msg.id}
+                                      onClick={() => void handleReplyEscalation(msg.id, opt)}
+                                    >
+                                      {opt}
+                                    </button>
+                                  ))}
+                                </div>
+                              )}
+                              <div className="team-escalation-reply">
+                                <input
+                                  value={replyDraft}
+                                  placeholder="输入决策回复…"
+                                  onChange={(e) => setEscalationDrafts((prev) => ({ ...prev, [msg.id]: e.target.value }))}
+                                  onKeyDown={(e) => {
+                                    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                                      e.preventDefault();
+                                      void handleReplyEscalation(msg.id, replyDraft);
+                                    }
+                                  }}
+                                />
+                                <button
+                                  type="button"
+                                  className="primary-button"
+                                  disabled={!replyDraft.trim() || busyMessageId === msg.id}
+                                  onClick={() => void handleReplyEscalation(msg.id, replyDraft)}
+                                >
+                                  回复并继续
+                                </button>
+                              </div>
+                            </>
                           )}
-                          <div className="team-escalation-reply">
-                            <input
-                              value={replyDraft}
-                              placeholder="输入决策回复…"
-                              onChange={(e) => setEscalationDrafts((prev) => ({ ...prev, [msg.id]: e.target.value }))}
-                              onKeyDown={(e) => {
-                                if (e.key === 'Enter' && !e.shiftKey) {
-                                  e.preventDefault();
-                                  void handleReplyEscalation(msg.id, replyDraft);
-                                }
-                              }}
-                            />
-                            <button
-                              type="button"
-                              className="primary-button"
-                              disabled={!replyDraft.trim() || busyMessageId === msg.id}
-                              onClick={() => void handleReplyEscalation(msg.id, replyDraft)}
-                            >
-                              回复并继续
-                            </button>
-                          </div>
                         </>
                       )}
                     </article>
@@ -786,32 +837,69 @@ export function TeamRoomView({
 
                 if (msg.messageKind === 'review_ready' || msg.messageKind === 'task_card' || msg.messageKind === 'merge_receipt') {
                   const review = msg.messageKind === 'review_ready';
-                  const pending = review && !msg.resolved;
-                  const delivered = msg.messageKind === 'merge_receipt';
-                  const Icon = review ? (pending ? ClipboardCheck : CheckCircle2) : delivered ? CheckCheck : Activity;
-                  const label = review ? (pending ? '待验收' : '已验收') : delivered ? '已交付' : '任务动态';
                   const payload = msg.payload;
+                  const isTaskDeleted = Boolean(
+                    payload?.taskDeleted
+                    || (!msg.taskId && typeof payload?.seqNo === 'number')
+                    || (msg.taskId && existingTaskIds !== null && !existingTaskIds.has(msg.taskId)),
+                  );
+                  const pending = review && !msg.resolved && !isTaskDeleted;
+                  const delivered = msg.messageKind === 'merge_receipt';
                   const title = typeof payload?.title === 'string' ? payload.title : '';
                   const hasReviewNote = review && title && typeof payload?.reviewNote === 'string';
                   const activity = typeof payload?.activity === 'string' ? payload.activity : '';
                   const [firstLine, ...remainingLines] = msg.content.split('\n');
-                  const headline = hasReviewNote ? title : activity || firstLine;
+                  const isPromotedTask = !review && !delivered && !activity && Boolean(title)
+                    && (Boolean(payload?.promoted) || /^已将消息转为(?:看板|协作)任务/.test(firstLine));
+                  const Icon = review
+                    ? (pending ? ClipboardCheck : CheckCircle2)
+                    : delivered
+                      ? CheckCheck
+                      : isPromotedTask
+                        ? ClipboardPlus
+                        : Activity;
+                  const label = review
+                    ? (pending ? '待验收' : '已验收')
+                    : delivered
+                      ? '已交付'
+                      : isPromotedTask
+                        ? '已转为协作任务'
+                        : '任务动态';
+                  const headline = hasReviewNote
+                    ? title
+                    : isPromotedTask
+                      ? title
+                      : (activity || firstLine);
                   const detail = hasReviewNote ? String(payload.reviewNote) : remainingLines.join('\n');
+                  const showSeq = typeof payload?.seqNo === 'number' && (activity || hasReviewNote || isPromotedTask);
+                  const isClickableCard = Boolean(msg.taskId && onOpenTask && !pending && !isTaskDeleted);
                   return (
-                    <article key={msg.id} className={`tr-task-event${pending ? ' is-pending' : ''}${delivered || (review && msg.resolved) ? ' is-complete' : ''}`}>
-                      <span className="tr-event-mark"><Icon size={15} aria-hidden="true" /></span>
+                    <article
+                      key={msg.id}
+                      className={`tr-task-event${pending ? ' is-pending' : ''}${delivered || (review && msg.resolved) ? ' is-complete' : ''}${isClickableCard ? ' is-clickable' : ''}${isTaskDeleted ? ' is-deleted' : ''}`}
+                    >
+                      <span className="tr-event-mark"><Icon size={14} aria-hidden="true" /></span>
                       <div className="tr-event-body">
                         <header className="tr-event-head">
                           <strong>{label}</strong>
-                          {(activity || hasReviewNote) && typeof payload.seqNo === 'number' && <span className="tr-event-seq">#{payload.seqNo}</span>}
+                          {showSeq && <span className="tr-event-seq">#{String(payload.seqNo)}</span>}
+                          {isTaskDeleted && <span className="tr-event-deleted-tag">已删除</span>}
                           {msg.senderType !== 'system' && <span>{senderLabel}</span>}
                           <time>{formatClock(msg.createdAt)}</time>
                         </header>
-                        {msg.taskId && onOpenTask && !pending ? (
-                          <button type="button" className="tr-event-title tr-event-task-link" title={title ? `打开任务：${title}` : '打开任务工作台'}
+                        {isClickableCard ? (
+                          <button
+                            type="button"
+                            className="tr-event-title tr-event-task-link"
+                            title={title ? `打开任务：${title}` : '打开任务详情'}
                             aria-label={title ? `${headline}，查看任务：${title}` : undefined}
-                            onClick={() => onOpenTask(projectCwd, msg.taskId, true)}>
-                            {headline} <ChevronRight size={13} aria-hidden="true" />
+                            onClick={() => onOpenTask!(projectCwd, msg.taskId, true)}
+                          >
+                            <span className="tr-event-task-text">{headline}</span>
+                            <span className="tr-event-task-cta">
+                              查看详情
+                              <ChevronRight size={13} aria-hidden="true" />
+                            </span>
                           </button>
                         ) : <p className="tr-event-title">{headline}</p>}
                         {hasReviewNote && typeof payload.changedFiles === 'number' && (
@@ -821,16 +909,41 @@ export function TeamRoomView({
                             {typeof payload.removedLines === 'number' && <span className="tr-lines-removed" aria-label={`删除 ${payload.removedLines} 行`}>−{payload.removedLines}</span>}
                           </div>
                         )}
-                        {review && typeof payload.resultSummary === 'string' && payload.resultSummary && (
+                        {review && !payload.hasLiveMessage && typeof payload.resultSummary === 'string' && payload.resultSummary && (
                           <p className="tr-event-detail">{payload.resultSummary}</p>
                         )}
                         {detail && <p className="tr-event-detail">{detail}</p>}
-                        {pending && msg.taskId && onOpenTask && (
-                          <button type="button" className="tr-event-open"
-                            onClick={() => onOpenTask(projectCwd, msg.taskId, true)}>
-                            查看变更并验收
-                            <ArrowRight size={13} aria-hidden="true" />
-                          </button>
+                        {pending && msg.taskId && (
+                          <div className="tr-event-actions">
+                            {Number(payload.changedFiles || 0) === 0 ? (
+                              <>
+                                <button
+                                  type="button"
+                                  className="tr-event-open"
+                                  disabled={busyMessageId === msg.id}
+                                  onClick={() => void handleQuickAcceptTask(msg.taskId, msg.id)}
+                                >
+                                  <Check size={13} aria-hidden="true" />
+                                  {busyMessageId === msg.id ? '处理中…' : '验收完成'}
+                                </button>
+                                {onOpenTask && (
+                                  <button
+                                    type="button"
+                                    className="tr-event-secondary"
+                                    onClick={() => onOpenTask(projectCwd, msg.taskId, true)}
+                                  >
+                                    任务详情
+                                  </button>
+                                )}
+                              </>
+                            ) : onOpenTask ? (
+                              <button type="button" className="tr-event-open"
+                                onClick={() => onOpenTask(projectCwd, msg.taskId, true)}>
+                                查看变更并验收
+                                <ArrowRight size={13} aria-hidden="true" />
+                              </button>
+                            ) : null}
+                          </div>
                         )}
                       </div>
                     </article>
@@ -858,11 +971,11 @@ export function TeamRoomView({
                           type="button"
                           className="tr-turn-action"
                           disabled={busyMessageId === msg.id}
-                          title="转为看板任务"
-                          aria-label="转为看板任务"
+                          title="转为协作任务"
+                          aria-label="转为协作任务"
                           onClick={() => void handlePromoteMessage(msg.id)}
                         >
-                          <ListPlus size={13} aria-hidden="true" />
+                          <ClipboardPlus size={13} aria-hidden="true" />
                         </button>
                       </div>
                     </div>
@@ -870,14 +983,24 @@ export function TeamRoomView({
                 }
 
                 const isStreaming = Boolean(msg.payload?.streaming);
+                const isTaskRun = Boolean(msg.payload?.taskRun && msg.taskId);
+                const taskSeqNo = typeof msg.payload?.seqNo === 'number' ? msg.payload.seqNo : 0;
+                const changedFiles = Number(msg.payload?.changedFiles || 0);
+                const addedLines = Number(msg.payload?.addedLines || 0);
+                const removedLines = Number(msg.payload?.removedLines || 0);
                 const isError = Boolean(msg.payload?.error);
                 const errorMessage = isError ? String(msg.payload?.errorMessage || msg.content) : '';
                 const thinkingText = typeof msg.payload?.thinking === 'string' ? msg.payload.thinking.trim() : '';
                 const toolCalls = Array.isArray(msg.payload?.toolCalls)
                   ? (msg.payload.toolCalls as RoomToolCallItem[]).filter((tc) => tc && typeof tc.name === 'string')
                   : [];
+                const rawTodoDetails = msg.payload?.todoDetails as TodoDetails | undefined;
+                const todoDetails = rawTodoDetails && Array.isArray(rawTodoDetails.tasks) && rawTodoDetails.tasks.length > 0
+                  ? rawTodoDetails
+                  : null;
                 const hasRealText = Boolean(msg.content.trim() && msg.content.trim() !== '正在思考…' && msg.content !== errorMessage);
                 const isThinkingPlaceholder = isStreaming && !hasRealText && !thinkingText && toolCalls.length === 0;
+                const hasBodyLiveIndicator = isThinkingPlaceholder || Boolean(thinkingText || toolCalls.length > 0);
                 const durationMs = Number(msg.payload?.durationMs || 0);
                 const tokens = Number(msg.payload?.tokens || 0);
                 const startedAt = Number(msg.payload?.startedAt || msg.createdAt || 0);
@@ -885,93 +1008,163 @@ export function TeamRoomView({
                   ? Math.max(0, Math.floor((nowTs - startedAt) / 1000))
                   : 0;
 
+                const engineMeta = ENGINE_META[senderBot?.engineId || 'pi-studio'] || ENGINE_META['pi-studio'];
+                const botModelLabel = senderBot
+                  ? (senderBot.engineId && senderBot.engineId !== 'pi-studio' ? senderBot.engineModel : senderBot.model)
+                  : '';
+
                 return (
                   <article key={msg.id} className={`tr-turn is-bot${isStreaming ? ' is-streaming' : ''}`}>
-                    <header className="tr-bot-head">
-                      {senderBot && <TeamBotAvatar id={senderBot.avatarId} />}
-                      <strong>{senderLabel}</strong>
-                      {senderBot && <TeamEngineBadge engineId={senderBot.engineId} />}
-                      {isStreaming ? (
-                        <span className="tr-stream-pill">
-                          <span className="tr-stream-dot" aria-hidden="true" />
-                          {elapsedSec > 0 ? `生成中 · ${elapsedSec}s` : '生成中…'}
-                        </span>
-                      ) : (
-                        <time>{formatClock(msg.createdAt)}</time>
-                      )}
-                      {isStreaming && (
-                        <button
-                          type="button"
-                          className="tr-stop-btn"
-                          onClick={() => void window.piApi.teamStopRoomReply(msg.id)}
-                        >
-                          <Square size={13} aria-hidden="true" />
-                          停止
-                        </button>
-                      )}
-                    </header>
-
-                    <div className="tr-bot-body">
-                      {thinkingText && (
-                        <RoomThinkingPanel
-                          thinking={thinkingText}
-                          isStreaming={isStreaming}
-                          hasText={hasRealText}
-                          elapsedSec={elapsedSec}
-                        />
-                      )}
-
-                      {toolCalls.length > 0 && (
-                        <RoomToolTracePanel
-                          toolCalls={toolCalls}
-                          isStreaming={isStreaming}
-                          hasText={hasRealText}
-                        />
-                      )}
-
-                      {isThinkingPlaceholder ? (
-                        <div className="thinking" role="status" aria-live="polite">
-                          <span /><span /><span />
-                          等待成员返回内容{elapsedSec > 0 ? `（${elapsedSec}s）` : '…'}
+                    <div className="tr-bot-layout">
+                      <div className="tr-bot-rail">
+                        <div className="tr-bot-avatar-stack">
+                          {senderBot && <TeamBotAvatar id={senderBot.avatarId} />}
+                          {senderBot && (
+                            <span className="tr-bot-engine-crest" title={engineMeta.shortName}>
+                              <TeamEngineIcon engineId={senderBot.engineId} size={10} />
+                            </span>
+                          )}
                         </div>
-                      ) : hasRealText ? (
-                        <div className="assistant-content">
-                          <Markdown streaming={isStreaming}>{msg.content}</Markdown>
-                        </div>
-                      ) : null}
-                      {errorMessage && <RoomErrorCard content={errorMessage} />}
-                      {msg.payload?.stopped === true && msg.content !== '回复已取消' && <small>回复已停止</small>}
-                    </div>
+                      </div>
 
-                    {!isStreaming && (
-                      <div className="tr-turn-actions">
-                        <button
-                          type="button"
-                          className={'tr-turn-action' + (copiedId === msg.id ? ' is-copied' : '')}
-                          title="复制回复"
-                          aria-label="复制回复"
-                          onClick={() => handleCopyMessage(msg)}
-                        >
-                          {copiedId === msg.id ? <Check size={13} aria-hidden="true" /> : <Copy size={13} aria-hidden="true" />}
-                        </button>
-                        <button
-                          type="button"
-                          className="tr-turn-action"
-                          disabled={busyMessageId === msg.id}
-                          title="转为看板任务"
-                          aria-label="转为看板任务"
-                          onClick={() => void handlePromoteMessage(msg.id)}
-                        >
-                          <ListPlus size={13} aria-hidden="true" />
-                        </button>
-                        {durationMs > 0 && (
-                          <span className="tr-turn-time">{formatDurationMs(durationMs)}</span>
-                        )}
-                        {tokens > 0 && (
-                          <span className="tr-turn-time">{tokens.toLocaleString()} tok</span>
+                      <div className="tr-bot-column">
+                        <header className="tr-bot-head">
+                          <div className="tr-bot-identity">
+                            <div className="tr-bot-name-row">
+                              <strong>{senderLabel}</strong>
+                              {isTaskRun && taskSeqNo > 0 && (
+                                <span className="tr-task-seq-tag">#{taskSeqNo}</span>
+                              )}
+                              {isStreaming && !hasBodyLiveIndicator && (
+                                <span className="tr-stream-pill">
+                                  <LiveIndicatorGlyph />
+                                  {elapsedSec > 0 ? `${elapsedSec}s` : '执行中'}
+                                </span>
+                              )}
+                            </div>
+                            <div className="tr-bot-meta-row">
+                              {senderBot && members.some((m) => m.id === senderBot.id) ? (
+                                <button
+                                  type="button"
+                                  className="tr-bot-model-btn"
+                                  title={`切换 ${senderBot.name} 的模型与推理强度`}
+                                  onClick={() => setModelPickerReq({ botId: senderBot.id, token: Date.now() })}
+                                >
+                                  <span>{engineMeta.shortName}</span>
+                                  {botModelLabel && (
+                                    <>
+                                      <span className="tr-meta-dot" aria-hidden="true">·</span>
+                                      <span className="tr-bot-model">{botModelLabel}</span>
+                                    </>
+                                  )}
+                                </button>
+                              ) : (
+                                <>
+                                  <span>{engineMeta.shortName}</span>
+                                  {botModelLabel && (
+                                    <>
+                                      <span className="tr-meta-dot" aria-hidden="true">·</span>
+                                      <span className="tr-bot-model" title={botModelLabel}>{botModelLabel}</span>
+                                    </>
+                                  )}
+                                </>
+                              )}
+                              {!isStreaming && (
+                                <>
+                                  <span className="tr-meta-dot" aria-hidden="true">·</span>
+                                  <time>{formatClock(msg.createdAt)}</time>
+                                </>
+                              )}
+                            </div>
+                          </div>
+                          {isStreaming && (
+                            <button
+                              type="button"
+                              className="tr-stop-btn"
+                              onClick={() => void (isTaskRun
+                                ? window.piApi.teamStopTask(msg.taskId).then(() => reload(true))
+                                : window.piApi.teamStopRoomReply(msg.id))}
+                            >
+                              <Square size={11} aria-hidden="true" />
+                              停止
+                            </button>
+                          )}
+                        </header>
+
+                        <div className="tr-bot-body">
+                          {(thinkingText || toolCalls.length > 0) && (
+                            <TeamWorkstreamBlock
+                              thinking={thinkingText}
+                              toolCalls={toolCalls}
+                              isStreaming={isStreaming}
+                              hasText={hasRealText}
+                              elapsedSec={elapsedSec}
+                            />
+                          )}
+
+                          {isThinkingPlaceholder ? (
+                            <div className="tr-thinking-live" role="status" aria-live="polite">
+                              <LiveIndicatorGlyph />
+                              <span>等待成员返回内容{elapsedSec > 0 ? `（${elapsedSec}s）` : '…'}</span>
+                            </div>
+                          ) : hasRealText ? (
+                            <div className="assistant-content">
+                              <Markdown streaming={isStreaming} mentionNames={allBotNames}>{msg.content}</Markdown>
+                            </div>
+                          ) : null}
+                          {todoDetails && (
+                            <TurnTaskChecklist details={todoDetails} live={isStreaming} />
+                          )}
+                          {errorMessage && <RoomErrorCard content={errorMessage} />}
+                          {msg.payload?.stopped === true && msg.content !== '回复已取消' && <small>回复已停止</small>}
+                        </div>
+
+                        {!isStreaming && (
+                          <div className="tr-turn-actions">
+                            <button
+                              type="button"
+                              className={'tr-turn-action' + (copiedId === msg.id ? ' is-copied' : '')}
+                              title={isError ? '复制错误信息' : '复制回复'}
+                              aria-label={isError ? '复制错误信息' : '复制回复'}
+                              onClick={() => handleCopyMessage(msg)}
+                            >
+                              {copiedId === msg.id ? <Check size={13} aria-hidden="true" /> : <Copy size={13} aria-hidden="true" />}
+                            </button>
+                            {(!isError || hasRealText) && (
+                              <button
+                                type="button"
+                                className="tr-turn-action"
+                                disabled={busyMessageId === msg.id}
+                                title="转为协作任务"
+                                aria-label="转为协作任务"
+                                onClick={() => void handlePromoteMessage(msg.id)}
+                              >
+                                <ClipboardPlus size={13} aria-hidden="true" />
+                              </button>
+                            )}
+                            {durationMs > 0 && (
+                              <span className="tr-turn-time">{formatDurationMs(durationMs)}</span>
+                            )}
+                            {tokens > 0 && (
+                              <span className="tr-turn-time">{tokens.toLocaleString()} tok</span>
+                            )}
+                            {isTaskRun && changedFiles > 0 && onOpenTask
+                              && !(existingTaskIds !== null && !existingTaskIds.has(msg.taskId)) && (
+                              <button
+                                type="button"
+                                className="tr-diff-inline-btn"
+                                onClick={() => onOpenTask(projectCwd, msg.taskId, true)}
+                              >
+                                <span>{changedFiles} 文件</span>
+                                {addedLines > 0 && <em className="is-add">+{addedLines}</em>}
+                                {removedLines > 0 && <em className="is-del">-{removedLines}</em>}
+                                <span>查看变更</span>
+                              </button>
+                            )}
+                          </div>
                         )}
                       </div>
-                    )}
+                    </div>
                   </article>
                 );
               })}
@@ -983,19 +1176,26 @@ export function TeamRoomView({
       {/* Native Pi Studio Composer matching Conversation & Temporary Chat */}
       <footer className="tr-composer-dock">
         <div className="tr-composer-wrap">
-          {activeRoomTasks.length > 0 && (
+          {(() => {
+            const liveTaskIds = new Set(
+              messages
+                .filter((m) => Boolean(m.payload?.streaming && m.payload?.taskRun && m.taskId))
+                .map((m) => m.taskId),
+            );
+            const fallbackActiveTasks = activeRoomTasks.filter((task) => !liveTaskIds.has(task.id));
+            if (fallbackActiveTasks.length === 0) return null;
+            return (
             <div className="tr-active-tasks" role="status" aria-live="polite">
-              {activeRoomTasks.map((task) => {
+              {fallbackActiveTasks.map((task) => {
                 const assignee = task.assigneeBotId ? botById.get(task.assigneeBotId) : null;
                 const taskStart = task.startedAt;
                 const taskElapsedSec = taskStart ? Math.max(0, Math.floor((nowTs - taskStart) / 1000)) : 0;
                 return (
                   <div key={task.id} className="tr-active-task-row">
-                    <span className="tr-stream-dot" aria-hidden="true" />
-                    <Activity size={13} aria-hidden="true" />
+                    <LiveIndicatorGlyph />
                     <div className="tr-active-task-copy">
                       <span className="tr-active-task-label">
-                        <strong>{assignee?.name || 'AI 成员'}</strong>
+                        <strong>{assignee?.name || 'Bot'}</strong>
                         <span>{STATUS_LABEL[task.status]} · #{task.seqNo} {task.title}</span>
                       </span>
                       {task.preview && <span className="tr-active-task-preview" aria-live="off">{task.preview}</span>}
@@ -1007,7 +1207,7 @@ export function TeamRoomView({
                         className="tr-active-task-btn"
                         onClick={() => onOpenTask(projectCwd, task.id, true)}
                       >
-                        查看实况
+                        详情
                       </button>
                     )}
                     <button
@@ -1022,7 +1222,8 @@ export function TeamRoomView({
                 );
               })}
             </div>
-          )}
+            );
+          })()}
 
           {pickerOpen && activeTrigger && (
             <div
@@ -1043,7 +1244,7 @@ export function TeamRoomView({
                 {activeTrigger.kind === 'mention' ? (
                   members.length === 0 ? (
                     <div className="tr-mention-empty">
-                      <span>当前频道尚未加入 AI 成员</span>
+                      <span>当前频道尚未加入 Bot</span>
                       <button
                         type="button"
                         className="secondary-button"
@@ -1054,7 +1255,7 @@ export function TeamRoomView({
                         }}
                       >
                         <UserPlus size={13} aria-hidden="true" />
-                        邀请成员
+                        选择 Bots
                       </button>
                     </div>
                   ) : (
@@ -1115,7 +1316,8 @@ export function TeamRoomView({
             </div>
           )}
 
-          <div className="composer tr-composer">
+          <div className={`composer tr-composer${hasStreamingMessage || activeRoomTasks.length > 0 || sending ? ' is-working' : ''}`}>
+            <ComposerAtmosphere style={atmosphereStyle} />
             <textarea
               ref={inputRef}
               className="tr-composer-input"
@@ -1124,7 +1326,7 @@ export function TeamRoomView({
               aria-label="群聊消息"
               aria-autocomplete="list"
               aria-expanded={pickerOpen}
-              placeholder={members.length ? '输入消息，或使用 @成员 与命令…' : '输入消息，邀请成员后可分派任务…'}
+              placeholder="直接输入需求由主控统筹，或 @Bot / 开启派发与竞速…"
               onChange={(e) => {
                 setDraft(e.target.value);
                 setCursorPos(e.target.selectionStart ?? e.target.value.length);
@@ -1169,43 +1371,65 @@ export function TeamRoomView({
               }}
             />
 
-            <div className="tr-composer-bar">
-              <div className="tr-composer-left">
-                <button
-                  type="button"
-                  className="tr-tool-btn"
-                  title="呼叫频道成员（输入 @）"
-                  onMouseDown={(e) => e.preventDefault()}
-                  onClick={() => triggerSymbol('@')}
-                >
-                  <AtSign size={14} aria-hidden="true" />
-                  <span>@成员</span>
-                </button>
-                <button
-                  type="button"
-                  className="tr-tool-btn"
-                  title="使用快捷命令（/plan 或 /task）"
-                  onMouseDown={(e) => e.preventDefault()}
-                  onClick={() => triggerSymbol('/')}
-                >
-                  <Slash size={13} aria-hidden="true" />
-                  <span>命令</span>
-                </button>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={createTaskMode}
-                  className={'tr-tool-btn' + (createTaskMode ? ' is-active' : '')}
-                  title="将本条消息建为任务并派发给成员"
-                  disabled={sending}
-                  onClick={() => setCreateTaskMode((v) => !v)}
-                >
-                  <Sparkles size={13} aria-hidden="true" />
-                  <span>派发任务</span>
-                </button>
+            <div className="composer-bar tr-composer-bar">
+              <div className="composer-left tr-composer-left">
+                <span className="composer-mode" title="选择本条消息的协作方式">
+                  <Select
+                    label="协作方式"
+                    className="composer-mode-select"
+                    value={composerModeValue}
+                    disabled={sending}
+                    options={composerModeOptions}
+                    leadingIcon={
+                      raceCount > 1
+                        ? <Zap aria-hidden="true" />
+                        : createTaskMode
+                          ? <Sparkles aria-hidden="true" />
+                          : <MessagesSquare aria-hidden="true" />
+                    }
+                    onChange={(val) => {
+                      if (val === 'chat') {
+                        setCreateTaskMode(false);
+                        setRaceCount(1);
+                      } else if (val === 'task') {
+                        setCreateTaskMode(true);
+                        setRaceCount(1);
+                      } else if (val.startsWith('race:')) {
+                        const n = Number(val.slice(5)) || 2;
+                        setCreateTaskMode(false);
+                        setRaceCount(n);
+                      }
+                    }}
+                  />
+                </span>
+                {(createTaskMode || raceCount > 1) && (
+                  <span className="composer-mode" title="任务执行目录策略">
+                    <Select
+                      label="工作区隔离"
+                      className="composer-mode-select"
+                      value={isolation}
+                      disabled={sending}
+                      options={[
+                        { value: 'worktree', label: 'Worktree 隔离', description: '在独立 Git Worktree 中改动，不污染主目录' },
+                        { value: 'workspace', label: '主目录', description: '直接在当前项目目录中修改文件' },
+                      ]}
+                      leadingIcon={<GitBranch aria-hidden="true" />}
+                      onChange={(val) => setIsolation(val === 'workspace' ? 'workspace' : 'worktree')}
+                    />
+                  </span>
+                )}
               </div>
 
-              <div className="tr-composer-right">
+              <div className="composer-right tr-composer-right">
+                <ComposerAtmosphereDismiss style={atmosphereStyle} />
+                {members.length > 0 && (
+                  <TeamBotModelPopover
+                    bots={members}
+                    preferredBotId={preferredModelBotId}
+                    openRequest={modelPickerReq}
+                    disabled={sending}
+                  />
+                )}
                 {dictation && (
                   <button
                     type="button"
@@ -1237,6 +1461,7 @@ export function TeamRoomView({
           </div>
         </div>
       </footer>
+      {confirmation.dialog}
     </div>
   );
 }

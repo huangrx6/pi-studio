@@ -31,7 +31,7 @@ export function getTaskProgress(task: TeamTask, hasAssignee: boolean, pendingRoo
     case 'planning':
     case 'backlog':
       if (!hasAssignee) {
-        return { tab: 'live', title: '待指派', description: '打开任务详情，为任务选择一名 AI 成员。' };
+        return { tab: 'live', title: '待指派', description: '打开任务详情，为任务选择一个 Bot。' };
       }
       if (task.blockedByOpenIds.length) {
         return { tab: 'live', title: '存在前置任务', description: '可以先加入队列，等前置任务处理完成后再自动启动。' };

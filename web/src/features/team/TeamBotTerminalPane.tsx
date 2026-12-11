@@ -12,16 +12,13 @@ import {
   ArrowRight,
   ExternalLink,
   GitBranch,
-  LoaderCircle,
   Maximize2,
   Minimize2,
   Moon,
   Play,
   RotateCw,
-  Send,
   Share2,
   Square,
-  Terminal as TerminalIcon,
 } from 'lucide-react';
 import { FitAddon } from '@xterm/addon-fit';
 import { SerializeAddon } from '@xterm/addon-serialize';
@@ -37,11 +34,15 @@ import type {
   TeamTaskTranscript,
 } from '../../types/team';
 import { JumpToLatestButton } from '../../shared/ui/JumpToLatestButton';
+import { TuiTranscriptView, type TuiTranscriptEntry, type TuiToolStep } from '../../shared/ui/TuiTranscriptView';
 import { useToast } from '../../shared/ui/Toast';
+import { LiveIndicatorGlyph } from '../../shared/ui/LiveIndicatorGlyph';
 import { restoreTerminalReplay } from '../terminal/terminal-replay';
 import { studioTerminalTheme } from '../terminal/terminal-themes';
 import { TeamBotAvatar } from './TeamBotAvatar';
 import { ENGINE_META, TeamEngineIcon } from './TeamEngineBadge';
+import { formatDurationMs } from './team-display';
+import { groupStructuredTranscript } from './TeamTraceBlocks';
 import { teamTranscriptText } from './team-transcript';
 import { teamWebglPool } from './team-webgl-pool';
 
@@ -54,26 +55,69 @@ export type TeamBotTerminalPaneHandle = {
   fit: () => void;
   focus: () => void;
   captureSnapshot: () => string;
+  sendToChat: () => void;
 };
 
-function RoomReplyOutput({ message }: { message: TeamRoomMessage }) {
-  const { payload, content } = message;
-  const tools = Array.isArray(payload.toolCalls) ? payload.toolCalls.filter((tool) => typeof tool?.name === 'string') : [];
-  const thinking = typeof payload.thinking === 'string' ? payload.thinking : '';
-  const error = payload.error ? String(payload.errorMessage || content) : '';
-  return (
-    <>
-      {thinking && <div className="tm-wall-stream-thinking">{thinking.slice(-1200)}</div>}
-      {tools.slice(-8).map((tool) => (
-        <div key={tool.id} className="tm-wall-stream-text">
-          {[tool.name, tool.summary, tool.status === 'running' && payload.streaming ? '执行中' : '', tool.output].filter(Boolean).join(' · ')}
-        </div>
-      ))}
-      {content && content !== error && content !== '正在思考…' && <div className="tm-wall-stream-text">{content}</div>}
-      {payload.streaming === true && !thinking && !tools.length && content === '正在思考…' && <div>等待成员返回内容…</div>}
-      {error && <div className="tm-room-reply-error">{error}</div>}
-    </>
-  );
+function toTuiEntries(
+  messages: TeamRoomMessage[],
+  slot: TeamBotTerminalSlot,
+  bot?: TeamBot,
+  existingTaskIds?: Set<string> | null,
+  onOpenTask?: (taskId: string) => void,
+): TuiTranscriptEntry[] {
+  return messages.map<TuiTranscriptEntry>((msg) => {
+    const payload = msg.payload || {};
+    if (msg.messageKind === 'task_card' || msg.messageKind === 'review_ready' || msg.messageKind === 'merge_receipt') {
+      const review = msg.messageKind === 'review_ready';
+      const delivered = msg.messageKind === 'merge_receipt';
+      const title = typeof payload.title === 'string' ? payload.title : '';
+      const activity = typeof payload.activity === 'string' ? payload.activity : '';
+      const firstLine = msg.content.split('\n')[0] || '';
+      const isPromotedTask = !review && !delivered && !activity && Boolean(title)
+        && (Boolean(payload.promoted) || /^已将消息转为(?:看板|协作)任务/.test(firstLine));
+      const eventDeleted = Boolean(
+        payload.taskDeleted
+        || (!msg.taskId && typeof payload.seqNo === 'number')
+        || (msg.taskId && existingTaskIds && !existingTaskIds.has(msg.taskId)),
+      );
+      const eventLabel = review
+        ? (msg.resolved || eventDeleted ? '已验收' : '待验收')
+        : delivered
+          ? '已交付'
+          : isPromotedTask
+            ? '已转为协作任务'
+            : '任务动态';
+      return {
+        id: msg.id,
+        role: 'event',
+        content: isPromotedTask ? title : (title || activity || firstLine),
+        eventLabel,
+        eventSeqNo: typeof payload.seqNo === 'number' ? payload.seqNo : undefined,
+        eventDeleted,
+        eventTaskId: msg.taskId || undefined,
+        onOpenTask,
+      };
+    }
+    const isHuman = msg.senderType === 'human';
+    const rawTools = Array.isArray(payload.toolCalls)
+      ? (payload.toolCalls as TuiToolStep[]).filter((t) => t && typeof t.name === 'string')
+      : [];
+    const durationMs = Number(payload.durationMs || 0);
+    const tokens = Number(payload.tokens || 0);
+    return {
+      id: msg.id,
+      role: isHuman ? 'user' : 'assistant',
+      agentLabel: slot.botName,
+      modelLabel: bot?.engineModel || bot?.model || slot.engineName,
+      content: msg.content,
+      thinking: typeof payload.thinking === 'string' ? payload.thinking : '',
+      toolCalls: rawTools,
+      error: payload.error ? String(payload.errorMessage || msg.content) : '',
+      streaming: Boolean(payload.streaming),
+      durationLabel: durationMs > 0 ? formatDurationMs(durationMs) : '',
+      tokens,
+    };
+  });
 }
 
 function readTerminalFontFamily(): string {
@@ -90,7 +134,7 @@ function statusMeta(slot: TeamBotTerminalSlot): { label: string; tone: string } 
     return { label: '执行中', tone: 'running' };
   }
   if (slot.kind === 'durable_pane') {
-    return { label: '内置 Durable', tone: 'durable' };
+    return { label: '内置', tone: 'durable' };
   }
   if (slot.awaitingInput || slot.status === 'awaiting_input') {
     return { label: '等待确认', tone: 'awaiting' };
@@ -117,11 +161,14 @@ export const TeamBotTerminalPane = forwardRef<
     slot: TeamBotTerminalSlot;
     bot?: TeamBot;
     roomMessages: TeamRoomMessage[];
+    existingTaskIds?: Set<string> | null;
     starting: boolean;
     focused: boolean;
     compact: boolean;
     zoomed: boolean;
     hiddenByZoom: boolean;
+    hideHeader?: boolean;
+    hideInlineInput?: boolean;
     onFocus: () => void;
     onToggleZoom: () => void;
     onStart: (options?: { resume?: boolean; forceRestart?: boolean }) => void;
@@ -139,11 +186,14 @@ export const TeamBotTerminalPane = forwardRef<
     slot,
     bot,
     roomMessages,
+    existingTaskIds,
     starting,
     focused,
     compact,
     zoomed,
     hiddenByZoom,
+    hideHeader,
+    hideInlineInput,
     onFocus,
     onToggleZoom,
     onStart,
@@ -183,10 +233,12 @@ export const TeamBotTerminalPane = forwardRef<
     if (!isPty || slot.status !== 'idle') return undefined;
     for (let i = roomMessages.length - 1; i >= 0; i--) {
       const message = roomMessages[i];
-      if (message.messageKind === 'review_ready' && message.senderBotId === slot.botId && message.taskId) return message;
+      if (message.messageKind !== 'review_ready' || message.senderBotId !== slot.botId || !message.taskId) continue;
+      if (message.payload?.taskDeleted || (existingTaskIds && !existingTaskIds.has(message.taskId))) continue;
+      return message;
     }
     return undefined;
-  }, [isPty, slot.status, roomMessages, slot.botId]);
+  }, [existingTaskIds, isPty, slot.status, roomMessages, slot.botId]);
   const recentReply = useMemo(() => {
     if (!isPty || slot.status !== 'idle' || starting) return undefined;
     for (let i = roomMessages.length - 1; i >= 0; i--) {
@@ -210,8 +262,8 @@ export const TeamBotTerminalPane = forwardRef<
     return '';
   }, [recentReview, mirrorTranscript]);
   const meta = starting ? { label: '启动中', tone: 'starting' }
-    : recentReply?.payload.streaming ? { label: '群聊回复中', tone: 'running' }
-    : recentReview || recentReply ? { label: '终端空闲', tone: 'idle' } : statusMeta(slot);
+    : recentReply?.payload.streaming ? { label: '回复中', tone: 'running' }
+    : statusMeta(slot);
   const engineShort = ENGINE_META[slot.engineId]?.shortName || slot.engineName;
   const zoomLabel = compact ? '在终端墙中放大' : zoomed ? '还原终端大小' : '放大终端';
 
@@ -380,12 +432,27 @@ export const TeamBotTerminalPane = forwardRef<
     };
   }, [transcriptTaskId, mirroring, hiddenByZoom]);
 
-  const botDurableMessages = useMemo(() => {
-    if (slot.kind !== 'durable_pane') return [];
+  const botRoomMessages = useMemo(() => {
+    if (slot.kind !== 'durable_pane' && !(isPty && slot.status === 'idle')) return [];
     return roomMessages
-      .filter((m) => m.senderBotId === slot.botId || (m.senderType === 'human' && m.content.includes(`@${slot.botName}`)))
-      .slice(-24);
-  }, [roomMessages, slot.botId, slot.botName, slot.kind]);
+      .filter((m) => {
+        if (m.messageKind === 'chat') {
+          return (
+            m.senderBotId === slot.botId
+            || m.targetBotId === slot.botId
+            || (m.senderType === 'human' && m.content.includes(`@${slot.botName}`))
+          );
+        }
+        if (m.messageKind === 'task_card' || m.messageKind === 'review_ready' || m.messageKind === 'merge_receipt') {
+          const assigneeId = typeof m.payload?.assigneeBotId === 'string' ? m.payload.assigneeBotId : '';
+          if (m.senderBotId === slot.botId || m.targetBotId === slot.botId || assigneeId === slot.botId) return true;
+          // Historical room-level system task cards without bot attribution still appear in the TUI stream.
+          return m.senderType === 'system' && !m.senderBotId && !m.targetBotId && !assigneeId;
+        }
+        return false;
+      })
+      .slice(-28);
+  }, [isPty, roomMessages, slot.botId, slot.botName, slot.kind, slot.status]);
 
   const captureSnapshot = useCallback((): string => {
     try {
@@ -395,6 +462,25 @@ export const TeamBotTerminalPane = forwardRef<
       return '';
     }
   }, []);
+
+  const handleSendToChat = useCallback(() => {
+    let summary = '';
+    if (isPty) {
+      const snap = captureSnapshot()
+        .replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, '')
+        .trim()
+        .split('\n')
+        .slice(-24)
+        .join('\n');
+      summary = snap
+        ? `**[CLI 终端摘录 · ${slot.botName}]**\n\`\`\`text\n${snap}\n\`\`\``
+        : `**[CLI 终端 · ${slot.botName}]** 当前屏幕暂无输出。`;
+    } else if (slot.kind === 'task_mirror' && mirrorTranscript) {
+      const last = mirrorTranscript.messages.at(-1);
+      summary = `**[看板任务 #${slot.activeTaskSeqNo} · ${slot.botName}]**\n${(last ? teamTranscriptText(last.content) : '') || slot.activeTaskTitle}`;
+    }
+    if (summary) onSendSummaryToChat(summary);
+  }, [captureSnapshot, isPty, mirrorTranscript, onSendSummaryToChat, slot.activeTaskSeqNo, slot.activeTaskTitle, slot.botName, slot.kind]);
 
   useImperativeHandle(ref, () => ({
     write(data: string) {
@@ -431,26 +517,8 @@ export const TeamBotTerminalPane = forwardRef<
       termRef.current?.focus();
     },
     captureSnapshot,
-  }), [captureSnapshot, hiddenByZoom]);
-
-  const handleSendToChat = () => {
-    let summary = '';
-    if (isPty) {
-      const snap = captureSnapshot()
-        .replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, '')
-        .trim()
-        .split('\n')
-        .slice(-24)
-        .join('\n');
-      summary = snap
-        ? `**[CLI 终端摘录 · ${slot.botName}]**\n\`\`\`text\n${snap}\n\`\`\``
-        : `**[CLI 终端 · ${slot.botName}]** 当前屏幕暂无输出。`;
-    } else if (slot.kind === 'task_mirror' && mirrorTranscript) {
-      const last = mirrorTranscript.messages.at(-1);
-      summary = `**[看板任务 #${slot.activeTaskSeqNo} · ${slot.botName}]**\n${(last ? teamTranscriptText(last.content) : '') || slot.activeTaskTitle}`;
-    }
-    if (summary) onSendSummaryToChat(summary);
-  };
+    sendToChat: handleSendToChat,
+  }), [captureSnapshot, handleSendToChat, hiddenByZoom]);
 
   const handleInlineSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -461,7 +529,7 @@ export const TeamBotTerminalPane = forwardRef<
       if (slot.kind === 'task_mirror' && slot.activeTaskId) {
         if (!currentTranscript?.canSteer || !currentTranscript.activeRunId) return;
         await onSteerTask(slot.activeTaskId, text, currentTranscript.activeRunId);
-      } else if (slot.kind === 'durable_pane') {
+      } else if (slot.kind === 'durable_pane' || (isPty && slot.status === 'idle')) {
         await onSendDurablePrompt(text);
       }
       setInlinePrompt('');
@@ -484,10 +552,11 @@ export const TeamBotTerminalPane = forwardRef<
       aria-label={`${slot.botName} CLI 终端`}
       onMouseDown={onFocus}
     >
+      {!hideHeader && (
       <header
         className="tm-wall-pane-head"
         onDoubleClick={onToggleZoom}
-        title={compact ? '双击在终端墙中放大' : '双击放大或还原终端（⌘⇧Z）'}
+        title={compact ? '双击在终端墙中放大' : '双击切回单屏（⌘⇧Z）'}
       >
         <div className="tm-wall-pane-ident">
           {!compact && <>
@@ -515,6 +584,17 @@ export const TeamBotTerminalPane = forwardRef<
         </div>
 
         <div className="tm-wall-pane-actions" onMouseDown={(e) => e.stopPropagation()}>
+          {isPty && slot.status === 'idle' && !starting && botRoomMessages.length > 0 && (
+            <button
+              type="button"
+              className="tm-wall-head-cta"
+              title={`启动独立的 ${slot.engineName} 交互式终端`}
+              onClick={() => onStart({ resume: false })}
+            >
+              <Play size={11} aria-hidden="true" />
+              <span>启动终端</span>
+            </button>
+          )}
           {isPty && (slot.status === 'running' || slot.status === 'awaiting_input') && (
             <>
               <button
@@ -555,8 +635,8 @@ export const TeamBotTerminalPane = forwardRef<
             <button
               type="button"
               className="tm-wall-icon-btn"
-              title="打开看板任务工作台"
-              aria-label="打开任务工作台"
+              title="查看任务详情"
+              aria-label="查看任务详情"
               onClick={() => onOpenTask(slot.activeTaskId)}
             >
               <ExternalLink size={13} aria-hidden="true" />
@@ -573,6 +653,7 @@ export const TeamBotTerminalPane = forwardRef<
           </button>
         </div>
       </header>
+      )}
 
       {isPty && (
         <div className="tm-wall-pane-body is-pty">
@@ -589,45 +670,88 @@ export const TeamBotTerminalPane = forwardRef<
           )}
 
           {slot.status === 'idle' && (
-            <div className="tm-wall-overlay is-session">
-              <div className="tm-wall-overlay-card">
-                <div className="tm-session-caption">
-                  <TerminalIcon size={14} aria-hidden="true" />
-                  {recentReview && !recentReply && !starting ? `最近任务 · ${recentReview.resolved ? '已验收' : '已提交验收'}` : slot.botName}
-                </div>
-                {recentReply ? (
-                  <div className="tm-room-reply">
-                    <h4>{recentReply.payload.streaming ? '正在群聊中回复' : '最近群聊回复'}</h4>
-                    <RoomReplyOutput message={recentReply} />
-                  </div>
-                ) : <h4>{starting ? '正在连接终端' : recentReview
-                  ? String(recentReview.payload?.title || recentReview.content.split('\n')[0])
-                  : '终端未启动'}</h4>}
-                {lastOutput && !recentReply && !starting && (
-                  <figure className="tm-session-output">
-                    <figcaption>最后输出</figcaption>
-                    <pre>{lastOutput}</pre>
-                  </figure>
-                )}
-                {starting ? (
+            starting ? (
+              <div className="tm-wall-overlay">
+                <div className="tm-wall-overlay-card">
                   <span className="tm-wall-starting" role="status">
-                    <LoaderCircle size={14} aria-hidden="true" /> 正在准备 {slot.engineName}
+                    <LiveIndicatorGlyph /> 正在启动 {slot.engineName}…
                   </span>
-                ) : (
+                </div>
+              </div>
+            ) : botRoomMessages.length > 0 ? (
+              <div className="tm-wall-overlay is-tui">
+                <TuiTranscriptView
+                  entries={toTuiEntries(botRoomMessages, slot, bot, existingTaskIds, onOpenTask)}
+                  agentName={slot.botName}
+                  engineLabel={slot.engineName}
+                  modelLabel={bot?.engineModel || bot?.model || ''}
+                  banner={
+                    recentReview && onOpenTask ? (
+                      <>
+                        <span>
+                          最近任务 · {recentReview.resolved ? '已验收' : '待验收'}：{String(recentReview.payload?.title || recentReview.content.split('\n')[0])}
+                        </span>
+                        <button
+                          type="button"
+                          className="tm-wall-banner-link"
+                          onClick={() => onOpenTask(recentReview.taskId)}
+                        >
+                          <span>{recentReview.resolved ? '查看' : '验收'}</span>
+                          <ArrowRight size={12} aria-hidden="true" />
+                        </button>
+                      </>
+                    ) : undefined
+                  }
+                  inputValue={inlinePrompt}
+                  inputPlaceholder={`向 ${slot.botName} 发送指令…`}
+                  inputDisabled={inlineSending}
+                  onInputChange={hideInlineInput ? undefined : setInlinePrompt}
+                  onSubmit={hideInlineInput ? undefined : handleInlineSubmit}
+                />
+              </div>
+            ) : (
+              <div className="tm-wall-overlay">
+                <div className="tm-wall-overlay-card">
+                  <span className="tm-wall-idle-icon" aria-hidden="true">
+                    <TeamEngineIcon engineId={slot.engineId} size={18} />
+                  </span>
+                  <h4>{recentReview
+                    ? String(recentReview.payload?.title || recentReview.content.split('\n')[0])
+                    : `${slot.botName} · ${engineShort}`}</h4>
+                  <p>
+                    {recentReview
+                      ? (recentReview.resolved ? '最近任务已验收，可随时查看或启动交互终端。' : '最近任务已提交验收，可查看变更或启动交互终端。')
+                      : '启动独立交互式终端，或在顶部发起群聊指令。'}
+                  </p>
+                  {lastOutput && (
+                    <figure className="tm-session-output">
+                      <figcaption>最后输出</figcaption>
+                      <pre>{lastOutput}</pre>
+                    </figure>
+                  )}
                   <div className="tm-session-actions">
-                    {recentReview && !recentReply && onOpenTask && <button type="button" className="secondary-button tm-wall-cta"
-                      onClick={() => onOpenTask(recentReview.taskId)}>
-                      {recentReview.resolved ? '查看已验收任务' : '查看变更并验收'}
-                      <ArrowRight size={13} aria-hidden="true" />
-                    </button>}
-                    <button type="button" className={recentReview ? 'text-button tm-wall-cta' : 'secondary-button tm-wall-cta'}
-                      onClick={() => onStart({ resume: false })}>
-                      <Play size={13} aria-hidden="true" /> {recentReply ? '启动独立终端' : '启动终端'}
+                    {recentReview && onOpenTask && (
+                      <button
+                        type="button"
+                        className="secondary-button tm-wall-cta"
+                        onClick={() => onOpenTask(recentReview.taskId)}
+                      >
+                        {recentReview.resolved ? '查看已验收任务' : '查看变更并验收'}
+                        <ArrowRight size={13} aria-hidden="true" />
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className="secondary-button tm-wall-cta"
+                      onClick={() => onStart({ resume: false })}
+                    >
+                      <Play size={12} aria-hidden="true" />
+                      <span>启动终端</span>
                     </button>
                   </div>
-                )}
+                </div>
               </div>
-            </div>
+            )
           )}
 
           {slot.status === 'hibernated' && (
@@ -696,88 +820,50 @@ export const TeamBotTerminalPane = forwardRef<
 
       {slot.kind === 'task_mirror' && (
         <div className="tm-wall-pane-body is-stream">
-          <div className="tm-wall-stream-banner">
-            <span className="tm-task-number">#{slot.activeTaskSeqNo}</span>
-            <strong>{slot.activeTaskTitle}</strong>
-          </div>
-          <div className="tm-wall-stream-log">
-            {currentTranscript && currentTranscript.messages.length > 0 ? (
-              currentTranscript.messages.map((msg, idx) => {
-                const text = teamTranscriptText(msg.content);
-                if (!text) return null;
-                if (msg.role === 'user') return (
-                  <details className="tm-wall-stream-instruction" key={idx}>
-                    <summary>任务指令</summary>
-                    <div className="tm-wall-stream-text">{text}</div>
-                  </details>
-                );
-                return (
-                  <div key={idx} className={`tm-wall-stream-line is-${msg.role}`}>
-                    <span className="tm-wall-stream-role">{msg.role === 'assistant' ? slot.botName : msg.role}</span>
-                    <span className="tm-wall-stream-text">{text}</span>
-                  </div>
-                );
-              })
-            ) : (
-              <div className="tm-wall-stream-empty">等待任务输出…</div>
-            )}
-          </div>
-          {currentTranscript?.canSteer && <form className="tm-wall-inline-form" onSubmit={handleInlineSubmit}>
-            <input
-              type="text"
-              value={inlinePrompt}
-              onChange={(e) => setInlinePrompt(e.target.value)}
-              aria-label="向正在执行的任务补充指令"
-              placeholder={`给任务 #${slot.activeTaskSeqNo} 补充指令…`}
-              disabled={inlineSending}
-            />
-            <button type="submit" className="secondary-button tm-wall-mini-btn" disabled={inlineSending || !inlinePrompt.trim()}>
-              <Send size={12} aria-hidden="true" />
-              <span>发送</span>
-            </button>
-          </form>}
+          <TuiTranscriptView
+            entries={
+              currentTranscript
+                ? groupStructuredTranscript(currentTranscript.messages).map<TuiTranscriptEntry>((turn, idx, arr) => ({
+                    id: `mirror-${idx}`,
+                    role: turn.role,
+                    agentLabel: slot.botName,
+                    modelLabel: bot?.engineModel || bot?.model || slot.engineName,
+                    content: turn.text,
+                    thinking: turn.thinking,
+                    toolCalls: turn.toolCalls,
+                    streaming: turn.role === 'assistant' && idx === arr.length - 1,
+                  }))
+                : []
+            }
+            agentName={slot.botName}
+            engineLabel={slot.engineName}
+            modelLabel={bot?.engineModel || bot?.model || ''}
+            statusLeft={`#${slot.activeTaskSeqNo} ${slot.activeTaskTitle || ''}`.trim()}
+            statusRight={`${slot.engineName} · 执行中`}
+            emptyHint="等待任务输出…"
+            inputValue={inlinePrompt}
+            inputPlaceholder={`给任务 #${slot.activeTaskSeqNo} 补充指令…`}
+            inputDisabled={inlineSending}
+            onInputChange={!hideInlineInput && currentTranscript?.canSteer ? setInlinePrompt : undefined}
+            onSubmit={!hideInlineInput && currentTranscript?.canSteer ? handleInlineSubmit : undefined}
+          />
         </div>
       )}
 
       {slot.kind === 'durable_pane' && (
         <div className="tm-wall-pane-body is-stream">
-          <div className="tm-wall-stream-banner is-durable">
-            <TerminalIcon size={12} aria-hidden="true" />
-            <span>Pi Studio 内置成员 · 群聊输出</span>
-          </div>
-          <div className="tm-wall-stream-log">
-            {botDurableMessages.length > 0 ? (
-              botDurableMessages.map((msg) => {
-                const streaming = Boolean(msg.payload?.streaming);
-                return (
-                  <div key={msg.id} className={`tm-wall-stream-line is-${msg.senderType}`}>
-                    <span className="tm-wall-stream-role">
-                      [{msg.senderType === 'human' ? '你' : slot.botName}{streaming ? ' · 流式输出中' : ''}]
-                    </span>
-                    <RoomReplyOutput message={msg} />
-                  </div>
-                );
-              })
-            ) : (
-              <div className="tm-wall-stream-empty">
-                发送指令后，{slot.botName} 的回复会显示在这里。
-              </div>
-            )}
-          </div>
-          <form className="tm-wall-inline-form" onSubmit={handleInlineSubmit}>
-            <input
-              type="text"
-              aria-label={`直接向 ${slot.botName} 发送指令`}
-              value={inlinePrompt}
-              onChange={(e) => setInlinePrompt(e.target.value)}
-              placeholder={`直接向 ${slot.botName} 发送指令…`}
-              disabled={inlineSending}
-            />
-            <button type="submit" className="secondary-button tm-wall-mini-btn" disabled={inlineSending || !inlinePrompt.trim()}>
-              <Send size={12} aria-hidden="true" />
-              <span>发送</span>
-            </button>
-          </form>
+          <TuiTranscriptView
+            entries={toTuiEntries(botRoomMessages, slot, bot, existingTaskIds, onOpenTask)}
+            agentName={slot.botName}
+            engineLabel={slot.engineName}
+            modelLabel={bot?.engineModel || bot?.model || ''}
+            emptyHint={`向 ${slot.botName} 发送指令开始协作`}
+            inputValue={inlinePrompt}
+            inputPlaceholder={`向 ${slot.botName} 发送指令…`}
+            inputDisabled={inlineSending}
+            onInputChange={hideInlineInput ? undefined : setInlinePrompt}
+            onSubmit={hideInlineInput ? undefined : handleInlineSubmit}
+          />
         </div>
       )}
     </section>

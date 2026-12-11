@@ -1,6 +1,7 @@
 const path = require('node:path');
 const { getStudioDatabase } = require('../../core/studio-db.cjs');
 const { getTeamSettings, listTeamBots, listTeamTasks } = require('./team-store.cjs');
+const { listRunningRoomIds } = require('./team-orchestrator.cjs');
 
 function parseJson(raw, fallback) {
   if (!raw || typeof raw !== 'string') return fallback;
@@ -88,6 +89,10 @@ function getTeamAttentionSnapshot(cwd) {
   const needsDecision = escalations.length + planApprovals.length + blockedTasks.length + planningTasks.length;
   const totalCostUsd = Math.round(allTasks.reduce((sum, t) => sum + (t.totalCostUsd || 0), 0) * 10_000) / 10_000;
   const settings = getTeamSettings();
+  const runningRoomIdSet = new Set(listRunningRoomIds(targetWorkspace));
+  for (const task of activeTasks) {
+    if (task.roomId) runningRoomIdSet.add(task.roomId);
+  }
 
   return {
     workspace: targetWorkspace,
@@ -107,6 +112,7 @@ function getTeamAttentionSnapshot(cwd) {
       done: doneTasks.length,
       totalBadge: needsDecision + inReviewTasks.length,
       maxConcurrent: settings.maxConcurrentTasks,
+      runningRoomIds: [...runningRoomIdSet],
     },
     totalCostUsd,
   };

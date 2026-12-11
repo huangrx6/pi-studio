@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  ArrowLeft,
   BookmarkPlus,
   Copy,
   Edit3,
@@ -40,7 +41,7 @@ import { TeamBotTemplateEditorModal } from './TeamBotTemplateEditorModal';
 import { TeamTemplateDetailDrawer } from './TeamDetailDrawers';
 import { TeamEngineBadge } from './TeamEngineBadge';
 import { BotEditorDialog } from './TeamMembersView';
-import { TeamHeroSculpture, TeamWorkspaceShell, type TeamOpsMetric } from './TeamStage';
+import { TeamHeroSculpture, TeamWorkspaceShell } from './TeamStage';
 import { useTeamWorkspace } from './useTeamWorkspace';
 
 type SourceFilter = 'all' | 'custom' | 'builtin';
@@ -61,8 +62,8 @@ function ExtractFromBotDialog({
 }) {
   return (
     <SettingsDialog
-      title="从现有 AI 成员提取模板"
-      description="选择任意已配置的 AI 成员，系统会复制其头像、引擎、模型、权限与角色指令，供你微调后保存为可复用模板。"
+      title="从现有 Bot 提取模板"
+      description="选择任意已配置的 Bot，系统会复制其头像、引擎、模型、权限与角色指令，供你微调后保存为可复用模板。"
       action="关闭"
       busy={false}
       loading={false}
@@ -73,7 +74,7 @@ function ExtractFromBotDialog({
         await dismiss(onClose);
       }}
     >
-      <div className="tm-extract-list" role="list" aria-label="选择要提取为模板的 AI 成员">
+      <div className="tm-extract-list" role="list" aria-label="选择要提取为模板的 Bot">
         {bots.map((bot) => (
           <button
             key={bot.id}
@@ -203,44 +204,6 @@ export function TeamTemplatesView({
 
   const existingBots = overview?.bots || [];
 
-  const opsMetrics: TeamOpsMetric[] = useMemo(() => {
-    const boundEngineCount = customTemplates.filter((t) => Boolean(t.engineId)).length;
-    return [
-      {
-        key: 'total',
-        label: '模板总数',
-        value: (
-          <>
-            {allTemplates.length}
-            <small>个</small>
-          </>
-        ),
-        sub: `自定义 ${customTemplates.length} · 内置 ${TEAM_BOT_TEMPLATES.length}`,
-      },
-      {
-        key: 'custom',
-        label: '自定义模板',
-        value: (
-          <>
-            {customTemplates.length}
-            <small>个</small>
-          </>
-        ),
-        sub: boundEngineCount > 0 ? `${boundEngineCount} 个已绑定引擎` : undefined,
-      },
-      {
-        key: 'bots',
-        label: 'AI 成员',
-        value: (
-          <>
-            {existingBots.length}
-            <small>名</small>
-          </>
-        ),
-      },
-    ];
-  }, [allTemplates.length, customTemplates, existingBots.length]);
-
   async function handleSaveTemplate(input: TeamBotTemplateInput) {
     await window.piApi.teamSaveBotTemplate(input);
     await loadTemplates(true);
@@ -251,7 +214,7 @@ export function TeamTemplatesView({
     if (tpl.builtin) return;
     const accepted = await confirmation.confirm({
       title: `删除自定义模板「${tpl.name}」？`,
-      description: '删除后将永久移除该模板配置，无法恢复；已基于此模板创建的 AI 成员不受影响。',
+      description: '删除后将永久移除该模板配置，无法恢复；已基于此模板创建的 Bot 不受影响。',
       confirmLabel: '删除模板',
       tone: 'danger',
     });
@@ -294,7 +257,7 @@ export function TeamTemplatesView({
   async function handleCreateBotFromTemplate(input: TeamBotInput) {
     await window.piApi.teamSaveBot(input);
     await reloadOverview(true);
-    toast.success(`已基于模板创建 AI 成员「${input.name}」`);
+    toast.success(`已基于模板创建 Bot「${input.name}」`);
   }
 
   const effectiveError = templateError || overviewError;
@@ -323,9 +286,6 @@ export function TeamTemplatesView({
     <TeamWorkspaceShell
       art="templates"
       count={allTemplates.length}
-      opsMetrics={opsMetrics}
-      opsColumns={3}
-      opsAriaLabel="模板库概览"
       statusPill={
         <span className="tm-status-pill" data-tone={customTemplates.length > 0 ? 'accent' : 'neutral'}>
           <Sparkles size={12} aria-hidden="true" />
@@ -334,6 +294,16 @@ export function TeamTemplatesView({
       }
       actions={
         <>
+          {onOpenMembers && (
+            <button
+              type="button"
+              className="secondary-button"
+              onClick={onOpenMembers}
+            >
+              <ArrowLeft size={14} aria-hidden="true" />
+              返回 Team Bots
+            </button>
+          )}
           {existingBots.length > 0 && (
             <button
               type="button"
@@ -536,7 +506,7 @@ export function TeamTemplatesView({
             <h3>{sourceFilter === 'custom' && !query ? '还没有自定义模板' : '没有匹配的模板'}</h3>
             <p>
               {sourceFilter === 'custom' && !query
-                ? '你可以直接新建自己的岗位模板，或把「AI 成员」里配置好的角色一键提取保存为模板，跨项目随时复用。'
+                ? '你可以直接新建自己的岗位模板，或把「Team Bots」里配置好的角色一键提取保存为模板，跨项目随时复用。'
                 : '试试切换其他来源或岗位分类，或者直接创建一个新的自定义模板。'}
             </p>
             <div className="tm-empty-actions">
@@ -564,7 +534,7 @@ export function TeamTemplatesView({
                   className="secondary-button"
                   onClick={onOpenMembers}
                 >
-                  查看 AI 成员
+                  查看 Team Bots
                 </button>
               )}
             </div>

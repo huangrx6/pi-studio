@@ -9,7 +9,6 @@ import {
   Search,
   Settings2,
 } from 'lucide-react';
-import { HintButton } from '../../shared/ui/HintButton';
 import { PopoverSurface, resolveContentCanvasBounds } from '../../shared/ui/PopoverSurface';
 import { isComposingKey, menuFocusIndex } from '../../shared/lib/keyboard-navigation';
 import type { GitWorkspaceStatus } from '../../types/git-types';
@@ -19,7 +18,6 @@ import { GitDirectory } from './GitSettingsList';
 import { WorktreeOptions } from './GitWorktreePicker';
 import { resolveGitStatusSummary, type GitStatusTab } from './git-status-panel-model';
 import { useGitRepositories } from './useWorkspaceRepositories';
-import { worktreeHint } from './worktree-label';
 import './styles/git-branch.css';
 
 const WorktreesDialog = lazy(() => import('./WorktreesDialog'));
@@ -156,15 +154,6 @@ export function GitStatusPicker({ cwd, status, onOpenGit, onOpenWorktree }: GitS
   const trimmedQuery = query.trim();
   const dirtyLabel = status?.groupedUntracked ? `至少 ${summary.dirtyCount}` : String(summary.dirtyCount);
 
-  const hintLines = [
-    summary.showRepo ? `仓库：${summary.repoLabel}` : undefined,
-    summary.branchLabel ? `分支：${summary.branchLabel}` : undefined,
-    worktreePath && status
-      ? `工作树：${worktreeHint(worktreePath, worktreePath === status.worktree.mainPath)}`
-      : undefined,
-    summary.dirtyCount > 0 ? `${dirtyLabel} 项未提交修改` : undefined,
-  ].filter(Boolean).join('\n');
-
   const ariaLabel = [
     'Git 面板',
     summary.showRepo ? `仓库 ${summary.repoLabel}` : undefined,
@@ -213,15 +202,14 @@ export function GitStatusPicker({ cwd, status, onOpenGit, onOpenWorktree }: GitS
           if (next !== null) buttons[next].focus();
         }}
       >
-        <HintButton
+        <button
           ref={trigger}
+          type="button"
           className="git-context-trigger git-status-trigger"
           aria-label={ariaLabel}
           aria-haspopup="dialog"
           aria-expanded={open}
           aria-controls={open ? menuId : undefined}
-          hint={hintLines}
-          placement="above"
           onClick={() => {
             if (!open) {
               setQuery('');
@@ -250,7 +238,7 @@ export function GitStatusPicker({ cwd, status, onOpenGit, onOpenWorktree }: GitS
             </span>
           )}
           <ChevronDown className="git-status-chevron" aria-hidden="true" />
-        </HintButton>
+        </button>
 
         {open && (
           <PopoverSurface topLayer ref={menu} id={menuId} className="git-branch-menu git-status-panel" role="dialog" aria-label="Git 面板">

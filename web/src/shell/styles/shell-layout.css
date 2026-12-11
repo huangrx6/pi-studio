@@ -28,34 +28,33 @@
   display: flex;
   grid-area: 1 / 1;
   flex-direction: column;
+  align-items: flex-end;
   width: var(--sidebar-w);
   min-height: 0;
-  padding: 0 var(--space-3) var(--space-3);
+  padding: 0 0 var(--space-3);
   overflow: hidden;
   contain: layout paint;
   opacity: 1;
   visibility: visible;
   transition:
     width var(--shell-transition),
-    padding-inline var(--shell-transition),
-    opacity 180ms ease,
+    opacity 120ms ease,
     visibility 0s linear 0s;
 }
 
-/* Keep sidebar rows at their natural width while the outer column clips down to 0. */
+/* Keep sidebar rows at their natural width while the drawer slides smoothly from the left edge. */
 .shell-sidebar > * {
-  min-width: calc(var(--sidebar-w) - 2 * var(--space-3));
+  width: var(--sidebar-w);
+  min-width: var(--sidebar-w);
 }
 
 .is-sidebar-collapsed .shell-sidebar {
   width: 0;
-  padding-inline: 0;
   opacity: 0;
   visibility: hidden;
   pointer-events: none;
   transition:
     width var(--shell-transition),
-    padding-inline var(--shell-transition),
     opacity 140ms ease,
     visibility 0s linear 300ms;
 }
@@ -238,6 +237,14 @@ html[data-window-fullscreen='true'] .app.is-sidebar-collapsed { --shell-header-l
   left: var(--sidebar-w);
   transform: translateX(-50%);
   z-index: 30;
+  opacity: 1;
+  transition: left var(--shell-transition), opacity 160ms ease;
+}
+.is-sidebar-collapsed .sidebar-resize-handle {
+  left: var(--content-gutter);
+  opacity: 0;
+  pointer-events: none;
+  transition: left var(--shell-transition), opacity 120ms ease;
 }
 .panel-resize-handle {
   position: absolute;
@@ -269,7 +276,8 @@ html[data-window-fullscreen='true'] .app.is-sidebar-collapsed { --shell-header-l
   background: var(--focus-color);
 }
 
-.is-sidebar-resizing .shell-sidebar { transition: none; }
+.is-sidebar-resizing .shell-sidebar,
+.is-sidebar-resizing .sidebar-resize-handle { transition: none; }
 body.is-sidebar-resizing,
 body.is-sidebar-resizing * {
   cursor: ew-resize !important;
@@ -280,6 +288,8 @@ body.is-sidebar-resizing * {
   .settings-overlay { animation: none; }
   .shell-sidebar,
   .is-sidebar-collapsed .shell-sidebar,
+  .sidebar-resize-handle,
+  .is-sidebar-collapsed .sidebar-resize-handle,
   .content-region,
   .content-region > .shell-header,
   .workspace-splitter::after { transition: none; }

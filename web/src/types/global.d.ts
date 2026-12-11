@@ -976,6 +976,7 @@ declare global {
       teamSetRoomBots(cwd: string, roomId: string, botIds: string[]): Promise<import('./team').TeamRoom>;
       teamOverview(cwd?: string): Promise<import('./team').TeamOverview>;
       teamRoomContext(cwd: string): Promise<import('./team').TeamProjectState & { defaultViewMode: import('./team').TeamRoomViewMode }>;
+      teamEnsureDefaultRoom(cwd: string): Promise<import('./team').TeamProjectState & { room: import('./team').TeamRoom | null; defaultViewMode: import('./team').TeamRoomViewMode; bootstrapped: boolean }>;
       teamBotResources(cwd?: string): Promise<import('./team').TeamBotResources>;
       teamSaveBot(input: import('./team').TeamBotInput): Promise<import('./team').TeamBot>;
       teamDeleteBot(id: string): Promise<{ ok: boolean; id: string }>;
@@ -1014,11 +1015,18 @@ declare global {
       teamAttention(cwd?: string): Promise<import('./team').TeamAttentionSnapshot>;
       teamRoomMessages(roomId: string, options?: { limit?: number; messageIds?: string[] }): Promise<import('./team').TeamRoomMessage[]>;
       teamRoomActiveTasks(roomId: string): Promise<import('./team').TeamRoomActiveTask[]>;
-      teamSendRoomMessage(roomId: string, input: { content: string; mentionBotIds?: string[]; createTask?: boolean }): Promise<{ message: import('./team').TeamRoomMessage; createdTasks: import('./team').TeamTask[] }>;
+      teamSendRoomMessage(roomId: string, input: {
+        content: string;
+        mentionBotIds?: string[];
+        createTask?: boolean;
+        isolation?: import('./team').TeamIsolationMode;
+        autoReview?: boolean;
+        raceBotIds?: string[];
+      }): Promise<{ message: import('./team').TeamRoomMessage; createdTasks: import('./team').TeamTask[]; fanoutGroupId?: string }>;
       teamStopRoomReply(messageId: string): Promise<{ ok: boolean; stopped: boolean }>;
       teamProposeDag(input: { roomId: string; botId?: string; summary?: string; nodes: import('./team').TeamDagProposalNode[] }): Promise<import('./team').TeamRoomMessage>;
       teamApproveDag(messageId: string, options?: { nodesOverride?: import('./team').TeamDagProposalNode[]; autoDispatch?: boolean }): Promise<{ message: import('./team').TeamRoomMessage; tasks: import('./team').TeamTask[] }>;
-      teamReplyEscalation(messageId: string, options: { reply: string; resume?: boolean }): Promise<{ escalation: import('./team').TeamRoomMessage; replyMessage: import('./team').TeamRoomMessage | null; task: import('./team').TeamTask | null }>;
+      teamReplyEscalation(messageId: string, options: { reply: string; resume?: boolean; optionId?: string }): Promise<{ escalation: import('./team').TeamRoomMessage; replyMessage: import('./team').TeamRoomMessage | null; task: import('./team').TeamTask | null }>;
       teamPromoteMessage(messageId: string, overrides?: Partial<import('./team').TeamTaskInput>): Promise<{ task: import('./team').TeamTask }>;
       teamPostPeerMessage(input: { taskId?: string; roomId?: string; fromBotId: string; toBotId: string; content: string }): Promise<{ ok: boolean; circuitBroken: boolean; reason?: string; message?: import('./team').TeamRoomMessage; escalation?: import('./team').TeamRoomMessage }>;
       teamEngines(options?: { forceRefresh?: boolean }): Promise<import('./team').TeamEngineInfo[]>;

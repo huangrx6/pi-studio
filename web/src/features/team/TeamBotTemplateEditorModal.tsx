@@ -99,7 +99,7 @@ export function TeamBotTemplateEditorModal({
 
   const dialogDesc = mode === 'from_bot'
     ? '已提取该成员的头像、引擎、权限与角色指令，保存后可在模板库中随时复用。'
-    : '配置可复用的角色蓝图，之后可在模板库一键基于此模板创建新的 AI 成员。';
+    : '配置可复用的角色蓝图，之后可在模板库一键基于此模板创建新的 Bot。';
 
   return (
     <SettingsDialog

@@ -536,8 +536,16 @@ export function App() {
     await action();
   }, [settingsOpen, closeSettings]);
   const onSidebarSectionChange = useCallback((next: SidebarSection) => {
-    void runInWorkbench(() => selectSection(next));
-  }, [runInWorkbench, selectSection]);
+    void runInWorkbench(() => {
+      if (next === 'team' && teamRoute.view === 'inbox') {
+        const targetCwd = workspace || workspaces[0]?.cwd;
+        if (targetCwd) {
+          setTeamRoute({ view: 'workspace', cwd: targetCwd });
+        }
+      }
+      selectSection(next);
+    });
+  }, [runInWorkbench, selectSection, teamRoute.view, workspace, workspaces, setTeamRoute]);
   const onSidebarOpenSettings = useCallback((page?: Parameters<typeof openSettings>[0]) => { void openSettings(page); }, [openSettings]);
   const onSidebarOpenSearch = useCallback(() => setWorkspaceSearchOpen(true), [setWorkspaceSearchOpen]);
   const onSidebarRefreshList = useCallback(() => { void refreshConversationList(); }, [refreshConversationList]);
@@ -688,7 +696,7 @@ export function App() {
     workspaces,
   ]);
 
-  const sidebarResizeHandle = !sidebarCollapsed && <SidebarResizeHandle onResize={setSidebarWidth} />;
+  const sidebarResizeHandle = <SidebarResizeHandle collapsed={sidebarCollapsed} onResize={setSidebarWidth} />;
 
 
   const openGitFile = useCallback((root: string, path: string) => {
@@ -1324,6 +1332,18 @@ export function App() {
         /></Suspense>;
         if (section === 'team') return <Suspense fallback={null}><TeamCanvas
           tabs={contentTabs}
+          documentTabs={workbench.layout.tabs.length > 0 ? contentTabs : undefined}
+          onActivateChat={() => workbench.activate('chat')}
+          gitControls={panelWorkspace && repositories.selected ? (
+            <GitStatusPicker
+              cwd={panelWorkspace}
+              status={gitStatus}
+              onOpenWorktree={cwd => runInWorkbench(async () => {
+                await loadState();
+                navigateTeam({ view: 'workspace', cwd });
+              })}
+            />
+          ) : undefined}
           route={teamRoute}
           onNavigate={navigateTeam}
           workspaces={workspaces}
@@ -1563,20 +1583,7 @@ export function App() {
           setMobileView('devices');
           onSidebarSectionChange('mobile');
         }}
-        onOpenTeamInbox={() => {
-          navigateTeam({ view: 'inbox' });
-        }}
         onOpenRequestEvents={(cid) => openSessionRequestEvents(cid)}
-        gitControls={section === 'team' && panelWorkspace && repositories.selected ? (
-          <GitStatusPicker
-            cwd={panelWorkspace}
-            status={gitStatus}
-            onOpenWorktree={cwd => runInWorkbench(async () => {
-              await loadState();
-              navigateTeam({ view: 'workspace', cwd });
-            })}
-          />
-        ) : undefined}
         extensions={chatExtensions}
         items={section === 'conversations' || section === 'temporary' ? conversationExtensions.statusBarItems : conversationExtensions.globalStatusBarItems}
         panel={statusBarPanel}

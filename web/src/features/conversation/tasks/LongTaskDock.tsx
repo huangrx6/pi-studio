@@ -1,6 +1,6 @@
 import { useId, useState } from 'react';
 import { ChevronDown, CircleAlert, Pause, PencilLine, Play, Target } from 'lucide-react';
-import { LoadingIndicator } from '../../../shared/ui/LoadingState';
+import { LiveIndicatorGlyph } from '../../../shared/ui/LiveIndicatorGlyph';
 import type { LongTaskState } from '../../../types/durable-types';
 import { isLongTaskDetailLong, longTaskPresentation } from './long-task-presentation';
 import '../styles/long-task-dock.css';
@@ -72,7 +72,7 @@ export function LongTaskDock({
           {state.iteration > 0 && <small>已记录 {state.iteration} 次进展</small>}
         </div>}
       </> : <div className="long-task-status">
-        <span className="long-task-icon">{presentation.isRunning ? <LoadingIndicator /> : statusIcon(status)}</span>
+        <span className="long-task-icon">{presentation.isRunning ? <LiveIndicatorGlyph /> : statusIcon(status)}</span>
         <div className="long-task-copy">{statusLabel}{details}</div>
       </div>}
       <div className="long-task-actions">

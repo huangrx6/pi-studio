@@ -426,7 +426,7 @@ export function TemporaryChat({ id, onManage, savedScroll, layoutReady, onScroll
           onRetry={suggestions.retry}
         />}
         {state.error && <ComposerFeedback message={state.error} onDismiss={() => updateTemporary(id, { error: '' })} />}
-        <div className="composer temporary-composer">
+        <div className={`composer temporary-composer${state.busy ? ' is-working' : ''}`}>
           <ComposerAtmosphere style={atmosphereStyle} />
           {state.images.length > 0 && <AttachmentStrip className="composer-attachments temporary-attachments" role="group" aria-label="待发送图片">{state.images.map((image, index) => <ComposerImageAttachment
             key={image.id}

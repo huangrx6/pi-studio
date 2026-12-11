@@ -1,3 +1,4 @@
+const path = require('node:path');
 const { createStreamUpdates } = require('./team-stream-updates.cjs');
 const { getStudioDatabase } = require('../../core/studio-db.cjs');
 const {
@@ -41,7 +42,10 @@ const {
   updateRoomMessage,
 } = require('./team-mailbox.cjs');
 const {
+  cancelPendingAcpPermission,
   executeWithEngineAdapter,
+  registerPendingAcpPermission,
+  shutdownAcpSessions,
   shutdownTeamMcpBridge,
 } = require('./engines/index.cjs');
 
@@ -304,6 +308,78 @@ function taskProgressPreview(transcript) {
   return progress.slice(-200).replace(/\s+/g, ' ').trim();
 }
 
+function createAcpPermissionHandler({ taskId = '', roomId = '', workspace = '', bot = null, signal = null }) {
+  return ({ toolCall, options = [], signal: turnSignal = null } = {}) => {
+    const normalizedOptions = Array.isArray(options)
+      ? options.map((opt) => ({
+          optionId: String(opt?.optionId || ''),
+          name: String(opt?.name || opt?.optionId || '确认'),
+          kind: String(opt?.kind || ''),
+        })).filter((opt) => opt.optionId)
+      : [];
+    if (signal?.aborted || turnSignal?.aborted) {
+      return Promise.resolve({ outcome: { outcome: 'cancelled' } });
+    }
+    if (!roomId || normalizedOptions.length === 0) {
+      const reject = normalizedOptions.find((o) => o.kind === 'reject_once')
+        || normalizedOptions.find((o) => o.kind === 'reject_always')
+        || null;
+      return Promise.resolve(
+        reject ? { outcome: { outcome: 'selected', optionId: reject.optionId } } : { outcome: { outcome: 'cancelled' } },
+      );
+    }
+    const toolTitle = String(toolCall?.title || toolCall?.name || '执行工具操作').trim();
+    const botLabel = bot?.name || 'ACP 成员';
+    const optionLabels = normalizedOptions.map((o) => o.name);
+    const msg = postRoomMessage(roomId, {
+      taskId: taskId || '',
+      senderType: 'bot',
+      senderBotId: bot?.id || '',
+      messageKind: 'escalation',
+      content: `${botLabel} 请求权限确认：${toolTitle}`,
+      payload: {
+        kind: 'acp_permission',
+        question: `${botLabel} 请求权限确认：${toolTitle}`,
+        toolTitle,
+        options: optionLabels,
+        acpOptions: normalizedOptions,
+        botName: botLabel,
+        engineId: bot?.engineId || '',
+      },
+      resolved: false,
+    });
+    emitTeamChange({ workspace, kind: 'room', id: roomId });
+    if (taskId) emitTeamChange({ workspace, kind: 'task', id: taskId });
+
+    return new Promise((resolve) => {
+      const cleanupListeners = () => {
+        if (signal) signal.removeEventListener('abort', onAbort);
+        if (turnSignal) turnSignal.removeEventListener('abort', onAbort);
+      };
+      const onAbort = () => {
+        cleanupListeners();
+        cancelPendingAcpPermission(msg.id);
+        updateRoomMessage(msg.id, { resolved: true, payload: { reply: '已停止取消', resumeState: 'cancelled' } });
+        emitTeamChange({ workspace, kind: 'room', id: roomId });
+      };
+      if (signal?.aborted || turnSignal?.aborted) {
+        onAbort();
+        resolve({ outcome: { outcome: 'cancelled' } });
+        return;
+      }
+      registerPendingAcpPermission(msg.id, {
+        options: normalizedOptions,
+        resolve(decision) {
+          cleanupListeners();
+          resolve(decision);
+        },
+      });
+      if (signal) signal.addEventListener('abort', onAbort, { once: true });
+      if (turnSignal) turnSignal.addEventListener('abort', onAbort, { once: true });
+    });
+  };
+}
+
 function launchExecution(task, bot, trigger = 'dispatch', extraNote = '') {
   const controller = new AbortController();
   const run = createTaskRun(task.id, {
@@ -335,6 +411,58 @@ function launchExecution(task, bot, trigger = 'dispatch', extraNote = '') {
   const startedAt = Date.now();
   const runner = customTaskExecutor || executeWithEngineAdapter;
 
+  let liveMessage = null;
+  let lastLive = null;
+  if (task.roomId) {
+    try {
+      liveMessage = postRoomMessage(task.roomId, {
+        taskId: task.id,
+        senderType: 'bot',
+        senderBotId: bot.id,
+        messageKind: 'chat',
+        content: '正在思考…',
+        payload: {
+          streaming: true,
+          taskRun: true,
+          taskId: task.id,
+          seqNo: task.seqNo,
+          runNo: run.runNo,
+          title: task.title,
+          trigger,
+          startedAt,
+          thinking: '',
+          toolCalls: [],
+          engineId: bot.engineId || 'pi-studio',
+        },
+      });
+      emitTeamChange({ workspace: task.workspace, kind: 'room', id: task.roomId });
+    } catch {
+      liveMessage = null;
+    }
+  }
+
+  const finalizeLiveMessage = (content, payload = {}) => {
+    if (!liveMessage) return;
+    try {
+      updateRoomMessage(liveMessage.id, {
+        content,
+        payload: {
+          streaming: false,
+          taskRun: true,
+          taskId: task.id,
+          seqNo: task.seqNo,
+          runNo: run.runNo,
+          title: task.title,
+          engineId: bot.engineId || 'pi-studio',
+          ...payload,
+        },
+      });
+      emitTeamChange({ workspace: task.workspace, kind: 'room', id: task.roomId });
+    } catch {
+      // Room may have been deleted while task was running.
+    }
+  };
+
   entry.promise = (async () => {
     let worktreeInfo = null;
     try {
@@ -352,6 +480,34 @@ function launchExecution(task, bot, trigger = 'dispatch', extraNote = '') {
       const updates = createStreamUpdates(STREAM_PERSIST_INTERVAL_MS, (transcript) => {
         updateTaskRun(run.id, { transcript });
         if (task.roomId) entry.preview = taskProgressPreview(transcript);
+        if (liveMessage) {
+          const live = extractReplyStateFromTranscript(transcript);
+          if (live.text || live.thinking || live.toolCalls.length || live.todoDetails) {
+            const changed = !lastLive
+              || live.text !== lastLive.text
+              || live.thinking !== lastLive.thinking
+              || JSON.stringify(live.toolCalls) !== JSON.stringify(lastLive.toolCalls)
+              || JSON.stringify(live.todoDetails || null) !== JSON.stringify(lastLive.todoDetails || null);
+            if (changed) {
+              lastLive = live;
+              updateRoomMessage(liveMessage.id, {
+                content: live.text || '正在思考…',
+                payload: {
+                  thinking: live.thinking,
+                  toolCalls: live.toolCalls,
+                  ...(live.todoDetails ? { todoDetails: live.todoDetails } : {}),
+                },
+              });
+              emitTeamChange({
+                workspace: task.workspace,
+                kind: 'room',
+                id: task.roomId,
+                messageId: liveMessage.id,
+                streaming: true,
+              });
+            }
+          }
+        }
         emitTeamChange({
           workspace: task.workspace, kind: 'task', id: task.id, streaming: true,
           ...(task.roomId && { roomId: task.roomId, preview: entry.preview }),
@@ -366,6 +522,14 @@ function launchExecution(task, bot, trigger = 'dispatch', extraNote = '') {
         signal: controller.signal,
         onTeamChange: emitTeamChange,
         onTranscriptUpdate: updates.schedule,
+        sessionPoolKey: `task:${freshTask.id}:${bot.id}`,
+        onPermissionRequest: createAcpPermissionHandler({
+          taskId: freshTask.id,
+          roomId: freshTask.roomId,
+          workspace: freshTask.workspace,
+          bot,
+          signal: controller.signal,
+        }),
       })).finally(updates.flush);
 
       const durationMs = Math.max(0, Date.now() - startedAt);
@@ -382,6 +546,18 @@ function launchExecution(task, bot, trigger = 'dispatch', extraNote = '') {
         updateTeamTask(task.id, {
           status: 'backlog',
           lastError: '',
+        });
+        const stoppedExtracted = outcome?.transcript?.length
+          ? extractReplyStateFromTranscript(outcome.transcript)
+          : (lastLive || { text: '', thinking: '', toolCalls: [] });
+        const stoppedTodo = stoppedExtracted.todoDetails || lastLive?.todoDetails || null;
+        finalizeLiveMessage(stoppedExtracted.text || lastLive?.text || '任务已手动停止', {
+          error: false,
+          stopped: true,
+          thinking: stoppedExtracted.thinking || lastLive?.thinking || '',
+          toolCalls: stoppedExtracted.toolCalls.length ? stoppedExtracted.toolCalls : (lastLive?.toolCalls || []),
+          ...(stoppedTodo ? { todoDetails: stoppedTodo } : {}),
+          durationMs,
         });
         return;
       }
@@ -405,6 +581,10 @@ function launchExecution(task, bot, trigger = 'dispatch', extraNote = '') {
       const tokens = Number(outcome?.tokens || 0);
       const costUsd = Number(outcome?.costUsd || 0);
       const nextEngineSessionId = outcome?.engineSessionId || freshTask.engineSessionId || '';
+      const finalExtracted = outcome?.transcript?.length
+        ? extractReplyStateFromTranscript(outcome.transcript)
+        : (lastLive || { text: '', thinking: '', toolCalls: [] });
+      const finalText = finalExtracted.text || lastLive?.text || String(outcome?.summary || '').trim() || '任务已完成';
       updateTaskRun(run.id, {
         status: 'completed',
         conversationId: outcome?.conversationId || freshTask.conversationId || '',
@@ -419,6 +599,20 @@ function launchExecution(task, bot, trigger = 'dispatch', extraNote = '') {
         summary: outcome?.summary || '已完成',
         verifyResult,
         finishedAt: Date.now(),
+      });
+      const finalTodo = finalExtracted.todoDetails || lastLive?.todoDetails || null;
+      finalizeLiveMessage(finalText, {
+        error: false,
+        stopped: false,
+        thinking: finalExtracted.thinking || lastLive?.thinking || '',
+        toolCalls: finalExtracted.toolCalls.length ? finalExtracted.toolCalls : (lastLive?.toolCalls || []),
+        ...(finalTodo ? { todoDetails: finalTodo } : {}),
+        durationMs,
+        tokens,
+        costUsd,
+        changedFiles: Number(diffDetail?.changedFiles || 0),
+        addedLines: Number(diffDetail?.totalAdded || 0),
+        removedLines: Number(diffDetail?.totalRemoved || 0),
       });
       const latest = getTeamTask(task.id) || freshTask;
       const needsDecision = latest.status === 'blocked' && findOpenTaskEscalations(latest).length > 0;
@@ -540,7 +734,8 @@ function launchExecution(task, bot, trigger = 'dispatch', extraNote = '') {
             addedLines: diffDetail?.totalAdded || 0,
             removedLines: diffDetail?.totalRemoved || 0,
             reviewNote,
-            resultSummary: extractReplyStateFromTranscript(outcome?.transcript).text.slice(0, 800),
+            resultSummary: finalExtracted.text.slice(0, 800),
+            hasLiveMessage: Boolean(liveMessage),
             verifyStatus: getTeamTask(task.id)?.verifyStatus || 'none',
           },
           resolved: false,
@@ -567,7 +762,19 @@ function launchExecution(task, bot, trigger = 'dispatch', extraNote = '') {
         status: stopped ? 'backlog' : 'blocked',
         lastError: stopped ? '' : message,
       });
-      if (task.roomId && !stopped) {
+      if (liveMessage) {
+        finalizeLiveMessage(
+          lastLive?.text || (stopped ? '任务已手动停止' : `执行失败：${message}`),
+          {
+            error: !stopped,
+            stopped,
+            errorMessage: stopped ? '' : `执行失败：${message}`,
+            thinking: lastLive?.thinking || '',
+            toolCalls: lastLive?.toolCalls || [],
+            durationMs,
+          },
+        );
+      } else if (task.roomId && !stopped) {
         postRoomMessage(task.roomId, {
           taskId: task.id, senderType: 'bot', senderBotId: bot.id, messageKind: 'task_card',
           content: [task.title, entry.preview, message].filter(Boolean).join('\n'),
@@ -922,15 +1129,42 @@ function summarizeToolArguments(args) {
   return '';
 }
 
+function cleanToolOutputSnippet(raw) {
+  return String(raw || '')
+    .replace(/<\/?harness>/gi, '')
+    .trim()
+    .slice(-1000);
+}
+
 function extractReplyStateFromTranscript(transcript) {
-  if (!Array.isArray(transcript)) return { text: '', thinking: '', toolCalls: [] };
+  if (!Array.isArray(transcript)) return { text: '', thinking: '', toolCalls: [], todoDetails: null };
   const textParts = [];
   const thinkingParts = [];
   const toolCalls = [];
-  const seenTools = new Set();
+  const seenTools = new Map();
+  let todoDetails = null;
 
   for (const item of transcript) {
-    if (!item || item.role !== 'assistant') continue;
+    if (!item || typeof item !== 'object') continue;
+    if (item.role === 'toolResult' && item.toolCallId) {
+      const existing = seenTools.get(String(item.toolCallId));
+      const toolName = String(item.toolName || existing?.name || '').toLowerCase();
+      if (toolName === 'todo' && item.details && typeof item.details === 'object' && Array.isArray(item.details.tasks)) {
+        todoDetails = item.details;
+      }
+      if (existing) {
+        const resultText = typeof item.content === 'string'
+          ? item.content
+          : Array.isArray(item.content)
+            ? item.content.filter((b) => b?.type === 'text' && typeof b.text === 'string').map((b) => b.text).join('\n')
+            : '';
+        const cleaned = cleanToolOutputSnippet(resultText);
+        if (cleaned) existing.output = cleaned;
+        existing.status = item.isError ? 'failed' : 'completed';
+      }
+      continue;
+    }
+    if (item.role !== 'assistant') continue;
     if (typeof item.content === 'string') {
       if (item.content.trim()) textParts.push(item.content.trim());
     } else if (Array.isArray(item.content)) {
@@ -942,18 +1176,19 @@ function extractReplyStateFromTranscript(transcript) {
           thinkingParts.push(block.thinking.trim());
         } else if (block.type === 'toolCall' && typeof block.name === 'string') {
           const id = String(block.id || `${block.name}-${toolCalls.length + 1}`);
+          const cleanedOutput = typeof block.output === 'string' ? cleanToolOutputSnippet(block.output) : '';
           const nextItem = {
             id,
             name: block.name,
             summary: summarizeToolArguments(block.arguments),
-            ...(typeof block.output === 'string' && block.output ? { output: block.output.slice(-1000) } : {}),
+            ...(cleanedOutput ? { output: cleanedOutput } : {}),
             status: block.status === 'running' || block.status === 'failed' ? block.status : 'completed',
           };
           if (seenTools.has(id)) {
-            const existingIdx = toolCalls.findIndex((tc) => tc.id === id);
-            if (existingIdx !== -1) toolCalls[existingIdx] = nextItem;
+            const existing = seenTools.get(id);
+            Object.assign(existing, nextItem);
           } else {
-            seenTools.add(id);
+            seenTools.set(id, nextItem);
             toolCalls.push(nextItem);
           }
         }
@@ -964,6 +1199,7 @@ function extractReplyStateFromTranscript(transcript) {
     text: textParts.join('\n\n').trim(),
     thinking: thinkingParts.join('\n\n').trim().slice(-12_000),
     toolCalls: toolCalls.slice(-48),
+    todoDetails,
   };
 }
 
@@ -991,12 +1227,15 @@ function findLastRoomBotSessionId(roomId, botId, history = []) {
 
 function buildRoomChatPrompt({ room, bot, roomBots, history, triggerMessage, relayDepth = 0, resumedSession = false }) {
   const botById = new Map((roomBots || []).map((b) => [b.id, b]));
-  const roster = (roomBots || []).map((b) => `${b.name}${b.title ? `（${b.title}）` : ''}`).join('、');
+  const roster = (roomBots || [])
+    .map((b) => `${b.name}${b.title ? `（${b.title}）` : ''}${b.engineId && b.engineId !== 'pi-studio' ? ` [${b.engineId}]` : ''}`)
+    .join('、');
+  const isLead = bot.roleKind === 'lead' || bot.id === room.leadBotId;
   const lines = [
-    `[Pi Studio 项目群聊 · #${room.name || '群聊频道'}]`,
+    `[Pi Studio 项目协作频道 · #${room.name || '主协作频道'}]`,
     `- 你的角色：${bot.name}${bot.title ? `（${bot.title}）` : ''} [${bot.roleKind || 'worker'}]`,
     `- 项目目录：${room.workspace}`,
-    ...(roster ? [`- 频道成员：${roster}`] : []),
+    ...(roster ? [`- 在线成员：${roster}`] : []),
   ];
   if (bot.description) lines.push(`- 角色职责：${bot.description}`);
   if (bot.instructions && !resumedSession) {
@@ -1027,11 +1266,13 @@ function buildRoomChatPrompt({ room, bot, roomBots, history, triggerMessage, rel
     `[最新消息 · 来自${triggerAuthor}]`,
     String(triggerMessage?.content || ''),
     '',
-    '[群聊回复要求]',
-    '1. 请直接、简洁、自然地回复最新消息，使用与用户相同的语言。',
-    '2. 当前处于项目群聊讨论模式：除非用户明确要求修改文件，否则仅回答问题、给出思路或阅读分析；若需在隔离工作树中执行较重的代码开发，可提示用户使用 /task 或 /plan 建卡派发。',
+    '[协作回复要求]',
+    '1. 像在真实研发群聊中一样直接、简洁、自然地回应最新消息，使用与用户相同的语言。',
+    isLead
+      ? '2. 你是本频道主控：小问题直接调研作答；需要某位队友专项协作时直接在回复中 `@成员全名` 交接；若涉及多模块并行改动，请先给出清晰拆解并提示用户一键开启「派发任务」或使用 `/plan` 在隔离 Worktree 中并行执行。'
+      : '2. 除非用户明确要求在当前工作区直接修改文件，否则优先完成代码调研、方案分析或审阅意见；大型开发任务在隔离 Worktree 中通过派发任务执行。',
     relayDepth < getMaxRoomRelayDepth()
-      ? '3. 若你需要频道内某位队友接力回应（例如用户要求你们互相讨论、对接方案或由对方补充审查意见），可在回复中明确写出 `@成员全名` 将话筒交给对方（仅在确有实质问题需对方回应时使用，勿做无意义寒暄）。'
+      ? '3. 仅在确有实质协作需求时用 `@成员全名` 将话筒交给队友，避免无意义寒暄。'
       : '3. 本轮为接力讨论收口轮，请直接给出明确结论，不要再 @ 其他成员触发下一轮。',
   );
   return lines.join('\n');
@@ -1082,7 +1323,6 @@ function triggerRoomChatReplies({
       },
     });
     createdPlaceholders.push(placeholder);
-    emitTeamChange({ workspace: room.workspace, kind: 'room', id: room.id });
 
     const controller = new AbortController();
     const prompt = buildRoomChatPrompt({
@@ -1130,18 +1370,24 @@ function triggerRoomChatReplies({
       promise: null,
     };
     activeRoomReplies.set(placeholder.id, entry);
+    emitTeamChange({ workspace: room.workspace, kind: 'room', id: room.id });
 
     let lastLive = null;
     const runWithSession = async (sessionId, effectivePrompt) => {
       const updates = createStreamUpdates(STREAM_PERSIST_INTERVAL_MS, (transcript) => {
         const live = extractReplyStateFromTranscript(transcript);
-        if (!live.text && !live.thinking && !live.toolCalls.length) return;
+        if (!live.text && !live.thinking && !live.toolCalls.length && !live.todoDetails) return;
         if (lastLive && live.text === lastLive.text && live.thinking === lastLive.thinking
-          && JSON.stringify(live.toolCalls) === JSON.stringify(lastLive.toolCalls)) return;
+          && JSON.stringify(live.toolCalls) === JSON.stringify(lastLive.toolCalls)
+          && JSON.stringify(live.todoDetails || null) === JSON.stringify(lastLive.todoDetails || null)) return;
         lastLive = live;
         updateRoomMessage(placeholder.id, {
           content: live.text || '正在思考…',
-          payload: { thinking: live.thinking, toolCalls: live.toolCalls },
+          payload: {
+            thinking: live.thinking,
+            toolCalls: live.toolCalls,
+            ...(live.todoDetails ? { todoDetails: live.todoDetails } : {}),
+          },
         });
         emitTeamChange({ workspace: room.workspace, kind: 'room', id: room.id, messageId: placeholder.id, streaming: true });
       });
@@ -1150,6 +1396,13 @@ function triggerRoomChatReplies({
           task: makeSyntheticTask(sessionId), bot: chatBot, run: syntheticRun, worktreeInfo,
           prompt: effectivePrompt, signal: controller.signal, onTeamChange: emitTeamChange,
           onTranscriptUpdate: updates.schedule,
+          sessionPoolKey: `room:${room.id}:${bot.id}`,
+          onPermissionRequest: createAcpPermissionHandler({
+            roomId: room.id,
+            workspace: room.workspace,
+            bot: chatBot,
+            signal: controller.signal,
+          }),
         });
       } finally {
         updates.flush();
@@ -1193,6 +1446,7 @@ function triggerRoomChatReplies({
           setRoomBotSessionCache(`${room.id}:${bot.id}`, nextSessionId);
         }
 
+        const finalTodoDetails = extracted.todoDetails || lastLive?.todoDetails || null;
         const finalized = updateRoomMessage(placeholder.id, {
           content: finalText,
           payload: {
@@ -1201,6 +1455,7 @@ function triggerRoomChatReplies({
             stopped: controller.signal.aborted,
             thinking: extracted.thinking || lastLive?.thinking || '',
             toolCalls: extracted.toolCalls.length ? extracted.toolCalls : lastLive?.toolCalls || [],
+            ...(finalTodoDetails ? { todoDetails: finalTodoDetails } : {}),
             engineId: bot.engineId || 'pi-studio',
             engineSessionId: nextSessionId,
             tokens: Number(outcome?.tokens || 0),
@@ -1451,6 +1706,7 @@ async function shutdownTeamOrchestrator() {
   } catch {
     // Ignore if terminal wall module is not loaded.
   }
+  shutdownAcpSessions();
   await shutdownTeamMcpBridge().catch(() => {});
 }
 
@@ -1464,6 +1720,23 @@ async function waitForTeamExecutionsForTest() {
   }
 }
 
+function listRunningRoomIds(workspace = '') {
+  const targetWorkspace = workspace ? path.resolve(workspace) : '';
+  const ids = new Set();
+  for (const entry of activeRoomReplies.values()) {
+    if (!entry?.roomId) continue;
+    if (targetWorkspace && entry.workspace && path.resolve(entry.workspace) !== targetWorkspace) continue;
+    ids.add(entry.roomId);
+  }
+  for (const taskId of activeExecutions.keys()) {
+    const task = getTeamTask(taskId);
+    if (!task?.roomId) continue;
+    if (targetWorkspace && task.workspace && path.resolve(task.workspace) !== targetWorkspace) continue;
+    ids.add(task.roomId);
+  }
+  return [...ids];
+}
+
 module.exports = {
   buildRoomChatPrompt,
   buildTeamTaskPrompt,
@@ -1471,6 +1744,7 @@ module.exports = {
   emitTeamChange,
   getActiveTaskForBot,
   listRoomTasksWithProgress,
+  listRunningRoomIds,
   onTeamStateChanged,
   pumpTeamQueue,
   readTeamTaskTranscript,

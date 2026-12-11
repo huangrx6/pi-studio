@@ -106,7 +106,7 @@ export function CreateFanoutDialog({
         </label>
 
         <div className="settings-field">
-          <span>选择参赛 AI 成员（至少 2 名，最多 6 名，已选 {selectedBotIds.length} 名）</span>
+          <span>选择参赛 Bot（至少 2 个，最多 6 个，已选 {selectedBotIds.length} 个）</span>
           <div className="team-dep-list">
             {bots.map((bot) => {
               const checked = selectedBotIds.includes(bot.id);
@@ -128,7 +128,7 @@ export function CreateFanoutDialog({
             })}
           </div>
           {bots.length < 2 && (
-            <small>至少需要 2 名 AI 成员才能发起多方案竞速，请先在「AI 成员」页创建成员。</small>
+            <small>至少需要 2 个 Bot 才能发起多方案竞速，请先在「Team Bots」页创建。</small>
           )}
         </div>
 

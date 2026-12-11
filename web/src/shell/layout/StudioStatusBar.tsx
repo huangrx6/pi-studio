@@ -4,7 +4,6 @@ import { ExtensionSummaries, type ExtensionSummaryContext } from '../../features
 import type { ExtensionViewWorkspace, OpenTemporaryChatOptions } from '../../features/extensions/ExtensionViewPanel';
 import { RuntimeServicesStatus } from '../../features/runtime-services/RuntimeServicesStatus';
 import { RemoteControlStatusChip } from '../../features/mobile/RemoteControlStatusChip';
-import { TeamFleetStatusChip } from '../../features/team/TeamFleetStatusChip';
 import { FloatingWorkspaceFab, ToolPanelLauncher } from './ToolPanelLauncher';
 import type { ChatMessage } from '../../types/chat-types';
 import type { ExtensionUiItem } from '../../types/extension-types';
@@ -20,7 +19,6 @@ type StatusBarProps = {
   sessionMessages?: readonly ChatMessage[];
   turnActive?: boolean;
   onOpenRemoteControl?: () => void;
-  onOpenTeamInbox?: () => void;
   onOpenRequestEvents?: (conversationId?: string) => void;
   onOpenTemporaryChat: (options?: OpenTemporaryChatOptions) => void;
   onClose: () => void;
@@ -36,7 +34,6 @@ function StudioStatusBarComponent({
   sessionMessages,
   turnActive,
   onOpenRemoteControl,
-  onOpenTeamInbox,
   onOpenRequestEvents,
   onOpenTemporaryChat,
   onClose,
@@ -45,7 +42,6 @@ function StudioStatusBarComponent({
     <div className="studio-statusbar-controls">
       {gitControls}
       <ExtensionSummaries {...extensions} items={items} slot="status.chip" placement="statusbar" openPanelId={panel?.id} />
-      <TeamFleetStatusChip onOpen={onOpenTeamInbox} />
       <RemoteControlStatusChip onOpen={onOpenRemoteControl} />
       <RuntimeServicesStatus cwd={extensions.cwd} workspace={workspace} />
       <ToolPanelLauncher />

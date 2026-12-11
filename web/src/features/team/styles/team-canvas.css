@@ -20,15 +20,33 @@
 .team-breadcrumb {
   min-width: 0;
   color: var(--muted);
+  font-size: var(--text-label);
+  font-weight: var(--weight-medium);
+}
+
+.team-breadcrumb-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
 }
 
 .team-breadcrumb button {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  cursor: pointer;
   -webkit-app-region: no-drag;
 }
 
 .team-breadcrumb button:hover {
   color: var(--text);
-  text-decoration: underline;
+}
+
+.team-breadcrumb [aria-current='page'] {
+  color: var(--text-2);
+  font-weight: var(--weight-semibold);
 }
 
 .team-breadcrumb button,
@@ -58,7 +76,7 @@
   gap: var(--space-2);
 }
 
-.team-member-options label {
+.team-member-option-row {
   display: flex;
   align-items: center;
   gap: var(--space-2);
@@ -66,10 +84,42 @@
   border: 1px solid var(--border);
   border-radius: var(--radius-control);
   background: var(--surface-subtle);
+}
+
+.team-member-option-row:hover {
+  border-color: var(--border-hover);
+}
+
+.team-member-options label {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  align-items: center;
+  gap: var(--space-2);
   overflow-wrap: anywhere;
   cursor: pointer;
 }
 
-.team-member-options label:hover {
-  border-color: var(--border-hover);
+.team-member-delete-btn {
+  display: grid;
+  place-items: center;
+  width: var(--icon-button);
+  height: var(--icon-button);
+  flex: none;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--faint);
+  cursor: pointer;
+}
+
+.team-member-delete-btn:hover:not(:disabled) {
+  background: var(--error-soft);
+  color: var(--error);
+}
+
+.team-member-delete-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }

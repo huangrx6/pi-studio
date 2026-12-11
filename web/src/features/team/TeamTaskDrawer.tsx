@@ -228,7 +228,7 @@ export function TeamTaskDrawer({
 
   async function handleDispatch() {
     if (!assigneeBotId) {
-      toast.error('请先指派一名 AI 成员再派发任务');
+      toast.error('请先指派一个 Bot 再派发任务');
       return;
     }
     setBusyAction('dispatch');
@@ -557,7 +557,7 @@ export function TeamTaskDrawer({
               <label className="td-field">
                 <span className="td-field-head">
                   <span className="td-field-label">验收标准</span>
-                  <span className="td-field-hint">AI 成员交付前需满足的检查项</span>
+                  <span className="td-field-hint">Bot 交付前需满足的检查项</span>
                 </span>
                 <textarea
                   className="td-textarea"
@@ -696,7 +696,7 @@ export function TeamTaskDrawer({
                     <header className="team-run-head">
                       <div className="team-run-who">
                         {bot && <TeamBotAvatar id={bot.avatarId} />}
-                        <strong>第 {run.runNo} 轮 · {bot?.name || 'AI 成员'}</strong>
+                        <strong>第 {run.runNo} 轮 · {bot?.name || 'Bot'}</strong>
                         <TeamEngineBadge engineId={run.engineId || bot?.engineId} />
                       </div>
                       <span className="team-pill">{run.status}</span>

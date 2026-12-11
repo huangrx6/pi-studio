@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, useSyncExternalStore } from 'react';
 import {
   Archive,
   ArchiveRestore,
@@ -13,6 +13,8 @@ import type { TemporaryChatSummary } from '../../types/chat-types';
 import { ActionMenu, type MenuAction } from '../../shared/ui/ActionMenu';
 import { useActionConfirmation } from '../../shared/ui/ConfirmDialog';
 import { LoadingState } from '../../shared/ui/LoadingState';
+import { LiveIndicatorGlyph } from '../../shared/ui/LiveIndicatorGlyph';
+import { getBusyTemporaryIdsSnapshot, subscribeBusyTemporaryIds } from './temporary-chat-store';
 import { SettingsDialog } from '../../shared/settings/SettingsDialog';
 import { useSettingsToast } from '../../shared/settings/SettingsToast';
 import { errorText } from '../../shared/lib/error-text';
@@ -64,6 +66,7 @@ export function TemporaryHistoryList({
 }) {
   const showToast = useSettingsToast();
   const confirmation = useActionConfirmation();
+  const busyTemporaryIds = useSyncExternalStore(subscribeBusyTemporaryIds, getBusyTemporaryIdsSnapshot, getBusyTemporaryIdsSnapshot);
   const [query, setQuery] = useState('');
   const [showArchived, setShowArchived] = useState(false);
   const [menuState, setMenuState] = useState<{ item: TemporaryChatSummary; anchor: HTMLButtonElement } | null>(null);
@@ -182,6 +185,7 @@ export function TemporaryHistoryList({
   function renderRow(item: TemporaryChatSummary, isArchived: boolean) {
     const label = item.title || '临时对话';
     const isActive = item.id === activeId;
+    const isRunning = busyTemporaryIds.has(item.id);
     const isBusy = mutatingId === item.id;
     const isMenuOpen = menuState?.item.id === item.id;
     const isDragging = dragSource?.id === item.id;
@@ -218,7 +222,7 @@ export function TemporaryHistoryList({
       >
         <button
           type="button"
-          className={`session-row temp-history-row${isActive ? ' is-active' : ''}${isArchived ? ' is-archived' : ''}${isDragging ? ' is-dragging' : ''}${dropClass}`}
+          className={`session-row temp-history-row${isActive ? ' is-active' : ''}${isRunning ? ' is-running' : ''}${isArchived ? ' is-archived' : ''}${isDragging ? ' is-dragging' : ''}${dropClass}`}
           aria-current={isActive ? 'page' : undefined}
           title={label}
           draggable
@@ -231,7 +235,13 @@ export function TemporaryHistoryList({
           onClick={() => onOpen(item.id)}
         >
           <span className="session-title">{label}</span>
-          {item.updatedAt > 0 && (
+          {isRunning ? (
+            <span className="session-meta">
+              <span className="session-running" role="status" aria-label="临时对话正在运行" title="临时对话正在运行">
+                <LiveIndicatorGlyph />
+              </span>
+            </span>
+          ) : item.updatedAt > 0 && (
             <span className="session-meta">
               <span className="session-time">{formatCompactTime(item.updatedAt)}</span>
             </span>
