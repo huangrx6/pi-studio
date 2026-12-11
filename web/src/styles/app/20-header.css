@@ -57,23 +57,33 @@
   animation: update-entry-dot 1.8s ease-out infinite;
 }
 
-.update-entry-ring {
+.icon-button.update-entry .update-entry-ring {
   position: absolute;
-  inset: 2px;
-  width: calc(100% - 4px);
-  height: calc(100% - 4px);
+  inset: 0;
+  margin: auto;
+  width: 22px;
+  height: 22px;
   transform: rotate(-90deg);
   pointer-events: none;
+}
+
+.icon-button.update-entry .update-entry-ring.is-indeterminate {
+  animation: update-entry-spin 1.1s linear infinite;
+}
+
+.icon-button.update-entry .update-entry-glyph {
+  width: 11px;
+  height: 11px;
 }
 
 .update-entry-ring-track,
 .update-entry-ring-value {
   fill: none;
-  stroke-width: 2.5;
+  stroke-width: 2;
 }
 
 .update-entry-ring-track {
-  stroke: color-mix(in srgb, var(--border) 80%, transparent);
+  stroke: color-mix(in srgb, var(--border-strong) 80%, transparent);
 }
 
 .update-entry-ring-value {
@@ -90,6 +100,11 @@
   background: color-mix(in srgb, var(--accent-soft) 70%, transparent);
 }
 
+@keyframes update-entry-spin {
+  from { transform: rotate(-90deg); }
+  to { transform: rotate(270deg); }
+}
+
 @keyframes update-entry-dot {
   0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 35%, transparent); }
   70% { box-shadow: 0 0 0 7px transparent; }
@@ -98,6 +113,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .update-entry.is-available::after { animation: none; }
+  .icon-button.update-entry .update-entry-ring.is-indeterminate { animation: none; }
   .update-entry-ring-value { transition: none; }
 }
 

@@ -39,6 +39,7 @@ import {
   useComposerAtmosphereStyle,
 } from '../conversation/composer/ComposerAtmosphere';
 import { TurnTaskChecklist } from '../conversation/tasks/TurnTaskChecklist';
+import { NarrativeLiveStatus } from '../conversation/transcript/NarrativeWorkstream';
 import type {
   TeamBot,
   TeamDagProposalNode,
@@ -62,8 +63,10 @@ import {
   filterRoomSlashCommands,
 } from './team-room-mentions';
 import {
+  resolveRoomLiveLabel,
   TeamWorkstreamBlock,
   type RoomToolCallItem,
+  type RoomTraceStep,
 } from './TeamTraceBlocks';
 
 function formatClock(ts: number): string {
@@ -194,6 +197,95 @@ function RoomErrorCard({ content }: { content: string }) {
       <p className="tr-error-summary">{summary}</p>
       {showRaw && detailText && (
         <div className="tr-error-raw">{renderErrorTextWithLinks(detailText)}</div>
+      )}
+    </div>
+  );
+}
+
+function extractPermissionTarget(msg: TeamRoomMessage): string {
+  const title = typeof msg.payload?.toolTitle === 'string' ? msg.payload.toolTitle.trim() : '';
+  if (title) return title;
+  return msg.content.replace(/^.+?请求权限确认[:：]\s*/, '').trim() || msg.content;
+}
+
+function isDeniedPermission(msg: TeamRoomMessage): boolean {
+  if (msg.payload?.outcome === 'deny' || msg.payload?.resumeState === 'cancelled') return true;
+  const reply = typeof msg.payload?.reply === 'string' ? msg.payload.reply : '';
+  return /(?:不|勿|别)\s*(?:允许|同意)|拒绝|取消|\b(?:deny|reject|cancel|no)\b/i.test(reply);
+}
+
+function AcpPermissionLogGroup({
+  items,
+  botById,
+}: {
+  items: TeamRoomMessage[];
+  botById: Map<string, TeamBot>;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const first = items[0];
+  const last = items[items.length - 1];
+  const botName = (first.senderBotId ? botById.get(first.senderBotId)?.name : '')
+    || (typeof first.payload?.botName === 'string' ? first.payload.botName : '')
+    || 'Bot';
+
+  if (items.length === 1) {
+    const denied = isDeniedPermission(first);
+    const target = extractPermissionTarget(first);
+    const modeNote = first.payload?.persistPermissionMode
+      ? ' · 已设为自动放行'
+      : first.payload?.allowAllTurn
+        ? ' · 本轮自动放行'
+        : '';
+    return (
+      <div className={`tr-perm-resolved-line${denied ? ' is-denied' : ''}`}>
+        <span className="tr-perm-resolved-mark" aria-hidden="true">{denied ? '×' : '✓'}</span>
+        <span className="tr-perm-resolved-status">{denied ? '已拒绝' : '已放行'}</span>
+        <code className="tr-perm-resolved-target" title={target}>{target}</code>
+        {modeNote && <span className="tr-perm-resolved-note">{modeNote}</span>}
+        <time className="tr-perm-resolved-time">{formatClock(first.createdAt)}</time>
+      </div>
+    );
+  }
+
+  const deniedCount = items.filter(isDeniedPermission).length;
+  const allowedCount = items.length - deniedCount;
+  const summaryText = deniedCount === 0
+    ? `已放行 ${allowedCount} 项权限`
+    : allowedCount === 0
+      ? `已拒绝 ${deniedCount} 项权限`
+      : `已处理 ${items.length} 项权限（${allowedCount} 放行 · ${deniedCount} 拒绝）`;
+
+  return (
+    <div className="tr-perm-group">
+      <button
+        type="button"
+        className="tr-perm-group-toggle"
+        aria-expanded={expanded}
+        onClick={() => setExpanded((v) => !v)}
+      >
+        <span className={`tr-perm-resolved-mark${deniedCount > 0 && allowedCount === 0 ? ' is-denied' : ''}`} aria-hidden="true">
+          {deniedCount > 0 && allowedCount === 0 ? '×' : '✓'}
+        </span>
+        <span className="tr-perm-group-bot">{botName}</span>
+        <span className="tr-perm-group-summary">{summaryText}</span>
+        <time className="tr-perm-resolved-time">{formatClock(last.createdAt)}</time>
+        {expanded ? <ChevronDown size={12} aria-hidden="true" /> : <ChevronRight size={12} aria-hidden="true" />}
+      </button>
+      {expanded && (
+        <div className="tr-perm-group-list">
+          {items.map((item) => {
+            const denied = isDeniedPermission(item);
+            const target = extractPermissionTarget(item);
+            return (
+              <div key={item.id} className={`tr-perm-resolved-line is-nested${denied ? ' is-denied' : ''}`}>
+                <span className="tr-perm-resolved-mark" aria-hidden="true">{denied ? '×' : '✓'}</span>
+                <span className="tr-perm-resolved-status">{denied ? '拒绝' : '放行'}</span>
+                <code className="tr-perm-resolved-target" title={target}>{target}</code>
+                <time className="tr-perm-resolved-time">{formatClock(item.createdAt)}</time>
+              </div>
+            );
+          })}
+        </div>
       )}
     </div>
   );
@@ -341,13 +433,6 @@ export function TeamRoomView({
   }, [activeOptionIndex, pickerOpen]);
 
   useEffect(() => {
-    const el = inputRef.current;
-    if (!el) return;
-    el.style.height = 'auto';
-    el.style.height = `${Math.min(200, Math.max(52, el.scrollHeight))}px`;
-  }, [draft, visible]);
-
-  useEffect(() => {
     if (!copiedId) return;
     const timer = setTimeout(() => setCopiedId(''), 1600);
     return () => clearTimeout(timer);
@@ -483,7 +568,12 @@ export function TeamRoomView({
     }
   }
 
-  async function handleReplyEscalation(messageId: string, replyText: string, optionId?: string) {
+  async function handleReplyEscalation(
+    messageId: string,
+    replyText: string,
+    optionId?: string,
+    extra?: { allowAllTurn?: boolean; persistPermissionMode?: TeamBot['enginePermissionMode'] },
+  ) {
     const clean = replyText.trim();
     if (!clean) return;
     setBusyMessageId(messageId);
@@ -492,11 +582,20 @@ export function TeamRoomView({
         reply: clean,
         resume: true,
         ...(optionId ? { optionId } : {}),
+        ...(extra?.allowAllTurn ? { allowAllTurn: true } : {}),
+        ...(extra?.persistPermissionMode ? { persistPermissionMode: extra.persistPermissionMode } : {}),
       });
       setEscalationDrafts((prev) => ({ ...prev, [messageId]: '' }));
       const payload = result.escalation.payload;
-      if (payload?.resumeState === 'failed') toast.error(describeEscalationDecision(payload));
-      else toast.success(describeEscalationDecision(payload));
+      if (payload?.resumeState === 'failed') {
+        toast.error(describeEscalationDecision(payload));
+      } else if (extra?.persistPermissionMode) {
+        toast.success('已放行，并将该 Bot 切换为自动放行');
+      } else if (extra?.allowAllTurn) {
+        toast.success('已放行，本轮后续操作将自动允许');
+      } else if (payload?.kind !== 'acp_permission') {
+        toast.success(describeEscalationDecision(payload));
+      }
       await reload(true);
     } catch (cause) {
       toast.error(cause);
@@ -604,6 +703,42 @@ export function TeamRoomView({
     return opts;
   }, [members.length]);
 
+  const timelineEntries = useMemo(() => {
+    type TimelineItem =
+      | { kind: 'message'; msg: TeamRoomMessage }
+      | { kind: 'perm_group'; key: string; items: TeamRoomMessage[] };
+    const entries: TimelineItem[] = [];
+    for (const msg of messages) {
+      // Hide legacy duplicate human chat bubbles generated for ACP permission clicks.
+      if (
+        msg.messageKind === 'chat'
+        && msg.senderType === 'human'
+        && Boolean(msg.payload?.replyToMessageId)
+        && /^权限审批[:：]/.test(msg.content)
+      ) {
+        continue;
+      }
+      const isResolvedAcpPerm = msg.messageKind === 'escalation'
+        && msg.payload?.kind === 'acp_permission'
+        && Boolean(msg.resolved || (typeof msg.payload?.reply === 'string' && msg.payload.reply));
+      if (isResolvedAcpPerm) {
+        const prev = entries[entries.length - 1];
+        if (
+          prev
+          && prev.kind === 'perm_group'
+          && prev.items[0].senderBotId === msg.senderBotId
+        ) {
+          prev.items.push(msg);
+          continue;
+        }
+        entries.push({ kind: 'perm_group', key: `perm-group-${msg.id}`, items: [msg] });
+        continue;
+      }
+      entries.push({ kind: 'message', msg });
+    }
+    return entries;
+  }, [messages]);
+
   if (!visible) return null;
 
   const isEmptyState = !loading && !error && messages.length === 0;
@@ -701,9 +836,13 @@ export function TeamRoomView({
             />
           )}
 
-          {!isEmptyState && messages.length > 0 && (
+          {!isEmptyState && timelineEntries.length > 0 && (
             <div className="tr-messages">
-              {messages.map((msg) => {
+              {timelineEntries.map((entry) => {
+                if (entry.kind === 'perm_group') {
+                  return <AcpPermissionLogGroup key={entry.key} items={entry.items} botById={botById} />;
+                }
+                const msg = entry.msg;
                 if (msg.messageKind === 'peer_handoff') {
                   return <PeerHandoffItem key={msg.id} msg={msg} botById={botById} />;
                 }
@@ -758,6 +897,69 @@ export function TeamRoomView({
                     ? (msg.payload.acpOptions as Array<{ optionId: string; name: string; kind?: string }>)
                     : [];
                   const resolvedReply = typeof msg.payload?.reply === 'string' ? msg.payload.reply : '';
+
+                  if (isAcpPermission && !msg.resolved && !resolvedReply) {
+                    const target = extractPermissionTarget(msg);
+                    const allowOpt = acpOptions.find((o) => o.kind?.startsWith('allow')) || acpOptions[0];
+                    return (
+                      <article key={msg.id} className="tr-perm-card is-pending">
+                        <header className="tr-perm-card-head">
+                          <span className="tr-perm-card-lead">
+                            <ShieldAlert size={14} aria-hidden="true" />
+                            <strong>{senderLabel}</strong>
+                            <span>请求权限</span>
+                          </span>
+                          <span className="tr-perm-card-meta">
+                            {senderBot && <span>{(ENGINE_META[senderBot.engineId || 'pi-studio'] || ENGINE_META['pi-studio']).shortName}</span>}
+                            <time>{formatClock(msg.createdAt)}</time>
+                          </span>
+                        </header>
+                        <code className="tr-perm-card-target">{target}</code>
+                        <div className="tr-perm-card-actions">
+                          {acpOptions.map((opt) => (
+                            <button
+                              key={opt.optionId}
+                              type="button"
+                              className={opt.kind?.startsWith('allow') ? 'primary-button tr-perm-btn' : 'secondary-button tr-perm-btn'}
+                              disabled={busyMessageId === msg.id}
+                              onClick={() => void handleReplyEscalation(msg.id, opt.name, opt.optionId)}
+                            >
+                              {opt.name}
+                            </button>
+                          ))}
+                          {allowOpt && (
+                            <>
+                              <span className="tr-perm-actions-sep" aria-hidden="true" />
+                              <button
+                                type="button"
+                                className="tr-perm-policy-btn"
+                                disabled={busyMessageId === msg.id}
+                                title="允许本次及本轮后续全部工具操作，不修改 Bot 默认策略"
+                                onClick={() => void handleReplyEscalation(msg.id, allowOpt.name, allowOpt.optionId, { allowAllTurn: true })}
+                              >
+                                本轮全部允许
+                              </button>
+                              {senderBot && (
+                                <button
+                                  type="button"
+                                  className="tr-perm-policy-btn"
+                                  disabled={busyMessageId === msg.id}
+                                  title={`将「${senderBot.name}」的权限策略切换为全自动，以后不再逐条弹窗`}
+                                  onClick={() => void handleReplyEscalation(msg.id, allowOpt.name, allowOpt.optionId, {
+                                    allowAllTurn: true,
+                                    persistPermissionMode: 'full_auto',
+                                  })}
+                                >
+                                  始终自动放行
+                                </button>
+                              )}
+                            </>
+                          )}
+                        </div>
+                      </article>
+                    );
+                  }
+
                   return (
                     <article key={msg.id} className={`team-room-card is-escalation${msg.resolved ? '' : ' is-pending'}`}>
                       <header className="team-room-card-head">
@@ -994,19 +1196,30 @@ export function TeamRoomView({
                 const toolCalls = Array.isArray(msg.payload?.toolCalls)
                   ? (msg.payload.toolCalls as RoomToolCallItem[]).filter((tc) => tc && typeof tc.name === 'string')
                   : [];
+                const traceSteps = Array.isArray(msg.payload?.steps)
+                  ? (msg.payload.steps as RoomTraceStep[]).filter((step) => (
+                      step && (step.kind === 'thinking' ? Boolean(step.text?.trim()) : Boolean(step.name))
+                    ))
+                  : [];
                 const rawTodoDetails = msg.payload?.todoDetails as TodoDetails | undefined;
                 const todoDetails = rawTodoDetails && Array.isArray(rawTodoDetails.tasks) && rawTodoDetails.tasks.length > 0
                   ? rawTodoDetails
                   : null;
                 const hasRealText = Boolean(msg.content.trim() && msg.content.trim() !== '正在思考…' && msg.content !== errorMessage);
-                const isThinkingPlaceholder = isStreaming && !hasRealText && !thinkingText && toolCalls.length === 0;
-                const hasBodyLiveIndicator = isThinkingPlaceholder || Boolean(thinkingText || toolCalls.length > 0);
+                const hasWorkstream = Boolean(traceSteps.length > 0 || thinkingText || toolCalls.length > 0);
+                const liveStatusLabel = isStreaming
+                  ? resolveRoomLiveLabel({
+                      steps: traceSteps,
+                      toolCalls,
+                      thinking: thinkingText,
+                      hasText: hasRealText,
+                      todo: todoDetails,
+                      cwd: projectCwd,
+                    })
+                  : '';
                 const durationMs = Number(msg.payload?.durationMs || 0);
                 const tokens = Number(msg.payload?.tokens || 0);
                 const startedAt = Number(msg.payload?.startedAt || msg.createdAt || 0);
-                const elapsedSec = isStreaming && startedAt > 0
-                  ? Math.max(0, Math.floor((nowTs - startedAt) / 1000))
-                  : 0;
 
                 const engineMeta = ENGINE_META[senderBot?.engineId || 'pi-studio'] || ENGINE_META['pi-studio'];
                 const botModelLabel = senderBot
@@ -1034,12 +1247,6 @@ export function TeamRoomView({
                               <strong>{senderLabel}</strong>
                               {isTaskRun && taskSeqNo > 0 && (
                                 <span className="tr-task-seq-tag">#{taskSeqNo}</span>
-                              )}
-                              {isStreaming && !hasBodyLiveIndicator && (
-                                <span className="tr-stream-pill">
-                                  <LiveIndicatorGlyph />
-                                  {elapsedSec > 0 ? `${elapsedSec}s` : '执行中'}
-                                </span>
                               )}
                             </div>
                             <div className="tr-bot-meta-row">
@@ -1092,31 +1299,30 @@ export function TeamRoomView({
                         </header>
 
                         <div className="tr-bot-body">
-                          {(thinkingText || toolCalls.length > 0) && (
+                          {hasWorkstream && (
                             <TeamWorkstreamBlock
+                              steps={traceSteps}
                               thinking={thinkingText}
                               toolCalls={toolCalls}
                               isStreaming={isStreaming}
                               hasText={hasRealText}
-                              elapsedSec={elapsedSec}
+                              cwd={projectCwd}
                             />
                           )}
 
-                          {isThinkingPlaceholder ? (
-                            <div className="tr-thinking-live" role="status" aria-live="polite">
-                              <LiveIndicatorGlyph />
-                              <span>等待成员返回内容{elapsedSec > 0 ? `（${elapsedSec}s）` : '…'}</span>
-                            </div>
-                          ) : hasRealText ? (
+                          {hasRealText && (
                             <div className="assistant-content">
                               <Markdown streaming={isStreaming} mentionNames={allBotNames}>{msg.content}</Markdown>
                             </div>
-                          ) : null}
+                          )}
                           {todoDetails && (
                             <TurnTaskChecklist details={todoDetails} live={isStreaming} />
                           )}
                           {errorMessage && <RoomErrorCard content={errorMessage} />}
                           {msg.payload?.stopped === true && msg.content !== '回复已取消' && <small>回复已停止</small>}
+                          {isStreaming && (
+                            <NarrativeLiveStatus startedAt={startedAt} label={liveStatusLabel} />
+                          )}
                         </div>
 
                         {!isStreaming && (
@@ -1335,6 +1541,7 @@ export function TeamRoomView({
                 setCursorPos(e.currentTarget.selectionStart ?? draft.length);
               }}
               onKeyUp={(e) => {
+                if (e.nativeEvent.isComposing) return;
                 if (e.key === 'ArrowUp' || e.key === 'ArrowDown' || e.key === 'Enter' || e.key === 'Tab' || e.key === 'Escape') {
                   return;
                 }

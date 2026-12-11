@@ -1,9 +1,8 @@
 import { memo, type ReactNode } from 'react';
-import { ArrowUp, Download } from 'lucide-react';
+import { ArrowDown, ArrowUp, Download } from 'lucide-react';
 import { ExtensionStatusDetailPopover } from '../../features/extensions/ExtensionStatusDetailPopover';
 import { ExtensionSummaries, type ExtensionSummaryContext } from '../../features/extensions/ExtensionSummaries';
 import type { ExtensionViewWorkspace, OpenTemporaryChatOptions } from '../../features/extensions/ExtensionViewPanel';
-import { LoadingIndicator } from '../../shared/ui/LoadingState';
 import type { ChatMessage } from '../../types/chat-types';
 import type { ExtensionUiItem } from '../../types/extension-types';
 import { ShellHeader } from '../layout/ShellLayout';
@@ -84,21 +83,31 @@ function ConversationHeaderComponent({
             onClick={update.onOpen}
           >
             {update.state === 'downloading' && (
-              <svg className="update-entry-ring" viewBox="0 0 32 32" aria-hidden="true">
-                <circle className="update-entry-ring-track" cx="16" cy="16" r="13" />
+              <svg
+                className={`update-entry-ring${update.progress == null ? ' is-indeterminate' : ''}`}
+                viewBox="0 0 24 24"
+                aria-hidden="true"
+              >
+                <circle className="update-entry-ring-track" cx="12" cy="12" r="9.5" />
                 <circle
                   className="update-entry-ring-value"
-                  cx="16"
-                  cy="16"
-                  r="13"
+                  cx="12"
+                  cy="12"
+                  r="9.5"
                   style={{
-                    strokeDasharray: `${2 * Math.PI * 13}`,
-                    strokeDashoffset: `${2 * Math.PI * 13 * (1 - Math.min(1, Math.max(0, (update.progress ?? 8) / 100)))}`,
+                    strokeDasharray: `${2 * Math.PI * 9.5}`,
+                    strokeDashoffset: `${2 * Math.PI * 9.5 * (1 - Math.min(1, Math.max(0.08, (update.progress ?? 28) / 100)))}`,
                   }}
                 />
               </svg>
             )}
-            {update.state === 'downloading' ? <LoadingIndicator /> : update.state === 'downloaded' ? <ArrowUp /> : <Download />}
+            {update.state === 'downloading' ? (
+              <ArrowDown className="update-entry-glyph" aria-hidden="true" />
+            ) : update.state === 'downloaded' ? (
+              <ArrowUp aria-hidden="true" />
+            ) : (
+              <Download aria-hidden="true" />
+            )}
           </button>}
         </div>
         {headerExtensions && (

@@ -23,7 +23,9 @@ const MAX_ACP_TOOL_CALLS = 64;
 
 // Long-lived ACP session pool: poolKey -> AcpClientSession
 const sessionPool = new Map();
-// Live pending human permission approvals: messageId -> { resolve, reject, options }
+// All currently live ACP client sessions (including in-flight turns not yet returned to pool)
+const activeSessions = new Set();
+// Live pending human permission approvals: messageId -> { resolve, options, botId, onAllowAllTurn, onAutoApproved }
 const pendingPermissions = new Map();
 let idleSweepTimer = null;
 
@@ -54,7 +56,7 @@ function hasPendingAcpPermission(messageId) {
   return Boolean(messageId && pendingPermissions.has(messageId));
 }
 
-function resolveAcpPermissionRequest(messageId, { optionId = '', decision = '', reply = '' } = {}) {
+function resolveAcpPermissionRequest(messageId, { optionId = '', decision = '', reply = '', allowAllTurn = false } = {}) {
   const entry = pendingPermissions.get(messageId);
   if (!entry) return false;
   pendingPermissions.delete(messageId);
@@ -77,12 +79,55 @@ function resolveAcpPermissionRequest(messageId, { optionId = '', decision = '', 
     }
   }
 
+  const isAllowChoice = Boolean(chosen && !String(chosen.kind || '').startsWith('reject'));
+  if (allowAllTurn && isAllowChoice) {
+    try {
+      entry.onAllowAllTurn?.();
+    } catch {
+      // ignore
+    }
+  }
+
   entry.resolve(
     chosen
       ? { outcome: { outcome: 'selected', optionId: chosen.optionId } }
       : { outcome: { outcome: 'cancelled' } },
   );
   return true;
+}
+
+function updateActiveAcpTurnPermissionMode(botId, nextMode) {
+  if (!botId || !nextMode) return 0;
+  let updated = 0;
+  for (const session of activeSessions) {
+    if (session.activeTurn && session.activeTurn.botId === botId) {
+      session.activeTurn.permissionMode = nextMode;
+      updated += 1;
+    }
+  }
+  const autoAllow = nextMode === 'full_auto' || nextMode === 'workspace_auto';
+  if (autoAllow) {
+    for (const [messageId, entry] of [...pendingPermissions.entries()]) {
+      if (entry.botId !== botId) continue;
+      pendingPermissions.delete(messageId);
+      const options = Array.isArray(entry.options) ? entry.options : [];
+      const chosen = nextMode === 'full_auto'
+        ? (options.find((o) => o.kind === 'allow_always' || o.kind === 'allow_once') || options[0])
+        : (options.find((o) => o.kind === 'allow_once' || o.kind === 'allow_always') || options[0]);
+      try {
+        entry.onAutoApproved?.(chosen?.name || '自动放行', nextMode);
+      } catch {
+        // ignore
+      }
+      entry.resolve(
+        chosen
+          ? { outcome: { outcome: 'selected', optionId: chosen.optionId } }
+          : { outcome: { outcome: 'cancelled' } },
+      );
+      updated += 1;
+    }
+  }
+  return updated;
 }
 
 function cancelPendingAcpPermission(messageId) {
@@ -351,6 +396,7 @@ function createAcpClientSession({ binaryPath, acpArgs, cwd, env, specName }) {
     destroy() {
       if (closed) return;
       closed = true;
+      activeSessions.delete(session);
       if (killTimer) {
         clearTimeout(killTimer);
         killTimer = null;
@@ -423,6 +469,9 @@ function createAcpClientSession({ binaryPath, acpArgs, cwd, env, specName }) {
             toolCall: msg.params?.toolCall || null,
             options,
             signal: turn.permissionSignal || null,
+            onAllowAllTurn: () => {
+              if (session.activeTurn) session.activeTurn.permissionMode = 'full_auto';
+            },
           });
           session.sendRpc({
             jsonrpc: '2.0',
@@ -502,6 +551,7 @@ function createAcpClientSession({ binaryPath, acpArgs, cwd, env, specName }) {
 
   child.on('exit', (code) => {
     closed = true;
+    activeSessions.delete(session);
     if (killTimer) {
       clearTimeout(killTimer);
       killTimer = null;
@@ -526,6 +576,7 @@ function createAcpClientSession({ binaryPath, acpArgs, cwd, env, specName }) {
     rejectAllPending(new Error(`${specName} ACP 进程提前退出（退出码 ${code}）：${stderrBuf.toString().trim().slice(-400)}`));
   });
 
+  activeSessions.add(session);
   return session;
 }
 
@@ -652,15 +703,37 @@ async function executeAcpAdapter({
 
   const startedAt = Date.now();
   const textBuf = createTailBuffer(MAX_ACP_TEXT_CHARS, '');
-  const thinkingBuf = createTailBuffer(MAX_ACP_THINKING_CHARS, '');
-  const toolCalls = [];
+  const MAX_ACP_TIMELINE_ITEMS = 80;
+  const MAX_ACP_THINKING_BLOCK_CHARS = 4_000;
+  const timeline = [];
+  const toolById = new Map();
+  let thoughtSeq = 0;
+
+  const pushTimelineItem = (item) => {
+    if (timeline.length >= MAX_ACP_TIMELINE_ITEMS) {
+      const removed = timeline.shift();
+      if (removed?.type === 'toolCall' && removed.id) toolById.delete(removed.id);
+    }
+    timeline.push(item);
+  };
 
   const buildTranscript = () => {
     const blocks = [];
-    const thinking = thinkingBuf.toString().trim();
-    if (thinking) blocks.push({ type: 'thinking', thinking: thinking.slice(-8_000) });
-    for (const tc of toolCalls.slice(-40)) {
-      blocks.push({ type: 'toolCall', ...tc });
+    for (const item of timeline) {
+      if (item.type === 'thinking') {
+        const clean = String(item.thinking || '').trim();
+        if (clean) blocks.push({ type: 'thinking', id: item.id, thinking: clean });
+      } else if (item.type === 'toolCall') {
+        blocks.push({
+          type: 'toolCall',
+          id: item.id,
+          name: item.name,
+          ...(item.kind ? { kind: item.kind } : {}),
+          arguments: item.arguments,
+          status: item.status,
+          ...(item.output ? { output: item.output } : {}),
+        });
+      }
     }
     const text = textBuf.toString().trim();
     if (text) blocks.push({ type: 'text', text: text.slice(-16_000) });
@@ -674,6 +747,7 @@ async function executeAcpAdapter({
 
   const turnPermissionController = new AbortController();
   session.activeTurn = {
+    botId: bot?.id || '',
     permissionMode: bot.enginePermissionMode || 'cli_default',
     permissionSignal: turnPermissionController.signal,
     abortPermissions() {
@@ -689,20 +763,48 @@ async function executeAcpAdapter({
       if (kind === 'agent_message_chunk' && typeof update.content?.text === 'string') {
         textBuf.push(update.content.text);
       } else if (kind === 'agent_thought_chunk' && typeof update.content?.text === 'string') {
-        thinkingBuf.push(update.content.text);
-      } else if (kind === 'tool_call' || kind === 'tool_call_update') {
-        let call = toolCalls.find((tool) => tool.id === update.toolCallId);
-        if (!call) {
-          if (toolCalls.length >= MAX_ACP_TOOL_CALLS) toolCalls.shift();
-          call = { id: update.toolCallId || `acp-tool-${toolCalls.length + 1}`, name: 'tool', arguments: {}, status: 'running' };
-          toolCalls.push(call);
+        const chunk = update.content.text;
+        const tail = timeline[timeline.length - 1];
+        if (tail && tail.type === 'thinking') {
+          const next = tail.thinking + chunk;
+          tail.thinking = next.length > MAX_ACP_THINKING_BLOCK_CHARS
+            ? next.slice(-MAX_ACP_THINKING_BLOCK_CHARS)
+            : next;
+        } else if (chunk) {
+          thoughtSeq += 1;
+          pushTimelineItem({
+            type: 'thinking',
+            id: `acp-think-${thoughtSeq}`,
+            thinking: chunk.length > MAX_ACP_THINKING_BLOCK_CHARS
+              ? chunk.slice(-MAX_ACP_THINKING_BLOCK_CHARS)
+              : chunk,
+          });
         }
-        if (update.title || update.name) call.name = String(update.title || update.name).slice(0, 120);
+      } else if (kind === 'tool_call' || kind === 'tool_call_update') {
+        const toolId = String(update.toolCallId || `acp-tool-${toolById.size + 1}`);
+        let call = toolById.get(toolId);
+        if (!call) {
+          call = { id: toolId, name: 'tool', kind: '', arguments: {}, status: 'running' };
+          toolById.set(toolId, call);
+          pushTimelineItem({ type: 'toolCall', ...call });
+          call = timeline[timeline.length - 1];
+          toolById.set(toolId, call);
+        }
+        if (typeof update.kind === 'string' && update.kind.trim()) {
+          call.kind = update.kind.trim().toLowerCase().slice(0, 32);
+        }
+        if (update.title || update.name) call.name = String(update.title || update.name).slice(0, 160);
         if (update.rawInput) call.arguments = truncateToolArguments(update.rawInput);
+        if (Array.isArray(update.locations) && update.locations.length > 0) {
+          const locPath = update.locations.find((loc) => typeof loc?.path === 'string' && loc.path.trim())?.path;
+          if (locPath && (!call.arguments || (!call.arguments.path && !call.arguments.file_path))) {
+            call.arguments = { ...(call.arguments || {}), path: String(locPath).slice(0, 260) };
+          }
+        }
         if (update.status) call.status = ['completed', 'failed'].includes(update.status) ? update.status : 'running';
         if (Array.isArray(update.content)) {
           const last = update.content.filter((part) => part?.type === 'content' && part.content?.type === 'text').at(-1);
-          if (typeof last?.content.text === 'string') call.output = last.content.text.slice(-1000);
+          if (typeof last?.content.text === 'string') call.output = last.content.text.slice(-2000);
         }
       } else if (kind === 'config_option_update' && Array.isArray(update.configOptions)) {
         session.configOptions = update.configOptions;
@@ -823,4 +925,5 @@ module.exports = {
   resolveAcpModelValue,
   resolveAcpPermissionRequest,
   shutdownAcpSessions,
+  updateActiveAcpTurnPermissionMode,
 };

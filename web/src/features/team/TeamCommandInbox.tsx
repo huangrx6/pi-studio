@@ -126,7 +126,12 @@ export function TeamCommandInbox({
     }
   }
 
-  async function handleReplyEscalation(messageId: string, replyText: string, optionId?: string) {
+  async function handleReplyEscalation(
+    messageId: string,
+    replyText: string,
+    optionId?: string,
+    extra?: { allowAllTurn?: boolean; persistPermissionMode?: TeamBot['enginePermissionMode'] },
+  ) {
     const clean = replyText.trim();
     if (!clean) return;
     setBusyId(messageId);
@@ -135,10 +140,14 @@ export function TeamCommandInbox({
         reply: clean,
         resume: true,
         ...(optionId ? { optionId } : {}),
+        ...(extra?.allowAllTurn ? { allowAllTurn: true } : {}),
+        ...(extra?.persistPermissionMode ? { persistPermissionMode: extra.persistPermissionMode } : {}),
       });
       setReplyDrafts((prev) => ({ ...prev, [messageId]: '' }));
       const payload = result.escalation.payload;
       if (payload?.resumeState === 'failed') toast.error(describeEscalationDecision(payload));
+      else if (extra?.persistPermissionMode) toast.success('已放行，并将该 Bot 切换为自动放行');
+      else if (extra?.allowAllTurn) toast.success('已放行，本轮后续操作将自动允许');
       else toast.success(describeEscalationDecision(payload));
       await reload(true);
     } catch (cause) {
@@ -353,6 +362,33 @@ export function TeamCommandInbox({
                                 {opt.name}
                               </button>
                             ))}
+                            {(() => {
+                              const allowOpt = acpOptions.find((o) => o.kind?.startsWith('allow')) || acpOptions[0];
+                              if (!allowOpt) return null;
+                              return (
+                                <>
+                                  <button
+                                    type="button"
+                                    className="secondary-button"
+                                    disabled={busyId === item.id}
+                                    onClick={() => void handleReplyEscalation(item.id, allowOpt.name, allowOpt.optionId, { allowAllTurn: true })}
+                                  >
+                                    本轮全部允许
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="secondary-button"
+                                    disabled={busyId === item.id}
+                                    onClick={() => void handleReplyEscalation(item.id, allowOpt.name, allowOpt.optionId, {
+                                      allowAllTurn: true,
+                                      persistPermissionMode: 'full_auto',
+                                    })}
+                                  >
+                                    始终自动放行
+                                  </button>
+                                </>
+                              );
+                            })()}
                           </div>
                         )}
                         {!savedReply && !isAcpPermission && options.length > 0 && (

@@ -309,7 +309,7 @@ function taskProgressPreview(transcript) {
 }
 
 function createAcpPermissionHandler({ taskId = '', roomId = '', workspace = '', bot = null, signal = null }) {
-  return ({ toolCall, options = [], signal: turnSignal = null } = {}) => {
+  return ({ toolCall, options = [], signal: turnSignal = null, onAllowAllTurn = null } = {}) => {
     const normalizedOptions = Array.isArray(options)
       ? options.map((opt) => ({
           optionId: String(opt?.optionId || ''),
@@ -368,7 +368,21 @@ function createAcpPermissionHandler({ taskId = '', roomId = '', workspace = '', 
         return;
       }
       registerPendingAcpPermission(msg.id, {
+        botId: bot?.id || '',
         options: normalizedOptions,
+        onAllowAllTurn,
+        onAutoApproved(label) {
+          updateRoomMessage(msg.id, {
+            resolved: true,
+            payload: {
+              reply: label || '自动放行',
+              repliedAt: Date.now(),
+              resumeState: 'live_resumed',
+              outcome: 'allow',
+            },
+          });
+          emitTeamChange({ workspace, kind: 'room', id: roomId });
+        },
         resolve(decision) {
           cleanupListeners();
           resolve(decision);
@@ -482,11 +496,11 @@ function launchExecution(task, bot, trigger = 'dispatch', extraNote = '') {
         if (task.roomId) entry.preview = taskProgressPreview(transcript);
         if (liveMessage) {
           const live = extractReplyStateFromTranscript(transcript);
-          if (live.text || live.thinking || live.toolCalls.length || live.todoDetails) {
+          if (live.text || live.thinking || live.toolCalls.length || live.steps.length || live.todoDetails) {
             const changed = !lastLive
               || live.text !== lastLive.text
               || live.thinking !== lastLive.thinking
-              || JSON.stringify(live.toolCalls) !== JSON.stringify(lastLive.toolCalls)
+              || JSON.stringify(live.steps) !== JSON.stringify(lastLive.steps || [])
               || JSON.stringify(live.todoDetails || null) !== JSON.stringify(lastLive.todoDetails || null);
             if (changed) {
               lastLive = live;
@@ -495,6 +509,7 @@ function launchExecution(task, bot, trigger = 'dispatch', extraNote = '') {
                 payload: {
                   thinking: live.thinking,
                   toolCalls: live.toolCalls,
+                  steps: live.steps,
                   ...(live.todoDetails ? { todoDetails: live.todoDetails } : {}),
                 },
               });
@@ -549,13 +564,14 @@ function launchExecution(task, bot, trigger = 'dispatch', extraNote = '') {
         });
         const stoppedExtracted = outcome?.transcript?.length
           ? extractReplyStateFromTranscript(outcome.transcript)
-          : (lastLive || { text: '', thinking: '', toolCalls: [] });
+          : (lastLive || { text: '', thinking: '', toolCalls: [], steps: [] });
         const stoppedTodo = stoppedExtracted.todoDetails || lastLive?.todoDetails || null;
         finalizeLiveMessage(stoppedExtracted.text || lastLive?.text || '任务已手动停止', {
           error: false,
           stopped: true,
           thinking: stoppedExtracted.thinking || lastLive?.thinking || '',
           toolCalls: stoppedExtracted.toolCalls.length ? stoppedExtracted.toolCalls : (lastLive?.toolCalls || []),
+          steps: stoppedExtracted.steps?.length ? stoppedExtracted.steps : (lastLive?.steps || []),
           ...(stoppedTodo ? { todoDetails: stoppedTodo } : {}),
           durationMs,
         });
@@ -583,7 +599,7 @@ function launchExecution(task, bot, trigger = 'dispatch', extraNote = '') {
       const nextEngineSessionId = outcome?.engineSessionId || freshTask.engineSessionId || '';
       const finalExtracted = outcome?.transcript?.length
         ? extractReplyStateFromTranscript(outcome.transcript)
-        : (lastLive || { text: '', thinking: '', toolCalls: [] });
+        : (lastLive || { text: '', thinking: '', toolCalls: [], steps: [] });
       const finalText = finalExtracted.text || lastLive?.text || String(outcome?.summary || '').trim() || '任务已完成';
       updateTaskRun(run.id, {
         status: 'completed',
@@ -606,6 +622,7 @@ function launchExecution(task, bot, trigger = 'dispatch', extraNote = '') {
         stopped: false,
         thinking: finalExtracted.thinking || lastLive?.thinking || '',
         toolCalls: finalExtracted.toolCalls.length ? finalExtracted.toolCalls : (lastLive?.toolCalls || []),
+        steps: finalExtracted.steps?.length ? finalExtracted.steps : (lastLive?.steps || []),
         ...(finalTodo ? { todoDetails: finalTodo } : {}),
         durationMs,
         tokens,
@@ -771,6 +788,7 @@ function launchExecution(task, bot, trigger = 'dispatch', extraNote = '') {
             errorMessage: stopped ? '' : `执行失败：${message}`,
             thinking: lastLive?.thinking || '',
             toolCalls: lastLive?.toolCalls || [],
+            steps: lastLive?.steps || [],
             durationMs,
           },
         );
@@ -1133,34 +1151,66 @@ function cleanToolOutputSnippet(raw) {
   return String(raw || '')
     .replace(/<\/?harness>/gi, '')
     .trim()
-    .slice(-1000);
+    .slice(-2000);
+}
+
+function compactToolArguments(args) {
+  if (!args || typeof args !== 'object' || Array.isArray(args)) return undefined;
+  const out = {};
+  let count = 0;
+  for (const [key, val] of Object.entries(args)) {
+    if (count >= 8) break;
+    if (val === undefined || val === null) continue;
+    if (typeof val === 'string') {
+      const trimmed = val.trim();
+      if (!trimmed) continue;
+      out[key] = trimmed.length > 400 ? `${trimmed.slice(0, 400)}…` : trimmed;
+      count += 1;
+    } else if (typeof val === 'number' || typeof val === 'boolean') {
+      out[key] = val;
+      count += 1;
+    }
+  }
+  return count > 0 ? out : undefined;
 }
 
 function extractReplyStateFromTranscript(transcript) {
-  if (!Array.isArray(transcript)) return { text: '', thinking: '', toolCalls: [], todoDetails: null };
+  if (!Array.isArray(transcript)) return { text: '', thinking: '', toolCalls: [], steps: [], todoDetails: null };
   const textParts = [];
   const thinkingParts = [];
   const toolCalls = [];
+  const steps = [];
   const seenTools = new Map();
+  const seenStepTools = new Map();
+  let thoughtSeq = 0;
   let todoDetails = null;
 
   for (const item of transcript) {
     if (!item || typeof item !== 'object') continue;
     if (item.role === 'toolResult' && item.toolCallId) {
-      const existing = seenTools.get(String(item.toolCallId));
+      const toolId = String(item.toolCallId);
+      const existing = seenTools.get(toolId);
+      const existingStep = seenStepTools.get(toolId);
       const toolName = String(item.toolName || existing?.name || '').toLowerCase();
       if (toolName === 'todo' && item.details && typeof item.details === 'object' && Array.isArray(item.details.tasks)) {
         todoDetails = item.details;
       }
-      if (existing) {
+      if (existing || existingStep) {
         const resultText = typeof item.content === 'string'
           ? item.content
           : Array.isArray(item.content)
             ? item.content.filter((b) => b?.type === 'text' && typeof b.text === 'string').map((b) => b.text).join('\n')
             : '';
         const cleaned = cleanToolOutputSnippet(resultText);
-        if (cleaned) existing.output = cleaned;
-        existing.status = item.isError ? 'failed' : 'completed';
+        const nextStatus = item.isError ? 'failed' : 'completed';
+        if (existing) {
+          if (cleaned) existing.output = cleaned;
+          existing.status = nextStatus;
+        }
+        if (existingStep) {
+          if (cleaned) existingStep.output = cleaned;
+          existingStep.status = nextStatus;
+        }
       }
       continue;
     }
@@ -1173,14 +1223,31 @@ function extractReplyStateFromTranscript(transcript) {
         if (block.type === 'text' && typeof block.text === 'string' && block.text.trim()) {
           textParts.push(block.text.trim());
         } else if (block.type === 'thinking' && !block.redacted && typeof block.thinking === 'string' && block.thinking.trim()) {
-          thinkingParts.push(block.thinking.trim());
+          const cleanThinking = block.thinking.trim();
+          thinkingParts.push(cleanThinking);
+          const prevStep = steps[steps.length - 1];
+          if (prevStep && prevStep.kind === 'thinking') {
+            const combined = `${prevStep.text}\n\n${cleanThinking}`;
+            prevStep.text = combined.length > 4_000 ? combined.slice(-4_000) : combined;
+          } else {
+            thoughtSeq += 1;
+            steps.push({
+              kind: 'thinking',
+              id: typeof block.id === 'string' && block.id ? block.id : `think-${thoughtSeq}`,
+              text: cleanThinking.length > 4_000 ? cleanThinking.slice(-4_000) : cleanThinking,
+            });
+          }
         } else if (block.type === 'toolCall' && typeof block.name === 'string') {
           const id = String(block.id || `${block.name}-${toolCalls.length + 1}`);
           const cleanedOutput = typeof block.output === 'string' ? cleanToolOutputSnippet(block.output) : '';
+          const compactArgs = compactToolArguments(block.arguments);
+          const toolKind = typeof block.kind === 'string' && block.kind.trim() ? block.kind.trim() : undefined;
           const nextItem = {
             id,
             name: block.name,
+            ...(toolKind ? { toolKind } : {}),
             summary: summarizeToolArguments(block.arguments),
+            ...(compactArgs ? { arguments: compactArgs } : {}),
             ...(cleanedOutput ? { output: cleanedOutput } : {}),
             status: block.status === 'running' || block.status === 'failed' ? block.status : 'completed',
           };
@@ -1191,6 +1258,14 @@ function extractReplyStateFromTranscript(transcript) {
             seenTools.set(id, nextItem);
             toolCalls.push(nextItem);
           }
+          if (seenStepTools.has(id)) {
+            const existingStep = seenStepTools.get(id);
+            Object.assign(existingStep, nextItem, { kind: 'tool' });
+          } else {
+            const stepItem = { kind: 'tool', ...nextItem };
+            seenStepTools.set(id, stepItem);
+            steps.push(stepItem);
+          }
         }
       }
     }
@@ -1199,6 +1274,7 @@ function extractReplyStateFromTranscript(transcript) {
     text: textParts.join('\n\n').trim(),
     thinking: thinkingParts.join('\n\n').trim().slice(-12_000),
     toolCalls: toolCalls.slice(-48),
+    steps: steps.slice(-64),
     todoDetails,
   };
 }
@@ -1376,9 +1452,9 @@ function triggerRoomChatReplies({
     const runWithSession = async (sessionId, effectivePrompt) => {
       const updates = createStreamUpdates(STREAM_PERSIST_INTERVAL_MS, (transcript) => {
         const live = extractReplyStateFromTranscript(transcript);
-        if (!live.text && !live.thinking && !live.toolCalls.length && !live.todoDetails) return;
+        if (!live.text && !live.thinking && !live.toolCalls.length && !live.steps.length && !live.todoDetails) return;
         if (lastLive && live.text === lastLive.text && live.thinking === lastLive.thinking
-          && JSON.stringify(live.toolCalls) === JSON.stringify(lastLive.toolCalls)
+          && JSON.stringify(live.steps) === JSON.stringify(lastLive.steps || [])
           && JSON.stringify(live.todoDetails || null) === JSON.stringify(lastLive.todoDetails || null)) return;
         lastLive = live;
         updateRoomMessage(placeholder.id, {
@@ -1386,6 +1462,7 @@ function triggerRoomChatReplies({
           payload: {
             thinking: live.thinking,
             toolCalls: live.toolCalls,
+            steps: live.steps,
             ...(live.todoDetails ? { todoDetails: live.todoDetails } : {}),
           },
         });
@@ -1437,7 +1514,7 @@ function triggerRoomChatReplies({
 
         const durationMs = Math.max(0, Date.now() - startedAt);
         const extracted = outcome?.transcript?.length ? extractReplyStateFromTranscript(outcome.transcript)
-          : lastLive || { text: '', thinking: '', toolCalls: [] };
+          : lastLive || { text: '', thinking: '', toolCalls: [], steps: [] };
         const finalText = extracted.text || lastLive?.text
           || String(outcome?.summary || '').trim()
           || (controller.signal.aborted ? '已停止回复' : '已完成思考，但未返回文本内容');
@@ -1455,6 +1532,7 @@ function triggerRoomChatReplies({
             stopped: controller.signal.aborted,
             thinking: extracted.thinking || lastLive?.thinking || '',
             toolCalls: extracted.toolCalls.length ? extracted.toolCalls : lastLive?.toolCalls || [],
+            steps: extracted.steps?.length ? extracted.steps : lastLive?.steps || [],
             ...(finalTodoDetails ? { todoDetails: finalTodoDetails } : {}),
             engineId: bot.engineId || 'pi-studio',
             engineSessionId: nextSessionId,
@@ -1504,6 +1582,9 @@ function triggerRoomChatReplies({
             error: !controller.signal.aborted,
             stopped: controller.signal.aborted,
             errorMessage: controller.signal.aborted ? '' : `回复失败：${errMsg}`,
+            thinking: lastLive?.thinking || '',
+            toolCalls: lastLive?.toolCalls || [],
+            steps: lastLive?.steps || [],
             engineId: bot.engineId || 'pi-studio',
             durationMs,
           },

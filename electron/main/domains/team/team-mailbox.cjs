@@ -508,10 +508,21 @@ function getTasksWaitingForEscalationResume() {
   `).all().map((row) => row.task_id);
 }
 
-function replyEscalationMessage(messageId, { reply, resume = true, optionId = '' } = {}, { dispatchTask } = {}) {
+function replyEscalationMessage(
+  messageId,
+  { reply, resume = true, optionId = '', allowAllTurn = false, persistPermissionMode = '' } = {},
+  { dispatchTask } = {},
+) {
   const text = String(reply || '').trim().slice(0, 15_990);
   if (!text) throw new Error('请输入决策回复内容');
-  const { hasPendingAcpPermission, resolveAcpPermissionRequest } = require('./engines/adapters/acp-adapter.cjs');
+  const {
+    hasPendingAcpPermission,
+    resolveAcpPermissionRequest,
+    updateActiveAcpTurnPermissionMode,
+  } = require('./engines/adapters/acp-adapter.cjs');
+  const validPersistMode = ['cli_default', 'workspace_auto', 'full_auto'].includes(persistPermissionMode)
+    ? persistPermissionMode
+    : '';
   const studio = getStudioDatabase();
   const saved = studio.transaction(() => {
     const msg = getRoomMessage(messageId);
@@ -520,42 +531,79 @@ function replyEscalationMessage(messageId, { reply, resume = true, optionId = ''
     }
     const task = msg.taskId ? getTeamTask(msg.taskId) : null;
     if (msg.resolved) {
-      return { message: msg, replyMessage: getRoomMessage(msg.payload?.replyMessageId), task, resumeTask: false, liveAcpPermission: false };
+      return { message: msg, replyMessage: getRoomMessage(msg.payload?.replyMessageId), task, resumeTask: false, liveAcpPermission: false, persistedBotId: '' };
     }
 
-    const isLiveAcpPermission = msg.payload?.kind === 'acp_permission' && hasPendingAcpPermission(msg.id);
+    const isAcpPermission = msg.payload?.kind === 'acp_permission';
+    const isLiveAcpPermission = isAcpPermission && hasPendingAcpPermission(msg.id);
     const resumeTask = !isLiveAcpPermission && Boolean(task && resume && typeof dispatchTask === 'function' && task.assigneeBotId);
-    const replyMessage = getRoomMessage(msg.payload?.replyMessageId) || postRoomMessage(msg.roomId, {
-      taskId: msg.taskId || '',
-      senderType: 'human',
-      messageKind: 'chat',
-      content: isLiveAcpPermission ? `权限审批：${text}` : `回复求助：${text}`,
-      payload: { replyToMessageId: msg.id },
-    });
+
+    // Do not spam a separate human chat bubble for every single ACP permission click.
+    const replyMessage = isAcpPermission
+      ? null
+      : (getRoomMessage(msg.payload?.replyMessageId) || postRoomMessage(msg.roomId, {
+          taskId: msg.taskId || '',
+          senderType: 'human',
+          messageKind: 'chat',
+          content: `回复求助：${text}`,
+          payload: { replyToMessageId: msg.id },
+        }));
+
+    const acpOptions = Array.isArray(msg.payload?.acpOptions) ? msg.payload.acpOptions : [];
+    const matchedOption = optionId ? acpOptions.find((o) => o?.optionId === optionId) : null;
+    const isDenied = Boolean(
+      (matchedOption && String(matchedOption.kind || '').startsWith('reject'))
+      || /(?:不|勿|别)\s*(?:允许|同意)|拒绝|取消|\b(?:deny|reject|cancel|no)\b/i.test(text),
+    );
+
     const message = updateRoomMessage(msg.id, {
       resolved: !resumeTask,
       payload: {
         reply: msg.payload?.reply || text,
-        replyMessageId: replyMessage.id,
+        ...(replyMessage ? { replyMessageId: replyMessage.id } : {}),
         repliedAt: msg.payload?.repliedAt || Date.now(),
         resumeState: isLiveAcpPermission ? 'live_resumed' : (resumeTask ? 'waiting' : 'recorded'),
         resumeFromRunNo: task?.latestRun?.runNo || 0,
         resumeError: '',
+        ...(isAcpPermission ? {
+          outcome: isDenied ? 'deny' : 'allow',
+          ...(allowAllTurn ? { allowAllTurn: true } : {}),
+          ...(validPersistMode ? { persistPermissionMode: validPersistMode } : {}),
+        } : {}),
       },
     });
-    return { message, replyMessage, task, resumeTask, liveAcpPermission: isLiveAcpPermission };
+
+    let persistedBotId = '';
+    if (validPersistMode && msg.senderBotId && !isDenied) {
+      const changed = studio.db.prepare('UPDATE team_bots SET engine_permission_mode = ?, updated_at = ? WHERE id = ?')
+        .run(validPersistMode, Date.now(), msg.senderBotId);
+      if (changed.changes > 0) persistedBotId = msg.senderBotId;
+    }
+
+    return { message, replyMessage, task, resumeTask, liveAcpPermission: isLiveAcpPermission, persistedBotId };
   });
 
   if (saved.liveAcpPermission) {
-    resolveAcpPermissionRequest(messageId, { optionId, reply: text });
-    return { escalation: getRoomMessage(messageId), replyMessage: saved.replyMessage, task: saved.task };
+    resolveAcpPermissionRequest(messageId, {
+      optionId,
+      reply: text,
+      allowAllTurn: Boolean(allowAllTurn || validPersistMode === 'full_auto' || validPersistMode === 'workspace_auto'),
+    });
+    if (saved.persistedBotId && validPersistMode) {
+      updateActiveAcpTurnPermissionMode(saved.persistedBotId, validPersistMode);
+    }
+    return { escalation: getRoomMessage(messageId), replyMessage: saved.replyMessage, task: saved.task, persistedBotId: saved.persistedBotId };
+  }
+
+  if (saved.persistedBotId && validPersistMode) {
+    updateActiveAcpTurnPermissionMode(saved.persistedBotId, validPersistMode);
   }
 
   let task = saved.task;
   if (saved.resumeTask) {
     task = dispatchEscalationDecision(saved.message, task, dispatchTask);
   }
-  return { escalation: getRoomMessage(messageId), replyMessage: saved.replyMessage, task };
+  return { escalation: getRoomMessage(messageId), replyMessage: saved.replyMessage, task, persistedBotId: saved.persistedBotId };
 }
 
 function promoteMessageToTask(messageId, overrides = {}) {

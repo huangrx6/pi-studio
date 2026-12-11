@@ -1026,7 +1026,7 @@ declare global {
       teamStopRoomReply(messageId: string): Promise<{ ok: boolean; stopped: boolean }>;
       teamProposeDag(input: { roomId: string; botId?: string; summary?: string; nodes: import('./team').TeamDagProposalNode[] }): Promise<import('./team').TeamRoomMessage>;
       teamApproveDag(messageId: string, options?: { nodesOverride?: import('./team').TeamDagProposalNode[]; autoDispatch?: boolean }): Promise<{ message: import('./team').TeamRoomMessage; tasks: import('./team').TeamTask[] }>;
-      teamReplyEscalation(messageId: string, options: { reply: string; resume?: boolean; optionId?: string }): Promise<{ escalation: import('./team').TeamRoomMessage; replyMessage: import('./team').TeamRoomMessage | null; task: import('./team').TeamTask | null }>;
+      teamReplyEscalation(messageId: string, options: { reply: string; resume?: boolean; optionId?: string; allowAllTurn?: boolean; persistPermissionMode?: import('./team').TeamEnginePermissionMode }): Promise<{ escalation: import('./team').TeamRoomMessage; replyMessage: import('./team').TeamRoomMessage | null; task: import('./team').TeamTask | null; persistedBotId?: string }>;
       teamPromoteMessage(messageId: string, overrides?: Partial<import('./team').TeamTaskInput>): Promise<{ task: import('./team').TeamTask }>;
       teamPostPeerMessage(input: { taskId?: string; roomId?: string; fromBotId: string; toBotId: string; content: string }): Promise<{ ok: boolean; circuitBroken: boolean; reason?: string; message?: import('./team').TeamRoomMessage; escalation?: import('./team').TeamRoomMessage }>;
       teamEngines(options?: { forceRefresh?: boolean }): Promise<import('./team').TeamEngineInfo[]>;

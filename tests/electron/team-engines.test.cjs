@@ -1433,3 +1433,111 @@ test('parseMacScutilProxy and applyStudioProxyEnv inject OS system proxy for ext
   const direct = applyStudioProxyEnv({ HTTP_PROXY: 'http://127.0.0.1:7897' }, parsed, { mode: 'direct', proxyUrl: '', bypassRules: '' });
   assert.equal(direct.HTTP_PROXY, undefined);
 });
+
+test('ACP permission allowAllTurn & updateActiveAcpTurnPermissionMode upgrade active turns without posting duplicate chat bubbles', () => {
+  const {
+    registerPendingAcpPermission,
+    resolveAcpPermissionRequest,
+    updateActiveAcpTurnPermissionMode,
+  } = require('../../electron/main/domains/team/engines/adapters/acp-adapter.cjs');
+
+  let escalatedTurn = false;
+  let resolvedOutcome = null;
+  registerPendingAcpPermission('perm-turn-upgrade', {
+    botId: 'bot-live-1',
+    options: [
+      { optionId: 'allow-1', name: 'Allow', kind: 'allow_once' },
+      { optionId: 'deny-1', name: 'Deny', kind: 'reject_once' },
+    ],
+    onAllowAllTurn() { escalatedTurn = true; },
+    resolve(res) { resolvedOutcome = res; },
+  });
+  assert.equal(resolveAcpPermissionRequest('perm-turn-upgrade', { optionId: 'allow-1', reply: 'Allow', allowAllTurn: true }), true);
+  assert.equal(escalatedTurn, true);
+  assert.deepEqual(resolvedOutcome, { outcome: { outcome: 'selected', optionId: 'allow-1' } });
+
+  let autoApprovedLabel = '';
+  let autoOutcome = null;
+  registerPendingAcpPermission('perm-bot-auto', {
+    botId: 'bot-live-2',
+    options: [
+      { optionId: 'allow-once', name: 'Allow', kind: 'allow_once' },
+      { optionId: 'deny-once', name: 'Deny', kind: 'reject_once' },
+    ],
+    onAutoApproved(label) { autoApprovedLabel = label; },
+    resolve(res) { autoOutcome = res; },
+  });
+  assert.equal(updateActiveAcpTurnPermissionMode('bot-live-2', 'full_auto'), 1);
+  assert.equal(autoApprovedLabel, 'Allow');
+  assert.deepEqual(autoOutcome, { outcome: { outcome: 'selected', optionId: 'allow-once' } });
+});
+
+test('stream-cli and ACP adapters preserve chronological thinking -> tool -> thinking step order', async (t) => {
+  const { createStreamAccumulator } = require('../../electron/main/domains/team/engines/adapters/stream-cli-adapter.cjs');
+  const { executeAcpAdapter, shutdownAcpSessions } = require('../../electron/main/domains/team/engines/adapters/acp-adapter.cjs');
+
+  // 1. Stream-CLI accumulator preserves interleaved thinking & toolCall blocks chronologically.
+  const acc = createStreamAccumulator('inspect');
+  acc.ingestLine(JSON.stringify({ type: 'reasoning', part: { text: 'First plan' } }));
+  acc.ingestLine(JSON.stringify({
+    type: 'tool_use',
+    part: { callID: 't1', tool: 'read', state: { input: { path: 'src/a.ts' }, status: 'completed', output: 'ok' } },
+  }));
+  acc.ingestLine(JSON.stringify({ type: 'reasoning', part: { text: 'Latest thought after reading' } }));
+  acc.ingestLine(JSON.stringify({ type: 'text', part: { text: 'Done.' } }));
+  const streamTranscript = acc.buildTranscript();
+  const streamBlocks = streamTranscript[1].content;
+  assert.deepEqual(
+    streamBlocks.map((b) => b.type),
+    ['thinking', 'toolCall', 'thinking', 'text'],
+    'Latest thinking must stay after earlier tool calls instead of being hoisted to top',
+  );
+  assert.equal(streamBlocks[0].thinking, 'First plan');
+  assert.equal(streamBlocks[2].thinking, 'Latest thought after reading');
+
+  // 2. ACP adapter preserves interleaved thought chunks + tool calls (with kind & locations).
+  const { dir, repo } = createFixture(t, { withGit: false });
+  const fakeAcp = path.join(dir, 'fake-acp-chronology.cjs');
+  fs.writeFileSync(fakeAcp, `#!/usr/bin/env node
+const readline = require('node:readline');
+const rl = readline.createInterface({ input: process.stdin });
+function send(obj) { process.stdout.write(JSON.stringify(obj) + '\\n'); }
+rl.on('line', (line) => {
+  const msg = JSON.parse(line);
+  if (msg.method === 'initialize') {
+    send({ jsonrpc: '2.0', id: msg.id, result: { protocolVersion: 1 } });
+  } else if (msg.method === 'session/new') {
+    send({ jsonrpc: '2.0', id: msg.id, result: { sessionId: 'acp-chron-1' } });
+  } else if (msg.method === 'session/prompt') {
+    send({ jsonrpc: '2.0', method: 'session/update', params: { update: { sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: 'Initial thought' } } } });
+    send({ jsonrpc: '2.0', method: 'session/update', params: { update: { sessionUpdate: 'tool_call', toolCallId: 'tc-1', kind: 'read', title: 'File src/App.swift', locations: [{ path: 'src/App.swift' }], status: 'in_progress' } } });
+    send({ jsonrpc: '2.0', method: 'session/update', params: { update: { sessionUpdate: 'tool_call_update', toolCallId: 'tc-1', status: 'completed', content: [{ type: 'content', content: { type: 'text', text: 'struct App {}' } }] } } });
+    send({ jsonrpc: '2.0', method: 'session/update', params: { update: { sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: 'Second thought at bottom' } } } });
+    send({ jsonrpc: '2.0', method: 'session/update', params: { update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'All checked.' } } } });
+    send({ jsonrpc: '2.0', id: msg.id, result: { stopReason: 'end_turn' } });
+  }
+});
+`, { mode: 0o755 });
+  t.after(() => shutdownAcpSessions());
+
+  const result = await executeAcpAdapter({
+    task: { id: 't-chron', workspace: repo },
+    bot: {
+      id: 'b-chron',
+      engineId: 'custom-acp',
+      enginePermissionMode: 'full_auto',
+      customEngine: { binaryPath: fakeAcp, args: [] },
+    },
+    worktreeInfo: { cwd: repo, isolated: false },
+    prompt: 'check',
+  });
+  const acpBlocks = result.transcript[1].content;
+  assert.deepEqual(
+    acpBlocks.map((b) => b.type),
+    ['thinking', 'toolCall', 'thinking', 'text'],
+  );
+  assert.equal(acpBlocks[0].thinking, 'Initial thought');
+  assert.equal(acpBlocks[1].kind, 'read');
+  assert.equal(acpBlocks[1].arguments.path, 'src/App.swift');
+  assert.equal(acpBlocks[2].thinking, 'Second thought at bottom');
+});

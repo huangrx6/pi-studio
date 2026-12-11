@@ -88,6 +88,7 @@ const {
   listExecutionHosts,
   prewarmLocalEngines,
   probeLocalEngineHealth,
+  updateActiveAcpTurnPermissionMode,
 } = require('./engines/index.cjs');
 const {
   attachRoomTerminalWall,
@@ -235,6 +236,9 @@ function registerTeamIpc() {
 
   ipcMain.handle('pi:team-save-bot', (_event, input) => {
     const bot = saveTeamBot(input);
+    if (bot?.id && bot.enginePermissionMode) {
+      updateActiveAcpTurnPermissionMode(bot.id, bot.enginePermissionMode);
+    }
     emitTeamChange({ kind: 'bot', id: bot.id });
     return bot;
   });
@@ -426,6 +430,9 @@ function registerTeamIpc() {
   });
   ipcMain.handle('pi:team-reply-escalation', (_event, messageId, options) => {
     const res = replyEscalationMessage(messageId, options, { dispatchTask: dispatchTeamTask });
+    if (res.persistedBotId) {
+      emitTeamChange({ kind: 'bot', id: res.persistedBotId });
+    }
     if (res.escalation?.roomId) {
       emitTeamChange({ workspace: res.task?.workspace, kind: 'room', id: res.escalation.roomId });
     }

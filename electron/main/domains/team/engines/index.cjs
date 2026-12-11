@@ -16,6 +16,7 @@ const {
   registerPendingAcpPermission,
   resolveAcpPermissionRequest,
   shutdownAcpSessions,
+  updateActiveAcpTurnPermissionMode,
 } = require('./adapters/acp-adapter.cjs');
 const { executePtyAdapter } = require('./adapters/pty-adapter.cjs');
 
@@ -252,4 +253,5 @@ module.exports = {
   resolveAcpPermissionRequest,
   shutdownAcpSessions,
   splitCliArgs,
+  updateActiveAcpTurnPermissionMode,
 };

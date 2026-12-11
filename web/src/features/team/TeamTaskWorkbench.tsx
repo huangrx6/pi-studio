@@ -51,8 +51,10 @@ import {
   splitUnifiedPatchByFile,
 } from './team-display';
 import { ENGINE_META } from './TeamEngineBadge';
+import { NarrativeLiveStatus } from '../conversation/transcript/NarrativeWorkstream';
 import {
   groupStructuredTranscript,
+  resolveRoomLiveLabel,
   TeamWorkstreamBlock,
 } from './TeamTraceBlocks';
 import { getTaskProgress } from './team-task-workbench-state';
@@ -930,13 +932,14 @@ export function TeamTaskWorkbench({
                         <strong>{turn.role === 'user' ? '任务指令' : (assignee?.name || 'Bot')}</strong>
                       </header>
                       <div className="team-live-msg-body">
-                        {(turn.thinking || turn.toolCalls.length > 0) && (
+                        {(turn.steps.length > 0 || turn.thinking || turn.toolCalls.length > 0) && (
                           <TeamWorkstreamBlock
+                            steps={turn.steps}
                             thinking={turn.thinking}
                             toolCalls={turn.toolCalls}
                             isStreaming={isLiveLast}
                             hasText={Boolean(turn.text)}
-                            elapsedSec={0}
+                            cwd={task.workspace}
                           />
                         )}
                         {turn.text && (
@@ -947,6 +950,18 @@ export function TeamTaskWorkbench({
                           ) : (
                             <pre>{turn.text}</pre>
                           )
+                        )}
+                        {isLiveLast && (
+                          <NarrativeLiveStatus
+                            startedAt={task.latestRun?.startedAt}
+                            label={resolveRoomLiveLabel({
+                              steps: turn.steps,
+                              toolCalls: turn.toolCalls,
+                              thinking: turn.thinking,
+                              hasText: Boolean(turn.text),
+                              cwd: task.workspace,
+                            })}
+                          />
                         )}
                       </div>
                     </article>

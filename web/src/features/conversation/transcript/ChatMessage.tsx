@@ -179,8 +179,12 @@ function ChatMessageViewComponent({ message, id, cwd, onOpenFile, onEdit, editDi
   function resizeEdit() {
     const node = editRef.current;
     if (!node) return;
+    const prevScrollTop = node.scrollTop;
+    const prevHeight = node.style.height;
     node.style.height = '0px';
-    node.style.height = `${Math.min(320, Math.max(84, node.scrollHeight))}px`;
+    const nextHeight = `${Math.min(320, Math.max(84, node.scrollHeight))}px`;
+    node.style.height = nextHeight;
+    if (nextHeight === prevHeight) node.scrollTop = prevScrollTop;
   }
 
   function beginEdit() {

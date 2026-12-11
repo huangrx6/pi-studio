@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, ChevronUp, Search } from 'lucide-react';
 import type { ModelCatalog, ModelOption } from '../../types/model-types';
-import type { TeamBot, TeamEngineReasoning } from '../../types/team';
+import type { TeamBot, TeamEnginePermissionMode, TeamEngineReasoning } from '../../types/team';
 import { LoadingState } from '../../shared/ui/LoadingState';
 import { useToast } from '../../shared/ui/Toast';
 import { TeamBotAvatar } from './TeamBotAvatar';
@@ -14,6 +14,12 @@ const REASONING_CHOICES: Array<{ id: TeamEngineReasoning; label: string }> = [
   { id: 'medium', label: 'Medium' },
   { id: 'high', label: 'High' },
   { id: 'max', label: 'Max' },
+];
+
+const PERMISSION_CHOICES: Array<{ id: TeamEnginePermissionMode; label: string; title: string }> = [
+  { id: 'cli_default', label: '按需确认', title: '每次需要授权的工具操作弹出确认' },
+  { id: 'workspace_auto', label: '工作区自动', title: '工作区内的读写与常规操作自动放行' },
+  { id: 'full_auto', label: '全自动', title: '全部操作自动放行，不再逐条拦截' },
 ];
 
 const EXTERNAL_MODEL_PRESETS: Record<string, Array<{ id: string; label: string }>> = {
@@ -32,8 +38,11 @@ const EXTERNAL_MODEL_PRESETS: Record<string, Array<{ id: string; label: string }
     { id: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash' },
   ],
   'antigravity-cli': [
-    { id: 'gemini-2.5-pro', label: 'Gemini 2.5 Pro' },
-    { id: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash' },
+    { id: 'gemini-4-neon', label: 'Gemini 4 Neon' },
+    { id: 'gemini-4-carbon', label: 'Gemini 4 Carbon' },
+    { id: 'gemini-4-hydrogen', label: 'Gemini 4 Hydrogen' },
+    { id: 'claude-opus-5-5', label: 'Claude Opus 5.5' },
+    { id: 'claude-sonnet-5-5', label: 'Claude Sonnet 5.5' },
   ],
   opencode: [
     { id: 'opencode-go/deepseek-v4.1-flash', label: 'DeepSeek V4.1 Flash (Go)' },
@@ -105,6 +114,7 @@ export function TeamBotModelPopover({
   const activeEngineMeta = ENGINE_META[activeEngineId] || ENGINE_META['pi-studio'];
   const currentModelValue = isBuiltin ? (activeBot?.model || '') : (activeBot?.engineModel || '');
   const currentReasoning: TeamEngineReasoning = activeBot?.engineReasoning || 'default';
+  const currentPermission: TeamEnginePermissionMode = activeBot?.enginePermissionMode || 'cli_default';
 
   // Sync external custom model draft whenever the selected bot changes.
   useEffect(() => {
@@ -179,7 +189,15 @@ export function TeamBotModelPopover({
     return catalog.enabled?.length ? catalog.enabled.length : catalog.models.length;
   }, [catalog]);
 
-  async function saveBotUpdate(bot: TeamBot, patch: { model?: string; engineModel?: string; engineReasoning?: TeamEngineReasoning }) {
+  async function saveBotUpdate(
+    bot: TeamBot,
+    patch: {
+      model?: string;
+      engineModel?: string;
+      engineReasoning?: TeamEngineReasoning;
+      enginePermissionMode?: TeamEnginePermissionMode;
+    },
+  ) {
     if (saving) return;
     setSaving(true);
     try {
@@ -189,6 +207,7 @@ export function TeamBotModelPopover({
         model: builtin ? (patch.model !== undefined ? patch.model : (bot.model || '')) : '',
         engineModel: builtin ? '' : (patch.engineModel !== undefined ? patch.engineModel : (bot.engineModel || '')),
         engineReasoning: patch.engineReasoning ?? bot.engineReasoning ?? 'default',
+        enginePermissionMode: patch.enginePermissionMode ?? bot.enginePermissionMode ?? 'cli_default',
       });
       if (patch.model !== undefined || patch.engineModel !== undefined) {
         const nextVal = builtin ? patch.model : patch.engineModel;
@@ -196,6 +215,9 @@ export function TeamBotModelPopover({
       } else if (patch.engineReasoning !== undefined) {
         const label = REASONING_CHOICES.find((r) => r.id === patch.engineReasoning)?.label || patch.engineReasoning;
         toast.success(`「${bot.name}」推理强度已设为 ${label}`);
+      } else if (patch.enginePermissionMode !== undefined) {
+        const label = PERMISSION_CHOICES.find((p) => p.id === patch.enginePermissionMode)?.label || patch.enginePermissionMode;
+        toast.success(`「${bot.name}」权限策略已设为「${label}」（立即生效）`);
       }
     } catch (cause) {
       toast.error(cause);
@@ -411,6 +433,31 @@ export function TeamBotModelPopover({
               })}
             </div>
           </div>
+
+          {!isBuiltin && (
+            <div className="tr-model-reasoning" role="radiogroup" aria-label="权限策略">
+              <span className="tr-model-reasoning-label">权限</span>
+              <div className="tr-model-reasoning-pills">
+                {PERMISSION_CHOICES.map((choice) => {
+                  const active = currentPermission === choice.id;
+                  return (
+                    <button
+                      key={choice.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={active}
+                      disabled={saving}
+                      title={choice.title}
+                      className={active ? 'is-active' : undefined}
+                      onClick={() => void saveBotUpdate(activeBot, { enginePermissionMode: choice.id })}
+                    >
+                      {choice.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
         </div>
       )}
     </div>
