@@ -8,15 +8,16 @@ const updateState = require('../../electron/main/domains/updates/update-state.cj
 
 // Load the actual service, replacing only Electron, updater transport and build
 // identity IO. No network, real windows, notifications or app data are used.
-function fixture() {
+function fixture(options = {}) {
   const autoUpdater = new EventEmitter();
-  const messages = [], notifications = [];
+  const messages = [], notifications = [], proxySyncs = [];
   let reveals = 0;
+  autoUpdater.netSession = { setProxy: async () => {} };
   autoUpdater.checkForUpdates = () => assert.fail('Synthetic development app must not contact a release service');
   autoUpdater.downloadUpdate = () => assert.fail('No actual download is allowed');
   autoUpdater.quitAndInstall = () => assert.fail('No actual installation is allowed');
   const app = new EventEmitter();
-  app.isPackaged = false;
+  app.isPackaged = Boolean(options.isPackaged);
   app.getVersion = () => '1.2.3';
   const win = {
     isDestroyed: () => false,
@@ -32,14 +33,19 @@ function fixture() {
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../../electron/main/domains/updates/updater.cjs'), 'utf8'), {
     module, exports: module.exports, console,
     process: { resourcesPath: '/synthetic/resources' },
-    setTimeout: () => assert.fail('No startup timer in the synthetic development app'),
-    setInterval: () => assert.fail('No background polling in this test'),
+    setTimeout: options.isPackaged ? () => ({ unref() {} }) : () => assert.fail('No startup timer in the synthetic development app'),
+    setInterval: options.isPackaged ? () => ({ unref() {} }) : () => assert.fail('No background polling in this test'),
     clearTimeout() {}, clearInterval() {}, setImmediate: callback => callback(),
     require(id) {
       if (id === 'electron') return { app, Notification };
       if (id === 'electron-updater') return { autoUpdater };
       if (id === '../../core/state.cjs') return { getWindow: () => win };
       if (id === '../../services/window/index.cjs') return { showMainWindow: () => { reveals++; return win; } };
+      if (id === '../network/index.cjs') return {
+        networkService: () => ({
+          applyProxyToSession: async (session, opts) => { proxySyncs.push({ session, opts }); },
+        }),
+      };
       if (id === './update-state.cjs') return updateState;
       if (id === './update-identity.cjs') return {
         readInstalledBuildIdentity: () => ({ buildId: 'installed-build' }),
@@ -51,7 +57,7 @@ function fixture() {
   });
   module.exports.initializeUpdater();
   return {
-    service: module.exports, notifications, autoUpdater,
+    service: module.exports, notifications, autoUpdater, proxySyncs,
     emit: info => autoUpdater.emit('update-downloaded', info),
     get reveals() { return reveals; },
     get opens() { return messages.filter(message => message.channel === 'pi:open-update').length; },
@@ -103,4 +109,19 @@ test('installUpdate ignores repeated clicks once quitAndInstall is in progress',
   assert.equal(h.service.installUpdate().started, true);
   assert.equal(h.service.installUpdate().started, true);
   assert.equal(quitCalls, 1);
+});
+
+test('updater syncs Studio network proxy onto autoUpdater.netSession before check and download', async () => {
+  const h = fixture({ isPackaged: true });
+  h.autoUpdater.checkForUpdates = async () => {
+    h.autoUpdater.emit('update-available', { version: '1.3.0', buildId: 'build-z' });
+    return {};
+  };
+  h.autoUpdater.downloadUpdate = async () => ['installer.zip'];
+
+  await h.service.checkForUpdates({ interactive: true });
+  await h.service.downloadUpdate();
+
+  const reloaded = h.proxySyncs.filter(call => call.session === h.autoUpdater.netSession && call.opts?.reloadSystem === true);
+  assert.equal(reloaded.length, 2, 'both checkForUpdates and downloadUpdate must sync and reload updater proxy');
 });

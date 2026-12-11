@@ -44,8 +44,17 @@ function createNetworkService({
   timeoutMs = PROBE_TIMEOUT_MS,
 } = {}) {
   const sessions = new Map();
+  const managedSessions = new Set();
   let active;
   let writeTail = Promise.resolve();
+
+  async function syncSessionProxy(targetSession, settings, { reloadSystem = false } = {}) {
+    if (!targetSession || typeof targetSession.setProxy !== 'function') return;
+    await targetSession.setProxy(proxyConfig(settings));
+    if (reloadSystem && settings.mode === 'system' && typeof targetSession.forceReloadProxyConfig === 'function') {
+      await targetSession.forceReloadProxyConfig();
+    }
+  }
 
   function transportFor(settings) {
     const config = proxyConfig(settings);
@@ -90,10 +99,22 @@ function createNetworkService({
       // Preparation may fail; only commit after the new transport is ready.
       writeSettings(settings);
       active = { settings, session };
+      if (managedSessions.size > 0) {
+        await Promise.allSettled(
+          [...managedSessions].map(target => syncSessionProxy(target, settings, { reloadSystem: true })),
+        );
+      }
       return { ...settings };
     });
     writeTail = pending.catch(() => {});
     return pending;
+  }
+
+  async function applyProxyToSession(targetSession, { reloadSystem = false } = {}) {
+    if (!targetSession || typeof targetSession.setProxy !== 'function') return;
+    if (!active) await initialize();
+    managedSessions.add(targetSession);
+    await syncSessionProxy(targetSession, active.settings, { reloadSystem });
   }
 
   async function inspect(value, testConnection = false) {
@@ -135,7 +156,7 @@ function createNetworkService({
     }
   }
 
-  return { initialize, fetch, snapshot, save, inspect };
+  return { initialize, fetch, snapshot, save, inspect, applyProxyToSession };
 }
 
 let service;

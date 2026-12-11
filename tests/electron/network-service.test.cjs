@@ -110,3 +110,25 @@ test('connection checks bound stalled proxy resolution and redact errors', async
   sessions[0].resolveProxy = async () => { throw new Error('private URL and credentials'); };
   await assert.rejects(service.inspect(system), error => !error.message.includes('credentials'));
 });
+
+test('applyProxyToSession syncs external sessions like electron-updater and updates them on save', async () => {
+  const { service } = fixture();
+  await service.initialize();
+  const updaterCalls = [];
+  let reloadCalls = 0;
+  const externalSession = {
+    async setProxy(config) { updaterCalls.push(config); },
+    async forceReloadProxyConfig() { reloadCalls += 1; },
+  };
+
+  await service.applyProxyToSession(externalSession, { reloadSystem: true });
+  assert.deepEqual(updaterCalls.at(-1), { mode: 'system' });
+  assert.equal(reloadCalls, 1);
+
+  await service.save(manual);
+  assert.equal(updaterCalls.at(-1).mode, 'fixed_servers');
+  assert.equal(updaterCalls.at(-1).proxyRules, 'http://127.0.0.1:7897');
+
+  await service.save(direct);
+  assert.deepEqual(updaterCalls.at(-1), { mode: 'direct' });
+});

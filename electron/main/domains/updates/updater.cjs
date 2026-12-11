@@ -160,6 +160,17 @@ function scheduleBackgroundChecks() {
   app.on('browser-window-focus', focusListener);
 }
 
+async function syncUpdaterProxy({ reloadSystem = false } = {}) {
+  try {
+    const netSession = autoUpdater.netSession;
+    if (!netSession || typeof netSession.setProxy !== 'function') return;
+    const { networkService } = require('../network/index.cjs');
+    await networkService().applyProxyToSession(netSession, { reloadSystem });
+  } catch (error) {
+    autoUpdater.logger?.warn?.(`Failed to sync updater proxy: ${errorText(error)}`);
+  }
+}
+
 function initializeUpdater() {
   if (initialized) return snapshot();
   initialized = true;
@@ -200,6 +211,7 @@ function initializeUpdater() {
     log: (message) => autoUpdater.logger.info(message),
   });
   wireUpdaterEvents();
+  void syncUpdaterProxy();
   lastCheckAt = Date.now();
   scheduleBackgroundChecks();
   return snapshot();
@@ -225,7 +237,8 @@ async function checkForUpdates({ interactive = false } = {}) {
 
   lastCheckAt = Date.now();
   apply('checking');
-  checkingPromise = autoUpdater.checkForUpdates()
+  checkingPromise = syncUpdaterProxy({ reloadSystem: true })
+    .then(() => autoUpdater.checkForUpdates())
     .then(() => snapshot())
     .catch((error) => {
       // electron-updater also emits an error event. Applying the same failure
@@ -258,15 +271,8 @@ async function downloadUpdate() {
   // rebuilt package with the previous build's block map. A full download also
   // guarantees every rebuild is installed from the exact artifact in its YAML.
   autoUpdater.disableDifferentialDownload = updateState.updateKind === 'same-version';
-  let download;
-  try {
-    download = autoUpdater.downloadUpdate();
-  } catch (error) {
-    autoUpdater.disableDifferentialDownload = previousDisableDifferentialDownload;
-    apply('error', { error: errorText(error) });
-    return snapshot();
-  }
-  downloadingPromise = download
+  downloadingPromise = syncUpdaterProxy({ reloadSystem: true })
+    .then(() => autoUpdater.downloadUpdate())
     .then(() => snapshot())
     .catch((error) => {
       if (updateState.state !== 'error') apply('error', { error: errorText(error) });
