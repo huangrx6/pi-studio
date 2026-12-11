@@ -1393,3 +1393,43 @@ test('resolveAcpPermissionRequest never approves negated replies and prioritizes
   assert.deepEqual(runCase('perm-pos-zh', '允许'), { outcome: { outcome: 'selected', optionId: 'allow-1' } });
   assert.deepEqual(runCase('perm-exact', '拒绝'), { outcome: { outcome: 'selected', optionId: 'reject-1' } });
 });
+
+test('parseMacScutilProxy and applyStudioProxyEnv inject OS system proxy for external CLIs while preserving loopback NO_PROXY', () => {
+  const { applyStudioProxyEnv, parseMacScutilProxy } = require('../../electron/main/domains/team/engines/discovery.cjs');
+  const parsed = parseMacScutilProxy(`
+<dictionary> {
+  ExceptionsList : <array> {
+    0 : 127.0.0.1
+    1 : localhost
+    2 : *.local
+    3 : <local>
+  }
+  HTTPEnable : 1
+  HTTPPort : 7897
+  HTTPProxy : 127.0.0.1
+  HTTPSEnable : 1
+  HTTPSPort : 7897
+  HTTPSProxy : 127.0.0.1
+  SOCKSEnable : 1
+  SOCKSPort : 7897
+  SOCKSProxy : 127.0.0.1
+}
+`);
+  assert.deepEqual(parsed, {
+    http: 'http://127.0.0.1:7897',
+    https: 'http://127.0.0.1:7897',
+    socks: 'socks5://127.0.0.1:7897',
+    bypass: '127.0.0.1,localhost,*.local',
+  });
+
+  const injected = applyStudioProxyEnv({ PATH: '/usr/bin' }, parsed, { mode: 'system', proxyUrl: '', bypassRules: '' });
+  assert.equal(injected.HTTP_PROXY, 'http://127.0.0.1:7897');
+  assert.equal(injected.HTTPS_PROXY, 'http://127.0.0.1:7897');
+  assert.equal(injected.https_proxy, 'http://127.0.0.1:7897');
+  assert.equal(injected.ALL_PROXY, undefined);
+  assert.match(injected.NO_PROXY, /127\.0\.0\.1/);
+  assert.match(injected.NO_PROXY, /\*\.local/);
+
+  const direct = applyStudioProxyEnv({ HTTP_PROXY: 'http://127.0.0.1:7897' }, parsed, { mode: 'direct', proxyUrl: '', bypassRules: '' });
+  assert.equal(direct.HTTP_PROXY, undefined);
+});

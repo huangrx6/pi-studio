@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BookmarkPlus,
   Check,
+  ChevronDown,
   Copy,
   Edit3,
   FolderGit2,
@@ -410,7 +411,14 @@ export function BotEditorDialog({
         </label>
 
         <details className="tm-bot-advanced">
-          <summary>高级选项（模型、隔离、头像与能力托管）</summary>
+          <summary className="tm-bot-advanced-trigger">
+            <span className="tm-bot-advanced-lead">
+              <SlidersHorizontal size={14} className="tm-bot-advanced-icon" aria-hidden="true" />
+              <span className="tm-bot-advanced-title">高级选项</span>
+              <span className="tm-bot-advanced-hint">模型、隔离、头像与能力托管</span>
+            </span>
+            <ChevronDown size={15} className="tm-bot-advanced-chevron" aria-hidden="true" />
+          </summary>
           <div className="tm-bot-advanced-body">
             <div className="team-form-grid">
               <label className="settings-field">

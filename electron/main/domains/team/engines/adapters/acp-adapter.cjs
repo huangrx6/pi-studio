@@ -12,6 +12,7 @@ const {
 } = require('./process-utils.cjs');
 
 const ACP_HANDSHAKE_TIMEOUT_MS = 30_000;
+const ACP_SESSION_NEW_TIMEOUT_MS = 60_000;
 const ACP_EMIT_INTERVAL_MS = 250;
 const ACP_IDLE_TTL_MS = 10 * 60_000;
 const ACP_IDLE_SWEEP_MS = 60_000;
@@ -744,7 +745,7 @@ async function executeAcpAdapter({
       const created = await session.callRpc('session/new', {
         cwd: worktreeInfo.cwd,
         mcpServers: overlay?.acpMcpServers || [],
-      }, ACP_HANDSHAKE_TIMEOUT_MS);
+      }, ACP_SESSION_NEW_TIMEOUT_MS);
       session.sessionId = created?.sessionId || task.engineSessionId || '';
       if (Array.isArray(created?.configOptions)) {
         session.configOptions = created.configOptions;

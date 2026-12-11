@@ -27,18 +27,25 @@ let loginShellEnvPromise = null;
 // Avoids re-spawning `--version` when the underlying executable has not changed.
 const binaryVersionCache = new Map();
 
+const LOGIN_SHELL_ENV_TIMEOUT_MS = 5_000;
+const LOGIN_SHELL_ENV_FAIL_RETRY_MS = 10_000;
+let loginShellEnvFailedAt = 0;
+
 async function getLoginShellEnv() {
   if (process.platform === 'win32' || process.env.NODE_ENV === 'test' || process.env.PI_STUDIO_SKIP_SHELL_ENV === '1') {
     return {};
   }
   if (cachedLoginShellEnv) return cachedLoginShellEnv;
+  if (loginShellEnvFailedAt && Date.now() - loginShellEnvFailedAt < LOGIN_SHELL_ENV_FAIL_RETRY_MS) {
+    return {};
+  }
   if (loginShellEnvPromise) return loginShellEnvPromise;
 
   loginShellEnvPromise = (async () => {
     const shell = process.env.SHELL || (process.platform === 'darwin' ? '/bin/zsh' : '/bin/bash');
     try {
       const { stdout } = await execFileAsync(shell, ['-ilc', 'env -0'], {
-        timeout: 1_500,
+        timeout: LOGIN_SHELL_ENV_TIMEOUT_MS,
         maxBuffer: 512 * 1024,
         env: process.env,
       });
@@ -53,9 +60,11 @@ async function getLoginShellEnv() {
         }
       }
       cachedLoginShellEnv = parsed;
+      loginShellEnvFailedAt = 0;
       return parsed;
     } catch {
-      cachedLoginShellEnv = {};
+      // Do not poison cache permanently on a transient cold-boot shell timeout.
+      loginShellEnvFailedAt = Date.now();
       return {};
     } finally {
       loginShellEnvPromise = null;
@@ -101,15 +110,99 @@ function prependBinaryDirToEnv(baseEnv = process.env, binaryPath = '') {
   };
 }
 
-function applyStudioProxyEnv(baseEnv = process.env) {
-  const next = { ...baseEnv };
-  let cfg = null;
+const SYSTEM_PROXY_CACHE_TTL_MS = 15_000;
+let cachedSystemProxy = null;
+let cachedSystemProxyAt = 0;
+
+function parseMacScutilProxy(stdout = '') {
+  const text = String(stdout || '');
+  if (!text.trim()) return null;
+  const field = (name) => {
+    const match = text.match(new RegExp(`^\\s*${name}\\s*:\\s*(.+)$`, 'm'));
+    return match ? match[1].trim() : '';
+  };
+  const enabled = (name) => field(name) === '1';
+  const formatUrl = (scheme, host, port) => {
+    if (!host || !port || !/^\d+$/.test(port)) return '';
+    return `${scheme}://${host}:${port}`;
+  };
+  const http = enabled('HTTPEnable') ? formatUrl('http', field('HTTPProxy'), field('HTTPPort')) : '';
+  const https = enabled('HTTPSEnable') ? formatUrl('http', field('HTTPSProxy'), field('HTTPSPort')) : '';
+  const socks = enabled('SOCKSEnable') ? formatUrl('socks5', field('SOCKSProxy'), field('SOCKSPort')) : '';
+  if (!http && !https && !socks) return null;
+
+  const exceptions = [];
+  const listMatch = text.match(/ExceptionsList\s*:\s*<array>\s*\{([\s\S]*?)\}/);
+  if (listMatch) {
+    for (const line of listMatch[1].split(/\r?\n/)) {
+      const item = line.match(/^\s*\d+\s*:\s*(.+)$/);
+      const value = item ? item[1].trim() : '';
+      if (value && value !== '<local>') exceptions.push(value);
+    }
+  }
+  return {
+    http: http || https,
+    https: https || http,
+    socks,
+    bypass: exceptions.join(','),
+  };
+}
+
+async function detectSystemProxy() {
+  if (process.env.NODE_ENV === 'test') return null;
+  if (cachedSystemProxy !== null && Date.now() - cachedSystemProxyAt < SYSTEM_PROXY_CACHE_TTL_MS) {
+    return cachedSystemProxy;
+  }
+
+  let detected = null;
+  if (process.platform === 'darwin') {
+    const stdout = await new Promise((resolve) => {
+      execFile('scutil', ['--proxy'], { timeout: 1_500, windowsHide: true }, (err, out) => {
+        resolve(err ? '' : String(out || ''));
+      });
+    });
+    detected = parseMacScutilProxy(stdout);
+  }
+
+  if (!detected) {
+    try {
+      const { networkService } = require('../../network/index.cjs');
+      const info = await networkService().inspect({ mode: 'system', proxyUrl: '', bypassRules: '' }, false);
+      const url = typeof info?.detectedProxyUrl === 'string' ? info.detectedProxyUrl.trim() : '';
+      if (url) {
+        detected = url.startsWith('socks')
+          ? { http: '', https: '', socks: url, bypass: '' }
+          : { http: url, https: url, socks: '', bypass: '' };
+      }
+    } catch {
+      // Network service is unavailable outside Electron main process.
+    }
+  }
+
+  cachedSystemProxy = detected || false;
+  cachedSystemProxyAt = Date.now();
+  return detected;
+}
+
+function readStudioProxyConfig() {
   try {
     const { getStudioDatabase } = require('../../../core/studio-db.cjs');
-    cfg = getStudioDatabase().getSetting('studio.network.proxy', null);
+    return getStudioDatabase().getSetting('studio.network.proxy', null);
   } catch {
-    cfg = null;
+    return null;
   }
+}
+
+function hasAnyProxyEnv(env) {
+  return Boolean(
+    env.HTTP_PROXY || env.HTTPS_PROXY || env.ALL_PROXY
+    || env.http_proxy || env.https_proxy || env.all_proxy,
+  );
+}
+
+function applyStudioProxyEnv(baseEnv = process.env, systemProxy = null, cfgOverride = undefined) {
+  const next = { ...baseEnv };
+  const cfg = cfgOverride !== undefined ? cfgOverride : readStudioProxyConfig();
 
   const mergeNoProxy = (extraRules = '') => {
     const existing = String(next.NO_PROXY || next.no_proxy || '').split(/[,;]/);
@@ -123,7 +216,7 @@ function applyStudioProxyEnv(baseEnv = process.env) {
     if (cfg.mode === 'manual' && typeof cfg.proxyUrl === 'string' && cfg.proxyUrl.trim()) {
       const proxyUrl = cfg.proxyUrl.trim();
       for (const key of ['HTTP_PROXY', 'HTTPS_PROXY', 'ALL_PROXY', 'http_proxy', 'https_proxy', 'all_proxy']) {
-        if (!next[key]) next[key] = proxyUrl;
+        next[key] = proxyUrl;
       }
       mergeNoProxy(cfg.bypassRules);
       return next;
@@ -136,7 +229,28 @@ function applyStudioProxyEnv(baseEnv = process.env) {
     }
   }
 
-  if (next.HTTP_PROXY || next.HTTPS_PROXY || next.ALL_PROXY || next.http_proxy || next.https_proxy || next.all_proxy) {
+  if (!hasAnyProxyEnv(next) && systemProxy && typeof systemProxy === 'object') {
+    const httpProxy = systemProxy.http || systemProxy.https || '';
+    const httpsProxy = systemProxy.https || systemProxy.http || '';
+    if (httpProxy) {
+      next.HTTP_PROXY = httpProxy;
+      next.http_proxy = httpProxy;
+    }
+    if (httpsProxy) {
+      next.HTTPS_PROXY = httpsProxy;
+      next.https_proxy = httpsProxy;
+    }
+    if (!httpProxy && !httpsProxy && systemProxy.socks) {
+      next.ALL_PROXY = systemProxy.socks;
+      next.all_proxy = systemProxy.socks;
+    }
+    if (hasAnyProxyEnv(next)) {
+      mergeNoProxy(systemProxy.bypass);
+      return next;
+    }
+  }
+
+  if (hasAnyProxyEnv(next)) {
     mergeNoProxy();
   }
   return next;
@@ -590,6 +704,8 @@ function clearEngineDiscoveryCache() {
   cachedAt = 0;
   inFlightDiscovery = null;
   inFlightDiscoveryKey = '';
+  cachedSystemProxy = null;
+  cachedSystemProxyAt = 0;
   binaryVersionCache.clear();
 }
 
@@ -627,7 +743,11 @@ async function resolveEngineBinary(engineId, customEngine = {}, options = {}) {
   const baseEnv = options.env
     ? options.env
     : mergeLoginAndProcessEnv(await getLoginShellEnv(), process.env);
-  const env = applyStudioProxyEnv(buildEnrichedEnv(baseEnv));
+  const enriched = buildEnrichedEnv(baseEnv);
+  const proxyCfg = readStudioProxyConfig();
+  const needSystemProxy = (!proxyCfg || proxyCfg.mode === 'system') && !hasAnyProxyEnv(enriched);
+  const systemProxy = needSystemProxy ? await detectSystemProxy() : null;
+  const env = applyStudioProxyEnv(enriched, systemProxy, proxyCfg);
   const customCmd = typeof customEngine?.binaryPath === 'string' ? customEngine.binaryPath.trim() : '';
   const probe = await probeSingleEngine(spec, { env, customBinary: customCmd });
   let execEnv = probe.binaryPath ? prependBinaryDirToEnv(env, probe.binaryPath) : env;
@@ -803,12 +923,14 @@ async function probeLocalEngineHealth(engineId, { env, customBinary = '' } = {})
 }
 
 module.exports = {
+  applyStudioProxyEnv,
   buildEnrichedEnv,
   clearEngineDiscoveryCache,
   collectSearchPathEntries,
   discoverLocalEngines,
   listExecutionHosts,
   mergeLoginAndProcessEnv,
+  parseMacScutilProxy,
   prependBinaryDirToEnv,
   prewarmLocalEngines,
   probeLocalEngineHealth,

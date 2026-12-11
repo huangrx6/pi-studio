@@ -177,30 +177,32 @@ export function NetworkSettings() {
 
           <div className="network-actions">
             <span className="network-help">{dirty ? '有未保存的更改' : ''}</span>
-            {dirty && (
-              <button
-                type="button"
-                className="settings-outline"
-                disabled={Boolean(busy)}
-                onClick={async () => {
-                  const ok = await confirmation.confirm({
-                    title: '放弃未保存的网络代理修改？',
-                    description: '取消后将恢复到上次保存的代理配置。',
-                    cancelLabel: '继续编辑',
-                    confirmLabel: '放弃修改',
-                    tone: 'danger',
-                    kind: 'discard',
-                  });
-                  if (ok && saved) {
-                    setDraft(saved);
-                    setFieldError(undefined);
-                  }
-                }}
-              >
-                取消修改
-              </button>
-            )}
-            <button type="submit" className="settings-save" disabled={Boolean(busy) || !dirty}>{busy === 'save' ? '正在保存…' : '保存设置'}</button>
+            <div className="network-action-buttons">
+              {dirty && (
+                <button
+                  type="button"
+                  className="settings-outline"
+                  disabled={Boolean(busy)}
+                  onClick={async () => {
+                    const ok = await confirmation.confirm({
+                      title: '放弃未保存的网络代理修改？',
+                      description: '取消后将恢复到上次保存的代理配置。',
+                      cancelLabel: '继续编辑',
+                      confirmLabel: '放弃修改',
+                      tone: 'danger',
+                      kind: 'discard',
+                    });
+                    if (ok && saved) {
+                      setDraft(saved);
+                      setFieldError(undefined);
+                    }
+                  }}
+                >
+                  取消修改
+                </button>
+              )}
+              <button type="submit" className="settings-save" disabled={Boolean(busy) || !dirty}>{busy === 'save' ? '正在保存…' : '保存设置'}</button>
+            </div>
           </div>
         </form>
       </PreferenceGroup>
