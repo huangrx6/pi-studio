@@ -120,7 +120,7 @@
     "exceljs": "^4.4.0",
     "lucide-react": "^0.468.0",
     "material-icon-theme": "5.40.0",
-    "mermaid": "11.17.2",
+    "mermaid": "12.4.0",
     "monaco-editor": "0.58.0",
     "pdfjs-dist": "^6.5.438",
     "playwright-core": "1.61.1",
