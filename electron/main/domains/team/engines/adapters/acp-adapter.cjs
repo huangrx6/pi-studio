@@ -703,11 +703,13 @@ async function executeAcpAdapter({
 
   const startedAt = Date.now();
   const textBuf = createTailBuffer(MAX_ACP_TEXT_CHARS, '');
-  const MAX_ACP_TIMELINE_ITEMS = 80;
-  const MAX_ACP_THINKING_BLOCK_CHARS = 4_000;
+  const MAX_ACP_TIMELINE_ITEMS = 400;
+  const MAX_ACP_THINKING_BLOCK_CHARS = 64_000;
+  const MAX_ACP_TEXT_BLOCK_CHARS = 48_000;
   const timeline = [];
   const toolById = new Map();
   let thoughtSeq = 0;
+  let textSeq = 0;
 
   const pushTimelineItem = (item) => {
     if (timeline.length >= MAX_ACP_TIMELINE_ITEMS) {
@@ -719,6 +721,7 @@ async function executeAcpAdapter({
 
   const buildTranscript = () => {
     const blocks = [];
+    let hasTimelineText = false;
     for (const item of timeline) {
       if (item.type === 'thinking') {
         const clean = String(item.thinking || '').trim();
@@ -733,10 +736,18 @@ async function executeAcpAdapter({
           status: item.status,
           ...(item.output ? { output: item.output } : {}),
         });
+      } else if (item.type === 'text') {
+        const clean = String(item.text || '').trim();
+        if (clean) {
+          hasTimelineText = true;
+          blocks.push({ type: 'text', id: item.id, text: clean });
+        }
       }
     }
-    const text = textBuf.toString().trim();
-    if (text) blocks.push({ type: 'text', text: text.slice(-16_000) });
+    if (!hasTimelineText) {
+      const text = textBuf.toString().trim();
+      if (text) blocks.push({ type: 'text', text: text.slice(-48_000) });
+    }
     return [
       { role: 'user', content: [{ type: 'text', text: String(prompt || '').slice(0, 8_000) }], timestamp: startedAt },
       ...(blocks.length ? [{ role: 'assistant', content: blocks, timestamp: Date.now() }] : []),
@@ -761,7 +772,24 @@ async function executeAcpAdapter({
       const update = params.update || params;
       const kind = update.sessionUpdate || update.type || '';
       if (kind === 'agent_message_chunk' && typeof update.content?.text === 'string') {
-        textBuf.push(update.content.text);
+        const chunk = update.content.text;
+        textBuf.push(chunk);
+        const tail = timeline[timeline.length - 1];
+        if (tail && tail.type === 'text') {
+          const next = tail.text + chunk;
+          tail.text = next.length > MAX_ACP_TEXT_BLOCK_CHARS
+            ? next.slice(-MAX_ACP_TEXT_BLOCK_CHARS)
+            : next;
+        } else if (chunk) {
+          textSeq += 1;
+          pushTimelineItem({
+            type: 'text',
+            id: `acp-text-${textSeq}`,
+            text: chunk.length > MAX_ACP_TEXT_BLOCK_CHARS
+              ? chunk.slice(-MAX_ACP_TEXT_BLOCK_CHARS)
+              : chunk,
+          });
+        }
       } else if (kind === 'agent_thought_chunk' && typeof update.content?.text === 'string') {
         const chunk = update.content.text;
         const tail = timeline[timeline.length - 1];

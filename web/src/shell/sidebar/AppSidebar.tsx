@@ -21,8 +21,8 @@ import { HintButton } from '../../shared/ui/HintButton';
 import { SurfaceActiveContext } from '../../shared/lib/surface-visibility';
 import { SidebarRail } from './SidebarRail';
 import type { PiWorkspace } from '../layout/app-types';
-import type { TeamRoute } from '../../features/team/TeamCanvas';
-import { TeamSidebarProjects } from '../../features/team/TeamSidebarProjects';
+import type { TeamRoute } from '../../types/team';
+import { TeamSidebarThreads } from '../../features/team/TeamSidebarThreads';
 import type { ExtensionUiItem } from '../../types/extension-types';
 import type { TemporaryChatSummary } from '../../types/chat-types';
 import { ExtensionStatusIcon } from '../../features/extensions/ExtensionStatusIcon';
@@ -101,11 +101,25 @@ type AppSidebarProps = {
   onCollapse: () => void;
 };
 
-function useTeamAttentionCount(): { total: number; needsDecision: number; runningRoomIds: ReadonlySet<string> } {
-  const [counts, setCounts] = useState<{ total: number; needsDecision: number; runningRoomIds: ReadonlySet<string> }>({
+function useTeamAttentionCount(): {
+  total: number;
+  needsYou: number;
+  ready: number;
+  running: number;
+  runningThreadIds: ReadonlySet<string>;
+} {
+  const [counts, setCounts] = useState<{
+    total: number;
+    needsYou: number;
+    ready: number;
+    running: number;
+    runningThreadIds: ReadonlySet<string>;
+  }>({
     total: 0,
-    needsDecision: 0,
-    runningRoomIds: new Set<string>(),
+    needsYou: 0,
+    ready: 0,
+    running: 0,
+    runningThreadIds: new Set<string>(),
   });
   useEffect(() => {
     let active = true;
@@ -115,26 +129,34 @@ function useTeamAttentionCount(): { total: number; needsDecision: number; runnin
         const snap = await window.piApi.teamAttention();
         if (!active || !snap?.counts) return;
         setCounts({
-          total: snap.counts.totalBadge || (snap.counts.needsDecision + snap.counts.inReview),
-          needsDecision: snap.counts.needsDecision || 0,
-          runningRoomIds: new Set(snap.counts.runningRoomIds ?? []),
+          total: snap.counts.total || (snap.counts.needsYou + snap.counts.ready),
+          needsYou: snap.counts.needsYou || 0,
+          ready: snap.counts.ready || 0,
+          running: snap.counts.running || 0,
+          runningThreadIds: new Set(snap.runningThreadIds ?? []),
         });
       } catch {
         // Ignore before DB init.
       }
     };
     void read();
-    const off = window.piApi?.onAttentionBadgeChanged?.((next) => {
+    const offBadge = window.piApi?.onAttentionBadgeChanged?.((next) => {
       if (!active || !next) return;
-      setCounts({
-        total: next.totalBadge || (next.needsDecision + next.inReview),
-        needsDecision: next.needsDecision || 0,
-        runningRoomIds: new Set(next.runningRoomIds ?? []),
-      });
+      setCounts((prev) => ({
+        ...prev,
+        total: next.total ?? ((next.needsYou || 0) + (next.ready || 0)),
+        needsYou: next.needsYou || 0,
+        ready: next.ready || 0,
+        running: next.running || 0,
+      }));
+    });
+    const offState = window.piApi?.onTeamStateChanged?.(() => {
+      void read();
     });
     return () => {
       active = false;
-      off?.();
+      offBadge?.();
+      offState?.();
     };
   }, []);
   return counts;
@@ -332,13 +354,13 @@ function AppSidebarView({
             {teamMenu.map(({ id, label, icon: Icon }) =>
               <NavigationRow key={id} icon={<Icon />} label={label}
                 badge={id === 'inbox' ? teamAttention.total : undefined}
-                badgeTone={teamAttention.needsDecision > 0 ? 'warning' : 'neutral'}
+                badgeTone={teamAttention.needsYou > 0 ? 'warning' : 'neutral'}
                 active={teamRoute.view === id}
                 onClick={() => onTeamNavigate({ view: id })} />)}
-            <TeamSidebarProjects
+            <TeamSidebarThreads
               workspaces={workspaces}
               expanded={expanded}
-              runningRoomIds={teamAttention.runningRoomIds}
+              runningThreadIds={teamAttention.runningThreadIds}
               route={teamRoute}
               navigate={onTeamNavigate}
               onAddProject={onChooseFile}

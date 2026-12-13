@@ -527,86 +527,72 @@ function createRpcRouter({
 
         case 'team.attention': {
           const team = require('../team/index.cjs');
-          const snap = team.getTeamAttentionSnapshot(typeof params.cwd === 'string' && params.cwd.trim() ? params.cwd.trim() : undefined);
+          const snap = team.getThreadAttentionSnapshot(typeof params.cwd === 'string' && params.cwd.trim() ? params.cwd.trim() : undefined);
           return okRes(id, {
             counts: snap.counts,
-            totalCostUsd: snap.totalCostUsd,
-            escalations: snap.escalations.slice(0, 20).map((item) => ({
+            needsYou: snap.needsYou.slice(0, 20).map((item) => ({
               id: item.id,
-              roomId: item.roomId,
-              roomName: item.roomName,
-              taskId: item.taskId,
+              kind: item.kind,
+              threadId: item.threadId,
+              threadSeqNo: item.threadSeqNo,
+              threadTitle: item.threadTitle,
               content: truncateSnapshotString(item.content, 800),
               options: Array.isArray(item.payload?.options) ? item.payload.options.slice(0, 6) : [],
               createdAt: item.createdAt,
             })),
-            planApprovals: snap.planApprovals.slice(0, 20).map((item) => ({
-              id: item.id,
-              roomId: item.roomId,
-              roomName: item.roomName,
-              content: truncateSnapshotString(item.content, 800),
-              nodeCount: Array.isArray(item.payload?.nodes) ? item.payload.nodes.length : 0,
-              createdAt: item.createdAt,
-            })),
-            inReviewTasks: snap.inReviewTasks.slice(0, 20).map((task) => ({
-              id: task.id,
-              seqNo: task.seqNo,
-              title: task.title,
-              branchName: task.branchName,
-              verifyStatus: task.verifyStatus,
-              totalCostUsd: task.totalCostUsd,
-            })),
-            activeTasks: snap.activeTasks.slice(0, 20).map((task) => ({
-              id: task.id,
-              seqNo: task.seqNo,
-              title: task.title,
-              status: task.status,
+            readyForReview: snap.readyForReview.slice(0, 20).map((item) => ({
+              threadId: item.threadId,
+              seqNo: item.seqNo,
+              title: item.title,
+              branchName: item.branchName,
+              verifyStatus: item.verifyStatus,
+              addedLines: item.addedLines,
+              removedLines: item.removedLines,
             })),
           });
         }
 
         case 'team.replyEscalation': {
-          const messageId = String(params.messageId || '').trim();
+          const eventId = String(params.eventId || params.messageId || '').trim();
           const reply = String(params.reply || '').trim();
-          if (!messageId || !reply) {
-            return errorRes(id, REMOTE_ERROR_CODES.INVALID_PARAMS, 'messageId and reply required');
+          if (!eventId || !reply) {
+            return errorRes(id, REMOTE_ERROR_CODES.INVALID_PARAMS, 'eventId and reply required');
           }
           const team = require('../team/index.cjs');
-          const res = team.replyEscalationMessage(
-            messageId,
-            { reply, resume: params.resume !== false },
-            { dispatchTask: team.dispatchTeamTask },
-          );
-          team.emitTeamChange({ workspace: res.task?.workspace, kind: 'task', id: res.task?.id || messageId });
-          store.appendAudit('team.escalation_replied', device.id, { messageId: messageId.slice(0, 16) });
-          return okRes(id, { ok: true, messageId, taskStatus: res.task?.status || '' });
+          const ev = team.getThreadEvent(eventId);
+          if (!ev) return errorRes(id, REMOTE_ERROR_CODES.INVALID_PARAMS, 'escalation event not found');
+          const res = team.replyThreadEscalation(ev.threadId, eventId, {
+            reply,
+            resume: params.resume !== false,
+          });
+          store.appendAudit('team.escalation_replied', device.id, { eventId: eventId.slice(0, 16) });
+          return okRes(id, { ok: true, eventId, displayState: res.thread?.displayState || '' });
         }
 
         case 'team.approveDag': {
-          const messageId = String(params.messageId || '').trim();
-          if (!messageId) {
-            return errorRes(id, REMOTE_ERROR_CODES.INVALID_PARAMS, 'messageId required');
+          const eventId = String(params.eventId || params.messageId || '').trim();
+          if (!eventId) {
+            return errorRes(id, REMOTE_ERROR_CODES.INVALID_PARAMS, 'eventId required');
           }
           const team = require('../team/index.cjs');
-          const res = team.approveDagPlan(
-            messageId,
-            { autoDispatch: typeof params.autoDispatch === 'boolean' ? params.autoDispatch : undefined },
-            { dispatchTask: team.dispatchTeamTask },
-          );
-          team.emitTeamChange({ kind: 'room', id: res.message?.roomId || messageId });
-          store.appendAudit('team.dag_approved', device.id, { messageId: messageId.slice(0, 16), count: res.tasks.length });
-          return okRes(id, { ok: true, messageId, createdCount: res.tasks.length });
+          const ev = team.getThreadEvent(eventId);
+          if (!ev) return errorRes(id, REMOTE_ERROR_CODES.INVALID_PARAMS, 'plan proposal not found');
+          const res = team.approveThreadPlan(ev.threadId, eventId, {
+            autoAdvance: typeof params.autoAdvance === 'boolean' ? params.autoAdvance : true,
+          });
+          store.appendAudit('team.plan_approved', device.id, { eventId: eventId.slice(0, 16), count: res.threads.length });
+          return okRes(id, { ok: true, eventId, createdCount: res.threads.length });
         }
 
         case 'team.stopTask': {
-          const taskId = String(params.taskId || '').trim();
-          if (!taskId) {
-            return errorRes(id, REMOTE_ERROR_CODES.INVALID_PARAMS, 'taskId required');
+          const threadId = String(params.threadId || params.taskId || '').trim();
+          if (!threadId) {
+            return errorRes(id, REMOTE_ERROR_CODES.INVALID_PARAMS, 'threadId required');
           }
           const team = require('../team/index.cjs');
-          const task = await team.stopTeamTask(taskId);
-          store.appendAudit('team.task_stopped', device.id, { taskId: taskId.slice(0, 16) });
-          return okRes(id, { ok: true, taskId, status: task.status });
+          const thread = await team.stopThread(threadId);
+          store.appendAudit('team.thread_stopped', device.id, { threadId: threadId.slice(0, 16) });
+          return okRes(id, { ok: true, threadId, displayState: thread?.displayState || '' });
         }
 
         case 'device.revokeSelf': {

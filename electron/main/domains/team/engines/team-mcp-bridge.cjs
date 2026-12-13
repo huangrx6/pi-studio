@@ -1,67 +1,85 @@
 'use strict';
 
 const crypto = require('node:crypto');
+const fs = require('node:fs');
 const http = require('node:http');
 const path = require('node:path');
-const { getTeamBot, getTeamTask, listTeamBots, listTeamTasks } = require('../team-store.cjs');
+const { getTeamBot, listTeamBots } = require('../team-store.cjs');
 const {
-  postEscalation,
-  postPeerMessage,
-  postRoomMessage,
-  proposeDagPlan,
-} = require('../team-mailbox.cjs');
+  appendThreadEvent,
+  getBlackboardEntry,
+  getThread,
+  listBlackboardEntries,
+  listChildThreads,
+  projectBlackboardForThread,
+  readThreadArtifact,
+  upsertBlackboardEntry,
+  writeThreadArtifact,
+} = require('../team-thread-store.cjs');
 const { listReviewAnnotations, saveReviewAnnotation } = require('../review-annotations.cjs');
 
 /**
- * Loopback-only MCP JSON-RPC bridge exposing Pi Studio's 6 team collaboration
- * tools (`team_*`) to any external CLI agent (Claude Code, Codex, Gemini,
- * OpenCode, Qwen, Kimi, Kiro, ACP, etc.) with per-task random Bearer tokens.
+ * Loopback-only MCP JSON-RPC bridge exposing Pi Studio v2.0's zero-pollution
+ * thread collaboration & Shared Blackboard tools (`team_*`) to any external CLI
+ * agent with per-execution random Bearer tokens.
  */
 
 const TEAM_BRIDGE_TOOLS = Object.freeze([
   {
     name: 'team_read_context',
-    description: '读取当前团队任务需求、验收标准、前置依赖任务摘要与未解决的代码审阅批注。',
+    description: '读取当前线程目标、验收标准、共享黑板最小投影切片（Scoped Push）、产物索引与未解决的代码批注。',
     inputSchema: { type: 'object', properties: {} },
   },
   {
-    name: 'team_post_update',
-    description: '向所属项目群聊频道发送一条简洁的里程碑进展更新。',
+    name: 'team_publish_result',
+    description: '向统筹线程共享黑板写入精简 Result Envelope（1 句话摘要 + 结构化字段 + 可选产物与代码引用），实现零污染跨线程交接。',
     inputSchema: {
       type: 'object',
-      required: ['message'],
+      required: ['key', 'summary'],
       properties: {
-        message: { type: 'string', minLength: 1, maxLength: 2_000, description: '简明进展说明' },
+        key: { type: 'string', minLength: 1, maxLength: 80 },
+        summary: { type: 'string', minLength: 1, maxLength: 1_000 },
+        data: { type: 'object', additionalProperties: true },
+        artifactFilename: { type: 'string' },
+        artifactContent: { type: 'string' },
+        artifactDesc: { type: 'string' },
+        artifacts: {
+          type: 'array',
+          items: {
+            type: 'object',
+            required: ['ref'],
+            properties: {
+              ref: { type: 'string' },
+              kind: { type: 'string' },
+              desc: { type: 'string' },
+            },
+          },
+        },
+        codeRef: {
+          type: 'object',
+          properties: {
+            branch: { type: 'string' },
+            commit: { type: 'string' },
+            contractFiles: { type: 'array', items: { type: 'string' } },
+          },
+        },
       },
     },
   },
   {
-    name: 'team_message_peer',
-    description: '向同频道另一名 AI 成员发送定向协作消息对齐接口或方案（透明投影至群聊，单任务上限 6 条防死循环）。',
+    name: 'team_read_blackboard',
+    description: '按需拉取（Pull-on-Demand）：按 key 读取共享黑板完整条目，或按 artifactRef 读取 .pi-studio/threads/<rootId>/artifacts/ 原始产物。',
     inputSchema: {
       type: 'object',
-      required: ['targetBotId', 'message'],
       properties: {
-        targetBotId: { type: 'string', minLength: 1, maxLength: 128, description: '目标 AI 成员 ID 或名称' },
-        message: { type: 'string', minLength: 1, maxLength: 4_000, description: '协作内容' },
+        key: { type: 'string' },
+        artifactRef: { type: 'string' },
       },
     },
   },
   {
-    name: 'team_ask_human',
-    description: '遇关键架构抉择或阻塞时暂停当前任务，并向指挥台收件箱与群聊发送结构化求助卡片。',
-    inputSchema: {
-      type: 'object',
-      required: ['question'],
-      properties: {
-        question: { type: 'string', minLength: 1, maxLength: 2_000, description: '需要人类拍板的具体问题' },
-        options: { type: 'array', items: { type: 'string', maxLength: 200 }, maxItems: 6 },
-      },
-    },
-  },
-  {
-    name: 'team_propose_dag',
-    description: '提交结构化的子任务拆解与依赖关系 DAG，经人类审批后一键创建看板任务并自动并行解锁。',
+    name: 'team_propose_plan',
+    description: '提交结构化子线程拆解与依赖关系 DAG（含 inputKeys），经人类审批后一键创建并自动并行解锁。',
     inputSchema: {
       type: 'object',
       required: ['summary', 'nodes'],
@@ -79,10 +97,12 @@ const TEAM_BRIDGE_TOOLS = Object.freeze([
               title: { type: 'string' },
               description: { type: 'string' },
               acceptanceCriteria: { type: 'string' },
-              priority: { type: 'string' },
+              engineId: { type: 'string' },
+              botPresetId: { type: 'string' },
               assigneeName: { type: 'string' },
-              assigneeBotId: { type: 'string' },
+              isolation: { type: 'string' },
               dependsOnKeys: { type: 'array', items: { type: 'string' } },
+              inputKeys: { type: 'array', items: { type: 'string' } },
             },
           },
         },
@@ -90,8 +110,32 @@ const TEAM_BRIDGE_TOOLS = Object.freeze([
     },
   },
   {
+    name: 'team_ask_human',
+    description: '遇关键架构抉择或阻塞时暂停当前线程并向待处理收件箱发送结构化求助卡片。',
+    inputSchema: {
+      type: 'object',
+      required: ['question'],
+      properties: {
+        question: { type: 'string', minLength: 1, maxLength: 2_000 },
+        options: { type: 'array', items: { type: 'string', maxLength: 200 }, maxItems: 6 },
+      },
+    },
+  },
+  {
+    name: 'team_ask_peer',
+    description: '向指定上游/兄弟线程发起点对点窄问答（绝不广播）。',
+    inputSchema: {
+      type: 'object',
+      required: ['targetThreadId', 'question'],
+      properties: {
+        targetThreadId: { type: 'string', minLength: 1, maxLength: 128 },
+        question: { type: 'string', minLength: 1, maxLength: 2_000 },
+      },
+    },
+  },
+  {
     name: 'team_submit_review_notes',
-    description: '写入结构化行级代码审阅批注，供原执行成员精修或人类最终验收参考。',
+    description: '写入结构化行级代码审阅批注，供原线程精修或人类验收参考。',
     inputSchema: {
       type: 'object',
       required: ['notes'],
@@ -120,12 +164,13 @@ const TEAM_BRIDGE_TOOLS = Object.freeze([
 let server = null;
 let serverUrl = '';
 let startingPromise = null;
-const tokenGrants = new Map(); // token -> { taskId, botId, onChange }
+const tokenGrants = new Map(); // token -> { taskId (threadId), botId, onChange }
 
 function executeTeamBridgeTool(toolName, args = {}, grant) {
-  const task = getTeamTask(grant.taskId);
-  if (!task) throw new Error('任务不存在或已删除');
-  const bot = grant.botId ? getTeamBot(grant.botId) : (task.assigneeBotId ? getTeamBot(task.assigneeBotId) : null);
+  const thread = getThread(grant.taskId);
+  if (!thread) throw new Error('线程不存在或已删除');
+  const bot = grant.botId ? getTeamBot(grant.botId) : (thread.botPresetId ? getTeamBot(thread.botPresetId) : null);
+  const rootId = thread.parentThreadId || thread.id;
   const notify = (payload) => {
     try {
       grant.onChange?.(payload);
@@ -135,107 +180,129 @@ function executeTeamBridgeTool(toolName, args = {}, grant) {
   };
 
   if (toolName === 'team_read_context') {
-    const upstream = task.dependsOnIds
-      .map((id) => getTeamTask(id))
-      .filter(Boolean)
-      .map((dep) => ({
-        seqNo: dep.seqNo,
-        title: dep.title,
-        status: dep.status,
-        branchName: dep.branchName,
-        summary: dep.latestRun?.summary || '',
-      }));
-    const annotations = listReviewAnnotations('team_task', task.id, { includeResolved: false });
-    const peers = listTeamBots().map((b) => ({
+    const blackboard = projectBlackboardForThread(thread);
+    const annotations = listReviewAnnotations('team_thread', thread.id, { includeResolved: false });
+    const children = thread.kind === 'orchestrator'
+      ? listChildThreads(thread.id).map((c) => ({
+          id: c.id,
+          seqNo: c.seqNo,
+          title: c.title,
+          displayState: c.displayState,
+          branchName: c.branchName,
+          summary: c.resultEnvelope?.summary || '',
+        }))
+      : [];
+    const presets = listTeamBots().map((b) => ({
       id: b.id,
       name: b.name,
       roleKind: b.roleKind,
       title: b.title,
       engineId: b.engineId,
     }));
-    const siblingTasks = listTeamTasks(task.workspace, task.roomId ? { roomId: task.roomId } : {})
-      .slice(0, 20)
-      .map((t) => ({ id: t.id, seqNo: t.seqNo, title: t.title, status: t.status, assigneeBotId: t.assigneeBotId }));
     return JSON.stringify({
-      task: {
-        id: task.id,
-        seqNo: task.seqNo,
-        title: task.title,
-        description: task.description,
-        acceptanceCriteria: task.acceptanceCriteria,
-        branchName: task.branchName,
-        roomId: task.roomId,
+      thread: {
+        id: thread.id,
+        seqNo: thread.seqNo,
+        kind: thread.kind,
+        parentThreadId: thread.parentThreadId,
+        title: thread.title,
+        description: thread.description,
+        acceptanceCriteria: thread.acceptanceCriteria,
+        branchName: thread.branchName,
+        inputKeys: thread.inputKeys,
       },
       bot: bot ? { id: bot.id, name: bot.name, roleKind: bot.roleKind, engineId: bot.engineId } : null,
-      upstream,
+      blackboard,
       annotations,
-      peers,
-      siblingTasks,
+      children,
+      presets,
     }, null, 2);
   }
 
-  if (toolName === 'team_post_update') {
-    if (!task.roomId) return '当前任务未关联群聊频道，进展已仅记录于任务日志。';
-    const msg = postRoomMessage(task.roomId, {
-      taskId: task.id,
-      senderType: 'bot',
-      senderBotId: bot?.id || '',
-      messageKind: 'chat',
-      content: `[#${task.seqNo}] ${String(args.message || '').trim()}`,
+  if (toolName === 'team_publish_result') {
+    const artifacts = Array.isArray(args.artifacts) ? [...args.artifacts] : [];
+    if (args.artifactFilename && args.artifactContent !== undefined) {
+      const written = writeThreadArtifact(thread.workspace, rootId, args.artifactFilename, args.artifactContent);
+      artifacts.push({
+        ref: written.ref,
+        kind: String(args.artifactFilename).endsWith('.json') ? 'json' : 'file',
+        desc: args.artifactDesc || args.artifactFilename,
+      });
+    }
+    const entry = upsertBlackboardEntry(rootId, {
+      key: args.key,
+      producerThreadId: thread.id,
+      summary: args.summary,
+      data: args.data || {},
+      artifacts,
+      codeRef: args.codeRef || (thread.branchName ? { branch: thread.branchName, contractFiles: [] } : {}),
     });
-    notify({ workspace: task.workspace, kind: 'room', id: task.roomId });
-    return `已向群聊频道播报进展（消息 ID: ${msg.id}）。`;
+    notify({ workspace: thread.workspace, kind: 'blackboard', id: rootId });
+    return `已向共享黑板写入交接包 \`${entry.key}\`（${artifacts.length} 个产物引用）。`;
   }
 
-  if (toolName === 'team_message_peer') {
-    if (!bot) throw new Error('当前任务未绑定执行成员');
-    const allBots = listTeamBots();
-    const target = allBots.find((b) => b.id === args.targetBotId)
-      || allBots.find((b) => b.name.toLocaleLowerCase() === String(args.targetBotId || '').trim().toLocaleLowerCase());
-    if (!target) throw new Error(`未找到目标 AI 成员：${args.targetBotId}`);
-    const res = postPeerMessage({
-      taskId: task.id,
-      roomId: task.roomId,
-      fromBotId: bot.id,
-      toBotId: target.id,
-      content: args.message,
-    });
-    notify({ workspace: task.workspace, kind: 'room', id: task.roomId });
-    if (res.circuitBroken) return res.reason;
-    return `已向 ${target.name} 发送协作消息并投影至群聊（消息 ID: ${res.message.id}）。`;
+  if (toolName === 'team_read_blackboard') {
+    if (args.artifactRef) {
+      const file = readThreadArtifact(thread.workspace, rootId, args.artifactRef);
+      return file.content;
+    }
+    if (args.key) {
+      const entry = getBlackboardEntry(rootId, args.key);
+      return entry ? JSON.stringify(entry, null, 2) : `未找到黑板条目：${args.key}`;
+    }
+    return JSON.stringify(
+      listBlackboardEntries(rootId).map((e) => ({
+        key: e.key,
+        summary: e.summary,
+        artifacts: e.artifacts,
+        codeRef: e.codeRef,
+      })),
+      null,
+      2,
+    );
   }
 
   if (toolName === 'team_ask_human') {
-    postEscalation({
-      taskId: task.id,
-      roomId: task.roomId,
-      botId: bot?.id || '',
+    const { postThreadEscalation } = require('../team-thread-orchestrator.cjs');
+    postThreadEscalation(thread.id, {
       question: args.question,
       options: args.options || [],
     });
-    notify({ workspace: task.workspace, kind: 'task', id: task.id });
-    return '已将求助上报至指挥台收件箱并挂起等待人工回复。';
+    notify({ workspace: thread.workspace, kind: 'thread', id: thread.id });
+    return '已向待处理收件箱发起求助并挂起等待人工回复。';
   }
 
-  if (toolName === 'team_propose_dag') {
-    if (!task.roomId) throw new Error('提交 DAG 计划需要任务关联一个项目群聊频道');
-    const msg = proposeDagPlan({
-      roomId: task.roomId,
-      taskId: task.id,
-      botId: bot?.id || '',
+  if (toolName === 'team_propose_plan') {
+    const { proposeThreadPlan } = require('../team-thread-orchestrator.cjs');
+    const ev = proposeThreadPlan(thread.id, {
       summary: args.summary,
       nodes: args.nodes,
     });
-    notify({ workspace: task.workspace, kind: 'room', id: task.roomId });
-    return `已向群聊与指挥台提交含 ${Array.isArray(args.nodes) ? args.nodes.length : 0} 个节点的 DAG 审批卡片（ID: ${msg.id}）。`;
+    notify({ workspace: thread.workspace, kind: 'thread', id: thread.id });
+    return `已提交含 ${Array.isArray(args.nodes) ? args.nodes.length : 0} 条子线程的拆解计划审批卡（ID: ${ev.id}）。`;
+  }
+
+  if (toolName === 'team_ask_peer') {
+    const target = getThread(args.targetThreadId);
+    if (!target || target.workspace !== thread.workspace) {
+      throw new Error(`未找到目标线程：${args.targetThreadId}`);
+    }
+    const ev = appendThreadEvent(target.id, {
+      kind: 'system_notice',
+      content: `[来自线程 #${thread.seqNo}「${thread.title}」的窄问答] ${String(args.question || '').trim()}`,
+      payload: { fromThreadId: thread.id, kind: 'peer_question' },
+      resolved: false,
+    });
+    notify({ workspace: thread.workspace, kind: 'thread', id: target.id });
+    return `已向线程 #${target.seqNo} 发送点对点窄问题（事件 ID: ${ev.id}）。`;
   }
 
   if (toolName === 'team_submit_review_notes') {
     const notes = Array.isArray(args.notes) ? args.notes : [];
     for (const note of notes) {
       saveReviewAnnotation({
-        scopeKind: 'team_task',
-        scopeId: task.id,
+        scopeKind: 'team_thread',
+        scopeId: thread.id,
         targetKind: 'diff_line',
         filePath: note.filePath || '',
         side: 'right',
@@ -248,7 +315,7 @@ function executeTeamBridgeTool(toolName, args = {}, grant) {
         status: 'submitted',
       });
     }
-    notify({ workspace: task.workspace, kind: 'task', id: task.id });
+    notify({ workspace: thread.workspace, kind: 'thread', id: thread.id });
     return `已提交 ${notes.length} 条行级代码审阅批注。`;
   }
 
@@ -381,11 +448,18 @@ async function ensureTeamMcpBridgeServer() {
   return startingPromise;
 }
 
+function resolveStdioBridgeScript() {
+  const raw = path.join(__dirname, 'team-mcp-stdio.cjs');
+  const unpacked = raw.replace(/app\.asar(?=[\\/])/, 'app.asar.unpacked');
+  if (unpacked !== raw && fs.existsSync(unpacked)) return unpacked;
+  return raw;
+}
+
 async function issueTaskMcpBridgeGrant({ taskId, botId = '', onChange } = {}) {
   const url = await ensureTeamMcpBridgeServer();
   const token = crypto.randomBytes(24).toString('hex');
   tokenGrants.set(token, { taskId, botId, onChange });
-  const stdioScript = path.join(__dirname, 'team-mcp-stdio.cjs');
+  const stdioScript = resolveStdioBridgeScript();
   return {
     url,
     token,

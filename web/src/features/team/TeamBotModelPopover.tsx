@@ -22,6 +22,12 @@ const PERMISSION_CHOICES: Array<{ id: TeamEnginePermissionMode; label: string; t
   { id: 'full_auto', label: '全自动', title: '全部操作自动放行，不再逐条拦截' },
 ];
 
+const BUILTIN_PERMISSION_CHOICES: Array<{ id: TeamEnginePermissionMode; label: string; title: string }> = [
+  { id: 'cli_default', label: '跟随设置', title: '沿用 Pi Studio 全局与工作区权限策略' },
+  { id: 'workspace_auto', label: '工作区自动', title: '工作区内的安全读写与常规操作自动放行，高危操作仍需确认' },
+  { id: 'full_auto', label: '全自动', title: '除系统安全边界外全部操作自动放行' },
+];
+
 const EXTERNAL_MODEL_PRESETS: Record<string, Array<{ id: string; label: string }>> = {
   'claude-code': [
     { id: 'claude-sonnet-4-6', label: 'Claude Sonnet 4.6' },
@@ -216,7 +222,8 @@ export function TeamBotModelPopover({
         const label = REASONING_CHOICES.find((r) => r.id === patch.engineReasoning)?.label || patch.engineReasoning;
         toast.success(`「${bot.name}」推理强度已设为 ${label}`);
       } else if (patch.enginePermissionMode !== undefined) {
-        const label = PERMISSION_CHOICES.find((p) => p.id === patch.enginePermissionMode)?.label || patch.enginePermissionMode;
+        const choices = builtin ? BUILTIN_PERMISSION_CHOICES : PERMISSION_CHOICES;
+        const label = choices.find((p) => p.id === patch.enginePermissionMode)?.label || patch.enginePermissionMode;
         toast.success(`「${bot.name}」权限策略已设为「${label}」（立即生效）`);
       }
     } catch (cause) {
@@ -434,30 +441,28 @@ export function TeamBotModelPopover({
             </div>
           </div>
 
-          {!isBuiltin && (
-            <div className="tr-model-reasoning" role="radiogroup" aria-label="权限策略">
-              <span className="tr-model-reasoning-label">权限</span>
-              <div className="tr-model-reasoning-pills">
-                {PERMISSION_CHOICES.map((choice) => {
-                  const active = currentPermission === choice.id;
-                  return (
-                    <button
-                      key={choice.id}
-                      type="button"
-                      role="radio"
-                      aria-checked={active}
-                      disabled={saving}
-                      title={choice.title}
-                      className={active ? 'is-active' : undefined}
-                      onClick={() => void saveBotUpdate(activeBot, { enginePermissionMode: choice.id })}
-                    >
-                      {choice.label}
-                    </button>
-                  );
-                })}
-              </div>
+          <div className="tr-model-reasoning" role="radiogroup" aria-label="权限策略">
+            <span className="tr-model-reasoning-label">权限</span>
+            <div className="tr-model-reasoning-pills">
+              {(isBuiltin ? BUILTIN_PERMISSION_CHOICES : PERMISSION_CHOICES).map((choice) => {
+                const active = currentPermission === choice.id;
+                return (
+                  <button
+                    key={choice.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    disabled={saving}
+                    title={choice.title}
+                    className={active ? 'is-active' : undefined}
+                    onClick={() => void saveBotUpdate(activeBot, { enginePermissionMode: choice.id })}
+                  >
+                    {choice.label}
+                  </button>
+                );
+              })}
             </div>
-          )}
+          </div>
         </div>
       )}
     </div>

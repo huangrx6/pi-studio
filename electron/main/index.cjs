@@ -32,7 +32,7 @@ const { cleanupOrphanedAttachmentDirectories } = require('./domains/conversation
 const { flushConversationFileCleanup } = require('./domains/conversation/conversation-file-cleanup.cjs');
 const { shutdownTemporaryChats } = require('./domains/temporary-chat/temporary-chat.cjs');
 const { startPlanScheduler, stopPlanScheduler } = require('./domains/plans/scheduler.cjs');
-const { recoverTeamTasksOnStartup, shutdownTeamOrchestrator } = require('./domains/team/index.cjs');
+const { recoverTeamThreadsOnStartup, shutdownTeamOrchestrator } = require('./domains/team/index.cjs');
 const { registerIpc } = require('./ipc/index.cjs');
 const { attachLogsLivePush } = require('./domains/logs/ipc.cjs');
 const { shutdownTerminalSessions } = require('./domains/terminal/ipc.cjs');
@@ -261,7 +261,7 @@ if (primaryInstance) {
       }
       await initializeDurableRuntime();
       try {
-        recoverTeamTasksOnStartup();
+        recoverTeamThreadsOnStartup();
       } catch (error) {
         console.warn('[pi-studio] 团队任务崩溃恢复跳过', error?.message || error);
       }

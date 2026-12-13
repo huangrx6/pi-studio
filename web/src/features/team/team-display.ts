@@ -2,158 +2,171 @@ import type {
   TeamBotRoleKind,
   TeamDeliveryMode,
   TeamEngineInfo,
-  TeamTask,
-  TeamTaskPriority,
-  TeamTaskStatus,
+  TeamEnginePermissionMode,
+  TeamEngineReasoning,
+  TeamThread,
+  TeamThreadDisplayState,
 } from '../../types/team';
 
 export const ROLE_KIND_LABEL: Record<TeamBotRoleKind, string> = {
-  lead: '负责人',
-  worker: '执行成员',
+  lead: '主控',
+  worker: '执行者',
   reviewer: '审阅官',
   researcher: '研究员',
 };
 
-export const PRIORITY_LABEL: Record<TeamTaskPriority, string> = {
-  urgent: '紧急',
-  high: '高',
-  medium: '中',
-  low: '低',
+export const DISPLAY_STATE_LABEL: Record<TeamThreadDisplayState, string> = {
+  pending: '待启动',
+  running: '运行中',
+  needs_you: '需你决策',
+  ready: '待验收',
+  settled: '已归档',
 };
 
-export const STATUS_LABEL: Record<TeamTaskStatus, string> = {
-  backlog: '待分派',
-  planning: '待批方案',
+export const SUBSTATE_LABEL: Record<string, string> = {
+  draft: '草稿',
   queued: '排队中',
-  in_progress: '运行中',
-  blocked: '遇阻待决',
-  auto_reviewing: '自动初审',
-  in_review: '待验收',
-  changes_requested: '待精修',
-  done: '已完成',
-  cancelled: '已取消',
+  waiting_deps: '等上游',
+  preparing_worktree: '准备环境',
+  running: '运行中',
+  verifying: '验证中',
+  auto_reviewing: 'AI 初审',
+  awaiting_permission: '待授权',
+  awaiting_plan: '待批方案',
+  awaiting_plan_approval: '待批方案',
+  awaiting_human_reply: '遇阻待决',
+  relay_cap: '接力暂停',
+  interrupted: '已中断',
+  failed: '执行失败',
+  ready_for_review: '待验收',
+  merged: '已合并',
+  applied: '已应用',
+  pr_opened: '已建 PR',
+  archived: '已归档',
+  discarded: '已放弃',
 };
 
 export const DELIVERY_LABEL: Record<TeamDeliveryMode, string> = {
   merge: '合并到分支',
   apply: '应用到工作区',
-  pr: '推送分支并准备 PR 文案',
+  pr: '推送并生成 PR',
 };
 
-export type BoardColumnId = 'backlog' | 'planning' | 'active' | 'in_review' | 'done';
-
-export type BoardColumnDef = {
-  id: BoardColumnId;
-  label: string;
-  targetStatus: TeamTaskStatus;
-  statuses: TeamTaskStatus[];
-  hideWhenEmpty?: boolean;
+export const PERMISSION_MODE_LABEL: Record<TeamEnginePermissionMode, string> = {
+  cli_default: '按需确认',
+  workspace_auto: '工作区自动',
+  full_auto: '全自动',
 };
 
-export const BOARD_COLUMNS: BoardColumnDef[] = [
-  { id: 'backlog', label: '待分派', targetStatus: 'backlog', statuses: ['backlog'] },
-  { id: 'planning', label: '待批方案', targetStatus: 'planning', statuses: ['planning'], hideWhenEmpty: true },
-  {
-    id: 'active',
-    label: '进行中',
-    targetStatus: 'queued',
-    statuses: ['queued', 'in_progress', 'blocked', 'changes_requested', 'auto_reviewing'],
-  },
-  { id: 'in_review', label: '待验收', targetStatus: 'in_review', statuses: ['in_review'] },
-  { id: 'done', label: '已完成', targetStatus: 'done', statuses: ['done'] },
-];
-
-export type BoardFilters = {
-  query?: string;
-  botId?: string;
-  priority?: TeamTaskPriority | '';
+export const REASONING_LABEL: Record<TeamEngineReasoning, string> = {
+  default: '默认推理',
+  off: '关闭推理',
+  low: 'Low',
+  medium: 'Medium',
+  high: 'High',
+  max: 'Max',
 };
 
-export function filterBoardTasks(tasks: TeamTask[], filters: BoardFilters = {}): TeamTask[] {
-  const query = (filters.query || '').trim().toLocaleLowerCase();
-  return tasks.filter((task) => {
-    if (task.status === 'cancelled') return false;
-    if (filters.botId && task.assigneeBotId !== filters.botId) return false;
-    if (filters.priority && task.priority !== filters.priority) return false;
-    if (query) {
-      const haystack = `#${task.seqNo} ${task.title} ${task.description} ${task.branchName}`.toLocaleLowerCase();
-      if (!haystack.includes(query)) return false;
+export type SidebarMetric = {
+  text: string;
+  tone: 'neutral' | 'accent' | 'warning' | 'danger' | 'success';
+  diff?: { added: number; removed: number };
+};
+
+/**
+ * Returns the SINGLE highest-priority right-hand metric for a sidebar thread row
+ * following the v2.0 visual minimalism rule:
+ * 1. needs_you  -> urgent decision label
+ * 2. running    -> child progress (for orchestrator/race) or elapsed duration
+ * 3. ready      -> diff +add -del (or 待验收)
+ * 4. pending    -> 等上游 / 排队中
+ * 5. settled    -> 已合并 / 已归档
+ */
+export function resolveThreadSidebarMetric(
+  thread: TeamThread,
+  children: readonly TeamThread[] = [],
+  now = Date.now(),
+): SidebarMetric {
+  if (thread.displayState === 'needs_you') {
+    if (thread.internalSubstate === 'awaiting_permission') return { text: '待授权', tone: 'warning' };
+    if (thread.internalSubstate === 'awaiting_plan' || thread.internalSubstate === 'awaiting_plan_approval') {
+      return { text: '待批方案', tone: 'warning' };
     }
-    return true;
-  });
-}
-
-export function groupBoardTasks(tasks: TeamTask[], filters: BoardFilters = {}): Array<BoardColumnDef & { tasks: TeamTask[] }> {
-  const filtered = filterBoardTasks(tasks, filters);
-  return BOARD_COLUMNS
-    .map((column) => ({
-      ...column,
-      tasks: filtered.filter((task) => column.statuses.includes(task.status)),
-    }))
-    .filter((column) => !column.hideWhenEmpty || column.tasks.length > 0);
-}
-
-/** Simplified 5 user-facing Run states mapped from the 10 internal task statuses. */
-export type RunStageId = 'needs_you' | 'running' | 'in_review' | 'pending' | 'done';
-
-export const RUN_STAGE_ORDER: readonly RunStageId[] = ['needs_you', 'running', 'in_review', 'pending', 'done'];
-
-export const RUN_STAGE_META: Record<
-  RunStageId,
-  { label: string; tone: 'warning' | 'accent' | 'success' | 'neutral' }
-> = {
-  needs_you: { label: '需要你', tone: 'warning' },
-  running: { label: '运行中', tone: 'accent' },
-  in_review: { label: '待验收', tone: 'success' },
-  pending: { label: '待处理', tone: 'neutral' },
-  done: { label: '已完成', tone: 'neutral' },
-};
-
-export function runStageOfStatus(status: TeamTaskStatus): RunStageId | null {
-  switch (status) {
-    case 'blocked':
-    case 'changes_requested':
-      return 'needs_you';
-    case 'in_progress':
-    case 'auto_reviewing':
-    case 'planning':
-      return 'running';
-    case 'in_review':
-      return 'in_review';
-    case 'backlog':
-    case 'queued':
-      return 'pending';
-    case 'done':
-      return 'done';
-    default:
-      return null;
+    if (thread.internalSubstate === 'awaiting_human_reply') return { text: '遇阻', tone: 'warning' };
+    if (thread.internalSubstate === 'relay_cap') return { text: '接力暂停', tone: 'warning' };
+    if (thread.internalSubstate === 'failed') return { text: '失败', tone: 'danger' };
+    if (thread.internalSubstate === 'interrupted') return { text: '中断', tone: 'danger' };
+    return { text: '需处理', tone: 'warning' };
   }
+  if (thread.displayState === 'running') {
+    if (children.length > 0) {
+      const done = children.filter((c) => c.displayState === 'ready' || c.displayState === 'settled').length;
+      return { text: `${done}/${children.length}`, tone: 'accent' };
+    }
+    const elapsed = Math.max(0, now - (thread.updatedAt || thread.createdAt || now));
+    return { text: formatCompactDuration(elapsed), tone: 'accent' };
+  }
+  if (thread.displayState === 'ready') {
+    if (thread.addedLines > 0 || thread.removedLines > 0) {
+      return {
+        text: `+${thread.addedLines} -${thread.removedLines}`,
+        tone: 'success',
+        diff: { added: thread.addedLines, removed: thread.removedLines },
+      };
+    }
+    return { text: '待验收', tone: 'success' };
+  }
+  if (thread.displayState === 'pending') {
+    if (thread.internalSubstate === 'waiting_deps' || (thread.dependsOnIds && thread.dependsOnIds.length > 0)) {
+      return { text: '等上游', tone: 'neutral' };
+    }
+    return { text: '排队中', tone: 'neutral' };
+  }
+  if (thread.internalSubstate === 'merged') return { text: '已合并', tone: 'neutral' };
+  if (thread.internalSubstate === 'applied') return { text: '已应用', tone: 'neutral' };
+  if (thread.internalSubstate === 'pr_opened') return { text: 'PR', tone: 'neutral' };
+  return { text: '已归档', tone: 'neutral' };
 }
 
-export function groupRoomRuns(tasks: TeamTask[]): Array<{
-  stage: RunStageId;
-  label: string;
-  tone: 'warning' | 'accent' | 'success' | 'neutral';
-  tasks: TeamTask[];
-}> {
-  const buckets: Record<RunStageId, TeamTask[]> = {
-    needs_you: [],
-    running: [],
-    in_review: [],
-    pending: [],
-    done: [],
-  };
-  for (const task of tasks) {
-    const stage = runStageOfStatus(task.status);
-    if (stage) buckets[stage].push(task);
-  }
-  return RUN_STAGE_ORDER
-    .filter((stage) => buckets[stage].length > 0)
-    .map((stage) => ({
-      stage,
-      ...RUN_STAGE_META[stage],
-      tasks: buckets[stage],
-    }));
+export function formatCompactDuration(ms?: number): string {
+  if (!ms || ms < 1000) return '<1s';
+  const totalSec = Math.floor(ms / 1000);
+  if (totalSec < 60) return `${totalSec}s`;
+  const min = Math.floor(totalSec / 60);
+  if (min < 60) return `${min}m`;
+  const hr = Math.floor(min / 60);
+  return `${hr}h`;
+}
+
+export function formatRelativeTime(timestamp?: number, now = Date.now()): string {
+  if (!timestamp) return '';
+  const diff = Math.max(0, now - timestamp);
+  if (diff < 60_000) return '刚刚';
+  if (diff < 3_600_000) return `${Math.floor(diff / 60_000)} 分钟前`;
+  if (diff < 86_400_000) return `${Math.floor(diff / 3_600_000)} 小时前`;
+  const days = Math.floor(diff / 86_400_000);
+  if (days < 7) return `${days} 天前`;
+  return new Date(timestamp).toLocaleDateString('zh-CN', { month: 'short', day: 'numeric' });
+}
+
+export function formatDurationMs(ms?: number): string {
+  if (!ms || ms < 1000) return '<1s';
+  const totalSec = Math.round(ms / 1000);
+  const min = Math.floor(totalSec / 60);
+  const sec = totalSec % 60;
+  return min > 0 ? `${min}m ${sec}s` : `${sec}s`;
+}
+
+export function formatCostUsd(cost?: number): string {
+  if (!cost) return '$0.00';
+  return cost < 0.01 ? `$${cost.toFixed(4)}` : `$${cost.toFixed(2)}`;
+}
+
+export function workspaceLabel(cwd: string): string {
+  if (!cwd) return '未指定项目';
+  const clean = cwd.replace(/[\\/]+$/, '');
+  const idx = Math.max(clean.lastIndexOf('/'), clean.lastIndexOf('\\'));
+  return idx >= 0 ? clean.slice(idx + 1) : clean;
 }
 
 function readGitPathToken(input: string, start: number): { raw: string; end: number } | null {
@@ -250,19 +263,6 @@ export function splitUnifiedPatchByFile(patch: string): Record<string, string> {
     result[filePath] = `diff --git ${chunk}`;
   }
   return result;
-}
-
-export function formatDurationMs(ms?: number): string {
-  if (!ms || ms < 1000) return '<1s';
-  const totalSec = Math.round(ms / 1000);
-  const min = Math.floor(totalSec / 60);
-  const sec = totalSec % 60;
-  return min > 0 ? `${min}m ${sec}s` : `${sec}s`;
-}
-
-export function formatCostUsd(cost?: number): string {
-  if (!cost) return '$0.00';
-  return cost < 0.01 ? `$${cost.toFixed(4)}` : `$${cost.toFixed(2)}`;
 }
 
 export type EngineInstallAction =

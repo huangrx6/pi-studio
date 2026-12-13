@@ -43,10 +43,10 @@ import { botToTemplateDraft } from './team-bot-templates';
 import { ROLE_WATERMARK_TEXT, resolveBotCardTone } from './team-card-tones';
 import { TeamAvatarPicker, TeamBotAvatar } from './TeamBotAvatar';
 import { TeamBotTemplateEditorModal } from './TeamBotTemplateEditorModal';
-import { TeamBotDetailDrawer } from './TeamDetailDrawers';
+import { TeamBotDetailDrawer } from './TeamPresetDrawer';
 import { ENGINE_META, TeamEngineBadge, TeamEngineIcon } from './TeamEngineBadge';
 import { TeamHeroSculpture, TeamWorkspaceShell } from './TeamStage';
-import { useTeamWorkspace } from './useTeamWorkspace';
+import { useTeamPresets } from './useTeamPresets';
 
 const ROLE_OPTIONS: { value: TeamBotRoleKind; label: string }[] = [
   { value: 'lead', label: '团队负责人（Lead）' },
@@ -56,9 +56,15 @@ const ROLE_OPTIONS: { value: TeamBotRoleKind; label: string }[] = [
 ];
 
 const PERMISSION_OPTIONS: { value: TeamEnginePermissionMode; label: string }[] = [
-  { value: 'cli_default', label: '沿用 CLI 默认权限' },
-  { value: 'workspace_auto', label: '工作区自动编辑' },
-  { value: 'full_auto', label: 'Worktree 全自动（免逐条确认）' },
+  { value: 'cli_default', label: '按需确认（沿用 CLI 默认）' },
+  { value: 'workspace_auto', label: '工作区自动放行' },
+  { value: 'full_auto', label: '全自动（免逐条确认）' },
+];
+
+const BUILTIN_PERMISSION_OPTIONS: { value: TeamEnginePermissionMode; label: string }[] = [
+  { value: 'cli_default', label: '跟随 Studio 权限设置' },
+  { value: 'workspace_auto', label: '工作区自动放行' },
+  { value: 'full_auto', label: '全自动（除系统安全边界外）' },
 ];
 
 const REASONING_LABEL: Record<TeamEngineReasoning, string> = {
@@ -162,7 +168,7 @@ export function BotEditorDialog({
     }
   }, []);
 
-  const avatars = (resources?.avatars || []).slice(0, 18);
+  const avatars = resources?.avatars || [];
   const selectedEngine = useMemo(
     () => engines.find((e) => e.id === engineId) || engines[0] || null,
     [engines, engineId],
@@ -208,7 +214,7 @@ export function BotEditorDialog({
     <SettingsDialog
       title={bot ? `编辑 Bot · ${bot.name}` : template ? `从模板创建 · ${template.name}` : '新建 Bot'}
       description="为 Bot 设定角色指令，并绑定官方 CLI 引擎（优先走 ACP 长连接）与权限策略。"
-      action={bot ? '保存修改' : '创建成员'}
+      action={bot ? '保存修改' : '创建 Bot'}
       busy={busy}
       loading={false}
       error={error}
@@ -294,14 +300,23 @@ export function BotEditorDialog({
                   aria-checked={selected}
                   className={'tm-engine-option' + (selected ? ' is-selected' : '')}
                   onClick={() => {
+                    const prevEngineId = engineId;
                     setEngineId(engine.id);
                     setCopiedHint(false);
-                    if (!bot) {
+                    if (engine.id !== prevEngineId) {
                       const nextPref = teamSettings?.engines?.[engine.id];
-                      if (nextPref && engine.id !== 'pi-studio') {
-                        setEngineModel(nextPref.defaultModel || '');
-                        setEngineReasoning(nextPref.defaultReasoning || 'default');
-                        setEnginePermissionMode(nextPref.defaultPermissionMode || 'workspace_auto');
+                      if (engine.id === 'pi-studio') {
+                        setEngineModel('');
+                        if (!bot) {
+                          setEngineReasoning('default');
+                          setEnginePermissionMode('cli_default');
+                        }
+                      } else {
+                        setEngineModel(nextPref?.defaultModel || '');
+                        if (!bot) {
+                          setEngineReasoning(nextPref?.defaultReasoning || 'default');
+                          setEnginePermissionMode(nextPref?.defaultPermissionMode || 'cli_default');
+                        }
                       }
                     }
                     if (!engine.supportsChat && engine.supportsTerminal) {
@@ -394,7 +409,7 @@ export function BotEditorDialog({
           <Select
             label="权限预设"
             value={enginePermissionMode}
-            options={PERMISSION_OPTIONS}
+            options={isBuiltinEngine ? BUILTIN_PERMISSION_OPTIONS : PERMISSION_OPTIONS}
             onChange={(value) => setEnginePermissionMode(value as TeamEnginePermissionMode)}
           />
         </div>
@@ -655,7 +670,7 @@ export function TeamMembersView({
 }) {
   const toast = useToast();
   const confirmation = useActionConfirmation();
-  const { overview, loading, error, reload } = useTeamWorkspace();
+  const { data: overview, loading, error, reload } = useTeamPresets();
   const [resources, setResources] = useState<TeamBotResources | null>(null);
   const [engines, setEngines] = useState<TeamEngineInfo[]>([]);
   const [hosts, setHosts] = useState<TeamExecutionHost[]>([]);
@@ -714,25 +729,25 @@ export function TeamMembersView({
 
   const activeTaskByBotId = useMemo(() => {
     const map = new Map<string, { seqNo: number; title: string; status: string }>();
-    for (const task of overview?.tasks || []) {
-      if (task.assigneeBotId && (task.status === 'in_progress' || task.status === 'auto_reviewing')) {
-        if (!map.has(task.assigneeBotId)) {
-          map.set(task.assigneeBotId, { seqNo: task.seqNo, title: task.title, status: task.status });
+    for (const thread of overview?.threads || []) {
+      if (thread.botPresetId && thread.displayState === 'running') {
+        if (!map.has(thread.botPresetId)) {
+          map.set(thread.botPresetId, { seqNo: thread.seqNo, title: thread.title, status: thread.displayState });
         }
       }
     }
     return map;
-  }, [overview?.tasks]);
+  }, [overview?.threads]);
 
   const roomCountByBotId = useMemo(() => {
     const map = new Map<string, number>();
-    for (const room of overview?.rooms || []) {
-      for (const botId of room.botIds || []) {
-        map.set(botId, (map.get(botId) || 0) + 1);
+    for (const thread of overview?.threads || []) {
+      if (thread.botPresetId) {
+        map.set(thread.botPresetId, (map.get(thread.botPresetId) || 0) + 1);
       }
     }
     return map;
-  }, [overview?.rooms]);
+  }, [overview?.threads]);
 
   const inspectingBot = useMemo(
     () => (inspectingBotId && overview ? overview.bots.find((b) => b.id === inspectingBotId) || null : null),
@@ -768,9 +783,9 @@ export function TeamMembersView({
     const accepted = await confirmation.confirm({
       title: `删除 Bot「${bot.name}」？`,
       description: activeTask
-        ? `该成员正在执行任务 #${activeTask.seqNo}。删除后将永久移除成员配置，并从已加入的群聊中移出，无法恢复。`
-        : '删除后将永久移除该成员的引擎、模型与角色指令配置，并从已加入的群聊中移出，无法恢复。',
-      confirmLabel: '删除成员',
+        ? `该 Bot 正在执行任务 #${activeTask.seqNo}。删除后将永久移除 Bot 配置，并从已加入的群聊中移出，无法恢复。`
+        : '删除后将永久移除该 Bot 的引擎、模型与角色指令配置，并从已加入的群聊中移出，无法恢复。',
+      confirmLabel: '删除 Bot',
       tone: 'danger',
     });
     if (!accepted) return;
@@ -848,7 +863,8 @@ export function TeamMembersView({
               const shownModel = eId === 'pi-studio' ? (bot.model || '') : (bot.engineModel || '');
               const role = bot.roleKind || 'worker';
               const tone = resolveBotCardTone(bot.avatarId, role);
-              const isOnline = engineInfo ? engineInfo.available : eId === 'pi-studio';
+              const isRemoteHost = hostInfo?.kind === 'remote_ssh';
+              const isOnline = isRemoteHost || (engineInfo ? engineInfo.available : eId === 'pi-studio');
               const activeTask = activeTaskByBotId.get(bot.id);
               const roomCount = roomCountByBotId.get(bot.id) || 0;
               return (
@@ -860,7 +876,7 @@ export function TeamMembersView({
                   aria-label={`查看 ${bot.name} 详情`}
                   onClick={() => setInspectingBotId(bot.id)}
                   onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
+                    if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
                       e.preventDefault();
                       setInspectingBotId(bot.id);
                     }
@@ -891,7 +907,7 @@ export function TeamMembersView({
                         <button
                           type="button"
                           className="tm-char-action-btn"
-                          title="编辑成员"
+                          title="编辑 Bot"
                           aria-label={`编辑 ${bot.name}`}
                           onClick={() => {
                             setPreselectedEngineId(undefined);
@@ -903,7 +919,7 @@ export function TeamMembersView({
                         <button
                           type="button"
                           className="tm-char-action-btn is-danger"
-                          title="删除成员"
+                          title="删除 Bot"
                           aria-label={`删除 ${bot.name}`}
                           onClick={() => void handleDeleteBot(bot)}
                         >
@@ -928,7 +944,7 @@ export function TeamMembersView({
                       <TeamEngineBadge
                         engineId={eId}
                         engineModel={shownModel || undefined}
-                        available={engineInfo?.available}
+                        available={isOnline}
                       />
                       <span className="tm-char-spec">
                         {roomCount > 0 ? (
@@ -963,7 +979,27 @@ export function TeamMembersView({
           <div className="tm-empty-stage">
             <TeamHeroSculpture art="members" />
             <h3>还没有配置 Team Bots</h3>
-            <p>点击右上角「新建 Bot」或进入「模板库」即可创建角色。</p>
+            <p>为团队创建具备不同引擎、权限与专属指令的 AI Bot，创建后即可拉入项目群聊协同工作。</p>
+            <div className="tm-empty-actions">
+              <button
+                type="button"
+                className="primary-button"
+                onClick={() => openCreateBlank(undefined)}
+              >
+                <Plus size={14} aria-hidden="true" />
+                新建 Bot
+              </button>
+              {onOpenTemplates && (
+                <button
+                  type="button"
+                  className="secondary-button"
+                  onClick={onOpenTemplates}
+                >
+                  <LayoutTemplate size={14} aria-hidden="true" />
+                  从模板库创建
+                </button>
+              )}
+            </div>
           </div>
         )}
       </section>

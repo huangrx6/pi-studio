@@ -622,6 +622,72 @@ function planText(state) {
   return `进度 ${done}/${visible.length}${lines.length ? `\n${lines.join('\n')}` : ''}`;
 }
 
+const STALE_TODO_ASSISTANT_STEPS = 2;
+const STALE_TODO_TOOL_CALLS = 3;
+
+function analyzeTurnTodoStaleness(messages) {
+  if (!Array.isArray(messages) || messages.length === 0) {
+    return { hasTurnTodo: false, assistantStepsSinceTodo: 0, nonTodoCallsSinceTodo: 0, stale: false };
+  }
+  let turnStart = 0;
+  for (let i = messages.length - 1; i >= 0; i -= 1) {
+    if (messages[i]?.role === 'user') {
+      turnStart = i + 1;
+      break;
+    }
+  }
+  let lastTodoIndex = -1;
+  for (let i = turnStart; i < messages.length; i += 1) {
+    const msg = messages[i];
+    if (!msg || typeof msg !== 'object') continue;
+    if (msg.role === 'toolResult' && msg.toolName === 'todo') {
+      lastTodoIndex = i;
+    } else if (msg.role === 'assistant' && Array.isArray(msg.content)) {
+      if (msg.content.some((block) => block?.type === 'toolCall' && block.name === 'todo')) {
+        lastTodoIndex = i;
+      }
+    }
+  }
+  if (lastTodoIndex < 0) {
+    return { hasTurnTodo: false, assistantStepsSinceTodo: 0, nonTodoCallsSinceTodo: 0, stale: false };
+  }
+  let assistantStepsSinceTodo = 0;
+  let nonTodoCallsSinceTodo = 0;
+  for (let i = lastTodoIndex + 1; i < messages.length; i += 1) {
+    const msg = messages[i];
+    if (msg?.role !== 'assistant' || !Array.isArray(msg.content)) continue;
+    const calls = msg.content.filter((block) => block?.type === 'toolCall' && block.name !== 'todo');
+    if (calls.length > 0) {
+      assistantStepsSinceTodo += 1;
+      nonTodoCallsSinceTodo += calls.length;
+    }
+  }
+  const stale = assistantStepsSinceTodo >= STALE_TODO_ASSISTANT_STEPS
+    || nonTodoCallsSinceTodo >= STALE_TODO_TOOL_CALLS;
+  return { hasTurnTodo: true, assistantStepsSinceTodo, nonTodoCallsSinceTodo, stale };
+}
+
+function formatStaleTodoReminder(details, stats) {
+  const tasks = Array.isArray(details?.tasks)
+    ? details.tasks.filter((task) => task && task.status !== 'deleted' && !task.archivedAt && !task.closedAt)
+    : [];
+  const incomplete = tasks.filter((task) => task.status !== 'completed');
+  if (incomplete.length === 0) return '';
+  const active = incomplete.find((task) => task.status === 'in_progress');
+  const nextPending = incomplete.find((task) => task.status === 'pending');
+  const doneCount = tasks.length - incomplete.length;
+  const activeDesc = active
+    ? `#${active.id}「${active.activeForm || active.subject}」`
+    : '无进行中步骤';
+  const nextHint = active && nextPending
+    ? `例如 todo(action="complete", id=${active.id}, nextId=${nextPending.id}) 或 todo(action="sync", items=[...])`
+    : '例如 todo(action="sync", items=[...])';
+  return [
+    `[任务进度同步提醒] 你在最近 ${stats.assistantStepsSinceTodo} 轮中已连续执行 ${stats.nonTodoCallsSinceTodo} 次工具调用，但尚未更新 todo 清单（当前进度 ${doneCount}/${tasks.length}，仍停留在 ${activeDesc}）。`,
+    `如果当前步骤已经完成或你已开始后续修复/步骤，请在本轮与工具调用并行调用 todo（${nextHint}）实时同步状态，避免界面进度条长时间停滞。`,
+  ].join('\n');
+}
+
 function createStudioTodoExtension(durable) {
   const { defineExtension, defineTool } = durable;
   const Type = toolSchema;
@@ -647,6 +713,7 @@ function createStudioTodoExtension(durable) {
       'Use scope="goal" for work on the active persistent goal, including resumes; list that scope before creating tasks. Use scope="turn" for independent requests.',
       'For multi-step work (3+ steps), prefer action="sync" to publish or update the full ordered checklist in one call (or createMany with step 1 status="in_progress", and complete with nextId to advance atomically).',
       'Call todo in parallel with the first tool call of each step so progress updates immediately with zero extra turn latency. Give the active step a concise present-tense activeForm (e.g. "正在检查主题样式") so the live status stays informative.',
+      'ALWAYS update todo immediately as soon as any step finishes or you move to a different item (never finish multiple checklist items without updating todo in between).',
       'Keep one task in_progress at a time, mark the final step completed before your final reply, and skip todo for simple one-step requests.',
     ].join(' '),
     parameters: Type.Object({
@@ -701,6 +768,32 @@ function createStudioTodoExtension(durable) {
 
   return defineExtension({
     name: 'studio-todo',
+    hooks: [
+      durable.hook(durable.GenerationTask, {
+        async beforeRequest(request, api, context) {
+          if (!Array.isArray(request?.messages) || request.messages.length === 0) return undefined;
+          const stats = analyzeTurnTodoStaleness(request.messages);
+          if (!stats.stale) return undefined;
+          try {
+            const details = await readTodoDetails(durable, api, api.conversationId, context);
+            const reminder = formatStaleTodoReminder(details, stats);
+            if (!reminder) return undefined;
+            return {
+              messages: [
+                ...request.messages,
+                {
+                  role: 'system',
+                  content: reminder,
+                  timestamp: request.messages.at(-1)?.timestamp ?? 0,
+                },
+              ],
+            };
+          } catch {
+            return undefined;
+          }
+        },
+      }),
+    ],
     tools: [todo],
   });
 }
@@ -710,8 +803,10 @@ module.exports = {
   readTodoDetails,
   readTodoHistory,
   TODO_SCHEMA_VERSION,
+  analyzeTurnTodoStaleness,
   applyTodoMutation,
   createStudioTodoExtension,
   emptyTodoState,
+  formatStaleTodoReminder,
   normalizeTodoState,
 };

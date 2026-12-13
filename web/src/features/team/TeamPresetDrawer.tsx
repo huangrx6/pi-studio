@@ -1,0 +1,139 @@
+import { BookmarkPlus, Copy, Edit3, Trash2, UserPlus } from 'lucide-react';
+import { SideDrawer } from '../../shared/ui/SideDrawer';
+import type {
+  TeamBot,
+  TeamBotTemplateRecord,
+  TeamEngineInfo,
+  TeamExecutionHost,
+} from '../../types/team';
+import { ROLE_KIND_LABEL } from './team-display';
+import { TeamBotAvatar } from './TeamBotAvatar';
+import { TeamEngineBadge } from './TeamEngineBadge';
+
+export function TeamBotDetailDrawer({
+  bot,
+  engine,
+  host,
+  onClose,
+  onEdit,
+  onSaveAsTemplate,
+  onDelete,
+}: {
+  bot: TeamBot;
+  engine?: TeamEngineInfo;
+  host?: TeamExecutionHost;
+  onClose: () => void;
+  onEdit: () => void;
+  onSaveAsTemplate: () => void;
+  onDelete: () => void;
+}) {
+  return (
+    <SideDrawer label={bot.name} onClose={onClose}>
+      <div className="t2-drawer-body">
+        <div className="t2-drawer-hero">
+          <TeamBotAvatar id={bot.avatarId} className="t2-avatar-sm" />
+          <div>
+            <strong>{bot.name}</strong>
+            <div className="t2-muted">{bot.title || ROLE_KIND_LABEL[bot.roleKind || 'worker']}</div>
+          </div>
+          <TeamEngineBadge
+            engineId={bot.engineId || 'pi-studio'}
+            engineModel={bot.engineId && bot.engineId !== 'pi-studio' ? bot.engineModel : bot.model}
+          />
+        </div>
+
+        {bot.description && <p className="t2-inbox-content">{bot.description}</p>}
+
+        <dl className="t2-insp-kv">
+          <div><dt>引擎</dt><dd>{engine?.name || bot.engineId || 'Pi Studio'}</dd></div>
+          <div><dt>执行主机</dt><dd>{host?.name || '本机'}</dd></div>
+          <div><dt>默认隔离</dt><dd>{bot.defaultIsolation === 'workspace' ? '共享主目录' : 'Worktree 隔离'}</dd></div>
+        </dl>
+
+        {bot.instructions && (
+          <div className="t2-insp-section">
+            <div className="t2-insp-title">系统指令</div>
+            <pre className="t2-code-snippet">{bot.instructions}</pre>
+          </div>
+        )}
+
+        <div className="t2-event-card-actions">
+          <button type="button" className="t2-btn t2-btn-primary" onClick={onEdit}>
+            <Edit3 size={13} />
+            <span>编辑预设</span>
+          </button>
+          <button type="button" className="t2-btn" onClick={onSaveAsTemplate}>
+            <BookmarkPlus size={13} />
+            <span>另存模板</span>
+          </button>
+          <button type="button" className="t2-btn t2-btn-danger" onClick={onDelete}>
+            <Trash2 size={13} />
+            <span>删除</span>
+          </button>
+        </div>
+      </div>
+    </SideDrawer>
+  );
+}
+
+export function TeamTemplateDetailDrawer({
+  template,
+  onClose,
+  onCreateBot,
+  onEdit,
+  onDuplicate,
+  onDelete,
+}: {
+  template: TeamBotTemplateRecord;
+  onClose: () => void;
+  onCreateBot: () => void;
+  onEdit?: () => void;
+  onDuplicate: () => void;
+  onDelete?: () => void;
+}) {
+  return (
+    <SideDrawer label={template.name} onClose={onClose}>
+      <div className="t2-drawer-body">
+        <div className="t2-drawer-hero">
+          <TeamBotAvatar id={template.avatarId} className="t2-avatar-sm" />
+          <div>
+            <strong>{template.name}</strong>
+            <div className="t2-muted">{template.title || ROLE_KIND_LABEL[template.roleKind || 'worker']}</div>
+          </div>
+        </div>
+
+        {template.description && <p className="t2-inbox-content">{template.description}</p>}
+
+        {template.instructions && (
+          <div className="t2-insp-section">
+            <div className="t2-insp-title">角色提示词</div>
+            <pre className="t2-code-snippet">{template.instructions}</pre>
+          </div>
+        )}
+
+        <div className="t2-event-card-actions">
+          <button type="button" className="t2-btn t2-btn-primary" onClick={onCreateBot}>
+            <UserPlus size={13} />
+            <span>以此创建 Bot</span>
+          </button>
+          {onEdit && (
+            <button type="button" className="t2-btn" onClick={onEdit}>
+              <Edit3 size={13} />
+              <span>编辑</span>
+            </button>
+          )}
+          <button type="button" className="t2-btn" onClick={onDuplicate}>
+            <Copy size={13} />
+            <span>复制模板</span>
+          </button>
+          {onDelete && (
+            <button type="button" className="t2-btn t2-btn-danger" onClick={onDelete}>
+              <Trash2 size={13} />
+              <span>删除</span>
+            </button>
+          )}
+        </div>
+      </div>
+    </SideDrawer>
+  );
+}

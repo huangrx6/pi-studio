@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   AlertTriangle,
@@ -14,6 +14,7 @@ import {
   X,
 } from 'lucide-react';
 import { FileKindIcon } from '../../shared/files/FileKindIcon';
+import { useActionConfirmation } from '../../shared/ui/ConfirmDialog';
 import type { TeamMergeConflictFile, TeamMergeConflictReport } from '../../types/team';
 import {
   buildMergeHunks,
@@ -24,12 +25,29 @@ import {
   type MergeHunkChoice,
 } from './team-merge-hunks';
 
+const CONFLICT_KIND_LABEL: Record<string, string> = {
+  both_modified: '双方修改',
+  both_added: '双方新增',
+  deleted_by_us: '本地已删除',
+  deleted_by_them: '任务已删除',
+  added_by_us: '本地新增',
+  added_by_them: '任务新增',
+  both_deleted: '双方删除',
+};
+
+function formatHunkRange(startLine: number, lineCount: number): string {
+  if (lineCount <= 0) return '空（已删除）';
+  const endLine = startLine + lineCount - 1;
+  return startLine === endLine ? `L${startLine}（1 行）` : `L${startLine}–${endLine}（${lineCount} 行）`;
+}
+
 type FileResolveState = {
   hunks: MergeHunk[];
   trailingNewline: boolean;
   choices: Record<string, MergeHunkChoice>;
   manualMode: boolean;
   manualText: string;
+  manualDirty: boolean;
 };
 
 function createInitialFileState(file: TeamMergeConflictFile): FileResolveState {
@@ -44,6 +62,7 @@ function createInitialFileState(file: TeamMergeConflictFile): FileResolveState {
     choices,
     manualMode: false,
     manualText: composeMergedText(hunks, choices, trailingNewline),
+    manualDirty: false,
   };
 }
 
@@ -76,6 +95,7 @@ export function TeamMergeConflictModal({
   onDiscardWorktree?: () => void;
   onApplyResolved: (resolvedFiles: Record<string, string>) => Promise<void>;
 }) {
+  const confirmation = useActionConfirmation();
   const [selectedPath, setSelectedPath] = useState(report.conflicts[0]?.filePath || '');
   const [statesByFile, setStatesByFile] = useState<Record<string, FileResolveState>>(() => {
     const initial: Record<string, FileResolveState> = {};
@@ -85,16 +105,39 @@ export function TeamMergeConflictModal({
     return initial;
   });
 
+  const hasUnsavedProgress = useMemo(
+    () => Object.values(statesByFile).some((st) => (
+      st.manualDirty || Object.values(st.choices).some((choice) => choice !== 'pending')
+    )),
+    [statesByFile],
+  );
+
+  const requestClose = useCallback(async () => {
+    if (busy) return;
+    if (hasUnsavedProgress) {
+      const accepted = await confirmation.confirm({
+        title: '放弃当前的冲突解决进度？',
+        description: '关闭后已采纳的代码块选择与手工编辑内容不会被保留。',
+        confirmLabel: '放弃并关闭',
+        tone: 'danger',
+        kind: 'discard',
+      });
+      if (!accepted) return;
+    }
+    onClose();
+  }, [busy, confirmation, hasUnsavedProgress, onClose]);
+
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
       if (event.key === 'Escape' && !busy) {
+        if (document.querySelector('[role="alertdialog"]')) return;
         event.preventDefault();
-        onClose();
+        void requestClose();
       }
     }
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [busy, onClose]);
+  }, [busy, requestClose]);
 
   const activeFile = useMemo(
     () => report.conflicts.find((f) => f.filePath === selectedPath) || report.conflicts[0] || null,
@@ -126,6 +169,7 @@ export function TeamMergeConflictModal({
       return {
         ...prev,
         manualMode: false,
+        manualDirty: false,
         choices: nextChoices,
         manualText: composeMergedText(prev.hunks, nextChoices, prev.trailingNewline),
       };
@@ -141,6 +185,7 @@ export function TeamMergeConflictModal({
       return {
         ...prev,
         manualMode: false,
+        manualDirty: false,
         choices: nextChoices,
         manualText: composeMergedText(prev.hunks, nextChoices, prev.trailingNewline),
       };
@@ -151,7 +196,7 @@ export function TeamMergeConflictModal({
     updateActiveState((prev) => ({
       ...prev,
       manualMode: nextManual,
-      manualText: nextManual
+      manualText: nextManual && !prev.manualDirty
         ? composeMergedText(prev.hunks, prev.choices, prev.trailingNewline)
         : prev.manualText,
     }));
@@ -174,7 +219,8 @@ export function TeamMergeConflictModal({
     : 0;
 
   return createPortal(
-    <div className="tmc-backdrop" role="presentation" onClick={() => !busy && onClose()}>
+    <>
+    <div className="tmc-backdrop" role="presentation" onClick={() => void requestClose()}>
       <section
         className="tmc-modal"
         role="dialog"
@@ -204,7 +250,7 @@ export function TeamMergeConflictModal({
               className="td-close-btn"
               aria-label="关闭合并冲突窗口"
               disabled={busy}
-              onClick={onClose}
+              onClick={() => void requestClose()}
             >
               <X size={15} />
             </button>
@@ -229,7 +275,7 @@ export function TeamMergeConflictModal({
               >
                 <FileKindIcon path={file.filePath} />
                 <span className="tmc-file-name" title={file.filePath}>{file.filePath}</span>
-                <span className="tmc-file-kind">{file.kind}</span>
+                <span className="tmc-file-kind">{CONFLICT_KIND_LABEL[file.kind] || file.kind}</span>
                 {solved ? (
                   <CheckCircle2 size={13} className="tmc-solved-icon" aria-label="已解决" />
                 ) : (
@@ -290,6 +336,7 @@ export function TeamMergeConflictModal({
                     type="button"
                     className="tmc-mini-btn"
                     title="重置当前文件选择"
+                    aria-label="重置当前文件选择"
                     onClick={() => applyAllForActiveFile('pending')}
                   >
                     <RotateCcw size={12} aria-hidden="true" />
@@ -328,7 +375,7 @@ export function TeamMergeConflictModal({
                       value={activeState.manualText}
                       onChange={(event) => {
                         const next = event.target.value;
-                        updateActiveState((prev) => ({ ...prev, manualText: next }));
+                        updateActiveState((prev) => ({ ...prev, manualText: next, manualDirty: true }));
                       }}
                     />
                   </div>
@@ -373,7 +420,7 @@ export function TeamMergeConflictModal({
                         <div className={`tmc-cell is-left ${choice === 'ours' || choice === 'both_lt' || choice === 'both_tl' ? 'is-picked' : ''}`}>
                           <div className="tmc-hunk-bar">
                             <span className="tmc-line-range">
-                              L{hunk.oursStartLine}–{hunk.oursStartLine + Math.max(0, hunk.oursLines.length - 1)}（{hunk.oursLines.length} 行）
+                              {formatHunkRange(hunk.oursStartLine, hunk.oursLines.length)}
                             </span>
                             <button
                               type="button"
@@ -452,7 +499,7 @@ export function TeamMergeConflictModal({
                               采纳右侧
                             </button>
                             <span className="tmc-line-range">
-                              L{hunk.theirsStartLine}–{hunk.theirsStartLine + Math.max(0, hunk.theirsLines.length - 1)}（{hunk.theirsLines.length} 行）
+                              {formatHunkRange(hunk.theirsStartLine, hunk.theirsLines.length)}
                             </span>
                           </div>
                           <pre className="tmc-code-block">
@@ -483,7 +530,7 @@ export function TeamMergeConflictModal({
             )}
           </div>
           <div className="tmc-footer-right">
-            <button type="button" className="secondary-button" disabled={busy} onClick={onClose}>
+            <button type="button" className="secondary-button" disabled={busy} onClick={() => void requestClose()}>
               取消
             </button>
             <button
@@ -498,7 +545,9 @@ export function TeamMergeConflictModal({
           </div>
         </footer>
       </section>
-    </div>,
+    </div>
+    {confirmation.dialog}
+    </>,
     document.body,
   );
 }

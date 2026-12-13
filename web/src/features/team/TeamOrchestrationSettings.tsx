@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  Database,
   GitBranch,
   GitMerge,
-  MessagesSquare,
   Network,
   RefreshCw,
   Sparkles,
@@ -17,16 +17,14 @@ import type {
   TeamBot,
   TeamEngineInfo,
   TeamIsolationMode,
-  TeamRoomViewMode,
   TeamSettings,
-  TeamWallIsolationMode,
 } from '../../types/team';
 import { ENGINE_META, TeamEngineIcon } from './TeamEngineBadge';
 import './styles/team-settings.css';
 
 const TEAM_CONCURRENCY_OPTIONS = [1, 2, 3, 4, 5, 6, 8].map((n) => ({
   value: String(n),
-  label: `${n} 个任务并行`,
+  label: `${n} 条线程并行`,
 }));
 
 const GLOBAL_CAP_OPTIONS = [
@@ -38,36 +36,17 @@ const GLOBAL_CAP_OPTIONS = [
   { value: '0', label: '不限制' },
 ];
 
-const RELAY_DEPTH_OPTIONS = [
-  { value: '0', label: '关闭自动接力' },
-  { value: '1', label: '最多 1 轮' },
-  { value: '2', label: '最多 2 轮（推荐）' },
-  { value: '3', label: '最多 3 轮' },
-  { value: '5', label: '最多 5 轮' },
+const AUTO_RELAY_OPTIONS = [
+  { value: '4', label: '最多 4 次自动回流' },
+  { value: '8', label: '最多 8 次自动回流' },
+  { value: '12', label: '最多 12 次自动回流（推荐）' },
+  { value: '20', label: '最多 20 次自动回流' },
+  { value: '30', label: '最多 30 次自动回流' },
 ];
 
 const ISOLATION_OPTIONS: Array<{ value: TeamIsolationMode; label: string }> = [
   { value: 'worktree', label: '独立 Git Worktree（推荐）' },
-  { value: 'workspace', label: '共享当前工作区' },
-];
-
-const ROOM_VIEW_MODE_OPTIONS: Array<{ value: TeamRoomViewMode; label: string }> = [
-  { value: 'chat', label: '群聊模式（默认）' },
-  { value: 'split', label: '群聊与终端并排' },
-  { value: 'cli-wall', label: '多 Bot CLI 终端墙' },
-];
-
-const CLI_WALL_ISOLATION_OPTIONS: Array<{ value: TeamWallIsolationMode; label: string }> = [
-  { value: 'worktree', label: '每成员独立 Worktree（推荐）' },
-  { value: 'shared', label: '共享当前项目目录' },
-];
-
-const MAX_ACTIVE_TERMINALS_OPTIONS = [
-  { value: '4', label: '最多 4 个活跃终端' },
-  { value: '6', label: '最多 6 个活跃终端' },
-  { value: '8', label: '最多 8 个活跃终端（推荐）' },
-  { value: '12', label: '最多 12 个活跃终端' },
-  { value: '16', label: '最多 16 个活跃终端' },
+  { value: 'workspace', label: '共享当前主目录' },
 ];
 
 const HIBERNATE_IDLE_OPTIONS = [
@@ -94,13 +73,14 @@ export function TeamOrchestrationSettings({
     if (forceRefresh) setRefreshing(true);
     else if (!silent) setLoading(true);
     try {
-      const [overview, engineList] = await Promise.all([
-        window.piApi.teamOverview(),
+      const [nextSettings, nextBots, engineList] = await Promise.all([
+        window.piApi.teamSettings(),
+        window.piApi.teamBotsList(),
         window.piApi.teamEngines({ forceRefresh }),
       ]);
-      setSettings(overview.settings);
-      setBots(overview.bots || []);
-      setEngines(engineList);
+      setSettings(nextSettings);
+      setBots(nextBots || []);
+      setEngines(engineList || []);
     } catch (cause) {
       if (!silent) toast.error(errorText(cause));
     } finally {
@@ -155,7 +135,7 @@ export function TeamOrchestrationSettings({
         iconPosition="end"
         meta={
           <>
-            统一配置 Team MCP 协作桥接、多智能体并发安全阀、群聊 Bot 接力深度与审阅交付策略。引擎启停与自检请前往
+            统一配置 Team MCP 零污染黑板桥接、并发安全阀、主控确定性回流上限与 Worktree 交付策略。引擎启停与自检请前往
             {onOpenEngines ? (
               <>
                 {' '}
@@ -178,8 +158,8 @@ export function TeamOrchestrationSettings({
       ) : (
         <>
           <PreferenceGroup
-            title="协作桥接与代理覆盖"
-            description="Pi Studio 内置 Team MCP 环回协作桥接，任务派发时自动以一次性 Bearer 令牌注入支持 MCP 的官方 CLI。"
+            title="Team MCP 零污染协作桥接"
+            description="Pi Studio 内置 Team MCP 环回协作桥接，线程启动时自动以一次性 Bearer 令牌注入，支持共享黑板发布、按需拉取与结构化回流。"
             actions={
               <button
                 type="button"
@@ -199,11 +179,11 @@ export function TeamOrchestrationSettings({
                 </span>
                 <div>
                   <h3>
-                    <span>Team MCP 协作桥接</span>
+                    <span>Team MCP v2.0 共享黑板桥接</span>
                     <span className="team-engine-tag is-ok">内置就绪</span>
                   </h3>
                   <p>
-                    使 Claude、Codex、OpenCode、Gemini 等外部 CLI 能直接读写团队上下文、发起求助升级与提交审阅结论，任务结束后自动撤销临时令牌。
+                    使 Claude、Codex、Antigravity、Gemini、OpenCode 等外部 CLI 通过结构化 Result Envelope 交换结论与产物，互不污染上下文。
                   </p>
                 </div>
               </div>
@@ -241,18 +221,18 @@ export function TeamOrchestrationSettings({
           </PreferenceGroup>
 
           <PreferenceGroup
-            title="并发配额与群聊接力"
-            description="团队任务配额与单聊子智能体互相隔离，外层安全阀防止多 CLI 同时跑满本机资源。"
+            title="并发配额与确定性回流"
+            description="控制同时运行的 Agent 线程数及主控线程被子线程回执自动唤醒的安全上限。"
           >
             <PreferenceRow
-              title="团队并行任务上限"
-              description="同一时间在独立 Worktree 中并行执行的团队看板任务数（不影响前台单聊）。"
+              title="并行协作线程上限"
+              description="同一时间在独立 Worktree 中并行执行的团队线程数（不影响前台单聊）。"
               control={
                 <div className="team-settings-select">
                   <Select
-                    label="团队并行任务上限"
+                    label="并行协作线程上限"
                     value={String(settings.maxConcurrentTasks)}
-                    onChange={(val) => void patchSettings({ maxConcurrentTasks: Number(val) }, '已更新团队并行上限')}
+                    onChange={(val) => void patchSettings({ maxConcurrentTasks: Number(val) }, '已更新并行线程上限')}
                     options={TEAM_CONCURRENCY_OPTIONS}
                   />
                 </div>
@@ -260,7 +240,7 @@ export function TeamOrchestrationSettings({
             />
             <PreferenceRow
               title="全局并发安全阀"
-              description="团队任务与单聊子智能体合计的最高并发保护上限，触达后新任务自动排队等待。"
+              description="团队线程与单聊子智能体合计的最高并发保护上限，触达后新线程自动排队等待。"
               control={
                 <div className="team-settings-select">
                   <Select
@@ -273,50 +253,62 @@ export function TeamOrchestrationSettings({
               }
             />
             <PreferenceRow
-              title="群聊 Bot 互 @ 接力最大轮数"
-              description="当一位成员在项目群聊回复中 @ 另一位成员时，允许自动接力讨论的最大跳数（到达上限后强制收口）。"
+              title="主控自动回流唤醒上限"
+              description="单条主控线程（Orchestrator）连续被子线程回执自动唤醒的最大次数；触顶后转入「需我拍板」待人工一键续跑。"
               control={
                 <div className="team-settings-select">
                   <Select
-                    label="群聊 Bot 接力最大轮数"
-                    value={String(settings.maxRoomRelayDepth ?? 2)}
-                    onChange={(val) => void patchSettings({ maxRoomRelayDepth: Number(val) }, '已更新群聊接力深度')}
-                    options={RELAY_DEPTH_OPTIONS}
+                    label="主控自动回流唤醒上限"
+                    value={String(settings.maxAutoRelays ?? 12)}
+                    onChange={(val) => void patchSettings({ maxAutoRelays: Number(val) }, '已更新自动回流上限')}
+                    options={AUTO_RELAY_OPTIONS}
                   />
                 </div>
-              }
-            />
-            <PreferenceRow
-              title="DAG 计划批准后自动派发"
-              description="在群聊中批准 /plan 拆解出的依赖图后，立即将无前置依赖的根节点任务投入执行队列。"
-              control={
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={settings.autoDispatchDag !== false}
-                  aria-label="DAG 计划批准后自动派发"
-                  className={`switch ${settings.autoDispatchDag !== false ? 'is-on' : ''}`}
-                  onClick={() => void patchSettings({ autoDispatchDag: settings.autoDispatchDag === false })}
-                >
-                  <span />
-                </button>
               }
             />
           </PreferenceGroup>
 
           <PreferenceGroup
-            title="审阅、隔离与交付策略"
-            description="控制新任务默认工作区隔离方式、自动 AI 审阅行为以及合并交付后的工作树回收。"
+            title="隔离、终端休眠与交付策略"
+            description="控制新建线程默认隔离方式、Worktree 终端自动休眠、AI 审阅行为及交付后清理。"
           >
             <PreferenceRow
-              title="任务完成后自动触发 AI 审查"
-              description="开发任务完成后，自动由独立审阅官以只读上下文审查代码 Diff 并写入行级批注。"
+              title="默认工作区隔离方式"
+              description="新建协作线程时默认采用的 Git 隔离模式。"
+              control={
+                <div className="team-settings-select">
+                  <Select
+                    label="默认工作区隔离方式"
+                    value={settings.defaultIsolation || 'worktree'}
+                    onChange={(val) => void patchSettings({ defaultIsolation: val as TeamIsolationMode }, '已更新默认隔离方式')}
+                    options={ISOLATION_OPTIONS}
+                  />
+                </div>
+              }
+            />
+            <PreferenceRow
+              title="线程终端空闲自动休眠"
+              description="线程内置 Worktree Shell 长时间无活动时自动回收 PTY 进程，保留 256 KB 回放快照，切回时一键唤醒。"
+              control={
+                <div className="team-settings-select">
+                  <Select
+                    label="线程终端空闲自动休眠"
+                    value={String(settings.idleTerminalHibernateMinutes ?? 15)}
+                    onChange={(val) => void patchSettings({ idleTerminalHibernateMinutes: Number(val) }, '已更新终端自动休眠时长')}
+                    options={HIBERNATE_IDLE_OPTIONS}
+                  />
+                </div>
+              }
+            />
+            <PreferenceRow
+              title="线程完成后自动触发 AI 审查"
+              description="编码线程产出变更并转入待验收前，自动由审阅官以只读上下文审查 Diff 并写入行级批注。"
               control={
                 <button
                   type="button"
                   role="switch"
                   aria-checked={Boolean(settings.autoReviewOnComplete)}
-                  aria-label="任务完成后自动触发 AI 审查"
+                  aria-label="线程完成后自动触发 AI 审查"
                   className={`switch ${settings.autoReviewOnComplete ? 'is-on' : ''}`}
                   onClick={() => void patchSettings({ autoReviewOnComplete: !settings.autoReviewOnComplete })}
                 >
@@ -326,7 +318,7 @@ export function TeamOrchestrationSettings({
             />
             <PreferenceRow
               title="默认自动审阅官"
-              description="当任务未单独指定审阅官时，自动或手动触发「AI 自动审查」默认调用的成员。"
+              description="自动或手动触发「AI 审查」时默认调用的 Bot 预设。"
               control={
                 <div className="team-settings-select">
                   <Select
@@ -339,14 +331,14 @@ export function TeamOrchestrationSettings({
               }
             />
             <PreferenceRow
-              title="合并交付后自动清理工作树"
+              title="合并交付后自动清理 Worktree"
               description="代码成功合并到目标分支后，自动移除临时 Git Worktree 与特性分支保持仓库整洁。"
               control={
                 <button
                   type="button"
                   role="switch"
                   aria-checked={settings.autoCleanupWorktreeOnDelivery !== false}
-                  aria-label="合并交付后自动清理工作树"
+                  aria-label="合并交付后自动清理 Worktree"
                   className={`switch ${settings.autoCleanupWorktreeOnDelivery !== false ? 'is-on' : ''}`}
                   onClick={() => void patchSettings({ autoCleanupWorktreeOnDelivery: settings.autoCleanupWorktreeOnDelivery === false })}
                 >
@@ -354,115 +346,39 @@ export function TeamOrchestrationSettings({
                 </button>
               }
             />
-            <PreferenceRow
-              title="默认工作区隔离方式"
-              description="新建成员或直接派发开发任务时默认采用的 Git 隔离模式。"
-              control={
-                <div className="team-settings-select">
-                  <Select
-                    label="默认工作区隔离方式"
-                    value={settings.defaultIsolation || 'worktree'}
-                    onChange={(val) => void patchSettings({ defaultIsolation: val as TeamIsolationMode }, '已更新默认隔离方式')}
-                    options={ISOLATION_OPTIONS}
-                  />
-                </div>
-              }
-            />
           </PreferenceGroup>
 
           <PreferenceGroup
-            title="多群聊与 CLI 终端墙"
-            description="控制进入项目群聊时的默认视图、多 Bot 交互式 CLI 终端墙的目录隔离策略、全局 PTY 并发保护上限与空闲自动休眠。"
-          >
-            <PreferenceRow
-              title="群聊默认打开视图"
-              description="首次打开项目群聊时默认展示群聊对话流，还是直接进入多 Bot 并排 CLI 终端墙（每个群聊也可在顶栏随时独立切换）。"
-              control={
-                <div className="team-settings-select">
-                  <Select
-                    label="群聊默认打开视图"
-                    value={settings.defaultRoomViewMode || 'chat'}
-                    onChange={(val) => void patchSettings({ defaultRoomViewMode: val as TeamRoomViewMode }, '已更新群聊默认视图')}
-                    options={ROOM_VIEW_MODE_OPTIONS}
-                  />
-                </div>
-              }
-            />
-            <PreferenceRow
-              title="CLI 终端墙目录隔离策略"
-              description="独立 Worktree 避免多个交互式 CLI 同时改同一文件冲突；共享目录适合轻量查阅与本地联调。"
-              control={
-                <div className="team-settings-select">
-                  <Select
-                    label="CLI 终端墙目录隔离策略"
-                    value={settings.cliWallIsolationMode || 'worktree'}
-                    onChange={(val) => void patchSettings({ cliWallIsolationMode: val as TeamWallIsolationMode }, '已更新终端墙隔离策略')}
-                    options={CLI_WALL_ISOLATION_OPTIONS}
-                  />
-                </div>
-              }
-            />
-            <PreferenceRow
-              title="全局活跃 Bot 终端上限"
-              description="跨所有项目群聊同时保持运行态的最大交互式 CLI 进程数；超出后将自动休眠最久未操作的后台终端以节省内存。"
-              control={
-                <div className="team-settings-select">
-                  <Select
-                    label="全局活跃 Bot 终端上限"
-                    value={String(settings.maxActiveBotTerminals ?? 8)}
-                    onChange={(val) => void patchSettings({ maxActiveBotTerminals: Number(val) }, '已更新终端上限')}
-                    options={MAX_ACTIVE_TERMINALS_OPTIONS}
-                  />
-                </div>
-              }
-            />
-            <PreferenceRow
-              title="空闲终端自动休眠"
-              description="交互式 CLI 长时间无输入输出时自动保存末屏快照并回收子进程内存，再次点击一键 --resume 恢复会话。"
-              control={
-                <div className="team-settings-select">
-                  <Select
-                    label="空闲终端自动休眠"
-                    value={String(settings.idleTerminalHibernateMinutes ?? 15)}
-                    onChange={(val) => void patchSettings({ idleTerminalHibernateMinutes: Number(val) }, '已更新自动休眠时长')}
-                    options={HIBERNATE_IDLE_OPTIONS}
-                  />
-                </div>
-              }
-            />
-          </PreferenceGroup>
-
-          <PreferenceGroup
-            title="协作模式速览"
-            description="团队工作台支持按任务复杂度在群聊讨论、DAG 拆解与隔离并行开发之间自由切换。"
+            title="v2.0 协作架构速览"
+            description="以单线程为核心载体，彻底告别文本 @ 盲目接力与上下文爆炸。"
           >
             <div className="team-orch-guide-grid">
               <div className="team-orch-guide-card">
-                <span className="team-orch-guide-icon" aria-hidden="true"><MessagesSquare size={15} /></span>
+                <span className="team-orch-guide-icon" aria-hidden="true"><Network size={15} /></span>
                 <div>
-                  <h4>群聊 @ 接力协作</h4>
-                  <p>在项目群聊同时 @ 多位成员对齐方案，支持流式思考过程展示、引擎会话复用与受控互相接力。</p>
+                  <h4>确定性事件回流</h4>
+                  <p>子线程完成或失败时自动向父主控写入结构化回执并唤醒主控，同时按 DAG 依赖自动解锁下游子线程。</p>
                 </div>
               </div>
               <div className="team-orch-guide-card">
-                <span className="team-orch-guide-icon" aria-hidden="true"><Network size={15} /></span>
+                <span className="team-orch-guide-icon" aria-hidden="true"><Database size={15} /></span>
                 <div>
-                  <h4>/plan 只读拆解 DAG</h4>
-                  <p>先以只读模式调研代码并生成依赖计划审批卡，不污染分支；批准后自动按拓扑解锁子任务。</p>
+                  <h4>共享黑板零污染通信</h4>
+                  <p>只按依赖路径精准投影 Result Envelope，详细产物按需拉取，并可在检查器中人工改值后一键重跑下游。</p>
                 </div>
               </div>
               <div className="team-orch-guide-card">
                 <span className="team-orch-guide-icon" aria-hidden="true"><GitBranch size={15} /></span>
                 <div>
-                  <h4>隔离 Worktree 并行开发</h4>
-                  <p>每个编码任务独占命名分支与 Worktree，多个外部 CLI 同时改代码互不干扰，可随时中止或清理。</p>
+                  <h4>独立 Worktree 与方案竞速</h4>
+                  <p>每条线程默认独占命名分支与内置终端，支持多引擎 Best-of-N 并排对比并一键清理淘汰分支。</p>
                 </div>
               </div>
               <div className="team-orch-guide-card">
                 <span className="team-orch-guide-icon" aria-hidden="true"><GitMerge size={15} /></span>
                 <div>
-                  <h4>独立审查与三栏冲突合并</h4>
-                  <p>由另一引擎审阅官独立复核 Diff 并写入行级批注；合并遇冲突时直接打开三栏可视化合并弹框。</p>
+                  <h4>行级批注精修与三栏合并</h4>
+                  <p>在变更视图直接添加行级批注发回原地精修；合并遇冲突时直接打开三栏可视化冲突解决弹框。</p>
                 </div>
               </div>
             </div>

@@ -2,7 +2,38 @@
 
 const { getStudioDatabase } = require('../../../../core/studio-db.cjs');
 const { createStreamUpdates } = require('../../team-stream-updates.cjs');
-const { updateTaskRun, updateTeamTask } = require('../../team-store.cjs');
+const { updateThread } = require('../../team-thread-store.cjs');
+
+/** Map<botId, Set<{ sessionId: string, cwd: string }>> for live mid-turn permission updates. */
+const activeBotSessions = new Map();
+
+function applyPiStudioBotPermissionMode(sessionId, cwd, permissionMode) {
+  if (!sessionId) return;
+  try {
+    const { resetPolicy, writeMode } = require('../../../permissions/index.cjs');
+    if (permissionMode === 'workspace_auto' && typeof writeMode === 'function') {
+      writeMode('smart', { scope: 'session', cwd, sessionId });
+    } else if (permissionMode === 'full_auto' && typeof writeMode === 'function') {
+      writeMode('full', { scope: 'session', cwd, sessionId });
+    } else if (typeof resetPolicy === 'function') {
+      resetPolicy({ scope: 'session', cwd, sessionId });
+    }
+  } catch {
+    // Best-effort: permissions domain may be unavailable in minimal unit tests.
+  }
+}
+
+function updateActivePiStudioPermissionMode(botId, nextMode) {
+  if (!botId) return 0;
+  const entries = activeBotSessions.get(botId);
+  if (!entries || entries.size === 0) return 0;
+  let updated = 0;
+  for (const entry of entries) {
+    applyPiStudioBotPermissionMode(entry.sessionId, entry.cwd, nextMode);
+    updated += 1;
+  }
+  return updated;
+}
 
 function normalizeAssistantBlocks(content) {
   if (typeof content === 'string') {
@@ -13,7 +44,7 @@ function normalizeAssistantBlocks(content) {
   for (const block of content) {
     if (!block || typeof block !== 'object') continue;
     if (block.type === 'thinking' && !block.redacted && typeof block.thinking === 'string' && block.thinking.trim()) {
-      blocks.push({ type: 'thinking', thinking: block.thinking.slice(-12_000) });
+      blocks.push({ type: 'thinking', thinking: block.thinking.slice(-64_000) });
     } else if (block.type === 'toolCall' && typeof block.name === 'string') {
       blocks.push({
         type: 'toolCall',
@@ -71,6 +102,18 @@ async function executePiStudioAdapter({ task, bot, run, worktreeInfo, prompt, si
   }
   if (!row) throw new Error('无法创建团队任务执行会话');
 
+  applyPiStudioBotPermissionMode(sessionPublicId, worktreeInfo.cwd, bot.enginePermissionMode || 'cli_default');
+
+  const botSessionEntry = bot?.id ? { sessionId: sessionPublicId, cwd: worktreeInfo.cwd } : null;
+  if (botSessionEntry) {
+    let set = activeBotSessions.get(bot.id);
+    if (!set) {
+      set = new Set();
+      activeBotSessions.set(bot.id, set);
+    }
+    set.add(botSessionEntry);
+  }
+
   // Ensure mid-conversation bot model / reasoning switches take effect on reused sessions too.
   if (typeof configureConversation === 'function' && (!createdNew || requestedReasoning !== 'default')) {
     let targetModelRef = modelRef;
@@ -97,11 +140,17 @@ async function executePiStudioAdapter({ task, bot, run, worktreeInfo, prompt, si
     }
   }
 
-  if (!isEphemeral) {
-    if (task.conversationId !== sessionPublicId) {
-      updateTeamTask(task.id, { conversationId: sessionPublicId });
+  if (!isEphemeral && task.id) {
+    try {
+      if (task.conversationId !== sessionPublicId) {
+        updateThread(task.id, {
+          durableConversationId: sessionPublicId,
+          engineSessionId: sessionPublicId,
+        });
+      }
+    } catch {
+      // Best-effort: synthetic/ephemeral tasks may not correspond to a persisted thread.
     }
-    updateTaskRun(run.id, { conversationId: sessionPublicId, engineSessionId: sessionPublicId });
   }
 
   const conversation = await harness.conversation(Number(row.id), context);
@@ -111,9 +160,23 @@ async function executePiStudioAdapter({ task, bot, run, worktreeInfo, prompt, si
   let watching = false;
   let latestLiveBlocks = [];
   let latestTodoResult = null;
+  const committedBlocks = [];
   const toolProgress = new Map();
   const updates = createStreamUpdates(120, () => {
-    const content = [...toolProgress.values(), ...latestLiveBlocks.filter((block) => block.type !== 'toolCall')];
+    const committedToolIds = new Set(
+      committedBlocks.filter((block) => block.type === 'toolCall').map((block) => block.id),
+    );
+    const liveTail = [];
+    for (const block of latestLiveBlocks) {
+      if (block.type === 'toolCall') {
+        if (!committedToolIds.has(block.id)) {
+          liveTail.push(toolProgress.get(block.id) || { ...block, status: 'running' });
+        }
+      } else {
+        liveTail.push(block);
+      }
+    }
+    const content = [...committedBlocks, ...liveTail];
     onTranscriptUpdate?.([
       { role: 'user', content: [{ type: 'text', text: prompt }] },
       { role: 'assistant', content },
@@ -127,6 +190,22 @@ async function executePiStudioAdapter({ task, bot, run, worktreeInfo, prompt, si
         if (!event || signal?.aborted) return;
         if (event.type === 'transcript.appended') {
           for (const result of event.payload?.messages || []) {
+            if (result.role === 'assistant') {
+              const blocks = normalizeAssistantBlocks(result.content);
+              for (const block of blocks) {
+                if (block.type === 'toolCall') {
+                  const tracked = toolProgress.get(block.id) || { ...block, status: 'running' };
+                  tracked.arguments = block.arguments;
+                  toolProgress.set(block.id, tracked);
+                  if (!committedBlocks.includes(tracked)) committedBlocks.push(tracked);
+                } else {
+                  committedBlocks.push(block);
+                }
+              }
+              latestLiveBlocks = [];
+              updates.schedule();
+              continue;
+            }
             if (result.role !== 'toolResult') continue;
             if (result.toolName === 'todo' && result.details && Array.isArray(result.details.tasks)) {
               latestTodoResult = {
@@ -140,7 +219,7 @@ async function executePiStudioAdapter({ task, bot, run, worktreeInfo, prompt, si
             if (tool) {
               const text = normalizeAssistantBlocks(result.content).filter((block) => block.type === 'text').at(-1)?.text;
               tool.status = result.isError ? 'failed' : 'completed';
-              if (text) tool.output = text.slice(-1000);
+              if (text) tool.output = text.slice(-2000);
             }
             updates.schedule();
           }
@@ -158,7 +237,7 @@ async function executePiStudioAdapter({ task, bot, run, worktreeInfo, prompt, si
         for (const block of blocks) {
           if (block.type === 'toolCall' && !toolProgress.has(block.id)) {
             toolProgress.set(block.id, { ...block, status: 'running' });
-            if (toolProgress.size > 48) toolProgress.delete(toolProgress.keys().next().value);
+            if (toolProgress.size > 400) toolProgress.delete(toolProgress.keys().next().value);
           } else if (block.type === 'toolCall') {
             toolProgress.get(block.id).arguments = block.arguments;
           }
@@ -254,6 +333,13 @@ async function executePiStudioAdapter({ task, bot, run, worktreeInfo, prompt, si
       ],
     };
   } finally {
+    if (botSessionEntry && bot?.id) {
+      const set = activeBotSessions.get(bot.id);
+      if (set) {
+        set.delete(botSessionEntry);
+        if (set.size === 0) activeBotSessions.delete(bot.id);
+      }
+    }
     if (watching && typeof stopConversationWatch === 'function') {
       await stopConversationWatch(sessionPublicId, watchOwner).catch(() => {});
     }
@@ -270,5 +356,7 @@ async function executePiStudioAdapter({ task, bot, run, worktreeInfo, prompt, si
 }
 
 module.exports = {
+  applyPiStudioBotPermissionMode,
   executePiStudioAdapter,
+  updateActivePiStudioPermissionMode,
 };

@@ -7,4 +7,8 @@ module.exports = defineLazyFacade({}, [
   [() => require('./terminal-replay.cjs'), [
     'createTerminalReplay',
   ]],
+  [() => require('./terminal-sessions.cjs'), [
+    'shellForPlatform',
+    'shellArgsForPlatform',
+  ]],
 ]);

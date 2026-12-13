@@ -99,7 +99,7 @@ export const TEAM_BOT_TEMPLATES: TeamBotTemplateRecord[] = [
     defaultIsolation: 'worktree',
     tags: ['DAG 编排', '技术裁决'],
     description: '先通读代码与架构边界，将复杂需求拆解为可并行执行的依赖图并把关最终交付。',
-    instructions: '先阅读相关源码与仓库约定，给出边界清晰的拆解计划与验收标准；遇到架构权衡主动向指挥台发起求助而非臆断。',
+    instructions: '先阅读相关源码与仓库约定，给出边界清晰的拆解计划与验收标准；遇到架构权衡主动向频道发起求助而非臆断。',
     builtin: true,
   },
   {

@@ -38,7 +38,7 @@ const { themeBackground } = require('../../domains/appearance/theme.cjs');
 const { showMainWindow } = require('../window/index.cjs');
 const { openAndCheckForUpdates } = require('../../domains/updates/updater.cjs');
 const { interruptConversation } = require('../../domains/conversation/ipc-sessions.cjs');
-const { getTeamAttentionSnapshot, onTeamStateChanged } = require('../../domains/team/index.cjs');
+const { getThreadAttentionSnapshot, onTeamStateChanged } = require('../../domains/team/index.cjs');
 
 const POPOVER_WIDTH = 360;
 const COMPLETION_CHIME_GAP = 800;
@@ -76,16 +76,13 @@ function trayImage(running) {
 
 function safeTeamAttentionCounts() {
   try {
-    return getTeamAttentionSnapshot().counts;
+    return getThreadAttentionSnapshot().counts;
   } catch {
     return {
-      needsDecision: 0,
-      inReview: 0,
-      active: 0,
-      queued: 0,
-      done: 0,
-      totalBadge: 0,
-      maxConcurrent: 3,
+      total: 0,
+      needsYou: 0,
+      ready: 0,
+      running: 0,
     };
   }
 }
@@ -111,26 +108,26 @@ function refreshTray() {
   if (!tray || tray.isDestroyed()) return;
   const current = snapshot();
   const teamCounts = current.teamAttention || {};
-  const runningCount = current.running.length + Number(teamCounts.active || 0);
-  const attentionCount = current.attention.length + Number(teamCounts.needsDecision || 0);
+  const runningCount = current.running.length + Number(teamCounts.running || 0);
+  const attentionCount = current.attention.length + Number(teamCounts.needsYou || 0);
   const unreadErrorCount = current.recent.filter(item => item.unread && item.status === 'error').length;
   const title = attentionCount > 0 || unreadErrorCount > 0
     ? '!'
     : runningCount > 0
       ? String(runningCount)
-      : current.unreadCount > 0 || Number(teamCounts.inReview || 0) > 0
+      : current.unreadCount > 0 || Number(teamCounts.ready || 0) > 0
         ? '•'
         : '';
   if (process.platform === 'darwin') tray.setTitle(title, { fontType: 'monospacedDigit' });
   if (attentionCount > 0) {
-    tray.setToolTip(`${attentionCount} 项会话或团队决策待处理`);
+    tray.setToolTip(`${attentionCount} 项会话或协作线程决策待处理`);
   } else if (unreadErrorCount > 0) {
     tray.setToolTip(`${unreadErrorCount} 个 Pi 会话异常待查看`);
   } else if (runningCount > 0) {
     const names = current.running.slice(0, 2).map(item => item.title).join(' · ');
     tray.setToolTip(`${runningCount} 个任务/会话正在运行${names ? `\n${names}` : ''}`);
-  } else if (Number(teamCounts.inReview || 0) > 0) {
-    tray.setToolTip(`团队工作台有 ${teamCounts.inReview} 项成果待验收`);
+  } else if (Number(teamCounts.ready || 0) > 0) {
+    tray.setToolTip(`多智能体工作台有 ${teamCounts.ready} 条线程待验收`);
   } else if (current.recent.some(item => item.unread)) {
     tray.setToolTip('Pi Studio 有新的完成结果');
   } else {

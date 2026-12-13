@@ -21,6 +21,7 @@ import { DictationProvider } from './features/speech/DictationProvider';
 import { smartJoinInsertion } from './features/speech/target-router';
 import type { TeamRoute } from './features/team/TeamCanvas';
 import { AppSidebar, type HostsView, type MobileView, type PlansView, type SidebarSection } from './shell/sidebar/AppSidebar';
+import { readCachedNavigation } from './shell/layout/navigation-persistence';
 import { apiTypeOptions, settingsPages, type PluginWorkspaceSection, type SettingsTab } from './shell/layout/app-shell-config';
 import { AppDialogs } from './shell/layout/AppDialogs';
 import { QuitConfirmDialog } from './shell/layout/QuitConfirmDialog';
@@ -508,14 +509,14 @@ export function App() {
     })();
   };
 
-  const [plansView, setPlansView] = useState<PlansView>('schedule');
-  const [hostsView, setHostsView] = useState<HostsView>('list');
+  const [plansView, setPlansView] = useState<PlansView>(() => readCachedNavigation().plansView);
+  const [hostsView, setHostsView] = useState<HostsView>(() => readCachedNavigation().hostsView);
   const navigateTeam = useCallback((route: TeamRoute) => {
-    if (route.view === 'workspace' && route.cwd) foundation.expandWorkspace(route.cwd);
+    if ((route.view === 'thread' || route.view === 'new') && route.cwd) foundation.expandWorkspace(route.cwd);
     selectSection('team');
     setTeamRoute(route);
   }, [selectSection, setTeamRoute, foundation.expandWorkspace]);
-  const [mobileView, setMobileView] = useState<MobileView>('pairing');
+  const [mobileView, setMobileView] = useState<MobileView>(() => readCachedNavigation().mobileView);
   const {
     activeId: temporaryId,
     selection: temporaryModel,
@@ -537,15 +538,9 @@ export function App() {
   }, [settingsOpen, closeSettings]);
   const onSidebarSectionChange = useCallback((next: SidebarSection) => {
     void runInWorkbench(() => {
-      if (next === 'team' && teamRoute.view === 'inbox') {
-        const targetCwd = workspace || workspaces[0]?.cwd;
-        if (targetCwd) {
-          setTeamRoute({ view: 'workspace', cwd: targetCwd });
-        }
-      }
       selectSection(next);
     });
-  }, [runInWorkbench, selectSection, teamRoute.view, workspace, workspaces, setTeamRoute]);
+  }, [runInWorkbench, selectSection]);
   const onSidebarOpenSettings = useCallback((page?: Parameters<typeof openSettings>[0]) => { void openSettings(page); }, [openSettings]);
   const onSidebarOpenSearch = useCallback(() => setWorkspaceSearchOpen(true), [setWorkspaceSearchOpen]);
   const onSidebarRefreshList = useCallback(() => { void refreshConversationList(); }, [refreshConversationList]);
@@ -802,8 +797,8 @@ export function App() {
     : extensionPicker, [section, temporaryModel?.modelRef, extensionPicker]);
   const temporaryChat = section === 'temporary' ? allTemporaryHistory.find(row => row.id === temporaryId) : undefined;
   const sessionTitle = section === 'temporary' ? temporaryChat?.title || '临时对话'
-    : section === 'team' && teamRoute.view === 'workspace'
-      ? workspaces.find(item => item.cwd === teamRoute.cwd)?.rooms?.find(room => room.id === teamRoute.roomId)?.name || '团队群聊'
+    : section === 'team' && teamRoute.view === 'thread'
+      ? '协作线程'
       : session?.title || '对话';
   const chatTabTitle = workbench.shared || (section === 'temporary' && !temporaryChat) ? undefined : sessionTitle;
   const contentTabs = workbench.owner && (chatTabTitle || workbench.layout.tabs.length > 0) ? <SessionContentTabs
@@ -1208,10 +1203,10 @@ export function App() {
             selectSection('temporary');
             return openTemporaryHistory(id);
           }
-        } else if (target.startsWith('room:')) {
-          const roomId = target.slice('room:'.length);
-          const cwd = action.cwd || workspaces.find(item => item.rooms?.some(r => r.id === roomId))?.cwd;
-          if (roomId) navigateTeam({ view: 'workspace', cwd, roomId });
+        } else if (target.startsWith('thread:')) {
+          const threadId = target.slice('thread:'.length);
+          const cwd = action.cwd || workspace || workspaces[0]?.cwd;
+          if (threadId && cwd) navigateTeam({ view: 'thread', cwd, threadId });
         }
         return;
       }
@@ -1227,7 +1222,16 @@ export function App() {
       }
     });
   }), [toolKey, toolSessionId, temporaryId, section, workspaces, conversation.openSession, selectSection, openTemporaryHistory, navigateTeam, openFile, openSettingsPage, openTemporaryChat, runInWorkbench, sendPromptFromExtension, workbench.activate]);
-  const navigationReady = useSessionNavigation(foundation, conversation);
+  const navigationReady = useSessionNavigation(foundation, conversation, {
+    pluginSection: settingsWorkspace.state.pluginSection,
+    setPluginSection: settingsWorkspace.state.setPluginSection,
+    plansView,
+    setPlansView,
+    hostsView,
+    setHostsView,
+    mobileView,
+    setMobileView,
+  });
   const previousTree = useRef<{ cwd: string; owner: string }>();
   useEffect(() => {
     if (!navigationReady || !workbench.ready || !workbench.shared) return;
@@ -1331,19 +1335,6 @@ export function App() {
           onExpandSidebar={sidebarCollapsed ? () => setSidebarCollapsed(false) : undefined}
         /></Suspense>;
         if (section === 'team') return <Suspense fallback={null}><TeamCanvas
-          tabs={contentTabs}
-          documentTabs={workbench.layout.tabs.length > 0 ? contentTabs : undefined}
-          onActivateChat={() => workbench.activate('chat')}
-          gitControls={panelWorkspace && repositories.selected ? (
-            <GitStatusPicker
-              cwd={panelWorkspace}
-              status={gitStatus}
-              onOpenWorktree={cwd => runInWorkbench(async () => {
-                await loadState();
-                navigateTeam({ view: 'workspace', cwd });
-              })}
-            />
-          ) : undefined}
           route={teamRoute}
           onNavigate={navigateTeam}
           workspaces={workspaces}

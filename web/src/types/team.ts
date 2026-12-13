@@ -2,12 +2,32 @@ import type { SubagentRuntimeOverrides } from './subagent-types';
 
 export type TeamBotRoleKind = 'lead' | 'worker' | 'reviewer' | 'researcher';
 export type TeamIsolationMode = 'worktree' | 'workspace';
-export type TeamTaskPriority = 'urgent' | 'high' | 'medium' | 'low';
 export type TeamDeliveryMode = 'merge' | 'apply' | 'pr';
 export type TeamEnginePermissionMode = 'cli_default' | 'workspace_auto' | 'full_auto';
 export type TeamEngineLaunchMode = 'chat' | 'terminal';
 export type TeamEngineReasoning = 'default' | 'off' | 'low' | 'medium' | 'high' | 'max';
 export type TeamCapabilityMode = 'cli_native' | 'overlay_studio';
+export type TeamVisualTheme = 'anime' | 'sculpture';
+
+// ---- Multi-Agent Workbench v2.0 Core Domain Types ----
+export type TeamThreadKind = 'standalone' | 'orchestrator' | 'worker' | 'race_group';
+export type TeamThreadDisplayState = 'pending' | 'running' | 'needs_you' | 'ready' | 'settled';
+export type TeamThreadLaunchMode = 'direct' | 'plan' | 'race';
+export type TeamThreadTab = 'chat' | 'terminal' | 'diff';
+export type TeamRoute =
+  | { view: 'inbox'; cwd?: string }
+  | { view: 'members'; subview?: 'bots' | 'templates' }
+  | { view: 'new'; cwd?: string }
+  | { view: 'thread'; cwd: string; threadId: string; tab?: TeamThreadTab };
+export type TeamThreadEventKind =
+  | 'user_message'
+  | 'agent_turn'
+  | 'plan_proposal'
+  | 'permission_request'
+  | 'escalation'
+  | 'child_receipt'
+  | 'system_notice';
+export type TeamPermissionDecision = 'allow_once' | 'allow_turn' | 'allow_always' | 'deny';
 
 export type TeamCustomEngineConfig = {
   binaryPath?: string;
@@ -31,16 +51,16 @@ export type TeamEngineInfo = {
   mcpInjection: string;
   installHint: string;
   installCommand?: string;
-  acpInstallHint?: string;
-  acpAvailable?: boolean;
-  acpBinaryPath?: string;
-  acpMode?: 'native' | 'bridge' | 'none';
   reasoningLevels: TeamEngineReasoning[];
   available: boolean;
   binaryPath: string;
   version: string;
   error: string;
   checkedAt: number;
+  acpAvailable?: boolean;
+  acpMode?: 'native' | 'bridge';
+  acpBinaryPath?: string;
+  acpInstallHint?: string;
 };
 
 export type TeamExecutionHost = {
@@ -51,18 +71,6 @@ export type TeamExecutionHost = {
   host: string;
   defaultWorkdir: string;
 };
-
-export type TeamTaskStatus =
-  | 'backlog'
-  | 'planning'
-  | 'queued'
-  | 'in_progress'
-  | 'blocked'
-  | 'auto_reviewing'
-  | 'in_review'
-  | 'changes_requested'
-  | 'done'
-  | 'cancelled';
 
 export type TeamBot = {
   id: string;
@@ -94,33 +102,7 @@ export type TeamBot = {
   updatedAt?: number;
 };
 
-export type TeamBotInput = {
-  id?: string;
-  name: string;
-  title?: string;
-  avatarId?: string;
-  roleKind?: TeamBotRoleKind;
-  description?: string;
-  instructions?: string;
-  engineId?: string;
-  engineModel?: string;
-  engineReasoning?: TeamEngineReasoning;
-  enginePermissionMode?: TeamEnginePermissionMode;
-  engineLaunchMode?: TeamEngineLaunchMode;
-  executionHostId?: string;
-  capabilityMode?: TeamCapabilityMode;
-  enableTeamMcp?: boolean;
-  customEngine?: TeamCustomEngineConfig;
-  model?: string;
-  mcpServers?: string[] | null;
-  skills?: string[] | null;
-  harnessId?: string;
-  toolProfileId?: string;
-  permissionProfileId?: string;
-  runtimeOverrides?: SubagentRuntimeOverrides;
-  defaultIsolation?: TeamIsolationMode;
-  autoAcceptTasks?: boolean;
-};
+export type TeamBotInput = Omit<TeamBot, 'id' | 'createdAt' | 'updatedAt'> & { id?: string };
 
 export type TeamBotTemplateCategoryId = 'lead' | 'engineering' | 'quality' | 'research' | 'custom';
 
@@ -148,138 +130,8 @@ export type TeamBotTemplateRecord = {
   updatedAt?: number;
 };
 
-export type TeamBotTemplateInput = {
-  id?: string;
+export type TeamBotTemplateInput = Partial<Omit<TeamBotTemplateRecord, 'builtin' | 'createdAt' | 'updatedAt'>> & {
   name: string;
-  title?: string;
-  category?: TeamBotTemplateCategoryId;
-  avatarId?: string;
-  roleKind?: TeamBotRoleKind;
-  engineId?: string;
-  engineModel?: string;
-  engineReasoning?: TeamEngineReasoning;
-  enginePermissionMode?: TeamEnginePermissionMode;
-  engineLaunchMode?: TeamEngineLaunchMode;
-  executionHostId?: string;
-  capabilityMode?: TeamCapabilityMode;
-  enableTeamMcp?: boolean;
-  defaultIsolation?: TeamIsolationMode;
-  tags?: string[];
-  description?: string;
-  instructions?: string;
-};
-
-export type TeamSquadMemberSpec = {
-  name: string;
-  title?: string;
-  avatarId?: string;
-  roleKind: TeamBotRoleKind;
-  description?: string;
-  instructions?: string;
-  defaultIsolation?: TeamIsolationMode;
-};
-
-export type TeamSquad = {
-  id: string;
-  name: string;
-  description: string;
-  members: TeamSquadMemberSpec[];
-  builtin: boolean;
-  createdAt: number;
-  updatedAt: number;
-};
-
-export type TeamRoom = {
-  id: string;
-  name: string;
-  botIds: string[];
-  kind?: 'general' | 'channel' | 'feature';
-  leadBotId?: string;
-  squadId?: string;
-};
-
-export type TeamProjectState = {
-  bots: TeamBot[];
-  rooms: TeamRoom[];
-};
-
-export type TeamTaskRun = {
-  id: string;
-  taskId: string;
-  runNo: number;
-  trigger: 'dispatch' | 'review_feedback' | 'auto_review_fix' | 'manual_steer' | 'conflict_resolve';
-  botId: string;
-  engineId?: string;
-  engineSessionId?: string;
-  conversationId: string;
-  status: 'queued' | 'running' | 'completed' | 'failed' | 'stopped';
-  baseTree: string;
-  endTree: string;
-  addedLines: number;
-  removedLines: number;
-  changedFiles: number;
-  tokens: number;
-  costUsd: number;
-  durationMs: number;
-  summary: string;
-  error: string;
-  verifyResult: Record<string, unknown>;
-  startedAt: number;
-  finishedAt?: number;
-};
-
-export type TeamTask = {
-  id: string;
-  seqNo: number;
-  workspace: string;
-  roomId: string;
-  parentTaskId: string;
-  fanoutGroupId: string;
-  fanoutLabel: string;
-  title: string;
-  description: string;
-  acceptanceCriteria: string;
-  planMarkdown: string;
-  requirePlanApproval: boolean;
-  priority: TeamTaskPriority;
-  status: TeamTaskStatus;
-  assigneeBotId: string;
-  reviewerBotId: string;
-  conversationId: string;
-  worktreeId: string;
-  branchName: string;
-  baseBranch: string;
-  verifyStatus: 'none' | 'running' | 'passed' | 'failed';
-  verifySummary: Record<string, unknown>;
-  reviewVerdict: '' | 'approved' | 'commented' | 'changes_requested';
-  budgetUsd?: number;
-  maxTurns?: number;
-  totalTokens: number;
-  totalCostUsd: number;
-  lastError: string;
-  sortOrder: number;
-  createdAt: number;
-  updatedAt: number;
-  completedAt?: number;
-  dependsOnIds: string[];
-  blockedByOpenIds: string[];
-  latestRun: TeamTaskRun | null;
-  worktreeStatus: string;
-};
-
-export type TeamTaskInput = {
-  title: string;
-  description?: string;
-  acceptanceCriteria?: string;
-  priority?: TeamTaskPriority;
-  status?: TeamTaskStatus;
-  assigneeBotId?: string;
-  reviewerBotId?: string;
-  roomId?: string;
-  requirePlanApproval?: boolean;
-  dependsOnIds?: string[];
-  budgetUsd?: number | null;
-  maxTurns?: number | null;
 };
 
 export type TeamEnginePreference = {
@@ -304,56 +156,150 @@ export type TeamEngineHealthResult = {
   durationMs: number;
 };
 
-export type TeamVisualTheme = 'anime' | 'sculpture';
-export type TeamRoomViewMode = 'chat' | 'split' | 'cli-wall';
-
-export type TeamRoomActiveTask = Pick<TeamTask, 'id' | 'seqNo' | 'title' | 'status' | 'assigneeBotId'> & {
-  startedAt: number;
-  preview?: string;
-};
-export type TeamWallIsolationMode = 'worktree' | 'shared';
-
 export type TeamSettings = {
   maxConcurrentTasks: number;
   globalConcurrencyCap: number;
   defaultDeliveryByWorkspace: Record<string, TeamDeliveryMode>;
-  maxRoomRelayDepth?: number;
-  autoDispatchDag?: boolean;
+  maxAutoRelays?: number;
   autoReviewOnComplete?: boolean;
   defaultReviewerBotId?: string;
   autoCleanupWorktreeOnDelivery?: boolean;
   defaultIsolation?: TeamIsolationMode;
   visualTheme?: TeamVisualTheme;
-  defaultRoomViewMode?: TeamRoomViewMode;
-  cliWallIsolationMode?: TeamWallIsolationMode;
-  maxActiveBotTerminals?: number;
   idleTerminalHibernateMinutes?: number;
   engines?: Record<string, TeamEnginePreference>;
 };
 
-export type TeamFleetStats = {
-  active: number;
-  globalActive: number;
-  maxConcurrent: number;
-  globalConcurrencyCap: number;
-  queued: number;
-  blocked: number;
-  inReview: number;
-  done: number;
+export type TeamBlackboardArtifact = {
+  ref: string;
+  kind?: string;
+  desc?: string;
+};
+
+export type TeamBlackboardCodeRef = {
+  branch?: string;
+  commit?: string;
+  contractFiles?: string[];
+};
+
+export type TeamBlackboardEntry = {
+  rootThreadId: string;
+  key: string;
+  producerThreadId: string;
+  summary: string;
+  data: Record<string, unknown>;
+  artifacts: TeamBlackboardArtifact[];
+  codeRef: TeamBlackboardCodeRef;
+  updatedAt: number;
+};
+
+export type TeamThread = {
+  id: string;
+  seqNo: number;
+  workspace: string;
+  kind: TeamThreadKind;
+  parentThreadId: string;
+  title: string;
+  description: string;
+  acceptanceCriteria: string;
+  displayState: TeamThreadDisplayState;
+  internalSubstate: string;
+  botPresetId: string;
+  engineId: string;
+  model: string;
+  reasoning: TeamEngineReasoning;
+  permissionMode: TeamEnginePermissionMode;
+  isolation: TeamIsolationMode;
+  worktreeId: string;
+  branchName: string;
+  baseBranch: string;
+  executionHostId: string;
+  engineSessionId: string;
+  durableConversationId: string;
+  inputKeys: string[];
+  resultEnvelope: TeamBlackboardEntry | null;
+  verifyStatus: 'none' | 'running' | 'passed' | 'failed';
+  verifySummary: Record<string, unknown>;
+  reviewVerdict: '' | 'approved' | 'commented' | 'changes_requested';
+  addedLines: number;
+  removedLines: number;
+  changedFiles: number;
+  totalTokens: number;
   totalCostUsd: number;
+  autoRelayCount: number;
+  autoAdvance: boolean;
+  winnerThreadId: string;
+  lastError: string;
+  createdAt: number;
+  updatedAt: number;
+  settledAt?: number;
+  dependsOnIds: string[];
 };
 
-export type TeamOverview = {
-  bots: TeamBot[];
-  squads: TeamSquad[];
-  rooms: TeamRoom[];
-  tasks: TeamTask[];
-  settings: TeamSettings;
+export type TeamPlanNode = {
+  key: string;
+  title: string;
+  description?: string;
+  acceptanceCriteria?: string;
+  engineId?: string;
+  botPresetId?: string;
+  assigneeName?: string;
+  isolation?: TeamIsolationMode;
+  dependsOnKeys?: string[];
+  inputKeys?: string[];
+};
+
+export type TeamThreadEvent = {
+  id: string;
+  threadId: string;
+  turnNo: number;
+  kind: TeamThreadEventKind;
+  content: string;
+  payload: Record<string, unknown>;
+  resolved: boolean;
+  createdAt: number;
+};
+
+export type TeamThreadDetail = {
+  thread: TeamThread;
+  events: TeamThreadEvent[];
+  children: TeamThread[];
+  blackboard: TeamBlackboardEntry[];
   defaultDelivery: TeamDeliveryMode;
-  fleet: TeamFleetStats;
 };
 
-export type TeamTaskDiffFile = {
+export type TeamRaceVariantInput = {
+  label?: string;
+  engineId: string;
+  model?: string;
+  reasoning?: TeamEngineReasoning;
+  permissionMode?: TeamEnginePermissionMode;
+  botPresetId?: string;
+};
+
+export type TeamThreadCreateInput = {
+  launchMode?: TeamThreadLaunchMode;
+  kind?: TeamThreadKind;
+  parentThreadId?: string;
+  title?: string;
+  prompt?: string;
+  description?: string;
+  acceptanceCriteria?: string;
+  botPresetId?: string;
+  engineId?: string;
+  model?: string;
+  reasoning?: TeamEngineReasoning;
+  permissionMode?: TeamEnginePermissionMode;
+  isolation?: TeamIsolationMode;
+  executionHostId?: string;
+  inputKeys?: string[];
+  dependsOnIds?: string[];
+  autoAdvance?: boolean;
+  autoStart?: boolean;
+  variants?: TeamRaceVariantInput[];
+};
+
+export type TeamThreadDiffFile = {
   path: string;
   status: 'added' | 'modified' | 'deleted';
   added: number;
@@ -361,8 +307,8 @@ export type TeamTaskDiffFile = {
   binary: boolean;
 };
 
-export type TeamTaskDiff = {
-  taskId: string;
+export type TeamThreadDiff = {
+  threadId: string;
   worktreeId: string;
   branchName: string;
   baseBranch: string;
@@ -371,12 +317,12 @@ export type TeamTaskDiff = {
   changedFiles: number;
   totalAdded: number;
   totalRemoved: number;
-  files: TeamTaskDiffFile[];
+  files: TeamThreadDiffFile[];
   patch: string;
   inspectionError?: string;
 };
 
-export type TeamMergeConflictFile = {
+export type TeamMergeConflictItem = {
   filePath: string;
   kind: string;
   oursLabel: string;
@@ -386,24 +332,147 @@ export type TeamMergeConflictFile = {
   theirsContent: string;
 };
 
+export type TeamMergeConflictFile = TeamMergeConflictItem;
+
 export type TeamMergeConflictReport = {
-  taskId: string;
+  threadId: string;
   branchName: string;
   baseBranch: string;
-  conflicts: TeamMergeConflictFile[];
+  conflicts: TeamMergeConflictItem[];
 };
 
 export type TeamDeliverResult = {
   ok: boolean;
   mode: TeamDeliveryMode;
   changedFiles: number;
+  thread: TeamThread;
   branchName?: string;
   prTitle?: string;
   prBody?: string;
   autoStashed?: boolean;
   stashPopConflict?: boolean;
-  task: TeamTask;
 };
+
+export type TeamRaceVariantDetail = {
+  thread: TeamThread;
+  bot: { id: string; name: string; avatarId?: string; engineId?: string } | null;
+  diff: TeamThreadDiff;
+  metrics: {
+    verifyStatus: string;
+    changedFiles: number;
+    totalAdded: number;
+    totalRemoved: number;
+    tokens: number;
+    costUsd: number;
+    durationMs: number;
+    summary: string;
+  };
+};
+
+export type TeamRaceComparison = {
+  raceThreadId: string;
+  title: string;
+  workspace: string;
+  winnerThreadId: string;
+  displayState: TeamThreadDisplayState;
+  variants: TeamRaceVariantDetail[];
+};
+
+export type TeamRaceWinnerResult = {
+  ok: boolean;
+  raceThread: TeamThread;
+  winnerThread: TeamThread;
+  delivery: TeamDeliverResult | null;
+  discardedIds: string[];
+};
+
+export type TeamAttentionNeedsYouItem = {
+  id: string;
+  kind: 'permission_request' | 'plan_proposal' | 'escalation' | 'interrupted' | 'failed' | 'relay_cap';
+  threadId: string;
+  threadSeqNo: number;
+  threadTitle: string;
+  workspace: string;
+  engineId: string;
+  botName: string;
+  avatarId: string;
+  content: string;
+  payload: Record<string, unknown>;
+  createdAt: number;
+};
+
+export type TeamAttentionReadyItem = {
+  threadId: string;
+  seqNo: number;
+  title: string;
+  kind: TeamThreadKind;
+  parentThreadId: string;
+  workspace: string;
+  branchName: string;
+  engineId: string;
+  botName: string;
+  avatarId: string;
+  verifyStatus: 'none' | 'running' | 'passed' | 'failed';
+  reviewVerdict: string;
+  addedLines: number;
+  removedLines: number;
+  changedFiles: number;
+  updatedAt: number;
+};
+
+export type TeamAttentionCounts = {
+  total: number;
+  needsYou: number;
+  ready: number;
+  running: number;
+};
+
+export type TeamAttentionSnapshot = {
+  workspace: string;
+  needsYou: TeamAttentionNeedsYouItem[];
+  readyForReview: TeamAttentionReadyItem[];
+  runningThreadIds: string[];
+  needsYouThreadIds: string[];
+  readyThreadIds: string[];
+  counts: TeamAttentionCounts;
+};
+
+export type TeamStateChangedEvent = {
+  workspace?: string;
+  kind?: 'thread' | 'blackboard' | 'bot' | 'template' | 'settings';
+  id?: string;
+  meta?: boolean;
+  deleted?: boolean;
+  streaming?: boolean;
+};
+
+export type TeamThreadTerminalReplay = {
+  cols: number;
+  rows: number;
+  steps: Array<{ type: 'data'; data: string } | { type: 'resize'; cols: number; rows: number }>;
+  truncated: boolean;
+};
+
+export type TeamThreadTerminalState = {
+  threadId: string;
+  mode: 'shell' | 'pty';
+  status: 'idle' | 'running' | 'hibernated' | 'exited' | 'error';
+  cwd: string;
+  branchName: string;
+  isolated: boolean;
+  port: number;
+  exitCode: number | null;
+  error: string;
+  sequence: number;
+  lastActivityAt: number;
+  replay?: TeamThreadTerminalReplay;
+  delta?: string;
+  replayMode?: 'noop' | 'delta' | 'snapshot';
+};
+
+export type TeamThreadTerminalEvent =
+  | { type: 'data'; threadId: string; data: string; sequence: number }
+  | { type: 'status'; threadId: string; terminal: TeamThreadTerminalState };
 
 export type TeamBotResources = {
   models: { id: string; name: string; thinkingLevels: string[] }[];
@@ -425,19 +494,48 @@ export type TeamBotResources = {
   hosts?: TeamExecutionHost[];
 };
 
-export type TeamStateChangedEvent = {
-  workspace?: string;
-  roomId?: string;
-  preview?: string;
-  kind?: 'bot' | 'squad' | 'room' | 'task' | 'settings' | 'template';
-  id?: string;
-  messageId?: string;
-  meta?: boolean;
-  deleted?: boolean;
-  streaming?: boolean;
+export type WorktreeSetupStatus = {
+  exists: boolean;
+  trusted: boolean;
+  hasCommands: boolean;
+  contentHash: string;
+  config: {
+    copyFiles: string[];
+    setupCommand: string;
+    verifyCommand: string;
+    devCommand: string;
+    teardownCommand: string;
+  };
+  parseError: string;
 };
 
-export type ReviewScopeKind = 'team_task' | 'conversation';
+export type WorktreeVerifyResult = {
+  ok: boolean;
+  summary: {
+    command: string;
+    exitCode: number;
+    durationMs: number;
+    stdout: string;
+    stderr: string;
+    ranAt: number;
+    port: number;
+  };
+  thread: TeamThread;
+};
+
+export type WorktreeCommandResult = {
+  ok: boolean;
+  exitCode: number;
+  durationMs: number;
+  stdout: string;
+  stderr: string;
+  command: string;
+  isolated: boolean;
+  cwdLabel: string;
+  port: number;
+};
+
+export type ReviewScopeKind = 'team_thread' | 'conversation';
 export type ReviewTargetKind = 'diff_line' | 'file_line' | 'browser_element' | 'screenshot_region';
 export type ReviewSeverity = 'must_fix' | 'suggestion' | 'question';
 export type ReviewAnnotationStatus = 'draft' | 'submitted' | 'resolved' | 'outdated';
@@ -482,295 +580,14 @@ export type ReviewAnnotationInput = {
   roundNo?: number;
 };
 
-export type ReviewSubmitBatchResult = {
-  count: number;
-  submittedIds: string[];
-  prompt: string;
-  task?: TeamTask;
-  submissionId?: string;
-};
-
-export type WorktreeSetupStatus = {
-  exists: boolean;
-  trusted: boolean;
-  hasCommands: boolean;
-  contentHash: string;
-  config: {
-    copyFiles: string[];
-    setupCommand: string;
-    verifyCommand: string;
-    devCommand: string;
-    teardownCommand: string;
-  };
-  parseError: string;
-};
-
-export type WorktreeVerifyResult = {
-  ok: boolean;
-  summary: {
-    command: string;
-    exitCode: number;
-    durationMs: number;
-    stdout: string;
-    stderr: string;
-    ranAt: number;
-    port: number;
-  };
-  task: TeamTask;
-};
-
-export type WorktreeCommandResult = {
-  ok: boolean;
-  exitCode: number;
-  durationMs: number;
-  stdout: string;
-  stderr: string;
-  command: string;
-  isolated: boolean;
-  cwdLabel: string;
-  port: number;
-};
-
-export type TeamTaskTranscript = {
-  taskId: string;
-  conversationId: string;
-  messages: import('./chat-types').ChatMessage[];
-  running: boolean;
-  hasOlder: boolean;
-  activeRunId: string;
-  canSteer: boolean;
-  pendingRoomDecision: boolean;
-};
-
-export type TeamRoomMessageKind =
-  | 'chat'
-  | 'task_card'
-  | 'plan_approval'
-  | 'escalation'
-  | 'review_ready'
-  | 'peer_handoff'
-  | 'merge_receipt';
-
-export type TeamDagProposalNode = {
-  key: string;
-  title: string;
-  description?: string;
-  acceptanceCriteria?: string;
-  priority?: TeamTaskPriority;
-  assigneeBotId?: string;
-  assigneeName?: string;
-  reviewerBotId?: string;
-  dependsOnKeys?: string[];
-};
-
-export type TeamRoomMessage = {
-  id: string;
-  roomId: string;
-  taskId: string;
-  senderType: 'human' | 'bot' | 'system';
-  senderBotId: string;
-  targetBotId: string;
-  messageKind: TeamRoomMessageKind;
-  content: string;
-  payload: Record<string, unknown>;
-  resolved: boolean;
-  createdAt: number;
-};
-
-export type TeamAttentionMessageItem = {
-  id: string;
-  roomId: string;
-  roomName: string;
-  workspace: string;
-  taskId: string;
-  senderBotId: string;
-  messageKind: 'escalation' | 'plan_approval';
-  content: string;
-  payload: Record<string, unknown>;
-  createdAt: number;
-};
-
-export type TeamAttentionCounts = {
-  needsDecision: number;
-  inReview: number;
-  active: number;
-  queued: number;
-  done: number;
-  totalBadge: number;
-  maxConcurrent: number;
-  runningRoomIds?: string[];
-};
-
-export type TeamAttentionSnapshot = {
-  workspace: string;
-  bots: TeamBot[];
-  escalations: TeamAttentionMessageItem[];
-  planApprovals: TeamAttentionMessageItem[];
-  blockedTasks: TeamTask[];
-  planningTasks: TeamTask[];
-  inReviewTasks: TeamTask[];
-  activeTasks: TeamTask[];
-  queuedTasks: TeamTask[];
-  counts: TeamAttentionCounts;
-  totalCostUsd: number;
-};
-
-export type TeamFanoutVariantInput = {
-  botId: string;
-  label?: string;
-  extraNote?: string;
-};
-
-export type TeamFanoutBatchInput = {
-  title: string;
-  description?: string;
-  acceptanceCriteria?: string;
-  priority?: TeamTaskPriority;
-  roomId?: string;
-  reviewerBotId?: string;
-  variants: TeamFanoutVariantInput[];
-  autoDispatch?: boolean;
-  budgetUsd?: number | null;
-  maxTurns?: number | null;
-};
-
-export type TeamFanoutGroupSummary = {
-  fanoutGroupId: string;
-  title: string;
-  workspace: string;
-  roomId: string;
-  createdAt: number;
-  totalVariants: number;
-  activeCount: number;
-  readyCount: number;
-  winnerTaskId: string;
-  tasks: TeamTask[];
-};
-
-export type TeamFanoutVariantDetail = {
-  task: TeamTask;
-  bot: {
-    id: string;
-    name: string;
-    avatarId?: string;
-    engineId?: string;
-    engineModel?: string;
-  } | null;
-  diff: TeamTaskDiff;
-  metrics: {
-    verifyStatus: string;
-    changedFiles: number;
-    totalAdded: number;
-    totalRemoved: number;
-    tokens: number;
-    costUsd: number;
-    durationMs: number;
-    summary: string;
-  };
-};
-
-export type TeamFanoutComparison = {
-  fanoutGroupId: string;
-  title: string;
-  workspace: string;
-  roomId: string;
-  winnerTaskId: string;
-  variants: TeamFanoutVariantDetail[];
-};
-
-export type TeamFanoutWinnerResult = {
-  ok: boolean;
-  fanoutGroupId: string;
-  winnerTask: TeamTask;
-  delivery: TeamDeliverResult | null;
-  discardedIds: string[];
-};
-
 export type VisualAnnotationInput = ReviewAnnotationInput & {
   imageDataUrl?: string;
 };
 
-export type TeamBotTerminalKind = 'pty' | 'task_mirror' | 'durable_pane';
-export type TeamBotTerminalStatus =
-  | 'idle'
-  | 'starting'
-  | 'running'
-  | 'awaiting_input'
-  | 'hibernated'
-  | 'exited'
-  | 'error';
-
-export type TeamBotTerminalReplay = {
-  cols: number;
-  rows: number;
-  steps: Array<
-    | { type: 'data'; data: string }
-    | { type: 'resize'; cols: number; rows: number }
-  >;
-  truncated: boolean;
-};
-
-export type TeamBotTerminalSlot = {
-  roomId: string;
-  botId: string;
-  botName: string;
-  botTitle: string;
-  avatarId: string;
-  engineId: string;
-  engineName: string;
-  supportsResume: boolean;
-  kind: TeamBotTerminalKind;
-  status: TeamBotTerminalStatus;
-  awaitingInput: boolean;
-  cwd: string;
-  branchName: string;
-  isolated: boolean;
-  exitCode: number | null;
-  error: string;
-  sequence: number;
-  engineSessionId: string;
-  bracketedPaste: boolean;
-  hibernatedSnapshot: string;
-  lastActivityAt: number;
-  startedAt: number;
-  activeTaskId: string;
-  activeTaskSeqNo: number;
-  activeTaskTitle: string;
-  activeTaskBranch: string;
-  replay?: TeamBotTerminalReplay;
-  delta?: string;
-  replayMode?: 'noop' | 'delta' | 'snapshot';
-};
-
-export type TeamWallSnapshot = {
-  roomId: string;
-  workspace: string;
-  activePtyCount: number;
-  maxActiveBotTerminals: number;
-  cliWallIsolationMode: TeamWallIsolationMode;
-  slots: TeamBotTerminalSlot[];
-};
-
-export type TeamWallRoomBadge = {
-  runningCount: number;
-  awaitingCount: number;
-  hibernatedCount: number;
-};
-
-export type TeamWallEvent =
-  | { type: 'data'; roomId: string; botId: string; data: string; sequence: number }
-  | { type: 'slot'; roomId: string; botId: string; slot: TeamBotTerminalSlot }
-  | { type: 'exit'; roomId: string; botId: string; exitCode: number; signal: string | number | null; slot: TeamBotTerminalSlot };
-
-export type TeamWallBroadcastResult = {
-  ok: boolean;
-  roomId: string;
-  results: Array<{
-    botId: string;
-    botName: string;
-    mode: TeamBotTerminalKind;
-    ok: boolean;
-    usedBracketedPaste?: boolean;
-    error?: string;
-  }>;
+export type ReviewSubmitBatchResult = {
+  count: number;
+  submittedIds: string[];
+  prompt: string;
+  thread?: TeamThread;
+  submissionId?: string;
 };

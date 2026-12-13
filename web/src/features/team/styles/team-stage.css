@@ -906,6 +906,36 @@
   border-color: var(--success-border);
 }
 
+.tm-fanout-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.tm-fanout-head strong {
+  color: var(--text);
+  font-size: var(--text-label);
+  font-weight: var(--weight-semibold);
+}
+
+.tm-fanout-summary {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-description);
+  line-height: var(--leading-body);
+  white-space: pre-wrap;
+}
+
+.tm-fanout-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: auto;
+  padding-top: var(--space-1);
+}
+
 .tm-fanout-metrics {
   display: flex;
   flex-wrap: wrap;
@@ -1032,6 +1062,11 @@
 .tm-extract-item:hover {
   border-color: var(--accent-border);
   background: var(--surface-hover);
+}
+
+.tm-extract-item.is-selected {
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
 }
 
 .tm-extract-item .team-bot-avatar {
@@ -1549,7 +1584,7 @@
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: var(--char-accent);
+  background: var(--faint);
   flex: none;
 }
 

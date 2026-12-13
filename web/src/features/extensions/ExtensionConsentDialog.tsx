@@ -18,6 +18,8 @@ export type ExtensionConsentPayload = {
   publisherTrust: string;
   theme: 'light' | 'dark';
   palette?: string;
+  radiusStyle?: string;
+  visualStyle?: string;
 };
 
 export function ExtensionConsentDialog({

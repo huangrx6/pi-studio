@@ -4,7 +4,10 @@ const catalog = require('./catalog.cjs');
 const discovery = require('./discovery.cjs');
 const capabilityOverlay = require('./capability-overlay.cjs');
 const teamMcpBridge = require('./team-mcp-bridge.cjs');
-const { executePiStudioAdapter } = require('./adapters/pi-studio-adapter.cjs');
+const {
+  executePiStudioAdapter,
+  updateActivePiStudioPermissionMode,
+} = require('./adapters/pi-studio-adapter.cjs');
 const { executeStreamCliAdapter } = require('./adapters/stream-cli-adapter.cjs');
 const {
   cancelPendingAcpPermission,
@@ -254,4 +257,5 @@ module.exports = {
   shutdownAcpSessions,
   splitCliArgs,
   updateActiveAcpTurnPermissionMode,
+  updateActivePiStudioPermissionMode,
 };

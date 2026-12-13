@@ -2,6 +2,7 @@ import { useTemporaryHistory } from '../../features/temporary-chat/useTemporaryH
 import type { OpenTemporaryChatOptions } from '../../features/extensions/ExtensionViewPanel';
 import type { SidebarSection } from '../sidebar/AppSidebar';
 import type { TeamRoute } from '../../features/team/TeamCanvas';
+import { readCachedNavigation } from '../layout/navigation-persistence';
 import { errorText } from '../../shared/lib/error-text';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useActionConfirmation, type ConfirmRequest } from '../../shared/ui/ConfirmDialog';
@@ -261,16 +262,16 @@ export function useAppFoundation() {
   // 由 controller 每次渲染写入当前会话 id，showComposerFeedback 用它打归属。
   const composerFeedbackScopeRef = useRef<string | undefined>(undefined);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
-  const [section, setSection] = useState<SidebarSection>('conversations');
-  const [teamRoute, setTeamRoute] = useState<TeamRoute>({ view: 'inbox' });
+  const [section, setSection] = useState<SidebarSection>(() => readCachedNavigation().section);
+  const [teamRoute, setTeamRoute] = useState<TeamRoute>(() => readCachedNavigation().teamRoute);
   const temporary = useTemporaryHistory(section === 'temporary');
-  const room = section === 'team' && teamRoute.view === 'workspace' ? teamRoute : null;
+  const activeThread = section === 'team' && teamRoute.view === 'thread' ? teamRoute : null;
   const owner = section === 'temporary' ? 'temporary:' + temporary.activeId
-    : room?.roomId ? 'room:' + room.roomId
+    : activeThread?.threadId ? 'thread:' + activeThread.threadId
     : section === 'conversations' ? session ? 'conversation:' + session.id : 'draft:' + workspace : '';
-  const cwd = section === 'conversations' ? session?.cwd || workspace : room?.cwd ?? '';
+  const cwd = section === 'conversations' ? session?.cwd || workspace : activeThread?.cwd ?? '';
   const workbench = useAppWorkbenchController({ owner, cwd, workspaces,
-    sessionId: room?.roomId ? owner : section === 'conversations' ? session?.id : undefined, sidebarCollapsed, setError });
+    sessionId: activeThread?.threadId ? owner : section === 'conversations' ? session?.id : undefined, sidebarCollapsed, setError });
   const { filesOpen, openPanel, closePanel, openFilesTab, openFile, openChangesTab } = workbench;
   const openTemporaryChat = useCallback((options?: OpenTemporaryChatOptions) => {
     temporary.startNew(options, workbench.focusTemporaryDraft);

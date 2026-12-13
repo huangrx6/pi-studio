@@ -7,22 +7,21 @@ const test = require('node:test');
 
 const { getStudioDatabase, closeStudioDatabase } = require('../../electron/main/core/studio-db.cjs');
 const {
-  createTeamTask,
+  createThread,
   discoverLocalEngines,
-  dispatchTeamTask,
+  dispatchThread,
   executeAcpAdapter,
   getTeamBot,
-  getTeamTask,
-  inspectTaskDiff,
+  getThread,
+  inspectThreadDiff,
   issueTaskMcpBridgeGrant,
+  listBlackboardEntries,
   listEngineSpecs,
   listExecutionHosts,
-  listRoomMessages,
+  listThreadEvents,
   prepareCapabilityOverlay,
-  readTeamTaskTranscript,
   saveTeamBot,
   shutdownTeamMcpBridge,
-  teamCreateRoom,
   waitForTeamExecutionsForTest,
 } = require('../../electron/main/domains/team/index.cjs');
 
@@ -169,7 +168,7 @@ test('capability overlay projects Worktree skill symlinks invisibly via .git/inf
     mcpServers: ['local-docs'],
     enableTeamMcp: true,
   });
-  const task = createTeamTask(repo, { title: '测试能力投影', assigneeBotId: claudeBot.id });
+  const task = createThread(repo, { title: '测试能力投影', botPresetId: claudeBot.id });
 
   // 1. Claude Code overlay: worktree skill symlinks (.agents/skills + .claude/skills) + temp --mcp-config.
   const claudeOverlay = await prepareCapabilityOverlay({
@@ -214,17 +213,15 @@ test('capability overlay projects Worktree skill symlinks invisibly via .git/inf
   assert.ok(dir);
 });
 
-test('loopback team MCP bridge enforces Bearer token auth and executes team tools against SQLite', async (t) => {
+test('loopback team MCP bridge enforces Bearer token auth and executes v2.0 blackboard tools against SQLite', async (t) => {
   const { repo } = createFixture(t, { withGit: false });
   const bot = saveTeamBot({ name: '外部桥接测试员', engineId: 'opencode' });
-  const room = teamCreateRoom(repo, '跨引擎协同频道');
-  const task = createTeamTask(repo, {
+  const thread = createThread(repo, {
     title: '验证跨引擎 MCP 桥接',
-    assigneeBotId: bot.id,
-    roomId: room.id,
+    botPresetId: bot.id,
   });
 
-  const grant = await issueTaskMcpBridgeGrant({ taskId: task.id, botId: bot.id });
+  const grant = await issueTaskMcpBridgeGrant({ taskId: thread.id, botId: bot.id });
 
   // Reject unauthorized calls.
   const unauthRes = await fetch(grant.url, {
@@ -234,7 +231,7 @@ test('loopback team MCP bridge enforces Bearer token auth and executes team tool
   });
   assert.equal(unauthRes.status, 401);
 
-  // List 6 team tools.
+  // List 7 v2.0 zero-pollution team tools.
   const listRes = await fetch(grant.url, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${grant.token}` },
@@ -242,9 +239,9 @@ test('loopback team MCP bridge enforces Bearer token auth and executes team tool
   });
   assert.equal(listRes.status, 200);
   const listBody = await listRes.json();
-  assert.equal(listBody.result.tools.length, 6);
+  assert.equal(listBody.result.tools.length, 7);
 
-  // Execute team_post_update over loopback MCP.
+  // Execute team_publish_result over loopback MCP and verify blackboard entry.
   const callRes = await fetch(grant.url, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${grant.token}` },
@@ -252,12 +249,19 @@ test('loopback team MCP bridge enforces Bearer token auth and executes team tool
       jsonrpc: '2.0',
       id: 3,
       method: 'tools/call',
-      params: { name: 'team_post_update', arguments: { message: '来自外部 CLI 的实时进度播报' } },
+      params: {
+        name: 'team_publish_result',
+        arguments: {
+          key: 'mcp_probe',
+          summary: '来自外部 CLI 的结构化黑板结论',
+          data: { ok: true },
+        },
+      },
     }),
   });
   const callBody = await callRes.json();
   assert.equal(callBody.result.isError, undefined);
-  assert.ok(listRoomMessages(room.id).some((m) => m.content.includes('来自外部 CLI 的实时进度播报')));
+  assert.ok(listBlackboardEntries(thread.id).some((e) => e.key === 'mcp_probe' && e.summary.includes('结构化黑板结论')));
 
   // Revoke invalidates token immediately.
   grant.revoke();
@@ -269,7 +273,7 @@ test('loopback team MCP bridge enforces Bearer token auth and executes team tool
   assert.equal(revokedRes.status, 401);
 });
 
-test('orchestrator executes external stream-json CLI in isolated Worktree, persists transcript & sessionId, and keeps git diff spotless', async (t) => {
+test('orchestrator executes external stream-json CLI in isolated Worktree, persists events & sessionId, and keeps git diff spotless', async (t) => {
   const { dir, repo } = createFixture(t);
 
   // Create a real mock OpenCode CLI executable script emitting NDJSON events & modifying index.js.
@@ -299,31 +303,33 @@ console.log(JSON.stringify({ type: 'step_finish', part: { sessionID: 'ses_mock_0
     defaultIsolation: 'worktree',
     customEngine: { binaryPath: mockBin },
   });
-  const task = createTeamTask(repo, {
+  const thread = createThread(repo, {
     title: '把 answer 改为 42',
-    assigneeBotId: bot.id,
+    botPresetId: bot.id,
+    engineId: 'opencode',
+    isolation: 'worktree',
   });
 
-  dispatchTeamTask(task.id);
+  dispatchThread(thread.id);
   await waitForTeamExecutionsForTest();
 
-  const finished = getTeamTask(task.id);
-  assert.equal(finished.status, 'in_review');
+  const finished = getThread(thread.id);
+  assert.equal(finished.displayState, 'ready');
   assert.equal(finished.engineSessionId, 'ses_mock_001');
   assert.equal(finished.totalTokens, 150);
   assert.equal(finished.totalCostUsd, 0.002);
 
-  const diff = await inspectTaskDiff(task.id);
+  const diff = await inspectThreadDiff(thread.id);
   assert.equal(diff.changed, true);
   assert.equal(diff.changedFiles, 1);
   assert.equal(diff.files[0].path, 'index.js');
 
-  const transcript = await readTeamTaskTranscript(task.id);
-  assert.equal(transcript.messages.length, 2);
-  const assistant = transcript.messages[1];
-  assert.ok(assistant.content.some((b) => b.type === 'thinking'));
-  assert.ok(assistant.content.some((b) => b.type === 'toolCall' && b.name === 'edit'));
-  assert.ok(assistant.content.some((b) => b.type === 'text' && b.text.includes('42')));
+  const events = listThreadEvents(thread.id);
+  const turn = events.find((e) => e.kind === 'agent_turn');
+  assert.ok(turn);
+  assert.ok(String(turn.content).includes('42'));
+  assert.ok(String(turn.payload?.thinking || '').includes('index.js'));
+  assert.ok(Array.isArray(turn.payload?.toolCalls) && turn.payload.toolCalls.some((tc) => tc.name === 'edit'));
 });
 
 test('ACP adapter performs JSON-RPC initialize, session/new with mcpServers, permission handling, and streams updates', async (t) => {
@@ -366,7 +372,7 @@ rl.on('line', (line) => {
     enginePermissionMode: 'workspace_auto',
     customEngine: { binaryPath: mockAcp, args: ['acp'] },
   });
-  const task = createTeamTask(repo, { title: '测试 ACP 执行', assigneeBotId: bot.id });
+  const task = createThread(repo, { title: '测试 ACP 执行', botPresetId: bot.id });
 
   const outcome = await executeAcpAdapter({
     task,
@@ -684,10 +690,8 @@ test('CLI invocation builders, Pi CLI JSON parser, stdio MCP forwarder, @all men
   // 4. Real child-process spawn of team-mcp-stdio.cjs with ELECTRON_RUN_AS_NODE=1 over stdio JSON-RPC.
   const { spawn } = require('node:child_process');
   const botA = saveTeamBot({ name: 'Alpha', engineId: 'codex', roleKind: 'lead' });
-  const botB = saveTeamBot({ name: 'Beta', engineId: 'opencode', roleKind: 'worker' });
-  const room = teamCreateRoom(repo, '联调频道');
-  const task = createTeamTask(repo, { title: 'stdio MCP 实测', assigneeBotId: botA.id, roomId: room.id });
-  const grant = await issueTaskMcpBridgeGrant({ taskId: task.id, botId: botA.id });
+  const thread = createThread(repo, { title: 'stdio MCP 实测', botPresetId: botA.id });
+  const grant = await issueTaskMcpBridgeGrant({ taskId: thread.id, botId: botA.id });
   t.after(() => grant.revoke());
   assert.equal(grant.stdioServerSpec.env.ELECTRON_RUN_AS_NODE, '1');
 
@@ -716,16 +720,12 @@ test('CLI invocation builders, Pi CLI JSON parser, stdio MCP forwarder, @all men
       jsonrpc: '2.0',
       id: 2,
       method: 'tools/call',
-      params: { name: 'team_post_update', arguments: { message: 'stdio 桥接实测通过' } },
+      params: { name: 'team_publish_result', arguments: { key: 'stdio_check', summary: 'stdio 桥接实测通过' } },
     })}\n`);
   });
   assert.equal(stdioReplies[0].result.serverInfo.name, 'pi-studio-team');
   assert.equal(stdioReplies[1].result.isError, undefined);
-  assert.ok(listRoomMessages(room.id).some((m) => m.content.includes('stdio 桥接实测通过')));
-
-  // 5. @all and @所有人 mention all joined bots.
-  assert.equal(extractMentionedBots('@all 大家看下这个方案', [botA, botB]).length, 2);
-  assert.equal(extractMentionedBots('@所有人 请同步进度', [botA, botB]).length, 2);
+  assert.ok(listBlackboardEntries(thread.id).some((e) => e.key === 'stdio_check' && e.summary.includes('stdio 桥接实测通过')));
 });
 
 test('bounded stream/PTY buffers, process-group abort, discovery override cache, and stuck room-stream recovery hold under stress', async (t) => {
@@ -842,84 +842,15 @@ test('bounded stream/PTY buffers, process-group abort, discovery override cache,
   assert.strictEqual(secondScan, firstScan);
   assert.ok(Date.now() - tCache0 < 50);
   clearEngineDiscoveryCache();
-
-  // 5. recoverTeamTasksOnStartup clears stuck streaming:true room messages.
-  const bot = saveTeamBot({ name: 'RecoverBot', engineId: 'pi-studio', roleKind: 'worker' });
-  const room = teamCreateRoom(repo, '恢复测试频道');
-  const stuckMsg = postRoomMessage(room.id, {
-    senderType: 'bot',
-    senderBotId: bot.id,
-    messageKind: 'chat',
-    content: '正在思考…',
-    payload: { streaming: true, engineId: 'pi-studio' },
-  });
-  const rec = recoverTeamTasksOnStartup();
-  assert.ok(rec.recoveredRoomMessages >= 1);
-  const updatedMsg = listRoomMessages(room.id).find((m) => m.id === stuckMsg.id);
-  assert.equal(updatedMsg.payload.streaming, false);
-  assert.equal(updatedMsg.payload.error, true);
-  assert.equal(updatedMsg.content.includes('中断'), true);
-
-  // 6. triggerTaskAutoReview rejects concurrent duplicate calls and honors stopTeamTask abort.
-  const reviewBot = saveTeamBot({ name: 'GateReviewer', engineId: 'pi-studio', roleKind: 'reviewer' });
-  const task = createTeamTask(repo, { title: '并发审查保护', assigneeBotId: bot.id, reviewerBotId: reviewBot.id });
-  const { prepareTaskWorktree } = require('../../electron/main/domains/team/team-worktree.cjs');
-  const wt = await prepareTaskWorktree(task, bot);
-  const { updateTeamTask } = require('../../electron/main/domains/team/team-store.cjs');
-  updateTeamTask(task.id, { worktreeId: wt.worktreeId, branchName: wt.branchName, baseBranch: wt.baseBranch, status: 'in_review' });
-  fs.writeFileSync(path.join(wt.cwd, 'review-probe.txt'), 'change\n');
-
-  let releaseReview;
-  let markReviewStarted;
-  const reviewStarted = new Promise((resolve) => {
-    markReviewStarted = resolve;
-  });
-  let abortedObserved = false;
-  setAutoReviewerForTest(async ({ signal }) => new Promise((resolve) => {
-    markReviewStarted?.();
-    if (signal?.aborted) {
-      abortedObserved = true;
-      resolve({ verdict: 'approved', summary: 'aborted', notes: [] });
-      return;
-    }
-    signal?.addEventListener('abort', () => {
-      abortedObserved = true;
-      resolve({ verdict: 'approved', summary: 'aborted', notes: [] });
-    }, { once: true });
-    releaseReview = () => resolve({ verdict: 'approved', summary: 'ok', notes: [] });
-  }));
-  t.after(() => {
-    setAutoReviewerForTest(null);
-    releaseReview?.();
-  });
-
-  const p1 = triggerTaskAutoReview(task.id, { autoFix: false });
-  await reviewStarted;
-  await assert.rejects(() => triggerTaskAutoReview(task.id, { autoFix: false }), /运行中/);
-  await stopTeamTask(task.id);
-  const r1 = await p1;
-  assert.equal(abortedObserved, true);
-  assert.equal(r1.ok, false);
 });
 
-test('antigravity stream-json parsing, codex tool-call deduplication, and sequential @A -> @B pipeline handoff', async (t) => {
-  const { repo } = createFixture(t);
+test('antigravity stream-json parsing and codex tool-call deduplication', async (t) => {
+  createFixture(t, { withGit: false });
   const { getEngineSpec } = require('../../electron/main/domains/team/engines/catalog.cjs');
   const {
     buildStreamCliInvocation,
     createStreamAccumulator,
   } = require('../../electron/main/domains/team/engines/adapters/stream-cli-adapter.cjs');
-  const {
-    extractMentionedBots,
-    listRoomMessages,
-    sendHumanRoomMessage,
-  } = require('../../electron/main/domains/team/team-mailbox.cjs');
-  const {
-    setTeamTaskExecutorForTest,
-    triggerRoomChatReplies,
-    waitForTeamExecutionsForTest,
-  } = require('../../electron/main/domains/team/team-orchestrator.cjs');
-  const { teamCreateRoom, teamSetRoomBots } = require('../../electron/main/domains/team/team-project.cjs');
 
   // 1. Antigravity CLI stream-json invocation includes --output-format stream-json, default model fallback, and --resume.
   const agyInv = buildStreamCliInvocation(getEngineSpec('antigravity-cli'), {
@@ -960,46 +891,6 @@ test('antigravity stream-json parsing, codex tool-call deduplication, and sequen
   }));
   assert.equal(codexAcc.state.toolCalls.length, 1, 'Completed item must update in-place instead of duplicating');
   assert.equal(codexAcc.state.toolCalls[0].status, 'completed');
-
-  // 4. Sequential `@A 先...后 @B ...` runs A first then B exactly once (even if A mentions @B).
-  const botA = saveTeamBot({ name: 'SKILL评测官', engineId: 'pi-studio', roleKind: 'reviewer' });
-  const botB = saveTeamBot({ name: '王霸天', engineId: 'pi-studio', roleKind: 'lead' });
-  assert.deepEqual(
-    extractMentionedBots('@王霸天 和 @SKILL评测官', [botA, botB]).map((b) => b.name),
-    ['王霸天', 'SKILL评测官'],
-    'extractMentionedBots must preserve exact appearance order in text',
-  );
-
-  const room = teamCreateRoom(repo, '顺序接力频道');
-  teamSetRoomBots(repo, room.id, [botA.id, botB.id]);
-
-  const callOrder = [];
-  setTeamTaskExecutorForTest(async ({ bot }) => {
-    callOrder.push(bot.name);
-    if (bot.id === botA.id) {
-      return {
-        status: 'completed',
-        summary: '评测完毕 @王霸天 请给出重构优先级',
-        transcript: [{ role: 'assistant', content: [{ type: 'text', text: '评测完毕 @王霸天 请给出重构优先级' }] }],
-      };
-    }
-    return {
-      status: 'completed',
-      summary: '收到评测，已给出重构优先级方案',
-      transcript: [{ role: 'assistant', content: [{ type: 'text', text: '收到评测，已给出重构优先级方案' }] }],
-    };
-  });
-  t.after(() => setTeamTaskExecutorForTest(null));
-
-  sendHumanRoomMessage(
-    room.id,
-    { content: '@SKILL评测官 先评测 ppt-authoring 列出问题后，@王霸天 给出重构优先级。' },
-    { triggerChatReplies: triggerRoomChatReplies },
-  );
-  await waitForTeamExecutionsForTest();
-  assert.deepEqual(callOrder, ['SKILL评测官', '王霸天'], 'Sequential handoff must run A then B exactly once without double-firing B');
-  const msgs = listRoomMessages(room.id);
-  assert.equal(msgs.filter((m) => m.senderBotId === botB.id).length, 1);
 });
 
 test('ACP session pool reuses warm subprocess across turns and bridges live human permission approvals in-place', async (t) => {
@@ -1077,14 +968,15 @@ rl.on('line', (line) => {
     enginePermissionMode: 'cli_default',
     customEngine: { binaryPath: mockAcp, args: ['acp'] },
   });
-  const room = teamCreateRoom(repo, 'ACP 审批频道');
-  teamSetRoomBots(repo, room.id, [bot.id]);
-  const task = createTeamTask(repo, { title: '验证 ACP 长连接与审批', assigneeBotId: bot.id, roomId: room.id });
+  const task = createThread(repo, { title: '验证 ACP 长连接与审批', botPresetId: bot.id });
 
-  const { registerPendingAcpPermission } = require('../../electron/main/domains/team/index.cjs');
-  const { postRoomMessage } = require('../../electron/main/domains/team/team-mailbox.cjs');
+  const {
+    appendThreadEvent,
+    registerPendingAcpPermission,
+    resolveThreadPermission,
+  } = require('../../electron/main/domains/team/index.cjs');
 
-  let escalationMsgId = '';
+  let permEventId = '';
   const firstTurnPromise = executeAcpAdapter({
     task,
     bot,
@@ -1093,32 +985,28 @@ rl.on('line', (line) => {
     sessionPoolKey: `test:${task.id}:${bot.id}`,
     keepAlive: true,
     onPermissionRequest: ({ toolCall, options }) => {
-      const msg = postRoomMessage(room.id, {
-        taskId: task.id,
-        senderType: 'bot',
-        senderBotId: bot.id,
-        messageKind: 'escalation',
+      const ev = appendThreadEvent(task.id, {
+        kind: 'permission_request',
         content: `请求权限确认：${toolCall?.title || ''}`,
         payload: { kind: 'acp_permission', acpOptions: options, options: options.map((o) => o.name) },
         resolved: false,
       });
-      escalationMsgId = msg.id;
+      permEventId = ev.id;
       return new Promise((resolve) => {
-        registerPendingAcpPermission(msg.id, { options, resolve });
+        registerPendingAcpPermission(ev.id, { options, resolve });
       });
     },
   });
 
   // Wait until the ACP subprocess emits session/request_permission.
-  for (let i = 0; i < 60 && !escalationMsgId; i += 1) {
+  for (let i = 0; i < 60 && !permEventId; i += 1) {
     await new Promise((r) => setTimeout(r, 25));
   }
-  assert.ok(escalationMsgId, 'ACP permission request must post an escalation card');
+  assert.ok(permEventId, 'ACP permission request must post a permission_request event');
   assert.equal(getAcpPoolStats().pendingPermissions, 1);
 
-  const replyRes = replyEscalationMessage(escalationMsgId, { reply: '允许一次', optionId: 'opt_allow_once' });
-  assert.equal(replyRes.escalation.resolved, true);
-  assert.equal(replyRes.escalation.payload.resumeState, 'live_resumed');
+  const permRes = resolveThreadPermission(task.id, permEventId, 'allow_once');
+  assert.equal(permRes.event.resolved, true);
 
   const first = await firstTurnPromise;
   assert.equal(first.status, 'completed');
@@ -1143,113 +1031,6 @@ rl.on('line', (line) => {
 
   shutdownAcpSessions();
   assert.equal(getAcpPoolStats().activeSessions, 0);
-});
-
-test('ensureProjectDefaultRoom bootstraps zero-config Lead and room, and composer raceBotIds launches Best-of-N', async (t) => {
-  const { repo } = createFixture(t);
-  const {
-    createFanoutBatch,
-    ensureProjectDefaultRoom,
-    sendHumanRoomMessage,
-    teamSetRoomBots,
-  } = require('../../electron/main/domains/team/index.cjs');
-
-  const first = ensureProjectDefaultRoom(repo);
-  assert.equal(first.bootstrapped, true);
-  assert.equal(first.bots.length, 1);
-  assert.equal(first.bots[0].roleKind, 'lead');
-  assert.equal(first.rooms.length, 1);
-  assert.equal(first.room.name, '主协作频道');
-  assert.deepEqual(first.room.botIds, [first.bots[0].id]);
-
-  // Calling again is idempotent.
-  const second = ensureProjectDefaultRoom(repo);
-  assert.equal(second.bootstrapped, false);
-  assert.equal(second.rooms.length, 1);
-
-  // Composer raceBotIds triggers Best-of-N fanout directly from room chat.
-  const workerB = saveTeamBot({ name: '方案 B 工程师', engineId: 'pi-studio', roleKind: 'worker' });
-  teamSetRoomBots(repo, first.room.id, [first.bots[0].id, workerB.id]);
-  const res = sendHumanRoomMessage(
-    first.room.id,
-    {
-      content: '优化缓存命中率',
-      createTask: true,
-      isolation: 'worktree',
-      raceBotIds: [first.bots[0].id, workerB.id],
-    },
-    { createFanout: createFanoutBatch },
-  );
-  assert.ok(res.fanoutGroupId);
-  assert.equal(res.createdTasks.length, 2);
-  assert.ok(res.createdTasks.every((item) => item.fanoutGroupId === res.fanoutGroupId));
-});
-
-test('room-linked task execution streams live bot message with tool outputs and final Markdown directly in room chat', async (t) => {
-  const { repo } = createFixture(t);
-  const { setTeamTaskExecutorForTest, teamSetRoomBots } = require('../../electron/main/domains/team/index.cjs');
-  const bot = saveTeamBot({ name: 'Team Leader', engineId: 'pi-studio', roleKind: 'lead' });
-  const room = teamCreateRoom(repo, '代码审查频道');
-  teamSetRoomBots(repo, room.id, [bot.id]);
-  const task = createTeamTask(repo, {
-    title: '审查冗余代码',
-    description: '列出可以清理的无用文件',
-    assigneeBotId: bot.id,
-    roomId: room.id,
-    isolationMode: 'workspace',
-  });
-
-  setTeamTaskExecutorForTest(async ({ onTranscriptUpdate }) => {
-    onTranscriptUpdate?.([
-      {
-        role: 'assistant',
-        content: [
-          { type: 'thinking', thinking: '先统计各目录文件数量' },
-          { type: 'toolCall', id: 'tc-1', name: 'bash', arguments: { command: 'wc -l' }, status: 'running' },
-        ],
-      },
-    ]);
-    await new Promise((resolve) => setTimeout(resolve, 60));
-    return {
-      status: 'completed',
-      summary: '审查完成',
-      tokens: 320,
-      costUsd: 0.01,
-      transcript: [
-        {
-          role: 'assistant',
-          content: [
-            { type: 'thinking', thinking: '先统计各目录文件数量' },
-            { type: 'toolCall', id: 'tc-1', name: 'bash', arguments: { command: 'wc -l' } },
-            { type: 'text', text: '## 审查结论\n\n未发现明显死代码。' },
-          ],
-        },
-        {
-          role: 'toolResult',
-          toolCallId: 'tc-1',
-          content: [{ type: 'text', text: '<harness>\nfiles=12\n</harness>' }],
-          isError: false,
-        },
-      ],
-    };
-  });
-  t.after(() => setTeamTaskExecutorForTest(null));
-
-  dispatchTeamTask(task.id);
-  await waitForTeamExecutionsForTest();
-
-  const msgs = listRoomMessages(room.id, { limit: 20 });
-  const liveChatMsg = msgs.find((m) => m.messageKind === 'chat' && m.taskId === task.id && m.payload?.taskRun);
-  assert.ok(liveChatMsg, 'expected live Bot chat message for room-linked task');
-  assert.equal(liveChatMsg.payload.streaming, false);
-  assert.equal(liveChatMsg.content, '## 审查结论\n\n未发现明显死代码。');
-  assert.equal(liveChatMsg.payload.thinking, '先统计各目录文件数量');
-  assert.equal(liveChatMsg.payload.toolCalls.length, 1);
-  assert.equal(liveChatMsg.payload.toolCalls[0].output, 'files=12');
-
-  const reviewMsg = msgs.find((m) => m.messageKind === 'review_ready' && m.taskId === task.id);
-  assert.ok(reviewMsg);
-  assert.equal(reviewMsg.payload.hasLiveMessage, true);
 });
 
 test('ACP adapter applies engineModel (resolving bare IDs against provider/model configOptions) and engineReasoning', async (t) => {
@@ -1336,7 +1117,7 @@ rl.on('line', (line) => {
     engineReasoning: 'high',
     customEngine: { binaryPath: mockAcp, args: ['acp'] },
   });
-  const task = createTeamTask(repo, { title: '验证 ACP 模型切换', assigneeBotId: bot.id });
+  const task = createThread(repo, { title: '验证 ACP 模型切换', botPresetId: bot.id });
   const poolKey = `test:model:${task.id}:${bot.id}`;
 
   const first = await executeAcpAdapter({
@@ -1476,26 +1257,29 @@ test('stream-cli and ACP adapters preserve chronological thinking -> tool -> thi
   const { createStreamAccumulator } = require('../../electron/main/domains/team/engines/adapters/stream-cli-adapter.cjs');
   const { executeAcpAdapter, shutdownAcpSessions } = require('../../electron/main/domains/team/engines/adapters/acp-adapter.cjs');
 
-  // 1. Stream-CLI accumulator preserves interleaved thinking & toolCall blocks chronologically.
+  // 1. Stream-CLI accumulator preserves interleaved thinking, toolCall, and intermediate text chronologically.
   const acc = createStreamAccumulator('inspect');
   acc.ingestLine(JSON.stringify({ type: 'reasoning', part: { text: 'First plan' } }));
   acc.ingestLine(JSON.stringify({
     type: 'tool_use',
     part: { callID: 't1', tool: 'read', state: { input: { path: 'src/a.ts' }, status: 'completed', output: 'ok' } },
   }));
+  acc.ingestLine(JSON.stringify({ type: 'text', part: { text: 'Intermediate progress note' } }));
   acc.ingestLine(JSON.stringify({ type: 'reasoning', part: { text: 'Latest thought after reading' } }));
   acc.ingestLine(JSON.stringify({ type: 'text', part: { text: 'Done.' } }));
   const streamTranscript = acc.buildTranscript();
   const streamBlocks = streamTranscript[1].content;
   assert.deepEqual(
     streamBlocks.map((b) => b.type),
-    ['thinking', 'toolCall', 'thinking', 'text'],
-    'Latest thinking must stay after earlier tool calls instead of being hoisted to top',
+    ['thinking', 'toolCall', 'text', 'thinking', 'text'],
+    'Intermediate text and latest thinking must remain strictly chronological',
   );
   assert.equal(streamBlocks[0].thinking, 'First plan');
-  assert.equal(streamBlocks[2].thinking, 'Latest thought after reading');
+  assert.equal(streamBlocks[2].text, 'Intermediate progress note');
+  assert.equal(streamBlocks[3].thinking, 'Latest thought after reading');
+  assert.equal(streamBlocks[4].text, 'Done.');
 
-  // 2. ACP adapter preserves interleaved thought chunks + tool calls (with kind & locations).
+  // 2. ACP adapter preserves interleaved thought chunks, tool calls (with kind & locations), and narration text.
   const { dir, repo } = createFixture(t, { withGit: false });
   const fakeAcp = path.join(dir, 'fake-acp-chronology.cjs');
   fs.writeFileSync(fakeAcp, `#!/usr/bin/env node
@@ -1512,6 +1296,7 @@ rl.on('line', (line) => {
     send({ jsonrpc: '2.0', method: 'session/update', params: { update: { sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: 'Initial thought' } } } });
     send({ jsonrpc: '2.0', method: 'session/update', params: { update: { sessionUpdate: 'tool_call', toolCallId: 'tc-1', kind: 'read', title: 'File src/App.swift', locations: [{ path: 'src/App.swift' }], status: 'in_progress' } } });
     send({ jsonrpc: '2.0', method: 'session/update', params: { update: { sessionUpdate: 'tool_call_update', toolCallId: 'tc-1', status: 'completed', content: [{ type: 'content', content: { type: 'text', text: 'struct App {}' } }] } } });
+    send({ jsonrpc: '2.0', method: 'session/update', params: { update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Progress update 1' } } } });
     send({ jsonrpc: '2.0', method: 'session/update', params: { update: { sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: 'Second thought at bottom' } } } });
     send({ jsonrpc: '2.0', method: 'session/update', params: { update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'All checked.' } } } });
     send({ jsonrpc: '2.0', id: msg.id, result: { stopReason: 'end_turn' } });
@@ -1534,10 +1319,12 @@ rl.on('line', (line) => {
   const acpBlocks = result.transcript[1].content;
   assert.deepEqual(
     acpBlocks.map((b) => b.type),
-    ['thinking', 'toolCall', 'thinking', 'text'],
+    ['thinking', 'toolCall', 'text', 'thinking', 'text'],
   );
   assert.equal(acpBlocks[0].thinking, 'Initial thought');
   assert.equal(acpBlocks[1].kind, 'read');
   assert.equal(acpBlocks[1].arguments.path, 'src/App.swift');
-  assert.equal(acpBlocks[2].thinking, 'Second thought at bottom');
+  assert.equal(acpBlocks[2].text, 'Progress update 1');
+  assert.equal(acpBlocks[3].thinking, 'Second thought at bottom');
+  assert.equal(acpBlocks[4].text, 'All checked.');
 });

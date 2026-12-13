@@ -215,13 +215,13 @@ class ConversationsRepo {
   }
 
   listWorkspaceRooms() {
-    return this.db.prepare('SELECT workspace, id, name FROM team_rooms ORDER BY rowid').all();
+    return [];
   }
 
   sessionWorkspace(sessionId) {
     if (typeof sessionId !== 'string') return null;
-    if (sessionId.startsWith('room:')) {
-      return this.db.prepare('SELECT workspace FROM team_rooms WHERE id = ?').get(sessionId.slice(5))?.workspace ?? null;
+    if (sessionId.startsWith('thread:')) {
+      return this.db.prepare('SELECT workspace FROM team_threads WHERE id = ?').get(sessionId.slice(7))?.workspace ?? null;
     }
     return this.getConversation(sessionId)?.workspace ?? null;
   }

@@ -2086,9 +2086,9 @@ async function conversationAction(input = {}) {
         [...removed.publicIds, ...sessions.map((item) => item.publicId)],
       );
       await purgeProjectWorkspaceState(input.id, await getDurableRuntime());
-      const rooms = db.db.prepare('SELECT id FROM team_rooms WHERE workspace = ?').all(input.id);
+      const threads = db.db.prepare('SELECT id FROM team_threads WHERE workspace = ?').all(input.id);
       db.removeWorkspace(input.id);
-      require('../services/tool-window/index.cjs').forgetToolWindowOwners(['draft:' + input.id, ...rooms.map(room => 'room:' + room.id)]);
+      require('../services/tool-window/index.cjs').forgetToolWindowOwners(['draft:' + input.id, ...threads.map(thread => 'thread:' + thread.id)]);
       return {
         ok: true,
         deletedSessions: sessions.length,

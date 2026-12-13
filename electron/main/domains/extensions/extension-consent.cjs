@@ -40,23 +40,11 @@ function cleanControlChars(value) {
   return String(value ?? '').replace(/[\p{Cc}\p{Cf}]/gu, ' ');
 }
 
-function readConsentAppearance() {
-  try {
-    const { getStudioDatabase } = require('../../core/studio-db.cjs');
-    const db = getStudioDatabase();
-    return {
-      palette: typeof db?.getSetting === 'function' ? String(db.getSetting('studio.app.palette') || '') : '',
-    };
-  } catch {
-    return { palette: '' };
-  }
-}
-
 function nativeExtensionConsent(event, action) {
   return details => {
     const { DEV, getWindow } = require('../../core/state.cjs');
     const { BrowserWindow, nativeTheme } = require('electron');
-    const { themeBackground } = require('../appearance/index.cjs');
+    const { themeBackground, resolveWindowAppearance } = require('../appearance/index.cjs');
     const parent = getWindow();
     if (!parent || parent.isDestroyed() || event.sender !== parent.webContents ||
       !event.senderFrame || event.senderFrame !== parent.webContents.mainFrame) {
@@ -68,8 +56,8 @@ function nativeExtensionConsent(event, action) {
     const [width, height] = typeof parent.getContentSize === 'function'
       ? parent.getContentSize()
       : [1100, 760];
-    const theme = nativeTheme?.shouldUseDarkColors ? 'dark' : 'light';
-    const { palette } = readConsentAppearance();
+    const appearance = resolveWindowAppearance(nativeTheme);
+    const { theme } = appearance;
     const grant = action === 'settings' ? '信任扩展' : '安装并信任';
     const modalHeight = details.requiresPublisherTrust ? 480 : 436;
     const window = new BrowserWindow({
@@ -92,6 +80,7 @@ function nativeExtensionConsent(event, action) {
         partition: 'studio-extension-consent',
         devTools: false,
         webviewTag: false,
+        backgroundThrottling: false,
       },
     });
     activeConsent = window;
@@ -124,14 +113,34 @@ function nativeExtensionConsent(event, action) {
       publisherTrust: details.requiresPublisherTrust
         ? `${cleanControlChars(details.signaturePublisher || details.publisher)} · ${cleanControlChars(details.signatureKeyId)}`
         : '',
-      theme,
-      palette,
+      ...appearance,
     };
 
     return new Promise((resolve, reject) => {
       let decision;
+      let shown = false;
+      let readyToShow = false;
+      let contentReady = false;
+      let showFallbackTimer;
       let forceDestroyTimer;
+      const clearShowFallback = () => {
+        if (!showFallbackTimer) return;
+        clearTimeout(showFallbackTimer);
+        showFallbackTimer = undefined;
+      };
+      const showWindowOnce = () => {
+        if (shown || decision !== undefined || window.isDestroyed()) return;
+        shown = true;
+        clearShowFallback();
+        window.show?.();
+      };
+      const scheduleFallbackShow = delayMs => {
+        if (shown || decision !== undefined || showFallbackTimer || window.isDestroyed()) return;
+        showFallbackTimer = setTimeout(showWindowOnce, delayMs);
+        showFallbackTimer.unref?.();
+      };
       const closeConsentWindow = () => {
+        clearShowFallback();
         if (window.isDestroyed()) return;
         window.hide?.();
         window.close();
@@ -146,12 +155,19 @@ function nativeExtensionConsent(event, action) {
         if (!validConsentFrame(request)) throw new Error('扩展授权来源无效。');
         return payload;
       });
+      contents.ipc.handle('pi:extension-consent-ready', request => {
+        if (!validConsentFrame(request)) throw new Error('扩展授权来源无效。');
+        contentReady = true;
+        if (readyToShow) showWindowOnce();
+        else scheduleFallbackShow(150);
+      });
       contents.ipc.handle('pi:extension-consent-respond', (request, accepted) => {
         if (!validConsentFrame(request) || decision !== undefined || typeof accepted !== 'boolean') return;
         decision = accepted;
         closeConsentWindow();
       });
       window.once('closed', () => {
+        clearShowFallback();
         if (forceDestroyTimer) clearTimeout(forceDestroyTimer);
         if (activeConsent === window) activeConsent = undefined;
         // Allow macOS to finish unmapping the modal sheet before synchronous extension write starts.
@@ -161,7 +177,11 @@ function nativeExtensionConsent(event, action) {
           resolve(decision === true);
         }
       });
-      window.once('ready-to-show', () => { if (!window.isDestroyed()) window.show(); });
+      window.once('ready-to-show', () => {
+        readyToShow = true;
+        if (contentReady) showWindowOnce();
+        else scheduleFallbackShow(3000);
+      });
       contents.once('render-process-gone', () => { if (!window.isDestroyed()) window.destroy(); });
       void window.loadURL(url).catch(error => {
         reject(new Error('无法打开扩展授权窗口。', { cause: error }));

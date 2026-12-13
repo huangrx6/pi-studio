@@ -264,11 +264,13 @@ function createStreamAccumulator(prompt) {
 
   const itemTextMap = new Map();
   const itemReasoningMap = new Map();
-  const MAX_TIMELINE_ITEMS = 80;
-  const MAX_THINKING_SEGMENT_CHARS = 4_000;
+  const MAX_TIMELINE_ITEMS = 400;
+  const MAX_THINKING_SEGMENT_CHARS = 64_000;
+  const MAX_TEXT_SEGMENT_CHARS = 16_000;
   const timeline = [];
   const timelineToolById = new Map();
   let thoughtSeq = 0;
+  let textSeq = 0;
 
   function pushTimelineEntry(entry) {
     if (timeline.length >= MAX_TIMELINE_ITEMS) {
@@ -276,6 +278,44 @@ function createStreamAccumulator(prompt) {
       if (removed?.type === 'toolCall' && removed.id) timelineToolById.delete(removed.id);
     }
     timeline.push(entry);
+  }
+
+  function pushAssistantText(text, { live = false, replaceLive = false } = {}) {
+    const raw = String(text || '');
+    if (!raw) return;
+    if (live) {
+      if (replaceLive) liveTextBuf.clear();
+      liveTextBuf.push(raw);
+    } else {
+      textBuf.push(raw);
+    }
+    const tail = timeline[timeline.length - 1];
+    if (tail && tail.type === 'text') {
+      if (live && replaceLive) {
+        tail.text = raw.slice(-MAX_TEXT_SEGMENT_CHARS);
+      } else if (!live && tail.live) {
+        tail.text = raw.slice(-MAX_TEXT_SEGMENT_CHARS);
+      } else {
+        const sep = live ? '' : (tail.text && !tail.text.endsWith('\n') ? '\n' : '');
+        const next = `${tail.text}${sep}${raw}`;
+        tail.text = next.length > MAX_TEXT_SEGMENT_CHARS ? next.slice(-MAX_TEXT_SEGMENT_CHARS) : next;
+      }
+      tail.live = live;
+      return;
+    }
+    textSeq += 1;
+    pushTimelineEntry({
+      type: 'text',
+      id: `cli-text-${textSeq}`,
+      text: raw.slice(-MAX_TEXT_SEGMENT_CHARS),
+      live,
+    });
+  }
+
+  function clearLiveTimelineEntries() {
+    for (let i = timeline.length - 1; i >= 0; i -= 1) {
+      if (timeline[i].live) timeline.splice(i, 1);
+    }
   }
 
   function pushThinkingText(text, { live = false, replaceLive = false } = {}) {
@@ -337,7 +377,7 @@ function createStreamAccumulator(prompt) {
     };
     state.toolCalls.push(item);
     const tail = timeline[timeline.length - 1];
-    if (tail && tail.type === 'thinking') tail.live = false;
+    if (tail && (tail.type === 'thinking' || tail.type === 'text')) tail.live = false;
     timelineToolById.set(item.id, item);
     pushTimelineEntry({ type: 'toolCall', id: item.id, ref: item });
   }
@@ -406,7 +446,7 @@ function createStreamAccumulator(prompt) {
     if (obj.type === 'message_update' && obj.assistantMessageEvent && typeof obj.assistantMessageEvent === 'object') {
       const ev = obj.assistantMessageEvent;
       if (ev.type === 'text_delta' && typeof ev.delta === 'string') {
-        liveTextBuf.push(ev.delta);
+        pushAssistantText(ev.delta, { live: true });
       } else if (ev.type === 'thinking_delta' && typeof ev.delta === 'string') {
         pushThinkingText(ev.delta, { live: true });
       }
@@ -415,18 +455,12 @@ function createStreamAccumulator(prompt) {
     if (obj.type === 'message_end' && obj.message?.role === 'assistant' && Array.isArray(obj.message.content)) {
       liveTextBuf.clear();
       liveThinkingBuf.clear();
+      clearLiveTimelineEntries();
       for (const block of obj.message.content) {
         if (block?.type === 'text' && typeof block.text === 'string' && block.text.trim()) {
-          textBuf.push(block.text);
+          pushAssistantText(block.text);
         } else if (block?.type === 'thinking' && !block.redacted && typeof block.thinking === 'string' && block.thinking.trim()) {
-          const tail = timeline[timeline.length - 1];
-          if (tail && tail.type === 'thinking' && tail.live) {
-            tail.thinking = block.thinking.slice(-MAX_THINKING_SEGMENT_CHARS);
-            tail.live = false;
-            thinkingBuf.push(block.thinking);
-          } else {
-            pushThinkingText(block.thinking);
-          }
+          pushThinkingText(block.thinking);
         } else if (block?.type === 'toolCall') {
           pushToolCall(block.id, block.name, block.arguments);
         }
@@ -436,7 +470,7 @@ function createStreamAccumulator(prompt) {
 
     // OpenCode JSON events: { type: 'text' | 'reasoning' | 'tool_use' | 'step_finish', part: { ... } }
     if (obj.type === 'text' && typeof obj.part?.text === 'string') {
-      textBuf.push(obj.part.text);
+      pushAssistantText(obj.part.text);
       return;
     }
     if (obj.type === 'reasoning' && typeof obj.part?.text === 'string') {
@@ -458,7 +492,7 @@ function createStreamAccumulator(prompt) {
     if (obj.type === 'stream_event') {
       const event = obj.event;
       if (event?.type === 'content_block_delta') {
-        if (event.delta?.type === 'text_delta') liveTextBuf.push(event.delta.text);
+        if (event.delta?.type === 'text_delta') pushAssistantText(event.delta.text, { live: true });
         if (event.delta?.type === 'thinking_delta') pushThinkingText(event.delta.thinking, { live: true });
       } else if (event?.type === 'content_block_start' && event.content_block?.type === 'tool_use') {
         const block = event.content_block;
@@ -476,20 +510,14 @@ function createStreamAccumulator(prompt) {
       return;
     }
     if (obj.type === 'assistant' && Array.isArray(obj.message?.content)) {
+      liveTextBuf.clear();
+      liveThinkingBuf.clear();
+      clearLiveTimelineEntries();
       for (const block of obj.message.content) {
         if (block?.type === 'text' && typeof block.text === 'string') {
-          liveTextBuf.clear();
-          textBuf.push(block.text);
+          pushAssistantText(block.text);
         } else if (block?.type === 'thinking' && !block.redacted && typeof block.thinking === 'string') {
-          liveThinkingBuf.clear();
-          const tail = timeline[timeline.length - 1];
-          if (tail && tail.type === 'thinking' && tail.live) {
-            tail.thinking = block.thinking.slice(-MAX_THINKING_SEGMENT_CHARS);
-            tail.live = false;
-            thinkingBuf.push(block.thinking);
-          } else {
-            pushThinkingText(block.thinking);
-          }
+          pushThinkingText(block.thinking);
         } else if (block?.type === 'tool_use') {
           pushToolCall(block.id, block.name, block.input, 'running');
         }
@@ -524,7 +552,7 @@ function createStreamAccumulator(prompt) {
           if (Number.isFinite(total) && total > 0) state.tokens = Math.max(state.tokens, total);
         }
         if (typeof su.text_delta === 'string' && su.text_delta) {
-          liveTextBuf.push(su.text_delta);
+          pushAssistantText(su.text_delta, { live: true });
         }
         if (typeof su.thinking_delta === 'string' && su.thinking_delta) {
           pushThinkingText(su.thinking_delta, { live: true });
@@ -581,14 +609,12 @@ function createStreamAccumulator(prompt) {
         if (isCompleted) {
           if (itemId) itemTextMap.delete(itemId);
           liveTextBuf.clear();
-          textBuf.push(obj.item.text);
+          pushAssistantText(obj.item.text);
         } else if (itemId) {
           itemTextMap.set(itemId, obj.item.text);
-          liveTextBuf.clear();
-          liveTextBuf.push([...itemTextMap.values()].join('\n'));
+          pushAssistantText([...itemTextMap.values()].join('\n'), { live: true, replaceLive: true });
         } else {
-          liveTextBuf.clear();
-          liveTextBuf.push(obj.item.text);
+          pushAssistantText(obj.item.text, { live: true, replaceLive: true });
         }
         return;
       }
@@ -641,6 +667,7 @@ function createStreamAccumulator(prompt) {
 
   function buildTranscript() {
     const assistantBlocks = [];
+    let hasTimelineText = false;
     if (timeline.length > 0) {
       for (const entry of timeline) {
         if (entry.type === 'thinking') {
@@ -656,11 +683,23 @@ function createStreamAccumulator(prompt) {
             status: tc.status || 'completed',
             ...(tc.output ? { output: tc.output } : {}),
           });
+        } else if (entry.type === 'text') {
+          const clean = String(entry.text || '').trim();
+          if (clean) {
+            hasTimelineText = true;
+            assistantBlocks.push({ type: 'text', id: entry.id, text: clean });
+          }
         }
+      }
+      if (!hasTimelineText) {
+        const mergedText = textBuf.toString(liveTextBuf.toString()).trim();
+        const rawBody = state.finalResultText || mergedText || '';
+        const body = rawBody.length > 16_000 ? rawBody.slice(-16_000) : rawBody;
+        if (body) assistantBlocks.push({ type: 'text', text: body });
       }
     } else {
       const thinking = thinkingBuf.toString(liveThinkingBuf.toString()).trim();
-      if (thinking) assistantBlocks.push({ type: 'thinking', thinking: thinking.slice(-8_000) });
+      if (thinking) assistantBlocks.push({ type: 'thinking', thinking: thinking.slice(-64_000) });
       for (const tc of state.toolCalls.slice(-50)) {
         assistantBlocks.push({
           type: 'toolCall',
@@ -671,11 +710,11 @@ function createStreamAccumulator(prompt) {
           ...(tc.output ? { output: tc.output } : {}),
         });
       }
+      const mergedText = textBuf.toString(liveTextBuf.toString()).trim();
+      const rawBody = state.finalResultText || mergedText || '';
+      const body = rawBody.length > 16_000 ? rawBody.slice(-16_000) : rawBody;
+      if (body) assistantBlocks.push({ type: 'text', text: body });
     }
-    const mergedText = textBuf.toString(liveTextBuf.toString()).trim();
-    const rawBody = state.finalResultText || mergedText || '';
-    const body = rawBody.length > 16_000 ? rawBody.slice(-16_000) : rawBody;
-    if (body) assistantBlocks.push({ type: 'text', text: body });
 
     const messages = [
       {

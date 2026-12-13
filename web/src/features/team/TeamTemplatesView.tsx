@@ -38,11 +38,11 @@ import { ROLE_WATERMARK_TEXT, resolveBotCardTone } from './team-card-tones';
 import { resolveTemplateDisplayAvatar, useTeamVisualTheme } from './team-visual-theme';
 import { TeamBotAvatar } from './TeamBotAvatar';
 import { TeamBotTemplateEditorModal } from './TeamBotTemplateEditorModal';
-import { TeamTemplateDetailDrawer } from './TeamDetailDrawers';
+import { TeamTemplateDetailDrawer } from './TeamPresetDrawer';
 import { TeamEngineBadge } from './TeamEngineBadge';
 import { BotEditorDialog } from './TeamMembersView';
 import { TeamHeroSculpture, TeamWorkspaceShell } from './TeamStage';
-import { useTeamWorkspace } from './useTeamWorkspace';
+import { useTeamPresets } from './useTeamPresets';
 
 type SourceFilter = 'all' | 'custom' | 'builtin';
 
@@ -60,39 +60,50 @@ function ExtractFromBotDialog({
   onSelect: (bot: TeamBot) => void;
   onClose: () => void;
 }) {
+  const [selectedId, setSelectedId] = useState<string>(bots[0]?.id || '');
+  const selectedBot = bots.find((b) => b.id === selectedId) || bots[0] || null;
+
   return (
     <SettingsDialog
       title="从现有 Bot 提取模板"
-      description="选择任意已配置的 Bot，系统会复制其头像、引擎、模型、权限与角色指令，供你微调后保存为可复用模板。"
-      action="关闭"
+      description="选择一个已配置的 Bot，系统会复制其头像、引擎、模型、权限与角色指令，供你微调后保存为可复用模板。"
+      action="提取为模板"
       busy={false}
       loading={false}
       error={null}
-      unavailable={true}
+      unavailable={!selectedBot}
+      confirmDiscard={false}
       onClose={onClose}
       onSubmit={async (dismiss) => {
-        await dismiss(onClose);
+        if (!selectedBot) return;
+        await dismiss(() => onSelect(selectedBot));
       }}
     >
-      <div className="tm-extract-list" role="list" aria-label="选择要提取为模板的 Bot">
-        {bots.map((bot) => (
-          <button
-            key={bot.id}
-            type="button"
-            className="tm-extract-item"
-            onClick={() => onSelect(bot)}
-          >
-            <TeamBotAvatar id={bot.avatarId} />
-            <span className="tm-extract-copy">
-              <strong>{bot.name}</strong>
-              <small>{bot.title || bot.description || '点击提取为自定义模板'}</small>
-            </span>
-            <TeamEngineBadge
-              engineId={bot.engineId || 'pi-studio'}
-              engineModel={bot.engineId && bot.engineId !== 'pi-studio' ? bot.engineModel : bot.model}
-            />
-          </button>
-        ))}
+      <div className="tm-extract-list" role="radiogroup" aria-label="选择要提取为模板的 Bot">
+        {bots.map((bot) => {
+          const active = bot.id === selectedBot?.id;
+          return (
+            <button
+              key={bot.id}
+              type="button"
+              role="radio"
+              aria-checked={active}
+              className={'tm-extract-item' + (active ? ' is-selected' : '')}
+              onClick={() => setSelectedId(bot.id)}
+              onDoubleClick={() => onSelect(bot)}
+            >
+              <TeamBotAvatar id={bot.avatarId} />
+              <span className="tm-extract-copy">
+                <strong>{bot.name}</strong>
+                <small>{bot.title || bot.description || '选中后点击下方「提取为模板」'}</small>
+              </span>
+              <TeamEngineBadge
+                engineId={bot.engineId || 'pi-studio'}
+                engineModel={bot.engineId && bot.engineId !== 'pi-studio' ? bot.engineModel : bot.model}
+              />
+            </button>
+          );
+        })}
       </div>
     </SettingsDialog>
   );
@@ -107,7 +118,7 @@ export function TeamTemplatesView({
 }) {
   const toast = useToast();
   const [visualTheme] = useTeamVisualTheme();
-  const { overview, loading: loadingOverview, error: overviewError, reload: reloadOverview } = useTeamWorkspace();
+  const { data: overview, loading: loadingOverview, error: overviewError, reload: reloadOverview } = useTeamPresets();
   const [customTemplates, setCustomTemplates] = useState<TeamBotTemplateRecord[]>([]);
   const [loadingTemplates, setLoadingTemplates] = useState(true);
   const [templateError, setTemplateError] = useState('');
@@ -311,7 +322,7 @@ export function TeamTemplatesView({
               onClick={() => setExtractPickerOpen(true)}
             >
               <BookmarkPlus size={14} aria-hidden="true" />
-              从现有成员提取
+              从现有 Bot 提取
             </button>
           )}
           <button
@@ -390,7 +401,7 @@ export function TeamTemplatesView({
                   aria-label={`查看模板 ${tpl.name} 详情`}
                   onClick={() => setInspectingTemplateId(tpl.id)}
                   onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
+                    if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
                       e.preventDefault();
                       setInspectingTemplateId(tpl.id);
                     }
@@ -492,7 +503,7 @@ export function TeamTemplatesView({
                         }}
                       >
                         <UserPlus size={13} aria-hidden="true" />
-                        创建成员
+                        创建 Bot
                       </button>
                     </div>
                   </div>
@@ -525,7 +536,7 @@ export function TeamTemplatesView({
                   onClick={() => setExtractPickerOpen(true)}
                 >
                   <BookmarkPlus size={14} aria-hidden="true" />
-                  从现有成员提取
+                  从现有 Bot 提取
                 </button>
               )}
               {onOpenMembers && existingBots.length === 0 && (

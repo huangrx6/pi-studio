@@ -12,7 +12,7 @@ const { getStudioDatabase } = require('../../core/studio-db.cjs');
 const { studioDataDirectory } = require('../../core/studio-paths.cjs');
 const { showMainWindow } = require('../../services/window/index.cjs');
 const { subscribeMenuBarEvent } = require('../../services/menu-bar/events.cjs');
-const { getTeamAttentionSnapshot, onTeamStateChanged } = require('../team/index.cjs');
+const { getThreadAttentionSnapshot, onTeamStateChanged } = require('../team/index.cjs');
 const { listHosts } = require('../remote-hosts/index.cjs');
 const {
   getNotificationPreferences,
@@ -398,25 +398,25 @@ function handleSessionEvent(event) {
 function handleTeamChange() {
   if (app.isQuitting) return;
   try {
-    const counts = getTeamAttentionSnapshot()?.counts || {};
-    const needsDecision = Number(counts.needsDecision || 0);
-    const inReview = Number(counts.inReview || 0);
+    const counts = getThreadAttentionSnapshot()?.counts || {};
+    const needsDecision = Number(counts.needsYou || 0);
+    const inReview = Number(counts.ready || 0);
     if (needsDecision > lastTeamNeedsDecision) {
       dispatcher.dispatch({
         category: 'team',
         urgent: true,
         dedupeKey: 'team:needs-decision',
-        title: '团队指挥台有新决策待确认',
-        body: `当前共有 ${needsDecision} 项协作任务等待你的决定。`,
+        title: '多智能体工作台有新决策待确认',
+        body: `当前共有 ${needsDecision} 条协作线程等待你的决定。`,
         route: { kind: 'team', view: 'inbox' },
       });
     } else if (inReview > lastTeamInReview) {
       dispatcher.dispatch({
         category: 'team',
         dedupeKey: 'team:in-review',
-        title: '团队任务已提交，等待验收',
-        body: `当前共有 ${inReview} 项任务处于待验收状态。`,
-        route: { kind: 'team', view: 'board' },
+        title: '协作线程已产出变更，等待验收',
+        body: `当前共有 ${inReview} 条协作线程处于待验收状态。`,
+        route: { kind: 'team', view: 'inbox' },
       });
     }
     lastTeamNeedsDecision = needsDecision;
@@ -431,9 +431,9 @@ function initializeNotifications() {
   initialized = true;
   attachMainWindowFocusListener();
   try {
-    const counts = getTeamAttentionSnapshot()?.counts || {};
-    lastTeamNeedsDecision = Number(counts.needsDecision || 0);
-    lastTeamInReview = Number(counts.inReview || 0);
+    const counts = getThreadAttentionSnapshot()?.counts || {};
+    lastTeamNeedsDecision = Number(counts.needsYou || 0);
+    lastTeamInReview = Number(counts.ready || 0);
   } catch { /* ignore */ }
 
   unsubscribeMenuBar = subscribeMenuBarEvent(handleSessionEvent);

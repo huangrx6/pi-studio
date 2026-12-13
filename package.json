@@ -142,7 +142,8 @@
     "asarUnpack": [
       "node_modules/node-pty/**",
       "node_modules/@vscode/ripgrep-*/bin/**",
-      "node_modules/sherpa-onnx-*/**"
+      "node_modules/sherpa-onnx-*/**",
+      "electron/main/domains/team/engines/team-mcp-stdio.cjs"
     ],
     "directories": {
       "output": "release"

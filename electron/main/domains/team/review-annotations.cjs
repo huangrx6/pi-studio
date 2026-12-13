@@ -51,7 +51,7 @@ function removeManagedAttachmentIfOwned(filePath) {
   }
 }
 
-const SCOPE_KINDS = new Set(['team_task', 'conversation']);
+const SCOPE_KINDS = new Set(['team_thread', 'conversation']);
 const TARGET_KINDS = new Set(['diff_line', 'file_line', 'browser_element', 'screenshot_region']);
 const SIDES = new Set(['left', 'right']);
 const AUTHOR_TYPES = new Set(['human', 'reviewer_bot']);

@@ -66,12 +66,23 @@ test('plugin and extension installation require trusted consent before importing
       const frame = { sender: this.webContents, senderFrame: this.webContents.mainFrame };
       const isConsent = this.channels.has('pi:extension-consent-read');
       const read = this.channels.get(isConsent ? 'pi:extension-consent-read' : 'pi:plugin-review-read');
+      const ready = this.channels.get(isConsent ? 'pi:extension-consent-ready' : 'pi:plugin-review-ready');
       const respond = this.channels.get(isConsent ? 'pi:extension-consent-respond' : 'pi:plugin-review-respond');
       assert.throws(() => read({ sender, senderFrame: sender.mainFrame }), /来源无效/);
+      assert.throws(() => ready({ sender, senderFrame: sender.mainFrame }), /来源无效/);
+      assert.throws(() => ready({ ...frame, senderFrame: { url } }), /来源无效/);
+      this.showCalls = 0;
+      this.show = () => { this.showCalls += 1; };
+      this.emit('ready-to-show');
+      assert.equal(this.showCalls, 0, 'modal window must stay hidden until renderer content is painted');
       respond({ sender, senderFrame: sender.mainFrame }, true);
       respond({ ...frame, senderFrame: { url } }, true);
       assert.equal(this.isDestroyed(), false);
       const data = read(frame);
+      ready(frame);
+      assert.equal(this.showCalls, 1, 'modal window should show once after ready-to-show and renderer ready');
+      ready(frame);
+      assert.equal(this.showCalls, 1);
       if (isConsent) {
         consents.push(data);
         onPrompt?.();
@@ -105,6 +116,9 @@ test('plugin and extension installation require trusted consent before importing
   const studio = require('../../electron/main/domains/extensions/studio-extensions.cjs');
   const state = require('../../electron/main/core/state.cjs');
   const db = require('../../electron/main/core/studio-db.cjs').getStudioDatabase();
+  db.setSetting('studio.app.palette', 'rose');
+  db.setSetting('studio.app.radiusStyle', 'soft');
+  db.setSetting('studio.app.visualStyle', 'pop3d');
   state.setWindow(main);
   t.after(async () => {
     await studio.uninstallStudioExtensions();
@@ -156,7 +170,15 @@ test('plugin and extension installation require trusted consent before importing
   assert.equal((await invoke('pi:plugin-install', { ...payload, token: plugin.token })).cancelled, true);
   assert.equal(db.getPlugin('test.bundle'), undefined);
   assert.equal(consents.length, 2);
+  assert.equal(consents[0].theme, 'dark');
+  assert.equal(consents[0].palette, 'rose');
+  assert.equal(consents[0].radiusStyle, 'soft');
+  assert.equal(consents[0].visualStyle, 'pop3d');
   assert.equal(pluginReviews.length, 1);
+  assert.equal(pluginReviews[0].theme, 'dark');
+  assert.equal(pluginReviews[0].palette, 'rose');
+  assert.equal(pluginReviews[0].radiusStyle, 'soft');
+  assert.equal(pluginReviews[0].visualStyle, 'pop3d');
   assert.equal(pluginReviews[0].execution.contentHash, plugin.provides.extension.treeSha256 ?? preview.treeSha256);
   assert.equal(service.getInstalled(manifest.id, 'user'), undefined);
   await studio.reloadStudioExtensions(runtime, root);

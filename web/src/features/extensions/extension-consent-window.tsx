@@ -1,11 +1,13 @@
 import { createRoot } from 'react-dom/client';
 import { ExtensionConsentDialog, type ExtensionConsentPayload } from './ExtensionConsentDialog';
+import { applyModalAppearance, useModalWindowReady } from '../../shared/lib/modal-window';
 import '../../styles/app.css';
 
 declare global {
   interface Window {
     extensionConsentApi: {
       read(): Promise<ExtensionConsentPayload>;
+      ready(): Promise<void>;
       respond(approved: boolean): Promise<void>;
     };
   }
@@ -19,12 +21,12 @@ const respond = (approved: boolean) => {
   void api.respond(approved).catch(() => {});
 };
 
+function ExtensionConsentWindowApp({ payload }: { payload: ExtensionConsentPayload }) {
+  useModalWindowReady(api.ready);
+  return <ExtensionConsentDialog payload={payload} onRespond={respond} />;
+}
+
 void api.read().then(payload => {
-  document.documentElement.dataset.theme = payload.theme;
-  if (payload.palette) {
-    document.documentElement.dataset.palette = payload.palette;
-  }
-  createRoot(document.getElementById('root')!).render(
-    <ExtensionConsentDialog payload={payload} onRespond={respond} />,
-  );
+  applyModalAppearance(payload);
+  createRoot(document.getElementById('root')!).render(<ExtensionConsentWindowApp payload={payload} />);
 }).catch(() => respond(false));

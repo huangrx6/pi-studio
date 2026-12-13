@@ -11,7 +11,9 @@
   overflow: hidden;
   background: var(--dialog-surface);
 }
-.plugin-review-page .settings-dialog.plugin-form-dialog {
+.plugin-review-page .settings-dialog.plugin-form-dialog,
+.plugin-review-page .native-dialog-motion[open]:not([data-modal-closing]).settings-dialog.plugin-form-dialog,
+.plugin-review-page .native-dialog-motion[open][data-modal-closing].settings-dialog.plugin-form-dialog {
   position: fixed;
   inset: 0;
   width: 100%;
@@ -23,12 +25,15 @@
   border-radius: 0;
   box-shadow: none;
   animation: none;
+  will-change: auto;
 }
 .plugin-review-page .settings-dialog.plugin-form-dialog > form {
   height: 100%;
   max-height: none;
 }
-.plugin-review-page .settings-dialog::backdrop {
+.plugin-review-page .settings-dialog::backdrop,
+.plugin-review-page .native-dialog-motion[open]:not([data-modal-closing]).settings-dialog::backdrop,
+.plugin-review-page .native-dialog-motion[open][data-modal-closing].settings-dialog::backdrop {
   background: transparent;
   backdrop-filter: none;
   animation: none;

@@ -88,12 +88,12 @@ export function TeamEnginesSettings({
     if (forceRefresh) setScanning(true);
     else setLoading(true);
     try {
-      const [engineList, overview] = await Promise.all([
+      const [engineList, nextSettings] = await Promise.all([
         window.piApi.teamEngines({ forceRefresh }),
-        window.piApi.teamOverview(),
+        window.piApi.teamSettings(),
       ]);
       setEngines(engineList);
-      setSettings(overview.settings);
+      setSettings(nextSettings);
     } catch (cause) {
       toast.error(errorText(cause));
     } finally {

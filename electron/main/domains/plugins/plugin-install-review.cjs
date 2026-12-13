@@ -2,7 +2,7 @@ const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { BrowserWindow, nativeTheme } = require('electron');
 const { DEV, getWindow } = require('../../core/state.cjs');
-const { themeBackground } = require('../appearance/index.cjs');
+const { themeBackground, resolveWindowAppearance } = require('../appearance/index.cjs');
 
 let activeReview;
 
@@ -19,7 +19,8 @@ function confirmPluginInstall(event, review) {
   const parent = assertPluginInstallSender(event);
   if (activeReview) throw new Error('请先完成已打开的插件安装预览。');
   const [width, height] = parent.getContentSize();
-  const theme = nativeTheme.shouldUseDarkColors ? 'dark' : 'light';
+  const appearance = resolveWindowAppearance(nativeTheme);
+  const { theme } = appearance;
   const window = new BrowserWindow({
     parent, modal: true, frame: false, show: false,
     backgroundColor: themeBackground(theme, theme === 'dark'),
@@ -30,6 +31,7 @@ function confirmPluginInstall(event, review) {
       preload: path.join(__dirname, '../../../preload/plugin-review.cjs'),
       sandbox: true, contextIsolation: true, nodeIntegration: false,
       partition: 'studio-plugin-review', devTools: false, webviewTag: false,
+      backgroundThrottling: false,
     },
   });
   activeReview = window;
@@ -48,8 +50,29 @@ function confirmPluginInstall(event, review) {
   const plain = value => String(value ?? '').replace(/[\p{Cc}\p{Cf}]/gu, ' ');
   return new Promise((resolve, reject) => {
     let decision;
+    let shown = false;
+    let readyToShow = false;
+    let contentReady = false;
+    let showFallbackTimer;
     let forceDestroyTimer;
+    const clearShowFallback = () => {
+      if (!showFallbackTimer) return;
+      clearTimeout(showFallbackTimer);
+      showFallbackTimer = undefined;
+    };
+    const showWindowOnce = () => {
+      if (shown || decision !== undefined || window.isDestroyed()) return;
+      shown = true;
+      clearShowFallback();
+      window.show?.();
+    };
+    const scheduleFallbackShow = delayMs => {
+      if (shown || decision !== undefined || showFallbackTimer || window.isDestroyed()) return;
+      showFallbackTimer = setTimeout(showWindowOnce, delayMs);
+      showFallbackTimer.unref?.();
+    };
     const closeReviewWindow = () => {
+      clearShowFallback();
       if (window.isDestroyed()) return;
       window.hide?.();
       window.close();
@@ -68,8 +91,14 @@ function confirmPluginInstall(event, review) {
           source: plain(review.preview.source), description: plain(review.preview.description),
         },
         execution: { ...review.execution, name: plain(review.execution.name) },
-        theme,
+        ...appearance,
       };
+    });
+    contents.ipc.handle('pi:plugin-review-ready', request => {
+      if (!validReviewFrame(request)) throw new Error('插件安装预览来源无效。');
+      contentReady = true;
+      if (readyToShow) showWindowOnce();
+      else scheduleFallbackShow(150);
     });
     contents.ipc.handle('pi:plugin-review-respond', (request, accepted) => {
       if (!validReviewFrame(request) || decision !== undefined || typeof accepted !== 'boolean') return;
@@ -77,6 +106,7 @@ function confirmPluginInstall(event, review) {
       closeReviewWindow();
     });
     window.once('closed', () => {
+      clearShowFallback();
       if (forceDestroyTimer) clearTimeout(forceDestroyTimer);
       activeReview = undefined;
       // Allow macOS to finish unmapping the modal sheet before synchronous plugin file copy starts.
@@ -86,7 +116,11 @@ function confirmPluginInstall(event, review) {
         resolve(decision === true);
       }
     });
-    window.once('ready-to-show', () => { if (!window.isDestroyed()) window.show(); });
+    window.once('ready-to-show', () => {
+      readyToShow = true;
+      if (contentReady) showWindowOnce();
+      else scheduleFallbackShow(3000);
+    });
     contents.once('render-process-gone', () => { if (!window.isDestroyed()) window.destroy(); });
     void window.loadURL(url).catch(error => {
       reject(new Error('无法打开插件安装预览。', { cause: error }));

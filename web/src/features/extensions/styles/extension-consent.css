@@ -16,13 +16,17 @@
   animation: none;
 }
 
-.extension-consent-page dialog.confirm-native-dialog::backdrop {
+.extension-consent-page dialog.confirm-native-dialog::backdrop,
+.extension-consent-page dialog.confirm-native-dialog.native-dialog-motion[open]:not([data-modal-closing])::backdrop,
+.extension-consent-page dialog.confirm-native-dialog.native-dialog-motion[open][data-modal-closing]::backdrop {
   background: transparent;
   backdrop-filter: none;
   animation: none;
 }
 
-.extension-consent-page dialog.confirm-native-dialog .confirm-card.extension-consent-card {
+.extension-consent-page dialog.confirm-native-dialog .confirm-card.extension-consent-card,
+.extension-consent-page dialog.confirm-native-dialog.native-dialog-motion[open]:not([data-modal-closing]) > .confirm-card.extension-consent-card,
+.extension-consent-page dialog.confirm-native-dialog.native-dialog-motion[open][data-modal-closing] > .confirm-card.extension-consent-card {
   width: 100%;
   height: 100%;
   max-width: none;
@@ -31,6 +35,7 @@
   border-radius: 0;
   box-shadow: none;
   animation: none;
+  will-change: auto;
 }
 
 .extension-consent-card .confirm-icon.is-warning {

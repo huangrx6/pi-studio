@@ -3,7 +3,18 @@ import { ChevronDown, ChevronUp } from 'lucide-react';
 import { FileKindIcon } from '../../shared/files/FileKindIcon';
 import { Markdown } from '../../shared/markdown/Markdown';
 import type { ChatMessage, TodoDetails } from '../../types/chat-types';
-import type { TeamTaskTranscript } from '../../types/team';
+
+type TeamTranscriptMessage = {
+  id?: string;
+  role: string;
+  content?: unknown;
+  text?: string;
+  thinking?: string;
+  toolName?: string;
+  toolCallId?: string;
+  isError?: boolean;
+  toolCalls?: Array<{ id?: string; name?: string; arguments?: Record<string, unknown> }>;
+};
 import { ActivityDetails } from '../conversation/tasks/ActivityDetails';
 import {
   extractLiveThoughtExcerpt,
@@ -28,6 +39,11 @@ export interface RoomToolCallItem {
 export type RoomTraceStep =
   | {
       kind: 'thinking';
+      id: string;
+      text: string;
+    }
+  | {
+      kind: 'text';
       id: string;
       text: string;
     }
@@ -398,12 +414,28 @@ export interface StructuredTranscriptTurn {
  * into clean turns where `toolResult` outputs attach to their matching `toolCall`
  * and chronological `steps` preserve interleaved thinking & tool execution order.
  */
-export function groupStructuredTranscript(messages: TeamTaskTranscript['messages']): StructuredTranscriptTurn[] {
+export function groupStructuredTranscript(messages: TeamTranscriptMessage[]): StructuredTranscriptTurn[] {
   const turns: StructuredTranscriptTurn[] = [];
   let currentAssistant: StructuredTranscriptTurn | null = null;
   const toolIndex = new Map<string, RoomToolCallItem>();
   const stepToolIndex = new Map<string, Extract<RoomTraceStep, { kind: 'tool' }>>();
   let thoughtSeq = 0;
+  let textSeq = 0;
+
+  const appendTextStep = (target: StructuredTranscriptTurn, clean: string, explicitId = '') => {
+    target.text = target.text ? `${target.text}\n\n${clean}` : clean;
+    const prevStep = target.steps[target.steps.length - 1];
+    if (prevStep && prevStep.kind === 'text') {
+      prevStep.text = `${prevStep.text}\n\n${clean}`;
+    } else {
+      textSeq += 1;
+      target.steps.push({
+        kind: 'text',
+        id: explicitId || `text-${textSeq}`,
+        text: clean,
+      });
+    }
+  };
 
   const ensureAssistant = () => {
     if (!currentAssistant) {
@@ -427,7 +459,7 @@ export function groupStructuredTranscript(messages: TeamTaskTranscript['messages
     }
 
     if (raw.role === 'toolResult') {
-      const rec = raw as TeamTaskTranscript['messages'][number] & { toolCallId?: string; isError?: boolean; toolName?: string };
+      const rec = raw as TeamTranscriptMessage;
       const output = cleanToolOutputText(extractTextFromContent(raw.content)).slice(-2000);
       const id = rec.toolCallId ? String(rec.toolCallId) : '';
       const existing = id ? toolIndex.get(id) : undefined;
@@ -461,14 +493,14 @@ export function groupStructuredTranscript(messages: TeamTaskTranscript['messages
       const rawContent: unknown = raw.content;
       if (typeof rawContent === 'string') {
         const clean = rawContent.trim();
-        if (clean) target.text = target.text ? `${target.text}\n\n${clean}` : clean;
+        if (clean) appendTextStep(target, clean);
       } else if (Array.isArray(rawContent)) {
         for (const block of rawContent) {
           if (!block || typeof block !== 'object') continue;
           const b = block as Record<string, unknown>;
           if (b.type === 'text' && typeof b.text === 'string' && b.text.trim()) {
             const clean = b.text.trim();
-            target.text = target.text ? `${target.text}\n\n${clean}` : clean;
+            appendTextStep(target, clean, typeof b.id === 'string' ? b.id : '');
           } else if (b.type === 'thinking' && !b.redacted && typeof b.thinking === 'string' && b.thinking.trim()) {
             const clean = b.thinking.trim();
             target.thinking = target.thinking ? `${target.thinking}\n\n${clean}` : clean;
@@ -552,9 +584,11 @@ function normalizeTraceSteps(
   hasText: boolean,
 ): RoomTraceStep[] {
   if (Array.isArray(steps) && steps.length > 0) {
-    return steps.filter((step) => (
-      step && (step.kind === 'thinking' ? Boolean(step.text?.trim()) : Boolean(step.name))
-    ));
+    return steps.filter((step) => {
+      if (!step) return false;
+      if (step.kind === 'thinking' || step.kind === 'text') return Boolean(step.text?.trim());
+      return Boolean(step.name);
+    });
   }
   const fallback: RoomTraceStep[] = [];
   const cleanThinking = thinking.trim();
@@ -572,6 +606,74 @@ function normalizeTraceSteps(
   return fallback;
 }
 
+/**
+ * Partition chronological steps identically to Conversation's `partitionTurnNarrativeBlocks`:
+ * - Everything up to and including the last thinking/tool step forms the process journal
+ *   (including any intermediate progress narration text paragraphs in exact arrival order).
+ * - Any text produced strictly AFTER the last thinking/tool step is the trailing answer.
+ * - Backward-compatible with legacy messages whose `steps` contain no `text` entries.
+ */
+export function partitionRoomTraceSteps(
+  rawSteps: readonly RoomTraceStep[] | undefined,
+  fallbackText: string,
+): {
+  processSteps: RoomTraceStep[];
+  trailingText: string;
+  hasInterleavedText: boolean;
+} {
+  const steps = Array.isArray(rawSteps)
+    ? rawSteps.filter((step) => {
+        if (!step) return false;
+        if (step.kind === 'thinking' || step.kind === 'text') return Boolean(step.text?.trim());
+        return Boolean(step.name);
+      })
+    : [];
+
+  const hasInterleavedText = steps.some((step) => step.kind === 'text');
+  if (!hasInterleavedText) {
+    return {
+      processSteps: steps,
+      trailingText: fallbackText,
+      hasInterleavedText: false,
+    };
+  }
+
+  let lastWorkIndex = -1;
+  for (let i = steps.length - 1; i >= 0; i -= 1) {
+    if (steps[i].kind === 'thinking' || steps[i].kind === 'tool') {
+      lastWorkIndex = i;
+      break;
+    }
+  }
+
+  if (lastWorkIndex < 0) {
+    const allText = steps
+      .filter((s): s is Extract<RoomTraceStep, { kind: 'text' }> => s.kind === 'text')
+      .map((s) => s.text.trim())
+      .filter(Boolean)
+      .join('\n\n');
+    return {
+      processSteps: [],
+      trailingText: allText || fallbackText,
+      hasInterleavedText: true,
+    };
+  }
+
+  const processSteps = steps.slice(0, lastWorkIndex + 1);
+  const trailingText = steps
+    .slice(lastWorkIndex + 1)
+    .filter((s): s is Extract<RoomTraceStep, { kind: 'text' }> => s.kind === 'text')
+    .map((s) => s.text.trim())
+    .filter(Boolean)
+    .join('\n\n');
+
+  return {
+    processSteps,
+    trailingText,
+    hasInterleavedText: true,
+  };
+}
+
 function summarizeRoomWorkstream(
   steps: readonly RoomTraceStep[],
   isStreaming: boolean,
@@ -586,6 +688,7 @@ function summarizeRoomWorkstream(
   let failedCount = 0;
 
   for (const step of steps) {
+    if (step.kind === 'text') continue;
     if (step.kind === 'thinking') {
       thinkingCount += 1;
       continue;
@@ -599,7 +702,8 @@ function summarizeRoomWorkstream(
     else otherCount += 1;
   }
 
-  const toolTotal = steps.length - thinkingCount;
+  const workTotal = thinkingCount + readCount + editCount + commandCount + searchCount + otherCount;
+  const toolTotal = workTotal - thinkingCount;
   if (toolTotal === 0 && thinkingCount > 0) {
     return {
       icon: 'thinking',
@@ -618,19 +722,19 @@ function summarizeRoomWorkstream(
   if (failedCount > 0) parts.push(`${failedCount} 项异常`);
 
   const visible = parts.length > 3
-    ? [...parts.slice(0, 3), `共 ${steps.length} 步`]
+    ? [...parts.slice(0, 3), `共 ${workTotal} 步`]
     : parts;
 
   return {
     icon: 'summary',
     title: isStreaming ? '正在执行' : '执行过程',
-    meta: visible.length > 0 ? visible.join(' · ') : `${steps.length} 步`,
+    meta: visible.length > 0 ? visible.join(' · ') : `${workTotal} 步`,
   };
 }
 
 /**
  * Derive a live bottom status phrase matching Conversation's `resolveLiveActivityLabel`:
- * running tool > active todo > live thinking headline > generating text > waiting.
+ * running tool > active todo > tail step (thinking / text / tool) > waiting.
  */
 export function resolveRoomLiveLabel(input: {
   steps?: readonly RoomTraceStep[];
@@ -674,19 +778,21 @@ export function resolveRoomLiveLabel(input: {
     }
   }
 
-  if (input.hasText) {
-    return '正在生成回复';
-  }
-
   const tail = steps[steps.length - 1];
   if (tail?.kind === 'thinking') {
     const headline = extractThoughtHeadline(tail.text);
     if (headline) return headline;
     return '正在思考下一步';
   }
-
-  if (steps.length > 0) {
+  if (tail?.kind === 'text') {
+    return '正在生成回复';
+  }
+  if (tail?.kind === 'tool') {
     return '正在思考下一步';
+  }
+
+  if (input.hasText) {
+    return '正在生成回复';
   }
 
   return '正在等待成员响应';
@@ -835,10 +941,15 @@ function ToolStepRow({
   );
 }
 
+type WorkstreamTimelineGroup =
+  | { kind: 'note'; key: string; text: string }
+  | { kind: 'steps'; key: string; steps: Array<{ step: Exclude<RoomTraceStep, { kind: 'text' }>; index: number }> };
+
 /**
  * Unified Conversation-style workstream block for Team group chat & task live transcript.
- * Reuses Conversation's exact `.narrative-stream` / `.narrative-branch` / `.narrative-step`
- * and `ActivityDetails` visual system, preserving chronological thinking & tool order.
+ * Reuses Conversation's exact `.narrative-stream` / `.narrative-branch` / `.narrative-step` /
+ * `.narrative-journal-timeline` and `ActivityDetails` visual system, staying open throughout
+ * live execution and preserving chronological thinking, tool, and intermediate narration order.
  */
 export function TeamWorkstreamBlock({
   steps: rawSteps,
@@ -847,6 +958,7 @@ export function TeamWorkstreamBlock({
   isStreaming,
   hasText,
   cwd,
+  mentionNames,
 }: {
   steps?: readonly RoomTraceStep[];
   thinking: string;
@@ -855,6 +967,7 @@ export function TeamWorkstreamBlock({
   hasText: boolean;
   elapsedSec?: number;
   cwd?: string;
+  mentionNames?: readonly string[];
 }) {
   const [groupExpandedOverride, setGroupExpandedOverride] = useState<boolean | null>(null);
   const [expandedSteps, setExpandedSteps] = useState<Record<string, boolean>>({});
@@ -864,13 +977,32 @@ export function TeamWorkstreamBlock({
     [rawSteps, thinking, toolCalls, isStreaming, hasText],
   );
 
+  const timelineGroups = useMemo<WorkstreamTimelineGroup[]>(() => {
+    const groups: WorkstreamTimelineGroup[] = [];
+    for (let i = 0; i < steps.length; i += 1) {
+      const step = steps[i];
+      if (step.kind === 'text') {
+        groups.push({ kind: 'note', key: step.id, text: step.text });
+        continue;
+      }
+      const prev = groups[groups.length - 1];
+      if (prev && prev.kind === 'steps') {
+        prev.steps.push({ step, index: i });
+      } else {
+        groups.push({ kind: 'steps', key: `group-${step.id}`, steps: [{ step, index: i }] });
+      }
+    }
+    return groups;
+  }, [steps]);
+
   if (steps.length === 0) return null;
 
+  const hasNotes = timelineGroups.some((g) => g.kind === 'note');
   const toggleStep = (key: string) => {
     setExpandedSteps((prev) => ({ ...prev, [key]: !prev[key] }));
   };
 
-  const renderStep = (step: RoomTraceStep, index: number) => {
+  const renderWorkStep = (step: Exclude<RoomTraceStep, { kind: 'text' }>, index: number) => {
     const isTail = index === steps.length - 1;
     if (step.kind === 'thinking') {
       const isLiveThinking = isStreaming && !hasText && isTail;
@@ -896,24 +1028,26 @@ export function TeamWorkstreamBlock({
     );
   };
 
-  // Single step renders directly without a redundant collapsible wrapper, matching NarrativeWorkstream.
-  if (steps.length === 1) {
+  // Single work step renders directly without a redundant collapsible wrapper, matching NarrativeWorkstream.
+  if (steps.length === 1 && steps[0].kind !== 'text') {
     return (
       <section className={`narrative-stream${isStreaming ? ' is-live' : ''}`} aria-label="执行进展">
         <div className="narrative-group is-flat">
-          <ul className="narrative-flat-list">{renderStep(steps[0], 0)}</ul>
+          <ul className="narrative-flat-list">{renderWorkStep(steps[0], 0)}</ul>
         </div>
       </section>
     );
   }
 
-  const defaultOpen = isStreaming && !hasText;
+  // Keep the workstream open throughout live streaming (identical to Conversation's
+  // NarrativeProcessJournal); collapse automatically only once the turn settles with a final answer.
+  const defaultOpen = isStreaming || !hasText;
   const groupOpen = groupExpandedOverride !== null ? groupExpandedOverride : defaultOpen;
-  const summary = summarizeRoomWorkstream(steps, isStreaming && !hasText, cwd);
-  const isRunning = isStreaming && !hasText;
+  const summary = summarizeRoomWorkstream(steps, isStreaming, cwd);
+  const isRunning = isStreaming;
 
   return (
-    <section className={`narrative-stream${isStreaming ? ' is-live' : ''}`} aria-label="执行进展">
+    <section className={`narrative-stream${hasNotes ? ' is-journal-stream' : ''}${isStreaming ? ' is-live' : ''}`} aria-label="执行进展">
       <div className={`narrative-group${groupOpen ? ' is-open' : ''}${isRunning ? ' is-running' : ''}`}>
         <div className="narrative-stream-summary">
           <button
@@ -932,14 +1066,24 @@ export function TeamWorkstreamBlock({
           </button>
         </div>
 
-        <div className="narrative-branch" hidden={!groupOpen}>
+        <div className={`narrative-branch${hasNotes ? ' is-journal' : ''}`} hidden={!groupOpen}>
           {groupOpen && (
             <>
-              <ol className="narrative-step-list">
-                {steps.map(renderStep)}
-              </ol>
+              <div className="narrative-journal-timeline">
+                {timelineGroups.map((group) => (
+                  group.kind === 'note' ? (
+                    <div className="narrative-journal-note" key={group.key}>
+                      <Markdown mentionNames={mentionNames}>{group.text}</Markdown>
+                    </div>
+                  ) : (
+                    <ol className="narrative-step-list" key={group.key}>
+                      {group.steps.map(({ step, index }) => renderWorkStep(step, index))}
+                    </ol>
+                  )
+                ))}
+              </div>
 
-              {!isStreaming && steps.length >= 6 && (
+              {!isStreaming && hasText && steps.length >= 6 && (
                 <button
                   type="button"
                   className="narrative-collapse-foot"

@@ -32,7 +32,7 @@ export const pluginMenu = [
 
 export const teamMenu = [
   { id: 'inbox', label: '待处理', icon: Inbox },
-  { id: 'members', label: 'Team Bots', icon: Bot },
+  { id: 'members', label: 'Bot 预设', icon: Bot },
 ] as const;
 
 export const mobileMenu = [
@@ -43,7 +43,7 @@ export const mobileMenu = [
 export type SidebarSection = keyof typeof sidebarSections;
 export type PluginWorkspaceSection = typeof pluginMenu[number]['id'];
 export type HostsView = typeof hostsMenu[number]['id'];
-export type TeamView = 'inbox' | 'board' | 'members' | 'templates';
+export type TeamView = 'inbox' | 'members' | 'new' | 'thread';
 export type MobileView = typeof mobileMenu[number]['id'];
 
 // Single source of truth for settings navigation & search keywords.

@@ -16,7 +16,7 @@ import { TeamAvatarPicker } from './TeamBotAvatar';
 import { ENGINE_META } from './TeamEngineBadge';
 
 const CATEGORY_OPTIONS: { value: TeamBotTemplateCategoryId; label: string }[] = [
-  { value: 'lead', label: '架构统筹' },
+  { value: 'lead', label: '统筹调度' },
   { value: 'engineering', label: '代码实现' },
   { value: 'quality', label: '质量审阅' },
   { value: 'research', label: '调研分析' },
@@ -31,9 +31,9 @@ const ROLE_OPTIONS: { value: TeamBotRoleKind; label: string }[] = [
 ];
 
 const PERMISSION_OPTIONS: { value: TeamEnginePermissionMode; label: string }[] = [
-  { value: 'cli_default', label: '沿用 CLI 默认权限' },
-  { value: 'workspace_auto', label: '工作区自动编辑' },
-  { value: 'full_auto', label: 'Worktree 全自动（免逐条确认）' },
+  { value: 'cli_default', label: '按需确认（沿用默认权限）' },
+  { value: 'workspace_auto', label: '工作区自动放行' },
+  { value: 'full_auto', label: '全自动（免逐条确认）' },
 ];
 
 export function TeamBotTemplateEditorModal({
@@ -76,9 +76,9 @@ export function TeamBotTemplateEditorModal({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const avatars = (resources?.avatars || []).slice(0, 18);
+  const avatars = resources?.avatars || [];
   const engineOptions = useMemo(() => {
-    const base = [{ value: '', label: '通用（创建成员时自动推荐本机可用 CLI）' }];
+    const base = [{ value: '', label: '通用（创建 Bot 时自动推荐本机可用 CLI）' }];
     for (const e of engines) {
       const label = ENGINE_META[e.id]?.shortName || e.name;
       base.push({
@@ -98,7 +98,7 @@ export function TeamBotTemplateEditorModal({
         : '新建模板';
 
   const dialogDesc = mode === 'from_bot'
-    ? '已提取该成员的头像、引擎、权限与角色指令，保存后可在模板库中随时复用。'
+    ? '已提取该 Bot 的头像、引擎、权限与角色指令，保存后可在模板库中随时复用。'
     : '配置可复用的角色蓝图，之后可在模板库一键基于此模板创建新的 Bot。';
 
   return (
@@ -129,7 +129,10 @@ export function TeamBotTemplateEditorModal({
             roleKind,
             engineId,
             engineModel: engineModel.trim(),
+            engineReasoning: initial?.engineReasoning,
             enginePermissionMode,
+            engineLaunchMode: initial?.engineLaunchMode,
+            executionHostId: initial?.executionHostId,
             capabilityMode,
             defaultIsolation,
             enableTeamMcp,
@@ -256,13 +259,13 @@ export function TeamBotTemplateEditorModal({
           </label>
         </div>
 
-        <label className="team-checkbox-inline">
+        <label className="team-checkbox-row">
           <input
             type="checkbox"
             checked={enableTeamMcp}
             onChange={(e) => setEnableTeamMcp(e.target.checked)}
           />
-          <span>默认启用本地 Team MCP 协作桥接（允许成员求助、提交 DAG 计划与交接）</span>
+          <span>默认启用本地 Team MCP 协作桥接（允许 Bot 求助、提交 DAG 计划与交接）</span>
         </label>
 
         {avatars.length > 0 && (

@@ -5,7 +5,6 @@ const net = require('node:net');
 const path = require('node:path');
 const { promisify } = require('node:util');
 const { getStudioDatabase } = require('../../core/studio-db.cjs');
-const { completeTaskDelivery } = require('./team-mailbox.cjs');
 const {
   acquireManagedWorktree,
   applyManagedWorktree,
@@ -15,11 +14,8 @@ const {
   isGitRepository,
   repositoryInfo,
 } = require('../subagents/index.cjs');
-const {
-  getTeamTask,
-  setProjectDefaultDelivery,
-  updateTeamTask,
-} = require('./team-store.cjs');
+const { getTeamSettings, setProjectDefaultDelivery } = require('./team-store.cjs');
+const { appendThreadEvent, getThread, updateThread } = require('./team-thread-store.cjs');
 
 const execFileAsync = promisify(execFile);
 const GIT_TIMEOUT = 30_000;
@@ -247,21 +243,20 @@ async function currentBranchName(workspace) {
   return (await git(workspace, ['rev-parse', '--short', 'HEAD'], { allowFailure: true })).trim();
 }
 
-async function prepareTaskWorktree(task, bot, options = {}) {
-  let defaultIsolation = 'worktree';
-  try {
-    const { getTeamSettings } = require('./team-store.cjs');
-    defaultIsolation = getTeamSettings().defaultIsolation || 'worktree';
-  } catch {
-    defaultIsolation = 'worktree';
-  }
-  const isolation = bot?.defaultIsolation || defaultIsolation;
-  const port = await allocateWorktreePort(task.id);
-  // Planning tasks (/plan) are strictly read-only DAG proposals: never create a worktree or feature branch.
-  if (task.requirePlanApproval || isolation !== 'worktree' || !(await isGitRepository(task.workspace))) {
+async function prepareThreadWorktree(thread, options = {}) {
+  const defaultIsolation = getTeamSettings().defaultIsolation || 'worktree';
+  const isolation = thread.isolation || defaultIsolation;
+  const port = await allocateWorktreePort(thread.id);
+  // Orchestrator planning threads & race_group containers do not create a code worktree.
+  if (
+    thread.kind === 'orchestrator'
+    || thread.kind === 'race_group'
+    || isolation !== 'worktree'
+    || !(await isGitRepository(thread.workspace))
+  ) {
     return {
       isolated: false,
-      cwd: task.workspace,
+      cwd: thread.workspace,
       worktreeId: '',
       branchName: '',
       baseBranch: '',
@@ -271,23 +266,23 @@ async function prepareTaskWorktree(task, bot, options = {}) {
       setupSkippedUntrusted: false,
     };
   }
-  const info = await repositoryInfo(task.workspace);
-  const baseBranch = task.baseBranch || await currentBranchName(info.repositoryRoot);
-  const branchSlug = `pi-team/t${task.seqNo}-${slug(task.title, 'task')}`;
-  const existedBefore = Boolean(task.worktreeId);
-  const tree = await acquireManagedWorktree(task.worktreeId || '', {
-    id: `team-task-${task.id}`,
+  const info = await repositoryInfo(thread.workspace);
+  const baseBranch = thread.baseBranch || await currentBranchName(info.repositoryRoot);
+  const branchSlug = `pi-team/t${thread.seqNo}-${slug(thread.title, 'thread')}`;
+  const existedBefore = Boolean(thread.worktreeId);
+  const tree = await acquireManagedWorktree(thread.worktreeId || '', {
+    id: `team-thread-${thread.id}`,
     workspace: info.repositoryRoot,
-    name: `t${task.seqNo}-${slug(task.title, 'task')}`,
-    branchName: task.branchName || branchSlug,
+    name: `t${thread.seqNo}-${slug(thread.title, 'thread')}`,
+    branchName: thread.branchName || branchSlug,
     parentConversationId: `team:${info.repositoryRoot}`,
-    childConversationId: task.conversationId || '',
+    childConversationId: thread.durableConversationId || '',
     limit: 16,
   }, options);
 
-  const setupStatus = readWorktreeSetupStatus(task.workspace, options);
+  const setupStatus = readWorktreeSetupStatus(thread.workspace, options);
   const copiedFiles = setupStatus.exists && !setupStatus.parseError
-    ? copyDeclaredFiles(task.workspace, tree.path, setupStatus.config.copyFiles)
+    ? copyDeclaredFiles(thread.workspace, tree.path, setupStatus.config.copyFiles)
     : [];
 
   let setupRan = false;
@@ -310,7 +305,7 @@ async function prepareTaskWorktree(task, bot, options = {}) {
     isolated: true,
     cwd: tree.path,
     worktreeId: tree.id,
-    branchName: tree.branchName || task.branchName || branchSlug,
+    branchName: tree.branchName || thread.branchName || branchSlug,
     baseBranch,
     port,
     copiedFiles,
@@ -319,29 +314,29 @@ async function prepareTaskWorktree(task, bot, options = {}) {
   };
 }
 
-function resolveTaskExecutionCwd(task, options = {}) {
+function resolveThreadExecutionCwd(thread, options = {}) {
   const database = options.database || getStudioDatabase();
-  if (task.worktreeId) {
-    const record = database.getManagedWorktree(task.worktreeId);
+  if (thread.worktreeId) {
+    const record = database.getManagedWorktree(thread.worktreeId);
     if (record && fs.existsSync(record.path)) {
       return {
         cwd: record.path,
         isolated: true,
-        cwdLabel: record.branchName || task.branchName || `worktree:${record.name}`,
+        cwdLabel: record.branchName || thread.branchName || `worktree:${record.name}`,
       };
     }
   }
   return {
-    cwd: task.workspace,
+    cwd: thread.workspace,
     isolated: false,
-    cwdLabel: path.basename(task.workspace),
+    cwdLabel: path.basename(thread.workspace),
   };
 }
 
-async function runTaskVerification(taskId, { command = '' } = {}, options = {}) {
-  const task = getTeamTask(taskId);
-  if (!task) throw new Error('任务不存在');
-  const setupStatus = readWorktreeSetupStatus(task.workspace, options);
+async function runThreadVerification(threadId, { command = '' } = {}, options = {}) {
+  const thread = getThread(threadId);
+  if (!thread) throw new Error('线程不存在');
+  const setupStatus = readWorktreeSetupStatus(thread.workspace, options);
   let effectiveCommand = typeof command === 'string' ? command.trim() : '';
   if (!effectiveCommand) {
     if (!setupStatus.exists || !setupStatus.config.verifyCommand) {
@@ -353,9 +348,9 @@ async function runTaskVerification(taskId, { command = '' } = {}, options = {}) 
     effectiveCommand = setupStatus.config.verifyCommand;
   }
 
-  const target = resolveTaskExecutionCwd(task, options);
-  const port = await allocateWorktreePort(task.id);
-  updateTeamTask(task.id, { verifyStatus: 'running' });
+  const target = resolveThreadExecutionCwd(thread, options);
+  const port = await allocateWorktreePort(thread.id);
+  updateThread(thread.id, { verifyStatus: 'running' });
 
   const result = await execShellCommand(target.cwd, effectiveCommand, {
     env: { PI_WORKTREE_PORT: String(port) },
@@ -369,24 +364,24 @@ async function runTaskVerification(taskId, { command = '' } = {}, options = {}) 
     ranAt: Date.now(),
     port,
   };
-  const updated = updateTeamTask(task.id, {
+  const updated = updateThread(thread.id, {
     verifyStatus: result.ok ? 'passed' : 'failed',
     verifySummary: summary,
   });
   return {
     ok: result.ok,
     summary,
-    task: updated,
+    thread: updated,
   };
 }
 
-async function runWorktreeCommand(taskId, command, options = {}) {
-  const task = getTeamTask(taskId);
-  if (!task) throw new Error('任务不存在');
+async function runThreadWorktreeCommand(threadId, command, options = {}) {
+  const thread = getThread(threadId);
+  if (!thread) throw new Error('线程不存在');
   const cmd = typeof command === 'string' ? command.trim() : '';
   if (!cmd || cmd.length > 4_000) throw new Error('请输入有效的终端命令');
-  const target = resolveTaskExecutionCwd(task, options);
-  const port = await allocateWorktreePort(task.id);
+  const target = resolveThreadExecutionCwd(thread, options);
+  const port = await allocateWorktreePort(thread.id);
   const result = await execShellCommand(target.cwd, cmd, {
     env: { PI_WORKTREE_PORT: String(port) },
   });
@@ -399,26 +394,26 @@ async function runWorktreeCommand(taskId, command, options = {}) {
   };
 }
 
-async function finalizeTaskWorktree(taskId, { status = 'finished', error = '' } = {}, options = {}) {
-  const task = getTeamTask(taskId);
-  if (!task?.worktreeId) return null;
-  await completeManagedWorktree(task.worktreeId, { status, error }, options);
+async function finalizeThreadWorktree(threadId, { status = 'finished', error = '' } = {}, options = {}) {
+  const thread = getThread(threadId);
+  if (!thread?.worktreeId) return null;
+  await completeManagedWorktree(thread.worktreeId, { status, error }, options);
   try {
-    return await inspectManagedWorktree(task.worktreeId, options);
+    return await inspectManagedWorktree(thread.worktreeId, options);
   } catch {
     return null;
   }
 }
 
-async function inspectTaskDiff(taskId, options = {}) {
-  const task = getTeamTask(taskId);
-  if (!task) throw new Error('任务不存在');
-  if (!task.worktreeId) {
+async function inspectThreadDiff(threadId, options = {}) {
+  const thread = getThread(threadId);
+  if (!thread) throw new Error('线程不存在');
+  if (!thread.worktreeId) {
     return {
-      taskId: task.id,
+      threadId: thread.id,
       worktreeId: '',
-      branchName: task.branchName || '',
-      baseBranch: task.baseBranch || '',
+      branchName: thread.branchName || '',
+      baseBranch: thread.baseBranch || '',
       status: '',
       changed: false,
       changedFiles: 0,
@@ -428,12 +423,12 @@ async function inspectTaskDiff(taskId, options = {}) {
       patch: '',
     };
   }
-  const detail = await inspectManagedWorktree(task.worktreeId, options);
+  const detail = await inspectManagedWorktree(thread.worktreeId, options);
   return {
-    taskId: task.id,
+    threadId: thread.id,
     worktreeId: detail.id,
-    branchName: detail.branchName || task.branchName || '',
-    baseBranch: task.baseBranch || '',
+    branchName: detail.branchName || thread.branchName || '',
+    baseBranch: thread.baseBranch || '',
     status: detail.status,
     changed: Boolean(detail.changed),
     changedFiles: Number(detail.changedFiles || 0),
@@ -463,23 +458,35 @@ async function commitWorktreeChanges(worktreePath, message) {
   return true;
 }
 
-async function deliverTaskWorktree(
-  taskId,
+async function deliverThreadWorktree(
+  threadId,
   { mode = 'merge', commitMessage = '', conflictStrategy = 'abort', resolvedFiles = null } = {},
   options = {},
 ) {
-  const task = getTeamTask(taskId);
-  if (!task) throw new Error('任务不存在');
-  if (task.status === 'in_progress' || task.status === 'auto_reviewing') {
-    throw new Error('任务仍在运行中，请等待完成或先停止后再交付');
+  const task = getThread(threadId);
+  if (!task) throw new Error('线程不存在');
+  if (task.displayState === 'running') {
+    throw new Error('线程仍在运行中，请等待完成或先停止后再交付');
   }
 
   if (!['merge', 'apply', 'pr'].includes(mode)) throw new Error('不支持的交付方式');
   function finish(changedFiles, releaseWorktree, details = {}) {
-    const updated = completeTaskDelivery(task.id, { mode, changedFiles, releaseWorktree, ...details });
+    const substate = mode === 'merge' ? 'merged' : mode === 'apply' ? 'applied' : 'pr_opened';
+    const updated = updateThread(task.id, {
+      displayState: 'settled',
+      internalSubstate: substate,
+      ...(releaseWorktree ? { worktreeId: '', branchName: '' } : {}),
+    });
+    const modeLabel = mode === 'merge' ? '合并到分支' : mode === 'apply' ? '应用到工作区' : '推送并创建 PR';
+    appendThreadEvent(task.id, {
+      kind: 'system_notice',
+      content: `已完成交付（${modeLabel}，变更 ${changedFiles} 个文件）${details.branchName ? ` · ${details.branchName}` : ''}`,
+      payload: { deliveryMode: mode, changedFiles, ...details },
+      resolved: true,
+    });
     if (!details.prTitle) releaseWorktreePort(task.id);
     setProjectDefaultDelivery(task.workspace, mode);
-    return { ok: true, mode, changedFiles, task: updated, ...details };
+    return { ok: true, mode, changedFiles, thread: updated, ...details };
   }
 
   if (!task.worktreeId) return finish(0, false);
@@ -658,24 +665,24 @@ async function deliverTaskWorktree(
  * task's isolated branch completely in Git's object store (`git merge-tree --write-tree`)
  * without touching any files in the working tree (zero file-watcher reloads).
  */
-async function inspectTaskMergeConflicts(taskId, options = {}) {
-  const task = getTeamTask(taskId);
-  if (!task) throw new Error('任务不存在');
+async function inspectThreadMergeConflicts(threadId, options = {}) {
+  const task = getThread(threadId);
+  if (!task) throw new Error('线程不存在');
   if (!task.worktreeId) {
-    return { taskId: task.id, branchName: task.branchName || '', baseBranch: task.baseBranch || '', conflicts: [] };
+    return { threadId: task.id, branchName: task.branchName || '', baseBranch: task.baseBranch || '', conflicts: [] };
   }
   const database = options.database || getStudioDatabase();
   const record = database.getManagedWorktree(task.worktreeId);
   if (!record) {
-    return { taskId: task.id, branchName: task.branchName || '', baseBranch: task.baseBranch || '', conflicts: [] };
+    return { threadId: task.id, branchName: task.branchName || '', baseBranch: task.baseBranch || '', conflicts: [] };
   }
   const branchName = record.branchName || task.branchName;
   const baseBranch = await currentBranchName(record.repositoryRoot) || task.baseBranch || 'HEAD';
   if (!branchName) {
-    return { taskId: task.id, branchName: '', baseBranch, conflicts: [] };
+    return { threadId: task.id, branchName: '', baseBranch, conflicts: [] };
   }
 
-  // Ensure any latest worktree edits are committed on the task branch so merge-tree sees them.
+  // Ensure any latest worktree edits are committed on the thread branch so merge-tree sees them.
   const finalMessage = `feat(team): #${task.seqNo} ${task.title}`;
   await commitWorktreeChanges(record.path, finalMessage);
 
@@ -694,7 +701,7 @@ async function inspectTaskMergeConflicts(taskId, options = {}) {
   }
 
   if (!hasConflict) {
-    return { taskId: task.id, branchName, baseBranch, conflicts: [] };
+    return { threadId: task.id, branchName, baseBranch, conflicts: [] };
   }
 
   // Parse stage entries: `<mode> <sha> <stage>\t<path>`
@@ -737,7 +744,7 @@ async function inspectTaskMergeConflicts(taskId, options = {}) {
       filePath,
       kind: kindByFile.get(filePath) || (shas.baseSha ? 'content' : 'add/add'),
       oursLabel: `当前分支 (${baseBranch})`,
-      theirsLabel: `任务 #${task.seqNo} (${branchName})`,
+      theirsLabel: `线程 #${task.seqNo} (${branchName})`,
       baseContent,
       oursContent,
       theirsContent,
@@ -745,16 +752,16 @@ async function inspectTaskMergeConflicts(taskId, options = {}) {
   }
 
   return {
-    taskId: task.id,
+    threadId: task.id,
     branchName,
     baseBranch,
     conflicts,
   };
 }
 
-async function discardTaskWorktree(taskId, { force = false, markCancelled = false } = {}, options = {}) {
-  const task = getTeamTask(taskId);
-  if (!task) throw new Error('任务不存在');
+async function discardThreadWorktree(threadId, { force = false, markSettled = false } = {}, options = {}) {
+  const task = getThread(threadId);
+  if (!task) throw new Error('线程不存在');
   const database = options.database || getStudioDatabase();
   const record = task.worktreeId ? database.getManagedWorktree(task.worktreeId) : null;
   if (task.worktreeId) {
@@ -764,26 +771,26 @@ async function discardTaskWorktree(taskId, { force = false, markCancelled = fals
     }
   }
   releaseWorktreePort(task.id);
-  const updated = updateTeamTask(task.id, {
+  const updated = updateThread(task.id, {
     worktreeId: '',
     branchName: '',
-    ...(markCancelled ? { status: 'cancelled' } : {}),
+    ...(markSettled ? { displayState: 'settled', internalSubstate: 'discarded' } : {}),
   });
-  return { ok: true, task: updated };
+  return { ok: true, thread: updated };
 }
 
 module.exports = {
   allocateWorktreePort,
-  deliverTaskWorktree,
-  discardTaskWorktree,
-  finalizeTaskWorktree,
+  deliverThreadWorktree,
+  discardThreadWorktree,
+  finalizeThreadWorktree,
   getAllocatedWorktreePort,
-  inspectTaskDiff,
-  inspectTaskMergeConflicts,
-  prepareTaskWorktree,
+  inspectThreadDiff,
+  inspectThreadMergeConflicts,
+  prepareThreadWorktree,
   readWorktreeSetupStatus,
-  resolveTaskExecutionCwd,
-  runTaskVerification,
-  runWorktreeCommand,
+  resolveThreadExecutionCwd,
+  runThreadVerification,
+  runThreadWorktreeCommand,
   trustWorktreeSetupConfig,
 };

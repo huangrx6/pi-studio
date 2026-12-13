@@ -25,6 +25,7 @@ import { emptyCustomModelConfig, emptyMediaModels } from '../../features/models/
 import { compactWorkspaceParent, shortenHomePath } from '../../shared/lib/workspace-path';
 import type { McpInfo, McpTestResult, PiWorkspace, SettingsEditor, SettingsSnapshot, SkillInfo } from '../layout/app-types';
 import type { PluginWorkspaceSection, SettingsDestination, SettingsTab } from '../layout/app-shell-config';
+import { readCachedNavigation } from '../layout/navigation-persistence';
 import type { useActionConfirmation } from '../../shared/ui/ConfirmDialog';
 import type { createSettingsDraftGuard } from '../../shared/settings/settings-draft-guard';
 import { useSettingsToast } from '../../shared/settings/SettingsToast';
@@ -156,7 +157,7 @@ export function useSettingsWorkspace(options: SettingsWorkspaceOptions) {
   const [settingsFocus, setSettingsFocus] = useState<SettingsFocusIntent | null>(null);
   const settingsFocusSeqRef = useRef(0);
   const [requestEventsFilter, setRequestEventsFilter] = useState<RequestEventsInitialFilter | undefined>();
-  const [pluginSection, setPluginSection] = useState<PluginWorkspaceSection>('plugins');
+  const [pluginSection, setPluginSection] = useState<PluginWorkspaceSection>(() => readCachedNavigation().pluginSection);
   const [agentSection, setAgentSection] = useState<import('../layout/app-shell-config').AgentConfigSection>('main');
   const [settingsData, setSettingsData] = useState<SettingsSnapshot | null>(null);
   const [extensionInstallerOpen, setExtensionInstallerOpen] = useState(false);

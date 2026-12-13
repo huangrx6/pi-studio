@@ -26,7 +26,7 @@ const {
   json,
 } = require('./db-helpers.cjs');
 
-const SCHEMA_VERSION = 50;
+const SCHEMA_VERSION = 51;
 
 class MigrationsRepo {
   backupBeforeMigration(current) {
@@ -71,7 +71,7 @@ class MigrationsRepo {
       ? currentVersion
       : Number(this.db.prepare('PRAGMA user_version').get().user_version) || 0;
     if (current >= SCHEMA_VERSION) return;
-    const needsTableRebuild = current > 0 && current < 39;
+    const needsTableRebuild = current > 0 && current < 51;
     if (needsTableRebuild) this.db.exec('PRAGMA foreign_keys = OFF');
     try {
       this.transaction(() => {
@@ -163,129 +163,101 @@ class MigrationsRepo {
           updated_at INTEGER NOT NULL DEFAULT 0
         );
 
-        CREATE TABLE IF NOT EXISTS team_rooms (
-          id TEXT PRIMARY KEY,
-          workspace TEXT NOT NULL REFERENCES workspaces(cwd) ON DELETE CASCADE,
-          name TEXT NOT NULL,
-          kind TEXT NOT NULL DEFAULT 'channel' CHECK(kind IN ('general', 'channel', 'feature')),
-          lead_bot_id TEXT REFERENCES team_bots(id) ON DELETE SET NULL,
-          squad_id TEXT REFERENCES team_squads(id) ON DELETE SET NULL,
-          archived INTEGER NOT NULL DEFAULT 0,
-          created_at INTEGER NOT NULL DEFAULT 0,
-          updated_at INTEGER NOT NULL DEFAULT 0
-        );
-        CREATE INDEX IF NOT EXISTS team_rooms_workspace_idx ON team_rooms(workspace);
-
-        CREATE TABLE IF NOT EXISTS team_board_tasks (
+        CREATE TABLE IF NOT EXISTS team_threads (
           id TEXT PRIMARY KEY,
           seq_no INTEGER NOT NULL,
           workspace TEXT NOT NULL REFERENCES workspaces(cwd) ON DELETE CASCADE,
-          room_id TEXT REFERENCES team_rooms(id) ON DELETE SET NULL,
-          parent_task_id TEXT REFERENCES team_board_tasks(id) ON DELETE SET NULL,
-          fanout_group_id TEXT NOT NULL DEFAULT '',
-          fanout_label TEXT NOT NULL DEFAULT '',
+          kind TEXT NOT NULL DEFAULT 'standalone'
+            CHECK(kind IN ('standalone', 'orchestrator', 'worker', 'race_group')),
+          parent_thread_id TEXT REFERENCES team_threads(id) ON DELETE CASCADE,
           title TEXT NOT NULL,
           description TEXT NOT NULL DEFAULT '',
           acceptance_criteria TEXT NOT NULL DEFAULT '',
-          plan_markdown TEXT NOT NULL DEFAULT '',
-          require_plan_approval INTEGER NOT NULL DEFAULT 0,
-          priority TEXT NOT NULL DEFAULT 'medium'
-            CHECK(priority IN ('urgent', 'high', 'medium', 'low')),
-          status TEXT NOT NULL DEFAULT 'backlog' CHECK(status IN (
-            'backlog', 'planning', 'queued', 'in_progress', 'blocked',
-            'auto_reviewing', 'in_review', 'changes_requested', 'done', 'cancelled'
-          )),
-          assignee_bot_id TEXT REFERENCES team_bots(id) ON DELETE SET NULL,
-          reviewer_bot_id TEXT REFERENCES team_bots(id) ON DELETE SET NULL,
-          conversation_id TEXT NOT NULL DEFAULT '',
-          engine_session_id TEXT NOT NULL DEFAULT '',
+          display_state TEXT NOT NULL DEFAULT 'pending'
+            CHECK(display_state IN ('pending', 'running', 'needs_you', 'ready', 'settled')),
+          internal_substate TEXT NOT NULL DEFAULT 'draft',
+          bot_preset_id TEXT REFERENCES team_bots(id) ON DELETE SET NULL,
+          engine_id TEXT NOT NULL DEFAULT 'pi-studio',
+          model TEXT NOT NULL DEFAULT '',
+          reasoning TEXT NOT NULL DEFAULT 'default',
+          permission_mode TEXT NOT NULL DEFAULT 'cli_default',
+          isolation TEXT NOT NULL DEFAULT 'worktree'
+            CHECK(isolation IN ('worktree', 'workspace')),
           worktree_id TEXT NOT NULL DEFAULT '',
           branch_name TEXT NOT NULL DEFAULT '',
           base_branch TEXT NOT NULL DEFAULT '',
+          execution_host_id TEXT NOT NULL DEFAULT 'local',
+          engine_session_id TEXT NOT NULL DEFAULT '',
+          durable_conversation_id TEXT NOT NULL DEFAULT '',
+          input_keys_json TEXT NOT NULL DEFAULT '[]',
+          result_envelope_json TEXT NOT NULL DEFAULT 'null',
           verify_status TEXT NOT NULL DEFAULT 'none'
             CHECK(verify_status IN ('none', 'running', 'passed', 'failed')),
           verify_summary_json TEXT NOT NULL DEFAULT '{}',
           review_verdict TEXT NOT NULL DEFAULT ''
             CHECK(review_verdict IN ('', 'approved', 'commented', 'changes_requested')),
-          budget_usd REAL,
-          max_turns INTEGER,
-          total_tokens INTEGER NOT NULL DEFAULT 0,
-          total_cost_usd REAL NOT NULL DEFAULT 0,
-          last_error TEXT NOT NULL DEFAULT '',
-          sort_order REAL NOT NULL DEFAULT 0,
-          created_at INTEGER NOT NULL,
-          updated_at INTEGER NOT NULL,
-          completed_at INTEGER
-        );
-        CREATE UNIQUE INDEX IF NOT EXISTS team_board_tasks_workspace_seq_idx
-          ON team_board_tasks(workspace, seq_no);
-        CREATE INDEX IF NOT EXISTS team_board_tasks_workspace_status_idx
-          ON team_board_tasks(workspace, status, sort_order, created_at);
-        CREATE INDEX IF NOT EXISTS team_board_tasks_room_idx
-          ON team_board_tasks(room_id, created_at);
-
-        CREATE TABLE IF NOT EXISTS team_board_task_dependencies (
-          task_id TEXT NOT NULL REFERENCES team_board_tasks(id) ON DELETE CASCADE,
-          depends_on_task_id TEXT NOT NULL REFERENCES team_board_tasks(id) ON DELETE CASCADE,
-          kind TEXT NOT NULL DEFAULT 'blocks',
-          PRIMARY KEY (task_id, depends_on_task_id),
-          CHECK (task_id <> depends_on_task_id)
-        );
-        CREATE INDEX IF NOT EXISTS team_board_task_deps_depends_idx
-          ON team_board_task_dependencies(depends_on_task_id);
-
-        CREATE TABLE IF NOT EXISTS team_board_task_runs (
-          id TEXT PRIMARY KEY,
-          task_id TEXT NOT NULL REFERENCES team_board_tasks(id) ON DELETE CASCADE,
-          run_no INTEGER NOT NULL,
-          trigger TEXT NOT NULL DEFAULT 'dispatch'
-            CHECK(trigger IN ('dispatch', 'review_feedback', 'auto_review_fix', 'manual_steer', 'conflict_resolve')),
-          bot_id TEXT REFERENCES team_bots(id) ON DELETE SET NULL,
-          conversation_id TEXT NOT NULL DEFAULT '',
-          engine_id TEXT NOT NULL DEFAULT 'pi-studio',
-          engine_session_id TEXT NOT NULL DEFAULT '',
-          transcript_json TEXT NOT NULL DEFAULT '[]',
-          status TEXT NOT NULL DEFAULT 'running'
-            CHECK(status IN ('queued', 'running', 'completed', 'failed', 'stopped')),
-          base_tree TEXT NOT NULL DEFAULT '',
-          end_tree TEXT NOT NULL DEFAULT '',
           added_lines INTEGER NOT NULL DEFAULT 0,
           removed_lines INTEGER NOT NULL DEFAULT 0,
           changed_files INTEGER NOT NULL DEFAULT 0,
-          tokens INTEGER NOT NULL DEFAULT 0,
-          cost_usd REAL NOT NULL DEFAULT 0,
-          duration_ms INTEGER NOT NULL DEFAULT 0,
-          summary TEXT NOT NULL DEFAULT '',
-          error TEXT NOT NULL DEFAULT '',
-          verify_result_json TEXT NOT NULL DEFAULT '{}',
-          started_at INTEGER NOT NULL,
-          finished_at INTEGER
+          total_tokens INTEGER NOT NULL DEFAULT 0,
+          total_cost_usd REAL NOT NULL DEFAULT 0,
+          auto_relay_count INTEGER NOT NULL DEFAULT 0,
+          auto_advance INTEGER NOT NULL DEFAULT 1,
+          winner_thread_id TEXT NOT NULL DEFAULT '',
+          last_error TEXT NOT NULL DEFAULT '',
+          created_at INTEGER NOT NULL,
+          updated_at INTEGER NOT NULL,
+          settled_at INTEGER
         );
-        CREATE INDEX IF NOT EXISTS team_board_task_runs_task_idx
-          ON team_board_task_runs(task_id, run_no DESC);
+        CREATE UNIQUE INDEX IF NOT EXISTS team_threads_workspace_seq_idx
+          ON team_threads(workspace, seq_no);
+        CREATE INDEX IF NOT EXISTS team_threads_workspace_state_idx
+          ON team_threads(workspace, display_state, updated_at DESC);
+        CREATE INDEX IF NOT EXISTS team_threads_parent_idx
+          ON team_threads(parent_thread_id, created_at ASC);
 
-        CREATE TABLE IF NOT EXISTS team_room_messages (
+        CREATE TABLE IF NOT EXISTS team_thread_blackboard (
+          root_thread_id TEXT NOT NULL REFERENCES team_threads(id) ON DELETE CASCADE,
+          entry_key TEXT NOT NULL,
+          producer_thread_id TEXT NOT NULL DEFAULT '',
+          summary TEXT NOT NULL DEFAULT '',
+          data_json TEXT NOT NULL DEFAULT '{}',
+          artifacts_json TEXT NOT NULL DEFAULT '[]',
+          code_ref_json TEXT NOT NULL DEFAULT '{}',
+          updated_at INTEGER NOT NULL,
+          PRIMARY KEY (root_thread_id, entry_key)
+        );
+        CREATE INDEX IF NOT EXISTS team_thread_blackboard_root_idx
+          ON team_thread_blackboard(root_thread_id, updated_at DESC);
+
+        CREATE TABLE IF NOT EXISTS team_thread_dependencies (
+          thread_id TEXT NOT NULL REFERENCES team_threads(id) ON DELETE CASCADE,
+          depends_on_thread_id TEXT NOT NULL REFERENCES team_threads(id) ON DELETE CASCADE,
+          PRIMARY KEY (thread_id, depends_on_thread_id),
+          CHECK (thread_id <> depends_on_thread_id)
+        );
+        CREATE INDEX IF NOT EXISTS team_thread_deps_depends_idx
+          ON team_thread_dependencies(depends_on_thread_id);
+
+        CREATE TABLE IF NOT EXISTS team_thread_events (
           id TEXT PRIMARY KEY,
-          room_id TEXT NOT NULL REFERENCES team_rooms(id) ON DELETE CASCADE,
-          task_id TEXT REFERENCES team_board_tasks(id) ON DELETE SET NULL,
-          sender_type TEXT NOT NULL CHECK(sender_type IN ('human', 'bot', 'system')),
-          sender_bot_id TEXT REFERENCES team_bots(id) ON DELETE SET NULL,
-          target_bot_id TEXT REFERENCES team_bots(id) ON DELETE SET NULL,
-          message_kind TEXT NOT NULL DEFAULT 'chat' CHECK(message_kind IN (
-            'chat', 'task_card', 'plan_approval', 'escalation',
-            'review_ready', 'peer_handoff', 'merge_receipt'
+          thread_id TEXT NOT NULL REFERENCES team_threads(id) ON DELETE CASCADE,
+          turn_no INTEGER NOT NULL DEFAULT 0,
+          kind TEXT NOT NULL CHECK(kind IN (
+            'user_message', 'agent_turn', 'plan_proposal',
+            'permission_request', 'escalation', 'child_receipt', 'system_notice'
           )),
           content TEXT NOT NULL DEFAULT '',
           payload_json TEXT NOT NULL DEFAULT '{}',
           resolved INTEGER NOT NULL DEFAULT 0,
           created_at INTEGER NOT NULL
         );
-        CREATE INDEX IF NOT EXISTS team_room_messages_room_idx
-          ON team_room_messages(room_id, created_at ASC);
+        CREATE INDEX IF NOT EXISTS team_thread_events_thread_idx
+          ON team_thread_events(thread_id, created_at ASC);
 
         CREATE TABLE IF NOT EXISTS review_annotations (
           id TEXT PRIMARY KEY,
-          scope_kind TEXT NOT NULL CHECK(scope_kind IN ('team_task', 'conversation')),
+          scope_kind TEXT NOT NULL CHECK(scope_kind IN ('team_thread', 'conversation')),
           scope_id TEXT NOT NULL,
           target_kind TEXT NOT NULL DEFAULT 'diff_line'
             CHECK(target_kind IN ('diff_line', 'file_line', 'browser_element', 'screenshot_region')),
@@ -381,13 +353,6 @@ class MigrationsRepo {
         CREATE INDEX IF NOT EXISTS plan_run_actions_run_idx ON plan_run_actions(run_id, created_at);
         CREATE INDEX IF NOT EXISTS plan_run_actions_call_idx ON plan_run_actions(run_id, tool_call_id);
         CREATE INDEX IF NOT EXISTS plan_run_actions_created_idx ON plan_run_actions(created_at);
-
-        CREATE TABLE IF NOT EXISTS team_room_bots (
-          room_id TEXT NOT NULL REFERENCES team_rooms(id) ON DELETE CASCADE,
-          bot_id TEXT NOT NULL REFERENCES team_bots(id) ON DELETE CASCADE,
-          position INTEGER NOT NULL,
-          PRIMARY KEY (room_id, bot_id)
-        );
 
         CREATE TABLE IF NOT EXISTS conversations (
           id TEXT PRIMARY KEY,
@@ -1001,8 +966,8 @@ class MigrationsRepo {
         CREATE TRIGGER IF NOT EXISTS temporary_layout_create AFTER INSERT ON temporary_chats BEGIN
           DELETE FROM deleted_temporary_layouts WHERE id = NEW.id;
         END;
-        CREATE TRIGGER IF NOT EXISTS room_layout_cleanup AFTER DELETE ON team_rooms BEGIN
-          DELETE FROM session_layouts WHERE owner = 'room:' || OLD.id;
+        CREATE TRIGGER IF NOT EXISTS thread_layout_cleanup AFTER DELETE ON team_threads BEGIN
+          DELETE FROM session_layouts WHERE owner = 'thread:' || OLD.id;
         END;
       `);
       if (current < 32) migrateWorktreeLayouts(this);
@@ -1660,7 +1625,7 @@ class MigrationsRepo {
           this.db.prepare('PRAGMA table_info(team_rooms)').all().map((row) => row.name),
         );
         const addRoomColumn = (name, ddl) => {
-          if (!roomColumns.has(name)) this.db.exec(`ALTER TABLE team_rooms ADD COLUMN ${ddl}`);
+          if (roomColumns.size > 0 && !roomColumns.has(name)) this.db.exec(`ALTER TABLE team_rooms ADD COLUMN ${ddl}`);
         };
         addRoomColumn('kind', "kind TEXT NOT NULL DEFAULT 'channel'");
         addRoomColumn('lead_bot_id', 'lead_bot_id TEXT');
@@ -1823,6 +1788,7 @@ class MigrationsRepo {
           const existing = new Set(
             this.db.prepare(`PRAGMA table_info(${table})`).all().map((row) => row.name),
           );
+          if (existing.size === 0) return;
           for (const [name, ddl] of cols) {
             if (!existing.has(name)) {
               this.db.exec(`ALTER TABLE ${table} ADD COLUMN ${ddl}`);
@@ -1950,6 +1916,148 @@ class MigrationsRepo {
             LIMIT 1
           )
           WHERE last_duration_ms IS NOT NULL AND last_duration_ms < 1000
+        `);
+      }
+      if (current < 51) {
+        // v51: Multi-Agent Workbench v2.0 — retire v1 rooms/board/squads tables and install
+        // unified team_threads + team_thread_blackboard + team_thread_dependencies + team_thread_events.
+        this.db.exec(`
+          DROP TRIGGER IF EXISTS room_layout_cleanup;
+          DROP TABLE IF EXISTS team_room_messages;
+          DROP TABLE IF EXISTS team_room_bots;
+          DROP TABLE IF EXISTS team_board_task_runs;
+          DROP TABLE IF EXISTS team_board_task_dependencies;
+          DROP TABLE IF EXISTS team_board_tasks;
+          DROP TABLE IF EXISTS team_rooms;
+          DROP TABLE IF EXISTS team_squads;
+          DELETE FROM session_layouts WHERE owner LIKE 'room:%';
+
+          CREATE TABLE IF NOT EXISTS team_threads (
+            id TEXT PRIMARY KEY,
+            seq_no INTEGER NOT NULL,
+            workspace TEXT NOT NULL REFERENCES workspaces(cwd) ON DELETE CASCADE,
+            kind TEXT NOT NULL DEFAULT 'standalone'
+              CHECK(kind IN ('standalone', 'orchestrator', 'worker', 'race_group')),
+            parent_thread_id TEXT REFERENCES team_threads(id) ON DELETE CASCADE,
+            title TEXT NOT NULL,
+            description TEXT NOT NULL DEFAULT '',
+            acceptance_criteria TEXT NOT NULL DEFAULT '',
+            display_state TEXT NOT NULL DEFAULT 'pending'
+              CHECK(display_state IN ('pending', 'running', 'needs_you', 'ready', 'settled')),
+            internal_substate TEXT NOT NULL DEFAULT 'draft',
+            bot_preset_id TEXT REFERENCES team_bots(id) ON DELETE SET NULL,
+            engine_id TEXT NOT NULL DEFAULT 'pi-studio',
+            model TEXT NOT NULL DEFAULT '',
+            reasoning TEXT NOT NULL DEFAULT 'default',
+            permission_mode TEXT NOT NULL DEFAULT 'cli_default',
+            isolation TEXT NOT NULL DEFAULT 'worktree'
+              CHECK(isolation IN ('worktree', 'workspace')),
+            worktree_id TEXT NOT NULL DEFAULT '',
+            branch_name TEXT NOT NULL DEFAULT '',
+            base_branch TEXT NOT NULL DEFAULT '',
+            execution_host_id TEXT NOT NULL DEFAULT 'local',
+            engine_session_id TEXT NOT NULL DEFAULT '',
+            durable_conversation_id TEXT NOT NULL DEFAULT '',
+            input_keys_json TEXT NOT NULL DEFAULT '[]',
+            result_envelope_json TEXT NOT NULL DEFAULT 'null',
+            verify_status TEXT NOT NULL DEFAULT 'none'
+              CHECK(verify_status IN ('none', 'running', 'passed', 'failed')),
+            verify_summary_json TEXT NOT NULL DEFAULT '{}',
+            review_verdict TEXT NOT NULL DEFAULT ''
+              CHECK(review_verdict IN ('', 'approved', 'commented', 'changes_requested')),
+            added_lines INTEGER NOT NULL DEFAULT 0,
+            removed_lines INTEGER NOT NULL DEFAULT 0,
+            changed_files INTEGER NOT NULL DEFAULT 0,
+            total_tokens INTEGER NOT NULL DEFAULT 0,
+            total_cost_usd REAL NOT NULL DEFAULT 0,
+            auto_relay_count INTEGER NOT NULL DEFAULT 0,
+            auto_advance INTEGER NOT NULL DEFAULT 1,
+            winner_thread_id TEXT NOT NULL DEFAULT '',
+            last_error TEXT NOT NULL DEFAULT '',
+            created_at INTEGER NOT NULL,
+            updated_at INTEGER NOT NULL,
+            settled_at INTEGER
+          );
+          CREATE UNIQUE INDEX IF NOT EXISTS team_threads_workspace_seq_idx
+            ON team_threads(workspace, seq_no);
+          CREATE INDEX IF NOT EXISTS team_threads_workspace_state_idx
+            ON team_threads(workspace, display_state, updated_at DESC);
+          CREATE INDEX IF NOT EXISTS team_threads_parent_idx
+            ON team_threads(parent_thread_id, created_at ASC);
+
+          CREATE TABLE IF NOT EXISTS team_thread_blackboard (
+            root_thread_id TEXT NOT NULL REFERENCES team_threads(id) ON DELETE CASCADE,
+            entry_key TEXT NOT NULL,
+            producer_thread_id TEXT NOT NULL DEFAULT '',
+            summary TEXT NOT NULL DEFAULT '',
+            data_json TEXT NOT NULL DEFAULT '{}',
+            artifacts_json TEXT NOT NULL DEFAULT '[]',
+            code_ref_json TEXT NOT NULL DEFAULT '{}',
+            updated_at INTEGER NOT NULL,
+            PRIMARY KEY (root_thread_id, entry_key)
+          );
+          CREATE INDEX IF NOT EXISTS team_thread_blackboard_root_idx
+            ON team_thread_blackboard(root_thread_id, updated_at DESC);
+
+          CREATE TABLE IF NOT EXISTS team_thread_dependencies (
+            thread_id TEXT NOT NULL REFERENCES team_threads(id) ON DELETE CASCADE,
+            depends_on_thread_id TEXT NOT NULL REFERENCES team_threads(id) ON DELETE CASCADE,
+            PRIMARY KEY (thread_id, depends_on_thread_id),
+            CHECK (thread_id <> depends_on_thread_id)
+          );
+          CREATE INDEX IF NOT EXISTS team_thread_deps_depends_idx
+            ON team_thread_dependencies(depends_on_thread_id);
+
+          CREATE TABLE IF NOT EXISTS team_thread_events (
+            id TEXT PRIMARY KEY,
+            thread_id TEXT NOT NULL REFERENCES team_threads(id) ON DELETE CASCADE,
+            turn_no INTEGER NOT NULL DEFAULT 0,
+            kind TEXT NOT NULL CHECK(kind IN (
+              'user_message', 'agent_turn', 'plan_proposal',
+              'permission_request', 'escalation', 'child_receipt', 'system_notice'
+            )),
+            content TEXT NOT NULL DEFAULT '',
+            payload_json TEXT NOT NULL DEFAULT '{}',
+            resolved INTEGER NOT NULL DEFAULT 0,
+            created_at INTEGER NOT NULL
+          );
+          CREATE INDEX IF NOT EXISTS team_thread_events_thread_idx
+            ON team_thread_events(thread_id, created_at ASC);
+
+          CREATE TRIGGER IF NOT EXISTS thread_layout_cleanup AFTER DELETE ON team_threads BEGIN
+            DELETE FROM session_layouts WHERE owner = 'thread:' || OLD.id;
+          END;
+
+          CREATE TABLE IF NOT EXISTS review_annotations_v51 (
+            id TEXT PRIMARY KEY,
+            scope_kind TEXT NOT NULL CHECK(scope_kind IN ('team_thread', 'conversation')),
+            scope_id TEXT NOT NULL,
+            target_kind TEXT NOT NULL DEFAULT 'diff_line'
+              CHECK(target_kind IN ('diff_line', 'file_line', 'browser_element', 'screenshot_region')),
+            file_path TEXT NOT NULL DEFAULT '',
+            side TEXT NOT NULL DEFAULT 'right' CHECK(side IN ('left', 'right')),
+            start_line INTEGER,
+            end_line INTEGER,
+            code_snippet TEXT NOT NULL DEFAULT '',
+            dom_selector TEXT NOT NULL DEFAULT '',
+            attachment_path TEXT NOT NULL DEFAULT '',
+            author_type TEXT NOT NULL DEFAULT 'human' CHECK(author_type IN ('human', 'reviewer_bot')),
+            author_id TEXT NOT NULL DEFAULT '',
+            severity TEXT NOT NULL DEFAULT 'must_fix'
+              CHECK(severity IN ('must_fix', 'suggestion', 'question')),
+            body TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'draft'
+              CHECK(status IN ('draft', 'submitted', 'resolved', 'outdated')),
+            round_no INTEGER NOT NULL DEFAULT 1,
+            created_at INTEGER NOT NULL,
+            updated_at INTEGER NOT NULL
+          );
+          INSERT OR IGNORE INTO review_annotations_v51
+            SELECT * FROM review_annotations WHERE scope_kind IN ('team_thread', 'conversation');
+          DROP TABLE IF EXISTS review_annotations;
+          ALTER TABLE review_annotations_v51 RENAME TO review_annotations;
+          CREATE INDEX IF NOT EXISTS review_annotations_scope_idx
+            ON review_annotations(scope_kind, scope_id, status, created_at);
         `);
       }
       this.db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`);
