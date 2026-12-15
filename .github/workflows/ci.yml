@@ -51,7 +51,7 @@ jobs:
       - name: Look up the renderer cache for release packaging
         if: steps.renderer-inputs.outputs.key
         id: renderer-cache
-        uses: actions/cache/restore@v5
+        uses: actions/cache/restore@v6
         with:
           path: dist/renderer
           key: ${{ steps.renderer-inputs.outputs.key }}
@@ -60,7 +60,7 @@ jobs:
 
       - name: Save the renderer cache for release packaging
         if: steps.renderer-cache.outputs.cache-primary-key && steps.renderer-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v5
+        uses: actions/cache/save@v6
         with:
           path: dist/renderer
           key: ${{ steps.renderer-cache.outputs.cache-primary-key }}

@@ -223,7 +223,7 @@ jobs:
 
       - name: Restore the validated desktop renderer
         id: renderer-cache
-        uses: actions/cache/restore@v5
+        uses: actions/cache/restore@v6
         with: &renderer-cache
           path: dist/renderer
           key: ${{ steps.renderer-inputs.outputs.key }}
@@ -237,7 +237,7 @@ jobs:
           echo "toolchain=$toolchain" >> "$GITHUB_OUTPUT"
 
       - name: Cache the Swift helper executable before signing
-        uses: actions/cache@v5
+        uses: actions/cache@v6
         with:
           path: ${{ runner.temp }}/pi-studio-swift-cache/PiStudioComputerUse
           key: mac-swift-helper-v1-arm64-${{ steps.swift.outputs.toolchain }}-${{ hashFiles('scripts/build/build-computer-use-helper.mjs', 'scripts/build/computer-use-helper/*.swift') }}
@@ -362,7 +362,7 @@ jobs:
 
       - name: Restore the validated desktop renderer
         id: renderer-cache
-        uses: actions/cache/restore@v5
+        uses: actions/cache/restore@v6
         with: *renderer-cache
 
       - name: Build Windows installer
