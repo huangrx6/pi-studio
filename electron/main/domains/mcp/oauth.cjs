@@ -62,8 +62,8 @@ function stateStore(serverUrl) {
 
 function clientMetadata() {
   return {
-    client_name: 'Pi Studio',
-    client_uri: 'https://github.com/huangrx6/pi-studio',
+    client_name: 'Weave',
+    client_uri: 'https://github.com/huangrx6/weave',
     software_id: 'dev.pi.studio',
     software_version: STUDIO_VERSION,
   };
@@ -96,9 +96,9 @@ async function authorizeMcpServer(server, openExternal) {
     host: '127.0.0.1',
     timeoutMs: OAUTH_TIMEOUT_MS,
     renderPage(page) {
-      const title = page.ok ? 'Pi Studio 已连接' : 'Pi Studio 登录未完成';
+      const title = page.ok ? 'Weave 已连接' : 'Weave 登录未完成';
       const detail = page.ok
-        ? '可以关闭这个页面并返回 Pi Studio。'
+        ? '可以关闭这个页面并返回 Weave。'
         : escapeHtml(page.message || '授权服务器没有返回可用凭据。');
       return `<!doctype html><html lang="zh-CN" data-platform="${process.platform}"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${title}</title>
 <style>${scopedTypography(':root')}
@@ -118,7 +118,7 @@ main{max-width:520px;padding:36px}h1{font:var(--font-title);margin:0 0 8px}p{col
     },
   });
   const client = new mcp.McpClient({
-    name: 'Pi Studio OAuth',
+    name: 'Weave OAuth',
     version: '1.0.0',
     requestTimeoutMs: Math.max(1, Number(server.timeoutSeconds) || 60) * 1_000,
   });

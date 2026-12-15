@@ -1,6 +1,6 @@
 /**
  * Zero-dependency ISO/IEC 18004 QR Code (Byte mode, ECC Level M, Versions 1–10)
- * local SVG renderer for Pi Studio Remote Control pairing URLs.
+ * local SVG renderer for Weave Remote Control pairing URLs.
  * Runs 100% locally in renderer; zero external requests.
  */
 

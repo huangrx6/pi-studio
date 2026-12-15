@@ -347,7 +347,7 @@ async function smartSwitchBranch(root, input) {
   const dirty = parseChanges(await statusRecords(root)).length > 0;
   if (!dirty) return changeBranch(root, { ...input, kind: 'switch' });
   const beforeCount = (await listStashes(root)).entries.length;
-  await run(root, ['stash', 'push', '-u', '-m', `Pi Studio Smart Checkout → ${input.name}`]);
+  await run(root, ['stash', 'push', '-u', '-m', `Weave Smart Checkout → ${input.name}`]);
   const stashed = (await listStashes(root)).entries.length > beforeCount;
   try {
     await changeBranch(root, { ...input, kind: 'switch' });

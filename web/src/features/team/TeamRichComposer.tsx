@@ -248,7 +248,7 @@ export const TeamRichComposer = forwardRef<TeamRichComposerHandle, TeamRichCompo
     },
   }), [collapsible, onChange, value]);
 
-  // Full Pi Studio suggestion engine: @file, $skill/mcp/plugin, #agent, /command
+  // Full Weave suggestion engine: @file, $skill/mcp/plugin, #agent, /command
   const suggestions = useComposerSuggestions(menu, cwd);
   const commandNames = useMemo(
     () => new Set(suggestions.commands.map(c => c.name)),

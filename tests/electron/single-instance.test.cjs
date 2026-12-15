@@ -35,7 +35,7 @@ test('secondary launch exits without installing another main listener', () => {
   assert.equal(fixture.quitCalls, 1);
   // 静默退出最难排查：必须留下数据目录，说明是被另一个实例占住了。
   assert.equal(warnings.length, 1);
-  assert.match(warnings[0], /另一个 Pi Studio/);
+  assert.match(warnings[0], /另一个 Weave/);
   assert.match(warnings[0], /\/tmp\/pi-studio-profile/);
   assert.equal(fixture.app.listenerCount('second-instance'), 0);
   fixture.app.emit('second-instance', {}, [], '/tmp');
@@ -48,9 +48,9 @@ test('primary launch forwards second-instance details to the existing process', 
   assert.equal(installSingleInstanceGuard(fixture.app, (details) => {
     received = details;
   }), true);
-  fixture.app.emit('second-instance', {}, ['Pi Studio', '--flag'], '/workspace');
+  fixture.app.emit('second-instance', {}, ['Weave', '--flag'], '/workspace');
   assert.deepEqual(received, {
-    argv: ['Pi Studio', '--flag'],
+    argv: ['Weave', '--flag'],
     workingDirectory: '/workspace',
   });
   assert.equal(fixture.quitCalls, 0);

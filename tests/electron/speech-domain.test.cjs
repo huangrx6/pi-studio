@@ -169,11 +169,11 @@ test('post-processing filters hallucinations, cleans fillers carefully, and appl
   fs.mkdirSync(path.join(tmpRepo, '.git'));
   fs.writeFileSync(
     path.join(tmpRepo, '.git', 'config'),
-    '[remote "origin"]\n\turl = git@github.com:huangrx6/pi-studio.git\n',
+    '[remote "origin"]\n\turl = git@github.com:huangrx6/weave.git\n',
   );
 
   const hints = extractRepoHints(tmpRepo);
-  assert.ok(hints.includes('pi-studio'));
+  assert.ok(hints.includes('weave'));
 
   const prompt = buildAsrPrompt({
     vocabulary: [{ term: 'Pi Durable', enabled: true }, { term: 'useEffect', enabled: true }],
@@ -181,7 +181,7 @@ test('post-processing filters hallucinations, cleans fillers carefully, and appl
     useRepoNameHint: true,
     maxChars: 120,
   });
-  assert.ok(prompt.includes('pi-studio'));
+  assert.ok(prompt.includes('weave'));
   assert.ok(prompt.includes('Pi Durable'));
 
   // Filler removal preserves real words like error / umber / 啊哈

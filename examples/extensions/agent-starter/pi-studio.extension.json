@@ -4,11 +4,11 @@
   "id": "example.agent-starter",
   "name": "Agent Extension Starter",
   "version": "0.1.0",
-  "description": "A complete Agent and UI extension starter for Pi Studio.",
+  "description": "A complete Agent and UI extension starter for Weave.",
   "author": "huangrx6",
   "publisher": "pi-studio-examples",
   "license": "MIT",
-  "repository": "https://github.com/huangrx6/pi-studio",
+  "repository": "https://github.com/huangrx6/weave",
   "engines": {
     "piStudio": ">=0.0.3 <0.2.0"
   },
@@ -44,7 +44,7 @@
       {
         "id": "overview",
         "title": "Agent Extension Starter",
-        "description": "This panel is declared as JSON and rendered by Pi Studio.",
+        "description": "This panel is declared as JSON and rendered by Weave.",
         "slot": "tool.view",
         "size": "compact",
         "priority": 10,

@@ -1,7 +1,7 @@
 (function () {
   const root = document.documentElement;
   const body = document.body;
-  const themeKey = "pi-studio-theme";
+  const themeKey = "weave-theme";
   const themeToggle = document.getElementById("themeToggle");
   const menuToggle = document.getElementById("menuToggle");
   const sidebarScrim = document.getElementById("sidebarScrim");

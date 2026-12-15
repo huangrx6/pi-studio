@@ -430,7 +430,7 @@ function normalizeManifest(raw, source, scope, { appVersion } = {}) {
     throw new Error(`engines.piStudio 版本范围无效：${piStudioRange}`);
   }
   if (appVersion && piStudioRange && !satisfiesSemver(appVersion, piStudioRange)) {
-    const error = new Error(`${name} 需要 Pi Studio ${piStudioRange}，当前版本为 ${appVersion}。`);
+    const error = new Error(`${name} 需要 Weave ${piStudioRange}，当前版本为 ${appVersion}。`);
     error.code = 'INCOMPATIBLE_EXTENSION';
     throw error;
   }

@@ -165,7 +165,7 @@ function matchSensitiveBlacklist(candidatePath, {
     if (isWithinOrEqual(resolved, sRoot)) {
       const insideOwnManaged = canonicalOwnRoots.some((own) => isWithinOrEqual(resolved, own));
       if (!insideOwnManaged) {
-        return { blocked: true, reason: '禁止访问 Pi Studio 应用数据目录或其它计划目录' };
+        return { blocked: true, reason: '禁止访问 Weave 应用数据目录或其它计划目录' };
       }
     }
   }

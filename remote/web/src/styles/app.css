@@ -1,4 +1,4 @@
-/* Pi Studio Remote — Aligned with Pi Studio Desktop Design Tokens (palette.css / tokens.css) */
+/* Weave Remote — Aligned with Weave Desktop Design Tokens (palette.css / tokens.css) */
 :root {
   color-scheme: light;
   --rc-canvas: #ffffff;
@@ -589,7 +589,7 @@ body,
   animation: rc-pulse 1.3s ease-in-out infinite;
 }
 
-/* ── Conversation Thread (Claude / Pi Studio Editorial Flow) ── */
+/* ── Conversation Thread (Claude / Weave Editorial Flow) ── */
 .rc-thread {
   display: flex;
   flex-direction: column;

@@ -10,7 +10,7 @@ import electron from 'electron';
 import { chromium } from 'playwright-core';
 
 if (!process.argv.includes('--real')) throw new Error('Requires --real and the Weave development server');
-const source = path.resolve('../pi-studio-plugins/packages/task-board');
+const source = path.resolve('../weave-plugins/packages/task-board');
 const twice = process.argv.includes('--resume');
 const out = path.resolve('.qa/reading', 'run-' + Date.now());
 fs.mkdirSync(out, { recursive: true });

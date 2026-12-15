@@ -7,7 +7,7 @@ function verifyMacUpdateMetadata(manifest, version, buildId) {
   assert.equal(manifest.buildId, buildId, 'Unexpected macOS updater build ID');
   assert.equal(manifest.files?.length, 2, 'Expected one arm64 ZIP and DMG');
   const files = ['zip', 'dmg'].map(extension => {
-    const url = `Pi-Studio-${version}-arm64.${extension}`;
+    const url = `Weave-${version}-arm64.${extension}`;
     const file = manifest.files.find(entry => entry.url === url);
     assert.ok(file, `Missing updater entry for ${url}`);
     assert.match(file.sha512, /^[A-Za-z0-9+/]{86}==$/, `Invalid SHA-512 for ${url}`);

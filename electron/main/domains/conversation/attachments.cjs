@@ -52,7 +52,7 @@ function safeAttachmentName(name) {
   );
 }
 
-/** 附件根目录：Pi Studio 自己的 userData，不读取或改写 ~/.pi。 */
+/** 附件根目录：Weave 自己的 userData，不读取或改写 ~/.pi。 */
 function attachmentRoot() {
   return attachmentsDirectory();
 }

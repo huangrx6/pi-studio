@@ -24,7 +24,7 @@ export function QrScannerModal({ visible, theme, onScanned, onClose }: QrScanner
     if (locked || !data) return;
     const payload = extractQrPairingPayload(data);
     if (!payload) {
-      setScanError('未识别到 Pi Studio 配对二维码，请对准桌面端配对码');
+      setScanError('未识别到 Weave 配对二维码，请对准桌面端配对码');
       return;
     }
     setLocked(true);
@@ -51,7 +51,7 @@ export function QrScannerModal({ visible, theme, onScanned, onClose }: QrScanner
             </View>
             <Text style={styles.permTitle}>需要相机权限</Text>
             <Text style={styles.permDesc}>
-              用于扫描桌面端 Pi Studio 显示的配对二维码，仅在本地解析配对密钥。
+              用于扫描桌面端 Weave 显示的配对二维码，仅在本地解析配对密钥。
             </Text>
             <Pressable
               style={[styles.permBtn, { backgroundColor: theme.accent }]}

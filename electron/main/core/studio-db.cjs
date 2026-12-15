@@ -1,5 +1,5 @@
 /**
- * Pi Studio 的应用数据库。
+ * Weave 的应用数据库。
  *
  * Durable 自己使用 durable_* 表保存会话、任务和文档；这里保存 Studio 的
  * 配置与展示投影。两者位于同一个 SQLite 文件，但使用独立连接：

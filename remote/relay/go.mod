@@ -1,4 +1,4 @@
-module github.com/huangrx6/pi-studio/remote/relay
+module github.com/huangrx6/weave/remote/relay
 
 go 1.27.1
 

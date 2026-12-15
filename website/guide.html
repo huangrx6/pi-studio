@@ -3,9 +3,9 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Pi Studio 文档 — 概览与快速开始</title>
-  <meta name="description" content="Pi Studio 是什么、为什么本地优先、3 分钟完成安装与第一次工程对话，以及完整多页面文档导航。">
-  <link rel="icon" type="image/svg+xml" href="assets/pi-mark.svg">
+  <title>Weave 文档 — 概览与快速开始</title>
+  <meta name="description" content="第一次使用 Weave，可以先让它读懂一个项目，再尝试改动。以下步骤带你从安装到核对第一条回答。">
+  <link rel="icon" type="image/svg+xml" href="assets/weave-mark.svg">
   <link rel="stylesheet" href="styles/docs.css">
 </head>
 <body>
@@ -13,17 +13,17 @@
 
   <header class="site-nav">
     <div class="nav-inner">
-      <a class="brand" href="index.html" aria-label="返回 Pi Studio 产品首页">
-        <img class="brand-mark" src="assets/pi-mark.svg" width="24" height="24" alt="">
-        <span>Pi Studio</span>
+      <a class="brand" href="index.html" aria-label="返回 Weave 产品首页">
+        <img class="brand-mark" src="assets/weave-mark.svg" width="24" height="24" alt="">
+        <span>Weave</span>
       </a>
       <nav class="nav-links" aria-label="站点导航">
         <a href="index.html">产品</a>
         <a href="guide.html" aria-current="page">文档</a>
         <a href="plugin-dev.html">插件与扩展开发</a>
         <a href="architecture.html">架构与实现</a>
-        <a href="https://github.com/huangrx6/pi-studio/releases">Releases ↗</a>
-        <a href="https://github.com/huangrx6/pi-studio">GitHub ↗</a>
+        <a href="https://github.com/huangrx6/weave/releases">Releases ↗</a>
+        <a href="https://github.com/huangrx6/weave">GitHub ↗</a>
       </nav>
       <button class="theme-toggle" id="themeToggle" type="button" aria-label="切换亮暗主题">◐</button>
       <button class="menu-toggle" id="menuToggle" type="button" aria-label="打开文档目录" aria-expanded="false">☰</button>
@@ -66,119 +66,46 @@
     <main class="docs-main">
       <article class="doc-article">
         <header class="article-hero">
-          <div class="page-breadcrumb"><span>Pi Studio Docs</span><span>/</span><span>01 · 开始使用</span></div>
+          <div class="page-breadcrumb"><span>Weave Docs</span><span>/</span><span>01 · 开始使用</span></div>
           <h1>使用、扩展与实现手册</h1>
-          <p class="article-lead">
-            Pi Studio 是一座<strong>本地优先的桌面 AI 工程工作台</strong>。本手册已按专题拆分为 7 篇独立文档：
-            如果你第一次接触它，先用 3 分钟看完本页并跑通首次对话；想开发自己的插件、沙箱界面或扩展工具，可直接进入「插件与扩展开发手册」。
-          </p>
+          <p class="article-lead">第一次使用 Weave，可以先让它读懂一个项目，再尝试改动。以下步骤带你从安装到核对第一条回答。</p>
           <dl class="article-meta">
-            <div><dt>当前版本</dt><dd><a href="https://github.com/huangrx6/pi-studio/releases/latest">v0.0.15 ↗</a></dd></div>
+            <div><dt>最新下载</dt><dd><a href="https://github.com/huangrx6/weave/releases/latest">查看发行版 ↗</a></dd></div>
             <div><dt>执行引擎</dt><dd>Pi Durable 1.5.2</dd></div>
             <div><dt>支持平台</dt><dd>macOS · Windows x64 · iOS/Android</dd></div>
             <div><dt>开源协议</dt><dd>MIT</dd></div>
           </dl>
           <div class="page-toc" aria-label="本页目录">
-            <a href="#overview">Pi Studio 是什么</a>
-            <a href="#quickstart">3 分钟快速开始</a>
+            <a href="#overview">Weave 是什么</a>
+            <a href="#quickstart">第一次运行</a>
             <a href="#interface">界面与导航地图</a>
-            <a href="#topics">全站 7 大专题导航</a>
+            <a href="#topics">按任务查阅手册</a>
           </div>
         </header>
 
         <section class="doc-section" id="overview">
           <header class="section-heading">
             <span class="section-kicker">01 / Overview</span>
-            <h2 id="overview-title">Pi Studio 是什么</h2>
-            <p>不是又一个“云端套壳聊天框”，而是一套把代码库、执行引擎、定时任务、远程主机与插件应用全部收口在本地的桌面 Agent 操作系统。</p>
+            <h2 id="overview-title">Weave 是什么</h2>
           </header>
           <div class="doc-copy">
-            <p>
-              大多数 AI 编程工具要么把你的代码、会话和密钥锁死在某家云厂商手里，要么只是终端里一闪而过的纯文本流。
-              <strong>Pi Studio</strong> 的设计目标恰恰相反：所有会话状态、工具调用轨迹、凭据和本地笔记全部留在你自己的电脑里（<code>~/.pi-studio</code>），
-              以 <strong>Pi Durable</strong> 作为唯一执行事实来源，让你随时看清 Agent 读了什么、改了哪几行、花了多少 Token、出了什么错。
-            </p>
-            <div class="feature-pairs">
-              <div class="feature-pair">
-                <span>Core Runtime</span>
-                <strong>Pi Durable 持久化引擎</strong>
-                <p>长程任务断点续传、流式思考、工具调用重放、多子智能体并发隔离，关闭窗口也不会丢失任务现场。</p>
-              </div>
-              <div class="feature-pair">
-                <span>Local-First &amp; BYOK</span>
-                <strong>自带模型 · 零云端锁死</strong>
-                <p>同时兼容 OpenAI / Anthropic / Google / DeepSeek / Ollama，密钥经系统 <code>safeStorage</code> 加密存在本机。</p>
-              </div>
-              <div class="feature-pair">
-                <span>Full Workbench</span>
-                <strong>全套工程工具同屏协作</strong>
-                <p>多 Git 工作树标签、多格式文档预览、右侧 Git 面板、内嵌可接管浏览器、内置终端与三大官方沙箱插件。</p>
-              </div>
-              <div class="feature-pair">
-                <span>Unattended &amp; Remote</span>
-                <strong>定时巡检 + SSH + 手机远控</strong>
-                <p>按周/日排程自动运行巡检简报，直连多台 SSH 远程主机，并通过端到端加密中继在手机端安全审批与对话。</p>
-              </div>
-            </div>
-
-            <h3>先建立 4 个核心概念，用起来立刻通透</h3>
-            <div class="table-wrap">
-              <table class="doc-table">
-                <thead><tr><th>概念</th><th>它解决什么问题</th><th>数据存在哪</th></tr></thead>
-                <tbody>
-                  <tr><td><strong>工作区 / 工作树</strong></td><td>绑定本机或远程代码目录；同一仓库可同时挂多个 Git Worktree 并行开发，分支切换自动记忆打开的文件和会话标签。</td><td>你的代码仓库（可选项目资源放 <code>.pi-studio/</code>）</td></tr>
-                  <tr><td><strong>会话 &amp; 临时对话</strong></td><td>项目会话持久化保存对话、工具轨迹与文件 Diff；临时对话像草稿纸，适合随时问答，不污染项目历史且支持独立归档。</td><td><code>~/.pi-studio</code> Durable 存储 + SQLite 投影</td></tr>
-                  <tr><td><strong>能力与治理层</strong></td><td>把模型来源、Harness 提示词、权限模式（<code>ask / smart / full</code>）、子智能体、MCP、技能与扩展清晰解耦，按作用域精准覆盖。</td><td>Studio SQLite（密钥经 OS <code>safeStorage</code> 保护）</td></tr>
-                  <tr><td><strong>自动化与插件应用</strong></td><td>定时计划（Plans）负责按日程无人值守执行；任务看板、PARA 知识库、Excalidraw 等通过 <code>pi-ext://</code> 沙箱无缝嵌入工作台。</td><td><code>~/.pi-studio/data/plugin-data/</code> 与计划产物目录</td></tr>
-                </tbody>
-              </table>
-            </div>
+            <p>Weave 把本地项目、AI 对话和 Git 变更放在同一个桌面窗口。每个任务都有一张画板。节点记录问题和回答，分支保留不同的探索方向，原始对话用于核实细节。</p>
+            <p>项目文件保存在自己的电脑上。使用云端模型、外部执行器或远程主机时，先确认哪些项目内容可以交给所选服务。</p>
+            <figure class="doc-shot">
+              <img src="assets/screens/gallery-light.png" width="1440" height="870" loading="lazy" alt="项目里的任务与状态，截图使用演示数据">
+              <figcaption>项目里的任务与状态，截图使用演示数据</figcaption>
+            </figure>
           </div>
         </section>
 
         <section class="doc-section" id="quickstart">
           <header class="section-heading">
             <span class="section-kicker">02 / Quick Start</span>
-            <h2 id="quickstart-title">3 分钟快速开始</h2>
-            <p>从下载安装到完成第一次可审计的代码改动，只需 4 步。</p>
+            <h2 id="quickstart-title">第一次运行</h2>
           </header>
           <div class="doc-copy">
-            <h3>第 1 步：下载并安装对应平台安装包</h3>
-            <div class="table-wrap">
-              <table class="doc-table">
-                <thead><tr><th>操作系统与芯片</th><th>对应安装包</th><th>首次运行提示</th></tr></thead>
-                <tbody>
-                  <tr><td><strong>macOS (Apple Silicon)</strong></td><td><code>Pi-Studio-x.y.z-arm64.dmg</code></td><td>拖入「应用程序」即可；若遇系统未公证提示，右键「打开」或在「隐私与安全性」点「仍要打开」。</td></tr>
-                  <tr><td><strong>Windows 10 / 11 (x64)</strong></td><td><code>Pi-Studio-x.y.z-Windows-x64-Setup.exe</code></td><td>运行安装向导；SmartScreen 提示未知发布者时点击「更多信息 → 仍要运行」。</td></tr>
-                </tbody>
-              </table>
-            </div>
-            <p>Intel Mac 可下载 <a href="https://github.com/huangrx6/pi-studio/releases/tag/v0.0.17">v0.0.17</a>。</p>
-
-            <h3>第 2 步：接入你的第一个模型来源</h3>
-            <ol>
-              <li>点击左侧最下方齿轮进入 <strong>设置 → 模型配置</strong>，切到「模型来源」页签并点击 <strong>添加来源</strong>。</li>
-              <li>选择常见预设（OpenAI、Anthropic、Google Gemini、DeepSeek、Ollama 本地模型等），或手动指定协议类型（<code>openai-completions</code> / <code>openai-responses</code> / <code>anthropic-messages</code> / <code>google-generative-ai</code>）、Base URL 与 API Key。</li>
-              <li>点「刷新模型」勾选想用的模型，并设置「默认模型」与「默认思考强度」。如需代理，先在 <strong>设置 → 网络代理</strong> 配置 HTTP/SOCKS5 并点击免密钥连通测速。</li>
-            </ol>
-
-            <h3>第 3 步：添加你的第一个项目（本机或 SSH 远程）</h3>
-            <ol>
-              <li>回到左侧主导航的「对话」，点击项目标题栏右侧的 <strong>添加项目</strong>（文件夹+ 图标）。</li>
-              <li>在弹出的双栏启动器中：选「本机 Mac / Windows」点击 <strong>浏览本机文件夹…</strong>，或直接选择已配置的 SSH 远程主机目录。</li>
-            </ol>
-
-            <h3>第 4 步：发起第一次可审计的工程对话</h3>
-            <ol>
-              <li>在底部输入框选择权限模式——推荐日常使用 <strong>帮我批准（smart）</strong>：只读检索自动放行，修改文件或执行风险命令前会弹窗等你审批。</li>
-              <li>输入 <code>@</code> 可引用仓库文件，输入 <code>#</code> 可点名子智能体角色，输入 <code>/</code> 可调用斜杠技能或 <code>/goal</code> 长期任务。</li>
-              <li>回答完成后，展开顶部的「执行过程」核对每一步工具调用，并在右侧面板打开文件预览或 Git 差异逐行验收。</li>
-            </ol>
-
-            <figure class="doc-shot">
-              <img src="assets/screens/workbench-dark.png" width="2880" height="1840" alt="Pi Studio 主工作台界面：左侧工作树分组、中间文档与会话区、右侧文件树。">
-              <figcaption>Pi Studio 典型三栏工程工作台：左侧项目与 Git 工作树、中央对话/预览区、右侧文件与 Git 面板。</figcaption>
-            </figure>
+            <ol><li>在 <a href="https://github.com/huangrx6/weave/releases/latest">GitHub Releases</a> 按平台选择安装包。Apple 芯片 Mac 使用 arm64 的 DMG，Windows x64 使用安装程序。旧发行版的文件名可能保留原名。</li><li>打开系统设置，添加模型来源，配置凭据并启用一个模型。先确认它能响应简单请求。</li><li>添加一个熟悉的项目，确认当前分支和工作目录，选择内置 Weave 与只读权限。</li><li>输入「找出启动入口和测试命令，列出依据的文件路径，只读不修改」。在对话中检查读取记录，再打开代码变更确认没有意外修改。</li></ol>
+            <p>如果首次运行失败，先区分模型连接错误、工具权限不足和工作目录不正确。<a href="models-harness.html#usage-logs">查看诊断步骤</a>。</p>
           </div>
         </section>
 
@@ -186,74 +113,24 @@
           <header class="section-heading">
             <span class="section-kicker">03 / Interface Map</span>
             <h2 id="interface-title">界面与导航地图</h2>
-            <p>整座桌面应用由 5 个固定区域协同组成，不管开多少任务都不迷路。</p>
           </header>
           <div class="doc-copy">
-            <div class="table-wrap">
-              <table class="doc-table">
-                <thead><tr><th>界面区域</th><th>核心职责</th><th>常用操作与技巧</th></tr></thead>
-                <tbody>
-                  <tr><td><strong>最左侧导航轨</strong></td><td>在「对话 / 临时对话 / 团队 / 插件」常驻栏目与「计划 / 主机 / 手机端」扩展栏目间一键切换。</td><td>点击 <code>…</code> 可按习惯勾选将「计划」「主机」「手机端」永久固定到导航轨。</td></tr>
-                  <tr><td><strong>二级上下文侧栏</strong></td><td>随当前栏目切换：对话下展示项目与工作树会话；插件下展示目录/MCP/技能/扩展及快捷打开已装应用。</td><td>支持全量折叠/展开、按关键词与状态筛选，右键可置顶、重命名或归档。</td></tr>
-                  <tr><td><strong>中央舞台</strong></td><td>对话正文、输入区、左侧固定槽位悬浮大纲胶囊，以及计划日程、远程主机、插件全屏视图。</td><td>长对话左侧悬浮大纲自动聚合，点击任意节点瞬移并高亮对应回合。</td></tr>
-                  <tr><td><strong>右侧工作台 / 独立工具窗</strong></td><td>集成文件树、全文搜索、多格式文档预览、Git 面板、内置终端与内嵌浏览器；支持独立弹窗或停靠。</td><td>点击右上角工具栏图标可随时展开或收起，同一工作树自动记住所有打开标签。</td></tr>
-                  <tr><td><strong>底部状态栏</strong></td><td>集中展示当前 Git 分支、最近请求延迟与吞吐、未读应用日志红点、远程控制在线态与运行服务数。</td><td>点击「日志」直接弹出独立日志查看器，点击「远程状态」一键打开手机配对抽屉。</td></tr>
-                </tbody>
-              </table>
-            </div>
+            <ul><li><strong>项目空间</strong>　切换项目，找到进行中和已回复的任务。打开任务后，在画板、对话、代码变更与终端之间切换。</li><li><strong>系统设置</strong>　配置外观、模型、角色、权限与运行策略。</li><li><strong>能力中心</strong>　管理插件、扩展、技能与 MCP，检查执行日程、远程主机和移动端配对。</li></ul>
+            <p>手册截图来自开发版，实际菜单与可用能力随安装版本和平台变化。</p>
+            <figure class="doc-shot">
+              <img src="assets/screens/projects-light.png" width="1440" height="870" loading="lazy" alt="在项目空间选择本地项目">
+              <figcaption>在项目空间选择本地项目</figcaption>
+            </figure>
           </div>
         </section>
 
         <section class="doc-section" id="topics">
           <header class="section-heading">
             <span class="section-kicker">04 / Documentation Hub</span>
-            <h2 id="topics-title">按专题深入阅读</h2>
-            <p>告别一页翻到底——每个模块都有独立深度指南，也可以随时按 <code>/</code> 或 <code>⌘K</code> 全站跨页检索。</p>
+            <h2 id="topics-title">按任务查阅手册</h2>
           </header>
           <div class="doc-copy">
-            <div class="doc-hub-grid">
-              <a class="doc-hub-card" href="workbench.html">
-                <span class="hub-kicker">02 · Workbench</span>
-                <strong>工作台与日常使用 →</strong>
-                <p>多 Git 工作树标签、长对话聚合大纲与 <code>/goal</code>、多智能体团队工作台（15+ CLI / 群聊 / 看板 / 三栏合并）、离线/云端语音听写、桌面通知中心、浮动工作区、PDF/Office 预览、右侧 Git 与内嵌浏览器。</p>
-                <div class="hub-tags"><span>Worktree</span><span>Team</span><span>Speech</span><span>Notifications</span><span>PTY</span></div>
-              </a>
-
-              <a class="doc-hub-card" href="models-harness.html">
-                <span class="hub-kicker">03 · Models &amp; Governance</span>
-                <strong>模型、Harness、子智能体与观测 →</strong>
-                <p>多协议接入与额度映射、<code>AGENTS.md</code> 与方案装配、三档权限与 <code>safeStorage</code> 保险箱、子智能体 <code>#</code> 委派、调用记录与日志诊断。</p>
-                <div class="hub-tags"><span>BYOK</span><span>Harness</span><span>Subagents</span><span>Trace</span></div>
-              </a>
-
-              <a class="doc-hub-card" href="automation-remote.html">
-                <span class="hub-kicker">04 · Automation &amp; Remote</span>
-                <strong>定时计划、SSH 主机与手机端远控 →</strong>
-                <p>周/日日程排程与无人值守安全白名单、SSH 跳板机与端口映射、<code>pi-relay</code> 局域网/公网部署与端到端加密手机 PWA 配对。</p>
-                <div class="hub-tags"><span>Plans</span><span>SSH</span><span>E2EE</span><span>pi-relay</span></div>
-              </a>
-
-              <a class="doc-hub-card" href="plugins-ecosystem.html">
-                <span class="hub-kicker">05 · Ecosystem</span>
-                <strong>插件、MCP 与技能使用指南 →</strong>
-                <p>任务看板 v2.1.7、PARA 知识库 v1.4.3、Excalidraw 白板详解；STDIO/HTTP MCP 接入与 <code>SKILL.md</code> 技能发现和信任机制。</p>
-                <div class="hub-tags"><span>Task Board</span><span>PARA Notes</span><span>MCP</span><span>Skills</span></div>
-              </a>
-
-              <a class="doc-hub-card is-featured" href="plugin-dev.html">
-                <span class="hub-kicker">06 · Developer Handbook ★ 强烈推荐开发者阅读</span>
-                <strong>插件与扩展开发完全手册 →</strong>
-                <p>逐字段拆解 <code>pi-studio.plugin.json</code> 与 <code>pi-studio.extension.json</code>、内置 8 套主题色与 90+ 公开 CSS 变量（附色卡）、图标 <code>128×128 PNG</code> 与封面 <code>1280×720 WebP</code> 亮暗图片规范、<code>pi-ext://</code> 沙箱 <code>postMessage</code> 双向桥接协议、声明式 JSON UI 与 CLI 封签发布全流程。</p>
-                <div class="hub-tags"><span>Manifest 全字段</span><span>90+ 主题变量</span><span>图片尺寸规范</span><span>pi-ext:// 桥接</span><span>CLI 封签</span></div>
-              </a>
-
-              <a class="doc-hub-card" href="architecture.html">
-                <span class="hub-kicker">07 · Architecture</span>
-                <strong>运行时架构、安全边界与参与开发 →</strong>
-                <p>Pi Durable 与 Electron 主/渲染进程边界、<code>~/.pi-studio</code> 数据隔离与 5 级设置优先级、热加载边界与仓库贡献命令。</p>
-                <div class="hub-tags"><span>Pi Durable</span><span>SQLite</span><span>Security</span><span>Contributing</span></div>
-              </a>
-            </div>
+            <ul><li><a href="workbench.html">工作台</a>　查看画板、比较分支并核对文件</li><li><a href="models-harness.html">模型与角色</a>　调整指令、权限和运行策略</li><li><a href="automation-remote.html">计划与远程</a>　安排重复任务、连接主机、配对手机</li><li><a href="plugins-ecosystem.html">能力中心</a>　使用官方插件、MCP 和技能</li><li><a href="plugin-dev.html">扩展开发</a>　编写清单、界面和工具，校验发布包</li><li><a href="architecture.html">架构与开发</a>　了解数据边界，运行源码与测试</li></ul>
           </div>
         </section>
 
@@ -265,8 +142,8 @@
   <footer class="site-footer">
     <div class="footer-inner">
       <a class="footer-brand" href="index.html">
-        <img class="brand-mark" src="assets/pi-mark.svg" width="20" height="20" alt="">
-        <span>Pi Studio</span>
+        <img class="brand-mark" src="assets/weave-mark.svg" width="20" height="20" alt="">
+        <span>Weave</span>
       </a>
       <span>MIT License · 本地优先桌面 Agent 工作台</span>
     </div>

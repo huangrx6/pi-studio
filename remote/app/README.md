@@ -1,4 +1,4 @@
-# Pi Studio Mobile App（React Native + Expo SDK 58）
+# Weave Mobile App（React Native + Expo SDK 58）
 
 iOS / Android 双端原生远程控制客户端，直接复用 `../protocol`（`@pi-studio/remote-protocol`）的 Noise 端到端加密协议。
 

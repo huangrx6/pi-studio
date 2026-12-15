@@ -1,5 +1,5 @@
 /**
- * GitHub Release updater for Pi Studio.
+ * GitHub Release updater for Weave.
  *
  * Checks are intentionally handled by the desktop app rather than GitHub
  * webhooks: a packaged client polls the public release feed in the background,

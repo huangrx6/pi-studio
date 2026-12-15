@@ -418,7 +418,7 @@ test('default official source uses remote GitHub registry, installs downloaded Z
     uninstallPlugin,
   } = require('../../electron/main/domains/plugins/plugin-distribution.cjs');
 
-  assert.equal(market.DEFAULT_OFFICIAL_REGISTRY_URL, 'https://huangrx6.github.io/pi-studio-plugins/registry.json');
+  assert.equal(market.DEFAULT_OFFICIAL_REGISTRY_URL, 'https://huangrx6.github.io/weave-plugins/registry.json');
   assert.equal(market.listPluginSources()[0].location, market.DEFAULT_OFFICIAL_REGISTRY_URL);
 
   t.mock.method(globalThis, 'fetch', async (url) => {
@@ -426,7 +426,7 @@ test('default official source uses remote GitHub registry, installs downloaded Z
     if (href === market.DEFAULT_OFFICIAL_REGISTRY_URL) {
       return new Response(JSON.stringify(officialRegistry), { status: 200 });
     }
-    if (href === 'https://huangrx6.github.io/pi-studio-plugins/dist/example.toolkit-starter-0.1.0.zip') {
+    if (href === 'https://huangrx6.github.io/weave-plugins/dist/example.toolkit-starter-0.1.0.zip') {
       return new Response(zipBytes, { status: 200 });
     }
     if (href === 'https://custom.example.org/registry.json') {
@@ -452,9 +452,9 @@ test('default official source uses remote GitHub registry, installs downloaded Z
   assert.equal(snap.errors.length, 0);
   const starter = snap.plugins.find(item => item.id === 'example.toolkit-starter');
   assert.ok(starter);
-  assert.equal(starter.iconDataUrl, 'https://huangrx6.github.io/pi-studio-plugins/icons/example.toolkit-starter.png');
-  assert.equal(starter.media?.art?.dark, 'https://huangrx6.github.io/pi-studio-plugins/previews/starter-cover-dark.webp');
-  assert.equal(starter.media?.image?.light, 'https://huangrx6.github.io/pi-studio-plugins/previews/starter-preview-light.webp');
+  assert.equal(starter.iconDataUrl, 'https://huangrx6.github.io/weave-plugins/icons/example.toolkit-starter.png');
+  assert.equal(starter.media?.art?.dark, 'https://huangrx6.github.io/weave-plugins/previews/starter-cover-dark.webp');
+  assert.equal(starter.media?.image?.light, 'https://huangrx6.github.io/weave-plugins/previews/starter-preview-light.webp');
   assert.equal(starter.media?.example, 'Try starter command');
   assert.equal(starter.provides.skillDetails?.[0]?.description, 'Demo skill');
   assert.equal(starter.provides.extensionDetails?.panels?.[0]?.title, 'Demo Panel');

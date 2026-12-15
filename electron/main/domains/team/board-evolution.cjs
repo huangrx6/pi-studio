@@ -1,7 +1,7 @@
 'use strict';
 
 // Pure, deterministic, zero-LLM local real-time board evolution & finalization
-// arbitration engine (Pi Studio Board Design v1, Sections 4, 7, 8, 9).
+// arbitration engine (Weave Board Design v1, Sections 4, 7, 8, 9).
 //
 // Responsibilities:
 // 1. P2 Local Real-Time Structural Extractor (`buildLocalBoardSnapshot`):

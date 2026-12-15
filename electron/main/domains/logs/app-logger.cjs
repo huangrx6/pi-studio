@@ -1,5 +1,5 @@
 /**
- * Bounded, single-writer application logger for Pi Studio.
+ * Bounded, single-writer application logger for Weave.
  *
  * Design highlights:
  * - One Studio data root (`~/.pi-studio`, `~/.pi-studio-dev`, or `PI_STUDIO_USER_DATA`)

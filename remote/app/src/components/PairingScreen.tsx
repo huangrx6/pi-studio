@@ -221,7 +221,7 @@ export function PairingScreen({
                 },
               ]}
             >
-              {progress?.phase === 'awaiting_confirm' ? '在桌面端确认配对' : '连接你的 Pi Studio'}
+              {progress?.phase === 'awaiting_confirm' ? '在桌面端确认配对' : '连接你的 Weave'}
             </Text>
             <Text style={[styles.subtitle, { color: theme.text2 }]}>
               {progress?.phase === 'awaiting_confirm'

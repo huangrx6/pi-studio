@@ -1,18 +1,19 @@
 {
-  "name": "pi-studio",
+  "name": "weave",
+  "productName": "Weave",
   "version": "0.0.22",
   "private": true,
   "type": "module",
   "description": "Weave — a native desktop workspace built on Pi Durable.",
   "author": "huangrx6",
   "license": "MIT",
-  "homepage": "https://huangrx6.github.io/pi-studio/",
+  "homepage": "https://huangrx6.github.io/weave/",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/huangrx6/pi-studio.git"
+    "url": "git+https://github.com/huangrx6/weave.git"
   },
   "bugs": {
-    "url": "https://github.com/huangrx6/pi-studio/issues"
+    "url": "https://github.com/huangrx6/weave/issues"
   },
   "engines": {
     "node": ">=22.19.0"
@@ -198,7 +199,7 @@
         "NSMicrophoneUsageDescription": "Weave 需要访问麦克风以提供语音听写输入功能。",
         "NSUserNotificationAlertStyle": "banner"
       },
-      "artifactName": "Pi-Studio-${version}-${arch}.${ext}",
+      "artifactName": "Weave-${version}-${arch}.${ext}",
       "target": [
         "dmg",
         "zip"
@@ -207,7 +208,7 @@
     "publish": {
       "provider": "github",
       "owner": "huangrx6",
-      "repo": "pi-studio"
+      "repo": "weave"
     }
   }
 }

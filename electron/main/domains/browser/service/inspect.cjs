@@ -6,7 +6,7 @@
  * canvas normalization, semantic token clustering, typography/spacing/radius
  * scales, component fingerprinting), chrome-devtools-mcp (read-only CDP
  * CSS.getMatchedStylesForNode for cross-origin stylesheets), and modern
- * scroll/hover state diffing — while staying strictly within Pi Studio's
+ * scroll/hover state diffing — while staying strictly within Weave's
  * L1 read-only / no-arbitrary-eval / no-cookie security boundary.
  */
 const { clickPointerTarget } = require('./actions.cjs');

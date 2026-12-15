@@ -1428,7 +1428,7 @@ function assertManagedPath(target, scope, cwd) {
   const root = path.resolve(managedRoot(scope, cwd));
   const resolved = path.resolve(target);
   if (!resolved.startsWith(`${root}${path.sep}`)) {
-    throw new Error('扩展路径必须位于 Pi Studio 的扩展目录内');
+    throw new Error('扩展路径必须位于 Weave 的扩展目录内');
   }
   const existing = fs.existsSync(resolved) ? resolved : path.dirname(resolved);
   if (!fs.existsSync(root) || !fs.existsSync(existing) || !realpathContained(root, existing)) {

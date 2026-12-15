@@ -17,7 +17,7 @@ const SUPPORTED_SHELLS = new Set(['zsh', 'bash', 'fish']);
 const preparedZshDirectories = new Set();
 
 /** zsh hook：用 add-zsh-hook 叠加，不覆盖用户自己的 preexec/precmd。 */
-const ZSH_INTEGRATION_SCRIPT = `# Pi Studio 终端集成（由 Pi Studio 生成，请勿手动修改）
+const ZSH_INTEGRATION_SCRIPT = `# Weave 终端集成（由 Weave 生成，请勿手动修改）
 # 通过 add-zsh-hook 叠加钩子，和 p10k、starship 这类 prompt 框架共存。
 if [[ -o interactive ]]; then
   autoload -Uz add-zsh-hook 2>/dev/null
@@ -41,7 +41,7 @@ fi
 `;
 
 function zshUserStartupFile(name) {
-  return `# Pi Studio 生成：在用户原有的 ZDOTDIR 环境下加载启动文件。
+  return `# Weave 生成：在用户原有的 ZDOTDIR 环境下加载启动文件。
 _pi_studio_managed_zdotdir="$ZDOTDIR"
 if [[ -n "\${PI_STUDIO_USER_ZDOTDIR:-}" ]]; then
   export ZDOTDIR="$PI_STUDIO_USER_ZDOTDIR"
@@ -65,7 +65,7 @@ fi
 `;
 
 // hook 前后各挂一次：用户配置可能重置 precmd 链，add-zsh-hook 对同一函数是幂等的。
-const ZSHRC = `# Pi Studio 生成：挂上集成钩子，再加载用户自己的 .zshrc
+const ZSHRC = `# Weave 生成：挂上集成钩子，再加载用户自己的 .zshrc
 if [[ -f "\${PI_STUDIO_SHELL_INTEGRATION:-}" ]]; then
   source "\${PI_STUDIO_SHELL_INTEGRATION}"
 fi
@@ -104,7 +104,7 @@ const ZSH_FILES = {
 };
 
 /** bash 启动与钩子脚本：先加载登录/交互配置，再通过 DEBUG trap 与 PROMPT_COMMAND 发出 OSC 133/7。 */
-const BASH_INIT_SCRIPT = `# Pi Studio bash 终端集成（由 Pi Studio 生成，请勿手动修改）
+const BASH_INIT_SCRIPT = `# Weave bash 终端集成（由 Weave 生成，请勿手动修改）
 if [ -f /etc/profile ]; then
   source /etc/profile
 fi
@@ -153,7 +153,7 @@ fi
 `;
 
 /** fish 事件钩子：原生支持 fish_preexec / fish_postexec / fish_prompt，不修改用户配置目录。 */
-const FISH_INTEGRATION_SCRIPT = `# Pi Studio fish 终端集成（由 Pi Studio 生成，请勿手动修改）
+const FISH_INTEGRATION_SCRIPT = `# Weave fish 终端集成（由 Weave 生成，请勿手动修改）
 if status is-interactive
   function __pi_studio_preexec --on-event fish_preexec
     printf '\\033]133;C\\007'

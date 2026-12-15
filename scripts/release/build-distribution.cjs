@@ -18,7 +18,7 @@ async function buildDistribution() {
       buildNumber: '0',
       win: {
         icon: 'assets/icon.png',
-        artifactName: 'Pi-Studio-${version}-Windows-${arch}-Setup.${ext}',
+        artifactName: 'Weave-${version}-Windows-${arch}-Setup.${ext}',
       },
     } : undefined,
   });

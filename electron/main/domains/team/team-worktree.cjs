@@ -598,7 +598,7 @@ async function runDelivery(
         if (taskFiles.length) {
           await git(root, ['--literal-pathspecs', 'add', '--', ...taskFiles]);
           await git(root, [
-            '-c', 'user.name=Pi Studio Team',
+            '-c', 'user.name=Weave Team',
             '-c', 'user.email=team@pi-studio.local',
             'commit', '-m', finalMessage,
           ]);
@@ -631,7 +631,7 @@ async function runDelivery(
         const stagedAfterSquash = (await git(record.repositoryRoot, ['diff', '--cached', '--name-only'])).trim();
         if (stagedAfterSquash) {
           await git(record.repositoryRoot, [
-            '-c', 'user.name=Pi Studio Team',
+            '-c', 'user.name=Weave Team',
             '-c', 'user.email=team@pi-studio.local',
             'commit',
             '-m', finalMessage,

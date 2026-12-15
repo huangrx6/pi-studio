@@ -306,7 +306,7 @@ function selectRegistryVersion(registry, extensionId, requestedVersion, appVersi
     if (!satisfiesSemver(appVersion, entry.piStudio)) {
       throw distributionError(
         'INCOMPATIBLE_PI_STUDIO',
-        `${extensionId}@${requestedVersion} 要求 Pi Studio ${entry.piStudio}，当前为 ${appVersion}`,
+        `${extensionId}@${requestedVersion} 要求 Weave ${entry.piStudio}，当前为 ${appVersion}`,
       );
     }
     return entry;
@@ -316,7 +316,7 @@ function selectRegistryVersion(registry, extensionId, requestedVersion, appVersi
     .filter((entry) => options.allowPrerelease || parseSemver(entry.version).prerelease.length === 0)
     .sort((left, right) => compareSemver(right.version, left.version));
   if (candidates.length === 0) {
-    throw distributionError('NO_COMPATIBLE_VERSION', `没有兼容 Pi Studio ${appVersion} 的 ${extensionId} 版本`);
+    throw distributionError('NO_COMPATIBLE_VERSION', `没有兼容 Weave ${appVersion} 的 ${extensionId} 版本`);
   }
   return candidates[0];
 }

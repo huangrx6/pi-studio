@@ -1,9 +1,9 @@
-# Pi Studio 仓库开发约定
+# Weave 仓库开发约定
 
 ## 产品与数据边界
 
-- Pi Studio 是基于 Pi Durable 的独立 Electron 应用。不得读取或修改旧版 `~/.pi` 目录、Pi CLI 设置及其中的 `settings.json`、`auth.json`、`models.json`。
-- Studio 通过 SQLite 和 `~/.pi-studio` 下的托管目录保存自身数据（开发模式 `PI_STUDIO_DEV=1` 或未打包 Electron 默认隔离到 `~/.pi-studio-dev`）；该数据根目录与 Electron 的 `userData` 分离。项目资源显式放在 `.pi-studio/`。测试和交互检查可使用 `PI_STUDIO_USER_DATA` 指定隔离目录。
+- Weave 是基于 Pi Durable 的独立 Electron 应用。不得读取或修改旧版 `~/.pi` 目录、Pi CLI 设置及其中的 `settings.json`、`auth.json`、`models.json`。
+- Weave 通过 SQLite 和 `~/.pi-studio` 下的托管目录保存自身数据（开发模式 `PI_STUDIO_DEV=1` 或未打包 Electron 默认隔离到 `~/.pi-studio-dev`）；该数据根目录与 Electron 的 `userData` 分离。新存储版本使用 `~/.weave` 与 `~/.weave-dev`，以当前版本路径模块为准。项目资源显式放在 `.pi-studio/`。测试和交互检查可使用 `PI_STUDIO_USER_DATA` 指定隔离目录。
 - 扩展以明确受信任的 Node.js 代码在 Electron 主进程执行。完整性摘要和静态命令检查不属于操作系统级沙箱，不得据此描述隔离能力。
 
 ## 目录归属
@@ -23,7 +23,7 @@
 - `web/menubar/`：不经过 Vite 打包的菜单栏前端；HTML 放在根层，脚本与样式分别放入 `scripts/`、`styles/`。
 - `website/`：产品官网与在线手册。HTML 页面保留在根层以维持公开 URL，CSS、浏览器脚本、图片分别放入 `styles/`、`scripts/`、`assets/`。
 - `remote/`：远程控制独立子系统，包含桌面与移动端共享的加密协议包（`remote/protocol/`）、Go 单二进制盲转发中继（`remote/relay/`）、React Native + Expo 原生 iOS/Android 移动 App（`remote/app/`）以及独立部署的移动端 PWA 备选客户端（`remote/web/`，构建产物输出到 `dist/remote-web/`）。
-- `docs/`：仍需维护的 Markdown 文档，按架构、开发指南、扩展、维护和发布分类；入口是 `docs/README.md`。
+- `website/guide.html`：使用手册入口，开发与架构说明分别见 `website/plugin-dev.html`、`website/architecture.html`。
 - `sdk/cli/`：供扩展与技能作者使用的命令行入口。
 - `sdk/extensions/schemas/`、`sdk/extensions/types/`：扩展协议 JSON Schema 与公共 TypeScript 声明。
 - `sdk/skills/schemas/`：技能仓库协议 JSON Schema。
@@ -45,10 +45,10 @@
 
 ## 实现规则
 
-- Pi Durable 是执行事实的唯一来源。Studio SQLite 只保存自身拥有的投影、设置、资源信任和元数据。
+- Pi Durable 是执行事实的唯一来源。Weave SQLite 只保存自身拥有的投影、设置、资源信任和元数据。
 - 内置能力通过显式静态表注册，不在运行时扫描目录；打包后的应用必须具有确定的顺序、依赖校验和可见导入。
 - 能力内部实现是私有的。其他领域仅通过该能力的 `index.cjs` 或共享运行时契约依赖它。
-- 不为已删除的 Pi Coding Agent 模块或旧 IPC 结构添加兼容层。仅在保护现有 Studio 数据时进行数据迁移，并对迁移进行版本管理。
+- 不为已删除的 Pi Coding Agent 模块或旧 IPC 结构添加兼容层。仅在保护现有 Weave 数据时进行数据迁移，并对迁移进行版本管理。
 - 渲染进程契约必须能安全地序列化为 JSON。Durable 句柄、任务对象、存储路径、凭据和原始扩展实现不得跨入渲染进程。
 - 扩展 UI 优先使用声明式数据与设计变量；需要独立交互界面的插件通过受控沙箱视图（`pi-ext://` + `iframe sandbox` + JSON `postMessage` 桥）加载自身 `ui/` 静态资源，不直接注入主渲染进程 DOM 或访问主进程特权。
 - 凭据保留在主进程并由 `safeStorage` 保护，不得记录日志、投影到扩展数据或明文发送给渲染进程。
@@ -72,6 +72,6 @@ git diff --check
 node sdk/cli/pi-studio-extension.mjs validate examples/extensions/agent-starter --scope user --json
 ```
 
-涉及产品网站时，还需运行 `pnpm run qa:website`。GitHub Pages 直接发布 `website/`；网站本地资源应完整放在该目录内，源码文档链接指向仓库中的 `docs/`。
+涉及产品网站时，还需运行 `pnpm run qa:website`。GitHub Pages 直接发布 `website/`；网站本地资源应完整放在该目录内，源码文档链接指向实际维护的手册或仓库文件。
 
 桌面视觉与交互检查放在 `scripts/qa/`，输出写入 `.qa/`。不提交检查产物；仅在 README 或精选文档图库确实使用时提交截图。

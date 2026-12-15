@@ -45,7 +45,7 @@ function tailPath(segments: string[], depth: number): string {
 /**
  * 为工作区生成紧凑的单行父目录标签。
  *
- * - `/Users/alice/Documents/workspace/project-personal/pi-studio` (name: `pi-studio`)
+ * - `/Users/alice/Documents/workspace/project-personal/weave` (name: `pi-studio`)
  *   → `project-personal`
  * - 若同一列表中存在两个同名的项目且最后一级父目录相同，自动向上多展示一层（最多 3 层）以区分。
  */

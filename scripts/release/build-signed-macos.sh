@@ -145,7 +145,7 @@ fi
 
 for arch in arm64 x64; do
   if [[ " ${arches[*]} " != *" --$arch "* ]]; then continue; fi
-  archive="release/Pi-Studio-${version}-${arch}.zip"
+  archive="release/Weave-${version}-${arch}.zip"
   extracted=$(mktemp -d)
   ditto -x -k "$archive" "$extracted"
   codesign --verify --deep --strict --verbose=2 "$extracted/Weave.app"

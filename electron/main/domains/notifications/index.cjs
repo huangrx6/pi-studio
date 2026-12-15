@@ -92,7 +92,7 @@ function sendRouteToMain(route) {
 
 function isMainWindowFocused() {
   try {
-    // 任意 Pi Studio 窗口（主窗口或浮动工作区窗口）处于前台聚焦状态
+    // 任意 Weave 窗口（主窗口或浮动工作区窗口）处于前台聚焦状态
     const focused = BrowserWindow.getFocusedWindow?.();
     if (focused && !focused.isDestroyed()) return true;
   } catch {

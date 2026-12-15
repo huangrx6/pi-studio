@@ -13,12 +13,12 @@ const { issueTaskMcpBridgeGrant } = require('./team-mcp-bridge.cjs');
 /**
  * Worktree-scoped capability overlay for external CLI agents:
  *
- * 1. Skills: projects ONLY the Bot's selected Pi Studio skills into the task's
+ * 1. Skills: projects ONLY the Bot's selected Weave skills into the task's
  *    isolated Worktree (`.agents/skills/<name>` + engine-specific skill dir)
  *    via read-only symlinks/junctions, and registers them in `.git/info/exclude`
  *    so git status / git diff / commits stay 100% clean. Never touches user
  *    global CLI config directories (~/.claude, ~/.codex, ~/.gemini, ~/.pi).
- * 2. MCP: injects selected Pi Studio MCP servers + optional loopback
+ * 2. MCP: injects selected Weave MCP servers + optional loopback
  *    `pi-studio-team` MCP bridge via per-run temporary config files, CLI flags,
  *    env vars (`OPENCODE_CONFIG_CONTENT`), or ACP session params — cleaned up
  *    automatically in `finally`.
@@ -225,7 +225,7 @@ function buildSkillPromptBlock(skills) {
   if (!skills.length) return '';
   const lines = [
     '',
-    '[已为本次任务挂载的 Pi Studio Skills]',
+    '[已为本次任务挂载的 Weave Skills]',
     '如需使用下列专项技能，可直接读取对应 SKILL.md 指南：',
   ];
   for (const skill of skills) {
@@ -265,7 +265,7 @@ async function prepareCapabilityOverlay({
   const extraArgs = [];
   const extraEnv = {};
 
-  // 1. Project selected Pi Studio skills into Worktree-local directories (never global HOME).
+  // 1. Project selected Weave skills into Worktree-local directories (never global HOME).
   const skills = selectBotSkills(bot, task.workspace);
   const targetSkillDirs = Array.isArray(spec.skillDirs) && spec.skillDirs.length
     ? spec.skillDirs

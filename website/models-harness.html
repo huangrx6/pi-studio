@@ -3,9 +3,9 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>模型、Harness、子智能体与观测 — Pi Studio 文档</title>
-  <meta name="description" content="Pi Studio 多协议模型配置与额度监控、Harness 方案与 AGENTS.md、权限策略与 safeStorage 密钥管理、子智能体角色、Token 用量与请求事件/日志诊断全解。">
-  <link rel="icon" type="image/svg+xml" href="assets/pi-mark.svg">
+  <title>模型、Harness、子智能体与观测 — Weave 文档</title>
+  <meta name="description" content="选择模型来源、设置角色和工具权限，再从一次调用的记录检查实际生效的配置。">
+  <link rel="icon" type="image/svg+xml" href="assets/weave-mark.svg">
   <link rel="stylesheet" href="styles/docs.css">
 </head>
 <body>
@@ -13,17 +13,17 @@
 
   <header class="site-nav">
     <div class="nav-inner">
-      <a class="brand" href="index.html" aria-label="返回 Pi Studio 产品首页">
-        <img class="brand-mark" src="assets/pi-mark.svg" width="24" height="24" alt="">
-        <span>Pi Studio</span>
+      <a class="brand" href="index.html" aria-label="返回 Weave 产品首页">
+        <img class="brand-mark" src="assets/weave-mark.svg" width="24" height="24" alt="">
+        <span>Weave</span>
       </a>
       <nav class="nav-links" aria-label="站点导航">
         <a href="index.html">产品</a>
         <a href="guide.html" aria-current="page">文档</a>
         <a href="plugin-dev.html">插件与扩展开发</a>
         <a href="architecture.html">架构与实现</a>
-        <a href="https://github.com/huangrx6/pi-studio/releases">Releases ↗</a>
-        <a href="https://github.com/huangrx6/pi-studio">GitHub ↗</a>
+        <a href="https://github.com/huangrx6/weave/releases">Releases ↗</a>
+        <a href="https://github.com/huangrx6/weave">GitHub ↗</a>
       </nav>
       <button class="theme-toggle" id="themeToggle" type="button" aria-label="切换亮暗主题">◐</button>
       <button class="menu-toggle" id="menuToggle" type="button" aria-label="打开文档目录" aria-expanded="false">☰</button>
@@ -50,16 +50,14 @@
     <main class="docs-main">
       <article class="doc-article">
         <header class="article-hero">
-          <div class="page-breadcrumb"><a href="guide.html">Pi Studio Docs</a><span>/</span><span>03 · 模型与治理</span></div>
+          <div class="page-breadcrumb"><a href="guide.html">Weave Docs</a><span>/</span><span>03 · 模型与治理</span></div>
           <h1>模型、Harness、子智能体与观测</h1>
-          <p class="article-lead">
-            Pi Studio 的强大不在于绑定某一个模型，而在于让你精细控制<strong>用什么模型、遵循什么规则、拥有多大权限、派谁并行执行，以及每一分 Token 花在哪</strong>。
-          </p>
+          <p class="article-lead">选择模型来源、设置角色和工具权限，再从一次调用的记录检查实际生效的配置。</p>
           <div class="page-toc" aria-label="本页目录">
             <a href="#models">模型来源、思考强度与额度</a>
             <a href="#harness">Harness 与 AGENTS.md</a>
             <a href="#permissions-secrets">权限策略与凭据保险箱</a>
-            <a href="#subagents">子智能体角色与 # 委派</a>
+            <a href="#subagents">角色预设、执行者与 # 引用</a>
             <a href="#usage-logs">用量、调用记录与日志诊断</a>
           </div>
         </header>
@@ -71,10 +69,7 @@
             <p>支持四大主流上游协议、自定义单价换算与任意服务商额度 JSON 字段映射。</p>
           </header>
           <div class="doc-copy">
-            <figure class="doc-shot">
-              <img src="assets/screens/models-light.png" width="2880" height="1840" alt="Pi Studio 模型配置界面：展示默认模型、思考强度与已启用模型开关列表。">
-              <figcaption>「设置 → 模型配置」通过顶部页签清晰分离「模型来源」「已启用模型」与「价格总览」。</figcaption>
-            </figure>
+
 
             <h3>支持的 4 种标准上游协议</h3>
             <div class="table-wrap">
@@ -104,13 +99,10 @@
             <p>精确规定智能体“看什么提示词、带哪些工具、何时压缩上下文、出错怎么重试”。</p>
           </header>
           <div class="doc-copy">
-            <figure class="doc-shot">
-              <img src="assets/screens/harness-light.png" width="2880" height="1840" alt="Pi Studio Harness 提示词与运行配置界面。">
-              <figcaption>将系统提示、工具说明、上下文压缩与重试策略保存为可复用的 Harness 方案。</figcaption>
-            </figure>
+
             <ul>
               <li><strong>三套方案按需装配</strong>：在 <strong>设置 → 智能体配置</strong> 中，你可以为「主对话」「临时对话」与「子智能体」分别绑定独立的 <strong>工具方案</strong>、<strong>权限方案</strong> 与 <strong>Harness 方案</strong>，并支持按工作区覆盖。</li>
-              <li><strong>自动加载 <code>AGENTS.md</code></strong>：当你的项目根目录存在 <code>AGENTS.md</code> 时，Pi Studio 会自动将其注入编码上下文，让团队的目录规范、测试命令与禁忌事项成为硬约束。</li>
+              <li><strong>自动加载 <code>AGENTS.md</code></strong>：当你的项目根目录存在 <code>AGENTS.md</code> 时，Weave 会自动将其注入编码上下文，让团队的目录规范、测试命令与禁忌事项成为硬约束。</li>
               <li><strong>智能体工具白名单</strong>：在 <strong>设置 → 智能体工具</strong> 支持按工具来源或通配符精确启用/禁用工具，防止高风险或冗余工具撑大上下文窗口。</li>
             </ul>
           </div>
@@ -142,18 +134,17 @@
         <section class="doc-section" id="subagents">
           <header class="section-heading">
             <span class="section-kicker">04 / Subagents</span>
-            <h2 id="subagents-title">可复用子智能体角色与 <code>#</code> 委派</h2>
-            <p>把代码审查、边界测试、源码调研交给独立上下文的子智能体并行跑，主对话保持干净。</p>
+            <h2 id="subagents-title">角色预设、执行者与 # 引用</h2>
           </header>
           <div class="doc-copy">
+            <p>在「系统设置 → 角色管理」中创建角色或从模板起步。写清职责、输入和交付标准，再选择模型、工具、技能与 MCP。执行方式决定使用本机内置引擎、外部 CLI 或可用的远程环境。</p>
+            <p><strong>选择执行者</strong>会决定本轮由谁运行。选择外部 CLI 时还要检查该 CLI 自己的登录状态、模型和权限设置。</p>
+            <p><strong>输入 # 引用角色</strong>给当前执行者补充协作要求。内置引擎可通过子智能体工具委派，外部引擎可接收角色指令。是否真的启动了独立任务，以执行记录为准。</p>
+            <p>建议为调研角色设置只读工具，为实现角色分配独立工作树。修改预设后，用一条小任务核对执行引擎和有效权限。</p>
             <figure class="doc-shot">
-              <img src="assets/screens/subagents-light.png" width="2880" height="1840" alt="Pi Studio 子智能体角色管理界面。">
-              <figcaption>在「设置 → 子智能体」定义专属角色、头像、模型、思考强度、预算与工具白名单。</figcaption>
+              <img src="assets/screens/roles-light.png" width="1440" height="870" loading="lazy" alt="系统设置中的角色管理">
+              <figcaption>系统设置中的角色管理</figcaption>
             </figure>
-            <ul>
-              <li><strong>角色化配置</strong>：每个子智能体拥有独立的 Durable 会话上下文，可指定专属模型（例如主对话用顶级推理模型，子智能体调研用高速高性价比模型）、最大步数/预算限制与工作树隔离策略。</li>
-              <li><strong>对话内 <code>#</code> 精准召唤</strong>：在输入框键入 <code>#</code> 即可弹出已配置的子智能体角色列表，选中后主 Agent 会按需派发任务并在完成后回收结构化结论。</li>
-            </ul>
           </div>
         </section>
 
@@ -164,10 +155,7 @@
             <p>每笔费用、每次首字延迟、每条异常日志都有完整现场可查。</p>
           </header>
           <div class="doc-copy">
-            <figure class="doc-shot">
-              <img src="assets/screens/usage-light.png" width="2880" height="1840" alt="Pi Studio Token 使用量与热力图统计界面。">
-              <figcaption>按日期范围、项目与模型拆解 Token 输入/输出/缓存命中率、估算费用与每日活跃热力图。</figcaption>
-            </figure>
+
             <ul>
               <li><strong>调用记录（设置 → 调用记录）</strong>：记录每一次底层模型请求，点击任意一行展开右侧 600px 详情抽屉，查看 <strong>TTFT 首字延迟、TPS 生成速度、缓存命中率、多币种费用拆解与脱敏请求快照</strong>。</li>
               <li><strong>应用日志与诊断中心（设置 → 存储与日志）</strong>：采用单写入器结构化日志引擎；出现异常时底部状态栏亮起未读红点，点击即可打开独立日志查看器，并可一键导出经过二次脱敏的诊断包便于排障。</li>
@@ -184,8 +172,8 @@
   <footer class="site-footer">
     <div class="footer-inner">
       <a class="footer-brand" href="index.html">
-        <img class="brand-mark" src="assets/pi-mark.svg" width="20" height="20" alt="">
-        <span>Pi Studio</span>
+        <img class="brand-mark" src="assets/weave-mark.svg" width="20" height="20" alt="">
+        <span>Weave</span>
       </a>
       <span>MIT License · 本地优先桌面 Agent 工作台</span>
     </div>

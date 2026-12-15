@@ -363,7 +363,7 @@ class ExtensionDistributionService {
     if (range && !satisfiesSemver(this.appVersion, range)) {
       throw distributionError(
         'INCOMPATIBLE_PI_STUDIO',
-        `${manifest.name} ${manifest.version} 要求 Pi Studio ${range}，当前为 ${this.appVersion}`,
+        `${manifest.name} ${manifest.version} 要求 Weave ${range}，当前为 ${this.appVersion}`,
       );
     }
   }
@@ -692,7 +692,7 @@ class ExtensionDistributionService {
         if (scope !== 'user') {
           throw distributionError(
             'OFFICIAL_USER_SCOPE_REQUIRED',
-            'Pi Studio 官方目录扩展只能安装到全局范围',
+            'Weave 官方目录扩展只能安装到全局范围',
           );
         }
         sourceKind = 'official';
@@ -705,7 +705,7 @@ class ExtensionDistributionService {
           resolvedRef: `official:${official.id}`,
           stableSource: `official:${official.id}`,
           requireIntegrity: true,
-          publisher: 'Pi Studio',
+          publisher: 'Weave',
         };
       } else if (source.startsWith('github:')) {
         resolved = await this.sources.resolveGithub(source);

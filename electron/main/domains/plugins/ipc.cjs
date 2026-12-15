@@ -30,7 +30,7 @@ function registerPluginsIpc() {
       properties: directory ? ['openDirectory'] : ['openFile'],
       filters: directory
         ? undefined
-        : [{ name: 'Pi Studio Plugin', extensions: ['zip', 'pi-plugin'] }],
+        : [{ name: 'Weave Plugin', extensions: ['zip', 'pi-plugin'] }],
     });
     return result.canceled ? undefined : result.filePaths[0];
   });

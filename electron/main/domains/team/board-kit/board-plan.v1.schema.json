@@ -1,7 +1,7 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "urn:pi-studio:board:editor-proposal:1",
-  "title": "Pi Studio 白板定稿建议 v1",
+  "title": "Weave 白板定稿建议 v1",
   "description": "只接受候选操作。别名归属、受保护对象、证据、语义及并发状态由 Studio 另行校验。空数组表示无需更改。",
   "type": "object",
   "additionalProperties": false,

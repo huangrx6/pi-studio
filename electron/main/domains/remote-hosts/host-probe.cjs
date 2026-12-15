@@ -2,7 +2,7 @@
  * Read-only login-shell host & CLI probe (Phase 1, v5.4).
  *
  * Guarantees:
- * - Pi Studio itself performs ZERO remote file writes / mkdir / redirections.
+ * - Weave itself performs ZERO remote file writes / mkdir / redirections.
  * - Custom command names are re-validated against `^[A-Za-z0-9_][A-Za-z0-9._-]{0,63}$`
  *   (no leading `-`, safe across sh / dash / bash / zsh via `command -v "$cmd"`).
  * - Strict 3-state CLI classification:

@@ -16,9 +16,9 @@ const output = path.join(projectRoot, '.qa/website-preview');
 const guidePath = path.join(projectRoot, 'website/guide.html');
 const indexPath = path.join(projectRoot, 'website/index.html');
 await mkdir(output, { recursive: true });
-const markPath = path.join(projectRoot, 'website/assets/pi-mark.svg');
+const markPath = path.join(projectRoot, 'website/assets/weave-mark.svg');
 assert.deepEqual(await readFile(markPath), await readFile(path.join(projectRoot, 'assets/pi-mark.svg')),
-  'the independently published website must carry the current Pi Studio mark');
+  'the independently published website must carry the current Weave mark');
 
 const browser = await chromium.launch({
   executablePath: process.env.CHROME_BIN || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
@@ -182,10 +182,10 @@ try {
   assert.ok(mobileOverflow <= 1, `mobile overflow: ${mobileOverflow}px`);
 
   await page.setViewportSize(desktopViewport);
-  await page.evaluate(() => localStorage.removeItem('pi-studio-theme'));
+  await page.evaluate(() => localStorage.removeItem('weave-theme'));
   await page.goto(pathToFileURL(indexPath).href);
   await checkBrandMarks();
-  await page.getByRole('heading', { level: 1, name: /Pi Studio/i }).waitFor();
+  await page.getByRole('heading', { level: 1, name: /Weave/i }).waitFor();
   assert.equal(await page.locator('html').getAttribute('data-theme'), 'light', 'home should default to light even when the system prefers dark');
   const homeShellWidth = await page.locator('.wrap').first().evaluate((element) => element.getBoundingClientRect().width);
   const homeNavBox = await page.locator('.nav-in').boundingBox();

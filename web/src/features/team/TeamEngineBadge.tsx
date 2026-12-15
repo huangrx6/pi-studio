@@ -39,7 +39,7 @@ export type EngineMetaEntry = {
 /**
  * Official brand vector marks and colors for all supported Coding Agent CLIs.
  * Sources:
- * - Pi Studio: assets/pi-mark.svg
+ * - Weave: assets/pi-mark.svg
  * - Claude / OpenCode / Qwen / Cursor / GitHub Copilot: simple-icons
  * - Codex / Gemini / Antigravity / Kimi / CodeBuddy / Kiro: @lobehub/icons-static-svg (color variants)
  * - Factory Droid: factory.ai/favicon.svg (cropped to optical mark bounds)

@@ -5,7 +5,7 @@ This example demonstrates both extension layers:
 - `extension.mjs` registers the `extension_echo` Durable tool and a command handler.
 - `pi-studio.extension.json` declares the tool, command, permission, and JSON-only UI.
 
-From the Pi Studio repository:
+From the Weave repository:
 
 ```sh
 node sdk/cli/pi-studio-extension.mjs validate examples/extensions/agent-starter

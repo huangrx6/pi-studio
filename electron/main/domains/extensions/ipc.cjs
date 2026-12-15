@@ -111,7 +111,7 @@ function registerExtensionsIpc() {
       properties: directory ? ['openDirectory'] : ['openFile'],
       filters: directory
         ? undefined
-        : [{ name: 'Pi Studio Extension', extensions: ['zip', 'pi-extension'] }],
+        : [{ name: 'Weave Extension', extensions: ['zip', 'pi-extension'] }],
     });
     return result.canceled ? undefined : result.filePaths[0];
   });

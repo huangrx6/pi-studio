@@ -1,7 +1,7 @@
 {
   "$schema": "../../sdk/extensions/schemas/pi-studio.extension.registry.schema.json",
   "schemaVersion": 1,
-  "name": "Pi Studio Example Registry",
+  "name": "Weave Example Registry",
   "updatedAt": "2026-10-29T00:00:00.000Z",
   "extensions": [
     {
@@ -9,12 +9,12 @@
       "name": "Agent Extension Starter",
       "publisher": "pi-studio-examples",
       "summary": "Reference entry generated for a hosted extension package.",
-      "repository": "https://github.com/huangrx6/pi-studio",
+      "repository": "https://github.com/huangrx6/weave",
       "versions": [
         {
           "version": "0.1.0",
           "piStudio": ">=0.0.3 <0.2.0",
-          "download": "https://github.com/huangrx6/pi-studio/releases/download/example-agent-v0.1.0/example.agent-starter-0.1.0.pi-extension.zip",
+          "download": "https://github.com/huangrx6/weave/releases/download/example-agent-v0.1.0/example.agent-starter-0.1.0.pi-extension.zip",
           "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
           "size": 4096,
           "permissions": [

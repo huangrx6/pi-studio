@@ -3,9 +3,9 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>插件与扩展开发完全手册 — Pi Studio 文档</title>
-  <meta name="description" content="Pi Studio 插件与扩展权威开发手册：pi-studio.plugin.json 与 pi-studio.extension.json 全字段、内置主题色与 90+ CSS 变量、图片尺寸规范、pi-ext:// 沙箱 postMessage 协议、声明式 UI 与 CLI 封签发布。">
-  <link rel="icon" type="image/svg+xml" href="assets/pi-mark.svg">
+  <title>插件与扩展开发完全手册 — Weave 文档</title>
+  <meta name="description" content="Weave 插件与扩展权威开发手册：pi-studio.plugin.json 与 pi-studio.extension.json 全字段、内置主题色与 90+ CSS 变量、图片尺寸规范、pi-ext:// 沙箱 postMessage 协议、声明式 UI 与 CLI 封签发布。">
+  <link rel="icon" type="image/svg+xml" href="assets/weave-mark.svg">
   <link rel="stylesheet" href="styles/docs.css">
 </head>
 <body>
@@ -13,17 +13,17 @@
 
   <header class="site-nav">
     <div class="nav-inner">
-      <a class="brand" href="index.html" aria-label="返回 Pi Studio 产品首页">
-        <img class="brand-mark" src="assets/pi-mark.svg" width="24" height="24" alt="">
-        <span>Pi Studio</span>
+      <a class="brand" href="index.html" aria-label="返回 Weave 产品首页">
+        <img class="brand-mark" src="assets/weave-mark.svg" width="24" height="24" alt="">
+        <span>Weave</span>
       </a>
       <nav class="nav-links" aria-label="站点导航">
         <a href="index.html">产品</a>
         <a href="guide.html">文档</a>
         <a href="plugin-dev.html" aria-current="page">插件与扩展开发</a>
         <a href="architecture.html">架构与实现</a>
-        <a href="https://github.com/huangrx6/pi-studio/releases">Releases ↗</a>
-        <a href="https://github.com/huangrx6/pi-studio">GitHub ↗</a>
+        <a href="https://github.com/huangrx6/weave/releases">Releases ↗</a>
+        <a href="https://github.com/huangrx6/weave">GitHub ↗</a>
       </nav>
       <button class="theme-toggle" id="themeToggle" type="button" aria-label="切换亮暗主题">◐</button>
       <button class="menu-toggle" id="menuToggle" type="button" aria-label="打开文档目录" aria-expanded="false">☰</button>
@@ -50,10 +50,10 @@
     <main class="docs-main">
       <article class="doc-article">
         <header class="article-hero">
-          <div class="page-breadcrumb"><a href="guide.html">Pi Studio Docs</a><span>/</span><span>06 · 插件与扩展开发手册</span></div>
+          <div class="page-breadcrumb"><a href="guide.html">Weave Docs</a><span>/</span><span>06 · 插件与扩展开发手册</span></div>
           <h1>插件与扩展开发手册</h1>
           <p class="article-lead">
-            看懂这一篇，你就能从零写出一个<strong>外观自动跟随 Studio 亮暗主题、向 AI 暴露工具、自带独立交互面板并通过完整性校验</strong>的正式插件。
+            看懂这一篇，你就能从零写出一个<strong>外观自动跟随 Weave 亮暗主题、向 AI 暴露工具、自带独立交互面板并通过完整性校验</strong>的正式插件。
             所有字段、CSS 变量、图片尺寸、协议消息均直接对齐源码 Schema，可直接复制上手。
           </p>
           <div class="page-toc" aria-label="本页目录">
@@ -233,13 +233,13 @@
           <header class="section-heading">
             <span class="section-kicker">04 / Built-in Theme &amp; Design Tokens</span>
             <h2 id="theme-tokens-title">🎨 宿主内置主题色与 90+ 公开 CSS 设计变量</h2>
-            <p><strong>不要在插件里硬编码黑白灰或写死颜色！</strong>Pi Studio 通过 <code>host:context</code> 自动下发全部已解析的主题色、亮暗底色、字号、图标尺寸与圆角变量，用户切亮暗模式或换强调色时你的插件会自动无缝同步。</p>
+            <p><strong>不要在插件里硬编码黑白灰或写死颜色！</strong>Weave 通过 <code>host:context</code> 自动下发全部已解析的主题色、亮暗底色、字号、图标尺寸与圆角变量，用户切亮暗模式或换强调色时你的插件会自动无缝同步。</p>
           </header>
           <div class="doc-copy">
-            <h3>1. Studio 内置 8 套强调色（用户可在「设置 → 外观」自由切换）</h3>
+            <h3>1. Weave 内置 8 套强调色（用户可在「设置 → 外观」自由切换）</h3>
             <p>用户在设置里选中任意强调色后，宿主会自动把该色及其派生色注入到你的沙箱变量 <code>--accent</code>、<code>--accent-soft</code>、<code>--accent-border</code>、<code>--button-bg</code>、<code>--on-button</code> 与 <code>--focus-color</code> 中：</p>
 
-            <div class="swatch-grid" aria-label="Pi Studio 内置 8 套强调色">
+            <div class="swatch-grid" aria-label="Weave 内置 8 套强调色">
               <div class="swatch-card"><span class="swatch-dot" style="background:#3b6ed3"></span><div class="swatch-meta"><strong>Ocean · 海洋蓝</strong><code>#3b6ed3</code></div></div>
               <div class="swatch-card"><span class="swatch-dot" style="background:#158086"></span><div class="swatch-meta"><strong>Teal · 青碧</strong><code>#158086</code></div></div>
               <div class="swatch-card"><span class="swatch-dot" style="background:#21805a"></span><div class="swatch-meta"><strong>Jade · 翡翠绿</strong><code>#21805a</code></div></div>
@@ -429,7 +429,7 @@ window.parent.postMessage({ protocol: PROTOCOL, type: 'view:ready' }, '*');</cod
                   <tr><td><strong>视图 → 宿主</strong></td><td><code>view:ready</code></td><td>前端监听挂载完成后发送，触发宿主立即推送 <code>host:context</code> 与首帧快照。</td></tr>
                   <tr><td><strong>视图 → 宿主</strong></td><td><code>view:query</code></td><td><code>{ params: Record&lt;string, unknown&gt; }</code> — 更新筛选条件，后端在 <code>context.viewParams</code> 中收到并重算快照。</td></tr>
                   <tr><td><strong>视图 → 宿主</strong></td><td><code>view:invoke</code></td><td><code>{ requestId, method, params }</code> — 调用后端 <code>dataSources[id].invoke(context, method, params)</code> 执行写操作或命令。</td></tr>
-                  <tr><td><strong>视图 → 宿主</strong></td><td><code>view:notify</code></td><td><code>{ message (≤500字), tone?: "info"|"success"|"warning"|"error" }</code> — 弹出 Studio 统一 Toast 提示。</td></tr>
+                  <tr><td><strong>视图 → 宿主</strong></td><td><code>view:notify</code></td><td><code>{ message (≤500字), tone?: "info"|"success"|"warning"|"error" }</code> — 弹出 Weave 统一 Toast 提示。</td></tr>
                   <tr><td><strong>视图 → 宿主</strong></td><td><code>view:sendPrompt</code></td><td><code>{ prompt (≤32000字), submit?: boolean }</code> — 把文案填入当前会话输入框（<code>submit: true</code> 直接发送）。</td></tr>
                   <tr><td><strong>视图 → 宿主</strong></td><td><code>view:openTemporaryChat</code></td><td><code>{ prompt?, autoSubmit?, title? (≤60字) }</code> — 新开一个临时对话并带入上下文（如知识库「带入临时聊天」）。</td></tr>
                   <tr><td><strong>视图 → 宿主</strong></td><td><code>view:resize</code> / <code>view:close</code> / <code>view:retry</code></td><td>紧凑状态栏弹窗汇报内容高度（上限 <code>560px</code>）、按 <code>Esc</code> 关闭弹窗、或手动请求重试订阅。</td></tr>
@@ -483,7 +483,7 @@ export const tools = {
           <header class="section-heading">
             <span class="section-kicker">07 / Declarative JSON UI</span>
             <h2 id="declarative-ui-title">🧱 声明式 JSON UI（零 HTML 也能做仪表盘）</h2>
-            <p>如果只需要展示指标卡片、表格、进度条、状态列表或底部状态栏小胶囊，直接返回 JSON Block 即可，Studio 全权负责排版、主题、无障碍与窄屏适配。</p>
+            <p>如果只需要展示指标卡片、表格、进度条、状态列表或底部状态栏小胶囊，直接返回 JSON Block 即可，Weave 全权负责排版、主题、无障碍与窄屏适配。</p>
           </header>
           <div class="doc-copy">
             <div class="table-wrap">
@@ -515,7 +515,7 @@ export const tools = {
           <div class="doc-copy">
             <h3>1. 校验与封签命令</h3>
             <div class="code-block">
-              <div class="code-head"><span>使用 Pi Studio CLI 校验插件与扩展</span><button class="code-copy" type="button">复制</button></div>
+              <div class="code-head"><span>使用 Weave CLI 校验插件与扩展</span><button class="code-copy" type="button">复制</button></div>
               <pre><code># 1) 校验扩展清单、权限与 runtime 入口
 node sdk/cli/pi-studio-extension.mjs validate ./my-awesome-plugin/extension --scope user --json
 
@@ -528,7 +528,7 @@ node sdk/cli/pi-studio-plugin.mjs validate ./my-awesome-plugin --json</code></pr
 
             <h3>2. 在应用中本地测试安装</h3>
             <ol>
-              <li>打开 Pi Studio → 左侧 <strong>插件 → 插件目录</strong>，点击右上角 <strong>+ 添加</strong>。</li>
+              <li>打开 Weave → 左侧 <strong>插件 → 插件目录</strong>，点击右上角 <strong>+ 添加</strong>。</li>
               <li>选择「从本地目录或 ZIP 安装」，指向 <code>./my-awesome-plugin</code> 即可预览全部能力清单与权限并一键安装。</li>
               <li>若要面向团队分发，将插件目录打包为 <code>.zip</code> 托管到静态 HTTPS 服务器，并发布一份符合 <code>pi-studio.plugin.registry.schema.json</code> 的 <code>registry.json</code>：</li>
             </ol>
@@ -581,8 +581,8 @@ node sdk/cli/pi-studio-plugin.mjs validate ./my-awesome-plugin --json</code></pr
   <footer class="site-footer">
     <div class="footer-inner">
       <a class="footer-brand" href="index.html">
-        <img class="brand-mark" src="assets/pi-mark.svg" width="20" height="20" alt="">
-        <span>Pi Studio</span>
+        <img class="brand-mark" src="assets/weave-mark.svg" width="20" height="20" alt="">
+        <span>Weave</span>
       </a>
       <span>MIT License · 本地优先桌面 Agent 工作台</span>
     </div>

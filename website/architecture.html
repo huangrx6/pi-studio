@@ -3,9 +3,9 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>架构、安全与参与开发 — Pi Studio 文档</title>
-  <meta name="description" content="Pi Studio 运行时架构、Pi Durable 唯一事实来源、~/.pi-studio 数据边界、5 级设置作用域优先级、安全信任模型与本地开发指南。">
-  <link rel="icon" type="image/svg+xml" href="assets/pi-mark.svg">
+  <title>架构、安全与参与开发 — Weave 文档</title>
+  <meta name="description" content="Weave 运行时架构、Pi Durable 唯一事实来源、~/.weave 数据边界、5 级设置作用域优先级、安全信任模型与本地开发指南。">
+  <link rel="icon" type="image/svg+xml" href="assets/weave-mark.svg">
   <link rel="stylesheet" href="styles/docs.css">
 </head>
 <body>
@@ -13,17 +13,17 @@
 
   <header class="site-nav">
     <div class="nav-inner">
-      <a class="brand" href="index.html" aria-label="返回 Pi Studio 产品首页">
-        <img class="brand-mark" src="assets/pi-mark.svg" width="24" height="24" alt="">
-        <span>Pi Studio</span>
+      <a class="brand" href="index.html" aria-label="返回 Weave 产品首页">
+        <img class="brand-mark" src="assets/weave-mark.svg" width="24" height="24" alt="">
+        <span>Weave</span>
       </a>
       <nav class="nav-links" aria-label="站点导航">
         <a href="index.html">产品</a>
         <a href="guide.html">文档</a>
         <a href="plugin-dev.html">插件与扩展开发</a>
         <a href="architecture.html" aria-current="page">架构与实现</a>
-        <a href="https://github.com/huangrx6/pi-studio/releases">Releases ↗</a>
-        <a href="https://github.com/huangrx6/pi-studio">GitHub ↗</a>
+        <a href="https://github.com/huangrx6/weave/releases">Releases ↗</a>
+        <a href="https://github.com/huangrx6/weave">GitHub ↗</a>
       </nav>
       <button class="theme-toggle" id="themeToggle" type="button" aria-label="切换亮暗主题">◐</button>
       <button class="menu-toggle" id="menuToggle" type="button" aria-label="打开文档目录" aria-expanded="false">☰</button>
@@ -50,10 +50,10 @@
     <main class="docs-main">
       <article class="doc-article">
         <header class="article-hero">
-          <div class="page-breadcrumb"><a href="guide.html">Pi Studio Docs</a><span>/</span><span>07 · 架构与贡献</span></div>
+          <div class="page-breadcrumb"><a href="guide.html">Weave Docs</a><span>/</span><span>07 · 架构与贡献</span></div>
           <h1>运行时架构、安全边界与参与开发</h1>
           <p class="article-lead">
-            面向想深入理解 Pi Studio 内部设计、数据存储边界、安全承诺，或准备克隆仓库参与贡献的开发者。
+            面向想深入理解 Weave 内部设计、数据存储边界、安全承诺，或准备克隆仓库参与贡献的开发者。
           </p>
           <div class="page-toc" aria-label="本页目录">
             <a href="#runtime-architecture">Pi Durable 运行时与进程边界</a>
@@ -92,8 +92,9 @@
           </header>
           <div class="doc-copy">
             <ul>
-              <li><strong>正式版数据根目录</strong>：<code>~/.pi-studio/</code>（保存 Studio SQLite 投影、设置、加密凭据、插件数据、运行日志与产物；与 Electron <code>userData</code> 分离）。</li>
-              <li><strong>开发模式隔离目录</strong>：<code>PI_STUDIO_DEV=1</code> 或未打包启动时自动隔离至 <code>~/.pi-studio-dev/</code>；测试和交互检查可通过环境变量 <code>PI_STUDIO_USER_DATA</code> 指定临时隔离目录。</li>
+              <li><strong>新存储版本的正式目录</strong>：<code>~/.weave/</code>（保存 Weave SQLite 投影、设置、加密凭据、插件数据、运行日志与产物；与 Electron <code>userData</code> 分离）。</li>
+              <li><strong>新存储版本的开发目录</strong>：<code>PI_STUDIO_DEV=1</code> 或未打包启动时自动隔离至 <code>~/.weave-dev/</code>；测试和交互检查可通过环境变量 <code>PI_STUDIO_USER_DATA</code> 指定临时隔离目录。</li>
+              <li><strong>升级前</strong>　旧存储版本默认使用 <code>~/.pi-studio/</code> 和 <code>~/.pi-studio-dev/</code>。以当前版本实际目录为准，升级前先退出应用并备份，勿手动混合两套数据。可用 <code>PI_STUDIO_USER_DATA</code> 指定独立的测试目录。</li>
               <li><strong>项目级显式目录</strong>：代码仓库内的 <code>.pi-studio/</code>（存放项目技能、项目扩展等），并自动读取根目录 <code>AGENTS.md</code>。</li>
               <li><strong>5 级设置优先级</strong>（由窄到宽依次覆盖，绝不从较窄作用域反向推导较宽作用域）：<code>会话 &gt; 项目 &gt; 工作区 &gt; 用户 &gt; 全局默认</code>。</li>
             </ul>
@@ -120,19 +121,21 @@
           <header class="section-heading">
             <span class="section-kicker">04 / Contributing &amp; Troubleshooting</span>
             <h2 id="contributing-title">仓库结构、本地开发与常见问题</h2>
-            <p>Node.js 22+ 与 pnpm 即可在本地启动完整桌面开发环境与自动化测试。</p>
+            <p>Node.js 22.19+ 与 pnpm 即可在本地启动完整桌面开发环境与自动化测试。</p>
           </header>
           <div class="doc-copy">
             <h3>常用本地开发与校验命令</h3>
             <div class="code-block">
               <div class="code-head"><span>终端命令</span><button class="code-copy" type="button">复制</button></div>
-              <pre><code># 安装依赖
+              <pre><code># 获取源码并安装依赖
+git clone https://github.com/huangrx6/weave.git
+cd weave
 pnpm install
 
-# 启动本地热更新桌面应用（数据自动隔离至 ~/.pi-studio-dev）
+# 启动本地热更新桌面应用（开发数据与正式版隔离）
 pnpm dev
 
-# 完整提交前校验（Schema + 1900+ 自动化测试 + 生产构建 + 空白检查）
+# 完整提交前校验（Schema + 自动化测试 + 生产构建 + 空白检查）
 pnpm run extension:schema
 pnpm test
 pnpm run build
@@ -168,8 +171,8 @@ pnpm run build:remote-web</code></pre>
   <footer class="site-footer">
     <div class="footer-inner">
       <a class="footer-brand" href="index.html">
-        <img class="brand-mark" src="assets/pi-mark.svg" width="20" height="20" alt="">
-        <span>Pi Studio</span>
+        <img class="brand-mark" src="assets/weave-mark.svg" width="20" height="20" alt="">
+        <span>Weave</span>
       </a>
       <span>MIT License · 本地优先桌面 Agent 工作台</span>
     </div>

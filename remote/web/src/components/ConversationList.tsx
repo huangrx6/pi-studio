@@ -190,7 +190,7 @@ export function ConversationList({
             </p>
             <p className="rc-empty-desc">
               {phase !== 'online'
-                ? '请保持电脑上的 Pi Studio 处于运行状态并开启远程控制。'
+                ? '请保持电脑上的 Weave 处于运行状态并开启远程控制。'
                 : canWrite && !query
                   ? '点击右上角「+」即可在桌面工作区中发起新会话。'
                   : '下拉或点击右上角刷新按钮同步最新记录。'}

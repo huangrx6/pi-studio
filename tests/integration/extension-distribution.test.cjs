@@ -465,7 +465,7 @@ test('path traversal and Windows absolute paths are rejected before extraction',
   );
 });
 
-test('local source rejects symlinks and unsupported Pi Studio versions', async (t) => {
+test('local source rejects symlinks and unsupported Weave versions', async (t) => {
   const root = temporaryRoot(t);
   const source = writeExtension(path.join(root, 'source'), {
     engines: { piStudio: '>=9.0.0 <10.0.0' },
@@ -479,7 +479,7 @@ test('local source rejects symlinks and unsupported Pi Studio versions', async (
   fs.rmSync(path.join(source, 'linked.txt'));
   await assert.rejects(
     distribution.prepare(source),
-    /要求 Pi Studio >=9\.0\.0 <10\.0\.0/,
+    /要求 Weave >=9\.0\.0 <10\.0\.0/,
   );
 });
 

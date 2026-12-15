@@ -611,7 +611,7 @@ async function resolveDefaultEngineId(settings = getTeamSettings()) {
     const firstExternal = engines.find((e) => e.id !== 'pi-studio' && isUsable(e));
     if (firstExternal) return firstExternal.id;
   } catch {
-    // Fall back to built-in Pi Studio engine.
+    // Fall back to built-in Weave engine.
   }
   return 'pi-studio';
 }

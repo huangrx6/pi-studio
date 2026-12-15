@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "Pi Studio",
+    "name": "Weave",
     "slug": "pi-studio-remote",
     "scheme": "pistudio",
     "version": "0.1.0",
@@ -17,7 +17,7 @@
         "tinted": "./assets/icon-tinted.png"
       },
       "infoPlist": {
-        "NSCameraUsageDescription": "用于扫描桌面端 Pi Studio 显示的配对二维码，建立端到端加密连接。",
+        "NSCameraUsageDescription": "用于扫描桌面端 Weave 显示的配对二维码，建立端到端加密连接。",
         "NSAppTransportSecurity": {
           "NSAllowsArbitraryLoads": true
         }
@@ -38,7 +38,7 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "允许 Pi Studio 使用相机扫描桌面端配对二维码。"
+          "cameraPermission": "允许 Weave 使用相机扫描桌面端配对二维码。"
         }
       ],
       "expo-secure-store",

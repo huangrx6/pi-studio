@@ -7,7 +7,7 @@
   "publisher": "pi-studio-examples",
   "description": "演示插件包：一次安装 MCP 连接、技能说明与本地 CLI。",
   "category": "productivity",
-  "homepage": "https://github.com/huangrx6/pi-studio",
+  "homepage": "https://github.com/huangrx6/weave",
   "provides": {
     "mcp": [
       {

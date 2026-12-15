@@ -13,7 +13,7 @@ assert.equal(process.platform, 'win32');
 const executable = path.resolve(process.argv[2]);
 const resources = path.join(path.dirname(executable), 'resources');
 const version = JSON.parse(fs.readFileSync('package.json', 'utf8')).version;
-const installer = `Pi-Studio-${version}-Windows-x64-Setup.exe`;
+const installer = `Weave-${version}-Windows-x64-Setup.exe`;
 const metadata = YAML.parse(fs.readFileSync('release/latest.yml', 'utf8'));
 const identity = JSON.parse(fs.readFileSync(path.join(resources, 'pi-studio-build.json'), 'utf8'));
 assert.equal(identity.version, version);

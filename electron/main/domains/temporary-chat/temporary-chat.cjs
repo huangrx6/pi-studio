@@ -286,7 +286,7 @@ async function openTemporaryRuntime() {
         userAgent: 'detailed',
         attribution: {
           name: 'Weave Temporary Chat',
-          url: 'https://github.com/huangrx6/pi-studio',
+          url: 'https://github.com/huangrx6/weave',
           categories: ['desktop-agent'],
         },
       },

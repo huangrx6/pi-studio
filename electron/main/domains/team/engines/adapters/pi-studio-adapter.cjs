@@ -62,7 +62,7 @@ function normalizeAssistantBlocks(content) {
 }
 
 /**
- * Native Pi Studio (Pi Durable) engine adapter.
+ * Native Weave (Pi Durable) engine adapter.
  * Reuses Studio's Durable Harness, live event watch streaming, conversation persistence, and provider cleanup.
  */
 async function executePiStudioAdapter({ task, bot, run, worktreeInfo, prompt, mentions, userImages, signal, onTranscriptUpdate }) {
@@ -261,7 +261,7 @@ async function executePiStudioAdapter({ task, bot, run, worktreeInfo, prompt, me
     } catch (watchErr) {
       watching = false;
       try {
-        require('../../../logs/index.cjs').getAppLogger().warn('team', 'team.pi_studio_watch_failed', 'Failed to subscribe to live Pi Studio conversation stream', {
+        require('../../../logs/index.cjs').getAppLogger().warn('team', 'team.pi_studio_watch_failed', 'Failed to subscribe to live Weave conversation stream', {
           meta: { sessionPublicId, error: String(watchErr?.message || watchErr || '') },
         });
       } catch { /* best effort */ }

@@ -4,8 +4,8 @@ import { compactWorkspaceParent, shortenHomePath } from '../../web/src/shared/li
 
 test('shortenHomePath collapses macOS, Linux, and Windows user home directories to ~', () => {
   assert.equal(
-    shortenHomePath('/Users/huangrx6/Documents/workspace/project-personal/pi-studio'),
-    '~/Documents/workspace/project-personal/pi-studio',
+    shortenHomePath('/Users/huangrx6/Documents/workspace/project-personal/weave'),
+    '~/Documents/workspace/project-personal/weave',
   );
   assert.equal(shortenHomePath('/home/alice/code/app/'), '~/code/app');
   assert.equal(shortenHomePath('C:\\Users\\Bob\\Projects\\demo'), '~/Projects/demo');
@@ -14,7 +14,7 @@ test('shortenHomePath collapses macOS, Linux, and Windows user home directories 
 
 test('compactWorkspaceParent shows concise parent directory without repeating project name', () => {
   assert.equal(
-    compactWorkspaceParent('/Users/huangrx6/Documents/workspace/project-personal/pi-studio', 'pi-studio'),
+    compactWorkspaceParent('/Users/huangrx6/Documents/workspace/project-personal/weave', 'weave'),
     'project-personal',
   );
   assert.equal(
@@ -22,7 +22,7 @@ test('compactWorkspaceParent shows concise parent directory without repeating pr
     'project-company',
   );
   assert.equal(
-    compactWorkspaceParent('/Users/huangrx6/pi-studio', 'pi-studio'),
+    compactWorkspaceParent('/Users/huangrx6/weave', 'weave'),
     '~',
   );
 });
@@ -31,7 +31,7 @@ test('compactWorkspaceParent expands extra segments when sibling workspaces coll
   const siblings = [
     { cwd: '/Users/alice/work/client-a/web/app', name: 'app' },
     { cwd: '/Users/alice/work/client-b/web/app', name: 'app' },
-    { cwd: '/Users/alice/personal/pi-studio', name: 'pi-studio' },
+    { cwd: '/Users/alice/personal/weave', name: 'weave' },
   ];
   assert.equal(compactWorkspaceParent(siblings[0].cwd, siblings[0].name, siblings), 'client-a/web');
   assert.equal(compactWorkspaceParent(siblings[1].cwd, siblings[1].name, siblings), 'client-b/web');

@@ -1,4 +1,4 @@
-/* 全局结构化 JSON 查看器：基于 @uiw/react-json-view，所有配色与字体均绑定 Pi Studio 语义令牌。 */
+/* 全局结构化 JSON 查看器：基于 @uiw/react-json-view，所有配色与字体均绑定 Weave 语义令牌。 */
 
 .pi-json-viewer {
   --w-rjv-font-family: var(--mono);

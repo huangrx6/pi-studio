@@ -383,7 +383,7 @@ jobs:
       - name: Install the release and exercise its desktop and terminal
         run: |
           $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
-          $installer = Get-Item "release/Pi-Studio-$version-Windows-x64-Setup.exe"
+          $installer = Get-Item "release/Weave-$version-Windows-x64-Setup.exe"
           $target = Join-Path $env:RUNNER_TEMP 'pi-studio-installed'
           $started = Get-Date
           $process = Start-Process -FilePath $installer.FullName -ArgumentList "/S /D=$target" -Wait -PassThru
@@ -429,7 +429,7 @@ jobs:
 
       - name: Verify Windows installer and update files
         run: |
-          installer="Pi-Studio-${RELEASE_TAG#v}-Windows-x64-Setup.exe"
+          installer="Weave-${RELEASE_TAG#v}-Windows-x64-Setup.exe"
           test -s "artifacts/$installer"
           test -s "artifacts/$installer.blockmap"
           test -s artifacts/latest.yml
@@ -519,7 +519,7 @@ jobs:
         run: |
           asset_names=$(gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')
           for extension in dmg dmg.blockmap zip zip.blockmap; do
-            asset="Pi-Studio-${RELEASE_TAG#v}-x64.$extension"
+            asset="Weave-${RELEASE_TAG#v}-x64.$extension"
             if grep -Fxq -- "$asset" <<< "$asset_names"; then
               gh release delete-asset "$RELEASE_TAG" "$asset" --repo "$GITHUB_REPOSITORY" --yes
             fi

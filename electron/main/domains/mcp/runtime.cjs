@@ -240,7 +240,7 @@ async function createClient(server, Mcp) {
   // can be the app bundle, so the stable fallback is Studio's data directory.
   const cwd = expandHome(server.cwd || '') || path.dirname(getStudioDatabase().filename);
   const client = new Mcp.McpClient({
-    name: 'Pi Studio',
+    name: 'Weave',
     version: '1.0.0',
     requestTimeoutMs: timeoutMs,
     roots: [{ uri: pathToFileURL(cwd).href, name: path.basename(cwd) || cwd }],

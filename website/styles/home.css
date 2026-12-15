@@ -1,25 +1,25 @@
-/* Pi Studio — Editorial Kinetic Studio Website (Two26 × Swiss Architectural Aesthetic) */
+/* Weave — Editorial Kinetic Studio Website (Two26 × Swiss Architectural Aesthetic) */
 :root {
-  --studio-orange: #ff4d00;
-  --studio-peach: #ffb699;
-  --studio-blush: #f9ebe6;
-  --studio-bone: #f6f2eb;
-  --studio-sand: #ece6dc;
+  --studio-accent: #396bd6;
+  --studio-tint: #bad1ff;
+  --studio-sky: #e7efff;
+  --studio-bone: #f5f8ff;
+  --studio-sand: #e3ebfa;
   --studio-ink: #0c0c0c;
-  --studio-muted: #5a554f;
+  --studio-muted: #515d76;
   --studio-rule: rgba(12, 12, 12, 0.12);
   --studio-rule-strong: rgba(12, 12, 12, 0.24);
   --studio-display: "SF Pro Display", "Helvetica Neue", "Arial Narrow", "PingFang SC", system-ui, sans-serif;
 }
 
 html[data-theme="dark"] {
-  --studio-orange: #ff5714;
-  --studio-peach: #6e3521;
-  --studio-blush: #0d0a09;
-  --studio-bone: #0a0a0a;
-  --studio-sand: #161514;
-  --studio-ink: #f5f2ec;
-  --studio-muted: #9e9890;
+  --studio-accent: #80a5ff;
+  --studio-tint: #253655;
+  --studio-sky: #0b1120;
+  --studio-bone: #090f1d;
+  --studio-sand: #141c30;
+  --studio-ink: #f4f7ff;
+  --studio-muted: #a6b0c6;
   --studio-rule: rgba(245, 242, 236, 0.14);
   --studio-rule-strong: rgba(245, 242, 236, 0.26);
 }
@@ -28,7 +28,7 @@ body::after { content: none; }
 [hidden] { display: none !important; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .wrap { width: min(1280px, 100%); margin-inline: auto; padding-inline: 36px; }
-:focus-visible { outline: 2.5px solid var(--studio-orange); outline-offset: 4px; }
+:focus-visible { outline: 2.5px solid var(--studio-accent); outline-offset: 4px; }
 .skip-link { position: fixed; z-index: 400; top: 5px; left: 8px; padding: 6px 15px; background: var(--paper); transform: translateY(-150%); }
 .skip-link:focus { transform: none; }
 
@@ -42,7 +42,7 @@ body::after { content: none; }
 .reading-meter i {
   display: block;
   height: 100%;
-  background: var(--studio-orange);
+  background: var(--studio-accent);
   transform: scaleX(0);
   transform-origin: left;
 }
@@ -51,11 +51,11 @@ body::after { content: none; }
   font: 600 12px/1.4 var(--font-mono);
   letter-spacing: 0.11em;
   text-transform: uppercase;
-  color: var(--studio-orange);
+  color: var(--studio-accent);
 }
 .eyebrow.is-on-orange { color: rgba(255, 255, 255, 0.85); }
 
-/* Pill CTA Buttons (Two26 signature black pill + circular orange arrow) */
+/* Pill CTA Buttons (Two26 signature black pill + circular arrow) */
 .download {
   display: inline-flex;
   align-items: center;
@@ -73,7 +73,7 @@ body::after { content: none; }
   width: 34px;
   height: 34px;
   border-radius: 50%;
-  background: var(--studio-orange);
+  background: var(--studio-accent);
   color: #ffffff;
   font-style: normal;
   font-size: 16px;
@@ -102,10 +102,10 @@ body::after { content: none; }
   background: color-mix(in srgb, var(--paper) 72%, transparent);
   transition: border-color 0.2s ease, transform 0.2s ease;
 }
-.hero-guide:hover { border-color: var(--studio-orange); transform: translateY(-2px); }
+.hero-guide:hover { border-color: var(--studio-accent); transform: translateY(-2px); }
 
 .text-link {
-  color: var(--studio-orange);
+  color: var(--studio-accent);
   text-decoration: underline;
   text-underline-offset: 5px;
   text-decoration-color: color-mix(in srgb, currentColor 42%, transparent);
@@ -119,7 +119,7 @@ body::after { content: none; }
   position: relative;
   isolation: isolate;
   overflow: hidden;
-  background: var(--studio-blush);
+  background: var(--studio-sky);
   color: var(--studio-ink);
 }
 
@@ -128,7 +128,7 @@ body::after { content: none; }
   top: 44px;
   width: clamp(180px, 21vw, 310px);
   height: auto;
-  color: var(--studio-orange);
+  color: var(--studio-accent);
   opacity: 0.92;
   pointer-events: none;
   z-index: 0;
@@ -159,18 +159,11 @@ body::after { content: none; }
 .hero h1 {
   font: 800 clamp(64px, 10vw, 152px)/0.88 var(--studio-display);
   letter-spacing: -0.055em;
-  color: var(--studio-orange);
+  color: var(--studio-accent);
   white-space: nowrap;
   user-select: none;
 }
 
-.hero h1 i {
-  font: italic 500 1.02em/0.88 Georgia, serif;
-  letter-spacing: -0.08em;
-  padding-right: 0.04em;
-}
-
-/* Signature Tilted Sticker Pills Overlaid on Monumental Typography */
 .sticker {
   position: absolute;
   display: inline-flex;
@@ -187,13 +180,13 @@ body::after { content: none; }
 }
 
 html[data-theme="dark"] .sticker {
-  background: #f5f2ec;
+  background: #f4f7ff;
   color: #0c0c0c;
 }
 
-.sticker.s-1 { top: -8px; left: 8%; transform: rotate(-6deg); }
-.sticker.s-2 { top: 26%; left: 46%; transform: rotate(3deg); }
-.sticker.s-3 { bottom: -10px; right: 6%; transform: rotate(-4deg); }
+.sticker.s-1 { top: -8px; right: calc(100% + 24px); transform: rotate(-6deg); }
+.sticker.s-2 { bottom: 8%; right: calc(100% + 18px); transform: rotate(3deg); }
+.sticker.s-3 { top: 36%; left: calc(100% + 24px); transform: rotate(-4deg); }
 
 .hero-lead {
   margin-top: 14px;
@@ -261,7 +254,7 @@ html[data-theme="dark"] .hero-screen {
   font-size: 12.5px;
 }
 .hero-figure figcaption b { color: var(--studio-ink); font-weight: 600; }
-.hero-figure figcaption a { color: var(--studio-orange); font-weight: 600; }
+.hero-figure figcaption a { color: var(--studio-accent); font-weight: 600; }
 
 /* Curved Blaze Orange Marquee Bridge */
 .hero-bridge {
@@ -270,7 +263,7 @@ html[data-theme="dark"] .hero-screen {
   transform: rotate(-1.4deg) scale(1.04);
 }
 .bridge-ribbon {
-  background: var(--studio-orange);
+  background: var(--studio-accent);
   color: #ffffff;
   padding-block: 14px;
 }
@@ -335,10 +328,10 @@ html[data-theme="dark"] .hero-screen {
 }
 
 .manifesto-text .char {
-  color: var(--studio-peach);
+  color: var(--studio-tint);
   transition: color 0.14s ease;
 }
-.manifesto-text .char.is-hot { color: var(--studio-orange); }
+.manifesto-text .char.is-hot { color: var(--studio-accent); }
 .manifesto-text .char.is-lit { color: var(--studio-ink); }
 
 .m-pill {
@@ -347,11 +340,11 @@ html[data-theme="dark"] .hero-screen {
   align-items: center;
   padding: 8px 18px;
   border-radius: 999px;
-  background: var(--studio-orange);
+  background: var(--studio-accent);
   color: #ffffff;
   font: 600 13px/1 var(--studio-display);
   white-space: nowrap;
-  box-shadow: 0 14px 32px -12px rgba(255, 77, 0, 0.55);
+  box-shadow: 0 14px 32px -12px rgba(56, 108, 214, 0.55);
   transition: opacity 0.35s ease, transform 0.45s cubic-bezier(0.2, 0.85, 0.25, 1);
 }
 
@@ -501,8 +494,8 @@ html[data-theme="dark"] .hero-screen {
 }
 
 .rail-card:hover .rail-circle {
-  background: var(--studio-orange);
-  border-color: var(--studio-orange);
+  background: var(--studio-accent);
+  border-color: var(--studio-accent);
   color: #ffffff;
 }
 
@@ -542,14 +535,14 @@ html:not(.motion-on) .rail-viewport {
 }
 
 .winding-track {
-  stroke: var(--studio-peach);
+  stroke: var(--studio-tint);
   stroke-width: 16;
   stroke-linecap: round;
   opacity: 0.65;
 }
 
 .winding-active {
-  stroke: var(--studio-orange);
+  stroke: var(--studio-accent);
   stroke-width: 16;
   stroke-linecap: round;
 }
@@ -591,7 +584,7 @@ html:not(.motion-on) .rail-viewport {
   gap: 14px;
   font: 800 clamp(28px, 3.8vw, 52px)/1 var(--studio-display);
   letter-spacing: -0.045em;
-  color: var(--studio-orange);
+  color: var(--studio-accent);
 }
 
 .node-badge {
@@ -611,7 +604,7 @@ html:not(.motion-on) .rail-viewport {
 .node-bubble {
   max-width: 28em;
   padding: 12px 20px;
-  border: 1.5px solid var(--studio-orange);
+  border: 1.5px solid var(--studio-accent);
   border-radius: 22px;
   background: var(--paper);
   color: var(--studio-ink);
@@ -672,7 +665,7 @@ html:not(.motion-on) .rail-viewport {
 .atlas-band {
   margin-inline: clamp(0px, 1.4vw, 22px);
   border-radius: 32px;
-  background: var(--studio-orange);
+  background: var(--studio-accent);
   color: #ffffff;
   overflow: hidden;
 }
@@ -746,7 +739,7 @@ html:not(.motion-on) .rail-viewport {
 .atlas-pane + .atlas-pane { margin-top: 20px; }
 .atlas-pane h3 { font: 700 clamp(24px, 2.3vw, 34px)/1.2 var(--studio-display); letter-spacing: -0.036em; color: #0c0c0c; margin-top: 6px; }
 .atlas-pane p:not(.eyebrow) { margin: 12px 0 18px; color: #4a453f; font-size: 14.5px; line-height: 1.75; }
-.atlas-pane .text-link { color: var(--studio-orange); }
+.atlas-pane .text-link { color: var(--studio-accent); }
 
 .atlas-image {
   display: block;
@@ -809,9 +802,9 @@ html:not(.motion-on) .rail-viewport {
   height: 44px;
   border: 2px solid #ffffff;
   border-radius: 50%;
-  background: var(--studio-orange);
+  background: var(--studio-accent);
   color: #ffffff;
-  box-shadow: 0 6px 22px rgba(255, 77, 0, 0.48);
+  box-shadow: 0 6px 22px rgba(56, 108, 214, 0.48);
   font: 700 19px/1 var(--font-body);
   z-index: 2;
 }
@@ -821,11 +814,11 @@ html:not(.motion-on) .rail-viewport {
   inset: 0 auto 0 var(--split);
   width: 2px;
   z-index: 1;
-  background: var(--studio-orange);
+  background: var(--studio-accent);
   pointer-events: none;
 }
 .is-interactive input { position: absolute; inset: 0; z-index: 3; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: ew-resize; touch-action: pan-y; }
-.appearance-compare:focus-within { outline: 2.5px solid var(--studio-orange); outline-offset: 4px; }
+.appearance-compare:focus-within { outline: 2.5px solid var(--studio-accent); outline-offset: 4px; }
 
 /* =========================================================
    08. TWO26-STYLE PILL FAQ SPLIT
@@ -850,7 +843,7 @@ html:not(.motion-on) .rail-viewport {
   transition: border-color 0.2s ease, background-color 0.2s ease;
 }
 .faq details[open] {
-  border-color: var(--studio-orange);
+  border-color: var(--studio-accent);
   background: var(--paper);
 }
 .faq summary {
@@ -872,14 +865,14 @@ html:not(.motion-on) .rail-viewport {
   height: 28px;
   flex: none;
   border-radius: 50%;
-  background: var(--studio-orange);
+  background: var(--studio-accent);
   color: #ffffff;
   font-size: 17px;
   line-height: 1;
 }
 .faq details[open] summary::after { content: "−"; }
 .faq details p { padding: 0 22px 20px; color: var(--studio-muted); line-height: 1.78; font-size: 14px; }
-.faq details a { color: var(--studio-orange); text-decoration: underline; font-weight: 600; }
+.faq details a { color: var(--studio-accent); text-decoration: underline; font-weight: 600; }
 .faq details code { padding: 1px 6px; border-radius: 6px; background: var(--studio-sand); font: 12.5px/1.4 var(--font-mono); }
 
 /* =========================================================
@@ -889,7 +882,7 @@ html:not(.motion-on) .rail-viewport {
   position: relative;
   isolation: isolate;
   overflow: hidden;
-  background: var(--studio-orange);
+  background: var(--studio-accent);
   color: #ffffff;
   padding-top: clamp(56px, 7vw, 96px);
 }
@@ -952,7 +945,7 @@ html:not(.motion-on) .rail-viewport {
   text-align: center;
   font: 900 clamp(72px, 17.8vw, 286px)/0.78 var(--studio-display);
   letter-spacing: -0.055em;
-  color: #f6f2eb;
+  color: #f5f8ff;
   user-select: none;
   transform: translateY(8%);
   white-space: nowrap;
@@ -968,7 +961,7 @@ html:has(dialog[open]) { overflow: hidden; }
   border-radius: 18px;
   margin: auto;
   padding: 0;
-  color: #f5f2ec;
+  color: #f4f7ff;
   background: #101010;
   box-shadow: 0 36px 90px rgba(0, 0, 0, 0.85);
 }
@@ -1051,7 +1044,7 @@ html:has(dialog[open]) { overflow: hidden; }
     left: 0;
     height: 2px;
     width: 100%;
-    background: var(--studio-orange);
+    background: var(--studio-accent);
     transform-origin: left;
     transform: scaleX(var(--scene-progress, 0));
   }

@@ -2,7 +2,7 @@
  * Risk acknowledgment fingerprint engine for Scheduled Plans.
  *
  * Captures every security-relevant dimension of an unattended plan:
- * - `policyVersion`: bumps whenever Pi Studio's unattended security policy changes
+ * - `policyVersion`: bumps whenever Weave's unattended security policy changes
  * - `projectCwd`, `workdir`, `outputDir`
  * - `unmanagedRoots`: canonical sorted list of non-managed extra `readRoots`
  * - `promptSha256`: SHA-256 of the plan prompt so prompt edits invalidate prior ack

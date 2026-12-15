@@ -34,7 +34,7 @@
   text-decoration: underline;
 }
 
-/* Engine rows (aligned with Orca Agents list + Pi Studio PreferenceRow rhythm) */
+/* Engine rows (aligned with Orca Agents list + Weave PreferenceRow rhythm) */
 .team-engine-list {
   display: flex;
   flex-direction: column;

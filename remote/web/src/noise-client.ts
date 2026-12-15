@@ -74,7 +74,7 @@ export interface PairWithHostOptions {
 }
 
 /**
- * Executes full Noise_XXpsk0 pairing with a desktop Pi Studio host over the blind relay.
+ * Executes full Noise_XXpsk0 pairing with a desktop Weave host over the blind relay.
  * Zeroes pairing secret S, proofKey, and pskKey in memory immediately upon finish/abort.
  */
 export async function pairWithHost(opts: PairWithHostOptions): Promise<PairedHostRecord> {
@@ -215,7 +215,7 @@ export async function pairWithHost(opts: PairWithHostOptions): Promise<PairedHos
               }
               const record: PairedHostRecord = {
                 hostId: result.hostId,
-                hostName: result.hostName || 'Pi Studio',
+                hostName: result.hostName || 'Weave',
                 hostStaticPubB64: base64UrlEncode(hostPub),
                 hostFingerprint: formatFingerprint(hostPub),
                 routeId: result.routeId,
@@ -277,7 +277,7 @@ export interface RemoteHostClientOptions {
 }
 
 /**
- * Authenticated Noise_IK client for a single paired Pi Studio host.
+ * Authenticated Noise_IK client for a single paired Weave host.
  * Handles auto-reconnect, `status.get` first-frame confirmation, `4001` replacement,
  * `4002`/revoked cleanup, and RPC multiplexing.
  */

@@ -147,7 +147,7 @@ function inspectZipEntries(archive, options = {}) {
     throw new Error('不支持分卷 ZIP 扩展包');
   }
   if (entryCount === 0xffff || centralSize === 0xffffffff || centralOffset === 0xffffffff) {
-    throw new Error('暂不支持 ZIP64 扩展包，请用 Pi Studio 打包工具生成');
+    throw new Error('暂不支持 ZIP64 扩展包，请用 Weave 打包工具生成');
   }
   if (entryCount > limits.maxEntries) {
     throw new Error(`扩展包文件数超过 ${limits.maxEntries} 项上限`);

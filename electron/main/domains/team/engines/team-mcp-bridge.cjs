@@ -19,7 +19,7 @@ const {
 const { listReviewAnnotations, saveReviewAnnotation } = require('../review-annotations.cjs');
 
 /**
- * Loopback-only MCP JSON-RPC bridge exposing Pi Studio v2.0's zero-pollution
+ * Loopback-only MCP JSON-RPC bridge exposing Weave v2.0's zero-pollution
  * thread collaboration & Shared Blackboard tools (`team_*`) to any external CLI
  * agent with per-execution random Bearer tokens.
  */

@@ -56,7 +56,7 @@ function pluginCapability({ plugin, skills, methods, tools }, offered, includeIc
     },
     related: inlineSkills.map(({ row }) => row),
     context: () => [
-      'The user selected this installed Pi Studio plugin. Use the resources relevant to their request.',
+      'The user selected this installed Weave plugin. Use the resources relevant to their request.',
       JSON.stringify({
         plugin: plugin.name,
         skills: skills.map(({ row, skill }) => ({

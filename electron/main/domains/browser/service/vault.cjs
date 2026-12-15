@@ -52,8 +52,8 @@ function projectContact(row) {
   };
 }
 
-const LOCKED_MESSAGE = '已保存的网站密码暂时无法解锁：系统钥匙串拒绝了 Pi Studio 的访问。'
-  + '请先在系统钥匙串中允许 Pi Studio 访问后重试；本次修改没有覆盖原有密码。';
+const LOCKED_MESSAGE = '已保存的网站密码暂时无法解锁：系统钥匙串拒绝了 Weave 的访问。'
+  + '请先在系统钥匙串中允许 Weave 访问后重试；本次修改没有覆盖原有密码。';
 
 function passwordRows(payload) {
   return payload

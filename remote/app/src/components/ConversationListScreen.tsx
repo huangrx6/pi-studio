@@ -196,7 +196,7 @@ export function ConversationListScreen({
                   },
                 ]}
               >
-                {timeGreeting()}，Pi Studio
+                {timeGreeting()}，Weave
               </Text>
               <View style={styles.hostSubRow}>
                 <View style={[styles.dot, { backgroundColor: dotColor }]} />
@@ -410,7 +410,7 @@ export function ConversationListScreen({
             </Text>
             <Text style={[styles.emptyDesc, { color: theme.text2 }]}>
               {phase !== 'online'
-                ? '保持电脑上的 Pi Studio 运行并启用远程控制，上线后将自动同步全部工作区。'
+                ? '保持电脑上的 Weave 运行并启用远程控制，上线后将自动同步全部工作区。'
                 : '下拉同步最新记录，或点击下方按钮在电脑工作区中发起一个新会话。'}
             </Text>
             {canWrite && phase === 'online' && !query && (

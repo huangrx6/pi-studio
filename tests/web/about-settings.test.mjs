@@ -108,11 +108,11 @@ test('runtime versions, full build identity and storage shortcut are immediately
 test('all documentation and author links use the existing external-open API with their exact targets', () => {
   const h = harness();
   const links = [
-    ['使用文档', 'https://huangrx6.github.io/pi-studio/'],
-    ['源代码', 'https://github.com/huangrx6/pi-studio'],
-    ['问题反馈', 'https://github.com/huangrx6/pi-studio/issues'],
+    ['使用文档', 'https://huangrx6.github.io/weave/'],
+    ['源代码', 'https://github.com/huangrx6/weave'],
+    ['问题反馈', 'https://github.com/huangrx6/weave/issues'],
     ['huangrx6', 'https://github.com/huangrx6'],
-    ['MIT License', 'https://github.com/huangrx6/pi-studio/blob/main/LICENSE'],
+    ['MIT License', 'https://github.com/huangrx6/weave/blob/main/LICENSE'],
   ];
   for (const [label, url] of links) {
     h.button(label).props.onClick();

@@ -1,9 +1,9 @@
 'use strict';
 
 /**
- * Official-only coding agent engine catalog for Pi Studio Team.
+ * Official-only coding agent engine catalog for Weave Team.
  *
- * Every entry represents either Pi Studio's built-in Pi Durable runtime or an
+ * Every entry represents either Weave's built-in Pi Durable runtime or an
  * official first-party coding agent CLI (no community wrappers).
  */
 

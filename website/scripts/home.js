@@ -1,7 +1,7 @@
 (() => {
   const root = document.documentElement;
   const themeToggle = document.getElementById("themeToggle");
-  const themeKey = "pi-studio-theme";
+  const themeKey = "weave-theme";
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
   const precisePointer = window.matchMedia("(hover: hover) and (pointer: fine)");
 

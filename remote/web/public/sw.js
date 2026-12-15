@@ -1,4 +1,4 @@
-// Minimal app-shell Service Worker for Pi Studio Remote PWA.
+// Minimal app-shell Service Worker for Weave Remote PWA.
 // Strictly caches ONLY static shell assets; never caches WebSocket traffic,
 // control endpoints, pairing fragments, secrets, or conversation payloads.
 

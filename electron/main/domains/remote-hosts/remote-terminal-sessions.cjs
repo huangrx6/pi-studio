@@ -6,7 +6,7 @@
  *
  * Cleanup invariant:
  * - Closing a tab, disconnecting, destroying the owning renderer, deleting the host,
- *   or shutting down Pi Studio deterministically destroys both the SSH `ClientChannel`
+ *   or shutting down Weave deterministically destroys both the SSH `ClientChannel`
  *   and the underlying `ssh2.Client` socket.
  */
 

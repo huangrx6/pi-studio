@@ -1,7 +1,7 @@
 /**
  * Per-conversation watch epoch + rev ring buffer + 60ms assistant.delta coalescing.
  *
- * Adapts Pi Studio's in-memory `conversations.cjs` watch lifecycle to Section 9:
+ * Adapts Weave's in-memory `conversations.cjs` watch lifecycle to Section 9:
  * - Each active watch instance gets a random `epochId` shared across all remote subscribers.
  * - Ring buffer keeps the latest 2,000 events or 10 minutes per epoch.
  * - `assistant.delta` events are coalesced every 60ms with continuous `rev`.

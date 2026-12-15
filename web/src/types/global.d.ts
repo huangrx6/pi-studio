@@ -491,7 +491,7 @@ export interface SettingsSnapshot {
   extensionRegistryUrl: string;
   /** 当前启用的模型 id。 */
   enabledModels: string[];
-  /** Pi Studio 的智能体工具白名单。 */
+  /** Weave 的智能体工具白名单。 */
   agentTools: AgentToolSelection;
   /** 多方案工具配置（项目线程/工作区/临时对话）。 */
   toolProfiles: ToolProfilesSnapshot;

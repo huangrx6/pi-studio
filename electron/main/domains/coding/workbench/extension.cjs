@@ -9,7 +9,7 @@ function createWorkbenchTools(durable) {
 
   const refreshTool = defineTool({
     name: 'workbench_refresh',
-    description: 'Refresh currently open Pi Studio views (active plugin data/panel views, workspace file tree, file preview, Git changes, or conversation list) after writing files or modifying plugin databases directly.',
+    description: 'Refresh currently open Weave views (active plugin data/panel views, workspace file tree, file preview, Git changes, or conversation list) after writing files or modifying plugin databases directly.',
     replay: 'safe',
     parameters: Type.Object({
       scope: Type.Optional(Type.String({

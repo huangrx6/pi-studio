@@ -4,7 +4,7 @@
  * Plugin marketplace catalog (D4).
  *
  * Sources:
- * - official: built-in HTTPS registry (https://huangrx6.github.io/pi-studio-plugins/registry.json),
+ * - official: built-in HTTPS registry (https://huangrx6.github.io/weave-plugins/registry.json),
  *   overridable via PI_STUDIO_OFFICIAL_PLUGINS for local development or offline tests
  * - registry: user-added HTTPS or local JSON (settings)
  * - directory: user-added local plugin directory (settings)
@@ -38,7 +38,7 @@ const PLUGIN_ID = /^[a-z0-9][a-z0-9._-]{1,127}$/i;
 const SHA256 = /^[a-f0-9]{64}$/;
 const RESERVED = new Set(['__proto__', 'prototype', 'constructor']);
 
-const DEFAULT_OFFICIAL_REGISTRY_URL = 'https://huangrx6.github.io/pi-studio-plugins/registry.json';
+const DEFAULT_OFFICIAL_REGISTRY_URL = 'https://huangrx6.github.io/weave-plugins/registry.json';
 
 const OFFICIAL_SOURCE = Object.freeze({
   id: 'official',

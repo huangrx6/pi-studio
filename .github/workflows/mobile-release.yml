@@ -147,7 +147,7 @@ jobs:
           SHORT_SHA="${{ steps.meta.outputs.short_sha }}"
           DL_URL="https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG_NAME}/${FILE_NAME}"
           cat <<EOF > "$RUNNER_TEMP/mobile-release-body.md"
-          ## Pi Studio 手机端（Mobile App）
+          ## Weave 手机端（Mobile App）
 
           > 版本：\`v${APP_VER}\` · 提交：\`${SHORT_SHA}\` · 全程 Noise 端到端加密（支持公网 IP / HTTPS 私有中继）
 
@@ -168,7 +168,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.meta.outputs.tag_name }}
-          name: ${{ steps.meta.outputs.tag_name == 'mobile-latest' && 'Pi Studio Mobile (Latest)' || format('Pi Studio Mobile {0}', steps.meta.outputs.tag_name) }}
+          name: ${{ steps.meta.outputs.tag_name == 'mobile-latest' && 'Weave Mobile (Latest)' || format('Weave Mobile {0}', steps.meta.outputs.tag_name) }}
           prerelease: ${{ steps.meta.outputs.is_prerelease == 'true' }}
           make_latest: "false"
           body_path: ${{ runner.temp }}/mobile-release-body.md

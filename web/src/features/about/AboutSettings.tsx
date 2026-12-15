@@ -40,9 +40,9 @@ export function AboutSettings({
     ['Node.js', runtime.node], ['SQLite', runtime.sqlite], ['运行平台', `${platformNames[runtime.platform] || runtime.platform} · ${runtime.arch}`],
   ] : [];
   const quickLinks = [
-    { label: '使用文档', url: 'https://huangrx6.github.io/pi-studio/', Icon: BookOpen },
-    { label: '源代码', url: 'https://github.com/huangrx6/pi-studio', Icon: Code2 },
-    { label: '问题反馈', url: 'https://github.com/huangrx6/pi-studio/issues', Icon: MessageSquare },
+    { label: '使用文档', url: 'https://huangrx6.github.io/weave/', Icon: BookOpen },
+    { label: '源代码', url: 'https://github.com/huangrx6/weave', Icon: Code2 },
+    { label: '问题反馈', url: 'https://github.com/huangrx6/weave/issues', Icon: MessageSquare },
   ] as const;
 
   return <div className="settings-preference-page about-page">
@@ -58,7 +58,7 @@ export function AboutSettings({
         </nav>
         <dl className="about-credits">
           <div><dt>作者</dt><dd><button type="button" onClick={() => void openLink('https://github.com/huangrx6')}>huangrx6<ExternalLink aria-hidden="true" /></button></dd></div>
-          <div><dt>许可</dt><dd><button type="button" onClick={() => void openLink('https://github.com/huangrx6/pi-studio/blob/main/LICENSE')}>MIT License<ExternalLink aria-hidden="true" /></button></dd></div>
+          <div><dt>许可</dt><dd><button type="button" onClick={() => void openLink('https://github.com/huangrx6/weave/blob/main/LICENSE')}>MIT License<ExternalLink aria-hidden="true" /></button></dd></div>
         </dl>
       </PreferenceGroup>
       <PreferenceGroup title="运行环境">

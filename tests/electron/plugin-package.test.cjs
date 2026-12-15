@@ -35,8 +35,8 @@ test('plugin preview reports the installed Studio version before parsing newer p
     id: 'studio.future-canvas',
     name: 'Future Canvas',
     version: '2.0.0',
-    publisher: 'Pi Studio',
-    description: 'Requires a future Pi Studio version.',
+    publisher: 'Weave',
+    description: 'Requires a future Weave version.',
     provides: { extension: { path: 'extension' } },
   }));
   fs.writeFileSync(path.join(pluginDirectory, 'extension', 'pi-studio.extension.json'), JSON.stringify({
@@ -44,8 +44,8 @@ test('plugin preview reports the installed Studio version before parsing newer p
     id: 'studio.future-canvas',
     name: 'Future Canvas',
     version: '2.0.0',
-    author: 'Pi Studio',
-    publisher: 'Pi Studio',
+    author: 'Weave',
+    publisher: 'Weave',
     license: 'MIT',
     engines: { piStudio: '>=100.0.0' },
     description: 'Future extension.',
@@ -67,7 +67,7 @@ test('plugin preview reports the installed Studio version before parsing newer p
 
   await assert.rejects(preparePluginInstall(pluginDirectory), {
     code: 'INCOMPATIBLE_EXTENSION',
-    message: `Future Canvas 需要 Pi Studio >=100.0.0，当前版本为 ${require('../../package.json').version}。`,
+    message: `Future Canvas 需要 Weave >=100.0.0，当前版本为 ${require('../../package.json').version}。`,
   });
   assert.equal(fs.existsSync(path.join(process.env.PI_STUDIO_USER_DATA, 'cache', 'quarantine', 'plugins')), false);
 });

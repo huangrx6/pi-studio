@@ -27,7 +27,7 @@ async function commitWorktreeChanges(worktreePath, message) {
   if (!status) return false;
   await git(worktreePath, ['add', '-A']);
   await git(worktreePath, [
-    '-c', 'user.name=Pi Studio Team',
+    '-c', 'user.name=Weave Team',
     '-c', 'user.email=team@pi-studio.local',
     'commit',
     '-m', message,

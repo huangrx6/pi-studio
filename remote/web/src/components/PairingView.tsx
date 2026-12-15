@@ -83,7 +83,7 @@ export function PairingView({
         ) : (
           <div className="rc-brand">
             <span className="rc-brand-mark">π</span>
-            <span>Pi Studio</span>
+            <span>Weave</span>
           </div>
         )}
         <span className="rc-e2ee-pill">
@@ -98,7 +98,7 @@ export function PairingView({
             <div className="rc-pair-icon">
               {progress?.phase === 'awaiting_confirm' ? <ShieldCheck size={24} /> : <Smartphone size={24} />}
             </div>
-            <h1>{progress?.phase === 'awaiting_confirm' ? '在桌面端确认配对' : '连接你的 Pi Studio'}</h1>
+            <h1>{progress?.phase === 'awaiting_confirm' ? '在桌面端确认配对' : '连接你的 Weave'}</h1>
             <p className="rc-muted">
               {progress?.phase === 'awaiting_confirm'
                 ? '请核对下方 6 组指纹与电脑弹窗一致后，点击桌面端「允许配对」。'

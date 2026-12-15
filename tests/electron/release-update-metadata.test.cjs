@@ -16,9 +16,9 @@ test('updater metadata receives a build id without losing artifact fields', () =
   const source = [
     'version: 0.0.11',
     'files:',
-    '  - url: Pi-Studio-0.0.11-arm64.zip',
+    '  - url: Weave-0.0.11-arm64.zip',
     '    sha512: signed-sha',
-    'path: Pi-Studio-0.0.11-arm64.zip',
+    'path: Weave-0.0.11-arm64.zip',
     'releaseDate: 2026-11-04T00:00:00.000Z',
     '',
   ].join('\n');
@@ -26,7 +26,7 @@ test('updater metadata receives a build id without losing artifact fields', () =
   assert.equal(parsed.buildId, '1234567890abcdef');
   assert.equal(parsed.version, '0.0.11');
   assert.equal(parsed.files[0].sha512, 'signed-sha');
-  assert.equal(parsed.path, 'Pi-Studio-0.0.11-arm64.zip');
+  assert.equal(parsed.path, 'Weave-0.0.11-arm64.zip');
 });
 
 test('updater metadata rejects an invalid build id', () => {
@@ -66,7 +66,7 @@ function macManifest(arch) {
     buildId,
     releaseDate: '2026-12-03T09:34:09.263Z',
     files: ['zip', 'dmg'].map((extension, index) => ({
-      url: `Pi-Studio-${version}-${arch}.${extension}`,
+      url: `Weave-${version}-${arch}.${extension}`,
       sha512: Buffer.alloc(64, index + (arch === 'arm64' ? 2 : 0)).toString('base64'),
       size: 1024,
     })),

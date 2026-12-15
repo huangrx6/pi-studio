@@ -1,5 +1,5 @@
 /* Request Events settings page & reusable request detail drawer.
- * Consumes only shared Pi Studio semantic palette, radius, and typography tokens. */
+ * Consumes only shared Weave semantic palette, radius, and typography tokens. */
 
 .request-events-page {
   font-variant-numeric: tabular-nums;

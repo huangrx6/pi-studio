@@ -231,7 +231,7 @@ async function createRuntime() {
       userAgent: 'detailed',
       attribution: {
         name: 'Weave',
-        url: 'https://github.com/huangrx6/pi-studio',
+        url: 'https://github.com/huangrx6/weave',
         categories: ['desktop-agent'],
       },
     },

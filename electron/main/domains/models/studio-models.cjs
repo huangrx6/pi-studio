@@ -342,8 +342,8 @@ async function buildRuntime(db) {
     identity: {
       userAgent: 'detailed',
       attribution: {
-        name: 'Pi Studio',
-        url: 'https://github.com/huangrx6/pi-studio',
+        name: 'Weave',
+        url: 'https://github.com/huangrx6/weave',
         categories: ['desktop-agent'],
       },
     },

@@ -3,7 +3,7 @@
 /**
  * Lightweight MCP stdio-to-loopback forwarder spawned by external CLI agents.
  * Reads newline-delimited JSON-RPC 2.0 messages on stdin and forwards them to
- * Pi Studio's loopback team MCP bridge using a task-scoped Bearer token.
+ * Weave's loopback team MCP bridge using a task-scoped Bearer token.
  */
 
 const readline = require('node:readline');

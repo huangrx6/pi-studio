@@ -1,5 +1,5 @@
 /**
- * Shared 24-hour time picker matching Pi Studio's design language instead of
+ * Shared 24-hour time picker matching Weave's design language instead of
  * Chromium's native `<input type="time">` popup.
  */
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';

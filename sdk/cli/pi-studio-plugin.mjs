@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Pi Studio Plugin Toolkit — validate local plugin packages.
+ * Weave Plugin Toolkit — validate local plugin packages.
  */
 
 import path from 'node:path';
@@ -13,7 +13,7 @@ const {
 } = require('../../electron/main/domains/plugins/plugin-package.cjs');
 
 function usage() {
-  return `Pi Studio Plugin Toolkit
+  return `Weave Plugin Toolkit
 
 用法：
   pi-studio-plugin validate <目录> [--json]

@@ -12,7 +12,7 @@ function installSingleInstanceGuard(app, onSecondInstance) {
     // 后来的那个会以退出码 0 静默结束，看起来像「启动就退出」，
     // 所以这里必须留下一行可见原因。
     const profile = app.getPath?.('userData');
-    console.warn(`[pi-studio] 另一个 Pi Studio 正在使用这份应用数据，本次启动退出。数据目录：${profile ?? '未知'}`);
+    console.warn(`[pi-studio] 另一个 Weave 正在使用这份应用数据，本次启动退出。数据目录：${profile ?? '未知'}`);
     app.quit();
     return false;
   }

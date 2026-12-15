@@ -1,6 +1,6 @@
 # pi-relay
 
-Pi Studio 远程控制 V1 零信任盲转发中继服务（Go 单二进制，仅监听回环地址 `127.0.0.1:8787`，由 Caddy 提供 TLS 443 与 `X-Forwarded-For` 覆盖）。
+Weave 远程控制 V1 零信任盲转发中继服务（Go 单二进制，仅监听回环地址 `127.0.0.1:8787`，由 Caddy 提供 TLS 443 与 `X-Forwarded-For` 覆盖）。
 
 ## 构建与测试
 

@@ -200,7 +200,7 @@ export function ConversationView({
             <span className="rc-ellipsis">{conversation.title || '会话'}</span>
           </div>
           <div className="rc-topbar-sub">
-            {running ? '正在生成…' : conversation.workspaceName || 'Pi Studio'}
+            {running ? '正在生成…' : conversation.workspaceName || 'Weave'}
           </div>
         </div>
 
@@ -269,7 +269,7 @@ export function ConversationView({
                     <div className="rc-user-bubble">{renderMessageBody(msg.content, true)}</div>
                   ) : (
                     <div className="rc-assistant-flow">
-                      <div className="rc-assistant-label">Pi Studio</div>
+                      <div className="rc-assistant-label">Weave</div>
                       <div className="rc-assistant-body">{renderMessageBody(msg.content, false)}</div>
                     </div>
                   )}
@@ -281,7 +281,7 @@ export function ConversationView({
               <article className="rc-msg rc-msg-assistant">
                 <div className="rc-assistant-flow">
                   <div className="rc-assistant-label">
-                    <span>Pi Studio</span>
+                    <span>Weave</span>
                     <span className="rc-streaming-indicator">
                       <span className="rc-running-dot" />
                       {streamingText ? '输出中' : '思考中'}
@@ -361,7 +361,7 @@ export function ConversationView({
               <textarea
                 ref={textareaRef}
                 rows={1}
-                placeholder={running ? '输入追问并加入桌面队列…' : '给本机 Pi Studio 发消息…'}
+                placeholder={running ? '输入追问并加入桌面队列…' : '给本机 Weave 发消息…'}
                 value={draft}
                 onChange={(e) => setDraft(e.target.value)}
                 onKeyDown={handleKeyDown}

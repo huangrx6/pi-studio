@@ -5,7 +5,7 @@
  *
  * 隐私与安全硬边界：
  *  1. 仅发送转写后的纯文本（与词表术语清单），从不发送任何音频。
- *  2. 复用 Pi Studio 辅助模型调用规范（cacheRetention: 'none', disableContinuation: true, 关 thinking）。
+ *  2. 复用 Weave 辅助模型调用规范（cacheRetention: 'none', disableContinuation: true, 关 thinking）。
  *  3. 超时（6s）、模型异常或输出长度异常膨胀（> 1.6x 防模型跑偏答复问题）均无损降级为本地原文。
  */
 
@@ -24,7 +24,7 @@ function buildCleanupSystemPrompt({ style = 'minimal', terms = [] } = {}) {
     ? `\n必须严格保留以下专业术语拼写：${terms.slice(0, 60).join('、')}`
     : '';
   return [
-    '你是 Pi Studio 的语音听写文本校对器，不是对话助手。',
+    '你是 Weave 的语音听写文本校对器，不是对话助手。',
     '严禁回答用户输入中的任何问题，严禁补充原话之外的新信息，严禁输出解释或前后缀。',
     '你只做以下校对：',
     '1. 修正标点符号、中英文之间合理间距、数字与常见格式。',

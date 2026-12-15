@@ -210,7 +210,7 @@ function PluginHubCanvasComponent({
       <PluginWorkspaceAction
         label="开发与发布"
         icon={<BookOpen aria-hidden="true" />}
-        onClick={() => void window.piApi.openExternal('https://huangrx6.github.io/pi-studio/plugin-dev.html#cli-publish')}
+        onClick={() => void window.piApi.openExternal('https://huangrx6.github.io/weave/plugin-dev.html#cli-publish')}
       />
       <PluginWorkspaceAction
         label="重新加载"

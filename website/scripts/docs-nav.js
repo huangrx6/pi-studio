@@ -1,6 +1,6 @@
 /**
  * Shared multi-page documentation navigation & cross-page search registry.
- * Single source of truth for all 7 Pi Studio documentation pages under website/.
+ * Single source of truth for all 7 Weave documentation pages under website/.
  */
 (function () {
   const DOC_PAGES = [
@@ -8,11 +8,11 @@
       file: "guide.html",
       group: "01 · 开始使用",
       shortTitle: "概览与快速开始",
-      desc: "Pi Studio 是什么、3 分钟首次运行与界面地图",
+      desc: "Weave 是什么、首次运行与界面地图",
       items: [
-        { id: "overview", title: "Pi Studio 是什么", keywords: "概览 简介 是什么 Pi Studio Durable 桌面 Agent 工作台 架构" },
-        { id: "quickstart", title: "3 分钟快速开始", keywords: "快速开始 安装 下载 macOS Windows DMG EXE 首次对话 API Key" },
-        { id: "interface", title: "界面与导航地图", keywords: "界面地图 侧栏 导航轨 工作区 右侧工作台 状态栏 快捷键" },
+        { id: "overview", title: "Weave 是什么", keywords: "概览 桌面 AI 工程工作台 Pi Durable 本地优先" },
+        { id: "quickstart", title: "第一次运行", keywords: "安装 下载 Windows macOS DMG EXE API Key 模型配置 快速开始" },
+        { id: "interface", title: "界面与导航地图", keywords: "导航 画板 主题 外观 能力中心 系统设置 角色管理 插件 扩展" },
       ],
     },
     {
@@ -21,10 +21,10 @@
       shortTitle: "工作台与日常使用",
       desc: "多工作树、会话轨迹、多格式预览、内嵌浏览器与终端",
       items: [
-        { id: "workspaces", title: "工作区与多工作树", keywords: "工作区 workspace Git worktree 多标签 分支记忆 添加项目 路径搜索" },
-        { id: "conversations", title: "会话、/goal 与临时对话", keywords: "会话 对话 goal 长期目标 临时对话 悬浮大纲 聚合胶囊 思维链路 过程折叠 原样重发" },
-        { id: "team-workbench", title: "多智能体团队与研发工作台", keywords: "团队 多智能体 AI 成员 模板库 项目群聊 协作看板 DAG 拓扑 方案竞速 审阅台 AI 自动审查 三栏合并 冲突 OpenCode Claude Codex" },
-        { id: "files-changes", title: "文件预览与右侧 Git", keywords: "文件树 搜索 预览 PDF DOCX XLSX PPTX Diff 差异 提交 历史 同步" },
+        { id: "workspaces", title: "项目、工作区与工作树", keywords: "项目 空间 工作区 Git Worktree 工作树" },
+        { id: "conversations", title: "画板、原文与续跑", keywords: "图解 画板 原文 执行过程 续跑 临时对话 工具调用" },
+        { id: "team-workbench", title: "角色分工与方案比较", keywords: "团队 智能体 角色 执行者 方案 并行 分支 合并 冲突 CLI Codex OpenCode" },
+        { id: "files-changes", title: "代码变更与验收", keywords: "Git 文件 预览 Diff 差异 提交 历史 合并 代码变更 验收" },
         { id: "browser-desktop", title: "内嵌浏览器、终端、语音听写与桌面通知", keywords: "内嵌浏览器 浏览器接管 CDP 终端 PTY zsh 主题导入 OSC52 浮动工作区 语音 听写 sherpa-onnx SenseVoice Whisper 通知 提示音 健康巡检 电脑操控 桌面控制" },
       ],
     },
@@ -37,7 +37,7 @@
         { id: "models", title: "模型来源、思考强度与额度", keywords: "模型 OpenAI Anthropic Google Ollama API Key thinking 思考强度 单价 计价 额度 JSON" },
         { id: "harness", title: "Harness 与 AGENTS.md", keywords: "Harness Prompt 提示词 方案 装配 AGENTS.md 上下文压缩 工具白名单" },
         { id: "permissions-secrets", title: "权限策略与凭据保险箱", keywords: "权限 ask smart full 请求批准 帮我批准 完全权限 safeStorage 密钥 凭据保险箱" },
-        { id: "subagents", title: "子智能体角色与 # 委派", keywords: "子智能体 subagent 角色 头像 并行 预算 工作树隔离" },
+        { id: "subagents", title: "角色预设、执行者与 # 引用", keywords: "角色 预设 模板 委派 # 子智能体 subagent 权限 执行者 外部 CLI" },
         { id: "usage-logs", title: "用量、调用记录与日志诊断", keywords: "Token 使用量 热力图 调用记录 请求事件 TTFT TPS 缓存命中率 日志 诊断包 网络代理 测速" },
       ],
     },
@@ -58,7 +58,7 @@
       shortTitle: "插件、MCP 与技能",
       desc: "三大官方插件应用、外部 MCP 服务与 SKILL.md 技能管理",
       items: [
-        { id: "plugins", title: "官方插件与工作台应用", keywords: "官方插件 插件目录 任务看板 task-board 知识库 PARA notes-library Excalidraw 白板 安装" },
+        { id: "plugins", title: "安装与更新官方插件", keywords: "官方插件目录 安装源 注册表 更新 扩展 任务看板 知识库 Excalidraw 工作流 PPT 防休眠" },
         { id: "mcp", title: "外部工具 (MCP) 接入", keywords: "MCP stdio HTTP OAuth deferred tool_search 按需发现 单方法开关" },
         { id: "skills", title: "技能 (SKILL.md) 管理与编写", keywords: "Skill 技能 SKILL.md 发现 信任 斜杠命令 技能目录 技能源" },
         { id: "extensions-use", title: "扩展管理与界面定制", keywords: "扩展 extension 面板 图标 配色 对话摘要 槽位 启用 排序" },
@@ -87,7 +87,7 @@
       desc: "Pi Durable 运行时、数据作用域、安全边界与本地贡献指南",
       items: [
         { id: "runtime-architecture", title: "Pi Durable 运行时与进程边界", keywords: "架构 Durable 主进程 preload 渲染进程 唯一事实来源 IPC 请求周期" },
-        { id: "storage-scopes", title: "数据目录与 5 级作用域优先级", keywords: "SQLite ~/.pi-studio ~/.pi-studio-dev .pi-studio 作用域 全局 工作区 项目 会话" },
+        { id: "storage-scopes", title: "数据目录与 5 级作用域优先级", keywords: "SQLite ~/.weave ~/.weave-dev .pi-studio 作用域 全局 工作区 项目 会话" },
         { id: "security-hotreload", title: "热加载与安全边界说明", keywords: "安全边界 sandbox 信任模型 Node 完整性摘要 签名 热加载 safeStorage 凭据" },
         { id: "contributing", title: "仓库目录、本地开发与 FAQ", keywords: "仓库结构 目录 pnpm dev test build qa:website 贡献 故障排查 常见问题" },
       ],

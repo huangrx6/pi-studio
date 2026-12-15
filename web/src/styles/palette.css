@@ -1,4 +1,4 @@
-/* Pi Studio 的唯一颜色来源。
+/* Weave 的唯一颜色来源。
  *
  * 组织方式：先定义每套配色唯一的主色来源，
  * 再在同一层定义页面、文字、边框、语义状态、浮层与语法高亮等语义令牌；文件
@@ -13,7 +13,7 @@
  * 出现颜色字面量，本文件的注释也不要写具体颜色写法，避免被静态检查误判。
  */
 
-/* The single source of color for Pi Studio.
+/* The single source of color for Weave.
  * The active accent is shared by controls in both themes.
  * Components consume semantic tokens; do not introduce local color literals.
  */

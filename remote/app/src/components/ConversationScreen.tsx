@@ -572,7 +572,7 @@ const AssistantTurnCard = React.memo(function AssistantTurnCard({
     <View style={styles.assistantBlock}>
       <View style={styles.assistantHeader}>
         <ThemeArt theme={theme} slot="assistantAvatar" size={24} />
-        <Text style={[styles.assistantLabel, { color: theme.text1 }]}>Pi Studio</Text>
+        <Text style={[styles.assistantLabel, { color: theme.text1 }]}>Weave</Text>
         {modelLabel ? (
           <Text numberOfLines={1} style={[styles.assistantModel, { color: theme.text3 }]}>
             {modelLabel}
@@ -915,7 +915,7 @@ export function ConversationScreen({
             </Text>
           </View>
           <Text numberOfLines={1} style={[styles.topSub, { color: running ? theme.accent : theme.text3 }]}>
-            {running ? statusHint : conversation.workspaceName || 'Pi Studio'}
+            {running ? statusHint : conversation.workspaceName || 'Weave'}
           </Text>
         </View>
 
@@ -1167,7 +1167,7 @@ export function ConversationScreen({
             <View style={styles.inputRow}>
               <TextInput
                 style={[styles.input, { color: theme.text1 }]}
-                placeholder={running ? '输入追问并加入队列…' : '给本机 Pi Studio 发消息…'}
+                placeholder={running ? '输入追问并加入队列…' : '给本机 Weave 发消息…'}
                 placeholderTextColor={theme.text3}
                 value={draft}
                 onChangeText={setDraft}

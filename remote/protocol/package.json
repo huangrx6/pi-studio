@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Shared Noise (XXpsk0 / IK), framing, padding, Crockford pairing code, and RPC protocol for Pi Studio Remote Control.",
+  "description": "Shared Noise (XXpsk0 / IK), framing, padding, Crockford pairing code, and RPC protocol for Weave Remote Control.",
   "main": "./src/index.js",
   "module": "./src/index.js",
   "types": "./src/index.d.ts",

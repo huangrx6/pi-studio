@@ -256,7 +256,7 @@ export async function pairWithHost(opts: PairWithHostOptions): Promise<PairedHos
               }
               const record: PairedHostRecord = {
                 hostId: result.hostId,
-                hostName: result.hostName || 'Pi Studio',
+                hostName: result.hostName || 'Weave',
                 hostStaticPubB64: base64UrlEncode(hostPub),
                 hostFingerprint: formatFingerprint(hostPub),
                 routeId: result.routeId,

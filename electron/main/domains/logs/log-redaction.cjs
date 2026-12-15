@@ -1,6 +1,6 @@
 /**
  * Pure log sanitization, strict allowlist filtering, path anonymization,
- * and UTF-8 byte-bounded serialization for Pi Studio logs and diagnostic exports.
+ * and UTF-8 byte-bounded serialization for Weave logs and diagnostic exports.
  */
 
 const fs = require('node:fs');

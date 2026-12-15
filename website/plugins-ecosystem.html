@@ -3,9 +3,9 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>插件、MCP 与技能使用指南 — Pi Studio 文档</title>
-  <meta name="description" content="Pi Studio 官方插件（任务看板 v2.1.7、PARA 本地知识库 v1.4.3、Excalidraw 白板）、外部工具 MCP 接入、SKILL.md 技能管理与扩展界面定制完整指南。">
-  <link rel="icon" type="image/svg+xml" href="assets/pi-mark.svg">
+  <title>插件、MCP 与技能使用指南 — Weave 文档</title>
+  <meta name="description" content="在能力中心按工作需要添加插件、技能或工具。安装前先检查来源、执行权限和数据范围。">
+  <link rel="icon" type="image/svg+xml" href="assets/weave-mark.svg">
   <link rel="stylesheet" href="styles/docs.css">
 </head>
 <body>
@@ -13,17 +13,17 @@
 
   <header class="site-nav">
     <div class="nav-inner">
-      <a class="brand" href="index.html" aria-label="返回 Pi Studio 产品首页">
-        <img class="brand-mark" src="assets/pi-mark.svg" width="24" height="24" alt="">
-        <span>Pi Studio</span>
+      <a class="brand" href="index.html" aria-label="返回 Weave 产品首页">
+        <img class="brand-mark" src="assets/weave-mark.svg" width="24" height="24" alt="">
+        <span>Weave</span>
       </a>
       <nav class="nav-links" aria-label="站点导航">
         <a href="index.html">产品</a>
         <a href="guide.html" aria-current="page">文档</a>
         <a href="plugin-dev.html">插件与扩展开发</a>
         <a href="architecture.html">架构与实现</a>
-        <a href="https://github.com/huangrx6/pi-studio/releases">Releases ↗</a>
-        <a href="https://github.com/huangrx6/pi-studio">GitHub ↗</a>
+        <a href="https://github.com/huangrx6/weave/releases">Releases ↗</a>
+        <a href="https://github.com/huangrx6/weave">GitHub ↗</a>
       </nav>
       <button class="theme-toggle" id="themeToggle" type="button" aria-label="切换亮暗主题">◐</button>
       <button class="menu-toggle" id="menuToggle" type="button" aria-label="打开文档目录" aria-expanded="false">☰</button>
@@ -50,14 +50,11 @@
     <main class="docs-main">
       <article class="doc-article">
         <header class="article-hero">
-          <div class="page-breadcrumb"><a href="guide.html">Pi Studio Docs</a><span>/</span><span>05 · 插件与生态</span></div>
+          <div class="page-breadcrumb"><a href="guide.html">Weave Docs</a><span>/</span><span>05 · 插件与生态</span></div>
           <h1>插件、MCP 与技能使用指南</h1>
-          <p class="article-lead">
-            点击侧边栏永久入口「插件」，即可一站式管理官方工作台应用、外部 MCP 工具服务、<code>SKILL.md</code> 领域技能与底层扩展。
-            想自己写一个插件？请直接前往 <a href="plugin-dev.html"><strong>06 · 插件与扩展开发手册 →</strong></a>。
-          </p>
+          <p class="article-lead">在能力中心按工作需要添加插件、技能或工具。安装前先检查来源、执行权限和数据范围。</p>
           <div class="page-toc" aria-label="本页目录">
-            <a href="#plugins">官方插件与工作台应用</a>
+            <a href="#plugins">安装与更新官方插件</a>
             <a href="#mcp">外部工具 (MCP) 接入</a>
             <a href="#skills">技能 (SKILL.md) 管理</a>
             <a href="#extensions-use">扩展管理与界面定制</a>
@@ -67,47 +64,19 @@
         <section class="doc-section" id="plugins">
           <header class="section-heading">
             <span class="section-kicker">01 / Official Plugins</span>
-            <h2 id="plugins-title">官方插件与工作台应用</h2>
-            <p>所有官方插件均打包完整沙箱 UI、AI 工具与配套技能，一键安装、即开即用。</p>
+            <h2 id="plugins-title">安装与更新官方插件</h2>
           </header>
           <div class="doc-copy">
+            <p>在「能力中心 → 插件目录」选择插件，核对来源和版本后安装。可在<a href="https://huangrx6.github.io/weave-plugins/">插件市场</a>预览，也可查看<a href="https://github.com/huangrx6/weave-plugins">源码与构建流程</a>。</p>
+            <h3>从旧地址升级</h3>
+            <p>旧版客户端如果仍使用原来的 Pages 地址，请在插件源管理中添加下方地址并刷新目录。在新版官方源可以正常列出插件后，移除重复的旧源。无需删除已有插件数据。</p>
+            <p><code>https://huangrx6.github.io/weave-plugins/registry.json</code></p>
+            <h3>按任务选择</h3>
+            <ul><li>任务看板跟进工作，知识库整理资料，Excalidraw 用于草图和协作说明。</li><li>规范化开发流程组织阶段交付，PPT 工坊制作演示，防休眠用于长时间运行的任务。</li></ul>
+            <p>自定义插件界面使用受控 iframe，受信任的 Node.js 扩展代码可在主进程访问本机资源。完整性校验只能确认文件与清单相符。</p>
             <figure class="doc-shot">
-              <img src="assets/screens/plugins-dark.png" width="2880" height="1840" alt="Pi Studio 官方插件目录：任务看板、知识库与 Excalidraw。">
-              <figcaption>「插件 → 插件目录」展示已安装与可发现的插件包，支持目录安装、ZIP 安装与团队远程插件源。</figcaption>
-            </figure>
-
-            <h3>三款随应用分发的官方精品插件</h3>
-            <div class="table-wrap">
-              <table class="doc-table">
-                <thead><tr><th>插件名称 &amp; ID</th><th>核心能力</th><th>向 AI 开放什么</th></tr></thead>
-                <tbody>
-                  <tr>
-                    <td><strong>任务看板 v2.1.7</strong><br><code>studio.task-board</code></td>
-                    <td>顶部 4 项 KPI 概览条、看板 / 列表 / 归档三视图、需求/Bug/优化分类、优先级信号条、逾期/今日到期徽标、侧滑详情抽屉。</td>
-                    <td>提供 <code>task_board_*</code> 全套读写汇总工具 + 周报技能，在任意会话或临时对话直接让 AI 拆解任务或生成本周周报。</td>
-                  </tr>
-                  <tr>
-                    <td><strong>PARA 本地知识库 v1.4.3</strong><br><code>studio.notes-library</code></td>
-                    <td>连接本机任意目录，三栏结构（PARA 目录树 / Markdown &amp; HTML 读写 / 大纲与反向链接），原生支持 KaTeX 公式、Mermaid 图表、全文检索与草稿恢复。</td>
-                    <td>向 AI 开放笔记检索与按版本安全写入工具，支持把当前文档一键「带入临时聊天」深度追问。</td>
-                  </tr>
-                  <tr>
-                    <td><strong>Excalidraw 白板 v2.1.1</strong><br><code>studio.excalidraw</code></td>
-                    <td>按会话独立保存的实时手绘风白板，支持架构图、流程图、状态图、拓扑图与思维导图手动精修与 PNG/SVG 导出。</td>
-                    <td>在对话中描述需求即可实时观摩 AI 逐笔绘制图表，绘完直接在工作台拖拽微调。</td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-
-            <figure class="doc-shot">
-              <img src="assets/screens/task-board-dark.png" width="2264" height="1674" alt="Pi Studio 任务看板 v2.1.7 深色界面。">
-              <figcaption>任务看板 v2.1.7：顶部 KPI 概览 + 四列看板 + 优先级与逾期状态标签。</figcaption>
-            </figure>
-
-            <figure class="doc-shot">
-              <img src="assets/screens/notes-library-light.png" width="2264" height="1674" alt="Pi Studio PARA 本地知识库 v1.4.3 浅色三栏界面。">
-              <figcaption>PARA 本地知识库 v1.4.3：左侧 PARA 目录树、中央阅读编辑区、右侧大纲与反向链接。</figcaption>
+              <img src="assets/screens/plugins-dark.png" width="1440" height="870" loading="lazy" alt="官方目录里的六款插件">
+              <figcaption>官方目录里的六款插件</figcaption>
             </figure>
           </div>
         </section>
@@ -145,7 +114,7 @@
               <table class="doc-table">
                 <thead><tr><th>分组</th><th>所在目录</th><th>信任规则</th></tr></thead>
                 <tbody>
-                  <tr><td><strong>Studio 应用技能</strong></td><td><code>~/.pi-studio/skills/</code></td><td>用户个人技能，默认信任。</td></tr>
+                  <tr><td><strong>Weave 应用技能</strong></td><td><code>应用数据目录下的 skills/</code></td><td>用户个人技能，默认信任。</td></tr>
                   <tr><td><strong>插件托管技能</strong></td><td>已安装插件包内的 <code>skills/</code></td><td>随插件安装/卸载自动托管。</td></tr>
                   <tr><td><strong>共享技能</strong></td><td><code>~/.agents/skills/</code> 等用户共享目录</td><td>跨工具复用的全局技能，默认可发现。</td></tr>
                   <tr><td><strong>项目技能</strong></td><td>项目内 <code>.pi-studio/skills/</code></td><td><strong>需手动点击「信任」后才生效</strong>；文件内容变更后需重新核对信任。</td></tr>
@@ -179,10 +148,7 @@ disableModelInvocation: false
             <p>控制每个扩展的启用状态、图标配色以及对话摘要的展示位置。</p>
           </header>
           <div class="doc-copy">
-            <figure class="doc-shot">
-              <img src="assets/screens/extensions-light.png" width="2880" height="1840" alt="Pi Studio 扩展管理页面。">
-              <figcaption>「插件 → 扩展」集中展示内置能力与第三方扩展，点击任意卡片即可调整权限与外观。</figcaption>
-            </figure>
+
             <ul>
               <li><strong>自定义图标与配色</strong>：点开扩展设置中的「界面显示」，可为每个视图与对话摘要单独更换内置图标与主题色，或点击「恢复默认」还原插件原图标。</li>
               <li><strong>摘要槽位切换</strong>：对于声明了多槽位的状态摘要（如额度状态、实时指标），可自由选择显示在「底部状态栏」「输入框上方」「输入框下方」或「隐藏」。</li>
@@ -199,8 +165,8 @@ disableModelInvocation: false
   <footer class="site-footer">
     <div class="footer-inner">
       <a class="footer-brand" href="index.html">
-        <img class="brand-mark" src="assets/pi-mark.svg" width="20" height="20" alt="">
-        <span>Pi Studio</span>
+        <img class="brand-mark" src="assets/weave-mark.svg" width="20" height="20" alt="">
+        <span>Weave</span>
       </a>
       <span>MIT License · 本地优先桌面 Agent 工作台</span>
     </div>

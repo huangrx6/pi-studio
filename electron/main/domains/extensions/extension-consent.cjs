@@ -48,7 +48,7 @@ function nativeExtensionConsent(event, action) {
     const parent = getWindow();
     if (!parent || parent.isDestroyed() || event.sender !== parent.webContents ||
       !event.senderFrame || event.senderFrame !== parent.webContents.mainFrame) {
-      throw new Error('扩展授权只能从 Pi Studio 主窗口发起。');
+      throw new Error('扩展授权只能从 Weave 主窗口发起。');
     }
     if (activeConsent && !activeConsent.isDestroyed()) {
       throw new Error('请先完成已打开的扩展授权确认。');
@@ -71,7 +71,7 @@ function nativeExtensionConsent(event, action) {
       movable: false,
       resizable: false,
       skipTaskbar: true,
-      title: 'Pi Studio · 扩展授权',
+      title: 'Weave · 扩展授权',
       webPreferences: {
         preload: path.join(__dirname, '../../../preload/extension-consent.cjs'),
         sandbox: true,
