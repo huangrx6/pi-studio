@@ -7,7 +7,7 @@
   padding-inline: var(--space-1);
   color: var(--muted);
   font: var(--font-description);
-  font-weight: var(--weight-semibold);
+  font-weight: var(--weight-medium);
 }
 .shortcut-bindings {
   margin: 0;
@@ -133,8 +133,8 @@
   color: var(--muted);
 }
 .shortcut-reset-one:hover { background: var(--surface-hover); color: var(--text); }
-.shortcut-reset-one svg, .shortcut-footer svg { width: var(--icon-sm); height: var(--icon-sm); }
-.shortcut-footer {
+.shortcut-reset-one svg, .shortcut-summary-bar svg { width: var(--icon-sm); height: var(--icon-sm); }
+.shortcut-summary-bar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -142,13 +142,13 @@
   gap: var(--space-2);
   min-height: var(--settings-row-height);
   padding: var(--space-2) var(--settings-group-inset);
-  border: 1px solid var(--divider);
+  border: 1px solid var(--border);
   border-radius: var(--radius-card);
-  background: var(--settings-page-bg);
+  background: var(--settings-card-bg);
   color: var(--muted);
   font: var(--font-description);
 }
-.shortcut-footer button { display: inline-flex; align-items: center; gap: var(--space-2); }
+.shortcut-summary-bar button { display: inline-flex; align-items: center; gap: var(--space-2); }
 @media (prefers-reduced-motion: reduce) {
   .shortcut-settings .shortcut-row::before, .shortcut-settings .shortcut-keys kbd { transition: none; }
 }

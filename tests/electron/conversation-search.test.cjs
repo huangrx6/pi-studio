@@ -10,7 +10,7 @@ function sandbox() {
   const db = createStudioDatabase(path.join(dir, 'studio.sqlite'));
   // durable_entries 由 Durable runtime 建表，这里补一份最小结构。
   db.db.exec(`
-    CREATE TABLE IF NOT EXISTS durable_entries (
+    CREATE TABLE IF NOT EXISTS weave_durable_entries (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       conversation_id INTEGER NOT NULL,
       head INTEGER,
@@ -19,7 +19,7 @@ function sandbox() {
     )
   `);
   const insert = db.db.prepare(`
-    INSERT INTO durable_entries (conversation_id, head, commit_seq, record)
+    INSERT INTO weave_durable_entries (conversation_id, head, commit_seq, record)
     VALUES (?, ?, ?, ?)
   `);
   return { dir, db, insert };

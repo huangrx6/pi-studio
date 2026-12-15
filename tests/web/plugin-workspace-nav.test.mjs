@@ -58,13 +58,20 @@ test('settingsPages organize capabilities cleanly and move plugins ecosystem to 
   assert.equal(mod.settingsPages.find((page) => page.id === 'desktop-control')?.group, '工作台能力');
   assert.equal(mod.settingsPages.find((page) => page.id === 'git')?.group, '工作台能力');
 
-  // Agent & security settings place agents & subagents alongside tools, permissions, harness, secrets.
+  // Agent & security settings consolidate into 3 self-contained agent pages + secrets.
   assert.equal(mod.settingsPages.find((page) => page.id === 'agents')?.group, '智能体与安全');
-  assert.equal(mod.settingsPages.find((page) => page.id === 'subagents')?.group, '智能体与安全');
+  assert.equal(mod.settingsPages.find((page) => page.id === 'agent-profiles')?.group, '智能体与安全');
+  assert.equal(mod.settingsPages.find((page) => page.id === 'agent-roles')?.group, '智能体与安全');
   assert.equal(mod.settingsPages.find((page) => page.id === 'secrets')?.group, '智能体与安全');
+  assert.equal(ids.includes('team-engines'), false);
+  assert.equal(ids.includes('subagents'), false);
+  assert.equal(ids.includes('team-orchestration'), false);
+  assert.equal(ids.includes('tools'), false);
+  assert.equal(ids.includes('permissions'), false);
+  assert.equal(ids.includes('harness'), false);
 });
 
-test('resolveSettingsDestination maps plugin ecosystem deep links to plugin hub and subagents to top-level tab', () => {
+test('resolveSettingsDestination maps plugin ecosystem deep links and consolidated agent tabs', () => {
   const mcp = mod.resolveSettingsDestination('mcp');
   assert.equal(mcp.tab, 'plugins');
   assert.equal(mcp.pluginSection, 'mcp');
@@ -78,11 +85,42 @@ test('resolveSettingsDestination maps plugin ecosystem deep links to plugin hub 
   assert.equal(plugins.tab, 'plugins');
   assert.equal(plugins.pluginSection, 'plugins');
 
+  const engines = mod.resolveSettingsDestination('team-engines');
+  assert.equal(engines.tab, 'agents');
+  assert.equal(engines.agentSection, 'engines');
   const subagents = mod.resolveSettingsDestination('subagents');
-  assert.equal(subagents.tab, 'subagents');
+  assert.equal(subagents.tab, 'agents');
+  assert.equal(subagents.agentSection, 'orchestration');
   const worktrees = mod.resolveSettingsDestination('subagent-worktrees');
-  assert.equal(worktrees.tab, 'subagents');
+  assert.equal(worktrees.tab, 'agents');
+  assert.equal(worktrees.agentSection, 'orchestration');
   assert.equal(worktrees.anchor, 'subagent-worktrees');
+  const orch = mod.resolveSettingsDestination('team-orchestration');
+  assert.equal(orch.tab, 'agents');
+  assert.equal(orch.agentSection, 'orchestration');
+
+  const roles = mod.resolveSettingsDestination('agent-roles');
+  assert.equal(roles.tab, 'agent-roles');
+  assert.equal(roles.rolesSection, 'bots');
+  const templates = mod.resolveSettingsDestination('agent-templates');
+  assert.equal(templates.tab, 'agent-roles');
+  assert.equal(templates.rolesSection, 'templates');
+
+  const tools = mod.resolveSettingsDestination('tools');
+  assert.equal(tools.tab, 'agent-profiles');
+  assert.equal(tools.profileSection, 'tools');
+  const mainAgent = mod.resolveSettingsDestination('main-agent');
+  assert.equal(mainAgent.tab, 'agent-profiles');
+  assert.equal(mainAgent.profileSection, 'tools');
+  const tempChat = mod.resolveSettingsDestination('temporary-chat');
+  assert.equal(tempChat.tab, 'agent-profiles');
+  assert.equal(tempChat.profileSection, 'tools');
+  const permissions = mod.resolveSettingsDestination('permissions');
+  assert.equal(permissions.tab, 'agent-profiles');
+  assert.equal(permissions.profileSection, 'permissions');
+  const harness = mod.resolveSettingsDestination('harness');
+  assert.equal(harness.tab, 'agent-profiles');
+  assert.equal(harness.profileSection, 'harness');
 
   const general = mod.resolveSettingsDestination('general');
   assert.equal(general.tab, 'general');
@@ -138,7 +176,9 @@ test('plugin deep links route to sidebar hub while settings close resets transie
     settingsFocus: null,
     settingsFocusSeqRef: { current: 0 },
     pluginSection: 'plugins',
-    agentSection: 'main',
+    agentSection: 'engines',
+    agentRolesSection: 'bots',
+    agentProfileSection: 'tools',
     modelView: 'all',
     modelQuery: '',
     expandedProvider: null,
@@ -171,6 +211,7 @@ test('plugin deep links route to sidebar hub while settings close resets transie
   };
   for (const field of [
     'SettingsOpen', 'SettingsTab', 'SettingsFocus', 'PluginSection', 'AgentSection',
+    'AgentRolesSection', 'AgentProfileSection',
     'ModelView', 'ModelQuery', 'ExpandedProvider', 'ProviderDiscovery',
     'ExtensionDetail', 'ExtensionInstallerOpen', 'ExtensionInstallPreview',
     'SettingsError', 'SettingsData', 'Models', 'EnabledModels',
@@ -200,20 +241,34 @@ test('plugin deep links route to sidebar hub while settings close resets transie
   assert.equal(h.pluginSection, 'extensions');
   assert.deepEqual(hubOpens, ['mcp', 'extensions']);
 
-  // Subagents opens its dedicated top-level settings tab.
+  // Subagents deep link lands on consolidated agents → orchestration tab.
   await h.openSettings('subagents');
   assert.equal(h.settingsOpen, true);
-  assert.equal(h.settingsTab, 'subagents');
-
-  // Agents switches between main and temporary and resets on close.
-  await h.selectSettingsTab('temporary-chat');
   assert.equal(h.settingsTab, 'agents');
-  assert.equal(h.agentSection, 'temporary');
+  assert.equal(h.agentSection, 'orchestration');
+
+  // Tools / Permissions / Harness / Temporary chat deep links land on agent-profiles sub-tabs.
+  await h.selectSettingsTab('harness');
+  assert.equal(h.settingsTab, 'agent-profiles');
+  assert.equal(h.agentProfileSection, 'harness');
+
+  await h.selectSettingsTab('temporary-chat');
+  assert.equal(h.settingsTab, 'agent-profiles');
+  assert.equal(h.agentProfileSection, 'tools');
+
+  // Role templates deep link lands on agent-roles → templates tab.
+  await h.selectSettingsTab('agent-templates');
+  assert.equal(h.settingsTab, 'agent-roles');
+  assert.equal(h.agentRolesSection, 'templates');
+
+  // Closing settings resets all section states cleanly.
   h.extensionDetail = { id: 'demo' };
   await h.closeSettings();
   assert.equal(h.settingsOpen, false);
   assert.equal(h.settingsTab, 'general');
-  assert.equal(h.agentSection, 'main');
+  assert.equal(h.agentSection, 'engines');
+  assert.equal(h.agentRolesSection, 'bots');
+  assert.equal(h.agentProfileSection, 'tools');
   assert.equal(h.extensionDetail, null);
   assert.equal(skillClosed, 1);
   assert.equal(mcpClosed, 1);

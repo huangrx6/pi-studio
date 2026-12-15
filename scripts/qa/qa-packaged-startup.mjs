@@ -160,7 +160,7 @@ function profileEnvironment(profile, workspace) {
   const env = {
     ...process.env,
     PI_STUDIO_USER_DATA: profile,
-    PI_STUDIO_DB: path.join(profile, 'pi-studio.sqlite'),
+    PI_STUDIO_DB: path.join(profile, 'weave.sqlite'),
     HOME: profile,
     ZDOTDIR: profile,
     SHELL: '/bin/zsh',
@@ -388,7 +388,7 @@ async function assertRestoredProfile(page) {
 }
 
 function assertPersistedDatabase(profile) {
-  const database = path.join(profile, 'pi-studio.sqlite');
+  const database = path.join(profile, 'weave.sqlite');
   assert.ok(fs.existsSync(database), 'Studio SQLite was not created in the isolated profile');
   const quickCheck = execFileSync('sqlite3', [database, 'PRAGMA quick_check;'], {
     encoding: 'utf8',
@@ -396,12 +396,12 @@ function assertPersistedDatabase(profile) {
   assert.equal(quickCheck, 'ok');
   const conversations = Number(execFileSync('sqlite3', [
     database,
-    `SELECT count(*) FROM conversations WHERE title = '${offlineConversationTitle}';`,
+    `SELECT count(*) FROM weave_conversations WHERE title = '${offlineConversationTitle}';`,
   ], { encoding: 'utf8' }).trim());
   assert.equal(conversations, 1);
   const appearance = execFileSync('sqlite3', [
     database,
-    "SELECT key || '=' || value FROM settings WHERE key IN ('studio.app.theme', 'studio.app.palette', 'studio.app.radiusStyle') ORDER BY key;",
+    "SELECT key || '=' || value FROM weave_settings WHERE key IN ('studio.app.theme', 'studio.app.palette', 'studio.app.radiusStyle') ORDER BY key;",
   ], { encoding: 'utf8' }).trim();
   assert.match(appearance, /studio\.app\.theme="dark"/);
   assert.match(appearance, /studio\.app\.palette="ocean"/);
@@ -522,13 +522,11 @@ async function exerciseProfile(executable, profile, workspace, label, options = 
 function cloneCurrentStudioDatabase(profile) {
   const source = path.join(
     os.homedir(),
-    'Library',
-    'Application Support',
-    'pi-studio',
-    'pi-studio.sqlite',
+    '.weave',
+    'weave.sqlite',
   );
   if (!fs.existsSync(source)) return false;
-  const target = path.join(profile, 'pi-studio.sqlite');
+  const target = path.join(profile, 'weave.sqlite');
   execFileSync('sqlite3', [source, `.backup '${target.replaceAll("'", "''")}'`], {
     stdio: 'ignore',
   });

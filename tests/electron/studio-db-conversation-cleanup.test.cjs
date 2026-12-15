@@ -7,13 +7,13 @@ const { createStudioDatabase } = require('../../electron/main/core/studio-db.cjs
 
 function createDurableSchema(database) {
   database.db.exec(`
-    CREATE TABLE durable_conversations (
+    CREATE TABLE weave_durable_conversations (
       id INTEGER PRIMARY KEY,
       owner_conversation_id INTEGER,
       owner_task_id INTEGER,
       record TEXT NOT NULL CHECK (json_valid(record))
     );
-    CREATE TABLE durable_tasks (
+    CREATE TABLE weave_durable_tasks (
       id INTEGER PRIMARY KEY,
       conversation_id INTEGER NOT NULL,
       kind TEXT NOT NULL,
@@ -22,21 +22,21 @@ function createDurableSchema(database) {
       background INTEGER NOT NULL DEFAULT 0,
       record TEXT NOT NULL CHECK (json_valid(record))
     );
-    CREATE TABLE durable_entries (
+    CREATE TABLE weave_durable_entries (
       id INTEGER PRIMARY KEY,
       conversation_id INTEGER NOT NULL,
       head INTEGER,
       commit_seq INTEGER NOT NULL,
       record TEXT NOT NULL CHECK (json_valid(record))
     );
-    CREATE TABLE durable_submissions (
+    CREATE TABLE weave_durable_submissions (
       id INTEGER PRIMARY KEY,
       conversation_id INTEGER NOT NULL,
       request_id TEXT,
       status TEXT NOT NULL,
       record TEXT NOT NULL CHECK (json_valid(record))
     );
-    CREATE TABLE durable_documents (
+    CREATE TABLE weave_durable_documents (
       id INTEGER PRIMARY KEY,
       kind TEXT NOT NULL,
       family INTEGER NOT NULL,
@@ -47,12 +47,12 @@ function createDurableSchema(database) {
       retired_at INTEGER,
       record TEXT NOT NULL CHECK (json_valid(record))
     );
-    CREATE TABLE durable_document_revisions (
+    CREATE TABLE weave_durable_document_revisions (
       document_id INTEGER NOT NULL,
       revision INTEGER NOT NULL,
       record TEXT NOT NULL
     );
-    CREATE TABLE durable_record_ids (
+    CREATE TABLE weave_durable_record_ids (
       id INTEGER PRIMARY KEY,
       record_type TEXT NOT NULL
     );
@@ -61,16 +61,16 @@ function createDurableSchema(database) {
 
 function insertDurableConversation(database, id, ownerConversationId = null, ownerTaskId = null) {
   database.db.prepare(`
-    INSERT INTO durable_conversations(id, owner_conversation_id, owner_task_id, record)
+    INSERT INTO weave_durable_conversations(id, owner_conversation_id, owner_task_id, record)
     VALUES (?, ?, ?, ?)
   `).run(id, ownerConversationId, ownerTaskId, JSON.stringify({ id }));
-  database.db.prepare('INSERT INTO durable_record_ids(id, record_type) VALUES (?, ?)')
+  database.db.prepare('INSERT INTO weave_durable_record_ids(id, record_type) VALUES (?, ?)')
     .run(id, 'conversation');
 }
 
 function insertDurableTask(database, id, conversationId, input = null) {
   database.db.prepare(`
-    INSERT INTO durable_tasks(
+    INSERT INTO weave_durable_tasks(
       id, conversation_id, kind, status, abort_requested, background, record
     ) VALUES (?, ?, ?, 'terminal', 0, ?, ?)
   `).run(
@@ -80,7 +80,7 @@ function insertDurableTask(database, id, conversationId, input = null) {
     input ? 1 : 0,
     JSON.stringify({ id, conversationId, input }),
   );
-  database.db.prepare('INSERT INTO durable_record_ids(id, record_type) VALUES (?, ?)')
+  database.db.prepare('INSERT INTO weave_durable_record_ids(id, record_type) VALUES (?, ?)')
     .run(id, 'task');
 }
 
@@ -89,11 +89,11 @@ function insertDependentRecords(database, suffix, conversationId, taskId) {
   const conversationDocumentId = suffix + 12_000;
   const taskDocumentId = suffix + 13_000;
   database.db.prepare(`
-    INSERT INTO durable_entries(id, conversation_id, head, commit_seq, record)
+    INSERT INTO weave_durable_entries(id, conversation_id, head, commit_seq, record)
     VALUES (?, ?, NULL, 1, ?)
   `).run(suffix, conversationId, JSON.stringify({ id: suffix }));
   database.db.prepare(`
-    INSERT INTO durable_submissions(id, conversation_id, request_id, status, record)
+    INSERT INTO weave_durable_submissions(id, conversation_id, request_id, status, record)
     VALUES (?, ?, ?, 'done', ?)
   `).run(submissionId, conversationId, `request-${suffix}`, JSON.stringify({ id: submissionId }));
   for (const [id, ownerKind, ownerId] of [
@@ -101,20 +101,20 @@ function insertDependentRecords(database, suffix, conversationId, taskId) {
     [taskDocumentId, 'task', taskId],
   ]) {
     database.db.prepare(`
-      INSERT INTO durable_documents(
+      INSERT INTO weave_durable_documents(
         id, kind, family, key_value, scope_kind, owner_id, created_at, retired_at, record
       ) VALUES (?, 'test.document', 0, '', ?, ?, 1, NULL, ?)
     `).run(id, ownerKind, ownerId, JSON.stringify({ id }));
     database.db.prepare(`
-      INSERT INTO durable_document_revisions(document_id, revision, record)
+      INSERT INTO weave_durable_document_revisions(document_id, revision, record)
       VALUES (?, 1, ?)
     `).run(id, JSON.stringify({ id, value: 'revision' }));
-    database.db.prepare('INSERT INTO durable_record_ids(id, record_type) VALUES (?, ?)')
+    database.db.prepare('INSERT INTO weave_durable_record_ids(id, record_type) VALUES (?, ?)')
       .run(id, 'document');
   }
-  database.db.prepare('INSERT INTO durable_record_ids(id, record_type) VALUES (?, ?)')
+  database.db.prepare('INSERT INTO weave_durable_record_ids(id, record_type) VALUES (?, ?)')
     .run(submissionId, 'submission');
-  database.db.prepare('INSERT INTO durable_record_ids(id, record_type) VALUES (?, ?)')
+  database.db.prepare('INSERT INTO weave_durable_record_ids(id, record_type) VALUES (?, ?)')
     .run(suffix, 'entry');
   database.recordMetricRequest({
     requestId: `metric-request-${suffix}`,
@@ -183,15 +183,15 @@ test('standalone child cleanup removes its tree and parent-owned anchor/reporter
 
     const removed = database.deleteConversationTrees([11]);
     assert.deepEqual(removed.conversationIds, [11, 12]);
-    assert.equal(rowCount(database, 'durable_conversations', 'WHERE id IN (11, 12)'), 0);
-    assert.equal(rowCount(database, 'durable_tasks', 'WHERE id IN (100, 101, 110, 111, 112, 120)'), 0);
-    assert.equal(rowCount(database, 'durable_tasks', 'WHERE id IN (90, 200)'), 2);
-    assert.equal(rowCount(database, 'durable_documents', 'WHERE owner_id IN (100, 101, 110, 111, 112, 120)'), 0);
-    assert.equal(rowCount(database, 'durable_document_revisions', 'WHERE document_id IN (13100, 13200, 14100, 14200)'), 0);
-    assert.equal(rowCount(database, 'durable_record_ids', 'WHERE id IN (11, 12, 100, 101, 110, 111, 112, 120)'), 0);
-    assert.equal(rowCount(database, 'conversation_metric_requests', 'WHERE conversation_id IN (11, 12)'), 0);
-    assert.equal(rowCount(database, 'conversation_metric_requests', 'WHERE conversation_id IN (10, 20)'), 2);
-    assert.equal(rowCount(database, 'turn_diffs', "WHERE conversation_id = 'unrelated-public'"), 1);
+    assert.equal(rowCount(database, 'weave_durable_conversations', 'WHERE id IN (11, 12)'), 0);
+    assert.equal(rowCount(database, 'weave_durable_tasks', 'WHERE id IN (100, 101, 110, 111, 112, 120)'), 0);
+    assert.equal(rowCount(database, 'weave_durable_tasks', 'WHERE id IN (90, 200)'), 2);
+    assert.equal(rowCount(database, 'weave_durable_documents', 'WHERE owner_id IN (100, 101, 110, 111, 112, 120)'), 0);
+    assert.equal(rowCount(database, 'weave_durable_document_revisions', 'WHERE document_id IN (13100, 13200, 14100, 14200)'), 0);
+    assert.equal(rowCount(database, 'weave_durable_record_ids', 'WHERE id IN (11, 12, 100, 101, 110, 111, 112, 120)'), 0);
+    assert.equal(rowCount(database, 'weave_conversation_metric_requests', 'WHERE conversation_id IN (11, 12)'), 0);
+    assert.equal(rowCount(database, 'weave_conversation_metric_requests', 'WHERE conversation_id IN (10, 20)'), 2);
+    assert.equal(rowCount(database, 'weave_turn_diffs', "WHERE conversation_id = 'unrelated-public'"), 1);
   } finally {
     database.close();
     fs.rmSync(directory, { recursive: true, force: true });
@@ -203,18 +203,18 @@ test('parent cleanup removes every descendant while preserving unrelated convers
   try {
     const removed = database.deleteConversationTrees([10]);
     assert.deepEqual(removed.conversationIds, [10, 11, 12]);
-    assert.equal(rowCount(database, 'durable_conversations', 'WHERE id IN (10, 11, 12)'), 0);
-    assert.equal(rowCount(database, 'durable_conversations', 'WHERE id = 20'), 1);
-    assert.equal(rowCount(database, 'durable_tasks', 'WHERE conversation_id IN (10, 11, 12)'), 0);
-    assert.equal(rowCount(database, 'durable_tasks', 'WHERE conversation_id = 20'), 1);
-    assert.equal(rowCount(database, 'conversations', "WHERE id = '10'"), 0);
-    assert.equal(rowCount(database, 'conversations', "WHERE id = '20'"), 1);
-    assert.equal(rowCount(database, 'turn_diffs', "WHERE conversation_id = 'parent-public'"), 0);
-    assert.equal(rowCount(database, 'turn_diffs', "WHERE conversation_id = 'unrelated-public'"), 1);
-    assert.equal(rowCount(database, 'durable_record_ids', 'WHERE id IN (1000, 1100, 1200)'), 0);
-    assert.equal(rowCount(database, 'durable_record_ids', 'WHERE id = 5000'), 1);
-    assert.equal(rowCount(database, 'conversation_metric_requests', 'WHERE conversation_id IN (10, 11, 12)'), 0);
-    assert.equal(rowCount(database, 'conversation_metric_requests', 'WHERE conversation_id = 20'), 1);
+    assert.equal(rowCount(database, 'weave_durable_conversations', 'WHERE id IN (10, 11, 12)'), 0);
+    assert.equal(rowCount(database, 'weave_durable_conversations', 'WHERE id = 20'), 1);
+    assert.equal(rowCount(database, 'weave_durable_tasks', 'WHERE conversation_id IN (10, 11, 12)'), 0);
+    assert.equal(rowCount(database, 'weave_durable_tasks', 'WHERE conversation_id = 20'), 1);
+    assert.equal(rowCount(database, 'weave_conversations', "WHERE id = '10'"), 0);
+    assert.equal(rowCount(database, 'weave_conversations', "WHERE id = '20'"), 1);
+    assert.equal(rowCount(database, 'weave_turn_diffs', "WHERE conversation_id = 'parent-public'"), 0);
+    assert.equal(rowCount(database, 'weave_turn_diffs', "WHERE conversation_id = 'unrelated-public'"), 1);
+    assert.equal(rowCount(database, 'weave_durable_record_ids', 'WHERE id IN (1000, 1100, 1200)'), 0);
+    assert.equal(rowCount(database, 'weave_durable_record_ids', 'WHERE id = 5000'), 1);
+    assert.equal(rowCount(database, 'weave_conversation_metric_requests', 'WHERE conversation_id IN (10, 11, 12)'), 0);
+    assert.equal(rowCount(database, 'weave_conversation_metric_requests', 'WHERE conversation_id = 20'), 1);
   } finally {
     database.close();
     fs.rmSync(directory, { recursive: true, force: true });
@@ -224,11 +224,11 @@ test('parent cleanup removes every descendant while preserving unrelated convers
 test('source deletion requires any forks sharing its journal to be included', () => {
   const { database, directory } = fixture();
   try {
-    database.db.prepare('UPDATE durable_conversations SET record = ? WHERE id = 20').run(
+    database.db.prepare('UPDATE weave_durable_conversations SET record = ? WHERE id = 20').run(
       JSON.stringify({ id: 20, parent: { conversationId: 10, at: 1000 } }),
     );
     assert.throws(() => database.deleteConversationTrees([10]), /仍有分叉会话/);
-    assert.equal(rowCount(database, 'durable_entries', 'WHERE conversation_id = 10'), 1);
+    assert.equal(rowCount(database, 'weave_durable_entries', 'WHERE conversation_id = 10'), 1);
     assert.ok(database.getConversation('parent-public'));
     assert.deepEqual(database.deleteConversationTrees([10, 20]).conversationIds, [10, 11, 12, 20]);
   } finally {
@@ -247,7 +247,7 @@ test('upgrading v26 prunes only diffs without a Studio or Durable owner', t => {
   });
   database.saveTurnDiff('missing-public-id', { at: 10, files: ['orphan'] });
   database.saveTurnDiff('11', { at: 11, files: ['child agent'] });
-  database.db.exec('DROP TABLE studio_conversation_file_cleanup; PRAGMA user_version = 26');
+  database.db.exec('DROP TABLE weave_conversation_file_cleanup; PRAGMA user_version = 26');
   database.close();
   upgraded = createStudioDatabase(database.filename);
   assert.ok(fs.existsSync(upgraded.migrationBackupPath));
@@ -294,11 +294,11 @@ test('edited branches clear request projections without deleting usage history',
     });
 
     assert.equal(database.deleteConversationProjectionsFrom('edited-conversation', 100), true);
-    assert.equal(rowCount(database, 'turn_diffs', "WHERE conversation_id = 'edited-conversation'"), 0);
-    assert.equal(rowCount(database, 'conversation_request_traces', "WHERE conversation_id = 'edited-conversation'"), 0);
-    assert.equal(rowCount(database, 'turn_diffs', "WHERE conversation_id = 'other-conversation'"), 1);
-    assert.equal(rowCount(database, 'conversation_request_traces', "WHERE conversation_id = 'other-conversation'"), 1);
-    assert.equal(rowCount(database, 'conversation_metric_requests', "WHERE conversation_id = '10'"), 1);
+    assert.equal(rowCount(database, 'weave_turn_diffs', "WHERE conversation_id = 'edited-conversation'"), 0);
+    assert.equal(rowCount(database, 'weave_conversation_request_traces', "WHERE conversation_id = 'edited-conversation'"), 0);
+    assert.equal(rowCount(database, 'weave_turn_diffs', "WHERE conversation_id = 'other-conversation'"), 1);
+    assert.equal(rowCount(database, 'weave_conversation_request_traces', "WHERE conversation_id = 'other-conversation'"), 1);
+    assert.equal(rowCount(database, 'weave_conversation_metric_requests', "WHERE conversation_id = '10'"), 1);
   } finally {
     database.close();
     fs.rmSync(directory, { recursive: true, force: true });
@@ -343,7 +343,7 @@ test('workspace removal clears only project extensions bound to that workspace',
     assert.equal(database.getWorkspace(workspace), undefined);
     assert.equal(database.getExtension('project:same-id-a'), undefined);
     assert.equal(database.getExtension('project:same-id-b').name, 'B extension');
-    assert.equal(rowCount(database, 'project_resource_trust', 'WHERE workspace = ?', [workspace]), 0);
+    assert.equal(rowCount(database, 'weave_project_resource_trust', 'WHERE workspace = ?', [workspace]), 0);
   } finally {
     database.close();
     fs.rmSync(directory, { recursive: true, force: true });
@@ -379,7 +379,7 @@ test('deleting a conversation prunes stale references from session_layouts while
     assert.equal(database.getSessionLayout('conversation:parent-public', 'tools'), null);
     const nav = database.getSessionLayout('studio', 'navigation');
     assert.equal(nav.sessionId, undefined);
-    const rawCenterRow = database.db.prepare("SELECT layout FROM session_layouts WHERE owner = ? AND surface = 'center'").get(worktreeOwner);
+    const rawCenterRow = database.db.prepare("SELECT layout FROM weave_session_layouts WHERE owner = ? AND surface = 'center'").get(worktreeOwner);
     const persistedCenter = JSON.parse(rawCenterRow.layout);
     assert.deepEqual(persistedCenter.tabs.map((tab) => tab.id), ['file:ws', 'conversation:unrelated-public']);
     assert.equal(persistedCenter.active, 'file:ws');

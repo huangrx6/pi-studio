@@ -24,10 +24,10 @@ try {
   const db = new DatabaseSync(path.join(profile, 'studio.sqlite'));
   db.exec('PRAGMA busy_timeout = 5000');
   const now = Date.now();
-  db.prepare('INSERT OR IGNORE INTO workspaces(cwd,name,hidden,position,created_at,updated_at) VALUES(?,?,0,?,?,?)')
+  db.prepare('INSERT OR IGNORE INTO weave_workspaces(cwd,name,hidden,position,created_at,updated_at) VALUES(?,?,0,?,?,?)')
     .run(workspace, 'Board Lab', 0, now, now);
-  const add = db.prepare('INSERT INTO team_threads(id,workspace,seq_no,title,description,display_state,internal_substate,kind,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)');
-  const event = db.prepare('INSERT INTO team_thread_events(id,thread_id,turn_no,kind,content,payload_json,resolved,created_at) VALUES(?,?,?,?,?,?,1,?)');
+  const add = db.prepare('INSERT INTO weave_team_threads(id,workspace,seq_no,title,description,display_state,internal_substate,kind,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)');
+  const event = db.prepare('INSERT INTO weave_team_thread_events(id,thread_id,turn_no,kind,content,payload_json,resolved,created_at) VALUES(?,?,?,?,?,?,1,?)');
   const example = (id, n, title) => add.run(id, workspace, n, title, title, 'ready', 'answered', 'standalone', now, now - n);
   function turn(thread, n, prompt, answer, parent = null, scene) {
     const q = thread + '-q' + n, a = thread + '-a' + n;
@@ -71,7 +71,7 @@ try {
     { key:'checks', title:'补齐过期测试', description:'检查过期前后两次读取结果。', dependsOnKeys:['store'] },
     { key:'doc', title:'更新示例', description:'补充常见读取策略。' },
   ]}), now + 40);
-  db.prepare("UPDATE team_thread_events SET resolved = 0 WHERE id = 'proposal'").run();
+  db.prepare("UPDATE weave_team_thread_events SET resolved = 0 WHERE id = 'proposal'").run();
   db.close();
   const shot = async name => {
     await page.waitForTimeout(280);

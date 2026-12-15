@@ -6,7 +6,13 @@ import type {
   SettingsEditor,
   SettingsSnapshot,
 } from '../layout/app-types';
-import type { AgentConfigSection, PluginWorkspaceSection, SettingsTab } from '../layout/app-shell-config';
+import type {
+  AgentConfigSection,
+  AgentProfilesSection,
+  AgentRolesSection,
+  PluginWorkspaceSection,
+  SettingsTab,
+} from '../layout/app-shell-config';
 import { isPluginWorkspaceTab, resolveSettingsDestination } from '../layout/app-shell-config';
 import type {
   ModelOption,
@@ -71,6 +77,10 @@ export type AppSettingsDependencies = {
   onOpenPluginHub?: (section: PluginWorkspaceSection) => void;
   agentSection: AgentConfigSection;
   setAgentSection: Setter<AgentConfigSection>;
+  agentRolesSection: AgentRolesSection;
+  setAgentRolesSection: Setter<AgentRolesSection>;
+  agentProfileSection: AgentProfilesSection;
+  setAgentProfileSection: Setter<AgentProfilesSection>;
   setSettingsData: Setter<SettingsSnapshot | null>;
   setSettingsError: Setter<string | null>;
   showToast: (message: string, tone?: 'success' | 'error' | 'info') => void;
@@ -160,6 +170,10 @@ export function useAppSettingsController(deps: AppSettingsDependencies) {
     onOpenPluginHub,
     agentSection,
     setAgentSection,
+    agentRolesSection,
+    setAgentRolesSection,
+    agentProfileSection,
+    setAgentProfileSection,
     setSettingsData,
     setSettingsError,
     settingsDraftGuard,
@@ -203,7 +217,7 @@ export function useAppSettingsController(deps: AppSettingsDependencies) {
     if (!settingsOpen) return true;
     const allowed = await settingsDraftGuard.canLeave((labels) => settingsLeaveConfirmation.confirm({
       title: '丢弃未保存的设置更改？',
-      cardClassName: settingsTab === 'subagents' ? 'subagent-confirm' : undefined,
+      cardClassName: settingsTab === 'agents' ? 'subagent-confirm' : undefined,
       description: `尚未保存：${labels.join('、')}。离开会丢弃这些编辑；已提交的保存仍会继续。`,
       confirmLabel: '丢弃并离开',
       cancelLabel: '继续编辑',
@@ -233,6 +247,8 @@ export function useAppSettingsController(deps: AppSettingsDependencies) {
     setSettingsFocus(focus ? { ...focus, id: ++settingsFocusSeqRef.current } : null);
     if (destination.pluginSection) setPluginSection(destination.pluginSection);
     if (destination.agentSection) setAgentSection(destination.agentSection);
+    if (destination.rolesSection) setAgentRolesSection(destination.rolesSection);
+    if (destination.profileSection) setAgentProfileSection(destination.profileSection);
   }
 
   async function refreshSettingsSnapshot() {
@@ -278,7 +294,9 @@ export function useAppSettingsController(deps: AppSettingsDependencies) {
     const destination = resolveSettingsDestination(tab);
     const sameTab = destination.tab === settingsTab;
     const sameAgentSection = !destination.agentSection || destination.agentSection === agentSection;
-    if (sameTab && sameAgentSection && !destination.anchor) return;
+    const sameRolesSection = !destination.rolesSection || destination.rolesSection === agentRolesSection;
+    const sameProfileSection = !destination.profileSection || destination.profileSection === agentProfileSection;
+    if (sameTab && sameAgentSection && sameRolesSection && sameProfileSection && !destination.anchor) return;
     if (!sameTab && !await canLeaveSettings()) return;
     const select = () => {
       applySettingsDestination(tab);
@@ -294,7 +312,9 @@ export function useAppSettingsController(deps: AppSettingsDependencies) {
       if (!restoreFocus) settingsReturnFocusRef.current = null;
       setSettingsFocus(null);
       setSettingsTab('general');
-      setAgentSection('main');
+      setAgentSection('engines');
+      setAgentRolesSection('bots');
+      setAgentProfileSection('tools');
       resetTransientSettingsUi();
       setExtensionDetail(null);
       setExtensionInstallerOpen(false);
@@ -343,7 +363,9 @@ export function useAppSettingsController(deps: AppSettingsDependencies) {
       settingsReturnFocusRef.current = null;
       setSettingsFocus(null);
       setSettingsTab('general');
-      setAgentSection('main');
+      setAgentSection('engines');
+      setAgentRolesSection('bots');
+      setAgentProfileSection('tools');
       resetTransientSettingsUi();
       setSettingsOpen(false);
     }
@@ -358,6 +380,27 @@ export function useAppSettingsController(deps: AppSettingsDependencies) {
     setSettingsTab('agents');
     setSettingsFocus(null);
     setAgentSection(section);
+    if (leavingPage) resetTransientSettingsUi();
+  }
+
+  async function selectAgentRolesSection(section: AgentRolesSection) {
+    if (section === agentRolesSection && settingsTab === 'agent-roles') return;
+    const leavingPage = settingsTab !== 'agent-roles';
+    if (leavingPage && !await canLeaveSettings()) return;
+    setSettingsTab('agent-roles');
+    setSettingsFocus(null);
+    setAgentRolesSection(section);
+    if (leavingPage) resetTransientSettingsUi();
+  }
+
+  async function selectAgentProfileSection(section: AgentProfilesSection) {
+    if (section === agentProfileSection && settingsTab === 'agent-profiles') return;
+    const leavingPage = settingsTab !== 'agent-profiles';
+    if (leavingPage && !await canLeaveSettings()) return;
+    if (!leavingPage && !await canLeaveSettings()) return;
+    setSettingsTab('agent-profiles');
+    setSettingsFocus(null);
+    setAgentProfileSection(section);
     if (leavingPage) resetTransientSettingsUi();
   }
 
@@ -380,6 +423,8 @@ export function useAppSettingsController(deps: AppSettingsDependencies) {
     openSettings,
     selectPluginSection,
     selectAgentSection,
+    selectAgentRolesSection,
+    selectAgentProfileSection,
     ...coord,
     ...modelActions,
     ...mcpSkillActions,

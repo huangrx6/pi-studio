@@ -1,6 +1,6 @@
 import { PageLoading } from '../../shared/ui/PageLoading';
 import { FeatureEmptyState } from '../../shared/ui/StudioArtwork';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   BookmarkPlus,
   Copy,
@@ -111,9 +111,13 @@ function ExtractFromBotDialog({
 export function TeamTemplatesView({
   workspaces,
   onOpenMembers,
+  embedded = false,
+  tabsSlot,
 }: {
   workspaces: PiWorkspace[];
   onOpenMembers?: () => void;
+  embedded?: boolean;
+  tabsSlot?: ReactNode;
 }) {
   const toast = useToast();
   const { data: overview, loading: loadingOverview, error: overviewError, reload: reloadOverview } = useTeamPresets();
@@ -274,57 +278,65 @@ export function TeamTemplatesView({
 
   const effectiveError = templateError || overviewError;
   if (effectiveError) {
-    return (
-      <TeamWorkspaceShell art="templates">
-        <div role="alert" className="team-notice">
-          <span>{effectiveError}</span>
-          <button type="button" className="secondary-button" onClick={() => { void loadTemplates(false); void reloadOverview(); }}>
-            重试
-          </button>
-        </div>
-      </TeamWorkspaceShell>
+    const errNode = (
+      <div role="alert" className="team-notice">
+        <span>{effectiveError}</span>
+        <button type="button" className="secondary-button" onClick={() => { void loadTemplates(false); void reloadOverview(); }}>
+          重试
+        </button>
+      </div>
+    );
+    return embedded ? (
+      <div className="agents-roles-pane">
+        {tabsSlot && <div className="agents-roles-toolbar"><div className="agents-roles-toolbar-left">{tabsSlot}</div></div>}
+        {errNode}
+      </div>
+    ) : (
+      <TeamWorkspaceShell art="templates">{errNode}</TeamWorkspaceShell>
     );
   }
 
   if ((loadingTemplates && !customTemplates.length) || (loadingOverview && !overview)) {
     return (
-      <PageLoading onRetry={() => { void loadTemplates(false); void reloadOverview(); }}>正在读取模板库…</PageLoading>
+      <div className={embedded ? 'agents-roles-pane' : undefined}>
+        {embedded && tabsSlot && <div className="agents-roles-toolbar"><div className="agents-roles-toolbar-left">{tabsSlot}</div></div>}
+        <PageLoading onRetry={() => { void loadTemplates(false); void reloadOverview(); }}>正在读取模板库…</PageLoading>
+      </div>
     );
   }
 
-  return (
-    <TeamWorkspaceShell
-      art="templates"
-      count={allTemplates.length}
-      statusPill={
-        <span className="tm-status-pill" data-tone={customTemplates.length > 0 ? 'accent' : 'neutral'}>
-          <Sparkles size={12} aria-hidden="true" />
-          {customTemplates.length > 0 ? `${customTemplates.length} 个自定义模板` : `${TEAM_BOT_TEMPLATES.length} 个官方蓝图就绪`}
-        </span>
-      }
-      actions={
-        <>
-          {existingBots.length > 0 && (
-            <button
-              type="button"
-              className="secondary-button"
-              onClick={() => setExtractPickerOpen(true)}
-            >
-              <BookmarkPlus size={14} aria-hidden="true" />
-              从智能体提取
-            </button>
-          )}
-          <button
-            type="button"
-            className="primary-button"
-            onClick={() => setTemplateEditor({ mode: 'create', initial: null })}
-          >
-            <Plus size={14} aria-hidden="true" />
-            新建模板
-          </button>
-        </>
-      }
-    >
+  const statusPill = (
+    <span className="tm-status-pill" data-tone={customTemplates.length > 0 ? 'accent' : 'neutral'}>
+      <Sparkles size={12} aria-hidden="true" />
+      {customTemplates.length > 0 ? `${customTemplates.length} 个自定义模板` : `${TEAM_BOT_TEMPLATES.length} 个官方蓝图就绪`}
+    </span>
+  );
+
+  const actions = (
+    <>
+      {existingBots.length > 0 && (
+        <button
+          type="button"
+          className="secondary-button"
+          onClick={() => setExtractPickerOpen(true)}
+        >
+          <BookmarkPlus size={14} aria-hidden="true" />
+          从智能体提取
+        </button>
+      )}
+      <button
+        type="button"
+        className="primary-button"
+        onClick={() => setTemplateEditor({ mode: 'create', initial: null })}
+      >
+        <Plus size={14} aria-hidden="true" />
+        新建模板
+      </button>
+    </>
+  );
+
+  const content = (
+    <>
       {/* Filter & Search Bar */}
       <section className="tm-template-toolbar" aria-label="筛选模板">
         <div className="tm-template-toolbar-left">
@@ -588,6 +600,33 @@ export function TeamTemplatesView({
         />
       )}
       {confirmation.dialog}
+    </>
+  );
+
+  if (embedded) {
+    return (
+      <div className="agents-roles-pane">
+        <div className="agents-roles-toolbar">
+          <div className="agents-roles-toolbar-left">
+            {tabsSlot}
+            <span className="tm-count-pill">{allTemplates.length}</span>
+            {statusPill}
+          </div>
+          <div className="agents-roles-toolbar-actions">{actions}</div>
+        </div>
+        {content}
+      </div>
+    );
+  }
+
+  return (
+    <TeamWorkspaceShell
+      art="templates"
+      count={allTemplates.length}
+      statusPill={statusPill}
+      actions={actions}
+    >
+      {content}
     </TeamWorkspaceShell>
   );
 }

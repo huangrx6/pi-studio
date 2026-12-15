@@ -44,10 +44,10 @@ test('v36 to v37 migration rebuilds plans safely, preserves row counts and FKs, 
   const seed = new DatabaseSync(dbPath);
   seed.exec(`
     PRAGMA foreign_keys = OFF;
-    DROP TABLE IF EXISTS plans;
-    CREATE TABLE plans (
+    DROP TABLE IF EXISTS weave_plans;
+    CREATE TABLE weave_plans (
       id TEXT PRIMARY KEY,
-      project_cwd TEXT REFERENCES workspaces(cwd) ON DELETE SET NULL,
+      project_cwd TEXT REFERENCES weave_workspaces(cwd) ON DELETE SET NULL,
       workspace TEXT NOT NULL DEFAULT '',
       workdir TEXT NOT NULL DEFAULT '',
       output_dir TEXT NOT NULL DEFAULT '',
@@ -66,7 +66,7 @@ test('v36 to v37 migration rebuilds plans safely, preserves row counts and FKs, 
       retention_days INTEGER NOT NULL DEFAULT 90,
       retention_max_mb INTEGER NOT NULL DEFAULT 512
     );
-    INSERT INTO plans(id, project_cwd, workspace, workdir, name, prompt, schedule, status, next_at)
+    INSERT INTO weave_plans(id, project_cwd, workspace, workdir, name, prompt, schedule, status, next_at)
     VALUES ('plan-v36-1', '${ws.replace(/'/g, "''")}', '${ws.replace(/'/g, "''")}', '${ws.replace(/'/g, "''")}', 'Daily', 'Check repo', '${JSON.stringify(DAILY)}', 'active', 1767258000000);
     PRAGMA user_version = 36;
     PRAGMA foreign_keys = ON;
@@ -80,15 +80,15 @@ test('v36 to v37 migration rebuilds plans safely, preserves row counts and FKs, 
   assert.deepEqual(studio.db.prepare('PRAGMA foreign_key_check').all(), []);
   assert.ok(studio.migrationBackupPath && fs.existsSync(studio.migrationBackupPath));
 
-  const row = studio.db.prepare('SELECT id, status, risk_ack_fingerprint, risk_policy_version FROM plans WHERE id = ?').get('plan-v36-1');
+  const row = studio.db.prepare('SELECT id, status, risk_ack_fingerprint, risk_policy_version FROM weave_plans WHERE id = ?').get('plan-v36-1');
   assert.equal(row.id, 'plan-v36-1');
   assert.equal(row.status, 'active');
   assert.equal(row.risk_ack_fingerprint, '');
   assert.equal(row.risk_policy_version, 0);
 
   // Confirm CHECK constraint accepts `needs_confirmation`.
-  studio.db.prepare("UPDATE plans SET status = 'needs_confirmation' WHERE id = 'plan-v36-1'").run();
-  assert.equal(studio.db.prepare("SELECT status FROM plans WHERE id = 'plan-v36-1'").get().status, 'needs_confirmation');
+  studio.db.prepare("UPDATE weave_plans SET status = 'needs_confirmation' WHERE id = 'plan-v36-1'").run();
+  assert.equal(studio.db.prepare("SELECT status FROM weave_plans WHERE id = 'plan-v36-1'").get().status, 'needs_confirmation');
 });
 
 test('risk fingerprint covers policyVersion, unmanagedRoots, promptSha256, modelRef, and local_write, transitioning mismatches to needs_confirmation and blocking scheduled runs', async (t) => {
@@ -212,7 +212,7 @@ test('risk fingerprint covers policyVersion, unmanagedRoots, promptSha256, model
   assert.equal(afterUpgrade.needsConfirmation, true);
 
   // Direct verification helper reports policyVersion mismatch reason.
-  const rawRow = studio.db.prepare('SELECT * FROM plans WHERE id = ?').get(planId);
+  const rawRow = studio.db.prepare('SELECT * FROM weave_plans WHERE id = ?').get(planId);
   const verdict = verifyPlanRiskAcknowledgment(rawRow, {
     policyVersion: RISK_POLICY_VERSION + 1,
     storageOptions,
@@ -386,7 +386,7 @@ test('runtime beforeTool enforces path boundary and symlink escape guards for sc
   const registry = durable.createRegistry();
   registry.install(permissionsExt);
   registry.install(toolsExt);
-  const storage = await openDurableStorage(dbPath, { prefix: 'durable_', busyTimeoutMs: 15_000 });
+  const storage = await openDurableStorage(dbPath, { prefix: 'weave_durable_', busyTimeoutMs: 15_000 });
   const harness = await durable.Harness.open(storage, { models, registry }, context);
   harness.resume();
   t.after(async () => {

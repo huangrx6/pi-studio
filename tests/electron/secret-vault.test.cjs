@@ -68,10 +68,10 @@ test('Studio database encrypts secret values and OAuth state at rest', () => {
       'oauth-access',
     );
     const secretRow = database.db.prepare(
-      'SELECT value FROM secret_values WHERE name = ?',
+      'SELECT value FROM weave_secret_values WHERE name = ?',
     ).get('TEST_TOKEN');
     const oauthRow = database.db.prepare(
-      'SELECT value FROM mcp_oauth_states WHERE server_url = ?',
+      'SELECT value FROM weave_mcp_oauth_states WHERE server_url = ?',
     ).get('https://mcp.example.test');
     assert.doesNotMatch(secretRow.value, /secret-value-123/);
     assert.doesNotMatch(oauthRow.value, /oauth-access/);

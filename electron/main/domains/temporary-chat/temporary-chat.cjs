@@ -263,7 +263,7 @@ async function openTemporaryRuntime() {
     const studioModels = await getStudioModelsRuntime();
     getStudioDatabase();
     const storage = await openDurableStorage(databasePath(), {
-      prefix: 'pi_temporary_',
+      prefix: 'weave_temporary_',
       busyTimeoutMs: 15_000,
     });
     const registry = durableRuntime.durable.createRegistry();

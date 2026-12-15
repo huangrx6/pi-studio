@@ -55,15 +55,15 @@ function createRemoteWorkspacesManager({
     const rows = hostId
       ? db.prepare(`
           SELECT w.*, h.name AS host_name, h.username AS host_user, h.host AS host_addr, h.port AS host_port
-          FROM remote_workspaces w
-          LEFT JOIN remote_hosts h ON h.id = w.host_id
+          FROM weave_remote_workspaces w
+          LEFT JOIN weave_remote_hosts h ON h.id = w.host_id
           WHERE w.host_id = ?
           ORDER BY w.name ASC, w.created_at ASC
         `).all(hostId)
       : db.prepare(`
           SELECT w.*, h.name AS host_name, h.username AS host_user, h.host AS host_addr, h.port AS host_port
-          FROM remote_workspaces w
-          LEFT JOIN remote_hosts h ON h.id = w.host_id
+          FROM weave_remote_workspaces w
+          LEFT JOIN weave_remote_hosts h ON h.id = w.host_id
           ORDER BY h.name ASC, w.name ASC, w.created_at ASC
         `).all();
     return rows.map(rowToDto);
@@ -74,8 +74,8 @@ function createRemoteWorkspacesManager({
     const db = resolveDb().db;
     const row = db.prepare(`
       SELECT w.*, h.name AS host_name, h.username AS host_user, h.host AS host_addr, h.port AS host_port
-      FROM remote_workspaces w
-      LEFT JOIN remote_hosts h ON h.id = w.host_id
+      FROM weave_remote_workspaces w
+      LEFT JOIN weave_remote_hosts h ON h.id = w.host_id
       WHERE w.id = ?
     `).get(id);
     return row ? rowToDto(row) : null;
@@ -86,7 +86,7 @@ function createRemoteWorkspacesManager({
     const now = Date.now();
     const hostId = typeof input.hostId === 'string' ? input.hostId.trim() : '';
     if (!hostId) throw new Error('请选择关联的远程主机');
-    const hostExists = db.prepare('SELECT id FROM remote_hosts WHERE id = ?').get(hostId);
+    const hostExists = db.prepare('SELECT id FROM weave_remote_hosts WHERE id = ?').get(hostId);
     if (!hostExists) throw new Error('关联的远程主机不存在');
 
     const name = normalizeWorkspaceName(input.name);
@@ -94,12 +94,12 @@ function createRemoteWorkspacesManager({
     const description = normalizeDescription(input.description);
 
     const existing = input.id
-      ? db.prepare('SELECT id FROM remote_workspaces WHERE id = ?').get(input.id)
+      ? db.prepare('SELECT id FROM weave_remote_workspaces WHERE id = ?').get(input.id)
       : null;
     const id = existing ? existing.id : randomUUID();
 
     const dup = db.prepare(
-      'SELECT id, name FROM remote_workspaces WHERE host_id = ? AND remote_path = ? AND id != ?',
+      'SELECT id, name FROM weave_remote_workspaces WHERE host_id = ? AND remote_path = ? AND id != ?',
     ).get(hostId, remotePath, id);
     if (dup) {
       throw new Error(`该主机已存在相同目录的工作区「${dup.name}」`);
@@ -107,13 +107,13 @@ function createRemoteWorkspacesManager({
 
     if (existing) {
       db.prepare(`
-        UPDATE remote_workspaces
+        UPDATE weave_remote_workspaces
         SET host_id = ?, name = ?, remote_path = ?, description = ?, updated_at = ?
         WHERE id = ?
       `).run(hostId, name, remotePath, description, now, id);
     } else {
       db.prepare(`
-        INSERT INTO remote_workspaces(id, host_id, name, remote_path, description, created_at, updated_at)
+        INSERT INTO weave_remote_workspaces(id, host_id, name, remote_path, description, created_at, updated_at)
         VALUES (?, ?, ?, ?, ?, ?, ?)
       `).run(id, hostId, name, remotePath, description, now, now);
     }
@@ -122,7 +122,7 @@ function createRemoteWorkspacesManager({
 
   function deleteWorkspace(id) {
     const db = resolveDb().db;
-    db.prepare('DELETE FROM remote_workspaces WHERE id = ?').run(id);
+    db.prepare('DELETE FROM weave_remote_workspaces WHERE id = ?').run(id);
     return { ok: true };
   }
 

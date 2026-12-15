@@ -155,7 +155,9 @@ export function useSettingsWorkspace(options: SettingsWorkspaceOptions) {
   const settingsFocusSeqRef = useRef(0);
   const [requestEventsFilter, setRequestEventsFilter] = useState<RequestEventsInitialFilter | undefined>();
   const [pluginSection, setPluginSection] = useState<PluginWorkspaceSection>(() => readCachedNavigation().pluginSection);
-  const [agentSection, setAgentSection] = useState<import('../layout/app-shell-config').AgentConfigSection>('main');
+  const [agentSection, setAgentSection] = useState<import('../layout/app-shell-config').AgentConfigSection>('engines');
+  const [agentRolesSection, setAgentRolesSection] = useState<import('../layout/app-shell-config').AgentRolesSection>('bots');
+  const [agentProfileSection, setAgentProfileSection] = useState<import('../layout/app-shell-config').AgentProfilesSection>('tools');
   const [settingsData, setSettingsData] = useState<SettingsSnapshot | null>(null);
   const [extensionInstallerOpen, setExtensionInstallerOpen] = useState(false);
   const [extensionInstallPreview, setExtensionInstallPreview] = useState<ExtensionInstallPreview | null>(null);
@@ -313,6 +315,10 @@ export function useSettingsWorkspace(options: SettingsWorkspaceOptions) {
     onOpenPluginHub,
     agentSection,
     setAgentSection,
+    agentRolesSection,
+    setAgentRolesSection,
+    agentProfileSection,
+    setAgentProfileSection,
     settingsData,
     setSettingsData,
     setSettingsError,
@@ -530,6 +536,10 @@ export function useSettingsWorkspace(options: SettingsWorkspaceOptions) {
     onOpenPluginHub,
     agentSection,
     setAgentSection,
+    agentRolesSection,
+    setAgentRolesSection,
+    agentProfileSection,
+    setAgentProfileSection,
     settingsData,
     setSettingsData,
     defaultModelBusy,

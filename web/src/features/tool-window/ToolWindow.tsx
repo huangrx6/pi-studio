@@ -678,7 +678,7 @@ function ToolGroup({ group, selected, visible, detached, alwaysOnTop, globalPaus
                   <span className="tool-picker-emblem" aria-hidden="true">{Icon && <Icon />}</span>
                   <span className="tool-picker-copy">
                     <strong>{label}</strong>
-                    <span>{id === 'terminal' ? '在当前项目目录打开交互终端' : '在悬浮面板中浏览网页与本地服务'}</span>
+                    <span>{id === 'terminal' ? '在当前项目打开交互终端' : '浏览网页与本地服务'}</span>
                   </span>
                   {shortcut && <Shortcut keys={shortcut} />}
                 </button>

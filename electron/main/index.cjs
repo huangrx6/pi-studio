@@ -64,52 +64,30 @@ const {
 } = require('./domains/updates/updater.cjs');
 
 // Electron 的 userData（Chromium 缓存、Cookies、单实例锁）留在系统默认位置；
-// Studio 自己的数据放在 ~/.pi-studio，由 core/studio-paths.cjs 统一提供。
+// Studio 自己的数据放在 ~/.weave，由 core/studio-paths.cjs 统一提供。
 // PI_STUDIO_USER_DATA 覆盖时两者合一，供测试与 QA 使用一次性目录。
 const {
   cleanLegacyChromiumData,
   migrateStudioData,
+  migrateDatabaseFilename,
+  moveLegacyDirectory,
   migrateStudioLayout,
   pruneEmptyManagedDirectories,
 } = require('./core/user-data.cjs');
 const { isDevDataRoot, studioDataDirectory } = require('./core/studio-paths.cjs');
 const studioData = studioDataDirectory();
-if (process.env.PI_STUDIO_USER_DATA) {
-  const override = path.resolve(process.env.PI_STUDIO_USER_DATA);
-  fs.mkdirSync(override, { recursive: true });
-  app.setPath('userData', override);
-} else if (isDevDataRoot()) {
-  fs.mkdirSync(studioData, { recursive: true });
-  const devUserData = path.join(app.getPath('appData'), 'pi-studio-dev');
-  fs.mkdirSync(devUserData, { recursive: true });
-  app.setPath('userData', devUserData);
-  console.info(
-    `[pi-studio] 开发模式使用独立数据目录：${studioData}（userData：${devUserData}；如需临时指向正式数据，可设置 PI_STUDIO_USER_DATA=~/.pi-studio）`,
-  );
-} else {
-  // Keep packaged Chromium storage and the legacy migration source stable across the display-name change.
-  const previousProfile = path.join(app.getPath('appData'), 'Pi Studio');
-  if (fs.existsSync(previousProfile)) app.setPath('userData', previousProfile);
-  try {
-    // 首次升级：把旧 userData 里的 Studio 条目复制过来（旧目录保留）。
-    const result = migrateStudioData({ legacy: app.getPath('userData'), target: studioData });
-    if (result.migrated) console.log(`Studio 数据已迁移到 ${studioData}`);
-    const removed = cleanLegacyChromiumData({ target: studioData });
-    if (removed.length > 0) console.log(`已清理误搬的 Chromium 文件：${removed.join('、')}`);
-    const layout = migrateStudioLayout({ target: studioData });
-    if (layout.moved.length > 0) console.log(`已整理 Studio 目录结构：${layout.moved.length} 项`);
-    const pruned = pruneEmptyManagedDirectories({ target: studioData });
-    if (pruned.length > 0) console.log(`已修剪 ${pruned.length} 个空托管目录`);
-  } catch (error) {
-    console.error('Studio 数据目录准备失败：', error);
-  }
-  fs.mkdirSync(studioData, { recursive: true });
+const overrideProfile = process.env.PI_STUDIO_USER_DATA;
+const dev = isDevDataRoot();
+const appData = app.getPath('appData');
+const profile = overrideProfile ? studioData : path.join(appData, dev ? 'Weave-dev' : 'Weave');
+if (!overrideProfile) {
+  moveLegacyDirectory(path.join(appData, dev ? 'pi-studio-dev' : 'pi-studio'), profile);
+  if (!dev) moveLegacyDirectory(path.join(appData, 'Pi Studio'), profile);
 }
-{
-  const resolvedUserData = app.getPath('userData');
-  app.setName('Weave');
-  app.setPath('userData', resolvedUserData);
-}
+fs.mkdirSync(profile, { recursive: true, mode: 0o700 });
+app.setName('Weave');
+app.setPath('userData', profile);
+app.setPath('sessionData', profile);
 
 let startupGate;
 const primaryInstance = installSingleInstanceGuard(app, () => {
@@ -117,6 +95,19 @@ const primaryInstance = installSingleInstanceGuard(app, () => {
 });
 
 if (primaryInstance) {
+  if (!overrideProfile) {
+    const previous = path.join(path.dirname(studioData), dev ? '.pi-studio-dev' : '.pi-studio');
+    moveLegacyDirectory(previous, studioData);
+    if (!dev) migrateStudioData({ legacy: profile, target: studioData });
+  }
+  fs.mkdirSync(studioData, { recursive: true, mode: 0o700 });
+  if (!process.env.PI_STUDIO_DB) migrateDatabaseFilename(studioData);
+  if (!overrideProfile && !dev) {
+    cleanLegacyChromiumData({ target: studioData });
+    migrateStudioLayout({ target: studioData });
+    pruneEmptyManagedDirectories({ target: studioData });
+  }
+
   // Single-writer guarantee: crash logging, IPC observation, and logger file I/O
   // are installed strictly AFTER `requestSingleInstanceLock()` succeeds.
   installCrashLogging({ processObj: process, app, getLogger: getAppLogger });

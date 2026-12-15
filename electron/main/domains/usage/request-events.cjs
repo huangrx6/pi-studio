@@ -66,7 +66,7 @@ function resolveRequestAttribution(db, request = {}) {
       if (!isCompaction && !request.sourceKind) {
         try {
           const planRun = db.db.prepare(
-            'SELECT 1 AS found FROM plan_runs WHERE session_id = ? OR session_id = ? LIMIT 1',
+            'SELECT 1 AS found FROM weave_plan_runs WHERE session_id = ? OR session_id = ? LIMIT 1',
           ).get(direct.id, conversationPublicId);
           if (planRun) sourceKind = 'plan';
         } catch {
@@ -77,7 +77,7 @@ function resolveRequestAttribution(db, request = {}) {
       // 2. Temporary chat
       try {
         const temp = db.db.prepare(
-          'SELECT id, title FROM temporary_chats WHERE durable_id = ? LIMIT 1',
+          'SELECT id, title FROM weave_temporary_chats WHERE durable_id = ? LIMIT 1',
         ).get(Number(rawId));
         if (temp) {
           sourceKind = isCompaction ? 'compaction' : 'temporary';
@@ -93,7 +93,7 @@ function resolveRequestAttribution(db, request = {}) {
       if (!conversationPublicId) {
         try {
           const hasDurableTable = db.db.prepare(
-            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'durable_conversations'",
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'weave_durable_conversations'",
           ).get();
           if (hasDurableTable) {
             const owner = db.db.prepare(`
@@ -101,13 +101,13 @@ function resolveRequestAttribution(db, request = {}) {
                 SELECT CAST(? AS INTEGER), 0
                 UNION ALL
                 SELECT c.owner_conversation_id, owners.depth + 1
-                FROM durable_conversations c
+                FROM weave_durable_conversations c
                 JOIN owners ON c.id = owners.id
                 WHERE c.owner_conversation_id IS NOT NULL AND owners.depth < 12
               )
               SELECT o.depth, conv.id, conv.public_id, conv.title, conv.workspace
               FROM owners o
-              JOIN conversations conv ON conv.id = CAST(o.id AS TEXT)
+              JOIN weave_conversations conv ON conv.id = CAST(o.id AS TEXT)
               ORDER BY o.depth ASC
               LIMIT 1
             `).get(rawId);
@@ -160,7 +160,7 @@ function resolveCredentialType(db, providerId) {
     if (typeof db.readCredential === 'function') {
       return db.readCredential(providerId)?.type || '';
     }
-    const row = db.db.prepare('SELECT value FROM credentials WHERE provider_id = ?').get(providerId);
+    const row = db.db.prepare('SELECT value FROM weave_credentials WHERE provider_id = ?').get(providerId);
     if (!row?.value) return '';
     const parsed = JSON.parse(row.value);
     return parsed?.type || '';
@@ -630,7 +630,7 @@ function resolveThreadConversationTargets(db, threadId) {
   let primaryConversationId = '';
   try {
     const threadRow = db.db.prepare(
-      'SELECT durable_conversation_id FROM team_threads WHERE id = ?',
+      'SELECT durable_conversation_id FROM weave_team_threads WHERE id = ?',
     ).get(threadId);
     const primary = typeof threadRow?.durable_conversation_id === 'string'
       ? threadRow.durable_conversation_id.trim()
@@ -646,7 +646,7 @@ function resolveThreadConversationTargets(db, threadId) {
   const likePattern = `${exactPrefix}-%`;
   try {
     const convRows = db.db.prepare(
-      'SELECT id, public_id FROM conversations WHERE public_id = ? OR public_id LIKE ?',
+      'SELECT id, public_id FROM weave_conversations WHERE public_id = ? OR public_id LIKE ?',
     ).all(exactPrefix, likePattern);
     for (const row of convRows) {
       if (row?.id !== undefined && row?.id !== null) durableIds.add(String(row.id));
@@ -742,7 +742,7 @@ function readConversationMetricsSummary(payload = {}, options = {}) {
         input_tokens, output_tokens, cache_read_tokens, cache_write_tokens,
         cost_usd, cost_breakdown_json,
         conversation_public_id, trace_conversation_key, trace_request_id
-      FROM request_events
+      FROM weave_request_events
       WHERE ${clauses.join(' OR ')}
       ORDER BY started_at ASC, request_id ASC
     `).all(...params);
@@ -760,7 +760,7 @@ function readConversationMetricsSummary(payload = {}, options = {}) {
         input_tokens, output_tokens, cache_read_tokens, cache_write_tokens,
         cost_usd, cost_breakdown_json,
         conversation_public_id, trace_conversation_key, trace_request_id
-      FROM request_events
+      FROM weave_request_events
       WHERE conversation_public_id = ? OR conversation_id = ? OR conversation_id = ?
       ORDER BY started_at ASC, request_id ASC
     `).all(publicId, durableId, rawCid);

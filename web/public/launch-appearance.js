@@ -17,9 +17,9 @@
   root.dataset.reducedMotion = preferences?.reducedMotion === true ? 'true' : 'false';
   const radiusPresets = {
     square: { tag: 0, control: 0, card: 0, panel: 0, round: 0 },
-    compact: { tag: 3, control: 6, card: 9, panel: 12, round: 999 },
-    standard: { tag: 4, control: 9, card: 14, panel: 18, round: 999 },
-    soft: { tag: 6, control: 10, card: 16, panel: 22, round: 999 },
+    compact: { tag: 2, control: 4, card: 6, panel: 8, round: 999 },
+    standard: { tag: 3, control: 6, card: 10, panel: 12, round: 999 },
+    soft: { tag: 4, control: 8, card: 12, panel: 16, round: 999 },
   };
   const radii = radiusPresets[preferences?.radiusStyle] || radiusPresets.standard;
   if (root.style) {

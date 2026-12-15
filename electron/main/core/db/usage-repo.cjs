@@ -55,7 +55,7 @@ class UsageRepo {
       : null;
     return this.transaction(() => {
       const accounted = this.db.prepare(`
-        INSERT OR IGNORE INTO conversation_metric_ledger(request_id, conversation_id, tokens, cost)
+        INSERT OR IGNORE INTO weave_conversation_metric_ledger(request_id, conversation_id, tokens, cost)
         VALUES (?, ?, ?, ?)
       `).run(
         requestId.slice(0, 320), conversation,
@@ -65,7 +65,7 @@ class UsageRepo {
       );
       if (Number(accounted.changes) === 0) return false;
       const inserted = this.db.prepare(`
-        INSERT OR IGNORE INTO conversation_metric_requests(
+        INSERT OR IGNORE INTO weave_conversation_metric_requests(
           request_id, conversation_id, started_at, finished_at, status,
           provider_id, model_id, tps, ttft_ms, duration_ms,
           input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, cost
@@ -89,10 +89,10 @@ class UsageRepo {
       );
       if (Number(inserted.changes) === 0) return false;
       this.db.prepare(`
-        DELETE FROM conversation_metric_requests
+        DELETE FROM weave_conversation_metric_requests
         WHERE conversation_id = ? AND request_id IN (
           SELECT request_id
-          FROM conversation_metric_requests
+          FROM weave_conversation_metric_requests
           WHERE conversation_id = ?
           ORDER BY finished_at DESC, request_id DESC
           LIMIT -1 OFFSET ?
@@ -108,13 +108,13 @@ class UsageRepo {
       : 4_096;
     const rows = conversationId
       ? this.db.prepare(`
-          SELECT * FROM conversation_metric_requests
+          SELECT * FROM weave_conversation_metric_requests
           WHERE conversation_id = ?
           ORDER BY finished_at DESC, request_id DESC
           LIMIT ?
         `).all(String(conversationId), Math.min(safeLimit, METRIC_REQUEST_HISTORY_LIMIT))
       : this.db.prepare(`
-          SELECT * FROM conversation_metric_requests
+          SELECT * FROM weave_conversation_metric_requests
           ORDER BY finished_at DESC, request_id DESC
           LIMIT ?
         `).all(safeLimit);
@@ -131,7 +131,7 @@ class UsageRepo {
         COUNT(*) AS requests,
         COALESCE(SUM(tokens), 0) AS tokens,
         COALESCE(SUM(cost), 0) AS cost
-      FROM conversation_metric_ledger
+      FROM weave_conversation_metric_ledger
       WHERE conversation_id = ?
     `).get(id);
     return {
@@ -178,7 +178,7 @@ class UsageRepo {
 
     return this.transaction(() => {
       const inserted = this.db.prepare(`
-        INSERT OR IGNORE INTO request_events(
+        INSERT OR IGNORE INTO weave_request_events(
           request_id, started_at, finished_at, day,
           conversation_id, conversation_public_id, conversation_title, workspace, source_kind,
           provider_id, model_id, api, reasoning, service_tier,
@@ -251,10 +251,10 @@ class UsageRepo {
   pruneRequestEvents({ maxTotal = REQUEST_EVENTS_LIMIT } = {}) {
     const limit = Number.isInteger(maxTotal) && maxTotal >= 0 ? maxTotal : REQUEST_EVENTS_LIMIT;
     const result = this.db.prepare(`
-      DELETE FROM request_events
+      DELETE FROM weave_request_events
       WHERE request_id IN (
         SELECT request_id
-        FROM request_events
+        FROM weave_request_events
         ORDER BY finished_at DESC, request_id DESC
         LIMIT -1 OFFSET ?
       )
@@ -320,7 +320,7 @@ class UsageRepo {
     }
     if (filter.hasTraceOnly) {
       clauses.push(`EXISTS (
-        SELECT 1 FROM conversation_request_traces t
+        SELECT 1 FROM weave_conversation_request_traces t
         WHERE t.conversation_id = e.trace_conversation_key
           AND t.request_id = e.trace_request_id
       )`);
@@ -351,9 +351,9 @@ class UsageRepo {
     const { clauses, params } = this.buildRequestEventsWhere(filter);
     const baseWhere = clauses.length ? `WHERE ${clauses.join(' AND ')}` : '';
     const joins = `
-      LEFT JOIN conversations c ON c.public_id = e.conversation_public_id
-      LEFT JOIN model_catalog mc ON mc.provider_id = e.provider_id AND mc.model_id = e.model_id
-      LEFT JOIN model_providers mp ON mp.id = e.provider_id
+      LEFT JOIN weave_conversations c ON c.public_id = e.conversation_public_id
+      LEFT JOIN weave_model_catalog mc ON mc.provider_id = e.provider_id AND mc.model_id = e.model_id
+      LEFT JOIN weave_model_providers mp ON mp.id = e.provider_id
     `;
 
     const summaryRow = this.db.prepare(`
@@ -373,7 +373,7 @@ class UsageRepo {
         COALESCE(SUM(CASE WHEN e.pricing_status IN ('provider_reported', 'user_override', 'catalog_exact', 'catalog_inferred') AND e.cost_currency = 'USD' THEN e.cost_usd ELSE 0 END), 0) AS total_native_usd,
         COALESCE(SUM(CASE WHEN (e.cache_read_tokens + e.cache_write_tokens) > 0 THEN e.cache_read_tokens ELSE 0 END), 0) AS cache_eligible_read,
         COALESCE(SUM(CASE WHEN (e.cache_read_tokens + e.cache_write_tokens) > 0 THEN (e.input_tokens + e.cache_read_tokens + e.cache_write_tokens) ELSE 0 END), 0) AS cache_eligible_total
-      FROM request_events e
+      FROM weave_request_events e
       ${joins}
       ${baseWhere}
     `).get(...params);
@@ -384,7 +384,7 @@ class UsageRepo {
       const midOffset = Math.floor(totalCount / 2);
       const midRow = this.db.prepare(`
         SELECT e.duration_ms
-        FROM request_events e
+        FROM weave_request_events e
         ${joins}
         ${baseWhere}
         ORDER BY e.duration_ms ASC
@@ -416,11 +416,11 @@ class UsageRepo {
         c.title AS live_conversation_title,
         (c.public_id IS NOT NULL) AS conversation_exists,
         EXISTS (
-          SELECT 1 FROM conversation_request_traces t
+          SELECT 1 FROM weave_conversation_request_traces t
           WHERE t.conversation_id = e.trace_conversation_key
             AND t.request_id = e.trace_request_id
         ) AS has_trace
-      FROM request_events e
+      FROM weave_request_events e
       ${joins}
       ${pageWhere}
       ORDER BY e.finished_at DESC, e.request_id DESC
@@ -468,12 +468,12 @@ class UsageRepo {
         c.title AS live_conversation_title,
         (c.public_id IS NOT NULL) AS conversation_exists,
         EXISTS (
-          SELECT 1 FROM conversation_request_traces t
+          SELECT 1 FROM weave_conversation_request_traces t
           WHERE t.conversation_id = e.trace_conversation_key
             AND t.request_id = e.trace_request_id
         ) AS has_trace
-      FROM request_events e
-      LEFT JOIN conversations c ON c.public_id = e.conversation_public_id
+      FROM weave_request_events e
+      LEFT JOIN weave_conversations c ON c.public_id = e.conversation_public_id
       WHERE e.request_id = ?
     `).get(id);
     return normalizeRequestEventRow(row);
@@ -494,12 +494,12 @@ class UsageRepo {
           c.title AS live_conversation_title,
           (c.public_id IS NOT NULL) AS conversation_exists,
           EXISTS (
-            SELECT 1 FROM conversation_request_traces t
+            SELECT 1 FROM weave_conversation_request_traces t
             WHERE t.conversation_id = e.trace_conversation_key
               AND t.request_id = e.trace_request_id
           ) AS has_trace
-        FROM request_events e
-        LEFT JOIN conversations c ON c.public_id = e.conversation_public_id
+        FROM weave_request_events e
+        LEFT JOIN weave_conversations c ON c.public_id = e.conversation_public_id
         WHERE (e.conversation_public_id = ? OR e.conversation_id = ?)
           AND e.durable_task_id IN (${placeholders})
         ORDER BY e.started_at ASC, e.request_id ASC
@@ -514,12 +514,12 @@ class UsageRepo {
           c.title AS live_conversation_title,
           (c.public_id IS NOT NULL) AS conversation_exists,
           EXISTS (
-            SELECT 1 FROM conversation_request_traces t
+            SELECT 1 FROM weave_conversation_request_traces t
             WHERE t.conversation_id = e.trace_conversation_key
               AND t.request_id = e.trace_request_id
           ) AS has_trace
-        FROM request_events e
-        LEFT JOIN conversations c ON c.public_id = e.conversation_public_id
+        FROM weave_request_events e
+        LEFT JOIN weave_conversations c ON c.public_id = e.conversation_public_id
         WHERE (e.conversation_public_id = ? OR e.conversation_id = ?)
           AND e.started_at >= ?
           AND e.started_at <= ?
@@ -553,8 +553,8 @@ class UsageRepo {
         COALESCE(c.archived, 0) AS archived,
         COUNT(*) AS requests,
         MAX(e.finished_at) AS last_at
-      FROM request_events e
-      LEFT JOIN conversations c ON c.public_id = e.conversation_public_id
+      FROM weave_request_events e
+      LEFT JOIN weave_conversations c ON c.public_id = e.conversation_public_id
       WHERE ${clauses.join(' AND ')}
       GROUP BY e.conversation_public_id
       ORDER BY last_at DESC
@@ -580,7 +580,7 @@ class UsageRepo {
     const where = clauses.length ? `WHERE ${clauses.join(' AND ')}` : '';
     return this.db.prepare(`
       SELECT provider_id, model_id, COUNT(*) AS requests
-      FROM request_events
+      FROM weave_request_events
       ${where}
       GROUP BY provider_id, model_id
       ORDER BY requests DESC
@@ -597,11 +597,11 @@ class UsageRepo {
       ? "WHERE provider_id = ? AND model_id = ? AND pricing_status IN ('unpriced', 'catalog_inferred')"
       : "WHERE provider_id = ? AND model_id = ? AND pricing_status <> 'provider_reported'";
     const rows = this.db.prepare(`
-      SELECT * FROM request_events ${where}
+      SELECT * FROM weave_request_events ${where}
     `).all(providerId, modelId);
     if (!rows.length) return 0;
     const update = this.db.prepare(`
-      UPDATE request_events
+      UPDATE weave_request_events
       SET cost_usd = ?, cost_native = ?, cost_currency = ?, fx_rate_to_usd = ?,
           pricing_status = ?, cost_breakdown_json = ?
       WHERE request_id = ?
@@ -651,7 +651,7 @@ class UsageRepo {
     };
     return this.transaction(() => {
       const inserted = this.db.prepare(`
-        INSERT OR IGNORE INTO usage_request_ledger(request_id, recorded_at)
+        INSERT OR IGNORE INTO weave_usage_request_ledger(request_id, recorded_at)
         VALUES (?, ?)
       `).run(requestId.slice(0, 320), at);
       if (Number(inserted.changes) === 0) return false;
@@ -701,7 +701,7 @@ class UsageRepo {
         COALESCE(SUM(cost), 0) AS cost,
         COALESCE(SUM(requests), 0) AS requests,
         COUNT(DISTINCT day) AS active_days
-      FROM usage_daily
+      FROM weave_usage_daily
       ${where}
     `).get(...params);
     return {
@@ -721,7 +721,7 @@ class UsageRepo {
         SUM(cache_write_tokens) AS cache_write_tokens,
         SUM(cost) AS cost,
         SUM(requests) AS requests
-      FROM usage_daily
+      FROM weave_usage_daily
       ${where}
       GROUP BY day
       ORDER BY day ASC
@@ -741,7 +741,7 @@ class UsageRepo {
         SUM(cache_write_tokens) AS cache_write_tokens,
         SUM(cost) AS cost,
         SUM(requests) AS requests
-      FROM usage_daily
+      FROM weave_usage_daily
       ${where}
       GROUP BY provider_id, model_id
       ORDER BY input_tokens + output_tokens + cache_read_tokens + cache_write_tokens DESC
@@ -766,7 +766,7 @@ class UsageRepo {
         SUM(cache_write_tokens) AS cache_write_tokens,
         SUM(cost) AS cost,
         SUM(requests) AS requests
-      FROM usage_daily
+      FROM weave_usage_daily
       ${where}
       GROUP BY day, provider_id, model_id
       ORDER BY day ASC, provider_id ASC, model_id ASC

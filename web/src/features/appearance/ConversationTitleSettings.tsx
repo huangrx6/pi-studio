@@ -152,7 +152,7 @@ export function ConversationTitleSettings({ models = [] }: Props) {
     <PreferenceGroup title="画板与对话命名" summary={groupSummary} defaultOpen>
       <PreferenceRow
         title="AI 自动命名"
-        description="首条消息后异步识别意图，自动提炼画板与临时对话名称。"
+        description="发送首条消息后，自动根据内容生成画板与临时对话标题。"
         className="general-setting-row"
         copyClassName="general-setting-label"
         descriptionClassName="general-setting-description"

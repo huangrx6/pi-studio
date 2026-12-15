@@ -124,7 +124,7 @@ test('Hard guardrails: nesting depth <= 4, circuit breaker at 3 consecutive fail
       ownerGeneration: 1,
       hostBootId: 'boot-uuid-1',
     });
-    const rawRow = studioDb.db.prepare('SELECT launch_token_sha256 FROM remote_placements WHERE request_key = ?').get(placement.requestKey);
+    const rawRow = studioDb.db.prepare('SELECT launch_token_sha256 FROM weave_remote_placements WHERE request_key = ?').get(placement.requestKey);
     assert.notEqual(rawRow.launch_token_sha256, launchToken);
     assert.equal(rawRow.launch_token_sha256.length, 64);
     store.transitionPlacement(placement.requestKey, 'failed', { neverSentAt: Date.now() });

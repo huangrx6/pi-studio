@@ -32,10 +32,10 @@ type ProjectGalleryViewProps = {
 };
 
 const modes: Array<{ value: TeamThreadLaunchMode; label: string; description: string; placeholder: string }> = [
-  { value: 'direct', label: '直接执行', description: '由一位执行者立即开始任务', placeholder: '描述要完成的任务…' },
-  { value: 'plan', label: '先做计划', description: '先拆分步骤，等你批准后再分派', placeholder: '描述目标，先生成可修改的执行计划…' },
-  { value: 'autonomous', label: '自动交付', description: '全自动主控分派任务，测试及独立审查通过后合入本地分支', placeholder: '描述需求和验收标准，主控会自动拆解并在本地交付…' },
-  { value: 'race', label: '对比两种方案', description: '两位执行者并行工作，由你选择结果', placeholder: '描述任务，两个方案将在独立工作区并行执行…' },
+  { value: 'direct', label: '直接执行', description: '立即开始执行任务，不先出计划', placeholder: '描述要完成的任务…' },
+  { value: 'plan', label: '先做计划', description: '先拆解执行步骤，等你确认后再分工推进', placeholder: '描述目标，先生成可修改的执行计划…' },
+  { value: 'autonomous', label: '自动交付', description: '自动拆解并并行完成，测试与审查通过后合并到本地', placeholder: '描述需求和验收标准，系统会自动拆解并在本地交付…' },
+  { value: 'race', label: '对比两种方案', description: '同时生成两套实现，完成后由你择优', placeholder: '描述任务，两个方案将在独立副本中并行执行…' },
 ];
 
 function GalleryEmptyArt() {
@@ -287,7 +287,7 @@ export function ProjectGalleryView({ cwd, projectName, threads, onOpenBoard, onD
     if (!onDeleteBoard || deletingId) return;
     const ok = await confirmation.confirm({
       title: `永久删除画板「${thread.title}」？`,
-      description: '将终止所有关联进程并删除该画板的线程记录、子线程、隔离 Worktree 及共享黑板产物。此操作无法恢复。',
+      description: '将停止运行中的任务并删除该画板的对话记录、子任务与临时代码副本。此操作无法恢复。',
       confirmLabel: '确认删除',
       tone: 'danger',
       kind: 'delete',

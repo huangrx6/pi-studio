@@ -94,7 +94,7 @@ test('provider configuration and encrypted API key commit together, with an expl
   assert.equal(result.committed, true); assert.equal(result.projection.status, 'ready'); assert.equal(result.projection.value.settings.cwd, '/synthetic/A');
   assert.ok(result.projection.value.models); assert.equal(db.getProvider('gateway').name, 'Gateway');
   assert.deepEqual(db.readCredential('gateway'), { type: 'api_key', key: SECRET });
-  const stored = JSON.parse(db.db.prepare('SELECT value FROM credentials WHERE provider_id = ?').get('gateway').value);
+  const stored = JSON.parse(db.db.prepare('SELECT value FROM weave_credentials WHERE provider_id = ?').get('gateway').value);
   assert.equal(stored.format, 'safeStorage-v1'); noSecrets(stored); noSecrets(result);
 });
 
@@ -103,7 +103,7 @@ test('safeStorage and credential SQL failures roll back existing and newly inser
   await call('pi:add-provider', provider({ apiKey: 'previous-key' })); const original = db.getProvider('gateway');
   for (const kind of ['unavailable', 'encryption', 'sql']) {
     control.encryptionAvailable = kind !== 'unavailable'; control.encryptFailure = kind === 'encryption';
-    if (kind === 'sql') db.db.exec(`CREATE TRIGGER fail_credential BEFORE INSERT ON credentials BEGIN SELECT RAISE(ABORT, '${SECRET}'); END;`);
+    if (kind === 'sql') db.db.exec(`CREATE TRIGGER fail_credential BEFORE INSERT ON weave_credentials BEGIN SELECT RAISE(ABORT, '${SECRET}'); END;`);
     for (const id of ['gateway', 'new-gateway']) {
       await assert.rejects(call('pi:add-provider', provider({ providerId: id, name: 'Must roll back', apiKey: SECRET })), error => {
         assert.match(error.message, /均未更改/); noSecrets(error.message); return true;
@@ -141,7 +141,7 @@ test('custom model saves have the same commit contract, preserve model metadata,
   control.fail = 'rebuild'; result = await call('pi:add-custom-model', { ...input, name: 'Saved despite refresh failure' });
   assert.equal(result.projection.status, 'error'); assert.equal(db.getModel('gateway', 'reasoner').name, 'Saved despite refresh failure'); noSecrets(result);
   const original = db.getModel('gateway', 'reasoner');
-  db.db.exec(`CREATE TRIGGER fail_model BEFORE INSERT ON model_catalog BEGIN SELECT RAISE(ABORT, '${SECRET}'); END;`);
+  db.db.exec(`CREATE TRIGGER fail_model BEFORE INSERT ON weave_model_catalog BEGIN SELECT RAISE(ABORT, '${SECRET}'); END;`);
   await assert.rejects(call('pi:add-custom-model', { ...input, name: 'Must roll back' }), error => { assert.match(error.message, /配置未更改/); noSecrets(error.message); return true; });
   assert.deepEqual(db.getModel('gateway', 'reasoner'), original);
 });
@@ -204,7 +204,7 @@ test('batch import rolls back earlier updates and inserts when a later row fails
   const { db, control, call } = harness(t); await call('pi:add-provider', provider());
   db.upsertModel({ providerId: 'gateway', modelId: 'existing', name: 'Original', enabled: false, source: 'builtin', reasoning: true, thinkingLevels: ['low', 'high'] });
   const original = db.getModel('gateway', 'existing'), rebuilds = control.rebuilds;
-  db.db.exec(`CREATE TRIGGER fail_import BEFORE INSERT ON model_catalog WHEN NEW.model_id = 'fail' BEGIN SELECT RAISE(ABORT, '${SECRET}'); END;`);
+  db.db.exec(`CREATE TRIGGER fail_import BEFORE INSERT ON weave_model_catalog WHEN NEW.model_id = 'fail' BEGIN SELECT RAISE(ABORT, '${SECRET}'); END;`);
   const models = [{ id: 'existing', name: 'Changed' }, { id: 'inserted' }, { id: 'fail' }];
   await assert.rejects(call('pi:import-provider-models', { providerId: 'gateway', models }), error => { assert.match(error.message, /所选模型均未更改/); noSecrets(error.message); return true; });
   assert.deepEqual(db.getModel('gateway', 'existing'), original); assert.equal(db.getModel('gateway', 'inserted'), undefined); assert.equal(control.rebuilds, rebuilds);
@@ -219,7 +219,7 @@ test('provider deletion rolls back removed catalog, credentials and defaults on 
   const { db, control, call } = harness(t); await call('pi:add-provider', provider({ apiKey: SECRET }));
   db.upsertModel({ providerId: 'gateway', modelId: 'existing' }); db.setSetting('studio.models.defaultModelRef', 'gateway/existing');
   const original = db.getModel('gateway', 'existing'), rebuilds = control.rebuilds;
-  db.db.exec(`CREATE TRIGGER fail_provider_delete BEFORE DELETE ON model_providers BEGIN SELECT RAISE(ABORT, '${SECRET}'); END;`);
+  db.db.exec(`CREATE TRIGGER fail_provider_delete BEFORE DELETE ON weave_model_providers BEGIN SELECT RAISE(ABORT, '${SECRET}'); END;`);
   await assert.rejects(call('pi:remove-provider', { providerId: 'gateway' }), error => { assert.match(error.message, /均未更改/); noSecrets(error.message); return true; });
   assert.ok(db.getProvider('gateway')); assert.deepEqual(db.getModel('gateway', 'existing'), original); assert.equal(db.readCredential('gateway').key, SECRET);
   assert.equal(db.getSetting('studio.models.defaultModelRef'), 'gateway/existing'); assert.equal(control.rebuilds, rebuilds);
@@ -234,7 +234,7 @@ test('model bulk enablement rolls back when its local result read fails; provide
   db.listEnabledModels = () => { throw new Error(SECRET); };
   await assert.rejects(call('pi:set-enabled-models', { models: ['gateway/disabled'] }), error => { assert.match(error.message, /配置未更改/); noSecrets(error.message); return true; });
   db.listEnabledModels = read; assert.deepEqual(db.listModels(), originals); assert.equal(control.rebuilds, rebuilds);
-  db.db.exec(`CREATE TRIGGER fail_provider_toggle BEFORE UPDATE ON model_providers BEGIN SELECT RAISE(ABORT, '${SECRET}'); END;`);
+  db.db.exec(`CREATE TRIGGER fail_provider_toggle BEFORE UPDATE ON weave_model_providers BEGIN SELECT RAISE(ABORT, '${SECRET}'); END;`);
   await assert.rejects(call('pi:set-provider-enabled', { providerId: 'gateway', enabled: false }), error => { assert.match(error.message, /配置未更改/); noSecrets(error.message); return true; });
   assert.equal(db.getProvider('gateway').enabled, true); assert.equal(control.rebuilds, rebuilds);
 });
@@ -279,7 +279,7 @@ test('failed deletion does not invalidate a credential operation already queued 
   const entered = deferred(), held = deferred();
   const active = credentials.modify('gateway', async () => { entered.resolve(); await held.promise; return undefined; });
   await entered.promise;
-  db.db.exec(`CREATE TRIGGER fail_delete_epoch BEFORE DELETE ON model_providers BEGIN SELECT RAISE(ABORT, '${SECRET}'); END;`);
+  db.db.exec(`CREATE TRIGGER fail_delete_epoch BEFORE DELETE ON weave_model_providers BEGIN SELECT RAISE(ABORT, '${SECRET}'); END;`);
   const deletion = call('pi:remove-provider', { providerId: 'gateway' }); const rejected = assert.rejects(deletion, /均未更改/);
   const queued = credentials.modify('gateway', () => ({ type: 'api_key', key: 'valid-after-failed-delete' }));
   held.resolve(); await Promise.all([active, rejected, queued]);
@@ -345,7 +345,7 @@ test('standalone credential precommit failures reject safely and leave the store
     assert.match(error.message, /凭据保存失败，凭据未更改/); noSecrets(error.message); return true;
   });
   control.encryptFailure = false;
-  db.db.exec(`CREATE TRIGGER fail_key_delete BEFORE DELETE ON credentials BEGIN SELECT RAISE(ABORT, '${SECRET}'); END;`);
+  db.db.exec(`CREATE TRIGGER fail_key_delete BEFORE DELETE ON weave_credentials BEGIN SELECT RAISE(ABORT, '${SECRET}'); END;`);
   await assert.rejects(call('pi:delete-key', { providerId: 'gateway' }), error => {
     assert.match(error.message, /凭据清除失败，凭据未更改/); noSecrets(error.message); return true;
   });

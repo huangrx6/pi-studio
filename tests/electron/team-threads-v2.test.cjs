@@ -106,11 +106,11 @@ function createFixture(t, { withGit = true } = {}) {
 test('SQLite schema drops legacy v1 tables, adds board columns and images, and preserves team_bots across upgrade', (t) => {
   const { studio, repo } = createFixture(t, { withGit: false });
   assert.equal(studio.db.prepare('PRAGMA user_version').get().user_version, SCHEMA_VERSION);
-  assert.ok(studio.db.prepare('PRAGMA table_info(team_bots)').all().some(column =>
+  assert.ok(studio.db.prepare('PRAGMA table_info(weave_team_bots)').all().some(column =>
     column.name === 'binding_configured' && column.notnull === 1));
 
   const threadCols = new Set(
-    studio.db.prepare('PRAGMA table_info(team_threads)').all().map((r) => r.name),
+    studio.db.prepare('PRAGMA table_info(weave_team_threads)').all().map((r) => r.name),
   );
   assert.equal(threadCols.has('board_nodes_json'), true, 'missing board_nodes_json column');
   assert.equal(threadCols.has('board_thumbnail_svg'), true, 'missing board_thumbnail_svg column');
@@ -124,7 +124,7 @@ test('SQLite schema drops legacy v1 tables, adds board columns and images, and p
   assert.equal(updatedBoard.boardThumbnailSvg, '<svg viewBox="0 0 120 80"></svg>');
 
   const tables = studio.db
-    .prepare(`SELECT name FROM sqlite_master WHERE type='table' AND name LIKE 'team_%' ORDER BY name`)
+    .prepare(`SELECT name FROM sqlite_master WHERE type='table' AND (name GLOB 'weave_team_*' OR name GLOB 'team_*') ORDER BY name`)
     .all()
     .map((r) => r.name);
   const tableSet = new Set(tables);
@@ -137,7 +137,7 @@ test('SQLite schema drops legacy v1 tables, adds board columns and images, and p
     'team_thread_events',
     'team_threads',
   ]) {
-    assert.equal(tableSet.has(required), true, `missing v2 table ${required}`);
+    assert.equal(tableSet.has('weave_' + required), true, `missing v2 table ${required}`);
   }
   for (const dropped of [
     'team_rooms',
@@ -148,7 +148,7 @@ test('SQLite schema drops legacy v1 tables, adds board columns and images, and p
     'team_board_task_runs',
     'team_squads',
   ]) {
-    assert.equal(tableSet.has(dropped), false, `legacy v1 table ${dropped} should be dropped`);
+    assert.equal(tableSet.has(dropped) || tableSet.has('weave_' + dropped), false, `legacy v1 table ${dropped} should be dropped`);
   }
 
   // Simulate upgrading from v50 with legacy v1 tables and an existing bot preset.
@@ -162,15 +162,15 @@ test('SQLite schema drops legacy v1 tables, adds board columns and images, and p
 
   const upgraded = getStudioDatabase();
   const afterTables = upgraded.db
-    .prepare(`SELECT name FROM sqlite_master WHERE type='table' AND name LIKE 'team_%' ORDER BY name`)
+    .prepare(`SELECT name FROM sqlite_master WHERE type='table' AND (name GLOB 'weave_team_*' OR name GLOB 'team_*') ORDER BY name`)
     .all()
     .map((r) => r.name);
   assert.equal(afterTables.includes('team_rooms'), false);
   assert.equal(afterTables.includes('team_board_tasks'), false);
-  assert.equal(afterTables.includes('team_threads'), true);
-  assert.equal(afterTables.includes('team_thread_blackboard'), true);
+  assert.equal(afterTables.includes('weave_team_threads'), true);
+  assert.equal(afterTables.includes('weave_team_thread_blackboard'), true);
 
-  const preserved = upgraded.db.prepare('SELECT id, name FROM team_bots WHERE id = ?').get(bot.id);
+  const preserved = upgraded.db.prepare('SELECT id, name FROM weave_team_bots WHERE id = ?').get(bot.id);
   assert.equal(preserved?.id, bot.id);
   assert.equal(preserved.name, '', 'role data only belongs to the profile library');
   assert.equal(require('../../electron/main/domains/team/index.cjs').getTeamBot(bot.id).name, '保留预设');
@@ -349,7 +349,7 @@ test('leader and relay preserve literal card syntax as public text without inter
   assert.deepEqual(replies.map(e => e.content), expected);
   assert.ok(replies.every(e => e.payload.readingVersion === 1 && !e.payload.boardDrawing));
   assert.ok(live.some(patch => patch.content === expected[1] && patch.payload.boardSeq > 0));
-  assert.equal(studio.db.prepare("SELECT count(*) AS n FROM team_thread_events WHERE payload_json LIKE '%shellHtml%'").get().n, 0);
+  assert.equal(studio.db.prepare("SELECT count(*) AS n FROM weave_team_thread_events WHERE payload_json LIKE '%shellHtml%'").get().n, 0);
 });
 
 test('worker result preserves JS boundary cases and quoted code for the declared downstream key', async t => {
@@ -556,11 +556,11 @@ test('startup pauses only the pending Durable requests for interrupted team turn
   const thread = createThread(repo, { title: '中断恢复' });
   updateThread(thread.id, { displayState: 'running', internalSubstate: 'working' });
   const event = appendThreadEvent(thread.id, { kind: 'agent_turn', payload: { streaming: true } });
-  db.exec('CREATE TEMP TABLE durable_submissions (conversation_id INTEGER, request_id TEXT, status TEXT)');
+  db.exec('CREATE TEMP TABLE weave_durable_submissions (conversation_id INTEGER, request_id TEXT, status TEXT)');
   const add = (id, publicId, requestId, status) => {
-    db.prepare(`INSERT INTO conversations(id, public_id, workspace, kind, title, created_at, updated_at)
+    db.prepare(`INSERT INTO weave_conversations(id, public_id, workspace, kind, title, created_at, updated_at)
                 VALUES (?, ?, ?, 'durable', 'test', 1, 1)`).run(String(id), publicId, repo);
-    db.prepare('INSERT INTO durable_submissions VALUES (?, ?, ?)').run(id, JSON.stringify(requestId), status);
+    db.prepare('INSERT INTO weave_durable_submissions VALUES (?, ?, ?)').run(id, JSON.stringify(requestId), status);
   };
   const name = `team-task-${thread.id}`;
   add(1, name, event.id, 'placed');

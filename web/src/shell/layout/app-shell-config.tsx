@@ -1,8 +1,8 @@
 import {
-  Activity, ArchiveRestore, ArrowLeftRight, BarChart3, Bell, Bot, Code2, Cpu, HardDrive, Inbox, Info, Keyboard, KeyRound,
-  Globe, Mic, Package, Palette, Monitor, Server, Settings, ShieldCheck, Wrench, AppWindow, Plug, FileCode2, Layers3,
+  Activity, ArchiveRestore, ArrowLeftRight, BarChart3, Bell, Bot, Cpu, HardDrive, Inbox, Info, Keyboard, KeyRound,
+  Globe, Mic, Package, Palette, Monitor, Server, Settings, AppWindow, Plug, FileCode2, Layers3,
   CalendarDays, FolderOpen, LayoutGrid, MessageCircleDashed, MessagesSquare,
-  MonitorSmartphone, PanelsTopLeft, QrCode, Smartphone, SquareTerminal, Terminal, UsersRound, Network, Workflow,
+  MonitorSmartphone, PanelsTopLeft, QrCode, Smartphone, SquareTerminal, Terminal, UsersRound,
 } from 'lucide-react';
 import { BranchIcon } from '../../features/git/git-icons';
 
@@ -113,51 +113,23 @@ export const settingsPages = [
   {
     id: 'agents',
     group: '智能体与安全',
-    label: '智能体配置',
-    icon: Bot,
-    keywords: ['项目线程', '临时对话', 'agent', '装配', '方案绑定'],
-  },
-  {
-    id: 'subagents',
-    group: '智能体与安全',
-    label: '子智能体',
-    icon: Network,
-    keywords: ['子代理', '多智能体', '角色', '并行', '预算', '工作树', 'worktree', 'subagent'],
-  },
-  {
-    id: 'team-engines',
-    group: '智能体与安全',
-    label: '外部 CLI 引擎',
+    label: '执行与协作',
     icon: Terminal,
-    keywords: ['CLI', '外部引擎', 'Claude', 'Codex', 'OpenCode', 'Gemini', 'Antigravity', 'Cursor', 'Kiro', 'Copilot', 'Qwen', 'Kimi', 'Droid', 'Aider', 'ACP', '连通性', '自检', '代理'],
+    keywords: ['执行与协作', '执行引擎', '外部引擎', 'CLI', 'Claude', 'Codex', 'OpenCode', 'Gemini', 'Antigravity', 'Cursor', 'Kiro', 'Copilot', 'Qwen', 'Kimi', 'Droid', 'Aider', 'ACP', '连通性', '自检', '多任务', '协作', '编排', '子智能体', '子代理', '并发', '安全阀', 'Team MCP', '自动审查', 'Worktree', '工作树', '预算', '画板图解', 'subagent', 'orchestration'],
   },
   {
-    id: 'team-orchestration',
+    id: 'agent-profiles',
     group: '智能体与安全',
-    label: '团队编排',
-    icon: Workflow,
-    keywords: ['编排', '多智能体', '并发', '安全阀', 'Team MCP', '桥接', '接力', '自动审查', 'Worktree', 'DAG', 'orchestration'],
+    label: '工具与权限',
+    icon: Layers3,
+    keywords: ['工具与权限', '能力方案', '智能体配置', '项目线程', '临时对话', '默认方案', '工具', '智能体工具', '命令', 'bash', '工具方案', '扩展工具', 'MCP', '权限', '权限策略', '授权', '批准', '规则', '安全', '策略', '权限方案', 'Harness', '提示词与运行', '提示词', '指令', 'prompt', 'AGENTS', '上下文', '重试', '超时', '压缩'],
   },
   {
-    id: 'tools',
+    id: 'agent-roles',
     group: '智能体与安全',
-    label: '智能体工具',
-    icon: Wrench,
-    keywords: ['工具', '命令', 'bash', '工具方案', '扩展工具', 'MCP', '临时对话'],
-  },
-  {
-    id: 'permissions',
-    group: '智能体与安全',
-    label: '权限策略',
-    icon: ShieldCheck,
-    keywords: ['授权', '批准', '规则', '安全', '权限', '策略', '工具覆盖', '权限方案', '临时对话'],
-  },
-  {
-    id: 'harness',
-    group: '智能体与安全',
-    label: '提示词与运行',
-    icon: Code2,
-    keywords: ['Harness', 'Harness 配置', '提示词', '指令', 'prompt', 'AGENTS', '上下文', '重试', '超时', '压缩', '临时对话'],
+    label: '角色管理',
+    icon: UsersRound,
+    keywords: ['角色管理', '角色', '角色预设', '角色模板', '角色与模板', 'Bot', '人设', '成员', '模板库', '团队成员', 'roles', 'templates', '智能体'],
   },
   {
     id: 'secrets',
@@ -170,7 +142,7 @@ export const settingsPages = [
   {
     id: 'floating-workspace',
     group: '工作台能力',
-    label: '浮动工作区',
+    label: '工具面板',
     icon: PanelsTopLeft,
     keywords: ['浮动', '浮动工作区', '工具面板', '浮窗', '状态栏', '浮动按钮', '终端目录', '全局', '按会话', '尺寸', '位置', '退出确认', 'floating', 'workspace', 'tool panel'],
   },
@@ -250,18 +222,31 @@ export type SettingsNavTab = typeof settingsPages[number]['id'];
 export type SettingsTab =
   | SettingsNavTab
   | PluginWorkspaceSection
+  | 'team-engines'
+  | 'subagents'
   | 'subagent-worktrees'
+  | 'team-orchestration'
   | 'temporary-chat'
   | 'main-agent'
+  | 'agent-templates'
+  | 'tools'
+  | 'permissions'
+  | 'harness'
   | 'model-pricing';
 
-/** Sub-tabs inside 设置 → 智能体配置. */
-export type AgentConfigSection = 'main' | 'temporary';
+/** Sub-tabs inside 设置 → 执行与协作. */
+export type AgentConfigSection = 'engines' | 'orchestration';
+/** Sub-tabs inside 设置 → 角色管理. */
+export type AgentRolesSection = 'bots' | 'templates';
+/** Sub-tabs inside 设置 → 工具与权限. */
+export type AgentProfilesSection = 'tools' | 'permissions' | 'harness';
 
 export type SettingsDestination = {
   tab: SettingsNavTab | 'plugins';
   pluginSection?: PluginWorkspaceSection;
   agentSection?: AgentConfigSection;
+  rolesSection?: AgentRolesSection;
+  profileSection?: AgentProfilesSection;
   anchor?: 'subagent-worktrees' | 'model-pricing';
 };
 
@@ -270,12 +255,17 @@ export function resolveSettingsDestination(tab: SettingsTab): SettingsDestinatio
   if (tab === 'plugins' || tab === 'mcp' || tab === 'skills' || tab === 'extensions') {
     return { tab: 'plugins', pluginSection: tab };
   }
-  if (tab === 'subagent-worktrees') return { tab: 'subagents', anchor: tab };
+  if (tab === 'subagent-worktrees') return { tab: 'agents', agentSection: 'orchestration', anchor: tab };
+  if (tab === 'subagents' || tab === 'team-orchestration') return { tab: 'agents', agentSection: 'orchestration' };
+  if (tab === 'team-engines' || tab === 'agents') return { tab: 'agents', agentSection: 'engines' };
   if (tab === 'model-pricing') return { tab: 'models', anchor: tab };
-  if (tab === 'subagents') return { tab: 'subagents' };
-  if (tab === 'temporary-chat') return { tab: 'agents', agentSection: 'temporary' };
-  if (tab === 'main-agent') return { tab: 'agents', agentSection: 'main' };
-  if (tab === 'agents') return { tab: 'agents', agentSection: 'main' };
+  if (tab === 'temporary-chat' || tab === 'main-agent' || tab === 'tools' || tab === 'agent-profiles') {
+    return { tab: 'agent-profiles', profileSection: 'tools' };
+  }
+  if (tab === 'permissions') return { tab: 'agent-profiles', profileSection: 'permissions' };
+  if (tab === 'harness') return { tab: 'agent-profiles', profileSection: 'harness' };
+  if (tab === 'agent-templates') return { tab: 'agent-roles', rolesSection: 'templates' };
+  if (tab === 'agent-roles') return { tab: 'agent-roles', rolesSection: 'bots' };
   return { tab };
 }
 

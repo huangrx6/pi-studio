@@ -92,7 +92,7 @@ test('removal restores original files and both metadata records if its database 
   const preview = await prepared('remove-rollback'), installed = skills.installPreparedSkill({ token: preview.token, cwd: workspace });
   skills.setSkillTrusted(installed.path, workspace, true);
   const db = getStudioDatabase(), receipt = db.getSkillInstallation(installed.baseDir);
-  db.db.exec("CREATE TRIGGER fail_skill_remove BEFORE DELETE ON project_resource_trust BEGIN SELECT RAISE(ABORT, 'fixture'); END;");
+  db.db.exec("CREATE TRIGGER fail_skill_remove BEFORE DELETE ON weave_project_resource_trust BEGIN SELECT RAISE(ABORT, 'fixture'); END;");
   t.after(() => db.db.exec('DROP TRIGGER IF EXISTS fail_skill_remove'));
   assert.throws(() => skills.removeSkill(installed.path, workspace), /fixture/);
   assert.ok(fs.existsSync(installed.path)); assert.deepEqual(db.getSkillInstallation(installed.baseDir), receipt);

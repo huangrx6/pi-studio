@@ -37,17 +37,17 @@ function parseJson(raw, fallback) {
 function reserveAutoBudget({ threadId, budgetKey, answerEventId, modelRef = '', jobId = randomUUID() }) {
   if (!threadId || !budgetKey || !answerEventId) return { reserved: false, reason: 'missing_key' };
   const studio = getStudioDatabase();
-  if (!hasTable(studio.db, 'team_board_budgets')) return { reserved: true, jobId, fallback: true };
+  if (!hasTable(studio.db, 'weave_team_board_budgets')) return { reserved: true, jobId, fallback: true };
   const now = Date.now();
   return studio.transaction(() => {
     const existing = studio.db.prepare(
-      'SELECT status, job_id, model_ref FROM team_board_budgets WHERE thread_id = ? AND budget_key = ?',
+      'SELECT status, job_id, model_ref FROM weave_team_board_budgets WHERE thread_id = ? AND budget_key = ?',
     ).get(threadId, budgetKey);
     if (existing) {
       return { reserved: false, reason: 'budget_exhausted', existing };
     }
     studio.db.prepare(`
-      INSERT INTO team_board_budgets (
+      INSERT INTO weave_team_board_budgets (
         thread_id, budget_key, answer_event_id, status, model_ref, job_id, created_at, updated_at
       ) VALUES (?, ?, ?, 'reserved', ?, ?, ?, ?)
     `).run(threadId, budgetKey, answerEventId, String(modelRef || ''), jobId, now, now);
@@ -57,9 +57,9 @@ function reserveAutoBudget({ threadId, budgetKey, answerEventId, modelRef = '', 
 
 function markBudgetDispatched(threadId, budgetKey, jobId) {
   const studio = getStudioDatabase();
-  if (!hasTable(studio.db, 'team_board_budgets')) return false;
+  if (!hasTable(studio.db, 'weave_team_board_budgets')) return false;
   const info = studio.db.prepare(`
-    UPDATE team_board_budgets
+    UPDATE weave_team_board_budgets
     SET status = 'dispatched', updated_at = ?
     WHERE thread_id = ? AND budget_key = ? AND job_id = ? AND status = 'reserved'
   `).run(Date.now(), threadId, budgetKey, jobId);
@@ -68,10 +68,10 @@ function markBudgetDispatched(threadId, budgetKey, jobId) {
 
 function markBudgetFinished(threadId, budgetKey, jobId, status = 'completed') {
   const studio = getStudioDatabase();
-  if (!hasTable(studio.db, 'team_board_budgets')) return false;
+  if (!hasTable(studio.db, 'weave_team_board_budgets')) return false;
   const finalStatus = status === 'completed' ? 'completed' : 'failed';
   const info = studio.db.prepare(`
-    UPDATE team_board_budgets
+    UPDATE weave_team_board_budgets
     SET status = ?, updated_at = ?
     WHERE thread_id = ? AND budget_key = ? AND job_id = ?
   `).run(finalStatus, Date.now(), threadId, budgetKey, jobId);
@@ -81,9 +81,9 @@ function markBudgetFinished(threadId, budgetKey, jobId, status = 'completed') {
 // Release ONLY if the request was definitively never sent over the wire.
 function releaseUndispatchedBudget(threadId, budgetKey, jobId) {
   const studio = getStudioDatabase();
-  if (!hasTable(studio.db, 'team_board_budgets')) return false;
+  if (!hasTable(studio.db, 'weave_team_board_budgets')) return false;
   const info = studio.db.prepare(`
-    DELETE FROM team_board_budgets
+    DELETE FROM weave_team_board_budgets
     WHERE thread_id = ? AND budget_key = ? AND job_id = ? AND status = 'reserved'
   `).run(threadId, budgetKey, jobId);
   return Number(info?.changes || 0) > 0;
@@ -91,9 +91,9 @@ function releaseUndispatchedBudget(threadId, budgetKey, jobId) {
 
 function getAutoBudget(threadId, budgetKey) {
   const studio = getStudioDatabase();
-  if (!hasTable(studio.db, 'team_board_budgets')) return null;
+  if (!hasTable(studio.db, 'weave_team_board_budgets')) return null;
   const row = studio.db.prepare(
-    'SELECT * FROM team_board_budgets WHERE thread_id = ? AND budget_key = ?',
+    'SELECT * FROM weave_team_board_budgets WHERE thread_id = ? AND budget_key = ?',
   ).get(threadId, budgetKey);
   if (!row) return null;
   return {
@@ -130,7 +130,7 @@ function mapSnapshotRow(row) {
 
 function pruneSnapshots(db, eventId) {
   const rows = db.prepare(
-    'SELECT id, revision, is_active, protected, inverse_json FROM team_board_snapshots WHERE event_id = ? ORDER BY revision DESC',
+    'SELECT id, revision, is_active, protected, inverse_json FROM weave_team_board_snapshots WHERE event_id = ? ORDER BY revision DESC',
   ).all(eventId);
   if (rows.length <= MAX_UNPROTECTED_SNAPSHOTS_PER_EVENT) return;
 
@@ -156,7 +156,7 @@ function pruneSnapshots(db, eventId) {
   const drop = rows.filter(r => !keep.has(r.id)).map(r => r.id);
   if (!drop.length) return;
   const placeholders = drop.map(() => '?').join(',');
-  db.prepare(`DELETE FROM team_board_snapshots WHERE id IN (${placeholders})`).run(...drop);
+  db.prepare(`DELETE FROM weave_team_board_snapshots WHERE id IN (${placeholders})`).run(...drop);
 }
 
 function saveBoardSnapshot({
@@ -173,27 +173,27 @@ function saveBoardSnapshot({
 }) {
   if (!threadId || !eventId || !snapshot) throw new Error('保存白板快照缺少必要参数');
   const studio = getStudioDatabase();
-  if (!hasTable(studio.db, 'team_board_snapshots')) return null;
+  if (!hasTable(studio.db, 'weave_team_board_snapshots')) return null;
 
   return studio.transaction(() => {
     const { db } = studio;
     const latest = db.prepare(
-      'SELECT id, revision, job_id FROM team_board_snapshots WHERE event_id = ? ORDER BY revision DESC LIMIT 1',
+      'SELECT id, revision, job_id FROM weave_team_board_snapshots WHERE event_id = ? ORDER BY revision DESC LIMIT 1',
     ).get(eventId);
     const currentRev = latest ? Number(latest.revision) : 0;
     if (jobId && latest && latest.job_id === jobId) {
-      return mapSnapshotRow(db.prepare('SELECT * FROM team_board_snapshots WHERE id = ?').get(latest.id));
+      return mapSnapshotRow(db.prepare('SELECT * FROM weave_team_board_snapshots WHERE id = ?').get(latest.id));
     }
     if (baseRevision !== null && baseRevision !== currentRev) {
       return { conflict: true, currentRevision: currentRev };
     }
     const nextRev = currentRev + 1;
     const stamped = { ...snapshot, revision: nextRev };
-    db.prepare('UPDATE team_board_snapshots SET is_active = 0 WHERE event_id = ? AND is_active = 1').run(eventId);
+    db.prepare('UPDATE weave_team_board_snapshots SET is_active = 0 WHERE event_id = ? AND is_active = 1').run(eventId);
     const id = randomUUID();
     const now = Date.now();
     db.prepare(`
-      INSERT INTO team_board_snapshots (
+      INSERT INTO weave_team_board_snapshots (
         id, thread_id, event_id, revision, base_revision, source_hash, job_id, kind,
         snapshot_json, inverse_json, summary_json, is_active, protected, created_at
       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
@@ -213,16 +213,16 @@ function saveBoardSnapshot({
       now,
     );
     pruneSnapshots(db, eventId);
-    return mapSnapshotRow(db.prepare('SELECT * FROM team_board_snapshots WHERE id = ?').get(id));
+    return mapSnapshotRow(db.prepare('SELECT * FROM weave_team_board_snapshots WHERE id = ?').get(id));
   });
 }
 
 function getLatestBoardSnapshot(eventId) {
   if (!eventId) return null;
   const studio = getStudioDatabase();
-  if (!hasTable(studio.db, 'team_board_snapshots')) return null;
+  if (!hasTable(studio.db, 'weave_team_board_snapshots')) return null;
   const row = studio.db.prepare(
-    'SELECT * FROM team_board_snapshots WHERE event_id = ? AND is_active = 1 ORDER BY revision DESC LIMIT 1',
+    'SELECT * FROM weave_team_board_snapshots WHERE event_id = ? AND is_active = 1 ORDER BY revision DESC LIMIT 1',
   ).get(eventId);
   return mapSnapshotRow(row);
 }
@@ -230,9 +230,9 @@ function getLatestBoardSnapshot(eventId) {
 function getBoardSnapshotByRevision(eventId, revision) {
   if (!eventId || !Number.isInteger(revision)) return null;
   const studio = getStudioDatabase();
-  if (!hasTable(studio.db, 'team_board_snapshots')) return null;
+  if (!hasTable(studio.db, 'weave_team_board_snapshots')) return null;
   const row = studio.db.prepare(
-    'SELECT * FROM team_board_snapshots WHERE event_id = ? AND revision = ? LIMIT 1',
+    'SELECT * FROM weave_team_board_snapshots WHERE event_id = ? AND revision = ? LIMIT 1',
   ).get(eventId, revision);
   return mapSnapshotRow(row);
 }
@@ -240,9 +240,9 @@ function getBoardSnapshotByRevision(eventId, revision) {
 function listBoardSnapshotHistory(eventId, limit = 20) {
   if (!eventId) return [];
   const studio = getStudioDatabase();
-  if (!hasTable(studio.db, 'team_board_snapshots')) return [];
+  if (!hasTable(studio.db, 'weave_team_board_snapshots')) return [];
   const rows = studio.db.prepare(
-    'SELECT * FROM team_board_snapshots WHERE event_id = ? ORDER BY revision DESC LIMIT ?',
+    'SELECT * FROM weave_team_board_snapshots WHERE event_id = ? ORDER BY revision DESC LIMIT ?',
   ).all(eventId, Math.max(1, Math.min(50, limit)));
   return rows.map(mapSnapshotRow);
 }

@@ -2,7 +2,7 @@
 function migrateWorktreeLayouts(studio) {
   const db = studio.db;
   const rows = db.prepare(`SELECT l.owner, l.layout, c.public_id AS id, c.workspace, c.title, c.archived
-    FROM session_layouts l LEFT JOIN conversations c ON l.owner = 'conversation:' || c.public_id
+    FROM weave_session_layouts l LEFT JOIN weave_conversations c ON l.owner = 'conversation:' || c.public_id
     WHERE l.surface = 'center' AND (l.owner GLOB 'conversation:*' OR l.owner GLOB 'draft:*')
     ORDER BY c.updated_at, l.owner`).all();
   const trees = studio.workspaceTreeRecords();
@@ -37,9 +37,9 @@ function migrateWorktreeLayouts(studio) {
       group.selected = selected;
     }
   }
-  const write = db.prepare("INSERT INTO session_layouts (owner, surface, layout) VALUES (?, 'center', ?)");
+  const write = db.prepare("INSERT INTO weave_session_layouts (owner, surface, layout) VALUES (?, 'center', ?)");
   for (const [owner, group] of groups) write.run(owner, JSON.stringify({ ...group.view, tabs: [...group.tabs.values()] }));
-  db.exec("DELETE FROM session_layouts WHERE surface = 'center' AND (owner GLOB 'conversation:*' OR owner GLOB 'draft:?*')");
+  db.exec("DELETE FROM weave_session_layouts WHERE surface = 'center' AND (owner GLOB 'conversation:*' OR owner GLOB 'draft:?*')");
 }
 
 module.exports = { migrateWorktreeLayouts };

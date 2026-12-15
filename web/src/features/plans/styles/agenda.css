@@ -44,11 +44,15 @@
 
 .pcal-mini-card {
   flex: none;
+  padding: var(--space-3) var(--space-4);
+  gap: var(--space-2);
 }
 
 .pcal-legend-card {
   flex: 1;
-  min-height: 0;
+  min-height: 96px;
+  padding: var(--space-3) var(--space-2) var(--space-2);
+  gap: var(--space-2);
   overflow: hidden;
 }
 
@@ -90,7 +94,7 @@
   position: relative;
   display: grid;
   place-items: center;
-  height: 28px;
+  height: 26px;
   border-radius: var(--radius-button);
   font-size: var(--text-caption);
   font-variant-numeric: tabular-nums;
@@ -292,6 +296,7 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
+  padding-inline: var(--space-2);
   font-size: var(--text-caption);
   font-weight: var(--weight-semibold);
   color: var(--muted);
@@ -310,28 +315,35 @@
 .pcal-legend-list {
   list-style: none;
   margin: 0;
-  padding: 0;
+  padding: 0 0 2px;
   display: grid;
   align-content: start;
-  gap: 4px;
+  gap: 2px;
   overflow-y: auto;
   flex: 1;
   min-height: 0;
 }
 
 .pcal-legend-list button {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
+  display: grid;
+  gap: 2px;
   width: 100%;
   padding: 6px var(--space-2);
+  border: 1px solid transparent;
   border-radius: var(--radius-control);
   text-align: start;
-  transition: background-color var(--transition-fast);
+  transition: background-color var(--transition-fast), border-color var(--transition-fast);
 }
 
 .pcal-legend-list button:hover {
-  background: var(--surface-hover);
+  background: var(--nav-hover-bg);
+}
+
+.pcal-legend-title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
 }
 
 .pcal-legend-dot {
@@ -345,13 +357,7 @@
 .pcal-legend-dot.is-running { background: var(--accent); }
 .pcal-legend-dot.is-error { background: var(--error); }
 
-.pcal-legend-copy {
-  display: grid;
-  min-width: 0;
-  gap: 1px;
-}
-
-.pcal-legend-copy strong {
+.pcal-legend-title strong {
   font-size: var(--text-caption);
   font-weight: var(--weight-medium);
   color: var(--text);
@@ -360,7 +366,7 @@
   white-space: nowrap;
 }
 
-.pcal-legend-copy small {
+.pcal-legend-meta {
   font-size: var(--text-caption);
   color: var(--muted);
   overflow: hidden;
@@ -370,6 +376,7 @@
 
 .pcal-legend-empty {
   margin: 0;
+  padding-inline: var(--space-2);
   font-size: var(--text-caption);
   color: var(--muted);
 }

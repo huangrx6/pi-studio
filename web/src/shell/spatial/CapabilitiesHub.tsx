@@ -1,5 +1,5 @@
 import { PageRegion } from '../../shared/ui/PageLoading';
-import { Bot, CalendarDays, History, LayoutTemplate, ListChecks, type LucideIcon } from 'lucide-react';
+import { CalendarDays, History, ListChecks, type LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { hostsMenu, mobileMenu, pluginMenu } from '../layout/app-shell-config';
 import type { CapabilitiesTab } from './spatial-types';
@@ -8,10 +8,6 @@ import { StudioSidebar } from './StudioSidebar';
 import '../styles/capabilities.css';
 
 const capabilityGroups = [
-  { id: 'bots', label: '智能体', items: [
-    { id: 'bots', label: '角色预设', icon: Bot },
-    { id: 'templates', label: '角色模板', icon: LayoutTemplate },
-  ] },
   { id: 'plugins', label: '能力扩展', items: pluginMenu },
   { id: 'plans', label: '计划任务', items: [
     { id: 'schedule', label: '执行日程', icon: CalendarDays },

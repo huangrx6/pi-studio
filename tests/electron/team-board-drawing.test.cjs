@@ -247,7 +247,7 @@ test('only scoped board assets resolve, only descriptors go to the drawing model
   assert.deepEqual(missing.assets, []);
   teamBoardAttachImage(a.id, { ...a.input, dataUrl: pixel });
   deleteThreadRows(a.id);
-  assert.equal(getStudioDatabase().db.prepare('SELECT count(*) as n FROM team_board_images WHERE event_id = ?').get(a.answer.id).n, 0);
+  assert.equal(getStudioDatabase().db.prepare('SELECT count(*) as n FROM weave_team_board_images WHERE event_id = ?').get(a.answer.id).n, 0);
 });
 
 const pixelResponse = () => Response.json({ data: [{ b64_json: pixel.split(',')[1] }] });

@@ -87,5 +87,5 @@ test('filesystem cleanup survives restart and never follows a replaced plugin da
   assert.equal(flushConversationFileCleanup(reopened).pendingFileCleanups, 0);
   assert.equal(fs.existsSync(path.join(sessions, file)), false);
   assert.ok(fs.existsSync(path.join(relocated, file)));
-  assert.equal(reopened.db.prepare('SELECT count(*) AS count FROM studio_conversation_file_cleanup').get().count, 0);
+  assert.equal(reopened.db.prepare('SELECT count(*) AS count FROM weave_conversation_file_cleanup').get().count, 0);
 });

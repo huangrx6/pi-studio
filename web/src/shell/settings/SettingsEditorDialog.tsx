@@ -206,6 +206,7 @@ export function SettingsEditorDialog({
   };
   return <SettingsDialog
     layout={editor.kind === 'skill' || quick ? 'dialog' : 'page'}
+    autoFocusFirstField={!(editor.kind === 'provider' && !editor.editId)}
     focusOnExpand='details[aria-label="来源计费"] > summary'
     footerHint={quick && <button type="button" className="settings-outline" disabled={editorSaving || editorCommitted}
       onClick={() => setAdvancedRequest(editorRequestId)}>计费、额度与高级设置</button>}

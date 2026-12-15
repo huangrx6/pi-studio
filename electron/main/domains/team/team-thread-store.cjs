@@ -195,11 +195,11 @@ function loadDependencyMap(studio, threadIds = null) {
   if (Array.isArray(threadIds) && threadIds.length > 0) {
     const placeholders = threadIds.map(() => '?').join(',');
     rows = studio.db.prepare(
-      `SELECT thread_id, depends_on_thread_id FROM team_thread_dependencies WHERE thread_id IN (${placeholders})`,
+      `SELECT thread_id, depends_on_thread_id FROM weave_team_thread_dependencies WHERE thread_id IN (${placeholders})`,
     ).all(...threadIds);
   } else if (threadIds === null) {
     rows = studio.db.prepare(
-      'SELECT thread_id, depends_on_thread_id FROM team_thread_dependencies',
+      'SELECT thread_id, depends_on_thread_id FROM weave_team_thread_dependencies',
     ).all();
   } else {
     rows = [];
@@ -232,7 +232,7 @@ function listThreads(workspace, { includeSettled = true, parentThreadId } = {}) 
   }
   const where = clauses.length ? `WHERE ${clauses.join(' AND ')}` : '';
   const rows = studio.db.prepare(
-    `SELECT * FROM team_threads ${where} ORDER BY updated_at DESC, seq_no DESC`,
+    `SELECT * FROM weave_team_threads ${where} ORDER BY updated_at DESC, seq_no DESC`,
   ).all(...params);
   const depMap = loadDependencyMap(studio, rows.map((r) => r.id));
   return rows.map((row) => mapThreadRow(row, depMap));
@@ -241,7 +241,7 @@ function listThreads(workspace, { includeSettled = true, parentThreadId } = {}) 
 function getThread(id) {
   if (typeof id !== 'string' || !id.trim()) return null;
   const studio = getStudioDatabase();
-  const row = studio.db.prepare('SELECT * FROM team_threads WHERE id = ?').get(id.trim());
+  const row = studio.db.prepare('SELECT * FROM weave_team_threads WHERE id = ?').get(id.trim());
   if (!row) return null;
   const depMap = loadDependencyMap(studio, [row.id]);
   return mapThreadRow(row, depMap);
@@ -251,7 +251,7 @@ function listChildThreads(parentThreadId) {
   if (typeof parentThreadId !== 'string' || !parentThreadId.trim()) return [];
   const studio = getStudioDatabase();
   const rows = studio.db.prepare(
-    'SELECT * FROM team_threads WHERE parent_thread_id = ? ORDER BY seq_no ASC, created_at ASC',
+    'SELECT * FROM weave_team_threads WHERE parent_thread_id = ? ORDER BY seq_no ASC, created_at ASC',
   ).all(parentThreadId.trim());
   const depMap = loadDependencyMap(studio, rows.map((r) => r.id));
   return rows.map((row) => mapThreadRow(row, depMap));
@@ -259,7 +259,7 @@ function listChildThreads(parentThreadId) {
 
 function nextWorkspaceSeqNo(studio, workspace) {
   const row = studio.db.prepare(
-    'SELECT COALESCE(MAX(seq_no), 0) AS max_seq FROM team_threads WHERE workspace = ?',
+    'SELECT COALESCE(MAX(seq_no), 0) AS max_seq FROM weave_team_threads WHERE workspace = ?',
   ).get(workspace);
   return Number(row?.max_seq || 0) + 1;
 }
@@ -294,7 +294,7 @@ function createThread(workspace, input = {}) {
     let parentThreadId = null;
     if (typeof input.parentThreadId === 'string' && input.parentThreadId.trim()) {
       const parent = studio.db.prepare(
-        'SELECT id, workspace, kind, parent_thread_id FROM team_threads WHERE id = ?',
+        'SELECT id, workspace, kind, parent_thread_id FROM weave_team_threads WHERE id = ?',
       ).get(input.parentThreadId.trim());
       if (!parent) throw new Error('父线程不存在');
       if (parent.workspace !== resolvedWorkspace) throw new Error('子线程必须与父线程位于同一项目');
@@ -318,7 +318,7 @@ function createThread(workspace, input = {}) {
     const now = Date.now();
 
     studio.db.prepare(`
-      INSERT INTO team_threads (
+      INSERT INTO weave_team_threads (
         id, seq_no, workspace, kind, parent_thread_id, title, description, acceptance_criteria,
         display_state, internal_substate, bot_preset_id, engine_id, model, reasoning,
         permission_mode, isolation, execution_host_id, input_keys_json, auto_advance, board_style,
@@ -342,7 +342,7 @@ function createThread(workspace, input = {}) {
 function updateThread(id, patch = {}) {
   const studio = getStudioDatabase();
   return studio.transaction(() => {
-    const existing = studio.db.prepare('SELECT * FROM team_threads WHERE id = ?').get(id);
+    const existing = studio.db.prepare('SELECT * FROM weave_team_threads WHERE id = ?').get(id);
     if (!existing) throw new Error('线程不存在');
     const sets = [];
     const params = [];
@@ -417,14 +417,14 @@ function updateThread(id, patch = {}) {
     if (sets.length > 0) {
       assign('updated_at', Date.now());
       params.push(id);
-      studio.db.prepare(`UPDATE team_threads SET ${sets.join(', ')} WHERE id = ?`).run(...params);
+      studio.db.prepare(`UPDATE weave_team_threads SET ${sets.join(', ')} WHERE id = ?`).run(...params);
     }
     return getThread(id);
   });
 }
 
 function setThreadDependenciesInTx(studio, threadId, dependsOnIds) {
-  const thread = studio.db.prepare('SELECT id, workspace FROM team_threads WHERE id = ?').get(threadId);
+  const thread = studio.db.prepare('SELECT id, workspace FROM weave_team_threads WHERE id = ?').get(threadId);
   if (!thread) throw new Error('线程不存在');
   const rawList = Array.isArray(dependsOnIds) ? dependsOnIds : [];
   for (const item of rawList) {
@@ -439,7 +439,7 @@ function setThreadDependenciesInTx(studio, threadId, dependsOnIds) {
   )];
 
   for (const depId of unique) {
-    const dep = studio.db.prepare('SELECT id, workspace FROM team_threads WHERE id = ?').get(depId);
+    const dep = studio.db.prepare('SELECT id, workspace FROM weave_team_threads WHERE id = ?').get(depId);
     if (!dep || dep.workspace !== thread.workspace) {
       throw new Error('前置依赖线程不存在或不属于同一项目');
     }
@@ -448,8 +448,8 @@ function setThreadDependenciesInTx(studio, threadId, dependsOnIds) {
   // DFS cycle validation over workspace dependency graph.
   const allRows = studio.db.prepare(`
     SELECT d.thread_id, d.depends_on_thread_id
-    FROM team_thread_dependencies d
-    JOIN team_threads t ON t.id = d.thread_id
+    FROM weave_team_thread_dependencies d
+    JOIN weave_team_threads t ON t.id = d.thread_id
     WHERE t.workspace = ? AND d.thread_id <> ?
   `).all(thread.workspace, threadId);
   const adj = new Map();
@@ -469,9 +469,9 @@ function setThreadDependenciesInTx(studio, threadId, dependsOnIds) {
     for (const next of adj.get(cur) || []) stack.push(next);
   }
 
-  studio.db.prepare('DELETE FROM team_thread_dependencies WHERE thread_id = ?').run(threadId);
+  studio.db.prepare('DELETE FROM weave_team_thread_dependencies WHERE thread_id = ?').run(threadId);
   const insert = studio.db.prepare(
-    'INSERT INTO team_thread_dependencies(thread_id, depends_on_thread_id) VALUES (?, ?)',
+    'INSERT INTO weave_team_thread_dependencies(thread_id, depends_on_thread_id) VALUES (?, ?)',
   );
   for (const depId of unique) insert.run(threadId, depId);
 }
@@ -499,16 +499,16 @@ function areThreadDependenciesSatisfied(thread) {
 function deleteThreadRows(id) {
   const studio = getStudioDatabase();
   return studio.transaction(() => {
-    const existing = studio.db.prepare('SELECT id, workspace FROM team_threads WHERE id = ?').get(id);
+    const existing = studio.db.prepare('SELECT id, workspace FROM weave_team_threads WHERE id = ?').get(id);
     if (!existing) return { ok: false, id, workspace: '' };
     // Clean up associated review annotations for parent + children.
-    const childIds = studio.db.prepare('SELECT id FROM team_threads WHERE parent_thread_id = ?').all(id).map((r) => r.id);
+    const childIds = studio.db.prepare('SELECT id FROM weave_team_threads WHERE parent_thread_id = ?').all(id).map((r) => r.id);
     const allIds = [id, ...childIds];
     const placeholders = allIds.map(() => '?').join(',');
     studio.db.prepare(
-      `DELETE FROM review_annotations WHERE scope_kind = 'team_thread' AND scope_id IN (${placeholders})`,
+      `DELETE FROM weave_review_annotations WHERE scope_kind = 'team_thread' AND scope_id IN (${placeholders})`,
     ).run(...allIds);
-    studio.db.prepare('DELETE FROM team_threads WHERE id = ?').run(id);
+    studio.db.prepare('DELETE FROM weave_team_threads WHERE id = ?').run(id);
     return { ok: true, id, workspace: existing.workspace, deletedIds: allIds };
   });
 }
@@ -523,7 +523,7 @@ function deleteThreadRoundEvents(threadId, { roundId, answerEventId } = {}) {
   const studio = getStudioDatabase();
   return studio.transaction(() => {
     const rows = studio.db.prepare(
-      'SELECT * FROM team_thread_events WHERE thread_id = ? ORDER BY turn_no ASC, rowid ASC',
+      'SELECT * FROM weave_team_thread_events WHERE thread_id = ? ORDER BY turn_no ASC, rowid ASC',
     ).all(threadId);
     const events = rows.map(mapEventRow);
     const subtree = collectRoundSubtree(events, { roundId, answerEventId });
@@ -556,7 +556,7 @@ function deleteThreadRoundEvents(threadId, { roundId, answerEventId } = {}) {
           dirty = true;
         }
         if (dirty) {
-          studio.db.prepare('UPDATE team_thread_events SET payload_json = ? WHERE id = ?')
+          studio.db.prepare('UPDATE weave_team_thread_events SET payload_json = ? WHERE id = ?')
             .run(JSON.stringify(nextPayload), ev.id);
         }
       }
@@ -565,10 +565,10 @@ function deleteThreadRoundEvents(threadId, { roundId, answerEventId } = {}) {
     const ids = subtree.eventIds;
     const placeholders = ids.map(() => '?').join(',');
     try {
-      studio.db.prepare(`DELETE FROM team_board_artifacts WHERE event_id IN (${placeholders})`).run(...ids);
+      studio.db.prepare(`DELETE FROM weave_team_board_artifacts WHERE event_id IN (${placeholders})`).run(...ids);
     } catch { /* legacy test DB without v55 table */ }
-    studio.db.prepare(`DELETE FROM team_board_images WHERE event_id IN (${placeholders})`).run(...ids);
-    studio.db.prepare(`DELETE FROM team_thread_events WHERE id IN (${placeholders})`).run(...ids);
+    studio.db.prepare(`DELETE FROM weave_team_board_images WHERE event_id IN (${placeholders})`).run(...ids);
+    studio.db.prepare(`DELETE FROM weave_team_thread_events WHERE id IN (${placeholders})`).run(...ids);
 
     // Detach the active Durable / CLI session pointer so subsequent turns cleanly
     // fork from the surviving ancestor (or start fresh) with zero ghost memory of
@@ -576,7 +576,7 @@ function deleteThreadRoundEvents(threadId, { roundId, answerEventId } = {}) {
     const now = Date.now();
     if (subtree.remainingRoundCount === 0) {
       studio.db.prepare(`
-        UPDATE team_threads
+        UPDATE weave_team_threads
         SET durable_conversation_id = '', engine_session_id = '',
             display_state = 'ready', internal_substate = 'answered', last_error = '',
             updated_at = ?
@@ -584,7 +584,7 @@ function deleteThreadRoundEvents(threadId, { roundId, answerEventId } = {}) {
       `).run(now, threadId);
     } else {
       studio.db.prepare(`
-        UPDATE team_threads
+        UPDATE weave_team_threads
         SET durable_conversation_id = '', engine_session_id = '', updated_at = ?
         WHERE id = ?
       `).run(now, threadId);
@@ -610,7 +610,7 @@ function listThreadEvents(threadId, { limit } = {}) {
   const studio = getStudioDatabase();
   const capped = limit == null ? -1 : Math.max(1, Math.min(500, Math.floor(Number(limit) || 200)));
   const rows = studio.db.prepare(
-    'SELECT * FROM team_thread_events WHERE thread_id = ? ORDER BY created_at DESC, rowid DESC LIMIT ?',
+    'SELECT * FROM weave_team_thread_events WHERE thread_id = ? ORDER BY created_at DESC, rowid DESC LIMIT ?',
   ).all(threadId, capped);
   const events = rows.reverse().map(mapEventRow);
   // Older turns predate explicit anchors. A managed conversation may also
@@ -632,7 +632,7 @@ function listThreadEvents(threadId, { limit } = {}) {
 function getThreadEvent(eventId) {
   if (typeof eventId !== 'string' || !eventId.trim()) return null;
   const studio = getStudioDatabase();
-  return mapEventRow(studio.db.prepare('SELECT * FROM team_thread_events WHERE id = ?').get(eventId.trim()));
+  return mapEventRow(studio.db.prepare('SELECT * FROM weave_team_thread_events WHERE id = ?').get(eventId.trim()));
 }
 
 // The adapter uses the answer event's UUID as its Durable request id. Use
@@ -640,13 +640,13 @@ function getThreadEvent(eventId) {
 // worktree sessions and forks. Never infer a source from the thread's head.
 function nativeAnswerSessions(threadId, answerEventId) {
   const { db } = getStudioDatabase();
-  if (!db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'durable_submissions'").get()) return new Map();
+  if (!db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'weave_durable_submissions'").get()) return new Map();
   const base = 'team-task-' + threadId;
   const params = [base, base + '-*'];
   if (answerEventId) params.push(JSON.stringify(answerEventId));
   const rows = db.prepare(`
     SELECT c.public_id AS sessionId, s.request_id AS requestId
-    FROM conversations c CROSS JOIN durable_submissions s ON s.conversation_id = CAST(c.id AS INTEGER)
+    FROM weave_conversations c CROSS JOIN weave_durable_submissions s ON s.conversation_id = CAST(c.id AS INTEGER)
     WHERE (c.public_id = ? OR c.public_id GLOB ?) AND s.status = 'done'
       ${answerEventId ? 'AND s.request_id = ?' : ''}
   `).all(...params);
@@ -661,7 +661,7 @@ function latestTurnEvent(threadId, kind, turnNo) {
   const params = [threadId, kind];
   if (turnNo !== undefined) params.push(turnNo);
   return mapEventRow(getStudioDatabase().db.prepare(`
-    SELECT * FROM team_thread_events WHERE thread_id = ? AND kind = ?
+    SELECT * FROM weave_team_thread_events WHERE thread_id = ? AND kind = ?
       ${turnNo !== undefined ? 'AND turn_no = ?' : ''}
     ORDER BY turn_no DESC, rowid DESC LIMIT 1
   `).get(...params));
@@ -669,7 +669,7 @@ function latestTurnEvent(threadId, kind, turnNo) {
 
 function messageByRequest(threadId, requestId) {
   return mapEventRow(getStudioDatabase().db.prepare(`
-    SELECT * FROM team_thread_events WHERE thread_id = ? AND kind = 'user_message'
+    SELECT * FROM weave_team_thread_events WHERE thread_id = ? AND kind = 'user_message'
       AND json_valid(payload_json) AND json_extract(payload_json, '$.requestId') = ?
   `).get(threadId, requestId));
 }
@@ -682,11 +682,11 @@ function appendThreadEvent(threadId, { kind = 'system_notice', content = '', pay
   const resolvedTurnNo = Number.isInteger(turnNo)
     ? turnNo
     : Number(
-        studio.db.prepare('SELECT COALESCE(MAX(turn_no), 0) AS m FROM team_thread_events WHERE thread_id = ?').get(threadId)?.m || 0,
+        studio.db.prepare('SELECT COALESCE(MAX(turn_no), 0) AS m FROM weave_team_thread_events WHERE thread_id = ?').get(threadId)?.m || 0,
       ) + (kind === 'user_message' ? 1 : 0);
 
   studio.db.prepare(`
-    INSERT INTO team_thread_events(id, thread_id, turn_no, kind, content, payload_json, resolved, created_at)
+    INSERT INTO weave_team_thread_events(id, thread_id, turn_no, kind, content, payload_json, resolved, created_at)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?)
   `).run(
     id,
@@ -698,7 +698,7 @@ function appendThreadEvent(threadId, { kind = 'system_notice', content = '', pay
     resolved ? 1 : 0,
     now,
   );
-  studio.db.prepare('UPDATE team_threads SET updated_at = ? WHERE id = ?').run(now, threadId);
+  studio.db.prepare('UPDATE weave_team_threads SET updated_at = ? WHERE id = ?').run(now, threadId);
   return getThreadEvent(id);
 }
 
@@ -712,7 +712,7 @@ function updateThreadEvent(eventId, { content, payload, resolved } = {}) {
     : current.payload;
   const nextResolved = resolved !== undefined ? (resolved ? 1 : 0) : (current.resolved ? 1 : 0);
   studio.db.prepare(
-    'UPDATE team_thread_events SET content = ?, payload_json = ?, resolved = ? WHERE id = ?',
+    'UPDATE weave_team_thread_events SET content = ?, payload_json = ?, resolved = ? WHERE id = ?',
   ).run(nextContent, JSON.stringify(nextPayload || {}), nextResolved, eventId);
   return getThreadEvent(eventId);
 }
@@ -788,7 +788,7 @@ function cleanupThreadArtifacts(workspace, rootThreadId) {
 
 function upsertBlackboardEntry(rootThreadId, input = {}) {
   const studio = getStudioDatabase();
-  const root = studio.db.prepare('SELECT id, parent_thread_id FROM team_threads WHERE id = ?').get(rootThreadId);
+  const root = studio.db.prepare('SELECT id, parent_thread_id FROM weave_team_threads WHERE id = ?').get(rootThreadId);
   if (!root) throw new Error('统筹线程不存在');
   const effectiveRootId = root.parent_thread_id || root.id;
   const entryKey = sanitizeBlackboardKey(input.key);
@@ -821,11 +821,11 @@ function upsertBlackboardEntry(rootThreadId, input = {}) {
 
   const now = Date.now();
   studio.db.prepare(`
-    INSERT INTO team_thread_blackboard(
+    INSERT INTO weave_team_thread_blackboard(
       root_thread_id, entry_key, producer_thread_id, summary, data_json, artifacts_json, code_ref_json, updated_at
     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(root_thread_id, entry_key) DO UPDATE SET
-      producer_thread_id = CASE WHEN excluded.producer_thread_id <> '' THEN excluded.producer_thread_id ELSE team_thread_blackboard.producer_thread_id END,
+      producer_thread_id = CASE WHEN excluded.producer_thread_id <> '' THEN excluded.producer_thread_id ELSE weave_team_thread_blackboard.producer_thread_id END,
       summary = excluded.summary,
       data_json = excluded.data_json,
       artifacts_json = excluded.artifacts_json,
@@ -856,7 +856,7 @@ function upsertBlackboardEntry(rootThreadId, input = {}) {
 function listBlackboardEntries(rootThreadId) {
   const studio = getStudioDatabase();
   const rows = studio.db.prepare(
-    'SELECT * FROM team_thread_blackboard WHERE root_thread_id = ? ORDER BY updated_at DESC, entry_key ASC',
+    'SELECT * FROM weave_team_thread_blackboard WHERE root_thread_id = ? ORDER BY updated_at DESC, entry_key ASC',
   ).all(rootThreadId);
   return rows.map(mapBlackboardRow);
 }
@@ -864,7 +864,7 @@ function listBlackboardEntries(rootThreadId) {
 function getBlackboardEntry(rootThreadId, entryKey) {
   const studio = getStudioDatabase();
   const row = studio.db.prepare(
-    'SELECT * FROM team_thread_blackboard WHERE root_thread_id = ? AND entry_key = ?',
+    'SELECT * FROM weave_team_thread_blackboard WHERE root_thread_id = ? AND entry_key = ?',
   ).get(rootThreadId, String(entryKey || '').trim());
   return mapBlackboardRow(row);
 }
@@ -872,7 +872,7 @@ function getBlackboardEntry(rootThreadId, entryKey) {
 function deleteBlackboardEntry(rootThreadId, entryKey) {
   const studio = getStudioDatabase();
   const res = studio.db.prepare(
-    'DELETE FROM team_thread_blackboard WHERE root_thread_id = ? AND entry_key = ?',
+    'DELETE FROM weave_team_thread_blackboard WHERE root_thread_id = ? AND entry_key = ?',
   ).run(rootThreadId, String(entryKey || '').trim());
   return { ok: res.changes > 0 };
 }
@@ -978,7 +978,7 @@ function getThreadAttentionSnapshot(cwd) {
     const ids = threads.map((t) => t.id);
     const placeholders = ids.map(() => '?').join(',');
     const openEvents = studio.db.prepare(`
-      SELECT * FROM team_thread_events
+      SELECT * FROM weave_team_thread_events
       WHERE thread_id IN (${placeholders})
         AND resolved = 0
         AND kind IN ('permission_request', 'plan_proposal', 'escalation')

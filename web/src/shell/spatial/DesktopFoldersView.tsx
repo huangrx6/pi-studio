@@ -1,10 +1,9 @@
 import { PageLoading } from '../../shared/ui/PageLoading';
 import { useMemo, useState, type CSSProperties } from 'react';
-import { ArrowUpRight, ChevronRight, FolderPlus, Plus, Trash2 } from 'lucide-react';
+import { ArrowUpRight, Folder, FolderPlus, Plus, Search, Trash2 } from 'lucide-react';
 import type { PiWorkspace } from '../layout/app-types';
 import type { TeamThread } from '../../types/team';
 import { formatRelativeTime } from '../../features/team/team-display';
-import { BoardThumbnailSvg } from '../../shared/sketch/BoardThumbnailSvg';
 import { FeatureEmptyState } from '../../shared/ui/StudioArtwork';
 import { LiveIndicatorGlyph } from '../../shared/ui/LiveIndicatorGlyph';
 import { useActionConfirmation } from '../../shared/ui/ConfirmDialog';
@@ -24,79 +23,24 @@ type DesktopFoldersViewProps = {
   onDeleteProject?: (ws: PiWorkspace) => Promise<void>;
 };
 
-const FOLDER_TINTS = [
-  'var(--scheme-ocean)',
-  'var(--scheme-teal)',
-  'var(--scheme-berry)',
-  'var(--scheme-jade)',
-  'var(--scheme-gold)',
-  'var(--scheme-rose)',
-] as const;
-
-function hashCwd(value: string): number {
-  let hash = 2166136261;
-  for (let i = 0; i < value.length; i += 1) {
-    hash ^= value.charCodeAt(i);
-    hash = Math.imul(hash, 16777619);
-  }
-  return hash >>> 0;
-}
-
-function assignFolderTints(workspaces: readonly PiWorkspace[]): Map<string, string> {
-  const tints = new Map<string, string>();
-  let previous = -1;
-  for (const ws of workspaces) {
-    let idx = hashCwd(ws.cwd) % FOLDER_TINTS.length;
-    if (idx === previous) idx = (idx + 1) % FOLDER_TINTS.length;
-    tints.set(ws.cwd, FOLDER_TINTS[idx]);
-    previous = idx;
-  }
-  return tints;
-}
-
-function FolderFolio({ boards, childMap }: { boards: TeamThread[]; childMap: Map<string, TeamThread[]> }) {
-  const primary = boards[0];
-  const secondary = boards[1];
-  const primaryChildren = primary ? childMap.get(primary.id) ?? [] : [];
-  return (
-    <div className={`spatial-folder-folio${boards.length ? ' is-populated' : ''}`} aria-hidden="true">
-      <div className="spatial-folder-tab" />
-      <div className="spatial-folder-back" />
-      <div className="spatial-folder-sheets">
-        {secondary && (
-          <div className="spatial-folder-sheet is-back">
-            <span className="spatial-sheet-line is-short" />
-            <span className="spatial-sheet-line" />
-            <span className="spatial-sheet-line is-mid" />
-          </div>
-        )}
-        {primary ? (
-          <div className="spatial-folder-sheet is-front">
-            <BoardThumbnailSvg
-              data={{
-                state: primary.displayState,
-                childCount: primaryChildren.length,
-                completedChildren: primaryChildren.filter(c => c.displayState === 'ready' || c.displayState === 'settled').length,
-              }}
-            />
-          </div>
-        ) : (
-          <div className="spatial-folder-sheet is-ghost">
-            <span className="spatial-sheet-line is-short" />
-            <span className="spatial-sheet-line is-mid" />
-          </div>
-        )}
-      </div>
-      <div className="spatial-folder-pocket">
-        <span className="spatial-folder-crease" />
-      </div>
-    </div>
-  );
-}
-
 export function DesktopFoldersView({ workspaces, threads, loading, loadingBoards, onOpenProject, onOpenBoard, onAddProject, onDeleteProject }: DesktopFoldersViewProps) {
-  const { projects, children } = useMemo(() => indexBoards(threads), [threads]);
-  const folderTints = useMemo(() => assignFolderTints(workspaces), [workspaces]);
+  const { projects } = useMemo(() => indexBoards(threads), [threads]);
+  const [query, setQuery] = useState('');
+  const search = query.trim().toLocaleLowerCase();
+  const visible = search
+    ? workspaces.filter(ws => [ws.name, ws.cwd].some(value => value.toLocaleLowerCase().includes(search)))
+    : workspaces;
+  const activeSummary = useMemo(() => {
+    let running = 0;
+    let needsYou = 0;
+    for (const boards of projects.values()) {
+      for (const board of boards) {
+        if (board.displayState === 'running') running += 1;
+        else if (board.displayState === 'needs_you') needsYou += 1;
+      }
+    }
+    return { running, needsYou };
+  }, [projects]);
   const confirmation = useActionConfirmation();
   const toast = useToast();
   const [deletingCwd, setDeletingCwd] = useState<string | null>(null);
@@ -109,7 +53,7 @@ export function DesktopFoldersView({ workspaces, threads, loading, loadingBoards
       sessionCount > 0 ? `${sessionCount} 个会话` : '',
     ].filter(Boolean);
     const description = scopeParts.length > 0
-      ? `将从 Weave 移除此项目，并永久删除其下 ${scopeParts.join('和 ')}、关联子线程、隔离 Worktree 及项目设置。本地磁盘中的项目文件夹会保留。`
+      ? `将从 Weave 移除此项目，并永久删除其下 ${scopeParts.join('和 ')}、关联子任务、临时代码副本及项目设置。本地磁盘中的项目文件夹会保留。`
       : '将从 Weave 移除此项目及其关联设置与工作区记录。本地磁盘中的项目文件夹会保留。';
     const ok = await confirmation.confirm({
       title: `删除项目「${ws.name}」？`,
@@ -137,75 +81,89 @@ export function DesktopFoldersView({ workspaces, threads, loading, loadingBoards
           <PageLoading>正在读取项目…</PageLoading>
         ) : workspaces.length > 0 ? (
           <section className="spatial-desk-section" aria-label="项目文件夹">
+            <header className="spatial-desk-tools">
+              <div className="spatial-desk-heading">
+                <h1>项目空间</h1>
+                <span className="spatial-count-badge">{search ? `${visible.length} / ${workspaces.length}` : workspaces.length}</span>
+                {activeSummary.needsYou > 0 && (
+                  <span className="spatial-folder-pill" data-state="needs_you">
+                    <i className="spatial-state-dot" data-state="needs_you" />待处理 · {activeSummary.needsYou}
+                  </span>
+                )}
+                {activeSummary.running > 0 && (
+                  <span className="spatial-folder-pill" data-state="running">
+                    <LiveIndicatorGlyph />运行中 · {activeSummary.running}
+                  </span>
+                )}
+              </div>
+              <div className="spatial-desk-actions">
+                <label className="spatial-desk-search">
+                  <Search size={14} aria-hidden="true" />
+                  <input type="search" aria-label="搜索项目或路径" placeholder="搜索项目或路径" value={query}
+                    onChange={event => setQuery(event.target.value)} />
+                </label>
+                <button type="button" className="spatial-primary-btn spatial-folder-add" onClick={onAddProject}>
+                  <FolderPlus size={15} aria-hidden="true" />添加项目
+                </button>
+              </div>
+            </header>
             <div className="spatial-folder-grid">
-              {workspaces.map((ws, index) => {
+              {visible.map((ws, index) => {
                 const boards = projects.get(ws.cwd) || [];
                 const latest = boards.slice(0, 2);
                 const runningCount = boards.filter(b => b.displayState === 'running').length;
                 const needsYouCount = boards.filter(b => b.displayState === 'needs_you').length;
-                const tint = folderTints.get(ws.cwd) ?? 'var(--spatial-accent)';
                 const updatedAt = boards.length > 0 ? Math.max(...boards.map(t => t.updatedAt)) : null;
+                const isDeleting = deletingCwd === ws.cwd;
+                const countText = loadingBoards
+                  ? '同步中…'
+                  : boards.length > 0 && updatedAt
+                    ? `${boards.length} 张画板 · ${formatRelativeTime(updatedAt)}`
+                    : `${boards.length} 张画板`;
                 return (
                   <article
                     className="spatial-folder-card"
                     key={ws.cwd}
-                    style={{ '--card-i': index, '--folder-tint': tint } as CSSProperties}
+                    data-busy={isDeleting ? 'true' : undefined}
+                    style={{ '--card-i': index } as CSSProperties}
                   >
-                    <div className="spatial-folder-stage">
-                      <FolderFolio boards={boards} childMap={children} />
-                      <span
-                        className="spatial-folder-pill"
-                        data-state={runningCount ? 'running' : needsYouCount ? 'needs_you' : undefined}
-                      >
-                        {runningCount ? (
-                          <><LiveIndicatorGlyph />运行中 · {runningCount}</>
-                        ) : needsYouCount ? (
-                          <><i className="spatial-state-dot" data-state="needs_you" aria-hidden="true" />待处理 · {needsYouCount}</>
-                        ) : loadingBoards ? (
-                          '同步中…'
-                        ) : boards.length > 0 ? (
-                          `${boards.length} 张画板`
-                        ) : (
-                          '空白工作区'
-                        )}
-                      </span>
-                    </div>
-
                     <button type="button" className="spatial-folder-open" onClick={() => onOpenProject(ws.cwd)} title={ws.cwd}>
                       <span className="spatial-folder-title-row">
+                        <Folder className="spatial-folder-icon" size={16} strokeWidth={1.75} aria-hidden="true" />
                         <strong>{ws.name}</strong>
-                        <ChevronRight className="spatial-folder-arrow" size={16} />
+                        <ArrowUpRight className="spatial-folder-arrow" size={15} strokeWidth={1.75} aria-hidden="true" />
                       </span>
                       <span className="spatial-folder-path" dir="rtl"><bdi dir="ltr">{shortPath(ws.cwd)}</bdi></span>
                     </button>
 
-                    <div className="spatial-folder-boards">
-                      {latest.length > 0 ? (
-                        latest.map(board => {
-                          const state = board.internalSubstate === 'answered' ? 'settled' : board.displayState;
-                          const statusLabel = SUBSTATE_LABEL[board.internalSubstate] || boardLabels[state];
-                          return (
-                            <button type="button" key={board.id} className="spatial-folder-board-row" onClick={() => onOpenBoard(board)}>
-                              {state === 'running'
-                                ? <LiveIndicatorGlyph />
-                                : <i className="spatial-folder-board-dot" data-state={state} aria-hidden="true" />}
-                              <span className="spatial-folder-board-title" title={board.title}>{board.title}</span>
-                              <span className="spatial-folder-board-state" data-state={state}>{statusLabel}</span>
-                              <ArrowUpRight className="spatial-folder-board-go" size={12} aria-hidden="true" />
-                            </button>
-                          );
-                        })
-                      ) : (
-                        <div className="spatial-folder-empty-hint">
-                          <span>暂无画板</span>
-                        </div>
-                      )}
-                    </div>
+                    {latest.length > 0 && <div className="spatial-folder-boards">
+                      {latest.map(board => {
+                        const state = board.internalSubstate === 'answered' ? 'settled' : board.displayState;
+                        const statusLabel = SUBSTATE_LABEL[board.internalSubstate] || boardLabels[state];
+                        return (
+                          <button type="button" key={board.id} className="spatial-folder-board-row" onClick={() => onOpenBoard(board)}>
+                            {state === 'running'
+                              ? <LiveIndicatorGlyph />
+                              : <i className="spatial-folder-board-dot" data-state={state} aria-hidden="true" />}
+                            <span className="spatial-folder-board-title" title={board.title}>{board.title}</span>
+                            <span className="spatial-folder-board-state" data-state={state}>{statusLabel}</span>
+                            <ArrowUpRight className="spatial-folder-board-go" size={12} aria-hidden="true" />
+                          </button>
+                        );
+                      })}
+                    </div>}
 
                     <div className="spatial-folder-footer">
-                      <span className="spatial-folder-updated">
-                        {updatedAt ? `${formatRelativeTime(updatedAt)}更新` : '本地项目'}
-                      </span>
+                      {runningCount || needsYouCount ? (
+                        <span className="spatial-folder-pill" data-state={needsYouCount ? 'needs_you' : 'running'}>
+                          {needsYouCount ? <><i className="spatial-state-dot" data-state="needs_you" />待处理 · {needsYouCount}</>
+                            : <><LiveIndicatorGlyph />运行中 · {runningCount}</>}
+                        </span>
+                      ) : (
+                        <span className="spatial-folder-updated" title={updatedAt ? formatRelativeTime(updatedAt) + '更新' : undefined}>
+                          {countText}
+                        </span>
+                      )}
                       <div className="spatial-folder-footer-actions">
                         <button type="button" aria-label={'在 ' + ws.name + ' 新建画板'} onClick={() => onOpenProject(ws.cwd, true)}>
                           <Plus size={14} />新建画板
@@ -216,7 +174,7 @@ export function DesktopFoldersView({ workspaces, threads, loading, loadingBoards
                             className="spatial-card-delete"
                             aria-label={`删除项目 ${ws.name}`}
                             title="删除项目"
-                            disabled={deletingCwd === ws.cwd}
+                            disabled={isDeleting}
                             onClick={(e) => {
                               e.stopPropagation();
                               void handleDeleteProject(ws, boards.length);
@@ -230,19 +188,7 @@ export function DesktopFoldersView({ workspaces, threads, loading, loadingBoards
                   </article>
                 );
               })}
-
-              <button
-                type="button"
-                className="spatial-folder-add"
-                style={{ '--card-i': workspaces.length } as CSSProperties}
-                onClick={onAddProject}
-              >
-                <span className="spatial-folder-add-emblem" aria-hidden="true">
-                  <FolderPlus size={22} strokeWidth={1.7} />
-                </span>
-                <strong>添加项目</strong>
-                <span>选择本地目录作为工作区文件夹</span>
-              </button>
+              {!visible.length && <p className="spatial-desk-no-match" role="status">没有匹配的项目</p>}
             </div>
           </section>
         ) : (

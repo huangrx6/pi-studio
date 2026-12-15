@@ -61,7 +61,7 @@ function migrateUnifiedAgents(studio) {
     const profiles = new Map(listSubagentProfiles().map(role => [role.id, role]));
     const names = new Set([...profiles.values()].map(role => role.name.toLocaleLowerCase()));
     const legacy = Object.create(null);
-    const rows = studio.db.prepare("SELECT * FROM team_bots WHERE name <> '' ORDER BY rowid").all();
+    const rows = studio.db.prepare("SELECT * FROM weave_team_bots WHERE name <> '' ORDER BY rowid").all();
     for (const row of rows) {
       const role = profiles.get(row.id);
       // In v1 a removed role could leave a stale snapshot. Its presence is
@@ -104,7 +104,7 @@ function migrateUnifiedAgents(studio) {
     if (Object.keys(legacy).length) studio.setSetting('studio.team.unmappedRoleOptions.v2', legacy);
     // Retain the referenced primary keys and execution columns in place.
     // The v53 role columns are now unused, including the NOT NULL name.
-    studio.db.exec(`UPDATE team_bots SET name='', avatar_id='', description='', instructions='', model='',
+    studio.db.exec(`UPDATE weave_team_bots SET name='', avatar_id='', description='', instructions='', model='',
       skills_json=NULL, mcp_servers_json=NULL, harness_id='', tool_profile_id='', permission_profile_id='',
       runtime_overrides_json='{}', engine_model=CASE WHEN engine_id='pi-studio' THEN '' ELSE engine_model END
       WHERE name <> ''`);

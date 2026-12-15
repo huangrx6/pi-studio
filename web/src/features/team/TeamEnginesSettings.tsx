@@ -2,12 +2,12 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Activity,
   Check,
+  ChevronDown,
   ChevronRight,
   Copy,
   RefreshCw,
 } from 'lucide-react';
 import { errorText } from '../../shared/lib/error-text';
-import { PreferenceGroup } from '../../shared/settings/PreferenceGroup';
 import { SettingsPageHeader } from '../../shared/settings/SettingsPageHeader';
 import { LoadingState } from '../../shared/ui/LoadingState';
 import { Select } from '../../shared/ui/Select';
@@ -22,22 +22,23 @@ import type {
 } from '../../types/team';
 import { ENGINE_META, TeamEngineIcon } from './TeamEngineBadge';
 import { copyTeamText, resolveEngineInstallAction } from './team-display';
+import '../agents/styles/agents-settings.css';
 import './styles/team-settings.css';
 
 import { ThreadModelPicker } from './ThreadModelPicker';
 
 const PERMISSION_OPTIONS: Array<{ value: TeamEnginePermissionMode; label: string }> = [
-  { value: 'cli_default', label: '沿用 CLI 默认权限' },
+  { value: 'cli_default', label: '沿用工具默认权限' },
   { value: 'workspace_auto', label: '工作区自动编辑' },
-  { value: 'full_auto', label: 'Worktree 全自动' },
+  { value: 'full_auto', label: '独立副本全自动' },
 ];
 
 const PROTOCOL_LABEL: Record<string, string> = {
-  durable: 'Pi Durable 内置',
-  builtin: 'Pi Durable 内置',
-  acp: 'ACP',
-  'stream-json': 'Stream JSON',
-  pty: '交互终端 PTY',
+  durable: 'Weave 内置',
+  builtin: 'Weave 内置',
+  acp: '常驻连接',
+  'stream-json': '标准协议',
+  pty: '终端模式',
 };
 
 function defaultEnginePref(): TeamEnginePreference {
@@ -64,8 +65,10 @@ function isSameEnginePref(a: TeamEnginePreference, b: TeamEnginePreference): boo
 
 export function TeamEnginesSettings({
   onOpenOrchestration,
+  embedded = false,
 }: {
   onOpenOrchestration?: () => void;
+  embedded?: boolean;
 }) {
   const toast = useToast();
   const [engines, setEngines] = useState<TeamEngineInfo[]>([]);
@@ -74,6 +77,7 @@ export function TeamEnginesSettings({
   const [loading, setLoading] = useState(true);
   const [scanning, setScanning] = useState(false);
   const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [uninstalledOpen, setUninstalledOpen] = useState(false);
   const [drafts, setDrafts] = useState<Record<string, TeamEnginePreference>>({});
   const [savingId, setSavingId] = useState<string>('');
   const [probingId, setProbingId] = useState<string>('');
@@ -226,98 +230,85 @@ export function TeamEnginesSettings({
       (engine.mcpInjection && engine.mcpInjection !== 'prompt_only') || engine.acpAvailable,
     );
     const effectiveProtocolLabel = engine.id === 'pi-studio'
-      ? 'Pi Durable 内置'
+      ? 'Weave 内置'
       : installed && engine.acpAvailable
-        ? (engine.acpMode === 'bridge' ? 'ACP 桥接' : 'ACP')
+        ? (engine.acpMode === 'bridge' ? 'ACP 桥接' : 'ACP 常驻')
         : (PROTOCOL_LABEL[engine.protocol] || engine.protocol);
+
+    const subtitle = (() => {
+      if (!installed) {
+        return engine.description || '安装后即可在角色管理与新建任务中使用';
+      }
+      if (engine.id === 'pi-studio') {
+        return '内置引擎 · 使用「模型配置」中的默认模型';
+      }
+      const vendor = ENGINE_META[engine.id]?.badge || engine.vendor;
+      const parts: string[] = [];
+      if (saved.defaultModel) {
+        parts.push(`默认模型：${saved.defaultModel}`);
+      } else if (vendor && vendor !== '外部' && vendor !== '内置') {
+        parts.push(vendor);
+      }
+      if (engine.acpAvailable) parts.push('支持实时常驻');
+      if (mcpSupported) parts.push('支持团队协作');
+      if (!parts.length) parts.push('已就绪');
+      return parts.join(' · ');
+    })();
 
     return (
       <div
         key={engine.id}
-        className={`team-engine-row${!enabled && installed ? ' is-disabled' : ''}`}
+        className={`engines-deck-item${!enabled && installed ? ' is-disabled' : ''}`}
       >
-        <div className="team-engine-row-head">
-          <div className="team-engine-row-main">
-            <TeamEngineIcon engineId={engine.id} size={32} variant="framed" />
-            <div className="team-engine-row-copy">
-              <div className="team-engine-row-title">
-                <strong>{engine.name}</strong>
-                <span className="team-engine-tag">{ENGINE_META[engine.id]?.badge || engine.vendor}</span>
-                {installed && engine.version && engine.id !== 'pi-studio' && (
-                  <span className="team-engine-tag">{engine.version}</span>
-                )}
-                {installed && engine.id === 'pi-studio' && (
-                  <span
-                    className="team-engine-tag is-ok"
-                    title="进程内 Pi Durable 原生引擎，完整支持常驻会话、团队协作工具与 Studio 模型"
-                  >
-                    原生内置
-                  </span>
-                )}
-                {installed && engine.id !== 'pi-studio' && engine.acpAvailable && (
-                  <span
-                    className="team-engine-tag is-ok"
-                    title={
-                      engine.acpMode === 'bridge'
-                        ? `通过 ACP 桥接（${engine.acpBinaryPath || 'bridge'}）维持常驻会话，支持线程内权限审批`
-                        : '原生 ACP 常驻长连接，支持多轮上下文复用与线程内原地权限审批'
-                    }
-                  >
-                    {engine.acpMode === 'bridge' ? 'ACP 桥接' : 'ACP'}
-                  </span>
-                )}
-                {installed && engine.id !== 'pi-studio' && mcpSupported && (
-                  <span
-                    className="team-engine-tag is-ok"
-                    title="支持自动注入团队协作工具（读上下文、汇报进展、向队友发消息、遇阻求助）"
-                  >
-                    协作工具
-                  </span>
-                )}
-                {health && (
-                  <span
-                    className={`team-engine-tag ${
-                      health.ok
-                        ? health.authStatus === 'ready'
-                          ? 'is-ok'
-                          : 'is-warn'
-                        : 'is-error'
-                    }`}
-                    title={health.authDetail}
-                  >
-                    {health.ok
+        <div className="agents-deck-row engines-deck-row">
+          <span className="agents-row-badge" aria-hidden="true">
+            <TeamEngineIcon engineId={engine.id} size={22} />
+          </span>
+          <div className="agents-row-copy">
+            <div className="agents-row-head">
+              <h3>{engine.name}</h3>
+              {installed && engine.version && engine.id !== 'pi-studio' && (
+                <span className="engines-version">v{engine.version.replace(/^v/i, '')}</span>
+              )}
+              {health && (
+                <span
+                  className={`team-engine-tag ${
+                    health.ok
                       ? health.authStatus === 'ready'
-                        ? `就绪 · ${health.durationMs}ms`
-                        : `可执行 · ${health.durationMs}ms`
-                      : '检测异常'}
-                  </span>
-                )}
-              </div>
-              <div className="team-engine-row-meta">
-                {installed
-                  ? engine.id === 'pi-studio'
-                    ? effectiveProtocolLabel
-                    : (saved.defaultModel
-                        ? `默认模型：${saved.defaultModel} · ${effectiveProtocolLabel}`
-                        : `${effectiveProtocolLabel}${engine.binaryPath && engine.binaryPath !== 'builtin' ? ` · ${engine.binaryPath}` : ''}`)
-                  : `${effectiveProtocolLabel} · ${engine.description || '安装后即可在 Team Bots 中绑定使用'}`}
-              </div>
+                        ? 'is-ok'
+                        : 'is-warn'
+                      : 'is-error'
+                  }`}
+                  title={health.authDetail}
+                >
+                  {health.ok
+                    ? health.authStatus === 'ready'
+                      ? `就绪 · ${health.durationMs}ms`
+                      : `可执行 · ${health.durationMs}ms`
+                    : '检测异常'}
+                </span>
+              )}
             </div>
+            <p title={engine.binaryPath && engine.binaryPath !== 'builtin' ? `${subtitle} (${engine.binaryPath})` : subtitle}>
+              {subtitle}
+            </p>
           </div>
 
-          <div className="team-engine-row-controls">
+          <div className="agents-row-controls engines-row-controls">
             {installed ? (
               <>
                 <button
                   type="button"
-                  className="team-engine-probe-btn"
+                  className="agents-slot-link engines-probe-link"
                   disabled={isProbing}
                   onClick={() => void handleProbe(engine.id)}
                 >
-                  <Activity size={13} aria-hidden="true" />
-                  <span>{isProbing ? '检测中…' : '自检'}</span>
+                  <Activity aria-hidden="true" />
+                  <span>{isProbing ? '检测中…' : '检测'}</span>
                 </button>
-                {engine.id !== 'pi-studio' && (
+                {engine.id === 'pi-studio' ? (
+                  <span className="engines-builtin-state">始终启用</span>
+                ) : (
                   <button
                     type="button"
                     role="switch"
@@ -366,10 +357,10 @@ export function TeamEnginesSettings({
         </div>
 
         {isExpanded && engine.id !== 'pi-studio' && (
-          <div className="team-engine-drawer">
+          <div className="team-engine-drawer engines-drawer">
             {engine.binaryPath && (
               <div className="team-engine-path-row">
-                <span>当前解析路径</span>
+                <span>可执行路径（{effectiveProtocolLabel}）</span>
                 <code title={engine.binaryPath}>{engine.binaryPath}</code>
               </div>
             )}
@@ -405,17 +396,17 @@ export function TeamEnginesSettings({
                 />
               </div>
               <div className="team-engine-field">
-                <span>附加指令方案（Harness，可选）</span>
+                <span>附加提示词方案（可选）</span>
                 <Select
-                  label={`${engine.name} 附加指令方案`}
+                  label={`${engine.name} 附加提示词方案`}
                   value={draft.harnessProfileId || ''}
                   onChange={(val) => patchDraft(engine.id, { harnessProfileId: val })}
                   options={(() => {
                     const base = [
                       {
                         value: '',
-                        label: '不追加（仅使用引擎原生提示词）',
-                        description: '未配置时不注入 Harness 附加指令',
+                        label: '不追加（使用引擎自带提示词）',
+                        description: '不额外注入自定义指令',
                       },
                       ...harnessProfiles.map((profile) => {
                         const text = profile.customInstructions.trim();
@@ -444,15 +435,15 @@ export function TeamEnginesSettings({
                 />
               </div>
               <label className="team-engine-field">
-                <span>自定义可执行文件路径（可选，未在 PATH 时指定）</span>
+                <span>自定义程序路径（可选）</span>
                 <input
                   value={draft.binaryOverride}
-                  placeholder="留空自动从本机 PATH 发现"
+                  placeholder="留空则自动查找已安装的命令行工具"
                   onChange={(e) => patchDraft(engine.id, { binaryOverride: e.target.value })}
                 />
               </label>
               <label className="team-engine-field is-wide">
-                <span>附加启动参数（Extra CLI Args，可选）</span>
+                <span>附加启动参数（可选）</span>
                 <input
                   value={draft.extraArgs}
                   placeholder="例如：--profile dev"
@@ -491,14 +482,14 @@ export function TeamEnginesSettings({
 
   const defaultEngineOptions = useMemo(() => {
     const list: Array<{ value: string; label: string }> = [
-      { value: '', label: '自动选择（优先已启用的本地 CLI）' },
+      { value: '', label: '自动选择（优先已启用引擎）' },
     ];
     for (const engine of installedEngines) {
       const pref = settings?.engines?.[engine.id];
       if (engine.id !== 'pi-studio' && pref?.enabled === false) continue;
       list.push({
         value: engine.id,
-        label: engine.id === 'pi-studio' ? 'Weave（内置）' : engine.name,
+        label: engine.id === 'pi-studio' ? 'Weave 内置' : engine.name,
       });
     }
     return list;
@@ -516,94 +507,101 @@ export function TeamEnginesSettings({
   }
 
   return (
-    <div className="team-settings-page">
-      <SettingsPageHeader
-        title="外部 CLI 引擎"
-        iconName="terminal"
-        iconPosition="end"
-        meta={
-          <>
-            管理本机已安装的官方 Coding Agent CLI 启停、连通性自检与默认参数。协作桥接与并发策略可在
-            {onOpenOrchestration ? (
-              <>
-                {' '}
-                <button
-                  type="button"
-                  className="team-settings-inline-link"
-                  onClick={onOpenOrchestration}
-                >
-                  团队编排
-                </button>
-                {' '}
-              </>
-            ) : '「团队编排」'}
-            中统一配置。
-          </>
-        }
-      />
+    <div className={embedded ? 'agents-settings engines-settings-page is-embedded' : 'settings-preference-page agents-settings engines-settings-page'}>
+      {!embedded && (
+        <SettingsPageHeader
+          title="执行引擎"
+          iconName="terminal"
+          iconPosition="end"
+          meta={
+            <>
+              管理内置引擎与本机已安装的命令行 AI 工具；并发与代码隔离策略请在
+              {onOpenOrchestration ? (
+                <>
+                  {' '}
+                  <button
+                    type="button"
+                    className="team-settings-inline-link"
+                    onClick={onOpenOrchestration}
+                  >
+                    多任务与画板
+                  </button>
+                  {' '}
+                </>
+              ) : '「多任务与画板」'}
+              中设置。
+            </>
+          }
+        />
+      )}
 
       {loading ? (
-        <LoadingState variant="section">正在探测本机官方 CLI 引擎…</LoadingState>
+        <div className="settings-loading-card">
+          <LoadingState variant="section">正在检测本机已安装引擎…</LoadingState>
+        </div>
       ) : (
-        <>
-          <PreferenceGroup
-            title="默认执行引擎"
-            description="在项目文件夹新建画板且未手动指定执行者时，优先使用这里配置的默认引擎。"
-          >
-            <div className="team-engine-row">
-              <div className="team-engine-row-head">
-                <div className="team-engine-row-main">
-                  <TeamEngineIcon engineId={settings?.defaultEngineId || 'pi-studio'} size={28} variant="framed" />
-                  <div className="team-engine-row-copy">
-                    <div className="team-engine-row-title">
-                      <strong>新建画板默认引擎</strong>
-                    </div>
-                    <p>Weave 内置引擎使用「设置 → 模型」的默认模型；外部 CLI 可在下方展开单独配置默认模型。</p>
-                  </div>
+        <div className="agents-rig-stack">
+          <section className="settings-preference-card agents-deck" aria-label="默认执行引擎">
+            <div className="agents-deck-row">
+              <span className="agents-row-badge" aria-hidden="true">
+                <TeamEngineIcon engineId={settings?.defaultEngineId || 'pi-studio'} size={22} />
+              </span>
+              <div className="agents-row-copy">
+                <div className="agents-row-head">
+                  <h3>新建任务默认引擎</h3>
                 </div>
-                <div className="team-engine-row-actions">
-                  <Select
-                    label="新建画板默认引擎"
-                    value={settings?.defaultEngineId || ''}
-                    options={defaultEngineOptions}
-                    onChange={(val) => void changeDefaultEngine(val)}
-                  />
-                </div>
+                <p>在项目中新建画板且未指定角色时，优先使用该引擎。</p>
+              </div>
+              <div className="agents-row-controls">
+                <Select
+                  label="新建任务默认引擎"
+                  value={settings?.defaultEngineId || ''}
+                  options={defaultEngineOptions}
+                  onChange={(val) => void changeDefaultEngine(val)}
+                />
               </div>
             </div>
-          </PreferenceGroup>
+          </section>
 
-          <PreferenceGroup
-            title={`已安装与可用（${installedEngines.length}）`}
-            description="启用的引擎会出现在新建 Bot 与快速派发选择器中；点击「自检」可验证可执行状态与登录环境。"
-            actions={
-              <button
-                type="button"
-                className="secondary-button team-settings-group-btn"
-                disabled={scanning}
-                onClick={() => void loadAll(true)}
-              >
-                <RefreshCw size={13} className={scanning ? 'spin' : undefined} aria-hidden="true" />
-                <span>{scanning ? '扫描中…' : '重新扫描 CLI'}</span>
-              </button>
-            }
-          >
-            <div className="team-engine-list">
-              {installedEngines.map((engine) => renderEngineRow(engine, true))}
-            </div>
-          </PreferenceGroup>
+          <div className="engines-section-bar">
+            <span className="agents-deck-label">已安装 · {installedEngines.length}</span>
+            <button
+              type="button"
+              className="agents-slot-link"
+              disabled={scanning}
+              onClick={() => void loadAll(true)}
+            >
+              <RefreshCw className={scanning ? 'spin' : undefined} aria-hidden="true" />
+              <span>{scanning ? '扫描中…' : '重新扫描'}</span>
+            </button>
+          </div>
+
+          <section className="settings-preference-card agents-deck" aria-label="已安装引擎">
+            {installedEngines.map((engine) => renderEngineRow(engine, true))}
+          </section>
 
           {uninstalledEngines.length > 0 && (
-            <PreferenceGroup
-              title={`未安装 / 支持生态（${uninstalledEngines.length}）`}
-              description="安装任意官方 CLI 后点击右上角重新扫描，或展开条目手动指定自定义可执行文件路径。"
-            >
-              <div className="team-engine-list">
-                {uninstalledEngines.map((engine) => renderEngineRow(engine, false))}
+            <>
+              <div className="engines-section-bar">
+                <span className="agents-deck-label">未安装的其他引擎 · {uninstalledEngines.length}</span>
+                <button
+                  type="button"
+                  className={`agents-slot-link agents-summary-toggle${uninstalledOpen ? ' is-open' : ''}`}
+                  aria-expanded={uninstalledOpen}
+                  onClick={() => setUninstalledOpen((open) => !open)}
+                >
+                  <span>{uninstalledOpen ? '收起' : '展开查看'}</span>
+                  <ChevronDown aria-hidden="true" />
+                </button>
               </div>
-            </PreferenceGroup>
+              {uninstalledOpen && (
+                <section className="settings-preference-card agents-deck" aria-label="未安装引擎">
+                  {uninstalledEngines.map((engine) => renderEngineRow(engine, false))}
+                </section>
+              )}
+            </>
           )}
-        </>
+        </div>
       )}
     </div>
   );

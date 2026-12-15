@@ -447,7 +447,8 @@
 .plugin-detail-page.is-drawer {
   display: flex;
   flex-direction: column;
-  height: 100%;
+  flex: 1 1 auto;
+  min-height: 0;
   gap: 0;
   overflow: hidden;
 }
@@ -694,13 +695,15 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 1px var(--space-2);
+  height: 22px;
+  padding: 0 var(--space-2);
   border: 1px solid var(--divider);
   border-radius: var(--radius-tag);
   background: var(--surface-inset);
   color: var(--muted);
   font: var(--font-code);
   font-size: var(--text-caption);
+  line-height: 1;
 }
 .plugin-detail-pill.is-version {
   border-color: var(--border);
@@ -755,12 +758,16 @@
   margin-top: var(--space-1);
 }
 .plugin-detail-badge {
-  padding: 2px var(--space-2);
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 var(--space-2);
   border: 1px solid var(--divider);
   border-radius: var(--radius-tag);
   background: var(--surface-inset);
   color: var(--muted);
   font-size: var(--text-caption);
+  line-height: 1;
   transition: border-color var(--transition-fast), color var(--transition-fast);
 }
 button.plugin-detail-badge:hover {
@@ -771,10 +778,13 @@ button.plugin-detail-badge:hover {
 .plugin-detail-content {
   min-width: 0;
   display: grid;
+  grid-auto-rows: max-content;
   gap: var(--space-4);
   padding: var(--space-4) var(--settings-group-inset);
 }
 .plugin-detail-content > .plugin-preview {
+  width: 100%;
+  height: auto;
   aspect-ratio: 16 / 9;
   border: 1px solid var(--divider);
   border-radius: var(--radius-card);
@@ -782,12 +792,23 @@ button.plugin-detail-badge:hover {
   padding: 0;
   overflow: hidden;
 }
+.plugin-detail-content > .plugin-preview.is-artwork {
+  display: block;
+}
+.plugin-detail-content > .plugin-preview.is-screenshot {
+  aspect-ratio: auto;
+}
 .plugin-detail-content > .plugin-preview img {
-  height: 100%;
+  display: block;
   width: 100%;
+  height: 100%;
   object-fit: cover;
   border: 0;
   border-radius: 0;
+}
+.plugin-detail-content > .plugin-preview.is-screenshot img {
+  height: auto;
+  object-fit: cover;
 }
 .plugin-example {
   display: flex;
@@ -1144,17 +1165,35 @@ button.plugin-detail-badge:hover {
 .plugin-detail-drawer[data-page] .plugin-version-card dt { font-size: var(--text-label); }
 .plugin-detail-drawer[data-page] .plugin-version-card dd { font: var(--font-body); }
 .plugin-detail-drawer[data-page] .plugin-resource-list {
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 390px), 1fr));
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-4);
   border: 0;
-  align-items: start;
 }
-.plugin-detail-drawer[data-page] .plugin-resource-list .plugin-resource-block {
-  padding: var(--space-4);
+.plugin-detail-drawer[data-page] .plugin-resource-list .plugin-resource-block,
+.plugin-detail-drawer[data-page] .plugin-resource-list .plugin-resource-block:first-child,
+.plugin-detail-drawer[data-page] .plugin-resource-list .plugin-resource-block:last-child {
+  padding: var(--space-5);
   border: 1px solid var(--divider);
   background: var(--studio-surface);
   border-radius: var(--radius-card);
   overflow-wrap: anywhere;
+}
+.plugin-detail-drawer[data-page] .plugin-resource-list .plugin-resource-block > div {
+  padding-bottom: var(--space-3);
+  border-bottom: 1px solid var(--divider);
+}
+.plugin-detail-drawer[data-page] .plugin-resource-list .plugin-resource-block > ul {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
+  gap: var(--space-3);
+  margin-top: var(--space-3);
+  align-items: stretch;
+}
+.plugin-detail-drawer[data-page] .plugin-resource-list .plugin-resource-block li {
+  align-content: start;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-control);
+  background: var(--surface-subtle);
 }
 @container studio-detail (min-width: 980px) {
   .plugin-detail-drawer[data-page] .plugin-detail-drawer-head {
@@ -1166,7 +1205,7 @@ button.plugin-detail-badge:hover {
     margin-inline-start: var(--space-4);
     justify-content: end;
   }
-  .plugin-detail-drawer[data-page] .plugin-detail-drawer-head > :is(.plugin-detail-badges, .plugin-drawer-tabs) {
+  .plugin-detail-drawer[data-page] .plugin-detail-drawer-head > .plugin-drawer-tabs {
     grid-column: 2 / 4;
   }
 }

@@ -47,7 +47,7 @@ test('the v10 migration backfills UUIDs and moves legacy session keys', () => {
   const filename = path.join(temporary, 'legacy.sqlite');
   const legacy = new DatabaseSync(filename);
   legacy.exec(`
-    CREATE TABLE conversations (
+    CREATE TABLE weave_conversations (
       id TEXT PRIMARY KEY,
       workspace TEXT NOT NULL,
       kind TEXT NOT NULL,
@@ -61,18 +61,18 @@ test('the v10 migration backfills UUIDs and moves legacy session keys', () => {
       last_request_id TEXT NOT NULL DEFAULT '',
       last_error TEXT NOT NULL DEFAULT ''
     );
-    CREATE TABLE settings (
+    CREATE TABLE weave_settings (
       key TEXT PRIMARY KEY,
       value TEXT NOT NULL,
       updated_at INTEGER NOT NULL
     );
-    CREATE TABLE turn_diffs (
+    CREATE TABLE weave_turn_diffs (
       conversation_id TEXT NOT NULL,
       at INTEGER NOT NULL,
       payload TEXT NOT NULL,
       PRIMARY KEY (conversation_id, at)
     );
-    CREATE TABLE conversation_metric_requests (
+    CREATE TABLE weave_conversation_metric_requests (
       request_id TEXT PRIMARY KEY,
       conversation_id TEXT NOT NULL,
       started_at INTEGER NOT NULL,
@@ -89,18 +89,18 @@ test('the v10 migration backfills UUIDs and moves legacy session keys', () => {
       cache_write_tokens INTEGER NOT NULL,
       cost REAL NOT NULL
     );
-    INSERT INTO conversations(
+    INSERT INTO weave_conversations(
       id, workspace, kind, title, created_at, updated_at
     ) VALUES ('44', '${temporary.replaceAll("'", "''")}', 'durable', 'Legacy', 1, 1);
-    INSERT INTO turn_diffs(conversation_id, at, payload)
+    INSERT INTO weave_turn_diffs(conversation_id, at, payload)
       VALUES ('44', 1, '{"at":1,"files":[]}');
-    INSERT INTO settings(key, value, updated_at)
+    INSERT INTO weave_settings(key, value, updated_at)
       VALUES (
         'studio.permissions.policy',
         '{"version":1,"sessions":{"44":{"preset":"full"}}}',
         1
       );
-    INSERT INTO conversation_metric_requests(
+    INSERT INTO weave_conversation_metric_requests(
       request_id, conversation_id, started_at, finished_at, status,
       provider_id, model_id, tps, ttft_ms, duration_ms,
       input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, cost

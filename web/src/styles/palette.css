@@ -43,20 +43,20 @@
   /* 存储分类和 Harness 图标使用的独立色。 */
   --scheme-lime: #00818a;
 
-  /* 两种结构底色：画布与壳层。卡片、输入框和浮层统一复用壳层底色，与纯白卡片和纸面背景保持明确层次。 */
+  /* 两种结构底色：画布与壳层。卡片、浮层与下拉面板在亮色使用纯白，暗色保持抬升灰面，与画布和壳层保持明确层次。 */
   --surface-canvas: #ffffff;
   --surface-chrome: #f5f6f8;
   --surface-raised: var(--surface-chrome);
-  --surface-floating: var(--surface-raised);
+  --surface-floating: var(--studio-surface);
   --surface-inset: var(--surface-subtle);
   --composer-surface: var(--surface-raised);
   --composer-highlight: rgb(255 255 255 / 72%);
   --launcher-card-bg: var(--surface-raised);
   /* 亮色中性交互阶梯（按浅底感知单独校准，避免叠加过重发灰）：
-     subtle（底槽/弱徽标） < hover（悬停） < active/selected（选中） */
-  --surface-subtle: color-mix(in srgb, var(--text-1) 3.5%, transparent);
-  --surface-hover: color-mix(in srgb, var(--text-1) 4.5%, var(--surface-chrome));
-  --surface-active: color-mix(in srgb, var(--text-1) 6.5%, var(--surface-chrome));
+     subtle（底槽/弹窗内嵌区块） < hover（悬停） < active/selected（选中） */
+  --surface-subtle: color-mix(in srgb, var(--text-1) 2.2%, transparent);
+  --surface-hover: color-mix(in srgb, var(--text-1) 2.5%, var(--surface-chrome));
+  --surface-active: color-mix(in srgb, var(--text-1) 5%, var(--surface-chrome));
   --nav-hover-bg: color-mix(in srgb, var(--text-1) 3.5%, transparent);
   --nav-selected-bg: color-mix(in srgb, var(--text-1) 6%, transparent);
   --nav-selected-hover-bg: color-mix(in srgb, var(--text-1) 8%, transparent);

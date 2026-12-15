@@ -49,7 +49,7 @@ function extractProtectedBlocks(doc) {
 }
 
 function checkAnswer(db, threadId, eventId) {
-  if (!db.prepare("SELECT 1 FROM team_thread_events WHERE id = ? AND thread_id = ? AND kind = 'agent_turn'").get(eventId, threadId)) {
+  if (!db.prepare("SELECT 1 FROM weave_team_thread_events WHERE id = ? AND thread_id = ? AND kind = 'agent_turn'").get(eventId, threadId)) {
     throw new Error('当前会话没有这条回答');
   }
 }
@@ -57,7 +57,7 @@ function checkAnswer(db, threadId, eventId) {
 function readWhiteboard(threadId, eventId) {
   const { db } = getStudioDatabase();
   checkAnswer(db, threadId, eventId);
-  const row = db.prepare('SELECT revision, body_json FROM team_board_whiteboards WHERE event_id = ?').get(eventId);
+  const row = db.prepare('SELECT revision, body_json FROM weave_team_board_whiteboards WHERE event_id = ?').get(eventId);
   return row ? { revision: row.revision, doc: whiteboard.parse(JSON.parse(row.body_json)) } : { revision: 0, doc: null };
 }
 
@@ -69,10 +69,10 @@ function saveWhiteboard(threadId, eventId, revision, doc) {
   return studio.transaction(() => {
     const { db } = studio;
     checkAnswer(db, threadId, eventId);
-    const row = db.prepare('SELECT revision FROM team_board_whiteboards WHERE event_id = ?').get(eventId);
+    const row = db.prepare('SELECT revision FROM weave_team_board_whiteboards WHERE event_id = ?').get(eventId);
     if ((row?.revision ?? 0) !== revision) throw new Error('其他窗口已更新白板，请重新打开后再编辑');
     db.prepare(`
-      INSERT INTO team_board_whiteboards (event_id, revision, body_json) VALUES (?, ?, ?)
+      INSERT INTO weave_team_board_whiteboards (event_id, revision, body_json) VALUES (?, ?, ?)
       ON CONFLICT(event_id) DO UPDATE SET revision = excluded.revision, body_json = excluded.body_json
     `).run(eventId, revision + 1, JSON.stringify(parsed.data));
     return revision + 1;
@@ -85,7 +85,7 @@ function toggleWhiteboardPin(threadId, eventId, blockId, blockRevision = 1) {
   return studio.transaction(() => {
     const { db } = studio;
     checkAnswer(db, threadId, eventId);
-    const row = db.prepare('SELECT revision, body_json FROM team_board_whiteboards WHERE event_id = ?').get(eventId);
+    const row = db.prepare('SELECT revision, body_json FROM weave_team_board_whiteboards WHERE event_id = ?').get(eventId);
     const revision = row ? row.revision : 0;
     const base = row
       ? whiteboard.parse(JSON.parse(row.body_json))
@@ -102,7 +102,7 @@ function toggleWhiteboardPin(threadId, eventId, blockId, blockRevision = 1) {
     const nextDoc = { ...base, pins };
     const parsed = whiteboard.parse(nextDoc);
     db.prepare(`
-      INSERT INTO team_board_whiteboards (event_id, revision, body_json) VALUES (?, ?, ?)
+      INSERT INTO weave_team_board_whiteboards (event_id, revision, body_json) VALUES (?, ?, ?)
       ON CONFLICT(event_id) DO UPDATE SET revision = excluded.revision, body_json = excluded.body_json
     `).run(eventId, revision + 1, JSON.stringify(parsed));
     return { revision: revision + 1, pinned, doc: parsed };

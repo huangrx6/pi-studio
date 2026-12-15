@@ -38,7 +38,7 @@ test('native board branching forks the selected settled answer and keeps the old
   const { BACKGROUND_CONTEXT: context } = await import('@earendil-works/chord/context');
   const registry = durable.createRegistry();
   registry.install(require('../../electron/main/domains/coding/long-task/index.cjs').createLongTaskExtension(durable));
-  const storage = await openDurableStorage(filename, { prefix: 'durable_' });
+  const storage = await openDurableStorage(filename, { prefix: 'weave_durable_' });
   const harness = await durable.Harness.open(storage, { models, registry }, context);
   harness.resume();
   const source = require('../../electron/main/runtime/durable-runtime.cjs');
@@ -130,7 +130,7 @@ test('native board branching forks the selected settled answer and keeps the old
   const b = await reply();
   assert.equal(team.getThreadEvent(b.answerEventId).payload.parentAnswerEventId, a.answerEventId);
   // v52 events can still recover their exact source by Durable request id.
-  db.db.prepare("UPDATE team_thread_events SET payload_json = json_remove(payload_json, '$.userEventId', '$.continuation') WHERE id = ?").run(a.answerEventId);
+  db.db.prepare("UPDATE weave_team_thread_events SET payload_json = json_remove(payload_json, '$.userEventId', '$.continuation') WHERE id = ?").run(a.answerEventId);
   assert.equal(team.listThreadEvents(id).find(e => e.id === a.answerEventId).payload.continuation, 'exact');
   const branch = { from: a, requestId: 'branch-c', content: 'QUESTION_C', focus: '角度弧线' };
   team.setSubagentActiveCounterForTest(() => 32);

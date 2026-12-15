@@ -46,7 +46,7 @@ test('credential storage encrypts at the SQLite boundary and reads legacy values
 
   assert.deepEqual(database.readCredential('provider-secure'), credential);
   const raw = JSON.parse(database.db.prepare(`
-    SELECT value FROM credentials WHERE provider_id = ?
+    SELECT value FROM weave_credentials WHERE provider_id = ?
   `).get('provider-secure').value);
   assert.equal(raw.format, 'safeStorage-v1');
   assert.equal(typeof raw.data, 'string');
@@ -54,7 +54,7 @@ test('credential storage encrypts at the SQLite boundary and reads legacy values
 
   database.deleteCredential('provider-secure');
   database.db.prepare(`
-    INSERT INTO credentials(provider_id, value, updated_at) VALUES (?, ?, ?)
+    INSERT INTO weave_credentials(provider_id, value, updated_at) VALUES (?, ?, ?)
   `).run(
     'provider-secure',
     JSON.stringify({ type: 'api_key', key: 'legacy-secret' }),

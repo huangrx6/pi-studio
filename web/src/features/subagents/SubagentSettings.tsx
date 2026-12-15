@@ -154,7 +154,37 @@ export function SubagentSettings(props: SubagentSettingsProps) {
     setFocusWorktrees(true);
     setDefaultsOpen(true);
   }, [props.focusWorktreesToken]);
-  return <div className={props.embedded ? 'role-settings-page is-embedded' : 'settings-preference-page role-settings-page'}>
+  if (props.embedded) {
+    return <>
+      <div className="agents-deck-row">
+        <span className="agents-row-badge" aria-hidden="true">
+          <SlidersHorizontal className="agents-row-icon" />
+        </span>
+        <div className="agents-row-copy">
+          <div className="agents-row-head">
+            <h3>子任务默认设置</h3>
+          </div>
+          <p>委派任务的并发、预算上限、默认模型与隔离工作树回收。</p>
+        </div>
+        <div className="agents-row-controls">
+          <button
+            ref={defaultsButton}
+            type="button"
+            className="settings-outline"
+            aria-haspopup="dialog"
+            onClick={() => { setFocusWorktrees(false); setDefaultsOpen(true); }}
+          >
+            编辑默认值
+          </button>
+        </div>
+      </div>
+      {defaultsOpen && <SubagentDefaultsDialog {...props} focusWorktrees={focusWorktrees} onClose={() => {
+        setDefaultsOpen(false);
+        setFocusWorktrees(false);
+      }} />}
+    </>;
+  }
+  return <div className="settings-preference-page role-settings-page">
     <SettingsPageHeader title="子智能体" iconName="subagents" iconPosition="end"
       meta="管理任务委派、并发上限、预算和工作树回收策略。" />
     <section className="subagent-defaults-section role-settings-links">

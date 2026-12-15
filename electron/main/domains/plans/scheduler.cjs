@@ -102,7 +102,7 @@ class PlanScheduler {
     const workdir = run.workdir || run.workspace;
     const storageOptions = typeof this.store.storageOptions === 'function' ? this.store.storageOptions() : undefined;
     if (run.trigger === 'scheduled' && run.plan_id && this.store?.db) {
-      const plan = this.store.db.prepare('SELECT * FROM plans WHERE id = ?').get(run.plan_id);
+      const plan = this.store.db.prepare('SELECT * FROM weave_plans WHERE id = ?').get(run.plan_id);
       if (plan) {
         const riskOptions = typeof this.store.riskOptions === 'function'
           ? this.store.riskOptions()
@@ -198,7 +198,7 @@ class PlanScheduler {
       if (run.plan_id) {
         try {
           const plan = this.store.db.prepare(
-            'SELECT retention_count, retention_days, retention_max_mb FROM plans WHERE id = ?',
+            'SELECT retention_count, retention_days, retention_max_mb FROM weave_plans WHERE id = ?',
           ).get(run.plan_id);
           if (plan) {
             const pruned = prunePlanRunDirectories({

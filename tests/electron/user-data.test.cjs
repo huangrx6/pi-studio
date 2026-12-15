@@ -39,10 +39,12 @@ function seedLegacy(legacy) {
   fs.writeFileSync(path.join(legacy, 'SingletonLock'), 'lock');
 }
 
-test('默认数据目录是家目录下的 .pi-studio，开发模式隔离到 .pi-studio-dev，环境变量优先', () => {
+test('默认数据目录是家目录下的 .weave，开发模式隔离到 .weave-dev，环境变量优先', () => {
   const savedUserData = process.env.PI_STUDIO_USER_DATA;
   const savedDev = process.env.PI_STUDIO_DEV;
   try {
+    assert.equal(STUDIO_DATA_DIRECTORY, '.weave');
+    assert.equal(STUDIO_DEV_DATA_DIRECTORY, '.weave-dev');
     delete process.env.PI_STUDIO_USER_DATA;
     delete process.env.PI_STUDIO_DEV;
     assert.equal(studioDataDirectory(), path.join(os.homedir(), STUDIO_DATA_DIRECTORY));

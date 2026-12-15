@@ -340,7 +340,7 @@ test('Host CRUD, monotonic host_revision, secret isolation & cascade delete', as
   assert.equal(JSON.stringify(store.listHosts()).includes('super-secret-password-999'), false);
 
   // Verify SQLite table stores encrypted envelope, never plaintext
-  const rawSecretRow = studioDb.db.prepare('SELECT value FROM remote_host_secrets WHERE host_id = ?').get(saved.id);
+  const rawSecretRow = studioDb.db.prepare('SELECT value FROM weave_remote_host_secrets WHERE host_id = ?').get(saved.id);
   assert.ok(rawSecretRow);
   assert.equal(rawSecretRow.value.includes('super-secret-password-999'), false);
   assert.equal((await store.readHostSecrets(saved.id)).password, 'super-secret-password-999');
@@ -384,7 +384,7 @@ test('Host CRUD, monotonic host_revision, secret isolation & cascade delete', as
 
   // Delete host cascades secrets
   store.deleteHost(saved.id);
-  const remainingSecrets = studioDb.db.prepare('SELECT COUNT(*) AS c FROM remote_host_secrets WHERE host_id = ?').get(saved.id);
+  const remainingSecrets = studioDb.db.prepare('SELECT COUNT(*) AS c FROM weave_remote_host_secrets WHERE host_id = ?').get(saved.id);
   assert.equal(remainingSecrets.c, 0);
 });
 
@@ -498,7 +498,7 @@ test('Real SSH handshake: first-connect untrusted -> trust -> same-algo drift ->
       onExec: execProbeStub,
     });
     // Point host to the new ephemeral port WITHOUT clearing fingerprint (simulate MITM on same host:port)
-    studioDb.db.prepare('UPDATE remote_hosts SET port = ? WHERE id = ?').run(server.port, host.id);
+    studioDb.db.prepare('UPDATE weave_remote_hosts SET port = ? WHERE id = ?').run(server.port, host.id);
 
     const drift = await service.probeHost(host.id);
     assert.equal(drift.ok, false);
@@ -515,7 +515,7 @@ test('Real SSH handshake: first-connect untrusted -> trust -> same-algo drift ->
       onAuth: (ctx) => ctx.accept(),
       onExec: execProbeStub,
     });
-    studioDb.db.prepare('UPDATE remote_hosts SET port = ? WHERE id = ?').run(server.port, host.id);
+    studioDb.db.prepare('UPDATE weave_remote_hosts SET port = ? WHERE id = ?').run(server.port, host.id);
 
     const algoDrift = await service.probeHost(host.id);
     assert.equal(algoDrift.ok, false);

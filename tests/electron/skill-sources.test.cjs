@@ -164,15 +164,15 @@ test('v17 migration preserves source metadata and installation ownership', () =>
   previous.close();
   const old = new DatabaseSync(filename);
   old.exec(`
-    ALTER TABLE skill_sources RENAME TO source_copy;
-    CREATE TABLE skill_sources (
+    ALTER TABLE weave_skill_sources RENAME TO source_copy;
+    CREATE TABLE weave_skill_sources (
       id TEXT PRIMARY KEY, name TEXT NOT NULL,
       type TEXT NOT NULL CHECK (type IN ('directory', 'registry')),
       location TEXT NOT NULL, enabled INTEGER NOT NULL DEFAULT 1,
       last_synced_at INTEGER, item_count INTEGER NOT NULL DEFAULT 0,
       last_error TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL
     );
-    INSERT INTO skill_sources SELECT * FROM source_copy;
+    INSERT INTO weave_skill_sources SELECT * FROM source_copy;
     DROP TABLE source_copy;
     PRAGMA user_version = 17;
   `);

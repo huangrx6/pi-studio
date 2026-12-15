@@ -350,8 +350,8 @@ export function DeviceStorageSettings({
       <PreferenceGroup title="数据管理">
         <PreferenceRow title="归档会话" description="查看或恢复已归档对话"
           control={<button type="button" className="settings-outline storage-management-action" onClick={onOpenArchives}>查看归档会话</button>} />
-        <PreferenceRow title="隔离工作树" description="管理子智能体工作副本"
-          control={<button type="button" className="settings-outline storage-management-action" onClick={onOpenWorktrees}>管理工作树</button>} />
+        <PreferenceRow title="临时代码副本" description="管理多任务运行时创建的临时代码副本"
+          control={<button type="button" className="settings-outline storage-management-action" onClick={onOpenWorktrees}>管理代码副本</button>} />
         <PreferenceRow title="空间整理" description={cleanupDescription}
           control={<button type="button" className="settings-outline storage-management-action" disabled={busy || cleaning}
             onClick={() => void runCleanup()}>{cleaning ? '整理中…' : '清理与优化'}</button>} />

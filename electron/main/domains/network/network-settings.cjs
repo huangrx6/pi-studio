@@ -32,7 +32,7 @@ function normalizeNetworkSettings(value) {
   catch (error) { if (value.mode === 'manual') throw error; }
   // Hidden, unused manual drafts must not prevent switching back to system or
   // direct mode. Keep only valid values for a later return to manual mode.
-  if (value.mode === 'manual' && !proxyUrl) throw new Error('手动配置需要填写代理地址');
+  // An empty manual proxyUrl is valid and clears any previously saved proxy address.
   return { mode: value.mode, proxyUrl, bypassRules };
 }
 
@@ -66,6 +66,7 @@ function saveNetworkSettings(value) {
 
 function proxyConfig(settings) {
   if (settings.mode !== 'manual') return { mode: settings.mode };
+  if (!settings.proxyUrl) return { mode: 'direct' };
   return {
     mode: 'fixed_servers',
     proxyRules: settings.proxyUrl,

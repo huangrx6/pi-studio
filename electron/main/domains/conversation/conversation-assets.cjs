@@ -103,19 +103,19 @@ function removeConversationAssets(owner, root = studioDataDirectory(), { strict 
 function assetOwner(db, conversationId) {
   const lineage = `WITH RECURSIVE owners(id, depth) AS (
     SELECT CAST(? AS INTEGER), 0
-    UNION ALL SELECT c.owner_conversation_id, owners.depth + 1 FROM durable_conversations c JOIN owners ON c.id = owners.id
+    UNION ALL SELECT c.owner_conversation_id, owners.depth + 1 FROM weave_durable_conversations c JOIN owners ON c.id = owners.id
           WHERE c.owner_conversation_id IS NOT NULL
   )`;
   const row = db.prepare(lineage + `
-    SELECT c.id, c.workspace, c.title, c.public_id AS publicId FROM owners JOIN conversations c ON c.id = CAST(owners.id AS TEXT)
+    SELECT c.id, c.workspace, c.title, c.public_id AS publicId FROM owners JOIN weave_conversations c ON c.id = CAST(owners.id AS TEXT)
     ORDER BY owners.depth LIMIT 1
   `).get(conversationId);
   if (!row) return undefined;
   const childId = String(conversationId) === String(row.id) ? '' : String(conversationId);
   const tree = db.prepare(lineage + `
     SELECT w.path, w.name FROM owners
-    LEFT JOIN conversations c ON c.id = CAST(owners.id AS TEXT)
-    JOIN managed_worktrees w ON w.child_conversation_id IN (CAST(owners.id AS TEXT), c.public_id)
+    LEFT JOIN weave_conversations c ON c.id = CAST(owners.id AS TEXT)
+    JOIN weave_managed_worktrees w ON w.child_conversation_id IN (CAST(owners.id AS TEXT), c.public_id)
     ORDER BY owners.depth, w.created_at DESC LIMIT 1
   `).get(conversationId);
   return { ...row, childId, agentName: tree?.name, cwd: tree?.path || row.workspace };
@@ -129,7 +129,7 @@ function outputPath(value, cwd) {
     if (!path.isAbsolute(expanded) && (!cwd || !path.isAbsolute(cwd))) return undefined;
     target = path.resolve(cwd || '', expanded);
     if (inside(path.join(os.homedir(), '.pi'), target)) return undefined;
-    // A managed Git checkout often lives below ~/.pi-studio/worktrees, itself a hidden ancestor.
+    // A managed Git checkout often lives below ~/.weave/worktrees, itself a hidden ancestor.
     const parts = cwd && inside(cwd, target) ? path.relative(cwd, target).split(path.sep) : target.split(path.sep);
     if (parts.some(part => part.startsWith('.') || /^(?:node_modules|settings\.json|.*\.(?:pem|key|p12|pfx))$/i.test(part))) return undefined;
     assertNotProtected(target);
@@ -177,7 +177,7 @@ function writtenFile(db, row, callId) {
   // Match the successful result to its exact call, including concurrent tool calls.
   const found = db.prepare(`
     SELECT json_extract(block.value, '$.arguments.path') AS path, json_extract(block.value, '$.arguments.content') AS content
-    FROM durable_entries e, json_each(e.record, '$.model') AS m, json_each(m.value, '$.content') AS block
+    FROM weave_durable_entries e, json_each(e.record, '$.model') AS m, json_each(m.value, '$.content') AS block
     WHERE e.conversation_id = ? AND e.id < ? AND json_extract(m.value, '$.role') = 'assistant'
       AND block.type = 'object' AND json_extract(block.value, '$.type') = 'toolCall'
       AND json_extract(block.value, '$.name') = 'write' AND json_extract(block.value, '$.id') = ?

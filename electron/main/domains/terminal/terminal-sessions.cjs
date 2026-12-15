@@ -258,7 +258,7 @@ function createTerminalSessionManager(options = {}) {
   const now = options.now || Date.now;
   const platform = options.platform || process.platform;
   const environment = options.environment || process.env;
-  const dataDirectory = options.dataDirectory || path.join(os.homedir(), '.pi-studio');
+  const dataDirectory = options.dataDirectory || require('../../core/studio-paths.cjs').studioDataDirectory();
   const sessions = new Map();
 
   function sessionsForOwner(ownerId) {

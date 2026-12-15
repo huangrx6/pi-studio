@@ -68,7 +68,7 @@ test('metadata-only MCP updates retain both encrypted credential envelopes', t =
   const db = openDb(t);
   const row = { name: 'bundled', transport: 'stdio', command: 'node' };
   db.upsertMcpServer({ ...row, env: { TOKEN: 'test-only' }, headers: { Authorization: 'test-only' } });
-  const read = () => db.db.prepare('SELECT env, headers FROM mcp_servers WHERE name = ?').get(row.name);
+  const read = () => db.db.prepare('SELECT env, headers FROM weave_mcp_servers WHERE name = ?').get(row.name);
   const before = read();
   assert.equal(JSON.parse(before.env).format, 'safeStorage-v1');
   db.upsertMcpServer({ ...row, description: 'Updated metadata' });

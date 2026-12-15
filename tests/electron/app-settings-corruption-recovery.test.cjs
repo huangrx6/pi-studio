@@ -30,14 +30,14 @@ const RESERVED_KEYS = new Set(['__proto__', 'prototype', 'constructor']);
 
 function writeRawSetting(key, value) {
   getStudioDatabase().db.prepare(`
-    INSERT INTO settings(key, value, updated_at) VALUES (?, ?, ?)
+    INSERT INTO weave_settings(key, value, updated_at) VALUES (?, ?, ?)
     ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at
   `).run(key, value, Date.now());
 }
 
 function readStoredSetting(key) {
   const row = getStudioDatabase().db.prepare(
-    'SELECT value, updated_at FROM settings WHERE key = ?',
+    'SELECT value, updated_at FROM weave_settings WHERE key = ?',
   ).get(key);
   return row ? { value: JSON.parse(row.value), updatedAt: row.updated_at } : undefined;
 }
@@ -87,7 +87,7 @@ test('missing preferences use defaults without creating rows or rewriting valid 
   assert.deepEqual(getConversationExtensionUiPreferences(), { version: 1, globalOrder: [] });
   assert.equal(getExtensionRegistryUrl(), '');
   assert.equal(
-    db.db.prepare('SELECT COUNT(*) AS count FROM settings').get().count,
+    db.db.prepare('SELECT COUNT(*) AS count FROM weave_settings').get().count,
     0,
   );
 
@@ -115,7 +115,7 @@ test('malformed and wrong appearance values are repaired idempotently', () => {
   assert.equal(readStoredSetting(KEYS.menuBarEnabled).value, true);
   assert.deepEqual(readStoredSetting('studio.test.sentinel').value, { untouched: true });
 
-  db.db.prepare('UPDATE settings SET updated_at = 7 WHERE key = ?').run(KEYS.theme);
+  db.db.prepare('UPDATE weave_settings SET updated_at = 7 WHERE key = ?').run(KEYS.theme);
   assert.equal(getTheme(), 'light');
   assert.equal(readStoredSetting(KEYS.theme).updatedAt, 7);
 });
@@ -428,7 +428,7 @@ test('a failed repair still returns a safe preference value', () => {
   writeRawSetting(KEYS.theme, '{broken');
   db.db.exec(`
     CREATE TRIGGER fail_theme_recovery
-    BEFORE UPDATE ON settings
+    BEFORE UPDATE ON weave_settings
     WHEN OLD.key = 'studio.app.theme'
     BEGIN
       SELECT RAISE(ABORT, 'synthetic preference write failure');
@@ -437,7 +437,7 @@ test('a failed repair still returns a safe preference value', () => {
   try {
     assert.equal(getTheme(), 'light');
     assert.equal(
-      db.db.prepare('SELECT value FROM settings WHERE key = ?').get(KEYS.theme).value,
+      db.db.prepare('SELECT value FROM weave_settings WHERE key = ?').get(KEYS.theme).value,
       '{broken',
     );
   } finally {

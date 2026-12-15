@@ -15,19 +15,19 @@ test('a restarted Studio archives exact parent and nested-agent inputs and deliv
   let studio = createStudioDatabase(filename);
   const { openNodeSqliteStorage } = await import('@earendil-works/pi-durable/storage/sqlite/node');
   const { BACKGROUND_CONTEXT } = await import('@earendil-works/chord/context');
-  const durable = await openNodeSqliteStorage(filename, { prefix: 'durable_' });
+  const durable = await openNodeSqliteStorage(filename, { prefix: 'weave_durable_' });
   t.after(async () => { await durable.close(BACKGROUND_CONTEXT); studio.close(); fs.rmSync(root, { recursive: true, force: true }); });
   const parent = studio.insertConversation({ id: '11', workspace, kind: 'conversation', title: 'Parent' });
   const neighbor = studio.insertConversation({ id: '22', workspace, kind: 'conversation', title: 'Neighbor' });
   for (const [id, owner] of [[11,null],[12,11],[13,12],[22,null]]) {
-    studio.db.prepare("INSERT INTO durable_conversations(id,owner_conversation_id,record) VALUES(?,?,'{}')").run(id, owner);
+    studio.db.prepare("INSERT INTO weave_durable_conversations(id,owner_conversation_id,record) VALUES(?,?,'{}')").run(id, owner);
   }
   const output = path.join(workspace, '销售表.xlsx');
   fs.writeFileSync(output, 'delivered workbook');
   const image = { type: 'image', mimeType: 'image/png', data: Buffer.from('png bytes').toString('base64') };
   const entry = (id, owner, role, content, data = {}, other = {}) => {
     const record = { id, kind: role === 'user' ? 'studio.user' : 'pi.' + role, data, model: [{ role, content, ...other }] };
-    studio.db.prepare('INSERT INTO durable_entries(id,conversation_id,commit_seq,record) VALUES(?,?,?,?)').run(id, owner, id, JSON.stringify(record));
+    studio.db.prepare('INSERT INTO weave_durable_entries(id,conversation_id,commit_seq,record) VALUES(?,?,?,?)').run(id, owner, id, JSON.stringify(record));
   };
   const draft = path.join(root, 'data', 'attachments', 'draft');
   fs.mkdirSync(draft, { recursive: true });
@@ -90,18 +90,18 @@ test('asset archiver accepts long forked team branch session publicIds without r
   const studio = createStudioDatabase(filename);
   const { openNodeSqliteStorage } = await import('@earendil-works/pi-durable/storage/sqlite/node');
   const { BACKGROUND_CONTEXT } = await import('@earendil-works/chord/context');
-  const durable = await openNodeSqliteStorage(filename, { prefix: 'durable_' });
+  const durable = await openNodeSqliteStorage(filename, { prefix: 'weave_durable_' });
   t.after(async () => { await durable.close(BACKGROUND_CONTEXT); studio.close(); fs.rmSync(root, { recursive: true, force: true }); });
 
   const longBranchId = 'team-task-550e8400-e29b-41d4-a716-446655440000-branch-7c9e6679-7425-40de-944b-e07fc1f90ae7';
   assert.ok(longBranchId.length > 80);
   studio.insertConversation({ id: '31', publicId: longBranchId, workspace, kind: 'conversation', title: 'Branch' });
-  studio.db.prepare("INSERT INTO durable_conversations(id,owner_conversation_id,record) VALUES(31,NULL,'{}')").run();
+  studio.db.prepare("INSERT INTO weave_durable_conversations(id,owner_conversation_id,record) VALUES(31,NULL,'{}')").run();
   const image = { type: 'image', mimeType: 'image/png', data: Buffer.from('png bytes').toString('base64') };
   const record = { id: 601, kind: 'studio.user', data: { imageNames: ['snap.png'] }, model: [{ role: 'user', content: [image] }] };
-  studio.db.prepare('INSERT INTO durable_entries(id,conversation_id,commit_seq,record) VALUES(601,31,601,?)').run(JSON.stringify(record));
+  studio.db.prepare('INSERT INTO weave_durable_entries(id,conversation_id,commit_seq,record) VALUES(601,31,601,?)').run(JSON.stringify(record));
   prepareAssetArchive(studio);
   assert.equal(await archiveNextEntry(studio, root), true);
-  const remaining = studio.db.prepare('SELECT COUNT(*) AS count FROM studio_asset_pending').get().count;
+  const remaining = studio.db.prepare('SELECT COUNT(*) AS count FROM weave_asset_pending').get().count;
   assert.equal(remaining, 0);
 });

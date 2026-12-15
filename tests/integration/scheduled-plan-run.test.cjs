@@ -32,7 +32,7 @@ test('scheduled project runs use Durable admission, recover committed answers an
   const released = [];
   let harness, storage;
   async function openRuntime() {
-    storage = await openDurableStorage(filename, { prefix: 'durable_' });
+    storage = await openDurableStorage(filename, { prefix: 'weave_durable_' });
     harness = await durable.Harness.open(storage, { models, registry }, context);
     harness.resume();
   }

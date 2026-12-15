@@ -24,7 +24,7 @@ test('migration requires new consent for previously trusted executable extension
     const manifest = executable ? { runtime: { durableEntry: 'extension.mjs' } } : {};
     db.upsertExtension({ id, scope, source: path.join(root, id), name: id, version: '1.0.0', manifest, enabled: true, trusted: true });
   }
-  db.db.exec('DROP TABLE studio_extension_trust; PRAGMA user_version = 35');
+  db.db.exec('DROP TABLE weave_extension_trust; PRAGMA user_version = 35');
   db.close();
   db = new StudioDatabase(file);
   assert.equal(db.getExtension('user:code').trusted, false);

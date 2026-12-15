@@ -537,25 +537,24 @@ export function PluginDetail({
                     <span>{installed.enabled ? '已启用' : '已停用'}</span>
                   </span>
                 )}
+                {badges.length > 0 && (
+                  <div className="plugin-detail-badges" aria-label="包含能力">
+                    {badges.map(badge => (
+                      <button
+                        type="button"
+                        className="plugin-detail-badge"
+                        key={badge.kind}
+                        onClick={() => setSection('resources')}
+                      >
+                        {badge.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
               {description && <p className="plugin-detail-summary">{description}</p>}
             </div>
           </div>
-
-          {badges.length > 0 && (
-            <div className="plugin-detail-badges" aria-label="包含能力">
-              {badges.map(badge => (
-                <button
-                  type="button"
-                  className="plugin-detail-badge"
-                  key={badge.kind}
-                  onClick={() => setSection('resources')}
-                >
-                  {badge.label}
-                </button>
-              ))}
-            </div>
-          )}
 
           {(listing || installed) && (
             <div className="plugin-drawer-actionbar" role="group" aria-label="插件操作">

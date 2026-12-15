@@ -36,8 +36,8 @@ export function BoardDrawMenu({ position, id, scope = 'thread', hasDiagram, onRe
   }
 
   const hint = scope === 'card'
-    ? '风格仅用于当前卡片，模型全局共用'
-    : '风格仅用于新卡片，模型全局共用';
+    ? '样式仅改当前卡片，图解模型全局通用'
+    : '样式用于新卡片，图解模型全局通用';
 
   return <ActionMenu {...position} id={id} className="board-draw-menu" label="图解设置" onClose={onClose}
     hint={hint}
@@ -54,9 +54,10 @@ export function BoardDrawMenu({ position, id, scope = 'thread', hasDiagram, onRe
         dividerBefore: true,
         run: () => onRegenerate(),
       }] : []),
-      ...(options ? options.map(({ value, label, disabled, provider }, index) => ({
+      ...(options ? options.map(({ value, label, description, disabled, provider }, index) => ({
         id: value || 'auto',
         label: disabled ? label + '（不可用）' : provider && provider !== label ? label + ' · ' + provider : label,
+        description: provider ? undefined : description,
         checked: value === selected,
         disabled,
         dividerBefore: index === 0 || (!!provider && !options[index - 1]?.provider),

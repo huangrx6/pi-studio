@@ -1,15 +1,16 @@
 /**
- * 用户数据：把 Studio 业务数据从旧位置搬到 `~/.pi-studio`。
+ * 用户数据：把 Studio 业务数据从旧位置搬到 `~/.weave`。
  *
  * 早期版本整个 `userData` 都在 `~/Library/Application Support/pi-studio`。
  * 现在 Electron 仍用系统默认的 userData（缓存、Cookies、单实例锁），
- * 只有 Studio 自己的条目搬到 `~/.pi-studio`，用户打开那个目录只会看到
+ * 只有 Studio 自己的条目搬到 `~/.weave`，用户打开那个目录只会看到
  * 数据库、技能、扩展这些他关心的东西。
  */
 
 const fs = require('node:fs');
 const path = require('node:path');
 const {
+  DATABASE_NAME,
   DOWNLOADS_DIRECTORY,
   PLUGIN_DATA_DIRECTORY,
   PLUGIN_INSTALL_DIRECTORY,
@@ -19,9 +20,9 @@ const {
 
 const MARKER_FILE = 'user-data-migration.json';
 const CHROMIUM_CLEANUP_VERSION = 2;
-const DATABASE_FILE = 'pi-studio.sqlite';
+const LEGACY_DATABASE = 'pi-studio.sqlite';
 
-/** 需要搬到 `~/.pi-studio` 的条目：SQLite、用户资源与 Studio 自管的运行数据。 */
+/** 需要搬到 `~/.weave` 的条目：SQLite、用户资源与 Studio 自管的运行数据。 */
 const STUDIO_DATA_ENTRIES = [
   'AGENTS.md',
   'attachments',
@@ -48,7 +49,7 @@ const STUDIO_DATA_ENTRIES = [
 ];
 
 /**
- * Chromium 自己的条目。旧版本曾整体搬进 `~/.pi-studio`，现在它们该回到
+ * Chromium 自己的条目。旧版本曾整体搬进 `~/.weave`，现在它们该回到
  * Electron 的 userData；这些名字只用于清理历史残留，不会碰其它文件。
  */
 const CHROMIUM_ENTRIES = [
@@ -92,7 +93,7 @@ const CHROMIUM_ENTRIES = [
 
 function hasDatabase(directory) {
   try {
-    return fs.statSync(path.join(directory, DATABASE_FILE)).isFile();
+    return [DATABASE_NAME, LEGACY_DATABASE].some(file => fs.statSync(path.join(directory, file), { throwIfNoEntry: false })?.isFile());
   } catch {
     return false;
   }
@@ -158,7 +159,7 @@ function resolveMarkerPath(root) {
 }
 
 /**
- * 删掉早期版本误搬进 `~/.pi-studio` 的 Chromium 文件。
+ * 删掉早期版本误搬进 `~/.weave` 的 Chromium 文件。
  * 只在迁移标记存在（说明这个目录是旧版本建过的）时执行，避免动到别的东西。
  */
 function cleanLegacyChromiumData({ target } = {}) {
@@ -264,7 +265,7 @@ const LAYOUT_V2_MOVES = [
 ];
 
 /**
- * 将 v1 平铺在 `~/.pi-studio/` 根层的应用托管数据与缓存目录幂等收敛到 v2 结构：
+ * 将 v1 平铺在 `~/.weave/` 根层的应用托管数据与缓存目录幂等收敛到 v2 结构：
  * - `data/`：应用托管数据（attachments、background-media、worktrees、plugin-data、extension-data、extension-state、shell）
  * - `cache/`：模型目录缓存（model-catalogs）与清理缓存时保留的隔离文件（quarantine）
  * - `downloads/`：浏览器下载目录（非空时保留，空目录不占根层）
@@ -373,7 +374,50 @@ function pruneEmptyManagedDirectories({ target, preserveQuarantine = false } = {
   return removed;
 }
 
+// 仅在启动时迁移默认目录，不跟随外部软链接，也不合并两个已有资料库。
+function moveLegacyDirectory(previous, target) {
+  if (!fs.lstatSync(previous, { throwIfNoEntry: false })?.isDirectory()) return;
+  const destination = fs.lstatSync(target, { throwIfNoEntry: false });
+  if (destination && (!destination.isDirectory() || fs.readdirSync(target).length)) return;
+  const lock = path.join(previous, 'SingletonLock');
+  if (fs.lstatSync(lock, { throwIfNoEntry: false })?.isSymbolicLink()) {
+    const pid = Number(fs.readlinkSync(lock).split('-').at(-1));
+    if (Number.isSafeInteger(pid) && pid > 0) {
+      let running = true;
+      try { process.kill(pid, 0); }
+      catch (error) {
+        if (error.code !== 'ESRCH') throw error;
+        running = false;
+      }
+      if (running) throw new Error('请先退出正在运行的旧版 Weave');
+    }
+  }
+  if (destination) fs.rmdirSync(target); // Electron 可能提前创建空的默认资料目录。
+  fs.renameSync(previous, target);
+}
+
+function migrateDatabaseFilename(directory) {
+  const from = path.join(directory, LEGACY_DATABASE);
+  const to = path.join(directory, DATABASE_NAME);
+  if (!fs.lstatSync(from, { throwIfNoEntry: false })?.isFile() || fs.existsSync(to)) return;
+  // 用 SQLite 恢复热日志并合并 WAL，避免重命名中断后只搬走主文件。
+  const { DatabaseSync } = require('node:sqlite');
+  const db = new DatabaseSync(from, { timeout: 5000 });
+  try {
+    const { busy } = db.prepare('PRAGMA wal_checkpoint(TRUNCATE)').get();
+    if (busy) throw new Error('旧数据库仍在使用中，请退出旧版 Weave');
+  } finally { db.close(); }
+  for (const suffix of ['-wal', '-shm', '-journal']) {
+    if (fs.existsSync(from + suffix) || fs.existsSync(to + suffix)) {
+      throw new Error('数据库仍有活动日志，已暂停文件迁移');
+    }
+  }
+  fs.renameSync(from, to);
+}
+
 module.exports = {
+  moveLegacyDirectory,
+  migrateDatabaseFilename,
   CHROMIUM_ENTRIES,
   MARKER_FILE,
   STUDIO_DATA_ENTRIES,

@@ -55,7 +55,7 @@ test('records each Durable request once and persists daily rollups', () => {
   assert.equal(database.usageDaily()[0].day, '2026-10-30');
   assert.equal(database.usageModels()[0].modelId, 'deepseek-flash');
   assert.deepEqual(
-    database.db.prepare('PRAGMA table_info(usage_request_ledger)').all().map((row) => row.name),
+    database.db.prepare('PRAGMA table_info(weave_usage_request_ledger)').all().map((row) => row.name),
     ['request_id', 'recorded_at'],
   );
   assert.equal(
@@ -91,11 +91,11 @@ test('rolls many same-day model calls into one compact daily row', () => {
   assert.equal(database.usageTotals().requests, 500);
   assert.equal(database.usageTotals().totalTokens, 6_000);
   assert.equal(
-    database.db.prepare('SELECT COUNT(*) AS count FROM usage_daily').get().count,
+    database.db.prepare('SELECT COUNT(*) AS count FROM weave_usage_daily').get().count,
     1,
   );
   assert.equal(
-    database.db.prepare('SELECT COUNT(*) AS count FROM usage_request_ledger').get().count,
+    database.db.prepare('SELECT COUNT(*) AS count FROM weave_usage_request_ledger').get().count,
     500,
   );
   database.close();
@@ -108,8 +108,8 @@ test('project filters cover costs, streaks, daily models and removed workspaces 
   database.insertConversation({ id: '1', workspace: a, kind: 'conversation' });
   database.insertConversation({ id: '2', workspace: b, kind: 'conversation' });
   database.upsertWorkspace({ cwd: a, name: '历史项目' });
-  database.db.exec(`CREATE TABLE durable_conversations (id INTEGER PRIMARY KEY, owner_conversation_id INTEGER);
-    INSERT INTO durable_conversations VALUES (1, NULL), (3, 1), (4, 3)`);
+  database.db.exec(`CREATE TABLE weave_durable_conversations (id INTEGER PRIMARY KEY, owner_conversation_id INTEGER);
+    INSERT INTO weave_durable_conversations VALUES (1, NULL), (3, 1), (4, 3)`);
   const now = new Date(2026, 9, 30, 12).getTime();
   const common = { at: now, providerId: 'test', modelId: 'same', input: 6, output: 4, cost: 0.25 };
   for (const [requestId, conversationId] of [['root', '1'], ['agent', '4'], ['other', '2'], ['unknown', '']]) {
@@ -151,11 +151,11 @@ test('v19 usage migrates verified request portions and retains unassignable tota
   database.recordMetricRequest({ ...detail, requestId: 'no-replay-record' });
   database.recordMetricRequest({ ...detail, requestId: 'wrong-time' });
   database.recordMetricRequest({ ...detail, requestId: 'too-large', input: 500 });
-  database.db.exec(`DROP TABLE usage_daily;
-    CREATE TABLE usage_daily(day, provider_id, model_id, input_tokens, output_tokens, cache_read_tokens,
+  database.db.exec(`DROP TABLE weave_usage_daily;
+    CREATE TABLE weave_usage_daily(day, provider_id, model_id, input_tokens, output_tokens, cache_read_tokens,
       cache_write_tokens, cost, requests, updated_at, PRIMARY KEY(day, provider_id, model_id));
-    INSERT INTO usage_daily VALUES ('2026-10-30', 'one', 'model', 15, 6, 0, 0, 0.75, 3, ${at});
-    INSERT INTO usage_request_ledger VALUES ('verified', ${at}), ('wrong-time', ${at + 1}), ('too-large', ${at});
+    INSERT INTO weave_usage_daily VALUES ('2026-10-30', 'one', 'model', 15, 6, 0, 0, 0.75, 3, ${at});
+    INSERT INTO weave_usage_request_ledger VALUES ('verified', ${at}), ('wrong-time', ${at + 1}), ('too-large', ${at});
     PRAGMA user_version = 19`);
   database.close();
   for (let pass = 0; pass < 2; pass++) {
@@ -174,7 +174,7 @@ test('caps the replay ledger while preserving daily analytics', () => {
   const filename = path.join(temporary, 'bounded-ledger.sqlite');
   const database = createStudioDatabase(filename);
   const insert = database.db.prepare(`
-    INSERT INTO usage_request_ledger(request_id, recorded_at) VALUES (?, ?)
+    INSERT INTO weave_usage_request_ledger(request_id, recorded_at) VALUES (?, ?)
   `);
   database.transaction(() => {
     for (let index = 0; index < USAGE_REQUEST_LEDGER_LIMIT + 321; index += 1) {
@@ -183,19 +183,19 @@ test('caps the replay ledger while preserving daily analytics', () => {
   });
   database.pruneUsageRequestLedger();
   assert.equal(
-    database.db.prepare('SELECT COUNT(*) AS count FROM usage_request_ledger').get().count,
+    database.db.prepare('SELECT COUNT(*) AS count FROM weave_usage_request_ledger').get().count,
     USAGE_REQUEST_LEDGER_LIMIT,
   );
   assert.equal(
     database.db.prepare(`
-      SELECT COUNT(*) AS count FROM usage_request_ledger WHERE request_id = 'bounded-0'
+      SELECT COUNT(*) AS count FROM weave_usage_request_ledger WHERE request_id = 'bounded-0'
     `).get().count,
     0,
   );
   assert.equal(
     database.db.prepare(`
       SELECT COUNT(*) AS count
-      FROM usage_request_ledger
+      FROM weave_usage_request_ledger
       WHERE request_id = ?
     `).get(`bounded-${USAGE_REQUEST_LEDGER_LIMIT + 320}`).count,
     1,
@@ -220,7 +220,7 @@ test('migrates detailed request rows into the compact replay ledger', () => {
       cost REAL NOT NULL DEFAULT 0,
       created_at INTEGER NOT NULL
     );
-    CREATE TABLE usage_daily (
+    CREATE TABLE weave_usage_daily (
       day TEXT NOT NULL,
       provider_id TEXT NOT NULL,
       model_id TEXT NOT NULL,
@@ -237,7 +237,7 @@ test('migrates detailed request rows into the compact replay ledger', () => {
       'legacy-request', '2026-10-30', 1793325600000,
       'deepseek', 'deepseek-flash', 120, 30, 10, 2, 0.001, 1793325600000
     );
-    INSERT INTO usage_daily VALUES (
+    INSERT INTO weave_usage_daily VALUES (
       '2026-10-30', 'deepseek', 'deepseek-flash',
       120, 30, 10, 2, 0.001, 1, 1793325600000
     );
@@ -252,7 +252,7 @@ test('migrates detailed request rows into the compact replay ledger', () => {
   );
   assert.equal(database.usageTotals().requests, 1);
   assert.deepEqual(
-    database.db.prepare('SELECT request_id FROM usage_request_ledger').all()
+    database.db.prepare('SELECT request_id FROM weave_usage_request_ledger').all()
       .map((row) => row.request_id),
     ['legacy-request'],
   );

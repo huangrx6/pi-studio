@@ -124,8 +124,8 @@ export function ShortcutSettings({ preferences, onChange }: {
     setRecording(null);
     setStatus('已恢复默认快捷键。');
     onChange('shortcuts', { ...DEFAULT_SHORTCUTS });
-    const lastCustom = customActions.at(-1);
-    if (lastCustom) focusBinding(lastCustom.id);
+    const firstCustom = customActions[0];
+    if (firstCustom) focusBinding(firstCustom.id);
   }
 
   function renderShortcut(action: ShortcutAction) {
@@ -172,6 +172,12 @@ export function ShortcutSettings({ preferences, onChange }: {
       meta={<span id={helpId}>点选右侧按键，按下带修饰键的新组合即可保存；{isMac ? '当前按 macOS 显示（⌘ / ⌥ / ⇧），Windows 与 Linux 自动适配为 Ctrl / Alt / Shift。' : '当前按 Windows / Linux 显示（Ctrl / Alt / Shift），macOS 自动适配为 ⌘ / ⌥ / ⇧。'}</span>} />
     <p className="sr-only" role="status" aria-atomic="true">{status}</p>
     <div className="settings-preference-groups">
+      {customActions.length > 0 && <div className="shortcut-summary-bar">
+        <span>已自定义 {customActions.length} 项</span>
+        <button type="button" className="secondary-button" title="恢复所有快捷键的默认值" onClick={resetAll}>
+          <RotateCcw aria-hidden="true" />恢复默认
+        </button>
+      </div>}
       {SHORTCUT_GROUPS.map(group => {
         const items = SHORTCUT_ACTIONS.filter(action => action.group === group.id);
         return <section className="shortcut-section" key={group.id} aria-label={group.label}>
@@ -181,12 +187,6 @@ export function ShortcutSettings({ preferences, onChange }: {
           </ul>
         </section>;
       })}
-      {customActions.length > 0 && <div className="shortcut-footer">
-        <span>已自定义 {customActions.length} 项</span>
-        <button type="button" className="secondary-button" title="恢复所有快捷键的默认值" onClick={resetAll}>
-          <RotateCcw aria-hidden="true" />恢复默认
-        </button>
-      </div>}
     </div>
   </div>;
 }

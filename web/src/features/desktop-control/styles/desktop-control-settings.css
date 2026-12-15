@@ -339,8 +339,7 @@
 }
 .desktop-mapping-title h3 {
   margin: 0;
-  font: var(--font-label);
-  font-size: var(--text-subtitle);
+  font: var(--weight-semibold) var(--text-body)/var(--leading-tight) var(--font);
   color: var(--text);
 }
 .desktop-mapping-title p {

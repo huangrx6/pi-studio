@@ -149,7 +149,7 @@ async function main() {
   for (const ext of extraExtensions) registry.install(ext);
 
   const extensions = [permissionsExt, testToolsExt, ...extraExtensions];
-  const storage = await openDurableStorage(dbPath, { prefix: 'durable_', busyTimeoutMs: 15_000 });
+  const storage = await openDurableStorage(dbPath, { prefix: 'weave_durable_', busyTimeoutMs: 15_000 });
   const harness = await durable.Harness.open(storage, { models, registry }, context);
 
   if (mode === 'crash') {
@@ -254,7 +254,7 @@ async function main() {
   // Even if caller passes 'succeeded', PlanStore.finish MUST force 'needs_review' when locked.
   const store = new PlanStore(studio, { storageRoot: workdir });
   store.finish(state.runId, 'succeeded', `Recovered after breakpoint ${breakpoint}.`, Date.now());
-  const finalRunRow = studio.db.prepare('SELECT status, needs_review_lock FROM plan_runs WHERE id = ?').get(state.runId);
+  const finalRunRow = studio.db.prepare('SELECT status, needs_review_lock FROM weave_plan_runs WHERE id = ?').get(state.runId);
 
   const sideEffects = fs.existsSync(sideEffectLog)
     ? fs.readFileSync(sideEffectLog, 'utf8').trim().split('\n').filter(Boolean)

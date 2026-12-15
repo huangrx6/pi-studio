@@ -95,8 +95,8 @@ function createRemoteHostStore({
 
   function secretKindsByHost(db, hostId) {
     const rows = hostId
-      ? db.prepare('SELECT host_id, kind FROM remote_host_secrets WHERE host_id = ?').all(hostId)
-      : db.prepare('SELECT host_id, kind FROM remote_host_secrets').all();
+      ? db.prepare('SELECT host_id, kind FROM weave_remote_host_secrets WHERE host_id = ?').all(hostId)
+      : db.prepare('SELECT host_id, kind FROM weave_remote_host_secrets').all();
     const map = new Map();
     for (const row of rows) {
       let set = map.get(row.host_id);
@@ -143,7 +143,7 @@ function createRemoteHostStore({
 
   function listHosts() {
     const db = resolveDb().db;
-    const rows = db.prepare('SELECT * FROM remote_hosts ORDER BY group_name ASC, name ASC, created_at ASC').all();
+    const rows = db.prepare('SELECT * FROM weave_remote_hosts ORDER BY group_name ASC, name ASC, created_at ASC').all();
     const secretsMap = secretKindsByHost(db);
     return rows.map((row) => rowToDto(row, secretsMap.get(row.id)));
   }
@@ -151,7 +151,7 @@ function createRemoteHostStore({
   function getHost(id) {
     if (typeof id !== 'string' || !id.trim()) return null;
     const db = resolveDb().db;
-    const row = db.prepare('SELECT * FROM remote_hosts WHERE id = ?').get(id);
+    const row = db.prepare('SELECT * FROM weave_remote_hosts WHERE id = ?').get(id);
     if (!row) return null;
     const secretsMap = secretKindsByHost(db, id);
     return rowToDto(row, secretsMap.get(id));
@@ -180,7 +180,7 @@ function createRemoteHostStore({
     const customProbeCommands = normalizeCustomProbeCommands(input.customProbeCommands);
 
     const existing = input.id
-      ? db.prepare('SELECT * FROM remote_hosts WHERE id = ?').get(input.id)
+      ? db.prepare('SELECT * FROM weave_remote_hosts WHERE id = ?').get(input.id)
       : null;
 
     const id = existing ? existing.id : randomUUID();
@@ -193,7 +193,7 @@ function createRemoteHostStore({
       if (jumpHostId === id) {
         throw new Error('主机不能将自身设为跳板机');
       }
-      const jumpRow = db.prepare('SELECT id, name, jump_host_id FROM remote_hosts WHERE id = ?').get(jumpHostId);
+      const jumpRow = db.prepare('SELECT id, name, jump_host_id FROM weave_remote_hosts WHERE id = ?').get(jumpHostId);
       if (!jumpRow) {
         throw new Error('所选跳板机不存在');
       }
@@ -201,7 +201,7 @@ function createRemoteHostStore({
         throw new Error(`「${jumpRow.name}」本身已通过跳板机连接，暂仅支持单层跳板机`);
       }
       if (existing) {
-        const dependent = db.prepare('SELECT name FROM remote_hosts WHERE jump_host_id = ? LIMIT 1').get(id);
+        const dependent = db.prepare('SELECT name FROM weave_remote_hosts WHERE jump_host_id = ? LIMIT 1').get(id);
         if (dependent) {
           throw new Error(`当前主机正被「${dependent.name}」用作跳板机，不能再为其指定上级跳板机`);
         }
@@ -256,7 +256,7 @@ function createRemoteHostStore({
     studio.transaction(() => {
       if (existing) {
         db.prepare(`
-          UPDATE remote_hosts SET
+          UPDATE weave_remote_hosts SET
             name = ?, group_name = ?, tags_json = ?, risk_tier = ?,
             host_revision = ?, host = ?, port = ?, username = ?,
             auth_method = ?, private_key_path = ?, agent_socket_path = ?,
@@ -272,7 +272,7 @@ function createRemoteHostStore({
         );
       } else {
         db.prepare(`
-          INSERT INTO remote_hosts(
+          INSERT INTO weave_remote_hosts(
             id, name, group_name, tags_json, kind, risk_tier, host_revision,
             host, port, username, auth_method, private_key_path, agent_socket_path,
             jump_host_id, default_workdir, host_key_algorithm, host_key_fingerprint,
@@ -290,18 +290,18 @@ function createRemoteHostStore({
       let passphraseSecretId = existing?.passphrase_secret_id || null;
 
       for (const op of preparedSecrets) {
-        const cur = db.prepare('SELECT id FROM remote_host_secrets WHERE host_id = ? AND kind = ?').get(id, op.kind);
+        const cur = db.prepare('SELECT id FROM weave_remote_host_secrets WHERE host_id = ? AND kind = ?').get(id, op.kind);
         if (op.clear) {
-          if (cur) db.prepare('DELETE FROM remote_host_secrets WHERE id = ?').run(cur.id);
+          if (cur) db.prepare('DELETE FROM weave_remote_host_secrets WHERE id = ?').run(cur.id);
           if (op.kind === 'passphrase') passphraseSecretId = null;
           else if (cur && cur.id === secretId) secretId = null;
         } else {
           const sid = cur ? cur.id : randomUUID();
           if (cur) {
-            db.prepare('UPDATE remote_host_secrets SET value = ?, updated_at = ? WHERE id = ?')
+            db.prepare('UPDATE weave_remote_host_secrets SET value = ?, updated_at = ? WHERE id = ?')
               .run(op.encoded, now, sid);
           } else {
-            db.prepare('INSERT INTO remote_host_secrets(id, host_id, kind, value, updated_at) VALUES (?, ?, ?, ?, ?)')
+            db.prepare('INSERT INTO weave_remote_host_secrets(id, host_id, kind, value, updated_at) VALUES (?, ?, ?, ?, ?)')
               .run(sid, id, op.kind, op.encoded, now);
           }
           if (op.kind === 'passphrase') passphraseSecretId = sid;
@@ -309,7 +309,7 @@ function createRemoteHostStore({
         }
       }
 
-      db.prepare('UPDATE remote_hosts SET secret_id = ?, passphrase_secret_id = ? WHERE id = ?')
+      db.prepare('UPDATE weave_remote_hosts SET secret_id = ?, passphrase_secret_id = ? WHERE id = ?')
         .run(secretId, passphraseSecretId, id);
     });
 
@@ -318,14 +318,14 @@ function createRemoteHostStore({
 
   function trustFingerprint(id, { algorithm, fingerprint, reset = false } = {}) {
     const db = resolveDb().db;
-    const existing = db.prepare('SELECT host_revision, last_status FROM remote_hosts WHERE id = ?').get(id);
+    const existing = db.prepare('SELECT host_revision, last_status FROM weave_remote_hosts WHERE id = ?').get(id);
     if (!existing) throw new Error('远程主机不存在');
     const now = Date.now();
     const nextRevision = Number(existing.host_revision || 1) + 1;
     const nextStatus = existing.last_status === 'fingerprint_mismatch' ? 'unknown' : existing.last_status;
     if (reset) {
       db.prepare(`
-        UPDATE remote_hosts
+        UPDATE weave_remote_hosts
         SET host_key_algorithm = '', host_key_fingerprint = '', host_revision = ?, last_status = ?, updated_at = ?
         WHERE id = ?
       `).run(nextRevision, nextStatus, now, id);
@@ -334,7 +334,7 @@ function createRemoteHostStore({
     const algo = normalizeSingleLine(algorithm, '主机密钥算法', { required: true, max: 128 });
     const fp = normalizeSingleLine(fingerprint, '主机密钥指纹', { required: true, max: 256 });
     db.prepare(`
-      UPDATE remote_hosts
+      UPDATE weave_remote_hosts
       SET host_key_algorithm = ?, host_key_fingerprint = ?, host_revision = ?, last_status = ?, updated_at = ?
       WHERE id = ?
     `).run(algo, fp, nextRevision, nextStatus, now, id);
@@ -343,7 +343,7 @@ function createRemoteHostStore({
 
   function recordProbeResult(id, { status, latencyMs = null, capabilities } = {}) {
     const db = resolveDb().db;
-    const existing = db.prepare('SELECT id, capabilities_json FROM remote_hosts WHERE id = ?').get(id);
+    const existing = db.prepare('SELECT id, capabilities_json FROM weave_remote_hosts WHERE id = ?').get(id);
     if (!existing) return null;
     const safeStatus = VALID_STATUSES.has(status) ? status : 'unknown';
     const now = Date.now();
@@ -351,7 +351,7 @@ function createRemoteHostStore({
       ? JSON.stringify(capabilities)
       : existing.capabilities_json;
     db.prepare(`
-      UPDATE remote_hosts
+      UPDATE weave_remote_hosts
       SET last_status = ?, last_latency_ms = ?, last_checked_at = ?, capabilities_json = ?
       WHERE id = ?
     `).run(safeStatus, latencyMs, now, nextCapabilitiesJson, id);
@@ -360,7 +360,7 @@ function createRemoteHostStore({
 
   async function readHostSecrets(id) {
     const db = resolveDb().db;
-    const rows = db.prepare('SELECT kind, value FROM remote_host_secrets WHERE host_id = ?').all(id);
+    const rows = db.prepare('SELECT kind, value FROM weave_remote_host_secrets WHERE host_id = ?').all(id);
     const result = {};
     for (const row of rows) {
       const envelope = parseJson(row.value, undefined);
@@ -377,16 +377,16 @@ function createRemoteHostStore({
   function deleteHost(id) {
     const studio = resolveDb();
     const db = studio.db;
-    const dependents = db.prepare('SELECT name FROM remote_hosts WHERE jump_host_id = ?').all(id);
+    const dependents = db.prepare('SELECT name FROM weave_remote_hosts WHERE jump_host_id = ?').all(id);
     if (dependents.length > 0) {
       const names = dependents.map((row) => row.name).slice(0, 3).join('、');
       throw new Error(`该主机正被「${names}」用作跳板机，请先解除跳板机绑定后再删除`);
     }
     studio.transaction(() => {
-      db.prepare('DELETE FROM remote_workspaces WHERE host_id = ?').run(id);
-      db.prepare('DELETE FROM remote_tunnels WHERE host_id = ?').run(id);
-      db.prepare('DELETE FROM remote_host_secrets WHERE host_id = ?').run(id);
-      db.prepare('DELETE FROM remote_hosts WHERE id = ?').run(id);
+      db.prepare('DELETE FROM weave_remote_workspaces WHERE host_id = ?').run(id);
+      db.prepare('DELETE FROM weave_remote_tunnels WHERE host_id = ?').run(id);
+      db.prepare('DELETE FROM weave_remote_host_secrets WHERE host_id = ?').run(id);
+      db.prepare('DELETE FROM weave_remote_hosts WHERE id = ?').run(id);
     });
     return { ok: true };
   }

@@ -112,21 +112,23 @@ export function SecretVaultSettings() {
       iconName="secrets"
       iconPosition="end"
       meta="在系统钥匙串加密保存密钥，以 {{secret:名称}} 引用。"
-      actions={
-        <button
-          type="button"
-          className="settings-add-button"
-          disabled={loading || Boolean(loadError)}
-          onClick={() => openEditor('')}
-        >
-          <Plus aria-hidden="true" /> 新增密钥
-        </button>
-      }
     />
     <div className="settings-preference-groups">
       <PreferenceGroup
         title="已保存的密钥"
-        actions={!loading && !loadError && items.length > 0 && <span className="secret-vault-count">{items.length} 项</span>}
+        actions={
+          <>
+            {!loading && !loadError && items.length > 0 && <span className="secret-vault-count">{items.length} 项</span>}
+            <button
+              type="button"
+              className="primary-button"
+              disabled={loading || Boolean(loadError)}
+              onClick={() => openEditor('')}
+            >
+              <Plus aria-hidden="true" /> 新增密钥
+            </button>
+          </>
+        }
       >
         {loading ? <LoadingState variant="section">正在读取密钥…</LoadingState>
           : loadError ? <div className="secret-vault-load-error"><p role="alert">{loadError}</p>
@@ -166,16 +168,12 @@ export function SecretVaultSettings() {
           : <SettingsEmptyState
               variant="inline"
               bare
+              hideIcon
               className="secret-vault-empty"
               scene="secrets"
               title="用占位符引用密钥"
               description="保存密钥后，可以在配置中引用它。"
               aside={<code className="empty-state-pill">{'{{secret:NAME}}'}</code>}
-              actions={
-                <button type="button" className="settings-save" onClick={() => openEditor('')}>
-                  <Plus aria-hidden="true" /> 新增密钥
-                </button>
-              }
             />}
       </PreferenceGroup>
     </div>

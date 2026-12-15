@@ -82,10 +82,10 @@ class ConversationsRepo {
     const sql = includeArchived
       ? `SELECT id, title, title_source AS titleSource, archived, created_at AS createdAt, updated_at AS updatedAt,
                 model_ref AS modelRef, thinking_level AS thinkingLevel
-         FROM temporary_chats ORDER BY archived ASC, updated_at DESC, id`
+         FROM weave_temporary_chats ORDER BY archived ASC, updated_at DESC, id`
       : `SELECT id, title, title_source AS titleSource, archived, created_at AS createdAt, updated_at AS updatedAt,
                 model_ref AS modelRef, thinking_level AS thinkingLevel
-         FROM temporary_chats WHERE archived = 0 ORDER BY updated_at DESC, id`;
+         FROM weave_temporary_chats WHERE archived = 0 ORDER BY updated_at DESC, id`;
     return this.db.prepare(sql).all().map((row) => ({
       ...row,
       archived: Boolean(row.archived),
@@ -98,7 +98,7 @@ class ConversationsRepo {
       SELECT id, title, title_source AS titleSource, archived, created_at AS createdAt, updated_at AS updatedAt,
              model_ref AS modelRef, thinking_level AS thinkingLevel,
              durable_id AS durableId, has_images AS hasImages
-      FROM temporary_chats WHERE id = ?
+      FROM weave_temporary_chats WHERE id = ?
     `).get(id);
     if (!row) return undefined;
     return { ...row, archived: Boolean(row.archived) };
@@ -107,7 +107,7 @@ class ConversationsRepo {
   createTemporaryChat({ id, durableId, title, titleSource = 'auto', modelRef, thinkingLevel, hasImages }) {
     const now = Date.now();
     this.db.prepare(`
-      INSERT INTO temporary_chats
+      INSERT INTO weave_temporary_chats
         (id, durable_id, title, title_source, archived, created_at, updated_at, model_ref, thinking_level, has_images)
       VALUES (?, ?, ?, ?, 0, ?, ?, ?, ?, ?)
     `).run(id, durableId, title, titleSource, now, now, modelRef, thinkingLevel, Number(hasImages));
@@ -121,7 +121,7 @@ class ConversationsRepo {
     const archived = patch.archived !== undefined ? (patch.archived ? 1 : 0) : (existing.archived ? 1 : 0);
     const updatedAt = patch.updatedAt !== undefined ? Number(patch.updatedAt) : existing.updatedAt;
     this.db.prepare(`
-      UPDATE temporary_chats
+      UPDATE weave_temporary_chats
       SET title = ?, title_source = ?, archived = ?, updated_at = ?
       WHERE id = ?
     `).run(title, titleSource, archived, updatedAt, id);
@@ -132,33 +132,33 @@ class ConversationsRepo {
     return this.transaction(() => {
       const existing = this.getTemporaryChat(id);
       if (!existing) return null;
-      this.db.prepare('DELETE FROM temporary_chats WHERE id = ?').run(id);
+      this.db.prepare('DELETE FROM weave_temporary_chats WHERE id = ?').run(id);
       const durableId = Number(existing.durableId);
       if (Number.isSafeInteger(durableId) && durableId > 0) {
         const tableExists = (name) => Boolean(
           this.db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(name),
         );
-        const taskIds = tableExists('pi_temporary_tasks')
-          ? this.db.prepare('SELECT id FROM pi_temporary_tasks WHERE conversation_id = ?')
+        const taskIds = tableExists('weave_temporary_tasks')
+          ? this.db.prepare('SELECT id FROM weave_temporary_tasks WHERE conversation_id = ?')
             .all(durableId)
             .map((row) => Number(row.id))
             .filter((value) => Number.isSafeInteger(value) && value > 0)
           : [];
-        const entryIds = tableExists('pi_temporary_entries')
-          ? this.db.prepare('SELECT id FROM pi_temporary_entries WHERE conversation_id = ?')
+        const entryIds = tableExists('weave_temporary_entries')
+          ? this.db.prepare('SELECT id FROM weave_temporary_entries WHERE conversation_id = ?')
             .all(durableId)
             .map((row) => Number(row.id))
             .filter((value) => Number.isSafeInteger(value) && value > 0)
           : [];
-        const submissionIds = tableExists('pi_temporary_submissions')
-          ? this.db.prepare('SELECT id FROM pi_temporary_submissions WHERE conversation_id = ?')
+        const submissionIds = tableExists('weave_temporary_submissions')
+          ? this.db.prepare('SELECT id FROM weave_temporary_submissions WHERE conversation_id = ?')
             .all(durableId)
             .map((row) => Number(row.id))
             .filter((value) => Number.isSafeInteger(value) && value > 0)
           : [];
-        const documentIds = tableExists('pi_temporary_documents')
+        const documentIds = tableExists('weave_temporary_documents')
           ? this.db.prepare(`
-              SELECT id FROM pi_temporary_documents
+              SELECT id FROM weave_temporary_documents
               WHERE (scope_kind = 'conversation' AND owner_id = ?)
                 OR (scope_kind = 'task' AND owner_id IN (SELECT value FROM json_each(?)))
             `).all(durableId, JSON.stringify(taskIds))
@@ -168,31 +168,31 @@ class ConversationsRepo {
 
         if (documentIds.length) {
           const encodedDocuments = JSON.stringify(documentIds);
-          if (tableExists('pi_temporary_document_revisions')) {
+          if (tableExists('weave_temporary_document_revisions')) {
             this.db.prepare(`
-              DELETE FROM pi_temporary_document_revisions
+              DELETE FROM weave_temporary_document_revisions
               WHERE document_id IN (SELECT value FROM json_each(?))
             `).run(encodedDocuments);
           }
           this.db.prepare(`
-            DELETE FROM pi_temporary_documents
+            DELETE FROM weave_temporary_documents
             WHERE id IN (SELECT value FROM json_each(?))
           `).run(encodedDocuments);
         }
         for (const [table, column] of [
-          ['pi_temporary_submissions', 'conversation_id'],
-          ['pi_temporary_tasks', 'conversation_id'],
-          ['pi_temporary_entries', 'conversation_id'],
-          ['pi_temporary_conversations', 'id'],
+          ['weave_temporary_submissions', 'conversation_id'],
+          ['weave_temporary_tasks', 'conversation_id'],
+          ['weave_temporary_entries', 'conversation_id'],
+          ['weave_temporary_conversations', 'id'],
         ]) {
           if (tableExists(table)) {
             this.db.prepare(`DELETE FROM ${table} WHERE ${column} = ?`).run(durableId);
           }
         }
-        if (tableExists('pi_temporary_record_ids')) {
+        if (tableExists('weave_temporary_record_ids')) {
           const recordIds = [durableId, ...entryIds, ...submissionIds, ...taskIds, ...documentIds];
           this.db.prepare(`
-            DELETE FROM pi_temporary_record_ids
+            DELETE FROM weave_temporary_record_ids
             WHERE id IN (SELECT value FROM json_each(?))
           `).run(JSON.stringify(recordIds));
         }
@@ -202,20 +202,20 @@ class ConversationsRepo {
   }
 
   removeTemporaryChatIndex(id, durableId) {
-    this.db.prepare('DELETE FROM temporary_chats WHERE id = ? AND durable_id = ?').run(id, durableId);
+    this.db.prepare('DELETE FROM weave_temporary_chats WHERE id = ? AND durable_id = ?').run(id, durableId);
   }
 
   touchTemporaryChat(id, modelRef, thinkingLevel, hasImages) {
     this.db.prepare(`
-      UPDATE temporary_chats SET updated_at = ?, model_ref = ?, thinking_level = ?,
+      UPDATE weave_temporary_chats SET updated_at = ?, model_ref = ?, thinking_level = ?,
         has_images = MAX(has_images, ?) WHERE id = ?
     `).run(Date.now(), modelRef, thinkingLevel, Number(hasImages), id);
   }
 
   listConversations({ includeArchived = true } = {}) {
     const sql = includeArchived
-      ? 'SELECT * FROM conversations ORDER BY pinned DESC, updated_at DESC'
-      : 'SELECT * FROM conversations WHERE archived = 0 ORDER BY pinned DESC, updated_at DESC';
+      ? 'SELECT * FROM weave_conversations ORDER BY pinned DESC, updated_at DESC'
+      : 'SELECT * FROM weave_conversations WHERE archived = 0 ORDER BY pinned DESC, updated_at DESC';
     return this.db.prepare(sql).all().map(normalizeConversationRow);
   }
 
@@ -226,14 +226,14 @@ class ConversationsRepo {
   sessionWorkspace(sessionId) {
     if (typeof sessionId !== 'string') return null;
     if (sessionId.startsWith('thread:')) {
-      return this.db.prepare('SELECT workspace FROM team_threads WHERE id = ?').get(sessionId.slice(7))?.workspace ?? null;
+      return this.db.prepare('SELECT workspace FROM weave_team_threads WHERE id = ?').get(sessionId.slice(7))?.workspace ?? null;
     }
     return this.getConversation(sessionId)?.workspace ?? null;
   }
 
   getConversation(id) {
     return normalizeConversationRow(this.db.prepare(
-      'SELECT * FROM conversations WHERE id = ? OR public_id = ?',
+      'SELECT * FROM weave_conversations WHERE id = ? OR public_id = ?',
     ).get(id, id));
   }
 
@@ -247,7 +247,7 @@ class ConversationsRepo {
     const direct = this.getConversation(key);
     const rootPublicId = direct?.publicId || key;
     const directRow = this.db.prepare(
-      "SELECT id, trigger, status, needs_review_lock FROM plan_runs WHERE (session_id = ? OR id = ? OR session_id = ? OR id = ?) AND status IN ('queued', 'running') LIMIT 1",
+      "SELECT id, trigger, status, needs_review_lock FROM weave_plan_runs WHERE (session_id = ? OR id = ? OR session_id = ? OR id = ?) AND status IN ('queued', 'running') LIMIT 1",
     ).get(rootPublicId, rootPublicId, key, key);
     if (directRow) {
       return {
@@ -263,17 +263,17 @@ class ConversationsRepo {
     }
     const inheritedRow = this.db.prepare(`
       WITH RECURSIVE ancestors(id, owner_id) AS (
-        SELECT id, owner_conversation_id FROM durable_conversations WHERE id = ?
+        SELECT id, owner_conversation_id FROM weave_durable_conversations WHERE id = ?
         UNION ALL
         SELECT parent.id, parent.owner_conversation_id
-        FROM durable_conversations AS parent
+        FROM weave_durable_conversations AS parent
         JOIN ancestors AS child ON parent.id = child.owner_id
         WHERE child.owner_id IS NOT NULL
       )
       SELECT r.id, r.trigger, r.status, r.needs_review_lock
       FROM ancestors a
-      LEFT JOIN conversations c ON c.id = CAST(a.id AS TEXT)
-      JOIN plan_runs r ON (
+      LEFT JOIN weave_conversations c ON c.id = CAST(a.id AS TEXT)
+      JOIN weave_plan_runs r ON (
         r.session_id = c.public_id
         OR r.id = c.public_id
         OR r.session_id = CAST(a.id AS TEXT)
@@ -299,7 +299,7 @@ class ConversationsRepo {
     const row = this.db.prepare(`
       SELECT id, plan_id, project_cwd, workdir, output_dir, run_dir,
              trigger, status, needs_review_lock, config_snapshot
-      FROM plan_runs
+      FROM weave_plan_runs
       WHERE id = ?
       LIMIT 1
     `).get(id);
@@ -318,28 +318,28 @@ class ConversationsRepo {
     };
   }
   attachmentSessionIds() {
-    const ids = this.db.prepare('SELECT id, public_id FROM conversations').all().flatMap(row => [row.id, row.public_id]);
+    const ids = this.db.prepare('SELECT id, public_id FROM weave_conversations').all().flatMap(row => [row.id, row.public_id]);
     if (this.hasDurableConversations()) {
-      for (const row of this.db.prepare('SELECT id FROM durable_conversations').iterate()) ids.push(String(row.id));
+      for (const row of this.db.prepare('SELECT id FROM weave_durable_conversations').iterate()) ids.push(String(row.id));
     }
     return ids;
   }
 
   hasDurableConversations() {
-    return Boolean(this.db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'durable_conversations' AND type = 'table'").get());
+    return Boolean(this.db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'weave_durable_conversations' AND type = 'table'").get());
   }
 
   hasDurableConversation(id) {
     return this.hasDurableConversations()
-      && Boolean(this.db.prepare('SELECT 1 FROM durable_conversations WHERE id = ?').get(id));
+      && Boolean(this.db.prepare('SELECT 1 FROM weave_durable_conversations WHERE id = ?').get(id));
   }
 
   // Older subagent reporters submitted ordinary pi.user input to the parent.
   // The reserved submission ID identifies the sender even when a user quotes the same text.
   isLegacySubagentInput(conversationId, entryId) {
-    if (!this.db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'durable_submissions'").get()) return false;
+    if (!this.db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'weave_durable_submissions'").get()) return false;
     return Boolean(this.db.prepare(`
-      SELECT 1 FROM durable_submissions WHERE conversation_id = ?
+      SELECT 1 FROM weave_durable_submissions WHERE conversation_id = ?
         AND (request_id GLOB '"subagent-report:[0-9]*"' OR request_id GLOB '"subagent-supervisor-request:supervisor:[0-9]*"')
         AND json_extract(record, '$.entry') = ? LIMIT 1
     `).get(conversationId, entryId));
@@ -353,7 +353,7 @@ class ConversationsRepo {
       this.upsertWorkspace({ cwd: input.workspace });
     }
     this.db.prepare(`
-      INSERT INTO conversations(
+      INSERT INTO weave_conversations(
         id, public_id, workspace, kind, title, title_source, goal, pinned, archived,
         created_at, updated_at, last_duration_ms, last_request_id, last_error
       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -394,7 +394,7 @@ class ConversationsRepo {
     };
     this.upsertWorkspace({ cwd: next.workspace });
     this.db.prepare(`
-      UPDATE conversations SET
+      UPDATE weave_conversations SET
         workspace = ?, kind = ?, title = ?, title_source = ?, goal = ?,
         pinned = ?, archived = ?, updated_at = ?, last_duration_ms = ?,
         last_request_id = ?, last_error = ?
@@ -421,13 +421,13 @@ class ConversationsRepo {
     if (!current) return;
     this.transaction(() => {
       this.deleteConversationProjections([current.id, current.publicId]);
-      this.db.prepare('DELETE FROM conversations WHERE id = ?').run(current.id);
+      this.db.prepare('DELETE FROM weave_conversations WHERE id = ?').run(current.id);
     });
   }
 
   deleteConversationProjections(ids) {
     const encodedIds = JSON.stringify(ids);
-    for (const table of ['turn_diffs', 'conversation_metric_requests', 'conversation_metric_ledger', 'conversation_request_traces']) {
+    for (const table of ['weave_turn_diffs', 'weave_conversation_metric_requests', 'weave_conversation_metric_ledger', 'weave_conversation_request_traces']) {
       this.db.prepare(`DELETE FROM ${table} WHERE conversation_id IN (SELECT value FROM json_each(?))`).run(encodedIds);
     }
     for (const [key, property] of [
@@ -452,15 +452,15 @@ class ConversationsRepo {
     const removed = new Set(ids.map(String).filter(Boolean));
     if (!removed.size) return;
     const hasTable = this.db.prepare(
-      "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'session_layouts'",
+      "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'weave_session_layouts'",
     ).get();
     if (!hasTable) return;
     const rows = this.db.prepare(`
-      SELECT owner, surface, layout FROM session_layouts
+      SELECT owner, surface, layout FROM weave_session_layouts
       WHERE (surface = 'center' AND owner GLOB 'worktree:*')
          OR (owner = 'studio' AND surface = 'navigation')
     `).all();
-    const update = this.db.prepare('UPDATE session_layouts SET layout = ? WHERE owner = ? AND surface = ?');
+    const update = this.db.prepare('UPDATE weave_session_layouts SET layout = ? WHERE owner = ? AND surface = ?');
     const isRemovedTab = (tab) => (
       typeof tab?.sessionId === 'string'
       && removed.has(tab.sessionId)
@@ -541,7 +541,7 @@ class ConversationsRepo {
         SELECT value FROM json_each(?)
         UNION
         SELECT child.id
-        FROM durable_conversations AS child
+        FROM weave_durable_conversations AS child
         JOIN tree AS parent ON child.owner_conversation_id = parent.id
       )
       SELECT id FROM tree ORDER BY id
@@ -560,7 +560,7 @@ class ConversationsRepo {
       ? []
       : this.db.prepare(`
           SELECT DISTINCT owner_task_id AS id
-          FROM durable_conversations
+          FROM weave_durable_conversations
           WHERE id IN (SELECT value FROM json_each(?))
             AND owner_task_id IS NOT NULL
         `).all(encodedTreeConversations).map((row) => Number(row.id));
@@ -568,7 +568,7 @@ class ConversationsRepo {
       ? []
       : this.db.prepare(`
           SELECT DISTINCT id
-          FROM durable_tasks
+          FROM weave_durable_tasks
           WHERE CAST(json_extract(record, '$.input.conversationId') AS INTEGER)
             IN (SELECT value FROM json_each(?))
         `).all(encodedTreeConversations).map((row) => Number(row.id));
@@ -577,7 +577,7 @@ class ConversationsRepo {
       : [];
     const taskIds = [...new Set([
       ...this.db.prepare(`
-        SELECT id FROM durable_tasks
+        SELECT id FROM weave_durable_tasks
         WHERE conversation_id IN (SELECT value FROM json_each(?))
         ORDER BY id
       `).all(encodedConversations).map((row) => Number(row.id)),
@@ -586,17 +586,17 @@ class ConversationsRepo {
       ...requestedTaskIds,
     ].map(Number).filter((id) => Number.isSafeInteger(id) && id > 0))].sort((left, right) => left - right);
     const entryIds = this.db.prepare(`
-      SELECT id FROM durable_entries
+      SELECT id FROM weave_durable_entries
       WHERE conversation_id IN (SELECT value FROM json_each(?))
       ORDER BY id
     `).all(encodedConversations).map((row) => Number(row.id));
     const submissionIds = this.db.prepare(`
-      SELECT id FROM durable_submissions
+      SELECT id FROM weave_durable_submissions
       WHERE conversation_id IN (SELECT value FROM json_each(?))
       ORDER BY id
     `).all(encodedConversations).map((row) => Number(row.id));
     const documentIds = this.db.prepare(`
-      SELECT id FROM durable_documents
+      SELECT id FROM weave_durable_documents
       WHERE (
         scope_kind = 'conversation'
         AND owner_id IN (SELECT value FROM json_each(?))
@@ -607,7 +607,7 @@ class ConversationsRepo {
       ORDER BY id
     `).all(encodedConversations, JSON.stringify(taskIds)).map((row) => Number(row.id));
     const studioRows = this.db.prepare(`
-      SELECT * FROM conversations
+      SELECT * FROM weave_conversations
       WHERE CAST(id AS TEXT) IN (
         SELECT CAST(value AS TEXT) FROM json_each(?)
       )
@@ -629,7 +629,7 @@ class ConversationsRepo {
     const selected = JSON.stringify(ids);
     const retainedFork = this.db.prepare(`
       WITH removed(id) AS (SELECT value FROM json_each(?))
-      SELECT 1 FROM durable_conversations
+      SELECT 1 FROM weave_durable_conversations
       WHERE id NOT IN (SELECT id FROM removed)
         AND json_extract(record, '$.parent.conversationId') IN (SELECT id FROM removed)
       LIMIT 1
@@ -652,13 +652,13 @@ class ConversationsRepo {
       if (!ids.length) return tree;
       const encodedIds = JSON.stringify(ids.map(String));
       const rows = this.db.prepare(`
-        SELECT * FROM conversations WHERE id IN (SELECT value FROM json_each(?))
+        SELECT * FROM weave_conversations WHERE id IN (SELECT value FROM json_each(?))
       `).all(encodedIds).map(normalizeConversationRow);
       this.assertNoRetainedConversationForks(tree.conversationIds);
       const encodedConversations = JSON.stringify(tree.conversationIds);
       const encodedTasks = JSON.stringify(tree.taskIds);
       if (tree.taskIds.length && this.db.prepare(`
-        SELECT 1 FROM durable_tasks WHERE id IN (SELECT value FROM json_each(?))
+        SELECT 1 FROM weave_durable_tasks WHERE id IN (SELECT value FROM json_each(?))
           AND status <> 'terminal' LIMIT 1
       `).get(encodedTasks)) throw new Error('仍有任务没有停止，暂时无法安全删除会话');
       options.queueFileCleanup?.(ids, rows, tree);
@@ -668,7 +668,7 @@ class ConversationsRepo {
       if (tree.conversationIds.length) {
         this.deleteDurableConversationRecords(tree, encodedConversations, encodedTasks);
       }
-      this.db.prepare('DELETE FROM conversations WHERE id IN (SELECT value FROM json_each(?))').run(encodedIds);
+      this.db.prepare('DELETE FROM weave_conversations WHERE id IN (SELECT value FROM json_each(?))').run(encodedIds);
       return {
         ...tree,
         publicIds,
@@ -686,40 +686,40 @@ class ConversationsRepo {
         ...tree.taskIds,
         ...tree.documentIds,
       ]);
-      this.db.prepare('DELETE FROM studio_asset_pending WHERE entry_id IN (SELECT value FROM json_each(?))').run(JSON.stringify(tree.entryIds));
+      this.db.prepare('DELETE FROM weave_asset_pending WHERE entry_id IN (SELECT value FROM json_each(?))').run(JSON.stringify(tree.entryIds));
       this.db.prepare(`
-        DELETE FROM durable_document_revisions
+        DELETE FROM weave_durable_document_revisions
         WHERE document_id IN (SELECT value FROM json_each(?))
       `).run(encodedDocuments);
       this.db.prepare(`
-        DELETE FROM durable_documents
+        DELETE FROM weave_durable_documents
         WHERE id IN (SELECT value FROM json_each(?))
       `).run(encodedDocuments);
       this.db.prepare(`
-        DELETE FROM durable_submissions
+        DELETE FROM weave_durable_submissions
         WHERE conversation_id IN (SELECT value FROM json_each(?))
       `).run(encodedConversations);
       this.db.prepare(`
-        DELETE FROM durable_tasks
+        DELETE FROM weave_durable_tasks
         WHERE id IN (SELECT value FROM json_each(?))
       `).run(encodedTasks);
       this.db.prepare(`
-        DELETE FROM durable_entries
+        DELETE FROM weave_durable_entries
         WHERE conversation_id IN (SELECT value FROM json_each(?))
       `).run(encodedConversations);
       this.db.prepare(`
-        DELETE FROM durable_conversations
+        DELETE FROM weave_durable_conversations
         WHERE id IN (SELECT value FROM json_each(?))
       `).run(encodedConversations);
       this.db.prepare(`
-        DELETE FROM durable_record_ids
+        DELETE FROM weave_durable_record_ids
         WHERE id IN (SELECT value FROM json_each(?))
       `).run(encodedRecordIds);
   }
 
   readTurnDiffs(conversationId) {
     const rows = this.db.prepare(`
-      SELECT payload FROM turn_diffs WHERE conversation_id = ? ORDER BY at ASC
+      SELECT payload FROM weave_turn_diffs WHERE conversation_id = ? ORDER BY at ASC
     `).all(conversationId);
     return rows.map((row) => json(row.payload, null)).filter(Boolean);
   }
@@ -737,11 +737,11 @@ class ConversationsRepo {
     if (!key || !Number.isFinite(cutoff) || cutoff <= 0) return false;
     this.transaction(() => {
       this.db.prepare(`
-        DELETE FROM turn_diffs
+        DELETE FROM weave_turn_diffs
         WHERE conversation_id = ? AND at >= ?
       `).run(key, cutoff);
       this.db.prepare(`
-        DELETE FROM conversation_request_traces
+        DELETE FROM weave_conversation_request_traces
         WHERE conversation_id = ? AND created_at >= ?
       `).run(key, cutoff);
     });
@@ -751,10 +751,10 @@ class ConversationsRepo {
   pruneRequestTraces({ maxTotal = 200 } = {}) {
     const limit = Number.isInteger(maxTotal) && maxTotal >= 0 ? maxTotal : 200;
     const result = this.db.prepare(`
-      DELETE FROM conversation_request_traces
+      DELETE FROM weave_conversation_request_traces
       WHERE rowid IN (
         SELECT rowid
-        FROM conversation_request_traces
+        FROM weave_conversation_request_traces
         ORDER BY created_at DESC, request_id DESC
         LIMIT -1 OFFSET ?
       )
@@ -779,12 +779,12 @@ class ConversationsRepo {
   compressLegacyRequestTraces() {
     const rows = this.db.prepare(`
       SELECT rowid, payload
-      FROM conversation_request_traces
+      FROM weave_conversation_request_traces
       WHERE typeof(payload) = 'text'
     `).all();
     if (!rows.length) return 0;
     const update = this.db.prepare(`
-      UPDATE conversation_request_traces
+      UPDATE weave_conversation_request_traces
       SET payload = ?
       WHERE rowid = ?
     `);
@@ -859,17 +859,17 @@ class ConversationsRepo {
       : Date.now();
     this.transaction(() => {
       this.db.prepare(`
-        INSERT INTO conversation_request_traces(conversation_id, request_id, created_at, payload)
+        INSERT INTO weave_conversation_request_traces(conversation_id, request_id, created_at, payload)
         VALUES (?, ?, ?, ?)
         ON CONFLICT(conversation_id, request_id) DO UPDATE SET
           created_at = excluded.created_at,
           payload = excluded.payload
       `).run(key, requestId.slice(0, 320), createdAt, encodeRequestTracePayload(trace));
       this.db.prepare(`
-        DELETE FROM conversation_request_traces
+        DELETE FROM weave_conversation_request_traces
         WHERE conversation_id = ? AND request_id IN (
           SELECT request_id
-          FROM conversation_request_traces
+          FROM weave_conversation_request_traces
           WHERE conversation_id = ?
           ORDER BY created_at DESC, request_id DESC
           LIMIT -1 OFFSET ?
@@ -902,7 +902,7 @@ class ConversationsRepo {
     const pattern = `%${needle.replace(/[\\%_]/g, (match) => `\\${match}`)}%`;
     return this.db.prepare(`
       SELECT id, record
-      FROM durable_entries
+      FROM weave_durable_entries
       WHERE conversation_id = ?
         AND record LIKE ? ESCAPE '\\'
       ORDER BY id DESC
@@ -920,7 +920,7 @@ class ConversationsRepo {
       : REQUEST_TRACE_HISTORY_LIMIT;
     return this.db.prepare(`
       SELECT payload
-      FROM conversation_request_traces
+      FROM weave_conversation_request_traces
       WHERE conversation_id = ?
       ORDER BY created_at DESC, request_id DESC
       LIMIT ?
@@ -940,7 +940,7 @@ class ConversationsRepo {
     if (!key || !id) return undefined;
     const row = this.db.prepare(`
       SELECT payload
-      FROM conversation_request_traces
+      FROM weave_conversation_request_traces
       WHERE conversation_id = ? AND request_id = ?
     `).get(key, id.slice(0, 320));
     return requestTraceFromRow(row);
@@ -949,7 +949,7 @@ class ConversationsRepo {
   findMatchingRequestTraceByTime(conversationKey, startedAt) {
     if (!conversationKey || !Number.isFinite(startedAt)) return undefined;
     const row = this.db.prepare(`
-      SELECT payload FROM conversation_request_traces
+      SELECT payload FROM weave_conversation_request_traces
       WHERE conversation_id = ? AND created_at BETWEEN ? AND ?
       ORDER BY ABS(created_at - ?), created_at DESC, request_id
       LIMIT 1
@@ -959,13 +959,13 @@ class ConversationsRepo {
 
   saveTurnDiff(conversationId, diff) {
     this.db.prepare(`
-      INSERT INTO turn_diffs(conversation_id, at, payload) VALUES (?, ?, ?)
+      INSERT INTO weave_turn_diffs(conversation_id, at, payload) VALUES (?, ?, ?)
       ON CONFLICT(conversation_id, at) DO UPDATE SET payload = excluded.payload
     `).run(conversationId, diff.at, encode(diff));
     this.db.prepare(`
-      DELETE FROM turn_diffs
+      DELETE FROM weave_turn_diffs
       WHERE conversation_id = ? AND at NOT IN (
-        SELECT at FROM turn_diffs WHERE conversation_id = ? ORDER BY at DESC LIMIT 30
+        SELECT at FROM weave_turn_diffs WHERE conversation_id = ? ORDER BY at DESC LIMIT 30
       )
     `).run(conversationId, conversationId);
     return diff;

@@ -419,7 +419,7 @@ export function BoardTurn({
         answerEventId: round.turnId,
       });
       if (result?.reason === 'local') {
-        toast.info('当前图解模型设为本地模式，请先在「图解设置」中选择模型');
+        toast.info('当前未开启 AI 图解，请先在「图解设置」中选择模型');
       } else if (result?.reason === 'no_model') {
         toast.info('未找到可用的图解模型，请在「图解设置」中选择模型');
       } else if (result?.reason === 'timeout') {

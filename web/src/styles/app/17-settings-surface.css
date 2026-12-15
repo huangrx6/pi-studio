@@ -51,7 +51,7 @@
 
 :where(.settings-content) h2 {
   color: var(--settings-title);
-  font-size: var(--text-subtitle);
+  font-size: var(--text-body);
   font-weight: var(--weight-semibold);
   line-height: var(--leading-tight);
   letter-spacing: -.01em;

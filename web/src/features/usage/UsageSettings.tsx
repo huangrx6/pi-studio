@@ -265,10 +265,12 @@ export function UsageSettings({ active, includeRemoved, onIncludeRemovedChange, 
         </header>
         <ResourceStatus label="用量" pending={summary.pending} error={summary.error} hasData={Boolean(snapshot)} onRetry={() => setSummaryRequest(value => value + 1)} />
         {snapshot && (empty
-          ? <SettingsEmptyState role="status" variant="inline" bare
+          ? <SettingsEmptyState role="status" variant="panel" bare
                 scene={snapshot.collection.enabled ? 'usage' : 'paused'}
-                title={snapshot.collection.enabled ? '开始对话后，这里会显示按本地日期汇总的 Token 和请求。' : '用量采集已关闭'}
-                description={snapshot.collection.enabled ? undefined : '历史数据会保留，可在扩展中重新开启 Studio Metrics。'}
+                title={snapshot.collection.enabled ? '尚无用量记录' : '用量采集已关闭'}
+                description={snapshot.collection.enabled
+                  ? '开始对话后，这里会显示按本地日期汇总的 Token 和请求。'
+                  : '历史数据会保留，可在扩展中重新开启 Studio Metrics。'}
                 actions={!snapshot.collection.enabled && onOpenExtensions && (
                   <button type="button" className="settings-outline" onClick={onOpenExtensions}>前往扩展</button>
                 )}

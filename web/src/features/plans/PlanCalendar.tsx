@@ -339,11 +339,11 @@ export function PlanCalendar({
                     type="button"
                     onClick={() => onInspectPlan?.(plan)}
                   >
-                    <span className={`pcal-legend-dot${plan.activeRunId ? ' is-running' : plan.consecutiveFailures > 0 ? ' is-error' : ''}`} aria-hidden="true" />
-                    <span className="pcal-legend-copy">
+                    <span className="pcal-legend-title">
+                      <span className={`pcal-legend-dot${plan.activeRunId ? ' is-running' : plan.consecutiveFailures > 0 ? ' is-error' : ''}`} aria-hidden="true" />
                       <strong>{plan.name}</strong>
-                      <small>{scheduleLabel(plan.schedule)}</small>
                     </span>
+                    <small className="pcal-legend-meta">{scheduleLabel(plan.schedule)}</small>
                   </button>
                 </li>
               ))}

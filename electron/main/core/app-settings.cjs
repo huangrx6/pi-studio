@@ -81,9 +81,9 @@ const PALETTES = new Set([DEFAULT_PALETTE, 'teal', 'jade', 'gold', 'amber', 'ros
 const RADIUS_STYLES = new Set(['square', 'compact', 'standard', 'soft']);
 const RADIUS_PRESETS = Object.freeze({
   square: Object.freeze({ tag: 0, control: 0, card: 0, panel: 0, round: 0 }),
-  compact: Object.freeze({ tag: 3, control: 6, card: 9, panel: 12, round: 999 }),
-  standard: Object.freeze({ tag: 4, control: 9, card: 14, panel: 18, round: 999 }),
-  soft: Object.freeze({ tag: 6, control: 10, card: 16, panel: 22, round: 999 }),
+  compact: Object.freeze({ tag: 2, control: 4, card: 6, panel: 8, round: 999 }),
+  standard: Object.freeze({ tag: 3, control: 6, card: 10, panel: 12, round: 999 }),
+  soft: Object.freeze({ tag: 4, control: 8, card: 12, panel: 16, round: 999 }),
 });
 const DEFAULT_RADIUS_STYLE = 'standard';
 const VISUAL_STYLES = new Set(['sculpture', 'pop3d']);

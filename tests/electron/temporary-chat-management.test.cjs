@@ -44,10 +44,10 @@ test('temporary chats support manual rename, archive/unarchive, and full delete 
 
   // Simulate pi_temporary_* durable tables to verify cleanup on delete.
   db.db.exec(`
-    CREATE TABLE IF NOT EXISTS pi_temporary_conversations (id INTEGER PRIMARY KEY);
-    CREATE TABLE IF NOT EXISTS pi_temporary_entries (id INTEGER PRIMARY KEY, conversation_id INTEGER);
-    INSERT INTO pi_temporary_conversations (id) VALUES (101), (102);
-    INSERT INTO pi_temporary_entries (id, conversation_id) VALUES (1, 101), (2, 102);
+    CREATE TABLE IF NOT EXISTS weave_temporary_conversations (id INTEGER PRIMARY KEY);
+    CREATE TABLE IF NOT EXISTS weave_temporary_entries (id INTEGER PRIMARY KEY, conversation_id INTEGER);
+    INSERT INTO weave_temporary_conversations (id) VALUES (101), (102);
+    INSERT INTO weave_temporary_entries (id, conversation_id) VALUES (1, 101), (2, 102);
   `);
 
   // Rename marks titleSource as manual and rejects empty titles.
@@ -74,16 +74,16 @@ test('temporary chats support manual rename, archive/unarchive, and full delete 
   assert.deepEqual(result, { ok: true, deleted: true });
   assert.equal(db.getTemporaryChat('temp-1'), undefined);
   assert.deepEqual(temporaryHistory({ includeArchived: true }).map((row) => row.id), ['temp-2']);
-  assert.equal(db.db.prepare('SELECT COUNT(*) AS c FROM pi_temporary_conversations WHERE id = 101').get().c, 0);
-  assert.equal(db.db.prepare('SELECT COUNT(*) AS c FROM pi_temporary_entries WHERE conversation_id = 101').get().c, 0);
-  assert.equal(db.db.prepare('SELECT COUNT(*) AS c FROM pi_temporary_conversations WHERE id = 102').get().c, 1);
+  assert.equal(db.db.prepare('SELECT COUNT(*) AS c FROM weave_temporary_conversations WHERE id = 101').get().c, 0);
+  assert.equal(db.db.prepare('SELECT COUNT(*) AS c FROM weave_temporary_entries WHERE conversation_id = 101').get().c, 0);
+  assert.equal(db.db.prepare('SELECT COUNT(*) AS c FROM weave_temporary_conversations WHERE id = 102').get().c, 1);
 });
 
 test('migrating an existing v44 database adds temporary_chats columns before indexing archived', () => {
   const legacyPath = path.join(tmpDir, 'legacy-v44.sqlite');
   const raw = new DatabaseSync(legacyPath);
   raw.exec(`
-    CREATE TABLE temporary_chats (
+    CREATE TABLE weave_temporary_chats (
       id TEXT PRIMARY KEY,
       durable_id INTEGER NOT NULL UNIQUE,
       title TEXT NOT NULL,
@@ -93,7 +93,7 @@ test('migrating an existing v44 database adds temporary_chats columns before ind
       thinking_level TEXT NOT NULL,
       has_images INTEGER NOT NULL DEFAULT 0
     );
-    INSERT INTO temporary_chats (id, durable_id, title, created_at, updated_at, model_ref, thinking_level, has_images)
+    INSERT INTO weave_temporary_chats (id, durable_id, title, created_at, updated_at, model_ref, thinking_level, has_images)
     VALUES ('legacy-1', 7, '旧版临时对话', 1000, 2000, 'openai/gpt-4o', 'off', 0);
     PRAGMA user_version = 44;
   `);

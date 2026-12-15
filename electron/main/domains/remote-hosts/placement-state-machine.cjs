@@ -113,7 +113,7 @@ function createPlacementStore({ database, homeInstanceId } = {}) {
 
   function getOwnership(hostId) {
     const db = resolveDb().db;
-    return db.prepare('SELECT * FROM remote_host_ownership WHERE host_id = ?').get(hostId) || null;
+    return db.prepare('SELECT * FROM weave_remote_host_ownership WHERE host_id = ?').get(hostId) || null;
   }
 
   function recordOwnership(hostId, { homeInstanceId: ownerHomeId = instanceId, ownerGeneration }) {
@@ -122,13 +122,13 @@ function createPlacementStore({ database, homeInstanceId } = {}) {
     const existing = getOwnership(hostId);
     if (existing) {
       db.prepare(`
-        UPDATE remote_host_ownership
+        UPDATE weave_remote_host_ownership
         SET home_instance_id = ?, owner_generation = ?, updated_at = ?
         WHERE host_id = ?
       `).run(ownerHomeId, ownerGeneration, now, hostId);
     } else {
       db.prepare(`
-        INSERT INTO remote_host_ownership(host_id, home_instance_id, owner_generation, claimed_at, updated_at)
+        INSERT INTO weave_remote_host_ownership(host_id, home_instance_id, owner_generation, claimed_at, updated_at)
         VALUES (?, ?, ?, ?, ?)
       `).run(hostId, ownerHomeId, ownerGeneration, now, now);
     }
@@ -175,10 +175,10 @@ function createPlacementStore({ database, homeInstanceId } = {}) {
     const db = resolveDb().db;
     const row = db.prepare(`
       SELECT p.*, d.task_id, d.driver, t.title AS task_title, h.name AS host_name
-      FROM remote_placements p
-      JOIN team_dispatches d ON d.id = p.dispatch_id
-      JOIN team_tasks t ON t.id = d.task_id
-      LEFT JOIN remote_hosts h ON h.id = p.host_id
+      FROM weave_remote_placements p
+      JOIN weave_team_dispatches d ON d.id = p.dispatch_id
+      JOIN weave_team_tasks t ON t.id = d.task_id
+      LEFT JOIN weave_remote_hosts h ON h.id = p.host_id
       WHERE p.request_key = ?
     `).get(requestKey);
     return rowToPlacementDto(row);
@@ -189,19 +189,19 @@ function createPlacementStore({ database, homeInstanceId } = {}) {
     const rows = hostId
       ? db.prepare(`
           SELECT p.*, d.task_id, d.driver, t.title AS task_title, h.name AS host_name
-          FROM remote_placements p
-          JOIN team_dispatches d ON d.id = p.dispatch_id
-          JOIN team_tasks t ON t.id = d.task_id
-          LEFT JOIN remote_hosts h ON h.id = p.host_id
+          FROM weave_remote_placements p
+          JOIN weave_team_dispatches d ON d.id = p.dispatch_id
+          JOIN weave_team_tasks t ON t.id = d.task_id
+          LEFT JOIN weave_remote_hosts h ON h.id = p.host_id
           WHERE p.host_id = ?
           ORDER BY p.created_at DESC
         `).all(hostId)
       : db.prepare(`
           SELECT p.*, d.task_id, d.driver, t.title AS task_title, h.name AS host_name
-          FROM remote_placements p
-          JOIN team_dispatches d ON d.id = p.dispatch_id
-          JOIN team_tasks t ON t.id = d.task_id
-          LEFT JOIN remote_hosts h ON h.id = p.host_id
+          FROM weave_remote_placements p
+          JOIN weave_team_dispatches d ON d.id = p.dispatch_id
+          JOIN weave_team_tasks t ON t.id = d.task_id
+          LEFT JOIN weave_remote_hosts h ON h.id = p.host_id
           ORDER BY p.created_at DESC
           LIMIT 200
         `).all();
@@ -214,7 +214,7 @@ function createPlacementStore({ database, homeInstanceId } = {}) {
     const db = resolveDb().db;
     let nestingDepth = 0;
     if (parentTaskId) {
-      const parent = db.prepare('SELECT id, nesting_depth FROM team_tasks WHERE id = ?').get(parentTaskId);
+      const parent = db.prepare('SELECT id, nesting_depth FROM weave_team_tasks WHERE id = ?').get(parentTaskId);
       if (!parent) throw makeInvariantError('INVALID_INPUT', '父任务不存在');
       nestingDepth = Number(parent.nesting_depth || 0) + 1;
       if (nestingDepth > MAX_NESTING_DEPTH) {
@@ -227,10 +227,10 @@ function createPlacementStore({ database, homeInstanceId } = {}) {
     const id = crypto.randomUUID();
     const now = Date.now();
     db.prepare(`
-      INSERT INTO team_tasks(id, title, description, parent_task_id, nesting_depth, status, consecutive_failures, created_at, updated_at)
+      INSERT INTO weave_team_tasks(id, title, description, parent_task_id, nesting_depth, status, consecutive_failures, created_at, updated_at)
       VALUES (?, ?, ?, ?, ?, 'pending', 0, ?, ?)
     `).run(id, cleanTitle.slice(0, 160), String(description || '').slice(0, 1000), parentTaskId, nestingDepth, now, now);
-    return db.prepare('SELECT * FROM team_tasks WHERE id = ?').get(id);
+    return db.prepare('SELECT * FROM weave_team_tasks WHERE id = ?').get(id);
   }
 
   function reservePlacement({
@@ -246,7 +246,7 @@ function createPlacementStore({ database, homeInstanceId } = {}) {
   }) {
     const studio = resolveDb();
     const db = studio.db;
-    const task = db.prepare('SELECT * FROM team_tasks WHERE id = ?').get(taskId);
+    const task = db.prepare('SELECT * FROM weave_team_tasks WHERE id = ?').get(taskId);
     if (!task) throw makeInvariantError('INVALID_INPUT', '任务不存在');
     if (task.status === 'circuit_broken' || Number(task.consecutive_failures) >= MAX_CONSECUTIVE_FAILURES) {
       throw makeInvariantError(
@@ -264,25 +264,25 @@ function createPlacementStore({ database, homeInstanceId } = {}) {
 
     studio.transaction(() => {
       const prev = db.prepare(
-        'SELECT MAX(consumer_generation) AS max_gen FROM team_dispatches WHERE task_id = ?',
+        'SELECT MAX(consumer_generation) AS max_gen FROM weave_team_dispatches WHERE task_id = ?',
       ).get(taskId);
       const nextGen = (Number(prev?.max_gen) || 0) + 1;
 
       // Fence any previous active/queued dispatches for this task when binding new consumer_generation
       db.prepare(`
-        UPDATE team_dispatches
+        UPDATE weave_team_dispatches
         SET status = 'fenced', fenced_at = ?, updated_at = ?
         WHERE task_id = ? AND status IN ('queued', 'bound')
       `).run(now, now, taskId);
 
       db.prepare(`
-        INSERT INTO team_dispatches(
+        INSERT INTO weave_team_dispatches(
           id, task_id, host_id, workspace_id, driver, consumer_generation, status, created_at, updated_at
         ) VALUES (?, ?, ?, ?, ?, ?, 'bound', ?, ?)
       `).run(dispatchId, taskId, hostId, workspaceId, safeDriver, nextGen, now, now);
 
       db.prepare(`
-        INSERT INTO remote_placements(
+        INSERT INTO weave_remote_placements(
           request_key, dispatch_id, host_id, host_revision, owner_generation, host_boot_id,
           consumer_generation, launch_token_sha256, workdir, command_summary, state, created_at, updated_at
         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'reserved', ?, ?)
@@ -291,7 +291,7 @@ function createPlacementStore({ database, homeInstanceId } = {}) {
         nextGen, launchTokenSha256, workdir, String(commandSummary || '').slice(0, 240), now, now,
       );
 
-      db.prepare("UPDATE team_tasks SET status = 'running', updated_at = ? WHERE id = ?").run(now, taskId);
+      db.prepare("UPDATE weave_team_tasks SET status = 'running', updated_at = ? WHERE id = ?").run(now, taskId);
     });
 
     return {
@@ -306,8 +306,8 @@ function createPlacementStore({ database, homeInstanceId } = {}) {
     const db = studio.db;
     const row = db.prepare(`
       SELECT p.*, d.task_id
-      FROM remote_placements p
-      JOIN team_dispatches d ON d.id = p.dispatch_id
+      FROM weave_remote_placements p
+      JOIN weave_team_dispatches d ON d.id = p.dispatch_id
       WHERE p.request_key = ?
     `).get(requestKey);
     if (!row) throw makeInvariantError('PLACEMENT_NOT_FOUND', `找不到任务放置记录 ${requestKey}`);
@@ -348,23 +348,23 @@ function createPlacementStore({ database, homeInstanceId } = {}) {
         params.push(now);
       }
       params.push(requestKey);
-      db.prepare(`UPDATE remote_placements SET ${updates.join(', ')} WHERE request_key = ?`).run(...params);
+      db.prepare(`UPDATE weave_remote_placements SET ${updates.join(', ')} WHERE request_key = ?`).run(...params);
 
       if (nextState === 'exited' || nextState === 'stopped') {
-        db.prepare("UPDATE team_dispatches SET status = 'completed', updated_at = ? WHERE id = ?")
+        db.prepare("UPDATE weave_team_dispatches SET status = 'completed', updated_at = ? WHERE id = ?")
           .run(now, row.dispatch_id);
-        db.prepare("UPDATE team_tasks SET status = 'completed', consecutive_failures = 0, updated_at = ? WHERE id = ?")
+        db.prepare("UPDATE weave_team_tasks SET status = 'completed', consecutive_failures = 0, updated_at = ? WHERE id = ?")
           .run(now, row.task_id);
       } else if (nextState === 'failed' || nextState === 'abandoned') {
-        db.prepare("UPDATE team_dispatches SET status = 'failed', updated_at = ? WHERE id = ?")
+        db.prepare("UPDATE weave_team_dispatches SET status = 'failed', updated_at = ? WHERE id = ?")
           .run(now, row.dispatch_id);
-        const taskRow = db.prepare('SELECT consecutive_failures FROM team_tasks WHERE id = ?').get(row.task_id);
+        const taskRow = db.prepare('SELECT consecutive_failures FROM weave_team_tasks WHERE id = ?').get(row.task_id);
         const nextFails = Number(taskRow?.consecutive_failures || 0) + 1;
         const nextTaskStatus = nextFails >= MAX_CONSECUTIVE_FAILURES ? 'circuit_broken' : 'failed';
-        db.prepare('UPDATE team_tasks SET status = ?, consecutive_failures = ?, updated_at = ? WHERE id = ?')
+        db.prepare('UPDATE weave_team_tasks SET status = ?, consecutive_failures = ?, updated_at = ? WHERE id = ?')
           .run(nextTaskStatus, nextFails, now, row.task_id);
       } else if (nextState === 'fenced') {
-        db.prepare("UPDATE team_dispatches SET status = 'fenced', fenced_at = ?, updated_at = ? WHERE id = ?")
+        db.prepare("UPDATE weave_team_dispatches SET status = 'fenced', fenced_at = ?, updated_at = ? WHERE id = ?")
           .run(now, now, row.dispatch_id);
       }
     });
@@ -374,7 +374,7 @@ function createPlacementStore({ database, homeInstanceId } = {}) {
 
   function markAdvisoryConflict(requestKey, conflict = true) {
     const db = resolveDb().db;
-    db.prepare('UPDATE remote_placements SET advisory_conflict = ?, updated_at = ? WHERE request_key = ?')
+    db.prepare('UPDATE weave_remote_placements SET advisory_conflict = ?, updated_at = ? WHERE request_key = ?')
       .run(conflict ? 1 : 0, Date.now(), requestKey);
     return getPlacement(requestKey);
   }
@@ -389,7 +389,7 @@ function createPlacementStore({ database, homeInstanceId } = {}) {
     const now = Date.now();
     const inFlight = db.prepare(`
       SELECT request_key, state, dispatch_id
-      FROM remote_placements
+      FROM weave_remote_placements
       WHERE host_id = ? AND state NOT IN ('exited', 'stopped', 'failed', 'abandoned', 'fenced')
     `).all(hostId);
 
@@ -397,13 +397,13 @@ function createPlacementStore({ database, homeInstanceId } = {}) {
       for (const row of inFlight) {
         assertLegalPlacementTransition(row.state, 'fenced');
         db.prepare(`
-          UPDATE remote_placements
+          UPDATE weave_remote_placements
           SET state = 'fenced', finished_at = ?, failure_reason = ?, updated_at = ?
           WHERE request_key = ?
         `).run(now, `远端 ownerGeneration (${remoteOwnerGeneration}) 已超越本机所有权代际`, now, row.request_key);
-        db.prepare("UPDATE team_dispatches SET status = 'fenced', fenced_at = ?, updated_at = ? WHERE id = ?")
+        db.prepare("UPDATE weave_team_dispatches SET status = 'fenced', fenced_at = ?, updated_at = ? WHERE id = ?")
           .run(now, now, row.dispatch_id);
-        db.prepare("UPDATE team_messages SET status = 'fenced' WHERE request_key = ? AND status = 'queued'")
+        db.prepare("UPDATE weave_team_messages SET status = 'fenced' WHERE request_key = ? AND status = 'queued'")
           .run(row.request_key);
       }
     });
@@ -422,7 +422,7 @@ function createPlacementStore({ database, homeInstanceId } = {}) {
     const recovered = [];
     const rows = db.prepare(`
       SELECT request_key, state, never_sent_at, accepted_at
-      FROM remote_placements
+      FROM weave_remote_placements
       WHERE state IN ('reserved', 'dispatching', 'stopping')
     `).all();
 
@@ -493,15 +493,15 @@ function createPlacementStore({ database, homeInstanceId } = {}) {
     const db = resolveDb().db;
     const nextSeq = Number.isInteger(seq) && seq >= 1
       ? seq
-      : ((Number(db.prepare('SELECT MAX(seq) AS m FROM team_messages WHERE request_key = ?').get(requestKey)?.m) || 0) + 1);
+      : ((Number(db.prepare('SELECT MAX(seq) AS m FROM weave_team_messages WHERE request_key = ?').get(requestKey)?.m) || 0) + 1);
     const id = crypto.randomUUID();
     const now = Date.now();
     // Idempotent insert keyed by UNIQUE(request_key, seq)
     const info = db.prepare(`
-      INSERT OR IGNORE INTO team_messages(id, request_key, seq, direction, kind, payload_json, status, created_at)
+      INSERT OR IGNORE INTO weave_team_messages(id, request_key, seq, direction, kind, payload_json, status, created_at)
       VALUES (?, ?, ?, ?, ?, ?, 'queued', ?)
     `).run(id, requestKey, nextSeq, direction, kind, JSON.stringify(payload), now);
-    const row = db.prepare('SELECT * FROM team_messages WHERE request_key = ? AND seq = ?').get(requestKey, nextSeq);
+    const row = db.prepare('SELECT * FROM weave_team_messages WHERE request_key = ? AND seq = ?').get(requestKey, nextSeq);
     return {
       inserted: info.changes > 0,
       id: row.id,
@@ -516,13 +516,13 @@ function createPlacementStore({ database, homeInstanceId } = {}) {
 
   function markMessageDelivered(requestKey, seq) {
     const db = resolveDb().db;
-    db.prepare("UPDATE team_messages SET status = 'delivered', delivered_at = ? WHERE request_key = ? AND seq = ?")
+    db.prepare("UPDATE weave_team_messages SET status = 'delivered', delivered_at = ? WHERE request_key = ? AND seq = ?")
       .run(Date.now(), requestKey, seq);
   }
 
   function listMessages(requestKey) {
     const db = resolveDb().db;
-    return db.prepare('SELECT * FROM team_messages WHERE request_key = ? ORDER BY seq ASC').all(requestKey).map((row) => ({
+    return db.prepare('SELECT * FROM weave_team_messages WHERE request_key = ? ORDER BY seq ASC').all(requestKey).map((row) => ({
       id: row.id,
       requestKey: row.request_key,
       seq: Number(row.seq),
@@ -538,7 +538,7 @@ function createPlacementStore({ database, homeInstanceId } = {}) {
   function hasUnsettledPlacements(hostId) {
     const db = resolveDb().db;
     const row = db.prepare(`
-      SELECT COUNT(*) AS c FROM remote_placements
+      SELECT COUNT(*) AS c FROM weave_remote_placements
       WHERE host_id = ? AND state NOT IN ('exited', 'stopped', 'failed', 'abandoned', 'fenced')
     `).get(hostId);
     return Number(row?.c || 0) > 0;

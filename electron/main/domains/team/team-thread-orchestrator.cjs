@@ -1530,7 +1530,7 @@ function proposeThreadPlan(threadId, { summary = '', nodes = [] } = {}) {
   // Promote standalone thread to orchestrator if it proposes a plan!
   if (thread.kind === 'standalone') {
     const studio = getStudioDatabase();
-    studio.db.prepare("UPDATE team_threads SET kind = 'orchestrator', updated_at = ? WHERE id = ?").run(Date.now(), thread.id);
+    studio.db.prepare("UPDATE weave_team_threads SET kind = 'orchestrator', updated_at = ? WHERE id = ?").run(Date.now(), thread.id);
   }
 
   const text = String(summary || '').trim() || `已拆解为 ${normalized.length} 条子线程，请审批后派发`;
@@ -2039,10 +2039,10 @@ async function pauseInterruptedTeamRuns({ harness, context }) {
   const { db } = getStudioDatabase();
   const stale = db.prepare(`
     SELECT DISTINCT s.conversation_id AS conversationId, e.thread_id AS threadId
-    FROM team_threads t
-    JOIN team_thread_events e ON e.thread_id = t.id
-    JOIN durable_submissions s ON s.request_id = json_quote(e.id)
-    JOIN conversations c ON CAST(c.id AS INTEGER) = s.conversation_id
+    FROM weave_team_threads t
+    JOIN weave_team_thread_events e ON e.thread_id = t.id
+    JOIN weave_durable_submissions s ON s.request_id = json_quote(e.id)
+    JOIN weave_conversations c ON CAST(c.id AS INTEGER) = s.conversation_id
     WHERE t.display_state = 'running' AND e.kind = 'agent_turn'
       AND e.resolved = 0 AND json_extract(e.payload_json, '$.streaming') = 1
       AND s.status IN ('queued','placed')
@@ -2056,7 +2056,7 @@ function recoverTeamThreadsOnStartup() {
   try {
     const studio = getStudioDatabase();
     const stuckThreads = studio.db.prepare(
-      "SELECT id, workspace FROM team_threads WHERE display_state = 'running'",
+      "SELECT id, workspace FROM weave_team_threads WHERE display_state = 'running'",
     ).all();
     for (const row of stuckThreads) {
       updateThread(row.id, {
@@ -2066,7 +2066,7 @@ function recoverTeamThreadsOnStartup() {
       });
     }
     const streamingEvents = studio.db.prepare(
-      "SELECT id, content, payload_json FROM team_thread_events WHERE kind = 'agent_turn' AND payload_json LIKE '%\"streaming\":true%'",
+      "SELECT id, content, payload_json FROM weave_team_thread_events WHERE kind = 'agent_turn' AND payload_json LIKE '%\"streaming\":true%'",
     ).all();
     for (const ev of streamingEvents) {
       updateThreadEvent(ev.id, {
@@ -2076,7 +2076,7 @@ function recoverTeamThreadsOnStartup() {
       });
     }
     const pendingEdits = studio.db.prepare(
-      "SELECT id FROM team_thread_events WHERE kind = 'agent_turn' AND payload_json LIKE '%\"outcome\":\"pending\"%'",
+      "SELECT id FROM weave_team_thread_events WHERE kind = 'agent_turn' AND payload_json LIKE '%\"outcome\":\"pending\"%'",
     ).all();
     for (const { id } of pendingEdits) {
       const log = getThreadEvent(id)?.payload.readingLog;

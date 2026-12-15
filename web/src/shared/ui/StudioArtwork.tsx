@@ -27,7 +27,7 @@ export function StudioArtwork({ scene, size = 'small' }: {
   scene: ArtworkSubject;
   size?: 'glyph' | 'small' | 'large';
 }) {
-  const Icon = subjects[scene];
+  const Icon = subjects[scene] ?? Info;
   return <span className="studio-artwork" data-scene={scene} data-size={size} aria-hidden="true">
     {size !== 'glyph' && <svg viewBox="0 0 120 104" fill="none" className="studio-artwork-paper">
       <rect x="19" y="18" width="68" height="74" rx="12" transform="rotate(-12 53 55)" />

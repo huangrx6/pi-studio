@@ -57,6 +57,6 @@ test('session style and per-answer whiteboard survive restart without altering t
   assert.equal(toggleWhiteboardPin(a.id, answer.id, 'blk-Chart1').pinned, false);
   assert.deepEqual(toggleWhiteboardPin(a.id, answer.id, 'sys-intro').doc.pins, { 'blk-intro': 3 });
   const { db } = getStudioDatabase();
-  db.prepare('DELETE FROM team_thread_events WHERE id = ?').run(answer.id);
-  assert.equal(db.prepare('SELECT count(*) AS n FROM team_board_whiteboards').get().n, 0);
+  db.prepare('DELETE FROM weave_team_thread_events WHERE id = ?').run(answer.id);
+  assert.equal(db.prepare('SELECT count(*) AS n FROM weave_team_board_whiteboards').get().n, 0);
 });

@@ -34,7 +34,7 @@ function managedWorktreeRow(row) {
 class WorkspacesRepo {
   listManagedWorktrees({ includeTerminal = false } = {}) {
     const rows = this.db.prepare(`
-      SELECT * FROM managed_worktrees
+      SELECT * FROM weave_managed_worktrees
       ${includeTerminal ? '' : "WHERE status IN ('active', 'finished', 'failed')"}
       ORDER BY created_at DESC
     `).all();
@@ -42,13 +42,13 @@ class WorkspacesRepo {
   }
 
   getManagedWorktree(id) {
-    return managedWorktreeRow(this.db.prepare('SELECT * FROM managed_worktrees WHERE id = ?').get(id));
+    return managedWorktreeRow(this.db.prepare('SELECT * FROM weave_managed_worktrees WHERE id = ?').get(id));
   }
 
   insertManagedWorktree(input) {
     const at = Date.now();
     this.db.prepare(`
-      INSERT INTO managed_worktrees(
+      INSERT INTO weave_managed_worktrees(
         id, parent_conversation_id, child_conversation_id, name, workspace,
         repository_root, storage_root, path, base_commit, branch_name, status, created_at, updated_at,
         finished_at, error
@@ -82,7 +82,7 @@ class WorkspacesRepo {
       ? current.finishedAt ?? null
       : patch.finishedAt;
     this.db.prepare(`
-      UPDATE managed_worktrees
+      UPDATE weave_managed_worktrees
       SET child_conversation_id = ?, status = ?, updated_at = ?, finished_at = ?, error = ?
       WHERE id = ?
     `).run(
@@ -97,11 +97,11 @@ class WorkspacesRepo {
   }
 
   removeManagedWorktree(id) {
-    this.db.prepare('DELETE FROM managed_worktrees WHERE id = ?').run(id);
+    this.db.prepare('DELETE FROM weave_managed_worktrees WHERE id = ?').run(id);
   }
 
   listSkillSources() {
-    return this.db.prepare('SELECT * FROM skill_sources ORDER BY created_at ASC, name ASC')
+    return this.db.prepare('SELECT * FROM weave_skill_sources ORDER BY created_at ASC, name ASC')
       .all()
       .map((row) => ({
         id: row.id,
@@ -119,9 +119,9 @@ class WorkspacesRepo {
 
   upsertSkillSource(input) {
     const at = Date.now();
-    const current = this.db.prepare('SELECT * FROM skill_sources WHERE id = ?').get(input.id);
+    const current = this.db.prepare('SELECT * FROM weave_skill_sources WHERE id = ?').get(input.id);
     this.db.prepare(`
-      INSERT INTO skill_sources(
+      INSERT INTO weave_skill_sources(
         id, name, type, location, enabled, last_synced_at, item_count,
         last_error, created_at, updated_at
       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -150,10 +150,10 @@ class WorkspacesRepo {
   }
 
   setSkillSourceStatus(id, patch = {}) {
-    const current = this.db.prepare('SELECT * FROM skill_sources WHERE id = ?').get(id);
+    const current = this.db.prepare('SELECT * FROM weave_skill_sources WHERE id = ?').get(id);
     if (!current) throw new Error('技能源不存在');
     this.db.prepare(`
-      UPDATE skill_sources
+      UPDATE weave_skill_sources
       SET last_synced_at = ?, item_count = ?, last_error = ?, updated_at = ?
       WHERE id = ?
     `).run(
@@ -167,19 +167,19 @@ class WorkspacesRepo {
   }
 
   setSkillSourceEnabled(id, enabled) {
-    const current = this.db.prepare('SELECT id FROM skill_sources WHERE id = ?').get(id);
+    const current = this.db.prepare('SELECT id FROM weave_skill_sources WHERE id = ?').get(id);
     if (!current) throw new Error('技能源不存在');
-    this.db.prepare('UPDATE skill_sources SET enabled = ?, updated_at = ? WHERE id = ?')
+    this.db.prepare('UPDATE weave_skill_sources SET enabled = ?, updated_at = ? WHERE id = ?')
       .run(enabled ? 1 : 0, Date.now(), id);
     return this.listSkillSources().find((item) => item.id === id);
   }
 
   removeSkillSource(id) {
-    this.db.prepare('DELETE FROM skill_sources WHERE id = ?').run(id);
+    this.db.prepare('DELETE FROM weave_skill_sources WHERE id = ?').run(id);
   }
 
   listSkillInstallations() {
-    return this.db.prepare('SELECT * FROM skill_installations ORDER BY installed_at DESC')
+    return this.db.prepare('SELECT * FROM weave_skill_installations ORDER BY installed_at DESC')
       .all()
       .map((row) => ({
         path: row.path,
@@ -203,7 +203,7 @@ class WorkspacesRepo {
     const current = this.getSkillInstallation(pathValue);
     const ownership = resolveOwnership(input, current);
     this.db.prepare(`
-      INSERT INTO skill_installations(
+      INSERT INTO weave_skill_installations(
         path, source_id, listing_id, name, version, sha256,
         owner_plugin_id, origin, managed, user_override, installed_at
       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -239,7 +239,7 @@ class WorkspacesRepo {
     if (!current) throw new Error('技能安装记录不存在');
     const ownership = resolveOwnership({ ...current, ...ownershipInput }, current);
     this.db.prepare(`
-      UPDATE skill_installations
+      UPDATE weave_skill_installations
       SET owner_plugin_id = ?, origin = ?, managed = ?, user_override = ?
       WHERE path = ?
     `).run(
@@ -253,24 +253,24 @@ class WorkspacesRepo {
   }
 
   removeSkillInstallation(pathValue) {
-    this.db.prepare('DELETE FROM skill_installations WHERE path = ?')
+    this.db.prepare('DELETE FROM weave_skill_installations WHERE path = ?')
       .run(path.resolve(pathValue));
   }
 
   workspaceTreeRecords() {
-    return new Map(this.db.prepare('SELECT cwd, worktree_info FROM workspaces WHERE worktree_info IS NOT NULL')
+    return new Map(this.db.prepare('SELECT cwd, worktree_info FROM weave_workspaces WHERE worktree_info IS NOT NULL')
       .all().map(row => [row.cwd, JSON.parse(row.worktree_info)]));
   }
 
   setWorkspaceTreeRecord(cwd, tree) {
-    this.db.prepare('UPDATE workspaces SET worktree_info = ? WHERE cwd = ?').run(tree ? JSON.stringify(tree) : null, cwd);
+    this.db.prepare('UPDATE weave_workspaces SET worktree_info = ? WHERE cwd = ?').run(tree ? JSON.stringify(tree) : null, cwd);
   }
 
   listWorkspaces() {
     const { isManagedPlanPath } = require('../studio-paths.cjs');
     return this.db.prepare(`
       SELECT cwd, name, hidden, position, created_at, updated_at
-      FROM workspaces ORDER BY position ASC, name COLLATE NOCASE ASC
+      FROM weave_workspaces ORDER BY position ASC, name COLLATE NOCASE ASC
     `).all()
       .filter((row) => !isManagedPlanPath(row.cwd))
       .map((row) => ({
@@ -285,7 +285,7 @@ class WorkspacesRepo {
 
   listPlanRunSessionIds() {
     const ids = new Set();
-    const rows = this.db.prepare('SELECT id, session_id AS sessionId FROM plan_runs').all();
+    const rows = this.db.prepare('SELECT id, session_id AS sessionId FROM weave_plan_runs').all();
     for (const row of rows) {
       if (row.id) ids.add(String(row.id));
       if (row.sessionId) ids.add(String(row.sessionId));
@@ -294,7 +294,7 @@ class WorkspacesRepo {
   }
 
   getWorkspace(cwd) {
-    const row = this.db.prepare('SELECT * FROM workspaces WHERE cwd = ?').get(cwd);
+    const row = this.db.prepare('SELECT * FROM weave_workspaces WHERE cwd = ?').get(cwd);
     return row ? {
       cwd: row.cwd,
       name: row.name,
@@ -315,7 +315,7 @@ class WorkspacesRepo {
       position: position === undefined ? current?.position ?? this.nextWorkspacePosition() : Number(position),
     };
     this.db.prepare(`
-      INSERT INTO workspaces(cwd, name, hidden, position, created_at, updated_at)
+      INSERT INTO weave_workspaces(cwd, name, hidden, position, created_at, updated_at)
       VALUES (?, ?, ?, ?, ?, ?)
       ON CONFLICT(cwd) DO UPDATE SET
         name = excluded.name,
@@ -327,31 +327,31 @@ class WorkspacesRepo {
   }
 
   nextWorkspacePosition() {
-    return Number(this.db.prepare('SELECT COALESCE(MAX(position), -1) + 1 AS value FROM workspaces').get().value) || 0;
+    return Number(this.db.prepare('SELECT COALESCE(MAX(position), -1) + 1 AS value FROM weave_workspaces').get().value) || 0;
   }
 
   removeWorkspace(cwd) {
     return this.transaction(() => {
-      const count = Number(this.db.prepare('SELECT COUNT(*) AS count FROM conversations WHERE workspace = ?').get(cwd).count);
+      const count = Number(this.db.prepare('SELECT COUNT(*) AS count FROM weave_conversations WHERE workspace = ?').get(cwd).count);
       if (count > 0) throw new Error('工作区仍有会话，不能删除');
-      this.db.prepare('DELETE FROM project_resource_trust WHERE workspace = ?').run(cwd);
-      this.db.prepare('DELETE FROM session_layouts WHERE owner = ?').run('draft:' + cwd);
-      this.db.prepare("DELETE FROM session_layouts WHERE owner GLOB 'worktree:*' AND json_extract(substr(owner, 10), '$[0]') = ?").run(cwd);
+      this.db.prepare('DELETE FROM weave_project_resource_trust WHERE workspace = ?').run(cwd);
+      this.db.prepare('DELETE FROM weave_session_layouts WHERE owner = ?').run('draft:' + cwd);
+      this.db.prepare("DELETE FROM weave_session_layouts WHERE owner GLOB 'worktree:*' AND json_extract(substr(owner, 10), '$[0]') = ?").run(cwd);
       this.removeProjectExtensionsForWorkspace(cwd);
       this.db.prepare(`
-        INSERT OR REPLACE INTO usage_project_names(workspace, name)
-        SELECT cwd, name FROM workspaces WHERE cwd = ? AND EXISTS (SELECT 1 FROM usage_daily WHERE workspace = ?)
+        INSERT OR REPLACE INTO weave_usage_project_names(workspace, name)
+        SELECT cwd, name FROM weave_workspaces WHERE cwd = ? AND EXISTS (SELECT 1 FROM weave_usage_daily WHERE workspace = ?)
       `).run(cwd, cwd);
       // Removing a workspace detaches and pauses associated plans rather than cascading deletion of plans and run history.
       this.db.prepare(`
-        UPDATE plans
+        UPDATE weave_plans
         SET project_cwd = NULL,
             status = CASE WHEN status = 'active' THEN 'paused' ELSE status END,
             next_at = NULL,
             pause_reason = CASE WHEN pause_reason = '' THEN '关联的项目已移除，请重新指定工作目录后恢复' ELSE pause_reason END
         WHERE project_cwd = ?
       `).run(cwd);
-      this.db.prepare('DELETE FROM workspaces WHERE cwd = ?').run(cwd);
+      this.db.prepare('DELETE FROM weave_workspaces WHERE cwd = ?').run(cwd);
     });
   }
 
@@ -363,11 +363,11 @@ class WorkspacesRepo {
    */
   removeProjectExtensionsForWorkspace(cwd) {
     const workspace = path.resolve(cwd);
-    this.db.prepare('DELETE FROM studio_extension_trust WHERE workspace = ?').run(extensionTrustPath(cwd));
+    this.db.prepare('DELETE FROM weave_extension_trust WHERE workspace = ?').run(extensionTrustPath(cwd));
     const rows = this.db.prepare(
-      "SELECT id, source FROM studio_extensions WHERE scope = 'project'",
+      "SELECT id, source FROM weave_extensions WHERE scope = 'project'",
     ).all();
-    const remove = this.db.prepare('DELETE FROM studio_extensions WHERE id = ?');
+    const remove = this.db.prepare('DELETE FROM weave_extensions WHERE id = ?');
     const removed = [];
     for (const row of rows) {
       const source = path.resolve(String(row.source || ''));
@@ -382,17 +382,17 @@ class WorkspacesRepo {
 
 
   adoptDraftTools(workspace, publicId) {
-    this.db.prepare("UPDATE session_layouts SET owner = ? WHERE owner = ? AND surface = 'tools'")
+    this.db.prepare("UPDATE weave_session_layouts SET owner = ? WHERE owner = ? AND surface = 'tools'")
       .run('conversation:' + publicId, 'draft:' + workspace);
   }
 
   getSessionLayout(owner, surface) {
-    const row = this.db.prepare('SELECT layout FROM session_layouts WHERE owner = ? AND surface = ?').get(owner, surface);
+    const row = this.db.prepare('SELECT layout FROM weave_session_layouts WHERE owner = ? AND surface = ?').get(owner, surface);
     if (!row) return null;
     const layout = JSON.parse(row.layout);
     if (!owner.startsWith('worktree:') || !Array.isArray(layout?.tabs)) return layout;
     const [cwd] = JSON.parse(owner.slice('worktree:'.length));
-    const sessions = new Set(this.db.prepare('SELECT public_id FROM conversations WHERE workspace = ? AND archived = 0').all(cwd).map(item => item.public_id));
+    const sessions = new Set(this.db.prepare('SELECT public_id FROM weave_conversations WHERE workspace = ? AND archived = 0').all(cwd).map(item => item.public_id));
     layout.tabs = layout.tabs.filter(tab => !tab.sessionId || (tab.kind === 'file' && tab.source === 'workspace') || sessions.has(tab.sessionId));
     if (layout.active !== 'chat' && !layout.tabs.some(tab => tab.id === layout.active)) layout.active = layout.tabs.at(-1)?.id ?? 'chat';
     if (layout.lastConversationId && !sessions.has(layout.lastConversationId)) {
@@ -408,7 +408,7 @@ class WorkspacesRepo {
       || !['center', 'tools', 'navigation', 'inspector'].includes(surface)) throw new Error('无效的会话布局');
     if (owner.startsWith('conversation:') && !this.getConversation(owner.slice('conversation:'.length))) return;
     if (owner.startsWith('room:') && !this.sessionWorkspace(owner)) return;
-    if (owner.startsWith('temporary:') && this.db.prepare('SELECT 1 FROM deleted_temporary_layouts WHERE id = ?').get(owner.slice('temporary:'.length))) return;
+    if (owner.startsWith('temporary:') && this.db.prepare('SELECT 1 FROM weave_deleted_temporary_layouts WHERE id = ?').get(owner.slice('temporary:'.length))) return;
     if (owner.startsWith('worktree:')) {
       const scope = json(owner.slice('worktree:'.length), null);
       if (surface !== 'center' || !Array.isArray(scope) || scope.length !== 3 || typeof scope[0] !== 'string'
@@ -417,7 +417,7 @@ class WorkspacesRepo {
     }
     const serialized = JSON.stringify(layout);
     if (!serialized || serialized.length > 524288) throw new Error('会话布局超出存储限制');
-    this.db.prepare(`INSERT INTO session_layouts(owner, surface, layout) VALUES (?, ?, ?)
+    this.db.prepare(`INSERT INTO weave_session_layouts(owner, surface, layout) VALUES (?, ?, ?)
       ON CONFLICT(owner, surface) DO UPDATE SET layout = excluded.layout`).run(owner, surface, serialized);
   }
 

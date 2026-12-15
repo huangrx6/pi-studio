@@ -299,7 +299,7 @@ function mapActionRow(row) {
 function listPlanRunActions(studio, runId) {
   if (!studio?.db || !runId) return [];
   return studio.db.prepare(`
-    SELECT * FROM plan_run_actions
+    SELECT * FROM weave_plan_run_actions
     WHERE run_id = ?
     ORDER BY created_at ASC, rowid ASC
   `).all(String(runId)).map(mapActionRow);
@@ -308,10 +308,10 @@ function listPlanRunActions(studio, runId) {
 function isPlanRunLockedForReview(studio, runId) {
   if (!studio?.db || !runId) return false;
   const id = String(runId);
-  const runRow = studio.db.prepare('SELECT needs_review_lock FROM plan_runs WHERE id = ?').get(id);
+  const runRow = studio.db.prepare('SELECT needs_review_lock FROM weave_plan_runs WHERE id = ?').get(id);
   if (runRow && Boolean(runRow.needs_review_lock)) return true;
   const unresolved = studio.db.prepare(`
-    SELECT 1 AS found FROM plan_run_actions
+    SELECT 1 AS found FROM weave_plan_run_actions
     WHERE run_id = ? AND (status IN ('pending', 'unknown') OR settlement_interrupted = 1)
     LIMIT 1
   `).get(id);
@@ -328,29 +328,29 @@ function reconcileInterruptedPlanRuns(studio, { runId, now = Date.now() } = {}) 
   return studio.transaction(() => {
     const scopeRunIds = runId
       ? [String(runId)]
-      : studio.db.prepare("SELECT id FROM plan_runs WHERE status IN ('queued', 'running')").all().map((row) => row.id);
+      : studio.db.prepare("SELECT id FROM weave_plan_runs WHERE status IN ('queued', 'running')").all().map((row) => row.id);
     if (!scopeRunIds.length) return { reconciledRunIds: [], convertedActionIds: [] };
 
     const reconciledRunIds = new Set();
     const convertedActionIds = [];
     const findPending = studio.db.prepare(`
-      SELECT id FROM plan_run_actions
+      SELECT id FROM weave_plan_run_actions
       WHERE run_id = ? AND status = 'pending'
     `);
     const markUnknown = studio.db.prepare(`
-      UPDATE plan_run_actions
+      UPDATE weave_plan_run_actions
       SET status = 'unknown',
           finished_at = COALESCE(finished_at, ?),
           detail = CASE WHEN detail = '' THEN ? ELSE detail END
       WHERE id = ? AND status = 'pending'
     `);
     const hasNeedsReviewTrigger = studio.db.prepare(`
-      SELECT 1 AS found FROM plan_run_actions
+      SELECT 1 AS found FROM weave_plan_run_actions
       WHERE run_id = ? AND (status = 'unknown' OR settlement_interrupted = 1)
       LIMIT 1
     `);
     const lockRun = studio.db.prepare(`
-      UPDATE plan_runs SET needs_review_lock = 1
+      UPDATE weave_plan_runs SET needs_review_lock = 1
       WHERE id = ? AND needs_review_lock = 0
     `);
 
@@ -376,13 +376,13 @@ function reconcileInterruptedPlanRuns(studio, { runId, now = Date.now() } = {}) 
 function evaluateLockInsideTransaction(db, { runId, toolCallId = '', now = Date.now() }) {
   const id = String(runId);
   const callId = String(toolCallId || '').trim();
-  const runRow = db.prepare('SELECT id, needs_review_lock FROM plan_runs WHERE id = ?').get(id);
+  const runRow = db.prepare('SELECT id, needs_review_lock FROM weave_plan_runs WHERE id = ?').get(id);
   if (!runRow) return { blocked: false };
 
   // Check duplicate toolCallId FIRST so Breakpoint A retry always flips stale pending -> unknown.
   if (callId) {
     const existing = db.prepare(`
-      SELECT id, status FROM plan_run_actions
+      SELECT id, status FROM weave_plan_run_actions
       WHERE run_id = ? AND tool_call_id = ? AND status IN ('pending', 'succeeded', 'failed', 'unknown')
       ORDER BY created_at DESC, rowid DESC
       LIMIT 1
@@ -390,14 +390,14 @@ function evaluateLockInsideTransaction(db, { runId, toolCallId = '', now = Date.
     if (existing) {
       if (existing.status === 'pending') {
         db.prepare(`
-          UPDATE plan_run_actions
+          UPDATE weave_plan_run_actions
           SET status = 'unknown',
               finished_at = COALESCE(finished_at, ?),
               detail = CASE WHEN detail = '' THEN ? ELSE detail END
           WHERE id = ? AND status = 'pending'
         `).run(now, '动作记录已存在但状态未结清（断点 A 重试拦截），需人工核对', existing.id);
       }
-      db.prepare('UPDATE plan_runs SET needs_review_lock = 1 WHERE id = ?').run(id);
+      db.prepare('UPDATE weave_plan_runs SET needs_review_lock = 1 WHERE id = ?').run(id);
       return {
         blocked: true,
         reason: 'duplicate_tool_call_id',
@@ -416,12 +416,12 @@ function evaluateLockInsideTransaction(db, { runId, toolCallId = '', now = Date.
   }
 
   const unknownRow = db.prepare(`
-    SELECT id FROM plan_run_actions
+    SELECT id FROM weave_plan_run_actions
     WHERE run_id = ? AND status = 'unknown'
     LIMIT 1
   `).get(id);
   if (unknownRow) {
-    db.prepare('UPDATE plan_runs SET needs_review_lock = 1 WHERE id = ?').run(id);
+    db.prepare('UPDATE weave_plan_runs SET needs_review_lock = 1 WHERE id = ?').run(id);
     return {
       blocked: true,
       reason: 'unknown_action_exists',
@@ -464,7 +464,7 @@ function beginPlanActionAudit(studio, {
 
     const actionId = randomUUID();
     studio.db.prepare(`
-      INSERT INTO plan_run_actions(
+      INSERT INTO weave_plan_run_actions(
         id, run_id, conversation_id, tool_call_id, tool_name, category, target,
         summary, status, settlement_interrupted, created_at, finished_at, detail
       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', 0, ?, NULL, '')
@@ -505,11 +505,11 @@ function recordBlockedPlanAction(studio, {
   return studio.transaction(() => {
     const id = String(runId);
     const callId = String(toolCallId || '').trim();
-    const runExists = studio.db.prepare('SELECT 1 FROM plan_runs WHERE id = ?').get(id);
+    const runExists = studio.db.prepare('SELECT 1 FROM weave_plan_runs WHERE id = ?').get(id);
     if (!runExists) return null;
     if (callId) {
       const existing = studio.db.prepare(`
-        SELECT id, status FROM plan_run_actions
+        SELECT id, status FROM weave_plan_run_actions
         WHERE run_id = ? AND tool_call_id = ?
         LIMIT 1
       `).get(id, callId);
@@ -517,7 +517,7 @@ function recordBlockedPlanAction(studio, {
     }
     const actionId = randomUUID();
     studio.db.prepare(`
-      INSERT INTO plan_run_actions(
+      INSERT INTO weave_plan_run_actions(
         id, run_id, conversation_id, tool_call_id, tool_name, category, target,
         summary, status, settlement_interrupted, created_at, finished_at, detail
       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'blocked', 0, ?, ?, ?)
@@ -536,7 +536,7 @@ function recordBlockedPlanAction(studio, {
     );
     if (countPolicyBlock) {
       studio.db.prepare(`
-        UPDATE plan_runs
+        UPDATE weave_plan_runs
         SET policy_blocked_count = policy_blocked_count + 1
         WHERE id = ?
       `).run(id);
@@ -570,12 +570,12 @@ function completePlanActionAudit(studio, {
   return studio.transaction(() => {
     const id = String(runId);
     const callId = String(toolCallId || '').trim();
-    const runExists = studio.db.prepare('SELECT 1 FROM plan_runs WHERE id = ?').get(id);
+    const runExists = studio.db.prepare('SELECT 1 FROM weave_plan_runs WHERE id = ?').get(id);
     if (!runExists) return { updated: false };
 
     const existing = callId
       ? studio.db.prepare(`
-          SELECT * FROM plan_run_actions
+          SELECT * FROM weave_plan_run_actions
           WHERE run_id = ? AND tool_call_id = ? AND status != 'blocked'
           ORDER BY created_at DESC, rowid DESC
           LIMIT 1
@@ -583,7 +583,7 @@ function completePlanActionAudit(studio, {
       : null;
 
     if (interrupted) {
-      studio.db.prepare('UPDATE plan_runs SET needs_review_lock = 1 WHERE id = ?').run(id);
+      studio.db.prepare('UPDATE weave_plan_runs SET needs_review_lock = 1 WHERE id = ?').run(id);
       if (existing && (existing.status === 'succeeded' || existing.status === 'failed')) {
         // Breakpoint C: terminal action result already recorded before crash;
         // preserve its terminal status, flag settlement interruption, and lock the run.
@@ -591,7 +591,7 @@ function completePlanActionAudit(studio, {
           ? existing.detail
           : clipText(detail || '动作已完成但 Durable 结账前进程中断，已保留终态并锁定等待核对', 500);
         studio.db.prepare(`
-          UPDATE plan_run_actions
+          UPDATE weave_plan_run_actions
           SET settlement_interrupted = 1,
               detail = ?
           WHERE id = ?
@@ -609,7 +609,7 @@ function completePlanActionAudit(studio, {
         // Breakpoint B: interrupted before terminal audit write -> unknown + locked.
         const nextDetail = clipText(detail || existing.detail || '工具执行期间进程中断，结果未知，需人工核对', 500);
         studio.db.prepare(`
-          UPDATE plan_run_actions
+          UPDATE weave_plan_run_actions
           SET status = 'unknown',
               settlement_interrupted = 1,
               finished_at = COALESCE(finished_at, ?),
@@ -627,7 +627,7 @@ function completePlanActionAudit(studio, {
       }
       const actionId = randomUUID();
       studio.db.prepare(`
-        INSERT INTO plan_run_actions(
+        INSERT INTO weave_plan_run_actions(
           id, run_id, conversation_id, tool_call_id, tool_name, category, target,
           summary, status, settlement_interrupted, created_at, finished_at, detail
         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'unknown', 1, ?, ?, ?)
@@ -656,7 +656,7 @@ function completePlanActionAudit(studio, {
 
     const nextStatus = status === 'failed' ? 'failed' : status === 'unknown' ? 'unknown' : 'succeeded';
     if (nextStatus === 'unknown') {
-      studio.db.prepare('UPDATE plan_runs SET needs_review_lock = 1 WHERE id = ?').run(id);
+      studio.db.prepare('UPDATE weave_plan_runs SET needs_review_lock = 1 WHERE id = ?').run(id);
     }
     if (!existing) return { updated: false, missing: true };
     // Never downgrade an already-unknown action back to succeeded/failed without explicit verification.
@@ -669,7 +669,7 @@ function completePlanActionAudit(studio, {
       };
     }
     studio.db.prepare(`
-      UPDATE plan_run_actions
+      UPDATE weave_plan_run_actions
       SET status = ?, finished_at = ?, detail = ?
       WHERE id = ?
     `).run(nextStatus, now, clipText(detail, 500), existing.id);
@@ -696,7 +696,7 @@ async function verifyUnknownPlanActions(studio, {
   if (!studio?.db || !runId) return { checked: 0, resolved: 0, remainingUnknown: 0, unlocked: false };
   const id = String(runId);
   const unknownRows = studio.db.prepare(`
-    SELECT * FROM plan_run_actions
+    SELECT * FROM weave_plan_run_actions
     WHERE run_id = ? AND status = 'unknown'
     ORDER BY created_at ASC, rowid ASC
   `).all(id).map(mapActionRow);
@@ -721,7 +721,7 @@ async function verifyUnknownPlanActions(studio, {
     if (verdict?.verified === true && (verdict.status === 'succeeded' || verdict.status === 'failed')) {
       studio.transaction(() => {
         const res = studio.db.prepare(`
-          UPDATE plan_run_actions
+          UPDATE weave_plan_run_actions
           SET status = ?,
               finished_at = COALESCE(finished_at, ?),
               detail = ?
@@ -739,16 +739,16 @@ async function verifyUnknownPlanActions(studio, {
 
   const remaining = studio.transaction(() => {
     const remainingUnknown = Number(studio.db.prepare(`
-      SELECT COUNT(*) AS count FROM plan_run_actions
+      SELECT COUNT(*) AS count FROM weave_plan_run_actions
       WHERE run_id = ? AND status = 'unknown'
     `).get(id).count);
     const remainingInterrupted = Number(studio.db.prepare(`
-      SELECT COUNT(*) AS count FROM plan_run_actions
+      SELECT COUNT(*) AS count FROM weave_plan_run_actions
       WHERE run_id = ? AND settlement_interrupted = 1
     `).get(id).count);
     let unlocked = false;
     if (unlockWhenResolved && remainingUnknown === 0 && remainingInterrupted === 0) {
-      const res = studio.db.prepare('UPDATE plan_runs SET needs_review_lock = 0 WHERE id = ?').run(id);
+      const res = studio.db.prepare('UPDATE weave_plan_runs SET needs_review_lock = 0 WHERE id = ?').run(id);
       unlocked = res.changes > 0;
     }
     return { remainingUnknown, unlocked };
@@ -776,11 +776,11 @@ function pruneExpiredPlanRunActions(studio, {
   const cutoff = now - safeDays * MS_PER_DAY;
   return studio.transaction(() => {
     const result = studio.db.prepare(`
-      DELETE FROM plan_run_actions
+      DELETE FROM weave_plan_run_actions
       WHERE created_at < ?
         AND status IN ('succeeded', 'failed', 'blocked')
         AND run_id NOT IN (
-          SELECT id FROM plan_runs WHERE status IN ('queued', 'running')
+          SELECT id FROM weave_plan_runs WHERE status IN ('queued', 'running')
         )
     `).run(cutoff);
     return {

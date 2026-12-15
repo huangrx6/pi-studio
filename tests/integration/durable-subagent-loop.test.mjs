@@ -310,7 +310,7 @@ test('two background subagents complete and each reports its own answer with Stu
   models.setProvider(faux.provider);
   const studio = require('../../electron/main/core/studio-db.cjs').getStudioDatabase();
   const { openDurableStorage } = require('../../electron/main/runtime/durable-storage.cjs');
-  const storage = await openDurableStorage(process.env.PI_STUDIO_DB, { prefix: 'durable_', busyTimeoutMs: 1500 });
+  const storage = await openDurableStorage(process.env.PI_STUDIO_DB, { prefix: 'weave_durable_', busyTimeoutMs: 1500 });
   const harness = await Harness.open(storage, { models, registry }, BACKGROUND_CONTEXT);
   studio.db.exec('CREATE TABLE subagent_projection_probe(value INTEGER)');
   const project = studio.db.prepare("INSERT INTO subagent_projection_probe(value) VALUES(?)");

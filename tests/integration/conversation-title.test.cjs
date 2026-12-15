@@ -24,7 +24,7 @@ test('OpenCode Go session routing works for first-question titles, fallback reco
   const { BACKGROUND_CONTEXT: context } = await import('@earendil-works/chord/context');
   const registry = durable.createRegistry();
   registry.install(require('../../electron/main/domains/coding/long-task/index.cjs').createLongTaskExtension(durable));
-  const storage = await openDurableStorage(filename, { prefix: 'durable_' });
+  const storage = await openDurableStorage(filename, { prefix: 'weave_durable_' });
   const harness = await durable.Harness.open(storage, { models, registry }, context);
   harness.resume();
   const source = require('../../electron/main/runtime/durable-runtime.cjs');

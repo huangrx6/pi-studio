@@ -1,7 +1,7 @@
 import { PageLoading } from '../../shared/ui/PageLoading';
 import { FeatureEmptyState } from '../../shared/ui/StudioArtwork';
 import { LiveIndicatorGlyph } from '../../shared/ui/LiveIndicatorGlyph';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   BookmarkPlus,
   Check,
@@ -240,7 +240,7 @@ export function BotEditorDialog({
             <section className="studio-form-section">
               <div className="studio-form-section-head">
                 <h3>执行引擎与权限</h3>
-                <span>优先走 ACP 长连接，未安装桥接器时自动降级</span>
+                <span>优先保持常驻连接（响应更快），不可用时自动切换普通模式</span>
               </div>
               <div className="settings-field">
                 <div className="tm-engine-picker-grid" role="radiogroup" aria-label="选择官方 CLI 引擎">
@@ -387,13 +387,13 @@ export function BotEditorDialog({
                   />
                 </div>
                 <div className="settings-field">
-                  <span>默认工作区隔离</span>
+                  <span>代码修改方式</span>
                   <Select
-                    label="默认工作区隔离"
+                    label="代码修改方式"
                     value={defaultIsolation}
                     options={[
-                      { value: 'worktree', label: '独立 Git Worktree（推荐）' },
-                      { value: 'workspace', label: remote ? '共享远程工作目录' : '共享当前工作区' },
+                      { value: 'worktree', label: '独立分支副本（推荐）' },
+                      { value: 'workspace', label: remote ? '直接改远程目录' : '直接改当前目录' },
                     ]}
                     onChange={(value) => setDefaultIsolation(value as TeamIsolationMode)}
                   />
@@ -414,7 +414,7 @@ export function BotEditorDialog({
                     className={capabilityMode === 'cli_native' ? 'is-active' : ''}
                     onClick={() => setCapabilityMode('cli_native')}
                   >
-                    沿用 CLI 原生配置
+                    使用工具自身配置
                   </button>
                   <button
                     type="button"
@@ -423,13 +423,13 @@ export function BotEditorDialog({
                     className={capabilityMode === 'overlay_studio' ? 'is-active' : ''}
                     onClick={() => setCapabilityMode('overlay_studio')}
                   >
-                    叠加 Weave 能力
+                    启用 Weave 扩展能力
                   </button>
                 </div>
                 <span>
                   {capabilityMode === 'cli_native'
-                    ? '使用 CLI 自身的技能、MCP 和登录配置'
-                    : '将选定的技能挂载到隔离工作树，按任务提供 MCP 服务。'}
+                    ? '沿用该命令行工具自带的技能、插件和登录状态'
+                    : '把这里勾选的技能与工具接入当前任务。'}
                 </span>
               </div>
 
@@ -439,7 +439,7 @@ export function BotEditorDialog({
                   checked={enableTeamMcp}
                   onChange={(e) => setEnableTeamMcp(e.target.checked)}
                 />
-                <span>启用本地 Team MCP 协作桥接（支持求助、提交 DAG 计划与跨成员交接）</span>
+                <span>允许跨角色协作（支持拆解任务、求助与交接结果）</span>
               </label>
             </section>}
           </>}
@@ -453,10 +453,14 @@ export function TeamMembersView({
   workspaces,
   onOpenTemplates,
   onOpenSettings,
+  embedded = false,
+  tabsSlot,
 }: {
   workspaces: PiWorkspace[];
   onOpenTemplates?: () => void;
   onOpenSettings?: (page?: SettingsTab) => void;
+  embedded?: boolean;
+  tabsSlot?: ReactNode;
 }) {
   const toast = useToast();
   const confirmation = useActionConfirmation();
@@ -545,18 +549,27 @@ export function TeamMembersView({
   );
 
   if (error) {
-    return (
-      <TeamWorkspaceShell art="members">
-        <div role="alert" className="team-notice">
-          <span>{error}</span>
-          <button className="secondary-button" onClick={() => void reload()}>重试</button>
-        </div>
-      </TeamWorkspaceShell>
+    const errNode = (
+      <div role="alert" className="team-notice">
+        <span>{error}</span>
+        <button className="secondary-button" onClick={() => void reload()}>重试</button>
+      </div>
+    );
+    return embedded ? (
+      <div className="agents-roles-pane">
+        {tabsSlot && <div className="agents-roles-toolbar"><div className="agents-roles-toolbar-left">{tabsSlot}</div></div>}
+        {errNode}
+      </div>
+    ) : (
+      <TeamWorkspaceShell art="members">{errNode}</TeamWorkspaceShell>
     );
   }
   if (!overview) {
     return (
-      <PageLoading onRetry={() => void reload()}>正在读取智能体与引擎…</PageLoading>
+      <div className={embedded ? 'agents-roles-pane' : undefined}>
+        {embedded && tabsSlot && <div className="agents-roles-toolbar"><div className="agents-roles-toolbar-left">{tabsSlot}</div></div>}
+        <PageLoading onRetry={() => void reload()}>正在读取智能体与引擎…</PageLoading>
+      </div>
     );
   }
 
@@ -597,39 +610,38 @@ export function TeamMembersView({
     toast.success(`已保存模板「${input.name}」，可在「模板库」随时复用`);
   }
 
-  return (
-    <TeamWorkspaceShell
-      art="members"
-      count={overview.bots.length}
-      statusPill={
-        <span className="tm-status-pill" data-tone="success">
-          <span className="tm-status-dot" aria-hidden="true" />
-          {availableOfficialEngines.length} 个引擎已就绪
-        </span>
-      }
-      actions={
-        <>
-          {onOpenSettings && (
-            <button
-              type="button"
-              className="secondary-button"
-              onClick={() => onOpenSettings('team-engines')}
-            >
-              <SlidersHorizontal size={14} aria-hidden="true" />
-              引擎与编排设置
-            </button>
-          )}
-          <button
-            type="button"
-            className="primary-button"
-            onClick={() => openCreateBlank(undefined)}
-          >
-            <Plus size={14} aria-hidden="true" />
-            新建智能体
-          </button>
-        </>
-      }
-    >
+  const statusPill = (
+    <span className="tm-status-pill" data-tone="success">
+      <span className="tm-status-dot" aria-hidden="true" />
+      {availableOfficialEngines.length} 个引擎已就绪
+    </span>
+  );
+
+  const actions = (
+    <>
+      {!embedded && onOpenSettings && (
+        <button
+          type="button"
+          className="secondary-button"
+          onClick={() => onOpenSettings('team-engines')}
+        >
+          <SlidersHorizontal size={14} aria-hidden="true" />
+          引擎与协作设置
+        </button>
+      )}
+      <button
+        type="button"
+        className="primary-button"
+        onClick={() => openCreateBlank(undefined)}
+      >
+        <Plus size={14} aria-hidden="true" />
+        新建智能体
+      </button>
+    </>
+  );
+
+  const content = (
+    <>
       {/* AI Members Grid or Empty Stage */}
       <section className="team-section" aria-label="Team Bots 列表">
         {overview.bots.length ? (
@@ -742,12 +754,12 @@ export function TeamMembersView({
                         ) : bot.capabilityMode === 'overlay_studio' && eId !== 'pi-studio' ? (
                           <>
                             <Layers size={12} aria-hidden="true" />
-                            叠加 Studio
+                            Weave 扩展
                           </>
                         ) : (
                           <>
                             <FolderGit2 size={12} aria-hidden="true" />
-                            {bot.defaultIsolation === 'workspace' ? '共享工作区' : '隔离 Worktree'}
+                            {bot.defaultIsolation === 'workspace' ? '直接改当前目录' : '独立分支副本'}
                           </>
                         )}
                       </span>
@@ -820,6 +832,33 @@ export function TeamMembersView({
         />
       )}
       {confirmation.dialog}
+    </>
+  );
+
+  if (embedded) {
+    return (
+      <div className="agents-roles-pane">
+        <div className="agents-roles-toolbar">
+          <div className="agents-roles-toolbar-left">
+            {tabsSlot}
+            <span className="tm-count-pill">{overview.bots.length}</span>
+            {statusPill}
+          </div>
+          <div className="agents-roles-toolbar-actions">{actions}</div>
+        </div>
+        {content}
+      </div>
+    );
+  }
+
+  return (
+    <TeamWorkspaceShell
+      art="members"
+      count={overview.bots.length}
+      statusPill={statusPill}
+      actions={actions}
+    >
+      {content}
     </TeamWorkspaceShell>
   );
 }

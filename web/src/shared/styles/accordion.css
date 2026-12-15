@@ -32,6 +32,29 @@
   box-shadow: none;
 }
 .pi-accordion[open] > .pi-accordion-trigger { margin-bottom: var(--space-3); }
+.pi-accordion > .pi-accordion-trigger:has(.pi-accordion-description) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: var(--space-3);
+  row-gap: var(--space-1);
+}
+.pi-accordion > .pi-accordion-trigger:has(.pi-accordion-description) > .pi-accordion-copy {
+  display: contents;
+}
+.pi-accordion > .pi-accordion-trigger:has(.pi-accordion-description) .pi-accordion-label {
+  grid-column: 1;
+  grid-row: 1;
+}
+.pi-accordion > .pi-accordion-trigger:has(.pi-accordion-description) > .pi-accordion-chevron {
+  grid-column: 2;
+  grid-row: 1;
+  align-self: center;
+}
+.pi-accordion > .pi-accordion-trigger:has(.pi-accordion-description) .pi-accordion-description {
+  grid-column: 1 / -1;
+  grid-row: 2;
+}
 .pi-accordion-copy { display: grid; flex: 1; min-width: 0; gap: var(--space-1); }
 .pi-accordion-label { display: flex; min-width: 0; align-items: center; flex-wrap: wrap; gap: var(--space-2); overflow-wrap: anywhere; }
 .pi-accordion-label > svg { width: var(--icon-md); height: var(--icon-md); flex: none; color: var(--muted); }

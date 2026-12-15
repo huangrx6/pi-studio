@@ -76,6 +76,51 @@
   background: transparent;
 }
 
+.empty-state-inline:not(.is-single-line) {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: var(--space-3);
+  row-gap: var(--space-1);
+}
+
+.empty-state-inline.is-no-icon:not(.is-single-line) {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.empty-state-inline:not(.is-single-line) > .studio-artwork {
+  grid-column: 1;
+  grid-row: 1;
+}
+
+.empty-state-inline:not(.is-single-line) > .empty-state-inline-copy {
+  display: contents;
+}
+
+.empty-state-inline:not(.is-single-line) .empty-state-inline-copy > strong {
+  grid-column: 2;
+  grid-row: 1;
+}
+
+.empty-state-inline.is-no-icon:not(.is-single-line) .empty-state-inline-copy > strong {
+  grid-column: 1;
+}
+
+.empty-state-inline:not(.is-single-line) .empty-state-inline-copy > p {
+  grid-column: 1 / -1;
+  grid-row: 2;
+}
+
+.empty-state-inline:not(.is-single-line) > .empty-state-inline-aside {
+  grid-column: 3;
+  grid-row: 1;
+  align-self: center;
+}
+
+.empty-state-inline.is-no-icon:not(.is-single-line) > .empty-state-inline-aside {
+  grid-column: 2;
+}
+
 .empty-state-inline-copy {
   flex: 1 1 12rem;
   min-width: 0;
@@ -120,6 +165,59 @@
 
 .empty-state-inline.is-bare .empty-state-pill {
   background: var(--settings-page-bg);
+}
+
+/* 3. 主内容卡片内居中空状态（panel）：用于用量、调用记录等整块空白数据区 */
+.empty-state-panel {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: var(--space-3);
+  min-height: 248px;
+  padding: var(--space-10) var(--space-6);
+}
+
+.empty-state-panel.is-bare {
+  border-top: 1px solid var(--divider);
+}
+
+.empty-state-panel > .studio-artwork {
+  width: 68px;
+  margin-bottom: var(--space-1);
+}
+
+.empty-state-panel-copy {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-2);
+  max-width: 34rem;
+}
+
+.empty-state-panel-copy :is(h2, h3) {
+  margin: 0;
+  color: var(--text);
+  font-size: var(--text-subtitle);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-tight);
+  letter-spacing: -0.015em;
+}
+
+.empty-state-panel-copy p {
+  margin: 0;
+  color: var(--muted);
+  font: var(--font-description);
+  line-height: var(--leading-body);
+}
+
+.empty-state-panel-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
 }
 
 /* 矢量示意图共享语义着色 */

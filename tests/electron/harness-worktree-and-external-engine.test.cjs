@@ -53,7 +53,7 @@ test('managed worktree paths inherit owning workspace Harness, Tool, and Permiss
     studio.upsertWorkspace({ cwd: workspaceDir, name: 'owner-repo' });
     const now = Date.now();
     studio.db.prepare(`
-      INSERT INTO managed_worktrees (
+      INSERT INTO weave_managed_worktrees (
         id, parent_conversation_id, child_conversation_id, name, workspace,
         repository_root, storage_root, path, base_commit, branch_name, status, created_at, updated_at
       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)

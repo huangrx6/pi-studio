@@ -9,6 +9,7 @@ import type {
 import { ROLE_KIND_LABEL } from './team-display';
 import { TeamBotAvatar } from './TeamBotAvatar';
 import { TeamEngineBadge } from './TeamEngineBadge';
+import './styles/team-threads.css';
 
 export function TeamBotDetailDrawer({
   bot,
@@ -49,7 +50,7 @@ export function TeamBotDetailDrawer({
         <dl className="t2-insp-kv">
           <div><dt>引擎</dt><dd>{engine?.name || bot.engineId || 'Weave'}</dd></div>
           <div><dt>执行主机</dt><dd>{host?.name || '本机'}</dd></div>
-          <div><dt>默认隔离</dt><dd>{bot.defaultIsolation === 'workspace' ? '共享主目录' : 'Worktree 隔离'}</dd></div>
+          <div><dt>默认修改方式</dt><dd>{bot.defaultIsolation === 'workspace' ? '直接改当前目录' : '独立分支副本'}</dd></div>
         </dl>
 
         {bot.instructions && (

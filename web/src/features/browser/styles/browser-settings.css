@@ -98,9 +98,14 @@
   min-width: 152px;
 }
 .browser-nested-row {
-  margin-inline-start: var(--space-4);
-  padding-inline-start: var(--space-3);
-  border-inline-start: 2px solid var(--divider);
+  margin: 0 0 var(--space-3);
+  padding: 0 var(--space-4);
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-control);
+  background: var(--surface-subtle);
+}
+.browser-nested-row > .preference-row:first-child {
+  border-top: 0;
 }
 .browser-group-header-actions {
   display: inline-flex;
@@ -631,7 +636,7 @@
   border-radius: var(--radius-control);
   background: var(--settings-page-bg);
 }
-.browser-link-tile h3 { margin: 0; font-size: var(--text-subtitle); font-weight: var(--weight-medium); color: var(--text-2); }
+.browser-link-tile h3 { margin: 0; font: var(--font-label); color: var(--text-2); }
 .browser-link-tile .pi-select { width: 100%; min-width: 0; }
 
 .browser-download-path-field {

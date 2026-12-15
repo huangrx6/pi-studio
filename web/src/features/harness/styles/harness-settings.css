@@ -94,7 +94,7 @@
 }
 .harness-stage-title-row strong {
   color: var(--text);
-  font: var(--font-subtitle);
+  font: var(--weight-medium) var(--text-body)/var(--leading-tight) var(--font);
 }
 .harness-stage-title-row code {
   color: var(--faint);

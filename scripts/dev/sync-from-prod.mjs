@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 /**
  * Sync non-conversation Studio configuration (models, credentials, secrets,
- * MCP servers, skills, plugins, extensions, and settings) from ~/.pi-studio
- * into ~/.pi-studio-dev for local development testing.
+ * MCP servers, skills, plugins, extensions, and settings) from ~/.weave
+ * into ~/.weave-dev for local development testing.
  *
- * - Read-only on ~/.pi-studio (never modifies production data).
- * - Creates a timestamped backup of ~/.pi-studio-dev/pi-studio.sqlite first.
- * - Rewrites managed ~/.pi-studio/ paths to ~/.pi-studio-dev/ and copies
+ * - Read-only on ~/.weave (never modifies production data).
+ * - Creates a timestamped backup of ~/.weave-dev/weave.sqlite first.
+ * - Rewrites managed ~/.weave/ paths to ~/.weave-dev/ and copies
  *   managed skills/plugins/extensions directories so dev stays isolated.
  * - Never logs or decrypts credential / secret values.
  */
@@ -17,11 +17,11 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
 const home = os.homedir();
-const prodRoot = path.resolve(process.env.PI_STUDIO_PROD_DATA || path.join(home, '.pi-studio'));
-const devRoot = path.resolve(process.env.PI_STUDIO_DEV_DATA || path.join(home, '.pi-studio-dev'));
+const prodRoot = path.resolve(process.env.PI_STUDIO_PROD_DATA || path.join(home, '.weave'));
+const devRoot = path.resolve(process.env.PI_STUDIO_DEV_DATA || path.join(home, '.weave-dev'));
 
-const prodDbPath = path.join(prodRoot, 'pi-studio.sqlite');
-const devDbPath = path.join(devRoot, 'pi-studio.sqlite');
+const prodDbPath = path.join(prodRoot, 'weave.sqlite');
+const devDbPath = path.join(devRoot, 'weave.sqlite');
 
 if (!fs.existsSync(prodDbPath)) {
   console.error(`未找到正式环境数据库：${prodDbPath}`);
@@ -36,7 +36,7 @@ if (!fs.existsSync(devDbPath)) {
 const backupDir = path.join(devRoot, 'backups', 'dev-sync');
 fs.mkdirSync(backupDir, { recursive: true });
 const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
-const backupPath = path.join(backupDir, `pi-studio.pre-sync-${stamp}.sqlite`);
+const backupPath = path.join(backupDir, `weave.pre-sync-${stamp}.sqlite`);
 fs.copyFileSync(devDbPath, backupPath);
 for (const suf of ['-wal', '-shm']) {
   if (fs.existsSync(devDbPath + suf)) fs.copyFileSync(devDbPath + suf, backupPath + suf);
@@ -95,18 +95,18 @@ const SKIP_SETTINGS_KEYS = new Set([
 ]);
 
 const SYNC_TABLES = [
-  'model_providers',
-  'model_catalog',
-  'credentials',
-  'secret_values',
-  'mcp_servers',
-  'mcp_oauth_states',
-  'skill_sources',
-  'skill_installations',
-  'studio_plugins',
-  'studio_extensions',
-  'studio_extension_trust',
-  'settings',
+  'weave_model_providers',
+  'weave_model_catalog',
+  'weave_credentials',
+  'weave_secret_values',
+  'weave_mcp_servers',
+  'weave_mcp_oauth_states',
+  'weave_skill_sources',
+  'weave_skill_installations',
+  'weave_plugins',
+  'weave_extensions',
+  'weave_extension_trust',
+  'weave_settings',
 ];
 
 const prodDb = new DatabaseSync(prodDbPath, { readOnly: true });
@@ -130,13 +130,13 @@ try {
 
     let count = 0;
     for (const row of rows) {
-      if (table === 'settings' && SKIP_SETTINGS_KEYS.has(row.key)) continue;
+      if (table === 'weave_settings' && SKIP_SETTINGS_KEYS.has(row.key)) continue;
       // Preserve built-in extension rows already initialized for dev repo paths
-      if (table === 'studio_extensions' && row.scope === 'builtin') continue;
+      if (table === 'weave_extensions' && row.scope === 'builtin') continue;
       const values = sharedCols.map((col) => {
         const val = row[col];
         // Never touch encrypted blobs; rewrite managed paths only on resource tables
-        if (table === 'credentials' || table === 'secret_values' || table === 'mcp_oauth_states') {
+        if (table === 'weave_credentials' || table === 'weave_secret_values' || table === 'weave_mcp_oauth_states') {
           return val;
         }
         return rewriteManagedPath(val);

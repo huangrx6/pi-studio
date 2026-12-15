@@ -42,23 +42,23 @@ for (const from of [34, 36]) {
     const seed = new DatabaseSync(dbPath);
     seed.exec(`
       PRAGMA foreign_keys = OFF;
-      DROP TABLE IF EXISTS plan_run_actions;
-      DROP TABLE IF EXISTS plan_runs;
-      DROP TABLE IF EXISTS plans;
-      CREATE TABLE plans (
+      DROP TABLE IF EXISTS weave_plan_run_actions;
+      DROP TABLE IF EXISTS weave_plan_runs;
+      DROP TABLE IF EXISTS weave_plans;
+      CREATE TABLE weave_plans (
         id TEXT PRIMARY KEY,
-        workspace TEXT NOT NULL REFERENCES workspaces(cwd) ON DELETE CASCADE,
+        workspace TEXT NOT NULL REFERENCES weave_workspaces(cwd) ON DELETE CASCADE,
         name TEXT NOT NULL,
         prompt TEXT NOT NULL,
         schedule TEXT NOT NULL,
         status TEXT NOT NULL CHECK(status IN ('active', 'paused', 'completed')),
         next_at INTEGER
       );
-      CREATE INDEX plans_due_idx ON plans(next_at) WHERE status = 'active';
-      CREATE TABLE plan_runs (
+      CREATE INDEX plans_due_idx ON weave_plans(next_at) WHERE status = 'active';
+      CREATE TABLE weave_plan_runs (
         id TEXT PRIMARY KEY,
-        plan_id TEXT REFERENCES plans(id) ON DELETE SET NULL,
-        workspace TEXT NOT NULL REFERENCES workspaces(cwd) ON DELETE CASCADE,
+        plan_id TEXT REFERENCES weave_plans(id) ON DELETE SET NULL,
+        workspace TEXT NOT NULL REFERENCES weave_workspaces(cwd) ON DELETE CASCADE,
         name TEXT NOT NULL,
         prompt TEXT NOT NULL,
         trigger TEXT NOT NULL CHECK(trigger IN ('scheduled', 'manual')),
@@ -71,27 +71,27 @@ for (const from of [34, 36]) {
         detail TEXT NOT NULL DEFAULT '',
         session_id TEXT
       );
-      CREATE UNIQUE INDEX plan_runs_active_idx ON plan_runs(plan_id) WHERE status IN ('queued','running');
-      CREATE INDEX plan_runs_queue_idx ON plan_runs(status, queued_at);
-      CREATE INDEX plan_runs_history_idx ON plan_runs(queued_at DESC, id DESC);
-      CREATE INDEX plan_runs_plan_history_idx ON plan_runs(plan_id, queued_at DESC, id DESC);
+      CREATE UNIQUE INDEX plan_runs_active_idx ON weave_plan_runs(plan_id) WHERE status IN ('queued','running');
+      CREATE INDEX plan_runs_queue_idx ON weave_plan_runs(status, queued_at);
+      CREATE INDEX plan_runs_history_idx ON weave_plan_runs(queued_at DESC, id DESC);
+      CREATE INDEX plan_runs_plan_history_idx ON weave_plan_runs(plan_id, queued_at DESC, id DESC);
       PRAGMA foreign_keys = ON;
       PRAGMA user_version = ${from};
     `);
-    seed.prepare('INSERT INTO plans VALUES (?, ?, ?, ?, ?, ?, ?)').run(
+    seed.prepare('INSERT INTO weave_plans VALUES (?, ?, ?, ?, ?, ?, ?)').run(
       'plan-1', wsA, 'Daily Research', 'Research AI news', JSON.stringify(DAILY), 'active', START + 3_600_000,
     );
-    seed.prepare('INSERT INTO plans VALUES (?, ?, ?, ?, ?, ?, ?)').run(
+    seed.prepare('INSERT INTO weave_plans VALUES (?, ?, ?, ?, ?, ?, ?)').run(
       'plan-2', wsB, 'Paused Plan', 'Check release notes', JSON.stringify(DAILY), 'paused', null,
     );
     seed.prepare(`
-      INSERT INTO plan_runs VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO weave_plan_runs VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       'run-legacy-1', 'plan-1', wsA, 'Daily Research', '', 'scheduled',
       START, START, START + 1000, START + 5000, 'succeeded', '', 'Legacy markdown output', null,
     );
     seed.prepare(`
-      INSERT INTO plan_runs VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO weave_plan_runs VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       'run-legacy-2', null, wsB, 'Deleted Plan', '', 'manual',
       START + 100, START + 100, START + 200, START + 300, 'failed', '', 'Timed out', null,
@@ -148,22 +148,22 @@ for (const from of [34, 36]) {
       const raw = new DatabaseSync(targetPath);
       raw.exec(`
         PRAGMA foreign_keys = OFF;
-        DROP TABLE IF EXISTS plan_run_actions;
-        DROP TABLE IF EXISTS plan_runs;
-        DROP TABLE IF EXISTS plans;
-        CREATE TABLE plans (
+        DROP TABLE IF EXISTS weave_plan_run_actions;
+        DROP TABLE IF EXISTS weave_plan_runs;
+        DROP TABLE IF EXISTS weave_plans;
+        CREATE TABLE weave_plans (
           id TEXT PRIMARY KEY,
-          workspace TEXT NOT NULL REFERENCES workspaces(cwd) ON DELETE CASCADE,
+          workspace TEXT NOT NULL REFERENCES weave_workspaces(cwd) ON DELETE CASCADE,
           name TEXT NOT NULL,
           prompt TEXT NOT NULL,
           schedule TEXT NOT NULL,
           status TEXT NOT NULL CHECK(status IN ('active', 'paused', 'completed')),
           next_at INTEGER
         );
-        CREATE TABLE plan_runs (
+        CREATE TABLE weave_plan_runs (
           id TEXT PRIMARY KEY,
-          plan_id TEXT REFERENCES plans(id) ON DELETE SET NULL,
-          workspace TEXT NOT NULL REFERENCES workspaces(cwd) ON DELETE CASCADE,
+          plan_id TEXT REFERENCES weave_plans(id) ON DELETE SET NULL,
+          workspace TEXT NOT NULL REFERENCES weave_workspaces(cwd) ON DELETE CASCADE,
           name TEXT NOT NULL,
           prompt TEXT NOT NULL,
           trigger TEXT NOT NULL CHECK(trigger IN ('scheduled', 'manual')),
@@ -179,10 +179,10 @@ for (const from of [34, 36]) {
         PRAGMA foreign_keys = ON;
         PRAGMA user_version = ${from};
       `);
-      raw.prepare('INSERT INTO plans VALUES (?, ?, ?, ?, ?, ?, ?)').run(
+      raw.prepare('INSERT INTO weave_plans VALUES (?, ?, ?, ?, ?, ?, ?)').run(
         'p1', wsA, 'Plan 1', 'Do work', JSON.stringify(DAILY), 'active', START + 1000,
       );
-      raw.prepare('INSERT INTO plan_runs VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').run(
+      raw.prepare('INSERT INTO weave_plan_runs VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').run(
         'r1', 'p1', wsA, 'Plan 1', '', 'scheduled', START, START, START + 10, START + 20, 'succeeded', '', 'done', null,
       );
       raw.close();
@@ -194,8 +194,8 @@ for (const from of [34, 36]) {
     assert.throws(() => createStudioDatabase(dbPath));
     const afterBackupFail = new DatabaseSync(dbPath, { readOnly: true });
     assert.equal(Number(afterBackupFail.prepare('PRAGMA user_version').get().user_version), from);
-    assert.equal(afterBackupFail.prepare('SELECT COUNT(*) AS c FROM plans').get().c, 1);
-    assert.equal(afterBackupFail.prepare('SELECT COUNT(*) AS c FROM plan_runs').get().c, 1);
+    assert.equal(afterBackupFail.prepare('SELECT COUNT(*) AS c FROM weave_plans').get().c, 1);
+    assert.equal(afterBackupFail.prepare('SELECT COUNT(*) AS c FROM weave_plan_runs').get().c, 1);
     afterBackupFail.close();
     fs.rmSync(path.join(dir, 'backups'));
 
@@ -205,15 +205,15 @@ for (const from of [34, 36]) {
     const corrupt = new DatabaseSync(dbRollback);
     corrupt.exec(`
       PRAGMA ignore_check_constraints = ON;
-      UPDATE plan_runs SET status = 'corrupted_status' WHERE id = 'r1';
+      UPDATE weave_plan_runs SET status = 'corrupted_status' WHERE id = 'r1';
       PRAGMA ignore_check_constraints = OFF;
     `);
     corrupt.close();
     assert.throws(() => createStudioDatabase(dbRollback));
     const afterRollback = new DatabaseSync(dbRollback, { readOnly: true });
     assert.equal(Number(afterRollback.prepare('PRAGMA user_version').get().user_version), from);
-    assert.equal(afterRollback.prepare('SELECT COUNT(*) AS c FROM plans').get().c, 1);
-    assert.equal(afterRollback.prepare('SELECT COUNT(*) AS c FROM plan_runs').get().c, 1);
+    assert.equal(afterRollback.prepare('SELECT COUNT(*) AS c FROM weave_plans').get().c, 1);
+    assert.equal(afterRollback.prepare('SELECT COUNT(*) AS c FROM weave_plan_runs').get().c, 1);
     assert.equal(afterRollback.prepare(`SELECT name FROM sqlite_master WHERE name = 'plans_v${to}'`).get(), undefined);
     afterRollback.close();
   });
@@ -240,14 +240,14 @@ for (const from of [34, 36]) {
     const legacyPlanRows = raw.prepare(`
       SELECT p.id,p.workspace,p.name,p.prompt,p.schedule,p.status,p.next_at AS nextAt,
         r.id AS activeRunId, r.status AS runStatus
-      FROM plans p LEFT JOIN plan_runs r ON r.plan_id=p.id AND r.status IN ('queued','running')
+      FROM weave_plans p LEFT JOIN weave_plan_runs r ON r.plan_id=p.id AND r.status IN ('queued','running')
     `).all();
     assert.equal(legacyPlanRows.length, 1);
     assert.equal(legacyPlanRows[0].workspace, wsA);
     const legacyHistoryRows = raw.prepare(`
       SELECT r.id,r.plan_id AS planId,r.name,r.workspace,r.trigger,r.due_at AS dueAt,
         r.queued_at AS queuedAt,r.started_at AS startedAt,r.finished_at AS finishedAt,r.status,r.detail
-      FROM plan_runs r
+      FROM weave_plan_runs r
     `).all();
     assert.equal(legacyHistoryRows.length, 1);
     assert.equal(legacyHistoryRows[0].detail, 'All clear');
@@ -516,12 +516,12 @@ test('v39 self-healing migration repairs a user_version=38 database missing plan
   const raw = new DatabaseSync(dbPath);
   raw.exec(`
     PRAGMA foreign_keys = OFF;
-    DROP TABLE IF EXISTS plan_run_actions;
-    DROP TABLE IF EXISTS plan_runs;
-    DROP TABLE IF EXISTS plans;
-    CREATE TABLE plans (
+    DROP TABLE IF EXISTS weave_plan_run_actions;
+    DROP TABLE IF EXISTS weave_plan_runs;
+    DROP TABLE IF EXISTS weave_plans;
+    CREATE TABLE weave_plans (
       id TEXT PRIMARY KEY,
-      project_cwd TEXT REFERENCES workspaces(cwd) ON DELETE SET NULL,
+      project_cwd TEXT REFERENCES weave_workspaces(cwd) ON DELETE SET NULL,
       workspace TEXT NOT NULL DEFAULT '',
       workdir TEXT NOT NULL DEFAULT '',
       output_dir TEXT NOT NULL DEFAULT '',
@@ -540,9 +540,9 @@ test('v39 self-healing migration repairs a user_version=38 database missing plan
       retention_days INTEGER NOT NULL DEFAULT 90,
       retention_max_mb INTEGER NOT NULL DEFAULT 512
     );
-    CREATE TABLE plan_runs (
+    CREATE TABLE weave_plan_runs (
       id TEXT PRIMARY KEY,
-      plan_id TEXT REFERENCES plans(id) ON DELETE SET NULL,
+      plan_id TEXT REFERENCES weave_plans(id) ON DELETE SET NULL,
       project_cwd TEXT,
       workspace TEXT NOT NULL DEFAULT '',
       workdir TEXT NOT NULL DEFAULT '',
@@ -565,7 +565,7 @@ test('v39 self-healing migration repairs a user_version=38 database missing plan
       legacy INTEGER NOT NULL DEFAULT 0,
       session_id TEXT
     );
-    INSERT INTO plans(id, project_cwd, workspace, workdir, name, prompt, schedule, status, next_at)
+    INSERT INTO weave_plans(id, project_cwd, workspace, workdir, name, prompt, schedule, status, next_at)
     VALUES ('p-heal', '${wsA.replace(/'/g, "''")}', '${wsA.replace(/'/g, "''")}', '${wsA.replace(/'/g, "''")}', 'Dev Plan', 'Run check', '${JSON.stringify(DAILY)}', 'active', ${START});
     PRAGMA user_version = 38;
     PRAGMA foreign_keys = ON;
@@ -580,10 +580,10 @@ test('v39 self-healing migration repairs a user_version=38 database missing plan
   assert.equal(plans.length, 1);
   assert.equal(plans[0].id, 'p-heal');
   assert.equal(plans[0].riskAckFingerprint, '');
-  const runCols = new Set(healed.db.prepare('PRAGMA table_info(plan_runs)').all().map((r) => r.name));
+  const runCols = new Set(healed.db.prepare('PRAGMA table_info(weave_plan_runs)').all().map((r) => r.name));
   assert.ok(runCols.has('needs_review_lock'));
   assert.ok(runCols.has('policy_blocked_count'));
-  const actionCols = new Set(healed.db.prepare('PRAGMA table_info(plan_run_actions)').all().map((r) => r.name));
+  const actionCols = new Set(healed.db.prepare('PRAGMA table_info(weave_plan_run_actions)').all().map((r) => r.name));
   assert.ok(actionCols.has('target'));
   assert.ok(actionCols.has('conversation_id'));
 });

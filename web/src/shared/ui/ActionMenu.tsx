@@ -5,7 +5,7 @@ import { Check, ChevronLeft, ChevronRight, Trash2, type LucideIcon } from 'lucid
 import { PopoverSurface, popoverPortalTarget, scrollMovedAnchor } from './PopoverSurface';
 import { isComposingKey, menuFocusIndex, restoreDismissedFocus } from '../lib/keyboard-navigation';
 export type MenuAction = {
-  label: string; run: () => void; icon?: LucideIcon; destructive?: boolean; disabled?: boolean; checked?: boolean;
+  label: string; description?: string; run: () => void; icon?: LucideIcon; destructive?: boolean; disabled?: boolean; checked?: boolean;
   id?: string; dividerBefore?: boolean; navigation?: 'forward' | 'back';
   iconUrl?: string; shortcut?: string[];
 };
@@ -120,7 +120,13 @@ export function ActionMenu({ x, y, items, align = 'start', anchor, placement, bo
       data-navigation={item.navigation} aria-haspopup={item.navigation === 'forward' ? 'menu' : undefined}
       data-initial-focus={initialFocus && item.id === initialFocus ? true : undefined}
       onClick={() => { if (!item.navigation) closeRef.current(); item.run(); }}>
-      {item.iconUrl ? <img src={item.iconUrl} alt="" /> : Icon && <Icon aria-hidden="true" />}<span>{item.label}</span>
+      {item.iconUrl ? <img src={item.iconUrl} alt="" /> : Icon && <Icon aria-hidden="true" />}
+      {item.description ? (
+        <span className="action-menu-copy">
+          <span className="action-menu-label">{item.label}</span>
+          <small className="action-menu-desc">{item.description}</small>
+        </span>
+      ) : <span>{item.label}</span>}
       {item.shortcut && <kbd aria-hidden="true">{item.shortcut.join(' ')}</kbd>}
       {item.checked && <Check aria-hidden="true" />}
       {item.navigation === 'forward' && <ChevronRight aria-hidden="true" />}

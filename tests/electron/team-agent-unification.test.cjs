@@ -29,7 +29,7 @@ test('legacy team_bots migrate cleanly into canonical subagent profiles, share o
   // Reset migration flag and seed a legacy team_bots row as on an upgraded user machine.
   studio.setSetting('studio.team.unifiedRolesMigrated.v1', false);
   studio.db.prepare(`
-    INSERT OR REPLACE INTO team_bots(
+    INSERT OR REPLACE INTO weave_team_bots(
       id, name, title, avatar_id, role_kind, description, instructions, model,
       default_isolation, auto_accept_tasks, engine_id, engine_model, engine_reasoning,
       engine_permission_mode, engine_launch_mode, execution_host_id, capability_mode,
@@ -140,12 +140,12 @@ test('upgrade preserves historical thread references, long fields, resource choi
   const id = '33333333-3333-4333-8333-333333333333';
   const name = '架构师'.repeat(26);
   const description = '核对接口'.repeat(100);
-  studio.db.prepare(`INSERT INTO team_bots(id,name,avatar_id,description,engine_id,engine_model,
+  studio.db.prepare(`INSERT INTO weave_team_bots(id,name,avatar_id,description,engine_id,engine_model,
     runtime_overrides_json,skills_json,mcp_servers_json) VALUES (?,?,?,?,?,?,?,?,?)`)
     .run(id, name, 'anime-lead-mina', description, 'pi-studio', 'vendor/legacy',
       JSON.stringify({ thinkingLevel: 'high', worktreeIsolation: 'auto', maxTurns: 21 }), '[]', 'null');
   const thread = createThread(cwd, { title: '历史记录' });
-  studio.db.prepare('UPDATE team_threads SET bot_preset_id=? WHERE id=?').run(id, thread.id);
+  studio.db.prepare('UPDATE weave_team_threads SET bot_preset_id=? WHERE id=?').run(id, thread.id);
   const agent = getTeamBot(id);
   assert.equal(agent.name, name);
   assert.equal(agent.description, description);
@@ -155,7 +155,7 @@ test('upgrade preserves historical thread references, long fields, resource choi
   assert.deepEqual(agent.skills, []);
   assert.equal(agent.mcpServers, null);
   assert.equal(studio.getSetting('studio.team.unmappedRoleOptions.v2', {})[id].maxTurns, 21);
-  assert.equal(studio.db.prepare('SELECT name FROM team_bots WHERE id=?').get(id).name, '');
+  assert.equal(studio.db.prepare('SELECT name FROM weave_team_bots WHERE id=?').get(id).name, '');
   studio.setSetting('studio.team.unifiedRolesMigrated.v2', false);
   assert.deepEqual(getTeamBot(id), agent);
   assert.equal(getThread(thread.id).botPresetId, id);
@@ -275,7 +275,7 @@ test('v2 repairs a truncated v1 import but does not restore deleted roles or ove
   const edited = saveTeamBot({ ...previous, description: original.slice(0, 180), model: '', avatarId: 'weave-09' });
   const deleted = saveTeamBot({ name: '残留记录', engineId: 'pi-studio' });
   roles.removeSubagentProfile(deleted);
-  const writeLegacy = studio.db.prepare(`UPDATE team_bots SET name=?, avatar_id='anime-lead-mina',
+  const writeLegacy = studio.db.prepare(`UPDATE weave_team_bots SET name=?, avatar_id='anime-lead-mina',
     description=?, model='vendor/stale', runtime_overrides_json=? WHERE id=?`);
   for (const item of [unchanged, edited, deleted]) {
     writeLegacy.run(item.name, original, JSON.stringify({ worktreeIsolation: 'never' }), item.id);
@@ -296,7 +296,7 @@ test('damaged legacy allowlists are retained for recovery and cannot grant acces
   studio.setSetting('studio.team.unifiedRolesMigrated.v1', false);
   studio.setSetting('studio.team.unifiedRolesMigrated.v2', false);
   const id = '44444444-4444-4444-8444-444444444444';
-  studio.db.prepare(`INSERT INTO team_bots(id,name,skills_json,mcp_servers_json,runtime_overrides_json)
+  studio.db.prepare(`INSERT INTO weave_team_bots(id,name,skills_json,mcp_servers_json,runtime_overrides_json)
     VALUES (?,?,?,?,'{')`).run(id, '数据修复', 'bad', '[false]');
   const agent = getTeamBot(id);
   assert.deepEqual(agent.skills, []);
@@ -434,21 +434,21 @@ test('v56 replaces stored portraits directly without changing role revisions or 
   }));
   studio.setSetting(key, roles);
   const db = studio.db;
-  db.exec("INSERT INTO team_bot_templates(id,name,avatar_id) VALUES ('preset','模板','retired')");
-  db.exec("INSERT INTO team_bots(id,name,avatar_id) VALUES ('executor','old','retired'), ('binding','','')");
+  db.exec("INSERT INTO weave_team_bot_templates(id,name,avatar_id) VALUES ('preset','模板','retired')");
+  db.exec("INSERT INTO weave_team_bots(id,name,avatar_id) VALUES ('executor','old','retired'), ('binding','','')");
   studio.migrate(55);
   const saved = studio.getSetting(key);
   assert.deepEqual(saved.map(({ avatarId, ...rest }) => rest), roles.map(({ avatarId, ...rest }) => rest));
   assert.equal(saved.at(-1).avatarId, 'weave-02');
   assert.equal(new Set(saved.map(role => role.avatarId)).size, 36);
-  const readId = id => db.prepare('SELECT avatar_id FROM team_bots WHERE id=?').get(id).avatar_id;
+  const readId = id => db.prepare('SELECT avatar_id FROM weave_team_bots WHERE id=?').get(id).avatar_id;
   assert.equal(readId('binding'), '');
   assert.equal(readId('executor'), 'weave-05');
-  assert.equal(db.prepare('SELECT avatar_id FROM team_bot_templates WHERE id=?').get('preset').avatar_id, 'weave-06');
+  assert.equal(db.prepare('SELECT avatar_id FROM weave_team_bot_templates WHERE id=?').get('preset').avatar_id, 'weave-06');
   studio.migrate(55);
   assert.deepEqual(studio.getSetting(key), saved);
   assert.equal(readId('executor'), 'weave-05');
-  db.prepare("UPDATE settings SET value='[invalid' WHERE key=?").run(key);
+  db.prepare("UPDATE weave_settings SET value='[invalid' WHERE key=?").run(key);
   studio.migrate(55);
-  assert.equal(db.prepare('SELECT value FROM settings WHERE key=?').get(key).value, '[invalid');
+  assert.equal(db.prepare('SELECT value FROM weave_settings WHERE key=?').get(key).value, '[invalid');
 });

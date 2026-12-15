@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
-import { Globe, Laptop, RefreshCw, SlidersHorizontal, Wifi } from 'lucide-react';
+import { useEffect, useId, useRef, useState } from 'react';
+import { Globe, Laptop, RefreshCw, SlidersHorizontal, Sparkles, Wifi, X } from 'lucide-react';
 import { PreferenceGroup } from '../../shared/settings/PreferenceGroup';
 import { SettingsPageHeader } from '../../shared/settings/SettingsPageHeader';
 import { PageLoading } from '../../shared/ui/PageLoading';
@@ -24,6 +24,8 @@ let cachedDetectedRoute: NetworkRoute | undefined;
 export function NetworkSettings() {
   const showToast = useSettingsToast();
   const confirmation = useActionConfirmation();
+  const proxyFieldId = useId();
+  const bypassFieldId = useId();
   const [saved, setSaved] = useState<Settings | undefined>(cachedNetworkSettings);
   const [draft, setDraft] = useState<Settings | undefined>(cachedNetworkSettings);
   const [busy, setBusy] = useState(cachedNetworkSettings ? '' : 'load');
@@ -132,7 +134,7 @@ export function NetworkSettings() {
     </div>}
     {draft && <div className={`settings-preference-groups${groupsReveal ? ' settings-async-ready' : ''}`}>
       <PreferenceGroup title="连接方式">
-        <form onSubmit={event => { event.preventDefault(); void act('save'); }}>
+        <form noValidate onSubmit={event => { event.preventDefault(); void act('save'); }}>
           <fieldset className="network-mode-fieldset" disabled={Boolean(busy)}>
             <legend className="sr-only">连接方式</legend>
             <div className="network-modes">
@@ -152,26 +154,46 @@ export function NetworkSettings() {
           {draft.mode === 'manual' && <fieldset className="network-manual" disabled={Boolean(busy)}>
             <legend className="sr-only">手动代理配置</legend>
             <div className="network-manual-grid">
-              <label className="network-field">
-                <span className="network-field-head">
-                  <span>代理地址</span>
-                  {detected?.detectedProxyUrl && <button type="button" className="network-detect-fill"
-                    onClick={() => change({ proxyUrl: detected.detectedProxyUrl })}>使用检测到的地址</button>}
-                </span>
-                <input ref={proxyInput} aria-label="代理地址" aria-invalid={fieldError?.field === 'proxy' || undefined}
+              <div className="network-field">
+                <div className="network-field-head">
+                  <label htmlFor={proxyFieldId}>代理地址</label>
+                  <div className="network-field-actions">
+                    {draft.proxyUrl.trim() && (
+                      <button
+                        type="button"
+                        className="network-inline-action is-muted"
+                        onClick={() => change({ proxyUrl: '' })}
+                      >
+                        <X aria-hidden="true" />
+                        <span>清空</span>
+                      </button>
+                    )}
+                    {detected?.detectedProxyUrl && detected.detectedProxyUrl !== draft.proxyUrl.trim() && (
+                      <button
+                        type="button"
+                        className="network-inline-action"
+                        onClick={() => change({ proxyUrl: detected.detectedProxyUrl })}
+                      >
+                        <Sparkles aria-hidden="true" />
+                        <span>填入本机地址</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+                <input id={proxyFieldId} ref={proxyInput} aria-label="代理地址" aria-invalid={fieldError?.field === 'proxy' || undefined}
                   aria-describedby={fieldError?.field === 'proxy' ? 'proxy-help proxy-error' : 'proxy-help'}
-                  type="url" required value={draft.proxyUrl} placeholder="http://127.0.0.1:7897" autoComplete="off" spellCheck={false} onChange={event => change({ proxyUrl: event.target.value })} />
-                <small id="proxy-help">支持 HTTP / HTTPS / SOCKS5（免密码）</small>
+                  type="text" value={draft.proxyUrl} placeholder="http://127.0.0.1:7897" autoComplete="off" spellCheck={false} onChange={event => change({ proxyUrl: event.target.value })} />
+                <small id="proxy-help">支持 HTTP / HTTPS / SOCKS5（免密码）；留空则不使用代理</small>
                 {fieldError?.field === 'proxy' && <span id="proxy-error" className="network-field-error" role="alert">{fieldError.message}</span>}
-              </label>
-              <label className="network-field">
-                <span>不使用代理的地址 <small>可选</small></span>
-                <input ref={bypassInput} aria-label="不使用代理的地址" aria-invalid={fieldError?.field === 'bypass' || undefined}
+              </div>
+              <div className="network-field">
+                <label htmlFor={bypassFieldId}>不使用代理的地址 <small>可选</small></label>
+                <input id={bypassFieldId} ref={bypassInput} aria-label="不使用代理的地址" aria-invalid={fieldError?.field === 'bypass' || undefined}
                   aria-describedby={fieldError?.field === 'bypass' ? 'bypass-help bypass-error' : 'bypass-help'}
                   value={draft.bypassRules} placeholder="*.local, 192.168.0.0/16" autoComplete="off" spellCheck={false} onChange={event => change({ bypassRules: event.target.value })} />
                 <small id="bypass-help">逗号分隔，本机地址始终直连</small>
                 {fieldError?.field === 'bypass' && <span id="bypass-error" className="network-field-error" role="alert">{fieldError.message}</span>}
-              </label>
+              </div>
             </div>
           </fieldset>}
 

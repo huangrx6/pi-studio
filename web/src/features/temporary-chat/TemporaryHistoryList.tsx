@@ -357,9 +357,18 @@ export function TemporaryHistoryList({
           {onRetry && <button type="button" onClick={onRetry}>重试</button>}
         </div>
       ) : !loading && !filteredActive.length && !filteredArchived.length ? (
-        <p className="sidebar-list-notice">
-          {scratchpad ? '发送消息后，草稿会保存在这里。' : normalizedQuery ? '没有匹配的临时对话' : '暂无临时对话记录'}
-        </p>
+        <div className="temp-history-empty" role="status">
+          <strong>
+            {normalizedQuery ? '没有匹配的记录' : scratchpad ? '暂无草稿' : '暂无临时对话'}
+          </strong>
+          <p>
+            {normalizedQuery
+              ? '换个关键词试试'
+              : scratchpad
+                ? '发出消息后会自动保存在这里'
+                : '开始对话后记录会显示在这里'}
+          </p>
+        </div>
       ) : (
         <>
           {filteredActive.length > 0 ? (

@@ -85,7 +85,7 @@ function createRemoteControlStore({
     const row = db.prepare(`
       SELECT enabled, relay_origin, app_origin, direct_endpoint, host_name,
              auto_keep_awake, default_scopes_json, updated_at
-      FROM remote_control_settings WHERE id = 1
+      FROM weave_remote_control_settings WHERE id = 1
     `).get();
     if (!row) {
       return {
@@ -127,7 +127,7 @@ function createRemoteControlStore({
       updatedAt: now(),
     };
     db.prepare(`
-      INSERT INTO remote_control_settings (
+      INSERT INTO weave_remote_control_settings (
         id, enabled, relay_origin, app_origin, direct_endpoint, host_name,
         auto_keep_awake, default_scopes_json, updated_at
       ) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -157,7 +157,7 @@ function createRemoteControlStore({
     const db = resolveDb();
     const envelope = await encryptAsync(value);
     db.prepare(`
-      INSERT INTO remote_control_secrets(key, value_json, updated_at)
+      INSERT INTO weave_remote_control_secrets(key, value_json, updated_at)
       VALUES (?, ?, ?)
       ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json, updated_at = excluded.updated_at
     `).run(String(key), JSON.stringify(envelope), now());
@@ -165,7 +165,7 @@ function createRemoteControlStore({
 
   async function readSecret(key) {
     const db = resolveDb();
-    const row = db.prepare(`SELECT value_json FROM remote_control_secrets WHERE key = ?`).get(String(key));
+    const row = db.prepare(`SELECT value_json FROM weave_remote_control_secrets WHERE key = ?`).get(String(key));
     if (!row) return undefined;
     const envelope = parseJson(row.value_json, undefined);
     if (!envelope) return undefined;
@@ -174,12 +174,12 @@ function createRemoteControlStore({
 
   function deleteSecret(key) {
     const db = resolveDb();
-    db.prepare(`DELETE FROM remote_control_secrets WHERE key = ?`).run(String(key));
+    db.prepare(`DELETE FROM weave_remote_control_secrets WHERE key = ?`).run(String(key));
   }
 
   function deleteSecretsByPrefix(prefix) {
     const db = resolveDb();
-    db.prepare(`DELETE FROM remote_control_secrets WHERE key LIKE ?`).run(`${prefix}%`);
+    db.prepare(`DELETE FROM weave_remote_control_secrets WHERE key LIKE ?`).run(`${prefix}%`);
   }
 
   function deviceRowToDto(row) {
@@ -224,7 +224,7 @@ function createRemoteControlStore({
       // Allow a previously revoked or orphaned device (same static pubkey / deviceId)
       // to re-pair onto a brand-new route while keeping any old route permanently revoked.
       const existingRows = db.prepare(`
-        SELECT id, route_id FROM remote_devices
+        SELECT id, route_id FROM weave_remote_devices
         WHERE id = ? OR dev_static_pub = ?
       `).all(deviceId, devStaticPub);
 
@@ -232,22 +232,22 @@ function createRemoteControlStore({
         if (prev.route_id && prev.route_id !== routeId) {
           replacedRoutes.push(prev.route_id);
           db.prepare(`
-            UPDATE remote_routes SET state = 'revoked', updated_at = ?
+            UPDATE weave_remote_routes SET state = 'revoked', updated_at = ?
             WHERE route_id = ?
           `).run(ts, prev.route_id);
         }
-        db.prepare(`DELETE FROM remote_devices WHERE id = ?`).run(prev.id);
+        db.prepare(`DELETE FROM weave_remote_devices WHERE id = ?`).run(prev.id);
       }
 
       db.prepare(`
-        INSERT INTO remote_devices (
+        INSERT INTO weave_remote_devices (
           id, name, platform, dev_static_pub, route_id, scopes_json,
           allow_workspace_edit_approve, status, created_at, last_seen_at, last_transport
         ) VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?, NULL, '')
       `).run(deviceId, cleanName, cleanPlatform, devStaticPub, routeId, JSON.stringify(cleanScopes), deviceStatus, ts);
 
       db.prepare(`
-        INSERT INTO remote_routes (
+        INSERT INTO weave_remote_routes (
           route_id, device_id, dev_tok_hash, host_tok_hash, state, host_tok_ref, created_at, updated_at
         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(route_id) DO UPDATE SET
@@ -272,26 +272,26 @@ function createRemoteControlStore({
   function listDevices({ includeRevoked = false } = {}) {
     const db = resolveDb();
     const rows = includeRevoked
-      ? db.prepare(`SELECT * FROM remote_devices ORDER BY created_at DESC`).all()
-      : db.prepare(`SELECT * FROM remote_devices WHERE status != 'revoked' ORDER BY created_at DESC`).all();
+      ? db.prepare(`SELECT * FROM weave_remote_devices ORDER BY created_at DESC`).all()
+      : db.prepare(`SELECT * FROM weave_remote_devices WHERE status != 'revoked' ORDER BY created_at DESC`).all();
     return rows.map(deviceRowToDto);
   }
 
   function getDevice(deviceId) {
     const db = resolveDb();
-    return deviceRowToDto(db.prepare(`SELECT * FROM remote_devices WHERE id = ?`).get(String(deviceId)));
+    return deviceRowToDto(db.prepare(`SELECT * FROM weave_remote_devices WHERE id = ?`).get(String(deviceId)));
   }
 
   function getDeviceByStaticPub(devStaticPub) {
     const db = resolveDb();
-    return deviceRowToDto(db.prepare(`SELECT * FROM remote_devices WHERE dev_static_pub = ?`).get(String(devStaticPub)));
+    return deviceRowToDto(db.prepare(`SELECT * FROM weave_remote_devices WHERE dev_static_pub = ?`).get(String(devStaticPub)));
   }
 
   function markDeviceConnected(deviceId, transport = 'relay') {
     const db = resolveDb();
     const ts = now();
     db.prepare(`
-      UPDATE remote_devices
+      UPDATE weave_remote_devices
       SET status = CASE WHEN status = 'pending_first_connect' THEN 'active' ELSE status END,
           last_seen_at = ?,
           last_transport = ?
@@ -310,7 +310,7 @@ function createRemoteControlStore({
       ? patch.allowWorkspaceEditApprove
       : current.allowWorkspaceEditApprove;
     db.prepare(`
-      UPDATE remote_devices
+      UPDATE weave_remote_devices
       SET name = ?, scopes_json = ?, allow_workspace_edit_approve = ?
       WHERE id = ?
     `).run(nextName, JSON.stringify(nextScopes), nextWorkspaceApprove ? 1 : 0, current.id);
@@ -324,8 +324,8 @@ function createRemoteControlStore({
     const ts = now();
     db.exec('BEGIN IMMEDIATE');
     try {
-      db.prepare(`UPDATE remote_devices SET status = 'revoked' WHERE id = ?`).run(device.id);
-      db.prepare(`UPDATE remote_routes SET state = 'revoked', updated_at = ? WHERE route_id = ?`).run(ts, device.routeId);
+      db.prepare(`UPDATE weave_remote_devices SET status = 'revoked' WHERE id = ?`).run(device.id);
+      db.prepare(`UPDATE weave_remote_routes SET state = 'revoked', updated_at = ? WHERE route_id = ?`).run(ts, device.routeId);
       db.exec('COMMIT');
     } catch (err) {
       db.exec('ROLLBACK');
@@ -339,8 +339,8 @@ function createRemoteControlStore({
     const db = resolveDb();
     return db.prepare(`
       SELECT r.route_id, r.device_id, r.dev_tok_hash, r.host_tok_hash, r.state, r.host_tok_ref
-      FROM remote_routes r
-      JOIN remote_devices d ON d.id = r.device_id
+      FROM weave_remote_routes r
+      JOIN weave_remote_devices d ON d.id = r.device_id
       WHERE r.state IN ('accepted_pending_activation', 'active')
         AND d.status != 'revoked'
     `).all().map((row) => ({
@@ -356,17 +356,17 @@ function createRemoteControlStore({
   function setRouteState(routeId, state) {
     if (!VALID_ROUTE_STATES.has(state)) throw new Error(`Invalid route state: ${state}`);
     const db = resolveDb();
-    db.prepare(`UPDATE remote_routes SET state = ?, updated_at = ? WHERE route_id = ?`).run(state, now(), String(routeId));
+    db.prepare(`UPDATE weave_remote_routes SET state = ?, updated_at = ? WHERE route_id = ?`).run(state, now(), String(routeId));
   }
 
   function clearAllDevicesAndRoutes() {
     const db = resolveDb();
-    const routes = db.prepare(`SELECT route_id FROM remote_routes WHERE state != 'revoked'`).all().map((r) => r.route_id);
+    const routes = db.prepare(`SELECT route_id FROM weave_remote_routes WHERE state != 'revoked'`).all().map((r) => r.route_id);
     db.exec('BEGIN IMMEDIATE');
     try {
-      db.prepare(`DELETE FROM remote_devices`).run();
-      db.prepare(`DELETE FROM remote_routes`).run();
-      db.prepare(`DELETE FROM remote_submit_idempotency`).run();
+      db.prepare(`DELETE FROM weave_remote_devices`).run();
+      db.prepare(`DELETE FROM weave_remote_routes`).run();
+      db.prepare(`DELETE FROM weave_remote_submit_idempotency`).run();
       db.exec('COMMIT');
     } catch (err) {
       db.exec('ROLLBACK');
@@ -380,7 +380,7 @@ function createRemoteControlStore({
     const db = resolveDb();
     const cutoff = now() - IDEMPOTENCY_RETENTION_MS;
     const row = db.prepare(`
-      SELECT result_json FROM remote_submit_idempotency
+      SELECT result_json FROM weave_remote_submit_idempotency
       WHERE device_id = ? AND client_request_id = ? AND created_at >= ?
     `).get(String(deviceId), String(clientRequestId), cutoff);
     if (!row) return null;
@@ -390,9 +390,9 @@ function createRemoteControlStore({
   function saveIdempotentSubmit(deviceId, clientRequestId, conversationId, result) {
     const db = resolveDb();
     const ts = now();
-    db.prepare(`DELETE FROM remote_submit_idempotency WHERE created_at < ?`).run(ts - IDEMPOTENCY_RETENTION_MS);
+    db.prepare(`DELETE FROM weave_remote_submit_idempotency WHERE created_at < ?`).run(ts - IDEMPOTENCY_RETENTION_MS);
     db.prepare(`
-      INSERT INTO remote_submit_idempotency(device_id, client_request_id, conversation_id, result_json, created_at)
+      INSERT INTO weave_remote_submit_idempotency(device_id, client_request_id, conversation_id, result_json, created_at)
       VALUES (?, ?, ?, ?, ?)
       ON CONFLICT(device_id, client_request_id) DO NOTHING
     `).run(String(deviceId), String(clientRequestId), String(conversationId), JSON.stringify(result), ts);
@@ -412,16 +412,16 @@ function createRemoteControlStore({
       }
     }
     db.prepare(`
-      INSERT INTO remote_audit(ts, event, device_id, detail_json) VALUES (?, ?, ?, ?)
+      INSERT INTO weave_remote_audit(ts, event, device_id, detail_json) VALUES (?, ?, ?, ?)
     `).run(ts, String(event), String(deviceId || ''), JSON.stringify(safeDetail));
-    db.prepare(`DELETE FROM remote_audit WHERE ts < ?`).run(ts - AUDIT_RETENTION_MS);
+    db.prepare(`DELETE FROM weave_remote_audit WHERE ts < ?`).run(ts - AUDIT_RETENTION_MS);
   }
 
   function listAudit({ limit = 100 } = {}) {
     const db = resolveDb();
     const bounded = Math.max(1, Math.min(500, Number(limit) || 100));
     return db.prepare(`
-      SELECT id, ts, event, device_id, detail_json FROM remote_audit ORDER BY ts DESC, id DESC LIMIT ?
+      SELECT id, ts, event, device_id, detail_json FROM weave_remote_audit ORDER BY ts DESC, id DESC LIMIT ?
     `).all(bounded).map((row) => ({
       id: Number(row.id),
       ts: Number(row.ts),

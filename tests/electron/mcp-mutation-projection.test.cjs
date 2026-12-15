@@ -57,7 +57,7 @@ function fixture(t) {
     return {};
   }).registerMcpIpc();
   return { db, seed, fail, writes, runtime, reads, oauthWrites, invalidations, invoke: (channel, ...args) => handlers.get(channel)({}, ...args),
-    raw: () => db.db.prepare('SELECT * FROM mcp_servers ORDER BY name').all(),
+    raw: () => db.db.prepare('SELECT * FROM weave_mcp_servers ORDER BY name').all(),
   };
 }
 const input = { name: 'renamed', originalName: 'original', transport: 'stdio', command: 'synthetic-command', env: 'TOKEN=', headers: 'Authorization=', cwd: '/synthetic/workspace' };
@@ -99,7 +99,7 @@ for (const [name, method, mutate] of mutations) {
 
 test('rename is atomic when deleting the old name fails after the new row was inserted', async t => {
   const h = fixture(t), before = h.raw();
-  h.db.db.exec("CREATE TRIGGER fail_rename BEFORE DELETE ON mcp_servers WHEN OLD.name = 'original' BEGIN SELECT RAISE(ABORT, 'synthetic delete failure'); END;");
+  h.db.db.exec("CREATE TRIGGER fail_rename BEFORE DELETE ON weave_mcp_servers WHEN OLD.name = 'original' BEGIN SELECT RAISE(ABORT, 'synthetic delete failure'); END;");
   await assert.rejects(h.invoke('pi:add-mcp', input), /synthetic delete failure/);
   assert.deepEqual(h.raw(), before); assert.equal(h.db.getMcpServer('renamed'), undefined);
   assert.equal(h.runtime.length, 0);

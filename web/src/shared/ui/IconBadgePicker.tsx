@@ -548,7 +548,7 @@ export const IconBadgePicker = memo(function IconBadgePicker({
               )}
               <span className="ibp-upload-copy">
                 <strong>{uploading ? '正在保存图标…' : value?.kind === 'custom' ? '更换自定义图标' : '选择本地图片上传'}</strong>
-                <small>自动安全托管到 ~/.pi-studio/data/plan-icons/，更换或删除时自动清理旧文件</small>
+                <small>自动托管到应用数据目录的 data/plan-icons/，更换或删除时自动清理旧文件</small>
               </span>
             </button>
             <input

@@ -6,7 +6,7 @@
 .agent-tool-catalog-heading { flex-wrap: wrap; }
 .agent-tools-settings :is(h2, h3, p) { margin: 0; }
 .agent-tool-catalog-heading h2, .agent-tools-settings .pi-accordion-label {
-  color: var(--settings-title); font-size: var(--text-subtitle); font-weight: var(--weight-semibold); line-height: var(--leading-tight);
+  color: var(--settings-title); font-size: var(--text-body); font-weight: var(--weight-semibold); line-height: var(--leading-tight);
 }
 .agent-tool-catalog-heading p, .agent-tool-row p, .agent-tool-rule-list p, .agent-tool-diagnostic p {
   margin-top: var(--space-1); color: var(--muted); font: var(--font-description); overflow-wrap: anywhere;
@@ -223,7 +223,7 @@
 }
 .tools-spec-identity strong {
   color: var(--text);
-  font: var(--font-subtitle);
+  font: var(--weight-medium) var(--text-body)/var(--leading-tight) var(--font);
   overflow-wrap: anywhere;
 }
 .tools-spec-desc {
@@ -244,7 +244,7 @@
 .tools-hero-metric em {
   font-style: normal;
   color: var(--text);
-  font: var(--weight-semibold) var(--text-metric)/1 var(--mono);
+  font: var(--weight-medium) var(--text-heading)/1 var(--mono);
   font-variant-numeric: tabular-nums;
 }
 .tools-hero-metric span {

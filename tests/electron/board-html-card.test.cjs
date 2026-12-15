@@ -197,7 +197,7 @@ test('team_board_artifacts persists unwrapped HTML, card state, and cascades cle
     updateThreadEvent(ansEv.id, { payload: finalized.payloadPatch });
 
     // Verify raw DB row stores unwrapped fragment only (no <!doctype>, no Weave CSS kit).
-    const rawRow = studio.db.prepare('SELECT * FROM team_board_artifacts WHERE event_id = ?').get(ansEv.id);
+    const rawRow = studio.db.prepare('SELECT * FROM weave_team_board_artifacts WHERE event_id = ?').get(ansEv.id);
     assert.ok(rawRow);
     assert.equal(rawRow.kind, 'html');
     assert.ok(!rawRow.body_text.includes('<!doctype'));
@@ -235,7 +235,7 @@ test('team_board_artifacts persists unwrapped HTML, card state, and cascades cle
 
     // Cascade delete the round and confirm zero orphan artifacts remain.
     deleteThreadRoundEvents(thread.id, { answerEventId: ansEv.id });
-    const remaining = studio.db.prepare('SELECT COUNT(*) AS n FROM team_board_artifacts WHERE thread_id = ?').get(thread.id);
+    const remaining = studio.db.prepare('SELECT COUNT(*) AS n FROM weave_team_board_artifacts WHERE thread_id = ?').get(thread.id);
     assert.equal(remaining.n, 0);
   } finally {
     closeStudioDatabase();

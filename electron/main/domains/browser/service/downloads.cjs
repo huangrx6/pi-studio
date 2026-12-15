@@ -1,7 +1,7 @@
 /**
  * Capture downloads that originate from the in-app browser partition.
  *
- * Files land under ~/.pi-studio/downloads (or a custom directory).
+ * Files land under ~/.weave/downloads (or a custom directory).
  * When askDownloadPath is on, the user picks a save location first.
  * Renderer code only receives JSON-safe projections, never DownloadItem handles.
  */

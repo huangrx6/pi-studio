@@ -54,8 +54,8 @@ function containedByRoot(root, target) {
 }
 
 /**
- * Installed skills live outside registered project workspaces (e.g. ~/.pi-studio/skills,
- * ~/.agents/skills, ~/.pi-studio/plugins/<id>/skills, or <workspace>/.pi-studio/skills).
+ * Installed skills live outside registered project workspaces (e.g. ~/.weave/skills,
+ * ~/.agents/skills, ~/.weave/plugins/<id>/skills, or <workspace>/.pi-studio/skills).
  * Allow read-only inspection for skill directories inside those roots or
  * explicitly linked from the user's shared skill directory.
  */

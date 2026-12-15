@@ -65,14 +65,14 @@ const runtime = {
 
 function writeRawSetting(key, value) {
   getStudioDatabase().db.prepare(`
-    INSERT INTO settings(key, value, updated_at) VALUES (?, ?, ?)
+    INSERT INTO weave_settings(key, value, updated_at) VALUES (?, ?, ?)
     ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at
   `).run(key, value, Date.now());
 }
 
 function readRawSetting(key) {
   return getStudioDatabase().db.prepare(
-    'SELECT value, updated_at FROM settings WHERE key = ?',
+    'SELECT value, updated_at FROM weave_settings WHERE key = ?',
   ).get(key);
 }
 
@@ -163,7 +163,7 @@ test('missing values use safe defaults without creating rows', () => {
 
   const count = db.db.prepare(`
     SELECT COUNT(*) AS count
-    FROM settings
+    FROM weave_settings
     WHERE key IN (?, ?, ?, ?, ?, ?, ?)
   `).get(
     MODEL_REF_KEY,
@@ -290,7 +290,7 @@ test('tool-selection saves and migrations commit their value and version togethe
   db.setSetting(AGENT_TOOLS_VERSION_KEY, 3);
   const failingVersionTrigger = `
     CREATE TRIGGER fail_agent_tool_version_write
-    BEFORE UPDATE ON settings
+    BEFORE UPDATE ON weave_settings
     WHEN NEW.key = '${AGENT_TOOLS_VERSION_KEY}'
     BEGIN
       SELECT RAISE(ABORT, 'synthetic tool version write failure');
@@ -605,7 +605,7 @@ test('repair write failures still return safe preferences', () => {
   for (const [index, key] of keys.entries()) {
     db.db.exec(`
       CREATE TRIGGER ${triggerNames[index]}
-      BEFORE UPDATE ON settings
+      BEFORE UPDATE ON weave_settings
       WHEN OLD.key = '${key}'
       BEGIN
         SELECT RAISE(ABORT, 'synthetic preference write failure');

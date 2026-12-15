@@ -1176,7 +1176,7 @@ async function conversationAction(input = {}) {
         [...removed.publicIds, ...sessions.map((item) => item.publicId)],
       );
       await purgeProjectWorkspaceState(input.id, await getDurableRuntime());
-      const threads = db.db.prepare('SELECT id, parent_thread_id FROM team_threads WHERE workspace = ?').all(input.id);
+      const threads = db.db.prepare('SELECT id, parent_thread_id FROM weave_team_threads WHERE workspace = ?').all(input.id);
       if (threads.length > 0) {
         const { deleteThreadCascade } = require('../domains/team/index.cjs');
         for (const thread of threads) {

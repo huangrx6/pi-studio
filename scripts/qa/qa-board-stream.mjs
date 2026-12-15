@@ -26,11 +26,11 @@ try {
   db = new DatabaseSync(path.join(profile, 'studio.sqlite'));
   db.exec('PRAGMA busy_timeout = 5000; BEGIN IMMEDIATE');
   const now = Date.now();
-  db.prepare('INSERT OR IGNORE INTO workspaces(cwd,name,hidden,position,created_at,updated_at) VALUES(?,?,0,?,?,?)')
+  db.prepare('INSERT OR IGNORE INTO weave_workspaces(cwd,name,hidden,position,created_at,updated_at) VALUES(?,?,0,?,?,?)')
     .run(workspace, 'Studio Atlas', 0, now, now);
-  db.prepare('INSERT INTO team_threads(id,workspace,seq_no,title,description,display_state,internal_substate,kind,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)')
+  db.prepare('INSERT INTO weave_team_threads(id,workspace,seq_no,title,description,display_state,internal_substate,kind,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)')
     .run('sample', workspace, 1, question, question, 'running', 'running', 'standalone', now, now);
-  const event = db.prepare('INSERT INTO team_thread_events(id,thread_id,turn_no,kind,content,payload_json,resolved,created_at) VALUES(?,?,1,?,?,?,?,?)');
+  const event = db.prepare('INSERT INTO weave_team_thread_events(id,thread_id,turn_no,kind,content,payload_json,resolved,created_at) VALUES(?,?,1,?,?,?,?,?)');
   event.run('question','sample','user_message',question,'{}',1,now+1);
   event.run('answer','sample','agent_turn','',JSON.stringify({userEventId:'question', streaming:true}),0,now+2);
   db.exec('COMMIT');
@@ -65,7 +65,7 @@ try {
     for (const item of items) stream += (typeof item === 'string' ? item : ':::board '+JSON.stringify(item)) + '\n';
     const { text, payloadPatch } = plugin.onStreamText(stream);
     const payload = {userEventId:'question',streaming:true,...payloadPatch};
-    db.prepare("UPDATE team_thread_events SET content=?,payload_json=? WHERE id='answer'").run(text,JSON.stringify(payload));
+    db.prepare("UPDATE weave_team_thread_events SET content=?,payload_json=? WHERE id='answer'").run(text,JSON.stringify(payload));
     await app.evaluate(({ BrowserWindow }, streamEvent) => {
       BrowserWindow.getAllWindows()[0].webContents.send('pi:team-state-changed', {kind:'thread',id:'sample',streaming:true,streamEvent});
     },{id:'answer',content:text,payload});
@@ -116,9 +116,9 @@ try {
     revisionId:randomUUID(), scene:widgets.cos,
     trace: {model:'示例模型',mode:'interactive',durationMs:6200,completedAt:now,status:'done',thinkingChars:0,textChars:100},
   };
-  db.prepare("UPDATE team_thread_events SET content=?, payload_json=?, resolved=1 WHERE id='answer'")
+  db.prepare("UPDATE weave_team_thread_events SET content=?, payload_json=?, resolved=1 WHERE id='answer'")
     .run(result.text,JSON.stringify({userEventId:'question',streaming:false,boardDrawing:drawing}));
-  db.exec("UPDATE team_threads SET display_state='ready',internal_substate='answered' WHERE id='sample'");
+  db.exec("UPDATE weave_team_threads SET display_state='ready',internal_substate='answered' WHERE id='sample'");
   await app.evaluate(({BrowserWindow}) => BrowserWindow.getAllWindows()[0].webContents.send('pi:team-state-changed',{kind:'thread',id:'sample'}));
   await pen.waitFor({state:'detached'});
   await clean();

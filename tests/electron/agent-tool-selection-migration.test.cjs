@@ -153,7 +153,7 @@ test('method overrides survive independent writes, connection edits and a server
   db.upsertMcpServer({ ...server, description: 'Updated' });
   const overrides = { 'docs.read': false, docs_read: true };
   assert.deepEqual((await db.getMcpServerAsync('docs')).methodAccess, overrides);
-  db.db.exec("CREATE TRIGGER block_rename BEFORE DELETE ON mcp_servers BEGIN SELECT RAISE(ABORT, 'interrupted rename'); END");
+  db.db.exec("CREATE TRIGGER block_rename BEFORE DELETE ON weave_mcp_servers BEGIN SELECT RAISE(ABORT, 'interrupted rename'); END");
   await assert.rejects(db.upsertMcpServerAsync({ ...server, name: 'renamed' }, 'docs'), /interrupted rename/);
   assert.equal(db.getMcpServer('renamed'), undefined);
   assert.deepEqual(db.getMcpServer('docs').methodAccess, overrides);

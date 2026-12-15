@@ -26,7 +26,7 @@ function resolveThreadForConversation(conversationId) {
   const conv = studio.getConversation(String(conversationId));
   const candidates = [String(conversationId), conv?.publicId].filter(Boolean);
   for (const candidate of candidates) {
-    const row = studio.db.prepare('SELECT id FROM team_threads WHERE durable_conversation_id = ?').get(candidate);
+    const row = studio.db.prepare('SELECT id FROM weave_team_threads WHERE durable_conversation_id = ?').get(candidate);
     if (row?.id) return getThread(row.id);
   }
   return null;

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Pi Studio Spatial v3 — 一次性清理旧版独立对话与 ~/.pi-studio 遗留缓存脚本
+ * Pi Studio Spatial v3 — 一次性清理旧版独立对话与 ~/.weave 遗留缓存脚本
  *
  * 默认以 --dry-run 模式运行，仅打印将清理的表行数和目录体积；
  * 显式传入 --execute 后先自动备份 SQLite，再执行清理。
@@ -39,7 +39,7 @@ function parseArgs(argv) {
     }
   }
   if (!dataDir) {
-    dataDir = path.join(os.homedir(), dev ? '.pi-studio-dev' : '.pi-studio');
+    dataDir = path.join(os.homedir(), dev ? '.weave-dev' : '.weave');
   }
   return { execute, dataDir };
 }
@@ -76,7 +76,7 @@ function safeCount(db, tableName, where = '') {
 }
 
 const { execute, dataDir } = parseArgs(process.argv.slice(2));
-const dbPath = path.join(dataDir, 'studio.sqlite');
+const dbPath = path.join(dataDir, 'weave.sqlite');
 
 console.log(`[reset-legacy-conversations] mode=${execute ? 'EXECUTE' : 'DRY-RUN'} dataDir=${dataDir}`);
 
@@ -98,12 +98,12 @@ for (const item of dirReport) {
 }
 
 const LEGACY_TABLES = [
-  { name: 'conversations', where: '' },
+  { name: 'weave_conversations', where: '' },
   { name: 'conversation_todos', where: '' },
-  { name: 'conversation_metric_requests', where: '' },
-  { name: 'conversation_metric_ledger', where: '' },
-  { name: 'studio_conversation_file_cleanup', where: '' },
-  { name: 'session_layouts', where: "WHERE owner LIKE 'conv:%' OR owner LIKE 'room:%'" },
+  { name: 'weave_conversation_metric_requests', where: '' },
+  { name: 'weave_conversation_metric_ledger', where: '' },
+  { name: 'weave_conversation_file_cleanup', where: '' },
+  { name: 'weave_session_layouts', where: "WHERE owner LIKE 'conv:%' OR owner LIKE 'room:%'" },
 ];
 
 if (fs.existsSync(dbPath)) {
@@ -119,7 +119,7 @@ if (fs.existsSync(dbPath)) {
       const backupDir = path.join(dataDir, 'backups', 'sqlite');
       fs.mkdirSync(backupDir, { recursive: true });
       const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-      const backupFile = path.join(backupDir, `studio.sqlite.pre-spatial-reset-${stamp}.sqlite`);
+      const backupFile = path.join(backupDir, `weave.sqlite.pre-spatial-reset-${stamp}.sqlite`);
       db.prepare('VACUUM INTO ?').run(backupFile);
       console.log(`  [backup] 已创建 SQLite 快照：${backupFile}`);
 
@@ -141,7 +141,7 @@ if (fs.existsSync(dbPath)) {
     db.close();
   }
 } else {
-  console.log('  [sqlite] studio.sqlite 不存在，跳过数据库清理。');
+  console.log('  [sqlite] weave.sqlite 不存在，跳过数据库清理。');
 }
 
 if (execute) {

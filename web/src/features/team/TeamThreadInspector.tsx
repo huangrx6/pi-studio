@@ -154,7 +154,7 @@ export function TeamThreadInspector({
   async function handleTrustSetup() {
     try {
       await window.piApi.teamTrustWorktreeSetup(thread.workspace, true);
-      toast.success('已信任此项目的 Worktree Setup / Verify 脚本');
+      toast.success('已信任此项目的初始化与验证脚本');
       await onRefresh();
     } catch (cause) {
       toast.error(errorText(cause));
@@ -382,8 +382,8 @@ export function TeamThreadInspector({
               </div>
               <dl className="t2-insp-kv">
                 <div>
-                  <dt>隔离模式</dt>
-                  <dd>{thread.isolation === 'worktree' ? 'Git Worktree 隔离' : '共享主工作目录'}</dd>
+                  <dt>代码隔离</dt>
+                  <dd>{thread.isolation === 'worktree' ? '独立分支副本' : '直接改当前目录'}</dd>
                 </div>
                 {thread.branchName && (
                   <div>
@@ -393,13 +393,13 @@ export function TeamThreadInspector({
                 )}
                 {thread.baseBranch && (
                   <div>
-                    <dt>基线</dt>
+                    <dt>基准分支</dt>
                     <dd><PathLabel path={thread.baseBranch} /></dd>
                   </div>
                 )}
                 {thread.inputKeys?.length > 0 && (
                   <div>
-                    <dt>订阅黑板键</dt>
+                    <dt>共享数据项</dt>
                     <dd><code>{thread.inputKeys.join(', ')}</code></dd>
                   </div>
                 )}
@@ -407,7 +407,7 @@ export function TeamThreadInspector({
 
               {worktreeSetup?.exists && !worktreeSetup.trusted && worktreeSetup.hasCommands && (
                 <div className="t2-inline-alert is-warning">
-                  <span>检测到项目 Worktree 脚本（尚未信任）</span>
+                  <span>检测到项目初始化脚本（尚未信任）</span>
                   <button type="button" className="t2-btn t2-btn-sm" onClick={() => void handleTrustSetup()}>
                     <ShieldCheck size={12} />
                     <span>信任脚本</span>

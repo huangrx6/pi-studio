@@ -38,7 +38,7 @@ function NavigationDrawer({ mode, route, onClose, onNavigate, onOpenSettings, lo
   const links: LocationLink[] = local ? locationLinks : [
     { id: 'desktop', icon: LayoutDashboard, label: '项目空间', select: () => onNavigate({ level: 'desktop' }) },
     { id: 'scratchpad', icon: Zap, label: '临时对话', select: () => onNavigate({ level: 'scratchpad' }) },
-    { id: 'capabilities', icon: Grid2x2, label: '能力中心', select: () => onNavigate({ level: 'capabilities', tab: 'bots' }) },
+    { id: 'capabilities', icon: Grid2x2, label: '能力中心', select: () => onNavigate({ level: 'capabilities', tab: 'plugins' }) },
     { id: 'settings', icon: Settings, label: '系统设置', select: onOpenSettings },
   ];
   const close = () => void dismiss(onClose);

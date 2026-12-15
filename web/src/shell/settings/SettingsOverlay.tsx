@@ -14,14 +14,10 @@ import { DeferredSettingsBoundary } from '../../shared/settings/DeferredSettings
 import { SettingsToast } from '../../shared/settings/SettingsToast';
 import type { AppearanceSettingsProps } from '../../features/appearance/appearance-controls';
 
-const loadAgentToolsSettings = () => import('../../features/tools/AgentToolsSettings');
-const loadHarnessSettings = () => import('../../features/harness/HarnessSettings');
-const loadPermissionPolicySettings = () => import('../../features/permissions/PermissionPolicySettings');
 const loadSecretVaultSettings = () => import('../../features/secrets/SecretVaultSettings');
 const loadAgentsSettings = () => import('../../features/agents/AgentsSettings');
-const loadSubagentSettings = () => import('../../features/subagents/SubagentSettings');
-const loadTeamEnginesSettings = () => import('../../features/team/TeamEnginesSettings');
-const loadTeamOrchestrationSettings = () => import('../../features/team/TeamOrchestrationSettings');
+const loadAgentRolesSettings = () => import('../../features/agents/AgentRolesSettings');
+const loadAgentProfilesSettings = () => import('../../features/agents/AgentProfilesSettings');
 const loadUsageSettings = () => import('../../features/usage/UsageSettings');
 const loadRequestEventsSettings = () => import('../../features/usage/RequestEventsSettings');
 const loadArchivedConversationsSettings = () => import('../../features/archives/ArchivedConversationsSettings');
@@ -51,12 +47,8 @@ const TAB_PRELOADERS: Record<string, Array<() => Promise<unknown>>> = {
   usage: [loadUsageSettings],
   'request-events': [loadRequestEventsSettings],
   agents: [loadAgentsSettings],
-  subagents: [loadSubagentSettings],
-  'team-engines': [loadTeamEnginesSettings],
-  'team-orchestration': [loadTeamOrchestrationSettings],
-  tools: [loadAgentToolsSettings],
-  permissions: [loadPermissionPolicySettings],
-  harness: [loadHarnessSettings],
+  'agent-profiles': [loadAgentProfilesSettings],
+  'agent-roles': [loadAgentRolesSettings],
   secrets: [loadSecretVaultSettings],
   'floating-workspace': [loadFloatingWorkspaceSettings],
   terminal: [loadTerminalSettings],
@@ -76,14 +68,10 @@ export function preloadSettingsTab(id: string) {
   for (const load of loaders) void load().catch(() => {});
 }
 
-const AgentToolsSettings = lazy(async () => ({ default: (await loadAgentToolsSettings()).AgentToolsSettings }));
-const HarnessSettings = lazy(async () => ({ default: (await loadHarnessSettings()).HarnessSettings }));
-const PermissionPolicySettings = lazy(async () => ({ default: (await loadPermissionPolicySettings()).PermissionPolicySettings }));
 const SecretVaultSettings = lazy(async () => ({ default: (await loadSecretVaultSettings()).SecretVaultSettings }));
 const AgentsSettings = lazy(async () => ({ default: (await loadAgentsSettings()).AgentsSettings }));
-const SubagentSettings = lazy(async () => ({ default: (await loadSubagentSettings()).SubagentSettings }));
-const TeamEnginesSettings = lazy(async () => ({ default: (await loadTeamEnginesSettings()).TeamEnginesSettings }));
-const TeamOrchestrationSettings = lazy(async () => ({ default: (await loadTeamOrchestrationSettings()).TeamOrchestrationSettings }));
+const AgentRolesSettings = lazy(async () => ({ default: (await loadAgentRolesSettings()).AgentRolesSettings }));
+const AgentProfilesSettings = lazy(async () => ({ default: (await loadAgentProfilesSettings()).AgentProfilesSettings }));
 const UsageSettings = lazy(async () => ({ default: (await loadUsageSettings()).UsageSettings }));
 const RequestEventsSettings = lazy(async () => ({ default: (await loadRequestEventsSettings()).RequestEventsSettings }));
 const ArchivedConversationsSettings = lazy(async () => ({ default: (await loadArchivedConversationsSettings()).ArchivedConversationsSettings }));
@@ -173,6 +161,8 @@ export function SettingsOverlay({
     openRequestEvents,
     openModelPricing,
     agentSection,
+    agentRolesSection,
+    agentProfileSection,
     settingsData: data,
     settingsContentRef: contentRef,
     resourceWriteBusy,
@@ -221,7 +211,9 @@ export function SettingsOverlay({
   const activeMainToolProfile = data?.toolProfiles?.profiles.find(
     item => item.id === data.toolProfiles.activeMainProfileId,
   );
-  const needsSnapshot = tab === 'models' || tab === 'tools' || tab === 'harness' || tab === 'about';
+  const needsSnapshot = tab === 'models'
+    || (tab === 'agent-profiles' && agentProfileSection !== 'permissions')
+    || tab === 'about';
   const waitingForSnapshot = needsSnapshot && !data && !settingsError;
   const frameKey = `${tab}:${waitingForSnapshot ? 'loading' : 'ready'}`;
 
@@ -311,15 +303,6 @@ export function SettingsOverlay({
                     void controller.closeSettings({ restoreFocus: false }).then(closed => { if (closed) onOpenGitChanges(); });
                   } : undefined}
                 />}
-                {tab === 'permissions' && (
-                  <PermissionPolicySettings
-                    cwd={permission.cwd}
-                    sessionId={permission.sessionId}
-                    initialProfiles={data?.permissionProfiles}
-                    onPolicyChanged={permission.onPolicyChanged}
-                    onProfilesUpdated={(permissionProfiles) => updateData((current) => ({ ...current, permissionProfiles }))}
-                  />
-                )}
                 {tab === 'archives' && <ArchivedConversationsSettings {...archives} />}
                 {tab === 'storage' && (
                   <DeviceStorageSettings
@@ -328,74 +311,37 @@ export function SettingsOverlay({
                     onOpenLogs={onOpenLogs}
                   />
                 )}
-                {data && tab === 'tools' && (
-                  <AgentToolsSettings
-                    cwd={workspace}
-                    initialProfiles={data.toolProfiles}
-                    mcpServers={data.mcp}
-                    onOpenMcp={() => void controller.selectPluginSection('mcp')}
-                    onOpenExtensions={() => void controller.selectPluginSection('extensions')}
-                    onSaved={(snapshot) => updateData((current) => ({
-                      ...current,
-                      ...(snapshot.agentTools ? { agentTools: snapshot.agentTools } : {}),
-                      toolProfiles: snapshot.toolProfiles,
-                      ...(snapshot.temporaryCapabilities ? { temporaryCapabilities: snapshot.temporaryCapabilities } : {}),
-                    }))}
-                  />
-                )}
-                {data && tab === 'harness' && (
-                  <HarnessSettings
-                    key={workspace}
-                    cwd={workspace}
-                    initial={data.harness}
-                    enabledTools={[
-                      ...data.agentTools.enabled.filter(name => !name.startsWith('mcp__')),
-                      ...(data.mcp || []).flatMap(server => server.tools?.filter(tool => tool.enabled).map(tool => tool.name) || []),
-                    ]}
-                    onUpdated={(harness) => updateData((current) => ({ ...current, harness }))}
-                  />
-                )}
                 {tab === 'agents' && (
                   <AgentsSettings
-                    section={agentSection || 'main'}
+                    section={agentSection || 'engines'}
                     onSectionChange={(section) => void controller.selectAgentSection(section)}
                     cwd={workspace}
                     workspaces={workspaces}
-                    toolProfiles={data?.toolProfiles}
-                    permissionProfiles={data?.permissionProfiles}
-                    harness={data?.harness}
-                    temporaryCapabilities={data?.temporaryCapabilities}
-                    onToolProfilesChange={(toolProfiles, temporaryCapabilities) => updateData((current) => {
-                      const main = toolProfiles.profiles.find(p => p.id === toolProfiles.activeMainProfileId);
-                      return {
-                        ...current,
-                        toolProfiles,
-                        ...(main ? { agentTools: { enabled: main.enabled, sources: main.sources } } : {}),
-                        ...(temporaryCapabilities ? { temporaryCapabilities } : {}),
-                      };
-                    })}
-                    onPermissionProfilesChange={(permissionProfiles) => updateData((current) => ({ ...current, permissionProfiles }))}
-                    onHarnessChange={(harness) => updateData((current) => ({ ...current, harness }))}
+                    enabledAgentTools={activeMainToolProfile?.enabled}
+                    focusWorktreesToken={settingsFocus?.kind === 'subagent-worktrees' ? settingsFocus.id : undefined}
                     onOpenTab={(target) => select(target)}
                   />
                 )}
-                {tab === 'subagents' && (
-                  <SubagentSettings
+                {tab === 'agent-roles' && (
+                  <AgentRolesSettings
+                    section={agentRolesSection || 'bots'}
+                    onSectionChange={(section) => void controller.selectAgentRolesSection(section)}
+                    workspaces={workspaces}
+                    onOpenSettings={(page) => select(page || 'agents')}
+                  />
+                )}
+                {tab === 'agent-profiles' && (
+                  <AgentProfilesSettings
+                    section={agentProfileSection || 'tools'}
+                    onSectionChange={(section) => void controller.selectAgentProfileSection(section)}
                     cwd={workspace}
                     workspaces={workspaces}
-                    enabledAgentTools={activeMainToolProfile?.enabled}
-                    onOpenAgentTools={() => select('tools')}
-                    focusWorktreesToken={settingsFocus?.kind === 'subagent-worktrees' ? settingsFocus.id : undefined}
-                  />
-                )}
-                {tab === 'team-engines' && (
-                  <TeamEnginesSettings
-                    onOpenOrchestration={() => select('team-orchestration')}
-                  />
-                )}
-                {tab === 'team-orchestration' && (
-                  <TeamOrchestrationSettings
-                    onOpenEngines={() => select('team-engines')}
+                    data={data}
+                    permission={permission}
+                    onOpenMcp={() => void controller.selectPluginSection('mcp')}
+                    onOpenExtensions={() => void controller.selectPluginSection('extensions')}
+                    onRetrySnapshot={() => void controller.refreshSettingsSnapshot()}
+                    onUpdateData={updateData}
                   />
                 )}
                 {tab === 'usage' && (

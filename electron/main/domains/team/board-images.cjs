@@ -19,7 +19,7 @@ function getAnswer(threadId, eventId) {
 }
 
 function checkImageSlot(eventId) {
-  const { n } = getStudioDatabase().db.prepare('SELECT COUNT(*) AS n FROM team_board_images WHERE event_id = ?').get(eventId);
+  const { n } = getStudioDatabase().db.prepare('SELECT COUNT(*) AS n FROM weave_team_board_images WHERE event_id = ?').get(eventId);
   if (n + Number(pendingImages.has(eventId)) >= MAX_IMAGES) throw new Error('每轮最多可贴 6 张图片');
 }
 
@@ -43,7 +43,7 @@ function listBoardAssets(events) {
   const map = new Map();
   if (!ids.length) return map;
   const rows = getStudioDatabase().db.prepare(
-    'SELECT event_id, asset_id, alt FROM team_board_images WHERE event_id IN (SELECT value FROM json_each(?)) ORDER BY rowid',
+    'SELECT event_id, asset_id, alt FROM weave_team_board_images WHERE event_id IN (SELECT value FROM json_each(?)) ORDER BY rowid',
   ).all(JSON.stringify(ids));
   for (const row of rows) {
     if (!ASSET_ID.test(row.asset_id)) continue;
@@ -120,7 +120,7 @@ function parseImageDataUrl(dataUrl) {
 function attachEventImages(eventId, images) {
   if (!Array.isArray(images) || !images.length) return [];
   const db = getStudioDatabase().db;
-  const { n } = db.prepare('SELECT COUNT(*) AS n FROM team_board_images WHERE event_id = ?').get(eventId);
+  const { n } = db.prepare('SELECT COUNT(*) AS n FROM weave_team_board_images WHERE event_id = ?').get(eventId);
   const remaining = Math.max(0, MAX_IMAGES - n);
   const out = [];
   for (const item of images.slice(0, remaining)) {
@@ -128,7 +128,7 @@ function attachEventImages(eventId, images) {
     const { mime, bytes } = parseImageDataUrl(item.dataUrl);
     const assetId = 'asset_' + randomUUID();
     const label = caption(item.alt);
-    db.prepare('INSERT INTO team_board_images(asset_id, event_id, alt, mime, data) VALUES(?, ?, ?, ?, ?)')
+    db.prepare('INSERT INTO weave_team_board_images(asset_id, event_id, alt, mime, data) VALUES(?, ?, ?, ?, ?)')
       .run(assetId, eventId, label, mime, bytes);
     out.push({ assetId, alt: label, removable: false, ownerEventId: eventId });
   }
@@ -138,7 +138,7 @@ function attachEventImages(eventId, images) {
 function readEventImages(eventId) {
   if (!eventId) return [];
   const rows = getStudioDatabase().db.prepare(
-    'SELECT alt, mime, data FROM team_board_images WHERE event_id = ? ORDER BY rowid',
+    'SELECT alt, mime, data FROM weave_team_board_images WHERE event_id = ? ORDER BY rowid',
   ).all(eventId);
   const out = [];
   for (const row of rows) {
@@ -162,7 +162,7 @@ function teamBoardAttachImage(threadId, { answerEventId, dataUrl, alt } = {}) {
   const db = getStudioDatabase().db;
   const assetId = 'asset_' + randomUUID();
   const label = caption(alt);
-  db.prepare('INSERT INTO team_board_images(asset_id, event_id, alt, mime, data) VALUES(?, ?, ?, ?, ?)')
+  db.prepare('INSERT INTO weave_team_board_images(asset_id, event_id, alt, mime, data) VALUES(?, ?, ?, ?, ?)')
     .run(assetId, event.id, label, mime, bytes);
   return { assetId, alt: label, removable: true };
 }
@@ -170,7 +170,7 @@ function teamBoardAttachImage(threadId, { answerEventId, dataUrl, alt } = {}) {
 function teamBoardImage(threadId, { answerEventId, assetId } = {}) {
   if (typeof assetId !== 'string' || !ASSET_ID.test(assetId) || !getThreadImageEvent(threadId, answerEventId)) return null;
   const row = getStudioDatabase().db.prepare(
-    'SELECT mime, data FROM team_board_images WHERE event_id = ? AND asset_id = ?',
+    'SELECT mime, data FROM weave_team_board_images WHERE event_id = ? AND asset_id = ?',
   ).get(answerEventId, assetId);
   if (!row) return null;
   const bytes = Buffer.from(row.data);
@@ -180,7 +180,7 @@ function teamBoardImage(threadId, { answerEventId, assetId } = {}) {
 function teamBoardRemoveImage(threadId, { answerEventId, assetId } = {}) {
   if (typeof assetId !== 'string' || !ASSET_ID.test(assetId) || !getAnswer(threadId, answerEventId)) return false;
   const result = getStudioDatabase().db.prepare(
-    'DELETE FROM team_board_images WHERE event_id = ? AND asset_id = ?',
+    'DELETE FROM weave_team_board_images WHERE event_id = ? AND asset_id = ?',
   ).run(answerEventId, assetId);
   return result.changes === 1;
 }

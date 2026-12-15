@@ -332,8 +332,11 @@ test('the workbench uses only canvas and sidebar fills for its resting surfaces'
       }
       assert.equal(t['--bg'], t['--surface-canvas']);
       assert.notEqual(t['--bg'], fill);
-      for (const key of ['--sidebar-bg', '--surface', '--surface-soft', '--surface-raised', '--surface-floating', '--overlay-surface', '--dialog-surface', '--composer-surface', '--settings-control-bg', '--inline-code-bg']) {
+      for (const key of ['--sidebar-bg', '--surface', '--surface-soft', '--surface-raised', '--composer-surface', '--settings-control-bg', '--inline-code-bg']) {
         assert.equal(t[key], fill, `${mode} ${paletteName} ${key} must use the shared fill`);
+      }
+      for (const key of ['--surface-floating', '--overlay-surface', '--dialog-surface']) {
+        assert.equal(t[key], t['--studio-surface'], `${mode} ${paletteName} ${key} must use --studio-surface (pure white in light, elevated chrome in dark)`);
       }
       assert.equal(t['--settings-card-bg'], t['--studio-surface']);
       assert.equal(t['--settings-nav-bg'], t['--studio-surface']);

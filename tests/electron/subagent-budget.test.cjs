@@ -45,7 +45,7 @@ test('v17 migration seeds accounting from retained v16 telemetry exactly once', 
   let db = createStudioDatabase(filename);
   try {
     db.recordMetricRequest({ requestId: 'migrate-1', conversationId: '92', input: 9, cost: 0.5 });
-    db.db.exec('DROP TABLE conversation_metric_ledger; PRAGMA user_version = 16');
+    db.db.exec('DROP TABLE weave_conversation_metric_ledger; PRAGMA user_version = 16');
     db.close();
     db = createStudioDatabase(filename);
     assert.deepEqual(db.metricTotalsForConversation(92), { requests: 1, tokens: 9, cost: 0.5 });

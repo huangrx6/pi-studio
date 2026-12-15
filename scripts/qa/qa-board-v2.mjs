@@ -71,10 +71,10 @@ try {
   const db = new DatabaseSync(path.join(profile,'studio.sqlite'));
   db.exec('PRAGMA busy_timeout = 5000; BEGIN IMMEDIATE');
   const now=Date.now();
-  db.prepare('INSERT OR IGNORE INTO workspaces(cwd,name,hidden,position,created_at,updated_at) VALUES(?,?,0,?,?,?)')
+  db.prepare('INSERT OR IGNORE INTO weave_workspaces(cwd,name,hidden,position,created_at,updated_at) VALUES(?,?,0,?,?,?)')
     .run(workspace,'Studio Atlas',0,now,now);
-  const add = db.prepare('INSERT INTO team_threads(id,workspace,seq_no,title,description,display_state,internal_substate,kind,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)');
-  const event=db.prepare('INSERT INTO team_thread_events(id,thread_id,turn_no,kind,content,payload_json,resolved,created_at) VALUES(?,?,1,?,?,?,1,?)');
+  const add = db.prepare('INSERT INTO weave_team_threads(id,workspace,seq_no,title,description,display_state,internal_substate,kind,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)');
+  const event=db.prepare('INSERT INTO weave_team_thread_events(id,thread_id,turn_no,kind,content,payload_json,resolved,created_at) VALUES(?,?,1,?,?,?,1,?)');
   cases.forEach(([id,title,answer],i)=>{
     add.run(id,workspace,i+1,title,title,'ready','answered','standalone',now,now-i);
     event.run(id+'-q',id,'user_message',title,'{}',now+1);

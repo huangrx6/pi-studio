@@ -31,7 +31,10 @@ test('invalid and credential-bearing proxy URLs never overwrite persisted settin
     assert.throws(() => saveNetworkSettings({ mode: 'manual', proxyUrl }));
     assert.deepEqual(getNetworkSettings(), previous);
   }
-  assert.throws(() => normalizeNetworkSettings({ mode: 'manual', proxyUrl: '' }));
+  assert.deepEqual(normalizeNetworkSettings({ mode: 'manual', proxyUrl: '' }), {
+    mode: 'manual', proxyUrl: '', bypassRules: '',
+  });
+  assert.deepEqual(proxyConfig({ mode: 'manual', proxyUrl: '', bypassRules: '' }), { mode: 'direct' });
   assert.throws(() => normalizeNetworkSettings({ mode: 'other' }));
   assert.throws(() => normalizeNetworkSettings({ mode: 'manual', proxyUrl: 'http://localhost:7897', bypassRules: '<-loopback>' }));
   assert.throws(() => normalizeNetworkSettings({ mode: 'manual', proxyUrl: 'http://localhost:7897', bypassRules: 'host\nother' }));

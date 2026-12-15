@@ -1,9 +1,9 @@
 /**
  * Studio 自有的数据目录与路径。
  *
- * 业务数据（SQLite、技能、扩展、背景、附件）放在 `~/.pi-studio`，与 Chromium
+ * 业务数据（SQLite、技能、扩展、背景、附件）放在 `~/.weave`，与 Chromium
  * 自己的缓存、Cookies、单实例锁分开：Electron 的 `userData` 仍留在系统默认的
- * `~/Library/Application Support/pi-studio`，用户打开 `~/.pi-studio` 只会看到
+ * `~/Library/Application Support/Weave`，用户打开 `~/.weave` 只会看到
  * 自己关心的内容。
  *
  * `PI_STUDIO_USER_DATA` 覆盖时两者合一，测试与 QA 才能用一次性目录跑完整应用。
@@ -13,8 +13,9 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 
-const STUDIO_DATA_DIRECTORY = '.pi-studio';
-const STUDIO_DEV_DATA_DIRECTORY = '.pi-studio-dev';
+const STUDIO_DATA_DIRECTORY = '.weave';
+const STUDIO_DEV_DATA_DIRECTORY = '.weave-dev';
+const DATABASE_NAME = 'weave.sqlite';
 const STUDIO_MANAGED_DATA_DIR = 'data';
 const STUDIO_CACHE_DIR = 'cache';
 const PLUGIN_CATALOG_CACHE_DIR = 'plugin-catalogs';
@@ -38,7 +39,7 @@ function isDevDataRoot() {
   return process.env.PI_STUDIO_DEV === '1' || isUnpackagedElectron();
 }
 
-/** Studio 业务数据根目录。开发模式或未打包 Electron 默认隔离到 `~/.pi-studio-dev`，保证每个数据根单写者。 */
+/** Studio 业务数据根目录。开发模式或未打包 Electron 默认隔离到 `~/.weave-dev`，保证每个数据根单写者。 */
 function studioDataDirectory() {
   if (process.env.PI_STUDIO_USER_DATA) {
     return path.resolve(process.env.PI_STUDIO_USER_DATA);
@@ -165,6 +166,7 @@ function globalInstructionStatus() {
 }
 
 module.exports = {
+  DATABASE_NAME,
   DOWNLOADS_DIRECTORY,
   PLUGIN_CATALOG_CACHE_DIR,
   PLUGIN_DATA_DIRECTORY,

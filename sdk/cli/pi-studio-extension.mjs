@@ -714,9 +714,9 @@ node /path/to/pi-studio/sdk/cli/pi-studio-extension.mjs pack . --scope user --ou
 Commit the source, then publish a signed-in GitHub release:
 
 \`\`\`sh
-node /path/to/pi-studio/sdk/cli/pi-studio-extension.mjs keygen --out ~/.pi-studio/keys
-node /path/to/pi-studio/sdk/cli/pi-studio-extension.mjs sign . --private-key ~/.pi-studio/keys/publisher-private.pem --scope user
-node /path/to/pi-studio/sdk/cli/pi-studio-extension.mjs verify . --public-key ~/.pi-studio/keys/publisher-public.pem --scope user
+node /path/to/pi-studio/sdk/cli/pi-studio-extension.mjs keygen --out ~/.weave/keys
+node /path/to/pi-studio/sdk/cli/pi-studio-extension.mjs sign . --private-key ~/.weave/keys/publisher-private.pem --scope user
+node /path/to/pi-studio/sdk/cli/pi-studio-extension.mjs verify . --public-key ~/.weave/keys/publisher-public.pem --scope user
 node /path/to/pi-studio/sdk/cli/pi-studio-extension.mjs publish . --repo owner/repository --notes RELEASE.md --scope user
 \`\`\`
 

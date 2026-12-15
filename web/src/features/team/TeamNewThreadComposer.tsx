@@ -51,10 +51,10 @@ const LAUNCH_MODES: Array<{
   hint: string;
   icon: typeof Zap;
 }> = [
-  { id: 'direct', label: '直接执行', hint: '单线程立即在独立环境编码交付', icon: Zap },
-  { id: 'plan', label: '主控拆解', hint: '先规划多子线程 DAG，经你批准后并行执行', icon: Workflow },
-  { id: 'autonomous', label: '自动交付', hint: '全自动主控分派，测试及独立审查通过后合入当前本地分支', icon: Workflow },
-  { id: 'race', label: '方案竞速 ×N', hint: '用多个引擎/预设并行实现，完成后对比择优', icon: Swords },
+  { id: 'direct', label: '直接执行', hint: '立即开始执行任务，不先出计划', icon: Zap },
+  { id: 'plan', label: '先做计划', hint: '先拆解执行步骤，等你确认后再分工并行', icon: Workflow },
+  { id: 'autonomous', label: '自动交付', hint: '自动拆解并并行完成，测试与审查通过后合并到本地', icon: Workflow },
+  { id: 'race', label: '多方案对比', hint: '用多个引擎同时实现，完成后对比择优', icon: Swords },
 ];
 
 type ActorSelection =
@@ -292,7 +292,7 @@ export function TeamNewThreadComposer({
           </span>
           <h1>发派一条新的协作线程</h1>
           <p>
-            无需先建群或建任务卡：选好引擎或 Bot 预设、描述目标即可在隔离 Worktree 中启动。
+            选好引擎或角色、写下目标，即可在独立副本中安全开始。
           </p>
         </div>
 
@@ -321,11 +321,11 @@ export function TeamNewThreadComposer({
             className="t2-composer-textarea"
             value={prompt}
             placeholder={
-              launchMode === 'autonomous' ? '描述需求，主控将自动分派并合入本地分支。使用项目验收命令，未配置时运行 node --test。'
+              launchMode === 'autonomous' ? '描述需求和验收标准，系统会自动拆解并在测试通过后合并到本地。'
                 : launchMode === 'plan'
-                ? '描述复杂研发目标：主控将先拆解 DAG 方案，经你批准后并行派发子线程…'
+                ? '描述复杂目标：先拆解为清晰的执行步骤，等你确认后再分工并行…'
                 : launchMode === 'race'
-                  ? '描述需要多个引擎同时探索的实现方案，完成后并排对比 Diff 与测试结果…'
+                  ? '描述需要多个引擎同时探索的方案，完成后并排对比改动与测试结果…'
                   : '描述要完成的任务、Bug 修复或代码改造… (Enter 发送，Shift+Enter 换行)'
             }
             disabled={submitting || !cwd}
@@ -466,11 +466,11 @@ export function TeamNewThreadComposer({
               <button
                 type="button"
                 className="t2-ctrl-btn"
-                title={isolation === 'worktree' ? '在独立 Git Worktree 隔离分支中运行' : '直接在当前主工作目录运行'}
+                title={isolation === 'worktree' ? '在独立分支副本中运行，不影响当前主目录' : '直接在当前项目目录中修改'}
                 onClick={() => setIsolation((prev) => (prev === 'worktree' ? 'workspace' : 'worktree'))}
               >
                 {isolation === 'worktree' ? <GitBranch size={13} /> : <Layers size={13} />}
-                <span>{isolation === 'worktree' ? 'Worktree 隔离' : '共享主目录'}</span>
+                <span>{isolation === 'worktree' ? '独立副本' : '直接改主目录'}</span>
               </button>
 
               {/* Control 3: Launch Mode */}
@@ -573,10 +573,10 @@ export function TeamNewThreadComposer({
             onClick={() => onNavigate({ view: 'members' })}
           >
             <Bot size={13} />
-            <span>管理 Bot 预设与角色模板</span>
+            <span>管理角色预设与模板</span>
           </button>
           <span>·</span>
-          <span>每条线程默认独立 Worktree，交付前不污染主分支</span>
+          <span>每个任务默认在独立分支副本中运行，合并前不影响主分支</span>
         </div>
       </div>
     </div>

@@ -230,7 +230,7 @@ export function SubagentProfileEditor({ initial, cwd, onClose, onSave, children,
       </section>
       <RoleRuntimeFields overrides={draft.runtimeOverrides} defaults={resources.defaults} onChange={changeOverride}
         harnessCustomized={Boolean(draft.harnessId)}>
-        <div className="role-editor-row role-runtime-wide-field"><span>Harness 配置</span><Select label="角色 Harness 配置" value={draft.harnessId}
+        <div className="role-editor-row role-runtime-wide-field"><span>提示词方案</span><Select label="角色提示词方案" value={draft.harnessId}
           options={selectOptions(resources.harnesses, draft.harnessId, '跟随当前工作区')} onChange={value => update('harnessId', value)} /></div>
         {resources.toolProfiles && <div className="role-editor-row role-runtime-wide-field"><span>工具方案</span><Select label="角色工具方案" value={draft.toolProfileId || ''}
           options={selectOptions(resources.toolProfiles, draft.toolProfileId || '', '跟随父智能体')} onChange={value => update('toolProfileId', value || undefined)} /></div>}

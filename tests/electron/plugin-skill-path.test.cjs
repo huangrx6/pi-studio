@@ -53,7 +53,7 @@ test('a skill name cannot escape the plugin skill directory when a plugin is ins
   });
 
   assert.equal(fs.readFileSync(sentinel, 'utf8'), 'keep me\n', 'the referenced directory must survive');
-  const rows = getStudioDatabase().db.prepare('SELECT name, path FROM skill_installations').all();
+  const rows = getStudioDatabase().db.prepare('SELECT name, path FROM weave_skill_installations').all();
   assert.equal(rows.length, 1);
   const skillRoot = path.join(pluginsRoot(), 'evil-plugin', 'skills');
   assert.equal(path.dirname(path.resolve(rows[0].path)), path.resolve(skillRoot));
@@ -70,7 +70,7 @@ test('a normal skill name still becomes its own directory', async () => {
     acceptedPermissions: [],
     acceptedExecution: true,
   });
-  const rows = getStudioDatabase().db.prepare("SELECT path FROM skill_installations WHERE name = 'code-review'").all();
+  const rows = getStudioDatabase().db.prepare("SELECT path FROM weave_skill_installations WHERE name = 'code-review'").all();
   assert.equal(rows.length, 1);
   assert.equal(path.basename(rows[0].path), 'code-review');
 });

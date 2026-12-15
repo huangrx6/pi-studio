@@ -42,15 +42,15 @@ const {getStudioDatabase,closeStudioDatabase} = await import('../../electron/mai
 let proc, app, page;
 try {
   const studio=getStudioDatabase(),{db}=studio;
-  db.prepare('ATTACH DATABASE ? AS dev').run('file:'+os.homedir()+'/.pi-studio-dev/pi-studio.sqlite?mode=ro');
+  db.prepare('ATTACH DATABASE ? AS dev').run('file:'+os.homedir()+'/.weave-dev/weave.sqlite?mode=ro');
   const columns=t=>db.prepare('pragma table_info('+t+')').all().map(c=>c.name).join(',');
   const selected="('opencode-go','zhipu')";
-  db.exec(`INSERT INTO model_providers SELECT ${columns('model_providers')} FROM dev.model_providers WHERE id IN ${selected};
-    INSERT INTO model_catalog SELECT ${columns('model_catalog')} FROM dev.model_catalog WHERE provider_id IN ${selected} AND enabled=1;
-    INSERT INTO credentials SELECT ${columns('credentials')} FROM dev.credentials WHERE provider_id IN ${selected} AND json_extract(value,'$.format')='safeStorage-v1';
-    INSERT OR REPLACE INTO settings SELECT * FROM dev.settings WHERE key IN ('studio.models.defaultModelRef','studio.models.catalogRevision','studio.permissions.profiles.v1','studio.team.unifiedRolesMigrated.v2');
-    INSERT INTO team_bots SELECT ${columns('team_bots')} FROM dev.team_bots WHERE id IN (SELECT json_extract(value,'$.id') FROM json_each((SELECT value FROM dev.settings WHERE key='studio.subagentProfiles.v1')) WHERE json_extract(value,'$.name') in ('Leader','资料分析员','全栈实现','独立审查'));
-    INSERT OR REPLACE INTO settings SELECT key,(SELECT json_group_array(json(j.value)) FROM json_each(s.value) j WHERE json_extract(j.value,'$.id') IN (SELECT id FROM team_bots)),updated_at FROM dev.settings s WHERE key='studio.subagentProfiles.v1';
+  db.exec(`INSERT INTO weave_model_providers SELECT ${columns('weave_model_providers')} FROM dev.weave_model_providers WHERE id IN ${selected};
+    INSERT INTO weave_model_catalog SELECT ${columns('weave_model_catalog')} FROM dev.weave_model_catalog WHERE provider_id IN ${selected} AND enabled=1;
+    INSERT INTO weave_credentials SELECT ${columns('weave_credentials')} FROM dev.weave_credentials WHERE provider_id IN ${selected} AND json_extract(value,'$.format')='safeStorage-v1';
+    INSERT OR REPLACE INTO weave_settings SELECT * FROM dev.weave_settings WHERE key IN ('studio.models.defaultModelRef','studio.models.catalogRevision','studio.permissions.profiles.v1','studio.team.unifiedRolesMigrated.v2');
+    INSERT INTO weave_team_bots SELECT ${columns('weave_team_bots')} FROM dev.weave_team_bots WHERE id IN (SELECT json_extract(value,'$.id') FROM json_each((SELECT value FROM dev.weave_settings WHERE key='studio.subagentProfiles.v1')) WHERE json_extract(value,'$.name') in ('Leader','资料分析员','全栈实现','独立审查'));
+    INSERT OR REPLACE INTO weave_settings SELECT key,(SELECT json_group_array(json(j.value)) FROM json_each(s.value) j WHERE json_extract(j.value,'$.id') IN (SELECT id FROM weave_team_bots)),updated_at FROM dev.weave_settings s WHERE key='studio.subagentProfiles.v1';
     DETACH DATABASE dev;`);
   studio.upsertWorkspace({cwd,name:'TaskBoard'});
   studio.setSetting('studio.teamSettings.v1',{boardAutoDraw:true,boardModelRef:'opencode-go/deepseek-v4.1-flash',maxAutoRelays:8,maxConcurrentTasks:4,autoCleanupWorktreeOnDelivery:true});

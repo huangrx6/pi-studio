@@ -30,7 +30,7 @@ function HarnessPolicyDialog({ snapshot, busy, commit, onClose, cwd }: {
   const confirmation = useActionConfirmation();
   const dirty = JSON.stringify(draft) !== JSON.stringify(snapshot.runtimePolicy);
   useSettingsDraftGuard({ label: '全局运行策略', dirty });
-  return <><SettingsDialog layout="page" wide title="全局运行策略" description="所有 Harness 方案共用。"
+  return <><SettingsDialog layout="page" wide title="全局运行策略" description="所有提示词方案共用。"
     action="保存策略" loading={false} busy={busy} unavailable={!dirty} error={null} onClose={onClose}
     autoFocusFirstField={false} onRequestClose={async dismiss => {
       if (!dirty || await confirmation.confirm({ title: '放弃未保存的策略更改？', confirmLabel: '放弃更改', tone: 'danger' })) await dismiss(onClose);
@@ -42,9 +42,10 @@ function HarnessPolicyDialog({ snapshot, busy, commit, onClose, cwd }: {
   </SettingsDialog>{confirmation.dialog}</>;
 }
 
-export function HarnessSettings({ cwd, initial, enabledTools, onUpdated }: {
+export function HarnessSettings({ cwd, initial, enabledTools, onUpdated, embedded = false }: {
   cwd: string; initial: HarnessSettingsSnapshot; enabledTools: string[];
   onUpdated?: (snapshot: HarnessSettingsSnapshot) => void;
+  embedded?: boolean;
 }) {
   const showToast = useSettingsToast();
   const seeded = initial ?? cachedHarnessByCwd.get(cwd);
@@ -66,6 +67,9 @@ export function HarnessSettings({ cwd, initial, enabledTools, onUpdated }: {
     setSnapshot(next);
     updated.current?.(next);
   }
+  useEffect(() => {
+    if (initial) setSnapshot(initial);
+  }, [initial]);
   useEffect(() => {
     cachedHarnessByCwd.set(cwd, snapshot);
   }, [cwd, snapshot]);
@@ -152,8 +156,8 @@ export function HarnessSettings({ cwd, initial, enabledTools, onUpdated }: {
     };
     open({ kind: 'create', source: { ...source, icon: null } });
   }
-  return <div className="settings-preference-page harness-settings">
-    <SettingsPageHeader title="提示词与运行" iconPosition="end" iconName="harness" meta="自定义 Weave 内置引擎的系统提示词、附加指令与运行策略；外部 CLI 引擎可在「外部 CLI 引擎」中按需选择绑定。" />
+  return <div className={embedded ? 'harness-settings is-embedded' : 'settings-preference-page harness-settings'}>
+    {!embedded && <SettingsPageHeader title="提示词与运行" iconPosition="end" iconName="harness" meta="自定义内置引擎的系统提示词、附加指令与运行策略；其他 CLI 引擎可在「执行引擎」中按需绑定。" />}
     <SettingsProfileLibrary title="配置方案" count={ready ? snapshot.profiles.length : 0} actions={<>
       <button type="button" className="settings-outline" disabled={loading || busy} onClick={() => void reload(true)}>
         <RotateCw aria-hidden="true" className={loading ? 'spin' : undefined} />刷新配置
@@ -163,9 +167,9 @@ export function HarnessSettings({ cwd, initial, enabledTools, onUpdated }: {
       <button ref={createButton} type="button" className="settings-save" aria-haspopup="dialog" disabled={!ready}
         onClick={createProfile}><Plus aria-hidden="true" />新建配置</button>
     </>}>
-      {loading && <div className="settings-loading-card"><LoadingState variant="section">正在刷新 Harness 配置…</LoadingState></div>}
+      {loading && <div className="settings-loading-card"><LoadingState variant="section">正在刷新提示词方案…</LoadingState></div>}
       {loadError && <div className="settings-load-error"><p role="alert">{loadError}</p>
-        <button type="button" className="settings-outline" onClick={() => void reload(true)}>重新加载 Harness 配置</button></div>}
+        <button type="button" className="settings-outline" onClick={() => void reload(true)}>重新加载提示词方案</button></div>}
       {ready && (() => {
         const bindingFor = (profile: HarnessProfile) => {
           const global = profile.id === snapshot.globalProfileId;

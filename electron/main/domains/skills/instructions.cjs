@@ -613,7 +613,7 @@ function discoverSkills(cwd) {
     },
   ];
   // Plugin-managed skill directories are registered in SQLite and live under
-  // ~/.pi-studio/plugins/<id>/skills/<name>. Discover each installation root.
+  // ~/.weave/plugins/<id>/skills/<name>. Discover each installation root.
   // Soft-disabled plugins keep files on disk but stay out of the skill catalog.
   try {
     const { getStudioDatabase } = require('../../core/studio-db.cjs');

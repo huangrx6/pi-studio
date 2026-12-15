@@ -30,6 +30,7 @@ type PermissionPolicySettingsProps = {
   cwd?: string;
   sessionId?: string;
   className?: string;
+  embedded?: boolean;
   initialProfiles?: PermissionProfilesSnapshot;
   onPolicyChanged?: (state: PermissionPolicyState) => void;
   onProfilesUpdated?: (snapshot: PermissionProfilesSnapshot) => void;
@@ -78,6 +79,7 @@ function PermissionPolicyWorkspace({
   cwd = '',
   sessionId = '',
   className = '',
+  embedded = false,
   initialProfiles,
   onPolicyChanged,
   onProfilesUpdated,
@@ -327,15 +329,15 @@ function PermissionPolicyWorkspace({
 
   const ready = Boolean(profilesSnapshot) && !loadError;
   const bodyReveal = useDeferredEnter(ready);
-  const pageClass = `settings-preference-page permission-policy ${className}`.trim();
+  const pageClass = `${embedded ? 'permission-policy is-embedded' : 'settings-preference-page permission-policy'} ${className}`.trim();
 
   return <div className={pageClass} aria-label="权限策略">
-    <SettingsPageHeader
+    {!embedded && <SettingsPageHeader
       title="权限策略"
       iconPosition="end"
       iconName="permissions"
       meta="管理权限方案与工具确认边界。"
-    />
+    />}
 
     <SettingsProfileLibrary
       title="权限方案"

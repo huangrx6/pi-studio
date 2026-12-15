@@ -21,7 +21,7 @@
 .settings-head-actions { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
 .settings-head-actions button { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 .settings-head-actions svg { width: var(--icon-sm); height: var(--icon-sm); }
-.settings-card-head h2 { display: flex; align-items: center; gap: var(--space-2); margin: 0; font-size: var(--text-subtitle); font-weight: var(--weight-semibold); }
+.settings-card-head h2 { display: flex; align-items: center; gap: var(--space-2); margin: 0; font-size: var(--text-body); font-weight: var(--weight-semibold); }
 .settings-card-head p { margin: var(--space-1) 0 0; color: var(--muted); font-size: var(--text-description); line-height: var(--leading-relaxed); overflow-wrap: anywhere; }
 .settings-save-status { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 9px; border: 1px solid var(--border); border-radius: var(--radius-tag); background: var(--surface-soft); color: var(--muted); font-size: var(--text-caption); white-space: nowrap; }
 .settings-save-status > svg { width: var(--icon-sm); height: var(--icon-sm); color: var(--loading); }
@@ -36,7 +36,7 @@
 .settings-page-frame > .settings-page-header {
   margin-bottom: 0;
 }
-.settings-page-frame :is(.settings-sections, .general-settings, .about-page) {
+.settings-page-frame :is(.settings-sections, .settings-card, .settings-error, .general-settings, .about-page) {
   max-width: none;
   margin-inline: 0;
 }

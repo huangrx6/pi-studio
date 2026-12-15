@@ -82,7 +82,7 @@ function policy(mode, additions = {}) {
 
 function writeRawSetting(key, value) {
   getStudioDatabase().db.prepare(`
-    INSERT INTO settings(key, value, updated_at) VALUES (?, ?, ?)
+    INSERT INTO weave_settings(key, value, updated_at) VALUES (?, ?, ?)
     ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at
   `).run(key, value, Date.now());
 }
@@ -836,7 +836,7 @@ test('permission recovery inside an outer transaction commits without touching c
   assert.equal(repaired.user.preset, 'full');
   assert.equal(
     JSON.parse(db.db.prepare(
-      "SELECT value FROM settings WHERE key = 'studio.permissions.policy'",
+      "SELECT value FROM weave_settings WHERE key = 'studio.permissions.policy'",
     ).get().value).user.preset,
     'full',
   );

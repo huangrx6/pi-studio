@@ -127,11 +127,11 @@ test('v35 to v36 migration rebuilds plan_runs safely, preserves plan_run_actions
   const seed = new DatabaseSync(dbPath);
   seed.exec(`
     PRAGMA foreign_keys = OFF;
-    DROP TABLE IF EXISTS plan_run_actions;
-    DROP TABLE IF EXISTS plan_runs;
-    CREATE TABLE plan_runs (
+    DROP TABLE IF EXISTS weave_plan_run_actions;
+    DROP TABLE IF EXISTS weave_plan_runs;
+    CREATE TABLE weave_plan_runs (
       id TEXT PRIMARY KEY,
-      plan_id TEXT REFERENCES plans(id) ON DELETE SET NULL,
+      plan_id TEXT REFERENCES weave_plans(id) ON DELETE SET NULL,
       project_cwd TEXT,
       workspace TEXT NOT NULL DEFAULT '',
       workdir TEXT NOT NULL DEFAULT '',
@@ -154,9 +154,9 @@ test('v35 to v36 migration rebuilds plan_runs safely, preserves plan_run_actions
       legacy INTEGER NOT NULL DEFAULT 0,
       session_id TEXT
     );
-    CREATE TABLE plan_run_actions (
+    CREATE TABLE weave_plan_run_actions (
       id TEXT PRIMARY KEY,
-      run_id TEXT NOT NULL REFERENCES plan_runs(id) ON DELETE CASCADE,
+      run_id TEXT NOT NULL REFERENCES weave_plan_runs(id) ON DELETE CASCADE,
       tool_call_id TEXT NOT NULL DEFAULT '',
       tool_name TEXT NOT NULL,
       category TEXT NOT NULL,
@@ -166,11 +166,11 @@ test('v35 to v36 migration rebuilds plan_runs safely, preserves plan_run_actions
       finished_at INTEGER,
       detail TEXT NOT NULL DEFAULT ''
     );
-    INSERT INTO plans(id, project_cwd, workspace, workdir, name, prompt, schedule, status, next_at)
+    INSERT INTO weave_plans(id, project_cwd, workspace, workdir, name, prompt, schedule, status, next_at)
     VALUES ('plan-1', '${ws.replace(/'/g, "''")}', '${ws.replace(/'/g, "''")}', '${ws.replace(/'/g, "''")}', 'Daily', 'Check', '${JSON.stringify(DAILY)}', 'active', 1767258000000);
-    INSERT INTO plan_runs(id, plan_id, project_cwd, workspace, workdir, name, prompt, trigger, due_at, queued_at, started_at, status)
+    INSERT INTO weave_plan_runs(id, plan_id, project_cwd, workspace, workdir, name, prompt, trigger, due_at, queued_at, started_at, status)
     VALUES ('run-v35-1', 'plan-1', '${ws.replace(/'/g, "''")}', '${ws.replace(/'/g, "''")}', '${ws.replace(/'/g, "''")}', 'Daily', 'Check', 'scheduled', 1767258000000, 1767258000000, 1767258001000, 'running');
-    INSERT INTO plan_run_actions(id, run_id, tool_call_id, tool_name, category, summary, status, created_at)
+    INSERT INTO weave_plan_run_actions(id, run_id, tool_call_id, tool_name, category, summary, status, created_at)
     VALUES ('act-v35-1', 'run-v35-1', 'call-1', 'mcp_crm_update', 'external_write', 'update CRM', 'pending', 1767258002000);
     PRAGMA user_version = 35;
     PRAGMA foreign_keys = ON;
@@ -317,7 +317,7 @@ test('healthy parallel external tool calls in the same turn execute without fals
   const registry = durable.createRegistry();
   registry.install(permissionsExt);
   registry.install(toolsExt);
-  const storage = await openDurableStorage(dbPath, { prefix: 'durable_', busyTimeoutMs: 15_000 });
+  const storage = await openDurableStorage(dbPath, { prefix: 'weave_durable_', busyTimeoutMs: 15_000 });
   const harness = await durable.Harness.open(storage, { models, registry }, context);
   harness.resume();
   t.after(async () => {
@@ -412,7 +412,7 @@ test('three-level nested subagent hierarchy (parent -> child -> grandchild) audi
   const registry = durable.createRegistry();
   registry.install(permissionsExt);
   registry.install(toolsExt);
-  const storage = await openDurableStorage(dbPath, { prefix: 'durable_', busyTimeoutMs: 15_000 });
+  const storage = await openDurableStorage(dbPath, { prefix: 'weave_durable_', busyTimeoutMs: 15_000 });
   const harness = await durable.Harness.open(storage, { models, registry }, context);
   harness.resume();
   t.after(async () => {
@@ -463,8 +463,8 @@ test('three-level nested subagent hierarchy (parent -> child -> grandchild) audi
   }, context);
 
   // Mirror real Durable ownership tree alongside ChildContext so both CTE and ChildContext paths are verified.
-  studio.db.prepare('UPDATE durable_conversations SET owner_conversation_id = ? WHERE id = ?').run(Number(parentConv.id), Number(childConv.id));
-  studio.db.prepare('UPDATE durable_conversations SET owner_conversation_id = ? WHERE id = ?').run(Number(childConv.id), Number(grandchildConv.id));
+  studio.db.prepare('UPDATE weave_durable_conversations SET owner_conversation_id = ? WHERE id = ?').run(Number(parentConv.id), Number(childConv.id));
+  studio.db.prepare('UPDATE weave_durable_conversations SET owner_conversation_id = ? WHERE id = ?').run(Number(childConv.id), Number(grandchildConv.id));
   studio.insertConversation({ id: String(parentConv.id), publicId: runId, workspace: dir, kind: 'durable', title: 'Parent', archived: true });
   store.bindSession(runId, runId);
 
@@ -548,7 +548,7 @@ test('dual-run concurrent WAL writes to plan_run_actions have zero SQLITE_BUSY o
 
   const studioA = createStudioDatabase(dbPath);
   const studioB = createStudioDatabase(dbPath);
-  const storage = await openDurableStorage(dbPath, { prefix: 'durable_', busyTimeoutMs: 15_000 });
+  const storage = await openDurableStorage(dbPath, { prefix: 'weave_durable_', busyTimeoutMs: 15_000 });
   t.after(async () => {
     await storage.close();
     studioB.close();
@@ -563,7 +563,7 @@ test('dual-run concurrent WAL writes to plan_run_actions have zero SQLITE_BUSY o
   const planB = store.save({ name: 'Plan B', projectCwd: ws, prompt: 'Run B', schedule: DAILY }, now);
   const runA = store.runNow(planA, now);
   const runB = store.runNow(planB, now + 1);
-  studioA.db.prepare("UPDATE plan_runs SET status = 'running', started_at = ? WHERE id IN (?, ?)").run(now, runA, runB);
+  studioA.db.prepare("UPDATE weave_plan_runs SET status = 'running', started_at = ? WHERE id IN (?, ?)").run(now, runA, runB);
 
   // Interleave 40 writes across 2 independent SQLite connections (studioA for runA, studioB for runB).
   const writePairs = Array.from({ length: 20 }, (_, i) => i);

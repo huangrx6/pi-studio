@@ -17,12 +17,12 @@ test.after(() => fs.rmSync(temporary, { recursive: true, force: true }));
 function legacyDatabase(filename, { conflictingTable = false } = {}) {
   const database = new DatabaseSync(filename);
   database.exec(`
-    CREATE TABLE settings (
+    CREATE TABLE weave_settings (
       key TEXT PRIMARY KEY,
       value TEXT NOT NULL,
       updated_at INTEGER NOT NULL
     );
-    INSERT INTO settings(key, value, updated_at)
+    INSERT INTO weave_settings(key, value, updated_at)
       VALUES ('retained', '{"value":"before migration"}', 1);
     PRAGMA user_version = 17;
   `);
@@ -44,7 +44,7 @@ test('existing databases receive a validated pre-migration snapshot before upgra
     const backup = new DatabaseSync(studio.migrationBackupPath, { readOnly: true });
     try {
       assert.equal(backup.prepare('PRAGMA user_version').get().user_version, 17);
-      const retained = backup.prepare('SELECT key, value FROM settings').all();
+      const retained = backup.prepare('SELECT key, value FROM weave_settings').all();
       assert.equal(retained.length, 1);
       assert.equal(retained[0].key, 'retained');
       assert.equal(retained[0].value, '{"value":"before migration"}');
@@ -67,7 +67,7 @@ test('an interrupted or failed migration rolls back and retains a usable snapsho
   try {
     assert.equal(current.prepare('PRAGMA user_version').get().user_version, 17);
     assert.equal(
-      current.prepare("SELECT value FROM settings WHERE key = 'retained'").get().value,
+      current.prepare("SELECT value FROM weave_settings WHERE key = 'retained'").get().value,
       '{"value":"before migration"}',
     );
   } finally {
@@ -80,7 +80,7 @@ test('an interrupted or failed migration rolls back and retains a usable snapsho
   try {
     assert.equal(backup.prepare('PRAGMA user_version').get().user_version, 17);
     assert.equal(
-      backup.prepare("SELECT value FROM settings WHERE key = 'retained'").get().value,
+      backup.prepare("SELECT value FROM weave_settings WHERE key = 'retained'").get().value,
       '{"value":"before migration"}',
     );
     assert.equal(backup.prepare('PRAGMA quick_check').get().quick_check, 'ok');
@@ -106,7 +106,7 @@ test('upgrading existing sources keeps their models and leaves quota monitoring 
   try {
     previous.upsertProvider({ id: 'gateway', name: '原有来源', baseUrl: 'https://example.test/v1' });
     previous.upsertModel({ providerId: 'gateway', modelId: 'original', name: '原有模型', enabled: true });
-    previous.db.exec('ALTER TABLE model_providers DROP COLUMN quota_config; PRAGMA user_version = 18;');
+    previous.db.exec('ALTER TABLE weave_model_providers DROP COLUMN quota_config; PRAGMA user_version = 18;');
   } finally { previous.close(); }
 
   const upgraded = createStudioDatabase(filename);
@@ -124,7 +124,7 @@ test('v22 sources retain their chat model selection when media catalogs are intr
   try {
     previous.upsertProvider({ id: 'source' });
     previous.upsertModel({ providerId: 'source', modelId: 'vision', supportsImages: true });
-    previous.db.exec('ALTER TABLE model_providers DROP COLUMN media_models; PRAGMA user_version = 22;');
+    previous.db.exec('ALTER TABLE weave_model_providers DROP COLUMN media_models; PRAGMA user_version = 22;');
   } finally { previous.close(); }
   const upgraded = createStudioDatabase(filename);
   try {
@@ -210,13 +210,13 @@ test('new databases enable incremental auto_vacuum and compress request traces t
       messages: [{ role: 'user', content: largeText }],
       tools: [{ name: 'read', description: 'read file' }],
     });
-    const raw = studio.db.prepare('SELECT payload, length(payload) AS bytes FROM conversation_request_traces WHERE request_id = ?').get('req-1');
+    const raw = studio.db.prepare('SELECT payload, length(payload) AS bytes FROM weave_conversation_request_traces WHERE request_id = ?').get('req-1');
     assert.ok(Buffer.isBuffer(raw.payload) || raw.payload instanceof Uint8Array);
     assert.ok(raw.bytes < largeText.length / 5, `expected gzip compression, got ${raw.bytes} bytes`);
     const decoded = studio.getRequestTrace('conv-1', 'req-1');
     assert.equal(decoded.messages[0].content, largeText);
     const legacy = JSON.stringify({ id: 'trace-legacy', requestId: 'req-legacy', conversationId: 'conv-1', createdAt: 1, messages: [{ role: 'user', content: 'legacy' }] });
-    studio.db.prepare('INSERT INTO conversation_request_traces(conversation_id, request_id, created_at, payload) VALUES (?, ?, ?, ?)').run('conv-1', 'req-legacy', 1, legacy);
+    studio.db.prepare('INSERT INTO weave_conversation_request_traces(conversation_id, request_id, created_at, payload) VALUES (?, ?, ?, ?)').run('conv-1', 'req-legacy', 1, legacy);
     assert.equal(studio.getRequestTrace('conv-1', 'req-legacy').messages[0].content, 'legacy');
     const compressedCount = studio.compressLegacyRequestTraces();
     assert.equal(compressedCount, 1);

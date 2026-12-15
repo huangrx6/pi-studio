@@ -179,7 +179,7 @@ Module._load = function patchedLoad(request, parent, isMain) {
   if (request === '../../runtime/durable-storage.cjs') {
     return { openDurableStorage: async (filename, options) => {
       assert.equal(filename, database);
-      assert.equal(options.prefix, 'pi_temporary_');
+      assert.equal(options.prefix, 'weave_temporary_');
       return new MockStorage();
     } };
   }

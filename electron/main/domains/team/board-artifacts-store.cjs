@@ -114,7 +114,7 @@ function mapArtifactRow(row) {
 function hasArtifactsTable(db) {
   try {
     const row = db.prepare(
-      "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'team_board_artifacts' LIMIT 1",
+      "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'weave_team_board_artifacts' LIMIT 1",
     ).get();
     return Boolean(row);
   } catch {
@@ -124,7 +124,7 @@ function hasArtifactsTable(db) {
 
 function pruneEventArtifacts(db, eventId) {
   const rows = db.prepare(
-    'SELECT revision_id, mode, is_active, meta_json FROM team_board_artifacts WHERE event_id = ? ORDER BY is_active DESC, updated_at DESC, created_at DESC',
+    'SELECT revision_id, mode, is_active, meta_json FROM weave_team_board_artifacts WHERE event_id = ? ORDER BY is_active DESC, updated_at DESC, created_at DESC',
   ).all(eventId);
   if (rows.length <= MAX_RETAINED_REVISIONS_PER_EVENT) return;
 
@@ -149,7 +149,7 @@ function pruneEventArtifacts(db, eventId) {
   const removeIds = rows.filter(r => !keep.has(r.revision_id)).map(r => r.revision_id);
   if (!removeIds.length) return;
   const placeholders = removeIds.map(() => '?').join(',');
-  db.prepare(`DELETE FROM team_board_artifacts WHERE revision_id IN (${placeholders})`).run(...removeIds);
+  db.prepare(`DELETE FROM weave_team_board_artifacts WHERE revision_id IN (${placeholders})`).run(...removeIds);
 }
 
 function saveBoardArtifact({
@@ -179,10 +179,10 @@ function saveBoardArtifact({
 
   return runInTx(studio, () => {
     if (activate) {
-      studio.db.prepare('UPDATE team_board_artifacts SET is_active = 0 WHERE event_id = ? AND is_active = 1').run(eventId);
+      studio.db.prepare('UPDATE weave_team_board_artifacts SET is_active = 0 WHERE event_id = ? AND is_active = 1').run(eventId);
     }
     studio.db.prepare(`
-      INSERT INTO team_board_artifacts (
+      INSERT INTO weave_team_board_artifacts (
         revision_id, thread_id, event_id, mode, kind, alt, content_hash,
         body_text, state_json, meta_json, is_active, created_at, updated_at
       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -213,7 +213,7 @@ function saveBoardArtifact({
     );
     pruneEventArtifacts(studio.db, eventId);
     return mapArtifactRow(
-      studio.db.prepare('SELECT * FROM team_board_artifacts WHERE revision_id = ?').get(revisionId),
+      studio.db.prepare('SELECT * FROM weave_team_board_artifacts WHERE revision_id = ?').get(revisionId),
     );
   });
 }
@@ -225,7 +225,7 @@ function getActiveBoardArtifactsForEvents(eventIds) {
   if (!hasArtifactsTable(studio.db)) return map;
 
   const rows = studio.db.prepare(`
-    SELECT * FROM team_board_artifacts
+    SELECT * FROM weave_team_board_artifacts
     WHERE event_id IN (SELECT value FROM json_each(?)) AND is_active = 1
   `).all(JSON.stringify(eventIds));
   for (const row of rows) {
@@ -241,7 +241,7 @@ function listAvailableModesForEvents(eventIds) {
   if (!hasArtifactsTable(studio.db)) return map;
 
   const rows = studio.db.prepare(`
-    SELECT DISTINCT event_id, mode FROM team_board_artifacts
+    SELECT DISTINCT event_id, mode FROM weave_team_board_artifacts
     WHERE event_id IN (SELECT value FROM json_each(?))
   `).all(JSON.stringify(eventIds));
   for (const row of rows) {
@@ -257,7 +257,7 @@ function getBoardArtifactByMode(threadId, eventId, mode) {
   const studio = getStudioDatabase();
   if (!hasArtifactsTable(studio.db)) return null;
   const row = studio.db.prepare(`
-    SELECT * FROM team_board_artifacts
+    SELECT * FROM weave_team_board_artifacts
     WHERE thread_id = ? AND event_id = ? AND mode = ?
     ORDER BY is_active DESC, updated_at DESC, created_at DESC
     LIMIT 1
@@ -271,12 +271,12 @@ function activateBoardArtifact(threadId, eventId, revisionId) {
   if (!hasArtifactsTable(studio.db)) return null;
   return runInTx(studio, () => {
     const existing = studio.db.prepare(
-      'SELECT * FROM team_board_artifacts WHERE revision_id = ? AND thread_id = ? AND event_id = ?',
+      'SELECT * FROM weave_team_board_artifacts WHERE revision_id = ? AND thread_id = ? AND event_id = ?',
     ).get(revisionId, threadId, eventId);
     if (!existing) return null;
-    studio.db.prepare('UPDATE team_board_artifacts SET is_active = 0 WHERE event_id = ? AND is_active = 1').run(eventId);
-    studio.db.prepare('UPDATE team_board_artifacts SET is_active = 1, updated_at = ? WHERE revision_id = ?').run(Date.now(), revisionId);
-    return mapArtifactRow(studio.db.prepare('SELECT * FROM team_board_artifacts WHERE revision_id = ?').get(revisionId));
+    studio.db.prepare('UPDATE weave_team_board_artifacts SET is_active = 0 WHERE event_id = ? AND is_active = 1').run(eventId);
+    studio.db.prepare('UPDATE weave_team_board_artifacts SET is_active = 1, updated_at = ? WHERE revision_id = ?').run(Date.now(), revisionId);
+    return mapArtifactRow(studio.db.prepare('SELECT * FROM weave_team_board_artifacts WHERE revision_id = ?').get(revisionId));
   });
 }
 
@@ -285,7 +285,7 @@ function listBoardArtifactHistory(threadId, eventId) {
   const studio = getStudioDatabase();
   if (!hasArtifactsTable(studio.db)) return [];
   const rows = studio.db.prepare(`
-    SELECT * FROM team_board_artifacts
+    SELECT * FROM weave_team_board_artifacts
     WHERE thread_id = ? AND event_id = ?
     ORDER BY is_active DESC, created_at DESC
   `).all(threadId, eventId);
@@ -300,10 +300,10 @@ function patchBoardArtifactState(threadId, eventId, revisionId, patch = {}) {
   return runInTx(studio, () => {
     const row = revisionId
       ? studio.db.prepare(
-        'SELECT * FROM team_board_artifacts WHERE revision_id = ? AND thread_id = ? AND event_id = ?',
+        'SELECT * FROM weave_team_board_artifacts WHERE revision_id = ? AND thread_id = ? AND event_id = ?',
       ).get(revisionId, threadId, eventId)
       : studio.db.prepare(
-        'SELECT * FROM team_board_artifacts WHERE thread_id = ? AND event_id = ? AND is_active = 1 ORDER BY updated_at DESC LIMIT 1',
+        'SELECT * FROM weave_team_board_artifacts WHERE thread_id = ? AND event_id = ? AND is_active = 1 ORDER BY updated_at DESC LIMIT 1',
       ).get(threadId, eventId);
     if (!row) return null;
 
@@ -319,7 +319,7 @@ function patchBoardArtifactState(threadId, eventId, revisionId, patch = {}) {
     const nextState = sanitizeCardState(merged);
     const now = Date.now();
     studio.db.prepare(
-      'UPDATE team_board_artifacts SET state_json = ?, updated_at = ? WHERE revision_id = ?',
+      'UPDATE weave_team_board_artifacts SET state_json = ?, updated_at = ? WHERE revision_id = ?',
     ).run(JSON.stringify(nextState), now, row.revision_id);
     return {
       revisionId: row.revision_id,
@@ -335,7 +335,7 @@ function deleteBoardArtifactsForEvents(eventIds) {
   if (!hasArtifactsTable(studio.db)) return 0;
   const placeholders = eventIds.map(() => '?').join(',');
   const result = studio.db.prepare(
-    `DELETE FROM team_board_artifacts WHERE event_id IN (${placeholders})`,
+    `DELETE FROM weave_team_board_artifacts WHERE event_id IN (${placeholders})`,
   ).run(...eventIds);
   return Number(result?.changes || 0);
 }

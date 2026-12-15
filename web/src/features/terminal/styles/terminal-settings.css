@@ -44,25 +44,35 @@
   flex: none;
 }
 
-/* 深色 / 浅色双主题切换条 */
+/* 深色 / 浅色双主题切换条 + 下拉组合 */
+.terminal-theme-picker-group {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  width: 100%;
+}
 .terminal-dual-mode-bar {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-1);
-  padding: var(--space-1);
-  margin-bottom: var(--space-3);
+  display: inline-grid;
+  grid-template-columns: repeat(2, minmax(56px, auto));
+  gap: 2px;
+  padding: 2px;
   border: 1px solid var(--divider);
   border-radius: var(--radius-control);
   background: var(--segment-track-bg);
+  flex: none;
 }
 .terminal-dual-mode-bar > button {
-  height: var(--control-sm);
+  height: calc(var(--settings-control-height) - 6px);
+  padding: 0 var(--space-3);
   border: 0;
   border-radius: var(--radius-inner);
   background: transparent;
   color: var(--muted);
   font-size: var(--text-label);
   font-weight: var(--weight-medium);
+  white-space: nowrap;
   cursor: pointer;
   transition: background-color var(--transition-fast), color var(--transition-fast), box-shadow var(--transition-fast);
 }
@@ -75,7 +85,9 @@
   box-shadow: var(--segment-active-shadow);
 }
 .terminal-theme-select-wrap {
-  min-width: 15rem;
+  flex: 1 1 11rem;
+  min-width: 11rem;
+  max-width: 15rem;
 }
 .terminal-theme-select-wrap :is(.pi-select, .pi-select-trigger) {
   width: 100%;
@@ -291,10 +303,16 @@
   gap: var(--space-3) var(--space-4);
   padding-bottom: var(--space-3);
 }
+.terminal-settings-grid.terminal-typography-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
 .terminal-settings-field {
   display: grid;
   min-width: 0;
   gap: var(--settings-field-gap);
+}
+.terminal-settings-field-span2 {
+  grid-column: span 2;
 }
 .terminal-settings-field-wide {
   grid-column: 1 / -1;
@@ -694,8 +712,18 @@
     justify-content: flex-start;
     justify-self: start;
   }
-  .terminal-settings .terminal-settings-grid {
+  .terminal-settings .terminal-settings-grid,
+  .terminal-settings .terminal-settings-grid.terminal-typography-grid {
     grid-template-columns: minmax(0, 1fr);
+  }
+  .terminal-settings-field-span2 {
+    grid-column: auto;
+  }
+  .terminal-theme-picker-group {
+    justify-content: flex-start;
+  }
+  .terminal-theme-select-wrap {
+    max-width: none;
   }
   .terminal-env-row,
   .terminal-env-add {

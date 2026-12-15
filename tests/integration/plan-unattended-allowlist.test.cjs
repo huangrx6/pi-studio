@@ -261,7 +261,7 @@ test('runtime beforeTool enforces strict allowlist on dynamically loaded unannot
   const registry = durable.createRegistry();
   registry.install(permissionsExt);
   registry.install(dynamicToolsExt);
-  const storage = await openDurableStorage(dbPath, { prefix: 'durable_', busyTimeoutMs: 15_000 });
+  const storage = await openDurableStorage(dbPath, { prefix: 'weave_durable_', busyTimeoutMs: 15_000 });
   const harness = await durable.Harness.open(storage, { models, registry }, context);
   harness.resume();
   t.after(async () => {
@@ -402,7 +402,7 @@ test('draft-fallback E2E: blocked external send guides model to write reviewable
   const registry = durable.createRegistry();
   registry.install(permissionsExt);
   registry.install(testToolsExt);
-  const storage = await openDurableStorage(dbPath, { prefix: 'durable_', busyTimeoutMs: 15_000 });
+  const storage = await openDurableStorage(dbPath, { prefix: 'weave_durable_', busyTimeoutMs: 15_000 });
   const harness = await durable.Harness.open(storage, { models, registry }, context);
   harness.resume();
   t.after(async () => {

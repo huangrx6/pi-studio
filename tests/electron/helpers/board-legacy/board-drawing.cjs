@@ -84,7 +84,7 @@ function questionFor(answer) {
     if (Array.isArray(ids) && ids.length) {
       if (!ids.includes(linked) || !ids.every(id => typeof id === 'string') || new Set(ids).size !== ids.length) return '';
       const rows = getStudioDatabase().db.prepare(
-        "SELECT e.content FROM json_each(?) j JOIN team_thread_events e ON j.value = e.id " +
+        "SELECT e.content FROM json_each(?) j JOIN weave_team_thread_events e ON j.value = e.id " +
         "WHERE e.thread_id = ? AND e.kind = 'user_message' AND e.created_at <= ? ORDER BY j.key",
       ).all(JSON.stringify(ids), answer.threadId, answer.createdAt);
       return rows.length === ids.length ? rows.map(row => row.content).join('\n') : '';
@@ -95,7 +95,7 @@ function questionFor(answer) {
   }
   // Legacy turns have no explicit ID. Do not guess among multiple user inputs.
   const rows = getStudioDatabase().db.prepare(
-    "SELECT content FROM team_thread_events WHERE thread_id = ? AND kind = 'user_message' AND turn_no = ? AND created_at <= ? LIMIT 2",
+    "SELECT content FROM weave_team_thread_events WHERE thread_id = ? AND kind = 'user_message' AND turn_no = ? AND created_at <= ? LIMIT 2",
   ).all(answer.threadId, answer.turnNo, answer.createdAt);
   return rows.length === 1 ? rows[0].content : '';
 }
@@ -302,7 +302,7 @@ function createBoardDrawer({
         pending.get(event.id)?.controller.abort();
         // Deactivate any active HTML artifact in `team_board_artifacts` when switching to a canvas/widget mode.
         try {
-          getStudioDatabase().db.prepare('UPDATE team_board_artifacts SET is_active = 0 WHERE event_id = ? AND is_active = 1').run(event.id);
+          getStudioDatabase().db.prepare('UPDATE weave_team_board_artifacts SET is_active = 0 WHERE event_id = ? AND is_active = 1').run(event.id);
         } catch { /* ignore if table absent */ }
         const fallback = byMode.sketch?.scene || (previous.scene?.kind === 'canvas' ? previous.scene : previous.fallbackScene);
         const nextBoardDrawing = {
@@ -324,7 +324,7 @@ function createBoardDrawer({
       }
     }
     const gate = getStudioDatabase().db.prepare(
-      "SELECT 1 FROM team_thread_events WHERE thread_id = ? AND turn_no = ? AND resolved = 0 " +
+      "SELECT 1 FROM weave_team_thread_events WHERE thread_id = ? AND turn_no = ? AND resolved = 0 " +
       "AND kind IN ('plan_proposal', 'permission_request', 'escalation') LIMIT 1",
     ).get(threadId, event.turnNo);
     if (gate) return { ...previous, reason: 'skipped' };
@@ -449,7 +449,7 @@ function createBoardDrawer({
         };
         if (result.scene && result.scene.kind !== 'html') {
           try {
-            getStudioDatabase().db.prepare('UPDATE team_board_artifacts SET is_active = 0 WHERE event_id = ? AND is_active = 1').run(event.id);
+            getStudioDatabase().db.prepare('UPDATE weave_team_board_artifacts SET is_active = 0 WHERE event_id = ? AND is_active = 1').run(event.id);
           } catch { /* ignore if table absent */ }
         }
         const savedArtifact = result.scene && result.scene.kind === 'html'

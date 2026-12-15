@@ -21,11 +21,11 @@ const {
 
 class ModelsRepo {
   listProviders() {
-    return this.db.prepare('SELECT * FROM model_providers ORDER BY builtin DESC, name COLLATE NOCASE, id').all().map(normalizeProviderRow);
+    return this.db.prepare('SELECT * FROM weave_model_providers ORDER BY builtin DESC, name COLLATE NOCASE, id').all().map(normalizeProviderRow);
   }
 
   getProvider(id) {
-    return normalizeProviderRow(this.db.prepare('SELECT * FROM model_providers WHERE id = ?').get(id));
+    return normalizeProviderRow(this.db.prepare('SELECT * FROM weave_model_providers WHERE id = ?').get(id));
   }
 
   upsertProvider(input) {
@@ -54,7 +54,7 @@ class ModelsRepo {
       enabled: input.enabled ?? current?.enabled ?? true,
     };
     this.db.prepare(`
-      INSERT INTO model_providers(
+      INSERT INTO weave_model_providers(
         id, name, base_url, api, icon, models_url, quota_config, media_models,
         billing_mode, pricing_multiplier, pricing_currency, allow_inferred_pricing,
         builtin, enabled, created_at, updated_at
@@ -99,9 +99,9 @@ class ModelsRepo {
     this.transaction(() => {
       // Keep source deletion atomic even when an older database was opened
       // before SQLite foreign-key enforcement was enabled.
-      this.db.prepare('DELETE FROM model_catalog WHERE provider_id = ?').run(id);
-      this.db.prepare('DELETE FROM credentials WHERE provider_id = ?').run(id);
-      this.db.prepare('DELETE FROM model_providers WHERE id = ?').run(id);
+      this.db.prepare('DELETE FROM weave_model_catalog WHERE provider_id = ?').run(id);
+      this.db.prepare('DELETE FROM weave_credentials WHERE provider_id = ?').run(id);
+      this.db.prepare('DELETE FROM weave_model_providers WHERE id = ?').run(id);
 
       const defaultRef = this.getSetting('studio.models.defaultModelRef', '');
       if (typeof defaultRef === 'string' && defaultRef.startsWith(`${id}/`)) {
@@ -121,14 +121,14 @@ class ModelsRepo {
 
   listModels(providerId) {
     const rows = providerId
-      ? this.db.prepare('SELECT * FROM model_catalog WHERE provider_id = ? ORDER BY name COLLATE NOCASE, model_id').all(providerId)
-      : this.db.prepare('SELECT * FROM model_catalog ORDER BY provider_id, name COLLATE NOCASE, model_id').all();
+      ? this.db.prepare('SELECT * FROM weave_model_catalog WHERE provider_id = ? ORDER BY name COLLATE NOCASE, model_id').all(providerId)
+      : this.db.prepare('SELECT * FROM weave_model_catalog ORDER BY provider_id, name COLLATE NOCASE, model_id').all();
     return rows.map(normalizeModelRow);
   }
 
   getModel(providerId, modelId) {
     return normalizeModelRow(this.db.prepare(`
-      SELECT * FROM model_catalog WHERE provider_id = ? AND model_id = ?
+      SELECT * FROM weave_model_catalog WHERE provider_id = ? AND model_id = ?
     `).get(providerId, modelId));
   }
 
@@ -158,7 +158,7 @@ class ModelsRepo {
       source: input.source || current?.source || 'custom',
     };
     this.db.prepare(`
-      INSERT INTO model_catalog(
+      INSERT INTO weave_model_catalog(
         provider_id, model_id, name, api, context_window, max_tokens,
         supports_images, reasoning, thinking_levels, metadata_source, pricing_json, enabled, source,
         created_at, updated_at
@@ -197,15 +197,15 @@ class ModelsRepo {
   }
 
   deleteModel(providerId, modelId) {
-    this.db.prepare('DELETE FROM model_catalog WHERE provider_id = ? AND model_id = ?').run(providerId, modelId);
+    this.db.prepare('DELETE FROM weave_model_catalog WHERE provider_id = ? AND model_id = ?').run(providerId, modelId);
   }
 
   setEnabledModels(modelRefs) {
     const enabled = new Set(Array.isArray(modelRefs) ? modelRefs.filter((value) => typeof value === 'string') : []);
     return this.transaction(() => {
-      const rows = this.db.prepare('SELECT provider_id, model_id FROM model_catalog').all();
+      const rows = this.db.prepare('SELECT provider_id, model_id FROM weave_model_catalog').all();
       const update = this.db.prepare(`
-        UPDATE model_catalog SET enabled = ?, updated_at = ?
+        UPDATE weave_model_catalog SET enabled = ?, updated_at = ?
         WHERE provider_id = ? AND model_id = ?
       `);
       const at = Date.now();
@@ -218,7 +218,7 @@ class ModelsRepo {
 
   setProviderEnabled(providerId, enabled) {
     this.db.prepare(`
-      UPDATE model_providers SET enabled = ?, updated_at = ? WHERE id = ?
+      UPDATE weave_model_providers SET enabled = ?, updated_at = ? WHERE id = ?
     `).run(enabled ? 1 : 0, Date.now(), providerId);
     return this.getProvider(providerId);
   }
@@ -228,19 +228,19 @@ class ModelsRepo {
   }
 
   readCredential(providerId) {
-    const row = this.db.prepare('SELECT value FROM credentials WHERE provider_id = ?').get(providerId);
+    const row = this.db.prepare('SELECT value FROM weave_credentials WHERE provider_id = ?').get(providerId);
     if (!row) return undefined;
     return decryptValueForRead(json(row.value, undefined));
   }
 
   async readCredentialAsync(providerId) {
-    const row = this.db.prepare('SELECT value FROM credentials WHERE provider_id = ?').get(providerId);
+    const row = this.db.prepare('SELECT value FROM weave_credentials WHERE provider_id = ?').get(providerId);
     if (!row) return undefined;
     return decryptValueForReadAsync(json(row.value, undefined));
   }
 
   listCredentials() {
-    return this.db.prepare('SELECT provider_id, value FROM credentials ORDER BY provider_id').all()
+    return this.db.prepare('SELECT provider_id, value FROM weave_credentials ORDER BY provider_id').all()
       .map((row) => {
         return {
           providerId: row.provider_id,
@@ -251,7 +251,7 @@ class ModelsRepo {
   }
 
   async listCredentialsAsync() {
-    const rows = this.db.prepare('SELECT provider_id, value FROM credentials ORDER BY provider_id').all();
+    const rows = this.db.prepare('SELECT provider_id, value FROM weave_credentials ORDER BY provider_id').all();
     const values = await Promise.all(rows.map(async (row) => ({
       providerId: row.provider_id,
       credential: await decryptValueForReadAsync(json(row.value, undefined)),
@@ -263,7 +263,7 @@ class ModelsRepo {
     const at = Date.now();
     const encrypted = encryptValue(credential);
     this.db.prepare(`
-      INSERT INTO credentials(provider_id, value, updated_at) VALUES (?, ?, ?)
+      INSERT INTO weave_credentials(provider_id, value, updated_at) VALUES (?, ?, ?)
       ON CONFLICT(provider_id) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at
     `).run(providerId, encode(encrypted), at);
     return credential;
@@ -277,14 +277,14 @@ class ModelsRepo {
 
   writeCredentialEnvelope(providerId, encrypted, at = Date.now(), credential) {
     this.db.prepare(`
-      INSERT INTO credentials(provider_id, value, updated_at) VALUES (?, ?, ?)
+      INSERT INTO weave_credentials(provider_id, value, updated_at) VALUES (?, ?, ?)
       ON CONFLICT(provider_id) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at
     `).run(providerId, encode(encrypted), at);
     return credential;
   }
 
   deleteCredential(providerId) {
-    this.db.prepare('DELETE FROM credentials WHERE provider_id = ?').run(providerId);
+    this.db.prepare('DELETE FROM weave_credentials WHERE provider_id = ?').run(providerId);
   }
 
 }

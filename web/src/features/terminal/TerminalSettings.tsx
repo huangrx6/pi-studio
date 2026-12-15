@@ -608,14 +608,14 @@ export function TerminalSettings({
         title="终端"
         iconName="terminal"
         iconPosition="end"
-        meta="Shell、主题配色、GPU 渲染、交互手感、会话管理与高级行为。"
+        meta="主题、字体、Shell 与交互行为。"
       />
 
       <div className="settings-preference-groups terminal-settings">
         {/* 1. 终端主题与实时预览 */}
         <PreferenceGroup
           title="终端主题"
-          description="为深色与浅色外观分别配置终端配色，支持从 Warp、Ghostty 或 JSON 导入"
+          description="分别配置深浅配色，支持导入主题文件。"
           actions={(
             <div className="terminal-theme-import-actions">
               <button
@@ -639,42 +639,44 @@ export function TerminalSettings({
             </div>
           )}
         >
-          <div className="terminal-dual-mode-bar" role="tablist" aria-label="编辑深色或浅色终端主题">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={previewTone === 'dark'}
-              onClick={() => setPreviewTone('dark')}
-            >
-              深色
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={previewTone === 'light'}
-              onClick={() => setPreviewTone('light')}
-            >
-              浅色
-            </button>
-          </div>
-
           <SettingRow
             label={previewTone === 'dark' ? '深色主题' : '浅色主题'}
-            description={previewTone === 'dark' ? '选择深色模式下使用的终端主题' : '选择浅色模式下使用的终端主题'}
+            description="切换深浅页签，分别为两种外观选择配色。"
+            wideControl
           >
-            <div className="terminal-theme-select-wrap">
-              <Select
-                label={previewTone === 'dark' ? '深色终端主题' : '浅色终端主题'}
-                value={activeThemeId}
-                options={activeThemeOptions}
-                onChange={applyThemeSelection}
-              />
+            <div className="terminal-theme-picker-group">
+              <div className="terminal-dual-mode-bar" role="tablist" aria-label="编辑深色或浅色终端主题">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={previewTone === 'dark'}
+                  onClick={() => setPreviewTone('dark')}
+                >
+                  深色
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={previewTone === 'light'}
+                  onClick={() => setPreviewTone('light')}
+                >
+                  浅色
+                </button>
+              </div>
+              <div className="terminal-theme-select-wrap">
+                <Select
+                  label={previewTone === 'dark' ? '深色终端主题' : '浅色终端主题'}
+                  value={activeThemeId}
+                  options={activeThemeOptions}
+                  onChange={applyThemeSelection}
+                />
+              </div>
             </div>
           </SettingRow>
 
           <SettingRow
             label="主题切换策略"
-            description="控制终端自动随应用明暗切换深/浅主题，或始终锁定单一外观"
+            description="随应用明暗切换，或锁定单一外观。"
           >
             <SegmentedOptions
               label="终端主题切换策略"
@@ -745,7 +747,7 @@ export function TerminalSettings({
               lineHeight: preferences.terminalLineHeight,
               letterSpacing: preferences.terminalLetterSpacing ? `${preferences.terminalLetterSpacing}px` : undefined,
             }}>
-              <span><span className="t-blue">~/pi-studio</span> <span className="t-magenta">main</span> <span className="t-yellow">*</span> $ npm test</span>
+              <span><span className="t-blue">~/weave</span> <span className="t-magenta">main</span> <span className="t-yellow">*</span> $ npm test</span>
               <span><span className="t-badge-pass">PASS</span> src/preview.test.ts</span>
               <span><span className="t-green">✓</span> renders sample output <span className="t-dim">(3ms)</span></span>
               <span><span className="t-red">✗</span> ligatures: <span className="t-cyan">=&gt; != &gt;= &lt;= ===</span></span>
@@ -754,13 +756,13 @@ export function TerminalSettings({
               <span>{'    '}<span className="t-green">"""Sum the values."""</span></span>
               <span>{'    '}<span className="t-yellow">return</span> <span className="t-cyan">sum</span>(x <span className="t-yellow">for</span> x <span className="t-yellow">in</span> xs)</span>
               <span className="t-spacer" aria-hidden="true" />
-              <span><span className="t-blue">~/pi-studio</span> <span className="t-magenta">main</span> <span className="t-yellow">*</span> $ git diff</span>
+              <span><span className="t-blue">~/weave</span> <span className="t-magenta">main</span> <span className="t-yellow">*</span> $ git diff</span>
               <span><span className="t-cyan">@@ -1,2 +1,3 @@</span></span>
               <span><span className="t-red">-const size = 13</span></span>
               <span><span className="t-green">+const size = 14</span></span>
               <span className="t-spacer" aria-hidden="true" />
               <span>
-                <span className="t-blue">~/pi-studio</span> <span className="t-magenta">main</span> <span className="t-yellow">*</span> ${' '}
+                <span className="t-blue">~/weave</span> <span className="t-magenta">main</span> <span className="t-yellow">*</span> ${' '}
                 <i
                   className={`terminal-settings-cursor ${preferences.terminalCursorBlink ? 'is-blinking' : ''}`}
                   aria-hidden="true"
@@ -770,8 +772,8 @@ export function TerminalSettings({
             </samp>
           </figure>
 
-          <div className="terminal-settings-grid">
-            <label className="terminal-settings-field">
+          <div className="terminal-settings-grid terminal-typography-grid">
+            <label className="terminal-settings-field terminal-settings-field-span2">
               <span>字体</span>
               <Select
                 label="终端字体"
@@ -817,7 +819,7 @@ export function TerminalSettings({
               <Stepper label="终端字间距" value={preferences.terminalLetterSpacing} min={-1} max={3} step={0.5} unit=" px" onChange={(value) => onChange('terminalLetterSpacing', value)} />
             </div>
             <div className="terminal-settings-field">
-              <span>内边距密度</span>
+              <span>内边距</span>
               <SegmentedOptions
                 label="终端内边距密度"
                 value={preferences.terminalPadding}
@@ -825,24 +827,27 @@ export function TerminalSettings({
                 options={TERMINAL_PADDING_OPTIONS}
               />
             </div>
-            <div className="terminal-settings-field">
-              <span>光标形状</span>
-              <SegmentedOptions
-                label="终端光标形状"
-                value={preferences.terminalCursorStyle}
-                onChange={(value) => onChange('terminalCursorStyle', value)}
-                options={[
-                  { value: 'bar', label: '竖线' },
-                  { value: 'block', label: '方块' },
-                  { value: 'underline', label: '下划线' },
-                ]}
-              />
-            </div>
           </div>
 
           <SettingRow
+            label="光标形状"
+            description="终端输入光标的显示样式。"
+          >
+            <SegmentedOptions
+              label="终端光标形状"
+              value={preferences.terminalCursorStyle}
+              onChange={(value) => onChange('terminalCursorStyle', value)}
+              options={[
+                { value: 'bar', label: '竖线' },
+                { value: 'block', label: '方块' },
+                { value: 'underline', label: '下划线' },
+              ]}
+            />
+          </SettingRow>
+
+          <SettingRow
             label="终端背景"
-            description="背景可独立跟随界面明暗或自定义纯色，内容文本与高亮仍采用所选主题。"
+            description="独立设置背景色，文本配色仍跟随所选主题。"
           >
             <SegmentedOptions
               label="终端背景来源"
@@ -854,7 +859,7 @@ export function TerminalSettings({
           {terminalBackgroundMode === 'custom' && (
             <SettingRow
               label="自定义背景色"
-              description="输入或拾取十六进制颜色；若背景与文本主题明暗反差较大，会自动调整前景以保证可读性。"
+              description="十六进制色值，反差过大时自动补偿前景可读性。"
             >
               <div className="terminal-settings-custom-bg">
                 <input
@@ -919,7 +924,7 @@ export function TerminalSettings({
 
           <SettingRow
             label="字体连字（Ligatures）"
-            description="使用 JetBrains Mono、Fira Code 等编程字体时，将 =>、!=、=== 等操作符渲染为连字"
+            description="将 =>、!=、=== 等操作符渲染为编程连字。"
           >
             <SwitchControl
               checked={preferences.terminalFontLigatures !== false}
@@ -929,7 +934,7 @@ export function TerminalSettings({
           </SettingRow>
           <SettingRow
             label="光标闪烁"
-            description="关闭后光标保持静止显示，减少高密度日志阅读时的视觉干扰。"
+            description="关闭后光标保持静止。"
           >
             <SwitchControl
               checked={preferences.terminalCursorBlink}
@@ -942,11 +947,11 @@ export function TerminalSettings({
         {/* 2. 渲染 */}
         <PreferenceGroup
           title="渲染"
-          description="实时调整终端图形加速与文字可读性对比度"
+          description="图形加速与文字可读性。"
         >
           <SettingRow
             label="GPU 加速"
-            description="自动模式会在可用时使用 WebGL，并在图形上下文丢失或异常时自动回退到 DOM 渲染"
+            description="自动启用 WebGL，异常时回退 DOM 渲染。"
           >
             <SegmentedOptions
               label="GPU 加速"
@@ -957,7 +962,7 @@ export function TerminalSettings({
           </SettingRow>
           <SettingRow
             label="色彩对比度"
-            description="动态提升低对比度 ANSI 文本的可读性，自动模式仅在背景冲突时补偿"
+            description="自动补偿低对比度文本的可读性。"
           >
             <SegmentedOptions
               label="色彩对比度"
@@ -969,7 +974,7 @@ export function TerminalSettings({
           {preferences.terminalContrastMode === 'custom' && (
             <SettingRow
               label="最小对比度比例"
-              description="WCAG 对比度阈值（1.0 不强制调整，4.5 为 AA 级可读标准，7.0 为 AAA 级）"
+              description="WCAG 阈值（4.5 为 AA，7.0 为 AAA）。"
             >
               <Stepper
                 label="最小对比度比例"
@@ -987,13 +992,13 @@ export function TerminalSettings({
         {/* 3. 终端交互 */}
         <PreferenceGroup
           title="终端交互"
-          description="调整滚动速度、焦点、剪贴板与粘贴行为"
+          description="滚动、焦点、剪贴板与响铃。"
         >
           <div className="terminal-scroll-card">
             <div className="terminal-scroll-head">
               <div>
                 <h3>滚动速度</h3>
-                <p>调整滚轮输入在普通滚动、快速翻页与平滑过渡中的手感</p>
+                <p>调整滚轮倍率与平滑过渡。</p>
               </div>
               <button
                 type="button"
@@ -1014,7 +1019,7 @@ export function TerminalSettings({
                   <strong>普通</strong>
                   <span>{scrollSensitivity.toFixed(2).replace(/\.00$/, '')}x</span>
                 </div>
-                <p>常规滚轮滚动倍率</p>
+                <p>常规滚轮倍率</p>
                 <input
                   type="range"
                   min={0.5}
@@ -1035,7 +1040,7 @@ export function TerminalSettings({
                   <strong>快速</strong>
                   <span>{fastScrollSensitivity}x</span>
                 </div>
-                <p>按住修饰键快速滚动倍率</p>
+                <p>按住修饰键倍率</p>
                 <input
                   type="range"
                   min={1}
@@ -1056,7 +1061,7 @@ export function TerminalSettings({
                   <strong>平滑过渡</strong>
                   <span>{smoothScrollDuration}ms</span>
                 </div>
-                <p>0ms 即时响应，数值越大越柔和</p>
+                <p>0ms 即时响应</p>
                 <input
                   type="range"
                   min={0}
@@ -1076,7 +1081,7 @@ export function TerminalSettings({
 
           <SettingRow
             label="输入时滚动到底部"
-            description="敲击键盘时自动跳转到输出底部，仅浏览历史时不打断当前阅读位置"
+            description="键入时自动跳回最新输出。"
           >
             <SwitchControl
               checked={preferences.terminalScrollOnUserInput !== false}
@@ -1086,7 +1091,7 @@ export function TerminalSettings({
           </SettingRow>
           <SettingRow
             label="右键行为"
-            description="右键点击终端时的动作；选择直接粘贴或复制粘贴时，按住 Ctrl / Shift 右键仍可打开菜单"
+            description="右键点击终端时的动作，按住 Ctrl/Shift 仍可打开菜单。"
             wideControl
           >
             <SegmentedOptions
@@ -1098,7 +1103,7 @@ export function TerminalSettings({
           </SettingRow>
           <SettingRow
             label="焦点跟随鼠标"
-            description="将鼠标悬停在终端区域上方时自动获取输入焦点，无需点击"
+            description="悬停终端区域自动聚焦，无需点击。"
           >
             <SwitchControl
               checked={Boolean(preferences.terminalFocusFollowsMouse)}
@@ -1108,7 +1113,7 @@ export function TerminalSettings({
           </SettingRow>
           <SettingRow
             label="选中即复制"
-            description="在终端中划选文本后自动写入系统剪贴板，无需再按复制快捷键"
+            description="划选文本后自动写入剪贴板。"
           >
             <SwitchControl
               checked={preferences.terminalCopyOnSelect}
@@ -1118,7 +1123,7 @@ export function TerminalSettings({
           </SettingRow>
           <SettingRow
             label="允许 TUI 剪贴板写入 (OSC 52)"
-            description="允许终端应用（tmux、Neovim、fzf、SSH 等）通过 OSC 52 直接复制文本到系统剪贴板"
+            description="允许 tmux、Neovim 等终端应用写入剪贴板。"
           >
             <SwitchControl
               checked={preferences.terminalAllowOsc52Clipboard !== false}
@@ -1128,7 +1133,7 @@ export function TerminalSettings({
           </SettingRow>
           <SettingRow
             label="多行与长文本粘贴确认"
-            description="粘贴包含换行或超过 400 字符的文本前弹出预览确认，防止误执行多条命令"
+            description="粘贴多行或超长内容前先预览确认。"
           >
             <SwitchControl
               checked={preferences.terminalConfirmMultiLinePaste}
@@ -1138,7 +1143,7 @@ export function TerminalSettings({
           </SettingRow>
           <SettingRow
             label="终端响铃（Bell）"
-            description="当命令行触发响铃字符（BEL）时的提示方式"
+            description="命令行触发响铃（BEL）时的提示方式。"
           >
             <SegmentedOptions
               label="终端响铃方式"
@@ -1152,7 +1157,7 @@ export function TerminalSettings({
         {/* 4. 管理会话 */}
         <PreferenceGroup
           title="管理会话"
-          description="查看正在运行或已退出的底层 PTY 会话，可随时清理残留进程"
+          description="查看或终止底层 PTY 会话。"
         >
           <div className="terminal-sessions-box">
             <div className="terminal-sessions-bar">
@@ -1218,7 +1223,7 @@ export function TerminalSettings({
         {/* 5. Shell 与启动 */}
         <PreferenceGroup
           title="Shell 与启动"
-          description="选择新建终端时启动的 Shell、集成钩子与自定义环境变量"
+          description="默认 Shell、启动参数与环境变量。"
         >
           <div className="terminal-settings-grid">
             <label className="terminal-settings-field">
@@ -1271,8 +1276,8 @@ export function TerminalSettings({
               label="启用 Shell 集成"
               description={
                 integrationSupportedForSelected
-                  ? '在 Studio 托管目录写入 zsh / bash / fish 钩子，标记命令起点、退出码与工作目录；支持命令间跳转与失败命令 AI 一键排查。'
-                  : `当前所选 Shell（${effectiveShellBase}）暂不支持 OSC 133 集成；仅 zsh、bash 与 fish 支持。`
+                  ? '写入 Shell 钩子，支持命令跳转与失败一键排查。'
+                  : `当前 Shell（${effectiveShellBase}）暂不支持 OSC 133 集成。`
               }
             >
               <SwitchControl
@@ -1285,7 +1290,7 @@ export function TerminalSettings({
           <div className="terminal-env-section">
             <div className="terminal-env-header">
               <strong>附加环境变量</strong>
-              <span>新建或重连终端时注入，例如 <code>EDITOR</code>、<code>LANG</code> 或 <code>NODE_OPTIONS</code>。</span>
+              <span>新建终端时注入，如 <code>EDITOR</code>、<code>LANG</code>。</span>
             </div>
             {envEntries.length > 0 && (
               <ul className="terminal-env-list" aria-label="自定义终端环境变量">
@@ -1355,11 +1360,11 @@ export function TerminalSettings({
         {/* 6. 高级 */}
         <PreferenceGroup
           title="高级"
-          description="回滚缓冲上限、并发终端数、选词边界与平台按键行为"
+          description="回滚缓冲、并发上限与按键行为。"
         >
           <SettingRow
             label="回滚行数"
-            description="为新终端和已打开终端保留的最大历史输出行数（1,000 ~ 100,000）"
+            description="保留的最大历史输出行数（1k ~ 100k）。"
             wideControl
           >
             <div className="terminal-scrollback-control">
@@ -1400,8 +1405,8 @@ export function TerminalSettings({
             label="运行中终端最大数量"
             description={
               systemPtyLimit
-                ? `限制本机同时运行的本地终端数（4 ~ 64）。当前系统 PTY 上限：${systemPtyLimit}。`
-                : '限制本机同时运行的本地终端数（4 ~ 64），避免过多子进程占用系统 PTY 资源。'
+                ? `同时运行的本地终端上限（4 ~ 64，系统 PTY 上限 ${systemPtyLimit}）。`
+                : '同时运行的本地终端上限（4 ~ 64）。'
             }
           >
             <Stepper
@@ -1421,7 +1426,7 @@ export function TerminalSettings({
 
           <SettingRow
             label="单词分隔符"
-            description="双击选中文本时视为单词边界的字符集合（包含空格）"
+            description="双击选词时的边界字符集合。"
             wideControl
           >
             <div className="terminal-word-sep-row">
@@ -1461,7 +1466,7 @@ export function TerminalSettings({
           {mac && (
             <SettingRow
               label="Option 作为 Alt"
-              description="开启后可用 ⌥← / ⌥→ 按词移动或触发 Vim/Emacs Meta 键；选择单侧可保留另一侧 Option 输入特殊符号"
+              description="将 Option 映射为 Alt/Meta 键，单侧可保留符号输入。"
               wideControl
             >
               <SegmentedOptions

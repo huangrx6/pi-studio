@@ -1,7 +1,7 @@
 /**
  * Weave 的应用数据库。
  *
- * Durable 自己使用 durable_* 表保存会话、任务和文档；这里保存 Studio 的
+ * Durable 自己使用 weave_durable_* 表保存会话、任务和文档；这里保存 Studio 的
  * 配置与展示投影。两者位于同一个 SQLite 文件，但使用独立连接：
  * Durable 的异步存储需要自己的连接，Electron 的设置和窗口 API 则需要同步读取。
  * Durable 在独立线程提交事务，主线程等待写锁时它仍可提交并释放锁。
@@ -11,7 +11,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { DatabaseSync } = require('node:sqlite');
 const { organizeDatabaseBackups, pruneDatabaseBackups } = require('./database-backups.cjs');
-const { studioDataDirectory } = require('./studio-paths.cjs');
+const { DATABASE_NAME, studioDataDirectory } = require('./studio-paths.cjs');
 const {
   METRIC_REQUEST_HISTORY_LIMIT,
   USAGE_REQUEST_LEDGER_LIMIT,
@@ -24,7 +24,6 @@ const { resourcesRepoPrototype } = require('./db/resources-repo.cjs');
 const { workspacesRepoPrototype } = require('./db/workspaces-repo.cjs');
 const { conversationsRepoPrototype } = require('./db/conversations-repo.cjs');
 
-const DATABASE_NAME = 'pi-studio.sqlite';
 
 class StudioDatabase {
   constructor(filename) {
@@ -92,10 +91,10 @@ class StudioDatabase {
    */
   pruneUsageRequestLedger() {
     this.db.prepare(`
-      DELETE FROM usage_request_ledger
+      DELETE FROM weave_usage_request_ledger
       WHERE request_id IN (
         SELECT request_id
-        FROM usage_request_ledger
+        FROM weave_usage_request_ledger
         ORDER BY recorded_at DESC, request_id DESC
         LIMIT -1 OFFSET ?
       )

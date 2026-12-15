@@ -67,7 +67,7 @@ function findPluginSessionFiles(records, root) {
 
 function queueConversationFileCleanup(studio, ids, rows, tree) {
   const insert = studio.db.prepare(`
-    INSERT OR IGNORE INTO studio_conversation_file_cleanup(conversation_id, public_id, attachment_owner)
+    INSERT OR IGNORE INTO weave_conversation_file_cleanup(conversation_id, public_id, attachment_owner)
     VALUES (?, ?, ?)
   `);
   const byId = new Map(rows.map(row => [String(row.id), row]));
@@ -84,12 +84,12 @@ function queueConversationFileCleanup(studio, ids, rows, tree) {
 
 function flushConversationFileCleanup(studio, ids = null, root = studioDataDirectory()) {
   const records = studio.db.prepare(`
-    SELECT * FROM studio_conversation_file_cleanup
+    SELECT * FROM weave_conversation_file_cleanup
     WHERE ? IS NULL OR conversation_id IN (SELECT value FROM json_each(?))
     ORDER BY conversation_id
   `).all(ids === null ? null : 1, JSON.stringify(ids));
   if (!records.length) return { attachmentsRemoved: 0, pendingFileCleanups: 0 };
-  const done = studio.db.prepare('DELETE FROM studio_conversation_file_cleanup WHERE conversation_id = ?');
+  const done = studio.db.prepare('DELETE FROM weave_conversation_file_cleanup WHERE conversation_id = ?');
   let pluginSessionFiles;
   let pluginSessionError;
   try { pluginSessionFiles = findPluginSessionFiles(records, root); }

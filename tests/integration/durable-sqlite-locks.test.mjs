@@ -18,7 +18,7 @@ for (const scenario of createStorageConformance({
     rejects: (promise, text) => assert.rejects(promise, error => error.message.includes(text)),
   },
   async withStorage(run) {
-    const storage = await openDurableStorage(':memory:', { prefix: 'durable_' });
+    const storage = await openDurableStorage(':memory:', { prefix: 'weave_durable_' });
     try { await run(storage); } finally { await storage.close(context); }
   },
 })) {
@@ -30,7 +30,7 @@ test('Durable commits while the Studio main thread contends for the same WAL, re
   const filename = path.join(directory, 'studio.sqlite');
   const studio = new DatabaseSync(filename);
   studio.exec('PRAGMA journal_mode=WAL; PRAGMA busy_timeout=2000; CREATE TABLE projection(id INTEGER)');
-  const open = () => openDurableStorage(filename, { prefix: 'durable_', busyTimeoutMs: 1000 });
+  const open = () => openDurableStorage(filename, { prefix: 'weave_durable_', busyTimeoutMs: 1000 });
   let storage = await open();
   t.after(async () => { await storage.close(context); studio.close(); rmSync(directory, { recursive: true, force: true }); });
   const batch = id => [{ type: 'conversation', value: { id } }];

@@ -790,10 +790,10 @@ try {
   try {
     const tool = { kind:'tool', id:'bash', name:'bash', summary:'cd workspace && cat entry.ts', status:'running' };
     const updateLive = async content => {
-      stream.prepare("UPDATE team_thread_events SET content=? WHERE id='live-a'").run(content);
+      stream.prepare("UPDATE weave_team_thread_events SET content=? WHERE id='live-a'").run(content);
       await page.evaluate(() => window.piApi.teamThreadUpdate('live', { title:'梳理工作区文档' }));
     };
-    const setLiveSteps = stream.prepare("UPDATE team_thread_events SET payload_json=? WHERE id='live-a'");
+    const setLiveSteps = stream.prepare("UPDATE weave_team_thread_events SET payload_json=? WHERE id='live-a'");
     for (const status of ['running', 'completed']) {
       setLiveSteps.run(JSON.stringify({ streaming:true, steps:[{...tool, status}] }));
       await updateLive('');
@@ -877,9 +877,9 @@ try {
   await shot('37-narrow-desktop');
   // Exercise explicit deferral and high-density layout without dispatching a task.
   const extra = new DatabaseSync(env.PI_STUDIO_DB);
-  const board = extra.prepare('INSERT INTO team_threads(id, workspace, seq_no, title, description, display_state, internal_substate, kind, created_at, updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)');
+  const board = extra.prepare('INSERT INTO weave_team_threads(id, workspace, seq_no, title, description, display_state, internal_substate, kind, created_at, updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)');
   board.run('auth',ws2,1,'读取项目说明','检查项目说明是否完整。','needs_you','awaiting_permission','standalone',now,now);
-  extra.prepare('INSERT INTO team_thread_events(id,thread_id,turn_no,kind,content,payload_json,resolved,created_at) VALUES(?,?,1,?,?,?,0,?)')
+  extra.prepare('INSERT INTO weave_team_thread_events(id,thread_id,turn_no,kind,content,payload_json,resolved,created_at) VALUES(?,?,1,?,?,?,0,?)')
     .run('req','auth','permission_request','需要读取项目内的文件。',JSON.stringify({toolName:'read',path:'README.md'}), Date.now());
   for (let i = 2; i <= 100; i++) {
     board.run('queue-' + i,ws2,i,'任务 ' + i,'核对项目说明与当前功能。','pending','draft','standalone',now, now - i*50000);
@@ -911,7 +911,7 @@ try {
   await page.locator('.decision-gate-card[data-kind=permission]').waitFor();
   await shot('40-permission-board');
   const readBack = new DatabaseSync(env.PI_STUDIO_DB, {readOnly:true});
-  assert.equal(readBack.prepare("SELECT resolved FROM team_thread_events WHERE id='req'").get().resolved,0);
+  assert.equal(readBack.prepare("SELECT resolved FROM weave_team_thread_events WHERE id='req'").get().resolved,0);
   readBack.close();
 
   // These handlers belong only to this disposable Electron process. Never create a real pairing.

@@ -394,6 +394,8 @@ body { background: var(--bg); color: var(--text); }
 .action-menu { position: fixed; z-index: 2000; display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 2px; width: 224px; max-width: calc(100vw - 16px); max-height: calc(100dvh - 16px); overflow-y: auto; overscroll-behavior: contain; padding: 6px; }
 .action-menu > button { width: 100%; display: flex; justify-content: flex-start; align-items: center; gap: 10px; text-align: left; padding: 9px 10px; border: 0; border-radius: var(--radius-control); background: var(--transparent); color: var(--text); font: var(--text-label)/var(--leading-normal) var(--font); cursor: pointer; }
 .action-menu > button > span { flex: 1 1 auto; min-width: 0; }
+.action-menu-copy { display: grid; gap: 2px; }
+.action-menu-desc { color: var(--muted); font-size: var(--text-caption); font-weight: var(--weight-regular); line-height: var(--leading-normal); }
 .action-menu > button:hover, .action-menu > button:focus-visible { outline: none; background: var(--surface-hover); }
 .action-menu > button:disabled { color: var(--faint); cursor: default; background: var(--transparent); }
 .action-menu svg { width: var(--icon-sm); height: var(--icon-sm); flex: none; }

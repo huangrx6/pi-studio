@@ -39,7 +39,7 @@
 .usage-section-head :is(h2, h3) {
   margin: 0;
   color: var(--settings-title);
-  font-size: var(--text-subtitle);
+  font-size: var(--text-body);
   font-weight: var(--weight-semibold);
   line-height: var(--leading-tight);
   letter-spacing: -.01em;

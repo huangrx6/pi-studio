@@ -94,15 +94,15 @@ function createRemoteTunnelsManager({
     const rows = hostId
       ? db.prepare(`
           SELECT t.*, h.name AS host_name
-          FROM remote_tunnels t
-          LEFT JOIN remote_hosts h ON h.id = t.host_id
+          FROM weave_remote_tunnels t
+          LEFT JOIN weave_remote_hosts h ON h.id = t.host_id
           WHERE t.host_id = ?
           ORDER BY t.created_at ASC
         `).all(hostId)
       : db.prepare(`
           SELECT t.*, h.name AS host_name
-          FROM remote_tunnels t
-          LEFT JOIN remote_hosts h ON h.id = t.host_id
+          FROM weave_remote_tunnels t
+          LEFT JOIN weave_remote_hosts h ON h.id = t.host_id
           ORDER BY h.name ASC, t.name ASC, t.created_at ASC
         `).all();
     return rows.map((row) => rowToDto(row));
@@ -113,8 +113,8 @@ function createRemoteTunnelsManager({
     const db = resolveDb().db;
     const row = db.prepare(`
       SELECT t.*, h.name AS host_name
-      FROM remote_tunnels t
-      LEFT JOIN remote_hosts h ON h.id = t.host_id
+      FROM weave_remote_tunnels t
+      LEFT JOIN weave_remote_hosts h ON h.id = t.host_id
       WHERE t.id = ?
     `).get(id);
     return row ? rowToDto(row) : null;
@@ -138,7 +138,7 @@ function createRemoteTunnelsManager({
     const now = Date.now();
     const hostId = typeof input.hostId === 'string' ? input.hostId.trim() : '';
     if (!hostId) throw new Error('请选择关联的远程主机');
-    const hostExists = db.prepare('SELECT id FROM remote_hosts WHERE id = ?').get(hostId);
+    const hostExists = db.prepare('SELECT id FROM weave_remote_hosts WHERE id = ?').get(hostId);
     if (!hostExists) throw new Error('关联的远程主机不存在');
 
     const name = normalizeTunnelName(input.name);
@@ -148,7 +148,7 @@ function createRemoteTunnelsManager({
     const remotePort = normalizeRemotePort(input.remotePort);
 
     const existing = input.id
-      ? db.prepare('SELECT id FROM remote_tunnels WHERE id = ?').get(input.id)
+      ? db.prepare('SELECT id FROM weave_remote_tunnels WHERE id = ?').get(input.id)
       : null;
 
     if (existing && active.has(existing.id)) {
@@ -160,13 +160,13 @@ function createRemoteTunnelsManager({
 
     if (existing) {
       db.prepare(`
-        UPDATE remote_tunnels
+        UPDATE weave_remote_tunnels
         SET host_id = ?, name = ?, local_host = ?, local_port = ?, remote_host = ?, remote_port = ?, updated_at = ?
         WHERE id = ?
       `).run(hostId, name, localHost, localPort, remoteHost, remotePort, now, id);
     } else {
       db.prepare(`
-        INSERT INTO remote_tunnels(
+        INSERT INTO weave_remote_tunnels(
           id, host_id, name, local_host, local_port, remote_host, remote_port, created_at, updated_at
         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
       `).run(id, hostId, name, localHost, localPort, remoteHost, remotePort, now, now);
@@ -178,7 +178,7 @@ function createRemoteTunnelsManager({
     teardownLive(id);
     lastErrors.delete(id);
     const db = resolveDb().db;
-    db.prepare('DELETE FROM remote_tunnels WHERE id = ?').run(id);
+    db.prepare('DELETE FROM weave_remote_tunnels WHERE id = ?').run(id);
     return { ok: true };
   }
 
@@ -190,7 +190,7 @@ function createRemoteTunnelsManager({
 
   function stopTunnelsByHost(hostId) {
     const db = resolveDb().db;
-    const rows = db.prepare('SELECT id FROM remote_tunnels WHERE host_id = ?').all(hostId);
+    const rows = db.prepare('SELECT id FROM weave_remote_tunnels WHERE host_id = ?').all(hostId);
     for (const row of rows) {
       teardownLive(row.id);
       lastErrors.delete(row.id);
@@ -199,7 +199,7 @@ function createRemoteTunnelsManager({
 
   async function startTunnel(id, connectOptions = {}) {
     const db = resolveDb().db;
-    const row = db.prepare('SELECT * FROM remote_tunnels WHERE id = ?').get(id);
+    const row = db.prepare('SELECT * FROM weave_remote_tunnels WHERE id = ?').get(id);
     if (!row) {
       return { ok: false, code: 'HOST_NOT_FOUND', message: '端口转发配置不存在' };
     }

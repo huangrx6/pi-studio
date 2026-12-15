@@ -958,7 +958,7 @@ class ExtensionDistributionService {
   /**
    * 把安装状态里记录的绝对路径对齐到当前受管目录。
    *
-   * 数据目录从 `~/Library/Application Support/pi-studio` 换成 `~/.pi-studio` 时
+   * 数据目录从 `~/Library/Application Support/pi-studio` 换成 `~/.weave` 时
    * 是整体复制，状态文件里的 dataPath / codePath 还写着旧根，校验会判成
    * 「不在受管位置」。这里按受管规则重建一遍：只有目标确实存在才改，
    * 不把路径指向空目录。

@@ -46,11 +46,11 @@ export function AboutSettings({
   ] as const;
 
   return <div className="settings-preference-page about-page">
-    <SettingsPageHeader iconName="about" iconPosition="end"
-      title="Weave" meta="基于 Pi Durable 的桌面智能体工作台" />
     <div className="settings-preference-groups">
-      <PreferenceGroup title="版本与支持" description={snapshot.currentVersion ? `当前版本 v${snapshot.currentVersion}` : '版本信息尚未加载'}
-        actions={<button type="button" className="settings-outline" onClick={onOpenUpdates}><RotateCw aria-hidden="true" />{updateLabel}</button>}>
+      <section className="settings-preference-card about-intro">
+        <SettingsPageHeader title="Weave" icon={<span className="studio-weave" />}
+          meta={<><span>{snapshot.currentVersion ? `v${snapshot.currentVersion}` : '版本信息尚未加载'}</span>基于 Pi Durable 的桌面智能体工作台</>}
+          actions={<button type="button" className="settings-outline" onClick={onOpenUpdates}><RotateCw aria-hidden="true" />{updateLabel}</button>} />
         <nav className="about-links" aria-label="资源与支持">
           {quickLinks.map(({ label, url, Icon }) => <button type="button" key={url} onClick={() => void openLink(url)}>
             <Icon className="about-link-icon" aria-hidden="true" />{label}<ExternalLink className="about-link-external" aria-hidden="true" />
@@ -60,7 +60,7 @@ export function AboutSettings({
           <div><dt>作者</dt><dd><button type="button" onClick={() => void openLink('https://github.com/huangrx6')}>huangrx6<ExternalLink aria-hidden="true" /></button></dd></div>
           <div><dt>许可</dt><dd><button type="button" onClick={() => void openLink('https://github.com/huangrx6/weave/blob/main/LICENSE')}>MIT License<ExternalLink aria-hidden="true" /></button></dd></div>
         </dl>
-      </PreferenceGroup>
+      </section>
       <PreferenceGroup title="运行环境">
         {runtime ? <dl className="about-versions">{versions.map(([label, value]) => <div key={label}>
           <dt>{label}</dt><dd>{value || '未提供'}</dd>

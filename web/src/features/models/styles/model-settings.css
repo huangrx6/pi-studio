@@ -3,7 +3,7 @@
 
 .model-provider-section-head h2,
 .model-stage-title-row h2 {
-  font-size: var(--text-subtitle);
+  font-size: var(--text-body);
   font-weight: var(--weight-semibold);
   line-height: var(--leading-tight);
 }
@@ -318,8 +318,7 @@
 .model-inline-quota-live h3 {
   margin: 0;
   color: var(--text);
-  font-size: var(--text-subtitle);
-  font-weight: var(--weight-semibold);
+  font: var(--font-label);
 }
 .model-inline-settings-footer {
   display: flex;
@@ -357,7 +356,7 @@
 }
 .model-pricing-head-copy h2 {
   color: var(--text);
-  font-size: var(--text-subtitle);
+  font-size: var(--text-body);
   font-weight: var(--weight-semibold);
 }
 .model-pricing-sync-note {
@@ -1289,8 +1288,7 @@
 }
 .enabled-models-results h3 {
   color: var(--muted);
-  font-size: var(--text-subtitle);
-  font-weight: var(--weight-semibold);
+  font: var(--font-label);
   letter-spacing: 0.02em;
   margin: var(--space-3) 0 var(--space-1);
 }

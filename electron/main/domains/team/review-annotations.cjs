@@ -100,7 +100,7 @@ function listReviewAnnotations(scopeKind, scopeId, { includeResolved = true } = 
   const scope = validateScope(scopeKind, scopeId);
   const studio = getStudioDatabase();
   const rows = studio.db.prepare(`
-    SELECT * FROM review_annotations
+    SELECT * FROM weave_review_annotations
     WHERE scope_kind = ? AND scope_id = ?
       ${includeResolved ? '' : "AND status IN ('draft', 'submitted')"}
     ORDER BY created_at ASC, rowid ASC
@@ -111,7 +111,7 @@ function listReviewAnnotations(scopeKind, scopeId, { includeResolved = true } = 
 function getReviewAnnotation(id) {
   if (typeof id !== 'string' || !id) return null;
   const studio = getStudioDatabase();
-  return mapAnnotationRow(studio.db.prepare('SELECT * FROM review_annotations WHERE id = ?').get(id));
+  return mapAnnotationRow(studio.db.prepare('SELECT * FROM weave_review_annotations WHERE id = ?').get(id));
 }
 
 function saveReviewAnnotation(input = {}) {
@@ -176,7 +176,7 @@ function saveReviewAnnotation(input = {}) {
 
     if (existing) {
       studio.db.prepare(`
-        UPDATE review_annotations
+        UPDATE weave_review_annotations
         SET target_kind = ?, file_path = ?, side = ?, start_line = ?, end_line = ?,
             code_snippet = ?, dom_selector = ?, attachment_path = ?,
             severity = ?, body = ?, status = ?, round_no = ?, updated_at = ?
@@ -199,7 +199,7 @@ function saveReviewAnnotation(input = {}) {
       );
     } else {
       studio.db.prepare(`
-        INSERT INTO review_annotations(
+        INSERT INTO weave_review_annotations(
           id, scope_kind, scope_id, target_kind, file_path, side, start_line, end_line,
           code_snippet, dom_selector, attachment_path, author_type, author_id,
           severity, body, status, round_no, created_at, updated_at
@@ -235,7 +235,7 @@ function deleteReviewAnnotation(id) {
   const studio = getStudioDatabase();
   const current = getReviewAnnotation(id);
   if (!current) throw new Error('该审阅批注已不存在');
-  studio.db.prepare('DELETE FROM review_annotations WHERE id = ?').run(id);
+  studio.db.prepare('DELETE FROM weave_review_annotations WHERE id = ?').run(id);
   if (current.attachmentPath) removeManagedAttachmentIfOwned(current.attachmentPath);
   return { ok: true, id, scopeKind: current.scopeKind, scopeId: current.scopeId };
 }
@@ -310,7 +310,7 @@ function consumeDraftAnnotations(scopeKind, scopeId, { summaryNote = '', annotat
       throw new Error('当前没有待发送的草稿批注');
     }
     const now = Date.now();
-    const mark = studio.db.prepare("UPDATE review_annotations SET status = 'submitted', updated_at = ? WHERE id = ?");
+    const mark = studio.db.prepare("UPDATE weave_review_annotations SET status = 'submitted', updated_at = ? WHERE id = ?");
     for (const item of drafts) {
       mark.run(now, item.id);
     }
@@ -326,7 +326,7 @@ function markSubmittedAnnotationsResolved(scopeKind, scopeId) {
   const scope = validateScope(scopeKind, scopeId);
   const studio = getStudioDatabase();
   const res = studio.db.prepare(`
-    UPDATE review_annotations
+    UPDATE weave_review_annotations
     SET status = 'resolved', updated_at = ?
     WHERE scope_kind = ? AND scope_id = ? AND status = 'submitted'
   `).run(Date.now(), scope.scopeKind, scope.scopeId);

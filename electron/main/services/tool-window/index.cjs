@@ -1240,7 +1240,7 @@ async function dispatchBrowserCommand(command) {
 function browserConversationOwner(id, temporary) {
   const db = getStudioDatabase();
   if (temporary) {
-    const row = db.db.prepare('SELECT id, title FROM temporary_chats WHERE durable_id = ?').get(id);
+    const row = db.db.prepare('SELECT id, title FROM weave_temporary_chats WHERE durable_id = ?').get(id);
     if (row) return { key: 'temporary:' + row.id, title: row.title };
   } else {
     const row = db.getConversation(String(id));

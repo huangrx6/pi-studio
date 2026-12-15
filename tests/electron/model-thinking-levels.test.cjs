@@ -67,7 +67,7 @@ test('model capability levels survive a v5 database migration and reopen', () =>
   const filename = path.join(temporary, 'studio.sqlite');
   const legacy = new DatabaseSync(filename);
   legacy.exec(`
-    CREATE TABLE model_catalog (
+    CREATE TABLE weave_model_catalog (
       provider_id TEXT NOT NULL,
       model_id TEXT NOT NULL,
       name TEXT NOT NULL,

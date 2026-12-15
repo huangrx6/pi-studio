@@ -24,15 +24,15 @@ function installedPluginManifest(manifest) {
 }
 
 function migrateInstalledPluginPanels(db) {
-  const extensions = db.prepare("SELECT id, manifest FROM studio_extensions WHERE origin = 'plugin' AND json_valid(manifest)").all();
-  const saveManifest = db.prepare('UPDATE studio_extensions SET manifest = ? WHERE id = ?');
+  const extensions = db.prepare("SELECT id, manifest FROM weave_extensions WHERE origin = 'plugin' AND json_valid(manifest)").all();
+  const saveManifest = db.prepare('UPDATE weave_extensions SET manifest = ? WHERE id = ?');
   for (const row of extensions) {
     const previous = JSON.parse(row.manifest);
     const manifest = installedPluginManifest(previous);
     if (manifest !== previous) saveManifest.run(JSON.stringify(manifest), row.id);
   }
-  const saveProvides = db.prepare('UPDATE studio_plugins SET provides = ? WHERE id = ?');
-  for (const row of db.prepare('SELECT id, provides FROM studio_plugins WHERE json_valid(provides)').all()) {
+  const saveProvides = db.prepare('UPDATE weave_plugins SET provides = ? WHERE id = ?');
+  for (const row of db.prepare('SELECT id, provides FROM weave_plugins WHERE json_valid(provides)').all()) {
     const provides = JSON.parse(row.provides);
     const panels = currentPanels(provides?.extension?.panels);
     if (panels !== provides?.extension?.panels) {

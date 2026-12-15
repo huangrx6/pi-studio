@@ -135,7 +135,7 @@ test('scheduled runs deny ask and high-risk capability categories while manual r
   registry.install(permissionsExt);
   registry.install(testToolsExt);
 
-  const storage = await openDurableStorage(filename, { prefix: 'durable_' });
+  const storage = await openDurableStorage(filename, { prefix: 'weave_durable_' });
   const harness = await durable.Harness.open(storage, { models, registry }, context);
   harness.resume();
   t.after(async () => {
@@ -214,8 +214,8 @@ test('scheduled runs deny ask and high-risk capability categories while manual r
     ownership: { kind: 'ownerless' },
     agent: { model: { provider: 'faux', modelId: 'project-model' }, thinkingLevel: 'off', cwd: dir, extensions: [permissionsExt], tools: [] },
   }, context);
-  studio.db.prepare('UPDATE durable_conversations SET owner_conversation_id = ? WHERE id = ?').run(Number(rootRow.id), Number(childConv.id));
-  studio.db.prepare('UPDATE durable_conversations SET owner_conversation_id = ? WHERE id = ?').run(Number(childConv.id), Number(grandchildConv.id));
+  studio.db.prepare('UPDATE weave_durable_conversations SET owner_conversation_id = ? WHERE id = ?').run(Number(rootRow.id), Number(childConv.id));
+  studio.db.prepare('UPDATE weave_durable_conversations SET owner_conversation_id = ? WHERE id = ?').run(Number(childConv.id), Number(grandchildConv.id));
   assert.equal(studio.activePlanRunForConversation(String(grandchildConv.id))?.trigger, 'scheduled');
 
   store.finish(scheduledRun.id, scheduledAnswer.status, scheduledAnswer.detail, dueAt + 1);

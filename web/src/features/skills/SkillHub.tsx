@@ -169,7 +169,7 @@ function SkillHubScope({
         heading="h3"
         title="连接技能源"
         description="添加 GitHub 仓库、本地目录或清单，浏览并安装技能。"
-        scene="skills"
+        scene="git"
         actions={
           <button type="button" className="settings-outline" onClick={() => setManagerOpen(true)}><Plus aria-hidden="true" />添加技能源</button>
         }

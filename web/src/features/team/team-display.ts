@@ -9,9 +9,9 @@ import type {
 } from '../../types/team';
 
 export const ROLE_KIND_LABEL: Record<TeamBotRoleKind, string> = {
-  lead: '主控',
+  lead: '负责人',
   worker: '执行者',
-  reviewer: '审阅官',
+  reviewer: '审查员',
   researcher: '研究员',
 };
 
@@ -26,8 +26,8 @@ export const DISPLAY_STATE_LABEL: Record<TeamThreadDisplayState, string> = {
 export const SUBSTATE_LABEL: Record<string, string> = {
   draft: '草稿',
   queued: '排队中',
-  waiting_deps: '等上游',
-  preparing_worktree: '准备环境',
+  waiting_deps: '等前置步骤',
+  preparing_worktree: '准备副本',
   working: '运行中',
   orchestrating: '协作中',
   running: '运行中',
@@ -38,8 +38,8 @@ export const SUBSTATE_LABEL: Record<string, string> = {
   awaiting_answer: '待决定',
   awaiting_plan: '计划待审',
   awaiting_plan_approval: '计划待审',
-  awaiting_human_reply: '遇阻待决',
-  relay_cap: '接力暂停',
+  awaiting_human_reply: '等你回复',
+  relay_cap: '已暂停，等你确认',
   interrupted: '已中断',
   failed: '执行失败',
   answered: '已回复',

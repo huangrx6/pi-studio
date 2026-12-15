@@ -204,18 +204,18 @@ export function FloatingWorkspaceSettings({
   return (
     <div className="settings-preference-page fw-settings">
       <SettingsPageHeader
-        title="浮动工作区"
+        title="工具面板"
         iconPosition="end"
         iconName="tools"
-        meta="全局或按会话的终端、浏览器与插件浮窗入口、目录、窗口形态与退出保护。"
+        meta="终端、浏览器与插件面板的入口与行为。"
       />
 
       {!prefs && busy && (
-        <PageLoading>正在读取浮动工作区设置…</PageLoading>
+        <PageLoading>正在读取工具面板设置…</PageLoading>
       )}
       {!prefs && !busy && (
         <div className="settings-load-error">
-          <p role="alert">无法读取浮动工作区设置，请重试。</p>
+          <p role="alert">无法读取工具面板设置，请重试。</p>
           <button type="button" className="settings-outline" onClick={() => void load()}>重新加载</button>
         </div>
       )}
@@ -226,7 +226,7 @@ export function FloatingWorkspaceSettings({
           <div className="settings-preference-card fw-command-bar" role="region" aria-label="快捷操作">
             <div className="fw-command-lead">
               <span className={`fw-live-dot${prefs.enabled ? ' is-on' : ''}`} aria-hidden="true" />
-              <strong>浮动工作区</strong>
+              <strong>工具面板</strong>
               <span>
                 {prefs.enabled
                   ? `${launcherSummary(prefs.launcherPosition)} / ${prefs.scopeMode === 'global' ? '全局统一' : '按会话独立'}`
@@ -236,7 +236,7 @@ export function FloatingWorkspaceSettings({
             <div className="fw-command-actions">
               <button
                 type="button"
-                className="fw-ghost-btn"
+                className="settings-outline fw-reset-btn"
                 disabled={disabled}
                 onClick={() => void resetPlacement()}
               >
@@ -248,7 +248,7 @@ export function FloatingWorkspaceSettings({
                   type="button"
                   className="settings-save"
                   disabled={disabled || !prefs.enabled}
-                  title={prefs.enabled ? '立即打开浮动工作区面板' : '请先启用浮动工作区'}
+                  title={prefs.enabled ? '立即打开工具面板' : '请先启用工具面板'}
                   onClick={onOpenToolPanel}
                 >
                   <PanelsTopLeft aria-hidden="true" />
@@ -261,7 +261,7 @@ export function FloatingWorkspaceSettings({
           <PreferenceGroup title="默认打开">
             <PreferenceRow
               title="默认窗口方式"
-              description="选择打开浮动工作区时使用的窗口。使用中可以切换，重新启动后按此设置打开。"
+              description="新建面板的默认形态，使用中可随时切换。"
               control={(
                 <SegmentedControl
                   label="默认窗口方式"
@@ -274,7 +274,7 @@ export function FloatingWorkspaceSettings({
             />
             <PreferenceRow
               title="没有标签页时打开"
-              description="有标签页时会回到上次使用的标签。"
+              description="空面板时默认打开的内容。"
               control={(
                 <SegmentedControl
                   label="没有标签页时打开"
@@ -289,20 +289,20 @@ export function FloatingWorkspaceSettings({
 
           <PreferenceGroup title="显示与入口">
             <PreferenceRow
-              title="启用浮动工作区"
-              description="显示浮动工作区入口并允许通过按钮或快捷键展开终端、浏览器与插件浮窗"
+              title="启用工具面板"
+              description="开启入口按钮与快捷键呼出。"
               control={(
                 <Toggle
                   checked={prefs.enabled}
                   disabled={disabled}
-                  label="启用浮动工作区"
-                  onChange={(checked) => void patch({ enabled: checked }, checked ? '已启用浮动工作区' : '已停用浮动工作区')}
+                  label="启用工具面板"
+                  onChange={(checked) => void patch({ enabled: checked }, checked ? '已启用工具面板' : '已停用工具面板')}
                 />
               )}
             />
             <PreferenceRow
               title="切换按钮位置"
-              description="无论切换按钮显示在何处，键盘快捷键始终有效"
+              description="控制面板入口按钮的显示位置。"
               control={(
                 <SegmentedControl
                   label="切换按钮位置"
@@ -315,7 +315,7 @@ export function FloatingWorkspaceSettings({
             />
             <PreferenceRow
               title="快捷呼出"
-              description="通过键盘随时切换浮动工作区或直接新建终端标签"
+              description="键盘快速开关或新建标签。"
               controlClassName="fw-shortcuts-control"
               control={(
                 <div className="fw-shortcuts-strip">
@@ -341,7 +341,7 @@ export function FloatingWorkspaceSettings({
           <PreferenceGroup title="终端与浏览器">
             <PreferenceRow
               title="默认终端目录"
-              description="输入绝对路径，或用 ~ 表示用户主目录。"
+              description="新建终端的初始路径，支持 ~。"
               controlClassName="fw-dir-control"
               control={(
                 <form
@@ -360,7 +360,7 @@ export function FloatingWorkspaceSettings({
                     spellCheck={false}
                     onChange={(event) => setCwdDraft(event.target.value)}
                   />
-                  <button type="submit" className="settings-outline" disabled={disabled || !cwdDirty}>
+                  <button type="submit" className="settings-outline fw-dir-save" disabled={disabled || !cwdDirty}>
                     保存
                   </button>
                   <button
@@ -378,7 +378,7 @@ export function FloatingWorkspaceSettings({
             />
             <PreferenceRow
               title="终端目录策略"
-              description="在项目对话内打开浮动终端时，优先进入当前项目目录，或始终使用上述默认目录"
+              description="项目内新建终端时优先进入项目目录或默认目录。"
               control={(
                 <SegmentedControl
                   label="终端目录策略"
@@ -391,12 +391,12 @@ export function FloatingWorkspaceSettings({
             />
             <PreferenceRow
               title="终端设置"
-              description="设置 Shell、字体、主题和终端交互。"
+              description="Shell、字体、主题与交互。"
               control={onOpenTerminalSettings && <button type="button" className="settings-outline fw-tool-settings-link" onClick={onOpenTerminalSettings}>打开终端设置<ChevronRight aria-hidden="true" /></button>}
             />
             <PreferenceRow
               title="浏览器设置"
-              description="设置新标签页的主页、搜索引擎和链接打开位置。"
+              description="主页、搜索引擎与链接打开方式。"
               control={onOpenBrowserSettings && <button type="button" className="settings-outline fw-tool-settings-link" onClick={onOpenBrowserSettings}>打开浏览器设置<ChevronRight aria-hidden="true" /></button>}
             />
           </PreferenceGroup>
@@ -404,7 +404,7 @@ export function FloatingWorkspaceSettings({
           <PreferenceGroup title="窗口形态与作用域">
             <PreferenceRow
               title="标签页作用域"
-              description="全局统一（默认）：跨菜单与对话共用一套浮动标签，并按来源标明项目与会话、支持多项目筛选；按会话独立则为每个对话分别保存标签。"
+              description="全局统一跨会话共用标签；按会话独立则各自保存。"
               control={(
                 <SegmentedControl
                   label="标签页作用域"
@@ -420,7 +420,7 @@ export function FloatingWorkspaceSettings({
             />
             <PreferenceRow
               title="主窗口内默认尺寸"
-              description="设置主窗口内面板的初始尺寸。独立窗口可以直接拖动边缘调整。"
+              description="面板嵌入主窗口时的初始大小。"
               control={(
                 <SegmentedControl
                   label="主窗口内默认尺寸"
@@ -433,7 +433,7 @@ export function FloatingWorkspaceSettings({
             />
             <PreferenceRow
               title="记住位置与尺寸"
-              description="按显示器与缩放分别记住独立窗口和主窗口内面板的位置与大小，重启后恢复。"
+              description="重启后恢复上次的窗口位置与大小。"
               control={(
                 <Toggle
                   checked={prefs.rememberPlacement}
@@ -445,7 +445,7 @@ export function FloatingWorkspaceSettings({
             />
             <PreferenceRow
               title="独立窗口置顶"
-              description="默认关闭，独立窗口像普通窗口一样自然层叠，不会遮挡其他应用；开启后始终保持在最前。"
+              description="保持独立窗口始终位于最前。"
               control={(
                 <Toggle
                   checked={prefs.alwaysOnTop}
@@ -461,7 +461,7 @@ export function FloatingWorkspaceSettings({
           <PreferenceGroup title="运行与退出保护">
             <PreferenceRow
               title="弹窗打开时自动收起"
-              description="主窗口弹出确认框或设置对话框时，自动收起窗口内的工具面板"
+              description="主窗口弹出对话框时自动收起内嵌面板。"
               control={(
                 <Toggle
                   checked={prefs.autoHideOnDialog}
@@ -473,7 +473,7 @@ export function FloatingWorkspaceSettings({
             />
             <PreferenceRow
               title="退出时存在运行中终端"
-              description="退出应用时若仍有运行中的本地终端或 SSH 端口转发隧道时的默认处理方式"
+              description="退出应用时有未结束终端或隧道的处理方式。"
               control={(
                 <SegmentedControl
                   label="退出时存在运行中终端"

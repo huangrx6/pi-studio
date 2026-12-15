@@ -24,20 +24,20 @@ test.after(() => {
 test('the Studio radius preset is persisted for native surfaces and menu-bar UI', () => {
   assert.equal(normalizeRadiusStyle('invalid'), 'standard');
   assert.deepEqual(RADIUS_PRESETS.standard, {
-    tag: 4,
-    control: 9,
-    card: 14,
-    panel: 18,
+    tag: 3,
+    control: 6,
+    card: 10,
+    panel: 12,
     round: 999,
   });
 
   getStudioDatabase().setSetting(KEYS.radiusStyle, 'soft');
   assert.equal(getRadiusStyle(), 'soft');
   assert.deepEqual(getRadiusPreset(), {
-    tag: 6,
-    control: 10,
-    card: 16,
-    panel: 22,
+    tag: 4,
+    control: 8,
+    card: 12,
+    panel: 16,
     round: 999,
   });
 

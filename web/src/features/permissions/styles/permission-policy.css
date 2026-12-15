@@ -398,7 +398,7 @@
 }
 .perm-col-heading strong {
   color: var(--text);
-  font: var(--weight-semibold) var(--text-label)/var(--leading-tight) var(--font);
+  font: var(--weight-medium) var(--text-body)/var(--leading-tight) var(--font);
 }
 .perm-col-heading span {
   color: var(--muted);

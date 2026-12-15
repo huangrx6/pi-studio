@@ -79,7 +79,12 @@ export function InstalledSkills<T extends InstalledSkill>({ skills, errors, path
       </header>
 
       {!skills.length ? (
-        <SettingsEmptyState variant="inline" bare scene="skills" title="从本地或下方技能源安装技能" />
+        <SettingsEmptyState
+          heading="h3"
+          scene="skills"
+          title="尚未安装技能"
+          description="从本地或下方技能源安装技能，让 AI 按既定步骤处理常见任务。"
+        />
       ) : (
         <div className="skill-groups-stack">
           {groups.map(group => {

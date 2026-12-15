@@ -72,33 +72,33 @@ export function HarnessProfileEditor({ source, creating, snapshot, cwd, enabledT
       profile: { ...profile, id, name: draft.name.trim() } }), creating ? '新配置已创建。' : '配置已保存。', () => dismiss(onClose));
   }
   async function reset(dismiss: ModalDismiss) {
-    if (await confirmation.confirm({ title: '恢复 Studio 编码基线？', description: `「${initial.name}」的提示词、工具说明和附加指令将替换为基线内容并保存。`, confirmLabel: '恢复基线' })) {
-      await commit(() => window.piApi.resetHarnessProfile({ cwd, id }), '已恢复并保存基线配置。', () => dismiss(onClose));
+    if (await confirmation.confirm({ title: '恢复默认提示词？', description: `「${initial.name}」的系统提示词、工具说明和附加指令将重置为默认内容并保存。`, confirmLabel: '恢复默认' })) {
+      await commit(() => window.piApi.resetHarnessProfile({ cwd, id }), '已恢复并保存默认配置。', () => dismiss(onClose));
     }
   }
   async function remove(dismiss: ModalDismiss) {
-    if (!initial.builtin && await confirmation.confirm({ title: '删除 Harness 配置？', description: `引用「${initial.name}」的工作区将恢复继承全局默认。`, confirmLabel: '删除配置', tone: 'danger' })) {
-      await commit(() => window.piApi.deleteHarnessProfile({ cwd, id }), '配置已删除。', () => dismiss(onClose));
+    if (!initial.builtin && await confirmation.confirm({ title: '删除提示词方案？', description: `使用「${initial.name}」的工作区将恢复继承全局默认。`, confirmLabel: '删除方案', tone: 'danger' })) {
+      await commit(() => window.piApi.deleteHarnessProfile({ cwd, id }), '方案已删除。', () => dismiss(onClose));
     }
   }
 
-  return <><SettingsDialog layout="page" wide className="harness-profile-dialog" title={creating ? '新建 Harness 配置' : '编辑 Harness 配置'}
-    action={creating ? '创建配置' : '保存配置'} busy={busy} loading={false} unavailable={!canSave}
+  return <><SettingsDialog layout="page" wide className="harness-profile-dialog" title={creating ? '新建提示词方案' : '编辑提示词方案'}
+    action={creating ? '创建方案' : '保存方案'} busy={busy} loading={false} unavailable={!canSave}
     error={idIssue || guidance.error} onClose={onClose} onSubmit={save}
     onRequestClose={async dismiss => {
-      if (!dirty || await confirmation.confirm({ title: '放弃未保存的 Harness 更改？', confirmLabel: '放弃更改', tone: 'danger' })) await dismiss(onClose);
+      if (!dirty || await confirmation.confirm({ title: '放弃未保存的更改？', confirmLabel: '放弃更改', tone: 'danger' })) await dismiss(onClose);
     }}
     footerHint={!creating && (dismiss => <>
-      <button type="button" className="settings-outline harness-actions-trigger" aria-label="更多配置操作" aria-haspopup="menu"
+      <button type="button" className="settings-outline harness-actions-trigger" aria-label="更多方案操作" aria-haspopup="menu"
         aria-expanded={Boolean(menuAnchor)} aria-controls={menuAnchor ? menuId : undefined} disabled={busy}
         onClick={event => setMenuAnchor(menuAnchor ? null : event.currentTarget)}>
         更多操作<ChevronUp aria-hidden="true" />
       </button>
       {menuAnchor && <ActionMenu id={menuId} anchor={menuAnchor} placement="above" className="harness-actions-menu"
         onClose={() => setMenuAnchor(null)} items={[
-        { label: '复制为新配置', icon: Copy, disabled: dirty, run: () => onCopy(initial) },
-        { label: '恢复 Studio 编码基线', icon: RotateCcw, run: () => void reset(dismiss) },
-        ...(!initial.builtin ? [{ label: '删除配置', destructive: true, run: () => void remove(dismiss) }] : []),
+        { label: '复制为新方案', icon: Copy, disabled: dirty, run: () => onCopy(initial) },
+        { label: '恢复默认提示词', icon: RotateCcw, run: () => void reset(dismiss) },
+        ...(!initial.builtin ? [{ label: '删除方案', destructive: true, run: () => void remove(dismiss) }] : []),
       ]} />}
     </>)}>
     <div className="settings-form-sections harness-editor">
@@ -115,7 +115,7 @@ export function HarnessProfileEditor({ source, creating, snapshot, cwd, enabledT
         </div>
         {!creating && <div className="harness-setting-row harness-editor-context">
           <div><span>应用范围</span><p>当前：{boundName}{scope === 'workspace' && !scopeId ? '（继承全局）' : ''}</p></div>
-          <div className="harness-binding-controls"><div className="settings-segments" role="group" aria-label="Harness 应用范围">
+          <div className="harness-binding-controls"><div className="settings-segments" role="group" aria-label="方案应用范围">
             {(['workspace', 'global', 'temporary'] as const).map(item => <button key={item} type="button" aria-pressed={scope === item}
               disabled={item === 'workspace' && !cwd} onClick={() => setScope(item)}>
               {item === 'workspace' ? '当前工作区' : item === 'global' ? '项目线程默认' : '临时对话'}
@@ -138,7 +138,7 @@ export function HarnessProfileEditor({ source, creating, snapshot, cwd, enabledT
           badge={draft.customInstructions.length ? draft.customInstructions.length.toLocaleString() + ' 字符' : '未填写'}>
           <div className="harness-disclosure-body">
             {addendumInactive && <p>要使用这里的指令，请启用「自定义补充」段落并清空该段的覆盖内容。</p>}
-            <textarea aria-label="Harness 附加指令" placeholder="在系统提示词末尾追加的指令（Weave 内置引擎自动生效；外部 CLI 引擎在「外部 CLI 引擎」中绑定该方案时追加）" rows={4}
+            <textarea aria-label="附加指令" placeholder="追加在系统提示词末尾的自定义指令（Weave 内置引擎自动生效；外部命令行工具可在「执行引擎」中按需选用）" rows={4}
               maxLength={65_536} value={draft.customInstructions}
               onChange={event => setDraft(current => ({ ...current, customInstructions: event.target.value }))} />
             <span className="harness-count">{draft.customInstructions.length.toLocaleString()} / 65,536</span>

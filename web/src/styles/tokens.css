@@ -55,13 +55,13 @@
   开关轨道与进度条。50% 正圆留给头像与状态圆点。sm 为 tag 的别名。
    */
 
-  --radius-tag: 4px;
+  --radius-tag: 3px;
   --radius-sm: var(--radius-tag);
   --radius-inner: max(0px, calc(var(--radius-control) - 2px));
-  --radius-control: 9px;
+  --radius-control: 6px;
   --field-border-width: 1px;
-  --radius-card: 14px;
-  --radius-panel: 18px;
+  --radius-card: 10px;
+  --radius-panel: 12px;
   --radius-round: 999px;
 
   /* 语义圆角角色：按组件类别一处绑定，避免同一工具栏混用胶囊与方圆角。 */
@@ -136,15 +136,15 @@
   --loading-delay: 160ms;
   --loading-spin-duration: 1s;
   --shell-transition: 300ms cubic-bezier(.22, .8, .2, 1);
-  --settings-group-gap: var(--space-5);
+  --settings-group-gap: var(--space-6);
   --settings-section-gap: var(--settings-group-gap);
   --settings-heading-gap: var(--space-3);
-  --settings-field-gap: 6px;
-  --settings-panel-padding: var(--space-4);
+  --settings-field-gap: var(--space-2);
+  --settings-panel-padding: 18px;
   --settings-row-padding-x: var(--settings-panel-padding);
   --settings-group-inset: var(--settings-row-padding-x);
   --settings-row-gap: var(--space-3);
-  --settings-row-padding: var(--space-2);
+  --settings-row-padding: var(--space-3);
   --settings-row-height: 52px;
   --settings-control-height: var(--row-height);
   --settings-compact-control-height: var(--space-8);

@@ -2,7 +2,7 @@
  * Bounded, single-writer application logger for Weave.
  *
  * Design highlights:
- * - One Studio data root (`~/.pi-studio`, `~/.pi-studio-dev`, or `PI_STUDIO_USER_DATA`)
+ * - One Studio data root (`~/.weave`, `~/.weave-dev`, or `PI_STUDIO_USER_DATA`)
  *   has a single owning main process enforced by Electron's single-instance lock.
  * - Writes sequential JSONL files under `<data-root>/logs/app-YYYY-MM-DD[.<seq>].jsonl`
  *   using local calendar dates for filenames and UTC ISO-8601 for `ts` (`0o600` in `0o700`).

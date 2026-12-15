@@ -46,7 +46,7 @@ type SpatialStudioShellProps = {
   settingsLinks: LocationLink[];
   scratchHistory: { active?: string | null; items: readonly { id: string; title?: string | null }[]; open: (id: string) => void };
   children: ReactNode;
-  capabilityPages: Omit<CapabilityPages, 'bots'>;
+  capabilityPages: CapabilityPages;
   renderPluginsHub: () => ReactNode;
   renderPlans: () => ReactNode;
   renderHosts: () => ReactNode;
@@ -54,7 +54,7 @@ type SpatialStudioShellProps = {
 };
 
 function pageSection(route: Page): SidebarSection {
-  if (route.level === 'capabilities') return route.tab === 'bots' ? 'team' : route.tab;
+  if (route.level === 'capabilities') return route.tab;
   return route.level === 'board' ? 'team' : 'conversations';
 }
 
@@ -67,7 +67,6 @@ export function SpatialStudioShell({
     const saved = readSpatialRoute();
     return saved.level === 'scratchpad' ? { level: 'desktop' } : saved;
   });
-  const [members, setMembers] = useState<'bots' | 'templates'>('bots');
   const [loadingBoards, setLoadingBoards] = useState(true);
   const [threads, setThreads] = useState<TeamThread[]>([]);
   const [bots, setBots] = useState<TeamBot[]>([]);
@@ -118,7 +117,6 @@ export function SpatialStudioShell({
     if ('cwd' in next && (!('cwd' in currentRoute.current) || next.cwd !== currentRoute.current.cwd)) onWorkspaceChange(next.cwd);
     onSectionChange(pageSection(next));
     if (next.level === 'board') onTeamRoute({ view: 'thread', cwd: next.cwd, threadId: next.threadId, tab: next.tab });
-    if (next.level === 'capabilities' && next.tab === 'bots') onTeamRoute({ view: 'members', subview: 'bots' });
   }, [onSectionChange, onTeamRoute, onWorkspaceChange]);
 
   // Global navigation remains available while settings has an unsaved draft.
@@ -131,12 +129,11 @@ export function SpatialStudioShell({
 
   useEffect(() => {
     const manageAgents = () => {
-      setMembers('bots');
-      void visit({ level: 'capabilities', tab: 'bots' });
+      void changeStudioPage('workspace', () => onOpenSettings('agent-roles'));
     };
     window.addEventListener('pi:manage-agents', manageAgents);
     return () => window.removeEventListener('pi:manage-agents', manageAgents);
-  }, [visit]);
+  }, [onOpenSettings]);
 
   const openedProject = useRef(requestedProject);
   useEffect(() => {
@@ -245,8 +242,7 @@ export function SpatialStudioShell({
   const handleTeamRouteBridge = (next: TeamRoute) => {
     if (next.view === 'thread') navigate({ level: 'board', cwd: next.cwd, threadId: next.threadId, tab: next.tab || 'board' });
     else if (next.view === 'members') {
-      setMembers(next.subview || 'bots');
-      navigate({ level: 'capabilities', tab: 'bots' });
+      void changeStudioPage('workspace', () => onOpenSettings(next.subview === 'templates' ? 'agent-templates' : 'agent-roles'));
     } else if (next.cwd) navigate({ level: 'project', cwd: next.cwd });
     else navigate({ level: 'desktop' });
   };
@@ -255,7 +251,7 @@ export function SpatialStudioShell({
   const activeBoard = route.level === 'board' ? threads.find(t => t.id === route.threadId) : undefined;
   const teamProps = { onNavigate: handleTeamRouteBridge, workspaces, loadingProjects, onReloadProjects, onOpenSettings };
   const navigation = route.level === 'capabilities' ? capabilityNavigation(
-    route.tab, { ...capabilityPages, bots: { value: members, select: setMembers } },
+    route.tab, capabilityPages,
     tab => navigate({ level: 'capabilities', tab }),
   ) : [];
   function locationLinks(): LocationLink[] {
@@ -329,7 +325,6 @@ export function SpatialStudioShell({
               {route.level === 'capabilities' && (
                 <CapabilitiesHub navigation={navigation}>
                   <Suspense fallback={<PageLoading>正在打开能力中心…</PageLoading>}>
-                    {route.tab === 'bots' && <TeamCanvas {...teamProps} route={{ view: 'members', subview: members }} />}
                     {route.tab === 'plugins' && renderPluginsHub()}
                     {route.tab === 'plans' && renderPlans()}
                     {route.tab === 'hosts' && renderHosts()}

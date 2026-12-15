@@ -182,7 +182,7 @@ class PlanStore {
   }
 
   plan(id) {
-    const plan = this.db.prepare('SELECT * FROM plans WHERE id = ?').get(id);
+    const plan = this.db.prepare('SELECT * FROM weave_plans WHERE id = ?').get(id);
     if (!plan) throw new Error('计划已不存在');
     return plan;
   }
@@ -329,7 +329,7 @@ class PlanStore {
       const workspaceDisplay = projectCwd || workdir;
 
       this.db.prepare(`
-        INSERT INTO plans(
+        INSERT INTO weave_plans(
           id, project_cwd, workspace, workdir, output_dir, read_roots,
           name, prompt, schedule, misfire_policy, permission_policy, model_ref,
           status, next_at, consecutive_failures, pause_reason,
@@ -383,7 +383,7 @@ class PlanStore {
       );
       if (riskMismatch) {
         this.db.prepare(`
-          UPDATE plan_runs
+          UPDATE weave_plan_runs
           SET status='cancelled', finished_at=?, detail='计划风险指纹变更，已进入待风险确认状态'
           WHERE plan_id=? AND status='queued' AND trigger='scheduled'
         `).run(now, id);
@@ -409,14 +409,14 @@ class PlanStore {
       const next = paused ? null : futureTime(JSON.parse(plan.schedule), now);
       const pauseReason = paused ? String(reason || '') : '';
       this.db.prepare(`
-        UPDATE plans
+        UPDATE weave_plans
         SET status=?, next_at=?, pause_reason=?,
             consecutive_failures=CASE WHEN ? = 0 THEN 0 ELSE consecutive_failures END
         WHERE id=?
       `).run(paused ? 'paused' : 'active', next, pauseReason, paused ? 1 : 0, id);
       if (paused) {
         this.db.prepare(`
-          UPDATE plan_runs
+          UPDATE weave_plan_runs
           SET status='cancelled', finished_at=?, detail='计划已暂停'
           WHERE plan_id=? AND status='queued' AND trigger='scheduled'
         `).run(now, id);
@@ -435,7 +435,7 @@ class PlanStore {
       const next = shouldActivate ? futureTime(JSON.parse(plan.schedule), now) : plan.next_at;
       const nextStatus = shouldActivate ? 'active' : plan.status;
       this.db.prepare(`
-        UPDATE plans
+        UPDATE weave_plans
         SET risk_ack_fingerprint=?, risk_ack_at=?, risk_policy_version=?,
             status=?, next_at=?, pause_reason=CASE WHEN ? = 1 THEN '' ELSE pause_reason END
         WHERE id=?
@@ -459,15 +459,15 @@ class PlanStore {
 
   markNeedsConfirmation(id, reason, now = Date.now()) {
     this.studio.transaction(() => {
-      const plan = this.db.prepare('SELECT id FROM plans WHERE id = ?').get(id);
+      const plan = this.db.prepare('SELECT id FROM weave_plans WHERE id = ?').get(id);
       if (!plan) return;
       const msg = String(reason || '计划风险指纹失配，请重新确认风险后再启用定时执行');
       this.db.prepare(`
-        UPDATE plans SET status='needs_confirmation', next_at=NULL, pause_reason=?
+        UPDATE weave_plans SET status='needs_confirmation', next_at=NULL, pause_reason=?
         WHERE id=?
       `).run(msg, id);
       this.db.prepare(`
-        UPDATE plan_runs
+        UPDATE weave_plan_runs
         SET status='cancelled', finished_at=?, detail=?
         WHERE plan_id=? AND status='queued' AND trigger='scheduled'
       `).run(now, msg, id);
@@ -476,14 +476,14 @@ class PlanStore {
 
   pauseForMissingWorkdir(id, reason, now) {
     this.studio.transaction(() => {
-      const plan = this.db.prepare('SELECT id FROM plans WHERE id = ?').get(id);
+      const plan = this.db.prepare('SELECT id FROM weave_plans WHERE id = ?').get(id);
       if (!plan) return;
       this.db.prepare(`
-        UPDATE plans SET status='paused', next_at=NULL, pause_reason=?
+        UPDATE weave_plans SET status='paused', next_at=NULL, pause_reason=?
         WHERE id=?
       `).run(String(reason || '工作目录不存在，请重新指定后恢复'), id);
       this.db.prepare(`
-        UPDATE plan_runs
+        UPDATE weave_plan_runs
         SET status='cancelled', finished_at=?, detail=?
         WHERE plan_id=? AND status='queued' AND trigger='scheduled'
       `).run(now, String(reason || '工作目录不存在'), id);
@@ -494,7 +494,7 @@ class PlanStore {
     this.studio.transaction(() => {
       this.plan(id);
       if (this.activeRun(id)) throw new Error('请先停止本次运行，再删除计划');
-      this.db.prepare('DELETE FROM plans WHERE id=?').run(id);
+      this.db.prepare('DELETE FROM weave_plans WHERE id=?').run(id);
     });
   }
 
@@ -504,7 +504,7 @@ class PlanStore {
     const removed = this.studio.transaction(() => {
       const row = this.db.prepare(`
         SELECT id, plan_id AS planId, status, run_dir AS runDir, session_id AS sessionId
-        FROM plan_runs
+        FROM weave_plan_runs
         WHERE id = ?
         LIMIT 1
       `).get(cleanId);
@@ -512,9 +512,9 @@ class PlanStore {
       if (row.status === 'running' || row.status === 'queued') {
         throw new Error('正在执行或排队中的运行记录不能删除，请先停止运行');
       }
-      this.db.prepare('DELETE FROM plan_runs WHERE id = ?').run(row.id);
+      this.db.prepare('DELETE FROM weave_plan_runs WHERE id = ?').run(row.id);
       if (row.sessionId) {
-        this.db.prepare('DELETE FROM conversations WHERE public_id = ?').run(row.sessionId);
+        this.db.prepare('DELETE FROM weave_conversations WHERE public_id = ?').run(row.sessionId);
       }
       return row;
     });
@@ -536,7 +536,7 @@ class PlanStore {
   }
 
   activeRun(id) {
-    return this.db.prepare("SELECT id FROM plan_runs WHERE plan_id=? AND status IN ('queued','running')").get(id);
+    return this.db.prepare("SELECT id FROM weave_plan_runs WHERE plan_id=? AND status IN ('queued','running')").get(id);
   }
 
   enqueue(plan, trigger, due, now) {
@@ -572,7 +572,7 @@ class PlanStore {
       riskPolicyVersion: riskInfo.policyVersion,
     });
     this.db.prepare(`
-      INSERT INTO plan_runs(
+      INSERT INTO weave_plan_runs(
         id, plan_id, project_cwd, workspace, workdir, output_dir,
         name, prompt, trigger, due_at, queued_at, status,
         config_snapshot, model_ref, legacy
@@ -604,18 +604,18 @@ class PlanStore {
   }
 
   nextAlarm() {
-    return this.db.prepare("SELECT MIN(next_at) AS at FROM plans WHERE status='active'").get().at;
+    return this.db.prepare("SELECT MIN(next_at) AS at FROM weave_plans WHERE status='active'").get().at;
   }
 
   collectDue(now) {
-    const due = this.db.prepare("SELECT * FROM plans WHERE status='active' AND next_at<=? ORDER BY next_at,id").all(now);
+    const due = this.db.prepare("SELECT * FROM weave_plans WHERE status='active' AND next_at<=? ORDER BY next_at,id").all(now);
     if (!due.length) return false;
     this.studio.transaction(() => {
       for (const plan of due) {
         const verification = verifyPlanRiskAcknowledgment(plan, this.riskOptions());
         if (verification.needsConfirmation) {
           this.db.prepare(`
-            UPDATE plans SET status='needs_confirmation', next_at=NULL, pause_reason=?
+            UPDATE weave_plans SET status='needs_confirmation', next_at=NULL, pause_reason=?
             WHERE id=?
           `).run(verification.reason, plan.id);
           continue;
@@ -631,7 +631,7 @@ class PlanStore {
             this.enqueue(plan, 'scheduled', targetDue, now);
           }
         }
-        this.db.prepare('UPDATE plans SET next_at=?, status=? WHERE id=?').run(next, next === null ? 'completed' : 'active', plan.id);
+        this.db.prepare('UPDATE weave_plans SET next_at=?, status=? WHERE id=?').run(next, next === null ? 'completed' : 'active', plan.id);
       }
     });
     return true;
@@ -639,21 +639,21 @@ class PlanStore {
 
   claim(now) {
     return this.studio.transaction(() => {
-      const running = this.db.prepare("SELECT * FROM plan_runs WHERE status='running' LIMIT 1").get();
+      const running = this.db.prepare("SELECT * FROM weave_plan_runs WHERE status='running' LIMIT 1").get();
       if (running) return running;
-      return this.db.prepare(`UPDATE plan_runs SET status='running', started_at=?
-        WHERE id=(SELECT id FROM plan_runs WHERE status='queued' ORDER BY queued_at,rowid LIMIT 1) RETURNING *`).get(now);
+      return this.db.prepare(`UPDATE weave_plan_runs SET status='running', started_at=?
+        WHERE id=(SELECT id FROM weave_plan_runs WHERE status='queued' ORDER BY queued_at,rowid LIMIT 1) RETURNING *`).get(now);
     });
   }
 
   bindSession(id, sessionId) {
-    if (!this.db.prepare("UPDATE plan_runs SET session_id=? WHERE id=? AND status='running'").run(sessionId, id).changes) {
+    if (!this.db.prepare("UPDATE weave_plan_runs SET session_id=? WHERE id=? AND status='running'").run(sessionId, id).changes) {
       throw new Error('计划运行已移除');
     }
   }
 
   requestStop(id, reason, now) {
-    this.db.prepare(`UPDATE plan_runs SET stop_reason=?, detail=?,
+    this.db.prepare(`UPDATE weave_plan_runs SET stop_reason=?, detail=?,
       finished_at=CASE WHEN status='queued' THEN ? ELSE finished_at END,
       status=CASE WHEN status='queued' THEN 'cancelled' ELSE status END
       WHERE id=? AND status IN ('running','queued') AND stop_reason=''`).run(reason, reason, now, id);
@@ -670,16 +670,16 @@ class PlanStore {
     const runDir = typeof extras.runDir === 'string' ? extras.runDir : undefined;
 
     return this.studio.transaction(() => {
-      const current = this.db.prepare('SELECT plan_id, artifacts, model_ref, run_dir, needs_review_lock FROM plan_runs WHERE id=? AND status=\'running\'').get(id);
+      const current = this.db.prepare('SELECT plan_id, artifacts, model_ref, run_dir, needs_review_lock FROM weave_plan_runs WHERE id=? AND status=\'running\'').get(id);
       if (!current) return null;
       const hasReviewTrigger = Boolean(current.needs_review_lock) || Boolean(this.db.prepare(`
-        SELECT 1 AS found FROM plan_run_actions
+        SELECT 1 AS found FROM weave_plan_run_actions
         WHERE run_id = ? AND (status IN ('pending', 'unknown') OR settlement_interrupted = 1)
         LIMIT 1
       `).get(id));
       const effectiveStatus = status === 'succeeded' && hasReviewTrigger ? 'needs_review' : status;
       this.db.prepare(`
-        UPDATE plan_runs
+        UPDATE weave_plan_runs
         SET status=?, detail=?, report_summary=?, finished_at=?,
             artifacts=?, model_ref=?, run_dir=?,
             needs_review_lock=CASE WHEN ? = 1 THEN 1 ELSE needs_review_lock END
@@ -699,11 +699,11 @@ class PlanStore {
         let autoPaused = false;
         let pauseReason = '';
         if (effectiveStatus === 'succeeded') {
-          this.db.prepare('UPDATE plans SET consecutive_failures = 0 WHERE id = ?').run(current.plan_id);
+          this.db.prepare('UPDATE weave_plans SET consecutive_failures = 0 WHERE id = ?').run(current.plan_id);
         } else if (effectiveStatus === 'failed') {
-          this.db.prepare('UPDATE plans SET consecutive_failures = consecutive_failures + 1 WHERE id = ?').run(current.plan_id);
+          this.db.prepare('UPDATE weave_plans SET consecutive_failures = consecutive_failures + 1 WHERE id = ?').run(current.plan_id);
         }
-        const updated = this.db.prepare('SELECT status, consecutive_failures FROM plans WHERE id = ?').get(current.plan_id);
+        const updated = this.db.prepare('SELECT status, consecutive_failures FROM weave_plans WHERE id = ?').get(current.plan_id);
         const consecutiveFailures = Number(updated?.consecutive_failures || 0);
         if (
           effectiveStatus === 'failed'
@@ -712,11 +712,11 @@ class PlanStore {
         ) {
           pauseReason = `连续失败 ${consecutiveFailures} 次，计划已自动暂停，请检查配置或运行日志后手动恢复`;
           this.db.prepare(`
-            UPDATE plans SET status='paused', next_at=NULL, pause_reason=?
+            UPDATE weave_plans SET status='paused', next_at=NULL, pause_reason=?
             WHERE id=? AND status='active'
           `).run(pauseReason, current.plan_id);
           this.db.prepare(`
-            UPDATE plan_runs
+            UPDATE weave_plan_runs
             SET status='cancelled', finished_at=?, detail=?
             WHERE plan_id=? AND status='queued' AND trigger='scheduled'
           `).run(now, pauseReason, current.plan_id);
@@ -731,7 +731,7 @@ class PlanStore {
   runsForRetention(planId) {
     return this.db.prepare(`
       SELECT id, status, queued_at AS queuedAt, finished_at AS finishedAt, run_dir AS runDir
-      FROM plan_runs
+      FROM weave_plan_runs
       WHERE plan_id = ?
       ORDER BY queued_at DESC, id DESC
     `).all(planId);
@@ -740,7 +740,7 @@ class PlanStore {
   clearPrunedRunDirs(runIds) {
     if (!Array.isArray(runIds) || !runIds.length) return;
     this.studio.transaction(() => {
-      const stmt = this.db.prepare("UPDATE plan_runs SET run_dir = '' WHERE id = ?");
+      const stmt = this.db.prepare("UPDATE weave_plan_runs SET run_dir = '' WHERE id = ?");
       for (const runId of runIds) stmt.run(runId);
     });
   }
@@ -756,7 +756,7 @@ class PlanStore {
         p.risk_policy_version AS riskPolicyVersion,
         p.retention_count AS retentionCount, p.retention_days AS retentionDays, p.retention_max_mb AS retentionMaxMb,
         r.id AS activeRunId, r.status AS runStatus
-      FROM plans p LEFT JOIN plan_runs r ON r.plan_id=p.id AND r.status IN ('queued','running')
+      FROM weave_plans p LEFT JOIN weave_plan_runs r ON r.plan_id=p.id AND r.status IN ('queued','running')
       ORDER BY p.next_at IS NULL, p.next_at, p.name, p.id
     `).all().map((row) => mapPlanRow(row, riskOpts));
   }
@@ -771,7 +771,7 @@ class PlanStore {
     const plans = this.listPlans();
     const latestRuns = this.db.prepare(`
       SELECT plan_id AS planId, name, workspace, project_cwd AS projectCwd, status, MAX(queued_at) AS at, COUNT(*) AS runs
-      FROM plan_runs WHERE trigger='scheduled' AND queued_at>=? AND queued_at<?
+      FROM weave_plan_runs WHERE trigger='scheduled' AND queued_at>=? AND queued_at<?
       GROUP BY plan_id, CASE WHEN plan_id IS NULL THEN workspace END, CASE WHEN plan_id IS NULL THEN name END`);
     // SQLite takes the ungrouped columns from the row containing MAX(queued_at).
     const days = boundaries.slice(0, 7).map((start, index) =>
@@ -817,7 +817,7 @@ class PlanStore {
         r.config_snapshot AS configSnapshot, r.artifacts, r.model_ref AS modelRef,
         r.run_dir AS runDir, r.legacy, r.needs_review_lock AS needsReviewLock,
         r.policy_blocked_count AS policyBlockedCount, c.public_id AS sessionId
-      FROM plan_runs r LEFT JOIN conversations c ON c.public_id=r.session_id
+      FROM weave_plan_runs r LEFT JOIN weave_conversations c ON c.public_id=r.session_id
       ${clauses.length ? 'WHERE ' + clauses.join(' AND ') : ''}
       ORDER BY r.queued_at DESC, r.id DESC LIMIT 51
     `).all(...params);
@@ -836,7 +836,7 @@ class PlanStore {
         r.config_snapshot AS configSnapshot, r.artifacts, r.model_ref AS modelRef,
         r.run_dir AS runDir, r.legacy, r.needs_review_lock AS needsReviewLock,
         r.policy_blocked_count AS policyBlockedCount, c.public_id AS sessionId
-      FROM plan_runs r LEFT JOIN conversations c ON c.public_id=r.session_id
+      FROM weave_plan_runs r LEFT JOIN weave_conversations c ON c.public_id=r.session_id
       WHERE r.id = ?
       LIMIT 1
     `).get(runId.trim());

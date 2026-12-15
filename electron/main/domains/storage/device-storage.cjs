@@ -8,7 +8,6 @@ const {
   PLUGIN_DATA_DIRECTORY,
   PLUGIN_INSTALL_DIRECTORY,
   STUDIO_CACHE_DIR,
-  STUDIO_DATA_DIRECTORY,
   STUDIO_MANAGED_DATA_DIR,
   logsDirectory,
   modelCatalogsDirectory,
@@ -101,7 +100,7 @@ function storageLocations(sources, paths = path) {
   if (sources.updates) add('updates', sources.updates, '系统缓存');
   for (const root of worktrees) add('worktrees', root);
   for (const cwd of projects) {
-    if (paths.isAbsolute(cwd)) add('project', paths.join(cwd, STUDIO_DATA_DIRECTORY), paths.basename(cwd) || '工作区');
+    if (paths.isAbsolute(cwd)) add('project', paths.join(cwd, '.pi-studio'), paths.basename(cwd) || '工作区');
   }
   add('database', database);
   return [...rows.values()];

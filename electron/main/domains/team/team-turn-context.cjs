@@ -163,7 +163,7 @@ function latestFinishedAnswer(threadId) {
 
 function threadHasBranching(threadId) {
   const row = getStudioDatabase().db.prepare(`
-    SELECT 1 FROM team_thread_events
+    SELECT 1 FROM weave_team_thread_events
     WHERE thread_id = ? AND kind = 'user_message'
       AND (json_extract(payload_json, '$.from') IS NOT NULL
         OR json_extract(payload_json, '$.contextAnswerIds') IS NOT NULL)
@@ -219,7 +219,7 @@ function prepareThreadMessage(thread, input, active) {
       throw new Error('请等待当前队列执行开始后再从画板提问');
     }
     const gate = getStudioDatabase().db.prepare(`
-      SELECT 1 FROM team_thread_events WHERE thread_id = ? AND resolved = 0
+      SELECT 1 FROM weave_team_thread_events WHERE thread_id = ? AND resolved = 0
         AND kind IN ('permission_request', 'plan_proposal', 'escalation') LIMIT 1
     `).get(thread.id);
     if (gate) throw new Error('请先完成当前线程待处理的确认');
@@ -261,7 +261,7 @@ function executionTurn(thread, { userEventId, concurrent = false } = {}) {
   const hasExplicitContext = Array.isArray(data.contextAnswerIds);
   const inputs = newQuestion && !concurrent && !data.from && !data.quoted && !hasExplicitContext
     ? getStudioDatabase().db.prepare(`
-        SELECT id FROM team_thread_events WHERE thread_id = ? AND kind = 'user_message'
+        SELECT id FROM weave_team_thread_events WHERE thread_id = ? AND kind = 'user_message'
           AND turn_no > ? ORDER BY turn_no ASC
       `).all(thread.id, previous?.turnNo || 0).map(row => row.id)
     : retry ? previous?.payload.userEventIds : undefined;

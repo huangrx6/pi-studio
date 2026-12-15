@@ -1181,10 +1181,17 @@
 }
 .tm-bot-advanced-trigger::-webkit-details-marker { display: none; }
 .tm-bot-advanced-trigger:hover { background: var(--surface-hover); }
-.tm-bot-advanced-lead { flex-wrap: wrap; }
+.tm-bot-advanced-lead { flex: 1 1 auto; min-width: 0; flex-wrap: wrap; }
 .tm-bot-advanced-title { font-weight: var(--weight-semibold); color: var(--text); }
 .tm-bot-advanced-trigger :is(svg,.tm-bot-advanced-hint) { color: var(--muted); }
-.tm-bot-advanced-hint { font-size: var(--text-caption); }
+.tm-bot-advanced-hint {
+  margin-inline-start: auto;
+  padding: 1px 6px;
+  border-radius: var(--radius-tag);
+  background: var(--tint-neutral);
+  font-size: var(--text-description);
+  font-weight: var(--weight-medium);
+}
 .tm-bot-advanced-chevron { transition: transform var(--transition-fast); }
 .tm-bot-advanced[open] .tm-bot-advanced-chevron { transform: rotate(180deg); }
 .tm-bot-advanced-body {

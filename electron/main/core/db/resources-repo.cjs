@@ -17,7 +17,7 @@ const {
 class ResourcesRepo {
   listExtensions() {
     return this.db.prepare(`
-      SELECT * FROM studio_extensions
+      SELECT * FROM weave_extensions
       ORDER BY enabled DESC, scope ASC, name COLLATE NOCASE ASC, id
     `).all().map((row) => ({
       id: row.id,
@@ -60,7 +60,7 @@ class ResourcesRepo {
       ownership.managed = false;
     }
     this.db.prepare(`
-      INSERT INTO studio_extensions(
+      INSERT INTO weave_extensions(
         id, name, version, scope, source, manifest, enabled, trusted, content_hash,
         owner_plugin_id, origin, managed, user_override,
         installed_at, updated_at
@@ -109,7 +109,7 @@ class ResourcesRepo {
       ownership.managed = false;
     }
     this.db.prepare(`
-      UPDATE studio_extensions
+      UPDATE weave_extensions
       SET owner_plugin_id = ?, origin = ?, managed = ?, user_override = ?, updated_at = ?
       WHERE id = ?
     `).run(
@@ -125,7 +125,7 @@ class ResourcesRepo {
 
   setExtensionEnabled(id, enabled) {
     return this.transaction(() => {
-      this.db.prepare('UPDATE studio_extensions SET enabled = ?, updated_at = ? WHERE id = ?')
+      this.db.prepare('UPDATE weave_extensions SET enabled = ?, updated_at = ? WHERE id = ?')
         .run(enabled ? 1 : 0, Date.now(), id);
       return this.getExtension(id);
     });
@@ -137,7 +137,7 @@ class ResourcesRepo {
       if (trusted) this.recordExtensionTrust(id, current.source, contentHash, grantSource, cwd);
       if (!trusted && current) this.forgetExtensionTrust(id, current.source, cwd);
       this.db.prepare(`
-        UPDATE studio_extensions
+        UPDATE weave_extensions
         SET trusted = ?, content_hash = ?, updated_at = ?
         WHERE id = ?
       `).run(
@@ -154,7 +154,7 @@ class ResourcesRepo {
     if (id.startsWith('project:') && !cwd) return undefined;
     const file = extensionTrustPath(source);
     return this.db.prepare(`SELECT content_hash AS contentHash, grant_source AS source, granted_at AS grantedAt
-      FROM studio_extension_trust WHERE extension_id = ? AND workspace = ? AND manifest_path = ?`)
+      FROM weave_extension_trust WHERE extension_id = ? AND workspace = ? AND manifest_path = ?`)
       .get(id, id.startsWith('project:') ? extensionTrustPath(cwd) : '', file);
   }
 
@@ -162,7 +162,7 @@ class ResourcesRepo {
     if (!['install', 'settings'].includes(grantSource) || !/^[0-9a-f]{64}$/.test(contentHash)) {
       throw new Error('扩展信任记录无效');
     }
-    this.db.prepare(`INSERT OR REPLACE INTO studio_extension_trust
+    this.db.prepare(`INSERT OR REPLACE INTO weave_extension_trust
       (extension_id, workspace, manifest_path, content_hash, grant_source, granted_at) VALUES (?, ?, ?, ?, ?, ?)`)
       .run(id, id.startsWith('project:') ? fs.realpathSync(cwd) : '', fs.realpathSync(source), contentHash, grantSource, Date.now());
   }
@@ -170,17 +170,17 @@ class ResourcesRepo {
   forgetExtensionTrust(id, source, cwd) {
     const file = extensionTrustPath(source);
     if (id.startsWith('project:') && cwd) {
-      this.db.prepare('DELETE FROM studio_extension_trust WHERE extension_id = ? AND manifest_path = ? AND workspace = ?')
+      this.db.prepare('DELETE FROM weave_extension_trust WHERE extension_id = ? AND manifest_path = ? AND workspace = ?')
         .run(id, file, extensionTrustPath(cwd));
       return;
     }
-    this.db.prepare('DELETE FROM studio_extension_trust WHERE extension_id = ? AND manifest_path = ?').run(id, file);
+    this.db.prepare('DELETE FROM weave_extension_trust WHERE extension_id = ? AND manifest_path = ?').run(id, file);
   }
 
   removeExtension(id, cwd) {
     const row = this.getExtension(id);
     if (row) this.forgetExtensionTrust(id, row.source, cwd);
-    this.db.prepare('DELETE FROM studio_extensions WHERE id = ?').run(id);
+    this.db.prepare('DELETE FROM weave_extensions WHERE id = ?').run(id);
   }
 
 
@@ -206,13 +206,13 @@ class ResourcesRepo {
 
   listPlugins() {
     return this.db.prepare(`
-      SELECT * FROM studio_plugins
+      SELECT * FROM weave_plugins
       ORDER BY enabled DESC, name COLLATE NOCASE ASC, id
     `).all().map((row) => this.projectPlugin(row));
   }
 
   getPlugin(id) {
-    const row = this.db.prepare('SELECT * FROM studio_plugins WHERE id = ?').get(id);
+    const row = this.db.prepare('SELECT * FROM weave_plugins WHERE id = ?').get(id);
     return row ? this.projectPlugin(row) : undefined;
   }
 
@@ -220,7 +220,7 @@ class ResourcesRepo {
     const at = Date.now();
     const current = this.getPlugin(input.id);
     this.db.prepare(`
-      INSERT INTO studio_plugins(
+      INSERT INTO weave_plugins(
         id, name, version, publisher, description, icon, category, homepage,
         source_path, install_path, provides, enabled, content_hash,
         installed_at, updated_at
@@ -262,22 +262,22 @@ class ResourcesRepo {
   setPluginEnabled(id, enabled) {
     const current = this.getPlugin(id);
     if (!current) return undefined;
-    this.db.prepare('UPDATE studio_plugins SET enabled = ?, updated_at = ? WHERE id = ?')
+    this.db.prepare('UPDATE weave_plugins SET enabled = ?, updated_at = ? WHERE id = ?')
       .run(enabled ? 1 : 0, Date.now(), id);
     return this.getPlugin(id);
   }
 
   removePlugin(id) {
-    this.db.prepare('DELETE FROM studio_plugins WHERE id = ?').run(id);
+    this.db.prepare('DELETE FROM weave_plugins WHERE id = ?').run(id);
   }
 
   listEnabledMcpServerNames() {
-    return this.db.prepare('SELECT name FROM mcp_servers WHERE enabled = 1 ORDER BY name COLLATE NOCASE')
+    return this.db.prepare('SELECT name FROM weave_mcp_servers WHERE enabled = 1 ORDER BY name COLLATE NOCASE')
       .all().map(row => row.name);
   }
 
   listMcpServers({ includeSecrets = false } = {}) {
-    return this.db.prepare('SELECT * FROM mcp_servers ORDER BY name COLLATE NOCASE').all().map((row) => {
+    return this.db.prepare('SELECT * FROM weave_mcp_servers ORDER BY name COLLATE NOCASE').all().map((row) => {
       const env = decodeSecretMap(row.env);
       const headers = decodeSecretMap(row.headers);
       return {
@@ -309,7 +309,7 @@ class ResourcesRepo {
   }
 
   async listMcpServersAsync({ includeSecrets = false } = {}) {
-    const rows = this.db.prepare('SELECT * FROM mcp_servers ORDER BY name COLLATE NOCASE').all();
+    const rows = this.db.prepare('SELECT * FROM weave_mcp_servers ORDER BY name COLLATE NOCASE').all();
     return Promise.all(rows.map(async (row) => {
       const env = await decodeSecretMapAsync(row.env);
       const headers = await decodeSecretMapAsync(row.headers);
@@ -351,7 +351,7 @@ class ResourcesRepo {
 
   upsertMcpServer(input) {
     const at = Date.now();
-    const current = this.db.prepare('SELECT * FROM mcp_servers WHERE name = ?').get(input.name);
+    const current = this.db.prepare('SELECT * FROM weave_mcp_servers WHERE name = ?').get(input.name);
     const ownership = resolveOwnership(input, current && projectOwnership(current));
     // Plugin manifests only supply connection metadata. Keep existing envelopes
     // byte-for-byte and use the schema's empty maps on first registration.
@@ -359,7 +359,7 @@ class ResourcesRepo {
       ? encodeSecretMap(input[key])
       : current?.[key] ?? '{}';
     this.db.prepare(`
-      INSERT INTO mcp_servers(
+      INSERT INTO weave_mcp_servers(
         name, transport, command, args, cwd, url, description, env, headers,
         exposure, tool_exposure, timeout_seconds, enabled,
         owner_plugin_id, origin, managed, user_override,
@@ -418,7 +418,7 @@ class ResourcesRepo {
       input.headers && typeof input.headers === 'object' ? input.headers : current?.headers,
     );
     const statement = this.db.prepare(`
-      INSERT INTO mcp_servers(
+      INSERT INTO weave_mcp_servers(
         name, transport, command, args, cwd, url, description, env, headers,
         exposure, tool_exposure, timeout_seconds, enabled,
         owner_plugin_id, origin, managed, user_override,
@@ -466,10 +466,10 @@ class ResourcesRepo {
     );
     if (originalName === input.name) save();
     else this.transaction(() => {
-      if (this.db.prepare('SELECT 1 FROM mcp_servers WHERE name = ?').get(input.name)) {
+      if (this.db.prepare('SELECT 1 FROM weave_mcp_servers WHERE name = ?').get(input.name)) {
         throw new Error('目标 MCP 名称已被使用，请换一个名称。');
       }
-      if (!this.db.prepare('SELECT 1 FROM mcp_servers WHERE name = ?').get(originalName)) throw new Error('MCP 不存在');
+      if (!this.db.prepare('SELECT 1 FROM weave_mcp_servers WHERE name = ?').get(originalName)) throw new Error('MCP 不存在');
       save();
       this.removeMcpServer(originalName, input.name);
     });
@@ -481,7 +481,7 @@ class ResourcesRepo {
     if (!current) throw new Error('MCP 不存在');
     const ownership = resolveOwnership({ ...current, ...ownershipInput }, current);
     this.db.prepare(`
-      UPDATE mcp_servers
+      UPDATE weave_mcp_servers
       SET owner_plugin_id = ?, origin = ?, managed = ?, user_override = ?, updated_at = ?
       WHERE name = ?
     `).run(
@@ -496,35 +496,35 @@ class ResourcesRepo {
   }
 
   setMcpEnabled(name, enabled) {
-    this.db.prepare('UPDATE mcp_servers SET enabled = ?, updated_at = ? WHERE name = ?')
+    this.db.prepare('UPDATE weave_mcp_servers SET enabled = ?, updated_at = ? WHERE name = ?')
       .run(enabled ? 1 : 0, Date.now(), name);
     return this.getMcpServer(name);
   }
 
   async setMcpEnabledAsync(name, enabled) {
-    this.db.prepare('UPDATE mcp_servers SET enabled = ?, updated_at = ? WHERE name = ?')
+    this.db.prepare('UPDATE weave_mcp_servers SET enabled = ?, updated_at = ? WHERE name = ?')
       .run(enabled ? 1 : 0, Date.now(), name);
     return this.getMcpServerAsync(name);
   }
 
   setMcpMethodEnabled(name, method, enabled) {
-    const row = this.db.prepare('SELECT method_access FROM mcp_servers WHERE name = ?').get(name);
+    const row = this.db.prepare('SELECT method_access FROM weave_mcp_servers WHERE name = ?').get(name);
     if (!row || typeof method !== 'string' || !method || typeof enabled !== 'boolean') throw new Error('无效的 MCP 方法');
     const access = { ...json(row.method_access, {}), [method]: enabled };
-    this.db.prepare('UPDATE mcp_servers SET method_access = ?, updated_at = ? WHERE name = ?')
+    this.db.prepare('UPDATE weave_mcp_servers SET method_access = ?, updated_at = ? WHERE name = ?')
       .run(encode(access), Date.now(), name);
   }
 
   removeMcpServer(name, renamedTo) {
     if (renamedTo) {
-      this.db.prepare('UPDATE mcp_servers SET method_access = (SELECT method_access FROM mcp_servers WHERE name = ?) WHERE name = ?').run(name, renamedTo);
+      this.db.prepare('UPDATE weave_mcp_servers SET method_access = (SELECT method_access FROM weave_mcp_servers WHERE name = ?) WHERE name = ?').run(name, renamedTo);
     }
-    this.db.prepare('DELETE FROM mcp_servers WHERE name = ?').run(name);
+    this.db.prepare('DELETE FROM weave_mcp_servers WHERE name = ?').run(name);
   }
 
   getProjectResourceTrust(workspace, kind, resourcePath) {
     const row = this.db.prepare(`
-      SELECT * FROM project_resource_trust
+      SELECT * FROM weave_project_resource_trust
       WHERE workspace = ? AND kind = ? AND resource_path = ?
     `).get(workspace, kind, resourcePath);
     return row ? {
@@ -540,7 +540,7 @@ class ResourcesRepo {
   setProjectResourceTrust({ workspace, kind, resourcePath, contentHash, trusted }) {
     const at = Date.now();
     this.db.prepare(`
-      INSERT INTO project_resource_trust(
+      INSERT INTO weave_project_resource_trust(
         workspace, kind, resource_path, content_hash, trusted, updated_at
       ) VALUES (?, ?, ?, ?, ?, ?)
       ON CONFLICT(workspace, kind, resource_path) DO UPDATE SET
@@ -553,7 +553,7 @@ class ResourcesRepo {
 
   removeProjectResourceTrust(workspace, kind, resourcePath) {
     this.db.prepare(`
-      DELETE FROM project_resource_trust
+      DELETE FROM weave_project_resource_trust
       WHERE workspace = ? AND kind = ? AND resource_path = ?
     `).run(workspace, kind, resourcePath);
   }

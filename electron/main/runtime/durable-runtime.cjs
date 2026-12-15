@@ -3,7 +3,7 @@
  *
  * The harness is the only agent execution engine. Conversation metadata lives
  * in Studio's SQLite tables while transcripts, tasks, inboxes, usage, and live
- * state are owned by Durable under the `durable_` table prefix.
+ * state are owned by Durable under the `weave_durable_` table prefix.
  */
 
 const path = require('node:path');
@@ -55,7 +55,7 @@ const { createSecretAwareRegistry } = require('../domains/secrets/index.cjs');
 const { publishFileChanges } = require('../domains/workspace/index.cjs');
 const { getAppLogger } = require('../domains/logs/index.cjs');
 
-const DURABLE_PREFIX = 'durable_';
+const DURABLE_PREFIX = 'weave_durable_';
 
 let state;
 let initialization;

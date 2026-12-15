@@ -66,12 +66,14 @@ export function AgentToolsSettings({
   onSaved,
   onOpenMcp,
   onOpenExtensions,
+  embedded = false,
 }: {
   cwd: string;
   initialProfiles?: ToolProfilesSnapshot;
   mcpServers?: Array<{ name: string; enabled: boolean }>;
   onOpenMcp: () => void;
   onOpenExtensions?: () => void;
+  embedded?: boolean;
   onSaved?: (snapshot: {
     agentTools?: AgentToolSelection;
     toolProfiles: ToolProfilesSnapshot;
@@ -244,13 +246,13 @@ export function AgentToolsSettings({
   const ready = Boolean(snapshot) && !loadError;
   const gridReveal = useDeferredEnter(ready);
 
-  return <div className="settings-preference-page agent-tools-settings">
-    <SettingsPageHeader
+  return <div className={embedded ? 'agent-tools-settings is-embedded' : 'settings-preference-page agent-tools-settings'}>
+    {!embedded && <SettingsPageHeader
       title="智能体工具"
       iconPosition="end"
       iconName="tools"
       meta="管理可复用的扩展工具与 MCP 能力方案。"
-    />
+    />}
 
     <SettingsProfileLibrary
       title="工具方案"

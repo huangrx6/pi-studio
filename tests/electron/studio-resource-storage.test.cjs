@@ -32,7 +32,7 @@ const {
 function createV2Database() {
   const db = new DatabaseSync(databaseFile);
   db.exec(`
-    CREATE TABLE mcp_servers (
+    CREATE TABLE weave_mcp_servers (
       name TEXT PRIMARY KEY,
       transport TEXT NOT NULL,
       command TEXT NOT NULL DEFAULT '',
@@ -47,7 +47,7 @@ function createV2Database() {
     PRAGMA user_version = 2;
   `);
   db.prepare(`
-    INSERT INTO mcp_servers(
+    INSERT INTO weave_mcp_servers(
       name, transport, command, args, url, description, env, enabled, created_at, updated_at
     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `).run(
@@ -76,14 +76,14 @@ after(() => {
 
 test('v2 MCP configuration migrates to the current schema and encrypts legacy secrets', () => {
   const columns = new Set(
-    studio.db.prepare('PRAGMA table_info(mcp_servers)').all().map((row) => row.name),
+    studio.db.prepare('PRAGMA table_info(weave_mcp_servers)').all().map((row) => row.name),
   );
   assert.equal(columns.has('headers'), true);
   assert.equal(columns.has('cwd'), true);
   assert.equal(columns.has('exposure'), true);
   assert.equal(studio.db.prepare('PRAGMA user_version').get().user_version, SCHEMA_VERSION);
 
-  const raw = studio.db.prepare('SELECT env, headers FROM mcp_servers WHERE name = ?').get('legacy');
+  const raw = studio.db.prepare('SELECT env, headers FROM weave_mcp_servers WHERE name = ?').get('legacy');
   assert.doesNotMatch(raw.env, /legacy-secret/);
   assert.equal(JSON.parse(raw.env).format, 'safeStorage-v1');
   assert.equal(JSON.parse(raw.headers).format, 'safeStorage-v1');
@@ -93,7 +93,7 @@ test('v4 extension trust migrates only after invalidating unbound project consen
   const legacyFile = path.join(temporary, 'legacy-v4.sqlite');
   const legacy = new DatabaseSync(legacyFile);
   legacy.exec(`
-    CREATE TABLE studio_extensions (
+    CREATE TABLE weave_extensions (
       id TEXT PRIMARY KEY,
       name TEXT NOT NULL,
       version TEXT NOT NULL,
@@ -108,7 +108,7 @@ test('v4 extension trust migrates only after invalidating unbound project consen
     PRAGMA user_version = 4;
   `);
   legacy.prepare(`
-    INSERT INTO studio_extensions(
+    INSERT INTO weave_extensions(
       id, name, version, scope, source, manifest, enabled, trusted, installed_at, updated_at
     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `).run(

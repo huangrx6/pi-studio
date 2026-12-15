@@ -102,7 +102,7 @@ function projectSettingsRow(row) {
 
 function getSpeechSettings(database) {
   const db = dbHandle(database);
-  const row = db.prepare("SELECT * FROM speech_settings WHERE id = 'default'").get();
+  const row = db.prepare("SELECT * FROM weave_speech_settings WHERE id = 'default'").get();
   return projectSettingsRow(row);
 }
 
@@ -139,7 +139,7 @@ function saveSpeechSettings(patch = {}, database) {
   };
 
   db.prepare(`
-    INSERT INTO speech_settings (
+    INSERT INTO weave_speech_settings (
       id, enabled, trigger_mode, engine, local_model_id, cloud_provider_id, cloud_model_id,
       language, microphone_device_id, silence_timeout_sec, remove_fillers, use_repo_name_hint,
       ai_cleanup_enabled, ai_cleanup_model_ref, ai_cleanup_style, use_gpu, keep_loaded_minutes,
@@ -216,14 +216,14 @@ function listVocabulary({ workspacePath = '' } = {}, database) {
   const db = dbHandle(database);
   const normalizedWorkspace = normalizeWorkspacePath(workspacePath);
   const globalRows = db.prepare(`
-    SELECT * FROM speech_vocabulary
+    SELECT * FROM weave_speech_vocabulary
     WHERE scope_type = 'global'
     ORDER BY created_at DESC, term ASC
   `).all().map(projectVocabularyRow);
 
   const workspaceRows = normalizedWorkspace
     ? db.prepare(`
-        SELECT * FROM speech_vocabulary
+        SELECT * FROM weave_speech_vocabulary
         WHERE scope_type = 'workspace' AND workspace_path = ?
         ORDER BY created_at DESC, term ASC
       `).all(normalizedWorkspace).map(projectVocabularyRow)
@@ -291,7 +291,7 @@ function addVocabularyEntry({ scopeType = 'global', workspacePath = '', term = '
   const normalizedMisheard = normalizeMisheardList(misheard);
   const now = Date.now();
   const existing = db.prepare(`
-    SELECT * FROM speech_vocabulary
+    SELECT * FROM weave_speech_vocabulary
     WHERE scope_type = ? AND workspace_path = ? AND lower(term) = lower(?)
   `).get(scope, normalizedWorkspace, cleanTerm);
 
@@ -301,25 +301,25 @@ function addVocabularyEntry({ scopeType = 'global', workspacePath = '', term = '
       ...normalizedMisheard,
     ]);
     db.prepare(`
-      UPDATE speech_vocabulary
+      UPDATE weave_speech_vocabulary
       SET term = ?, misheard_json = ?, enabled = 1, updated_at = ?
       WHERE id = ?
     `).run(cleanTerm, JSON.stringify(mergedMisheard), now, existing.id);
-    return projectVocabularyRow(db.prepare('SELECT * FROM speech_vocabulary WHERE id = ?').get(existing.id));
+    return projectVocabularyRow(db.prepare('SELECT * FROM weave_speech_vocabulary WHERE id = ?').get(existing.id));
   }
 
   const id = randomUUID();
   db.prepare(`
-    INSERT INTO speech_vocabulary (
+    INSERT INTO weave_speech_vocabulary (
       id, scope_type, workspace_path, term, misheard_json, enabled, created_at, updated_at
     ) VALUES (?, ?, ?, ?, ?, 1, ?, ?)
   `).run(id, scope, normalizedWorkspace, cleanTerm, JSON.stringify(normalizedMisheard), now, now);
-  return projectVocabularyRow(db.prepare('SELECT * FROM speech_vocabulary WHERE id = ?').get(id));
+  return projectVocabularyRow(db.prepare('SELECT * FROM weave_speech_vocabulary WHERE id = ?').get(id));
 }
 
 function updateVocabularyEntry({ id, term, misheard, enabled } = {}, database) {
   const db = dbHandle(database);
-  const existing = db.prepare('SELECT * FROM speech_vocabulary WHERE id = ?').get(String(id || ''));
+  const existing = db.prepare('SELECT * FROM weave_speech_vocabulary WHERE id = ?').get(String(id || ''));
   if (!existing) throw new Error('词条不存在。');
   const nextTerm = typeof term === 'string' ? term.trim() : existing.term;
   if (!nextTerm) throw new Error('词语或短语不能为空。');
@@ -330,22 +330,22 @@ function updateVocabularyEntry({ id, term, misheard, enabled } = {}, database) {
   const nextEnabled = typeof enabled === 'boolean' ? enabled : Boolean(existing.enabled);
   const now = Date.now();
   db.prepare(`
-    UPDATE speech_vocabulary
+    UPDATE weave_speech_vocabulary
     SET term = ?, misheard_json = ?, enabled = ?, updated_at = ?
     WHERE id = ?
   `).run(nextTerm, JSON.stringify(nextMisheard), nextEnabled ? 1 : 0, now, existing.id);
-  return projectVocabularyRow(db.prepare('SELECT * FROM speech_vocabulary WHERE id = ?').get(existing.id));
+  return projectVocabularyRow(db.prepare('SELECT * FROM weave_speech_vocabulary WHERE id = ?').get(existing.id));
 }
 
 function deleteVocabularyEntry(id, database) {
   const db = dbHandle(database);
-  const info = db.prepare('DELETE FROM speech_vocabulary WHERE id = ?').run(String(id || ''));
+  const info = db.prepare('DELETE FROM weave_speech_vocabulary WHERE id = ?').run(String(id || ''));
   return info.changes > 0;
 }
 
 function listLocalModelRows(database) {
   const db = dbHandle(database);
-  const rows = db.prepare('SELECT * FROM speech_local_models').all();
+  const rows = db.prepare('SELECT * FROM weave_speech_local_models').all();
   const map = new Map();
   for (const row of rows) {
     map.set(String(row.model_id), {
@@ -373,7 +373,7 @@ function upsertLocalModelRow({
   const db = dbHandle(database);
   const now = Date.now();
   db.prepare(`
-    INSERT INTO speech_local_models (
+    INSERT INTO weave_speech_local_models (
       model_id, version, install_dir, size_bytes, sha256, status, downloaded_at, last_used_at
     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(model_id) DO UPDATE SET
@@ -390,12 +390,12 @@ function upsertLocalModelRow({
 
 function touchLocalModelUsed(modelId, database) {
   const db = dbHandle(database);
-  db.prepare('UPDATE speech_local_models SET last_used_at = ? WHERE model_id = ?').run(Date.now(), String(modelId || ''));
+  db.prepare('UPDATE weave_speech_local_models SET last_used_at = ? WHERE model_id = ?').run(Date.now(), String(modelId || ''));
 }
 
 function deleteLocalModelRow(modelId, database) {
   const db = dbHandle(database);
-  const info = db.prepare('DELETE FROM speech_local_models WHERE model_id = ?').run(String(modelId || ''));
+  const info = db.prepare('DELETE FROM weave_speech_local_models WHERE model_id = ?').run(String(modelId || ''));
   return info.changes > 0;
 }
 

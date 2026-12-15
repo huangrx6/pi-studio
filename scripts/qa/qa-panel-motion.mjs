@@ -35,7 +35,7 @@ try {
   await mkdir(path.join(cwd, nested), { recursive: true });
   await writeFile(path.join(cwd, nested, filename), '// preview');
   const db = new DatabaseSync(env.PI_STUDIO_DB);
-  db.prepare('INSERT INTO workspaces(cwd,name,hidden,position,created_at,updated_at) VALUES(?,?,0,0,?,?)').run(cwd, 'Demo', Date.now(), Date.now());
+  db.prepare('INSERT INTO weave_workspaces(cwd,name,hidden,position,created_at,updated_at) VALUES(?,?,0,0,?,?)').run(cwd, 'Demo', Date.now(), Date.now());
   db.close();
   await page.reload();
   await page.locator('.spatial-folder-open').first().waitFor();
@@ -167,11 +167,11 @@ try {
       && child.webContents.getURL().includes('tools.html')).getBounds();
   }, page.url());
   for (const key of ['x', 'y', 'width', 'height']) assert.ok(Math.abs(native[key] - workspace[key]) < 2, key);
-  const stage = await tools.locator('.tool-picker-stage:visible').boundingBox();
+  const header = await tools.locator('.tool-tabs:visible').boundingBox();
   const title = await tools.locator('.tool-picker-title:visible').boundingBox();
   const controls = await tools.locator('.tool-window-controls:visible').boundingBox();
-  assert.ok(Math.abs(stage.x - title.x) <= 1 && Math.abs(stage.x + stage.width - controls.x - controls.width) <= 1,
-    'tool picker header and content must use the same width');
+  assert.ok(title.x - header.x <= 24 && header.x + header.width - (controls.x + controls.width) <= 24,
+    'maximized tool panel header must span full width edge-to-edge');
   await tools.screenshot({ path: path.join(output, 'tool-expanded.png'), scale: 'css' });
   await tools.getByRole('button', { name: '还原面板大小' }).click();
   await tools.locator('.tool-window-frame[data-maximized]').waitFor({ state: 'detached' });

@@ -22,9 +22,9 @@ async function loadOptions(): Promise<BoardModelOption[]> {
   ]);
   const models = catalog?.models.filter(m => !catalog.enabled.length || catalog.enabled.includes(m.id)) || [];
   return [
-    { value: 'local', label: '仅本地整理', description: '实时更新，不调用额外模型' },
-    { value: '', label: '自动选择', description: '优先使用本轮会话模型' },
-    { value: 'title', label: '跟随会话命名模型', description: title?.modelRef || '未指定命名模型' },
+    { value: 'local', label: '不额外生成图解', description: '直接排版原文，不消耗额外模型额度' },
+    { value: '', label: '自动匹配模型', description: '默认复用当前对话所用的模型' },
+    { value: 'title', label: '复用自动命名模型', description: title?.modelRef || '与「通用 → 自动命名」保持一致' },
     ...models.map(m => ({ value: m.id, label: m.name, provider: m.providerName, description: m.providerName + ' · ' + m.model })),
   ];
 }
@@ -46,8 +46,8 @@ export function BoardModelFields({ settings, patch, disabled }: {
 }) {
   const value = boardModelValue(settings);
   const options = useBoardModelOptions(value);
-  return <PreferenceRow title="OpenUI 图解"
-    description="本地整理不消耗模型用量。启用模型后，仅发送公开回答片段和任务回执，含外部引擎的公开输出。每轮回答完成后最多自动生成一次，手动重绘会另行调用模型。"
-    control={<Select label="排版模型" value={value} options={options || []} disabled={disabled || !options}
+  return <PreferenceRow title="画板自动图解"
+    description="关闭时不消耗额外额度；开启后仅整理回答正文，每轮完成后自动生成一次图解，手动重绘会另行调用模型。"
+    control={<Select label="图解模型" value={value} options={options || []} disabled={disabled || !options}
       onChange={next => patch(boardModelPatch(next))} />} />;
 }

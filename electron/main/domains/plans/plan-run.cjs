@@ -117,7 +117,7 @@ async function executePlanRun(run, { signal, bindSession, storageRoot } = {}) {
 
   try {
     bindSession(sessionId);
-    studio.db.prepare("UPDATE plan_runs SET run_dir = ? WHERE id = ? AND run_dir = ''").run(runDirs.runDir, run.id);
+    studio.db.prepare("UPDATE weave_plan_runs SET run_dir = ? WHERE id = ? AND run_dir = ''").run(runDirs.runDir, run.id);
     reconcileInterruptedPlanRuns(studio, { runId: run.id });
     // Recover using the Durable receipt before deciding whether to submit. This
     // also lets a completed run publish its actual outcome after an unclean exit.
@@ -161,7 +161,7 @@ async function executePlanRun(run, { signal, bindSession, storageRoot } = {}) {
     const lockedForReview = isPlanRunLockedForReview(studio, run.id);
     const actions = listPlanRunActions(studio, run.id);
     const policyBlockedCount = Number(
-      studio.db.prepare('SELECT policy_blocked_count FROM plan_runs WHERE id = ?').get(run.id)?.policy_blocked_count || 0,
+      studio.db.prepare('SELECT policy_blocked_count FROM weave_plan_runs WHERE id = ?').get(run.id)?.policy_blocked_count || 0,
     );
     finalStatus = lockedForReview ? 'needs_review' : 'succeeded';
     finalReport = text;

@@ -40,7 +40,7 @@ function resolveWorkspaceScopeKey(value) {
   if (!workspace || !path.isAbsolute(workspace)) return workspace;
   try {
     const row = getStudioDatabase().db.prepare(
-      'SELECT workspace FROM managed_worktrees WHERE path = ? LIMIT 1',
+      'SELECT workspace FROM weave_managed_worktrees WHERE path = ? LIMIT 1',
     ).get(workspace);
     if (row && typeof row.workspace === 'string' && row.workspace.trim()) {
       return canonicalWorkspaceKey(row.workspace);

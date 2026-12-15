@@ -41,11 +41,11 @@ test('v37 to v38 migration adds plan_runs.policy_blocked_count and plan_run_acti
   const raw = new DatabaseSync(dbPath);
   raw.exec(`
     PRAGMA foreign_keys = OFF;
-    DROP TABLE IF EXISTS plan_run_actions;
-    DROP TABLE IF EXISTS plan_runs;
-    CREATE TABLE plan_runs (
+    DROP TABLE IF EXISTS weave_plan_run_actions;
+    DROP TABLE IF EXISTS weave_plan_runs;
+    CREATE TABLE weave_plan_runs (
       id TEXT PRIMARY KEY,
-      plan_id TEXT REFERENCES plans(id) ON DELETE SET NULL,
+      plan_id TEXT REFERENCES weave_plans(id) ON DELETE SET NULL,
       project_cwd TEXT,
       workspace TEXT NOT NULL DEFAULT '',
       workdir TEXT NOT NULL DEFAULT '',
@@ -61,9 +61,9 @@ test('v37 to v38 migration adds plan_runs.policy_blocked_count and plan_run_acti
       run_dir TEXT NOT NULL DEFAULT '', legacy INTEGER NOT NULL DEFAULT 0,
       needs_review_lock INTEGER NOT NULL DEFAULT 0, session_id TEXT
     );
-    CREATE TABLE plan_run_actions (
+    CREATE TABLE weave_plan_run_actions (
       id TEXT PRIMARY KEY,
-      run_id TEXT NOT NULL REFERENCES plan_runs(id) ON DELETE CASCADE,
+      run_id TEXT NOT NULL REFERENCES weave_plan_runs(id) ON DELETE CASCADE,
       conversation_id TEXT NOT NULL DEFAULT '',
       tool_call_id TEXT NOT NULL DEFAULT '',
       tool_name TEXT NOT NULL,
@@ -73,9 +73,9 @@ test('v37 to v38 migration adds plan_runs.policy_blocked_count and plan_run_acti
       settlement_interrupted INTEGER NOT NULL DEFAULT 0,
       created_at INTEGER NOT NULL, finished_at INTEGER, detail TEXT NOT NULL DEFAULT ''
     );
-    INSERT INTO plan_runs(id, name, prompt, trigger, due_at, queued_at, status)
+    INSERT INTO weave_plan_runs(id, name, prompt, trigger, due_at, queued_at, status)
     VALUES ('run-v37-1', 'Old Run', 'Check', 'scheduled', 1767258000000, 1767258000000, 'succeeded');
-    INSERT INTO plan_run_actions(id, run_id, tool_call_id, tool_name, category, status, created_at)
+    INSERT INTO weave_plan_run_actions(id, run_id, tool_call_id, tool_name, category, status, created_at)
     VALUES ('act-v37-1', 'run-v37-1', 'call-1', 'mcp_slack_post_message', 'messaging', 'blocked', 1767258001000);
     PRAGMA user_version = 37;
     PRAGMA foreign_keys = ON;
@@ -87,8 +87,8 @@ test('v37 to v38 migration adds plan_runs.policy_blocked_count and plan_run_acti
 
   assert.equal(Number(studio.db.prepare('PRAGMA user_version').get().user_version), SCHEMA_VERSION);
   assert.deepEqual(studio.db.prepare('PRAGMA foreign_key_check').all(), []);
-  assert.equal(studio.db.prepare("SELECT policy_blocked_count FROM plan_runs WHERE id = 'run-v37-1'").get().policy_blocked_count, 0);
-  assert.equal(studio.db.prepare("SELECT target FROM plan_run_actions WHERE id = 'act-v37-1'").get().target, '');
+  assert.equal(studio.db.prepare("SELECT policy_blocked_count FROM weave_plan_runs WHERE id = 'run-v37-1'").get().policy_blocked_count, 0);
+  assert.equal(studio.db.prepare("SELECT target FROM weave_plan_run_actions WHERE id = 'act-v37-1'").get().target, '');
 });
 
 test('target redaction extracts registered eTLD+1 domains, masks emails, and redacts pathPrefix without leaking usernames or query secrets', () => {

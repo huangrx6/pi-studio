@@ -111,7 +111,7 @@ test('deleteThreadRoundEvents cascades subtree + images, prunes cross-branch ref
   assert.deepEqual(siblingUser.payload.contextAnswerIds, [a0.id]);
 
   // Board images on deleted subtree were removed
-  const { n: imgCount } = getStudioDatabase().db.prepare('SELECT COUNT(*) AS n FROM team_board_images WHERE event_id = ?').get(uA.id);
+  const { n: imgCount } = getStudioDatabase().db.prepare('SELECT COUNT(*) AS n FROM weave_team_board_images WHERE event_id = ?').get(uA.id);
   assert.equal(imgCount, 0);
 
   // Active session pointers detached (preventing ghost memory) while usage totals stay 100% intact

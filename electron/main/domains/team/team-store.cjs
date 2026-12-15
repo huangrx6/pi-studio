@@ -365,7 +365,7 @@ function agentDatabase() {
 
 function listTeamBots() {
   const studio = agentDatabase();
-  const rows = studio.db.prepare('SELECT * FROM team_bots WHERE binding_configured=1').all();
+  const rows = studio.db.prepare('SELECT * FROM weave_team_bots WHERE binding_configured=1').all();
   const bindings = new Map(rows.map(row => [row.id, mapBotBinding(row)]));
   const defaults = getTeamSettings();
   return listSubagentProfiles().map(role => composeUnifiedAgent(role, bindings.get(role.id), defaults));
@@ -376,7 +376,7 @@ function getTeamBot(id) {
   const studio = agentDatabase();
   const role = findSubagentProfile(id.trim());
   if (!role) return null;
-  const binding = mapBotBinding(studio.db.prepare('SELECT * FROM team_bots WHERE id=?').get(role.id));
+  const binding = mapBotBinding(studio.db.prepare('SELECT * FROM weave_team_bots WHERE id=?').get(role.id));
   return composeUnifiedAgent(role, binding, getTeamSettings());
 }
 
@@ -384,7 +384,7 @@ function ensureTeamBotBindingRow(id) {
   const studio = agentDatabase();
   const role = findSubagentProfile(id);
   if (!role) throw new Error('该智能体已不存在，请重新选择');
-  studio.db.prepare(`INSERT INTO team_bots(id, name, binding_configured)
+  studio.db.prepare(`INSERT INTO weave_team_bots(id, name, binding_configured)
     VALUES (?, '', 0) ON CONFLICT(id) DO NOTHING`).run(role.id);
 }
 
@@ -406,7 +406,7 @@ function saveBinding(studio, role, input, existing) {
   const host = cleanSingleLine(input.executionHostId ?? (sameEngine ? existing.executionHostId : 'local'), '执行主机', 128);
   const now = Date.now();
   studio.db.prepare(`
-    INSERT INTO team_bots(id, name, binding_configured, title, role_kind, default_isolation, auto_accept_tasks,
+    INSERT INTO weave_team_bots(id, name, binding_configured, title, role_kind, default_isolation, auto_accept_tasks,
       engine_id, engine_model, engine_reasoning, engine_permission_mode, engine_launch_mode, execution_host_id,
       capability_mode, enable_team_mcp, custom_engine_json, created_at, updated_at)
     VALUES (?, '', 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -430,7 +430,7 @@ function saveTeamBot(input = {}) {
   const write = () => {
     const prior = input.id ? findSubagentProfile(input.id) : null;
     if (input.id && !prior) throw new Error('该智能体已不存在，请重新选择');
-    const binding = prior && mapBotBinding(studio.db.prepare('SELECT * FROM team_bots WHERE id=?').get(prior.id));
+    const binding = prior && mapBotBinding(studio.db.prepare('SELECT * FROM weave_team_bots WHERE id=?').get(prior.id));
     const engineId = input.engineId ?? binding?.engineId ?? 'pi-studio';
     const name = input.name ?? prior?.name ?? '';
     // An empty CLI selector on a switch back to Weave does not clear the role model.
@@ -450,7 +450,7 @@ function saveTeamBot(input = {}) {
     const role = prior ? rows.find(row => row.id === prior.id) : rows.at(-1);
     if (input.hasExecutionBinding === false) {
       // Retain the FK anchor if it is already referenced. Reset all overrides.
-      studio.db.prepare(`UPDATE team_bots SET binding_configured=0, title='', role_kind='worker', engine_id='pi-studio',
+      studio.db.prepare(`UPDATE weave_team_bots SET binding_configured=0, title='', role_kind='worker', engine_id='pi-studio',
         engine_model='', engine_reasoning='default', engine_permission_mode='cli_default', execution_host_id='local',
         default_isolation='worktree', engine_launch_mode='chat', capability_mode='cli_native', enable_team_mcp=1,
         custom_engine_json='{}', auto_accept_tasks=1 WHERE id=?`).run(role.id);
@@ -469,7 +469,7 @@ function deleteTeamBot(id, revision) {
     const role = findSubagentProfile(id);
     if (!role) throw new Error('该智能体已不存在');
     removeSubagentProfile({ id, revision: revision ?? role.revision });
-    studio.db.prepare('DELETE FROM team_bots WHERE id=?').run(id);
+    studio.db.prepare('DELETE FROM weave_team_bots WHERE id=?').run(id);
     return { ok: true, id };
   };
   return studio.db.isTransaction ? write() : studio.transaction(write);
@@ -478,7 +478,7 @@ function deleteTeamBot(id, revision) {
 function listTeamBotTemplates() {
   const studio = getStudioDatabase();
   return studio.db.prepare(
-    'SELECT * FROM team_bot_templates ORDER BY updated_at DESC, created_at DESC',
+    'SELECT * FROM weave_team_bot_templates ORDER BY updated_at DESC, created_at DESC',
   ).all().map(mapBotTemplateRow);
 }
 
@@ -486,7 +486,7 @@ function getTeamBotTemplate(id) {
   const clean = typeof id === 'string' ? id.trim() : '';
   if (!clean) return null;
   const studio = getStudioDatabase();
-  return mapBotTemplateRow(studio.db.prepare('SELECT * FROM team_bot_templates WHERE id = ?').get(clean));
+  return mapBotTemplateRow(studio.db.prepare('SELECT * FROM weave_team_bot_templates WHERE id = ?').get(clean));
 }
 
 function saveTeamBotTemplate(input = {}) {
@@ -495,7 +495,7 @@ function saveTeamBotTemplate(input = {}) {
   if (!name) throw new Error('模板名称不能为空');
   const now = Date.now();
   const existing = typeof input.id === 'string' && input.id.trim()
-    ? studio.db.prepare('SELECT * FROM team_bot_templates WHERE id = ?').get(input.id.trim())
+    ? studio.db.prepare('SELECT * FROM weave_team_bot_templates WHERE id = ?').get(input.id.trim())
     : null;
   const id = existing ? existing.id : randomUUID();
 
@@ -543,7 +543,7 @@ function saveTeamBotTemplate(input = {}) {
 
   if (existing) {
     studio.db.prepare(`
-      UPDATE team_bot_templates
+      UPDATE weave_team_bot_templates
       SET name = ?, title = ?, category = ?, avatar_id = ?, role_kind = ?,
           engine_id = ?, engine_model = ?, engine_reasoning = ?,
           engine_permission_mode = ?, engine_launch_mode = ?,
@@ -561,7 +561,7 @@ function saveTeamBotTemplate(input = {}) {
     );
   } else {
     studio.db.prepare(`
-      INSERT INTO team_bot_templates (
+      INSERT INTO weave_team_bot_templates (
         id, name, title, category, avatar_id, role_kind,
         engine_id, engine_model, engine_reasoning,
         engine_permission_mode, engine_launch_mode,
@@ -585,7 +585,7 @@ function deleteTeamBotTemplate(id) {
   const clean = typeof id === 'string' ? id.trim() : '';
   if (!clean) return { ok: false, id: '' };
   const studio = getStudioDatabase();
-  const res = studio.db.prepare('DELETE FROM team_bot_templates WHERE id = ?').run(clean);
+  const res = studio.db.prepare('DELETE FROM weave_team_bot_templates WHERE id = ?').run(clean);
   return { ok: res.changes > 0, id: clean };
 }
 

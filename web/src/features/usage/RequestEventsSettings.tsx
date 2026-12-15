@@ -764,10 +764,12 @@ export function RequestEventsSettings({
                 <LoadingState variant="section">正在读取调用记录…</LoadingState>
               </div>
             ) : isCompletelyEmpty ? (
-              <SettingsEmptyState role="status" variant="inline" bare
+              <SettingsEmptyState role="status" variant="panel"
                 scene={page?.collectionEnabled !== false ? 'request-events' : 'paused'}
-                title={page?.collectionEnabled !== false ? '发送消息后，可查看每次模型调用的延迟、吞吐、缓存命中与费用。' : '调用采集已关闭'}
-                description={page?.collectionEnabled !== false ? undefined : '在扩展中重新开启 Studio Metrics 即可记录模型请求。'}
+                title={page?.collectionEnabled !== false ? '尚无调用记录' : '调用采集已关闭'}
+                description={page?.collectionEnabled !== false
+                  ? '发送消息后，可查看每次模型调用的延迟、吞吐、缓存命中与费用。'
+                  : '在扩展中重新开启 Studio Metrics 即可记录模型请求。'}
                 actions={page?.collectionEnabled === false && onOpenExtensions && (
                   <button type="button" className="settings-outline" onClick={onOpenExtensions}>前往扩展</button>
                 )}

@@ -54,14 +54,14 @@ test('managed plan workspaces are hidden from listWorkspaces and single runs can
   fs.writeFileSync(runDirs.reportPath, '# Report\nDone.', 'utf8');
 
   studio.db.prepare(`
-    INSERT INTO plan_runs(
+    INSERT INTO weave_plan_runs(
       id, plan_id, project_cwd, workspace, workdir, output_dir, name, prompt, trigger,
       due_at, queued_at, started_at, finished_at, status, detail, run_dir, session_id
     ) VALUES (?, ?, NULL, ?, ?, '', '独立日报计划', '总结进展', 'manual', 1000, 1000, 1000, 2000, 'succeeded', 'Done.', ?, ?)
   `).run('run-finished-1', planId, managedWorkdir, managedWorkdir, runDirs.runDir, 'run-finished-1');
 
   studio.db.prepare(`
-    INSERT INTO plan_runs(
+    INSERT INTO weave_plan_runs(
       id, plan_id, project_cwd, workspace, workdir, output_dir, name, prompt, trigger,
       due_at, queued_at, started_at, status, detail, run_dir
     ) VALUES (?, ?, NULL, ?, ?, '', '独立日报计划', '总结进展', 'manual', 3000, 3000, 3000, 'running', '', '')
@@ -78,7 +78,7 @@ test('managed plan workspaces are hidden from listWorkspaces and single runs can
 
   const res = store.removeRun('run-finished-1');
   assert.deepEqual(res, { deleted: true, id: 'run-finished-1' });
-  assert.equal(studio.db.prepare('SELECT 1 FROM plan_runs WHERE id = ?').get('run-finished-1'), undefined);
+  assert.equal(studio.db.prepare('SELECT 1 FROM weave_plan_runs WHERE id = ?').get('run-finished-1'), undefined);
   assert.equal(studio.getConversation('run-finished-1'), undefined);
   assert.equal(fs.existsSync(runDirs.runDir), false);
   // Real user project directory must never be touched.

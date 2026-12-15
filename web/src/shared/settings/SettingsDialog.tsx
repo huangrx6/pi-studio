@@ -147,7 +147,7 @@ export function SettingsDialog({
     // A wider layout can remove its own overflow. Keep that width for this step
     // so editing a field never makes the dialog switch back and forth.
     const widenIfNeeded = () => {
-      if (form.scrollHeight <= form.clientHeight + 1) return;
+      if (form.scrollHeight <= form.clientHeight + 1 && body.scrollHeight <= body.clientHeight + 1) return;
       observer.disconnect();
       dialog.dataset.formLayout = 'wide';
     };
@@ -182,7 +182,7 @@ export function SettingsDialog({
       if (!autoFocusFirstField) return;
       // A disclosure may keep its fields mounted while closed. Start at an
       // editable control in the visible step, including custom select buttons.
-      const fields = body.querySelectorAll<HTMLElement>('input:not([type="hidden"]), textarea, select, .pi-select-trigger, .pi-date-trigger, .pi-time-trigger');
+      const fields = body.querySelectorAll<HTMLElement>('input:not([type="hidden"]):not([type="search"]), textarea, select, .pi-select-trigger, .pi-date-trigger, .pi-time-trigger');
       const visibleBottom = form.getBoundingClientRect().bottom;
       const field = [...fields].find(item => !item.matches(':disabled, [readonly]') && item.tabIndex >= 0 &&
         !item.closest('details:not([open])') && item.checkVisibility({ checkVisibilityCSS: true }) &&

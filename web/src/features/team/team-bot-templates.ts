@@ -41,7 +41,7 @@ export function inferCategoryFromRole(roleKind?: TeamBot['roleKind']): TeamBotTe
 export function botToTemplateDraft(bot: TeamBot): TeamBotTemplateInput {
   const isBuiltinEngine = !bot.engineId || bot.engineId === 'pi-studio';
   const tags: string[] = [];
-  if (bot.defaultIsolation === 'worktree') tags.push('Worktree 隔离');
+  if (bot.defaultIsolation === 'worktree') tags.push('独立分支副本');
   if (bot.enginePermissionMode === 'full_auto') tags.push('全自动执行');
   else if (bot.roleKind === 'reviewer') tags.push('独立审阅');
   return {
@@ -89,16 +89,16 @@ export const TEAM_BOT_TEMPLATES: TeamBotTemplateRecord[] = [
   },
   {
     id: 'tpl-architect-lead',
-    name: '架构主控',
-    title: '需求拆解与 DAG 编排',
+    name: '架构师',
+    title: '需求拆解与任务分工',
     category: 'lead',
     avatarId: 'weave-08',
     roleKind: 'lead',
     engineId: '',
     enginePermissionMode: 'workspace_auto',
     defaultIsolation: 'worktree',
-    tags: ['DAG 编排', '技术裁决'],
-    description: '先通读代码与架构边界，将复杂需求拆解为可并行执行的依赖图并把关最终交付。',
+    tags: ['任务拆解', '技术把关'],
+    description: '先通读代码与结构边界，把复杂需求拆解为可并行推进的步骤并把关最终交付。',
     instructions: '先阅读相关源码与仓库约定，给出边界清晰的拆解计划与验收标准；遇到架构权衡主动向频道发起求助而非臆断。',
     builtin: true,
   },
@@ -112,8 +112,8 @@ export const TEAM_BOT_TEMPLATES: TeamBotTemplateRecord[] = [
     engineId: '',
     enginePermissionMode: 'full_auto',
     defaultIsolation: 'worktree',
-    tags: ['Worktree 隔离', '闭环验证'],
-    description: '在独立 Git Worktree 中完成前后端联动开发、类型校验与自动化测试闭环。',
+    tags: ['独立副本', '闭环验证'],
+    description: '在独立分支副本中完成前后端联动开发、类型检查与测试验收。',
     instructions: '保持改动收敛在任务范围内，遵循项目既有目录归属与代码风格；完成后运行相关测试并简要汇报修改文件与验证结果。',
     builtin: true,
   },

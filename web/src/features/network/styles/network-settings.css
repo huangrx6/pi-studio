@@ -89,24 +89,45 @@
   flex-wrap: wrap;
   gap: var(--space-2);
 }
-.network-field > span,
-.network-field-head > span { font: var(--font-label); color: var(--text); }
+.network-field > label,
+.network-field-head > label { font: var(--font-label); color: var(--text); }
 .network-field small, .network-help { color: var(--muted); font: var(--font-description); }
 .network-field input { width: 100%; min-width: 0; }
-.network-detect-fill {
-  padding: 2px var(--space-2);
-  border: 1px solid var(--divider);
-  border-radius: var(--radius-tag);
+.network-field-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+.settings-content .network-inline-action {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: 24px;
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--radius-control);
   background: transparent;
-  color: var(--text-2);
+  color: var(--accent);
   font: var(--font-description);
   font-weight: var(--weight-medium);
-  transition: background-color var(--transition-fast), color var(--transition-fast), border-color var(--transition-fast);
+  cursor: pointer;
+  transition: background-color var(--transition-fast), color var(--transition-fast);
 }
-.network-detect-fill:hover {
-  border-color: var(--border-hover);
+.settings-content .network-inline-action:hover:not(:disabled) {
+  background: var(--accent-soft);
+}
+.settings-content .network-inline-action.is-muted {
+  color: var(--muted);
+}
+.settings-content .network-inline-action.is-muted:hover:not(:disabled) {
   background: var(--surface-hover);
   color: var(--text);
+}
+.settings-content .network-inline-action svg {
+  width: var(--icon-xs);
+  height: var(--icon-xs);
+  flex: none;
 }
 
 .network-actions {

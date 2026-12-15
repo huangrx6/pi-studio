@@ -46,7 +46,7 @@ db.insertConversation({
 });
 db.close();
 const pixel = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+kKp8AAAAASUVORK5CYII=';
-const storage = await openNodeSqliteStorage(databasePath, { prefix: 'durable_' });
+const storage = await openNodeSqliteStorage(databasePath, { prefix: 'weave_durable_' });
 try {
   const { stored } = await storage.commit([[
     { type: 'conversation', value: { id: 1 } },

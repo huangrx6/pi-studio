@@ -20,12 +20,12 @@ class SettingsRepo {
   }
 
   getSetting(key, fallback) {
-    const row = this.db.prepare('SELECT value FROM settings WHERE key = ?').get(key);
+    const row = this.db.prepare('SELECT value FROM weave_settings WHERE key = ?').get(key);
     return row ? json(row.value, fallback) : fallback;
   }
 
   getSettingWithRecovery(key, fallback, normalize) {
-    const row = this.db.prepare('SELECT value FROM settings WHERE key = ?').get(key);
+    const row = this.db.prepare('SELECT value FROM weave_settings WHERE key = ?').get(key);
     if (!row) return normalize(fallback);
 
     let value = fallback;
@@ -43,7 +43,7 @@ class SettingsRepo {
       // Keep the recovery read non-throwing and compare-and-set so a concurrent
       // writer that already replaced this row is never overwritten by stale data.
       this.db.prepare(`
-        UPDATE settings SET value = ?, updated_at = ?
+        UPDATE weave_settings SET value = ?, updated_at = ?
         WHERE key = ? AND value = ?
       `).run(encoded, Date.now(), key, row.value);
     } catch {
@@ -55,29 +55,29 @@ class SettingsRepo {
   setSetting(key, value) {
     const at = Date.now();
     this.db.prepare(`
-      INSERT INTO settings(key, value, updated_at) VALUES (?, ?, ?)
+      INSERT INTO weave_settings(key, value, updated_at) VALUES (?, ?, ?)
       ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at
     `).run(key, encode(value), at);
     return value;
   }
 
   deleteSetting(key) {
-    this.db.prepare('DELETE FROM settings WHERE key = ?').run(key);
+    this.db.prepare('DELETE FROM weave_settings WHERE key = ?').run(key);
   }
 
   getSettings() {
-    const rows = this.db.prepare('SELECT key, value FROM settings ORDER BY key').all();
+    const rows = this.db.prepare('SELECT key, value FROM weave_settings ORDER BY key').all();
     return Object.fromEntries(rows.map((row) => [row.key, json(row.value, null)]));
   }
 
   listSecretNames() {
-    return this.db.prepare('SELECT name, updated_at FROM secret_values ORDER BY name')
+    return this.db.prepare('SELECT name, updated_at FROM weave_secret_values ORDER BY name')
       .all()
       .map((row) => ({ name: row.name, updatedAt: row.updated_at }));
   }
 
   readSecretValues() {
-    const rows = this.db.prepare('SELECT name, value FROM secret_values ORDER BY name').all();
+    const rows = this.db.prepare('SELECT name, value FROM weave_secret_values ORDER BY name').all();
     return Object.fromEntries(rows.flatMap((row) => {
       const value = decryptValueForRead(json(row.value, undefined));
       return typeof value === 'string' ? [[row.name, value]] : [];
@@ -85,7 +85,7 @@ class SettingsRepo {
   }
 
   async readSecretValuesAsync() {
-    const rows = this.db.prepare('SELECT name, value FROM secret_values ORDER BY name').all();
+    const rows = this.db.prepare('SELECT name, value FROM weave_secret_values ORDER BY name').all();
     const values = await Promise.all(rows.map(async (row) => {
       const value = await decryptValueForReadAsync(json(row.value, undefined));
       return typeof value === 'string' ? [row.name, value] : undefined;
@@ -96,7 +96,7 @@ class SettingsRepo {
   writeSecretValue(name, value) {
     const at = Date.now();
     this.db.prepare(`
-      INSERT INTO secret_values(name, value, updated_at) VALUES (?, ?, ?)
+      INSERT INTO weave_secret_values(name, value, updated_at) VALUES (?, ?, ?)
       ON CONFLICT(name) DO UPDATE SET
         value = excluded.value,
         updated_at = excluded.updated_at
@@ -108,7 +108,7 @@ class SettingsRepo {
     const at = Date.now();
     const encrypted = await encryptValueAsync(value);
     this.db.prepare(`
-      INSERT INTO secret_values(name, value, updated_at) VALUES (?, ?, ?)
+      INSERT INTO weave_secret_values(name, value, updated_at) VALUES (?, ?, ?)
       ON CONFLICT(name) DO UPDATE SET
         value = excluded.value,
         updated_at = excluded.updated_at
@@ -117,17 +117,17 @@ class SettingsRepo {
   }
 
   deleteSecretValue(name) {
-    this.db.prepare('DELETE FROM secret_values WHERE name = ?').run(name);
+    this.db.prepare('DELETE FROM weave_secret_values WHERE name = ?').run(name);
   }
 
   readMcpOAuthState(serverUrl) {
-    const row = this.db.prepare('SELECT value FROM mcp_oauth_states WHERE server_url = ?')
+    const row = this.db.prepare('SELECT value FROM weave_mcp_oauth_states WHERE server_url = ?')
       .get(serverUrl);
     return row ? decryptValueForRead(json(row.value, undefined)) : undefined;
   }
 
   async readMcpOAuthStateAsync(serverUrl) {
-    const row = this.db.prepare('SELECT value FROM mcp_oauth_states WHERE server_url = ?')
+    const row = this.db.prepare('SELECT value FROM weave_mcp_oauth_states WHERE server_url = ?')
       .get(serverUrl);
     return row ? decryptValueForReadAsync(json(row.value, undefined)) : undefined;
   }
@@ -135,7 +135,7 @@ class SettingsRepo {
   writeMcpOAuthState(serverUrl, value) {
     const at = Date.now();
     this.db.prepare(`
-      INSERT INTO mcp_oauth_states(server_url, value, updated_at) VALUES (?, ?, ?)
+      INSERT INTO weave_mcp_oauth_states(server_url, value, updated_at) VALUES (?, ?, ?)
       ON CONFLICT(server_url) DO UPDATE SET
         value = excluded.value,
         updated_at = excluded.updated_at
@@ -146,7 +146,7 @@ class SettingsRepo {
     const at = Date.now();
     const encrypted = await encryptValueAsync(value);
     this.db.prepare(`
-      INSERT INTO mcp_oauth_states(server_url, value, updated_at) VALUES (?, ?, ?)
+      INSERT INTO weave_mcp_oauth_states(server_url, value, updated_at) VALUES (?, ?, ?)
       ON CONFLICT(server_url) DO UPDATE SET
         value = excluded.value,
         updated_at = excluded.updated_at
@@ -154,7 +154,7 @@ class SettingsRepo {
   }
 
   deleteMcpOAuthState(serverUrl) {
-    this.db.prepare('DELETE FROM mcp_oauth_states WHERE server_url = ?').run(serverUrl);
+    this.db.prepare('DELETE FROM weave_mcp_oauth_states WHERE server_url = ?').run(serverUrl);
   }
 
 }

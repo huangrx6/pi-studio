@@ -280,7 +280,7 @@ export function ProviderEditorFields({
       <div className="settings-form-grid">
         <div className="settings-field">
           <span className="settings-field-heading"><label htmlFor="provider-id">来源 ID</label><InfoHint label="用于区分模型来源和凭据，创建后不能修改。" /></span>
-          <input id="provider-id" autoFocus={!editing && !selectedPresetId} required disabled={editing || settingsBusy} value={draft.providerId} onChange={event => update('providerId', event.target.value)} placeholder="例如 openai / deepseek / my-gateway" />
+          <input id="provider-id" required disabled={editing || settingsBusy} value={draft.providerId} onChange={event => update('providerId', event.target.value)} placeholder="例如 openai / deepseek / my-gateway" />
         </div>
         <label>显示名称<input required disabled={settingsBusy} value={draft.name} onChange={event => update('name', event.target.value)} placeholder="例如 OpenAI / DeepSeek" /></label>
       </div>

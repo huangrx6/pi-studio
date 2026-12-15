@@ -298,7 +298,7 @@ test('real Pi Durable Harness onReport observer is invisible: throwing logger pr
 
   async function runRealHarnessWithLogger(logger) {
     const dbFile = path.join(freshDir('durable-report'), 'durable.sqlite');
-    const storage = await openDurableStorage(dbFile, { prefix: 'durable_', busyTimeoutMs: 5_000 });
+    const storage = await openDurableStorage(dbFile, { prefix: 'weave_durable_', busyTimeoutMs: 5_000 });
     const reports = [];
     const onReport = createDurableReportHandler({ reports, getLogger: () => logger });
     const harness = await durable.Harness.open(storage, {

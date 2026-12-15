@@ -12,7 +12,7 @@ export function StudioSidebar({ name, label, children, compact = false }: {
 }) {
   const closedKey = 'studio.sidebar.' + name + '.closed';
   const widthKey = 'studio.sidebar.v5.width';
-  const initialWidth = 244;
+  const initialWidth = 248;
   const minimum = 188;
   const maximum = 360;
   const clamp = (value: number) => Math.min(maximum, Math.max(minimum, Math.round(value)));

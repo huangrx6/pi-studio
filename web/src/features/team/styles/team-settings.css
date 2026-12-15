@@ -1,4 +1,49 @@
-/* Settings -> 智能体与安全 -> 外部 CLI 引擎 & 团队编排 */
+/* Settings -> 智能体与安全 -> 执行引擎 & 多任务协作 */
+
+.engines-section-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-top: var(--space-2);
+}
+
+.engines-section-bar > .agents-deck-label {
+  margin: 0;
+}
+
+.engines-deck-item + .engines-deck-item {
+  border-top: 1px solid var(--divider);
+}
+
+.engines-deck-item.is-disabled > .engines-deck-row {
+  opacity: 0.62;
+}
+
+.engines-version {
+  color: var(--faint);
+  font: var(--weight-regular) var(--text-caption)/1 var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.engines-row-controls {
+  gap: var(--space-3);
+}
+
+.engines-probe-link {
+  gap: var(--space-1);
+}
+
+.engines-builtin-state {
+  color: var(--faint);
+  font-size: var(--text-caption);
+  padding-inline-end: var(--space-1);
+  white-space: nowrap;
+}
+
+.engines-drawer {
+  margin: 0 var(--space-5) var(--space-4);
+}
 
 .team-settings-page {
   display: grid;

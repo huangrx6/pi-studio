@@ -1,5 +1,4 @@
 export type CapabilitiesTab =
-  | 'bots'
   | 'plugins'
   | 'plans'
   | 'hosts'
@@ -40,7 +39,7 @@ export function readSpatialRoute(): SpatialRoute {
     if (parsed.level === 'capabilities') {
       const tab = parsed.tab === 'plugins' || parsed.tab === 'plans' || parsed.tab === 'hosts' || parsed.tab === 'mobile'
         ? parsed.tab
-        : 'bots';
+        : 'plugins';
       return { level: 'capabilities', tab };
     }
   } catch {

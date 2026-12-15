@@ -16,9 +16,9 @@ html.tool-panel-page, html.tool-panel-page body { background: transparent; }
   min-height: 0;
   min-width: 0;
   overflow: hidden;
-  border: 1px solid var(--divider);
+  border: 1px solid var(--border);
   border-radius: var(--radius-panel);
-  background: var(--studio-background);
+  background: var(--dialog-surface);
   box-shadow: var(--shadow-dialog);
   color: var(--text);
 }
@@ -127,8 +127,8 @@ html.tool-panel-page, html.tool-panel-page body { background: transparent; }
   align-items: center;
   gap: 6px;
   height: 42px;
-  padding: 0 10px;
-  background: var(--studio-chrome);
+  padding: 0 12px;
+  background: var(--surface-subtle);
   border-bottom: 1px solid var(--divider);
   user-select: none;
 }
@@ -171,9 +171,9 @@ html.tool-panel-page, html.tool-panel-page body { background: transparent; }
 }
 .tool-tab:hover { background: var(--nav-hover-bg); color: var(--text); }
 .tool-tab[data-active='true'] {
-  background: var(--studio-surface);
+  background: var(--segment-active-bg);
   color: var(--text);
-  box-shadow: inset 0 0 0 1px var(--divider);
+  box-shadow: var(--segment-active-shadow);
 }
 .tool-tab button {
   display: inline-flex;
@@ -339,11 +339,8 @@ html.tool-panel-page, html.tool-panel-page body { background: transparent; }
   pointer-events: none;
 }
 .tool-group:has(> .tool-picker) {
-  --picker-width: 620px;
+  --picker-width: 660px;
   --picker-inset: clamp(var(--space-4), 5vw, var(--space-6));
-}
-.tool-window-frame[data-maximized] .tool-group:has(> .tool-picker) > .tool-tabs {
-  padding-inline: max(var(--picker-inset), (100% - var(--picker-width)) / 2);
 }
 .tool-picker-title { flex: none; color: var(--text); font: var(--font-body); font-weight: var(--weight-semibold); }
 .tool-picker-title svg { color: var(--accent); width: var(--icon-md); height: var(--icon-md); }
@@ -355,7 +352,7 @@ html.tool-panel-page, html.tool-panel-page body { background: transparent; }
   min-height: 0;
   overflow: auto;
   padding: 28px var(--picker-inset);
-  background: var(--studio-background);
+  background: var(--dialog-surface);
 }
 .tool-picker-stage {
   width: min(100%, var(--picker-width));
@@ -393,7 +390,7 @@ html.tool-panel-page, html.tool-panel-page body { background: transparent; }
   padding: 10px 12px;
   border: 1px solid var(--divider);
   border-radius: var(--radius-card);
-  background: var(--studio-surface);
+  background: var(--surface-subtle);
   color: var(--text);
   font-size: var(--text-label);
   text-align: left;
@@ -464,9 +461,9 @@ html.tool-panel-page, html.tool-panel-page body { background: transparent; }
   height: 21px;
   padding-inline: 4px;
   font: var(--weight-medium) var(--text-caption)/1 var(--font);
-  border: 1px solid var(--divider);
+  border: 1px solid var(--border);
   border-radius: var(--radius-tag);
-  background: var(--surface-soft);
+  background: var(--dialog-surface);
 }
 .tool-message { margin: auto; padding: 20px; color: var(--muted); }
 
