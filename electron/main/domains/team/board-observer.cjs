@@ -228,7 +228,9 @@ async function edit(threadId, id, phase, notify, { timeoutMs = OBSERVER_TIMEOUT_
     }
   };
   const timer = setTimeout(() => controller.abort('timeout'), timeoutMs);
-  timer.unref?.();
+  // Keep explicit awaited calls (`manual`) ref'd so Node 22 does not exit the
+  // event loop before the timeout fires when awaiting a stalled provider stream.
+  if (!manual) timer.unref?.();
   // Only real progress extends the idle deadline. Never buffer private reasoning.
   const activity = () => {
     throwIfAborted();
