@@ -13,7 +13,10 @@ await mkdir(output, { recursive: true });
 const fixture = await realpath(await mkdtemp(path.join(tmpdir(), 'pi-tool-window-qa-')));
 const profile = path.join(fixture, 'profile');
 const screenshot = (page, name) => page.screenshot({ path: path.join(output, name), animations: 'disabled', scale: 'css' });
-const settingsButton = page => page.locator('.sidebar-bottom button[aria-label="设置"]');
+async function openSettings(page) {
+  await page.locator('.spatial-brand-btn').click();
+  await page.locator('.spatial-drawer-links').getByRole('button', { name: '系统设置', exact: true }).click();
+}
 const floatingSettings = page => page.locator('.settings-nav').getByRole('button', { name: '浮动工作区', exact: true });
 let app;
 try {
@@ -24,8 +27,9 @@ try {
   const desktop = await launchTestDesktop(workspace, profile, 1100, 760);
   app = desktop.app;
   const main = desktop.page;
-  await main.evaluate(() => window.piApi.floatingWorkspaceSetSettings({ quitPolicy: 'keep' }));
-  await settingsButton(main).click();
+  // The restart case needs a fresh owner, independent of the original browser and terminal tabs.
+  await main.evaluate(() => window.piApi.floatingWorkspaceSetSettings({ quitPolicy: 'keep', scopeMode: 'per-session' }));
+  await openSettings(main);
   await floatingSettings(main).click();
   await main.getByRole('group', { name: '默认窗口方式' }).getByRole('button', { name: '主窗口内', pressed: true }).waitFor();
   await screenshot(main, '01-default-settings.png');
@@ -51,9 +55,9 @@ try {
   await main.locator('.settings-overlay').waitFor({ state: 'detached' });
 
   const tools = await openToolPanel(app, main);
-  await tools.getByRole('button', { name: '新终端', exact: true }).waitFor();
+  await tools.getByRole('button', { name: /^新终端/ }).waitFor();
   await screenshot(tools, '02-tool-picker.png');
-  await tools.getByRole('button', { name: '新终端', exact: true }).click();
+  await tools.getByRole('button', { name: /^新终端/ }).click();
   await tools.locator('.terminal-panel').waitFor();
   const getTerminals = () => app.evaluate(({ app }) => {
     const require = process.getBuiltinModule('module').createRequire(app.getAppPath() + '/package.json');
@@ -97,7 +101,7 @@ try {
   await tools.waitForFunction(() => window.innerWidth === 720 && window.innerHeight === 480);
   await screenshot(tools, '04-detached-browser.png');
 
-  await main.locator('.sidebar-bottom button[aria-label="设置"]').click();
+  await openSettings(main);
   await main.locator('.settings-overlay').waitFor();
   assert.equal(await main.evaluate(() => window.piApi.toolWindowVisible()), true);
   await main.keyboard.press('Escape');
@@ -128,7 +132,7 @@ try {
   assert.deepEqual(await getTerminals(), terminals);
   console.log('Detached window remains available during main-window settings and minimize. Resize, close/reopen, and reattach preserve the browser guest and PTY.');
 
-  await settingsButton(main).click();
+  await openSettings(main);
   await floatingSettings(main).click();
   await main.getByRole('group', { name: '默认窗口方式' }).getByRole('button', { name: '独立窗口' }).click();
   await main.getByRole('group', { name: '没有标签页时打开' }).getByRole('button', { name: '浏览器' }).click();

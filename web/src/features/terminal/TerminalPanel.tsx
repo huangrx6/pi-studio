@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useImperativeHandle, useRef, useState, type CSSProperties, type Ref } from 'react';
+import { useCallback, useEffect, useImperativeHandle, useRef, useState, type CSSProperties, type ReactNode, type Ref } from 'react';
 import {
   ChevronDown,
   ChevronUp,
@@ -32,7 +32,7 @@ import { formatShortcut, resolvePlatform } from '../../shared/lib/shortcuts';
 import { ActionMenu, type MenuAction } from '../../shared/ui/ActionMenu';
 import { JumpToLatestButton } from '../../shared/ui/JumpToLatestButton';
 import { TerminalPasteDialog } from './TerminalPasteDialog';
-import { registerDictationTarget } from '../speech/target-router';
+import { registerDictationTarget } from '../../shared/lib/dictation/target-router';
 import { restoreTerminalReplay } from './terminal-replay';
 import {
   composeTerminalColors,
@@ -231,11 +231,31 @@ function decodeOsc52Text(payload: string): string | null {
   }
 }
 
-type WorkspaceScriptItem = {
+export type WorkspaceScriptItem = {
   name: string;
   command: string;
   detail: string;
-  source: 'package.json' | 'Makefile';
+  source: 'package.json' | 'Makefile' | 'thread';
+};
+
+export type TerminalTransport = {
+  create: (request: {
+    id: string;
+    cwd: string;
+    remoteHostId?: string;
+    cols: number;
+    rows: number;
+    shellIntegration?: boolean;
+    shell?: string;
+    shellArgs?: string;
+    env?: Record<string, string>;
+  }) => ReturnType<typeof window.piApi.terminalCreate>;
+  write: (id: string, data: string) => void;
+  resize: (id: string, cols: number, rows: number) => void;
+  subscribe: (listener: (event: TerminalEvent) => void) => () => void;
+  detach?: (id: string) => void;
+  /** 允许顺序递增但合并序号的传输层（如线程终端），避免批处理合并误报同步中断。 */
+  relaxedSequence?: boolean;
 };
 
 function readBufferLines(term: Terminal, start: number, end: number): string {
@@ -282,6 +302,7 @@ export function TerminalPanel({
   id,
   cwd,
   remoteHostId,
+  transport,
   appearance,
   behavior,
   shellIntegration,
@@ -297,15 +318,21 @@ export function TerminalPanel({
   onTitle,
   onSendToChat,
   onOpenSettings,
+  extraScripts,
+  toolbarBadge,
+  toolbarActions,
+  statusLabel,
+  className,
 }: {
   id: string;
   cwd: string;
   remoteHostId?: string;
+  transport?: TerminalTransport;
   appearance: TerminalAppearance;
   behavior?: TerminalBehavior;
   shellIntegration: boolean;
   onFontSizeChange: (size: number) => void;
-  onNewTerminal: () => void;
+  onNewTerminal?: () => void;
   newTerminalShortcut?: string;
   onRestartTerminal?: () => void;
   active?: boolean;
@@ -316,6 +343,11 @@ export function TerminalPanel({
   onTitle?: (title: string) => void;
   onSendToChat?: (text: string, submit: boolean) => void;
   onOpenSettings?: () => void;
+  extraScripts?: WorkspaceScriptItem[];
+  toolbarBadge?: ReactNode;
+  toolbarActions?: ReactNode;
+  statusLabel?: string;
+  className?: string;
 }) {
   const fontSize = appearance.fontSize;
   const hostRef = useRef<HTMLDivElement>(null);
@@ -367,6 +399,8 @@ export function TerminalPanel({
   activeRef.current = active;
 
   // 链接与偏好会随组件重建，用 ref 让 xterm 的回调始终读到最新实现。
+  const transportRef = useRef(transport);
+  transportRef.current = transport;
   const onOpenFileRef = useRef(onOpenFile);
   onOpenFileRef.current = onOpenFile;
   const onOpenUrlRef = useRef(onOpenUrl);
@@ -409,15 +443,16 @@ export function TerminalPanel({
   }, []);
 
   const writeToPty = useCallback((data: string) => {
+    const write = transportRef.current?.write ?? window.piApi.terminalWrite;
     // xterm emits a bracketed paste in one onData event. The PTY accepts 64 Ki
     // UTF-16 code units per write; keep supplementary characters in one chunk.
     while (data.length > MAX_PTY_WRITE_CHARS) {
       let end = MAX_PTY_WRITE_CHARS;
       if (data.codePointAt(end - 1)! > 0xffff) end--;
-      window.piApi.terminalWrite(id, data.slice(0, end));
+      write(id, data.slice(0, end));
       data = data.slice(end);
     }
-    window.piApi.terminalWrite(id, data);
+    write(id, data);
   }, [id]);
 
   const interrupt = useCallback(() => {
@@ -875,7 +910,7 @@ export function TerminalPanel({
           const size = `${term.cols}:${term.rows}`;
           if (ready && size !== lastSize) {
             lastSize = size;
-            window.piApi.terminalResize(id, term.cols, term.rows);
+            (transportRef.current?.resize ?? window.piApi.terminalResize)(id, term.cols, term.rows);
           }
         } catch {
           // A hidden tab has no measurable geometry; the observer retries on show.
@@ -1023,7 +1058,7 @@ export function TerminalPanel({
           if (chunk.sequence <= restoredSequence) continue;
           // Applying an ANSI continuation after missing output corrupts the
           // screen/parser. Keep the last intact display and offer a fresh attach.
-          if (chunk.sequence !== restoredSequence + 1) {
+          if (!transportRef.current?.relaxedSequence && chunk.sequence !== restoredSequence + 1) {
             if (output) {
               if (activeRef.current) enqueueOutput(output);
               else bufferBackgroundOutput(output);
@@ -1043,7 +1078,8 @@ export function TerminalPanel({
         setExitCode(event.exitCode);
       }
     };
-    const unsubscribe = window.piApi.onTerminalEvent(applyEvent);
+    const subscribe = transportRef.current?.subscribe ?? window.piApi.onTerminalEvent;
+    const unsubscribe = subscribe(applyEvent);
     const input = term.onData((data) => {
       if (disposed || !ready) return;
       if (behaviorRef.current.scrollOnUserInput !== false) {
@@ -1109,7 +1145,8 @@ export function TerminalPanel({
       attributeFilter: ['data-theme', 'data-palette', 'style'],
     });
 
-    void window.piApi.terminalCreate({
+    const createTerminal = transportRef.current?.create ?? window.piApi.terminalCreate;
+    void createTerminal({
       id,
       cwd,
       remoteHostId,
@@ -1201,6 +1238,7 @@ export function TerminalPanel({
       terminalRef.current = null;
       searchRef.current = null;
       fitRef.current = null;
+      transportRef.current?.detach?.(id);
     };
   }, [cwd, id, remoteHostId, retryRevision, openLink, writeToPty]);
 
@@ -1342,7 +1380,7 @@ export function TerminalPanel({
       // 没有 Shell 集成或还没有命令标记时，命令导航没有目标；把组合键交回
       // xterm，避免用户感知到“快捷键被吃掉但没有任何动作”。
       if ((intent === 'prev-command' || intent === 'next-command') && commandNavigationDisabled) return;
-      if (intent === 'new-terminal' && newTerminalShortcut !== 'Mod+T') return;
+      if (intent === 'new-terminal' && (!onNewTerminal || newTerminalShortcut !== 'Mod+T')) return;
       event.preventDefault();
       event.stopPropagation();
       if (intent === 'copy') { void copySelection(); return; }
@@ -1350,7 +1388,7 @@ export function TerminalPanel({
       if (intent === 'select-all') { terminalRef.current?.selectAll(); return; }
       if (intent === 'search') { openSearch(); return; }
       if (intent === 'clear') { clearScreen(); return; }
-      if (intent === 'new-terminal') { onNewTerminal(); return; }
+      if (intent === 'new-terminal') { onNewTerminal?.(); return; }
       if (intent === 'zoom-in') { zoom(1); return; }
       if (intent === 'zoom-out') { zoom(-1); return; }
       if (intent === 'zoom-reset') onFontSizeChange(12);
@@ -1391,9 +1429,13 @@ export function TerminalPanel({
     }
   }, [searchOpen, searchOptions, searchQuery]);
 
-  const scriptMenuItems: MenuAction[] = workspaceScripts.map((script) => ({
+  const allScripts = extraScripts?.length
+    ? [...extraScripts, ...workspaceScripts]
+    : workspaceScripts;
+  const scriptMenuItems: MenuAction[] = allScripts.map((script, idx) => ({
     label: script.name,
     hint: script.command,
+    dividerBefore: Boolean(extraScripts?.length && idx === extraScripts.length && workspaceScripts.length > 0),
     disabled: !running,
     run: () => runWorkspaceScript(script.command),
   }));
@@ -1428,7 +1470,7 @@ export function TerminalPanel({
     return Object.keys(vars).length > 0 ? (vars as CSSProperties) : undefined;
   })();
   return <section
-    className={`terminal-panel ${usesPresetChrome || usesCustomBgChrome ? 'has-custom-theme' : ''}`}
+    className={`terminal-panel ${usesPresetChrome || usesCustomBgChrome ? 'has-custom-theme' : ''}${className ? ` ${className}` : ''}`}
     aria-label="终端"
     data-terminal-theme={usesPresetChrome && builtinTheme ? appearance.themeId : undefined}
     data-padding={appearance.padding ?? 'comfortable'}
@@ -1437,9 +1479,10 @@ export function TerminalPanel({
     <header className="terminal-toolbar">
       <span className={`terminal-live-state ${running ? 'is-running' : 'is-exited'}`}>
         <i aria-hidden="true" />
-        {connecting ? '连接中' : error ? '未连接' : running ? '运行中' : status === 'exited' ? `已退出${exitCode === undefined ? '' : ` · ${exitCode}`}` : '未连接'}
+        {statusLabel || (connecting ? '连接中' : error ? '未连接' : running ? '运行中' : status === 'exited' ? `已退出${exitCode === undefined ? '' : ` · ${exitCode}`}` : '未连接')}
       </span>
       <span className="terminal-shell" title={`${shell || 'shell'} · ${workingDirectory}`}><TerminalIcon aria-hidden="true" />{shell || 'shell'}</span>
+      {toolbarBadge}
       <code title={workingDirectory}>{workingDirectory}</code>
       {failedCommands > 0 && <button
         type="button"
@@ -1456,11 +1499,11 @@ export function TerminalPanel({
         onClick={diagnoseLastFailedCommand}
       ><Sparkles aria-hidden="true" /><span>排查</span></button>}
       {fontWarning && <span className="terminal-font-warning" role="status" aria-label="图标字体加载失败，请重新连接终端" title="图标字体加载失败，请重新连接终端"><TriangleAlert aria-hidden /></span>}
-      {workspaceScripts.length > 0 && <button
+      {allScripts.length > 0 && <button
         ref={scriptsButtonRef}
         type="button"
-        aria-label="运行项目快捷脚本"
-        title={`运行项目脚本（${workspaceScripts.length} 项）`}
+        aria-label="运行快捷命令与项目脚本"
+        title={`运行快捷命令与项目脚本（${allScripts.length} 项）`}
         disabled={!running}
         onClick={() => {
           const rect = scriptsButtonRef.current?.getBoundingClientRect();
@@ -1470,8 +1513,9 @@ export function TerminalPanel({
       <button type="button" aria-label="搜索终端输出" title={`搜索终端输出 ${formatShortcut('Mod+F')}`} disabled={connecting || Boolean(error)} onClick={openSearch}><Search /></button>
       <button type="button" aria-label="清屏" title={`清屏 ${formatShortcut('Mod+K')}`} disabled={connecting || Boolean(error)} onClick={clearScreen}><Eraser /></button>
       <button type="button" className="terminal-interrupt" aria-label="中断当前命令" title="中断当前命令（Ctrl+C）" disabled={connecting || status !== 'running' || Boolean(error)} onClick={interrupt}><Square /></button>
-      <button type="button" aria-label="新建终端" title={`新建终端 ${formatShortcut(newTerminalShortcut)}`} onClick={onNewTerminal}><Plus /></button>
+      {onNewTerminal && <button type="button" aria-label="新建终端" title={`新建终端 ${formatShortcut(newTerminalShortcut)}`} onClick={onNewTerminal}><Plus /></button>}
       <button type="button" aria-label={status === 'exited' ? '重启终端' : '重新连接终端'} title={status === 'exited' ? '重启终端' : '重新连接'} onClick={reconnect}><RotateCw /></button>
+      {toolbarActions}
       <button
         ref={moreButtonRef}
         type="button"

@@ -1,4 +1,4 @@
-import { BookmarkPlus, Copy, Edit3, Trash2, UserPlus } from 'lucide-react';
+import { Bot, BookOpen, BookmarkPlus, Copy, Edit3, Trash2, UserPlus } from 'lucide-react';
 import { SideDrawer } from '../../shared/ui/SideDrawer';
 import type {
   TeamBot,
@@ -28,24 +28,26 @@ export function TeamBotDetailDrawer({
   onDelete: () => void;
 }) {
   return (
-    <SideDrawer label={bot.name} onClose={onClose}>
+    <SideDrawer itemKey={bot.id} label="智能体预设" icon={Bot} onClose={onClose}>
       <div className="t2-drawer-body">
         <div className="t2-drawer-hero">
-          <TeamBotAvatar id={bot.avatarId} className="t2-avatar-sm" />
-          <div>
-            <strong>{bot.name}</strong>
-            <div className="t2-muted">{bot.title || ROLE_KIND_LABEL[bot.roleKind || 'worker']}</div>
+          <TeamBotAvatar id={bot.avatarId} className="t2-drawer-avatar" />
+          <div className="t2-drawer-hero-copy">
+            <h3>{bot.name}</h3>
+            <div className="t2-drawer-hero-meta">
+              <span className="t2-drawer-role">{bot.title || ROLE_KIND_LABEL[bot.roleKind || 'worker']}</span>
+              <TeamEngineBadge
+                engineId={bot.engineId || 'pi-studio'}
+                engineModel={bot.engineId && bot.engineId !== 'pi-studio' ? bot.engineModel : bot.model}
+              />
+            </div>
           </div>
-          <TeamEngineBadge
-            engineId={bot.engineId || 'pi-studio'}
-            engineModel={bot.engineId && bot.engineId !== 'pi-studio' ? bot.engineModel : bot.model}
-          />
         </div>
 
         {bot.description && <p className="t2-inbox-content">{bot.description}</p>}
 
         <dl className="t2-insp-kv">
-          <div><dt>引擎</dt><dd>{engine?.name || bot.engineId || 'Pi Studio'}</dd></div>
+          <div><dt>引擎</dt><dd>{engine?.name || bot.engineId || 'Weave'}</dd></div>
           <div><dt>执行主机</dt><dd>{host?.name || '本机'}</dd></div>
           <div><dt>默认隔离</dt><dd>{bot.defaultIsolation === 'workspace' ? '共享主目录' : 'Worktree 隔离'}</dd></div>
         </dl>
@@ -92,13 +94,21 @@ export function TeamTemplateDetailDrawer({
   onDelete?: () => void;
 }) {
   return (
-    <SideDrawer label={template.name} onClose={onClose}>
+    <SideDrawer itemKey={template.id} label="智能体模板" icon={BookOpen} onClose={onClose}>
       <div className="t2-drawer-body">
         <div className="t2-drawer-hero">
-          <TeamBotAvatar id={template.avatarId} className="t2-avatar-sm" />
-          <div>
-            <strong>{template.name}</strong>
-            <div className="t2-muted">{template.title || ROLE_KIND_LABEL[template.roleKind || 'worker']}</div>
+          <TeamBotAvatar id={template.avatarId} className="t2-drawer-avatar" />
+          <div className="t2-drawer-hero-copy">
+            <h3>{template.name}</h3>
+            <div className="t2-drawer-hero-meta">
+              <span className="t2-drawer-role">{template.title || ROLE_KIND_LABEL[template.roleKind || 'worker']}</span>
+              {template.engineId && (
+                <TeamEngineBadge
+                  engineId={template.engineId}
+                  engineModel={template.engineModel || undefined}
+                />
+              )}
+            </div>
           </div>
         </div>
 

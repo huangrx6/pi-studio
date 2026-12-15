@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
 const Module = require('node:module');
-const vm = require('node:vm');
+const { loadSettingsIpc } = require('./helpers/settings-ipc.cjs');
 const { test } = require('node:test');
 const { installElectronSafeStorage } = require('./helpers/electron-safe-storage.cjs');
 
@@ -127,21 +127,18 @@ test('plugin and extension installation require trusted consent before importing
     fs.rmSync(root, { recursive: true, force: true });
   });
   const runtime = { registry: { install() {}, uninstall() {} } };
-  const filename = require.resolve('../../electron/main/ipc/settings.cjs');
-  const fromIpc = Module.createRequire(filename);
-  const entry = { exports: {} };
-  vm.runInNewContext(fs.readFileSync(filename, 'utf8'), {
-    module: entry, exports: entry.exports,
-    require(id) {
-      if (id === '../runtime/durable-runtime.cjs') return { refreshExtensionRuntime: cwd => studio.reloadStudioExtensions(runtime, cwd) };
-      if (id === '../services/settings.cjs') return { settingsSnapshot: () => studio.extensionHostSnapshot() };
-      if (id === '../domains/conversation/ipc-sessions.cjs') return { closeExtensionDataViews() {}, closeReloadableExtensionDataViews() {} };
-      if (id.startsWith('node:') || id === 'electron' || id === '../core/state.cjs' || id === '../core/studio-db.cjs'
-        || /domains\/(extensions|plugins)\/(studio-extensions|extension-consent|extension-install-recovery|extension-mutation-recovery|plugin-distribution|plugin-install-review)\.cjs$/.test(id)) return fromIpc(id);
-      return {};
-    },
-  });
-  entry.exports.registerSettingsIpc();
+  function dependency(id) {
+    if (id === 'runtime/durable-runtime.cjs') return { refreshExtensionRuntime: cwd => studio.reloadStudioExtensions(runtime, cwd) };
+    if (id === 'services/settings.cjs') return { settingsSnapshot: () => studio.extensionHostSnapshot() };
+    if (id === 'domains/conversation/index.cjs') return { closeExtensionDataViews() {}, closeReloadableExtensionDataViews() {} };
+    if (id === 'electron') return require('electron');
+    if (id === 'core/state.cjs' || id === 'core/studio-db.cjs' || id.startsWith('domains/extensions/') || id.startsWith('domains/plugins/')) {
+      return require('../../electron/main/' + id);
+    }
+    return {};
+  }
+  loadSettingsIpc('extensions', dependency).registerExtensionsIpc();
+  loadSettingsIpc('plugins', dependency).registerPluginsIpc();
   const invoke = (name, payload, frame = sender.mainFrame) => channels.get(name)({ sender, senderFrame: frame }, payload);
   fs.mkdirSync(source);
   const manifest = { format: 1, id: 'test.consent', name: 'Consent fixture', version: '1.0.0', publisher: 'Studio',

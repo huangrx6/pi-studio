@@ -289,7 +289,7 @@ function createStudioTeamExtension(durable) {
 
   return defineExtension({
     id: 'builtin:studio-team',
-    name: 'Pi Studio 多智能体线程协作 v2.0',
+    name: 'studio-team',
     tools: [
       teamReadContext,
       teamPublishResult,

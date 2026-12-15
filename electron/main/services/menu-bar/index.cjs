@@ -12,14 +12,12 @@ const {
   dialog,
   ipcMain,
   Menu,
-  Notification,
   Tray,
   nativeImage,
   nativeTheme,
   screen,
   shell,
 } = require('electron');
-const { getWindow } = require('../../core/state.cjs');
 const {
   getMenuBarEnabled,
   getPalette,
@@ -30,14 +28,12 @@ const { getStudioDatabase } = require('../../core/studio-db.cjs');
 const {
   createMenuBarState,
   menuBarPopoverHeight,
-  shouldPresentBackgroundNotification,
 } = require('./state.cjs');
 const { subscribeMenuBarEvent } = require('./events.cjs');
-const { playCompletionSound } = require('../../domains/appearance/completion-sound.cjs');
-const { themeBackground } = require('../../domains/appearance/theme.cjs');
+const { playCompletionSound, themeBackground } = require('../../domains/appearance/index.cjs');
 const { showMainWindow } = require('../window/index.cjs');
-const { openAndCheckForUpdates } = require('../../domains/updates/updater.cjs');
-const { interruptConversation } = require('../../domains/conversation/ipc-sessions.cjs');
+const { openAndCheckForUpdates } = require('../../domains/updates/index.cjs');
+const { interruptConversation } = require('../../domains/conversation/index.cjs');
 const { getThreadAttentionSnapshot, onTeamStateChanged } = require('../../domains/team/index.cjs');
 
 const POPOVER_WIDTH = 360;
@@ -129,9 +125,9 @@ function refreshTray() {
   } else if (Number(teamCounts.ready || 0) > 0) {
     tray.setToolTip(`多智能体工作台有 ${teamCounts.ready} 条线程待验收`);
   } else if (current.recent.some(item => item.unread)) {
-    tray.setToolTip('Pi Studio 有新的完成结果');
+    tray.setToolTip('Weave 有新的完成结果');
   } else {
-    tray.setToolTip('Pi Studio');
+    tray.setToolTip('Weave');
   }
   if (process.platform !== 'win32') tray.setImage(trayImage(runningCount > 0));
   broadcast();
@@ -256,11 +252,11 @@ function createTray() {
   });
   tray.on('right-click', () => {
     const menu = Menu.buildFromTemplate([
-      { label: '打开 Pi Studio', click: () => openMenuBarMain() },
+      { label: '打开 Weave', click: () => openMenuBarMain() },
       { label: '设置…', click: () => openMenuBarSettings() },
       { label: '检查更新…', click: () => checkMenuBarUpdates() },
       { type: 'separator' },
-      { label: '退出 Pi Studio', click: () => { void requestMenuBarQuit(); } },
+      { label: '退出 Weave', click: () => { void requestMenuBarQuit(); } },
     ]);
     tray.popUpContextMenu(menu);
   });
@@ -321,7 +317,7 @@ async function requestMenuBarQuit() {
     hideMenuBarPopover();
     const result = await dialog.showMessageBox({
       type: 'warning',
-      title: '退出 Pi Studio？',
+      title: '退出 Weave？',
       message: `${running.length} 个会话仍在运行`,
       detail: '退出应用会停止这些运行。',
       buttons: ['继续运行', '退出'],
@@ -333,19 +329,6 @@ async function requestMenuBarQuit() {
   }
   app.quit();
   return { quit: true };
-}
-
-function showCompletionNotification(completed) {
-  if (!Notification.isSupported()) return false;
-  const failed = completed.status === 'error';
-  const notification = new Notification({
-    title: failed ? 'Pi Studio 任务需要查看' : 'Pi Studio 任务已完成',
-    body: completed.title,
-    silent: true,
-  });
-  notification.on('click', () => openMenuBarSession(completed));
-  notification.show();
-  return true;
 }
 
 function menuBarSettings() {

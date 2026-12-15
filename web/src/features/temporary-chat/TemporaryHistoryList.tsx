@@ -1,10 +1,11 @@
-import { useMemo, useState, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import {
   Archive,
   ArchiveRestore,
   ChevronRight,
   MoreHorizontal,
   Pencil,
+  FileText,
   Search,
   Trash2,
   X,
@@ -15,8 +16,8 @@ import { useActionConfirmation } from '../../shared/ui/ConfirmDialog';
 import { LoadingState } from '../../shared/ui/LoadingState';
 import { LiveIndicatorGlyph } from '../../shared/ui/LiveIndicatorGlyph';
 import { getBusyTemporaryIdsSnapshot, subscribeBusyTemporaryIds } from './temporary-chat-store';
-import { SettingsDialog } from '../../shared/settings/SettingsDialog';
-import { useSettingsToast } from '../../shared/settings/SettingsToast';
+import { InlineRename } from '../../shared/ui/InlineRename';
+import { SettingsToast, useSettingsToast } from '../../shared/settings/SettingsToast';
 import { errorText } from '../../shared/lib/error-text';
 import { loadStoredTemporaryChatOrder, saveStoredTemporaryChatOrder } from '../../shared/lib/stored-ui-state';
 
@@ -42,6 +43,7 @@ function applyHistoryOrder(history: readonly TemporaryChatSummary[], order: read
 }
 
 export function TemporaryHistoryList({
+  scratchpad = false,
   history,
   archivedHistory,
   activeId,
@@ -53,6 +55,7 @@ export function TemporaryHistoryList({
   onArchive,
   onDelete,
 }: {
+  scratchpad?: boolean;
   history: readonly TemporaryChatSummary[];
   archivedHistory: readonly TemporaryChatSummary[];
   activeId: string | null;
@@ -71,6 +74,12 @@ export function TemporaryHistoryList({
   const [showArchived, setShowArchived] = useState(false);
   const [menuState, setMenuState] = useState<{ item: TemporaryChatSummary; anchor: HTMLButtonElement } | null>(null);
   const [renameTarget, setRenameTarget] = useState<TemporaryChatSummary | null>(null);
+  const [undo, setUndo] = useState<TemporaryChatSummary | null>(null);
+  useEffect(() => {
+    if (!undo) return;
+    const timer = window.setTimeout(() => setUndo(null), 6500);
+    return () => window.clearTimeout(timer);
+  }, [undo]);
   const [renameValue, setRenameValue] = useState('');
   const [renameBusy, setRenameBusy] = useState(false);
   const [renameError, setRenameError] = useState<string | null>(null);
@@ -114,13 +123,20 @@ export function TemporaryHistoryList({
     clearDrag();
   }
 
+  const renameRow = useRef<HTMLElement | null>(null);
+  function finishRename() {
+    setRenameTarget(null);
+    requestAnimationFrame(() => renameRow.current?.querySelector<HTMLButtonElement>('.temp-history-row')?.focus({ preventScroll: true }));
+  }
+
   function openRename(item: TemporaryChatSummary) {
+    renameRow.current = menuState?.anchor.closest<HTMLElement>('.temp-history-row-shell') ?? null;
     setRenameTarget(item);
     setRenameValue(item.title || '');
     setRenameError(null);
   }
 
-  async function submitRename(dismiss: (done: () => void) => Promise<void>) {
+  async function submitRename() {
     if (!renameTarget || renameBusy) return;
     const trimmed = renameValue.trim();
     if (!trimmed) {
@@ -131,7 +147,7 @@ export function TemporaryHistoryList({
     setRenameError(null);
     try {
       await onRename(renameTarget.id, trimmed);
-      await dismiss(() => setRenameTarget(null));
+      finishRename();
     } catch (cause) {
       setRenameError(errorText(cause));
     } finally {
@@ -141,19 +157,12 @@ export function TemporaryHistoryList({
 
   async function handleArchive(item: TemporaryChatSummary, nextArchived: boolean) {
     if (mutatingId) return;
-    const title = item.title || '临时对话';
-    if (nextArchived) {
-      const ok = await confirmation.confirm({
-        title: `归档临时对话「${title}」？`,
-        description: '归档后会收进底部「已归档」折叠区，随时可以恢复查看。',
-        confirmLabel: '归档',
-      });
-      if (!ok) return;
-    }
+    setUndo(null);
     setMutatingId(item.id);
     try {
       await onArchive(item.id, nextArchived);
-      showToast(nextArchived ? '已归档临时对话' : '已恢复临时对话', 'success');
+      if (nextArchived) setUndo(item);
+      else showToast('已恢复草稿', 'success');
     } catch (cause) {
       showToast(errorText(cause), 'error');
     } finally {
@@ -187,6 +196,11 @@ export function TemporaryHistoryList({
     const isActive = item.id === activeId;
     const isRunning = busyTemporaryIds.has(item.id);
     const isBusy = mutatingId === item.id;
+    if (renameTarget?.id === item.id) return <div key={item.id} role="listitem" className="sidebar-row-shell">
+      <InlineRename label="对话名称" value={renameValue} maxLength={120} busy={renameBusy} error={renameError}
+        onChange={value => { setRenameValue(value); setRenameError(null); }}
+        onSave={() => void submitRename()} onCancel={finishRename} />
+    </div>;
     const isMenuOpen = menuState?.item.id === item.id;
     const isDragging = dragSource?.id === item.id;
     const canDrop = dragIndex >= 0 && dragSource?.archived === isArchived && !isDragging;
@@ -234,6 +248,7 @@ export function TemporaryHistoryList({
           onDragEnd={clearDrag}
           onClick={() => onOpen(item.id)}
         >
+          {scratchpad && <FileText className="scratch-history-icon" aria-hidden="true" />}
           <span className="session-title">{label}</span>
           {isRunning ? (
             <span className="session-meta">
@@ -305,7 +320,7 @@ export function TemporaryHistoryList({
 
   return (
     <div className="sidebar-context-scroll temp-history-container">
-      {totalCount > 0 && (
+      {!scratchpad && totalCount > 0 && (
         <div className="temp-history-search">
           <Search aria-hidden="true" />
           <input
@@ -329,8 +344,8 @@ export function TemporaryHistoryList({
       )}
 
       <h3 className="sidebar-group-title">
-        对话记录
-        {history.length > 0 && <span className="temp-history-count">{history.length}</span>}
+        {scratchpad ? '最近草稿' : '对话记录'}
+        {!scratchpad && history.length > 0 && <span className="temp-history-count">{history.length}</span>}
       </h3>
 
       {loading && !totalCount && (
@@ -343,7 +358,7 @@ export function TemporaryHistoryList({
         </div>
       ) : !loading && !filteredActive.length && !filteredArchived.length ? (
         <p className="sidebar-list-notice">
-          {normalizedQuery ? '没有匹配的临时对话' : '暂无临时对话记录'}
+          {scratchpad ? '发送消息后，草稿会保存在这里。' : normalizedQuery ? '没有匹配的临时对话' : '暂无临时对话记录'}
         </p>
       ) : (
         <>
@@ -389,31 +404,11 @@ export function TemporaryHistoryList({
         />
       )}
 
-      {renameTarget && (
-        <SettingsDialog
-          title="重命名临时对话"
-          action="保存名称"
-          busy={renameBusy}
-          loading={false}
-          error={renameError}
-          dirty={renameValue.trim() !== (renameTarget.title || '').trim()}
-          onClose={() => setRenameTarget(null)}
-          onSubmit={(dismiss) => void submitRename(dismiss)}
-        >
-          <label className="temp-rename-field">
-            <span>对话名称</span>
-            <input
-              type="text"
-              autoFocus
-              maxLength={120}
-              value={renameValue}
-              placeholder="输入临时对话标题"
-              onChange={(event) => setRenameValue(event.target.value)}
-            />
-          </label>
-        </SettingsDialog>
+      {undo && archivedHistory.some(item => item.id === undo.id) && (
+        <SettingsToast tone="success" message="已归档草稿">
+          <button type="button" disabled={!!mutatingId} onClick={() => void handleArchive(undo, false)}>撤销归档</button>
+        </SettingsToast>
       )}
-
       {confirmation.dialog}
     </div>
   );

@@ -1,0 +1,98 @@
+/* The same paper, edge and ink follow the user's palette on every surface. */
+.studio-artwork {
+  --art-ink: color-mix(in srgb, var(--accent) 70%, var(--text));
+  --art-paper: var(--studio-surface);
+  --art-line: color-mix(in srgb, var(--art-ink) 18%, var(--studio-line));
+  width: 76px;
+  aspect-ratio: 120 / 104;
+  position: relative;
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  color: var(--art-ink);
+  pointer-events: none;
+}
+.studio-artwork[data-size=large] { width: clamp(110px, 13cqi, 148px); }
+.studio-artwork[data-size=glyph] { width: 20px; aspect-ratio: 1; }
+.studio-artwork .studio-artwork-paper {
+  display: block;
+  width: 100%;
+  height: 100%;
+  stroke: var(--art-line);
+  stroke-width: 1.15;
+  fill: color-mix(in srgb, var(--art-ink) 9%, var(--art-paper));
+}
+.studio-artwork .studio-artwork-paper rect + rect {
+  fill: var(--art-paper);
+  filter: drop-shadow(0 3px 3px color-mix(in srgb, var(--art-ink) 8%, transparent));
+}
+.studio-artwork[data-size] > svg.lucide {
+  position: absolute;
+  width: 30%;
+  height: auto;
+  top: 31%;
+  left: 40%;
+  transform: rotate(7deg);
+  stroke-width: 1.55;
+  color: inherit;
+}
+.studio-artwork[data-size=glyph] > svg.lucide { width: 100%; inset: 0; transform: none; }
+.feature-empty {
+  display: flex;
+  flex: 1 0 auto;
+  width: 100%;
+  min-width: 0;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(20px, 3cqi, 40px);
+  padding: 32px 0 56px;
+  text-align: start;
+}
+.feature-empty-content { min-width: 0; max-width: 30em; }
+.feature-empty-content > :is(h1,h2,h3) {
+  margin: 0;
+  font: var(--font-title);
+  font-weight: var(--weight-semibold);
+  letter-spacing: -.02em;
+  line-height: 1.42;
+  text-wrap: balance;
+  color: var(--text);
+}
+.feature-empty-content > p {
+  margin: 6px 0 0;
+  color: var(--muted);
+  font-size: var(--spatial-label, var(--text-label));
+  line-height: 1.6;
+}
+.feature-empty-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 18px;
+}
+.feature-empty-actions:empty { display: none; }
+.feature-empty .feature-empty-actions > button {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 7px;
+  border-radius: var(--radius-control);
+  min-height: 35px;
+  padding: 7px 13px;
+  font: var(--font-label);
+  font-weight: var(--weight-medium);
+  white-space: nowrap;
+  box-shadow: none;
+}
+.feature-empty .feature-empty-actions > button > svg.lucide { width: var(--icon-md); height: var(--icon-md); }
+.feature-empty .feature-empty-actions > button[data-secondary] {
+  background: transparent;
+  border: 1px solid transparent;
+  color: var(--muted);
+}
+.feature-empty .feature-empty-actions > button[data-secondary]:hover { background: var(--surface-hover); color: var(--text); }
+@container capability (max-width: 640px) {
+  .feature-empty { flex-direction: column; text-align: center; gap: 12px; }
+  .feature-empty-actions { justify-content: center; }
+}

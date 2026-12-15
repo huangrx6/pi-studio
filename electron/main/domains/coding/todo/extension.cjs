@@ -161,10 +161,6 @@ function normalizeTodoState(value) {
   return state;
 }
 
-function activeTasks(state) {
-  return state.tasks.filter((task) => task.status !== 'deleted' && !task.archivedAt);
-}
-
 function taskById(state, id, allowDeleted = false) {
   const task = state.tasks.find((candidate) => candidate.id === id);
   if (!task) throw new Error(`任务 #${id} 不存在`);

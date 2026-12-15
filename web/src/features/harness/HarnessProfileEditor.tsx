@@ -82,7 +82,7 @@ export function HarnessProfileEditor({ source, creating, snapshot, cwd, enabledT
     }
   }
 
-  return <><SettingsDialog wide className="harness-profile-dialog" title={creating ? '新建 Harness 配置' : '编辑 Harness 配置'}
+  return <><SettingsDialog layout="page" wide className="harness-profile-dialog" title={creating ? '新建 Harness 配置' : '编辑 Harness 配置'}
     action={creating ? '创建配置' : '保存配置'} busy={busy} loading={false} unavailable={!canSave}
     error={idIssue || guidance.error} onClose={onClose} onSubmit={save}
     onRequestClose={async dismiss => {
@@ -118,13 +118,13 @@ export function HarnessProfileEditor({ source, creating, snapshot, cwd, enabledT
           <div className="harness-binding-controls"><div className="settings-segments" role="group" aria-label="Harness 应用范围">
             {(['workspace', 'global', 'temporary'] as const).map(item => <button key={item} type="button" aria-pressed={scope === item}
               disabled={item === 'workspace' && !cwd} onClick={() => setScope(item)}>
-              {item === 'workspace' ? '当前工作区' : item === 'global' ? '全局默认' : '临时对话'}
+              {item === 'workspace' ? '当前工作区' : item === 'global' ? '项目线程默认' : '临时对话'}
             </button>)}
           </div>
           <button type="button" className="settings-outline" disabled={dirty || applied}
             title={dirty ? '请先保存配置' : undefined} onClick={() => onApply(id, scope)}>
             {applied && <Check aria-hidden="true" />}
-            {applied ? '已应用' : scope === 'global' ? '设为全局默认' : scope === 'temporary' ? '设为临时对话' : '应用到工作区'}
+            {applied ? '已应用' : scope === 'global' ? '设为项目线程默认' : scope === 'temporary' ? '设为临时对话' : '应用到工作区'}
           </button>
           {scope === 'workspace' && applied && <button className="settings-text-button" type="button" disabled={dirty}
             onClick={() => onApply(id, 'inherit')}>恢复继承</button>}</div>
@@ -138,7 +138,7 @@ export function HarnessProfileEditor({ source, creating, snapshot, cwd, enabledT
           badge={draft.customInstructions.length ? draft.customInstructions.length.toLocaleString() + ' 字符' : '未填写'}>
           <div className="harness-disclosure-body">
             {addendumInactive && <p>要使用这里的指令，请启用「自定义补充」段落并清空该段的覆盖内容。</p>}
-            <textarea aria-label="Harness 附加指令" placeholder="在系统提示词末尾追加的指令" rows={4}
+            <textarea aria-label="Harness 附加指令" placeholder="在系统提示词末尾追加的指令（Weave 内置引擎自动生效；外部 CLI 引擎在「外部 CLI 引擎」中绑定该方案时追加）" rows={4}
               maxLength={65_536} value={draft.customInstructions}
               onChange={event => setDraft(current => ({ ...current, customInstructions: event.target.value }))} />
             <span className="harness-count">{draft.customInstructions.length.toLocaleString()} / 65,536</span>

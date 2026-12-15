@@ -10,159 +10,131 @@
  * stream.
  */
 
-const fs = require('node:fs');
-const path = require('node:path');
-const { randomUUID } = require('node:crypto');
-const { describeWorkspaceTrees } = require('../domains/workspace/workspace-tree-directory.cjs');
-const { chatAttachments, parseAttachmentMarkers } = require('../core/attachment-markers.cjs');
+'use strict';
+
+const { getConversationTitleSettings } = require('../core/app-settings.cjs');
+const { chatAttachments } = require('../core/attachment-markers.cjs');
 const { getStudioDatabase } = require('../core/studio-db.cjs');
+const { endBrowserSession } = require('../domains/browser/index.cjs');
 const {
-  deleteWorkspaceScopedSettings,
-  getConversationTitleSettings,
-} = require('../core/app-settings.cjs');
-const { getStudioModelsRuntime } = require('../domains/models/studio-models.cjs');
-const durableView = require('./view.cjs');
-const { releaseProviderSession } = require('./provider-session.cjs');
-const { readHistoryPage, validatePosition } = require('./history-page.cjs');
+  createLongTaskContract,
+  emptyLongTaskState,
+  initializeLongTaskState,
+  normalizeLongTaskState,
+  publicLongTaskState,
+  readLongTaskState,
+} = require('../domains/coding/long-task/index.cjs');
+const { onRequestTrace } = require('../domains/coding/request-trace/index.cjs');
 const {
-  getDurableRuntime,
-  latestEntry,
-  reconcileRuntimeForWorkspace,
-} = require('./durable-runtime.cjs');
+  beginTurn,
+  bindConversationUploads,
+  discardTurn,
+  endTurn,
+  generateConversationTitleAsync,
+  saveTurnDiff,
+  temporaryTitle,
+} = require('../domains/conversation/index.cjs');
 const {
-  trackConversationStream,
-} = require('./conversation-stream-lifecycle.cjs');
-const { guardSensitiveInput } = require('../domains/secrets/sensitive-input-guard.cjs');
+  extensionComposerCommands,
+  purgeProjectWorkspaceState,
+} = require('../domains/extensions/index.cjs');
 const {
   concreteThinkingLevel,
   enabledRuntimeModel,
+  getStudioModelsRuntime,
   modelInfo,
   runtimeModelFor,
   sessionModelInfo,
   splitModelRef,
   validateThinkingLevel,
-} = require('../domains/models/models.cjs');
-const { bindConversationUploads } = require('../domains/conversation/conversation-assets.cjs');
-const { waitForAssetArchive } = require('../domains/conversation/conversation-asset-archive.cjs');
-const { endBrowserSession } = require('../domains/browser/service/queue.cjs');
-const { flushConversationFileCleanup, queueConversationFileCleanup } = require('../domains/conversation/conversation-file-cleanup.cjs');
-const { closeConversationDataViewServices } = require('../domains/extensions/extension-data-view.cjs');
-const { fileReferenceContext } = require('../domains/workspace/workspace.cjs');
+} = require('../domains/models/index.cjs');
+const { guardSensitiveInput } = require('../domains/secrets/index.cjs');
+const { composerSkills, discoverSkills } = require('../domains/skills/index.cjs');
+const { executionRole, setExecutionRole, stopParentWork } = require('../domains/subagents/index.cjs');
+const { runtimeSelection } = require('../domains/tools/index.cjs');
 const {
-  attachmentContext,
-  attachmentSize,
-} = require('../domains/conversation/attachments.cjs');
+  deleteWorkspaceScopedSettings,
+  describeWorkspaceTrees,
+  publishFileChanges,
+} = require('../domains/workspace/index.cjs');
+const { composerCapabilityCatalog } = require('./composer-capabilities.cjs');
 const {
-  beginTurn,
-  discardTurn,
-  endTurn,
-  saveTurnDiff,
-} = require('../domains/conversation/turn-diff.cjs');
-const { publishFileChanges } = require('../domains/workspace/file-change-events.cjs');
-const { runtimeSelection } = require('../domains/tools/tool-selection.cjs');
-const { composerCapabilityCatalog, readableCapabilityReferences, resolveCapabilityReferences } = require('./composer-capabilities.cjs');
+  conversationAvailable,
+  conversationKey,
+  isConversationDeleting,
+  getConversationHandle,
+  getConversationRow,
+  normalizeId,
+  withConversationMutation,
+} = require('./conversation-access.cjs');
+const { queueConversationPurge } = require('./conversation-cleanup.cjs');
+const { deriveContinueState, readContinueState } = require('./conversation-continuation.cjs');
 const {
-  extensionComposerCommands,
-  purgeProjectWorkspaceState,
-} = require('../domains/extensions/studio-extensions.cjs');
+  DEFAULT_PAGE_SIZE,
+  MAX_PAGE_SIZE,
+  conversationMessageSummary,
+  conversationSearch,
+  clearEditRanges,
+  invalidateEditRanges,
+  encodeCursor,
+  entryIsHidden,
+  entryToMessages,
+  firstUserQuestion,
+  fullDisplayMessages,
+  isLongTaskContinuationEntry,
+  loadEditRanges,
+  knownMessageCount,
+  partialMessage,
+  rememberMessageCount,
+  scanDisplayMessages,
+  scanEntries,
+} = require('./conversation-history.cjs');
 const {
-  composerSkills,
-  discoverSkills,
-  expandSkillCommand,
-} = require('../domains/skills/index.cjs');
+  busyPolicy,
+  inputContent,
+  readableReferences,
+  studioAgentInstructions,
+  submissionReferences,
+} = require('./conversation-input.cjs');
 const {
-  generateConversationTitleAsync,
-  temporaryTitle,
-} = require('../domains/conversation/conversation-title.cjs');
+  longTaskClear,
+  longTaskComplete,
+  longTaskPause,
+  longTaskResume,
+  longTaskSetGoal,
+  prepareLongTaskSubmission,
+  setLongTaskStatus,
+} = require('./conversation-long-task.cjs');
 const {
-  clearLongTaskState,
-  completeLongTaskState,
-  continuationText,
-  createLongTaskContract,
-  editLongTaskState,
-  emptyLongTaskState,
-  initializeLongTaskState,
-  isLongTaskContinuation,
-  normalizeLongTaskState,
-  publicLongTaskState,
-  readLongTaskState,
-  replaceLongTaskState,
-  shouldStartLongTaskGoal,
-  validateLongTaskGoal,
-} = require('../domains/coding/long-task/index.cjs');
+  ACTIVE_TASK_STATES,
+  refreshEndedConversation,
+  refreshRuntimeState,
+  runningConversations,
+  taskGraph,
+} = require('./conversation-runtime-state.cjs');
+const { trackConversationStream } = require('./conversation-stream-lifecycle.cjs');
 const {
-  onRequestTrace,
-} = require('../domains/coding/request-trace/index.cjs');
-const {
-  stopParentWork, discardManagedWorktreesForConversations,
-  resolveProfileMentions,
-  readableRoleMentions,
-} = require('../domains/subagents/index.cjs');
-
-/**
- * 文件路径输出规范。模型经常写 `~/Downloads/a.xlsx` 或 `out/a.xlsx`；
- * 主进程已经能解析这些写法，这段提示只是降低出错与来回试错的概率。
- */
-const PATH_OUTPUT_INSTRUCTIONS = [
-  'Files in your answer: when you report or link a local file, use its full absolute path.',
-  'Do not use ~, ./, or a bare relative path in a link; if you cannot confirm the absolute path, say so instead of guessing.',
-  'Markdown links to local files are clickable in the app, e.g. [report.xlsx](/Users/me/out/report.xlsx).',
-].join(' ');
-
-/**
- * Link-opening policy is also injected as a Durable section from the browser
- * capability (studio-browser-open). Keep a short configure-time reminder so
- * every submit still carries the constraint even if sections change later.
- */
-const BROWSER_WORKBENCH_INSTRUCTIONS = [
-  'Opening links and browser automation: follow Studio browser settings (Settings → Browser) for all web and local links.',
-  'Workbench means open inside Studio (browser_* tools for browsable pages; in-app preview for other local files).',
-  'ALWAYS prioritize Studio built-in workbench browser tools (browser_open, browser_snapshot, browser_discover_fields, browser_extract, browser_extract_pages, browser_inspect, browser_click, browser_hover, browser_type, browser_press, browser_drag, browser_scroll, browser_select, browser_batch, browser_viewport, browser_console, browser_network, browser_screenshot) over external Chrome DevTools MCP. Work in the conversation’s browser workspace in the background. The user can open its live tab to watch or take over.',
-  'Only use external browser MCP tools (such as Chrome DevTools MCP) as a secondary fallback when the workbench browser genuinely lacks a required capability.',
-  'Do not use bash open/xdg-open/Playwright/system Chrome for ordinary previews when settings put that link class in the workbench.',
-  'To use the system browser or default app, change open-target or external-block settings — chat wording alone does not override them.',
-].join(' ');
-
-function studioAgentInstructions() {
-  const parts = [PATH_OUTPUT_INSTRUCTIONS];
-  try {
-    const { getBrowserPreferences } = require('../domains/browser/service/settings.cjs');
-    const preferences = getBrowserPreferences();
-    if (preferences.linkOpenInstructAgent !== false) {
-      parts.push(BROWSER_WORKBENCH_INSTRUCTIONS);
-    }
-  } catch {
-    parts.push(BROWSER_WORKBENCH_INSTRUCTIONS);
-  }
-  return parts.join(' ');
-}
-const DEFAULT_PAGE_SIZE = 80;
-const MAX_PAGE_SIZE = 2_000;
-const ENTRY_SCAN_PAGE_SIZE = 300;
-const MAX_OUTLINE_ITEMS = 10_000;
-const MAX_OUTLINE_TEXT = 2_000;
-const MAX_TRACKED_CONVERSATION_COUNTS = 2_000;
-const BUSY_POLICIES = new Set(['steer', 'followUp', 'reject']);
-// 1.5.0 起待调度态叫 `pending`（1.4.0 叫 `ready`），其余不变。
-const ACTIVE_TASK_STATES = new Set(['running', 'pending', 'waiting', 'sleeping']);
+  getDurableRuntime,
+  latestEntry,
+  reconcileRuntimeForWorkspace,
+} = require('./durable-runtime.cjs');
+const { validatePosition } = require('./history-page.cjs');
+const durableView = require('./view.cjs');
+const { randomUUID } = require('node:crypto');
+const fs = require('node:fs');
+const path = require('node:path');
 
 const watches = new Map();
 const subscribers = new Map();
-const messageCounts = new Map();
-const runningConversations = new Set();
-const editRangesCache = new Map();
-const deletingConversations = new Set();
 const pendingTitleGenerations = new Set();
-const conversationMutations = new Map();
 const inFlightContinues = new Map();
-let purgeQueue = Promise.resolve();
 const REQUEST_TRACE_PAGE_LIMIT = 16;
 
 onRequestTrace(async (trace) => {
   const numericConversationId = normalizeId(trace?.conversationId);
   if (!numericConversationId) return;
   const db = getStudioDatabase();
-  if (deletingConversations.has(String(numericConversationId)) || !db.hasDurableConversation(numericConversationId)) return;
+  if (isConversationDeleting(numericConversationId) || !db.hasDurableConversation(numericConversationId)) return;
   const row = db.getConversation(String(numericConversationId));
   const key = row ? conversationKey(row) : String(numericConversationId);
   const dto = {
@@ -180,38 +152,6 @@ onRequestTrace(async (trace) => {
     payload: { trace: dto },
   });
 });
-
-function rememberMessageCount(id, count) {
-  const key = String(id);
-  messageCounts.delete(key);
-  messageCounts.set(key, count);
-  while (messageCounts.size > MAX_TRACKED_CONVERSATION_COUNTS) {
-    messageCounts.delete(messageCounts.keys().next().value);
-  }
-}
-
-function normalizeId(id) {
-  const numeric = Number(id);
-  return Number.isSafeInteger(numeric) && numeric > 0 ? numeric : undefined;
-}
-
-function encodeCursor(cursor) {
-  if (!cursor) return undefined;
-  return Buffer.from(JSON.stringify(cursor), 'utf8').toString('base64url');
-}
-
-function decodeCursor(cursor) {
-  if (cursor === undefined || cursor === null || cursor === '') return undefined;
-  if (typeof cursor === 'object') return cursor;
-  if (typeof cursor !== 'string') throw new Error('历史分页游标无效');
-  try {
-    const value = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8'));
-    if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('invalid');
-    return value;
-  } catch {
-    throw new Error('历史分页游标已失效，请重新打开会话');
-  }
-}
 
 function conversationDto(row, overrides = {}) {
   if (!row) return undefined;
@@ -274,321 +214,6 @@ function liveSnapshotDto(conversation, snapshot, extra = {}) {
   });
 }
 
-async function getConversationRow(id) {
-  if (typeof id !== 'string' && typeof id !== 'number') return undefined;
-  const row = getStudioDatabase().getConversation(String(id));
-  return row && !deletingConversations.has(String(row.id)) ? row : undefined;
-}
-
-function conversationAvailable(id) {
-  const row = getStudioDatabase().getConversation(String(id));
-  return Boolean(row && !deletingConversations.has(String(row.id)));
-}
-
-function withConversationMutation(id, operation) {
-  const key = String(id);
-  if (!conversationAvailable(key)) throw new Error('会话不存在或正在删除');
-  const operations = conversationMutations.get(key) || new Set();
-  conversationMutations.set(key, operations);
-  const pending = Promise.resolve().then(operation);
-  operations.add(pending);
-  return pending.finally(() => {
-    operations.delete(pending);
-    if (!operations.size) conversationMutations.delete(key);
-  });
-}
-
-async function getConversationHandle(id, options = {}) {
-  const row = await getConversationRow(id);
-  const normalized = normalizeId(row?.id);
-  if (!normalized) return undefined;
-  const db = getStudioDatabase();
-  if (db.hasDurableConversations() && !db.hasDurableConversation(normalized)) {
-    return undefined;
-  }
-  if (row?.workspace) await reconcileRuntimeForWorkspace(row.workspace, options);
-  const runtime = await getDurableRuntime();
-  if (!conversationAvailable(row.id)) return undefined;
-  return runtime.harness.conversation(normalized, runtime.context);
-}
-
-function conversationKey(row) {
-  return String(row?.publicId || row?.id || '');
-}
-
-function contentToChat(content) {
-  if (typeof content === 'string') return [{ type: 'text', text: content }];
-  if (!Array.isArray(content)) return [];
-  return content.flatMap((block) => {
-    if (block?.type === 'text') return [{ type: 'text', text: String(block.text || '') }];
-    if (block?.type === 'image') return [{
-      type: 'image',
-      data: block.data,
-      mimeType: block.mimeType,
-    }];
-    if (block?.type === 'thinking') return [{
-      type: 'thinking',
-      thinking: String(block.thinking || ''),
-      redacted: Boolean(block.redacted),
-    }];
-    if (block?.type === 'toolCall') return [{
-      type: 'toolCall',
-      id: block.id,
-      name: block.name,
-      arguments: block.arguments || {},
-      ...(block.namespace ? { namespace: block.namespace } : {}),
-    }];
-    return [];
-  });
-}
-
-/** 拼接消息里的文本块，用于读出用户消息携带的附件标记。 */
-/**
- * 附件投影：Durable 只存路径，文件名/体积/行数来自消息里的附件标记；
- * 标记缺失（例如消息被编辑后重新提交）时按已落盘文件补体积。
- */
-function projectedAttachments(stored, content) {
-  const { attachments: marked } = parseAttachmentMarkers(messageText(content));
-  return chatAttachments(stored, marked).map((attachment) => (
-    attachment.bytes > 0 ? attachment : { ...attachment, bytes: attachmentSize(attachment.path) }
-  ));
-}
-
-function messageText(content) {
-  if (typeof content === 'string') return content;
-  if (!Array.isArray(content)) return '';
-  return content.filter((block) => block?.type === 'text').map((block) => String(block.text || '')).join('\n');
-}
-
-function messageToChat(message, entry) {
-  if (!message || !['user', 'assistant', 'toolResult'].includes(message.role)) return [];
-  const data = entry.data && typeof entry.data === 'object' ? entry.data : {};
-  if (message.role === 'user') {
-    const images = contentToChat(message.content).filter((block) => block.type === 'image');
-    const displayContent = typeof data.displayText === 'string'
-      ? [
-          ...(data.displayText ? [{ type: 'text', text: data.displayText }] : []),
-          ...images,
-        ]
-      : contentToChat(message.content);
-    return [{
-      role: 'user',
-      content: displayContent,
-      timestamp: message.timestamp,
-      sourceIndex: Number(entry.id),
-      ...(Array.isArray(data.attachments) ? { attachments: projectedAttachments(data.attachments, message.content) } : {}),
-    }];
-  }
-  if (message.role === 'assistant') {
-    const taskId = entry.byTaskId === undefined || entry.byTaskId === null
-      ? ''
-      : String(entry.byTaskId);
-    return [{
-      role: 'assistant',
-      content: contentToChat(message.content),
-      timestamp: message.timestamp,
-      ...(Number.isFinite(message.durationMs) ? { durationMs: message.durationMs } : {}),
-      ...(taskId ? { taskId } : {}),
-      sourceIndex: Number(entry.id),
-      streaming: false,
-      stopReason: message.stopReason,
-      errorMessage: message.errorMessage,
-      model: message.model,
-      provider: message.provider,
-      usage: message.usage,
-      thinkingLevel: message.thinkingLevel,
-    }];
-  }
-  return [{
-    role: 'toolResult',
-    content: contentToChat(message.content),
-    timestamp: message.timestamp,
-    sourceIndex: Number(entry.id),
-    toolCallId: message.toolCallId,
-    toolName: message.toolName,
-    isError: Boolean(message.isError),
-    durationMs: message.durationMs,
-    details: message.details,
-    usage: message.usage,
-  }];
-}
-
-function entryToMessages(entry) {
-  if (!['pi.user', 'studio.user', 'pi.assistant', 'pi.tool-result'].includes(entry.kind)) return [];
-  if (isLongTaskContinuationEntry(entry) || isLegacySubagentEntry(entry)) return [];
-  return (entry.model || []).flatMap((message) => messageToChat(message, entry));
-}
-
-function isLegacySubagentEntry(entry) {
-  return entry?.kind === 'pi.user' && getStudioDatabase().isLegacySubagentInput(entry.conversationId, entry.id);
-}
-
-// Explicit goal starts use studio.user metadata. Automatically appended prompts use pi.user.
-function isLongTaskContinuationEntry(entry) {
-  if (entry?.kind !== 'pi.user' && !entry?.data?.studioGoalId) return false;
-  return (entry?.model || []).some((message) => (
-    message?.role === 'user' && isLongTaskContinuation(message.content)
-  ));
-}
-
-function partialMessage(message) {
-  return messageToChat(message, { id: 0, data: undefined })[0];
-}
-
-function editToken(entry) {
-  const token = entry.data && typeof entry.data === 'object'
-    ? entry.data.editToken
-    : undefined;
-  return typeof token === 'string' && token
-    ? token
-    : `entry:${entry.id}`;
-}
-
-/**
- * Studio edit markers are immutable Durable entries. A marker maps a user
- * message to the branch it replaced; a restore marker withdraws that range
- * when the replacement input could not be admitted.
- */
-async function loadEditRanges(conversation) {
-  const cacheKey = String(conversation.id);
-  if (editRangesCache.has(cacheKey)) return editRangesCache.get(cacheKey);
-  const runtime = await getDurableRuntime();
-  const active = new Map();
-  let cursor;
-  do {
-    const page = await conversation.entries(
-      { order: 'ascending' },
-      ENTRY_SCAN_PAGE_SIZE,
-      cursor,
-      runtime.context,
-    );
-    for (const entry of page.items) {
-      if (entry.kind === 'studio.edit') {
-        const from = Number(entry.data?.editFrom);
-        const through = Number(entry.id);
-        if (
-          Number.isSafeInteger(from)
-          && from > 0
-          && Number.isSafeInteger(through)
-          && from <= through
-        ) {
-          active.set(editToken(entry), { from, through });
-        }
-      } else if (entry.kind === 'studio.edit-restore') {
-        active.delete(editToken(entry));
-      }
-    }
-    cursor = page.next;
-  } while (cursor);
-  const ranges = [...active.values()];
-  editRangesCache.set(cacheKey, ranges);
-  return ranges;
-}
-
-function entryIsHidden(entryId, ranges) {
-  const id = Number(entryId);
-  return ranges.some((range) => id >= range.from && id <= range.through);
-}
-
-async function scanEntries(conversation, options = {}) {
-  const runtime = await getDurableRuntime();
-  const editRanges = await loadEditRanges(conversation);
-  const decoded = decodeCursor(options.cursor);
-  if (decoded && decoded.version !== 3) throw new Error('历史分页游标版本已更新，请重新打开会话');
-  const order = options.order === 'ascending' ? 'ascending' : 'descending';
-  if (decoded && decoded.order !== order) throw new Error('历史分页方向与游标不一致');
-  const boundary = options.boundary || decoded?.position;
-  const page = await readHistoryPage({
-    readEntries: (query, limit, cursor) => conversation.entries(query, limit, cursor, runtime.context),
-    project: entry => entryIsHidden(entry.id, editRanges) ? [] : entryToMessages(entry),
-    order,
-    boundary,
-    turnLimit: options.turnLimit,
-    limit: Math.max(1, Math.min(MAX_PAGE_SIZE, Math.floor(Number(options.messageLimit) || DEFAULT_PAGE_SIZE))),
-  });
-  return {
-    ...page,
-    hasOlder: order === 'descending' ? page.hasMore : Boolean(boundary),
-    hasNewer: order === 'ascending' ? page.hasMore : Boolean(boundary),
-    nextCursor: order === 'descending' && page.hasMore
-      ? encodeCursor({ version: 3, order, position: page.first }) : undefined,
-  };
-}
-
-async function scanDisplayMessages(conversation, visit) {
-  const runtime = await getDurableRuntime();
-  const editRanges = await loadEditRanges(conversation);
-  let cursor;
-  do {
-    const page = await conversation.entries(
-      { order: 'ascending' },
-      ENTRY_SCAN_PAGE_SIZE,
-      cursor,
-      runtime.context,
-    );
-    for (const entry of page.items) {
-      if (entryIsHidden(entry.id, editRanges)) continue;
-      for (const message of entryToMessages(entry)) visit(message);
-    }
-    cursor = page.next;
-  } while (cursor);
-}
-
-async function fullDisplayMessages(conversation) {
-  const messages = [];
-  await scanDisplayMessages(conversation, (message) => messages.push(message));
-  return messages;
-}
-
-async function firstUserQuestion(conversation) {
-  const runtime = await getDurableRuntime();
-  const editRanges = await loadEditRanges(conversation);
-  let cursor;
-  do {
-    const page = await conversation.entries(
-      { order: 'ascending' },
-      ENTRY_SCAN_PAGE_SIZE,
-      cursor,
-      runtime.context,
-    );
-    for (const entry of page.items) {
-      if (entryIsHidden(entry.id, editRanges)) continue;
-      const message = entryToMessages(entry).find((item) => item.role === 'user');
-      if (!message) continue;
-      return message.content
-        .filter((block) => block.type === 'text')
-        .map((block) => block.text)
-        .join(' ')
-        .replace(/\s+/g, ' ')
-        .trim();
-    }
-    cursor = page.next;
-  } while (cursor);
-  return '';
-}
-
-async function conversationMessageSummary(conversation, options = {}) {
-  const items = [];
-  let totalMessages = 0;
-  await scanDisplayMessages(conversation, (message) => {
-    totalMessages += 1;
-    if (!options.outline || message.role !== 'user' || items.length >= MAX_OUTLINE_ITEMS) return;
-    const text = readableReferences(message.content
-      .filter((block) => block.type === 'text')
-      .map((block) => block.text)
-      .join(' '))
-      .replace(/\s+/g, ' ')
-      .trim()
-      .slice(0, MAX_OUTLINE_TEXT) || '消息';
-    items.push({
-      sourceIndex: message.sourceIndex || 0,
-      text,
-      timestamp: message.timestamp,
-    });
-  });
-  return { items, totalMessages };
-}
-
 async function temporarySnapshot(conversation) {
   const runtime = await getDurableRuntime();
   const watch = await conversation.watch(runtime.context);
@@ -629,72 +254,6 @@ async function conversationTodoHistory({ id, cursor, limit } = {}) {
   const { readTodoHistory } = require('../domains/coding/todo/index.cjs');
   const page = await readTodoHistory(runtime.durable, runtime.harness, Number(row.id), { cursor, limit }, runtime.context);
   return { ...page, items: page.items.map(plan => ({ ...plan, conversationId: conversationKey(row) })) };
-}
-
-function deriveContinueState(contextView, liveSnapshot, running = false) {
-  if (running) {
-    return { canContinue: false, continueReason: undefined };
-  }
-  const messages = Array.isArray(contextView?.messages) ? contextView.messages : [];
-  let lastNonSystem;
-  for (let index = messages.length - 1; index >= 0; index -= 1) {
-    const candidate = messages[index];
-    if (candidate && candidate.role !== 'system') {
-      lastNonSystem = candidate;
-      break;
-    }
-  }
-  if (!lastNonSystem || (lastNonSystem.role !== 'user' && lastNonSystem.role !== 'toolResult')) {
-    return { canContinue: false, continueReason: undefined };
-  }
-
-  let continueReason;
-  const failureReason = liveSnapshot?.runFailure?.reason;
-  if (typeof failureReason === 'string' && failureReason) {
-    if (failureReason === 'aborted') continueReason = 'aborted';
-    else if (failureReason === 'turn_limit') continueReason = 'turn_limit';
-    else continueReason = 'error';
-  } else {
-    const entries = Array.isArray(contextView?.entries) ? contextView.entries : [];
-    for (let index = entries.length - 1; index >= 0; index -= 1) {
-      const entry = entries[index];
-      if (entry?.kind === 'pi.user' || entry?.kind === 'studio.user') break;
-      if (entry?.kind === 'pi.tool-result') {
-        const resultMsg = entry.model?.[0];
-        const diagnostics = Array.isArray(entry.data?.diagnostics) ? entry.data.diagnostics : [];
-        if (
-          resultMsg?.isError
-          && (resultMsg?.details?.reason === 'aborted'
-            || diagnostics.some((item) => item?.code === 'aborted' || item?.code === 'abandoned'))
-        ) {
-          continueReason = 'aborted';
-          break;
-        }
-        continue;
-      }
-      if (entry?.kind !== 'pi.assistant') continue;
-      const stopReason = entry.model?.[0]?.stopReason;
-      if (stopReason === 'aborted') continueReason = 'aborted';
-      else if (stopReason === 'error') continueReason = 'error';
-      break;
-    }
-  }
-  return {
-    canContinue: true,
-    continueReason: continueReason || 'unanswered',
-  };
-}
-
-async function readContinueState(conversation, liveSnapshot, running, runtime) {
-  if (running || typeof conversation?.context !== 'function') {
-    return { canContinue: false, continueReason: undefined };
-  }
-  try {
-    const contextView = await conversation.context(runtime.context);
-    return deriveContinueState(contextView, liveSnapshot, running);
-  } catch {
-    return { canContinue: false, continueReason: undefined };
-  }
 }
 
 async function conversationSnapshot(id) {
@@ -796,7 +355,7 @@ async function conversationPage(id, options = {}) {
   const continueState = await readContinueState(conversation, snapshot, running, runtime);
   const turnDiffs = getStudioDatabase().readTurnDiffs(key);
   rememberMessageCount(key, Math.max(
-    messageCounts.get(key) || 0,
+    knownMessageCount(key),
     page.messages.length,
   ));
   const model = await sessionModelInfo(agent);
@@ -850,84 +409,6 @@ async function outline(id) {
     items: summary.items,
     totalMessages: summary.totalMessages,
   };
-}
-
-/** 搜索片段两侧保留的字符数。 */
-const SEARCH_SNIPPET_CONTEXT = 48;
-
-/** 从原始模型消息里抽出可搜索的文本（正文、思考、工具输出）。 */
-function searchableMessageText(message) {
-  const parts = [];
-  const content = Array.isArray(message?.content) ? message.content : [];
-  for (const block of content) {
-    if (!block || typeof block !== 'object') continue;
-    if (block.type === 'text' && typeof block.text === 'string') parts.push(block.text);
-    else if (block.type === 'thinking' && typeof block.thinking === 'string') parts.push(block.thinking);
-    else if (block.type === 'toolResult') {
-      parts.push(typeof block.content === 'string' ? block.content : JSON.stringify(block.content ?? ''));
-    }
-    // 工具调用参数也要能搜到：很多命中其实落在命令或 diff 内容里。
-    else if (block.type === 'toolCall' && block.arguments !== undefined) {
-      parts.push(typeof block.arguments === 'string' ? block.arguments : JSON.stringify(block.arguments));
-    }
-  }
-  return parts.join('\n');
-}
-
-/** 从 entry 记录里拼出可搜索文本：正文、思考、工具输出、工具参数与 Studio 自己的字段。 */
-function recordSearchText(parsed) {
-  const parts = [];
-  const data = parsed && typeof parsed === 'object' ? parsed.data : undefined;
-  if (data && typeof data === 'object') {
-    if (typeof data.displayText === 'string') parts.push(readableReferences(data.displayText));
-    if (typeof data.text === 'string') parts.push(data.text);
-  }
-  const messages = Array.isArray(parsed?.model) ? parsed.model : Array.isArray(parsed) ? parsed : [];
-  for (const message of messages) parts.push(searchableMessageText(message));
-  return parts.join('\n');
-}
-
-/** 命中位置前后的可读片段，压缩换行与连续空白。 */
-function searchSnippet(text, index, length) {
-  const start = Math.max(0, index - SEARCH_SNIPPET_CONTEXT);
-  const end = Math.min(text.length, index + length + SEARCH_SNIPPET_CONTEXT);
-  const body = text.slice(start, end).replace(/\s+/gu, ' ').trim();
-  return `${start > 0 ? '…' : ''}${body}${end < text.length ? '…' : ''}`;
-}
-
-/**
- * 会话内容搜索。
- *
- * 只搜当前会话，覆盖完整历史（包括还没加载进渲染层的部分）。主进程先用
- * SQLite LIKE 粗筛命中的 Durable entry，再解析出可读片段；渲染层拿到的
- * 只有条目 id 与片段，不需要把整段历史搬过去。
- *
- * @param {string} id 会话 id
- * @param {string} query 关键词（至少两个字符）
- * @param {{ limit?: number }} [options]
- */
-async function conversationSearch(id, query, options = {}) {
-  const row = await getConversationRow(id);
-  const needle = typeof query === 'string' ? query.trim() : '';
-  if (!row || needle.length < 2) return { id: row ? conversationKey(row) : '', items: [], total: 0 };
-  // 粗筛宁可多取一些：图片 base64 里的偶然命中会被下面的结构化匹配过滤掉。
-  const scanLimit = Math.min(600, Math.max(60, (options.limit ?? 200) * 3));
-  const entries = getStudioDatabase().searchDurableEntries(row.id, needle, { limit: scanLimit });
-  const maxItems = options.limit ?? 200;
-  const lowered = needle.toLowerCase();
-  const items = [];
-  for (const entry of entries) {
-    let parsed;
-    try { parsed = JSON.parse(entry.record); } catch { parsed = null; }
-    if (isLegacySubagentEntry(parsed) || isLongTaskContinuationEntry(parsed)) continue;
-    const text = recordSearchText(parsed);
-    const index = text.toLowerCase().indexOf(lowered);
-    // 结构化文本里没有就丢掉：LIKE 也会命中图片 base64 里的巧合字符串。
-    if (index < 0) continue;
-    items.push({ sourceIndex: Number(entry.id), snippet: searchSnippet(text, index, needle.length) });
-    if (items.length >= maxItems) break;
-  }
-  return { id: conversationKey(row), items, total: items.length };
 }
 
 function validateWorkspace(cwd) {
@@ -1014,10 +495,12 @@ async function createConversation({ cwd, title = '新会话', goal = '', adoptDr
 
 async function listWorkspaces() {
   await refreshRuntimeState();
-  const { isManagedPlanPath } = require('../domains/plans/plan-storage.cjs');
+  const { isManagedPlanPath, worktreesDirectory } = require('../core/studio-paths.cjs');
   const db = getStudioDatabase();
   const planRunSessionIds = db.listPlanRunSessionIds();
   const groups = new Map();
+  const managedRoot = worktreesDirectory() + path.sep;
+  const managed = new Set(db.listManagedWorktrees({ includeTerminal: true }).map(tree => tree.path));
   const registered = new Map(db.listWorkspaces().map(item => [item.cwd, item]));
   function workspaceGroup(cwd) {
     let group = groups.get(cwd);
@@ -1028,18 +511,21 @@ async function listWorkspaces() {
     return group;
   }
   for (const workspace of registered.values()) {
-    if (!workspace.hidden && !isManagedPlanPath(workspace.cwd)) workspaceGroup(workspace.cwd);
+    if (!workspace.hidden && !managed.has(workspace.cwd) && !workspace.cwd.startsWith(managedRoot) && !isManagedPlanPath(workspace.cwd)) workspaceGroup(workspace.cwd);
   }
   for (const row of db.listConversations({ includeArchived: true })) {
     if (
       isManagedPlanPath(row.workspace)
+      || managed.has(row.workspace)
+      || row.workspace?.startsWith(managedRoot)
+      || /^team-(task|chat)-/.test(row.publicId)
       || planRunSessionIds.has(row.publicId)
       || planRunSessionIds.has(row.id)
     ) {
       continue;
     }
     workspaceGroup(row.workspace).sessions.push(conversationDto(row, {
-      messageCount: messageCounts.get(conversationKey(row)) || 0,
+      messageCount: knownMessageCount(conversationKey(row)),
       running: runningConversations.has(conversationKey(row)),
     }));
   }
@@ -1060,90 +546,6 @@ async function listWorkspaces() {
       };
     })
     .sort((a, b) => a.name.localeCompare(b.name));
-}
-
-async function inputContent({ cwd, text, mentions, attachments, images }) {
-  const blocks = [];
-  const referenceBlocks = await fileReferenceContext(cwd, mentions);
-  const attachedBlocks = await attachmentContext(attachments);
-  const connected = [...referenceBlocks, ...attachedBlocks];
-  const referenceText = connected
-    .filter((block) => block?.type === 'text')
-    .map((block) => block.text)
-    .join('\n\n');
-  const referenceImages = connected.filter((block) => block?.type === 'image');
-  const prefix = String(text || '').trim();
-  const body = [prefix, referenceText].filter(Boolean).join('\n\n');
-  if (body) blocks.push({ type: 'text', text: body });
-  blocks.push(...referenceImages);
-  for (const image of Array.isArray(images) ? images : []) {
-    if (image?.type === 'image' && image.data && image.mimeType) {
-      blocks.push({ type: 'image', data: image.data, mimeType: image.mimeType });
-    }
-  }
-  if (blocks.length === 0) blocks.push({ type: 'text', text: '(empty message)' });
-  return blocks;
-}
-
-function busyPolicy(value) {
-  return BUSY_POLICIES.has(value) ? value : 'followUp';
-}
-
-async function prepareLongTaskSubmission({ row, conversation, text }) {
-  const runtime = await getDurableRuntime();
-  const { LongTask } = createLongTaskContract(runtime.durable);
-  const cleanGoal = String(text || '').trim();
-  let projectionGoal = '';
-  await conversation.commit(async (tx) => {
-    const stored = await tx.doc(LongTask, Number(row.id));
-    const state = normalizeLongTaskState(stored);
-    const now = Date.now();
-    // Older Studio rows may still carry only the SQLite goal projection.
-    // Promote that value before considering the new message as the goal.
-    const initialGoal = row.goal || (row.kind === 'durable' ? cleanGoal : '');
-    if (!state.goal && initialGoal) {
-      initializeLongTaskState(state, {
-        goal: initialGoal,
-        completionCriteria: initialGoal,
-        status: 'active',
-        now,
-      });
-      projectionGoal = state.goal;
-    } else if (state.enabled && state.goal && state.status === 'idle') {
-      state.status = 'active';
-      state.updatedAt = now;
-    } else if (state.enabled && state.goal && state.status === 'blocked') {
-      // A user reply is the signal that the missing input has been supplied.
-      state.status = 'active';
-      state.blockReason = '';
-      state.blockedAt = 0;
-      state.updatedAt = now;
-    }
-    Object.assign(stored, normalizeLongTaskState(state));
-  }, runtime.context);
-  if (projectionGoal) {
-    getStudioDatabase().updateConversation(row.id, { goal: projectionGoal });
-  }
-  return readLongTaskState(
-    runtime.durable,
-    runtime.harness,
-    Number(row.id),
-    runtime.context,
-  );
-}
-
-function readableReferences(text) {
-  return readableRoleMentions(readableCapabilityReferences(text));
-}
-
-function submissionReferences(text, cwd, selection) {
-  const roles = resolveProfileMentions(text, selection.tools.some(tool => tool.name === 'subagent'));
-  const capabilities = resolveCapabilityReferences(roles.display, () => composerCapabilityCatalog(cwd, selection));
-  const readable = readableReferences(capabilities.display);
-  return {
-    displayText: capabilities.display, readable,
-    prompt: [expandSkillCommand(readable, cwd), capabilities.context, roles.routing].filter(Boolean).join('\n\n'),
-  };
 }
 
 async function generateFirstQuestionTitle(row, conversation, runtime, firstQuestion) {
@@ -1227,16 +629,22 @@ async function submitConversation(input = {}, options = {}) {
 
 async function admitConversation(row, conversation, runtime, originalText, input, options) {
   const projectedGoal = Boolean(row.goal);
-  let selection = await runtimeSelection({ kind: row.kind, longTask: projectedGoal, cwd: row.workspace });
+  // Only privileged main-process callers can select an execution role.
+  const role = options.executionRoleId ? executionRole(options.executionRoleId, row.workspace, options.fileAccess) : null;
+  const select = longTask => runtimeSelection({
+    kind: row.kind, longTask, cwd: row.workspace, profileId: role?.profileId, filterTool: role?.filterTool,
+  });
+  let selection = await select(projectedGoal);
   // A revoked reference must not create or resume a goal before admission.
-  let references = submissionReferences(originalText, row.workspace, selection);
+  let references = submissionReferences(originalText, row.workspace, selection, role);
   const longTask = await prepareLongTaskSubmission({ row, conversation, text: references.readable });
   const activeGoal = Boolean(longTask?.enabled && longTask?.goal);
   if (row.kind !== 'durable' && activeGoal !== projectedGoal) {
-    selection = await runtimeSelection({ kind: row.kind, longTask: activeGoal, cwd: row.workspace });
-    references = submissionReferences(originalText, row.workspace, selection);
+    selection = await select(activeGoal);
+    references = submissionReferences(originalText, row.workspace, selection, role);
   }
   const { displayText, readable, prompt } = references;
+  if (options.executionRoleId !== undefined) await setExecutionRole(conversation, runtime, role);
   await conversation.configure({
     extensions: selection.extensions,
     tools: selection.tools,
@@ -1522,7 +930,7 @@ async function editConversation(input = {}, options = {}) {
       edits: covered.map((targetId) => ({ target: targetId, action: 'omit' })),
     },
   }, runtime.context);
-  editRangesCache.delete(String(conversation.id));
+  invalidateEditRanges(conversation.id);
   const markerRecord = await marker.status(runtime.context);
   if (markerRecord.status !== 'done') {
     throw new Error('编辑边界未能写入，请重试');
@@ -1569,7 +977,7 @@ async function editConversation(input = {}, options = {}) {
           edits: restoredEdits,
         },
       }, runtime.context);
-      editRangesCache.delete(String(conversation.id));
+      invalidateEditRanges(conversation.id);
       for (const diff of removedTurnDiffs) db.saveTurnDiff(projectionKey, diff);
       for (const trace of removedRequestTraces) db.saveRequestTrace(projectionKey, trace);
     } catch (restoreError) {
@@ -1613,228 +1021,6 @@ async function configureConversation({ id, modelRef, thinkingLevel } = {}) {
     }),
     pending: runningConversations.has(conversationKey(row)),
   };
-}
-
-
-async function setLongTaskStatus(row, conversation, status) {
-  if (!row) return undefined;
-  // Normal conversations do not have a persisted long-task goal. Avoid
-  // opening a Durable transaction for every stop click; only a conversation
-  // with a stored goal needs its status changed to paused.
-  if (status === 'paused' && !row.goal) return undefined;
-  const runtime = await getDurableRuntime();
-  const { LongTask } = createLongTaskContract(runtime.durable);
-  await conversation.commit(async (tx) => {
-    const stored = await tx.doc(LongTask, Number(row.id));
-    const state = normalizeLongTaskState(stored);
-    if (!state.enabled || !state.goal) return;
-    state.status = status;
-    state.updatedAt = Date.now();
-    if (status === 'active') {
-      state.pauseReason = '';
-      state.blockReason = '';
-      state.blockedAt = 0;
-      state.completionSummary = '';
-      state.completedAt = 0;
-    }
-    Object.assign(stored, state);
-  }, runtime.context);
-  return readLongTaskState(
-    runtime.durable,
-    runtime.harness,
-    Number(row.id),
-    runtime.context,
-  );
-}
-
-async function submitLongTaskContinuation(row, conversation, state, requestPrefix) {
-  if (!state?.goal || state.status !== 'active') return false;
-  const runtime = await getDurableRuntime();
-  const selection = await runtimeSelection({
-    kind: row.kind,
-    longTask: true,
-    cwd: row.workspace,
-  });
-  await conversation.configure({
-    extensions: selection.extensions,
-    tools: selection.tools,
-  }, runtime.context);
-  await conversation.submit({
-    type: 'input',
-    content: continuationText(state),
-    entry: { kind: 'studio.user', data: { studioGoalId: state.goalId } },
-    requestId: `${requestPrefix}:${randomUUID()}`,
-    whenBusy: 'followUp',
-  }, runtime.context);
-  return true;
-}
-
-async function longTaskPause(id) {
-  const row = await getConversationRow(id);
-  const conversation = await getConversationHandle(id);
-  if (!row || !conversation) throw new Error('会话不存在');
-  const runtime = await getDurableRuntime();
-  const current = await readLongTaskState(
-    runtime.durable,
-    runtime.harness,
-    Number(row.id),
-    runtime.context,
-  );
-  if (!current.enabled || !current.goal) throw new Error('当前会话没有可暂停的长期目标');
-  if (!['active', 'blocked'].includes(current.status)) {
-    throw new Error('当前目标已经暂停或结束，无需再次暂停');
-  }
-  await refreshRuntimeState();
-  const state = await setLongTaskStatus(row, conversation, 'paused');
-  const wasRunning = runningConversations.has(conversationKey(row));
-  await stopParentWork(runtime.durable, runtime.harness, conversation, runtime.context);
-  await refreshRuntimeState();
-  return { ok: true, wasRunning, longTask: state };
-}
-
-async function longTaskResume(id) {
-  const row = await getConversationRow(id);
-  const conversation = await getConversationHandle(id);
-  if (!row || !conversation) throw new Error('会话不存在');
-  const runtime = await getDurableRuntime();
-  const current = await readLongTaskState(
-    runtime.durable,
-    runtime.harness,
-    Number(row.id),
-    runtime.context,
-  );
-  if (!current.enabled || !current.goal) throw new Error('请先设置一个长期目标');
-  if (!['active', 'paused', 'blocked'].includes(current.status)) {
-    throw new Error(current.status === 'completed'
-      ? '当前目标已经完成，请使用 /goal <新目标>'
-      : '当前目标状态无法继续');
-  }
-  await refreshRuntimeState();
-  const state = await setLongTaskStatus(row, conversation, 'active');
-  const started = !runningConversations.has(conversationKey(row))
-    && await submitLongTaskContinuation(row, conversation, state, 'long-task-resume');
-  return {
-    ok: true,
-    started,
-    longTask: await readLongTaskState(
-      runtime.durable,
-      runtime.harness,
-      Number(row.id),
-      runtime.context,
-    ),
-  };
-}
-
-async function longTaskSetGoal(id, options = {}) {
-  const row = await getConversationRow(id);
-  const conversation = await getConversationHandle(id);
-  if (!row || !conversation) throw new Error('会话不存在');
-
-  const goal = validateLongTaskGoal(options.goal);
-  const completionCriteria = String(options.completionCriteria || goal).trim().slice(0, 32_000);
-  const runtime = await getDurableRuntime();
-  const { LongTask } = createLongTaskContract(runtime.durable);
-  let previousStatus = 'idle';
-  let shouldStart = false;
-
-  await refreshRuntimeState();
-  const wasRunning = runningConversations.has(conversationKey(row));
-  const stagedState = await conversation.commit(async (tx) => {
-    const stored = await tx.doc(LongTask, Number(row.id));
-    const current = normalizeLongTaskState(stored);
-    previousStatus = current.status;
-    shouldStart = shouldStartLongTaskGoal(options.mode, previousStatus);
-    const next = options.mode === 'edit'
-      ? editLongTaskState(stored, {
-          goal,
-          completionCriteria,
-          previousStatus,
-          now: Date.now(),
-        })
-      : replaceLongTaskState(stored, {
-          goal,
-          completionCriteria,
-          now: Date.now(),
-        });
-    next.status = 'paused';
-    next.pauseReason = options.mode === 'edit'
-      ? '正在更新目标。'
-      : '正在切换目标。';
-    next.updatedAt = Date.now();
-    Object.assign(stored, next);
-    return publicLongTaskState(next);
-  }, runtime.context);
-  await stopParentWork(runtime.durable, runtime.harness, conversation, runtime.context);
-
-  const state = shouldStart
-    ? await setLongTaskStatus(row, conversation, 'active')
-    : stagedState;
-
-  getStudioDatabase().updateConversation(row.id, {
-    goal: state.goal,
-    updatedAt: Date.now(),
-  });
-  const started = state.status === 'active'
-    && await submitLongTaskContinuation(row, conversation, state, 'long-task-set');
-  await refreshRuntimeState();
-  return {
-    ok: true,
-    wasRunning,
-    started,
-    longTask: await readLongTaskState(
-      runtime.durable,
-      runtime.harness,
-      Number(row.id),
-      runtime.context,
-    ),
-  };
-}
-
-async function longTaskComplete(id, summary = '') {
-  const row = await getConversationRow(id);
-  const conversation = await getConversationHandle(id);
-  if (!row || !conversation) throw new Error('会话不存在');
-  const runtime = await getDurableRuntime();
-  const { LongTask } = createLongTaskContract(runtime.durable);
-  await refreshRuntimeState();
-  const wasRunning = runningConversations.has(conversationKey(row));
-  const state = await conversation.commit(async (tx) => {
-    const stored = await tx.doc(LongTask, Number(row.id));
-    const next = completeLongTaskState(stored, {
-      summary,
-      now: Date.now(),
-    });
-    return publicLongTaskState(next);
-  }, runtime.context);
-  await stopParentWork(runtime.durable, runtime.harness, conversation, runtime.context);
-  getStudioDatabase().updateConversation(row.id, {
-    goal: state.goal,
-    updatedAt: Date.now(),
-  });
-  await refreshRuntimeState();
-  return { ok: true, wasRunning, started: false, longTask: state };
-}
-
-async function longTaskClear(id) {
-  const row = await getConversationRow(id);
-  const conversation = await getConversationHandle(id);
-  if (!row || !conversation) throw new Error('会话不存在');
-  const runtime = await getDurableRuntime();
-  const { LongTask } = createLongTaskContract(runtime.durable);
-  await refreshRuntimeState();
-  const wasRunning = runningConversations.has(conversationKey(row));
-  const state = await conversation.commit(async (tx) => {
-    const stored = await tx.doc(LongTask, Number(row.id));
-    const next = clearLongTaskState(stored);
-    return publicLongTaskState(next);
-  }, runtime.context);
-  await stopParentWork(runtime.durable, runtime.harness, conversation, runtime.context);
-  getStudioDatabase().updateConversation(row.id, {
-    goal: '',
-    updatedAt: Date.now(),
-  });
-  await refreshRuntimeState();
-  return { ok: true, wasRunning, started: false, longTask: state };
 }
 
 /**
@@ -1910,6 +1096,31 @@ async function forkConversation(id, entryId) {
   });
 }
 
+// A managed team session is hidden from the regular conversation list. Resolve
+// the immutable, settled answer by its original request, including when the
+// thread has since moved to a new worktree. Never use the current head here.
+async function forkManagedAnswer(sourceId, requestId, { publicId, cwd, signal }) {
+  const row = await getConversationRow(sourceId);
+  if (!row || row.publicId !== sourceId) throw new Error('找不到所选轮次的会话');
+  const workspace = validateWorkspace(cwd);
+  const runtime = await getDurableRuntime();
+  return withConversationMutation(row.id, async () => {
+    const id = normalizeId(row.id);
+    const submission = await runtime.storage.submissionByRequest(id, requestId, runtime.context);
+    if (submission?.status !== 'done' || submission.answer == null) throw new Error('所选轮次没有可用的已完成回答');
+    const source = await runtime.harness.conversation(id, runtime.context);
+    if (!source) throw new Error('所选轮次的原始会话已不可用');
+    signal?.throwIfAborted();
+    const fork = await source.fork(submission.answer, {
+      ownership: { kind: 'ownerless' }, agent: { cwd: workspace },
+    }, runtime.context);
+    return getStudioDatabase().insertConversation({
+      id: String(fork.id), publicId, archived: true, registerWorkspace: false,
+      workspace, kind: row.kind, title: row.title,
+    });
+  });
+}
+
 /**
  * 手动压缩：摘要任务按 Durable 规则提交，空闲时立即落地，忙碌时在下一个边界写入，
  * 因此正在运行的回合不会被打断，摘要应用后自动继续。
@@ -1927,135 +1138,14 @@ async function compactConversation(id, instructions) {
   return { ok: true, taskId: String(taskId) };
 }
 
+function purgeConversationData(rootIds, options = {}) {
+  return queueConversationPurge(rootIds, options, stopConversationWatches);
+}
+
 async function stopConversationWatches(id) {
   const key = String(id);
   subscribers.delete(key);
   await disposeWatch(key);
-}
-
-function taskIsActive(task) {
-  const status = task?.state?.kind || task?.state?.status;
-  return status !== 'terminal';
-}
-
-async function waitForConversationTasksToSettle(conversationIds, taskIds = [], timeoutMs = 8_000) {
-  if (conversationIds.length === 0 && taskIds.length === 0) return;
-  const ids = new Set(conversationIds.map(Number));
-  const ownedTaskIds = new Set(taskIds.map(Number));
-  const runtime = await getDurableRuntime();
-  const deadline = Date.now() + timeoutMs;
-  while (true) {
-    const inspection = await runtime.harness.inspect(runtime.context);
-    const active = inspection.tasks.filter((task) => (
-      (
-        ids.has(Number(task.record?.conversationId))
-        || ownedTaskIds.has(Number(task.record?.id))
-      )
-      && taskIsActive(task)
-    ));
-    if (active.length === 0) return;
-    if (Date.now() >= deadline) {
-      throw new Error('仍有任务没有停止，暂时无法安全删除会话');
-    }
-    await new Promise((resolve) => setTimeout(resolve, 60));
-  }
-}
-
-/**
- * Stop every task in a Durable conversation tree, then remove all dependent
- * rows, Studio projections, permissions, caches, watches, and attachments.
- * Global usage analytics and the next-ID allocator are deliberately retained.
- */
-function purgeConversationData(rootIds, options = {}) {
-  const next = purgeQueue.then(() => purgeConversationDataUnlocked(rootIds, options));
-  purgeQueue = next.catch(() => {});
-  return next;
-}
-
-async function purgeConversationDataUnlocked(rootIds, options) {
-  const db = getStudioDatabase();
-  const roots = [...new Set((rootIds || [])
-    .map((value) => Number(value))
-    .filter((value) => Number.isSafeInteger(value) && value > 0))];
-  let tree = db.durableConversationTree(roots, options);
-  if (roots.length === 0) return { ...tree, attachmentsRemoved: 0, pendingFileCleanups: 0 };
-  db.assertNoRetainedConversationForks(tree.conversationIds);
-  const ids = [...new Set([...roots, ...tree.conversationIds])];
-  const keys = [...new Set(ids.flatMap((id) => {
-    const key = String(id);
-    const row = db.getConversation(key);
-    return row?.publicId ? [key, row.publicId] : [key];
-  }))];
-  for (const id of ids) deletingConversations.add(String(id));
-  try {
-    await Promise.allSettled(ids.flatMap(id => [...(conversationMutations.get(String(id)) || [])]));
-    tree = db.durableConversationTree(roots, options);
-    db.assertNoRetainedConversationForks(tree.conversationIds);
-    if (tree.conversationIds.length) await settleConversationTree(tree);
-    const managed = await discardManagedWorktreesForConversations(ids, { force: true });
-    await closeConversationDataViewServices(keys);
-    await Promise.all(keys.map(stopConversationWatches));
-    for (const key of keys) {
-      runningConversations.delete(key);
-      messageCounts.delete(key);
-      editRangesCache.delete(key);
-      try { endBrowserSession(key); } catch { /* ignore */ }
-      try { require('../domains/desktop-control/service/policy.cjs').clearSessionAllowApps(key); } catch { /* ignore */ }
-    }
-
-    const removed = db.deleteConversationTrees(roots, {
-      ...options,
-      queueFileCleanup: (selected, rows, finalTree) => {
-        if (selected.some(id => !deletingConversations.has(String(id)))) {
-          throw new Error('会话的关联任务刚发生变化，请重试删除');
-        }
-        queueConversationFileCleanup(db, selected, rows, finalTree);
-      },
-    });
-    require('../services/tool-window/index.cjs').forgetToolWindowOwners(removed.publicIds.map(id => 'conversation:' + id));
-    await waitForAssetArchive(db);
-    return {
-      ...removed,
-      ...flushConversationFileCleanup(db, [...new Set([...ids, ...removed.conversationIds])]),
-      managedWorktreesRemoved: managed.removed,
-    };
-  } finally {
-    for (const id of ids) deletingConversations.delete(String(id));
-  }
-}
-
-async function settleConversationTree(tree) {
-  const runtime = await getDurableRuntime();
-  const conversations = (await Promise.all(tree.conversationIds.map(async (id) => (
-    runtime.harness.conversation(id, runtime.context)
-  )))).filter(Boolean);
-  const abortFailures = [];
-  await Promise.all(conversations.map(async (conversation) => {
-    try {
-      await conversation.abort(runtime.context, { background: true });
-    } catch (error) {
-      abortFailures.push({ id: conversation.id, error });
-    }
-  }));
-  if (abortFailures.length > 0) {
-    const first = abortFailures[0].error;
-    throw new Error(`无法停止会话任务：${first instanceof Error ? first.message : String(first)}`);
-  }
-  const taskAbortFailures = [];
-  await Promise.all(tree.taskIds.map(async (taskId) => {
-    try {
-      await runtime.harness.abortTask(taskId, runtime.context);
-    } catch (error) {
-      taskAbortFailures.push({ id: taskId, error });
-    }
-  }));
-  if (taskAbortFailures.length > 0) {
-    const first = taskAbortFailures[0].error;
-    throw new Error(`无法停止关联任务：${first instanceof Error ? first.message : String(first)}`);
-  }
-  await waitForConversationTasksToSettle(tree.conversationIds, tree.taskIds);
-  // Read provider identities while their conversation documents still exist.
-  for (const conversation of conversations) await releaseProviderSession(runtime, conversation.id);
 }
 
 async function conversationAction(input = {}) {
@@ -2086,7 +1176,15 @@ async function conversationAction(input = {}) {
         [...removed.publicIds, ...sessions.map((item) => item.publicId)],
       );
       await purgeProjectWorkspaceState(input.id, await getDurableRuntime());
-      const threads = db.db.prepare('SELECT id FROM team_threads WHERE workspace = ?').all(input.id);
+      const threads = db.db.prepare('SELECT id, parent_thread_id FROM team_threads WHERE workspace = ?').all(input.id);
+      if (threads.length > 0) {
+        const { deleteThreadCascade } = require('../domains/team/index.cjs');
+        for (const thread of threads) {
+          if (!thread.parent_thread_id) {
+            await deleteThreadCascade(thread.id).catch(() => {});
+          }
+        }
+      }
       db.removeWorkspace(input.id);
       require('../services/tool-window/index.cjs').forgetToolWindowOwners(['draft:' + input.id, ...threads.map(thread => 'thread:' + thread.id)]);
       return {
@@ -2151,46 +1249,6 @@ async function conversationAction(input = {}) {
     throw new Error('不支持的会话操作');
   }
   return { ok: true };
-}
-
-function serializableTaskGraph(value) {
-  const tasks = value?.tasks && typeof value.tasks === 'object' ? Object.values(value.tasks) : [];
-  return tasks.map((task) => ({
-    id: String(task.id),
-    kind: task.kind,
-    conversationId: String(task.conversationId),
-    owner: task.owner ? String(task.owner) : undefined,
-    background: Boolean(task.background),
-    abortRequested: Boolean(task.abortRequested),
-    blocked: task.blocked,
-    state: task.state,
-    conversations: (task.conversations || []).map(String),
-  }));
-}
-
-async function taskGraph(id) {
-  const runtime = await getDurableRuntime();
-  // 1.5.0 移除了 Harness.taskGraph()，任务图现在是序列化 watch。
-  const graph = await runtime.harness.watchTaskGraph(runtime.context);
-  try {
-    return {
-      conversationId: String(id),
-      tasks: serializableTaskGraph(graph.value),
-    };
-  } finally {
-    await graph.stop().catch(() => {});
-  }
-}
-
-// The terminal event needs a fresh answer for this conversation. The workspace
-// cache may still include its finished run, and scanning all past tasks here
-// would delay the next prompt in a large Studio database.
-async function refreshEndedConversation(row) {
-  if (runtimeStatePending) await runtimeStatePending;
-  const key = conversationKey(row);
-  const { tasks } = await taskGraph(key);
-  if (tasks.some(task => task.conversationId === String(row.id))) runningConversations.add(key);
-  else runningConversations.delete(key);
 }
 
 async function disposeWatch(key) {
@@ -2629,66 +1687,12 @@ async function composerResources(input = {}) {
   };
 }
 
-async function inspectRuntimeState() {
-  const runtime = await getDurableRuntime();
-  const db = getStudioDatabase();
-  const inspection = await runtime.harness.inspect(runtime.context);
-  runningConversations.clear();
-  for (const task of inspection.tasks) {
-    if (!ACTIVE_TASK_STATES.has(task.state.kind)) continue;
-    const conversationId = task.record?.conversationId;
-    if (conversationId !== undefined) {
-      const row = db.getConversation(String(conversationId));
-      runningConversations.add(row ? conversationKey(row) : String(conversationId));
-    }
-  }
-  return {
-    scheduling: inspection.scheduling,
-    tasks: inspection.tasks.length,
-    submissions: inspection.submissions.length,
-  };
-}
-
-/**
- * `harness.inspect()` 会扫一遍全部任务，任务多的时候要几百毫秒到几秒，而且是同步
- * SQLite。以前每次 `pi:state`（首屏、切换工作区）都等它，切目录就卡在「正在载入…」，
- * 主进程忙着扫库时打字也跟着卡。
- *
- * 现在按 TTL 复用结果：有旧快照就先返回、后台再刷新；只有第一次（或显式 wait）
- * 才阻塞等待。
- */
-let runtimeStateSnapshot = null;
-let runtimeStateRefreshedAt = 0;
-let runtimeStatePending = null;
-const RUNTIME_STATE_TTL_MS = 10_000;
-
-async function refreshRuntimeState({ wait = false } = {}) {
-  if (runtimeStateSnapshot && Date.now() - runtimeStateRefreshedAt < RUNTIME_STATE_TTL_MS) {
-    return runtimeStateSnapshot;
-  }
-  if (runtimeStatePending) return runtimeStatePending;
-  const pending = (async () => {
-    try {
-      runtimeStateSnapshot = await inspectRuntimeState();
-      runtimeStateRefreshedAt = Date.now();
-      return runtimeStateSnapshot;
-    } finally {
-      runtimeStatePending = null;
-    }
-  })();
-  runtimeStatePending = pending;
-  if (wait || !runtimeStateSnapshot) return pending;
-  // 已有旧快照：先把界面放出来，扫描在后台完成。
-  void pending.catch(() => {});
-  return runtimeStateSnapshot;
-}
-
 async function closeConversationWatches() {
   const keys = [...watches.keys()];
   await Promise.all(keys.map((key) => disposeWatch(key)));
   subscribers.clear();
   runningConversations.clear();
-  editRangesCache.clear();
+  clearEditRanges();
 }
 
 module.exports = {
@@ -2712,6 +1716,7 @@ module.exports = {
   editConversation,
   fullDisplayMessages,
   forkConversation,
+  forkManagedAnswer,
   getConversationHandle,
   isLongTaskContinuationEntry,
   listWorkspaces,

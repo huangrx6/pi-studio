@@ -1,0 +1,313 @@
+/* 状态栏 Git 分支与工作树快捷控件：复用语义 token，保持底部状态栏克制对齐。 */
+
+.statusbar-git {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  flex-shrink: 1;
+}
+
+.statusbar-git-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: var(--icon-button-compact);
+  max-width: 220px;
+  padding: 0 7px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--muted);
+  font-size: var(--text-caption);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color var(--transition-fast), background var(--transition-fast);
+}
+
+.statusbar-git-trigger:hover {
+  color: var(--text);
+  background: var(--nav-hover-bg);
+}
+
+.statusbar-git-trigger[aria-expanded="true"] {
+  color: var(--text);
+  background: var(--nav-selected-bg);
+}
+
+.statusbar-git-trigger:focus-visible {
+  outline: 1.5px solid var(--focus-color);
+  outline-offset: -2px;
+}
+
+.statusbar-git-trigger > svg {
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+  flex: none;
+}
+
+.statusbar-git-branch {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.statusbar-git-dirty {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--warning);
+  font-weight: var(--weight-medium);
+  flex: none;
+}
+
+.statusbar-git-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.statusbar-git-sync {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  color: var(--faint);
+  flex: none;
+}
+
+.statusbar-git-panel {
+  position: absolute;
+  z-index: 90;
+  left: 0;
+  bottom: calc(100% + 8px);
+  display: flex;
+  flex-direction: column;
+  width: min(320px, calc(100vw - 24px));
+  max-height: min(68vh, 460px);
+  overflow: hidden;
+  padding: 0;
+}
+
+.statusbar-git-panel.is-below {
+  bottom: auto;
+  top: calc(100% + 8px);
+}
+
+.statusbar-git-panel .popover-heading {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 9px var(--space-3);
+  border-bottom: 1px solid var(--divider);
+}
+
+.statusbar-git-panel .popover-title {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.statusbar-git-heading {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: var(--text-label);
+  font-weight: var(--weight-medium);
+}
+
+.statusbar-git-refresh {
+  margin-inline-start: auto;
+}
+
+.statusbar-git-repo-row {
+  padding: 8px var(--space-3) 0;
+  flex: none;
+}
+
+.statusbar-git-search-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px var(--space-3);
+  border-bottom: 1px solid var(--divider);
+  flex: none;
+}
+
+.statusbar-git-search,
+.statusbar-git-create-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 28px;
+  padding: 0 9px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--control-bg);
+  color: var(--text);
+  font-size: var(--text-caption);
+  outline: none;
+}
+
+.statusbar-git-search:focus,
+.statusbar-git-create-input:focus {
+  border-color: var(--focus-color);
+  background: var(--control-bg);
+}
+
+.statusbar-git-new-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  flex: none;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--control-bg);
+  color: var(--muted);
+  cursor: pointer;
+  transition: color var(--transition-fast), background var(--transition-fast), border-color var(--transition-fast);
+}
+
+.statusbar-git-new-btn:hover,
+.statusbar-git-new-btn.is-active {
+  color: var(--text);
+  background: var(--control-hover-bg);
+  border-color: var(--border-strong);
+}
+
+.statusbar-git-create-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px var(--space-3);
+  border-bottom: 1px solid var(--divider);
+  background: var(--surface-subtle);
+  flex: none;
+}
+
+.statusbar-git-create-submit {
+  height: 28px;
+  padding: 0 10px;
+  font-size: var(--text-caption);
+  flex: none;
+}
+
+.statusbar-git-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.statusbar-git-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 20px var(--space-3);
+  color: var(--muted);
+  font-size: var(--text-caption);
+}
+
+.statusbar-git-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  min-height: 30px;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--text);
+  font-size: var(--text-label);
+  text-align: start;
+  cursor: pointer;
+  transition: background var(--transition-fast), color var(--transition-fast);
+}
+
+.statusbar-git-row:hover:not(:disabled) {
+  background: var(--nav-hover-bg);
+}
+
+.statusbar-git-row.is-current {
+  background: var(--nav-selected-bg);
+  color: var(--text);
+  font-weight: var(--weight-medium);
+  cursor: default;
+}
+
+.statusbar-git-row-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  color: var(--muted);
+  flex: none;
+}
+
+.statusbar-git-row.is-current .statusbar-git-row-icon {
+  color: var(--accent);
+}
+
+.statusbar-git-row-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.statusbar-git-tag {
+  flex: none;
+  padding: 1px 6px;
+  border-radius: var(--radius-chip);
+  background: var(--control-bg);
+  border: 1px solid var(--border);
+  color: var(--muted);
+  font-size: var(--text-caption);
+}
+
+.statusbar-git-footer {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: 7px var(--space-2);
+  border-top: 1px solid var(--divider);
+  background: transparent;
+}
+
+.statusbar-git-footer-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--muted);
+  font-size: var(--text-caption);
+  cursor: pointer;
+  transition: color var(--transition-fast), background var(--transition-fast);
+}
+
+.statusbar-git-footer-btn:hover {
+  color: var(--text);
+  background: var(--nav-hover-bg);
+}

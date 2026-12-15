@@ -126,7 +126,7 @@ export function PermissionProfileEditor({
   async function handleDelete(dismiss: ModalDismiss) {
     if (!initial.builtin && await confirmation.confirm({
       title: '删除权限方案？',
-      description: `删除「${initial.name}」后，引用它的主对话工作区、临时对话或子智能体会自动回退。`,
+      description: `删除「${initial.name}」后，引用它的项目线程工作区、临时对话或子智能体会自动回退。`,
       confirmLabel: '删除方案',
       tone: 'danger',
     })) {
@@ -135,7 +135,8 @@ export function PermissionProfileEditor({
   }
 
   return <>
-    <SettingsDialog
+    <SettingsDialog layout="page"
+      confirmSave={!creating && policyChanged && { title: '更新权限方案？', description: '引用此方案的工作区或会话会使用新的权限规则。', confirmLabel: '更新规则' }}
       wide
       className="permission-profile-dialog"
       title={creating ? '新建权限方案' : `编辑权限方案 · ${initial.name}`}
@@ -237,7 +238,7 @@ export function PermissionProfileEditor({
                     disabled={item === 'workspace' && !cwd}
                     onClick={() => setScope(item)}
                   >
-                    {item === 'workspace' ? '当前工作区' : item === 'global' ? '主对话默认' : '临时对话'}
+                    {item === 'workspace' ? '当前工作区' : item === 'global' ? '项目线程默认' : '临时对话'}
                   </button>
                 ))}
               </div>
@@ -249,7 +250,7 @@ export function PermissionProfileEditor({
                 onClick={() => void onApply(id, scope)}
               >
                 {applied && <Check aria-hidden="true" />}
-                {applied ? '已应用' : scope === 'global' ? '设为主对话默认' : scope === 'temporary' ? '设为临时对话' : '应用到工作区'}
+                {applied ? '已应用' : scope === 'global' ? '设为项目线程默认' : scope === 'temporary' ? '设为临时对话' : '应用到工作区'}
               </button>
               {scope === 'workspace' && applied && (
                 <button

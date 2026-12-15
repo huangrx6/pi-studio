@@ -1,12 +1,12 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useRemoteList } from './useRemoteList';
+import { PageLoading } from '../../shared/ui/PageLoading';
+import { useCallback, useMemo, useState } from 'react';
 import {
-  ArrowRight,
   ArrowUpRight,
   Box,
   ChevronRight,
   Database,
   FileCode2,
-  FileDown,
   FolderOpen,
   Globe,
   Pencil,
@@ -25,7 +25,7 @@ import { errorText } from '../../shared/lib/error-text';
 import type { RemoteHost, RemoteWorkspace } from '../../types/remote-hosts';
 import { RemoteWorkspaceEditor } from './RemoteWorkspaceEditor';
 import { RemoteWorkspaceBrowserDrawer } from './RemoteWorkspaceBrowserDrawer';
-import { RemoteHeroSculpture, RemoteStageFrame, RemoteWorkspaceShell } from './RemoteHostsStage';
+import { RemoteStageFrame, RemoteWorkspaceShell } from './RemoteHostsStage';
 
 const FOLDER_TONES = ['accent', 'green', 'amber', 'blue', 'rose'] as const;
 type FolderTone = (typeof FOLDER_TONES)[number];
@@ -67,24 +67,11 @@ export function RemoteWorkspacesView({
   onRequestCreate?: () => void;
   onOpenHostTerminal?: (hostId: string) => void;
 }) {
-  const [workspaces, setWorkspaces] = useState<RemoteWorkspace[] | null>(null);
+  const { items: workspaces, setItems: setWorkspaces, error: loadError, reload: loadWorkspaces } = useRemoteList(window.piApi.remoteWorkspacesList, fixedHostId);
   const [editorState, setEditorState] = useState<{ open: boolean; workspace?: RemoteWorkspace }>({ open: false });
   const [browsingWorkspace, setBrowsingWorkspace] = useState<RemoteWorkspace | null>(null);
   const confirm = useActionConfirmation();
   const toast = useSettingsToast();
-
-  const loadWorkspaces = useCallback(async () => {
-    try {
-      const list = await window.piApi.remoteWorkspacesList(fixedHostId);
-      setWorkspaces(list);
-    } catch (cause) {
-      toast(errorText(cause), 'error');
-    }
-  }, [fixedHostId, toast]);
-
-  useEffect(() => {
-    void loadWorkspaces();
-  }, [loadWorkspaces]);
 
   const upsertWorkspace = useCallback((next: RemoteWorkspace) => {
     setWorkspaces((prev) => {
@@ -143,11 +130,12 @@ export function RemoteWorkspacesView({
   }, [workspaces]);
 
   if (workspaces === null) {
-    return (
-      <div className={compact ? undefined : 'rh-loading-center'}>
-        <LoadingState variant="section">正在读取远程文件夹…</LoadingState>
-      </div>
-    );
+    if (loadError) return <div role="alert" className="remote-load-error">
+      <span>{loadError}</span>
+      <button type="button" className="rh-cta-glass rh-cta-sm" onClick={() => void loadWorkspaces()}>重试</button>
+    </div>;
+    return compact ? <LoadingState variant="section">正在读取远程文件夹…</LoadingState>
+      : <PageLoading onRetry={() => void loadWorkspaces()}>正在读取远程文件夹…</PageLoading>;
   }
 
   const dialogs = (
@@ -194,53 +182,10 @@ export function RemoteWorkspacesView({
               {hosts.length > 0 ? `当前可用 ${hosts.length} 台远程主机` : '添加主机后即可挂载任意远端目录'}
             </span>
           }
-        >
-          {/* Distinct Asymmetric Editorial Showcase: Left Copy + Right Floating Crystal Folders */}
-          <section className="rh-ws-showcase">
-            <div className="rh-ws-showcase-copy">
-              <span className="rh-eyebrow-tag">
-                <FolderOpen aria-hidden="true" />
-                <span>SFTP 远程目录空间</span>
-              </span>
-              <h1 className="rh-stage-title is-left">像本地一样浏览与编辑远程文件</h1>
-              <p className="rh-stage-sub is-left">
-                把服务器常用项目目录挂载在这里，双栏浏览目录树并直接编辑代码与配置，无需反复来回传文件。
-              </p>
-              <div className="rh-stage-actions is-left">
-                {hosts.length > 0 ? (
-                  <button type="button" className="rh-cta-primary" onClick={handleCreate}>
-                    <Plus aria-hidden="true" />
-                    <span>添加文件夹</span>
-                    <ArrowRight aria-hidden="true" />
-                  </button>
-                ) : onAddHost ? (
-                  <>
-                    <button type="button" className="rh-cta-primary" onClick={onAddHost}>
-                      <Plus aria-hidden="true" />
-                      <span>先添加远程主机</span>
-                      <ArrowRight aria-hidden="true" />
-                    </button>
-                    {onImportSsh && (
-                      <button type="button" className="rh-cta-glass" onClick={onImportSsh}>
-                        <FileDown aria-hidden="true" />
-                        <span>导入 SSH 配置</span>
-                      </button>
-                    )}
-                  </>
-                ) : null}
-              </div>
-            </div>
-
-            <div className="rh-ws-showcase-visual">
-              <RemoteHeroSculpture art="workspaces" className="rh-sculpture-folders" />
-              <div className="rh-ws-path-pills" aria-hidden="true">
-                <code>/srv/production</code>
-                <code>~/workspace/api</code>
-                <code>docker-compose.yml</code>
-              </div>
-            </div>
-          </section>
-        </RemoteStageFrame>
+          scene="files" title="远端目录，如在案头翻阅"
+          create={hosts.length ? { label: '添加文件夹', run: handleCreate } : undefined}
+          onAddHost={onAddHost} onImportSsh={onImportSsh}
+        />
         {dialogs}
       </>
     );
@@ -456,7 +401,6 @@ export function RemoteWorkspacesView({
     return (
       <>
         <RemoteWorkspaceShell
-          art="workspaces"
           title="远程文件"
           count={workspaces.length}
           subtitle="直接浏览与编辑远程服务器上的常用目录，保存前自动校验防覆盖"
@@ -501,9 +445,8 @@ export function RemoteWorkspacesView({
 
       {workspaces.length === 0 ? (
         <SettingsEmptyState
-          variant="inline"
-          title="还没有添加远程文件夹"
-          description="添加服务器上的常用文件夹后，可直接在应用里浏览和修改文件，保存前会自动检查防覆盖。"
+          variant="inline" scene="files"
+          title="远端目录，如在案头翻阅"
           actions={hosts.length > 0 ? (
             <button
               type="button"

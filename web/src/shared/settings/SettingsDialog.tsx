@@ -8,7 +8,7 @@
  * 与主进程的关系：本组件只负责弹框交互与提交时机；实际的 IPC 调用（保存设置、
  * 重命名、删除等）由父组件在 onSubmit / onClose 里执行，错误通过 error 回传。
  */
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { X } from 'lucide-react';
 import { useActionConfirmation } from '../ui/ConfirmDialog';
 import { LoadingIndicator, LoadingState } from '../ui/LoadingState';
@@ -40,6 +40,9 @@ import '../styles/settings-form.css';
 export function SettingsDialog({
   className = '',
   wide = false,
+  layout = 'dialog',
+  sheetAnchor,
+  focusOnExpand,
   title,
   hint,
   description,
@@ -64,6 +67,9 @@ export function SettingsDialog({
 }: {
   className?: string;
   wide?: boolean;
+  layout?: 'dialog' | 'page' | 'sheet';
+  sheetAnchor?: string;
+  focusOnExpand?: string;
   title: string;
   hint?: string;
   description?: string;
@@ -87,14 +93,16 @@ export function SettingsDialog({
   dirty?: boolean;
   /** Prompt before discarding unsaved edits when closing without a custom onRequestClose handler. */
   confirmDiscard?: boolean | SettingsDialogDiscardConfirmOptions;
-  /** Prompt before applying/saving form changes. Auto-enabled for save/create/modify dialogs. */
+  /** Prompt before applying/saving form changes. Only for actions with an explicit impact. */
   confirmSave?: boolean | SettingsDialogSaveConfirmOptions;
 }) {
   const { dialogRef, onKeyDown, dismiss } = useModalDialog();
+  const formRef = useRef<HTMLFormElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
   const confirmation = useActionConfirmation();
   const confirmingRef = useRef(false);
   const [domDirty, setDomDirty] = useState(false);
+  const previousLayout = useRef(layout);
   const titleId = useId();
   const descriptionId = useId();
 
@@ -102,52 +110,89 @@ export function SettingsDialog({
     setDomDirty(false);
   }, [loading, scrollResetKey]);
 
+  useLayoutEffect(() => {
+    if (layout !== 'sheet' || !sheetAnchor) return;
+    const anchor = document.querySelector<HTMLElement>(sheetAnchor);
+    const dialog = dialogRef.current;
+    if (!anchor || !dialog) return;
+    const align = () => {
+      const rect = anchor.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      const width = Math.min(rect.width, 540);
+      Object.assign(dialog.style, {
+        width: width + 'px', height: rect.height + 'px', top: rect.top + 'px',
+        left: (rect.right - width) + 'px', right: 'auto', bottom: 'auto',
+      });
+    };
+    const observer = new ResizeObserver(align);
+    observer.observe(anchor);
+    window.addEventListener('resize', align);
+    align();
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', align);
+      for (const key of ['width', 'height', 'top', 'left', 'right', 'bottom']) dialog.style.removeProperty(key);
+    };
+  }, [dialogRef, layout, sheetAnchor]);
+
   const effectiveDirty = dirty === false ? false : Boolean(dirty) || domDirty;
 
   useEffect(() => {
     const dialog = dialogRef.current;
+    const form = formRef.current;
     const body = bodyRef.current;
     const fields = body?.querySelector('fieldset');
-    if (wide || loading || !dialog || !body || !fields) return;
+    if (layout !== 'dialog' || wide || loading || !dialog || !form || !body || !fields) return;
 
     // A wider layout can remove its own overflow. Keep that width for this step
     // so editing a field never makes the dialog switch back and forth.
     const widenIfNeeded = () => {
-      if (body.scrollHeight <= body.clientHeight + 1) return;
+      if (form.scrollHeight <= form.clientHeight + 1) return;
       observer.disconnect();
       dialog.dataset.formLayout = 'wide';
     };
     const observer = new ResizeObserver(widenIfNeeded);
-    observer.observe(body);
+    observer.observe(form);
     observer.observe(fields);
     widenIfNeeded();
     return () => {
       observer.disconnect();
       delete dialog.dataset.formLayout;
     };
-  }, [dialogRef, loading, scrollResetKey, wide]);
+  }, [dialogRef, loading, scrollResetKey, wide, layout]);
 
   // 配置读取完成后回到内容顶部，并按需聚焦第一个可编辑字段。预览类弹框
   // 可以关闭自动聚焦，避免唯一输入控件是末尾的同意复选框时把正文滚到底部。
   useEffect(() => {
     if (loading) return;
+    const expanded = previousLayout.current !== layout && layout === 'page';
+    previousLayout.current = layout;
     const frame = requestAnimationFrame(() => {
+      const form = formRef.current;
       const body = bodyRef.current;
-      if (!body) return;
+      if (!form || !body) return;
+      const target = expanded && focusOnExpand && body.querySelector<HTMLElement>(focusOnExpand);
+      if (target) {
+        target.focus({ preventScroll: true });
+        target.scrollIntoView({ block: 'start' });
+        return;
+      }
+      form.scrollTop = 0;
       body.scrollTop = 0;
       if (!autoFocusFirstField) return;
       // A disclosure may keep its fields mounted while closed. Start at an
       // editable control in the visible step, including custom select buttons.
       const fields = body.querySelectorAll<HTMLElement>('input:not([type="hidden"]), textarea, select, .pi-select-trigger, .pi-date-trigger, .pi-time-trigger');
+      const visibleBottom = form.getBoundingClientRect().bottom;
       const field = [...fields].find(item => !item.matches(':disabled, [readonly]') && item.tabIndex >= 0 &&
         !item.closest('details:not([open])') && item.checkVisibility({ checkVisibilityCSS: true }) &&
-        item.getBoundingClientRect().bottom <= body.getBoundingClientRect().bottom);
+        item.getBoundingClientRect().bottom <= visibleBottom);
       // Keep explicit focus set by a field as the step loads.
       if (body.contains(document.activeElement) && document.activeElement?.checkVisibility({ checkVisibilityCSS: true })) return;
       field?.focus({ preventScroll: true });
     });
     return () => cancelAnimationFrame(frame);
-  }, [autoFocusFirstField, loading, scrollResetKey]);
+  }, [autoFocusFirstField, loading, scrollResetKey, layout, focusOnExpand]);
 
   async function requestClose() {
     if (busy || confirmingRef.current || dialogRef.current?.hasAttribute('data-modal-closing')) return;
@@ -191,7 +236,7 @@ export function SettingsDialog({
   }
 
   return <>
-    <dialog ref={dialogRef} className={`settings-dialog native-dialog-motion ${className}`.trim()} data-size={wide ? 'wide' : undefined} aria-labelledby={titleId} aria-describedby={description ? descriptionId : undefined}
+    <dialog ref={dialogRef} className={`settings-dialog native-dialog-motion ${className}`.trim()} data-layout={layout} data-size={layout === 'dialog' && wide ? 'wide' : undefined} aria-labelledby={titleId} aria-describedby={description ? descriptionId : undefined}
       // 阻止 Esc 冒泡到全局快捷键，并在统一组件内维持完整的焦点闭环。
       onKeyDown={onKeyDown}
       onCancel={(event) => { event.preventDefault(); void requestClose(); }}
@@ -203,6 +248,7 @@ export function SettingsDialog({
         if (event.clientX < bounds.left || event.clientX > bounds.right || event.clientY < bounds.top || event.clientY > bounds.bottom) void requestClose();
       }}>
       <form
+        ref={formRef}
         onInput={() => { if (!loading) setDomDirty(true); }}
         onChange={() => { if (!loading) setDomDirty(true); }}
         onSubmit={(event) => { event.preventDefault(); void handleFormSubmit(); }}

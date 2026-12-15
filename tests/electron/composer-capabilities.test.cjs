@@ -45,7 +45,7 @@ test('temporary capability catalog exposes only open plugins, MCP servers, and n
     {
       id: 'studio.closed-plugin',
       name: '未开放插件',
-      description: '仅主对话可用',
+      description: '仅项目线程可用',
       publisher: 'Pi Studio',
       enabled: true,
       installPath: '/tmp/closed',
@@ -104,13 +104,13 @@ test('temporary capability catalog exposes only open plugins, MCP servers, and n
         }),
       };
     }
-    if (request === '../domains/mcp/runtime.cjs') {
+    if (request === '../domains/mcp/index.cjs') {
       return { mcpSnapshot: () => mockMcp };
     }
-    if (request === '../domains/plugins/plugin-icon.cjs') {
+    if (request === '../domains/plugins/index.cjs') {
       return { readPluginIcon: () => '' };
     }
-    if (request === '../domains/extensions/studio-extensions.cjs') {
+    if (request === '../domains/extensions/index.cjs') {
       return { runtimeExtensionName: id => `ext:${id}` };
     }
     if (request === '../domains/skills/index.cjs') {

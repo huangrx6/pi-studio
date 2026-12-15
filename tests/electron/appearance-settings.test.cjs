@@ -25,9 +25,9 @@ test('the Studio radius preset is persisted for native surfaces and menu-bar UI'
   assert.equal(normalizeRadiusStyle('invalid'), 'standard');
   assert.deepEqual(RADIUS_PRESETS.standard, {
     tag: 4,
-    control: 8,
-    card: 12,
-    panel: 16,
+    control: 9,
+    card: 14,
+    panel: 18,
     round: 999,
   });
 

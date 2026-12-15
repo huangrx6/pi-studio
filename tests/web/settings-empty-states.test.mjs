@@ -27,7 +27,7 @@ function compile(path, stubs) {
       if (id.endsWith('/visual-style')) return { useVisualStyle: () => 'sculpture', readVisualStyle: () => 'sculpture' };
       if (id.endsWith('/PluginStage')) return compile('plugins/PluginStage.tsx', { react: React, '../../shared/ui/InfoHint': { InfoHint: () => null } });
       if (id.endsWith('/SettingsEmptyState')) return compile('../shared/settings/SettingsEmptyState.tsx', {});
-      if (id.endsWith('/SettingsEmptyVisuals')) return compile('../shared/settings/SettingsEmptyVisuals.tsx', {});
+      if (id.endsWith('/StudioArtwork')) return compile('../shared/ui/StudioArtwork.tsx', {});
       if (id in stubs) return stubs[id];
       return require(id);
     },
@@ -52,7 +52,6 @@ test('archive with no sessions hides a useless search and count, leaving one exp
     '../../shared/ui/ActionMenu': { ActionMenu: () => null },
     '../../shared/ui/LoadingState': { LoadingIndicator: () => null },
     '../../shared/settings/SettingsPageHeader': { SettingsPageHeader: Header },
-    '../../shell/session/SessionEmptyArt': { SearchEmptyArt: () => null },
     '../../shared/settings/SettingsToast': { useSettingsToast: () => () => {} },
     '../../shared/lib/error-text': { errorText: error => String(error) },
     '../../shared/lib/keyboard-navigation': { isComposingKey: () => false },
@@ -64,7 +63,7 @@ test('archive with no sessions hides a useless search and count, leaving one exp
   }));
   assert.doesNotMatch(empty, /archive-search/);
   assert.doesNotMatch(empty, />0 个归档会话</);
-  assert.equal((empty.match(/还没有归档会话/g) || []).length, 1);
+  assert.equal((empty.match(/data-scene="archives"/g) || []).length, 1);
   assert.match(empty, /归档的会话会保留在这里，可随时恢复/);
 
   const populated = renderToStaticMarkup(React.createElement(ArchivedConversationsSettings, {
@@ -77,6 +76,7 @@ test('archive with no sessions hides a useless search and count, leaving one exp
 
 test('installed skills render one empty state and only populated groups', () => {
   const { InstalledSkills } = compile('skills/InstalledSkills.tsx', {
+    '../../shared/files/PathLabel': compile('../shared/files/PathLabel.tsx', {}),
     react: React,
     'lucide-react': require('lucide-react'),
     '../../shared/ui/DetailDialog': { DetailDialog: () => null },
@@ -106,7 +106,7 @@ test('installed skills render one empty state and only populated groups', () => 
   const empty = render([]);
   assert.doesNotMatch(empty, />0 个</);
   assert.doesNotMatch(empty, /暂无技能/);
-  assert.equal((empty.match(/还没有安装技能/g) || []).length, 1);
+  assert.equal((empty.match(/从本地或下方技能源安装技能/g) || []).length, 1);
   assert.match(empty, /<button[^>]*aria-haspopup="dialog"[^>]*>.*?技能目录<\/button>/);
   assert.doesNotMatch(empty, /\/skills\/user-studio/);
 
@@ -141,7 +141,7 @@ test('installed skill descriptions stay compact until the detail view is opened'
 test('MCP zero state relies on the primary add action without a redundant zero counter', () => {
   const { McpSettings } = compile('mcp/McpSettings.tsx', {
     react: React,
-    'lucide-react': { ChevronRight: () => null, Pencil: () => null, Plug: () => null, Plus: () => null, Trash2: () => null },
+    'lucide-react': { Cable: () => null, ChevronRight: () => null, Pencil: () => null, Plug: () => null, Plus: () => null, Trash2: () => null },
     '../../shared/ui/StatusGlyph': { StatusGlyph: () => null },
 
     '../../shared/ui/InfoHint': { InfoHint: ({ label }) => React.createElement('span', null, label) },
@@ -153,7 +153,7 @@ test('MCP zero state relies on the primary add action without a redundant zero c
     servers: [], busy: false, onAdd() {}, onOpen() {}, onEdit() {}, onToggle() {}, onDelete() {},
   }));
   assert.match(html, /添加外部工具<\/button>/);
-  assert.match(html, /还没有添加外部工具<\/h2>/);
+  assert.match(html, /借外部工具之力，拓宽手边边界<\/h2>/);
   assert.doesNotMatch(html, /0 个服务器/);
   assert.doesNotMatch(html, /tool_search|STDIO|OAuth/);
 });
@@ -187,7 +187,7 @@ test('zero usage hides empty charts and zero-value workbench behind one first-ru
     './use-usage-resource': { useUsageResource: () => resource },
   });
   const html = renderToStaticMarkup(React.createElement(UsageSettings, { active: true }));
-  assert.match(html, /还没有使用记录/);
+  assert.match(html, /data-scene="usage"/);
   assert.match(html, /开始对话后，这里会显示按本地日期汇总的 Token 和请求/);
   assert.doesNotMatch(html, /usage-hero/);
   assert.doesNotMatch(html, /usage-heatmap/);

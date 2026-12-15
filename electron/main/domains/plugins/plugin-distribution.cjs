@@ -11,7 +11,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { PLUGIN_INSTALL_DIRECTORY, quarantineDirectory, studioDataDirectory } = require('../../core/studio-paths.cjs');
 const { getStudioDatabase } = require('../../core/studio-db.cjs');
-const { installedPluginManifest } = require('../extensions/index.cjs');
+const { installedPluginManifest } = require('../../core/db/installed-plugin-panels.cjs');
 const {
   MANIFEST_NAME,
   pluginError,

@@ -1,3 +1,5 @@
+import { PathLabel } from '../../shared/files/PathLabel';
+import { SettingsEmptyState } from '../../shared/settings/SettingsEmptyState';
 import { useState } from 'react';
 import { ArrowUpRight, BookOpen, FileCode2, Folder, FolderOpen, Folders, Library, Puzzle, RotateCw, Trash2, X } from 'lucide-react';
 import { Accordion } from '../../shared/ui/Accordion';
@@ -8,7 +10,6 @@ import {
   pluginOwnershipBadge,
   pluginOwnershipLabel,
 } from '../../shared/lib/plugin-ownership.ts';
-import { PluginHeroSculpture } from '../plugins/PluginStage';
 import { installedSkillStatus } from './installed-skill-status';
 import './styles/skill-library.css';
 import './styles/installed-skills.css';
@@ -78,11 +79,7 @@ export function InstalledSkills<T extends InstalledSkill>({ skills, errors, path
       </header>
 
       {!skills.length ? (
-        <div className="plg-empty-stage">
-          <PluginHeroSculpture section="skills" />
-          <h3>还没有安装技能</h3>
-          <p>可以添加本地技能，也可以从下方的技能源安装。</p>
-        </div>
+        <SettingsEmptyState variant="inline" bare scene="skills" title="从本地或下方技能源安装技能" />
       ) : (
         <div className="skill-groups-stack">
           {groups.map(group => {
@@ -182,13 +179,13 @@ export function InstalledSkills<T extends InstalledSkill>({ skills, errors, path
       )}
 
       {showDirectories && (
-        <DetailDialog className="skill-directories-dialog" onClose={() => setShowDirectories(false)}>{close => <>
+        <DetailDialog side label="技能目录" className="skill-directories-dialog" onClose={() => setShowDirectories(false)}>{(close, tools) => <>
           <header className="detail-header">
             <div className="detail-heading"><h2>技能目录</h2></div>
-            <button type="button" className="icon-button" aria-label="关闭技能目录" onClick={close}><X aria-hidden="true" /></button>
+            {tools}<button type="button" className="icon-button" aria-label="关闭技能目录" onClick={close}><X aria-hidden="true" /></button>
           </header>
           <div className="detail-body"><dl className="skill-directory-list">
-            {directories.map(({ title, path }) => <div key={title}><dt>{title}</dt><dd><code>{path}</code></dd></div>)}
+            {directories.map(({ title, path }) => <div key={title}><dt>{title}</dt><dd><PathLabel path={path} /></dd></div>)}
           </dl></div>
         </>}</DetailDialog>
       )}

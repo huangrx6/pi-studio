@@ -508,6 +508,15 @@ export function nextAvailableProviderId(baseId: string, existingIds: Iterable<st
   return `${clean}-${Date.now().toString(36).slice(-4)}`;
 }
 
+/** Only suggest a plan for a dedicated endpoint. Shared API URLs do not reveal the subscription. */
+export function dedicatedPlanPreset(baseUrl: string): ProviderPreset | undefined {
+  const url = baseUrl.trim().replace(/\/+$/, '');
+  if (!url) return undefined;
+  const matches = PROVIDER_PRESETS.filter(preset =>
+    preset.protocols.some(variant => variant.baseUrl.replace(/\/+$/, '') === url));
+  return matches.length && matches.every(preset => preset.billingMode === 'plan') ? matches[0] : undefined;
+}
+
 export function isLocalProviderBaseUrl(baseUrl?: string): boolean {
   const raw = String(baseUrl || '').trim();
   if (!raw) return false;

@@ -334,7 +334,7 @@ function defaultMainToolProfile(legacy = { enabled: DEFAULT_AGENT_TOOLS.filter((
   const localEnabled = (legacy.enabled || []).filter((name) => !name.startsWith('mcp__'));
   return {
     id: MAIN_DEFAULT_PROFILE_ID,
-    name: '主对话默认工具',
+    name: '项目线程默认工具',
     description: '包含编码、文件系统、浏览器与已启用的扩展及 MCP 工具。',
     builtin: true,
     icon: null,
@@ -456,8 +456,13 @@ function readToolProfilesStore(db = getStudioDatabase()) {
   const rawProfiles = raw.profiles && typeof raw.profiles === 'object' && !Array.isArray(raw.profiles)
     ? raw.profiles
     : {};
+  const rawMain = rawProfiles[MAIN_DEFAULT_PROFILE_ID];
+  const needsNameMigration = Boolean(rawMain && rawMain.name === '主对话默认工具');
+  const migratedMain = needsNameMigration
+    ? { ...rawMain, name: defaultMain.name }
+    : rawMain;
   const profiles = {
-    [MAIN_DEFAULT_PROFILE_ID]: normalizeToolProfile(rawProfiles[MAIN_DEFAULT_PROFILE_ID], defaultMain),
+    [MAIN_DEFAULT_PROFILE_ID]: normalizeToolProfile(migratedMain, defaultMain),
     [TEMPORARY_DEFAULT_PROFILE_ID]: normalizeToolProfile(rawProfiles[TEMPORARY_DEFAULT_PROFILE_ID], defaultTemp),
   };
   for (const [id, entry] of Object.entries(rawProfiles)) {
@@ -497,13 +502,19 @@ function readToolProfilesStore(db = getStudioDatabase()) {
     ? raw.temporaryProfileId
     : TEMPORARY_DEFAULT_PROFILE_ID;
 
-  return {
+  const resolved = {
     version: 1,
     mainProfileId,
     workspaceProfiles,
     temporaryProfileId,
     profiles,
   };
+  if (needsNameMigration) {
+    try {
+      db.setSetting(TOOL_PROFILES_KEY, resolved);
+    } catch { /* best-effort persist */ }
+  }
+  return resolved;
 }
 
 function getToolProfilesSnapshot(cwd = '', db = getStudioDatabase()) {
@@ -527,8 +538,14 @@ function getToolProfilesSnapshot(cwd = '', db = getStudioDatabase()) {
 function resolveMainToolProfile(cwd = '', db = getStudioDatabase()) {
   const store = readToolProfilesStore(db);
   const workspace = canonicalWorkspace(cwd);
-  const id = (workspace && store.workspaceProfiles[workspace]) || store.mainProfileId;
-  return clone(store.profiles[id] || store.profiles[MAIN_DEFAULT_PROFILE_ID]);
+  let id = (workspace && store.workspaceProfiles[workspace]) || '';
+  if (!id && workspace) {
+    const { resolveWorkspaceScopeKey } = require('../../core/app-settings.cjs');
+    const owner = resolveWorkspaceScopeKey(workspace);
+    if (owner && owner !== workspace) id = store.workspaceProfiles[owner] || '';
+  }
+  const effectiveId = id || store.mainProfileId;
+  return clone(store.profiles[effectiveId] || store.profiles[MAIN_DEFAULT_PROFILE_ID]);
 }
 
 function resolveTemporaryToolProfile(db = getStudioDatabase()) {

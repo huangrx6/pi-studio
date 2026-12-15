@@ -79,15 +79,23 @@
   padding: 10px 8px;
 }
 
+.model-group {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 2px;
+}
+
 .model-group + .model-group {
   margin-top: 10px;
 }
 
 .model-group-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 4px 8px;
   padding: 4px 10px 5px;
   min-width: 0;
 }
@@ -104,18 +112,18 @@
 }
 
 .model-group-quota {
-  flex: none;
-  max-width: 58%;
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  max-width: 100%;
   padding: 1px 6px;
-  border-radius: var(--radius-chip);
+  border-radius: var(--radius-tag);
   background: var(--surface-soft);
   color: var(--muted);
   font-size: var(--text-caption);
   font-variant-numeric: tabular-nums;
   line-height: 1.45;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .model-group-quota.is-warning {
@@ -316,10 +324,6 @@
   gap: 10px;
 }
 
-.model-picker-quota .quota-limit-grid {
-  gap: 10px;
-}
-
 .model-picker-quota .quota-stat-grid.has-divider {
   padding-top: 10px;
 }
@@ -383,7 +387,8 @@
 
 /* 窄窗口或分屏窄容器自适应退化为上下双区，保证绝不裁切溢出 */
 .model-popover.is-compact .model-picker-split {
-  grid-template-columns: 1fr;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: max-content max-content;
   overflow-y: auto;
 }
 
@@ -395,25 +400,4 @@
 
 .model-popover.is-compact .model-picker-right {
   overflow: visible;
-}
-
-@media (max-width: 640px) {
-  .model-popover {
-    width: min(360px, calc(100vw - 24px));
-  }
-
-  .model-picker-split {
-    grid-template-columns: 1fr;
-    overflow-y: auto;
-  }
-
-  .model-picker-left {
-    border-right: 0;
-    border-bottom: 1px solid var(--divider);
-    max-height: 220px;
-  }
-
-  .model-picker-right {
-    overflow: visible;
-  }
 }

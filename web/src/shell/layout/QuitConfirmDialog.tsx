@@ -35,7 +35,7 @@ export function QuitConfirmDialog() {
   return (
     <DetailDialog
       className="quit-confirm-dialog"
-      label="确认退出 Pi Studio"
+      label="确认退出 Weave"
       onClose={() => respond('cancel')}
     >
       {(close) => (

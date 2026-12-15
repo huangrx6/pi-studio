@@ -2,7 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Plus, RotateCw } from 'lucide-react';
 import { Accordion } from '../../shared/ui/Accordion';
 import { errorText } from '../../shared/lib/error-text';
-import { LoadingIndicator, LoadingState } from '../../shared/ui/LoadingState';
+import { LoadingIndicator } from '../../shared/ui/LoadingState';
+import { PageLoading } from '../../shared/ui/PageLoading';
 import { useDeferredEnter } from '../../shared/ui/useDeferredEnter';
 import { runtimeRefreshFailure } from '../../shared/lib/runtime-refresh';
 import { SettingsPageHeader } from '../../shared/settings/SettingsPageHeader';
@@ -178,9 +179,9 @@ export function AgentToolsSettings({
       const result = await window.piApi.selectToolProfile({ cwd, id, scope });
       const warning = acceptResult(result);
       const label = scope === 'global'
-        ? '已设为主对话全局默认方案。'
+        ? '已设为项目线程全局默认方案。'
         : scope === 'inherit'
-          ? '当前工作区已恢复继承全局主对话方案。'
+          ? '当前工作区已恢复继承全局项目线程方案。'
           : scope === 'temporary'
             ? '已设为临时对话默认工具方案。'
             : '已应用到当前工作区。';
@@ -277,7 +278,7 @@ export function AgentToolsSettings({
         </button>
       </>}
     >
-      {loadingProfiles && !snapshot && <div className="settings-loading-card"><LoadingState variant="section">正在读取工具方案…</LoadingState></div>}
+      {loadingProfiles && !snapshot && <PageLoading>正在读取工具方案…</PageLoading>}
       {loadError && <div className="settings-load-error">
         <p role="alert">{loadError}</p>
         <button type="button" className="settings-outline" onClick={() => void loadProfiles()}>重新加载工具方案</button>
@@ -300,7 +301,7 @@ export function AgentToolsSettings({
             const isWorkspaceInherited = Boolean(cwd) && isMain && !snapshot.workspaceProfileId;
             const isTemporary = profile.id === snapshot.temporaryProfileId;
             const binding = [
-              isMain && '主对话默认',
+              isMain && '项目线程默认',
               isWorkspace && '当前工作区',
               isWorkspaceInherited && '工作区继承',
               isTemporary && '临时对话',

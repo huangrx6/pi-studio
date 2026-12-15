@@ -14,7 +14,6 @@
  */
 
 const fs = require('node:fs');
-const os = require('node:os');
 const path = require('node:path');
 const { app, dialog, ipcMain, protocol } = require('electron');
 const { installApplicationShutdown } = require('./core/app-lifecycle.cjs');
@@ -88,6 +87,9 @@ if (process.env.PI_STUDIO_USER_DATA) {
     `[pi-studio] 开发模式使用独立数据目录：${studioData}（userData：${devUserData}；如需临时指向正式数据，可设置 PI_STUDIO_USER_DATA=~/.pi-studio）`,
   );
 } else {
+  // Keep packaged Chromium storage and the legacy migration source stable across the display-name change.
+  const previousProfile = path.join(app.getPath('appData'), 'Pi Studio');
+  if (fs.existsSync(previousProfile)) app.setPath('userData', previousProfile);
   try {
     // 首次升级：把旧 userData 里的 Studio 条目复制过来（旧目录保留）。
     const result = migrateStudioData({ legacy: app.getPath('userData'), target: studioData });
@@ -102,6 +104,11 @@ if (process.env.PI_STUDIO_USER_DATA) {
     console.error('Studio 数据目录准备失败：', error);
   }
   fs.mkdirSync(studioData, { recursive: true });
+}
+{
+  const resolvedUserData = app.getPath('userData');
+  app.setName('Weave');
+  app.setPath('userData', resolvedUserData);
 }
 
 let startupGate;
@@ -120,7 +127,7 @@ if (primaryInstance) {
   // handlers.
   registerIpc(async () => {
     await startupGate.start();
-    if (startupGate.status !== 'ready' || app.isQuitting) throw new Error('Pi Studio 未能完成启动');
+    if (startupGate.status !== 'ready' || app.isQuitting) throw new Error('Weave 未能完成启动');
   });
   registerMenuBarIpc();
   require('./services/tool-window/index.cjs').registerToolWindowIpc();
@@ -288,7 +295,7 @@ if (primaryInstance) {
       console.error('[pi-studio] startup failed', error);
       try {
         dialog.showErrorBox(
-          'Pi Studio 无法启动',
+          'Weave 无法启动',
           `${detail}\n\n请确认旧实例已经完全退出后重试。如果问题持续，请保留应用数据目录中的数据库文件以便恢复。`,
         );
       } finally {

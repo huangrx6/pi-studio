@@ -146,6 +146,28 @@ export class CipherState {
   destroy(): void;
 }
 
+export function extractBinary(data: unknown): Uint8Array | null;
+
+export class ClientNoiseChannel {
+  constructor(options: {
+    mode: 'XXpsk0' | 'IK';
+    localStatic: Keypair;
+    remoteStaticPublicKey?: Uint8Array;
+    psk?: Uint8Array;
+    handshakeTimeoutMs?: number;
+    sendRaw: (bytes: Uint8Array) => void;
+    onReady: (remotePub: Uint8Array) => void;
+    onMessage: (msg: Record<string, unknown>) => void;
+    onFatal: (reason: string) => void;
+  });
+  readonly state: 'handshaking' | 'ready' | 'closed';
+  readonly remoteStaticPub: Uint8Array | null;
+  start(caps?: string[]): void;
+  handleBinary(bytes: Uint8Array): void;
+  sendJson(obj: Record<string, unknown>): void;
+  destroy(): void;
+}
+
 export class HandshakeState {
   constructor(options: {
     protocolName: 'Noise_XXpsk0_25519_ChaChaPoly_SHA256' | 'Noise_IK_25519_ChaChaPoly_SHA256';

@@ -9,7 +9,6 @@ const {
   PLUGIN_INSTALL_DIRECTORY,
   STUDIO_CACHE_DIR,
   STUDIO_DATA_DIRECTORY,
-  STUDIO_LOGS_DIR,
   STUDIO_MANAGED_DATA_DIR,
   logsDirectory,
   modelCatalogsDirectory,

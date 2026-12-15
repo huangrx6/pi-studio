@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" stroke-linejoin="round" stroke-linecap="round">
+<path fill="#d9ecea" d="M0 0h100v100H0z"/>
+<path d="M10 89C19 67 4 12 50 12S81 65 90 89Z" fill="#242e40" stroke="#242e40" stroke-width="2.6"/>
+<path d="M41 69L40 82Q50 94 60 82L59 69Z" fill="#ffdcc0" stroke="#242e40" stroke-width="2.6"/><path d="M42 73V82Q51 85 58 77V72Z" fill="#242e40" stroke="#242e40" stroke-width="0"/>
+<path d="M8 104Q12 84 40 81H60Q88 84 92 104Z" fill="#397b7c" stroke="#242e40" stroke-width="2.6"/><path d="M32 84Q49 104 68 84" fill="none" stroke="#fffdf7" stroke-width="2"/>
+<ellipse cx="24" cy="54" rx="8" ry="9" fill="#ffdcc0" stroke="#242e40" stroke-width="2.5"/><ellipse cx="76" cy="54" rx="8" ry="9" fill="#ffdcc0" stroke="#242e40" stroke-width="2.5"/><path d="M24 45C24 23 33 15 50 15S76 23 76 45L74 55C72 70 61 79 50 79S28 70 26 55Z" fill="#ffdcc0" stroke="#242e40" stroke-width="2.6"/>
+<ellipse cx="33" cy="59" rx="5" ry="2.7" fill="#db8a6c"/><ellipse cx="67" cy="59" rx="5" ry="2.7" fill="#db8a6c"/>
+<ellipse cx="31" cy="60" rx="1.1" ry="1.1" fill="#242e40"/><ellipse cx="35" cy="60" rx="1.1" ry="1.1" fill="#242e40"/><ellipse cx="39" cy="58" rx="1.1" ry="1.1" fill="#242e40"/><ellipse cx="61" cy="60" rx="1.1" ry="1.1" fill="#242e40"/><ellipse cx="65" cy="60" rx="1.1" ry="1.1" fill="#242e40"/><ellipse cx="69" cy="58" rx="1.1" ry="1.1" fill="#242e40"/>
+<path d="M34 42Q38 40 42 41M58 41Q62 40 66 42" fill="none" stroke="#242e40" stroke-width="2.7"/>
+<ellipse cx="39" cy="51" rx="2.65" ry="3.8" fill="#242e40"/><ellipse cx="61" cy="51" rx="2.65" ry="3.8" fill="#242e40"/><path d="M50 52L48 58L51 59" fill="none" stroke="#242e40" stroke-width="2.1"/>
+<path d="M44 65Q50 70 56 65" fill="none" stroke="#242e40" stroke-width="2.6"/>
+<path d="M19 49Q13 13 49 12Q86 12 81 49L74 55L71 36L47 37L45 27L42 37H29L25 55Z" fill="#242e40" stroke="#242e40" stroke-width="2.6"/>
+<ellipse cx="50" cy="11" rx="9" ry="9" fill="#fffdf7" stroke="#242e40" stroke-width="2"/><path d="M20 35Q19 11 50 12T80 35Z" fill="#397b7c" stroke="#242e40" stroke-width="2.6"/><path d="M17 29Q50 25 83 29V40Q50 36 17 40Z" fill="#fffdf7" stroke="#242e40" stroke-width="2.6"/>
+</svg>

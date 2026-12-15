@@ -4,6 +4,7 @@ const {
   computeCostFromRates,
   extractCatalogCost,
   normalizeModelIdForInference,
+  normalizeModelPricingConfig,
   resolveModelPricing,
   settleRequestEventCost,
 } = require('../../electron/main/domains/usage/pricing-engine.cjs');
@@ -135,6 +136,57 @@ test('P2: user CNY model pricing freezes native CNY amount and converts USD accu
   assert.ok(Math.abs(settled.costUsd - (5.2 / 7.2)) < 1e-6);
 });
 
+test('model factor follows live prices, scales every tier once and replaces the source default', () => {
+  const provider = { id: 'example', pricingMultiplier: 0.5, pricingCurrency: 'CNY' };
+  const cost = { input: 2, output: 10, cacheRead: 0.8, cacheWrite: 2.5, cacheWrite1h: 4,
+    tiers: [{ inputTokensAbove: 200_000, input: 4, output: 15, cacheRead: 1, cacheWrite: 3, cacheWrite1h: 8 }] };
+  const context = { provider, modelId: 'm', exactCatalogSources: [{ id: 'm', cost }], fxRate: 7 };
+  const pricing = { billingMode: 'auto', pricingMultiplier: 0.25 };
+  const modelRow = { pricing };
+  assert.deepEqual(normalizeModelPricingConfig(JSON.stringify(pricing)), pricing);
+  assert.equal(resolveModelPricing(context).usdCost.input, 1);
+  const resolved = resolveModelPricing({ ...context, modelRow });
+  assert.equal(resolved.modelMultiplier, 0.25);
+  assert.equal(resolved.providerMultiplier, 1);
+  assert.equal(resolved.usdCost.cacheWrite1h, 1);
+  assert.equal(resolved.rates.input, 3.5);
+  assert.deepEqual(resolved.usdCost.tiers[0], { inputTokensAbove: 200_000, input: 1, output: 3.75, cacheRead: 0.25, cacheWrite: 0.75, cacheWrite1h: 2 });
+  const bill = settleRequestEventCost({ modelId: 'm', input: 500_000, cacheWrite: 500_000, cacheWrite1h: 500_000 }, { ...context, modelRow });
+  assert.equal(bill.costNative, 10.5);
+  assert.equal(bill.costUsd, 1.5);
+  assert.equal(bill.costBreakdown.modelMultiplier, 0.25);
+  assert.equal(bill.costBreakdown.providerMultiplier, undefined);
+  cost.input = 4;
+  assert.equal(resolveModelPricing({ ...context, modelRow }).usdCost.input, 1);
+  assert.equal(resolveModelPricing({ ...context, modelRow: { pricing: { pricingMultiplier: 1 } } }).usdCost.input, 4);
+  assert.equal(resolveModelPricing({ ...context, modelRow: { pricing: { input: 8, pricingMultiplier: 0.1 } } }).usdCost.input, 8);
+});
+
+test('model multiplier cannot invent prices or discount provider bills, subscriptions or free models', () => {
+  const context = { provider: { id: 'gateway', pricingMultiplier: 0.5 },
+    modelId: 'anthropic/claude-sonnet-4-6', allCatalogs: SAMPLE_OFFICIAL_CATALOG,
+    modelRow: { pricing: { pricingMultiplier: 0.25 } } };
+  const request = { providerId: 'gateway', modelId: context.modelId, input: 1_000_000 };
+  const estimate = settleRequestEventCost(request, context);
+  assert.equal(estimate.costUsd, 0.75);
+  assert.equal(estimate.pricingStatus, 'catalog_inferred');
+  assert.equal(estimate.costBreakdown.pricingStatus, 'catalog_inferred');
+  assert.equal(estimate.costBreakdown.modelMultiplier, 0.25);
+  const actual = settleRequestEventCost({ ...request, costFromProvider: true, cost: 5 }, context);
+  assert.equal(actual.costUsd, 5);
+  assert.equal(actual.pricingStatus, 'provider_reported');
+  assert.equal(resolveModelPricing({ ...context, allCatalogs: [] }).pricingStatus, 'unpriced');
+  assert.equal(resolveModelPricing({ ...context, provider: { allowInferredPricing: false } }).pricingStatus, 'unpriced');
+  for (const billingMode of ['free', 'plan']) {
+    const result = settleRequestEventCost(request, { ...context, provider: { billingMode } });
+    assert.equal(result.pricingStatus, billingMode);
+    assert.equal(result.costUsd, 0);
+  }
+  for (const value of [0, -1, 0.00001, 'bad', 1001]) {
+    assert.equal(normalizeModelPricingConfig({ pricingMultiplier: value }), null);
+  }
+});
+
 test('P3/P4: tiered long-context pricing, 1h cache write, and OpenAI service_tier multipliers', () => {
   // Gemini > 200k input jumps to tier 2 (input=4, output=18, cacheRead=0.4)
   const over200k = settleRequestEventCost({
@@ -174,6 +226,21 @@ test('P3/P4: tiered long-context pricing, 1h cache write, and OpenAI service_tie
   });
   assert.equal(priority.costUsd, 4);
   assert.equal(priority.breakdown.serviceTierMultiplier, 2);
+});
+
+test('a vendor-qualified ID prefers its own reference over earlier relay quotes', () => {
+  const relay = { id: 'other', models: [{ id: 'claude-sonnet-4-6', cost: { input: 10 } }] };
+  const ref = resolveModelPricing({
+    provider: { id: 'example' }, modelId: 'anthropic/claude-sonnet-4-6:thinking',
+    allCatalogs: [[relay], SAMPLE_OFFICIAL_CATALOG],
+  });
+  assert.equal(ref.matchedRef, 'anthropic/claude-sonnet-4-6');
+  assert.equal(ref.rates.input, 3);
+  const exact = resolveModelPricing({
+    provider: { id: 'example' }, modelId: 'anthropic/claude-sonnet-4-6:thinking',
+    allCatalogs: [[relay], SAMPLE_OFFICIAL_CATALOG], exactCatalogSources: relay.models,
+  });
+  assert.equal(exact.rates.input, 10);
 });
 
 test('P5: relay base-model inference normalizes prefixes and applies provider multiplier', () => {

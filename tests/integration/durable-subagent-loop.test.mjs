@@ -375,9 +375,12 @@ test('a referenced role receives its saved model, Harness, skill subset and allo
     fs.writeFileSync(path.join(dir, 'SKILL.md'), ['---', 'name: ' + name, 'description: ' + name, '---', 'Instructions'].join('\n'));
   }
   const skill = discoverSkills(workspace).skills.find(row => row.name === 'role-selected');
+  const { turnNote } = require('../../electron/main/domains/team/team-turn-context.cjs');
+  assert.throws(() => turnNote({ workspace }, {}, '/skill:role-selected', []), /未启用技能/);
+  assert.match(turnNote({ workspace }, {}, '/skill:role-selected', [skillReferenceId(skill)]), /Instructions/);
   saveHarnessProfile({ id: 'review-probe', name: '评审', sectionOverrides: { preamble: 'ROLE_HARNESS_CANARY' } });
   setSubagentConfig('user', '', { defaultMode: 'foreground', worktreeIsolation: 'off', allowedTools: [], defaultModel: '', defaultThinking: '' });
-  const role = saveSubagentProfile({ name: '评审专员', avatarId: 'olive-braids', description: '审阅指定改动',
+  const role = saveSubagentProfile({ name: '评审专员', avatarId: 'weave-17', description: '审阅指定改动',
     instructions: 'ROLE_INSTRUCTIONS_CANARY', model: 'faux/specialist', skills: [skillReferenceId(skill)],
     mcpServers: ['docs'], harnessId: 'review-probe' }).at(-1);
   const durable = await import('@earendil-works/pi-durable');
@@ -397,7 +400,7 @@ test('a referenced role receives its saved model, Harness, skill subset and allo
   const models = createModels();
   models.setProvider(faux.provider);
   let childRequest;
-  faux.setResponses([
+  const delegateResponses = [
     () => fauxAssistantMessage(fauxToolCall('subagent', { profileId: role.id, action: 'run', task: '审阅样例。' },
       { id: 'invoke-role' }), { stopReason: 'toolUse' }),
     (context, _options, _state, model) => {
@@ -405,12 +408,33 @@ test('a referenced role receives its saved model, Harness, skill subset and allo
       return fauxAssistantMessage('审阅完成');
     },
     () => fauxAssistantMessage('收到角色结果'),
-  ]);
+  ];
   const harness = await Harness.open(new MemoryStorage(), { models, registry }, BACKGROUND_CONTEXT);
   try {
     const parent = await harness.root(BACKGROUND_CONTEXT, { agent: { cwd: workspace, model: { provider: 'faux', modelId: 'parent' },
       extensions, tools: [...coding.tools, ...docs.tools, ...other.tools, manager.tools.find(item => item.name === 'subagent')] } });
-    const mention = resolveProfileMentions('@[agent:' + role.id + '|olive-braids|旧称] 请审阅', true);
+    // A role used as the executor also supplies the prompt sections on a
+    // root conversation. Clear that role before using the same root to delegate.
+    const { executionRole, setExecutionRole } = require('../../electron/main/domains/subagents/index.cjs');
+    const runtime = { durable, context: BACKGROUND_CONTEXT };
+    const requests = [];
+    faux.setResponses([1, 2].map(() => context => {
+      // Durable retains prior system messages as part of the transcript.
+      requests.push(JSON.stringify(context.messages.findLast(m => m.role === 'system')));
+      return fauxAssistantMessage('完成');
+    }));
+    for (const executor of [executionRole(role.id, workspace), null]) {
+      await setExecutionRole(parent, runtime, executor);
+      const turn = await parent.submit({ type: 'input', content: '检查角色范围。' }, BACKGROUND_CONTEXT);
+      assert.equal((await turn.wait(BACKGROUND_CONTEXT)).status, 'done');
+    }
+    assert.match(requests[0], /ROLE_HARNESS_CANARY/);
+    assert.match(requests[0], /role-selected/);
+    assert.doesNotMatch(requests[0], /role-unselected/);
+    assert.doesNotMatch(requests[1], /ROLE_HARNESS_CANARY/);
+    assert.match(requests[1], /role-unselected/);
+    faux.setResponses(delegateResponses);
+    const mention = resolveProfileMentions('@[agent:' + role.id + '|weave-17|旧称] 请审阅', true);
     const submission = await parent.submit({ type: 'input', content: mention.readable + '\n' + mention.routing }, BACKGROUND_CONTEXT);
     assert.equal((await submission.wait(BACKGROUND_CONTEXT)).status, 'done');
     const token = createProtocol(durable).Subagents;
@@ -442,7 +466,7 @@ test('a referenced role receives its saved model, Harness, skill subset and allo
     assert.equal(failure?.isError, true);
     assert.match(JSON.stringify(failure.content), /模型已停用或移除/);
     assert.equal(Object.keys((await harness.snapshot(token, parent.id, BACKGROUND_CONTEXT)).agents).length, 1);
-    const changed = saveSubagentProfile({ ...role, name: '已改名', avatarId: 'black-hime', instructions: 'NEW_ROLE_INSTRUCTIONS' }).at(-1);
+    const changed = saveSubagentProfile({ ...role, name: '已改名', avatarId: 'weave-15', instructions: 'NEW_ROLE_INSTRUCTIONS' }).at(-1);
     removeSubagentProfile(changed);
     const replay = await manager.tools.find(item => item.name === 'subagent').execute({
       action: 'run', profileId: role.id, task: '审阅样例。',
@@ -465,7 +489,7 @@ test('Durable enforces different file access for two roles and revokes write on 
   const workspace = path.join(temporary, 'role-permissions');
   fs.mkdirSync(workspace);
   fs.writeFileSync(path.join(workspace, 'source.txt'), 'FILE_READ_PROBE');
-  const role = (name, allowedTools) => saveSubagentProfile({ name, avatarId: 'indigo-bob', description: '文件访问核验',
+  const role = (name, allowedTools) => saveSubagentProfile({ name, avatarId: 'weave-01', description: '文件访问核验',
     instructions: '', model: 'parent', harnessId: '', skills: [], mcpServers: null,
     runtimeOverrides: { allowedTools, maxThinking: 'off' } }).at(-1);
   const reader = role('读取资料', 'read-only'), writer = role('编写资料', 'read-write');

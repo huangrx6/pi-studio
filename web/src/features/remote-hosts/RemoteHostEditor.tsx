@@ -314,6 +314,12 @@ export function RemoteHostEditor({
       title={host ? '编辑远程主机' : '添加远程主机'}
       description="支持直接粘贴 root@IP:端口 或 ssh 命令自动识别。"
       action={probeAfterSave ? '保存并测试连接' : '保存'}
+      confirmSave={!!host && (host.host !== hostAddr.trim() || host.username !== username.trim()
+        || host.port !== Number(portText) || authMethod !== initialAuth || !!password || !!passphrase || !!privateKeyContent) && {
+        title: '更新远程连接？',
+        description: `后续连接将使用 ${username.trim()}@${hostAddr.trim()}:${portText.trim()} 及更新后的身份验证配置。`,
+        confirmLabel: probeAfterSave ? '保存并测试连接' : '更新连接',
+      }}
       busyAction="正在保存…"
       busy={busy}
       dirty={dirty}
@@ -325,6 +331,7 @@ export function RemoteHostEditor({
     >
       <div className="remote-form-sections">
         <section className="remote-form-section">
+          <h3>连接信息</h3>
           <div className="remote-editor-grid">
             <label className="remote-field">
               <span>主机名称</span>
@@ -486,71 +493,81 @@ export function RemoteHostEditor({
         </section>
 
         <section className="remote-form-section">
-          <div className="remote-field">
-            <span>卡片封面配图（自动适配深浅主题，支持自定义上传）</span>
-            <div className="rh-cover-picker" role="radiogroup" aria-label="选择主机卡片封面">
-              {hostCoverPresets.map((preset) => {
-                const selected = coverChoice.kind === 'preset' && coverChoice.id === preset.id;
-                return (
-                  <button
-                    key={preset.id}
-                    type="button"
-                    role="radio"
-                    aria-checked={selected}
-                    className={`rh-cover-tile${selected ? ' is-selected' : ''}`}
-                    onClick={() => setCoverChoice({ kind: 'preset', id: preset.id })}
-                  >
-                    <span className="rh-cover-thumb">
-                      <img src={preset.dark} alt="" className="rh-cover-thumb-img is-dark-art" />
-                      <img src={preset.light} alt="" className="rh-cover-thumb-img is-light-art" />
-                      {selected && (
+          <details className="remote-advanced-disclosure">
+            <summary>
+              <ChevronDown aria-hidden="true" />
+              <span>外观 · 卡片封面</span>
+              <small>
+                {coverChoice.kind === 'custom'
+                  ? '自定义封面'
+                  : (hostCoverPresets.find((preset) => preset.id === coverChoice.id)?.label || '算力棱柱')}
+              </small>
+            </summary>
+            <div className="remote-advanced-body">
+              <div className="rh-cover-picker" role="radiogroup" aria-label="选择主机卡片封面">
+                {hostCoverPresets.map((preset) => {
+                  const selected = coverChoice.kind === 'preset' && coverChoice.id === preset.id;
+                  return (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={selected}
+                      className={`rh-cover-tile${selected ? ' is-selected' : ''}`}
+                      onClick={() => setCoverChoice({ kind: 'preset', id: preset.id })}
+                    >
+                      <span className="rh-cover-thumb">
+                        <img src={preset.dark} alt="" className="rh-cover-thumb-img is-dark-art" />
+                        <img src={preset.light} alt="" className="rh-cover-thumb-img is-light-art" />
+                        {selected && (
+                          <span className="rh-cover-check" aria-hidden="true">
+                            <Check />
+                          </span>
+                        )}
+                      </span>
+                      <span className="rh-cover-label">{preset.label}</span>
+                    </button>
+                  );
+                })}
+
+                <button
+                  type="button"
+                  className={`rh-cover-tile is-upload${coverChoice.kind === 'custom' ? ' is-selected' : ''}`}
+                  onClick={() => { void handleChooseCover(); }}
+                >
+                  <span className="rh-cover-thumb">
+                    {coverChoice.kind === 'custom' && customCoverSrc(coverChoice) ? (
+                      <>
+                        <img src={customCoverSrc(coverChoice)} alt="" className="rh-cover-thumb-img is-custom-art" />
                         <span className="rh-cover-check" aria-hidden="true">
                           <Check />
                         </span>
-                      )}
-                    </span>
-                    <span className="rh-cover-label">{preset.label}</span>
-                  </button>
-                );
-              })}
-
-              <button
-                type="button"
-                className={`rh-cover-tile is-upload${coverChoice.kind === 'custom' ? ' is-selected' : ''}`}
-                onClick={() => { void handleChooseCover(); }}
-              >
-                <span className="rh-cover-thumb">
-                  {coverChoice.kind === 'custom' && customCoverSrc(coverChoice) ? (
-                    <>
-                      <img src={customCoverSrc(coverChoice)} alt="" className="rh-cover-thumb-img is-custom-art" />
-                      <span className="rh-cover-check" aria-hidden="true">
-                        <Check />
+                      </>
+                    ) : (
+                      <span className="rh-cover-upload-icon" aria-hidden="true">
+                        <ImagePlus />
                       </span>
-                    </>
-                  ) : (
-                    <span className="rh-cover-upload-icon" aria-hidden="true">
-                      <ImagePlus />
-                    </span>
-                  )}
-                </span>
-                <span className="rh-cover-label">
-                  {coverChoice.kind === 'custom' ? '更换自定义图' : '自定义上传'}
-                </span>
-              </button>
-              <input
-                ref={coverInputRef}
-                type="file"
-                accept="image/*"
-                className="rh-visually-hidden"
-                onChange={(event) => {
-                  const picked = event.target.files?.[0];
-                  event.target.value = '';
-                  void handleUploadCoverFallback(picked);
-                }}
-              />
+                    )}
+                  </span>
+                  <span className="rh-cover-label">
+                    {coverChoice.kind === 'custom' ? '更换自定义图' : '自定义上传'}
+                  </span>
+                </button>
+                <input
+                  ref={coverInputRef}
+                  type="file"
+                  accept="image/*"
+                  className="rh-visually-hidden"
+                  onChange={(event) => {
+                    const picked = event.target.files?.[0];
+                    event.target.value = '';
+                    void handleUploadCoverFallback(picked);
+                  }}
+                />
+              </div>
+              <MediaUploadHint variant="cover" compact />
             </div>
-            <MediaUploadHint variant="cover" compact />
-          </div>
+          </details>
         </section>
 
         <section className="remote-form-section">

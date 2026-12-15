@@ -314,3 +314,74 @@ test('conversation metrics summary filters sub-50ms and single-chunk TPS outlier
     cleanup();
   }
 });
+
+test('readConversationMetricsSummary aggregates parallel thread branches and reports latestContextTokens', () => {
+  const { db, cleanup } = createTempDb();
+  try {
+    const mainConv = db.insertConversation({
+      id: '301',
+      publicId: 'team-task-t42',
+      workspace: '/tmp/proj',
+      kind: 'durable',
+      title: '[团队 #42] 主分支',
+    });
+    const branchConv = db.insertConversation({
+      id: '302',
+      publicId: 'team-task-t42-branch-r2',
+      workspace: '/tmp/proj',
+      kind: 'durable',
+      title: '[团队 #42] 并行分支',
+    });
+
+    handleCompletedModelRequest({
+      requestId: 'thread-main-1',
+      at: 1_760_000_100_000,
+      finishedAt: 1_760_000_102_000,
+      conversationId: String(mainConv.id),
+      status: 'done',
+      providerId: 'openai',
+      modelId: 'gpt-4o',
+      tps: 100,
+      ttftMs: 400,
+      durationMs: 2_000,
+      input: 4_000,
+      output: 500,
+      cacheRead: 1_000,
+      cacheWrite: 0,
+      cost: 0.02,
+    }, { database: db, allCatalogs: [], broadcast: false });
+
+    handleCompletedModelRequest({
+      requestId: 'thread-branch-1',
+      at: 1_760_000_110_000,
+      finishedAt: 1_760_000_113_000,
+      conversationId: String(branchConv.id),
+      status: 'done',
+      providerId: 'openai',
+      modelId: 'gpt-4o',
+      tps: 140,
+      ttftMs: 300,
+      durationMs: 3_000,
+      input: 6_000,
+      output: 800,
+      cacheRead: 2_000,
+      cacheWrite: 200,
+      cost: 0.03,
+    }, { database: db, allCatalogs: [], broadcast: false });
+
+    const single = readConversationMetricsSummary({ conversationId: mainConv.publicId }, { database: db });
+    assert.equal(single.latestContextTokens, 5_500);
+    assert.equal(single.latestContextAt, 1_760_000_102_000);
+    assert.equal(single.steps, 1);
+
+    const threadAgg = readConversationMetricsSummary({ conversationId: 'thread:t42' }, { database: db });
+    assert.equal(threadAgg.hasData, true);
+    assert.equal(threadAgg.steps, 2);
+    assert.equal(threadAgg.branchCount, 2);
+    assert.equal(threadAgg.totalTokens, 5_500 + 9_000);
+    assert.equal(threadAgg.peakTps, 140);
+    assert.equal(threadAgg.primaryConversationId, 'team-task-t42');
+  } finally {
+    cleanup();
+  }
+});

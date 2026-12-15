@@ -9,14 +9,14 @@ export type MenuAction = {
   id?: string; dividerBefore?: boolean; navigation?: 'forward' | 'back';
   iconUrl?: string; shortcut?: string[];
 };
-type MenuPosition =
+export type MenuPosition =
   | { x: number; y: number; anchor?: HTMLElement; placement?: never }
   | { anchor: HTMLElement; placement: 'above' | 'below'; x?: never; y?: never };
 
 export type ActionMenuBounds = { left: number; top: number; right: number; bottom: number };
 
-export function ActionMenu({ x, y, items, align = 'start', anchor, placement, bounds, className = '', id, label, initialFocus, topLayer, onClose }: MenuPosition & {
-  align?: 'start' | 'end'; items: MenuAction[]; bounds?: ActionMenuBounds; className?: string; id?: string; label?: string; initialFocus?: string; topLayer?: boolean; onClose: () => void;
+export function ActionMenu({ x, y, items, align = 'start', anchor, placement, bounds, className = '', id, label, hint, maxHeight = Infinity, initialFocus, topLayer, onClose }: MenuPosition & {
+  align?: 'start' | 'end'; items: MenuAction[]; bounds?: ActionMenuBounds; className?: string; id?: string; label?: string; hint?: string; maxHeight?: number; initialFocus?: string; topLayer?: boolean; onClose: () => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const active = useSurfaceActive();
@@ -44,14 +44,14 @@ export function ActionMenu({ x, y, items, align = 'start', anchor, placement, bo
         const above = Math.max(0, rect.top - gap - minTop);
         const below = Math.max(0, maxBottom - rect.bottom - gap);
         const preferAbove = placement === 'above';
-        const fullHeight = menu.scrollHeight + menu.offsetHeight - menu.clientHeight;
+        const fullHeight = Math.min(maxHeight, menu.scrollHeight + menu.offsetHeight - menu.clientHeight);
         const fits = fullHeight <= (preferAbove ? above : below);
         const showAbove = fits ? preferAbove : above >= below;
-        menu.style.maxHeight = (showAbove ? above : below) + 'px';
+        menu.style.maxHeight = Math.min(maxHeight, showAbove ? above : below) + 'px';
         left = align === 'end' ? rect.right - menu.offsetWidth : rect.left;
         top = showAbove ? rect.top - gap - menu.offsetHeight : rect.bottom + gap;
       } else {
-        menu.style.maxHeight = Math.max(0, maxBottom - minTop) + 'px';
+        menu.style.maxHeight = Math.min(maxHeight, Math.max(0, maxBottom - minTop)) + 'px';
         left = align === 'end' ? x - menu.offsetWidth : x;
         top = y;
       }
@@ -62,7 +62,9 @@ export function ActionMenu({ x, y, items, align = 'start', anchor, placement, bo
     const resize = placement ? new ResizeObserver(positionMenu) : null;
     resize?.observe(menu);
     const first = menu.querySelector<HTMLButtonElement>('button:not(:disabled)');
-    (menu.querySelector<HTMLButtonElement>('[data-initial-focus]:not(:disabled)') ?? first ?? menu).focus({ preventScroll: true });
+    const selected = menu.querySelector<HTMLButtonElement>('[data-initial-focus]:not(:disabled)');
+    (selected ?? first ?? menu).focus({ preventScroll: true });
+    selected?.scrollIntoView({ block: 'nearest' });
     const outside = (event: PointerEvent) => {
       if (!menu.contains(event.target as Node) && !anchor?.contains(event.target as Node)) { skipRestore.current = true; closeRef.current(); }
     };
@@ -81,10 +83,10 @@ export function ActionMenu({ x, y, items, align = 'start', anchor, placement, bo
         restoreDismissedFocus(previous);
       }
     };
-  }, [x, y, align, anchor, placement, bounds, active]);
+  }, [x, y, align, anchor, placement, bounds, active, initialFocus, maxHeight]);
   if (!active) return null;
   return createPortal(<PopoverSurface ref={ref} topLayer={Boolean(topLayer || portalTarget.matches('dialog, .settings-overlay') || anchor?.closest?.('[popover]'))} id={id}
-    className={`action-menu ${className}`.trim()} role="menu" aria-label={label ?? (anchor?.getAttribute('aria-label') || undefined)} tabIndex={-1} onKeyDown={event => {
+    className={`action-menu ${className}`.trim()} role="menu" aria-description={hint} aria-label={label ?? (anchor?.getAttribute('aria-label') || undefined)} tabIndex={-1} onKeyDown={event => {
     if (isComposingKey(event.nativeEvent)) return;
     const back = items.find(item => item.navigation === 'back');
     if (event.key === 'Escape' || (event.key === 'ArrowLeft' && back)) {
@@ -107,7 +109,9 @@ export function ActionMenu({ x, y, items, align = 'start', anchor, placement, bo
       buttons[next]?.focus();
       buttons[next]?.scrollIntoView({ block: 'nearest' });
     }
-  }}>{items.map((item, index) => {
+  }}>
+    {hint && <small aria-hidden="true" className="action-menu-hint">{hint}</small>}
+    {items.map((item, index) => {
     const Icon = item.icon ?? (item.navigation === 'back' ? ChevronLeft : item.destructive ? Trash2 : null);
     return <Fragment key={item.id ?? item.label}>
       {item.dividerBefore && index > 0 && <div className="popover-divider" role="separator" />}

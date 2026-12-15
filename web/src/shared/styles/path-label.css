@@ -1,0 +1,23 @@
+code.studio-path {
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  direction: rtl;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  user-select: all;
+}
+:where(dd, div, span):has(> code.studio-path) { min-width: 0; }
+
+.studio-filename {
+  display: flex;
+  align-items: baseline;
+  min-width: 0;
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.studio-filename > span { overflow: hidden; text-overflow: ellipsis; }
+.studio-filename > span + span { flex: none; max-width: min(8ch, 50%); }

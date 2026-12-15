@@ -783,7 +783,7 @@ export function useConversationController(foundation: AppFoundation) {
     const folded = opener.closest('.is-sidebar-collapsed .shell-sidebar');
     if (!folded && opener.isConnected) restoreDismissedFocus(opener);
     if (folded || document.activeElement === document.body) {
-      restoreDismissedFocus(document.querySelector<HTMLButtonElement>('.app > .content-region:not([hidden]) .sidebar-expand'));
+      restoreDismissedFocus(document.querySelector<HTMLButtonElement>('.spatial-header [aria-expanded], .app > .content-region:not([hidden]) .sidebar-expand'));
     }
   }, [settingsOpen]);
 
@@ -849,7 +849,7 @@ export function useConversationController(foundation: AppFoundation) {
   const {
     refreshConversationList,
     sidebarAction,
-    restoreArchivedConversation,
+    undoArchive, restoreArchivedConversation,
     permanentlyDeleteArchivedConversation,
     deleteArchivedGroup,
   } = useSidebarActions({
@@ -1095,7 +1095,7 @@ export function useConversationController(foundation: AppFoundation) {
     conversationSubscriptionError,
     refreshConversationList,
     sidebarAction,
-    restoreArchivedConversation,
+    undoArchive, restoreArchivedConversation,
     permanentlyDeleteArchivedConversation,
     deleteArchivedGroup,
     sidebarActions, openWorktree,

@@ -1,0 +1,117 @@
+/* Local to the content pane. Navigation, the window controls and the dock remain available. */
+.page-mask {
+  --veil: var(--spatial-paper, var(--surface));
+  --ink: color-mix(in srgb, var(--accent) 82%, var(--text));
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: inherit;
+  isolation: isolate;
+  container-type: size;
+  visibility: hidden;
+  pointer-events: none;
+  opacity: 0;
+  color: var(--muted);
+  background: color-mix(in srgb, var(--veil) 69%, transparent);
+  backdrop-filter: blur(9px) saturate(.85);
+}
+.page-mask[data-loading=true] {
+  visibility: visible;
+  opacity: 1;
+  pointer-events: auto;
+}
+.page-mask-content {
+  position: relative;
+  width: 100%;
+  display: grid;
+  justify-items: center;
+  gap: var(--space-4);
+  padding: var(--space-4);
+  text-align: center;
+  font: var(--font-label);
+  letter-spacing: .015em;
+}
+.page-mask-orbit {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  background: linear-gradient(145deg, color-mix(in srgb, var(--ink) 8%, var(--veil)), var(--veil) 85%);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 13%, transparent),
+    0 5px 26px color-mix(in srgb, var(--ink) 10%, transparent);
+}
+.page-mask-orbit::before,
+.page-mask-orbit::after {
+  content: "";
+  position: absolute;
+  border-radius: inherit;
+}
+.page-mask-orbit::before {
+  inset: -70px;
+  z-index: -1;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--ink) 11%, transparent), transparent);
+}
+.page-mask-orbit::after {
+  inset: -1px;
+  background: conic-gradient(from 30deg, transparent 42%, var(--ink) 95%, transparent);
+  mask: radial-gradient(closest-side, transparent calc(100% - 2px), currentColor calc(100% - 1px));
+}
+.page-mask-orbit .studio-weave {
+  width: 29px;
+  height: 29px;
+  background: linear-gradient(110deg, var(--ink) 30%, color-mix(in srgb, var(--ink) 48%, var(--veil)), var(--ink) 70%) 100% 50% / 260% 100%;
+}
+/* Keep the mark centered while the caption leaves and the result comes into focus. */
+.page-mask-content > [role=status] { min-height: 1lh; }
+.page-mask-wait {
+  position: absolute;
+  top: calc(100% - var(--space-2));
+  display: grid;
+  justify-items: center;
+  gap: var(--space-3);
+  font: var(--font-description);
+}
+@container (height < 300px) {
+  .page-mask-wait { position: static; }
+  .page-mask-orbit { width: 44px; height: 44px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-reduced-motion=true]) .page-mask {
+    transition: opacity 180ms ease-out, visibility 0s linear 180ms;
+  }
+  :root:not([data-reduced-motion=true]) .page-mask[data-loading=true] {
+    transition: opacity 160ms ease-out;
+    @starting-style { opacity: 0; }
+  }
+  :root:not([data-reduced-motion=true]) .page-mask-content {
+    opacity: 0;
+    transform: translateY(4px);
+    transition: opacity 100ms ease-out, transform 100ms ease-out;
+  }
+  :root:not([data-reduced-motion=true]) .page-mask[data-loading=true] .page-mask-content {
+    opacity: 1;
+    transform: none;
+    transition: opacity 200ms ease-out 95ms, transform 220ms var(--studio-ease-out) 95ms;
+    @starting-style { opacity: 0; transform: translateY(4px); }
+  }
+  :root:not([data-reduced-motion=true]) .page-mask-wait {
+    animation: studio-show var(--studio-enter-duration) var(--studio-ease-out) both;
+  }
+  :root:not([data-reduced-motion=true]) .page-mask[data-loading=true] .page-mask-orbit::after {
+    animation: page-orbit 1.5s linear infinite;
+  }
+  :root:not([data-reduced-motion=true]) .page-mask[data-loading=true] .studio-weave {
+    animation: page-gleam 1.9s ease-in-out infinite;
+  }
+}
+@keyframes page-orbit { to { transform: rotate(1turn); } }
+@keyframes page-gleam { 0%, 12% { background-position: 100% 50%; } 84%, 100% { background-position: 0 50%; } }
+@media (forced-colors: active) {
+  .page-mask { background: Canvas; color: CanvasText; }
+}
+

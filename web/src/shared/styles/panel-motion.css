@@ -1,0 +1,62 @@
+/* Reserve docked panel space in one layout pass rather than animating slot width
+   frame-by-frame (which causes auto-fill card grids to oscillate across column
+   breakpoints during open/close). Keep entrance/exit motion GPU-composited on
+   the panel itself. */
+.studio-panel-slot {
+  flex: none;
+  width: calc(min(var(--panel-width), 100% - 560px) + var(--spatial-gutter));
+  pointer-events: none;
+}
+.studio-panel-slot[data-files] {
+  width: min(var(--panel-width), 100% - 480px);
+}
+.studio-panel-slot:is([data-floating], [data-closing]) { width: 0; }
+@media (width <= 1040px) {
+  .studio-panel-slot { display: none; }
+}
+:is(.studio-panel-frame, .spatial-files) {
+  --panel-travel: 20px;
+  transition-property: translate, opacity;
+  transition-duration: var(--studio-panel-duration);
+  transition-timing-function: var(--studio-panel-easing);
+}
+:is(.studio-panel-frame[data-floating], .studio-sheet:not([data-page], [data-expanded]) .studio-panel-frame) {
+  --panel-travel: calc(100% + var(--spatial-gutter, 8px));
+}
+:is(.studio-panel-frame:not([data-floating]), .spatial-files)[data-closing] {
+  z-index: 20;
+}
+:is(.studio-panel-frame, .spatial-files)[data-closing] {
+  pointer-events: none;
+  translate: var(--panel-travel) 0;
+  opacity: 0;
+}
+:is(.studio-panel-frame, .spatial-files)[data-resizing]:not([data-closing]) {
+  transition: none;
+}
+.studio-sheet[data-page] .studio-panel-frame,
+.spatial-files[data-maximized=true] { --panel-travel: 32px; }
+.studio-sheet[data-expanded] .studio-panel-frame {
+  --panel-travel: 0px;
+  transition-property: scale, opacity;
+  transition-duration: var(--studio-enter-duration);
+  transition-timing-function: var(--settings-motion-in);
+}
+.studio-sheet[data-expanded] .studio-panel-frame[data-closing] {
+  scale: 0.972;
+  opacity: 0;
+}
+@starting-style {
+  :is(.studio-panel-frame, .spatial-files):not([data-resizing]) {
+    translate: var(--panel-travel) 0;
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-reduced-motion=true]) {
+    --studio-panel-duration: 0ms;
+    --studio-sheet-duration: 0ms;
+    --studio-enter-duration: 0ms;
+  }
+}
+

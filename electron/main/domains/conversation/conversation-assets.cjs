@@ -13,7 +13,7 @@ const IMAGE_EXTENSIONS = {
   'image/avif': 'avif', 'image/svg+xml': 'svg', 'image/bmp': 'bmp', 'image/tiff': 'tiff',
 };
 const hash = value => createHash('sha256').update(value).digest('hex');
-const ownedId = value => /^[a-zA-Z0-9-]{1,80}$/.test(String(value || ''));
+const ownedId = value => /^[a-zA-Z0-9_-]{1,160}$/.test(String(value || ''));
 
 function filename(value) {
   const name = path.basename(String(value || '').replaceAll('\\', '/')).normalize('NFC')

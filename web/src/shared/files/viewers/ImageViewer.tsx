@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Grid2x2,
@@ -8,7 +8,6 @@ import {
   ZoomOut,
 } from 'lucide-react';
 import type { FilePreviewResult } from '../../../types/file-preview-types';
-import { clampZoom, formatZoomPercent } from './viewer-bytes';
 import '../../styles/file-viewers.css';
 
 export function ImageViewer({ file }: { file: FilePreviewResult }) {
@@ -19,16 +18,27 @@ export function ImageViewer({ file }: { file: FilePreviewResult }) {
   const [rotation, setRotation] = useState(0);
   const [checkerboard, setCheckerboard] = useState(false);
   const [natural, setNatural] = useState<{ width: number; height: number } | null>(null);
+  const [viewport, setViewport] = useState({ width: 0, height: 0 });
   const [panning, setPanning] = useState(false);
   const panOriginRef = useRef<{ x: number; y: number; scrollLeft: number; scrollTop: number } | null>(null);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     setFailed(false);
     setMode('fit');
     setScale(1);
     setRotation(0);
     setNatural(null);
   }, [file.dataUrl]);
+
+  useEffect(() => {
+    const stage = stageRef.current;
+    if (!stage) return;
+    const observer = new ResizeObserver(([{ contentRect }]) => {
+      setViewport({ width: contentRect.width, height: contentRect.height });
+    });
+    observer.observe(stage);
+    return () => observer.disconnect();
+  }, [file.dataUrl, failed]);
 
   if (!file.dataUrl) {
     return (
@@ -50,9 +60,16 @@ export function ImageViewer({ file }: { file: FilePreviewResult }) {
 
   const isManual = mode === 'manual';
 
+  const turned = rotation % 180 !== 0;
+  const width = natural ? (turned ? natural.height : natural.width) : 0;
+  const height = natural ? (turned ? natural.width : natural.height) : 0;
+  const fit = width && height ? Math.min(3, viewport.width / width, viewport.height / height) : 0;
+  const zoom = isManual ? scale : fit;
+  const minZoom = Math.min(fit, 0.1);
+
   function stepZoom(delta: number) {
     setMode('manual');
-    setScale((prev) => clampZoom(prev + delta, 0.25, 4));
+    setScale(prev => Math.min(4, Math.max(minZoom, (isManual ? prev : fit) * (1.25 ** (delta / 0.25)))));
   }
 
   return (
@@ -69,7 +86,7 @@ export function ImageViewer({ file }: { file: FilePreviewResult }) {
             className="fv-bar-btn"
             aria-label="缩小"
             title="缩小"
-            disabled={isManual && scale <= 0.25}
+            disabled={!zoom || zoom <= minZoom}
             onClick={() => stepZoom(-0.25)}
           >
             <ZoomOut />
@@ -89,14 +106,14 @@ export function ImageViewer({ file }: { file: FilePreviewResult }) {
               }
             }}
           >
-            {mode === 'fit' ? '适应' : formatZoomPercent(scale)}
+            {mode === 'fit' ? '适应' : Math.round(scale * 100) + '%'}
           </button>
           <button
             type="button"
             className="fv-bar-btn"
             aria-label="放大"
             title="放大"
-            disabled={isManual && scale >= 4}
+            disabled={!zoom || zoom >= 4}
             onClick={() => stepZoom(0.25)}
           >
             <ZoomIn />
@@ -169,33 +186,35 @@ export function ImageViewer({ file }: { file: FilePreviewResult }) {
           setPanning(false);
         }}
       >
-        <img
-          className={`fv-image-canvas${mode === 'fit' ? ' is-fit' : ''}`}
-          src={file.dataUrl}
-          alt={file.name}
-          draggable={false}
-          style={{
-            width: isManual && natural ? `${Math.round(natural.width * scale)}px` : undefined,
-            height: isManual && natural ? `${Math.round(natural.height * scale)}px` : undefined,
-            transform: rotation ? `rotate(${rotation}deg)` : undefined,
-          }}
-          onLoad={(event) => {
-            const img = event.currentTarget;
-            if (img.naturalWidth && img.naturalHeight) {
-              setNatural({ width: img.naturalWidth, height: img.naturalHeight });
-            }
-          }}
-          onDoubleClick={() => {
-            if (mode === 'fit') {
-              setMode('manual');
-              setScale(1);
-            } else {
-              setMode('fit');
-              setScale(1);
-            }
-          }}
-          onError={() => setFailed(true)}
-        />
+        <div className="fv-image-bounds" style={{ width: width * zoom, height: height * zoom }}>
+          <img
+            className="fv-image-canvas"
+            src={file.dataUrl}
+            alt={file.name}
+            draggable={false}
+            style={{
+              width: (natural?.width ?? 0) * zoom,
+              height: (natural?.height ?? 0) * zoom,
+              transform: `translate(-50%, -50%) rotate(${rotation}deg)`,
+            }}
+            onLoad={(event) => {
+              const img = event.currentTarget;
+              if (img.naturalWidth && img.naturalHeight) {
+                setNatural({ width: img.naturalWidth, height: img.naturalHeight });
+              }
+            }}
+            onDoubleClick={() => {
+              if (mode === 'fit') {
+                setMode('manual');
+                setScale(1);
+              } else {
+                setMode('fit');
+                setScale(1);
+              }
+            }}
+            onError={() => setFailed(true)}
+          />
+        </div>
       </div>
     </div>
   );

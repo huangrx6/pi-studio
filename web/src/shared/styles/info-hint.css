@@ -33,44 +33,19 @@
   outline-offset: 2px;
 }
 
-.info-hint-tooltip {
-  position: absolute;
-  z-index: 80;
-  display: none;
-  top: calc(100% + 7px);
-  left: 0;
-  width: max-content;
+.info-hint + .button-hint[popover] {
   max-width: min(280px, calc(100vw - 32px));
   padding: 8px 10px;
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-control);
   background: var(--overlay-surface);
-  box-shadow: var(--shadow-dialog);
-  color: var(--text);
-  font-size: var(--text-description);
-  line-height: var(--leading-normal);
+  font: var(--font-description);
   text-align: left;
   white-space: normal;
-  pointer-events: none;
+  position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
 }
 
-.info-hint.is-top .info-hint-tooltip {
-  top: auto;
-  bottom: calc(100% + 7px);
-}
-
-.info-hint.is-end .info-hint-tooltip {
-  right: 0;
-  left: auto;
-}
-
-.info-hint:hover .info-hint-tooltip,
-.info-hint:focus-visible:not([data-pointer-dismiss]):not([data-suppress-hint]) .info-hint-tooltip {
-  display: block;
-  animation: info-hint-in 120ms ease-out;
-}
-
-@keyframes info-hint-in {
-  from { opacity: 0; transform: translateY(-2px); }
-  to { opacity: 1; transform: translateY(0); }
-}
+.info-hint.is-start + .button-hint { justify-self: start; }
+.info-hint.is-end + .button-hint { justify-self: end; }
+.info-hint.is-start.is-bottom + .button-hint { position-area: bottom span-right; }
+.info-hint.is-end.is-bottom + .button-hint { position-area: bottom span-left; }
+.info-hint.is-start.is-top + .button-hint { position-area: top span-right; }
+.info-hint.is-end.is-top + .button-hint { position-area: top span-left; }

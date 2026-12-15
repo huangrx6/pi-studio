@@ -4,24 +4,24 @@ const { getHarnessProfile, getHarnessStore, getPermissionProfilesSnapshot, getSu
 const { getToolProfilesSnapshot } = require('../tools/index.cjs');
 const { normalizeRoleOverrides, resolveRoleDefaults, SUBAGENT_TOOL_NAMES } = require('./subagent-config.cjs');
 const { discoverSkills, skillReferenceId } = require('../skills/index.cjs');
-const { avatarCatalog } = require('./avatars.cjs');
+const { rolePortraits, portraitId } = require('../../core/role-portraits.cjs');
 
 // This library belongs to the Studio user. Project resources are resolved again
 // in the invoking workspace, using the permissions effective for that request.
 const LIBRARY_KEY = 'studio.subagentProfiles.v1';
 const inherited = { model: '', mcpServers: null, skills: null, harnessId: '', toolProfileId: '', permissionProfileId: '', revision: 1 };
 const starters = [
-  { ...inherited, id: '81a1c938-91b8-4a09-9622-ae1b2ec32ef5', name: '代码审阅', avatarId: 'indigo-bob',
+  { ...inherited, id: '81a1c938-91b8-4a09-9622-ae1b2ec32ef5', name: '代码审阅', avatarId: 'weave-01',
     description: '检查改动中的行为回归，给出可复现的验证步骤。',
     instructions: '按影响程度列出发现，注明相关文件、触发条件和验证方法。' },
-  { ...inherited, id: 'b9afc879-f3c5-4885-b967-4af779a3c164', name: '资料研究', avatarId: 'sage-braid',
+  { ...inherited, id: 'b9afc879-f3c5-4885-b967-4af779a3c164', name: '资料研究', avatarId: 'weave-09',
     description: '查阅项目文档与外部资料，整理可以追溯的结论。',
     instructions: '优先查阅一手材料，标注来源，并区分直接证据与推断。' },
 ];
 
 function listSubagentProfiles() {
   return getStudioDatabase().getSetting(LIBRARY_KEY, structuredClone(starters))
-    .map(row => ({ toolProfileId: '', permissionProfileId: '', runtimeOverrides: {}, ...row }));
+    .map(row => ({ toolProfileId: '', permissionProfileId: '', runtimeOverrides: {}, ...row, avatarId: portraitId(row.avatarId) }));
 }
 
 function textField(value, label, limit, required = false) {
@@ -45,21 +45,28 @@ function existingProfile(profiles, id, revision) {
   return profile;
 }
 
-function saveSubagentProfile(input = {}) {
+function inTransaction(write) {
   const db = getStudioDatabase();
-  return db.transaction(() => {
+  return db.db.isTransaction ? write(db) : db.transaction(() => write(db));
+}
+
+// The management service can allocate an ID for migration. Ordinary edits
+// must provide a current revision, and cannot recreate a deleted profile.
+function writeProfile(input, importId = '') {
+  return inTransaction(db => {
     const profiles = listSubagentProfiles();
     const prior = input.id ? existingProfile(profiles, input.id, input.revision) : null;
-    if (!Object.hasOwn(avatarCatalog, input.avatarId)) throw new Error('请选择一个内置头像');
+    if (importId && profiles.some(row => row.id === importId)) throw new Error('角色 ID 已存在');
+    if (!Object.hasOwn(rolePortraits, input.avatarId)) throw new Error('请选择一个内置头像');
     const model = textField(input.model, '模型', 256);
     if (model && model !== 'parent' && !/^[^\s/]+\/.+$/u.test(model)) throw new Error('请选择有效的模型');
-    const name = textField(input.name, '名称', 48, true);
+    const name = textField(input.name, '名称', 100, true);
     if (/[\r\n\t]/u.test(name)) throw new Error('角色名称须在一行内');
     const next = {
-      id: prior?.id ?? randomUUID(),
+      id: prior?.id || importId || randomUUID(),
       revision: (prior?.revision || 0) + 1,
       name, avatarId: input.avatarId, model,
-      description: textField(input.description, '职责描述', 180, true),
+      description: textField(input.description, '职责描述', 500, true),
       instructions: textField(input.instructions, '角色指令', 16000),
       mcpServers: resourceList(input.mcpServers, 'MCP 服务'),
       skills: resourceList(input.skills, '技能'),
@@ -69,22 +76,30 @@ function saveSubagentProfile(input = {}) {
       runtimeOverrides: normalizeRoleOverrides(input.runtimeOverrides === undefined ? prior?.runtimeOverrides : input.runtimeOverrides),
     };
     if (profiles.some(row => row.id !== next.id && row.name.toLocaleLowerCase() === name.toLocaleLowerCase())) {
-      throw new Error('已有同名子智能体，请换一个名称');
+      throw new Error('已有同名智能体，请换一个名称');
     }
-    const result = prior ? profiles.map(row => row.id === next.id ? next : row) : [...profiles, next];
-    db.setSetting(LIBRARY_KEY, result);
-    return result;
+    const rows = prior ? profiles.map(row => row.id === next.id ? next : row) : [...profiles, next];
+    db.setSetting(LIBRARY_KEY, rows);
+    return { rows, profile: next };
   });
 }
 
+function saveSubagentProfile(input = {}) {
+  return writeProfile(input).rows;
+}
+
+function importSubagentProfile({ id, ...fields }) {
+  if (!id || typeof id !== 'string') throw new Error('缺少原角色 ID');
+  return writeProfile(fields, id).profile;
+}
+
 function removeSubagentProfile({ id, revision }) {
-  const db = getStudioDatabase();
-  return db.transaction(() => {
+  return inTransaction(db => {
     const profiles = listSubagentProfiles();
     existingProfile(profiles, id, revision);
-    const result = profiles.filter(row => row.id !== id);
-    db.setSetting(LIBRARY_KEY, result);
-    return result;
+    const rows = profiles.filter(row => row.id !== id);
+    db.setSetting(LIBRARY_KEY, rows);
+    return rows;
   });
 }
 
@@ -136,7 +151,7 @@ function readableRoleMentions(text) {
 }
 
 // The presentation fields travel with drafts and history. Only the ID is authoritative.
-function resolveProfileMentions(text, canDelegate) {
+function collectProfileMentions(text, canDelegate = true) {
   const mentions = new Map();
   const display = text.replace(MENTION, (match, id) => {
     if (!id) return match; // A quoted file path may itself contain a mention-like filename.
@@ -146,12 +161,16 @@ function resolveProfileMentions(text, canDelegate) {
     const label = profile.name.replace(/[%[\]|]/gu, encodeURIComponent);
     return `${match[0]}[agent:${id}|${profile.avatarId}|${label}]`;
   });
-  const readable = readableRoleMentions(display);
-  const routing = mentions.size ? [
+  return { display, readable: readableRoleMentions(display), profiles: [...mentions.values()] };
+}
+
+function resolveProfileMentions(text, canDelegate) {
+  const { display, readable, profiles } = collectProfileMentions(text, canDelegate);
+  const routing = profiles.length ? [
     'The user explicitly assigned work to these Studio roles. Invoke the subagent tool for each relevant assignment using its exact profileId. Give it the task and necessary context, then incorporate its result.',
-    ...Array.from(mentions.values(), ({ id, name, description }) => JSON.stringify({ profileId: id, name, description })),
+    ...profiles.map(({ id, name, description }) => JSON.stringify({ profileId: id, name, description })),
   ].join('\n') : '';
   return { display, readable, routing };
 }
 
-module.exports = { findSubagentProfile, listSubagentProfiles, removeSubagentProfile, readableRoleMentions, requestedProfile, resolveProfileMentions, roleHarness, roleResources, saveSubagentProfile };
+module.exports = { collectProfileMentions, findSubagentProfile, listSubagentProfiles, removeSubagentProfile, importSubagentProfile, readableRoleMentions, requestedProfile, resolveProfileMentions, roleHarness, roleResources, saveSubagentProfile };

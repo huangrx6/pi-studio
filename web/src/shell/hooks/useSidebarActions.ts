@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
 import type { ActionConfirmOptions } from '../../shared/ui/ConfirmDialog';
 import { useSettingsToast } from '../../shared/settings/SettingsToast';
@@ -189,11 +190,26 @@ export function useSidebarActions({
   }
 
   const stableRefreshConversationList = useStableCallback(refreshConversationList);
-  const stableSidebarAction = useStableCallback(sidebarAction);
+  // Archive toggles a flag. Only offer undo while the latest snapshot still shows it as archived.
+  const [lastArchived, setLastArchived] = useState<string | null>(null);
+  useEffect(() => {
+    if (!lastArchived) return;
+    const timer = window.setTimeout(() => setLastArchived(null), 6500);
+    return () => window.clearTimeout(timer);
+  }, [lastArchived]);
+  const undoArchive = lastArchived
+    ? workspaces.flatMap(row => row.sessions).find(item => item.id === lastArchived && item.archived)
+    : undefined;
+  const stableSidebarAction = useStableCallback(async (...args: Parameters<typeof sidebarAction>) => {
+    await sidebarAction(...args);
+    const [kind, id, action] = args;
+    if (kind === 'session' && action === 'archive') setLastArchived(id);
+  });
 
   return {
     refreshConversationList: stableRefreshConversationList,
     sidebarAction: stableSidebarAction,
+    undoArchive,
     restoreArchivedConversation,
     permanentlyDeleteArchivedConversation,
     deleteArchivedGroup,

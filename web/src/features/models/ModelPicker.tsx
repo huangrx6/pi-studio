@@ -5,19 +5,18 @@
  * 右栏同步展示当前模型的思考强度拖杆及所属来源的实时额度明细。
  * 选择左侧模型后保持面板打开，方便紧接着在右栏微调思考强度。
  */
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
-import { Check, ChevronRight, ChevronUp, SlidersHorizontal, TriangleAlert } from 'lucide-react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { ChevronRight, ChevronUp, SlidersHorizontal, TriangleAlert } from 'lucide-react';
 import { LoadingState } from '../../shared/ui/LoadingState';
-import { thinkingLabels, type ModelCatalog, type ModelOption, type ModelSelection, type ThinkingLevel } from '../../types/model-types';
+import { thinkingLabels, type ModelCatalog, type ModelSelection, type ThinkingLevel } from '../../types/model-types';
 import { computeAnchoredPopoverPlacement } from '../../shared/ui/PopoverSurface';
 import { createModelPickerRequests } from './model-picker-requests';
 import {
-  ProviderQuotaCompactSection,
   ProviderQuotaDialog,
-  ProviderQuotaGroupBadge,
   type QuotaProviderItem,
 } from './ProviderQuotaView';
-import { ThinkingIntensitySlider, resolveThinkingVisualTier } from './ThinkingIntensitySlider';
+import { ModelOptionList, ModelTuning, quotaForSelection } from './ModelChoices';
+import { resolveThinkingVisualTier } from './ThinkingIntensitySlider';
 import './styles/model-picker.css';
 
 /** App 通过斜杠命令请求选择器打开并聚焦指定区域。 */
@@ -34,7 +33,7 @@ export function ModelPicker({
   contextKey = scope,
   disabled,
   hidden,
-  quotaProviders = [],
+  quotaProviders: providedQuotas = [],
   loadCatalog,
   onSelectModel,
   onSelectThinking,
@@ -53,7 +52,7 @@ export function ModelPicker({
   loadCatalog: () => Promise<ModelCatalog>;
   onSelectModel: (id: string) => Promise<void>;
   onSelectThinking: (level: ThinkingLevel) => Promise<void>;
-  onManage: () => void;
+  onManage?: () => void;
   request?: ModelPickerRequest | null;
   onRequestHandled?: () => void;
 }) {
@@ -91,18 +90,8 @@ export function ModelPicker({
   const supportsThinking = selection.thinkingLevels.length > 1;
   const scopeTitle = scope === 'session' ? '当前会话模型' : '新对话默认模型';
 
-  const quotaByProvider = useMemo(
-    () => new Map(quotaProviders.map((item) => [item.id, item])),
-    [quotaProviders],
-  );
-  const currentProviderId = selection.modelRef ? selection.modelRef.split('/')[0] : '';
-  const activeQuotaProvider = useMemo<QuotaProviderItem | undefined>(() => {
-    if (!currentProviderId) return undefined;
-    const fromList = quotaByProvider.get(currentProviderId);
-    if (fromList) return fromList;
-    if (selection.quotaProvider?.id === currentProviderId) return selection.quotaProvider;
-    return undefined;
-  }, [currentProviderId, quotaByProvider, selection.quotaProvider]);
+  const quotaProviders = catalog?.quotaProviders ?? providedQuotas;
+  const activeQuotaProvider = quotaForSelection(selection, quotaProviders);
 
   function close(restoreFocus = true) {
     requestRef.current = requests.invalidate();
@@ -209,7 +198,7 @@ export function ModelPicker({
       }
       const anchorRect = (rootRef.current ?? triggerRef.current).getBoundingClientRect();
       const edge = 12;
-      const availableWidth = Math.max(260, Math.floor(rightBound - leftBound - edge * 2));
+      const availableWidth = Math.max(0, Math.floor(rightBound - leftBound - edge * 2));
       const width = Math.min(588, availableWidth);
       const compact = width < 500;
       const minRightEdge = leftBound + edge + width;
@@ -219,9 +208,16 @@ export function ModelPicker({
       setPlacement({ below: next.below, height: next.maxHeight, width, right, compact });
     };
     update();
+    const observer = new ResizeObserver(update);
+    const pane = triggerRef.current?.closest('.temporary-chat, .main');
+    if (pane) observer.observe(pane);
     window.addEventListener('resize', update);
     window.addEventListener('scroll', update, true);
-    return () => { window.removeEventListener('resize', update); window.removeEventListener('scroll', update, true); };
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', update);
+      window.removeEventListener('scroll', update, true);
+    };
   }, [open]);
 
   useLayoutEffect(() => {
@@ -255,18 +251,12 @@ export function ModelPicker({
   const options = (catalog?.models ?? []).filter(
     (item) => !enabled.length || enabled.includes(item.id) || item.id === selection.modelRef,
   );
-  const groups = new Map<string, { name: string; models: ModelOption[] }>();
-  for (const model of options) {
-    const group = groups.get(model.provider) ?? { name: model.providerName || model.provider, models: [] };
-    group.models.push(model);
-    groups.set(model.provider, group);
-  }
-
   return <div className="model-control" ref={rootRef} onBlur={(event) => {
     if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget as Node)) close(false);
   }}>
     <button
       ref={triggerRef}
+      type="button"
       className={`model-label ${open ? 'is-active' : ''} ${selection.unavailable ? 'is-unavailable' : ''}`}
       disabled={disabled || hidden}
       aria-label={scopeTitle}
@@ -317,34 +307,8 @@ export function ModelPicker({
             <div className="model-list" role="menu" aria-label="常用模型">
               {loading && !catalog ? (
                 <LoadingState className="model-picker-note">正在读取模型…</LoadingState>
-              ) : [...groups].map(([provider, group]) => (
-                <div className="model-group" role="group" aria-label={group.name} key={provider}>
-                  <div className="model-group-head">
-                    <span className="model-group-name" title={provider}>{group.name}</span>
-                    {quotaByProvider.has(provider) && (
-                      <ProviderQuotaGroupBadge id={provider} name={group.name} />
-                    )}
-                  </div>
-                  {group.models.map((item) => {
-                    const selected = item.id === selection.modelRef;
-                    return (
-                      <button
-                        type="button"
-                        role="menuitemradio"
-                        aria-checked={selected}
-                        aria-disabled={saving}
-                        key={item.id}
-                        title={item.id}
-                        className={`model-option ${selected ? 'is-selected' : ''}`}
-                        onClick={() => void choose(() => onSelectModel(item.id))}
-                      >
-                        <span>{item.name}</span>
-                        {selected && <Check aria-hidden="true" />}
-                      </button>
-                    );
-                  })}
-                </div>
-              ))}
+              ) : <ModelOptionList options={options} selectedId={selection.modelRef} providers={quotaProviders}
+                saving={saving} onSelectModel={id => void choose(() => onSelectModel(id))} />}
               {!loading && !catalogError && !options.length && (
                 <div className="model-picker-note">暂无可用模型</div>
               )}
@@ -356,7 +320,7 @@ export function ModelPicker({
               )}
             </div>
 
-            <button
+            {onManage && <button
               type="button"
               className="model-manage"
               onClick={() => { close(false); onManage(); }}
@@ -366,42 +330,14 @@ export function ModelPicker({
                 <span>管理常用模型</span>
               </span>
               <ChevronRight aria-hidden="true" />
-            </button>
+            </button>}
           </div>
 
-          <div className="model-picker-right">
-            {supportsThinking ? (
-              <ThinkingIntensitySlider
-                title="思考强度"
-                levels={selection.thinkingLevels}
-                value={selection.thinkingLevel}
-                effectiveLevel={selection.effectiveThinkingLevel}
-                defaultLevel={selection.defaultThinkingLevel}
-                disabled={loading || selection.unavailable || !selection.modelRef}
-                saving={saving}
-                onSelect={(level) => void choose(() => onSelectThinking(level))}
-              />
-            ) : (
-              <div className="model-thinking-unsupported">
-                <span className="model-thinking-unsupported-title">思考强度</span>
-                <span className="model-thinking-unsupported-note">当前模型不支持调节</span>
-              </div>
-            )}
-
-            {activeQuotaProvider && (
-              <ProviderQuotaCompactSection
-                id={activeQuotaProvider.id}
-                name={activeQuotaProvider.name}
-                hasMultipleProviders={quotaProviders.length > 1}
-                onOpenAll={() => {
-                  close(false);
-                  setAllQuotaOpen(true);
-                }}
-              />
-            )}
-
+          <ModelTuning selection={selection} providers={quotaProviders} loading={loading} saving={saving}
+            onOpenAll={() => { close(false); setAllQuotaOpen(true); }}
+            onSelectThinking={level => void choose(() => onSelectThinking(level))}>
             {error && <div className="model-picker-error" role="alert">{error}</div>}
-          </div>
+          </ModelTuning>
         </div>
       </div>
     )}

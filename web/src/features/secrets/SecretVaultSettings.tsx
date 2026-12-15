@@ -6,7 +6,6 @@ import { errorText } from '../../shared/lib/error-text';
 import { PreferenceGroup } from '../../shared/settings/PreferenceGroup';
 import { SettingsDialog } from '../../shared/settings/SettingsDialog';
 import { SettingsEmptyState } from '../../shared/settings/SettingsEmptyState';
-import { SecretVaultBadge } from '../../shared/settings/SettingsEmptyVisuals';
 import { SettingsPageHeader } from '../../shared/settings/SettingsPageHeader';
 import { useSettingsToast } from '../../shared/settings/SettingsToast';
 import './styles/secret-vault.css';
@@ -110,6 +109,7 @@ export function SecretVaultSettings() {
   return <div className="settings-preference-page secret-vault-page">
     <SettingsPageHeader
       title="密钥管理"
+      iconName="secrets"
       iconPosition="end"
       meta="在系统钥匙串加密保存密钥，以 {{secret:名称}} 引用。"
       actions={
@@ -122,7 +122,6 @@ export function SecretVaultSettings() {
           <Plus aria-hidden="true" /> 新增密钥
         </button>
       }
-      iconName="secrets"
     />
     <div className="settings-preference-groups">
       <PreferenceGroup
@@ -168,9 +167,9 @@ export function SecretVaultSettings() {
               variant="inline"
               bare
               className="secret-vault-empty"
-              visual={<SecretVaultBadge />}
-              title="还没有保存任何密钥"
-              description="把常用的 API 密钥或账号密码加密存在这里，需要时复制占位符即可安全引用。"
+              scene="secrets"
+              title="用占位符引用密钥"
+              description="保存密钥后，可以在配置中引用它。"
               aside={<code className="empty-state-pill">{'{{secret:NAME}}'}</code>}
               actions={
                 <button type="button" className="settings-save" onClick={() => openEditor('')}>
@@ -183,6 +182,7 @@ export function SecretVaultSettings() {
 
     {editorOpen && (
       <SettingsDialog
+        confirmSave={replacing && { title: '替换已有密钥？', description: '引用此密钥的服务将改用新值，原值无法恢复。', confirmLabel: '替换密钥' }}
         title={replacing ? `更新密钥 ${name.trim().toUpperCase()}` : '新增密钥'}
         description="密钥值仅加密保存在系统钥匙串中，界面不会再明文回显。"
         action={replacing ? '更新密钥' : '保存密钥'}

@@ -18,8 +18,7 @@ const path = require('node:path');
 const ROOT = path.join(__dirname, '../..');
 const ELECTRON_DIR = path.join(ROOT, 'electron/main');
 // 名称部分不允许出现 } ; =，避免跨语句匹配到下一个 require。
-const REQUIRE_PATTERN = /const\s*\{([^};=]*)\}\s*=\s*require\(\s*'(\.[^']+)'\s*\)/g;
-const LOCAL_REQUIRE_PATTERN = /require\(\s*'(\.[^']+)'\s*\)/g;
+const REQUIRE_PATTERN = /const\s*\{([^};=]*)\}\s*=\s*require\(\s*(['"])(\.[^'"]+)\2\s*\)/g;
 const ANY_LOCAL_REQUIRE_PATTERN = /require\(\s*(['"])(\.[^'"]+)\1\s*\)/g;
 const SOURCE_EXTENSIONS = new Set(['.cjs', '.mjs', '.js']);
 
@@ -33,7 +32,7 @@ function collectImports(file) {
       .map((part) => part.trim())
       .filter(Boolean)
       .map((part) => part.split(':')[0].trim());
-    imports.push({ file, target: path.resolve(path.dirname(file), match[2]), names });
+    imports.push({ file, target: path.resolve(path.dirname(file), match[3]), names });
   }
   return imports;
 }
@@ -66,8 +65,8 @@ function reachableSources(entries) {
     if (!file || visited.has(file)) continue;
     visited.add(file);
     const source = fs.readFileSync(file, 'utf8');
-    for (const match of source.matchAll(LOCAL_REQUIRE_PATTERN)) {
-      const target = resolveLocal(file, match[1]);
+    for (const match of source.matchAll(ANY_LOCAL_REQUIRE_PATTERN)) {
+      const target = resolveLocal(file, match[2]);
       if (target) pending.push(target);
     }
   }
@@ -200,20 +199,25 @@ test('capability internals are imported only through their public index', () => 
   );
 });
 
-test('cross-domain imports go through target domain index.cjs', () => {
+test('core stays independent and business imports go through the target domain index.cjs', () => {
   const violations = [];
   let checked = 0;
 
   for (const file of electronSources()) {
     const sourceRel = path.relative(ELECTRON_DIR, file).split(path.sep).join('/');
-    if (!sourceRel.startsWith('domains/')) continue;
-    const sourceDomain = sourceRel.split('/')[1];
+    // ipc/index.cjs 负责组装各领域注册器，其余 IPC 处理器使用公共入口。
+    if (sourceRel === 'ipc/index.cjs' || !/^(domains|core|services|runtime|ipc)\//.test(sourceRel)) continue;
+    const sourceDomain = sourceRel.startsWith('domains/') ? sourceRel.split('/')[1] : null;
     const source = fs.readFileSync(file, 'utf8');
 
     for (const match of source.matchAll(ANY_LOCAL_REQUIRE_PATTERN)) {
       const resolved = resolveLocal(file, match[2]);
       if (!resolved) continue;
       const targetRel = path.relative(ELECTRON_DIR, resolved).split(path.sep).join('/');
+      if (sourceRel.startsWith('core/') && !targetRel.startsWith('core/')) {
+        violations.push(`${sourceRel} -> ${targetRel} (core must not depend on application layers)`);
+        continue;
+      }
       if (!targetRel.startsWith('domains/')) continue;
       const parts = targetRel.split('/');
       const targetDomain = parts[1];

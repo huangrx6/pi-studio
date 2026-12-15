@@ -19,6 +19,7 @@ module.exports = defineLazyFacade({
     'createDesktopControlTools',
   ]],
   [() => require('./service/policy.cjs'), [
+    'clearSessionAllowApps',
     'getDesktopControlPreferences',
   ]],
 ]);

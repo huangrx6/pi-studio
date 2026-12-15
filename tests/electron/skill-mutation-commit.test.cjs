@@ -3,7 +3,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const Module = require('node:module');
-const vm = require('node:vm');
+const { loadSettingsIpc } = require('./helpers/settings-ipc.cjs');
 const test = require('node:test');
 
 const temporary = fs.mkdtempSync(path.join(os.tmpdir(), 'pi-studio-skill-commit-'));
@@ -39,17 +39,15 @@ async function prepared(name, scope = 'project', version = '1.0.0') {
 function ipcHarness() {
   const calls = [], state = { fail: '', selected: '', canceled: false };
   const failure = phase => { if (state.fail === phase) throw new Error('raw-private-diagnostic'); };
-  const source = fs.readFileSync(path.resolve(__dirname, '../../electron/main/ipc/settings.cjs'), 'utf8'), handlers = new Map(), module = { exports: {} };
+  const handlers = new Map();
   const dependencies = {
     electron: { ipcMain: { handle: (key, fn) => handlers.set(key, fn) }, dialog: { showOpenDialog: async () => ({ canceled: state.canceled, filePaths: [state.selected] }) }, webContents: { getAllWebContents: () => [{ isDestroyed: () => false, send() { failure('notify'); } }] } },
-    '../core/state.cjs': { DEFAULT_CWD: workspace }, '../core/studio-db.cjs': { getStudioDatabase },
-    '../runtime/durable-runtime.cjs': { refreshExtensionRuntime: async () => { failure('runtime'); } },
-    '../services/settings.cjs': { settingsSnapshot: async cwd => { failure('snapshot'); return { cwd, skills: skills.discoverSkills(cwd).skills }; } },
-    '../domains/extensions/extension-install-recovery.cjs': { createExtensionInstallRecovery: () => ({}) },
-    '../domains/skills/index.cjs': { ...skills, ...Object.fromEntries(['importSkill', 'removeSkill', 'setSkillTrusted', 'installPreparedSkill'].map(name => [name, (...args) => { calls.push({ name, args }); return skills[name](...args); }])) },
+    'core/state.cjs': { DEFAULT_CWD: workspace }, 'core/studio-db.cjs': { getStudioDatabase },
+    'runtime/durable-runtime.cjs': { refreshExtensionRuntime: async () => { failure('runtime'); } },
+    'services/settings.cjs': { settingsSnapshot: async cwd => { failure('snapshot'); return { cwd, skills: skills.discoverSkills(cwd).skills }; } },
+    'domains/skills/index.cjs': { ...skills, ...Object.fromEntries(['importSkill', 'removeSkill', 'setSkillTrusted', 'installPreparedSkill'].map(name => [name, (...args) => { calls.push({ name, args }); return skills[name](...args); }])) },
   };
-  vm.runInNewContext(source, { module, exports: module.exports, require: id => dependencies[id] || (id.startsWith('node:') ? require(id) : {}) });
-  module.exports.registerSettingsIpc();
+  loadSettingsIpc('skills', id => dependencies[id] || {}).registerSkillsIpc();
   return { calls, state, call: (name, ...args) => handlers.get(name)({}, ...args) };
 }
 

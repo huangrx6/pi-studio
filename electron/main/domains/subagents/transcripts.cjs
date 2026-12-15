@@ -7,7 +7,8 @@
  */
 
 const { modelUsageTotals } = require('../usage/index.cjs');
-const { legacyAvatar } = require('./avatars.cjs');
+const { portraitId } = require('../../core/role-portraits.cjs');
+const { conversationAvatar } = require('./avatars.cjs');
 const { admitQueuedReporters, stopBackgroundRequests } = require('./queue.cjs');
 const { runDefaults } = require('./role-runtime.cjs');
 const {
@@ -223,7 +224,7 @@ async function childDto(record, info, index, runtimeOverride, overrides = {}) {
   const durableUsage = modelUsageTotals(usage);
   return {
     key: childKey(record.id),
-    avatarId: overrides.avatarId || legacyAvatar(record.id),
+    avatarId: portraitId(overrides.avatarId, conversationAvatar(record.id)),
     runId: String(overrides.runId || task?.id || record.id),
     index,
     agent: overrides.agent || info?.call?.name || 'subagent',

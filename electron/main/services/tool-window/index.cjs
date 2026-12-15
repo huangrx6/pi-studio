@@ -5,9 +5,9 @@ const { pathToFileURL } = require('node:url');
 const { app, BaseWindow, Menu, WebContentsView, dialog, ipcMain, powerMonitor, screen, shell } = require('electron');
 const { DEV, getWindow } = require('../../core/state.cjs');
 const { getStudioDatabase } = require('../../core/studio-db.cjs');
-const { resolveBrowserOpenUrl } = require('../../domains/browser/service/open-target.cjs');
+const { resolveBrowserOpenUrl } = require('../../domains/browser/index.cjs');
 const { normalizeExternalHttpUrl } = require('../../core/external-url.cjs');
-const { isAllowedLocalHtmlUrl } = require('../../domains/browser/local-html.cjs');
+const { isAllowedLocalHtmlUrl } = require('../../domains/browser/index.cjs');
 const { installRendererSecurity, showMainWindow } = require('../window/index.cjs');
 const {
   fitToolBounds, dragToolBounds, placementForBounds, detachedToolBounds, restoreDetachedToolBounds, MIN_WIDTH, MIN_HEIGHT,
@@ -24,7 +24,7 @@ const {
 } = require('./settings.cjs');
 
 const groups = new Set();
-let context = { key: 'studio', title: 'Pi Studio' };
+let context = { key: 'studio', title: 'Weave' };
 let activeKey = context.key;
 let toolView;
 let host;
@@ -162,7 +162,7 @@ function projectAgentStageMountStates() {
 
 function projectAgentTabStates() {
   try {
-    return require('../../domains/browser/service/queue.cjs').getBrowserTabStates?.() || {};
+    return require('../../domains/browser/index.cjs').getBrowserTabStates?.() || {};
   } catch {
     return {};
   }
@@ -209,7 +209,7 @@ function ensureSystemLayoutSync() {
 function ensureBrowserControlSubscription() {
   if (browserControlUnsub) return;
   try {
-    const { subscribeBrowserControl } = require('../../domains/browser/service/queue.cjs');
+    const { subscribeBrowserControl } = require('../../domains/browser/index.cjs');
     if (typeof subscribeBrowserControl === 'function') {
       browserControlUnsub = subscribeBrowserControl(() => {
         if (toolView || browserStages.size > 0) publish();
@@ -220,7 +220,7 @@ function ensureBrowserControlSubscription() {
 
 function projectGlobalPaused() {
   try {
-    return Boolean(require('../../domains/browser/service/queue.cjs').isBrowserControlPaused?.());
+    return Boolean(require('../../domains/browser/index.cjs').isBrowserControlPaused?.());
   } catch {
     return false;
   }
@@ -310,7 +310,7 @@ function normalizeOriginMeta(origin) {
   const originKey = typeof origin.key === 'string' && origin.key && origin.key !== 'studio'
     ? origin.key.slice(0, 512)
     : undefined;
-  const originTitle = typeof origin.title === 'string' && origin.title.trim() && origin.title !== 'Pi Studio' && origin.title !== '浮动工作区'
+  const originTitle = typeof origin.title === 'string' && origin.title.trim() && origin.title !== 'Weave' && origin.title !== '浮动工作区'
     ? origin.title.trim().slice(0, 120)
     : undefined;
   const originCwd = typeof origin.cwd === 'string' && origin.cwd.trim()
@@ -381,7 +381,7 @@ function openTab(group, request, { agentOwnerKey, origin } = {}) {
   let requestedUrl = request.url;
   if (kind === 'browser' && !requestedUrl && !request.library) {
     try {
-      const { getBrowserPreferences } = require('../../domains/browser/service/settings.cjs');
+      const { getBrowserPreferences } = require('../../domains/browser/index.cjs');
       const homepage = getBrowserPreferences().defaultHomepage;
       if (homepage) requestedUrl = homepage;
     } catch {
@@ -522,7 +522,7 @@ function createDetachedWindow(prefs) {
     ...(restored || initial.bounds),
     minWidth: Math.min(MIN_WIDTH, area.width),
     minHeight: Math.min(MIN_HEIGHT, area.height),
-    title: '浮动工作区 · Pi Studio',
+    title: '浮动工作区 · Weave',
     backgroundColor: host.getBackgroundColor(),
     autoHideMenuBar: true,
     show: false,
@@ -946,7 +946,7 @@ function showBrowserStageWindow(stage) {
     const mainWin = getWindow();
     const refBounds = mainWin && !mainWin.isDestroyed?.() ? mainWin.getBounds() : { x: 0, y: 0, width: 1200, height: 800 };
     const area = screen.getDisplayMatching(refBounds).workArea;
-    const window = new BaseWindow({ show: false, title: 'AI 浏览器 · Pi Studio', autoHideMenuBar: true,
+    const window = new BaseWindow({ show: false, title: 'AI 浏览器 · Weave', autoHideMenuBar: true,
       width: Math.min(area.width, 1000), height: Math.min(area.height, 720) });
     browserStageWindow = window;
     const fit = () => {
@@ -1111,7 +1111,7 @@ function closeTabs(group, ids, keepId) {
   for (const tab of previous) {
     if (tab.agentOwnerKey && closing.has(tab.id)) closeBrowserStage(tab.id);
     if (toolView && tab.kind === 'terminal' && closing.has(tab.id)) {
-      require('../../domains/terminal/ipc.cjs').closeTerminalForOwner(toolView.webContents.id, tab.id);
+      require('../../domains/terminal/index.cjs').closeTerminalForOwner(toolView.webContents.id, tab.id);
     }
   }
   publish();
@@ -1171,7 +1171,7 @@ async function command(key, value) {
     else if (value.kind === 'restart') {
       const tab = group.tabs.find(item => item.kind === 'terminal' && item.id === value.id);
       if (!tab) return;
-      require('../../domains/terminal/ipc.cjs').closeTerminalForOwner(toolView.webContents.id, tab.id);
+      require('../../domains/terminal/index.cjs').closeTerminalForOwner(toolView.webContents.id, tab.id);
       tab.id = randomUUID();
       group.active = tab.id;
     } else if (value.kind === 'hide') { hideTools(); return; }
@@ -1268,7 +1268,7 @@ function adoptDraftTools(cwd, publicId, title) {
     // Keep the native webview's ancestor in the same DOM position. Reordering
     // a mounted webview in Chromium destroys and recreates its guest.
     group.context = { ...group.context, key, cwd, sessionId: publicId, title };
-    require('../../domains/browser/service/tabs.cjs').adoptBrowserTabs(oldKey, key);
+    require('../../domains/browser/index.cjs').adoptBrowserTabs(oldKey, key);
   }
   const globalGroup = groupByKey('studio');
   if (globalGroup) {
@@ -1286,7 +1286,7 @@ function adoptDraftTools(cwd, publicId, title) {
       }
     }
     if (changed) {
-      require('../../domains/browser/service/tabs.cjs').adoptBrowserTabs(oldKey, key);
+      require('../../domains/browser/index.cjs').adoptBrowserTabs(oldKey, key);
       save(globalGroup);
     }
   }
@@ -1301,19 +1301,19 @@ function forgetToolWindowOwners(keys) {
     closeTabs(global, global.tabs.filter(tab => keys.includes(tab.agentOwnerKey)).map(tab => tab.id));
   }
   for (const key of keys) {
-    try { require('../../domains/browser/service/queue.cjs').endBrowserSession(key); } catch { /* ignore */ }
+    try { require('../../domains/browser/index.cjs').endBrowserSession(key); } catch { /* ignore */ }
     const group = groupByKey(key);
     if (!group) continue;
     for (const tab of group.tabs) {
-      if (tab.kind === 'terminal' && toolView) require('../../domains/terminal/ipc.cjs').closeTerminalForOwner(toolView.webContents.id, tab.id);
+      if (tab.kind === 'terminal' && toolView) require('../../domains/terminal/index.cjs').closeTerminalForOwner(toolView.webContents.id, tab.id);
       if (tab.kind === 'browser') {
         closeBrowserStage(tab.id);
-        try { require('../../domains/browser/service/tabs.cjs').unregisterBrowserTab(tab.id); } catch { /* ignore */ }
+        try { require('../../domains/browser/index.cjs').unregisterBrowserTab(tab.id); } catch { /* ignore */ }
       }
     }
     groups.delete(group);
     if (key === context.key) {
-      context = { key: 'studio', title: 'Pi Studio' };
+      context = { key: 'studio', title: 'Weave' };
       activeKey = effectiveOwner(context).key;
     }
   }
@@ -1382,7 +1382,7 @@ function detectChildCommandsByPpid(pids) {
 }
 
 async function inspectActiveToolActivity() {
-  const localTerminals = require('../../domains/terminal/ipc.cjs').listRunningLocalTerminals();
+  const localTerminals = require('../../domains/terminal/index.cjs').listRunningLocalTerminals();
   const remoteHosts = require('../../domains/remote-hosts/index.cjs');
   const remoteTerminals = remoteHosts.listRunningRemoteTerminals();
   const tunnelCount = remoteHosts.activeRemoteTunnelCount();
@@ -1391,7 +1391,7 @@ async function inspectActiveToolActivity() {
   const terminals = [...localTerminals, ...remoteTerminals].map((session) => {
     const match = findToolTab(session.id);
     const ownerKey = match?.tab?.originKey || match?.group?.context?.key || 'studio';
-    const ownerTitle = match?.tab?.originWorkspaceName || match?.tab?.originTitle || match?.group?.context?.title || 'Pi Studio';
+    const ownerTitle = match?.tab?.originWorkspaceName || match?.tab?.originTitle || match?.group?.context?.title || 'Weave';
     const tabTitle = match?.tab?.customTitle || match?.tab?.title || session.title || '终端';
     const childProcesses = session.pid ? (childMap.get(session.pid) || []) : [];
     const ownerScope = ownerKey === 'studio' && !match?.tab?.originWorkspaceName ? 'studio' : 'session';
@@ -1508,7 +1508,7 @@ async function confirmQuitIfToolsActive() {
   }
   const { response } = await dialog.showMessageBox(undefined, {
     type: 'warning',
-    title: '确认退出 Pi Studio',
+    title: '确认退出 Weave',
     message: `当前有 ${summaryParts.join('，且有 ')}。是否确认退出？`,
     detail: lines.join('\n'),
     buttons: ['退出并保留标签', '退出并清空终端标签', '取消'],
@@ -1531,7 +1531,7 @@ function registerToolWindowIpc() {
     assertSender(event, getWindow()?.webContents);
     if (typeof next?.key !== 'string' || !next.key || next.key.length > 8192) throw new Error('无效会话');
     const previousEffectiveKey = effectiveOwner(context).key;
-    context = { key: next.key, title: String(next.title || 'Pi Studio'), cwd: next.cwd, sessionId: next.sessionId, workspaces: next.workspaces };
+    context = { key: next.key, title: String(next.title || 'Weave'), cwd: next.cwd, sessionId: next.sessionId, workspaces: next.workspaces };
     const target = effectiveOwner(context);
     if (target.key !== previousEffectiveKey) pendingReveal = false;
     activeKey = target.key;
@@ -1609,6 +1609,13 @@ function registerToolWindowIpc() {
   });
   ipcMain.handle('pi:tool-window-open', (event, request) => {
     assertSender(event, getWindow()?.webContents);
+    // Focus an already detached workspace without opening another tab or
+    // changing the selected group. The keyboard toggle still hides the window.
+    if (!request && detachedWindow && visible()) {
+      detachedWindow.focus();
+      toolContents()?.focus();
+      return;
+    }
     return openTools(request);
   });
   ipcMain.handle('pi:tool-window-hide', (event, options) => {

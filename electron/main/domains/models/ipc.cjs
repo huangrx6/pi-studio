@@ -38,6 +38,7 @@ const {
   loadCachedModelsDevCatalog,
   loadModelsDevCatalog,
   mergeDiscoveredModelMetadata,
+  automaticThinking,
   modelSources,
   storedModelMetadata,
 } = require('./model-metadata.cjs');
@@ -50,6 +51,23 @@ const {
   readUsageCurrencySettings,
   recalculateModelCosts,
 } = require('../usage/index.cjs');
+
+function modelPricingInput(input) {
+  if (input === null) return null;
+  const pricing = normalizeModelPricingConfig(input);
+  if (!pricing || (input?.pricingMultiplier !== undefined && pricing.pricingMultiplier === undefined)) {
+    throw new Error('请选择模型计费方式，倍率须在 0.0001 到 1000 之间，且不能与手填单价同时使用。');
+  }
+  return pricing;
+}
+
+function pricingSummary({ pricingStatus, currency, rates, providerMultiplier, modelMultiplier, inferred, matchedRef }) {
+  return {
+    pricingStatus, currency, rates, providerMultiplier, matchedRef,
+    ...(modelMultiplier !== undefined ? { modelMultiplier } : {}),
+    ...(inferred ? { inferred } : {}),
+  };
+}
 
 function normalizeUrl(value, label = '模型列表地址') {
   const url = typeof value === 'string' ? value.trim() : '';
@@ -101,6 +119,13 @@ async function committedModelsProjection(cwd) {
   }
 }
 
+function thinkingMetadataSource(source, fallback) {
+  if (source === 'provider') return 'provider';
+  if (source === 'imported') return 'resolved';
+  if (['catalog', 'auto', 'unknown'].includes(source)) return 'auto';
+  return fallback;
+}
+
 function registerModelsIpc() {
   const quotaMonitor = createProviderQuotaMonitor({
     getProvider: id => getStudioDatabase().getProvider(id),
@@ -123,7 +148,10 @@ function registerModelsIpc() {
     quotaMonitor.inspect(providerIdOf(input.providerId), input));
   ipcMain.handle('pi:preview-quota-mapping', (_event, input) => previewQuota(input));
   ipcMain.handle('pi:models', async () => availableModels());
-  ipcMain.handle('pi:models-refresh', async (_event, cwd) => refreshModelsProjection(cwd));
+  ipcMain.handle('pi:models-refresh', async (_event, cwd, refreshCatalog) => {
+    if (refreshCatalog === true) await loadModelsDevCatalog({ force: true }).catch(() => []);
+    return refreshModelsProjection(cwd);
+  });
   ipcMain.handle('pi:set-model', async (_event, modelRef) => setDefaultModel(modelRef));
   ipcMain.handle('pi:set-default-model', async (_event, modelRef) => setDefaultModel(modelRef));
   ipcMain.handle('pi:set-thinking-level', async (_event, { level } = {}) => setDefaultThinkingLevel(level));
@@ -204,20 +232,8 @@ function registerModelsIpc() {
             ? supportedThinkingLevels(runtimeModel, runtime)
             : effectiveThinkingLevels(metadata.thinkingLevels, metadata.reasoning),
           pricing: model.pricing ?? null,
-          effectivePricing: {
-            pricingStatus: effectivePricing.pricingStatus,
-            currency: effectivePricing.currency,
-            rates: effectivePricing.rates,
-            providerMultiplier: effectivePricing.providerMultiplier,
-            matchedRef: effectivePricing.matchedRef,
-          },
-          standardPricing: {
-            pricingStatus: standardPricing.pricingStatus,
-            currency: standardPricing.currency,
-            rates: standardPricing.rates,
-            providerMultiplier: standardPricing.providerMultiplier,
-            matchedRef: standardPricing.matchedRef,
-          },
+          effectivePricing: pricingSummary(effectivePricing),
+          standardPricing: pricingSummary(standardPricing),
           origin: model.source === 'builtin' ? 'builtin' : model.source === 'override' ? 'override' : 'configured',
         });
       }
@@ -253,6 +269,8 @@ function registerModelsIpc() {
       runtime.officialCatalog,
     ];
     return {
+      billingMode: provider.billingMode || 'auto',
+      pricingMultiplier: provider.pricingMultiplier ?? 1,
       models: db.listModels(providerId).map((model) => {
         const sources = modelSources(metadataCatalogs, {
           providerId: provider.id,
@@ -278,18 +296,13 @@ function registerModelsIpc() {
           contextWindow: metadata.contextWindow,
           maxTokens: metadata.maxTokens,
           supportsImages: Boolean(metadata.supportsImages),
+          thinkingSource: metadata.thinkingSource,
           reasoning: Boolean(runtimeModel?.reasoning ?? metadata.reasoning),
           thinkingLevels: runtimeModel && metadata.reasoning
             ? supportedThinkingLevels(runtimeModel, runtime)
             : effectiveThinkingLevels(metadata.thinkingLevels, metadata.reasoning),
           pricing: model.pricing ?? null,
-          effectivePricing: {
-            pricingStatus: effectivePricing.pricingStatus,
-            currency: effectivePricing.currency,
-            rates: effectivePricing.rates,
-            providerMultiplier: effectivePricing.providerMultiplier,
-            matchedRef: effectivePricing.matchedRef,
-          },
+          effectivePricing: pricingSummary(effectivePricing),
           origin: model.source === 'builtin' ? 'builtin' : model.source === 'override' ? 'override' : 'configured',
           deletable: model.source !== 'builtin',
         };
@@ -346,6 +359,9 @@ function registerModelsIpc() {
     const modelsUrl = normalizeUrl(input.modelsUrl);
     const mediaModels = input.mediaModels === undefined ? undefined : normalizeMediaModels(input.mediaModels);
     const apiKey = typeof input.apiKey === 'string' ? input.apiKey.trim() : '';
+    if (input.pricingMultiplier != null && (
+      !Number.isFinite(input.pricingMultiplier) || input.pricingMultiplier < 0.0001 || input.pricingMultiplier > 1000
+    )) throw new Error('来源默认倍率须在 0.0001 到 1000 之间。');
     const turnOffQuota = input.quota?.enabled === false;
     const quota = input.quota === undefined || turnOffQuota ? undefined : normalizeProviderQuota(input.quota);
     try {
@@ -424,6 +440,7 @@ function registerModelsIpc() {
     const modelId = typeof input.modelId === 'string' ? input.modelId.trim() : '';
     if (!modelId) throw new Error('模型 ID 不能为空');
     const existing = db.getModel(providerId, modelId);
+    const pricing = input.pricing === undefined ? existing?.pricing ?? null : modelPricingInput(input.pricing);
     const reasoning = input.reasoning ?? existing?.reasoning ?? false;
     const thinkingLevels = effectiveThinkingLevels(
       input.thinkingLevels ?? existing?.thinkingLevels,
@@ -440,8 +457,8 @@ function registerModelsIpc() {
         supportsImages: input.supportsImages ?? existing?.supportsImages ?? false,
         reasoning,
         thinkingLevels,
-        metadataSource: 'manual',
-        pricing: input.pricing === undefined ? existing?.pricing ?? null : normalizeModelPricingConfig(input.pricing),
+        metadataSource: thinkingMetadataSource(input.thinkingSource, 'manual'),
+        pricing,
         enabled: input.enabled ?? existing?.enabled ?? true,
         source: existing?.source === 'builtin' ? 'override' : existing?.source || 'custom',
       }));
@@ -459,7 +476,7 @@ function registerModelsIpc() {
     const provider = db.getProvider(providerId);
     if (!provider) throw new Error('模型来源不存在');
     const existing = db.getModel(providerId, modelId);
-    const pricing = input.pricing === null ? null : normalizeModelPricingConfig(input.pricing);
+    const pricing = modelPricingInput(input.pricing);
     db.transaction(() => {
       if (existing) {
         db.upsertModel({
@@ -537,7 +554,12 @@ function registerModelsIpc() {
         providerId: provider.id,
         baseUrl: provider.baseUrl,
         catalogs: [remoteCatalog, runtime.officialCatalog],
-      }),
+      }).map((model) => ({
+        ...model,
+        ...automaticThinking(model, modelSources([remoteCatalog, runtime.officialCatalog], {
+          providerId: provider.id, baseUrl: provider.baseUrl, modelId: model.id,
+        })),
+      })),
     };
   });
 
@@ -554,6 +576,16 @@ function registerModelsIpc() {
           const existing = db.getModel(providerId, modelId);
           if (!existing && isMediaModel(provider, modelId)) continue;
           const reasoning = item.reasoning ?? existing?.reasoning ?? false;
+          const metadataSource = thinkingMetadataSource(item.thinkingSource, 'resolved');
+          if (item.syncThinking) {
+            if (!existing || !['auto', 'provider', 'resolved'].includes(existing.metadataSource)
+              || !['provider', 'catalog'].includes(item.thinkingSource)) continue;
+            db.upsertModel({
+              ...existing, metadataSource, reasoning,
+              thinkingLevels: effectiveThinkingLevels(item.thinkingLevels, reasoning),
+            });
+            continue;
+          }
           db.upsertModel({
             providerId,
             modelId,
@@ -567,7 +599,7 @@ function registerModelsIpc() {
               item.thinkingLevels ?? existing?.thinkingLevels,
               reasoning,
             ),
-            metadataSource: 'resolved',
+            metadataSource,
             // The renderer only submits models explicitly selected by the user.
             // Newly imported models therefore enter the picker immediately;
             // re-importing an existing row keeps its current enabled state.

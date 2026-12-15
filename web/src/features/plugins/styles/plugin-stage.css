@@ -1,5 +1,5 @@
 /* ============================================================================
- * Plugins Ecosystem Flagship Workspace Shell & 3D Thematic Sculptures
+ * Plugins Ecosystem Flagship Workspace Shell
  * 100% global tokens from palette.css / tokens.css / typography.css.
  * ========================================================================== */
 
@@ -24,99 +24,9 @@
   min-height: 100%;
   display: flex;
   flex-direction: column;
-  padding: var(--space-7) clamp(20px, 4cqi, 48px) var(--space-6);
+  padding: var(--space-7) var(--cap-gutter, clamp(20px, 2.2vw, 32px)) var(--space-6);
   box-sizing: border-box;
   overflow-x: clip;
-}
-
-/* Top-right ambient 3D thematic sculpture (seamless Light & Dark blend) */
-.plg-workspace-ambient {
-  position: absolute;
-  top: calc(-1 * var(--space-4));
-  right: clamp(8px, 3cqi, 44px);
-  width: clamp(230px, 28cqi, 370px);
-  aspect-ratio: 16 / 9;
-  pointer-events: none;
-  user-select: none;
-  opacity: 0.72;
-  mix-blend-mode: lighten;
-  -webkit-mask-image: radial-gradient(ellipse 68% 68% at 54% 48%, var(--mask-opaque) 42%, transparent 92%);
-  mask-image: radial-gradient(ellipse 68% 68% at 54% 48%, var(--mask-opaque) 42%, transparent 92%);
-}
-
-.plg-ambient-art,
-.plg-hero-art {
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-  display: block;
-}
-
-.plg-ambient-art.is-dark-art,
-.plg-hero-art.is-dark-art {
-  display: block;
-  filter: saturate(1.1) contrast(1.06);
-}
-
-.plg-ambient-art.is-light-art,
-.plg-hero-art.is-light-art {
-  display: none;
-}
-
-:root[data-theme='light'] .plg-ambient-art.is-dark-art,
-:root[data-theme='light'] .plg-hero-art.is-dark-art {
-  display: none;
-}
-
-:root[data-theme='light'] .plg-ambient-art.is-light-art,
-:root[data-theme='light'] .plg-hero-art.is-light-art {
-  display: block;
-  filter: saturate(1.1) contrast(1.05);
-}
-
-:root[data-theme='light'] .plg-workspace-ambient {
-  opacity: 0.88;
-  mix-blend-mode: multiply;
-}
-
-.plg-sculpture-wrap {
-  position: relative;
-  width: min(250px, 84%);
-  aspect-ratio: 16 / 9;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  pointer-events: none;
-  user-select: none;
-  mix-blend-mode: lighten;
-  -webkit-mask-image: radial-gradient(ellipse 68% 68% at 50% 50%, var(--mask-opaque) 48%, transparent 94%);
-  mask-image: radial-gradient(ellipse 68% 68% at 50% 50%, var(--mask-opaque) 48%, transparent 94%);
-}
-
-:root[data-theme='light'] .plg-sculpture-wrap {
-  mix-blend-mode: multiply;
-}
-
-:root[data-visual-style='pop3d'] .plg-workspace-ambient,
-:root[data-visual-style='pop3d'][data-theme='light'] .plg-workspace-ambient {
-  mix-blend-mode: normal;
-  opacity: 0.56;
-  -webkit-mask-image: none;
-  mask-image: none;
-}
-
-:root[data-visual-style='pop3d'] .plg-sculpture-wrap,
-:root[data-visual-style='pop3d'][data-theme='light'] .plg-sculpture-wrap {
-  mix-blend-mode: normal;
-  -webkit-mask-image: none;
-  mask-image: none;
-}
-
-:root[data-visual-style='pop3d'] .plg-ambient-art.is-dark-art,
-:root[data-visual-style='pop3d'] .plg-hero-art.is-dark-art,
-:root[data-visual-style='pop3d'][data-theme='light'] .plg-ambient-art.is-light-art,
-:root[data-visual-style='pop3d'][data-theme='light'] .plg-hero-art.is-light-art {
-  filter: none;
 }
 
 .plg-workspace-shell {
@@ -231,7 +141,6 @@
   width: var(--control);
 }
 
-/* Elevated frosted button treatment over the ambient sculpture */
 .plg-workspace-actions > .settings-outline,
 .plg-workspace-actions > .icon-button {
   border: 1px solid var(--border);
@@ -263,57 +172,9 @@
   margin-inline: 0;
 }
 
-/* ---- Empty state ---- */
-.plg-empty-stage {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  text-align: center;
-  gap: var(--space-4);
-  padding: var(--space-8) var(--space-6);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-panel);
-  background: var(--surface-raised);
-  background-image: var(--card-stage-glow);
-}
-
-.plg-empty-stage :is(h2, h3) {
-  margin: 0;
-  color: var(--text);
-  font-size: var(--text-heading);
-  font-weight: var(--weight-semibold);
-}
-
-.plg-empty-stage p {
-  margin: 0;
-  max-width: 48ch;
-  color: var(--muted);
-  font-size: var(--text-label);
-  line-height: var(--leading-body);
-}
-
-.plg-empty-actions {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  margin-top: var(--space-1);
-}
-
 /* ---- Responsive Container Queries ---- */
-@container plugin-hub (max-width: 760px) {
-  .plg-workspace-ambient {
-    width: 220px;
-    opacity: 0.48;
-  }
-}
-
 @container plugin-hub (max-width: 560px) {
   .plg-workspace {
     padding: var(--space-5) var(--space-4);
-  }
-  .plg-workspace-ambient {
-    display: none;
   }
 }

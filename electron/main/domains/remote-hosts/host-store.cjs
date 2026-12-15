@@ -3,7 +3,7 @@
  *
  * Security invariants:
  * - Passwords, private key bodies, and passphrases are encrypted via Electron
- *   safeStorage (`domains/secrets/secure-value.cjs`) in `remote_host_secrets`.
+ *   safeStorage (`core/secure-value.cjs`) in `remote_host_secrets`.
  * - Plaintext credentials are NEVER returned by list/get/save DTOs and NEVER logged.
  * - Security/connection edits monotonically increment `host_revision`.
  * - Custom probe command names are strictly validated against
@@ -155,28 +155,6 @@ function createRemoteHostStore({
     if (!row) return null;
     const secretsMap = secretKindsByHost(db, id);
     return rowToDto(row, secretsMap.get(id));
-  }
-
-  async function upsertSecret(db, hostId, kind, plaintext, now) {
-    if (plaintext === undefined) return { changed: false, secretId: undefined };
-    const existing = db.prepare('SELECT id FROM remote_host_secrets WHERE host_id = ? AND kind = ?').get(hostId, kind);
-    if (plaintext === '' || plaintext === null) {
-      if (existing) {
-        db.prepare('DELETE FROM remote_host_secrets WHERE id = ?').run(existing.id);
-        return { changed: true, secretId: null };
-      }
-      return { changed: false, secretId: null };
-    }
-    const encrypted = await encryptAsync(String(plaintext));
-    const secretId = existing ? existing.id : randomUUID();
-    if (existing) {
-      db.prepare('UPDATE remote_host_secrets SET value = ?, updated_at = ? WHERE id = ?')
-        .run(JSON.stringify(encrypted), now, secretId);
-    } else {
-      db.prepare('INSERT INTO remote_host_secrets(id, host_id, kind, value, updated_at) VALUES (?, ?, ?, ?, ?)')
-        .run(secretId, hostId, kind, JSON.stringify(encrypted), now);
-    }
-    return { changed: true, secretId };
   }
 
   async function saveHost(input = {}) {

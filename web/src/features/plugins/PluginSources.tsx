@@ -1,3 +1,4 @@
+import { PathLabel } from '../../shared/files/PathLabel';
 import { FolderOpen, Globe2, Plus, Trash2, X } from 'lucide-react';
 import { useEffect, useId, useState } from 'react';
 import { useActionConfirmation } from '../../shared/ui/ConfirmDialog';
@@ -66,12 +67,12 @@ export function PluginSources({ onClose, onChanged }: { onClose: () => void; onC
   }
 
   return <>
-    <DetailDialog label="插件源" className="plugin-package-dialog" onClose={onClose} dismissable={!busy}>{close => <>
+    <DetailDialog side label="插件源" className="plugin-package-dialog" onClose={onClose} dismissable={!busy}>{(close, tools) => <>
       <header className="detail-header">
         <div className="detail-heading"><span className="detail-icon"><Globe2 aria-hidden="true" /></span>
           <div><h2>插件源</h2><p>选择在插件目录中显示的来源。</p></div>
         </div>
-        <button type="button" className="icon-button" disabled={busy} aria-label="关闭" onClick={close}><X aria-hidden="true" /></button>
+        {tools}<button type="button" className="icon-button" disabled={busy} aria-label="关闭" onClick={close}><X aria-hidden="true" /></button>
       </header>
       <div className="detail-body plugin-package-body">
         {sources ? <ul className="plugin-source-list" aria-label="已配置的来源">
@@ -79,7 +80,7 @@ export function PluginSources({ onClose, onChanged }: { onClose: () => void; onC
             <div>
               <strong>{source.name}</strong>
               <small>{source.builtin ? '官方源 · Registry JSON' : source.type === 'directory' ? '本地目录' : 'Registry JSON'}</small>
-              {source.location && <code>{source.location}</code>}
+              {source.location && <PathLabel path={source.location} />}
             </div>
             {!source.builtin && <div className="plugin-source-actions">
               <button type="button" role="switch" aria-checked={source.enabled} aria-label={`启用来源 ${source.name}`}

@@ -238,14 +238,40 @@
   to { transform: translateX(15px); }
 }
 
-/* Compact beam fit for 16px icon slots (todo rows, sidebar session rows, pills). */
-:is(.task-status-icon, .long-task-icon, .session-running, .tr-stream-pill) .live-glyph--beam {
+/* Compact beam fit for 16px icon slots (todo rows, sidebar session rows, headers, pills). */
+:is(
+  .task-status-icon,
+  .long-task-icon,
+  .session-running,
+  .tr-stream-pill,
+  .t2-sb-dot,
+  .spatial-board-status,
+  .spatial-folder-pill,
+  .spatial-drawer-list,
+  .weave-composer-live,
+  .tm-char-role-pill
+) .live-glyph--beam {
   width: 16px;
 }
 
-:is(.task-status-icon, .long-task-icon, .session-running, .tr-stream-pill) .live-glyph--beam i {
+:is(
+  .task-status-icon,
+  .long-task-icon,
+  .session-running,
+  .tr-stream-pill,
+  .t2-sb-dot,
+  .spatial-board-status,
+  .spatial-folder-pill,
+  .spatial-drawer-list,
+  .weave-composer-live,
+  .tm-char-role-pill
+) .live-glyph--beam i {
   width: 9px;
   animation-name: live-beam-sweep-compact;
+}
+
+:is(.spatial-folder-pill, .tm-char-role-pill) .live-glyph {
+  transform: scale(0.86);
 }
 
 @keyframes live-beam-sweep-compact {
@@ -289,6 +315,21 @@
 @keyframes live-ring-orbit {
   to { transform: rotate(360deg); }
 }
+
+:root[data-reduced-motion='true'] .live-glyph--matrix i,
+:root[data-reduced-motion='true'] .live-glyph-star,
+:root[data-reduced-motion='true'] .live-glyph-satellite,
+:root[data-reduced-motion='true'] .live-glyph-orbit-dot,
+:root[data-reduced-motion='true'] .live-glyph--bars i,
+:root[data-reduced-motion='true'] .live-glyph--beam i,
+:root[data-reduced-motion='true'] .live-glyph--ring::after {
+  animation: none;
+}
+
+:root[data-reduced-motion='true'] .live-glyph--matrix i { opacity: 0.72; }
+:root[data-reduced-motion='true'] .live-glyph--bars i:nth-child(odd) { transform: scaleY(0.55); opacity: 0.65; }
+:root[data-reduced-motion='true'] .live-glyph--bars i:nth-child(even) { transform: scaleY(0.95); opacity: 0.95; }
+:root[data-reduced-motion='true'] .live-glyph--beam i { transform: translateX(5px); }
 
 @media (prefers-reduced-motion: reduce) {
   .live-glyph--matrix i,

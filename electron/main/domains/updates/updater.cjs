@@ -108,7 +108,7 @@ function wireUpdaterEvents() {
       updateKind: sameVersionBuild ? 'same-version' : 'version',
     });
     showNativeNotification(
-      sameVersionBuild ? 'Pi Studio 有新构建' : 'Pi Studio 有新版本',
+      sameVersionBuild ? 'Weave 有新构建' : 'Weave 有新版本',
       sameVersionBuild
         ? `v${info?.version || app.getVersion()} 已重新构建。点击查看并更新。`
         : `v${info?.version || '新版本'} 已可用。点击查看更新内容。`,
@@ -128,8 +128,8 @@ function wireUpdaterEvents() {
     downloadedUiTargets.add(target);
     notifyUpdateUi();
     showNativeNotification(
-      'Pi Studio 更新已准备好',
-      '重启并安装，或在下次退出 Pi Studio 时自动安装。',
+      'Weave 更新已准备好',
+      '重启并安装，或在下次退出 Weave 时自动安装。',
       `downloaded:${target}`,
     );
   });
@@ -231,7 +231,7 @@ async function checkForUpdates({ interactive = false } = {}) {
 
   if (!app.isPackaged) {
     return apply('unsupported', {
-      error: '开发模式不会连接 Release 服务。请使用打包后的 Pi Studio 检查更新。',
+      error: '开发模式不会连接 Release 服务。请使用打包后的 Weave 检查更新。',
     });
   }
 

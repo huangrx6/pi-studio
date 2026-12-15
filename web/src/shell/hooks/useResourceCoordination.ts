@@ -3,6 +3,7 @@
  *
  * 供模型、MCP、技能设置动作共享同一把写锁与编辑器事务语义。
  */
+import { modelPricingDraft } from "../../features/models/model-pricing-draft";
 import { emptyProviderQuota } from "../../types/provider-quota";
 import type { ActionConfirmOptions } from "../../shared/ui/ConfirmDialog";
 import type { ModalDismiss } from "../../shared/ui/useModalDialog";
@@ -35,7 +36,6 @@ export function useResourceCoordination(deps: AppSettingsDependencies) {
     sessionLoadRef,
     setModelSelection,
     setDefaultModelSelection,
-    models,
     setModels,
     setEnabledModels,
     modelRevisionRef,
@@ -311,7 +311,7 @@ export function useResourceCoordination(deps: AppSettingsDependencies) {
           const maxUnit = automaticTokenUnit(effective.maxTokens);
           if (current()) {
             setTokenUnits({ contextWindow: contextUnit, maxTokens: maxUnit });
-            const existingPricing = model?.pricing ?? null;
+            const source = settingsData?.providers?.find(item => item.id === providerId);
             setCustomModel({
               providerId,
               modelId: editId,
@@ -320,18 +320,14 @@ export function useResourceCoordination(deps: AppSettingsDependencies) {
               maxTokens: tokenInputValue(effective.maxTokens, maxUnit),
               supportsImages: Boolean(effective.supportsImages),
               reasoning: Boolean(effective.reasoning),
+              thinkingSource: effective.thinkingSource ?? 'manual',
               thinkingLevels: effective.thinkingLevels?.length
                 ? effective.thinkingLevels
                 : effective.reasoning
                   ? [...DEFAULT_MODEL_THINKING_LEVELS]
                   : [],
               origin: model?.origin || config?.origin || 'builtin',
-              pricingMode: existingPricing ? existingPricing.billingMode : 'inherit',
-              pricingCurrency: existingPricing?.currency || 'USD',
-              pricingInput: existingPricing ? String(existingPricing.input ?? '') : '',
-              pricingOutput: existingPricing ? String(existingPricing.output ?? '') : '',
-              pricingCacheRead: existingPricing ? String(existingPricing.cacheRead ?? '') : '',
-              pricingCacheWrite: existingPricing ? String(existingPricing.cacheWrite ?? '') : '',
+              pricing: modelPricingDraft(model?.pricing, model?.effectivePricing, source?.pricingMultiplier, source?.pricingCurrency || 'USD'),
             });
           }
         }

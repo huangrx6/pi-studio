@@ -47,11 +47,9 @@ export async function resizeToolHost(app, mainPage, width, height) {
 }
 
 export async function openPluginCatalog(page) {
-  const navigation = page.getByRole('navigation', { name: '主导航' });
-  const plugins = navigation.getByRole('button', { name: '插件', exact: true });
-  if (!await plugins.isVisible()) await navigation.getByRole('button', { name: '更多', exact: true }).click();
-  await plugins.click();
-  await page.getByRole('button', { name: '插件目录', exact: true }).click();
+  await page.locator('.spatial-brand-btn').click();
+  await page.locator('.spatial-drawer-links').getByRole('button', { name: '能力中心', exact: true }).click();
+  await page.locator('.spatial-subnav').getByRole('button', { name: '插件目录', exact: true }).click();
 }
 
 /** Opens a plugin through the tool picker and returns its sandbox frame. */

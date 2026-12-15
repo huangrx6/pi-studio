@@ -1,0 +1,258 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:pi-studio:board-scene:v2",
+  "title": "BoardScene v2 · 自由图解",
+  "description": "画布默认逻辑尺寸 960×540，按内容向外扩展，坐标和尺寸归一化到 0..1。插画标注相对图片。imageSlot.assetId 仅由宿主写入。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version","kind","alt","elements"],
+  "properties": {
+    "version": {"const":2},
+    "kind": {"const":"canvas"},
+    "alt": {"type":"string","minLength":1,"maxLength":240,"pattern":"\\S"},
+    "canvasSize": {"type":"array","items":{"type":"number","minimum":480,"maximum":2400},"minItems":2,"maxItems":2},
+    "elements": {"type":"array","items":{"$ref":"#/$defs/element"},"minItems":1,"maxItems":84},
+    "imageSlot": {"$ref":"#/$defs/imageSlot"}
+  },
+  "$defs": {
+    "id": {"type":"string","minLength":1,"maxLength":36,"pattern":"^[a-z][a-zA-Z0-9_-]{0,35}$"},
+    "tone": {"enum":["ink","accent","muted","positive","warning","negative","violet","teal"]},
+    "coord": {"type":"number","minimum":0,"maximum":1},
+    "length": {"type":"number","exclusiveMinimum":0,"maximum":1},
+    "point": {"type":"array","items":{"$ref":"#/$defs/coord"},"minItems":2,"maxItems":2},
+    "iconName": {
+      "enum": ["browser","terminal","server","database","file","cloud","user","lock","code","package","clock","check","alert","image","lightbulb","network","calculator","git-branch","book","crown","mountain","sun","moon","leaf","tree","compass","map","flag","heart","star","users","globe","atom","flask","brain","chart","coins","wallet","scale","rocket","lightning","history","feather","scroll","castle","waves",
+        "flame","landmark","home","tent","ship","footprints","bird","flower","fish","rain","wind","orbit","telescope","microscope","dna","magnet","music","palette","camera","graduation","target","trophy","factory","store","cpu","layers"]
+    },
+    "asset": {"type":"string","pattern":"^asset_[a-f0-9-]{36}$"},
+    "zone": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind","id","x","y","w","h","label"],
+      "properties": {
+        "kind": {"const":"zone"},
+        "sideLabelWidth": {"type":"number","minimum":0.16,"maximum":0.4},
+        "id": {"$ref":"#/$defs/id"},
+        "tone": {"$ref":"#/$defs/tone"},
+        "x": {"$ref":"#/$defs/coord"},
+        "y": {"$ref":"#/$defs/coord"},
+        "w": {"$ref":"#/$defs/length"},
+        "h": {"$ref":"#/$defs/length"},
+        "label": {"type":"string","minLength":1,"maxLength":36,"pattern":"\\S"}
+      }
+    },
+    "box": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind","id","x","y","w","h","shape","label"],
+      "properties": {
+        "kind": {"const":"box"},
+        "id": {"$ref":"#/$defs/id"},
+        "tone": {"$ref":"#/$defs/tone"},
+        "x": {"$ref":"#/$defs/coord"},
+        "y": {"$ref":"#/$defs/coord"},
+        "w": {"$ref":"#/$defs/length"},
+        "h": {"$ref":"#/$defs/length"},
+        "shape": {"enum":["rect","rounded","diamond","cylinder","pill","symbol"]},
+        "icon": {"$ref":"#/$defs/iconName"},
+        "emphasis": {"type":"boolean"},
+        "label": {"type":"string","minLength":1,"maxLength":36,"pattern":"\\S"},
+        "detail": {"type":"string","minLength":1,"maxLength":64,"pattern":"\\S"}
+      }
+    },
+    "ellipse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind","id","cx","cy","rx","ry"],
+      "properties": {
+        "kind": {"const":"ellipse"},
+        "id": {"$ref":"#/$defs/id"},
+        "tone": {"$ref":"#/$defs/tone"},
+        "cx": {"$ref":"#/$defs/coord"},
+        "cy": {"$ref":"#/$defs/coord"},
+        "rx": {"$ref":"#/$defs/length"},
+        "ry": {"$ref":"#/$defs/length"},
+        "caption": {"type":"string","minLength":1,"maxLength":96,"pattern":"\\S"},
+        "label": {"type":"string","minLength":1,"maxLength":36,"pattern":"\\S"}
+      }
+    },
+    "path": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind","id","points"],
+      "properties": {
+        "kind": {"const":"path"},
+        "id": {"$ref":"#/$defs/id"},
+        "tone": {"$ref":"#/$defs/tone"},
+        "points": {"type":"array","items":{"$ref":"#/$defs/point"},"minItems":2,"maxItems":96},
+        "curve": {"enum":["linear","smooth","bezier"]},
+        "dashed": {"type":"boolean"},
+        "closed": {"type":"boolean"},
+        "fill": {"enum":["soft","solid"]},
+        "caption": {"type":"string","minLength":1,"maxLength":96,"pattern":"\\S"}
+      }
+    },
+    "arrow": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind","id","from","to"],
+      "properties": {
+        "kind": {"const":"arrow"},
+        "id": {"$ref":"#/$defs/id"},
+        "tone": {"$ref":"#/$defs/tone"},
+        "fromId": {"$ref":"#/$defs/id"},
+        "toId": {"$ref":"#/$defs/id"},
+        "from": {"$ref":"#/$defs/point"},
+        "to": {"$ref":"#/$defs/point"},
+        "via": {"$ref":"#/$defs/point"},
+        "route": {"type":"array","items":{"$ref":"#/$defs/point"},"minItems":1,"maxItems":32},
+        "labelAt": {"$ref":"#/$defs/point"},
+        "label": {"type":"string","minLength":1,"maxLength":26,"pattern":"\\S"},
+        "dashed": {"type":"boolean"}
+      }
+    },
+    "text": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind","id","x","y","w","h","text"],
+      "properties": {
+        "kind": {"const":"text"},
+        "id": {"$ref":"#/$defs/id"},
+        "tone": {"$ref":"#/$defs/tone"},
+        "x": {"$ref":"#/$defs/coord"},
+        "y": {"$ref":"#/$defs/coord"},
+        "w": {"$ref":"#/$defs/length"},
+        "h": {"$ref":"#/$defs/length"},
+        "text": {"type":"string","minLength":1,"maxLength":144,"pattern":"\\S"},
+        "size": {"enum":["sm","md","lg"]},
+        "align": {"enum":["left","center","right"]}
+      }
+    },
+    "formula": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind","id","x","y","w","h","tex"],
+      "properties": {
+        "kind": {"const":"formula"},
+        "id": {"$ref":"#/$defs/id"},
+        "tone": {"$ref":"#/$defs/tone"},
+        "x": {"$ref":"#/$defs/coord"},
+        "y": {"$ref":"#/$defs/coord"},
+        "w": {"$ref":"#/$defs/length"},
+        "h": {"$ref":"#/$defs/length"},
+        "tex": {"type":"string","minLength":1,"maxLength":180,"pattern":"\\S"}
+      }
+    },
+    "table": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind","id","x","y","w","h","columns","rows"],
+      "properties": {
+        "kind": {"const":"table"},
+        "id": {"$ref":"#/$defs/id"},
+        "tone": {"$ref":"#/$defs/tone"},
+        "x": {"$ref":"#/$defs/coord"},
+        "y": {"$ref":"#/$defs/coord"},
+        "w": {"$ref":"#/$defs/length"},
+        "h": {"$ref":"#/$defs/length"},
+        "columns": {
+          "type": "array",
+          "items": {"type":"string","minLength":1,"maxLength":20,"pattern":"\\S"},
+          "minItems": 1,
+          "maxItems": 5
+        },
+        "rows": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": {"type":"string","minLength":1,"maxLength":36,"pattern":"\\S"},
+            "minItems": 1,
+            "maxItems": 5
+          },
+          "minItems": 1,
+          "maxItems": 6
+        }
+      }
+    },
+    "callout": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind","id","x","y","w","h","text","style"],
+      "properties": {
+        "kind": {"const":"callout"},
+        "id": {"$ref":"#/$defs/id"},
+        "tone": {"$ref":"#/$defs/tone"},
+        "x": {"$ref":"#/$defs/coord"},
+        "y": {"$ref":"#/$defs/coord"},
+        "w": {"$ref":"#/$defs/length"},
+        "h": {"$ref":"#/$defs/length"},
+        "text": {"type":"string","minLength":1,"maxLength":78,"pattern":"\\S"},
+        "style": {"enum":["highlight","circle","sticky"]}
+      }
+    },
+    "icon": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind","id","x","y","w","h","name"],
+      "properties": {
+        "kind": {"const":"icon"},
+        "id": {"$ref":"#/$defs/id"},
+        "tone": {"$ref":"#/$defs/tone"},
+        "x": {"$ref":"#/$defs/coord"},
+        "y": {"$ref":"#/$defs/coord"},
+        "w": {"$ref":"#/$defs/length"},
+        "h": {"$ref":"#/$defs/length"},
+        "name": {"$ref":"#/$defs/iconName"},
+        "label": {"type":"string","minLength":1,"maxLength":36,"pattern":"\\S"}
+      }
+    },
+    "image": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind","id","x","y","w","h","assetId","alt"],
+      "properties": {
+        "kind": {"const":"image"},
+        "id": {"$ref":"#/$defs/id"},
+        "tone": {"$ref":"#/$defs/tone"},
+        "x": {"$ref":"#/$defs/coord"},
+        "y": {"$ref":"#/$defs/coord"},
+        "w": {"$ref":"#/$defs/length"},
+        "h": {"$ref":"#/$defs/length"},
+        "assetId": {"$ref":"#/$defs/asset"},
+        "alt": {"type":"string","minLength":1,"maxLength":96,"pattern":"\\S"}
+      }
+    },
+    "element": {
+      "oneOf": [
+        {"$ref":"#/$defs/zone"},
+        {"$ref":"#/$defs/box"},
+        {"$ref":"#/$defs/ellipse"},
+        {"$ref":"#/$defs/path"},
+        {"$ref":"#/$defs/arrow"},
+        {"$ref":"#/$defs/text"},
+        {"$ref":"#/$defs/formula"},
+        {"$ref":"#/$defs/table"},
+        {"$ref":"#/$defs/callout"},
+        {"$ref":"#/$defs/icon"},
+        {"$ref":"#/$defs/image"}
+      ]
+    },
+    "imageSlot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["prompt","caption","aspectRatio","annotations"],
+      "properties": {
+        "prompt": {"type":"string","minLength":1,"maxLength":1200,"pattern":"\\S"},
+        "caption": {"type":"string","minLength":1,"maxLength":80,"pattern":"\\S"},
+        "aspectRatio": {"enum":["16:9","4:3","3:4","1:1"]},
+        "annotations": {
+          "type": "array",
+          "items": {"oneOf":[{"$ref":"#/$defs/arrow"},{"$ref":"#/$defs/callout"}]},
+          "minItems": 3,
+          "maxItems": 5
+        },
+        "assetId": {"$ref":"#/$defs/asset"}
+      }
+    }
+  }
+}

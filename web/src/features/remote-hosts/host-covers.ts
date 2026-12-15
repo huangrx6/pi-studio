@@ -1,6 +1,4 @@
 import { useEffect, useState } from 'react';
-import type { VisualStyle } from '../../shared/lib/preferences';
-import { useVisualStyle } from '../../shared/lib/visual-style';
 import monolithDark from './assets/hosts-hero-dark.webp';
 import monolithLight from './assets/hosts-hero-light.webp';
 import auroraDark from './assets/covers/aurora-dark.webp';
@@ -11,16 +9,6 @@ import glacierDark from './assets/covers/glacier-dark.webp';
 import glacierLight from './assets/covers/glacier-light.webp';
 import emeraldDark from './assets/covers/emerald-dark.webp';
 import emeraldLight from './assets/covers/emerald-light.webp';
-import popMonolithDark from './assets/pop-hosts-hero-dark.webp';
-import popMonolithLight from './assets/pop-hosts-hero-light.webp';
-import popAuroraDark from './assets/covers/pop-aurora-dark.webp';
-import popAuroraLight from './assets/covers/pop-aurora-light.webp';
-import popEmberDark from './assets/covers/pop-ember-dark.webp';
-import popEmberLight from './assets/covers/pop-ember-light.webp';
-import popGlacierDark from './assets/covers/pop-glacier-dark.webp';
-import popGlacierLight from './assets/covers/pop-glacier-light.webp';
-import popEmeraldDark from './assets/covers/pop-emerald-dark.webp';
-import popEmeraldLight from './assets/covers/pop-emerald-light.webp';
 
 export type HostCoverPresetId = 'monolith' | 'aurora' | 'ember' | 'glacier' | 'emerald';
 
@@ -43,20 +31,8 @@ export const HOST_COVER_PRESETS: readonly HostCoverPreset[] = [
   { id: 'emerald', label: '翡翠波纹', dark: emeraldDark, light: emeraldLight },
 ];
 
-export const HOST_POP_COVER_PRESETS: readonly HostCoverPreset[] = [
-  { id: 'monolith', label: '算力棱柱', dark: popMonolithDark, light: popMonolithLight },
-  { id: 'aurora', label: '极光流光', dark: popAuroraDark, light: popAuroraLight },
-  { id: 'ember', label: '熔金地平', dark: popEmberDark, light: popEmberLight },
-  { id: 'glacier', label: '冰川银雾', dark: popGlacierDark, light: popGlacierLight },
-  { id: 'emerald', label: '翡翠波纹', dark: popEmeraldDark, light: popEmeraldLight },
-];
-
-export function hostCoverPresetsForStyle(visualStyle: VisualStyle): readonly HostCoverPreset[] {
-  return visualStyle === 'pop3d' ? HOST_POP_COVER_PRESETS : HOST_COVER_PRESETS;
-}
-
 export function useHostCoverPresets(): readonly HostCoverPreset[] {
-  return hostCoverPresetsForStyle(useVisualStyle());
+  return HOST_COVER_PRESETS;
 }
 
 const STORAGE_KEY = 'pi-studio:remote-host-covers:v1';
@@ -131,9 +107,8 @@ export async function deleteHostCover(hostId: string): Promise<void> {
 export function defaultPresetForHost(
   hostId: string,
   fallbackIndex = 0,
-  visualStyle: VisualStyle = 'sculpture',
 ): HostCoverPreset {
-  const presets = hostCoverPresetsForStyle(visualStyle);
+  const presets = HOST_COVER_PRESETS;
   if (!hostId) return presets[fallbackIndex % presets.length];
   let hash = 0;
   for (let i = 0; i < hostId.length; i += 1) {
@@ -147,9 +122,8 @@ export function resolveHostCoverUrls(
   hostId: string,
   coverMap: Record<string, HostCoverChoice>,
   fallbackIndex = 0,
-  visualStyle: VisualStyle = 'sculpture',
 ): { dark: string; light: string; isCustom: boolean } {
-  const presets = hostCoverPresetsForStyle(visualStyle);
+  const presets = HOST_COVER_PRESETS;
   const saved = coverMap[hostId];
   const customSrc = customCoverSrc(saved);
   if (customSrc) {
@@ -159,7 +133,7 @@ export function resolveHostCoverUrls(
     const matched = presets.find((p) => p.id === saved.id);
     if (matched) return { dark: matched.dark, light: matched.light, isCustom: false };
   }
-  const fallback = defaultPresetForHost(hostId, fallbackIndex, visualStyle);
+  const fallback = defaultPresetForHost(hostId, fallbackIndex);
   return { dark: fallback.dark, light: fallback.light, isCustom: false };
 }
 

@@ -66,13 +66,13 @@ export function PublisherTrustSettings() {
   return <>
     <button type="button" className="extension-library-tool" aria-haspopup="dialog"
       onClick={() => setOpen(true)}><KeyRound aria-hidden="true" />发布者公钥</button>
-    {open && <DetailDialog className="publisher-trust-dialog" onClose={() => setOpen(false)}>{close => <>
+    {open && <DetailDialog side label="发布者公钥" className="publisher-trust-dialog" onClose={() => setOpen(false)}>{(close, tools) => <>
       <header className="detail-header">
         <div className="detail-heading"><div>
           <h2>发布者公钥</h2>
           <p>共 {publishers.length} 个发布者。Ed25519 公钥用于确认签名者身份。</p>
         </div></div>
-        <button type="button" className="icon-button" aria-label="关闭发布者公钥" onClick={close}><X /></button>
+        {tools}<button type="button" className="icon-button" aria-label="关闭发布者公钥" onClick={close}><X /></button>
       </header>
       <div className="detail-body publisher-trust-list">
         {publishers.map((publisher) => <SettingsResourceCard className="publisher-trust-publisher" key={publisher.publisher}>

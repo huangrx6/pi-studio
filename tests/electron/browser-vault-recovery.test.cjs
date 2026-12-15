@@ -17,7 +17,7 @@ process.env.PI_STUDIO_DB = path.join(temporary, 'studio.sqlite');
 
 // Unit tests run outside Electron, so replace the Electron-backed envelope with a
 // reversible stub whose "keychain" can be switched off in the middle of the test.
-const secureValue = require('../../electron/main/domains/secrets/secure-value.cjs');
+const secureValue = require('../../electron/main/core/secure-value.cjs');
 let keychainOpen = true;
 secureValue.encryptValue = (value) => ({
   format: 'safeStorage-v1',

@@ -41,7 +41,7 @@ const SOURCE_KIND_LABELS: Record<string, string> = {
   'github-release': 'GitHub Release',
   'github-commit': 'GitHub 提交',
   registry: 'Registry',
-  official: 'Pi Studio 官方目录',
+  official: 'Weave 官方目录',
 };
 
 function fileName(value: string) {
@@ -416,14 +416,14 @@ export function ExtensionInstallDialog({
         <span>
           <strong>我了解并接受这些能力</strong>
           <small>{preview.executable
-            ? 'Agent 扩展代码在 Pi Studio 主进程中运行，可访问当前用户有权限访问的本机资源。'
+            ? 'Agent 扩展代码在 Weave 主进程中运行，可访问当前用户有权限访问的本机资源。'
             : '扩展可以向界面提供命令、面板或实时数据。'}</small>
           {preview.requiresPublisherTrust && <small>我也会信任上方显示的发布者公钥指纹。之后同一公钥的签名会自动校验；撤销后不再允许安装。</small>}
         </span>
       </label>}
 
       {preview.executable ? <p className="extension-project-trust-note">
-        继续后，Pi Studio 会打开系统确认框，请核对来源并授权此版本运行。
+        继续后，Weave 会打开系统确认框，请核对来源并授权此版本运行。
       </p> : preview.scope === 'project' && <p className="extension-project-trust-note">
         项目扩展可在设置中审查并信任。
       </p>}

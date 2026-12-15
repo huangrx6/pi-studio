@@ -3,6 +3,9 @@ export function readEditorText(node: Node): string {
   if (node.nodeType === 3) return node.textContent || '';
   if (node instanceof Element) {
     if (node.hasAttribute('data-editor-tail')) return '';
+    // Chromium leaves a single unmarked <br> as a caret anchor after the last character is deleted.
+    // Intentional newlines are text followed by our tagged tail.
+    if (node.hasAttribute('contenteditable') && node.childNodes.length === 1 && node.firstChild?.nodeName === 'BR') return '';
     const token = node.getAttribute('data-reference-token');
     if (token !== null) return token;
     if (node.tagName === 'BR') return '\n';

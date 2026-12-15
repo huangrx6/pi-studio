@@ -1,19 +1,19 @@
-import type { SubagentRuntimeOverrides } from './subagent-types';
+import type { SubagentProfile, SubagentProfileResources } from './subagent-types';
 
 export type TeamBotRoleKind = 'lead' | 'worker' | 'reviewer' | 'researcher';
 export type TeamIsolationMode = 'worktree' | 'workspace';
 export type TeamDeliveryMode = 'merge' | 'apply' | 'pr';
 export type TeamEnginePermissionMode = 'cli_default' | 'workspace_auto' | 'full_auto';
 export type TeamEngineLaunchMode = 'chat' | 'terminal';
-export type TeamEngineReasoning = 'default' | 'off' | 'low' | 'medium' | 'high' | 'max';
+export type TeamEngineReasoning = import('./model-types').ThinkingLevel;
 export type TeamCapabilityMode = 'cli_native' | 'overlay_studio';
 export type TeamVisualTheme = 'anime' | 'sculpture';
 
 // ---- Multi-Agent Workbench v2.0 Core Domain Types ----
 export type TeamThreadKind = 'standalone' | 'orchestrator' | 'worker' | 'race_group';
 export type TeamThreadDisplayState = 'pending' | 'running' | 'needs_you' | 'ready' | 'settled';
-export type TeamThreadLaunchMode = 'direct' | 'plan' | 'race';
-export type TeamThreadTab = 'chat' | 'terminal' | 'diff';
+export type TeamThreadLaunchMode = 'direct' | 'plan' | 'autonomous' | 'race';
+export type TeamThreadTab = 'board' | 'chat' | 'terminal' | 'diff';
 export type TeamRoute =
   | { view: 'inbox'; cwd?: string }
   | { view: 'members'; subview?: 'bots' | 'templates' }
@@ -72,14 +72,10 @@ export type TeamExecutionHost = {
   defaultWorkdir: string;
 };
 
-export type TeamBot = {
-  id: string;
-  name: string;
+export type TeamBot = Pick<SubagentProfile, 'id' | 'name'> & Partial<Omit<SubagentProfile, 'id' | 'name'>> & {
+  hasExecutionBinding?: boolean;
   title?: string;
-  avatarId?: string;
   roleKind?: TeamBotRoleKind;
-  description?: string;
-  instructions?: string;
   engineId?: string;
   engineModel?: string;
   engineReasoning?: TeamEngineReasoning;
@@ -89,13 +85,6 @@ export type TeamBot = {
   capabilityMode?: TeamCapabilityMode;
   enableTeamMcp?: boolean;
   customEngine?: TeamCustomEngineConfig;
-  model?: string;
-  mcpServers?: string[] | null;
-  skills?: string[] | null;
-  harnessId?: string;
-  toolProfileId?: string;
-  permissionProfileId?: string;
-  runtimeOverrides?: SubagentRuntimeOverrides;
   defaultIsolation?: TeamIsolationMode;
   autoAcceptTasks?: boolean;
   createdAt?: number;
@@ -139,6 +128,7 @@ export type TeamEnginePreference = {
   defaultModel: string;
   defaultReasoning: TeamEngineReasoning;
   defaultPermissionMode: TeamEnginePermissionMode;
+  harnessProfileId?: string;
   extraArgs: string;
   binaryOverride: string;
 };
@@ -157,6 +147,11 @@ export type TeamEngineHealthResult = {
 };
 
 export type TeamSettings = {
+  boardAutoDraw?: boolean;
+  boardDefaultMode?: import('../features/team/board-v2').BoardMode;
+  boardModelRef?: string;
+  boardImageModelRef?: string;
+  boardAutoImage?: boolean;
   maxConcurrentTasks: number;
   globalConcurrencyCap: number;
   defaultDeliveryByWorkspace: Record<string, TeamDeliveryMode>;
@@ -165,6 +160,7 @@ export type TeamSettings = {
   defaultReviewerBotId?: string;
   autoCleanupWorktreeOnDelivery?: boolean;
   defaultIsolation?: TeamIsolationMode;
+  defaultEngineId?: string;
   visualTheme?: TeamVisualTheme;
   idleTerminalHibernateMinutes?: number;
   engines?: Record<string, TeamEnginePreference>;
@@ -193,7 +189,11 @@ export type TeamBlackboardEntry = {
   updatedAt: number;
 };
 
+export type BoardStyle = 'sketch' | 'poster';
+
 export type TeamThread = {
+  boardStyle?: BoardStyle;
+  readingActivity?: { id: string; seq?: number; tools: number; name?: string; chars: number };
   id: string;
   seqNo: number;
   workspace: string;
@@ -218,6 +218,8 @@ export type TeamThread = {
   durableConversationId: string;
   inputKeys: string[];
   resultEnvelope: TeamBlackboardEntry | null;
+  boardNodes?: Array<Record<string, unknown>>;
+  boardThumbnailSvg?: string;
   verifyStatus: 'none' | 'running' | 'passed' | 'failed';
   verifySummary: Record<string, unknown>;
   reviewVerdict: '' | 'approved' | 'commented' | 'changes_requested';
@@ -260,6 +262,76 @@ export type TeamThreadEvent = {
   createdAt: number;
 };
 
+export type BoardAnswerAnchor = { roundId: string; answerEventId: string };
+export type BoardFileRef = {
+  path: string;
+  name: string;
+  kind: 'workspace' | 'attachment';
+  isDirectory?: boolean;
+  marker?: string;
+};
+export type BoardImageInput = { dataUrl: string; alt?: string };
+export type TeamThreadMessage = {
+  content: string;
+  requestId?: string;
+  focus?: string;
+  from?: BoardAnswerAnchor;
+  quoted?: BoardAnswerAnchor;
+  contextAnswerIds?: string[];
+  referencedFiles?: BoardFileRef[];
+  images?: BoardImageInput[];
+};
+export type BoardAsset = { assetId: string; alt: string; removable?: boolean; ownerEventId?: string };
+export type BoardDrawingProgress = {
+  preview?: import('../features/team/board-v2').BoardCanvasScene;
+  answerEventId?: string;
+  phase: 'connecting' | 'thinking' | 'drafting';
+  thinkingChars: number;
+  textChars: number;
+  thinkingTail?: string;
+  textTail?: string;
+  mode?: string;
+  model?: string;
+  startedAt: number;
+};
+export type BoardDrawingTrace = {
+  model: string;
+  mode: string;
+  durationMs: number;
+  thinkingChars: number;
+  textChars: number;
+  thinking?: string;
+  status: string;
+  completedAt: number;
+};
+export type BoardDrawingRecord = {
+  revisionId: string;
+  scene: NonNullable<BoardDrawing['scene']>;
+  trace?: BoardDrawingTrace;
+  output?: string;
+  widgetText?: string;
+};
+export type BoardDrawing = {
+  scene:
+    | import('../features/team/board-v2').BoardCanvasScene
+    | import('../features/team/board-v2').BoardWidget
+    | import('../features/team/board-v2').BoardHtmlCard
+    | null;
+  fallbackScene?: import('../features/team/board-v2').BoardCanvasScene;
+  cardState?: import('../features/team/board-v2').BoardCardState;
+  drawingStatus?: 'generating';
+  drawingProgress?: BoardDrawingProgress;
+  trace?: BoardDrawingTrace;
+  retryMode?: import('../features/team/board-v2').BoardMode;
+  issue?: 'incomplete' | 'limit' | 'references' | 'values' | 'canvas' | 'widget' | 'html' | 'policy' | 'mode' | 'format';
+  imageStatus?: 'generating' | 'failed';
+  revisionId: string;
+  live?: boolean;
+  availableModes?: Array<'html' | 'sketch' | 'interactive' | 'image'>;
+  assets?: BoardAsset[];
+  reason?: string;
+};
+
 export type TeamThreadDetail = {
   thread: TeamThread;
   events: TeamThreadEvent[];
@@ -278,6 +350,7 @@ export type TeamRaceVariantInput = {
 };
 
 export type TeamThreadCreateInput = {
+  boardStyle?: BoardStyle;
   launchMode?: TeamThreadLaunchMode;
   kind?: TeamThreadKind;
   parentThreadId?: string;
@@ -296,6 +369,8 @@ export type TeamThreadCreateInput = {
   dependsOnIds?: string[];
   autoAdvance?: boolean;
   autoStart?: boolean;
+  referencedFiles?: BoardFileRef[];
+  images?: BoardImageInput[];
   variants?: TeamRaceVariantInput[];
 };
 
@@ -444,6 +519,12 @@ export type TeamStateChangedEvent = {
   meta?: boolean;
   deleted?: boolean;
   streaming?: boolean;
+  streamEvent?: {
+    id: string;
+    content: string;
+    payload: Record<string, unknown>;
+  };
+  drawingProgress?: BoardDrawingProgress;
 };
 
 export type TeamThreadTerminalReplay = {
@@ -456,6 +537,7 @@ export type TeamThreadTerminalReplay = {
 export type TeamThreadTerminalState = {
   threadId: string;
   mode: 'shell' | 'pty';
+  shell?: string;
   status: 'idle' | 'running' | 'hibernated' | 'exited' | 'error';
   cwd: string;
   branchName: string;
@@ -464,6 +546,8 @@ export type TeamThreadTerminalState = {
   exitCode: number | null;
   error: string;
   sequence: number;
+  createdAt?: number;
+  createdNow?: boolean;
   lastActivityAt: number;
   replay?: TeamThreadTerminalReplay;
   delta?: string;
@@ -471,25 +555,10 @@ export type TeamThreadTerminalState = {
 };
 
 export type TeamThreadTerminalEvent =
-  | { type: 'data'; threadId: string; data: string; sequence: number }
+  | { type: 'data'; threadId: string; data: string; sequence: number; chunks?: Array<{ sequence: number; data: string }> }
   | { type: 'status'; threadId: string; terminal: TeamThreadTerminalState };
 
-export type TeamBotResources = {
-  models: { id: string; name: string; thinkingLevels: string[] }[];
-  mcpServers: string[];
-  skills: { id: string; name: string }[];
-  harnesses: { id: string; name: string }[];
-  toolProfiles: { id: string; name: string }[];
-  permissionProfiles: { id: string; name: string }[];
-  tools: string[];
-  avatars: string[];
-  subagentProfiles: {
-    id: string;
-    name: string;
-    avatarId: string;
-    description: string;
-    model: string;
-  }[];
+export type TeamBotResources = SubagentProfileResources & {
   engines?: TeamEngineInfo[];
   hosts?: TeamExecutionHost[];
 };
@@ -590,4 +659,32 @@ export type ReviewSubmitBatchResult = {
   prompt: string;
   thread?: TeamThread;
   submissionId?: string;
+};
+
+export type TeamMicroDiagramNode = {
+  id: string;
+  label: string;
+  kind?: 'box' | 'db' | 'warn' | 'ok';
+};
+
+export type TeamMicroDiagramEdge = {
+  from: string;
+  to: string;
+  label?: string;
+};
+
+export type TeamDecisionOptionDiagram = {
+  option: string;
+  recommended?: boolean;
+  tagline: string;
+  nodes: TeamMicroDiagramNode[];
+  edges: TeamMicroDiagramEdge[];
+  seed?: number;
+};
+
+export type TeamDecisionMicroDiagramsResult = {
+  question: string;
+  generatedAt: number;
+  fallback: boolean;
+  diagrams: TeamDecisionOptionDiagram[];
 };

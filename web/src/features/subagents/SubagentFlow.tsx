@@ -23,7 +23,7 @@ type RootData = { kind: 'root'; label: string };
 const NowContext = createContext<{ now: number }>({ now: Date.now() });
 
 const RootNode = memo(function RootNode({ data }: NodeProps<Node<RootData>>) {
-  return <button type="button" className="agent-flow-node is-root" aria-label="返回主对话">
+  return <button type="button" className="agent-flow-node is-root" aria-label="返回项目线程">
     <span className="agent-flow-avatar"><Bot /></span>
     <span className="agent-flow-identity">
       <small>主智能体</small>

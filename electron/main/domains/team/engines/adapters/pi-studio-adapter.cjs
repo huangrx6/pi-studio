@@ -2,6 +2,7 @@
 
 const { getStudioDatabase } = require('../../../../core/studio-db.cjs');
 const { createStreamUpdates } = require('../../team-stream-updates.cjs');
+const { executionThinking } = require('../../../subagents/index.cjs');
 const { updateThread } = require('../../team-thread-store.cjs');
 
 /** Map<botId, Set<{ sessionId: string, cwd: string }>> for live mid-turn permission updates. */
@@ -9,18 +10,11 @@ const activeBotSessions = new Map();
 
 function applyPiStudioBotPermissionMode(sessionId, cwd, permissionMode) {
   if (!sessionId) return;
-  try {
-    const { resetPolicy, writeMode } = require('../../../permissions/index.cjs');
-    if (permissionMode === 'workspace_auto' && typeof writeMode === 'function') {
-      writeMode('smart', { scope: 'session', cwd, sessionId });
-    } else if (permissionMode === 'full_auto' && typeof writeMode === 'function') {
-      writeMode('full', { scope: 'session', cwd, sessionId });
-    } else if (typeof resetPolicy === 'function') {
-      resetPolicy({ scope: 'session', cwd, sessionId });
-    }
-  } catch {
-    // Best-effort: permissions domain may be unavailable in minimal unit tests.
-  }
+  const { resetPolicy, writeMode } = require('../../../permissions/index.cjs');
+  const scope = { scope: 'session', cwd, sessionId };
+  if (permissionMode === 'workspace_auto') writeMode('smart', scope);
+  else if (permissionMode === 'full_auto') writeMode('full', scope);
+  else resetPolicy(scope);
 }
 
 function updateActivePiStudioPermissionMode(botId, nextMode) {
@@ -35,6 +29,14 @@ function updateActivePiStudioPermissionMode(botId, nextMode) {
   return updated;
 }
 
+function submissionFailure(detail, fallback) {
+  const message = typeof detail === 'string' ? detail : detail?.message;
+  if (typeof message !== 'string' || !message.trim()) return fallback;
+  const { redactString } = require('../../../logs/index.cjs');
+  const { getCachedSecretValues } = require('../../../secrets/index.cjs');
+  return redactString(message.trim(), { secretValues: getCachedSecretValues() }).slice(0, 600);
+}
+
 function normalizeAssistantBlocks(content) {
   if (typeof content === 'string') {
     return content.trim() ? [{ type: 'text', text: content }] : [];
@@ -44,7 +46,7 @@ function normalizeAssistantBlocks(content) {
   for (const block of content) {
     if (!block || typeof block !== 'object') continue;
     if (block.type === 'thinking' && !block.redacted && typeof block.thinking === 'string' && block.thinking.trim()) {
-      blocks.push({ type: 'thinking', thinking: block.thinking.slice(-64_000) });
+      blocks.push({ type: 'thinking', thinking: block.thinking });
     } else if (block.type === 'toolCall' && typeof block.name === 'string') {
       blocks.push({
         type: 'toolCall',
@@ -63,10 +65,11 @@ function normalizeAssistantBlocks(content) {
  * Native Pi Studio (Pi Durable) engine adapter.
  * Reuses Studio's Durable Harness, live event watch streaming, conversation persistence, and provider cleanup.
  */
-async function executePiStudioAdapter({ task, bot, run, worktreeInfo, prompt, signal, onTranscriptUpdate }) {
+async function executePiStudioAdapter({ task, bot, run, worktreeInfo, prompt, mentions, userImages, signal, onTranscriptUpdate }) {
   const {
     configureConversation,
     createConversation,
+    forkManagedAnswer,
     stopConversationWatch,
     submitConversation,
     subscribeConversation,
@@ -83,17 +86,34 @@ async function executePiStudioAdapter({ task, bot, run, worktreeInfo, prompt, si
   const studio = getStudioDatabase();
 
   const modelRef = String(bot.engineModel || bot.model || '').trim();
-  const requestedReasoning = String(bot.engineReasoning || 'default').trim() || 'default';
+  const requestedReasoning = executionThinking(bot.engineReasoning, bot.runtimeOverrides);
   const isEphemeral = Boolean(task.ephemeral || run?.ephemeral);
-  const sessionPublicId = task.conversationId || (isEphemeral ? `team-chat-${task.id}` : `team-task-${task.id}`);
+  let sessionPublicId = task.resetSession && !task.branchSource
+    ? `team-task-${task.id}-ctx-${run?.id || Date.now()}`
+    : (task.conversationId || (isEphemeral ? `team-chat-${task.id}` : `team-task-${task.id}`));
   let row = studio.getConversation(sessionPublicId);
+  const source = task.branchSource;
+  if (source && (source.fork || source.sessionId !== sessionPublicId || row?.workspace !== worktreeInfo.cwd)) {
+    sessionPublicId = `team-task-${task.id}-branch-${run.id}`;
+    row = await forkManagedAnswer(source.sessionId, source.answerEventId, {
+      publicId: sessionPublicId, cwd: worktreeInfo.cwd, signal,
+    });
+    signal.throwIfAborted();
+  }
+  // Empty managed worktrees are reclaimed between turns. A Durable session
+  // remains bound to its original cwd, so resume from the thread history instead.
+  if (row && row.workspace !== worktreeInfo.cwd && !isEphemeral) {
+    const suffix = require('node:crypto').createHash('sha256').update(worktreeInfo.cwd).digest('hex').slice(0, 16);
+    sessionPublicId = 'team-task-' + task.id + '-' + suffix;
+    row = studio.getConversation(sessionPublicId);
+  }
   const createdNew = !row;
   if (!row) {
     signal.throwIfAborted();
     await createConversation(
       {
         cwd: worktreeInfo.cwd,
-        title: isEphemeral ? `[群聊] ${task.title}` : `[团队 #${task.seqNo}] ${task.title}`,
+        title: isEphemeral ? `[协作] ${task.title}` : `[团队 #${task.seqNo}] ${task.title}`,
         ...(modelRef ? { modelRef } : {}),
       },
       { scheduledRunId: sessionPublicId },
@@ -104,40 +124,11 @@ async function executePiStudioAdapter({ task, bot, run, worktreeInfo, prompt, si
 
   applyPiStudioBotPermissionMode(sessionPublicId, worktreeInfo.cwd, bot.enginePermissionMode || 'cli_default');
 
-  const botSessionEntry = bot?.id ? { sessionId: sessionPublicId, cwd: worktreeInfo.cwd } : null;
-  if (botSessionEntry) {
-    let set = activeBotSessions.get(bot.id);
-    if (!set) {
-      set = new Set();
-      activeBotSessions.set(bot.id, set);
-    }
-    set.add(botSessionEntry);
-  }
-
-  // Ensure mid-conversation bot model / reasoning switches take effect on reused sessions too.
-  if (typeof configureConversation === 'function' && (!createdNew || requestedReasoning !== 'default')) {
-    let targetModelRef = modelRef;
-    try {
-      if (!targetModelRef && !createdNew && typeof modelInfo === 'function') {
-        const fallback = await modelInfo(worktreeInfo.cwd);
-        targetModelRef = String(fallback?.modelRef || '').trim();
-      }
-      if (targetModelRef || requestedReasoning !== 'default') {
-        await configureConversation({
-          id: sessionPublicId,
-          ...(targetModelRef ? { modelRef: targetModelRef } : {}),
-          thinkingLevel: requestedReasoning,
-        });
-      }
-    } catch {
-      if (targetModelRef && requestedReasoning !== 'default') {
-        try {
-          await configureConversation({ id: sessionPublicId, modelRef: targetModelRef });
-        } catch {
-          // Best-effort: keep current session model if requested model is unsupported.
-        }
-      }
-    }
+  // Apply the chosen model and thinking policy together. A failed change
+  // must not silently reuse the previous role's settings.
+  if (!createdNew || requestedReasoning !== 'default') {
+    const targetModelRef = modelRef || (await modelInfo(worktreeInfo.cwd)).modelRef;
+    await configureConversation({ id: sessionPublicId, modelRef: targetModelRef, thinkingLevel: requestedReasoning });
   }
 
   if (!isEphemeral && task.id) {
@@ -161,8 +152,9 @@ async function executePiStudioAdapter({ task, bot, run, worktreeInfo, prompt, si
   let latestLiveBlocks = [];
   let latestTodoResult = null;
   const committedBlocks = [];
+  const committedTurns = [];
   const toolProgress = new Map();
-  const updates = createStreamUpdates(120, () => {
+  const updates = createStreamUpdates(50, () => {
     const committedToolIds = new Set(
       committedBlocks.filter((block) => block.type === 'toolCall').map((block) => block.id),
     );
@@ -184,26 +176,47 @@ async function executePiStudioAdapter({ task, bot, run, worktreeInfo, prompt, si
     ]);
   });
 
+  const committedAssistantKeys = new Set();
+  const commitAssistantMessage = (message) => {
+    const blocks = normalizeAssistantBlocks(message?.content);
+    if (!blocks.length) return;
+    const dedupeKey = Number.isFinite(message?.timestamp)
+      ? `${message.timestamp}:${blocks.length}:${blocks[0].type}:${blocks[0].id || blocks[0].thinking?.slice(0, 24) || blocks[0].text?.slice(0, 24) || ''}`
+      : '';
+    if (dedupeKey && committedAssistantKeys.has(dedupeKey)) return;
+    if (dedupeKey) committedAssistantKeys.add(dedupeKey);
+    const turnBlocks = [];
+    for (const block of blocks) {
+      if (block.type === 'toolCall') {
+        const tracked = toolProgress.get(block.id) || { ...block, status: 'running' };
+        tracked.arguments = block.arguments;
+        toolProgress.set(block.id, tracked);
+        if (!committedBlocks.includes(tracked)) committedBlocks.push(tracked);
+        turnBlocks.push(tracked);
+      } else {
+        committedBlocks.push(block);
+        turnBlocks.push(block);
+      }
+    }
+    if (turnBlocks.length > 0) committedTurns.push(turnBlocks);
+    latestLiveBlocks = [];
+    updates.schedule();
+  };
+
   if (typeof onTranscriptUpdate === 'function' && typeof subscribeConversation === 'function') {
     try {
       await subscribeConversation(sessionPublicId, watchOwner, (event) => {
         if (!event || signal?.aborted) return;
+        if (event.type === 'assistant.completed') {
+          if (event.payload?.message?.role === 'assistant') {
+            commitAssistantMessage(event.payload.message);
+          }
+          return;
+        }
         if (event.type === 'transcript.appended') {
           for (const result of event.payload?.messages || []) {
             if (result.role === 'assistant') {
-              const blocks = normalizeAssistantBlocks(result.content);
-              for (const block of blocks) {
-                if (block.type === 'toolCall') {
-                  const tracked = toolProgress.get(block.id) || { ...block, status: 'running' };
-                  tracked.arguments = block.arguments;
-                  toolProgress.set(block.id, tracked);
-                  if (!committedBlocks.includes(tracked)) committedBlocks.push(tracked);
-                } else {
-                  committedBlocks.push(block);
-                }
-              }
-              latestLiveBlocks = [];
-              updates.schedule();
+              commitAssistantMessage(result);
               continue;
             }
             if (result.role !== 'toolResult') continue;
@@ -245,9 +258,24 @@ async function executePiStudioAdapter({ task, bot, run, worktreeInfo, prompt, si
         updates.schedule();
       });
       watching = true;
-    } catch {
+    } catch (watchErr) {
       watching = false;
+      try {
+        require('../../../logs/index.cjs').getAppLogger().warn('team', 'team.pi_studio_watch_failed', 'Failed to subscribe to live Pi Studio conversation stream', {
+          meta: { sessionPublicId, error: String(watchErr?.message || watchErr || '') },
+        });
+      } catch { /* best effort */ }
     }
+  }
+
+  const botSessionEntry = bot?.id ? { sessionId: sessionPublicId, cwd: worktreeInfo.cwd } : null;
+  if (botSessionEntry) {
+    let set = activeBotSessions.get(bot.id);
+    if (!set) {
+      set = new Set();
+      activeBotSessions.set(bot.id, set);
+    }
+    set.add(botSessionEntry);
   }
 
   try {
@@ -257,9 +285,11 @@ async function executePiStudioAdapter({ task, bot, run, worktreeInfo, prompt, si
     const submissionId = previous?.id ?? Number((await submitConversation({
       id: sessionPublicId,
       text: prompt,
+      ...(Array.isArray(mentions) && mentions.length ? { mentions } : {}),
+      ...(Array.isArray(userImages) && userImages.length ? { images: userImages } : {}),
       requestId: run.id,
       whenBusy: 'reject',
-    }, { signal })).submissionId);
+    }, { signal, executionRoleId: bot.roleId || '', fileAccess: task.fileAccess })).submissionId);
 
     let settled = previous;
     if (!settled || !['done', 'unanswered'].includes(settled.status)) {
@@ -272,7 +302,7 @@ async function executePiStudioAdapter({ task, bot, run, worktreeInfo, prompt, si
       if (settled.reason === 'aborted') {
         return { status: 'stopped', summary: '任务已手动停止', conversationId: sessionPublicId, engineSessionId: sessionPublicId };
       }
-      throw new Error(typeof settled.detail?.message === 'string' ? settled.detail.message : `执行未完成（${settled.reason}）`);
+      throw new Error(submissionFailure(settled.detail, `执行未完成（${settled.reason}）`));
     }
 
     if (!signal.aborted) await conversation.waitForIdle(waiting);
@@ -291,7 +321,7 @@ async function executePiStudioAdapter({ task, bot, run, worktreeInfo, prompt, si
     }
     const answer = assistantMessages.at(-1);
     if (answer?.stopReason === 'error') {
-      throw new Error(answer.errorMessage || '模型请求失败');
+      throw new Error(submissionFailure(answer.errorMessage, '模型请求失败'));
     }
     if (answer?.stopReason === 'aborted') {
       return { status: 'stopped', summary: '任务已手动停止', conversationId: sessionPublicId, engineSessionId: sessionPublicId };
@@ -302,13 +332,12 @@ async function executePiStudioAdapter({ task, bot, run, worktreeInfo, prompt, si
     for (const msg of assistantMessages) {
       combinedBlocks.push(...normalizeAssistantBlocks(msg.content));
     }
-    const finalContent = combinedBlocks.length ? combinedBlocks : latestLiveBlocks;
-    const finalBlocks = finalContent.map((block) => block.type === 'toolCall' && toolProgress.has(block.id)
-      ? { ...block, ...toolProgress.get(block.id) } : block);
-    const finalTools = new Set(finalBlocks.filter((block) => block.type === 'toolCall').map((block) => block.id));
-    for (const tool of toolProgress.values()) {
-      if (!finalTools.has(tool.id)) finalBlocks.push(tool);
-    }
+    const finalBlocks = assembleFinalTranscriptBlocks({
+      committedTurns,
+      combinedBlocks,
+      latestLiveBlocks,
+      toolProgress,
+    });
     const text = finalBlocks
       .filter((block) => block.type === 'text')
       .map((block) => block.text)
@@ -322,6 +351,8 @@ async function executePiStudioAdapter({ task, bot, run, worktreeInfo, prompt, si
     return {
       status: 'completed',
       summary: text || '任务已完成',
+      // The chosen default can change before a historical answer is redrawn.
+      modelRef: answer?.provider && answer?.model ? answer.provider + '/' + answer.model : modelRef,
       tokens,
       costUsd,
       conversationId: sessionPublicId,
@@ -355,8 +386,66 @@ async function executePiStudioAdapter({ task, bot, run, worktreeInfo, prompt, si
   }
 }
 
+function enrichToolBlock(block, toolProgress) {
+  if (block.type === 'toolCall' && toolProgress && toolProgress.has(block.id)) {
+    return { ...block, ...toolProgress.get(block.id) };
+  }
+  return block;
+}
+
+function turnsMatchTail(turnBlocks, combinedBlocks) {
+  if (!Array.isArray(turnBlocks) || !Array.isArray(combinedBlocks) || turnBlocks.length === 0 || combinedBlocks.length === 0) {
+    return false;
+  }
+  const turnToolIds = turnBlocks.filter((b) => b.type === 'toolCall').map((b) => b.id);
+  const combinedToolIds = combinedBlocks.filter((b) => b.type === 'toolCall').map((b) => b.id);
+  if (turnToolIds.length !== combinedToolIds.length || turnToolIds.some((id, idx) => id !== combinedToolIds[idx])) {
+    return false;
+  }
+  const turnText = turnBlocks.filter((b) => b.type === 'text').map((b) => b.text.trim()).join('\n\n');
+  const combinedText = combinedBlocks.filter((b) => b.type === 'text').map((b) => b.text.trim()).join('\n\n');
+  if (turnText && combinedText) return turnText === combinedText;
+  const turnThink = turnBlocks.filter((b) => b.type === 'thinking').map((b) => b.thinking.trim()).join('\n\n');
+  const combinedThink = combinedBlocks.filter((b) => b.type === 'thinking').map((b) => b.thinking.trim()).join('\n\n');
+  return Boolean(turnThink && turnThink === combinedThink);
+}
+
+/**
+ * Reconstruct chronological assistant blocks across a multi-step Durable submission.
+ * `storage.entry(settled.answer)` only carries the final assistant entry, so earlier
+ * tool calls must stay in their original pre-answer position rather than being appended
+ * after the final reply text.
+ */
+function assembleFinalTranscriptBlocks({ committedTurns = [], combinedBlocks = [], latestLiveBlocks = [], toolProgress = new Map() }) {
+  let ordered;
+  if (committedTurns.length > 0) {
+    const turns = committedTurns.slice();
+    if (combinedBlocks.length > 0) {
+      if (turnsMatchTail(turns[turns.length - 1], combinedBlocks)) {
+        turns[turns.length - 1] = combinedBlocks;
+      } else {
+        turns.push(combinedBlocks);
+      }
+    }
+    ordered = turns.flat().map((block) => enrichToolBlock(block, toolProgress));
+  } else {
+    const base = combinedBlocks.length > 0 ? combinedBlocks : latestLiveBlocks;
+    ordered = base.map((block) => enrichToolBlock(block, toolProgress));
+  }
+
+  const seenTools = new Set(ordered.filter((block) => block.type === 'toolCall').map((block) => block.id));
+  const missingTools = [];
+  for (const tool of toolProgress.values()) {
+    if (!seenTools.has(tool.id)) missingTools.push(tool);
+  }
+  // Missing tools from toolProgress belong to earlier turns before settled.answer, never after final text.
+  return missingTools.length > 0 ? [...missingTools, ...ordered] : ordered;
+}
+
 module.exports = {
   applyPiStudioBotPermissionMode,
+  assembleFinalTranscriptBlocks,
+  submissionFailure,
   executePiStudioAdapter,
   updateActivePiStudioPermissionMode,
 };

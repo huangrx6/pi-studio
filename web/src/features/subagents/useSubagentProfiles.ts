@@ -13,10 +13,10 @@ function publish(next: Library) {
   subscribers.forEach(listener => listener());
 }
 
-export function replaceSubagentProfiles(rows: SubagentProfile[]) {
+export function invalidateSubagentProfiles() {
   generation++;
   pending = undefined;
-  publish({ rows, ready: true, error: '' });
+  if (subscribers.size > 0) void refreshSubagentProfiles();
 }
 
 export function refreshSubagentProfiles() {

@@ -82,6 +82,9 @@ test('model heading, adaptive subline, and diagnostics', () => {
     costBreakdown: { tierAbove: 200_000, providerMultiplier: 0.5 },
   });
   assert.equal(diagnostics.length, 6);
+  assert.match(diagnostics.at(-1).text, /来源默认倍率 ×0.5/);
+  const modelRate = buildEventDiagnostics({ costBreakdown: { modelMultiplier: 1 } });
+  assert.match(modelRate[0].text, /模型倍率 ×1/);
 });
 
 test('buildPaginationItems produces compact page sequences with ellipsis', () => {

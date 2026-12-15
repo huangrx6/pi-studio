@@ -17,7 +17,7 @@ import {
   registerPrimaryComposerFallback,
   sanitizeTerminalDictation,
   smartJoinInsertion,
-} from '../../web/src/features/speech/target-router.ts';
+} from '../../web/src/shared/lib/dictation/target-router.ts';
 
 test('auto mode distinguishes quick tap (toggle) from long press (hold)', () => {
   // Quick tap (< 350ms) switches into listening_toggle

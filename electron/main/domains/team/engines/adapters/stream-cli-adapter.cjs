@@ -1,18 +1,19 @@
 'use strict';
 
-const { execFile, spawn } = require('node:child_process');
+const { spawn } = require('node:child_process');
 const readline = require('node:readline');
-const { promisify } = require('node:util');
+const { probeModels } = require('../model-options.cjs');
 const { resolveEngineBinary } = require('../discovery.cjs');
 const { createStreamUpdates } = require('../../team-stream-updates.cjs');
 const {
   DETACHED_SPAWN,
+  appendThought,
+  transcriptTimeline,
   createTailBuffer,
   killProcessTree,
   truncateToolArguments,
 } = require('./process-utils.cjs');
 
-const execFileAsync = promisify(execFile);
 const MAX_TEXT_CHARS = 196_608;
 const MAX_THINKING_CHARS = 65_536;
 const MAX_STDERR_CHARS = 32_768;
@@ -72,23 +73,8 @@ async function resolveDefaultAgyModel(binaryPath, env) {
   }
   if (binaryPath && process.env.NODE_ENV !== 'test') {
     try {
-      const { stdout } = await execFileAsync(binaryPath, ['models'], {
-        timeout: 6_000,
-        maxBuffer: 128 * 1024,
-        env,
-      });
-      const lines = String(stdout || '')
-        .replace(/\r/g, '\n')
-        .split('\n')
-        .map((line) => line.replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, '').trim())
-        .filter((line) => line && !line.includes('Fetching available models'));
-      const modelIds = [];
-      for (const line of lines) {
-        const token = line.split(/\s+/)[0];
-        if (token && /^[a-z0-9][a-z0-9._-]{2,64}$/i.test(token)) {
-          modelIds.push(token);
-        }
-      }
+      const models = await probeModels('antigravity-cli', binaryPath, env);
+      const modelIds = models.map(model => model.id);
       const preferred = modelIds.find((id) => /gemini-.*carbon-medium|gemini-.*neon-medium|claude-sonnet/i.test(id))
         || modelIds[0]
         || '';
@@ -126,6 +112,7 @@ function buildStreamCliInvocation(spec, { bot, prompt, sessionId = '', overlay, 
     case 'claude-code': {
       const args = ['-p', prompt, '--output-format', 'stream-json', '--verbose', '--include-partial-messages'];
       if (model) args.push('--model', model);
+      if (reasoning !== 'default' && spec.reasoningLevels?.includes(reasoning)) args.push('--effort', reasoning);
       if (sessionId) args.push('--resume', sessionId);
       if (perm === 'workspace_auto') args.push('--permission-mode', 'acceptEdits');
       else if (perm === 'full_auto') args.push('--dangerously-skip-permissions');
@@ -156,8 +143,8 @@ function buildStreamCliInvocation(spec, { bot, prompt, sessionId = '', overlay, 
       if (reasoning !== 'off') args.push('--thinking');
       if (model) args.push('--model', model);
       if (sessionId) args.push('--session', sessionId);
-      if (reasoning && reasoning !== 'default' && reasoning !== 'off') {
-        args.push('--variant', reasoning);
+      if (reasoning && reasoning !== 'default') {
+        args.push('--variant', reasoning === 'off' ? 'none' : reasoning);
       }
       if (perm === 'full_auto') args.push('--auto');
       args.push(...extraOverlayArgs, ...customArgs, '--', prompt);
@@ -166,14 +153,14 @@ function buildStreamCliInvocation(spec, { bot, prompt, sessionId = '', overlay, 
     case 'gemini-cli': {
       const args = ['-p', prompt, '-o', 'stream-json'];
       if (model) args.push('-m', model);
-      if (perm === 'full_auto' || perm === 'workspace_auto') args.push('--yolo');
+      if (perm === 'full_auto') args.push('--yolo');
       args.push(...extraOverlayArgs, ...customArgs);
       return { args };
     }
     case 'qwen-code': {
       const args = ['-p', prompt, '--output-format', 'stream-json'];
       if (model) args.push('-m', model);
-      if (perm === 'full_auto' || perm === 'workspace_auto') args.push('--yolo');
+      if (perm === 'full_auto') args.push('--yolo');
       args.push(...extraOverlayArgs, ...customArgs);
       return { args };
     }
@@ -214,6 +201,7 @@ function buildStreamCliInvocation(spec, { bot, prompt, sessionId = '', overlay, 
     case 'copilot-cli': {
       const args = ['-p', prompt];
       if (model) args.push('--model', model);
+      if (reasoning !== 'default' && spec.reasoningLevels?.includes(reasoning)) args.push('--effort', reasoning);
       if (perm === 'full_auto') args.push('--allow-all-tools');
       args.push(...extraOverlayArgs, ...customArgs);
       return { args };
@@ -221,6 +209,7 @@ function buildStreamCliInvocation(spec, { bot, prompt, sessionId = '', overlay, 
     case 'factory-droid': {
       const args = ['exec', prompt];
       if (model) args.push('--model', model);
+      if (reasoning !== 'default' && spec.reasoningLevels?.includes(reasoning)) args.push('--reasoning-effort', reasoning);
       if (perm === 'full_auto') args.push('--auto', 'high');
       else if (perm === 'workspace_auto') args.push('--auto', 'medium');
       args.push(...extraOverlayArgs, ...customArgs);
@@ -235,7 +224,7 @@ function buildStreamCliInvocation(spec, { bot, prompt, sessionId = '', overlay, 
     }
     default: {
       const args = customArgs.length
-        ? customArgs.map((arg) => arg.replace(/\{\{prompt\}\}/g, prompt))
+        ? customArgs.map((arg) => arg.replace(/\{\{prompt\}\}/g, () => prompt))
         : ['-p', prompt];
       if (!customArgs.some((arg) => arg.includes('{{prompt}}')) && customArgs.length > 0) {
         args.push(prompt);
@@ -265,7 +254,6 @@ function createStreamAccumulator(prompt) {
   const itemTextMap = new Map();
   const itemReasoningMap = new Map();
   const MAX_TIMELINE_ITEMS = 400;
-  const MAX_THINKING_SEGMENT_CHARS = 64_000;
   const MAX_TEXT_SEGMENT_CHARS = 16_000;
   const timeline = [];
   const timelineToolById = new Map();
@@ -327,24 +315,8 @@ function createStreamAccumulator(prompt) {
     } else {
       thinkingBuf.push(raw);
     }
-    const tail = timeline[timeline.length - 1];
-    if (tail && tail.type === 'thinking') {
-      if (live && replaceLive) {
-        tail.thinking = raw.slice(-MAX_THINKING_SEGMENT_CHARS);
-      } else {
-        const sep = live ? '' : (tail.thinking && !tail.thinking.endsWith('\n') ? '\n' : '');
-        const next = `${tail.thinking}${sep}${raw}`;
-        tail.thinking = next.length > MAX_THINKING_SEGMENT_CHARS ? next.slice(-MAX_THINKING_SEGMENT_CHARS) : next;
-      }
-      tail.live = live;
-      return;
-    }
-    thoughtSeq += 1;
-    pushTimelineEntry({
-      type: 'thinking',
-      id: `cli-think-${thoughtSeq}`,
-      thinking: raw.slice(-MAX_THINKING_SEGMENT_CHARS),
-      live,
+    appendThought(timeline, pushTimelineEntry, `cli-think-${++thoughtSeq}`, raw, {
+      live, replace: replaceLive, separate: !live,
     });
   }
 
@@ -624,8 +596,7 @@ function createStreamAccumulator(prompt) {
           liveThinkingBuf.clear();
           const tail = timeline[timeline.length - 1];
           if (tail && tail.type === 'thinking' && tail.live) {
-            tail.thinking = obj.item.text.slice(-MAX_THINKING_SEGMENT_CHARS);
-            tail.live = false;
+            appendThought(timeline, pushTimelineEntry, tail.id, obj.item.text, { replace: true });
             thinkingBuf.push(obj.item.text);
           } else {
             pushThinkingText(obj.item.text);
@@ -669,7 +640,7 @@ function createStreamAccumulator(prompt) {
     const assistantBlocks = [];
     let hasTimelineText = false;
     if (timeline.length > 0) {
-      for (const entry of timeline) {
+      for (const entry of transcriptTimeline(timeline)) {
         if (entry.type === 'thinking') {
           const clean = String(entry.thinking || '').trim();
           if (clean) assistantBlocks.push({ type: 'thinking', id: entry.id, thinking: clean });
@@ -699,7 +670,7 @@ function createStreamAccumulator(prompt) {
       }
     } else {
       const thinking = thinkingBuf.toString(liveThinkingBuf.toString()).trim();
-      if (thinking) assistantBlocks.push({ type: 'thinking', thinking: thinking.slice(-64_000) });
+      if (thinking) assistantBlocks.push({ type: 'thinking', thinking });
       for (const tc of state.toolCalls.slice(-50)) {
         assistantBlocks.push({
           type: 'toolCall',
@@ -763,7 +734,7 @@ async function executeStreamCliAdapter({
   const invocation = buildStreamCliInvocation(spec, {
     bot: effectiveBot,
     prompt,
-    sessionId: spec.supportsResume ? (task.engineSessionId || '') : '',
+    sessionId: task.resetSession ? '' : (spec.supportsResume ? (task.engineSessionId || '') : ''),
     overlay,
     isolated: Boolean(worktreeInfo?.isolated),
   });

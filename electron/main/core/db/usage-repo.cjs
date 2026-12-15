@@ -6,21 +6,19 @@ const {
   addDailyUsage,
   listUsageProjects,
   usageWorkspace,
-} = require("../../domains/usage/usage-projects.cjs");
+} = require("./usage-projects.cjs");
 const {
   normalizeCurrency,
   normalizeFxRate,
-} = require("../../domains/usage/pricing-engine.cjs");
+} = require("../settings/pricing.cjs");
 const {
   METRIC_REQUEST_HISTORY_LIMIT,
   PRICING_STATUS_SET,
   REQUEST_EVENTS_LIMIT,
   REQUEST_EVENTS_PRUNE_BATCH,
   REQUEST_EVENT_SOURCE_KINDS,
-  USAGE_REQUEST_LEDGER_LIMIT,
   USAGE_REQUEST_PRUNE_BATCH,
   encode,
-  json,
   metricNumber,
   normalizeMetricRequestRow,
   normalizeRequestEventRow,
@@ -627,22 +625,6 @@ class UsageRepo {
       }
     });
     return updated;
-  }
-
-  findMatchingRequestTraceByTime(conversationKey, startedAt) {
-    if (!conversationKey || !Number.isFinite(startedAt)) return undefined;
-    const rows = this.db.prepare(`
-      SELECT request_id, created_at, payload
-      FROM conversation_request_traces
-      WHERE conversation_id = ?
-        AND ABS(created_at - ?) <= 5000
-      ORDER BY ABS(created_at - ?) ASC
-      LIMIT 1
-    `).all(String(conversationKey), startedAt, startedAt);
-    const row = rows[0];
-    if (!row) return undefined;
-    const trace = decodeRequestTracePayload(row.payload);
-    return trace && typeof trace === 'object' && !Array.isArray(trace) ? trace : undefined;
   }
 
   /**

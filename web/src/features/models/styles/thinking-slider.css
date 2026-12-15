@@ -186,18 +186,19 @@
 
 /* 光带下方离散档位快捷标签栏（可点击，也可拖动上方光带） */
 .thinking-level-tabs {
+  container: thinking-stops / inline-size;
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 2px;
+  flex-wrap: wrap;
+  gap: 3px;
+  font-size: var(--text-caption);
 }
 
 .thinking-level-tab {
   position: relative;
-  flex: 1 1 0;
-  min-width: 0;
-  height: 22px;
-  padding: 0 4px;
+  flex: 1 0 3.2em;
+  min-width: max-content;
+  height: 24px;
+  padding: 0 .4em;
   border: 0;
   border-radius: var(--radius-tag);
   background: var(--transparent);
@@ -209,10 +210,21 @@
   transition: color var(--transition-fast), background-color var(--transition-fast);
 }
 
+/* 依据滑块自身宽度平衡两排按钮，避免最后一档单独换行。 */
+@container thinking-stops (width < 28.5em) {
+  .thinking-level-tabs:has(> :nth-child(7)) .thinking-level-tab { flex-basis: 23%; }
+}
+
+@container thinking-stops (width < 25.5em) {
+  .thinking-level-tabs:has(> :nth-child(6):last-child) .thinking-level-tab { flex-basis: 30%; }
+}
+
+@container thinking-stops (width < 22em) {
+  .thinking-level-tabs:has(> :nth-child(5):last-child) .thinking-level-tab { flex-basis: 30%; }
+}
+
 .thinking-level-tab > span {
   display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
@@ -249,7 +261,7 @@
   outline-offset: -2px;
 }
 
-/* 底部单行固定高度说明 */
+/* 窄面板允许说明换行。 */
 .thinking-effort-foot {
   display: flex;
   align-items: center;
@@ -264,9 +276,7 @@
 
 .thinking-effort-desc {
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  text-wrap: pretty;
 }
 
 .thinking-effort-rec {

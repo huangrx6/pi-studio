@@ -1,0 +1,22 @@
+.inline-rename {
+  display: flex; align-items: center; gap: 2px; width: 100%; min-width: 0;
+  color: var(--text); background: var(--studio-background);
+  border-radius: var(--radius-control); box-shadow: inset 0 0 0 1px var(--accent);
+  padding: 2px; position: relative;
+}
+.inline-rename > input {
+  flex: 1; min-width: 0; width: 0; font: var(--font-body); color: inherit;
+  background: transparent; border: none; outline: none; padding-inline: 6px;
+}
+.inline-rename > .icon-button { flex: none; width: 24px; height: 26px; }
+.inline-rename > [role=alert] {
+  position: absolute; top: 100%; inset-inline: 0; padding: 4px 8px; z-index: 4;
+  font: var(--font-description); color: var(--error); background: var(--surface-floating);
+  border-radius: var(--radius-control); box-shadow: var(--shadow-float); overflow-wrap: anywhere;
+}
+.sidebar-row-shell:has(.inline-rename) { z-index: 4; }
+.sidebar-row-shell > .sidebar-row-actions:has(> .inline-rename) {
+  inset-inline: 0; opacity: 1; pointer-events: auto; visibility: visible;
+}
+.sidebar-row-shell > .sidebar-row-actions:has(> .inline-rename) > button,
+.sidebar-row-shell:has(.inline-rename) > :is(.workspace-row, .session-row) { visibility: hidden; }

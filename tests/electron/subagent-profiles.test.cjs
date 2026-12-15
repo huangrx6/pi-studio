@@ -15,7 +15,7 @@ after(() => { closeStudioDatabase(); fs.rmSync(directory, { recursive: true, for
 test('saved roles survive reopen, rename, concurrent editing and deletion without stale draft routing', () => {
   const starters = listSubagentProfiles();
   assert.equal(starters.length, 2);
-  const draft = { ...starters[0], name: '审阅 [A] 100%', id: '', avatarId: 'silver-pixie',
+  const draft = { ...starters[0], name: '审阅 [A] 100%', id: '', avatarId: 'weave-35',
     model: 'studio/review', harnessId: '', skills: [], mcpServers: ['manuals', 'manuals'] };
   const role = saveSubagentProfile(draft).at(-1);
   assert.deepEqual(role.mcpServers, ['manuals']);
@@ -26,12 +26,12 @@ test('saved roles survive reopen, rename, concurrent editing and deletion withou
   assert.throws(() => saveSubagentProfile(draft), /同名/);
   assert.throws(() => saveSubagentProfile({ ...role, skills: {} }), /选择无效/);
   assert.throws(() => roleHarness({ ...role, harnessId: 'deleted-harness' }, directory), /已不存在/);
-  const updated = saveSubagentProfile({ ...role, name: '复核 | 资料', avatarId: 'ebony-coils', skills: null }).at(-1);
+  const updated = saveSubagentProfile({ ...role, name: '复核 | 资料', avatarId: 'weave-05', skills: null }).at(-1);
   assert.equal(updated.id, role.id);
   assert.equal(updated.revision, 2);
   assert.throws(() => saveSubagentProfile(role), /已经更新/);
   assert.throws(() => removeSubagentProfile(role), /已经更新/);
-  const old = '@[agent:' + role.id + '|silver-pixie|old]';
+  const old = '@[agent:' + role.id + '|weave-35|old]';
   const filename = '@' + JSON.stringify('docs/' + old + ' draft.md');
   const text = '请' + old + ' 检查 ' + filename + ' 并回复 ' + old;
   const result = resolveProfileMentions(text, true);
@@ -41,7 +41,7 @@ test('saved roles survive reopen, rename, concurrent editing and deletion withou
   assert.equal(current.routing, result.routing);
   assert.equal(resolveProfileMentions(hash + ' ' + old, true).routing, current.routing);
   assert.equal(result.readable, '请@复核 | 资料 检查 ' + filename + ' 并回复 @复核 | 资料');
-  assert.ok(result.display.includes('|ebony-coils|复核 %7C 资料]'));
+  assert.ok(result.display.includes('|weave-05|复核 %7C 资料]'));
   assert.equal(result.routing.split('\n').filter(row => row.includes(role.id)).length, 1);
   assert.throws(() => resolveProfileMentions(text, false), /启用 subagent/);
   removeSubagentProfile(updated);
@@ -52,24 +52,27 @@ test('saved roles survive reopen, rename, concurrent editing and deletion withou
   assert.deepEqual(listSubagentProfiles(), []);
 });
 
-test('each subagent portrait family ships eighteen paired identities', () => {
-  const groups = require('../../assets/settings/subagent-avatars.json');
-  const ids = Object.values(groups).flatMap(group => Object.keys(group));
-  assert.deepEqual(Object.keys(groups), ['girls', 'boys', 'animals']);
-  assert.ok(Object.values(groups).every(group => Object.keys(group).length === 18));
-  assert.equal(new Set(ids).size, 54);
+test('one catalog ships exactly 36 unique vector portraits and allocates all before repeating', () => {
+  const { avatarCatalog, assignAvatar } = require('../../electron/main/domains/subagents/avatars.cjs');
+  const ids = Object.keys(avatarCatalog);
   const dir = path.join(__dirname, '../../web/src/features/subagents/avatars');
-  const contents = ids.flatMap(id => [
-    fs.readFileSync(path.join(dir, id + '.webp')),
-    fs.readFileSync(path.join(dir, 'pop3d', id + '.webp')),
-  ]);
-  assert.ok(contents.every(file => file.toString('ascii', 8, 12) === 'WEBP'));
-  assert.equal(new Set(contents.map(file => require('node:crypto').createHash('sha256').update(file).digest('hex'))).size, 108);
+  assert.equal(ids.length, 36);
+  assert.deepEqual(fs.readdirSync(dir).sort(), ids.map(id => id + '.svg'));
+  const contents = ids.map(id => fs.readFileSync(path.join(dir, id + '.svg'), 'utf8'));
+  assert.ok(contents.every(file => file.startsWith('<svg')));
+  assert.equal(new Set(contents).size, 36);
+  const agents = {};
+  for (const [conversationId, id] of ids.entries()) {
+    const avatarId = assignAvatar(agents, conversationId, () => 0);
+    assert.equal(avatarId, id);
+    agents[conversationId] = { conversationId, avatarId };
+  }
+  assert.equal(assignAvatar(agents, 37, () => 0), ids[0]);
 });
 
 test('role overrides stay sparse across save, legacy edits and changes to workspace defaults', () => {
   const { normalizeRoleOverrides, resolveRoleDefaults } = require('../../electron/main/domains/subagents/subagent-config.cjs');
-  const draft = { name: '值继承检查', avatarId: 'indigo-bob', model: 'parent', description: '配置验证', instructions: '',
+  const draft = { name: '值继承检查', avatarId: 'weave-01', model: 'parent', description: '配置验证', instructions: '',
     mcpServers: null, skills: null, harnessId: '' };
   const shared = { allowedTools: ['read'], budgetTokens: 2000, defaultThinking: 'high', maxSpawns: 6 };
   const project = { maxSpawns: 3 };
@@ -166,7 +169,7 @@ test('role budget and spawn overrides count that role in the invoking conversati
 
 test('the queue starts the oldest eligible role within the shared concurrency limit', async () => {
   const { createReporter, emptyRegistry } = require('../../electron/main/domains/subagents/index.cjs');
-  const role = saveSubagentProfile({ name: '串行审阅', description: '逐项审阅变更', avatarId: 'indigo-bob', model: 'parent',
+  const role = saveSubagentProfile({ name: '串行审阅', description: '逐项审阅变更', avatarId: 'weave-01', model: 'parent',
     instructions: '', mcpServers: null, skills: null, harnessId: '', runtimeOverrides: { maxConcurrent: 1 } }).at(-1);
   const state = emptyRegistry();
   const durable = { defineDoc: doc => doc, defineTask: task => task };

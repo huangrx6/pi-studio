@@ -38,15 +38,21 @@ export function ContextUsageChip({
   latestTrace,
   compacting,
   disabled,
+  compact = false,
+  align = 'left',
   onCompact,
+  onOpenPolicySettings,
 }: {
   sessionId?: string;
   usage: ContextUsage | null;
   policy: ContextPolicy | null;
-  latestTrace?: RequestTrace;
+  latestTrace?: Pick<RequestTrace, 'stats'>;
   compacting: boolean;
   disabled: boolean;
+  compact?: boolean;
+  align?: 'left' | 'right';
   onCompact: () => void;
+  onOpenPolicySettings?: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const [placement, setPlacement] = useState({ below: false, maxHeight: 560 });
@@ -130,7 +136,7 @@ export function ContextUsageChip({
     <button
       ref={trigger}
       type="button"
-      className={`context-usage-trigger is-${tone} ${open ? 'is-open' : ''}`}
+      className={`context-usage-trigger is-${tone}${compact ? ' is-compact' : ''}${open ? ' is-open' : ''}`}
       aria-label={label}
       aria-haspopup="dialog"
       aria-expanded={open}
@@ -153,13 +159,13 @@ export function ContextUsageChip({
           strokeDasharray={`${Math.max(0, Math.min(100, percent)) / 100 * RING_LENGTH} ${RING_LENGTH}`}
         />
       </svg>
-      <span>{known ? `${percent}%` : '—'}</span>
+      {!compact && <span>{known ? `${percent}%` : '—'}</span>}
     </button>
 
     {open && <PopoverSurface
       ref={panel}
       id={panelId}
-      className={`context-usage-panel${placement.below ? ' is-below' : ''}`}
+      className={`context-usage-panel${placement.below ? ' is-below' : ''}${align === 'right' ? ' is-align-right' : ''}`}
       style={{ maxHeight: placement.maxHeight }}
       role="dialog"
       aria-labelledby={headingId}
@@ -252,9 +258,20 @@ export function ContextUsageChip({
           立即压缩
         </button>
         {compactionSummary && (
-          <span className="context-usage-policy-note" title={compactionHint}>
-            {compactionSummary}
-          </span>
+          onOpenPolicySettings ? (
+            <button
+              type="button"
+              className="context-usage-policy-btn"
+              title={`${compactionHint} 点击前往「提示词与运行」调整压缩阈值`}
+              onClick={() => { close(false); onOpenPolicySettings(); }}
+            >
+              {compactionSummary}
+            </button>
+          ) : (
+            <span className="context-usage-policy-note" title={compactionHint}>
+              {compactionSummary}
+            </span>
+          )
         )}
       </footer>
     </PopoverSurface>}

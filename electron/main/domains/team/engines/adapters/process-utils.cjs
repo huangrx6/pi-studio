@@ -110,7 +110,46 @@ function truncateToolArguments(args, maxFieldChars = 1_500, maxKeys = 16) {
   return out;
 }
 
+// Split long public reasoning summaries across the same bounded queue as tools.
+// Reassemble before trimming so a chunk boundary cannot remove whitespace.
+function appendThought(timeline, push, id, text, { live = false, replace = false, separate = false } = {}) {
+  const limit = 64_000;
+  let tail = timeline.at(-1);
+  if (tail?.type === 'thinking' && tail.live && replace) {
+    id = tail.id;
+    while (timeline.at(-1)?.id === id && timeline.at(-1)?.type === 'thinking') timeline.pop();
+    tail = undefined;
+  }
+  if (tail?.type === 'thinking' && tail.live === live) {
+    id = tail.id;
+    if (separate && !tail.thinking.endsWith('\n')) text = '\n' + text;
+    const remaining = limit - tail.thinking.length;
+    tail.thinking += text.slice(0, remaining);
+    text = text.slice(remaining);
+  }
+  for (let i = 0; i < text.length; i += limit) {
+    push({ type: 'thinking', id, thinking: text.slice(i, i + limit), live });
+  }
+}
+
+function* transcriptTimeline(timeline) {
+  for (let i = 0; i < timeline.length; i++) {
+    const item = timeline[i];
+    if (item.type !== 'thinking') {
+      yield item;
+      continue;
+    }
+    let text = item.thinking;
+    while (timeline[i + 1]?.type === 'thinking' && timeline[i + 1].id === item.id) {
+      text += timeline[++i].thinking;
+    }
+    yield { ...item, thinking: text };
+  }
+}
+
 module.exports = {
+  appendThought,
+  transcriptTimeline,
   DETACHED_SPAWN,
   createTailBuffer,
   killProcessTree,

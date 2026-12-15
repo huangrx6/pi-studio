@@ -8,7 +8,7 @@
   flex: none;
 }
 
-/* Custom extension fallbacks and list skeletons use the same quiet entrance. */
+/* Custom extension fallbacks and inline loaders use the same quiet entrance. */
 .loading-placeholder,
 .loading-state { animation: loading-appear var(--motion-expand) var(--loading-delay) backwards; }
 @keyframes loading-appear {
@@ -46,27 +46,15 @@
 }
 .loading-state--section { min-height: var(--loading-section-height); }
 .loading-state--panel { height: 100%; min-height: var(--loading-section-height); flex: 1 1 auto; align-self: stretch; }
-.loading-pi.pi-mark {
-  position: relative;
+.loading-weave.studio-weave {
   width: var(--loading-panel-icon-size);
-  color: var(--text-2);
-  background: transparent;
+  height: var(--loading-panel-icon-size);
 }
-.loading-pi::before,
-.loading-pi::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-}
-.loading-pi::before { background: currentColor; clip-path: var(--pi-body-clip); }
-.loading-pi::after { background: var(--accent); clip-path: var(--pi-cursor-clip); }
 @media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
-  .loading-pi::after { animation: loading-cursor 1.35s ease-in-out infinite; }
+  :root:not([data-reduced-motion="true"]) .loading-weave { animation: loading-breathe 1.5s ease-in-out infinite; }
 }
-@keyframes loading-cursor { 50% { opacity: .35; } }
-@media (forced-colors: active) {
-  .loading-pi::before, .loading-pi::after { display: none; }
-}
+@keyframes loading-breathe { 50% { opacity: .45; } }
+:root[data-reduced-motion="true"] :is(.spin,.loading-placeholder,.loading-state) { animation: none; }
 @media (prefers-reduced-motion: reduce) {
   .spin,
   .loading-placeholder,

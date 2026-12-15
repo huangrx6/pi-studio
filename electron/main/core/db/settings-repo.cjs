@@ -6,7 +6,7 @@ const {
   encryptValue,
   encryptValueAsync,
   secureStorageAsyncAvailable,
-} = require('../../domains/secrets/index.cjs');
+} = require('../secure-value.cjs');
 const {
   decryptValueForRead,
   decryptValueForReadAsync,

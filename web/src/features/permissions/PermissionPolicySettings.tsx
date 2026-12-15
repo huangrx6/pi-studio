@@ -3,7 +3,7 @@ import { Plus } from 'lucide-react';
 import { Accordion } from '../../shared/ui/Accordion';
 import { useActionConfirmation } from '../../shared/ui/ConfirmDialog';
 import { errorText } from '../../shared/lib/error-text';
-import { LoadingState } from '../../shared/ui/LoadingState';
+import { PageLoading } from '../../shared/ui/PageLoading';
 import { useDeferredEnter } from '../../shared/ui/useDeferredEnter';
 import { useSettingsDraftGuard } from '../../shared/settings/SettingsDraftGuard';
 import { SettingsPageHeader } from '../../shared/settings/SettingsPageHeader';
@@ -191,9 +191,9 @@ function PermissionPolicyWorkspace({
       await refreshLivePolicy();
       showToast(
         scope === 'global'
-          ? '已设为主对话全局默认权限方案。'
+          ? '已设为项目线程全局默认权限方案。'
           : scope === 'inherit'
-            ? '当前工作区已恢复继承全局主对话方案。'
+            ? '当前工作区已恢复继承全局项目线程方案。'
             : scope === 'temporary'
               ? '已设为临时对话默认权限方案。'
               : '已应用到当前工作区。',
@@ -352,7 +352,7 @@ function PermissionPolicyWorkspace({
         </button>
       }
     >
-      {loading && !profilesSnapshot && <div className="settings-loading-card"><LoadingState variant="section">正在读取权限方案…</LoadingState></div>}
+      {loading && !profilesSnapshot && <PageLoading>正在读取权限方案…</PageLoading>}
       {loadError && <div className="settings-load-error">
         <p role="alert">{loadError}</p>
         <button type="button" className="settings-outline" onClick={() => void loadAll()}>重新加载权限策略</button>
@@ -370,7 +370,7 @@ function PermissionPolicyWorkspace({
           const isWorkspaceInherited = Boolean(cwd) && isMain && !profilesSnapshot.workspaceProfileId;
           const isTemporary = profile.id === profilesSnapshot.temporaryProfileId;
           const binding = [
-            isMain && '主对话默认',
+            isMain && '项目线程默认',
             isWorkspace && '当前工作区',
             isWorkspaceInherited && '工作区继承',
             isTemporary && '临时对话',

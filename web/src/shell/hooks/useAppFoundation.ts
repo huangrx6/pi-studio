@@ -1,6 +1,6 @@
 import { useTemporaryHistory } from '../../features/temporary-chat/useTemporaryHistory';
 import type { OpenTemporaryChatOptions } from '../../features/extensions/ExtensionViewPanel';
-import type { SidebarSection } from '../sidebar/AppSidebar';
+import type { SidebarSection } from '../layout/app-shell-config';
 import type { TeamRoute } from '../../features/team/TeamCanvas';
 import { readCachedNavigation } from '../layout/navigation-persistence';
 import { errorText } from '../../shared/lib/error-text';
@@ -270,7 +270,7 @@ export function useAppFoundation() {
     : activeThread?.threadId ? 'thread:' + activeThread.threadId
     : section === 'conversations' ? session ? 'conversation:' + session.id : 'draft:' + workspace : '';
   const cwd = section === 'conversations' ? session?.cwd || workspace : activeThread?.cwd ?? '';
-  const workbench = useAppWorkbenchController({ owner, cwd, workspaces,
+  const workbench = useAppWorkbenchController({ owner, cwd, workspaces, confirm: actionConfirmation.confirm,
     sessionId: activeThread?.threadId ? owner : section === 'conversations' ? session?.id : undefined, sidebarCollapsed, setError });
   const { filesOpen, openPanel, closePanel, openFilesTab, openFile, openChangesTab } = workbench;
   const openTemporaryChat = useCallback((options?: OpenTemporaryChatOptions) => {

@@ -19,8 +19,8 @@ import {
 test('role references round-trip as atomic chips alongside files, including escaped names', () => {
   const id = '81a1c938-91b8-4a09-9622-ae1b2ec32ef5';
   const name = '检视 | 100% [A]';
-  const role = formatAgentReference({ id, avatarId: 'indigo-bob', name });
-  const ref = { kind: 'agent', label: name, profileId: id, avatarId: 'indigo-bob', token: role };
+  const role = formatAgentReference({ id, avatarId: 'weave-01', name });
+  const ref = { kind: 'agent', label: name, profileId: id, avatarId: 'weave-01', token: role };
   const file = formatFileReference('docs/' + role + ' (draft).md');
   const text = '请' + role + ' 查看 ' + file + '、@README.md';
   assert.deepEqual(splitComposerText(text, new Set())[1].reference, ref);
@@ -216,7 +216,7 @@ test('paths outside the current workspace stay plain text and slash segments ins
 
 test('disableAtReferences keeps @files and #agents plain while tokenizing $ capability chips for temporary chat', () => {
   const cap = '$[plugin:studio.notes|%E7%9F%A5%E8%AF%86%E5%BA%93]';
-  const agent = '#[agent:00000000-0000-4000-8000-000000000001|indigo-bob|Reviewer]';
+  const agent = '#[agent:00000000-0000-4000-8000-000000000001|weave-01|Reviewer]';
   const input = `用 ${cap} 看 @src/App.tsx 和 ${agent}`;
   const segments = splitComposerText(input, new Set(), { disableAtReferences: true });
   assert.deepEqual(segments.map(item => (item.kind === 'token' ? [item.tokenKind, item.reference?.label] : item.text)), [

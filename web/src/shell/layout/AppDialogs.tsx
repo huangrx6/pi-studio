@@ -206,9 +206,9 @@ export function AppDialogs({
         onClose={skills.onClose}
         onTrust={skills.onTrust}
       />}
-      {shortcuts.open && <DetailDialog className="shortcuts-dialog" onClose={shortcuts.close}>
-        {close => <>
-        <header className="detail-header"><div className="detail-heading"><span className="detail-icon"><Keyboard /></span><div><h2>快捷键</h2></div></div><button className="icon-button" aria-label="关闭快捷键" onClick={close}><X /></button></header>
+      {shortcuts.open && <DetailDialog side label="快捷键" className="shortcuts-dialog" onClose={shortcuts.close}>
+        {(close, tools) => <>
+        <header className="detail-header"><div className="detail-heading"><span className="detail-icon"><Keyboard /></span><div><h2>快捷键</h2></div></div>{tools}<button className="icon-button" aria-label="关闭快捷键" onClick={close}><X /></button></header>
         <div className="shortcut-list">
           {[
             ['发送消息 / 补充当前任务', 'Enter'],

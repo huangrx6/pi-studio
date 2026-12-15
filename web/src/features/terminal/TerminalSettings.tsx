@@ -311,7 +311,6 @@ export function TerminalSettings({
   const scrollback = Number.isFinite(preferences.terminalScrollback) ? preferences.terminalScrollback : 10_000;
   const isPresetScrollback = (SCROLLBACK_PRESETS as readonly number[]).includes(scrollback);
   const [customScrollbackMode, setCustomScrollbackMode] = useState(!isPresetScrollback);
-  const [scrollbackDraft, setScrollbackDraft] = useState(String(scrollback));
   const [wordSepDraft, setWordSepDraft] = useState(preferences.terminalWordSeparator || DEFAULT_TERMINAL_WORD_SEPARATOR);
 
   const [newEnvKey, setNewEnvKey] = useState('');
@@ -333,10 +332,6 @@ export function TerminalSettings({
   useEffect(() => {
     setCustomShellDraft(preferences.terminalShellPath);
   }, [preferences.terminalShellPath]);
-
-  useEffect(() => {
-    setScrollbackDraft(String(scrollback));
-  }, [scrollback]);
 
   useEffect(() => {
     setWordSepDraft(preferences.terminalWordSeparator || DEFAULT_TERMINAL_WORD_SEPARATOR);
@@ -580,13 +575,6 @@ export function TerminalSettings({
     }
   }
 
-  function commitCustomScrollback(raw: string) {
-    const num = Math.round(Number(raw));
-    const clamped = Number.isFinite(num) ? Math.min(100_000, Math.max(1_000, num)) : 10_000;
-    setScrollbackDraft(String(clamped));
-    onChange('terminalScrollback', clamped);
-  }
-
   function commitEnvVar() {
     const key = newEnvKey.trim();
     if (!key) return;
@@ -595,7 +583,7 @@ export function TerminalSettings({
       return;
     }
     if (['PI_STUDIO_TERMINAL', 'ZDOTDIR', 'PI_STUDIO_SHELL_INTEGRATION', 'PI_STUDIO_USER_ZDOTDIR'].includes(key)) {
-      setEnvError(`${key} 由 Pi Studio 内部保留，不能覆盖。`);
+      setEnvError(`${key} 由 Weave 内部保留，不能覆盖。`);
       return;
     }
     setEnvError('');
@@ -1401,10 +1389,7 @@ export function TerminalSettings({
                     max={100000}
                     step={1000}
                     unit=" 行"
-                    onChange={(next) => {
-                      setScrollbackDraft(String(next));
-                      onChange('terminalScrollback', next);
-                    }}
+                    onChange={(next) => onChange('terminalScrollback', next)}
                   />
                 </div>
               )}

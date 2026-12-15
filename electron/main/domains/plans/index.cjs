@@ -24,6 +24,7 @@ module.exports = defineLazyFacade({
   resolvePlanIconMediaPath,
 }, [
   [() => require('./plan-action-audit.cjs'), [
+    'reconcileInterruptedPlanRuns',
     'beginPlanActionAudit',
     'checkPlanActionLock',
     'completePlanActionAudit',
@@ -37,9 +38,6 @@ module.exports = defineLazyFacade({
   ]],
   [() => require('./plan-path-boundary.cjs'), [
     'validatePlanToolPathCall',
-  ]],
-  [() => require('./plan-storage.cjs'), [
-    'isManagedPlanPath',
   ]],
   [() => require('./scheduler.cjs'), [
     'planScheduler',

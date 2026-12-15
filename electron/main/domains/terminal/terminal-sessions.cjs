@@ -367,7 +367,7 @@ function createTerminalSessionManager(options = {}) {
         ...environment,
         ...customEnv,
         TERM: 'xterm-256color',
-        TERM_PROGRAM: 'Pi Studio',
+        TERM_PROGRAM: 'Weave',
         PI_STUDIO_TERMINAL: '1',
         ...integration.env,
       },
@@ -548,6 +548,7 @@ module.exports = {
   normalizeCwd,
   normalizeCustomEnv,
   normalizeCustomShellArgs,
+  resolveRequestedShell,
   shellArgsForPlatform,
   shellForPlatform,
 };

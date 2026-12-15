@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { errorText } from '../../shared/lib/error-text';
 import type { TeamBot, TeamSettings, TeamThread } from '../../types/team';
 
@@ -13,7 +13,9 @@ export function useTeamPresets() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
+  const reloadRequest = useRef(0);
   const reload = useCallback(async (silent = false) => {
+    const request = ++reloadRequest.current;
     if (!silent) setLoading(true);
     setError('');
     try {
@@ -22,15 +24,16 @@ export function useTeamPresets() {
         window.piApi.teamThreadsList(undefined, { includeSettled: false }),
         window.piApi.teamSettings(),
       ]);
+      if (request !== reloadRequest.current) return;
       setData({
         bots: bots || [],
         threads: threads || [],
         settings,
       });
     } catch (cause) {
-      setError(errorText(cause));
+      if (request === reloadRequest.current) setError(errorText(cause));
     } finally {
-      if (!silent) setLoading(false);
+      if (request === reloadRequest.current) setLoading(false);
     }
   }, []);
 

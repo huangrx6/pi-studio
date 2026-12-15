@@ -28,7 +28,7 @@ import { useSettingsToast } from '../../shared/settings/SettingsToast';
 import { Select, type SelectOption } from '../../shared/ui/Select';
 import { Stepper } from '../../shared/ui/Stepper';
 import { TimePicker } from '../../shared/ui/TimePicker';
-import { LoadingState } from '../../shared/ui/LoadingState';
+import { PageLoading } from '../../shared/ui/PageLoading';
 import { useDeferredEnter } from '../../shared/ui/useDeferredEnter';
 import { errorText } from '../../shared/lib/error-text';
 import type {
@@ -231,7 +231,7 @@ export function NotificationSettings({
     try {
       const res = await window.piApi?.notificationsOpenSystemSettings?.();
       if (!res?.opened) {
-        showToast('请在操作系统设置中手动开启 Pi Studio 通知权限', 'info');
+        showToast('请在操作系统设置中手动开启 Weave 通知权限', 'info');
       }
     } catch (cause) {
       showToast(errorText(cause), 'error');
@@ -336,14 +336,12 @@ export function NotificationSettings({
       <SettingsPageHeader
         title="通知"
         iconPosition="end"
-        icon={<Bell />}
+        iconName="notifications"
         meta="智能体、终端、定时计划、团队协作与系统健康的桌面通知。"
       />
 
       {!snapshot && loading && (
-        <div className="settings-loading-card">
-          <LoadingState variant="section">正在读取通知设置…</LoadingState>
-        </div>
+        <PageLoading>正在读取通知设置…</PageLoading>
       )}
 
       {!snapshot && !loading && (
@@ -361,8 +359,8 @@ export function NotificationSettings({
               <div className="nf-permission-copy">
                 <AlertTriangle aria-hidden="true" />
                 <div>
-                  <strong>{isMac ? 'macOS 未送达 Pi Studio 的通知' : '系统未能送达 Pi Studio 的通知'}</strong>
-                  <p>{status.lastError || '请在系统设置中为 Pi Studio 开启允许通知，或关闭当前免打扰模式。'}</p>
+                  <strong>{isMac ? 'macOS 未送达 Weave 的通知' : '系统未能送达 Weave 的通知'}</strong>
+                  <p>{status.lastError || '请在系统设置中为 Weave 开启允许通知，或关闭当前免打扰模式。'}</p>
                 </div>
               </div>
               <button type="button" className="settings-save nf-system-btn" onClick={() => void openSystemSettings()}>

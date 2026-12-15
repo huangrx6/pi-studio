@@ -1,5 +1,5 @@
 import { Component, Suspense, useEffect, useRef, type ReactNode } from 'react';
-import { LoadingState } from '../ui/LoadingState';
+import { PageLoading } from '../ui/PageLoading';
 import '../styles/deferred-settings-boundary.css';
 
 type DeferredSettingsBoundaryProps = {
@@ -44,9 +44,7 @@ export class DeferredSettingsBoundary extends Component<DeferredSettingsBoundary
     }
     return <Suspense fallback={
       <div className="settings-page-frame">
-        <div className="settings-loading-panel">
-          <LoadingState variant="panel">正在打开设置…</LoadingState>
-        </div>
+        <PageLoading>正在打开设置…</PageLoading>
       </div>
     }>{this.props.children}</Suspense>;
   }

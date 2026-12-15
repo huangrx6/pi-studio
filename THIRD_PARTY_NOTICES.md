@@ -4,7 +4,7 @@ Pi Studio 以 MIT 许可证发布（见 [LICENSE](./LICENSE)）。安装包内�
 它们各自保留原作者的版权与许可证。每个组件的完整许可文本随包内
 `node_modules/<组件>/LICENSE` 一同分发；本文件按许可证汇总全文，便于直接查阅。
 
-共 48 个运行时组件：MIT：38 个、ISC：5 个、Apache-2.0：2 个、BlueOak-1.0.0：1 个、BSD-3-Clause：1 个、Python-2.0：1 个。
+共 75 个运行时组件：MIT：54 个、Apache-2.0：10 个、ISC：5 个、BSD-3-Clause：3 个、BlueOak-1.0.0：1 个、Python-2.0：1 个、Unlicense：1 个。
 
 本文件由 `pnpm run release:notices` 按 `pnpm list --prod` 的依赖图生成，请勿手工编辑。
 
@@ -17,6 +17,9 @@ Pi Studio 以 MIT 许可证发布（见 [LICENSE](./LICENSE)）。安装包内�
 | `@earendil-works/pi-mcp` | 1.5.2 | MIT | — |
 | `@earendil-works/pi-schema` | 1.5.2 | MIT | — |
 | `@earendil-works/pi-telemetry` | 1.5.2 | MIT | — |
+| `@noble/ciphers` | 2.4.0 | MIT | LICENSE |
+| `@noble/curves` | 2.4.0 | MIT | LICENSE |
+| `@noble/hashes` | 2.4.0 | MIT | LICENSE |
 | `@silvia-odwyer/photon` | 0.3.3 | Apache-2.0 | LICENSE.md |
 | `@vscode/ripgrep` | 1.18.0 | MIT | LICENSE |
 | `@vscode/ripgrep-darwin-arm64` | 1.18.0 | MIT | LICENSE |
@@ -31,29 +34,53 @@ Pi Studio 以 MIT 许可证发布（见 [LICENSE](./LICENSE)）。安装包内�
 | `@vscode/ripgrep-win32-arm64` | 1.18.0 | MIT | —（仅随对应平台安装包分发） |
 | `@vscode/ripgrep-win32-ia32` | 1.18.0 | MIT | —（仅随对应平台安装包分发） |
 | `@vscode/ripgrep-win32-x64` | 1.18.0 | MIT | —（仅随对应平台安装包分发） |
+| `ajv` | 8.20.0 | MIT | LICENSE |
 | `argparse` | 2.0.1 | Python-2.0 | LICENSE |
+| `asn1` | 0.2.6 | MIT | LICENSE |
+| `bcrypt-pbkdf` | 1.0.2 | BSD-3-Clause | LICENSE |
 | `builder-util-runtime` | 9.7.0 | MIT | LICENSE |
 | `cross-spawn` | 7.0.6 | MIT | LICENSE |
 | `debug` | 4.4.3 | MIT | LICENSE |
 | `diff` | 8.0.4 | BSD-3-Clause | LICENSE |
 | `electron-updater` | 6.8.11 | MIT | LICENSE |
+| `fast-deep-equal` | 3.1.3 | MIT | LICENSE |
+| `fast-uri` | 3.1.9 | BSD-3-Clause | LICENSE |
 | `fs-extra` | 10.1.0 | MIT | LICENSE |
 | `graceful-fs` | 4.2.11 | ISC | LICENSE |
+| `hachure-fill` | 0.5.2 | MIT | LICENSE |
 | `isexe` | 2.0.0 | ISC | LICENSE |
 | `js-yaml` | 4.3.2 | MIT | LICENSE |
+| `json-schema-traverse` | 1.0.0 | MIT | LICENSE |
 | `jsonfile` | 6.2.1 | MIT | LICENSE |
 | `lazy-val` | 1.0.5 | MIT | — |
 | `lodash.escaperegexp` | 4.1.2 | MIT | LICENSE |
 | `lodash.isequal` | 4.5.0 | MIT | LICENSE |
+| `nan` | 2.30.0 | MIT | LICENSE.md |
 | `node-addon-api` | 7.1.1 | MIT | LICENSE.md |
 | `node-pty` | 1.1.0 | MIT | LICENSE |
+| `path-data-parser` | 0.1.0 | MIT | LICENSE |
 | `path-key` | 3.1.1 | MIT | license |
+| `points-on-curve` | 0.2.0 | MIT | LICENSE |
+| `points-on-path` | 0.2.1 | MIT | LICENSE |
 | `quickjs-wasi` | 3.6.2 | MIT | LICENSE |
+| `require-from-string` | 2.0.2 | MIT | license |
+| `roughjs` | 4.6.6 | MIT | LICENSE |
+| `safer-buffer` | 2.1.2 | MIT | LICENSE |
 | `sax` | 1.6.1 | BlueOak-1.0.0 | LICENSE.md |
 | `semver` | 7.7.4 | ISC | LICENSE |
 | `shebang-command` | 2.0.0 | MIT | license |
 | `shebang-regex` | 3.0.0 | MIT | license |
+| `sherpa-onnx-darwin-arm64` | 2.0.3 | Apache-2.0 | — |
+| `sherpa-onnx-darwin-x64` | 2.0.3 | Apache-2.0 | — |
+| `sherpa-onnx-linux-arm64` | 2.0.3 | Apache-2.0 | —（仅随对应平台安装包分发） |
+| `sherpa-onnx-linux-x64` | 2.0.3 | Apache-2.0 | —（仅随对应平台安装包分发） |
+| `sherpa-onnx-node` | 2.0.3 | Apache-2.0 | — |
+| `sherpa-onnx-win-arm64` | 2.0.3 | Apache-2.0 | —（仅随对应平台安装包分发） |
+| `sherpa-onnx-win-ia32` | 2.0.3 | Apache-2.0 | —（仅随对应平台安装包分发） |
+| `sherpa-onnx-win-x64` | 2.0.3 | Apache-2.0 | —（仅随对应平台安装包分发） |
+| `ssh2` | 1.17.0 | MIT | LICENSE |
 | `tiny-typed-emitter` | 2.1.0 | MIT | LICENSE |
+| `tweetnacl` | 0.14.5 | Unlicense | LICENSE |
 | `typescript` | 5.9.3 | Apache-2.0 | LICENSE.txt |
 | `universalify` | 2.0.1 | MIT | LICENSE |
 | `which` | 2.0.2 | ISC | LICENSE |
@@ -63,12 +90,12 @@ Pi Studio 以 MIT 许可证发布（见 [LICENSE](./LICENSE)）。安装包内�
 
 ### MIT
 
-以下文本取自 `quickjs-wasi` 的许可文件。
+以下文本取自 `points-on-path` 的许可文件。
 
 ```text
 MIT License
 
-Copyright (c) 2026 Vercel, Inc.
+Copyright (c) 2020 Preet
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -77,16 +104,16 @@ to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
 copies of the Software, and to permit persons to whom the Software is
 furnished to do so, subject to the following conditions:
 
-The above copyright notice and this permission notice shall be included in
-all copies or substantial portions of the Software.
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
 
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
 IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
 FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
 AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
-THE SOFTWARE.
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
 ```
 
 ### ISC
@@ -528,4 +555,35 @@ FOR ANY SPECIAL, INDIRECT OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
 WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
 ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT
 OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+```
+
+### Unlicense
+
+以下文本取自 `tweetnacl` 的许可文件。
+
+```text
+This is free and unencumbered software released into the public domain.
+
+Anyone is free to copy, modify, publish, use, compile, sell, or
+distribute this software, either in source code form or as a compiled
+binary, for any purpose, commercial or non-commercial, and by any
+means.
+
+In jurisdictions that recognize copyright laws, the author or authors
+of this software dedicate any and all copyright interest in the
+software to the public domain. We make this dedication for the benefit
+of the public at large and to the detriment of our heirs and
+successors. We intend this dedication to be an overt act of
+relinquishment in perpetuity of all present and future rights to this
+software under copyright law.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
+IN NO EVENT SHALL THE AUTHORS BE LIABLE FOR ANY CLAIM, DAMAGES OR
+OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE,
+ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
+OTHER DEALINGS IN THE SOFTWARE.
+
+For more information, please refer to <http://unlicense.org>
 ```

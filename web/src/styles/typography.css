@@ -12,6 +12,8 @@
   --text-metric: var(--text-title); /* 独立展示的数值 */
 
   --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  --wb-hand: "Chalkboard SE", "Bradley Hand", "Kaiti SC", STKaiti, KaiTi, "Comic Sans MS", var(--font);
+  --poster-font: "Avenir Next Condensed", "Bahnschrift", "Arial Narrow", var(--font);
   --mono: "SF Mono", "JetBrains Mono", "Fira Code", Consolas, monospace;
   --font-mono: var(--mono); /* 扩展视图公开的等宽字体名 */
   --weight-regular: 400;

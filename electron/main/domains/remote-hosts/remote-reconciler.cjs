@@ -432,7 +432,7 @@ function createRemotePlacementsService({
     }
   }
 
-  async function launchPlacement(input = {}, connectOptions = {}) {
+  async function launchPlacement(input = {}, { commandSummary, ...connectOptions } = {}) {
     const hostRecord = hostStore.getHost(input.hostId);
     if (!hostRecord) {
       return { ok: false, code: 'HOST_NOT_FOUND', message: '远程主机不存在' };
@@ -532,7 +532,7 @@ function createRemotePlacementsService({
           ownerGeneration: ownerGen,
           hostBootId: liveBootId,
           workdir: input.workdir || hostRecord.defaultWorkdir || '',
-          commandSummary: command,
+          commandSummary: commandSummary || command,
         });
       } catch (err) {
         return { ok: false, code: err?.code || 'CIRCUIT_BROKEN', message: err.message };
@@ -818,6 +818,20 @@ function createRemotePlacementsService({
     return deliverRes;
   }
 
+  // Main process only. The UI log preview tails 200 lines and uses delimiters
+  // that can appear inside a CLI answer, so it cannot serve as a transcript.
+  async function readPlacementOutput(requestKey) {
+    assertSafeRequestKey(requestKey);
+    const current = placementStore.getPlacement(requestKey);
+    if (current?.state !== 'exited') return { ok: false, message: '远程任务未正常结束' };
+    return withHostExec(current.hostId, async client => {
+      const command = `BASE=${runsBaseDir}; cat "$BASE/runs/${requestKey}/stdout.log"`;
+      const res = await execFn(client, command, { timeoutMs: 15_000, maxBytes: 4 * 1024 * 1024 });
+      if (res.timedOut || res.truncated || res.code) return { ok: false, message: '无法完整读取远程任务输出' };
+      return { ok: true, stdout: String(res.stdout || '') };
+    });
+  }
+
   async function readPlacementLogs(requestKey, connectOptions = {}) {
     const current = placementStore.getPlacement(requestKey);
     if (!current) {
@@ -885,6 +899,7 @@ function createRemotePlacementsService({
     adjudicatePlacement,
     sendInboxMessage,
     readPlacementLogs,
+    readPlacementOutput,
     cleanupPlacementRemoteDir,
     recoverOnStartup: () => placementStore.recoverInFlightOnStartup(),
     hasUnsettledPlacements: (hostId) => placementStore.hasUnsettledPlacements(hostId),

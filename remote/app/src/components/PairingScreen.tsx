@@ -226,7 +226,7 @@ export function PairingScreen({
             <Text style={[styles.subtitle, { color: theme.text2 }]}>
               {progress?.phase === 'awaiting_confirm'
                 ? '核对下方 6 组安全指纹一致后，在电脑弹窗点击「允许配对」'
-                : '打开桌面端「手机配对」，扫一下二维码即刻掌控本机智能体'}
+                : '在电脑端打开「能力中心 → 扫码配对」，点击「生成配对码」后扫码连接'}
             </Text>
 
             {progress?.phase !== 'awaiting_confirm' && (

@@ -19,7 +19,7 @@ export const DISPLAY_STATE_LABEL: Record<TeamThreadDisplayState, string> = {
   pending: '待启动',
   running: '运行中',
   needs_you: '需你决策',
-  ready: '待验收',
+  ready: '待审阅',
   settled: '已归档',
 };
 
@@ -28,17 +28,24 @@ export const SUBSTATE_LABEL: Record<string, string> = {
   queued: '排队中',
   waiting_deps: '等上游',
   preparing_worktree: '准备环境',
+  working: '运行中',
+  orchestrating: '协作中',
   running: '运行中',
+  stopped: '已停止',
   verifying: '验证中',
   auto_reviewing: 'AI 初审',
   awaiting_permission: '待授权',
-  awaiting_plan: '待批方案',
-  awaiting_plan_approval: '待批方案',
+  awaiting_answer: '待决定',
+  awaiting_plan: '计划待审',
+  awaiting_plan_approval: '计划待审',
   awaiting_human_reply: '遇阻待决',
   relay_cap: '接力暂停',
   interrupted: '已中断',
   failed: '执行失败',
-  ready_for_review: '待验收',
+  answered: '已回复',
+  in_review: '待审阅',
+  race_ready: '待选择',
+  ready_for_review: '待审阅',
   merged: '已合并',
   applied: '已应用',
   pr_opened: '已建 PR',
@@ -61,6 +68,8 @@ export const PERMISSION_MODE_LABEL: Record<TeamEnginePermissionMode, string> = {
 export const REASONING_LABEL: Record<TeamEngineReasoning, string> = {
   default: '默认推理',
   off: '关闭推理',
+  minimal: 'Minimal',
+  xhigh: 'XHigh',
   low: 'Low',
   medium: 'Medium',
   high: 'High',
@@ -78,7 +87,7 @@ export type SidebarMetric = {
  * following the v2.0 visual minimalism rule:
  * 1. needs_you  -> urgent decision label
  * 2. running    -> child progress (for orchestrator/race) or elapsed duration
- * 3. ready      -> diff +add -del (or 待验收)
+ * 3. ready      -> diff +add -del (or 待审阅)
  * 4. pending    -> 等上游 / 排队中
  * 5. settled    -> 已合并 / 已归档
  */
@@ -90,12 +99,13 @@ export function resolveThreadSidebarMetric(
   if (thread.displayState === 'needs_you') {
     if (thread.internalSubstate === 'awaiting_permission') return { text: '待授权', tone: 'warning' };
     if (thread.internalSubstate === 'awaiting_plan' || thread.internalSubstate === 'awaiting_plan_approval') {
-      return { text: '待批方案', tone: 'warning' };
+      return { text: '计划待审', tone: 'warning' };
     }
     if (thread.internalSubstate === 'awaiting_human_reply') return { text: '遇阻', tone: 'warning' };
     if (thread.internalSubstate === 'relay_cap') return { text: '接力暂停', tone: 'warning' };
     if (thread.internalSubstate === 'failed') return { text: '失败', tone: 'danger' };
     if (thread.internalSubstate === 'interrupted') return { text: '中断', tone: 'danger' };
+    if (thread.internalSubstate === 'stopped') return { text: '已停止', tone: 'warning' };
     return { text: '需处理', tone: 'warning' };
   }
   if (thread.displayState === 'running') {
@@ -107,14 +117,15 @@ export function resolveThreadSidebarMetric(
     return { text: formatCompactDuration(elapsed), tone: 'accent' };
   }
   if (thread.displayState === 'ready') {
-    if (thread.addedLines > 0 || thread.removedLines > 0) {
+    if (!thread.changedFiles && thread.kind !== 'race_group') return { text: '已回复', tone: 'success' };
+    if (thread.changedFiles > 0 && (thread.addedLines > 0 || thread.removedLines > 0)) {
       return {
         text: `+${thread.addedLines} -${thread.removedLines}`,
         tone: 'success',
         diff: { added: thread.addedLines, removed: thread.removedLines },
       };
     }
-    return { text: '待验收', tone: 'success' };
+    return { text: thread.changedFiles ? '待审阅' : SUBSTATE_LABEL[thread.internalSubstate] || '已回复', tone: 'success' };
   }
   if (thread.displayState === 'pending') {
     if (thread.internalSubstate === 'waiting_deps' || (thread.dependsOnIds && thread.dependsOnIds.length > 0)) {

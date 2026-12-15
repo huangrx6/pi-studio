@@ -20,6 +20,7 @@
 /* 详情浮层与侧栏拖拽手柄（30）重叠时，由浮层接收点击。 */
 .studio-statusbar:has(> .studio-status-details) { z-index: 31; }
 .studio-statusbar-controls { display: contents; }
+.studio-statusbar .statusbar-git { margin-inline-end: auto; }
 .studio-statusbar-controls > .extension-summaries {
   flex: 1 1 auto;
   min-width: 0;

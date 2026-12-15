@@ -19,12 +19,12 @@ export function WebSources({ sources }: { sources: WebSource[] }) {
   return <>
     <button type="button" className="message-action web-sources-trigger" aria-haspopup="dialog"
       aria-label={label} title={label} onClick={() => setOpen(true)}><Globe aria-hidden="true" /></button>
-    {open && <DetailDialog className="web-sources-dialog" onClose={() => setOpen(false)}>
-      {close => <>
-      <header className="web-sources-header">
+    {open && <DetailDialog side label="网页来源" className="web-sources-dialog" onClose={() => setOpen(false)}>
+      {(close, tools) => <>
+      <header className="web-sources-header" data-panel-bar>
         <span className="web-sources-emblem" aria-hidden="true"><Globe /></span>
         <div><h2>网页来源</h2><p>{sources.length} 个网站</p></div>
-        <button type="button" className="icon-button" aria-label="关闭网页来源" onClick={close}><X /></button>
+        {tools}<button type="button" className="icon-button" aria-label="关闭网页来源" onClick={close}><X /></button>
       </header>
       <ul className="web-sources-list">
         {sources.map(site => {

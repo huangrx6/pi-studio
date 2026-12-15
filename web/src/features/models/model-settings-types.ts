@@ -1,4 +1,5 @@
-import type { ConcreteThinkingLevel, ModelOption, ModelSelection, ThinkingLevel } from '../../types/model-types';
+import type { ConcreteThinkingLevel, ModelOption, ModelSelection, ThinkingLevel, ThinkingSource } from '../../types/model-types';
+import { modelPricingDraft } from './model-pricing-draft';
 import { concreteThinkingLevels } from '../../types/model-types';
 import type { EffectiveModelPricing, ModelPricingConfig } from '../../types/usage-types';
 
@@ -28,8 +29,8 @@ export type ModelProvider = {
   enabled: boolean;
   builtin: boolean;
 };
-export type ProviderModelInfo = { id: string; model: string; name: string; enabled: boolean; contextWindow?: number; maxTokens?: number; supportsImages?: boolean; reasoning?: boolean; thinkingLevels?: ConcreteThinkingLevel[]; pricing?: ModelPricingConfig | null; effectivePricing?: EffectiveModelPricing; origin: ModelOrigin; deletable?: boolean };
-export type DiscoveredModel = { id: string; name: string; contextWindow?: number; maxTokens?: number; supportsImages: boolean; reasoning: boolean; thinkingLevels: ConcreteThinkingLevel[] };
+export type ProviderModelInfo = { id: string; model: string; name: string; enabled: boolean; contextWindow?: number; maxTokens?: number; supportsImages?: boolean; reasoning?: boolean; thinkingSource?: ThinkingSource; thinkingLevels?: ConcreteThinkingLevel[]; pricing?: ModelPricingConfig | null; effectivePricing?: EffectiveModelPricing; origin: ModelOrigin; deletable?: boolean };
+export type DiscoveredModel = { id: string; name: string; contextWindow?: number; maxTokens?: number; supportsImages: boolean; reasoning: boolean; thinkingSource?: ThinkingSource; syncThinking?: boolean; thinkingLevels: ConcreteThinkingLevel[] };
 export type ProviderDiscoveryState = { loading?: boolean; importing?: boolean; endpoint?: string; models?: DiscoveredModel[]; selected?: string[]; error?: string };
 export type ProviderCatalogState = { loading: boolean; error?: string };
 export type CustomModelConfig = {
@@ -40,6 +41,7 @@ export type CustomModelConfig = {
   maxTokens?: number;
   supportsImages: boolean;
   reasoning: boolean;
+  thinkingSource?: ThinkingSource;
   thinkingLevels?: ConcreteThinkingLevel[];
   origin?: Exclude<ModelOrigin, 'builtin'>;
 };
@@ -57,14 +59,10 @@ export function emptyCustomModelConfig() {
     maxTokens: '',
     supportsImages: false,
     reasoning: false,
+    thinkingSource: 'auto' as ThinkingSource,
     thinkingLevels: [] as ConcreteThinkingLevel[],
     origin: 'configured' as ModelOrigin,
-    pricingMode: 'inherit' as 'inherit' | 'auto' | 'plan' | 'free',
-    pricingCurrency: 'USD' as 'USD' | 'CNY',
-    pricingInput: '',
-    pricingOutput: '',
-    pricingCacheRead: '',
-    pricingCacheWrite: '',
+    pricing: modelPricingDraft(),
   };
 }
 
@@ -77,8 +75,8 @@ export type ModelSettingsFocus =
 export type ModelSettingsActions = {
   onModelViewChange: (view: 'all' | 'provider') => void;
   onModelQueryChange: (query: string) => void;
-  onSelectDefaultModel: (id: string) => void;
-  onSelectDefaultThinking: (level: ThinkingLevel) => void;
+  onSelectDefaultModel: (id: string) => Promise<void>;
+  onSelectDefaultThinking: (level: ThinkingLevel) => Promise<void>;
   onAddProvider: () => void;
   onEditProvider: (id: string) => void;
   onSaveProviderInline?: (draft: import('./ProviderEditorFields').ProviderEditorDraft) => Promise<void>;

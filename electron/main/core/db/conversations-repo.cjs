@@ -31,6 +31,11 @@ function decodeRequestTracePayload(raw) {
   return json(raw, undefined);
 }
 
+function requestTraceFromRow(row) {
+  const trace = row ? decodeRequestTracePayload(row.payload) : undefined;
+  return trace && typeof trace === 'object' && !Array.isArray(trace) ? trace : undefined;
+}
+
 /** Strip the heavy arrays, keep everything the trace header needs. */
 function requestTraceSummary(trace) {
   const { messages, tools, ...rest } = trace;
@@ -343,7 +348,7 @@ class ConversationsRepo {
   insertConversation(input) {
     const at = input.createdAt || Date.now();
     const publicId = input.publicId || randomUUID();
-    const { isManagedPlanPath } = require('../../domains/plans/index.cjs');
+    const { isManagedPlanPath } = require('../studio-paths.cjs');
     if (input.registerWorkspace !== false && !isManagedPlanPath(input.workspace)) {
       this.upsertWorkspace({ cwd: input.workspace });
     }
@@ -920,8 +925,8 @@ class ConversationsRepo {
       ORDER BY created_at DESC, request_id DESC
       LIMIT ?
     `).all(key, safeLimit)
-      .map((row) => decodeRequestTracePayload(row.payload))
-      .filter((trace) => trace && typeof trace === 'object' && !Array.isArray(trace))
+      .map(requestTraceFromRow)
+      .filter(Boolean)
       .map((trace) => (summary ? requestTraceSummary(trace) : trace))
       .reverse();
   }
@@ -938,8 +943,18 @@ class ConversationsRepo {
       FROM conversation_request_traces
       WHERE conversation_id = ? AND request_id = ?
     `).get(key, id.slice(0, 320));
-    const trace = row ? decodeRequestTracePayload(row.payload) : undefined;
-    return trace && typeof trace === 'object' && !Array.isArray(trace) ? trace : undefined;
+    return requestTraceFromRow(row);
+  }
+
+  findMatchingRequestTraceByTime(conversationKey, startedAt) {
+    if (!conversationKey || !Number.isFinite(startedAt)) return undefined;
+    const row = this.db.prepare(`
+      SELECT payload FROM conversation_request_traces
+      WHERE conversation_id = ? AND created_at BETWEEN ? AND ?
+      ORDER BY ABS(created_at - ?), created_at DESC, request_id
+      LIMIT 1
+    `).get(String(conversationKey), startedAt - 5000, startedAt + 5000, startedAt);
+    return requestTraceFromRow(row);
   }
 
   saveTurnDiff(conversationId, diff) {

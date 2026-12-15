@@ -69,10 +69,38 @@ async function git(cwd, args, { env, timeout = GIT_TIMEOUT, allowFailure = false
 function slug(value, fallback = 'agent') {
   const normalized = String(value || '')
     .normalize('NFKD')
-    .replace(/[^\p{L}\p{N}._-]+/gu, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 64);
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^A-Za-z0-9_-]+/g, '-')
+    .replace(/-{2,}/g, '-')
+    .replace(/^[-_]+|[-_]+$/g, '')
+    .slice(0, 64)
+    .replace(/[-_]+$/g, '');
   return normalized || fallback;
+}
+
+function sanitizeBranchName(rawBranch) {
+  const segments = String(rawBranch || '')
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .split('/')
+    .map((segment) => {
+      let clean = segment
+        .replace(/[^A-Za-z0-9_.-]+/g, '-')
+        .replace(/\.{2,}/g, '-')
+        .replace(/-{2,}/g, '-')
+        .replace(/^[.-]+|[.-]+$/g, '');
+      while (clean.endsWith('.lock')) {
+        clean = clean.slice(0, -5).replace(/[.-]+$/g, '');
+      }
+      return clean;
+    })
+    .filter(Boolean);
+  if (!segments.length) return '';
+  let joined = segments.join('/').slice(0, 96).replace(/[./-]+$/g, '');
+  while (joined.endsWith('.lock')) {
+    joined = joined.slice(0, -5).replace(/[./-]+$/g, '');
+  }
+  return joined;
 }
 
 function workspaceKey(repositoryRoot) {
@@ -179,7 +207,7 @@ async function removeDirectory(record, options = {}) {
   }
 }
 
-function directorySize(root) {
+async function directorySizeAsync(root) {
   let bytes = 0;
   let entries = 0;
   const pending = [root];
@@ -187,10 +215,11 @@ function directorySize(root) {
     const current = pending.pop();
     let children;
     try {
-      children = fs.readdirSync(current, { withFileTypes: true });
+      children = await fs.promises.readdir(current, { withFileTypes: true });
     } catch {
       continue;
     }
+    const statTargets = [];
     for (const child of children) {
       entries += 1;
       if (entries >= MAX_SCAN_ENTRIES) break;
@@ -200,11 +229,14 @@ function directorySize(root) {
         pending.push(target);
         continue;
       }
-      try {
-        bytes += fs.statSync(target).size;
-      } catch {
-        // Files may disappear while the child is still running.
-      }
+      statTargets.push(target);
+    }
+    for (let i = 0; i < statTargets.length; i += 32) {
+      const batch = statTargets.slice(i, i + 32);
+      const sizes = await Promise.all(
+        batch.map((target) => fs.promises.stat(target).then((st) => st.size).catch(() => 0)),
+      );
+      for (const s of sizes) bytes += s;
     }
   }
   return { bytes, entries, truncated: entries >= MAX_SCAN_ENTRIES };
@@ -227,7 +259,7 @@ function parseNameStatus(text) {
   return files;
 }
 
-async function snapshotChanges(record, options = {}) {
+async function snapshotChanges(record, options = {}, { includePatch = true } = {}) {
   const worktreePath = safeWorktreePath(record, options);
   if (!fs.existsSync(worktreePath)) {
     throw new Error('托管工作树目录已经不存在');
@@ -253,7 +285,9 @@ async function snapshotChanges(record, options = {}) {
     const [statText, statusText, patch] = await Promise.all([
       git(worktreePath, ['diff', '--numstat', '-z', '--no-renames', baseTree, endTree]),
       git(worktreePath, ['diff', '--name-status', '-z', '--no-renames', baseTree, endTree]),
-      git(worktreePath, ['diff', '--binary', '--full-index', '--no-ext-diff', '--no-color', baseTree, endTree]),
+      includePatch
+        ? git(worktreePath, ['diff', '--binary', '--full-index', '--no-ext-diff', '--no-color', baseTree, endTree])
+        : Promise.resolve(''),
     ]);
     const statuses = new Map(parseNameStatus(statusText).map((item) => [item.path, item.status]));
     const files = [];
@@ -292,16 +326,17 @@ async function snapshotChanges(record, options = {}) {
   }
 }
 
-async function describeRecord(record, options = {}, { includePatch = false } = {}) {
+async function describeRecord(record, options = {}, { includePatch = false, includeSize = true } = {}) {
   let changes;
   let inspectionError = '';
   try {
-    changes = await snapshotChanges(record, options);
+    changes = await snapshotChanges(record, options, { includePatch });
   } catch (error) {
     inspectionError = error instanceof Error ? error.message : String(error);
   }
-  const size = !inspectionError && fs.existsSync(record.path)
-    ? directorySize(record.path)
+  const dirExists = fs.existsSync(record.path);
+  const size = includeSize && !inspectionError && dirExists
+    ? await directorySizeAsync(record.path)
     : { bytes: 0, entries: 0, truncated: false };
   const { storageRoot, ...details } = record;
   return {
@@ -314,7 +349,7 @@ async function describeRecord(record, options = {}, { includePatch = false } = {
     sizeBytes: size.bytes,
     fileEntries: size.entries,
     sizeTruncated: size.truncated,
-    directoryExists: fs.existsSync(record.path),
+    directoryExists: dirExists,
     ...(includePatch ? { patch: changes?.patch || '' } : {}),
     ...(inspectionError ? { inspectionError } : {}),
   };
@@ -366,7 +401,7 @@ async function createManagedWorktree(input = {}, options = {}) {
   const rawBranch = typeof input.branchName === 'string' ? input.branchName.trim() : '';
   let branchName = '';
   if (rawBranch) {
-    const sanitized = rawBranch.replace(/[^A-Za-z0-9/_.-]+/g, '-').replace(/^[-/]+|[-/]+$/g, '').slice(0, 96);
+    const sanitized = sanitizeBranchName(rawBranch);
     if (sanitized) {
       const exists = (await git(info.repositoryRoot, ['rev-parse', '--verify', `refs/heads/${sanitized}`], { allowFailure: true })).trim();
       branchName = exists ? `${sanitized}-${createHash('sha256').update(id + Date.now()).digest('hex').slice(0, 4)}` : sanitized;
@@ -504,7 +539,10 @@ async function inspectManagedWorktree(id, options = {}) {
   const resolved = resolveOptions(options);
   const record = resolved.database.getManagedWorktree(id);
   if (!record) throw new Error('托管工作树不存在');
-  return describeRecord(record, resolved, { includePatch: true });
+  return describeRecord(record, resolved, {
+    includePatch: options.includePatch !== false,
+    includeSize: options.includeSize !== false,
+  });
 }
 
 async function applyManagedWorktree(id, options = {}) {

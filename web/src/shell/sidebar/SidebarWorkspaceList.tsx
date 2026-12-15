@@ -2,6 +2,7 @@ import { lazy, Suspense, memo, useCallback, useEffect, useLayoutEffect, useMemo,
 import { ChevronDown } from 'lucide-react';
 import { BranchIcon } from '../../features/git/git-icons';
 import { LiveIndicatorGlyph } from '../../shared/ui/LiveIndicatorGlyph';
+import { LoadingState } from '../../shared/ui/LoadingState';
 import { HintButton } from '../../shared/ui/HintButton';
 import type { ConversationSummary } from '../../types/durable-types';
 import { SidebarActions, type SidebarAction } from './SidebarActions';
@@ -331,18 +332,7 @@ export const SidebarWorkspaceList = memo(function SidebarWorkspaceList({ project
       if (!next) return;
       event.preventDefault(); requestFocus(next.key, event.shiftKey ? 'last' : 'first');
     }}>
-    {loading && !hasWorkspaces && <div className="workspace-skeleton loading-placeholder" role="status" aria-label="正在加载工作区">
-      <span className="sr-only">正在加载工作区…</span>
-      {[0, 1, 2].map((group) => <div className="skeleton-group" key={group} aria-hidden="true">
-        <div className="skeleton-workspace-head">
-          <span className="skeleton-icon" /><span className="skeleton-line" style={{ width: `${[46, 60, 38][group]}%` }} /><span className="skeleton-chevron" />
-        </div>
-        <div className="skeleton-sessions">
-          <span className="skeleton-session-line" style={{ width: `${[74, 58][group % 2]}%` }} />
-          <span className="skeleton-session-line" style={{ width: `${[53, 67][group % 2]}%` }} />
-        </div>
-      </div>)}
-    </div>}
+    {loading && !hasWorkspaces && <LoadingState variant="section">正在加载工作区…</LoadingState>}
     {!(loading && !hasWorkspaces) && projects.map(project => <div className="sidebar-project" key={project.key}>
       {project.nested && projectHeading(project)}
       {(!project.nested || isOpen(project.key)) && project.workspaces.map(item => {

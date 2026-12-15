@@ -14,13 +14,16 @@ module.exports = defineLazyFacade({
 }, [
   [() => require('./pricing-engine.cjs'), [
     'DEFAULT_USD_TO_CNY_RATE',
+    'PRICING_STATUSES',
     'extractCatalogCost',
+    'normalizeCurrency',
     'normalizeFxRate',
     'normalizeModelPricingConfig',
     'normalizeProviderBillingConfig',
     'resolveModelPricing',
   ]],
   [() => require('./request-events.cjs'), [
+    'handleCompletedModelRequest',
     'readUsageCurrencySettings',
     'recalculateModelCosts',
   ]],

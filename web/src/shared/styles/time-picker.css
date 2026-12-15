@@ -169,7 +169,7 @@
   padding: 4px;
   overflow-y: auto;
   overscroll-behavior: contain;
-  scrollbar-width: thin;
+  scrollbar-width: none;
 }
 
 .pi-time-option {

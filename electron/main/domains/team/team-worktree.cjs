@@ -18,7 +18,7 @@ const { getTeamSettings, setProjectDefaultDelivery } = require('./team-store.cjs
 const { appendThreadEvent, getThread, updateThread } = require('./team-thread-store.cjs');
 
 const execFileAsync = promisify(execFile);
-const GIT_TIMEOUT = 30_000;
+const { git, commitWorktreeChanges, GIT_TIMEOUT } = require('./team-git.cjs');
 const HOOK_TIMEOUT = 180_000;
 const MAX_CMD_OUTPUT = 16_000;
 const SETUP_REL_PATH = path.join('.pi-studio', 'worktree-setup.json');
@@ -26,30 +26,15 @@ const TRUST_SETTING_KEY = 'studio.worktreeSetupTrust.v1';
 
 const allocatedPorts = new Map(); // taskId -> number
 
-async function git(cwd, args, { allowFailure = false } = {}) {
-  try {
-    const { stdout } = await execFileAsync('git', ['-C', cwd, ...args], {
-      timeout: GIT_TIMEOUT,
-      maxBuffer: 32 * 1024 * 1024,
-    });
-    return stdout;
-  } catch (error) {
-    if (allowFailure) return '';
-    const message = error?.stderr?.toString().trim()
-      || error?.stdout?.toString().trim()
-      || error?.message
-      || 'Git 操作失败';
-    throw new Error(message);
-  }
-}
-
 function slug(value, fallback = 'task') {
   const normalized = String(value || '')
     .normalize('NFKD')
-    .replace(/[^\p{L}\p{N}._-]+/gu, '-')
-    .replace(/^-+|-+$/g, '')
+    .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase()
-    .slice(0, 40);
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 40)
+    .replace(/-+$/g, '');
   return normalized || fallback;
 }
 
@@ -397,7 +382,16 @@ async function runThreadWorktreeCommand(threadId, command, options = {}) {
 async function finalizeThreadWorktree(threadId, { status = 'finished', error = '' } = {}, options = {}) {
   const thread = getThread(threadId);
   if (!thread?.worktreeId) return null;
-  await completeManagedWorktree(thread.worktreeId, { status, error }, options);
+  const completed = await completeManagedWorktree(thread.worktreeId, { status, error }, options);
+  if (completed?.status === 'removed') {
+    // A read-only run leaves no diff to deliver. Delete only its own unchanged
+    // branch, and keep the ref if a user advanced it after the snapshot.
+    if (completed.branchName?.startsWith(`pi-team/t${thread.seqNo}-`) && completed.branchName === thread.branchName && completed.baseCommit) {
+      await git(completed.repositoryRoot, ['update-ref', '-d', `refs/heads/${completed.branchName}`, completed.baseCommit], { allowFailure: true });
+    }
+    releaseWorktreePort(thread.id);
+    return completed;
+  }
   try {
     return await inspectManagedWorktree(thread.worktreeId, options);
   } catch {
@@ -423,7 +417,11 @@ async function inspectThreadDiff(threadId, options = {}) {
       patch: '',
     };
   }
-  const detail = await inspectManagedWorktree(thread.worktreeId, options);
+  const detail = await inspectManagedWorktree(thread.worktreeId, {
+    ...options,
+    includePatch: options.summaryOnly !== true,
+    includeSize: false,
+  });
   return {
     threadId: thread.id,
     worktreeId: detail.id,
@@ -445,27 +443,80 @@ async function deleteLocalBranch(repositoryRoot, branchName) {
   await git(repositoryRoot, ['branch', '-D', branchName], { allowFailure: true });
 }
 
-async function commitWorktreeChanges(worktreePath, message) {
-  const status = (await git(worktreePath, ['status', '--porcelain'])).trim();
-  if (!status) return false;
-  await git(worktreePath, ['add', '-A']);
-  await git(worktreePath, [
-    '-c', 'user.name=Pi Studio Team',
-    '-c', 'user.email=team@pi-studio.local',
-    'commit',
-    '-m', message,
-  ]);
-  return true;
+async function resolveSquashConflicts(root, conflicts, resolvedFiles, conflictStrategy) {
+  const hasResolvedMap = resolvedFiles && typeof resolvedFiles === 'object' && !Array.isArray(resolvedFiles);
+  if (hasResolvedMap) {
+    const repoRootResolved = path.resolve(root);
+    const unresolved = [];
+    for (const file of conflicts) {
+      if (!Object.prototype.hasOwnProperty.call(resolvedFiles, file)) {
+        unresolved.push(file);
+        continue;
+      }
+      const absTarget = path.resolve(repoRootResolved, file);
+      if (absTarget !== repoRootResolved && !absTarget.startsWith(`${repoRootResolved}${path.sep}`)) {
+        throw new Error(`非法冲突文件路径：${file}`);
+      }
+      const content = resolvedFiles[file];
+      if (content === null) {
+        await git(root, ['--literal-pathspecs', 'rm', '-f', '--', file]);
+      } else {
+        fs.mkdirSync(path.dirname(absTarget), { recursive: true });
+        fs.writeFileSync(absTarget, String(content), 'utf8');
+        await git(root, ['--literal-pathspecs', 'add', '--', file]);
+      }
+    }
+    if (unresolved.length > 0) {
+      throw new Error(`仍有 ${unresolved.length} 个冲突文件未解决：${unresolved.slice(0, 4).join('、')}`);
+    }
+  } else if (conflictStrategy === 'theirs') {
+    for (const file of conflicts) {
+      try {
+        await git(root, ['--literal-pathspecs', 'checkout', '--theirs', '--', file]);
+      } catch (error) {
+        if ((await git(root, ['--literal-pathspecs', 'ls-files', '-u', '--', file])).includes(' 3\t')) throw error;
+        await git(root, ['--literal-pathspecs', 'rm', '-f', '--', file]);
+        continue;
+      }
+      await git(root, ['--literal-pathspecs', 'add', '--', file]);
+    }
+  } else {
+    const fileList = `${conflicts.length} 个文件：${conflicts.slice(0, 4).join('、')}${conflicts.length > 4 ? ' 等' : ''}`;
+    throw new Error(`合并存在冲突（${fileList}）`);
+  }
 }
 
-async function deliverThreadWorktree(
+// Worktrees can run in parallel, but squash/commit and stash restoration share
+// the main index. Serialize the entire delivery, including failure cleanup.
+const deliveryQueues = new Map();
+
+async function deliverThreadWorktree(threadId, input = {}, options = {}) {
+  const task = getThread(threadId);
+  if (!task?.worktreeId) return runDelivery(threadId, input, options);
+  const record = (options.database || getStudioDatabase()).getManagedWorktree(task.worktreeId);
+  if (!record) throw new Error('找不到任务工作树，请检查变更后再交付');
+  const root = fs.realpathSync(record.repositoryRoot);
+  const previous = deliveryQueues.get(root) || Promise.resolve();
+  const current = previous.catch(() => {}).then(() => {
+    if (getThread(threadId)?.worktreeId !== task.worktreeId) throw new Error('工作树已变化，请刷新后再交付');
+    return runDelivery(threadId, input, options);
+  });
+  deliveryQueues.set(root, current);
+  try {
+    return await current;
+  } finally {
+    if (deliveryQueues.get(root) === current) deliveryQueues.delete(root);
+  }
+}
+
+async function runDelivery(
   threadId,
   { mode = 'merge', commitMessage = '', conflictStrategy = 'abort', resolvedFiles = null } = {},
   options = {},
 ) {
   const task = getThread(threadId);
   if (!task) throw new Error('线程不存在');
-  if (task.displayState === 'running') {
+  if (task.displayState === 'running' && !options.validate) {
     throw new Error('线程仍在运行中，请等待完成或先停止后再交付');
   }
 
@@ -485,10 +536,12 @@ async function deliverThreadWorktree(
       resolved: true,
     });
     if (!details.prTitle) releaseWorktreePort(task.id);
-    setProjectDefaultDelivery(task.workspace, mode);
+    if (!options.validate) setProjectDefaultDelivery(task.workspace, mode);
     return { ok: true, mode, changedFiles, thread: updated, ...details };
   }
 
+  if (options.validate) await options.validate();
+  if (!task.worktreeId && options.validate) throw new Error('集成工作树已失效，未合并');
   if (!task.worktreeId) return finish(0, false);
 
   const database = options.database || getStudioDatabase();
@@ -504,139 +557,115 @@ async function deliverThreadWorktree(
   const finalMessage = String(commitMessage || '').trim() || `feat(team): #${task.seqNo} ${task.title}`;
   const detail = await inspectManagedWorktree(record.id, options);
   if (!detail.changed) {
+    if (options.validate) throw new Error('集成变更已失效，未合并');
     await discardManagedWorktree(record.id, { force: true, missingOk: true }, options);
     await deleteLocalBranch(record.repositoryRoot, record.branchName || task.branchName);
     return finish(0, true);
   }
 
   if (mode === 'merge') {
+    const root = record.repositoryRoot;
     const taskFiles = (detail.files || []).map((f) => f.path).filter(Boolean);
-    const stagedMain = (await git(record.repositoryRoot, ['diff', '--cached', '--name-only'], { allowFailure: true })).trim();
-    const overlappingDirty = taskFiles.length
-      ? (await git(record.repositoryRoot, ['status', '--porcelain', '--', ...taskFiles], { allowFailure: true })).trim()
-      : '';
-    let autoStashed = false;
-    let stashPopConflict = false;
-    const restoreAutoStash = async () => {
-      if (!autoStashed) return;
-      try {
-        await git(record.repositoryRoot, ['stash', 'pop']);
-      } catch {
-        // Keep the stash entry intact so zero local changes are ever lost.
-        stashPopConflict = true;
-      }
-    };
+    const branchName = record.branchName || task.branchName;
+    if (branchName && !options.validate) await commitWorktreeChanges(record.path, finalMessage);
+    if ((await git(root, ['ls-files', '-u'])).length) throw new Error('请先解决主工作区的冲突');
 
-    // Only stash when index already has staged entries or the main tree has dirty files overlapping this task.
-    // Unrelated uncommitted/untracked files stay completely untouched on disk (avoiding dev watcher reloads).
-    if (stagedMain) {
-      await git(record.repositoryRoot, [
-        'stash', 'push', '--staged', '-m', `pi-studio-auto-stash-t${task.seqNo}`,
-      ]);
-      autoStashed = true;
-    } else if (overlappingDirty) {
-      await git(record.repositoryRoot, [
-        'stash', 'push', '--include-untracked', '-m', `pi-studio-auto-stash-t${task.seqNo}`, '--', ...taskFiles,
-      ]);
-      autoStashed = true;
+    // Keep both halves of partially staged files together. Unrelated unstaged
+    // files must stay on disk, including during a failed squash.
+    const staged = (await git(root, ['diff', '--cached', '--name-only', '--no-renames', '-z'])).split('\0').filter(Boolean);
+    const dirty = taskFiles.length
+      ? await git(root, ['--literal-pathspecs', 'status', '--porcelain', '-z', '--no-renames', '-uall', '--', ...taskFiles])
+      : '';
+    const paths = [...new Set([...staged, ...dirty.split('\0').filter(Boolean).map(entry => entry.slice(3))])];
+    const stashHead = async () => (await git(root, ['rev-parse', '--verify', 'refs/stash'], { allowFailure: true })).trim();
+    let stashId = '';
+    let stashPopConflict = false;
+    let squashStarted = false;
+    let autoCleanupWorktree = true;
+    let changedFiles = detail.changedFiles || 0;
+    if (options.validate && paths.length) throw new Error('主工作区已有改动，已取消自动合并');
+    if (paths.length) {
+      const before = await stashHead();
+      await git(root, ['--literal-pathspecs', 'stash', 'push', '--include-untracked', '-m', `pi-studio-auto-stash-t${task.seqNo}`, '--', ...paths]);
+      stashId = await stashHead();
+      if (!stashId || stashId === before) throw new Error('无法暂存主工作区改动，已停止合并');
     }
 
-    const branchName = record.branchName || task.branchName;
-    if (!branchName) {
-      try {
+    try {
+      if (!branchName) {
         const applied = await applyManagedWorktree(record.id, options);
+        changedFiles = applied.changedFiles || 0;
         if (taskFiles.length) {
-          await git(record.repositoryRoot, ['add', '--', ...taskFiles]);
-          await git(record.repositoryRoot, [
+          await git(root, ['--literal-pathspecs', 'add', '--', ...taskFiles]);
+          await git(root, [
             '-c', 'user.name=Pi Studio Team',
             '-c', 'user.email=team@pi-studio.local',
             'commit', '-m', finalMessage,
           ]);
-        } else {
-          await commitWorktreeChanges(record.repositoryRoot, finalMessage);
-        }
-        await restoreAutoStash();
-        return finish(applied.changedFiles || 0, true, { autoStashed, stashPopConflict });
-      } catch (error) {
-        await restoreAutoStash();
-        throw error;
-      }
-    }
-
-    await commitWorktreeChanges(record.path, finalMessage);
-    try {
-      await git(record.repositoryRoot, ['merge', '--squash', branchName]);
-    } catch (error) {
-      const conflicts = (await git(record.repositoryRoot, ['diff', '--name-only', '--diff-filter=U'], { allowFailure: true }))
-        .split(/\r?\n/)
-        .filter(Boolean);
-      const hasResolvedMap = resolvedFiles && typeof resolvedFiles === 'object' && !Array.isArray(resolvedFiles);
-      if (hasResolvedMap && conflicts.length > 0) {
-        const repoRootResolved = path.resolve(record.repositoryRoot);
-        const unresolved = [];
-        for (const file of conflicts) {
-          if (!Object.prototype.hasOwnProperty.call(resolvedFiles, file)) {
-            unresolved.push(file);
-            continue;
-          }
-          const absTarget = path.resolve(repoRootResolved, file);
-          if (absTarget !== repoRootResolved && !absTarget.startsWith(`${repoRootResolved}${path.sep}`)) {
-            throw new Error(`非法冲突文件路径：${file}`);
-          }
-          const content = resolvedFiles[file];
-          if (content === null) {
-            await git(record.repositoryRoot, ['rm', '-f', '--', file], { allowFailure: true });
-          } else {
-            fs.mkdirSync(path.dirname(absTarget), { recursive: true });
-            fs.writeFileSync(absTarget, String(content), 'utf8');
-            await git(record.repositoryRoot, ['add', '--', file]);
-          }
-        }
-        if (unresolved.length > 0) {
-          await git(record.repositoryRoot, ['reset', '--merge'], { allowFailure: true });
-          await restoreAutoStash();
-          throw new Error(`仍有 ${unresolved.length} 个冲突文件未解决：${unresolved.slice(0, 4).join('、')}`);
-        }
-      } else if (conflictStrategy === 'theirs' && conflicts.length > 0) {
-        for (const file of conflicts) {
-          try {
-            await git(record.repositoryRoot, ['checkout', '--theirs', '--', file]);
-            await git(record.repositoryRoot, ['add', '--', file]);
-          } catch {
-            await git(record.repositoryRoot, ['rm', '-f', '--', file], { allowFailure: true });
-          }
         }
       } else {
-        await git(record.repositoryRoot, ['reset', '--merge'], { allowFailure: true });
-        await restoreAutoStash();
-        const fileList = conflicts.length
-          ? `${conflicts.length} 个文件：${conflicts.slice(0, 4).join('、')}${conflicts.length > 4 ? ' 等' : ''}`
-          : (error.message || '未知合并冲突').split(/\r?\n/)[0].slice(0, 120);
-        throw new Error(`合并存在冲突（${fileList}）`);
+        try {
+          if (options.validate) await options.validate();
+          await git(root, ['merge', '--squash', ...(options.validate ? ['--no-overwrite-ignore'] : []), options.candidate || branchName]);
+          squashStarted = true;
+        } catch (error) {
+          const conflicts = (await git(record.repositoryRoot, ['diff', '--name-only', '-z', '--diff-filter=U']))
+            .split('\0')
+            .filter(Boolean);
+          if (!conflicts.length) throw error;
+          squashStarted = true;
+          await resolveSquashConflicts(root, conflicts, resolvedFiles, conflictStrategy);
+        }
+        if (options.validate) {
+          // Do not commit or reset an index changed concurrently by another writer.
+          squashStarted = false;
+          const [index, reviewed, head, branch] = await Promise.all([
+            git(root, ['write-tree']), git(root, ['rev-parse', options.candidate + '^{tree}']),
+            git(root, ['rev-parse', 'HEAD']), git(root, ['symbolic-ref', '--short', 'HEAD']),
+          ]);
+          if (index !== reviewed || head.trim() !== record.baseCommit || branch.trim() !== options.targetBranch) {
+            throw new Error('待提交内容或目标分支已变化，请检查主工作区暂存区');
+          }
+          squashStarted = true;
+        }
+        const stagedAfterSquash = (await git(record.repositoryRoot, ['diff', '--cached', '--name-only'])).trim();
+        if (stagedAfterSquash) {
+          await git(record.repositoryRoot, [
+            '-c', 'user.name=Pi Studio Team',
+            '-c', 'user.email=team@pi-studio.local',
+            'commit',
+            '-m', finalMessage,
+          ]);
+        }
+        squashStarted = false;
+        try {
+          autoCleanupWorktree = getTeamSettings().autoCleanupWorktreeOnDelivery !== false;
+        } catch {
+          autoCleanupWorktree = true;
+        }
+        if (autoCleanupWorktree) {
+          await discardManagedWorktree(record.id, { force: true, missingOk: true }, options);
+          await deleteLocalBranch(record.repositoryRoot, branchName);
+        }
+      }
+    } catch (error) {
+      if (squashStarted) await git(root, ['reset', '--merge']);
+      throw error;
+    } finally {
+      if (stashId) {
+        try {
+          if (await stashHead() !== stashId) throw new Error('stash 已变化');
+          await git(root, ['stash', 'pop', '--index']);
+        } catch {
+          stashPopConflict = true;
+          appendThreadEvent(task.id, {
+            kind: 'system_notice', resolved: true,
+            content: `主工作区改动未能自动恢复，请检查 git stash list 中的 pi-studio-auto-stash-t${task.seqNo}。`,
+          });
+        }
       }
     }
-    const stagedAfterSquash = (await git(record.repositoryRoot, ['diff', '--cached', '--name-only'], { allowFailure: true })).trim();
-    if (stagedAfterSquash) {
-      await git(record.repositoryRoot, [
-        '-c', 'user.name=Pi Studio Team',
-        '-c', 'user.email=team@pi-studio.local',
-        'commit',
-        '-m', finalMessage,
-      ]);
-    }
-    let autoCleanupWorktree = true;
-    try {
-      const { getTeamSettings } = require('./team-store.cjs');
-      autoCleanupWorktree = getTeamSettings().autoCleanupWorktreeOnDelivery !== false;
-    } catch {
-      autoCleanupWorktree = true;
-    }
-    if (autoCleanupWorktree) {
-      await discardManagedWorktree(record.id, { force: true, missingOk: true }, options);
-      await deleteLocalBranch(record.repositoryRoot, branchName);
-    }
-    await restoreAutoStash();
-    return finish(detail.changedFiles || 0, autoCleanupWorktree, { branchName, autoStashed, stashPopConflict });
+    return finish(changedFiles, autoCleanupWorktree, { branchName, autoStashed: !!stashId, stashPopConflict });
   }
 
   if (mode === 'pr') {

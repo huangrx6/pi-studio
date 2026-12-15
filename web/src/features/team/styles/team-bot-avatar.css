@@ -7,10 +7,6 @@
   object-fit: cover;
 }
 
-.team-avatar-choice .team-bot-avatar {
-  --team-bot-avatar-size: 36px;
-}
-
 .team-squad-chip .team-bot-avatar,
 .team-card-assignee .team-bot-avatar,
 .team-assignee-chip .team-bot-avatar,

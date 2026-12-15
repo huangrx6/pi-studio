@@ -144,19 +144,14 @@ function BackgroundLayerComponent({
   media,
   opacity,
   blur,
-  scrim,
   onReady,
   onError,
-  still = false,
 }: {
   media: BackgroundMedia;
   opacity: number;
   blur: number;
-  /** 壁纸遮罩强度 0–100：只压暗窗口外的壁纸，不影响窗口内表面。 */
-  scrim: number;
   onReady?: (url: string) => void;
   onError?: () => void;
-  still?: boolean;
 }) {
   // 对外统一使用 0–100 的强度。40px 已能充分柔化照片，同时避免 100% 直接变成
   // 100px 后产生明显性能开销与图像边缘发虚。
@@ -164,17 +159,11 @@ function BackgroundLayerComponent({
   const style = {
     '--background-media-opacity': `${opacity}%`,
     '--background-media-blur': `${blurPixels}px`,
-    '--background-media-scrim': `${Math.min(100, Math.max(0, scrim)) / 100}`,
   } as CSSProperties;
 
   return (
     <div className={`background-layer${blurPixels === 0 ? ' is-sharp' : ''}`} style={style} aria-hidden="true">
-      <BackgroundMediaNode key={media.url} media={media} className="background-layer-media" still={still} onReady={onReady} onError={onError} />
-      <div className="background-layer-soften" />
-      <div className="wallpaper-drag-edge top" />
-      <div className="wallpaper-drag-edge left" />
-      <div className="wallpaper-drag-edge right" />
-      <div className="wallpaper-drag-edge bottom" />
+      <BackgroundMediaNode key={media.url} media={media} className="background-layer-media" onReady={onReady} onError={onError} />
     </div>
   );
 }

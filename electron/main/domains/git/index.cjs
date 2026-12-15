@@ -17,7 +17,4 @@ module.exports = defineLazyFacade({}, [
   [() => require('./worktree-space.cjs'), [
     'checkWorktreeSpace',
   ]],
-  [() => require('./worktree-layout-migration.cjs'), [
-    'migrateWorktreeLayouts',
-  ]],
 ]);

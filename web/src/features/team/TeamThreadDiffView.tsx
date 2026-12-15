@@ -1,7 +1,6 @@
 import {
   FileCode2,
   GitBranch,
-  MessageSquareCode,
   RefreshCw,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -17,6 +16,7 @@ import { LoadingState } from '../../shared/ui/LoadingState';
 import { useToast } from '../../shared/ui/Toast';
 import { errorText } from '../../shared/lib/error-text';
 import { AnnotationDraftBar } from '../../features/conversation/diff-and-trace/AnnotationDraftBar';
+import { TeamChangedFileRow } from './TeamChangedFileRow';
 import { splitUnifiedPatchByFile } from './team-display';
 
 export function TeamThreadDiffView({
@@ -265,66 +265,66 @@ export function TeamThreadDiffView({
             </button>
           </div>
 
-          {diff.branchName && (
-            <div className="t2-diff-branch-meta">
-              <GitBranch size={11} />
-              <span>{diff.branchName}</span>
-              <span className="t2-muted">← {diff.baseBranch || 'main'}</span>
-            </div>
-          )}
-
           <div className="t2-diff-files-list">
-            {visibleFiles.map((file) => {
-              const count = annotationsByFile.get(file.path)?.length || 0;
-              const isSelected = activeFileEntry?.path === file.path;
-              const name = file.path.split('/').pop() || file.path;
-              const dir = file.path.includes('/') ? file.path.slice(0, file.path.lastIndexOf('/')) : '';
-              return (
-                <button
-                  key={file.path}
-                  type="button"
-                  className={`t2-diff-file-row${isSelected ? ' is-active' : ''}`}
-                  onClick={() => selectFile(file.path)}
-                  title={file.path}
-                >
-                  <span className={`t2-file-status is-${file.status}`}>
-                    {file.status === 'added' ? 'A' : file.status === 'deleted' ? 'D' : 'M'}
-                  </span>
-                  <span className="t2-diff-file-names">
-                    <strong>{name}</strong>
-                    {dir && <small>{dir}</small>}
-                  </span>
-                  <span className="t2-diff-file-stats">
-                    {count > 0 && (
-                      <span className="t2-annot-pill" title={`${count} 条批注`}>
-                        <MessageSquareCode size={10} />
-                        {count}
-                      </span>
-                    )}
-                    {file.added > 0 && <span className="t2-diff-add">+{file.added}</span>}
-                    {file.removed > 0 && <span className="t2-diff-del">-{file.removed}</span>}
-                  </span>
-                </button>
-              );
-            })}
+            {visibleFiles.map(file => (
+              <TeamChangedFileRow
+                key={file.path}
+                file={file}
+                selected={activeFileEntry?.path === file.path}
+                annotations={annotationsByFile.get(file.path)?.length}
+                onSelect={selectFile}
+              />
+            ))}
           </div>
         </aside>
 
         <div className="t2-diff-viewer">
-          {activeDiffFile ? (
-            <DiffView
-              file={activeDiffFile}
-              embedded
-              responsive
-              annotations={annotationsByFile.get(activeDiffFile.path) || []}
-              onAddAnnotation={handleAddAnnotation}
-              onUpdateAnnotation={handleUpdateAnnotation}
-              onDeleteAnnotation={handleDeleteAnnotation}
-              onResolveAnnotation={handleResolveAnnotation}
-            />
-          ) : (
-            <div className="t2-diff-empty">选择左侧文件查看差异并添加行级批注</div>
-          )}
+          <div className="t2-diff-viewer-head">
+            <div className="t2-diff-viewer-file">
+              {activeFileEntry ? (
+                <>
+                  <FileCode2 size={13} aria-hidden="true" />
+                  <code className="t2-diff-viewer-path" title={activeFileEntry.path}>
+                    {activeFileEntry.path}
+                  </code>
+                  {(activeFileEntry.added > 0 || activeFileEntry.removed > 0) && (
+                    <span className="t2-diff-viewer-stats">
+                      {activeFileEntry.added > 0 && <span className="t2-diff-add">+{activeFileEntry.added}</span>}
+                      {activeFileEntry.removed > 0 && <span className="t2-diff-del">−{activeFileEntry.removed}</span>}
+                    </span>
+                  )}
+                </>
+              ) : (
+                <span className="t2-muted">未选择文件</span>
+              )}
+            </div>
+            {diff.branchName && (
+              <div
+                className="t2-diff-branch-meta"
+                title={`${diff.branchName} ← ${diff.baseBranch || 'main'}`}
+              >
+                <GitBranch size={11} aria-hidden="true" />
+                <span className="t2-diff-branch-name">{diff.branchName}</span>
+                <span className="t2-muted">← {diff.baseBranch || 'main'}</span>
+              </div>
+            )}
+          </div>
+          <div className="t2-diff-viewer-body">
+            {activeDiffFile ? (
+              <DiffView
+                file={activeDiffFile}
+                embedded
+                responsive
+                annotations={annotationsByFile.get(activeDiffFile.path) || []}
+                onAddAnnotation={handleAddAnnotation}
+                onUpdateAnnotation={handleUpdateAnnotation}
+                onDeleteAnnotation={handleDeleteAnnotation}
+                onResolveAnnotation={handleResolveAnnotation}
+              />
+            ) : (
+              <div className="t2-diff-empty">选择左侧文件查看差异并添加行级批注</div>
+            )}
+          </div>
         </div>
       </div>
 

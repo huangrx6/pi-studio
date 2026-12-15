@@ -16,7 +16,7 @@
     {
       "layers": [
         {
-          "name": "Pi",
+          "name": "Weave",
           "image-name-specializations": [
             {
               "value": "Pi-Light.svg"

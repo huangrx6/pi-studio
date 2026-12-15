@@ -28,6 +28,7 @@
 
 /* Shared dimensions and surfaces for the whole desktop workspace. */
 :root {
+  --window-zoom: 1;
   --pi-glow-angle: 0deg;
   --session-glow-x: 16%;
   --session-glow-alpha: 0;
@@ -57,16 +58,16 @@
   --radius-tag: 4px;
   --radius-sm: var(--radius-tag);
   --radius-inner: max(0px, calc(var(--radius-control) - 2px));
-  --radius-control: 8px;
-  --field-border-width: 1.5px;
-  --radius-card: 12px;
-  --radius-panel: 16px;
+  --radius-control: 9px;
+  --field-border-width: 1px;
+  --radius-card: 14px;
+  --radius-panel: 18px;
   --radius-round: 999px;
 
   /* 语义圆角角色：按组件类别一处绑定，避免同一工具栏混用胶囊与方圆角。 */
   --radius-field: var(--radius-control);
   --radius-button: var(--radius-control);
-  --radius-chip: var(--radius-round);
+  --radius-chip: var(--radius-control);
   --radius-popover: var(--radius-card);
   --radius-dialog: var(--radius-panel);
   /* 控件与布局高度：sm 30 用于图标按钮和小控件，control 34 是标准输入高度，
@@ -134,7 +135,6 @@
   --loading-section-height: 96px;
   --loading-delay: 160ms;
   --loading-spin-duration: 1s;
-  --loading-skeleton-duration: 1.8s;
   --shell-transition: 300ms cubic-bezier(.22, .8, .2, 1);
   --settings-group-gap: var(--space-5);
   --settings-section-gap: var(--settings-group-gap);
@@ -157,6 +157,26 @@
   --settings-page-enter: 180ms;
   --settings-dialog-enter: 240ms;
   --settings-dialog-exit: 170ms;
+  --studio-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --studio-enter-duration: 180ms;
+  --studio-page-duration: 300ms;
+  --studio-sidebar-duration: 220ms;
+  --studio-card-duration: 260ms;
+  --studio-stagger-step: 22ms;
+  --studio-panel-duration: 280ms;
+  --studio-panel-easing: cubic-bezier(.32, .12, .42, 1);
+  --studio-sheet-duration: 200ms;
+}
+
+:root[data-reduced-motion="true"] {
+  --settings-page-enter: 0ms;
+  --studio-enter-duration: 0ms;
+  --studio-page-duration: 0ms;
+  --studio-sidebar-duration: 0ms;
+  --studio-card-duration: 0ms;
+  --studio-stagger-step: 0ms;
+  --studio-panel-duration: 0ms;
+  --studio-sheet-duration: 0ms;
 }
 
 @media (max-width: 1200px) {

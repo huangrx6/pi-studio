@@ -7,55 +7,46 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import ts from 'typescript';
 
-const require = createRequire(import.meta.url);
-const catalog = feature => JSON.parse(readFileSync(new URL(`../../assets/settings/${feature}-avatars.json`, import.meta.url), 'utf8'));
-const avatarIds = feature => Object.values(catalog(feature)).flatMap(group => Object.keys(group));
-
-function loadAvatarComponent(feature, component) {
-  const source = new URL(`../../web/src/features/${feature}/${component}.tsx`, import.meta.url);
+function load(file, portraits) {
+  const source = new URL(`../../web/src/features/${file}`, import.meta.url);
+  const require = createRequire(source);
   const context = {
     exports: {},
-    style: 'sculpture',
     glob(pattern) {
-      const folder = pattern.replace('*.webp', '');
-      const files = readdirSync(new URL(folder, source)).filter(file => file.endsWith('.webp'));
+      const folder = pattern.replace('*.svg', '');
+      const files = readdirSync(new URL(folder, source)).filter(file => file.endsWith('.svg'));
       return Object.fromEntries(files.map(file => [folder + file, folder.slice(1) + file]));
     },
     require(id) {
-      if (id === '../../shared/lib/visual-style') return { useVisualStyle: () => context.style };
       if (id.endsWith('.css')) return {};
+      if (id.endsWith('/role-avatars')) return portraits;
       return require(id);
     },
   };
   const compiled = ts.transpileModule(readFileSync(source, 'utf8'), {
-    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
+    compilerOptions: { esModuleInterop: true, target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
   }).outputText.replaceAll('import.meta.glob', 'glob');
   runInNewContext(compiled, context, { filename: source.pathname });
-  return (id, style) => {
-    context.style = style;
-    const html = renderToStaticMarkup(React.createElement(context.exports[component], { id }));
-    return html.match(/\bsrc="([^"]+)"/)?.[1];
-  };
+  return context.exports;
 }
 
-test('team and subagent portraits render both styles under a single catalog ID', () => {
-  for (const [feature, catalogName, component] of [
-    ['team', 'team', 'TeamBotAvatar'],
-    ['subagents', 'subagent', 'SubagentAvatar'],
-  ]) {
-    const render = loadAvatarComponent(feature, component);
-    for (const id of avatarIds(catalogName)) {
-      assert.equal(render(id, 'sculpture'), `/avatars/${id}.webp`);
-      assert.equal(render(id, 'pop3d'), `/avatars/pop3d/${id}.webp`);
+const portraits = load('subagents/role-avatars.ts');
+
+test('both avatar components render the same 36 portraits with a valid fallback', () => {
+  assert.equal(portraits.avatarEntries.length, 36);
+  for (const [feature, component] of [['team', 'TeamBotAvatar'], ['subagents', 'SubagentAvatar']]) {
+    const Avatar = load(`${feature}/${component}.tsx`, portraits)[component];
+    function render(id) {
+      const html = renderToStaticMarkup(React.createElement(Avatar, { id }));
+      return html.match(/\bsrc="([^"]+)"/)?.[1];
     }
+    for (const [id] of portraits.avatarEntries) assert.equal(render(id), `/avatars/${id}.svg`);
+    for (const id of [undefined, 'missing', 'constructor']) assert.equal(render(id), '/avatars/weave-01.svg');
   }
 });
 
-test('the team fallback portrait preserves its identity when switching styles', () => {
-  const render = loadAvatarComponent('team', 'TeamBotAvatar');
-  for (const id of [undefined, 'legacy-avatar-id']) {
-    const sculpture = render(id, 'sculpture');
-    assert.match(sculpture, /^\/avatars\/[^/]+\.webp$/);
-    assert.equal(render(id, 'pop3d'), sculpture.replace('/avatars/', '/avatars/pop3d/'));
-  }
+test('new agents prefer unused portraits, then the least used portrait', () => {
+  const agents = portraits.avatarEntries.map(([avatarId]) => ({ avatarId }));
+  assert.equal(portraits.nextAvatar(agents.slice(0, 5)), 'weave-06');
+  assert.equal(portraits.nextAvatar([...agents, agents[0]]), 'weave-02');
 });

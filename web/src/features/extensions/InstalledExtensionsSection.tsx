@@ -1,9 +1,7 @@
 import { useState, type ReactNode } from 'react';
-import { ArrowDown, ArrowUp, ListOrdered, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, ListOrdered } from 'lucide-react';
 import { Accordion } from '../../shared/ui/Accordion';
-import { DetailDialog } from '../../shared/ui/DetailDialog';
 import { SettingsEmptyState } from '../../shared/settings/SettingsEmptyState';
-import { ExtensionEmptyVisual } from '../../shared/settings/SettingsEmptyVisuals';
 import { errorText } from '../../shared/lib/error-text';
 import { LoadingState } from '../../shared/ui/LoadingState';
 import { useSettingsToast } from '../../shared/settings/SettingsToast';
@@ -22,7 +20,6 @@ type ExtensionDisplayOrderProps = {
 };
 
 function ExtensionDisplayOrder({ items, order, saving, onSave, onRetry }: ExtensionDisplayOrderProps) {
-  const [open, setOpen] = useState(false);
   const showToast = useSettingsToast();
   async function move(extensionId: string, offset: -1 | 1) {
     if (!order || saving) return;
@@ -32,15 +29,8 @@ function ExtensionDisplayOrder({ items, order, saving, onSave, onRetry }: Extens
       showToast(`扩展顺序保存失败：${errorText(error)}`, 'error');
     }
   }
-  return <>
-    <button type="button" className="extension-library-tool" aria-haspopup="dialog"
-      onClick={() => setOpen(true)}><ListOrdered aria-hidden="true" />对话显示顺序</button>
-    {open && <DetailDialog className="extension-display-order" onClose={() => setOpen(false)}>{close => <>
-      <header className="detail-header">
-        <div className="detail-heading"><div><h2>对话显示顺序</h2><p>扩展摘要按此顺序显示，适用于所有对话。</p></div></div>
-        <button className="icon-button" type="button" aria-label="关闭对话显示顺序" onClick={close}><X /></button>
-      </header>
-      <div className="detail-body">
+  return <section className="extension-display-order" aria-label="对话显示顺序">
+      <p>调整后的顺序会自动保存，适用于所有对话。</p>
         {order === null ? <div className="extension-order-feedback" role="status">
           无法读取扩展顺序<button className="settings-outline" type="button" onClick={onRetry}>重试</button>
         </div> : !order ? <LoadingState variant="section">正在读取扩展顺序…</LoadingState> : (
@@ -56,9 +46,7 @@ function ExtensionDisplayOrder({ items, order, saving, onSave, onRetry }: Extens
             </li>)}
           </ol>
         )}
-      </div>
-    </>}</DetailDialog>}
-  </>;
+  </section>;
 }
 
 export function InstalledExtensionsSection({ items, errors = [], displayOrder, publisherSettings, onOpenDetail, onBrowsePlugins }: {
@@ -69,6 +57,7 @@ export function InstalledExtensionsSection({ items, errors = [], displayOrder, p
   onOpenDetail: (item: ExtensionHostItem) => void;
   onBrowsePlugins?: () => void;
 }) {
+  const [orderOpen, setOrderOpen] = useState(false);
   const installed = items.filter(item => item.scope !== 'builtin');
   const builtins = items.filter(item => item.scope === 'builtin');
   const skipped = errors.filter(error => error.code === 'extension-limit');
@@ -88,9 +77,13 @@ export function InstalledExtensionsSection({ items, errors = [], displayOrder, p
         <h2>已安装扩展{installedIds.size > 0 && <> <span>{installedIds.size}</span></>}</h2>
         <div className="extension-library-actions">
           {publisherSettings}
-          {displayOrder.items.length > 1 && <ExtensionDisplayOrder {...displayOrder} />}
+          {displayOrder.items.length > 1 && <button type="button" className="extension-library-tool"
+            aria-expanded={orderOpen} onClick={() => setOrderOpen(value => !value)}>
+            <ListOrdered aria-hidden="true" />对话显示顺序
+          </button>}
         </div>
       </header>
+      {orderOpen && displayOrder.items.length > 1 && <ExtensionDisplayOrder {...displayOrder} />}
       {skipped.length > 0 && <aside className="extension-limit-notice" aria-label="扩展加载上限">
         <strong>已达到 {skipped[0].limit} 个扩展的加载上限，{skipped.length} 个未加载</strong>
         <ul>{skipped.map(error => <li key={error.path}>{error.name} <code>{error.id}</code></li>)}</ul>
@@ -98,9 +91,8 @@ export function InstalledExtensionsSection({ items, errors = [], displayOrder, p
       {installed.length ? collection(installed) : installedIds.size === 0 && <SettingsEmptyState
         className="extension-library-empty"
         heading="h3"
-        title="还没有安装扩展"
-        description="可以安装本地扩展，也可以去插件目录查找。"
-        visual={<ExtensionEmptyVisual />}
+        title="从插件目录或本地添加扩展"
+        scene="extensions"
         actions={onBrowsePlugins && (
           <button type="button" className="settings-outline" onClick={onBrowsePlugins}>浏览插件</button>
         )}
@@ -110,7 +102,7 @@ export function InstalledExtensionsSection({ items, errors = [], displayOrder, p
       className="extension-disclosure-card builtin-extension-section"
       summary="内置扩展"
       badge={builtins.length}
-      description="Pi Studio 内置提供的能力扩展，可查看提供的工具并单独启停"
+      description="Weave 内置提供的能力扩展，可查看提供的工具并单独启停"
       summaryClassName="builtin-extension-summary"
       compact
       defaultOpen={builtins.some(item => !item.enabled)}

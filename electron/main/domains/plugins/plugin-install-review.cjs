@@ -10,7 +10,7 @@ function assertPluginInstallSender(event) {
   const parent = getWindow();
   if (!parent || parent.isDestroyed() || event.sender !== parent.webContents ||
       !event.senderFrame || event.senderFrame !== parent.webContents.mainFrame) {
-    throw new Error('插件安装只能从 Pi Studio 主窗口发起。');
+    throw new Error('插件安装只能从 Weave 主窗口发起。');
   }
   return parent;
 }
@@ -26,7 +26,7 @@ function confirmPluginInstall(event, review) {
     backgroundColor: themeBackground(theme, theme === 'dark'),
     width: Math.min(width, 660), height: Math.min(height, 560),
     movable: false, resizable: false, skipTaskbar: true,
-    title: 'Pi Studio · 插件安装预览',
+    title: 'Weave · 插件安装预览',
     webPreferences: {
       preload: path.join(__dirname, '../../../preload/plugin-review.cjs'),
       sandbox: true, contextIsolation: true, nodeIntegration: false,

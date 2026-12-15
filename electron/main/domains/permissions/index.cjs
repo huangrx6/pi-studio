@@ -12,11 +12,32 @@ function create({ durable }) {
 }
 
 module.exports = defineLazyFacade({
-  ...require('./mode.cjs'),
   ...require('./permission-policy.cjs'),
   create,
   manifests,
 }, [
+  [() => require('./mode.cjs'), [
+    'DEFAULT_MODE',
+    'MODE_CATALOG',
+    'MODES',
+    'deletePermissionProfile',
+    'evaluateTemporaryToolCall',
+    'evaluateToolCall',
+    'getPermissionProfilesSnapshot',
+    'modeAvailable',
+    'policyState',
+    'previewProfileToolCall',
+    'previewToolCall',
+    'readMode',
+    'rememberApproval',
+    'resetPermissionProfile',
+    'resetPolicy',
+    'resolveContext',
+    'savePermissionProfile',
+    'selectPermissionProfile',
+    'writeMode',
+    'writePolicy',
+  ]],
   [() => require('./extension.cjs'), [
     'createPermissionsExtension',
   ]],

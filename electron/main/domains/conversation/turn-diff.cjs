@@ -130,7 +130,7 @@ function discardTurn(requestId) {
 
 /**
  * 结束一轮：生成快照并计算差异。
- * @returns { files, totalAdded, totalRemoved } 或 null
+ * @returns 包含 files、totalAdded、totalRemoved 的差异对象，或 null
  */
 async function endTurn(requestId) {
   const snap = snapshots.get(requestId);

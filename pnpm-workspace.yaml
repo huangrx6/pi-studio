@@ -12,6 +12,7 @@ overrides:
 patchedDependencies:
   app-builder-lib@25.1.8: scripts/release/patches/app-builder-lib@25.1.8.patch
 allowBuilds:
+  '@openuidev/lang-core': false
   electron: true
   '@google/genai': true
   esbuild: true
@@ -28,3 +29,4 @@ minimumReleaseAgeExclude:
   - '@earendil-works/pi-mcp@1.5.2'
   - '@earendil-works/pi-schema@1.5.2'
   - '@earendil-works/pi-telemetry@1.5.2'
+  - '@openuidev/react-components@0.0.8'

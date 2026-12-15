@@ -1,20 +1,61 @@
-/* 复杂设置表单的分块层级：弹框内去卡片套娃，改用轻分割线与克制小标题分层。 */
-.settings-form-sections { display: grid; min-width: 0; gap: 0; align-items: start; }
+/* Unified soft-grouped form sections used across Capabilities and Settings dialogs. */
+.studio-form-sections {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+  min-width: 0;
+}
+.studio-form-section {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+  min-width: 0;
+  padding: var(--space-4) 18px;
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-card);
+  background: var(--surface-subtle);
+}
+.studio-form-section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.studio-form-section > h3,
+.studio-form-section-head > h3 {
+  margin: 0;
+  color: var(--text);
+  font-size: var(--text-label);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-normal);
+}
+.studio-form-section-head > span,
+.studio-form-section-head > small {
+  color: var(--muted);
+  font-size: var(--text-caption);
+  font-weight: var(--weight-regular);
+}
+
+/* 复杂设置表单的分块层级：柔和分组卡片 + 清晰小标题分层。 */
+.settings-form-sections { display: grid; min-width: 0; gap: var(--space-3); align-items: start; }
 .settings-form-section {
   min-width: 0;
-  padding: var(--space-4) 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
+  padding: var(--space-4) 18px;
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-card);
+  background: var(--surface-subtle);
 }
-.settings-form-section:first-child { padding-top: 0; }
-.settings-form-section:last-child { padding-bottom: 0; }
-.settings-form-section + .settings-form-section { border-top: 1px solid var(--divider); }
+.settings-form-section > h3,
+.settings-dialog .dialog-body :is(.settings-form-section, .studio-form-section) h3 {
+  margin: 0;
+  color: var(--text);
+  font-size: var(--text-label);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-normal);
+}
 .settings-form-section > h3 {
-  margin: 0 0 var(--space-3);
-  color: var(--muted);
-  font: var(--weight-semibold) var(--text-subtitle)/var(--leading-normal) var(--font);
-  letter-spacing: 0.02em;
+  margin-bottom: var(--space-3);
 }
 .settings-form-section > .pi-accordion-trigger {
   width: calc(100% + 2 * var(--optical-bleed-x));
@@ -45,37 +86,64 @@
   font-weight: var(--weight-medium);
 }
 
-.settings-dialog .dialog-body :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="color"], [type="hidden"]), select, .pi-select-trigger, .pi-time-trigger) {
+.settings-dialog .dialog-body :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="color"], [type="hidden"]), select, .pi-select-trigger, .pi-time-trigger, .pi-date-trigger, .thread-model-trigger) {
   height: var(--control);
   border: 1px solid var(--border);
   border-radius: var(--radius-field);
-  background: var(--settings-page-bg);
+  background: var(--surface-raised);
   color: var(--text);
   font-size: var(--text-label);
   font-weight: var(--weight-regular);
   transition: border-color var(--transition-fast), background-color var(--transition-fast);
 }
-.settings-dialog .dialog-body :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="color"], [type="hidden"]), select, .pi-select-trigger, .pi-time-trigger):hover:not(:disabled) {
-  border-color: var(--border-hover);
-}
-.settings-dialog .dialog-body :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="color"], [type="hidden"]), select, .pi-select-trigger, .pi-time-trigger):focus-visible {
+.settings-dialog .dialog-body :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="color"], [type="hidden"]), select, .pi-select-trigger, .pi-time-trigger, .pi-date-trigger, .thread-model-trigger):hover:not(:disabled) {
   border-color: var(--border-hover);
   background: var(--surface-raised);
+}
+.settings-dialog .dialog-body :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="color"], [type="hidden"]), select, .pi-select-trigger, .pi-time-trigger, .pi-date-trigger, .thread-model-trigger):focus-visible {
+  border-color: var(--focus-color);
+  background: var(--surface-raised);
   outline: none;
+}
+.settings-dialog .dialog-body .thread-model-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  width: 100%;
+  max-width: none;
+  padding: 0 var(--space-3);
+  gap: var(--space-2);
+}
+.settings-dialog .dialog-body .thread-model-trigger > span {
+  min-width: 0;
+  text-align: left;
+}
+.settings-dialog .dialog-body .thread-model-trigger > strong {
+  padding: 2px 7px;
+  border-radius: var(--radius-tag);
+  background: var(--surface-soft);
+  color: var(--muted);
+  font-size: var(--text-caption);
+  font-weight: var(--weight-medium);
+  line-height: 1.3;
+}
+.settings-dialog .dialog-body .thread-model-trigger > svg:last-child {
+  margin-inline-start: auto;
+  color: var(--muted);
 }
 
 .settings-dialog .dialog-body textarea:not(:where(.quota-sample-input)) {
   padding: 10px var(--space-3);
   border: 1px solid var(--border);
   border-radius: var(--radius-field);
-  background: var(--settings-page-bg);
+  background: var(--surface-raised);
   color: var(--text);
   font-size: var(--text-label);
   font-weight: var(--weight-regular);
   line-height: var(--leading-body);
 }
 .settings-dialog .dialog-body textarea:not(:where(.quota-sample-input)):focus-visible {
-  border-color: var(--border-hover);
+  border-color: var(--focus-color);
   background: var(--surface-raised);
   outline: none;
 }

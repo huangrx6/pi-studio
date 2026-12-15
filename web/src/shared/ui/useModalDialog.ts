@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, type KeyboardEvent } from 'react';
+import { useLayoutEffect, useRef, type RefObject, type KeyboardEvent } from 'react';
 import { isComposingKey, restoreDismissedFocus } from '../lib/keyboard-navigation';
 import '../styles/modal-motion.css';
 
@@ -7,23 +7,13 @@ export type ModalDismiss = (finish: () => void) => Promise<void>;
 /** One focus lifecycle for settings forms and resource details, including nested dialogs. */
 export function useModalDialog() {
   const dialogRef = useRef<HTMLDialogElement>(null);
-  const composingEscape = useRef(false);
+  const onKeyDown = useModalKeyboard(dialogRef);
 
   useLayoutEffect(() => {
     const dialog = dialogRef.current!;
     const previous = document.activeElement as HTMLElement | null;
-    // Chromium can dispatch a trusted native cancel even when Escape belongs to IME.
-    // Suppress that cancellation only; let the IME receive its normal key default.
-    const onCancel = (event: Event) => {
-      if (!composingEscape.current) return;
-      composingEscape.current = false;
-      event.preventDefault();
-      event.stopImmediatePropagation();
-    };
-    dialog.addEventListener('cancel', onCancel, true);
     dialog.showModal();
     return () => {
-      dialog.removeEventListener('cancel', onCancel, true);
       delete dialog.dataset.modalClosing;
       const active = document.activeElement;
       const restore = active === document.body || active === dialog || dialog.contains(active);
@@ -42,7 +32,27 @@ export function useModalDialog() {
     if (dialog.isConnected && dialog.open) finish();
   };
 
-  function onKeyDown(event: KeyboardEvent<HTMLDialogElement>) {
+  return { dialogRef, onKeyDown, dismiss };
+}
+
+/** Sheet contents are portalled into the dialog, so they bind this same handler at their root. */
+export function useModalKeyboard(dialogRef: RefObject<HTMLDialogElement | null>) {
+  const composingEscape = useRef(false);
+  useLayoutEffect(() => {
+    const dialog = dialogRef.current!;
+    // Chromium can dispatch a trusted native cancel even when Escape belongs to IME.
+    // Suppress that cancellation only; let the IME receive its normal key default.
+    const onCancel = (event: Event) => {
+      if (!composingEscape.current) return;
+      composingEscape.current = false;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    };
+    dialog.addEventListener('cancel', onCancel, true);
+    return () => dialog.removeEventListener('cancel', onCancel, true);
+  }, [dialogRef]);
+
+  return function onKeyDown(event: KeyboardEvent<HTMLElement>) {
     if (event.defaultPrevented) return;
     // React portal events can bubble through an outer dialog; only the owner traps focus.
     if ((event.target as Element).closest('dialog') !== dialogRef.current) return;
@@ -77,7 +87,5 @@ export function useModalDialog() {
       event.preventDefault();
       first.focus();
     }
-  }
-
-  return { dialogRef, onKeyDown, dismiss };
+  };
 }

@@ -64,10 +64,11 @@ const CUSTOM_CAPABILITIES: ReadonlyArray<{
   { key: 'desktop_control', label: '桌面操控', hint: '模拟键鼠操控桌面应用' },
 ];
 
-export function PlanEditor({ initial, workspaces, currentWorkspace, onChooseWorkspace, onClose }: {
-  initial: Partial<StudioPlan>; workspaces: { cwd: string; name: string }[]; currentWorkspace: string;
-  onChooseWorkspace: () => Promise<string | null | undefined>; onClose: () => void;
+export function PlanEditor({ initial, quick, workspaces, currentWorkspace, onChooseWorkspace, onClose }: {
+  quick?: boolean; initial: Partial<StudioPlan>; workspaces: { cwd: string; name: string }[]; currentWorkspace: string;
+  onChooseWorkspace: () => Promise<string | null | undefined>; onClose: (saved?: boolean) => void;
 }) {
+  const [compact, setCompact] = useState(!!quick);
   const rule = initial.schedule;
   const initialPolicy = initial.permissionPolicy;
   const initialMode: PermissionMode = initialPolicy?.mode === 'workspace' || initialPolicy?.mode === 'custom'
@@ -268,6 +269,9 @@ export function PlanEditor({ initial, workspaces, currentWorkspace, onChooseWork
   return (
     <SettingsDialog
       className="plan-editor"
+      layout={compact ? 'sheet' : 'page'}
+      sheetAnchor=".plan-detail-drawer"
+      footerHint={compact && <button type="button" className="settings-outline" disabled={busy} onClick={() => setCompact(false)}>完整编辑</button>}
       title={initial.id ? '编辑计划' : '新建计划'}
       action={initial.id ? '保存更改' : '创建计划'}
       loading={false}
@@ -307,7 +311,7 @@ export function PlanEditor({ initial, workspaces, currentWorkspace, onChooseWork
           if (isManagedPlanIconUrl(initialCustomIconUrlRef.current) && initialCustomIconUrlRef.current !== finalUrl) {
             void removeManagedPlanIcon(initialCustomIconUrlRef.current);
           }
-          await dismiss(onClose);
+          await dismiss(() => onClose(true));
         } catch (cause) {
           setBusy(false);
           setError(errorText(cause));
@@ -315,55 +319,58 @@ export function PlanEditor({ initial, workspaces, currentWorkspace, onChooseWork
       }}
     >
       <div className="plan-form">
-        <div className="plan-form-pair">
-          <label className="settings-field">
-            <span>计划名称</span>
-            <input required maxLength={100} value={name} placeholder="例如，工作日项目简报" onChange={(e) => setName(e.target.value)} />
-          </label>
-          <div className="settings-field">
-            <span>归属项目（可选）</span>
-            <div className="plan-project-picker">
-              <Select
-                label="归属项目"
-                value={projectCwd}
-                onChange={setProjectCwd}
-                options={[
-                  { value: '', label: '独立计划（不关联项目）', description: '在托管隔离目录中运行，产出按次归档' },
-                  ...workspaces.map((p) => ({
-                    value: p.cwd,
-                    label: p.name,
-                    description: compactWorkspaceParent(p.cwd, p.name, workspaces) || undefined,
-                    title: shortenHomePath(p.cwd),
-                  })),
-                ]}
-              />
-              <button
-                type="button"
-                className="settings-outline"
-                aria-label="打开项目文件夹"
-                title="打开项目文件夹"
-                onClick={async () => {
-                  try { const cwd = await onChooseWorkspace(); if (cwd) setProjectCwd(cwd); }
-                  catch (cause) { setError(errorText(cause)); }
-                }}
-              >
-                <FolderOpen size={16} />
-              </button>
-            </div>
+        <section className="plan-editor-section" aria-labelledby="plan-basics-heading">
+          <h3 id="plan-basics-heading">基本信息</h3>
+          <div className="plan-form-pair">
+            <label className="settings-field">
+              <span>计划名称</span>
+              <input required maxLength={100} value={name} placeholder="例如，工作日项目简报" onChange={(e) => setName(e.target.value)} />
+            </label>
+            {!compact && <div className="settings-field">
+              <span>归属项目（可选）</span>
+              <div className="plan-project-picker">
+                <Select
+                  label="归属项目"
+                  value={projectCwd}
+                  onChange={setProjectCwd}
+                  options={[
+                    { value: '', label: '独立计划（不关联项目）', description: '在托管隔离目录中运行，产出按次归档' },
+                    ...workspaces.map((p) => ({
+                      value: p.cwd,
+                      label: p.name,
+                      description: compactWorkspaceParent(p.cwd, p.name, workspaces) || undefined,
+                      title: shortenHomePath(p.cwd),
+                    })),
+                  ]}
+                />
+                <button
+                  type="button"
+                  className="settings-outline"
+                  aria-label="打开项目文件夹"
+                  title="打开项目文件夹"
+                  onClick={async () => {
+                    try { const cwd = await onChooseWorkspace(); if (cwd) setProjectCwd(cwd); }
+                    catch (cause) { setError(errorText(cause)); }
+                  }}
+                >
+                  <FolderOpen size={16} />
+                </button>
+              </div>
+            </div>}
           </div>
-        </div>
 
-        <label className="settings-field">
-          <span>执行指令</span>
-          <textarea
-            required
-            rows={3}
-            maxLength={32000}
-            value={prompt}
-            placeholder={projectCwd ? '希望 Agent 在这个项目中完成什么？' : '希望 Agent 定期调研、整理或生成什么内容？'}
-            onChange={(e) => setPrompt(e.target.value)}
-          />
-        </label>
+          {!compact && <label className="settings-field">
+            <span>执行指令</span>
+            <textarea
+              required
+              rows={3}
+              maxLength={32000}
+              value={prompt}
+              placeholder={projectCwd ? '希望 Agent 在这个项目中完成什么？' : '希望 Agent 定期调研、整理或生成什么内容？'}
+              onChange={(e) => setPrompt(e.target.value)}
+            />
+          </label>}
+        </section>
 
         <section className="plan-timing" aria-labelledby="plan-timing-heading">
           <h3 id="plan-timing-heading"><CalendarClock aria-hidden="true" />执行安排</h3>
@@ -443,17 +450,20 @@ export function PlanEditor({ initial, workspaces, currentWorkspace, onChooseWork
             </div>
           </div>
         </section>
+        {!compact && <>
 
-        <IconBadgePicker
-          label="计划图标与配色"
-          value={iconChoice}
-          onChange={setIconChoice}
-          presets={PLAN_ICON_PRESETS}
-          defaultIcon={autoIconFallback.icon}
-          defaultColor={autoIconFallback.color}
-          onPickCustomImage={typeof window.piApi.planChooseIcon === 'function' ? pickCustomPlanIcon : undefined}
-          onError={(msg) => setError(msg)}
-        />
+        <section className="plan-editor-section plan-editor-appearance" aria-label="计划图标与配色">
+          <IconBadgePicker
+            label="计划图标与配色"
+            value={iconChoice}
+            onChange={setIconChoice}
+            presets={PLAN_ICON_PRESETS}
+            defaultIcon={autoIconFallback.icon}
+            defaultColor={autoIconFallback.color}
+            onPickCustomImage={typeof window.piApi.planChooseIcon === 'function' ? pickCustomPlanIcon : undefined}
+            onError={(msg) => setError(msg)}
+          />
+        </section>
 
         <section className="plan-editor-section" aria-labelledby="plan-runtime-config-heading">
           <h3 id="plan-runtime-config-heading"><FolderOpen aria-hidden="true" />模型与目录边界</h3>
@@ -552,7 +562,8 @@ export function PlanEditor({ initial, workspaces, currentWorkspace, onChooseWork
           </div>
         </section>
 
-        <section className="plan-editor-section" aria-labelledby="plan-security-heading">
+        </>}
+        {(!compact || riskPreview?.requiresConfirmation) && <section className="plan-editor-section" aria-labelledby="plan-security-heading">
           <h3 id="plan-security-heading"><Shield aria-hidden="true" />无人值守权限与风险确认</h3>
           <div className="settings-field">
             <span>权限模式</span>
@@ -651,7 +662,7 @@ export function PlanEditor({ initial, workspaces, currentWorkspace, onChooseWork
               )}
             </div>
           )}
-        </section>
+        </section>}
       </div>
     </SettingsDialog>
   );

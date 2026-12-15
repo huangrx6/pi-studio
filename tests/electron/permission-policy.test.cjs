@@ -23,6 +23,7 @@ const {
   getPermissionPolicyStore,
   setPermissionMode,
   setPermissionPolicy,
+  savePermissionProfile,
 } = require('../../electron/main/core/app-settings.cjs');
 const {
   closeStudioDatabase,
@@ -1143,10 +1144,9 @@ test('child sessions cannot bypass parent workspace or session denials', async (
   const beforeTool = permissions.hooks[0].handler.beforeTool;
   const api = {
     conversationId: childId,
-    snapshot: async () => ({
-      parentConversationId: parentId,
-      workspace: childWorkspace,
-    }),
+    snapshot: async (_doc, id) => id === parentId
+      ? { permissionProfileId: 'parent-role' }
+      : { parentConversationId: parentId, workspace: childWorkspace },
   };
 
   setPermissionMode('full');
@@ -1172,6 +1172,11 @@ test('child sessions cannot bypass parent workspace or session denials', async (
     policy: policy('full'),
   });
 
+  savePermissionProfile({
+    id: 'parent-role', name: 'Parent role', policy: policy('full', { tools: { role_protected: 'deny' } }),
+  });
+  const roleDenied = await beforeTool(call('role_protected'), api, {});
+  assert.match(roleDenied.block, /拒绝/);
   const workspaceDenied = await beforeTool(call('protected_tool'), api, {});
   assert.match(workspaceDenied.block, /拒绝/);
   const sessionDenied = await beforeTool(call('session_protected'), api, {});

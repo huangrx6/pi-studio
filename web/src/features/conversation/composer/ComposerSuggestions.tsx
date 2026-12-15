@@ -98,19 +98,43 @@ export function ComposerSuggestions({
       className={`composer-picker${placement.below ? ' is-below' : ''}`}
       style={{ maxHeight: placement.maxHeight }}
     >
-      {menu.kind === 'slash' ? <div className="composer-picker-head"><span>命令与技能</span>
-        {loading ? <LoadingState>正在加载…</LoadingState> : <span>输入以筛选</span>}
-      </div> : menu.kind === 'capability' ? <div className="composer-picker-head">
-        {capabilityCategory ? <button type="button" className="composer-picker-back" aria-label={backLabel} title={backLabel}
-          onMouseDown={event => event.preventDefault()} onClick={onBack}>
-          <ChevronLeft aria-hidden="true" />{menu.mcpServer?.name ?? (serverPicker ? 'MCP 服务' : capabilityCategory.label)}
-        </button> : <span>选择引用类别</span>}
-      </div> : <div className="composer-reference-categories" role="group" aria-label="引用类别">
-        {categories.map(({ key, label, sigil }) => <button type="button" key={key}
-          aria-pressed={menu.kind === key}
-          onMouseDown={event => event.preventDefault()} onClick={() => onCategory(key)}>
-          <span aria-hidden="true">{sigil}</span>{label}</button>)}
-      </div>}
+      {menu.kind === 'slash' ? (
+        <div className="composer-picker-head">
+          <span>命令与技能</span>
+          {loading ? <LoadingState>正在加载…</LoadingState> : <span>输入以筛选</span>}
+        </div>
+      ) : (
+        <>
+          <div className="composer-reference-categories" role="group" aria-label="引用类别">
+            {categories.map(({ key, label, sigil }) => (
+              <button
+                type="button"
+                key={key}
+                aria-pressed={menu.kind === key}
+                onMouseDown={event => event.preventDefault()}
+                onClick={() => onCategory(key)}
+              >
+                <span aria-hidden="true">{sigil}</span>{label}
+              </button>
+            ))}
+          </div>
+          {menu.kind === 'capability' && capabilityCategory && (
+            <div className="composer-picker-head">
+              <button
+                type="button"
+                className="composer-picker-back"
+                aria-label={backLabel}
+                title={backLabel}
+                onMouseDown={event => event.preventDefault()}
+                onClick={onBack}
+              >
+                <ChevronLeft aria-hidden="true" />
+                {menu.mcpServer?.name ?? (serverPicker ? 'MCP 服务' : capabilityCategory.label)}
+              </button>
+            </div>
+          )}
+        </>
+      )}
       <div
         className="composer-picker-scroll"
         id="composer-suggestions"
@@ -138,14 +162,19 @@ export function ComposerSuggestions({
             })}
           </div>;
         })}
-        {choosingCategory && composerCapabilityCategories.map(({ type, label }, index) => {
-          const Icon = categoryIcons[type];
-          return <button key={type} {...optionProps(index)}>
-            <span className="composer-option-icon"><Icon aria-hidden="true" /></span>
-            <span className="composer-option-main"><strong>{label}</strong></span>
-            <ChevronRight className="composer-option-next" aria-hidden="true" />
-          </button>;
-        })}
+        {choosingCategory && (
+          <div className="composer-picker-group">
+            <div className="composer-picker-label">能力类型<span>{composerCapabilityCategories.length}</span></div>
+            {composerCapabilityCategories.map(({ type, label }, index) => {
+              const Icon = categoryIcons[type];
+              return <button key={type} {...optionProps(index)}>
+                <span className="composer-option-icon"><Icon aria-hidden="true" /></span>
+                <span className="composer-option-main"><strong>{label}</strong></span>
+                <ChevronRight className="composer-option-next" aria-hidden="true" />
+              </button>;
+            })}
+          </div>
+        )}
         {menu.kind !== 'slash' && !choosingCategory && mentionOptions.length > 0 && <div className="composer-picker-group">
           {menu.kind !== 'capability' && <div className="composer-picker-label">{menu.kind === 'file' ? '工作区文件与目录' : '智能体'}<span>{mentionOptions.length}</span></div>}
           {mentionOptions.map((item, index) => {

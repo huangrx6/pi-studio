@@ -7,7 +7,6 @@ import { PreferenceGroup, PreferenceRow } from '../../shared/settings/Preference
 import { Select } from '../../shared/ui/Select';
 import { compactWorkspaceParent, shortenHomePath } from '../../shared/lib/workspace-path';
 import { SettingsEmptyState } from '../../shared/settings/SettingsEmptyState';
-import { GitEmptyVisual } from '../../shared/settings/SettingsEmptyVisuals';
 import { SettingsPageHeader } from '../../shared/settings/SettingsPageHeader';
 import { useSettingsToast } from '../../shared/settings/SettingsToast';
 import { errorText } from '../../shared/lib/error-text';
@@ -258,7 +257,7 @@ export function GitSettings({ cwd, workspaces, preferences, onChange, onOpenWork
             heading="h2"
             title={unavailable['no-workspace'].title}
             description={unavailable['no-workspace'].description}
-            visual={<GitEmptyVisual />}
+            scene="git"
             actions={
               <button type="button" className="settings-save" onClick={onChooseWorkspace}>
                 <FolderOpen aria-hidden="true" />打开工作区
@@ -319,7 +318,7 @@ export function GitSettings({ cwd, workspaces, preferences, onChange, onOpenWork
                       heading="h2"
                       title={info.title}
                       description={info.description}
-                      visual={<GitEmptyVisual />}
+                      scene="git"
                       actions={
                         <button type="button" className="settings-outline" onClick={onChooseWorkspace}>
                           <FolderOpen aria-hidden="true" />打开其他工作区

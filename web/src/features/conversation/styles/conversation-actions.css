@@ -60,6 +60,10 @@
 }
 
 .conversation-action-results {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 2px;
   overflow-y: auto;
   min-height: 0;
   flex: 1;

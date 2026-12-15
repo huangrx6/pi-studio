@@ -13,16 +13,18 @@ import {
 } from 'lucide-react';
 import { LoadingState } from '../../shared/ui/LoadingState';
 import { Select } from '../../shared/ui/Select';
-import { SideDrawer } from '../../shared/ui/SideDrawer';
+import { DrawerTools, SideDrawer } from '../../shared/ui/SideDrawer';
+import { ModelPricingFields } from '../models/ModelPricingFields';
+import { modelPricingDraft, modelPricingPayload, type ModelPricingDraft } from '../models/model-pricing-draft';
 import { errorText } from '../../shared/lib/error-text';
 import type { RequestTrace } from '../../types/chat-types';
 import type {
   BillingMode,
-  ModelPricingConfig,
   RequestEventItem,
   UsageCurrency,
 } from '../../types/usage-types';
 import { RequestInspector } from '../../shared/ui/ModelRequestTrace';
+import './styles/request-events.css';
 import {
   buildEventDiagnostics,
   currencySymbol,
@@ -50,53 +52,43 @@ function InlinePricingEditor({
   onSaved: (recalculatedCount: number) => void;
   onCancel: () => void;
 }) {
-  const existingRates = event.costBreakdown?.rates;
-  const [billingMode, setBillingMode] = useState<BillingMode>(
-    event.pricingStatus === 'plan' ? 'plan' : event.pricingStatus === 'free' ? 'free' : 'auto',
-  );
-  const [currency, setCurrency] = useState<UsageCurrency>(event.costCurrency || 'USD');
-  const [unitScale, setUnitScale] = useState<'1m' | '1k'>('1m');
-  const [inputRate, setInputRate] = useState(existingRates ? String(existingRates.input) : '');
-  const [outputRate, setOutputRate] = useState(existingRates ? String(existingRates.output) : '');
-  const [cacheReadRate, setCacheReadRate] = useState(existingRates ? String(existingRates.cacheRead) : '');
-  const [cacheWriteRate, setCacheWriteRate] = useState(existingRates ? String(existingRates.cacheWrite) : '');
-  const [recalculate, setRecalculate] = useState<'unpriced' | 'all' | 'none'>(
-    event.pricingStatus === 'unpriced' || event.pricingStatus === 'catalog_inferred' ? 'unpriced' : 'none',
-  );
+  const [draft, setDraft] = useState<ModelPricingDraft | null>(null);
+  const [source, setSource] = useState<{ billingMode: BillingMode; pricingMultiplier: number; unpriced: boolean }>();
+  const [scaleFactor, setScaleFactor] = useState(1);
+  const [recalculate, setRecalculate] = useState<'unpriced' | 'all' | 'none'>('none');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
-  const scaleFactor = unitScale === '1k' ? 1_000 : 1;
+  useEffect(() => {
+    let active = true;
+    // An event may reflect a historical rate or a long-context tier. Edit the live settings.
+    void window.piApi.providerModels(event.providerId).then(result => {
+      if (!active) return;
+      const model = result.models.find(item => item.model === event.modelId);
+      setSource({
+        billingMode: result.billingMode,
+        pricingMultiplier: result.pricingMultiplier,
+        unpriced: model?.effectivePricing?.pricingStatus === 'unpriced',
+      });
+      setDraft(modelPricingDraft(model?.pricing, model?.effectivePricing, result.pricingMultiplier, event.costCurrency));
+    }).catch(cause => { if (active) setError(errorText(cause)); });
+    return () => { active = false; };
+  }, [event.providerId, event.modelId, event.costCurrency]);
+
+  function changeUnit(next: number) {
+    if (!draft || scaleFactor === next) return;
+    const convert = (raw: string) => raw ? String(Number((Number(raw) * scaleFactor / next).toPrecision(14))) : '';
+    setDraft({ ...draft, input: convert(draft.input), output: convert(draft.output),
+      cacheRead: convert(draft.cacheRead), cacheWrite: convert(draft.cacheWrite) });
+    setScaleFactor(next);
+  }
 
   async function handleSave() {
-    if (saving) return;
+    if (saving || !draft) return;
     setSaving(true);
     setError('');
     try {
-      const parseRate = (raw: string) => {
-        const trimmed = raw.trim();
-        if (!trimmed) return 0;
-        const n = Number(trimmed);
-        if (!Number.isFinite(n) || n < 0) throw new Error('单价必须是非负数字');
-        return Math.round(n * scaleFactor * 1_000_000) / 1_000_000;
-      };
-      const pricing: ModelPricingConfig = billingMode === 'auto'
-        ? {
-            billingMode: 'auto',
-            currency,
-            input: parseRate(inputRate),
-            output: parseRate(outputRate),
-            cacheRead: parseRate(cacheReadRate),
-            cacheWrite: parseRate(cacheWriteRate),
-          }
-        : {
-            billingMode,
-            currency,
-            input: 0,
-            output: 0,
-            cacheRead: 0,
-            cacheWrite: 0,
-          };
+      const pricing = modelPricingPayload(draft, scaleFactor);
       const result = await window.piApi.saveModelPricing({
         providerId: event.providerId,
         modelId: event.modelId,
@@ -117,51 +109,20 @@ function InlinePricingEditor({
         <strong>配置模型计费 · {event.displayName}</strong>
         <button type="button" className="icon-button" aria-label="取消配置单价" onClick={onCancel}><X /></button>
       </div>
-      <div className="req-pricing-editor-modes" role="group" aria-label="计费模式">
-        {([['auto', '按量单价'], ['plan', '套餐内'], ['free', '免费 / 本地']] as const).map(([value, label]) => (
-          <button
-            key={value}
-            type="button"
-            className={billingMode === value ? 'is-active' : ''}
-            aria-pressed={billingMode === value}
-            onClick={() => setBillingMode(value)}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
-      {billingMode === 'auto' && (
-        <>
-          <div className="req-pricing-editor-currency">
-            <div className="req-pricing-pill-group" role="group" aria-label="单价币种">
-              <button type="button" aria-pressed={currency === 'USD'} onClick={() => setCurrency('USD')}>USD ($)</button>
-              <button type="button" aria-pressed={currency === 'CNY'} onClick={() => setCurrency('CNY')}>CNY (¥)</button>
-            </div>
-            <div className="req-pricing-pill-group" role="group" aria-label="单价单位">
-              <button type="button" aria-pressed={unitScale === '1m'} onClick={() => setUnitScale('1m')}>每百万 Token (/1M)</button>
-              <button type="button" aria-pressed={unitScale === '1k'} onClick={() => setUnitScale('1k')}>每千 Token (/1K)</button>
-            </div>
+      {!draft && !error && <LoadingState variant="section">正在读取当前计费设置…</LoadingState>}
+      {draft && <>
+        {draft.mode === 'auto' && source?.billingMode === 'auto' && (
+          <div className="req-pricing-pill-group" role="group" aria-label="单价单位">
+            <button type="button" disabled={saving} aria-pressed={scaleFactor === 1} onClick={() => changeUnit(1)}>每百万 Token</button>
+            <button type="button" disabled={saving} aria-pressed={scaleFactor === 1000} onClick={() => changeUnit(1000)}>每千 Token</button>
           </div>
-          <div className="req-pricing-grid">
-            <label>
-              <span>输入 ({currencySymbol(currency)}/{unitScale.toUpperCase()})</span>
-              <input type="number" step="any" min="0" placeholder="0" value={inputRate} onChange={(e) => setInputRate(e.target.value)} />
-            </label>
-            <label>
-              <span>输出 ({currencySymbol(currency)}/{unitScale.toUpperCase()})</span>
-              <input type="number" step="any" min="0" placeholder="0" value={outputRate} onChange={(e) => setOutputRate(e.target.value)} />
-            </label>
-            <label>
-              <span>缓存读取 ({currencySymbol(currency)}/{unitScale.toUpperCase()})</span>
-              <input type="number" step="any" min="0" placeholder="0" value={cacheReadRate} onChange={(e) => setCacheReadRate(e.target.value)} />
-            </label>
-            <label>
-              <span>缓存写入 ({currencySymbol(currency)}/{unitScale.toUpperCase()})</span>
-              <input type="number" step="any" min="0" placeholder="0" value={cacheWriteRate} onChange={(e) => setCacheWriteRate(e.target.value)} />
-            </label>
-          </div>
-        </>
-      )}
+        )}
+        <div className="req-pricing-grid">
+          <ModelPricingFields draft={draft} onChange={change => setDraft({ ...draft, ...change })}
+            sourceMode={source?.billingMode} sourceMultiplier={source?.pricingMultiplier}
+            unpriced={source?.unpriced} unitScale={scaleFactor} disabled={saving} />
+        </div>
+      </>}
       <div className="req-pricing-recalc">
         <span>历史记录处理</span>
         <Select
@@ -178,7 +139,7 @@ function InlinePricingEditor({
       {error && <p className="req-pricing-error" role="alert">{error}</p>}
       <div className="req-pricing-actions">
         <button type="button" className="settings-outline" disabled={saving} onClick={onCancel}>取消</button>
-        <button type="button" className="settings-primary" disabled={saving} onClick={() => void handleSave()}>
+        <button type="button" className="settings-primary" disabled={saving || !draft} onClick={() => void handleSave()}>
           {saving ? '正在保存…' : '保存单价'}
         </button>
       </div>
@@ -445,6 +406,7 @@ export function RequestEventDetailBody({
               </div>
             ) : (
               <InlinePricingEditor
+                key={event.requestId}
                 event={event}
                 onCancel={() => setPricingOpen(false)}
                 onSaved={(count) => {
@@ -533,57 +495,61 @@ export function RequestEventDetailDrawer({
   }, [event.requestId]);
 
   return (
-    <SideDrawer
+    <SideDrawer customHeader
       label="调用记录详情"
+      expandWidth="wide"
       className="req-detail-drawer"
       onClose={onClose}
     >
       {({ requestClose }) => (
         <>
           <header className="req-detail-header">
-            <div className="req-detail-title">
+            <div className="req-detail-topbar" data-panel-bar>
               <div className="req-detail-title-row">
                 <strong>{formatModelHeading(event)}</strong>
                 <span className={`req-outcome-pill is-${outcome.tone}`}>
                   <i aria-hidden="true" />{outcome.label}
                 </span>
               </div>
-              <div className="req-detail-meta">
-                <span>{formatEventTime(event.startedAt)}</span>
-                <span>·</span>
-                <span>{formatSourceKind(event.sourceKind)}</span>
-                {event.conversationTitle && (
-                  <>
-                    <span>·</span>
-                    {canJumpConversation ? (
-                      <button
-                        type="button"
-                        className="req-detail-jump"
-                        onClick={() => requestClose(() => onOpenConversation?.(event.conversationPublicId))}
-                        title={`跳转到会话「${event.conversationTitle}」`}
-                      >
-                        <span>{event.conversationTitle}</span>
-                        <ArrowUpRight aria-hidden="true" />
-                      </button>
-                    ) : (
-                      <span className="req-detail-conv-name" title={event.conversationTitle}>
-                        {event.conversationTitle}{!event.conversationExists && event.conversationPublicId ? '（已删除）' : ''}
-                      </span>
-                    )}
-                  </>
-                )}
+              <div className="req-detail-controls">
+                <DrawerTools />
+                <button
+                  ref={closeRef}
+                  type="button"
+                  className="icon-button"
+                  aria-label="关闭请求详情"
+                  title="关闭（Esc）"
+                  onClick={() => requestClose()}
+                >
+                  <X />
+                </button>
               </div>
             </div>
-            <button
-              ref={closeRef}
-              type="button"
-              className="icon-button"
-              aria-label="关闭请求详情"
-              title="关闭（Esc）"
-              onClick={() => requestClose()}
-            >
-              <X />
-            </button>
+            <div className="req-detail-meta">
+              <span>{formatEventTime(event.startedAt)}</span>
+              <span>·</span>
+              <span>{formatSourceKind(event.sourceKind)}</span>
+              {event.conversationTitle && (
+                <>
+                  <span>·</span>
+                  {canJumpConversation ? (
+                    <button
+                      type="button"
+                      className="req-detail-jump"
+                      onClick={() => requestClose(() => onOpenConversation?.(event.conversationPublicId))}
+                      title={`跳转到会话「${event.conversationTitle}」`}
+                    >
+                      <span>{event.conversationTitle}</span>
+                      <ArrowUpRight aria-hidden="true" />
+                    </button>
+                  ) : (
+                    <span className="req-detail-conv-name" title={event.conversationTitle}>
+                      {event.conversationTitle}{!event.conversationExists && event.conversationPublicId ? '（已删除）' : ''}
+                    </span>
+                  )}
+                </>
+              )}
+            </div>
           </header>
 
           <RequestEventDetailBody

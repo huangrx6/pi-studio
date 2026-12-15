@@ -4,6 +4,10 @@ const path = require('node:path');
 const test = require('node:test');
 
 const repoRoot = path.resolve(__dirname, '../..');
+const serviceDir = 'electron/main/domains/browser/service';
+const actionFiles = fs.readdirSync(path.join(repoRoot, serviceDir))
+  .filter(file => /^action(?:s|-.+)\.cjs$/.test(file))
+  .map(file => serviceDir + '/' + file);
 
 const {
   _setPowerSaveBlockerForTest,
@@ -76,7 +80,7 @@ function extractFunctionBody(source, signature) {
 test('Invariant #2 & #6 (static): AI browser execution modules never call window activation, always-on-top, or external open APIs', () => {
   const aiFiles = [
     'electron/main/domains/browser/extension.cjs',
-    'electron/main/domains/browser/service/actions.cjs',
+    ...actionFiles,
     'electron/main/domains/browser/service/cdp.cjs',
     'electron/main/domains/browser/service/commands.cjs',
     'electron/main/domains/browser/service/inspect.cjs',
@@ -137,7 +141,7 @@ test('Invariant #1 & #2 (static): AI dispatch & stage loader in tool-window neve
 
 test('Invariant #5 (static): AI actions and inspect default to CDP Input.* instead of focus-dependent sendInputEvent', () => {
   for (const rel of [
-    'electron/main/domains/browser/service/actions.cjs',
+    ...actionFiles,
     'electron/main/domains/browser/service/inspect.cjs',
   ]) {
     const code = stripComments(fs.readFileSync(path.join(repoRoot, rel), 'utf8'));

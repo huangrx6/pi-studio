@@ -23,7 +23,7 @@ import {
 } from 'lucide-react';
 import { useModalDialog } from '../../shared/ui/useModalDialog';
 import { LoadingState } from '../../shared/ui/LoadingState';
-import { RemoteHostsEmptyVisual } from '../../shared/settings/SettingsEmptyVisuals';
+import { StudioArtwork } from '../../shared/ui/StudioArtwork';
 import { useToast } from '../../shared/ui/Toast';
 import type { PiWorkspace } from '../layout/app-types';
 import type { RemoteHost, RemoteWorkspace } from '../../types/remote-hosts';
@@ -549,7 +549,7 @@ export function ProjectLauncherModal({
                 ) : (
                   <div className="project-launcher-empty-stage">
                     <div className="project-launcher-empty-art" aria-hidden="true">
-                      <RemoteHostsEmptyVisual />
+                      <StudioArtwork scene="hosts" />
                     </div>
                     <h4>暂无远程主机</h4>
                     <p>添加服务器或导入本机 SSH 配置即可直接连接。</p>

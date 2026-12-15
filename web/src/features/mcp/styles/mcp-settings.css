@@ -5,24 +5,6 @@
 
 .mcp-settings { min-width: 0; container-type: inline-size; }
 
-.plugin-workspace-panel:has(.mcp-empty-state),
-.mcp-settings:has(.mcp-empty-state) {
-  display: flex;
-  flex: 1;
-}
-
-.plg-empty-stage.mcp-empty-state {
-  align-self: center;
-  width: 100%;
-  padding: var(--space-6) 0;
-  border: 0;
-  background: none;
-}
-
-.mcp-empty-state .plg-sculpture-wrap {
-  width: min(330px, 100%);
-}
-
 .mcp-server-groups { display: grid; gap: var(--space-5); }
 .mcp-server-group { display: grid; gap: var(--space-3); min-width: 0; }
 
@@ -45,18 +27,18 @@
   min-height: var(--space-5);
   padding: 0 var(--space-2);
   border: 1px solid var(--divider);
-  border-radius: var(--radius-round);
+  border-radius: var(--radius-tag);
   background: var(--surface-raised);
   color: var(--muted);
   font: var(--weight-medium) var(--text-caption)/1 var(--mono);
   font-variant-numeric: tabular-nums;
 }
 
-/* 2-Column Hardware Connection Node Grid */
+/* Adaptive Hardware Connection Node Grid */
 .mcp-server-list,
 .plg-workspace .mcp-server-list {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr));
   gap: var(--space-4);
   list-style: none;
   margin: 0;
@@ -75,7 +57,7 @@
   min-width: 0;
   padding: var(--space-4);
   border: 1px solid var(--border);
-  border-radius: var(--radius-panel);
+  border-radius: var(--radius-card);
   background: var(--surface-raised);
   overflow: hidden;
   transition: border-color var(--transition-fast), transform var(--motion-enter);
@@ -111,7 +93,7 @@
   width: 40px;
   height: 40px;
   border: 1px solid var(--divider);
-  border-radius: var(--radius-card);
+  border-radius: var(--radius-control);
   background: var(--surface-inset);
   color: var(--text-2);
 }
@@ -147,7 +129,7 @@
   content: '';
   position: absolute;
   inset: 0;
-  border-radius: var(--radius-panel);
+  border-radius: var(--radius-card);
 }
 .mcp-server-open:focus-visible { outline: none; }
 .mcp-server-open:focus-visible::after {
@@ -177,7 +159,7 @@
   gap: 6px;
   padding: 1px var(--space-2);
   border: 1px solid var(--divider);
-  border-radius: var(--radius-round);
+  border-radius: var(--radius-tag);
   background: var(--surface-inset);
   font-size: var(--text-caption);
   font-weight: var(--weight-medium);
@@ -211,7 +193,7 @@
   align-items: center;
   padding: 1px var(--space-2);
   border: 1px solid var(--divider);
-  border-radius: var(--radius-round);
+  border-radius: var(--radius-tag);
   background: var(--tint-neutral);
   color: var(--text-2);
   font-size: var(--text-caption);

@@ -1,4 +1,4 @@
-import { useId } from 'react';
+import { HintButton } from './HintButton';
 import { Info } from 'lucide-react';
 import '../styles/info-hint.css';
 
@@ -13,15 +13,13 @@ export function InfoHint({
   placement?: 'top' | 'bottom';
   className?: string;
 }) {
-  const tooltipId = useId();
-  return <button
-    type="button"
+  return <HintButton
     className={`info-hint is-${align} is-${placement}${className ? ` ${className}` : ''}`}
     aria-label={label}
-    aria-describedby={tooltipId}
+    hint={label}
+    placement={placement === 'top' ? 'above' : 'below'}
     onClick={(event) => event.stopPropagation()}
   >
     <Info aria-hidden="true" />
-    <span id={tooltipId} className="info-hint-tooltip" role="tooltip">{label}</span>
-  </button>;
+  </HintButton>;
 }

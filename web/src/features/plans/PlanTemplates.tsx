@@ -11,12 +11,15 @@ const icons = { brief: Newspaper, release: GitPullRequest };
 export function PlanTemplatesDialog({
   onSelect,
   onClose,
+  editing,
 }: {
   onSelect: (draft: Partial<StudioPlan>) => void;
   onClose: () => void;
+  editing: boolean;
 }) {
   const [preview, setPreview] = useState<PlanTemplate>(planTemplates[0]);
   const id = useId();
+  if (editing) return null;
   return (
     <SettingsDialog
       title="浏览计划模板"
@@ -30,7 +33,6 @@ export function PlanTemplatesDialog({
       footerHint="下一步可选择关联项目或独立运行，调整指令、权限和执行时间。"
       onClose={onClose}
       onSubmit={(dismiss) => void dismiss(() => {
-        onClose();
         onSelect(templateDraft(preview));
       })}
     >

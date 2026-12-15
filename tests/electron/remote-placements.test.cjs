@@ -411,3 +411,42 @@ test('Phase 3 logs reader, worktree stale-base > 20 guardrail with allowStaleBas
   assert.equal(gcOk.ok, true);
   assert.equal(fs.existsSync(runDir), false);
 });
+
+test('remote agent round trip uses POSIX placement, private command metadata and complete CLI output', async t => {
+  const { executeRemoteHostTask } = require('../../electron/main/domains/team/engines/adapters/remote-adapter.cjs');
+  const dir = makeTempDir();
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const { studioDb, hostStore } = makeTestEnv(dir);
+  t.after(() => studioDb.close());
+  const host = await hostStore.saveHost({
+    name: 'simulator', host: '127.0.0.1', username: 'tester', authMethod: 'agent', defaultWorkdir: dir,
+  });
+  const service = createRemotePlacementsService({
+    database: studioDb, hostStore, connectHost: async () => ({ client: {}, dispose() {} }),
+    execFn: localShExec, homeInstanceId: 'test', runsBaseDir: path.join(dir, 'runs-root'),
+  });
+  const binaryPath = path.join(dir, 'mock cli');
+  fs.writeFileSync(binaryPath, `#!/usr/bin/env node
+const emit = obj => console.log(JSON.stringify(obj));
+emit({ type: 'thread.started', thread_id: 'from-first-line' });
+for (let i = 0; i < 210; i++) emit({ type: 'turn.started' });
+emit({ type: 'item.completed', item: { type: 'agent_message', text: JSON.stringify(process.argv.slice(2)) } });
+`, { mode: 0o700 });
+  const prompt = "角色指令 ' \n$HOME __PI_LOG_END__";
+  const result = await executeRemoteHostTask({
+    task: { seqNo: 42 }, prompt,
+    bot: { engineId: 'codex', executionHostId: host.id, engineModel: 'test', customEngine: { binaryPath } },
+  }, {
+    ...service, getHost: hostStore.getHost, listWorkspaces: () => [],
+    async launchPlacement(input, opts) {
+      const launch = await service.launchPlacement(input, opts);
+      assert.equal(launch.ok, true, launch.message);
+      assert.ok(!launch.placement.commandSummary.includes('角色指令'));
+      return launch;
+    },
+  });
+  assert.equal(result.engineSessionId, 'from-first-line');
+  const args = JSON.parse(result.summary);
+  assert.equal(args.at(-1), prompt);
+  assert.equal(args[args.indexOf('--model') + 1], 'test');
+});

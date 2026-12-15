@@ -66,7 +66,7 @@ test('dollar suggestions wait for a category and filter resources within that ca
     { type: 'plugin', id: 'studio.shared', name: '同源', description: '', source: 'Studio' }];
   const h = harness({ composerResources: async () => { calls++; return { commands: [], skills: [], capabilities: caps }; },
     searchFiles: async () => ({ files: [{ name: 'README', path: 'README', type: 'file' }] }) }, [
-    { id: 'role', name: '审阅', description: '', avatarId: 'indigo-bob' }]);
+    { id: 'role', name: '审阅', description: '', avatarId: 'weave-01' }]);
   h.render(file('')); h.commit(); h.debounce(); await flush();
   assert.deepEqual(Array.from(h.render(file('')).mentions, x => x.type), ['file']);
   assert.deepEqual(Array.from(h.render({ ...file(''), kind: 'agent' }).mentions, x => x.type), ['agent']);

@@ -1,0 +1,216 @@
+.thread-model-trigger {
+  display: inline-flex; align-items: center; gap: 8px; max-width: min(290px, 32vw);
+  min-width: 0; height: 32px; padding: 0 10px; border: 1px solid var(--border);
+  border-radius: var(--radius-control); background: transparent; font-size: var(--text-label); color: var(--text);
+}
+.thread-model-trigger span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.thread-model-trigger svg, .thread-model-trigger strong { flex: none; }
+.thread-model-trigger strong { color: var(--text); font-weight: var(--weight-semibold); }
+.thread-picker-manual { display: grid; gap: 6px; justify-items: start; color: var(--muted); font-size: var(--text-caption); }
+.thread-model-trigger:hover { background: var(--surface-hover); }
+.thread-model-trigger .pi-mark, .thread-picker nav .pi-mark { width: 16px; }
+.thread-picker-bot-avatar { width: 18px; height: 18px; border-radius: var(--radius-round); object-fit: cover; flex-shrink: 0; }
+.thread-picker-bot-avatar.is-trigger { width: 16px; height: 16px; }
+.thread-picker footer .thread-picker-manage { margin-right: auto; }
+.thread-picker footer button { flex-shrink: 0; }
+.temporary-composer .thread-model-trigger { border: 0; color: var(--muted); }
+:is(.t2-thread-composer-meta, .board-composer) .thread-model-trigger { color: var(--muted); border: 0; padding: 0 4px; max-width: min(220px, 24vw); }
+.thread-picker { width: min(860px, 94vw); padding: 0; background: var(--dialog-surface); color: var(--text); border: 1px solid var(--border); border-radius: var(--radius-panel); box-shadow: var(--shadow-dialog); }
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-reduced-motion="true"]) .thread-picker[open] {
+    animation: thread-picker-enter 190ms cubic-bezier(.22, 1, .36, 1);
+  }
+  @keyframes thread-picker-enter {
+    from { opacity: 0; transform: translateY(6px) scale(.985); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+  }
+}
+.thread-picker:has([data-locked=true]) { width: min(650px, 94vw); }
+.thread-picker::backdrop { background: var(--scrim); }
+.thread-picker > div { background: var(--dialog-surface); }
+.thread-picker :is(header, footer) { display: flex; align-items: center; gap: 8px; padding: 13px 18px; }
+.thread-picker header { justify-content: space-between; border-bottom: 1px solid var(--divider); }
+.thread-picker footer { justify-content: flex-end; border-top: 1px solid var(--divider); }
+.thread-picker footer small { margin-right: auto; color: var(--muted); font-size: var(--text-label); }
+.thread-picker footer span { overflow-wrap: anywhere; margin-right: auto; color: var(--warning); font-size: var(--text-label); }
+.thread-picker-body { --tuning-width: 38%; display: flex; height: min(435px, 100dvh - 160px); }
+.thread-picker-body[data-locked=true] { --tuning-width: 50%; }
+.thread-picker nav { flex: 0 0 25%; overflow-y: auto; overflow-x: hidden; border-right: 1px solid var(--divider); padding: 10px 10px 18px; }
+.thread-picker nav section { display: flex; flex-direction: column; gap: 3px; }
+.thread-picker nav section + section { margin-top: 12px; }
+.thread-picker h3 { margin: 4px 10px 4px; font: var(--font-label); color: var(--muted); }
+.thread-picker :is(nav, header, footer, .thread-picker-models) button:not(.spatial-primary-btn, .model-option, .pi-select-trigger) { display: flex; align-items: center; padding: 8px 10px; gap: 10px; border: 0; background: transparent; color: var(--text); border-radius: var(--radius-control); font-size: var(--text-label); }
+.thread-picker-body :is(nav, .thread-picker-models) button { width: 100%; text-align: left; overflow-wrap: anywhere; }
+.thread-picker-body :is(nav, .thread-picker-models) button > span:last-of-type { flex: 1; min-width: 0; }
+.thread-picker-body nav button > span:last-child, .thread-picker-models h3 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.thread-picker-body :is(nav, .thread-picker-models) button:not(.spatial-primary-btn) { justify-content: flex-start; }
+.thread-picker :is(nav, header, footer, .thread-picker-models) button:not(.spatial-primary-btn, .model-option, .pi-select-trigger):hover { background: var(--surface-hover); }
+.thread-picker-body :is(nav, .thread-picker-models) button[aria-pressed=true]:not(.spatial-primary-btn) { color: var(--accent); background: var(--accent-soft); }
+.thread-picker-models { display: flex; flex: 1; flex-direction: column; min-width: 0; padding: 12px 14px 14px; }
+.thread-picker-models > :is(h3, input) { flex: none; }
+.thread-picker-models > h3 { margin: 0 0 10px; padding-inline: 11px; }
+.thread-picker-models input { width: 100%; box-sizing: border-box; min-width: 0; margin: 0 0 10px; padding: 8px 10px; }
+.thread-picker-models > .model-list { overflow-y: auto; overflow-x: hidden; padding: 0 0 8px; scrollbar-gutter: auto; }
+.thread-picker-body .thread-picker-models button.thread-picker-follow-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  box-sizing: border-box;
+  padding: 9px 10px;
+  margin: 0 0 8px;
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-control);
+  background: var(--surface-subtle);
+  overflow: hidden;
+}
+.thread-picker-body .thread-picker-models button.thread-picker-follow-option:hover:not(:disabled) {
+  border-color: var(--border);
+  background: var(--surface-hover);
+}
+.thread-picker-body .thread-picker-models button.thread-picker-follow-option[aria-pressed=true] {
+  border-color: var(--accent-soft-border);
+  background: var(--accent-soft);
+}
+.thread-picker-follow-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+.thread-picker-follow-title {
+  display: block;
+  font-size: var(--text-label);
+  font-weight: var(--weight-medium);
+  color: var(--text);
+  line-height: 1.35;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.thread-picker-follow-option[aria-pressed=true] .thread-picker-follow-title {
+  color: var(--accent);
+}
+.thread-picker-follow-model {
+  display: block;
+  font-size: var(--text-caption);
+  color: var(--muted);
+  line-height: 1.35;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.thread-picker-follow-check {
+  flex: none;
+  color: var(--accent);
+}
+.thread-picker-body .thread-picker-models button.thread-picker-custom-option > span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.thread-picker-models .model-group { margin-top: 10px; display: flex; flex-direction: column; gap: 2px; }
+.thread-picker-models .model-group:first-child { margin-top: 2px; }
+.thread-picker-models .model-group-head { padding: 4px 11px; }
+.thread-picker-body > .model-picker-right { flex: 0 0 clamp(268px, var(--tuning-width), 326px); border-left: 1px solid var(--divider); }
+.thread-picker header button { margin: -6px; }
+.thread-picker .model-option { min-height: 34px; padding: 7px 11px; }
+@media (max-width: 700px) {
+  .thread-picker-body { flex-wrap: wrap; overflow-y: auto; align-content: start; height: min(600px, 76dvh, 100dvh - 154px); }
+  .thread-picker-body nav, .thread-picker-models { height: clamp(185px, 34dvh, 300px); }
+  .thread-picker-body > .model-picker-right { flex-basis: 100%; border: 0; border-top: 1px solid var(--divider); overflow: visible; }
+}
+/* When the tuning pane moves below the list, use its full width for both sections. */
+@media (560px <= width <= 700px) {
+  .thread-picker-body > .model-picker-right:has(> .model-picker-quota) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+    gap: 16px;
+  }
+  .thread-picker-body .model-picker-quota {
+    padding: 0 0 0 16px;
+    border-top: 0;
+    border-left: 1px solid var(--divider);
+  }
+}
+.thread-picker-models p, .thread-picker-models small { display: block; font-size: var(--text-label); color: var(--muted); }
+.thread-picker-models p { margin: 8px 0; padding-inline: 11px; }
+.thread-picker-models .thread-picker-default-intro { margin: 0 0 10px; padding-inline: 11px; }
+.thread-picker-default-list { display: flex; flex-direction: column; gap: 4px; overflow-y: auto; padding-inline: 0; }
+.thread-picker-body .thread-picker-models button.thread-picker-default-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+}
+.thread-picker-body .thread-picker-models button.thread-picker-default-option[aria-pressed=true] {
+  border-color: var(--accent-soft-border);
+}
+.thread-picker-default-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+.thread-picker-default-copy strong {
+  font-size: var(--text-label);
+  font-weight: var(--weight-medium);
+  color: var(--text);
+}
+.thread-picker-default-copy small {
+  font-size: var(--text-caption);
+  color: var(--muted);
+  line-height: 1.4;
+}
+.thread-picker-default-check {
+  flex: none;
+  color: var(--accent);
+}
+
+.thread-picker-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 10px; padding-left: 11px; min-height: 26px; }
+.thread-picker-heading h3 { margin: 0 auto 0 0; }
+.thread-picker-heading-actions { display: inline-flex; align-items: center; gap: 2px; flex-shrink: 0; min-width: 0; max-width: 55%; }
+.thread-picker-source-select { min-width: 0; flex-shrink: 1; }
+.thread-picker-source-select .pi-select { width: auto; max-width: 100%; }
+.thread-picker-source-select .pi-select-trigger {
+  min-height: 26px;
+  height: 26px;
+  padding: 0 8px;
+  gap: 4px;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  border-radius: var(--radius-control);
+  color: var(--muted);
+  font-size: var(--text-caption);
+  font-weight: var(--weight-medium);
+}
+.thread-picker-source-select .pi-select-trigger:hover:not(:disabled),
+.thread-picker-source-select .pi-select-trigger[aria-expanded="true"] {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+.thread-picker-source-select[data-active="true"] .pi-select-trigger {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.thread-picker-models .model-group-head small { font-size: var(--text-caption); }
+.thread-model-info { border-top: 1px solid var(--divider); padding-top: 14px; overflow-wrap: anywhere; font-size: var(--text-label); }
+.thread-model-info strong { font-weight: var(--weight-semibold); }
+.thread-model-info dl { display: grid; grid-template-columns: max-content 1fr; gap: 8px 16px; margin: 12px 0 0; font-size: var(--text-caption); }
+.thread-model-info dt, .thread-model-info p { color: var(--muted); }
+.thread-model-info dd { text-align: right; margin: 0; font-variant-numeric: tabular-nums; user-select: text; }
+.thread-model-info p { margin: 10px 0 0; font-size: var(--text-caption); line-height: 1.6; }
+.thread-picker .thread-picker-heading button.thread-picker-refresh {
+  flex: none; width: 26px; height: 26px; padding: 6px; color: var(--muted);
+}
+.thread-picker-refresh[aria-busy="true"] svg { animation: model-directory-refresh 1s linear infinite; }
+@keyframes model-directory-refresh { to { transform: rotate(1turn); } }
+@media (prefers-reduced-motion: reduce) {
+  .thread-picker-refresh[aria-busy="true"] svg { animation: none; }
+}

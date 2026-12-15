@@ -219,6 +219,7 @@ async function availableModels(_cwd = DEFAULT_CWD) {
   const enabledSet = new Set(enabledRows.map((row) => `${row.providerId}/${row.modelId}`));
   const providers = new Map(runtime.models.getProviders().map((provider) => [provider.id, provider]));
   const providerRows = new Map(db.listProviders().map((provider) => [provider.id, provider]));
+  const globalPreference = db.getSettingWithRecovery(MODEL_DEFAULT_THINKING_LEVEL_KEY, 'default', normalizeDefaultThinkingLevel);
   const models = runtime.models.getModels()
     .filter((model) => enabledSet.has(modelRefFor(model)))
     .map((model) => ({
@@ -232,6 +233,7 @@ async function availableModels(_cwd = DEFAULT_CWD) {
       supportsImages: Array.isArray(model.input) && model.input.includes('image'),
       reasoning: Boolean(model.reasoning),
       thinkingLevels: supportedThinkingLevels(model, runtime),
+      defaultThinkingLevel: preferredLevel(model, runtime.getSupportedThinkingLevels, globalPreference),
     }))
     .sort((a, b) => a.providerName.localeCompare(b.providerName) || a.name.localeCompare(b.name));
 
@@ -239,6 +241,9 @@ async function availableModels(_cwd = DEFAULT_CWD) {
   return {
     models,
     enabled: [...enabledSet],
+    quotaProviders: [...providerRows.values()]
+      .filter(provider => provider.enabled && provider.quota?.enabled)
+      .map(provider => ({ id: provider.id, name: provider.name })),
     current: selection.modelRef,
     selection,
     defaultSelection: selection,

@@ -30,7 +30,7 @@ function HarnessPolicyDialog({ snapshot, busy, commit, onClose, cwd }: {
   const confirmation = useActionConfirmation();
   const dirty = JSON.stringify(draft) !== JSON.stringify(snapshot.runtimePolicy);
   useSettingsDraftGuard({ label: '全局运行策略', dirty });
-  return <><SettingsDialog wide title="全局运行策略" description="所有 Harness 方案共用。"
+  return <><SettingsDialog layout="page" wide title="全局运行策略" description="所有 Harness 方案共用。"
     action="保存策略" loading={false} busy={busy} unavailable={!dirty} error={null} onClose={onClose}
     autoFocusFirstField={false} onRequestClose={async dismiss => {
       if (!dirty || await confirmation.confirm({ title: '放弃未保存的策略更改？', confirmLabel: '放弃更改', tone: 'danger' })) await dismiss(onClose);
@@ -137,7 +137,7 @@ export function HarnessSettings({ cwd, initial, enabledTools, onUpdated }: {
       try { return { ...await window.piApi.harnessSettings(cwd), runtimeRefresh: next.runtimeRefresh }; }
       catch (cause) { throw new HarnessReloadError('全局默认已保存，但读取当前工作区配置失败。' + errorText(cause)); }
     }, scope === 'global'
-      ? '已设为全局默认。'
+      ? '已设为项目线程全局默认。'
       : scope === 'inherit'
         ? '当前工作区已恢复继承。'
         : scope === 'temporary'
@@ -153,7 +153,7 @@ export function HarnessSettings({ cwd, initial, enabledTools, onUpdated }: {
     open({ kind: 'create', source: { ...source, icon: null } });
   }
   return <div className="settings-preference-page harness-settings">
-    <SettingsPageHeader title="提示词与运行" iconPosition="end" iconName="harness" meta="自定义 AI 的系统指令与对话运行策略。" />
+    <SettingsPageHeader title="提示词与运行" iconPosition="end" iconName="harness" meta="自定义 Weave 内置引擎的系统提示词、附加指令与运行策略；外部 CLI 引擎可在「外部 CLI 引擎」中按需选择绑定。" />
     <SettingsProfileLibrary title="配置方案" count={ready ? snapshot.profiles.length : 0} actions={<>
       <button type="button" className="settings-outline" disabled={loading || busy} onClick={() => void reload(true)}>
         <RotateCw aria-hidden="true" className={loading ? 'spin' : undefined} />刷新配置
@@ -170,7 +170,7 @@ export function HarnessSettings({ cwd, initial, enabledTools, onUpdated }: {
         const bindingFor = (profile: HarnessProfile) => {
           const global = profile.id === snapshot.globalProfileId;
           return [
-            global && '全局默认',
+            global && '项目线程默认',
             cwd && (profile.id === snapshot.workspaceProfileId
               ? '当前工作区'
               : global && !snapshot.workspaceProfileId && '工作区继承'),

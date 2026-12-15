@@ -248,7 +248,7 @@
   width: 30px;
   height: 30px;
   padding: 2px;
-  border: var(--field-border-width) solid var(--border-strong);
+  border: var(--field-border-width) solid var(--border);
   border-radius: var(--radius-control);
   background: var(--surface);
   cursor: pointer;
@@ -261,7 +261,7 @@
 .terminal-settings-color-hex {
   width: 96px;
   padding: var(--space-1) var(--space-2);
-  border: var(--field-border-width) solid var(--border-strong);
+  border: var(--field-border-width) solid var(--border);
   border-radius: var(--radius-control);
   background: var(--surface);
   color: var(--text);

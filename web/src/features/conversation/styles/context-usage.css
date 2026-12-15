@@ -1,5 +1,24 @@
 /* 上下文窗口弹层：基于 Pi Studio 语义色与圆角阶梯，固定头尾、正文可纵向滚动。 */
 
+.context-usage {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.context-usage-trigger.is-compact {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  justify-content: center;
+  border-radius: var(--radius-control);
+}
+
+.context-usage-trigger.is-compact .context-usage-ring {
+  width: 15px;
+  height: 15px;
+}
+
 .context-usage-panel {
   position: absolute;
   z-index: 90;
@@ -11,6 +30,11 @@
   max-height: min(74vh, 560px);
   overflow: hidden;
   padding: 0;
+}
+
+.context-usage-panel.is-align-right {
+  left: auto;
+  right: 0;
 }
 
 .context-usage-panel.is-below {
@@ -223,7 +247,7 @@
   gap: var(--space-2);
   padding: 8px var(--space-3);
   border-top: 1px solid var(--divider);
-  background: var(--dialog-surface);
+  background: transparent;
 }
 
 .context-usage-footer .settings-outline {
@@ -252,4 +276,31 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.context-usage-policy-btn {
+  min-width: 0;
+  padding: 3px 6px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--muted);
+  font-size: var(--text-caption);
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+  transition: color var(--transition-fast), background var(--transition-fast);
+}
+
+.context-usage-policy-btn:hover {
+  color: var(--text);
+  background: var(--nav-hover-bg);
+}
+
+.context-usage-policy-btn:focus-visible {
+  outline: 1.5px solid var(--focus-color);
+  outline-offset: -1.5px;
 }

@@ -9,10 +9,36 @@ import {
 } from '../../web/src/features/models/provider-presets.ts';
 import {
   formatCompactRateGlance,
+  formatMultiplierPreview,
   formatPricingStatusText,
   formatUnitRate,
   reasoningLevelPills,
 } from '../../web/src/features/models/model-pricing-presentation.ts';
+
+import { modelPricingDraft, modelPricingPayload } from '../../web/src/features/models/model-pricing-draft.ts';
+
+test('model drafts preserve dynamic rates, explicit ×1, manual extras and the distinction between inherit and free', () => {
+  const standard = { pricingStatus: 'catalog_exact', currency: 'USD', rates: { input: 2, output: 10, cacheRead: 0.25, cacheWrite: 0 }, providerMultiplier: 1 };
+  const inherited = modelPricingDraft(null, standard, 0.8);
+  assert.equal(inherited.mode, 'inherit');
+  assert.equal(inherited.multiplier, '0.8');
+  assert.equal(modelPricingPayload(inherited), null);
+  const explicit = { billingMode: 'auto', pricingMultiplier: 1 };
+  assert.deepEqual(modelPricingPayload(modelPricingDraft(explicit, standard, 0.8)), explicit);
+  for (const multiplier of ['', '0', '-10', '1.00009', '1001', 'bad']) {
+    assert.throws(() => modelPricingPayload({ ...inherited, mode: 'multiplier', multiplier }), /倍率/);
+  }
+  assert.throws(() => modelPricingPayload({ ...modelPricingDraft(), mode: 'auto' }), /正数单价/);
+  assert.equal(modelPricingPayload({ ...inherited, mode: 'free' }).input, 0);
+  assert.equal(modelPricingPayload({ ...inherited, mode: 'auto', input: '0.005' }, 1000).input, 5);
+  const manual = { billingMode: 'auto', currency: 'CNY', input: 6, output: 8, cacheRead: 1, cacheWrite: 3, cacheWrite1h: 7,
+    tiers: [{ inputTokensAbove: 100000, input: 12, output: 16, cacheRead: 2, cacheWrite: 6 }] };
+  assert.deepEqual(modelPricingPayload(modelPricingDraft(manual, standard)), manual);
+  assert.match(formatMultiplierPreview(standard, 0.5, 'CNY', 7), /输入 ¥7，输出 ¥35/);
+  assert.equal(formatMultiplierPreview({ ...standard, rates: null }, 0.5, 'USD', 7), '');
+  assert.equal(formatPricingStatusText({ ...standard, pricingStatus: 'user_override', inferred: true, modelMultiplier: 0.6 }), '参考估算 · 模型 ×0.6');
+  assert.equal(formatCompactRateGlance({ ...standard, pricingStatus: 'free', rates: { input: 0, output: 0 } }, 'USD', 7).tone, 'free');
+});
 
 test('provider presets cover major international, China, gateway, and local sources with valid protocols', () => {
   const ids = new Set();

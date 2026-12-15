@@ -13,7 +13,7 @@ import { LoadingState } from '../../shared/ui/LoadingState';
 import { Select } from '../../shared/ui/Select';
 import { SettingsPageHeader } from '../../shared/settings/SettingsPageHeader';
 import { useSettingsToast } from '../../shared/settings/SettingsToast';
-import { RequestEventsEmptyVisual } from '../../shared/settings/SettingsEmptyVisuals';
+import { SettingsEmptyState } from '../../shared/settings/SettingsEmptyState';
 import { errorText } from '../../shared/lib/error-text';
 import { isComposingKey } from '../../shared/lib/keyboard-navigation';
 import type {
@@ -63,7 +63,7 @@ const OUTCOME_OPTIONS: Array<{ value: RequestEventOutcome | 'all'; label: string
 
 const SOURCE_OPTIONS: Array<{ value: RequestEventSourceKind | 'all'; label: string }> = [
   { value: 'all', label: '全部来源' },
-  { value: 'conversation', label: '主对话' },
+  { value: 'conversation', label: '项目线程' },
   { value: 'temporary', label: '临时对话' },
   { value: 'subagent', label: '子智能体' },
   { value: 'plan', label: '计划任务' },
@@ -764,20 +764,14 @@ export function RequestEventsSettings({
                 <LoadingState variant="section">正在读取调用记录…</LoadingState>
               </div>
             ) : isCompletelyEmpty ? (
-              <div className="usage-empty-state" role="status">
-                <div className="usage-empty-visual" aria-hidden="true">
-                  <RequestEventsEmptyVisual paused={page?.collectionEnabled === false} />
-                </div>
-                <strong>{page?.collectionEnabled === false ? '调用采集已关闭' : '还没有调用记录'}</strong>
-                <span>
-                  {page?.collectionEnabled === false
-                    ? '可在扩展页重新开启内置 Studio Metrics 以记录每次模型请求。'
-                    : '在任意会话中发送消息后，这里会记录每次模型调用的延迟、吞吐、缓存命中与费用。'}
-                </span>
-                {page?.collectionEnabled === false && onOpenExtensions && (
+              <SettingsEmptyState role="status" variant="inline" bare
+                scene={page?.collectionEnabled !== false ? 'request-events' : 'paused'}
+                title={page?.collectionEnabled !== false ? '发送消息后，可查看每次模型调用的延迟、吞吐、缓存命中与费用。' : '调用采集已关闭'}
+                description={page?.collectionEnabled !== false ? undefined : '在扩展中重新开启 Studio Metrics 即可记录模型请求。'}
+                actions={page?.collectionEnabled === false && onOpenExtensions && (
                   <button type="button" className="settings-outline" onClick={onOpenExtensions}>前往扩展</button>
                 )}
-              </div>
+              />
             ) : items.length === 0 ? (
               <div className="request-events-empty-filter" role="status">
                 <strong>没有符合条件的调用记录</strong>

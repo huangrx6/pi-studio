@@ -433,3 +433,50 @@ test('assigning media capabilities preserves explicit chat enablement and keeps 
   assert.equal(db.getModel('gateway', 'artist').enabled, false);
   noSecrets(await call('pi:provider-config', 'gateway'));
 });
+
+test('model pricing factors round-trip independently of provider settings and can be reset', async t => {
+  const { db, call } = harness(t);
+  const key = { providerId: 'gateway', modelId: 'special' };
+  await call('pi:add-provider', provider({ pricingMultiplier: 0.5 }));
+  const pricing = { billingMode: 'auto', pricingMultiplier: 1 };
+  await call('pi:add-custom-model', { ...key, pricing });
+  assert.deepEqual(db.getModel('gateway', 'special').pricing, pricing);
+  await call('pi:save-model-pricing', { ...key, pricing: { pricingMultiplier: 0.7 } });
+  await call('pi:add-provider', provider({ pricingMultiplier: 0.8 }));
+  for (const bad of [0, -1, 1001]) {
+    await assert.rejects(call('pi:save-model-pricing', { ...key, pricing: { pricingMultiplier: bad } }), /倍率/);
+  }
+  assert.equal(db.getProvider('gateway').pricingMultiplier, 0.8);
+  assert.equal(db.getModel('gateway', 'special').pricing.pricingMultiplier, 0.7);
+  await call('pi:save-model-pricing', { ...key, pricing: null });
+  assert.equal(db.getModel('gateway', 'special').pricing, null);
+});
+
+test('syncing declared model efforts updates only the automatic capability fields', async t => {
+  const { db, call } = harness(t);
+  await call('pi:add-provider', provider());
+  for (const metadataSource of ['auto', 'manual', 'provider', 'resolved']) {
+    db.upsertModel({ providerId: 'gateway', modelId: metadataSource, metadataSource, enabled: false,
+      name: 'Edited', reasoning: true, thinkingLevels: ['high'], contextWindow: 123456,
+      pricing: { billingMode: 'free', currency: 'USD' } });
+  }
+  const before = db.getModel('gateway', 'auto');
+  await call('pi:import-provider-models', {
+    providerId: 'gateway',
+    models: ['auto', 'manual', 'provider', 'resolved', 'absent'].map(id => ({
+      id, syncThinking: true, name: 'New', thinkingSource: 'provider',
+      reasoning: true, thinkingLevels: ['minimal', 'medium', 'xhigh'],
+    })),
+  });
+  assert.equal(db.getModel('gateway', 'absent'), undefined);
+  assert.deepEqual(db.getModel('gateway', 'manual').thinkingLevels, ['high']);
+  for (const id of ['auto', 'provider', 'resolved']) {
+    const row = db.getModel('gateway', id);
+    assert.equal(row.name, before.name);
+    assert.equal(row.enabled, false);
+    assert.equal(row.contextWindow, before.contextWindow);
+    assert.deepEqual(row.pricing, before.pricing);
+    assert.equal(row.metadataSource, 'provider');
+    assert.deepEqual(row.thinkingLevels, ['minimal', 'medium', 'xhigh']);
+  }
+});

@@ -9,8 +9,8 @@
 /* 统一圆角层级：详情、设置、模型浮层和 composer 都使用 panel 级圆角，圆形
 头像仍用 50%，不占用这四个层级。改动圆角令牌会影响所有组件。 */
 
-.detail-dialog { border-radius: var(--radius-panel); }
-.settings-dialog, .composer { border-radius: var(--radius-panel); }
+.detail-dialog, .settings-dialog { border-radius: var(--radius-panel); }
+.composer { border-radius: var(--radius-card); }
 .model-popover { border-radius: var(--radius-popover); }
 
 /* Component theme map. Every color here comes from palette.css. */
@@ -137,7 +137,7 @@ body { background: var(--bg); color: var(--text); }
 .sidebar-row-shell:hover .session-title,
 .session-row-shell:has(> .session-row:focus-visible:not([data-pointer-dismiss])) .session-title,
 .session-row-shell:has(> .sidebar-row-actions:is(:focus-within, .is-open)) .session-title {
-  mask-image: linear-gradient(to right, var(--text) calc(100% - var(--session-actions-fade, 86px)), transparent calc(100% - var(--session-actions-fade, 86px) + 28px));
+  mask-image: linear-gradient(to right, var(--text) calc(100% - 86px), transparent calc(100% - 58px));
 }
 .sidebar-row-shell:hover .session-meta,
 .sidebar-row-shell:has(> :is(.workspace-row, .session-row):focus-visible:not([data-pointer-dismiss])) .session-meta,
@@ -146,7 +146,7 @@ body { background: var(--bg); color: var(--text); }
   pointer-events: none;
 }
 .session-pin-mark { color: var(--faint); font-size: var(--text-caption); line-height: 16px; text-align: center; white-space: nowrap; }
-.sidebar-action-menu { position: fixed; z-index: 250; width: 200px; padding: 5px; border: 1px solid var(--border); border-radius: var(--radius-card); background: var(--dialog-surface); box-shadow: var(--shadow-popover); }
+.sidebar-action-menu { position: fixed; z-index: 250; display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 2px; width: 200px; padding: 5px; border: 1px solid var(--border); border-radius: var(--radius-card); background: var(--dialog-surface); box-shadow: var(--shadow-popover); }
 .sidebar-action-menu button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 36px; padding: 7px 10px; text-align: left; border-radius: var(--radius-control); color: var(--text); }
 .sidebar-action-menu button:hover, .sidebar-action-menu button:focus-visible { background: var(--surface-hover); outline: none; }
 .sidebar-action-menu button.is-danger { color: var(--error); }
@@ -159,7 +159,7 @@ body { background: var(--bg); color: var(--text); }
 @media (hover: none) {
   .sidebar-row-actions { opacity: 1; visibility: visible; pointer-events: auto; }
   .workspace-row-shell:has(> .sidebar-row-actions) { --workspace-row-end: var(--workspace-actions-inset); --workspace-meta-display: none; }
-  .session-row-shell > .session-row { padding-right: var(--session-actions-inset, 88px); }
+  .session-row-shell > .session-row { padding-right: 88px; }
   .sidebar-row-shell .session-meta { display: none; }
 }
 
@@ -175,7 +175,7 @@ body { background: var(--bg); color: var(--text); }
 .popover-detail-value { text-align: right; color: var(--text); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .popover-detail-note { margin: 6px 0 2px; color: var(--faint); font-size: var(--text-description); line-height: var(--leading-body); overflow-wrap: anywhere; }
 .popover-divider { height: 1px; margin: 8px 0; background: var(--border); }
-.pi-select-menu.popover-surface { padding: 6px; max-height: min(var(--select-menu-max-height, 360px), calc(100vh - 24px)); }
+.pi-select-menu.popover-surface { padding: 6px; max-height: min(360px, calc(100vh - 24px)); }
 .popover-surface .pi-select-option { padding: 9px 10px; gap: 16px; border-radius: var(--radius-control); }
 .popover-surface .pi-select-option > .pi-select-option-text { flex: 1; gap: 3px; }
 .popover-surface .pi-select-option-label { white-space: normal; overflow: visible; font-size: var(--text-label); font-weight: var(--weight-medium); }
@@ -203,6 +203,7 @@ body { background: var(--bg); color: var(--text); }
   border-block-end: 1px solid var(--border);
 }
 .diff-pane, .diff-unified { overflow-x: auto; min-width: 0; }
+.diff-pane-inner { width: max-content; min-width: 100%; }
 /* Embedded diffs share the round's vertical surface, so a diff's own horizontal
    bar would sit at the end of a long file. Each horizontal scroller therefore
    mirrors its position into a bar pinned to the visible bottom edge; split
@@ -371,6 +372,7 @@ body { background: var(--bg); color: var(--text); }
 .diff-view.is-embedded .diff-view-body { flex: none; overflow: visible; }
 .diff-view.is-embedded .diff-columns { min-height: 100%; align-items: start; }
 .diff-view.is-embedded .diff-empty { min-height: 100px; }
+.diff-view.is-wrapped .diff-pane-inner { width: 100%; }
 .diff-view.is-wrapped .diff-line { min-width: 0; height: auto; min-height: 24px; }
 .diff-view.is-wrapped .diff-code { white-space: pre-wrap; overflow-wrap: anywhere; min-width: 0; flex: 1; }
 .diff-pair { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); }
@@ -389,7 +391,7 @@ body { background: var(--bg); color: var(--text); }
 .changes-loading { padding: 9px 14px; }
 .changes-notice { padding: 9px 14px; color: var(--muted); font: var(--text-description)/var(--leading-body) var(--font); border-bottom: 1px solid var(--border); }
 .changes-notice .text-button { margin-left: 8px; }
-.action-menu { position: fixed; z-index: 2000; width: 224px; max-width: calc(100vw - 16px); max-height: calc(100dvh - 16px); overflow-y: auto; overscroll-behavior: contain; padding: 6px; }
+.action-menu { position: fixed; z-index: 2000; display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 2px; width: 224px; max-width: calc(100vw - 16px); max-height: calc(100dvh - 16px); overflow-y: auto; overscroll-behavior: contain; padding: 6px; }
 .action-menu > button { width: 100%; display: flex; justify-content: flex-start; align-items: center; gap: 10px; text-align: left; padding: 9px 10px; border: 0; border-radius: var(--radius-control); background: var(--transparent); color: var(--text); font: var(--text-label)/var(--leading-normal) var(--font); cursor: pointer; }
 .action-menu > button > span { flex: 1 1 auto; min-width: 0; }
 .action-menu > button:hover, .action-menu > button:focus-visible { outline: none; background: var(--surface-hover); }
@@ -458,9 +460,6 @@ body { background: var(--bg); color: var(--text); }
   /* 与主会话与团队群聊一致：统一使用 --session-gutter 与 --workbench-bottom-inset。 */
   background: var(--surface-canvas);
 }
-.app.has-custom-background .temporary-composer-dock {
-  padding-bottom: var(--space-4);
-}
 .temporary-composer {
   max-width: var(--content);
   margin-inline: auto;
@@ -494,4 +493,3 @@ body { background: var(--bg); color: var(--text); }
 .temporary-error-card > span { min-width: 0; flex: 1; font-family: var(--mono); line-height: var(--leading-body); }
 .temporary-error-card > button { flex: none; color: currentColor; }
 .diff-view-head, .panel-body .file-toolbar { height: var(--toolbar-height); min-height: var(--toolbar-height); max-height: var(--toolbar-height); padding-top: 0; padding-bottom: 0; flex: none; }
-.temporary-chat .model-popover { max-width: min(360px, calc(var(--panel-w, 700px) - 40px)); }

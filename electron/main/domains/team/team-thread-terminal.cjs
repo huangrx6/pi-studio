@@ -19,9 +19,14 @@ const fs = require('node:fs');
 const path = require('node:path');
 const {
   createTerminalReplay,
-  shellForPlatform,
+  normalizeCustomEnv,
+  normalizeCustomShellArgs,
+  resolveRequestedShell,
   shellArgsForPlatform,
+  shellForPlatform,
+  shellIntegrationSetup,
 } = require('../terminal/index.cjs');
+const { studioDataDirectory } = require('../../core/studio-paths.cjs');
 const { getEngineBinaryOverrides, getTeamBot, getTeamSettings } = require('./team-store.cjs');
 const { getThread } = require('./team-thread-store.cjs');
 const { allocateWorktreePort, resolveThreadExecutionCwd } = require('./team-worktree.cjs');
@@ -33,7 +38,8 @@ const MAX_REPLAY_CHARS = 256 * 1024;
 const MAX_WRITE_CHARS = 64 * 1024;
 const MAX_BATCH_CHARS = 64 * 1024;
 const BATCH_MS = 16;
-const IDLE_SWEEP_MS = 60_000;
+const IDLE_SWEEP_MS = 30_000;
+const MAX_ACTIVE_THREAD_TERMINALS = 4;
 
 function loadNodePtySafe() {
   if (process.platform !== 'win32') {
@@ -72,6 +78,9 @@ function createThreadTerminalManager(deps = {}) {
     : (pid) => killProcessTree({ pid });
   const batchOutput = deps.batchOutput !== false;
   const enableIdleSweeper = deps.enableIdleSweeper !== false;
+  const maxActiveSessions = Number.isInteger(deps.maxActiveSessions) && deps.maxActiveSessions > 0
+    ? deps.maxActiveSessions
+    : MAX_ACTIVE_THREAD_TERMINALS;
 
   // Map<threadId, TerminalSession>
   const sessions = new Map();
@@ -128,6 +137,7 @@ function createThreadTerminalManager(deps = {}) {
       return {
         threadId,
         mode: 'shell',
+        shell: '',
         status: 'idle',
         cwd: '',
         branchName: '',
@@ -136,12 +146,14 @@ function createThreadTerminalManager(deps = {}) {
         exitCode: null,
         error: '',
         sequence: 0,
+        createdAt: 0,
         lastActivityAt: 0,
       };
     }
     const dto = {
       threadId,
       mode: session.mode,
+      shell: session.shell || '',
       status: session.status,
       cwd: session.cwd,
       branchName: session.branchName,
@@ -150,6 +162,7 @@ function createThreadTerminalManager(deps = {}) {
       exitCode: session.exitCode,
       error: session.error || '',
       sequence: session.sequence,
+      createdAt: session.createdAt || 0,
       lastActivityAt: session.lastActivityAt,
     };
     if (includeReplay && session.replay) {
@@ -181,8 +194,10 @@ function createThreadTerminalManager(deps = {}) {
       session.flushTimer = null;
     }
     const chunk = session.pendingOutput;
+    const chunks = session.pendingChunks;
     if (!chunk) return;
     session.pendingOutput = '';
+    session.pendingChunks = [];
     const owners = ownersForThread(session.threadId);
     if (owners.length === 0) return; // Hidden thread => strictly 0 IPC!
     emit({
@@ -190,13 +205,15 @@ function createThreadTerminalManager(deps = {}) {
       threadId: session.threadId,
       data: chunk,
       sequence: session.sequence,
+      ...(chunks.length > 1 ? { chunks } : {}),
     }, owners);
   }
 
-  function enqueueOutput(session, chunk) {
+  function enqueueOutput(session, seq, chunk) {
     const owners = ownersForThread(session.threadId);
     if (owners.length === 0) {
       session.pendingOutput = '';
+      session.pendingChunks = [];
       if (session.flushTimer) {
         clearTimeout(session.flushTimer);
         session.flushTimer = null;
@@ -204,6 +221,7 @@ function createThreadTerminalManager(deps = {}) {
       return;
     }
     session.pendingOutput += chunk;
+    session.pendingChunks.push({ sequence: seq, data: chunk });
     if (!batchOutput || session.pendingOutput.length >= MAX_BATCH_CHARS) {
       flushOutput(session);
       return;
@@ -219,6 +237,7 @@ function createThreadTerminalManager(deps = {}) {
       session.flushTimer = null;
     }
     session.pendingOutput = '';
+    session.pendingChunks = [];
     const proc = session.ptyProcess;
     session.ptyProcess = null;
     if (proc) {
@@ -236,10 +255,30 @@ function createThreadTerminalManager(deps = {}) {
     }
   }
 
+  function enforceActiveSessionCap(excludeThreadId = '') {
+    const running = [];
+    for (const s of sessions.values()) {
+      if (s.threadId === excludeThreadId) continue;
+      if (!s.ptyProcess || s.status !== 'running') continue;
+      running.push(s);
+    }
+    if (running.length < maxActiveSessions) return;
+    // Prefer hibernating detached (background) sessions ordered by oldest activity first.
+    const candidates = running
+      .filter((s) => ownersForThread(s.threadId).length === 0)
+      .sort((a, b) => (a.lastActivityAt || 0) - (b.lastActivityAt || 0));
+    let excess = running.length - maxActiveSessions + 1;
+    for (const candidate of candidates) {
+      if (excess <= 0) break;
+      hibernateThreadTerminal(candidate.threadId);
+      excess -= 1;
+    }
+  }
+
   function ensureSweeper() {
     if (!enableIdleSweeper || sweepTimer) return;
     sweepTimer = setInterval(() => {
-      const minutes = Number(loadSettings()?.idleTerminalHibernateMinutes ?? 15);
+      const minutes = Number(loadSettings()?.idleTerminalHibernateMinutes ?? 5);
       if (!Number.isFinite(minutes) || minutes <= 0) return;
       const threshold = minutes * 60_000;
       const currentNow = now();
@@ -272,11 +311,16 @@ function createThreadTerminalManager(deps = {}) {
     const thread = loadThread(threadId);
     if (!thread) throw new Error('线程不存在');
 
+    if (thread.executionHostId && thread.executionHostId !== 'local' && (options.mode === 'pty'
+        || (!options.mode && getEngineSpec(thread.engineId).protocol === 'pty'))) {
+      throw new Error('远程智能体无法在本地终端恢复，请使用远程主机终端');
+    }
     const existing = sessions.get(threadId);
     if (existing && existing.ptyProcess && existing.status === 'running' && !options.forceRestart) {
-      return toDto(threadId, existing, { includeReplay: false });
+      return toDto(threadId, existing, { includeReplay: true });
     }
     if (existing && existing.ptyProcess) cleanupProcess(existing);
+    enforceActiveSessionCap(threadId);
 
     const cols = clampDim(options.cols, 100, 20, 400);
     const rows = clampDim(options.rows, 28, 6, 160);
@@ -289,16 +333,21 @@ function createThreadTerminalManager(deps = {}) {
 
     let command = '';
     let args = [];
+    const customEnv = normalizeCustomEnv(options.env);
     let spawnEnv = {
       ...(buildEnrichedEnv() || process.env),
+      ...customEnv,
       TERM: 'xterm-256color',
       COLORTERM: 'truecolor',
+      TERM_PROGRAM: 'Weave',
+      PI_STUDIO_TERMINAL: '1',
       PI_STUDIO_THREAD_ID: thread.id,
       ...(port ? { PI_WORKTREE_PORT: String(port) } : {}),
     };
 
     if (requestedMode === 'pty' && spec.supportsTerminal) {
-      const bot = thread.botPresetId ? loadBot(thread.botPresetId) : null;
+      const preset = thread.botPresetId ? loadBot(thread.botPresetId) : null;
+      const bot = preset?.engineId === spec.id ? preset : null;
       const overrides = getEngineBinaryOverrides();
       const resolved = await resolveEngineBinary(spec.id, bot?.customEngine || (overrides[spec.id] ? { binaryPath: overrides[spec.id] } : undefined));
       if (resolved?.probe?.available && resolved.probe.binaryPath) {
@@ -319,14 +368,36 @@ function createThreadTerminalManager(deps = {}) {
     }
 
     if (!command) {
-      command = shellForPlatform();
-      args = shellArgsForPlatform(command);
+      try {
+        command = resolveRequestedShell(options.shell, process.platform, spawnEnv);
+      } catch {
+        command = shellForPlatform(process.platform, spawnEnv);
+      }
+      const extraArgs = normalizeCustomShellArgs(options.shellArgs);
+      const baseArgs = [...shellArgsForPlatform(command, process.platform), ...extraArgs];
+      if (process.platform !== 'win32') {
+        const integration = shellIntegrationSetup({
+          dataDirectory: studioDataDirectory(),
+          shell: command,
+          shellArgs: baseArgs,
+          environment: spawnEnv,
+          commandTracking: Boolean(options.shellIntegration),
+        });
+        args = integration.args;
+        spawnEnv = { ...spawnEnv, ...integration.env };
+      } else {
+        args = baseArgs;
+      }
     }
 
     const replay = createTerminalReplay({ cols, rows, maxChars: MAX_REPLAY_CHARS });
+    const startedAt = now();
     const session = {
       threadId,
       mode: requestedMode,
+      shell: command,
+      cols,
+      rows,
       cwd: target.cwd,
       branchName: thread.branchName || '',
       isolated: target.isolated,
@@ -340,8 +411,10 @@ function createThreadTerminalManager(deps = {}) {
       exitCode: null,
       error: '',
       pendingOutput: '',
+      pendingChunks: [],
       flushTimer: null,
-      lastActivityAt: now(),
+      createdAt: startedAt,
+      lastActivityAt: startedAt,
     };
     sessions.set(threadId, session);
     ensureSweeper();
@@ -364,7 +437,7 @@ function createThreadTerminalManager(deps = {}) {
         session.sequence += 1;
         session.replay.append(text);
         appendDelta(session, session.sequence, text);
-        enqueueOutput(session, text);
+        enqueueOutput(session, session.sequence, text);
       });
 
       proc.onExit(({ exitCode } = {}) => {
@@ -378,7 +451,7 @@ function createThreadTerminalManager(deps = {}) {
       });
 
       emit({ type: 'status', threadId, terminal: toDto(threadId, session) }, null);
-      return toDto(threadId, session, { includeReplay: false });
+      return { ...toDto(threadId, session, { includeReplay: true }), createdNow: true };
     } catch (error) {
       session.status = 'error';
       session.error = error instanceof Error ? error.message : String(error);
@@ -402,6 +475,11 @@ function createThreadTerminalManager(deps = {}) {
     if (!session) return { ok: false };
     const nextCols = clampDim(cols, 100, 20, 400);
     const nextRows = clampDim(rows, 28, 6, 160);
+    if (session.cols === nextCols && session.rows === nextRows) {
+      return { ok: true, cols: nextCols, rows: nextRows };
+    }
+    session.cols = nextCols;
+    session.rows = nextRows;
     session.replay?.resize(nextCols, nextRows);
     if (session.ptyProcess) {
       try {
@@ -448,11 +526,30 @@ function createThreadTerminalManager(deps = {}) {
     return { ok: true };
   }
 
+  function listRunningThreadTerminals() {
+    const out = [];
+    for (const s of sessions.values()) {
+      if (!s.ptyProcess || s.status !== 'running') continue;
+      out.push({
+        id: `thread:${s.threadId}`,
+        threadId: s.threadId,
+        title: s.branchName ? `线程终端 · ${s.branchName}` : '线程终端',
+        shell: s.shell || 'shell',
+        cwd: s.cwd || '',
+        status: 'running',
+        createdAt: s.createdAt || s.lastActivityAt || Date.now(),
+        pid: Number(s.ptyProcess.pid || 0) || undefined,
+      });
+    }
+    return out;
+  }
+
   return {
     attachThreadTerminal,
     detachThreadTerminal,
     disposeThreadTerminal,
     hibernateThreadTerminal,
+    listRunningThreadTerminals,
     resizeThreadTerminal,
     shutdownThreadTerminals,
     startThreadTerminal,
@@ -464,12 +561,14 @@ function createThreadTerminalManager(deps = {}) {
 const defaultManager = createThreadTerminalManager();
 
 module.exports = {
+  MAX_ACTIVE_THREAD_TERMINALS,
   MAX_REPLAY_CHARS,
   createThreadTerminalManager,
   attachThreadTerminal: defaultManager.attachThreadTerminal,
   detachThreadTerminal: defaultManager.detachThreadTerminal,
   disposeThreadTerminal: defaultManager.disposeThreadTerminal,
   hibernateThreadTerminal: defaultManager.hibernateThreadTerminal,
+  listRunningThreadTerminals: defaultManager.listRunningThreadTerminals,
   resizeThreadTerminal: defaultManager.resizeThreadTerminal,
   shutdownThreadTerminals: defaultManager.shutdownThreadTerminals,
   startThreadTerminal: defaultManager.startThreadTerminal,

@@ -11,7 +11,7 @@ const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { DEV, getWindow, setWindow } = require('../../core/state.cjs');
 const { normalizeExternalHttpUrl } = require('../../core/external-url.cjs');
-const { allowExtensionSubframeNavigation } = require('../../domains/extensions/extension-view.cjs');
+const { allowExtensionSubframeNavigation } = require('../../domains/extensions/index.cjs');
 const {
   isTrustedRendererPermission,
   isTrustedRendererUrl,
@@ -36,19 +36,17 @@ const {
   resolveWindowBounds,
 } = require('../../core/window-bounds.cjs');
 const { getStudioDatabase } = require('../../core/studio-db.cjs');
-const { themeBackground } = require('../../domains/appearance/theme.cjs');
+const { themeBackground } = require('../../domains/appearance/index.cjs');
 const { publishMenuBarEvent } = require('../menu-bar/events.cjs');
-const { isAllowedLocalHtmlUrl } = require('../../domains/browser/local-html.cjs');
+const { isAllowedLocalHtmlUrl } = require('../../domains/browser/index.cjs');
 
 const configuredCspSessions = new WeakMap();
 const trustedWebContents = new WeakSet();
 let awaitingFirstPaint;
 let lastAppliedIconKey = '';
 
-function appIconPath(visualStyle, dark) {
-  const filename = visualStyle === 'pop3d'
-    ? (dark ? 'icon-pop3d.png' : 'icon-pop3d-light.png')
-    : (dark ? 'icon.png' : 'icon-light.png');
+function appIconPath(_visualStyle, dark) {
+  const filename = dark ? 'icon.png' : 'icon-light.png';
   return path.join(__dirname, '../../../../assets', filename);
 }
 
@@ -63,9 +61,9 @@ function hasSystemAssetCatalogIcon() {
 
 function syncAppIcon(visualStyle = getVisualStyle(), dark = nativeTheme.shouldUseDarkColors) {
   const iconFile = appIconPath(visualStyle, dark);
-  const iconKey = `${visualStyle}:${dark ? 'dark' : 'light'}`;
+  const iconKey = dark ? 'dark' : 'light';
   if (app.dock) {
-    const keepSystemIcon = visualStyle === 'sculpture' && hasSystemAssetCatalogIcon() && !lastAppliedIconKey.startsWith('pop3d:');
+    const keepSystemIcon = hasSystemAssetCatalogIcon();
     if (!keepSystemIcon && lastAppliedIconKey !== iconKey && fs.existsSync(iconFile)) {
       app.dock.setIcon(iconFile);
       lastAppliedIconKey = iconKey;
@@ -255,10 +253,69 @@ function windowState(win = getWindow()) {
   return { fullscreen: Boolean(win && !win.isDestroyed() && win.isFullScreen()) };
 }
 
-/** 把原生窗口状态变化推给渲染进程；首帧由渲染进程主动查询。 */
-function publishWindowState(win) {
-  if (win.isDestroyed()) return;
-  win.webContents.send('pi:window-state', windowState(win));
+function isFullScreenLikeBounds(win) {
+  try {
+    const bounds = win.getBounds();
+    const display = screen.getDisplayMatching(bounds);
+    if (!display) return false;
+    const full = display.bounds;
+    const work = display.workArea;
+    // Covers standard displays and notch MacBooks during native fullscreen transition,
+    // without falsely matching a normal maximized window (which stays within workArea).
+    const fullWidth = Math.abs(bounds.x - full.x) <= 2 && Math.abs(bounds.width - full.width) <= 2;
+    const touchesBottom = Math.abs((bounds.y + bounds.height) - (full.y + full.height)) <= 2;
+    const exceedsWorkHeight = bounds.height > work.height + 4;
+    return fullWidth && touchesBottom && exceedsWorkHeight;
+  } catch {
+    return false;
+  }
+}
+
+/** macOS 在全屏动画开始时就会改变窗口尺寸，等结束事件才让位会压住红黄绿按钮。 */
+function watchWindowFullscreen(win) {
+  let fullscreen = win.isFullScreen();
+  let fullscreenBounds = fullscreen ? win.getBounds() : null;
+  let leavingFullScreen = false;
+  const emit = (next) => {
+    if (win.isDestroyed()) return;
+    const value = Boolean(next);
+    if (value === fullscreen) return;
+    fullscreen = value;
+    fullscreenBounds = value ? win.getBounds() : null;
+    win.webContents.send('pi:window-state', { fullscreen });
+  };
+  if (process.platform === 'darwin') {
+    win.on('resize', () => {
+      if (win.isDestroyed()) return;
+      const nativeFull = win.isFullScreen();
+      if (fullscreen) {
+        const cur = win.getBounds();
+        const shrunkFromFull = Boolean(
+          fullscreenBounds
+          && (cur.width < fullscreenBounds.width - 2 || cur.height < fullscreenBounds.height - 2),
+        );
+        if (!nativeFull || shrunkFromFull) {
+          // Latch leaving state so subsequent resize frames during exit animation
+          // cannot flip back to fullscreen=true while nativeFull is still true.
+          leavingFullScreen = nativeFull;
+          emit(false);
+        }
+      } else if (!leavingFullScreen && (nativeFull || isFullScreenLikeBounds(win))) {
+        emit(true);
+      }
+    });
+  }
+  // 保留原生完成事件作为最终权威状态，覆盖没有触发 resize 的切换。
+  win.on('enter-full-screen', () => {
+    leavingFullScreen = false;
+    fullscreenBounds = win.isDestroyed() ? null : win.getBounds();
+    emit(true);
+  });
+  win.on('leave-full-screen', () => {
+    leavingFullScreen = false;
+    fullscreenBounds = null;
+    emit(false);
+  });
 }
 
 /**
@@ -280,7 +337,7 @@ function createWindow() {
     minHeight: MIN_WINDOW_SIZE.height,
     ...(process.platform === 'win32'
       ? { autoHideMenuBar: true }
-      : { titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 16, y: 15 } }),
+      : { titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 16, y: 17 } }),
     backgroundColor: themeBackground(preference, nativeTheme.shouldUseDarkColors),
     ...(process.platform === 'darwin' ? {} : { icon: appIconPath(getVisualStyle(), nativeTheme.shouldUseDarkColors) }),
     webPreferences: {
@@ -301,8 +358,7 @@ function createWindow() {
     if (restored.maximized) win.maximize();
     win.show();
   });
-  win.on('enter-full-screen', () => publishWindowState(win));
-  win.on('leave-full-screen', () => publishWindowState(win));
+  watchWindowFullscreen(win);
   // 拖动和缩放会连续触发事件：去抖后再写 SQLite，窗口隐藏或退出时立即落盘。
   let boundsTimer = null;
   const scheduleBoundsSave = () => {
@@ -340,7 +396,7 @@ function createWindow() {
     console.error('[pi-studio] 界面加载失败', error);
     try {
       dialog.showErrorBox(
-        'Pi Studio 界面加载失败',
+        'Weave 界面加载失败',
         `${error?.message || error}\n\n请重新构建前端资源后重试。`,
       );
     } catch { /* dialog 在极端环境下可能不可用 */ }
@@ -365,19 +421,19 @@ function installMenu({ onCheckForUpdates } = {}) {
   const template = [
     ...(process.platform === 'darwin'
       ? [{
-          label: 'Pi Studio',
+          label: 'Weave',
           submenu: [
-            { role: 'about' },
+            { role: 'about', label: '关于 Weave' },
             { type: 'separator' },
             { label: '检查更新…', click: () => onCheckForUpdates?.() },
             { type: 'separator' },
             { label: '设置…', accelerator: 'CmdOrCtrl+,', click: () => getWindow()?.webContents.send('pi:open-settings') },
             { type: 'separator' },
-            { role: 'hide' },
-            { role: 'hideOthers' },
-            { role: 'unhide' },
+            { role: 'hide', label: '隐藏 Weave' },
+            { role: 'hideOthers', label: '隐藏其他' },
+            { role: 'unhide', label: '全部显示' },
             { type: 'separator' },
-            { role: 'quit' },
+            { role: 'quit', label: '退出 Weave' },
           ],
         }]
       : []),

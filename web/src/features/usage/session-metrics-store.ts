@@ -83,7 +83,13 @@ export function createSessionMetricsStore(deps: SessionMetricsDeps) {
       const targetId = notice?.conversationPublicId;
       for (const [id, entry] of entries) {
         if (entry.listeners.size === 0) continue;
-        if (!targetId || targetId === id) {
+        const threadPrefix = id.startsWith('thread:') ? `team-task-${id.slice('thread:'.length)}` : '';
+        const matchesThread = Boolean(
+          threadPrefix
+          && targetId
+          && (targetId === threadPrefix || targetId.startsWith(`${threadPrefix}-`) || targetId === entry.snapshot.summary?.primaryConversationId),
+        );
+        if (!targetId || targetId === id || matchesThread) {
           void refresh(id, { silent: true });
         }
       }

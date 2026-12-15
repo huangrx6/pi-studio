@@ -61,6 +61,22 @@ function plansDirectory(root = studioDataDirectory()) {
   return path.join(root, STUDIO_MANAGED_DATA_DIR, 'plans');
 }
 
+function isManagedPlanPath(targetPath, { root = studioDataDirectory() } = {}) {
+  if (typeof targetPath !== 'string' || !targetPath) return false;
+  const resolvedRoot = path.resolve(plansDirectory(root));
+  const resolvedTarget = path.resolve(targetPath);
+  if (resolvedTarget === resolvedRoot || resolvedTarget.startsWith(`${resolvedRoot}${path.sep}`)) {
+    return true;
+  }
+  try {
+    const realRoot = fs.realpathSync(resolvedRoot);
+    const realTarget = fs.existsSync(resolvedTarget) ? fs.realpathSync(resolvedTarget) : resolvedTarget;
+    return realTarget === realRoot || realTarget.startsWith(`${realRoot}${path.sep}`);
+  } catch {
+    return false;
+  }
+}
+
 function planIconsDirectory(root = studioDataDirectory()) {
   return path.join(root, STUDIO_MANAGED_DATA_DIR, 'plan-icons');
 }
@@ -165,6 +181,7 @@ module.exports = {
   globalInstructionFile,
   globalInstructionStatus,
   isDevDataRoot,
+  isManagedPlanPath,
   logsDirectory,
   managedDataSubdirectory,
   modelCatalogsDirectory,

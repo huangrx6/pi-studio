@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom';
 import { Accordion } from '../ui/Accordion';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
@@ -40,6 +41,7 @@ const PptxViewer = lazy(() => import('./viewers/PptxViewer').then(module => ({ d
 type PreviewMode = 'preview' | 'source';
 
 export type FilePreviewProps = {
+  toolbarHost?: HTMLElement | null;
   file: FilePreviewResult | null;
   loading?: boolean;
   emptyTitle?: string;
@@ -243,6 +245,7 @@ export function FilePreview(props: FilePreviewProps) {
 }
 
 function FilePreviewContent({
+  toolbarHost,
   file: latestFile,
   loading = false,
   emptyTitle = '选择一个文件',
@@ -364,8 +367,7 @@ function FilePreviewContent({
     } });
   }
   menuItems.push(...fileActions);
-  return <div className="file-preview-pane" ref={paneRef}>
-    <header className="file-preview-toolbar">
+  const toolbar = <>
       {onBack && <button type="button" className="icon-button file-preview-back" aria-label="返回上一位置" title="返回上一位置" onClick={onBack}><ArrowLeft aria-hidden="true" /></button>}
       <div className="file-preview-identity">
         {file ? <FileKindIcon path={file.path} mime={file.mimeType} /> : <FileFormatIcon format={format} />}
@@ -396,7 +398,9 @@ function FilePreviewContent({
           <button type="button" className="file-preview-command" aria-label="用系统应用打开文件" onClick={() => onOpenExternal(file)}>用系统应用打开</button>}
         <FilePreviewMenu items={menuItems} openWith={openWith} />
       </div>
-    </header>
+  </>;
+  return <div className="file-preview-pane" ref={paneRef}>
+    {toolbarHost ? createPortal(toolbar, toolbarHost) : <header className="file-preview-toolbar">{toolbar}</header>}
     {file?.truncated && <div className="file-preview-banner"><AlertTriangle />文件较大，仅显示开头 1.5 MB。复制内容也只包含预览部分。</div>}
     {refreshError && <div className="file-preview-banner file-preview-refresh-error" role="alert">
       <AlertTriangle aria-hidden="true" /><span>读取最新内容失败。{refreshError.message}</span>

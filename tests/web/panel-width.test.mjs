@@ -4,7 +4,7 @@ import {
   maximumPanelWidth,
   panelUsesOverlay,
   normalizePanelWidth,
-} from '../../web/src/shell/right-panel/panel-width.ts';
+} from '../../web/src/shared/ui/panel-width.ts';
 
 test('panel preference accepts saved sizes and recovers invalid storage', () => {
   assert.equal(normalizePanelWidth(700), 700);

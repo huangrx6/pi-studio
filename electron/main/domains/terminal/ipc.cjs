@@ -141,9 +141,16 @@ function registerTerminalIpc() {
       createdAt: item.createdAt || Date.now(),
       remote: true,
     }));
+    let threadTerms = [];
+    try {
+      const { listRunningThreadTerminals } = require('../team/index.cjs');
+      threadTerms = typeof listRunningThreadTerminals === 'function' ? listRunningThreadTerminals() : [];
+    } catch {
+      threadTerms = [];
+    }
     const maxSessions = terminalSessions ? terminalSessions.getMaxSessions() : readSavedMaxSessions();
     return {
-      sessions: [...local, ...remote],
+      sessions: [...local, ...threadTerms, ...remote],
       maxSessions,
       systemPtyLimit: detectSystemPtyLimit(),
     };
@@ -151,6 +158,10 @@ function registerTerminalIpc() {
   ipcMain.handle('pi:terminal-session-kill', (_event, payload = {}) => {
     const id = typeof payload === 'string' ? payload : payload?.id;
     if (typeof id !== 'string' || !id) return { ok: false };
+    if (id.startsWith('thread:')) {
+      const { hibernateThreadTerminal } = require('../team/index.cjs');
+      return hibernateThreadTerminal(id.slice('thread:'.length));
+    }
     if (isRemoteTerminalSession(id)) {
       closeRemoteTerminal({ id });
       return { ok: true };
@@ -161,6 +172,15 @@ function registerTerminalIpc() {
     let killed = 0;
     if (terminalSessions) {
       killed += terminalSessions.killAll().killed || 0;
+    }
+    try {
+      const { hibernateThreadTerminal, listRunningThreadTerminals } = require('../team/index.cjs');
+      for (const item of listRunningThreadTerminals()) {
+        hibernateThreadTerminal(item.threadId);
+        killed += 1;
+      }
+    } catch {
+      // Ignore thread terminal cleanup failures.
     }
     for (const remote of listRunningRemoteTerminals()) {
       try {

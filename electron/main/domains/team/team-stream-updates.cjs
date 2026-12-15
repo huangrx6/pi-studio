@@ -31,7 +31,14 @@ function createStreamUpdates(intervalMs, publish) {
     else if (!timer) timer = setTimeout(flush, remaining);
   }
 
-  return { schedule, flush };
+  function cancel() {
+    clearTimeout(timer);
+    timer = undefined;
+    pending = false;
+    latest = undefined;
+  }
+
+  return { schedule, flush, cancel };
 }
 
 module.exports = { createStreamUpdates };

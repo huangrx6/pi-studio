@@ -13,23 +13,12 @@ const {
   databasePath,
   getStudioDatabase,
 } = require('../core/studio-db.cjs');
-const { reconcileInterruptedPlanRuns } = require('../domains/plans/plan-action-audit.cjs');
+const { reconcileInterruptedPlanRuns } = require('../domains/plans/index.cjs');
 const { getRuntimePolicy } = require('../core/app-settings.cjs');
 const { openDurableStorage } = require('./durable-storage.cjs');
-const { autoCompactOverrides } = require('../domains/harness/context-policy.cjs');
+const { autoCompactOverrides } = require('../domains/harness/index.cjs');
 const {
   handleCompletedModelRequest,
-} = require('../domains/usage/request-events.cjs');
-const {
-  closeStudioModelsRuntime,
-  getStudioModelsRuntime,
-  getStudioModelsRuntimeSync,
-} = require('../domains/models/studio-models.cjs');
-const {
-  BUILTIN_MANIFESTS,
-  createStudioBuiltins,
-} = require('./builtin-registry.cjs');
-const {
   METRICS_EXTENSION_ID,
   METRICS_FOOTER_SOURCE_ID,
   METRICS_SOURCE_ID,
@@ -37,13 +26,16 @@ const {
   setActiveMetricsRuntime,
 } = require('../domains/usage/index.cjs');
 const {
+  closeStudioModelsRuntime,
+  getStudioModelsRuntime,
+  getStudioModelsRuntimeSync,
+} = require('../domains/models/index.cjs');
+const {
+  BUILTIN_MANIFESTS,
+  createStudioBuiltins,
+} = require('./builtin-registry.cjs');
+const {
   closeAllExtensionDataViewServices,
-} = require('../domains/extensions/extension-data-view.cjs');
-const {
-  closeMcpRuntime,
-  reloadMcpServers,
-} = require('../domains/mcp/index.cjs');
-const {
   autoUpdateOfficialExtensions,
   ensureStudioExtensionIntegrity,
   installBuiltinExtension,
@@ -51,13 +43,17 @@ const {
   reloadStudioExtensions,
   uninstallStudioExtensions,
   waitForStudioExtensionsIdle,
-} = require('../domains/extensions/studio-extensions.cjs');
+} = require('../domains/extensions/index.cjs');
+const {
+  closeMcpRuntime,
+  reloadMcpServers,
+} = require('../domains/mcp/index.cjs');
 const {
   cleanupManagedWorktrees,
 } = require('../domains/subagents/index.cjs');
-const { createSecretAwareRegistry } = require('../domains/secrets/secret-tool-runtime.cjs');
-const { publishFileChanges } = require('../domains/workspace/file-change-events.cjs');
-const { getAppLogger } = require('../domains/logs/app-logger.cjs');
+const { createSecretAwareRegistry } = require('../domains/secrets/index.cjs');
+const { publishFileChanges } = require('../domains/workspace/index.cjs');
+const { getAppLogger } = require('../domains/logs/index.cjs');
 
 const DURABLE_PREFIX = 'durable_';
 
@@ -113,7 +109,7 @@ function sanitizedShellEnv() {
       .map(([key, value]) => [key, value]),
   );
   try {
-    const { pluginPathEnvPrefixes } = require('../domains/plugins/plugin-distribution.cjs');
+    const { pluginPathEnvPrefixes } = require('../domains/plugins/index.cjs');
     const prefixes = pluginPathEnvPrefixes();
     if (prefixes.length) {
       const pathKey = Object.keys(env).find((key) => key.toUpperCase() === 'PATH') || 'PATH';
@@ -234,7 +230,7 @@ async function createRuntime() {
     identity: {
       userAgent: 'detailed',
       attribution: {
-        name: 'Pi Studio',
+        name: 'Weave',
         url: 'https://github.com/huangrx6/pi-studio',
         categories: ['desktop-agent'],
       },
@@ -251,7 +247,7 @@ async function createRuntime() {
     await storage.close().catch(() => {});
     throw error;
   });
-  const stopAssetArchive = require('../domains/conversation/conversation-asset-archive.cjs').startAssetArchive(db);
+  const stopAssetArchive = require('../domains/conversation/index.cjs').startAssetArchive(db);
   try {
     reconcileInterruptedPlanRuns(db);
   } catch (error) {
@@ -259,7 +255,6 @@ async function createRuntime() {
       getAppLogger().warn('plans', 'plans.startup_reconcile_failed', 'Failed to reconcile interrupted plan runs before resume', { err: error });
     } catch { /* best effort */ }
   }
-  harness.resume();
   const runtime = {
     durable,
     cleanupSessionResources: piAi.cleanupSessionResources,
@@ -277,6 +272,8 @@ async function createRuntime() {
     reports,
   };
   try {
+    await require('../domains/team/index.cjs').pauseInterruptedTeamRuns(runtime);
+    harness.resume();
     await installRuntimeResources(runtime, db);
     await indexExistingChildren(durable, harness, storage, context);
     harness.resume();

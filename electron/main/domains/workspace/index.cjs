@@ -4,7 +4,11 @@
 const { defineLazyFacade } = require('../../core/domain-facade.cjs');
 
 module.exports = defineLazyFacade({}, [
+  [() => require('./workspace-settings.cjs'), [
+    'deleteWorkspaceScopedSettings',
+  ]],
   [() => require('./workspace.cjs'), [
+    'fileReferenceContext',
     'SEARCH_IGNORED_DIRS',
     'readAbsoluteFile',
     'workspaceFile',
@@ -30,5 +34,8 @@ module.exports = defineLazyFacade({}, [
   [() => require('./workbench-refresh.cjs'), [
     'WORKBENCH_REFRESH_SCOPES',
     'refreshWorkbenchViews',
+  ]],
+  [() => require('./workspace-tree-directory.cjs'), [
+    'describeWorkspaceTrees',
   ]],
 ]);

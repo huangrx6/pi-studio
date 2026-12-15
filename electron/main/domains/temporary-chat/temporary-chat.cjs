@@ -54,7 +54,7 @@ function summarizeTemporaryRow(row) {
 
 function buildDefaultInstructions(hasTools) {
   return [
-    'You are Pi in a temporary chat inside Pi Studio.',
+    'You are Pi in a temporary chat inside Weave.',
     hasTools
       ? 'Answer directly in the user language. No workspace files are attached, but read-only user plugin tools are available when helpful.'
       : 'Answer directly in the user language. No workspace is attached and no tools are available.',
@@ -71,7 +71,7 @@ function buildHarnessInstructions(tools, harnessProfile) {
     parts.push(
       overrides.preamble?.trim()
       || [
-        'You are Pi in a temporary chat inside Pi Studio.',
+        'You are Pi in a temporary chat inside Weave.',
         tools.length > 0
           ? 'Answer directly in the user language. Use the configured tools and MCP services only when helpful.'
           : 'Answer directly in the user language. No workspace is attached and no tools are available.',
@@ -285,7 +285,7 @@ async function openTemporaryRuntime() {
       identity: {
         userAgent: 'detailed',
         attribution: {
-          name: 'Pi Studio Temporary Chat',
+          name: 'Weave Temporary Chat',
           url: 'https://github.com/huangrx6/pi-studio',
           categories: ['desktop-agent'],
         },

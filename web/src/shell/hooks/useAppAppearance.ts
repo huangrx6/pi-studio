@@ -53,6 +53,7 @@ export function useAppAppearance() {
     if (preferences.fontSize === null) root.style.removeProperty('--chat-font-size');
     else root.style.setProperty('--chat-font-size', `${preferences.fontSize}px`);
     const zoomFactor = Math.min(1.5, Math.max(0.75, (preferences.uiZoom ?? 100) / 100));
+    root.style.setProperty('--window-zoom', String(zoomFactor));
     void window.piApi.setWindowZoom?.(zoomFactor).catch(() => {});
     if (preferences.theme !== 'system') return;
     const media = window.matchMedia('(prefers-color-scheme: dark)');

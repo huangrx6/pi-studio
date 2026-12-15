@@ -9,6 +9,7 @@ import { ProviderMediaFields } from './ProviderMediaFields';
 import {
   PROVIDER_PRESETS,
   PROVIDER_PRESET_GROUPS,
+  dedicatedPlanPreset,
   findProviderPreset,
   isLocalProviderBaseUrl,
   nextAvailableProviderId,
@@ -37,13 +38,13 @@ export type ProviderEditorDraft = {
 };
 
 const BILLING_MODE_OPTIONS: SelectOption[] = [
-  { value: 'auto', label: '按量计费（自动匹配目录价）' },
-  { value: 'plan', label: '套餐 / 订阅制（计入额度）' },
+  { value: 'auto', label: '按模型计费' },
+  { value: 'plan', label: '套餐 / 订阅' },
   { value: 'free', label: '免费 / 本地部署' },
 ];
 
 const CURRENCY_OPTIONS: SelectOption[] = [
-  { value: '', label: '自动识别' },
+  { value: '', label: '跟随目录' },
   { value: 'USD', label: '美元 (USD)' },
   { value: 'CNY', label: '人民币 (CNY)' },
 ];
@@ -65,6 +66,7 @@ export function ProviderEditorFields({
   existingProviderIds = [],
   inline = false,
   includeQuota = true,
+  quick = false,
   settingsBusy = false,
 }: {
   draft: ProviderEditorDraft;
@@ -75,17 +77,16 @@ export function ProviderEditorFields({
   existingProviderIds?: string[];
   inline?: boolean;
   includeQuota?: boolean;
+  quick?: boolean;
   settingsBusy?: boolean;
 }) {
   const configured = Boolean(draft.modelsUrl || draft.icon);
-  const billingConfigured = Boolean(
-    draft.billingMode !== 'auto'
-    || (draft.pricingMultiplier && draft.pricingMultiplier !== '1')
-    || draft.pricingCurrency
-    || !draft.allowInferredPricing,
-  );
+  const metered = draft.billingMode === 'auto';
+  const modeLabel = BILLING_MODE_OPTIONS.find(option => option.value === draft.billingMode)?.label;
+  const billingSummary = metered && Number(draft.pricingMultiplier) > 0 && Number(draft.pricingMultiplier) !== 1
+    ? `${modeLabel} · 默认 ×${draft.pricingMultiplier}`
+    : modeLabel;
   const [advancedOpen, setAdvancedOpen] = useState(configured);
-  const [billingOpen, setBillingOpen] = useState(billingConfigured || inline);
   const [selectedPresetId, setSelectedPresetId] = useState<string>('');
   const [presetGroup, setPresetGroup] = useState<'all' | ProviderPresetGroup>('all');
   const [presetQuery, setPresetQuery] = useState('');
@@ -134,9 +135,6 @@ export function ProviderEditorFields({
       pricingMultiplier: String(preset.pricingMultiplier ?? 1),
       allowInferredPricing: preset.allowInferredPricing ?? true,
     }));
-    if (preset.billingMode !== 'auto' || preset.pricingCurrency || preset.id === 'new-api') {
-      setBillingOpen(true);
-    }
     window.requestAnimationFrame(() => {
       if (primaryProtocol?.baseUrl) {
         apiKeyInputRef.current?.focus();
@@ -165,40 +163,50 @@ export function ProviderEditorFields({
 
   const isLocal = (typeof isLocalProviderBaseUrl === 'function' && isLocalProviderBaseUrl(draft.baseUrl)) || activePreset?.requiresKey === false;
 
+  const planPreset = metered && dedicatedPlanPreset(draft.baseUrl);
+
   const billingFields = (
-    <div className="settings-form-grid">
-      <div className="settings-field">
-        <span className="settings-field-heading"><span>计费模式</span><InfoHint label="包月/订阅或国内 Coding Plan 可选「套餐 / 订阅制」，调用记录将标为套餐内而不计入按量账单。" /></span>
-        <Select label="计费模式" disabled={settingsBusy} value={draft.billingMode}
-          onChange={value => setDraft(current => ({ ...current, billingMode: value as BillingMode }))}
-          options={BILLING_MODE_OPTIONS} />
-      </div>
-      <div className="settings-field">
-        <span className="settings-field-heading"><span>结算币种</span><InfoHint label="按量计费时优先记录此币种；人民币来源选 CNY 可在人民币视图下零汇率误差展示。" /></span>
-        <Select label="结算币种" disabled={settingsBusy || draft.billingMode !== 'auto'} value={draft.pricingCurrency}
-          onChange={value => setDraft(current => ({ ...current, pricingCurrency: value as UsageCurrency | '' }))}
-          options={CURRENCY_OPTIONS} />
-      </div>
-      {draft.billingMode === 'auto' && <>
+    <div className="provider-billing-fields">
+      <div className={`settings-form-grid provider-billing-grid${metered ? ' is-metered' : ''}`}>
         <div className="settings-field">
-          <span className="settings-field-heading"><label htmlFor="provider-pricing-multiplier">价格倍率</label><InfoHint label="适用于第三方中转站：例如半价渠道填 0.5，原价渠道保持 1。该来源下未单独覆写单价的模型会自动乘以此倍率。" /></span>
-          <input id="provider-pricing-multiplier" type="number" step="0.01" min="0.001" max="1000"
-            disabled={settingsBusy} value={draft.pricingMultiplier}
-            onChange={event => update('pricingMultiplier', event.target.value)} placeholder="1" />
+          <span className="settings-field-heading"><span>计费模式</span><InfoHint placement="top" label="按量使用时，分别匹配每个模型的输入、输出和缓存单价。包月或 Coding Plan 请选择套餐。" /></span>
+          <Select label="计费模式" disabled={settingsBusy} value={draft.billingMode}
+            onChange={value => setDraft(current => ({ ...current, billingMode: value as BillingMode }))}
+            options={BILLING_MODE_OPTIONS} />
         </div>
-        <label className="settings-field provider-billing-checkbox-field">
-          <span className="provider-billing-checkbox-label">
-            <input type="checkbox" disabled={settingsBusy} checked={draft.allowInferredPricing}
-              onChange={event => setDraft(current => ({ ...current, allowInferredPricing: event.target.checked }))} />
-            <span>允许按基准模型参考估算</span>
-          </span>
-          <small className="provider-editor-note">中转模型名（如 anthropic/claude-sonnet-4-6）自动匹配基准目录单价。</small>
-        </label>
+        {metered ? <>
+          <div className="settings-field">
+            <span className="settings-field-heading"><span>估算币种</span><InfoHint placement="top" label="按设置里的汇率换算目录价。手填单价使用该模型指定的币种。" /></span>
+            <Select label="估算币种" disabled={settingsBusy} value={draft.pricingCurrency}
+              onChange={value => setDraft(current => ({ ...current, pricingCurrency: value as UsageCurrency | '' }))}
+              options={CURRENCY_OPTIONS} />
+          </div>
+          <div className="settings-field">
+            <span className="settings-field-heading"><label htmlFor="provider-pricing-multiplier">默认倍率</label><InfoHint placement="top" align="end" label="仅用于目录价估算。原价填 1，半价填 0.5。单个模型设置倍率后优先使用该值，手填单价不再乘倍率。" /></span>
+            <input id="provider-pricing-multiplier" type="number" step="0.0001" min="0.0001" max="1000"
+              disabled={settingsBusy} value={draft.pricingMultiplier}
+              onChange={event => update('pricingMultiplier', event.target.value)} placeholder="1" />
+          </div>
+        </> : <p className="provider-editor-note">
+          {draft.billingMode === 'plan' ? '请求记为套餐内用量，不计入按量费用。' : '仅记录用量，费用记为零。'}
+        </p>}
+      </div>
+      {metered && <>
+        <p className="provider-editor-note">每个模型按自己的目录价估算。可在「价格总览」单独设倍率或填写最终单价。</p>
+        <div className="provider-inference-row">
+          <div>
+            <strong>参考同名模型估算</strong>
+            <p className="provider-editor-note">来源没有报价时，尝试匹配其他来源的同名模型。找不到价格时标记为未定价。</p>
+          </div>
+          <button type="button" role="switch" className={`switch${draft.allowInferredPricing ? ' is-on' : ''}`}
+            disabled={settingsBusy} aria-label="参考同名模型估算" aria-checked={draft.allowInferredPricing}
+            onClick={() => setDraft(current => ({ ...current, allowInferredPricing: !current.allowInferredPricing }))}><span /></button>
+        </div>
       </>}
     </div>
   );
 
-  return <div className={`settings-form-sections provider-editor-fields${inline ? ' is-inline' : ''}`}>
+  return <div className={`settings-form-sections provider-editor-fields${inline ? ' is-inline' : ''}${quick ? ' is-quick' : ''}`}>
     {!inline && <p className="provider-editor-note">全局模型来源 · 所有工作区共享连接配置与凭据。选择预设后仍可手动调整任意项。</p>}
 
     {!editing && (
@@ -303,6 +311,11 @@ export function ProviderEditorFields({
       <div className="settings-form-grid">
         <div className="settings-field"><span>API 类型</span><Select label="API 类型" disabled={settingsBusy} value={draft.api} onChange={value => applyProtocolVariant(value)} options={options} /></div>
         <label>服务地址<input ref={baseUrlInputRef} autoFocus={editing && !inline} required disabled={settingsBusy} type="url" value={draft.baseUrl} onChange={event => update('baseUrl', event.target.value)} placeholder="https://api.example.com/v1" /></label>
+        {planPreset && <div className="field-wide provider-plan-suggestion">
+          <span>此地址与「{planPreset.name}」预设一致，当前按模型计费。</span>
+          <button className="settings-text-button" type="button" disabled={settingsBusy}
+            onClick={() => setDraft(current => ({ ...current, billingMode: 'plan' }))}>切换为套餐</button>
+        </div>}
         <div className="settings-field field-wide">
           <span className="settings-field-heading">
             <label htmlFor="provider-api-key">API Key{isLocal ? '（本地服务可留空）' : ''}</label>
@@ -324,6 +337,7 @@ export function ProviderEditorFields({
       </div>
     </section>
 
+    {!quick && <>
     <Accordion
       compact
       className="settings-form-section provider-editor-section"
@@ -347,27 +361,27 @@ export function ProviderEditorFields({
     </Accordion>
 
     {inline ? (
-      <section className="settings-form-section provider-editor-section" aria-label="计费与倍率">
-        <h3>计费与倍率</h3>
+      <section className="settings-form-section provider-editor-section" aria-label="来源计费">
+        <h3>来源计费</h3>
         {billingFields}
       </section>
     ) : (
       <Accordion
         compact
         className="settings-form-section provider-editor-section"
-        aria-label="计费与倍率"
-        open={billingOpen}
-        onToggle={event => setBillingOpen(event.currentTarget.open)}
-        summary="计费与倍率"
-        badge={billingConfigured ? '已自定义' : undefined}
+        aria-label="来源计费"
+        defaultOpen={!editing}
+        summary="来源计费"
+        badge={billingSummary}
       >
         {billingFields}
       </Accordion>
     )}
 
-    <ProviderMediaFields models={draft.mediaModels} catalog={mediaCandidates}
+    <ProviderMediaFields disabled={settingsBusy} models={draft.mediaModels} catalog={mediaCandidates}
       onChange={mediaModels => setDraft(current => ({ ...current, mediaModels }))} />
     {includeQuota && <ProviderQuotaFields config={draft.quota} providerId={draft.providerId} apiKey={draft.apiKey}
       onChange={quota => setDraft(current => ({ ...current, quota }))} />}
+    </>}
   </div>;
 }

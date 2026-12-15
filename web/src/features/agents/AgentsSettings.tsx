@@ -17,7 +17,7 @@ import { PermissionPresetGlyph } from '../permissions/PermissionPresetGlyph';
 import './styles/agents-settings.css';
 
 const AGENT_SECTIONS: ReadonlyArray<{ value: AgentConfigSection; label: string }> = [
-  { value: 'main', label: '主对话' },
+  { value: 'main', label: '项目线程' },
   { value: 'temporary', label: '临时对话' },
 ];
 
@@ -218,7 +218,7 @@ export function AgentsSettings({
         (scope === 'temporary'
           ? '已更新临时对话工具方案。'
           : scope === 'inherit'
-            ? '当前工作区已恢复继承主对话工具方案。'
+            ? '当前工作区已恢复继承项目线程默认工具方案。'
             : '工具方案绑定已更新。') + (warning || ''),
         warning ? 'error' : 'success',
       );
@@ -238,7 +238,7 @@ export function AgentsSettings({
         scope === 'temporary'
           ? '已更新临时对话权限方案。'
           : scope === 'inherit'
-            ? '当前工作区已恢复继承主对话权限方案。'
+            ? '当前工作区已恢复继承项目线程默认权限方案。'
             : '权限方案绑定已更新。',
       );
     } catch (cause) {
@@ -273,7 +273,7 @@ export function AgentsSettings({
     title="智能体配置"
     iconPosition="end"
     iconName="agents"
-    meta="配置主对话与临时对话的能力方案。"
+    meta="配置项目线程（Weave 内置引擎）与临时对话的能力方案；外部 CLI 引擎的附加指令请在「外部 CLI 引擎」中按需绑定。"
   />;
 
   const tabs = <div className="agents-subtabs">
@@ -341,7 +341,7 @@ export function AgentsSettings({
               {overrideCount > 0 ? `已覆写 ${overrideCount} 项` : '继承全局默认'}
             </span>}
           </div>
-          <div className="agents-scope-switch" role="group" aria-label="主对话配置范围">
+          <div className="agents-scope-switch" role="group" aria-label="项目线程配置范围">
             <button
               type="button"
               aria-pressed={mainScope === 'workspace'}
@@ -360,7 +360,7 @@ export function AgentsSettings({
           </div>
         </section>
 
-        <section className="settings-preference-card agents-deck" aria-label="主对话装配方案">
+        <section className="settings-preference-card agents-deck" aria-label="项目线程装配方案">
           {/* Row 1 · 工具方案 */}
           <div className="agents-deck-row">
             <span className="agents-row-badge agents-row-count" aria-hidden="true">
@@ -381,7 +381,7 @@ export function AgentsSettings({
               </div>
               <p>{currentToolProfile
                 ? `${currentToolProfile.enabled.length} 项工具 · 扩展${EXTENSION_MODE_LABEL[currentToolProfile.extensionMode] || currentToolProfile.extensionMode} · MCP ${MCP_MODE_LABEL[currentToolProfile.mcpMode] || currentToolProfile.mcpMode}`
-                : '控制主对话可调用的内置工具、扩展与 MCP 服务。'}</p>
+                : '控制项目线程可调用的内置工具、扩展与 MCP 服务。'}</p>
             </div>
             <div className="agents-row-controls">
               {mainScope === 'workspace' && Boolean(toolProfiles.workspaceProfileId) && (
@@ -397,7 +397,7 @@ export function AgentsSettings({
                 </button>
               )}
               <Select
-                label="主对话工具方案"
+                label="项目线程工具方案"
                 disabled={Boolean(busyKey)}
                 value={currentToolId}
                 options={toolOptions}
@@ -442,7 +442,7 @@ export function AgentsSettings({
                 </button>
               )}
               <Select
-                label="主对话权限方案"
+                label="项目线程权限方案"
                 disabled={Boolean(busyKey)}
                 value={currentPermissionId}
                 options={permissionOptions}
@@ -487,7 +487,7 @@ export function AgentsSettings({
                 </button>
               )}
               <Select
-                label="主对话 Harness 方案"
+                label="项目线程 Harness 方案"
                 disabled={Boolean(busyKey)}
                 value={currentHarnessId}
                 options={harnessOptions}

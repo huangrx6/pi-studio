@@ -1,12 +1,13 @@
 /**
  * 模型来源、自定义模型、目录发现与默认模型选择的设置动作。
  */
+import { modelPricingPayload, parsePricingMultiplier } from "../../features/models/model-pricing-draft";
 import type { ProviderEditorDraft as ProviderDraft } from "../../features/models/ProviderEditorFields";
 import type { ModalDismiss } from "../../shared/ui/useModalDialog";
 import type { MutationProjection } from "../../types/mutation-types";
 import type { ModelResourceSnapshot } from "../../types/global.d";
 import type { SettingsSnapshot } from "../layout/app-types";
-import type { ModelSelection, ThinkingLevel } from "../../types/model-types";
+import type { ThinkingLevel } from "../../types/model-types";
 import type { DiscoveredModel, ProviderModelInfo } from "../../features/models/model-settings-types";
 import { errorText } from "../../shared/lib/error-text";
 import { tokenInputAsInteger } from "../../shared/lib/token-units";
@@ -15,13 +16,11 @@ import type { ResourceCoordination } from "./useResourceCoordination";
 
 export function useModelResourceActions(deps: AppSettingsDependencies, coord: ResourceCoordination) {
   const {
-    workspace,
     workspaceRef,
     sessionRef,
     sessionLoadRef,
     setModelSelection,
     setDefaultModelSelection,
-    models,
     setModels,
     setEnabledModels,
     modelRevisionRef,
@@ -184,31 +183,14 @@ export function useModelResourceActions(deps: AppSettingsDependencies, coord: Re
       invalidateModelRefresh();
       const providerId = customModel.providerId;
       const selectionOwner = modelProjectionOwner(owner.cwd);
-      const pricing = customModel.pricingMode === 'inherit'
-        ? null
-        : customModel.pricingMode === 'auto'
-          ? {
-              billingMode: 'auto' as const,
-              currency: customModel.pricingCurrency,
-              input: Math.max(0, Number(customModel.pricingInput) || 0),
-              output: Math.max(0, Number(customModel.pricingOutput) || 0),
-              cacheRead: Math.max(0, Number(customModel.pricingCacheRead) || 0),
-              cacheWrite: Math.max(0, Number(customModel.pricingCacheWrite) || 0),
-            }
-          : {
-              billingMode: customModel.pricingMode,
-              currency: customModel.pricingCurrency,
-              input: 0,
-              output: 0,
-              cacheRead: 0,
-              cacheWrite: 0,
-            };
+      const pricing = modelPricingPayload(customModel.pricing);
       const result = await window.piApi.addCustomModel({
         editing: Boolean(editor?.editId), providerId,
         modelId: customModel.modelId, name: customModel.name || customModel.modelId,
         contextWindow: tokenInputAsInteger(String(customModel.contextWindow), tokenUnits.contextWindow),
         maxTokens: tokenInputAsInteger(String(customModel.maxTokens), tokenUnits.maxTokens),
         supportsImages: customModel.supportsImages, reasoning: customModel.reasoning,
+        thinkingSource: customModel.thinkingSource,
         thinkingLevels: customModel.reasoning ? customModel.thinkingLevels : [],
         pricing,
         origin: customModel.origin, cwd: owner.cwd,
@@ -260,7 +242,7 @@ export function useModelResourceActions(deps: AppSettingsDependencies, coord: Re
   async function importProviderModels(providerId: string, discovered: DiscoveredModel[]) {
     if (!discovered.length) return;
     await runResourceWrite('models', {
-      summary: `已添加 ${discovered.length} 个模型`,
+      summary: discovered[0]?.syncThinking ? `已同步 ${discovered.length} 个模型的思考档位` : `已添加 ${discovered.length} 个模型`,
       write: cwd => window.piApi.importProviderModels({ providerId, models: discovered, cwd }),
       apply: acceptModelResources,
       onCommitted: projection => {
@@ -282,10 +264,9 @@ export function useModelResourceActions(deps: AppSettingsDependencies, coord: Re
       invalidateModelRefresh();
       const providerId = providerDraft.providerId.trim();
       const selectionOwner = modelProjectionOwner(owner.cwd);
-      const parsedMultiplier = Number(providerDraft.pricingMultiplier);
       const result = await window.piApi.addProvider({
         ...providerDraft,
-        pricingMultiplier: Number.isFinite(parsedMultiplier) && parsedMultiplier > 0 ? parsedMultiplier : 1,
+        pricingMultiplier: providerDraft.billingMode === 'auto' ? parsePricingMultiplier(providerDraft.pricingMultiplier || '1') : undefined,
         quota: providerDraft.quota,
         editing: Boolean(editor?.editId),
         cwd: owner.cwd,
@@ -302,12 +283,11 @@ export function useModelResourceActions(deps: AppSettingsDependencies, coord: Re
   /** 内联保存模型来源的连接、计费与额度配置。 */
   async function saveProviderInline(draft: ProviderDraft) {
     const providerId = draft.providerId.trim();
-    const parsedMultiplier = Number(draft.pricingMultiplier);
     await runResourceWrite('models', {
       summary: `已保存「${draft.name.trim() || providerId}」配置`,
       write: cwd => window.piApi.addProvider({
         ...draft,
-        pricingMultiplier: Number.isFinite(parsedMultiplier) && parsedMultiplier > 0 ? parsedMultiplier : 1,
+        pricingMultiplier: draft.billingMode === 'auto' ? parsePricingMultiplier(draft.pricingMultiplier || '1') : undefined,
         quota: draft.quota,
         editing: true,
         cwd,

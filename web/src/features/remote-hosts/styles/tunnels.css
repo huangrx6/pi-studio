@@ -1,0 +1,265 @@
+/* 3. 端口映射 — 纯净光桥舞台 + 双层全宽光纤桥接卡（丝滑单色调 + 通栏可视化隧道轨） */
+
+/* ---- Cyberdefend 风格端口映射节点贝塞尔拓扑流（外框包裹 + 左右等高对称紧凑） ---- */
+.rh-topo-frame {
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--radius-panel);
+  border: 1px solid var(--border);
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-float);
+  overflow: hidden;
+}
+
+.rh-topo-head {
+  display: grid;
+  grid-template-columns: minmax(260px, 1fr) minmax(100px, 0.55fr) minmax(260px, 1fr);
+  gap: 0;
+  padding: var(--space-3) var(--space-5);
+  border-bottom: 1px solid var(--divider);
+  font-family: var(--mono);
+  font-size: var(--text-caption);
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+.rh-topo-head span:nth-child(2) {
+  text-align: center;
+}
+.rh-topo-head span:last-child {
+  text-align: right;
+}
+
+.rh-topo-stage {
+  display: grid;
+  grid-template-columns: minmax(260px, 1fr) minmax(100px, 0.55fr) minmax(260px, 1fr);
+  align-items: stretch;
+  padding: var(--space-4) var(--space-5);
+  min-height: 112px;
+}
+
+.rh-topo-col {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-around;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.rh-topo-node {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: 76px;
+  padding: var(--space-3);
+  border-radius: var(--radius-card);
+  border: 1px solid var(--divider);
+  background: var(--tint-neutral);
+  box-sizing: border-box;
+  transition: border-color var(--transition-fast), background-color var(--transition-fast);
+}
+.rh-topo-node:hover,
+.rh-topo-node.is-highlight {
+  border-color: var(--border-hover);
+  background: var(--surface-hover);
+}
+.rh-topo-node.is-reachable {
+  border-color: var(--success-border);
+}
+.rh-topo-node.is-unreachable.is-highlight {
+  border-color: var(--error-border);
+}
+
+.rh-topo-pin {
+  position: absolute;
+  top: 50%;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  border: 2px solid var(--surface-raised);
+  background: var(--border-strong);
+  transform: translateY(-50%);
+  z-index: 3;
+}
+.rh-topo-pin.is-right {
+  right: -5px;
+}
+.rh-topo-pin.is-left {
+  left: -5px;
+}
+.rh-topo-pin.is-reachable {
+  background: var(--success);
+}
+.rh-topo-pin.is-unreachable {
+  background: var(--error);
+}
+
+.rh-topo-node-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.rh-topo-node-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.rh-topo-node-title svg {
+  width: var(--icon-xs);
+  height: var(--icon-xs);
+  color: var(--accent);
+  flex-shrink: 0;
+}
+.rh-topo-node-title strong {
+  font-size: var(--text-label);
+  font-weight: var(--weight-semibold);
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rh-topo-node-mid {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.rh-topo-copy-addr {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px var(--space-2);
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-inner);
+  background: var(--surface-raised);
+  color: var(--text);
+  font-size: var(--text-caption);
+  cursor: pointer;
+}
+.rh-topo-copy-addr:hover {
+  border-color: var(--border-hover);
+  background: var(--surface-hover);
+}
+.rh-topo-copy-addr svg {
+  width: var(--icon-xs);
+  height: var(--icon-xs);
+  color: var(--muted);
+}
+.rh-topo-copy-addr code {
+  font-family: var(--mono);
+  font-weight: var(--weight-medium);
+}
+
+.rh-topo-alerts {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: var(--space-3) var(--space-5);
+  border-top: 1px solid var(--error-border);
+  background: var(--error-soft);
+}
+.rh-topo-alert-line {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  font-size: var(--text-caption);
+  color: var(--error);
+  line-height: var(--leading-normal);
+}
+.rh-topo-alert-line strong {
+  font-weight: var(--weight-semibold);
+  flex-shrink: 0;
+}
+
+.rh-topo-wires {
+  position: relative;
+  min-height: 100%;
+  pointer-events: none;
+}
+
+.rh-topo-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  overflow: visible;
+}
+
+.rh-topo-curve {
+  fill: none;
+  stroke: var(--border-strong);
+  stroke-width: 1.5;
+  stroke-dasharray: 5 5;
+  opacity: 0.65;
+  transition: stroke var(--transition-fast), opacity var(--transition-fast), stroke-width var(--transition-fast);
+}
+.rh-topo-curve.is-reachable {
+  stroke: var(--success);
+  stroke-dasharray: none;
+  opacity: 0.55;
+}
+.rh-topo-curve.is-unreachable {
+  stroke: var(--error);
+  opacity: 0.72;
+}
+.rh-topo-curve.is-highlight {
+  stroke-width: 2.2;
+  opacity: 1;
+}
+
+.rh-topo-curve-flow {
+  fill: none;
+  stroke: var(--success);
+  stroke-width: 2.5;
+  stroke-dasharray: 10 22;
+  stroke-linecap: round;
+  animation: rh-topo-dash 1.4s linear infinite;
+}
+
+@keyframes rh-topo-dash {
+  to {
+    stroke-dashoffset: -32;
+  }
+}
+
+.rh-topo-target-ports {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.rh-topo-target-ports li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 4px var(--space-2);
+  border-radius: var(--radius-inner);
+  background: var(--surface-raised);
+  border: 1px solid var(--divider);
+  font-size: var(--text-caption);
+  transition: background-color var(--transition-fast), border-color var(--transition-fast);
+}
+.rh-topo-target-ports li.is-highlight {
+  background: var(--surface-hover);
+  border-color: var(--border-hover);
+}
+.rh-topo-target-ports code {
+  font-family: var(--mono);
+  font-weight: var(--weight-medium);
+  color: var(--text);
+}
+.rh-topo-port-name {
+  margin-left: auto;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

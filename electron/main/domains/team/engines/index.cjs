@@ -35,45 +35,7 @@ const { executePtyAdapter } = require('./adapters/pty-adapter.cjs');
  *   4. Guarantees 100% cleanup of overlays and temporary tokens in `finally`.
  */
 
-async function executeRemoteHostTask({ task, bot, prompt }) {
-  const remoteHosts = require('../../remote-hosts/index.cjs');
-  const host = remoteHosts.getHost(bot.executionHostId);
-  if (!host) {
-    throw new Error(`成员「${bot.name}」绑定的远程主机不存在，请重新选择执行主机`);
-  }
-  const workspaces = remoteHosts.listWorkspaces(host.id) || [];
-  const targetWorkspace = workspaces[0];
-  const remoteCwd = targetWorkspace?.remotePath || host.defaultWorkdir || '~';
-  const spec = catalog.getEngineSpec(bot.engineId);
-
-  const launch = await remoteHosts.launchPlacement({
-    hostId: host.id,
-    workspacePath: remoteCwd,
-    title: `#${task.seqNo} ${task.title}`,
-    command: spec.binaries?.[0] || bot.customEngine?.binaryPath || 'pi',
-    prompt,
-    model: bot.engineModel || '',
-  });
-  if (!launch?.ok) {
-    throw new Error(launch?.message || `无法在远程主机「${host.name}」启动 ${spec.name}`);
-  }
-  return {
-    conversationId: '',
-    engineSessionId: launch.placement?.requestKey || '',
-    status: 'completed',
-    summary: `已派发至远程主机「${host.name}」（${remoteCwd}）执行`,
-    tokens: 0,
-    costUsd: 0,
-    transcript: [
-      { role: 'user', content: [{ type: 'text', text: prompt }], timestamp: Date.now() },
-      {
-        role: 'assistant',
-        content: [{ type: 'text', text: `任务已提交至远程主机「${host.name}」路径 ${remoteCwd}（Placement: ${launch.placement?.requestKey || '-'}）。` }],
-        timestamp: Date.now(),
-      },
-    ],
-  };
-}
+const { executeRemoteHostTask } = require('./adapters/remote-adapter.cjs');
 
 function splitCliArgs(raw) {
   const input = String(raw || '').trim();
@@ -120,9 +82,16 @@ function applyEngineSettingsToBot(bot, enginePref) {
     engineReasoning: bot.engineReasoning && bot.engineReasoning !== 'default'
       ? bot.engineReasoning
       : (enginePref.defaultReasoning || 'default'),
-    enginePermissionMode: bot.enginePermissionMode && bot.enginePermissionMode !== 'cli_default'
+    // The agent editor exposes cli_default as an explicit choice. An
+    // engine-wide full_auto preference must not override that choice.
+    enginePermissionMode: bot.enginePermissionMode && (bot.roleId || bot.enginePermissionMode !== 'cli_default')
       ? bot.enginePermissionMode
       : (enginePref.defaultPermissionMode || 'cli_default'),
+    harnessProfileId: (typeof bot.harnessProfileId === 'string' && bot.harnessProfileId.trim())
+      ? bot.harnessProfileId.trim()
+      : (typeof bot.harnessId === 'string' && bot.harnessId.trim())
+        ? bot.harnessId.trim()
+        : (typeof enginePref.harnessProfileId === 'string' ? enginePref.harnessProfileId.trim() : ''),
     customEngine: {
       ...botCustom,
       ...(mergedBinary ? { binaryPath: mergedBinary } : {}),
@@ -137,6 +106,28 @@ function readEnginePreferenceSafe(engineId) {
     return getTeamSettings().engines?.[engineId] || null;
   } catch {
     return null;
+  }
+}
+
+/**
+ * Strictly opt-in Harness addendum injection for external CLI engines.
+ * Only appends when the engine (or bot) explicitly selects a Harness profile,
+ * the profile exists, its `addendum` section is enabled, and `customInstructions`
+ * is non-empty. Never injects by default.
+ */
+function resolveExternalEngineHarnessBlock(harnessProfileId) {
+  const id = typeof harnessProfileId === 'string' ? harnessProfileId.trim() : '';
+  if (!id) return '';
+  try {
+    const { getHarnessProfileById } = require('../../../core/app-settings.cjs');
+    const profile = getHarnessProfileById(id);
+    if (!profile || profile.sections?.addendum === false) return '';
+    const instructions = String(profile.customInstructions || '').trim();
+    if (!instructions) return '';
+    const title = String(profile.name || profile.id || 'Harness').trim();
+    return `【附加指令（Harness · ${title}）】\n${instructions}`;
+  } catch {
+    return '';
   }
 }
 
@@ -161,24 +152,33 @@ async function executeWithEngineAdapter({
   run,
   worktreeInfo,
   prompt,
-  signal,
+  mentions,
+  userImages,
+  signal = new AbortController().signal,
   onTeamChange,
   onTranscriptUpdate,
   onPermissionRequest,
   sessionPoolKey = '',
   keepAlive,
 }) {
+  if (bot?.engineId && !catalog.isValidEngineId(bot.engineId)) throw new Error('智能体执行引擎不存在');
   const spec = catalog.getEngineSpec(bot?.engineId);
   const effectiveBot = spec.id === 'pi-studio'
     ? bot
     : applyEngineSettingsToBot(bot, readEnginePreferenceSafe(spec.id));
 
-  if (spec.id === 'pi-studio') {
-    return executePiStudioAdapter({ task, bot: effectiveBot, run, worktreeInfo, prompt, signal, onTranscriptUpdate });
-  }
+  const harnessBlock = spec.id === 'pi-studio'
+    ? ''
+    : resolveExternalEngineHarnessBlock(effectiveBot?.harnessProfileId);
+  const promptWithHarness = harnessBlock ? `${prompt}\n\n${harnessBlock}` : prompt;
 
   if (effectiveBot?.executionHostId && effectiveBot.executionHostId !== 'local') {
-    return executeRemoteHostTask({ task, bot: effectiveBot, prompt });
+    // Local CLI overrides can include local paths and private arguments.
+    return executeRemoteHostTask({ task, bot: { ...effectiveBot, customEngine: bot.customEngine }, prompt: promptWithHarness, signal, userImages });
+  }
+
+  if (spec.id === 'pi-studio') {
+    return executePiStudioAdapter({ task, bot: effectiveBot, run, worktreeInfo, prompt, mentions, userImages, signal, onTranscriptUpdate });
   }
 
   const overlay = await capabilityOverlay.prepareCapabilityOverlay({
@@ -190,8 +190,8 @@ async function executeWithEngineAdapter({
   });
 
   const effectivePrompt = overlay.skillPromptBlock
-    ? `${prompt}\n${overlay.skillPromptBlock}`
-    : prompt;
+    ? `${promptWithHarness}\n${overlay.skillPromptBlock}`
+    : promptWithHarness;
 
   let overlayClaimed = false;
   try {
@@ -242,6 +242,7 @@ module.exports = {
   ...capabilityOverlay,
   ...teamMcpBridge,
   applyEngineSettingsToBot,
+  resolveExternalEngineHarnessBlock,
   cancelPendingAcpPermission,
   closeAcpSession,
   closeAcpSessionsForBot,

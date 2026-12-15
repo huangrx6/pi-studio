@@ -9,8 +9,6 @@
   grid-template: minmax(0, 1fr) / auto minmax(0, 1fr);
 }
 
-.app.has-custom-background { --workbench-bottom-inset: var(--space-4); }
-
 .settings-overlay {
   grid-area: 1 / 2;
   display: grid;
@@ -219,7 +217,6 @@
   inset-inline-end: var(--titlebar-toggle-space);
   padding-inline-end: var(--space-2);
 }
-.app.has-custom-background.is-sidebar-collapsed { --shell-header-leading: var(--space-3); }
 html[data-window-fullscreen='true'] .app.is-sidebar-collapsed { --shell-header-leading: var(--space-6); }
 
 .workspace-splitter {

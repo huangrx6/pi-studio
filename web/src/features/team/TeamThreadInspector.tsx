@@ -1,7 +1,13 @@
+import { PathLabel } from '../../shared/files/PathLabel';
 import {
   Check,
+  ChevronRight,
   Database,
+  ChartNoAxesColumn,
   FileCode2,
+  GitPullRequest,
+  FolderOpen,
+  Search,
   FileText,
   GitBranch,
   Pencil,
@@ -11,6 +17,8 @@ import {
   X,
 } from 'lucide-react';
 import { useState } from 'react';
+import { useActionConfirmation } from '../../shared/ui/ConfirmDialog';
+import { SideDrawer } from '../../shared/ui/SideDrawer';
 import type {
   TeamBlackboardEntry,
   TeamThread,
@@ -19,7 +27,8 @@ import type {
 } from '../../types/team';
 import { useToast } from '../../shared/ui/Toast';
 import { errorText } from '../../shared/lib/error-text';
-import { formatRelativeTime } from './team-display';
+import { TeamChangedFileRow } from './TeamChangedFileRow';
+import { DISPLAY_STATE_LABEL, formatRelativeTime, workspaceLabel } from './team-display';
 
 export function TeamThreadInspector({
   thread,
@@ -45,6 +54,14 @@ export function TeamThreadInspector({
   verifying: boolean;
 }) {
   const toast = useToast();
+  const [query, setQuery] = useState('');
+  const files = diff?.files ?? [];
+  const filesFirst = !blackboard.length && files.length > 0;
+  const term = query.trim().toLowerCase();
+  const matching = term ? files.filter(file => file.path.toLowerCase().includes(term)) : files;
+  const added = diff?.totalAdded ?? 0;
+  const removed = diff?.totalRemoved ?? 0;
+  const discard = useActionConfirmation();
   const rootThreadId = thread.parentThreadId || thread.id;
   const [editingKey, setEditingKey] = useState<string | null>(null);
   const [summaryDraft, setSummaryDraft] = useState('');
@@ -57,7 +74,19 @@ export function TeamThreadInspector({
     truncated?: boolean;
   } | null>(null);
 
-  function startEdit(entry: TeamBlackboardEntry) {
+  async function canLeaveEdit() {
+    if (savingKey) return false;
+    if (!editingKey) return true;
+    const entry = blackboard.find(item => item.key === editingKey);
+    if (entry && summaryDraft === (entry.summary || '') && jsonDraft === JSON.stringify(entry.data || {}, null, 2)) return true;
+    return discard.confirm({
+      title: '放弃黑板条目的修改？', description: `「${editingKey}」的摘要和数据尚未保存。`,
+      kind: 'discard', tone: 'danger', confirmLabel: '放弃修改',
+    });
+  }
+
+  async function startEdit(entry: TeamBlackboardEntry) {
+    if (!await canLeaveEdit()) return;
     setEditingKey(entry.key);
     setSummaryDraft(entry.summary || '');
     setJsonDraft(JSON.stringify(entry.data || {}, null, 2));
@@ -140,26 +169,33 @@ export function TeamThreadInspector({
   }
 
   return (
-    <aside className="t2-inspector" aria-label="线程检查器">
-      <div className="t2-inspector-head">
-        <strong>线程检查器</strong>
-        <button type="button" className="t2-icon-btn" aria-label="关闭检查器" onClick={onClose}>
-          <X size={14} />
-        </button>
-      </div>
-
-      <div className="t2-inspector-scroll">
-        {/* Section 1: Shared Blackboard & Artifacts (Section 4.6) */}
-        <section className="t2-insp-section">
+    <SideDrawer label="线程检查器" icon={GitPullRequest} expandWidth="wide" onClose={onClose} beforeClose={() => {
+      if (artifactPreview) { setArtifactPreview(null); return false; }
+      return canLeaveEdit();
+    }}>
+      <div className="t2-inspector-scroll" id="thread-inspector" data-files-first={filesFirst || undefined}>
+        <header className="t2-insp-identity">
+          <div>
+            <FolderOpen size={14} aria-hidden="true" />
+            <span title={thread.workspace}>{workspaceLabel(thread.workspace)}</span>
+            <span className="t2-seq">#{thread.seqNo}</span>
+            <span className="t2-thread-status-pill" data-tone={thread.displayState === 'needs_you' ? 'warning' : thread.displayState}>
+              <span className="t2-status-pill-dot" />
+              {DISPLAY_STATE_LABEL[thread.displayState]}
+            </span>
+          </div>
+          <h2>{thread.title}</h2>
+        </header>
+        <section className="t2-insp-section t2-insp-board">
           <div className="t2-insp-title">
             <Database size={13} />
-            <span>共享黑板 & 产物</span>
+            <span>共享黑板与产物</span>
             <span className="t2-count-pill">{blackboard.length}</span>
           </div>
 
           {blackboard.length === 0 ? (
             <p className="t2-insp-empty">
-              暂无结构化契约条目。子线程调用 <code>team_publish_result</code> 后将在此实时聚合，支持人工审计与改值重跑。
+              子任务提交的结果会显示在这里。
             </p>
           ) : (
             <div className="t2-bb-list">
@@ -177,7 +213,7 @@ export function TeamThreadInspector({
                             type="button"
                             className="t2-icon-btn"
                             title="人工修改黑板 JSON"
-                            onClick={() => startEdit(entry)}
+                            onClick={() => void startEdit(entry)}
                           >
                             <Pencil size={12} />
                           </button>
@@ -212,7 +248,7 @@ export function TeamThreadInspector({
                           <button
                             type="button"
                             className="t2-btn t2-btn-sm"
-                            onClick={() => setEditingKey(null)}
+                            onClick={async () => { if (await canLeaveEdit()) setEditingKey(null); }}
                           >
                             取消
                           </button>
@@ -221,13 +257,10 @@ export function TeamThreadInspector({
                     ) : (
                       <>
                         {entry.summary && <p className="t2-bb-summary">{entry.summary}</p>}
-                        {entry.data && Object.keys(entry.data).length > 0 && (
-                          <pre className="t2-bb-json">{JSON.stringify(entry.data, null, 2)}</pre>
-                        )}
                         {entry.codeRef?.branch && (
                           <div className="t2-bb-coderef">
-                            <GitBranch size={11} />
-                            <span>{entry.codeRef.branch}</span>
+                            <GitBranch size={11} aria-hidden="true" />
+                            <PathLabel path={entry.codeRef.branch} />
                             {entry.codeRef.commit && <code>{entry.codeRef.commit.slice(0, 7)}</code>}
                           </div>
                         )}
@@ -242,23 +275,34 @@ export function TeamThreadInspector({
                                 onClick={() => void handleOpenArtifact(art.ref)}
                               >
                                 <FileText size={11} />
-                                <span>{art.ref}</span>
+                                <PathLabel path={art.ref} />
                               </button>
                             ))}
                           </div>
                         )}
+                        {entry.data && Object.keys(entry.data).length > 0 && (
+                          <details className="t2-bb-data">
+                            <summary className="t2-bb-data-toggle">
+                              <ChevronRight size={12} className="t2-bb-data-chevron" aria-hidden="true" />
+                              <span>结构化数据</span>
+                              <span className="t2-bb-data-count">{Object.keys(entry.data).length}</span>
+                            </summary>
+                            <pre className="t2-bb-json">{JSON.stringify(entry.data, null, 2)}</pre>
+                          </details>
+                        )}
                         {dependents.length > 0 && (
-                          <div className="t2-bb-rerun-row">
+                          <div className="t2-bb-rerun-pills">
                             {dependents.map((dep) => (
                               <button
                                 key={dep.id}
                                 type="button"
-                                className="t2-btn t2-btn-sm"
+                                className="t2-bb-rerun-pill"
+                                title={`用最新黑板重跑「${dep.title}」`}
                                 disabled={rerunningId === dep.id}
                                 onClick={() => void handleRerunWorker(dep.id, dep.title)}
                               >
-                                <RotateCcw size={11} />
-                                <span>用新黑板重跑「{dep.title}」</span>
+                                <RotateCcw size={11} aria-hidden="true" />
+                                <span>{rerunningId === dep.id ? `重跑 ${dep.title}…` : `重跑 ${dep.title}`}</span>
                               </button>
                             ))}
                           </div>
@@ -274,7 +318,7 @@ export function TeamThreadInspector({
           {artifactPreview && (
             <div className="t2-artifact-viewer">
               <div className="t2-artifact-viewer-head">
-                <code>{artifactPreview.ref}</code>
+                <PathLabel path={artifactPreview.ref} />
                 <button type="button" className="t2-icon-btn" onClick={() => setArtifactPreview(null)}>
                   <X size={12} />
                 </button>
@@ -287,93 +331,106 @@ export function TeamThreadInspector({
           )}
         </section>
 
-        {/* Section 2: Changed Files Quick Jump */}
-        <section className="t2-insp-section">
-          <div className="t2-insp-title">
-            <FileCode2 size={13} />
-            <span>变更文件</span>
-            <span className="t2-count-pill">{diff?.files?.length || 0}</span>
-          </div>
-          {!diff || diff.files.length === 0 ? (
-            <p className="t2-insp-empty">暂无文件改动。</p>
-          ) : (
-            <div className="t2-insp-files">
-              {diff.files.map((file) => (
+        <div className="t2-insp-rail">
+          <section className="t2-insp-section t2-insp-changes">
+            <div className="t2-insp-title">
+              <FileCode2 size={13} />
+              <span>变更文件</span>
+              <span className="t2-count-pill" aria-live="polite">{term ? matching.length + ' / ' : ''}{files.length}</span>
+              {files.length > 0 && (
+                <div className="t2-insp-search">
+                  <Search size={14} aria-hidden="true" />
+                  <input type="search" value={query} onChange={e => setQuery(e.target.value)}
+                    aria-label="筛选变更文件" placeholder="搜索文件或目录" />
+                  {query && <button type="button" aria-label="清空筛选" onClick={() => setQuery('')}><X size={13} /></button>}
+                </div>
+              )}
+            </div>
+            {files.length === 0 ? (
+              <p className="t2-insp-empty">{diff?.inspectionError || '暂无文件改动。'}</p>
+            ) : (
+              <div className="t2-insp-files">
+                {matching.length === 0 && <p className="t2-insp-empty">没有匹配的文件。</p>}
+                {matching.map(file => (
+                  <TeamChangedFileRow key={file.path} file={file} onSelect={onJumpToFile} />
+                ))}
+              </div>
+            )}
+          </section>
+
+          <div className="t2-insp-info">
+            {files.length > 0 && (
+              <section className="t2-insp-section t2-insp-summary">
+                <div className="t2-insp-title"><ChartNoAxesColumn size={13} />变更概览</div>
+                <div className="t2-insp-totals">
+                  <div><span>文件</span><strong>{files.length}</strong></div>
+                  <div><span>新增行</span><strong className="t2-diff-add">+{added}</strong></div>
+                  <div><span>删除行</span><strong className="t2-diff-del">−{removed}</strong></div>
+                  {(added > 0 || removed > 0) && (
+                    <div className="t2-insp-meter" aria-hidden="true">
+                      {added > 0 && <span className="t2-diff-add" style={{ flexGrow: added }} />}
+                      {removed > 0 && <span className="t2-diff-del" style={{ flexGrow: removed }} />}
+                    </div>
+                  )}
+                </div>
+              </section>
+            )}
+            <section className="t2-insp-section">
+              <div className="t2-insp-title">
+                <GitBranch size={13} />
+                <span>环境与验证</span>
+              </div>
+              <dl className="t2-insp-kv">
+                <div>
+                  <dt>隔离模式</dt>
+                  <dd>{thread.isolation === 'worktree' ? 'Git Worktree 隔离' : '共享主工作目录'}</dd>
+                </div>
+                {thread.branchName && (
+                  <div>
+                    <dt>分支</dt>
+                    <dd><PathLabel path={thread.branchName} /></dd>
+                  </div>
+                )}
+                {thread.baseBranch && (
+                  <div>
+                    <dt>基线</dt>
+                    <dd><PathLabel path={thread.baseBranch} /></dd>
+                  </div>
+                )}
+                {thread.inputKeys?.length > 0 && (
+                  <div>
+                    <dt>订阅黑板键</dt>
+                    <dd><code>{thread.inputKeys.join(', ')}</code></dd>
+                  </div>
+                )}
+              </dl>
+
+              {worktreeSetup?.exists && !worktreeSetup.trusted && worktreeSetup.hasCommands && (
+                <div className="t2-inline-alert is-warning">
+                  <span>检测到项目 Worktree 脚本（尚未信任）</span>
+                  <button type="button" className="t2-btn t2-btn-sm" onClick={() => void handleTrustSetup()}>
+                    <ShieldCheck size={12} />
+                    <span>信任脚本</span>
+                  </button>
+                </div>
+              )}
+
+              {(diff?.changedFiles ?? thread.changedFiles) > 0 && worktreeSetup?.trusted && worktreeSetup.config.verifyCommand && (
                 <button
-                  key={file.path}
                   type="button"
-                  className="t2-insp-file-row"
-                  onClick={() => onJumpToFile(file.path)}
-                  title={file.path}
+                  className="t2-btn t2-btn-sm"
+                  disabled={verifying}
+                  onClick={() => void onVerify()}
                 >
-                  <span className={`t2-file-status is-${file.status}`}>
-                    {file.status === 'added' ? 'A' : file.status === 'deleted' ? 'D' : 'M'}
-                  </span>
-                  <span className="t2-insp-file-path">{file.path}</span>
-                  <span className="t2-diff-file-stats">
-                    {file.added > 0 && <span className="t2-diff-add">+{file.added}</span>}
-                    {file.removed > 0 && <span className="t2-diff-del">-{file.removed}</span>}
-                  </span>
+                  <Play size={12} />
+                  <span>{verifying ? '正在运行验证…' : `运行：${worktreeSetup.config.verifyCommand}`}</span>
                 </button>
-              ))}
-            </div>
-          )}
-        </section>
-
-        {/* Section 3: Worktree & Verification */}
-        <section className="t2-insp-section">
-          <div className="t2-insp-title">
-            <GitBranch size={13} />
-            <span>环境与验证</span>
+              )}
+            </section>
           </div>
-          <dl className="t2-insp-kv">
-            <div>
-              <dt>隔离模式</dt>
-              <dd>{thread.isolation === 'worktree' ? 'Git Worktree 隔离' : '共享主工作目录'}</dd>
-            </div>
-            {thread.branchName && (
-              <div>
-                <dt>分支</dt>
-                <dd><code>{thread.branchName}</code></dd>
-              </div>
-            )}
-            {thread.baseBranch && (
-              <div>
-                <dt>基线</dt>
-                <dd><code>{thread.baseBranch}</code></dd>
-              </div>
-            )}
-            {thread.inputKeys?.length > 0 && (
-              <div>
-                <dt>订阅黑板键</dt>
-                <dd><code>{thread.inputKeys.join(', ')}</code></dd>
-              </div>
-            )}
-          </dl>
-
-          {worktreeSetup?.exists && !worktreeSetup.trusted && worktreeSetup.hasCommands && (
-            <div className="t2-inline-alert is-warning">
-              <span>检测到项目 Worktree 脚本（尚未信任）</span>
-              <button type="button" className="t2-btn t2-btn-sm" onClick={() => void handleTrustSetup()}>
-                <ShieldCheck size={12} />
-                <span>信任脚本</span>
-              </button>
-            </div>
-          )}
-
-          {worktreeSetup?.trusted && worktreeSetup.config.verifyCommand && (
-            <button
-              type="button"
-              className="t2-btn t2-btn-sm"
-              disabled={verifying}
-              onClick={() => void onVerify()}
-            >
-              <Play size={12} />
-              <span>{verifying ? '正在运行验证…' : `运行：${worktreeSetup.config.verifyCommand}`}</span>
-            </button>
-          )}
-        </section>
+        </div>
       </div>
-    </aside>
+      {discard.dialog}
+    </SideDrawer>
   );
 }

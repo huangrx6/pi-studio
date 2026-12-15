@@ -3,7 +3,8 @@ import { Select } from '../../shared/ui/Select';
 import { Accordion } from '../../shared/ui/Accordion';
 import type { MediaModelCandidate, ProviderMediaModels } from './model-settings-types';
 
-export function ProviderMediaFields({ models, catalog, onChange }: {
+export function ProviderMediaFields({ models, catalog, onChange, disabled = false }: {
+  disabled?: boolean;
   models: ProviderMediaModels; catalog: MediaModelCandidate[]; onChange: (models: ProviderMediaModels) => void;
 }) {
   const candidates = new Map<string, string>();
@@ -13,9 +14,9 @@ export function ProviderMediaFields({ models, catalog, onChange }: {
   }
   for (const item of catalog) candidates.set(item.id, item.name || item.id);
   const count = [...models.speech, ...models.image].filter(id => id.trim()).length;
-  return <Accordion className="settings-form-section provider-editor-section provider-media-fields" aria-label="媒体生成模型"
-    summary="媒体生成模型" description="可选 · 配置语音与图像生成模型" badge={count ? `${count} 个` : undefined} defaultOpen={count > 0}>
-    <p className="provider-editor-note">共用上方连接配置。每行一个兼容 OpenAI 媒体接口的模型 ID，对话模型在「管理模型」中配置。</p>
+  return <Accordion compact className="settings-form-section provider-editor-section provider-media-fields" aria-label="媒体生成模型"
+    summary="媒体生成模型" badge={count ? `${count} 个` : undefined} defaultOpen={count > 0}>
+    <p className="provider-editor-note">使用此来源的连接，每行填写一个兼容 OpenAI 媒体接口的模型 ID。</p>
     <div className="provider-media-columns">{(['speech', 'image'] as const).map(kind => {
       const speech = kind === 'speech';
       const title = speech ? '语音合成' : '图像生成';
@@ -26,11 +27,11 @@ export function ProviderMediaFields({ models, catalog, onChange }: {
         value: id, label: name, description: name !== id ? id : undefined,
       }));
       return <div className="provider-media-kind" key={kind}>
-        <label><span><Icon aria-hidden />{title}</span>
-          <textarea aria-label={title + '模型 ID'} rows={2} spellCheck={false} value={ids.join('\n')}
+        <label className="settings-field"><span className="settings-field-heading"><Icon aria-hidden />{title}</span>
+          <textarea disabled={disabled} aria-label={title + '模型 ID'} rows={2} spellCheck={false} value={ids.join('\n')}
             placeholder={speech ? '语音合成模型 ID' : '图像生成模型 ID'}
             onChange={event => onChange({ ...models, [kind]: event.target.value.split('\n') })} /></label>
-        {options.length > 0 && <Select label={title + ' · 从已有模型选择'} value="" options={[
+        {options.length > 0 && <Select disabled={disabled} label={title + ' · 从已有模型选择'} value="" options={[
           { value: '', label: '从已有模型选择', disabled: true }, ...options,
         ]} onChange={id => onChange({ ...models, [kind]: [...ids.map(value => value.trim()).filter(Boolean), id] })} />}
       </div>;

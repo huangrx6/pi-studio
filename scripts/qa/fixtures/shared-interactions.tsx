@@ -6,7 +6,6 @@ import { ActionMenu } from '../../../web/src/shared/ui/ActionMenu';
 import { Accordion } from '../../../web/src/shared/ui/Accordion';
 import { Stepper } from '../../../web/src/shared/ui/Stepper';
 import { SettingsDialog } from '../../../web/src/shared/settings/SettingsDialog';
-import { WorkspacePicker } from '../../../web/src/shell/layout/WorkspacePicker';
 import { useActionConfirmation, ToolConfirmDialog } from '../../../web/src/shared/ui/ConfirmDialog';
 import { trackDismissFocus } from '../../../web/src/shared/lib/keyboard-navigation';
 import '../../../web/src/styles/tokens.css';
@@ -56,9 +55,10 @@ function Fixture() {
     }} onRespond={() => setToolConfirm(false)} />}
     {confirmation.dialog}
     <main className="main" style={{ height: 'calc(100vh - 150px)', justifyContent: 'center' }}>
-      <WorkspacePicker value="" workspaces={Array.from({ length: 8 }, (_, index) => ({
-        name: `项目 ${index}`, cwd: `/workspace/projects/long-directory-name-for-wrapping/team-documents/project-${index}`,
-      }))} onChange={setResult} onBrowse={() => setResult('browse')} />
+      <Select label="新对话工作区" value="0" onChange={setResult} options={[
+        ...Array.from({ length: 24 }, (_, index) => ({ value: String(index), label: `项目 ${index}` })),
+        { value: 'browse', label: '打开其他文件夹' },
+      ]} />
     </main>
   </div>;
 }

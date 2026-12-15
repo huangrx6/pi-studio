@@ -3,7 +3,6 @@ export function installResourceEditorsFixture() {
   const base = window.piApi, clone = value => structuredClone(value), calls = [];
   const mainListeners = new Set(), receipts = new Map(), previewOwners = new Map(), committedFailures = new Set();
   const holds = new Set(), failures = new Set(), replies = new Map(), pending = new Map();
-  const cwd = '/qa/synthetic/performance';
   const provider = { id: 'qa-provider', name: '隔离模型来源——验证长名称与编辑保存恢复', baseUrl: 'https://qa.invalid/v1', api: 'openai-completions', enabled: true, models: 1, mode: 'api-key', authConfigured: true, icon: '', modelsUrl: '' };
   const providerConfig = { providerId: provider.id, name: provider.name, baseUrl: provider.baseUrl, api: provider.api, apiKey: '', icon: '', modelsUrl: '' };
   const model = { id: 'qa-provider/qa-model', provider: provider.id, providerId: provider.id, model: 'qa-model', modelId: 'qa-model', name: '隔离测试模型', contextWindow: 128000, maxTokens: 8000, supportsImages: false, reasoning: false, thinkingLevels: [], origin: 'configured', deletable: true };

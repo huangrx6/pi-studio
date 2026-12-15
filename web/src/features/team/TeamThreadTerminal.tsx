@@ -1,298 +1,313 @@
-import { FitAddon } from '@xterm/addon-fit';
-import { WebglAddon } from '@xterm/addon-webgl';
-import { Terminal as XTerm } from '@xterm/xterm';
-import '@xterm/xterm/css/xterm.css';
-import {
-  GitBranch,
-  Moon,
-  Play,
-  RotateCcw,
-  Terminal as TerminalIcon,
-} from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Moon, Play } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
   TeamThread,
   TeamThreadTerminalState,
   WorktreeSetupStatus,
 } from '../../types/team';
-import { useToast } from '../../shared/ui/Toast';
 import { errorText } from '../../shared/lib/error-text';
-import { studioTerminalTheme } from '../terminal/terminal-themes';
-import { teamWebglPool } from './team-webgl-pool';
+import {
+  getActivePreferences,
+  requestPreferenceUpdate,
+  resolveTheme,
+  subscribeActivePreferences,
+  type Preferences,
+} from '../../shared/lib/preferences';
+import { useToast } from '../../shared/ui/Toast';
+import {
+  TerminalPanel,
+  type TerminalAppearance,
+  type TerminalBehavior,
+  type TerminalTransport,
+  type WorkspaceScriptItem,
+} from '../terminal/TerminalPanel';
+import { resolveEffectiveTerminalThemeId } from '../terminal/terminal-themes';
+
+function useLivePreferences(): Preferences {
+  const [prefs, setPrefs] = useState<Preferences>(() => getActivePreferences());
+  useEffect(() => {
+    const sync = () => setPrefs(getActivePreferences());
+    const off = subscribeActivePreferences(sync);
+    const mq = typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia('(prefers-color-scheme: dark)')
+      : null;
+    mq?.addEventListener?.('change', sync);
+    return () => {
+      off();
+      mq?.removeEventListener?.('change', sync);
+    };
+  }, []);
+  return prefs;
+}
 
 export function TeamThreadTerminal({
   thread,
   worktreeSetup,
+  onOpenFile,
+  onOpenUrl,
+  onSendToChat,
+  onOpenSettings,
 }: {
   thread: TeamThread;
   worktreeSetup?: WorktreeSetupStatus | null;
+  onOpenFile?: (path: string) => void;
+  onOpenUrl?: (url: string) => void;
+  onSendToChat?: (text: string, submit: boolean) => void;
+  onOpenSettings?: () => void;
 }) {
   const toast = useToast();
-  const hostRef = useRef<HTMLDivElement | null>(null);
-  const termRef = useRef<XTerm | null>(null);
-  const fitRef = useRef<FitAddon | null>(null);
-  const webglRef = useRef<WebglAddon | null>(null);
-  const lastSeqRef = useRef(0);
-  const mountedRef = useRef(true);
-  const [termState, setTermState] = useState<TeamThreadTerminalState | null>(null);
+  const p = useLivePreferences();
+  const [termMeta, setTermMeta] = useState<{ port: number; status: TeamThreadTerminalState['status'] }>({
+    port: 0,
+    status: 'idle',
+  });
   const [busy, setBusy] = useState(false);
+  const [sessionRevision, setSessionRevision] = useState(0);
+  const forceRestartRef = useRef(false);
 
-  const applyReplay = useCallback((state: TeamThreadTerminalState) => {
-    const term = termRef.current;
-    if (!term) return;
-    if (state.replayMode === 'snapshot' && state.replay) {
-      term.reset();
-      for (const step of state.replay.steps || []) {
-        if (step.type === 'data' && step.data) {
-          term.write(step.data);
-        } else if (step.type === 'resize' && step.cols > 0 && step.rows > 0) {
-          try { term.resize(step.cols, step.rows); } catch { /* ignore */ }
-        }
+  const threadCwd = thread.workspace || '';
+
+  const transport = useMemo<TerminalTransport>(() => ({
+    relaxedSequence: true,
+    async create(request) {
+      const forceRestart = forceRestartRef.current;
+      forceRestartRef.current = false;
+      const attached = await window.piApi.teamThreadTerminalAttach(thread.id, { lastSequence: null });
+      let state = attached;
+      if (
+        forceRestart
+        || attached.status === 'idle'
+        || attached.status === 'hibernated'
+        || attached.status === 'exited'
+        || attached.status === 'error'
+      ) {
+        state = await window.piApi.teamThreadTerminalStart(thread.id, {
+          cols: request.cols,
+          rows: request.rows,
+          shellIntegration: request.shellIntegration,
+          shell: request.shell,
+          shellArgs: request.shellArgs,
+          env: request.env,
+          forceRestart,
+        });
       }
-      lastSeqRef.current = state.sequence || 0;
-    } else if (state.replayMode === 'delta' && state.delta) {
-      term.write(state.delta);
-      lastSeqRef.current = state.sequence || lastSeqRef.current;
-    } else if (state.sequence) {
-      lastSeqRef.current = state.sequence;
-    }
-  }, []);
-
-  const acquireWebgl = useCallback((term: XTerm, leaseKey: string) => {
-    if (webglRef.current) return;
-    teamWebglPool.acquire(leaseKey, {
-      release: () => {
-        if (webglRef.current) {
-          try { webglRef.current.dispose(); } catch { /* ignore */ }
-          webglRef.current = null;
-        }
-      },
-    });
-    try {
-      const addon = new WebglAddon();
-      addon.onContextLoss(() => {
-        try { addon.dispose(); } catch { /* ignore */ }
-        if (webglRef.current === addon) webglRef.current = null;
-        teamWebglPool.release(leaseKey);
-      });
-      term.loadAddon(addon);
-      webglRef.current = addon;
-    } catch {
-      teamWebglPool.release(leaseKey);
-    }
-  }, []);
-
-  useEffect(() => {
-    mountedRef.current = true;
-    const host = hostRef.current;
-    if (!host) return;
-    const leaseKey = `thread-term:${thread.id}`;
-    lastSeqRef.current = 0;
-
-    const term = new XTerm({
-      allowProposedApi: false,
-      convertEol: false,
-      cursorBlink: true,
-      fontFamily: 'var(--mono, ui-monospace, SFMono-Regular, Menlo, monospace)',
-      fontSize: 12.5,
-      lineHeight: 1.35,
-      scrollback: 4000,
-      theme: studioTerminalTheme(),
-    });
-    const fit = new FitAddon();
-    term.loadAddon(fit);
-    term.open(host);
-    termRef.current = term;
-    fitRef.current = fit;
-
-    try { fit.fit(); } catch { /* ignore */ }
-    acquireWebgl(term, leaseKey);
-
-    const dataDispose = term.onData((data) => {
-      void window.piApi.teamThreadTerminalWrite?.(thread.id, data);
-    });
-
-    const sendResize = () => {
-      try {
-        fit.fit();
-        if (term.cols > 0 && term.rows > 0) {
-          void window.piApi.teamThreadTerminalResize?.(thread.id, term.cols, term.rows);
-        }
-      } catch {
-        // Ignore transient resize errors.
+      setTermMeta({ port: state.port || 0, status: state.status });
+      if (state.status === 'error') {
+        throw new Error(state.error || '线程终端启动失败');
       }
-    };
-
-    const observer = new ResizeObserver(() => {
-      window.requestAnimationFrame(sendResize);
-    });
-    observer.observe(host);
-
-    const offEvent = window.piApi.onTeamThreadTerminalEvent?.((event) => {
-      if (!mountedRef.current || event.threadId !== thread.id) return;
-      if (event.type === 'data') {
-        if (event.sequence > lastSeqRef.current) {
-          term.write(event.data);
-          lastSeqRef.current = event.sequence;
-        }
-      } else if (event.type === 'status') {
-        setTermState(event.terminal);
-      }
-    });
-
-    async function attachAndBoot() {
-      try {
-        const attached = await window.piApi.teamThreadTerminalAttach(thread.id, { lastSequence: lastSeqRef.current });
-        if (!mountedRef.current) return;
-        setTermState(attached);
-        applyReplay(attached);
-        if (attached.status === 'idle' || attached.status === 'hibernated') {
-          const started = await window.piApi.teamThreadTerminalStart(thread.id, {
-            cols: term.cols || 100,
-            rows: term.rows || 28,
+      const shellName = state.shell || 'shell';
+      return {
+        id: request.id,
+        title: shellName.split(/[\\/]/).pop() || 'shell',
+        shell: shellName,
+        cwd: state.cwd || request.cwd,
+        status: state.status === 'running' ? 'running' : 'exited',
+        createdAt: state.createdAt || Date.now(),
+        exitCode: state.exitCode ?? undefined,
+        sequence: state.sequence || 0,
+        replay: state.replay,
+        createdNow: Boolean(state.createdNow),
+      };
+    },
+    write(id, data) {
+      void window.piApi.teamThreadTerminalWrite?.(id, data);
+    },
+    resize(id, cols, rows) {
+      void window.piApi.teamThreadTerminalResize?.(id, cols, rows);
+    },
+    detach(id) {
+      void window.piApi.teamThreadTerminalDetach?.(id);
+    },
+    subscribe(listener) {
+      return window.piApi.onTeamThreadTerminalEvent?.((event) => {
+        if (event.threadId !== thread.id) return;
+        if (event.type === 'data') {
+          listener({
+            id: thread.id,
+            type: 'data',
+            data: event.data,
+            sequence: event.sequence,
+            ...(event.chunks?.length ? { chunks: event.chunks } : {}),
           });
-          if (!mountedRef.current) return;
-          setTermState(started);
-          applyReplay(started);
+        } else if (event.type === 'status') {
+          setTermMeta({ port: event.terminal.port || 0, status: event.terminal.status });
+          if (
+            event.terminal.status === 'exited'
+            || event.terminal.status === 'hibernated'
+            || event.terminal.status === 'error'
+          ) {
+            listener({
+              id: thread.id,
+              type: 'exit',
+              status: 'exited',
+              exitCode: event.terminal.exitCode ?? undefined,
+            });
+          }
         }
-        sendResize();
-      } catch (cause) {
-        if (mountedRef.current) toast.error(errorText(cause));
-      }
-    }
-    void attachAndBoot();
+      }) ?? (() => {});
+    },
+  }), [thread.id]);
 
-    return () => {
-      mountedRef.current = false;
-      observer.disconnect();
-      dataDispose.dispose();
-      offEvent?.();
-      teamWebglPool.release(leaseKey);
-      if (webglRef.current) {
-        try { webglRef.current.dispose(); } catch { /* ignore */ }
-        webglRef.current = null;
-      }
-      term.dispose();
-      termRef.current = null;
-      fitRef.current = null;
-      void window.piApi.teamThreadTerminalDetach?.(thread.id);
-    };
-  }, [thread.id, acquireWebgl, applyReplay, toast]);
-
-  async function handleStartOrRestart() {
-    setBusy(true);
-    try {
-      const term = termRef.current;
-      const started = await window.piApi.teamThreadTerminalStart(thread.id, {
-        cols: term?.cols || 100,
-        rows: term?.rows || 28,
-      });
-      setTermState(started);
-      applyReplay(started);
-      term?.focus();
-    } catch (cause) {
-      toast.error(errorText(cause));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function handleHibernate() {
+  const handleHibernate = useCallback(async () => {
     setBusy(true);
     try {
       await window.piApi.teamThreadTerminalHibernate(thread.id);
-      setTermState((prev) => (prev ? { ...prev, status: 'hibernated' } : prev));
+      setTermMeta((prev) => ({ ...prev, status: 'hibernated' }));
       toast.info('终端已休眠，可随时一键唤醒');
     } catch (cause) {
       toast.error(errorText(cause));
     } finally {
       setBusy(false);
     }
-  }
+  }, [thread.id, toast]);
 
-  function runQuickCommand(command: string) {
-    if (!command) return;
-    void window.piApi.teamThreadTerminalWrite?.(thread.id, `${command}\r`);
-    termRef.current?.focus();
-  }
+  const handleRestartOrWake = useCallback(() => {
+    forceRestartRef.current = true;
+    setSessionRevision((value) => value + 1);
+  }, []);
+
+  const handleFontSizeChange = useCallback((size: number) => {
+    requestPreferenceUpdate('terminalFontSize', size);
+  }, []);
+
+  const effectiveThemeId = resolveEffectiveTerminalThemeId({
+    themeMode: p.terminalThemeMode,
+    darkTheme: p.terminalDarkTheme,
+    lightTheme: p.terminalLightTheme,
+    legacyTheme: p.terminalTheme,
+    appTone: resolveTheme(p.theme),
+  });
+
+  const appearance = useMemo<TerminalAppearance>(() => ({
+    fontSize: p.terminalFontSize,
+    fontFamily: p.terminalFontFamily,
+    lineHeight: p.terminalLineHeight,
+    letterSpacing: p.terminalLetterSpacing,
+    cursorStyle: p.terminalCursorStyle,
+    cursorBlink: p.terminalCursorBlink,
+    padding: p.terminalPadding,
+    themeId: effectiveThemeId,
+    customThemes: p.terminalCustomThemes,
+    backgroundMode: p.terminalBackgroundMode,
+    customBackground: p.terminalCustomBackground,
+    gpuAcceleration: p.terminalGpuAcceleration,
+    contrastMode: p.terminalContrastMode,
+    contrastRatio: p.terminalContrastRatio,
+    fontLigatures: p.terminalFontLigatures,
+  }), [
+    effectiveThemeId,
+    p.terminalBackgroundMode,
+    p.terminalContrastMode,
+    p.terminalContrastRatio,
+    p.terminalCursorBlink,
+    p.terminalCursorStyle,
+    p.terminalCustomBackground,
+    p.terminalCustomThemes,
+    p.terminalFontFamily,
+    p.terminalFontLigatures,
+    p.terminalFontSize,
+    p.terminalGpuAcceleration,
+    p.terminalLetterSpacing,
+    p.terminalLineHeight,
+    p.terminalPadding,
+  ]);
+
+  const behavior = useMemo<TerminalBehavior>(() => ({
+    copyOnSelect: p.terminalCopyOnSelect,
+    rightClickBehavior: p.terminalRightClickBehavior,
+    macOptionIsMeta: p.terminalMacOptionIsMeta,
+    macOptionMode: p.terminalMacOptionMode,
+    confirmMultiLinePaste: p.terminalConfirmMultiLinePaste,
+    scrollback: p.terminalScrollback,
+    scrollSensitivity: p.terminalScrollSensitivity,
+    fastScrollSensitivity: p.terminalFastScrollSensitivity,
+    smoothScrollDuration: p.terminalSmoothScrollDuration,
+    scrollOnUserInput: p.terminalScrollOnUserInput,
+    focusFollowsMouse: p.terminalFocusFollowsMouse,
+    allowOsc52Clipboard: p.terminalAllowOsc52Clipboard,
+    wordSeparator: p.terminalWordSeparator,
+    bellStyle: p.terminalBellStyle,
+    shellPath: p.terminalShellPath,
+    shellArgs: p.terminalShellArgs,
+    envVars: p.terminalEnvVars,
+  }), [
+    p.terminalAllowOsc52Clipboard,
+    p.terminalBellStyle,
+    p.terminalConfirmMultiLinePaste,
+    p.terminalCopyOnSelect,
+    p.terminalEnvVars,
+    p.terminalFastScrollSensitivity,
+    p.terminalFocusFollowsMouse,
+    p.terminalMacOptionIsMeta,
+    p.terminalMacOptionMode,
+    p.terminalRightClickBehavior,
+    p.terminalScrollOnUserInput,
+    p.terminalScrollSensitivity,
+    p.terminalScrollback,
+    p.terminalShellArgs,
+    p.terminalShellPath,
+    p.terminalSmoothScrollDuration,
+    p.terminalWordSeparator,
+  ]);
 
   const verifyCmd = worktreeSetup?.trusted ? worktreeSetup.config.verifyCommand : '';
-  const statusLabel = (() => {
-    switch (termState?.status) {
-      case 'running': return '运行中';
-      case 'hibernated': return '已休眠';
-      case 'exited': return `已退出 (${termState.exitCode ?? 0})`;
-      case 'error': return '启动失败';
-      default: return '就绪';
-    }
-  })();
+  const extraScripts = useMemo<WorkspaceScriptItem[]>(() => [
+    { name: 'git status', command: 'git status -sb', detail: '查看当前工作区变更状态', source: 'thread' },
+    { name: 'git log', command: 'git log -n 5 --oneline', detail: '查看最近 5 条提交记录', source: 'thread' },
+    ...(verifyCmd ? [{ name: '运行验证', command: verifyCmd, detail: '执行 Worktree 配置的验证命令', source: 'thread' as const }] : []),
+  ], [verifyCmd]);
+
+  const toolbarBadge = termMeta.port > 0
+    ? <span className="terminal-port-badge" title={`已为此线程分配隔离端口 PI_WORKTREE_PORT=${termMeta.port}`}>端口 {termMeta.port}</span>
+    : null;
+
+  const toolbarActions = termMeta.status === 'running' ? (
+    <button
+      type="button"
+      className="terminal-hibernate-btn"
+      aria-label="休眠线程终端"
+      title="立即休眠释放进程（切走后空闲会自动休眠，后台最多保留 4 个运行中线程终端）"
+      disabled={busy}
+      onClick={() => void handleHibernate()}
+    >
+      <Moon aria-hidden="true" />
+      <span>休眠</span>
+    </button>
+  ) : termMeta.status === 'hibernated' ? (
+    <button
+      type="button"
+      className="terminal-hibernate-btn is-wake"
+      aria-label="唤醒线程终端"
+      title="唤醒已休眠的线程终端"
+      disabled={busy}
+      onClick={handleRestartOrWake}
+    >
+      <Play aria-hidden="true" />
+      <span>唤醒</span>
+    </button>
+  ) : null;
 
   return (
     <div className="t2-terminal-wrap">
-      <div className="t2-terminal-bar">
-        <div className="t2-terminal-bar-left">
-          <TerminalIcon size={13} />
-          <span className={`t2-badge is-${termState?.status === 'running' ? 'success' : termState?.status === 'error' ? 'danger' : 'neutral'}`}>
-            {statusLabel}
-          </span>
-          {termState?.branchName && (
-            <span className="t2-branch-pill">
-              <GitBranch size={11} />
-              <span>{termState.branchName}</span>
-            </span>
-          )}
-          {termState?.port ? (
-            <span className="t2-mono-tag">PORT :{termState.port}</span>
-          ) : null}
-          {termState?.cwd && (
-            <span className="t2-terminal-cwd" title={termState.cwd}>{termState.cwd}</span>
-          )}
-        </div>
-
-        <div className="t2-terminal-bar-right">
-          <button type="button" className="t2-chip" onClick={() => runQuickCommand('git status -sb')}>
-            git status
-          </button>
-          <button type="button" className="t2-chip" onClick={() => runQuickCommand('git log -n 5 --oneline')}>
-            git log
-          </button>
-          {verifyCmd && (
-            <button type="button" className="t2-chip" onClick={() => runQuickCommand(verifyCmd)}>
-              运行验证
-            </button>
-          )}
-          {termState?.status === 'running' ? (
-            <button
-              type="button"
-              className="t2-btn t2-btn-sm"
-              disabled={busy}
-              onClick={() => void handleHibernate()}
-            >
-              <Moon size={12} />
-              <span>休眠</span>
-            </button>
-          ) : (
-            <button
-              type="button"
-              className="t2-btn t2-btn-sm t2-btn-primary"
-              disabled={busy}
-              onClick={() => void handleStartOrRestart()}
-            >
-              {termState?.status === 'exited' ? <RotateCcw size={12} /> : <Play size={12} />}
-              <span>{termState?.status === 'hibernated' ? '唤醒终端' : '启动终端'}</span>
-            </button>
-          )}
-        </div>
-      </div>
-
-      {termState?.error && (
-        <div className="t2-inline-alert is-danger">{termState.error}</div>
-      )}
-
-      <div
-        className="t2-terminal-viewport"
-        ref={hostRef}
-        onClick={() => termRef.current?.focus()}
+      <TerminalPanel
+        key={`${thread.id}:${sessionRevision}`}
+        id={thread.id}
+        cwd={threadCwd}
+        transport={transport}
+        appearance={appearance}
+        behavior={behavior}
+        shellIntegration={p.terminalShellIntegration}
+        onFontSizeChange={handleFontSizeChange}
+        onRestartTerminal={handleRestartOrWake}
+        onOpenFile={onOpenFile}
+        onOpenUrl={onOpenUrl}
+        onSendToChat={onSendToChat}
+        onOpenSettings={onOpenSettings}
+        extraScripts={extraScripts}
+        toolbarBadge={toolbarBadge}
+        toolbarActions={toolbarActions}
+        statusLabel={termMeta.status === 'hibernated' ? '已休眠' : undefined}
+        className="is-embedded"
       />
     </div>
   );

@@ -1,19 +1,20 @@
-import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Check, PencilLine, RefreshCw, RotateCcw, Search, X } from 'lucide-react';
 import { LoadingIndicator, LoadingState } from '../../shared/ui/LoadingState';
 import { Select } from '../../shared/ui/Select';
 import { useSettingsToast } from '../../shared/settings/SettingsToast';
 import { errorText } from '../../shared/lib/error-text';
 import { tokenLabel } from '../../shared/lib/token-units';
+import { ModelPricingFields } from './ModelPricingFields';
+import { modelPricingDraft, modelPricingPayload, type ModelPricingDraft } from './model-pricing-draft';
 import { ProviderIcon } from './ProviderIcon';
 import {
   formatCatalogUpdatedAt,
   formatPricingStatusText,
+  formatMultiplierPreview,
   formatUnitRate,
 } from './model-pricing-presentation';
 import type {
-  BillingMode,
-  ModelPricingConfig,
   ModelPricingOverviewItem,
   ModelPricingOverviewSnapshot,
   UsageCurrency,
@@ -21,39 +22,12 @@ import type {
 
 type PriceViewMode = 'effective' | 'standard';
 type PricingScope = 'enabled' | 'all' | 'unpriced';
-type EditorBillingMode = 'inherit' | BillingMode;
-
-type InlinePriceDraft = {
-  mode: EditorBillingMode;
-  currency: UsageCurrency;
-  input: string;
-  output: string;
-  cacheRead: string;
-  cacheWrite: string;
-  recalculate: 'none' | 'unpriced' | 'all';
-};
+type InlinePriceDraft = ModelPricingDraft & { recalculate: 'none' | 'unpriced' | 'all' };
 
 function draftFromItem(item: ModelPricingOverviewItem, fallbackCurrency: UsageCurrency): InlinePriceDraft {
-  if (item.pricing) {
-    return {
-      mode: item.pricing.billingMode,
-      currency: item.pricing.currency || fallbackCurrency,
-      input: String(item.pricing.input ?? ''),
-      output: String(item.pricing.output ?? ''),
-      cacheRead: String(item.pricing.cacheRead ?? ''),
-      cacheWrite: String(item.pricing.cacheWrite ?? ''),
-      recalculate: 'unpriced',
-    };
-  }
-  const reference = item.effectivePricing.rates || item.standardPricing.rates;
   return {
-    mode: 'inherit',
-    currency: item.effectivePricing.currency || fallbackCurrency,
-    input: reference?.input ? String(reference.input) : '',
-    output: reference?.output ? String(reference.output) : '',
-    cacheRead: reference?.cacheRead ? String(reference.cacheRead) : '',
-    cacheWrite: reference?.cacheWrite ? String(reference.cacheWrite) : '',
-    recalculate: 'unpriced',
+    ...modelPricingDraft(item.pricing, item.effectivePricing, item.providerMultiplier, fallbackCurrency),
+    recalculate: 'none',
   };
 }
 
@@ -80,8 +54,19 @@ export function ModelPricingPanel({
   const [displayCurrency, setDisplayCurrency] = useState<UsageCurrency>('USD');
   const [fxRateInput, setFxRateInput] = useState('7.2');
   const [savingCurrency, setSavingCurrency] = useState(false);
+  const priceEditor = useRef<HTMLDivElement>(null);
+  const priceTrigger = useRef<HTMLButtonElement | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draft, setDraft] = useState<InlinePriceDraft | null>(null);
+  useEffect(() => {
+    if (editingId && priceEditor.current) {
+      priceEditor.current.scrollIntoView({ block: 'nearest' });
+      priceEditor.current.querySelector<HTMLElement>('input:enabled, .pi-select-trigger:enabled, button:enabled')?.focus({ preventScroll: true });
+    } else if (!editingId) {
+      if (document.activeElement === document.body) priceTrigger.current?.focus({ preventScroll: true });
+      priceTrigger.current = null;
+    }
+  }, [editingId]);
   const [savingPrice, setSavingPrice] = useState(false);
 
   const loadOverview = useCallback(async (forceRefresh = false) => {
@@ -187,17 +172,7 @@ export function ModelPricingPanel({
     if (!draft && !resetToInherit) return;
     setSavingPrice(true);
     try {
-      let pricingPayload: ModelPricingConfig | null = null;
-      if (!resetToInherit && draft && draft.mode !== 'inherit') {
-        pricingPayload = {
-          billingMode: draft.mode,
-          currency: draft.currency,
-          input: draft.mode === 'auto' ? Math.max(0, Number(draft.input) || 0) : 0,
-          output: draft.mode === 'auto' ? Math.max(0, Number(draft.output) || 0) : 0,
-          cacheRead: draft.mode === 'auto' ? Math.max(0, Number(draft.cacheRead) || 0) : 0,
-          cacheWrite: draft.mode === 'auto' ? Math.max(0, Number(draft.cacheWrite) || 0) : 0,
-        };
-      }
+      const pricingPayload = !resetToInherit && draft ? modelPricingPayload(draft) : null;
       const result = await window.piApi.saveModelPricing({
         providerId: item.providerId,
         modelId: item.modelId,
@@ -205,13 +180,13 @@ export function ModelPricingPanel({
         recalculate: resetToInherit ? 'none' : (draft?.recalculate || 'none'),
       });
       const recalcNote = result.recalculatedCount > 0 ? `，已重算 ${result.recalculatedCount} 条历史请求` : '';
-      showToast(resetToInherit ? '已恢复继承来源与目录单价' : `模型单价已保存${recalcNote}`, 'success');
+      showToast(resetToInherit ? '已恢复跟随来源设置' : `模型计费设置已保存${recalcNote}`, 'success');
       setEditingId(null);
       setDraft(null);
       onPricingChanged?.(item.providerId);
       await loadOverview(false);
     } catch (err) {
-      showToast(`保存单价失败：${errorText(err)}`, 'error');
+      showToast(`保存计费设置失败：${errorText(err)}`, 'error');
     } finally {
       setSavingPrice(false);
     }
@@ -227,7 +202,7 @@ export function ModelPricingPanel({
         : provider.billingMode === 'free'
           ? '免费 / 本地'
           : provider.pricingMultiplier !== 1
-            ? `倍率 ×${provider.pricingMultiplier}`
+            ? `默认 ×${provider.pricingMultiplier}`
             : undefined,
     })),
   ], [snapshot?.providers]);
@@ -369,16 +344,17 @@ export function ModelPricingPanel({
               {filteredItems.map((item) => {
                 const activePricing = priceView === 'standard' ? item.standardPricing : item.effectivePricing;
                 const isEditing = editingId === item.id;
+                const hasReference = Boolean(item.standardPricing.rates)
+                  && (!item.standardPricing.inferred || snapshot?.providers.find(p => p.id === item.providerId)?.allowInferredPricing !== false);
                 const showSpecialSpan = activePricing.pricingStatus === 'plan'
                   || activePricing.pricingStatus === 'free'
                   || (activePricing.pricingStatus === 'unpriced' && !activePricing.rates);
-                const statusBadge = item.pricing
-                  ? '自定义'
-                  : priceView === 'effective' && activePricing.providerMultiplier !== 1 && activePricing.rates
-                    ? `×${activePricing.providerMultiplier}`
-                    : activePricing.rates?.tiers?.length
-                      ? '含阶梯价'
-                      : '';
+                const statusBadge = activePricing.modelMultiplier !== undefined
+                  ? `模型 ×${activePricing.modelMultiplier}`
+                  : activePricing.providerMultiplier !== 1 && activePricing.rates
+                    ? `来源 ×${activePricing.providerMultiplier}`
+                    : activePricing.pricingStatus === 'user_override'
+                      ? '手填单价' : activePricing.rates?.tiers?.length ? '含阶梯价' : '';
                 const statusTitle = formatPricingStatusText(activePricing);
                 const inputRate = formatUnitRate(activePricing.rates?.input, activePricing.currency, displayCurrency, fxRate, { fixedDecimals: 2 });
                 const outputRate = formatUnitRate(activePricing.rates?.output, activePricing.currency, displayCurrency, fxRate, { fixedDecimals: 2 });
@@ -410,6 +386,7 @@ export function ModelPricingPanel({
                               {item.providerName}
                             </button>
                           )}
+                          {activePricing.inferred && <span title={activePricing.matchedRef}>参考估算</span>}
                           {item.contextWindow && (
                             <span>{tokenLabel(item.contextWindow)} 上下文</span>
                           )}
@@ -452,7 +429,7 @@ export function ModelPricingPanel({
                           aria-label={`编辑 ${item.name} 的单价`}
                           aria-expanded={isEditing}
                           title={isEditing ? '收起单价编辑' : '编辑单价'}
-                          onClick={() => openInlineEditor(item)}
+                          onClick={event => { priceTrigger.current = event.currentTarget; openInlineEditor(item); }}
                         >
                           {isEditing ? <X aria-hidden="true" /> : <PencilLine aria-hidden="true" />}
                         </button>
@@ -462,90 +439,15 @@ export function ModelPricingPanel({
                     {isEditing && draft && (
                       <tr className="model-pricing-editor-row">
                         <td colSpan={totalColCount}>
-                          <div className="model-pricing-inline-editor">
+                          <div ref={priceEditor} className="model-pricing-inline-editor">
                             <div className="model-pricing-editor-grid">
-                              <div className="settings-field">
-                                <span>计费方式</span>
-                                <Select
-                                  label="模型计费方式"
-                                  value={draft.mode}
-                                  disabled={savingPrice}
-                                  onChange={(value) => setDraft((current) => current ? { ...current, mode: value as EditorBillingMode } : current)}
-                                  options={[
-                                    { value: 'inherit', label: '继承来源 / 目录自动匹配' },
-                                    { value: 'auto', label: '自定义按量单价' },
-                                    { value: 'plan', label: '套餐 / 订阅内' },
-                                    { value: 'free', label: '免费 / 本地' },
-                                  ]}
-                                />
-                              </div>
-
-                              {draft.mode === 'auto' && (
-                                <>
-                                  <div className="settings-field">
-                                    <span>单价币种（每百万 Token）</span>
-                                    <Select
-                                      label="单价币种"
-                                      value={draft.currency}
-                                      disabled={savingPrice}
-                                      onChange={(value) => setDraft((current) => current ? { ...current, currency: value as UsageCurrency } : current)}
-                                      options={[
-                                        { value: 'USD', label: '美元 ($ / 1M)' },
-                                        { value: 'CNY', label: '人民币 (¥ / 1M)' },
-                                      ]}
-                                    />
-                                  </div>
-                                  <label className="settings-field">
-                                    <span>输入单价</span>
-                                    <input
-                                      type="number"
-                                      step="any"
-                                      min="0"
-                                      disabled={savingPrice}
-                                      value={draft.input}
-                                      placeholder="0"
-                                      onChange={(event) => setDraft((current) => current ? { ...current, input: event.target.value } : current)}
-                                    />
-                                  </label>
-                                  <label className="settings-field">
-                                    <span>输出单价</span>
-                                    <input
-                                      type="number"
-                                      step="any"
-                                      min="0"
-                                      disabled={savingPrice}
-                                      value={draft.output}
-                                      placeholder="0"
-                                      onChange={(event) => setDraft((current) => current ? { ...current, output: event.target.value } : current)}
-                                    />
-                                  </label>
-                                  <label className="settings-field">
-                                    <span>缓存读取</span>
-                                    <input
-                                      type="number"
-                                      step="any"
-                                      min="0"
-                                      disabled={savingPrice}
-                                      value={draft.cacheRead}
-                                      placeholder="0"
-                                      onChange={(event) => setDraft((current) => current ? { ...current, cacheRead: event.target.value } : current)}
-                                    />
-                                  </label>
-                                  <label className="settings-field">
-                                    <span>缓存写入</span>
-                                    <input
-                                      type="number"
-                                      step="any"
-                                      min="0"
-                                      disabled={savingPrice}
-                                      value={draft.cacheWrite}
-                                      placeholder="0"
-                                      onChange={(event) => setDraft((current) => current ? { ...current, cacheWrite: event.target.value } : current)}
-                                    />
-                                  </label>
-                                </>
-                              )}
-
+                              <ModelPricingFields draft={draft} disabled={savingPrice}
+                                sourceMode={item.providerBillingMode} sourceMultiplier={item.providerMultiplier}
+                                unpriced={!hasReference}
+                                preview={draft.mode === 'multiplier' && hasReference
+                                  ? formatMultiplierPreview(item.standardPricing, Number(draft.multiplier), displayCurrency, fxRate)
+                                  : undefined}
+                                onChange={change => setDraft(current => current ? { ...current, ...change } : current)} />
                               <div className="settings-field">
                                 <span>历史请求费用</span>
                                 <Select
@@ -554,8 +456,8 @@ export function ModelPricingPanel({
                                   disabled={savingPrice}
                                   onChange={(value) => setDraft((current) => current ? { ...current, recalculate: value as InlinePriceDraft['recalculate'] } : current)}
                                   options={[
-                                    { value: 'unpriced', label: '同时补算未定价历史' },
-                                    { value: 'all', label: '重算该模型全部历史' },
+                                    { value: 'unpriced', label: '补算未定价和参考估算记录' },
+                                    { value: 'all', label: '重算历史（保留实付）' },
                                     { value: 'none', label: '仅对后续请求生效' },
                                   ]}
                                 />
@@ -564,8 +466,8 @@ export function ModelPricingPanel({
 
                             <div className="model-pricing-editor-footer">
                               <div className="model-pricing-editor-meta">
-                                {item.effectivePricing.matchedRef && (
-                                  <span>匹配目录：<code>{item.effectivePricing.matchedRef}</code></span>
+                                {hasReference && item.standardPricing.matchedRef && (draft.mode === 'inherit' || draft.mode === 'multiplier') && (
+                                  <span>{item.standardPricing.inferred ? '参考模型' : '匹配目录'} <code>{item.standardPricing.matchedRef}</code></span>
                                 )}
                                 {item.pricing && (
                                   <button
@@ -574,7 +476,7 @@ export function ModelPricingPanel({
                                     disabled={savingPrice}
                                     onClick={() => void saveInlinePrice(item, true)}
                                   >
-                                    <RotateCcw aria-hidden="true" />恢复继承目录价
+                                    <RotateCcw aria-hidden="true" />恢复跟随来源
                                   </button>
                                 )}
                               </div>
@@ -594,7 +496,7 @@ export function ModelPricingPanel({
                                   onClick={() => void saveInlinePrice(item, false)}
                                 >
                                   {savingPrice && <LoadingIndicator />}
-                                  保存单价
+                                  保存计费设置
                                 </button>
                               </div>
                             </div>

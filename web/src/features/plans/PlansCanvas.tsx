@@ -1,6 +1,7 @@
+import { PageLoading } from '../../shared/ui/PageLoading';
+import { FeatureEmptyState } from '../../shared/ui/StudioArtwork';
 import {
   AlertTriangle,
-  ArrowRight,
   CalendarDays,
   Check,
   ChevronLeft,
@@ -27,7 +28,7 @@ import { PlanCalendar } from './PlanCalendar';
 import { PlanDetailDrawer } from './PlanDetailDrawer';
 import { PlanEditor } from './PlanEditor';
 import { PlanRuns } from './PlanRuns';
-import { PlanHeroSculpture, PlanStageFrame, PlanWorkspaceShell } from './PlansStage';
+import { PlanStageFrame, PlanWorkspaceShell } from './PlansStage';
 import { PlanTemplatesDialog } from './PlanTemplates';
 import {
   formatRelativeCountdown,
@@ -58,12 +59,10 @@ import { ActionMenu } from '../../shared/ui/ActionMenu';
 import { addPickerDays, isoDay, parseIsoDay, todayIsoDay } from '../../shared/ui/date-picker';
 import { useActionConfirmation } from '../../shared/ui/ConfirmDialog';
 import { errorText } from '../../shared/lib/error-text';
-import { LoadingState } from '../../shared/ui/LoadingState';
 import { Select } from '../../shared/ui/Select';
 import { SettingsEmptyState } from '../../shared/settings/SettingsEmptyState';
-import { FilterEmptyBadge } from '../../shared/settings/SettingsEmptyVisuals';
 import type { PlanAction, PlanRun, PlanWeek, StudioPlan } from '../../types/plans';
-import type { PlansView } from '../../shell/sidebar/AppSidebar';
+import type { PlansView } from '../../shell/layout/app-shell-config';
 import { ShellHeader } from '../../shell/layout/ShellLayout';
 import type { PiWorkspace } from '../../shell/layout/app-types';
 import './styles/plans-stage.css';
@@ -89,6 +88,7 @@ export function PlansCanvas({ view, onViewChange, workspaces, currentWorkspace, 
   const [revision, setRevision] = useState(0);
   const [loadError, setLoadError] = useState('');
   const [draft, setDraft] = useState<Partial<StudioPlan> | null>(null);
+  const [quickEdit, setQuickEdit] = useState(false);
   const [inspectPlanId, setInspectPlanId] = useState<string | null>(null);
   const [showTemplates, setShowTemplates] = useState(false);
   const [menu, setMenu] = useState<{ id: string; anchor: HTMLElement } | null>(null);
@@ -313,61 +313,21 @@ export function PlansCanvas({ view, onViewChange, workspaces, currentWorkspace, 
             onBackToPlans={() => onViewChange('schedule')}
           />
         ) : !plans && !loadError ? (
-          <div className="plans-loading-center">
-            <LoadingState variant="section">正在读取计划…</LoadingState>
-          </div>
-        ) : isEmptySchedule ? (
+          <PageLoading onRetry={() => setRevision(n => n + 1)}>正在读取计划…</PageLoading>
+        ) : isEmptySchedule || isEmptyPlans ? (
           <PlanStageFrame>
-            <section className="ps-empty-centered">
-              <PlanHeroSculpture art="schedule" />
-              <div className="ps-empty-copy">
-                <h1 className="ps-stage-title">还没有执行日程</h1>
-                <p className="ps-stage-sub">
-                  新建计划后，可以在这里查看它什么时候运行。
-                </p>
-              </div>
-              <div className="ps-stage-actions">
-                <button type="button" className="ps-cta-primary" onClick={createPlan}>
-                  <Plus aria-hidden="true" />
-                  <span>新建计划</span>
-                  <ArrowRight aria-hidden="true" />
-                </button>
-                <button type="button" className="ps-cta-glass" onClick={() => setShowTemplates(true)}>
-                  <LayoutTemplate aria-hidden="true" />
-                  <span>浏览模板库</span>
-                </button>
-              </div>
-            </section>
-          </PlanStageFrame>
-        ) : isEmptyPlans ? (
-          <PlanStageFrame>
-            <section className="ps-empty-gallery">
-              <div className="ps-empty-gallery-copy">
-                <h1 className="ps-stage-title">还没有计划</h1>
-                <p className="ps-stage-sub">
-                  设置任务和时间，让 AI 定时帮你完成。
-                </p>
-                <div className="ps-stage-actions">
-                  <button type="button" className="ps-cta-primary" onClick={createPlan}>
-                    <Plus aria-hidden="true" />
-                    <span>新建计划</span>
-                    <ArrowRight aria-hidden="true" />
-                  </button>
-                  <button type="button" className="ps-cta-glass" onClick={() => setShowTemplates(true)}>
-                    <LayoutTemplate aria-hidden="true" />
-                    <span>从模板创建</span>
-                  </button>
-                </div>
-              </div>
-
-              <div className="ps-empty-gallery-visual">
-                <PlanHeroSculpture art="plans" />
-              </div>
-            </section>
+            <FeatureEmptyState scene={isEmptySchedule ? 'schedule' : 'plans'}
+              title={isEmptySchedule ? '日程尚空，等待第一笔安排' : '把规律的事，交给时间'}>
+              <button type="button" className="ps-cta-primary" onClick={createPlan}>
+                <Plus aria-hidden="true" />新建计划
+              </button>
+              <button type="button" className="ps-cta-glass" data-secondary onClick={() => setShowTemplates(true)}>
+                <LayoutTemplate aria-hidden="true" />{isEmptySchedule ? '浏览模板库' : '从模板创建'}
+              </button>
+            </FeatureEmptyState>
           </PlanStageFrame>
         ) : (
           <PlanWorkspaceShell
-            art={view === 'schedule' ? 'schedule' : 'plans'}
             title={pageTitle}
             count={plans?.length ?? 0}
             statusPill={
@@ -540,7 +500,7 @@ export function PlansCanvas({ view, onViewChange, workspaces, currentWorkspace, 
                   <SettingsEmptyState
                     variant="inline"
                     role="status"
-                    visual={<FilterEmptyBadge />}
+                    scene="search"
                     title="暂无匹配计划"
                     description="可调整上方状态或搜索条件。"
                   />
@@ -728,27 +688,20 @@ export function PlansCanvas({ view, onViewChange, workspaces, currentWorkspace, 
       <PlanDetailDrawer
         plan={inspectedPlan}
         iconValue={iconMap[inspectedPlan.id]}
-        index={inspectIndex}
-        total={inspectPool.length}
         pending={pending}
         revision={revision}
         workspaceName={workspaceName}
         onClose={() => setInspectPlanId(null)}
-        onStep={(delta) => {
-          const nextIdx = inspectIndex + delta;
-          if (nextIdx >= 0 && nextIdx < inspectPool.length) {
-            setInspectPlanId(inspectPool[nextIdx].id);
-          }
-        }}
         onAction={act}
         onConfirmRisk={confirmPlanRisk}
-        onEdit={(plan) => setDraft(plan)}
+        onEdit={(plan, quick) => { setQuickEdit(!!quick); setDraft(plan); }}
         onDelete={removePlan}
         onOpenAllRuns={(id) => showHistory(id)}
       />
     )}
     {showTemplates && (
       <PlanTemplatesDialog
+        editing={!!draft}
         onClose={() => setShowTemplates(false)}
         onSelect={(template) => setDraft(template)}
       />
@@ -756,9 +709,14 @@ export function PlansCanvas({ view, onViewChange, workspaces, currentWorkspace, 
     {draft && (
       <PlanEditor
         initial={draft}
+        quick={quickEdit}
         workspaces={workspaces}
         currentWorkspace={currentWorkspace}
-        onClose={() => setDraft(null)}
+        onClose={saved => {
+          if (saved) setShowTemplates(false);
+          setQuickEdit(false);
+          setDraft(null);
+        }}
         onChooseWorkspace={async () => {
           const cwd = await window.piApi.chooseWorkspace();
           if (cwd) await onReloadProjects();

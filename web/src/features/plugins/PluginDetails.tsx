@@ -1,3 +1,5 @@
+import { PathLabel } from '../../shared/files/PathLabel';
+import { DrawerTools } from '../../shared/ui/SideDrawer';
 import {
   ArrowLeft,
   ArrowUpCircle,
@@ -136,7 +138,7 @@ function PackageResources({
       <li key="ext:root">
         <div className="plugin-resource-row-head">
           <strong>{extensionInfo?.name || '界面扩展'}</strong>
-          {extensionInfo?.path && <code>{extensionInfo.path}</code>}
+          {extensionInfo?.path && <PathLabel path={extensionInfo.path} />}
         </div>
         {extensionInfo?.description && <small>{extensionInfo.description}</small>}
       </li>,
@@ -172,7 +174,7 @@ function PackageResources({
       entries: skillItems?.length
         ? skillItems.map(item => (
           <li key={item.path}>
-            <code>{item.name || item.path}</code>
+            {item.name ? <code>{item.name}</code> : <PathLabel path={item.path} />}
             {item.description && <small>{item.description}</small>}
           </li>
         ))
@@ -476,7 +478,7 @@ export function PluginDetail({
     return (
       <section className="plugin-detail-page is-drawer" aria-label={`插件 ${item.name}`}>
         <div className="plugin-detail-drawer-head">
-          <div className="plugin-drawer-topbar">
+          <div className="plugin-drawer-topbar" data-panel-bar>
             <div className="plugin-drawer-id-group">
               <HintButton
                 className="plugin-drawer-id-chip"
@@ -492,6 +494,7 @@ export function PluginDetail({
               {listing && <span className="plugin-drawer-source-meta">{listing.sourceName}</span>}
             </div>
             <div className="plugin-drawer-window-controls">
+              <DrawerTools />
               {item.homepage && (
                 <HintButton
                   className="icon-button"
@@ -536,22 +539,23 @@ export function PluginDetail({
                 )}
               </div>
               {description && <p className="plugin-detail-summary">{description}</p>}
-              {badges.length > 0 && (
-                <div className="plugin-detail-badges is-inline" aria-label="包含能力">
-                  {badges.map(badge => (
-                    <button
-                      type="button"
-                      className="plugin-detail-badge"
-                      key={badge.kind}
-                      onClick={() => setSection('resources')}
-                    >
-                      {badge.label}
-                    </button>
-                  ))}
-                </div>
-              )}
             </div>
           </div>
+
+          {badges.length > 0 && (
+            <div className="plugin-detail-badges" aria-label="包含能力">
+              {badges.map(badge => (
+                <button
+                  type="button"
+                  className="plugin-detail-badge"
+                  key={badge.kind}
+                  onClick={() => setSection('resources')}
+                >
+                  {badge.label}
+                </button>
+              ))}
+            </div>
+          )}
 
           {(listing || installed) && (
             <div className="plugin-drawer-actionbar" role="group" aria-label="插件操作">

@@ -79,7 +79,7 @@ export function QrScannerModal({ visible, theme, onScanned, onClose }: QrScanner
               <View style={[styles.corner, styles.br]} />
             </View>
             <Text style={styles.hint}>
-              {scanError || '将桌面端「远程控制 → 发起配对」二维码置于框内'}
+              {scanError || '将电脑端「能力中心 → 扫码配对」生成的二维码置于框内'}
             </Text>
           </View>
         )}

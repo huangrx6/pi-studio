@@ -1,330 +1,43 @@
-/* The document paints this before React or workspace data is ready. */
+/* Paint the same mark before React mounts and in the window toolbar. */
+.studio-weave {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  flex: none;
+  background: var(--accent);
+  mask: url('../../../../assets/pi-mark.svg') center / contain no-repeat;
+}
 .launch-screen {
-  --launch-duration: 1850ms;
-  --launch-snap: cubic-bezier(.22, 1.18, .36, 1);
-  --launch-glide: cubic-bezier(.22, 1, .36, 1);
-  --launch-ink: var(--text);
-  --launch-fill: color-mix(in srgb, var(--accent) 40%, var(--surface-floating));
-  --launch-cube-fill: var(--accent);
-  --launch-extrude: var(--text);
   position: fixed;
   inset: 0;
   z-index: 10000;
   display: grid;
   place-items: center;
-  overflow: hidden;
-  color: var(--text);
   background: var(--surface-chrome);
+  color: var(--text);
   user-select: none;
   -webkit-app-region: drag;
 }
-
-:root[data-theme='dark'] .launch-screen {
-  --launch-ink: var(--bg);
-  --launch-fill: color-mix(in srgb, var(--accent) 42%, var(--text));
-  --launch-cube-fill: var(--accent);
-  --launch-extrude: color-mix(in srgb, var(--accent) 78%, var(--bg));
-}
-
-.launch-stage {
-  display: grid;
-  place-items: center;
-  padding: var(--space-6);
-}
-
-.launch-lockup {
-  --lockup-shift: 108px;
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-5);
-}
-
-.launch-mark-wrap {
-  position: relative;
-  width: 86px;
-  height: 82px;
-  flex: none;
-}
-
-.launch-mark-svg {
-  display: block;
-  width: 100%;
-  height: 100%;
-  overflow: visible;
-}
-
-/* Default visual style: 3D Sculpture — crisp upright architectural π. with refined glow.
-   Alternate visual style (data-visual-style="pop3d"): bold outline + solid 6px 3D extrusion + kinetic italic. */
-.launch-sculpt {
-  transform-box: fill-box;
-  transform-origin: center;
-  transform: none;
-  filter: drop-shadow(0 12px 24px var(--shadow-color));
-}
-
-.launch-part {
-  transform-box: fill-box;
-  transform-origin: center;
-}
-
-.launch-outline-layer {
-  opacity: 0;
-  fill: var(--launch-ink);
-  stroke: var(--launch-ink);
-  stroke-width: 6.4;
-  stroke-linejoin: round;
-}
-
-.launch-body-fill {
-  fill: var(--text);
-}
-
-.launch-cube-fill {
-  fill: var(--launch-cube-fill);
-}
-
-.launch-wordmark-clip {
-  overflow: hidden;
-  padding: var(--space-2) var(--space-3) var(--space-2) var(--space-1);
-  margin: calc(var(--space-2) * -1) calc(var(--space-3) * -1) calc(var(--space-2) * -1) calc(var(--space-1) * -1);
-}
-
 .launch-wordmark {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 0.2em;
-  font-family: var(--font);
-  font-size: calc(var(--text-display) * 1.78);
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-family: -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  font-size: var(--text-title);
   font-weight: var(--weight-semibold);
-  font-style: normal;
-  line-height: 1;
-  letter-spacing: -.04em;
-  white-space: nowrap;
-  -webkit-font-smoothing: antialiased;
+  letter-spacing: .1em;
 }
-
-.launch-word-studio {
-  color: color-mix(in srgb, var(--text) 76%, var(--muted));
-}
-
-/* Pop3D (粗描边潮酷风): seamless bold ink outline, solid 6px 3D extrusion & heavy italic wordmark. */
-:root[data-visual-style='pop3d'] .launch-sculpt {
-  transform: skewX(-8deg);
-  filter:
-    drop-shadow(1px 1.15px 0 var(--launch-extrude))
-    drop-shadow(1px 1.15px 0 var(--launch-extrude))
-    drop-shadow(1px 1.15px 0 var(--launch-extrude))
-    drop-shadow(1px 1.15px 0 var(--launch-extrude))
-    drop-shadow(1px 1.15px 0 var(--launch-extrude))
-    drop-shadow(1px 1.15px 0 var(--launch-extrude));
-}
-
-:root[data-visual-style='pop3d'] .launch-outline-layer {
-  opacity: 1;
-}
-
-:root[data-visual-style='pop3d'] .launch-body-fill {
-  fill: var(--launch-fill);
-}
-
-:root[data-visual-style='pop3d'] .launch-wordmark {
-  gap: 0.16em;
-  font-size: calc(var(--text-display) * 1.92);
-  font-weight: var(--weight-bold);
-  font-style: italic;
-  letter-spacing: -.055em;
-  -webkit-text-stroke: 0.9px currentColor;
-}
-
-:root[data-visual-style='pop3d'] .launch-word-studio {
-  color: color-mix(in srgb, var(--text) 86%, var(--muted));
-}
-
-@media (forced-colors: active) {
-  .launch-sculpt {
-    filter: none;
-  }
-
-  .launch-outline-layer {
-    fill: CanvasText;
-    stroke: CanvasText;
-  }
-
-  .launch-body-fill {
-    fill: Canvas;
-  }
-
-  .launch-cube-fill {
-    fill: Highlight;
-  }
-
-  .launch-wordmark {
-    -webkit-text-stroke: 0;
-  }
-}
-
+.launch-wordmark .studio-weave { width: 44px; height: 44px; }
 @media (prefers-reduced-motion: no-preference) {
-  .launch-mark-wrap {
-    animation: launch-mark-slide var(--launch-duration) var(--launch-glide) both;
+  :root:not([data-reduced-motion="true"]) .launch-wordmark {
+    animation: launch-wordmark-reveal 320ms cubic-bezier(.2,.75,.25,1) both;
   }
-
-  .launch-mark-svg {
-    animation: launch-mark-impact var(--launch-duration) var(--launch-snap) both;
-  }
-
-  .launch-leg-left {
-    animation: launch-leg-left-in var(--launch-duration) var(--launch-snap) both;
-  }
-
-  .launch-leg-right {
-    animation: launch-leg-right-in var(--launch-duration) var(--launch-snap) both;
-  }
-
-  .launch-beam {
-    animation: launch-beam-in var(--launch-duration) var(--launch-snap) both;
-  }
-
-  .launch-cube {
-    animation:
-      launch-cube-in var(--launch-duration) var(--launch-snap) both,
-      launch-cube-wait 1.35s ease-in-out var(--launch-duration) infinite;
-  }
-
-  .launch-wordmark {
-    animation: launch-wordmark-reveal var(--launch-duration) var(--launch-glide) both;
+  :root:not([data-reduced-motion="true"]) .launch-wordmark .studio-weave {
+    animation: launch-wait 1.6s 300ms ease-in-out infinite;
   }
 }
-
-/* Twin chunky blocks pop apart, then slam inward and stretch into the π pillars. */
-@keyframes launch-leg-left-in {
-  0% {
-    opacity: 0;
-    transform: translate(-26px, 5px) scale(0.45, 0.34) rotate(-14deg);
-  }
-  15% {
-    opacity: 1;
-    transform: translate(-18px, 0) scale(1.06, 0.42) rotate(-7deg);
-  }
-  26% {
-    opacity: 1;
-    transform: translate(-13px, 0) scale(1.02, 0.48) rotate(-3deg);
-  }
-  37% {
-    opacity: 1;
-    transform: translate(2px, 0) scale(0.94, 1.08) rotate(1.5deg);
-  }
-  47%, 100% {
-    opacity: 1;
-    transform: translate(0, 0) scale(1, 1) rotate(0deg);
-  }
-}
-
-@keyframes launch-leg-right-in {
-  0% {
-    opacity: 0;
-    transform: translate(26px, 5px) scale(0.45, 0.34) rotate(14deg);
-  }
-  15% {
-    opacity: 1;
-    transform: translate(18px, 0) scale(1.06, 0.42) rotate(7deg);
-  }
-  26% {
-    opacity: 1;
-    transform: translate(13px, 0) scale(1.02, 0.48) rotate(3deg);
-  }
-  37% {
-    opacity: 1;
-    transform: translate(-2px, 0) scale(0.94, 1.08) rotate(-1.5deg);
-  }
-  47%, 100% {
-    opacity: 1;
-    transform: translate(0, 0) scale(1, 1) rotate(0deg);
-  }
-}
-
-/* Heavy top beam slams across right as the pillars collide. */
-@keyframes launch-beam-in {
-  0%, 24% {
-    opacity: 0;
-    transform: translateY(-10px) scaleX(0);
-  }
-  36% {
-    opacity: 1;
-    transform: translateY(2px) scaleX(1.08);
-  }
-  46%, 100% {
-    opacity: 1;
-    transform: translateY(0) scaleX(1);
-  }
-}
-
-/* Chunky accent cursor block pops into the bottom-right corner with elastic bounce. */
-@keyframes launch-cube-in {
-  0%, 34% {
-    opacity: 0;
-    transform: translate(-16px, -14px) scale(0) rotate(-32deg);
-  }
-  46% {
-    opacity: 1;
-    transform: translate(2.5px, 1.5px) scale(1.24) rotate(8deg);
-  }
-  55%, 100% {
-    opacity: 1;
-    transform: translate(0, 0) scale(1) rotate(0deg);
-  }
-}
-
-/* Whole-emblem squash-and-stretch on impact. */
-@keyframes launch-mark-impact {
-  0%, 30% { transform: scale(1, 1); }
-  37% { transform: scale(1.1, 0.91); }
-  45% { transform: scale(0.96, 1.05); }
-  53%, 100% { transform: scale(1, 1); }
-}
-
-/* Mark begins dead-center, then glides left to unveil the heavy italic wordmark. */
-@keyframes launch-mark-slide {
-  0%, 54% {
-    transform: translateX(var(--lockup-shift)) rotate(0deg);
-  }
-  72% {
-    transform: translateX(-5px) rotate(-3.5deg);
-  }
-  84%, 100% {
-    transform: translateX(0) rotate(0deg);
-  }
-}
-
-/* Heavy italic Pi Studio wordmark unmasks briskly from behind the emblem. */
 @keyframes launch-wordmark-reveal {
-  0%, 56% {
-    opacity: 0;
-    transform: translateX(-40px) skewX(-6deg);
-    clip-path: inset(-18% 100% -18% 0);
-  }
-  62% {
-    opacity: 1;
-  }
-  80% {
-    opacity: 1;
-    transform: translateX(4px) skewX(1.5deg);
-    clip-path: inset(-18% -8% -18% 0);
-  }
-  90%, 100% {
-    opacity: 1;
-    transform: translateX(0) skewX(0deg);
-    clip-path: inset(-18% -8% -18% 0);
-  }
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: none; }
 }
-
-/* Living pulse if runtime startup continues past the intro reveal. */
-@keyframes launch-cube-wait {
-  0%, 100% {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
-  50% {
-    opacity: 0.52;
-    transform: translateY(-3px) scale(0.9);
-  }
-}
+@keyframes launch-wait { 50% { opacity: .64; transform: translateY(-3px); } }

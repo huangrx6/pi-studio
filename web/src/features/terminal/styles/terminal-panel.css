@@ -431,9 +431,66 @@
   height: var(--icon-xs);
 }
 
+.terminal-port-badge {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  flex: none;
+  padding: 0 6px;
+  border-radius: var(--radius-tag);
+  background: var(--tint-neutral);
+  color: var(--muted);
+  font: var(--text-caption)/1 var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+.terminal-panel.has-custom-theme .terminal-port-badge {
+  background: color-mix(in srgb, var(--terminal-fg) 10%, transparent);
+  color: color-mix(in srgb, var(--terminal-fg) 72%, transparent);
+}
+.terminal-panel.is-embedded:not(.has-custom-theme) {
+  background: var(--transparent);
+}
+.terminal-panel.is-embedded .terminal-toolbar {
+  padding: 0 var(--space-3) 0 var(--space-5);
+}
+.terminal-panel.is-embedded .terminal-search {
+  padding: 6px var(--space-3) 6px var(--space-5);
+}
+.terminal-panel.is-embedded .terminal-stage {
+  margin: var(--space-2) var(--space-3) var(--space-3);
+  padding: 2px var(--space-2) var(--space-2);
+}
+.terminal-panel.is-embedded[data-padding='compact'] .terminal-stage {
+  margin: var(--space-1) var(--space-3) var(--space-2);
+  padding: var(--space-1) var(--space-2);
+}
+.terminal-panel.is-embedded:not(.has-custom-theme) .terminal-toolbar,
+.terminal-panel.is-embedded:not(.has-custom-theme) .terminal-search {
+  background: var(--transparent);
+}
+.terminal-panel.is-embedded .terminal-toolbar > button.terminal-hibernate-btn {
+  display: inline-flex;
+  width: auto;
+  height: 26px;
+  align-items: center;
+  gap: 4px;
+  padding: 0 var(--space-2);
+  font-size: var(--text-caption);
+  font-weight: var(--weight-medium);
+}
+.terminal-panel.is-embedded .terminal-toolbar > button.terminal-hibernate-btn.is-wake {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.terminal-panel.is-embedded .terminal-toolbar > button.terminal-hibernate-btn svg {
+  width: var(--icon-xs);
+  height: var(--icon-xs);
+}
+
 /* 工具窗口较窄时先牺牲 cwd 和 shell 名，把宽度让给按钮。 */
 @container (max-width: 520px) {
-  .terminal-toolbar > code { display: none; }
+  .terminal-toolbar > code,
+  .terminal-port-badge { display: none; }
   .terminal-shell { margin-right: auto; }
 }
 

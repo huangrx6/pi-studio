@@ -1,3 +1,4 @@
+import { PathLabel } from '../../shared/files/PathLabel';
 import { Fragment, lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
@@ -248,7 +249,7 @@ export function RemoteWorkspaceBrowserDrawer({
 
   return (
     <>
-    <SideDrawer
+    <SideDrawer customHeader
       label={`${workspace.name} 远程文件`}
       size="xl"
       onClose={onClose}
@@ -267,7 +268,7 @@ export function RemoteWorkspaceBrowserDrawer({
       {({ requestClose }) => (
         <div className="remote-ide-shell">
           {/* Unified Top Bar */}
-          <header className="remote-ide-header">
+          <header className="remote-ide-header" data-panel-bar>
             <div className="remote-ide-title-wrap">
               <FolderOpen className="remote-ide-title-icon" aria-hidden="true" />
               <h2>{workspace.name}</h2>
@@ -330,7 +331,7 @@ export function RemoteWorkspaceBrowserDrawer({
           </header>
 
           {/* Split IDE Workspace */}
-          <div className="remote-ide-split">
+          <div data-panel-workspace className="remote-ide-split">
             {/* Left File Explorer */}
             <aside className="remote-ide-explorer" aria-label="服务器目录树">
               <div className="remote-ide-filter">
@@ -433,7 +434,7 @@ export function RemoteWorkspaceBrowserDrawer({
                   <div className="remote-ide-tabbar">
                     <div className="remote-ide-tab-file">
                       <FileCode2 aria-hidden="true" />
-                      <code>{openFile.path}</code>
+                      <PathLabel path={openFile.path} />
                       {isDirty && <span className="remote-ide-dirty-dot" title="有未保存的更改" />}
                     </div>
                     <div className="remote-ide-tab-actions">

@@ -16,11 +16,76 @@ import { MarkdownPathLink } from './MarkdownPathLink';
 import { localHrefPath, resolvePathToken } from '../files/file-path-links.ts';
 import { hasMarkdownCode } from './markdown-code.ts';
 import { copyMarkdownSource } from './markdown-copy';
+import { decodeMathCodeToken, protectMarkdownMath } from './markdown-math.ts';
 import {
   loadMarkdownHighlighter,
   loadedMarkdownHighlighter,
   type MarkdownHighlighterPlugin,
 } from './markdown-highlighter-loader';
+
+type KatexApi = typeof import('katex').default;
+let loadedKatex: KatexApi | null = null;
+let katexPromise: Promise<KatexApi> | null = null;
+
+function loadKatex(): Promise<KatexApi> {
+  if (loadedKatex) return Promise.resolve(loadedKatex);
+  if (!katexPromise) {
+    katexPromise = import('katex').then((mod) => {
+      loadedKatex = mod.default;
+      return loadedKatex;
+    });
+  }
+  return katexPromise;
+}
+
+const MarkdownMath = memo(function MarkdownMath({ tex, display }: { tex: string; display: boolean }) {
+  const [katex, setKatex] = useState<KatexApi | null>(loadedKatex);
+
+  useEffect(() => {
+    if (katex) return;
+    let active = true;
+    void loadKatex()
+      .then((api) => {
+        if (active) setKatex(() => api);
+      })
+      .catch(() => {
+        // Keep readable raw TeX fallback if katex chunk fails to load.
+      });
+    return () => { active = false; };
+  }, [katex]);
+
+  const html = useMemo(() => {
+    if (!katex) return '';
+    try {
+      return katex.renderToString(tex, {
+        output: 'mathml',
+        displayMode: display,
+        trust: false,
+        throwOnError: false,
+        maxSize: 10,
+        maxExpand: 200,
+        strict: 'ignore',
+      });
+    } catch {
+      return '';
+    }
+  }, [katex, tex, display]);
+
+  if (!html) {
+    return (
+      <span className={display ? 'md-math md-math-display is-fallback' : 'md-math md-math-inline is-fallback'}>
+        {tex}
+      </span>
+    );
+  }
+  return (
+    <span
+      className={display ? 'md-math md-math-display' : 'md-math md-math-inline'}
+      // Safe: rendered by KaTeX with output: 'mathml' and trust: false.
+      dangerouslySetInnerHTML={{ __html: html }}
+    />
+  );
+});
 
 /** Stable plugin lists — ReactMarkdown re-parses the tree when these array identities change. */
 const MARKDOWN_REMARK_PLUGINS = [remarkGfm];
@@ -118,6 +183,13 @@ const components: Components = {
     }}>{content}</a>;
   },
   pre: MarkdownPre,
+  code({ children, className, node: _node, ...props }) {
+    if (!className && typeof children === 'string') {
+      const math = decodeMathCodeToken(children);
+      if (math) return <MarkdownMath tex={math.tex} display={math.display} />;
+    }
+    return <code {...props} className={className}>{children}</code>;
+  },
   img({ src, alt, node: _node, ...props }) {
     const Renderer = useContext(MarkdownImageRenderer);
     const { cwd } = useContext(MarkdownActions);
@@ -187,10 +259,12 @@ export const MarkdownRenderer = memo(function MarkdownRenderer({
     [highlighter, mentionPlugin],
   );
 
+  const preparedSource = useMemo(() => protectMarkdownMath(children), [children]);
+
   return <MarkdownCodeChromeContext.Provider value={codeChrome}>
     <div className="markdown" onCopy={(event) => copyMarkdownSource(event, children)}>
       <ReactMarkdown urlTransform={markdownUrl} components={components} remarkPlugins={MARKDOWN_REMARK_PLUGINS} rehypePlugins={rehypePlugins} skipHtml>
-        {children}
+        {preparedSource}
       </ReactMarkdown>
     </div>
   </MarkdownCodeChromeContext.Provider>;

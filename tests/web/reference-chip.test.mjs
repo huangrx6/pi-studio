@@ -34,9 +34,9 @@ const { ReferenceChip } = compile('features/conversation/composer/ReferenceChip.
 const render = reference => renderToStaticMarkup(React.createElement(ReferenceChip, { reference }));
 
 test('named role chips display the captured portrait and keep the full ID in the transport token', () => {
-  const token = '@[agent:81a1c938-91b8-4a09-9622-ae1b2ec32ef5|sage-braid|资料研究]';
+  const token = '@[agent:81a1c938-91b8-4a09-9622-ae1b2ec32ef5|weave-09|资料研究]';
   const html = render(splitMessageText(token)[0].reference);
-  assert.ok(html.includes('data-portrait="sage-braid"'));
+  assert.ok(html.includes('data-portrait="weave-09"'));
   assert.ok(html.includes('data-reference-token="' + token + '"'));
   assert.match(html, />资料研究<\/span>/u);
 });
@@ -44,7 +44,7 @@ test('named role chips display the captured portrait and keep the full ID in the
 test('composer and message references produce identical chips with complete transport tokens', () => {
   for (const token of [
     '@.qa/', '@src/App.tsx', '@"docs/设计方案 v2.pdf"', '/skill:skill-creator',
-    '#[agent:81a1c938-91b8-4a09-9622-ae1b2ec32ef5|indigo-bob|代码审阅]',
+    '#[agent:81a1c938-91b8-4a09-9622-ae1b2ec32ef5|weave-01|代码审阅]',
     '$[skill:cosmic-split|cosmic-split]', '$[mcp:query-docs|context7%2Fquery-docs]',
     '$[mcp-server:%5B%22%22%2C%22context7%22%5D|context7]',
   ]) {

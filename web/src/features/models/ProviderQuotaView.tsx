@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { CircleAlert, Clock, Gauge, RefreshCw, X } from 'lucide-react';
+import { CircleAlert, Gauge, RefreshCw, X } from 'lucide-react';
 import { DetailDialog } from '../../shared/ui/DetailDialog';
 import { LoadingIndicator, LoadingState } from '../../shared/ui/LoadingState';
 import type { ProviderQuotaSnapshot, QuotaMetric } from '../../types/provider-quota';
@@ -38,37 +38,6 @@ function isTimeLike(metric: QuotaMetric): boolean {
   return Boolean(metric.value && /\d{2}\/\d{2}\s+\d{2}:\d{2}|\d{4}[/-]\d{2}[/-]\d{2}/.test(metric.value));
 }
 
-/** 尝试将独立的时间/重置字段就近归属到同窗口的百分比限额项下方，其余保留在统计行。 */
-function partitionQuotaMetrics(metrics: QuotaMetric[]) {
-  const barMetrics: Array<{ metric: QuotaMetric; meta: QuotaMetric[] }> = [];
-  const otherMetrics: QuotaMetric[] = [];
-  const remainingExtras: QuotaMetric[] = [];
-
-  for (const metric of metrics) {
-    if (metric.percent !== undefined) {
-      barMetrics.push({ metric, meta: [] });
-    } else {
-      remainingExtras.push(metric);
-    }
-  }
-
-  for (const extra of remainingExtras) {
-    const extraLower = extra.label.toLowerCase();
-    const matched = barMetrics.length > 0 && barMetrics.find((entry) => {
-      const key = entry.metric.label.toLowerCase().replace(/(?:限额|额度|用量|使用率|usage|limit)/g, '').trim();
-      if (!key || key.length < 2) return false;
-      return extraLower.includes(key) && isTimeLike(extra);
-    });
-    if (matched) {
-      matched.meta.push(extra);
-    } else {
-      otherMetrics.push(extra);
-    }
-  }
-
-  return { barMetrics, otherMetrics };
-}
-
 export function quotaSummary(metrics: QuotaMetric[]) {
   if (!metrics.some(metric => metric.value !== null)) return noMappedFields;
   return metrics.filter(metric => metric.summary && metric.value !== null).map(displayMetric).map(metric => `${metric.label} ${metric.value}`).join(' · ') || `查看全部 ${metrics.length} 项额度`;
@@ -89,12 +58,12 @@ export function ProviderQuotaGroupBadge({ id, name }: { id: string; name: string
   const { snapshot } = useProviderQuota(id);
   if (!snapshot || (snapshot.status !== 'ready' && snapshot.status !== 'stale')) return null;
   const summaryMetrics = snapshot.metrics.filter(metric => metric.summary && metric.value !== null);
-  const text = summaryMetrics.slice(0, 2).map(displayMetric).map(metric => `${metric.label} ${metric.value}`).join(' · ');
-  if (!text) return null;
+  if (!summaryMetrics.length) return null;
   const tone = highestPercentTone(summaryMetrics);
   return (
     <span className={`model-group-quota is-${tone}`} title={`${name} · ${quotaSummary(snapshot.metrics)}`}>
-      {text}
+      {summaryMetrics.slice(0, 2).map(displayMetric).map(({ label, value }, index) =>
+        <span key={index}>{label} {value}</span>)}
     </span>
   );
 }
@@ -156,8 +125,6 @@ export function ProviderQuotaCompactSection({
 }
 
 export function QuotaMetricList({ metrics, emphasize = false }: { metrics: QuotaMetric[]; emphasize?: boolean }) {
-  const { barMetrics, otherMetrics } = useMemo(() => partitionQuotaMetrics(metrics), [metrics]);
-
   if (!emphasize) {
     return <dl className="quota-detail-metrics">
       {metrics.map((metric, index) => {
@@ -176,21 +143,19 @@ export function QuotaMetricList({ metrics, emphasize = false }: { metrics: Quota
     </dl>;
   }
 
+  // Keep every configured label next to its value, including reset times for different windows.
+  const barMetrics = metrics.filter(metric => metric.percent !== undefined);
+  const otherMetrics = metrics.filter(metric => metric.percent === undefined);
   return <div className="quota-readings-stack">
     {barMetrics.length > 0 && (
-      <div className={`quota-limit-grid${barMetrics.length === 1 ? ' is-single' : ''}`}>
-        {barMetrics.map(({ metric, meta }, index) => {
+      <div className="quota-limit-grid">
+        {barMetrics.map((metric, index) => {
           const { label, value } = displayMetric(metric);
           const pct = Math.max(0, Math.min(100, metric.percent ?? 0));
           const tone = percentTone(pct);
           return (
             <div className="quota-limit-item" key={`${metric.label}-${index}`}>
-              <div className="quota-limit-head">
-                <span className="quota-limit-label" title={metric.label}>{label}</span>
-                <strong className={`quota-limit-value is-${tone}`}>
-                  {value ?? <small>{metric.issue || '—'}</small>}
-                </strong>
-              </div>
+              <span className="quota-limit-label" title={metric.label}>{label}</span>
               <div
                 className="quota-progress-track"
                 role="progressbar"
@@ -201,19 +166,9 @@ export function QuotaMetricList({ metrics, emphasize = false }: { metrics: Quota
               >
                 <span className={`quota-progress-fill is-${tone}`} style={{ width: `${pct}%` }} />
               </div>
-              {meta.length > 0 && (
-                <div className="quota-limit-meta">
-                  {meta.map((item, metaIdx) => {
-                    const formatted = displayMetric(item);
-                    return (
-                      <span className="quota-limit-meta-item" key={metaIdx} title={item.label}>
-                        <Clock aria-hidden="true" />
-                        <span>{formatted.value ?? '—'}</span>
-                      </span>
-                    );
-                  })}
-                </div>
-              )}
+              <strong className={`quota-limit-value is-${tone}`}>
+                {value ?? <small>{metric.issue || '—'}</small>}
+              </strong>
             </div>
           );
         })}
@@ -224,7 +179,7 @@ export function QuotaMetricList({ metrics, emphasize = false }: { metrics: Quota
       <dl className={`quota-stat-grid${barMetrics.length > 0 ? ' has-divider' : ''}`}>
         {otherMetrics.map((metric, index) => {
           const { label, value } = displayMetric(metric);
-          const isSingleHero = barMetrics.length === 0 && otherMetrics.length === 1;
+          const isSingleHero = metrics.length === 1 && !isTimeLike(metric);
           return (
             <div className={`quota-stat-item${isSingleHero ? ' is-hero' : ''}`} key={`${metric.label}-${index}`}>
               <dt title={metric.label}>{label}</dt>
@@ -387,11 +342,11 @@ export function ProviderQuotaDialog({
   providers?: QuotaProviderItem[];
   onClose: () => void;
 }) {
-  return <DetailDialog className="provider-quota-dialog" onClose={onClose}>
-    {close => <>
+  return <DetailDialog side label="来源额度" className="provider-quota-dialog" onClose={onClose}>
+    {(close, tools) => <>
     <header className="detail-header"><div className="detail-heading"><span className="detail-icon"><Gauge /></span>
       <div><h2>来源额度</h2><p>{providers && providers.length > 1 ? `已启用 ${providers.length} 个来源` : name}</p></div></div>
-      <button type="button" className="icon-button" aria-label="关闭额度详情" onClick={close}><X /></button></header>
+      {tools}<button type="button" className="icon-button" aria-label="关闭额度详情" onClick={close}><X /></button></header>
     <ProviderQuotaPanel id={id} name={name} providers={providers} />
     </>}
   </DetailDialog>;

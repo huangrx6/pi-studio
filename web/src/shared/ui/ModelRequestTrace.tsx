@@ -5,6 +5,13 @@ import { JsonViewer, tryParseJsonStructured } from './JsonViewer';
 import type { RequestTrace, RequestTraceContentBlock, RequestTraceMessage } from '../../types/chat-types';
 import type { StepDisplay } from '../lib/preferences';
 import { InfoHint } from './InfoHint';
+import {
+  estimateMessageChars,
+  extractSystemPromptSections,
+  isToolOnlyContextMessage,
+  messageToolCallNames,
+  type SystemPromptSection,
+} from './request-trace-sections';
 import '../styles/request-trace.css';
 
 function requestRoleLabel(role: string): string {
@@ -61,13 +68,65 @@ function CopyCodeButton({ text, label = '复制内容' }: { text: string; label?
   );
 }
 
-export function RequestTraceMessageView({ message, defaultOpen = false }: { message: RequestTraceMessage; defaultOpen?: boolean }) {
+function SystemSectionView({ section, defaultOpen = false }: { section: SystemPromptSection; defaultOpen?: boolean }) {
+  const [open, setOpen] = useState(defaultOpen);
+  return (
+    <details className="request-message is-system" open={open} onToggle={(event) => setOpen(event.currentTarget.open)}>
+      <summary>
+        <span className="request-message-heading">
+          <span className="request-meta-pill">{section.category}</span>
+          <span className="request-message-role">{section.title}</span>
+          <span className="request-msg-size">{formatRequestSize(section.chars)} 字</span>
+          {section.truncated && <span className="request-message-truncated">已截断</span>}
+        </span>
+        {!open && section.preview && <span className="request-message-preview">{section.preview}</span>}
+        <ChevronDown className="request-message-chevron" aria-hidden="true" />
+      </summary>
+      {open && (
+        <div className="request-message-body">
+          <div className="request-block-wrap">
+            <div className="request-block-bar">
+              <span>{section.title} · {formatRequestSize(section.chars)} 字符</span>
+              <CopyCodeButton text={section.text} label={`复制 ${section.title}`} />
+            </div>
+            <pre className="request-block is-text">{section.text}</pre>
+          </div>
+        </div>
+      )}
+    </details>
+  );
+}
+
+export function RequestTraceMessageView({
+  message,
+  sequenceNo,
+  defaultOpen = false,
+}: {
+  message: RequestTraceMessage;
+  sequenceNo?: number;
+  defaultOpen?: boolean;
+}) {
   const preview = requestMessagePreview(message);
   const [open, setOpen] = useState(defaultOpen);
+  const toolCalls = useMemo(() => messageToolCallNames(message), [message]);
+  const hasThinking = message.content.some((b) => b.type === 'thinking' && b.thinking.trim().length > 0);
+  const chars = useMemo(() => estimateMessageChars(message), [message]);
+  const isToolResult = message.role === 'toolResult' || message.role === 'tool';
+  const toolSummary = toolCalls.length > 0
+    ? (toolCalls.length <= 2 ? toolCalls.join(', ') : `${toolCalls.slice(0, 2).join(', ')} +${toolCalls.length - 2}`)
+    : '';
+  const displaySeq = sequenceNo ?? (Number.isFinite(message.index) ? message.index + 1 : undefined);
+
   return <details className={`request-message is-${message.role}`} open={open} onToggle={event => setOpen(event.currentTarget.open)}>
     <summary>
       <span className="request-message-heading">
+        {displaySeq !== undefined && <span className="request-msg-seq">#{displaySeq}</span>}
         <span className="request-message-role">{requestRoleLabel(message.role)}</span>
+        {isToolResult && message.toolName && <span className="request-meta-pill is-mono">{message.toolName}</span>}
+        {!isToolResult && toolSummary && <span className="request-meta-pill is-mono">调用 {toolSummary}</span>}
+        {hasThinking && <span className="request-meta-pill">含思考</span>}
+        {message.isError && <span className="request-meta-pill is-error">失败</span>}
+        {chars > 0 && <span className="request-msg-size">{formatRequestSize(chars)} 字</span>}
         {message.truncated && <span className="request-message-truncated">已截断</span>}
       </span>
       {!open && preview && <span className="request-message-preview">{preview}</span>}
@@ -97,10 +156,17 @@ export function RequestTraceMessageView({ message, defaultOpen = false }: { mess
         const structuredJson = 'value' in block
           ? block.value
           : tryParseJsonStructured(value);
+        const blockLabel = block.type === 'thinking'
+          ? '思考内容'
+          : structuredJson !== null
+            ? 'JSON 内容'
+            : isToolResult
+              ? (message.toolName ? `工具输出 · ${message.toolName}` : '工具输出')
+              : '正文内容';
         return value ? (
           <div className="request-block-wrap" key={index}>
             <div className="request-block-bar">
-              <span>{block.type === 'thinking' ? '思考内容' : structuredJson !== null ? 'JSON 内容' : '文本内容'}</span>
+              <span>{blockLabel}</span>
               <CopyCodeButton text={value} label="复制段落内容" />
             </div>
             {structuredJson !== null ? (
@@ -123,30 +189,58 @@ function formatRequestSize(chars: number): string {
 
 const PAGE_SIZE = 16;
 type InspectorTab = 'system' | 'context' | 'tools';
+type ContextFilter = 'all' | 'dialogue' | 'tools';
 
 export function RequestInspector({ trace, fillHeight = false }: { trace: RequestTrace; fillHeight?: boolean }) {
   const messages = trace.messages ?? [];
   const toolsAll = trace.tools ?? [];
   const [tab, setTab] = useState<InspectorTab>('context');
+  const [contextFilter, setContextFilter] = useState<ContextFilter>('all');
   const [query, setQuery] = useState('');
   // null means the newest page. Older context remains accessible in chronological order.
   const [page, setPage] = useState<number | null>(null);
-  const system = useMemo(() => messages.filter(message => message.role === 'system'), [messages]);
-  const context = useMemo(() => messages.filter(message => message.role !== 'system'), [messages]);
-  const page_messages = tab === 'system' ? system : context;
-  const filtered = useMemo(() => {
+  const systemSections = useMemo(() => extractSystemPromptSections(messages), [messages]);
+  const contextEntries = useMemo(
+    () => messages
+      .filter((message) => message.role !== 'system')
+      .map((message, idx) => ({ message, seq: idx + 1, toolOnly: isToolOnlyContextMessage(message) })),
+    [messages],
+  );
+  const dialogueCount = useMemo(() => contextEntries.filter((e) => !e.toolOnly).length, [contextEntries]);
+  const toolCtxCount = contextEntries.length - dialogueCount;
+
+  const filteredSystem = useMemo(() => {
     const needle = query.trim().toLocaleLowerCase();
-    if (!needle) return page_messages;
-    return page_messages.filter(message => requestRoleLabel(message.role).includes(needle)
-      || message.content.some(block => `${block.type === 'toolCall' ? block.name : block.type === 'image' ? block.mimeType : ''} ${requestBlockValue(block)}`.toLocaleLowerCase().includes(needle)));
-  }, [page_messages, query]);
+    if (!needle) return systemSections;
+    return systemSections.filter((sec) => (
+      sec.title.toLocaleLowerCase().includes(needle)
+      || sec.category.toLocaleLowerCase().includes(needle)
+      || sec.text.toLocaleLowerCase().includes(needle)
+    ));
+  }, [systemSections, query]);
+
+  const filteredContext = useMemo(() => {
+    const scoped = contextFilter === 'dialogue'
+      ? contextEntries.filter((e) => !e.toolOnly)
+      : contextFilter === 'tools'
+        ? contextEntries.filter((e) => e.toolOnly)
+        : contextEntries;
+    const needle = query.trim().toLocaleLowerCase();
+    if (!needle) return scoped;
+    return scoped.filter(({ message }) => (
+      requestRoleLabel(message.role).includes(needle)
+      || (message.toolName || '').toLocaleLowerCase().includes(needle)
+      || message.content.some(block => `${block.type === 'toolCall' ? block.name : block.type === 'image' ? block.mimeType : ''} ${requestBlockValue(block)}`.toLocaleLowerCase().includes(needle))
+    ));
+  }, [contextEntries, contextFilter, query]);
+
   const tools = useMemo(() => toolsAll.filter(tool => `${tool.name} ${tool.description}`.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())), [trace.tools, query]);
-  const total = tab === 'tools' ? tools.length : filtered.length;
+  const total = tab === 'tools' ? tools.length : tab === 'system' ? filteredSystem.length : filteredContext.length;
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const currentPage = Math.min(page ?? (tab === 'context' ? pages - 1 : 0), pages - 1);
   const start = currentPage * PAGE_SIZE;
   const changeTab = (value: InspectorTab) => { setTab(value); setQuery(''); setPage(null); };
-  const counts = { system: system.length, context: context.length, tools: toolsAll.length };
+  const counts = { system: systemSections.length, context: contextEntries.length, tools: toolsAll.length };
 
   return <div className={`request-inspector${fillHeight ? ' is-full-height' : ''}`}>
     <div className="request-inspector-top">
@@ -182,12 +276,37 @@ export function RequestInspector({ trace, fillHeight = false }: { trace: Request
           请求快照 · 已脱敏 · {formatRequestSize(trace.stats.estimatedChars)} 字符
           <InfoHint label="助手消息是历史上下文；本次输出见后续轨迹与正文。" />
         </span>
+        {tab === 'context' && toolCtxCount > 0 && (
+          <div className="request-ctx-filters" role="group" aria-label="筛选上下文类型">
+            {([
+              ['all', `全部 ${contextEntries.length}`],
+              ['dialogue', `仅对话 ${dialogueCount}`],
+              ['tools', `工具调用 ${toolCtxCount}`],
+            ] as const).map(([value, label]) => (
+              <button
+                key={value}
+                type="button"
+                aria-pressed={contextFilter === value}
+                onClick={() => { setContextFilter(value); setPage(null); }}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
         {trace.truncated && <span className="is-warning">快照已截断，部分内容未保存</span>}
       </div>
     </div>
-    <div className="request-inspector-list" key={`${tab}-${currentPage}-${query}`}>
-      {tab === 'tools' ? tools.slice(start, start + PAGE_SIZE).map(tool => <RequestTool key={tool.name} tool={tool} />)
-        : filtered.slice(start, start + PAGE_SIZE).map(message => <RequestTraceMessageView key={`${message.index}-${message.role}`} message={message} />)}
+    <div className="request-inspector-list" key={`${tab}-${contextFilter}-${currentPage}-${query}`}>
+      {tab === 'tools'
+        ? tools.slice(start, start + PAGE_SIZE).map(tool => <RequestTool key={tool.name} tool={tool} />)
+        : tab === 'system'
+          ? filteredSystem.slice(start, start + PAGE_SIZE).map((sec, idx) => (
+            <SystemSectionView key={sec.id} section={sec} defaultOpen={filteredSystem.length <= 2 && idx === 0} />
+          ))
+          : filteredContext.slice(start, start + PAGE_SIZE).map(({ message, seq }) => (
+            <RequestTraceMessageView key={`${message.index}-${message.role}`} message={message} sequenceNo={seq} />
+          ))}
       {total === 0 && <p className="request-inspector-empty">{query ? '没有匹配的内容' : '此快照没有记录这类内容'}</p>}
     </div>
     <div className="request-inspector-footer">

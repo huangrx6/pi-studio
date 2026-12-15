@@ -7,8 +7,7 @@
  *   node scripts/upgrades/check-durable.mjs --check   # 有更新时退出码 1
  *   node scripts/upgrades/check-durable.mjs --json    # 机器可读
  *
- * 上游按周发版且 minor 带破坏性变更，所以升级前必须先读这份摘要，再按
- * docs/maintenance/dependency-upgrades.md 的流程走。
+ * 上游按周发版且 minor 带破坏性变更，所以升级前必须先读这份摘要，再检查运行时集成与回归测试。
  */
 
 import { execFileSync } from 'node:child_process';
@@ -160,7 +159,7 @@ if (asJson) {
       }
     }
     console.log('='.repeat(72));
-    console.log('\n下一步：按 docs/maintenance/dependency-upgrades.md 盘点影响面，');
+    console.log('\n下一步：核对变更记录与本地运行时的调用点，');
     console.log('先在隔离副本里装配新版本量出失败面，再分阶段落地。');
   }
 }

@@ -21,8 +21,9 @@ const icon = props => React.createElement('svg', props);
 const card = ({ item }) => React.createElement('article', { 'data-extension': item.id }, item.name);
 const sectionApi = compile('../../web/src/features/extensions/InstalledExtensionsSection.tsx', {
   '../../shared/ui/DetailDialog': { DetailDialog: () => null },
-  '../../shared/settings/SettingsEmptyState': compile('../../web/src/shared/settings/SettingsEmptyState.tsx'),
-  '../../shared/settings/SettingsEmptyVisuals': compile('../../web/src/shared/settings/SettingsEmptyVisuals.tsx'),
+  '../../shared/settings/SettingsEmptyState': compile('../../web/src/shared/settings/SettingsEmptyState.tsx', {
+    '../ui/StudioArtwork': compile('../../web/src/shared/ui/StudioArtwork.tsx'),
+  }),
   '../../shared/lib/error-text': { errorText: String },
   '../../shared/ui/LoadingState': { LoadingState: () => null },
   '../../shared/settings/SettingsToast': { useSettingsToast: () => () => {} },
@@ -76,7 +77,7 @@ test('user extensions stay visible while built-ins are grouped behind one closed
   assert.doesNotMatch(html, /<details[^>]* open/);
   assert.match(html, /内置扩展/);
   assert.match(html, /class="pi-accordion-badge">2/);
-  assert.match(html, /Pi Studio 内置提供的能力扩展，可查看提供的工具并单独启停/);
+  assert.match(html, /Weave 内置提供的能力扩展，可查看提供的工具并单独启停/);
   assert.match(html, /data-extension="core"/);
   assert.match(html, /data-extension="system"/);
   assert.doesNotMatch(html, /列表视图|扩展排列方式/);
@@ -107,7 +108,7 @@ test('each extension has one keyboard-accessible settings entry and shows its st
     item: builtin,
     onOpenDetail() {},
   }));
-  assert.match(html, /Pi Studio 内置/);
+  assert.match(html, /Weave 内置/);
   assert.match(html, /用户需要快速理解/);
   assert.match(html, /运行中/);
   assert.match(html, /aria-label="打开 QA 扩展 设置" aria-haspopup="dialog"/);
@@ -122,6 +123,6 @@ test('an empty extension list still has one ordinary empty state', () => {
     onOpenDetail() {},
   }));
   assert.match(html, /已安装/);
-  assert.match(html, /还没有安装扩展/);
+  assert.match(html, /从插件目录或本地添加扩展/);
   assert.doesNotMatch(html, /builtin-extension-section/);
 });

@@ -33,8 +33,34 @@
 
 .temporary-main-canvas .temporary-chat.is-empty .temporary-scroll {
   overflow: visible;
-  padding: 0;
+  padding: 0 0 var(--space-4);
   scrollbar-gutter: auto;
+  mask-image: none;
+}
+
+.temporary-chat.is-empty .chat-column {
+  align-items: center;
+}
+
+.temporary-empty-hero {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  max-width: 100%;
+}
+
+.temporary-empty-hero .studio-artwork {
+  width: 56px;
+}
+
+.temporary-empty-quote {
+  margin: 0;
+  font-size: var(--text-title);
+  font-weight: var(--weight-medium);
+  line-height: var(--leading-tight);
+  letter-spacing: -0.015em;
+  color: var(--text);
 }
 
 .temporary-main-canvas .temporary-chat.is-empty .temporary-composer-dock {
@@ -200,4 +226,24 @@
 
 .temp-rename-field input {
   width: 100%;
+}
+
+.scratch-model-tip {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  font-size: var(--text-label);
+  color: var(--muted);
+  margin-bottom: 10px;
+}
+.scratch-model-tip button {
+  min-height: 28px;
+  padding: 0 6px;
+  color: var(--text);
+  background: transparent;
+  border: 0;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  cursor: pointer;
 }

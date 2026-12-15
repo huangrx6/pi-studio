@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { PageLoading } from '../../shared/ui/PageLoading';
+import { FeatureEmptyState } from '../../shared/ui/StudioArtwork';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowLeft,
   BookmarkPlus,
   Copy,
   Edit3,
@@ -13,7 +14,6 @@ import {
 } from 'lucide-react';
 import { errorText } from '../../shared/lib/error-text';
 import { useActionConfirmation } from '../../shared/ui/ConfirmDialog';
-import { LoadingState } from '../../shared/ui/LoadingState';
 import { SettingsDialog } from '../../shared/settings/SettingsDialog';
 import { useToast } from '../../shared/ui/Toast';
 import type { PiWorkspace } from '../../shell/layout/app-types';
@@ -35,13 +35,12 @@ import {
   type TeamBotTemplateCategory,
 } from './team-bot-templates';
 import { ROLE_WATERMARK_TEXT, resolveBotCardTone } from './team-card-tones';
-import { resolveTemplateDisplayAvatar, useTeamVisualTheme } from './team-visual-theme';
 import { TeamBotAvatar } from './TeamBotAvatar';
 import { TeamBotTemplateEditorModal } from './TeamBotTemplateEditorModal';
 import { TeamTemplateDetailDrawer } from './TeamPresetDrawer';
 import { TeamEngineBadge } from './TeamEngineBadge';
 import { BotEditorDialog } from './TeamMembersView';
-import { TeamHeroSculpture, TeamWorkspaceShell } from './TeamStage';
+import { TeamWorkspaceShell } from './TeamStage';
 import { useTeamPresets } from './useTeamPresets';
 
 type SourceFilter = 'all' | 'custom' | 'builtin';
@@ -65,7 +64,7 @@ function ExtractFromBotDialog({
 
   return (
     <SettingsDialog
-      title="从现有 Bot 提取模板"
+      title="从智能体提取模板"
       description="选择一个已配置的 Bot，系统会复制其头像、引擎、模型、权限与角色指令，供你微调后保存为可复用模板。"
       action="提取为模板"
       busy={false}
@@ -117,7 +116,6 @@ export function TeamTemplatesView({
   onOpenMembers?: () => void;
 }) {
   const toast = useToast();
-  const [visualTheme] = useTeamVisualTheme();
   const { data: overview, loading: loadingOverview, error: overviewError, reload: reloadOverview } = useTeamPresets();
   const [customTemplates, setCustomTemplates] = useState<TeamBotTemplateRecord[]>([]);
   const [loadingTemplates, setLoadingTemplates] = useState(true);
@@ -136,18 +134,21 @@ export function TeamTemplatesView({
   const [extractPickerOpen, setExtractPickerOpen] = useState(false);
   const [creatingFromTemplate, setCreatingFromTemplate] = useState<TeamBotTemplateRecord | null>(null);
 
+  const loadTemplatesRequest = useRef(0);
   const loadTemplates = useCallback(async (silent = false) => {
+    const request = ++loadTemplatesRequest.current;
     if (!silent) setLoadingTemplates(true);
     setTemplateError('');
     try {
       const list = typeof window.piApi.teamListBotTemplates === 'function'
         ? await window.piApi.teamListBotTemplates()
         : [];
+      if (request !== loadTemplatesRequest.current) return;
       setCustomTemplates(Array.isArray(list) ? list : []);
     } catch (cause) {
-      setTemplateError(errorText(cause));
+      if (request === loadTemplatesRequest.current) setTemplateError(errorText(cause));
     } finally {
-      if (!silent) setLoadingTemplates(false);
+      if (request === loadTemplatesRequest.current) setLoadingTemplates(false);
     }
   }, []);
 
@@ -247,7 +248,7 @@ export function TeamTemplatesView({
         name: tpl.builtin ? `${tpl.name}（自定义）` : `${tpl.name} 副本`,
         title: tpl.title,
         category: tpl.category,
-        avatarId: resolveTemplateDisplayAvatar(tpl, visualTheme),
+        avatarId: tpl.avatarId,
         roleKind: tpl.roleKind,
         engineId: tpl.engineId || '',
         engineModel: tpl.engineModel || '',
@@ -268,7 +269,7 @@ export function TeamTemplatesView({
   async function handleCreateBotFromTemplate(input: TeamBotInput) {
     await window.piApi.teamSaveBot(input);
     await reloadOverview(true);
-    toast.success(`已基于模板创建 Bot「${input.name}」`);
+    toast.success(`已基于模板创建智能体「${input.name}」`);
   }
 
   const effectiveError = templateError || overviewError;
@@ -285,11 +286,9 @@ export function TeamTemplatesView({
     );
   }
 
-  if (loadingTemplates && loadingOverview && !allTemplates.length) {
+  if ((loadingTemplates && !customTemplates.length) || (loadingOverview && !overview)) {
     return (
-      <TeamWorkspaceShell art="templates">
-        <LoadingState variant="section">正在读取模板库…</LoadingState>
-      </TeamWorkspaceShell>
+      <PageLoading onRetry={() => { void loadTemplates(false); void reloadOverview(); }}>正在读取模板库…</PageLoading>
     );
   }
 
@@ -305,16 +304,6 @@ export function TeamTemplatesView({
       }
       actions={
         <>
-          {onOpenMembers && (
-            <button
-              type="button"
-              className="secondary-button"
-              onClick={onOpenMembers}
-            >
-              <ArrowLeft size={14} aria-hidden="true" />
-              返回 Team Bots
-            </button>
-          )}
           {existingBots.length > 0 && (
             <button
               type="button"
@@ -322,7 +311,7 @@ export function TeamTemplatesView({
               onClick={() => setExtractPickerOpen(true)}
             >
               <BookmarkPlus size={14} aria-hidden="true" />
-              从现有 Bot 提取
+              从智能体提取
             </button>
           )}
           <button
@@ -386,12 +375,11 @@ export function TeamTemplatesView({
       </section>
 
       {/* Template Grid or Filtered Empty State */}
-      <section className="team-section" aria-label="Team Bot 模板列表">
+      <section className="team-section" aria-label="智能体模板列表">
         {filteredTemplates.length > 0 ? (
           <div className="tm-char-grid">
             {filteredTemplates.map((tpl) => {
-              const displayAvatarId = resolveTemplateDisplayAvatar(tpl, visualTheme);
-              const tone = resolveBotCardTone(displayAvatarId, tpl.roleKind);
+              const tone = resolveBotCardTone(tpl.roleKind);
               return (
                 <article
                   key={tpl.id}
@@ -464,7 +452,7 @@ export function TeamTemplatesView({
                     </div>
                     <div className="tm-char-halo" aria-hidden="true" />
                     <div className="tm-char-portrait">
-                      <TeamBotAvatar id={displayAvatarId} />
+                      <TeamBotAvatar id={tpl.avatarId} />
                     </div>
                   </div>
 
@@ -503,7 +491,7 @@ export function TeamTemplatesView({
                         }}
                       >
                         <UserPlus size={13} aria-hidden="true" />
-                        创建 Bot
+                        创建智能体
                       </button>
                     </div>
                   </div>
@@ -512,44 +500,29 @@ export function TeamTemplatesView({
             })}
           </div>
         ) : (
-          <div className="tm-empty-stage">
-            <TeamHeroSculpture art="templates" />
-            <h3>{sourceFilter === 'custom' && !query ? '还没有自定义模板' : '没有匹配的模板'}</h3>
-            <p>
-              {sourceFilter === 'custom' && !query
-                ? '你可以直接新建自己的岗位模板，或把「Team Bots」里配置好的角色一键提取保存为模板，跨项目随时复用。'
-                : '试试切换其他来源或岗位分类，或者直接创建一个新的自定义模板。'}
-            </p>
-            <div className="tm-empty-actions">
+          <FeatureEmptyState scene="templates" heading="h3"
+            title={sourceFilter === 'custom' && !query ? '把趁手的配置，沉淀为可复用的范本' : '没有匹配的模板'}
+            description={sourceFilter === 'custom' && !query ? undefined : '试试其他来源或岗位分类。'}>
+            {existingBots.length > 0 && (
               <button
                 type="button"
-                className="primary-button"
-                onClick={() => setTemplateEditor({ mode: 'create', initial: null })}
+                className="secondary-button"
+                onClick={() => setExtractPickerOpen(true)}
               >
-                <Plus size={14} aria-hidden="true" />
-                新建模板
+                <BookmarkPlus size={14} aria-hidden="true" />
+                从智能体提取
               </button>
-              {existingBots.length > 0 && (
-                <button
-                  type="button"
-                  className="secondary-button"
-                  onClick={() => setExtractPickerOpen(true)}
-                >
-                  <BookmarkPlus size={14} aria-hidden="true" />
-                  从现有 Bot 提取
-                </button>
-              )}
-              {onOpenMembers && existingBots.length === 0 && (
-                <button
-                  type="button"
-                  className="secondary-button"
-                  onClick={onOpenMembers}
-                >
-                  查看 Team Bots
-                </button>
-              )}
-            </div>
-          </div>
+            )}
+            {onOpenMembers && existingBots.length === 0 && (
+              <button
+                type="button"
+                className="secondary-button"
+                onClick={onOpenMembers}
+              >
+                查看智能体预设
+              </button>
+            )}
+          </FeatureEmptyState>
         )}
       </section>
 
@@ -564,7 +537,6 @@ export function TeamTemplatesView({
           }}
           onEdit={inspectingTemplate.builtin ? undefined : () => {
             const target = inspectingTemplate;
-            setInspectingTemplateId(null);
             setTemplateEditor({ mode: 'edit', initial: target });
           }}
           onDuplicate={() => {
@@ -591,7 +563,6 @@ export function TeamTemplatesView({
         <TeamBotTemplateEditorModal
           mode={templateEditor.mode}
           initial={templateEditor.initial}
-          resources={resources}
           engines={engines}
           onSave={handleSaveTemplate}
           onClose={() => setTemplateEditor(null)}
@@ -600,11 +571,9 @@ export function TeamTemplatesView({
 
       {creatingFromTemplate && (
         <BotEditorDialog
+          cwd={workspaces[0]?.cwd || ''}
           bot={null}
-          template={{
-            ...creatingFromTemplate,
-            avatarId: resolveTemplateDisplayAvatar(creatingFromTemplate, visualTheme),
-          }}
+          template={creatingFromTemplate}
           initialEngineId={creatingFromTemplate.engineId || preferredEngineId}
           resources={resources}
           engines={engines.filter((e) => (

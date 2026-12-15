@@ -8,10 +8,10 @@ const temporary = fs.mkdtempSync(path.join(os.tmpdir(), 'pi-studio-conversation-
 process.env.PI_STUDIO_DB = path.join(temporary, 'studio.sqlite');
 
 const {
-  deleteWorkspaceScopedSettings,
   getConversationExtensionUiPreferences,
   saveConversationExtensionUiPreferences,
 } = require('../../electron/main/core/app-settings.cjs');
+const { deleteWorkspaceScopedSettings } = require('../../electron/main/domains/workspace/index.cjs');
 const { closeStudioDatabase } = require('../../electron/main/core/studio-db.cjs');
 
 test.after(() => {

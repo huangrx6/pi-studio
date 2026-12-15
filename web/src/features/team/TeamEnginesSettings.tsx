@@ -12,26 +12,19 @@ import { SettingsPageHeader } from '../../shared/settings/SettingsPageHeader';
 import { LoadingState } from '../../shared/ui/LoadingState';
 import { Select } from '../../shared/ui/Select';
 import { useToast } from '../../shared/ui/Toast';
+import type { HarnessProfile } from '../../types/harness-types';
 import type {
   TeamEngineHealthResult,
   TeamEngineInfo,
   TeamEnginePermissionMode,
   TeamEnginePreference,
-  TeamEngineReasoning,
   TeamSettings,
 } from '../../types/team';
 import { ENGINE_META, TeamEngineIcon } from './TeamEngineBadge';
 import { copyTeamText, resolveEngineInstallAction } from './team-display';
 import './styles/team-settings.css';
 
-const REASONING_OPTIONS: Array<{ value: TeamEngineReasoning; label: string }> = [
-  { value: 'default', label: '沿用 CLI 默认' },
-  { value: 'off', label: '关闭思考' },
-  { value: 'low', label: 'Low（轻量）' },
-  { value: 'medium', label: 'Medium（均衡）' },
-  { value: 'high', label: 'High（深入）' },
-  { value: 'max', label: 'Max（最高）' },
-];
+import { ThreadModelPicker } from './ThreadModelPicker';
 
 const PERMISSION_OPTIONS: Array<{ value: TeamEnginePermissionMode; label: string }> = [
   { value: 'cli_default', label: '沿用 CLI 默认权限' },
@@ -53,6 +46,7 @@ function defaultEnginePref(): TeamEnginePreference {
     defaultModel: '',
     defaultReasoning: 'default',
     defaultPermissionMode: 'cli_default',
+    harnessProfileId: '',
     extraArgs: '',
     binaryOverride: '',
   };
@@ -63,6 +57,7 @@ function isSameEnginePref(a: TeamEnginePreference, b: TeamEnginePreference): boo
     && a.defaultModel.trim() === b.defaultModel.trim()
     && a.defaultReasoning === b.defaultReasoning
     && a.defaultPermissionMode === b.defaultPermissionMode
+    && (a.harnessProfileId || '').trim() === (b.harnessProfileId || '').trim()
     && a.extraArgs.trim() === b.extraArgs.trim()
     && a.binaryOverride.trim() === b.binaryOverride.trim();
 }
@@ -75,6 +70,7 @@ export function TeamEnginesSettings({
   const toast = useToast();
   const [engines, setEngines] = useState<TeamEngineInfo[]>([]);
   const [settings, setSettings] = useState<TeamSettings | null>(null);
+  const [harnessProfiles, setHarnessProfiles] = useState<HarnessProfile[]>([]);
   const [loading, setLoading] = useState(true);
   const [scanning, setScanning] = useState(false);
   const [expandedId, setExpandedId] = useState<string | null>(null);
@@ -88,12 +84,14 @@ export function TeamEnginesSettings({
     if (forceRefresh) setScanning(true);
     else setLoading(true);
     try {
-      const [engineList, nextSettings] = await Promise.all([
+      const [engineList, nextSettings, harnessSnapshot] = await Promise.all([
         window.piApi.teamEngines({ forceRefresh }),
         window.piApi.teamSettings(),
+        window.piApi.harnessSettings?.('').catch(() => null),
       ]);
       setEngines(engineList);
       setSettings(nextSettings);
+      if (harnessSnapshot?.profiles) setHarnessProfiles(harnessSnapshot.profiles);
     } catch (cause) {
       toast.error(errorText(cause));
     } finally {
@@ -261,8 +259,8 @@ export function TeamEnginesSettings({
                     className="team-engine-tag is-ok"
                     title={
                       engine.acpMode === 'bridge'
-                        ? `通过 ACP 桥接（${engine.acpBinaryPath || 'bridge'}）维持常驻会话，支持群聊内权限审批`
-                        : '原生 ACP 常驻长连接，支持多轮上下文复用与群聊内原地权限审批'
+                        ? `通过 ACP 桥接（${engine.acpBinaryPath || 'bridge'}）维持常驻会话，支持线程内权限审批`
+                        : '原生 ACP 常驻长连接，支持多轮上下文复用与线程内原地权限审批'
                     }
                   >
                     {engine.acpMode === 'bridge' ? 'ACP 桥接' : 'ACP'}
@@ -378,7 +376,7 @@ export function TeamEnginesSettings({
             {installed && !engine.acpAvailable && engine.acpInstallHint && (
               <div className="team-engine-path-row">
                 <span>可选 ACP 桥接</span>
-                <code title="安装后可升级为 ACP 常驻会话与群聊内权限审批">{engine.acpInstallHint}</code>
+                <code title="安装后可升级为 ACP 常驻会话与线程内权限审批">{engine.acpInstallHint}</code>
               </div>
             )}
             {health && (
@@ -388,22 +386,14 @@ export function TeamEnginesSettings({
               </div>
             )}
             <div className="team-engine-form-grid">
-              <label className="team-engine-field">
-                <span>默认模型（新建 Bot 时预填，留空沿用 CLI 默认）</span>
-                <input
-                  value={draft.defaultModel}
-                  placeholder="例如：claude-sonnet-4-6 / opencode-go/deepseek-v4.1-flash"
-                  onChange={(e) => patchDraft(engine.id, { defaultModel: e.target.value })}
-                />
-              </label>
               <div className="team-engine-field">
-                <span>默认思考强度</span>
-                <Select
-                  label={`${engine.name} 默认思考强度`}
-                  value={draft.defaultReasoning}
-                  onChange={(val) => patchDraft(engine.id, { defaultReasoning: val as TeamEngineReasoning })}
-                  options={REASONING_OPTIONS}
-                />
+                <span>默认模型与思考强度</span>
+                <ThreadModelPicker locked cwd="" label={engine.name + ' 默认模型'}
+                  executors={[{ value: engine.id, engineId: engine.id, label: engine.name }]}
+                  value={{ actor: engine.id, model: draft.defaultModel, reasoning: draft.defaultReasoning }}
+                  onChange={next => patchDraft(engine.id, {
+                    defaultModel: next.model, defaultReasoning: next.reasoning ?? 'default',
+                  })} />
               </div>
               <div className="team-engine-field">
                 <span>默认权限档位</span>
@@ -412,6 +402,45 @@ export function TeamEnginesSettings({
                   value={draft.defaultPermissionMode}
                   onChange={(val) => patchDraft(engine.id, { defaultPermissionMode: val as TeamEnginePermissionMode })}
                   options={PERMISSION_OPTIONS}
+                />
+              </div>
+              <div className="team-engine-field">
+                <span>附加指令方案（Harness，可选）</span>
+                <Select
+                  label={`${engine.name} 附加指令方案`}
+                  value={draft.harnessProfileId || ''}
+                  onChange={(val) => patchDraft(engine.id, { harnessProfileId: val })}
+                  options={(() => {
+                    const base = [
+                      {
+                        value: '',
+                        label: '不追加（仅使用引擎原生提示词）',
+                        description: '未配置时不注入 Harness 附加指令',
+                      },
+                      ...harnessProfiles.map((profile) => {
+                        const text = profile.customInstructions.trim();
+                        const disabled = profile.sections?.addendum === false;
+                        return {
+                          value: profile.id,
+                          label: profile.name,
+                          description: !text
+                            ? '当前未填写附加指令'
+                            : disabled
+                              ? '该方案已关闭「自定义补充」开关'
+                              : `追加附加指令 · ${text.length} 字`,
+                        };
+                      }),
+                    ];
+                    const selected = (draft.harnessProfileId || '').trim();
+                    if (selected && !base.some((o) => o.value === selected)) {
+                      base.push({
+                        value: selected,
+                        label: '原方案已删除（将不追加）',
+                        description: '可重新选择或切回「不追加」',
+                      });
+                    }
+                    return base;
+                  })()}
                 />
               </div>
               <label className="team-engine-field">
@@ -460,6 +489,32 @@ export function TeamEnginesSettings({
     );
   }
 
+  const defaultEngineOptions = useMemo(() => {
+    const list: Array<{ value: string; label: string }> = [
+      { value: '', label: '自动选择（优先已启用的本地 CLI）' },
+    ];
+    for (const engine of installedEngines) {
+      const pref = settings?.engines?.[engine.id];
+      if (engine.id !== 'pi-studio' && pref?.enabled === false) continue;
+      list.push({
+        value: engine.id,
+        label: engine.id === 'pi-studio' ? 'Weave（内置）' : engine.name,
+      });
+    }
+    return list;
+  }, [installedEngines, settings?.engines]);
+
+  async function changeDefaultEngine(nextEngineId: string) {
+    try {
+      const updated = await window.piApi.teamSaveSettings({ defaultEngineId: nextEngineId });
+      setSettings(updated);
+      const picked = defaultEngineOptions.find((o) => o.value === nextEngineId)?.label || '自动选择';
+      toast.success(`默认执行引擎已切换为 ${picked}`);
+    } catch (cause) {
+      toast.error(errorText(cause));
+    }
+  }
+
   return (
     <div className="team-settings-page">
       <SettingsPageHeader
@@ -491,6 +546,33 @@ export function TeamEnginesSettings({
         <LoadingState variant="section">正在探测本机官方 CLI 引擎…</LoadingState>
       ) : (
         <>
+          <PreferenceGroup
+            title="默认执行引擎"
+            description="在项目文件夹新建画板且未手动指定执行者时，优先使用这里配置的默认引擎。"
+          >
+            <div className="team-engine-row">
+              <div className="team-engine-row-head">
+                <div className="team-engine-row-main">
+                  <TeamEngineIcon engineId={settings?.defaultEngineId || 'pi-studio'} size={28} variant="framed" />
+                  <div className="team-engine-row-copy">
+                    <div className="team-engine-row-title">
+                      <strong>新建画板默认引擎</strong>
+                    </div>
+                    <p>Weave 内置引擎使用「设置 → 模型」的默认模型；外部 CLI 可在下方展开单独配置默认模型。</p>
+                  </div>
+                </div>
+                <div className="team-engine-row-actions">
+                  <Select
+                    label="新建画板默认引擎"
+                    value={settings?.defaultEngineId || ''}
+                    options={defaultEngineOptions}
+                    onChange={(val) => void changeDefaultEngine(val)}
+                  />
+                </div>
+              </div>
+            </div>
+          </PreferenceGroup>
+
           <PreferenceGroup
             title={`已安装与可用（${installedEngines.length}）`}
             description="启用的引擎会出现在新建 Bot 与快速派发选择器中；点击「自检」可验证可执行状态与登录环境。"

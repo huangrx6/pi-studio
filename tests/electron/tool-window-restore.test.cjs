@@ -55,6 +55,7 @@ function createToolWindow({ zoom = 1, captureEmpty = false } = {}) {
     isMinimized() { return false; }
     isMaximized() { return false; }
     show() { this.visible = true; this.emit('show'); }
+    focus() { this.focused = true; }
     showInactive() { this.visible = true; this.emit('show'); }
     hide() { this.visible = false; this.emit('hide'); }
     destroy() { this.destroyed = true; this.emit('closed'); }
@@ -162,6 +163,8 @@ test('a tool-view overlay hides the mounted stage behind a freeze frame and rest
   const { agent, stage } = await openPanelWithAgent(workbench);
   await workbench.command({ kind: 'activate', id: agent });
 
+  // Keep the 120 ms fallback from racing the acknowledgement on busy CI workers.
+  t.mock.timers.enable({ apis: ['setTimeout'] });
   const hiding = workbench.command({ kind: 'overlay', open: true });
   await new Promise(resolve => setImmediate(resolve));
   assert.deepEqual(freezeFrames(workbench), ['data:image/png;base64,freeze'], 'the last painted frame is shown before hiding');
@@ -430,6 +433,12 @@ test('Phase C: detached floating window defaults alwaysOnTop=false and toggles v
   await workbench.command({ kind: 'toggle-always-on-top' });
   assert.equal(detached.isAlwaysOnTop(), false);
   assert.equal(workbench.state().alwaysOnTop, false);
+
+  const tabs = workbench.group().tabs;
+  await workbench.open();
+  assert.equal(detached.focused, true);
+  assert.equal(detached.isVisible(), true);
+  assert.deepEqual(workbench.group().tabs, tabs);
 
   // Toggling from the main window must hide a visible detached floating window.
   await workbench.toggle();

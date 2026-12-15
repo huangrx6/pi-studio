@@ -41,6 +41,11 @@ summary { list-style: none; }
 summary::marker { content: ''; }
 summary::-webkit-details-marker { display: none; }
 button:focus-visible, summary:focus-visible { outline: 1.5px solid var(--focus-color); outline-offset: -1.5px; }
+dialog:is(:focus, :focus-visible),
+dialog > form:is(:focus, :focus-visible),
+[tabindex="-1"]:is(:focus, :focus-visible) {
+  outline: none;
+}
 button.danger-button {
   border-color: var(--error-button-bg);
   background: var(--error-button-bg);
@@ -56,9 +61,20 @@ button.danger-button:active:not(:disabled) {
 }
 button.danger-button:focus-visible { outline-offset: 2px; }
 input[type="checkbox"]:focus-visible { outline: 2px solid var(--focus-color); outline-offset: 2px; }
-input:not([type="checkbox"]), select { min-width: 0; height: var(--control); padding: 0 var(--space-3); border: 1px solid var(--border-strong); border-radius: var(--radius-control); background: var(--surface); font-size: var(--text-label); outline: none; transition: border-color var(--transition), box-shadow var(--transition); }
-:where(textarea) { min-width: 0; padding: 10px var(--space-3); border: var(--field-border-width) solid var(--border-strong); border-radius: var(--radius-control); background: var(--surface); font-size: var(--text-label); line-height: var(--leading-body); outline: none; transition: border-color var(--transition), box-shadow var(--transition); }
+input:not([type="checkbox"]), select { min-width: 0; height: var(--control); padding: 0 var(--space-3); border: var(--field-border-width) solid var(--border); border-radius: var(--radius-control); background: var(--surface); font-size: var(--text-label); outline: none; transition: border-color var(--transition), box-shadow var(--transition); }
+:where(textarea) { min-width: 0; padding: 10px var(--space-3); border: var(--field-border-width) solid var(--border); border-radius: var(--radius-control); background: var(--surface); font-size: var(--text-label); line-height: var(--leading-body); outline: none; transition: border-color var(--transition), box-shadow var(--transition); }
+textarea::-webkit-resizer {
+  background: transparent;
+  border-right: 1.5px solid transparent;
+  border-bottom: 1.5px solid transparent;
+  border-bottom-right-radius: var(--radius-tag);
+}
+textarea:is(:hover, :focus)::-webkit-resizer {
+  border-right-color: color-mix(in srgb, var(--muted) 45%, transparent);
+  border-bottom-color: color-mix(in srgb, var(--muted) 45%, transparent);
+}
 input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"]), select, textarea { border-width: var(--field-border-width); }
+input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"]):hover:not(:disabled), select:hover:not(:disabled), textarea:hover:not(:disabled) { border-color: var(--border-hover); }
 input:not([type="checkbox"]):focus, select:focus, textarea:focus { border-color: var(--focus-color); outline: none; }
 input:is([type="radio"], [type="range"], [type="file"]):focus { box-shadow: var(--focus-ring); }
 
@@ -110,20 +126,29 @@ isolation 建立独立层叠上下文。按钮、输入框和图标尺寸统一�
   background: var(--surface-chrome);
 }
 
-/* The border outlines the frame. The outer wallpaper's scrim owns its shading. */
-:is(.app.has-custom-background, .background-layer) {
-  --shell-top: 44px;
-  --shell-gutter: 18px;
-}
-.app.has-custom-background {
-  border: 1px solid var(--border);
-}
-/* A separate native title bar or fullscreen leaves all four wallpaper margins equal. */
-html:is([data-platform='win32'], [data-window-fullscreen='true']) :is(.app.has-custom-background, .background-layer) { --shell-top: var(--shell-gutter); }
-
 .icon-button { display: inline-grid; place-items: center; width: var(--icon-button); height: var(--icon-button); flex: none; padding: 0; border-radius: var(--radius-control); color: var(--icon); transition: background var(--transition), color var(--transition), transform var(--motion-press); }
 /* 图标按钮的图标一律 sm：不再让各面板自己把盒子改成 24/29/32 或把图标改成 13/15。 */
 .icon-button svg { width: var(--icon-sm); height: var(--icon-sm); }
+/* 视觉等大补偿：Lucide 的 X 仅占 24px 视框的 50%，而 Maximize2/Minimize2 占 75%。
+ * 在全局工具栏图标按钮中做光学等比补偿，确保关闭、放大、还原、固定与返回图标视觉大小一致。 */
+:is(.icon-button, .spatial-icon-btn, .desktop-pip-icon-btn, .terminal-toolbar > button) svg.lucide-x {
+  width: 17px;
+  height: 17px;
+  stroke-width: 1.85;
+}
+:is(.icon-button, .spatial-icon-btn, .desktop-pip-icon-btn, .terminal-toolbar > button) svg:is(.lucide-maximize-2, .lucide-minimize-2) {
+  width: 13.5px;
+  height: 13.5px;
+  stroke-width: 2.05;
+}
+:is(.icon-button, .spatial-icon-btn, .desktop-pip-icon-btn) svg:is(.lucide-pin, .lucide-pin-off) {
+  width: 14px;
+  height: 14px;
+}
+:is(.icon-button, .spatial-icon-btn) svg:is(.lucide-arrow-left, .lucide-panel-left-close, .lucide-panel-left-open) {
+  width: 15px;
+  height: 15px;
+}
 .icon-button:hover:not(:disabled) { background: var(--surface-hover); color: var(--text); }
 .icon-button:active:not(:disabled) { transform: scale(.93); }
 .icon-button.is-active { color: var(--accent); background: var(--accent-soft); }
@@ -254,8 +279,8 @@ html:is([data-platform='win32'], [data-window-fullscreen='true']) :is(.app.has-c
 .session-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .workspace-row .chevron { width: var(--icon-xs); height: var(--icon-xs); opacity: .65; transition: transform var(--motion-switch); }
 .workspace-row .chevron:not(.open) { transform: rotate(-90deg); }
-.sessions { container: sidebar-sessions / inline-size; margin: 0 0 var(--space-1); margin-inline-start: var(--sidebar-tree-indent); }
-.session-row { display: flex; align-items: center; gap: 6px; width: 100%; height: var(--sidebar-session-height); padding: 0 var(--space-2); padding-inline-start: var(--sidebar-session-inset); border-radius: var(--radius-control); color: var(--muted); text-align: left; font-size: var(--text-label); }
+.sessions { container: sidebar-sessions / inline-size; margin: 0 0 var(--space-1); margin-inline-start: var(--space-5); }
+.session-row { display: flex; align-items: center; gap: 6px; width: 100%; height: var(--sidebar-session-height); padding: 0 var(--space-2); padding-inline-start: var(--space-3); border-radius: var(--radius-control); color: var(--muted); text-align: left; font-size: var(--text-label); }
 .session-row.empty { color: var(--faint); }
 .session-meta { display: flex; align-items: center; justify-content: flex-end; flex: none; }
 .session-time { max-width: 54px; overflow: hidden; color: var(--faint); font-size: var(--text-caption); font-variant-numeric: tabular-nums; line-height: 16px; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
@@ -264,7 +289,8 @@ html:is([data-platform='win32'], [data-window-fullscreen='true']) :is(.app.has-c
 .bottom-row { display: flex; align-items: center; gap: var(--space-3); width: 100%; height: var(--row-height); padding: 0 var(--space-3); border-radius: var(--radius-control); color: var(--muted); }
 .status { margin-left: auto; display: flex; align-items: center; gap: 6px; color: var(--faint); font-size: var(--text-caption); white-space: nowrap; }
 .status i { width: 5px; height: 5px; background: var(--success); border-radius: 50%; }
-.workspace-search, .settings-search, .search-field { display: flex; align-items: center; gap: var(--space-2); height: var(--control); flex: none; border: var(--field-border-width) solid var(--border-strong); border-radius: var(--radius-control); background: var(--surface); padding: 0 var(--space-3); color: var(--faint); }
+.workspace-search, .settings-search, .search-field { display: flex; align-items: center; gap: var(--space-2); height: var(--control); flex: none; border: var(--field-border-width) solid var(--border); border-radius: var(--radius-control); background: var(--surface); padding: 0 var(--space-3); color: var(--faint); transition: border-color var(--transition); }
+.workspace-search:hover, .settings-search:hover, .search-field:hover { border-color: var(--border-hover); }
 .workspace-search { margin-bottom: var(--space-2); }
 .workspace-search input, .settings-search input, .search-field input { width: 100%; height: 100%; padding: 0; border: 0; box-shadow: none !important; background: var(--transparent); }
 .workspace-search:focus-within, .settings-search:focus-within, .search-field:focus-within { border-color: var(--focus-color); box-shadow: none; }

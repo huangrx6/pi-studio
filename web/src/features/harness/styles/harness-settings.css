@@ -286,13 +286,41 @@
 .harness-editor-context p { margin-top: var(--space-1); color: var(--muted); overflow-wrap: anywhere; }
 .harness-binding-controls { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: var(--space-2); flex: 0 0 auto; max-width: 100%; }
 .harness-binding-controls > button > svg, .harness-more svg { width: var(--icon-sm); height: var(--icon-sm); flex: none; }
-.harness-disclosure + .harness-disclosure { border-top: 1px solid var(--divider); }
-.harness-policy-editor { padding-inline: var(--space-2); }
-.harness-disclosure > .pi-accordion-trigger {
+.harness-editor .harness-disclosure + .harness-disclosure { border-top: 1px solid var(--divider); }
+.harness-policy-editor {
+  display: grid;
+  gap: var(--space-2);
+  padding-inline: 0;
+}
+.harness-policy-editor .harness-disclosure {
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-card);
+  background: var(--surface-subtle);
+  overflow: hidden;
+}
+.harness-policy-editor .harness-disclosure > .pi-accordion-trigger {
+  width: 100%;
+  min-height: 44px;
+  margin: 0;
+  padding: 0 18px;
+  font-size: var(--text-label);
+  font-weight: var(--weight-semibold);
+  color: var(--text);
+}
+.harness-policy-editor .harness-disclosure[open] > .pi-accordion-trigger {
+  margin-bottom: 0;
+  border-bottom: 1px solid var(--divider);
+  border-end-start-radius: 0;
+  border-end-end-radius: 0;
+}
+.harness-policy-editor .harness-disclosure-body {
+  padding: var(--space-3) 18px var(--space-4);
+}
+.harness-editor .harness-disclosure > .pi-accordion-trigger {
   width: calc(100% + var(--space-2) * 2); min-height: var(--settings-row-height); margin: 0 calc(0px - var(--space-2));
   padding-inline: var(--space-2); font: var(--font-label); color: var(--text);
 }
-.harness-disclosure[open] > .pi-accordion-trigger { margin-bottom: var(--space-1); }
+.harness-editor .harness-disclosure[open] > .pi-accordion-trigger { margin-bottom: var(--space-1); }
 .harness-editor .harness-disclosure > .pi-accordion-trigger:hover { background: transparent; }
 .harness-editor .harness-disclosure > .pi-accordion-trigger:hover > .pi-accordion-chevron { color: var(--text); }
 .harness-disclosure > summary .pi-accordion-label { justify-content: space-between; }

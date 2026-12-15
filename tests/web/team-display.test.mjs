@@ -13,10 +13,6 @@ import {
   countUnresolvedHunks,
   hasRawConflictMarkers,
 } from '../../web/src/features/team/team-merge-hunks.ts';
-import {
-  createWebglFocusPool,
-  MAX_WEBGL_LEASES,
-} from '../../web/src/features/team/team-webgl-pool.ts';
 
 function sampleThread(overrides = {}) {
   return {
@@ -70,7 +66,7 @@ test('resolveThreadSidebarMetric prioritizes needs_you > running > ready diff > 
   );
   assert.deepEqual(
     resolveThreadSidebarMetric(sampleThread({ displayState: 'needs_you', internalSubstate: 'awaiting_plan_approval' })),
-    { text: '待批方案', tone: 'warning' },
+    { text: '计划待审', tone: 'warning' },
   );
   assert.deepEqual(
     resolveThreadSidebarMetric(sampleThread({ displayState: 'needs_you', internalSubstate: 'failed' })),
@@ -92,9 +88,16 @@ test('resolveThreadSidebarMetric prioritizes needs_you > running > ready diff > 
     { text: '2m', tone: 'accent' },
   );
 
+  const stale = resolveThreadSidebarMetric(sampleThread({
+    displayState: 'ready', internalSubstate: 'ready_for_review', changedFiles: 0, addedLines: 2,
+  }));
+  assert.equal(stale.text, '已回复');
+  assert.equal(stale.diff, undefined);
+
   // Ready with diff shows +add -del
   const readyDiff = resolveThreadSidebarMetric(sampleThread({
     displayState: 'ready',
+    changedFiles: 2,
     addedLines: 45,
     removedLines: 12,
   }));
@@ -163,18 +166,4 @@ test('three-way merge hunks compose clean output and clear conflict markers', ()
   const merged = composeMergedText(hunks, { [conflict.id]: 'theirs' }, trailingNewline);
   assert.equal(hasRawConflictMarkers(merged), false);
   assert.equal(merged, theirs);
-});
-
-test('WebGL LRU focus pool strictly caps active contexts to MAX_WEBGL_LEASES', () => {
-  const pool = createWebglFocusPool(MAX_WEBGL_LEASES);
-  const released = [];
-  pool.acquire('t1', { release: () => released.push('t1') });
-  pool.acquire('t2', { release: () => released.push('t2') });
-  assert.equal(pool.size(), 2);
-  pool.acquire('t3', { release: () => released.push('t3') });
-  assert.equal(pool.size(), 2);
-  assert.deepEqual(released, ['t1']);
-  assert.deepEqual(pool.activeIds(), ['t2', 't3']);
-  pool.releaseAll();
-  assert.equal(pool.size(), 0);
 });

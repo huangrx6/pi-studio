@@ -5,7 +5,7 @@
  * - Provider-reported costs (e.g. OpenRouter / billing-aware gateways)
  * - Subscription / token plans (OAuth Codex, Copilot, Qwen/GLM/Kimi/Xiaomi plans)
  * - Local / free models (Ollama, LM Studio, vLLM, :free)
- * - User overrides (per-model USD/CNY rates & per-provider relay multipliers)
+ * - User overrides (per-model USD/CNY rates, model or source catalog multipliers)
  * - Official pi-ai catalog (including long-context tiers & CN/Global URL splits)
  * - models.dev catalog
  * - Normalized base-model inference for relays / OpenAI-compatible gateways
@@ -14,18 +14,19 @@
  * cross-model aggregation) and the frozen native currency + exchange rate.
  */
 
-const DEFAULT_USD_TO_CNY_RATE = 7.2;
-const BILLING_MODES = Object.freeze(['auto', 'plan', 'free']);
-const CURRENCIES = Object.freeze(['USD', 'CNY']);
-const PRICING_STATUSES = Object.freeze([
-  'provider_reported',
-  'user_override',
-  'catalog_exact',
-  'catalog_inferred',
-  'plan',
-  'free',
-  'unpriced',
-]);
+const {
+  BILLING_MODES,
+  CURRENCIES,
+  DEFAULT_USD_TO_CNY_RATE,
+  PRICING_STATUSES,
+  nonNegativeNumber,
+  normalizeBillingMode,
+  normalizeCostTier,
+  normalizeCurrency,
+  normalizeFxRate,
+  normalizeModelPricingConfig,
+  normalizeProviderBillingConfig,
+} = require('../../core/settings/pricing.cjs');
 
 const KNOWN_PLAN_PROVIDER_PATTERNS = [
   /token-plan/i,
@@ -102,76 +103,10 @@ const INFERENCE_SUFFIXES = [
   ':0',
 ];
 
-function nonNegativeNumber(value, fallback = 0) {
-  const parsed = Number(value);
-  return Number.isFinite(parsed) && parsed >= 0 ? parsed : fallback;
-}
-
-function positiveNumber(value) {
-  const parsed = Number(value);
-  return Number.isFinite(parsed) && parsed > 0 ? parsed : undefined;
-}
-
 function roundMoney(value, places = 8) {
   const amount = nonNegativeNumber(value, 0);
   const factor = 10 ** places;
   return Math.round(amount * factor) / factor;
-}
-
-function normalizeCurrency(value, fallback = 'USD') {
-  const upper = typeof value === 'string' ? value.trim().toUpperCase() : '';
-  return CURRENCIES.includes(upper) ? upper : fallback;
-}
-
-function normalizeFxRate(value) {
-  const parsed = Number(value);
-  if (!Number.isFinite(parsed) || parsed <= 0 || parsed > 1_000) {
-    return DEFAULT_USD_TO_CNY_RATE;
-  }
-  return Math.round(parsed * 10_000) / 10_000;
-}
-
-function normalizeBillingMode(value, fallback = 'auto') {
-  const mode = typeof value === 'string' ? value.trim().toLowerCase() : '';
-  return BILLING_MODES.includes(mode) ? mode : fallback;
-}
-
-function normalizeProviderBillingConfig(raw = {}) {
-  const billingMode = normalizeBillingMode(raw.billingMode ?? raw.billing_mode, 'auto');
-  const multiplierRaw = Number(raw.pricingMultiplier ?? raw.pricing_multiplier);
-  const pricingMultiplier = Number.isFinite(multiplierRaw) && multiplierRaw > 0 && multiplierRaw <= 1_000
-    ? Math.round(multiplierRaw * 10_000) / 10_000
-    : 1;
-  const currencyRaw = typeof (raw.pricingCurrency ?? raw.pricing_currency) === 'string'
-    ? String(raw.pricingCurrency ?? raw.pricing_currency).trim().toUpperCase()
-    : '';
-  const pricingCurrency = CURRENCIES.includes(currencyRaw) ? currencyRaw : '';
-  const allowInferredRaw = raw.allowInferredPricing ?? raw.allow_inferred_pricing;
-  const allowInferredPricing = allowInferredRaw === undefined
-    ? true
-    : Boolean(allowInferredRaw);
-  return {
-    billingMode,
-    pricingMultiplier,
-    pricingCurrency,
-    allowInferredPricing,
-  };
-}
-
-function normalizeCostTier(tier) {
-  if (!tier || typeof tier !== 'object') return null;
-  const inputTokensAbove = positiveNumber(tier.inputTokensAbove ?? tier.input_tokens_above);
-  if (!inputTokensAbove) return null;
-  return {
-    inputTokensAbove: Math.floor(inputTokensAbove),
-    input: nonNegativeNumber(tier.input, 0),
-    output: nonNegativeNumber(tier.output, 0),
-    cacheRead: nonNegativeNumber(tier.cacheRead ?? tier.cache_read, 0),
-    cacheWrite: nonNegativeNumber(tier.cacheWrite ?? tier.cache_write, 0),
-    ...(positiveNumber(tier.cacheWrite1h ?? tier.cache_write_1h) !== undefined
-      ? { cacheWrite1h: nonNegativeNumber(tier.cacheWrite1h ?? tier.cache_write_1h, 0) }
-      : {}),
-  };
 }
 
 function hasPositiveRate(cost) {
@@ -181,6 +116,7 @@ function hasPositiveRate(cost) {
     || nonNegativeNumber(cost.output) > 0
     || nonNegativeNumber(cost.cacheRead) > 0
     || nonNegativeNumber(cost.cacheWrite) > 0
+    || nonNegativeNumber(cost.cacheWrite1h) > 0
   ) {
     return true;
   }
@@ -189,44 +125,8 @@ function hasPositiveRate(cost) {
     || nonNegativeNumber(tier?.output) > 0
     || nonNegativeNumber(tier?.cacheRead) > 0
     || nonNegativeNumber(tier?.cacheWrite) > 0
+    || nonNegativeNumber(tier?.cacheWrite1h) > 0
   ));
-}
-
-/**
- * Normalize a user-saved model pricing override (stored as JSON in model_catalog.pricing_json).
- * Returns null when no custom billing override is set.
- */
-function normalizeModelPricingConfig(raw) {
-  if (!raw) return null;
-  const parsed = typeof raw === 'string'
-    ? (() => {
-        try { return JSON.parse(raw); } catch { return null; }
-      })()
-    : raw;
-  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
-  const billingMode = normalizeBillingMode(parsed.billingMode, 'auto');
-  const currency = normalizeCurrency(parsed.currency, 'USD');
-  const hasRates = parsed.input !== undefined
-    || parsed.output !== undefined
-    || parsed.cacheRead !== undefined
-    || parsed.cacheWrite !== undefined;
-  const tiers = Array.isArray(parsed.tiers)
-    ? parsed.tiers.map(normalizeCostTier).filter(Boolean).sort((a, b) => a.inputTokensAbove - b.inputTokensAbove)
-    : [];
-  if (billingMode === 'auto' && !hasRates && tiers.length === 0) return null;
-  const config = {
-    billingMode,
-    currency,
-    input: nonNegativeNumber(parsed.input, 0),
-    output: nonNegativeNumber(parsed.output, 0),
-    cacheRead: nonNegativeNumber(parsed.cacheRead, 0),
-    cacheWrite: nonNegativeNumber(parsed.cacheWrite, 0),
-  };
-  if (parsed.cacheWrite1h !== undefined && parsed.cacheWrite1h !== null && parsed.cacheWrite1h !== '') {
-    config.cacheWrite1h = nonNegativeNumber(parsed.cacheWrite1h, 0);
-  }
-  if (tiers.length > 0) config.tiers = tiers;
-  return config;
 }
 
 /**
@@ -253,6 +153,7 @@ function extractCatalogCost(source) {
       output: raw.context_over_200k.output,
       cacheRead: raw.context_over_200k.cacheRead ?? raw.context_over_200k.cache_read,
       cacheWrite: raw.context_over_200k.cacheWrite ?? raw.context_over_200k.cache_write,
+      cacheWrite1h: raw.context_over_200k.cacheWrite1h ?? raw.context_over_200k.cache_write_1h,
     });
     if (over200k && !tiers.some((t) => t.inputTokensAbove === 200_000)) {
       tiers.push(over200k);
@@ -264,6 +165,9 @@ function extractCatalogCost(source) {
     output,
     cacheRead,
     cacheWrite,
+    ...((raw.cacheWrite1h ?? raw.cache_write_1h) != null
+      ? { cacheWrite1h: nonNegativeNumber(raw.cacheWrite1h ?? raw.cache_write_1h, 0) }
+      : {}),
     ...(tiers.length > 0 ? { tiers } : {}),
   };
   return {
@@ -366,22 +270,20 @@ function findInferredCatalogModel(catalogs, modelId) {
     candidates.add(item.replace(/(\d)-(\d)/g, '$1.$2'));
   }
 
-  for (const catalogOrProvider of Array.isArray(catalogs) ? catalogs : []) {
-    const providers = Array.isArray(catalogOrProvider)
-      ? catalogOrProvider
-      : (catalogOrProvider && Array.isArray(catalogOrProvider.models) ? [catalogOrProvider] : []);
-    for (const provider of providers) {
-      for (const model of provider?.models || []) {
-        const extracted = extractCatalogCost(model);
-        if (!extracted?.hasPositiveRates) continue;
-        const id = String(model.id || '').trim().toLowerCase();
-        if (candidates.has(id) || candidates.has(normalizeModelIdForInference(id))) {
-          return {
-            providerId: provider.id,
-            modelId: model.id,
-            cost: extracted.cost,
-          };
-        }
+  // A relay may publish the same ID at a different price. Prefer the named
+  // publisher across all catalogs, regardless of their iteration order.
+  const requested = String(modelId).trim().toLowerCase();
+  const owner = requested.includes('/') ? requested.split('/')[0] : '';
+  const providers = (Array.isArray(catalogs) ? catalogs : []).flat(1).filter(p => Array.isArray(p?.models));
+  const preferred = owner ? providers.filter(p => String(p.id).toLowerCase() === owner) : [];
+  const search = preferred.length ? [...preferred, ...providers.filter(p => !preferred.includes(p))] : providers;
+  for (const provider of search) {
+    for (const model of provider.models) {
+      const id = String(model?.id || '').trim().toLowerCase();
+      if (!candidates.has(id) && !candidates.has(normalizeModelIdForInference(id))) continue;
+      const extracted = extractCatalogCost(model);
+      if (extracted?.hasPositiveRates) {
+        return { providerId: provider.id, modelId: model.id, cost: extracted.cost };
       }
     }
   }
@@ -390,23 +292,7 @@ function findInferredCatalogModel(catalogs, modelId) {
 
 function convertRatesToUsd(rates, currency, fxRate) {
   const rate = currency === 'CNY' ? normalizeFxRate(fxRate) : 1;
-  const scale = (v) => roundMoney(nonNegativeNumber(v, 0) / rate, 8);
-  const converted = {
-    input: scale(rates.input),
-    output: scale(rates.output),
-    cacheRead: scale(rates.cacheRead),
-    cacheWrite: scale(rates.cacheWrite),
-  };
-  if (Array.isArray(rates.tiers) && rates.tiers.length > 0) {
-    converted.tiers = rates.tiers.map((tier) => ({
-      inputTokensAbove: tier.inputTokensAbove,
-      input: scale(tier.input),
-      output: scale(tier.output),
-      cacheRead: scale(tier.cacheRead),
-      cacheWrite: scale(tier.cacheWrite),
-    }));
-  }
-  return converted;
+  return scaleCostRates(rates, 1 / rate);
 }
 
 function scaleCostRates(cost, multiplier) {
@@ -418,6 +304,7 @@ function scaleCostRates(cost, multiplier) {
     output: scale(cost.output),
     cacheRead: scale(cost.cacheRead),
     cacheWrite: scale(cost.cacheWrite),
+    ...(cost.cacheWrite1h !== undefined ? { cacheWrite1h: scale(cost.cacheWrite1h) } : {}),
     ...(Array.isArray(cost.tiers) && cost.tiers.length > 0
       ? {
           tiers: cost.tiers.map((tier) => ({
@@ -426,6 +313,7 @@ function scaleCostRates(cost, multiplier) {
             output: scale(tier.output),
             cacheRead: scale(tier.cacheRead),
             cacheWrite: scale(tier.cacheWrite),
+            ...(tier.cacheWrite1h !== undefined ? { cacheWrite1h: scale(tier.cacheWrite1h) } : {}),
           })),
         }
       : {}),
@@ -440,7 +328,7 @@ function scaleCostRates(cost, multiplier) {
  * - currency: 'USD' | 'CNY'
  * - rates: per-1M rates in `currency` (null when plan/free/unpriced)
  * - usdCost: pi-ai compatible USD per-1M cost object (always safe to attach to runtime model)
- * - providerMultiplier: applied relay multiplier (1 when unused)
+ * - providerMultiplier / modelMultiplier: mutually exclusive catalog adjustments
  * - matchedRef: catalog reference matched (for transparency in detail drawer)
  * - referenceCostUsdRates: optional market reference rates for plan models
  */
@@ -481,8 +369,7 @@ function resolveModelPricing({
     modelPricing?.billingMode === 'plan'
     || (modelPricing?.billingMode !== 'free' && (
       providerBilling.billingMode === 'plan'
-      || isKnownPlanProvider(providerId, baseUrl)
-      || isOAuthPlan
+      || (providerBilling.billingMode !== 'free' && (isKnownPlanProvider(providerId, baseUrl) || isOAuthPlan))
     ))
   ) {
     const refRates = exactCatalogMatch?.hasPositiveRates
@@ -502,8 +389,7 @@ function resolveModelPricing({
   if (
     modelPricing?.billingMode === 'free'
     || providerBilling.billingMode === 'free'
-    || (isLocalBaseUrl(baseUrl) && !modelPricing)
-    || (isKnownFreeModelId(effectiveModelId) && !modelPricing)
+    || ((isLocalBaseUrl(baseUrl) || isKnownFreeModelId(effectiveModelId)) && !hasPositiveRate(modelPricing))
   ) {
     return {
       pricingStatus: 'free',
@@ -537,23 +423,30 @@ function resolveModelPricing({
     };
   }
 
-  // P3 / P4: Exact match in official pi-ai catalog or models.dev
-  if (exactCatalogMatch?.hasPositiveRates) {
-    const multiplier = providerBilling.pricingMultiplier;
-    const scaledUsd = scaleCostRates(exactCatalogMatch.cost, multiplier);
+  function catalogPricing(cost, matchedRef, catalogStatus) {
+    const modelMultiplier = modelPricing?.pricingMultiplier;
+    const multiplier = modelMultiplier ?? providerBilling.pricingMultiplier;
+    const scaledUsd = scaleCostRates(cost, multiplier);
     const currency = providerBilling.pricingCurrency || 'USD';
     const rates = currency === 'CNY'
       ? scaleCostRates(scaledUsd, normalizedFx)
       : scaledUsd;
     return {
-      pricingStatus: multiplier !== 1 ? 'user_override' : 'catalog_exact',
+      pricingStatus: multiplier !== 1 ? 'user_override' : catalogStatus,
       currency,
       rates,
       usdCost: scaledUsd,
-      providerMultiplier: multiplier,
-      matchedRef: `${providerId}/${exactCatalogMatch.modelId}`,
+      providerMultiplier: modelMultiplier === undefined ? multiplier : 1,
+      ...(modelMultiplier !== undefined ? { modelMultiplier } : {}),
+      ...(catalogStatus === 'catalog_inferred' ? { inferred: true } : {}),
+      matchedRef,
       referenceUsdRates: null,
     };
+  }
+
+  // P3 / P4: Exact match in official pi-ai catalog or models.dev
+  if (exactCatalogMatch?.hasPositiveRates) {
+    return catalogPricing(exactCatalogMatch.cost, `${providerId}/${exactCatalogMatch.modelId}`, 'catalog_exact');
   }
 
   // Known zero-priced catalog model (e.g. Gemma free tier in google catalog)
@@ -573,21 +466,7 @@ function resolveModelPricing({
   if (providerBilling.allowInferredPricing) {
     const inferred = findInferredCatalogModel(allCatalogs, effectiveModelId);
     if (inferred) {
-      const multiplier = providerBilling.pricingMultiplier;
-      const scaledUsd = scaleCostRates(inferred.cost, multiplier);
-      const currency = providerBilling.pricingCurrency || 'USD';
-      const rates = currency === 'CNY'
-        ? scaleCostRates(scaledUsd, normalizedFx)
-        : scaledUsd;
-      return {
-        pricingStatus: multiplier !== 1 ? 'user_override' : 'catalog_inferred',
-        currency,
-        rates,
-        usdCost: scaledUsd,
-        providerMultiplier: multiplier,
-        matchedRef: `${inferred.providerId}/${inferred.modelId}`,
-        referenceUsdRates: null,
-      };
+      return catalogPricing(inferred.cost, `${inferred.providerId}/${inferred.modelId}`, 'catalog_inferred');
     }
   }
 
@@ -597,7 +476,7 @@ function resolveModelPricing({
     currency: providerBilling.pricingCurrency || (isDomesticProviderHint(providerId, baseUrl) ? 'CNY' : 'USD'),
     rates: null,
     usdCost: zeroCost,
-    providerMultiplier: providerBilling.pricingMultiplier,
+    providerMultiplier: 1,
     matchedRef: '',
     referenceUsdRates: null,
   };
@@ -631,6 +510,7 @@ function computeCostFromRates({
   modelId = '',
   serviceTier = '',
   providerMultiplier = 1,
+  modelMultiplier,
   matchedRef = '',
   pricingStatus = 'catalog_exact',
 } = {}) {
@@ -709,6 +589,7 @@ function computeCostFromRates({
       ...(matchedTierAbove !== null ? { tierAbove: matchedTierAbove } : {}),
       ...(tierMultiplier !== 1 ? { serviceTierMultiplier: tierMultiplier, serviceTier } : {}),
       ...(providerMultiplier !== 1 ? { providerMultiplier } : {}),
+      ...(modelMultiplier !== undefined ? { modelMultiplier } : {}),
       ...(matchedRef ? { matchedRef } : {}),
     },
   };
@@ -828,6 +709,8 @@ function settleRequestEventCost(request = {}, context = {}) {
   }
 
   if (resolved.rates) {
+    // Keep estimated records identifiable for reporting and optional repricing.
+    const pricingStatus = resolved.inferred ? 'catalog_inferred' : resolved.pricingStatus;
     const computed = computeCostFromRates({
       rates: resolved.rates,
       currency: resolved.currency,
@@ -837,8 +720,9 @@ function settleRequestEventCost(request = {}, context = {}) {
       modelId: request.modelId,
       serviceTier: request.serviceTier,
       providerMultiplier: resolved.providerMultiplier,
+      modelMultiplier: resolved.modelMultiplier,
       matchedRef: resolved.matchedRef,
-      pricingStatus: resolved.pricingStatus,
+      pricingStatus,
     });
     return {
       usageIncomplete: false,
@@ -846,7 +730,7 @@ function settleRequestEventCost(request = {}, context = {}) {
       costNative: computed.costNative,
       costCurrency: computed.costCurrency,
       fxRateToUsd: computed.fxRateToUsd,
-      pricingStatus: resolved.pricingStatus,
+      pricingStatus,
       costBreakdown: computed.breakdown,
     };
   }

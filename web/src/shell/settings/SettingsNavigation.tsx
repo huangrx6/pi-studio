@@ -59,7 +59,7 @@ export function SettingsNavigation({
   const focusSearchOnExpand = useRef(false);
   const pagesRef = useRef<HTMLDivElement>(null);
   const navigationId = useId();
-  const terms = normalizeSearch(query).split(/\s+/).filter(Boolean);
+  const terms = normalizeSearch(collapsed ? '' : query).split(/\s+/).filter(Boolean);
   const visiblePages = terms.length === 0 ? pages : [...pages, ...searchPages].filter((page) => {
     const searchable = normalizeSearch([
       page.label,
@@ -117,7 +117,9 @@ export function SettingsNavigation({
 
   return (
     <nav ref={navigationRef} className="sidebar-secondary settings-nav settings-navigation" aria-label={ariaLabel} tabIndex={-1}>
-      <div className="settings-search settings-navigation-search" role="search" aria-label="搜索设置">
+      {collapsed && <button type="button" className="spatial-icon-btn" aria-label="搜索设置"
+        onClick={() => { focusSearchOnExpand.current = true; onCollapsedChange(false); }}><Search /></button>}
+      <div hidden={collapsed} className="settings-search settings-navigation-search" role="search" aria-label="搜索设置">
         <Search aria-hidden="true" />
         <input
           ref={searchRef}
@@ -157,6 +159,7 @@ export function SettingsNavigation({
                   type="button"
                   className={`settings-nav-row ${active ? 'is-active' : ''}`}
                   aria-current={active ? 'page' : undefined}
+                  aria-label={page.label}
                   data-settings-page={page.id}
                   tabIndex={page.id === focusablePageId ? 0 : -1}
                   onMouseEnter={() => onPreload?.(page.id)}

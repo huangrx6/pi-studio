@@ -5,6 +5,9 @@ const { defineLazyFacade } = require('../../core/domain-facade.cjs');
 
 module.exports = defineLazyFacade({}, [
   [() => require('./models.cjs'), [
+    'concreteThinkingLevel',
+    'sessionModelInfo',
+    'validateThinkingLevel',
     'availableModels',
     'defaultModelRef',
     'enabledRuntimeModel',
@@ -16,15 +19,19 @@ module.exports = defineLazyFacade({}, [
     'splitModelRef',
   ]],
   [() => require('./studio-models.cjs'), [
+    'closeStudioModelsRuntime',
     'getStudioModelsRuntime',
     'getStudioModelsRuntimeSync',
     'rebuildStudioModels',
   ]],
   [() => require('./model-metadata.cjs'), [
     'loadCachedModelsDevCatalog',
+    'loadModelsDevCatalog',
+    'getModelsDevCacheInfo',
     'modelSources',
   ]],
   [() => require('./thinking-levels.cjs'), [
     'normalizeThinkingLevels',
+    'THINKING_LEVELS',
   ]],
 ]);

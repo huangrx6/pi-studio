@@ -1,59 +1,10 @@
 import type { ReactNode } from 'react';
-import { useVisualStyle } from '../../shared/lib/visual-style';
-import scheduleDarkUrl from './assets/schedule-hero-dark.webp';
-import scheduleLightUrl from './assets/schedule-hero-light.webp';
-import plansDarkUrl from './assets/plans-hero-dark.webp';
-import plansLightUrl from './assets/plans-hero-light.webp';
-import runsDarkUrl from './assets/runs-hero-dark.webp';
-import runsLightUrl from './assets/runs-hero-light.webp';
-import popScheduleDarkUrl from './assets/pop-schedule-hero-dark.webp';
-import popScheduleLightUrl from './assets/pop-schedule-hero-light.webp';
-import popPlansDarkUrl from './assets/pop-plans-hero-dark.webp';
-import popPlansLightUrl from './assets/pop-plans-hero-light.webp';
-import popRunsDarkUrl from './assets/pop-runs-hero-dark.webp';
-import popRunsLightUrl from './assets/pop-runs-hero-light.webp';
-
-export type PlanArtKind = 'schedule' | 'plans' | 'runs';
-
-export const PLAN_HERO_ARTS: Record<PlanArtKind, { dark: string; light: string }> = {
-  schedule: { dark: scheduleDarkUrl, light: scheduleLightUrl },
-  plans: { dark: plansDarkUrl, light: plansLightUrl },
-  runs: { dark: runsDarkUrl, light: runsLightUrl },
-};
-
-export const PLAN_POP_HERO_ARTS: Record<PlanArtKind, { dark: string; light: string }> = {
-  schedule: { dark: popScheduleDarkUrl, light: popScheduleLightUrl },
-  plans: { dark: popPlansDarkUrl, light: popPlansLightUrl },
-  runs: { dark: popRunsDarkUrl, light: popRunsLightUrl },
-};
-
-export function PlanHeroSculpture({
-  art,
-  className = '',
-}: {
-  art: PlanArtKind;
-  className?: string;
-}) {
-  const visualStyle = useVisualStyle();
-  const pair = visualStyle === 'pop3d' ? PLAN_POP_HERO_ARTS[art] : PLAN_HERO_ARTS[art];
-  return (
-    <div className={`ps-sculpture-wrap ${className}`.trim()} aria-hidden="true">
-      <img src={pair.dark} alt="" className="ps-hero-art is-dark-art" decoding="async" />
-      <img src={pair.light} alt="" className="ps-hero-art is-light-art" decoding="async" />
-    </div>
-  );
-}
 
 export function PlanStageFrame({ children }: { children: ReactNode }) {
   return <div className="ps-stage">{children}</div>;
 }
 
-/**
- * Flagship populated workspace shell with per-view atmospheric 3D corner sculpture,
- * editorial header, and bottom status hairline.
- */
 export function PlanWorkspaceShell({
-  art,
   title,
   count,
   statusPill,
@@ -62,7 +13,6 @@ export function PlanWorkspaceShell({
   children,
   footer,
 }: {
-  art: PlanArtKind;
   title: string;
   count?: number;
   statusPill?: ReactNode;
@@ -71,15 +21,8 @@ export function PlanWorkspaceShell({
   children: ReactNode;
   footer?: ReactNode;
 }) {
-  const visualStyle = useVisualStyle();
-  const pair = visualStyle === 'pop3d' ? PLAN_POP_HERO_ARTS[art] : PLAN_HERO_ARTS[art];
   return (
     <div className="ps-workspace">
-      <div className="ps-workspace-ambient" aria-hidden="true">
-        <img src={pair.dark} alt="" className="ps-ambient-art is-dark-art" decoding="async" />
-        <img src={pair.light} alt="" className="ps-ambient-art is-light-art" decoding="async" />
-      </div>
-
       <div className="ps-workspace-shell">
         <header className="ps-workspace-hero">
           <div className="ps-workspace-hero-left">

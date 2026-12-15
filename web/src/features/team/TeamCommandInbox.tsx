@@ -298,7 +298,8 @@ export function TeamCommandInbox({
                       type="button"
                       className="t2-chip"
                       disabled={isBusy}
-                      onClick={() => void handleReplyEscalation(item, opt)}
+                      aria-pressed={draft === opt}
+                      onClick={() => setReplyDrafts(prev => ({ ...prev, [item.id]: opt }))}
                     >
                       {opt}
                     </button>
@@ -309,7 +310,7 @@ export function TeamCommandInbox({
                 <input
                   className="t2-input"
                   value={draft}
-                  placeholder="输入决策说明并立即恢复线程…"
+                  placeholder="选择选项或填写决定，确认后继续…"
                   disabled={isBusy}
                   onChange={(e) => setReplyDrafts((prev) => ({ ...prev, [item.id]: e.target.value }))}
                   onCompositionStart={() => { composingRef.current[item.id] = true; }}

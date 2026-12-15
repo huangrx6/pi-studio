@@ -1,8 +1,9 @@
-import { useEffect, type ComponentProps, type Dispatch, type SetStateAction } from 'react';
+import { useEffect, useRef, useState, type ComponentProps, type Dispatch, type SetStateAction } from 'react';
 import { Check, Folder, Image as ImageIcon, Sparkles } from 'lucide-react';
 import type { ConcreteThinkingLevel } from '../../types/model-types';
 import { concreteThinkingLevels, thinkingLabels } from '../../types/model-types';
 import { emptyCustomModelConfig, type MediaModelCandidate } from '../../features/models/model-settings-types';
+import { ModelPricingFields } from '../../features/models/ModelPricingFields';
 import { ProviderEditorFields } from '../../features/models/ProviderEditorFields';
 import { McpEditorFields, type McpEditorOAuth } from '../../features/mcp/McpEditorFields';
 import { Select, type SelectOption } from '../../shared/ui/Select';
@@ -22,6 +23,56 @@ type ProviderDraft = ComponentProps<typeof ProviderEditorFields>['draft'];
 type McpDraft = ComponentProps<typeof McpEditorFields>['draft'];
 type TokenUnits = Record<TokenField, TokenUnit>;
 type CustomModelDraft = ReturnType<typeof emptyCustomModelConfig>;
+
+function ThinkingDiscovery({ draft, update }: {
+  draft: CustomModelDraft;
+  update: Dispatch<SetStateAction<CustomModelDraft>>;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState('');
+  const { modelId, providerId, thinkingSource, thinkingLevels } = draft;
+  const active = useRef(true);
+  useEffect(() => {
+    active.current = true;
+    return () => { active.current = false; };
+  }, []);
+
+  async function identify() {
+    setBusy(true);
+    setNotice('');
+    try {
+      const result = await window.piApi.discoverProviderModels(providerId);
+      if (!active.current) return;
+      const item = result.models.find(m => m.id === modelId.trim());
+      if (!item || item.thinkingSource === 'unknown') {
+        setNotice('接口未返回档位，保存时将匹配模型目录。');
+        return;
+      }
+      update(current => ({
+        ...current,
+        reasoning: item.reasoning,
+        thinkingSource: item.thinkingSource ?? 'auto',
+        thinkingLevels: item.thinkingLevels,
+      }));
+    } catch {
+      if (active.current) setNotice('暂时无法读取来源，原有选择已保留。');
+    } finally {
+      if (active.current) setBusy(false);
+    }
+  }
+
+  const source = thinkingSource === 'provider' ? '来源接口' : thinkingSource === 'catalog' ? '模型目录'
+    : thinkingSource === 'imported' ? '已导入' : '自动识别';
+  return <div className="model-thinking-levels-head" role="status">
+    <span>{notice || (thinkingLevels.length
+      ? source + ' · ' + thinkingLevels.map(level => thinkingLabels[level]).join(' / ')
+      : thinkingSource === 'provider' || thinkingSource === 'catalog' ? source + ' · 不支持调节'
+      : '保存时匹配模型目录，未声明档位时使用模型默认值。')}</span>
+    <button type="button" className="settings-text-button" disabled={busy || !modelId.trim()} onClick={() => void identify()}>
+      {busy ? '识别中…' : '从来源识别'}
+    </button>
+  </div>;
+}
 
 type SettingsEditorDialogProps = {
   editor: SettingsEditor;
@@ -95,12 +146,70 @@ export function SettingsEditorDialog({
   onSubmit,
 }: SettingsEditorDialogProps) {
   const showToast = useSettingsToast();
+  const modelSource = settingsData?.providers.find(provider => provider.id === customModel.providerId);
+  const automatic = customModel.thinkingSource !== 'manual';
+  const manualDraft = useRef<{ requestId: number; modelId: string; reasoning: boolean; levels: CustomModelDraft['thinkingLevels'] } | null>(null);
+  function toggleAutomatic(enabled: boolean) {
+    const { modelId, reasoning, thinkingLevels } = customModel;
+    if (enabled) {
+      manualDraft.current = { requestId: editorRequestId, modelId, reasoning, levels: thinkingLevels };
+      setCustomModel({ ...customModel, thinkingSource: 'auto', reasoning: false, thinkingLevels: [] });
+    } else {
+      const saved = manualDraft.current;
+      setCustomModel({
+        ...customModel, thinkingSource: 'manual',
+        ...(saved?.requestId === editorRequestId && saved.modelId === modelId
+          ? { reasoning: saved.reasoning, thinkingLevels: saved.levels } : {}),
+      });
+    }
+  }
   useEffect(() => {
     if (editorError && !editorUnavailable) showToast(editorError, 'error');
   }, [editorError, editorUnavailable, showToast]);
+  const [advancedRequest, setAdvancedRequest] = useState<typeof editorRequestId | null>(null);
+  const quick = editor.kind === 'provider' && !editor.editId && advancedRequest !== editorRequestId;
   const isPluginResourceForm = editor.kind === 'mcp' || editor.kind === 'skill';
+  const stdio = mcpDraft.transport === 'stdio';
+  const connection = editor.kind === 'provider'
+    ? JSON.stringify([providerDraft.api, providerDraft.baseUrl, providerDraft.modelsUrl])
+    : editor.kind === 'mcp'
+      ? JSON.stringify([mcpDraft.transport, ...(stdio ? [mcpDraft.command, mcpDraft.args, mcpDraft.cwd] : [mcpDraft.url]),
+          mcpDraft.exposure, mcpDraft.toolExposure])
+      : '';
+  const initialConnection = useRef<{ request: number; value: string } | null>(null);
+  useEffect(() => {
+    if (editorLoading || editorUnavailable) initialConnection.current = null;
+    else if (initialConnection.current?.request !== editorRequestId) {
+      initialConnection.current = { request: editorRequestId, value: connection };
+    }
+  }, [editorRequestId, editorLoading, editorUnavailable, connection]);
+  const changedConnection = !!editor.editId && initialConnection.current?.request === editorRequestId
+    && initialConnection.current.value !== connection;
+  const clearCredentials = stdio ? mcpDraft.clearEnv : mcpDraft.clearHeaders;
+  const replaceCredentials = !!editor.editId && /^[^=\n]+=[ \t]*\S/m.test(stdio ? mcpDraft.env : mcpDraft.headers);
+  const confirmSave = () => {
+    if (editorCommitted || editorUnavailable) return false;
+    if (editor.kind === 'provider' && editor.editId && (changedConnection || providerDraft.apiKey)) {
+      return { title: '更改模型连接？', description: '此来源的模型将使用新的连接配置，请核对服务地址和凭据。', confirmLabel: '更新连接' };
+    }
+    if (editor.kind !== 'mcp') return false;
+    const name = mcpDraft.name.trim() || '外部工具';
+    if (editor.editId && clearCredentials) {
+      return { title: '清除已保存的连接信息？', description: '将移除「' + name + '」的全部' + (stdio ? '环境变量' : '请求头') + '，之后可能需要重新配置。', confirmLabel: '清除并保存' };
+    }
+    if (changedConnection || replaceCredentials || (!editor.editId && stdio)) {
+      return { title: '应用「' + name + '」的连接配置？', description: stdio
+        ? '连接时将在本机运行指定的命令。请核对命令、环境变量和工具访问范围。'
+        : '连接时将使用配置的地址和请求头。请核对目标服务和工具访问范围。', confirmLabel: '应用配置' };
+    }
+    return false;
+  };
   return <SettingsDialog
-    wide={editor.kind === 'mcp' || (editor.kind === 'provider' && !editor.editId)}
+    layout={editor.kind === 'skill' || quick ? 'dialog' : 'page'}
+    focusOnExpand='details[aria-label="来源计费"] > summary'
+    footerHint={quick && <button type="button" className="settings-outline" disabled={editorSaving || editorCommitted}
+      onClick={() => setAdvancedRequest(editorRequestId)}>计费、额度与高级设置</button>}
+    wide={editor.kind === 'model' || editor.kind === 'mcp' || (editor.kind === 'provider' && !editor.editId)}
     className={isPluginResourceForm ? 'plugin-form-dialog' : ''}
     title={editor.kind === 'provider' ? editor.editId ? '编辑模型来源' : '添加模型来源' : editor.kind === 'model' ? editor.editId ? (customModel.origin === 'builtin' ? '调整内置模型' : '编辑模型') : '添加模型' : editor.kind === 'mcp' ? editor.editId ? '编辑外部工具' : '添加外部工具' : '添加技能'}
     action={editorCommitted ? '重试刷新' : editor.editId && editorUnavailable ? '重新读取' : editor.kind === 'skill' ? '选择文件夹并添加' : editor.editId ? '保存更改' : '添加'}
@@ -111,7 +220,7 @@ export function SettingsEditorDialog({
     loading={editorLoading}
     unavailable={Boolean(!editor.editId && editorUnavailable)}
     error={editorUnavailable ? editorError : null}
-    confirmSave={editorCommitted || Boolean(editor.editId && editorUnavailable) || editor.kind === 'skill' ? false : undefined}
+    confirmSave={confirmSave()}
     onClose={onClose}
     onRequestClose={onClose}
     onSubmit={dismiss => {
@@ -121,6 +230,7 @@ export function SettingsEditorDialog({
   >
     {editor.kind === 'provider' && <ProviderEditorFields
       key={editorRequestId}
+      quick={quick}
       draft={providerDraft}
       mediaCandidates={mediaCandidates}
       existingProviderIds={(settingsData?.providers ?? []).map((provider) => provider.id)}
@@ -137,7 +247,7 @@ export function SettingsEditorDialog({
             <span className="settings-field-heading"><span>模型来源</span>{customModel.origin === 'builtin' && <InfoHint label="这是 Pi 内置模型。保存会为当前来源建立参数覆盖，不会替换同一来源的其他内置模型。" />}</span>
             <Select label="模型来源" disabled value={customModel.providerId} onChange={() => {}} options={(settingsData?.providers ?? []).filter((provider) => provider.id === customModel.providerId).map((provider) => ({ value: provider.id, label: `${provider.name} · ${provider.id}` }))} />
           </div>
-          <label>模型 ID<input autoFocus required disabled={Boolean(editor.editId)} value={customModel.modelId} onChange={(event) => setCustomModel({ ...customModel, modelId: event.target.value })} placeholder="model-id" /></label>
+          <label>模型 ID<input autoFocus required disabled={Boolean(editor.editId)} value={customModel.modelId} onChange={(event) => setCustomModel({ ...customModel, modelId: event.target.value, ...(automatic ? { thinkingSource: 'auto', reasoning: false, thinkingLevels: [] } : {}) })} placeholder="model-id" /></label>
           <label>显示名称<input value={customModel.name} onChange={(event) => setCustomModel({ ...customModel, name: event.target.value })} placeholder="可选，默认使用模型 ID" /></label>
         </div>
       </section>
@@ -200,11 +310,17 @@ export function SettingsEditorDialog({
         <h3>输入与推理</h3>
         <div className="model-capability-options" role="group" aria-label="模型能力">
           <label className={customModel.supportsImages ? 'is-selected' : ''}><input type="checkbox" checked={customModel.supportsImages} onChange={(event) => setCustomModel({ ...customModel, supportsImages: event.target.checked })} /><span><strong>图片输入</strong></span><ImageIcon /></label>
-          <label className={customModel.reasoning ? 'is-selected' : ''}><input type="checkbox" checked={customModel.reasoning} onChange={(event) => toggleModelReasoning(event.target.checked)} /><span><strong>推理模型</strong></span><Sparkles /></label>
+          <label className={automatic ? 'is-selected' : ''}>
+            <input type="checkbox" checked={automatic} onChange={event => toggleAutomatic(event.target.checked)} />
+            <span><strong>自动识别思考档位</strong></span><Sparkles />
+          </label>
         </div>
-        {customModel.reasoning && <div className="model-thinking-levels field-wide">
+        {automatic ? <ThinkingDiscovery key={editorRequestId + customModel.modelId} draft={customModel} update={setCustomModel} />
+          : <label className="model-reasoning-toggle"><input type="checkbox" checked={customModel.reasoning}
+              onChange={event => toggleModelReasoning(event.target.checked)} />支持调节思考强度</label>}
+        {!automatic && customModel.reasoning && <div className="model-thinking-levels field-wide">
           <div className="model-thinking-levels-head">
-            <div><strong>可用推理等级 <InfoHint label="只勾选模型实际接受的强度；请求参数由对应的 Pi Provider 适配。模型目录没有声明时会尝试 models.dev、Pi 官方目录，最后回退到 Off–High。" /></strong></div>
+            <div><strong>可用推理等级 <InfoHint label="手动设置会覆盖自动识别的档位。请只勾选模型实际接受的强度。" /></strong></div>
             <small>{customModel.thinkingLevels.length} / {concreteThinkingLevels.length}</small>
           </div>
           <div className="model-thinking-level-options" role="group" aria-label="可用推理等级">
@@ -226,42 +342,12 @@ export function SettingsEditorDialog({
         </div>}
       </section>
       <section className="settings-form-section" aria-label="计费单价">
-        <h3>计费单价 <InfoHint label="留空或选择「继承来源/目录」时自动使用官方目录、models.dev 或供应商倍率；国内或私有模型可按 USD 或 CNY 填写每百万 Token 单价。" /></h3>
+        <h3>模型计费</h3>
         <div className="settings-form-grid">
-          <div className="settings-field">
-            <span>计费模式</span>
-            <Select
-              label="模型计费模式"
-              value={customModel.pricingMode}
-              onChange={(value) => setCustomModel({ ...customModel, pricingMode: value as typeof customModel.pricingMode })}
-              options={[
-                { value: 'inherit', label: '继承来源 / 目录自动匹配' },
-                { value: 'auto', label: '自定义按量单价' },
-                { value: 'plan', label: '套餐 / 订阅内' },
-                { value: 'free', label: '免费 / 本地' },
-              ]}
-            />
-          </div>
-          {customModel.pricingMode === 'auto' && (
-            <div className="settings-field">
-              <span>单价币种（每百万 Token）</span>
-              <Select
-                label="模型单价币种"
-                value={customModel.pricingCurrency}
-                onChange={(value) => setCustomModel({ ...customModel, pricingCurrency: value as 'USD' | 'CNY' })}
-                options={[
-                  { value: 'USD', label: '美元 ($ / 1M)' },
-                  { value: 'CNY', label: '人民币 (¥ / 1M)' },
-                ]}
-              />
-            </div>
-          )}
-          {customModel.pricingMode === 'auto' && <>
-            <label>输入单价<input type="number" step="any" min="0" placeholder="0" value={customModel.pricingInput} onChange={(e) => setCustomModel({ ...customModel, pricingInput: e.target.value })} /></label>
-            <label>输出单价<input type="number" step="any" min="0" placeholder="0" value={customModel.pricingOutput} onChange={(e) => setCustomModel({ ...customModel, pricingOutput: e.target.value })} /></label>
-            <label>缓存读取单价<input type="number" step="any" min="0" placeholder="0" value={customModel.pricingCacheRead} onChange={(e) => setCustomModel({ ...customModel, pricingCacheRead: e.target.value })} /></label>
-            <label>缓存写入单价<input type="number" step="any" min="0" placeholder="0" value={customModel.pricingCacheWrite} onChange={(e) => setCustomModel({ ...customModel, pricingCacheWrite: e.target.value })} /></label>
-          </>}
+          <ModelPricingFields draft={customModel.pricing}
+            sourceMode={modelSource?.billingMode} sourceMultiplier={modelSource?.pricingMultiplier}
+            disabled={editorSaving || editorCommitted || editorUnavailable}
+            onChange={change => setCustomModel(current => ({ ...current, pricing: { ...current.pricing, ...change } }))} />
         </div>
       </section>
     </div>}

@@ -1,0 +1,208 @@
+/* ---- Host Editor Auth Tiles & Collapsible Advanced Disclosure ---- */
+.remote-editor-endpoint-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.8fr) 96px minmax(0, 1fr);
+  gap: var(--space-3);
+  align-items: start;
+}
+
+.remote-auth-tiles {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+.remote-auth-tile {
+  display: grid;
+  justify-items: start;
+  align-content: start;
+  gap: var(--space-1);
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--text-2);
+  text-align: start;
+  cursor: pointer;
+  transition: border-color var(--transition-fast), background-color var(--transition-fast), color var(--transition-fast);
+}
+
+.remote-auth-tile:hover:not(:disabled) {
+  border-color: var(--border-hover);
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.remote-auth-tile.is-active {
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
+  color: var(--text);
+}
+
+.remote-auth-tile:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.remote-auth-tile svg {
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+  color: var(--muted);
+}
+
+.remote-auth-tile.is-active svg {
+  color: var(--accent);
+}
+
+.remote-auth-tile strong {
+  color: var(--text);
+  font-size: var(--text-description);
+  font-weight: var(--weight-semibold);
+}
+
+.remote-auth-tile span {
+  color: var(--muted);
+  font-size: var(--text-caption);
+  line-height: 1.35;
+}
+
+.remote-advanced-disclosure {
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-card);
+  background: var(--surface-subtle);
+  overflow: hidden;
+}
+
+.remote-advanced-disclosure summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 13px 18px;
+  list-style: none;
+  cursor: pointer;
+  color: var(--text);
+  font-size: var(--text-label);
+  font-weight: var(--weight-semibold);
+  transition: background-color var(--transition-fast);
+}
+
+.remote-advanced-disclosure summary:hover {
+  background: var(--surface-hover);
+}
+
+.remote-advanced-disclosure summary::-webkit-details-marker {
+  display: none;
+}
+
+.remote-advanced-disclosure summary svg {
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+  color: var(--muted);
+  transform: rotate(-90deg);
+  transition: transform var(--transition-fast);
+}
+
+.remote-advanced-disclosure[open] summary svg {
+  transform: rotate(0deg);
+}
+
+.remote-advanced-disclosure summary small {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: var(--text-caption);
+  font-weight: var(--weight-regular);
+}
+
+.remote-advanced-body {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-4) 18px;
+  border-top: 1px solid var(--divider);
+}
+
+/* ---- Dual-Endpoint Port Mapping Capsules ---- */
+.remote-tunnel-capsule {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-1);
+}
+
+.remote-tunnel-endpoint {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 3px var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--text-2);
+  font-size: var(--text-caption);
+}
+
+.remote-tunnel-endpoint.is-local {
+  cursor: pointer;
+  transition: border-color var(--transition-fast), background-color var(--transition-fast), color var(--transition-fast);
+}
+
+.remote-tunnel-endpoint.is-local:hover {
+  border-color: var(--border-hover);
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.remote-tunnel-endpoint svg {
+  width: var(--icon-xs);
+  height: var(--icon-xs);
+  color: var(--muted);
+  flex: none;
+}
+
+.remote-tunnel-endpoint code {
+  font-family: var(--mono);
+  color: var(--text);
+}
+
+.remote-tunnel-copy-icon {
+  opacity: 0.5;
+}
+
+.remote-tunnel-endpoint.is-local:hover .remote-tunnel-copy-icon {
+  opacity: 1;
+}
+
+.remote-tunnel-bridge {
+  display: inline-flex;
+  align-items: center;
+  color: var(--muted);
+}
+
+.remote-tunnel-bridge.is-live {
+  color: var(--success);
+}
+
+.remote-tunnel-bridge svg {
+  width: var(--icon-xs);
+  height: var(--icon-xs);
+}
+
+@container settings-form (max-width: 560px) {
+  .remote-editor-endpoint-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .remote-auth-tiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 720px) {
+  .remote-ide-split {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: 220px minmax(0, 1fr);
+  }
+  .remote-ide-explorer {
+    border-right: 0;
+    border-bottom: 1px solid var(--divider);
+  }
+}

@@ -1,88 +1,235 @@
-/* Shared floating slide-over drawer shell and enter/exit motion.
- * Consumes only shared Pi Studio semantic palette, radius, shadow, and spacing tokens. */
-
-.pi-side-drawer-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 95;
-  display: flex;
-  justify-content: flex-end;
-  padding: var(--space-3);
-  background: var(--scrim);
-  backdrop-filter: blur(3px);
-  opacity: 1;
-  transition: opacity 220ms cubic-bezier(.22, 1, .36, 1);
-}
-
-.pi-side-drawer-backdrop[data-drawer-phase="entering"] {
-  opacity: 0;
-}
-
-.pi-side-drawer-backdrop[data-drawer-phase="closing"] {
-  opacity: 0;
-  transition: opacity 170ms cubic-bezier(.4, 0, 1, 1);
-  pointer-events: none;
-}
-
-.pi-side-drawer {
-  width: min(600px, calc(100vw - var(--space-6)));
-  height: 100%;
+.studio-panel-outlet, .studio-panel-outlet > div:not(.studio-panel-slot), .studio-sheet > div { display: contents; }
+.studio-panel-frame {
+  --panel-width: 420px;
+  position: absolute;
+  inset: 0 0 0 auto;
   min-height: 0;
   min-width: 0;
+  width: min(var(--panel-width), 100% - 560px);
+}
+.studio-panel-frame[data-closing] { pointer-events: none; }
+.studio-panel-frame:not([data-floating]) > .spatial-split {
+  left: calc(var(--spatial-gutter, var(--space-2)) / -2);
+  translate: -50% 0;
+}
+.studio-panel-frame[data-floating] {
+  z-index: 35;
+  width: min(var(--panel-width), 100% - 48px);
+}
+.studio-panel-frame[data-floating] > aside { box-shadow: var(--shadow-dialog); }
+.studio-sheet {
+  background: transparent; color: var(--text); margin: 0; border: 0; padding: 0;
+  position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none;
+  overflow: clip;
+}
+.studio-sheet:modal::backdrop { background: transparent; backdrop-filter: none; }
+.studio-sheet[open]:not([data-page]) {
+  transition: background-color var(--studio-sheet-duration) var(--settings-motion-out),
+    backdrop-filter var(--studio-sheet-duration) var(--settings-motion-out);
+}
+.studio-sheet[open][data-closing]:not([data-page]) {
+  transition: background-color var(--studio-enter-duration) var(--settings-motion-in),
+    backdrop-filter var(--studio-enter-duration) var(--settings-motion-in);
+}
+.studio-sheet[open]:not([data-page], [data-closing]) {
+  background: var(--scrim);
+  backdrop-filter: blur(4px);
+  @starting-style { background: transparent; backdrop-filter: none; }
+}
+.studio-sheet .studio-panel-frame {
+  inset: var(--space-2) var(--space-2) var(--space-2) auto;
+  width: min(var(--panel-width), 100% - 2 * var(--space-2));
+}
+.studio-sheet[data-expanded] > div > .studio-panel-frame {
+  inset: 0;
+  margin: auto;
   display: flex;
   flex-direction: column;
+  width: min(880px, 88vw);
+  height: fit-content;
+  min-height: min(460px, 62vh);
+  max-height: min(640px, 78vh);
+}
+.studio-sheet[data-expanded] > div > .studio-panel-frame[data-expand-width="wide"] {
+  width: min(1180px, 90vw);
+  height: min(740px, 82vh);
+  max-height: min(740px, 82vh);
+}
+.studio-sheet[data-page] > div > .studio-panel-frame { inset: 0 0 0 auto; width: 100%; }
+.pi-side-drawer[data-page]:not([data-expanded]) { border: none; border-radius: 0; }
+.pi-side-drawer {
+  --drawer-gutter: clamp(var(--space-3), 4cqi, var(--space-4));
+  --drawer-gap: var(--space-3);
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
   overflow: hidden;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-dialog);
-  background: var(--surface-floating);
-  box-shadow: var(--shadow-shell);
+  outline: none;
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-panel);
+  color: var(--text);
+  background: var(--studio-background);
+  box-shadow: var(--shadow-float);
   font-variant-numeric: tabular-nums;
-  transform: translate3d(0, 0, 0);
-  opacity: 1;
-  will-change: transform, opacity;
-  transition:
-    transform 240ms cubic-bezier(.22, 1, .36, 1),
-    opacity 200ms cubic-bezier(.22, 1, .36, 1);
+  container: studio-detail / inline-size;
+}
+.studio-panel-heading {
+  display: flex; align-items: center; flex: none; gap: var(--space-1);
+  border-bottom: 1px solid var(--divider);
+  padding: 0 var(--space-2) 0 var(--space-4);
+  height: 48px; min-height: 48px; min-width: 0;
+}
+.studio-panel-mark {
+  display: block;
+  flex: none;
+  width: var(--icon-md);
+  height: var(--icon-md);
+  color: var(--accent);
+  margin-inline-end: var(--space-1);
+}
+.pi-side-drawer[data-page] .studio-panel-mark { width: var(--icon-lg); height: var(--icon-lg); }
+.studio-panel-heading > strong {
+  flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: var(--text-body); font-weight: var(--weight-semibold);
+}
+.studio-panel-frame .pi-side-drawer > .detail-dialog {
+  flex: 1 1 auto; min-height: 0; width: 100%; height: auto; max-height: none; max-width: none;
+  border: none; border-radius: 0; box-shadow: none; background: transparent; margin: 0;
+}
+.pi-side-drawer .detail-heading { min-width: 0; flex: 1; }
+.pi-side-drawer .detail-header { gap: var(--space-1); padding-inline: var(--space-3); }
+.pi-side-drawer .detail-header > button { flex: none; }
+.pi-side-drawer .detail-footer { flex-wrap: wrap; }
+.pi-side-drawer > .t2-drawer-body { overflow: auto; min-height: 0; }
+[data-panel-trigger]:is(article, li) {
+  border-color: var(--accent-border);
+  box-shadow: 0 0 0 1px var(--accent-soft-border);
+}
+[data-panel-trigger]:is(button, [role=button], [role=option], [tabindex]):not(article, li) {
+  box-shadow: inset 0 0 0 1px var(--accent-border);
 }
 
-.pi-side-drawer.is-lg {
-  width: min(680px, calc(100vw - var(--space-6)));
+/* Normal, floating and pinned panels share a density based on the panel, not the window. */
+.pi-side-drawer:not([data-page]) {
+  > .studio-panel-heading, > .detail-dialog > .detail-header {
+    min-width: 0;
+    padding-inline: var(--drawer-gutter) var(--space-2);
+    background: var(--studio-surface);
+    border-bottom: 1px solid var(--divider);
+  }
+  > .detail-dialog > .detail-header :is(.detail-heading, .detail-heading > div) { min-width: 0; }
+  > .detail-dialog > .detail-header .detail-heading h2 {
+    font: var(--font-body);
+    font-weight: var(--weight-semibold);
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  > .detail-dialog > .detail-body {
+    flex: 1;
+    min-width: 0;
+    padding: var(--drawer-gutter);
+    align-content: start;
+  }
+  > .detail-dialog > .detail-footer {
+    padding: var(--space-3) var(--drawer-gutter);
+    background: var(--studio-surface);
+  }
 }
-
-.pi-side-drawer.is-xl {
-  width: min(1040px, calc(100vw - var(--space-6)));
+.pi-side-drawer :is(.studio-panel-heading, .detail-header, [data-panel-bar]) .icon-button {
+  flex: none;
+  -webkit-app-region: no-drag;
 }
-
-.pi-side-drawer-backdrop[data-drawer-phase="entering"] .pi-side-drawer {
-  transform: translate3d(28px, 0, 0);
-  opacity: 0;
-}
-
-.pi-side-drawer-backdrop[data-drawer-phase="closing"] .pi-side-drawer {
-  transform: translate3d(24px, 0, 0);
-  opacity: 0;
-  transition:
-    transform 180ms cubic-bezier(.4, 0, 1, 1),
-    opacity 160ms cubic-bezier(.4, 0, 1, 1);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .pi-side-drawer-backdrop,
-  .pi-side-drawer {
-    transition: none;
+@container studio-detail (max-width: 365px) {
+  .pi-side-drawer :is(.studio-panel-heading, .detail-header, [data-panel-bar]) .icon-button {
+    width: var(--space-7);
+    height: var(--space-7);
   }
 }
 
-@media (max-width: 640px) {
-  .pi-side-drawer-backdrop {
-    padding: 0;
-  }
+/* Only the live page owns these measures. A nested sheet can still be a compact drawer.
+ * Percentages resolve against the scrollport, including when a side rail is visible. */
+.pi-side-drawer:where([data-page]) {
+  --page-bar-height: max(54px, calc(44px / var(--window-zoom, 1)));
+  --page-max-height: 100dvh;
+  --page-gap: clamp(var(--space-4), 2.4vw, var(--space-8));
+  /* Reserve the traffic lights once, for both edges of the entire page. */
+  --page-safe-start: calc(var(--space-3) + var(--traffic-light-gutter, 0px));
+  --page-gutter: max(var(--page-gap), var(--page-safe-start));
+  --page-reading: max(var(--page-gutter), (100% - 780px) / 2);
+  --page-list: max(var(--page-gutter), (100% - var(--session-view-width)) / 2);
+  --page-wide: max(var(--page-gutter), (100% - 1180px) / 2);
+  --page-table: max(var(--page-gutter), (100% - 1400px) / 2);
+  --page-inset: var(--page-reading);
+  --page-rail: clamp(224px, 21vw, 336px);
+}
 
-  .pi-side-drawer,
-  .pi-side-drawer.is-lg,
-  .pi-side-drawer.is-xl {
-    width: 100vw;
-    border-radius: 0;
-    border: 0;
-  }
+/* Expanded drawers present as centered floating sheets whose header, body and footer share one exact width. */
+.pi-side-drawer[data-expanded] {
+  --page-bar-height: 52px;
+  --page-max-height: min(740px, 82vh);
+  --page-gap: var(--space-5);
+  --page-safe-start: var(--space-6);
+  --page-gutter: var(--space-6);
+  --page-reading: var(--space-6);
+  --page-list: var(--space-6);
+  --page-wide: var(--space-6);
+  --page-table: var(--space-6);
+  --page-inset: var(--space-6);
+  flex: 1 1 auto;
+  height: auto;
+  max-height: 100%;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-panel);
+  box-shadow: var(--shadow-dialog);
+}
+.studio-panel-frame[data-expand-width="wide"] > .pi-side-drawer[data-expanded] {
+  height: 100%;
+}
+
+/* Split views align the outer frame, keeping independent scrollports inside. */
+.pi-side-drawer[data-page] [data-panel-workspace] {
+  margin: var(--space-4) var(--page-inset);
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-card);
+  overflow: hidden;
+  min-width: 0;
+}
+
+/* Custom headers mark only their window row with data-panel-bar. */
+.pi-side-drawer[data-page] > .studio-panel-heading,
+.pi-side-drawer[data-page] > .detail-dialog > .detail-header,
+.pi-side-drawer[data-page] [data-panel-bar] {
+  min-height: var(--page-bar-height);
+  padding-inline: max(var(--page-safe-start), var(--page-inset)) var(--page-inset);
+  background: var(--studio-surface);
+  -webkit-app-region: drag;
+}
+.pi-side-drawer[data-page][data-expanded] > .studio-panel-heading,
+.pi-side-drawer[data-page][data-expanded] > .detail-dialog > .detail-header,
+.pi-side-drawer[data-page][data-expanded] [data-panel-bar] {
+  -webkit-app-region: no-drag;
+}
+.pi-side-drawer[data-page] :is(.detail-header, [data-panel-bar]) :is(button, a, input, code, [role="button"]) {
+  -webkit-app-region: no-drag;
+}
+.pi-side-drawer[data-page] > .studio-panel-heading > strong,
+.pi-side-drawer[data-page] > .detail-dialog .detail-heading h2 {
+  font-size: var(--text-subtitle);
+}
+.pi-side-drawer[data-page] > .detail-dialog > .detail-body {
+  flex: 1 1 auto;
+  padding: var(--page-gap) var(--page-inset);
+  align-content: start;
+}
+.pi-side-drawer[data-page] > .detail-dialog > .detail-footer {
+  padding-inline: var(--page-inset);
+  background: var(--studio-surface);
+}
+.pi-side-drawer[data-page] > .detail-dialog > .detail-header .detail-heading > div {
+  min-width: 0;
+  max-width: var(--content);
 }

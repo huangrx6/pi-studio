@@ -117,7 +117,7 @@ function ServicesPopover({ open, onOpenChange, count, partial, loading, children
   const status = count === null ? '运行服务' : partial
     ? `运行服务，已确认 ${count} 个相关服务，扫描范围有限`
     : `运行服务，${count} 个相关服务`;
-  const countLabel = partial && count !== null ? `已确认 ${count}` : count ?? '–';
+  const countLabel = count !== null && count > 0 ? String(count) : '';
   const close = () => { onOpenChange(false); trigger.current?.focus({ preventScroll: true }); };
   useLayoutEffect(() => {
     if (!open || !surface.current || !trigger.current) return;
@@ -155,7 +155,7 @@ function ServicesPopover({ open, onOpenChange, count, partial, loading, children
         if (open && event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); onOpenChange(false); }
       }}
       onClick={() => onOpenChange(!open)}>
-      <Plug aria-hidden="true" /><span>相关服务</span><span>{countLabel}</span>
+      <Plug aria-hidden="true" /><span>服务</span>{countLabel && <span>{countLabel}</span>}
     </button>
     {rendered && <PopoverSurface topLayer ref={surface} id={id} className="runtime-status-popover" data-status-popover={phase}
       role="dialog" aria-label="运行服务" tabIndex={-1} onKeyDown={event => {

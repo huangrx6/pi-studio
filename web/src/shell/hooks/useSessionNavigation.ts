@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { AppFoundation } from './useAppFoundation';
 import type { ConversationController } from './useConversationController';
 import type { HostsView, MobileView, PluginWorkspaceSection } from '../layout/app-shell-config';
-import type { PlansView } from '../sidebar/AppSidebar';
+import type { PlansView } from '../layout/app-shell-config';
 import {
   parseSavedNavigation,
   resolveTeamRouteForWorkspaces,

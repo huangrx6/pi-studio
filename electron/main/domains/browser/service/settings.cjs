@@ -7,7 +7,7 @@
 const path = require('node:path');
 const { getStudioDatabase } = require('../../../core/studio-db.cjs');
 const { downloadsDirectory } = require('../../../core/studio-paths.cjs');
-const { assertSiteActionAllowed, resolveSiteAction } = require('./site-policy.cjs');
+const { resolveSiteAction } = require('./site-policy.cjs');
 
 const EVALUATE_SETTING_KEY = 'studio.browser.evaluateEnabled';
 const PREFERENCES_SETTING_KEY = 'studio.browser.preferences';

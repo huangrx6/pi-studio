@@ -1,11 +1,9 @@
 import { useMemo, useState, type ReactNode } from 'react';
+import { PathLabel } from '../../shared/files/PathLabel';
 import { ChevronLeft, ChevronRight, Search } from 'lucide-react';
 
 export function GitDirectory({ path }: { path: string }) {
-  const separator = path.includes('/') ? '/' : '\\';
-  const parts = path.split(separator).filter(Boolean);
-  const short = path.length > 56 && parts.length > 3 ? ['…', ...parts.slice(-2)].join(separator) : path;
-  return <span className="git-path" title={path}><bdi dir="ltr">{short}</bdi></span>;
+  return <PathLabel className="git-path" path={path} />;
 }
 
 export function GitSettingsList<T>({ items, label, placeholder, searchText, pageSize, children }: {

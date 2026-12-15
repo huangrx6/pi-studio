@@ -300,7 +300,7 @@ export function PluginSettings({
       ...(showStatusFilter ? [{ label: '管理插件源', icon: Settings2, dividerBefore: true, run: () => setSourcesOpen(true) }] : []),
     ]} />}
     {detailItem && (
-      <SideDrawer
+      <SideDrawer customHeader
         label={`插件 ${detailItem.name}`}
         size="lg"
         className="plugin-detail-drawer"

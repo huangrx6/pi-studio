@@ -10,7 +10,8 @@
  *  - attachments  附件
  *  - models       模型、提供方、API Key
  *  - usage        本地 Token 用量与模型分布
- *  - settings     MCP、技能、扩展、包
+ *  - settings     通用设置快照
+ *  - 按业务注册会话偏好、MCP、技能、扩展与插件配置
  *  - updates      GitHub Release 检查、下载与安装
  *  - terminal     每个窗口独占的交互式 PTY 会话
  *  - runtime-services 只读监听端口与服务进程发现
@@ -30,6 +31,11 @@ const { registerAttachmentsIpc } = require('../domains/conversation/ipc-attachme
 const { registerModelsIpc } = require('../domains/models/ipc.cjs');
 const { registerUsageIpc } = require('../domains/usage/ipc.cjs');
 const { registerSettingsIpc } = require('./settings.cjs');
+const { registerConversationSettingsIpc } = require('../domains/conversation/ipc-settings.cjs');
+const { registerMcpIpc } = require('../domains/mcp/ipc.cjs');
+const { registerSkillsIpc } = require('../domains/skills/ipc.cjs');
+const { registerExtensionsIpc } = require('../domains/extensions/ipc.cjs');
+const { registerPluginsIpc } = require('../domains/plugins/ipc.cjs');
 const { registerToolsIpc } = require('../domains/tools/ipc.cjs');
 const { registerHarnessIpc } = require('../domains/harness/ipc.cjs');
 const { registerSubagentsIpc } = require('../domains/subagents/ipc.cjs');
@@ -61,6 +67,11 @@ function registerIpc(waitForStartup) {
   registerModelsIpc();
   registerUsageIpc();
   registerSettingsIpc();
+  registerConversationSettingsIpc();
+  registerMcpIpc();
+  registerSkillsIpc();
+  registerExtensionsIpc();
+  registerPluginsIpc();
   registerToolsIpc();
   registerHarnessIpc();
   registerSubagentsIpc();

@@ -81,3 +81,27 @@ test('a restarted Studio archives exact parent and nested-agent inputs and deliv
   assert.equal(removeConversationAssets(parent, root), true);
   assert.equal(fs.existsSync(path.join(sessions, neighbor.publicId)), true);
 });
+
+test('asset archiver accepts long forked team branch session publicIds without retrying forever', async t => {
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'studio-branch-attachments-')));
+  const workspace = path.join(root, 'workspace');
+  fs.mkdirSync(workspace, { recursive: true });
+  const filename = path.join(root, 'studio.sqlite');
+  const studio = createStudioDatabase(filename);
+  const { openNodeSqliteStorage } = await import('@earendil-works/pi-durable/storage/sqlite/node');
+  const { BACKGROUND_CONTEXT } = await import('@earendil-works/chord/context');
+  const durable = await openNodeSqliteStorage(filename, { prefix: 'durable_' });
+  t.after(async () => { await durable.close(BACKGROUND_CONTEXT); studio.close(); fs.rmSync(root, { recursive: true, force: true }); });
+
+  const longBranchId = 'team-task-550e8400-e29b-41d4-a716-446655440000-branch-7c9e6679-7425-40de-944b-e07fc1f90ae7';
+  assert.ok(longBranchId.length > 80);
+  studio.insertConversation({ id: '31', publicId: longBranchId, workspace, kind: 'conversation', title: 'Branch' });
+  studio.db.prepare("INSERT INTO durable_conversations(id,owner_conversation_id,record) VALUES(31,NULL,'{}')").run();
+  const image = { type: 'image', mimeType: 'image/png', data: Buffer.from('png bytes').toString('base64') };
+  const record = { id: 601, kind: 'studio.user', data: { imageNames: ['snap.png'] }, model: [{ role: 'user', content: [image] }] };
+  studio.db.prepare('INSERT INTO durable_entries(id,conversation_id,commit_seq,record) VALUES(601,31,601,?)').run(JSON.stringify(record));
+  prepareAssetArchive(studio);
+  assert.equal(await archiveNextEntry(studio, root), true);
+  const remaining = studio.db.prepare('SELECT COUNT(*) AS count FROM studio_asset_pending').get().count;
+  assert.equal(remaining, 0);
+});

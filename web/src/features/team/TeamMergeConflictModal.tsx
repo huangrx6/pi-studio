@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
+import { useModalDialog } from '../../shared/ui/useModalDialog';
+import './styles/team-merge-conflict.css';
 import { createPortal } from 'react-dom';
 import {
   AlertTriangle,
@@ -127,17 +129,8 @@ export function TeamMergeConflictModal({
     onClose();
   }, [busy, confirmation, hasUnsavedProgress, onClose]);
 
-  useEffect(() => {
-    function onKeyDown(event: KeyboardEvent) {
-      if (event.key === 'Escape' && !busy) {
-        if (document.querySelector('[role="alertdialog"]')) return;
-        event.preventDefault();
-        void requestClose();
-      }
-    }
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [busy, requestClose]);
+  const { dialogRef, onKeyDown } = useModalDialog();
+
 
   const activeFile = useMemo(
     () => report.conflicts.find((f) => f.filePath === selectedPath) || report.conflicts[0] || null,
@@ -220,19 +213,14 @@ export function TeamMergeConflictModal({
 
   return createPortal(
     <>
-    <div className="tmc-backdrop" role="presentation" onClick={() => void requestClose()}>
-      <section
-        className="tmc-modal"
-        role="dialog"
-        aria-modal="true"
-        aria-label={`解决任务 #${taskSeqNo} 合并冲突`}
-        onClick={(event) => event.stopPropagation()}
-      >
+      <dialog ref={dialogRef} className="tmc-modal" onKeyDown={onKeyDown}
+        onCancel={event => { event.preventDefault(); void requestClose(); }}
+        aria-label={`解决任务 #${taskSeqNo} 合并冲突`}>
         <header className="tmc-header">
           <div className="tmc-header-left">
             <span className="td-seq-badge">#{taskSeqNo}</span>
             <div className="tmc-title-group">
-              <h2>三栏可视化合并冲突</h2>
+              <h2>解决合并冲突</h2>
               <p title={taskTitle}>{taskTitle}</p>
             </div>
             <span className="team-branch-pill">
@@ -544,9 +532,8 @@ export function TeamMergeConflictModal({
             </button>
           </div>
         </footer>
-      </section>
-    </div>
-    {confirmation.dialog}
+      </dialog>
+      {confirmation.dialog}
     </>,
     document.body,
   );

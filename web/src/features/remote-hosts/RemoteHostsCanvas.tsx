@@ -1,6 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowRight,
   ArrowUpRight,
   Ellipsis,
   FileDown,
@@ -15,10 +14,9 @@ import {
 } from 'lucide-react';
 import { ShellHeader } from '../../shell/layout/ShellLayout';
 import { SettingsEmptyState } from '../../shared/settings/SettingsEmptyState';
-import { SearchEmptyArt } from '../../shell/session/SessionEmptyArt';
 import { ActionMenu, type MenuAction } from '../../shared/ui/ActionMenu';
 import { useActionConfirmation } from '../../shared/ui/ConfirmDialog';
-import { LoadingState } from '../../shared/ui/LoadingState';
+import { PageLoading } from '../../shared/ui/PageLoading';
 import { Select } from '../../shared/ui/Select';
 import { errorText } from '../../shared/lib/error-text';
 import { useSettingsToast } from '../../shared/settings/SettingsToast';
@@ -51,8 +49,7 @@ import { RemoteWorkspacesView } from './RemoteWorkspacesView';
 import { RemoteWorkspaceEditor } from './RemoteWorkspaceEditor';
 import { RemotePlacementsView } from './RemotePlacementsView';
 import { RemotePlacementLaunchDialog } from './RemotePlacementLaunchDialog';
-import { RemoteHeroSculpture, RemoteStageFrame, RemoteWorkspaceShell } from './RemoteHostsStage';
-import { useVisualStyle } from '../../shared/lib/visual-style';
+import { RemoteStageFrame, RemoteWorkspaceShell } from './RemoteHostsStage';
 import { deleteHostCover, resolveHostCoverUrls, useHostCoverMap } from './host-covers';
 import type { HostsView } from '../../shell/layout/app-shell-config';
 import './styles/remote-hosts.css';
@@ -88,18 +85,21 @@ export function RemoteHostsCanvas({
   } | null>(null);
   const [menu, setMenu] = useState<{ host: RemoteHost; anchor: HTMLElement } | null>(null);
   const coverMap = useHostCoverMap();
-  const visualStyle = useVisualStyle();
   const confirm = useActionConfirmation();
   const toast = useSettingsToast();
 
+  const hostRequest = useRef(0);
   const loadHosts = useCallback(async () => {
+    const id = ++hostRequest.current;
+    setLoadError('');
     try {
       const res = await window.piApi.remoteHostsList();
+      if (hostRequest.current !== id) return;
       setHosts(res.hosts);
       if (res.platform) setPlatform(res.platform);
       setLoadError('');
     } catch (cause) {
-      setLoadError(errorText(cause));
+      if (hostRequest.current === id) setLoadError(errorText(cause));
     }
   }, []);
 
@@ -245,59 +245,44 @@ export function RemoteHostsCanvas({
       </ShellHeader>
       <main className="main shell-canvas remote-hosts-canvas rh-canvas" aria-label={headerTitle}>
         <div className="remote-hosts-scroll rh-canvas-scroll">
-          {isPlacementsView ? (
-            hosts === null ? (
-              <div className="rh-loading-center">
-                <LoadingState variant="section">正在读取远程主机…</LoadingState>
+          {hosts === null ? (
+            loadError ? (
+              <div className="remote-load-error" role="alert">
+                <span>{loadError}</span>
+                <button type="button" className="rh-cta-glass rh-cta-sm" onClick={() => void loadHosts()}>重试</button>
               </div>
-            ) : (
-              <RemotePlacementsView
-                key={placementsRefreshKey}
-                hosts={hosts}
-                onHostUpdated={upsertHost}
-                onAddHost={() => setEditorState({ open: true })}
-                onImportSsh={() => setImportOpen(true)}
-                onRequestCreate={() => setPlacementLaunchOpen(true)}
-              />
-            )
+            ) : <PageLoading onRetry={() => void loadHosts()}>正在读取远程主机…</PageLoading>
+          ) : isPlacementsView ? (
+            <RemotePlacementsView
+              key={placementsRefreshKey}
+              hosts={hosts}
+              onHostUpdated={upsertHost}
+              onAddHost={() => setEditorState({ open: true })}
+              onImportSsh={() => setImportOpen(true)}
+              onRequestCreate={() => setPlacementLaunchOpen(true)}
+            />
           ) : isWorkspacesView ? (
-            hosts === null ? (
-              <div className="rh-loading-center">
-                <LoadingState variant="section">正在读取远程主机…</LoadingState>
-              </div>
-            ) : (
-              <RemoteWorkspacesView
-                key={workspacesRefreshKey}
-                hosts={hosts}
-                onHostUpdated={upsertHost}
-                onAddHost={() => setEditorState({ open: true })}
-                onImportSsh={() => setImportOpen(true)}
-                onRequestCreate={() => setWorkspaceCreateOpen(true)}
-                onOpenHostTerminal={(targetHostId) => {
-                  const matched = hosts.find((item) => item.id === targetHostId);
-                  if (matched) void openSshTerminal(matched);
-                }}
-              />
-            )
+            <RemoteWorkspacesView
+              key={workspacesRefreshKey}
+              hosts={hosts}
+              onHostUpdated={upsertHost}
+              onAddHost={() => setEditorState({ open: true })}
+              onImportSsh={() => setImportOpen(true)}
+              onRequestCreate={() => setWorkspaceCreateOpen(true)}
+              onOpenHostTerminal={(targetHostId) => {
+                const matched = hosts.find((item) => item.id === targetHostId);
+                if (matched) void openSshTerminal(matched);
+              }}
+            />
           ) : isTunnelsView ? (
-            hosts === null ? (
-              <div className="rh-loading-center">
-                <LoadingState variant="section">正在读取远程主机…</LoadingState>
-              </div>
-            ) : (
-              <RemoteTunnelsView
-                key={tunnelsRefreshKey}
-                hosts={hosts}
-                onHostUpdated={upsertHost}
-                onAddHost={() => setEditorState({ open: true })}
-                onImportSsh={() => setImportOpen(true)}
-                onRequestCreate={() => setTunnelCreateOpen(true)}
-              />
-            )
-          ) : hosts === null && !loadError ? (
-            <div className="rh-loading-center">
-              <LoadingState variant="section">正在读取远程主机列表…</LoadingState>
-            </div>
+            <RemoteTunnelsView
+              key={tunnelsRefreshKey}
+              hosts={hosts}
+              onHostUpdated={upsertHost}
+              onAddHost={() => setEditorState({ open: true })}
+              onImportSsh={() => setImportOpen(true)}
+              onRequestCreate={() => setTunnelCreateOpen(true)}
+            />
           ) : hosts !== null && hosts.length === 0 && !loadError ? (
             <RemoteStageFrame
               sectionLabel="远程主机 · SSH 集群"
@@ -310,37 +295,11 @@ export function RemoteHostsCanvas({
               footRight={
                 <span className="rh-foot-note">标准 SSH 协议 · 无需安装常驻程序</span>
               }
-            >
-              <section className="rh-hosts-empty-poster">
-                <RemoteHeroSculpture art="hosts" className="rh-sculpture-hosts" />
-                <div className="rh-hero-copy">
-                  <h1 className="rh-stage-title">还没有远程主机</h1>
-                  <p className="rh-stage-sub">添加 SSH 主机或导入已有配置，即可打开远程终端、浏览文件和设置端口映射。</p>
-                </div>
-                <div className="rh-stage-actions">
-                  <button
-                    type="button"
-                    className="rh-cta-primary"
-                    onClick={() => setEditorState({ open: true })}
-                  >
-                    <Plus aria-hidden="true" />
-                    <span>添加主机</span>
-                    <ArrowRight aria-hidden="true" />
-                  </button>
-                  <button
-                    type="button"
-                    className="rh-cta-glass"
-                    onClick={() => setImportOpen(true)}
-                  >
-                    <FileDown aria-hidden="true" />
-                    <span>导入 SSH 配置</span>
-                  </button>
-                </div>
-              </section>
-            </RemoteStageFrame>
+              scene="hosts" title="把远处的机器，拉到眼前"
+              onAddHost={() => setEditorState({ open: true })} onImportSsh={() => setImportOpen(true)}
+            />
           ) : (
             <RemoteWorkspaceShell
-              art="hosts"
               title="远程主机"
               count={hosts?.length ?? 0}
               subtitle="统一管理服务器 SSH 连接、环境检测、跳板机与快捷终端"
@@ -435,7 +394,7 @@ export function RemoteHostsCanvas({
                     <div className="rh-surface rh-filter-empty">
                       <SettingsEmptyState
                         variant="inline"
-                        visual={<SearchEmptyArt />}
+                        scene="search"
                         title="暂无匹配主机"
                         description="可调整上方搜索词或状态筛选。"
                         actions={hasFilters ? (
@@ -461,7 +420,7 @@ export function RemoteHostsCanvas({
                         const clis = visibleCliBadges(host);
                         const reachable = host.lastStatus === 'reachable';
                         const nodeIndex = String(idx + 1).padStart(2, '0');
-                        const cover = resolveHostCoverUrls(host.id, coverMap, idx, visualStyle);
+                        const cover = resolveHostCoverUrls(host.id, coverMap, idx);
                         const jumpName = host.jumpHostId ? hostNameById.get(host.jumpHostId) : undefined;
                         const footMeta = [
                           host.groupName,
@@ -781,16 +740,6 @@ export function RemoteHostsCanvas({
           host={drawerHost}
           hosts={hosts || []}
           probing={probingIds.has(drawerHost.id)}
-          hasPrev={drawerIndex > 0}
-          hasNext={drawerIndex >= 0 && drawerIndex < filtered.length - 1}
-          onPrev={() => {
-            if (drawerIndex > 0) setDrawerHostId(filtered[drawerIndex - 1].id);
-          }}
-          onNext={() => {
-            if (drawerIndex >= 0 && drawerIndex < filtered.length - 1) {
-              setDrawerHostId(filtered[drawerIndex + 1].id);
-            }
-          }}
           onProbe={(target) => { void probeHost(target); }}
           onOpenTerminal={(target) => { void openSshTerminal(target); }}
           onEdit={(target) => setEditorState({ open: true, host: target })}

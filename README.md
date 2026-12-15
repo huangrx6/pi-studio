@@ -8,7 +8,7 @@
 
 把多工作树代码协作、**异构多智能体团队工作台**（AI 成员 / 模板库 / 项目群聊 / 协作看板 / 审阅台与三栏合并）、**本地离线与云端语音听写**、**桌面通知中心**、沙箱插件生态、全局任务看板、PARA 本地知识库、定时执行日程、远程 SSH 主机与端到端加密移动控制融进同一个桌面窗口。
 
-[下载 Windows / macOS 版](https://github.com/huangrx6/pi-studio/releases/latest) · [产品官网](https://huangrx6.github.io/pi-studio/) · [在线手册](https://huangrx6.github.io/pi-studio/guide.html) · [版本记录](./docs/releases/README.md) · [反馈问题](https://github.com/huangrx6/pi-studio/issues)
+[下载 Windows / macOS 版](https://github.com/huangrx6/pi-studio/releases/latest) · [产品官网](https://huangrx6.github.io/pi-studio/) · [在线手册](https://huangrx6.github.io/pi-studio/guide.html) · [版本记录](https://github.com/huangrx6/pi-studio/releases) · [反馈问题](https://github.com/huangrx6/pi-studio/issues)
 
 </div>
 
@@ -115,7 +115,7 @@ Pi Studio 通过声明式协议与受控沙箱视图（`pi-ext://` + `iframe san
 - **权限作用域**：全局、用户、工作区、项目与会话权限具有清晰优先级；工具、技能、MCP、Harness、子智能体与扩展变更在下一个安全请求边界热加载。
 - **扩展执行边界**：扩展以明确受信任的 Node.js 代码在 Electron 主进程执行（完整性摘要与静态检查不属于操作系统级沙箱），独立交互界面通过 `pi-ext://` 与 `iframe sandbox` 隔离渲染。
 
-进一步阅读：[资源作用域与生效规则](./docs/guides/resources.md) · [技能管理](./docs/guides/skill-hub.md) · [示例扩展](./examples/extensions/agent-starter) · [扩展开发指南](./docs/extensions/README.md) · [扩展分发](./docs/extensions/distribution.md)
+参阅[使用手册](https://huangrx6.github.io/pi-studio/guide.html)、[示例扩展](./examples/extensions/agent-starter)和[扩展开发与发布指南](https://huangrx6.github.io/pi-studio/plugin-dev.html)。
 
 ---
 
@@ -153,11 +153,12 @@ pnpm run qa:website
 | `electron/preload/` | 主窗口与菜单栏窗口的隔离桥接层 |
 | `web/` | 桌面前端：React 主工作台（`shell/`、`features/`、`shared/`、`styles/`）与独立菜单栏页（`menubar/`） |
 | `remote/` | 远程控制子系统：端到端加密协议（`protocol/`）、Go 盲转发中继（`relay/`）、Expo 原生 iOS/Android 移动 App（`app/`）与移动端 PWA（`web/`） |
-| `assets/official-plugins/` | 随应用分发的官方插件包（任务看板、知识库、Excalidraw）与注册表 `registry.json` |
+| `assets/` | 桌面应用图标、托盘图标、设置素材与授权信息 |
+| `extensions/` | 随应用分发的项目脚本扩展 |
+| `examples/` | 面向开发者的示例扩展 |
 | `website/` | 产品官网（3D 空间交互主页）与在线使用手册（GitHub Pages 直接发布） |
-| `docs/` | 按架构、开发指南、扩展、维护与发布分类的 Markdown 文档（入口见 [docs/README.md](./docs/README.md)） |
 | `sdk/` | 扩展与技能开发 CLI、JSON Schema 与 TypeScript 公共声明 |
 | `scripts/` | 开发、构建、图标、PTY、发布与桌面/官网 QA 脚本 |
 | `tests/` | 按主进程、前端与集成边界组织的自动化测试 |
 
-详细目录规范见 [仓库结构](./docs/architecture/repository-layout.md) 与 [能力模块说明](./docs/architecture/capabilities.md)。本项目采用 [MIT 许可证](./LICENSE)，第三方开源组件许可见 [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md)。
+参阅[仓库开发约定](./AGENTS.md)和[架构说明](https://huangrx6.github.io/pi-studio/architecture.html)。本项目采用 [MIT 许可证](./LICENSE)，第三方开源组件许可见 [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md)。

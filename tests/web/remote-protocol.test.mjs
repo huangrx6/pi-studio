@@ -7,6 +7,8 @@ import {
   bytesToHex,
   bytesToUtf8,
   ChunkReassembler,
+  ClientNoiseChannel,
+  extractBinary,
   CipherState,
   decodeFrame,
   decodeManualPairingCode,
@@ -92,6 +94,45 @@ test('CJS require and ESM import expose identical @pi-studio/remote-protocol sym
   assert.equal(cjs.NOISE_PROTOCOLS.IK, NOISE_PROTOCOLS.IK);
   assert.equal(cjs.NOISE_PROTOCOLS.XXpsk0, NOISE_PROTOCOLS.XXpsk0);
   assert.equal(typeof cjs.HandshakeState, 'function');
+});
+
+test('client transport reads only the selected bytes of a binary view', () => {
+  const buffer = Uint8Array.of(8, 7, 6, 5).buffer;
+  assert.deepEqual(extractBinary(buffer), new Uint8Array(buffer));
+  assert.deepEqual(extractBinary(new DataView(buffer, 1, 2)), Uint8Array.of(7, 6));
+  assert.equal(extractBinary('not a binary frame'), null);
+});
+
+test('client handshake timeout is optional, terminal and cancelled on teardown', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const errors = [];
+  function start(handshakeTimeoutMs) {
+    const client = new ClientNoiseChannel({
+      mode: 'IK',
+      localStatic: generateX25519Keypair(),
+      remoteStaticPublicKey: generateX25519Keypair().publicKey,
+      handshakeTimeoutMs,
+      sendRaw() {},
+      onReady: assert.fail,
+      onMessage: assert.fail,
+      onFatal: reason => errors.push(reason),
+    });
+    t.after(() => client.destroy());
+    client.start();
+    return client;
+  }
+  const timed = start(10_000);
+  const untimed = start();
+  const cancelled = start(5_000);
+  cancelled.destroy();
+  t.mock.timers.tick(9_999);
+  assert.deepEqual(errors, []);
+  t.mock.timers.tick(1);
+  assert.equal(timed.state, 'closed');
+  assert.equal(untimed.state, 'handshaking');
+  timed.handleBinary(new Uint8Array());
+  t.mock.timers.tick(10_000);
+  assert.deepEqual(errors, ['handshake_timeout']);
 });
 
 test('Noise_IK_25519_ChaChaPoly_SHA256 matches official Cacophony test vector', () => {

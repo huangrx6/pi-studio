@@ -1,19 +1,19 @@
-const { getWindow } = require('../core/state.cjs');
 /**
  * IPC：应用级状态。
  * 主题切换、启动时一次性拉取（工作区列表 + 当前模型）。
  */
 
+const { DEFAULT_CWD, getWindow } = require('../core/state.cjs');
 const { app, clipboard, ipcMain, shell } = require('electron');
 const { studioDataDirectory } = require('../core/studio-paths.cjs');
 const { databasePath, getStudioDatabase } = require('../core/studio-db.cjs');
 const { externalWorktreeStorageRoots } = require('../domains/subagents/index.cjs');
-const { createDeviceStorageService, updateCacheDirectory } = require('../domains/storage/device-storage.cjs');
-const { getAppLogger } = require('../domains/logs/app-logger.cjs');
+const { createDeviceStorageService, updateCacheDirectory } = require('../domains/storage/index.cjs');
+const { getAppLogger } = require('../domains/logs/index.cjs');
 const { listWorkspaces, refreshRuntimeState } = require('../runtime/conversations.cjs');
-const { DEFAULT_CWD, modelInfo } = require('../domains/models/models.cjs');
+const { modelInfo } = require('../domains/models/index.cjs');
 const { applyAppearance, isTrustedStudioWebContents, windowState } = require('../services/window/index.cjs');
-const { chooseBackgroundMedia, removeBackgroundMedia } = require('../domains/appearance/background.cjs');
+const { chooseBackgroundMedia, removeBackgroundMedia } = require('../domains/appearance/index.cjs');
 
 async function deviceStorageSources() {
   const sources = {

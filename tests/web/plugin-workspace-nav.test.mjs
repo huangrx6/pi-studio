@@ -130,6 +130,7 @@ test('plugin deep links route to sidebar hub while settings close resets transie
   let mcpClosed = 0;
   const hubOpens = [];
   const h = {
+    changeStudioPage: (_region, commit) => commit(),
     isPluginWorkspaceTab: mod.isPluginWorkspaceTab,
     resolveSettingsDestination: mod.resolveSettingsDestination,
     settingsOpen: false,

@@ -32,6 +32,7 @@ import {
   pickerWeekday,
   todayIsoDay,
 } from './date-picker.ts';
+import { usePopoverDismiss } from './usePopoverDismiss';
 import { PopoverSurface, popoverPortalTarget } from './PopoverSurface';
 import { isComposingKey } from '../lib/keyboard-navigation';
 import '../styles/date-picker.css';
@@ -149,32 +150,7 @@ export function DatePicker({
     return () => cancelAnimationFrame(frame);
   }, [open]);
 
-  useEffect(() => {
-    if (!open) return;
-    const onPointerDown = (event: PointerEvent): void => {
-      const target = event.target as Node;
-      if (triggerRef.current?.contains(target) || popoverRef.current?.contains(target)) return;
-      setOpen(false);
-    };
-    document.addEventListener('pointerdown', onPointerDown);
-    return () => document.removeEventListener('pointerdown', onPointerDown);
-  }, [open]);
-
-  // Escape closes only the date popover. Capture once so a surrounding native
-  // settings dialog does not receive the same key and close at the same time.
-  useEffect(() => {
-    if (!open) return;
-    const onEscapeCapture = (event: globalThis.KeyboardEvent): void => {
-      if (event.key !== 'Escape' || isComposingKey(event)) return;
-      event.preventDefault();
-      event.stopPropagation();
-      event.stopImmediatePropagation();
-      setOpen(false);
-      requestAnimationFrame(() => triggerRef.current?.focus());
-    };
-    document.addEventListener('keydown', onEscapeCapture, true);
-    return () => document.removeEventListener('keydown', onEscapeCapture, true);
-  }, [open]);
+  usePopoverDismiss(open, setOpen, triggerRef, popoverRef);
 
   function openPicker(): void {
     if (disabled || open) return;

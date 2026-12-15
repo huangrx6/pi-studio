@@ -21,8 +21,8 @@ const input = (key, overrides = {}) => ({
 });
 
 test('tool-window shortcuts match defaults on both macOS and Windows/Linux', () => {
-  assert.equal(matchToolWindowShortcut(input('\\', { meta: true }), TOOL_SHORTCUT_DEFAULTS, 'darwin'), 'toggleToolWindow');
-  assert.equal(matchToolWindowShortcut(input('\\', { control: true }), TOOL_SHORTCUT_DEFAULTS, 'win32'), 'toggleToolWindow');
+  assert.equal(matchToolWindowShortcut(input('\\', { meta: true, alt: true, code: 'Backslash' }), TOOL_SHORTCUT_DEFAULTS, 'darwin'), 'toggleToolWindow');
+  assert.equal(matchToolWindowShortcut(input('\\', { control: true, alt: true }), TOOL_SHORTCUT_DEFAULTS, 'win32'), 'toggleToolWindow');
   assert.equal(matchToolWindowShortcut(input('m', { meta: true, shift: true }), TOOL_SHORTCUT_DEFAULTS, 'darwin'), 'toggleToolWindowMaximize');
   assert.equal(matchToolWindowShortcut(input('M', { control: true, shift: true }), TOOL_SHORTCUT_DEFAULTS, 'win32'), 'toggleToolWindowMaximize');
   assert.equal(matchToolWindowShortcut(input('t', { meta: true }), TOOL_SHORTCUT_DEFAULTS, 'darwin'), 'newToolTerminal');

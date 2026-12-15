@@ -1,5 +1,5 @@
-import { lazy, useCallback, useEffect, useLayoutEffect, useRef, type ComponentProps, type RefObject } from 'react';
-import { LoadingState } from '../../shared/ui/LoadingState';
+import { lazy, useEffect, useLayoutEffect, type ComponentProps, type RefObject } from 'react';
+import { PageLoading, PageRegion } from '../../shared/ui/PageLoading';
 import type { DiscoveredModel } from '../../features/models/model-settings-types';
 import type { ModelOption, ModelSelection } from '../../types/model-types';
 import type { SettingsDraftGuard } from '../../shared/settings/settings-draft-guard';
@@ -12,8 +12,6 @@ import type { SettingsWorkspace } from '../hooks/useSettingsWorkspace';
 import { SettingsDraftContext } from '../../shared/settings/SettingsDraftGuard';
 import { DeferredSettingsBoundary } from '../../shared/settings/DeferredSettingsBoundary';
 import { SettingsToast } from '../../shared/settings/SettingsToast';
-import { ShellHeader } from '../layout/ShellLayout';
-import { isComposingKey, restoreDismissedFocus } from '../../shared/lib/keyboard-navigation';
 import type { AppearanceSettingsProps } from '../../features/appearance/appearance-controls';
 
 const loadAgentToolsSettings = () => import('../../features/tools/AgentToolsSettings');
@@ -112,7 +110,6 @@ type WorkspaceNotices = {
 };
 
 export type SettingsOverlayProps = {
-  sidebar: { collapsed: boolean; setCollapsed: (collapsed: boolean) => void };
   workspace: string;
   workspaces: PiWorkspace[];
   onOpenWorktree: (path: string) => Promise<void>;
@@ -144,7 +141,6 @@ export type SettingsOverlayProps = {
  * Plugins / MCP / Skills / Extensions are hosted in the permanent sidebar Plugins hub.
  */
 export function SettingsOverlay({
-  sidebar,
   workspace,
   workspaces,
   onOpenWorktree,
@@ -202,25 +198,6 @@ export function SettingsOverlay({
     setSettingsData((current) => current ? update(current) : current);
   };
 
-  // Search, dialogs and popovers handle Escape before it closes Settings.
-  useEffect(() => {
-    if (!open) return undefined;
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || event.defaultPrevented || isComposingKey(event)) return;
-      if (document.querySelector('dialog[open], [popover="auto"]:popover-open, [data-status-popover="open"]')) return;
-      event.preventDefault();
-      void controller.closeSettings();
-    };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [controller, open]);
-
-  const expandRef = useRef<HTMLButtonElement>(null);
-
-  useEffect(() => {
-    if (open && sidebar.collapsed) restoreDismissedFocus(expandRef.current);
-  }, [open, sidebar.collapsed]);
-
   useEffect(() => {
     if (!open) return undefined;
     const warm = () => {
@@ -250,15 +227,8 @@ export function SettingsOverlay({
 
   return (
     <SettingsDraftContext.Provider value={draftGuard}>
-      <section className="settings-overlay" aria-labelledby="settings-window-title">
-        <div className="content-region">
-          <ShellHeader
-            className="settings-header"
-            onExpandSidebar={sidebar.collapsed ? () => sidebar.setCollapsed(false) : undefined}
-            expandRef={expandRef}
-          >
-            <span id="settings-window-title">设置</span>
-          </ShellHeader>
+      <section className="settings-overlay" aria-label="设置">
+        <PageRegion><div className="content-region">
           <main className="shell-canvas settings-content" ref={contentRef as RefObject<HTMLElement>}>
             <DeferredSettingsBoundary
               key={tab}
@@ -282,9 +252,7 @@ export function SettingsOverlay({
                   </SettingsToast>
                 )}
                 {waitingForSnapshot && (
-                  <div className="settings-loading-panel">
-                    <LoadingState variant="panel">正在加载设置…</LoadingState>
-                  </div>
+                  <PageLoading onRetry={() => void controller.refreshSettingsSnapshot()}>正在加载设置…</PageLoading>
                 )}
                 {tab === 'general' && <GeneralSettings {...appearance} models={modelOptions} />}
                 {tab === 'appearance' && <AppearanceSettings {...appearance} />}
@@ -415,7 +383,6 @@ export function SettingsOverlay({
                   <SubagentSettings
                     cwd={workspace}
                     workspaces={workspaces}
-                    models={modelOptions}
                     enabledAgentTools={activeMainToolProfile?.enabled}
                     onOpenAgentTools={() => select('tools')}
                     focusWorktreesToken={settingsFocus?.kind === 'subagent-worktrees' ? settingsFocus.id : undefined}
@@ -473,8 +440,8 @@ export function SettingsOverlay({
                     actions={{
                       onModelViewChange: setModelView,
                       onModelQueryChange: setModelQuery,
-                      onSelectDefaultModel: (id) => void controller.selectDefaultModel(id),
-                      onSelectDefaultThinking: (level) => void controller.selectDefaultThinking(level),
+                      onSelectDefaultModel: controller.selectDefaultModel,
+                      onSelectDefaultThinking: controller.selectDefaultThinking,
                       onAddProvider: () => void controller.openEditor('provider'),
                       onEditProvider: (id) => void controller.openEditor('provider', id),
                       onSaveProviderInline: (draft) => controller.saveProviderInline(draft),
@@ -511,7 +478,7 @@ export function SettingsOverlay({
               </div>
             </DeferredSettingsBoundary>
           </main>
-        </div>
+        </div></PageRegion>
       </section>
     </SettingsDraftContext.Provider>
   );

@@ -35,7 +35,7 @@ export function ShellSidebar({ className, label, onCollapse, children }: {
     <div className="sidebar-top-row">
       <div className="brand">
         <BrandMark />
-        <span className="brand-name">Pi Studio</span>
+        <span className="brand-name">Weave</span>
       </div>
       <HintButton className="icon-button shell-panel-toggle sidebar-top-toggle"
         aria-label="收起侧边栏" aria-expanded={true} onClick={onCollapse}>

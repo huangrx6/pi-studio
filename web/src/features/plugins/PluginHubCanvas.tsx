@@ -1,7 +1,7 @@
+import { PageLoading } from '../../shared/ui/PageLoading';
 import { lazy, memo, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from 'react';
 import { BookOpen, Plus, RotateCw } from 'lucide-react';
 import { ShellHeader } from '../../shell/layout/ShellLayout';
-import { LoadingState } from '../../shared/ui/LoadingState';
 import { SettingsToast, useSettingsToast } from '../../shared/settings/SettingsToast';
 import { errorText } from '../../shared/lib/error-text';
 import { useSurfaceActive } from '../../shared/lib/surface-visibility';
@@ -178,10 +178,6 @@ function PluginHubCanvasComponent({
     }
   }, [data, section]);
 
-  const showHeaderArt = section === 'mcp' ? Boolean(data?.mcp.length)
-    : section === 'skills' ? Boolean(data?.skills.length)
-    : true;
-
   let actions: ReactNode;
   if (section === 'mcp') {
     actions = <>
@@ -214,7 +210,7 @@ function PluginHubCanvasComponent({
       <PluginWorkspaceAction
         label="开发与发布"
         icon={<BookOpen aria-hidden="true" />}
-        onClick={() => void window.piApi.openExternal('https://github.com/huangrx6/pi-studio/blob/main/docs/extensions/distribution.md')}
+        onClick={() => void window.piApi.openExternal('https://huangrx6.github.io/pi-studio/plugin-dev.html#cli-publish')}
       />
       <PluginWorkspaceAction
         label="重新加载"
@@ -249,7 +245,6 @@ function PluginHubCanvasComponent({
         <div className="plg-scroll settings-content" ref={scrollRef}>
           <PluginWorkspaceShell
             section={section}
-            showHeaderArt={showHeaderArt}
             statusPill={status && (
               <span className="plg-status-pill" data-tone={status.tone}>
                 <span className="plg-status-dot" aria-hidden="true" />
@@ -302,12 +297,10 @@ function PluginHubCanvasComponent({
               </SettingsToast>
             )}
             {waitingForSnapshot ? (
-              <div className="settings-loading-panel">
-                <LoadingState variant="panel">正在加载…</LoadingState>
-              </div>
+              <PageLoading onRetry={() => void refreshSnapshot()}>正在加载…</PageLoading>
             ) : data && (
               <div className="plugin-workspace-panel" key={section}>
-                <Suspense fallback={<LoadingState variant="section">正在加载…</LoadingState>}>
+                <Suspense fallback={<PageLoading>正在加载…</PageLoading>}>
                   {section === 'plugins' && (
                     <PluginSettings
                       toolbar={pluginToolbar}

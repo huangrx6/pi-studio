@@ -85,36 +85,6 @@
 .plan-runs-health-item > strong.is-warning { color: var(--warning); }
 .plan-runs-health-item > strong.is-error { color: var(--error); }
 
-.plan-runs-health-val {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-}
-
-.plan-runs-health-val strong {
-  font-size: var(--text-heading);
-  font-weight: var(--weight-semibold);
-  font-variant-numeric: tabular-nums;
-  line-height: 1.1;
-  color: var(--text);
-}
-
-.plan-runs-health-meter {
-  flex: 1;
-  height: 5px;
-  border-radius: var(--radius-round);
-  background: var(--tint-neutral);
-  overflow: hidden;
-}
-
-.plan-runs-health-meter > span {
-  display: block;
-  height: 100%;
-  border-radius: var(--radius-round);
-  background: var(--success);
-  transition: width 240ms ease;
-}
-
 @container plans (max-width: 620px) {
   .plan-runs-health-bar {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -227,7 +197,7 @@
 /* Execution Report Dossier Card Grid (Ref 5 + Ref 8 — ZERO long bar, ZERO left colored stripe!) */
 .plan-runs-dossier-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(312px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr));
   gap: var(--space-4);
 }
 
@@ -534,147 +504,6 @@
 }
 
 /* Legacy fallback classes kept clean without colored left borders */
-.plan-runs-table-card {
-  border: 1px solid var(--border);
-  border-radius: var(--radius-card);
-  background: var(--surface-raised);
-  overflow: hidden;
-}
-
-.plan-runs-table {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.plan-run-row {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  padding-inline-end: var(--space-3);
-  transition: background-color var(--transition-fast);
-}
-
-.plan-run-row + .plan-run-row {
-  border-top: 1px solid var(--divider);
-}
-
-.plan-run-row:hover {
-  background: var(--surface-hover);
-}
-
-.plan-run-row.is-selected {
-  background: var(--accent-tint);
-}
-
-.plan-run-row-trigger {
-  display: flex;
-  flex: 1;
-  min-width: 0;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-4);
-  padding: var(--space-3) var(--space-2) var(--space-3) var(--space-4);
-  text-align: start;
-}
-
-.plan-run-row-main {
-  display: grid;
-  flex: 1;
-  min-width: 0;
-  gap: 5px;
-}
-
-.plan-run-row-head {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px var(--space-2);
-  min-width: 0;
-}
-
-.plan-run-row-title {
-  color: var(--text);
-  font-size: var(--text-label);
-  font-weight: var(--weight-semibold);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  max-width: 100%;
-}
-
-.plan-run-row-meta {
-  color: var(--text-3);
-  font-size: var(--text-caption);
-  white-space: nowrap;
-}
-
-.plan-run-row-summary {
-  display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--text-2);
-  font-size: var(--text-description);
-  line-height: var(--leading-normal);
-}
-
-.plan-run-row-summary.is-live {
-  color: var(--success);
-}
-
-.plan-run-row-badges {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-}
-
-.plan-run-row-time {
-  display: grid;
-  justify-items: end;
-  flex: none;
-  gap: 2px;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-.plan-run-row-time time {
-  color: var(--text-2);
-  font-size: var(--text-caption);
-}
-
-.plan-run-row-time small {
-  color: var(--text-3);
-  font-size: var(--text-caption);
-}
-
-.plan-run-row-actions {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  flex: none;
-}
-
-.plan-run-row-actions .icon-button {
-  width: 28px;
-  height: 28px;
-  color: var(--text-3);
-}
-
-.plan-run-row-actions .icon-button:hover {
-  color: var(--text);
-}
-
-.plan-run-row-actions .icon-button.is-danger-hover:hover {
-  background: var(--error-soft);
-  color: var(--error);
-}
-
-.plan-run-row-chevron {
-  color: var(--text-3);
-  pointer-events: none;
-}
 
 .plan-run-chip {
   display: inline-flex;
@@ -699,8 +528,8 @@
 /* Detail drawer inner layout (outer shell, blur scrim, and enter/exit motion live in shared/styles/side-drawer.css) */
 .plan-run-drawer-header {
   display: grid;
-  gap: var(--space-3);
-  padding: var(--space-4) var(--space-5) 0;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-2) 0 var(--space-4);
   border-bottom: 1px solid var(--divider);
   background: var(--surface-floating);
   flex: none;
@@ -708,9 +537,10 @@
 
 .plan-run-drawer-topbar {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
-  gap: var(--space-3);
+  gap: var(--space-2);
+  min-height: 36px;
 }
 
 .plan-run-drawer-topbar > .icon-button {
@@ -729,8 +559,9 @@
 
 .plan-run-drawer-title-row {
   display: flex;
+  flex: 1;
   align-items: center;
-  gap: var(--space-3);
+  gap: var(--space-2);
   min-width: 0;
 }
 
@@ -738,24 +569,15 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 32px;
-  height: 32px;
-  border: 1px solid var(--accent-border);
-  border-radius: var(--radius-control);
-  background: var(--accent-tint);
-  color: var(--accent);
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+  color: var(--muted);
   flex: none;
 }
 
 .plan-run-drawer-icon svg {
-  width: var(--icon-md);
-  height: var(--icon-md);
-}
-
-.plan-run-drawer-heading-copy {
-  display: grid;
-  gap: 2px;
-  min-width: 0;
+  width: 100%;
+  height: 100%;
 }
 
 .plan-run-drawer-name-line {
@@ -768,7 +590,7 @@
 .plan-run-drawer-name-line h2 {
   margin: 0;
   color: var(--text);
-  font-size: var(--text-subtitle);
+  font-size: var(--text-body);
   font-weight: var(--weight-semibold);
   line-height: var(--leading-tight);
   overflow: hidden;
@@ -778,10 +600,14 @@
 
 .plan-run-detail-sub {
   display: flex;
-  flex-wrap: wrap;
-  gap: 2px 6px;
-  color: var(--muted);
-  font: var(--font-description);
+  flex-wrap: nowrap;
+  gap: 5px;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--faint);
+  font-size: var(--text-caption);
+  line-height: var(--leading-tight);
+  white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
 
@@ -1166,18 +992,73 @@
   color: var(--text);
 }
 
-@container plans (max-width: 560px) {
-  .plan-run-row-trigger {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 6px;
+.plan-run-drawer[data-page] .plan-run-drawer-header {
+  grid-template-columns: minmax(0, 1fr);
+  padding: 0;
+  background: var(--studio-surface);
+}
+.plan-run-drawer[data-page] :is(.plan-run-detail-sub, .plan-run-drawer-actions, .plan-run-drawer-tabs) {
+  margin-inline: var(--page-inset);
+}
+.plan-run-drawer[data-page] .plan-run-drawer-body { padding: var(--page-gap) var(--page-inset); }
+.plan-run-drawer[data-page] .plan-run-drawer-footer { padding-inline: var(--page-inset); }
+.plan-run-drawer[data-page] .plan-run-drawer-panel { grid-template-columns: minmax(0, 1fr); align-items: start; }
+.plan-run-drawer[data-page] .plan-run-section-header { min-height: var(--control); }
+.plan-run-drawer[data-page] .plan-run-section-header h3 { font: var(--font-subtitle); }
+.plan-run-drawer[data-page] .plan-run-section-header h3 svg { color: var(--accent); }
+.plan-run-drawer[data-page] .plan-run-artifacts-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+  border: 1px solid var(--divider);
+  background: var(--studio-surface);
+  border-radius: var(--radius-card);
+  overflow: hidden;
+}
+.plan-run-drawer[data-page] .plan-artifact-chip {
+  border-radius: 0;
+  border: none;
+  padding: var(--space-3) var(--space-4);
+  font: var(--font-label);
+  white-space: nowrap;
+  text-align: start;
+}
+.plan-run-drawer[data-page] .plan-artifact-chip:not(:hover) { background: transparent; }
+.plan-run-drawer[data-page] .plan-artifact-chip + .plan-artifact-chip { border-top: 1px solid var(--divider); }
+.plan-run-drawer[data-page] .plan-artifact-chip-name { max-width: none; flex: 1; }
+.plan-run-drawer[data-page] .plan-artifact-chip-meta { font: var(--font-description); }
+.plan-run-drawer[data-page] .plan-run-report-body {
+  min-width: 0;
+  padding: var(--space-6);
+  font: var(--font-body);
+  background: var(--studio-surface);
+}
+@container studio-detail (min-width: 980px) {
+  .plan-run-drawer[data-page]:has(.plan-run-files, .plan-run-snapshot)
+    :is(.plan-run-drawer-body, .plan-run-drawer-header, .plan-run-drawer-footer) {
+    --page-inset: var(--page-wide);
   }
-  .plan-run-row-time {
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
+  .plan-run-drawer[data-page] .plan-run-drawer-panel:has(.plan-run-files, .plan-run-snapshot) {
+    grid-template-columns: minmax(0, 1fr) minmax(300px, 30%);
+    column-gap: var(--page-gap);
+    grid-template-rows: auto 1fr;
+    &:has(.plan-run-banner) { grid-template-rows: auto auto 1fr; }
+    .plan-run-banner { grid-column: 1 / -1; order: -2; }
+    .plan-run-report { grid-column: 1; grid-row: span 2; order: -1; }
+    :is(.plan-run-files, .plan-run-snapshot) { grid-column: 2; min-width: 0; }
   }
-  .plan-run-row-meta {
-    display: none;
-  }
+}
+
+.plan-run-drawer:not([data-page]) {
+  .plan-run-drawer-header { padding-inline: var(--drawer-gutter); grid-template-columns: minmax(0, 1fr); background: var(--studio-surface); }
+  .plan-run-drawer-topbar { gap: var(--space-1); }
+  .plan-run-drawer-body { padding: var(--drawer-gutter); }
+  .plan-run-drawer-panel, .plan-run-section, .plan-run-snapshot-grid { grid-template-columns: minmax(0, 1fr); min-width: 0; }
+  .plan-run-report-body { background: var(--studio-surface); padding: var(--space-3); overflow-wrap: anywhere; }
+  .plan-artifact-chip { width: 100%; background: var(--studio-surface); text-align: start; }
+  .plan-artifact-chip:hover { background: var(--surface-hover); }
+  .plan-artifact-chip-name { min-width: 0; flex: 1; }
+  .plan-artifact-chip-meta { flex: none; white-space: nowrap; }
+  .plan-run-section-header h3 { font-weight: var(--weight-semibold); }
+  .plan-run-snapshot-row:has(.studio-path) { grid-template-columns: minmax(0, 1fr); gap: var(--space-1); }
 }

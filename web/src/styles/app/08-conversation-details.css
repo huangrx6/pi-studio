@@ -432,3 +432,33 @@ Markdown 在这里被重新调大行高，标题改用衬线展示字体。 */
 
 /* Paging keeps existing turns still; historical rows must not animate on mount. */
 .chat-scroll .assistant-turn { animation: none; }
+
+.shortcuts-dialog > .shortcut-list { min-height: 0; overflow-y: auto; }
+.pi-side-drawer[data-page] .shortcuts-dialog { --page-inset: var(--page-list); }
+.pi-side-drawer[data-page] .shortcuts-dialog .shortcut-list {
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 390px), 1fr));
+  align-content: start;
+  column-gap: var(--page-gap);
+  padding: var(--page-gap) var(--page-inset);
+}
+.pi-side-drawer[data-page] .shortcuts-dialog .shortcut-row {
+  gap: var(--space-3);
+  min-height: var(--header-height);
+  font: var(--font-body);
+  color: var(--text);
+  border-top: none;
+  border-bottom: 1px solid var(--divider);
+}
+
+.pi-side-drawer:not([data-page]) .shortcuts-dialog .shortcut-list { padding-inline: var(--drawer-gutter); }
+.pi-side-drawer:not([data-page]) .shortcuts-dialog .shortcut-row { font: var(--font-label); gap: var(--space-2); color: var(--text); }
+.pi-side-drawer:not([data-page]) .shortcuts-dialog .shortcut-row kbd {
+  min-width: var(--space-7);
+  padding: 3px var(--space-2);
+  border-radius: var(--radius-sm);
+  background: var(--studio-surface);
+  border: 1px solid var(--divider);
+  color: var(--muted);
+}

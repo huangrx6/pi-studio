@@ -213,7 +213,7 @@
 /* 3-Column Sculpted Schedule Blueprint Ticket Cards (Ref 7 + Ref 8 inspired — ZERO colored side border!) */
 .plans-card-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(286px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr));
   gap: var(--space-4);
 }
 
@@ -576,8 +576,8 @@
 
 .pdd-header {
   display: grid;
-  gap: var(--space-3);
-  padding: var(--space-4) var(--space-5) 0;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4) 0;
   border-bottom: 1px solid var(--divider);
   background: var(--surface-raised);
   flex: none;
@@ -611,44 +611,6 @@
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
-  margin-inline-end: calc(-1 * var(--space-1));
-}
-
-.pdd-stepper {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  height: 28px;
-  padding: 0 4px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-button);
-  background: var(--control-bg);
-  color: var(--text-2);
-  font-size: var(--text-caption);
-  font-variant-numeric: tabular-nums;
-}
-
-.pdd-stepper > span {
-  padding: 0 6px;
-}
-
-.pdd-stepper button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 22px;
-  height: 22px;
-  border-radius: var(--radius-inner);
-  color: var(--text-2);
-}
-
-.pdd-stepper button:hover:not(:disabled) {
-  background: var(--surface-hover);
-  color: var(--text);
-}
-
-.pdd-stepper button:disabled {
-  opacity: 0.35;
 }
 
 .pdd-title-block {
@@ -1262,10 +1224,10 @@
 .plan-editor-section {
   display: grid;
   gap: var(--space-3);
-  padding: var(--space-4);
-  border: 1px solid var(--border);
+  padding: var(--space-4) 18px;
+  border: 1px solid var(--divider);
   border-radius: var(--radius-card);
-  background: var(--surface-raised);
+  background: var(--surface-subtle);
 }
 
 .plan-editor-section h3 {
@@ -1273,14 +1235,14 @@
   align-items: center;
   gap: var(--space-2);
   margin: 0;
-  font-size: var(--text-subtitle);
+  font-size: var(--text-label);
   font-weight: var(--weight-semibold);
 }
 
 .plan-editor-section h3 svg {
-  width: var(--icon-md);
-  height: var(--icon-md);
-  color: var(--text-2);
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+  color: var(--muted);
 }
 
 .plan-dir-row {
@@ -1408,4 +1370,83 @@
   .plan-capability-grid {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+
+.plan-detail-drawer[data-page] { --page-inset: var(--page-list); }
+.plan-detail-drawer[data-page] .pdd-header {
+  grid-template-columns: minmax(0, 1fr);
+  padding: 0;
+  background: var(--studio-surface);
+  row-gap: var(--space-3);
+}
+.plan-detail-drawer[data-page] :is(.pdd-title-block, .pdd-actions, .pdd-tabs) { margin-inline: var(--page-inset); }
+.plan-detail-drawer[data-page] .pdd-body { padding: var(--page-gap) var(--page-inset); }
+.plan-detail-drawer[data-page] .pdd-panel { align-items: start; grid-template-columns: minmax(0, 1fr); }
+.plan-detail-drawer[data-page] .pdd-section {
+  min-width: 0;
+  padding: var(--space-5);
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-card);
+  background: var(--studio-surface);
+}
+.plan-detail-drawer[data-page] {
+  .pdd-title-row h2 { font: var(--font-title); }
+  .pdd-section { gap: var(--space-4); }
+  :is(.pdd-section-toggle, .pdd-section-label) { font: var(--font-subtitle); color: var(--text); }
+  :is(.pdd-section-toggle, .pdd-section-label) svg { color: var(--muted); }
+  .pdd-cron-matrix { gap: 0; }
+  .pdd-cron-cell { background: transparent; padding-block: 0; padding-inline: var(--space-4); border-radius: 0; }
+  .pdd-cron-cell + .pdd-cron-cell { border-inline-start: 1px solid var(--divider); }
+  .pdd-cron-cell:first-child { padding-inline-start: 0; }
+  .pdd-cron-val { font-size: var(--text-heading); }
+  :is(.pdd-cron-label, .pdd-kv-row dt, .pdd-kv-row dd, .pdd-next-runs time) { font-size: var(--text-label); }
+  .pdd-next-runs li:not(.is-first) { background: transparent; }
+  .pdd-next-runs li::before {
+    content: '';
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--border-strong);
+  }
+  .pdd-next-runs li.is-first::before { background: var(--accent); }
+  .pdd-next-runs li > span { margin-inline-start: auto; font: var(--font-description); }
+}
+.plan-detail-drawer[data-page] .pdd-prompt-box { max-height: none; font: var(--font-body); }
+@container studio-detail (min-width: 900px) {
+  .plan-detail-drawer[data-page] .pdd-header {
+    grid-template-columns: var(--page-inset) minmax(0, 1fr) auto var(--page-inset);
+    align-items: center;
+    column-gap: 0;
+  }
+  .plan-detail-drawer[data-page] .pdd-topbar { grid-column: 1 / -1; }
+  .plan-detail-drawer[data-page] .pdd-title-block { grid-column: 2; margin-inline: 0 var(--space-4); }
+  .plan-detail-drawer[data-page] .pdd-actions { grid-column: 3; margin: 0; }
+  .plan-detail-drawer[data-page] .pdd-tabs { grid-column: 2 / 4; margin: 0; }
+  .plan-detail-drawer[data-page] .pdd-panel[data-tab="overview"] { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); }
+  .plan-detail-drawer[data-page] :is(.pdd-schedule, .pdd-alert) { grid-column: 1 / -1; }
+  .plan-detail-drawer[data-page] .pdd-panel[data-tab="config"] { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
+  .plan-detail-drawer[data-page] .pdd-view-all-btn { grid-column: 1 / -1; }
+}
+
+.plan-detail-drawer:not([data-page]) {
+  .pdd-header { padding: var(--space-2) var(--drawer-gutter) 0; background: var(--studio-surface); }
+  .pdd-header, .pdd-panel, .pdd-section { grid-template-columns: minmax(0, 1fr); }
+  .pdd-code-btn, .pdd-title-row h2 { min-width: 0; }
+  .pdd-code-btn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pdd-body { padding: var(--drawer-gutter); }
+  .pdd-panel { gap: var(--space-4); }
+  .pdd-section-toggle, .pdd-section-label { color: var(--text); font: var(--font-label); font-weight: var(--weight-semibold); }
+  .pdd-cron-cell { padding-inline: var(--space-2); background: var(--studio-surface); border: 1px solid var(--divider); }
+  .pdd-kv-row { grid-template-columns: 74px minmax(0, 1fr); gap: var(--space-2); }
+  .pdd-kv-row :is(dt, dd), .pdd-kv-mono { font-size: var(--text-description); }
+  .pdd-kv-row:has(.studio-path) { grid-template-columns: minmax(0, 1fr); gap: var(--space-1); }
+  .pdd-path-stack { max-width: 100%; }
+  .pdd-next-runs li:not(.is-first) { background: transparent; }
+}
+@container studio-detail (max-width: 396px) {
+  .pdd-actions { gap: var(--space-1); }
+  .pdd-actions :is(.pdd-btn-primary, .pdd-btn-secondary) { padding-inline: 7px; gap: var(--space-1); }
+  .pdd-actions .pdd-btn-secondary.is-warning svg { display: none; }
+  .pdd-cron-matrix { gap: var(--space-1); }
+  .pdd-top-controls { gap: 2px; }
 }

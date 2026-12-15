@@ -3,28 +3,17 @@ import * as Device from 'expo-device';
 import {
   base64UrlDecode,
   base64UrlEncode,
-  buildPrologue,
-  bytesToUtf8,
-  ChunkReassembler,
+  ClientNoiseChannel,
   decodeManualPairingCode,
-  DEFAULT_REKEY_INTERVAL,
   derivePairingKeys,
-  encodeControlFrame,
-  encodeDataChunks,
   encodeManualPairingCode,
+  extractBinary,
   formatFingerprint,
-  FRAME_KIND,
-  HandshakeState,
-  NOISE_PROTOCOLS,
-  padPlaintext,
   parsePairingQrUrl,
   PROTOCOL_VERSION,
   RELAY_CLOSE_CODES,
   RELAY_SUBPROTOCOL,
-  unpadPlaintext,
-  utf8ToBytes,
   zeroBytes,
-  type CipherState,
 } from '@pi-studio/remote-protocol';
 import type { DeviceKeypair, NativeRemoteStorage } from './storage';
 import type {
@@ -36,11 +25,9 @@ import type {
   RemoteScope,
 } from './types';
 
-const EMPTY_AD = new Uint8Array(0);
 const RPC_TIMEOUT_MS = 15_000;
 const HANDSHAKE_TIMEOUT_MS = 10_000;
 const PAIRING_CONFIRM_WAIT_MS = 90_000;
-const PING_INTERVAL_MS = 20_000;
 const BACKOFF_INITIAL_MS = 600;
 const BACKOFF_MAX_MS = 20_000;
 
@@ -119,193 +106,6 @@ function detectPlatform(): string {
   return 'mobile';
 }
 
-function extractBinary(data: unknown): Uint8Array | null {
-  if (data instanceof ArrayBuffer) return new Uint8Array(data);
-  if (ArrayBuffer.isView(data)) {
-    return new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
-  }
-  return null;
-}
-
-class NativeNoiseChannel {
-  state: 'handshaking' | 'ready' | 'closed' = 'handshaking';
-  remoteStaticPub: Uint8Array | null = null;
-  private hs: HandshakeState | null;
-  private sendCipher: CipherState | null = null;
-  private recvCipher: CipherState | null = null;
-  private reassembler = new ChunkReassembler();
-  private nextMsgId = 1;
-  private handshakeTimer: ReturnType<typeof setTimeout> | null = null;
-  private pingTimer: ReturnType<typeof setInterval> | null = null;
-  private readonly sendRaw: (bytes: Uint8Array) => void;
-  private readonly onReady: (remotePub: Uint8Array) => void;
-  private readonly onMessage: (msg: Record<string, unknown>) => void;
-  private readonly onFatal: (reason: string) => void;
-
-  constructor(opts: {
-    mode: 'XXpsk0' | 'IK';
-    localStatic: { privateKey: Uint8Array; publicKey: Uint8Array };
-    remoteStaticPublicKey?: Uint8Array;
-    psk?: Uint8Array;
-    sendRaw: (bytes: Uint8Array) => void;
-    onReady: (remotePub: Uint8Array) => void;
-    onMessage: (msg: Record<string, unknown>) => void;
-    onFatal: (reason: string) => void;
-  }) {
-    this.sendRaw = opts.sendRaw;
-    this.onReady = opts.onReady;
-    this.onMessage = opts.onMessage;
-    this.onFatal = opts.onFatal;
-    this.remoteStaticPub = opts.remoteStaticPublicKey ? opts.remoteStaticPublicKey.slice() : null;
-    this.hs = new HandshakeState({
-      protocolName: opts.mode === 'XXpsk0' ? NOISE_PROTOCOLS.XXpsk0 : NOISE_PROTOCOLS.IK,
-      initiator: true,
-      prologue: buildPrologue('relay'),
-      s: opts.localStatic,
-      rs: opts.remoteStaticPublicKey || null,
-      psk: opts.psk || null,
-      rekeyInterval: DEFAULT_REKEY_INTERVAL,
-    });
-  }
-
-  start(caps?: string[]) {
-    if (!this.hs || this.state !== 'handshaking') return;
-    if (this.handshakeTimer) clearTimeout(this.handshakeTimer);
-    this.handshakeTimer = setTimeout(() => {
-      if (this.state === 'handshaking') {
-        this.abort('handshake_timeout');
-      }
-    }, HANDSHAKE_TIMEOUT_MS);
-    try {
-      const payload = utf8ToBytes(
-        JSON.stringify(caps ? { v: PROTOCOL_VERSION, caps } : { v: PROTOCOL_VERSION })
-      );
-      const res = this.hs.writeMessage(payload);
-      this.sendRaw(res.message);
-    } catch (err) {
-      this.abort(err instanceof Error ? err.message : 'handshake_write_failed');
-    }
-  }
-
-  handleBinary(bytes: Uint8Array) {
-    if (this.state === 'closed') return;
-    if (this.state === 'handshaking') {
-      if (!this.hs) return;
-      try {
-        const readRes = this.hs.readMessage(bytes);
-        if (readRes.remoteStaticPublicKey) {
-          this.remoteStaticPub = readRes.remoteStaticPublicKey;
-        }
-        if (readRes.done) {
-          this.installCiphers(readRes.sendCipher!, readRes.recvCipher!);
-          return;
-        }
-        const writeRes = this.hs.writeMessage(utf8ToBytes(JSON.stringify({ v: PROTOCOL_VERSION })));
-        this.sendRaw(writeRes.message);
-        if (writeRes.done) {
-          this.installCiphers(writeRes.sendCipher!, writeRes.recvCipher!);
-        }
-      } catch (err) {
-        this.abort(err instanceof Error ? err.message : 'handshake_failed');
-      }
-      return;
-    }
-
-    let plaintext: Uint8Array;
-    try {
-      const padded = this.recvCipher!.decryptWithAd(EMPTY_AD, bytes);
-      plaintext = unpadPlaintext(padded);
-    } catch (err) {
-      this.abort(err instanceof Error ? err.message : 'decrypt_failed');
-      return;
-    }
-
-    let assembled: ReturnType<ChunkReassembler['push']>;
-    try {
-      assembled = this.reassembler.push(plaintext);
-    } catch (err) {
-      this.abort(err instanceof Error ? err.message : 'frame_invalid');
-      return;
-    }
-    if (!assembled) return;
-    if (assembled.kind === 'ping') {
-      this.sendFrame(encodeControlFrame(FRAME_KIND.PONG, assembled.msgId));
-      return;
-    }
-    if (assembled.kind === 'pong') return;
-    if (assembled.kind !== 'message') return;
-
-    try {
-      const decoded = JSON.parse(bytesToUtf8(assembled.payload)) as Record<string, unknown>;
-      this.onMessage(decoded);
-    } catch {
-      this.abort('invalid_json');
-    }
-  }
-
-  private installCiphers(sendCipher: CipherState, recvCipher: CipherState) {
-    if (this.handshakeTimer) {
-      clearTimeout(this.handshakeTimer);
-      this.handshakeTimer = null;
-    }
-    this.sendCipher = sendCipher;
-    this.recvCipher = recvCipher;
-    this.hs = null;
-    this.state = 'ready';
-    this.pingTimer = setInterval(() => {
-      if (this.state === 'ready') {
-        this.sendFrame(encodeControlFrame(FRAME_KIND.PING, this.nextMsgId++));
-      }
-    }, PING_INTERVAL_MS);
-    this.onReady(this.remoteStaticPub!);
-  }
-
-  sendJson(obj: Record<string, unknown>) {
-    if (this.state !== 'ready') throw new Error(`Session not ready (${this.state})`);
-    const payload = utf8ToBytes(JSON.stringify(obj));
-    const chunks = encodeDataChunks(payload, this.nextMsgId++);
-    for (const chunk of chunks) {
-      this.sendFrame(chunk);
-    }
-  }
-
-  private sendFrame(frameBytes: Uint8Array) {
-    if (!this.sendCipher || this.state === 'closed') return;
-    try {
-      const encrypted = this.sendCipher.encryptWithAd(EMPTY_AD, padPlaintext(frameBytes));
-      this.sendRaw(encrypted);
-    } catch (err) {
-      this.abort(err instanceof Error ? err.message : 'encrypt_failed');
-    }
-  }
-
-  private abort(reason: string) {
-    if (this.state === 'closed') return;
-    this.destroy();
-    this.onFatal(reason);
-  }
-
-  destroy() {
-    if (this.state === 'closed') return;
-    this.state = 'closed';
-    if (this.handshakeTimer) {
-      clearTimeout(this.handshakeTimer);
-      this.handshakeTimer = null;
-    }
-    if (this.pingTimer) {
-      clearInterval(this.pingTimer);
-      this.pingTimer = null;
-    }
-    this.hs?.destroy();
-    this.hs = null;
-    this.sendCipher?.destroy();
-    this.sendCipher = null;
-    this.recvCipher?.destroy();
-    this.recvCipher = null;
-    this.reassembler.clear();
-  }
-}
-
 function sendBinaryWs(ws: WebSocket, bytes: Uint8Array) {
   if (ws.readyState !== 1) return;
   const copy = bytes.byteOffset === 0 && bytes.byteLength === bytes.buffer.byteLength
@@ -333,7 +133,7 @@ export async function pairWithHost(opts: PairWithHostOptions): Promise<PairedHos
   return new Promise<PairedHostRecord>((resolve, reject) => {
     let settled = false;
     let ws: WebSocket | null = null;
-    let noise: NativeNoiseChannel | null = null;
+    let noise: ClientNoiseChannel | null = null;
     let authed = false;
 
     const cleanup = () => {
@@ -409,7 +209,8 @@ export async function pairWithHost(opts: PairWithHostOptions): Promise<PairedHos
         }
         if (msg.t === 'peer_online') {
           noise?.destroy();
-          noise = new NativeNoiseChannel({
+          noise = new ClientNoiseChannel({
+            handshakeTimeoutMs: HANDSHAKE_TIMEOUT_MS,
             mode: 'XXpsk0',
             localStatic: deviceKeypair,
             psk: pskKey,
@@ -524,7 +325,7 @@ export class NativeRemoteHostClient {
   private readonly onRevoked: () => void;
 
   private ws: WebSocket | null = null;
-  private noise: NativeNoiseChannel | null = null;
+  private noise: ClientNoiseChannel | null = null;
   private stopped = false;
   private authed = false;
   private phase: ConnectionPhase = 'idle';
@@ -728,7 +529,8 @@ export class NativeRemoteHostClient {
     this.setPhase('handshaking');
     const pinnedHostPub = base64UrlDecode(this.host.hostStaticPubB64);
 
-    this.noise = new NativeNoiseChannel({
+    this.noise = new ClientNoiseChannel({
+      handshakeTimeoutMs: HANDSHAKE_TIMEOUT_MS,
       mode: 'IK',
       localStatic: this.deviceKeypair,
       remoteStaticPublicKey: pinnedHostPub,

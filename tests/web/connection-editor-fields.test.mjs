@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import test from 'node:test';
 import ts from 'typescript';
+import * as presets from '../../web/src/features/models/provider-presets.ts';
 
 function harness(file, name, initial) {
   let slots = [], cursor = 0, tree, props = initial;
@@ -19,6 +20,7 @@ function harness(file, name, initial) {
         useEffect() {},
       };
       if (id === 'react/jsx-runtime') return { jsx, jsxs: jsx };
+      if (id === './provider-presets') return presets;
       if (id.endsWith('/Accordion')) return { Accordion: 'Accordion' };
       if (id.endsWith('/Select')) return { Select: 'Select' };
       if (id.endsWith('/InfoHint')) return { InfoHint: 'InfoHint' };
@@ -61,6 +63,26 @@ test('provider preserves unknown API types, explicit credential semantics and in
   h.find(input('provider-api-key')).props.onChange({ target: { value: 'new-secret' } });
   h.find(input('provider-models-url')).props.onChange({ target: { value: 'https://source.example/catalog' } });
   assert.equal(draft.apiKey, 'new-secret'); assert.equal(draft.modelsUrl, 'https://source.example/catalog');
+});
+
+test('billing keeps per-model defaults separate from subscriptions and suggests a dedicated plan without changing it', () => {
+  let draft = { ...provider, billingMode: 'auto', pricingCurrency: 'CNY', pricingMultiplier: '0.8',
+    allowInferredPricing: true, baseUrl: 'https://open.bigmodel.cn/api/coding/paas/v4/' };
+  const h = harness('models/ProviderEditorFields.tsx', 'ProviderEditorFields', { draft,
+    setDraft: update => { draft = update(draft); }, editing: true, apiTypeOptions: [] });
+  assert.match(h.text(), /默认 ×0.8/);
+  const toggle = h.find(node => node.props?.role === 'switch');
+  toggle.props.onClick();
+  assert.equal(draft.allowInferredPricing, false);
+  assert.equal(draft.billingMode, 'auto');
+  h.find(node => node.props?.children === '切换为套餐').props.onClick();
+  h.render({ draft });
+  assert.equal(draft.billingMode, 'plan');
+  assert.equal(h.find(input('provider-pricing-multiplier')), undefined);
+  assert.equal(h.find(node => node.props?.role === 'switch'), undefined);
+  h.render({ draft: { ...draft, billingMode: 'auto', baseUrl: 'https://open.bigmodel.cn/api/paas/v4' } });
+  assert.doesNotMatch(h.text(), /切换为套餐/);
+  assert.equal(h.find(input('provider-pricing-multiplier')).props.value, '0.8');
 });
 
 test('configured provider advanced fields are discoverable; collapsed invalid field opens synchronously without cancelling validation', () => {

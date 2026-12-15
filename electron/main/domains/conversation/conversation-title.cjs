@@ -12,6 +12,7 @@ const RAW_TITLE_LIMIT = 60;
 const STANDARD_TITLE_MAX_TOKENS = 256;
 const REASONING_TITLE_MAX_TOKENS = 4096;
 const DEFAULT_TITLE_TIMEOUT_MS = 30_000;
+const REASONING_TITLE_TIMEOUT_MS = 60_000;
 const MAX_CUSTOM_PROMPT_LENGTH = 2_000;
 const SKILL_BLOCK = /<skill\s+[^>]*>[\s\S]*?<\/skill>/gi;
 const THINK_BLOCK = /<think>[\s\S]*?<\/think>/gi;
@@ -79,12 +80,16 @@ async function requestConversationTitle({
   complete,
   sessionId = randomUUID(),
   customPrompt = '',
-  timeoutMs = DEFAULT_TITLE_TIMEOUT_MS,
+  timeoutMs,
 }) {
   const clean = cleanQuestion(question);
   if (!model) return { ok: false, title: '', error: '当前没有可用的命名模型。' };
   if (!clean) return { ok: false, title: '', error: '测试问题不能为空。' };
   if (typeof complete !== 'function') return { ok: false, title: '', error: '模型运行时尚未就绪。' };
+
+  const effectiveTimeoutMs = Number.isFinite(Number(timeoutMs)) && Number(timeoutMs) > 0
+    ? Number(timeoutMs)
+    : (model?.reasoning ? REASONING_TITLE_TIMEOUT_MS : DEFAULT_TITLE_TIMEOUT_MS);
 
   const controller = new AbortController();
   let timer;
@@ -94,7 +99,7 @@ async function requestConversationTitle({
       timedOut = true;
       controller.abort();
       reject(new Error('Title request timed out'));
-    }, timeoutMs);
+    }, effectiveTimeoutMs);
   });
   try {
     // pi-ai SimpleStreamOptions disables thinking when `reasoning` is omitted
@@ -118,7 +123,7 @@ async function requestConversationTitle({
         disableContinuation: true,
         maxTokens: titleMaxTokens(model),
         signal: controller.signal,
-        timeoutMs,
+        timeoutMs: effectiveTimeoutMs,
       }),
       timeout,
     ]);
@@ -142,7 +147,7 @@ async function requestConversationTitle({
     return { ok: true, title };
   } catch (error) {
     if (timedOut) {
-      return { ok: false, title: '', error: `命名请求超时（${Math.round(timeoutMs / 1_000)} 秒）。` };
+      return { ok: false, title: '', error: `命名请求超时（${Math.round(effectiveTimeoutMs / 1_000)} 秒）。` };
     }
     return {
       ok: false,

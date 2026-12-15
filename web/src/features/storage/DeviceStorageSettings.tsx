@@ -282,7 +282,7 @@ export function DeviceStorageSettings({
   ].filter(Boolean).join(' · ');
 
   return <div className="settings-preference-page device-storage-settings">
-    <SettingsPageHeader title="存储与日志" iconName="storage" iconPosition="end" meta="查看 Pi Studio 在这台设备上的数据占用、应用日志策略与诊断导出。" />
+    <SettingsPageHeader title="存储与日志" iconName="storage" iconPosition="end" meta="查看 Weave 在这台设备上的数据占用、应用日志策略与诊断导出。" />
     <div className="settings-preference-groups">
       <PreferenceGroup title="已用空间" actions={<button type="button" className="settings-outline" disabled={busy || cleaning}
         onClick={() => setRevision(value => value + 1)}><RotateCw className={busy ? 'spin' : ''} aria-hidden="true" />{busy ? '统计中' : '刷新'}</button>}>

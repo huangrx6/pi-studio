@@ -4,6 +4,10 @@
 const { defineLazyFacade } = require('../../core/domain-facade.cjs');
 
 module.exports = defineLazyFacade({}, [
+  [() => require('./plugin-distribution.cjs'), [
+    'pluginPathEnvPrefixes',
+    'listInstalledPlugins',
+  ]],
   [() => require('./plugin-icon.cjs'), [
     'readPluginIcon',
   ]],

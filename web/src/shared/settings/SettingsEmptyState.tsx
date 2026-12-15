@@ -1,20 +1,15 @@
 import type { ReactNode } from 'react';
+import { StudioArtwork, type ArtworkSubject } from '../ui/StudioArtwork';
 import '../styles/settings-empty-state.css';
 
-/**
- * Shared architectural empty state for Pi Studio settings pages.
- *
- * - `stage`: standalone card with concise left-aligned copy, optional action(s),
- *   and a right-side domain schematic visual.
- * - `inline`: compact empty row nested inside an existing PreferenceGroup or section.
- */
+/** Settings use a standalone prompt or a compact row inside a preference group. */
 export function SettingsEmptyState({
   variant = 'stage',
   heading = 'h3',
   titleId,
   title,
   description,
-  visual,
+  scene,
   actions,
   aside,
   bare = false,
@@ -26,7 +21,7 @@ export function SettingsEmptyState({
   titleId?: string;
   title: string;
   description?: ReactNode;
-  visual?: ReactNode;
+  scene: ArtworkSubject;
   actions?: ReactNode;
   aside?: ReactNode;
   /** When variant="inline", sit cleanly beneath a group divider without an inset box. */
@@ -34,6 +29,7 @@ export function SettingsEmptyState({
   role?: 'status';
   className?: string;
 }) {
+  const visual = <StudioArtwork scene={scene} size={variant === 'inline' ? 'glyph' : 'small'} />;
   if (variant === 'inline') {
     const singleLine = !description;
     return (
@@ -41,7 +37,7 @@ export function SettingsEmptyState({
         className={`empty-state empty-state-inline${bare ? ' is-bare' : ''}${singleLine ? ' is-single-line' : ''} ${className}`.trim()}
         role={role}
       >
-        {visual && <span className="empty-state-inline-glyph" aria-hidden="true">{visual}</span>}
+        {visual}
         <div className="empty-state-inline-copy">
           <strong id={titleId}>{title}</strong>
           {description && <p>{description}</p>}
@@ -68,7 +64,7 @@ export function SettingsEmptyState({
         {description && <p>{description}</p>}
         {actions && <div className="empty-state-actions">{actions}</div>}
       </div>
-      {visual && <div className="empty-state-visual" aria-hidden="true">{visual}</div>}
+      {visual}
     </div>
   );
 }

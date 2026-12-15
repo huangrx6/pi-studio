@@ -7,8 +7,6 @@ import { LoadingIndicator } from '../../shared/ui/LoadingState';
 import type { ConversationSummary } from '../../types/durable-types';
 import { SettingsPageHeader } from '../../shared/settings/SettingsPageHeader';
 import { SettingsEmptyState } from '../../shared/settings/SettingsEmptyState';
-import { ArchiveEmptyVisual } from '../../shared/settings/SettingsEmptyVisuals';
-import { SearchEmptyArt } from '../../shell/session/SessionEmptyArt';
 import { useSettingsToast } from '../../shared/settings/SettingsToast';
 import { errorText } from '../../shared/lib/error-text';
 import { isComposingKey } from '../../shared/lib/keyboard-navigation';
@@ -147,9 +145,8 @@ export function ArchivedConversationsSettings({ workspaces, onRestore, onDelete,
         ? <SettingsEmptyState
             className="archive-empty settings-preference-card"
             heading="h2"
-            title="还没有归档会话"
-            description="归档的会话会保留在这里，可随时恢复。"
-            visual={<ArchiveEmptyVisual />}
+            title="归档的会话会保留在这里，可随时恢复。"
+            scene="archives"
           />
         : groups.length === 0
         ? <SettingsEmptyState
@@ -158,7 +155,7 @@ export function ArchivedConversationsSettings({ workspaces, onRestore, onDelete,
             role="status"
             title="暂无匹配的归档会话"
             description="可调整上方搜索或筛选条件。"
-            visual={<SearchEmptyArt />}
+            scene="search"
           />
         : groups.map(workspace => {
             const label = workspaceLabel(workspace);

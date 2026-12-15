@@ -18,7 +18,7 @@
   background: var(--settings-page-bg);
 }
 .mcp-detail-target > span { color: var(--muted); font-size: var(--text-caption); }
-.mcp-detail-target code { color: var(--text); font: var(--text-code)/var(--leading-body) var(--mono); overflow-wrap: anywhere; white-space: pre-wrap; }
+.mcp-detail-target code { color: var(--text); font: var(--text-code)/var(--leading-body) var(--mono); }
 .mcp-detail-description { margin: 0; color: var(--muted); font: var(--font-description); overflow-wrap: anywhere; }
 .mcp-detail-feedback { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2); margin: 0; color: var(--muted); font: var(--font-description); overflow-wrap: anywhere; }
 .mcp-detail-feedback > span { flex: 1 1 220px; }
@@ -49,3 +49,47 @@
 .mcp-detail-tools .mcp-method-copy code { font-size: var(--text-label); font-weight: var(--weight-medium); }
 .mcp-detail-tools .switch { align-self: center; }
 .mcp-detail-section .mcp-stderr { max-height: 240px; margin: var(--space-3) 0 0; padding: 0; overflow: auto; color: var(--muted); font: var(--text-caption)/var(--leading-body) var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.pi-side-drawer[data-page] .mcp-detail-dialog { --page-inset: var(--page-list); }
+.pi-side-drawer[data-page] .mcp-detail-body {
+  padding: var(--page-gap) var(--page-inset);
+  gap: var(--space-4);
+}
+.pi-side-drawer[data-page] .mcp-detail-body > * { flex: none; }
+.pi-side-drawer[data-page] .mcp-detail-section {
+  padding: var(--space-1) var(--space-5);
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-card);
+  background: var(--studio-surface);
+}
+.pi-side-drawer[data-page] .mcp-detail-section[open] { padding-bottom: var(--space-4); }
+.pi-side-drawer[data-page] .mcp-detail-section > summary { min-height: 44px; font: var(--font-subtitle); }
+.pi-side-drawer[data-page] :is(.mcp-detail-tools p, .mcp-detail-facts dd, .mcp-detail-target > span) { font-size: var(--text-label); }
+.pi-side-drawer[data-page] .mcp-detail-target { padding: var(--space-4); background: var(--studio-surface); }
+.pi-side-drawer[data-page] .mcp-detail-description { font: var(--font-body); max-width: var(--content); }
+@container studio-detail (min-width: 820px) {
+  .pi-side-drawer[data-page] :is(.mcp-detail-tools, .mcp-detail-facts) {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr));
+    gap: var(--space-4);
+  }
+  .pi-side-drawer[data-page] .mcp-detail-tools > div {
+    padding: var(--space-4);
+    border: 1px solid var(--divider);
+    border-radius: var(--radius-card);
+    background: var(--studio-surface);
+  }
+}
+
+.pi-side-drawer:not([data-page]) .mcp-detail-body {
+  padding: var(--drawer-gutter);
+  gap: var(--space-3);
+  .mcp-detail-target {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-1);
+    padding: var(--space-3);
+    background: var(--studio-surface);
+  }
+  .mcp-detail-target > span { font-size: var(--text-description); }
+  .mcp-detail-section > summary { min-height: var(--space-10); }
+  .mcp-detail-facts > div:has(.studio-path) { grid-template-columns: minmax(0, 1fr); gap: var(--space-1); }
+}

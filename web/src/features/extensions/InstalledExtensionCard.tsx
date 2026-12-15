@@ -23,7 +23,7 @@ export function InstalledExtensionCard({ item, onOpenDetail }: {
   const panels = configurablePanels(item);
   const mark = panels.find(panel => (panel.slot === 'tool.view' || panel.slot === 'status.detail')) ?? panels[0];
   const source = isBuiltin
-    ? 'Pi Studio 内置'
+    ? 'Weave 内置'
     : pluginOwnershipSourceLine(item) || item.installation?.publisher || item.manifest?.publisher || item.manifest?.author || '本地安装';
   const scopeLabel = isBuiltin ? '内置核心' : extensionScopeLabel(item.scope);
   const state = extensionStateLabel(item);
@@ -52,16 +52,18 @@ export function InstalledExtensionCard({ item, onOpenDetail }: {
             }} />
           </span>
           <span className="extension-card-identity">
-            <strong title={item.name}>{item.name}</strong>
+            <span className="extension-card-title-row">
+              <strong title={item.name}>{item.name}</strong>
+              <span className="extension-card-head-right">
+                <span className="extension-card-state" data-tone={stateTone} title={item.blockedReason || state}>
+                  {state}
+                </span>
+                <span className="extension-card-jump" aria-hidden="true">
+                  <ArrowUpRight />
+                </span>
+              </span>
+            </span>
             <small>v{item.version}</small>
-          </span>
-          <span className="extension-card-head-right">
-            <span className="extension-card-state" data-tone={stateTone} title={item.blockedReason || state}>
-              {state}
-            </span>
-            <span className="extension-card-jump" aria-hidden="true">
-              <ArrowUpRight />
-            </span>
           </span>
         </span>
 

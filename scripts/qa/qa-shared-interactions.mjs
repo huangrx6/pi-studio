@@ -57,7 +57,7 @@ try {
     };
   });
   assert.deepEqual(dimensions, {
-    text: fieldHeight, select: fieldHeight, date: settingsHeight,
+    text: fieldHeight, select: fieldHeight, date: fieldHeight,
     stepper: settingsHeight, action: compactHeight, disclosure: rowHeight,
   });
   result.checks.push('dialog fields, picker and stepper, footer action and disclosure each use their shared control height');
@@ -122,7 +122,10 @@ try {
   await stepValue.click(); await stepInput.fill(''); await stepInput.press('Enter'); await focusIs(stepValue);
   assert.equal(await stepValue.innerText(), '1.3');
   result.checks.push('form skips collapsed fields on entry; fractional steppers preserve values, cancel on Escape and return focus after keyboard editing');
-  await page.keyboard.press('Escape'); await outer.waitFor({ state: 'detached' });
+  await page.keyboard.press('Escape');
+  const discard = page.getByRole('alertdialog', { name: '放弃对「测试表单」的修改？', exact: true });
+  await discard.getByRole('button', { name: '放弃修改', exact: true }).click();
+  await outer.waitFor({ state: 'detached' });
   result.checks.push('nested native confirmation is reachable above parent and restores its opener; DatePicker IME and ordinary Escape keep outer form');
   const menuOpener = page.getByRole('button', { name: '打开操作', exact: true }); await menuOpener.click();
   let menu = page.getByRole('menu'); await menu.waitFor(); await page.keyboard.press('End');

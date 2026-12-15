@@ -2,10 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { ExternalLink, ListTree, Monitor, Plus, RefreshCw, ShieldCheck, Trash2, X } from 'lucide-react';
 import { PreferenceGroup } from '../../shared/settings/PreferenceGroup';
 import { SettingsEmptyState } from '../../shared/settings/SettingsEmptyState';
-import { DesktopActivityBadge, DesktopAppBadge } from '../../shared/settings/SettingsEmptyVisuals';
 import { SettingsPageHeader } from '../../shared/settings/SettingsPageHeader';
 import { useSettingsToast } from '../../shared/settings/SettingsToast';
-import { LoadingState } from '../../shared/ui/LoadingState';
+import { PageLoading } from '../../shared/ui/PageLoading';
 import { useDeferredEnter } from '../../shared/ui/useDeferredEnter';
 import { useActionConfirmation } from '../../shared/ui/ConfirmDialog';
 import { errorText } from '../../shared/lib/error-text';
@@ -504,7 +503,7 @@ export function DesktopControlSettings() {
       <SettingsPageHeader title="电脑操控" iconPosition="end" iconName="desktop-control" meta="本机应用授权与系统操控权限。" />
       {!status && (loadError ? <div className="settings-load-error"><p role="alert">{loadError}</p>
         <button type="button" className="settings-outline" onClick={() => void load()}>重新加载</button></div>
-        : <div className="settings-loading-card"><LoadingState variant="section">正在加载电脑操控设置…</LoadingState></div>)}
+        : <PageLoading>正在加载电脑操控设置…</PageLoading>)}
       {status && permission && <div className={`settings-preference-groups${groupsReveal ? ' settings-async-ready' : ''}`}>
         <section className="settings-preference-card desktop-console-card" aria-label="控制范围">
           <div className="desktop-console-row">
@@ -616,8 +615,8 @@ export function DesktopControlSettings() {
               variant="inline"
               bare
               className="desktop-control-empty-state"
-              visual={<DesktopAppBadge />}
-              title="还没有始终允许的应用"
+              scene="apps"
+              title="当前没有应用获得长期授权"
             />
           ) : (
             <div className="desktop-control-app-grid">
@@ -711,8 +710,8 @@ export function DesktopControlSettings() {
               variant="inline"
               bare
               className="desktop-control-empty-state"
-              visual={<DesktopActivityBadge />}
-              title="还没有活动记录"
+              scene="activity"
+              title="使用电脑操控后可查看活动记录"
             />
           ) : (
             <>

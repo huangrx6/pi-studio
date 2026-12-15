@@ -149,9 +149,9 @@ export function ToolPanelLauncher() {
   const label = toolWindowLabel(visibility);
   // The native tools view can cover the area above the status bar while open.
   return <HintButton className="tools-window-entry icon-button" placement={visible ? 'left' : 'above-end'}
-    aria-label={label} hint={`${label} (${toggleHint})`} aria-expanded={visible} aria-busy={visible === undefined}
+    aria-label={label} hint={visibility === 'detached' ? label : `${label} (${toggleHint})`} aria-expanded={visible} aria-busy={visible === undefined}
     onPointerDown={event => { if (event.pointerType === 'mouse') event.preventDefault(); }}
-    onClick={() => void window.piApi.toggleToolWindow().catch(error => toast(errorText(error), 'error'))}>
+    onClick={() => void activateLauncher(visibility).catch(error => toast(errorText(error), 'error'))}>
     <PanelsTopLeft aria-hidden="true"/>
   </HintButton>;
 }
@@ -176,16 +176,20 @@ export function FloatingWorkspaceFab() {
       className={`floating-workspace-fab${visible ? ' is-open' : ''}`}
       placement="left"
       aria-label={label}
-      hint={`${label} (${toggleHint})`}
+      hint={visibility === 'detached' ? label : `${label} (${toggleHint})`}
       aria-expanded={visible}
       onPointerDown={(event) => { if (event.pointerType === 'mouse') event.preventDefault(); }}
-      onClick={() => void window.piApi.toggleToolWindow().catch((error) => toast(errorText(error), 'error'))}
+      onClick={() => void activateLauncher(visibility).catch((error) => toast(errorText(error), 'error'))}
     >
       <span className="floating-workspace-fab-dot" aria-hidden="true" />
       <PanelsTopLeft aria-hidden="true" />
       <span className="floating-workspace-fab-label">工作区</span>
     </HintButton>
   );
+}
+
+function activateLauncher(visibility: ToolWindowVisibility | undefined) {
+  return visibility === 'detached' ? window.piApi.openToolWindow() : window.piApi.toggleToolWindow();
 }
 
 function toolWindowLabel(visibility: ToolWindowVisibility | undefined) {

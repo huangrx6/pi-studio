@@ -40,6 +40,7 @@
   -webkit-app-region: no-drag;
 }
 
+.settings-nav-group { display: grid; grid-template-columns: minmax(0, 1fr); gap: 3px; }
 .settings-nav-group + .settings-nav-group { margin-top: var(--space-3); }
 .settings-navigation .nav-section-label {
   margin: 0 0 var(--space-1);

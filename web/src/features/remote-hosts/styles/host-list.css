@@ -1,0 +1,277 @@
+/* Remote Hosts Hub — aligned with native Pi Studio app-hub-canvas & settings-form layout. */
+
+.remote-hosts-scroll {
+  container: remote-hosts / inline-size;
+}
+
+.remote-heading-actions {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.remote-heading-actions svg,
+.remote-drawer-actions svg,
+.remote-file-input-row button svg,
+.remote-tunnels-inline-header button svg,
+.remote-placement-log-head button svg {
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+  flex: none;
+}
+
+.settings-content .remote-heading-actions > .settings-outline {
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted);
+}
+
+.settings-content .remote-heading-actions > .settings-outline:hover:not(:disabled) {
+  border-color: var(--divider);
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.settings-content .remote-heading-actions > .settings-add-button {
+  border-color: var(--text);
+  background: var(--text);
+  color: var(--bg);
+  font-weight: var(--weight-medium);
+}
+
+.settings-content .remote-heading-actions > .settings-add-button:hover:not(:disabled) {
+  border-color: var(--text);
+  background: var(--text);
+  color: var(--bg);
+  opacity: 0.88;
+}
+
+.remote-load-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--error-border);
+  border-radius: var(--radius-card);
+  background: var(--error-soft);
+  color: var(--error);
+  font-size: var(--text-body);
+}
+
+.remote-risk-select {
+  min-width: 0;
+}
+
+.remote-risk-select .pi-select {
+  width: 100%;
+}
+
+.remote-card-list {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface-raised);
+  overflow: hidden;
+}
+
+.remote-card-list > ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.remote-host-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  transition: background-color var(--transition-fast);
+}
+
+.remote-host-row + .remote-host-row {
+  border-top: 1px solid var(--divider);
+}
+
+.remote-host-row:hover {
+  background: var(--surface-hover);
+}
+
+.remote-host-main {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  justify-items: start;
+  gap: var(--space-1);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  text-align: start;
+  cursor: pointer;
+}
+
+.remote-host-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  max-width: 100%;
+}
+
+.remote-host-head strong {
+  color: var(--text);
+  font-size: var(--text-label);
+  font-weight: var(--weight-semibold);
+}
+
+.remote-status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: var(--radius-round);
+  background: var(--muted);
+  flex: none;
+}
+
+.remote-status-dot.is-reachable {
+  background: var(--success);
+}
+
+.remote-status-dot.is-unreachable {
+  background: var(--error);
+}
+
+.remote-status-dot.is-fingerprint_mismatch {
+  background: var(--warning);
+}
+
+.remote-risk-badge,
+.remote-host-badge,
+.remote-cli-chip,
+.remote-tag-chip,
+.remote-cli-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 2px var(--space-2);
+  border-radius: var(--radius-tag);
+  font-size: var(--text-caption);
+  font-weight: var(--weight-medium);
+  line-height: 1.4;
+}
+
+.remote-risk-badge.is-dev {
+  background: var(--surface-active);
+  color: var(--text-2);
+}
+
+.remote-risk-badge.is-staging {
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+
+.remote-risk-badge.is-prod {
+  background: var(--error-soft);
+  color: var(--error);
+}
+
+.remote-host-badge.is-muted,
+.remote-cli-chip.is-muted {
+  background: var(--surface-active);
+  color: var(--muted);
+}
+
+.remote-host-badge.is-warning {
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+
+.remote-host-badge svg {
+  width: var(--icon-xs);
+  height: var(--icon-xs);
+  flex: none;
+}
+
+.remote-host-latency {
+  font-family: var(--mono);
+  font-size: var(--text-caption);
+  color: var(--success);
+}
+
+.remote-host-sub {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--muted);
+  font-size: var(--text-description);
+}
+
+.remote-host-sub code {
+  font-family: var(--mono);
+  color: var(--text-2);
+}
+
+.remote-host-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin-top: var(--space-1);
+}
+
+.remote-host-error-line {
+  margin: var(--space-1) 0 0;
+  color: var(--error);
+  font-size: var(--text-caption);
+  line-height: var(--leading-normal);
+  overflow-wrap: anywhere;
+}
+
+.remote-dialog-stack {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.remote-cli-chip.is-installed,
+.remote-cli-pill.is-installed {
+  border: 1px solid var(--accent-soft-border);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.remote-cli-chip.is-unknown,
+.remote-cli-pill.is-unknown {
+  border: 1px solid var(--warning-border);
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+
+.remote-cli-pill.is-missing {
+  border: 1px solid var(--divider);
+  background: var(--surface-active);
+  color: var(--muted);
+}
+
+.remote-tag-chip {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--muted);
+}
+
+.remote-host-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  flex: none;
+}
+
+.is-spinning {
+  animation: remote-spin var(--loading-spin-duration) linear infinite;
+}
+
+@keyframes remote-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}

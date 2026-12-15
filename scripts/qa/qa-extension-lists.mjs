@@ -137,10 +137,10 @@ try {
   result.checks.push('publisher keys/revocation and local install preview are reachable without changing real data');
 
   await openLibrary('builtins');
-  await library.getByText('还没有安装扩展').waitFor();
+  await library.getByText('从插件目录或本地添加扩展').waitFor();
   await builtinSummary.waitFor();
   await openLibrary('empty');
-  await library.getByText('还没有安装扩展').waitFor();
+  await library.getByText('从插件目录或本地添加扩展').waitFor();
   assert.equal(await page.locator('.builtin-extension-section').count(), 0);
   assert.equal(await library.getByRole('group', { name: '扩展排列方式' }).count(), 0);
   assert.deepEqual(result.pageErrors, []);

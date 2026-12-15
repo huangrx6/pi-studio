@@ -8,9 +8,7 @@ const {
   inspectManagedWorktree,
   listManagedWorktrees,
   listSubagentProfiles,
-  removeSubagentProfile,
   roleResources,
-  saveSubagentProfile,
   saveSubagentSettings,
   subagentBudgetSnapshot,
   subagentSettings,
@@ -41,8 +39,6 @@ function registerSubagentsIpc() {
     await reconcileRuntimeForWorkspace(workspace);
     return roleResources(workspace);
   });
-  ipcMain.handle('pi:save-subagent-profile', (_event, profile) => saveSubagentProfile(profile));
-  ipcMain.handle('pi:remove-subagent-profile', (_event, payload) => removeSubagentProfile(payload));
 
   ipcMain.handle('pi:subagent-budget', async (_event, { id, cwd } = {}) => (
     subagentBudgetSnapshot(id, typeof cwd === 'string' ? cwd : DEFAULT_CWD)

@@ -113,3 +113,22 @@ test('request traces are pruned and removed with their Studio conversation', () 
     fs.rmSync(directory, { recursive: true, force: true });
   }
 });
+
+test('time fallback restores the closest snapshot only in the same conversation and five-second window', () => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'pi-studio-request-time-'));
+  const database = createStudioDatabase(path.join(directory, 'studio.sqlite'));
+  try {
+    const start = 1_760_000_000_000;
+    database.saveRequestTrace('other', { requestId: 'other', createdAt: start });
+    database.saveRequestTrace('target', { requestId: 'older', createdAt: start - 200 });
+    const nearest = { requestId: 'nearest', createdAt: start + 80, messages: [{ role: 'user', content: 'hello' }] };
+    database.saveRequestTrace('target', nearest);
+    assert.deepEqual(database.findMatchingRequestTraceByTime('target', start), nearest);
+    assert.deepEqual(database.findMatchingRequestTraceByTime('target', nearest.createdAt + 5000), nearest);
+    assert.equal(database.findMatchingRequestTraceByTime('target', nearest.createdAt + 5001), undefined);
+    assert.equal(database.findMatchingRequestTraceByTime('missing', start), undefined);
+  } finally {
+    database.close();
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
+});

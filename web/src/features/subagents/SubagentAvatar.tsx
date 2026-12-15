@@ -1,15 +1,7 @@
-import { Bot } from 'lucide-react';
-import { useVisualStyle } from '../../shared/lib/visual-style';
+import { memo } from 'react';
+import { avatarSrc } from './role-avatars';
 import './styles/subagent-avatar.css';
 
-const portraits = import.meta.glob<string>('./avatars/*.webp', { eager: true, import: 'default' });
-const popPortraits = import.meta.glob<string>('./avatars/pop3d/*.webp', { eager: true, import: 'default' });
-
-export function SubagentAvatar({ id }: { id: string }) {
-  const style = useVisualStyle();
-  const styledPortrait = style === 'pop3d' ? popPortraits[`./avatars/pop3d/${id}.webp`] : undefined;
-  const src = styledPortrait || portraits[`./avatars/${id}.webp`];
-  return src
-    ? <img className="subagent-avatar" src={src} alt="" draggable={false} />
-    : <Bot className="subagent-avatar" aria-hidden="true" />;
-}
+export const SubagentAvatar = memo(function SubagentAvatar({ id }: { id: string }) {
+  return <img className="subagent-avatar" src={avatarSrc(id)} alt="" width={36} height={36} decoding="async" draggable={false} />;
+});

@@ -284,13 +284,6 @@
 
 /* 路径通用省略 */
 .git-settings .git-path {
-  display: block;
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  direction: rtl;
-  text-align: left;
   color: var(--muted);
   font: var(--font-code);
 }
@@ -699,3 +692,26 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+.pi-side-drawer[data-page] .git-worktrees-dialog { --page-inset: var(--page-list); }
+.pi-side-drawer[data-page] .git-worktrees-body .git-settings-list {
+  display: grid;
+  gap: var(--space-2);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
+}
+.pi-side-drawer[data-page] .git-worktree-row {
+  padding: var(--space-4);
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-card);
+}
+.pi-side-drawer[data-page] .git-worktree-row:not(:hover) { background: var(--studio-surface); }
+.pi-side-drawer[data-page] .git-worktree-row[data-current="true"] { border-color: var(--accent-border); }
+
+.pi-side-drawer:not([data-page]) .git-worktrees-body .git-settings-list {
+  padding: var(--space-1);
+  border-radius: var(--radius-card);
+  border: 1px solid var(--divider);
+  background: var(--studio-surface);
+}
+.pi-side-drawer:not([data-page]) .git-worktree-row { min-width: 0; padding: var(--space-2); border-radius: var(--radius-control); }
+.pi-side-drawer:not([data-page]) .git-worktree-row[data-current='true'] { background: var(--accent-tint); }

@@ -45,12 +45,6 @@ function saveUsageCurrencySettings(db, patch = {}) {
   return { displayCurrency, usdToCnyRate };
 }
 
-function workspaceName(db, workspacePath) {
-  if (!workspacePath) return '';
-  const ws = db.getWorkspace(workspacePath);
-  return ws?.name || path.basename(workspacePath) || workspacePath;
-}
-
 function resolveRequestAttribution(db, request = {}) {
   const rawId = String(request.conversationId ?? '').trim();
   const taskName = String(request.taskName || '').toLowerCase();
@@ -630,6 +624,54 @@ function serializeRequestEventsExport(items, format = 'csv') {
   return `\ufeff${lines.join('\n')}`;
 }
 
+function resolveThreadConversationTargets(db, threadId) {
+  const publicIds = new Set();
+  const durableIds = new Set();
+  let primaryConversationId = '';
+  try {
+    const threadRow = db.db.prepare(
+      'SELECT durable_conversation_id FROM team_threads WHERE id = ?',
+    ).get(threadId);
+    const primary = typeof threadRow?.durable_conversation_id === 'string'
+      ? threadRow.durable_conversation_id.trim()
+      : '';
+    if (primary) {
+      primaryConversationId = primary;
+      publicIds.add(primary);
+    }
+  } catch {
+    // team_threads may not exist in isolated usage-only unit tests.
+  }
+  const exactPrefix = `team-task-${threadId}`;
+  const likePattern = `${exactPrefix}-%`;
+  try {
+    const convRows = db.db.prepare(
+      'SELECT id, public_id FROM conversations WHERE public_id = ? OR public_id LIKE ?',
+    ).all(exactPrefix, likePattern);
+    for (const row of convRows) {
+      if (row?.id !== undefined && row?.id !== null) durableIds.add(String(row.id));
+      if (typeof row?.public_id === 'string' && row.public_id.trim()) {
+        publicIds.add(row.public_id.trim());
+        if (!primaryConversationId) primaryConversationId = row.public_id.trim();
+      }
+    }
+  } catch {
+    // Ignore if conversations table is unavailable in minimal test fixtures.
+  }
+  if (primaryConversationId) {
+    const primaryConv = db.getConversation(primaryConversationId);
+    if (primaryConv?.id) durableIds.add(String(primaryConv.id));
+    if (primaryConv?.publicId) publicIds.add(String(primaryConv.publicId));
+  }
+  return {
+    exactPrefix,
+    likePattern,
+    publicIds: [...publicIds],
+    durableIds: [...durableIds],
+    primaryConversationId: primaryConversationId || exactPrefix,
+  };
+}
+
 function readConversationMetricsSummary(payload = {}, options = {}) {
   const db = options.database || getStudioDatabase();
   const rawCid = typeof payload?.conversationId === 'string' ? payload.conversationId.trim() : '';
@@ -662,23 +704,67 @@ function readConversationMetricsSummary(payload = {}, options = {}) {
       stage: '空闲',
       recentModel: '',
       recentProvider: '',
+      latestContextTokens: 0,
+      latestContextAt: null,
+      latestTraceStats: null,
+      branchCount: 0,
+      runningBranches: 0,
+      primaryConversationId: '',
     };
   }
 
-  const conv = db.getConversation(rawCid);
-  const durableId = conv?.id ? String(conv.id) : rawCid;
-  const publicId = conv?.publicId ? String(conv.publicId) : rawCid;
+  const isThreadScope = rawCid.startsWith('thread:') && rawCid.length > 'thread:'.length;
+  let publicId = rawCid;
+  let primaryConversationId = rawCid;
+  let durableIds = [];
+  let rows = [];
 
-  const rows = db.db.prepare(`
-    SELECT
-      request_id, started_at, finished_at, source_kind, provider_id, model_id,
-      status, tps, ttft_ms, duration_ms,
-      input_tokens, output_tokens, cache_read_tokens, cache_write_tokens,
-      cost_usd, cost_breakdown_json
-    FROM request_events
-    WHERE conversation_public_id = ? OR conversation_id = ? OR conversation_id = ?
-    ORDER BY started_at ASC, request_id ASC
-  `).all(publicId, durableId, rawCid);
+  if (isThreadScope) {
+    const threadId = rawCid.slice('thread:'.length).trim();
+    const targets = resolveThreadConversationTargets(db, threadId);
+    publicId = rawCid;
+    primaryConversationId = targets.primaryConversationId;
+    durableIds = targets.durableIds;
+    const clauses = ['conversation_public_id = ?', 'conversation_public_id LIKE ?'];
+    const params = [targets.exactPrefix, targets.likePattern];
+    if (targets.publicIds.length > 0) {
+      clauses.push(`conversation_public_id IN (${targets.publicIds.map(() => '?').join(', ')})`);
+      params.push(...targets.publicIds);
+    }
+    if (targets.durableIds.length > 0) {
+      clauses.push(`conversation_id IN (${targets.durableIds.map(() => '?').join(', ')})`);
+      params.push(...targets.durableIds);
+    }
+    rows = db.db.prepare(`
+      SELECT
+        request_id, started_at, finished_at, source_kind, provider_id, model_id,
+        status, tps, ttft_ms, duration_ms,
+        input_tokens, output_tokens, cache_read_tokens, cache_write_tokens,
+        cost_usd, cost_breakdown_json,
+        conversation_public_id, trace_conversation_key, trace_request_id
+      FROM request_events
+      WHERE ${clauses.join(' OR ')}
+      ORDER BY started_at ASC, request_id ASC
+    `).all(...params);
+  } else {
+    const conv = db.getConversation(rawCid);
+    const durableId = conv?.id ? String(conv.id) : rawCid;
+    publicId = conv?.publicId ? String(conv.publicId) : rawCid;
+    primaryConversationId = publicId;
+    durableIds = [durableId];
+
+    rows = db.db.prepare(`
+      SELECT
+        request_id, started_at, finished_at, source_kind, provider_id, model_id,
+        status, tps, ttft_ms, duration_ms,
+        input_tokens, output_tokens, cache_read_tokens, cache_write_tokens,
+        cost_usd, cost_breakdown_json,
+        conversation_public_id, trace_conversation_key, trace_request_id
+      FROM request_events
+      WHERE conversation_public_id = ? OR conversation_id = ? OR conversation_id = ?
+      ORDER BY started_at ASC, request_id ASC
+    `).all(publicId, durableId, rawCid);
+  }
 
   let steps = 0;
   let compactionCount = 0;
@@ -698,9 +784,14 @@ function readConversationMetricsSummary(payload = {}, options = {}) {
   let latestTtftMs = null;
   let recentModel = '';
   let recentProvider = '';
+  let latestContextTokens = 0;
+  let latestContextAt = null;
+  let latestContextRow = null;
+  const seenBranches = new Set();
   const allTpsPoints = [];
 
   for (const row of rows) {
+    if (row.conversation_public_id) seenBranches.add(String(row.conversation_public_id));
     if (row.source_kind === 'compaction') {
       compactionCount += 1;
     } else {
@@ -714,6 +805,12 @@ function readConversationMetricsSummary(payload = {}, options = {}) {
     outputTokens += out;
     cacheReadTokens += cr;
     cacheWriteTokens += cw;
+    const reqTotal = inp + out + cr + cw;
+    if (row.source_kind !== 'compaction' && reqTotal > 0) {
+      latestContextTokens = reqTotal;
+      latestContextAt = Number(row.finished_at || row.started_at || 0) || null;
+      latestContextRow = row;
+    }
     const costUsd = Math.max(0, Number(row.cost_usd) || 0);
     billedCostUsd += costUsd;
     let refUsd = costUsd;
@@ -758,23 +855,59 @@ function readConversationMetricsSummary(payload = {}, options = {}) {
     if (row.provider_id) recentProvider = String(row.provider_id);
   }
 
+  let latestTraceStats = null;
+  if (!isThreadScope && latestContextRow) {
+    try {
+      let trace = null;
+      if (latestContextRow.trace_conversation_key && latestContextRow.trace_request_id) {
+        trace = db.getRequestTrace(latestContextRow.trace_conversation_key, latestContextRow.trace_request_id);
+      }
+      if (!trace && latestContextRow.trace_conversation_key && Number(latestContextRow.started_at) > 0) {
+        trace = db.findMatchingRequestTraceByTime(
+          latestContextRow.trace_conversation_key,
+          Number(latestContextRow.started_at),
+        );
+      }
+      if (trace?.stats && typeof trace.stats === 'object') {
+        latestTraceStats = trace.stats;
+      }
+    } catch {
+      // Trace lookup is best-effort.
+    }
+  }
+
   const runtime = options.metricsRuntime || getActiveMetricsRuntime();
-  const live = runtime?.liveSessionSnapshot ? runtime.liveSessionSnapshot(durableId) : null;
+  const liveSnapshots = runtime?.liveSessionSnapshot
+    ? durableIds.map((id) => runtime.liveSessionSnapshot(id)).filter(Boolean)
+    : [];
   let sanitizedLiveTps = 0;
-  if (live) {
+  let liveRunning = false;
+  let liveSteps = 0;
+  let liveToolDurationMs = 0;
+  let liveStage = '';
+  let runningBranches = 0;
+  for (const live of liveSnapshots) {
     if (live.liveDurationMs > 0) modelDurationMs += live.liveDurationMs;
     if (live.liveOutputTokens > 0) outputTokens += live.liveOutputTokens;
-    sanitizedLiveTps = sanitizeTpsSample({
+    if (live.toolDurationMs > 0) liveToolDurationMs += live.toolDurationMs;
+    if (live.running) {
+      liveRunning = true;
+      runningBranches += 1;
+      if (live.liveDurationMs > 0) liveSteps += 1;
+      if (live.stage) liveStage = live.stage;
+    }
+    const candidateTps = sanitizeTpsSample({
       tps: live.liveTps,
       durationMs: live.liveDurationMs,
       ttftMs: live.liveTtftMs,
       outputTokens: live.liveOutputTokens,
     });
-    if (sanitizedLiveTps > 0) {
-      latestTps = sanitizedLiveTps;
-      if (sanitizedLiveTps > peakTps) peakTps = sanitizedLiveTps;
+    if (candidateTps > 0) {
+      sanitizedLiveTps = Math.max(sanitizedLiveTps, candidateTps);
+      latestTps = candidateTps;
+      if (candidateTps > peakTps) peakTps = candidateTps;
       allTpsPoints.push({
-        tps: Math.round(sanitizedLiveTps * 10) / 10,
+        tps: Math.round(candidateTps * 10) / 10,
         at: Date.now(),
         modelId: live.recentModel || recentModel,
         durationMs: live.liveDurationMs,
@@ -799,8 +932,11 @@ function readConversationMetricsSummary(payload = {}, options = {}) {
 
   return {
     conversationId: publicId,
-    hasData: steps > 0 || Boolean(live?.running) || totalTokens > 0,
-    steps: steps + (live?.running && live.liveDurationMs > 0 ? 1 : 0),
+    primaryConversationId,
+    branchCount: seenBranches.size,
+    runningBranches,
+    hasData: steps > 0 || liveRunning || totalTokens > 0,
+    steps: steps + liveSteps,
     compactionCount,
     inputTokens,
     outputTokens,
@@ -817,13 +953,18 @@ function readConversationMetricsSummary(payload = {}, options = {}) {
     latestTps: Math.round(latestTps * 10) / 10,
     tpsSeries,
     modelDurationMs: Math.round(modelDurationMs),
-    toolDurationMs: Math.round(live?.toolDurationMs || 0),
+    toolDurationMs: Math.round(liveToolDurationMs),
     latestTtftMs: latestTtftMs === null ? null : Math.round(latestTtftMs),
     avgTtftMs: avgTtftMs === null ? null : Math.round(avgTtftMs),
-    running: Boolean(live?.running),
-    stage: live?.stage || (steps > 0 ? '本轮完成' : '空闲'),
+    running: liveRunning,
+    stage: runningBranches > 1
+      ? `${runningBranches} 个分支并行生成中`
+      : (liveStage || (steps > 0 ? '本轮完成' : '空闲')),
     recentModel,
     recentProvider,
+    latestContextTokens,
+    latestContextAt,
+    latestTraceStats,
   };
 }
 

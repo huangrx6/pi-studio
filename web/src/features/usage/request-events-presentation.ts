@@ -18,7 +18,7 @@ const REASONING_LABELS: Record<string, string> = {
 };
 
 const SOURCE_KIND_LABELS: Record<RequestEventSourceKind, string> = {
-  conversation: '主对话',
+  conversation: '项目线程',
   temporary: '临时对话',
   subagent: '子智能体',
   plan: '计划任务',
@@ -321,10 +321,15 @@ export function buildEventDiagnostics(event: RequestEventItem): EventDiagnostic[
       text: `服务档位 ${event.costBreakdown.serviceTier || ''} 倍率 ${event.costBreakdown.serviceTierMultiplier}x。`,
     });
   }
-  if (event.costBreakdown?.providerMultiplier && event.costBreakdown.providerMultiplier !== 1) {
+  if (event.costBreakdown?.modelMultiplier !== undefined) {
     list.push({
       tone: 'info',
-      text: `已叠加供应商计费倍率 ${event.costBreakdown.providerMultiplier}x。`,
+      text: `本次使用模型倍率 ×${event.costBreakdown.modelMultiplier}，已替代来源默认倍率。`,
+    });
+  } else if (event.costBreakdown?.providerMultiplier && event.costBreakdown.providerMultiplier !== 1) {
+    list.push({
+      tone: 'info',
+      text: `本次使用来源默认倍率 ×${event.costBreakdown.providerMultiplier}。`,
     });
   }
   return list;

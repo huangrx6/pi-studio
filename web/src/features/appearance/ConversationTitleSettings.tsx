@@ -149,10 +149,10 @@ export function ConversationTitleSettings({ models = [] }: Props) {
   const hasCustomPrompt = Boolean(saved.customPrompt || normalizedDraft);
 
   return (
-    <PreferenceGroup title="会话命名" summary={groupSummary} defaultOpen>
+    <PreferenceGroup title="画板与对话命名" summary={groupSummary} defaultOpen>
       <PreferenceRow
         title="AI 自动命名"
-        description="首条消息后自动提炼会话标题。"
+        description="首条消息后异步识别意图，自动提炼画板与临时对话名称。"
         className="general-setting-row"
         copyClassName="general-setting-label"
         descriptionClassName="general-setting-description"
@@ -290,16 +290,7 @@ export function ConversationTitleSettings({ models = [] }: Props) {
                       type="button"
                       className="settings-primary"
                       disabled={busy !== ''}
-                      onClick={async () => {
-                        const ok = await confirmation.confirm({
-                          title: '确认保存会话命名提示词？',
-                          description: '保存后，新对话将按当前提示词自动生成标题。',
-                          cancelLabel: '返回修改',
-                          confirmLabel: '确认保存',
-                          kind: 'save',
-                        });
-                        if (ok) void savePatch({ customPrompt: normalizedDraft }, '命名提示词已保存');
-                      }}
+                      onClick={() => void savePatch({ customPrompt: normalizedDraft }, '命名提示词已保存')}
                     >
                       {busy === 'save' && <LoadingIndicator />}
                       保存提示词

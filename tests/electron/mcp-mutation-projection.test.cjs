@@ -2,13 +2,14 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { loadSettingsIpc } = require('./helpers/settings-ipc.cjs');
 const vm = require('node:vm');
 const { test, after } = require('node:test');
 const { installElectronSafeStorage } = require('./helpers/electron-safe-storage.cjs');
 installElectronSafeStorage({ after });
 const { createStudioDatabase } = require('../../electron/main/core/studio-db.cjs');
-const { createExtensionInstallRecovery } = require('../../electron/main/domains/extensions/extension-install-recovery.cjs');
-const source = fs.readFileSync(path.join(__dirname, '../../electron/main/ipc/settings.cjs'), 'utf8');
+
+const source = fs.readFileSync(path.join(__dirname, '../../electron/main/domains/mcp/ipc.cjs'), 'utf8');
 
 function fixture(t) {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'pi-studio-mcp-projection-'));
@@ -26,12 +27,10 @@ function fixture(t) {
       return result;
     };
   }
-  const module = { exports: {} };
-  vm.runInNewContext(source, { module, exports: module.exports, console, require(id) {
-    if (id.startsWith('node:')) return require(id);
+  loadSettingsIpc('mcp', id => {
     if (id === 'electron') return { ipcMain: { handle: (name, callback) => handlers.set(name, callback) }, webContents: { getAllWebContents: () => [] } };
-    if (id === '../core/external-url.cjs') return require('../../electron/main/core/external-url.cjs');
-    if (id === '../domains/mcp/index.cjs') return {
+    if (id === 'core/external-url.cjs') return require('../../electron/main/core/external-url.cjs');
+    if (id === 'domains/mcp/index.cjs') return {
       authorizeMcpServer: async server => {
         if (fail.credential) throw new Error('private access_token=synthetic-secret');
         db.writeMcpOAuthState(server.url, { serverUrl: server.url, tokens: { access_token: 'synthetic-secret', token_type: 'Bearer' } });
@@ -45,19 +44,18 @@ function fixture(t) {
         invalidations.push(name); if (fail.invalidate) throw new Error('private access_token=synthetic-secret');
       },
     };
-    if (id === '../core/state.cjs') return { DEFAULT_CWD: '/synthetic/default' };
-    if (id === '../core/studio-db.cjs') return { getStudioDatabase: () => db };
-    if (id === '../domains/extensions/extension-install-recovery.cjs') return { createExtensionInstallRecovery };
-    if (id === '../runtime/durable-runtime.cjs') return { refreshExtensionRuntime: async cwd => {
+    if (id === 'core/state.cjs') return { DEFAULT_CWD: '/synthetic/default' };
+    if (id === 'core/studio-db.cjs') return { getStudioDatabase: () => db };
+
+    if (id === 'runtime/durable-runtime.cjs') return { refreshExtensionRuntime: async cwd => {
       runtime.push(cwd); if (fail.runtime) throw new Error('Authorization=synthetic-secret /private/runtime');
     } };
-    if (id === '../services/settings.cjs') return { settingsSnapshot: async cwd => {
+    if (id === 'services/settings.cjs') return { settingsSnapshot: async cwd => {
       reads.push(cwd); if (fail.settings) throw new Error('/private/db?token=synthetic-secret');
       return { mcpServers: db.listMcpServers() };
     } };
     return {};
-  } });
-  module.exports.registerSettingsIpc();
+  }).registerMcpIpc();
   return { db, seed, fail, writes, runtime, reads, oauthWrites, invalidations, invoke: (channel, ...args) => handlers.get(channel)({}, ...args),
     raw: () => db.db.prepare('SELECT * FROM mcp_servers ORDER BY name').all(),
   };

@@ -1,16 +1,14 @@
-/* Desktop Console / Linear-grade Master-Detail Log Inspector Modal */
 dialog.log-viewer-dialog {
-  width: min(1060px, calc(100vw - var(--space-8)));
-  height: min(700px, calc(100vh - var(--space-8)));
+  width: 100%;
+  height: 100%;
   max-width: none;
   max-height: none;
-  margin: auto;
+  margin: 0;
   padding: 0;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-dialog);
+  border: 0;
+  border-radius: 0;
   background: var(--dialog-surface);
   color: var(--text);
-  box-shadow: var(--shadow-dialog);
   overflow: hidden;
 }
 
@@ -30,11 +28,16 @@ dialog.log-viewer-dialog::backdrop {
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
-  height: 52px;
-  padding: 0 var(--space-4) 0 var(--space-5);
+  min-height: max(52px, calc(44px / var(--window-zoom, 1)));
+  padding: 0 var(--space-4) 0 max(var(--space-5), calc(var(--space-3) + var(--traffic-light-gutter, 0px)));
   border-bottom: 1px solid var(--divider);
   background: var(--dialog-surface);
   flex: none;
+  -webkit-app-region: drag;
+}
+
+.log-viewer-header :is(button, a, input, [role="button"]) {
+  -webkit-app-region: no-drag;
 }
 
 .log-viewer-title-group {

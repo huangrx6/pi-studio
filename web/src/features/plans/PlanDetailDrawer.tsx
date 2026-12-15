@@ -1,3 +1,4 @@
+import { PathLabel } from '../../shared/files/PathLabel';
 import {
   AlertCircle,
   AlertTriangle,
@@ -18,7 +19,7 @@ import {
   X,
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
-import { SideDrawer } from '../../shared/ui/SideDrawer';
+import { DrawerTools, SideDrawer } from '../../shared/ui/SideDrawer';
 import { LoadingState } from '../../shared/ui/LoadingState';
 import { IconBadge, type IconBadgeValue } from '../../shared/ui/IconBadge';
 import type { PlanAction, PlanRun, StudioPlan } from '../../types/plans';
@@ -47,13 +48,10 @@ function shortPlanCode(id: string): string {
 export function PlanDetailDrawer({
   plan,
   iconValue,
-  index,
-  total,
   pending,
   revision,
   workspaceName,
   onClose,
-  onStep,
   onAction,
   onConfirmRisk,
   onEdit,
@@ -62,16 +60,13 @@ export function PlanDetailDrawer({
 }: {
   plan: StudioPlan;
   iconValue?: IconBadgeValue | null;
-  index: number;
-  total: number;
   pending: boolean;
   revision: number;
   workspaceName: (cwd: string) => string;
   onClose: () => void;
-  onStep: (delta: -1 | 1) => void;
   onAction: (action: PlanAction, id: string) => Promise<void>;
   onConfirmRisk: (plan: StudioPlan) => Promise<void>;
-  onEdit: (plan: StudioPlan) => void;
+  onEdit: (plan: StudioPlan, quick?: boolean) => void;
   onDelete: (plan: StudioPlan) => Promise<void>;
   onOpenAllRuns: (planId: string) => void;
 }) {
@@ -148,16 +143,17 @@ export function PlanDetailDrawer({
   }
 
   return (
-    <SideDrawer
+    <SideDrawer customHeader
       label={`${plan.name} 计划详情`}
       size="md"
+      expandWidth="wide"
       className="plan-detail-drawer"
       onClose={onClose}
     >
       {({ requestClose }) => (
         <>
           <header className="pdd-header">
-            <div className="pdd-topbar">
+            <div className="pdd-topbar" data-panel-bar>
               <button
                 type="button"
                 className="pdd-code-btn"
@@ -169,38 +165,7 @@ export function PlanDetailDrawer({
               </button>
 
               <div className="pdd-top-controls">
-                {total > 1 && index >= 0 && (
-                  <div className="pdd-stepper" role="group" aria-label="切换计划">
-                    <button
-                      type="button"
-                      disabled={index <= 0}
-                      aria-label="上一个计划"
-                      title="上一个计划"
-                      onClick={() => onStep(-1)}
-                    >
-                      <ChevronUp size={13} />
-                    </button>
-                    <span>{index + 1} / {total}</span>
-                    <button
-                      type="button"
-                      disabled={index >= total - 1}
-                      aria-label="下一个计划"
-                      title="下一个计划"
-                      onClick={() => onStep(1)}
-                    >
-                      <ChevronDown size={13} />
-                    </button>
-                  </div>
-                )}
-                <button
-                  type="button"
-                  className="icon-button"
-                  aria-label="编辑计划"
-                  title="编辑计划"
-                  onClick={() => requestClose(() => onEdit(plan))}
-                >
-                  <Pencil size={14} />
-                </button>
+                <DrawerTools />
                 <button
                   type="button"
                   className="icon-button"
@@ -208,7 +173,7 @@ export function PlanDetailDrawer({
                   title="关闭（Esc）"
                   onClick={() => requestClose()}
                 >
-                  <X size={15} />
+                  <X />
                 </button>
               </div>
             </div>
@@ -273,7 +238,7 @@ export function PlanDetailDrawer({
               <button
                 type="button"
                 className="pdd-btn-secondary"
-                onClick={() => requestClose(() => onEdit(plan))}
+                onClick={() => onEdit(plan, true)}
               >
                 <Pencil size={13} />
                 <span>编辑</span>
@@ -322,7 +287,7 @@ export function PlanDetailDrawer({
 
           <div className="pdd-body">
             {tab === 'overview' && (
-              <div className="pdd-panel" role="tabpanel">
+              <div className="pdd-panel" data-tab={tab} role="tabpanel">
                 {(needsRisk || hasFailures || plan.pauseReason) && (
                   <div className={`pdd-alert ${hasFailures ? 'is-error' : 'is-warning'}`} role="status">
                     <div className="pdd-alert-icon" aria-hidden="true">
@@ -363,7 +328,7 @@ export function PlanDetailDrawer({
                   </div>
                 )}
 
-                <section className="pdd-section">
+                <section className="pdd-section pdd-schedule">
                   <button
                     type="button"
                     className="pdd-section-toggle"
@@ -504,7 +469,7 @@ export function PlanDetailDrawer({
             )}
 
             {tab === 'runs' && (
-              <div className="pdd-panel" role="tabpanel">
+              <div className="pdd-panel" data-tab={tab} role="tabpanel">
                 {runsLoading && runs === null ? (
                   <LoadingState variant="section">正在读取运行记录…</LoadingState>
                 ) : !runs?.length ? (
@@ -553,7 +518,7 @@ export function PlanDetailDrawer({
             )}
 
             {tab === 'config' && (
-              <div className="pdd-panel" role="tabpanel">
+              <div className="pdd-panel" data-tab={tab} role="tabpanel">
                 <section className="pdd-section">
                   <div className="pdd-section-label">
                     <Terminal size={13} aria-hidden="true" />
@@ -570,11 +535,11 @@ export function PlanDetailDrawer({
                   <dl className="pdd-kv-list">
                     <div className="pdd-kv-row">
                       <dt>工作目录</dt>
-                      <dd><code className="pdd-kv-mono">{plan.workdir || '默认托管目录'}</code></dd>
+                      <dd><PathLabel className="pdd-kv-mono" path={plan.workdir || '默认托管目录'} /></dd>
                     </div>
                     <div className="pdd-kv-row">
                       <dt>输出目录</dt>
-                      <dd><code className="pdd-kv-mono">{plan.outputDir || '随运行自动归档'}</code></dd>
+                      <dd><PathLabel className="pdd-kv-mono" path={plan.outputDir || '随运行自动归档'} /></dd>
                     </div>
                     <div className="pdd-kv-row">
                       <dt>附加可读目录</dt>
@@ -582,7 +547,7 @@ export function PlanDetailDrawer({
                         {plan.readRoots.length > 0 ? (
                           <div className="pdd-path-stack">
                             {plan.readRoots.map((root) => (
-                              <code key={root} className="pdd-kv-mono">{root}</code>
+                              <PathLabel key={root} className="pdd-kv-mono" path={root} />
                             ))}
                           </div>
                         ) : (
@@ -596,10 +561,10 @@ export function PlanDetailDrawer({
                 <button
                   type="button"
                   className="pdd-view-all-btn"
-                  onClick={() => requestClose(() => onEdit(plan))}
+                  onClick={() => onEdit(plan)}
                 >
                   <Pencil size={14} />
-                  <span>打开完整编辑器修改配置</span>
+                  <span>修改配置</span>
                 </button>
               </div>
             )}

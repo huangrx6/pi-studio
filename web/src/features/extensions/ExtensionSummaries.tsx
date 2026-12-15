@@ -46,15 +46,22 @@ export function ExtensionSummaries({
       const global = isGlobalStatusSummary(item, surface.items);
       const opensPopover = target?.slot === 'status.detail';
       // 会话统计在顶栏空闲态仅展示安静图标按钮，不发起后台订阅；仅运行中展开实时速率。
+      const isMetricsItem = item.extensionId === 'builtin:studio-metrics';
+      const isThreadMetrics = isMetricsItem && Boolean(context.sessionId?.startsWith('thread:'));
       const quietMetricsIcon = placement === 'header'
-        && item.extensionId === 'builtin:studio-metrics'
+        && isMetricsItem
         && !turnActive;
-      const displayTitle = item.extensionId === 'builtin:studio-metrics' ? '会话统计' : item.title;
+      const displayTitle = isMetricsItem
+        ? (isThreadMetrics ? '统计' : '会话统计')
+        : item.title;
+      const hoverTitle = isThreadMetrics
+        ? '线程实时统计（吞吐、缓存、耗时与费用）'
+        : displayTitle;
       const content = <>
         <ExtensionStatusIcon item={item} />
         {!quietMetricsIcon && (
           <span className="extension-summary-content">
-            {item.content.length > 0 ? <ExtensionSlot
+            {item.content.length > 0 && !isThreadMetrics ? <ExtensionSlot
               {...context} {...(global && { cwd: undefined, sessionId: undefined, modelRef: undefined })}
               slot={slot} snapshot={surface} selectedItemId={item.id} presentation="compact"
             /> : displayTitle}
@@ -62,10 +69,10 @@ export function ExtensionSummaries({
         )}
       </>;
       return target
-        ? <button key={item.id} type="button" className={`extension-summary-item${quietMetricsIcon ? ' is-icon-only' : ''}`} title={displayTitle}
-            data-global-status={global || undefined} data-extension-detail={target.id} aria-haspopup={opensPopover ? 'dialog' : undefined}
+        ? <button key={item.id} type="button" className={`extension-summary-item${quietMetricsIcon ? ' is-icon-only' : ''}`} title={hoverTitle}
+            data-global-status={global || isThreadMetrics || undefined} data-extension-detail={target.id} aria-haspopup={opensPopover ? 'dialog' : undefined}
             aria-expanded={opensPopover ? target.id === openPanelId : undefined}
-            aria-label={`打开 ${displayTitle} 详情`} onClick={() => onOpenPanel(target.id)}>{content}</button>
+            aria-label={`打开 ${hoverTitle} 详情`} onClick={() => onOpenPanel(target.id)}>{content}</button>
         : <div key={item.id} className="extension-summary-item" aria-label={displayTitle}>{content}</div>;
     })}
   </div>;

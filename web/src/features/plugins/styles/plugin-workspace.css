@@ -100,15 +100,15 @@
   color: var(--text);
 }
 .settings-content .plugin-workspace-actions > .settings-add-button {
-  border-color: var(--text);
-  background: var(--text);
-  color: var(--bg);
+  border-color: var(--button-bg);
+  background: var(--button-bg);
+  color: var(--on-button);
   font-weight: var(--weight-medium);
 }
 .settings-content .plugin-workspace-actions > .settings-add-button:hover:not(:disabled) {
-  border-color: var(--text);
-  background: var(--text);
-  color: var(--bg);
+  border-color: var(--button-bg);
+  background: var(--button-bg);
+  color: var(--on-button);
   opacity: 0.88;
 }
 .settings-content .plugin-workspace-actions > .settings-add-button:disabled {
@@ -190,26 +190,26 @@
   height: var(--icon-sm);
 }
 
-/* 弹框扁平化表单规范：去卡片套娃，只用轻分割线划分区块。 */
+/* 弹框分组表单规范：柔和分区卡片 + 统一层次。 */
 .plugin-flat-form {
   display: grid;
-  gap: var(--settings-group-gap);
+  gap: var(--space-3);
   min-width: 0;
 }
 .plugin-flat-section {
   display: grid;
   gap: var(--space-3);
   min-width: 0;
-}
-.plugin-flat-section + .plugin-flat-section {
-  padding-top: var(--space-4);
-  border-top: 1px solid var(--divider);
+  padding: var(--space-4) 18px;
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-card);
+  background: var(--surface-subtle);
 }
 .plugin-flat-section > h3,
 .plugin-flat-section-head h3 {
   margin: 0;
   color: var(--text);
-  font-size: var(--text-subtitle);
+  font-size: var(--text-label);
   font-weight: var(--weight-semibold);
   line-height: var(--leading-normal);
 }

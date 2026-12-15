@@ -1,35 +1,51 @@
-.settings-dialog[data-form-layout="wide"] { width: 880px; }
-.settings-dialog[data-size="wide"] { width: 800px; }
-.settings-dialog .dialog-body {
-  container: settings-form / inline-size;
-  padding: var(--space-4) var(--settings-group-gap) var(--settings-group-gap);
+dialog.settings-dialog {
+  max-height: min(86dvh, 860px);
+}
+dialog.settings-dialog[data-form-layout="wide"] { width: 860px; }
+dialog.settings-dialog[data-size="wide"] { width: 800px; }
+dialog.settings-dialog > form {
+  display: flex;
+  flex-direction: column;
+  max-height: min(86dvh, 860px);
+  overflow-y: auto;
   overscroll-behavior: contain;
+}
+dialog.settings-dialog .dialog-body {
+  container: settings-form / inline-size;
+  flex: 0 0 auto;
+  overflow: visible;
+  padding: var(--space-2) var(--space-6) var(--space-4);
   scroll-padding-block: var(--space-3);
 }
-.settings-dialog .dialog-body:has(> fieldset > .sidebar-confirm-name:only-child) {
+dialog.settings-dialog .dialog-body:has(> fieldset > .sidebar-confirm-name:only-child) {
   display: flex;
   align-items: center;
   padding-block: var(--space-4);
 }
 
-.settings-dialog .dialog-header {
-  padding: var(--space-4) var(--settings-group-gap);
-  border-bottom: 1px solid var(--divider);
+dialog.settings-dialog .dialog-header {
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-5) var(--space-6) var(--space-3);
+  border-bottom: 0;
 }
-.settings-dialog .dialog-header > div { min-width: 0; }
-.settings-dialog .dialog-title-row { min-width: 0; min-height: var(--control-sm); align-items: center; }
-.settings-dialog .dialog-header h2 {
+dialog.settings-dialog .dialog-header > div { min-width: 0; }
+dialog.settings-dialog .dialog-title-row { min-width: 0; min-height: var(--control-sm); align-items: center; }
+dialog.settings-dialog .dialog-header h2 {
   min-width: 0; margin: 0; overflow-wrap: anywhere;
   font: var(--font-heading);
 }
-.settings-dialog .dialog-header p { margin: var(--space-1) 0 0; font: var(--font-description); }
-.settings-dialog .dialog-header > .icon-button {
+dialog.settings-dialog .dialog-header p { margin: var(--space-1) 0 0; font: var(--font-description); }
+dialog.settings-dialog .dialog-header > .icon-button {
   flex: none; width: var(--settings-icon-hit); height: var(--settings-icon-hit); margin: 0;
 }
-.settings-dialog .dialog-footer {
+dialog.settings-dialog .dialog-footer {
+  margin-top: auto;
   flex-wrap: wrap;
-  padding: var(--space-3) var(--settings-group-gap);
-  border-top: 1px solid var(--divider);
+  padding: var(--space-3) var(--space-6) var(--space-5);
+  border-top: 0;
+  background: transparent;
 }
 .settings-dialog .dialog-footer > button {
   flex-shrink: 0;
@@ -51,14 +67,14 @@
   color: var(--text);
 }
 .settings-dialog .dialog-footer > .settings-save:where(:not(.danger-button)) {
-  border: 1px solid var(--text);
-  background: var(--text);
-  color: var(--bg);
+  border: 1px solid var(--button-bg);
+  background: var(--button-bg);
+  color: var(--on-button);
 }
 .settings-dialog .dialog-footer > .settings-save:hover:not(:disabled, .danger-button) {
-  border-color: var(--text);
-  background: var(--text);
-  color: var(--bg);
+  border-color: var(--button-bg);
+  background: var(--button-bg);
+  color: var(--on-button);
   opacity: 0.88;
 }
 .settings-dialog .dialog-footer > .settings-save:disabled {
@@ -84,7 +100,7 @@
 }
 .settings-dialog .dialog-footer-hint { flex: 1 1 200px; font: var(--font-description); overflow-wrap: anywhere; }
 .settings-dialog .dialog-error {
-  margin-inline: var(--settings-group-gap);
+  margin: 0 var(--space-6) var(--space-3);
   max-height: 20dvh;
   overflow: auto;
   overscroll-behavior: contain;
@@ -96,3 +112,74 @@
   cursor: not-allowed;
   resize: none;
 }
+
+/* Rich editors open as a spacious, single-scroll floating sheet over the workspace
+   instead of a full-screen edge-to-edge takeover with heavy sticky bars. */
+dialog.settings-dialog[data-layout="page"] {
+  width: min(860px, calc(100vw - 48px));
+  max-width: calc(100vw - 48px);
+  max-height: min(88dvh, 920px);
+  margin: auto;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-panel);
+  background: var(--dialog-surface);
+  box-shadow: var(--shadow-dialog);
+}
+dialog.settings-dialog[data-layout="page"] > form {
+  width: 100%;
+  max-height: min(88dvh, 920px);
+  border: 0;
+  box-shadow: none;
+  border-radius: 0;
+  margin: 0;
+  background: transparent;
+}
+dialog.settings-dialog[data-layout="page"] :is(.dialog-header, .dialog-body, .dialog-footer) {
+  padding-inline: var(--space-7);
+}
+dialog.settings-dialog[data-layout="page"] .dialog-header {
+  padding-top: var(--space-6);
+  padding-bottom: var(--space-3);
+}
+dialog.settings-dialog[data-layout="page"] .dialog-body {
+  padding-top: var(--space-2);
+  padding-bottom: var(--space-5);
+}
+dialog.settings-dialog[data-layout="page"] .dialog-footer {
+  padding-top: var(--space-3);
+  padding-bottom: var(--space-6);
+}
+dialog.settings-dialog[data-layout="page"] .dialog-error {
+  margin-inline: var(--space-7);
+}
+dialog.detail-overlay[data-page] {
+  inset: 0; width: 100%; height: 100%; max-width: none; max-height: none;
+  margin: 0; padding: 0; border: none; border-radius: 0; background: var(--studio-background);
+}
+dialog.detail-overlay[data-page] > .detail-dialog {
+  width: 100%; height: 100%; max-width: none; max-height: none; border: 0; box-shadow: none;
+  border-radius: 0; margin: 0; background: var(--studio-background);
+}
+dialog.detail-overlay[data-page] > .detail-dialog > :is(.detail-header,.detail-body,.detail-footer) {
+  padding-inline: max(var(--space-5), calc((100% - 960px) / 2));
+}
+dialog.detail-overlay[data-page] > .detail-dialog > .detail-header {
+  min-height: max(54px, calc(44px / var(--window-zoom, 1)));
+  padding-inline-start: max(
+    var(--space-5),
+    calc(var(--space-3) + var(--traffic-light-gutter, 0px)),
+    calc((100% - 960px) / 2)
+  );
+  -webkit-app-region: drag;
+}
+dialog.detail-overlay[data-page] > .detail-dialog > .detail-header :is(button, a, input, [role="button"]) {
+  -webkit-app-region: no-drag;
+}
+dialog.settings-dialog[data-layout="sheet"] {
+  position: fixed; inset: var(--space-2) var(--space-2) var(--space-2) auto;
+  max-height: none; height: calc(100% - 2 * var(--space-2)); width: min(440px, 96vw); margin: 0;
+}
+dialog.settings-dialog[data-layout="sheet"] > form { height: 100%; max-height: none; }
+dialog.settings-dialog[data-layout="sheet"] .plan-form-pair { grid-template-columns: 1fr; }
+dialog.settings-dialog[data-layout="sheet"][open]::backdrop { animation: none; backdrop-filter: none; background: color-mix(in srgb, var(--scrim) 26%, transparent); }

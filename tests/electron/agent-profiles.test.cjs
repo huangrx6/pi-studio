@@ -30,7 +30,6 @@ const {
   DEFAULT_PERMISSION_PROFILE_IDS,
   deleteHarnessProfile,
   deletePermissionProfile,
-  deleteWorkspaceScopedSettings,
   getHarnessProfile,
   getPermissionPolicyStore,
   getPermissionProfilesSnapshot,
@@ -43,6 +42,7 @@ const {
   selectPermissionProfile,
   setPermissionPolicy,
 } = require('../../electron/main/core/app-settings.cjs');
+const { deleteWorkspaceScopedSettings } = require('../../electron/main/domains/workspace/index.cjs');
 const {
   evaluateTemporaryToolCall,
   previewProfileToolCall,
@@ -308,7 +308,7 @@ test('harness temporary profile selection and subagent profile tool/permission b
   assert.equal(getHarnessProfile('').id, afterDelete.globalProfileId);
 
   const savedRoles = saveSubagentProfile({
-    avatarId: 'indigo-bob',
+    avatarId: 'weave-01',
     name: '安全审查员',
     description: '执行只读审计',
     instructions: '只读取关键文件并输出发现',

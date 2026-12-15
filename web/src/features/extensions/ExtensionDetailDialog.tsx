@@ -1,3 +1,4 @@
+import { PathLabel } from '../../shared/files/PathLabel';
 import { Accordion } from '../../shared/ui/Accordion';
 import type { ReactNode } from 'react';
 import {
@@ -116,18 +117,17 @@ export function ExtensionDetailDialog({
   const contentHash = item.contentHash?.trim();
   const versionHash = installation?.sha256?.trim();
 
-  return <DetailDialog className="extension-detail-dialog" onClose={onClose}>
-    {close => <>
-    <header className="detail-header">
-      <div className="detail-heading">
-        <span className="detail-icon" aria-hidden="true"><PackageIcon source={item.iconDataUrl} /></span>
-        <div>
-          <h2>{item.name}</h2>
-          <div className="extension-detail-meta">{[`v${item.version}`, publisher, extensionScopeLabel(item.scope)].filter(Boolean).join(' · ')}</div>
-          {item.manifest?.description && <p>{item.manifest.description}</p>}
-        </div>
+  return <DetailDialog side itemKey={item.id} label="扩展详情" className="extension-detail-dialog" onClose={onClose}>
+    {(close, tools) => <>
+    <header className="detail-header extension-detail-topbar">
+      <div className="extension-detail-topbar-meta">
+        <span className="extension-detail-topbar-label">扩展详情</span>
+        <code className="extension-detail-topbar-id" title={item.id}>{item.id}</code>
       </div>
-      <button type="button" className="icon-button" aria-label="关闭扩展详情" onClick={close}><X aria-hidden="true" /></button>
+      <div className="extension-detail-window-controls">
+        {tools}
+        <button type="button" className="icon-button" aria-label="关闭扩展详情" onClick={close}><X aria-hidden="true" /></button>
+      </div>
     </header>
     {refreshError && <SettingsToast tone="error" message={refreshError}>
       <button type="button" className="settings-outline" disabled={refreshing} onClick={onRefresh}>
@@ -135,6 +135,19 @@ export function ExtensionDetailDialog({
       </button>
     </SettingsToast>}
     <div className="detail-body extension-detail-body">
+      <div className="extension-detail-hero">
+        <div className="extension-detail-identity">
+          <span className="detail-icon" aria-hidden="true"><PackageIcon source={item.iconDataUrl} /></span>
+          <div className="extension-detail-title">
+            <div className="extension-detail-heading-row">
+              <h2>{item.name}</h2>
+              <span className="extension-detail-version">v{item.version}</span>
+            </div>
+            {publisher && <div className="extension-detail-sub">{[publisher, extensionScopeLabel(item.scope)].filter(Boolean).join(' · ')}</div>}
+          </div>
+        </div>
+        {item.manifest?.description && <p className="extension-detail-desc">{item.manifest.description}</p>}
+      </div>
       <div className="extension-enable-row">
         <div><strong>启用扩展</strong>
           {disableBlocked && item.disableBlockedReason && <p className="extension-detail-action-note">{item.disableBlockedReason}</p>}
@@ -235,7 +248,7 @@ export function ExtensionDetailDialog({
           compact defaultOpen={!item.trusted}>
           <div className="extension-detail-disclosure-body">
             <dl className="extension-detail-code-facts">
-              <div><dt>安装来源</dt><dd>{source ? <code>{source}</code> : <span>未注明</span>}</dd></div>
+              <div><dt>安装来源</dt><dd>{source ? <PathLabel path={source} /> : <span>未注明</span>}</dd></div>
               {item.trustSource && <div><dt>信任来源</dt><dd>{item.trustSource === 'install' ? '安装时确认' : '设置页手动确认'}
                 {item.trustedAt && ` · ${dateText(item.trustedAt)}`}</dd></div>}
               {pluginOwned && <div><dt>所属插件</dt><dd><code>{item.ownerPluginId}</code>{item.managed && !item.userOverride ? <span className="extension-detail-pill">插件托管</span> : null}</dd></div>}
@@ -307,7 +320,6 @@ export function ExtensionDetailDialog({
           title={revokeBlocked ? item.disableBlockedReason : undefined}
           onClick={() => onTrust(item, !item.trusted)}
         >{item.trusted ? <ShieldX aria-hidden="true" /> : <ShieldCheck aria-hidden="true" />}{item.trusted ? '撤销信任' : '信任扩展'}</button>}
-        <button type="button" className="settings-outline extension-detail-done" onClick={close}>完成</button>
       </div>
     </footer>
     </>}

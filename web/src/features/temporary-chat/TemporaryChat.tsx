@@ -1,8 +1,10 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { PageLoading } from '../../shared/ui/PageLoading';
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { ArrowUp, ImagePlus, Mic, Square } from 'lucide-react';
 import { useDictation } from '../speech/DictationProvider';
+import { InlineDictationBar } from '../speech/InlineDictationBar';
 import { JumpToLatestButton } from '../../shared/ui/JumpToLatestButton';
-import { LoadingIndicator, LoadingState } from '../../shared/ui/LoadingState';
+import { LoadingIndicator } from '../../shared/ui/LoadingState';
 import { ChatMessageView } from '../conversation/transcript/ChatMessage';
 import { AssistantTurnView } from '../conversation/transcript/AssistantTurn';
 import { NarrativeLiveStatus } from '../conversation/transcript/NarrativeWorkstream';
@@ -12,42 +14,54 @@ import { outlineFromMessages } from '../conversation/outline/outline-model';
 import { AttachmentStrip } from '../conversation/composer/AttachmentStrip';
 import { ComposerImageAttachment } from '../conversation/composer/ComposerImageAttachment';
 import { ComposerFeedback } from '../conversation/composer/ComposerFeedback';
-import { ComposerAtmosphere, ComposerAtmosphereDismiss, useComposerAtmosphereStyle } from '../conversation/composer/ComposerAtmosphere';
 import { ComposerEditor, type ComposerEditorHandle } from '../conversation/composer/ComposerEditor';
 import { ComposerSuggestions } from '../conversation/composer/ComposerSuggestions';
 import { composerCapabilityCategories, composerMenuAt, type ComposerMenuState } from '../conversation/composer/composer-menu';
 import { composerKeyAction } from '../conversation/composer/composer-submit';
 import { formatCapabilityReference, insertComposerToken } from '../conversation/composer/references';
 import { useComposerSuggestions } from '../conversation/composer/useComposerSuggestions';
-import { ModelPicker } from '../models/ModelPicker';
-import type { QuotaProviderItem } from '../models/ProviderQuotaView';
+import { ScratchModelPicker } from './ScratchModelPicker';
+import { ModelPickerContext } from '../models/model-picker-context';
 import { createEmptyModelSelection, type ThinkingLevel } from '../../types/model-types';
 import type { StepCollapse, StepDisplay } from '../../shared/lib/preferences';
 import { loadTemporaryRecord, peekTemporary, sendTemporary, subscribeTemporary, temporaryState, updateTemporary, type TemporaryImage } from './temporary-chat-store';
 import { temporaryChatCanSubmit, temporaryChatEnterAction } from './temporary-chat-input';
 import { isNearBottom, nestedScrollableConsumesWheel, resolveLiveFollow } from '../conversation/transcript/chat-scroll.ts';
 import { errorText } from '../../shared/lib/error-text';
-import { WelcomeBackdrop } from '../../shared/ui/WelcomeBackdrop';
-import { WelcomeHero } from '../../shared/ui/WelcomeHero';
+import { StudioArtwork } from '../../shared/ui/StudioArtwork';
 import './styles/temporary-chat-canvas.css';
 
 const initialSelection = createEmptyModelSelection();
 const EMPTY_COMMANDS: ReadonlySet<string> = new Set();
 const TEMPORARY_MENU_KINDS = ['capability'] as const;
 
-export function TemporaryChat({ id, onManage, savedScroll, layoutReady, onScrollPosition, quotaProviders, stepDisplay = 'standard', stepCollapse = 'after-answer' }: {
+export function TemporaryChat({ id, savedScroll, layoutReady, onScrollPosition, stepDisplay = 'standard', stepCollapse = 'after-answer' }: {
   id: string;
   savedScroll?: number; layoutReady?: boolean; onScrollPosition?: (top:number)=>void;
-  onManage: () => void;
-  quotaProviders?: QuotaProviderItem[];
   stepDisplay?: StepDisplay;
   stepCollapse?: StepCollapse;
 }) {
+  const { onManage } = useContext(ModelPickerContext);
   const state = useSyncExternalStore(listener => subscribeTemporary(id, listener), () => temporaryState(id, initialSelection));
-  const atmosphereStyle = useComposerAtmosphereStyle();
   const upload = useRef<HTMLInputElement>(null), scroll = useRef<HTMLDivElement>(null);
   const dictation = useDictation();
+  const composerRef = useRef<HTMLDivElement>(null);
   const editorRef = useRef<ComposerEditorHandle>(null);
+  const isInlineDictating = Boolean(
+    dictation?.isActive
+    && dictation.activeTargetElement
+    && composerRef.current?.contains(dictation.activeTargetElement),
+  );
+  const dictationMode = isInlineDictating
+    ? (dictation?.phase === 'transcribing' || dictation?.phase === 'cleaning' ? 'processing' : 'listening')
+    : undefined;
+  const wasInlineDictatingRef = useRef(false);
+  useEffect(() => {
+    if (wasInlineDictatingRef.current && !isInlineDictating) {
+      window.requestAnimationFrame(() => editorRef.current?.focus());
+    }
+    wasInlineDictatingRef.current = isInlineDictating;
+  }, [isInlineDictating]);
   const composingRef = useRef(false);
   const [composerMenu, setComposerMenu] = useState<ComposerMenuState | null>(null);
   const [composerMenuIndex, setComposerMenuIndex] = useState(0);
@@ -260,8 +274,7 @@ export function TemporaryChat({ id, onManage, savedScroll, layoutReady, onScroll
     });
     if (!ownsModelRequest(request)) return;
     if (peekTemporary(id)?.images.length && next.supportsImages === false) {
-      updateTemporary(id, { error: `${next.label || next.modelRef} 不支持图片输入。请先移除图片，再切换模型。` });
-      return;
+      throw new Error(`${next.label || next.modelRef} 不支持图片输入。请先移除图片，再切换模型。`);
     }
     updateTemporary(id, { selection: next, modelSettled: true, error: '' });
   }
@@ -347,13 +360,12 @@ export function TemporaryChat({ id, onManage, savedScroll, layoutReady, onScroll
     busy: state.busy,
   };
   const canSubmit = temporaryChatCanSubmit(submissionState);
-  if (state.historyStatus === 'loading') return <LoadingState variant="panel">正在读取临时对话…</LoadingState>;
+  if (state.historyStatus === 'loading') return <PageLoading>正在读取临时对话…</PageLoading>;
   if (state.historyStatus === 'failed') return <section className="temporary-empty" aria-label="读取临时对话">
     <p role="alert">{state.error}</p>
     <button type="button" className="secondary-button" onClick={() => updateTemporary(id, { historyStatus: 'loading', error: '' })}>重试</button>
   </section>;
   return <section className={`temporary-chat${state.messages.length ? '' : ' is-empty'}`} aria-label="临时聊天" onDragOver={event => { if (event.dataTransfer.types.includes('Files')) event.preventDefault(); }} onDrop={event => { if (event.dataTransfer.files.length) { event.preventDefault(); void addImages([...event.dataTransfer.files]); } }}>
-    {!state.messages.length && <WelcomeBackdrop variant="temporary" />}
     <div className="transcript-viewport">
       <div className="temporary-scroll" ref={scroll}
         onWheel={event => {
@@ -363,13 +375,10 @@ export function TemporaryChat({ id, onManage, savedScroll, layoutReady, onScroll
         onScroll={event => onTranscriptScroll(event.currentTarget)}>
         <div className="chat-column">
           {!state.messages.length && (
-            <WelcomeHero
-              badge="临时对话 · 独立历史记录"
-              title="和路过的念头聊一会儿。"
-              subtitle="不关联项目工作区，自动归入左侧临时记录，支持随时命名、归档或删除。"
-              headingLevel={2}
-              className="temporary-welcome"
-            />
+            <div className="temporary-empty-hero">
+              <StudioArtwork scene="scratchpad" />
+              <p className="temporary-empty-quote">把未成形的念头，先落在这张纸上</p>
+            </div>
           )}
           {state.messages.length > 0 && <div className="messages temporary-messages">
             {(() => {
@@ -425,9 +434,11 @@ export function TemporaryChat({ id, onManage, savedScroll, layoutReady, onScroll
           onOpenMethods={openMcpMethods}
           onRetry={suggestions.retry}
         />}
-        {state.error && <ComposerFeedback message={state.error} onDismiss={() => updateTemporary(id, { error: '' })} />}
-        <div className={`composer temporary-composer${state.busy ? ' is-working' : ''}`}>
-          <ComposerAtmosphere style={atmosphereStyle} />
+        {state.modelSettled && !hasUsableModel && !state.messages.length ? (
+          <div className="scratch-model-tip">选择可用模型后即可开始对话。<button type="button" onClick={onManage}>配置模型</button></div>
+        ) : state.error && <ComposerFeedback message={state.error} onDismiss={() => updateTemporary(id, { error: '' })} />}
+        <div ref={composerRef} className={`composer temporary-composer${state.busy ? ' is-working' : ''}`} data-dictating={dictationMode}>
+          {isInlineDictating && <InlineDictationBar hasExistingText={Boolean(state.draft.trim())} />}
           {state.images.length > 0 && <AttachmentStrip className="composer-attachments temporary-attachments" role="group" aria-label="待发送图片">{state.images.map((image, index) => <ComposerImageAttachment
             key={image.id}
             images={images}
@@ -447,7 +458,7 @@ export function TemporaryChat({ id, onManage, savedScroll, layoutReady, onScroll
               aria-activedescendant={composerMenu && composerOptionsCount > composerMenuIndex ? `composer-suggestion-${composerMenuIndex}` : undefined}
               aria-expanded={Boolean(composerMenu)}
               spellCheck={false}
-              placeholder="输入消息…"
+              placeholder={state.messages.length ? '输入消息…' : '输入问题，或按 $ 选择技能和工具'}
               onChange={(value, cursor) => {
                 updateTemporary(id, { draft: value });
                 updateComposerMenu(value, cursor);
@@ -527,8 +538,7 @@ export function TemporaryChat({ id, onManage, savedScroll, layoutReady, onScroll
               <button type="button" className="composer-attach-button" disabled={state.busy || !hasUsableModel} title={!hasUsableModel ? '选择可用模型后再添加图片' : state.selection.supportsImages === false ? '当前模型不支持图片' : '添加图片'} aria-label="临时聊天添加图片" onClick={() => upload.current?.click()}><ImagePlus /></button>
             </div>
             <div className="composer-right">
-              <ComposerAtmosphereDismiss style={atmosphereStyle} />
-              <ModelPicker selection={state.selection} scope="session" contextKey={`temporary:${id}`} disabled={state.busy} hidden={false} quotaProviders={quotaProviders} loadCatalog={() => window.piApi.models()} onSelectModel={modelRef => chooseModel(modelRef)} onSelectThinking={level => chooseModel(state.selection.modelRef, level)} onManage={onManage} />
+              <ScratchModelPicker key={id} selection={state.selection} disabled={state.busy} onChoose={chooseModel} />
               {dictation && (
                 <button
                   type="button"

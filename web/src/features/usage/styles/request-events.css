@@ -739,39 +739,62 @@
 /* Detail drawer inner layout (outer shell & motion live in shared/styles/side-drawer.css) */
 .req-detail-header {
   display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--space-2);
-  padding: 14px 16px 12px;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-2) var(--space-3) var(--space-4);
   border-bottom: 1px solid var(--divider);
+  background: var(--studio-surface);
+  flex: none;
 }
 
-.req-detail-title {
+.req-detail-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-height: 36px;
   min-width: 0;
-  display: grid;
-  gap: 4px;
 }
 
 .req-detail-title-row {
+  flex: 1;
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.req-detail-title-row .req-outcome-pill {
+  flex: none;
+  white-space: nowrap;
+}
+
+.req-detail-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  flex: none;
 }
 
 .req-detail-title-row strong {
-  font-size: var(--text-subtitle);
+  font-size: var(--text-body);
   font-weight: var(--weight-semibold);
   color: var(--text);
+  line-height: var(--leading-tight);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .req-detail-meta {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
-  color: var(--muted);
-  font: var(--font-description);
+  gap: 4px 5px;
+  min-width: 0;
+  color: var(--faint);
+  font-size: var(--text-caption);
+  line-height: var(--leading-tight);
 }
 
 .req-detail-jump {
@@ -1168,13 +1191,6 @@
   font: var(--font-label);
 }
 
-.req-pricing-editor-modes {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 4px;
-}
-
-.req-pricing-editor-modes button,
 .req-pricing-pill-group button {
   padding: 5px 8px;
   border: 1px solid var(--divider);
@@ -1185,18 +1201,10 @@
   cursor: pointer;
 }
 
-.req-pricing-editor-modes button[aria-pressed="true"],
 .req-pricing-pill-group button[aria-pressed="true"] {
   border-color: var(--accent);
   color: var(--accent);
   font-weight: var(--weight-medium);
-}
-
-.req-pricing-editor-currency {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 6px;
 }
 
 .req-pricing-pill-group {
@@ -1210,14 +1218,18 @@
   gap: 8px;
 }
 
-.req-pricing-grid label {
+.req-pricing-grid .settings-field {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
   gap: 4px;
   font: var(--font-description);
   color: var(--muted);
 }
 
 .req-pricing-grid input {
+  width: 100%;
+  min-width: 0;
   height: 30px;
   padding: 0 8px;
   border: 1px solid var(--divider);
@@ -1350,4 +1362,64 @@
 .req-detail-nav svg {
   width: 14px;
   height: 14px;
+}
+
+/* The same diagnostics view can fill the page or share it with a turn's request list. */
+.req-detail-drawer[data-page] { --page-inset: var(--page-wide); }
+.req-detail-drawer[data-page] .req-detail-header { padding: 0; }
+.req-detail-drawer[data-page] .req-detail-meta { padding: 0 var(--page-inset) var(--space-3); }
+.req-detail-drawer:not([data-page]) .req-detail-header { padding: var(--space-2) var(--drawer-gutter) var(--space-3); }
+.pi-side-drawer[data-page] .req-detail-body { container: request-detail / inline-size; }
+.t2-turn-requests-drawer[data-page] .has-rail .req-detail-body {
+  --page-inset: max(var(--page-gutter), (100% - 1180px) / 2);
+}
+.pi-side-drawer[data-page] .req-detail-nav { padding-inline: var(--page-inset); }
+@container request-detail (min-width: 620px) {
+  .pi-side-drawer[data-page] .req-detail-tabs,
+  .pi-side-drawer[data-page] .req-detail-scroll,
+  .pi-side-drawer[data-page] .request-inspector.is-full-height :is(.request-inspector-top, .request-inspector-list, .request-inspector-footer) {
+    padding-inline: var(--page-inset);
+  }
+  .pi-side-drawer[data-page] .req-detail-scroll { padding-block: var(--page-gap); grid-template-columns: minmax(0, 1fr); }
+  .pi-side-drawer[data-page] .req-detail-section {
+    align-content: start;
+    gap: var(--space-4);
+    padding: var(--space-5);
+    border: 1px solid var(--divider);
+    border-radius: var(--radius-card);
+    background: var(--studio-surface);
+  }
+}
+@container request-detail (min-width: 930px) {
+  .pi-side-drawer[data-page] .req-detail-scroll { grid-template-columns: minmax(0, 4fr) minmax(0, 5fr); }
+  .req-detail-scroll > :not(.req-detail-section) { grid-column: 1 / -1; }
+  .req-detail-section :is(h4, .req-detail-section-head) { font: var(--font-subtitle); min-height: var(--space-6); }
+  .req-detail-section :is(.req-token-bar, .req-timing-waterfall) { height: var(--space-2); gap: 2px; }
+  .req-detail-section :is(.req-metrics-grid dt, .req-cost-table, .req-timing-legend) { font-size: var(--text-label); }
+  .req-detail-section:has(.req-metrics-grid) { grid-template-rows: auto auto auto 1fr; }
+  .req-detail-section .req-metrics-grid > div {
+    min-width: 0;
+    display: grid;
+    align-content: center;
+    padding: var(--space-4);
+    border: 0;
+    overflow-wrap: anywhere;
+  }
+  .req-detail-section .req-metrics-grid dd { font-size: var(--text-title); }
+  .req-detail-section .req-detail-note { font-size: var(--text-description); }
+}
+
+.pi-side-drawer:not([data-page]) .req-detail-body {
+  .req-detail-tabs { padding-inline: var(--drawer-gutter); background: var(--studio-surface); }
+  .req-detail-scroll { padding: var(--drawer-gutter); gap: var(--space-4); grid-template-columns: minmax(0, 1fr); }
+  .req-detail-section { min-width: 0; gap: var(--space-3); }
+  .req-detail-section h4 { font-weight: var(--weight-semibold); }
+  .req-detail-section + .req-detail-section { border-top: 1px solid var(--divider); padding-top: var(--space-4); }
+  .req-metrics-grid > div { min-width: 0; background: var(--studio-surface); }
+  .req-metrics-grid dd { overflow-wrap: anywhere; }
+  .req-timing-waterfall, .req-token-bar { height: 6px; }
+  .req-cost-table { table-layout: fixed; overflow-wrap: anywhere; }
+  .req-cost-table :is(th, td) { padding-inline: 3px; }
+  .req-cost-table :is(th, td):first-child { width: 32%; }
+  .req-timing-legend { gap: var(--space-1) var(--space-3); }
 }

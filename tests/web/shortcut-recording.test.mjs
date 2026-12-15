@@ -55,7 +55,7 @@ function harness() {
     tree = module.exports.ShortcutSettings({ preferences, onChange });
     if (effect) { cleanup?.(); cleanup = effect(); effect = null; }
   }
-  const button = (label = '命令面板') => all(tree, node => node.type === 'button' && node.props['aria-label']?.startsWith(`${label}：`))[0];
+  const button = (label = '搜索项目或画板') => all(tree, node => node.type === 'button' && node.props['aria-label']?.startsWith(`${label}：`))[0];
   const emit = (type, event = {}) => { for (const fn of [...(listeners.get(type) ?? [])]) fn(event); };
   render();
   return {
@@ -138,13 +138,13 @@ test('two synchronous key events save once before React effect cleanup', () => {
 
 test('restoring one default preserves the action that currently owns it', () => {
   const h = harness();
-  h.start('命令面板'); h.key('g', { ctrlKey: true });
+  h.start('搜索项目或画板'); h.key('g', { ctrlKey: true });
   h.start('打开设置'); h.key('k', { ctrlKey: true });
-  h.reset('命令面板');
+  h.reset('搜索项目或画板');
   assert.equal(h.writes.length, 2);
   assert.match(h.toasts.at(-1)[0], /已被「打开设置」占用/);
   h.reset('打开设置');
-  h.reset('命令面板');
+  h.reset('搜索项目或画板');
   assert.equal(h.writes.at(-1).palette, 'Mod+K');
   assert.equal(h.writes.at(-1).settings, 'Mod+,');
 });

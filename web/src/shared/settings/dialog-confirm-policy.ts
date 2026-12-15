@@ -12,27 +12,13 @@ export type SettingsDialogDiscardConfirmOptions = {
   cancelLabel?: string;
 };
 
-const SAVE_ACTION_RE = /(保存|创建|添加|更新|应用|修改|提交)/u;
-const ALREADY_CONFIRM_ACTION_RE = /^(确认|删除|移除|卸载|中止|回滚|解除|信任|放弃|丢弃|使用此模板|安装)/u;
-
-/**
- * Determines whether a SettingsDialog submit action represents a configuration
- * save/modify write that should ask for secondary confirmation by default.
- * Confirmation/preview dialogs (e.g., "删除…？", "确认强推") opt out automatically.
- */
+// The caller knows the impact of the operation. Localized button labels are not a risk signal.
 export function shouldConfirmSettingsSave(
-  title: string,
-  action: string,
+  _title: string,
+  _action: string,
   override?: boolean | SettingsDialogSaveConfirmOptions,
 ): boolean {
-  if (override === false) return false;
-  if (override === true || (override && typeof override === 'object')) return true;
-  const cleanTitle = (title || '').trim();
-  const cleanAction = (action || '').trim();
-  if (!cleanAction) return false;
-  if (cleanTitle.endsWith('？') || cleanTitle.endsWith('?')) return false;
-  if (ALREADY_CONFIRM_ACTION_RE.test(cleanAction)) return false;
-  return SAVE_ACTION_RE.test(cleanAction);
+  return override === true || (!!override && typeof override === 'object');
 }
 
 export function buildSaveConfirmCopy(

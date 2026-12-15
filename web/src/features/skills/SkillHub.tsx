@@ -1,3 +1,4 @@
+import { PathLabel } from '../../shared/files/PathLabel';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   CheckCircle2,
@@ -14,7 +15,6 @@ import {
   X,
 } from 'lucide-react';
 import { SettingsEmptyState } from '../../shared/settings/SettingsEmptyState';
-import { SkillSourceEmptyVisual } from '../../shared/settings/SettingsEmptyVisuals';
 import { useActionConfirmation } from '../../shared/ui/ConfirmDialog';
 import { LoadingIndicator, LoadingState } from '../../shared/ui/LoadingState';
 import type {
@@ -33,7 +33,7 @@ import { createSkillInstallSession, type SkillInstallState } from './skill-insta
 import { DetailDialog } from '../../shared/ui/DetailDialog';
 import { InfoHint } from '../../shared/ui/InfoHint';
 import { Select } from '../../shared/ui/Select';
-import { SettingsDialog } from '../../shared/settings/SettingsDialog';
+import { SideDrawer } from '../../shared/ui/SideDrawer';
 import { Accordion } from '../../shared/ui/Accordion';
 import { SkillCatalogDialog } from './SkillCatalogDialog';
 import { invocationLabel, skillSourceCatalogs, sourceStatusLabel, sourceTypeLabel } from './skill-catalog';
@@ -167,9 +167,9 @@ function SkillHubScope({
       : !snapshot?.sources.length ? <SettingsEmptyState
         className="skill-hub-empty-stage"
         heading="h3"
-        title="还没有技能源"
+        title="连接技能源"
         description="添加 GitHub 仓库、本地目录或清单，浏览并安装技能。"
-        visual={<SkillSourceEmptyVisual />}
+        scene="skills"
         actions={
           <button type="button" className="settings-outline" onClick={() => setManagerOpen(true)}><Plus aria-hidden="true" />添加技能源</button>
         }
@@ -286,97 +286,103 @@ function SkillSourceManager({
     }
   }
 
-  return <SettingsDialog
-    wide
-    className="plugin-form-dialog"
-    title="管理技能源"
-    description="添加 GitHub 仓库、本地目录或 JSON 目录清单作为技能来源。"
-    action="添加源"
-    busyAction="正在添加…"
-    busy={busy || Boolean(busyId)}
-    loading={false}
-    unavailable={!location.trim()}
-    error={null}
-    onClose={onClose}
-    onSubmit={() => void add()}
-  >
-    <div className="plugin-flat-form">
-      <section className="plugin-flat-section" aria-label="添加技能源">
-        <h3>添加来源</h3>
-        <div className="skill-source-form">
-          <label>类型
-            <Select
-              label="技能源类型"
-              value={type}
-              onChange={(value) => {
-                setType(value as SkillSource['type']);
-              }}
-              options={[
-                { value: 'github', label: 'GitHub 仓库' },
-                { value: 'directory', label: '本地目录' },
-                { value: 'registry', label: '技能目录（JSON）' },
-              ]}
-            />
-          </label>
-          <label>显示名称<input value={name} aria-label="显示名称" onChange={(event) => setName(event.target.value)} placeholder="可选" /></label>
-          <label className="field-wide">位置
-            <div className="skill-source-location">
-              <input
-                aria-label="位置"
-                value={location}
-                onChange={(event) => {
-                  const value = event.target.value;
-                  setLocation(value);
-                  if (/^https:\/\/github\.com\/[^/]+\/[^/?#]+\/?(?:[?#].*)?$/i.test(value.trim())) setType('github');
-                }}
-                placeholder={type === 'github' ? 'https://github.com/anthropics/skills' : type === 'directory' ? '/path/to/skills' : 'https://skills.internal/catalog.json'}
-              />
-              {type !== 'github' && <button type="button" className="settings-outline" onClick={() => void pick()}><FolderSearch />选择</button>}
+  const confirmation = useActionConfirmation();
+  const saving = busy || Boolean(busyId);
+  return <SideDrawer label="管理技能源" icon={Settings2} onClose={onClose}
+    beforeClose={() => !saving && (!(name.trim() || location.trim()) || confirmation.confirm({
+      title: '放弃添加技能源？', description: '尚未添加的名称和地址将丢失。',
+      kind: 'discard', tone: 'danger', confirmLabel: '放弃添加',
+    }))}>
+    <form className="skill-source-panel plugin-form-dialog" onSubmit={event => {
+      event.preventDefault();
+      if (!saving) void add();
+    }}>
+      <fieldset disabled={saving}>
+        <div className="plugin-flat-form">
+          <section className="plugin-flat-section" aria-label="添加技能源">
+            <h3>添加来源</h3>
+            <div className="skill-source-form">
+              <label>类型
+                <Select
+                  label="技能源类型"
+                  value={type}
+                  onChange={(value) => {
+                    setType(value as SkillSource['type']);
+                  }}
+                  options={[
+                    { value: 'github', label: 'GitHub 仓库' },
+                    { value: 'directory', label: '本地目录' },
+                    { value: 'registry', label: '技能目录（JSON）' },
+                  ]}
+                />
+              </label>
+              <label>显示名称<input value={name} aria-label="显示名称" onChange={(event) => setName(event.target.value)} placeholder="可选" /></label>
+              <label className="field-wide">位置
+                <div className="skill-source-location">
+                  <input
+                    aria-label="位置"
+                    value={location}
+                    onChange={(event) => {
+                      const value = event.target.value;
+                      setLocation(value);
+                      if (/^https:\/\/github\.com\/[^/]+\/[^/?#]+\/?(?:[?#].*)?$/i.test(value.trim())) setType('github');
+                    }}
+                    placeholder={type === 'github' ? 'https://github.com/anthropics/skills' : type === 'directory' ? '/path/to/skills' : 'https://skills.internal/catalog.json'}
+                  />
+                  {type !== 'github' && <button type="button" className="settings-outline" onClick={() => void pick()}><FolderSearch />选择</button>}
+                </div>
+              </label>
+              {/* 说明放在 label 外面，否则会被算进“位置”输入框的无障碍名字。 */}
+              {type === 'registry' && <small className="skill-source-hint field-wide">
+                支持两种 JSON：带 sha256 的压缩包清单（schemaVersion 1），以及只有名称、说明和地址的链接清单（无版本号或 schemaVersion 2）。
+              </small>}
             </div>
-          </label>
-          {/* 说明放在 label 外面，否则会被算进“位置”输入框的无障碍名字。 */}
-          {type === 'registry' && <small className="skill-source-hint field-wide">
-            支持两种 JSON：带 sha256 的压缩包清单（schemaVersion 1），以及只有名称、说明和地址的链接清单（无版本号或 schemaVersion 2）。
-          </small>}
+          </section>
+          <section className="plugin-flat-section skill-source-existing" aria-label="已添加技能源">
+            <div className="plugin-flat-section-head">
+              <h3>已添加</h3>
+              <span>{snapshot?.sources.length || 0} 个</span>
+            </div>
+            <div className="skill-source-list" tabIndex={snapshot && snapshot.sources.length > 4 ? 0 : undefined} role="group" aria-label="技能源列表">
+              {snapshot?.sources.map((source) => <div className="skill-source-row" key={source.id}>
+                <span className="skill-source-row-icon">{source.type === 'directory' ? <Folder /> : <Globe2 />}</span>
+                <span className="skill-source-row-copy">
+                  <strong>{source.name}</strong>
+                  <small>{sourceTypeLabel(source)} · {sourceStatusLabel(source, source.itemCount, refreshing)}{source.lastSyncedAt ? ` · ${new Date(source.lastSyncedAt).toLocaleString()}` : ''}</small>
+                  <PathLabel path={source.location} />
+                  {source.enabled && source.lastError && <small role="alert">{source.lastError}</small>}
+                </span>
+                <button
+                  type="button"
+                  className={`switch ${source.enabled ? 'is-on' : ''}`}
+                  role="switch"
+                  aria-checked={source.enabled}
+                  disabled={Boolean(busyId)}
+                  aria-label={`${source.enabled ? '停用' : '启用'}技能源 ${source.name}`}
+                  onClick={() => void onToggle(source, !source.enabled)}
+                ><span /></button>
+                <button
+                  type="button"
+                  className="icon-button resource-delete"
+                  aria-label={`移除技能源 ${source.name}`}
+                  title="只移除源配置，不删除已安装技能"
+                  disabled={Boolean(busyId)}
+                  onClick={() => void onRemove(source)}
+                ><Trash2 /></button>
+              </div>)}
+              {!snapshot?.sources.length && <div className="settings-empty settings-empty--small">还没有源。</div>}
+            </div>
+          </section>
         </div>
-      </section>
-      <section className="plugin-flat-section skill-source-existing" aria-label="已添加技能源">
-        <div className="plugin-flat-section-head">
-          <h3>已添加</h3>
-          <span>{snapshot?.sources.length || 0} 个</span>
-        </div>
-        <div className="skill-source-list" tabIndex={snapshot && snapshot.sources.length > 4 ? 0 : undefined} role="group" aria-label="技能源列表">
-          {snapshot?.sources.map((source) => <div className="skill-source-row" key={source.id}>
-            <span className="skill-source-row-icon">{source.type === 'directory' ? <Folder /> : <Globe2 />}</span>
-            <span className="skill-source-row-copy">
-              <strong>{source.name}</strong>
-              <small>{sourceTypeLabel(source)} · {sourceStatusLabel(source, source.itemCount, refreshing)}{source.lastSyncedAt ? ` · ${new Date(source.lastSyncedAt).toLocaleString()}` : ''}</small>
-              <code title={source.location}>{source.location}</code>
-              {source.enabled && source.lastError && <small role="alert">{source.lastError}</small>}
-            </span>
-            <button
-              type="button"
-              className={`switch ${source.enabled ? 'is-on' : ''}`}
-              role="switch"
-              aria-checked={source.enabled}
-              disabled={Boolean(busyId)}
-              aria-label={`${source.enabled ? '停用' : '启用'}技能源 ${source.name}`}
-              onClick={() => void onToggle(source, !source.enabled)}
-            ><span /></button>
-            <button
-              type="button"
-              className="icon-button resource-delete"
-              aria-label={`移除技能源 ${source.name}`}
-              title="只移除源配置，不删除已安装技能"
-              disabled={Boolean(busyId)}
-              onClick={() => void onRemove(source)}
-            ><Trash2 /></button>
-          </div>)}
-          {!snapshot?.sources.length && <div className="settings-empty settings-empty--small">还没有源。</div>}
-        </div>
-      </section>
-    </div>
-  </SettingsDialog>;
+      </fieldset>
+      <footer className="detail-footer">
+        <button type="submit" className="settings-save" disabled={saving || !location.trim()}>
+          {busy ? '正在添加…' : '添加源'}
+        </button>
+      </footer>
+    </form>
+    {confirmation.dialog}
+  </SideDrawer>;
 }
 
 /**

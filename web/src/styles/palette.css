@@ -43,9 +43,9 @@
   /* 存储分类和 Harness 图标使用的独立色。 */
   --scheme-lime: #00818a;
 
-  /* 两种结构底色：画布与壳层。卡片、输入框和浮层复用壳层底色。 */
+  /* 两种结构底色：画布与壳层。卡片、输入框和浮层统一复用壳层底色，与纯白卡片和纸面背景保持明确层次。 */
   --surface-canvas: #ffffff;
-  --surface-chrome: #fafafa;
+  --surface-chrome: #f5f6f8;
   --surface-raised: var(--surface-chrome);
   --surface-floating: var(--surface-raised);
   --surface-inset: var(--surface-subtle);
@@ -143,6 +143,25 @@
   --badge-rose-soft: #fdebf0;
   --badge-violet: #6d28d9;
   --badge-violet-soft: #f2ecfe;
+  /* 画板图解 6 组分类语义色（4.5:1 对比度，供原生组件与沙箱 SVG 共用） */
+  --cat-1: var(--badge-ocean);
+  --cat-1-soft: var(--badge-ocean-soft);
+  --cat-1-border: color-mix(in srgb, var(--badge-ocean) 26%, var(--border));
+  --cat-2: var(--badge-teal);
+  --cat-2-soft: var(--badge-teal-soft);
+  --cat-2-border: color-mix(in srgb, var(--badge-teal) 26%, var(--border));
+  --cat-3: var(--badge-violet);
+  --cat-3-soft: var(--badge-violet-soft);
+  --cat-3-border: color-mix(in srgb, var(--badge-violet) 26%, var(--border));
+  --cat-4: var(--badge-amber);
+  --cat-4-soft: var(--badge-amber-soft);
+  --cat-4-border: color-mix(in srgb, var(--badge-amber) 28%, var(--border));
+  --cat-5: var(--badge-rose);
+  --cat-5-soft: var(--badge-rose-soft);
+  --cat-5-border: color-mix(in srgb, var(--badge-rose) 26%, var(--border));
+  --cat-6: var(--badge-emerald);
+  --cat-6-soft: var(--badge-emerald-soft);
+  --cat-6-border: color-mix(in srgb, var(--badge-emerald) 26%, var(--border));
   --badge-slate: #475569;
   --badge-slate-soft: #eef2f6;
   /* 对话内容区：执行步骤明亮填色图标（对齐 material-icon-theme 的通透质感）与清透行内代码/文件引用。 */
@@ -159,8 +178,6 @@
   --step-icon-cutout: #ffffff;
   --permission-full-icon: #f59e0b;
   --permission-full-glow: color-mix(in srgb, var(--permission-full-icon) 28%, transparent);
-  --pop3d-ink: #14171f;
-  --pop3d-shadow: #1b202c;
   --transcript-code-bg: color-mix(in srgb, var(--text-1) 4.5%, transparent);
   --transcript-code-fg: color-mix(in srgb, var(--text-1) 88%, var(--accent-foreground));
   --transcript-code-border: transparent;
@@ -201,20 +218,31 @@
   --engine-factory-fg: #fafafa;
   --engine-on-badge: #ffffff;
   --engine-kiro-eye: #000000;
+  /* 画板图解配色体系（借鉴 Excalidraw：纯白卡片 + 清透浅彩分区 + 高对比语义强调） */
+  --bcv-card: #ffffff;
+  --bcv-neutral-stroke: #64748b;
+  --bcv-zone-neutral: #edf2f7;
+  --bcv-accent: #2563eb;
+  --bcv-teal: #0d9488;
+  --bcv-violet: #7c3aed;
+  --bcv-positive: #16a34a;
+  --bcv-warning: #d97706;
+  --bcv-negative: #e11d48;
+  --bcv-muted: #526174;
   /* scrim 负责对话框背后的遮罩，shadow-color/deep 提供两档阴影强度。
    */
 
   --scrim: rgb(0 0 0 / 24%);
-  --image-preview-scrim: rgb(0 0 0 / 72%);
-  --image-preview-thumbnails-bg: color-mix(in srgb, var(--image-preview-scrim) 76%, transparent);
-  --image-preview-title-fg: rgb(255 255 255 / 92%);
-  --image-preview-muted-fg: rgb(255 255 255 / 64%);
+  --image-preview-scrim: rgb(246 247 249 / 76%);
+  --image-preview-thumbnails-bg: rgb(255 255 255 / 88%);
+  --image-preview-title-fg: var(--text);
+  --image-preview-muted-fg: var(--muted);
   --scrollbar: #c9c9c9;
   --scrollbar-hover: #969696;
   --shadow-color: rgb(0 0 0 / 5%);
   /* 应用卡片投影：壁纸在窗口外时，卡片靠这层阴影浮起。 */
   --shadow-shell: 0 20px 60px rgb(0 0 0 / 18%);
-  --shadow-deep: rgb(0 0 0 / 16%);
+  --shadow-deep: rgb(29 39 57 / 8%);
   /* 语法高亮：关键字、字符串、数字、函数四类前景色，注释色由共享角色映射到弱
   文字色。只用于 Markdown 代码块的 hljs 类，不用于普通正文。
    */
@@ -252,10 +280,10 @@
   --terminal-ansi-bright-cyan: #3d8487;
   --terminal-ansi-bright-white: #f5f5f5;
   /* 设置画布与卡片分层，强调色用于操作、焦点和选中态。 */
-  --settings-page-bg: var(--surface-canvas);
-  --settings-nav-bg: var(--surface-chrome);
-  --settings-card-bg: var(--surface-raised);
-  --settings-border: var(--border);
+  --settings-page-bg: var(--studio-background);
+  --settings-nav-bg: var(--studio-surface);
+  --settings-card-bg: var(--studio-surface);
+  --settings-border: var(--studio-line);
   --settings-divider: var(--divider);
   --settings-text: var(--text-1);
   --settings-title: var(--text-1);
@@ -266,11 +294,46 @@
   /* 浅色下选中底与卡片同色，靠 1px 描边加轻阴影浮起；深色改为纯色块。 */
   --settings-selected-shadow: inset 0 0 0 1px #ebebeb, 0 1px 2px rgb(0 0 0 / 6%);
   /* 浅色卡片用轻阴影勾出边缘。 */
-  --settings-card-shadow: 0 1px 2px rgb(0 0 0 / 4%);
+  --settings-card-shadow: none;
   --settings-thumb-shadow: 0 1px 2px rgb(0 0 0 / 20%);
   --settings-switch-off: #d9d9d9;
   --settings-switch-thumb: #ffffff;
   --settings-chart-idle: #e3e3e3;
+  /* 空间桌面与手绘画板语义令牌（亮色：暖白绘图纸与碳黑墨水） */
+  --studio-chrome: #eff0f3;
+  --studio-background: #fafafc;
+  --studio-surface: var(--surface-canvas);
+  --studio-line: #e5e6eb;
+  --studio-muted: #626776;
+  --sketch-canvas-bg: var(--studio-background);
+  --sketch-dot-color: rgb(0 0 0 / 9%);
+  --wb-paper: #ffffff;
+  --wb-ink: #1e1e1e;
+  --wb-blue: #1971c2;
+  --wb-red: #e03131;
+  --wb-green: #2f9e44;
+  --wb-gold: #f08c00;
+  --wb-marker: #fff3bf;
+  --wb-tape: #e9ecef;
+  --wb-dot: #d6dae2;
+  --poster-red: #e32a0a;
+  --poster-teal: #00d5b5;
+  --poster-orange: #ff7900;
+  --poster-blue: #3272df;
+  --poster-dark: #141520;
+  --poster-light: #ffffff;
+  --poster-type: #10111a;
+  --poster-accent: #d9280a;
+  --sketch-ink: #262629;
+  --sketch-ink-muted: #9898a0;
+  --sketch-card-bg: #ffffff;
+  --sketch-adopt-bg: #eef7f0;
+  --sketch-adopt-border: #267044;
+  --sketch-sticky-bg: #fef9db;
+  --sketch-sticky-border: #c99728;
+  --sketch-sticky-text: #5c430d;
+  --sketch-gate-bg: #fff8e8;
+  --sketch-gate-border: #b8821d;
   /* 热力图需要两档中间灰，规范只定义了当前柱与非当前柱两种。 */
   --settings-chart-soft: #dcdcdc;
   --settings-chart-mid: #c9c9c9;
@@ -358,6 +421,54 @@
   --badge-rose-soft: #311a21;
   --badge-violet: #c4b5fd;
   --badge-violet-soft: #251d38;
+  /* 画板图解 6 组分类语义色（暗色自适配） */
+  --cat-1: var(--badge-ocean);
+  --cat-1-soft: var(--badge-ocean-soft);
+  --cat-1-border: color-mix(in srgb, var(--badge-ocean) 30%, var(--border));
+  --cat-2: var(--badge-teal);
+  --cat-2-soft: var(--badge-teal-soft);
+  --cat-2-border: color-mix(in srgb, var(--badge-teal) 30%, var(--border));
+  --cat-3: var(--badge-violet);
+  --cat-3-soft: var(--badge-violet-soft);
+  --cat-3-border: color-mix(in srgb, var(--badge-violet) 30%, var(--border));
+  --cat-4: var(--badge-amber);
+  --cat-4-soft: var(--badge-amber-soft);
+  --cat-4-border: color-mix(in srgb, var(--badge-amber) 32%, var(--border));
+  --cat-5: var(--badge-rose);
+  --cat-5-soft: var(--badge-rose-soft);
+  --cat-5-border: color-mix(in srgb, var(--badge-rose) 30%, var(--border));
+  --cat-6: var(--badge-emerald);
+  --cat-6-soft: var(--badge-emerald-soft);
+  --cat-6-border: color-mix(in srgb, var(--badge-emerald) 30%, var(--border));
+  /* 空间桌面与手绘画板语义令牌（暗色：画布 < 外框 < 卡片 三级克制微阶） */
+  --studio-chrome: color-mix(in srgb, var(--surface-canvas) 42%, var(--surface-chrome));
+  --studio-background: var(--surface-canvas);
+  --studio-surface: var(--surface-chrome);
+  --studio-line: color-mix(in srgb, var(--text-1) 12%, var(--studio-surface));
+  --studio-muted: var(--text-2);
+  --sketch-canvas-bg: var(--studio-background);
+  --sketch-dot-color: rgb(255 255 255 / 7%);
+  --wb-paper: #16171b;
+  --wb-ink: #f1f3f5;
+  --wb-blue: #74c0fc;
+  --wb-red: #ff8787;
+  --wb-green: #69db7c;
+  --wb-gold: #ffd43b;
+  --wb-marker: #4a3f1a;
+  --wb-tape: #343844;
+  --wb-dot: #2f333e;
+  --poster-type: #fafafd;
+  --poster-accent: #ff6646;
+  --sketch-ink: #c8c8cf;
+  --sketch-ink-muted: #5e5e66;
+  --sketch-card-bg: #1b1b1d;
+  --sketch-adopt-bg: #14261c;
+  --sketch-adopt-border: #4ea874;
+  --sketch-sticky-bg: #2d2515;
+  --sketch-sticky-border: #b88a35;
+  --sketch-sticky-text: #f3d796;
+  --sketch-gate-bg: #261f14;
+  --sketch-gate-border: #c28e34;
   --badge-slate: #cbd5e1;
   --badge-slate-soft: #242930;
   --step-icon-thinking: #f7ca59;
@@ -373,8 +484,6 @@
   --step-icon-cutout: #141414;
   --permission-full-icon: #ffd13b;
   --permission-full-glow: color-mix(in srgb, var(--permission-full-icon) 42%, transparent);
-  --pop3d-ink: #0a0c10;
-  --pop3d-shadow: #050608;
   --transcript-code-bg: color-mix(in srgb, var(--text-1) 6%, transparent);
   --transcript-code-fg: color-mix(in srgb, var(--text-1) 86%, var(--accent-foreground));
   --transcript-code-border: transparent;
@@ -391,9 +500,22 @@
   --engine-tile-bg: #2a2a2d;
   --engine-qwen: #7c68ff;
   --engine-aider: #22c55e;
+  /* 画板图解配色体系（深色黑板：浮起深色卡片 + 柔彩分区 + 明亮语义强调） */
+  --bcv-card: #1d232d;
+  --bcv-neutral-stroke: #64748b;
+  --bcv-zone-neutral: #232a36;
+  --bcv-accent: #60a5fa;
+  --bcv-teal: #2dd4bf;
+  --bcv-violet: #a78bfa;
+  --bcv-positive: #4ade80;
+  --bcv-warning: #fbbf24;
+  --bcv-negative: #fb7185;
+  --bcv-muted: #94a3b8;
   --scrim: rgb(0 0 0 / 58%);
-  --image-preview-scrim: rgb(0 0 0 / 88%);
-  --image-preview-thumbnails-bg: color-mix(in srgb, var(--image-preview-scrim) 76%, transparent);
+  --image-preview-scrim: rgb(12 14 18 / 76%);
+  --image-preview-thumbnails-bg: rgb(22 25 31 / 88%);
+  --image-preview-title-fg: var(--text);
+  --image-preview-muted-fg: var(--muted);
   --scrollbar: #484848;
   --scrollbar-hover: #747474;
   --shadow-color: rgb(0 0 0 / 22%);
@@ -430,10 +552,10 @@
   --shadow-shell: 0 20px 60px rgb(0 0 0 / 45%);
   /* 深色底上同一个占比太淡，选区需要更多强调色才看得见。 */
   --selection: color-mix(in srgb, var(--theme-accent) 44%, var(--surface));
-  --settings-page-bg: var(--surface-canvas);
-  --settings-nav-bg: var(--surface-chrome);
-  --settings-card-bg: var(--surface-raised);
-  --settings-border: var(--border);
+  --settings-page-bg: var(--studio-background);
+  --settings-nav-bg: var(--studio-surface);
+  --settings-card-bg: var(--studio-surface);
+  --settings-border: var(--studio-line);
   --settings-divider: var(--divider);
   --settings-text: var(--text-1);
   --settings-title: var(--text-1);
@@ -535,7 +657,9 @@ success/warning/error 等语义状态保持不变，避免配色切换改变状�
   --syntax-comment: var(--faint);
   --message-bg: var(--surface-soft);
   --message-border: var(--border);
-  /* 壁纸可见度作用于窗框和画布，内容表面沿用当前主题。 */
+  /* 壁纸直接平铺于窗口底层，不改变布局结构；侧边栏与内容面板的透明度由 --background-surface-opacity 统一控制。 */
+  --wallpaper-paper: color-mix(in srgb, var(--studio-background) calc(var(--background-surface-opacity) * 100%), transparent);
+  --wallpaper-card: color-mix(in srgb, var(--studio-surface) calc(var(--background-surface-opacity) * 100%), transparent);
   --background-shell-wash: var(--bg);
   /* 外壳遮挡层：直接画在滚动容器背景上，避免 ::before 只覆盖第一个视口。 */
   --background-shell-veil: color-mix(in srgb, var(--background-shell-wash) calc(var(--background-surface-opacity) * 100%), transparent);
@@ -550,9 +674,7 @@ success/warning/error 等语义状态保持不变，避免配色切换改变状�
   --data-level-3: color-mix(in srgb, var(--accent) 68%, var(--surface-soft));
   --data-level-4: var(--accent);
   --data-model-fill: var(--theme-accent);
-  --background-surface-opacity: .88;
-  --skeleton: var(--surface-active);
-  --skeleton-shine: var(--surface-hover);
+  --background-surface-opacity: .76;
   /* 只用于 mask-image 的 alpha 通道：折叠内容的渐隐需要一个完全不透明的起点，
      颜色本身不会被看到。 */
   --mask-opaque: #000;
@@ -565,12 +687,11 @@ success/warning/error 等语义状态保持不变，避免配色切换改变状�
   --shadow-composer: none;
   --shadow-control: none;
   --shadow-thumb: none;
-  --shadow-float: 0 6px 24px var(--shadow-color), 0 2px 6px var(--shadow-color);
-  --shadow-popover: 0 14px 42px var(--shadow-deep), 0 2px 8px var(--shadow-color);
-  --shadow-dialog: 0 24px 80px var(--shadow-deep);
+  --shadow-float: 0 1px 3px var(--shadow-color);
+  --shadow-popover: 0 5px 16px var(--shadow-deep), 0 1px 3px var(--shadow-color);
+  --shadow-dialog: 0 10px 30px var(--shadow-deep), 0 2px 5px var(--shadow-color);
   --shadow-drawer: -12px 0 40px var(--shadow-color);
   --loading-gradient: linear-gradient(90deg, var(--transparent), var(--loading), var(--transparent));
-  --skeleton-gradient: linear-gradient(90deg, var(--skeleton), var(--skeleton-shine), var(--skeleton));
   --track-gradient: linear-gradient(180deg, var(--transparent), var(--border) 12%, var(--border) 88%, var(--transparent));
   --link-decoration: var(--theme-accent);
 

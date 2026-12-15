@@ -6,6 +6,8 @@ const { resolveEngineBinary } = require('../discovery.cjs');
 const { createStreamUpdates } = require('../../team-stream-updates.cjs');
 const {
   DETACHED_SPAWN,
+  appendThought,
+  transcriptTimeline,
   createTailBuffer,
   killProcessTree,
   truncateToolArguments,
@@ -17,9 +19,7 @@ const ACP_EMIT_INTERVAL_MS = 250;
 const ACP_IDLE_TTL_MS = 10 * 60_000;
 const ACP_IDLE_SWEEP_MS = 60_000;
 const MAX_ACP_TEXT_CHARS = 196_608;
-const MAX_ACP_THINKING_CHARS = 65_536;
 const MAX_ACP_STDERR_CHARS = 32_768;
-const MAX_ACP_TOOL_CALLS = 64;
 
 // Long-lived ACP session pool: poolKey -> AcpClientSession
 const sessionPool = new Map();
@@ -63,7 +63,10 @@ function resolveAcpPermissionRequest(messageId, { optionId = '', decision = '', 
   const options = Array.isArray(entry.options) ? entry.options : [];
 
   let chosen = optionId ? options.find((o) => o.optionId === optionId) : null;
-  if (!chosen) {
+  // Studio's grants are scoped to the turn or board. Never persist them at provider level.
+  if (!chosen && ['allow_once', 'allow_turn', 'allow_always', 'deny'].includes(decision)) {
+    chosen = options.find(o => o.kind === (decision === 'deny' ? 'reject_once' : 'allow_once'));
+  } else if (!chosen) {
     const normalized = String(decision || reply || '').trim().toLowerCase();
     if (normalized && options.length > 0) {
       chosen = options.find((o) => String(o.name || '').trim().toLowerCase() === normalized) || null;
@@ -105,17 +108,15 @@ function updateActiveAcpTurnPermissionMode(botId, nextMode) {
       updated += 1;
     }
   }
-  const autoAllow = nextMode === 'full_auto' || nextMode === 'workspace_auto';
+  const autoAllow = nextMode === 'full_auto';
   if (autoAllow) {
     for (const [messageId, entry] of [...pendingPermissions.entries()]) {
       if (entry.botId !== botId) continue;
       pendingPermissions.delete(messageId);
       const options = Array.isArray(entry.options) ? entry.options : [];
-      const chosen = nextMode === 'full_auto'
-        ? (options.find((o) => o.kind === 'allow_always' || o.kind === 'allow_once') || options[0])
-        : (options.find((o) => o.kind === 'allow_once' || o.kind === 'allow_always') || options[0]);
+      const chosen = options.find(o => o.kind === 'allow_once');
       try {
-        entry.onAutoApproved?.(chosen?.name || '自动放行', nextMode);
+        if (chosen) entry.onAutoApproved?.(chosen.name || '自动放行', nextMode);
       } catch {
         // ignore
       }
@@ -163,6 +164,25 @@ function findAcpConfigOption(configOptions, predicates) {
     if (found) return found;
   }
   return null;
+}
+
+function acpEffortOption(options) {
+  return findAcpConfigOption(options, [
+    opt => opt.category === 'thought_level',
+    opt => ['effort', 'reasoning_effort', 'reasoning', 'thinking_level', 'variant'].includes(opt.id),
+  ]);
+}
+
+function rememberSessionModels(session, bot, workspace) {
+  if (bot.executionHostId && bot.executionHostId !== 'local') return;
+  const option = findAcpConfigOption(session.configOptions, [opt => opt.category === 'model', opt => opt.id === 'model']);
+  const active = option?.currentValue || session.models?.currentModelId;
+  const effort = acpEffortOption(session.configOptions);
+  require('../model-options.cjs').rememberModels(bot.engineId, workspace, [
+    ...flattenAcpConfigOptionValues(option),
+    ...(Array.isArray(session.models?.availableModels) ? session.models.availableModels.map(m => m?.modelId || m?.id) : []),
+    active, session.models?.currentModelId,
+  ], active, effort && Array.isArray(effort.options) ? flattenAcpConfigOptionValues(effort) : undefined);
 }
 
 function isRpcMethodNotFound(err) {
@@ -256,17 +276,6 @@ async function applyAcpSessionPreferences(session, { model = '', reasoning = '' 
             throw err;
           }
         }
-      } else if (session.models) {
-        try {
-          await session.callRpc('session/set_model', {
-            sessionId: session.sessionId,
-            modelId: targetModel,
-          }, ACP_HANDSHAKE_TIMEOUT_MS);
-          session.models = { ...session.models, currentModelId: targetModel };
-          session.appliedModel = targetModel;
-        } catch (err) {
-          if (!isRpcMethodNotFound(err)) throw err;
-        }
       } else {
         try {
           await session.callRpc('session/set_model', {
@@ -286,6 +295,7 @@ async function applyAcpSessionPreferences(session, { model = '', reasoning = '' 
             session.appliedModel = targetModel;
           } catch (fallbackErr) {
             if (!isRpcMethodNotFound(fallbackErr)) throw fallbackErr;
+            throw new Error('该引擎不支持切换模型，请选择引擎默认模型。');
           }
         }
       }
@@ -294,14 +304,13 @@ async function applyAcpSessionPreferences(session, { model = '', reasoning = '' 
 
   const requestedReasoning = String(reasoning || '').trim().toLowerCase();
   if (requestedReasoning && requestedReasoning !== 'default') {
-    const reasoningOption = findAcpConfigOption(session.configOptions, [
-      (opt) => opt.category === 'thought_level',
-      (opt) => opt.id === 'effort' || opt.id === 'reasoning_effort' || opt.id === 'reasoning',
-    ]);
+    const reasoningOption = acpEffortOption(session.configOptions);
     if (reasoningOption) {
       const values = flattenAcpConfigOptionValues(reasoningOption);
+      const { normalizeThinkingLevels } = require('../../../models/index.cjs');
       const matched = values.length > 0
-        ? values.find((v) => v.toLowerCase() === requestedReasoning)
+        ? values.find(v => v.toLowerCase() === requestedReasoning)
+          ?? values.find(v => normalizeThinkingLevels([v])[0] === requestedReasoning)
         : requestedReasoning;
       if (matched && matched !== String(reasoningOption.currentValue || '').trim()) {
         try {
@@ -446,12 +455,12 @@ function createAcpClientSession({ binaryPath, acpArgs, cwd, env, specName }) {
       const turn = session.activeTurn;
       const options = Array.isArray(msg.params?.options) ? msg.params.options : [];
       const permMode = turn?.permissionMode || 'cli_default';
-      const autoAllow = permMode === 'full_auto' || permMode === 'workspace_auto';
+      // An ACP permission prompt carries no verifiable workspace boundary.
+      // Let the user decide unless they approved this turn or full automation.
+      const autoAllow = permMode === 'full_auto';
 
-      if (autoAllow) {
-        const chosen = permMode === 'full_auto'
-          ? (options.find((o) => o.kind === 'allow_always' || o.kind === 'allow_once') || options[0])
-          : (options.find((o) => o.kind === 'allow_once' || o.kind === 'allow_always') || options[0]);
+      if (autoAllow || turn?.allowForTurn) {
+        const chosen = options.find(o => o.kind === 'allow_once');
         session.sendRpc({
           jsonrpc: '2.0',
           id: msg.id,
@@ -470,7 +479,7 @@ function createAcpClientSession({ binaryPath, acpArgs, cwd, env, specName }) {
             options,
             signal: turn.permissionSignal || null,
             onAllowAllTurn: () => {
-              if (session.activeTurn) session.activeTurn.permissionMode = 'full_auto';
+              if (session.activeTurn === turn) turn.allowForTurn = true;
             },
           });
           session.sendRpc({
@@ -704,7 +713,6 @@ async function executeAcpAdapter({
   const startedAt = Date.now();
   const textBuf = createTailBuffer(MAX_ACP_TEXT_CHARS, '');
   const MAX_ACP_TIMELINE_ITEMS = 400;
-  const MAX_ACP_THINKING_BLOCK_CHARS = 64_000;
   const MAX_ACP_TEXT_BLOCK_CHARS = 48_000;
   const timeline = [];
   const toolById = new Map();
@@ -722,7 +730,7 @@ async function executeAcpAdapter({
   const buildTranscript = () => {
     const blocks = [];
     let hasTimelineText = false;
-    for (const item of timeline) {
+    for (const item of transcriptTimeline(timeline)) {
       if (item.type === 'thinking') {
         const clean = String(item.thinking || '').trim();
         if (clean) blocks.push({ type: 'thinking', id: item.id, thinking: clean });
@@ -791,23 +799,7 @@ async function executeAcpAdapter({
           });
         }
       } else if (kind === 'agent_thought_chunk' && typeof update.content?.text === 'string') {
-        const chunk = update.content.text;
-        const tail = timeline[timeline.length - 1];
-        if (tail && tail.type === 'thinking') {
-          const next = tail.thinking + chunk;
-          tail.thinking = next.length > MAX_ACP_THINKING_BLOCK_CHARS
-            ? next.slice(-MAX_ACP_THINKING_BLOCK_CHARS)
-            : next;
-        } else if (chunk) {
-          thoughtSeq += 1;
-          pushTimelineItem({
-            type: 'thinking',
-            id: `acp-think-${thoughtSeq}`,
-            thinking: chunk.length > MAX_ACP_THINKING_BLOCK_CHARS
-              ? chunk.slice(-MAX_ACP_THINKING_BLOCK_CHARS)
-              : chunk,
-          });
-        }
+        appendThought(timeline, pushTimelineItem, `acp-think-${++thoughtSeq}`, update.content.text);
       } else if (kind === 'tool_call' || kind === 'tool_call_update') {
         const toolId = String(update.toolCallId || `acp-tool-${toolById.size + 1}`);
         let call = toolById.get(toolId);
@@ -836,6 +828,7 @@ async function executeAcpAdapter({
         }
       } else if (kind === 'config_option_update' && Array.isArray(update.configOptions)) {
         session.configOptions = update.configOptions;
+        rememberSessionModels(session, bot, task.workspace);
         return;
       } else {
         return;
@@ -871,6 +864,10 @@ async function executeAcpAdapter({
       session.initialized = true;
     }
 
+    if (task.resetSession) {
+      session.sessionId = '';
+    }
+
     if (!session.sessionId) {
       const created = await session.callRpc('session/new', {
         cwd: worktreeInfo.cwd,
@@ -885,10 +882,12 @@ async function executeAcpAdapter({
       }
     }
 
+    rememberSessionModels(session, bot, task.workspace);
     await applyAcpSessionPreferences(session, {
       model: bot?.engineModel || '',
       reasoning: bot?.engineReasoning || '',
     });
+    rememberSessionModels(session, bot, task.workspace);
 
     const promptRes = await session.callRpc('session/prompt', {
       sessionId: session.sessionId,

@@ -33,9 +33,11 @@ export type ExtensionStatusDetailPopoverProps = {
   onClose: () => void;
 };
 
-function detailTitle(panel?: ExtensionUiItem): string {
+function detailTitle(panel?: ExtensionUiItem, sessionId?: string): string {
   if (!panel) return '';
-  if (panel.extensionId === 'builtin:studio-metrics') return '会话统计';
+  if (panel.extensionId === 'builtin:studio-metrics') {
+    return sessionId?.startsWith('thread:') ? '线程统计' : '会话统计';
+  }
   return panel.title || '';
 }
 
@@ -117,7 +119,7 @@ export function ExtensionStatusDetailPopover({
 
   if (!panel) return null;
 
-  const panelTitle = detailTitle(panel);
+  const panelTitle = detailTitle(panel, context.sessionId);
 
   return (
     <PopoverSurface

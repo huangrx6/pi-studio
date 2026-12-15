@@ -23,14 +23,14 @@ function buildTerminalCliArgs(spec, { bot, prompt, overlay }) {
   const extraOverlayArgs = Array.isArray(overlay?.extraArgs) ? overlay.extraArgs : [];
 
   if (spec.id === 'aider') {
-    const args = ['--yes', '--message', prompt];
+    const args = [...(bot?.enginePermissionMode === 'full_auto' ? ['--yes'] : []), '--message', prompt];
     if (model) args.push('--model', model);
     args.push(...customArgs);
     return args;
   }
 
   if (customArgs.length) {
-    const mapped = customArgs.map((arg) => arg.replace(/\{\{prompt\}\}/g, prompt));
+    const mapped = customArgs.map((arg) => arg.replace(/\{\{prompt\}\}/g, () => prompt));
     if (!customArgs.some((arg) => arg.includes('{{prompt}}'))) mapped.push(prompt);
     return [...extraOverlayArgs, ...mapped];
   }

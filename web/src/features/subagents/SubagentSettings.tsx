@@ -14,7 +14,6 @@ import { isComposingKey } from '../../shared/lib/keyboard-navigation';
 import type { ModalDismiss } from '../../shared/ui/useModalDialog';
 import { revealFileLabel } from '../../shared/lib/desktop-platform';
 import type { AgentToolInfo, AgentToolSource } from '../../types/agent-tool-types';
-import type { ModelOption } from '../../types/model-types';
 import type {
   SubagentConfig,
   SubagentSettingsSnapshot,
@@ -23,8 +22,7 @@ import type {
 import { InfoHint } from '../../shared/ui/InfoHint';
 import { Select } from '../../shared/ui/Select';
 import { compactWorkspaceParent, shortenHomePath } from '../../shared/lib/workspace-path';
-import { SubagentProfileLibrary } from './SubagentProfileLibrary';
-import './styles/subagent-profiles.css';
+import { SettingsPageHeader } from '../../shared/settings/SettingsPageHeader';
 import { runtimeRefreshFailure } from '../../shared/lib/runtime-refresh';
 import { useActionConfirmation } from '../../shared/ui/ConfirmDialog';
 import { SettingsToast, useSettingsToast } from '../../shared/settings/SettingsToast';
@@ -138,7 +136,6 @@ function matchesTool(pattern: string, name: string): boolean {
 type SubagentSettingsProps = {
   cwd: string;
   workspaces: WorkspaceOption[];
-  models?: Pick<ModelOption, 'id' | 'name'>[];
   enabledAgentTools?: string[];
   embedded?: boolean;
   onOpenAgentTools?: () => void;
@@ -158,15 +155,22 @@ export function SubagentSettings(props: SubagentSettingsProps) {
     setDefaultsOpen(true);
   }, [props.focusWorktreesToken]);
   return <div className={props.embedded ? 'role-settings-page is-embedded' : 'settings-preference-page role-settings-page'}>
-    <SubagentProfileLibrary cwd={props.cwd}
-      models={props.models}
-      embedded={props.embedded}
-      canDelegate={props.enabledAgentTools?.some(pattern => matchesTool(pattern, 'subagent'))}
-      onOpenAgentTools={props.onOpenAgentTools} defaultsAction={
+    <SettingsPageHeader title="子智能体" iconName="subagents" iconPosition="end"
+      meta="管理任务委派、并发上限、预算和工作树回收策略。" />
+    <section className="subagent-defaults-section role-settings-links">
+      <div className="subagent-default-row">
+        <div><h3>调度与运行策略</h3><p>设置全局默认值，也可为指定工作区单独调整。</p></div>
         <button ref={defaultsButton} type="button" className="settings-outline" aria-haspopup="dialog" onClick={() => { setFocusWorktrees(false); setDefaultsOpen(true); }}>
           <SlidersHorizontal aria-hidden="true" />共用运行默认值
         </button>
-      } />
+      </div>
+      <div className="subagent-default-row">
+        <div><h3>智能体</h3><p>在能力中心编辑角色、技能和执行方式。输入 # 可引用同一套角色。</p></div>
+        <button type="button" className="settings-text-button" onClick={() => window.dispatchEvent(new Event('pi:manage-agents'))}>
+          前往管理智能体<ChevronRight aria-hidden="true" />
+        </button>
+      </div>
+    </section>
     {defaultsOpen && <SubagentDefaultsDialog {...props} focusWorktrees={focusWorktrees} onClose={() => {
       setDefaultsOpen(false);
       setFocusWorktrees(false);
@@ -486,7 +490,7 @@ function SubagentDefaultsDialog({
     catch (cause) { if (owner.current(ticket)) showToast(cause instanceof Error ? cause.message : String(cause), 'error'); }
   }
 
-  return <><SettingsDialog wide className="subagent-form-dialog subagent-defaults-dialog" title="共用运行默认值"
+  return <><SettingsDialog layout="page" wide className="subagent-form-dialog subagent-defaults-dialog" title="共用运行默认值"
     description="工作区可覆盖全局默认值，每个角色也可以单独调整。"
     action="保存配置" closeLabel="关闭" busy={saving || Boolean(worktreeBusy)} busyAction={saving ? '正在保存…' : '处理中…'}
     loading={loading && !snapshot} unavailable={!snapshot || !dirty} error={null} autoFocusFirstField={false}

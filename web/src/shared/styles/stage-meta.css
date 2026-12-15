@@ -1,0 +1,55 @@
+/* The same inset and optical baseline for every corner of a full-page stage. */
+.stage-content {
+  --stage-inset: var(--cap-gutter, clamp(20px, 2.2vw, 32px));
+  position: relative;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  width: 100%;
+  min-width: 0;
+  padding: 0 var(--stage-inset);
+  box-sizing: border-box;
+}
+
+.stage-meta {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  width: 100%;
+  padding-block: 12px;
+  min-height: 56px;
+  font: var(--font-description);
+  color: var(--muted);
+}
+footer.stage-meta { border-top: 1px solid var(--divider); }
+.stage-meta > :is(span,button) {
+  display: inline-flex;
+  gap: 7px;
+  align-items: center;
+  min-width: 0;
+  min-height: 30px;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+.stage-meta > button {
+  padding: 3px 6px;
+  margin-inline: -6px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  cursor: pointer;
+}
+.stage-meta > button:hover { background: var(--surface-hover); color: var(--text); }
+.stage-meta svg.lucide { width: var(--icon-sm); height: var(--icon-sm); color: var(--spatial-accent, var(--accent)); flex: none; }
+.stage-meta code { font-size: var(--text-caption); color: inherit; }
+.stage-status-dot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+.stage-status-dot[data-online="true"] { background: var(--success); }
+.stage-status-dot[data-online="false"] { background: var(--muted); }

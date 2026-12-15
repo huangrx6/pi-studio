@@ -37,10 +37,11 @@ import {
   captureDictationTarget,
   deliverDictatedText,
   describeDictationTarget,
+  getDictationTargetElement,
   insertIntoPrimaryComposerFallback,
   type DictationDeliveryOutcome,
   type DictationTargetSnapshot,
-} from './target-router';
+} from '../../shared/lib/dictation/target-router';
 import { DictationHud } from './DictationHud';
 
 export type DictationBanner = {
@@ -65,6 +66,9 @@ export type DictationContextValue = {
   ready: boolean;
   shortcutLabel: string;
   targetLabel: string;
+  activeTargetElement: HTMLElement | null;
+  hasInlineHost: boolean;
+  claimInlineHost: () => () => void;
   speechState: SpeechStateSnapshot | null;
   elapsedMs: number;
   levels: number[];
@@ -110,6 +114,15 @@ export function DictationProvider({
   const [levels, setLevels] = useState<number[]>(EMPTY_LEVELS);
   const [banner, setBanner] = useState<DictationBanner | null>(null);
   const [targetLabel, setTargetLabel] = useState<string>('对话输入框');
+  const [activeTargetElement, setActiveTargetElement] = useState<HTMLElement | null>(null);
+  const [inlineHostCount, setInlineHostCount] = useState(0);
+
+  const claimInlineHost = useCallback(() => {
+    setInlineHostCount((n) => n + 1);
+    return () => {
+      setInlineHostCount((n) => Math.max(0, n - 1));
+    };
+  }, []);
 
   const normalizedShortcuts = useMemo(() => normalizeShortcuts(shortcuts), [shortcuts]);
   const combo = normalizedShortcuts.speechDictation || DEFAULT_SHORTCUTS.speechDictation || 'Mod+E';
@@ -140,6 +153,9 @@ export function DictationProvider({
   const syncPhase = useCallback((next: DictationMachineState) => {
     machineRef.current = next;
     setPhase(next.phase);
+    if (next.phase === 'idle') {
+      setActiveTargetElement(null);
+    }
   }, []);
 
   const clearBannerTimer = useCallback(() => {
@@ -534,6 +550,7 @@ export function DictationProvider({
         const captured = captureDictationTarget();
         targetSnapshotRef.current = captured;
         setTargetLabel(describeDictationTarget(captured));
+        setActiveTargetElement(getDictationTargetElement(captured));
       }
       const mode = latest?.settings.triggerMode || 'auto';
       const res = onDictationTriggerDown(machineRef.current, {
@@ -592,6 +609,7 @@ export function DictationProvider({
       const captured = captureDictationTarget(options);
       targetSnapshotRef.current = captured;
       setTargetLabel(describeDictationTarget(captured));
+      setActiveTargetElement(getDictationTargetElement(captured));
       const res = onDictationTriggerDown(machineRef.current, {
         mode: 'toggle',
         combo: comboRef.current,
@@ -682,6 +700,9 @@ export function DictationProvider({
     ready: Boolean(speechState?.ready),
     shortcutLabel,
     targetLabel,
+    activeTargetElement,
+    hasInlineHost: inlineHostCount > 0,
+    claimInlineHost,
     speechState,
     elapsedMs,
     levels,
@@ -702,7 +723,7 @@ export function DictationProvider({
     openSpeechSettings: onOpenSpeechSettings,
     openMacPrivacySettings,
   }), [
-    phase, speechState, shortcutLabel, targetLabel, elapsedMs, levels, banner,
+    phase, speechState, shortcutLabel, targetLabel, activeTargetElement, inlineHostCount, claimInlineHost, elapsedMs, levels, banner,
     refreshState, saveSettings, toggleFromButton, commitSession, skipAiCleanup, cancelSession,
     clearBannerTimer, pauseBannerDismiss, resumeBannerDismiss, copyBannerText, useRawText,
     undoLastInsertion, insertFallbackToComposer, onOpenSpeechSettings, openMacPrivacySettings,

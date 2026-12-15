@@ -224,11 +224,18 @@ export function StudioMetricsPanel({
     [messages],
   );
 
+  const isThreadScope = Boolean(sessionId?.startsWith('thread:'));
   const toolDurationMs = Math.max(summary?.toolDurationMs || 0, transcriptToolMs);
   const steps = summary?.steps || 0;
-  const turnsDisplay = turnCount > 0 || steps > 0
-    ? `${turnCount || (steps > 0 ? 1 : 0)} / ${steps}`
-    : '—';
+  const branchCount = summary?.branchCount || 0;
+  const turnsDisplay = isThreadScope
+    ? (steps > 0 ? `${steps} 次请求` : '—')
+    : (turnCount > 0 || steps > 0
+      ? `${turnCount || (steps > 0 ? 1 : 0)} / ${steps}`
+      : '—');
+  const requestEventsTargetId = isThreadScope
+    ? (summary?.primaryConversationId || undefined)
+    : (sessionId || undefined);
   const costDisplay = summary
     ? formatCurrency(
       summary.referenceCostUsd > 0 ? summary.referenceCostUsd : summary.billedCostUsd,
@@ -253,9 +260,15 @@ export function StudioMetricsPanel({
           <>
             <dl className="studio-metrics-list">
               <div className="studio-metrics-row">
-                <dt>轮次 / 步数</dt>
+                <dt>{isThreadScope ? '模型请求' : '轮次 / 步数'}</dt>
                 <dd>{turnsDisplay}</dd>
               </div>
+              {isThreadScope && branchCount > 1 && (
+                <div className="studio-metrics-row">
+                  <dt>聚合分支</dt>
+                  <dd>{branchCount} 条上下文</dd>
+                </div>
+              )}
               <div className="studio-metrics-row" title={tokenBreakdownTitle}>
                 <dt>累计 Token</dt>
                 <dd>{compactTokens(summary.totalTokens)}</dd>
@@ -331,9 +344,9 @@ export function StudioMetricsPanel({
           <button
             type="button"
             className="text-button"
-            onClick={() => onOpenRequestEvents(sessionId || undefined)}
+            onClick={() => onOpenRequestEvents(requestEventsTargetId)}
           >
-            <span>{sessionId ? '查看本会话调用记录' : '查看全部调用记录'}</span>
+            <span>{isThreadScope ? '查看本线程调用记录' : sessionId ? '查看本会话调用记录' : '查看全部调用记录'}</span>
             <ArrowUpRight aria-hidden="true" />
           </button>
         </footer>

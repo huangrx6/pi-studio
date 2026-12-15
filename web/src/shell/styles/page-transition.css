@@ -1,0 +1,31 @@
+/* Keep the title bar, menus and unrelated panes live during a page change. */
+:root[data-page-transition] { view-transition-name: none; }
+:root[data-page-transition=workspace] .spatial-workspace,
+:root[data-page-transition=capabilities] .spatial-base:not([hidden]) .spatial-cap-content,
+:root[data-page-transition=settings] .spatial-settings-page > .settings-overlay {
+  view-transition-name: studio-content;
+}
+:root[data-page-transition]::view-transition { pointer-events: none; }
+:root[data-page-transition]::view-transition-group(studio-content) { animation: none; }
+:root[data-page-transition]::view-transition-image-pair(studio-content) { isolation: isolate; }
+:root[data-page-transition]::view-transition-old(studio-content),
+:root[data-page-transition]::view-transition-new(studio-content) {
+  mix-blend-mode: normal;
+  animation: studio-page-arrive var(--studio-page-duration) cubic-bezier(.2,.74,.22,1) both;
+}
+:root[data-page-transition]::view-transition-old(studio-content) {
+  animation-name: studio-page-leave;
+}
+@keyframes studio-page-leave {
+  0% { opacity: 1; transform: none; }
+  100% { opacity: 0; transform: translateY(-4px); }
+}
+@keyframes studio-page-arrive {
+  0% { opacity: 0; transform: translateY(6px); }
+  85%, 100% { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root[data-page-transition]::view-transition-old(studio-content),
+  :root[data-page-transition]::view-transition-new(studio-content) { animation: none; }
+}
+

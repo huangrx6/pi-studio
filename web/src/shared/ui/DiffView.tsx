@@ -237,12 +237,14 @@ export function DiffView({
     </div>}
     {rows.length ? <div className="diff-view-body">
       {split && options?.wrap ? <div className="diff-paired"><div className="diff-pair"><div className="diff-column-title">修改前</div><div className="diff-column-title">修改后</div></div>{rows.map((row, i) => row.gap ? <div className="diff-gap" key={i}>{row.gap}</div> : <div key={i}><div className="diff-pair"><Line wordDiff={wordDiff} line={row.left} other={row.right} side="left" annotatable={hasAnnotationInteraction} selected={isLineInDraftRange(row.left, 'left')} onSelectLine={handleSelectLine} /><Line wordDiff={wordDiff} line={row.right} other={row.left} side="right" annotatable={hasAnnotationInteraction} selected={isLineInDraftRange(row.right, 'right')} onSelectLine={handleSelectLine} /></div>{renderSlot(row.left, 'left')}{renderSlot(row.right, 'right')}</div>)}</div> : split ? <div className="diff-columns">{(['left', 'right'] as const).map(side => <div className="diff-pane" key={side} ref={node => { scrollers.current[side] = node; }} onScroll={() => mirror(side)}>
-        <div className="diff-column-title">{side === 'left' ? '修改前' : '修改后'}</div>
-        {rows.map((row, i) => row.gap ? <div className="diff-gap" key={i}>{row.gap}</div> : <div key={i}><Line wordDiff={wordDiff} line={row[side]} other={row[side === 'left' ? 'right' : 'left']} side={side} annotatable={hasAnnotationInteraction} selected={isLineInDraftRange(row[side], side)} onSelectLine={handleSelectLine} />{renderSlot(row[side], side)}</div>)}
-      </div>)}</div> : <div className="diff-unified" ref={node => { scrollers.current.unified = node; }} onScroll={() => mirror('unified')}>{rows.map((row, i) => row.gap ? <div className="diff-gap" key={i}>{row.gap}</div> : <div key={i}>
+        <div className="diff-pane-inner">
+          <div className="diff-column-title">{side === 'left' ? '修改前' : '修改后'}</div>
+          {rows.map((row, i) => row.gap ? <div className="diff-gap" key={i}>{row.gap}</div> : <div key={i}><Line wordDiff={wordDiff} line={row[side]} other={row[side === 'left' ? 'right' : 'left']} side={side} annotatable={hasAnnotationInteraction} selected={isLineInDraftRange(row[side], side)} onSelectLine={handleSelectLine} />{renderSlot(row[side], side)}</div>)}
+        </div>
+      </div>)}</div> : <div className="diff-unified" ref={node => { scrollers.current.unified = node; }} onScroll={() => mirror('unified')}><div className="diff-pane-inner">{rows.map((row, i) => row.gap ? <div className="diff-gap" key={i}>{row.gap}</div> : <div key={i}>
         {row.left?.changed && <><Line wordDiff={wordDiff} line={row.left} other={row.right} side="left" annotatable={hasAnnotationInteraction} selected={isLineInDraftRange(row.left, 'left')} onSelectLine={handleSelectLine} />{renderSlot(row.left, 'left')}</>}
         {row.right ? <><Line wordDiff={wordDiff} line={row.right} other={row.left} side="right" annotatable={hasAnnotationInteraction} selected={isLineInDraftRange(row.right, 'right')} onSelectLine={handleSelectLine} />{renderSlot(row.right, 'right')}</> : !row.left?.changed && <><Line wordDiff={wordDiff} line={row.left} side="left" annotatable={hasAnnotationInteraction} selected={isLineInDraftRange(row.left, 'left')} onSelectLine={handleSelectLine} />{renderSlot(row.left, 'left')}</>}
-      </div>)}</div>}
+      </div>)}</div></div>}
     </div> : file.toolOnly && file.patch && !/^@@ /m.test(file.patch)
       ? <pre className="diff-tool-output">{file.patch}</pre> : <div className="diff-empty"><FileCode2 /><strong>{file.binary ? '二进制文件' : '没有可展示的文本差异'}</strong>{!file.binary && <span>当前记录未提供补丁内容。</span>}</div>}
     {file.truncated && <p className="diff-note">补丁过大，仅显示部分内容。</p>}

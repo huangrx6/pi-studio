@@ -628,3 +628,28 @@
     transition: none;
   }
 }
+
+.update-window-tools { display: flex; gap: var(--space-1); align-items: center; }
+.pi-side-drawer .update-header { grid-template-columns: minmax(0, 1fr) auto; padding: var(--space-4); }
+.pi-side-drawer .update-mark { display: none; }
+.pi-side-drawer .update-body { flex: 1; min-height: 0; }
+.pi-side-drawer .update-footer { flex-wrap: wrap; }
+
+.pi-side-drawer[data-page] .update-header {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  border-bottom: 1px solid var(--divider);
+}
+.pi-side-drawer[data-page] .update-mark { display: grid; }
+.pi-side-drawer[data-page] .update-body { padding: var(--page-gap) var(--page-inset); gap: var(--space-5); }
+.pi-side-drawer[data-page] :is(.update-notes, .update-panel) { padding: var(--space-5); }
+.pi-side-drawer[data-page] .update-notes-body { font: var(--font-body); gap: var(--space-2); }
+.pi-side-drawer[data-page] .update-notes-body.is-collapsed { max-height: 44vh; }
+.pi-side-drawer[data-page] .update-footer { padding-inline: var(--page-inset); }
+
+.pi-side-drawer:not([data-page]) .update-dialog {
+  .update-header { align-items: center; padding: var(--space-3) var(--drawer-gutter); border-bottom: 1px solid var(--divider); background: var(--studio-surface); }
+  .update-body, .update-footer { padding-inline: var(--drawer-gutter); }
+  .update-notes, .update-panel { padding: var(--space-3); background: var(--studio-surface); }
+  .update-notes-body { gap: var(--space-2); overflow-wrap: anywhere; }
+}

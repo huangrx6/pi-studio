@@ -22,8 +22,9 @@ function compile(relative, imports = {}) {
 
 const { ModelSettings } = compile('../../web/src/features/models/ModelSettings.tsx', {
   '../../shared/ui/LoadingState': compile('../../web/src/shared/ui/LoadingState.tsx'),
-  '../../shared/settings/SettingsEmptyState': compile('../../web/src/shared/settings/SettingsEmptyState.tsx'),
-  '../../shared/settings/SettingsEmptyVisuals': compile('../../web/src/shared/settings/SettingsEmptyVisuals.tsx'),
+  '../../shared/settings/SettingsEmptyState': compile('../../web/src/shared/settings/SettingsEmptyState.tsx', {
+    '../ui/StudioArtwork': compile('../../web/src/shared/ui/StudioArtwork.tsx'),
+  }),
   '../../shared/ui/ActionMenu': { ActionMenu: () => null },
   '../../shared/settings/SettingsPageHeader': {
     SettingsPageHeader: ({ title, actions }) => React.createElement(
@@ -33,7 +34,7 @@ const { ModelSettings } = compile('../../web/src/features/models/ModelSettings.t
       actions,
     ),
   },
-  '../../shared/ui/Select': { Select: () => null },
+  './ModelPicker': { ModelPicker: () => null },
   '../../shared/ui/InfoHint': { InfoHint: () => null },
   '../../shared/settings/SettingsTabs': { SettingsTabs: () => null },
   '../../shared/lib/token-units': { tokenLabel: (n) => `${n}` },

@@ -767,7 +767,7 @@ function skillInstructions(cwd, offeredTools, selected = null) {
   ].join('\n');
 }
 
-function expandSkillCommand(text, cwd) {
+function expandSkillCommand(text, cwd, selected = null) {
   const source = String(text || '');
   if (!source.startsWith('/skill:')) return source;
   const space = source.indexOf(' ');
@@ -775,6 +775,9 @@ function expandSkillCommand(text, cwd) {
   const args = space === -1 ? '' : source.slice(space + 1).trim();
   const skill = discoverSkills(cwd).skills.find((item) => item.name === name);
   if (!skill) return source;
+  if (selected && !selected.includes(skillReferenceId(skill))) {
+    throw new Error(`当前智能体未启用技能「${name}」，请检查角色配置。`);
+  }
   const block = readSkillBlock(skill);
   return args ? `${block}\n\n${args}` : block;
 }

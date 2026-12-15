@@ -11,14 +11,14 @@ const {
   decryptValueAsync,
   encryptValue,
   encryptValueAsync,
-} = require('../../domains/secrets/index.cjs');
-const { normalizeThinkingLevels } = require('../../domains/models/index.cjs');
+} = require('../secure-value.cjs');
+const { normalizeThinkingLevels } = require('../settings/thinking-levels.cjs');
 const {
   PRICING_STATUSES,
   normalizeCurrency,
   normalizeModelPricingConfig,
   normalizeProviderBillingConfig,
-} = require('../../domains/usage/pricing-engine.cjs');
+} = require('../settings/pricing.cjs');
 
 const USAGE_REQUEST_LEDGER_LIMIT = 8_192;
 const USAGE_REQUEST_PRUNE_BATCH = 256;

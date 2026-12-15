@@ -1,13 +1,15 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { PageLoading } from '../../shared/ui/PageLoading';
+import { StageHeader, StageFooter } from '../../shared/ui/StageMeta';
+import { FeatureEmptyState, StudioArtwork } from '../../shared/ui/StudioArtwork';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
-  ArrowRight, Check, CheckCircle2, ChevronDown, Copy, Lock, Pencil, Plus,
+  ArrowRight, Clock3, Eye, MessagesSquare, PanelsTopLeft, Check, CheckCircle2, ChevronDown, Copy, Pencil, Plus,
   QrCode, RefreshCw, ShieldCheck, Smartphone, Trash2,
   X, XCircle,
 } from 'lucide-react';
 import { mobileMenu, type MobileView } from '../../shell/layout/app-shell-config';
 import { ShellHeader } from '../../shell/layout/ShellLayout';
 import { errorText } from '../../shared/lib/error-text';
-import { useVisualStyle } from '../../shared/lib/visual-style';
 import { useToast } from '../../shared/ui/Toast';
 import type {
   RemoteControlDevice,
@@ -15,11 +17,7 @@ import type {
   RemoteControlScope,
   RemoteControlState,
 } from '../../types/remote-control';
-import heroArtDarkUrl from './assets/remote-hero.webp';
-import heroArtLightUrl from './assets/remote-hero-light.webp';
-import popHeroArtDarkUrl from './assets/pop-remote-hero-dark.webp';
-import popHeroArtLightUrl from './assets/pop-remote-hero-light.webp';
-import { DEFAULT_MOBILE_DEVICE_ART, POP_DEFAULT_MOBILE_DEVICE_ART, resolveDeviceVisual } from './device-icons';
+import { resolveDeviceVisual } from './device-icons';
 import { buildQrSvgPath } from './qr-svg';
 import './styles/mobile-canvas.css';
 
@@ -31,9 +29,9 @@ const ACCESS_MODES: Array<{
   hint: string;
   scopes: RemoteControlScope[];
 }> = [
-  { id: 'readonly', label: '仅监看', hint: '只读查看流式输出与任务进度', scopes: ['read'] },
-  { id: 'standard', label: '日常对话', hint: '查看进度、发送消息与中断运行', scopes: ['read', 'write'] },
-  { id: 'full', label: '完整协作', hint: '支持切换模型、新建会话与防休眠控制', scopes: ['read', 'write', 'control'] },
+  { id: 'readonly', label: '仅监看', hint: '查看对话输出和任务进度', scopes: ['read'] },
+  { id: 'standard', label: '日常对话', hint: '还可发送消息、停止运行', scopes: ['read', 'write'] },
+  { id: 'full', label: '完整协作', hint: '可新建会话、切换模型、控制防休眠', scopes: ['read', 'write', 'control'] },
 ];
 
 function getDevicePreset(scopes: RemoteControlScope[]): AccessPresetId {
@@ -41,8 +39,6 @@ function getDevicePreset(scopes: RemoteControlScope[]): AccessPresetId {
   if (scopes.includes('write')) return 'standard';
   return 'readonly';
 }
-
-const PAIRING_TTL_SEC = 300;
 
 function formatRelativeSeen(ts: number | null | undefined): string {
   if (!ts) return '待首次握手';
@@ -84,7 +80,7 @@ function QrCodeSvg({ value }: { value: string }) {
       className="rc-qr-svg"
       viewBox={`0 0 ${qr.quietSize} ${qr.quietSize}`}
       role="img"
-      aria-label="Pi Studio 一次性配对二维码"
+      aria-label="Weave 一次性配对二维码"
       shapeRendering="crispEdges"
     >
       <rect width={qr.quietSize} height={qr.quietSize} fill="#ffffff" />
@@ -108,12 +104,10 @@ export function MobileCanvas({
 }) {
   const title = mobileMenu.find((item) => item.id === view)?.label || '手机端';
   const toast = useToast();
-  const visualStyle = useVisualStyle();
-  const activeHeroDarkUrl = visualStyle === 'pop3d' ? popHeroArtDarkUrl : heroArtDarkUrl;
-  const activeHeroLightUrl = visualStyle === 'pop3d' ? popHeroArtLightUrl : heroArtLightUrl;
-  const activeDefaultDeviceArt = visualStyle === 'pop3d' ? POP_DEFAULT_MOBILE_DEVICE_ART : DEFAULT_MOBILE_DEVICE_ART;
 
   const [state, setState] = useState<RemoteControlState | null>(null);
+  const loadVersion = useRef(0);
+  const [loadError, setLoadError] = useState('');
   const [devices, setDevices] = useState<RemoteControlDevice[]>([]);
 
   // Onboarding setup fields (shown automatically when not configured or disabled)
@@ -130,8 +124,7 @@ export function MobileCanvas({
   const [allowApprove, setAllowApprove] = useState(false);
   const [renamingDeviceId, setRenamingDeviceId] = useState('');
   const [renameDraft, setRenameDraft] = useState('');
-  const [permMenuOpen, setPermMenuOpen] = useState(false);
-  const permMenuRef = useRef<HTMLDivElement | null>(null);
+  const permissionsId = useId();
   const [pairing, setPairing] = useState<RemoteControlPairingStartResult | null>(null);
   const [startingPair, setStartingPair] = useState(false);
   const [pairSecondsLeft, setPairSecondsLeft] = useState(0);
@@ -140,12 +133,14 @@ export function MobileCanvas({
   const [confirmRevokeId, setConfirmRevokeId] = useState('');
 
   const loadAll = useCallback(async () => {
-    if (!window.piApi?.remoteControlState) return;
+    const version = ++loadVersion.current;
+    setLoadError('');
     try {
       const [nextState, nextDevices] = await Promise.all([
         window.piApi.remoteControlState(),
         window.piApi.remoteControlListDevices(),
       ]);
+      if (version !== loadVersion.current) return;
       setState(nextState);
       setDevices(nextDevices);
       setSetupRelay((cur) => cur || nextState.config.relayOrigin || '');
@@ -153,9 +148,9 @@ export function MobileCanvas({
       setSetupHostName((cur) => cur || nextState.config.hostName || '');
       setSetupKeepAwake(Boolean(nextState.config.autoKeepAwake));
     } catch (err) {
-      toast.error(err);
+      if (version === loadVersion.current) setLoadError(errorText(err));
     }
-  }, [toast]);
+  }, []);
 
   useEffect(() => {
     void loadAll();
@@ -188,17 +183,6 @@ export function MobileCanvas({
     const timer = window.setInterval(tick, 1000);
     return () => window.clearInterval(timer);
   }, [pairing]);
-
-  useEffect(() => {
-    if (!permMenuOpen) return;
-    const onPointerDown = (ev: MouseEvent) => {
-      if (permMenuRef.current && !permMenuRef.current.contains(ev.target as Node)) {
-        setPermMenuOpen(false);
-      }
-    };
-    window.addEventListener('mousedown', onPointerDown);
-    return () => window.removeEventListener('mousedown', onPointerDown);
-  }, [permMenuOpen]);
 
   async function handleSetupTestRelay() {
     const target = setupRelay.trim();
@@ -254,6 +238,7 @@ export function MobileCanvas({
         ? [...new Set<RemoteControlScope>([...baseScopes, 'approve'])]
         : [...baseScopes];
       const res = await window.piApi.remoteControlStartPairing({ scopes });
+      setPairSecondsLeft(Math.max(0, Math.ceil((res.expiresAt - Date.now()) / 1000)));
       setPairing(res);
       setCopiedCode(false);
     } catch (err) {
@@ -353,7 +338,6 @@ export function MobileCanvas({
   const relayReady = Boolean(state?.config.enabled && state?.status === 'online');
   const onlineCount = state?.onlineDeviceCount || 0;
   const activeModeObj = ACCESS_MODES.find((m) => m.id === mode) || ACCESS_MODES[1];
-  const ttlRatio = pairing ? Math.max(0, Math.min(100, (pairSecondsLeft / PAIRING_TTL_SEC) * 100)) : 0;
 
   const statusText = !state?.config.enabled
     ? '未启用'
@@ -383,53 +367,29 @@ export function MobileCanvas({
 
       <main className="main shell-canvas mobile-canvas" aria-label={title}>
         <div className="mobile-canvas-scroll">
-          {view === 'pairing' ? (
-            /* FLAGSHIP WEB3 SINGLE-CANVAS STAGE (DUAL DARK/LIGHT 3D ARTWORK) */
+          {loadError && <div role="alert" className="settings-load-error">
+            <span>{loadError}</span>
+            <button type="button" className="secondary-button" onClick={() => void loadAll()}>重试</button>
+          </div>}
+          {!state ? !loadError && <PageLoading onRetry={() => void loadAll()}>正在读取移动端状态…</PageLoading> : view === 'pairing' ? (
+
             <div className={`rc-web3-canvas ${pairing ? 'is-qr-active' : ''} ${needsSetup ? 'is-setup-active' : ''}`}>
-              {(pairing || needsSetup) && (
-                <div className="rc-web3-backdrop" aria-hidden="true">
-                  <img src={activeHeroDarkUrl} alt="" className="rc-web3-hero-img is-dark-art" decoding="async" />
-                  <img src={activeHeroLightUrl} alt="" className="rc-web3-hero-img is-light-art" decoding="async" />
-                  <div className="rc-web3-vignette" />
-                </div>
-              )}
 
-              {pairing && (
-                <div className="rc-pass-ttl-track" aria-hidden="true">
-                  <div className="rc-pass-ttl-fill" style={{ width: `${ttlRatio}%` }} />
-                </div>
-              )}
-
-              <div className="rc-web3-content">
-                {/* Quiet Edge-to-Edge Editorial Top Corners */}
+              <div className="stage-content">
                 {!needsSetup && (
-                  <header className="rc-web3-topmeta">
-                    <button
-                      type="button"
-                      className="rc-meta-link"
-                      title="前往设置修改中继通道与主机名称"
-                      onClick={() => onOpenMobileSettings?.()}
-                    >
-                      <span className={`rc-web3-pill-dot ${relayReady ? 'is-ok' : ''}`} />
-                      <span>{hostName}</span>
-                      <span className="rc-pill-divider" aria-hidden="true" />
-                      <span className="rc-meta-muted">{state?.config.relayOrigin.replace(/^https?:\/\//, '')}</span>
-                    </button>
-                    <span className="rc-meta-badge">
-                      <Lock aria-hidden="true" />
-                      <span>Noise E2EE · 零明文</span>
-                    </span>
-                  </header>
+                  <StageHeader security="Noise E2EE · 零明文" online={relayReady}
+                    title="前往设置修改中继通道与主机名称" onOpen={onOpenMobileSettings}>
+                    <span>{hostName}</span>
+                    <span className="rc-pill-divider" aria-hidden="true" />
+                    <code>{state?.config.relayOrigin.replace(/^https?:\/\//, '')}</code>
+                  </StageHeader>
                 )}
 
                 {needsSetup ? (
                   /* PRE-PAIRING SETUP ONBOARDING */
                   <section className="rc-web3-hero rc-web3-hero-elevated">
-                    <span className="rc-web3-pill">
-                      <span className="rc-web3-pill-dot" />
-                      <span>初次配置</span>
-                    </span>
-                    <h1 className="rc-web3-title">连接私有加密中继</h1>
+                    <StudioArtwork scene="relay" size="large" />
+                    <h1 className="rc-web3-title">连接远程控制中继</h1>
                     <p className="rc-web3-sub">填入中继地址即可启用端到端远程控制</p>
 
                     <div className="rc-glass-panel rc-setup-panel">
@@ -510,87 +470,47 @@ export function MobileCanvas({
                     </div>
                   </section>
                 ) : !pairing ? (
-                  /* UNIFIED CENTERED COMPOSITION: 3D SCULPTURE + INVERTED-PYRAMID HEADLINE & CTA */
-                  <section className="rc-web3-hero rc-web3-hero-landing">
-                    <div className="rc-sculpture-stage" aria-hidden="true">
-                      <img src={activeHeroDarkUrl} alt="" className="rc-sculpture-img is-dark-art" decoding="async" />
-                      <img src={activeHeroLightUrl} alt="" className="rc-sculpture-img is-light-art" decoding="async" />
-                    </div>
 
-                    <div className="rc-hero-copy">
-                      <h1 className="rc-web3-title">随时随地，掌控你的桌面工作区</h1>
-                      <p className="rc-web3-sub">端到端加密直连本机，离开工位也能跟进对话与审批</p>
-                    </div>
+                  <FeatureEmptyState scene="pairing" title="离开桌前，对话依然随手可续"
+                    description="选好权限，用系统相机轻扫即可配对。">
+                    <button
+                      type="button"
+                      className="rc-web3-cta-primary"
+                      disabled={startingPair}
+                      onClick={() => void handleIssuePass()}
+                    >
+                      <QrCode aria-hidden="true" />
+                      <span>{startingPair ? '正在生成…' : '生成配对码'}</span>
+                    </button>
 
-                    <div className="rc-web3-cta-row">
-                      <button
-                        type="button"
-                        className="rc-web3-cta-primary"
-                        disabled={startingPair}
-                        onClick={() => {
-                          setPermMenuOpen(false);
-                          void handleIssuePass();
-                        }}
-                      >
-                        <QrCode aria-hidden="true" />
-                        <span>{startingPair ? '正在签发…' : '签发配对码'}</span>
-                        <ArrowRight aria-hidden="true" />
-                      </button>
-
-                      {/* Inline Permission Trigger + Floating Popover (Zero extra vertical floor) */}
-                      <div className="rc-perm-anchor" ref={permMenuRef}>
-                        <button
-                          type="button"
-                          className={`rc-perm-trigger ${permMenuOpen ? 'is-open' : ''}`}
-                          aria-expanded={permMenuOpen}
-                          title="配置本次配对授予的初始权限"
-                          onClick={() => setPermMenuOpen((v) => !v)}
-                        >
-                          <span>{activeModeObj.label}</span>
-                          {allowApprove && <span className="rc-perm-dot" title="含远程审批" />}
-                          <ChevronDown aria-hidden="true" />
+                    <button type="button" className="rc-perm-trigger" {...{ popovertarget: permissionsId }}
+                      aria-haspopup="dialog" title="设置配对后的初始权限">
+                      {activeModeObj.label}{allowApprove && ' · 可审批'}
+                      <ChevronDown aria-hidden="true" />
+                    </button>
+                    <div id={permissionsId} {...{ popover: 'auto' }} className="rc-perm-popover" role="dialog" aria-label="配对初始权限">
+                      <div role="radiogroup" aria-label="手机权限">
+                        {ACCESS_MODES.map(m => {
+                          const Icon = { readonly: Eye, standard: MessagesSquare, full: PanelsTopLeft }[m.id];
+                          return <label key={m.id} className="rc-perm-option">
+                            <input type="radio" name={permissionsId} checked={mode === m.id} onChange={() => setMode(m.id)} />
+                            <Icon aria-hidden="true" />
+                            <span><strong>{m.label}</strong>{m.hint}</span>
+                            {mode === m.id && <Check aria-hidden="true" />}
+                          </label>;
+                        })}
+                      </div>
+                      <div className="rc-perm-pop-approve">
+                        <ShieldCheck aria-hidden="true" />
+                        <span><strong>远程审批</strong>仅限低风险操作，高危命令需在本机确认</span>
+                        <button type="button" aria-label="远程审批" role="switch" aria-checked={allowApprove}
+                          className={`rc-pill-switch ${allowApprove ? 'is-on' : ''}`}
+                          onClick={() => setAllowApprove(v => !v)}>
+                          <span className="rc-pill-switch-thumb" />
                         </button>
-
-                        {permMenuOpen && (
-                          <div className="rc-perm-popover" role="dialog" aria-label="配对初始权限">
-                            <div className="rc-perm-pop-head">初始权限</div>
-                            <div className="rc-perm-pop-list">
-                              {ACCESS_MODES.map((m) => (
-                                <button
-                                  key={m.id}
-                                  type="button"
-                                  className={`rc-perm-option ${mode === m.id ? 'is-active' : ''}`}
-                                  onClick={() => setMode(m.id)}
-                                >
-                                  <div>
-                                    <strong>{m.label}</strong>
-                                    <span>{m.hint}</span>
-                                  </div>
-                                  {mode === m.id && <Check aria-hidden="true" />}
-                                </button>
-                              ))}
-                            </div>
-                            <div className="rc-perm-pop-approve">
-                              <div>
-                                <strong>远程审批</strong>
-                                <span>仅限低风险操作，高危命令永远本机确认</span>
-                              </div>
-                              <button
-                                type="button"
-                                role="switch"
-                                aria-checked={allowApprove}
-                                className={`rc-pill-switch ${allowApprove ? 'is-on' : ''}`}
-                                onClick={() => setAllowApprove((v) => !v)}
-                              >
-                                <span className="rc-pill-switch-thumb" />
-                              </button>
-                            </div>
-                          </div>
-                        )}
                       </div>
                     </div>
-
-                  </section>
+                  </FeatureEmptyState>
                 ) : (
                   /* CONNECT-WALLET STYLE FROSTED QR SHOWCASE */
                   <section className="rc-web3-hero rc-web3-hero-elevated">
@@ -611,17 +531,18 @@ export function MobileCanvas({
                         <div className="rc-live-stage-status">
                           <span className="rc-live-beacon-tag">
                             <span className="rc-beacon-dot" />
-                            <span>一次性通行证</span>
+                            <span>一次性配对码</span>
                           </span>
-                          <span className="rc-ttl-clock">
+                          <span className="rc-ttl-clock" role="timer">
+                            <Clock3 aria-hidden="true" />
                             {Math.floor(pairSecondsLeft / 60)}:
-                            {String(pairSecondsLeft % 60).padStart(2, '0')}
+                            {String(pairSecondsLeft % 60).padStart(2, '0')} 后失效
                           </span>
                         </div>
 
                         <h2>手机扫码配对</h2>
                         <p className="rc-qr-caption">
-                          系统相机扫码（避开微信），核对底部指纹后在本机放行
+                          用手机系统相机扫码，核对下方指纹后在这台电脑上确认配对。
                         </p>
 
                         <div className="rc-key-strip">
@@ -656,24 +577,21 @@ export function MobileCanvas({
                   </section>
                 )}
 
-                {/* Whisper-Thin Edge-to-Edge Hairline Footer (No heavy floating card) */}
-                <footer className="rc-web3-footbar">
+                <StageFooter>
                   <button
                     type="button"
-                    className="rc-foot-item is-clickable"
                     title="点击复制本机 X25519 身份指纹"
                     onClick={handleCopyFp}
                   >
                     <ShieldCheck aria-hidden="true" />
-                    <span className="rc-foot-k">{copiedFp ? '已复制' : '指纹'}</span>
-                    <code className="rc-foot-mono">
+                    <span>{copiedFp ? '已复制' : '指纹'}</span>
+                    <code>
                       {fpGroups.length >= 6 ? fpGroups.join(' · ') : '待生成'}
                     </code>
                   </button>
 
                   <button
                     type="button"
-                    className="rc-foot-item is-clickable"
                     onClick={() => onSelectView?.('devices')}
                   >
                     <Smartphone aria-hidden="true" />
@@ -686,22 +604,16 @@ export function MobileCanvas({
                     </span>
                     <ArrowRight aria-hidden="true" />
                   </button>
-                </footer>
+                </StageFooter>
               </div>
             </div>
           ) : (
-            /* ARCHITECTURAL FULL-WIDTH PAIRED DEVICES WORKSPACE */
             <div className="rc-devices-full">
-              <div className="rc-devices-ambient" aria-hidden="true">
-                <img src={activeHeroDarkUrl} alt="" className="rc-devices-ambient-img is-dark-art" decoding="async" />
-                <img src={activeHeroLightUrl} alt="" className="rc-devices-ambient-img is-light-art" decoding="async" />
-              </div>
-
-              <div className="rc-devices-shell">
+              <div className="stage-content">
                 <header className="rc-devices-hero">
                   <div className="rc-devices-hero-left">
                     <div className="rc-devices-title-row">
-                      <h1>已配对设备</h1>
+                      <h1>设备管理</h1>
                       {devices.length > 0 && <span className="rc-devices-count">{devices.length}</span>}
                     </div>
                     <div className="rc-devices-host-meta">
@@ -732,22 +644,11 @@ export function MobileCanvas({
 
 
                 {devices.length === 0 ? (
-                  <section className="rc-devices-empty">
-                    <div className="rc-empty-ring rc-empty-ring-3d">
-                      <img src={activeDefaultDeviceArt.darkSrc} alt="" className="rc-empty-art-3d is-dark-art" decoding="async" />
-                      <img src={activeDefaultDeviceArt.lightSrc} alt="" className="rc-empty-art-3d is-light-art" decoding="async" />
-                    </div>
-                    <h2>还没有配对设备</h2>
-                    <p>配对后，可在这里查看设备的连接状态和访问权限。</p>
-                    <button
-                      type="button"
-                      className="rc-web3-cta-primary rc-cta-compact"
-                      onClick={() => onSelectView?.('pairing')}
-                    >
-                      <span>前往手机配对</span>
-                      <ArrowRight aria-hidden="true" />
+                  <FeatureEmptyState scene="devices" heading="h2" title="每一台随身设备，都由你亲手授信">
+                    <button type="button" className="rc-web3-cta-primary" onClick={() => onSelectView?.('pairing')}>
+                      <QrCode aria-hidden="true" />配对手机
                     </button>
-                  </section>
+                  </FeatureEmptyState>
                 ) : (
                   <section className="rc-fleet-surface" aria-label="设备列表">
                     {devices.map((dev) => {
@@ -755,7 +656,7 @@ export function MobileCanvas({
                       const pendingFirst = dev.status === 'pending_first_connect';
                       const preset = getDevicePreset(dev.scopes);
                       const hasApprove = dev.scopes.includes('approve');
-                      const visual = resolveDeviceVisual(dev.platform, dev.name, visualStyle);
+                      const visual = resolveDeviceVisual(dev.platform, dev.name);
                       const isRenaming = renamingDeviceId === dev.id;
 
                       return (
@@ -903,19 +804,15 @@ export function MobileCanvas({
                   </section>
                 )}
 
-                <footer className="rc-devices-foot">
+                <StageFooter>
                   <span>权限调整与撤销即时生效，被撤销设备立即断开端到端加密路由</span>
                   {onOpenMobileSettings && (
-                    <button
-                      type="button"
-                      className="rc-foot-link"
-                      onClick={() => onOpenMobileSettings()}
-                    >
+                    <button type="button" onClick={onOpenMobileSettings}>
                       <span>前往设置 → 移动端</span>
                       <ArrowRight aria-hidden="true" />
                     </button>
                   )}
-                </footer>
+                </StageFooter>
               </div>
             </div>
           )}

@@ -134,7 +134,6 @@ let instance;
 
 function databasePath() {
   if (process.env.PI_STUDIO_DB) return path.resolve(process.env.PI_STUDIO_DB);
-  const { app } = require('electron');
   return path.join(studioDataDirectory(), DATABASE_NAME);
 }
 

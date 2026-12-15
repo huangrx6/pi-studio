@@ -13,16 +13,15 @@ import { ActionMenu, type MenuAction } from '../../shared/ui/ActionMenu';
 import { LoadingIndicator, LoadingState } from '../../shared/ui/LoadingState';
 import { SettingsPageHeader } from '../../shared/settings/SettingsPageHeader';
 import { SettingsEmptyState } from '../../shared/settings/SettingsEmptyState';
-import { ModelEmptyVisual } from '../../shared/settings/SettingsEmptyVisuals';
 import { SettingsTabs } from '../../shared/settings/SettingsTabs';
-import { Select } from '../../shared/ui/Select';
+import { ModelPicker } from './ModelPicker';
 import { tokenLabel } from '../../shared/lib/token-units';
 import { ProviderIcon } from './ProviderIcon';
 import { ModelPricingPanel } from './ModelPricingPanel';
 import { ProviderInlineSettings } from './ProviderInlineSettings';
 import { formatCompactRateGlance, reasoningLevelPills } from './model-pricing-presentation';
 import { apiSpecShortLabel, isLocalProviderBaseUrl } from './provider-presets';
-import { thinkingLabels, type ModelOption, type ThinkingLevel } from '../../types/model-types';
+import type { ModelOption } from '../../types/model-types';
 import type { UsageCurrency } from '../../types/usage-types';
 import { discoverySelection, MODEL_CATALOG_PAGE_SIZE, modelCatalogPage } from './model-settings-catalog.ts';
 import type {
@@ -63,7 +62,7 @@ function providerStatusMeta(provider: ModelProvider) {
 function providerBillingShortBadge(provider: ModelProvider): string | null {
   if (provider.billingMode === 'plan') return '套餐制';
   if (provider.billingMode === 'free') return '免费 / 本地';
-  if (provider.pricingMultiplier && provider.pricingMultiplier !== 1) return `倍率 ×${provider.pricingMultiplier}`;
+  if (provider.pricingMultiplier && provider.pricingMultiplier !== 1) return `默认 ×${provider.pricingMultiplier}`;
   if (provider.pricingCurrency === 'CNY') return 'CNY';
   return null;
 }
@@ -116,6 +115,13 @@ function ProviderDiscovery({ provider, catalog, discovery, busy, recoveryPending
     () => discoverySelection(discovery.models || [], catalog, discovery.selected || []),
     [discovery.models, discovery.selected, catalog],
   );
+  const existing = new Map(catalog.map(row => [row.model, row]));
+  const updates = (discovery.models || []).filter(item => {
+    const row = existing.get(item.id);
+    return row && row.thinkingSource && row.thinkingSource !== 'manual'
+      && (item.thinkingSource === 'provider' || item.thinkingSource === 'catalog')
+      && (row.thinkingSource !== item.thinkingSource || row.thinkingLevels?.join() !== item.thinkingLevels.join());
+  });
   return <div className={`provider-discovery-panel ${discovery.error ? 'is-error' : ''}`}>
     <div className="provider-discovery-head">
       <div>{discovery.loading ? <LoadingState>正在读取模型列表…</LoadingState>
@@ -128,6 +134,11 @@ function ProviderDiscovery({ provider, catalog, discovery, busy, recoveryPending
     {!discovery.loading && !discovery.error && (discovery.models?.length ? <>
       <div className="provider-discovery-toolbar">
         <span>已选 {selection.selectedMissing.length} 个未添加模型</span>
+        {updates.length > 0 && <button type="button" className="settings-text-button" disabled={selectionDisabled}
+          title="仅更新已导入模型的思考档位，保留手动设置"
+          onClick={() => actions.onImportModels(provider.id, updates.map(item => ({ ...item, syncThinking: true })))}>
+          同步思考档位 ({updates.length})
+        </button>}
         <button type="button" className="settings-text-button" disabled={!selection.missing.length || selectionDisabled}
           onClick={() => actions.onDiscoverySelection(provider.id, selection.allMissingSelected ? [] : selection.missing.map((item) => item.id))}>
           {selection.allMissingSelected ? '清空选择' : '全选未添加'}
@@ -141,7 +152,7 @@ function ProviderDiscovery({ provider, catalog, discovery, busy, recoveryPending
             <input type="checkbox" checked={checked} disabled={added || selectionDisabled} aria-label={`${added ? '已添加模型' : '选择模型'} ${item.name}`}
               onChange={(event) => actions.onDiscoverySelection(provider.id, event.target.checked ? [...new Set([...(discovery.selected || []), item.id])] : (discovery.selected || []).filter((id) => id !== item.id))} />
             <span><strong>{item.name}</strong>{item.id.toLowerCase() !== item.name.toLowerCase() && <code>{item.id}</code>}</span>
-            {added && <small>已添加</small>}
+            {added && <small>{updates.includes(item) ? '档位有更新' : '已添加'}</small>}
           </label>;
         })}
       </div>
@@ -858,23 +869,6 @@ export function ModelSettings({
     [providers, needle],
   );
 
-  const defaultOptions = useMemo(() => {
-    return [...new Set([defaultModelSelection.modelRef, ...enabledModels].filter(Boolean))].map((id) => {
-      const model = modelById.get(id);
-      return {
-        value: id,
-        label: model?.name || (id === defaultModelSelection.modelRef ? defaultModelSelection.label : '') || id,
-        description: `${model?.providerName || model?.provider || id.split('/')[0]} · ${id}`,
-      };
-    });
-  }, [defaultModelSelection.modelRef, defaultModelSelection.label, enabledModels, modelById]);
-
-  const thinkingOptions = defaultModelSelection.thinkingLevels.map((level) => ({
-    value: level,
-    label: thinkingLabels[level],
-    description: level === 'default' ? '跟随模型和 Pi 的默认推理等级' : `固定使用 ${thinkingLabels[level]}`,
-  }));
-
   const [lastProviderId, setLastProviderId] = useState<string>(() => {
     if (initialFocus?.view === 'provider') return initialFocus.providerId;
     if (expandedProvider && providers.some((p) => p.id === expandedProvider)) return expandedProvider;
@@ -936,7 +930,7 @@ export function ModelSettings({
             titleId="model-first-run-heading"
             title="连接一个模型来源"
             description="添加模型来源后，即可启用模型并选择新对话的默认模型。"
-            visual={<ModelEmptyVisual />}
+            scene="models"
             actions={
               <button type="button" className="settings-save model-add-source" disabled={settingsBusy} onClick={actions.onAddProvider}>
                 <Plus aria-hidden="true" />添加模型来源
@@ -947,31 +941,19 @@ export function ModelSettings({
       ) : (
         <>
           <section className="settings-preference-card model-default-bar" aria-label="新对话默认配置">
-            {defaultOptions.length > 0 ? (
+            {defaultModelSelection.modelRef || enabledModels.length > 0 ? (
               <div className="model-default-grid">
-                <label>
-                  <span className="model-default-label">
-                    默认模型
-                    {defaultModelBusy && <LoadingIndicator />}
-                  </span>
-                  <Select
-                    label="新对话默认模型"
-                    value={defaultModelSelection.modelRef}
-                    options={defaultOptions}
-                    disabled={defaultModelBusy || !enabledModels.length}
-                    onChange={actions.onSelectDefaultModel}
-                  />
-                </label>
-                <label>
-                  <span>默认思考强度</span>
-                  <Select
-                    label="新对话默认思考强度"
-                    value={defaultModelSelection.thinkingLevel}
-                    options={thinkingOptions}
-                    disabled={defaultModelBusy || !enabledModels.length || defaultModelSelection.unavailable || thinkingOptions.length <= 1}
-                    onChange={(level) => actions.onSelectDefaultThinking(level as ThinkingLevel)}
-                  />
-                </label>
+                <span className="model-default-label">
+                  新对话默认模型
+                  {defaultModelBusy && <LoadingIndicator />}
+                </span>
+                <ModelPicker selection={defaultModelSelection} scope="default" hidden={false}
+                  disabled={!enabledModels.length || settingsBusy || recoveryPending}
+                  loadCatalog={async () => ({ models, enabled: enabledModels, current: defaultModelSelection.modelRef,
+                    selection: defaultModelSelection, defaultSelection: defaultModelSelection })}
+                  quotaProviders={providers.filter(p => p.enabled && p.quotaEnabled).map(({ id, name }) => ({ id, name }))}
+                  onSelectModel={actions.onSelectDefaultModel}
+                  onSelectThinking={actions.onSelectDefaultThinking} />
               </div>
             ) : (
               <div className="model-default-empty-row">

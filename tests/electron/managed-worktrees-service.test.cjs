@@ -295,3 +295,48 @@ test('a full machine retains dirty worktrees and releases capacity only when an 
     assert.equal((await createManagedWorktree(next, options)).status, 'active');
   } finally { database.close(); }
 });
+
+test('branch name sanitization handles CJK titles, ellipsis, consecutive dots, and .lock suffixes', async () => {
+  const { prepareThreadWorktree } = require('../../electron/main/domains/team/index.cjs');
+  const workspace = createRepository('branch-sanitize');
+  const userDataPath = path.join(temporary, 'user-data-branch-sanitize');
+  const database = createStudioDatabase(path.join(userDataPath, 'studio.sqlite'));
+  const options = { database, userDataPath };
+  try {
+    const first = await createManagedWorktree({
+      id: 'branch-ellipsis',
+      parentConversationId: '30',
+      workspace,
+      name: 't1-帮我审查一下当前项目...',
+      branchName: 'pi-team/t1----...',
+    }, options);
+    assert.equal(first.branchName, 'pi-team/t1');
+    assert.equal(runGit(first.path, ['rev-parse', '--abbrev-ref', 'HEAD']), 'pi-team/t1');
+
+    const second = await createManagedWorktree({
+      id: 'branch-lock',
+      parentConversationId: '30',
+      workspace,
+      name: 't2-foo..bar.lock',
+      branchName: 'pi-team/t2-foo..bar.lock',
+    }, options);
+    assert.equal(second.branchName, 'pi-team/t2-foo-bar');
+    assert.equal(runGit(second.path, ['rev-parse', '--abbrev-ref', 'HEAD']), 'pi-team/t2-foo-bar');
+
+    const prepared = await prepareThreadWorktree({
+      id: 'team-cjk-thread',
+      seqNo: 3,
+      workspace,
+      kind: 'standalone',
+      isolation: 'worktree',
+      title: '帮我审查一下当前项目有哪些没有用的文件、代码片段、资产等等...',
+      branchName: '',
+      baseBranch: '',
+      worktreeId: '',
+      durableConversationId: '',
+    }, options);
+    assert.equal(prepared.isolated, true);
+    assert.equal(prepared.branchName, 'pi-team/t3-thread');
+    assert.equal(runGit(prepared.cwd, ['rev-parse', '--abbrev-ref', 'HEAD']), 'pi-team/t3-thread');
+  } finally { database.close(); }
+});

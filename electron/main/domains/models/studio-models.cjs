@@ -216,11 +216,14 @@ function applyModelRow(model, row, provider, metadataCatalogs = [], options = {}
     credentialType: options.credentialType,
     fxRate: options.fxRate,
   });
+  const capabilities = row.metadataSource === 'auto'
+    ? storedModelMetadata(row, [...sources.slice(1), model])
+    : row;
   const next = {
     ...model,
     name: row.name || model.name,
     api: row.api || model.api,
-    reasoning: row.reasoning ?? model.reasoning,
+    reasoning: capabilities.reasoning ?? model.reasoning,
     input: row.supportsImages === undefined
       ? model.input
       : ['text', ...(row.supportsImages ? ['image'] : []), ...(model.input || []).filter((item) => item !== 'text' && item !== 'image')],
@@ -228,8 +231,8 @@ function applyModelRow(model, row, provider, metadataCatalogs = [], options = {}
     contextWindow: row.contextWindow || model.contextWindow,
     maxTokens: row.maxTokens || model.maxTokens,
   };
-  if (row.thinkingLevels !== undefined) {
-    next.thinkingLevelMap = thinkingLevelMapForLevels(row.thinkingLevels, model.thinkingLevelMap);
+  if (capabilities.thinkingLevels !== undefined) {
+    next.thinkingLevelMap = thinkingLevelMapForLevels(capabilities.thinkingLevels, model.thinkingLevelMap);
   }
   return next;
 }
@@ -240,7 +243,7 @@ function needsCustomProvider(provider, baseProvider, rows) {
   if (provider.baseUrl && nativeBase && provider.baseUrl !== nativeBase) return true;
   if (provider.billingMode && provider.billingMode !== 'auto') return true;
   if (Number.isFinite(provider.pricingMultiplier) && provider.pricingMultiplier !== 1) return true;
-  return rows.some((row) => row.source !== 'builtin' || Boolean(row.pricing));
+  return rows.some((row) => row.source !== 'builtin' || ['auto', 'provider'].includes(row.metadataSource) || Boolean(row.pricing));
 }
 
 async function hasStudioApiKey(db, providerId) {

@@ -43,7 +43,7 @@
 .harness-tool-search > svg { inset-inline-start: var(--space-2); pointer-events: none; }
 .harness-tool-search > button { inset-inline-end: var(--space-1); }
 .harness-tool-search input { width: 100%; padding-inline: var(--space-8); font: var(--font-label); }
-.harness-tool-options { display: grid; max-height: calc(var(--settings-control-height) * 5); overflow-y: auto; overscroll-behavior: contain; }
+.harness-tool-options { display: grid; gap: 2px; max-height: calc(var(--settings-control-height) * 5); overflow-y: auto; overscroll-behavior: contain; }
 .harness-tool-options:not(:empty) { margin-top: var(--space-1); }
 .harness-tool-options button {
   display: flex; align-items: center; gap: var(--space-2); min-width: 0; min-height: var(--settings-control-height);

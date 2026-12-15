@@ -37,11 +37,12 @@ import { Select } from '../../shared/ui/Select';
 import { useToast } from '../../shared/ui/Toast';
 import { errorText } from '../../shared/lib/error-text';
 import { useDictation } from '../speech/DictationProvider';
+import { InlineDictationBar } from '../speech/InlineDictationBar';
 import { TeamBotAvatar } from './TeamBotAvatar';
 import { ENGINE_META, TeamEngineIcon } from './TeamEngineBadge';
-import { PERMISSION_MODE_LABEL, REASONING_LABEL, workspaceLabel } from './team-display';
+import { PERMISSION_MODE_LABEL, workspaceLabel } from './team-display';
 
-const REASONING_OPTIONS: TeamEngineReasoning[] = ['default', 'off', 'low', 'medium', 'high', 'max'];
+import { ThreadModelPicker } from './ThreadModelPicker';
 const PERMISSION_OPTIONS: TeamEnginePermissionMode[] = ['cli_default', 'workspace_auto', 'full_auto'];
 
 const LAUNCH_MODES: Array<{
@@ -52,6 +53,7 @@ const LAUNCH_MODES: Array<{
 }> = [
   { id: 'direct', label: '直接执行', hint: '单线程立即在独立环境编码交付', icon: Zap },
   { id: 'plan', label: '主控拆解', hint: '先规划多子线程 DAG，经你批准后并行执行', icon: Workflow },
+  { id: 'autonomous', label: '自动交付', hint: '全自动主控分派，测试及独立审查通过后合入当前本地分支', icon: Workflow },
   { id: 'race', label: '方案竞速 ×N', hint: '用多个引擎/预设并行实现，完成后对比择优', icon: Swords },
 ];
 
@@ -87,6 +89,7 @@ export function TeamNewThreadComposer({
   const [actorPopoverOpen, setActorPopoverOpen] = useState(false);
   const [modePopoverOpen, setModePopoverOpen] = useState(false);
   const composingRef = useRef(false);
+  const composerCardRef = useRef<HTMLDivElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const actorPopoverRef = useRef<HTMLDivElement | null>(null);
   const modePopoverRef = useRef<HTMLDivElement | null>(null);
@@ -117,9 +120,10 @@ export function TeamNewThreadComposer({
         if (nextBots.length > 0) {
           const firstBot = nextBots[0];
           setActor({ kind: 'bot', botId: firstBot.id });
-          setModel(firstBot.engineModel || firstBot.model || '');
+          setModel(firstBot.engineModel || '');
           setReasoning(firstBot.engineReasoning || 'default');
-          setPermissionMode(firstBot.enginePermissionMode || 'workspace_auto');
+          setPermissionMode(firstBot.enginePermissionMode || 'cli_default');
+          setIsolation(firstBot.defaultIsolation || 'worktree');
         } else if (availableEngines.length > 0) {
           setActor({ kind: 'engine', engineId: availableEngines[0].id });
         }
@@ -130,13 +134,17 @@ export function TeamNewThreadComposer({
       }
     }
     void loadResources();
-    return () => { active = false; };
+    const off = window.piApi.onTeamStateChanged?.(event => {
+      if (event.kind === 'bot') void window.piApi.teamBotsList().then(rows => { if (active) setBots(rows); }).catch(toast.error);
+    });
+    return () => { active = false; off?.(); };
   }, []);
 
   // Dismiss popovers on outside click
   useEffect(() => {
     if (!actorPopoverOpen && !modePopoverOpen) return;
     const onDown = (event: PointerEvent) => {
+      if (event.target instanceof Element && event.target.closest('dialog.thread-picker')) return;
       const target = event.target as Node;
       if (actorPopoverOpen && actorPopoverRef.current && !actorPopoverRef.current.contains(target)) {
         setActorPopoverOpen(false);
@@ -173,13 +181,15 @@ export function TeamNewThreadComposer({
 
   function selectBot(bot: TeamBot) {
     setActor({ kind: 'bot', botId: bot.id });
-    setModel(bot.engineModel || bot.model || '');
+    setModel(bot.engineModel || '');
     setReasoning(bot.engineReasoning || 'default');
-    setPermissionMode(bot.enginePermissionMode || 'workspace_auto');
+    setPermissionMode(bot.enginePermissionMode || 'cli_default');
+    setIsolation(bot.defaultIsolation || 'worktree');
   }
 
   function selectEngine(engineId: string) {
     setActor({ kind: 'engine', engineId });
+    setPermissionMode('cli_default');
     setModel('');
     setReasoning('default');
   }
@@ -199,6 +209,7 @@ export function TeamNewThreadComposer({
     if (!text || !cwd || submitting) return;
     setSubmitting(true);
     try {
+      if (actor.kind === 'bot' && !selectedBot) throw new Error('所选智能体已被删除，请重新选择执行者。');
       const variants: TeamRaceVariantInput[] | undefined = launchMode === 'race'
         ? (raceEngineIds.length >= 2 ? raceEngineIds : [selectedEngineId, selectedEngineId]).map((engineId, idx) => ({
           label: `${(ENGINE_META[engineId]?.shortName || engineId)} #${idx + 1}`,
@@ -212,6 +223,7 @@ export function TeamNewThreadComposer({
         launchMode,
         prompt: text,
         botPresetId: selectedBot?.id || '',
+        executionHostId: selectedBot?.executionHostId,
         engineId: selectedEngineId,
         model: model.trim() || undefined,
         reasoning,
@@ -229,6 +241,7 @@ export function TeamNewThreadComposer({
       setSubmitting(false);
     }
   }, [
+    actor,
     prompt,
     cwd,
     submitting,
@@ -253,6 +266,21 @@ export function TeamNewThreadComposer({
   }
 
   const dictationBusy = Boolean(dictation?.isActive);
+  const isInlineDictating = Boolean(
+    dictation?.isActive
+    && dictation.activeTargetElement
+    && composerCardRef.current?.contains(dictation.activeTargetElement),
+  );
+  const dictationMode = isInlineDictating
+    ? (dictation?.phase === 'transcribing' || dictation?.phase === 'cleaning' ? 'processing' : 'listening')
+    : undefined;
+  const wasInlineDictatingRef = useRef(false);
+  useEffect(() => {
+    if (wasInlineDictatingRef.current && !isInlineDictating) {
+      window.requestAnimationFrame(() => textareaRef.current?.focus());
+    }
+    wasInlineDictatingRef.current = isInlineDictating;
+  }, [isInlineDictating]);
 
   return (
     <div className="t2-page t2-new-page">
@@ -286,13 +314,15 @@ export function TeamNewThreadComposer({
           )}
         </div>
 
-        <div className="t2-composer-card">
+        <div ref={composerCardRef} className="t2-composer-card" data-dictating={dictationMode}>
+          {isInlineDictating && <InlineDictationBar hasExistingText={Boolean(prompt.trim())} />}
           <textarea
             ref={textareaRef}
             className="t2-composer-textarea"
             value={prompt}
             placeholder={
-              launchMode === 'plan'
+              launchMode === 'autonomous' ? '描述需求，主控将自动分派并合入本地分支。使用项目验收命令，未配置时运行 node --test。'
+                : launchMode === 'plan'
                 ? '描述复杂研发目标：主控将先拆解 DAG 方案，经你批准后并行派发子线程…'
                 : launchMode === 'race'
                   ? '描述需要多个引擎同时探索的实现方案，完成后并排对比 Diff 与测试结果…'
@@ -402,30 +432,14 @@ export function TeamNewThreadComposer({
                     <div className="t2-pop-divider" />
 
                     <div className="t2-pop-grid">
-                      <label className="t2-pop-field">
-                        <span>模型覆盖（留空用默认）</span>
-                        <input
-                          className="t2-input t2-input-sm"
-                          value={model}
-                          placeholder="如 claude-sonnet-4-6 / gpt-5.3-codex"
-                          onChange={(e) => setModel(e.target.value)}
-                        />
-                      </label>
-
                       <div className="t2-pop-field">
-                        <span>推理深度</span>
-                        <div className="t2-seg-row">
-                          {REASONING_OPTIONS.map((lvl) => (
-                            <button
-                              key={lvl}
-                              type="button"
-                              className={`t2-seg-pill${reasoning === lvl ? ' is-active' : ''}`}
-                              onClick={() => setReasoning(lvl)}
-                            >
-                              {lvl === 'default' ? '默认' : lvl === 'off' ? '关' : REASONING_LABEL[lvl]}
-                            </button>
-                          ))}
-                        </div>
+                        <span>模型与思考强度</span>
+                        <ThreadModelPicker locked cwd={cwd} label="选择模型"
+                          executors={[{ value: selectedEngineId, engineId: selectedEngineId,
+                            preset: selectedBot?.engineModel, presetReasoning: selectedBot?.engineReasoning,
+                            label: selectedEngineMeta.shortName, remote: !!selectedBot?.executionHostId && selectedBot.executionHostId !== 'local' }]}
+                          value={{ actor: selectedEngineId, model, reasoning }}
+                          onChange={next => { setModel(next.model); setReasoning(next.reasoning ?? 'default'); }} />
                       </div>
 
                       <div className="t2-pop-field">

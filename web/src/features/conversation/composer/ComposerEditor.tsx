@@ -5,7 +5,7 @@ import { useSubagentProfiles } from '../../subagents/useSubagentProfiles';
 import { getPathExistence, subscribePathExistence } from '../../../shared/files/path-existence.ts';
 import { splitComposerText, type ComposerSegment } from './references';
 import { editorSelection, readEditorText, setEditorSelection } from './composer-editor-dom';
-import { registerDictationTarget, smartJoinInsertion } from '../../speech/target-router';
+import { registerDictationTarget, smartJoinInsertion } from '../../../shared/lib/dictation/target-router';
 
 export type ComposerEditorHandle = {
   focus: (options?: FocusOptions) => void;

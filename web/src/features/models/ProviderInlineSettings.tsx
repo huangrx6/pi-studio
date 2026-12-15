@@ -111,15 +111,18 @@ export function ProviderInlineSettings({
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
     if (!draft || saving || busy) return;
-    const sectionLabel = mode === 'quota' ? `${provider.name} 额度配置` : `${provider.name} 连接与计费`;
-    const ok = await confirmation.confirm({
-      title: `确认保存${sectionLabel}？`,
-      description: '保存后将立即应用到当前模型来源配置。',
-      cancelLabel: '返回修改',
-      confirmLabel: '确认保存',
-      kind: 'save',
-    });
-    if (!ok) return;
+    const baseline = baselineRef.current;
+    if (mode !== 'quota' && baseline && (draft.apiKey || draft.baseUrl.trim() !== baseline.baseUrl
+      || draft.modelsUrl.trim() !== baseline.modelsUrl || draft.api !== baseline.api)) {
+      const ok = await confirmation.confirm({
+        title: '更改模型连接？',
+        description: '此来源的模型将使用新的连接配置，请核对服务地址和凭据。',
+        cancelLabel: '返回修改',
+        confirmLabel: '更新连接',
+        kind: 'save',
+      });
+      if (!ok) return;
+    }
     setSaving(true);
     try {
       await onSaved(draft);

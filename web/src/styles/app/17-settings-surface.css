@@ -24,7 +24,7 @@
   --focus-ring: 0 0 0 1px var(--settings-focus-halo);
   --data-accent-muted: var(--settings-text);
   --data-cell-border: var(--settings-divider);
-  /* 圆角跟随 tokens.css 的全局阶梯（4 / 8 / 12 / 16）：设置页自成一档时，
+  /* 圆角跟随 tokens.css 的全局阶梯：设置页自成一档时，
    * 同一屏会出现两种半径，看起来像另一套组件。 */
   --shadow-card: none;
   --shadow-thumb: none;
@@ -175,15 +175,15 @@
 }
 
 .settings-content :is(.settings-save, .primary-button, .settings-page-header .settings-add-button):where(:not(.danger-button)) {
-  border-color: var(--text);
-  background: var(--text);
-  color: var(--bg);
+  border-color: var(--button-bg);
+  background: var(--button-bg);
+  color: var(--on-button);
 }
 
 .settings-content :is(.settings-save, .primary-button, .settings-page-header .settings-add-button):hover:not(:disabled, .danger-button) {
-  border-color: var(--text);
-  background: var(--text);
-  color: var(--bg);
+  border-color: var(--button-bg);
+  background: var(--button-bg);
+  color: var(--on-button);
   opacity: 0.88;
 }
 
@@ -352,22 +352,11 @@
 
 .settings-content .settings-empty { padding: var(--settings-panel-padding); }
 
-@keyframes settings-pane-enter {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
+/* Animate the resolved page once, including after a lazy module or snapshot arrives. */
+@media (prefers-reduced-motion: no-preference) {
+  .settings-page-frame {
+    animation: studio-show var(--studio-page-duration) var(--studio-ease-out) both;
   }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-
-.settings-page-frame,
-.plugin-workspace-panel,
-.agents-workspace-panel,
-.settings-async-ready {
-  animation: settings-pane-enter 220ms var(--settings-motion-out) both;
 }
 
 .settings-loading-panel {
@@ -392,7 +381,7 @@
 
 .settings-loading-panel .loading-state,
 .settings-loading-card .loading-state {
-  animation: pi-pane-in var(--motion-enter) both;
+  animation: loading-appear var(--motion-expand) var(--loading-delay) backwards;
 }
 
 .settings-load-error {

@@ -5,9 +5,14 @@
   margin-top: var(--space-3); padding-top: var(--space-3); border-top: 1px solid var(--divider); color: var(--muted);
 }
 .subagent-runtime-status strong { font-size: var(--text-label); font-weight: var(--weight-medium); }
-.subagent-defaults-sections { display: grid; gap: var(--settings-group-gap); min-width: 0; }
-.subagent-defaults-section { min-width: 0; }
-.subagent-defaults-section + .subagent-defaults-section { border-top: 1px solid var(--divider); padding-top: var(--space-4); }
+.subagent-defaults-sections { display: grid; gap: var(--space-3); min-width: 0; }
+.subagent-defaults-section {
+  min-width: 0;
+  padding: var(--space-4) 18px;
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-card);
+  background: var(--surface-subtle);
+}
 .subagent-default-row {
   display: grid;
   grid-template-columns: var(--subagent-form-columns);
@@ -28,7 +33,7 @@
 .subagent-section-heading { display: flex; align-items: center; gap: var(--space-1); }
 .subagent-defaults-section > .subagent-section-heading { margin-bottom: var(--space-3); }
 .subagent-defaults-section > .subagent-section-heading:has(+ .subagent-default-rows) { margin-bottom: 0; }
-.subagent-section-heading h3 { margin: 0; font-size: var(--text-subtitle); font-weight: var(--weight-semibold); line-height: var(--leading-normal); }
+.subagent-section-heading h3 { margin: 0; color: var(--text); font-size: var(--text-label); font-weight: var(--weight-semibold); line-height: var(--leading-normal); }
 .subagent-section-heading > :is(.settings-outline, .settings-text-button) { flex: none; margin-inline-start: auto; }
 .subagent-section-heading > .settings-text-button { margin-inline-end: calc(-1 * var(--optical-bleed-x)); }
 .subagent-section-heading > button svg { width: var(--icon-sm); height: var(--icon-sm); }
@@ -50,7 +55,7 @@
   height: var(--settings-control-height);
   flex: 1 1 9rem;
   padding: 0 var(--space-3);
-  border: var(--field-border-width) solid var(--border-strong);
+  border: var(--field-border-width) solid var(--border);
   border-radius: var(--radius-control);
   background: var(--surface);
   color: var(--text);
@@ -124,150 +129,19 @@
   .subagent-default-row:not(.subagent-switch-row) { grid-template-columns: minmax(0, 1fr); }
 }
 
-/* 3-column Compact Team Directory */
-.subagent-roster-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--space-3);
+.role-settings-page :is(.settings-save, .settings-outline, .settings-text-button) {
+  min-height: var(--settings-control-height);
 }
-.subagent-roster-card {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-  padding: var(--space-4);
-  border: 1px solid var(--divider);
-  text-align: start;
-  color: inherit;
-  cursor: pointer;
-  transition: border-color var(--transition-fast), background-color var(--transition-fast), transform var(--transition-fast);
-}
-.subagent-roster-card:hover {
-  border-color: var(--border-hover);
-  background: var(--surface-hover);
-  transform: translateY(-1px);
-}
-.subagent-roster-card:focus-visible {
-  outline: 2px solid var(--focus-color);
-  outline-offset: 2px;
-}
-.subagent-roster-head {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  min-width: 0;
-}
-.subagent-roster-avatar {
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: 46px;
-  height: 46px;
-  padding: 2px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-round);
-  background: var(--settings-art-surface);
-  overflow: hidden;
-}
-.subagent-roster-avatar .subagent-avatar {
-  --subagent-avatar-size: 40px;
-  border-radius: var(--radius-round);
-}
-.subagent-roster-identity {
-  display: grid;
-  gap: 3px;
-  flex: 1 1 auto;
-  min-width: 0;
-}
-.subagent-roster-identity strong {
-  color: var(--text);
-  font-size: var(--text-label);
-  font-weight: var(--weight-semibold);
-  line-height: var(--leading-tight);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.subagent-roster-model {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-  min-width: 0;
-  color: var(--muted);
-  font-size: var(--text-caption);
-}
-.subagent-roster-model svg {
-  flex: none;
-  width: var(--icon-xs);
-  height: var(--icon-xs);
-  color: var(--faint);
-}
-.subagent-roster-model span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.subagent-roster-arrow {
-  flex: none;
-  width: var(--icon-sm);
-  height: var(--icon-sm);
-  color: var(--faint);
-  opacity: 0.65;
-  transition: transform var(--transition-fast), opacity var(--transition-fast), color var(--transition-fast);
-}
-.subagent-roster-card:hover .subagent-roster-arrow {
-  opacity: 1;
-  color: var(--text);
-  transform: translateX(2px);
-}
-.subagent-roster-bio {
-  margin: 0;
-  color: var(--muted);
-  font: var(--font-description);
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  overflow: hidden;
-}
-.subagent-roster-tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1);
-  margin-top: auto;
-  padding-top: var(--space-2);
-  border-top: 1px solid var(--divider);
-}
-.subagent-roster-tag {
-  display: inline-flex;
-  align-items: center;
-  min-height: 22px;
-  padding: 0 var(--space-2);
-  border: 1px solid var(--divider);
-  border-radius: var(--radius-tag);
-  background: var(--settings-page-bg);
-  color: var(--muted);
-  font-size: var(--text-caption);
-}
-.subagent-roster-tag.is-access {
-  border-color: var(--settings-accent-border);
-  background: var(--settings-accent-soft);
-  color: var(--accent);
-  font-weight: var(--weight-medium);
-}
+.role-settings-page .settings-page-header-icon > .lucide-bot { stroke-width: 1.35; }
+.role-settings-page .settings-page-header-icon .lucide-bot path:first-child { stroke: var(--accent); }
+.role-settings-links .subagent-default-row { grid-template-columns: minmax(0, 1fr) auto; }
+.role-settings-links .subagent-default-row + .subagent-default-row { border-top: 1px solid var(--divider); margin-top: var(--space-4); padding-top: var(--space-4); }
+.role-settings-links h3 { margin: 0; font: var(--font-label); color: var(--text); }
+.role-settings-links p { margin: var(--space-1) 0 0; color: var(--muted); font: var(--font-description); }
+.role-settings-links button { display: inline-flex; align-items: center; gap: var(--space-1); }
+.role-settings-links button svg { width: var(--icon-sm); height: var(--icon-sm); }
 
-@container settings-preferences (max-width: 780px) {
-  .subagent-roster-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-@container settings-preferences (max-width: 500px) {
-  .subagent-roster-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .subagent-roster-card,
-  .subagent-roster-arrow {
-    transition: none;
-    transform: none;
-  }
+@container settings-form (max-width: 480px) {
+  .role-settings-links .subagent-default-row { grid-template-columns: minmax(0, 1fr); }
+  .role-settings-links button { justify-self: start; }
 }

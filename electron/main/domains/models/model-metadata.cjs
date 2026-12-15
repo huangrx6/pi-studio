@@ -144,7 +144,7 @@ function normalizedSource(source) {
     : Array.isArray(source.modalities?.input)
       ? source.modalities.input
       : [];
-  const reasoning = Boolean(source.reasoning);
+  const reasoning = source.reasoning == null ? undefined : Boolean(source.reasoning);
   let thinkingLevels = normalizeThinkingLevels(source.thinkingLevels, reasoning);
   if (thinkingLevels.length === 0 && reasoning && source.thinkingLevelMap) {
     thinkingLevels = thinkingLevelsFromMap(source.thinkingLevelMap);
@@ -231,6 +231,30 @@ function mergeModelMetadataSources(model, sources, declarations = discoveryDecla
   return next;
 }
 
+// An upstream "reasoning: true" alone does not advertise a set of efforts.
+// Only Pi's own models (without an explicit levels array) inherit its adapter defaults.
+function automaticThinking(model, sources = []) {
+  const declared = discoveryDeclarations(model);
+  if (declared.thinkingLevelsDeclared || (declared.reasoningDeclared && !model.reasoning)) {
+    return {
+      thinkingSource: 'provider',
+      reasoning: Boolean(model.reasoning),
+      thinkingLevels: normalizeThinkingLevels(model.thinkingLevels, model.reasoning),
+    };
+  }
+  for (const source of Array.isArray(sources) ? sources : [sources]) {
+    if (!source) continue;
+    if (source.reasoning === false && !declared.reasoningDeclared) {
+      return { thinkingSource: 'catalog', reasoning: false, thinkingLevels: [] };
+    }
+    const { thinkingLevels, reasoning } = normalizedSource(source);
+    if (reasoning && (thinkingLevels.length || (!source.thinkingLevelMap && !Array.isArray(source.thinkingLevels)))) {
+      return { thinkingSource: 'catalog', reasoning, thinkingLevels: effectiveThinkingLevels(thinkingLevels) };
+    }
+  }
+  return { thinkingSource: 'unknown', reasoning: false, thinkingLevels: [] };
+}
+
 function storedModelMetadata(row, sources) {
   if (!row) return undefined;
   const settled = row.metadataSource && row.metadataSource !== 'legacy'
@@ -243,7 +267,7 @@ function storedModelMetadata(row, sources) {
         thinkingLevelsDeclared: row.thinkingLevels !== undefined,
       }
     : undefined;
-  return mergeModelMetadataSources({
+  const resolved = mergeModelMetadataSources({
     id: row.modelId,
     name: row.name || row.modelId,
     api: row.api,
@@ -253,6 +277,16 @@ function storedModelMetadata(row, sources) {
     contextWindow: row.contextWindow,
     maxTokens: row.maxTokens,
   }, sources, settled);
+  if (row.metadataSource === 'auto') {
+    const current = automaticThinking(null, sources);
+    // Keep the last confirmed snapshot if the catalog is temporarily unavailable.
+    if (current.thinkingSource !== 'unknown' || !row.thinkingLevels?.length) Object.assign(resolved, current);
+    else resolved.thinkingSource = 'catalog';
+  } else {
+    resolved.thinkingSource = row.metadataSource === 'provider' ? 'provider'
+      : row.metadataSource === 'resolved' ? 'imported' : 'manual';
+  }
+  return resolved;
 }
 
 function modelSources(catalogs, query) {
@@ -283,7 +317,9 @@ function modelsDevThinkingLevels(model) {
   for (const option of Array.isArray(model.reasoning_options) ? model.reasoning_options : []) {
     if (Array.isArray(option?.values)) values.push(...option.values);
   }
-  if (Array.isArray(model.reasoning_levels)) values.push(...model.reasoning_levels);
+  for (const key of ['reasoning_levels', 'supported_reasoning_levels', 'supported_reasoning_efforts', 'thinking_levels']) {
+    if (Array.isArray(model[key])) values.push(...model[key]);
+  }
   return normalizeThinkingLevels(values, true);
 }
 
@@ -301,17 +337,19 @@ function createModelsDevCatalog(payload) {
       if (!model || typeof model !== 'object') return [];
       const id = typeof model.id === 'string' && model.id.trim() ? model.id.trim() : modelId;
       const extractedCost = extractCatalogCost(model);
+      const thinkingLevels = modelsDevThinkingLevels(model);
       return [{
         id,
         name: model.name || id,
         api: model.provider?.api || provider.api,
+        ...(Array.isArray(model.modalities?.output) && !model.modalities.output.includes('text') && { type: 'media' }),
         input: Array.isArray(model.modalities?.input)
           ? model.modalities.input
           : model.attachment
             ? ['text', 'image']
             : ['text'],
-        reasoning: Boolean(model.reasoning),
-        thinkingLevels: modelsDevThinkingLevels(model),
+        reasoning: model.reasoning ?? (thinkingLevels.length ? true : undefined),
+        thinkingLevels,
         contextWindow: positiveInteger(model.limit?.context),
         maxTokens: positiveInteger(model.limit?.output),
         ...(extractedCost ? { cost: extractedCost.cost } : {}),
@@ -532,6 +570,7 @@ async function loadOfficialCatalog() {
 }
 
 module.exports = {
+  automaticThinking,
   MODELS_DEV_URL,
   baseUrlCandidates,
   createModelsDevCatalog,

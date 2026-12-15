@@ -35,3 +35,28 @@
   .web-sources-dialog { animation: web-sources-enter 150ms ease-out; }
   @keyframes web-sources-enter { from { opacity: 0; transform: translateY(4px); } }
 }
+
+.pi-side-drawer[data-page] .web-sources-dialog { --page-inset: var(--page-list); }
+.pi-side-drawer[data-page] .web-sources-header { padding-block: var(--space-2); gap: var(--space-2); }
+.pi-side-drawer[data-page] .web-sources-header > button + button { margin-inline-start: 0; }
+.pi-side-drawer[data-page] .web-sources-list {
+  display: grid;
+  padding: var(--page-gap) var(--page-inset);
+  gap: var(--space-3);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 390px), 1fr));
+}
+.pi-side-drawer[data-page] .web-sources-list a {
+  padding: var(--space-4);
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-card);
+}
+.pi-side-drawer[data-page] .web-sources-list a:not(:hover, :focus-visible) { background: var(--studio-surface); }
+
+.pi-side-drawer:not([data-page]) .web-sources-dialog {
+  .web-sources-header { gap: var(--space-2); padding: var(--space-2) var(--space-2) var(--space-2) var(--drawer-gutter); }
+  .web-sources-header h2 { font: var(--font-subtitle); }
+  .web-sources-header button + button { margin-inline-start: 0; }
+  .web-sources-emblem { width: var(--space-8); height: var(--space-8); }
+  .web-sources-list { padding: var(--space-2); }
+  .web-sources-list a { gap: var(--space-2); padding-inline: var(--space-2); }
+}

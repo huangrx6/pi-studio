@@ -1,0 +1,97 @@
+/* Shared Excalidraw / Rough.js + Minimal Dual-Style Primitives */
+
+.sketch-surface {
+  background-color: var(--sketch-canvas-bg);
+  background-image: radial-gradient(var(--sketch-dot-color) 1.15px, transparent 1.15px);
+  background-size: 20px 20px;
+}
+
+:root[data-canvas-style="minimal"] .sketch-surface {
+  background-color: var(--surface-canvas);
+  background-image: none;
+}
+
+.sketch-box {
+  position: relative;
+  border-radius: var(--radius-card);
+  background: var(--sketch-card-bg);
+}
+
+.sketch-box.is-minimal {
+  border: 1px solid var(--border);
+  background: var(--surface-raised);
+}
+
+.sketch-box.is-adopted {
+  background: var(--sketch-adopt-bg);
+}
+
+.sketch-box.is-minimal.is-adopted {
+  border-color: var(--success-border);
+}
+
+.sketch-box.is-rejected {
+  opacity: 0.68;
+}
+
+.sketch-box.is-minimal.is-rejected {
+  border-style: dashed;
+  border-color: var(--border);
+  background: var(--surface-subtle);
+}
+
+.sketch-box.is-gate {
+  background: var(--sketch-gate-bg);
+}
+
+.sketch-box.is-minimal.is-gate {
+  border-color: var(--warning-border);
+}
+
+.sketch-box.is-sticky {
+  background: var(--sketch-sticky-bg);
+  color: var(--sketch-sticky-text);
+  transform: rotate(-1.2deg);
+}
+
+.sketch-box.is-minimal.is-sticky {
+  border-color: var(--warning-border);
+  transform: none;
+}
+
+.sketch-box-frame {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  overflow: visible;
+}
+
+.sketch-box-content {
+  position: relative;
+  z-index: 1;
+}
+
+.sketch-connector {
+  display: block;
+  margin: 0 auto;
+  flex: none;
+}
+
+.sketch-strike {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  width: 100%;
+  height: 14px;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.board-thumb-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}

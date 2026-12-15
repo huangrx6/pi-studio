@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { ChevronDown, ChevronUp } from 'lucide-react';
 import { FileKindIcon } from '../../shared/files/FileKindIcon';
 import { Markdown } from '../../shared/markdown/Markdown';
@@ -17,7 +17,6 @@ type TeamTranscriptMessage = {
 };
 import { ActivityDetails } from '../conversation/tasks/ActivityDetails';
 import {
-  extractLiveThoughtExcerpt,
   extractThoughtHeadline,
   type StepIconKind,
 } from '../conversation/transcript/narrative-stream-model';
@@ -588,7 +587,7 @@ function normalizeTraceSteps(
       if (!step) return false;
       if (step.kind === 'thinking' || step.kind === 'text') return Boolean(step.text?.trim());
       return Boolean(step.name);
-    });
+    }).map((step, i) => step.id ? step : { ...step, id: step.kind + ':' + i });
   }
   const fallback: RoomTraceStep[] = [];
   const cleanThinking = thinking.trim();
@@ -613,27 +612,110 @@ function normalizeTraceSteps(
  * - Any text produced strictly AFTER the last thinking/tool step is the trailing answer.
  * - Backward-compatible with legacy messages whose `steps` contain no `text` entries.
  */
+export function stripLiveBoardProtocolText(rawText: string, { settled = true } = {}): string {
+  const input = typeof rawText === 'string' ? rawText : '';
+  if (!input || !input.includes(':::')) return input;
+  const normalized = input.replace(/\r\n/g, '\n');
+  const lines = normalized.split('\n');
+  const hasTrailingNewline = normalized.endsWith('\n');
+  const completeCount = settled ? lines.length : lines.length - 1;
+  const visible: string[] = [];
+  let inCard = false;
+  let fence = '';
+  let lastWasDirective = false;
+
+  for (let i = 0; i < completeCount; i += 1) {
+    const line = lines[i];
+    const trimmed = line.trim();
+    if (inCard) {
+      if (/^(`{3,}|~{3,})\s*(pi-dag|pi-result)\b/i.test(trimmed)) {
+        inCard = false;
+        const marker = /^(`{3,}|~{3,})/.exec(trimmed)![1];
+        fence = marker[0].repeat(marker.length);
+        visible.push(line);
+        lastWasDirective = false;
+        continue;
+      }
+      if (trimmed === ':::endcard' || /^:::endcard["']?\s*\/?>$/.test(trimmed) || trimmed === ':::') {
+        inCard = false;
+        lastWasDirective = true;
+      }
+      continue;
+    }
+    const fenceMatch = /^(`{3,}|~{3,})/.exec(trimmed);
+    if (fenceMatch) {
+      const marker = fenceMatch[1];
+      if (!fence) fence = marker[0].repeat(marker.length);
+      else if (trimmed.startsWith(fence) && trimmed.slice(fence.length).trim() === '') fence = '';
+      visible.push(line);
+      lastWasDirective = false;
+      continue;
+    }
+    if (!fence && (trimmed === ':::card' || trimmed.startsWith(':::card ') || trimmed.startsWith(':::board'))) {
+      if (trimmed === ':::card' || trimmed.startsWith(':::card ')) inCard = true;
+      lastWasDirective = true;
+      continue;
+    }
+    if (lastWasDirective && trimmed === '' && (visible.length === 0 || visible[visible.length - 1].trim() === '')) {
+      lastWasDirective = false;
+      continue;
+    }
+    visible.push(line);
+    lastWasDirective = false;
+  }
+
+  if (!settled && !hasTrailingNewline) {
+    const tail = lines[lines.length - 1];
+    const trimmedTail = tail.trimStart();
+    const isPartialPrefix = trimmedTail.length > 0 && (
+      ':::board'.startsWith(trimmedTail)
+      || trimmedTail.startsWith(':::board')
+      || ':::card'.startsWith(trimmedTail)
+      || trimmedTail.startsWith(':::card')
+    );
+    if (!inCard && !(!fence && isPartialPrefix) && !(lastWasDirective && trimmedTail === '')) {
+      visible.push(tail);
+    }
+  } else if (!settled && hasTrailingNewline && !inCard && !lastWasDirective && visible.length > 0) {
+    visible.push('');
+  }
+
+  const out = visible.join('\n').replace(/\n{3,}/g, '\n\n');
+  return settled ? out.trim() : out;
+}
+
 export function partitionRoomTraceSteps(
   rawSteps: readonly RoomTraceStep[] | undefined,
   fallbackText: string,
+  options?: { settled?: boolean },
 ): {
   processSteps: RoomTraceStep[];
   trailingText: string;
   hasInterleavedText: boolean;
 } {
-  const steps = Array.isArray(rawSteps)
-    ? rawSteps.filter((step) => {
-        if (!step) return false;
-        if (step.kind === 'thinking' || step.kind === 'text') return Boolean(step.text?.trim());
-        return Boolean(step.name);
-      })
-    : [];
+  const settled = options?.settled ?? true;
+  const cleanFallback = stripLiveBoardProtocolText(fallbackText, { settled });
+  const steps: RoomTraceStep[] = [];
+  if (Array.isArray(rawSteps)) {
+    for (let i = 0; i < rawSteps.length; i += 1) {
+      const step = rawSteps[i];
+      if (!step) continue;
+      if (step.kind === 'text') {
+        const cleaned = stripLiveBoardProtocolText(step.text || '', { settled: settled || i < rawSteps.length - 1 });
+        if (cleaned.trim()) steps.push({ ...step, text: cleaned });
+      } else if (step.kind === 'thinking') {
+        if (step.text?.trim()) steps.push(step);
+      } else if (step.name) {
+        steps.push(step);
+      }
+    }
+  }
 
   const hasInterleavedText = steps.some((step) => step.kind === 'text');
   if (!hasInterleavedText) {
     return {
       processSteps: steps,
-      trailingText: fallbackText,
+      trailingText: cleanFallback,
       hasInterleavedText: false,
     };
   }
@@ -659,13 +741,39 @@ export function partitionRoomTraceSteps(
     };
   }
 
-  const processSteps = steps.slice(0, lastWorkIndex + 1);
-  const trailingText = steps
+  let processSteps = steps.slice(0, lastWorkIndex + 1);
+  let trailingText = steps
     .slice(lastWorkIndex + 1)
     .filter((s): s is Extract<RoomTraceStep, { kind: 'text' }> => s.kind === 'text')
     .map((s) => s.text.trim())
     .filter(Boolean)
     .join('\n\n');
+
+  // Self-heal legacy persisted turns where earlier tool calls were appended after the final answer
+  // (leaving no trailing text after the last tool, while the sole/final text step holds the reply).
+  const trimmedFallback = fallbackText.trim();
+  if (options?.settled && !trailingText && trimmedFallback) {
+    let lastTextIndex = -1;
+    for (let i = processSteps.length - 1; i >= 0; i -= 1) {
+      if (processSteps[i].kind === 'text') {
+        lastTextIndex = i;
+        break;
+      }
+    }
+    if (lastTextIndex >= 0) {
+      const afterLastText = processSteps.slice(lastTextIndex + 1);
+      const onlyTrailingTools = afterLastText.length > 0 && afterLastText.every((s) => s.kind === 'tool');
+      const lastTextStep = processSteps[lastTextIndex];
+      const allProcessText = processSteps
+        .filter((s): s is Extract<RoomTraceStep, { kind: 'text' }> => s.kind === 'text')
+        .map((s) => s.text.trim())
+        .join('\n\n');
+      if (onlyTrailingTools && lastTextStep.kind === 'text' && (lastTextStep.text.trim() === trimmedFallback || allProcessText === trimmedFallback)) {
+        trailingText = lastTextStep.text.trim();
+        processSteps = processSteps.filter((_, idx) => idx !== lastTextIndex);
+      }
+    }
+  }
 
   return {
     processSteps,
@@ -743,6 +851,7 @@ export function resolveRoomLiveLabel(input: {
   hasText: boolean;
   todo?: TodoDetails | null;
   cwd?: string;
+  idleLabel?: string;
 }): string {
   const steps = normalizeTraceSteps(
     input.steps,
@@ -795,7 +904,7 @@ export function resolveRoomLiveLabel(input: {
     return '正在生成回复';
   }
 
-  return '正在等待成员响应';
+  return input.idleLabel || '正在等待成员响应';
 }
 
 function ThinkingStepRow({
@@ -809,19 +918,7 @@ function ThinkingStepRow({
   expanded: boolean;
   onToggle: () => void;
 }) {
-  const liveThoughtRef = useRef<HTMLParagraphElement | null>(null);
   const headline = useMemo(() => extractThoughtHeadline(step.text), [step.text]);
-  const liveExcerpt = useMemo(
-    () => (isLive ? extractLiveThoughtExcerpt(step.text) : ''),
-    [isLive, step.text],
-  );
-  const showLiveThought = Boolean(isLive && !expanded && liveExcerpt);
-
-  useLayoutEffect(() => {
-    const el = liveThoughtRef.current;
-    if (!el || !showLiveThought) return;
-    el.scrollTop = el.scrollHeight;
-  }, [showLiveThought, liveExcerpt]);
 
   return (
     <li className={`narrative-step is-thinking${isLive ? ' is-running' : ''}${expanded ? ' is-expanded' : ''}`}>
@@ -845,12 +942,6 @@ function ThinkingStepRow({
           {expanded && <ChevronDown className="narrative-step-chevron" aria-hidden="true" />}
         </button>
       </div>
-
-      {showLiveThought && (
-        <p ref={liveThoughtRef} className="narrative-step-thought">
-          {liveExcerpt}
-        </p>
-      )}
 
       {expanded && (
         <div className="narrative-step-body is-thought-surface">
@@ -959,6 +1050,8 @@ export function TeamWorkstreamBlock({
   hasText,
   cwd,
   mentionNames,
+  controlledOpen,
+  onOpenChange,
 }: {
   steps?: readonly RoomTraceStep[];
   thinking: string;
@@ -968,6 +1061,8 @@ export function TeamWorkstreamBlock({
   elapsedSec?: number;
   cwd?: string;
   mentionNames?: readonly string[];
+  controlledOpen?: boolean | null;
+  onOpenChange?: (open: boolean) => void;
 }) {
   const [groupExpandedOverride, setGroupExpandedOverride] = useState<boolean | null>(null);
   const [expandedSteps, setExpandedSteps] = useState<Record<string, boolean>>({});
@@ -998,21 +1093,22 @@ export function TeamWorkstreamBlock({
   if (steps.length === 0) return null;
 
   const hasNotes = timelineGroups.some((g) => g.kind === 'note');
-  const toggleStep = (key: string) => {
-    setExpandedSteps((prev) => ({ ...prev, [key]: !prev[key] }));
+  const toggleStep = (key: string, initiallyOpen = false) => {
+    setExpandedSteps((prev) => ({ ...prev, [key]: !(prev[key] ?? initiallyOpen) }));
   };
 
   const renderWorkStep = (step: Exclude<RoomTraceStep, { kind: 'text' }>, index: number) => {
     const isTail = index === steps.length - 1;
     if (step.kind === 'thinking') {
       const isLiveThinking = isStreaming && !hasText && isTail;
+      const stateKey = (isLiveThinking ? 'live:' : 'past:') + step.id;
       return (
         <ThinkingStepRow
           key={step.id}
           step={step}
           isLive={isLiveThinking}
-          expanded={Boolean(expandedSteps[step.id])}
-          onToggle={() => toggleStep(step.id)}
+          expanded={expandedSteps[stateKey] ?? isLiveThinking}
+          onToggle={() => toggleStep(stateKey, isLiveThinking)}
         />
       );
     }
@@ -1030,10 +1126,51 @@ export function TeamWorkstreamBlock({
 
   // Single work step renders directly without a redundant collapsible wrapper, matching NarrativeWorkstream.
   if (steps.length === 1 && steps[0].kind !== 'text') {
+    const step = steps[0];
+    if (step.kind === 'thinking') {
+      const isLiveThinking = isStreaming && !hasText;
+      const stateKey = (isLiveThinking ? 'live:' : 'past:') + step.id;
+      const expanded = controlledOpen !== undefined && controlledOpen !== null
+        ? controlledOpen
+        : (expandedSteps[stateKey] ?? isLiveThinking);
+      return (
+        <section className={`narrative-stream${isStreaming ? ' is-live' : ''}`} aria-label="执行进展">
+          <div className="narrative-group is-flat">
+            <ul className="narrative-flat-list">
+              <ThinkingStepRow
+                key={step.id}
+                step={step}
+                isLive={isLiveThinking}
+                expanded={expanded}
+                onToggle={() => {
+                  if (onOpenChange) onOpenChange(!expanded);
+                  else toggleStep(stateKey, isLiveThinking);
+                }}
+              />
+            </ul>
+          </div>
+        </section>
+      );
+    }
+    const expanded = controlledOpen !== undefined && controlledOpen !== null
+      ? controlledOpen
+      : Boolean(expandedSteps[step.id]);
     return (
       <section className={`narrative-stream${isStreaming ? ' is-live' : ''}`} aria-label="执行进展">
         <div className="narrative-group is-flat">
-          <ul className="narrative-flat-list">{renderWorkStep(steps[0], 0)}</ul>
+          <ul className="narrative-flat-list">
+            <ToolStepRow
+              key={step.id}
+              step={step}
+              isStreaming={isStreaming}
+              cwd={cwd}
+              expanded={expanded}
+              onToggle={() => {
+                if (onOpenChange) onOpenChange(!expanded);
+                else toggleStep(step.id);
+              }}
+            />
+          </ul>
         </div>
       </section>
     );
@@ -1042,7 +1179,13 @@ export function TeamWorkstreamBlock({
   // Keep the workstream open throughout live streaming (identical to Conversation's
   // NarrativeProcessJournal); collapse automatically only once the turn settles with a final answer.
   const defaultOpen = isStreaming || !hasText;
-  const groupOpen = groupExpandedOverride !== null ? groupExpandedOverride : defaultOpen;
+  const effectiveOverride = controlledOpen !== undefined ? controlledOpen : groupExpandedOverride;
+  const groupOpen = effectiveOverride !== null ? effectiveOverride : defaultOpen;
+  const toggleGroupOpen = () => {
+    const next = !groupOpen;
+    if (onOpenChange) onOpenChange(next);
+    else setGroupExpandedOverride(next);
+  };
   const summary = summarizeRoomWorkstream(steps, isStreaming, cwd);
   const isRunning = isStreaming;
 
@@ -1054,7 +1197,7 @@ export function TeamWorkstreamBlock({
             type="button"
             className="narrative-group-trigger"
             aria-expanded={groupOpen}
-            onClick={() => setGroupExpandedOverride(!groupOpen)}
+            onClick={toggleGroupOpen}
           >
             <span className={`narrative-icon is-${summary.icon}`} aria-hidden="true">
               <StepGlyph kind={summary.icon} />
@@ -1087,7 +1230,7 @@ export function TeamWorkstreamBlock({
                 <button
                   type="button"
                   className="narrative-collapse-foot"
-                  onClick={() => setGroupExpandedOverride(false)}
+                  onClick={() => (onOpenChange ? onOpenChange(false) : setGroupExpandedOverride(false))}
                 >
                   <ChevronUp aria-hidden="true" />
                   <span>收起过程</span>

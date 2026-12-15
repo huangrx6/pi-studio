@@ -25,7 +25,11 @@ function harness() {
   };
   const call = (kind, ...args) => { const pending = deferred(); calls[kind].push({ ...pending, args }); return pending.promise; };
   const module = { exports: {} };
-  const jsx = (type, props, key) => ({ type, props, key });
+  const jsx = (type, props, key) => ({
+    type, key,
+    props: type === 'dialog' && typeof props.children === 'function'
+      ? { ...props, children: props.children(props.onClose) } : props,
+  });
   const source = fs.readFileSync(new URL('../../web/src/features/mcp/McpDetailDialog.tsx', import.meta.url), 'utf8');
   vm.runInNewContext(ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX } }).outputText, {
     module, exports: module.exports,

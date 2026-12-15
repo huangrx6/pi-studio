@@ -267,7 +267,7 @@ class WorkspacesRepo {
   }
 
   listWorkspaces() {
-    const { isManagedPlanPath } = require('../../domains/plans/index.cjs');
+    const { isManagedPlanPath } = require('../studio-paths.cjs');
     return this.db.prepare(`
       SELECT cwd, name, hidden, position, created_at, updated_at
       FROM workspaces ORDER BY position ASC, name COLLATE NOCASE ASC

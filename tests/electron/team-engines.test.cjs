@@ -8,6 +8,7 @@ const test = require('node:test');
 const { getStudioDatabase, closeStudioDatabase } = require('../../electron/main/core/studio-db.cjs');
 const {
   createThread,
+  createAndStartThread,
   discoverLocalEngines,
   dispatchThread,
   executeAcpAdapter,
@@ -278,6 +279,7 @@ test('orchestrator executes external stream-json CLI in isolated Worktree, persi
 
   // Create a real mock OpenCode CLI executable script emitting NDJSON events & modifying index.js.
   const mockBin = path.join(dir, 'mock-opencode');
+  const argvFile = path.join(dir, 'invocation.json');
   fs.writeFileSync(
     mockBin,
     `#!${process.execPath}
@@ -287,6 +289,7 @@ if (process.argv.includes('--version')) {
   console.log('opencode 1.2.3-mock');
   process.exit(0);
 }
+fs.writeFileSync(${JSON.stringify(argvFile)}, JSON.stringify(process.argv.slice(2)));
 fs.writeFileSync(path.join(process.cwd(), 'index.js'), 'export const answer = 42;\\n', 'utf8');
 console.log(JSON.stringify({ type: 'reasoning', part: { sessionID: 'ses_mock_001', text: '先检查 index.js 并更新常量。' } }));
 console.log(JSON.stringify({ type: 'tool_use', part: { sessionID: 'ses_mock_001', callID: 'call_1', tool: 'edit', state: { input: { path: 'index.js' } } } }));
@@ -296,22 +299,28 @@ console.log(JSON.stringify({ type: 'step_finish', part: { sessionID: 'ses_mock_0
     { mode: 0o755 },
   );
 
+  const advisor = saveTeamBot({ name: '测试顾问', instructions: '核对边界情况' });
   const bot = saveTeamBot({
     name: 'OpenCode 执行员',
+    description: '维护常量定义',
+    instructions: '只改目标文件',
     engineId: 'opencode',
     engineModel: 'opencode-go/deepseek-v4.1-flash',
     defaultIsolation: 'worktree',
     customEngine: { binaryPath: mockBin },
   });
-  const thread = createThread(repo, {
+  const thread = await createAndStartThread(repo, {
     title: '把 answer 改为 42',
+    prompt: `请 #[agent:${advisor.id}|weave-09|测试顾问] 配合修改`,
     botPresetId: bot.id,
-    engineId: 'opencode',
-    isolation: 'worktree',
   });
-
-  dispatchThread(thread.id);
   await waitForTeamExecutionsForTest();
+  const argv = JSON.parse(fs.readFileSync(argvFile, 'utf8'));
+  assert.equal(argv[argv.indexOf('--model') + 1], bot.engineModel);
+  assert.match(argv.at(-1), /OpenCode 执行员\n维护常量定义/);
+  assert.match(argv.at(-1), /只改目标文件/);
+  assert.match(argv.at(-1), /核对边界情况/);
+  assert.doesNotMatch(argv.at(-1), /#\[agent:/);
 
   const finished = getThread(thread.id);
   assert.equal(finished.displayState, 'ready');
@@ -503,8 +512,7 @@ test('teamSettings persists orchestration policies and per-engine preferences, a
   const saved = saveTeamSettings({
     maxConcurrentTasks: 5,
     globalConcurrencyCap: 12,
-    maxRoomRelayDepth: 3,
-    autoDispatchDag: false,
+    maxAutoRelays: 3,
     autoReviewOnComplete: true,
     defaultReviewerBotId: 'reviewer-1',
     autoCleanupWorktreeOnDelivery: false,
@@ -526,8 +534,8 @@ test('teamSettings persists orchestration policies and per-engine preferences, a
 
   assert.equal(saved.maxConcurrentTasks, 5);
   assert.equal(saved.globalConcurrencyCap, 12);
-  assert.equal(saved.maxRoomRelayDepth, 3);
-  assert.equal(saved.autoDispatchDag, false);
+  assert.equal(saved.maxAutoRelays, 3);
+  assert.equal(saved.autoDispatchDag, undefined);
   assert.equal(saved.autoReviewOnComplete, true);
   assert.equal(saved.defaultReviewerBotId, 'reviewer-1');
   assert.equal(saved.autoCleanupWorktreeOnDelivery, false);
@@ -540,7 +548,7 @@ test('teamSettings persists orchestration policies and per-engine preferences, a
   assert.equal(saved.engines['non-existent-engine'], undefined);
 
   const reloaded = getTeamSettings();
-  assert.equal(reloaded.maxRoomRelayDepth, 3);
+  assert.equal(reloaded.maxAutoRelays, 3);
   assert.equal(reloaded.engines.opencode.enabled, false);
 
   // Builtin engine probe is always ready.
@@ -611,7 +619,7 @@ test('teamSettings persists orchestration policies and per-engine preferences, a
   assert.equal(brokenHealth.authDetail.includes('missing runtime lib'), true);
 });
 
-test('CLI invocation builders, Pi CLI JSON parser, stdio MCP forwarder, @all mentions, and queued extraNote work end-to-end', async (t) => {
+test('CLI invocation builders, Pi CLI JSON parser, and stdio MCP forwarder work end-to-end', async (t) => {
   const { repo } = createFixture(t);
   const { getEngineSpec } = require('../../electron/main/domains/team/engines/catalog.cjs');
   const {
@@ -621,7 +629,6 @@ test('CLI invocation builders, Pi CLI JSON parser, stdio MCP forwarder, @all men
   const {
     issueTaskMcpBridgeGrant,
   } = require('../../electron/main/domains/team/engines/team-mcp-bridge.cjs');
-  const { extractMentionedBots } = require('../../electron/main/domains/team/team-mailbox.cjs');
 
   // 1. Codex 0.173+ flags: never emits removed --full-auto, supports resume & non-git --skip-git-repo-check.
   const codexFresh = buildStreamCliInvocation(getEngineSpec('codex'), {
@@ -728,19 +735,12 @@ test('CLI invocation builders, Pi CLI JSON parser, stdio MCP forwarder, @all men
   assert.ok(listBlackboardEntries(thread.id).some((e) => e.key === 'stdio_check' && e.summary.includes('stdio 桥接实测通过')));
 });
 
-test('bounded stream/PTY buffers, process-group abort, discovery override cache, and stuck room-stream recovery hold under stress', async (t) => {
+test('bounded stream/PTY buffers, process-group abort, and discovery override cache hold under stress', async (t) => {
   const { dir, repo } = createFixture(t);
   const { createTailBuffer, truncateToolArguments } = require('../../electron/main/domains/team/engines/adapters/process-utils.cjs');
   const { createStreamAccumulator, executeStreamCliAdapter } = require('../../electron/main/domains/team/engines/adapters/stream-cli-adapter.cjs');
   const { executePtyAdapter } = require('../../electron/main/domains/team/engines/adapters/pty-adapter.cjs');
   const { discoverLocalEngines, clearEngineDiscoveryCache } = require('../../electron/main/domains/team/engines/discovery.cjs');
-  const { postRoomMessage } = require('../../electron/main/domains/team/team-mailbox.cjs');
-  const {
-    recoverTeamTasksOnStartup,
-    setAutoReviewerForTest,
-    stopTeamTask,
-    triggerTaskAutoReview,
-  } = require('../../electron/main/domains/team/team-orchestrator.cjs');
 
   // 1. Bounded tail buffer & stream accumulator under 5,000 lines (>1MB) + huge tool arguments.
   const tail = createTailBuffer(1_000, '\n');
@@ -897,9 +897,7 @@ test('ACP session pool reuses warm subprocess across turns and bridges live huma
   const { dir, repo } = createFixture(t, { withGit: false });
   const {
     getAcpPoolStats,
-    replyEscalationMessage,
     shutdownAcpSessions,
-    teamSetRoomBots,
   } = require('../../electron/main/domains/team/index.cjs');
   t.after(() => shutdownAcpSessions());
 
@@ -1248,6 +1246,8 @@ test('ACP permission allowAllTurn & updateActiveAcpTurnPermissionMode upgrade ac
     onAutoApproved(label) { autoApprovedLabel = label; },
     resolve(res) { autoOutcome = res; },
   });
+  assert.equal(updateActiveAcpTurnPermissionMode('bot-live-2', 'workspace_auto'), 0);
+  assert.equal(autoOutcome, null);
   assert.equal(updateActiveAcpTurnPermissionMode('bot-live-2', 'full_auto'), 1);
   assert.equal(autoApprovedLabel, 'Allow');
   assert.deepEqual(autoOutcome, { outcome: { outcome: 'selected', optionId: 'allow-once' } });
@@ -1259,7 +1259,8 @@ test('stream-cli and ACP adapters preserve chronological thinking -> tool -> thi
 
   // 1. Stream-CLI accumulator preserves interleaved thinking, toolCall, and intermediate text chronologically.
   const acc = createStreamAccumulator('inspect');
-  acc.ingestLine(JSON.stringify({ type: 'reasoning', part: { text: 'First plan' } }));
+  const firstPlan = 'First plan ' + '长段落 '.repeat(17_000) + 'end';
+  acc.ingestLine(JSON.stringify({ type: 'reasoning', part: { text: firstPlan } }));
   acc.ingestLine(JSON.stringify({
     type: 'tool_use',
     part: { callID: 't1', tool: 'read', state: { input: { path: 'src/a.ts' }, status: 'completed', output: 'ok' } },
@@ -1274,7 +1275,7 @@ test('stream-cli and ACP adapters preserve chronological thinking -> tool -> thi
     ['thinking', 'toolCall', 'text', 'thinking', 'text'],
     'Intermediate text and latest thinking must remain strictly chronological',
   );
-  assert.equal(streamBlocks[0].thinking, 'First plan');
+  assert.equal(streamBlocks[0].thinking, firstPlan);
   assert.equal(streamBlocks[2].text, 'Intermediate progress note');
   assert.equal(streamBlocks[3].thinking, 'Latest thought after reading');
   assert.equal(streamBlocks[4].text, 'Done.');
@@ -1293,7 +1294,7 @@ rl.on('line', (line) => {
   } else if (msg.method === 'session/new') {
     send({ jsonrpc: '2.0', id: msg.id, result: { sessionId: 'acp-chron-1' } });
   } else if (msg.method === 'session/prompt') {
-    send({ jsonrpc: '2.0', method: 'session/update', params: { update: { sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: 'Initial thought' } } } });
+    send({ jsonrpc: '2.0', method: 'session/update', params: { update: { sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: 'Initial thought' + 'long '.repeat(15_000) + 'end' } } } });
     send({ jsonrpc: '2.0', method: 'session/update', params: { update: { sessionUpdate: 'tool_call', toolCallId: 'tc-1', kind: 'read', title: 'File src/App.swift', locations: [{ path: 'src/App.swift' }], status: 'in_progress' } } });
     send({ jsonrpc: '2.0', method: 'session/update', params: { update: { sessionUpdate: 'tool_call_update', toolCallId: 'tc-1', status: 'completed', content: [{ type: 'content', content: { type: 'text', text: 'struct App {}' } }] } } });
     send({ jsonrpc: '2.0', method: 'session/update', params: { update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Progress update 1' } } } });
@@ -1321,10 +1322,49 @@ rl.on('line', (line) => {
     acpBlocks.map((b) => b.type),
     ['thinking', 'toolCall', 'text', 'thinking', 'text'],
   );
-  assert.equal(acpBlocks[0].thinking, 'Initial thought');
+  assert.equal(acpBlocks[0].thinking, 'Initial thought' + 'long '.repeat(15_000) + 'end');
   assert.equal(acpBlocks[1].kind, 'read');
   assert.equal(acpBlocks[1].arguments.path, 'src/App.swift');
   assert.equal(acpBlocks[2].text, 'Progress update 1');
   assert.equal(acpBlocks[3].thinking, 'Second thought at bottom');
   assert.equal(acpBlocks[4].text, 'All checked.');
+});
+
+test('Pi Studio adapter keeps earlier tool calls before the final answer text', () => {
+  const { assembleFinalTranscriptBlocks } = require('../../electron/main/domains/team/engines/adapters/pi-studio-adapter.cjs');
+  const tool = { type: 'toolCall', id: 'bash-1', name: 'bash', arguments: { command: 'pwd' }, status: 'completed', output: '/repo' };
+  const toolProgress = new Map([['bash-1', tool]]);
+
+  // Case 1: live transcript.appended captured both turns; settled.answer only holds the final turn.
+  const ordered = assembleFinalTranscriptBlocks({
+    committedTurns: [
+      [{ type: 'thinking', thinking: 'check cwd' }, { type: 'toolCall', id: 'bash-1', name: 'bash', arguments: { command: 'pwd' } }],
+      [{ type: 'thinking', thinking: 'path exists' }, { type: 'text', text: 'Final answer.' }],
+    ],
+    combinedBlocks: [{ type: 'thinking', thinking: 'path exists' }, { type: 'text', text: 'Final answer.' }],
+    toolProgress,
+  });
+  assert.deepEqual(ordered.map((b) => b.type), ['thinking', 'toolCall', 'thinking', 'text']);
+  assert.equal(ordered[1].output, '/repo');
+  assert.equal(ordered[3].text, 'Final answer.');
+
+  // Case 2: committedTurns empty (e.g. non-watched run); missing toolProgress entries are prepended before the final answer.
+  const fallback = assembleFinalTranscriptBlocks({
+    committedTurns: [],
+    combinedBlocks: [{ type: 'thinking', thinking: 'path exists' }, { type: 'text', text: 'Final answer.' }],
+    toolProgress,
+  });
+  assert.deepEqual(fallback.map((b) => b.type), ['toolCall', 'thinking', 'text']);
+  assert.equal(fallback[2].text, 'Final answer.');
+});
+
+test('Weave surfaces Durable failure details in both string and object form without bearer values', () => {
+  const { submissionFailure } = require('../../electron/main/domains/team/engines/adapters/pi-studio-adapter.cjs');
+  const fallback = '执行未完成（model_error）';
+  const message = 'Provider is not configured: opencode-go';
+  assert.equal(submissionFailure(message, fallback), message);
+  assert.equal(submissionFailure({ message }, fallback), message);
+  assert.equal(submissionFailure(' ', fallback), fallback);
+  assert.equal(submissionFailure({}, fallback), fallback);
+  assert.doesNotMatch(submissionFailure('Authorization: Bearer fakeTestValue12345678901234567890', fallback), /fakeTestValue/);
 });

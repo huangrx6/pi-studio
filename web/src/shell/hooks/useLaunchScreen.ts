@@ -23,12 +23,12 @@ export function useLaunchScreen(viewReady: boolean, wallpaperUrl: string | undef
       }
       if (!current || !screen.isConnected || screen.dataset.leaving) return;
       screen.dataset.leaving = 'true';
-      if (!reducedMotion.matches) {
+      if (!reducedMotion.matches && document.documentElement.dataset.reducedMotion !== 'true') {
         const fade = screen.animate([
-          { opacity: 1, transform: 'scale(1)' },
-          { opacity: 0, transform: 'scale(1.028)' },
+          { opacity: 1 },
+          { opacity: 0 },
         ], {
-          duration: 260,
+          duration: 170,
           easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
           fill: 'forwards',
         });

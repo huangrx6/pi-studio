@@ -68,7 +68,7 @@
 }
 .extension-data-error button:hover { border-color: var(--accent-border); color: var(--accent-foreground); }
 .extension-data-error button svg { width: var(--icon-xs); height: var(--icon-xs); }
-.extension-badge { display: inline-flex; width: max-content; max-width: 100%; align-items: center; min-height: 22px; padding: 0 7px; border: 1px solid var(--border); border-radius: var(--radius-round); background: var(--surface-soft); color: var(--muted); font-size: var(--text-caption); font-weight: var(--weight-semibold); }
+.extension-badge { display: inline-flex; width: max-content; max-width: 100%; align-items: center; min-height: 22px; padding: 0 7px; border: 1px solid var(--border); border-radius: var(--radius-tag); background: var(--surface-soft); color: var(--muted); font-size: var(--text-caption); font-weight: var(--weight-semibold); }
 .extension-badge.is-info { border-color: var(--info-border); background: var(--info-soft); color: var(--info); }
 .extension-badge.is-success { border-color: var(--success-border); background: var(--success-soft); color: var(--success); }
 .extension-badge.is-warning { border-color: var(--warning-border); background: var(--warning-soft); color: var(--warning); }

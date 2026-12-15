@@ -1,13 +1,11 @@
 import { emptyProviderQuota } from '../../types/provider-quota';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
-import type { ChatMessage, ComposerAttachment } from '../../types/chat-types';
 import type { ConversationPage } from '../../types/durable-types';
 import type { ModelSelection, ModelOption } from '../../types/model-types';
 import type { TokenField, TokenUnit } from '../../shared/lib/token-units';
 import type { ModalDismiss } from '../../shared/ui/useModalDialog';
 import type { OutlineData } from '../../features/conversation/outline/outline-model';
-import type { ContextPolicy } from '../../features/conversation/composer/ContextUsageChip';
 import type { SubagentChild } from '../../types/subagent-types';
 import type {
   ExtensionHostItem,
@@ -16,7 +14,6 @@ import type {
   OfficialExtensionCatalogSnapshot,
 } from '../../types/extension-types';
 import type {
-  ModelSettingsFocus,
   ProviderCatalogState,
   ProviderDiscoveryState,
   ProviderModelInfo,
@@ -24,7 +21,7 @@ import type {
 import { emptyCustomModelConfig, emptyMediaModels } from '../../features/models/model-settings-types';
 import { compactWorkspaceParent, shortenHomePath } from '../../shared/lib/workspace-path';
 import type { McpInfo, McpTestResult, PiWorkspace, SettingsEditor, SettingsSnapshot, SkillInfo } from '../layout/app-types';
-import type { PluginWorkspaceSection, SettingsDestination, SettingsTab } from '../layout/app-shell-config';
+import type { PluginWorkspaceSection, SettingsTab } from '../layout/app-shell-config';
 import { readCachedNavigation } from '../layout/navigation-persistence';
 import type { useActionConfirmation } from '../../shared/ui/ConfirmDialog';
 import type { createSettingsDraftGuard } from '../../shared/settings/settings-draft-guard';

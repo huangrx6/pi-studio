@@ -1,6 +1,7 @@
-import { useEffect, useId, useRef, useState } from 'react';
-import { Check, ChevronDown, Trash2 } from 'lucide-react';
-import avatars from '../../../../assets/settings/subagent-avatars.json' with { type: 'json' };
+import { type ReactNode, memo, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { ChevronDown } from 'lucide-react';
+import { avatars } from './role-avatars';
+import { AgentAvatarGrid } from './AgentAvatarGrid';
 import { SettingsDialog } from '../../shared/settings/SettingsDialog';
 import { isComposingKey } from '../../shared/lib/keyboard-navigation';
 import { Select, type SelectOption } from '../../shared/ui/Select';
@@ -12,7 +13,8 @@ import type { ModalDismiss } from '../../shared/ui/useModalDialog';
 import type { SubagentProfile, SubagentProfileResources, SubagentRuntimeOverrides } from '../../types/subagent-types';
 import { roleThinkingError, RoleRuntimeFields, RoleThinkingField, RoleToolAccess, usesFileTools } from './RoleRuntimeFields';
 import { SubagentAvatar } from './SubagentAvatar';
-import { replaceSubagentProfiles, refreshSubagentProfiles } from './useSubagentProfiles';
+import './styles/subagent-settings.css';
+import './styles/subagent-profiles.css';
 
 type Option = { id: string; name: string };
 type SelectionMode = 'inherit' | 'picked' | 'none';
@@ -30,23 +32,17 @@ function profileSignature(role: SubagentProfile) {
   });
 }
 
-const avatarGroups = [
-  { id: 'girls', label: '女生' }, { id: 'boys', label: '男生' }, { id: 'animals', label: '动物' },
-] as const;
-
-function RoleIdentity({ value, name, onChange, onNameChange }: {
+const RoleIdentity = memo(function RoleIdentity({ value, name, onChange, onNameChange }: {
   value: string; name: string; onChange: (id: string) => void; onNameChange: (name: string) => void;
 }) {
-  const selected = avatarGroups.find(group => Object.hasOwn(avatars[group.id], value)) || avatarGroups[0];
   const [open, setOpen] = useState(false);
-  const [group, setGroup] = useState<keyof typeof avatars>(selected.id);
   const trigger = useRef<HTMLButtonElement>(null);
   const picker = useRef<HTMLDivElement>(null);
   const pickerId = useId();
-  const labels: Record<string, string> = avatars[selected.id];
   useEffect(() => {
-    if (open) picker.current?.querySelector<HTMLButtonElement>('.role-avatar-categories [aria-pressed=true]')?.focus({ preventScroll: true });
+    if (open) picker.current?.querySelector<HTMLInputElement>('input:checked')?.focus({ preventScroll: true });
   }, [open]);
+
   function closePicker() {
     setOpen(false);
     trigger.current?.focus({ preventScroll: true });
@@ -58,30 +54,22 @@ function RoleIdentity({ value, name, onChange, onNameChange }: {
       closePicker();
     }
   }}>
-    <label className="role-field">角色名称<input required maxLength={48} value={name} placeholder="例如，代码审阅"
+    <label className="role-field">角色名称<input required maxLength={100} value={name} placeholder="例如，代码审阅"
       onChange={event => onNameChange(event.target.value)} /></label>
     <div className="role-avatar-field">
       <span className="role-field-label">头像</span>
       <button ref={trigger} type="button" className="role-avatar-trigger" aria-expanded={open} aria-describedby={`${pickerId}-current`}
-        aria-controls={open ? pickerId : undefined} title={labels[value]} onClick={() => {
-          if (!open) setGroup(selected.id);
-          setOpen(!open);
-        }}>
+        aria-controls={open ? pickerId : undefined} title={avatars[value]}
+        onClick={() => setOpen(prev => !prev)}>
         <SubagentAvatar id={value} /><span>更换头像</span><ChevronDown aria-hidden="true" />
       </button>
-      <span id={`${pickerId}-current`} className="sr-only">当前头像：{labels[value] || '默认头像'}</span>
+      <span id={`${pickerId}-current`} className="sr-only">当前头像：{avatars[value] || '默认头像'}</span>
     </div>
     {open && <div className="role-avatar-picker" id={pickerId} ref={picker}>
-      <div className="settings-segments role-avatar-categories" role="group" aria-label="头像分类">{avatarGroups.map(item =>
-        <button type="button" key={item.id} aria-pressed={group === item.id} onClick={() => setGroup(item.id)}>{item.label}</button>)}</div>
-      <div className="role-avatar-grid" role="group" aria-label="内置头像">{Object.entries(avatars[group]).map(([id, label]) =>
-        <button type="button" key={id} aria-label={label} title={label} aria-pressed={value === id} onClick={() => {
-          onChange(id);
-          closePicker();
-        }}><SubagentAvatar id={id} />{value === id && <Check aria-hidden="true" />}</button>)}</div>
+      <AgentAvatarGrid label="内置头像" value={value} onChange={onChange} onConfirm={closePicker} />
     </div>}
   </div>;
-}
+});
 function selectOptions(options: Option[], current: string, inheritedLabel: string): SelectOption[] {
   return [
     { value: '', label: inheritedLabel },
@@ -120,12 +108,23 @@ function ResourceField({ title, description, mode, value, options, onMode, onCha
   </section>;
 }
 
-export function SubagentProfileEditor({ initial, cwd, onClose }: { initial: SubagentProfile; cwd: string; onClose: () => void }) {
+export function SubagentProfileEditor({ initial, cwd, onClose, onSave, children, executionDirty, confirmAutomatic, invalidBinding, resources: provided }: {
+  initial: SubagentProfile;
+  cwd: string;
+  onClose: () => void;
+  onSave: (profile: SubagentProfile) => Promise<void>;
+  children?: ReactNode;
+  executionDirty?: boolean;
+  confirmAutomatic?: boolean;
+  invalidBinding?: boolean;
+  resources?: SubagentProfileResources | null;
+}) {
   const showToast = useSettingsToast();
   const [draft, setDraft] = useState(initial);
   const [mcpMode, setMcpMode] = useState(() => selectionMode(initial.mcpServers));
   const [skillMode, setSkillMode] = useState(() => selectionMode(initial.skills));
-  const [resources, setResources] = useState<SubagentProfileResources | null>(null);
+  const [loaded, setResources] = useState<SubagentProfileResources | null>(null);
+  const resources = provided ?? loaded;
   const [loadError, setLoadError] = useState('');
   const [retry, setRetry] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -139,21 +138,27 @@ export function SubagentProfileEditor({ initial, cwd, onClose }: { initial: Suba
   };
   const supportedThinking = resources?.models.find(model => model.id === (draft.model || resources.defaults.defaultModel))?.thinkingLevels;
   const defaultModel = resources?.models.find(model => model.id === resources.defaults.defaultModel)?.name || resources?.defaults.defaultModel;
-  const dirty = profileSignature(profile) !== profileSignature(initial)
-    || mcpMode !== selectionMode(initial.mcpServers) || skillMode !== selectionMode(initial.skills);
+  const initialSignature = useMemo(() => profileSignature(initial), [initial]);
+  const initialMcpMode = useMemo(() => selectionMode(initial.mcpServers), [initial]);
+  const initialSkillMode = useMemo(() => selectionMode(initial.skills), [initial]);
+  const dirty = Boolean(executionDirty) || profileSignature(profile) !== initialSignature
+    || mcpMode !== initialMcpMode || skillMode !== initialSkillMode;
   useSettingsDraftGuard({ label: '子智能体角色', dirty });
   useEffect(() => {
+    if (provided) return;
     let current = true;
     setLoadError('');
     setResources(null);
     window.piApi.subagentProfileResources(cwd).then(result => { if (current) setResources(result); })
       .catch(cause => { if (current) setLoadError(errorText(cause)); });
     return () => { current = false; };
-  }, [cwd, retry]);
+  }, [cwd, retry, provided]);
 
-  function update<K extends keyof SubagentProfile>(field: K, value: SubagentProfile[K]) {
+  const update = useCallback(<K extends keyof SubagentProfile>(field: K, value: SubagentProfile[K]) => {
     setDraft(previous => ({ ...previous, [field]: value }));
-  }
+  }, []);
+  const handleAvatarChange = useCallback((id: string) => update('avatarId', id), [update]);
+  const handleNameChange = useCallback((nextName: string) => update('name', nextName), [update]);
 
   function changeOverride<K extends keyof SubagentRuntimeOverrides>(key: K, value: SubagentRuntimeOverrides[K]) {
     setDraft(previous => {
@@ -167,47 +172,43 @@ export function SubagentProfileEditor({ initial, cwd, onClose }: { initial: Suba
     }
   }
 
-  async function persist(dismiss: ModalDismiss, remove = false) {
+  async function persist(dismiss: ModalDismiss) {
     if (busy) return;
-    if (remove) {
-      if (!await confirmation.confirm({ title: '删除这个子智能体？', description: '对话中的运行记录会保留。草稿里引用此角色的位置需要重新选择。', confirmLabel: '删除角色', tone: 'danger' })) return;
-    } else {
-      if (!(draft.name.trim() && draft.description.trim())) { showToast('请填写角色名称和职责描述。', 'error'); return; }
-      if (roleThinkingError(draft.runtimeOverrides, supportedThinking)) {
-        modelFields.current?.querySelector<HTMLButtonElement>('.role-thinking-field .pi-select-trigger')?.focus();
-        return;
-      }
-      if ((mcpMode === 'picked' && !draft.mcpServers?.length) || (skillMode === 'picked' && !draft.skills?.length)) {
-        showToast('请勾选至少一个资源，或将范围设为“不使用”。', 'error'); return;
-      }
+    if (!(draft.name.trim() && draft.description.trim())) { showToast('请填写角色名称和职责描述。', 'error'); return; }
+    if (roleThinkingError(draft.runtimeOverrides, supportedThinking)) {
+      modelFields.current?.querySelector<HTMLButtonElement>('.role-thinking-field .pi-select-trigger')?.focus();
+      return;
+    }
+    if ((mcpMode === 'picked' && !draft.mcpServers?.length) || (skillMode === 'picked' && !draft.skills?.length)) {
+      showToast('请勾选至少一个资源，或将范围设为“不使用”。', 'error'); return;
     }
     setBusy(true);
     try {
-      const rows = remove ? await window.piApi.removeSubagentProfile({ id: initial.id, revision: initial.revision })
-        : await window.piApi.saveSubagentProfile(profile);
-      replaceSubagentProfiles(rows);
+      await onSave({ ...profile, toolProfileId: profile.toolProfileId || '', permissionProfileId: profile.permissionProfileId || '' });
       await dismiss(onClose);
-      showToast(remove ? '子智能体已删除' : '子智能体已保存');
     } catch (cause) {
       showToast(errorText(cause), 'error');
       setBusy(false);
-      void refreshSubagentProfiles();
     }
   }
 
-  return <><SettingsDialog wide className="subagent-form-dialog" title={initial.id ? '编辑子智能体' : '新建子智能体'} action="保存" busy={busy}
-    loading={!resources && !loadError} unavailable={!resources} error={loadError || null}
+  return <><SettingsDialog layout="page" wide className="subagent-form-dialog" title={initial.id ? '编辑智能体' : '新建智能体'} action="保存"
+    confirmSave={confirmAutomatic && {
+      title: '启用全自动权限？', description: `「${draft.name.trim()}」执行任务时将减少逐项授权。请核对工作区与可用工具。`,
+      confirmLabel: '启用并保存',
+    }} busy={busy}
+    loading={!resources && !loadError} unavailable={!resources || invalidBinding} error={resources ? null : loadError || null}
     onClose={onClose} onSubmit={dismiss => void persist(dismiss)}
     onRequestClose={async dismiss => {
       if (!dirty || await confirmation.confirm({ title: '放弃未保存的角色更改？', description: '这次编辑还没有保存。', confirmLabel: '放弃更改', tone: 'danger' })) void dismiss(onClose);
     }}
-    footerHint={initial.id && (dismiss => <button type="button" className="role-delete" disabled={busy} onClick={() => void persist(dismiss, true)}><Trash2 />删除角色</button>)}>
-    {loadError && <button type="button" className="settings-outline" onClick={() => setRetry(value => value + 1)}>重新读取资源</button>}
+    >
+    {!resources && loadError && <button type="button" className="settings-outline" onClick={() => setRetry(value => value + 1)}>重新读取资源</button>}
     {resources && <div className="subagent-form role-editor">
       <section className="role-identity-section" aria-label="身份与职责">
-        <RoleIdentity value={draft.avatarId} name={draft.name} onChange={id => update('avatarId', id)}
-          onNameChange={name => update('name', name)} />
-        <label className="role-field">何时使用<input required maxLength={180} value={draft.description} placeholder="描述适合交给这个角色的任务"
+        <RoleIdentity value={draft.avatarId} name={draft.name} onChange={handleAvatarChange}
+          onNameChange={handleNameChange} />
+        <label className="role-field">职责描述<input required maxLength={500} value={draft.description} placeholder="描述适合交给这个角色的任务"
           onChange={event => update('description', event.target.value)} /></label>
         <label className="role-field">角色指令<textarea rows={3} maxLength={16000} value={draft.instructions} placeholder="说明工作方式和期望的输出"
           onChange={event => update('instructions', event.target.value)} /></label>
@@ -236,6 +237,7 @@ export function SubagentProfileEditor({ initial, cwd, onClose }: { initial: Suba
         {resources.permissionProfiles && <div className="role-editor-row role-runtime-wide-field"><span>权限方案</span><Select label="角色权限方案" value={draft.permissionProfileId || ''}
           options={selectOptions(resources.permissionProfiles, draft.permissionProfileId || '', '跟随当前工作区')} onChange={value => update('permissionProfileId', value || undefined)} /></div>}
       </RoleRuntimeFields>
+      {children}
     </div>}
   </SettingsDialog>{confirmation.dialog}</>;
 }

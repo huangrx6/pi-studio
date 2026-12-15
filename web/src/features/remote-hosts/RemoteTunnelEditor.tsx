@@ -81,6 +81,7 @@ export function RemoteTunnelEditor({
 
   return (
     <SettingsDialog
+      confirmSave={startAfterSave && { title: '保存并立即开启映射？', description: '将连接所选主机，并在本机启动此端口映射。', confirmLabel: '保存并开启' }}
       wide
       className="remote-tunnel-editor-dialog"
       title={tunnel ? '编辑端口映射' : '新建端口映射'}

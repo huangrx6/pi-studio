@@ -1,6 +1,5 @@
 import { useState } from 'react';
-import { Check, Edit3, MessageSquarePlus, Send, Trash2, X } from 'lucide-react';
-import { Select } from './Select';
+import { Check, Edit3, MessageSquarePlus, Send, Trash2 } from 'lucide-react';
 import { isComposingKey } from '../lib/keyboard-navigation';
 import type { ReviewAnnotation, ReviewSeverity } from '../../types/team';
 
@@ -69,22 +68,32 @@ export function DiffAnnotationEditor({
       <div className="diff-annot-editor-head">
         <span className="diff-annot-loc">
           <MessageSquarePlus size={13} aria-hidden="true" />
-          {filePath.split('/').pop()} {formatLineRange(startLine, endLine)}
-          {side === 'left' ? '（修改前）' : ''}
+          <strong>{filePath.split('/').pop()}</strong>
+          {startLine && <span>{formatLineRange(startLine, endLine)}</span>}
+          {side === 'left' && <span className="diff-annot-side-tag">修改前</span>}
         </span>
-        <Select
-          label="批注级别"
-          value={severity}
-          options={SEVERITY_OPTIONS}
-          onChange={(value) => setSeverity(value as ReviewSeverity)}
-        />
+        <div className="diff-annot-severity-group" role="radiogroup" aria-label="批注级别">
+          {SEVERITY_OPTIONS.map((option) => (
+            <button
+              key={option.value}
+              type="button"
+              role="radio"
+              aria-checked={severity === option.value}
+              className={`diff-annot-severity-btn is-${option.value}${severity === option.value ? ' is-active' : ''}`}
+              onClick={() => setSeverity(option.value)}
+            >
+              <i aria-hidden="true" />
+              {option.label}
+            </button>
+          ))}
+        </div>
       </div>
       <textarea
         autoFocus
-        rows={2}
+        rows={3}
         maxLength={4_000}
         value={body}
-        placeholder="写下你的修改意见或疑问…（Cmd/Ctrl + Enter 保存）"
+        placeholder="写下你的修改意见或疑问…"
         onChange={(e) => setBody(e.target.value)}
         onKeyDown={(e) => {
           if (!isComposingKey(e.nativeEvent) && (e.metaKey || e.ctrlKey) && e.key === 'Enter') {
@@ -96,20 +105,22 @@ export function DiffAnnotationEditor({
           }
         }}
       />
-      <div className="diff-annot-editor-actions">
-        <button type="button" className="text-button" onClick={onCancel}>
-          <X size={13} aria-hidden="true" />
-          取消
-        </button>
-        <button
-          type="button"
-          className="primary-button"
-          disabled={!body.trim() || busy}
-          onClick={() => void handleSave()}
-        >
-          <Send size={13} aria-hidden="true" />
-          {busy ? '保存中…' : submitLabel}
-        </button>
+      <div className="diff-annot-editor-foot">
+        <span className="diff-annot-shortcut">⌘/Ctrl + Enter 保存 · Esc 取消</span>
+        <div className="diff-annot-editor-actions">
+          <button type="button" className="diff-annot-cancel-btn" onClick={onCancel}>
+            取消
+          </button>
+          <button
+            type="button"
+            className="diff-annot-submit-btn"
+            disabled={!body.trim() || busy}
+            onClick={() => void handleSave()}
+          >
+            <Send size={12} aria-hidden="true" />
+            {busy ? '保存中…' : submitLabel}
+          </button>
+        </div>
       </div>
     </div>
   );

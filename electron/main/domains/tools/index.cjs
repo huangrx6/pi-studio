@@ -154,6 +154,8 @@ const exported = defineLazyFacade({
   wrapToolSearchExtension,
 }, [
   [() => require('./tool-selection.cjs'), [
+    'agentToolCatalog',
+    'temporaryCapabilitiesSnapshot',
     'readAgentToolSelection',
     'runtimeSelection',
     'saveInstalledToolSelection',
@@ -167,6 +169,7 @@ const exported = defineLazyFacade({
     'uncertainTool',
   ]],
   [() => require('./tool-profiles.cjs'), [
+    'deleteWorkspaceToolProfile',
     'getToolProfilesSnapshot',
     'matches',
   ]],

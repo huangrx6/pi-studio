@@ -24,7 +24,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { runInNewContext } from 'node:vm';
-import { normalizePreferences, PALETTE_PRESETS } from '../../web/src/shared/lib/preferences.ts';
+import { normalizePreferences, PALETTE_PRESETS, RADIUS_PRESETS } from '../../web/src/shared/lib/preferences.ts';
 import { applyStudioTheme, studioViewTokens } from '../../sdk/extensions/view-theme.mjs';
 const require = createRequire(import.meta.resolve('vite'));
 const postcss = require('postcss');
@@ -33,6 +33,26 @@ const paletteIds = PALETTE_PRESETS.map(preset => preset.id);
 const sourceFiles = fs.readdirSync('web/src', { recursive: true })
   .filter((file) => /\.(css|tsx|ts)$/.test(file))
   .map((file) => path.join('web/src', file));
+
+test('board widget instructions and bootstrap only use roles shared by the host across all palettes', () => {
+  const frame = fs.readFileSync('web/src/features/team/BoardWidgetFrame.tsx', 'utf8');
+  const forwarded = new Set(frame.match(/--[a-z-]+/g));
+  for (const file of ['tests/electron/helpers/board-legacy/board-director.cjs', 'electron/main/domains/team/board-widget.cjs']) {
+    const source = fs.readFileSync(file, 'utf8');
+    for (const [, name] of source.matchAll(/var\((--[\w-]+)\)/g)) {
+      assert.ok(forwarded.has(name), file + ' refers to a token absent from the child frame: ' + name);
+    }
+  }
+  for (const mode of ['light', 'dark']) {
+    for (const name of paletteIds) {
+      const roles = tokens(mode, name);
+      for (const key of [...forwarded, '--sketch-ink', '--badge-teal', '--badge-violet']) {
+        assert.ok(roles[key], 'missing board token ' + key);
+      }
+      assert.equal(roles['--accent'], roles['--theme-accent']);
+    }
+  }
+});
 
 test('the sandbox theme SDK follows the host palette, scopes exports and clears missing roles', () => {
   const definitions = new Set();
@@ -312,9 +332,13 @@ test('the workbench uses only canvas and sidebar fills for its resting surfaces'
       }
       assert.equal(t['--bg'], t['--surface-canvas']);
       assert.notEqual(t['--bg'], fill);
-      for (const key of ['--sidebar-bg', '--surface', '--surface-soft', '--surface-raised', '--surface-floating', '--overlay-surface', '--dialog-surface', '--composer-surface', '--settings-card-bg', '--settings-control-bg', '--inline-code-bg']) {
+      for (const key of ['--sidebar-bg', '--surface', '--surface-soft', '--surface-raised', '--surface-floating', '--overlay-surface', '--dialog-surface', '--composer-surface', '--settings-control-bg', '--inline-code-bg']) {
         assert.equal(t[key], fill, `${mode} ${paletteName} ${key} must use the shared fill`);
       }
+      assert.equal(t['--settings-card-bg'], t['--studio-surface']);
+      assert.equal(t['--settings-nav-bg'], t['--studio-surface']);
+      assert.equal(t['--settings-page-bg'], t['--studio-background']);
+      assert.notEqual(t['--settings-page-bg'], t['--settings-card-bg']);
       assert.notEqual(t['--surface-hover'], fill, `${mode} hover must be visible on a card`);
     }
   }
@@ -336,7 +360,16 @@ test('the first paint uses the same saved appearance as the application', () => 
   const preferences = paletteIds.flatMap(palette =>
     ['light', 'dark', 'system'].flatMap(theme =>
       ['sculpture', 'pop3d'].map(visualStyle => JSON.stringify({ theme, palette, visualStyle }))));
-  for (const raw of [null, '{', '{"theme":"invalid","palette":"unknown","visualStyle":"anime"}', ...preferences]) {
+  for (const [radiusStyle, preset] of Object.entries(RADIUS_PRESETS)) {
+    const values = {};
+    runInNewContext(bootstrap, {
+      document: { documentElement: { dataset: {}, style: { setProperty: (key, value) => { values[key] = value; } } } },
+      localStorage: { getItem: () => JSON.stringify({ radiusStyle }) },
+      matchMedia: () => ({ matches: false }),
+    });
+    for (const [role, value] of Object.entries(preset)) assert.equal(values['--radius-' + role], value + 'px');
+  }
+  for (const raw of [null, '{', '{"canvasStyle":"minimal","reducedMotion":true}', '{"theme":"invalid","palette":"unknown","visualStyle":"anime"}', ...preferences]) {
     let saved;
     try { saved = JSON.parse(raw); } catch { /* Corrupt storage uses defaults. */ }
     const expected = normalizePreferences(saved);
@@ -348,7 +381,8 @@ test('the first paint uses the same saved appearance as the application', () => 
         matchMedia: () => ({ matches: systemDark }),
       });
       const theme = expected.theme === 'system' ? (systemDark ? 'dark' : 'light') : expected.theme;
-      assert.deepEqual(dataset, { theme, palette: expected.palette, visualStyle: expected.visualStyle });
+      assert.deepEqual(dataset, { theme, palette: expected.palette, visualStyle: expected.visualStyle,
+        canvasStyle: expected.canvasStyle, reducedMotion: String(expected.reducedMotion) });
     }
   }
 });
@@ -410,5 +444,38 @@ test('neutral interaction, control and segmented tokens stay ordered and unified
     } else {
       assert.ok(activeLum > hoverLum, 'dark active surface should lift slightly brighter than hover');
     }
+  }
+});
+
+test('all floating popovers, dropdowns, menus, and dialogs share the single --dialog-surface token', () => {
+  const checked = [
+    ['web/src/styles/app/09-theme-surfaces.css', '.popover-surface'],
+    ['web/src/styles/app/05-shell-refinements.css', '.pi-select-menu'],
+    ['web/src/styles/app/06-workbench.css', '.detail-dialog'],
+    ['web/src/styles/app/04-settings.css', '.settings-dialog'],
+    ['web/src/styles/app/07-transcript.css', '.composer-picker'],
+    ['web/src/shell/styles/spatial.css', '.pi-select-menu.spatial-picker'],
+    ['web/src/shell/styles/spatial.css', '.spatial-drawer'],
+    ['web/src/shell/styles/project-launcher.css', '.project-launcher-dialog.settings-dialog'],
+    ['web/src/features/models/styles/model-picker-dialog.css', '.thread-picker'],
+    ['web/src/features/team/styles/board.css', '.board-modal'],
+    ['web/src/features/team/styles/board-draw-menu.css', '.action-menu.board-draw-menu'],
+    ['web/src/features/team/styles/board.css', '.board-card-menu'],
+    ['web/src/features/team/styles/team-threads.css', '.t2-ctx-menu'],
+    ['web/src/features/team/styles/team-threads.css', '.t2-popover'],
+    ['web/src/features/team/styles/team-merge-conflict.css', 'dialog.tmc-modal'],
+    ['web/src/features/mobile/styles/mobile-canvas.css', '.rc-perm-popover'],
+  ];
+  for (const [file, selector] of checked) {
+    let found = '';
+    postcss.parse(fs.readFileSync(file, 'utf8')).walkRules((rule) => {
+      if (rule.selector.trim() !== selector) return;
+      rule.walkDecls((decl) => {
+        if (decl.prop === 'background' || decl.prop === 'background-color') {
+          found = decl.value.trim();
+        }
+      });
+    });
+    assert.equal(found, 'var(--dialog-surface)', `${file} (${selector}) must use var(--dialog-surface)`);
   }
 });

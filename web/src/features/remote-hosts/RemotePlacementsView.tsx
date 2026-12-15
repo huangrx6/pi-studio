@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useRemoteList } from './useRemoteList';
+import { PageLoading } from '../../shared/ui/PageLoading';
+import { useCallback, useState } from 'react';
 import {
   AlertTriangle,
-  ArrowRight,
-  FileDown,
   FileText,
   Plus,
   RefreshCw,
@@ -26,7 +26,7 @@ import type {
 } from '../../types/remote-hosts';
 import { FingerprintConfirmDialog } from './FingerprintConfirmDialog';
 import { RemotePlacementLaunchDialog } from './RemotePlacementLaunchDialog';
-import { RemoteHeroSculpture, RemoteStageFrame, RemoteWorkspaceShell } from './RemoteHostsStage';
+import { RemoteStageFrame, RemoteWorkspaceShell } from './RemoteHostsStage';
 
 const TERMINAL_STATES = new Set<RemotePlacementState>([
   'exited',
@@ -88,7 +88,7 @@ export function RemotePlacementsView({
   onImportSsh?: () => void;
   onRequestCreate?: () => void;
 }) {
-  const [placements, setPlacements] = useState<RemotePlacementSummary[] | null>(null);
+  const { items: placements, setItems: setPlacements, error: loadError, reload: loadPlacements } = useRemoteList(window.piApi.remotePlacementsList, fixedHostId);
   const [busyKeys, setBusyKeys] = useState<Set<string>>(() => new Set());
   const [launchOpen, setLaunchOpen] = useState(false);
   const [inboxDrafts, setInboxDrafts] = useState<Record<string, string>>({});
@@ -98,19 +98,6 @@ export function RemotePlacementsView({
     retry: () => void;
   } | null>(null);
   const toast = useSettingsToast();
-
-  const loadPlacements = useCallback(async () => {
-    try {
-      const list = await window.piApi.remotePlacementsList(fixedHostId);
-      setPlacements(list);
-    } catch (cause) {
-      toast(errorText(cause), 'error');
-    }
-  }, [fixedHostId, toast]);
-
-  useEffect(() => {
-    void loadPlacements();
-  }, [loadPlacements]);
 
   const upsertPlacement = useCallback((next: RemotePlacementSummary) => {
     setPlacements((prev) => {
@@ -289,11 +276,12 @@ export function RemotePlacementsView({
   };
 
   if (placements === null) {
-    return (
-      <div className={compact ? undefined : 'rh-loading-center'}>
-        <LoadingState variant="section">正在读取后台任务…</LoadingState>
-      </div>
-    );
+    if (loadError) return <div role="alert" className="remote-load-error">
+      <span>{loadError}</span>
+      <button type="button" className="rh-cta-glass rh-cta-sm" onClick={() => void loadPlacements()}>重试</button>
+    </div>;
+    return compact ? <LoadingState variant="section">正在读取后台任务…</LoadingState>
+      : <PageLoading onRetry={() => void loadPlacements()}>正在读取后台任务…</PageLoading>;
   }
 
   const activeCount = placements.filter((p) => !TERMINAL_STATES.has(p.state)).length;
@@ -364,60 +352,10 @@ export function RemotePlacementsView({
               {hosts.length > 0 ? `当前可用 ${hosts.length} 台远程主机` : '支持 Shell 脚本与远程 AI CLI 任务'}
             </span>
           }
-        >
-          {/* Distinct Kinetic Core + Bottom 4-Pillar Console Capability Strip */}
-          <section className="rh-job-showcase">
-            <div className="rh-job-showcase-top">
-              <RemoteHeroSculpture art="placements" className="rh-sculpture-core" />
-              <div className="rh-hero-copy">
-                <h1 className="rh-stage-title">让云端后台任务随时处于掌控之中</h1>
-                <p className="rh-stage-sub">免装常驻程序，实时追踪输出日志并随时发送补充指令</p>
-              </div>
-              <div className="rh-stage-actions">
-                {hosts.length > 0 ? (
-                  <button type="button" className="rh-cta-primary" onClick={handleCreate}>
-                    <Plus aria-hidden="true" />
-                    <span>新建后台任务</span>
-                    <ArrowRight aria-hidden="true" />
-                  </button>
-                ) : onAddHost ? (
-                  <>
-                    <button type="button" className="rh-cta-primary" onClick={onAddHost}>
-                      <Plus aria-hidden="true" />
-                      <span>先添加远程主机</span>
-                      <ArrowRight aria-hidden="true" />
-                    </button>
-                    {onImportSsh && (
-                      <button type="button" className="rh-cta-glass" onClick={onImportSsh}>
-                        <FileDown aria-hidden="true" />
-                        <span>导入 SSH 配置</span>
-                      </button>
-                    )}
-                  </>
-                ) : null}
-              </div>
-            </div>
-
-            <div className="rh-console-strip" aria-hidden="true">
-              <div className="rh-console-cell">
-                <code>tmux / nohup</code>
-                <span>断线不断任务</span>
-              </div>
-              <div className="rh-console-cell">
-                <code>stdout / stderr</code>
-                <span>随时拉取实时日志</span>
-              </div>
-              <div className="rh-console-cell">
-                <code>inbox &gt;&gt;</code>
-                <span>运行中发送补充指令</span>
-              </div>
-              <div className="rh-console-cell">
-                <code>zero-daemon</code>
-                <span>免装服务器常驻端</span>
-              </div>
-            </div>
-          </section>
-        </RemoteStageFrame>
+          scene="jobs" title="合上屏幕，远端依然照常运转"
+          create={hosts.length ? { label: '新建后台任务', run: handleCreate } : undefined}
+          onAddHost={onAddHost} onImportSsh={onImportSsh}
+        />
         {dialogs}
       </>
     );
@@ -670,7 +608,6 @@ export function RemotePlacementsView({
     return (
       <>
         <RemoteWorkspaceShell
-          art="placements"
           title="后台任务"
           count={placements.length}
           subtitle="在远程服务器上启动命令行或 AI 工具任务，实时追踪日志并发送后续指令"
@@ -729,9 +666,8 @@ export function RemotePlacementsView({
 
       {placements.length === 0 ? (
         <SettingsEmptyState
-          variant="inline"
-          title="还没有后台任务"
-          description="无需在服务器额外安装常驻程序：可以直接启动命令行或 AI 工具任务，随时查看运行状态与实时日志。"
+          variant="inline" scene="jobs"
+          title="合上屏幕，远端依然照常运转"
           actions={hosts.length > 0 ? (
             <button
               type="button"

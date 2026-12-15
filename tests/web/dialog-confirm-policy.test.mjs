@@ -6,13 +6,13 @@ import {
   shouldConfirmSettingsSave,
 } from '../../web/src/shared/settings/dialog-confirm-policy.ts';
 
-test('shouldConfirmSettingsSave enables secondary confirmation for save/create/modify dialogs', () => {
-  assert.equal(shouldConfirmSettingsSave('编辑计划', '保存更改'), true);
-  assert.equal(shouldConfirmSettingsSave('新建计划', '创建计划'), true);
-  assert.equal(shouldConfirmSettingsSave('添加远程主机', '保存并测试连接'), true);
-  assert.equal(shouldConfirmSettingsSave('编辑端口映射', '保存并开启'), true);
-  assert.equal(shouldConfirmSettingsSave('添加插件源', '添加'), true);
-  assert.equal(shouldConfirmSettingsSave('重命名会话', '保存'), true);
+test('shouldConfirmSettingsSave does not infer a second confirmation from localized action labels', () => {
+  assert.equal(shouldConfirmSettingsSave('编辑计划', '保存更改'), false);
+  assert.equal(shouldConfirmSettingsSave('新建计划', '创建计划'), false);
+  assert.equal(shouldConfirmSettingsSave('添加远程主机', '保存并测试连接'), false);
+  assert.equal(shouldConfirmSettingsSave('编辑端口映射', '保存并开启', { title: '立即开启映射？' }), true);
+  assert.equal(shouldConfirmSettingsSave('添加插件源', '添加'), false);
+  assert.equal(shouldConfirmSettingsSave('重命名会话', '保存'), false);
 });
 
 test('shouldConfirmSettingsSave automatically skips dialogs that are already confirmations or pickers', () => {

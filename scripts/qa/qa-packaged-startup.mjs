@@ -58,7 +58,7 @@ function assetsFromIndex(source) {
 function normalizeExecutable(candidate) {
   if (!fs.existsSync(candidate)) return candidate;
   if (!fs.statSync(candidate).isDirectory()) return candidate;
-  return path.join(candidate, 'Contents', 'MacOS', 'Pi Studio');
+  return path.join(candidate, 'Contents', 'MacOS', 'Weave');
 }
 
 function executablePath() {
@@ -68,15 +68,15 @@ function executablePath() {
       root,
       'release',
       process.arch === 'arm64' ? 'mac-arm64' : 'mac',
-      'Pi Studio.app',
+      'Weave.app',
       'Contents',
       'MacOS',
-      'Pi Studio',
+      'Weave',
     ),
-    '/Applications/Pi Studio.app/Contents/MacOS/Pi Studio',
+    '/Applications/Weave.app/Contents/MacOS/Weave',
   ];
   const found = candidates.map(normalizeExecutable).find(candidate => fs.existsSync(candidate));
-  if (!found) throw new Error('Packaged Pi Studio app was not found. Set PI_STUDIO_PACKAGED_APP.');
+  if (!found) throw new Error('Packaged Weave app was not found. Set PI_STUDIO_PACKAGED_APP.');
   return found;
 }
 
@@ -328,7 +328,7 @@ async function exercisePackagedTerminal(app, main, workspace) {
         .join('')
         .replaceAll('\r', '')
         .includes(expected),
-      `${marker}:${workspace}:Pi Studio:1`,
+      `${marker}:${workspace}:Weave:1`,
       { timeout: 15_000 },
     );
     const output = await page.evaluate(() => window.__packagedPtyEvents
@@ -338,7 +338,7 @@ async function exercisePackagedTerminal(app, main, workspace) {
       .replaceAll('\r', ''));
     assert.match(
       output,
-      new RegExp(`${escapeRegExp(marker)}:${escapeRegExp(workspace)}:Pi Studio:1`),
+      new RegExp(`${escapeRegExp(marker)}:${escapeRegExp(workspace)}:Weave:1`),
     );
     return {
       shell: created.shell,

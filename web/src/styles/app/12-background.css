@@ -1,9 +1,14 @@
 /* Split from the legacy app.css entry. Import order is part of the cascade. */
 
-
-/* The outer background has its own opacity, blur and scrim. */
-/* 壁纸铺满整个视口，位于应用卡片之外；fixed 不会被卡片的 overflow 裁剪。 */
-.background-layer { position: fixed; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; background: var(--surface-chrome); }
+/* 壁纸直接平铺于窗口底层；不外裹画框、不改变窗口几何，只让现有界面容器轻透底图。 */
+.background-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+  background: var(--studio-chrome);
+}
 .background-layer-media {
   /* Extend the image by the blur kernel's radius so edges blend with the image. */
   --background-media-bleed: calc(3 * var(--background-media-blur));
@@ -24,102 +29,60 @@
   height: 100%;
   filter: none;
 }
-.background-layer-soften { position: absolute; inset: 0; background: var(--surface-chrome); opacity: var(--background-media-scrim, .3); }
-/* Electron uses rectangular drag regions. Keep each one outside the interactive shell. */
-.wallpaper-drag-edge { position: absolute; pointer-events: auto; -webkit-app-region: drag; }
-.wallpaper-drag-edge.top { inset: 0 0 auto; height: var(--shell-top); }
-.wallpaper-drag-edge.bottom { inset: auto 0 0; height: var(--shell-gutter); }
-.wallpaper-drag-edge.left { inset: var(--shell-top) auto var(--shell-gutter) 0; width: var(--shell-gutter); }
-.wallpaper-drag-edge.right { inset: var(--shell-top) 0 var(--shell-gutter) auto; width: var(--shell-gutter); }
-/* Keep the frame anchored to the viewport. Hidden overflow remains scrollable
- * by focus/scrollIntoView; clip prevents descendant reflow from shifting gutters. */
-.app { position: fixed; inset: var(--shell-top) var(--shell-gutter) var(--shell-gutter); height: auto; margin: 0; overflow: clip; z-index: 1; }
+
+/* Keep the frame anchored to the viewport with identical geometry whether wallpaper is set or not. */
+.app { position: fixed; inset: 0; height: auto; margin: 0; overflow: clip; z-index: 1; }
 .app > .sidebar,
 .app > .content-region { z-index: 1; }
 
-/* File workspaces follow the canvas behind the conversation. */
-.app.has-custom-background :is(
-  .file-toolbar,
-  .file-code,
-  .changes-view,
-  .diff-view
- ) {
-  background: var(--canvas-surface, var(--surface-canvas));
-  border-color: var(--border);
-}
-/* 这些视图与对话区共用同一层画布：背景交给 23-wallpaper-inside 统一透出，
- * 这里只负责边框，避免出现「对话区透、子智能体/扩展/轨迹区实」的割裂。 */
-.app.has-custom-background :is(
-  .agent-workspace,
-  .agent-overview,
-  .agent-context-view,
-  .agent-context-toolbar,
-  .conversation-trace-page
-) {
-  background: var(--transparent);
-  border-color: var(--border);
-}
-
-/* Controls sit above cards with one shared surface. Semantic editor rows and small
- * badges use the softer layer so nested transparency never becomes opaque blocks. */
-
-.app.has-custom-background :is(.workspace-choice, .composer-mode) .pi-select-trigger {
-  background: var(--transparent);
-  border-color: var(--transparent);
-}
-
-/* 壁纸上的表单控件使用与普通主题相同的底色。 */
-.app.has-custom-background :is(
-  .settings-content input:not([type="checkbox"]):not([type="radio"], [type="range"]),
-  .settings-content select,
-  .settings-content textarea:not(:where(.quota-sample-input)),
-  .settings-content .pi-select-trigger,
-  .settings-content .pi-time-trigger,
-  .settings-content .settings-stepper,
-  .dialog-body input:not([type="checkbox"], [type="range"]),
-  .dialog-body select,
-  .dialog-body textarea:not(:where(.quota-sample-input)),
-  .dialog-body .pi-select-trigger,
-  .dialog-body .pi-time-trigger,
-  .dialog-body .settings-stepper,
-  .workspace-search,
-  .settings-search,
-  .search-field
-) {
-  background: var(--surface-raised);
-  border-color: var(--border-strong);
-}
-
-/* 聚焦和展开时由控件描边提示状态。 */
-.app.has-custom-background .settings-content :is(
-  .pi-select-trigger,
-  .settings-stepper
-):is(:hover, :focus-visible, :focus-within, .is-open) {
-  background: var(--surface-raised);
-}
-
-.app.has-custom-background .composer-editor {
+/* 单套界面布局：设置壁纸时不外裹画框、不叠多余白色蒙版；
+ * 外壳与间隙完全透明，侧边栏、主内容区和卡片均统一跟随 --background-surface-opacity 可调透明。 */
+.app.has-custom-background,
+.app.has-custom-background:has(> .spatial-shell) > .studio-statusbar,
+.app.has-custom-background .spatial-shell,
+.app.has-custom-background .spatial-cap-shell,
+.app.has-custom-background .spatial-settings-page,
+.app.has-custom-background .spatial-scratch {
   background: var(--transparent);
 }
-
-.app.has-custom-background :is(.workspace-choice, .composer-mode):is(
-  :hover,
-  :has(.pi-select-trigger.is-open),
-  :has(.pi-select-trigger:focus-visible)
+.app.has-custom-background .spatial-shell {
+  --spatial-paper: var(--wallpaper-paper);
+  --spatial-card: var(--wallpaper-card);
+  --sketch-canvas-bg: var(--transparent);
+  --settings-page-bg: var(--transparent);
+}
+.app.has-custom-background :is(.settings-preference-card, .settings-card) {
+  background: var(--wallpaper-card);
+}
+.app.has-custom-background :is(
+  .spatial-canvas-scroll,
+  .spatial-settings-page .content-region > .settings-content,
+  .spatial-cap-content > .team-canvas,
+  .spatial-cap-content > .main,
+  .spatial-cap-stage > .team-canvas,
+  .spatial-cap-stage > .main,
+  .spatial-cap-content .tm-workspace,
+  .spatial-cap-content .ps-workspace,
+  .spatial-cap-content .plg-workspace,
+  .spatial-cap-content .rh-workspace,
+  .spatial-cap-content .rc-web3-canvas,
+  .spatial-cap-content .rh-stage,
+  .spatial-cap-content .ps-stage,
+  .spatial-cap-content .settings-content,
+  .spatial-cap-content .mobile-canvas-scroll,
+  .spatial-cap-content .rc-devices-full,
+  .spatial-cap-content .plans-scroll,
+  .spatial-body .t2-thread-page,
+  .spatial-body .t2-thread-header,
+  .spatial-body .t2-thread-body,
+  .spatial-body .t2-terminal-wrap,
+  .spatial-files-tree,
+  .spatial-scratch .temporary-chat,
+  .spatial-scratch .temporary-scroll,
+  .spatial-scratch .temporary-composer-dock
 ) {
-  background: var(--surface-hover);
+  background: var(--transparent);
 }
-
-.app.has-custom-background :is(.workspace-choice, .composer-mode):has(.pi-select-trigger:focus-visible) {
-  box-shadow: inset 0 0 0 1px var(--border-strong);
-}
-
-.app.has-custom-background .model-option.is-active,
-.app.has-custom-background .model-option.is-selected {
-  background: var(--accent-tint);
-  border-color: var(--accent);
-}
-
 
 /* Shared media preview and errors; the appearance feature owns its layout. */
 .background-media-preview {
@@ -133,4 +96,4 @@
   background: var(--surface-soft);
 }
 .background-media-preview-content { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center center; }
-.background-media-preview-kind { position: absolute; right: var(--space-2); bottom: var(--space-2); padding: 3px 7px; border: 1px solid var(--border); border-radius: var(--radius-round); background: var(--overlay-surface); color: var(--muted); font-size: var(--text-caption); }
+.background-media-preview-kind { position: absolute; right: var(--space-2); bottom: var(--space-2); padding: 3px 7px; border: 1px solid var(--border); border-radius: var(--radius-tag); background: var(--overlay-surface); color: var(--muted); font-size: var(--text-caption); }

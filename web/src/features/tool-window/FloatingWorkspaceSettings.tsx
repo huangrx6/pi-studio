@@ -5,7 +5,7 @@ import { PreferenceGroup, PreferenceRow } from '../../shared/settings/Preference
 import { SegmentedControl } from '../../shared/settings/SegmentedControl';
 import { publishFloatingWorkspacePrefs } from '../../shell/layout/ToolPanelLauncher';
 import { useSettingsToast } from '../../shared/settings/SettingsToast';
-import { LoadingState } from '../../shared/ui/LoadingState';
+import { PageLoading } from '../../shared/ui/PageLoading';
 import { useDeferredEnter } from '../../shared/ui/useDeferredEnter';
 import { errorText } from '../../shared/lib/error-text';
 import { getActivePreferences } from '../../shared/lib/preferences';
@@ -211,9 +211,7 @@ export function FloatingWorkspaceSettings({
       />
 
       {!prefs && busy && (
-        <div className="settings-loading-card">
-          <LoadingState variant="section">正在读取浮动工作区设置…</LoadingState>
-        </div>
+        <PageLoading>正在读取浮动工作区设置…</PageLoading>
       )}
       {!prefs && !busy && (
         <div className="settings-load-error">

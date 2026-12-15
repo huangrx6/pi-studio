@@ -1,12 +1,23 @@
 'use strict';
 
+const { readWhiteboard, saveWhiteboard } = require('./board-whiteboard.cjs');
+const {
+  setBoardEditing,
+  ensureLocalBoardSnapshot,
+  getTurnBoardState,
+  applyPendingBoardProposal,
+  undoTurnBoardCommit,
+  restoreTurnBoardBlock,
+  adoptTurnBoardCorrection,
+  pinTurnBoardBlock,
+} = require('./board-evolution-service.cjs');
 const { BrowserWindow, ipcMain } = require('electron');
 const {
   deleteTeamBot,
   deleteTeamBotTemplate,
   getEngineBinaryOverrides,
   getTeamSettings,
-  importTeamBotFromSubagent,
+  initializeAgentLibrary,
   listTeamBots,
   listTeamBotTemplates,
   saveTeamBot,
@@ -17,15 +28,18 @@ const {
 const {
   deleteBlackboardEntry,
   getThread,
+  getThreadEvent,
   getThreadAttentionSnapshot,
   listBlackboardEntries,
   listChildThreads,
   listThreadEvents,
+  latestTurnEvent,
   listThreads,
   readThreadArtifact,
   resolveRootThreadId,
   setThreadDependencies,
   updateThread,
+  updateThreadEvent,
   upsertBlackboardEntry,
 } = require('./team-thread-store.cjs');
 const {
@@ -44,11 +58,13 @@ const {
   continueOrchestratorRelay,
   createAndStartThread,
   deleteThreadCascade,
+  deleteThreadRound,
   dispatchThread,
   emitTeamChange,
   inspectRaceGroup,
   onTeamStateChanged,
   pumpThreadQueue,
+  regenerateThreadTitle,
   replyThreadEscalation,
   rerunWorkerFromBlackboard,
   resolveThreadPermission,
@@ -60,6 +76,7 @@ const {
 const {
   attachThreadTerminal,
   detachThreadTerminal,
+  disposeThreadTerminal,
   hibernateThreadTerminal,
   resizeThreadTerminal,
   startThreadTerminal,
@@ -74,17 +91,26 @@ const {
   saveReviewAnnotation,
   saveVisualAnnotation,
 } = require('./review-annotations.cjs');
+const { buildDecisionMicroDiagrams } = require('./team-decision-diagram.cjs');
+const {
+  readBoardDrawings, teamBoardHistory, teamBoardUpdateCardState, teamBoardImage, teamBoardAttachImage, teamBoardRemoveImage,
+  teamBoardAttachFiles, teamBoardRemoveFile,
+} = require('./board-drawing.cjs');
+const { teamBoardImageModels, teamBoardGenerateImage } = require('./board-image-generation.cjs');
+const { generateReadingDiagramNow, cancelReading } = require('./board-observer.cjs');
 const {
   clearEngineDiscoveryCache,
   discoverLocalEngines,
   listExecutionHosts,
   prewarmLocalEngines,
   probeLocalEngineHealth,
+  resolveEngineBinary,
 } = require('./engines/index.cjs');
 
 let unsubscribeState = null;
 let unsubscribeTerminal = null;
 let prewarmScheduled = false;
+const watchedBoardEditors = new WeakSet();
 const watchedTerminalOwners = new Set();
 
 function broadcastTeamStateChanged(payload) {
@@ -126,6 +152,7 @@ function trackTerminalOwner(sender) {
 }
 
 function registerTeamIpc() {
+  initializeAgentLibrary();
   if (!unsubscribeState) {
     unsubscribeState = onTeamStateChanged(broadcastTeamStateChanged);
   }
@@ -146,28 +173,146 @@ function registerTeamIpc() {
     const rootId = resolveRootThreadId(thread.id);
     return {
       thread,
-      events: listThreadEvents(thread.id),
-      children: listChildThreads(thread.id),
+      events: readBoardDrawings(listThreadEvents(thread.id)),
+      children: listChildThreads(thread.id).map(child => {
+        if (child.displayState !== 'running') return child;
+        const turn = latestTurnEvent(child.id, 'agent_turn');
+        return turn?.payload.streaming ? { ...child, readingActivity: {
+          id: turn.id, seq: turn.payload.boardSeq, tools: turn.payload.toolCalls?.length || 0,
+          name: turn.payload.toolCalls?.at(-1)?.name, chars: turn.content.length,
+        } } : child;
+      }),
       blackboard: rootId ? listBlackboardEntries(rootId) : [],
       defaultDelivery: getTeamSettings().defaultDeliveryByWorkspace?.[thread.workspace] || 'merge',
     };
   });
   ipcMain.handle('pi:team-thread-create', (_event, cwd, input) => createAndStartThread(cwd, input || {}));
   ipcMain.handle('pi:team-thread-update', (_event, threadId, patch) => {
+    if (patch?.model !== undefined || patch?.reasoning !== undefined) {
+      const thread = getThread(threadId);
+      if (thread && ((patch.model !== undefined && thread.model !== patch.model)
+        || (patch.reasoning !== undefined && thread.reasoning !== patch.reasoning))) {
+        if (thread.displayState === 'running' || thread.internalSubstate === 'awaiting_permission') {
+          throw new Error('请在本轮执行结束后切换模型');
+        }
+        if (thread.engineId !== 'pi-studio') patch = { ...patch, engineSessionId: '' };
+      }
+    }
+    let frozeCardStyles = false;
+    if (patch && (patch.boardStyle === 'sketch' || patch.boardStyle === 'poster')) {
+      const currentThread = getThread(threadId);
+      const prevStyle = currentThread?.boardStyle === 'poster' ? 'poster' : 'sketch';
+      if (currentThread && patch.boardStyle !== prevStyle) {
+        const events = listThreadEvents(threadId);
+        for (const ev of events) {
+          if (ev.kind === 'agent_turn' && !ev.payload?.boardStyle) {
+            updateThreadEvent(ev.id, { payload: { boardStyle: prevStyle } });
+            frozeCardStyles = true;
+          }
+        }
+      }
+    }
     const updated = updateThread(threadId, patch || {});
-    emitTeamChange({ workspace: updated.workspace, kind: 'thread', id: updated.id, meta: true });
+    emitTeamChange({ workspace: updated.workspace, kind: 'thread', id: updated.id, ...(frozeCardStyles ? {} : { meta: true }) });
     return updated;
   });
+  ipcMain.handle('pi:team-thread-auto-title', (_event, threadId) => regenerateThreadTitle(threadId));
   ipcMain.handle('pi:team-thread-set-deps', (_event, threadId, dependsOnIds) => {
     const updated = setThreadDependencies(threadId, dependsOnIds);
     emitTeamChange({ workspace: updated.workspace, kind: 'thread', id: updated.id });
     return updated;
   });
   ipcMain.handle('pi:team-thread-send', (_event, threadId, input) => sendThreadMessage(threadId, input || {}));
+  ipcMain.handle('pi:team-board-image', (_event, id, input) => teamBoardImage(id, input));
+  ipcMain.handle('pi:team-board-image-models', () => teamBoardImageModels());
+  ipcMain.handle('pi:team-board-generate-image', (_event, id, input) => teamBoardGenerateImage(id, input));
+  ipcMain.handle('pi:team-board-whiteboard', (_event, id, eventId) => readWhiteboard(id, eventId));
+  ipcMain.handle('pi:team-board-save-whiteboard', (_event, id, eventId, revision, doc) => {
+    // Capture live content only on deliberate edits, never on each text delta.
+    if (Object.keys(doc?.pins || {}).length || Object.keys(doc?.offsets || {}).length ||
+        (Array.isArray(doc?.marks) && doc.marks.some(m => m?.anchor))) {
+      ensureLocalBoardSnapshot(id, eventId, { captureLive: true });
+    }
+    return saveWhiteboard(id, eventId, revision, doc);
+  });
+  ipcMain.handle('pi:team-board-editing', ({ sender }, id, eventId, busy) => {
+    if (!watchedBoardEditors.has(sender)) {
+      watchedBoardEditors.add(sender);
+      const clear = () => setBoardEditing(sender, null, null, false);
+      sender.once('destroyed', clear);
+      sender.on('did-start-loading', clear);
+    }
+    setBoardEditing(sender, id, eventId, busy === true);
+  });
+  ipcMain.handle('pi:team-board-snapshot', (_event, id, eventId) => {
+    const state = getTurnBoardState(id, eventId);
+    if (state.snapshot) {
+      const { revision, blocks } = state.snapshot;
+      state.snapshot = { revision, blocks };
+    }
+    return state;
+  });
+  ipcMain.handle('pi:team-board-apply-proposal', (_event, id, eventId, decision) => {
+    const res = applyPendingBoardProposal(id, eventId, decision);
+    emitTeamChange({ kind: 'thread', id, meta: true });
+    return { ok: res.ok, status: res.status, reason: res.reason };
+  });
+  ipcMain.handle('pi:team-board-undo', (_event, id, eventId) => {
+    const res = undoTurnBoardCommit(id, eventId);
+    if (res?.ok) emitTeamChange({ kind: 'thread', id, meta: true });
+    return { ok: res.ok, status: res.status, reason: res.reason };
+  });
+  ipcMain.handle('pi:team-board-restore-block', (_event, id, eventId, blockId) => {
+    const res = restoreTurnBoardBlock(id, eventId, blockId);
+    if (res?.ok) emitTeamChange({ kind: 'thread', id, meta: true });
+    return { ok: res.ok, status: res.status, reason: res.reason };
+  });
+  ipcMain.handle('pi:team-board-adopt-correction', (_event, id, eventId, blockId) => {
+    const res = adoptTurnBoardCorrection(id, eventId, blockId);
+    if (res?.ok) emitTeamChange({ kind: 'thread', id, meta: true });
+    return { ok: res.ok, status: res.status, reason: res.reason };
+  });
+  ipcMain.handle('pi:team-board-pin-block', (_event, id, eventId, blockId, blockRevision) => {
+    const res = pinTurnBoardBlock(id, eventId, blockId, blockRevision);
+    emitTeamChange({ kind: 'thread', id, meta: true });
+    return res;
+  });
+  ipcMain.handle('pi:team-board-history', (_event, id, answerEventId) => teamBoardHistory(id, answerEventId));
+  ipcMain.handle('pi:team-board-draw', async (_event, id, input) => {
+    const answerEventId = input && typeof input.answerEventId === 'string' ? input.answerEventId : '';
+    const target = answerEventId ? getThreadEvent(answerEventId) : null;
+    if (target?.threadId !== id || target?.kind !== 'agent_turn') throw new Error('找不到该轮回答');
+    const notify = () => emitTeamChange({ kind: 'thread', id, meta: true });
+    const result = await generateReadingDiagramNow(id, answerEventId, notify);
+    return result || { ok: false, reason: 'skipped' };
+  });
+  ipcMain.handle('pi:team-board-cancel-draw', (_event, id, input) => {
+    const cancelled = Boolean(input?.answerEventId && cancelReading(id, input.answerEventId));
+    emitTeamChange({ kind: 'thread', id, meta: true });
+    return { ok: true, cancelled };
+  });
+  ipcMain.handle('pi:team-board-card-state', (_event, id, input) => {
+    const result = teamBoardUpdateCardState(id, input);
+    if (result?.ok) emitTeamChange({ kind: 'thread', id, meta: true });
+    return result;
+  });
+  for (const [channel, change] of [
+    ['pi:team-board-attach-image', teamBoardAttachImage],
+    ['pi:team-board-remove-image', teamBoardRemoveImage],
+    ['pi:team-board-attach-files', teamBoardAttachFiles],
+    ['pi:team-board-remove-file', teamBoardRemoveFile],
+  ]) {
+    ipcMain.handle(channel, async (_event, id, input) => {
+      const result = await change(id, input);
+      if (result?.reason !== 'superseded') emitTeamChange({ kind: 'thread', id, meta: true });
+      return result;
+    });
+  }
   ipcMain.handle('pi:team-thread-dispatch', (_event, threadId, options) => dispatchThread(threadId, options || {}));
-  ipcMain.handle('pi:team-thread-stop', (_event, threadId) => stopThread(threadId));
+  ipcMain.handle('pi:team-thread-stop', (_event, threadId, options) => stopThread(threadId, options));
   ipcMain.handle('pi:team-thread-archive', (_event, threadId) => archiveThread(threadId));
   ipcMain.handle('pi:team-thread-delete', (_event, threadId) => deleteThreadCascade(threadId));
+  ipcMain.handle('pi:team-thread-delete-round', (_event, threadId, input) => deleteThreadRound(threadId, input || {}));
   ipcMain.handle('pi:team-thread-continue-relay', (_event, threadId) => continueOrchestratorRelay(threadId));
 
   // ---- Plan Approval, Permissions & Escalations ----
@@ -219,15 +364,32 @@ function registerTeamIpc() {
   });
 
   // ---- Worktree, Diff, Verify, AI Review & Delivery ----
-  ipcMain.handle('pi:team-thread-diff', (_event, threadId) => inspectThreadDiff(threadId));
+  ipcMain.handle('pi:team-thread-diff', async (_event, threadId, options) => {
+    const before = getThread(threadId);
+    const diff = await inspectThreadDiff(threadId, options && typeof options === 'object' ? options : {});
+    // A worktree can be reverted outside Studio. Keep the inbox and gallery in
+    // sync with a successful inspection, without overwriting a newer run.
+    if (before?.displayState === 'ready' && before.worktreeId && !diff.inspectionError
+        && (before.changedFiles !== diff.changedFiles || before.addedLines !== diff.totalAdded || before.removedLines !== diff.totalRemoved)) {
+      const current = getThread(threadId);
+      if (current?.updatedAt === before.updatedAt && current.displayState === 'ready' && current.worktreeId === diff.worktreeId) {
+        updateThread(threadId, { changedFiles: diff.changedFiles, addedLines: diff.totalAdded, removedLines: diff.totalRemoved,
+          internalSubstate: diff.changedFiles > 0 ? 'in_review' : 'answered' });
+        emitTeamChange({ workspace: current.workspace, kind: 'thread', id: threadId, meta: true });
+      }
+    }
+    return diff;
+  });
   ipcMain.handle('pi:team-thread-merge-conflicts', (_event, threadId) => inspectThreadMergeConflicts(threadId));
   ipcMain.handle('pi:team-thread-deliver', async (_event, threadId, options) => {
     const res = await deliverThreadWorktree(threadId, options || {});
+    if (!res.thread?.worktreeId) disposeThreadTerminal(threadId);
     emitTeamChange({ workspace: res.thread.workspace, kind: 'thread', id: res.thread.id, meta: true });
     void pumpThreadQueue();
     return res;
   });
   ipcMain.handle('pi:team-thread-discard-worktree', async (_event, threadId, options) => {
+    disposeThreadTerminal(threadId);
     const res = await discardThreadWorktree(threadId, options || {});
     emitTeamChange({ workspace: res.thread.workspace, kind: 'thread', id: res.thread.id, meta: true });
     return res;
@@ -322,15 +484,10 @@ function registerTeamIpc() {
     emitTeamChange({ kind: 'bot', id: bot.id });
     return bot;
   });
-  ipcMain.handle('pi:team-delete-bot', (_event, id) => {
-    const result = deleteTeamBot(id);
+  ipcMain.handle('pi:team-delete-bot', (_event, id, revision) => {
+    const result = deleteTeamBot(id, revision);
     emitTeamChange({ kind: 'bot', id });
     return result;
-  });
-  ipcMain.handle('pi:team-import-bot', (_event, profileId, overrides) => {
-    const bot = importTeamBotFromSubagent(profileId, overrides);
-    emitTeamChange({ kind: 'bot', id: bot.id });
-    return bot;
   });
   ipcMain.handle('pi:team-list-bot-templates', () => listTeamBotTemplates());
   ipcMain.handle('pi:team-save-bot-template', (_event, input) => {
@@ -357,6 +514,36 @@ function registerTeamIpc() {
     ...(options || {}),
     binaryOverrides: getEngineBinaryOverrides(),
   }));
+  ipcMain.handle('pi:team-engine-models', async (_event, engineId, cwd, withCapabilities, refresh) => {
+    if (typeof engineId !== 'string' || typeof cwd !== 'string') return [];
+    const { discoverEngineModels, modelIds } = require('./engines/model-options.cjs');
+    const preference = getTeamSettings().engines?.[engineId] || {};
+    const { MODEL_SOURCES } = require('./engines/model-sources.cjs');
+    const source = MODEL_SOURCES.get(engineId);
+    const force = refresh === true;
+    const started = Date.now();
+    const { getStudioModelsRuntime, loadModelsDevCatalog, getModelsDevCacheInfo } = require('../models/index.cjs');
+    const usePublic = withCapabilities && (source?.providers || source?.bundled);
+    // Fetch one shared public snapshot. Never send a workspace, model ID or CLI config.
+    const [discovery, runtime, remote] = await Promise.all([
+      discoverEngineModels(engineId, cwd, () => resolveEngineBinary(engineId, {
+        binaryPath: preference.binaryOverride,
+      }), force),
+      withCapabilities && getStudioModelsRuntime().catch(() => undefined),
+      usePublic ? loadModelsDevCatalog({ force }).catch(() => []) : [],
+    ]);
+    const configured = listTeamBots().filter(bot => bot.engineId === engineId && (!bot.executionHostId || bot.executionHostId === 'local'))
+      .map(bot => bot.engineModel);
+    if (!withCapabilities) return modelIds([preference.defaultModel, ...configured, ...discovery.ids]);
+    const { engineModelCatalog } = require('./engines/model-catalog.cjs');
+    const catalog = engineModelCatalog(engineId, discovery, configured, preference, {
+      officialCatalog: runtime?.officialCatalog,
+      getSupportedThinkingLevels: runtime?.getSupportedThinkingLevels,
+      metadataCatalogs: remote.length ? [remote] : runtime?.metadataCatalogs,
+    });
+    if (force && usePublic) catalog.referenceStale = !remote.length || getModelsDevCacheInfo().fetchedAt < started;
+    return withCapabilities === 'catalog' ? catalog : catalog.models;
+  });
   ipcMain.handle('pi:team-probe-engine', (_event, engineId, options) => {
     const enginesMap = getTeamSettings().engines || {};
     const customBinary = typeof options?.customBinary === 'string' && options.customBinary.trim()
@@ -365,6 +552,9 @@ function registerTeamIpc() {
     return probeLocalEngineHealth(engineId, { customBinary });
   });
   ipcMain.handle('pi:team-hosts', () => listExecutionHosts());
+  ipcMain.handle('pi:team-draw-decision-microdiagrams', (_event, input) => (
+    buildDecisionMicroDiagrams(input)
+  ));
 }
 
 module.exports = { registerTeamIpc };

@@ -1,3 +1,4 @@
+import { changeStudioPage } from '../spatial/pageTransition';
 import type { ProviderEditorDraft as ProviderDraft } from '../../features/models/ProviderEditorFields';
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
 import type { useActionConfirmation } from '../../shared/ui/ConfirmDialog';
@@ -143,7 +144,6 @@ export function useAppSettingsController(deps: AppSettingsDependencies) {
     sessionLoadRef,
     setModelSelection,
     setDefaultModelSelection,
-    models,
     setModels,
     setEnabledModels,
     modelRevisionRef,
@@ -156,7 +156,6 @@ export function useAppSettingsController(deps: AppSettingsDependencies) {
     setSettingsTab,
     setSettingsFocus,
     settingsFocusSeqRef,
-    pluginSection,
     setPluginSection,
     onOpenPluginHub,
     agentSection,
@@ -281,23 +280,32 @@ export function useAppSettingsController(deps: AppSettingsDependencies) {
     const sameAgentSection = !destination.agentSection || destination.agentSection === agentSection;
     if (sameTab && sameAgentSection && !destination.anchor) return;
     if (!sameTab && !await canLeaveSettings()) return;
-    applySettingsDestination(tab);
-    if (!sameTab) resetTransientSettingsUi();
+    const select = () => {
+      applySettingsDestination(tab);
+      if (!sameTab) resetTransientSettingsUi();
+    };
+    if (settingsOpen && !sameTab) await changeStudioPage('settings', select);
+    else select();
   }
 
-  async function closeSettings({ restoreFocus = true }: { restoreFocus?: boolean } = {}) {
+  async function closeSettings({ restoreFocus = true, navigate }: { restoreFocus?: boolean; navigate?: () => void } = {}) {
     if (!await canLeaveSettings()) return false;
-    if (!restoreFocus) settingsReturnFocusRef.current = null;
-    setSettingsFocus(null);
-    setSettingsTab('general');
-    setAgentSection('main');
-    resetTransientSettingsUi();
-    setExtensionDetail(null);
-    setExtensionInstallerOpen(false);
-    setExtensionInstallPreview(null);
-    closeSkillDetail();
-    closeMcpDetail();
-    setSettingsOpen(false);
+    const close = () => {
+      if (!restoreFocus) settingsReturnFocusRef.current = null;
+      setSettingsFocus(null);
+      setSettingsTab('general');
+      setAgentSection('main');
+      resetTransientSettingsUi();
+      setExtensionDetail(null);
+      setExtensionInstallerOpen(false);
+      setExtensionInstallPreview(null);
+      closeSkillDetail();
+      closeMcpDetail();
+      setSettingsOpen(false);
+      navigate?.();
+    };
+    if (navigate) await changeStudioPage('workspace', close);
+    else close();
     return true;
   }
 

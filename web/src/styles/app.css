@@ -6,6 +6,7 @@
  * 最后生效时，才追加新的顺序模块。
  */
 
+@import './dsh-scrollbar.css';
 @import './app/01-shell-foundation.css';
 @import '../shared/styles/pi-mark.css';
 @import './loading.css';

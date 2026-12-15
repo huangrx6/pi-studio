@@ -1,0 +1,48 @@
+import { createRoot } from 'react-dom/client';
+import '../../../web/src/styles/tokens.css';
+import '../../../web/src/styles/palette.css';
+import '../../../web/src/styles/app.css';
+import '../../../web/src/shell/styles/spatial.css';
+import '../../../web/src/features/team/styles/board.css';
+import { ThreadBoardStyle } from '../../../web/src/features/team/BoardStyle';
+import type { TeamThread, TeamThreadEvent } from '../../../web/src/types/team';
+import { BoardTurnDetail } from '../../../web/src/features/team/BoardTurnDetail';
+import { publicAttempt } from '../../../web/src/features/team/board-reading';
+import { BoardReading } from '../../../web/src/features/team/BoardReading';
+import type { OpenUIBoard } from '../../../web/src/features/team/board-reading';
+import type { BoardRound } from '../../../web/src/features/team/board';
+
+const root = createRoot(document.getElementById('root')!);
+const actions: unknown[] = [];
+
+const store = { doc: null as unknown, revision: 0 };
+const thread = { id: 'fixture', boardStyle: 'sketch' } as TeamThread;
+Object.assign(window, { piApi: {
+  async teamBoardWhiteboard() { return structuredClone(store); },
+  async teamBoardSaveWhiteboard(threadId: string, id: string, revision: number, doc: unknown) {
+    if (threadId !== thread.id || id !== 'answer' || revision !== store.revision) throw new Error('Bad write');
+    store.doc = structuredClone(doc);
+    return ++store.revision;
+  },
+  async teamThreadUpdate(id: string, patch: Partial<TeamThread>) { return Object.assign(thread, patch); },
+  async teamSettings() { return { boardAutoDraw: false }; },
+  async models() { return { enabled: [], models: [] }; },
+  async conversationTitleSettings() { return {}; },
+}, store });
+
+function show(scene: OpenUIBoard, preview = false, streaming = false, attachment = false, local = '', live = false) {
+  const readingLog = [{ kind: 'diagram', at: 1, alt: scene.alt, phase: 'final', model: 'Fixture', outcome: streaming ? 'pending' : 'applied', ids: ['answer'], scene }];
+  const round = {
+    id: 'test', turnId: 'answer', prompt: scene.response.includes('Findings(') ? '审查缓存策略' : '分析性能', source: local || '原文', status: 'answered',
+    userImages: attachment ? [{ assetId: 'logo' }] : [],
+    attempts: [publicAttempt({ id: 'answer', createdAt: 1, kind: 'agent_turn', content: local || '原文', resolved: !live, payload: local ? { boardPresentation: live ? readingLog[0] : null } : { readingLog } } as TeamThreadEvent)],
+  } as BoardRound;
+  root.render(<ThreadBoardStyle thread={thread}><div className="spatial-shell" style={{ display: 'block', padding: 20, height: '100vh', overflow: 'auto' }}>
+    {preview ? <div style={{ height: 388 }}><BoardReading round={round} preview live={live} /></div> :
+      <BoardTurnDetail title={round.prompt} initialView="diagram" round={round} threadId="fixture" live={live}
+        explicitFiles={[]} extractedPaths={[]} images={attachment ? { logo: '/assets/pi-mark.svg' } : {}} onSelect={() => {}} onRemoveFile={async () => {}}
+        onOpenFile={file => actions.push(file)} onCardAction={action => actions.push(action)}
+        close={() => {}} onRegenerate={() => actions.push('regenerate')} />}
+  </div></ThreadBoardStyle>);
+}
+Object.assign(window, { show, actions });

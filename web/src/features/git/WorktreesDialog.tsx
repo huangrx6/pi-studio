@@ -9,8 +9,8 @@ export default function WorktreesDialog({ cwd, repository = '.', activeCwd, titl
   cwd: string; repository?: string; activeCwd: string; title: string; onOpen: (cwd: string) => void | Promise<void>; onClose: () => void;
 }) {
   const { status, refresh } = useGitWorkspaceStatus(cwd, repository);
-  return <DetailDialog label="管理工作树" onClose={onClose} className="git-worktrees-dialog">
-    {close => <>
+  return <DetailDialog side label="管理工作树" onClose={onClose} className="git-worktrees-dialog">
+    {(close, tools) => <>
       <header className="detail-header">
         <div className="detail-heading">
           <div>
@@ -18,7 +18,7 @@ export default function WorktreesDialog({ cwd, repository = '.', activeCwd, titl
             <p>在独立目录中检出其他分支，随时切换而不影响当前工作区。</p>
           </div>
         </div>
-        <button type="button" className="icon-button" aria-label="关闭" onClick={close}><X /></button>
+        {tools}<button type="button" className="icon-button" aria-label="关闭" onClick={close}><X /></button>
       </header>
       {!status ? (
         <div className="detail-body git-settings git-worktrees-body">

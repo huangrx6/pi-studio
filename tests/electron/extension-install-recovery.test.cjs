@@ -1,7 +1,5 @@
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
-const vm = require('node:vm');
+const { loadSettingsIpc } = require('./helpers/settings-ipc.cjs');
 const { EventEmitter } = require('node:events');
 const test = require('node:test');
 const { createExtensionInstallRecovery } = require('../../electron/main/domains/extensions/extension-install-recovery.cjs');
@@ -20,27 +18,21 @@ function ipcFixture() {
       if (fail.trustAfterWrite) throw new Error('secret after commit');
     },
   };
-  const module = { exports: {} };
-  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../../electron/main/ipc/settings.cjs'), 'utf8'), {
-    module, exports: module.exports, console,
-    require(id) {
-      if (id === '../domains/extensions/extension-consent.cjs') return require('../../electron/main/domains/extensions/extension-consent.cjs');
-      if (id.startsWith('node:')) return require(id);
-      if (id === 'electron') return { ipcMain: { handle: (channel, callback) => handlers.set(channel, callback) }, webContents: { getAllWebContents: () => [] } };
-      if (id === '../core/state.cjs') return { DEFAULT_CWD: '/default' };
-      if (id === '../core/studio-db.cjs') return { getStudioDatabase: () => db };
-      if (id === '../domains/extensions/extension-install-recovery.cjs') return { createExtensionInstallRecovery };
-      if (id === '../domains/extensions/studio-extensions.cjs') return {
-        stableExtensionId: (scope, name) => `${scope}:${name}`,
-        extensionDistributionService: () => ({ installPrepared: async (token, options) => { calls.install.push({ token, options }); if (fail.install) throw new Error('not committed'); return installed; } }),
-      };
-      if (id === '../domains/conversation/ipc-sessions.cjs') return { closeExtensionDataViews: async id => { calls.views.push(id); if (fail.views) throw new Error('apiKey=secret'); } };
-      if (id === '../runtime/durable-runtime.cjs') return { refreshExtensionRuntime: async cwd => { calls.runtime.push(cwd); if (fail.runtime) throw new Error('token=secret'); } };
-      if (id === '../services/settings.cjs') return { settingsSnapshot: async cwd => { calls.settings.push(cwd); if (fail.settings) throw new Error('/private/settings'); return { skills: [], extensions: [] }; } };
-      return {};
-    },
-  });
-  module.exports.registerSettingsIpc();
+  loadSettingsIpc('extensions', id => {
+    if (id === 'electron') return { ipcMain: { handle: (channel, callback) => handlers.set(channel, callback) }, webContents: { getAllWebContents: () => [] } };
+    if (id === 'core/state.cjs') return { DEFAULT_CWD: '/default' };
+    if (id === 'core/studio-db.cjs') return { getStudioDatabase: () => db };
+    if (id === 'domains/extensions/extension-consent.cjs') return require('../../electron/main/domains/extensions/extension-consent.cjs');
+    if (id === 'domains/extensions/extension-install-recovery.cjs') return { createExtensionInstallRecovery };
+    if (id === 'domains/extensions/studio-extensions.cjs') return {
+      stableExtensionId: (scope, name) => `${scope}:${name}`,
+      extensionDistributionService: () => ({ installPrepared: async (token, options) => { calls.install.push({ token, options }); if (fail.install) throw new Error('not committed'); return installed; } }),
+    };
+    if (id === 'domains/conversation/index.cjs') return { closeExtensionDataViews: async id => { calls.views.push(id); if (fail.views) throw new Error('apiKey=secret'); } };
+    if (id === 'runtime/durable-runtime.cjs') return { refreshExtensionRuntime: async cwd => { calls.runtime.push(cwd); if (fail.runtime) throw new Error('token=secret'); } };
+    if (id === 'services/settings.cjs') return { settingsSnapshot: async cwd => { calls.settings.push(cwd); if (fail.settings) throw new Error('/private/settings'); return { skills: [], extensions: [] }; } };
+    return {};
+  }).registerExtensionsIpc();
   const sender = Object.assign(new EventEmitter(), { id: 41, isDestroyed: () => false });
   const invoke = (channel, payload, owner = sender) => handlers.get(channel)({ sender: owner }, payload);
   const install = () => invoke('pi:extension-install', { token: 'prepared-token', scope: 'project', cwd: '/workspace/A', acceptedPermissions: ['agent.tools'], acceptedExecution: true });

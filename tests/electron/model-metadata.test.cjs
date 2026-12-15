@@ -4,6 +4,7 @@ const path = require('node:path');
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const {
+  automaticThinking,
   createModelsDevCatalog,
   fetchModelsDevCatalog,
   loadOfficialCatalog,
@@ -254,4 +255,55 @@ test('explicit discovery values stay authoritative after they are stored', async
   assert.deepEqual(metadata.thinkingLevels, []);
   assert.equal(metadata.contextWindow, 64_000);
   assert.equal(metadata.maxTokens, 8_192);
+});
+
+test('automatic thinking trusts declared efforts and never promotes a bare reasoning flag to five levels', () => {
+  const discover = row => normalizeDiscoveredModels({ data: [{ id: 'fixture', ...row }] })[0];
+  const source = { reasoning: true, thinkingLevels: ['low', 'medium', 'high', 'xhigh', 'max'] };
+  assert.deepEqual(automaticThinking(discover({ reasoning: true }), []), {
+    thinkingSource: 'unknown', reasoning: false, thinkingLevels: [],
+  });
+  assert.deepEqual(automaticThinking(discover({ reasoning: false }), [source]), {
+    thinkingSource: 'provider', reasoning: false, thinkingLevels: [],
+  });
+  assert.deepEqual(automaticThinking(discover({
+    supported_reasoning_levels: [{ effort: 'high' }, { effort: 'low' }, { value: 'medium' }, true, false],
+  }), [source]), { thinkingSource: 'provider', reasoning: true, thinkingLevels: ['low', 'medium', 'high'] });
+  assert.deepEqual(automaticThinking(discover({ reasoning_options: [{ values: ['high', 'xhigh'] }] }), []).thinkingLevels, ['high', 'xhigh']);
+  assert.deepEqual(automaticThinking(discover({ reasoning: true }), [source]).thinkingLevels, source.thinkingLevels);
+  const [{ models }] = createModelsDevCatalog({ example: { models: { example: { name: 'Unspecified' } } } });
+  assert.equal(automaticThinking(null, models).thinkingSource, 'unknown');
+  assert.deepEqual(automaticThinking(null, [...models, source]).thinkingLevels, source.thinkingLevels);
+  const disabled = { off: null, minimal: null, low: null, medium: null, high: null };
+  assert.deepEqual(automaticThinking(null, [{ reasoning: true, thinkingLevelMap: disabled }]).thinkingLevels, []);
+});
+
+test('automatic catalog rows follow changed levels while explicit provider and manual overrides stay stable', () => {
+  const row = { modelId: 'test', name: 'Mine', reasoning: true, thinkingLevels: ['low', 'high'], metadataSource: 'auto' };
+  const source = { reasoning: true, thinkingLevelMap: { off: null, minimal: null, xhigh: 'extra' } };
+  const resolved = storedModelMetadata(row, [source]);
+  assert.equal(resolved.name, row.name);
+  assert.deepEqual(resolved.thinkingLevels, ['low', 'medium', 'high', 'xhigh']);
+  assert.deepEqual(storedModelMetadata(row, []).thinkingLevels, row.thinkingLevels);
+  for (const metadataSource of ['manual', 'provider', 'resolved']) {
+    assert.deepEqual(storedModelMetadata({ ...row, metadataSource }, [source]).thinkingLevels, row.thinkingLevels);
+  }
+  assert.deepEqual(storedModelMetadata(row, [{ reasoning: false }]).thinkingLevels, []);
+});
+
+test('forced model catalog refresh picks up changed efforts and keeps the last good snapshot offline', async t => {
+  const cacheDirectory = fs.mkdtempSync(path.join(os.tmpdir(), 'studio-catalog-refresh-'));
+  t.after(() => fs.rmSync(cacheDirectory, { recursive: true, force: true }));
+  const read = (values, force = true) => fetchModelsDevCatalog({ cacheDirectory, force, fetcher: async () => {
+    if (!values) throw new Error('offline');
+    return new Response(JSON.stringify({ demo: { models: {
+      flash: { reasoning_options: [{ type: 'effort', values }] },
+      paint: { modalities: { output: ['image'] } },
+    } } }));
+  } });
+  const initial = await read(['low']);
+  assert.equal(initial[0].models[1].type, 'media');
+  assert.deepEqual((await read(['high'], false))[0].models[0].thinkingLevels, ['low']);
+  assert.deepEqual((await read(['high']))[0].models[0].thinkingLevels, ['high']);
+  assert.deepEqual((await read(null))[0].models[0].thinkingLevels, ['high']);
 });

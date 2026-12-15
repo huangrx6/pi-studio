@@ -86,10 +86,9 @@ try {
   assert.equal(await content().getByRole('button', { name: '添加模型来源', exact: true }).count(), 1, 'single primary add-provider action');
   const defaults = content().getByRole('button', { name: '新对话默认模型', exact: true });
   await defaults.click();
-  await page.getByRole('option').filter({ has: page.locator('.pi-select-option-label', { hasText: /^新的默认模型$/ }) }).click();
+  await content().getByRole('menuitemradio', { name: '新的默认模型' }).click();
   await calls('setDefaultModel', 1);
-  await content().getByRole('button', { name: '新对话默认思考强度', exact: true }).click();
-  await page.getByRole('option').filter({ has: page.locator('.pi-select-option-label', { hasText: /^High$/ }) }).click();
+  await content().locator('.thinking-level-tab').filter({ hasText: /^High$/ }).click();
   await calls('setDefaultThinkingLevel', 1);
   await page.locator('[data-sidebar-section="conversations"]').click();
   assert.match(await page.locator('.model-label').innerText(), /当前会话模型/);

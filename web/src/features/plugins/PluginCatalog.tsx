@@ -1,9 +1,9 @@
 import { ArrowUpCircle, ArrowUpRight, Search } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Accordion } from '../../shared/ui/Accordion';
-import { LoadingIndicator, LoadingState } from '../../shared/ui/LoadingState';
+import { PageLoading } from '../../shared/ui/PageLoading';
+import { LoadingIndicator } from '../../shared/ui/LoadingState';
 import { SettingsEmptyState } from '../../shared/settings/SettingsEmptyState';
-import { SearchEmptyArt } from '../../shell/session/SessionEmptyArt';
 import { PluginPreview, extractPluginCapabilityLabels } from './PluginPreview';
 import { Select } from '../../shared/ui/Select';
 import type { PluginMarketItem, PluginMarketSnapshot, StudioPluginSummary } from '../../types/global';
@@ -204,57 +204,59 @@ export function PluginCatalog({ plugins, catalog, loading, error, showStatusFilt
 
   return (
     <section className="plugin-catalog" aria-label="插件目录">
-      <div className="plugin-catalog-filters" role="group" aria-label="目录筛选">
-        {showStatusFilter && (
-          <div className="plugin-status-tabs" role="tablist" aria-label="安装状态筛选">
-            {([
-              ['all', `全部 ${entries.length}`],
-              ['installed', `已安装 ${installedCount}`],
-              ['updatable', `可更新 ${updatableCount}`],
-              ['available', `未安装 ${availableCount}`],
-            ] as const).filter(([key]) => {
-              if (key === 'available') return availableCount > 0 || installFilter === key;
-              if (key === 'updatable') return updatableCount > 0 || installFilter === key;
-              return true;
-            }).map(([key, label]) => (
-              <button
-                key={key}
-                type="button"
-                role="tab"
-                aria-selected={installFilter === key}
-                className={`plugin-status-tab${installFilter === key ? ' is-active' : ''}${key === 'updatable' ? ' is-updatable' : ''}`}
-                onClick={() => setInstallFilter(key)}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-        )}
-        <label className="plugin-catalog-search">
-          <Search aria-hidden="true" />
-          <input
-            type="search"
-            aria-label="搜索插件"
-            placeholder="搜索插件名称、能力或关键词…"
-            value={query}
-            onChange={event => setQuery(event.target.value)}
-          />
-        </label>
-        {sources.length > 1 && <Select label="按来源筛选" value={selectedSource} options={[
-          { value: '', label: '全部来源' }, ...sources.map(item => ({ value: item.id, label: item.name })),
-        ]} onChange={value => { setSource(value); setCategory(''); }} />}
-        {categories.length > 1 && <Select label="按分类筛选" value={selectedCategory} options={[
-          { value: '', label: '全部分类' }, ...categories.map(value => ({ value, label: value })),
-        ]} onChange={setCategory} />}
-        {!showStatusFilter && entries.length > 0 && (
-          <span className="plugin-catalog-count">
-            {filtered ? `${visible.length} / ${entries.length}` : `${entries.length} 个插件`}
-          </span>
-        )}
-      </div>
+      {loading && !entries.length ? <div className="plugin-catalog-filters-placeholder" aria-hidden="true" /> : (
+        <div className="plugin-catalog-filters" role="group" aria-label="目录筛选">
+          {showStatusFilter && (
+            <div className="plugin-status-tabs" role="tablist" aria-label="安装状态筛选">
+              {([
+                ['all', `全部 ${entries.length}`],
+                ['installed', `已安装 ${installedCount}`],
+                ['updatable', `可更新 ${updatableCount}`],
+                ['available', `未安装 ${availableCount}`],
+              ] as const).filter(([key]) => {
+                if (key === 'available') return availableCount > 0 || installFilter === key;
+                if (key === 'updatable') return updatableCount > 0 || installFilter === key;
+                return true;
+              }).map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  role="tab"
+                  aria-selected={installFilter === key}
+                  className={`plugin-status-tab${installFilter === key ? ' is-active' : ''}${key === 'updatable' ? ' is-updatable' : ''}`}
+                  onClick={() => setInstallFilter(key)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
+          <label className="plugin-catalog-search">
+            <Search aria-hidden="true" />
+            <input
+              type="search"
+              aria-label="搜索插件"
+              placeholder="搜索插件名称、能力或关键词…"
+              value={query}
+              onChange={event => setQuery(event.target.value)}
+            />
+          </label>
+          {sources.length > 1 && <Select label="按来源筛选" value={selectedSource} options={[
+            { value: '', label: '全部来源' }, ...sources.map(item => ({ value: item.id, label: item.name })),
+          ]} onChange={value => { setSource(value); setCategory(''); }} />}
+          {categories.length > 1 && <Select label="按分类筛选" value={selectedCategory} options={[
+            { value: '', label: '全部分类' }, ...categories.map(value => ({ value, label: value })),
+          ]} onChange={setCategory} />}
+          {!showStatusFilter && entries.length > 0 && (
+            <span className="plugin-catalog-count">
+              {filtered ? `${visible.length} / ${entries.length}` : `${entries.length} 个插件`}
+            </span>
+          )}
+        </div>
+      )}
 
       {error && <p className="settings-error" role="alert">插件目录读取失败：{error}</p>}
-      {loading && !visible.length && <div className="settings-loading-card"><LoadingState variant="section">正在读取插件目录…</LoadingState></div>}
+      {loading && !visible.length && <PageLoading>正在读取插件目录…</PageLoading>}
 
       {visible.length > 0 ? (
         <ul className="plugin-card-grid" aria-label="插件卡片">
@@ -264,19 +266,15 @@ export function PluginCatalog({ plugins, catalog, loading, error, showStatusFilt
         filtered ? (
           <SettingsEmptyState
             role="status"
-            visual={<SearchEmptyArt />}
-            title={installedIsEmpty ? '还没有安装插件' : '暂无匹配插件'}
+            scene="plugins"
+            title={installedIsEmpty ? '从目录或本地安装插件' : '暂无匹配插件'}
             description={installedIsEmpty ? '可在「全部」中浏览插件，也可以从本地安装。' : '可调整上方筛选或搜索条件。'}
           />
         ) : (
-          <div className="plg-empty-stage" role="status">
-            <h2>{unreadable ? '无法读取插件目录' : '目录里暂时没有插件'}</h2>
-            <p>
-              {unreadable
-                ? '可以刷新目录，或检查插件源的地址。'
-                : '如果你已有插件包，可以从本地安装。'}
-            </p>
-          </div>
+          <SettingsEmptyState scene="plugins" role="status" heading="h2"
+            title={unreadable ? '无法读取插件目录' : '目录为空，可从本地安装插件包'}
+            description={unreadable ? '请刷新目录或检查插件源地址。' : undefined}
+          />
         )
       )}
 

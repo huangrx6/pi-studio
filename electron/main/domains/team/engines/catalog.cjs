@@ -9,16 +9,16 @@
 
 const ENGINE_PERMISSION_MODES = Object.freeze(['cli_default', 'workspace_auto', 'full_auto']);
 const ENGINE_LAUNCH_MODES = Object.freeze(['chat', 'terminal']);
-const ENGINE_REASONING_LEVELS = Object.freeze(['default', 'off', 'low', 'medium', 'high', 'max']);
+const ENGINE_REASONING_LEVELS = Object.freeze(['default', ...require('../../models/index.cjs').THINKING_LEVELS]);
 const CAPABILITY_MODES = Object.freeze(['cli_native', 'overlay_studio']);
 
 const OFFICIAL_ENGINE_CATALOG = Object.freeze([
   Object.freeze({
     id: 'pi-studio',
-    name: 'Pi Studio 内置',
-    vendor: 'Pi Studio',
+    name: 'Weave 内置',
+    vendor: 'Weave',
     group: 'builtin',
-    description: '基于 Pi Durable 的原生内置引擎，直接复用 Pi Studio 模型库、Harness、Skills 与 MCP。',
+    description: '基于 Pi Durable 的原生内置引擎，直接复用 Weave 模型库、Harness、Skills 与 MCP。',
     binaries: [],
     versionArgs: [],
     protocol: 'durable',
@@ -31,7 +31,7 @@ const OFFICIAL_ENGINE_CATALOG = Object.freeze([
     worktreeMcpFile: '',
     installHint: '已内置，无需安装',
     installCommand: '',
-    reasoningLevels: ['default', 'off', 'low', 'medium', 'high'],
+    reasoningLevels: ENGINE_REASONING_LEVELS,
   }),
   Object.freeze({
     id: 'claude-code',
@@ -54,7 +54,7 @@ const OFFICIAL_ENGINE_CATALOG = Object.freeze([
     worktreeMcpFile: '',
     installHint: 'npm install -g @anthropic-ai/claude-code',
     installCommand: 'npm install -g @anthropic-ai/claude-code',
-    reasoningLevels: ['default', 'low', 'medium', 'high', 'max'],
+    reasoningLevels: ['default', 'low', 'medium', 'high', 'xhigh', 'max'],
   }),
   Object.freeze({
     id: 'codex',
@@ -77,7 +77,7 @@ const OFFICIAL_ENGINE_CATALOG = Object.freeze([
     worktreeMcpFile: '',
     installHint: 'npm install -g @openai/codex',
     installCommand: 'npm install -g @openai/codex',
-    reasoningLevels: ['default', 'low', 'medium', 'high', 'max'],
+    reasoningLevels: ['default', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'],
   }),
   Object.freeze({
     id: 'gemini-cli',
@@ -121,7 +121,7 @@ const OFFICIAL_ENGINE_CATALOG = Object.freeze([
     worktreeMcpFile: '',
     installHint: '通过 Antigravity 官方安装包安装 agy CLI',
     installCommand: '',
-    reasoningLevels: ['default', 'low', 'medium', 'high'],
+    reasoningLevels: ['default', 'low', 'medium', 'high', 'xhigh', 'max'],
   }),
   Object.freeze({
     id: 'opencode',
@@ -143,7 +143,7 @@ const OFFICIAL_ENGINE_CATALOG = Object.freeze([
     worktreeMcpFile: 'opencode.json',
     installHint: 'curl -fsSL https://opencode.ai/install | bash 或 npm install -g opencode-ai',
     installCommand: 'curl -fsSL https://opencode.ai/install | bash',
-    reasoningLevels: ['default', 'low', 'medium', 'high'],
+    reasoningLevels: ['default', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'],
   }),
   Object.freeze({
     id: 'qwen-code',
@@ -244,7 +244,7 @@ const OFFICIAL_ENGINE_CATALOG = Object.freeze([
     worktreeMcpFile: '',
     installHint: '通过 AWS Kiro 官方脚本安装 kiro-cli',
     installCommand: '',
-    reasoningLevels: ['default', 'low', 'medium', 'high'],
+    reasoningLevels: ['default', 'low', 'medium', 'high', 'xhigh', 'max'],
   }),
   Object.freeze({
     id: 'copilot-cli',
@@ -264,7 +264,7 @@ const OFFICIAL_ENGINE_CATALOG = Object.freeze([
     worktreeMcpFile: '',
     installHint: 'npm install -g @github/copilot',
     installCommand: 'npm install -g @github/copilot',
-    reasoningLevels: ['default', 'low', 'medium', 'high'],
+    reasoningLevels: ['default', 'low', 'medium', 'high', 'xhigh', 'max'],
   }),
   Object.freeze({
     id: 'factory-droid',
@@ -284,7 +284,7 @@ const OFFICIAL_ENGINE_CATALOG = Object.freeze([
     worktreeMcpFile: '',
     installHint: 'npm install -g @factory/cli',
     installCommand: 'npm install -g @factory/cli',
-    reasoningLevels: ['default', 'low', 'medium', 'high'],
+    reasoningLevels: ['default', 'low', 'medium', 'high', 'xhigh', 'max'],
   }),
   Object.freeze({
     id: 'pi-cli',
@@ -307,7 +307,7 @@ const OFFICIAL_ENGINE_CATALOG = Object.freeze([
     worktreeMcpFile: '',
     installHint: 'npm install -g @mariozechner/pi-coding-agent',
     installCommand: 'npm install -g @mariozechner/pi-coding-agent',
-    reasoningLevels: ['default', 'off', 'low', 'medium', 'high'],
+    reasoningLevels: ENGINE_REASONING_LEVELS,
   }),
   Object.freeze({
     id: 'aider',
@@ -402,6 +402,7 @@ function buildInteractiveCliInvocation(specInput, { bot = {}, sessionId = '', ov
     case 'claude-code': {
       const args = [];
       if (model) args.push('--model', model);
+      if (reasoning !== 'default' && spec.reasoningLevels?.includes(reasoning)) args.push('--effort', reasoning);
       if (cleanSessionId) args.push('--resume', cleanSessionId);
       if (perm === 'workspace_auto') args.push('--permission-mode', 'acceptEdits');
       else if (perm === 'full_auto') args.push('--dangerously-skip-permissions');
@@ -434,7 +435,7 @@ function buildInteractiveCliInvocation(specInput, { bot = {}, sessionId = '', ov
       const args = [];
       if (model) args.push('-m', model);
       if (cleanSessionId) args.push('--resume', cleanSessionId);
-      if (perm === 'full_auto' || perm === 'workspace_auto') args.push('--yolo');
+      if (perm === 'full_auto') args.push('--yolo');
       args.push(...extraOverlayArgs, ...customArgs);
       return { args, supportsBracketedPaste: true };
     }
@@ -442,7 +443,7 @@ function buildInteractiveCliInvocation(specInput, { bot = {}, sessionId = '', ov
       const args = [];
       if (model) args.push('-m', model);
       if (cleanSessionId) args.push('--resume', cleanSessionId);
-      if (perm === 'full_auto' || perm === 'workspace_auto') args.push('--yolo');
+      if (perm === 'full_auto') args.push('--yolo');
       args.push(...extraOverlayArgs, ...customArgs);
       return { args, supportsBracketedPaste: true };
     }
@@ -456,6 +457,8 @@ function buildInteractiveCliInvocation(specInput, { bot = {}, sessionId = '', ov
     }
     case 'kiro-cli': {
       const args = ['chat'];
+      if (model) args.push('--model', model);
+      if (reasoning !== 'default' && spec.reasoningLevels?.includes(reasoning)) args.push('--effort', reasoning);
       if (cleanSessionId) args.push('--resume');
       args.push(...extraOverlayArgs, ...customArgs);
       return { args, supportsBracketedPaste: true };
@@ -489,6 +492,7 @@ function buildInteractiveCliInvocation(specInput, { bot = {}, sessionId = '', ov
     case 'copilot-cli': {
       const args = [];
       if (model) args.push('--model', model);
+      if (reasoning !== 'default' && spec.reasoningLevels?.includes(reasoning)) args.push('--effort', reasoning);
       if (perm === 'full_auto') args.push('--allow-all-tools');
       args.push(...extraOverlayArgs, ...customArgs);
       return { args, supportsBracketedPaste: true };
@@ -496,6 +500,7 @@ function buildInteractiveCliInvocation(specInput, { bot = {}, sessionId = '', ov
     case 'factory-droid': {
       const args = [];
       if (model) args.push('--model', model);
+      if (reasoning !== 'default' && spec.reasoningLevels?.includes(reasoning)) args.push('--reasoning-effort', reasoning);
       if (perm === 'full_auto') args.push('--auto', 'high');
       else if (perm === 'workspace_auto') args.push('--auto', 'medium');
       args.push(...extraOverlayArgs, ...customArgs);

@@ -20,6 +20,7 @@ import type {
   TeamSettings,
 } from '../../types/team';
 import { ENGINE_META, TeamEngineIcon } from './TeamEngineBadge';
+import { BoardModelFields } from './BoardModelFields';
 import './styles/team-settings.css';
 
 const TEAM_CONCURRENCY_OPTIONS = [1, 2, 3, 4, 5, 6, 8].map((n) => ({
@@ -51,8 +52,9 @@ const ISOLATION_OPTIONS: Array<{ value: TeamIsolationMode; label: string }> = [
 
 const HIBERNATE_IDLE_OPTIONS = [
   { value: '0', label: '关闭自动休眠' },
-  { value: '10', label: '空闲 10 分钟后休眠' },
-  { value: '15', label: '空闲 15 分钟后休眠（推荐）' },
+  { value: '3', label: '空闲 3 分钟后休眠' },
+  { value: '5', label: '空闲 5 分钟后休眠（推荐）' },
+  { value: '15', label: '空闲 15 分钟后休眠' },
   { value: '30', label: '空闲 30 分钟后休眠' },
   { value: '60', label: '空闲 60 分钟后休眠' },
 ];
@@ -159,7 +161,7 @@ export function TeamOrchestrationSettings({
         <>
           <PreferenceGroup
             title="Team MCP 零污染协作桥接"
-            description="Pi Studio 内置 Team MCP 环回协作桥接，线程启动时自动以一次性 Bearer 令牌注入，支持共享黑板发布、按需拉取与结构化回流。"
+            description="Weave 内置 Team MCP 环回协作桥接，线程启动时自动以一次性 Bearer 令牌注入，支持共享黑板发布、按需拉取与结构化回流。"
             actions={
               <button
                 type="button"
@@ -220,6 +222,9 @@ export function TeamOrchestrationSettings({
             </div>
           </PreferenceGroup>
 
+          <PreferenceGroup title="画板图解" description="适用于所有画板。历史回答只读展示，不会自动请求模型。">
+            <BoardModelFields settings={settings} patch={delta => void patchSettings(delta)} />
+          </PreferenceGroup>
           <PreferenceGroup
             title="并发配额与确定性回流"
             description="控制同时运行的 Agent 线程数及主控线程被子线程回执自动唤醒的安全上限。"
@@ -288,12 +293,12 @@ export function TeamOrchestrationSettings({
             />
             <PreferenceRow
               title="线程终端空闲自动休眠"
-              description="线程内置 Worktree Shell 长时间无活动时自动回收 PTY 进程，保留 256 KB 回放快照，切回时一键唤醒。"
+              description="离开线程终端后无活动达到设定时长（或后台同时运行超过 4 个线程终端）时自动回收 PTY 进程，保留 256 KB 回放快照，再次进入自动唤醒。"
               control={
                 <div className="team-settings-select">
                   <Select
                     label="线程终端空闲自动休眠"
-                    value={String(settings.idleTerminalHibernateMinutes ?? 15)}
+                    value={String(settings.idleTerminalHibernateMinutes ?? 5)}
                     onChange={(val) => void patchSettings({ idleTerminalHibernateMinutes: Number(val) }, '已更新终端自动休眠时长')}
                     options={HIBERNATE_IDLE_OPTIONS}
                   />

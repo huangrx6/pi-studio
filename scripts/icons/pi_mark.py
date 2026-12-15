@@ -26,16 +26,7 @@ def app_mark_svg(colors: dict) -> bytes:
     svg = ElementTree.parse(SOURCE).getroot()
     for style in svg.findall("{http://www.w3.org/2000/svg}style"):
         svg.remove(style)
-    # Center the 66-unit mark on a 102-unit tile in every native export.
-    svg.attrib.update({"viewBox": "-20.25 -19 102 102", "width": "1024", "height": "1024", "fill": colors["ink"]})
-    body = svg.find(".//*[@id='body']")
-    cursor = svg.find(".//*[@id='cursor']")
-    assert body is not None and cursor is not None, "The Pi mark must contain its body and cursor"
-    body.attrib.update({"stroke": colors["ink"], "stroke-width": "5", "stroke-linejoin": "round"})
-    # Align the cursor to the baseline of the heavier stems.
-    cursor.attrib.update({
-        "x": "55.75", "y": "48.25", "width": "8", "height": "8", "rx": "0.9", "fill": colors["cursor"],
-    })
+    svg.attrib.update({"viewBox": "-16 -16 96 96", "width": "1024", "height": "1024", "fill": colors["cursor"]})
     return ElementTree.tostring(svg, encoding="utf-8")
 
 
@@ -104,7 +95,7 @@ def write_app_icons() -> None:
     manifest = {
         "fill-specializations": fills,
         "groups": [{
-            "layers": [{"name": "Pi", "image-name-specializations": images, "glass": False}],
+            "layers": [{"name": "Weave", "image-name-specializations": images, "glass": False}],
             "shadow": {"kind": "none", "opacity": 0},
             "translucency": {"enabled": False, "value": 0},
             "specular": False,

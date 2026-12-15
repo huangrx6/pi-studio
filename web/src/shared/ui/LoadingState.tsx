@@ -14,7 +14,7 @@ type LoadingStateProps = {
 
 export function LoadingState({ children, variant = 'inline', className = '' }: LoadingStateProps) {
   return <span className={`loading-state loading-state--${variant} ${className}`.trim()} role="status">
-    {variant === 'inline' ? <LoadingIndicator /> : <span className="loading-pi pi-mark" aria-hidden="true" />}
+    {variant === 'inline' ? <LoadingIndicator /> : <span className="loading-weave studio-weave" aria-hidden="true" />}
     <span className="loading-state-label">{children}</span>
   </span>;
 }

@@ -15,7 +15,9 @@ function compile(relative) {
   }).outputText;
 }
 const compiled = compile('../../web/src/features/about/AboutSettings.tsx');
-const header = { exports: {}, require: id => id.endsWith('.css') ? {} : (id.endsWith('.jpg') || id.endsWith('.webp')) ? id : id.endsWith('/visual-style') ? { useVisualStyle: () => 'sculpture', readVisualStyle: () => 'sculpture' } : require(id) };
+const artwork = { exports: {}, require: id => id.endsWith('.css') ? {} : require(id) };
+vm.runInNewContext(compile('../../web/src/shared/ui/StudioArtwork.tsx'), artwork);
+const header = { exports: {}, require: id => id.endsWith('.css') ? {} : id.endsWith('/StudioArtwork') ? artwork.exports : require(id) };
 vm.runInNewContext(compile('../../web/src/shared/settings/SettingsPageHeader.tsx'), header);
 const groups = { exports: {}, require: id => id.endsWith('.css') ? {} : require(id) };
 vm.runInNewContext(compile('../../web/src/shared/settings/PreferenceGroup.tsx'), groups);

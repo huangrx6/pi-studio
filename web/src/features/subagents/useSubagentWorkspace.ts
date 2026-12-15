@@ -182,7 +182,7 @@ export function useSubagentWorkspace({
     const active = ['pending', 'queued', 'running', 'waiting', 'paused'].includes(child.status);
     const accepted = await actionConfirmation.confirm({
       title: '永久删除这个子智能体？',
-      description: `${active ? '它会先被停止。' : ''}它的独立会话、消息、工具记录、任务和附件都会从 Pi Studio 删除，无法恢复。父会话和其他子智能体不受影响。`,
+      description: `${active ? '它会先被停止。' : ''}它的独立会话、消息、工具记录、任务和附件都会从 Weave 删除，无法恢复。父会话和其他子智能体不受影响。`,
       confirmLabel: '永久删除',
       tone: 'danger',
     });

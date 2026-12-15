@@ -170,10 +170,6 @@ export function installMemorySmokeFixture() {
       };
     }
 
-    function emit(event) {
-      for (const listener of listeners) listener(event);
-    }
-
     const api = {
       state: async () => ({
         workspaces: [{

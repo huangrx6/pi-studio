@@ -1,0 +1,146 @@
+/* 4. 后台任务 — 动能核心控制台 + 4 柱终端能力带 + 状态指标运维流 */
+
+.rh-ops-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+
+.rh-ops-metric {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius-card);
+  border: 1px solid var(--border);
+  background: var(--surface-raised);
+  backdrop-filter: blur(18px);
+}
+.rh-ops-metric span {
+  font-size: var(--text-caption);
+  color: var(--muted);
+}
+.rh-ops-metric strong {
+  font-family: var(--mono);
+  font-size: var(--text-subtitle);
+  font-weight: var(--weight-bold);
+  color: var(--text);
+}
+.rh-ops-metric.is-live strong {
+  color: var(--success);
+}
+.rh-ops-metric.is-warn {
+  border-color: var(--warning-border);
+}
+.rh-ops-metric.is-warn strong {
+  color: var(--warning);
+}
+
+.rh-job-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-card);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--border-strong);
+  background: var(--surface-raised);
+  backdrop-filter: blur(20px);
+}
+.rh-job-card.is-reachable {
+  border-left-color: var(--success);
+}
+.rh-job-card.is-fingerprint_mismatch {
+  border-left-color: var(--warning);
+}
+.rh-job-card.is-unreachable {
+  border-left-color: var(--error);
+}
+
+.rh-job-card .remote-placement-cmd,
+.rh-job-card .remote-placement-logs,
+.rh-job-card .remote-inbox-row input {
+  background: var(--tint-neutral);
+  border-color: var(--divider);
+}
+
+@container (max-width: 820px) {
+  .rh-notch-grid,
+  .rh-folio-grid,
+  .rh-topo-stage {
+    grid-template-columns: 1fr;
+  }
+  .rh-topo-head,
+  .rh-topo-wires,
+  .rh-topo-pin {
+    display: none;
+  }
+  .rh-topo-stage {
+    gap: var(--space-4);
+  }
+  .rh-ops-metrics {
+    grid-template-columns: 1fr;
+  }
+}
+
+.pi-side-drawer[data-page]:has(.remote-drawer-header) { --page-inset: var(--page-wide); }
+.pi-side-drawer[data-page] .remote-ide-shell { --page-inset: var(--page-gutter); }
+.pi-side-drawer[data-page] .remote-drawer-header { flex: none; padding: 0; background: var(--studio-surface); }
+.pi-side-drawer[data-page] .remote-drawer-sub { padding: 0 var(--page-inset) var(--space-3); }
+.pi-side-drawer[data-page] .remote-drawer-body {
+  .remote-detail-card { background: var(--studio-surface); padding: var(--space-5); gap: var(--space-4); border-color: var(--divider); }
+  .remote-detail-card h3 { font: var(--font-subtitle); }
+  .remote-kv-grid { gap: var(--space-5); }
+  :is(.remote-kv-grid dt, .remote-detail-muted) { font-size: var(--text-label); }
+  .remote-kv-grid dd { font: var(--font-body); }
+  .remote-kv-grid dd code { font: var(--font-code); }
+}
+.pi-side-drawer[data-page] :is(.remote-drawer-actions, .remote-drawer-tabs) {
+  padding-inline: var(--page-inset);
+  background: var(--studio-surface);
+}
+.pi-side-drawer[data-page] .remote-drawer-actions { border-bottom: none; }
+.pi-side-drawer[data-page] .remote-drawer-tab { font-size: var(--text-body); }
+.pi-side-drawer[data-page] .remote-drawer-body { padding: var(--page-gap) var(--page-inset); }
+.pi-side-drawer[data-page] .remote-drawer-body :is(.remote-detail-card, .remote-env-group, .remote-placement-card) {
+  min-width: 0;
+  align-content: start;
+  overflow-wrap: anywhere;
+}
+@container studio-detail (min-width: 900px) {
+  .pi-side-drawer[data-page] .remote-drawer-body :is(.remote-drawer-sections, .remote-env-groups, .remote-card-list, .remote-placement-list) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-5);
+  }
+  .remote-drawer-sections > .remote-fp-banner,
+  .remote-drawer-sections > .remote-detail-card:first-of-type { grid-column: 1 / -1; }
+  .remote-drawer-sections > .remote-detail-card:first-of-type .remote-kv-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .pi-side-drawer[data-page] .remote-ide-split { grid-template-columns: var(--page-rail) minmax(0, 1fr); }
+  .pi-side-drawer[data-page] .remote-ide-filter { margin: var(--space-3); height: var(--control); }
+}
+
+.pi-side-drawer:not([data-page]) .remote-drawer {
+  .remote-drawer-header, .remote-drawer-tabs, .remote-drawer-actions {
+    padding-inline: var(--drawer-gutter);
+    background: var(--studio-surface);
+  }
+  .remote-drawer-actions { border-bottom: none; gap: 6px; }
+  .remote-drawer-actions > button { padding-inline: var(--space-2); gap: var(--space-1); }
+  .remote-drawer-actions .is-danger-outline { margin-inline-start: auto; }
+  .remote-drawer-body { padding: var(--drawer-gutter); }
+  .remote-drawer-sections { gap: var(--drawer-gap); }
+  .remote-detail-card { padding: var(--drawer-gutter); background: var(--studio-surface); border-color: var(--divider); }
+  .remote-kv-grid > div:has(.studio-path) { grid-column: 1 / -1; }
+  .remote-kv-grid > div { min-width: 0; }
+  .remote-kv-grid dt { font-size: var(--text-description); }
+  .remote-kv-grid dd { font-size: var(--text-label); }
+  .remote-drawer-sub { min-width: 0; flex-wrap: wrap; }
+  .remote-drawer-sub span { flex: none; white-space: nowrap; }
+}
+@container studio-detail (max-width: 385px) {
+  .pi-side-drawer .remote-drawer-topbar, .pi-side-drawer .remote-drawer-title-row { gap: var(--space-1); }
+  .pi-side-drawer .remote-drawer-tabs { gap: var(--space-2); justify-content: space-between; }
+  .pi-side-drawer .remote-drawer-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .pi-side-drawer .remote-drawer-actions > button { width: 100%; justify-content: center; }
+}

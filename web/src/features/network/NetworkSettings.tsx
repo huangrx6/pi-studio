@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Globe, Laptop, RefreshCw, SlidersHorizontal, Wifi } from 'lucide-react';
 import { PreferenceGroup } from '../../shared/settings/PreferenceGroup';
 import { SettingsPageHeader } from '../../shared/settings/SettingsPageHeader';
-import { LoadingState } from '../../shared/ui/LoadingState';
+import { PageLoading } from '../../shared/ui/PageLoading';
 import { useActionConfirmation } from '../../shared/ui/ConfirmDialog';
 import { useDeferredEnter } from '../../shared/ui/useDeferredEnter';
 import { useSettingsDraftGuard } from '../../shared/settings/SettingsDraftGuard';
@@ -125,7 +125,7 @@ export function NetworkSettings() {
   return <div className="settings-preference-page network-settings">
     <SettingsPageHeader title="网络代理" iconPosition="end" iconName="network"
       meta="配置模型请求与资源下载的连接方式。" />
-    {!draft && busy && <div className="settings-loading-card"><LoadingState variant="section">正在读取代理设置…</LoadingState></div>}
+    {!draft && busy && <PageLoading onRetry={() => void load()}>正在读取代理设置…</PageLoading>}
     {!draft && !busy && <div className="settings-load-error">
       {loadError && <p role="alert">{loadError}</p>}
       <button type="button" className="settings-outline" onClick={() => void load()}>重新加载</button>

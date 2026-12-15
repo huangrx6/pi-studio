@@ -1,8 +1,7 @@
+import { PathLabel } from '../../shared/files/PathLabel';
 import { useMemo, useState } from 'react';
 import {
   ChevronDown,
-  ChevronLeft,
-  ChevronRight,
   Pencil,
   RefreshCw,
   ShieldAlert,
@@ -11,7 +10,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { SideDrawer } from '../../shared/ui/SideDrawer';
+import { DrawerTools, SideDrawer } from '../../shared/ui/SideDrawer';
 import type { RemoteHost, RemoteProbeCliItem } from '../../types/remote-hosts';
 import {
   authMethodLabel,
@@ -39,10 +38,6 @@ export function RemoteHostDrawer({
   host,
   hosts,
   probing,
-  hasPrev,
-  hasNext,
-  onPrev,
-  onNext,
   onProbe,
   onOpenTerminal,
   onEdit,
@@ -53,10 +48,6 @@ export function RemoteHostDrawer({
   host: RemoteHost;
   hosts: RemoteHost[];
   probing: boolean;
-  hasPrev: boolean;
-  hasNext: boolean;
-  onPrev: () => void;
-  onNext: () => void;
   onProbe: (host: RemoteHost) => void;
   onOpenTerminal: (host: RemoteHost) => void;
   onEdit: (host: RemoteHost) => void;
@@ -94,33 +85,28 @@ export function RemoteHostDrawer({
   }, [clis]);
 
   return (
-    <SideDrawer label={`${host.name} 主机详情`} size="lg" onClose={onClose}>
+    <SideDrawer customHeader label={`${host.name} 主机详情`} size="lg" onClose={onClose}>
       {({ requestClose }) => (
         <div className="remote-drawer">
           <header className="remote-drawer-header">
-            <div className="remote-drawer-title-group">
+            <div className="remote-drawer-topbar" data-panel-bar>
               <div className="remote-drawer-title-row">
                 <span className={`remote-status-dot is-${host.lastStatus}`} aria-hidden="true" />
-                <h2>{host.name}</h2>
-                <span className={`remote-risk-badge is-${host.riskTier}`}>{riskTierLabel(host.riskTier)}</span>
+                <h2 title={host.name}>{host.name}</h2>
               </div>
-              <p className="remote-drawer-sub">
-                <code>{formatHostEndpoint(host)}</code>
-                <span>{hostStatusLabel(host.lastStatus)}</span>
-                {host.lastLatencyMs !== null && <span>延迟 {host.lastLatencyMs} ms</span>}
-              </p>
+              <div className="remote-drawer-nav">
+                <DrawerTools />
+                <button type="button" className="icon-button" title="关闭详情" aria-label="关闭详情" onClick={() => requestClose()}>
+                  <X aria-hidden="true" />
+                </button>
+              </div>
             </div>
-            <div className="remote-drawer-nav">
-              <button type="button" className="icon-button" title="上一台主机" aria-label="上一台主机" disabled={!hasPrev} onClick={onPrev}>
-                <ChevronLeft aria-hidden="true" />
-              </button>
-              <button type="button" className="icon-button" title="下一台主机" aria-label="下一台主机" disabled={!hasNext} onClick={onNext}>
-                <ChevronRight aria-hidden="true" />
-              </button>
-              <button type="button" className="icon-button" title="关闭详情" aria-label="关闭详情" onClick={() => requestClose()}>
-                <X aria-hidden="true" />
-              </button>
-            </div>
+            <p className="remote-drawer-sub">
+              <span className={`remote-risk-badge is-${host.riskTier}`}>{riskTierLabel(host.riskTier)}</span>
+              <PathLabel path={formatHostEndpoint(host)} />
+              <span>{hostStatusLabel(host.lastStatus)}</span>
+              {host.lastLatencyMs !== null && <span>延迟 {host.lastLatencyMs} ms</span>}
+            </p>
           </header>
 
           <div className="remote-drawer-actions">
@@ -205,7 +191,7 @@ export function RemoteHostDrawer({
                   <dl className="remote-kv-grid">
                     <div>
                       <dt>登录地址</dt>
-                      <dd><code>{formatHostEndpoint(host)}</code></dd>
+                      <dd><PathLabel path={formatHostEndpoint(host)} /></dd>
                     </div>
                     <div>
                       <dt>登录方式</dt>
@@ -226,7 +212,7 @@ export function RemoteHostDrawer({
                     <div>
                       <dt>默认文件夹</dt>
                       <dd>
-                        <code>{host.defaultWorkdir || '未设置'}</code>
+                        <PathLabel path={host.defaultWorkdir || '未设置'} />
                         {caps.defaultWorkdirExists === false && (
                           <span className="remote-host-badge is-warning">服务器上不存在该目录</span>
                         )}
@@ -274,7 +260,7 @@ export function RemoteHostDrawer({
                       </div>
                       <div>
                         <dt>默认命令行</dt>
-                        <dd><code>{caps.probedShell || '未知'}</code></dd>
+                        <dd><PathLabel path={caps.probedShell || '未知'} /></dd>
                       </div>
                       <div>
                         <dt>最近检查时间</dt>
@@ -338,7 +324,7 @@ export function RemoteHostDrawer({
                                     </div>
                                     <div className="remote-cli-meta">
                                       {item.version && <code className="remote-cli-version">{item.version}</code>}
-                                      {item.path && <span className="remote-cli-path">{item.path}</span>}
+                                      {item.path && <PathLabel className="remote-cli-path" path={item.path} />}
                                       {item.reason && <span className="remote-cli-reason">{item.reason}</span>}
                                     </div>
                                   </div>

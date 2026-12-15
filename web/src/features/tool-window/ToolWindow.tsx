@@ -548,6 +548,7 @@ function ToolGroup({ group, selected, visible, detached, alwaysOnTop, globalPaus
   return <section className="tool-group" hidden={!selected} {...(!selected && { inert: '' })} aria-label={context.title} data-menu-open={menu ? true : undefined}>
     <header className="tool-tabs" data-tool-drag={detached || maximized ? undefined : 'move'}
       onDoubleClick={event => { if (!detached && !(event.target as Element).closest('button, .tool-tab, input')) command({ kind: 'maximize' }); }}>
+      {tabs.length === 0 && !active && <span className="tool-stage-title tool-picker-title"><PanelsTopLeft aria-hidden="true" /><span>工具面板</span></span>}
       <ToolTabList tabs={tabs} active={active} visible={shown} editingId={editingTabId}
         showOriginBadges={showOriginBadges} currentCwd={context.cwd} agentTabStates={agentTabStates}
         onClose={requestCloseTab}
@@ -588,10 +589,9 @@ function ToolGroup({ group, selected, visible, detached, alwaysOnTop, globalPaus
             {alwaysOnTop ? <PinOff aria-hidden="true" /> : <Pin aria-hidden="true" />}
           </button>
         )}
-        <button type="button" className="icon-button tool-placement-button" title={placementLabel} aria-label={placementLabel}
+        <button type="button" className="icon-button" title={placementLabel} aria-label={placementLabel}
           onClick={() => command({ kind: detached ? 'embed' : 'detach' })}>
           {detached ? <PanelsTopLeft aria-hidden="true" /> : <ExternalLink aria-hidden="true" />}
-          <span>{detached ? '移回主窗口' : '弹出窗口'}</span>
         </button>
         {!detached && <>
           <button className="icon-button" title={`${maximized ? '还原面板大小' : '放大工具面板'} (${maximizeHint})`} aria-label={maximized ? '还原面板大小' : '放大工具面板'} aria-pressed={maximized}
@@ -664,14 +664,58 @@ function ToolGroup({ group, selected, visible, detached, alwaysOnTop, globalPaus
       </div>
     )}
     {selected && <div id="pi-tool-toast-bar" className="tool-top-toast-bar" />}
-    {!active && <section className="tool-picker" aria-label="工具起始页">
-      <div className="tool-picker-list">
-        {tools.map(({ id, label, icon: Icon, iconUrl, shortcut, run }) => <button key={id} type="button"
-          className={id === 'terminal' || id === 'browser' ? 'tool-picker-primary' : undefined} onClick={run}>
-          {iconUrl ? <img src={iconUrl} alt=""/> : Icon && <Icon/>}{label}{shortcut && <Shortcut keys={shortcut}/>}
-        </button>)}
-      </div>
-    </section>}
+    {!active && (() => {
+      const builtinTools = tools.filter(item => item.id === 'terminal' || item.id === 'browser');
+      const pluginTools = tools.filter(item => item.id !== 'terminal' && item.id !== 'browser' && !item.id?.startsWith('remote-host:'));
+      const hostTools = tools.filter(item => Boolean(item.id?.startsWith('remote-host:')));
+      return <section className="tool-picker" aria-label="工具起始页">
+        <div className="tool-picker-stage">
+          <div className="tool-picker-group">
+            <h2 className="tool-picker-heading">内置工具</h2>
+            <div className="tool-picker-primary-grid">
+              {builtinTools.map(({ id, label, icon: Icon, shortcut, run }) => (
+                <button key={id} type="button" className="tool-picker-card is-primary" onClick={run}>
+                  <span className="tool-picker-emblem" aria-hidden="true">{Icon && <Icon />}</span>
+                  <span className="tool-picker-copy">
+                    <strong>{label}</strong>
+                    <span>{id === 'terminal' ? '在当前项目目录打开交互终端' : '在悬浮面板中浏览网页与本地服务'}</span>
+                  </span>
+                  {shortcut && <Shortcut keys={shortcut} />}
+                </button>
+              ))}
+            </div>
+          </div>
+          {pluginTools.length > 0 && (
+            <div className="tool-picker-group">
+              <h2 className="tool-picker-heading">已安装插件</h2>
+              <div className="tool-picker-plugin-grid">
+                {pluginTools.map(({ id, label, icon: Icon, iconUrl, run }) => (
+                  <button key={id} type="button" className="tool-picker-card" onClick={run}>
+                    <span className="tool-picker-emblem" aria-hidden="true">
+                      {iconUrl ? <img src={iconUrl} alt="" /> : Icon && <Icon />}
+                    </span>
+                    <strong>{label}</strong>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+          {hostTools.length > 0 && (
+            <div className="tool-picker-group">
+              <h2 className="tool-picker-heading">远程主机</h2>
+              <div className="tool-picker-plugin-grid">
+                {hostTools.map(({ id, label, icon: Icon, run }) => (
+                  <button key={id} type="button" className="tool-picker-card" onClick={run}>
+                    <span className="tool-picker-emblem" aria-hidden="true">{Icon && <Icon />}</span>
+                    <strong>{label.replace(/^SSH · /, '')}</strong>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      </section>;
+    })()}
     {activeIsAgentStage && <div className="tool-content tool-agent-stage-slot" ref={stageSlot} aria-hidden="true">
       {stageFreeze && <img className="tool-agent-stage-freeze" src={stageFreeze} alt="" />}
     </div>}

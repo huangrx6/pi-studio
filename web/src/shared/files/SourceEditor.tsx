@@ -4,7 +4,7 @@ import { acquireModel, monaco, sourceOptions } from './monaco-runtime';
 import { editorView, type SourceView } from './editor-state';
 import { errorText } from '../lib/error-text';
 import { desktopPlatform } from '../lib/desktop-platform';
-import { registerDictationTarget } from '../../features/speech/target-router';
+import { registerDictationTarget } from '../lib/dictation/target-router';
 import type { CodeLocation } from '../../types/workspace';
 
 type Props = { path: string; label: string; text: string; editing: boolean; lineNumbers: boolean;

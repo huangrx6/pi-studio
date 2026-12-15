@@ -1,6 +1,6 @@
+import { FeatureEmptyState } from '../../shared/ui/StudioArtwork';
 import { Accordion } from '../../shared/ui/Accordion';
 import { Globe, Pencil, Plus, Terminal, Trash2 } from 'lucide-react';
-import { PluginHeroSculpture } from '../plugins/PluginStage';
 import { groupMcpServersByOwnership, type McpOwnershipFields } from './mcp-ownership';
 import { mcpConnectionStatus } from './mcp-status';
 import './styles/mcp-settings.css';
@@ -194,26 +194,21 @@ export function McpSettings<T extends McpSettingsServer>({
           })}
         </div>
       ) : (
-        <div className="plg-empty-stage mcp-empty-state">
-          <PluginHeroSculpture section="mcp" />
-          <h2>还没有添加外部工具</h2>
-          <p>添加后，AI 就能用这些工具查资料、处理文件。</p>
-          <div className="plg-empty-actions">
-            <button
-              type="button"
-              className="settings-save"
-              disabled={busy || refreshBusy}
-              onClick={onAdd}
-            >
-              <Plus aria-hidden="true" />添加外部工具
+        <FeatureEmptyState scene="mcp" heading="h2" title="借外部工具之力，拓宽手边边界">
+          <button
+            type="button"
+            className="settings-save"
+            disabled={busy || refreshBusy}
+            onClick={onAdd}
+          >
+            <Plus aria-hidden="true" />添加外部工具
+          </button>
+          {onBrowsePlugins && (
+            <button type="button" className="settings-outline" data-secondary onClick={onBrowsePlugins}>
+              浏览插件
             </button>
-            {onBrowsePlugins && (
-              <button type="button" className="settings-outline" onClick={onBrowsePlugins}>
-                浏览插件
-              </button>
-            )}
-          </div>
-        </div>
+          )}
+        </FeatureEmptyState>
       )}
     </div>
   );

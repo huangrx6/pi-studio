@@ -268,6 +268,7 @@ function resolveProfileForOptions(options = {}, db = getStudioDatabase()) {
     const snapshot = getToolProfilesSnapshot(options.cwd || '', db);
     const explicit = snapshot.profiles.find((profile) => profile.id === options.profileId);
     if (explicit) return explicit;
+    if (options.filterTool) throw new Error('智能体的工具方案已不存在，请重新选择。');
   }
   if (options.temporary) return resolveTemporaryToolProfile(db);
   return resolveMainToolProfile(options.cwd || '', db);
@@ -307,7 +308,8 @@ async function runtimeSelection(options = {}) {
   }
 
   const selected = readAgentToolSelection(db);
-  const allowed = runtimeToolFilter(selected, mcp, profile, { extensionSnapshot });
+  const policyAllows = runtimeToolFilter(selected, mcp, profile, { extensionSnapshot });
+  const allowed = entry => policyAllows(entry) && (!options.filterTool || options.filterTool(entry));
   const enabledMcpEntries = snapshot.tools().filter((entry) => (
     entry.extension.name.startsWith('studio-mcp:') && allowed(entry)
   ));

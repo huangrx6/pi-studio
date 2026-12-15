@@ -298,6 +298,7 @@ export function ThinkingIntensitySlider({
   value,
   effectiveLevel,
   defaultLevel,
+  implicitDefault = false,
   disabled = false,
   saving = false,
   styleOverride,
@@ -309,6 +310,7 @@ export function ThinkingIntensitySlider({
   value: ThinkingLevel;
   effectiveLevel: ConcreteThinkingLevel;
   defaultLevel: ConcreteThinkingLevel;
+  implicitDefault?: boolean;
   disabled?: boolean;
   saving?: boolean;
   styleOverride?: ThinkingSliderStyle;
@@ -362,6 +364,9 @@ export function ThinkingIntensitySlider({
   const tier = resolveThinkingVisualTier(displayedLevel);
   const effectiveValue = pendingTarget ?? value;
   const isFollowingDefault = effectiveValue === 'default' && dragLevel === null;
+  const automatic = implicitDefault && isFollowingDefault;
+  const levelName = automatic ? '自动' : thinkingLabels[displayedLevel];
+  const description = automatic ? '由引擎自动决定，选择档位可手动指定。' : TIER_DESCRIPTIONS[displayedLevel];
   const isPlainMode = sliderStyle === 'none';
 
   const resolveFromClientX = useCallback((clientX: number): { level: ConcreteThinkingLevel; ratio: number } => {
@@ -439,7 +444,7 @@ export function ThinkingIntensitySlider({
     if (disabled || concreteLevels.length <= 1) return;
     let nextIndex = activeIndex;
     if (event.key === 'ArrowRight' || event.key === 'ArrowUp') {
-      nextIndex = Math.min(concreteLevels.length - 1, activeIndex + 1);
+      nextIndex = automatic ? 0 : Math.min(concreteLevels.length - 1, activeIndex + 1);
     } else if (event.key === 'ArrowLeft' || event.key === 'ArrowDown') {
       nextIndex = Math.max(0, activeIndex - 1);
     } else if (event.key === 'Home') {
@@ -467,7 +472,7 @@ export function ThinkingIntensitySlider({
         <div className="thinking-effort-heading">
           <span className="thinking-effort-label">{title}</span>
           <strong className="thinking-effort-value" data-tier={tier}>
-            {thinkingLabels[displayedLevel]}
+            {levelName}
           </strong>
         </div>
         <div className="thinking-effort-tools">
@@ -477,7 +482,7 @@ export function ThinkingIntensitySlider({
               className={`thinking-default-chip${isFollowingDefault ? ' is-active' : ''}`}
               aria-pressed={isFollowingDefault}
               disabled={disabled}
-              title={`恢复跟随默认（${thinkingLabels[defaultLevel]}）`}
+              title={implicitDefault ? '跟随引擎默认设置' : `恢复跟随默认（${thinkingLabels[defaultLevel]}）`}
               onClick={() => {
                 if (!isFollowingDefault) commitSelection('default');
               }}
@@ -487,7 +492,7 @@ export function ThinkingIntensitySlider({
           )}
           <InfoHint
             align="end"
-            label={hasDefaultOption
+            label={implicitDefault ? '拖动或点击选择思考强度。选择默认时由引擎决定。' : hasDefaultOption
               ? `拖动或点击滑槽切换思考深度；「默认」跟随当前模型配置（${thinkingLabels[defaultLevel]}）。可在「设置 · 通用」中自定义光效样式与配色。`
               : '拖动或点击滑槽切换模型思考深度，可在「设置 · 通用」中自定义光效样式与配色。'}
           />
@@ -504,9 +509,9 @@ export function ThinkingIntensitySlider({
           aria-valuemin={0}
           aria-valuemax={concreteLevels.length - 1}
           aria-valuenow={activeIndex}
-          aria-valuetext={`${thinkingLabels[displayedLevel]}：${TIER_DESCRIPTIONS[displayedLevel]}`}
+          aria-valuetext={`${levelName}：${description}`}
           aria-disabled={disabled}
-          style={{ '--plain-pos': plainRatio } as CSSProperties}
+          style={{ '--plain-pos': automatic ? 0 : plainRatio } as CSSProperties}
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
           onPointerUp={(event) => finishDrag(event, true)}
@@ -516,7 +521,7 @@ export function ThinkingIntensitySlider({
           <div className="thinking-plain-track" aria-hidden="true">
             <span className="thinking-plain-fill" />
           </div>
-          <span className="thinking-plain-thumb" aria-hidden="true" />
+          {!automatic && <span className="thinking-plain-thumb" aria-hidden="true" />}
         </div>
       ) : (
         <div
@@ -528,7 +533,7 @@ export function ThinkingIntensitySlider({
           aria-valuemin={0}
           aria-valuemax={concreteLevels.length - 1}
           aria-valuenow={activeIndex}
-          aria-valuetext={`${thinkingLabels[displayedLevel]}：${TIER_DESCRIPTIONS[displayedLevel]}`}
+          aria-valuetext={`${levelName}：${description}`}
           aria-disabled={disabled}
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
@@ -542,7 +547,7 @@ export function ThinkingIntensitySlider({
           <ThinkingEffectCanvas
             style={sliderStyle}
             palette={sliderPalette}
-            targetFill={targetFill}
+            targetFill={automatic ? 0 : targetFill}
             tier={tier}
             dragging={dragging}
             hoverRatio={hoverRatio}
@@ -551,9 +556,9 @@ export function ThinkingIntensitySlider({
           <div className="thinking-bands-ticks" aria-hidden="true">
             {concreteLevels.map((lvl, idx) => {
               const pos = stopPositions[idx] ?? 0;
-              const isDefaultStop = hasDefaultOption && lvl === defaultLevel;
-              const isCurrent = idx === activeIndex;
-              const isPassed = idx <= activeIndex && tier !== 'off';
+              const isDefaultStop = !implicitDefault && hasDefaultOption && lvl === defaultLevel;
+              const isCurrent = !automatic && idx === activeIndex;
+              const isPassed = !automatic && idx <= activeIndex && tier !== 'off';
               return (
                 <span
                   key={lvl}
@@ -568,8 +573,8 @@ export function ThinkingIntensitySlider({
 
       <div className="thinking-level-tabs" role="group" aria-label="快捷选择思考档位">
         {concreteLevels.map((lvl, idx) => {
-          const isCurrent = idx === activeIndex;
-          const isDefaultStop = hasDefaultOption && lvl === defaultLevel;
+          const isCurrent = !automatic && idx === activeIndex;
+          const isDefaultStop = !implicitDefault && hasDefaultOption && lvl === defaultLevel;
           return (
             <button
               key={lvl}
@@ -586,8 +591,8 @@ export function ThinkingIntensitySlider({
       </div>
 
       <div className="thinking-effort-foot">
-        <span className="thinking-effort-desc">{TIER_DESCRIPTIONS[displayedLevel]}</span>
-        {hasDefaultOption && isFollowingDefault && (
+        <span className="thinking-effort-desc">{description}</span>
+        {!implicitDefault && hasDefaultOption && isFollowingDefault && (
           <span className="thinking-effort-rec">默认推荐</span>
         )}
       </div>

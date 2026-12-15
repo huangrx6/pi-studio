@@ -12,12 +12,14 @@ const { randomUUID } = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const { getStudioDatabase } = require('../../core/studio-db.cjs');
+const { collectRoundSubtree } = require('./team-round-graph.cjs');
 const {
   ENGINE_PERMISSION_MODES,
   ENGINE_REASONING_LEVELS,
   isValidEngineId,
 } = require('./engines/catalog.cjs');
-const { getTeamBot, listTeamBots } = require('./team-store.cjs');
+const { resolveThreadExecution } = require('./agent-resolver.cjs');
+const { ensureTeamBotBindingRow, getTeamBot, listTeamBots, getTeamSettings } = require('./team-store.cjs');
 
 const THREAD_KINDS = new Set(['standalone', 'orchestrator', 'worker', 'race_group']);
 const DISPLAY_STATES = new Set(['pending', 'running', 'needs_you', 'ready', 'settled']);
@@ -86,7 +88,7 @@ function requireRegisteredWorkspace(studio, cwd) {
   }
   if (!studio.getWorkspace(resolved)) {
     if (fs.existsSync(resolved) && fs.statSync(resolved).isDirectory()) {
-      studio.ensureWorkspace(resolved);
+      studio.upsertWorkspace({ cwd: resolved });
     } else {
       throw new Error('项目目录不存在或未登记');
     }
@@ -107,7 +109,8 @@ function mapThreadRow(row, depMap = null) {
     description: row.description || '',
     acceptanceCriteria: row.acceptance_criteria || '',
     displayState: DISPLAY_STATES.has(row.display_state) ? row.display_state : 'pending',
-    internalSubstate: row.internal_substate || 'draft',
+    internalSubstate: row.display_state === 'ready' && row.kind !== 'race_group'
+      ? (row.changed_files > 0 ? 'in_review' : 'answered') : row.internal_substate || 'draft',
     botPresetId: row.bot_preset_id || '',
     engineId: isValidEngineId(row.engine_id) ? row.engine_id : 'pi-studio',
     model: row.model || '',
@@ -122,6 +125,9 @@ function mapThreadRow(row, depMap = null) {
     durableConversationId: row.durable_conversation_id || '',
     inputKeys: parseJson(row.input_keys_json, []),
     resultEnvelope: parseJson(row.result_envelope_json, null),
+    boardNodes: parseJson(row.board_nodes_json, []),
+    boardStyle: row.board_style || undefined,
+    boardThumbnailSvg: typeof row.board_thumbnail_svg === 'string' ? row.board_thumbnail_svg : '',
     verifyStatus: VERIFY_STATUSES.has(row.verify_status) ? row.verify_status : 'none',
     verifySummary: parseJson(row.verify_summary_json, {}),
     reviewVerdict: REVIEW_VERDICTS.has(row.review_verdict) ? row.review_verdict : '',
@@ -141,15 +147,29 @@ function mapThreadRow(row, depMap = null) {
   };
 }
 
+function isFinishedAnswer(event) {
+  const payload = event?.payload;
+  return event?.kind === 'agent_turn' && event.resolved && !payload?.streaming &&
+    !payload?.error && !payload?.stopped && !payload?.interrupted && !payload?.cancelled &&
+    payload?.hasAnswer !== false && Boolean(event.content?.trim());
+}
+
+// Pre-flag transcripts stored completion notices in the answer column.
+const legacyNotices = new Set(['执行已手动停止', '已停止执行', '已完成本轮执行']);
+
 function mapEventRow(row) {
   if (!row) return null;
+  const payload = parseJson(row.payload_json, {});
+  if (row.kind === 'agent_turn' && payload.hasAnswer === undefined && legacyNotices.has(row.content?.trim())) {
+    payload.hasAnswer = false;
+  }
   return {
     id: row.id,
     threadId: row.thread_id,
     turnNo: Number(row.turn_no || 0),
     kind: EVENT_KINDS.has(row.kind) ? row.kind : 'system_notice',
     content: row.content || '',
-    payload: parseJson(row.payload_json, {}),
+    payload,
     resolved: Boolean(row.resolved),
     createdAt: Number(row.created_at || 0),
   };
@@ -244,6 +264,28 @@ function nextWorkspaceSeqNo(studio, workspace) {
   return Number(row?.max_seq || 0) + 1;
 }
 
+function executionForPreset(input) {
+  if (input.engineId && !isValidEngineId(input.engineId)) throw new Error('无效的执行引擎');
+  const botPreset = input.botPresetId ? getTeamBot(input.botPresetId) : null;
+  if (input.botPresetId && !botPreset) throw new Error('该智能体已不存在，请重新选择');
+  if (botPreset) ensureTeamBotBindingRow(botPreset.id);
+  const execution = resolveThreadExecution({
+    engineId: isValidEngineId(input.engineId) ? input.engineId : undefined,
+    model: input.model == null ? undefined : cleanSingleLine(input.model, '', 256),
+    reasoning: REASONING_SET.has(input.reasoning) ? input.reasoning : undefined,
+    permissionMode: PERMISSION_SET.has(input.permissionMode) ? input.permissionMode : undefined,
+    isolation: ISOLATION_MODES.has(input.isolation) ? input.isolation : undefined,
+    executionHostId: cleanSingleLine(input.executionHostId, '', 128),
+  }, botPreset, getTeamSettings());
+  return { botPresetId: botPreset?.id || null, ...execution };
+}
+
+function boardStyle(value) {
+  if (value === 'sketch' || value === 'poster') return value;
+  if (value == null || value === '') return '';
+  throw new Error('未知的绘图风格');
+}
+
 function createThread(workspace, input = {}) {
   const studio = getStudioDatabase();
   return studio.transaction(() => {
@@ -262,26 +304,7 @@ function createThread(workspace, input = {}) {
       parentThreadId = parent.id;
     }
 
-    const botPreset = input.botPresetId ? getTeamBot(input.botPresetId) : null;
-    const engineId = input.engineId && isValidEngineId(input.engineId)
-      ? input.engineId
-      : (botPreset?.engineId || 'pi-studio');
-    const model = input.model !== undefined
-      ? cleanSingleLine(input.model, '', 200)
-      : (botPreset ? (botPreset.engineModel || botPreset.model || '') : '');
-    const reasoning = REASONING_SET.has(input.reasoning)
-      ? input.reasoning
-      : (botPreset?.engineReasoning || 'default');
-    const permissionMode = PERMISSION_SET.has(input.permissionMode)
-      ? input.permissionMode
-      : (botPreset?.enginePermissionMode || 'cli_default');
-    const isolation = ISOLATION_MODES.has(input.isolation)
-      ? input.isolation
-      : (botPreset?.defaultIsolation || 'worktree');
-    const executionHostId = typeof input.executionHostId === 'string' && input.executionHostId.trim()
-      ? input.executionHostId.trim().slice(0, 128)
-      : (botPreset?.executionHostId || 'local');
-
+    const { botPresetId, engineId, model, reasoning, permissionMode, isolation, executionHostId } = executionForPreset(input);
     const title = cleanSingleLine(input.title, '新建智能体线程', 160);
     const description = cleanMultiline(input.description, 32_000);
     const acceptanceCriteria = cleanMultiline(input.acceptanceCriteria, 8_000);
@@ -298,13 +321,13 @@ function createThread(workspace, input = {}) {
       INSERT INTO team_threads (
         id, seq_no, workspace, kind, parent_thread_id, title, description, acceptance_criteria,
         display_state, internal_substate, bot_preset_id, engine_id, model, reasoning,
-        permission_mode, isolation, execution_host_id, input_keys_json, auto_advance,
+        permission_mode, isolation, execution_host_id, input_keys_json, auto_advance, board_style,
         created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       id, seqNo, resolvedWorkspace, kind, parentThreadId, title, description, acceptanceCriteria,
-      displayState, internalSubstate, botPreset?.id || null, engineId, model, reasoning,
-      permissionMode, isolation, executionHostId, JSON.stringify(inputKeys), autoAdvance,
+      displayState, internalSubstate, botPresetId, engineId, model, reasoning,
+      permissionMode, isolation, executionHostId, JSON.stringify(inputKeys), autoAdvance, boardStyle(input.boardStyle),
       now, now,
     );
 
@@ -340,9 +363,24 @@ function updateThread(id, patch = {}) {
       }
     }
     if (patch.internalSubstate !== undefined) assign('internal_substate', cleanSingleLine(patch.internalSubstate, 'draft', 64));
-    if (patch.botPresetId !== undefined) assign('bot_preset_id', patch.botPresetId ? String(patch.botPresetId) : null);
+    const roleChanged = patch.botPresetId !== undefined && (patch.botPresetId || null) !== existing.bot_preset_id;
+    const engineChanged = patch.engineId !== undefined && patch.engineId !== existing.engine_id;
+    const hostChanged = patch.executionHostId !== undefined && (patch.executionHostId || 'local') !== existing.execution_host_id;
+    if (roleChanged || engineChanged || hostChanged) {
+      if (existing.display_state === 'running' || existing.internal_substate === 'awaiting_permission') {
+        throw new Error('请在本轮执行结束后切换智能体、引擎或主机');
+      }
+      if (roleChanged || engineChanged) {
+        const next = executionForPreset(roleChanged ? patch : {
+          ...patch, botPresetId: existing.bot_preset_id, isolation: patch.isolation ?? existing.isolation,
+        });
+        patch = { ...patch, ...next };
+        if (roleChanged) assign('bot_preset_id', next.botPresetId);
+      }
+      patch = { ...patch, engineSessionId: '', durableConversationId: '' };
+    }
     if (patch.engineId !== undefined && isValidEngineId(patch.engineId)) assign('engine_id', patch.engineId);
-    if (patch.model !== undefined) assign('model', cleanSingleLine(patch.model, '', 200));
+    if (patch.model !== undefined) assign('model', cleanSingleLine(patch.model, '', 256));
     if (patch.reasoning !== undefined && REASONING_SET.has(patch.reasoning)) assign('reasoning', patch.reasoning);
     if (patch.permissionMode !== undefined && PERMISSION_SET.has(patch.permissionMode)) assign('permission_mode', patch.permissionMode);
     if (patch.isolation !== undefined && ISOLATION_MODES.has(patch.isolation)) assign('isolation', patch.isolation);
@@ -354,6 +392,14 @@ function updateThread(id, patch = {}) {
     if (patch.durableConversationId !== undefined) assign('durable_conversation_id', String(patch.durableConversationId || ''));
     if (patch.inputKeys !== undefined) assign('input_keys_json', JSON.stringify(cleanInputKeys(patch.inputKeys)));
     if (patch.resultEnvelope !== undefined) assign('result_envelope_json', JSON.stringify(patch.resultEnvelope ?? null));
+    if (patch.boardStyle !== undefined) assign('board_style', boardStyle(patch.boardStyle));
+    if (patch.boardNodes !== undefined) {
+      const serialized = JSON.stringify(Array.isArray(patch.boardNodes) ? patch.boardNodes.slice(0, 120) : []);
+      assign('board_nodes_json', serialized.slice(0, 256_000));
+    }
+    if (patch.boardThumbnailSvg !== undefined) {
+      assign('board_thumbnail_svg', typeof patch.boardThumbnailSvg === 'string' ? patch.boardThumbnailSvg.slice(0, 16_000) : '');
+    }
     if (patch.verifyStatus !== undefined && VERIFY_STATUSES.has(patch.verifyStatus)) assign('verify_status', patch.verifyStatus);
     if (patch.verifySummary !== undefined) assign('verify_summary_json', JSON.stringify(patch.verifySummary || {}));
     if (patch.reviewVerdict !== undefined && REVIEW_VERDICTS.has(patch.reviewVerdict)) assign('review_verdict', patch.reviewVerdict);
@@ -467,23 +513,165 @@ function deleteThreadRows(id) {
   });
 }
 
+/**
+ * Cascade-delete a Q&A round and its entire downstream branch subtree from
+ * `team_thread_events` + `team_board_images`, detach any contaminated active
+ * session pointer so deleted turns never leak back as ghost memory, and NEVER
+ * touch usage ledger / request_events / thread token & cost totals.
+ */
+function deleteThreadRoundEvents(threadId, { roundId, answerEventId } = {}) {
+  const studio = getStudioDatabase();
+  return studio.transaction(() => {
+    const rows = studio.db.prepare(
+      'SELECT * FROM team_thread_events WHERE thread_id = ? ORDER BY turn_no ASC, rowid ASC',
+    ).all(threadId);
+    const events = rows.map(mapEventRow);
+    const subtree = collectRoundSubtree(events, { roundId, answerEventId });
+    if (!subtree) throw new Error('找不到要删除的问答记录');
+
+    const deleteEventSet = new Set(subtree.eventIds);
+    const deleteAnswerSet = new Set(subtree.answerEventIds);
+
+    // Clean up any cross-branch quote or manual context references pointing into the deleted subtree.
+    if (deleteAnswerSet.size > 0) {
+      for (const ev of events) {
+        if (deleteEventSet.has(ev.id)) continue;
+        const p = ev.payload || {};
+        let dirty = false;
+        const nextPayload = { ...p };
+        if (typeof p.parentAnswerEventId === 'string' && deleteAnswerSet.has(p.parentAnswerEventId)) {
+          nextPayload.parentAnswerEventId = null;
+          dirty = true;
+        }
+        if (p.from && deleteAnswerSet.has(p.from.answerEventId)) {
+          delete nextPayload.from;
+          dirty = true;
+        }
+        if (p.quoted && deleteAnswerSet.has(p.quoted.answerEventId)) {
+          delete nextPayload.quoted;
+          dirty = true;
+        }
+        if (Array.isArray(p.contextAnswerIds) && p.contextAnswerIds.some(id => deleteAnswerSet.has(id))) {
+          nextPayload.contextAnswerIds = p.contextAnswerIds.filter(id => !deleteAnswerSet.has(id));
+          dirty = true;
+        }
+        if (dirty) {
+          studio.db.prepare('UPDATE team_thread_events SET payload_json = ? WHERE id = ?')
+            .run(JSON.stringify(nextPayload), ev.id);
+        }
+      }
+    }
+
+    const ids = subtree.eventIds;
+    const placeholders = ids.map(() => '?').join(',');
+    try {
+      studio.db.prepare(`DELETE FROM team_board_artifacts WHERE event_id IN (${placeholders})`).run(...ids);
+    } catch { /* legacy test DB without v55 table */ }
+    studio.db.prepare(`DELETE FROM team_board_images WHERE event_id IN (${placeholders})`).run(...ids);
+    studio.db.prepare(`DELETE FROM team_thread_events WHERE id IN (${placeholders})`).run(...ids);
+
+    // Detach the active Durable / CLI session pointer so subsequent turns cleanly
+    // fork from the surviving ancestor (or start fresh) with zero ghost memory of
+    // deleted turns, while keeping Durable records & usage ledger 100% intact.
+    const now = Date.now();
+    if (subtree.remainingRoundCount === 0) {
+      studio.db.prepare(`
+        UPDATE team_threads
+        SET durable_conversation_id = '', engine_session_id = '',
+            display_state = 'ready', internal_substate = 'answered', last_error = '',
+            updated_at = ?
+        WHERE id = ?
+      `).run(now, threadId);
+    } else {
+      studio.db.prepare(`
+        UPDATE team_threads
+        SET durable_conversation_id = '', engine_session_id = '', updated_at = ?
+        WHERE id = ?
+      `).run(now, threadId);
+    }
+
+    return {
+      ok: true,
+      threadId,
+      deletedRoundIds: subtree.roundIds,
+      deletedAnswerIds: subtree.answerEventIds,
+      deletedEventIds: ids,
+      deletedCount: subtree.totalRoundCount,
+      descendantCount: subtree.descendantCount,
+    };
+  });
+}
+
 // ============================================================================
 // Thread Timeline Events (`team_thread_events`)
 // ============================================================================
 
-function listThreadEvents(threadId, { limit = 200 } = {}) {
+function listThreadEvents(threadId, { limit } = {}) {
   const studio = getStudioDatabase();
-  const capped = Math.max(1, Math.min(500, Math.floor(Number(limit) || 200)));
+  const capped = limit == null ? -1 : Math.max(1, Math.min(500, Math.floor(Number(limit) || 200)));
   const rows = studio.db.prepare(
-    'SELECT * FROM team_thread_events WHERE thread_id = ? ORDER BY created_at ASC, rowid ASC LIMIT ?',
+    'SELECT * FROM team_thread_events WHERE thread_id = ? ORDER BY created_at DESC, rowid DESC LIMIT ?',
   ).all(threadId, capped);
-  return rows.map(mapEventRow);
+  const events = rows.reverse().map(mapEventRow);
+  // Older turns predate explicit anchors. A managed conversation may also
+  // have been removed since its answer was projected. Check in one batch.
+  let sessions;
+  for (const event of events) {
+    if (event.kind !== 'agent_turn') continue;
+    if (!isFinishedAnswer(event)) {
+      event.payload.continuation = 'blocked';
+      continue;
+    }
+    if (event.payload.engineId !== 'pi-studio' || event.payload.continuation === 'blocked') continue;
+    sessions ??= nativeAnswerSessions(threadId);
+    event.payload.continuation = sessions.has(JSON.stringify(event.id)) ? 'exact' : 'quoteOnly';
+  }
+  return events;
 }
 
 function getThreadEvent(eventId) {
   if (typeof eventId !== 'string' || !eventId.trim()) return null;
   const studio = getStudioDatabase();
   return mapEventRow(studio.db.prepare('SELECT * FROM team_thread_events WHERE id = ?').get(eventId.trim()));
+}
+
+// The adapter uses the answer event's UUID as its Durable request id. Use
+// the by_request index to locate the originating session, including older
+// worktree sessions and forks. Never infer a source from the thread's head.
+function nativeAnswerSessions(threadId, answerEventId) {
+  const { db } = getStudioDatabase();
+  if (!db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'durable_submissions'").get()) return new Map();
+  const base = 'team-task-' + threadId;
+  const params = [base, base + '-*'];
+  if (answerEventId) params.push(JSON.stringify(answerEventId));
+  const rows = db.prepare(`
+    SELECT c.public_id AS sessionId, s.request_id AS requestId
+    FROM conversations c CROSS JOIN durable_submissions s ON s.conversation_id = CAST(c.id AS INTEGER)
+    WHERE (c.public_id = ? OR c.public_id GLOB ?) AND s.status = 'done'
+      ${answerEventId ? 'AND s.request_id = ?' : ''}
+  `).all(...params);
+  return new Map(rows.map(row => [row.requestId, row.sessionId]));
+}
+
+function nativeAnswerSession(threadId, answerEventId) {
+  return nativeAnswerSessions(threadId, answerEventId).get(JSON.stringify(answerEventId));
+}
+
+function latestTurnEvent(threadId, kind, turnNo) {
+  const params = [threadId, kind];
+  if (turnNo !== undefined) params.push(turnNo);
+  return mapEventRow(getStudioDatabase().db.prepare(`
+    SELECT * FROM team_thread_events WHERE thread_id = ? AND kind = ?
+      ${turnNo !== undefined ? 'AND turn_no = ?' : ''}
+    ORDER BY turn_no DESC, rowid DESC LIMIT 1
+  `).get(...params));
+}
+
+function messageByRequest(threadId, requestId) {
+  return mapEventRow(getStudioDatabase().db.prepare(`
+    SELECT * FROM team_thread_events WHERE thread_id = ? AND kind = 'user_message'
+      AND json_valid(payload_json) AND json_extract(payload_json, '$.requestId') = ?
+  `).get(threadId, requestId));
 }
 
 function appendThreadEvent(threadId, { kind = 'system_notice', content = '', payload = {}, resolved = false, turnNo } = {}) {
@@ -852,7 +1040,7 @@ function getThreadAttentionSnapshot(cwd) {
   needsYou.sort((a, b) => b.createdAt - a.createdAt);
 
   const readyForReview = threads
-    .filter((t) => t.displayState === 'ready')
+    .filter((t) => t.displayState === 'ready' && t.changedFiles > 0)
     .map((t) => {
       const bot = t.botPresetId ? botById.get(t.botPresetId) : null;
       return {
@@ -905,15 +1093,20 @@ module.exports = {
   cleanupThreadArtifacts,
   createThread,
   deleteBlackboardEntry,
+  deleteThreadRoundEvents,
   deleteThreadRows,
   getBlackboardEntry,
   getThread,
   getThreadAttentionSnapshot,
   getThreadEvent,
+  isFinishedAnswer,
+  latestTurnEvent,
   listBlackboardEntries,
   listChildThreads,
   listThreadEvents,
   listThreads,
+  messageByRequest,
+  nativeAnswerSession,
   pickDotPath,
   projectBlackboardForThread,
   readThreadArtifact,

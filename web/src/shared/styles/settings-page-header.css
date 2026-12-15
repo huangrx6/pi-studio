@@ -21,39 +21,26 @@
   flex: 1;
   min-width: 0;
   align-content: center;
-  gap: var(--space-1);
-  min-height: var(--settings-title-mark);
+  gap: 2px;
 }
 
 .settings-page-header-icon {
-  display: grid;
+  flex: none;
   width: var(--settings-title-mark);
   height: var(--settings-title-mark);
-  flex: none;
+  display: grid;
   place-items: center;
-  border: 1px solid var(--settings-accent-border);
-  border-radius: var(--radius-card);
-  background: var(--settings-accent-soft);
-  color: var(--accent);
+  color: var(--muted);
 }
-
-.settings-page-header-icon svg {
-  width: var(--icon-lg);
-  height: var(--icon-lg);
-  stroke-width: 1.75;
-}
-
-.settings-page-header-icon img {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
+.settings-page-header-icon .studio-artwork[data-size=glyph] {
+  width: 27px;
+  color: color-mix(in srgb, var(--art-ink) 65%, var(--muted));
 }
 
 .settings-page-header.has-trailing-icon,
 .settings-page-header.hub-page-header {
-  margin-bottom: var(--settings-group-gap);
-  padding-bottom: var(--space-4);
+  margin-bottom: var(--space-4);
+  padding-bottom: var(--space-3);
   border-bottom: 1px solid var(--divider);
 }
 .settings-page-header.hub-page-header {
@@ -64,43 +51,6 @@
   flex-direction: row-reverse;
   align-items: center;
 }
-.settings-page-header.has-trailing-icon .settings-page-header-icon {
-  width: var(--settings-title-mark);
-  height: var(--settings-title-mark);
-  padding: var(--space-2);
-  color: var(--text-2);
-  background: var(--settings-art-surface);
-  border: 1px solid var(--divider);
-  border-radius: var(--radius-card);
-  overflow: hidden;
-}
-.settings-page-header.has-trailing-icon .settings-page-header-icon:has(> img.settings-header-art-3d) {
-  width: 44px;
-  height: 44px;
-  padding: 0;
-  border-radius: var(--radius-card);
-  border-color: var(--divider);
-  background: transparent;
-  box-shadow: var(--shadow-card);
-}
-.settings-header-art-3d.is-dark-art {
-  display: block;
-}
-.settings-header-art-3d.is-light-art {
-  display: none;
-}
-:root[data-theme='light'] .settings-header-art-3d.is-dark-art {
-  display: none;
-}
-:root[data-theme='light'] .settings-header-art-3d.is-light-art {
-  display: block;
-}
-.settings-page-header.has-trailing-icon .settings-page-header-icon > svg {
-  width: min(100%, calc(var(--icon-lg) + 2px));
-  height: min(100%, calc(var(--icon-lg) + 2px));
-  stroke-width: 1.65;
-}
-
 .settings-page-header-meta {
   display: flex;
   flex-wrap: wrap;

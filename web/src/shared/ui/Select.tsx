@@ -13,6 +13,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, ChevronDown } from 'lucide-react';
+import { usePopoverDismiss } from './usePopoverDismiss';
 import { PopoverSurface, popoverPortalTarget, scrollMovedAnchor } from './PopoverSurface';
 import { useSurfaceActive } from '../lib/surface-visibility';
 import { isComposingKey, menuFocusIndex } from '../lib/keyboard-navigation';
@@ -136,33 +137,7 @@ export function Select({ value, options, onChange, label, title, placeholder = '
     };
   }, [open, options, matchTriggerWidth]);
 
-  // 点击菜单与触发按钮之外的地方关闭；用 pointerdown 能覆盖鼠标、触控与手写笔。
-  useEffect(() => {
-    if (!open) return;
-    const onPointerDown = (event: PointerEvent): void => {
-      const target = event.target as Node;
-      if (triggerRef.current?.contains(target) || menuRef.current?.contains(target)) return;
-      setOpen(false);
-    };
-    document.addEventListener('pointerdown', onPointerDown);
-    return () => document.removeEventListener('pointerdown', onPointerDown);
-  }, [open]);
-
-  // Chromium 的原生 <dialog> 会在 keydown 后继续派发 cancel。只在菜单打开时于
-  // document 捕获阶段截断 Escape，确保第一下只关闭下拉，不会连带关闭设置弹窗。
-  useEffect(() => {
-    if (!open) return;
-    const onEscapeCapture = (event: globalThis.KeyboardEvent): void => {
-      if (event.key !== 'Escape' || isComposingKey(event)) return;
-      event.preventDefault();
-      event.stopPropagation();
-      event.stopImmediatePropagation();
-      setOpen(false);
-      requestAnimationFrame(() => triggerRef.current?.focus());
-    };
-    document.addEventListener('keydown', onEscapeCapture, true);
-    return () => document.removeEventListener('keydown', onEscapeCapture, true);
-  }, [open]);
+  usePopoverDismiss(open, setOpen, triggerRef, menuRef);
 
   // 等一帧让 portal 菜单真正挂载后再聚焦：优先当前选中项，否则第一个可用项。
   useEffect(() => {

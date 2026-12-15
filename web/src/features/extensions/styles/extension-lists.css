@@ -31,7 +31,7 @@
   min-height: var(--space-5);
   padding: 0 var(--space-2);
   border: 1px solid var(--divider);
-  border-radius: var(--radius-round);
+  border-radius: var(--radius-tag);
   background: var(--surface-raised);
   font: var(--weight-medium) var(--text-caption)/1 var(--mono);
   font-variant-numeric: tabular-nums;
@@ -85,7 +85,7 @@
 .extension-library-items {
   display: grid;
   min-width: 0;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr));
   gap: var(--space-4);
 }
 
@@ -93,7 +93,7 @@
   position: relative;
   min-width: 0;
   border: 1px solid var(--border);
-  border-radius: var(--radius-panel);
+  border-radius: var(--radius-card);
   background: var(--surface-raised);
   overflow: hidden;
   transition: border-color var(--transition-fast), transform var(--motion-enter);
@@ -140,7 +140,7 @@
   width: 40px;
   height: 40px;
   border: 1px solid var(--divider);
-  border-radius: var(--radius-card);
+  border-radius: var(--radius-control);
   background: var(--surface-inset);
   color: var(--text-2);
 }
@@ -164,7 +164,14 @@
   flex: 1;
   min-width: 0;
   display: grid;
-  gap: 2px;
+  gap: 3px;
+}
+.extension-card-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-width: 0;
 }
 .extension-card-identity strong {
   color: var(--text);
@@ -174,6 +181,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  min-width: 0;
 }
 .extension-card-identity small {
   color: var(--muted);
@@ -195,7 +203,7 @@
   height: 22px;
   padding: 0 var(--space-2);
   border: 1px solid var(--divider);
-  border-radius: var(--radius-round);
+  border-radius: var(--radius-tag);
   background: var(--tint-neutral);
   color: var(--muted);
   font-size: var(--text-caption);
@@ -236,7 +244,7 @@
   width: 26px;
   height: 26px;
   border: 1px solid var(--divider);
-  border-radius: var(--radius-round);
+  border-radius: var(--radius-control);
   background: var(--tint-neutral);
   color: var(--muted);
   transition: border-color var(--transition-fast), color var(--transition-fast), transform var(--transition-fast);
@@ -293,7 +301,7 @@
 
 .extension-library-empty {
   border: 1px solid var(--border);
-  border-radius: var(--radius-panel);
+  border-radius: var(--radius-card);
   background: var(--surface-raised);
   background-image: var(--card-stage-glow);
 }
@@ -307,7 +315,7 @@
 /* Built-in Extensions Collapsible Section */
 .extension-disclosure-card {
   border: 1px solid var(--border);
-  border-radius: var(--radius-panel);
+  border-radius: var(--radius-card);
   background: var(--surface-raised);
   overflow: hidden;
 }
@@ -318,7 +326,7 @@
 }
 .extension-disclosure-card .pi-accordion-badge {
   border: 1px solid var(--divider);
-  border-radius: var(--radius-round);
+  border-radius: var(--radius-tag);
   background: var(--tint-neutral);
 }
 .extension-disclosure-card.is-compact[open] > .pi-accordion-trigger {
@@ -330,7 +338,7 @@
 
 .builtin-extension-section > .extension-library-items {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(276px, 100%), 1fr));
   gap: var(--space-3);
   padding: var(--space-4);
   margin: 0;
@@ -381,9 +389,8 @@
 
 .detail-dialog.publisher-trust-dialog { width: min(600px, 92vw); }
 .publisher-trust-dialog .publisher-trust-list { grid-template-columns: minmax(0, 1fr); }
-.detail-dialog.extension-display-order { width: min(440px, 92vw); }
-.extension-display-order .detail-header { flex: none; }
-.extension-display-order .detail-body:has(> .extension-order-list) { padding-block: 0; }
+.extension-display-order { padding: var(--space-3); border-block: 1px solid var(--divider); }
+.extension-display-order > p { color: var(--muted); margin: 0 0 var(--space-2); font: var(--font-description); }
 .extension-order-list { margin: 0; padding: 0; list-style: none; }
 .extension-order-row {
   display: flex;
@@ -405,3 +412,19 @@
   .extension-card-jump,
   .extension-library-tool { transition: none; }
 }
+
+.pi-side-drawer[data-page] .publisher-trust-dialog { --page-inset: var(--page-list); }
+.pi-side-drawer[data-page] .publisher-trust-list {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr));
+  gap: var(--space-4);
+  align-items: start;
+}
+.pi-side-drawer[data-page] .publisher-trust-key { padding: var(--space-4); overflow-wrap: anywhere; }
+
+.pi-side-drawer:not([data-page]) .publisher-trust-list { gap: var(--drawer-gap); }
+.pi-side-drawer:not([data-page]) .publisher-trust-publisher {
+  min-width: 0;
+  background: var(--studio-surface);
+  overflow-wrap: anywhere;
+}
+.pi-side-drawer:not([data-page]) .publisher-trust-key-main { min-width: 0; }

@@ -12,7 +12,7 @@ module.exports = defineLazyFacade({}, [
     'redactToolSecrets',
     'resolveToolSecrets',
   ]],
-  [() => require('./secure-value.cjs'), [
+  [() => require('../../core/secure-value.cjs'), [
     'SECURE_STORAGE_UNAVAILABLE',
     'decryptValue',
     'decryptValueAsync',
@@ -21,5 +21,11 @@ module.exports = defineLazyFacade({}, [
     'isEncryptedEnvelope',
     'secureStorageAsyncAvailable',
     'secureStorageAvailable',
+  ]],
+  [() => require('./sensitive-input-guard.cjs'), [
+    'guardSensitiveInput',
+  ]],
+  [() => require('./secret-tool-runtime.cjs'), [
+    'createSecretAwareRegistry',
   ]],
 ]);

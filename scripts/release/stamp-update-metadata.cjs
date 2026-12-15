@@ -22,8 +22,8 @@ function packagedBuildId(root, platform = process.platform) {
   const candidates = platform === 'win32' ? [
     path.join(root, 'release', 'win-unpacked', 'resources', 'pi-studio-build.json'),
   ] : [
-    path.join(root, 'release', 'mac-arm64', 'Pi Studio.app', 'Contents', 'Resources', 'pi-studio-build.json'),
-    path.join(root, 'release', 'mac', 'Pi Studio.app', 'Contents', 'Resources', 'pi-studio-build.json'),
+    path.join(root, 'release', 'mac-arm64', 'Weave.app', 'Contents', 'Resources', 'pi-studio-build.json'),
+    path.join(root, 'release', 'mac', 'Weave.app', 'Contents', 'Resources', 'pi-studio-build.json'),
   ];
   for (const candidate of candidates) {
     try {

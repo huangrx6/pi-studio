@@ -2,16 +2,14 @@
  * 模型来源、自定义模型、启用列表与加密凭据仓库（从 studio-db.cjs 拆分）。
  */
 const {
-  decryptValue,
-  decryptValueAsync,
   encryptValue,
   encryptValueAsync,
-} = require("../../domains/secrets/index.cjs");
-const { normalizeThinkingLevels } = require("../../domains/models/index.cjs");
+} = require("../secure-value.cjs");
+const { normalizeThinkingLevels } = require("../settings/thinking-levels.cjs");
 const {
   normalizeModelPricingConfig,
   normalizeProviderBillingConfig,
-} = require("../../domains/usage/pricing-engine.cjs");
+} = require("../settings/pricing.cjs");
 const {
   decryptValueForRead,
   decryptValueForReadAsync,

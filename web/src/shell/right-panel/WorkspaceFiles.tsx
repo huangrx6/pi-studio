@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { CaseSensitive, ChevronDown, ChevronRight, FileSearch, ListFilter, Regex, Search, TextSearch, WholeWord, X } from 'lucide-react';
 import { DetailDialog } from '../../shared/ui/DetailDialog';
+import { FileName } from '../../shared/files/PathLabel';
 import { FileKindIcon } from '../../shared/files/FileKindIcon';
 import { PanelViewSwitcher } from '../../shared/ui/PanelViewSwitcher';
 import { errorText } from '../../shared/lib/error-text';
@@ -16,10 +17,10 @@ const flags = [['caseSensitive', '区分大小写', CaseSensitive], ['wholeWord'
 const defaultOptions: FileSearchOptions = {};
 const defaultExpanded: string[] = [];
 
-function PathLabel({ path }: { path: string }) {
+function ExplorerPath({ path }: { path: string }) {
   const split = Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\'));
-  return <><FileKindIcon path={path} /><span className="explorer-basename">{path.slice(split + 1)}</span>
-    {split >= 0 && <small className="explorer-dirname">{path.slice(0, split)}</small>}</>;
+  return <><FileKindIcon path={path} /><FileName className="explorer-basename" name={path.slice(split + 1)} />
+    {split >= 0 && <small className="explorer-dirname"><bdi dir="ltr">{path.slice(0, split)}</bdi></small>}</>;
 }
 
 function MatchGroup({ file, open }: { file: FileContentMatches; open: Open }) {
@@ -27,7 +28,7 @@ function MatchGroup({ file, open }: { file: FileContentMatches; open: Open }) {
   return <section className="explorer-match-group">
     <button type="button" className="explorer-path" aria-expanded={expanded} title={file.path} onClick={() => setExpanded(value => !value)}>
       <i className="explorer-disclosure">{expanded ? <ChevronDown /> : <ChevronRight />}</i>
-      <PathLabel path={file.path} /><small className="explorer-count">{file.count}</small>
+      <ExplorerPath path={file.path} /><small className="explorer-count">{file.count}</small>
     </button>
     {expanded && file.rows.map((row, index) => <button type="button" key={index} className="explorer-hit"
       title={file.path + ':' + row.line} onClick={() => open(file.path, true, row.line)} onDoubleClick={() => open(file.path, false, row.line)}>
@@ -68,7 +69,7 @@ function SearchResults({ cwd, mode, query, options, open, excludePath }: {
   if (!count) return <p className="explorer-message" role="status">没有匹配结果</p>;
   return <div className="explorer-results">
     {Array.isArray(result) ? result.map(path => <button key={path} type="button" className="explorer-path" title={path}
-      onClick={() => open(path, true)} onDoubleClick={() => open(path, false)}><PathLabel path={path} /></button>) : <>
+      onClick={() => open(path, true)} onDoubleClick={() => open(path, false)}><ExplorerPath path={path} /></button>) : <>
       <p className="explorer-summary" role="status">{result.truncated && '仅显示前 '}{count} 处匹配 · {result.files.length} 个文件</p>
       {result.files.map(file => <MatchGroup key={file.path} file={file} open={open} />)}
     </>}
@@ -111,7 +112,7 @@ export function ComparisonFileDialog({ source, layout, onChoose, onClose }: {
     }}>
       {term ? <SearchResults key={term} cwd={source.cwd} mode="name" query={term} options={defaultOptions} excludePath={source.path} open={onChoose} /> : <>
         {opened.size > 0 && <><h3>已打开</h3><div className="comparison-open-files">{[...opened].map(path =>
-          <button key={path} type="button" className="explorer-path" title={path} onClick={() => onChoose(path)}><PathLabel path={path} /></button>)}</div></>}
+          <button key={path} type="button" className="explorer-path" title={path} onClick={() => onChoose(path)}><ExplorerPath path={path} /></button>)}</div></>}
         <h3>工作区文件</h3>
         <WorkspaceFileTree cwd={source.cwd} excludePath={source.path} expanded={expanded} open={onChoose}
           toggle={path => setExpanded(paths => paths.includes(path) ? paths.filter(item => item !== path) : [...paths, path])} />

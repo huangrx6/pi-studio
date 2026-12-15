@@ -1,0 +1,823 @@
+/* ---- Unified Dialog Form System (soft grouped section cards) ---- */
+.remote-form-sections {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-3);
+}
+
+.remote-form-section {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-3);
+  padding: var(--space-4) 18px;
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-card);
+  background: var(--surface-subtle);
+}
+
+.remote-form-section:has(> .remote-advanced-disclosure) {
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.remote-form-section > h3 {
+  margin: 0;
+  color: var(--text);
+  font-size: var(--text-label);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-normal);
+}
+
+.remote-editor-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3) var(--space-4);
+  align-items: start;
+}
+
+.remote-editor-stack {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.remote-field {
+  display: grid;
+  align-content: start;
+  min-width: 0;
+  width: 100%;
+  gap: var(--settings-field-gap);
+}
+
+.remote-field > span:first-child {
+  color: var(--text-2);
+  font-size: var(--text-label);
+  font-weight: var(--weight-medium);
+}
+
+.remote-field > small {
+  color: var(--muted);
+  font: var(--font-description);
+  overflow-wrap: anywhere;
+}
+
+.remote-field :is(input:not([type="checkbox"], [type="radio"]), textarea, select, .pi-select, .pi-select-trigger) {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.remote-field input:not([type="checkbox"], [type="radio"]) {
+  padding: 0 var(--space-3);
+}
+
+.remote-field textarea {
+  padding: 10px var(--space-3);
+  line-height: var(--leading-normal);
+  resize: vertical;
+  font-family: var(--mono);
+  font-size: var(--text-description);
+}
+
+.remote-file-input-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  min-width: 0;
+}
+
+.remote-file-input-row input {
+  flex: 1;
+  min-width: 0;
+}
+
+.remote-file-input-row button {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  height: var(--control);
+}
+
+.remote-field-error {
+  color: var(--error);
+  font-size: var(--text-caption);
+}
+
+.remote-fp-checkbox {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  font-size: var(--text-description);
+  color: var(--text);
+  cursor: pointer;
+}
+
+.remote-fp-checkbox input {
+  margin-top: 2px;
+  flex: none;
+}
+
+/* ---- Drawer ---- */
+.remote-drawer {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+.remote-drawer-header {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: var(--space-2) var(--space-2) var(--space-3) var(--space-4);
+  border-bottom: 1px solid var(--divider);
+}
+
+.remote-drawer-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-height: 36px;
+  min-width: 0;
+}
+
+.remote-drawer-title-row {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.remote-drawer-title-row h2 {
+  margin: 0;
+  font-size: var(--text-body);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-tight);
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.remote-drawer-sub {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px var(--space-2);
+  min-width: 0;
+  margin: 0;
+  color: var(--faint);
+  font-size: var(--text-caption);
+  line-height: var(--leading-tight);
+}
+
+.remote-drawer-sub .remote-risk-badge {
+  flex: none;
+  white-space: nowrap;
+}
+
+.remote-drawer-sub code {
+  font-family: var(--mono);
+  color: var(--text-2);
+}
+
+.remote-drawer-nav {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  flex: none;
+}
+
+.remote-drawer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border-bottom: 1px solid var(--divider);
+}
+
+.remote-drawer-actions .is-danger-outline {
+  color: var(--error);
+}
+
+.remote-drawer-tabs {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: var(--space-4);
+  padding: 0 var(--space-4);
+  border-bottom: 1px solid var(--divider);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.remote-drawer-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.remote-drawer-tab {
+  position: relative;
+  flex: none;
+  padding: var(--space-2) 0 var(--space-3);
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: var(--text-description);
+  font-weight: var(--weight-medium);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.remote-drawer-tab:hover {
+  color: var(--text);
+}
+
+.remote-drawer-tab.is-active {
+  color: var(--text);
+}
+
+.remote-drawer-tab.is-active::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 2px;
+  background: var(--accent);
+}
+
+.remote-drawer-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--space-4) var(--space-5) var(--space-6);
+}
+
+.remote-drawer-sections {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.remote-detail-card {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+}
+
+.remote-detail-card h3 {
+  margin: 0;
+  font-size: var(--text-label);
+  font-weight: var(--weight-semibold);
+  color: var(--text);
+}
+
+.remote-detail-muted {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-description);
+}
+
+.remote-kv-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+  margin: 0;
+}
+
+.remote-kv-grid dt {
+  color: var(--muted);
+  font-size: var(--text-caption);
+  margin-bottom: var(--space-1);
+}
+
+.remote-kv-grid dd {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--text);
+  font-size: var(--text-description);
+  overflow-wrap: anywhere;
+}
+
+.remote-kv-grid dd code {
+  font-family: var(--mono);
+  font-size: var(--text-caption);
+}
+
+.remote-fp-status {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  color: var(--success);
+}
+
+.remote-fp-status.is-danger {
+  color: var(--error);
+}
+
+.remote-fp-status svg {
+  width: var(--icon-md);
+  height: var(--icon-md);
+  flex: none;
+  margin-top: 2px;
+}
+
+.remote-cli-list {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.remote-env-view {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.remote-env-groups {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.remote-env-group {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.remote-env-group-title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-description);
+  font-weight: var(--weight-semibold);
+}
+
+.remote-env-group-title span {
+  font-size: var(--text-caption);
+  font-weight: var(--weight-medium);
+  color: var(--muted);
+}
+
+.remote-env-missing {
+  display: grid;
+  gap: var(--space-3);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--divider);
+}
+
+.remote-env-missing-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: fit-content;
+  padding: var(--space-1) 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: var(--text-description);
+  font-weight: var(--weight-medium);
+  cursor: pointer;
+}
+
+.remote-env-missing-toggle:hover {
+  color: var(--text);
+}
+
+.remote-env-missing-toggle svg {
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+  transform: rotate(-90deg);
+  transition: transform var(--transition-fast);
+}
+
+.remote-env-missing-toggle svg.is-open {
+  transform: rotate(0deg);
+}
+
+.remote-env-missing-body {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+}
+
+.remote-env-missing-group {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.remote-env-missing-label {
+  font-size: var(--text-caption);
+  color: var(--muted);
+  font-weight: var(--weight-medium);
+}
+
+.remote-env-missing-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.remote-missing-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-tag);
+  background: var(--surface-raised);
+  font-size: var(--text-caption);
+  line-height: 1.4;
+}
+
+.remote-missing-pill-name {
+  color: var(--text-2);
+  font-weight: var(--weight-medium);
+}
+
+.remote-missing-pill-cmd {
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: var(--text-caption);
+}
+
+.remote-cli-row {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+}
+
+.remote-cli-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.remote-cli-main strong {
+  font-size: var(--text-label);
+  font-weight: var(--weight-semibold);
+  color: var(--text);
+}
+
+.remote-cli-cmd-tag {
+  padding: 1px var(--space-2);
+  border-radius: var(--radius-tag);
+  background: var(--surface-active);
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: var(--text-caption);
+}
+
+.remote-cli-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  font-size: var(--text-caption);
+  color: var(--muted);
+}
+
+.remote-cli-version {
+  font-family: var(--mono);
+  color: var(--text-2);
+}
+
+.remote-cli-reason {
+  color: var(--warning);
+}
+
+/* ---- Fingerprint & SSH Config Import Dialogs ---- */
+.remote-fp-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-control);
+  font-size: var(--text-description);
+}
+
+.remote-fp-banner.is-info {
+  background: var(--accent-soft);
+  color: var(--text);
+}
+
+.remote-fp-banner.is-danger {
+  background: var(--error-soft);
+  color: var(--error);
+}
+
+.remote-fp-banner svg {
+  width: var(--icon-md);
+  height: var(--icon-md);
+  flex: none;
+  margin-top: 2px;
+}
+
+.remote-fp-banner p {
+  margin: var(--space-1) 0 0;
+  color: var(--text-2);
+}
+
+.remote-fp-block {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.remote-fp-label {
+  font-size: var(--text-caption);
+  color: var(--muted);
+}
+
+.remote-fp-mono {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  font-family: var(--mono);
+  font-size: var(--text-caption);
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.remote-fp-note {
+  margin: 0;
+  color: var(--text-2);
+  font-size: var(--text-description);
+}
+
+.remote-import-warnings {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border-radius: var(--radius-control);
+  background: var(--warning-soft);
+  color: var(--warning);
+  font-size: var(--text-description);
+}
+
+.remote-import-warnings svg {
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+  flex: none;
+  margin-top: 2px;
+}
+
+.remote-import-warnings ul {
+  margin: var(--space-1) 0 0;
+  padding-left: var(--space-4);
+  color: var(--text-2);
+}
+
+.remote-import-empty {
+  padding: var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--muted);
+  font-size: var(--text-description);
+}
+
+.remote-import-empty p {
+  margin: 0;
+}
+
+.remote-import-empty p + p {
+  margin-top: var(--space-2);
+}
+
+.remote-import-list {
+  display: grid;
+  gap: var(--space-2);
+  max-height: 360px;
+  overflow-y: auto;
+}
+
+.remote-import-row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  cursor: pointer;
+}
+
+.remote-import-row.is-duplicate {
+  opacity: 0.65;
+  cursor: default;
+}
+
+.remote-import-row-body {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+  flex: 1;
+}
+
+.remote-import-row-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-description);
+}
+
+.remote-import-row-head code {
+  font-family: var(--mono);
+  color: var(--text-2);
+}
+
+.remote-import-meta {
+  font-size: var(--text-caption);
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.remote-import-row-warnings {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+/* ---- Tunnels & Workspaces Views ---- */
+.remote-tunnels-view {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.remote-tunnels-inline-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  font-size: var(--text-description);
+  color: var(--muted);
+}
+
+.remote-tunnel-main {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  gap: var(--space-1);
+}
+
+/* ---- Phase 3 Managed Placements, Logs & Adjudication ---- */
+.remote-placement-list {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.remote-placement-card {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface-raised);
+}
+
+.remote-placement-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.remote-placement-cmd {
+  display: block;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  font-family: var(--mono);
+  font-size: var(--text-caption);
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+
+.remote-placement-alert {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-control);
+  font-size: var(--text-description);
+}
+
+.remote-placement-alert.is-warning {
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+
+.remote-placement-alert svg,
+.remote-adjudication-label svg,
+.remote-inbox-row button svg {
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+  flex: none;
+}
+
+.remote-placement-logs {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+}
+
+.remote-placement-log-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  font-size: var(--text-caption);
+  color: var(--muted);
+}
+
+.remote-placement-log-pre {
+  margin: 0;
+  max-height: 220px;
+  overflow: auto;
+  font-family: var(--mono);
+  font-size: var(--text-caption);
+  line-height: var(--leading-normal);
+  color: var(--text);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.remote-placement-log-pre.is-err {
+  color: var(--error);
+  border-top: 1px solid var(--divider);
+  padding-top: var(--space-2);
+}
+
+.remote-adjudication-bar {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--warning-border);
+  border-radius: var(--radius-control);
+  background: var(--warning-soft);
+}
+
+.remote-adjudication-label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-description);
+  color: var(--warning);
+  font-weight: var(--weight-medium);
+}
+
+.remote-adjudication-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.remote-adjudication-actions .is-danger-outline {
+  color: var(--error);
+}
+
+.remote-inbox-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-1);
+}
+
+.remote-inbox-row input {
+  flex: 1;
+  min-width: 0;
+  height: var(--control-sm);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-field);
+  background: var(--surface);
+  color: var(--text);
+  font-size: var(--text-description);
+}
+
+@container settings-form (max-width: 520px) {
+  .remote-editor-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

@@ -42,7 +42,7 @@ z-index 200，避免被设置卡片或对话框的 overflow 裁剪，定位由�
 .pi-select-placeholder { color: var(--faint); }
 .pi-select-chevron { width: var(--icon-sm); height: var(--icon-sm); flex: none; color: var(--faint); transition: transform var(--transition); }
 .pi-select-trigger.is-open .pi-select-chevron { transform: rotate(180deg); }
-.pi-select-menu { position: fixed; z-index: 200; max-height: 260px; overflow-y: auto; padding: 4px; border: 1px solid var(--border); border-radius: var(--radius-popover); background: var(--dialog-surface); box-shadow: var(--shadow-popover); }
+.pi-select-menu { position: fixed; z-index: 200; display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 2px; max-height: 260px; overflow-y: auto; padding: 4px; border: 1px solid var(--border); border-radius: var(--radius-popover); background: var(--dialog-surface); box-shadow: var(--shadow-popover); }
 .pi-select-option { width: 100%; min-height: 34px; display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); padding: 6px var(--space-2); border-radius: var(--radius-inner); color: var(--text); text-align: left; font-size: var(--text-label); }
 .pi-select-option:hover:not(:disabled), .pi-select-option:focus-visible { background: var(--surface-hover); outline: none; }
 .pi-select-option.is-selected { color: var(--accent-foreground); }
@@ -50,6 +50,8 @@ z-index 200，避免被设置卡片或对话框的 overflow 裁剪，定位由�
 .pi-select-option-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pi-select-option small { color: var(--faint); font-size: var(--text-description); }
 .pi-select-option > svg { width: var(--icon-sm); height: var(--icon-sm); flex: none; }
+.pi-select-option:has(small) { align-items: flex-start; }
+.pi-select-option:has(small) > :is(.pi-select-leading, svg) { margin-top: 2px; }
 .pi-select-option:disabled { opacity: .45; cursor: not-allowed; }
 
 .settings-form-grid > .settings-field { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; color: var(--muted); font-size: var(--text-description); }
@@ -138,33 +140,7 @@ just-dropped 只有一次短动画，不改变最终布局。 */
 .sidebar { position: relative; }
 .chat-actions { margin-left: auto; }
 
-/* Quiet sidebar skeleton while Pi session directories are being indexed. */
-/* 索引会话目录时的占位骨架：只用渐变扫光和错峰延迟营造加载感，不改变侧栏的
-实际尺寸；骨架行高与真实工作区/会话行接近，避免加载完成时跳动。sr-only 提供
-只给读屏器的文本，视觉上完全移出布局。 */
-
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
-.skeleton-group + .skeleton-group { margin-top: 2px; }
-.skeleton-workspace-head { display: flex; align-items: center; gap: 6px; height: var(--sidebar-project-height); padding-inline: var(--space-2); }
-.skeleton-icon { width: var(--icon-md); height: var(--icon-md); flex: none; border-radius: var(--radius-tag); }
-.skeleton-line { height: 8px; border-radius: var(--radius-round); }
-.skeleton-chevron { width: var(--icon-2xs); height: var(--icon-2xs); margin-left: auto; border-radius: var(--radius-tag); opacity: .7; }
-.skeleton-sessions { display: grid; grid-auto-rows: var(--sidebar-session-height); align-items: center; margin: 0 0 var(--space-1); margin-inline-start: var(--sidebar-tree-indent); padding-inline-start: var(--sidebar-session-inset); }
-.skeleton-session-line { height: 7px; border-radius: var(--radius-round); }
-.skeleton-icon, .skeleton-line, .skeleton-chevron, .skeleton-session-line {
-  background: var(--skeleton-gradient);
-  background-size: 220% 100%;
-  animation: skeleton-shimmer var(--loading-skeleton-duration) ease-in-out infinite;
-}
-.skeleton-group:nth-child(2) .skeleton-icon,
-.skeleton-group:nth-child(2) .skeleton-line,
-.skeleton-group:nth-child(2) .skeleton-chevron,
-.skeleton-group:nth-child(2) .skeleton-session-line { animation-delay: .12s; }
-.skeleton-group:nth-child(3) .skeleton-icon,
-.skeleton-group:nth-child(3) .skeleton-line,
-.skeleton-group:nth-child(3) .skeleton-chevron,
-.skeleton-group:nth-child(3) .skeleton-session-line { animation-delay: .24s; }
-@keyframes skeleton-shimmer { 0% { background-position: 100% 0; } 100% { background-position: -100% 0; } }
 
 /* Selected models read as objects, not a settings list. */
 /* 已启用模型先尝试卡片式展示，随后被改成通栏列表，最后在“已启用模型”区块

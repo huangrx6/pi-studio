@@ -98,14 +98,17 @@ const FACTORY_DROID_PATH =
 
 export const ENGINE_META: Record<string, EngineMetaEntry> = {
   'pi-studio': {
-    shortName: 'Pi Studio',
+    shortName: 'Weave',
     badge: '内置',
     tone: 'ink',
     vector: {
       kind: 'paths',
       viewBox: '0 0 64 64',
-      paths: ['M.25 10.25H55.5V15.75H45.5V53.75H40V15.75H17.25V53.75H11.75V15.75H.25Z'],
-      rects: [{ x: 57, y: 47, width: 6.75, height: 6.75 }],
+      paths: [
+        'M3 17C1.5 12 4 9 8.5 9C11.7 9 13.4 10.7 14.3 13.7L20.7 35.6L14.8 53.4C13.3 52.2 12.4 50.6 11.8 48.5Z',
+        'M16.7 54.6L27.4 19.6C28.9 14.3 35.2 14.3 36.8 19.6L43.6 41.7L40 53.2C38.1 52.1 36.8 50.2 36.1 47.8L32 34.5L27.9 47.8C26.4 53.1 22.7 56.4 16.7 54.6Z',
+        'M42 54.5L53.7 13.7C54.5 10.6 56.3 9 59 9C62.9 9 64.6 12.4 63.4 16.8L54.2 48.6C52.6 54.1 47.3 56.3 42 54.5Z',
+      ],
     },
   },
   'claude-code': {

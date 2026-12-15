@@ -33,7 +33,7 @@ export function RemoteControlStatusChip({ onOpen }: RemoteControlStatusChipProps
 
   if (!state || !state.config?.enabled) return null;
 
-  const label =
+  const fullStatus =
     state.status === 'error'
       ? '中继异常'
       : state.status === 'connecting' || state.status === 'degraded'
@@ -42,16 +42,25 @@ export function RemoteControlStatusChip({ onOpen }: RemoteControlStatusChipProps
           ? `远程在线 · ${state.onlineDeviceCount} 台`
           : '远程待机';
 
+  const shortLabel =
+    state.status === 'error'
+      ? '异常'
+      : state.status === 'connecting' || state.status === 'degraded'
+        ? '重连'
+        : state.onlineDeviceCount > 0
+          ? `远程 ${state.onlineDeviceCount}`
+          : '远程';
+
   return (
     <button
       type="button"
       className="extension-status-chip"
-      aria-label={`远程控制状态：${label}`}
-      title={`远程控制：${label}（点击管理设备与配对）`}
+      aria-label={`远程控制状态：${fullStatus}`}
+      title={`远程控制：${fullStatus}（点击管理设备与配对）`}
       onClick={onOpen}
     >
       <Smartphone aria-hidden="true" />
-      <span>{label}</span>
+      <span>{shortLabel}</span>
     </button>
   );
 }

@@ -1,3 +1,4 @@
+import type { ActionConfirmOptions } from '../../shared/ui/ConfirmDialog';
 import { previews, documentDrafts } from '../session/session-file';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { forgetEditorView } from '../../shared/files/editor-state';
@@ -18,7 +19,7 @@ import {
   type SessionLayout,
 } from '../session/session-layout';
 import { useLayoutStores } from '../layout/layout-store';
-import { usePanelWidth } from './usePanelWidth';
+import { usePanelWidth } from '../../shared/ui/usePanelWidth';
 
 export function useAppWorkbenchController({
   owner,
@@ -26,6 +27,7 @@ export function useAppWorkbenchController({
   sessionId,
   workspaces,
   sidebarCollapsed,
+  confirm,
   setError,
 }: {
   owner: string;
@@ -33,6 +35,7 @@ export function useAppWorkbenchController({
   sessionId?: string;
   workspaces: PiWorkspace[];
   sidebarCollapsed: boolean;
+  confirm: (options: ActionConfirmOptions) => Promise<boolean>;
   setError: (message: string) => void;
 }) {
   const { stores, getStore } = useLayoutStores('center', emptySessionLayout, restoreSessionLayout, setError);
@@ -231,7 +234,7 @@ export function useAppWorkbenchController({
         repository,
       });
   }
-  function closeTabs(ids: string[], group: EditorGroup, keepId?: string) {
+  async function closeTabs(ids: string[], group: EditorGroup, keepId?: string) {
     const current = store.snapshot();
     const tabs = group === 'left' ? current.tabs : current.right?.tabs;
     if (!tabs || (keepId !== undefined && !tabs.some(tab => tab.id === keepId))) return;
@@ -248,7 +251,14 @@ export function useAppWorkbenchController({
     if (unsaved.length) {
       const names = unsaved.slice(0, 5).map(tab => tab.kind === 'file' ? tab.path : tab.title).join('\n');
       const more = unsaved.length > 5 ? '\n…' : '';
-      if (!window.confirm(`关闭标签页并放弃以下 ${unsaved.length} 个文件的未保存修改？\n\n${names}${more}`)) return;
+      const drafts = lastViews.map(tab => documentDrafts.get(JSON.stringify([layoutOwner, tab.id]))?.text);
+      const accepted = await confirm({
+        title: `放弃 ${unsaved.length} 个文件的未保存修改？`,
+        description: `关闭标签页后，以下文件的修改将丢失。\n${names}${more}`,
+        kind: 'discard', tone: 'danger', confirmLabel: '放弃并关闭',
+      });
+      if (!accepted || current !== store.snapshot() || lastViews.some((tab, index) =>
+        documentDrafts.get(JSON.stringify([layoutOwner, tab.id]))?.text !== drafts[index])) return;
     }
     for (const tab of lastViews) {
       const key = JSON.stringify([layoutOwner, tab.id]);

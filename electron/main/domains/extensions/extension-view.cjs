@@ -194,7 +194,7 @@ function extensionSandboxPreviewHtml() {
     '  window.addEventListener("message", function(event) {',
     '    if (rendered || event.source !== window.parent) return;',
     '    var payload = event.data;',
-    '    if (!payload || payload.type !== "pi-sandbox:render" || typeof payload.html !== "string") return;',
+    '    if (!payload || (payload.type !== "pi-sandbox:render" && payload.type !== "pi-sandbox:init") || typeof payload.html !== "string") return;',
     '    rendered = true;',
     '    document.open();',
     '    document.write(payload.html);',

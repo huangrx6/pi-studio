@@ -10,6 +10,7 @@ import {
   Sparkles,
   X,
 } from 'lucide-react';
+import { useActionConfirmation } from '../../shared/ui/ConfirmDialog';
 import { DetailDialog } from '../../shared/ui/DetailDialog';
 import { errorText } from '../../shared/lib/error-text';
 import { useSettingsToast } from '../../shared/settings/SettingsToast';
@@ -57,7 +58,7 @@ function kickerFor(snapshot: UpdateSnapshot): string {
 function headlineFor(snapshot: UpdateSnapshot): string {
   const showsLatest = ['available', 'downloading', 'downloaded'].includes(snapshot.state);
   if (showsLatest && snapshot.latestVersion) return `v${snapshot.latestVersion}`;
-  return snapshot.currentVersion ? `v${snapshot.currentVersion}` : 'Pi Studio';
+  return snapshot.currentVersion ? `v${snapshot.currentVersion}` : 'Weave';
 }
 
 function markTone(state: UpdateSnapshot['state']): string {
@@ -131,6 +132,7 @@ export function UpdateDialog({ snapshot, onClose, onCheck, onDownload, onInstall
   onInstall: () => Promise<void>;
 }) {
   const showToast = useSettingsToast();
+  const restart = useActionConfirmation();
   const [pendingAction, setPendingAction] = useState<UpdateAction | null>(null);
   const [notesExpanded, setNotesExpanded] = useState(false);
   const pendingRef = useRef<UpdateAction | null>(null);
@@ -213,8 +215,22 @@ export function UpdateDialog({ snapshot, onClose, onCheck, onDownload, onInstall
 
   const installing = pendingAction === 'install';
 
-  return <DetailDialog className={`update-dialog is-${snapshot.state}`} onClose={onClose} label="应用更新" dismissable={!installing}>{close => <>
-    <header className="update-header">
+  const reviewing = useRef(false);
+  const confirmRestart = async () => {
+    if (pendingRef.current || reviewing.current) return;
+    reviewing.current = true;
+    try {
+      if (await restart.confirm({
+        title: '现在重启并更新 Weave？', description: '将关闭所有窗口并中断正在进行的工作。请先保存修改。',
+        confirmLabel: '重启并更新', cancelLabel: '稍后', kind: 'risk',
+      })) void run('install', onInstall);
+    } finally {
+      reviewing.current = false;
+    }
+  };
+
+  return <DetailDialog side className={`update-dialog is-${snapshot.state}`} onClose={onClose} label="应用更新" dismissable={!installing}>{(close, tools) => <>
+    <header className="update-header" data-panel-bar>
       <div className={`update-mark ${markTone(snapshot.state)}`} aria-hidden="true">
         <MarkIcon state={snapshot.state} />
       </div>
@@ -224,7 +240,7 @@ export function UpdateDialog({ snapshot, onClose, onCheck, onDownload, onInstall
         {subline && <p className="update-subline">{subline}</p>}
         {meta && <p className="update-meta">{meta}</p>}
       </div>
-      <button className="icon-button update-close" type="button" aria-label="关闭更新窗口" disabled={installing} onClick={close}><X /></button>
+      <div className="update-window-tools">{tools}<button className="icon-button update-close" type="button" aria-label="关闭更新窗口" disabled={installing} onClick={close}><X /></button></div>
     </header>
 
     <div className="update-body">
@@ -249,7 +265,7 @@ export function UpdateDialog({ snapshot, onClose, onCheck, onDownload, onInstall
 
       {snapshot.state === 'idle' && <section className="update-panel is-quiet">
         <div>
-          <p className="update-panel-title">保持 Pi Studio 处于最新构建</p>
+          <p className="update-panel-title">保持 Weave 处于最新构建</p>
           <p className="update-description">检查不会上传聊天内容。发现新版本后，可先阅读说明再决定是否下载。</p>
         </div>
       </section>}
@@ -285,7 +301,7 @@ export function UpdateDialog({ snapshot, onClose, onCheck, onDownload, onInstall
             <p className="update-description">
               {pendingAction === 'install'
                 ? '安装程序启动后会关闭当前窗口。请稍候，不要强制退出。'
-                : '下载与校验已完成。立即安装会重启 Pi Studio；选择稍后安装，将在下次正常退出应用时安装。'}
+                : '下载与校验已完成。立即安装会重启 Weave；选择稍后安装，将在下次正常退出应用时安装。'}
             </p>
           </div>
         </div>
@@ -316,7 +332,7 @@ export function UpdateDialog({ snapshot, onClose, onCheck, onDownload, onInstall
 
     <footer className="update-footer">
       <button type="button" className="settings-outline" disabled={installing} onClick={close}>{snapshot.state === 'downloaded' ? '稍后安装' : snapshot.state === 'available' ? '稍后' : '关闭'}</button>
-      {snapshot.state === 'downloaded' ? <button type="button" className="settings-save" disabled={pendingAction !== null} onClick={() => void run('install', onInstall)}>
+      {snapshot.state === 'downloaded' ? <button type="button" className="settings-save" disabled={pendingAction !== null} onClick={() => void confirmRestart()}>
         {pendingAction === 'install' ? '正在重启…' : '立即重启并更新'}
       </button> : snapshot.state === 'available' ? <button type="button" className="settings-save" disabled={pendingAction !== null} onClick={() => void run('download', onDownload)}>
         {pendingAction === 'download' ? '正在开始…' : '下载更新'}
@@ -324,5 +340,6 @@ export function UpdateDialog({ snapshot, onClose, onCheck, onDownload, onInstall
         {pendingAction === 'check' ? '正在检查…' : snapshot.state === 'error' ? '重新检查' : '检查更新'}
       </button>}
     </footer>
+    {restart.dialog}
   </>}</DetailDialog>;
 }

@@ -28,6 +28,7 @@ const path = require('node:path');
 const {
   STUDIO_MANAGED_DATA_DIR,
   managedDataSubdirectory,
+  isManagedPlanPath,
   plansDirectory,
   studioDataDirectory,
 } = require('../../core/studio-paths.cjs');
@@ -48,10 +49,6 @@ function assertSafePlanEntityId(value, label = '标识') {
   return value;
 }
 
-function plansRoot(root = studioDataDirectory()) {
-  return plansDirectory(root);
-}
-
 function ensurePlanDirectory(planId, { root = studioDataDirectory() } = {}) {
   const safePlanId = assertSafePlanEntityId(planId, ' ID');
   return managedDataSubdirectory(root, [STUDIO_MANAGED_DATA_DIR, 'plans', safePlanId], { create: true });
@@ -68,23 +65,7 @@ function ensurePlanWorkdir(planId, { root = studioDataDirectory() } = {}) {
 
 function managedPlanWorkdirPath(planId, { root = studioDataDirectory() } = {}) {
   const safePlanId = assertSafePlanEntityId(planId, ' ID');
-  return path.join(plansRoot(root), safePlanId, 'workspace');
-}
-
-function isManagedPlanPath(targetPath, { root = studioDataDirectory() } = {}) {
-  if (typeof targetPath !== 'string' || !targetPath) return false;
-  const resolvedRoot = path.resolve(plansRoot(root));
-  const resolvedTarget = path.resolve(targetPath);
-  if (resolvedTarget === resolvedRoot || resolvedTarget.startsWith(`${resolvedRoot}${path.sep}`)) {
-    return true;
-  }
-  try {
-    const realRoot = fs.realpathSync(resolvedRoot);
-    const realTarget = fs.existsSync(resolvedTarget) ? fs.realpathSync(resolvedTarget) : resolvedTarget;
-    return realTarget === realRoot || realTarget.startsWith(`${realRoot}${path.sep}`);
-  } catch {
-    return false;
-  }
+  return path.join(plansDirectory(root), safePlanId, 'workspace');
 }
 
 function ensurePlanRunDirectories(planId, runId, { root = studioDataDirectory() } = {}) {
@@ -462,7 +443,6 @@ module.exports = {
   ensurePlanWorkdir,
   isManagedPlanPath,
   managedPlanWorkdirPath,
-  plansRoot,
   prunePlanRunDirectories,
   readRunMeta,
   readRunReport,

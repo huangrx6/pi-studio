@@ -28,7 +28,11 @@ export type ModelPricingTier = {
 };
 
 export type ModelPricingConfig = {
+  billingMode: 'auto';
+  pricingMultiplier: number;
+} | {
   billingMode: BillingMode;
+  pricingMultiplier?: never;
   currency: UsageCurrency;
   input: number;
   output: number;
@@ -50,6 +54,8 @@ export type EffectiveModelPricing = {
     tiers?: ModelPricingTier[];
   } | null;
   providerMultiplier: number;
+  modelMultiplier?: number;
+  inferred?: boolean;
   matchedRef: string;
 };
 
@@ -157,6 +163,7 @@ export type RequestEventCostBreakdown = {
   serviceTierMultiplier?: number;
   serviceTier?: string;
   providerMultiplier?: number;
+  modelMultiplier?: number;
   matchedRef?: string;
   reportedTotal?: number;
   referenceCostUsd?: number;
@@ -329,6 +336,12 @@ export type ConversationMetricsSummary = {
   stage: string;
   recentModel: string;
   recentProvider: string;
+  latestContextTokens?: number;
+  latestContextAt?: number | null;
+  latestTraceStats?: import('./chat-types').RequestTrace['stats'] | null;
+  branchCount?: number;
+  runningBranches?: number;
+  primaryConversationId?: string;
 };
 
 export type ModelPricingOverviewProvider = {

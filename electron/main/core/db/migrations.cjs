@@ -3,7 +3,6 @@
  */
 
 const fs = require('node:fs');
-const path = require('node:path');
 const { randomUUID } = require('node:crypto');
 const { DatabaseSync } = require('node:sqlite');
 const { migrationBackupPath } = require('../database-backups.cjs');
@@ -13,11 +12,10 @@ const {
   encryptValue,
   encryptValueAsync,
   isEncryptedEnvelope,
-  SECURE_STORAGE_UNAVAILABLE,
-} = require('../../domains/secrets/index.cjs');
-const { migrateUsageProjects } = require('../../domains/usage/usage-projects.cjs');
-const { migrateWorktreeLayouts } = require('../../domains/git/index.cjs');
-const { migrateInstalledPluginPanels } = require('../../domains/extensions/index.cjs');
+} = require('../secure-value.cjs');
+const { migrateUsageProjects } = require('./usage-projects.cjs');
+const { migrateWorktreeLayouts } = require('./worktree-layout-migration.cjs');
+const { migrateInstalledPluginPanels } = require('./installed-plugin-panels.cjs');
 const {
   USAGE_REQUEST_LEDGER_LIMIT,
   encode,
@@ -26,7 +24,9 @@ const {
   json,
 } = require('./db-helpers.cjs');
 
-const SCHEMA_VERSION = 51;
+const { replaceRolePortraits } = require('./replace-role-portraits.cjs');
+
+const SCHEMA_VERSION = 58;
 
 class MigrationsRepo {
   backupBeforeMigration(current) {
@@ -2058,6 +2058,111 @@ class MigrationsRepo {
           ALTER TABLE review_annotations_v51 RENAME TO review_annotations;
           CREATE INDEX IF NOT EXISTS review_annotations_scope_idx
             ON review_annotations(scope_kind, scope_id, status, created_at);
+        `);
+      }
+      if (current < 52) {
+        // v52: Spatial Studio v3 — persist L0 Decision Board snapshot & lightweight SVG thumbnail
+        // on team_threads so Desktop Folders and Project Gallery render instant live previews.
+        const threadCols = new Set(
+          this.db.prepare('PRAGMA table_info(team_threads)').all().map((row) => row.name),
+        );
+        if (!threadCols.has('board_nodes_json')) {
+          this.db.exec("ALTER TABLE team_threads ADD COLUMN board_nodes_json TEXT NOT NULL DEFAULT '[]'");
+        }
+        if (!threadCols.has('board_thumbnail_svg')) {
+          this.db.exec("ALTER TABLE team_threads ADD COLUMN board_thumbnail_svg TEXT NOT NULL DEFAULT ''");
+        }
+      }
+      if (current < 53) {
+        this.db.exec(`
+          CREATE TABLE IF NOT EXISTS team_board_images (
+            asset_id TEXT PRIMARY KEY,
+            event_id TEXT NOT NULL REFERENCES team_thread_events(id) ON DELETE CASCADE,
+            alt TEXT NOT NULL,
+            mime TEXT NOT NULL,
+            data BLOB NOT NULL
+          );
+          CREATE INDEX IF NOT EXISTS team_board_images_event ON team_board_images(event_id);
+          CREATE INDEX IF NOT EXISTS team_events_by_turn ON team_thread_events(thread_id, kind, turn_no);
+          CREATE UNIQUE INDEX IF NOT EXISTS team_events_by_request
+            ON team_thread_events(thread_id, json_extract(payload_json, '$.requestId'))
+            WHERE kind = 'user_message' AND json_valid(payload_json);
+        `);
+      }
+      // A thread can reference a role without configuring an execution override.
+      // Existing presets are bindings. New FK-only records explicitly opt out.
+      if (current < 54 && !this.db.prepare('PRAGMA table_info(team_bots)').all().some(row => row.name === 'binding_configured')) {
+        this.db.exec('ALTER TABLE team_bots ADD COLUMN binding_configured INTEGER NOT NULL DEFAULT 1');
+      }
+      if (current < 55) {
+        this.db.exec(`
+          CREATE TABLE IF NOT EXISTS team_board_artifacts (
+            revision_id TEXT PRIMARY KEY,
+            thread_id TEXT NOT NULL REFERENCES team_threads(id) ON DELETE CASCADE,
+            event_id TEXT NOT NULL REFERENCES team_thread_events(id) ON DELETE CASCADE,
+            mode TEXT NOT NULL,
+            kind TEXT NOT NULL,
+            alt TEXT NOT NULL DEFAULT '',
+            content_hash TEXT NOT NULL,
+            body_text TEXT NOT NULL,
+            state_json TEXT NOT NULL DEFAULT '{}',
+            meta_json TEXT NOT NULL DEFAULT '{}',
+            is_active INTEGER NOT NULL DEFAULT 0,
+            created_at INTEGER NOT NULL,
+            updated_at INTEGER NOT NULL
+          );
+          CREATE INDEX IF NOT EXISTS team_board_artifacts_event_idx
+            ON team_board_artifacts(event_id, is_active DESC, created_at DESC);
+          CREATE INDEX IF NOT EXISTS team_board_artifacts_thread_idx
+            ON team_board_artifacts(thread_id, event_id);
+        `);
+      }
+      if (current < 56) replaceRolePortraits(this.db);
+      if (current < 57) {
+        const columns = this.db.prepare('PRAGMA table_info(team_threads)').all();
+        if (columns.length && !columns.some(col => col.name === 'board_style')) {
+          this.db.exec("ALTER TABLE team_threads ADD COLUMN board_style TEXT NOT NULL DEFAULT ''");
+        }
+        this.db.exec(`
+          CREATE TABLE IF NOT EXISTS team_board_whiteboards (
+            event_id TEXT PRIMARY KEY REFERENCES team_thread_events(id) ON DELETE CASCADE,
+            revision INTEGER NOT NULL,
+            body_json TEXT NOT NULL
+          );
+        `);
+      }
+      if (current < 58) {
+        this.db.exec(`
+          CREATE TABLE IF NOT EXISTS team_board_budgets (
+            thread_id TEXT NOT NULL REFERENCES team_threads(id) ON DELETE CASCADE,
+            budget_key TEXT NOT NULL,
+            answer_event_id TEXT NOT NULL,
+            status TEXT NOT NULL,
+            model_ref TEXT NOT NULL DEFAULT '',
+            job_id TEXT NOT NULL DEFAULT '',
+            created_at INTEGER NOT NULL,
+            updated_at INTEGER NOT NULL,
+            PRIMARY KEY (thread_id, budget_key)
+          );
+          CREATE TABLE IF NOT EXISTS team_board_snapshots (
+            id TEXT PRIMARY KEY,
+            thread_id TEXT NOT NULL REFERENCES team_threads(id) ON DELETE CASCADE,
+            event_id TEXT NOT NULL REFERENCES team_thread_events(id) ON DELETE CASCADE,
+            revision INTEGER NOT NULL,
+            base_revision INTEGER NOT NULL DEFAULT 0,
+            source_hash TEXT NOT NULL DEFAULT '',
+            job_id TEXT NOT NULL DEFAULT '',
+            kind TEXT NOT NULL DEFAULT 'local',
+            snapshot_json TEXT NOT NULL,
+            inverse_json TEXT NOT NULL DEFAULT '{}',
+            summary_json TEXT NOT NULL DEFAULT '{}',
+            is_active INTEGER NOT NULL DEFAULT 0,
+            protected INTEGER NOT NULL DEFAULT 0,
+            created_at INTEGER NOT NULL,
+            UNIQUE(event_id, revision)
+          );
+          CREATE INDEX IF NOT EXISTS team_board_snapshots_event_idx
+            ON team_board_snapshots(event_id, is_active DESC, revision DESC);
         `);
       }
       this.db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`);

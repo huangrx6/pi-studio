@@ -125,9 +125,10 @@ const BUILTIN_TOOL_ANNOTATIONS = Object.freeze({
   subagent_stop: Object.freeze({ category: 'orchestration', untrustedInput: false, egressChannel: false, requiresAudit: false }),
   bg_wait: Object.freeze({ category: 'orchestration', untrustedInput: false, egressChannel: false, requiresAudit: false }),
   team_read_context: Object.freeze({ category: 'orchestration', untrustedInput: false, egressChannel: false, requiresAudit: false }),
-  team_post_update: Object.freeze({ category: 'orchestration', untrustedInput: false, egressChannel: false, requiresAudit: false }),
-  team_message_peer: Object.freeze({ category: 'orchestration', untrustedInput: false, egressChannel: false, requiresAudit: false }),
-  team_propose_dag: Object.freeze({ category: 'orchestration', untrustedInput: false, egressChannel: false, requiresAudit: false }),
+  team_publish_result: Object.freeze({ category: 'orchestration', untrustedInput: false, egressChannel: false, requiresAudit: false }),
+  team_ask_peer: Object.freeze({ category: 'orchestration', untrustedInput: false, egressChannel: false, requiresAudit: false }),
+  team_read_blackboard: Object.freeze({ category: 'orchestration', untrustedInput: true, egressChannel: false, requiresAudit: false }),
+  team_propose_plan: Object.freeze({ category: 'interactive', untrustedInput: false, egressChannel: false, requiresAudit: false }),
   team_submit_review_notes: Object.freeze({ category: 'orchestration', untrustedInput: false, egressChannel: false, requiresAudit: false }),
   team_ask_human: Object.freeze({ category: 'interactive', untrustedInput: false, egressChannel: false, requiresAudit: false }),
 

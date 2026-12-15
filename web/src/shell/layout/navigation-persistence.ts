@@ -1,5 +1,5 @@
 import type { HostsView, MobileView, PluginWorkspaceSection, SidebarSection } from './app-shell-config.tsx';
-import type { PlansView } from '../sidebar/AppSidebar.tsx';
+import type { PlansView } from './app-shell-config.tsx';
 import type { TeamRoute, TeamThreadTab } from '../../types/team.ts';
 
 export const NAVIGATION_STORAGE_KEY = 'pi-studio:navigation:v1';
@@ -100,7 +100,7 @@ export function normalizeMobileView(value: unknown): MobileView | undefined {
     : undefined;
 }
 
-const VALID_THREAD_TABS = new Set<TeamThreadTab>(['chat', 'terminal', 'diff']);
+const VALID_THREAD_TABS = new Set<TeamThreadTab>(['board', 'chat', 'terminal', 'diff']);
 
 export function normalizeTeamRoute(value: unknown): TeamRoute | undefined {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;

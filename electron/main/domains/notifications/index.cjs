@@ -110,10 +110,10 @@ function isMainWindowFocused() {
 function formatDeliveryError(rawError) {
   const text = typeof rawError === 'string' ? rawError.trim() : '';
   if (process.platform === 'darwin' && /UNErrorDomain.*1\b|NotificationsNotAllowed/i.test(text)) {
-    const targetApp = app.isPackaged ? 'Pi Studio' : 'Electron';
+    const targetApp = app.isPackaged ? 'Weave' : 'Electron';
     return app.isPackaged
       ? `macOS 未授予「${targetApp}」通知权限（UNErrorDomain 1）。请点击右侧「打开系统设置」，在通知列表中开启「${targetApp}」的允许通知。`
-      : `macOS 未授予开发宿主进程「${targetApp}」通知权限（UNErrorDomain 1）。开发模式下请在「系统设置 → 通知」中搜索并开启「${targetApp}」的允许通知（正式打包版显示为 Pi Studio）。`;
+      : `macOS 未授予开发宿主进程「${targetApp}」通知权限（UNErrorDomain 1）。开发模式下请在「系统设置 → 通知」中搜索并开启「${targetApp}」的允许通知（正式打包版显示为 Weave）。`;
   }
   return text || '系统未允许送达通知，请在系统设置中开启通知权限。';
 }
@@ -284,9 +284,9 @@ function sendTestNotification(kind = 'completed') {
     category: 'test',
     urgent: isUrgent,
     soundOverride: soundId,
-    title: isUrgent ? 'Pi Studio · 等待你的确认（测试）' : 'Pi Studio · 任务已完成（测试）',
+    title: isUrgent ? 'Weave · 等待你的确认（测试）' : 'Weave · 任务已完成（测试）',
     body: isUrgent
-      ? '这是一条模拟审批 / 输入请求的测试通知，点击可唤起 Pi Studio。'
+      ? '这是一条模拟审批 / 输入请求的测试通知，点击可唤起 Weave。'
       : '桌面通知与提示音工作正常，后台任务完成时会通过这里提醒你。',
     route: { kind: 'settings', tab: 'notifications' },
   });
@@ -304,7 +304,7 @@ function notifyPlanEvent({ kind, planId, planName, title, body, urgent = false }
     category: 'plan',
     urgent: Boolean(urgent || kind === 'plan_needs_confirmation'),
     dedupeKey: `plan:${planId || planName || title || 'default'}:${kind || 'event'}`,
-    title: title || (planName ? `计划「${planName}」已更新` : 'Pi Studio 计划提醒'),
+    title: title || (planName ? `计划「${planName}」已更新` : 'Weave 计划提醒'),
     body: body || '',
     route: { kind: 'plans', planId: planId || '' },
   });

@@ -64,6 +64,10 @@ export function formatUnitRate(
 }
 
 export function formatPricingStatusText(pricing: EffectiveModelPricing): string {
+  if (pricing.rates && (pricing.modelMultiplier !== undefined || pricing.providerMultiplier !== 1)) {
+    const basis = pricing.inferred || pricing.pricingStatus === 'catalog_inferred' ? '参考估算' : '目录价';
+    return `${basis} · ${pricing.modelMultiplier !== undefined ? '模型' : '来源'} ×${pricing.modelMultiplier ?? pricing.providerMultiplier}`;
+  }
   switch (pricing.pricingStatus) {
     case 'plan':
       return '套餐 / 订阅内计费';
@@ -74,17 +78,24 @@ export function formatPricingStatusText(pricing: EffectiveModelPricing): string 
     case 'user_override':
       return '自定义单价';
     case 'catalog_inferred':
-      return pricing.providerMultiplier !== 1
-        ? `参考估算 ×${pricing.providerMultiplier}`
-        : '参考估算';
+      return '参考估算';
     case 'provider_reported':
       return '服务商实付账单';
     case 'catalog_exact':
     default:
-      return pricing.providerMultiplier !== 1
-        ? `目录价 ×${pricing.providerMultiplier}`
-        : '官方目录价';
+      return '官方目录价';
   }
+}
+
+export function formatMultiplierPreview(
+  standard: EffectiveModelPricing,
+  multiplier: number,
+  displayCurrency: UsageCurrency,
+  fxRate: number,
+) {
+  if (!standard.rates || !Number.isFinite(multiplier) || multiplier < 0.0001 || multiplier > 1000) return '';
+  const unit = (value: number) => formatUnitRate(value * multiplier, standard.currency, displayCurrency, fxRate);
+  return `每百万 Token 预计输入 ${unit(standard.rates.input)}，输出 ${unit(standard.rates.output)}。`;
 }
 
 export function formatCompactRateGlance(
@@ -92,7 +103,7 @@ export function formatCompactRateGlance(
   displayCurrency: UsageCurrency,
   fxRate: number,
 ): { text: string; tone: 'billed' | 'plan' | 'free' | 'unpriced'; title: string } {
-  if (!pricing || pricing.pricingStatus === 'unpriced' || !pricing.rates) {
+  if (!pricing?.rates || ['unpriced', 'plan', 'free'].includes(pricing.pricingStatus)) {
     if (pricing?.pricingStatus === 'plan') {
       return { text: '套餐内', tone: 'plan', title: '套餐 / 订阅内计费，不计入按量账单（点击调整）' };
     }

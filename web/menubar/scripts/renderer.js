@@ -11,7 +11,7 @@ let moreFocusVisible = false;
 // 停止请求在途中的会话 id。主进程每次状态推送都会重建行，不记住就会把按钮复位成可再点一次。
 const stopping = new Set();
 
-const DEFAULT_RADII = { tag: 4, control: 8, card: 12, panel: 16, round: 999 };
+const DEFAULT_RADII = { tag: 4, control: 9, card: 14, panel: 18, round: 999 };
 let currentState = {
   attention: [],
   running: [],
@@ -23,7 +23,7 @@ let currentState = {
 };
 
 function workspaceName(cwd) {
-  if (!cwd) return 'Pi Studio';
+  if (!cwd) return 'Weave';
   return cwd.split(/[\\/]/).filter(Boolean).at(-1) || cwd;
 }
 

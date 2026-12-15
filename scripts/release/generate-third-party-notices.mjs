@@ -38,7 +38,9 @@ function productionGraph() {
     }
   };
   walk(root);
-  return [...found.values()];
+  // The linked protocol is first-party. Keep its transitive dependencies.
+  return [...found.values()].filter(entry => entry.name !== '@pi-studio/remote-protocol' ||
+    entry.dir !== path.join(rootDir, 'remote/protocol'));
 }
 
 function readManifest(dir) {
@@ -73,6 +75,10 @@ function licenseFile(dir) {
  * notice keeps them: reuse the license of the closest package that is installed.
  */
 function familySource(entry, byName) {
+  // Sherpa's platform packages omit the "-node" suffix of their parent.
+  const sherpa = byName.get('sherpa-onnx-node');
+  if (sherpa && /^sherpa-onnx-(linux|darwin|win)-/.test(entry.name) &&
+      readManifest(sherpa.dir)?.optionalDependencies?.[entry.name] === entry.version) return sherpa;
   const scope = entry.name.startsWith('@') ? entry.name.split('/')[0] : '';
   const base = scope ? entry.name.slice(scope.length + 1) : entry.name;
   const parts = base.split('-');

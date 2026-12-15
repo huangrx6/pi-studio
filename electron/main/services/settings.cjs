@@ -17,7 +17,7 @@ const {
   getPermissionProfilesSnapshot,
 } = require('../core/app-settings.cjs');
 const { DEFAULT_CWD } = require('../core/state.cjs');
-const { modelInfo } = require('../domains/models/models.cjs');
+const { modelInfo } = require('../domains/models/index.cjs');
 const {
   discoverSkills,
   projectSkillsDirectory,
@@ -30,15 +30,15 @@ const {
   officialExtensionsSnapshot,
   projectExtensionsDirectory,
   userExtensionsDirectory,
-} = require('../domains/extensions/studio-extensions.cjs');
+} = require('../domains/extensions/index.cjs');
 const {
   agentToolCatalog,
   getToolProfilesSnapshot,
   readAgentToolSelection,
   temporaryCapabilitiesSnapshot,
-} = require('../domains/tools/tool-selection.cjs');
+} = require('../domains/tools/index.cjs');
 const { mcpSnapshot } = require('../domains/mcp/index.cjs');
-const { listInstalledPlugins } = require('../domains/plugins/plugin-distribution.cjs');
+const { listInstalledPlugins } = require('../domains/plugins/index.cjs');
 const { version: durableVersion } = require('@earendil-works/pi-durable/package.json');
 
 async function settingsSnapshot(cwd = DEFAULT_CWD) {

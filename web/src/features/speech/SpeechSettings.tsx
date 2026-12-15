@@ -20,7 +20,7 @@ import { SegmentedOptions } from '../appearance/appearance-controls';
 import { useSettingsToast } from '../../shared/settings/SettingsToast';
 import { useActionConfirmation } from '../../shared/ui/ConfirmDialog';
 import { Select } from '../../shared/ui/Select';
-import { LoadingState } from '../../shared/ui/LoadingState';
+import { PageLoading } from '../../shared/ui/PageLoading';
 import type { Preferences } from '../../shared/lib/preferences';
 import type { ModelOption } from '../../types/model-types';
 import type {
@@ -318,7 +318,7 @@ export function SpeechSettings({
 
   const handleDownloadModel = async (modelId: string, modelName: string) => {
     if (typeof window.piApi?.speechLocalDownload !== 'function' || !state?.localRuntimeAvailable) {
-      showToast('本地离线语音运行时刚更新，请先重启 Pi Studio 主进程后再点击下载。', 'error');
+      showToast('本地离线语音运行时刚更新，请先重启 Weave 主进程后再点击下载。', 'error');
       return;
     }
     try {
@@ -456,11 +456,16 @@ export function SpeechSettings({
     }
   };
 
-  if (loading || !state) {
+  if (!state) {
     return (
       <div className="settings-preference-page speech-settings-page">
         <SettingsPageHeader iconPosition="end" iconName="speech" title="语音" meta="在任意面板中用说话代替打字。" />
-        <div className="settings-loading-panel"><LoadingState variant="panel">正在加载语音设置…</LoadingState></div>
+        {loading ? <PageLoading>正在加载语音设置…</PageLoading> : (
+          <div className="settings-load-error">
+            <p role="alert">无法读取语音设置。</p>
+            <button type="button" className="settings-outline" onClick={() => { setLoading(true); void loadState(); }}>重新加载</button>
+          </div>
+        )}
       </div>
     );
   }
@@ -543,7 +548,7 @@ export function SpeechSettings({
             <ShieldAlert size={16} aria-hidden="true" />
             <div className="speech-permission-copy">
               <strong>需要麦克风权限</strong>
-              <span>在 macOS「系统设置 → 隐私与安全性 → 麦克风」中允许 Pi Studio 访问。</span>
+              <span>在 macOS「系统设置 → 隐私与安全性 → 麦克风」中允许 Weave 访问。</span>
             </div>
             <button
               type="button"

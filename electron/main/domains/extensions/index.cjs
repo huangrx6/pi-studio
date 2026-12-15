@@ -5,6 +5,17 @@ const { defineLazyFacade } = require('../../core/domain-facade.cjs');
 
 module.exports = defineLazyFacade({}, [
   [() => require('./studio-extensions.cjs'), [
+    'autoUpdateOfficialExtensions',
+    'ensureStudioExtensionIntegrity',
+    'installBuiltinExtension',
+    'reconcileStudioExtensionsForWorkspace',
+    'reloadStudioExtensions',
+    'uninstallStudioExtensions',
+    'extensionComposerCommands',
+    'purgeProjectWorkspaceState',
+    'officialExtensionsSnapshot',
+    'projectExtensionsDirectory',
+    'userExtensionsDirectory',
     'availableExtensionRow',
     'contributionId',
     'executeStudioExtensionCommand',
@@ -16,6 +27,7 @@ module.exports = defineLazyFacade({}, [
     'waitForStudioExtensionsIdle',
   ]],
   [() => require('./extension-data-view.cjs'), [
+    'closeConversationDataViewServices',
     'ExtensionDataViewError',
     'closeAllExtensionDataViewServices',
     'closeExtensionDataViewServices',
@@ -45,10 +57,7 @@ module.exports = defineLazyFacade({}, [
     'compareSemver',
   ]],
   [() => require('./extension-view.cjs'), [
+    'allowExtensionSubframeNavigation',
     'parseExtensionViewUrl',
-  ]],
-  [() => require('./installed-plugin-panels.cjs'), [
-    'installedPluginManifest',
-    'migrateInstalledPluginPanels',
   ]],
 ]);

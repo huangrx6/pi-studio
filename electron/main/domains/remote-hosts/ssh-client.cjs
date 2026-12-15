@@ -21,7 +21,6 @@
 
 const crypto = require('node:crypto');
 const fs = require('node:fs');
-const os = require('node:os');
 const { execFileSync } = require('node:child_process');
 const { Client } = require('ssh2');
 const { expandHome } = require('./ssh-config-import.cjs');

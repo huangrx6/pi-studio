@@ -15,7 +15,7 @@ const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { app } = require('electron');
 const { getStudioDatabase } = require('../../core/studio-db.cjs');
-const { installedPluginManifest } = require('./installed-plugin-panels.cjs');
+const { installedPluginManifest } = require('../../core/db/installed-plugin-panels.cjs');
 const {
   normalizeManifest: normalizeCoreManifest,
 } = require('./extension-manifest.cjs');

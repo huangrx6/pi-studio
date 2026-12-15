@@ -24,10 +24,11 @@ const notesCompiled = ts.transpileModule(notesSource, {
 const notesContext = { exports: {}, require };
 vm.runInNewContext(notesCompiled, notesContext);
 
-function component(react = React, showToast = () => {}) {
+function component(react = React, showToast = () => {}, confirm = async () => true) {
   const context = { exports: {}, require(id) {
     if (id.endsWith('.css')) return {};
     if (id === 'react') return react;
+    if (id.endsWith('/ConfirmDialog')) return { useActionConfirmation: () => ({ confirm }) };
     if (id.endsWith('/DetailDialog')) return { DetailDialog: ({ children, onClose }) => React.createElement('section', null, children(onClose)) };
     if (id.endsWith('/SettingsToast')) return { useSettingsToast: () => showToast };
     if (id.endsWith('/error-text')) return { errorText };
@@ -57,7 +58,7 @@ function harness(snapshot, callbacks = {}) {
     useRef(initial) { const index = cursor++; return slots[index] ??= { current: initial }; },
     useMemo(factory) { return factory(); },
     useEffect(effect) { if (!initialized) effects.push(effect); },
-  }, (...args) => toasts.push(args));
+  }, (...args) => toasts.push(args), callbacks?.confirm);
   const props = { ...idleCallbacks, ...callbacks, snapshot: { ...base, ...snapshot } };
   function refresh() {
     cursor = 0;
@@ -119,10 +120,15 @@ test('download progress clamps finite values and never invents a percentage for 
 
 test('all actions use a synchronous lock, expose rejected callbacks, and allow explicit retry', async () => {
   for (const [state, label, callback] of [['idle', '检查更新', 'onCheck'], ['available', '下载更新', 'onDownload'], ['downloaded', '立即重启并更新', 'onInstall']]) {
-    const pending = deferred(); let calls = 0;
-    const h = harness({ state }, { [callback]: () => { calls++; return calls === 1 ? pending.promise : Promise.resolve(); } });
+    const pending = deferred(); let calls = 0, prompts = 0;
+    const h = harness({ state }, { confirm: async () => { prompts++; return true; }, [callback]: () => { calls++; return calls === 1 ? pending.promise : Promise.resolve(); } });
     const button = h.button(label);
     button.props.onClick(); button.props.onClick();
+    if (state === 'downloaded') {
+      assert.equal(prompts, 1);
+      assert.equal(calls, 0);
+      await tick();
+    }
     assert.equal(calls, 1);
     pending.reject(new Error('操作被拒绝')); await tick(); h.refresh();
     assert.deepEqual(h.toasts, [['操作被拒绝', 'error']]);
@@ -194,4 +200,18 @@ test('install keeps the dialog locked in restarting state after onInstall resolv
   restarting.props.onClick();
   await tick();
   assert.equal(calls, 1);
+});
+
+test('deferring a restart keeps the update ready without starting installation', async () => {
+  let calls = 0, prompts = 0;
+  const h = harness({ state: 'downloaded' }, {
+    confirm: async options => { prompts++; assert.equal(options.kind, 'risk'); return false; },
+    onInstall: async () => { calls++; },
+  });
+  h.button('立即重启并更新').props.onClick();
+  await tick();
+  h.refresh();
+  assert.equal(prompts, 1);
+  assert.equal(calls, 0);
+  assert.equal(h.button('立即重启并更新').props.disabled, false);
 });

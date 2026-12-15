@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import test from 'node:test';
 import ts from 'typescript';
+import { modelPricingDraft } from '../../web/src/features/models/model-pricing-draft.ts';
 
 const source = fs.readFileSync(new URL('../../web/src/shell/hooks/useResourceCoordination.ts', import.meta.url), 'utf8');
 const tree = ts.createSourceFile('useResourceCoordination.ts', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
@@ -17,6 +18,7 @@ function harness() {
     resourceWriteRef: {current:null},
     editorSaveRef: {current:false}, editorRequestRef:{current:0}, editorScopeRef:{current:''}, editorBaselineRef:{current:null}, editorRecoveryRef:{current:null},
     workspace:'/A', workspaceRef:{current:'/A'}, originalMcpArgsRef:{current:null}, providerModels:{}, settingsData:{customModels:[]},
+    modelPricingDraft,
     emptyMediaModels: () => ({ speech: [], image: [] }),
     emptyCustomModelConfig: () => ({modelId:'',providerId:''}), emptyProviderQuota: () => ({enabled:false, fields:[]}), errorText: e => e.message,
     automaticTokenUnit: () => 'k', tokenInputValue: value => String(value / 1000), DEFAULT_MODEL_THINKING_LEVELS:['off','high'],
@@ -32,7 +34,10 @@ function harness() {
 test('cold model edit remains loading until catalog resolves, then uses the existing model values',async()=>{
   const {h,calls}=harness();const pending=h.openEditor('model','id-a','gateway');
   assert.equal(h.editorLoading,true);assert.equal(h.customModel.modelId,'');
-  calls[0].resolve([{model:'id-a',name:'Existing',contextWindow:128000,maxTokens:8000,thinkingLevels:[],reasoning:false}]);await pending;
+  calls[0].resolve([{model:'id-a',name:'Existing',contextWindow:128000,maxTokens:8000,thinkingLevels:[],reasoning:false,
+    pricing:{ billingMode:'auto',pricingMultiplier:0.6 }}]);await pending;
+  assert.equal(h.customModel.pricing.mode,'multiplier');
+  assert.equal(h.customModel.pricing.multiplier,'0.6');
   assert.equal(h.editorLoading,false);assert.equal(h.customModel.name,'Existing');assert.equal(h.customModel.contextWindow,'128');
 });
 

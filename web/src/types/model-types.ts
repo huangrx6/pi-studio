@@ -10,6 +10,7 @@
 export type ConcreteThinkingLevel = 'off' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
 
 /** 推理等级。'default' 表示跟随 Pi 配置，不是具体等级。 */
+export type ThinkingSource = 'manual' | 'auto' | 'provider' | 'catalog' | 'unknown' | 'imported';
 export type ThinkingLevel = 'default' | ConcreteThinkingLevel;
 
 /** 模型状态装载前的占位快照；新对话和当前会话各自持有一份。 */
@@ -65,6 +66,8 @@ export type ModelSelection = {
 
 /** 模型目录中的一个模型。 */
 export type ModelOption = {
+  /** 外部引擎的候选来源，参考目录不代表账号权限。 */
+  origin?: 'cli' | 'configured' | 'reference';
   /** 唯一 id，形如 `provider/model`，与 modelRef 对应。 */
   id: string;
   /** 来源 id，用于分组和图标。 */
@@ -85,12 +88,41 @@ export type ModelOption = {
   reasoning?: boolean;
   /** 模型实际支持的 Pi 推理等级。 */
   thinkingLevels?: ConcreteThinkingLevel[];
+  /** 部分 CLI 的不同档位对应不同的真实模型 ID。 */
+  thinkingModelIds?: Partial<Record<ConcreteThinkingLevel, string>>;
+  /** API 目录提供、当前 CLI 不能设置的只读档位。 */
+  referenceLevels?: ConcreteThinkingLevel[];
+  defaultThinkingLevel?: ConcreteThinkingLevel;
 };
+
+export type EngineModelCatalog = {
+  models: ModelOption[];
+  engineLevels: ConcreteThinkingLevel[];
+  unavailable?: boolean;
+  referenceStale?: boolean;
+  defaultModel: string;
+};
+
+/** Resolve a staged selection without mutating the conversation or its global default. */
+export function modelChoice(model: ModelOption | undefined, requested: ThinkingLevel = 'default'): ModelSelection {
+  if (!model) return createEmptyModelSelection();
+  const levels = model.thinkingLevels ?? [];
+  const preferred = model.defaultThinkingLevel;
+  const fallback = preferred && levels.includes(preferred) ? preferred
+    : levels.includes('medium') ? 'medium' : levels[0] ?? 'off';
+  const level = requested !== 'default' && levels.includes(requested) ? requested : 'default';
+  return {
+    modelRef: model.id, label: model.name, thinkingLevels: ['default', ...levels], thinkingLevel: level,
+    defaultThinkingLevel: fallback, effectiveThinkingLevel: level === 'default' ? fallback : level,
+    supportsImages: model.supportsImages,
+  };
+}
 
 /** `piApi.models()` 的返回值：完整目录 + 启用列表 + 当前选择。 */
 export type ModelCatalog = {
   /** 主进程已知的全部模型。 */
   models: ModelOption[];
+  quotaProviders?: { id: string; name: string }[];
   /** 用户启用的模型 id；为空时表示不限制（显示全部）。 */
   enabled: string[];
   /** 当前模型的 id。 */

@@ -26,6 +26,7 @@ const {
   listBlackboardEntries,
   listThreads,
   listThreadEvents,
+  pauseInterruptedTeamRuns,
   postThreadEscalation,
   prepareThreadWorktree,
   projectBlackboardForThread,
@@ -49,6 +50,7 @@ const {
 } = require('../../electron/main/domains/team/index.cjs');
 const {
   attachThreadTerminal,
+  createThreadTerminalManager,
   detachThreadTerminal,
   hibernateThreadTerminal,
   shutdownThreadTerminals,
@@ -101,9 +103,25 @@ function createFixture(t, { withGit = true } = {}) {
   return { dir, userData, repo, studio };
 }
 
-test('SQLite v51 schema drops legacy v1 tables and preserves team_bots across v50 -> v51 upgrade', (t) => {
-  const { studio } = createFixture(t, { withGit: false });
-  assert.equal(SCHEMA_VERSION, 51);
+test('SQLite schema drops legacy v1 tables, adds board columns and images, and preserves team_bots across upgrade', (t) => {
+  const { studio, repo } = createFixture(t, { withGit: false });
+  assert.equal(studio.db.prepare('PRAGMA user_version').get().user_version, SCHEMA_VERSION);
+  assert.ok(studio.db.prepare('PRAGMA table_info(team_bots)').all().some(column =>
+    column.name === 'binding_configured' && column.notnull === 1));
+
+  const threadCols = new Set(
+    studio.db.prepare('PRAGMA table_info(team_threads)').all().map((r) => r.name),
+  );
+  assert.equal(threadCols.has('board_nodes_json'), true, 'missing board_nodes_json column');
+  assert.equal(threadCols.has('board_thumbnail_svg'), true, 'missing board_thumbnail_svg column');
+
+  const boardThread = createThread(repo, { kind: 'standalone', title: '画板持久化测试' });
+  const updatedBoard = updateThread(boardThread.id, {
+    boardNodes: [{ id: 'intent', kind: 'intent', label: '重构架构' }],
+    boardThumbnailSvg: '<svg viewBox="0 0 120 80"></svg>',
+  });
+  assert.deepEqual(updatedBoard.boardNodes, [{ id: 'intent', kind: 'intent', label: '重构架构' }]);
+  assert.equal(updatedBoard.boardThumbnailSvg, '<svg viewBox="0 0 120 80"></svg>');
 
   const tables = studio.db
     .prepare(`SELECT name FROM sqlite_master WHERE type='table' AND name LIKE 'team_%' ORDER BY name`)
@@ -111,6 +129,7 @@ test('SQLite v51 schema drops legacy v1 tables and preserves team_bots across v5
     .map((r) => r.name);
   const tableSet = new Set(tables);
   for (const required of [
+    'team_board_images',
     'team_bot_templates',
     'team_bots',
     'team_thread_blackboard',
@@ -152,7 +171,9 @@ test('SQLite v51 schema drops legacy v1 tables and preserves team_bots across v5
   assert.equal(afterTables.includes('team_thread_blackboard'), true);
 
   const preserved = upgraded.db.prepare('SELECT id, name FROM team_bots WHERE id = ?').get(bot.id);
-  assert.equal(preserved?.name, '保留预设');
+  assert.equal(preserved?.id, bot.id);
+  assert.equal(preserved.name, '', 'role data only belongs to the profile library');
+  assert.equal(require('../../electron/main/domains/team/index.cjs').getTeamBot(bot.id).name, '保留预设');
 });
 
 test('2-level thread tree guard rejects 3rd level nesting and DFS cycle guard rejects circular dependencies', (t) => {
@@ -260,6 +281,101 @@ test('Shared Blackboard (Section 4.6): Scoped Push projection, artifact path-tra
   assert.equal(listThreads(repo, { includeSettled: true }).length, 0);
 });
 
+test('stopping during a throttled burst retains partial prose, checklist and attempt identity on resume', async t => {
+  const { repo } = createFixture(t, { withGit: false });
+  const { stopThread } = require('../../electron/main/domains/team/team-thread-orchestrator.cjs');
+  const { readBoardDrawings } = require('../../electron/main/domains/team/board-drawing.cjs');
+  saveTeamSettings({ boardAutoDraw: false, defaultIsolation: 'workspace' });
+  const pending = Promise.withResolvers();
+  let n = 0;
+  setThreadExecutorForTest(async ({ onTranscriptUpdate, signal, prompt }) => {
+    assert.doesNotMatch(prompt, /:::board|:::card/);
+    if (++n === 2) return { status: 'completed', summary:'核对完成，只有 3 个文件。' };
+    onTranscriptUpdate([{role:'assistant', content:'第一段'}]);
+    onTranscriptUpdate([
+      {role:'assistant', content:'第一段，尚未通过测试。'},
+      {role:'toolResult',toolName:'todo',details:{tasks:[{title:'核对',status:'in_progress'}]}},
+    ]);
+    pending.resolve();
+    await new Promise(resolve => signal.addEventListener('abort', resolve, {once:true}));
+    throw new Error('cancelled');
+  });
+  const {id} = await createAndStartThread(repo, {
+    title:'中断测试',prompt:'检查工作树',isolation:'workspace',engineId:'pi-studio',
+  });
+  await pending.promise;
+  await stopThread(id);
+  const before = listThreadEvents(id).find(e=>e.kind==='agent_turn');
+  assert.equal(before.content,'第一段，尚未通过测试。');
+  assert.equal(before.payload.stopped,true);
+  assert.equal(before.payload.todos[0].title,'核对');
+  dispatchThread(id,{ userEventId:before.payload.userEventId, trigger:'resume' });
+  await waitForTeamExecutionsForTest();
+  const turns = readBoardDrawings(listThreadEvents(id)).filter(e=>e.kind==='agent_turn');
+  assert.equal(turns.length,2);
+  assert.equal(turns[0].payload.readingSnapshots.at(-1).available,true);
+  assert.equal(turns[1].payload.userEventId,before.payload.userEventId);
+  assert.equal(turns[1].content,'核对完成，只有 3 个文件。');
+  assert.equal(turns[1].payload.readingLog,undefined);
+});
+
+test('leader and relay preserve literal card syntax as public text without interpreting it', async t => {
+  const { repo, studio } = createFixture(t, { withGit: false });
+  const { onTeamStateChanged } = require('../../electron/main/domains/team/team-thread-orchestrator.cjs');
+  const { readBoardDrawings } = require('../../electron/main/domains/team/board-drawing.cjs');
+  saveTeamSettings({ boardAutoDraw: true, boardDefaultMode: 'html', defaultIsolation: 'workspace' });
+  const live = [];
+  t.after(onTeamStateChanged(event => {
+    if (event.streamEvent) live.push(event.streamEvent);
+  }));
+  let count = 0;
+  setThreadExecutorForTest(async ({ thread, onTranscriptUpdate }) => {
+    if (thread.kind === 'worker') return { status: 'completed', summary: '通过' };
+    const title = ++count === 1 ? '计划' : '验收';
+    const text = title + '\n:::card title="进度"\n<h2>' + title + '</h2>\n:::endcard';
+    const transcript = [{role:'assistant', content:[{type:'text', text}]}];
+    onTranscriptUpdate(transcript);
+    return { status:'completed', transcript };
+  });
+  const parent = await createAndStartThread(repo, {
+    title:'回执', prompt:'检查', launchMode:'plan', isolation:'workspace', engineId:'pi-studio',
+  });
+  await waitForTeamExecutionsForTest();
+  const plan = proposeThreadPlan(parent.id, { nodes:[{key:'spec', title:'分析', isolation:'workspace'}] });
+  approveThreadPlan(parent.id, plan.id, {autoAdvance:true});
+  await waitForTeamExecutionsForTest();
+  const replies = readBoardDrawings(listThreadEvents(parent.id)).filter(e => e.kind === 'agent_turn');
+  const expected = ['计划', '验收'].map(title => title + '\n:::card title="进度"\n<h2>' + title + '</h2>\n:::endcard');
+  assert.deepEqual(replies.map(e => e.content), expected);
+  assert.ok(replies.every(e => e.payload.readingVersion === 1 && !e.payload.boardDrawing));
+  assert.ok(live.some(patch => patch.content === expected[1] && patch.payload.boardSeq > 0));
+  assert.equal(studio.db.prepare("SELECT count(*) AS n FROM team_thread_events WHERE payload_json LIKE '%shellHtml%'").get().n, 0);
+});
+
+test('worker result preserves JS boundary cases and quoted code for the declared downstream key', async t => {
+  const { repo } = createFixture(t, { withGit: false });
+  saveTeamSettings({ defaultIsolation: 'workspace' });
+  const parent = createThread(repo, { kind: 'orchestrator', title: '分页验证', isolation: 'workspace' });
+  const plan = proposeThreadPlan(parent.id, { nodes: [
+    { key: 'spec', title: '分析' },
+    { key: 'tests', title: '实现', dependsOnKeys: ['spec'], inputKeys: ['spec'] },
+  ] });
+  const code = 'const cases = ["NaN", undefined, Infinity, -Infinity]';
+  let received;
+  setThreadExecutorForTest(async ({ thread }) => {
+    if (thread.title === '分析') return {
+      status: 'completed',
+      summary: '```pi-result\n{"key":"spec","data":{"values":[0,NaN,Infinity,-Infinity,undefined],"code":'
+        + JSON.stringify(code) + '}}\n```',
+    };
+    if (thread.title === '实现') received = projectBlackboardForThread(thread).entries[0]?.data;
+    return { status: 'completed', summary: '完成' };
+  });
+  approveThreadPlan(parent.id, plan.id, { autoAdvance: true });
+  await waitForTeamExecutionsForTest();
+  assert.deepEqual(received, { values: [0, 'NaN', 'Infinity', '-Infinity', 'undefined'], code });
+});
+
 test('Deterministic Parent Relay: plan approval -> worker A completes -> wakes parent with child_receipt & unlocks worker B -> respects maxAutoRelays cap', async (t) => {
   const { repo } = createFixture(t, { withGit: false });
   saveTeamSettings({ maxAutoRelays: 1, defaultIsolation: 'workspace' });
@@ -298,6 +414,10 @@ test('Deterministic Parent Relay: plan approval -> worker A completes -> wakes p
     return { status: 'completed', summary: '主控已收到回执并记录汇总' };
   });
 
+  assert.throws(() => approveThreadPlan(parent.id, planEvent.id, { nodesOverride: [] }), /1 至 24/);
+  assert.throws(() => approveThreadPlan(parent.id, planEvent.id, {
+    nodesOverride: [planEvent.payload.nodes[1]],
+  }), /不存在的前置键/);
   const approved = approveThreadPlan(parent.id, planEvent.id, { autoAdvance: true });
   assert.equal(approved.threads.length, 2);
   await waitForTeamExecutionsForTest();
@@ -340,6 +460,13 @@ test('Pure 2-bucket Attention Inbox, escalation reply, and permission resolution
 
   snap = getThreadAttentionSnapshot(repo);
   assert.equal(snap.needsYou.length, 0);
+  assert.equal(snap.readyForReview.length, 0);
+  assert.equal(getThread(th.id).internalSubstate, 'answered');
+  updateThread(th.id, { internalSubstate: 'in_review', changedFiles: 0, addedLines: 5 });
+  assert.equal(getThread(th.id).internalSubstate, 'answered');
+  assert.equal(getThreadAttentionSnapshot(repo).readyForReview.length, 0);
+  updateThread(th.id, { internalSubstate: 'in_review', changedFiles: 1, addedLines: 0 });
+  snap = getThreadAttentionSnapshot(repo);
   assert.equal(snap.readyForReview.length, 1);
   assert.equal(snap.readyForReview[0].threadId, th.id);
 
@@ -351,10 +478,163 @@ test('Pure 2-bucket Attention Inbox, escalation reply, and permission resolution
     payload: { toolName: 'bash', command: 'pnpm test' },
     resolved: false,
   });
+  assert.throws(() => resolveThreadPermission(th.id, permEv.id), /明确选择/);
   const permRes = resolveThreadPermission(th.id, permEv.id, 'allow_always');
+  assert.throws(() => resolveThreadPermission(th.id, permEv.id, 'deny'), /未找到/);
   assert.equal(permRes.event.resolved, true);
   assert.equal(permRes.event.payload.hiddenAfterAllow, true);
   assert.equal(getThread(th.id).permissionMode, 'full_auto');
+});
+
+test('a structured choice pauses the thread and keeps the confirmed decision in history', async (t) => {
+  const { repo } = createFixture(t, { withGit: false });
+  const choice = { question: '如何更新？', options: ['分批更新', '一次更新'] };
+  setThreadExecutorForTest(async () => ({ status: 'completed',
+    summary: ['```pi-decision', JSON.stringify(choice), '```'].join('\n') }));
+  const th = await createAndStartThread(repo, { prompt: '选择更新策略', isolation: 'workspace', engineId: 'pi-studio' });
+  await waitForTeamExecutionsForTest();
+  assert.equal(getThread(th.id).internalSubstate, 'awaiting_answer');
+  const pending = listThreadEvents(th.id).find(e => e.kind === 'escalation');
+  assert.deepEqual(pending.payload.options, choice.options);
+  assert.equal(pending.resolved, false);
+  setThreadExecutorForTest(async ({ prompt }) => ({ status: 'completed', summary: prompt.includes('先更新一组') ? '已确认' : '缺少选择' }));
+  replyThreadEscalation(th.id, pending.id, { reply: '先更新一组', resume: true });
+  await waitForTeamExecutionsForTest();
+  const events = listThreadEvents(th.id);
+  assert.equal(events.find(e => e.id === pending.id).payload.reply, '先更新一组');
+  assert.equal(events.filter(e => e.kind === 'agent_turn').at(-1).content, '已确认');
+  assert.equal(getThread(th.id).internalSubstate, 'answered');
+});
+
+test('empty worktrees are released and a follow-up keeps prior turns and the selected model', async (t) => {
+  const { repo } = createFixture(t, { withGit: true });
+  const calls = [];
+  const thought = '开始' + '思考摘要'.repeat(2100) + '结束';
+  setThreadExecutorForTest(async ({ task, bot, worktreeInfo, prompt }) => {
+    calls.push({ cwd: worktreeInfo.cwd, session: task.engineSessionId, model: bot.engineModel, prompt });
+    if (calls.length === 2) throw new Error('第二轮失败');
+    return { status: 'completed', engineSessionId: 'old-session', transcript: [{ role: 'assistant', content: [
+      { type: 'thinking', thinking: thought },
+      { type: 'toolCall', name: 'read', id: 'r', status: 'running' },
+      { type: 'toolCall', name: 'read', id: 'r', status: 'completed' },
+      { type: 'text', text: '第一轮回答' },
+    ] }] };
+  });
+  const th = await createAndStartThread(repo, { prompt: '只读调研', engineId: 'codex', model: 'test-one', isolation: 'worktree' });
+  await waitForTeamExecutionsForTest();
+  assert.equal(getThread(th.id).internalSubstate, 'answered');
+  assert.equal(getThread(th.id).worktreeId, '');
+  assert.equal(fs.existsSync(calls[0].cwd), false);
+  assert.equal(getThreadAttentionSnapshot(repo).readyForReview.length, 0);
+  const { sendThreadMessage } = require('../../electron/main/domains/team/team-thread-orchestrator.cjs');
+  updateThread(th.id, { model: 'test-two' });
+  sendThreadMessage(th.id, { content: '请继续' });
+  await waitForTeamExecutionsForTest();
+  assert.equal(calls[0].model, 'test-one');
+  assert.equal(calls[1].model, 'test-two');
+  assert.equal(calls[1].session, '');
+  assert.match(calls[1].prompt, /第一轮回答/);
+  const turns = listThreadEvents(th.id).filter(e => e.kind === 'agent_turn');
+  assert.deepEqual(turns.map(e => e.content), ['第一轮回答', '第二轮失败']);
+  assert.equal(turns[0].payload.steps[0].text, thought);
+  assert.equal(turns[0].payload.steps[1].status, 'completed');
+  assert.equal(turns[0].payload.steps.length, 3);
+});
+
+test('explicit event limits select the most recent records, full history includes older decisions', t => {
+  const { repo } = createFixture(t);
+  const th = createThread(repo, { title: '长对话' });
+  const { appendThreadEvent } = require('../../electron/main/domains/team/team-thread-store.cjs');
+  for (let i = 0; i < 205; i++) appendThreadEvent(th.id, { kind: 'user_message', content: String(i) });
+  assert.equal(listThreadEvents(th.id).length, 205);
+  assert.deepEqual(listThreadEvents(th.id, { limit: 2 }).map(e => e.content), ['203', '204']);
+});
+
+test('startup pauses only the pending Durable requests for interrupted team turns before retry', async t => {
+  const { repo, studio: { db } } = createFixture(t, { withGit: false });
+  const { appendThreadEvent } = require('../../electron/main/domains/team/team-thread-store.cjs');
+  const thread = createThread(repo, { title: '中断恢复' });
+  updateThread(thread.id, { displayState: 'running', internalSubstate: 'working' });
+  const event = appendThreadEvent(thread.id, { kind: 'agent_turn', payload: { streaming: true } });
+  db.exec('CREATE TEMP TABLE durable_submissions (conversation_id INTEGER, request_id TEXT, status TEXT)');
+  const add = (id, publicId, requestId, status) => {
+    db.prepare(`INSERT INTO conversations(id, public_id, workspace, kind, title, created_at, updated_at)
+                VALUES (?, ?, ?, 'durable', 'test', 1, 1)`).run(String(id), publicId, repo);
+    db.prepare('INSERT INTO durable_submissions VALUES (?, ?, ?)').run(id, JSON.stringify(requestId), status);
+  };
+  const name = `team-task-${thread.id}`;
+  add(1, name, event.id, 'placed');
+  add(2, name + '-fork', event.id, 'queued');
+  add(3, name + '-other', 'another-turn', 'placed');
+  add(4, 'unrelated', event.id, 'placed');
+  add(5, name + '-done', event.id, 'done');
+  const paused = [];
+  const context = {};
+  const harness = { conversation: async id => ({
+    abort: async (ctx, options) => {
+      assert.equal(ctx, context);
+      assert.equal(options.background, true);
+      paused.push(id);
+    },
+  }) };
+  await pauseInterruptedTeamRuns({ harness, context });
+  recoverTeamThreadsOnStartup();
+  await pauseInterruptedTeamRuns({ harness, context });
+  assert.deepEqual(paused.sort(), [1, 2]);
+  assert.equal(getThread(thread.id).internalSubstate, 'interrupted');
+});
+
+test('conflict rollback and resolved delivery preserve the main index and unstaged edits', async t => {
+  const { repo } = createFixture(t);
+  const git = (...args) => gitSync(repo, args);
+  setThreadExecutorForTest(async ({ worktreeInfo }) => {
+    fs.writeFileSync(path.join(worktreeInfo.cwd, 'app.js'), 'export const version = 2;\n');
+    return { status: 'completed', summary: '新版本' };
+  });
+  const th = await createAndStartThread(repo, { prompt: '改版本号', isolation: 'worktree' });
+  await waitForTeamExecutionsForTest();
+  fs.writeFileSync(path.join(repo, 'app.js'), 'export const version = 3;\n');
+  const local = path.join(repo, 'local.txt');
+  fs.writeFileSync(local, 'base\n');
+  git('add', '.');
+  git('commit', '-m', 'parallel edit');
+  fs.writeFileSync(local, 'staged\n');
+  git('add', 'local.txt');
+  fs.appendFileSync(local, 'unstaged\n');
+  const before = git('write-tree');
+  const report = await inspectThreadMergeConflicts(th.id);
+  assert.deepEqual(report.conflicts.map(c => c.filePath), ['app.js']);
+  await assert.rejects(deliverThreadWorktree(th.id), /合并存在冲突/);
+  assert.equal(git('write-tree'), before);
+  assert.ok(getThread(th.id).worktreeId);
+  const resolvedFiles = { 'app.js': 'export const version = 4;\n' };
+  const result = await deliverThreadWorktree(th.id, { resolvedFiles });
+  assert.equal(result.stashPopConflict, false);
+  assert.equal(git('show', 'HEAD:app.js'), resolvedFiles['app.js'].trim());
+  assert.equal(git('show', 'HEAD:local.txt'), 'base');
+  assert.equal(git('show', ':local.txt'), 'staged');
+  assert.equal(fs.readFileSync(local, 'utf8'), 'staged\nunstaged\n');
+  assert.equal(git('stash', 'list'), '');
+});
+
+test('parallel delivery creates one isolated squash commit per thread in the shared main tree', async t => {
+  const { repo } = createFixture(t);
+  setThreadExecutorForTest(async ({ worktreeInfo, thread }) => {
+    fs.writeFileSync(path.join(worktreeInfo.cwd, thread.title), thread.title);
+    return { status: 'completed', summary: thread.title };
+  });
+  const tasks = [];
+  for (const title of ['first.txt', 'second.txt']) {
+    tasks.push(await createAndStartThread(repo, { title, prompt: title, isolation: 'worktree' }));
+  }
+  await waitForTeamExecutionsForTest();
+  const deliveries = await Promise.allSettled(tasks.map(th => deliverThreadWorktree(th.id, { commitMessage: th.title })));
+  for (const result of deliveries) if (result.status === 'rejected') throw result.reason;
+  for (const rev of ['HEAD', 'HEAD~1']) {
+    const message = gitSync(repo, ['show', '-s', '--format=%s', rev]);
+    assert.equal(gitSync(repo, ['show', '--name-only', '--format=', rev]), message);
+  }
+  assert.equal(gitSync(repo, ['status', '--porcelain']), '');
 });
 
 test('Worktree Diff, merge-tree conflict inspection, Squash Merge delivery, Race Group winner & startup recovery', async (t) => {
@@ -469,4 +749,225 @@ test('Per-thread Worktree terminal supports attach/replay, hidden detach 0-IPC, 
   // Hibernate cleanly stops PTY while preserving snapshot
   const hib = hibernateThreadTerminal(th.id);
   assert.equal(hib.ok, true);
+});
+
+test('Per-thread terminal auto-hibernates oldest detached background PTY when exceeding active cap', async (t) => {
+  const { repo } = createFixture(t, { withGit: false });
+  const t1 = createThread(repo, { title: 'T1', isolation: 'workspace' });
+  const t2 = createThread(repo, { title: 'T2', isolation: 'workspace' });
+  const t3 = createThread(repo, { title: 'T3', isolation: 'workspace' });
+  let clock = 1000;
+  let pidSeq = 9000;
+  const killedPids = [];
+  const mgr = createThreadTerminalManager({
+    now: () => (clock += 100),
+    maxActiveSessions: 2,
+    enableIdleSweeper: false,
+    batchOutput: false,
+    spawnPty: () => {
+      const pid = ++pidSeq;
+      return {
+        pid,
+        onData: () => {},
+        onExit: () => {},
+        write: () => {},
+        resize: () => {},
+        kill: () => { killedPids.push(pid); },
+      };
+    },
+    killGroup: () => {},
+  });
+  t.after(() => mgr.shutdownThreadTerminals());
+
+  // Start t1 (detached) and t2 (actively attached), then start t3 -> t1 must auto-hibernate
+  await mgr.startThreadTerminal(t1.id, { cols: 80, rows: 24 });
+  mgr.attachThreadTerminal('viewer-a', t2.id);
+  await mgr.startThreadTerminal(t2.id, { cols: 80, rows: 24 });
+  assert.equal(mgr.listRunningThreadTerminals().length, 2);
+
+  await mgr.startThreadTerminal(t3.id, { cols: 80, rows: 24 });
+  const runningIds = mgr.listRunningThreadTerminals().map((s) => s.threadId).sort();
+  assert.deepEqual(runningIds, [t2.id, t3.id].sort());
+  assert.equal(mgr.attachThreadTerminal('viewer-b', t1.id).status, 'hibernated');
+  assert.ok(killedPids.length >= 1);
+});
+
+test('board permission decisions reach the live ACP callback without granting a wider scope', async t => {
+  const { repo } = createFixture(t, { withGit: false });
+  const results = [];
+  const options = [
+    { kind: 'allow_always', name: 'Always', optionId: 'persistent' },
+    { kind: 'allow_once', name: 'Once', optionId: 'single' },
+    { kind: 'reject_once', name: 'Deny', optionId: 'reject' },
+  ];
+  setThreadExecutorForTest(async ({ onPermissionRequest, thread }) => {
+    for (const decision of ['allow_once', 'deny', 'allow_turn']) {
+      let auto = false;
+      const pending = onPermissionRequest({
+        toolCall: { title: '测试请求' }, options, onAllowAllTurn: () => { auto = true; },
+      });
+      const event = listThreadEvents(thread.id).find(e => e.kind === 'permission_request' && !e.resolved);
+      resolveThreadPermission(thread.id, event.id, decision);
+      results.push([(await pending).outcome.optionId, auto]);
+    }
+    return { status: 'completed', summary: 'ok' };
+  });
+  await createAndStartThread(repo, { title: '测试授权', prompt: '测试', isolation: 'workspace' });
+  await waitForTeamExecutionsForTest();
+  assert.deepEqual(results, [['single', false], ['reject', false], ['single', true]]);
+});
+
+test('reviewers see a directly requested worktree patch without importing unrelated changes', async t => {
+  const { repo } = createFixture(t);
+  const reviewer = saveTeamBot({ name: '审查', roleKind: 'reviewer', engineId: 'pi-studio' });
+  const parent = createThread(repo, { kind: 'orchestrator', title: '验证', isolation: 'workspace' });
+  const plan = proposeThreadPlan(parent.id, { nodes: [
+    { key: 'tests', title: '实现', isolation: 'worktree' },
+    { key: 'audit', title: '审核', botPresetId: reviewer.id, isolation: 'workspace', dependsOnKeys: ['tests'], inputKeys: ['tests'] },
+    { key: 'limited', title: '局部审核', botPresetId: reviewer.id, isolation: 'workspace', dependsOnKeys: ['tests'], inputKeys: ['tests.count'] },
+  ] });
+  const prompts = new Map();
+  setThreadExecutorForTest(async ({ thread, worktreeInfo, prompt }) => {
+    prompts.set(thread.title, prompt);
+    if (thread.title === '实现') {
+      fs.writeFileSync(path.join(worktreeInfo.cwd, 'query.test.mjs'), 'const pageSize = 48;\n');
+      upsertBlackboardEntry(parent.id, { key: 'tests', producerThreadId: thread.id, data: { count: 1 }, summary: '就绪' });
+    }
+    return { status: 'completed', summary: '完成' };
+  });
+  approveThreadPlan(parent.id, plan.id, { autoAdvance: true });
+  await waitForTeamExecutionsForTest();
+  assert.equal(fs.existsSync(path.join(repo, 'query.test.mjs')), false);
+  assert.match(prompts.get('审核'), /独立工作树[\s\S]*query\.test\.mjs[\s\S]*const pageSize = 48/);
+  assert.doesNotMatch(prompts.get('局部审核'), /query\.test\.mjs|const pageSize/);
+  assert.match(prompts.get('验证'), /独立工作树 pi-team\//);
+});
+
+test('独立审查按指定角色运行并隔离会话，失效的审查角色不会回退到其他执行者', async t => {
+  const { triggerThreadAutoReview } = require('../../electron/main/domains/team/index.cjs');
+  const { repo } = createFixture(t);
+  const reviewer = saveTeamBot({ name: '独立审查员', instructions: '检查边界条件', model: 'test/review' });
+  setThreadExecutorForTest(async ({ worktreeInfo }) => {
+    fs.writeFileSync(path.join(worktreeInfo.cwd, 'app.js'), 'export const version = 5;\n');
+    return { status: 'completed', summary: '已完成' };
+  });
+  const thread = await createAndStartThread(repo, { title: 'review', prompt: '修改版本', isolation: 'worktree' });
+  await waitForTeamExecutionsForTest();
+  let calls = 0;
+  setThreadExecutorForTest(async ({ task, bot, prompt, signal }) => {
+    calls++;
+    assert.equal(bot.roleId, reviewer.id);
+    assert.equal(bot.engineModel, reviewer.model);
+    assert.equal(task.resetSession, true);
+    assert.equal(signal.aborted, false);
+    assert.match(prompt, /检查边界条件/);
+    assert.match(prompt, /version = 5/);
+    return { status: 'completed', summary: '{"verdict":"approved","summary":"审核完成"}' };
+  });
+  await assert.rejects(triggerThreadAutoReview(thread.id, { reviewerBotId: 'missing' }), /已不存在/);
+  const result = await triggerThreadAutoReview(thread.id, { reviewerBotId: reviewer.id });
+  assert.equal(result.verdict, 'approved');
+  assert.equal(calls, 1);
+});
+
+for (const scenario of ['success', 'review rejected', 'late blocker', 'target changed', 'test failed']) {
+  test(`autonomous local integration from one request with conflicting workers: ${scenario}`, async t => {
+    const { repo } = createFixture(t);
+    const git = (...args) => gitSync(repo, args);
+    const head = git('rev-parse', 'HEAD');
+    // Node suppresses nested test runners, even in a separate fixture repository.
+    const testContext = process.env.NODE_TEST_CONTEXT;
+    delete process.env.NODE_TEST_CONTEXT;
+    t.after(() => { if (testContext !== undefined) process.env.NODE_TEST_CONTEXT = testContext; });
+    const bot = (name, roleKind) => saveTeamBot({ name, roleKind, engineId: 'pi-studio', enginePermissionMode: 'full_auto' });
+    const leader = bot('Leader', 'lead');
+    bot('Research', 'researcher');
+    bot('Implement', 'worker');
+    const reviewer = bot('Review', 'reviewer');
+    const nodes = [
+      { key: 'spec', title: 'spec', assigneeName: 'Research' },
+      ...['a', 'b'].map(key => ({ key, title: key, assigneeName: 'Implement', dependsOnKeys: ['spec'] })),
+    ];
+    const result = (key, data = {}) => ({ status: 'completed', summary: '```pi-result\n' + JSON.stringify({ key, data }) + '\n```' });
+    let reviews = 0;
+    setThreadExecutorForTest(async ({ thread, task, worktreeInfo, bot, prompt }) => {
+      const file = name => path.join(worktreeInfo.cwd, name);
+      if (bot.id === reviewer.id) {
+        reviews++;
+        assert.equal(task.fileAccess, 'read-only');
+        assert.match(prompt, /version = 23/);
+        if (scenario === 'late blocker') {
+          const notes = [...Array(24).fill({ severity: 'suggestion' }), { severity: 'must_fix' }];
+          return { status: 'completed', summary: JSON.stringify({ verdict: 'approved', notes }) };
+        }
+        if (scenario === 'target changed') fs.writeFileSync(path.join(repo, 'local.txt'), 'pending');
+        return { status: 'completed', summary: JSON.stringify({ verdict: scenario === 'review rejected' ? 'changes_requested' : 'approved', notes: [] }) };
+      }
+      if (thread.kind === 'orchestrator') {
+        assert.equal(task.fileAccess, 'read-only');
+        assert.match(prompt, /Implement/);
+        return { status: 'completed', summary: '```pi-dag\n' + JSON.stringify({ nodes }) + '\n```' };
+      }
+      assert.notEqual(worktreeInfo.cwd, repo);
+      if (thread.title === 'spec') return result('spec');
+      if (bot.id === leader.id) {
+        assert.equal(task.fileAccess, 'read-write');
+        assert.match(fs.readFileSync(file('app.js'), 'utf8'), /<<<<<<</);
+        fs.writeFileSync(file('app.js'), 'export const version = 23;\n');
+        return result('weave-integration', { ready: true });
+      }
+      fs.writeFileSync(file('app.js'), `export const version = ${thread.title === 'a' ? 2 : 3};\n`);
+      fs.writeFileSync(file(thread.title + '.test.mjs'), scenario === 'test failed' ? 'throw Error("bad");' : 'import "node:test";');
+      return result(thread.title);
+    });
+    const th = await createAndStartThread(repo, { title: 'one request', launchMode: 'autonomous', botPresetId: leader.id, prompt: 'integrate' });
+    await waitForTeamExecutionsForTest();
+    const root = getThread(th.id);
+    const events = listThreadEvents(th.id);
+    assert.equal(events.filter(e => e.kind === 'user_message').length, 1);
+    assert.equal(reviews, scenario === 'test failed' ? 0 : 1, root.lastError);
+    if (scenario !== 'success') {
+      assert.equal(root.displayState, 'needs_you');
+      assert.equal(git('rev-parse', 'HEAD'), head);
+      if (scenario === 'target changed') assert.equal(fs.readFileSync(path.join(repo, 'local.txt'), 'utf8'), 'pending');
+      return;
+    }
+    assert.equal(root.internalSubstate, 'merged', root.lastError);
+    assert.equal(root.verifyStatus, 'passed');
+    assert.equal(root.reviewVerdict, 'approved');
+    assert.equal(root.changedFiles, 3);
+    assert.equal(git('show', 'HEAD:app.js'), 'export const version = 23;');
+    assert.equal(git('status', '--porcelain'), '');
+    assert.equal(git('worktree', 'list').split('\n').length, 1);
+    assert.equal(git('rev-list', '--count', head + '..HEAD'), '1');
+    assert.equal(git('branch', '--list', 'pi-team/*'), '');
+  });
+}
+
+test('only explicit automatic delivery authorizes local integration, using named eligible roles', async t => {
+  const { repo } = createFixture(t);
+  const bot = (name, roleKind) => saveTeamBot({ name, roleKind, engineId: 'pi-studio', enginePermissionMode: 'full_auto' });
+  const lead = bot('Lead', 'lead');
+  const worker = bot('Builder', 'worker');
+  const input = { title: 'request', launchMode: 'autonomous', botPresetId: lead.id, prompt: 'create tests' };
+  await assert.rejects(createAndStartThread(repo, input), /独立审查/);
+  bot('Review', 'reviewer');
+  await assert.rejects(createAndStartThread(repo, { ...input, botPresetId: worker.id }), /主控/);
+  await assert.rejects(createAndStartThread(repo, { ...input, permissionMode: 'workspace_auto' }), /主控/);
+  fs.writeFileSync(path.join(repo, 'untracked.txt'), 'retain');
+  await assert.rejects(createAndStartThread(repo, input), /干净/);
+  fs.unlinkSync(path.join(repo, 'untracked.txt'));
+  const nodes = [{ key: 'a', title: 'first', assigneeName: worker.name },
+    { key: 'b', title: 'second', assigneeName: 'invented' }];
+  setThreadExecutorForTest(async ({ task }) => {
+    assert.equal(task.fileAccess, 'read-only');
+    return { status: 'completed', summary: '```pi-dag\n' + JSON.stringify({ nodes }) + '\n```' };
+  });
+  const manual = await createAndStartThread(repo, { ...input, launchMode: 'plan' });
+  await waitForTeamExecutionsForTest();
+  assert.equal(getThread(manual.id).internalSubstate, 'awaiting_plan');
+  const automatic = await createAndStartThread(repo, input);
+  await waitForTeamExecutionsForTest();
+  assert.match(getThread(automatic.id).lastError, /自动分配失败/);
+  assert.equal(listThreads(repo).filter(item => item.parentThreadId).length, 0);
 });

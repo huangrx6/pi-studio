@@ -121,8 +121,8 @@ env \
 version=$(node -p "require('./package.json').version")
 
 apps=()
-if [[ " ${arches[*]} " == *' --arm64 '* ]]; then apps+=("release/mac-arm64/Pi Studio.app"); fi
-if [[ " ${arches[*]} " == *' --x64 '* ]]; then apps+=("release/mac/Pi Studio.app"); fi
+if [[ " ${arches[*]} " == *' --arm64 '* ]]; then apps+=("release/mac-arm64/Weave.app"); fi
+if [[ " ${arches[*]} " == *' --x64 '* ]]; then apps+=("release/mac/Weave.app"); fi
 
 for app in "${apps[@]}"; do
   if [[ ! -d "$app" ]]; then
@@ -148,7 +148,7 @@ for arch in arm64 x64; do
   archive="release/Pi-Studio-${version}-${arch}.zip"
   extracted=$(mktemp -d)
   ditto -x -k "$archive" "$extracted"
-  codesign --verify --deep --strict --verbose=2 "$extracted/Pi Studio.app"
+  codesign --verify --deep --strict --verbose=2 "$extracted/Weave.app"
   rm -rf "$extracted"
 done
 

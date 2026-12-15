@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { PanelLeft } from 'lucide-react';
 import type { SettingsTab } from '../../shell/layout/app-shell-config';
 import type { PiWorkspace } from '../../shell/layout/app-types';
@@ -19,8 +20,12 @@ export function TeamCanvas({
   workspaces,
   onOpenSettings,
   onExpandSidebar,
+  fileTrigger,
+  onOpenFile,
 }: {
   route: TeamRoute;
+  fileTrigger?: ReactNode;
+  onOpenFile?: (path: string) => void;
   onNavigate: (route: TeamRoute) => void;
   workspaces: PiWorkspace[];
   loadingProjects?: boolean;
@@ -63,9 +68,12 @@ export function TeamCanvas({
 
       {route.view === 'thread' && (
         <TeamThreadCanvas
+          fileTrigger={fileTrigger}
+          onOpenFile={onOpenFile}
+          onOpenSettings={onOpenSettings}
           cwd={route.cwd}
           threadId={route.threadId}
-          initialTab={route.tab || 'chat'}
+          activeTab={route.tab || 'board'}
           onNavigate={onNavigate}
         />
       )}

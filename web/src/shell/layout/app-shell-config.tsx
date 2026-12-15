@@ -17,7 +17,7 @@ export const sidebarSections = {
 };
 
 export const hostsMenu = [
-  { id: 'list', label: '主机列表', icon: Server },
+  { id: 'list', label: '主机管理', icon: Server },
   { id: 'workspaces', label: '远程文件', icon: FolderOpen },
   { id: 'tunnels', label: '端口映射', icon: ArrowLeftRight },
   { id: 'placements', label: '后台任务', icon: Cpu },
@@ -25,9 +25,9 @@ export const hostsMenu = [
 
 export const pluginMenu = [
   { id: 'plugins', label: '插件目录', icon: Package },
-  { id: 'mcp', label: '外部工具 (MCP)', icon: Plug },
-  { id: 'skills', label: '技能', icon: FileCode2 },
-  { id: 'extensions', label: '扩展', icon: Layers3 },
+  { id: 'mcp', label: 'MCP 工具', icon: Plug },
+  { id: 'skills', label: '技能管理', icon: FileCode2 },
+  { id: 'extensions', label: '扩展管理', icon: Layers3 },
 ] as const;
 
 export const teamMenu = [
@@ -36,12 +36,13 @@ export const teamMenu = [
 ] as const;
 
 export const mobileMenu = [
-  { id: 'pairing', label: '手机配对', icon: QrCode },
-  { id: 'devices', label: '已配对设备', icon: MonitorSmartphone },
+  { id: 'pairing', label: '扫码配对', icon: QrCode },
+  { id: 'devices', label: '设备管理', icon: MonitorSmartphone },
 ] as const;
 
 export type SidebarSection = keyof typeof sidebarSections;
 export type PluginWorkspaceSection = typeof pluginMenu[number]['id'];
+export type PlansView = 'schedule' | 'plans' | 'runs';
 export type HostsView = typeof hostsMenu[number]['id'];
 export type TeamView = 'inbox' | 'members' | 'new' | 'thread';
 export type MobileView = typeof mobileMenu[number]['id'];
@@ -63,7 +64,7 @@ export const settingsPages = [
     group: '外观与交互',
     label: '外观',
     icon: Palette,
-    keywords: ['外观', '主题', '深色', '浅色', '强调色', '颜色', '圆角', '字体', '字号', '排版', '对话字号', '背景', '壁纸', '欢迎页', '氛围', '透明度', '柔化', '遮罩', '动效', '流光', '光效', '思考滑块'],
+    keywords: ['外观', '主题', '深色', '浅色', '强调色', '颜色', '圆角', '字体', '字号', '排版', '对话字号', '背景', '壁纸', '欢迎页', '氛围', '透明度', '柔化', '遮罩', '动效', '流光', '光效', '思考滑块', '思考强度', '思考样式', '思考滑块配色'],
   },
   {
     id: 'notifications',
@@ -114,7 +115,7 @@ export const settingsPages = [
     group: '智能体与安全',
     label: '智能体配置',
     icon: Bot,
-    keywords: ['主对话', '临时对话', 'agent', '装配', '方案绑定'],
+    keywords: ['项目线程', '临时对话', 'agent', '装配', '方案绑定'],
   },
   {
     id: 'subagents',

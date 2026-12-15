@@ -300,7 +300,7 @@ test('transient rate-limit errors do not burn unconfirmed budget and block retri
 
 test('deleting a saved role profile while a child is active does not crash model dispatch or supervision', { timeout: 10000 }, async () => {
   const role = subagents.saveSubagentProfile({
-    name: '临时审阅员', avatarId: 'indigo-bob', description: '临时任务',
+    name: '临时审阅员', avatarId: 'weave-01', description: '临时任务',
     instructions: '', model: '', harnessId: '', skills: null, mcpServers: null,
   }).at(-1);
   let removed = false;

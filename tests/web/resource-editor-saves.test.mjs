@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import test from 'node:test';
 import ts from 'typescript';
+import { modelPricingDraft, modelPricingPayload, parsePricingMultiplier } from '../../web/src/features/models/model-pricing-draft.ts';
 
 const source = [
   fs.readFileSync(new URL('../../web/src/shell/hooks/useResourceCoordination.ts', import.meta.url), 'utf8'),
@@ -39,7 +40,8 @@ function harness(kind = 'provider') {
     editorScopeRef: { current: '/A' }, workspaceRef: { current: '/A' }, workspace: '/A',
     providerDraft: { providerId: 'gateway', apiKey: 'typed-but-not-logged', name: 'Gateway' },
     providerModels: {}, providerDiscovery: {}, providerCatalogState: {}, providerCatalogRequestsRef: { current: new Map() },
-    customModel: { providerId: 'gateway', modelId: 'model-a', reasoning: false, thinkingLevels: [], contextWindow: 128, maxTokens: 8 },
+    modelPricingPayload, parsePricingMultiplier,
+    customModel: { pricing: modelPricingDraft(), providerId: 'gateway', modelId: 'model-a', reasoning: false, thinkingLevels: [], contextWindow: 128, maxTokens: 8 },
     tokenUnits: { contextWindow: 'k', maxTokens: 'k' }, tokenInputAsInteger: n => Number(n) * 1000,
     skillWorkspace: '/B', workspaces: [{ cwd: '/B', name: 'Project B' }],
     setEditorSaving: value => { h.saving = value; }, setEditorError: value => { h.error = value; }, setEditorCommitted: value => { h.committed = value; },
@@ -66,6 +68,17 @@ test('provider save success followed by catalog failure retains committed state 
   assert.equal(h.committed, true); assert.match(h.error, /保存已完成/); assert.equal(h.closed, undefined); assert.equal(applied.length, 3);
   const retry = h.retryEditorRefresh(); assert.equal(calls[2].method, 'providerModels'); calls[2].resolve({ models: ['reloaded'] }); await retry;
   assert.equal(h.closed, 1); assert.equal(h.expanded, 'gateway'); assert.equal(calls.filter(c => c.method === 'addProvider').length, 1);
+});
+
+test('model editing saves a catalog factor without freezing the current rates', async () => {
+  const { h, calls } = harness('model');
+  h.customModel.pricing = { ...modelPricingDraft(), mode: 'multiplier', multiplier: '0.45' };
+  const saving = h.saveCustomModel();
+  assert.deepEqual(calls[0].args[0].pricing, { billingMode: 'auto', pricingMultiplier: 0.45 });
+  calls[0].resolve(ready());
+  await tick();
+  calls[1].resolve({ models: [] });
+  await saving;
 });
 
 test('model save keeps entered values through read failure; retry never repeats model write', async () => {

@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useRemoteList } from './useRemoteList';
+import { PageLoading } from '../../shared/ui/PageLoading';
+import { useCallback, useMemo, useState } from 'react';
 import {
   ArrowLeftRight,
-  ArrowRight,
   Copy,
-  FileDown,
   Globe,
   Laptop,
   Pencil,
@@ -26,7 +26,7 @@ import type {
 } from '../../types/remote-hosts';
 import { RemoteTunnelEditor } from './RemoteTunnelEditor';
 import { FingerprintConfirmDialog } from './FingerprintConfirmDialog';
-import { RemoteHeroSculpture, RemoteStageFrame, RemoteWorkspaceShell } from './RemoteHostsStage';
+import { RemoteStageFrame, RemoteWorkspaceShell } from './RemoteHostsStage';
 
 export function RemoteTunnelsView({
   hosts,
@@ -45,7 +45,7 @@ export function RemoteTunnelsView({
   onImportSsh?: () => void;
   onRequestCreate?: () => void;
 }) {
-  const [tunnels, setTunnels] = useState<RemoteTunnel[] | null>(null);
+  const { items: tunnels, setItems: setTunnels, error: loadError, reload: loadTunnels } = useRemoteList(window.piApi.remoteTunnelsList, fixedHostId);
   const [busyIds, setBusyIds] = useState<Set<string>>(() => new Set());
   const [hoveredTunnelId, setHoveredTunnelId] = useState<string | null>(null);
   const [hoveredHostKey, setHoveredHostKey] = useState<string | null>(null);
@@ -56,19 +56,6 @@ export function RemoteTunnelsView({
   } | null>(null);
   const confirm = useActionConfirmation();
   const toast = useSettingsToast();
-
-  const loadTunnels = useCallback(async () => {
-    try {
-      const list = await window.piApi.remoteTunnelsList(fixedHostId);
-      setTunnels(list);
-    } catch (cause) {
-      toast(errorText(cause), 'error');
-    }
-  }, [fixedHostId, toast]);
-
-  useEffect(() => {
-    void loadTunnels();
-  }, [loadTunnels]);
 
   const upsertTunnel = useCallback((next: RemoteTunnel) => {
     setTunnels((prev) => {
@@ -188,11 +175,12 @@ export function RemoteTunnelsView({
   }, [tunnels]);
 
   if (tunnels === null) {
-    return (
-      <div className={compact ? undefined : 'rh-loading-center'}>
-        <LoadingState variant="section">正在读取端口映射列表…</LoadingState>
-      </div>
-    );
+    if (loadError) return <div role="alert" className="remote-load-error">
+      <span>{loadError}</span>
+      <button type="button" className="rh-cta-glass rh-cta-sm" onClick={() => void loadTunnels()}>重试</button>
+    </div>;
+    return compact ? <LoadingState variant="section">正在读取端口映射列表…</LoadingState>
+      : <PageLoading onRetry={() => void loadTunnels()}>正在读取端口映射列表…</PageLoading>;
   }
 
   const runningCount = tunnels.filter((t) => t.status === 'running').length;
@@ -247,50 +235,10 @@ export function RemoteTunnelsView({
               {hosts.length > 0 ? `当前可用 ${hosts.length} 台远程主机` : '支持网页后台、数据库与内部 API 转发'}
             </span>
           }
-        >
-          {/* Distinct Top-Copy + Full-Width Optical Bridge Showcase */}
-          <section className="rh-tunnel-showcase">
-            <div className="rh-hero-copy">
-              <h1 className="rh-stage-title">把服务器内部端口安全映射至本机</h1>
-              <p className="rh-stage-sub">仅监听本机回环访问，内部网页后台与数据库即开即用</p>
-            </div>
-
-            <div className="rh-stage-actions">
-              {hosts.length > 0 ? (
-                <button type="button" className="rh-cta-primary" onClick={handleCreate}>
-                  <Plus aria-hidden="true" />
-                  <span>新建端口映射</span>
-                  <ArrowRight aria-hidden="true" />
-                </button>
-              ) : onAddHost ? (
-                <>
-                  <button type="button" className="rh-cta-primary" onClick={onAddHost}>
-                    <Plus aria-hidden="true" />
-                    <span>先添加远程主机</span>
-                    <ArrowRight aria-hidden="true" />
-                  </button>
-                  {onImportSsh && (
-                    <button type="button" className="rh-cta-glass" onClick={onImportSsh}>
-                      <FileDown aria-hidden="true" />
-                      <span>导入 SSH 配置</span>
-                    </button>
-                  )}
-                </>
-              ) : null}
-            </div>
-
-            <div className="rh-bridge-visual" aria-hidden="true">
-              <RemoteHeroSculpture art="tunnels" className="rh-sculpture-bridge" />
-              <div className="rh-bridge-caption">
-                <Laptop />
-                <code>127.0.0.1:5432</code>
-                <ArrowLeftRight className="rh-bridge-caption-arrow" />
-                <Server />
-                <code>10.0.0.8:5432</code>
-              </div>
-            </div>
-          </section>
-        </RemoteStageFrame>
+          scene="ports" title="借一条隧道，让远端服务近在手边"
+          create={hosts.length ? { label: '新建端口映射', run: handleCreate } : undefined}
+          onAddHost={onAddHost} onImportSsh={onImportSsh}
+        />
         {dialogs}
       </>
     );
@@ -615,8 +563,6 @@ export function RemoteTunnelsView({
     return (
       <>
         <RemoteWorkspaceShell
-          art="tunnels"
-          showAmbient={false}
           title="端口映射"
           count={tunnels.length}
           subtitle="将远程服务器内部网页、面板或数据库通过 SSH 安全映射至本机访问"
@@ -661,9 +607,8 @@ export function RemoteTunnelsView({
 
       {tunnels.length === 0 ? (
         <SettingsEmptyState
-          variant="inline"
-          title="还没有配置端口映射"
-          description="将服务器内部运行的网页、管理后台或数据库映射到本机，打开浏览器就能安全访问。"
+          variant="inline" scene="ports"
+          title="借一条隧道，让远端服务近在手边"
           actions={hosts.length > 0 ? (
             <button
               type="button"

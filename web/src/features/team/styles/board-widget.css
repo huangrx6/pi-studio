@@ -1,0 +1,23 @@
+.board-widget {
+  position: relative;
+  width: 100%;
+  min-width: 0;
+  border-radius: var(--radius-control);
+  overflow: hidden;
+  background: var(--sketch-card-bg);
+}
+.board-widget iframe { display: block; width: 100%; border: 0; overflow: hidden; }
+.board-widget[aria-busy="true"] { min-height: 160px; }
+.board-widget[aria-busy="true"] iframe,
+.board-widget[data-panning="true"] iframe { pointer-events: none; }
+.board-widget > span {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: var(--sketch-card-bg);
+}
+.board-widget > span, .board-widget-error {
+  color: var(--muted);
+  font-size: var(--text-label);
+}

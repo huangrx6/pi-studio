@@ -4,7 +4,7 @@ import { composerValue, selectComposerRange } from './composer-editor.mjs';
 /** Real Chromium interaction checks, shared with the existing isolated composer QA. */
 export async function checkReferenceEditor(page, capture) {
   const editor = page.getByRole('textbox', { name: '发送给 Pi 的消息', exact: true });
-  const mixed = '参考 @deepseek-harness/ #[agent:81a1c938-91b8-4a09-9622-ae1b2ec32ef5|indigo-bob|代码审阅] $[skill:cosmic-split|cosmic-split] $[mcp:context7-query-docs|context7%2Fquery-docs] 整理文档。';
+  const mixed = '参考 @deepseek-harness/ #[agent:81a1c938-91b8-4a09-9622-ae1b2ec32ef5|weave-01|代码审阅] $[skill:cosmic-split|cosmic-split] $[mcp:context7-query-docs|context7%2Fquery-docs] 整理文档。';
   const viewport = page.viewportSize();
   const theme = await page.locator('html').getAttribute('data-theme');
   await page.setViewportSize({ width: 1280, height: viewport.height });

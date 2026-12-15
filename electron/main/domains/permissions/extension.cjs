@@ -168,12 +168,14 @@ function createPermissionsExtension(durable, { getDatabase = getStudioDatabase }
             ...(child?.workspace ? { cwd: child.workspace } : {}),
             ...(child?.permissionProfileId ? { profileId: child.permissionProfileId } : {}),
           });
-          const parentHasStudioRow = Boolean(
-            child?.parentConversationId && db?.getConversation(String(child.parentConversationId)),
-          );
-          const parentChild = child?.parentConversationId && !parentHasStudioRow
-            ? await api.snapshot(protocol.ChildContext, child.parentConversationId, context).catch(() => undefined)
+          // Primary Weave agents also have a role policy in ChildContext,
+          // even though they have a Studio conversation row.
+          const parentChild = child?.parentConversationId
+            ? await api.snapshot(protocol.ChildContext, child.parentConversationId, context)
             : undefined;
+          const parentWorkspace = child?.parentConversationId
+            ? db?.getConversation(String(child.parentConversationId))?.workspace || parentChild?.workspace
+            : '';
           // A child may run in a subdirectory while its parent policy is keyed
           // to the owning workspace. Evaluate both frames: omitting cwd resolves
           // the parent conversation workspace, while the explicit child cwd
@@ -182,11 +184,13 @@ function createPermissionsExtension(durable, { getDatabase = getStudioDatabase }
             ? await Promise.all([
               evaluateToolCall({
                 sessionId: String(child.parentConversationId),
+                ...(parentChild?.permissionProfileId ? { profileId: parentChild.permissionProfileId } : {}),
                 call: evaluatedCall,
-                ...(parentChild?.workspace ? { cwd: parentChild.workspace } : {}),
+                ...(parentWorkspace ? { cwd: parentWorkspace } : {}),
               }),
               evaluateToolCall({
                 sessionId: String(child.parentConversationId),
+                ...(parentChild?.permissionProfileId ? { profileId: parentChild.permissionProfileId } : {}),
                 call: evaluatedCall,
                 ...(child.workspace ? { cwd: child.workspace } : {}),
               }),

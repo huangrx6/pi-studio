@@ -1,8 +1,8 @@
 /* Electron keeps native scrolling on both axes. Only horizontal overflow needs a visible handle. */
 :root { --dsh-scrollbar-width: 0px; }
 
-::-webkit-scrollbar { width: var(--dsh-scrollbar-width); height: 8px; background: transparent; }
-::-webkit-scrollbar:vertical { display: none; }
+::-webkit-scrollbar { width: 0; height: 8px; background: transparent; }
+::-webkit-scrollbar:vertical { display: none; width: 0; }
 ::-webkit-scrollbar-track:horizontal { margin-inline: 2px; background: transparent; }
 ::-webkit-scrollbar-thumb:horizontal {
   min-width: 40px;

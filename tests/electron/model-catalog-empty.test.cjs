@@ -64,6 +64,7 @@ test('an empty custom provider stays configurable until its first model is added
   assert.deepEqual(await availableModels(), {
     models: [],
     enabled: [],
+    quotaProviders: [],
     current: '',
     selection: {
       modelRef: '',
@@ -102,4 +103,11 @@ test('an empty custom provider stays configurable until its first model is added
   assert.equal(catalog.models.length, 1);
   assert.equal(catalog.models[0].id, 'zhipu/glm-studio-test');
   assert.equal(catalog.models[0].providerName, 'Zhipu');
+
+  db.upsertProvider({
+    ...db.getProvider('zhipu'),
+    quota: { enabled: true, endpoint: 'https://fixture.invalid/quota', auth: 'none',
+      fields: [{ label: '余额', path: 'remaining', format: 'number' }] },
+  });
+  assert.deepEqual((await availableModels()).quotaProviders, [{ id: 'zhipu', name: 'Zhipu' }]);
 });

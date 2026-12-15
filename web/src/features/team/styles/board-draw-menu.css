@@ -1,0 +1,71 @@
+/* Single quiet ghost trigger matching the adjacent model selector. */
+.board-draw-toggle {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  height: 30px;
+  flex-shrink: 0;
+}
+.board-draw-toggle > .board-draw-trigger {
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  height: 30px;
+  min-height: 30px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--muted);
+  font-size: var(--text-label);
+  font-weight: var(--weight-medium);
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 140ms ease, color 140ms ease;
+}
+.board-draw-toggle > .board-draw-trigger:hover:not(:disabled) {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+.board-draw-toggle > .board-draw-trigger[aria-expanded="true"] {
+  background: var(--accent-soft);
+  color: var(--spatial-accent, var(--accent));
+}
+.board-draw-toggle > .board-draw-trigger:disabled {
+  opacity: .46;
+  cursor: not-allowed;
+}
+
+.action-menu.board-draw-menu {
+  width: 288px;
+  scroll-padding-top: 54px;
+  background: var(--dialog-surface);
+}
+.board-draw-menu .action-menu-hint {
+  position: sticky;
+  top: -6px;
+  background: var(--dialog-surface);
+  color: var(--muted);
+  font-size: var(--text-description);
+  line-height: 1.6;
+  padding: 6px 10px;
+}
+.board-draw-menu > button > span { overflow-wrap: anywhere; }
+.board-draw-menu > button[aria-checked="true"]:enabled {
+  color: color-mix(in srgb, var(--accent) 72%, var(--text));
+  background: var(--accent-soft);
+}
+
+.board-draw-menu button:has(> .lucide-pen-tool),
+.board-draw-menu button:has(> .lucide-flag) {
+  font: var(--font-body);
+  font-weight: var(--weight-semibold);
+  min-height: 38px;
+}
+.board-draw-menu .lucide-pen-tool { color: var(--wb-blue); }
+.board-draw-menu .lucide-flag { color: var(--poster-accent); }
+.board-draw-menu button:has(> .lucide-pen-tool) > span { color: var(--wb-ink); font-family: var(--wb-hand); }
+.board-draw-menu button:has(> .lucide-flag) > span { color: var(--poster-type); font-style: italic; }

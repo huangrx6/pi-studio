@@ -364,7 +364,6 @@ function createSubagentChannelExtension(durable, piAi) {
       wrap: section => ({
         ...section,
         async render(input, context) {
-          if (input.agent.extensions.some(ext => ext.name === 'studio-subagents')) return section.render(input, context);
           if (!promptContexts.has(input)) {
             promptContexts.set(input, input.read.snapshot(protocol.ChildContext, input.conversationId, context));
           }

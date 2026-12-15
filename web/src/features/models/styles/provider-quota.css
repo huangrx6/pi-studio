@@ -1,4 +1,4 @@
-/* 额度监控弹层与详情对话框：基于 Pi Studio 语义色、卡片圆角与双列限额布局。 */
+/* 额度监控弹层与详情对话框。 */
 
 .detail-dialog.provider-quota-dialog {
   display: flex;
@@ -108,7 +108,7 @@
 .quota-detail-notice[data-status="error"] { color: var(--error); }
 .quota-detail-notice:is([data-status="stale"], [data-status="unmapped"]) { color: var(--warning); }
 
-/* 分组后的双列进度限额 + 底部统计格 */
+/* 同一来源的标签、进度条、读数按列对齐。重置时间等信息单独占行。 */
 .quota-readings-stack {
   display: flex;
   flex-direction: column;
@@ -117,35 +117,28 @@
 
 .quota-limit-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-3) var(--space-4);
-}
-
-.quota-limit-grid.is-single {
-  grid-template-columns: minmax(0, 1fr);
+  grid-template-columns: fit-content(36%) minmax(0, 1fr) fit-content(32%);
+  gap: var(--space-2) var(--space-3);
 }
 
 .quota-limit-item {
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
   min-width: 0;
 }
 
-.quota-limit-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--space-2);
+.quota-limit-label,
+.quota-limit-value {
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .quota-limit-label {
+  text-wrap: balance;
   color: var(--muted);
   font-size: var(--text-description);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .quota-limit-value {
@@ -153,7 +146,7 @@
   font-size: var(--text-label);
   font-weight: var(--weight-semibold);
   font-variant-numeric: tabular-nums;
-  white-space: nowrap;
+  text-align: end;
 }
 
 .quota-limit-value.is-warning { color: var(--warning); }
@@ -180,32 +173,10 @@
 .quota-progress-fill.is-warning { background: var(--warning); }
 .quota-progress-fill.is-critical { background: var(--error); }
 
-.quota-limit-meta {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 4px var(--space-2);
-  color: var(--faint);
-  font-size: var(--text-caption);
-  font-variant-numeric: tabular-nums;
-}
-
-.quota-limit-meta-item {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.quota-limit-meta-item svg {
-  width: var(--icon-2xs);
-  height: var(--icon-2xs);
-}
-
 .quota-stat-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-2) var(--space-4);
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
   margin: 0;
 }
 
@@ -216,13 +187,15 @@
 
 .quota-stat-item {
   display: flex;
-  flex-direction: column;
-  gap: 3px;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 3px var(--space-3);
   min-width: 0;
 }
 
 .quota-stat-item.is-hero {
-  grid-column: 1 / -1;
+  flex-direction: column;
 }
 
 .quota-stat-item dt {
@@ -233,14 +206,16 @@
 
 .quota-stat-item dd {
   margin: 0;
+  max-width: 100%;
   color: var(--text);
   font-size: var(--text-label);
-  font-weight: var(--weight-semibold);
+  font-weight: var(--weight-medium);
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
 
 .quota-stat-item.is-hero dd {
+  font-weight: var(--weight-semibold);
   font-size: var(--text-metric);
   line-height: var(--leading-tight);
   letter-spacing: -.02em;
@@ -316,4 +291,37 @@
 @container settings-form (max-width: 460px) {
   .quota-request-header { grid-template-columns: minmax(0, 1fr) auto; }
   .quota-request-header > .pi-select { grid-column: 1 / -1; }
+}
+
+.pi-side-drawer[data-page] .quota-detail-body {
+  padding: var(--page-gap) var(--page-inset);
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 356px), 1fr));
+  align-content: start;
+  gap: var(--space-5);
+}
+.pi-side-drawer[data-page] .provider-quota-dialog:has(.quota-provider-card + .quota-provider-card) {
+  --page-inset: var(--page-wide);
+}
+.pi-side-drawer[data-page] .quota-provider-card {
+  padding: var(--space-5);
+  min-width: 0;
+  gap: var(--space-4);
+  border-color: var(--divider);
+  background: var(--studio-surface);
+  overflow-wrap: anywhere;
+}
+.pi-side-drawer[data-page] .quota-provider-card.is-current { border-color: var(--accent-soft-border); }
+.pi-side-drawer[data-page] .quota-provider-card-head h3 { font: var(--font-subtitle); }
+.pi-side-drawer[data-page] .quota-provider-badge { color: var(--accent); }
+.pi-side-drawer[data-page] :is(.quota-limit-label, .quota-detail-notice) { font-size: var(--text-label); }
+.pi-side-drawer[data-page] .quota-detail-footer { padding-inline: var(--page-inset); }
+
+.pi-side-drawer:not([data-page]) .provider-quota-dialog {
+  .quota-detail-body { padding: var(--drawer-gutter); gap: var(--drawer-gap); }
+  .quota-provider-card { padding: var(--drawer-gutter); border-color: var(--divider); background: var(--studio-surface); }
+  .quota-provider-card.is-current { border-color: var(--accent-soft-border); }
+  .quota-provider-badge { color: var(--accent); }
+  .quota-provider-card-head h3 { min-width: 0; overflow-wrap: anywhere; }
+  .quota-detail-footer { padding-inline: var(--drawer-gutter); }
 }

@@ -1,3 +1,4 @@
+import { PathLabel } from '../../shared/files/PathLabel';
 import { useEffect, useRef, useState } from 'react';
 import { Check, ChevronLeft, ChevronRight, Copy, Folder, FolderOpen, RotateCw, X } from 'lucide-react';
 import { LoadingState } from '../../shared/ui/LoadingState';
@@ -45,33 +46,52 @@ export function SkillDetailDialog({ skill, busy, error, refreshing = false, onRe
     }
   }
   const status = installedSkillStatus(skill);
-  return <DetailDialog className="skill-detail-dialog" onClose={onClose}>
-    {close => <>
-    <header className="detail-header">
-      <div className="detail-heading"><div>
-        <h2>{skill.name}</h2>
-        {skill.description && <p>{skill.description}</p>}
-        <small className={`resource-status ${skill.available ? 'is-on' : ''}`}><StatusGlyph state={skill.available ? 'on' : 'attention'} />{status.label}</small>
-      </div></div>
-      <button type="button" className="icon-button" aria-label="关闭技能详情" onClick={close}><X /></button>
+  const scopeLabel = skill.scope === 'project' ? '项目级' : '全局';
+  const showFileTree = Boolean(
+    state.treePath
+    || state.treeError
+    || state.treeBusy
+    || state.entries.length > 1
+    || state.entries.some(entry => entry.type === 'directory'),
+  );
+  return <DetailDialog side expandWidth="wide" itemKey={skill.path} label="技能详情" className="skill-detail-dialog" onClose={onClose}>
+    {(close, tools) => <>
+    <header className="detail-header skill-detail-topbar">
+      <div className="skill-detail-topbar-meta">
+        <span className={`skill-detail-status-pill ${skill.available ? 'is-on' : 'is-warn'}`}>
+          <StatusGlyph state={skill.available ? 'on' : 'attention'} />
+          <span>{status.label}</span>
+        </span>
+        <span className="skill-detail-scope-tag">{scopeLabel}</span>
+      </div>
+      <div className="skill-detail-window-controls">
+        {tools}
+        <button type="button" className="icon-button" aria-label="关闭技能详情" onClick={close}><X /></button>
+      </div>
     </header>
-    <div className="skill-detail-location" aria-label="文件位置">
-      <FolderOpen aria-hidden="true" />
-      <code title={skill.path}>{skill.path}</code>
-      <button
-        type="button"
-        className={`skill-detail-copy ${copied ? 'is-copied' : ''}`}
-        aria-label={copied ? '已复制技能路径' : '复制技能路径'}
-        title={copied ? '已复制' : '复制路径'}
-        onClick={() => void copyPath()}
-      >
-        {copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
-        <span>{copied ? '已复制' : '复制路径'}</span>
-      </button>
+    <div className="skill-detail-hero">
+      <div className="skill-detail-hero-row">
+        <h2 title={skill.name}>{skill.name}</h2>
+        <button
+          type="button"
+          className={`skill-detail-copy ${copied ? 'is-copied' : ''}`}
+          aria-label={copied ? '已复制技能路径' : '复制技能路径'}
+          title={skill.path}
+          onClick={() => void copyPath()}
+        >
+          {copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
+          <span>{copied ? '已复制' : '复制路径'}</span>
+        </button>
+      </div>
+      {skill.description && <p className="skill-detail-desc" title={skill.description}>{skill.description}</p>}
+      <div className="skill-detail-path-line" aria-label="文件位置">
+        <FolderOpen aria-hidden="true" />
+        <PathLabel path={skill.path} />
+      </div>
     </div>
     {error && <SettingsToast tone="error" message={error}>{onRefresh && <button type="button" className="settings-outline" disabled={refreshing} onClick={onRefresh}>{refreshing ? '正在刷新…' : '刷新技能状态'}</button>}</SettingsToast>}
-    <div className="skill-detail-body">
-      <aside className="skill-file-tree" aria-label="技能目录">
+    <div data-panel-workspace className={`skill-detail-body${showFileTree ? '' : ' is-single-file'}`}>
+      {showFileTree && <aside className="skill-file-tree" aria-label="技能目录">
         <div className="skill-tree-toolbar">
           <button type="button" className="icon-button" aria-label="返回上级目录" disabled={!state.treePath || state.treeBusy}
             onClick={() => void resource.current?.loadDirectory(state.treePath.split('/').slice(0, -1).join('/'))}><ChevronLeft /></button>
@@ -90,7 +110,7 @@ export function SkillDetailDialog({ skill, busy, error, refreshing = false, onRe
               <span>{entry.name}</span>{entry.type === 'file' && <small>{formatFileSize(entry.size)}</small>}{entry.type === 'directory' && <ChevronRight />}
             </button>) : <div className="skill-tree-empty">目录为空</div>}
         </div>
-      </aside>
+      </aside>}
       <section className="skill-file-preview" aria-label="技能文件预览">
         {state.externalError && <div className="skill-detail-read-error" role="alert">{state.externalError}</div>}
         {state.fileError ? <div className="skill-detail-read-error" role="alert"><p>{state.fileError}</p><button type="button" className="text-button" onClick={() => void resource.current?.retryFile()}>重试读取技能文件</button></div>

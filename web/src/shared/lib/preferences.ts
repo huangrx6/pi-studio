@@ -77,7 +77,13 @@ export const THINKING_SLIDER_PALETTES = [
   { id: 'mono', label: '钛银单色', description: '无彩感高级冷银金属单色' },
 ] as const;
 export type ThinkingSliderPalette = typeof THINKING_SLIDER_PALETTES[number]['id'];
-/** 全局视觉风格：默认 3D 雕塑风，可一键切换为粗描边立体潮酷风（联动启动页、全站主视觉配图与应用图标）。 */
+/** 全局画布风格：纯代码驱动的双风格体系，零内置场景大图。 */
+export const CANVAS_STYLES = [
+  { id: 'sketch', label: '手绘白板', description: '点阵纸、手绘连线和便签' },
+  { id: 'minimal', label: '极简工程', description: '纯色画布和清晰的细线边框' },
+] as const;
+export type CanvasStyle = typeof CANVAS_STYLES[number]['id'];
+/** 全局视觉风格：保留类型兼容；新界面统一消费 canvasStyle。 */
 export const VISUAL_STYLES = [
   { id: 'sculpture', label: '3D 雕塑风', description: '黑曜石钛金属与磨砂水晶工业雕塑，端正克制' },
   { id: 'pop3d', label: '粗描边潮酷风', description: '粗黑描边、实心 3D 挤出底厚与高对比色块，启动页同款潮流质感' },
@@ -345,7 +351,11 @@ export type Preferences = {
   thinkingSliderStyle: ThinkingSliderStyle;
   /** 思考强度滑块配色；theme 表示默认跟随主题强调色。 */
   thinkingSliderPalette: ThinkingSliderPalette;
-  /** 全局视觉风格（启动页、全站配图与运行时应用图标）。 */
+  /** 全局画布风格：手绘白板（sketch）或极简工程（minimal）。 */
+  canvasStyle: CanvasStyle;
+  /** 是否减少界面装饰与过渡动效。 */
+  reducedMotion: boolean;
+  /** 全局视觉风格（历史兼容字段，新界面统一使用 canvasStyle）。 */
   visualStyle: VisualStyle;
   /** 回复处理中的实时加载指示样式。 */
   liveIndicatorStyle: LiveIndicatorStyle;
@@ -431,19 +441,21 @@ export const DEFAULT_PREFERENCES: Preferences = {
   linkOpen: 'external',
   toastPosition: 'bottom-right',
   radiusStyle: 'standard',
-  composerGlow: true,
-  composerAtmosphere: 'snow',
-  sidebarGlow: true,
+  canvasStyle: 'sketch',
+  reducedMotion: false,
+  composerGlow: false,
+  composerAtmosphere: 'off',
+  sidebarGlow: false,
   glowPalette: 'accent',
-  thinkingSliderStyle: 'bands',
+  thinkingSliderStyle: 'none',
   thinkingSliderPalette: 'theme',
   visualStyle: 'sculpture',
   liveIndicatorStyle: 'matrix',
-  welcomeBackdrop: 'shader',
+  welcomeBackdrop: 'minimal',
   backgroundMedia: null,
   backgroundOpacity: 68,
   backgroundBlur: 0,
-  backgroundSurfaceOpacity: 88,
+  backgroundSurfaceOpacity: 76,
   backgroundInsideVisibility: 8,
   shortcuts: { ...DEFAULT_SHORTCUTS },
   extensionPlacements: {},
@@ -460,6 +472,7 @@ const RADIUS_STYLES = new Set<RadiusStyle>(['square', 'compact', 'standard', 'so
 const GLOW_PALETTE_IDS = new Set<GlowPalette>(GLOW_PALETTES.map((item) => item.id));
 const THINKING_SLIDER_STYLE_IDS = new Set<ThinkingSliderStyle>(THINKING_SLIDER_STYLES.map((item) => item.id));
 const THINKING_SLIDER_PALETTE_IDS = new Set<ThinkingSliderPalette>(THINKING_SLIDER_PALETTES.map((item) => item.id));
+const CANVAS_STYLE_IDS = new Set<CanvasStyle>(CANVAS_STYLES.map((item) => item.id));
 const VISUAL_STYLE_IDS = new Set<VisualStyle>(VISUAL_STYLES.map((item) => item.id));
 const LIVE_INDICATOR_STYLE_IDS = new Set<LiveIndicatorStyle>(LIVE_INDICATOR_STYLES.map((item) => item.id));
 const WELCOME_BACKDROP_STYLE_IDS = new Set<WelcomeBackdropStyle>(WELCOME_BACKDROP_STYLES.map((item) => item.id));
@@ -782,6 +795,12 @@ export function normalizePreferences(value: unknown): Preferences {
     radiusStyle: RADIUS_STYLES.has(source.radiusStyle as RadiusStyle)
       ? source.radiusStyle as RadiusStyle
       : DEFAULT_PREFERENCES.radiusStyle,
+    canvasStyle: CANVAS_STYLE_IDS.has(source.canvasStyle as CanvasStyle)
+      ? source.canvasStyle as CanvasStyle
+      : DEFAULT_PREFERENCES.canvasStyle,
+    reducedMotion: typeof source.reducedMotion === 'boolean'
+      ? source.reducedMotion
+      : DEFAULT_PREFERENCES.reducedMotion,
     composerGlow: typeof source.composerGlow === 'boolean'
       ? source.composerGlow
       : DEFAULT_PREFERENCES.composerGlow,
@@ -871,7 +890,7 @@ function browserStorage(): KeyValueStorage | null {
 export const RADIUS_PRESETS: Record<RadiusStyle, { tag: number; control: number; card: number; panel: number; round: number }> = {
   square: { tag: 0, control: 0, card: 0, panel: 0, round: 0 },
   compact: { tag: 3, control: 6, card: 9, panel: 12, round: 999 },
-  standard: { tag: 4, control: 8, card: 12, panel: 16, round: 999 },
+  standard: { tag: 4, control: 9, card: 14, panel: 18, round: 999 },
   soft: { tag: 6, control: 10, card: 16, panel: 22, round: 999 },
 };
 
@@ -929,9 +948,20 @@ export function savePreferences(
   }
 }
 
+const preferenceListeners = new Set<() => void>();
+
 /** 更新模块级偏好缓存；应在每次偏好变化且保存后调用。 */
 export function setActivePreferences(preferences: Preferences): void {
   activePreferences = normalizePreferences(preferences);
+  for (const listener of preferenceListeners) {
+    try { listener(); } catch { /* ignore */ }
+  }
+}
+
+/** 订阅模块级偏好缓存变化，用于未直连外层 props 的终端等组件即时同步外观与行为。 */
+export function subscribeActivePreferences(listener: () => void): () => void {
+  preferenceListeners.add(listener);
+  return () => { preferenceListeners.delete(listener); };
 }
 
 /** 读取模块级偏好缓存，供 Markdown 等非 React 上下文使用。 */
@@ -971,6 +1001,8 @@ export function requestPreferenceUpdate<K extends keyof Preferences>(key: K, val
 export function applyWindowAppearance(preferences: Preferences, root = document.documentElement) {
   root.dataset.theme = resolveTheme(preferences.theme);
   root.dataset.palette = preferences.palette;
+  root.dataset.canvasStyle = preferences.canvasStyle;
+  root.dataset.reducedMotion = preferences.reducedMotion ? 'true' : 'false';
   root.dataset.composerGlow = preferences.composerGlow ? 'on' : 'off';
   root.dataset.composerAtmosphere = preferences.composerAtmosphere;
   root.dataset.sidebarGlow = preferences.sidebarGlow ? 'on' : 'off';
@@ -981,6 +1013,7 @@ export function applyWindowAppearance(preferences: Preferences, root = document.
   root.dataset.liveIndicatorStyle = preferences.liveIndicatorStyle;
   root.dataset.welcomeBackdrop = preferences.welcomeBackdrop;
   root.dataset.toastPosition = preferences.toastPosition;
+  root.style.setProperty('--background-surface-opacity', String(preferences.backgroundSurfaceOpacity / 100));
   const radii = RADIUS_PRESETS[preferences.radiusStyle] || RADIUS_PRESETS.standard;
   for (const [role, radius] of Object.entries(radii)) {
     root.style.setProperty(`--radius-${role}`, `${radius}px`);

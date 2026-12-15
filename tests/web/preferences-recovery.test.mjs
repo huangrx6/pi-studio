@@ -336,13 +336,13 @@ test('visualStyle defaults to sculpture, validates values, and syncs to dataset'
   assert.equal(root.dataset.visualStyle, 'sculpture');
 });
 
-test('composerAtmosphere defaults to snow, validates styles, and syncs to dataset', () => {
-  assert.equal(DEFAULT_PREFERENCES.composerAtmosphere, 'snow');
+test('composerAtmosphere defaults to off, validates styles, and syncs to dataset', () => {
+  assert.equal(DEFAULT_PREFERENCES.composerAtmosphere, 'off');
   for (const style of ['off', 'snow', 'sakura', 'rain']) {
     assert.equal(normalizePreferences({ composerAtmosphere: style }).composerAtmosphere, style);
   }
   for (const retired of ['unknown', 'aurora', 'fireflies']) {
-    assert.equal(normalizePreferences({ composerAtmosphere: retired }).composerAtmosphere, 'snow');
+    assert.equal(normalizePreferences({ composerAtmosphere: retired }).composerAtmosphere, 'off');
   }
 
   const root = {
@@ -353,6 +353,26 @@ test('composerAtmosphere defaults to snow, validates styles, and syncs to datase
   assert.equal(root.dataset.composerAtmosphere, 'sakura');
   applyWindowAppearance(normalizePreferences({ composerAtmosphere: 'off' }), root);
   assert.equal(root.dataset.composerAtmosphere, 'off');
+});
+
+test('canvasStyle and reducedMotion default cleanly, validate, and sync to dataset', () => {
+  assert.equal(DEFAULT_PREFERENCES.canvasStyle, 'sketch');
+  assert.equal(DEFAULT_PREFERENCES.reducedMotion, false);
+  assert.equal(normalizePreferences({ canvasStyle: 'minimal' }).canvasStyle, 'minimal');
+  assert.equal(normalizePreferences({ canvasStyle: 'sketch' }).canvasStyle, 'sketch');
+  assert.equal(normalizePreferences({ canvasStyle: 'invalid' }).canvasStyle, 'sketch');
+  assert.equal(normalizePreferences({ reducedMotion: true }).reducedMotion, true);
+
+  const root = {
+    dataset: {},
+    style: { setProperty: () => {}, removeProperty: () => {} },
+  };
+  applyWindowAppearance(normalizePreferences({ canvasStyle: 'minimal', reducedMotion: true }), root);
+  assert.equal(root.dataset.canvasStyle, 'minimal');
+  assert.equal(root.dataset.reducedMotion, 'true');
+  applyWindowAppearance(DEFAULT_PREFERENCES, root);
+  assert.equal(root.dataset.canvasStyle, 'sketch');
+  assert.equal(root.dataset.reducedMotion, 'false');
 });
 
 test('inspectorDefaultMode defaults to compact and validates supported modes', () => {

@@ -1,3 +1,4 @@
+import { PathLabel } from '../../shared/files/PathLabel';
 import { useId, useMemo, useState } from 'react';
 import {
   Check,
@@ -308,7 +309,7 @@ export function ToolProfileEditor({
   async function handleDelete(dismiss: ModalDismiss) {
     if (!initial.builtin && await confirmation.confirm({
       title: '删除工具方案？',
-      description: `删除「${initial.name}」后，引用它的主对话工作区、临时对话或子智能体会自动回退到默认方案。`,
+      description: `删除「${initial.name}」后，引用它的项目线程工作区、临时对话或子智能体会自动回退到默认方案。`,
       confirmLabel: '删除方案',
       tone: 'danger',
     })) {
@@ -317,7 +318,7 @@ export function ToolProfileEditor({
   }
 
   return <>
-    <SettingsDialog
+    <SettingsDialog layout="page"
       wide
       className="tool-profile-dialog"
       title={creating ? '新建工具方案' : `编辑工具方案 · ${initial.name}`}
@@ -420,7 +421,7 @@ export function ToolProfileEditor({
                     disabled={item === 'workspace' && !cwd}
                     onClick={() => setScope(item)}
                   >
-                    {item === 'workspace' ? '当前工作区' : item === 'global' ? '主对话默认' : '临时对话'}
+                    {item === 'workspace' ? '当前工作区' : item === 'global' ? '项目线程默认' : '临时对话'}
                   </button>
                 ))}
               </div>
@@ -432,7 +433,7 @@ export function ToolProfileEditor({
                 onClick={() => void onApply(id, scope)}
               >
                 {applied && <Check aria-hidden="true" />}
-                {applied ? '已应用' : scope === 'global' ? '设为主对话默认' : scope === 'temporary' ? '设为临时对话' : '应用到工作区'}
+                {applied ? '已应用' : scope === 'global' ? '设为项目线程默认' : scope === 'temporary' ? '设为临时对话' : '应用到工作区'}
               </button>
               {scope === 'workspace' && applied && (
                 <button
@@ -703,15 +704,15 @@ export function ToolProfileEditor({
       </div>
     </SettingsDialog>
 
-    {detail && <DetailDialog className="agent-tool-detail-dialog" onClose={() => setDetail(null)}>
-      {close => <>
+    {detail && <DetailDialog side label="工具详情" className="agent-tool-detail-dialog" onClose={() => setDetail(null)}>
+      {(close, tools) => <>
       <header className="detail-header">
         <div className="detail-heading">
           <span className="detail-icon" aria-hidden="true">{detail.kind === 'tool' ? <Terminal /> : <Package />}</span>
           <h2><code>{detail.kind === 'command' ? `/${detail.item.name}` : detail.item.name}</code></h2>
           <p>{detail.item.description}</p>
         </div>
-        <button className="icon-button" aria-label="关闭详情" title="关闭" onClick={close}><X /></button>
+        {tools}<button className="icon-button" aria-label="关闭详情" title="关闭" onClick={close}><X /></button>
       </header>
       <div className="detail-body agent-tool-detail-body">
         <div className={`agent-tool-detail-state ${detailEnabled ? 'is-enabled' : ''}`}>
@@ -723,13 +724,13 @@ export function ToolProfileEditor({
         </Accordion>}
         <dl className="detail-list">
           <div><dt>类型</dt><dd>{detail.kind === 'tool' ? '智能体工具' : '扩展命令'}</dd></div>
-          {detail.item.source.baseDir && detail.item.source.baseDir !== detail.item.source.path && <div><dt>来源目录</dt><dd><code>{detail.item.source.baseDir}</code></dd></div>}
+          {detail.item.source.baseDir && detail.item.source.baseDir !== detail.item.source.path && <div><dt>来源目录</dt><dd><PathLabel path={detail.item.source.baseDir} /></dd></div>}
           {detail.kind === 'tool' && <div><dt>提供方式</dt><dd>{exposureLabel(detail.item.exposure)}</dd></div>}
           <div><dt>来源</dt><dd>{detail.item.source.label}</dd></div>
           <div><dt>来源类型</dt><dd>{SOURCE_KIND_LABEL[detail.item.source.kind]}</dd></div>
           <div><dt>范围</dt><dd>{scopeLabel(detail.item.source.scope)}</dd></div>
           <div><dt>标识</dt><dd><code>{detail.item.source.source || '未知'}</code></dd></div>
-          <div><dt>路径</dt><dd>{detail.item.source.path ? <code>{detail.item.source.path}</code> : '—'}</dd></div>
+          <div><dt>路径</dt><dd>{detail.item.source.path ? <PathLabel path={detail.item.source.path} /> : '—'}</dd></div>
         </dl>
       </div>
       <footer className="detail-footer">

@@ -182,6 +182,36 @@
   background: var(--transparent);
 }
 
+.markdown .md-math {
+  color: inherit;
+  font-style: normal;
+}
+.markdown .md-math-inline {
+  display: inline-block;
+  vertical-align: baseline;
+  padding: 0 2px;
+}
+.markdown .md-math-display {
+  display: block;
+  margin: 10px 0;
+  padding: 6px 8px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  text-align: center;
+  line-height: 1.5;
+}
+.markdown .md-math math {
+  font-size: 1.04em;
+}
+.markdown .md-math-display math {
+  font-size: 1.14em;
+}
+.markdown .md-math.is-fallback {
+  font-family: var(--mono);
+  font-size: var(--text-label);
+  color: var(--text-2);
+}
+
 /* ---- 底部状态行 ------------------------------------------------------
  * 一行 12px 的弱文字，不加底色、不加分隔线；性能数字只留在悬停提示里。
  */

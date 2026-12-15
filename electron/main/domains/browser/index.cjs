@@ -19,9 +19,23 @@ module.exports = defineLazyFacade({
     'createBrowserTools',
   ]],
   [() => require('./service/queue.cjs'), [
+    'getBrowserTabStates',
+    'isBrowserControlPaused',
+    'subscribeBrowserControl',
     'endBrowserSession',
   ]],
   [() => require('./service/settings.cjs'), [
+    'getBrowserPreferences',
     'isBrowserAgentControlEnabled',
+  ]],
+  [() => require('./local-html.cjs'), [
+    'isAllowedLocalHtmlUrl',
+  ]],
+  [() => require('./service/open-target.cjs'), [
+    'resolveBrowserOpenUrl',
+  ]],
+  [() => require('./service/tabs.cjs'), [
+    'adoptBrowserTabs',
+    'unregisterBrowserTab',
   ]],
 ]);

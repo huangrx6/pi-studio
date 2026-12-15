@@ -29,16 +29,17 @@ export const SHORTCUT_GROUPS: ReadonlyArray<{ id: ShortcutGroupId; label: string
 
 /** Actions the shell can dispatch. `default` is the shipped binding. */
 export const SHORTCUT_ACTIONS = [
-  { id: 'palette', label: '命令面板', default: 'Mod+K', group: 'general' as ShortcutGroupId },
+  { id: 'palette', label: '搜索项目或画板', default: 'Mod+K', group: 'general' as ShortcutGroupId },
   { id: 'settings', label: '打开设置', default: 'Mod+,', group: 'general' as ShortcutGroupId },
-  { id: 'toggleSidebar', label: '折叠 / 展开侧栏', default: 'Mod+B', group: 'general' as ShortcutGroupId },
+  { id: 'toggleSidebar', label: '快速切换抽屉', default: 'Mod+\\', group: 'general' as ShortcutGroupId },
   { id: 'togglePanel', label: '折叠 / 展开右侧面板', default: 'Mod+J', group: 'general' as ShortcutGroupId },
-  { id: 'newChat', label: '新建会话', default: 'Mod+N', group: 'general' as ShortcutGroupId },
+  { id: 'scratchpad', label: '打开草稿纸', default: 'Mod+Shift+N', group: 'general' as ShortcutGroupId },
+  { id: 'newChat', label: '新建画板', default: 'Mod+N', group: 'general' as ShortcutGroupId },
   { id: 'prevSession', label: '上一个会话', default: 'Mod+Shift+[', group: 'general' as ShortcutGroupId },
   { id: 'nextSession', label: '下一个会话', default: 'Mod+Shift+]', group: 'general' as ShortcutGroupId },
   { id: 'stopGeneration', label: '停止当前生成', default: 'Mod+.', group: 'general' as ShortcutGroupId },
   { id: 'speechDictation', label: '语音听写', default: 'Mod+E', group: 'general' as ShortcutGroupId },
-  { id: 'toggleToolWindow', label: '打开 / 收起工具面板', default: 'Mod+\\', group: 'toolWindow' as ShortcutGroupId },
+  { id: 'toggleToolWindow', label: '打开 / 收起工具面板', default: 'Mod+Alt+\\', group: 'toolWindow' as ShortcutGroupId },
   { id: 'toggleToolWindowMaximize', label: '放大 / 还原工具面板', default: 'Mod+Shift+M', group: 'toolWindow' as ShortcutGroupId },
   { id: 'openTerminal', label: '在工具面板打开终端', default: 'Mod+`', group: 'toolWindow' as ShortcutGroupId },
   { id: 'openBrowser', label: '在工具面板打开浏览器', default: 'Mod+Shift+B', group: 'toolWindow' as ShortcutGroupId },

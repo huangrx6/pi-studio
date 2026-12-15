@@ -30,6 +30,7 @@ const {
 const {
   deleteLocalModel,
   downloadLocalModel,
+  sileroVadModelPath,
   subscribeDownloadProgress,
 } = require('../../electron/main/domains/speech/model-manager.cjs');
 const { analyzePcm16, createSilentWav, encodePcm16ToWav } = require('../../electron/main/domains/speech/wav.cjs');
@@ -283,6 +284,13 @@ test('cloud transcription endpoint resolver normalizes provider URLs', () => {
   );
 });
 
+// Keep the main-model download fixture isolated from the optional background VAD fetch.
+function installVadFixture(dir) {
+  const vad = sileroVadModelPath(dir);
+  fs.mkdirSync(path.dirname(vad), { recursive: true });
+  fs.writeFileSync(vad, 'test-vad');
+}
+
 test('local runtime availability, mirror URLs, file detection, and model download/delete lifecycle', async (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pi-speech-m2-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
@@ -331,6 +339,7 @@ test('local runtime availability, mirror URLs, file detection, and model downloa
     fs.writeFileSync(path.join(inner, 'tokens.txt'), 'zh 1\n');
   };
 
+  installVadFixture(dir);
   const record = await downloadLocalModel({
     modelId: 'sensevoice',
     mirrorMode: 'official',
@@ -425,6 +434,7 @@ test('single-pass vocabulary prevents chained corruption and HTTP 416 retries sa
     fs.writeFileSync(path.join(inner, 'tokens.txt'), 'a 0\n');
   };
 
+  installVadFixture(dir);
   const rec = await downloadLocalModel({
     modelId: 'sensevoice',
     mirrorMode: 'official',

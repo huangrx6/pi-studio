@@ -57,6 +57,74 @@ const MAX_META_ARRAY_ITEMS = 12;
 
 const SENSITIVE_KEY_PATTERN = /^(?:authorization|proxy-authorization|cookie|set-cookie|x-api-key|api[-_]?key|access[-_]?token|refresh[-_]?token|id[-_]?token|auth[-_]?token|bearer|token|client[-_]?secret|private[-_]?key|password|passwd|secret|credential|session[-_]?secret)s?$/i;
 
+const SENSITIVE_TEXT_KEY_LIST = 'authorization|proxy-authorization|cookie|set-cookie|x-api-key|api[-_ ]?key|access[-_ ]?token|refresh[-_ ]?token|id[-_ ]?token|auth[-_ ]?token|client[-_ ]?secret|private[-_ ]?key|session[-_ ]?secret|password|passwd|secret|credential';
+const sensitiveField = new RegExp(
+  '(?:(["\'])(?:' + SENSITIVE_TEXT_KEY_LIST + '|token|bearer)s?\\\\*\\1|\\b(?:' +
+  SENSITIVE_TEXT_KEY_LIST + '|token)s?)\\s*[:=]\\s*|--?(?:api[-_]?key|token|secret|password|passwd)(?:=|\\s+)', 'gi',
+);
+
+// Each layer of JSON adds one level of escaping. A closing quote has
+// 0, 1, 3, ... slashes. Never match only the suffix of an escaped quote.
+function quotedEnd(text, start, quote, depth) {
+  let slashes = 0;
+  for (let i = start; i < text.length; i++) {
+    if (text[i] === '\\') { slashes++; continue; }
+    if (text[i] === quote && slashes % (2 * (depth + 1)) === depth) return i - depth;
+    slashes = 0;
+  }
+  return text.length; // An incomplete response may end inside the secret.
+}
+
+function redactFields(text) {
+  // Decode only sensitive JSON keys, leaving ordinary code examples untouched.
+  if (text.includes('\\u')) {
+    text = text.replace(/(["'])([a-z0-9_\\ -]{1,256})\1(?=\s*[:=])/gi, (original, quote, key) => {
+      const decoded = key.replace(/\\+u([0-9a-f]{4})/gi, (_, hex) => String.fromCharCode(parseInt(hex, 16)));
+      return SENSITIVE_KEY_PATTERN.test(decoded.replace(/\\+$/, '')) ? quote + decoded + quote : original;
+    });
+  }
+  let output = '';
+  let cursor = 0;
+  sensitiveField.lastIndex = 0;
+  for (let match; (match = sensitiveField.exec(text));) {
+    let start = sensitiveField.lastIndex;
+    if (/authorization\s*[:=]/i.test(match[0])) {
+      const scheme = /^(?:Basic|Bearer)[ \t]+/i.exec(text.slice(start, start + 64));
+      if (scheme) start += scheme[0].length;
+    }
+    let i = start;
+    while (text[i] === '\\') i++;
+    let end;
+    if (text[i] === '"' || text[i] === "'") {
+      const depth = i - start;
+      start = i + 1;
+      end = quotedEnd(text, start, text[i], depth);
+      sensitiveField.lastIndex = end + depth + 1;
+    } else if (text[start] === '[' || text[start] === '{') {
+      let nesting = 0;
+      for (; i < text.length; i++) {
+        if (text[i] === '"' || text[i] === "'") {
+          let depth = 0;
+          while (text[i - depth - 1] === '\\') depth++;
+          i = quotedEnd(text, i + 1, text[i], depth) + depth;
+        } else if ('[{'.includes(text[i])) nesting++;
+        else if (']}'.includes(text[i]) && --nesting === 0) { i++; break; }
+      }
+      end = Math.min(i, text.length);
+      sensitiveField.lastIndex = end;
+    } else {
+      end = start;
+      const delimiter = match[0].startsWith('-') ? /\s/
+        : /[?&]/.test(text[match.index - 1] || '') ? /[\s&#"']/ : /[\s,;'"}\]]/;
+      while (end < text.length && !delimiter.test(text[end])) end++;
+      sensitiveField.lastIndex = end;
+    }
+    output += text.slice(cursor, start) + '[REDACTED]';
+    cursor = end;
+  }
+  return output + text.slice(cursor);
+}
+
 const SENSITIVE_TEXT_PATTERNS = Object.freeze([
   // Basic auth in URLs: https://user:pass@host -> https://[REDACTED]:[REDACTED]@host
   [/(\bhttps?:\/\/)([^:@\s/]+):([^@\s/]+)@/gi, '$1[REDACTED]:[REDACTED]@'],
@@ -67,11 +135,7 @@ const SENSITIVE_TEXT_PATTERNS = Object.freeze([
   // Common provider / VCS / SaaS key prefixes
   [/\b(?:sk-[a-z0-9_-]{12,}|sk-ant-[a-z0-9_-]{12,}|gh[pousr]_[a-z0-9_]{12,}|github_pat_[a-z0-9_]{12,}|AIza[0-9A-Za-z_-]{20,}|xox[baprs]-[0-9A-Za-z-]{10,})\b/gi, '[REDACTED]'],
   // Sensitive URL query parameters
-  [/([?&](?:api[-_]?key|access[-_]?token|refresh[-_]?token|id[-_]?token|token|secret|key|password|passwd|signature|sig|auth)=)([^&#\s]+)/gi, '$1[REDACTED]'],
-  // Key-value headers or fields in error text
-  [/(\b(?:authorization|proxy-authorization|cookie|set-cookie|x-api-key|api[-_ ]?key|access[-_ ]?token|refresh[-_ ]?token|client[-_ ]?secret|private[-_ ]?key|password|passwd)\s*[:=]\s*)([^\s,;'"}\]]+)/gi, '$1[REDACTED]'],
-  // CLI flags carrying secrets
-  [/(--?(?:api[-_]?key|token|secret|password|passwd)(?:=|\s+))([^\s]+)/gi, '$1[REDACTED]'],
+  [/([?&](?:api[-_]?key|access[-_]?token|refresh[-_]?token|id[-_]?token|token|secret|key|password|passwd|signature|sig|auth)=)([^&#\s"']+)/gi, '$1[REDACTED]'],
 ]);
 
 function escapeRegExp(value) {
@@ -198,6 +262,9 @@ function redactString(value, options = {}) {
   let text = String(value ?? '');
   if (!text) return '';
   text = redactSecretValuesInString(text, options.secretValues);
+  // Mask structured fields first. URL/flag replacements may otherwise
+  // swallow the closing quote and alter where a secret ends.
+  text = redactFields(text);
   for (const [pattern, replacement] of SENSITIVE_TEXT_PATTERNS) {
     pattern.lastIndex = 0;
     text = text.replace(pattern, replacement);

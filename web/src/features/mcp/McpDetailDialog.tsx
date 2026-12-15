@@ -1,3 +1,4 @@
+import { PathLabel } from '../../shared/files/PathLabel';
 import { Accordion } from '../../shared/ui/Accordion';
 import { useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
@@ -118,7 +119,8 @@ function McpDetailScope({ server, workspace, onClose, onRefresh, onCommitted, on
   const headerKeys = Array.isArray(server.headerKeys) ? server.headerKeys : [];
   const stderr = server.stderr;
 
-  return <DetailDialog className="mcp-detail-dialog" onClose={close}>
+  return <DetailDialog side itemKey={server.name} label="外部工具详情" className="mcp-detail-dialog" onClose={close}>
+    {(_close, tools) => <>
     <header className="detail-header">
       <div className="detail-heading">
         <div>
@@ -128,10 +130,10 @@ function McpDetailScope({ server, workspace, onClose, onRefresh, onCommitted, on
           </div>
         </div>
       </div>
-      <button type="button" className="icon-button" aria-label="关闭 MCP 详情" onClick={close}><X /></button>
+      {tools}<button type="button" className="icon-button" aria-label="关闭 MCP 详情" onClick={close}><X /></button>
     </header>
     <div className="mcp-detail-body">
-      <div className="mcp-detail-target"><span>{server.transport === 'stdio' ? '启动命令' : '连接地址'}</span><code>{server.target}</code></div>
+      <div className="mcp-detail-target"><span>{server.transport === 'stdio' ? '启动命令' : '连接地址'}</span><PathLabel path={server.target} /></div>
       {server.description && <p className="mcp-detail-description">{server.description}</p>}
       {refreshError && <SettingsToast tone="error" message={`${recoverySummary.current} 详情刷新失败。${refreshError}`}>
         <button type="button" className="text-button" disabled={busy} onClick={() => void retryRefresh()}>{operation === 'refresh' ? '正在刷新…' : '重试刷新'}</button>
@@ -140,7 +142,7 @@ function McpDetailScope({ server, workspace, onClose, onRefresh, onCommitted, on
       <Accordion className="mcp-detail-section" summary="连接参数">
         <dl className="mcp-detail-facts">
           <div><dt>适用范围</dt><dd>所有工作区</dd></div>
-          {server.transport === 'stdio' && <div><dt>工作目录</dt><dd><code>{server.cwd || 'Studio 应用数据目录'}</code></dd></div>}
+          {server.transport === 'stdio' && <div><dt>工作目录</dt><dd><PathLabel path={server.cwd || 'Studio 应用数据目录'} /></dd></div>}
           <div><dt>AI 如何使用工具</dt><dd>{server.exposure === 'deferred' ? '需要时查找' : server.exposure === 'direct' ? '始终可用' : '不提供给 AI'}</dd></div>
           <div><dt>请求超时</dt><dd>{server.timeoutSeconds || 60} 秒</dd></div>
           <div><dt>凭据名称</dt><dd>{(server.transport === 'stdio' ? envKeys : headerKeys).join('、') || '无'} <span>值始终隐藏</span></dd></div>
@@ -166,6 +168,6 @@ function McpDetailScope({ server, workspace, onClose, onRefresh, onCommitted, on
         {diagnosticsOpen && <><p>凭据和已保存的 Header 值已脱敏。</p><pre className="mcp-stderr">{stderr}</pre></>}
       </Accordion>}
     </div>
-    <footer className="detail-footer"><span /><button type="button" className="settings-outline" onClick={close}>关闭</button></footer>
+    </>}
   </DetailDialog>;
 }

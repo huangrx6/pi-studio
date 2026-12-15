@@ -15,7 +15,7 @@ const {
 } = require('./worktrees.cjs');
 const { admitQueuedReporters, admitReporter } = require('./queue.cjs');
 
-const { assignAvatar, legacyIds } = require('./avatars.cjs');
+const { assignAvatar } = require('./avatars.cjs');
 const { findSubagentProfile } = require('./profiles.cjs');
 const { runDefaults, assertBudgetAvailable, refreshBackgroundRole } = require('./role-runtime.cjs');
 const { beforeDeadline, expireSupervision, expiredSubmission, TASK_TIMEOUT } = require('./deadlines.cjs');
@@ -120,7 +120,7 @@ function createProtocol(durable) {
       const agents = {};
       for (const [name, agent] of Object.entries(value.agents)) {
         // Snapshot-only upgrades can replay before the next write.
-        const avatarId = assignAvatar(agents, agent.conversationId, count => agent.conversationId % count, legacyIds);
+        const avatarId = assignAvatar(agents, agent.conversationId, count => agent.conversationId % count);
         agents[name] = { ...agent, avatarId };
       }
       return { ...value, agents };

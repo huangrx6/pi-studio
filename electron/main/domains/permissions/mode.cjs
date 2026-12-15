@@ -25,6 +25,7 @@ const {
   getPermissionProfileById,
   getPermissionPolicyStore,
   getPermissionProfilesSnapshot,
+  resolveWorkspaceScopeKey,
   getTemporaryPermissionPolicy,
   resetPermissionPolicy: resetStoredPermissionPolicy,
   resetPermissionProfile: resetStoredPermissionProfile,
@@ -130,8 +131,11 @@ function policyLayers(input = {}, options = {}) {
   const context = resolveContext(input);
   const store = getPermissionPolicyStore();
   const layers = [{ scope: 'user', policy: store.user }];
-  if (context.cwd && store.workspaces[context.cwd]) {
-    layers.push({ scope: 'workspace', policy: store.workspaces[context.cwd] });
+  const workspaceKey = context.cwd
+    ? (store.workspaces[context.cwd] ? context.cwd : resolveWorkspaceScopeKey(context.cwd))
+    : '';
+  if (workspaceKey && store.workspaces[workspaceKey]) {
+    layers.push({ scope: 'workspace', policy: store.workspaces[workspaceKey] });
   }
   if (context.sessionId && store.sessions[context.sessionId]) {
     layers.push({ scope: 'session', policy: store.sessions[context.sessionId] });

@@ -18,6 +18,7 @@ export function DictationHud() {
     phase,
     shortcutLabel,
     targetLabel,
+    hasInlineHost,
     elapsedMs,
     levels,
     banner,
@@ -37,12 +38,13 @@ export function DictationHud() {
 
   const isListening = phase === 'arming' || phase === 'listening_hold' || phase === 'listening_toggle';
   const isBusy = phase === 'transcribing' || phase === 'cleaning';
+  const showFloatingPill = (isListening || isBusy) && !hasInlineHost;
 
-  if (!isListening && !isBusy && !banner) return null;
+  if (!showFloatingPill && !banner) return null;
 
   return (
     <div className="speech-hud-layer" role="status" aria-live="polite">
-      {(isListening || isBusy) && (
+      {showFloatingPill && (
         <div className={`speech-hud-pill ${isListening ? 'is-listening' : 'is-processing'}`}>
           <span className="speech-hud-status-dot" aria-hidden="true">
             {isListening ? <Mic size={13} /> : <LoadingIndicator />}

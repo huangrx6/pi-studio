@@ -7,14 +7,8 @@
 }
 .plugin-card-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr));
   gap: var(--space-4);
-}
-@container (max-width: 780px) {
-  .plugin-card-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
-@container (max-width: 480px) {
-  .plugin-card-grid { grid-template-columns: minmax(0, 1fr); }
 }
 
 /* ---- Showcase Package Card (Ref 3 Visual Stage + Ref 4 3-Col Spec Strip) ---- */
@@ -25,7 +19,7 @@
   flex-direction: column;
   min-width: 0;
   border: 1px solid var(--border);
-  border-radius: var(--radius-panel);
+  border-radius: var(--radius-card);
   background: var(--surface-raised);
   overflow: hidden;
   transition: border-color var(--transition-fast), transform var(--motion-enter);
@@ -107,7 +101,7 @@
   max-width: 100%;
   padding: 2px var(--space-2);
   border: 1px solid var(--border);
-  border-radius: var(--radius-round);
+  border-radius: var(--radius-tag);
   background: var(--card-floating-chip-bg);
   color: var(--text-2);
   font-size: var(--text-caption);
@@ -135,7 +129,7 @@
   height: 22px;
   padding: 0 var(--space-2);
   border: 1px solid var(--card-floating-chip-border);
-  border-radius: var(--radius-round);
+  border-radius: var(--radius-tag);
   background: var(--card-floating-chip-bg);
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
@@ -159,7 +153,7 @@
   width: 48px;
   height: 48px;
   border: 1px solid var(--border-strong);
-  border-radius: var(--radius-card);
+  border-radius: var(--radius-control);
   background: var(--surface-raised);
   color: var(--text);
   box-shadow: var(--shadow-float);
@@ -204,7 +198,7 @@
   white-space: nowrap;
 }
 /* Extend the detail target over the card while keeping the primary action independent. */
-.plugin-card-open::after { content: ''; position: absolute; inset: 0; border-radius: var(--radius-panel); }
+.plugin-card-open::after { content: ''; position: absolute; inset: 0; border-radius: var(--radius-card); }
 .settings-content .plugin-card-open:focus-visible { outline: none; }
 .plugin-card-open:focus-visible::after { outline: 2px solid var(--focus-color); outline-offset: -2px; }
 .plugin-card-jump {
@@ -214,7 +208,7 @@
   width: 26px;
   height: 26px;
   border: 1px solid var(--divider);
-  border-radius: var(--radius-round);
+  border-radius: var(--radius-control);
   background: var(--tint-neutral);
   color: var(--muted);
   transition: border-color var(--transition-fast), color var(--transition-fast), transform var(--transition-fast);
@@ -335,9 +329,9 @@
   flex: none;
 }
 .plugin-card-primary-btn {
-  border: 1px solid var(--text);
-  background: var(--text);
-  color: var(--bg);
+  border: 1px solid var(--button-bg);
+  background: var(--button-bg);
+  color: var(--on-button);
   transition: opacity var(--transition-fast);
 }
 .plugin-card-primary-btn.is-update {
@@ -405,6 +399,11 @@
 .plugin-catalog-empty p { margin: 0; color: var(--text); font-weight: var(--weight-medium); }
 .plugin-catalog-empty small { font-size: var(--text-description); }
 
+.plugin-catalog-filters-placeholder {
+  height: var(--control);
+  border-radius: var(--radius-control);
+  background: var(--segment-track-bg);
+}
 .plugin-catalog-filters {
   display: flex;
   align-items: center;
@@ -456,7 +455,7 @@
   flex: none;
   display: grid;
   gap: var(--space-3);
-  padding: var(--space-4) var(--space-5) 0;
+  padding: var(--space-3) var(--space-4) 0;
   border-bottom: 1px solid var(--divider);
   background: var(--surface-floating);
 }
@@ -517,10 +516,9 @@
 }
 .plugin-drawer-identity {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: var(--space-3);
   min-width: 0;
-  padding-top: var(--space-1);
 }
 .plugin-drawer-actionbar {
   display: flex;
@@ -528,7 +526,6 @@
   justify-content: space-between;
   flex-wrap: wrap;
   gap: var(--space-2);
-  padding-top: var(--space-1);
 }
 .plugin-drawer-actionbar-main,
 .plugin-drawer-actionbar-manage {
@@ -563,9 +560,9 @@
   flex: none;
 }
 .plugin-drawer-btn.is-primary {
-  border-color: var(--text);
-  background: var(--text);
-  color: var(--bg);
+  border-color: var(--button-bg);
+  background: var(--button-bg);
+  color: var(--on-button);
 }
 .plugin-drawer-btn.is-primary:hover:not(:disabled) {
   opacity: 0.88;
@@ -666,6 +663,7 @@
 .plugin-detail-icon {
   width: 44px;
   height: 44px;
+  flex: none;
   border-radius: var(--radius-card);
   background: var(--surface-inset);
   box-shadow: none;
@@ -674,7 +672,9 @@
   min-width: 0;
   flex: 1 1 12rem;
   display: grid;
-  gap: var(--space-1);
+  align-content: center;
+  gap: 3px;
+  min-height: 44px;
   overflow-wrap: anywhere;
 }
 .plugin-detail-heading-row {
@@ -696,7 +696,7 @@
   gap: 5px;
   padding: 1px var(--space-2);
   border: 1px solid var(--divider);
-  border-radius: var(--radius-round);
+  border-radius: var(--radius-tag);
   background: var(--surface-inset);
   color: var(--muted);
   font: var(--font-code);
@@ -757,7 +757,7 @@
 .plugin-detail-badge {
   padding: 2px var(--space-2);
   border: 1px solid var(--divider);
-  border-radius: var(--radius-round);
+  border-radius: var(--radius-tag);
   background: var(--surface-inset);
   color: var(--muted);
   font-size: var(--text-caption);
@@ -862,7 +862,7 @@ button.plugin-detail-badge:hover {
   align-items: center;
   padding: 2px var(--space-2);
   border: 1px solid var(--divider);
-  border-radius: var(--radius-round);
+  border-radius: var(--radius-tag);
   background: var(--surface-raised);
   color: var(--muted);
   font-size: var(--text-caption);
@@ -1048,7 +1048,7 @@ button.plugin-detail-badge:hover {
   align-items: center;
   padding: 1px var(--space-2);
   border: 1px solid var(--divider);
-  border-radius: var(--radius-round);
+  border-radius: var(--radius-tag);
   background: var(--surface);
   color: var(--faint);
   font-size: var(--text-caption);
@@ -1119,3 +1119,91 @@ button.plugin-detail-badge:hover {
 @media (prefers-reduced-motion: reduce) {
   .plugin-package-card { transition: none; }
 }
+
+.plugin-detail-drawer[data-page] { --page-inset: var(--page-list); }
+.plugin-detail-drawer[data-page] .plugin-detail-drawer-head {
+  grid-template-columns: var(--page-inset) minmax(0, 1fr) var(--page-inset);
+  padding: 0;
+  column-gap: 0;
+  background: var(--studio-surface);
+}
+.plugin-detail-drawer[data-page] .plugin-detail-drawer-head > * { grid-column: 2; min-width: 0; }
+.plugin-detail-drawer[data-page] .plugin-detail-drawer-head > .plugin-drawer-topbar { grid-column: 1 / -1; }
+.plugin-detail-drawer[data-page] .plugin-detail-drawer-body {
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-5);
+  padding: var(--page-gap) var(--page-inset);
+}
+.plugin-detail-drawer[data-page] .plugin-detail-summary { max-width: var(--content); font: var(--font-body); }
+.plugin-detail-drawer[data-page] .plugin-version-card {
+  padding: var(--space-5);
+  background: var(--studio-surface);
+  border-color: var(--divider);
+}
+.plugin-detail-drawer[data-page] .plugin-version-card :is(h3, h4) { font: var(--font-subtitle); }
+.plugin-detail-drawer[data-page] .plugin-version-card dt { font-size: var(--text-label); }
+.plugin-detail-drawer[data-page] .plugin-version-card dd { font: var(--font-body); }
+.plugin-detail-drawer[data-page] .plugin-resource-list {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 390px), 1fr));
+  gap: var(--space-4);
+  border: 0;
+  align-items: start;
+}
+.plugin-detail-drawer[data-page] .plugin-resource-list .plugin-resource-block {
+  padding: var(--space-4);
+  border: 1px solid var(--divider);
+  background: var(--studio-surface);
+  border-radius: var(--radius-card);
+  overflow-wrap: anywhere;
+}
+@container studio-detail (min-width: 980px) {
+  .plugin-detail-drawer[data-page] .plugin-detail-drawer-head {
+    grid-template-columns: var(--page-inset) minmax(0, 1fr) minmax(0, max-content) var(--page-inset);
+  }
+  .plugin-detail-drawer[data-page] .plugin-detail-drawer-head > .plugin-drawer-actionbar {
+    grid-area: 2 / 3;
+    max-width: 410px;
+    margin-inline-start: var(--space-4);
+    justify-content: end;
+  }
+  .plugin-detail-drawer[data-page] .plugin-detail-drawer-head > :is(.plugin-detail-badges, .plugin-drawer-tabs) {
+    grid-column: 2 / 4;
+  }
+}
+
+.pi-side-drawer[data-page] .plugin-package-dialog { --page-inset: var(--page-list); }
+.pi-side-drawer[data-page] .plugin-source-list {
+  margin: 0;
+  padding: 0 var(--space-5);
+  background: var(--studio-surface);
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-card);
+}
+.pi-side-drawer[data-page] .plugin-source-list > li { padding-block: var(--space-4); }
+.pi-side-drawer[data-page] .plugin-source-list li > div:first-child { gap: var(--space-2); }
+
+.plugin-detail-drawer:not([data-page]) {
+  .plugin-detail-drawer-head {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-2);
+    padding: var(--space-2) var(--drawer-gutter) 0;
+    background: var(--studio-surface);
+  }
+  .plugin-drawer-topbar { min-height: var(--space-8); }
+  .plugin-drawer-id-group { flex-wrap: nowrap; }
+  .plugin-drawer-source-meta { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .plugin-drawer-actionbar-main:empty { display: none; }
+  .plugin-detail-drawer-body { padding: var(--drawer-gutter); }
+  .plugin-version-card { padding: var(--space-3); background: var(--studio-surface); }
+  .plugin-version-grid > div { min-width: 0; overflow-wrap: anywhere; }
+}
+.pi-side-drawer:not([data-page]) .plugin-source-list {
+  padding-inline: var(--space-3);
+  margin: 0;
+  background: var(--studio-surface);
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-card);
+  grid-template-columns: minmax(0, 1fr);
+}
+.pi-side-drawer:not([data-page]) .plugin-source-list > li { padding-block: var(--space-3); gap: var(--space-2); }
+.pi-side-drawer:not([data-page]) .plugin-source-list code { color: var(--muted); font-size: var(--text-description); }

@@ -44,11 +44,12 @@ function imageExtension(src: string): string {
   return pathname.match(/\.([a-z0-9]{2,5})(?:[?#]|$)/i)?.[1]?.toLowerCase() || 'png';
 }
 
-export function ConversationImagePreview({ images, index, onClose, onIndexChange }: {
+export function ConversationImagePreview({ images, index, onClose, onIndexChange, portalRoot }: {
   images: ConversationImage[];
   index: number;
   onClose: () => void;
   onIndexChange: (index: number) => void;
+  portalRoot?: HTMLElement | null;
 }) {
   const activeImage = images[index];
   const [contextMenu, setContextMenu] = useState<ImageContextMenuState | null>(null);
@@ -65,12 +66,17 @@ export function ConversationImagePreview({ images, index, onClose, onIndexChange
   }, [activeImage]);
   if (!activeImage) return null;
   const hasMultipleImages = images.length > 1;
+  const meaningfulTitle = (alt?: string) => {
+    const trimmed = (alt || '').trim();
+    if (!trimmed || trimmed === '画板配图' || trimmed === '图片' || /^图片\s*\d+$/.test(trimmed)) return undefined;
+    return trimmed;
+  };
   const slides = images.map((image, imageIndex) => ({
     src: image.src,
     alt: image.alt || `图片 ${imageIndex + 1}`,
     thumbnail: image.src,
-    title: image.alt || undefined,
-    description: images.length > 1 ? `第 ${imageIndex + 1} 张，共 ${images.length} 张` : undefined,
+    title: meaningfulTitle(image.alt),
+    description: undefined,
     download: {
       url: image.src,
       filename: `pi-studio-image-${String(imageIndex + 1).padStart(2, '0')}.${imageExtension(image.src)}`,
@@ -82,6 +88,7 @@ export function ConversationImagePreview({ images, index, onClose, onIndexChange
       close={onClose}
       index={index}
       slides={slides}
+      {...(portalRoot ? { portal: { root: portalRoot } } : {})}
       plugins={hasMultipleImages
         ? [Zoom, Thumbnails, Captions, DownloadPlugin, Fullscreen, Counter]
         : [Zoom, Captions, DownloadPlugin, Fullscreen]}
@@ -102,7 +109,7 @@ export function ConversationImagePreview({ images, index, onClose, onIndexChange
       }}
       captions={{ showToggle: false, descriptionTextAlign: 'center', descriptionMaxLines: 2 }}
       zoom={{ maxZoomPixelRatio: 2.5, zoomInMultiplier: 1.75, wheelZoomDistanceFactor: 80 }}
-      carousel={{ finite: false, padding: 56, preload: 2 }}
+      carousel={{ finite: false, padding: 64, preload: 2 }}
       animation={{ fade: 180, swipe: 240, navigation: 180, zoom: 200 }}
       controller={{ closeOnBackdropClick: true, closeOnPullDown: true, closeOnPullUp: true, closeOnEscape: true }}
       labels={{
@@ -135,7 +142,7 @@ export function ConversationImagePreview({ images, index, onClose, onIndexChange
         iconThumbnailsHidden: () => <Images className="yarl__icon" />,
         buttonPrev: hasMultipleImages ? undefined : () => null,
         buttonNext: hasMultipleImages ? undefined : () => null,
-        controls: () => <div className="studio-lightbox-hint" aria-hidden="true">
+        controls: () => <div className="studio-lightbox-hint" data-has-thumbnails={hasMultipleImages} aria-hidden="true">
           <span>拖动查看</span>
           <i />
           <span>双击或 ± 缩放</span>

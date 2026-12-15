@@ -1,3 +1,6 @@
+import { FileName, PathLabel } from '../../shared/files/PathLabel';
+import { PageLoading } from '../../shared/ui/PageLoading';
+import { FeatureEmptyState } from '../../shared/ui/StudioArtwork';
 import {
   Activity,
   AlertTriangle,
@@ -25,13 +28,12 @@ import { errorText } from '../../shared/lib/error-text';
 import { LoadingState } from '../../shared/ui/LoadingState';
 import { useToast } from '../../shared/ui/Toast';
 import { Accordion } from '../../shared/ui/Accordion';
-import { SideDrawer } from '../../shared/ui/SideDrawer';
+import { DrawerTools, SideDrawer } from '../../shared/ui/SideDrawer';
 import { Markdown } from '../../shared/markdown/Markdown';
 import { SettingsEmptyState } from '../../shared/settings/SettingsEmptyState';
-import { FilterEmptyBadge } from '../../shared/settings/SettingsEmptyVisuals';
-import { PlanHeroSculpture, PlanStageFrame, PlanWorkspaceShell } from './PlansStage';
+import { PlanStageFrame, PlanWorkspaceShell } from './PlansStage';
 import type { PlanCursor, PlanHistory, PlanRun, PlanRunActionRecord, PlanRunDetails } from '../../types/plans';
-import { runStatus, stamp, timeLabel } from './plan-display';
+import { runStatus, stamp } from './plan-display';
 import {
   ACTION_STATUS_LABELS,
   RUN_STATUS_FILTERS,
@@ -202,7 +204,6 @@ export function PlanRuns({
   if (error) {
     return (
       <PlanWorkspaceShell
-        art="runs"
         title="运行记录"
         subtitle="点击任意记录在侧滑抽屉中查阅完整 Markdown 报告、产出文件与外部动作审计"
         actions={filterControl}
@@ -216,39 +217,20 @@ export function PlanRuns({
   }
   if (!data) {
     return (
-      <div className="plans-loading-center">
-        <LoadingState variant="section">正在读取运行记录…</LoadingState>
-      </div>
+      <PageLoading onRetry={() => setRetry(n => n + 1)}>正在读取运行记录…</PageLoading>
     );
   }
   if (!items.length && !filter) {
     return (
       <PlanStageFrame>
-        <section className="ps-empty-centered">
-          <PlanHeroSculpture art="runs" />
-          <div className="ps-empty-copy">
-            <h1 className="ps-stage-title">还没有运行记录</h1>
-            <p className="ps-stage-sub">
-              计划运行后，可以在这里查看结果和生成的文件。
-            </p>
-          </div>
-          {(onCreatePlan || onBackToPlans) && (
-            <div className="ps-stage-actions">
-              {onCreatePlan && (
-                <button type="button" className="ps-cta-primary" onClick={onCreatePlan}>
-                  <Plus aria-hidden="true" />
-                  <span>新建计划</span>
-                </button>
-              )}
-              {onBackToPlans && (
-                <button type="button" className="ps-cta-glass" onClick={onBackToPlans}>
-                  <CalendarDays aria-hidden="true" />
-                  <span>前往执行日程</span>
-                </button>
-              )}
-            </div>
-          )}
-        </section>
+        <FeatureEmptyState scene="runs" title="每一次运转，都会在此留痕">
+          {onBackToPlans && <button type="button" className="ps-cta-glass" onClick={onBackToPlans}>
+            <CalendarDays aria-hidden="true" />查看执行日程
+          </button>}
+          {onCreatePlan && <button type="button" className="ps-cta-glass" data-secondary onClick={onCreatePlan}>
+            <Plus aria-hidden="true" />新建计划
+          </button>}
+        </FeatureEmptyState>
       </PlanStageFrame>
     );
   }
@@ -267,7 +249,7 @@ export function PlanRuns({
   const canNext = selectedIndex >= 0 && selectedIndex < filteredItems.length - 1;
 
   const drawerNode = activeRun ? (
-    <SideDrawer
+    <SideDrawer customHeader
       label={`${activeRun.name} 运行详情`}
       size="lg"
       className="plan-run-drawer"
@@ -276,35 +258,15 @@ export function PlanRuns({
       {({ requestClose }) => (
         <>
           <header className="plan-run-drawer-header">
-            <div className="plan-run-drawer-topbar">
+            <div className="plan-run-drawer-topbar" data-panel-bar>
               <div className="plan-run-drawer-title-row">
                 <span className="plan-run-drawer-icon" aria-hidden="true"><CalendarDays /></span>
-                <div className="plan-run-drawer-heading-copy">
-                  <div className="plan-run-drawer-name-line">
-                    <h2>{activeRun.name}</h2>
-                    <span className={`plan-state state-${activeRun.status}`}>{runStatus[activeRun.status]}</span>
-                  </div>
-                  <div className="plan-run-detail-sub">
-                    <span>{activeRun.projectCwd ? workspaceName(activeRun.projectCwd) : '独立计划'}</span>
-                    <span>·</span>
-                    <span>{activeRun.trigger === 'manual' ? '手动运行' : '定时执行'}</span>
-                    <span>·</span>
-                    <span>{activeRun.startedAt ? stamp(activeRun.startedAt) : stamp(activeRun.dueAt)}</span>
-                    {activeRun.startedAt && (
-                      <>
-                        <span>·</span>
-                        <span>耗时 {formatRunDuration(activeRun.startedAt, activeRun.finishedAt, nowTick)}</span>
-                      </>
-                    )}
-                    {activeRun.modelRef && (
-                      <>
-                        <span>·</span>
-                        <span className="plan-run-meta-mono">{activeRun.modelRef}</span>
-                      </>
-                    )}
-                  </div>
+                <div className="plan-run-drawer-name-line">
+                  <h2>{activeRun.name}</h2>
+                  <span className={`plan-state state-${activeRun.status}`}>{runStatus[activeRun.status]}</span>
                 </div>
               </div>
+              <DrawerTools />
               <button
                 ref={drawerCloseRef}
                 type="button"
@@ -315,6 +277,25 @@ export function PlanRuns({
               >
                 <X />
               </button>
+            </div>
+            <div className="plan-run-detail-sub">
+              <span>{activeRun.projectCwd ? workspaceName(activeRun.projectCwd) : '独立计划'}</span>
+              <span>·</span>
+              <span>{activeRun.trigger === 'manual' ? '手动运行' : '定时执行'}</span>
+              <span>·</span>
+              <span>{activeRun.startedAt ? stamp(activeRun.startedAt) : stamp(activeRun.dueAt)}</span>
+              {activeRun.startedAt && (
+                <>
+                  <span>·</span>
+                  <span>耗时 {formatRunDuration(activeRun.startedAt, activeRun.finishedAt, nowTick)}</span>
+                </>
+              )}
+              {activeRun.modelRef && (
+                <>
+                  <span>·</span>
+                  <span className="plan-run-meta-mono">{activeRun.modelRef}</span>
+                </>
+              )}
             </div>
 
             <div className="plan-run-drawer-actions">
@@ -408,7 +389,7 @@ export function PlanRuns({
                 )}
 
                 {activeRun.artifacts.length > 0 && (
-                  <section className="plan-run-section" aria-label="本次产出文件">
+                  <section className="plan-run-section plan-run-files" aria-label="本次产出文件">
                     <div className="plan-run-section-header">
                       <h3><Paperclip />产出文件 ({activeRun.artifacts.length})</h3>
                     </div>
@@ -422,7 +403,7 @@ export function PlanRuns({
                           onClick={() => void openArtifact(activeRun.id, artifact.path)}
                         >
                           <FileText size={14} />
-                          <span className="plan-artifact-chip-name">{artifact.name}</span>
+                          <FileName className="plan-artifact-chip-name" name={artifact.name} />
                           <span className="plan-artifact-chip-meta">
                             {artifact.kind === 'created' ? '新建' : '修改'} · {formatArtifactSize(artifact.size)}
                           </span>
@@ -432,7 +413,7 @@ export function PlanRuns({
                   </section>
                 )}
 
-                <section className="plan-run-section" aria-label="运行报告">
+                <section className="plan-run-section plan-run-report" aria-label="运行报告">
                   <div className="plan-run-section-header">
                     <h3><FileText />Markdown 报告</h3>
                     {activeReport && (
@@ -468,13 +449,13 @@ export function PlanRuns({
                       {activeRun.workdir && (
                         <div className="plan-run-snapshot-row">
                           <span>工作目录</span>
-                          <code>{activeRun.workdir}</code>
+                          <PathLabel path={activeRun.workdir} />
                         </div>
                       )}
                       {(activeRun.outputDir || activeRun.runDir) && (
                         <div className="plan-run-snapshot-row">
                           <span>产出目录</span>
-                          <code>{activeRun.outputDir || `${activeRun.runDir}/files`}</code>
+                          <PathLabel path={activeRun.outputDir || `${activeRun.runDir}/files`} />
                         </div>
                       )}
                       {activeRun.configSnapshot && (
@@ -486,7 +467,7 @@ export function PlanRuns({
                       {activeRun.configSnapshot?.readRoots?.length ? (
                         <div className="plan-run-snapshot-row">
                           <span>额外可读目录</span>
-                          <code>{activeRun.configSnapshot.readRoots.join(', ')}</code>
+                          <div>{activeRun.configSnapshot.readRoots.map(root => <PathLabel key={root} path={root} />)}</div>
                         </div>
                       ) : null}
                       {activeRun.prompt && (
@@ -625,7 +606,6 @@ export function PlanRuns({
 
   return (
     <PlanWorkspaceShell
-      art="runs"
       title="运行记录"
       count={items.length}
       subtitle="点击任意记录在侧滑抽屉中查阅完整 Markdown 报告、产出文件与外部动作审计"
@@ -723,7 +703,7 @@ export function PlanRuns({
           variant="inline"
           role="status"
           className="plan-runs-empty-filter"
-          visual={<FilterEmptyBadge />}
+          scene="search"
           title="暂无匹配记录"
           description="可调整上方状态或搜索条件。"
         />

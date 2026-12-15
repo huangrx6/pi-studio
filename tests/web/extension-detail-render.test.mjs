@@ -20,6 +20,7 @@ function compile(relative, imports = {}) {
   return context.exports;
 }
 const { ExtensionDetailDialog } = compile('../../web/src/features/extensions/ExtensionDetailDialog.tsx', {
+  '../../shared/files/PathLabel': compile('../../web/src/shared/files/PathLabel.tsx'),
   './extension-presentation': compile('../../web/src/features/extensions/extension-presentation.ts'),
   '../../shared/lib/plugin-ownership.ts': compile('../../web/src/shared/lib/plugin-ownership.ts'),
   '../../shared/ui/PackageIcon': compile('../../web/src/shared/ui/PackageIcon.tsx'),

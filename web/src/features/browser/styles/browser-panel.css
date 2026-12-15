@@ -5,9 +5,9 @@
   display: flex;
   align-items: center;
   gap: 4px;
-  padding: 8px 10px;
-  border-bottom: 1px solid var(--border);
-  background: var(--surface);
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--divider);
+  background: var(--studio-background);
 }
 .browser-toolbar .icon-button { width: var(--control-sm); height: var(--control-sm); flex: none; }
 .browser-toolbar .icon-button svg { width: var(--icon-md); height: var(--icon-md); }
@@ -22,7 +22,7 @@
   padding: 0 10px;
   border: var(--field-border-width) solid var(--border);
   border-radius: var(--radius-field);
-  background: var(--surface-soft);
+  background: var(--studio-surface);
   transition: border-color var(--transition), box-shadow var(--transition);
 }
 /* The pill owns the focus state; the bare input must not paint its own box. */
@@ -209,6 +209,10 @@
   min-height: 0;
   margin: 0;
   padding: 6px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 2px;
   overflow: auto;
   overscroll-behavior: contain;
   list-style: none;
@@ -261,7 +265,7 @@
 }
 .browser-download-row small { color: var(--faint); font-size: var(--text-caption); }
 .browser-download-actions { display: inline-flex; flex: none; gap: 4px; }
-.browser-more-menu { display: flex; flex-direction: column; padding: 6px; }
+.browser-more-menu { display: flex; flex-direction: column; gap: 2px; padding: 6px; }
 .browser-more-menu button {
   flex-direction: row;
   align-items: center;

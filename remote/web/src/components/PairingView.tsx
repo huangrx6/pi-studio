@@ -102,7 +102,7 @@ export function PairingView({
             <p className="rc-muted">
               {progress?.phase === 'awaiting_confirm'
                 ? '请核对下方 6 组指纹与电脑弹窗一致后，点击桌面端「允许配对」。'
-                : '打开电脑端「远程控制 → 发起配对」，扫码或粘贴 27 位一次性配对码。中继仅做盲转发，不触碰任何明文。'}
+                : '在电脑端打开「能力中心 → 扫码配对」，点击「生成配对码」，然后扫码或粘贴 27 位一次性配对码。中继仅做盲转发，不触碰任何明文。'}
             </p>
           </div>
 
@@ -173,7 +173,7 @@ export function PairingView({
                 />
               </label>
 
-              {error && <div className="rc-alert rc-alert-error">{error}</div>}
+              {error && <div className="rc-alert rc-alert-error" role="alert">{error}</div>}
 
               <div className="rc-actions">
                 {busy ? (
