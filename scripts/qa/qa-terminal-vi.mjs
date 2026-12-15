@@ -42,7 +42,7 @@ try {
   page = await openToolPanel(app, page);
   page.setDefaultTimeout(15000);
   page.on('pageerror', error => errors.push(error.message));
-  await page.getByRole('button', {name:'新终端', exact:true}).click();
+  await page.getByRole('button', { name: /新终端/ }).click();
   await page.locator('.terminal-live-state').filter({ hasText: '运行中' }).waitFor();
   await page.locator('.terminal-host').click();
   await page.evaluate(() => {
