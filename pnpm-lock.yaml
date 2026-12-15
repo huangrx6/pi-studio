@@ -30,8 +30,8 @@ importers:
         specifier: 1.5.2
         version: 1.5.2
       '@earendil-works/pi-telemetry':
-        specifier: 1.5.2
-        version: 1.5.2
+        specifier: 1.10.0
+        version: 1.10.0
       '@openuidev/lang-core':
         specifier: 1.3.0
         version: 1.3.0(zod@4.6.7)
@@ -439,6 +439,10 @@ packages:
 
   '@earendil-works/pi-schema@1.5.2':
     resolution: {integrity: sha512-hJoyCXWUhsSrXY5wJo2Q4kHXUsR51pNhkJHAMkWRwVMLDRtMDPkKNaa+JlVRVqTw1hjdSxcVVaFLSDbKlaTXEQ==}
+    engines: {node: '>=22.19.0'}
+
+  '@earendil-works/pi-telemetry@1.10.0':
+    resolution: {integrity: sha512-70R8gy/oSRns1e58w1JJQiQjOtWcUdd7+uw5JJmtwRXkPZRsQGsJsmrZVs2qzlzadUKv8eNS9H7E4odUTXIqHw==}
     engines: {node: '>=22.19.0'}
 
   '@earendil-works/pi-telemetry@1.5.2':
@@ -4893,6 +4897,8 @@ snapshots:
       cross-spawn: 7.0.6
 
   '@earendil-works/pi-schema@1.5.2': {}
+
+  '@earendil-works/pi-telemetry@1.10.0': {}
 
   '@earendil-works/pi-telemetry@1.5.2': {}
 
