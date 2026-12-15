@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://pi.studio/schemas/pi-studio.extension.install-state.schema.json",
-  "title": "Pi Studio Extension Install State",
+  "title": "Weave Extension Install State",
   "description": "Private installer state. Code, state, and extension data use separate roots.",
   "type": "object",
   "additionalProperties": false,

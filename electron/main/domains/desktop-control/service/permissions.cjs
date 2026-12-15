@@ -2,7 +2,7 @@
  * macOS system permission checks for desktop observation and constrained actions.
  *
  * On macOS, permissions belong to the standalone "Pi Studio Computer Use.app" helper
- * (`dev.pi.studio.computer-use`) rather than the entire Pi Studio Electron app.
+ * (`dev.pi.studio.computer-use`) rather than the entire Weave Electron app.
  */
 const { shell } = require('electron');
 const {
@@ -15,7 +15,7 @@ const win32Adapter = require('./platform/win32.cjs');
 const SCREEN_PREF_URL = 'x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture';
 const ACCESSIBILITY_PREF_URL = 'x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility';
 const WIN32_PRIVACY_URL = 'ms-settings:privacy';
-const KEYBOARD_DENIED_MESSAGE = `macOS 拒绝了「${HELPER_DISPLAY_NAME}」通过 osascript 向 System Events 发送按键（1002）。请在系统设置的「隐私与安全性 → 辅助功能」中检查该辅助应用的授权，然后在 Pi Studio 的「电脑操控」设置中刷新权限。`;
+const KEYBOARD_DENIED_MESSAGE = `macOS 拒绝了「${HELPER_DISPLAY_NAME}」通过 osascript 向 System Events 发送按键（1002）。请在系统设置的「隐私与安全性 → 辅助功能」中检查该辅助应用的授权，然后在 Weave 的「电脑操控」设置中刷新权限。`;
 
 // AXIsProcessTrusted() checks the helper. The osascript/System Events keyboard
 // path is verified only when it actually dispatches a user's requested action.
@@ -177,7 +177,7 @@ async function assertDesktopPermissions(kind = 'read', deps = {}) {
 
   if (needsScreen && status.screenRecording !== 'granted') {
     const error = new Error(
-      `屏幕录制权限未授予。请在系统设置中允许「${HELPER_DISPLAY_NAME}」录制屏幕后刷新状态并重试（无需重启 Pi Studio）。`,
+      `屏幕录制权限未授予。请在系统设置中允许「${HELPER_DISPLAY_NAME}」录制屏幕后刷新状态并重试（无需重启 Weave）。`,
     );
     error.code = 'desktop_screen_permission';
     error.status = status;
@@ -186,7 +186,7 @@ async function assertDesktopPermissions(kind = 'read', deps = {}) {
 
   if (needsAccessibility && !status.accessibility) {
     const error = new Error(
-      `辅助功能权限未授予。请在系统设置中允许「${HELPER_DISPLAY_NAME}」控制电脑后刷新状态并重试（无需重启 Pi Studio）。`,
+      `辅助功能权限未授予。请在系统设置中允许「${HELPER_DISPLAY_NAME}」控制电脑后刷新状态并重试（无需重启 Weave）。`,
     );
     error.code = 'desktop_accessibility_permission';
     error.status = status;

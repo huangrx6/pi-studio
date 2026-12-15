@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://pi.studio/schemas/pi-studio.plugin.registry.schema.json",
-  "title": "Pi Studio Plugin Registry",
-  "description": "A static, HTTPS-hostable or local plugin registry for Pi Studio marketplace discovery.",
+  "title": "Weave Plugin Registry",
+  "description": "A static, HTTPS-hostable or local plugin registry for Weave marketplace discovery.",
   "type": "object",
   "additionalProperties": false,
   "required": ["schemaVersion", "plugins"],

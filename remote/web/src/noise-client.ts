@@ -55,7 +55,7 @@ function detectPlatform(): string {
 }
 
 function defaultDeviceName(): string {
-  if (typeof navigator === 'undefined') return 'Pi Remote Web';
+  if (typeof navigator === 'undefined') return 'Weave Remote Web';
   const ua = navigator.userAgent || '';
   if (/iPhone/i.test(ua)) return 'iPhone';
   if (/iPad/i.test(ua)) return 'iPad';

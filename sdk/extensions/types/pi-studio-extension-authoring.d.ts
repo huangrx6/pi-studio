@@ -1,9 +1,9 @@
 /**
- * Pi Studio extension authoring contract, format 1.
+ * Weave extension authoring contract, format 1.
  *
  * Import concrete Durable helpers from `@earendil-works/pi-durable`. This file
  * describes the metadata, command, data-view and declarative UI layer owned by
- * Pi Studio. The renderer never imports extension code.
+ * Weave. The renderer never imports extension code.
  */
 
 import type { Extension as DurableExtension } from '@earendil-works/pi-durable';

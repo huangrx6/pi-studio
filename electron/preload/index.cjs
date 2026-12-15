@@ -629,7 +629,7 @@ contextBridge.exposeInMainWorld('piApi', {
     ipcRenderer.on('pi:conversation-event', handler);
     return () => ipcRenderer.removeListener('pi:conversation-event', handler);
   },
-  // ---- 远程控制（手机 / 异地端 → 本机 Pi Studio）----
+  // ---- 远程控制（手机 / 异地端 → 本机 Weave）----
   remoteControlState: () => ipcRenderer.invoke('pi:remote-control-state'),
   remoteControlSetConfig: (patch) => ipcRenderer.invoke('pi:remote-control-set-config', patch),
   remoteControlTestRelay: (origin) => ipcRenderer.invoke('pi:remote-control-test-relay', origin),

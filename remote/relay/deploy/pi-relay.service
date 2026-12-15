@@ -1,5 +1,5 @@
 [Unit]
-Description=Pi Studio Remote Control Relay (pi-relay)
+Description=Weave Remote Control Relay (pi-relay)
 After=network-online.target
 Wants=network-online.target
 

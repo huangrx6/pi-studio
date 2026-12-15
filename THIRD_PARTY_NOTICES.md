@@ -1,6 +1,6 @@
 # 第三方组件许可声明
 
-Pi Studio 以 MIT 许可证发布（见 [LICENSE](./LICENSE)）。安装包内含下列第三方组件，
+Weave 以 MIT 许可证发布（见 [LICENSE](./LICENSE)）。安装包内含下列第三方组件，
 它们各自保留原作者的版权与许可证。每个组件的完整许可文本随包内
 `node_modules/<组件>/LICENSE` 一同分发；本文件按许可证汇总全文，便于直接查阅。
 

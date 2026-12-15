@@ -265,7 +265,7 @@ function selfIdentity() {
       /* ignore */
     }
   }
-  if (!name) name = 'Pi Studio';
+  if (!name) name = 'Weave';
   return { name, bundleId, path: appPath };
 }
 

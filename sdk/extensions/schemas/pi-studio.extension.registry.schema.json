@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://pi.studio/schemas/pi-studio.extension.registry.schema.json",
-  "title": "Pi Studio Extension Registry",
-  "description": "A static, HTTPS-hostable extension registry for Pi Studio.",
+  "title": "Weave Extension Registry",
+  "description": "A static, HTTPS-hostable extension registry for Weave.",
   "type": "object",
   "additionalProperties": false,
   "required": [

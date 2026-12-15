@@ -1,4 +1,4 @@
-# Pi Studio Relay (pi-relay) Caddyfile
+# Weave Relay (pi-relay) Caddyfile
 # Replace relay.example.cn with your ICP-filed China domain.
 # Caddy terminates TLS on 443 and forwards /v1/* to loopback pi-relay (127.0.0.1:8787).
 # IMPORTANT: header_up overwrites X-Forwarded-For so clients cannot spoof rate-limit IPs.

@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://pi.studio/schemas/pi-studio.extension.integrity.schema.json",
-  "title": "Pi Studio Extension Integrity Manifest",
+  "title": "Weave Extension Integrity Manifest",
   "description": "Deterministic per-file integrity metadata embedded in .pi-extension.zip packages.",
   "type": "object",
   "additionalProperties": false,

@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://pi.studio/schemas/pi-studio.skill.registry.v2.schema.json",
-  "title": "Pi Studio Skill Link Catalog",
+  "title": "Weave Skill Link Catalog",
   "description": "A catalog of Agent Skill links. Entries publish an address instead of a verified ZIP, so integrity is established at install time.",
   "type": "object",
   "required": ["skills"],

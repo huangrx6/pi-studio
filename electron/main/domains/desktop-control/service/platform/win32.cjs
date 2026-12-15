@@ -488,7 +488,7 @@ async function assertNotUipiBlocked(win, deps = {}) {
     selfElevated = false;
   }
   if (!selfElevated) {
-    const err = new Error('目标窗口以管理员权限运行，受 Windows UIPI 保护，普通权限的 Pi Studio 无法操控它。');
+    const err = new Error('目标窗口以管理员权限运行，受 Windows UIPI 保护，普通权限的 Weave 无法操控它。');
     err.code = 'desktop_uipi_elevated';
     throw err;
   }

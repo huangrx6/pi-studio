@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Validate Pi Studio release notes format and emit GitHub Release metadata.
+ * Validate Weave release notes format and emit GitHub Release metadata.
  *
  * Usage:
  *   node scripts/release/validate-release-notes.mjs v0.0.21 [--write-body path] [--github-output path]

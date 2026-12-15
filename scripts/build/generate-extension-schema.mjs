@@ -295,8 +295,8 @@ const contentBlocks = [
 const schema = {
   $schema: 'https://json-schema.org/draft/2020-12/schema',
   $id: 'https://pi.studio/schemas/pi-studio.extension.schema.json',
-  title: 'Pi Studio Extension Manifest',
-  description: 'Distribution and runtime manifest for Agent and UI extensions hosted by Pi Studio.',
+  title: 'Weave Extension Manifest',
+  description: 'Distribution and runtime manifest for Agent and UI extensions hosted by Weave.',
   type: 'object',
   additionalProperties: false,
   required: ['format', 'id', 'name', 'version', 'permissions', 'contributes'],

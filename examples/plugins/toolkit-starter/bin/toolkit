@@ -8,5 +8,5 @@ if [[ "${1:-}" == "hello" ]]; then
   echo "hello from toolkit-starter plugin"
   exit 0
 fi
-echo "toolkit — example CLI from Pi Studio plugin"
+echo "toolkit — example CLI from Weave plugin"
 echo "usage: toolkit hello | toolkit --version"

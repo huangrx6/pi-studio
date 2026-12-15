@@ -1,7 +1,7 @@
 {
-  "name": "Pi Studio Remote",
-  "short_name": "Pi Remote",
-  "description": "End-to-end encrypted remote companion for Pi Studio",
+  "name": "Weave Remote",
+  "short_name": "Weave Remote",
+  "description": "End-to-end encrypted remote companion for Weave",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
