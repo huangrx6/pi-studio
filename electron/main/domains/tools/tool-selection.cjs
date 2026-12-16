@@ -241,6 +241,9 @@ function runtimeToolFilter(selection, mcp, profile, options = {}) {
       try { return Boolean(getDesktopControlPreferences().enabled); } catch { return false; }
     })();
 
+  const mountedRuntimeNames = options.mountedRuntimeNames instanceof Set ? options.mountedRuntimeNames : null;
+  const mountedMcpServers = options.mountedMcpServers instanceof Set ? options.mountedMcpServers : null;
+
   return ({ extension, tool }) => {
     if (extension.name === 'studio-browser-tools' && !browserControlEnabled) {
       return false;
@@ -250,10 +253,12 @@ function runtimeToolFilter(selection, mcp, profile, options = {}) {
     }
     if (extension.name.startsWith('studio-mcp:')) {
       const serverName = extension.name.slice('studio-mcp:'.length);
-      return mcpAllowedByProfile(profile, serverName) && enabledMcp.has(tool.name);
+      return (mcpAllowedByProfile(profile, serverName) || Boolean(mountedMcpServers?.has(serverName)))
+        && enabledMcp.has(tool.name);
     }
     const isUserExtension = userRuntimes.has(extension.name) || !builtinRuntimes.has(extension.name);
     if (isUserExtension) {
+      if (mountedRuntimeNames?.has(extension.name)) return true;
       if (extensionMode === 'none') return false;
       if (extensionMode === 'safe-only' && !safeToolKeys?.has(`${extension.name}\u0000${tool.name}`)) {
         return false;
@@ -282,14 +287,47 @@ async function runtimeSelection(options = {}) {
   const mcp = mcpSnapshot();
   const profile = resolveProfileForOptions(options, db);
   const isTemporary = options.temporary === true;
+  const mountedPluginIds = isTemporary && Array.isArray(options.mountedPluginIds)
+    ? new Set(options.mountedPluginIds.filter((id) => typeof id === 'string' && id.trim()).map((id) => id.trim()))
+    : new Set();
+  const mountedRuntimeNames = new Set();
+  const mountedMcpServers = new Set();
+  if (mountedPluginIds.size > 0) {
+    const enabledPlugins = new Map(
+      (typeof db.listPlugins === 'function' ? db.listPlugins() : [])
+        .filter((plugin) => plugin && plugin.enabled && mountedPluginIds.has(plugin.id))
+        .map((plugin) => [plugin.id, plugin]),
+    );
+    for (const plugin of enabledPlugins.values()) {
+      for (const serverName of plugin.provides?.mcp || []) {
+        if (typeof serverName === 'string' && serverName) mountedMcpServers.add(serverName);
+      }
+    }
+    const dbExtOwnerById = new Map(
+      (typeof db.listExtensions === 'function' ? db.listExtensions() : [])
+        .filter((ext) => ext?.id && ext?.ownerPluginId)
+        .map((ext) => [ext.id, ext.ownerPluginId]),
+    );
+    for (const row of extensionSnapshot.extensions) {
+      if (!row.enabled || !row.trusted || !row.available || row.scope !== 'user') continue;
+      const ownerPluginId = row.ownerPluginId || dbExtOwnerById.get(row.id) || '';
+      if (enabledPlugins.has(ownerPluginId) || enabledPlugins.has(row.id)) {
+        mountedRuntimeNames.add(runtimeExtensionName(row.id));
+      }
+    }
+  }
   const activeRuntimeNames = new Set(extensionSnapshot.extensions.flatMap((row) => {
     if (!row.enabled || !row.trusted || !row.available) return [];
     if (isTemporary && row.scope === 'project') return [];
-    if (profile.extensionMode === 'none' && row.scope !== 'builtin') return [];
+    const runtimeName = row.scope === 'builtin'
+      ? null
+      : runtimeExtensionName(row.id);
+    if (profile.extensionMode === 'none' && row.scope !== 'builtin' && !mountedRuntimeNames.has(runtimeName)) return [];
     return row.scope === 'builtin'
       ? row.manifest?.runtimeNames || [row.manifest?.runtimeName || row.id]
-      : [runtimeExtensionName(row.id)];
+      : [runtimeName];
   }));
+  for (const name of mountedRuntimeNames) activeRuntimeNames.add(name);
   if (isTemporary) {
     for (const excluded of TEMPORARY_EXCLUDED_BUILTIN_RUNTIMES) {
       activeRuntimeNames.delete(excluded);
@@ -308,7 +346,11 @@ async function runtimeSelection(options = {}) {
   }
 
   const selected = readAgentToolSelection(db);
-  const policyAllows = runtimeToolFilter(selected, mcp, profile, { extensionSnapshot });
+  const policyAllows = runtimeToolFilter(selected, mcp, profile, {
+    extensionSnapshot,
+    mountedRuntimeNames,
+    mountedMcpServers,
+  });
   const allowed = entry => policyAllows(entry) && (!options.filterTool || options.filterTool(entry));
   const enabledMcpEntries = snapshot.tools().filter((entry) => (
     entry.extension.name.startsWith('studio-mcp:') && allowed(entry)
@@ -343,8 +385,8 @@ async function runtimeSelection(options = {}) {
   };
 }
 
-async function temporaryRuntimeSelection() {
-  return runtimeSelection({ temporary: true });
+async function temporaryRuntimeSelection(options = {}) {
+  return runtimeSelection({ ...options, temporary: true });
 }
 
 async function temporaryCapabilitiesSnapshot() {

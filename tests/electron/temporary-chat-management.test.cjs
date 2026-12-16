@@ -106,6 +106,10 @@ test('migrating an existing v44 database adds temporary_chats columns before ind
     assert.equal(row.title, '旧版临时对话');
     assert.equal(row.titleSource, 'auto');
     assert.equal(row.archived, false);
+    assert.deepEqual(row.mountedPlugins, []);
+    const updated = migrated.updateTemporaryChat('legacy-1', { mountedPlugins: ['studio.ppt-studio', 'studio.ppt-studio'] });
+    assert.deepEqual(updated.mountedPlugins, ['studio.ppt-studio']);
+    assert.deepEqual(migrated.getTemporaryChat('legacy-1').mountedPlugins, ['studio.ppt-studio']);
     const idx = migrated.db.prepare(
       "SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'temporary_chats_archived_updated_idx'",
     ).get();

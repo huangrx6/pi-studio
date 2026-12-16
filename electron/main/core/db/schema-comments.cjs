@@ -240,6 +240,7 @@ const fields = {
   group_name: '分组名称',
   harness_id: '执行框架标识',
   has_images: '是否包含图片',
+  mounted_plugins_json: '会话按需挂载插件列表 JSON',
   has_tmux: '是否支持终端复用',
   head: '头部标记',
   headers: '请求头',

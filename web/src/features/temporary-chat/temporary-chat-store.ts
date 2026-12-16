@@ -1,4 +1,4 @@
-import type { ChatMessage } from '../../types/chat-types';
+import type { ChatMessage, TemporaryMountedPlugin } from '../../types/chat-types';
 import { createEmptyModelSelection, type ModelSelection } from '../../types/model-types.ts';
 import { errorText } from '../../shared/lib/error-text.ts';
 import { normalizeComposerText } from '../conversation/composer/references.ts';
@@ -9,6 +9,7 @@ export type TemporaryState = {
   messages: ChatMessage[];
   draft: string;
   images: TemporaryImage[];
+  mountedPlugins: TemporaryMountedPlugin[];
   selection: ModelSelection;
   modelSettled: boolean;
   busy: boolean;
@@ -44,7 +45,7 @@ export function subscribeBusyTemporaryIds(listener: () => void) {
 export function getBusyTemporaryIdsSnapshot(): ReadonlySet<string> {
   return busyIdsSnapshot;
 }
-const pendingSeeds = new Map<string, { draft: string; autoSubmit: boolean }>();
+const pendingSeeds = new Map<string, { draft: string; autoSubmit: boolean; mountedPlugins: TemporaryMountedPlugin[] }>();
 const pendingHistory = new Set<string>();
 const reading = new Map<string, symbol>();
 const canvasChats = new Set<string>();
@@ -52,9 +53,42 @@ const releaseAfterReply = new Set<string>();
 let listening = false;
 let nextRun = 0;
 
-export function seedTemporaryChat(id: string, draft: string, autoSubmit = false) {
-  if (chats.has(id)) updateTemporary(id, { draft, autoSubmit });
-  else pendingSeeds.set(id, { draft, autoSubmit });
+function mergeMountedPlugins(
+  current: readonly TemporaryMountedPlugin[] = [],
+  incoming: readonly TemporaryMountedPlugin[] = [],
+): TemporaryMountedPlugin[] {
+  const byId = new Map<string, TemporaryMountedPlugin>();
+  for (const item of current) {
+    if (item?.id) byId.set(item.id, item);
+  }
+  for (const item of incoming) {
+    if (!item?.id) continue;
+    const prev = byId.get(item.id);
+    byId.set(item.id, {
+      id: item.id,
+      name: item.name || prev?.name || item.id,
+      ...(item.iconDataUrl || prev?.iconDataUrl ? { iconDataUrl: item.iconDataUrl || prev?.iconDataUrl } : {}),
+    });
+  }
+  return [...byId.values()];
+}
+
+export function seedTemporaryChat(
+  id: string,
+  draft: string,
+  autoSubmit = false,
+  mountedPlugins: TemporaryMountedPlugin[] = [],
+) {
+  if (chats.has(id)) {
+    const existing = chats.get(id)!;
+    updateTemporary(id, {
+      draft,
+      autoSubmit,
+      mountedPlugins: mergeMountedPlugins(existing.mountedPlugins, mountedPlugins),
+    });
+  } else {
+    pendingSeeds.set(id, { draft, autoSubmit, mountedPlugins: mergeMountedPlugins([], mountedPlugins) });
+  }
 }
 
 export function prepareTemporaryHistory(id: string) {
@@ -78,6 +112,7 @@ export function temporaryState(id: string, selection: ModelSelection) {
       messages: [],
       draft: seed?.draft ?? '',
       images: [],
+      mountedPlugins: seed?.mountedPlugins ?? [],
       selection,
       modelSettled: Boolean(selection.modelRef),
       busy: false,
@@ -97,6 +132,11 @@ export function temporaryState(id: string, selection: ModelSelection) {
       if (event.type === 'deleted') {
         evictTemporaryChat(event.id);
         historyChanged();
+        return;
+      }
+      if (event.type === 'plugins') {
+        const state = chats.get(event.id);
+        if (state) updateTemporary(event.id, { mountedPlugins: event.mountedPlugins || [] });
         return;
       }
       if (event.type === 'message' && event.message?.role === 'user') historyChanged();
@@ -133,7 +173,16 @@ export async function loadTemporaryRecord(id: string) {
       selection = { ...createEmptyModelSelection(), modelRef: record.modelRef, label: record.modelRef,
         thinkingLevel: record.thinkingLevel, unavailable: true, unavailableReason: errorText(error) };
     }
-    if (reading.get(id) === token) updateTemporary(id, { messages: record.messages, selection, modelSettled: true, historyStatus: 'ready', error: '' });
+    if (reading.get(id) === token) {
+      updateTemporary(id, {
+        messages: record.messages,
+        mountedPlugins: record.mountedPlugins ?? [],
+        selection,
+        modelSettled: true,
+        historyStatus: 'ready',
+        error: '',
+      });
+    }
   } catch (error) {
     if (reading.get(id) === token) updateTemporary(id, { historyStatus: 'failed', modelSettled: true, error: errorText(error) });
   } finally {
@@ -198,6 +247,25 @@ export function retainTemporaryCanvas(id: string) {
   };
 }
 
+export async function unmountTemporaryPlugin(id: string, pluginId: string) {
+  const state = chats.get(id);
+  if (!state) return;
+  const next = state.mountedPlugins.filter((plugin) => plugin.id !== pluginId);
+  const escapedId = encodeURIComponent(pluginId).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const rawEscapedId = pluginId.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const tokenPattern = new RegExp(`\\$\\[plugin:(?:${escapedId}|${rawEscapedId})\\|[^\\]\\r\\n|]+\\]\\s*`, 'gu');
+  const nextDraft = state.draft ? state.draft.replace(tokenPattern, '') : state.draft;
+  updateTemporary(id, { mountedPlugins: next, draft: nextDraft });
+  if (state.messages.length > 0 && window.piApi?.temporarySetPlugins) {
+    try {
+      const res = await window.piApi.temporarySetPlugins(id, next.map((plugin) => plugin.id));
+      if (chats.has(id)) updateTemporary(id, { mountedPlugins: res.mountedPlugins });
+    } catch (error) {
+      if (chats.has(id)) updateTemporary(id, { error: errorText(error) });
+    }
+  }
+}
+
 export async function sendTemporary(id: string) {
   const state = chats.get(id);
   if (!state || state.historyStatus !== 'ready' || !temporaryChatCanSubmit({
@@ -213,7 +281,14 @@ export async function sendTemporary(id: string) {
   const message: ChatMessage = { role: 'user', timestamp: stamp, content: [{ type: 'text', text }, ...state.images.map(image => ({ type: 'image' as const, data: image.data, mimeType: image.mimeType }))] };
   updateTemporary(id, { busy: true, error: '', draft: '', images: [], run, messages: [...state.messages, message] });
   try {
-    await window.piApi.temporaryPrompt({ id, text, images: state.images, modelRef: state.selection.modelRef, thinkingLevel: state.selection.thinkingLevel });
+    await window.piApi.temporaryPrompt({
+      id,
+      text,
+      images: state.images,
+      modelRef: state.selection.modelRef,
+      thinkingLevel: state.selection.thinkingLevel,
+      mountedPlugins: state.mountedPlugins.map((plugin) => plugin.id),
+    });
   } catch (error) {
     const current = chats.get(id);
     if (!current || current.run !== run) return;

@@ -96,7 +96,7 @@ function readableThreadPrompt(text) {
   const source = String(text || '');
   if (!source.includes('[')) return source;
   return source
-    .replace(/\$\[(?:skill|mcp|mcp-server|plugin):[^|\]\s]+\|([^|\]\s]+)\]/gu, (_, label) => {
+    .replace(/\$\[(?:skill|mcp|mcp-server|plugin):[^|\]\s]+\|([^\]\r\n|]+)\]/gu, (_, label) => {
       try { return '$' + decodeURIComponent(label); } catch { return '$' + label; }
     })
     .replace(/[@#]\[agent:[a-f0-9-]{36}\|[a-z0-9-]+\|([^\]\r\n|]+)\]/gu, (_, label) => {

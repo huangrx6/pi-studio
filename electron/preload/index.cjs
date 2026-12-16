@@ -102,6 +102,7 @@ contextBridge.exposeInMainWorld('piApi', {
   temporaryPrompt: (payload) => ipcRenderer.invoke('pi:temporary-prompt', payload),
   temporaryRename: (id, title) => ipcRenderer.invoke('pi:temporary-rename', { id, title }),
   temporaryArchive: (id, archived) => ipcRenderer.invoke('pi:temporary-archive', { id, archived }),
+  temporarySetPlugins: (id, pluginIds) => ipcRenderer.invoke('pi:temporary-set-plugins', { id, pluginIds }),
   temporaryDelete: (id) => ipcRenderer.invoke('pi:temporary-delete', id),
   temporaryStop: (id) => ipcRenderer.invoke('pi:temporary-stop', id),
   temporaryClose: (id) => ipcRenderer.invoke('pi:temporary-close', id),

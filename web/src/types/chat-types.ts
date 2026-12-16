@@ -10,6 +10,12 @@
 
 import type { ThinkingLevel } from './model-types';
 
+export interface TemporaryMountedPlugin {
+  id: string;
+  name: string;
+  iconDataUrl?: string;
+}
+
 export interface TemporaryChatSummary {
   id: string;
   title: string;
@@ -19,9 +25,11 @@ export interface TemporaryChatSummary {
   updatedAt: number;
   modelRef: string;
   thinkingLevel: ThinkingLevel;
+  mountedPlugins?: string[];
 }
 
-export interface TemporaryChatDetail extends TemporaryChatSummary {
+export interface TemporaryChatDetail extends Omit<TemporaryChatSummary, 'mountedPlugins'> {
+  mountedPlugins?: TemporaryMountedPlugin[];
   messages: ChatMessage[];
 }
 

@@ -29,6 +29,7 @@ export type OpenTemporaryChatOptions = {
   prompt?: string;
   autoSubmit?: boolean;
   title?: string;
+  mountedPlugins?: Array<{ id: string; name: string }>;
 };
 
 type ViewConnectionProps = {
@@ -255,10 +256,12 @@ function ExtensionViewConnection({
       if (payload.type === 'view:openTemporaryChat') {
         const prompt = typeof payload.prompt === 'string' ? payload.prompt.trim().slice(0, 32_000) : undefined;
         const titleText = typeof payload.title === 'string' ? payload.title.trim().slice(0, 60) : undefined;
+        const sourceId = typeof view.sourceId === 'string' ? view.sourceId.split(':')[0]?.trim() : '';
         callbacksRef.current.onOpenTemporaryChat?.({
           prompt,
           autoSubmit: payload.autoSubmit === true,
           title: titleText,
+          mountedPlugins: sourceId ? [{ id: sourceId, name: title || sourceId }] : undefined,
         });
         return;
       }

@@ -1,6 +1,6 @@
 import { PageLoading } from '../../shared/ui/PageLoading';
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { ArrowUp, ImagePlus, Mic, Square } from 'lucide-react';
+import { ArrowUp, ImagePlus, Mic, Package, Square, X } from 'lucide-react';
 import { useDictation } from '../speech/DictationProvider';
 import { InlineDictationBar } from '../speech/InlineDictationBar';
 import { JumpToLatestButton } from '../../shared/ui/JumpToLatestButton';
@@ -24,7 +24,7 @@ import { ScratchModelPicker } from './ScratchModelPicker';
 import { ModelPickerContext } from '../models/model-picker-context';
 import { createEmptyModelSelection, type ThinkingLevel } from '../../types/model-types';
 import type { StepCollapse, StepDisplay } from '../../shared/lib/preferences';
-import { loadTemporaryRecord, peekTemporary, sendTemporary, subscribeTemporary, temporaryState, updateTemporary, type TemporaryImage } from './temporary-chat-store';
+import { loadTemporaryRecord, peekTemporary, sendTemporary, subscribeTemporary, temporaryState, unmountTemporaryPlugin, updateTemporary, type TemporaryImage } from './temporary-chat-store';
 import { temporaryChatCanSubmit, temporaryChatEnterAction } from './temporary-chat-input';
 import { isNearBottom, nestedScrollableConsumesWheel, resolveLiveFollow } from '../conversation/transcript/chat-scroll.ts';
 import { errorText } from '../../shared/lib/error-text';
@@ -71,7 +71,6 @@ export function TemporaryChat({ id, savedScroll, layoutReady, onScrollPosition, 
     ? composerCapabilityCategories.length
     : suggestions.mentions.length;
   const following = useRef(true), picking = useRef(false);
-  const autoScrollFrame = useRef<number | null>(null);
   const programmedScrollTop = useRef<number | null>(null);
   const lastScrollTop = useRef(0);
   const pendingPosition = useRef<{ report: (top: number) => void; top: number }>();
@@ -171,11 +170,6 @@ export function TemporaryChat({ id, savedScroll, layoutReady, onScrollPosition, 
     updateTemporary(id, { autoSubmit: false });
     void sendTemporary(id);
   }, [id, state.autoSubmit, state.busy, state.draft, state.selection.modelRef, state.selection.unavailable]);
-  function cancelAutoScroll() {
-    if (autoScrollFrame.current === null) return;
-    cancelAnimationFrame(autoScrollFrame.current);
-    autoScrollFrame.current = null;
-  }
   function pinToBottom() {
     const node = scroll.current;
     if (!node || !following.current) return;
@@ -183,6 +177,8 @@ export function TemporaryChat({ id, savedScroll, layoutReady, onScrollPosition, 
     if (Math.abs(node.scrollTop - target) > 0.5) {
       node.scrollTop = target;
       programmedScrollTop.current = node.scrollTop;
+    } else {
+      programmedScrollTop.current = null;
     }
     lastScrollTop.current = node.scrollTop;
     setAtBottom(true);
@@ -194,7 +190,6 @@ export function TemporaryChat({ id, savedScroll, layoutReady, onScrollPosition, 
   function pauseFollow() {
     following.current = false;
     programmedScrollTop.current = null;
-    cancelAutoScroll();
   }
   function onTranscriptScroll(node: HTMLDivElement) {
     const top = node.scrollTop;
@@ -209,20 +204,13 @@ export function TemporaryChat({ id, savedScroll, layoutReady, onScrollPosition, 
     }
     programmedScrollTop.current = null;
     lastScrollTop.current = top;
-    setAtBottom(nearBottom);
-    syncOutlineFromScroll(node, nearBottom);
+    setAtBottom(following.current || nearBottom);
+    syncOutlineFromScroll(node, following.current || nearBottom);
     if (layoutReady && state.historyStatus === 'ready' && node.clientHeight > 0 && !pinned && onScrollPosition) {
       pendingPosition.current = { report: onScrollPosition, top: nearBottom ? -1 : top };
       clearTimeout(positionTimer.current);
       positionTimer.current = setTimeout(flushPosition, 160);
     }
-  }
-  function scheduleAutoScroll() {
-    if (!following.current || autoScrollFrame.current !== null) return;
-    autoScrollFrame.current = requestAnimationFrame(() => {
-      autoScrollFrame.current = null;
-      pinToBottom();
-    });
   }
   useLayoutEffect(() => {
     const node = scroll.current;
@@ -233,14 +221,20 @@ export function TemporaryChat({ id, savedScroll, layoutReady, onScrollPosition, 
     else if (layoutReady && state.historyStatus === 'ready') { node.scrollTop = savedScroll!; lastScrollTop.current = node.scrollTop; }
 
     // Observe real size changes, including streaming text, images and panel resizes.
+    // Pin synchronously inside ResizeObserver (before paint) so newly streamed lines
+    // never push the bottom status bar down for one frame before rAF snaps it back.
     const observer = new ResizeObserver(() => {
-      if (following.current) scheduleAutoScroll();
-      else if (isNearBottom(node, 1)) resumeFollow();
-      else setAtBottom(isNearBottom(node));
+      if (following.current) {
+        pinToBottom();
+      } else if (isNearBottom(node, 1)) {
+        resumeFollow();
+      } else {
+        setAtBottom(isNearBottom(node));
+      }
     });
     observer.observe(node);
     if (node.firstElementChild) observer.observe(node.firstElementChild);
-    return () => { observer.disconnect(); cancelAutoScroll(); };
+    return () => { observer.disconnect(); };
   }, [id, state.historyStatus, layoutReady]);
   async function addImages(files: File[]) {
     if (picking.current || state.historyStatus !== 'ready' || state.busy) return;
@@ -536,6 +530,32 @@ export function TemporaryChat({ id, savedScroll, layoutReady, onScrollPosition, 
             <div className="composer-left">
               <input ref={upload} type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden onChange={event => { if (event.target.files) void addImages([...event.target.files]); event.target.value = ''; }} />
               <button type="button" className="composer-attach-button" disabled={state.busy || !hasUsableModel} title={!hasUsableModel ? '选择可用模型后再添加图片' : state.selection.supportsImages === false ? '当前模型不支持图片' : '添加图片'} aria-label="临时聊天添加图片" onClick={() => upload.current?.click()}><ImagePlus /></button>
+              {state.mountedPlugins.length > 0 && (
+                <div className="temporary-mounted-plugins" role="group" aria-label="已挂载插件">
+                  {state.mountedPlugins.map((plugin) => (
+                    <span
+                      key={plugin.id}
+                      className="temporary-mounted-plugin"
+                      title={`已为本条临时对话挂载「${plugin.name}」插件工具`}
+                    >
+                      {plugin.iconDataUrl
+                        ? <img className="temporary-mounted-plugin-icon" src={plugin.iconDataUrl} alt="" aria-hidden="true" />
+                        : <Package className="temporary-mounted-plugin-fallback" aria-hidden="true" />}
+                      <span className="temporary-mounted-plugin-name">{plugin.name}</span>
+                      <button
+                        type="button"
+                        className="temporary-mounted-plugin-remove"
+                        disabled={state.busy}
+                        aria-label={`取消挂载 ${plugin.name}`}
+                        title={`取消挂载 ${plugin.name}`}
+                        onClick={() => void unmountTemporaryPlugin(id, plugin.id)}
+                      >
+                        <X aria-hidden="true" />
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              )}
             </div>
             <div className="composer-right">
               <ScratchModelPicker key={id} selection={state.selection} disabled={state.busy} onChoose={chooseModel} />

@@ -7,6 +7,7 @@ const {
   temporaryPrompt,
   renameTemporaryChat,
   setTemporaryChatArchived,
+  setTemporaryMountedPlugins,
   deleteTemporaryChat,
   stopTemporary,
   closeTemporary,
@@ -21,6 +22,7 @@ function registerTemporaryChatIpc() {
   ipcMain.handle('pi:temporary-model', (_event, payload) => temporaryModel(payload));
   ipcMain.handle('pi:temporary-rename', (_event, { id, title } = {}) => renameTemporaryChat(id, title));
   ipcMain.handle('pi:temporary-archive', (_event, { id, archived } = {}) => setTemporaryChatArchived(id, archived));
+  ipcMain.handle('pi:temporary-set-plugins', (_event, { id, pluginIds } = {}) => setTemporaryMountedPlugins(id, pluginIds));
   ipcMain.handle('pi:temporary-delete', (event, id) => deleteTemporaryChat(event.sender.id, id));
   ipcMain.handle('pi:temporary-prompt', async (event, payload) => {
     const owner = event.sender.id;

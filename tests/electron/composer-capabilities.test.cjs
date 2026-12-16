@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const { readableCapabilityReferences, resolveCapabilityReferences } = require('../../electron/main/runtime/composer-capabilities.cjs');
+const { extractReferencedPluginIds, readableCapabilityReferences, resolveCapabilityReferences } = require('../../electron/main/runtime/composer-capabilities.cjs');
 
 test('explicit resource references bind by type and ID, reload on send and expand each resource once', () => {
   const skill = { type: 'skill', id: 'duplicate#abc', name: 'echo' };
@@ -27,6 +27,13 @@ test('explicit resource references bind by type and ID, reload on send and expan
   assert.throws(() => resolveCapabilityReferences(token(plugin), () => []), /插件当前不可用/);
   assert.throws(() => resolveCapabilityReferences('$[skill:%ZZ|bad]', catalog), /格式无效/);
   assert.deepEqual(resolveCapabilityReferences(filename + ' $PATH', () => assert.fail()), { display: filename + ' $PATH', context: '' });
+  const spaced = resolveCapabilityReferences('$[plugin:studio.excalidraw|PPT 工坊] 测试', catalog);
+  assert.equal(spaced.context, 'available plugin\n\ntrusted skill body');
+  assert.equal(readableCapabilityReferences('$[plugin:studio.excalidraw|PPT 工坊] 测试'), '$PPT 工坊 测试');
+  assert.deepEqual(
+    extractReferencedPluginIds('$[plugin:studio.ppt-studio|PPT 工坊] 和 $[plugin:studio.ppt-studio|重复] 以及 $[skill:foo|foo]'),
+    ['studio.ppt-studio'],
+  );
 });
 
 test('temporary capability catalog exposes only open plugins, MCP servers, and non-project skills', () => {
@@ -144,6 +151,10 @@ test('temporary capability catalog exposes only open plugins, MCP servers, and n
       'skill:personal-skill',
       'skill:writing-style',
     ]);
+    const withMountable = composerCapabilityCatalog('', selection, { temporary: true, includeMountablePlugins: true })
+      .map(row => `${row.option.type}:${row.option.name}`);
+    assert.ok(withMountable.includes('plugin:未开放插件'));
+    assert.ok(!withMountable.includes('plugin:已停用插件'));
   } finally {
     Module._load = originalLoad;
     if (cached) require.cache[targetPath] = cached;

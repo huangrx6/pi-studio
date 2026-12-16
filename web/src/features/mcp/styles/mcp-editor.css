@@ -78,6 +78,13 @@
 .mcp-editor-test-summary strong { color: var(--success); font-size: var(--text-label); font-weight: var(--weight-semibold); }
 .mcp-editor-test-summary[data-state="error"] strong { color: var(--error); }
 .mcp-editor-test-result p { margin: 0; line-height: var(--leading-body); white-space: pre-wrap; overflow-wrap: anywhere; }
+.mcp-editor-test-result .pi-accordion[open] > .pi-accordion-trigger {
+  background: var(--surface-hover);
+}
+.mcp-editor-test-result .pi-accordion[open] > .pi-accordion-trigger .pi-accordion-badge {
+  background: var(--surface-raised);
+  color: var(--text);
+}
 .mcp-editor-test-tools { display: grid; max-height: 260px; overflow-y: auto; margin-top: var(--space-2); }
 .mcp-editor-test-tools > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-2); padding: var(--space-2) 0; border-top: 1px solid var(--divider); }
 .mcp-editor-test-tools code { color: var(--text); font: var(--text-code)/var(--leading-body) var(--mono); overflow-wrap: anywhere; }

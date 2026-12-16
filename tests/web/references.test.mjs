@@ -49,6 +49,14 @@ test('typed capabilities preserve exact identity across drafts, transcript, plai
   assert.deepEqual(splitComposerText(readComposerDraft(drafts, key).text, new Set()).filter(s => s.kind === 'token').map(s => s.reference), references);
   assert.deepEqual(extractComposerMentions(text), [path]);
   assert.equal(readableComposerReferences(text), '$同名 | [技能] $示例 $示例/echo $Excalidraw ' + file);
+  const rawSpacedPlugin = '$[plugin:studio.ppt-studio|PPT 工坊] 制作演示文稿';
+  assert.deepEqual(splitComposerText(rawSpacedPlugin, new Set())[0], {
+    kind: 'token',
+    text: '$[plugin:studio.ppt-studio|PPT 工坊]',
+    tokenKind: 'plugin',
+    reference: { kind: 'plugin', token: '$[plugin:studio.ppt-studio|PPT 工坊]', capabilityId: 'studio.ppt-studio', label: 'PPT 工坊' },
+  });
+  assert.equal(readableComposerReferences(rawSpacedPlugin), '$PPT 工坊 制作演示文稿');
 });
 test('composer references keep paths with spaces inside one highlighted token', () => {
   const token = formatFileReference('02 Areas/饭撒的发生地/');

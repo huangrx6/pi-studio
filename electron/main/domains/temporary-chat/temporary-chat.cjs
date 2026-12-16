@@ -23,9 +23,11 @@ const { temporarySafeExtensions } = require('../extensions/index.cjs');
 const { temporaryRuntimeSelection } = require('../tools/index.cjs');
 const {
   composerCapabilityCatalog,
+  extractReferencedPluginIds,
   readableCapabilityReferences,
   resolveCapabilityReferences,
 } = require('../../runtime/composer-capabilities.cjs');
+const { readPluginIcon } = require('../plugins/index.cjs');
 const { evaluateTemporaryToolCall, requestPolicyConfirmation } = require('../permissions/index.cjs');
 const { redactToolSecrets, resolveToolSecrets } = require('../secrets/index.cjs');
 const { CODING_RULES, toolGuidance } = require('../harness/index.cjs');
@@ -207,11 +209,62 @@ function syncTemporarySafeExtensions(runtime) {
   };
 }
 
-async function resolveTemporaryCapabilities(runtime, durableRuntime) {
+function resolveMountablePluginIds(candidates = [], db = getStudioDatabase()) {
+  if (!Array.isArray(candidates) || candidates.length === 0) return [];
+  const plugins = typeof db.listPlugins === 'function' ? db.listPlugins() : [];
+  const enabledById = new Map(
+    plugins.filter((plugin) => plugin?.id && plugin.enabled).map((plugin) => [plugin.id, plugin]),
+  );
+  if (enabledById.size === 0) return [];
+  const extToPlugin = new Map(
+    (typeof db.listExtensions === 'function' ? db.listExtensions() : [])
+      .filter((ext) => ext?.id && ext?.ownerPluginId)
+      .map((ext) => [ext.id, ext.ownerPluginId]),
+  );
+  const resolved = [];
+  const seen = new Set();
+  for (const raw of candidates) {
+    const token = typeof raw === 'string' ? raw.trim() : '';
+    if (!token) continue;
+    const pluginId = enabledById.has(token) ? token : (extToPlugin.get(token) || '');
+    if (!pluginId || !enabledById.has(pluginId) || seen.has(pluginId)) continue;
+    seen.add(pluginId);
+    resolved.push(pluginId);
+  }
+  return resolved;
+}
+
+function mountedPluginSummaries(pluginIds = [], db = getStudioDatabase()) {
+  if (!Array.isArray(pluginIds) || pluginIds.length === 0) return [];
+  const plugins = typeof db.listPlugins === 'function' ? db.listPlugins() : [];
+  const byId = new Map(plugins.filter((plugin) => plugin?.id).map((plugin) => [plugin.id, plugin]));
+  const summaries = [];
+  const seen = new Set();
+  for (const raw of pluginIds) {
+    const id = typeof raw === 'string' ? raw.trim() : '';
+    if (!id || seen.has(id)) continue;
+    const plugin = byId.get(id);
+    if (!plugin || !plugin.enabled) continue;
+    seen.add(id);
+    const iconDataUrl = readPluginIcon(plugin.installPath, plugin.icon);
+    summaries.push({
+      id: plugin.id,
+      name: plugin.name || plugin.id,
+      ...(iconDataUrl && { iconDataUrl }),
+    });
+  }
+  return summaries;
+}
+
+function sameStringList(a = [], b = []) {
+  return a.length === b.length && a.every((value, index) => value === b[index]);
+}
+
+async function resolveTemporaryCapabilities(runtime, durableRuntime, mountedPluginIds = []) {
   if (!durableRuntime?.registry) {
     return syncTemporarySafeExtensions(runtime);
   }
-  const selection = await temporaryRuntimeSelection();
+  const selection = await temporaryRuntimeSelection({ mountedPluginIds });
   const harnessProfile = getTemporaryHarnessProfile();
   const permissionExt = selection.tools.length > 0
     ? (runtime.permissionExtension ??= createTemporaryPermissionsExtension(runtime.durable))
@@ -231,6 +284,7 @@ async function resolveTemporaryCapabilities(runtime, durableRuntime) {
   const instructions = buildHarnessInstructions(tools, harnessProfile);
   const signature = JSON.stringify({
     profileId: selection.profile.id,
+    mountedPluginIds,
     tools: selection.tools.map((tool) => tool.name),
     extensions: installedExtensions.map((ext) => ext.name),
     instructions,
@@ -250,8 +304,11 @@ async function temporaryComposerResources() {
     ? await temporaryRuntimeSelection()
     : safeExtensionSelectionEntries(temporarySafeExtensions());
   return {
-    capabilities: composerCapabilityCatalog('', selection, { temporary: true, includeIcons: true })
-      .map((row) => row.option),
+    capabilities: composerCapabilityCatalog('', selection, {
+      temporary: true,
+      includeIcons: true,
+      includeMountablePlugins: true,
+    }).map((row) => row.option),
   };
 }
 
@@ -539,7 +596,23 @@ async function temporaryRead(id) {
     for (const record of page.items) messages.push(...entryMessages(record));
     cursor = page.next;
   } while (cursor);
-  return { ...summary, messages };
+  return {
+    ...summary,
+    mountedPlugins: mountedPluginSummaries(saved.mountedPlugins),
+    messages,
+  };
+}
+
+function setTemporaryMountedPlugins(id, pluginIds = []) {
+  if (typeof id !== 'string' || !id.trim()) throw new Error('无效的临时对话标识');
+  const db = getStudioDatabase();
+  const normalized = resolveMountablePluginIds(pluginIds, db);
+  if (db.getTemporaryChat(id)) {
+    db.updateTemporaryChat(id, { mountedPlugins: normalized });
+  }
+  const summaries = mountedPluginSummaries(normalized, db);
+  broadcastTemporaryEvent({ id, type: 'plugins', mountedPlugins: summaries });
+  return { mountedPlugins: summaries };
 }
 
 async function watchConversation(entry) {
@@ -581,7 +654,12 @@ async function submitTemporary(entry, payload, input) {
   }
   if (entry.cancelled) throw new Error('消息发送已取消');
   const runtime = await openTemporaryRuntime();
-  const safeTools = await resolveTemporaryCapabilities(runtime, runtime.durableRuntime);
+  const mergedMountedPlugins = resolveMountablePluginIds([
+    ...(saved?.mountedPlugins || []),
+    ...(Array.isArray(payload.mountedPlugins) ? payload.mountedPlugins : []),
+    ...extractReferencedPluginIds(input.text),
+  ], db);
+  const safeTools = await resolveTemporaryCapabilities(runtime, runtime.durableRuntime, mergedMountedPlugins);
   const capabilities = resolveCapabilityReferences(
     input.text,
     () => composerCapabilityCatalog('', safeTools.selection, { temporary: true }),
@@ -617,15 +695,27 @@ async function submitTemporary(entry, payload, input) {
   const hasImages = input.images.length > 0;
   // Save the public-id mapping before admitting work. A crash while the model is
   // running can then always be reopened through the temporary history index.
-  if (!saved) db.createTemporaryChat({
-    id: payload.id,
-    durableId: entry.conversation.id,
-    title: Array.from(readable.replace(/\s+/g, ' ') || '图片对话').slice(0, 60).join(''),
-    titleSource: getConversationTitleSettings().enabled ? 'auto-pending' : 'auto',
-    modelRef: selection.modelRef,
-    thinkingLevel: selection.thinkingLevel,
-    hasImages,
-  });
+  if (!saved) {
+    db.createTemporaryChat({
+      id: payload.id,
+      durableId: entry.conversation.id,
+      title: Array.from(readable.replace(/\s+/g, ' ') || '图片对话').slice(0, 60).join(''),
+      titleSource: getConversationTitleSettings().enabled ? 'auto-pending' : 'auto',
+      modelRef: selection.modelRef,
+      thinkingLevel: selection.thinkingLevel,
+      hasImages,
+      mountedPlugins: mergedMountedPlugins,
+    });
+  } else if (!sameStringList(saved.mountedPlugins || [], mergedMountedPlugins)) {
+    db.updateTemporaryChat(payload.id, { mountedPlugins: mergedMountedPlugins });
+  }
+  if (mergedMountedPlugins.length > 0 || !sameStringList(saved?.mountedPlugins || [], mergedMountedPlugins)) {
+    broadcastTemporaryEvent({
+      id: payload.id,
+      type: 'plugins',
+      mountedPlugins: mountedPluginSummaries(mergedMountedPlugins, db),
+    });
+  }
   const requestId = crypto.randomUUID();
   let submission;
   try {
@@ -721,6 +811,7 @@ module.exports = {
   deleteTemporaryChat,
   renameTemporaryChat,
   setTemporaryChatArchived,
+  setTemporaryMountedPlugins,
   shutdownTemporaryChats,
   stopTemporary,
   temporaryComposerResources,

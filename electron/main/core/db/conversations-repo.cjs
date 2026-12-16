@@ -77,6 +77,28 @@ function normalizeConversationRow(row) {
   };
 }
 
+function normalizeMountedPlugins(value) {
+  if (!Array.isArray(value)) return [];
+  const seen = new Set();
+  const list = [];
+  for (const raw of value) {
+    const id = typeof raw === 'string' ? raw.trim() : '';
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+    list.push(id);
+  }
+  return list;
+}
+
+function parseMountedPlugins(raw) {
+  if (typeof raw !== 'string' || !raw.trim()) return [];
+  try {
+    return normalizeMountedPlugins(JSON.parse(raw));
+  } catch {
+    return [];
+  }
+}
+
 class ConversationsRepo {
   listTemporaryChats({ includeArchived = false } = {}) {
     const sql = includeArchived
@@ -97,20 +119,21 @@ class ConversationsRepo {
     const row = this.db.prepare(`
       SELECT id, title, title_source AS titleSource, archived, created_at AS createdAt, updated_at AS updatedAt,
              model_ref AS modelRef, thinking_level AS thinkingLevel,
-             durable_id AS durableId, has_images AS hasImages
+             durable_id AS durableId, has_images AS hasImages, mounted_plugins_json AS mountedPluginsJson
       FROM weave_temporary_chats WHERE id = ?
     `).get(id);
     if (!row) return undefined;
-    return { ...row, archived: Boolean(row.archived) };
+    const { mountedPluginsJson, ...rest } = row;
+    return { ...rest, archived: Boolean(rest.archived), mountedPlugins: parseMountedPlugins(mountedPluginsJson) };
   }
 
-  createTemporaryChat({ id, durableId, title, titleSource = 'auto', modelRef, thinkingLevel, hasImages }) {
+  createTemporaryChat({ id, durableId, title, titleSource = 'auto', modelRef, thinkingLevel, hasImages, mountedPlugins = [] }) {
     const now = Date.now();
     this.db.prepare(`
       INSERT INTO weave_temporary_chats
-        (id, durable_id, title, title_source, archived, created_at, updated_at, model_ref, thinking_level, has_images)
-      VALUES (?, ?, ?, ?, 0, ?, ?, ?, ?, ?)
-    `).run(id, durableId, title, titleSource, now, now, modelRef, thinkingLevel, Number(hasImages));
+        (id, durable_id, title, title_source, archived, created_at, updated_at, model_ref, thinking_level, has_images, mounted_plugins_json)
+      VALUES (?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?)
+    `).run(id, durableId, title, titleSource, now, now, modelRef, thinkingLevel, Number(hasImages), JSON.stringify(normalizeMountedPlugins(mountedPlugins)));
   }
 
   updateTemporaryChat(id, patch = {}) {
@@ -120,11 +143,14 @@ class ConversationsRepo {
     const titleSource = patch.titleSource !== undefined ? String(patch.titleSource) : existing.titleSource;
     const archived = patch.archived !== undefined ? (patch.archived ? 1 : 0) : (existing.archived ? 1 : 0);
     const updatedAt = patch.updatedAt !== undefined ? Number(patch.updatedAt) : existing.updatedAt;
+    const mountedPlugins = patch.mountedPlugins !== undefined
+      ? normalizeMountedPlugins(patch.mountedPlugins)
+      : existing.mountedPlugins;
     this.db.prepare(`
       UPDATE weave_temporary_chats
-      SET title = ?, title_source = ?, archived = ?, updated_at = ?
+      SET title = ?, title_source = ?, archived = ?, updated_at = ?, mounted_plugins_json = ?
       WHERE id = ?
-    `).run(title, titleSource, archived, updatedAt, id);
+    `).run(title, titleSource, archived, updatedAt, JSON.stringify(mountedPlugins), id);
     return this.getTemporaryChat(id);
   }
 

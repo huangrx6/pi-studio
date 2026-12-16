@@ -660,10 +660,16 @@ export function useTranscriptNavigation({
       }
 
       // Markdown, images, tool traces and disclosure rows can change the
-      // transcript's natural height. Those updates still need the normal
-      // coalesced follow-to-bottom pass while the reader is following live
-      // output.
-      if (contentChanged) scheduleTranscriptPin();
+      // transcript's natural height. Pin synchronously inside ResizeObserver
+      // (before paint) so newly streamed lines never push the bottom status bar
+      // down for one frame before rAF snaps it back.
+      if (contentChanged) {
+        if (autoScrollFrameRef.current) {
+          cancelAnimationFrame(autoScrollFrameRef.current);
+          autoScrollFrameRef.current = 0;
+        }
+        pinTranscriptToBottom();
+      }
     });
     observer.observe(content);
     observer.observe(viewport);

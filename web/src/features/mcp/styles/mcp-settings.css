@@ -280,6 +280,19 @@
   line-height: var(--leading-body);
   color: var(--error);
 }
+.mcp-server-error > .pi-accordion-trigger {
+  border: 1px solid var(--error-border);
+  border-radius: var(--radius-control);
+  background: var(--error-soft);
+  color: var(--error);
+}
+.mcp-server-error > .pi-accordion-trigger:hover {
+  background: color-mix(in srgb, var(--error-soft) 86%, var(--error));
+}
+.mcp-server-error > .pi-accordion-trigger > .pi-accordion-chevron {
+  color: inherit;
+  opacity: 0.8;
+}
 .mcp-server-error pre {
   max-height: 160px;
   overflow: auto;

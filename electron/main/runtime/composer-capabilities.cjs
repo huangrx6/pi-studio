@@ -5,8 +5,29 @@ const { readPluginIcon } = require('../domains/plugins/index.cjs');
 const { runtimeExtensionName } = require('../domains/extensions/index.cjs');
 
 // Another chip can contain punctuation in its filename or its role label.
-const MENTION = /(?<![A-Za-z0-9_])(?:@"(?:\\.|[^"\\])*"|[@#]\[agent:[a-f0-9-]{36}\|[a-z0-9-]+\|[^\]\r\n|]+\]|\$\[(skill|mcp|mcp-server|plugin):([^|\]\s]+)\|([^|\]\s]+)\])/gu;
+const MENTION = /(?<![A-Za-z0-9_])(?:@"(?:\\.|[^"\\])*"|[@#]\[agent:[a-f0-9-]{36}\|[a-z0-9-]+\|[^\]\r\n|]+\]|\$\[(skill|mcp|mcp-server|plugin):([^|\]\s]+)\|([^\]\r\n|]+)\])/gu;
 const LABEL = { skill: '技能', mcp: 'MCP 方法', 'mcp-server': 'MCP 服务', plugin: '插件' };
+
+function extractReferencedPluginIds(text) {
+  if (typeof text !== 'string' || !text.includes('$[')) return [];
+  const ids = [];
+  const seen = new Set();
+  for (const match of text.matchAll(MENTION)) {
+    const kind = match[1];
+    const encodedId = match[2];
+    if (kind !== 'plugin' || !encodedId) continue;
+    try {
+      const id = decodeURIComponent(encodedId).trim();
+      if (id && !seen.has(id)) {
+        seen.add(id);
+        ids.push(id);
+      }
+    } catch {
+      // Malformed references are validated in resolveCapabilityReferences.
+    }
+  }
+  return ids;
+}
 
 function readableCapabilityReferences(text) {
   if (!text.includes('$[')) return text;
@@ -43,11 +64,11 @@ function pluginDeclaresRuntimeCapabilities(plugin, extensionOwnedPluginIds, mcpO
   return declaresExtTools || declaresMcp || declaresCli;
 }
 
-function pluginCapability({ plugin, skills, methods, tools }, offered, includeIcons) {
+function pluginCapability({ plugin, skills, methods, tools }, offered, includeIcons, { allowDeferredMount = false } = {}) {
   const canRead = offered.has('read') || offered.has('bash');
   const inlineSkills = skills.length === 1 || !canRead ? skills : [];
   const cli = pluginCliEntries(plugin, offered);
-  if (!skills.length && !methods.length && !tools.length && !cli.length) return undefined;
+  if (!allowDeferredMount && !skills.length && !methods.length && !tools.length && !cli.length) return undefined;
   const iconDataUrl = includeIcons ? readPluginIcon(plugin.installPath, plugin.icon) : '';
   return {
     option: {
@@ -75,7 +96,7 @@ function pluginCapability({ plugin, skills, methods, tools }, offered, includeIc
 
 // Build options from the tools actually offered to the conversation and the
 // available skills in its workspace. Resource paths stay in the main process.
-function composerCapabilityCatalog(cwd, selection, { skills = discoverSkills(cwd).skills, includeIcons = false, temporary = false } = {}) {
+function composerCapabilityCatalog(cwd, selection, { skills = discoverSkills(cwd).skills, includeIcons = false, temporary = false, includeMountablePlugins = false } = {}) {
   const db = getStudioDatabase();
   const plugins = new Map(db.listPlugins().map(plugin => [plugin.id, { plugin, skills: [], methods: [], tools: [] }]));
   const offered = new Set((selection?.tools || [])
@@ -131,6 +152,7 @@ function composerCapabilityCatalog(cwd, selection, { skills = discoverSkills(cwd
   }
 
   let temporaryAllowedPlugins = null;
+  const mountablePluginIds = new Set();
   if (temporary) {
     temporaryAllowedPlugins = new Set();
     for (const [pluginId, resources] of plugins) {
@@ -138,7 +160,9 @@ function composerCapabilityCatalog(cwd, selection, { skills = discoverSkills(cwd
       const hasOfferedRuntime = resources.tools.length > 0
         || resources.methods.length > 0
         || pluginCliEntries(resources.plugin, offered).length > 0;
-      if (hasOfferedRuntime || !pluginDeclaresRuntimeCapabilities(resources.plugin, extensionOwnedPluginIds, mcpOwnedPluginIds)) {
+      const canMountOnDemand = includeMountablePlugins && extensionOwnedPluginIds.has(pluginId);
+      if (canMountOnDemand) mountablePluginIds.add(pluginId);
+      if (hasOfferedRuntime || canMountOnDemand || !pluginDeclaresRuntimeCapabilities(resources.plugin, extensionOwnedPluginIds, mcpOwnedPluginIds)) {
         temporaryAllowedPlugins.add(pluginId);
       }
     }
@@ -173,7 +197,9 @@ function composerCapabilityCatalog(cwd, selection, { skills = discoverSkills(cwd
     for (const resources of plugins.values()) {
       if (!resources.plugin.enabled) continue;
       if (temporary && !temporaryAllowedPlugins.has(resources.plugin.id)) continue;
-      const row = pluginCapability(resources, offered, includeIcons);
+      const row = pluginCapability(resources, offered, includeIcons, {
+        allowDeferredMount: mountablePluginIds.has(resources.plugin.id),
+      });
       if (row) rows.push(row);
     }
   }
@@ -202,4 +228,4 @@ function resolveCapabilityReferences(text, loadCatalog) {
   return { display, context: [...blocks.values()].join('\n\n') };
 }
 
-module.exports = { composerCapabilityCatalog, readableCapabilityReferences, resolveCapabilityReferences };
+module.exports = { composerCapabilityCatalog, extractReferencedPluginIds, readableCapabilityReferences, resolveCapabilityReferences };

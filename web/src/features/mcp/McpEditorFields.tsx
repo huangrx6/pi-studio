@@ -255,7 +255,7 @@ function McpEditorTestResult({ result }: { result: McpConnectionTestResult }) {
     </div>
     {result.instructions && <p>{result.instructions}</p>}
     <small>Resources {result.capabilities.resources ? `已发现 ${result.resources.length}` : '未声明'}</small>
-    {result.tools.length > 0 && <Accordion compact open={toolsOpen} onToggle={event => setToolsOpen(event.currentTarget.open)} summary="测试工具" badge={result.tools.length}>
+    {result.tools.length > 0 && <Accordion compact open={toolsOpen} onToggle={event => setToolsOpen(event.currentTarget.open)} summary="已发现工具" badge={result.tools.length}>
       {toolsOpen && <div className="mcp-editor-test-tools">{result.tools.map(tool => <div key={tool.name}>
         <code>{tool.name}</code><span>{tool.argumentCount} 参数 · {tool.exposure === 'deferred' ? '按需' : tool.exposure === 'direct' ? '直接' : '隐藏'}</span>
         {tool.description && <p>{tool.description}</p>}

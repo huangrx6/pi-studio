@@ -52,13 +52,14 @@ export function useTemporaryHistory(active: boolean) {
   useEffect(() => retainTemporaryCanvas(activeId), [activeId]);
 
   const startNew = useCallback((
-    options?: { prompt?: string; autoSubmit?: boolean },
+    options?: { prompt?: string; autoSubmit?: boolean; mountedPlugins?: Array<{ id: string; name: string }> },
     onReuseDraft?: (id: string) => void,
   ) => {
     const previous = peekTemporary(draftId.current);
-    if (options?.prompt || !previous || previous.busy || previous.messages.length) draftId.current = crypto.randomUUID();
+    const hasSeed = Boolean(options?.prompt || options?.mountedPlugins?.length);
+    if (hasSeed || !previous || previous.busy || previous.messages.length) draftId.current = crypto.randomUUID();
     else onReuseDraft?.(draftId.current);
-    if (options?.prompt) seedTemporaryChat(draftId.current, options.prompt, options.autoSubmit);
+    if (hasSeed) seedTemporaryChat(draftId.current, options?.prompt ?? '', options?.autoSubmit, options?.mountedPlugins);
     setActiveId(draftId.current);
   }, []);
 

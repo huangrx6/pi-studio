@@ -29,7 +29,7 @@ const { replaceRolePortraits } = require('./replace-role-portraits.cjs');
 const { migrateManagedPaths } = require('./managed-path-migration.cjs');
 const { migrateTableNames, installSchemaComments } = require('./schema-comments.cjs');
 
-const SCHEMA_VERSION = 59;
+const SCHEMA_VERSION = 60;
 
 class MigrationsRepo {
   backupBeforeMigration(current) {
@@ -2161,6 +2161,15 @@ class MigrationsRepo {
       }
       if (current < 59) {
         if (current > 0) migrateManagedPaths(this.db, this.filename);
+        installSchemaComments(this.db);
+      }
+      if (current < 60) {
+        const tempColumns = new Set(
+          this.db.prepare('PRAGMA table_info(weave_temporary_chats)').all().map((row) => row.name),
+        );
+        if (tempColumns.size > 0 && !tempColumns.has('mounted_plugins_json')) {
+          this.db.exec("ALTER TABLE weave_temporary_chats ADD COLUMN mounted_plugins_json TEXT NOT NULL DEFAULT '[]'");
+        }
         installSchemaComments(this.db);
       }
       this.db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`);

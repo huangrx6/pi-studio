@@ -1090,9 +1090,10 @@ declare global {
       temporaryRead(id: string): Promise<import('./chat-types').TemporaryChatDetail | null>;
       temporaryModel(payload?: { modelRef?: string; thinkingLevel?: import('./model-types').ThinkingLevel }): Promise<import('./model-types').ModelSelection>;
       temporaryComposerResources(): Promise<{ capabilities: import('./chat-types').ComposerCapability[] }>;
-      temporaryPrompt(payload: { id: string; text: string; images: { data: string; mimeType: string }[]; modelRef: string; thinkingLevel: string }): Promise<{ ok: boolean }>;
+      temporaryPrompt(payload: { id: string; text: string; images: { data: string; mimeType: string }[]; modelRef: string; thinkingLevel: string; mountedPlugins?: string[] }): Promise<{ ok: boolean }>;
       temporaryRename(id: string, title: string): Promise<import('./chat-types').TemporaryChatSummary>;
       temporaryArchive(id: string, archived: boolean): Promise<import('./chat-types').TemporaryChatSummary>;
+      temporarySetPlugins(id: string, pluginIds: string[]): Promise<{ mountedPlugins: import('./chat-types').TemporaryMountedPlugin[] }>;
       temporaryDelete(id: string): Promise<{ ok: boolean; deleted: boolean }>;
       temporaryStop(id: string): Promise<void>;
       temporaryClose(id: string): Promise<void>;
@@ -1101,6 +1102,7 @@ declare global {
         | { id: string; type: 'error'; message: string }
         | { id: string; type: 'title'; title: string }
         | { id: string; type: 'archived'; archived: boolean }
+        | { id: string; type: 'plugins'; mountedPlugins: import('./chat-types').TemporaryMountedPlugin[] }
         | { id: string; type: 'deleted' }
       ) => void): () => void;
       undoTurnDiff(payload: { sessionId: string; at: number }): Promise<void>;
