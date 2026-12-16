@@ -140,7 +140,7 @@
     "rehype-highlight": "^7.0.2",
     "remark-gfm": "^4.0.1",
     "remark-parse": "^11.0.0",
-    "simple-icons": "16.36.0",
+    "simple-icons": "16.41.0",
     "unified": "^11.0.5",
     "vite": "^6.0.0",
     "wait-on": "^8.0.1",

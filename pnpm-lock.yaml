@@ -184,8 +184,8 @@ importers:
         specifier: ^11.0.0
         version: 11.0.0(supports-color@8.1.1)
       simple-icons:
-        specifier: 16.36.0
-        version: 16.36.0
+        specifier: 16.41.0
+        version: 16.41.0
       unified:
         specifier: ^11.0.5
         version: 11.0.5
@@ -4108,8 +4108,8 @@ packages:
     resolution: {integrity: sha512-bzyZ1e88w9O1iNJbKnOlvYTrWPDl46O1bG0D3XInv+9tkPrxrN8jUUTiFlDkkmKWgn1M6CfIA13SuGqOa9Korw==}
     engines: {node: '>=14'}
 
-  simple-icons@16.36.0:
-    resolution: {integrity: sha512-+VNPPkqSOLidFeSgBKUWX4n50WPpDC09hav+BgS26anIF1oQOlGBb8LvwGR+6fYRjo+B6CiKzNBceMPkSVXANQ==}
+  simple-icons@16.41.0:
+    resolution: {integrity: sha512-29nOUWjDlGmcPn2IOPbYRsvDDPnQgtI3WHv2Fm/BD4eVe8rtdf+h07v4rAEco0B/jx9H3vsFjPbKZzrbzs/xbQ==}
     engines: {node: '>=0.12.18'}
 
   simple-update-notifier@2.0.0:
@@ -9303,7 +9303,7 @@ snapshots:
 
   signal-exit@4.1.0: {}
 
-  simple-icons@16.36.0: {}
+  simple-icons@16.41.0: {}
 
   simple-update-notifier@2.0.0:
     dependencies:
