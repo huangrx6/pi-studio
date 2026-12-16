@@ -1050,7 +1050,7 @@
 }
 
 .plan-run-drawer:not([data-page]) {
-  .plan-run-drawer-header { padding-inline: var(--drawer-gutter); grid-template-columns: minmax(0, 1fr); background: var(--studio-surface); }
+  .plan-run-drawer-header { padding-inline: var(--drawer-gutter); grid-template-columns: minmax(0, 1fr); background: var(--studio-background); }
   .plan-run-drawer-topbar { gap: var(--space-1); }
   .plan-run-drawer-body { padding: var(--drawer-gutter); }
   .plan-run-drawer-panel, .plan-run-section, .plan-run-snapshot-grid { grid-template-columns: minmax(0, 1fr); min-width: 0; }

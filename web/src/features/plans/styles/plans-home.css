@@ -1429,7 +1429,7 @@
 }
 
 .plan-detail-drawer:not([data-page]) {
-  .pdd-header { padding: var(--space-2) var(--drawer-gutter) 0; background: var(--studio-surface); }
+  .pdd-header { padding: var(--space-2) var(--drawer-gutter) 0; background: var(--studio-background); }
   .pdd-header, .pdd-panel, .pdd-section { grid-template-columns: minmax(0, 1fr); }
   .pdd-code-btn, .pdd-title-row h2 { min-width: 0; }
   .pdd-code-btn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

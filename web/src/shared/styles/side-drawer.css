@@ -117,7 +117,7 @@
   > .studio-panel-heading, > .detail-dialog > .detail-header {
     min-width: 0;
     padding-inline: var(--drawer-gutter) var(--space-2);
-    background: var(--studio-surface);
+    background: var(--studio-background);
     border-bottom: 1px solid var(--divider);
   }
   > .detail-dialog > .detail-header :is(.detail-heading, .detail-heading > div) { min-width: 0; }
@@ -136,7 +136,7 @@
   }
   > .detail-dialog > .detail-footer {
     padding: var(--space-3) var(--drawer-gutter);
-    background: var(--studio-surface);
+    background: var(--studio-background);
   }
 }
 .pi-side-drawer :is(.studio-panel-heading, .detail-header, [data-panel-bar]) .icon-button {
@@ -205,7 +205,7 @@
 .pi-side-drawer[data-page] [data-panel-bar] {
   min-height: var(--page-bar-height);
   padding-inline: max(var(--page-safe-start), var(--page-inset)) var(--page-inset);
-  background: var(--studio-surface);
+  background: var(--studio-background);
   -webkit-app-region: drag;
 }
 .pi-side-drawer[data-page][data-expanded] > .studio-panel-heading,
@@ -227,7 +227,7 @@
 }
 .pi-side-drawer[data-page] > .detail-dialog > .detail-footer {
   padding-inline: var(--page-inset);
-  background: var(--studio-surface);
+  background: var(--studio-background);
 }
 .pi-side-drawer[data-page] > .detail-dialog > .detail-header .detail-heading > div {
   min-width: 0;

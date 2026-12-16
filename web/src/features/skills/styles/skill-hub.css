@@ -99,7 +99,11 @@
   height: min(720px, 86dvh);
   max-height: 100%;
 }
-.skill-catalog-dialog .detail-header { align-items: center; flex: none; }
+.detail-dialog.skill-catalog-dialog > .detail-header {
+  align-items: center;
+  flex: none;
+  padding: var(--space-3) var(--settings-group-gap);
+}
 .skill-catalog-dialog .detail-heading { align-items: center; }
 .skill-catalog-heading { min-width: 0; }
 .skill-catalog-heading h2 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

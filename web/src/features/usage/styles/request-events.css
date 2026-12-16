@@ -1412,7 +1412,7 @@
 }
 
 .pi-side-drawer:not([data-page]) .req-detail-body {
-  .req-detail-tabs { padding-inline: var(--drawer-gutter); background: var(--studio-surface); }
+  .req-detail-tabs { padding-inline: var(--drawer-gutter); background: var(--studio-background); }
   .req-detail-scroll { padding: var(--drawer-gutter); gap: var(--space-4); grid-template-columns: minmax(0, 1fr); }
   .req-detail-section { min-width: 0; gap: var(--space-3); }
   .req-detail-section h4 { font-weight: var(--weight-semibold); }

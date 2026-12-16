@@ -1226,7 +1226,7 @@ button.plugin-detail-badge:hover {
     grid-template-columns: minmax(0, 1fr);
     gap: var(--space-2);
     padding: var(--space-2) var(--drawer-gutter) 0;
-    background: var(--studio-surface);
+    background: var(--studio-background);
   }
   .plugin-drawer-topbar { min-height: var(--space-8); }
   .plugin-drawer-id-group { flex-wrap: nowrap; }

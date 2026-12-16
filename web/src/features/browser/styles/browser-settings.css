@@ -1066,7 +1066,7 @@
 .pi-side-drawer[data-page] .browser-library-row-actions { flex-wrap: wrap; }
 
 .pi-side-drawer:not([data-page]) .browser-library-dialog {
-  .browser-library-toolbar { padding: var(--space-3) var(--drawer-gutter); gap: var(--space-2); background: var(--studio-surface); }
+  .browser-library-toolbar { padding: var(--space-3) var(--drawer-gutter); gap: var(--space-2); background: var(--studio-background); }
   .browser-library-search { flex-basis: 150px; }
   .browser-library-actions { margin-inline-start: auto; }
   .browser-library-list { background: var(--studio-surface); border: 1px solid var(--divider); border-radius: var(--radius-card); }

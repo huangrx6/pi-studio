@@ -79,7 +79,7 @@ export function SkillCatalogDialog({ catalog, catalogs, error, refreshing, onRef
     search.current?.focus();
   }
 
-  return <DetailDialog className="skill-catalog-dialog" page onClose={onClose}>
+  return <DetailDialog className="skill-catalog-dialog" onClose={onClose}>
     {close => <>
     <header className="detail-header">
       <div className="detail-heading">

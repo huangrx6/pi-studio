@@ -162,7 +162,7 @@
 }
 .pi-side-drawer[data-page] .skill-detail-hero {
   padding: var(--space-2) var(--page-inset) var(--space-4);
-  background: var(--studio-surface);
+  background: var(--studio-background);
 }
 .pi-side-drawer[data-page] .skill-detail-desc { max-width: var(--session-view-width); font: var(--font-body); }
 .pi-side-drawer[data-page] .skill-detail-hero-row h2 { font: var(--font-heading); }
@@ -176,7 +176,7 @@
 
 .pi-side-drawer:not([data-page]) .skill-detail-dialog {
   --skill-gutter: var(--drawer-gutter);
-  .skill-detail-hero { padding-block: var(--space-3); grid-template-columns: minmax(0, 1fr); background: var(--studio-surface); }
+  .skill-detail-hero { padding-block: var(--space-3); grid-template-columns: minmax(0, 1fr); background: var(--studio-background); }
   .skill-detail-path-line code { color: var(--muted); font-size: var(--text-description); }
   .skill-file-tree { background: var(--surface-subtle); max-height: min(26dvh, 185px); }
 }
