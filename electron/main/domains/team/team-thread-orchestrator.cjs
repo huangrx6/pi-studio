@@ -1037,6 +1037,7 @@ function launchThreadExecution(thread, { extraNote = '', trigger = 'dispatch', u
           branchName: worktreeInfo.branchName,
           baseBranch: worktreeInfo.baseBranch,
         });
+        emitTeamChange({ workspace: thread.workspace, kind: 'thread', id: thread.id, meta: true });
       }
 
       const freshThread = getThread(thread.id) || latestThread;
