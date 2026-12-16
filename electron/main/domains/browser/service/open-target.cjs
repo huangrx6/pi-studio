@@ -236,19 +236,8 @@ function browserPreferenceInstructions(preferences = getBrowserPreferences()) {
   ];
   if (agentControl && (web === 'workbench' || local === 'workbench')) {
     lines.push(
-      'PRIORITY: Always use the built-in Studio workbench browser tools (browser_open, browser_navigate, browser_snapshot, browser_discover_fields, browser_extract, browser_extract_pages, browser_inspect, browser_click, browser_hover, browser_type, browser_press, browser_drag, browser_scroll, browser_select, browser_batch, browser_wait, browser_viewport, browser_console, browser_network, browser_screenshot) as the PRIMARY default for web browsing, website design/motion cloning, UI verification, form interaction, keyboard/viewport testing, and console/network inspection in the conversation’s background browser workspace. The user opens the live tab when they want to watch or take over.',
-    );
-    lines.push(
-      'SPEED, DOM-FIRST & BATCHING: browser_open, browser_navigate, browser_click, browser_type, browser_select, browser_scroll, and browser_batch ALREADY return an updated compact DOM outline (or unified diff) with stable [eN] refs — act directly on those refs. For multi-step UI sequences (e.g. click + type + select + submit), prefer browser_batch(steps=[...]) or browser_type(fields=[...]) in ONE call instead of chaining round-trips. Use browser_snapshot(interactiveOnly=true) for compact clickable control trees and browser_wait(networkIdle=true) after async actions. Do NOT call browser_screenshot to read text or verify routine clicks/forms; reserve browser_screenshot (with fullPage=true when full vertical layout is needed) strictly for visual layout/theme/chart verification.',
-      'For Chromium accessibility and iframe content, use browser_snapshot(mode="ax"). To focus on an iframe, pass its AX frameRef to a new AX snapshot, then click refs inside that frame. Cross-origin iframe reads and clicks require explicit permissions for the iframe origin in Studio browser settings.',
-      'When the table or header names are unknown, call browser_discover_fields first. Inspect all candidates and retain the chosen candidateId when extracting. For orders, tables, or cards when field constraints are known, prefer browser_extract. Pass a unique scope and exact headers or row-relative selectors. Preserve the returned source coordinates and report field issues. Follow nextOffset for more rows in the current page. For an iframe, obtain a frameRef with browser_snapshot(mode="ax") first.',
-      'For authorized order collection, pass the discovered extractArgs and exact string order field to browser_extract_pages. Use next or load_more with a unique nextSelector, or infinite_scroll with the document viewport or a unique scrollSelector. Set virtualized=true only for a table with recycled rows. Use readiness and end markers when available. Unconfirmed input, ambiguity or a batch without new orders ends the run. Review the evidence without repeating the action.',
-    );
-    lines.push(
-      'WEBSITE DESIGN & MOTION EXTRACTION: When recreating or analyzing a website\'s styling, layout, animations, hover/click transitions, or scroll effects, call browser_inspect BEFORE taking extra screenshots: mode="tokens" extracts design tokens (CSS variables, normalized oklch/oklab colors, typography, spacing grid, shadows, radii, breakpoints, button/input fingerprints, SVG inventory), mode="element" reads box model + computed styles + matched cross-origin CSS rules & @keyframes for a ref, mode="motion" captures durations/easings (with spring classification), @keyframes, automatic interactiveDeltas hover transitions, and targeted hoverRef/focusRef/clickRef CSS diffs, and mode="scroll" probes sticky/fixed/parallax/reveal choreography across the page. For light/dark checks, use browser_viewport(colorScheme="light"|"dark"|"reset").',
-    );
-    lines.push(
-      'Do NOT switch to external browser MCP tools (such as Chrome DevTools MCP) when Studio workbench browser_* tools can complete the task; treat external MCP browser tools strictly as a secondary fallback only for capabilities unavailable in the workbench browser (e.g. CPU/memory performance traces or attaching to an external Chrome session).',
+      'Prefer built-in Studio workbench browser_* tools as the primary browser; use external MCP browser tools only for capabilities unavailable in the workbench browser.',
+      'Act directly on returned [eN] DOM refs, batch multi-step UI flows with browser_batch/browser_type(fields), and reserve browser_screenshot for visual verification rather than reading text.',
     );
   } else {
     lines.push('MCP tools (including a configured Chrome DevTools MCP) remain separate from bash open; follow the Studio settings above.');
@@ -258,8 +247,7 @@ function browserPreferenceInstructions(preferences = getBrowserPreferences()) {
   } else if (preferences?.linkOpenBlockExternal === false) {
     lines.push('External open blocking is disabled in settings; still follow the open-target preferences above.');
   }
-  lines.push('browser_open accepts http(s), about:blank, file:// pages, or a local page path the workbench browser can load.');
-  return lines.join(' ');
+  return lines.join('\n');
 }
 
 module.exports = {

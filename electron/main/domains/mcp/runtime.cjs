@@ -8,15 +8,20 @@
  * an in-flight tool call.
  */
 
+const { execFile } = require('node:child_process');
 const crypto = require('node:crypto');
+const fs = require('node:fs');
 const fsp = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
+const { promisify } = require('node:util');
 const { getStudioDatabase } = require('../../core/studio-db.cjs');
 const { normalizeSecureHttpUrl } = require('../../core/external-url.cjs');
 const { raceWithAbort } = require('../../core/abortable.cjs');
 const { runtimeOAuthProvider } = require('./oauth.cjs');
+
+const execFileAsync = promisify(execFile);
 
 const RUNTIME_PREFIX = 'studio-mcp:';
 const CATALOG_RUNTIME = 'studio-mcp-catalog';
@@ -192,6 +197,188 @@ function expandEnvironmentMap(value, label) {
   return expanded;
 }
 
+const LOGIN_SHELL_PATH_TIMEOUT_MS = 5_000;
+const LOGIN_SHELL_PATH_FAIL_RETRY_MS = 10_000;
+const LOGIN_SHELL_PATH_START = '__WEAVE_MCP_PATH_START__';
+const LOGIN_SHELL_PATH_END = '__WEAVE_MCP_PATH_END__';
+
+let cachedLoginShellPath = null;
+let loginShellPathPromise = null;
+let loginShellPathFailedAt = 0;
+
+function compareSemverNamesDesc(a, b) {
+  const parse = (name) => String(name || '').replace(/^v/i, '').split('.').map((n) => Number.parseInt(n, 10) || 0);
+  const pa = parse(a);
+  const pb = parse(b);
+  const len = Math.max(pa.length, pb.length);
+  for (let i = 0; i < len; i += 1) {
+    const diff = (pb[i] || 0) - (pa[i] || 0);
+    if (diff !== 0) return diff;
+  }
+  return String(b).localeCompare(String(a));
+}
+
+function extractMarkedPath(stdout) {
+  const text = String(stdout || '');
+  const start = text.indexOf(LOGIN_SHELL_PATH_START);
+  if (start < 0) return '';
+  const valueStart = start + LOGIN_SHELL_PATH_START.length;
+  const end = text.indexOf(LOGIN_SHELL_PATH_END, valueStart);
+  if (end < 0) return '';
+  return text.slice(valueStart, end).trim();
+}
+
+/**
+ * macOS/Linux GUI apps launched outside a terminal only inherit a minimal PATH
+ * (e.g. `/usr/bin:/bin:/usr/sbin:/sbin`). Probe only `$PATH` from the user's
+ * login shell — never other shell variables — so stdio MCP commands like `npx`
+ * or `uvx` work without leaking shell secrets.
+ */
+async function resolveLoginShellPath() {
+  if (
+    process.platform === 'win32'
+    || process.env.NODE_ENV === 'test'
+    || process.env.PI_STUDIO_SKIP_SHELL_ENV === '1'
+  ) {
+    return '';
+  }
+  if (cachedLoginShellPath !== null) return cachedLoginShellPath;
+  if (loginShellPathFailedAt && Date.now() - loginShellPathFailedAt < LOGIN_SHELL_PATH_FAIL_RETRY_MS) {
+    return '';
+  }
+  if (loginShellPathPromise) return loginShellPathPromise;
+
+  loginShellPathPromise = (async () => {
+    const shell = process.env.SHELL || (process.platform === 'darwin' ? '/bin/zsh' : '/bin/bash');
+    try {
+      const { stdout } = await execFileAsync(
+        shell,
+        ['-ilc', `printf "${LOGIN_SHELL_PATH_START}%s${LOGIN_SHELL_PATH_END}" "$PATH"`],
+        {
+          timeout: LOGIN_SHELL_PATH_TIMEOUT_MS,
+          maxBuffer: 64 * 1024,
+          env: process.env,
+        },
+      );
+      const resolved = extractMarkedPath(stdout);
+      cachedLoginShellPath = resolved;
+      loginShellPathFailedAt = 0;
+      return resolved;
+    } catch {
+      loginShellPathFailedAt = Date.now();
+      return '';
+    } finally {
+      loginShellPathPromise = null;
+    }
+  })();
+
+  return loginShellPathPromise;
+}
+
+function collectMcpToolchainPathEntries({
+  homeDir = os.homedir(),
+  platform = process.platform,
+  env = process.env,
+} = {}) {
+  const extras = [];
+  if (platform !== 'win32') {
+    extras.push(
+      path.join(homeDir, '.local', 'bin'),
+      path.join(homeDir, '.volta', 'bin'),
+      path.join(homeDir, '.fnm', 'current', 'bin'),
+      path.join(homeDir, '.local', 'share', 'fnm', 'aliases', 'default', 'bin'),
+    );
+    if (platform === 'darwin') {
+      extras.push(path.join(homeDir, 'Library', 'Application Support', 'fnm', 'aliases', 'default', 'bin'));
+    }
+    const nvmVersionsDir = path.join(homeDir, '.nvm', 'versions', 'node');
+    try {
+      if (fs.existsSync(nvmVersionsDir)) {
+        const versions = fs.readdirSync(nvmVersionsDir).sort(compareSemverNamesDesc);
+        for (const ver of versions.slice(0, 6)) {
+          extras.push(path.join(nvmVersionsDir, ver, 'bin'));
+        }
+      }
+    } catch {
+      // Ignore unreadable nvm directory.
+    }
+    extras.push(
+      path.join(homeDir, '.mise', 'shims'),
+      path.join(homeDir, '.asdf', 'shims'),
+      path.join(homeDir, '.bun', 'bin'),
+      path.join(homeDir, '.deno', 'bin'),
+      path.join(homeDir, '.cargo', 'bin'),
+      path.join(homeDir, 'go', 'bin'),
+      path.join(homeDir, '.npm-global', 'bin'),
+      path.join(homeDir, '.local', 'share', 'pnpm'),
+    );
+    if (platform === 'darwin') {
+      extras.push(path.join(homeDir, 'Library', 'pnpm'));
+    }
+    extras.push('/opt/homebrew/bin', '/opt/homebrew/sbin', '/usr/local/bin');
+  } else {
+    const localAppData = env.LOCALAPPDATA || path.join(homeDir, 'AppData', 'Local');
+    const appData = env.APPDATA || path.join(homeDir, 'AppData', 'Roaming');
+    extras.push(
+      path.join(appData, 'npm'),
+      path.join(localAppData, 'Programs'),
+      path.join(homeDir, '.local', 'bin'),
+      path.join(homeDir, '.volta', 'bin'),
+      path.join(homeDir, '.cargo', 'bin'),
+    );
+  }
+  return extras;
+}
+
+function findPathKey(map) {
+  for (const key of Object.keys(map || {})) {
+    if (key.toUpperCase() === 'PATH') return key;
+  }
+  return '';
+}
+
+function resolveMcpSpawnEnvironment(
+  configured = {},
+  {
+    command = '',
+    loginShellPath = '',
+    procEnv = process.env,
+    homeDir = os.homedir(),
+    platform = process.platform,
+  } = {},
+) {
+  const base = {};
+  for (const [key, entry] of Object.entries(procEnv)) {
+    if (typeof entry === 'string' && INHERITED_ENV_KEYS.has(key.toUpperCase())) {
+      base[key] = entry;
+    }
+  }
+  const configuredSorted = sortedMap(configured);
+  const sep = platform === 'win32' ? ';' : ':';
+  const configuredPathKey = findPathKey(configuredSorted);
+  const inheritedPathKey = findPathKey(base);
+  const pathKey = configuredPathKey || inheritedPathKey || 'PATH';
+
+  const split = (value) => String(value || '').split(sep).map((item) => item.trim()).filter(Boolean);
+  const commandDir = command && path.isAbsolute(command) ? [path.dirname(command)] : [];
+  const merged = [
+    ...split(configuredPathKey ? configuredSorted[configuredPathKey] : ''),
+    ...commandDir,
+    ...split(loginShellPath),
+    ...split(inheritedPathKey ? base[inheritedPathKey] : ''),
+    ...collectMcpToolchainPathEntries({ homeDir, platform, env: procEnv }),
+  ];
+  const deduped = [...new Set(merged)];
+
+  const result = {
+    ...base,
+    ...configuredSorted,
+  };
+  if (inheritedPathKey && inheritedPathKey !== pathKey) delete result[inheritedPathKey];
+  if (deduped.length > 0) result[pathKey] = deduped.join(sep);
+  return result;
+}
+
 /**
  * MCP child processes receive only runtime variables needed to locate tools and
  * write temporary files. Application secrets from Studio or the user's shell
@@ -233,7 +420,11 @@ function failureWithDiagnostics(error, transport, server, secrets) {
 async function createClient(server, Mcp) {
   const timeoutMs = Math.max(1, Number(server.timeoutSeconds) || 60) * 1_000;
   const configuredEnv = expandEnvironmentMap(server.env, '环境变量');
-  const env = mcpClientEnvironment(configuredEnv);
+  const command = server.transport === 'http' ? '' : expandHome(server.command);
+  const loginShellPath = server.transport === 'http' ? '' : await resolveLoginShellPath();
+  const env = server.transport === 'http'
+    ? mcpClientEnvironment(configuredEnv)
+    : resolveMcpSpawnEnvironment(configuredEnv, { command, loginShellPath });
   const headers = expandEnvironmentMap(server.headers, 'Header');
   const secrets = [...Object.values(configuredEnv), ...Object.values(headers)];
   // MCP connections are application-scoped. A packaged Electron process's cwd
@@ -257,7 +448,7 @@ async function createClient(server, Mcp) {
         ),
       })
     : new Mcp.StdioTransport({
-        command: expandHome(server.command),
+        command,
         args: server.args.map(expandHome),
         cwd,
         env,
@@ -999,9 +1190,11 @@ module.exports = {
     currentState: () => state,
     diagnosticTail,
     disposeMcpState,
+    extractMarkedPath,
     failureWithDiagnostics,
     mcpClientEnvironment,
     mcpToolRegistration,
+    resolveMcpSpawnEnvironment,
     retireEntry,
     scheduleReconnect,
     updateServerTools,

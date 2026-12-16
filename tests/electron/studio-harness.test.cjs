@@ -341,8 +341,9 @@ test('tool guidance reflects the tools actually offered to the model', () => {
       ],
     },
   });
-  assert.match(guidance, /read: Read a file\. Inspect files/);
-  assert.match(guidance, /edit: Replace an exact string\. Use the smallest unique replacement/);
+  assert.match(guidance, /- read: Inspect files/);
+  assert.match(guidance, /- edit: Use the smallest unique replacement/);
+  assert.doesNotMatch(guidance, /Read a file\./);
   assert.match(guidance, /independent tool calls in the same round/);
   assert.doesNotMatch(guidance, /- bash:/);
   const overridden = toolGuidance({
@@ -350,7 +351,7 @@ test('tool guidance reflects the tools actually offered to the model', () => {
   }, {
     toolGuidance: { bash: 'Prefer the repository test command.' },
   });
-  assert.match(overridden, /Run a command\. Prefer the repository test command\./);
+  assert.match(overridden, /- bash: Prefer the repository test command\./);
   assert.deepEqual(normalizeToolGuidance({
     bash: 'Run tests.',
     '__proto__': 'unsafe',

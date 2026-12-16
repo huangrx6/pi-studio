@@ -125,8 +125,10 @@ test('formatDisambiguatedFilePills filters globs and disambiguates duplicate bas
 });
 
 test('OpenUI preview takes priority while streaming, failed and archived edits preserve the last working view', () => {
-  const applied = { kind: 'diagram', outcome: 'applied', scene: { kind: 'openui', response: 'first' } };
-  const pending = { ...applied, outcome: 'pending', scene: { kind: 'openui', response: 'second' } };
+  const first = 'root = Card([h])\nh = CardHeader("旧图", "有效摘要")';
+  const second = 'root = Card([h])\nh = CardHeader("新图", "实时预览")';
+  const applied = { kind: 'diagram', outcome: 'applied', scene: { kind: 'openui', response: first } };
+  const pending = { ...applied, outcome: 'pending', scene: { kind: 'openui', response: second } };
   const event = { payload: { readingLog: [applied, pending] } };
   assert.equal(latestReadingDiagram(event), pending);
   pending.outcome = 'invalid_openui';
@@ -134,38 +136,26 @@ test('OpenUI preview takes priority while streaming, failed and archived edits p
   assert.equal(latestReadingDiagram(event), applied);
   assert.equal(isReadingDiagramPending(event), false);
 
-  // An empty Board("标题", "摘要", []) pending or applied candidate must never replace an existing valid diagram
-  const realApplied = {
+  // Legacy custom Board(...) entries degrade to original text (ignored by latestReadingDiagram)
+  const legacyBoard = {
     kind: 'diagram',
     outcome: 'applied',
-    scene: { kind: 'openui', response: 'root = Board("旧图", "有效摘要", [a])\na = Note("要点", "内容")' },
+    scene: { kind: 'openui', response: 'root = Board("旧自定义", "摘要", [a])\na = Note("要点", "内容")' },
   };
-  const emptyPending = {
-    kind: 'diagram',
-    outcome: 'pending',
-    scene: { kind: 'openui', response: 'root = Board("新图", "暂无内容", [])' },
-  };
-  assert.equal(latestReadingDiagram({ payload: { readingLog: [realApplied, emptyPending] } }), realApplied);
-
-  const nonEmptyPending = {
-    kind: 'diagram',
-    outcome: 'pending',
-    scene: { kind: 'openui', response: 'root = Board("新图", "已有正文", [a])\na = Note("首块", "完整内容")' },
-  };
-  assert.equal(latestReadingDiagram({ payload: { readingLog: [realApplied, nonEmptyPending] } }), nonEmptyPending);
+  assert.equal(latestReadingDiagram({ payload: { readingLog: [legacyBoard] } }), undefined);
 });
 
-test('a blank presentation or multiline empty header falls back without matching code examples', () => {
+test('a blank presentation or legacy custom Board header falls back to valid official OpenUI', () => {
   const good = { kind: 'diagram', outcome: 'applied', scene: { kind: 'openui',
-    response: 'root = Board("T","S",[a])\na = Code("text", "root = Board(1, [])")' } };
-  for (const response of ['', '   ', 'root = Board(\n"T", "S",\n[ ]\n)', 'root = Board("T",[])']) {
+    response: 'root = Card([h, c])\nh = CardHeader("T","S")\nc = CodeBlock("text", "root = Board(1, [])")' } };
+  for (const response of ['', '   ', 'root = Board("T", "S", [])', 'not openui']) {
     const empty = { kind: 'diagram', outcome: 'pending', scene: { kind: 'openui', response } };
     assert.equal(latestReadingDiagram({ payload: { boardPresentation: empty, readingLog: [good, empty] } }), good);
   }
 });
 
 test('canvas round projection carries live visual frames and explicit clears without reasoning', () => {
-  const frame = { kind: 'diagram', outcome: 'applied', scene: { kind: 'openui', response: 'root=Board("图","",[a])\na=Note("名称","正文")' } };
+  const frame = { kind: 'diagram', outcome: 'applied', scene: { kind: 'openui', response: 'root = Card([h])\nh = CardHeader("图","摘要")' } };
   for (const boardPresentation of [frame, null]) {
     const [round] = projectRounds([
       { kind: 'user_message', id: 'q', content: 'Q' },

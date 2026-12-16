@@ -15,6 +15,7 @@ const {
   absoluteScopedEntries,
 } = require('./store.cjs');
 const { RUNTIME_POLICY_DEFAULTS, getRuntimePolicy } = require('./runtime-policy.cjs');
+const { OPENUI_PROMPT } = require('../openui-prompt.cjs');
 
 const HARNESS_PROFILE_ID = /^[a-z0-9][a-z0-9._-]{1,63}$/;
 const RESERVED_HARNESS_PROFILE_IDS = new Set(['constructor', 'prototype']);
@@ -99,9 +100,20 @@ const DEFAULT_TEMPORARY_HARNESS_PROFILE = Object.freeze({
   customInstructions: '',
   toolGuidance: {},
 });
+const DEFAULT_OPENUI_HARNESS_PROFILE = Object.freeze({
+  id: 'studio-openui',
+  name: 'OpenUI 交互画板',
+  builtin: true,
+  icon: null,
+  sections: DEFAULT_HARNESS_SECTIONS,
+  sectionOverrides: {},
+  customInstructions: OPENUI_PROMPT,
+  toolGuidance: {},
+});
 const BUILTIN_HARNESS_PROFILES = Object.freeze({
   [DEFAULT_HARNESS_PROFILE.id]: DEFAULT_HARNESS_PROFILE,
   [DEFAULT_TEMPORARY_HARNESS_PROFILE.id]: DEFAULT_TEMPORARY_HARNESS_PROFILE,
+  [DEFAULT_OPENUI_HARNESS_PROFILE.id]: DEFAULT_OPENUI_HARNESS_PROFILE,
 });
 
 function normalizeHarnessSections(value, fallback = DEFAULT_HARNESS_SECTIONS) {
@@ -176,6 +188,7 @@ function defaultHarnessStore() {
     profiles: {
       [DEFAULT_HARNESS_PROFILE.id]: clone(DEFAULT_HARNESS_PROFILE),
       [DEFAULT_TEMPORARY_HARNESS_PROFILE.id]: clone(DEFAULT_TEMPORARY_HARNESS_PROFILE),
+      [DEFAULT_OPENUI_HARNESS_PROFILE.id]: clone(DEFAULT_OPENUI_HARNESS_PROFILE),
     },
   };
 }
@@ -194,6 +207,10 @@ function normalizeHarnessStore(value) {
   profiles[DEFAULT_TEMPORARY_HARNESS_PROFILE.id] = normalizeHarnessProfile(
     rawProfiles[DEFAULT_TEMPORARY_HARNESS_PROFILE.id],
     DEFAULT_TEMPORARY_HARNESS_PROFILE,
+  );
+  profiles[DEFAULT_OPENUI_HARNESS_PROFILE.id] = normalizeHarnessProfile(
+    rawProfiles[DEFAULT_OPENUI_HARNESS_PROFILE.id],
+    DEFAULT_OPENUI_HARNESS_PROFILE,
   );
   for (const [id, profile] of Object.entries(rawProfiles)) {
     if (Object.keys(profiles).length >= MAX_HARNESS_PROFILES) break;

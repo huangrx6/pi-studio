@@ -39,11 +39,10 @@ function hasRenderedOpenUIContent(scene?: ReadingScene): boolean {
   if (!scene) return false;
   if (scene.kind === 'html') return Boolean(scene.shellHtml || scene.html);
   if (scene.kind !== 'openui' || !scene.response) return false;
-  // An empty Board("t", "s", []) has no body blocks and must never clear an existing diagram.
   const source = scene.response.trim();
   if (!source) return false;
-  // Match the canonical header only, not a Board example inside a Code block.
-  return !/^root\s*=\s*Board\s*\(\s*"(?:[^"\\]|\\.)*"\s*,\s*(?:"(?:[^"\\]|\\.)*"\s*,\s*)?\[\s*\]\s*\)/.test(source);
+  // Only render official OpenUI programs (Card / Stack root); legacy custom Board(...) degrades to original text.
+  return /^\s*root\s*=\s*(?:Card|Stack)\s*\(/m.test(source);
 }
 
 export function latestReadingDiagram(event?: TeamThreadEvent): ReadingEdit | undefined {

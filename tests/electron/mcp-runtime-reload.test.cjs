@@ -334,3 +334,54 @@ test('runtime handoff disposes the old MCP clients without deadlocking the reloa
     true,
   );
 });
+
+test('stdio MCP spawn environment merges login shell PATH, command dir and toolchain dirs without leaking secrets', () => {
+  const fakeHome = fs.mkdtempSync(path.join(os.tmpdir(), 'pi-mcp-home-'));
+  try {
+    fs.mkdirSync(path.join(fakeHome, '.nvm', 'versions', 'node', 'v20.11.0', 'bin'), { recursive: true });
+    fs.mkdirSync(path.join(fakeHome, '.nvm', 'versions', 'node', 'v24.16.0', 'bin'), { recursive: true });
+
+    assert.equal(
+      __test.extractMarkedPath('Welcome banner\n__WEAVE_MCP_PATH_START__/custom/bin:/usr/bin__WEAVE_MCP_PATH_END__\ntrailing'),
+      '/custom/bin:/usr/bin',
+    );
+    assert.equal(__test.extractMarkedPath('no markers here'), '');
+
+    const resolved = __test.resolveMcpSpawnEnvironment(
+      { PATH: '/user/override/bin', API_KEY: 'secret-value' },
+      {
+        command: '/opt/custom-node/bin/npx',
+        loginShellPath: '/login/shell/bin:/usr/bin',
+        procEnv: {
+          PATH: '/usr/bin:/bin',
+          HOME: fakeHome,
+          UNRELATED_SECRET: 'must-not-leak',
+        },
+        homeDir: fakeHome,
+        platform: 'darwin',
+      },
+    );
+
+    assert.equal(resolved.API_KEY, 'secret-value');
+    assert.equal(resolved.UNRELATED_SECRET, undefined);
+    const entries = resolved.PATH.split(':');
+    assert.equal(entries[0], '/user/override/bin');
+    assert.equal(entries[1], '/opt/custom-node/bin');
+    assert.equal(entries[2], '/login/shell/bin');
+    assert.equal(entries[3], '/usr/bin');
+    assert.equal(entries[4], '/bin');
+    assert.equal(entries.filter((entry) => entry === '/usr/bin').length, 1);
+
+    const nvm24 = path.join(fakeHome, '.nvm', 'versions', 'node', 'v24.16.0', 'bin');
+    const nvm20 = path.join(fakeHome, '.nvm', 'versions', 'node', 'v20.11.0', 'bin');
+    assert.ok(entries.includes(nvm24), 'should include latest nvm node bin');
+    assert.ok(entries.includes(nvm20), 'should include older nvm node bin');
+    assert.ok(entries.indexOf(nvm24) < entries.indexOf(nvm20), 'newer nvm version should precede older version');
+    assert.ok(entries.includes('/opt/homebrew/bin'), 'should include homebrew bin');
+    assert.ok(entries.includes(path.join(fakeHome, '.volta', 'bin')), 'should include volta bin');
+    assert.ok(entries.includes(path.join(fakeHome, '.local', 'bin')), 'should include ~/.local/bin');
+    assert.ok(entries.includes(path.join(fakeHome, '.cargo', 'bin')), 'should include ~/.cargo/bin');
+  } finally {
+    fs.rmSync(fakeHome, { recursive: true, force: true });
+  }
+});

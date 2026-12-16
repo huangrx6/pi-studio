@@ -501,337 +501,76 @@ test('late editor response cannot replace a correction or send execution traces'
   const providerId = 'opencode-go';
   const modelId = 'deepseek-v4.1-flash';
   const api = 'openai-completions';
-  db.upsertProvider({ id:providerId, name:'OpenCode Go', baseUrl:'https://provider.invalid/v1', api, enabled:true });
-  db.upsertModel({ providerId, modelId, name:modelId, api, enabled:true, source:'custom' });
+  db.upsertProvider({ id: providerId, name: 'OpenCode Go', baseUrl: 'https://provider.invalid/v1', api, enabled: true });
+  db.upsertModel({ providerId, modelId, name: modelId, api, enabled: true, source: 'custom' });
   const { getStudioModelsRuntime, closeStudioModelsRuntime } = require('../../electron/main/domains/models/studio-models.cjs');
   const { models } = await getStudioModelsRuntime();
   const team = require('../../electron/main/domains/team/index.cjs');
   const store = require('../../electron/main/domains/team/team-thread-store.cjs');
-  const { observeReading } = require('../../electron/main/domains/team/board-observer.cjs');
-  t.after(async () => { await closeStudioModelsRuntime(); await cleanup(); });
-  team.saveTeamSettings({ boardAutoDraw:true, boardModelRef:providerId+'/'+modelId });
-  const thread = team.createThread(cwd, { title:'原文校验', isolation:'workspace' });
-  const prompt = store.appendThreadEvent(thread.id, { kind:'user_message', content:'原始提问', resolved:true });
-  const e = store.appendThreadEvent(thread.id, {
-    kind:'agent_turn', content:'测试通过后可合并。'.repeat(43), resolved:true,
-    payload:{ readingVersion:1, userEventId:prompt.id, thinking:'不得转交', steps:[{kind:'tool',summary:'隐藏命令'}] },
-  });
-  const started = Promise.withResolvers();
-  const reply = Promise.withResolvers();
-  const finished = Promise.withResolvers();
-  let calls = 0;
-  t.mock.method(models,'streamSimple',(_m,input)=>{
-    calls++;
-    started.resolve(input.messages[0].content);
-    return { async *[Symbol.asyncIterator]() {}, result: () => reply.promise };
-  });
-  const notify = () => {
-    const record = store.getThreadEvent(e.id).payload.readingLog[0];
-    if (record.outcome !== 'pending') finished.resolve(record);
-  };
-  observeReading(thread.id, e.id, 'final', notify);
-  observeReading(thread.id, e.id, 'final', notify);
-  const sent = await started.promise;
-  assert.doesNotMatch(sent,/不得转交|隐藏命令|原始提问/);
-  assert.match(sent,/测试通过后可合并/);
-  store.updateThreadEvent(e.id, {content:'校验失败，不能合并。'});
-  reply.resolve({ content:[{ type:'text', text:'root = Board("合并条件","测试通过后可合并。",[])' }] });
-  const record = await finished.promise;
-  assert.equal(record.outcome,'stale');
-  assert.equal(record.openui,undefined);
-  assert.equal(calls,1);
-  assert.equal(store.getThreadEvent(e.id).content,'校验失败，不能合并。');
-});
-
-test('OpenUI streams from the configured model, saves validated revisions and retains choices without a legacy drawing', { timeout: 15000 }, async t => {
-  const { cwd, db, cleanup } = fixture();
-  const providerId = 'opencode-go';
-  const modelId = 'deepseek-v4.1-flash';
-  const api = 'openai-completions';
-  db.upsertProvider({ id:providerId, name:'OpenCode Go', baseUrl:'https://provider.invalid/v1', api, enabled:true });
-  db.upsertModel({ providerId, modelId, name:modelId, api, enabled:true, source:'custom' });
-  const { getStudioModelsRuntime, closeStudioModelsRuntime } = require('../../electron/main/domains/models/studio-models.cjs');
-  const { models } = await getStudioModelsRuntime();
-  t.after(async () => { await closeStudioModelsRuntime(); await cleanup(); });
-  const team = require('../../electron/main/domains/team/index.cjs');
-  const store = require('../../electron/main/domains/team/team-thread-store.cjs');
-  const { generateReadingDiagramNow, cancelReading } = require('../../electron/main/domains/team/board-observer.cjs');
+  const { observeReading, generateReadingDiagramNow, cancelReading } = require('../../electron/main/domains/team/board-observer.cjs');
   const { readBoardDrawings, teamBoardUpdateCardState } = require('../../electron/main/domains/team/board-drawing.cjs');
+  t.after(async () => { await closeStudioModelsRuntime(); await cleanup(); });
   team.saveTeamSettings({ boardAutoDraw: true, boardModelRef: providerId + '/' + modelId });
-  const { id } = team.createThread(cwd, { title: 'OpenUI', isolation: 'workspace' });
-  const prompt = store.appendThreadEvent(id, { kind: 'user_message', content: '问题', resolved: true });
-  const answer = store.appendThreadEvent(id, {
-    kind: 'agent_turn', content: '两种方案可选。', resolved: true,
-    payload: { readingVersion: 1, userEventId: prompt.id, hasAnswer: true },
+  const thread = team.createThread(cwd, { title: '官方 OpenUI', isolation: 'workspace' });
+  const prompt = store.appendThreadEvent(thread.id, { kind: 'user_message', content: '两种方案对比', resolved: true });
+  const answer = store.appendThreadEvent(thread.id, {
+    kind: 'agent_turn',
+    content: '两种方案可选。',
+    resolved: true,
+    payload: { readingVersion: 1, userEventId: prompt.id, hasAnswer: true, thinking: '不得转交' },
   });
-  const header = 'root = Board("两种方案","根据业务需求选择",[a])\n';
-  let program = header + 'a = Compare("对比",[["A","体积小","速度慢"],["B","速度快","体积大"]])';
+
+  // 1. Automatic observeReading is a no-op (no extra model call).
+  let calls = 0;
+  const official = 'root = Card([hdr, tbl])\nhdr = CardHeader("两种方案", "官方预制组件")\ntbl = Table([Col("方案", ["A", "B"])])';
   const inputs = [];
-  t.mock.method(models, 'streamSimple', (_model, input) => {
+  t.mock.method(models, 'streamSimple', (_m, input) => {
+    calls++;
     inputs.push(input);
     return {
       async *[Symbol.asyncIterator]() {
-        yield { type: 'text_delta', delta: header };
-        yield { type: 'text_delta', delta: program.slice(header.length) };
+        yield { type: 'text_delta', delta: official };
       },
-      result: async () => ({ content: [{ type: 'text', text: program }] }),
+      result: async () => ({ content: [{ type: 'text', text: official }] }),
     };
   });
-  const projected = () => readBoardDrawings([store.getThreadEvent(answer.id)])[0].payload;
-  const snapshots = [];
-  const run = () => generateReadingDiagramNow(id, answer.id, () => snapshots.push(projected().readingLog.at(-1)));
-  assert.equal((await run()).ok, true);
-  assert.match(inputs[0].systemPrompt, /OpenUI Lang/);
-  assert.ok(snapshots.some(r => r.outcome === 'pending' && r.scene?.alt === '两种方案'));
-  const saved = projected().readingLog[0];
-  assert.match(saved.scene.response, /Compare/);
-  assert.ok(!saved.openui);
-  teamBoardUpdateCardState(id, { answerEventId: answer.id, patch: { chosen: { value: 'A', label: 'A' } } });
-  assert.equal(projected().boardDrawing.cardState.chosen.value, 'A');
-  program = header + 'a = Query("get",[])';
-  assert.equal((await run()).reason, 'invalid_openui');
-  assert.deepEqual(projected().readingLog[0], saved);
-  assert.equal(projected().readingLog[1].scene, undefined);
-  // A header alone is deliberately invisible. Cancel after a real block arrives.
-  program = header + 'a = Note("确认取消","新内容")';
-  await generateReadingDiagramNow(id, answer.id, () => {
-    if (projected().readingLog.at(-1).scene) cancelReading(id, answer.id);
-  });
-  assert.equal(projected().readingLog.at(-1).outcome, 'cancelled');
-  team.saveTeamSettings({ boardModelRef: 'local' });
-  assert.equal((await run()).reason, 'local');
-  assert.equal(inputs.length, 3);
-});
-
-test('OpenUI validates locally on a missing reference and only retries on an explicit redraw', { timeout: 15000 }, async t => {
-  const { cwd, db, cleanup } = fixture();
-  const providerId = 'zhipu';
-  const modelId = 'glm-5.4';
-  const api = 'openai-completions';
-  db.upsertProvider({ id: providerId, name: 'Zhipu', baseUrl: 'https://provider.invalid/v1', api, enabled: true });
-  db.upsertModel({ providerId, modelId, name: modelId, api, enabled: true, source: 'custom' });
-  const { getStudioModelsRuntime, closeStudioModelsRuntime } = require('../../electron/main/domains/models/studio-models.cjs');
-  const { models } = await getStudioModelsRuntime();
-  t.after(async () => { await closeStudioModelsRuntime(); await cleanup(); });
-  const team = require('../../electron/main/domains/team/index.cjs');
-  const store = require('../../electron/main/domains/team/team-thread-store.cjs');
-  const { generateReadingDiagramNow } = require('../../electron/main/domains/team/board-observer.cjs');
-  const { readBoardDrawings } = require('../../electron/main/domains/team/board-drawing.cjs');
-  team.saveTeamSettings({ boardAutoDraw: true, boardModelRef: providerId + '/' + modelId });
-  const { id } = team.createThread(cwd, { title: 'KV Cache', isolation: 'workspace' });
-  const prompt = store.appendThreadEvent(id, { kind: 'user_message', content: 'KV Cache 是什么', resolved: true });
-  const answer = store.appendThreadEvent(id, {
-    kind: 'agent_turn', content: 'KV Cache 用显存换计算，缓存历史 token 的 Key 和 Value。', resolved: true,
-    payload: { readingVersion: 1, userEventId: prompt.id, hasAnswer: true },
-  });
-  const broken = 'root = Board("KV Cache", "用显存换计算", [a, b])\na = Note("原理", "缓存历史 KV")';
-  const fixed = 'root = Board("KV Cache", "用显存换计算", [a])\na = Note("原理", "缓存历史 KV", "info")';
-  let output = broken;
-  const stream = t.mock.method(models, 'streamSimple', () => ({
-    async *[Symbol.asyncIterator]() { yield { type: 'text_delta', delta: output }; },
-    result: async () => ({ content: [{ type: 'text', text: output }] }),
-  }));
-  const complete = t.mock.method(models, 'completeSimple', async () => ({ content: [{ type: 'text', text: fixed }] }));
-  const res = await generateReadingDiagramNow(id, answer.id, () => {});
-  assert.equal(res.reason, 'invalid_openui');
-  assert.equal(res.detail, 'unresolved');
-  assert.equal(stream.mock.callCount(), 1);
-  assert.equal(complete.mock.callCount(), 0);
-  output = fixed;
-  assert.equal((await generateReadingDiagramNow(id, answer.id, () => {})).ok, true);
-  const projected = readBoardDrawings([store.getThreadEvent(answer.id)])[0].payload.readingLog;
-  assert.deepEqual(projected.map(r => r.outcome), ['invalid_openui', 'applied']);
-  assert.equal(projected[1].scene.alt, 'KV Cache');
-  assert.equal(stream.mock.callCount(), 2);
-  assert.equal(complete.mock.callCount(), 0);
-});
-
-test('OpenUI observer records timeout distinctly from user cancel and emits model-scoped failure log', { timeout: 15000 }, async t => {
-  const { cwd, db, cleanup } = fixture();
-  const providerId = 'zhipu';
-  const modelId = 'glm-5.4';
-  const api = 'openai-completions';
-  db.upsertProvider({ id: providerId, name: 'Zhipu', baseUrl: 'https://provider.invalid/v1', api, enabled: true });
-  db.upsertModel({ providerId, modelId, name: modelId, api, enabled: true, source: 'custom' });
-  const { getStudioModelsRuntime, closeStudioModelsRuntime } = require('../../electron/main/domains/models/studio-models.cjs');
-  const { models } = await getStudioModelsRuntime();
-  const { getAppLogger } = require('../../electron/main/domains/logs/index.cjs');
-  t.after(async () => { await closeStudioModelsRuntime(); await cleanup(); });
-  const team = require('../../electron/main/domains/team/index.cjs');
-  const store = require('../../electron/main/domains/team/team-thread-store.cjs');
-  const { generateReadingDiagramNow } = require('../../electron/main/domains/team/board-observer.cjs');
-  team.saveTeamSettings({ boardAutoDraw: true, boardModelRef: providerId + '/' + modelId });
-  const { id } = team.createThread(cwd, { title: 'Timeout Test', isolation: 'workspace' });
-  const prompt = store.appendThreadEvent(id, { kind: 'user_message', content: '测试超时', resolved: true });
-  const answer = store.appendThreadEvent(id, {
-    kind: 'agent_turn', content: '一段需要生成图解的完整回答内容。', resolved: true,
-    payload: { readingVersion: 1, userEventId: prompt.id, hasAnswer: true },
-  });
-  const logged = [];
-  const logger = getAppLogger();
-  t.mock.method(logger, 'warn', (scope, event, msg, opts) => {
-    logged.push({ scope, event, msg, opts });
-  });
-  t.mock.method(models, 'streamSimple', () => ({
-    async *[Symbol.asyncIterator]() {
-      await new Promise(() => {});
-    },
-    result: () => new Promise(() => {}),
-  }));
-  const res = await generateReadingDiagramNow(id, answer.id, () => {}, { timeoutMs: 30 });
-  assert.equal(res.ok, false);
-  assert.equal(res.reason, 'timeout');
-  const entry = store.getThreadEvent(answer.id).payload.readingLog[0];
-  assert.equal(entry.outcome, 'timeout');
-  const failure = logged.find(l => l.scope === 'model' && l.event === 'team.board_openui_failed' && l.opts?.meta?.outcome === 'timeout');
-  assert.equal(failure?.opts.meta.timeoutMs, 30);
-
-  const output = '\n\nroot = Board("T","S",[a])\na = Script("' + '图'.repeat(210)
-    + 'password=QA_SENTINEL_ONLY ' + '.'.repeat(101) + '")';
-  assert.ok(output.slice(-120).startsWith('QA_SENTINEL_ONLY'));
-  models.streamSimple.mock.mockImplementation(() => ({
-    async *[Symbol.asyncIterator]() { yield { type: 'text_delta', delta: output }; },
-    result: async () => ({ content: [{ type: 'text', text: output }] }),
-  }));
-  const preview = process.env.PI_STUDIO_BOARD_LOG_PREVIEW;
-  process.env.PI_STUDIO_BOARD_LOG_PREVIEW = '1';
-  t.after(() => {
-    if (preview === undefined) delete process.env.PI_STUDIO_BOARD_LOG_PREVIEW;
-    else process.env.PI_STUDIO_BOARD_LOG_PREVIEW = preview;
-  });
-  const invalid = await generateReadingDiagramNow(id, answer.id, () => {});
-  assert.equal(invalid.reason, 'invalid_openui');
-  const meta = logged.at(-1).opts.meta;
-  assert.equal(meta.lineNumber, 4);
-  assert.ok(meta.outputTail);
-  assert.doesNotMatch(JSON.stringify(meta), /QA_SENTINEL_ONLY/);
-
-  const { cancelReading } = require('../../electron/main/domains/team/board-observer.cjs');
-  models.streamSimple.mock.mockImplementation(() => ({
-    async *[Symbol.asyncIterator]() {
-      cancelReading(id, answer.id);
-    },
-    result: () => new Promise(() => {}),
-  }));
-  const beforeCancel = logged.length;
-  const cancelled = await generateReadingDiagramNow(id, answer.id, () => {});
-  assert.equal(cancelled.reason, 'cancelled');
-  assert.equal(store.getThreadEvent(answer.id).payload.readingLog.at(-1).outcome, 'cancelled');
-  assert.equal(logged.length, beforeCancel);
-
-  let signal;
-  models.streamSimple.mock.mockImplementation((_model, _context, options) => {
-    signal = options.signal;
-    return {
-      async *[Symbol.asyncIterator]() {
-        yield { type: 'text_delta', delta: '图'.repeat(45000) };
-      },
-      result: () => new Promise(() => {}),
-    };
-  });
-  const oversized = await generateReadingDiagramNow(id, answer.id, () => {});
-  assert.equal(signal.aborted, true);
-  assert.equal(oversized.detail, 'size');
-  const rejected = store.getThreadEvent(answer.id).payload.readingLog.at(-1);
-  assert.equal(rejected.outcome, 'invalid_openui');
-  assert.equal(rejected.detail, 'size');
-  assert.equal(logged.at(-1).opts.meta.reason, 'size');
-});
-
-test('public turn → local diagram → one editor request → preview → protected commit and undo', { timeout: 15000 }, async t => {
-  const { cwd, db, cleanup } = fixture();
-  const api = 'openai-completions';
-  const providerId = 'test-provider';
-  db.upsertProvider({ id: providerId, name: 'Test', baseUrl: 'https://provider.invalid/v1', api, enabled: true });
-  db.upsertModel({ providerId, modelId: 'fast', name: 'fast', api, enabled: true, source: 'custom' });
-  const { getStudioModelsRuntime, closeStudioModelsRuntime } = require('../../electron/main/domains/models/studio-models.cjs');
-  const { models } = await getStudioModelsRuntime();
-  t.after(async () => { await closeStudioModelsRuntime(); await cleanup(); });
-  const team = require('../../electron/main/domains/team/index.cjs');
-  const store = require('../../electron/main/domains/team/team-thread-store.cjs');
-  const { observeReading, projectReading, generateReadingDiagramNow } = require('../../electron/main/domains/team/board-observer.cjs');
-  const service = require('../../electron/main/domains/team/board-evolution-service.cjs');
-  const { latestReadingDiagram } = await import('../../web/src/features/team/board-reading.ts');
-  team.saveTeamSettings({ boardAutoDraw: true, boardModelRef: providerId + '/fast' });
-  const { id } = team.createThread(cwd, { title: '定稿', isolation: 'workspace' });
-  const create = content => {
-    const question = store.appendThreadEvent(id, { kind: 'user_message', content: 'private_question', resolved: true });
-    return store.appendThreadEvent(id, { kind: 'agent_turn', content, resolved: true,
-      payload: { readingVersion: 1, userEventId: question.id, thinking: 'private_thinking', hasAnswer: true } });
-  };
-  const view = event => latestReadingDiagram(projectReading(store.getThreadEvent(event.id)))?.scene;
-  const rich = create('接收请求 → 校验参数 → 保存结果\n\n因为要保证完整性，所以必须先校验。');
-  const answer = create('因为数据需要校验，所以先验证再保存。\n\n{"password":"PRIVATE_VALUE"}');
-  const requests = [];
-  const proposal = { version: 1, operations: [
-    { op: 'add', sources: ['s1'], block: { kind: 'Flow', props: { title: '处理流程', edges: [['验证', '通过', '保存']] } } },
-    { op: 'archive', target: 'b', under: 'a', reason: 'supporting' },
-  ] };
-  let output = JSON.stringify(proposal);
-  let preview;
-  t.mock.method(models, 'streamSimple', (_, input) => {
-    requests.push(input);
-    return {
-      async *[Symbol.asyncIterator]() {
-        yield { type: 'text_delta', delta: output };
-        preview = view(answer);
-      },
-      result: async () => ({ content: [{ type: 'text', text: output }] }),
-    };
-  });
-  observeReading(id, rich.id, 'final', () => {});
+  observeReading(thread.id, answer.id, 'final', () => {});
   await new Promise(resolve => setImmediate(resolve));
-  assert.match(view(rich).response, /Flow/);
-  assert.equal(service.getTurnBoardState(id, rich.id).budget, null);
-  const done = Promise.withResolvers();
-  const notify = () => {
-    const record = store.getThreadEvent(answer.id).payload.readingLog?.at(-1);
-    if (record && record.outcome !== 'pending') done.resolve(record.outcome);
-  };
-  observeReading(id, answer.id, 'final', notify);
-  observeReading(id, answer.id, 'final', notify);
-  assert.equal(await done.promise, 'applied');
-  assert.equal(requests.length, 1);
-  const body = requests[0].messages[0].content;
-  assert.doesNotMatch(body, /private_question|private_thinking|PRIVATE_VALUE|blk_/);
-  assert.match(JSON.parse(body).sources.s1, /校验/);
-  assert.match(preview.response, /处理流程/);
-  assert.equal(Object.keys(preview.revisions).length, 1, 'only the new diagram is visible');
-  assert.doesNotMatch(preview.response, /PRIVATE_VALUE|Note\(/);
-  const state = service.getTurnBoardState(id, answer.id);
-  assert.equal(state.budget.status, 'completed');
-  const added = state.snapshot.order.find(key => state.snapshot.blocks[key].kind === 'Flow');
-  assert.ok(preview.revisions[added] && view(answer).revisions[added]);
-  assert.equal(Object.keys(view(answer).revisions).length, 1);
-  assert.equal(Object.values(state.snapshot.blocks).filter(b => b.placement === 'main').length, 2, 'archive applied only after the final message');
-  service.pinTurnBoardBlock(id, answer.id, 'blk-' + added);
-  assert.ok(service.undoTurnBoardCommit(id, answer.id).ok);
-  assert.equal(Object.keys(view(answer).revisions).length, 1);
-  assert.equal(Object.values(service.getTurnBoardState(id, answer.id).snapshot.blocks).filter(b => b.placement === 'main').length, 3, 'undo restores evidence separately');
-  assert.ok(view(answer).revisions[added]);
-  const owner = {};
-  service.setBoardEditing(owner, id, answer.id, true);
-  output = 'root = Board("重绘","摘要",[a])\na = Note("补充","另一个视角")';
-  assert.equal((await generateReadingDiagramNow(id, answer.id, () => {})).outcome, 'deferred');
-  assert.doesNotMatch(view(answer).response, /另一个视角/);
-  service.setBoardEditing(owner, id, answer.id, false);
-  assert.equal(service.applyPendingBoardProposal(id, answer.id).status, 'applied');
-  assert.match(view(answer).response, /另一个视角/);
-  assert.ok(view(answer).revisions[added]);
-  service.pinTurnBoardBlock(id, answer.id, 'blk-a');
-  output = output.replace('另一个视角', '不能覆盖');
-  await generateReadingDiagramNow(id, answer.id, () => {});
-  assert.match(view(answer).response, /另一个视角/);
-  assert.doesNotMatch(view(answer).response, /不能覆盖/);
+  assert.equal(calls, 0);
 
-  const local = create('第一段事实。');
-  const captured = service.prepareBoardEditor(id, local.id);
-  store.updateThreadEvent(local.id, { content: '新的事实。' });
-  const stale = service.stageOrApplyBoardProposal(id, local.id, proposal, captured);
-  assert.equal(stale.reason, 'stale_source');
-  assert.equal(service.getTurnBoardState(id, local.id).snapshot.sources.s1, '新的事实。');
-  const live = store.updateThreadEvent(local.id, { resolved: false, content: '| 列一 | 列二 |\n| --- | --- |\n| 1 | 2 |\n\n' });
-  assert.equal(service.projectBoardPresentation(live)?.scene, undefined, 'do not echo a raw table');
-  const next = store.updateThreadEvent(local.id, { content: live.content.trim() + '\n| 2 | 4 |\n| 3 |' });
-  assert.match(service.projectBoardPresentation(next).scene.response, /Chart/);
+  // 2. Manual redraw streams official OpenUI Lang and persists validated scene.
+  const res = await generateReadingDiagramNow(thread.id, answer.id, () => {});
+  assert.equal(res.ok, true);
+  assert.equal(calls, 1);
+  assert.match(inputs[0].systemPrompt, /OpenUI Lang/);
+  assert.doesNotMatch(inputs[0].messages[0].content, /不得转交/);
+  const projected = () => readBoardDrawings([store.getThreadEvent(answer.id)])[0].payload;
+  assert.equal(projected().readingLog[0].scene.alt, '两种方案');
+  assert.ok(!projected().readingLog[0].openui);
+
+  teamBoardUpdateCardState(thread.id, { answerEventId: answer.id, patch: { chosen: { value: 'A', label: 'A' } } });
+  assert.equal(projected().boardDrawing.cardState.chosen.value, 'A');
+
+  // 3. Stalled stream respects timeout and records timeout outcome.
+  models.streamSimple.mock.mockImplementation(() => ({
+    async *[Symbol.asyncIterator]() { await new Promise(() => {}); },
+    result: () => new Promise(() => {}),
+  }));
+  const timeoutRes = await generateReadingDiagramNow(thread.id, answer.id, () => {}, { timeoutMs: 30 });
+  assert.equal(timeoutRes.ok, false);
+  assert.equal(timeoutRes.reason, 'timeout');
+  assert.equal(store.getThreadEvent(answer.id).payload.readingLog.at(-1).outcome, 'timeout');
+
+  // 4. Explicit cancel records cancelled outcome.
+  models.streamSimple.mock.mockImplementation(() => ({
+    async *[Symbol.asyncIterator]() { cancelReading(thread.id, answer.id); },
+    result: () => new Promise(() => {}),
+  }));
+  const cancelRes = await generateReadingDiagramNow(thread.id, answer.id, () => {});
+  assert.equal(cancelRes.reason, 'cancelled');
+  assert.equal(store.getThreadEvent(answer.id).payload.readingLog.at(-1).outcome, 'cancelled');
+
+  // 5. Local-only setting blocks manual redraw.
+  team.saveTeamSettings({ boardModelRef: 'local' });
+  assert.equal((await generateReadingDiagramNow(thread.id, answer.id, () => {})).reason, 'local');
 });

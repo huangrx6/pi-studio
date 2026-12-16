@@ -1,14 +1,21 @@
 <p align="center"><img alt="" src="./website/assets/weave-mark.svg" width="64"></p>
 
-<h1 align="center">Weave</h1>
+<h1 align="center">Weave · 织序</h1>
 
-<p align="center">本地优先的桌面 AI 工作台，在一张画板上提出需求、比较方案、核对代码。</p>
+<p align="center">
+  <strong>织散为序，编思成器。</strong><br>
+  <sub>Weave scattered threads into order — turn thought into craft.</sub>
+</p>
+
+<p align="center">本地优先的桌面 AI 工作台，将零散的需求、方案推演与代码改动，编织在同一张清晰的画板上。</p>
 
 <p align="center">
   <a href="https://github.com/huangrx6/weave/releases/latest">下载桌面版</a> ·
   <a href="https://huangrx6.github.io/weave/">官网</a> ·
   <a href="https://huangrx6.github.io/weave/guide.html">使用手册</a> ·
   <a href="https://huangrx6.github.io/weave-plugins/">插件市场</a> ·
+  <a href="https://huangrx6.github.io/weave-skills/">技能库</a> ·
+  <a href="https://github.com/huangrx6/weave-mcps">MCP 清单</a> ·
   <a href="https://github.com/huangrx6/weave/issues">反馈问题</a>
 </p>
 

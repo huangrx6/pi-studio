@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { ChevronRight, FileCode2, History, X } from 'lucide-react';
+import { ChevronRight, FileCode2, History, Maximize2, Minimize2, X } from 'lucide-react';
 import { Markdown } from '../../shared/markdown/Markdown';
 import { Select } from '../../shared/ui/Select';
 import { HintButton } from '../../shared/ui/HintButton';
@@ -210,6 +210,7 @@ export function BoardTurnDetail({
 }) {
   const { dialogRef, onKeyDown } = useModalDialog();
   const [view, setView] = useState<View>(initialView);
+  const [fullscreen, setFullscreen] = useState(false);
   const id = useId();
   const jump = (eventId: string) => {
     setView('full');
@@ -282,10 +283,11 @@ export function BoardTurnDetail({
 
   return createPortal(
     <dialog ref={dialogRef} className="board-modal board-detail-modal" aria-label={title}
+      data-fullscreen={fullscreen || undefined}
       onKeyDown={onKeyDown} onContextMenu={e => e.stopPropagation()}
       onDoubleClick={e => e.stopPropagation()}
       onClick={e => { e.stopPropagation(); if (e.target === e.currentTarget) close(); }}
-      onCancel={e => { e.preventDefault(); close(); }}>
+      onCancel={e => { e.preventDefault(); if (fullscreen) setFullscreen(false); else close(); }}>
       <div className="board-detail-shell">
         <header className="board-detail-header">
           <strong className="board-detail-title" title={fullPrompt}>{title}</strong>
@@ -319,7 +321,21 @@ export function BoardTurnDetail({
                 tab.click();
               }}>{views[key]}</button>)}
           </div>
-          <button type="button" className="board-detail-close" aria-label="关闭" onClick={close}><X size={17} /></button>
+          <div className="board-detail-actions">
+            <button
+              type="button"
+              className="board-detail-icon-btn board-detail-fullscreen"
+              aria-label={fullscreen ? '退出全屏' : '全屏'}
+              title={fullscreen ? '退出全屏' : '全屏'}
+              aria-pressed={fullscreen}
+              onClick={() => setFullscreen(v => !v)}
+            >
+              {fullscreen ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
+            </button>
+            <button type="button" className="board-detail-icon-btn board-detail-close" aria-label="关闭" title="关闭" onClick={close}>
+              <X size={17} />
+            </button>
+          </div>
         </header>
         <div hidden={view !== 'diagram'} role="tabpanel" id={id + 'diagram-panel'} aria-labelledby={id + 'diagram'}
           className="board-detail-body" data-view="diagram">

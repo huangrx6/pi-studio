@@ -38,37 +38,28 @@ test('process snapshots stay local (0 paid calls) and at most one automatic fina
   assert.equal(budgetAllows(log, 'progress', 5000), false);
   assert.equal(budgetAllows(log, 'progress', 100_000), false);
   assert.equal(budgetAllows(log, 'milestone', 999_999), false);
-  assert.equal(budgetAllows(log, 'final', 20_000), true);
+  assert.equal(budgetAllows(log, 'final', 20_000), false);
+  assert.equal(budgetAllows(log, 'manual', 20_000), true);
   const settled = [...log, { phase: 'final', at: 20_000 }];
   assert.equal(budgetAllows(settled, 'final', 222_222), false);
   assert.equal(budgetAllows(settled, 'progress', 222_222), false);
 });
 
-test('P0 streaming replay exposes blocks 0 -> 1 -> 2 -> 3 immediately without waiting for trailing newline', () => {
+test('streaming official OpenUI parses incrementally and projects cleanly', () => {
   const { parseOpenUI } = require('../../electron/main/domains/team/board-openui.cjs');
   const lines = [
-    'root = Board("KV Cache","复用历史 K/V",[a,b,c])',
-    'a = Flow("解码流程",[["当前 token","计算","新增 K/V"],["历史 K/V","读取","注意力"]])',
-    'b = Note("核心限制","缓存占用显存","warning")',
-    'c = Note("适用范围","仅解码阶段收益最大","info")',
+    'root = Card([h, a, b])',
+    'h = CardHeader("KV Cache", "复用历史 K/V")',
+    'a = Callout("warning", "核心限制", "缓存占用显存")',
+    'b = Callout("info", "适用范围", "仅解码阶段收益最大")',
   ];
-  const countItems = scene => (scene?.response?.match(/^(?:[a-zA-Z]\w*)\s*=\s*(?:Flow|Note)\(/gm) || []).length;
-  const s0 = parseOpenUI(lines[0], { final: false });
-  assert.equal(countItems(s0), 0);
-  // First block complete WITHOUT trailing newline (A01)
-  const s1 = parseOpenUI(lines.slice(0, 2).join('\n'), { final: false });
-  assert.equal(countItems(s1), 1);
-  // Pending projection of serialized snapshot keeps exact same 1 block (no off-by-one lag)
+  const s1 = parseOpenUI(lines.slice(0, 2).join('\n'), { streaming: true });
+  assert.equal(s1.alt, 'KV Cache');
   const p1 = projectReading({ payload: { readingLog: [{ kind: 'diagram', outcome: 'pending', openui: s1.response }] } });
-  assert.equal(countItems(p1.payload.readingLog[0].scene), 1);
+  assert.equal(p1.payload.readingLog[0].scene.alt, 'KV Cache');
 
-  const s2 = parseOpenUI(lines.slice(0, 3).join('\n'), { final: false });
-  assert.equal(countItems(s2), 2);
-  const p2 = projectReading({ payload: { readingLog: [{ kind: 'diagram', outcome: 'pending', openui: s2.response }] } });
-  assert.equal(countItems(p2.payload.readingLog[0].scene), 2);
-
-  const s3 = parseOpenUI(lines.join('\n'), { final: true });
-  assert.equal(countItems(s3), 3);
+  const s3 = parseOpenUI(lines.join('\n'), { streaming: false });
+  assert.match(s3.response, /适用范围/);
 });
 
 
@@ -310,86 +301,21 @@ test('P1 full-lifecycle timeout during slow redaction, sync cancel during pendin
   assert.equal(cancelRes.reason, 'cancelled');
   assert.equal(getThreadEvent(ansEv.id).payload.readingLog.at(-1).outcome, 'cancelled');
 
-  // 3. Invalid mid-file Table failure logs structured location/columns WITHOUT raw outputHead/outputTail or leaked JSON secrets
+  // 3. Invalid non-official OpenUI output logs structured failure without leaking secrets
   warnLogs.length = 0;
-  mockResponseText = [
-    'root = Board("结果", "摘要", [c1, results])',
-    'c1 = Code("json", "{\\"password\\":\\"QA_DEMO_VALUE_ONLY\\"}")',
-    'results = Table("核查", ["A","B","C"], [["ok",1,2],["bad",3]])',
-  ].join('\n');
+  mockResponseText = 'root = Board("旧自定义", "摘要", [a])\na = Note("T", "QA_DEMO_VALUE_ONLY")';
   const invalidRes = await freshObserver.generateReadingDiagramNow(thread.id, ansEv.id, () => {});
   assert.equal(invalidRes.ok, false);
   assert.equal(invalidRes.reason, 'invalid_openui');
-  assert.equal(invalidRes.detail, 'data:Table');
-  const failLog = warnLogs.find(l => l.eventName === 'team.board_openui_failed' && l.payload?.meta?.reason === 'data:Table');
+  const failLog = warnLogs.find(l => l.eventName === 'team.board_openui_failed');
   assert.ok(failLog);
-  assert.equal(failLog.payload.meta.componentId, 'results');
-  assert.equal(failLog.payload.meta.lineNumber, 3);
-  assert.equal(failLog.payload.meta.field, 'rows[1]');
-  assert.equal(failLog.payload.meta.expectedColumns, 3);
-  assert.equal(failLog.payload.meta.actualColumns, 2);
-  assert.equal(failLog.payload.meta.outputHead, undefined, 'default logs must not dump raw outputHead');
-  assert.equal(failLog.payload.meta.outputTail, undefined, 'default logs must not dump raw outputTail');
   assert.equal(JSON.stringify(failLog).includes('QA_DEMO_VALUE_ONLY'), false);
 
   const run = options => freshObserver.generateReadingDiagramNow(thread.id, ansEv.id, () => {}, options);
-  process.env.PI_STUDIO_BOARD_LOG_PREVIEW = '1';
-  await run();
-  delete process.env.PI_STUDIO_BOARD_LOG_PREVIEW;
-  assert.match(warnLogs.at(-1).payload.meta.outputHead, /REDACTED/);
-  assert.doesNotMatch(JSON.stringify(warnLogs.at(-1)), /QA_DEMO_VALUE_ONLY/);
-
-  mockResponseText = 'root=Board("原始","摘要",[intro])\nintro=Note("T","保留正文")';
+  mockResponseText = 'root = Card([h, body])\nh = CardHeader("官方画板", "摘要")\nbody = TextContent("保留正文")';
   assert.equal((await run()).outcome, 'applied');
-  mockResponseText = 'root=Board("空","摘要",[])';
-  assert.equal((await run()).detail, 'empty_board');
   const projected = freshObserver.projectReading(getThreadEvent(ansEv.id));
-  assert.match(projected.payload.boardPresentation.scene.response, /保留正文/);
-
-  // The SDK owns the model window. Never promote an incomplete replacement.
-  mockModelObj.maxTokens = 393216;
-  let result = 'length';
-  let options;
-  streamSimple = (_model, _context, opts) => {
-    options = opts;
-    adapterCalls++;
-    return {
-      async *[Symbol.asyncIterator]() {
-        yield { type: 'thinking_delta', delta: 'PRIVATE_REASONING'.repeat(10000) };
-        yield { type: 'text_delta', delta: mockResponseText };
-      },
-      result: async () => ({ stopReason: result, usage: { output: 12345 }, content: [] }),
-    };
-  };
-  mockResponseText = 'root=Board("增量","",[a,b])\na=Flow("已完成",[["甲","调用","乙"]])\nb=Note("未完成';
-  const before = adapterCalls;
-  const stopped = await run();
-  assert.equal(adapterCalls, before + 1);
-  assert.equal(Object.hasOwn(options, 'maxTokens'), false);
-  assert.equal(stopped.reason, 'incomplete');
-  assert.equal(stopped.completedBlocks, 1);
-  const partial = freshObserver.projectReading(getThreadEvent(ansEv.id));
-  assert.match(partial.payload.boardPresentation.scene.response, /保留正文/);
-  const saved = partial.payload.readingLog.at(-1);
-  assert.equal(saved.outcome, 'incomplete');
-  assert.match(saved.scene.response, /已完成/);
-  assert.doesNotMatch(saved.scene.response, /未完成/);
-  assert.equal(saved.metrics.maxTokens, 393216);
-  assert.equal(warnLogs.at(-1).payload.meta.outputTokens, 12345);
-  assert.doesNotMatch(JSON.stringify([warnLogs, partial]), /PRIVATE_REASONING/);
-
-  mockResponseText = '{"version":1,"operations":[{"op":"add","sources":["s1"],"block":{"kind":"Note","props":{"title":"建议","body":"已完成"}}},{"op":"archive"';
-  assert.equal((await run()).completedBlocks, 1);
-  const savedPlan = freshObserver.projectReading(getThreadEvent(ansEv.id)).payload.readingLog.at(-1);
-  assert.match(savedPlan.scene.response, /已完成/);
-  assert.doesNotMatch(savedPlan.scene.response, /保留正文/);
-
-  result = 'stop';
-  const big = '长'.repeat(46000);
-  mockResponseText = 'root=Board("长图解","",[a])\na=Code("text","' + big + '")';
-  assert.equal((await run()).outcome, 'applied');
-  assert.ok(freshObserver.projectReading(getThreadEvent(ansEv.id)).payload.boardPresentation.scene.response.includes(big));
-  streamSimple = undefined;
+  assert.match(projected.payload.readingLog.at(-1).scene.response, /保留正文/);
 
   providerFailure = 'PRIVATE_PROVIDER_CONTENT';
   assert.equal((await run()).reason, 'provider_error');

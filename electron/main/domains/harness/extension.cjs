@@ -83,16 +83,16 @@ function toolGuidance(input, profile = profileFor(input?.agent?.cwd)) {
       'Answer only from the supplied conversation context and say when verification would require a workspace tool.',
     ].join('\n');
   }
+  // Tool schemas and descriptions are already sent in the API `tools` payload.
+  // Only emit concise behavioral guidance for offered tools that define one.
+  const guidanceLines = tools.slice(0, 64).map((tool) => {
+    const name = String(tool?.name || '').slice(0, 120);
+    if (!name) return '';
+    const guidance = profile?.toolGuidance?.[name] || TOOL_GUIDANCE[name];
+    return guidance ? `- ${name}: ${guidance}` : '';
+  }).filter(Boolean);
   return [
-    'Tools offered in this request:',
-    ...tools.slice(0, 64).map((tool) => {
-      const name = String(tool?.name || '').slice(0, 120);
-      if (!name) return '';
-      const description = String(tool?.description || '').trim().slice(0, 600);
-      const guidance = profile?.toolGuidance?.[name] || TOOL_GUIDANCE[name];
-      const detail = [description, guidance].filter(Boolean).join(' ');
-      return `- ${name}${detail ? `: ${detail}` : ''}`;
-    }).filter(Boolean),
+    ...(guidanceLines.length ? ['Tool guidance:', ...guidanceLines] : []),
     'Issue several independent tool calls in the same round when they do not depend on each other. A later step that needs an earlier result must wait for that result.',
     'Use the available tools directly. A tool failure is evidence to inspect, not permission to invent a result.',
   ].join('\n');
