@@ -237,7 +237,11 @@ export function SettingsOverlay({
                 )}
                 {settingsError && <div className="settings-error" role="alert">{settingsError}</div>}
                 {tab === 'models' && modelRefreshError && (
-                  <SettingsToast tone="error" message={`${modelRefreshSummary}，刷新尚未完成。${modelRefreshError}`}>
+                  <SettingsToast
+                    tone="error"
+                    message={`${modelRefreshSummary}，刷新尚未完成。${modelRefreshError}`}
+                    onClose={controller.dismissModelRefreshError}
+                  >
                     <button type="button" className="settings-outline" disabled={modelRefreshBusy} onClick={() => void controller.refreshSavedModelConfiguration()}>
                       {modelRefreshBusy ? '正在刷新…' : '刷新模型配置'}
                     </button>

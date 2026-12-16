@@ -385,3 +385,81 @@ test('readConversationMetricsSummary aggregates parallel thread branches and rep
     cleanup();
   }
 });
+
+test('avgCacheHitRatio includes zero-hit misses for cache-capable models and filters burst-decode peakTps spikes', () => {
+  const { db, cleanup } = createTempDb();
+  try {
+    const conv = db.insertConversation({
+      id: '401',
+      workspace: '/tmp/stats',
+      kind: 'durable',
+      title: '缓存与峰值统计口径测试',
+    });
+    // Cache-capable model: 1 hit (90% hit on 10k prompt) + 1 total miss (0% hit on 10k prompt) -> true avg = 45%
+    handleCompletedModelRequest({
+      requestId: 'cache-hit-1',
+      at: 1_760_000_200_000,
+      finishedAt: 1_760_000_204_000,
+      conversationId: String(conv.id),
+      status: 'done',
+      providerId: 'opencode-go',
+      modelId: 'deepseek-v4.1-flash',
+      tps: 150,
+      ttftMs: 1_000,
+      durationMs: 4_000,
+      input: 1_000,
+      output: 450,
+      cacheRead: 9_000,
+      cacheWrite: 0,
+      cost: 0,
+    }, { database: db, allCatalogs: [], broadcast: false });
+
+    // Burst-buffered 207ms decode with 0% cache hit: raw tps=1172.9 must not become peakTps
+    handleCompletedModelRequest({
+      requestId: 'cache-miss-burst',
+      at: 1_760_000_210_000,
+      finishedAt: 1_760_000_223_919,
+      conversationId: String(conv.id),
+      status: 'done',
+      providerId: 'opencode-go',
+      modelId: 'deepseek-v4.1-flash',
+      tps: 1172.9,
+      ttftMs: 13_711.8,
+      durationMs: 13_919,
+      input: 10_000,
+      output: 243,
+      cacheRead: 0,
+      cacheWrite: 0,
+      cost: 0,
+    }, { database: db, allCatalogs: [], broadcast: false });
+
+    // Unrelated model that never reports cache tokens should not dilute cache-capable model average
+    handleCompletedModelRequest({
+      requestId: 'non-cache-model',
+      at: 1_760_000_230_000,
+      finishedAt: 1_760_000_232_000,
+      conversationId: String(conv.id),
+      status: 'done',
+      providerId: 'local',
+      modelId: 'no-cache-model',
+      tps: 80,
+      ttftMs: 500,
+      durationMs: 2_000,
+      input: 50_000,
+      output: 120,
+      cacheRead: 0,
+      cacheWrite: 0,
+      cost: 0,
+    }, { database: db, allCatalogs: [], broadcast: false });
+
+    const page = queryRequestEventsPage({ conversationId: conv.publicId }, { database: db });
+    assert.ok(Math.abs(page.summary.avgCacheHitRatio - 0.45) < 1e-6);
+    const byId = new Map(page.items.map((item) => [item.requestId, item]));
+    assert.equal(byId.get('cache-miss-burst').tps, 17.5);
+
+    const summary = readConversationMetricsSummary({ conversationId: conv.publicId }, { database: db });
+    assert.equal(summary.peakTps, 150);
+  } finally {
+    cleanup();
+  }
+});

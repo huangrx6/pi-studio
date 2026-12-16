@@ -29,6 +29,7 @@ type ActionToastEntry = {
   message: string;
   tone: ToastTone;
   children?: ReactNode;
+  onClose?: () => void;
   dialog: HTMLDialogElement | null;
 };
 
@@ -166,14 +167,24 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 }
 
 /** 声明式带操作按钮的持久提示（例如「刷新会话列表」）。 */
-export function ActionToast({ message, tone, children }: { message: string; tone: ToastTone; children?: ReactNode }) {
+export function ActionToast({
+  message,
+  tone,
+  children,
+  onClose,
+}: {
+  message: string;
+  tone: ToastTone;
+  children?: ReactNode;
+  onClose?: () => void;
+}) {
   const id = useId();
   const anchor = useRef<HTMLSpanElement>(null);
   const setAction = useContext(ActionToastContext);
 
   useLayoutEffect(() => {
-    setAction(id, { message, tone, children, dialog: anchor.current?.closest('dialog') ?? null });
-  }, [setAction, id, message, tone, children]);
+    setAction(id, { message, tone, children, onClose, dialog: anchor.current?.closest('dialog') ?? null });
+  }, [setAction, id, message, tone, children, onClose]);
 
   useLayoutEffect(() => () => setAction(id), [setAction, id]);
   return <span hidden ref={anchor} />;
@@ -229,7 +240,7 @@ function ToastViewport({
   return createPortal(
     <div ref={layerRef} className={inlineBar ? 'pi-toast-inline-bar' : 'pi-toast-layer settings-toast-layer'}>
       {visibleActions.map(([id, entry]) => (
-        <ToastCard key={id} message={entry.message} tone={entry.tone}>
+        <ToastCard key={id} message={entry.message} tone={entry.tone} onClose={entry.onClose}>
           {entry.children}
         </ToastCard>
       ))}

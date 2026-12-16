@@ -413,6 +413,10 @@ export function useModelResourceActions(deps: AppSettingsDependencies, coord: Re
     }
   }
 
+  function dismissModelRefreshError() {
+    setModelRefreshError(null);
+  }
+
   async function selectDefaultModel(next: string) {
     await saveDefaultSelection({ modelRef: next });
   }
@@ -425,6 +429,7 @@ export function useModelResourceActions(deps: AppSettingsDependencies, coord: Re
     loadProviderModels,
     setEnabled,
     refreshSavedModelConfiguration,
+    dismissModelRefreshError,
     modelEditorRecovery,
     saveCustomModel,
     deleteCustomModel,

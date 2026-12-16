@@ -307,3 +307,40 @@ test('forced model catalog refresh picks up changed efforts and keeps the last g
   assert.deepEqual((await read(['high']))[0].models[0].thinkingLevels, ['high']);
   assert.deepEqual((await read(null))[0].models[0].thinkingLevels, ['high']);
 });
+
+test('models.dev never leaks endpoint URLs into model.api and self-heals corrupted stored rows', () => {
+  const remoteCatalog = createModelsDevCatalog({
+    'opencode-go': {
+      id: 'opencode-go',
+      name: 'OpenCode Go',
+      npm: '@ai-sdk/openai-compatible',
+      api: 'https://opencode.ai/inference/go/openai/v1',
+      models: {
+        'beam-contributor': {
+          id: 'beam-contributor',
+          name: 'Beam Contributor',
+          provider: { api: 'https://opencode.ai/inference/go/openai/v1' },
+          limit: { context: 1_048_576, output: 131_072 },
+        },
+        'subq-savant-1.4-free': {
+          id: 'subq-savant-1.4-free',
+          name: 'SubQ Savant 1.4 Free',
+          provider: { npm: '@ai-sdk/openai', api: 'https://opencode.ai/inference/go/openai/v1' },
+          limit: { context: 4_194_304, output: 4_194_304 },
+        },
+      },
+    },
+  });
+  const byId = new Map(remoteCatalog[0].models.map(m => [m.id, m]));
+  assert.equal(byId.get('beam-contributor').api, 'openai-completions');
+  assert.equal(byId.get('subq-savant-1.4-free').api, 'openai-responses');
+
+  const repaired = storedModelMetadata({
+    providerId: 'opencode-go',
+    modelId: 'subq-savant-1.4-free',
+    name: 'SubQ Savant 1.4 Free',
+    api: 'https://opencode.ai/inference/go/openai/v1',
+    metadataSource: 'auto',
+  }, [byId.get('subq-savant-1.4-free')]);
+  assert.equal(repaired.api, 'openai-responses');
+});

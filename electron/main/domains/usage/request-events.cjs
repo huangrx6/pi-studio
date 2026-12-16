@@ -287,13 +287,14 @@ function cacheHitRatioForEvent(event) {
 }
 
 const MIN_TPS_DURATION_MS = 50;
+const MIN_DECODE_DURATION_MS = 500;
 const MAX_REASONABLE_TPS = 10_000;
 
 /**
  * 过滤极短耗时和离群吞吐样本。
  *
- * 历史记录里可能存在因单包返回（duration_ms ≈ ttft_ms）被极短耗时除出的几十万 tok/s 异常值；
- * 若解码耗时不足 50ms 则改按总耗时折算，超出合理上限或总耗时不足 50ms 的样本直接忽略。
+ * 历史记录里可能存在因单包/网关突发返回（decode_ms 极短，如 100–300ms）被极短解码耗时除出的
+ * 数百至数万 tok/s 假峰值；若解码耗时不足 500ms 则改按总耗时折算，超出合理上限或总耗时不足 50ms 的样本直接忽略。
  */
 function sanitizeTpsSample({ tps, durationMs, ttftMs, outputTokens }) {
   const rawTps = Math.max(0, Number(tps) || 0);
@@ -302,7 +303,7 @@ function sanitizeTpsSample({ tps, durationMs, ttftMs, outputTokens }) {
   const hasTtft = ttftMs !== null && ttftMs !== undefined && Number.isFinite(Number(ttftMs));
   if (hasTtft && dur > 0) {
     const decodeMs = dur - Math.max(0, Number(ttftMs));
-    if (decodeMs < MIN_TPS_DURATION_MS) {
+    if (decodeMs < MIN_DECODE_DURATION_MS) {
       const out = Math.max(0, Number(outputTokens) || 0);
       if (out <= 0 || dur < MIN_TPS_DURATION_MS) return 0;
       const fallback = out / (dur / 1_000);

@@ -29,9 +29,44 @@ const MODELS_DEV_CACHE_VERSION = 1;
 const MODELS_DEV_MAX_AGE_MS = 12 * 60 * 60 * 1_000;
 const MODELS_DEV_MAX_RESPONSE_BYTES = 12 * 1024 * 1024;
 const DISCOVERY_DECLARATIONS = Symbol('pi-studio.discovery-declarations');
+const SUPPORTED_MODEL_APIS = new Set([
+  'openai-completions',
+  'openai-responses',
+  'openai-codex-responses',
+  'anthropic-messages',
+  'google-generative-ai',
+  'google-vertex',
+  'mistral-conversations',
+  'bedrock-converse-stream',
+  'azure-openai-responses',
+  'pi-messages',
+]);
+const MODELS_DEV_NPM_TO_API = Object.freeze({
+  '@ai-sdk/openai-compatible': 'openai-completions',
+  '@ai-sdk/openai': 'openai-responses',
+  '@ai-sdk/anthropic': 'anthropic-messages',
+  '@ai-sdk/google': 'google-generative-ai',
+  '@ai-sdk/google-vertex': 'google-vertex',
+  '@ai-sdk/mistral': 'mistral-conversations',
+  '@ai-sdk/amazon-bedrock': 'bedrock-converse-stream',
+  '@ai-sdk/azure': 'azure-openai-responses',
+});
 const catalogIndexes = new WeakMap();
 let modelsDevMemory;
 let modelsDevLoad;
+
+function validModelApi(value) {
+  const trimmed = typeof value === 'string' ? value.trim() : '';
+  return SUPPORTED_MODEL_APIS.has(trimmed) ? trimmed : undefined;
+}
+
+function modelsDevApi(model, provider) {
+  return validModelApi(model?.api)
+    || validModelApi(model?.provider?.api)
+    || MODELS_DEV_NPM_TO_API[model?.provider?.npm]
+    || MODELS_DEV_NPM_TO_API[provider?.npm]
+    || validModelApi(provider?.api);
+}
 
 function positiveInteger(value) {
   const number = Number(value);
@@ -151,7 +186,7 @@ function normalizedSource(source) {
   }
   return {
     name: source.name || source.id,
-    api: source.api,
+    api: validModelApi(source.api),
     supportsImages: input.includes('image'),
     reasoning,
     thinkingLevels,
@@ -270,7 +305,7 @@ function storedModelMetadata(row, sources) {
   const resolved = mergeModelMetadataSources({
     id: row.modelId,
     name: row.name || row.modelId,
-    api: row.api,
+    api: validModelApi(row.api),
     supportsImages: Boolean(row.supportsImages),
     reasoning: Boolean(row.reasoning),
     thinkingLevels: row.thinkingLevels,
@@ -338,10 +373,11 @@ function createModelsDevCatalog(payload) {
       const id = typeof model.id === 'string' && model.id.trim() ? model.id.trim() : modelId;
       const extractedCost = extractCatalogCost(model);
       const thinkingLevels = modelsDevThinkingLevels(model);
+      const api = modelsDevApi(model, provider);
       return [{
         id,
         name: model.name || id,
-        api: model.provider?.api || provider.api,
+        ...(api ? { api } : {}),
         ...(Array.isArray(model.modalities?.output) && !model.modalities.output.includes('text') && { type: 'media' }),
         input: Array.isArray(model.modalities?.input)
           ? model.modalities.input
@@ -588,4 +624,5 @@ module.exports = {
   normalizeBaseUrl,
   resolveOfficialModel,
   storedModelMetadata,
+  validModelApi,
 };

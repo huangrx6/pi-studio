@@ -15,6 +15,7 @@ const {
   loadCachedModelsDevCatalog,
   modelSources,
   storedModelMetadata,
+  validModelApi,
 } = require('./model-metadata.cjs');
 const {
   DEFAULT_USD_TO_CNY_RATE,
@@ -180,7 +181,7 @@ function databaseModel(provider, row, metadataCatalogs = [], options = {}) {
   const model = {
     id: resolved.id,
     name: resolved.name || resolved.id,
-    api: resolved.api || provider.api || 'openai-completions',
+    api: validModelApi(resolved.api) || validModelApi(provider.api) || 'openai-completions',
     provider: provider.id,
     baseUrl: provider.baseUrl,
     reasoning: Boolean(resolved.reasoning),
@@ -222,7 +223,7 @@ function applyModelRow(model, row, provider, metadataCatalogs = [], options = {}
   const next = {
     ...model,
     name: row.name || model.name,
-    api: row.api || model.api,
+    api: validModelApi(row.api) || validModelApi(model.api) || validModelApi(provider?.api) || 'openai-completions',
     reasoning: capabilities.reasoning ?? model.reasoning,
     input: row.supportsImages === undefined
       ? model.input

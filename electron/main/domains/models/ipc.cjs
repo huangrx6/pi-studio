@@ -41,6 +41,7 @@ const {
   automaticThinking,
   modelSources,
   storedModelMetadata,
+  validModelApi,
 } = require('./model-metadata.cjs');
 const {
   normalizeModelPricingConfig,
@@ -370,7 +371,7 @@ function registerModelsIpc() {
       const encryptedCredential = credential && !syncWriter ? await encryptValueAsync(credential) : undefined;
       await withProviderCredentialLock(id, () => db.transaction(() => {
         const existing = db.getProvider(id);
-        const api = typeof input.api === 'string' && input.api ? input.api : existing?.api || 'openai-completions';
+        const api = validModelApi(input.api) || validModelApi(existing?.api) || 'openai-completions';
         const billing = normalizeProviderBillingConfig({
           billingMode: input.billingMode ?? existing?.billingMode,
           pricingMultiplier: input.pricingMultiplier ?? existing?.pricingMultiplier,
@@ -451,7 +452,7 @@ function registerModelsIpc() {
         providerId,
         modelId,
         name: String(input.name || existing?.name || modelId).trim(),
-        api: input.api || existing?.api || provider.api,
+        api: validModelApi(input.api) || validModelApi(existing?.api) || validModelApi(provider.api) || 'openai-completions',
         contextWindow: Number(input.contextWindow) || existing?.contextWindow,
         maxTokens: Number(input.maxTokens) || existing?.maxTokens,
         supportsImages: input.supportsImages ?? existing?.supportsImages ?? false,
@@ -489,7 +490,7 @@ function registerModelsIpc() {
           providerId,
           modelId,
           name: modelId,
-          api: provider.api || 'openai-completions',
+          api: validModelApi(provider.api) || 'openai-completions',
           pricing,
           metadataSource: 'manual',
           enabled: false,
@@ -590,7 +591,7 @@ function registerModelsIpc() {
             providerId,
             modelId,
             name: String(item.name || existing?.name || modelId),
-            api: item.api || existing?.api || provider.api,
+            api: validModelApi(item.api) || validModelApi(existing?.api) || validModelApi(provider.api) || 'openai-completions',
             contextWindow: item.contextWindow ?? existing?.contextWindow,
             maxTokens: item.maxTokens ?? existing?.maxTokens,
             supportsImages: item.supportsImages ?? existing?.supportsImages ?? false,

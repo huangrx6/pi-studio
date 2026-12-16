@@ -371,8 +371,18 @@ class UsageRepo {
         COALESCE(SUM(CASE WHEN e.pricing_status IN ('provider_reported', 'user_override', 'catalog_exact', 'catalog_inferred') THEN e.cost_usd ELSE 0 END), 0) AS total_cost_usd,
         COALESCE(SUM(CASE WHEN e.pricing_status IN ('provider_reported', 'user_override', 'catalog_exact', 'catalog_inferred') AND e.cost_currency = 'CNY' THEN e.cost_native ELSE 0 END), 0) AS total_native_cny,
         COALESCE(SUM(CASE WHEN e.pricing_status IN ('provider_reported', 'user_override', 'catalog_exact', 'catalog_inferred') AND e.cost_currency = 'USD' THEN e.cost_usd ELSE 0 END), 0) AS total_native_usd,
-        COALESCE(SUM(CASE WHEN (e.cache_read_tokens + e.cache_write_tokens) > 0 THEN e.cache_read_tokens ELSE 0 END), 0) AS cache_eligible_read,
-        COALESCE(SUM(CASE WHEN (e.cache_read_tokens + e.cache_write_tokens) > 0 THEN (e.input_tokens + e.cache_read_tokens + e.cache_write_tokens) ELSE 0 END), 0) AS cache_eligible_total
+        COALESCE(SUM(CASE WHEN EXISTS (
+          SELECT 1 FROM weave_request_events ce
+          WHERE ce.provider_id = e.provider_id
+            AND ce.model_id = e.model_id
+            AND (ce.cache_read_tokens + ce.cache_write_tokens) > 0
+        ) THEN e.cache_read_tokens ELSE 0 END), 0) AS cache_eligible_read,
+        COALESCE(SUM(CASE WHEN EXISTS (
+          SELECT 1 FROM weave_request_events ce
+          WHERE ce.provider_id = e.provider_id
+            AND ce.model_id = e.model_id
+            AND (ce.cache_read_tokens + ce.cache_write_tokens) > 0
+        ) THEN (e.input_tokens + e.cache_read_tokens + e.cache_write_tokens) ELSE 0 END), 0) AS cache_eligible_total
       FROM weave_request_events e
       ${joins}
       ${baseWhere}
