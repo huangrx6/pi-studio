@@ -620,6 +620,52 @@ function planText(state) {
 
 const STALE_TODO_ASSISTANT_STEPS = 2;
 const STALE_TODO_TOOL_CALLS = 3;
+const STALE_TODO_REMINDER_CADENCE_STEPS = 3;
+
+function shouldEmitStaleTodoReminder(stats) {
+  if (!stats?.stale) return false;
+  if (stats.assistantStepsSinceTodo < STALE_TODO_ASSISTANT_STEPS) return false;
+  return (stats.assistantStepsSinceTodo - STALE_TODO_ASSISTANT_STEPS) % STALE_TODO_REMINDER_CADENCE_STEPS === 0;
+}
+
+/**
+ * Attach a stale-todo reminder to the trailing toolResult of the current turn instead of
+ * appending a mid-conversation `role: "system"` message.
+ *
+ * Providers with `supportsMidConvoSystemMessages: false` (DeepSeek, OpenCode Go, OpenRouter,
+ * Z.ai, Moonshot, Gemini, etc.) collapse all `role: "system"` messages into `messages[0]`,
+ * which mutates the leading system prompt on every request and invalidates 100% of prefix cache.
+ * Attaching to the last `toolResult` also avoids injecting a synthetic `role: "user"` turn,
+ * which would trigger DeepSeek's reasoning-content clearing across earlier assistant messages.
+ */
+function appendReminderToLastToolResult(messages, reminder) {
+  if (!Array.isArray(messages) || messages.length === 0 || !reminder) return undefined;
+  let turnStart = 0;
+  for (let i = messages.length - 1; i >= 0; i -= 1) {
+    if (messages[i]?.role === 'user') {
+      turnStart = i + 1;
+      break;
+    }
+  }
+  let targetIndex = -1;
+  for (let i = messages.length - 1; i >= turnStart; i -= 1) {
+    if (messages[i]?.role === 'toolResult') {
+      targetIndex = i;
+      break;
+    }
+  }
+  if (targetIndex < 0) return undefined;
+  const target = messages[targetIndex];
+  const existing = Array.isArray(target.content) ? target.content : [];
+  const taggedReminder = `<system-reminder>\n${reminder}\n</system-reminder>`;
+  const nextContent = [
+    ...existing,
+    { type: 'text', text: existing.length > 0 ? `\n\n${taggedReminder}` : taggedReminder },
+  ];
+  const nextMessages = messages.slice();
+  nextMessages[targetIndex] = { ...target, content: nextContent };
+  return nextMessages;
+}
 
 function analyzeTurnTodoStaleness(messages) {
   if (!Array.isArray(messages) || messages.length === 0) {
@@ -769,21 +815,14 @@ function createStudioTodoExtension(durable) {
         async beforeRequest(request, api, context) {
           if (!Array.isArray(request?.messages) || request.messages.length === 0) return undefined;
           const stats = analyzeTurnTodoStaleness(request.messages);
-          if (!stats.stale) return undefined;
+          if (!shouldEmitStaleTodoReminder(stats)) return undefined;
           try {
             const details = await readTodoDetails(durable, api, api.conversationId, context);
             const reminder = formatStaleTodoReminder(details, stats);
             if (!reminder) return undefined;
-            return {
-              messages: [
-                ...request.messages,
-                {
-                  role: 'system',
-                  content: reminder,
-                  timestamp: request.messages.at(-1)?.timestamp ?? 0,
-                },
-              ],
-            };
+            const nextMessages = appendReminderToLastToolResult(request.messages, reminder);
+            if (!nextMessages) return undefined;
+            return { messages: nextMessages };
           } catch {
             return undefined;
           }
@@ -800,9 +839,11 @@ module.exports = {
   readTodoHistory,
   TODO_SCHEMA_VERSION,
   analyzeTurnTodoStaleness,
+  appendReminderToLastToolResult,
   applyTodoMutation,
   createStudioTodoExtension,
   emptyTodoState,
   formatStaleTodoReminder,
   normalizeTodoState,
+  shouldEmitStaleTodoReminder,
 };

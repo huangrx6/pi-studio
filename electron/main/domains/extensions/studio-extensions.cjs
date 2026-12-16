@@ -1189,9 +1189,14 @@ function toolConflictDiagnostics(rows, diagnostics) {
   }
 }
 
+const REQUEST_TRACE_EXTENSION_ID = 'builtin:studio-request-trace';
+
 function runtimeRows(rows) {
   return [...rows].sort((left, right) => (
-    TIER_RANK.get(extensionTier(left)) - TIER_RANK.get(extensionTier(right))
+    // Keep the passive request-trace observer last so its beforeRequest hook snapshots
+    // the exact final messages after every mutating hook (todo, image-fit, user extensions).
+    (left.id === REQUEST_TRACE_EXTENSION_ID ? 1 : 0) - (right.id === REQUEST_TRACE_EXTENSION_ID ? 1 : 0)
+    || TIER_RANK.get(extensionTier(left)) - TIER_RANK.get(extensionTier(right))
     || SCOPE_RANK.get(left.scope) - SCOPE_RANK.get(right.scope)
     || left.id.localeCompare(right.id)
   ));
