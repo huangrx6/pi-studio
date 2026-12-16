@@ -11,10 +11,10 @@ export function StudioSidebar({ name, label, children, compact = false }: {
   compact?: boolean;
 }) {
   const closedKey = 'studio.sidebar.' + name + '.closed';
-  const widthKey = 'studio.sidebar.v5.width';
-  const initialWidth = 248;
-  const minimum = 188;
-  const maximum = 360;
+  const widthKey = 'studio.sidebar.v6.width';
+  const initialWidth = 272;
+  const minimum = 208;
+  const maximum = 380;
   const clamp = (value: number) => Math.min(maximum, Math.max(minimum, Math.round(value)));
 
   const [width, setWidth] = useState(() => Number(localStorage.getItem(widthKey)) || initialWidth);

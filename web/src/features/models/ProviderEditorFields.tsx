@@ -313,7 +313,7 @@ export function ProviderEditorFields({
         <label>服务地址<input ref={baseUrlInputRef} autoFocus={editing && !inline} required disabled={settingsBusy} type="url" value={draft.baseUrl} onChange={event => update('baseUrl', event.target.value)} placeholder="https://api.example.com/v1" /></label>
         {planPreset && <div className="field-wide provider-plan-suggestion">
           <span>此地址与「{planPreset.name}」预设一致，当前按模型计费。</span>
-          <button className="settings-text-button" type="button" disabled={settingsBusy}
+          <button className="settings-outline provider-plan-switch" type="button" disabled={settingsBusy}
             onClick={() => setDraft(current => ({ ...current, billingMode: 'plan' }))}>切换为套餐</button>
         </div>}
         <div className="settings-field field-wide">

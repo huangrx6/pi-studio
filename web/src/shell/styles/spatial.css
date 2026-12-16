@@ -34,7 +34,7 @@ html[data-window-fullscreen='true'] .app {
   --spatial-accent: color-mix(in srgb, var(--accent) 72%, var(--text));
   --muted: var(--studio-muted);
   --border: var(--studio-line);
-  --nav-width: clamp(198px, 16vw, 218px);
+  --nav-width: clamp(232px, 18vw, 272px);
 }
 .app:has(> .spatial-shell) > .studio-statusbar { background: var(--studio-chrome); border-top: 0; }
 .spatial-workspace { display: flex; min-height: 0; flex: 1; position: relative; margin-inline: var(--spatial-gutter); }
