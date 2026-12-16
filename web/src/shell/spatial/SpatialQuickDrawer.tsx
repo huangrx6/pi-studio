@@ -7,12 +7,18 @@ import { LiveIndicatorGlyph } from '../../shared/ui/LiveIndicatorGlyph';
 import type { PiWorkspace } from '../layout/app-types';
 import type { TeamThread } from '../../types/team';
 import { SUBSTATE_LABEL } from '../../features/team/team-display';
-import type { SpatialLocation, SpatialRoute } from './spatial-types';
+import type { BoardRoute, SpatialLocation, SpatialRoute } from './spatial-types';
 import { boardLabels, compareBoards, searchMatches, shortPath } from './boards';
 
 export type SwitchMode = 'drawer' | 'search' | 'projects' | 'boards' | 'location';
 export type LocationLink = {
   id: string; label: string; icon: LucideIcon; group?: string; active?: boolean; select: () => void;
+};
+export type RecentBoardShortcut = {
+  route: BoardRoute;
+  title: string;
+  project: string;
+  running?: boolean;
 };
 type DrawerProps = {
   mode: SwitchMode;
@@ -23,6 +29,8 @@ type DrawerProps = {
   onNavigate: (route: SpatialRoute) => void;
   onOpenSettings: () => void;
   locationLinks: LocationLink[];
+  recentBoard?: RecentBoardShortcut;
+  backLabel?: string;
   onBack: () => void;
 };
 
@@ -32,7 +40,7 @@ export function SpatialQuickDrawer(props: DrawerProps) {
   return props.mode === 'drawer' || props.mode === 'location' ? <NavigationDrawer {...props} /> : <SearchResults {...props} />;
 }
 
-function NavigationDrawer({ mode, route, onClose, onNavigate, onOpenSettings, locationLinks, onBack }: DrawerProps) {
+function NavigationDrawer({ mode, route, onClose, onNavigate, onOpenSettings, locationLinks, recentBoard, backLabel, onBack }: DrawerProps) {
   const { dialogRef, onKeyDown, dismiss } = useModalDialog();
   const local = mode === 'location';
   const links: LocationLink[] = local ? locationLinks : [
@@ -59,7 +67,17 @@ function NavigationDrawer({ mode, route, onClose, onNavigate, onOpenSettings, lo
     onClick={event => { if (event.target === event.currentTarget) close(); }}>
     <nav className="spatial-drawer-links" aria-label={local ? '当前页面' : '工作台'}>
       {local && <button type="button" className="spatial-context-back" onClick={() => { onClose(); onBack(); }}>
-        <ArrowLeft />{route.level === 'capabilities' ? '返回项目空间' : '返回上一页'}
+        <ArrowLeft />{backLabel || (route.level === 'capabilities' ? '返回项目空间' : '返回上一页')}
+      </button>}
+      {!local && recentBoard && <button type="button" className="spatial-recent-board"
+        title={`继续会话：${recentBoard.project} / ${recentBoard.title}`}
+        onClick={() => { onClose(); onNavigate(recentBoard.route); }}>
+        <CornerDownLeft aria-hidden="true" />
+        <span className="spatial-recent-board-copy">
+          <strong>{recentBoard.title}</strong>
+          <small>{recentBoard.project}</small>
+        </span>
+        {recentBoard.running && <LiveIndicatorGlyph />}
       </button>}
       <div className="spatial-drawer-main">
         {links.map((link, index) => {

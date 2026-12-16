@@ -10,7 +10,19 @@ import { PageLoading, PageRegion } from '../../shared/ui/PageLoading';
 import { errorText } from '../../shared/lib/error-text';
 import { formatShortcut, matchesShortcut } from '../../shared/lib/shortcuts';
 import { isComposingKey } from '../../shared/lib/keyboard-navigation';
-import { readSpatialRoute, writeSpatialRoute, type SpatialLocation, type SpatialRoute } from './spatial-types';
+import {
+  pushSpatialHistory,
+  readLastBoardRoute,
+  readSpatialRoute,
+  stepSpatialHistory,
+  writeLastBoardRoute,
+  writeSpatialRoute,
+  type BoardRoute,
+  type SpatialHistoryState,
+  type SpatialLocation,
+  type SpatialRoute,
+} from './spatial-types';
+import { shortPath } from './boards';
 import { changeStudioPage } from './pageTransition';
 import { invalidateSubagentProfiles } from '../../features/subagents/useSubagentProfiles';
 import { BoardViews, SpatialHeader } from './SpatialHeader';
@@ -67,6 +79,10 @@ export function SpatialStudioShell({
     const saved = readSpatialRoute();
     return saved.level === 'scratchpad' ? { level: 'desktop' } : saved;
   });
+  const [lastBoardRoute, setLastBoardRoute] = useState<BoardRoute | null>(() => {
+    const saved = readSpatialRoute();
+    return saved.level === 'board' ? saved : readLastBoardRoute();
+  });
   const [loadingBoards, setLoadingBoards] = useState(true);
   const [threads, setThreads] = useState<TeamThread[]>([]);
   const [bots, setBots] = useState<TeamBot[]>([]);
@@ -86,22 +102,36 @@ export function SpatialStudioShell({
   const drafts = useRef(new Map<string, string>());
   const scratchpad = section === 'temporary' && !settingsOpen;
   const location: SpatialLocation = settingsOpen ? { level: 'settings' } : scratchpad ? { level: 'scratchpad' } : route;
+  const historyRef = useRef<SpatialHistoryState>({ entries: [location], index: 0 });
+  const steppingHistoryRef = useRef(false);
   useEffect(() => {
     onLocationChange?.(location);
-  }, [onLocationChange, location.level, 'cwd' in location ? location.cwd : '', 'threadId' in location ? location.threadId : '']);
-  const closePage = settingsOpen ? onCloseSettings : scratchpad ? onCloseScratchpad : null;
-  // Let search, popovers and child dialogs consume Escape before returning to the previous page.
+    if (steppingHistoryRef.current) {
+      steppingHistoryRef.current = false;
+      return;
+    }
+    historyRef.current = pushSpatialHistory(historyRef.current, location);
+  }, [
+    onLocationChange,
+    location.level,
+    'cwd' in location ? location.cwd : '',
+    'threadId' in location ? location.threadId : '',
+    'tab' in location ? location.tab || '' : '',
+  ]);
   useEffect(() => {
-    if (!closePage) return;
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || event.defaultPrevented || isComposingKey(event)) return;
-      if (document.querySelector('dialog[open], .pi-side-drawer, [popover="auto"]:popover-open, [data-status-popover="open"]')) return;
-      event.preventDefault();
-      void closePage();
-    };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [closePage]);
+    if (route.level === 'board') {
+      setLastBoardRoute(route);
+      writeLastBoardRoute(route);
+    }
+  }, [route]);
+  useEffect(() => {
+    if (loadingBoards || !lastBoardRoute) return;
+    if (!threads.some(t => t.id === lastBoardRoute.threadId)) {
+      setLastBoardRoute(null);
+      writeLastBoardRoute(null);
+    }
+  }, [loadingBoards, threads, lastBoardRoute]);
+  const closePage = settingsOpen ? onCloseSettings : scratchpad ? onCloseScratchpad : null;
   const request = useRef(0);
   const currentRoute = useRef(route);
   currentRoute.current = route;
@@ -125,7 +155,47 @@ export function SpatialStudioShell({
     if (settingsOpen) await onCloseSettings({ restoreFocus: false, navigate: go });
     else await changeStudioPage('workspace', go);
   }, [settingsOpen, onCloseSettings, navigate]);
-  const visitSettings = () => { void changeStudioPage('workspace', () => onOpenSettings()); };
+  const visitSettings = useCallback(() => { void changeStudioPage('workspace', () => onOpenSettings()); }, [onOpenSettings]);
+
+  const applyLocation = useCallback((target: SpatialLocation) => {
+    if (target.level === 'settings') {
+      visitSettings();
+      return;
+    }
+    void visit(target);
+  }, [visit, visitSettings]);
+
+  const stepHistory = useCallback((delta: -1 | 1) => {
+    const { next, state } = stepSpatialHistory(historyRef.current, delta);
+    if (!next) return false;
+    historyRef.current = state;
+    steppingHistoryRef.current = true;
+    applyLocation(next);
+    return true;
+  }, [applyLocation]);
+
+  const returnFromCapabilities = useCallback(() => {
+    if (lastBoardRoute) {
+      void visit(lastBoardRoute);
+      return;
+    }
+    if (stepHistory(-1)) return;
+    void visit({ level: 'desktop' });
+  }, [lastBoardRoute, stepHistory, visit]);
+
+  const escapeBack = closePage || (route.level === 'capabilities' ? returnFromCapabilities : null);
+  // Let search, popovers and child dialogs consume Escape before returning to the previous page.
+  useEffect(() => {
+    if (!escapeBack) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented || isComposingKey(event)) return;
+      if (document.querySelector('dialog[open], .pi-side-drawer, [popover="auto"]:popover-open, [data-status-popover="open"]')) return;
+      event.preventDefault();
+      void escapeBack();
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [escapeBack]);
 
   useEffect(() => {
     const manageAgents = () => {
@@ -203,6 +273,23 @@ export function SpatialStudioShell({
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.repeat || isComposingKey(e)) return;
       if (document.querySelector('dialog[open]:not(.spatial-drawer)')) return;
+      const targetEl = e.target as HTMLElement | null;
+      const inEditable = Boolean(targetEl?.closest?.('input, textarea, [contenteditable="true"], .xterm, .monaco-editor'));
+      const historyBack = !inEditable && (
+        (e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey && e.key === '[')
+        || (e.altKey && !e.metaKey && !e.ctrlKey && !e.shiftKey && e.key === 'ArrowLeft')
+      );
+      const historyForward = !inEditable && (
+        (e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey && e.key === ']')
+        || (e.altKey && !e.metaKey && !e.ctrlKey && !e.shiftKey && e.key === 'ArrowRight')
+      );
+      if (historyBack || historyForward) {
+        if (stepHistory(historyBack ? -1 : 1)) {
+          e.preventDefault();
+          setSwitcher(null);
+        }
+        return;
+      }
       const drawer = matchesShortcut(e, shortcuts.toggleSidebar);
       const scratch = matchesShortcut(e, shortcuts.scratchpad);
       // Cmd/Ctrl+K belongs to the settings search while that page is open.
@@ -237,7 +324,7 @@ export function SpatialStudioShell({
     };
     window.addEventListener('keydown', onKeyDown, true);
     return () => window.removeEventListener('keydown', onKeyDown, true);
-  }, [settingsOpen, scratchpad, route, navigate, visit, onNewScratchpad, shortcuts, toggleFiles]);
+  }, [settingsOpen, scratchpad, route, navigate, visit, onNewScratchpad, shortcuts, toggleFiles, stepHistory]);
 
   const handleTeamRouteBridge = (next: TeamRoute) => {
     if (next.view === 'thread') navigate({ level: 'board', cwd: next.cwd, threadId: next.threadId, tab: next.tab || 'board' });
@@ -249,6 +336,17 @@ export function SpatialStudioShell({
 
   const projectName = 'cwd' in route ? workspaces.find(ws => ws.cwd === route.cwd)?.name : undefined;
   const activeBoard = route.level === 'board' ? threads.find(t => t.id === route.threadId) : undefined;
+  const recentBoardThread = lastBoardRoute ? threads.find(t => t.id === lastBoardRoute.threadId) : undefined;
+  const recentBoard = lastBoardRoute
+    && (loadingBoards || Boolean(recentBoardThread))
+    && !(location.level === 'board' && location.threadId === lastBoardRoute.threadId)
+    ? {
+        route: lastBoardRoute,
+        title: recentBoardThread?.title || '最近会话',
+        project: workspaces.find(ws => ws.cwd === lastBoardRoute.cwd)?.name || shortPath(lastBoardRoute.cwd),
+        running: recentBoardThread?.displayState === 'running',
+      }
+    : undefined;
   const teamProps = { onNavigate: handleTeamRouteBridge, workspaces, loadingProjects, onReloadProjects, onOpenSettings };
   const navigation = route.level === 'capabilities' ? capabilityNavigation(
     route.tab, capabilityPages,
@@ -295,6 +393,10 @@ export function SpatialStudioShell({
                   onDeleteProject={onRemoveProject ? async (ws) => {
                     await onRemoveProject(ws.cwd);
                     drafts.current.delete(ws.cwd);
+                    if (lastBoardRoute?.cwd === ws.cwd) {
+                      setLastBoardRoute(null);
+                      writeLastBoardRoute(null);
+                    }
                     if ('cwd' in currentRoute.current && currentRoute.current.cwd === ws.cwd) {
                       navigate({ level: 'desktop' });
                     }
@@ -307,6 +409,10 @@ export function SpatialStudioShell({
                   onOpenBoard={threadId => void visit({ level: 'board', cwd: route.cwd, threadId, tab: 'board' })}
                   onDeleteBoard={async (thread) => {
                     await window.piApi.teamThreadDelete(thread.id);
+                    if (lastBoardRoute?.threadId === thread.id) {
+                      setLastBoardRoute(null);
+                      writeLastBoardRoute(null);
+                    }
                     await refresh();
                   }}
                   onQuickCreate={async (input: TeamThreadCreateInput) => {
@@ -344,7 +450,9 @@ export function SpatialStudioShell({
       </div>
       {switcher && <SpatialQuickDrawer key={switcher} mode={switcher} route={location} workspaces={workspaces} threads={threads}
         locationLinks={switcher === 'location' ? locationLinks() : []}
-        onBack={closePage || (() => navigate({ level: 'desktop' }))}
+        recentBoard={recentBoard}
+        backLabel={location.level === 'capabilities' && lastBoardRoute ? '返回最近会话' : undefined}
+        onBack={closePage || returnFromCapabilities}
         onClose={() => setSwitcher(null)} onNavigate={visit} onOpenSettings={visitSettings} />}
       {needsYouOpen && <NeedsYouModal onClose={() => setNeedsYouOpen(false)}
         onOpenBoard={(cwd, threadId, tab) => void visit({ level: 'board', cwd, threadId, tab: tab || 'board' })}

@@ -2,6 +2,7 @@ import { summarizeBoardError } from '../../web/src/features/team/thread-error.ts
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { indexBoards, reorderBoardIds, searchMatches, shortPath, sortGalleryBoards } from '../../web/src/shell/spatial/boards.ts';
+import { pushSpatialHistory, sameSpatialLocation, stepSpatialHistory } from '../../web/src/shell/spatial/spatial-types.ts';
 import { raceBranch, projectBoard, preparePlanApproval } from '../../web/src/features/team/board.ts';
 import { attentionChoices, submitAttentionChoice } from '../../web/src/features/team/attention-actions.ts';
 import { buildDecisionMicroDiagrams } from '../../electron/main/domains/team/team-decision-diagram.cjs';
@@ -148,4 +149,37 @@ test('offline diagrams never infer a preferred option or a safety guarantee', ()
   assert.equal(result.fallback, true);
   assert.ok(result.diagrams.every(d => d.recommended === false));
   assert.doesNotMatch(JSON.stringify(result.diagrams), /无副作用|推荐/);
+});
+
+test('spatial navigation history deduplicates consecutive locations and steps back/forward across boards and tools', () => {
+  const board = { level: 'board', cwd: '/repo', threadId: 't1', tab: 'board' };
+  const cap = { level: 'capabilities', tab: 'plugins' };
+  const scratch = { level: 'scratchpad' };
+  const settings = { level: 'settings' };
+
+  assert.equal(sameSpatialLocation(board, { level: 'board', cwd: '/repo', threadId: 't1' }), true);
+  assert.equal(sameSpatialLocation(board, { level: 'board', cwd: '/repo', threadId: 't1', tab: 'chat' }), false);
+
+  let history = { entries: [board], index: 0 };
+  history = pushSpatialHistory(history, { level: 'board', cwd: '/repo', threadId: 't1' });
+  assert.equal(history.entries.length, 1);
+
+  history = pushSpatialHistory(history, cap);
+  history = pushSpatialHistory(history, scratch);
+  history = pushSpatialHistory(history, settings);
+  assert.equal(history.index, 3);
+
+  const b1 = stepSpatialHistory(history, -1);
+  assert.deepEqual(b1.next, scratch);
+  const b2 = stepSpatialHistory(b1.state, -1);
+  assert.deepEqual(b2.next, cap);
+  const b3 = stepSpatialHistory(b2.state, -1);
+  assert.deepEqual(b3.next, board);
+  assert.equal(stepSpatialHistory(b3.state, -1).next, null);
+
+  const f1 = stepSpatialHistory(b3.state, 1);
+  assert.deepEqual(f1.next, cap);
+  const branched = pushSpatialHistory(f1.state, { level: 'desktop' });
+  assert.equal(branched.entries.length, 3);
+  assert.equal(stepSpatialHistory(branched, 1).next, null);
 });
