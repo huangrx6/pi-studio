@@ -404,9 +404,17 @@ function extractTurnStateFromTranscript(transcript) {
   for (const item of transcript) {
     if (item?.role === 'toolResult') {
       if (item.toolName === 'todo' && Array.isArray(item.details?.tasks)) {
-        todos = item.details.tasks.map(task => ({
-          title: String(task?.title || task?.content || task?.text || ''), status: String(task?.status || ''),
-        })).filter(task => task.title);
+        todos = item.details.tasks
+          .filter(task => task && task.status !== 'deleted' && !task.archivedAt)
+          .map(task => ({
+            ...(Number.isSafeInteger(Number(task?.id)) && Number(task.id) > 0 ? { id: Number(task.id) } : {}),
+            title: String(task?.subject || task?.title || task?.content || task?.text || '').trim(),
+            ...(typeof task?.activeForm === 'string' && task.activeForm.trim() ? { activeForm: task.activeForm.trim() } : {}),
+            status: String(task?.status || 'pending'),
+            ...(task?.closedAt ? { closedAt: task.closedAt } : {}),
+            ...(Array.isArray(task?.blockedBy) && task.blockedBy.length ? { blockedBy: task.blockedBy } : {}),
+          }))
+          .filter(task => task.title);
       }
       if (item.toolCallId && item.details && typeof item.details === 'object') {
         const rawPatch = typeof item.details.patch === 'string' && item.details.patch.trim()

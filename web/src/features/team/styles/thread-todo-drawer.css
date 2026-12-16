@@ -1,0 +1,418 @@
+.t2-todo-shell {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.t2-todo-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: 0 var(--drawer-gutter, var(--space-4));
+  border-bottom: 1px solid var(--divider);
+  background: var(--studio-background);
+  flex: none;
+}
+
+.t2-todo-tabs {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.t2-todo-tabs button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  font: var(--font-label);
+  cursor: pointer;
+  transition: color var(--transition-fast), border-color var(--transition-fast);
+}
+
+.t2-todo-tabs button:hover:not([aria-selected="true"]) {
+  color: var(--text);
+}
+
+.t2-todo-tabs button[aria-selected="true"] {
+  color: var(--text);
+  border-bottom-color: var(--accent);
+}
+
+.t2-todo-tab-count {
+  padding: 1px var(--space-2);
+  border-radius: var(--radius-chip);
+  background: var(--surface-soft);
+  color: var(--muted);
+  font-size: var(--text-caption);
+  font-variant-numeric: tabular-nums;
+}
+
+.t2-todo-scroll {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  padding: var(--drawer-gutter, var(--space-4));
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.t2-todo-notice {
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--error-border);
+  border-radius: var(--radius-control);
+  background: var(--error-soft);
+  color: var(--error);
+  font: var(--font-description);
+}
+
+.t2-todo-current-card {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-card);
+  background: var(--studio-surface);
+  overflow: clip;
+}
+
+.t2-todo-rail {
+  height: 2px;
+  width: 100%;
+  background: var(--divider);
+}
+
+.t2-todo-rail-fill {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  transition: width var(--transition);
+}
+
+.t2-todo-rail-fill.is-done {
+  background: var(--success);
+}
+
+.t2-todo-current-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-3);
+  border-bottom: 1px solid var(--divider);
+}
+
+.t2-todo-current-title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.t2-todo-current-title strong {
+  font: var(--font-label);
+  font-weight: var(--weight-semibold);
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.t2-todo-scope-tag {
+  flex: none;
+  padding: 1px var(--space-2);
+  border-radius: var(--radius-tag);
+  background: var(--surface-soft);
+  color: var(--muted);
+  font-size: var(--text-caption);
+}
+
+.t2-todo-progress-text {
+  flex: none;
+  color: var(--muted);
+  font-size: var(--text-caption);
+  font-variant-numeric: tabular-nums;
+}
+
+.t2-todo-items {
+  list-style: none;
+  margin: 0;
+  padding: var(--space-2);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.t2-todo-row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-2);
+  border-radius: var(--radius-inner);
+  color: var(--text-2);
+  font: var(--font-description);
+  line-height: var(--leading-normal);
+}
+
+.t2-todo-row > .task-status-icon {
+  margin-top: 2px;
+  flex: none;
+}
+
+.t2-todo-row.is-active {
+  background: var(--accent-soft);
+  color: var(--text);
+  font-weight: var(--weight-medium);
+}
+
+.t2-todo-row.is-completed,
+.t2-todo-row.is-unfinished,
+.t2-todo-row.is-blocked {
+  color: var(--muted);
+}
+
+.t2-todo-row-copy {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.t2-todo-row-top {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-2);
+}
+
+.t2-todo-row-id {
+  flex: none;
+  color: var(--faint);
+  font-family: var(--font-mono);
+  font-size: var(--text-caption);
+}
+
+.t2-todo-row-text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.t2-todo-row-sub {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-caption);
+  line-height: var(--leading-normal);
+  overflow-wrap: anywhere;
+}
+
+.t2-todo-status-chip {
+  flex: none;
+  padding: 1px var(--space-2);
+  border-radius: var(--radius-tag);
+  background: var(--surface-soft);
+  color: var(--muted);
+  font-size: var(--text-caption);
+}
+
+.t2-todo-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  padding: var(--space-8) var(--space-4);
+  text-align: center;
+  color: var(--muted);
+}
+
+.t2-todo-empty strong {
+  color: var(--text);
+  font: var(--font-label);
+  font-weight: var(--weight-medium);
+}
+
+.t2-todo-empty p {
+  margin: 0;
+  max-width: 300px;
+  font: var(--font-description);
+  color: var(--muted);
+}
+
+.t2-todo-history {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.t2-todo-history-controls {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.t2-todo-search {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: var(--control-sm, 32px);
+  padding: 0 var(--space-2);
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-control);
+  background: var(--studio-surface);
+  color: var(--muted);
+}
+
+.t2-todo-search input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: var(--font-description);
+  outline: none;
+}
+
+.t2-todo-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.t2-todo-filter-chip {
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-chip);
+  background: transparent;
+  color: var(--muted);
+  font-size: var(--text-caption);
+  cursor: pointer;
+  transition: background var(--transition-fast), color var(--transition-fast), border-color var(--transition-fast);
+}
+
+.t2-todo-filter-chip:hover:not(.is-active) {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.t2-todo-filter-chip.is-active {
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: var(--weight-medium);
+}
+
+.t2-todo-plan-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.t2-todo-plan-card {
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-card);
+  background: var(--studio-surface);
+  overflow: clip;
+}
+
+.t2-todo-plan-summary {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-3);
+  cursor: pointer;
+  list-style: none;
+  transition: background var(--transition-fast);
+}
+
+.t2-todo-plan-summary::-webkit-details-marker {
+  display: none;
+}
+
+.t2-todo-plan-summary:hover {
+  background: var(--surface-hover);
+}
+
+.t2-todo-plan-card[open] > .t2-todo-plan-summary {
+  border-bottom: 1px solid var(--divider);
+}
+
+.t2-todo-plan-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.t2-todo-plan-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text);
+  font: var(--font-label);
+  font-weight: var(--weight-medium);
+}
+
+.t2-todo-lifecycle {
+  flex: none;
+  padding: 1px var(--space-2);
+  border-radius: var(--radius-tag);
+  background: var(--surface-soft);
+  color: var(--muted);
+  font-size: var(--text-caption);
+}
+
+.t2-todo-lifecycle.is-open {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.t2-todo-plan-meta {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--muted);
+  font-size: var(--text-caption);
+  font-variant-numeric: tabular-nums;
+}
+
+.t2-todo-plan-chevron {
+  margin-inline-start: auto;
+  color: var(--muted);
+  transition: transform var(--transition-fast);
+}
+
+.t2-todo-plan-card[open] .t2-todo-plan-chevron {
+  transform: rotate(180deg);
+}
+
+.t2-todo-plan-items {
+  padding: var(--space-2);
+}
+
+.t2-todo-more {
+  display: flex;
+  justify-content: center;
+  padding-top: var(--space-1);
+}
+
+.pi-side-drawer[data-page] .t2-todo-bar,
+.pi-side-drawer[data-page] .t2-todo-scroll {
+  padding-inline: var(--page-inset);
+}

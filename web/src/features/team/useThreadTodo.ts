@@ -1,0 +1,192 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { TodoDetails, TodoHistoryPlan } from '../../types/chat-types';
+import type { TeamThreadEvent } from '../../types/team';
+import { errorText } from '../../shared/lib/error-text';
+import {
+  summarizeThreadTodoBadge,
+  synthesizeHistoryFromEvents,
+  todoDetailsFromPayload,
+  type ThreadTodoBadgeSummary,
+} from './thread-todo';
+
+const HISTORY_PAGE_SIZE = 25;
+
+export type ThreadTodoState = {
+  current: TodoDetails | null;
+  history: TodoHistoryPlan[];
+  nextCursor: number | null;
+  loading: boolean;
+  loadingMore: boolean;
+  error: string;
+  badge: ThreadTodoBadgeSummary;
+  refresh: () => Promise<void>;
+  loadMore: () => Promise<void>;
+};
+
+export function useThreadTodo({
+  conversationId,
+  events,
+  isRunning,
+  drawerOpen,
+}: {
+  conversationId?: string;
+  events: TeamThreadEvent[];
+  isRunning: boolean;
+  drawerOpen: boolean;
+}): ThreadTodoState {
+  const effectiveId = (conversationId || '').trim();
+  const [liveCurrent, setLiveCurrent] = useState<TodoDetails | null>(null);
+  const [durableHistory, setDurableHistory] = useState<TodoHistoryPlan[]>([]);
+  const [nextCursor, setNextCursor] = useState<number | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [error, setError] = useState('');
+  const reqSeqRef = useRef(0);
+
+  const fallbackCurrent = useMemo<TodoDetails | null>(() => {
+    for (let i = events.length - 1; i >= 0; i -= 1) {
+      const ev = events[i];
+      if (ev.kind !== 'agent_turn') continue;
+      const parsed = todoDetailsFromPayload(ev.payload?.todos);
+      if (parsed) return parsed;
+    }
+    return null;
+  }, [events]);
+
+  const fallbackHistory = useMemo(() => synthesizeHistoryFromEvents(events), [events]);
+
+  const todoEventSig = useMemo(() => {
+    let count = 0;
+    let lastHash = '';
+    for (let i = events.length - 1; i >= 0; i -= 1) {
+      const ev = events[i];
+      if (ev.kind !== 'agent_turn') continue;
+      const rawTodos = ev.payload?.todos;
+      if (Array.isArray(rawTodos) && rawTodos.length > 0) {
+        count += 1;
+        if (!lastHash) lastHash = `${ev.id}:${JSON.stringify(rawTodos)}`;
+      }
+      const toolCalls = Array.isArray(ev.payload?.toolCalls) ? ev.payload.toolCalls : [];
+      for (const call of toolCalls) {
+        if (call && typeof call === 'object' && (call as Record<string, unknown>).name === 'todo') {
+          count += 1;
+        }
+      }
+    }
+    return `${count}:${lastHash}`;
+  }, [events]);
+
+  const refresh = useCallback(async () => {
+    const seq = ++reqSeqRef.current;
+    if (!effectiveId || !window.piApi?.conversationTodo || !window.piApi?.conversationTodoHistory) {
+      setLiveCurrent(null);
+      setDurableHistory([]);
+      setNextCursor(null);
+      setError('');
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    setError('');
+    try {
+      const [todoResult, historyResult] = await Promise.all([
+        window.piApi.conversationTodo(effectiveId).catch(() => undefined),
+        window.piApi.conversationTodoHistory({ id: effectiveId, limit: HISTORY_PAGE_SIZE }).catch(() => null),
+      ]);
+      if (seq !== reqSeqRef.current) return;
+      setLiveCurrent(todoResult && todoResult.tasks.length > 0 ? todoResult : null);
+      if (historyResult) {
+        setDurableHistory(historyResult.items || []);
+        setNextCursor(historyResult.nextCursor ?? null);
+      } else {
+        setDurableHistory([]);
+        setNextCursor(null);
+      }
+    } catch (cause) {
+      if (seq !== reqSeqRef.current) return;
+      setError(errorText(cause));
+    } finally {
+      if (seq === reqSeqRef.current) setLoading(false);
+    }
+  }, [effectiveId]);
+
+  const loadMore = useCallback(async () => {
+    if (!effectiveId || nextCursor === null || loadingMore || !window.piApi?.conversationTodoHistory) return;
+    setLoadingMore(true);
+    try {
+      const page = await window.piApi.conversationTodoHistory({
+        id: effectiveId,
+        cursor: nextCursor,
+        limit: HISTORY_PAGE_SIZE,
+      });
+      setDurableHistory((prev) => {
+        const seen = new Set(prev.map((item) => item.planId));
+        const extra = (page.items || []).filter((item) => !seen.has(item.planId));
+        return [...prev, ...extra];
+      });
+      setNextCursor(page.nextCursor ?? null);
+    } catch (cause) {
+      setError(errorText(cause));
+    } finally {
+      setLoadingMore(false);
+    }
+  }, [effectiveId, nextCursor, loadingMore]);
+
+  useEffect(() => {
+    setLiveCurrent(null);
+    setDurableHistory([]);
+    setNextCursor(null);
+    setError('');
+    void refresh();
+  }, [effectiveId, refresh]);
+
+  useEffect(() => {
+    if (!effectiveId) return;
+    void refresh();
+  }, [effectiveId, todoEventSig, isRunning, drawerOpen, refresh]);
+
+  useEffect(() => {
+    if (!effectiveId || !window.piApi?.onConversationEvent) return undefined;
+    let timer: number | null = null;
+    const scheduleRefresh = () => {
+      if (timer !== null) return;
+      timer = window.setTimeout(() => {
+        timer = null;
+        void refresh();
+      }, 180);
+    };
+    const unsubscribe = window.piApi.onConversationEvent((event) => {
+      if (event.conversationId !== effectiveId) return;
+      if (event.type === 'todo.changed' || event.type === 'run.completed' || event.type === 'run.failed') {
+        scheduleRefresh();
+        return;
+      }
+      if (event.type === 'transcript.appended') {
+        const hasTodoTool = (event.payload?.messages || []).some(
+          (msg) => msg.role === 'toolResult' && msg.toolName === 'todo',
+        );
+        if (hasTodoTool) scheduleRefresh();
+      }
+    });
+    return () => {
+      unsubscribe();
+      if (timer !== null) window.clearTimeout(timer);
+    };
+  }, [effectiveId, refresh]);
+
+  const current = liveCurrent || (isRunning ? fallbackCurrent : null);
+  const history = durableHistory.length > 0 ? durableHistory : fallbackHistory;
+  const badge = useMemo(() => summarizeThreadTodoBadge(current, history), [current, history]);
+
+  return {
+    current,
+    history,
+    nextCursor: durableHistory.length > 0 ? nextCursor : null,
+    loading,
+    loadingMore,
+    error,
+    badge,
+    refresh,
+    loadMore,
+  };
+}

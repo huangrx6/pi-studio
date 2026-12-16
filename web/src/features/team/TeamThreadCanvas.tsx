@@ -17,6 +17,7 @@ import {
   GitBranch,
   GitFork,
   GitMerge,
+  ListTodo,
   ListTree,
   LoaderCircle,
   MoreHorizontal,
@@ -75,6 +76,7 @@ import { ConversationOutline } from '../conversation/outline/ConversationOutline
 import type { OutlineItem } from '../conversation/outline/outline-model';
 import { ConversationImageGallery } from '../conversation/transcript/ConversationImageGallery';
 import { NarrativeLiveStatus } from '../conversation/transcript/NarrativeWorkstream';
+import { TurnTaskChecklist } from '../conversation/tasks/TurnTaskChecklist';
 import { BoardView } from './BoardView';
 import { branchLineageForEvent, summarizeThreadHeaderState } from './board';
 import { ThreadBoardStyle } from './BoardStyle';
@@ -88,9 +90,12 @@ import { TeamMergeConflictModal } from './TeamMergeConflictModal';
 import { TeamRaceCompareView } from './TeamRaceCompareView';
 import { TeamThreadDiffView } from './TeamThreadDiffView';
 import { TeamThreadInspector } from './TeamThreadInspector';
+import { TeamThreadTodoDrawer } from './TeamThreadTodoDrawer';
 import { TeamThreadTerminal } from './TeamThreadTerminal';
 import { ThreadModelPicker } from './ThreadModelPicker';
+import { todoDetailsFromPayload } from './thread-todo';
 import { useThreadContextControl } from './useThreadContextControl';
+import { useThreadTodo } from './useThreadTodo';
 import { partitionRoomTraceSteps, resolveRoomLiveLabel, TeamWorkstreamBlock, type RoomToolCallItem, type RoomTraceStep } from './TeamTraceBlocks';
 import {
   copyTeamText,
@@ -236,6 +241,7 @@ export function TeamThreadCanvas({
   const [diffLoading, setDiffLoading] = useState(true);
   const [selectedDiffFile, setSelectedDiffFile] = useState('');
   const [inspectorOpen, setInspectorOpen] = useState(false);
+  const [todoOpen, setTodoOpen] = useState(false);
   const [workersOpen, setWorkersOpen] = useState(false);
   const [deliveryMode, setDeliveryMode] = useState<TeamDeliveryMode>('merge');
   const [deliveryMenuOpen, setDeliveryMenuOpen] = useState(false);
@@ -356,6 +362,7 @@ export function TeamThreadCanvas({
     setSelectedDiffFile('');
     setChatBranchTargetId('');
     setWorkersOpen(false);
+    setTodoOpen(false);
     pinnedToBottomRef.current = true;
     setPinnedToBottom(true);
     void loadDetail(false);
@@ -1215,6 +1222,15 @@ export function TeamThreadCanvas({
     running: isRunning,
   });
 
+  const threadTodo = useThreadTodo({
+    conversationId: thread?.engineId === 'pi-studio'
+      ? (activeContextConversationId || thread?.durableConversationId || undefined)
+      : undefined,
+    events,
+    isRunning,
+    drawerOpen: todoOpen,
+  });
+
   function renderEvent(ev: TeamThreadEvent) {
     const payload = ev.payload || {};
 
@@ -1305,11 +1321,15 @@ export function TeamThreadCanvas({
       const turnStartedAt = typeof payload.startedAt === 'number' && payload.startedAt > 0
         ? payload.startedAt
         : ev.createdAt;
+      const turnTodo = streaming
+        ? (threadTodo.current || todoDetailsFromPayload(payload.todos))
+        : todoDetailsFromPayload(payload.todos);
       const liveActivityLabel = streaming
         ? resolveRoomLiveLabel({
             steps,
             thinking,
             toolCalls,
+            todo: turnTodo,
             hasText: Boolean(answer.trim()),
             cwd,
             idleLabel: '正在思考',
@@ -1344,6 +1364,9 @@ export function TeamThreadCanvas({
                   onOpenChange={(nextOpen) => setTraceOpenMap((prev) => ({ ...prev, [ev.id]: nextOpen }))}
                 />
               </div>
+            )}
+            {turnTodo && (
+              <TurnTaskChecklist details={turnTodo} live={streaming} />
             )}
             {isErrorTurn || isInlineFailure ? (
               <div
@@ -2010,10 +2033,39 @@ export function TeamThreadCanvas({
 
           <button
             type="button"
+            className={`t2-icon-btn t2-corner-btn${todoOpen ? ' is-active' : ''}${threadTodo.badge.hasInProgress ? ' is-running' : ''}`}
+            title={threadTodo.badge.title}
+            aria-label="任务清单"
+            aria-expanded={todoOpen}
+            aria-controls="thread-todo-drawer"
+            onClick={() => {
+              setTodoOpen((v) => {
+                const next = !v;
+                if (next) setInspectorOpen(false);
+                return next;
+              });
+            }}
+          >
+            <ListTodo size={14} />
+            {threadTodo.badge.badgeText && (
+              <span className="t2-corner-badge" aria-hidden="true">
+                {threadTodo.badge.badgeText}
+              </span>
+            )}
+          </button>
+
+          <button
+            type="button"
             className={`t2-icon-btn t2-corner-btn${inspectorOpen ? ' is-active' : ''}`}
             title={blackboard.length > 0 ? `线程检查器（共享黑板 ${blackboard.length} 项）` : '打开/收起线程检查器'}
             aria-label="检查器" aria-expanded={inspectorOpen} aria-controls="thread-inspector"
-            onClick={() => setInspectorOpen((v) => !v)}
+            onClick={() => {
+              setInspectorOpen((v) => {
+                const next = !v;
+                if (next) setTodoOpen(false);
+                return next;
+              });
+            }}
           >
             <PanelRight size={14} />
             {blackboard.length > 0 && (
@@ -2380,6 +2432,14 @@ export function TeamThreadCanvas({
             </div>
           )}
         </div>
+
+        {todoOpen && (
+          <TeamThreadTodoDrawer
+            threadTitle={thread.title}
+            todoState={threadTodo}
+            onClose={() => setTodoOpen(false)}
+          />
+        )}
 
         {inspectorOpen && (
           <TeamThreadInspector
