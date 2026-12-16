@@ -160,8 +160,8 @@ importers:
         specifier: ^6.5.438
         version: 6.5.438
       playwright-core:
-        specifier: 1.61.1
-        version: 1.61.1
+        specifier: 1.66.0
+        version: 1.66.0
       pptx-preview:
         specifier: ^1.0.7
         version: 1.0.7
@@ -3711,9 +3711,9 @@ packages:
     resolution: {integrity: sha512-qcJu88Q2IWqJsDD529JKMdwGm/dvInW4HvQnRwiH9JtihJvzGOscDtHE3x1pBKeUOTysQ8kVmLnJ2kJu7yhcGA==}
     engines: {node: '>=12'}
 
-  playwright-core@1.61.1:
-    resolution: {integrity: sha512-h7Qlt6m4REp25qvIdvbDtVmD4LqVXfpRxhORv9L0jzETM05p4fuPJ3dKyuSXQxDSbXnmS79HAgi9589lGSpLkg==}
-    engines: {node: '>=18'}
+  playwright-core@1.66.0:
+    resolution: {integrity: sha512-VjAtmvoI0E5oNYeas7l4sVNybr2Q0fW67YLQGdXQgYvG4YV2DivtSDRaKnVuJuRYhqE6lBs/Mbq7B0FELupSjA==}
+    engines: {node: '>=20'}
     hasBin: true
 
   plist@3.1.1:
@@ -8795,7 +8795,7 @@ snapshots:
 
   picomatch@4.0.7: {}
 
-  playwright-core@1.61.1: {}
+  playwright-core@1.66.0: {}
 
   plist@3.1.1:
     dependencies:
