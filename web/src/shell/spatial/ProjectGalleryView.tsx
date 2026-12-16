@@ -1,6 +1,6 @@
 import { PageLoading } from '../../shared/ui/PageLoading';
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from 'react';
-import { ChevronDown, ChevronRight, GripVertical, Layers, Trash2 } from 'lucide-react';
+import { GripVertical, Layers, Trash2 } from 'lucide-react';
 import type { TeamBot, TeamEngineInfo, TeamThread, TeamThreadCreateInput, TeamThreadLaunchMode } from '../../types/team';
 import { BoardThumbnailSvg } from '../../shared/sketch/BoardThumbnailSvg';
 import { Select } from '../../shared/ui/Select';
@@ -246,7 +246,6 @@ export function ProjectGalleryView({ cwd, projectName, threads, onOpenBoard, onD
   const toast = useToast();
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [filter, setFilter] = useState<keyof typeof filters>('all');
-  const [showSettled, setShowSettled] = useState(false);
   const [sortPref, setSortPref] = useState(readSortPref);
   const [manualOrder, setManualOrder] = useState<string[]>(() => readManualOrder(cwd));
   const [dragId, setDragId] = useState<string | null>(null);
@@ -254,13 +253,9 @@ export function ProjectGalleryView({ cwd, projectName, threads, onOpenBoard, onD
   const { projects, children } = useMemo(() => indexBoards(threads), [threads]);
   const roots = projects.get(cwd) || [];
   const stateOf = (t: TeamThread) => t.internalSubstate === 'answered' ? 'answered' : t.displayState;
-  const settled = useMemo(
-    () => sortGalleryBoards(roots.filter(t => t.displayState === 'settled'), sortPref.mode, sortPref.dir, manualOrder),
-    [roots, sortPref.mode, sortPref.dir, manualOrder],
-  );
   const visible = useMemo(
     () => sortGalleryBoards(
-      roots.filter(t => filter === 'all' ? t.displayState !== 'settled' : stateOf(t) === filter),
+      roots.filter(t => filter === 'all' ? true : stateOf(t) === filter),
       sortPref.mode,
       sortPref.dir,
       manualOrder,
@@ -442,7 +437,7 @@ export function ProjectGalleryView({ cwd, projectName, threads, onOpenBoard, onD
           </div>
         </div>}
         {loadingBoards ? <PageLoading>正在读取画板…</PageLoading> : visible.length ? <div className="spatial-board-grid">{visible.map((t, i) => renderCard(t, true, i))}</div>
-          : filter === 'all' && settled.length ? null : roots.length ? (
+          : roots.length ? (
             <div className="spatial-empty-card spatial-filter-empty">
               <strong>没有符合条件的画板</strong>
               <span>当前筛选条件下暂无画板记录。</span>
@@ -454,12 +449,6 @@ export function ProjectGalleryView({ cwd, projectName, threads, onOpenBoard, onD
               <p className="spatial-gallery-empty-quote">空白是所有分支的起点</p>
             </section>
           )}
-        {filter === 'all' && !!settled.length && <>
-          <button type="button" className="spatial-settled" aria-expanded={showSettled} onClick={() => setShowSettled(prev => !prev)}>
-            {showSettled ? <ChevronDown size={16} /> : <ChevronRight size={16} />}已完成 · {settled.length}
-          </button>
-          {showSettled && <div className="spatial-board-grid">{settled.map((t, i) => renderCard(t, false, i))}</div>}
-        </>}
       </div>
       {confirmation.dialog}
     </div>

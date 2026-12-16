@@ -47,6 +47,7 @@ const {
   discardThreadWorktree,
   inspectThreadDiff,
   inspectThreadMergeConflicts,
+  inspectThreadRuntimeLocation,
   readWorktreeSetupStatus,
   runThreadVerification,
   runThreadWorktreeCommand,
@@ -199,12 +200,18 @@ function registerTeamIpc() {
 
   // ---- v2.0 Threads & Fleet Tree ----
   ipcMain.handle('pi:team-threads-list', (_event, cwd, options) => listThreads(cwd, options || {}));
-  ipcMain.handle('pi:team-thread-get', (_event, threadId) => {
-    const thread = getThread(threadId);
+  ipcMain.handle('pi:team-thread-get', async (_event, threadId) => {
+    let thread = getThread(threadId);
     if (!thread) return null;
+    const runtimeLocation = await inspectThreadRuntimeLocation(thread).catch(() => null);
+    if (runtimeLocation?.hadMissingWorktree && thread.worktreeId) {
+      // Clear stale worktree reference without rebinding to another branch.
+      thread = updateThread(thread.id, { worktreeId: '', branchName: '' });
+    }
     const rootId = resolveRootThreadId(thread.id);
     return {
       thread,
+      runtimeLocation,
       events: readBoardDrawings(listThreadEvents(thread.id)),
       children: listChildThreads(thread.id).map(child => {
         if (child.displayState !== 'running') return child;

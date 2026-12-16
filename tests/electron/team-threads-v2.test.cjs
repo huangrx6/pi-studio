@@ -23,6 +23,7 @@ const {
   inspectRaceGroup,
   inspectThreadDiff,
   inspectThreadMergeConflicts,
+  inspectThreadRuntimeLocation,
   listBlackboardEntries,
   listThreads,
   listThreadEvents,
@@ -1088,4 +1089,46 @@ test('persisted agent_turn steps preserve edit patches and compact tool argument
   assert.equal(step.arguments?.path, path.join(repo, 'app.py'));
   const call = turn.payload.toolCalls.find(c => c.id === 'edit-1');
   assert.equal(call?.patch, samplePatch);
+});
+
+test('inspectThreadRuntimeLocation reports live HEAD without rebinding, and finalize cleans externally merged pi-team worktrees', async t => {
+  const { repo } = createFixture(t);
+  const git = (...args) => execFileSync('git', args, { cwd: repo, encoding: 'utf8' }).trim();
+  const mainBranch = git('rev-parse', '--abbrev-ref', 'HEAD');
+
+  // 1. Workspace-shared isolation thread reads live main workspace HEAD.
+  const shared = createThread(repo, { title: 'shared loc', isolation: 'workspace' });
+  const sharedLoc = await inspectThreadRuntimeLocation(shared);
+  assert.equal(sharedLoc?.kind, 'shared');
+  assert.equal(sharedLoc?.branch, mainBranch);
+
+  // 2. Worktree-isolated thread with no active worktree yet reports worktree_pending based on live main branch.
+  const pending = createThread(repo, { title: 'pending loc', isolation: 'worktree' });
+  const pendingLoc = await inspectThreadRuntimeLocation(pending);
+  assert.equal(pendingLoc?.kind, 'worktree_pending');
+  assert.equal(pendingLoc?.baseBranch, mainBranch);
+  assert.equal(getThread(pending.id).branchName, '');
+
+  // 3. Active worktree reports live worktree HEAD, and auto-cleans if merged externally via bash.
+  let worktreePath = '';
+  setThreadExecutorForTest(async ({ worktreeInfo }) => {
+    worktreePath = worktreeInfo.cwd;
+    fs.writeFileSync(path.join(worktreePath, 'merged.txt'), 'done\n');
+    execFileSync('git', ['add', 'merged.txt'], { cwd: worktreePath, stdio: 'pipe' });
+    execFileSync('git', ['commit', '-m', 'worktree commit'], { cwd: worktreePath, stdio: 'pipe' });
+    // Simulate AI running `git merge --ff-only` in the main repo via bash.
+    execFileSync('git', ['merge', '--ff-only', worktreeInfo.branchName], { cwd: repo, stdio: 'pipe' });
+    return { status: 'completed', summary: 'merged via bash' };
+  });
+  const th = await createAndStartThread(repo, { title: 'bash merge', isolation: 'worktree', prompt: 'commit and merge' });
+  await waitForTeamExecutionsForTest();
+
+  const settled = getThread(th.id);
+  assert.equal(settled.worktreeId, '');
+  assert.equal(settled.branchName, '');
+  assert.equal(fs.existsSync(worktreePath), false);
+  assert.equal(git('branch', '--list', 'pi-team/*'), '');
+  const afterLoc = await inspectThreadRuntimeLocation(settled);
+  assert.equal(afterLoc?.kind, 'worktree_pending');
+  assert.equal(afterLoc?.baseBranch, mainBranch);
 });

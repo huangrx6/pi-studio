@@ -318,6 +318,67 @@ function resolveThreadExecutionCwd(thread, options = {}) {
   };
 }
 
+/**
+ * Read-only live Git location of a thread's actual execution directory.
+ * Never mutates or rebinds a worktree-isolated thread onto another branch.
+ */
+async function inspectThreadRuntimeLocation(thread, options = {}) {
+  if (!thread?.workspace) return null;
+  const database = options.database || getStudioDatabase();
+  const defaultIsolation = getTeamSettings().defaultIsolation || 'worktree';
+  const isolation = thread.isolation || defaultIsolation;
+  const usesWorktree = isolation === 'worktree'
+    && thread.kind !== 'orchestrator'
+    && thread.kind !== 'race_group';
+
+  if (thread.worktreeId) {
+    const record = database.getManagedWorktree(thread.worktreeId);
+    if (record && fs.existsSync(record.path)) {
+      const liveBranch = (await currentBranchName(record.path)) || record.branchName || thread.branchName || '';
+      return {
+        kind: 'worktree',
+        branch: liveBranch,
+        cwd: record.path,
+        baseBranch: thread.baseBranch || record.baseBranch || '',
+        hadMissingWorktree: false,
+      };
+    }
+  }
+
+  const isGit = await isGitRepository(thread.workspace).catch(() => false);
+  if (!isGit) {
+    if (thread.worktreeId) {
+      return {
+        kind: 'worktree_pending',
+        branch: '',
+        cwd: thread.workspace,
+        baseBranch: thread.baseBranch || '',
+        hadMissingWorktree: true,
+      };
+    }
+    return null;
+  }
+
+  const mainBranch = (await currentBranchName(thread.workspace)) || thread.baseBranch || '';
+  if (usesWorktree) {
+    return {
+      kind: 'worktree_pending',
+      branch: mainBranch,
+      cwd: thread.workspace,
+      baseBranch: mainBranch,
+      hadMissingWorktree: Boolean(thread.worktreeId),
+    };
+  }
+  if (!mainBranch) return null;
+  return {
+    kind: 'shared',
+    branch: mainBranch,
+    cwd: thread.workspace,
+    baseBranch: mainBranch,
+    hadMissingWorktree: false,
+  };
+}
+
 async function runThreadVerification(threadId, { command = '' } = {}, options = {}) {
   const thread = getThread(threadId);
   if (!thread) throw new Error('线程不存在');
@@ -391,6 +452,44 @@ async function finalizeThreadWorktree(threadId, { status = 'finished', error = '
     }
     releaseWorktreePort(thread.id);
     return completed;
+  }
+  // If AI or user already merged this pi-team/* branch externally (e.g. via bash `git merge`)
+  // and left the worktree clean, honor autoCleanupWorktreeOnDelivery by reclaiming it.
+  if (
+    completed
+    && completed.path
+    && fs.existsSync(completed.path)
+    && completed.repositoryRoot
+    && completed.branchName?.startsWith('pi-team/')
+    && getTeamSettings().autoCleanupWorktreeOnDelivery !== false
+  ) {
+    const dirty = (await git(completed.path, ['status', '--porcelain'], { allowFailure: true })).trim();
+    if (!dirty) {
+      const worktreeHead = (await git(completed.path, ['rev-parse', 'HEAD'], { allowFailure: true })).trim();
+      const mainHead = (await git(completed.repositoryRoot, ['rev-parse', 'HEAD'], { allowFailure: true })).trim();
+      if (worktreeHead && mainHead && worktreeHead !== completed.baseCommit) {
+        let isMerged = false;
+        try {
+          await git(completed.repositoryRoot, ['merge-base', '--is-ancestor', worktreeHead, mainHead]);
+          isMerged = true;
+        } catch {
+          isMerged = false;
+        }
+        if (isMerged) {
+          await discardManagedWorktree(thread.worktreeId, { force: false, missingOk: true }, options);
+          await deleteLocalBranch(completed.repositoryRoot, completed.branchName);
+          releaseWorktreePort(thread.id);
+          return {
+            ...completed,
+            status: 'removed',
+            mergedExternally: true,
+            changedFiles: 0,
+            totalAdded: 0,
+            totalRemoved: 0,
+          };
+        }
+      }
+    }
   }
   try {
     return await inspectManagedWorktree(thread.worktreeId, options);
@@ -816,6 +915,7 @@ module.exports = {
   getAllocatedWorktreePort,
   inspectThreadDiff,
   inspectThreadMergeConflicts,
+  inspectThreadRuntimeLocation,
   prepareThreadWorktree,
   readWorktreeSetupStatus,
   resolveThreadExecutionCwd,

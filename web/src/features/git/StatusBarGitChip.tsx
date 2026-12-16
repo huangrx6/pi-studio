@@ -101,7 +101,7 @@ export function StatusBarGitChip({
   const headingId = useId();
 
   const repoId = repositories.selected?.id || '.';
-  const currentBranch = branchesData?.branch || status.branch || '';
+  const currentBranch = status.branch || (open ? branchesData?.branch : '') || '';
   const branchLabel = currentBranch || (status.commit ? status.commit.slice(0, 7) : 'HEAD');
   const dirtyCount = status.dirty?.total ?? 0;
   const ahead = status.upstream?.ahead ?? 0;
@@ -120,6 +120,10 @@ export function StatusBarGitChip({
       setLoadingBranches(false);
     }
   }, [cwd, repoId, toast]);
+
+  useEffect(() => {
+    setBranchesData(null);
+  }, [cwd, repoId]);
 
   useEffect(() => {
     if (!open) {
@@ -222,6 +226,7 @@ export function StatusBarGitChip({
       window.dispatchEvent(new CustomEvent(gitChangedEvent, { detail: { cwd, repository: repoId } }));
       await onRefresh();
       if (options.closeOnSuccess) {
+        setBranchesData(null);
         setOpen(false);
       } else {
         await loadBranches();
@@ -237,6 +242,25 @@ export function StatusBarGitChip({
       setBusyAction('');
     }
   }, [branchesData, busyAction, cwd, repoId, onRefresh, loadBranches, toast]);
+
+  const handleOpenWorktreePath = useCallback(async (targetPath: string) => {
+    if (!targetPath || busyAction) return;
+    setBusyAction(targetPath);
+    setBranchMenu(null);
+    try {
+      const opened = await window.piApi.gitWorktree(cwd, {
+        repository: repoId,
+        kind: 'open',
+        path: targetPath,
+      });
+      setOpen(false);
+      await onOpenWorktree(opened);
+    } catch (cause) {
+      toast.error(errorText(cause));
+    } finally {
+      setBusyAction('');
+    }
+  }, [busyAction, cwd, repoId, onOpenWorktree, toast]);
 
   const openBranchSubmenu = (branch: GitBranchRef, event: React.MouseEvent<HTMLButtonElement>) => {
     event.preventDefault();
@@ -272,17 +296,17 @@ export function StatusBarGitChip({
       if (occupied && branch.worktree) {
         items.push({
           label: '打开所在工作树',
+          description: worktreeName(branch.worktree, status.worktree.mainPath),
           icon: FolderGit2,
           disabled: busy,
           run: () => {
-            setBranchMenu(null);
-            setOpen(false);
-            void onOpenWorktree(branch.worktree);
+            void handleOpenWorktreePath(branch.worktree);
           },
         });
       }
       items.push({
         label: branch.remote ? '检出为本地分支' : '切换到此分支',
+        ...(occupied ? { description: '该分支已在其他工作树检出' } : {}),
         icon: BranchIcon,
         disabled: busy || occupied,
         run: () => {
@@ -446,8 +470,10 @@ export function StatusBarGitChip({
     && !branchesData.branches.some((b) => !b.remote && b.name === trimmedQuery),
   );
 
+  const scopeLabel = status.worktree?.isWorktree ? '工作树' : '项目主目录';
   const tooltipParts = [
-    `当前分支：${branchLabel}`,
+    `${scopeLabel} · 当前分支：${branchLabel}`,
+    status.worktree?.path || cwd,
     dirtyCount > 0 ? `${dirtyCount} 项未提交改动` : '工作区干净',
     ahead > 0 ? `领先 ${ahead}` : '',
     behind > 0 ? `落后 ${behind}` : '',
@@ -515,6 +541,8 @@ export function StatusBarGitChip({
         ) : (
           <GitBranch aria-hidden="true" />
         )}
+        <span className="statusbar-git-scope">{scopeLabel}</span>
+        <span className="statusbar-git-sep" aria-hidden="true">·</span>
         <span className="statusbar-git-branch">{branchLabel}</span>
         {dirtyCount > 0 && (
           <span className="statusbar-git-dirty" aria-label={`${dirtyCount} 项未提交改动`}>

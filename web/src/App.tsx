@@ -428,10 +428,12 @@ export function App() {
       : session?.title || '对话';
   const tabNavigation = useRef(conversation);
   tabNavigation.current = conversation;
-  const openRegisteredWorktree = useCallback(async (cwd: string) => {
+  const openRegisteredWorktree = useCallback(async (targetCwd: string) => {
+    if (settingsOpen && !await closeSettings({ restoreFocus: false })) return;
     await loadState();
-    await tabNavigation.current.openWorktree(cwd);
-  }, [loadState]);
+    selectLocalWorkspace(targetCwd);
+    await tabNavigation.current.openWorktree(targetCwd);
+  }, [settingsOpen, closeSettings, loadState, selectLocalWorkspace]);
   const statusBarPanel = conversationExtensions.statusPanels.find(item => item.id === statusPanelId);
   const statusBarItems = useMemo(() => {
     if (!activeThreadMetricsId) {

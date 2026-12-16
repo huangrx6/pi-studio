@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { Check, ChevronRight, FolderGit2, FolderOpen, GitCommitHorizontal, MoreHorizontal, Plus } from 'lucide-react';
+import { Check, ChevronRight, Copy, FolderGit2, FolderOpen, GitCommitHorizontal, MoreHorizontal, Plus } from 'lucide-react';
 import { BranchIcon } from './git-icons';
 import { ActionMenu, type MenuAction } from '../../shared/ui/ActionMenu';
 import { HintButton } from '../../shared/ui/HintButton';
@@ -198,7 +198,7 @@ export function WorktreeSettings({ cwd, repository, activeCwd, status, onOpen, e
   const trees = currentTree && currentTree !== status.worktrees[0]
     ? [currentTree, ...status.worktrees.filter(tree => tree !== currentTree)] : status.worktrees;
   function treeActions(tree: GitWorktree): MenuAction[] {
-    const actions: MenuAction[] = [{ label: '复制路径', run: () => void copyPath(tree.path) }];
+    const actions: MenuAction[] = [{ label: '复制路径', icon: Copy, run: () => void copyPath(tree.path) }];
     if (tree.path !== mainPath) {
       const current = tree.path === status.worktree.path || activeCwd === tree.path || activeCwd.startsWith(tree.path + '/') || activeCwd.startsWith(tree.path + '\\');
       const label = tree.unavailable === 'prunable' ? '检查失效登记…' : '移除工作树';

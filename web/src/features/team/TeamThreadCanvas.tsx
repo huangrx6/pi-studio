@@ -1,4 +1,5 @@
 import { PageLoading } from '../../shared/ui/PageLoading';
+import { gitChangedEvent } from '../git/useGitTools';
 import { splitOpenUIAnswer } from './board-reading';
 import { summarizeBoardError } from './thread-error';
 import {
@@ -12,6 +13,7 @@ import {
   FileCode2,
   FileText,
   Folder,
+  FolderGit2,
   GitBranch,
   GitFork,
   GitMerge,
@@ -460,6 +462,14 @@ export function TeamThreadCanvas({
       if (diffTimerRef.current) window.clearTimeout(diffTimerRef.current);
     };
   }, [threadId, cwd, loadDetail, loadDiff]);
+
+  useEffect(() => {
+    const onGitChanged = () => {
+      void loadDetail(true);
+    };
+    window.addEventListener(gitChangedEvent, onGitChanged);
+    return () => window.removeEventListener(gitChangedEvent, onGitChanged);
+  }, [loadDetail]);
 
   // Close menus on outside click
   useEffect(() => {
@@ -1849,21 +1859,50 @@ export function TeamThreadCanvas({
             </div>
           )}
 
-          {thread.branchName && (
-            <button
-              type="button"
-              className="t2-branch-pill is-clickable"
-              title={`点击复制分支名：${thread.branchName}`}
-              onClick={() => {
-                void copyTeamText(thread.branchName).then((ok) => {
-                  if (ok) toast.info(`已复制分支 ${thread.branchName}`);
-                });
-              }}
-            >
-              <GitBranch size={11} />
-              <span>{thread.branchName}</span>
-            </button>
-          )}
+          {(() => {
+            const loc = detail?.runtimeLocation;
+            const kind = loc?.kind || (thread.branchName ? 'worktree' : null);
+            if (!kind) return null;
+            if (kind === 'worktree_pending') {
+              const base = loc?.baseBranch || thread.baseBranch || '';
+              const label = base ? `基于 ${base}` : '下轮自动创建';
+              return (
+                <span
+                  className="t2-branch-pill is-pending"
+                  title={base
+                    ? `当前无活动工作树，下轮发言将基于主分支 ${base} 自动新建独立工作树（不改动主工作区）\n主目录：${loc?.cwd || cwd}`
+                    : `当前无活动工作树，下轮发言将自动新建独立工作树`}
+                >
+                  <FolderGit2 size={11} />
+                  <span className="t2-branch-pill-prefix">待建工作树</span>
+                  <span className="t2-branch-pill-sep" aria-hidden="true">·</span>
+                  <span className="t2-branch-pill-name">{label}</span>
+                </span>
+              );
+            }
+            const branchText = loc?.branch || thread.branchName || '';
+            if (!branchText) return null;
+            const isWorktree = kind === 'worktree';
+            const prefix = isWorktree ? '线程工作树' : '主工作区';
+            const pathHint = loc?.cwd ? `\n目录：${loc.cwd}` : '';
+            return (
+              <button
+                type="button"
+                className="t2-branch-pill is-clickable"
+                title={`${prefix} · ${branchText}${pathHint}\n点击复制分支名`}
+                onClick={() => {
+                  void copyTeamText(branchText).then((ok) => {
+                    if (ok) toast.info(`已复制分支 ${branchText}`);
+                  });
+                }}
+              >
+                {isWorktree ? <FolderGit2 size={11} /> : <GitBranch size={11} />}
+                <span className="t2-branch-pill-prefix">{prefix}</span>
+                <span className="t2-branch-pill-sep" aria-hidden="true">·</span>
+                <span className="t2-branch-pill-name">{branchText}</span>
+              </button>
+            );
+          })()}
         </div>
 
         {/* Right: Diff-only actions (Verify / AI Review / Delivery), Workers, Inspector, Files, Overflow */}

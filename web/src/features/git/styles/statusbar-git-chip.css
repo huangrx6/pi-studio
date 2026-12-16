@@ -13,7 +13,7 @@
   align-items: center;
   gap: 5px;
   height: var(--icon-button-compact);
-  max-width: 220px;
+  max-width: 280px;
   padding: 0 7px;
   border: 0;
   border-radius: var(--radius-control);
@@ -45,6 +45,16 @@
   width: var(--icon-sm);
   height: var(--icon-sm);
   flex: none;
+}
+
+.statusbar-git-scope {
+  flex: none;
+  color: var(--faint);
+}
+
+.statusbar-git-sep {
+  flex: none;
+  color: var(--faint);
 }
 
 .statusbar-git-branch {

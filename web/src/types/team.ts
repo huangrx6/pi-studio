@@ -332,8 +332,17 @@ export type BoardDrawing = {
   reason?: string;
 };
 
+export type TeamThreadRuntimeLocation = {
+  kind: 'worktree' | 'worktree_pending' | 'shared';
+  branch: string;
+  cwd: string;
+  baseBranch?: string;
+  hadMissingWorktree?: boolean;
+};
+
 export type TeamThreadDetail = {
   thread: TeamThread;
+  runtimeLocation?: TeamThreadRuntimeLocation | null;
   events: TeamThreadEvent[];
   children: TeamThread[];
   blackboard: TeamBlackboardEntry[];
