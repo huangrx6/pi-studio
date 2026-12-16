@@ -674,7 +674,10 @@ function assertRuntimeContributions(extension, row) {
     throw new Error('Durable extension 提供 tasks，但 manifest 未声明 agent.tasks 权限');
   }
   for (const wrapper of extension.wraps || []) {
-    const permission = wrapper.tool ? 'agent.tools' : 'agent.sections';
+    if (!wrapper || (wrapper.kind !== 'tool' && wrapper.kind !== 'section')) {
+      throw new Error('Durable extension 包含无效的 wrapper（缺少有效的 kind: "tool" | "section"）');
+    }
+    const permission = wrapper.kind === 'tool' ? 'agent.tools' : 'agent.sections';
     if (!hasPermission(permissions, permission)) {
       throw new Error(`Durable extension 包含 wrapper，但 manifest 未声明 ${permission} 权限`);
     }

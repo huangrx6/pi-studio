@@ -493,7 +493,7 @@ test('openui section activates only for board turns or studio-openui profile and
     GenerationTask: {},
   };
   const { channel } = createSubagentExtension(stubDurable, {});
-  const openuiWrap = channel.wraps.find((entry) => entry.section === 'openui');
+  const openuiWrap = channel.wraps.find((entry) => entry.kind === 'section' && entry.section === 'openui');
   assert.ok(openuiWrap, 'subagent channel must wrap the openui section to forward rolePrompt');
   const wrappedOpenUI = openuiWrap.wrap(openui);
   const renderedViaChannel = await wrappedOpenUI.render({

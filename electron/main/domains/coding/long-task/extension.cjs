@@ -543,12 +543,12 @@ function createLongTaskExtension(durable, readLimits = () => require('../../../c
               updatedAt: state.updatedAt, reason: decision.pauseReason }, context);
             return undefined;
           }
-          return { continue: continuationText(state) };
+          return { kind: 'continue', continue: continuationText(state) };
         },
         async afterRun(_run, api, context) {
           runCursors.delete(api.conversationId);
           const pause = await api.memo('studio.goal.pause', context);
-          if (pause) return { tasks: [durable.runEndTask(PauseGoal, pause)] };
+          if (pause) return { tasks: [durable.hookTask(PauseGoal, pause)] };
         },
       }),
       durable.hook(durable.ToolTask, {

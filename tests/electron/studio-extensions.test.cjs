@@ -1849,3 +1849,46 @@ test('durable extension prompt sections coerce null and empty strings to undefin
   assert.equal(await byId.get('returns-async-null').render({}, {}), undefined);
   assert.equal(await byId.get('returns-text').render({}, {}), 'active section text');
 });
+
+test('durable extension wraps require explicit kind and matching agent permission', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'studio-ext-wraps-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+
+  const makeRow = (sub, permissions, source) => {
+    const subDir = path.join(dir, sub);
+    fs.mkdirSync(subDir, { recursive: true });
+    writeEntry(subDir, source);
+    const row = runtimeRow(subDir, []);
+    row.manifest.permissions = permissions;
+    return row;
+  };
+
+  await assert.rejects(
+    loadRuntimeExtension(makeRow('untagged', ['agent.sections'], `
+      export const durableExtension = {
+        name: 'untagged-wrap',
+        wraps: [{ section: 'preamble', wrap: s => s }],
+      };
+    `)),
+    /kind/,
+  );
+
+  await assert.rejects(
+    loadRuntimeExtension(makeRow('tool-no-perm', ['agent.sections'], `
+      export const durableExtension = {
+        name: 'tool-wrap',
+        wraps: [{ kind: 'tool', tool: 'bash', wrap: tool => tool }],
+      };
+    `)),
+    /agent\.tools/,
+  );
+
+  const loaded = await loadRuntimeExtension(makeRow('section-ok', ['agent.sections'], `
+    export const durableExtension = {
+      name: 'section-wrap',
+      wraps: [{ kind: 'section', section: 'preamble', wrap: s => s }],
+    };
+  `));
+  assert.equal(loaded.extension.wraps[0].kind, 'section');
+  assert.equal(loaded.extension.wraps[0].section, 'preamble');
+});

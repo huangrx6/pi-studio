@@ -70,6 +70,7 @@ function wrapToolSearchExtension(toolSearch) {
       description,
       async execute(params, api, context) {
         const result = await tool.execute(params, api, context);
+        if (result && typeof result === 'object' && 'kind' in result) return result;
         const loaded = Array.isArray(result?.details?.loaded) ? result.details.loaded : [];
         const loadedSet = new Set(loaded);
         let agentTools = [];

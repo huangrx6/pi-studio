@@ -562,7 +562,7 @@ test('startup pauses only the pending Durable requests for interrupted team turn
   const add = (id, publicId, requestId, status) => {
     db.prepare(`INSERT INTO weave_conversations(id, public_id, workspace, kind, title, created_at, updated_at)
                 VALUES (?, ?, ?, 'durable', 'test', 1, 1)`).run(String(id), publicId, repo);
-    db.prepare('INSERT INTO weave_durable_submissions VALUES (?, ?, ?)').run(id, JSON.stringify(requestId), status);
+    db.prepare('INSERT INTO weave_durable_submissions VALUES (?, ?, ?)').run(id, requestId, status);
   };
   const name = `team-task-${thread.id}`;
   add(1, name, event.id, 'placed');

@@ -360,6 +360,7 @@ function createSubagentChannelExtension(durable, piAi) {
   return defineExtension({
     name: 'studio-subagent-channel',
     wraps: wrappedSections.map(key => ({
+      kind: 'section',
       section: key,
       wrap: section => ({
         ...section,
@@ -381,7 +382,7 @@ function createSubagentChannelExtension(durable, piAi) {
             const child = await api.snapshot(protocol.ChildContext, api.conversationId, context);
             if (!child?.parentConversationId) return undefined;
             return {
-              tasks: [durable.runEndTask(protocol.AnswerCapture, { answer: String(run.answer) })],
+              tasks: [durable.hookTask(protocol.AnswerCapture, { answer: String(run.answer) })],
             };
           } catch (error) {
             console.warn('[pi-studio] subagent answer capture hook failed', error);

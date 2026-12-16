@@ -41,13 +41,14 @@ test('Durable commits while the Studio main thread contends for the same WAL, re
   const release = setTimeout(() => studio.exec('COMMIT'), 50);
   try {
     const result = await Promise.all(ids.map(id => storage.commit([batch(id)], (index, seq) => receipts.push([index, seq]), context)));
-    assert.deepEqual(result, [{ stored: 1 }, { stored: 1 }]);
+    assert.deepEqual(result, [{ kind: 'stored', stored: 1 }, { kind: 'stored', stored: 1 }]);
   } finally { clearTimeout(release); if (studio.isTransaction) studio.exec('ROLLBACK'); }
   assert.deepEqual(receipts.map(([index]) => index), [0, 0]);
   assert.ok(receipts[1][1] > receipts[0][1]);
 
   const next = await storage.mintId();
   const partial = await storage.commit([batch(next), batch(ids[0])], (index, seq) => receipts.push([index, seq]), context);
+  assert.equal(partial.kind, 'refused');
   assert.equal(partial.stored, 1);
   assert.ok(partial.refused);
   assert.equal(receipts.length, 3);

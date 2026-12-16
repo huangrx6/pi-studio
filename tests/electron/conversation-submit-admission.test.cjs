@@ -211,7 +211,7 @@ test('history and turn pagination distinguish legacy automatic reports from iden
     user(3, 'pi.user', report), user(4, 'studio.user', question)];
   studioDatabase.db.exec('CREATE TABLE weave_durable_submissions(conversation_id INTEGER, request_id TEXT, record TEXT)');
   const save = studioDatabase.db.prepare('INSERT INTO weave_durable_submissions VALUES (1, ?, ?)');
-  labels.forEach((label, index) => save.run(JSON.stringify(label), JSON.stringify({ entry: index + 1 })));
+  labels.forEach((label, index) => save.run(label, JSON.stringify({ entry: index + 1 })));
   durableConversation.entries = async () => ({ items: entries });
   const displayed = await conversationModule.fullDisplayMessages(durableConversation);
   assert.deepEqual(displayed.map(message => message.sourceIndex), [3, 4]);

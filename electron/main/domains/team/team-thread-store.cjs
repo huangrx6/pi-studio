@@ -624,7 +624,7 @@ function listThreadEvents(threadId, { limit } = {}) {
     }
     if (event.payload.engineId !== 'pi-studio' || event.payload.continuation === 'blocked') continue;
     sessions ??= nativeAnswerSessions(threadId);
-    event.payload.continuation = sessions.has(JSON.stringify(event.id)) ? 'exact' : 'quoteOnly';
+    event.payload.continuation = sessions.has(event.id) ? 'exact' : 'quoteOnly';
   }
   return events;
 }
@@ -643,7 +643,7 @@ function nativeAnswerSessions(threadId, answerEventId) {
   if (!db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'weave_durable_submissions'").get()) return new Map();
   const base = 'team-task-' + threadId;
   const params = [base, base + '-*'];
-  if (answerEventId) params.push(JSON.stringify(answerEventId));
+  if (answerEventId) params.push(answerEventId);
   const rows = db.prepare(`
     SELECT c.public_id AS sessionId, s.request_id AS requestId
     FROM weave_conversations c CROSS JOIN weave_durable_submissions s ON s.conversation_id = CAST(c.id AS INTEGER)
@@ -654,7 +654,7 @@ function nativeAnswerSessions(threadId, answerEventId) {
 }
 
 function nativeAnswerSession(threadId, answerEventId) {
-  return nativeAnswerSessions(threadId, answerEventId).get(JSON.stringify(answerEventId));
+  return nativeAnswerSessions(threadId, answerEventId).get(answerEventId);
 }
 
 function latestTurnEvent(threadId, kind, turnNo) {

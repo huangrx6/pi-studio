@@ -366,7 +366,7 @@ class ConversationsRepo {
     if (!this.db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'weave_durable_submissions'").get()) return false;
     return Boolean(this.db.prepare(`
       SELECT 1 FROM weave_durable_submissions WHERE conversation_id = ?
-        AND (request_id GLOB '"subagent-report:[0-9]*"' OR request_id GLOB '"subagent-supervisor-request:supervisor:[0-9]*"')
+        AND (request_id GLOB 'subagent-report:[0-9]*' OR request_id GLOB 'subagent-supervisor-request:supervisor:[0-9]*')
         AND json_extract(record, '$.entry') = ? LIMIT 1
     `).get(conversationId, entryId));
   }

@@ -2119,7 +2119,7 @@ async function pauseInterruptedTeamRuns({ harness, context }) {
     SELECT DISTINCT s.conversation_id AS conversationId, e.thread_id AS threadId
     FROM weave_team_threads t
     JOIN weave_team_thread_events e ON e.thread_id = t.id
-    JOIN weave_durable_submissions s ON s.request_id = json_quote(e.id)
+    JOIN weave_durable_submissions s ON s.request_id = e.id
     JOIN weave_conversations c ON CAST(c.id AS INTEGER) = s.conversation_id
     WHERE t.display_state = 'running' AND e.kind = 'agent_turn'
       AND e.resolved = 0 AND json_extract(e.payload_json, '$.streaming') = 1
