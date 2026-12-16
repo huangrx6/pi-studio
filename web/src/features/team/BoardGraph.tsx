@@ -223,7 +223,7 @@ export function BoardGraph({ items, label, navigation, live, comparison, turns }
         if (!e.currentTarget.contains(target) || ![0, 1].includes(e.button) || !e.isPrimary) return;
         const thumbnail = target.closest('.turn-content');
         const scrollEl = target.closest('[data-scroll]');
-        if (e.button === 0 && (target.closest('button,input,a,textarea') ||
+        if (e.button === 0 && (target.closest('button,input,a,textarea,summary,[role="tab"],[role="button"]') ||
             (scrollEl && !scrollEl.classList.contains('turn-content-scroll')) ||
             (target.closest('[data-node-id]') && !thumbnail))) return;
         if (!thumbnail) {

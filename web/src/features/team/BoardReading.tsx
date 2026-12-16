@@ -355,6 +355,8 @@ export function BoardReading({
               streaming={diagramStreaming}
               tailBrush={diagramBrush}
               cardState={cardState}
+              onOpenFile={onOpenFile}
+              onCardAction={onCardAction}
             />
           </div>
         ) : (

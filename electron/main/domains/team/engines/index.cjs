@@ -131,6 +131,24 @@ function resolveExternalEngineHarnessBlock(harnessProfileId) {
   }
 }
 
+function resolveExternalEngineOpenUIBlock(harnessProfileId, cwd = '', existingBlock = '') {
+  try {
+    const { getTeamSettings } = require('../team-store.cjs');
+    if (getTeamSettings().boardAutoDraw === false) return '';
+    const { getHarnessProfile, getHarnessProfileById } = require('../../../core/app-settings.cjs');
+    const id = typeof harnessProfileId === 'string' ? harnessProfileId.trim() : '';
+    const profile = (id && getHarnessProfileById(id)) || getHarnessProfile(cwd || '');
+    if (profile?.sections?.openui === false) return '';
+    if (typeof existingBlock === 'string' && /```openui\b/i.test(existingBlock)) return '';
+    const { OPENUI_PROMPT } = require('../../../core/openui-prompt.cjs');
+    const instructions = String(profile?.sectionOverrides?.openui || OPENUI_PROMPT).trim();
+    if (!instructions) return '';
+    return `【交互画板（OpenUI）】\n${instructions}`;
+  } catch {
+    return '';
+  }
+}
+
 async function shouldPreferAcp(spec, effectiveBot) {
   if (spec.protocol === 'acp') return true;
   if (effectiveBot?.customEngine?.preferProtocol === 'stream-json') return false;
@@ -170,7 +188,10 @@ async function executeWithEngineAdapter({
   const harnessBlock = spec.id === 'pi-studio'
     ? ''
     : resolveExternalEngineHarnessBlock(effectiveBot?.harnessProfileId);
-  const promptWithHarness = harnessBlock ? `${prompt}\n\n${harnessBlock}` : prompt;
+  const openuiBlock = spec.id === 'pi-studio' || task?.ephemeral
+    ? ''
+    : resolveExternalEngineOpenUIBlock(effectiveBot?.harnessProfileId, worktreeInfo?.cwd, harnessBlock);
+  const promptWithHarness = [prompt, harnessBlock, openuiBlock].filter(Boolean).join('\n\n');
 
   if (effectiveBot?.executionHostId && effectiveBot.executionHostId !== 'local') {
     // Local CLI overrides can include local paths and private arguments.
@@ -243,6 +264,7 @@ module.exports = {
   ...teamMcpBridge,
   applyEngineSettingsToBot,
   resolveExternalEngineHarnessBlock,
+  resolveExternalEngineOpenUIBlock,
   cancelPendingAcpPermission,
   closeAcpSession,
   closeAcpSessionsForBot,

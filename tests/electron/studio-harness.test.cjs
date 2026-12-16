@@ -56,6 +56,7 @@ test('the default harness profile enables every baseline section', () => {
     projectContext: true,
     skills: true,
     cwd: true,
+    openui: true,
     addendum: true,
   });
   const profile = getHarnessProfile();
@@ -433,4 +434,41 @@ test('disabled sections return no prompt text on the next render', async () => {
   });
   selectHarnessProfile({ id: 'minimal' });
   assert.equal(await preamble.render({ agent: { cwd: '', tools: [] } }, {}), undefined);
+});
+
+test('openui section activates only for board turns or studio-openui profile and respects section toggle/override', async () => {
+  selectHarnessProfile({ id: 'studio-coding' });
+  const durable = {
+    defineExtension: (value) => value,
+    section: (key, render) => ({ key, render }),
+  };
+  const extension = createStudioHarnessExtension(durable);
+  const openui = extension.sections.find((section) => section.key === 'openui');
+  assert.ok(openui);
+
+  // Regular non-board turn with default studio-coding profile does not emit OpenUI prompt.
+  assert.equal(await openui.render({ agent: { cwd: '', tools: [] } }, {}), undefined);
+  // Team board turn (boardOpenUI: true) emits OpenUI prompt even under studio-coding.
+  assert.match(
+    await openui.render({ agent: { cwd: '', tools: [] }, rolePrompt: { boardOpenUI: true } }, {}),
+    /```openui/,
+  );
+  // Explicitly selecting studio-openui emits OpenUI prompt.
+  selectHarnessProfile({ id: 'studio-openui' });
+  assert.match(await openui.render({ agent: { cwd: '', tools: [] } }, {}), /```openui/);
+
+  // Disabling openui section suppresses it even on board turns.
+  saveHarnessProfile({
+    profile: {
+      id: 'no-openui',
+      name: 'No OpenUI',
+      sections: { openui: false },
+    },
+  });
+  selectHarnessProfile({ id: 'no-openui' });
+  assert.equal(
+    await openui.render({ agent: { cwd: '', tools: [] }, rolePrompt: { boardOpenUI: true } }, {}),
+    undefined,
+  );
+  selectHarnessProfile({ id: 'studio-coding' });
 });

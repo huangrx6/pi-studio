@@ -3431,3 +3431,71 @@
   .pi-side-drawer[data-page] .t2-drawer-body .t2-insp-kv div { flex-direction: column; gap: var(--space-1); }
   .pi-side-drawer[data-page] .t2-drawer-body .t2-insp-kv dd { text-align: start; }
 }
+
+.t2-openui-card {
+  margin-top: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-card);
+  background: var(--surface-soft);
+  display: grid;
+  gap: var(--space-2);
+}
+.t2-openui-card-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+}
+.t2-openui-card-icon {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  flex: none;
+  border-radius: var(--radius-control);
+  background: var(--surface-raised);
+  color: var(--accent);
+}
+.t2-openui-card-copy {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+.t2-openui-card-copy strong {
+  font-size: var(--text-label);
+  font-weight: var(--weight-semibold);
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.t2-openui-card-copy small {
+  font-size: var(--text-caption);
+  color: var(--muted);
+}
+.t2-openui-card-btn {
+  flex: none;
+}
+.t2-openui-source {
+  border-top: 1px solid var(--divider);
+  padding-top: var(--space-2);
+  font-size: var(--text-caption);
+  color: var(--muted);
+}
+.t2-openui-source > summary {
+  cursor: pointer;
+  user-select: none;
+}
+.t2-openui-source > pre {
+  margin: var(--space-2) 0 0;
+  padding: var(--space-2) var(--space-3);
+  max-height: 220px;
+  overflow: auto;
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  font: var(--text-code)/var(--leading-body) var(--mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

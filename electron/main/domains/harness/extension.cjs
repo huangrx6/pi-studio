@@ -12,6 +12,7 @@ const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
 const { getHarnessProfile } = require('../../core/app-settings.cjs');
+const { OPENUI_PROMPT } = require('../../core/openui-prompt.cjs');
 const { globalInstructionFile } = require('../../core/studio-paths.cjs');
 
 const MAX_INSTRUCTION_FILES = 8;
@@ -53,7 +54,7 @@ const TOOL_GUIDANCE = Object.freeze({
   grep: 'Search definitions and call sites before changing an API or shared behavior.',
   todo: 'For multi-step work (3+ steps), maintain the live checklist via action="sync" (or createMany + complete with nextId) in parallel with your first tool call of each step. Keep one task in_progress with a concise activeForm and mark all done before your final reply. Skip for simple one-step requests.',
   subagent: 'Delegate only self-contained work. Give the child complete context and incorporate its verified result.',
-  browser_open: 'Default primary browser inside Studio workbench with live cursor feedback. Prefer browser_* tools (including browser_inspect for CSS/design-token/motion/scroll extraction, browser_batch for multi-step sequences, browser_console, browser_network, browser_viewport, browser_press, browser_hover) over external Chrome DevTools MCP.',
+  browser_open: 'Prefer built-in workbench browser_* tools (including browser_inspect, browser_batch, browser_console, browser_network) over external Chrome DevTools MCP.',
 });
 
 function profileFor(cwd) {
@@ -289,6 +290,12 @@ function createStudioHarnessExtension(durable) {
       durable.section('cwd', (input) => (
         renderSection(input, 'cwd', (_profile, value) => cwdText(value.agent?.cwd))
       )),
+      durable.section('openui', (input) => {
+        const cwd = input?.env?.cwd || input?.agent?.cwd;
+        const profile = input?.rolePrompt?.harness || profileFor(cwd);
+        if (input?.rolePrompt?.boardOpenUI !== true && profile?.id !== 'studio-openui') return undefined;
+        return renderSection(input, 'openui', () => OPENUI_PROMPT);
+      }),
       durable.section('addendum', (input) => (
         renderSection(input, 'addendum', (profile) => addendumText(profile))
       )),

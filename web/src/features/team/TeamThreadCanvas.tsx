@@ -1,4 +1,5 @@
 import { PageLoading } from '../../shared/ui/PageLoading';
+import { splitOpenUIAnswer } from './board-reading';
 import { summarizeBoardError } from './thread-error';
 import {
   Activity,
@@ -1361,11 +1362,45 @@ export function TeamThreadCanvas({
                   </details>
                 )}
               </div>
-            ) : answer.trim() ? (
+            ) : answer.trim() ? (() => {
+              const openuiSplit = splitOpenUIAnswer(answer, { streaming });
+              const roundFocusId = (typeof payload.userEventId === 'string' && payload.userEventId) || ev.id;
+              return (
               <>
-                <div className="t2-msg-markdown">
-                  <Markdown streaming={streaming}>{answer}</Markdown>
-                </div>
+                {(!openuiSplit.hasOpenUI || openuiSplit.prose) && (
+                  <div className="t2-msg-markdown">
+                    <Markdown streaming={streaming}>{openuiSplit.hasOpenUI ? openuiSplit.prose : answer}</Markdown>
+                  </div>
+                )}
+                {openuiSplit.hasOpenUI && (
+                  <div className="t2-openui-card" data-streaming={streaming && !openuiSplit.closed ? 'true' : undefined}>
+                    <div className="t2-openui-card-row">
+                      <span className="t2-openui-card-icon" aria-hidden="true">
+                        {streaming && !openuiSplit.closed ? <LoaderCircle size={14} className="t2-spin" /> : <PanelRight size={14} />}
+                      </span>
+                      <span className="t2-openui-card-copy">
+                        <strong>{openuiSplit.title}</strong>
+                        <small>{streaming && !openuiSplit.closed ? '正在右侧画板流式生成交互视图…' : '交互画板已就绪，点击在画板中展开与追问'}</small>
+                      </span>
+                      <button
+                        type="button"
+                        className="t2-btn t2-btn-sm t2-openui-card-btn"
+                        onClick={() => {
+                          setBoardFocusRequest({ id: roundFocusId, seq: Date.now() });
+                          switchTab('board');
+                        }}
+                      >
+                        在画板查看
+                      </button>
+                    </div>
+                    {openuiSplit.openuiCode && (
+                      <details className="t2-openui-source">
+                        <summary>查看 OpenUI 源码</summary>
+                        <pre>{openuiSplit.openuiCode}</pre>
+                      </details>
+                    )}
+                  </div>
+                )}
                 {!streaming && ev.resolved !== false && thread && (() => {
                   const startedAt = typeof payload.startedAt === 'number' ? payload.startedAt : undefined;
                   const durationMs = typeof payload.durationMs === 'number' ? payload.durationMs : undefined;
@@ -1438,7 +1473,8 @@ export function TeamThreadCanvas({
                   );
                 })()}
               </>
-            ) : null}
+              );
+            })() : null}
             {streaming && !isErrorTurn && !isInlineFailure && (
               <NarrativeLiveStatus startedAt={turnStartedAt} label={liveActivityLabel} />
             )}

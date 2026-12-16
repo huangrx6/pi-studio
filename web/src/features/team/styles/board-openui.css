@@ -6,9 +6,7 @@
 }
 
 .studio-openui[data-preview] {
-  pointer-events: none;
-  max-height: 360px;
-  overflow: hidden;
+  min-width: 0;
 }
 
 .studio-openui[aria-busy="true"] {

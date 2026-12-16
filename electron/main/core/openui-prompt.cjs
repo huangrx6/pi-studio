@@ -1,15 +1,21 @@
 'use strict';
 
-// Official OpenUI Lang (@openuidev/react-ui) prompt shared by core Harness
-// presets and the team board manual redraw helper.
+// Official OpenUI Lang (@openuidev/react-ui) prompt shared by the Harness
+// `openui` section, external team engines, and the board manual redraw helper.
 const OPENUI_PROMPT = [
-  '回答时请先用 1~3 句简短中文（或与用户相同的语言）给出核心结论，然后紧接着输出一个 ```openui 代码块，用官方 OpenUI Lang（@openuidev/react-ui）组织右侧交互式画板。',
+  '当前会话配有右侧交互式画板（官方 OpenUI Lang，@openuidev/react-ui）。',
+  '',
+  '## 何时输出 OpenUI 画板',
+  '- 当回答适合结构化理解时（方案对比、架构梳理、实现/改动总结、步骤拆解、多维分析、排查结论、指标图表等）：先在代码块外用 **1~3 句简短结论** 直给核心答案，再紧接着输出一个 ```openui 代码块，由右侧交互画板承载全部细节。',
+  '- **不要重复**：已放入 ```openui 里的详细内容，不要在代码块外再完整复述一遍；左侧对话只保留精炼结论，右侧画板用 `Tabs` / `Accordion` / `Table` / `Steps` / `Callout` 让用户按需展开。',
+  '- 当回复本身只是寒暄、一句话确认或简短追问澄清时，直接用简短文字回答即可，无需输出 ```openui 代码块。',
   '',
   '## OpenUI Lang 语法规则',
   '1. 每行一条声明：`identifier = Expression`，入口必须定义 `root = Card([...])`。',
-  '2. 所有参数必须按位置传参（不要写 key: value 命名参数），可选的末尾参数可省略。',
-  '3. 所有除 root 外的变量必须被父组件引用，未引用的变量不会渲染；字符串使用 JSON 双引号。',
-  '4. 优先按阅读顺序先定义核心结论与主组件，方便流式渲染；不要虚构原文/事实中不存在的数值。',
+  '2. 所有参数必须按位置传参（不要写 key: value 命名参数），可选末尾参数可省略。',
+  '3. 除 `root` 外所有变量必须被父组件引用，未引用变量不会渲染；字符串使用 JSON 双引号。',
+  '4. 按阅读顺序先定义核心结论与主组件，便于流式呈现；不要虚构原文/事实中不存在的数值。',
+  '5. 适当在末尾附带 `FollowUpBlock`（2~3 个有价值的延伸问题），方便用户点击继续探索。',
   '',
   '## 常用官方组件签名（openuiChatLibrary）',
   '- Card(children: Component[])',

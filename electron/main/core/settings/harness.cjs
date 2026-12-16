@@ -15,7 +15,6 @@ const {
   absoluteScopedEntries,
 } = require('./store.cjs');
 const { RUNTIME_POLICY_DEFAULTS, getRuntimePolicy } = require('./runtime-policy.cjs');
-const { OPENUI_PROMPT } = require('../openui-prompt.cjs');
 
 const HARNESS_PROFILE_ID = /^[a-z0-9][a-z0-9._-]{1,63}$/;
 const RESERVED_HARNESS_PROFILE_IDS = new Set(['constructor', 'prototype']);
@@ -61,6 +60,11 @@ const HARNESS_SECTIONS = Object.freeze([
     description: '告知模型当前主工作目录。',
   },
   {
+    id: 'openui',
+    label: '交互画板（OpenUI）',
+    description: '团队画板开启自动绘图时，按需指示主模型在回答中单次流式输出官方 OpenUI Lang 画板。',
+  },
+  {
     id: 'addendum',
     label: '自定义补充',
     description: '注入当前 profile 的自定义 harness 指令。',
@@ -88,6 +92,7 @@ const TEMPORARY_HARNESS_SECTIONS = Object.freeze({
   projectContext: false,
   skills: false,
   cwd: false,
+  openui: false,
   addendum: true,
 });
 const DEFAULT_TEMPORARY_HARNESS_PROFILE = Object.freeze({
@@ -107,7 +112,7 @@ const DEFAULT_OPENUI_HARNESS_PROFILE = Object.freeze({
   icon: null,
   sections: DEFAULT_HARNESS_SECTIONS,
   sectionOverrides: {},
-  customInstructions: OPENUI_PROMPT,
+  customInstructions: '',
   toolGuidance: {},
 });
 const BUILTIN_HARNESS_PROFILES = Object.freeze({

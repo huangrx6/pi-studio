@@ -10,6 +10,7 @@ import {
   readingParts,
   readingSections,
   readingTools,
+  splitOpenUIAnswer,
 } from '../../web/src/features/team/board-reading.ts';
 
 test('replay and interleaved branch attempts preserve independent originals and receipt owners', () => {
@@ -167,4 +168,28 @@ test('canvas round projection carries live visual frames and explicit clears wit
     assert.equal(latestReadingDiagram(round.attempts[0]), boardPresentation || undefined);
     assert.doesNotMatch(JSON.stringify(round.attempts), /NEVER_SHOW/);
   }
+});
+
+test('splitOpenUIAnswer isolates prose from fenced and streaming OpenUI blocks', () => {
+  const closed = splitOpenUIAnswer(
+    '推荐采用 OpenUI 官方库，兼顾交互与维护成本。\n\n```openui\nroot = Card([hdr])\nhdr = CardHeader("方案对比", "核心结论")\n```',
+  );
+  assert.equal(closed.hasOpenUI, true);
+  assert.equal(closed.closed, true);
+  assert.equal(closed.title, '方案对比');
+  assert.equal(closed.prose, '推荐采用 OpenUI 官方库，兼顾交互与维护成本。');
+  assert.match(closed.openuiCode, /root = Card\(\[hdr\]\)/);
+
+  const partial = splitOpenUIAnswer(
+    '结论先行。\n\n```openui\nroot = Card([hdr])\nhdr = CardHeader("流式图解")',
+    { streaming: true },
+  );
+  assert.equal(partial.hasOpenUI, true);
+  assert.equal(partial.closed, false);
+  assert.equal(partial.title, '流式图解');
+  assert.equal(partial.prose, '结论先行。');
+
+  const plain = splitOpenUIAnswer('普通文本回答，不含 OpenUI 代码块。');
+  assert.equal(plain.hasOpenUI, false);
+  assert.equal(plain.prose, '普通文本回答，不含 OpenUI 代码块。');
 });

@@ -31,6 +31,67 @@ export type Delivery = {
   files?: { name: string; added: number; removed: number }[];
 };
 
+export type OpenUIAnswerSplit = {
+  hasOpenUI: boolean;
+  prose: string;
+  openuiCode: string;
+  title: string;
+  closed: boolean;
+};
+
+const FENCED_OPENUI_RE = /(?:^|\n)[ \t]*(`{3,}|~{3,})[ \t]*(?:openui-lang|openui)\b[^\n]*(?:\n([\s\S]*?))?(?:\n[ \t]*\1[ \t]*(?=\n|$)|$)/i;
+const ROOT_OPENUI_RE = /^\s*root\s*=\s*(?:Card|Stack)\s*\(/m;
+
+function extractOpenUITitle(code: string): string {
+  const header = code.match(/\b(?:CardHeader|InlineHeader)\s*\(\s*"((?:[^"\\]|\\.)*)"/);
+  if (header) {
+    try {
+      const parsed = JSON.parse(`"${header[1]}"`);
+      if (typeof parsed === 'string' && parsed.trim()) return parsed.trim().slice(0, 120);
+    } catch { /* fallback */ }
+  }
+  return '交互画板';
+}
+
+export function splitOpenUIAnswer(raw: string, { streaming = false }: { streaming?: boolean } = {}): OpenUIAnswerSplit {
+  const text = typeof raw === 'string' ? raw : '';
+  if (!text.trim()) {
+    return { hasOpenUI: false, prose: text, openuiCode: '', title: '交互画板', closed: false };
+  }
+  const fenced = text.match(FENCED_OPENUI_RE);
+  if (fenced && typeof fenced.index === 'number') {
+    const fence = fenced[1];
+    const code = (fenced[2] || '').trim();
+    const closed = new RegExp(`\\n[ \\t]*${fence}[ \\t]*(?:\\n|$)`).test(fenced[0]);
+    if (streaming || closed || ROOT_OPENUI_RE.test(code)) {
+      const before = text.slice(0, fenced.index).trimEnd();
+      const after = text.slice(fenced.index + fenced[0].length).trimStart();
+      const prose = [before, after].filter(Boolean).join('\n\n').trim();
+      return {
+        hasOpenUI: true,
+        prose,
+        openuiCode: code,
+        title: extractOpenUITitle(code),
+        closed,
+      };
+    }
+  }
+  const trimmed = text.trim();
+  if (ROOT_OPENUI_RE.test(trimmed)) {
+    const startIdx = trimmed.search(ROOT_OPENUI_RE);
+    const code = trimmed.slice(startIdx).trim();
+    const prose = trimmed.slice(0, startIdx).trim();
+    return {
+      hasOpenUI: true,
+      prose,
+      openuiCode: code,
+      title: extractOpenUITitle(code),
+      closed: !streaming,
+    };
+  }
+  return { hasOpenUI: false, prose: text, openuiCode: '', title: '交互画板', closed: false };
+}
+
 export function readingEdits(event?: TeamThreadEvent): ReadingEdit[] {
   return Array.isArray(event?.payload?.readingLog) ? event.payload.readingLog : [];
 }

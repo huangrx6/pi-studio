@@ -25,31 +25,12 @@ const PATH_OUTPUT_INSTRUCTIONS = [
 ].join(' ');
 
 /**
- * Link-opening policy is also injected as a Durable section from the browser
- * capability (studio-browser-open). Keep a short configure-time reminder so
- * every submit still carries the constraint even if sections change later.
+ * Link-opening and browser-preference rules live in the `studio-browser-open`
+ * Durable section (`domains/browser/extension.cjs`) so they are never duplicated
+ * between `conversation.configure({ instructions })` and the prompt sections.
  */
-const BROWSER_WORKBENCH_INSTRUCTIONS = [
-  'Opening links and browser automation: follow Studio browser settings (Settings → Browser) for all web and local links.',
-  'Workbench means open inside Studio (browser_* tools for browsable pages; in-app preview for other local files).',
-  'ALWAYS prioritize Studio built-in workbench browser tools (browser_open, browser_snapshot, browser_discover_fields, browser_extract, browser_extract_pages, browser_inspect, browser_click, browser_hover, browser_type, browser_press, browser_drag, browser_scroll, browser_select, browser_batch, browser_viewport, browser_console, browser_network, browser_screenshot) over external Chrome DevTools MCP. Work in the conversation’s browser workspace in the background. The user can open its live tab to watch or take over.',
-  'Only use external browser MCP tools (such as Chrome DevTools MCP) as a secondary fallback when the workbench browser genuinely lacks a required capability.',
-  'Do not use bash open/xdg-open/Playwright/system Chrome for ordinary previews when settings put that link class in the workbench.',
-  'To use the system browser or default app, change open-target or external-block settings — chat wording alone does not override them.',
-].join(' ');
-
 function studioAgentInstructions() {
-  const parts = [PATH_OUTPUT_INSTRUCTIONS];
-  try {
-    const { getBrowserPreferences } = require('../domains/browser/index.cjs');
-    const preferences = getBrowserPreferences();
-    if (preferences.linkOpenInstructAgent !== false) {
-      parts.push(BROWSER_WORKBENCH_INSTRUCTIONS);
-    }
-  } catch {
-    parts.push(BROWSER_WORKBENCH_INSTRUCTIONS);
-  }
-  return parts.join(' ');
+  return PATH_OUTPUT_INSTRUCTIONS;
 }
 const BUSY_POLICIES = new Set(['steer', 'followUp', 'reject']);
 

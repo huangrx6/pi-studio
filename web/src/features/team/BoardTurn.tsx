@@ -619,7 +619,7 @@ export function BoardTurn({
           }}
         >
           <BoardReading round={round} images={images} live={live} preview plan={planPreview}
-            onSource={onSource} regenerating={regenerating}
+            onSource={onSource} onOpenFile={onOpenFile} onCardAction={onCardAction} regenerating={regenerating}
             onRegenerate={round.turnId ? () => void regenerateDiagram() : undefined} cardState={round.drawing?.cardState} />
         </div>
       ) : scene?.kind === 'html'
