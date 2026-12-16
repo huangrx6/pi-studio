@@ -649,7 +649,8 @@
 
 .pi-side-drawer:not([data-page]) .update-dialog {
   .update-header { align-items: center; padding: var(--space-3) var(--drawer-gutter); border-bottom: 1px solid var(--divider); background: var(--studio-surface); }
-  .update-body, .update-footer { padding-inline: var(--drawer-gutter); }
+  .update-body { padding: var(--drawer-gutter); }
+  .update-footer { padding: var(--space-3) var(--drawer-gutter); background: var(--studio-surface); }
   .update-notes, .update-panel { padding: var(--space-3); background: var(--studio-surface); }
   .update-notes-body { gap: var(--space-2); overflow-wrap: anywhere; }
 }
