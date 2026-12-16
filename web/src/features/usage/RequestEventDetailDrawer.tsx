@@ -417,7 +417,14 @@ export function RequestEventDetailBody({
             )}
           </section>
 
-          <details className="req-detail-tech">
+          <details
+            className="req-detail-tech"
+            onToggle={(e) => {
+              if (e.currentTarget.open) {
+                e.currentTarget.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
+              }
+            }}
+          >
             <summary>
               <span>技术标识与归属</span>
               <ChevronDown aria-hidden="true" />

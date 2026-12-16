@@ -1260,12 +1260,14 @@
   gap: 8px;
 }
 
-/* Technical details collapsible */
+/* Technical details collapsible.
+ * Use overflow: clip (not hidden) so CSS Grid inside .req-detail-scroll keeps the
+ * expanded intrinsic height instead of shrinking <details> to remaining viewport space. */
 .req-detail-tech {
   border: 1px solid var(--divider);
   border-radius: var(--radius-control);
   background: var(--surface-soft);
-  overflow: hidden;
+  overflow: clip;
 }
 
 .req-detail-tech summary {
