@@ -324,8 +324,144 @@ export function publicAttempt(event: TeamThreadEvent): TeamThreadEvent {
   } };
 }
 
-export function readingTools(events: TeamThreadEvent[]) {
-  const actions = new Map<string, { name: string; status: string; file?: string }>();
+export type ReadingToolActivity = {
+  name: string;
+  status: string;
+  file?: string;
+  detail?: string;
+};
+
+export type LiveBoardProgressSummary = {
+  total: number;
+  categories: Array<{ label: string; count: number; tone: 'edit' | 'verify' | 'explore' | 'other' }>;
+  modifiedFiles: string[];
+  readFiles: string[];
+  recentSteps: Array<{
+    key: string;
+    label: string;
+    file?: string;
+    count: number;
+    status: string;
+  }>;
+};
+
+function classifyBashActivity(summary: string): string | undefined {
+  const text = summary.trim();
+  if (!text) return undefined;
+  if (/\b(?:pytest|vitest|jest|mocha|unittest|go\s+test|cargo\s+test|pnpm\s+(?:run\s+)?test|npm\s+(?:run\s+)?test|node\s+--test)\b/i.test(text)) {
+    return '运行测试';
+  }
+  if (/\b(?:tsc|ruff|eslint|mypy|flake8|prettier|cargo\s+check|pnpm\s+(?:run\s+)?(?:build|lint|typecheck)|npm\s+(?:run\s+)?(?:build|lint|typecheck)|vite\s+build)\b/i.test(text)) {
+    return '检查与构建';
+  }
+  if (/\bgit\s+(?:status|diff|log|branch|show|rev-parse|worktree\s+list)\b/i.test(text)) {
+    return '检查 Git';
+  }
+  if (/\bgit\s+(?:add|commit|merge|rebase|checkout|switch|cherry-pick|stash|worktree)\b/i.test(text)) {
+    return '操作 Git';
+  }
+  if (/(?:^|[;&|]\s*)(?:rg|grep|egrep|fgrep|find|fd|ls|tree)\b/i.test(text)) {
+    return '搜索代码';
+  }
+  if (/(?:^|[;&|]\s*)(?:sed\s+-n|cat|head|tail|wc|nl)\b/i.test(text)) {
+    return '查看代码';
+  }
+  return undefined;
+}
+
+export function readingToolLabel(tool: Pick<ReadingToolActivity, 'name' | 'detail'>): string {
+  return tool.detail || READING_ACTIONS[tool.name] || '其他工具';
+}
+
+function classifyCategoryTone(
+  name: string,
+  detail?: string,
+): 'edit' | 'verify' | 'explore' | 'other' {
+  if (name === 'write' || name === 'edit' || name === 'patch' || detail === '操作 Git') return 'edit';
+  if (detail === '运行测试' || detail === '检查与构建') return 'verify';
+  if (
+    name === 'read'
+    || name === 'grep'
+    || name === 'find'
+    || name === 'ls'
+    || detail === '查看代码'
+    || detail === '搜索代码'
+    || detail === '检查 Git'
+  ) {
+    return 'explore';
+  }
+  return 'other';
+}
+
+export function summarizeLiveBoardProgress(
+  tools: readonly ReadingToolActivity[],
+  maxSteps = 6,
+): LiveBoardProgressSummary {
+  const categoryMap = new Map<string, { label: string; count: number; tone: 'edit' | 'verify' | 'explore' | 'other' }>();
+  const modifiedSet = new Set<string>();
+  const modifiedOrder: string[] = [];
+  const readOrder: string[] = [];
+  const collapsed: LiveBoardProgressSummary['recentSteps'] = [];
+
+  for (let i = 0; i < tools.length; i++) {
+    const tool = tools[i];
+    const label = readingToolLabel(tool);
+    const tone = classifyCategoryTone(tool.name, tool.detail);
+    const existing = categoryMap.get(label);
+    if (existing) {
+      existing.count += 1;
+    } else {
+      categoryMap.set(label, { label, count: 1, tone });
+    }
+
+    if (tool.file) {
+      if (tool.name === 'write' || tool.name === 'edit' || tool.name === 'patch') {
+        modifiedSet.add(tool.file);
+        const idx = modifiedOrder.indexOf(tool.file);
+        if (idx >= 0) modifiedOrder.splice(idx, 1);
+        modifiedOrder.unshift(tool.file);
+      } else if (tool.name === 'read') {
+        const idx = readOrder.indexOf(tool.file);
+        if (idx >= 0) readOrder.splice(idx, 1);
+        readOrder.unshift(tool.file);
+      }
+    }
+
+    const prev = collapsed.at(-1);
+    if (
+      prev
+      && prev.status !== 'running'
+      && tool.status !== 'running'
+      && prev.label === label
+      && prev.file === tool.file
+      && prev.status === tool.status
+    ) {
+      prev.count += 1;
+    } else {
+      collapsed.push({
+        key: `${i}:${label}:${tool.file || ''}:${tool.status}`,
+        label,
+        ...(tool.file ? { file: tool.file } : {}),
+        count: 1,
+        status: tool.status,
+      });
+    }
+  }
+
+  const readFiles = readOrder.filter(file => !modifiedSet.has(file));
+  const categories = [...categoryMap.values()].sort((a, b) => b.count - a.count);
+
+  return {
+    total: tools.length,
+    categories,
+    modifiedFiles: modifiedOrder,
+    readFiles,
+    recentSteps: collapsed.slice(-maxSteps),
+  };
+}
+
+export function readingTools(events: TeamThreadEvent[]): ReadingToolActivity[] {
+  const actions = new Map<string, ReadingToolActivity>();
   for (const event of events) {
     if (Array.isArray(event.payload?.activity)) {
       event.payload?.activity.forEach((a, i) => actions.set(event.id + '/' + i, a));
@@ -337,8 +473,16 @@ export function readingTools(events: TeamThreadEvent[]) {
       const name = tool.name === 'bash' ? 'command' : /^(read|write|edit|patch|todo|find|ls|grep|subagent)$/.test(tool.name) ? tool.name : 'other';
       const file = /^(read|write|edit|patch)$/.test(name) && typeof tool.summary === 'string' && !/[\n\r;&|<>]/.test(tool.summary)
         ? tool.summary.split(/[/\\]/).at(-1)?.slice(0, 64) : undefined;
+      const detail = name === 'command' && typeof tool.summary === 'string'
+        ? classifyBashActivity(tool.summary)
+        : undefined;
       const status = tool.status === 'running' && event.resolved ? 'interrupted' : tool.status;
-      actions.set(event.id + '/' + tool.id, { name, status, file });
+      actions.set(event.id + '/' + tool.id, {
+        name,
+        status,
+        ...(file ? { file } : {}),
+        ...(detail ? { detail } : {}),
+      });
     }
   }
   return [...actions.values()];

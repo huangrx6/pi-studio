@@ -687,8 +687,25 @@ function durableExtensionWithoutCommands(extension, row) {
   }
   assertRuntimeContributions(extension, row);
   const { commands: _commands, ...durable } = extension;
+  const sections = Array.isArray(durable.sections)
+    ? durable.sections.map((section) => (
+        section && typeof section.render === 'function'
+          ? {
+              ...section,
+              async render(input, context) {
+                const text = await section.render(input, context);
+                // Pi Durable omits a section only when render() returns undefined.
+                // Returning null or "" inserts a mismatched entry into `desired` and
+                // causes planSections() to clear & re-emit all system sections every turn.
+                return typeof text === 'string' && text.length > 0 ? text : undefined;
+              },
+            }
+          : section
+      ))
+    : durable.sections;
   return {
     ...durable,
+    ...(sections !== undefined ? { sections } : {}),
     name: runtimeExtensionName(row.id),
   };
 }

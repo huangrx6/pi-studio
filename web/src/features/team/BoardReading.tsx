@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { FileCode2, RotateCcw } from 'lucide-react';
 import { Markdown } from '../../shared/markdown/Markdown';
 import type { TeamThreadEvent } from '../../types/team';
@@ -10,13 +10,15 @@ import { WhiteboardBlock } from './WhiteboardBlock';
 import type { BoardCardActionEvent, BoardCardState } from './board-v2';
 import type { BoardRound } from './board';
 import {
-  READING_ACTIONS as actions,
   extractPublicFinalText,
   isReadingDiagramPending,
   latestReadingDiagram,
   readingEdits,
+  readingToolLabel,
   readingTools,
+  summarizeLiveBoardProgress,
   type Delivery,
+  type LiveBoardProgressSummary,
   type ReadingEdit,
 } from './board-reading';
 import './styles/board-reading.css';
@@ -81,7 +83,7 @@ function Result({ delivery, showFiles }: { delivery: Delivery; showFiles?: boole
 function ToolDetails({ tools }: { tools: ReturnType<typeof readingTools> }) {
   const counts = new Map<string, number>();
   for (const tool of tools) {
-    const action = actions[tool.name] || '其他工具';
+    const action = readingToolLabel(tool);
     counts.set(action, (counts.get(action) || 0) + 1);
   }
   const files = [...new Set(tools.flatMap(t => t.file ? [t.file] : []))];
@@ -91,6 +93,86 @@ function ToolDetails({ tools }: { tools: ReturnType<typeof readingTools> }) {
     </div>
     {files.length > 0 && <div className="reading-paths">{files.map(f => <code key={f}>{f}</code>)}</div>}
   </>;
+}
+
+const LIVE_FILE_LIMIT = 6;
+
+function LiveBoardProgress({
+  summary,
+  revision,
+  writing,
+}: {
+  summary: LiveBoardProgressSummary;
+  revision: string;
+  writing: boolean;
+}) {
+  const visibleModified = summary.modifiedFiles.slice(0, LIVE_FILE_LIMIT);
+  const extraModified = Math.max(0, summary.modifiedFiles.length - visibleModified.length);
+  const visibleRead = summary.readFiles.slice(0, LIVE_FILE_LIMIT);
+  const extraRead = Math.max(0, summary.readFiles.length - visibleRead.length);
+
+  return (
+    <section className="reading-live-workboard" aria-live="polite" aria-label="实时执行进度">
+      {summary.categories.length > 0 && (
+        <div className="reading-live-chips">
+          {summary.categories.slice(0, 6).map(cat => (
+            <span key={cat.label} className="reading-live-chip" data-tone={cat.tone}>
+              <span>{cat.label}</span>
+              <b>{cat.count}</b>
+            </span>
+          ))}
+        </div>
+      )}
+
+      {(visibleModified.length > 0 || visibleRead.length > 0) && (
+        <div className="reading-live-files">
+          {visibleModified.length > 0 && (
+            <div className="reading-live-file-row">
+              <span className="reading-live-section-label">已修改</span>
+              <div className="reading-live-file-pills">
+                {visibleModified.map(file => (
+                  <code key={file} className="reading-live-file is-modified">{file}</code>
+                ))}
+                {extraModified > 0 && <span className="reading-live-more">+{extraModified}</span>}
+              </div>
+            </div>
+          )}
+          {visibleRead.length > 0 && (
+            <div className="reading-live-file-row">
+              <span className="reading-live-section-label">已查看</span>
+              <div className="reading-live-file-pills">
+                {visibleRead.map(file => (
+                  <code key={file} className="reading-live-file">{file}</code>
+                ))}
+                {extraRead > 0 && <span className="reading-live-more">+{extraRead}</span>}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {summary.recentSteps.length > 0 && (
+        <div className="reading-live-steps">
+          <span className="reading-live-section-label">最近执行</span>
+          <ol className="reading-live-step-list">
+            {summary.recentSteps.map(step => (
+              <li key={step.key} className="reading-live-step" data-status={step.status}>
+                <span className="reading-live-step-dot" aria-hidden="true" />
+                <span className="reading-live-step-label">{step.label}</span>
+                {step.file && <code className="reading-live-step-file">{step.file}</code>}
+                {step.count > 1 && <span className="reading-live-step-count">×{step.count}</span>}
+              </li>
+            ))}
+          </ol>
+        </div>
+      )}
+
+      <footer className="reading-live-footer">
+        <Brush revision={revision} />
+        <span>{writing ? '正在整理回答与交互图解…' : '执行完成后将自动生成交互图解'}</span>
+      </footer>
+    </section>
+  );
 }
 
 type BoardEvolutionState = {
@@ -268,7 +350,7 @@ export function BoardReading({
   const tools = events.length > 1 ? [...readingTools(events.slice(0, -1)), ...latestTools] : latestTools;
   const activeTool = live ? latestTools.slice().reverse().find(tool => tool.status === 'running') : undefined;
   const todos = events.slice().reverse().find(e => Array.isArray(e.payload.todos))?.payload.todos as {title: string; status: string}[] | undefined;
-  const activity = activeTool ? actions[activeTool.name] || '调用工具' : phases[round.status];
+  const activity = activeTool ? readingToolLabel(activeTool) : phases[round.status];
   const stats = [
     events.length > 1 && `第 ${events.length} 次执行`,
     tools.length > 0 && `${events.length > 1 ? '累计 ' : ''}${tools.length} 次工具调用`,
@@ -299,6 +381,15 @@ export function BoardReading({
     : lastEdit?.stage === 'drawing' ? '正在绘制图块' : '正在生成图解';
   const partial = lastEdit?.outcome === 'incomplete' && lastEdit.scene;
   const pending = live || observing;
+  const liveSummary = useMemo(
+    () => (pending && !observing && !latestDiagram?.scene && !plan && !delivered
+      ? summarizeLiveBoardProgress(tools)
+      : null),
+    [pending, observing, latestDiagram?.scene, plan, delivered, tools],
+  );
+  const showLiveWorkboard = Boolean(
+    liveSummary && (liveSummary.total > 0 || todos?.length || round.diff),
+  );
   const answerBlock = displayText ? (
     <WhiteboardBlock id={'answer-' + (answer?.id || round.id)} className="reading-answer">
       <div className="reading-answer-body">
@@ -332,7 +423,7 @@ export function BoardReading({
         </div>
         {stats.length > 0 && <span className="reading-stats">{stats.join(' · ')}</span>}
       </header>
-      {!preview && tools.length > 0 && <ToolDetails tools={tools} />}
+      {!preview && !showLiveWorkboard && tools.length > 0 && <ToolDetails tools={tools} />}
     </section>}
     {todos?.length && !(latestDiagram?.scene?.kind === 'openui' && latestDiagram.scene.hasTodos) ? <ul className="reading-todos">{todos.map((t, i) =>
       <li key={i} data-state={t.status}>{t.title}</li>)}</ul> : null}
@@ -395,9 +486,13 @@ export function BoardReading({
         </section>
       )
     ) : pending && !plan && !delivered ? (
-      <section className="reading-visual-loading" aria-live="polite">
-        <EmptyDrawing busy label={observing ? drawingStatus : activity || '正在生成图解'} />
-      </section>
+      showLiveWorkboard && liveSummary ? (
+        <LiveBoardProgress summary={liveSummary} revision={revision} writing={round.status === 'writing'} />
+      ) : (
+        <section className="reading-visual-loading" aria-live="polite">
+          <EmptyDrawing busy label={observing ? drawingStatus : activity || '正在生成图解'} />
+        </section>
+      )
     ) : !plan && !delivered ? (
       answerBlock
     ) : null}

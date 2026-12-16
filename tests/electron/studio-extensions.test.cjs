@@ -1798,3 +1798,54 @@ test('reconcileStudioExtensionsForWorkspace skips reload between workspaces with
   const leaveProjectSwitch = await studioExtensions.reconcileStudioExtensionsForWorkspace(runtime, workspaceA);
   assert.equal(leaveProjectSwitch.reloaded, true);
 });
+
+test('durable extension prompt sections coerce null and empty strings to undefined to preserve prompt caching', async (t) => {
+  const { getStudioDatabase } = require('../../electron/main/core/studio-db.cjs');
+  const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'studio-ext-sections-'));
+  const extDir = path.join(cwd, '.pi-studio', 'extensions', 'null-section-ext');
+  const id = 'project:null-section-ext';
+  fs.mkdirSync(extDir, { recursive: true });
+  fs.writeFileSync(path.join(extDir, 'pi-studio.extension.json'), JSON.stringify(manifest({
+    id: 'null-section-ext',
+    version: '1.0.0',
+    permissions: ['agent.sections'],
+    runtime: { durableEntry: 'extension.mjs' },
+  })));
+  writeEntry(extDir, `
+    export const durableExtension = {
+      name: 'null-section-ext',
+      sections: [
+        { id: 'returns-null', render: () => null },
+        { id: 'returns-empty', render: () => '' },
+        { id: 'returns-async-null', render: async () => null },
+        { id: 'returns-text', render: () => 'active section text' },
+      ],
+    };
+  `);
+
+  const installed = [];
+  const runtime = {
+    builtinExtensions: new Map(),
+    registry: {
+      install(ext) { installed.push(ext); },
+      uninstall() {},
+    },
+  };
+  t.after(async () => {
+    await studioExtensions.uninstallStudioExtensions();
+    getStudioDatabase().removeExtension(id);
+    fs.rmSync(cwd, { recursive: true, force: true });
+  });
+
+  syncStudioExtensions(cwd);
+  setStudioExtensionTrusted(id, true, cwd, () => true);
+  await studioExtensions.reloadStudioExtensions(runtime, cwd);
+
+  const loaded = installed.find(ext => Array.isArray(ext.sections) && ext.sections.some(s => s.id === 'returns-null'));
+  assert.ok(loaded && Array.isArray(loaded.sections));
+  const byId = new Map(loaded.sections.map(section => [section.id, section]));
+  assert.equal(await byId.get('returns-null').render({}, {}), undefined);
+  assert.equal(await byId.get('returns-empty').render({}, {}), undefined);
+  assert.equal(await byId.get('returns-async-null').render({}, {}), undefined);
+  assert.equal(await byId.get('returns-text').render({}, {}), 'active section text');
+});

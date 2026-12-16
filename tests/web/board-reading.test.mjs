@@ -11,6 +11,7 @@ import {
   readingSections,
   readingTools,
   splitOpenUIAnswer,
+  summarizeLiveBoardProgress,
 } from '../../web/src/features/team/board-reading.ts';
 
 test('replay and interleaved branch attempts preserve independent originals and receipt owners', () => {
@@ -192,4 +193,44 @@ test('splitOpenUIAnswer isolates prose from fenced and streaming OpenUI blocks',
   const plain = splitOpenUIAnswer('普通文本回答，不含 OpenUI 代码块。');
   assert.equal(plain.hasOpenUI, false);
   assert.equal(plain.prose, '普通文本回答，不含 OpenUI 代码块。');
+});
+
+test('summarizeLiveBoardProgress classifies bash safely without leaking commands or paths and collapses steps', () => {
+  const raw = {
+    id: 'live-1',
+    kind: 'agent_turn',
+    resolved: false,
+    content: '',
+    payload: {
+      steps: [
+        { kind: 'tool', id: '1', name: 'bash', status: 'done', summary: 'grep -Rn "secret_token" /tmp/private/repo' },
+        { kind: 'tool', id: '2', name: 'bash', status: 'done', summary: 'find /tmp/private/repo -name "*.py"' },
+        { kind: 'tool', id: '3', name: 'read', status: 'done', summary: '/tmp/private/repo/routes.py' },
+        { kind: 'tool', id: '4', name: 'edit', status: 'done', summary: '/tmp/private/repo/routes.py' },
+        { kind: 'tool', id: '5', name: 'read', status: 'done', summary: '/tmp/private/repo/schema.py' },
+        { kind: 'tool', id: '6', name: 'bash', status: 'running', summary: 'pytest tests/unit/test_routes.py' },
+      ],
+    },
+  };
+  const pub = publicAttempt(raw);
+  assert.equal(JSON.stringify(pub).includes('/tmp/private'), false);
+  assert.equal(JSON.stringify(pub).includes('secret_token'), false);
+
+  const summary = summarizeLiveBoardProgress(readingTools([pub]));
+  assert.equal(summary.total, 6);
+  assert.deepEqual(summary.modifiedFiles, ['routes.py']);
+  assert.deepEqual(summary.readFiles, ['schema.py']);
+  assert.deepEqual(summary.categories.map(c => [c.label, c.count, c.tone]), [
+    ['搜索代码', 2, 'explore'],
+    ['读取文件', 2, 'explore'],
+    ['编辑文件', 1, 'edit'],
+    ['运行测试', 1, 'verify'],
+  ]);
+  assert.deepEqual(summary.recentSteps.map(s => [s.label, s.file || '', s.count, s.status]), [
+    ['搜索代码', '', 2, 'done'],
+    ['读取文件', 'routes.py', 1, 'done'],
+    ['编辑文件', 'routes.py', 1, 'done'],
+    ['读取文件', 'schema.py', 1, 'done'],
+    ['运行测试', '', 1, 'running'],
+  ]);
 });
