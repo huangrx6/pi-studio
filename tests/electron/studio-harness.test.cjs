@@ -17,6 +17,7 @@ const {
   RUNTIME_POLICY_DEFAULTS,
   deleteHarnessProfile,
   getHarnessProfile,
+  getHarnessSettings,
   getRuntimePolicy,
   normalizeHarnessProfile,
   normalizeHarnessStore,
@@ -471,4 +472,34 @@ test('openui section activates only for board turns or studio-openui profile and
     undefined,
   );
   selectHarnessProfile({ id: 'studio-coding' });
+
+  // Harness settings snapshot exposes built-in default prompt text for previewing.
+  const snapshot = getHarnessSettings();
+  const byId = Object.fromEntries(snapshot.sections.map((section) => [section.id, section]));
+  assert.match(byId.preamble.defaultContent, /You are Weave/);
+  assert.match(byId.rules.defaultContent, /Engineering rules/);
+  assert.match(byId.tools.defaultContent, /Tool guidance/);
+  assert.match(byId.openui.defaultContent, /```openui/);
+
+  // Subagent channel wrapper must forward ChildContext.rolePrompt to the `openui` section.
+  const { createSubagentExtension } = require('../../electron/main/domains/subagents/extension.cjs');
+  const stubDurable = {
+    defineExtension: (value) => value,
+    defineTool: (value) => value,
+    defineDoc: (name) => ({ name }),
+    defineTask: (value) => value,
+    section: (key, render) => ({ key, render }),
+    hook: () => ({}),
+    GenerationTask: {},
+  };
+  const { channel } = createSubagentExtension(stubDurable, {});
+  const openuiWrap = channel.wraps.find((entry) => entry.section === 'openui');
+  assert.ok(openuiWrap, 'subagent channel must wrap the openui section to forward rolePrompt');
+  const wrappedOpenUI = openuiWrap.wrap(openui);
+  const renderedViaChannel = await wrappedOpenUI.render({
+    conversationId: 42,
+    agent: { cwd: '', tools: [] },
+    read: { snapshot: async () => ({ rolePrompt: { boardOpenUI: true } }) },
+  }, {});
+  assert.match(renderedViaChannel, /```openui/);
 });

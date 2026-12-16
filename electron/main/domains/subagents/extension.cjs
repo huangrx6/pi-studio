@@ -356,7 +356,7 @@ function createSubagentChannelExtension(durable, piAi) {
   const protocol = createProtocol(durable);
   // Each request renders several sections. Read its committed child settings once.
   const promptContexts = new WeakMap();
-  const wrappedSections = ['preamble', 'studio-tools', 'coding-rules', 'repository-docs', 'project-context', 'cwd', 'addendum', 'studio-skills'];
+  const wrappedSections = ['preamble', 'studio-tools', 'coding-rules', 'repository-docs', 'project-context', 'cwd', 'openui', 'addendum', 'studio-skills'];
   return defineExtension({
     name: 'studio-subagent-channel',
     wraps: wrappedSections.map(key => ({

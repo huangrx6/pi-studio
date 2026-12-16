@@ -38,6 +38,20 @@ function submissionFailure(detail, fallback) {
   return redactString(message.trim(), { secretValues: getCachedSecretValues() }).slice(0, 600);
 }
 
+const MAX_TRACE_PATCH_CHARS = 16_000;
+
+function extractToolResultPatch(result) {
+  const details = result?.details;
+  if (!details || typeof details !== 'object') return '';
+  const raw = typeof details.patch === 'string' && details.patch.trim()
+    ? details.patch
+    : (typeof details.diff === 'string' && details.diff.trim() ? details.diff : '');
+  if (!raw) return '';
+  if (raw.length <= MAX_TRACE_PATCH_CHARS) return raw;
+  const cut = raw.lastIndexOf('\n', MAX_TRACE_PATCH_CHARS);
+  return `${raw.slice(0, cut > 256 ? cut : MAX_TRACE_PATCH_CHARS)}\n...`;
+}
+
 function normalizeAssistantBlocks(content) {
   if (typeof content === 'string') {
     return content.trim() ? [{ type: 'text', text: content }] : [];
@@ -234,6 +248,8 @@ async function executePiStudioAdapter({ task, bot, run, worktreeInfo, prompt, me
               const text = normalizeAssistantBlocks(result.content).filter((block) => block.type === 'text').at(-1)?.text;
               tool.status = result.isError ? 'failed' : 'completed';
               if (text) tool.output = text.slice(-2000);
+              const patch = extractToolResultPatch(result);
+              if (patch) tool.patch = patch;
             }
             updates.schedule();
           }
@@ -312,13 +328,30 @@ async function executePiStudioAdapter({ task, bot, run, worktreeInfo, prompt, me
     const modelEntries = Array.isArray(receipt?.entry?.model) ? receipt.entry.model : [];
     const assistantMessages = modelEntries.filter((message) => message?.role === 'assistant');
     for (const entry of modelEntries) {
-      if (entry?.role === 'toolResult' && entry.toolName === 'todo' && entry.details && Array.isArray(entry.details.tasks)) {
+      if (entry?.role !== 'toolResult') continue;
+      if (entry.toolName === 'todo' && entry.details && Array.isArray(entry.details.tasks)) {
         latestTodoResult = {
           role: 'toolResult',
           toolCallId: entry.toolCallId || '',
           toolName: 'todo',
           details: entry.details,
         };
+      }
+      if (entry.toolCallId) {
+        const text = normalizeAssistantBlocks(entry.content).filter((block) => block.type === 'text').at(-1)?.text;
+        const patch = extractToolResultPatch(entry);
+        const existing = toolProgress.get(entry.toolCallId);
+        if (existing) {
+          existing.status = entry.isError ? 'failed' : 'completed';
+          if (text && !existing.output) existing.output = text.slice(-2000);
+          if (patch && !existing.patch) existing.patch = patch;
+        } else {
+          toolProgress.set(entry.toolCallId, {
+            status: entry.isError ? 'failed' : 'completed',
+            ...(text ? { output: text.slice(-2000) } : {}),
+            ...(patch ? { patch } : {}),
+          });
+        }
       }
     }
     const answer = assistantMessages.at(-1);

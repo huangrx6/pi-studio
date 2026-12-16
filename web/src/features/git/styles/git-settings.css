@@ -347,9 +347,9 @@
 .git-worktree-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: var(--space-2);
-  padding: var(--space-2);
+  align-items: start;
+  gap: 6px;
+  padding: 9px 10px;
   border-radius: var(--radius-control);
   transition: background var(--transition-fast);
 }
@@ -367,33 +367,45 @@
 }
 
 .git-tree-open {
-  display: flex;
-  align-items: center;
+  display: grid;
+  gap: 4px;
   width: 100%;
   min-width: 0;
-  min-height: 40px;
-  gap: var(--space-3);
-  padding: 2px 0;
+  padding: 0;
   background: transparent;
   color: var(--text);
   text-align: start;
 }
 
+.git-tree-top {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 24px;
+  min-width: 0;
+}
+
+.git-tree-headline {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+
 .git-tree-icon {
   flex: none;
-  display: grid;
-  place-items: center;
-  width: 30px;
-  height: 30px;
-  border: 1px solid var(--divider);
-  border-radius: var(--radius-control);
-  background: var(--surface);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: var(--radius-tag);
   color: var(--text-2);
 }
 
 .git-tree-icon[data-current='true'] {
-  border-color: var(--accent-border);
-  background: var(--accent-soft);
   color: var(--accent);
 }
 
@@ -402,27 +414,13 @@
   height: var(--icon-sm);
 }
 
-.git-tree-copy {
-  flex: 1 1 auto;
-  min-width: 0;
-  display: grid;
-  gap: 2px;
-}
-
-.git-tree-headline {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px;
-  min-width: 0;
-}
-
 .git-tree-headline strong {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   font: var(--font-label);
   font-weight: var(--weight-medium);
+  line-height: 1.35;
 }
 
 .git-tree-badge {
@@ -447,7 +445,7 @@
   color: var(--warning);
 }
 
-.git-tree-open > .git-tree-indicator {
+.git-tree-top > .git-tree-indicator {
   flex: none;
   width: var(--icon-sm);
   height: var(--icon-sm);
@@ -460,8 +458,26 @@
   cursor: default;
 }
 
-.git-tree-open[aria-current] > .git-tree-indicator {
+.git-tree-open[aria-current] > .git-tree-top > .git-tree-indicator {
   color: var(--accent);
+}
+
+.git-settings .git-tree-open > .git-path {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  margin: 0;
+  text-align: left;
+  font-size: var(--text-caption);
+  line-height: 1.45;
+}
+
+.git-settings .git-worktree-row .git-tree-more {
+  width: 24px;
+  height: 24px;
+  min-width: 24px;
+  min-height: 24px;
+  padding: 0;
 }
 
 /* 搜索、变更列表与分页 */

@@ -102,6 +102,8 @@ type TraceToolItem = {
   id: string;
   name: string;
   summary: string;
+  arguments?: Record<string, unknown>;
+  patch?: string;
   status?: 'running' | 'done' | 'error';
   output?: string;
 };
@@ -1279,6 +1281,8 @@ export function TeamThreadCanvas({
         id: item.id,
         name: item.name,
         summary: item.summary,
+        arguments: item.arguments,
+        patch: item.patch,
         output: item.output,
         status: item.status === 'done' ? 'completed' : item.status === 'error' ? 'failed' : 'running',
       }));
@@ -1736,16 +1740,21 @@ export function TeamThreadCanvas({
     );
   }
 
+  const isTurnActive = isRunning || thread.internalSubstate === 'awaiting_permission';
   const modelPickerControl = <ThreadModelPicker locked cwd={cwd} label="切换模型"
-    disabled={isRunning || thread.internalSubstate === 'awaiting_permission' || !!busyAction || sending}
+    disabled={busyAction === 'discard'}
+    deferredNotice={isTurnActive ? '当前回复不受影响，切换后从下一轮生效' : undefined}
     executors={[{ value: thread.engineId, engineId: thread.engineId,
       label: currentBot?.name || ENGINE_META[thread.engineId]?.shortName || thread.engineId,
       preset: currentBot?.engineModel, presetReasoning: currentBot?.engineReasoning, remote: !!thread.executionHostId && thread.executionHostId !== 'local' }]}
     value={{ actor: thread.engineId, model: thread.model || '', reasoning: thread.reasoning }}
     onChange={async next => {
       if (next.model === thread.model && next.reasoning === thread.reasoning) return;
-      await window.piApi.teamThreadUpdate(thread.id, { model: next.model, reasoning: next.reasoning });
-      await loadDetail(true);
+      const updated = await window.piApi.teamThreadUpdate(thread.id, { model: next.model, reasoning: next.reasoning });
+      setDetail(prev => prev ? { ...prev, thread: updated } : prev);
+      if (isTurnActive) {
+        toast.info('已切换模型，当前回复不受影响，将在下一轮生效');
+      }
     }} />;
   const modelPicker = thread.engineId === 'pi-studio' ? (
     <div className="t2-composer-footer-tools">

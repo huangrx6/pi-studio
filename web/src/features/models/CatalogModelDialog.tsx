@@ -16,6 +16,7 @@ type Directory = Pick<ModelCatalog, 'models' | 'quotaProviders'> &
 type Props = {
   selection: Choice;
   disabled?: boolean;
+  deferredNotice?: string;
   onChoose: (modelRef: string, level: ThinkingLevel) => void | Promise<void>;
   onClose: () => void;
   resolveChoice?: (modelRef: string) => Promise<Choice>;
@@ -34,7 +35,7 @@ type Props = {
 };
 
 /** Weave's directory, source filters and staged tuning are shared by projects and scratch chats. */
-export function CatalogModelDialog({ selection, disabled, onChoose, onClose, resolveChoice, executor }: Props) {
+export function CatalogModelDialog({ selection, disabled, deferredNotice, onChoose, onClose, resolveChoice, executor }: Props) {
   const { quotaProviders, onManage } = useContext(ModelPickerContext);
   const [catalog, setCatalog] = useState<Directory>();
   const [catalogError, setCatalogError] = useState('');
@@ -232,7 +233,9 @@ export function CatalogModelDialog({ selection, disabled, onChoose, onClose, res
     )}
     tuning={tuning} saving={saving} onClose={onClose} onConfirm={submit} onManage={loadModels || cwd === '' ? undefined : onManage}
     confirmDisabled={!canSubmit} feedback={error ? <span role="alert">{error}</span>
-      : (refreshing || notice) && <small role="status">{refreshing ? '正在刷新模型目录…' : notice}</small>}>
+      : (refreshing || notice || deferredNotice) && (
+        <small role="status">{refreshing ? '正在刷新模型目录…' : (notice || deferredNotice)}</small>
+      )}>
     <input aria-label="搜索模型" placeholder="搜索模型名称或 ID" value={query} disabled={saving} maxLength={200}
       onChange={e => setQuery(e.target.value)} />
     <div className="model-list" role="menu" aria-label="可用模型">

@@ -17,6 +17,7 @@ type Props = {
   executors: Executor[];
   value: ExecutorChoice;
   disabled?: boolean;
+  deferredNotice?: string;
   locked?: boolean;
   defaultEngineId?: string;
   onDefaultEngineChange?: (engineId: string) => void;
@@ -61,12 +62,13 @@ export function ThreadModelPicker(props: Props) {
         : <Bot size={15} />;
   return <>
     <ModelPickerTrigger icon={triggerIcon}
-      label={props.label} caption={label} effort={effort} open={open} disabled={props.disabled} onOpen={() => setOpen(true)} />
+      label={props.label} caption={label} effort={effort} hint={props.deferredNotice}
+      open={open} disabled={props.disabled} onOpen={() => setOpen(true)} />
     {open && <PickerDialog {...props} close={() => setOpen(false)} />}
   </>;
 }
 
-function PickerDialog({ executors, value, cwd, locked, disabled, defaultEngineId, onDefaultEngineChange, onChange, close }: Props & { close: () => void }) {
+function PickerDialog({ executors, value, cwd, locked, disabled, deferredNotice, defaultEngineId, onDefaultEngineChange, onChange, close }: Props & { close: () => void }) {
   const [actorId, setActorId] = useState(value.actor);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -116,7 +118,7 @@ function PickerDialog({ executors, value, cwd, locked, disabled, defaultEngineId
 
   if (actor && id) {
     const external = id !== 'pi-studio' || remote;
-    return <CatalogModelDialog disabled={disabled} onClose={close}
+    return <CatalogModelDialog disabled={disabled} deferredNotice={deferredNotice} onClose={close}
       executor={{ key: actor.value, cwd, label: actor.label, preset: actor.preset, presetReasoning: actor.presetReasoning, navigation,
         navScrollTop: navScrollTopRef, loadModels: external ? loadEngineModels : undefined, remote }}
       selection={{ modelRef: draft.model, thinkingLevel: requestedLevel(draft, actor) }}

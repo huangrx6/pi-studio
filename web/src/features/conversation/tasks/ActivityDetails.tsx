@@ -1,8 +1,9 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Check, Copy, PanelRightOpen } from 'lucide-react';
 import { Markdown } from '../../../shared/markdown/Markdown';
+import { DiffView } from '../../../shared/ui/DiffView';
 import { JsonViewer, tryParseJsonStructured } from '../../../shared/ui/JsonViewer';
-import type { ChatMessage } from '../../../types/chat-types';
+import type { ChatMessage, TurnDiffFile } from '../../../types/chat-types';
 import { textBlocks } from '../transcript/message-content';
 import type { ActivityEntry } from '../transcript/turn-content';
 import { isNearBottom, nestedScrollableConsumesWheel, resolveLiveFollow } from '../transcript/chat-scroll';
@@ -11,6 +12,7 @@ import {
   ACTIVITY_OUTPUT_SOFT_LIMIT,
   clampActivityText,
 } from './activity-window';
+import { isEditOrWriteToolName, resolveToolDiffFile } from './tool-edit-diff';
 
 function ThinkingBody({ entry }: { entry: Extract<ActivityEntry, { kind: 'thinking' }> }) {
   const body = useRef<HTMLDivElement>(null);
@@ -117,6 +119,64 @@ function ExpandableCodeComponent({ title, text, jsonValue, error = false }: { ti
 
 const ExpandableCode = memo(ExpandableCodeComponent);
 
+const DIFF_OMITTED_ARG_KEYS = new Set([
+  'path',
+  'file_path',
+  'filePath',
+  'edits',
+  'editsCount',
+  'oldText',
+  'newText',
+  'old_string',
+  'new_string',
+  'content',
+  'file_text',
+  'text',
+]);
+
+function ToolDiffPreview({ file }: { file: TurnDiffFile }) {
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const timer = window.setTimeout(() => setCopied(false), 1600);
+    return () => window.clearTimeout(timer);
+  }, [copied]);
+  return (
+    <div className="activity-code-block activity-diff-block">
+      <div className="activity-code-head">
+        <span className="activity-diff-head-meta">
+          <span className="activity-tool-label">改动内容</span>
+          {(file.added > 0 || file.removed > 0) && (
+            <span className="diff-view-counts activity-diff-counts">
+              {file.added > 0 && <span>+{file.added}</span>}
+              {file.removed > 0 && <span>−{file.removed}</span>}
+            </span>
+          )}
+        </span>
+        {file.patch && (
+          <button
+            type="button"
+            className={'activity-code-copy' + (copied ? ' is-copied' : '')}
+            aria-label={copied ? '已复制' : '复制差异'}
+            onClick={() => {
+              void navigator.clipboard?.writeText(file.patch || '').then(() => setCopied(true)).catch(() => {});
+            }}
+          >
+            {copied ? <><Check aria-hidden="true" /><span>已复制</span></> : <><Copy aria-hidden="true" /><span>复制</span></>}
+          </button>
+        )}
+      </div>
+      <div className="activity-diff-scroll">
+        <DiffView
+          file={file}
+          embedded
+          options={{ layout: 'unified', wrap: true, wordDiff: true, hideImports: false }}
+        />
+      </div>
+    </div>
+  );
+}
+
 function ToolDetails({ entry, result, onOpenFile }: {
   entry: Extract<ActivityEntry, { kind: 'tool' }>;
   result?: ChatMessage;
@@ -125,27 +185,43 @@ function ToolDetails({ entry, result, onOpenFile }: {
   const { call } = entry;
   const args = call.arguments || {};
   const command = ['bash', 'powershell'].includes(call.name) && typeof args.command === 'string' ? args.command : undefined;
+  const diffFile = useMemo(
+    () => resolveToolDiffFile(call.name, args, result),
+    [call.name, args, result],
+  );
   const { parameterObject, parameterText } = useMemo(() => {
-    const source = command === undefined
-      ? args
-      : Object.fromEntries(Object.entries(args).filter(([key]) => key !== 'command'));
+    const source = command !== undefined
+      ? Object.fromEntries(Object.entries(args).filter(([key]) => key !== 'command'))
+      : diffFile
+        ? Object.fromEntries(Object.entries(args).filter(([key]) => !DIFF_OMITTED_ARG_KEYS.has(key)))
+        : args;
     const hasKeys = Object.keys(source).length > 0;
     return {
       parameterObject: hasKeys ? source : undefined,
       parameterText: hasKeys ? JSON.stringify(source, null, 2) : '',
     };
-  }, [args, command]);
+  }, [args, command, diffFile]);
   const output = result && (textBlocks(result.content) || (result.isError ? result.errorMessage : ''));
+  const hideBoilerplateEditOutput = Boolean(
+    diffFile
+    && !result?.isError
+    && isEditOrWriteToolName(call.name)
+    && output
+    && /^(?:Successfully (?:replaced|wrote)|Updated |Edited )/i.test(output.trim()),
+  );
   const file = ['read', 'write', 'edit'].includes(call.name) ? args.path ?? args.file_path : null;
-  const resultView = output && <ExpandableCode title={result?.isError ? '错误信息' : '结果'} text={output} error={Boolean(result?.isError)} />;
+  const resultView = output && !hideBoilerplateEditOutput && (
+    <ExpandableCode title={result?.isError ? '错误信息' : '结果'} text={output} error={Boolean(result?.isError)} />
+  );
   return <div className="activity-tool-body activity-disclosure-body">
     {result?.isError && resultView}
     {typeof file === 'string' && onOpenFile && <button type="button" className="activity-open-file" onClick={() => onOpenFile(file)}>
       <PanelRightOpen />打开文件</button>}
     {command !== undefined && <ExpandableCode title="命令" text={command} />}
+    {diffFile && <ToolDiffPreview file={diffFile} />}
     {parameterText && <ExpandableCode title="参数" text={parameterText} jsonValue={parameterObject} />}
     {!result?.isError && resultView}
-    {!command && !parameterText && !output && <span className="activity-tool-label">{result ? '工具未返回文本。' : entry.live ? '等待工具返回结果…' : '没有收到工具结果。'}</span>}
+    {!command && !diffFile && !parameterText && !output && <span className="activity-tool-label">{result ? '工具未返回文本。' : entry.live ? '等待工具返回结果…' : '没有收到工具结果。'}</span>}
   </div>;
 }
 

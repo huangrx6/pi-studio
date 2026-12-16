@@ -221,22 +221,22 @@ export function WorktreeSettings({ cwd, repository, activeCwd, status, onOpen, e
           aria-label={tree.unavailable ? ref : '打开工作树 ' + ref} hint={hint}
           aria-current={current || undefined} aria-disabled={!!opening || !!tree.unavailable}
           onClick={() => { if (!opening && !tree.unavailable) void open(tree.path); }}>
-          <span className="git-tree-icon" data-current={current || undefined} aria-hidden="true">
-            <RefIcon />
-          </span>
-          <span className="git-tree-copy">
+          <span className="git-tree-top">
             <span className="git-tree-headline">
+              <span className="git-tree-icon" data-current={current || undefined} aria-hidden="true">
+                <RefIcon />
+              </span>
               <strong>{ref}</strong>
               {primary && <span className="git-tree-badge">主工作树</span>}
               {current && <span className="git-tree-badge is-current">当前</span>}
               {availability && ref !== availability && <span className="git-tree-badge is-warn">{availability}</span>}
             </span>
-            <GitDirectory path={tree.path} />
+            {current ? <Check className="git-tree-indicator settings-row-link-indicator" aria-label="当前工作树" />
+              : !tree.unavailable && <ChevronRight className="git-tree-indicator settings-row-link-indicator" aria-hidden="true" />}
           </span>
-          {current ? <Check className="git-tree-indicator settings-row-link-indicator" aria-label="当前工作树" />
-            : !tree.unavailable && <ChevronRight className="git-tree-indicator settings-row-link-indicator" aria-hidden="true" />}
+          <GitDirectory path={tree.path} />
         </HintButton>
-        <HintButton className="icon-button" aria-label={'更多工作树操作 ' + tree.path} hint={'更多操作 · ' + worktreeName(tree.path, mainPath)}
+        <HintButton className="icon-button git-tree-more" aria-label={'更多工作树操作 ' + tree.path} hint={'更多操作 · ' + worktreeName(tree.path, mainPath)}
           aria-haspopup="menu" aria-expanded={menu?.tree.path === tree.path} disabled={!!opening} onClick={e => {
             const anchor = e.currentTarget;
             const bounds = anchor.getBoundingClientRect();

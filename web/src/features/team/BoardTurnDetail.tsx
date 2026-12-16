@@ -253,6 +253,8 @@ export function BoardTurnDetail({
     id: string;
     name: string;
     summary: string;
+    arguments?: Record<string, unknown>;
+    patch?: string;
     status: string;
     output?: string;
   }>) : [];
@@ -260,6 +262,8 @@ export function BoardTurnDetail({
     id: item.id,
     name: item.name,
     summary: item.summary,
+    arguments: item.arguments,
+    patch: item.patch,
     output: item.output,
     status: item.status === 'done' || item.status === 'completed'
       ? 'completed'

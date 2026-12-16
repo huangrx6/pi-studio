@@ -29,6 +29,7 @@ import { temporaryChatCanSubmit, temporaryChatEnterAction } from './temporary-ch
 import { isNearBottom, nestedScrollableConsumesWheel, resolveLiveFollow } from '../conversation/transcript/chat-scroll.ts';
 import { errorText } from '../../shared/lib/error-text';
 import { StudioArtwork } from '../../shared/ui/StudioArtwork';
+import { useToast } from '../../shared/ui/Toast';
 import './styles/temporary-chat-canvas.css';
 
 const initialSelection = createEmptyModelSelection();
@@ -42,6 +43,7 @@ export function TemporaryChat({ id, savedScroll, layoutReady, onScrollPosition, 
   stepCollapse?: StepCollapse;
 }) {
   const { onManage } = useContext(ModelPickerContext);
+  const toast = useToast();
   const state = useSyncExternalStore(listener => subscribeTemporary(id, listener), () => temporaryState(id, initialSelection));
   const upload = useRef<HTMLInputElement>(null), scroll = useRef<HTMLDivElement>(null);
   const dictation = useDictation();
@@ -267,10 +269,18 @@ export function TemporaryChat({ id, savedScroll, layoutReady, onScrollPosition, 
       throw error;
     });
     if (!ownsModelRequest(request)) return;
-    if (peekTemporary(id)?.images.length && next.supportsImages === false) {
+    const latest = peekTemporary(id);
+    if (latest?.images.length && next.supportsImages === false) {
       throw new Error(`${next.label || next.modelRef} 不支持图片输入。请先移除图片，再切换模型。`);
     }
+    const changed = Boolean(latest && (
+      latest.selection.modelRef !== next.modelRef
+      || latest.selection.thinkingLevel !== next.thinkingLevel
+    ));
     updateTemporary(id, { selection: next, modelSettled: true, error: '' });
+    if (latest?.busy && changed) {
+      toast.info('已切换模型，当前回复不受影响，将在下一轮生效');
+    }
   }
   async function stop() {
     if (stopping) return;
@@ -558,7 +568,13 @@ export function TemporaryChat({ id, savedScroll, layoutReady, onScrollPosition, 
               )}
             </div>
             <div className="composer-right">
-              <ScratchModelPicker key={id} selection={state.selection} disabled={state.busy} onChoose={chooseModel} />
+              <ScratchModelPicker
+                key={id}
+                selection={state.selection}
+                disabled={state.historyStatus !== 'ready'}
+                deferredNotice={state.busy ? '当前回复不受影响，切换后从下一轮生效' : undefined}
+                onChoose={chooseModel}
+              />
               {dictation && (
                 <button
                   type="button"

@@ -360,6 +360,32 @@
 }
 .harness-settings textarea:focus-visible { border-color: var(--focus-color); outline: none; }
 .harness-settings textarea:disabled { color: var(--disabled-text); background: var(--settings-control-bg); }
+.harness-inline-buttons { display: inline-flex; align-items: center; gap: var(--space-3); }
+.harness-default-preview {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-control);
+  background: var(--surface-soft);
+}
+.harness-default-preview-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  color: var(--muted);
+  font: var(--font-description);
+}
+.harness-default-preview pre {
+  margin: 0;
+  max-height: 240px;
+  overflow: auto;
+  color: var(--text);
+  font: var(--text-code)/var(--leading-body) var(--mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
 .harness-extra-instructions .harness-count { justify-self: end; }
 .harness-field { display: grid; align-content: start; min-width: 0; gap: var(--settings-field-gap); }
 .harness-field > span { color: var(--text); font: var(--font-label); }

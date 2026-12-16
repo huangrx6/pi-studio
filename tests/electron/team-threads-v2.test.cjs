@@ -39,6 +39,7 @@ const {
   saveTeamBot,
   saveTeamSettings,
   selectRaceWinner,
+  sendThreadMessage,
   setThreadDependencies,
   setThreadExecutorForTest,
   shutdownTeamMcpBridge,
@@ -970,4 +971,121 @@ test('only explicit automatic delivery authorizes local integration, using named
   await waitForTeamExecutionsForTest();
   assert.match(getThread(automatic.id).lastError, /自动分配失败/);
   assert.equal(listThreads(repo).filter(item => item.parentThreadId).length, 0);
+});
+
+test('switching thread model while running does not disrupt active turn and applies on next turn', async t => {
+  const { repo } = createFixture(t);
+  const { handleTeamThreadUpdate } = require('../../electron/main/domains/team/ipc.cjs');
+  assert.equal(typeof handleTeamThreadUpdate, 'function');
+
+  // 1. Built-in pi-studio thread: mid-run switch keeps current turn on model-a, next turn uses model-b.
+  let releaseFirst;
+  const firstStarted = new Promise(resolve => {
+    setThreadExecutorForTest(async ({ bot }) => {
+      if (bot.engineModel === 'demo/model-a') {
+        resolve();
+        await new Promise(done => { releaseFirst = done; });
+        return { status: 'completed', summary: 'first turn done', modelRef: 'demo/model-a', sessionId: 'conv-1' };
+      }
+      return { status: 'completed', summary: `second:${bot.engineModel}:${bot.engineReasoning}`, modelRef: bot.engineModel, sessionId: 'conv-1' };
+    });
+  });
+
+  const th = await createAndStartThread(repo, {
+    title: 'mid-run switch',
+    engineId: 'pi-studio',
+    model: 'demo/model-a',
+    reasoning: 'low',
+    prompt: 'first turn',
+  });
+  await firstStarted;
+  assert.equal(getThread(th.id).displayState, 'running');
+
+  const updated = handleTeamThreadUpdate(th.id, { model: 'demo/model-b', reasoning: 'high' });
+  assert.equal(updated.model, 'demo/model-b');
+  assert.equal(updated.reasoning, 'high');
+  assert.equal(getThread(th.id).displayState, 'running');
+
+  releaseFirst();
+  await waitForTeamExecutionsForTest();
+
+  const afterFirst = getThread(th.id);
+  assert.equal(afterFirst.model, 'demo/model-b');
+  assert.equal(afterFirst.reasoning, 'high');
+  const turnsAfterFirst = listThreadEvents(th.id).filter(e => e.kind === 'agent_turn');
+  assert.equal(turnsAfterFirst.at(-1)?.payload?.model, 'demo/model-a');
+
+  sendThreadMessage(th.id, { content: 'second turn' });
+  await waitForTeamExecutionsForTest();
+  const turnsAfterSecond = listThreadEvents(th.id).filter(e => e.kind === 'agent_turn');
+  assert.equal(turnsAfterSecond.at(-1)?.content, 'second:demo/model-b:high');
+  assert.equal(turnsAfterSecond.at(-1)?.payload?.model, 'demo/model-b');
+
+  // 2. External CLI engine: mid-run switch clears engineSessionId when the active turn settles.
+  let releaseCli;
+  const cliStarted = new Promise(resolve => {
+    setThreadExecutorForTest(async () => {
+      resolve();
+      await new Promise(done => { releaseCli = done; });
+      return { status: 'completed', summary: 'cli turn done', sessionId: 'cli-sess-old' };
+    });
+  });
+  const cliThread = await createAndStartThread(repo, {
+    title: 'cli mid-run switch',
+    engineId: 'codex',
+    model: 'o3-mini',
+    reasoning: 'medium',
+    prompt: 'cli turn 1',
+  });
+  await cliStarted;
+  handleTeamThreadUpdate(cliThread.id, { model: 'o4-mini', reasoning: 'high' });
+  releaseCli();
+  await waitForTeamExecutionsForTest();
+  const settledCli = getThread(cliThread.id);
+  assert.equal(settledCli.model, 'o4-mini');
+  assert.equal(settledCli.reasoning, 'high');
+  assert.equal(settledCli.engineSessionId, '');
+});
+
+test('persisted agent_turn steps preserve edit patches and compact tool arguments', async t => {
+  const { repo } = createFixture(t);
+  const samplePatch = [
+    'diff --git a/app.py b/app.py',
+    '--- a/app.py',
+    '+++ b/app.py',
+    '@@ -1,2 +1,2 @@',
+    '-x = 1',
+    '+x = 2',
+  ].join('\n');
+  setThreadExecutorForTest(async () => ({
+    status: 'completed',
+    summary: '已更新 app.py',
+    transcript: [
+      {
+        role: 'assistant',
+        content: [
+          {
+            type: 'toolCall',
+            id: 'edit-1',
+            name: 'edit',
+            arguments: { path: path.join(repo, 'app.py'), edits: [{ oldText: 'x = 1', newText: 'x = 2' }] },
+            patch: samplePatch,
+            output: `Successfully replaced 1 block(s) in ${path.join(repo, 'app.py')}.`,
+            status: 'completed',
+          },
+          { type: 'text', text: '已更新 app.py' },
+        ],
+      },
+    ],
+  }));
+  const th = await createAndStartThread(repo, { title: 'edit diff trace', engineId: 'pi-studio', prompt: 'edit app.py' });
+  await waitForTeamExecutionsForTest();
+  const turn = listThreadEvents(th.id).filter(e => e.kind === 'agent_turn').at(-1);
+  assert.ok(turn);
+  const step = turn.payload.steps.find(s => s.kind === 'tool' && s.id === 'edit-1');
+  assert.ok(step);
+  assert.equal(step.patch, samplePatch);
+  assert.equal(step.arguments?.path, path.join(repo, 'app.py'));
+  const call = turn.payload.toolCalls.find(c => c.id === 'edit-1');
+  assert.equal(call?.patch, samplePatch);
 });

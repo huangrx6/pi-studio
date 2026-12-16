@@ -151,6 +151,38 @@ function trackTerminalOwner(sender) {
   });
 }
 
+function handleTeamThreadUpdate(threadId, patch) {
+  if (patch?.model !== undefined || patch?.reasoning !== undefined) {
+    const thread = getThread(threadId);
+    if (thread && ((patch.model !== undefined && thread.model !== patch.model)
+      || (patch.reasoning !== undefined && thread.reasoning !== patch.reasoning))) {
+      const running = thread.displayState === 'running' || thread.internalSubstate === 'awaiting_permission';
+      // Allow switching model/reasoning mid-run without disturbing the active turn;
+      // external CLI sessions are reset immediately when idle, or on settlement if running.
+      if (thread.engineId !== 'pi-studio' && !running) {
+        patch = { ...patch, engineSessionId: '' };
+      }
+    }
+  }
+  let frozeCardStyles = false;
+  if (patch && (patch.boardStyle === 'sketch' || patch.boardStyle === 'poster')) {
+    const currentThread = getThread(threadId);
+    const prevStyle = currentThread?.boardStyle === 'poster' ? 'poster' : 'sketch';
+    if (currentThread && patch.boardStyle !== prevStyle) {
+      const events = listThreadEvents(threadId);
+      for (const ev of events) {
+        if (ev.kind === 'agent_turn' && !ev.payload?.boardStyle) {
+          updateThreadEvent(ev.id, { payload: { boardStyle: prevStyle } });
+          frozeCardStyles = true;
+        }
+      }
+    }
+  }
+  const updated = updateThread(threadId, patch || {});
+  emitTeamChange({ workspace: updated.workspace, kind: 'thread', id: updated.id, ...(frozeCardStyles ? {} : { meta: true }) });
+  return updated;
+}
+
 function registerTeamIpc() {
   initializeAgentLibrary();
   if (!unsubscribeState) {
@@ -187,35 +219,7 @@ function registerTeamIpc() {
     };
   });
   ipcMain.handle('pi:team-thread-create', (_event, cwd, input) => createAndStartThread(cwd, input || {}));
-  ipcMain.handle('pi:team-thread-update', (_event, threadId, patch) => {
-    if (patch?.model !== undefined || patch?.reasoning !== undefined) {
-      const thread = getThread(threadId);
-      if (thread && ((patch.model !== undefined && thread.model !== patch.model)
-        || (patch.reasoning !== undefined && thread.reasoning !== patch.reasoning))) {
-        if (thread.displayState === 'running' || thread.internalSubstate === 'awaiting_permission') {
-          throw new Error('请在本轮执行结束后切换模型');
-        }
-        if (thread.engineId !== 'pi-studio') patch = { ...patch, engineSessionId: '' };
-      }
-    }
-    let frozeCardStyles = false;
-    if (patch && (patch.boardStyle === 'sketch' || patch.boardStyle === 'poster')) {
-      const currentThread = getThread(threadId);
-      const prevStyle = currentThread?.boardStyle === 'poster' ? 'poster' : 'sketch';
-      if (currentThread && patch.boardStyle !== prevStyle) {
-        const events = listThreadEvents(threadId);
-        for (const ev of events) {
-          if (ev.kind === 'agent_turn' && !ev.payload?.boardStyle) {
-            updateThreadEvent(ev.id, { payload: { boardStyle: prevStyle } });
-            frozeCardStyles = true;
-          }
-        }
-      }
-    }
-    const updated = updateThread(threadId, patch || {});
-    emitTeamChange({ workspace: updated.workspace, kind: 'thread', id: updated.id, ...(frozeCardStyles ? {} : { meta: true }) });
-    return updated;
-  });
+  ipcMain.handle('pi:team-thread-update', (_event, threadId, patch) => handleTeamThreadUpdate(threadId, patch));
   ipcMain.handle('pi:team-thread-auto-title', (_event, threadId) => regenerateThreadTitle(threadId));
   ipcMain.handle('pi:team-thread-set-deps', (_event, threadId, dependsOnIds) => {
     const updated = setThreadDependencies(threadId, dependsOnIds);
@@ -557,4 +561,4 @@ function registerTeamIpc() {
   ));
 }
 
-module.exports = { registerTeamIpc };
+module.exports = { registerTeamIpc, handleTeamThreadUpdate };

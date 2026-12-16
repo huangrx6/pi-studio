@@ -84,8 +84,8 @@
   bottom: calc(100% + 8px);
   display: flex;
   flex-direction: column;
-  width: min(320px, calc(100vw - 24px));
-  max-height: min(68vh, 460px);
+  width: min(344px, calc(100vw - 24px));
+  max-height: min(72vh, 520px);
   overflow: hidden;
   padding: 0;
 }
@@ -130,6 +130,60 @@
 .statusbar-git-repo-row {
   padding: 8px var(--space-3) 0;
   flex: none;
+}
+
+.statusbar-git-quick-actions {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+  padding: 8px var(--space-3) 0;
+  flex: none;
+}
+
+.statusbar-git-quick-actions > button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 28px;
+  padding: 0 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--control-bg);
+  color: var(--text-2);
+  font-size: var(--text-caption);
+  cursor: pointer;
+  user-select: none;
+  transition: color var(--transition-fast), background var(--transition-fast), border-color var(--transition-fast);
+}
+
+.statusbar-git-quick-actions > button:hover:not(:disabled),
+.statusbar-git-quick-actions > button.is-active {
+  color: var(--text);
+  background: var(--control-hover-bg);
+  border-color: var(--border-strong);
+}
+
+.statusbar-git-quick-actions > button:disabled {
+  opacity: 0.48;
+  cursor: default;
+}
+
+.statusbar-git-quick-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 14px;
+  height: 14px;
+  padding: 0 3px;
+  border-radius: var(--radius-round);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-style: normal;
+  font-size: var(--text-caption);
+  font-weight: var(--weight-semibold);
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
 }
 
 .statusbar-git-search-row {
@@ -221,6 +275,102 @@
   font-size: var(--text-caption);
 }
 
+.statusbar-git-inline-prompt {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 9px var(--space-3);
+  border-bottom: 1px solid var(--divider);
+  background: var(--surface-subtle);
+  font-size: var(--text-caption);
+  flex: none;
+}
+
+.statusbar-git-inline-prompt > p {
+  margin: 0;
+  color: var(--text);
+  line-height: 1.45;
+}
+
+.statusbar-git-inline-prompt code {
+  padding: 1px 5px;
+  border-radius: var(--radius-tag);
+  background: var(--surface-hover);
+  font-family: var(--mono);
+  font-size: var(--text-code);
+}
+
+.statusbar-git-inline-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  color: var(--muted);
+}
+
+.statusbar-git-inline-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-2);
+  cursor: pointer;
+  user-select: none;
+}
+
+.statusbar-git-inline-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.statusbar-git-inline-actions > button {
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--text-2);
+  font-size: var(--text-caption);
+  cursor: pointer;
+}
+
+.statusbar-git-inline-actions > button:hover:not(:disabled) {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.statusbar-git-inline-actions > button.is-primary {
+  border-color: var(--button-bg);
+  background: var(--button-bg);
+  color: var(--on-button);
+}
+
+.statusbar-git-inline-actions > button.is-danger {
+  border-color: var(--error-button-bg);
+  background: var(--error-button-bg);
+  color: var(--error-button-text);
+}
+
+.statusbar-git-inline-actions > button:disabled {
+  opacity: 0.48;
+  cursor: default;
+}
+
+.statusbar-git-group + .statusbar-git-group {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--divider);
+}
+
+.statusbar-git-group-title {
+  margin: 0 0 3px;
+  padding: 0 8px;
+  color: var(--faint);
+  font-size: var(--text-caption);
+  font-weight: var(--weight-medium);
+  line-height: 1.4;
+}
+
 .statusbar-git-row {
   display: flex;
   align-items: center;
@@ -235,10 +385,12 @@
   font-size: var(--text-label);
   text-align: start;
   cursor: pointer;
+  user-select: none;
   transition: background var(--transition-fast), color var(--transition-fast);
 }
 
-.statusbar-git-row:hover:not(:disabled) {
+.statusbar-git-row:hover:not(:disabled),
+.statusbar-git-row.is-menu-open {
   background: var(--nav-hover-bg);
 }
 
@@ -246,7 +398,71 @@
   background: var(--nav-selected-bg);
   color: var(--text);
   font-weight: var(--weight-medium);
-  cursor: default;
+}
+
+.statusbar-git-row-arrow {
+  flex: none;
+  color: var(--faint);
+  opacity: 0.55;
+  transition: opacity var(--transition-fast), color var(--transition-fast);
+}
+
+.statusbar-git-row:is(:hover, .is-menu-open) .statusbar-git-row-arrow {
+  opacity: 1;
+  color: var(--muted);
+}
+
+.statusbar-git-quick-create {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 30px;
+  margin-top: 4px;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--accent);
+  font-size: var(--text-caption);
+  text-align: start;
+  cursor: pointer;
+}
+
+.statusbar-git-quick-create:hover:not(:disabled) {
+  background: var(--accent-soft);
+}
+
+.statusbar-git-dirty-bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px var(--space-3);
+  border-top: 1px solid var(--divider);
+  background: var(--surface-subtle);
+  color: var(--text-2);
+  font-size: var(--text-caption);
+}
+
+.statusbar-git-dirty-stash {
+  margin-inline-start: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 7px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--control-bg);
+  color: var(--text-2);
+  font-size: var(--text-caption);
+  cursor: pointer;
+}
+
+.statusbar-git-dirty-stash:hover:not(:disabled) {
+  color: var(--text);
+  background: var(--control-hover-bg);
 }
 
 .statusbar-git-row-icon {

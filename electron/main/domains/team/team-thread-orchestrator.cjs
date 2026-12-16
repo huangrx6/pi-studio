@@ -23,6 +23,7 @@ const { readableRoleMentions } = require('../subagents/index.cjs');
 const { getStudioDatabase } = require('../../core/studio-db.cjs');
 const { generateConversationTitleAsync, temporaryTitle } = require('../conversation/index.cjs');
 const { defaultModelRef, enabledRuntimeModel, getStudioModelsRuntime } = require('../models/index.cjs');
+const { truncateToolArguments } = require('./engines/adapters/process-utils.cjs');
 const { createStreamUpdates } = require('./team-stream-updates.cjs');
 const { executionTurn, expandRoleMentionsForExternalEngine, extractWorkspaceMentions, formatReferencedFilesBlock, normalizeReferencedFiles, prepareThreadMessage, turnNote } = require('./team-turn-context.cjs');
 const { attachEventImages, readEventImages } = require('./board-images.cjs');
@@ -337,6 +338,59 @@ function summarizeToolArguments(args) {
   return '';
 }
 
+const MAX_TRACE_PATCH_CHARS = 16_000;
+const EDIT_TOOL_NAMES = new Set(['edit', 'str_replace_editor', 'str_replace', 'multi_edit', 'apply_patch']);
+const WRITE_TOOL_NAMES = new Set(['write', 'create_file', 'write_file']);
+
+function clipTraceText(value, limit) {
+  if (typeof value !== 'string') return '';
+  if (value.length <= limit) return value;
+  const cut = value.lastIndexOf('\n', limit);
+  return `${value.slice(0, cut > 128 ? cut : limit)}\n...`;
+}
+
+function compactToolArgumentsForTrace(name, args, hasPatch) {
+  if (!args || typeof args !== 'object' || Array.isArray(args)) return undefined;
+  const lower = String(name || '').trim().toLowerCase();
+  const pathVal = args.path || args.file_path || args.filePath;
+  if (EDIT_TOOL_NAMES.has(lower)) {
+    if (hasPatch) {
+      const compact = {};
+      if (typeof pathVal === 'string' && pathVal) compact.path = pathVal.slice(0, 400);
+      if (Array.isArray(args.edits)) compact.editsCount = args.edits.length;
+      return Object.keys(compact).length ? compact : undefined;
+    }
+    const compact = {};
+    if (typeof pathVal === 'string' && pathVal) compact.path = pathVal.slice(0, 400);
+    if (Array.isArray(args.edits)) {
+      compact.edits = args.edits.slice(0, 6).map((item) => {
+        if (!item || typeof item !== 'object') return item;
+        const oldVal = typeof item.oldText === 'string' ? item.oldText : item.old_string;
+        const newVal = typeof item.newText === 'string' ? item.newText : item.new_string;
+        return {
+          ...(typeof oldVal === 'string' ? { oldText: clipTraceText(oldVal, 2_000) } : {}),
+          ...(typeof newVal === 'string' ? { newText: clipTraceText(newVal, 2_000) } : {}),
+        };
+      });
+    } else {
+      const oldVal = typeof args.oldText === 'string' ? args.oldText : args.old_string;
+      const newVal = typeof args.newText === 'string' ? args.newText : args.new_string;
+      if (typeof oldVal === 'string') compact.oldText = clipTraceText(oldVal, 2_500);
+      if (typeof newVal === 'string') compact.newText = clipTraceText(newVal, 2_500);
+    }
+    return Object.keys(compact).length ? compact : undefined;
+  }
+  if (WRITE_TOOL_NAMES.has(lower)) {
+    const compact = {};
+    if (typeof pathVal === 'string' && pathVal) compact.path = pathVal.slice(0, 400);
+    const body = typeof args.content === 'string' ? args.content : (typeof args.file_text === 'string' ? args.file_text : args.text);
+    if (typeof body === 'string') compact.content = clipTraceText(body, 8_000);
+    return Object.keys(compact).length ? compact : undefined;
+  }
+  const truncated = truncateToolArguments(args, 1_500, 12);
+  return Object.keys(truncated).length ? truncated : undefined;
+}
+
 function extractTurnStateFromTranscript(transcript) {
   if (!Array.isArray(transcript)) return { text: '', thinking: '', toolCalls: [], steps: [] };
   const textParts = [];
@@ -344,13 +398,22 @@ function extractTurnStateFromTranscript(transcript) {
   const toolCalls = [];
   const steps = [];
   const seenToolIdx = new Map();
+  const toolResultPatches = new Map();
   let todos;
 
   for (const item of transcript) {
-    if (item?.role === 'toolResult' && item.toolName === 'todo' && Array.isArray(item.details?.tasks)) {
-      todos = item.details.tasks.map(task => ({
-        title: String(task?.title || task?.content || task?.text || ''), status: String(task?.status || ''),
-      })).filter(task => task.title);
+    if (item?.role === 'toolResult') {
+      if (item.toolName === 'todo' && Array.isArray(item.details?.tasks)) {
+        todos = item.details.tasks.map(task => ({
+          title: String(task?.title || task?.content || task?.text || ''), status: String(task?.status || ''),
+        })).filter(task => task.title);
+      }
+      if (item.toolCallId && item.details && typeof item.details === 'object') {
+        const rawPatch = typeof item.details.patch === 'string' && item.details.patch.trim()
+          ? item.details.patch
+          : (typeof item.details.diff === 'string' && item.details.diff.trim() ? item.details.diff : '');
+        if (rawPatch) toolResultPatches.set(String(item.toolCallId), clipTraceText(rawPatch, MAX_TRACE_PATCH_CHARS));
+      }
     }
     if (!item || item.role !== 'assistant') continue;
     if (typeof item.content === 'string') {
@@ -374,10 +437,16 @@ function extractTurnStateFromTranscript(transcript) {
         steps.push({ kind: 'thinking', id: 'thinking:' + steps.length, text: th });
       } else if (block.type === 'toolCall' && typeof block.name === 'string') {
         const id = String(block.id || `${block.name}-${toolCalls.length + 1}`);
+        const patch = (typeof block.patch === 'string' && block.patch.trim()
+          ? clipTraceText(block.patch, MAX_TRACE_PATCH_CHARS)
+          : '') || toolResultPatches.get(id) || '';
+        const compactedArgs = compactToolArgumentsForTrace(block.name, block.arguments, Boolean(patch));
         const entry = {
           id,
           name: block.name,
           summary: summarizeToolArguments(block.arguments),
+          ...(compactedArgs ? { arguments: compactedArgs } : {}),
+          ...(patch ? { patch } : {}),
           ...(typeof block.output === 'string' ? { output: block.output } : {}),
           status: block.status === 'running' || block.status === 'failed' ? block.status : 'completed',
         };
@@ -391,6 +460,10 @@ function extractTurnStateFromTranscript(transcript) {
         }
       }
     }
+  }
+  for (const [id, patch] of toolResultPatches.entries()) {
+    const existing = seenToolIdx.get(id);
+    if (existing && !existing.patch) existing.patch = patch;
   }
 
   return {
@@ -1092,7 +1165,7 @@ function launchThreadExecution(thread, { extraNote = '', trigger = 'dispatch', u
         onTranscriptUpdate: (transcript) => {
           if (runSettled) return;
           const live = extractTurnStateFromTranscript(transcript);
-          const liveKey = JSON.stringify([live.thinking.length, live.todos, live.toolCalls.map(t => [t.id, t.status])]);
+          const liveKey = JSON.stringify([live.thinking.length, live.todos, live.toolCalls.map(t => [t.id, t.status, Boolean(t.patch)])]);
           if ((live.text || live.thinking || live.toolCalls.length || live.todos?.length) && (liveKey !== lastLiveKey || live.text !== lastLiveText)) {
             lastLiveText = live.text;
             lastLiveKey = liveKey;
@@ -1223,6 +1296,10 @@ function launchThreadExecution(thread, { extraNote = '', trigger = 'dispatch', u
       if (!integrating) removeActiveRun(thread.id, placeholderEvent.id, entry);
       const stillRunning = hasActiveRun(thread.id);
       const latestForTotals = getThread(thread.id) || freshThread;
+      const modelChangedDuringRun = bot.engineId !== 'pi-studio' && (
+        (latestForTotals.model || '') !== (thread.model || '')
+        || (latestForTotals.reasoning || 'default') !== (thread.reasoning || 'default')
+      );
       const hasChanges = diffStats.changedFiles > 0;
       const nextState = dispatched ? { displayState: 'running', internalSubstate: 'orchestrating' } : stillRunning
         ? { displayState: 'running', internalSubstate: 'working' }
@@ -1236,7 +1313,7 @@ function launchThreadExecution(thread, { extraNote = '', trigger = 'dispatch', u
         ...nextState,
         ...(removedTree ? { worktreeId: '', branchName: '' } : {}),
         ...(!stillRunning || integrating ? {
-          engineSessionId: removedTree ? '' : nextSessionId,
+          engineSessionId: removedTree || modelChangedDuringRun ? '' : nextSessionId,
           durableConversationId: nextDurableConvId,
         } : {}),
         ...(diffStats.changedFiles ? {

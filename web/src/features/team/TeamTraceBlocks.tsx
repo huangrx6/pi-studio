@@ -13,9 +13,11 @@ type TeamTranscriptMessage = {
   toolName?: string;
   toolCallId?: string;
   isError?: boolean;
+  details?: { patch?: unknown; diff?: unknown };
   toolCalls?: Array<{ id?: string; name?: string; arguments?: Record<string, unknown> }>;
 };
 import { ActivityDetails } from '../conversation/tasks/ActivityDetails';
+import { countPatchLines } from '../conversation/tasks/tool-edit-diff';
 import {
   extractThoughtHeadline,
   type StepIconKind,
@@ -31,6 +33,7 @@ export interface RoomToolCallItem {
   toolKind?: string;
   summary?: string;
   arguments?: Record<string, unknown>;
+  patch?: string;
   output?: string;
   status?: 'running' | 'completed' | 'failed';
 }
@@ -374,12 +377,13 @@ function buildToolActivityDetailsInput(
   };
 
   const cleanedOutput = cleanToolOutputText(tc.output);
-  const result: ChatMessage | undefined = (!isRunning || cleanedOutput || tc.status === 'failed')
+  const result: ChatMessage | undefined = (!isRunning || cleanedOutput || tc.patch || tc.status === 'failed')
     ? {
         role: 'toolResult',
         toolCallId: tc.id,
         toolName,
         content: cleanedOutput ? [{ type: 'text', text: cleanedOutput }] : [],
+        ...(tc.patch ? { details: { patch: tc.patch } } : {}),
         isError: tc.status === 'failed',
         timestamp: 0,
       }
@@ -460,6 +464,9 @@ export function groupStructuredTranscript(messages: TeamTranscriptMessage[]): St
     if (raw.role === 'toolResult') {
       const rec = raw as TeamTranscriptMessage;
       const output = cleanToolOutputText(extractTextFromContent(raw.content)).slice(-2000);
+      const rawPatch = typeof rec.details?.patch === 'string' && rec.details.patch.trim()
+        ? rec.details.patch
+        : (typeof rec.details?.diff === 'string' && rec.details.diff.trim() ? rec.details.diff : '');
       const id = rec.toolCallId ? String(rec.toolCallId) : '';
       const existing = id ? toolIndex.get(id) : undefined;
       const existingStep = id ? stepToolIndex.get(id) : undefined;
@@ -467,18 +474,21 @@ export function groupStructuredTranscript(messages: TeamTranscriptMessage[]): St
         const nextStatus = rec.isError ? 'failed' : 'completed';
         if (existing) {
           if (output) existing.output = output;
+          if (rawPatch) existing.patch = rawPatch;
           existing.status = nextStatus;
         }
         if (existingStep) {
           if (output) existingStep.output = output;
+          if (rawPatch) existingStep.patch = rawPatch;
           existingStep.status = nextStatus;
         }
-      } else if (output) {
+      } else if (output || rawPatch) {
         const target = ensureAssistant();
         const item: RoomToolCallItem = {
           id: id || `tool-res-${target.toolCalls.length + 1}`,
           name: String(rec.toolName || 'tool'),
-          output,
+          ...(rawPatch ? { patch: rawPatch } : {}),
+          ...(output ? { output } : {}),
           status: rec.isError ? 'failed' : 'completed',
         };
         target.toolCalls.push(item);
@@ -517,6 +527,7 @@ export function groupStructuredTranscript(messages: TeamTranscriptMessage[]): St
           } else if (b.type === 'toolCall' && typeof b.name === 'string') {
             const id = String(b.id || `${b.name}-${target.toolCalls.length + 1}`);
             const output = typeof b.output === 'string' ? cleanToolOutputText(b.output).slice(-2000) : '';
+            const patch = typeof b.patch === 'string' && b.patch.trim() ? b.patch : '';
             const status = b.status === 'running' || b.status === 'failed' ? b.status : 'completed';
             const rawArgs = b.arguments && typeof b.arguments === 'object' && !Array.isArray(b.arguments)
               ? (b.arguments as Record<string, unknown>)
@@ -529,6 +540,7 @@ export function groupStructuredTranscript(messages: TeamTranscriptMessage[]): St
               if (toolKind) existing.toolKind = toolKind;
               if (summary) existing.summary = summary;
               if (rawArgs && Object.keys(rawArgs).length > 0) existing.arguments = rawArgs;
+              if (patch) existing.patch = patch;
               if (output) existing.output = output;
               existing.status = status;
             } else {
@@ -538,6 +550,7 @@ export function groupStructuredTranscript(messages: TeamTranscriptMessage[]): St
                 ...(toolKind ? { toolKind } : {}),
                 summary,
                 ...(rawArgs && Object.keys(rawArgs).length > 0 ? { arguments: rawArgs } : {}),
+                ...(patch ? { patch } : {}),
                 ...(output ? { output } : {}),
                 status,
               };
@@ -550,6 +563,7 @@ export function groupStructuredTranscript(messages: TeamTranscriptMessage[]): St
               if (toolKind) existingStep.toolKind = toolKind;
               if (summary) existingStep.summary = summary;
               if (rawArgs && Object.keys(rawArgs).length > 0) existingStep.arguments = rawArgs;
+              if (patch) existingStep.patch = patch;
               if (output) existingStep.output = output;
               existingStep.status = status;
             } else {
@@ -560,6 +574,7 @@ export function groupStructuredTranscript(messages: TeamTranscriptMessage[]): St
                 ...(toolKind ? { toolKind } : {}),
                 summary,
                 ...(rawArgs && Object.keys(rawArgs).length > 0 ? { arguments: rawArgs } : {}),
+                ...(patch ? { patch } : {}),
                 ...(output ? { output } : {}),
                 status,
               };
@@ -972,8 +987,13 @@ function ToolStepRow({
   const useFileIcon = Boolean((parsed.icon === 'read' || parsed.icon === 'edit') && parsed.filePath);
   const splitFile = parsed.fileLabel ? splitFileDisplay(parsed.fileLabel) : null;
   const cleanedOutput = cleanToolOutputText(step.output);
+  const diffCounts = useMemo(
+    () => (parsed.icon === 'edit' && step.patch ? countPatchLines(step.patch) : null),
+    [parsed.icon, step.patch],
+  );
   const hasDetails = Boolean(
     cleanedOutput
+    || step.patch
     || parsed.command
     || parsed.filePath
     || step.summary
@@ -1016,6 +1036,12 @@ function ToolStepRow({
                 {parsed.detail}
               </span>
             ) : null}
+            {diffCounts && (diffCounts.added > 0 || diffCounts.removed > 0) && (
+              <span className="narrative-diff-counts" aria-label={`新增 ${diffCounts.added} 行，删除 ${diffCounts.removed} 行`}>
+                {diffCounts.added > 0 && <span className="is-add">+{diffCounts.added}</span>}
+                {diffCounts.removed > 0 && <span className="is-del">−{diffCounts.removed}</span>}
+              </span>
+            )}
             {step.status === 'failed' && <span className="narrative-step-detail">· 异常</span>}
             {isRunning && <span className="narrative-running-dot" aria-hidden="true" />}
           </span>

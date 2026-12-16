@@ -41,6 +41,28 @@
 .activity-code-copy:hover { background: var(--surface-hover); color: var(--text-1); }
 .activity-code-copy.is-copied { color: var(--success); }
 .activity-code-copy svg { width: var(--icon-xs); height: var(--icon-xs); }
+.activity-diff-head-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.activity-diff-counts {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--mono);
+  font-size: var(--text-code);
+}
+.activity-diff-scroll {
+  max-height: 360px;
+  overflow: auto;
+}
+.activity-diff-scroll .diff-view.is-embedded {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
 .activity-tool-code {
   margin: 0;
   padding: 12px 16px;

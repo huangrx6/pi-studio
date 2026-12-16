@@ -5,11 +5,12 @@ import { useModalDialog } from '../../shared/ui/useModalDialog';
 import { thinkingLabels, type ThinkingLevel } from '../../types/model-types';
 import './styles/model-picker-dialog.css';
 
-export function ModelPickerTrigger({ icon, label, caption, effort, open, disabled, onOpen, className = '' }: {
+export function ModelPickerTrigger({ icon, label, caption, effort, hint, open, disabled, onOpen, className = '' }: {
   icon: ReactNode;
   label: string;
   caption: string;
   effort?: ThinkingLevel;
+  hint?: string;
   open: boolean;
   disabled?: boolean;
   onOpen: () => void;
@@ -18,7 +19,7 @@ export function ModelPickerTrigger({ icon, label, caption, effort, open, disable
   const intensity = effort && effort !== 'default' ? thinkingLabels[effort] : '';
   return <button className={`thread-model-trigger ${className}`.trim()} type="button" disabled={disabled}
     aria-label={label} aria-haspopup="dialog" aria-expanded={open}
-    title={[caption, intensity].filter(Boolean).join(' · ')} onClick={onOpen}>
+    title={[caption, intensity, hint].filter(Boolean).join(' · ')} onClick={onOpen}>
     {icon}<span>{caption}</span>{intensity && <strong>{intensity}</strong>}
   </button>;
 }

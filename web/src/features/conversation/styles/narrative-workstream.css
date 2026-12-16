@@ -389,6 +389,24 @@
   transition: color var(--transition-fast);
 }
 
+.narrative-diff-counts {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  flex: none;
+  font-family: var(--mono);
+  font-size: var(--text-code);
+  font-variant-numeric: tabular-nums;
+}
+
+.narrative-diff-counts .is-add {
+  color: var(--success);
+}
+
+.narrative-diff-counts .is-del {
+  color: var(--error);
+}
+
 .narrative-file-dir {
   color: var(--text-3);
   overflow: hidden;

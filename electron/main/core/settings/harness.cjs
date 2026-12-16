@@ -15,6 +15,7 @@ const {
   absoluteScopedEntries,
 } = require('./store.cjs');
 const { RUNTIME_POLICY_DEFAULTS, getRuntimePolicy } = require('./runtime-policy.cjs');
+const { DEFAULT_SECTION_CONTENT } = require('./harness-prompts.cjs');
 
 const HARNESS_PROFILE_ID = /^[a-z0-9][a-z0-9._-]{1,63}$/;
 const RESERVED_HARNESS_PROFILE_IDS = new Set(['constructor', 'prototype']);
@@ -329,7 +330,10 @@ function getHarnessSettings(cwd = '') {
     globalProfileId: store.activeProfileId,
     temporaryProfileId: store.temporaryProfileId,
     workspaceProfileId: workspace ? store.workspaceProfiles[workspace] || '' : '',
-    sections: clone(HARNESS_SECTIONS),
+    sections: HARNESS_SECTIONS.map((section) => ({
+      ...section,
+      ...(DEFAULT_SECTION_CONTENT[section.id] ? { defaultContent: DEFAULT_SECTION_CONTENT[section.id] } : {}),
+    })),
     profiles: Object.values(store.profiles)
       .sort((left, right) => Number(right.builtin) - Number(left.builtin) || left.name.localeCompare(right.name))
       .map(clone),

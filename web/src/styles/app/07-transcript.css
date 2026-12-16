@@ -105,15 +105,16 @@
   align-items: center;
   gap: 5px;
   max-width: 100%;
-  padding: 0 6px 0 4px;
+  padding: 0.05em 6px 0.05em 4px;
   margin-inline: 1px;
-  vertical-align: -3px;
+  vertical-align: middle;
+  transform: translateY(-0.06em);
   border: 1px solid var(--md-path-border);
   border-radius: var(--radius-tag);
   background: var(--md-path-bg);
   color: var(--text-1);
   font-weight: var(--weight-medium);
-  line-height: var(--leading-normal);
+  line-height: 1.35;
   text-decoration: none;
   cursor: pointer;
   transition: background var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast);
@@ -130,8 +131,8 @@
   flex: none;
 }
 .markdown a.md-path-link .studio-file-icon {
-  width: var(--icon-sm);
-  height: var(--icon-sm);
+  width: max(var(--icon-sm), 0.9em);
+  height: max(var(--icon-sm), 0.9em);
 }
 .markdown a.md-path-link .md-path-label {
   min-width: 0;

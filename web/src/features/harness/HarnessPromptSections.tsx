@@ -9,14 +9,16 @@ export function HarnessPromptSections({ definitions, draft, onToggle, onOverride
   onOverride: (id: HarnessSectionId, value: string) => void;
 }) {
   const [editing, setEditing] = useState<HarnessSectionId | null>(null);
+  const [previewing, setPreviewing] = useState<HarnessSectionId | null>(null);
   const enabledCount = definitions.filter(section => draft.sections[section.id] !== false).length;
   return <Accordion className="harness-disclosure harness-composition" summary="提示词组成" defaultOpen
     badge={`${enabledCount} / ${definitions.length} 段启用`}>
     <div className="harness-section-list">
-      {definitions.map(({ id, label, description }) => {
+      {definitions.map(({ id, label, description, defaultContent }) => {
         const enabled = draft.sections[id] !== false;
         const value = draft.sectionOverrides[id] || '';
         const expanded = editing === id;
+        const showingDefault = previewing === id && Boolean(defaultContent);
         const editorId = `harness-override-${id}`;
         return <div className="harness-section-item" key={id}>
           <div className="harness-section-row">
@@ -34,9 +36,26 @@ export function HarnessPromptSections({ definitions, draft, onToggle, onOverride
               disabled={!enabled} value={value} onChange={event => onOverride(id, event.target.value)} />
             <div className="harness-inline-actions">
               <span className="harness-count">{value.length.toLocaleString()} / 32,768</span>
-              <button type="button" className="settings-text-button" disabled={!value}
-                onClick={() => onOverride(id, '')}>恢复此段默认</button>
+              <div className="harness-inline-buttons">
+                {defaultContent && <button type="button" className="settings-text-button"
+                  aria-expanded={showingDefault}
+                  onClick={() => setPreviewing(showingDefault ? null : id)}>
+                  {showingDefault ? '收起默认原文' : '查看默认原文'}
+                </button>}
+                <button type="button" className="settings-text-button" disabled={!value}
+                  onClick={() => onOverride(id, '')}>恢复此段默认</button>
+              </div>
             </div>
+            {showingDefault && defaultContent && <div className="harness-default-preview">
+              <div className="harness-default-preview-head">
+                <span>内置默认提示词原文</span>
+                <button type="button" className="settings-text-button" disabled={!enabled}
+                  onClick={() => { onOverride(id, defaultContent); setPreviewing(null); }}>
+                  填入编辑框以便修改
+                </button>
+              </div>
+              <pre>{defaultContent}</pre>
+            </div>}
           </div>
         </div>;
       })}
