@@ -122,14 +122,52 @@ function createCredentialStore(db) {
   };
 }
 
-async function apiMapForModels(models) {
+const OPENCODE_SESSION_HEADER = 'x-opencode-session';
+
+function isOpenCodeProvider(provider, baseUrl) {
+  if (provider?.id === 'opencode' || provider?.id === 'opencode-go') return true;
+  try {
+    const host = new URL(String(baseUrl || '').trim()).hostname.toLowerCase();
+    return host === 'opencode.ai' || host.endsWith('.opencode.ai');
+  } catch {
+    return false;
+  }
+}
+
+function hasHeaderCaseInsensitive(headers, name) {
+  const expected = name.toLowerCase();
+  return Object.keys(headers || {}).some((key) => key.toLowerCase() === expected);
+}
+
+function withOpenCodeSessionHeader(streams) {
+  const inject = (options) => {
+    if (!options?.sessionId || hasHeaderCaseInsensitive(options.headers, OPENCODE_SESSION_HEADER)) {
+      return options;
+    }
+    return {
+      ...options,
+      headers: {
+        ...options.headers,
+        [OPENCODE_SESSION_HEADER]: options.sessionId,
+      },
+    };
+  };
+  return {
+    ...streams,
+    stream: (model, context, options) => streams.stream(model, context, inject(options)),
+    streamSimple: (model, context, options) => streams.streamSimple(model, context, inject(options)),
+  };
+}
+
+async function apiMapForModels(models, { openCodeSessionHeader = false } = {}) {
   const apiNames = [...new Set(models.map((model) => model.api).filter(Boolean))];
   const entries = await Promise.all(apiNames.map(async (api) => {
     const definition = API_FACTORIES[api];
     if (!definition) throw new Error(`暂不支持模型 API 类型：${api}`);
     const [specifier, exportName] = definition;
     const module = await importCached(specifier);
-    return [api, module[exportName]()];
+    const streams = module[exportName]();
+    return [api, openCodeSessionHeader ? withOpenCodeSessionHeader(streams) : streams];
   }));
   return Object.fromEntries(entries);
 }
@@ -169,6 +207,9 @@ function databaseModel(provider, row, metadataCatalogs = [], options = {}) {
   });
   const resolved = storedModelMetadata(row, sources);
   const officialMap = sources.find((source) => source?.thinkingLevelMap)?.thinkingLevelMap;
+  const officialCompat = sources.find((source) => source?.compat && typeof source.compat === 'object')?.compat;
+  const officialInputLimits = sources.find((source) => source?.inputLimits && typeof source.inputLimits === 'object')?.inputLimits;
+  const officialHeaders = sources.find((source) => source?.headers && typeof source.headers === 'object')?.headers;
   const pricing = resolveModelPricing({
     provider,
     modelId: row.modelId,
@@ -189,6 +230,9 @@ function databaseModel(provider, row, metadataCatalogs = [], options = {}) {
     cost: pricing.usdCost || estimatedCost(),
     contextWindow: resolved.contextWindow || 128_000,
     maxTokens: resolved.maxTokens || 16_384,
+    ...(officialCompat ? { compat: { ...officialCompat } } : {}),
+    ...(officialInputLimits ? { inputLimits: officialInputLimits } : {}),
+    ...(officialHeaders ? { headers: { ...officialHeaders } } : {}),
   };
   if (resolved.reasoning) {
     model.thinkingLevelMap = thinkingLevelMapForLevels(
@@ -394,13 +438,16 @@ async function buildRuntime(db) {
       provider: provider.id,
       baseUrl: provider.baseUrl || model.baseUrl,
     }));
+    const effectiveBaseUrl = provider.baseUrl || providerBaseUrl(builtin);
     models.setProvider(createProvider({
       id: provider.id,
       name: provider.name,
-      baseUrl: provider.baseUrl || providerBaseUrl(builtin),
-      auth: customAuth(provider.baseUrl || providerBaseUrl(builtin)),
+      baseUrl: effectiveBaseUrl,
+      auth: customAuth(effectiveBaseUrl),
       models: catalog,
-      api: await apiMapForModels(catalog),
+      api: await apiMapForModels(catalog, {
+        openCodeSessionHeader: isOpenCodeProvider(provider, effectiveBaseUrl),
+      }),
     }));
   }
 
