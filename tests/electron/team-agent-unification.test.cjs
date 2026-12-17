@@ -1,5 +1,8 @@
 'use strict';
 
+// This suite mutates global profiles and migration flags, even when run by itself.
+require('./helpers/isolated-studio-data.cjs');
+
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');

@@ -333,25 +333,25 @@ export function TeamThreadTodoDrawer({
                             <span className="t2-todo-plan-title" title={plan.title}>
                               {plan.title || `任务清单 #${plan.planId}`}
                             </span>
-                            <span className={`t2-todo-lifecycle is-${plan.lifecycle}`}>
-                              {lifecycleLabel(plan.lifecycle)}
-                            </span>
-                            {canDeleteHistory && (
-                              <button
-                                type="button"
-                                className="t2-todo-plan-delete"
-                                aria-label="删除此条历史任务"
-                                title="删除此条记录"
-                                disabled={deleting}
-                                onClick={(e) => {
-                                  e.preventDefault();
-                                  e.stopPropagation();
-                                  void deleteHistoryPlan(plan.planId);
-                                }}
-                              >
-                                <Trash2 size={12} aria-hidden="true" />
-                              </button>
-                            )}
+                            <div className="t2-todo-plan-head-actions">
+                              {canDeleteHistory && (
+                                <button
+                                  type="button"
+                                  className="t2-todo-plan-delete"
+                                  aria-label="删除此条历史任务"
+                                  title="删除此条记录"
+                                  disabled={deleting}
+                                  onClick={(e) => {
+                                    e.preventDefault();
+                                    e.stopPropagation();
+                                    void deleteHistoryPlan(plan.planId);
+                                  }}
+                                >
+                                  <Trash2 size={12} aria-hidden="true" />
+                                </button>
+                              )}
+                              <ChevronDown size={14} className="t2-todo-plan-chevron" aria-hidden="true" />
+                            </div>
                           </div>
                           <div className="t2-todo-plan-meta">
                             <span>{scopeLabel(plan.scope)}</span>
@@ -363,7 +363,9 @@ export function TeamThreadTodoDrawer({
                                 <span>{formatRelativeTime(timestamp)}</span>
                               </>
                             )}
-                            <ChevronDown size={13} className="t2-todo-plan-chevron" aria-hidden="true" />
+                            <span className={`t2-todo-lifecycle is-${plan.lifecycle}`}>
+                              {lifecycleLabel(plan.lifecycle)}
+                            </span>
                           </div>
                         </summary>
                         <ul className="t2-todo-items t2-todo-plan-items">

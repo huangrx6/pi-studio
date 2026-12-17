@@ -11,7 +11,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { DatabaseSync } = require('node:sqlite');
 const { organizeDatabaseBackups, pruneDatabaseBackups } = require('./database-backups.cjs');
-const { DATABASE_NAME, studioDataDirectory } = require('./studio-paths.cjs');
+const { DATABASE_NAME, assertIsolatedTestPath, studioDataDirectory } = require('./studio-paths.cjs');
 const {
   METRIC_REQUEST_HISTORY_LIMIT,
   USAGE_REQUEST_LEDGER_LIMIT,
@@ -27,6 +27,7 @@ const { conversationsRepoPrototype } = require('./db/conversations-repo.cjs');
 
 class StudioDatabase {
   constructor(filename) {
+    assertIsolatedTestPath(filename);
     fs.mkdirSync(path.dirname(filename), { recursive: true });
     try { organizeDatabaseBackups(filename); }
     catch (error) { console.warn('[pi-studio] 旧备份归档未完成', error.message); }
@@ -132,8 +133,11 @@ for (const proto of [
 let instance;
 
 function databasePath() {
-  if (process.env.PI_STUDIO_DB) return path.resolve(process.env.PI_STUDIO_DB);
-  return path.join(studioDataDirectory(), DATABASE_NAME);
+  const filename = process.env.PI_STUDIO_DB
+    ? path.resolve(process.env.PI_STUDIO_DB)
+    : path.join(studioDataDirectory(), DATABASE_NAME);
+  assertIsolatedTestPath(filename);
+  return filename;
 }
 
 function getStudioDatabase() {

@@ -7,7 +7,7 @@ import { Select } from '../../shared/ui/Select';
 import { HintButton } from '../../shared/ui/HintButton';
 import { useModalDialog } from '../../shared/ui/useModalDialog';
 import { TurnWhiteboard } from './TurnWhiteboard';
-import { BoardReading, ReadingOriginals } from './BoardReading';
+import { BoardReading, ReadingOriginals, type BoardReview } from './BoardReading';
 import { formatDisambiguatedFilePills, isReadingDiagramPending, latestReadingDiagram } from './board-reading';
 import { BoardImages } from './BoardTools';
 import { BoardDiagramViewport } from './BoardDiagramViewport';
@@ -51,11 +51,12 @@ function timeLabel(ms?: number) {
 }
 
 export function BoardTurnDetail({
-  title, plan, round, changes, turnEvent, threadId, cwd, live, explicitFiles, extractedPaths, images, scene, fallback,
+  title, plan, review, round, changes, turnEvent, threadId, cwd, live, explicitFiles, extractedPaths, images, scene, fallback,
   selectedId, onSelect, onCardAction, onQuoteElement, onOpenFile, onRemoveFile, onRegenerate, regenerating = false, close, children, footer, initialView,
 }: {
   title: string;
   plan?: ReactNode;
+  review?: BoardReview;
   round: BoardRound;
   changes?: BoardChanges;
   turnEvent?: TeamThreadEvent;
@@ -156,6 +157,7 @@ export function BoardTurnDetail({
       : trailingText
   ).trim();
   const mentionedFiles = useMemo(() => formatDisambiguatedFilePills(extractedPaths), [extractedPaths]);
+  const showEmptyStatus = !review && !answerText && !live && !hasTrace;
 
   return createPortal(
     <dialog ref={dialogRef} className="board-modal board-detail-modal" aria-label={title}
@@ -230,6 +232,8 @@ export function BoardTurnDetail({
               round={round}
               live={live}
               plan={plan}
+              review={review}
+              onReview={() => setView('full')}
               cardState={active ? round.drawing?.cardState : undefined}
               onSource={jump}
               onOpenFile={onOpenFile ? (path) => { close(); onOpenFile(path); } : undefined}
@@ -271,7 +275,7 @@ export function BoardTurnDetail({
             <ReadingOriginals events={round.attempts?.slice(0, -1)} />
             {children}
             <div className="board-detail-meta" data-original={round.turnId} tabIndex={-1}>
-              {[modelLabel, durationLabel, live || round.status !== 'answered' ? statusLabels[round.status] : ''].filter(Boolean).join(' · ')}
+              {[modelLabel, durationLabel, !review && !showEmptyStatus && (live || round.status !== 'answered') ? statusLabels[round.status] : ''].filter(Boolean).join(' · ')}
             </div>
             {hasTrace && (
               <section className="board-detail-trace" aria-label="思考与工具执行过程">
@@ -290,7 +294,7 @@ export function BoardTurnDetail({
               <section className="board-detail-answer" aria-label="完整回答">
                 <Markdown codeChrome streaming={live}>{answerText}</Markdown>
               </section>
-            ) : !live && !hasTrace && (
+            ) : showEmptyStatus && (
               <div className="board-detail-empty">{statusLabels[round.status]}</div>
             )}
 

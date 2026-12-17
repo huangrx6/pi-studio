@@ -24,6 +24,33 @@ const DOWNLOADS_DIRECTORY = 'downloads';
 const PLUGIN_INSTALL_DIRECTORY = 'plugins';
 const PLUGIN_DATA_DIRECTORY = 'plugin-data';
 
+// A focused `node --test` run does not necessarily preload the suite's profile
+// helper. Capture this before tests temporarily clear NODE_TEST_CONTEXT.
+const inNodeTest = Boolean(process.env.NODE_TEST_CONTEXT
+  || (!process.versions.electron && /\.test\.[cm]?[jt]sx?$/.test(process.argv[1] || '')));
+
+// Resolve the existing prefix as well: the SQLite file or its parent can be new.
+function canonicalTestPath(target) {
+  let existing = path.resolve(target);
+  while (!fs.lstatSync(existing, { throwIfNoEntry: false })) {
+    const parent = path.dirname(existing);
+    if (existing === parent) throw new Error('无法验证测试数据目录');
+    existing = parent;
+  }
+  return path.resolve(fs.realpathSync(existing), path.relative(existing, target)).toLowerCase();
+}
+
+function assertIsolatedTestPath(target) {
+  if (!inNodeTest || target === ':memory:') return;
+  const resolved = canonicalTestPath(target);
+  for (const dir of [STUDIO_DATA_DIRECTORY, STUDIO_DEV_DATA_DIRECTORY]) {
+    const profile = canonicalTestPath(path.join(os.homedir(), dir));
+    if (resolved === profile || resolved.startsWith(profile + path.sep)) {
+      throw new Error('测试禁止使用 Weave 正式或开发数据目录，请设置独立的 PI_STUDIO_USER_DATA');
+    }
+  }
+}
+
 function isUnpackagedElectron() {
   if (!process.versions?.electron) return false;
   try {
@@ -58,10 +85,11 @@ function remoteRunsBaseDir() {
 
 /** Studio 业务数据根目录。开发模式或未打包 Electron 默认隔离到 `~/.weave-dev`，保证每个数据根单写者。 */
 function studioDataDirectory() {
-  if (process.env.PI_STUDIO_USER_DATA) {
-    return path.resolve(process.env.PI_STUDIO_USER_DATA);
-  }
-  return path.join(os.homedir(), projectDataDirectoryName());
+  const root = process.env.PI_STUDIO_USER_DATA
+    ? path.resolve(process.env.PI_STUDIO_USER_DATA)
+    : path.join(os.homedir(), projectDataDirectoryName());
+  assertIsolatedTestPath(root);
+  return root;
 }
 
 function attachmentsDirectory(root = studioDataDirectory()) {
@@ -190,6 +218,7 @@ module.exports = {
   STUDIO_DEV_DATA_DIRECTORY,
   STUDIO_LOGS_DIR,
   STUDIO_MANAGED_DATA_DIR,
+  assertIsolatedTestPath,
   attachmentsDirectory,
   downloadsDirectory,
   extensionDataDirectory,

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  dedupeSupersededHistoryPlans,
   summarizeThreadTodoBadge,
   synthesizeHistoryFromEvents,
   todoDetailsFromPayload,
@@ -86,4 +87,39 @@ test('summarizeThreadTodoBadge shows remaining count while active and history co
   assert.equal(badgeHistoryOnly.badgeText, '2');
   assert.equal(badgeHistoryOnly.hasInProgress, false);
   assert.match(badgeHistoryOnly.title, /2 份历史记录/);
+});
+
+test('dedupeSupersededHistoryPlans hides older ended 0/N duplicate plans while preserving completed or distinct plans', () => {
+  const completedPlan = {
+    ...todoDetailsFromPayload([
+      { id: 10, title: '修复 P1-1', status: 'completed' },
+      { id: 11, title: '修复 P1-2', status: 'completed' },
+    ]),
+    planId: 2,
+    scope: 'turn',
+    title: '修复 P1-1',
+    lifecycle: 'ended',
+  };
+  const abortedDuplicate = {
+    ...todoDetailsFromPayload([
+      { id: 1, title: '修复 P1-1', status: 'in_progress' },
+      { id: 2, title: '修复 P1-2', status: 'pending' },
+    ]),
+    planId: 1,
+    scope: 'turn',
+    title: '修复 P1-1',
+    lifecycle: 'ended',
+  };
+  const distinctAborted = {
+    ...todoDetailsFromPayload([
+      { id: 3, title: '阅读知识库', status: 'pending' },
+    ]),
+    planId: 0,
+    scope: 'turn',
+    title: '阅读知识库',
+    lifecycle: 'ended',
+  };
+
+  const deduped = dedupeSupersededHistoryPlans([completedPlan, abortedDuplicate, distinctAborted]);
+  assert.deepEqual(deduped.map((p) => p.planId), [2, 0]);
 });

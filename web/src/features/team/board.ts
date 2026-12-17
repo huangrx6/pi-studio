@@ -38,6 +38,17 @@ export type BoardStepItem = {
   stickyNote?: string;
 };
 
+export function stepDependencyLabel(step: BoardStepItem, steps: BoardStepItem[]) {
+  const keys = step.planNode?.dependsOnKeys ?? (step.parents || [])
+    .map(id => steps.find(parent => parent.id === id)?.key).filter(Boolean);
+  if (!keys.length) return '';
+  const labels = keys.map(key => {
+    const index = steps.findIndex(item => item.key === key);
+    return index < 0 ? key : index + 1;
+  });
+  return '依赖步骤 ' + labels.join('、');
+}
+
 export function raceBranch(id: string, winnerId: string | undefined) {
   if (!winnerId) return 'default';
   return id === winnerId ? 'adopted' : 'rejected';

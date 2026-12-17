@@ -99,6 +99,7 @@ test('only group adjacent equal public activities with equal outcomes', () => {
   const read = { name: 'read', status: 'done', file: 'notes.md' };
   const result = progressSteps(undefined, [read, read, { ...read, status: 'failed' }, read], false);
   assert.deepEqual(result.callSteps.map(s => [s.state, s.count]), [['done', 2], ['failed', 1], ['done', 1]]);
+  assert.deepEqual(result.callSteps.map(s => s.callIndex), [0, 2, 3]);
   assert.ok(!JSON.stringify(result).includes(read.file));
 });
 

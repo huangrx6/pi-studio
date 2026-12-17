@@ -4,12 +4,27 @@
   position: relative;
   display: flex;
   flex-direction: column;
-  margin: var(--space-3) 0 var(--space-2);
+  width: 100%;
+  margin: var(--space-2) 0;
   border: 1px solid var(--divider);
   border-radius: var(--radius-card);
   background: color-mix(in srgb, var(--surface-subtle) 65%, transparent);
   overflow: hidden;
+  contain: layout style;
   transition: border-color var(--transition-fast), background var(--transition-fast);
+}
+
+.turn-todo-card:not(.is-open) {
+  width: fit-content;
+  max-width: 100%;
+  align-self: flex-start;
+  margin: 0;
+  border-radius: var(--radius-control);
+  background: color-mix(in srgb, var(--surface-subtle) 58%, transparent);
+}
+
+.turn-todo-card:not(.is-open):hover {
+  border-color: var(--border);
 }
 
 .turn-todo-card.is-live {
@@ -39,8 +54,8 @@
   align-items: center;
   gap: var(--space-2);
   width: 100%;
-  min-height: 34px;
-  padding: 6px 12px;
+  min-height: 32px;
+  padding: 5px 10px;
   border: 0;
   background: transparent;
   color: var(--text-2);

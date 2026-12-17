@@ -3,6 +3,7 @@ import type { TodoDetails, TodoHistoryPlan } from '../../types/chat-types';
 import type { TeamThreadEvent } from '../../types/team';
 import { errorText } from '../../shared/lib/error-text';
 import {
+  dedupeSupersededHistoryPlans,
   summarizeThreadTodoBadge,
   synthesizeHistoryFromEvents,
   todoDetailsFromPayload,
@@ -27,6 +28,11 @@ export type ThreadTodoState = {
   clearHistory: () => Promise<void>;
 };
 
+function todoDetailsKey(details: TodoDetails | null | undefined): string {
+  if (!details || !details.tasks.length) return '';
+  return `${details.planId ?? ''}:${details.tasks.map((t) => `${t.id}|${t.status}|${t.subject}|${t.activeForm ?? ''}|${t.closedAt ?? ''}|${(t.blockedBy || []).join(',')}`).join(';')}`;
+}
+
 export function useThreadTodo({
   conversationId,
   events,
@@ -48,14 +54,22 @@ export function useThreadTodo({
   const [error, setError] = useState('');
   const reqSeqRef = useRef(0);
 
+  const fallbackRef = useRef<{ key: string; value: TodoDetails | null }>({ key: '', value: null });
   const fallbackCurrent = useMemo<TodoDetails | null>(() => {
+    let parsed: TodoDetails | null = null;
     for (let i = events.length - 1; i >= 0; i -= 1) {
       const ev = events[i];
       if (ev.kind !== 'agent_turn') continue;
-      const parsed = todoDetailsFromPayload(ev.payload?.todos);
-      if (parsed) return parsed;
+      const candidate = todoDetailsFromPayload(ev.payload?.todos);
+      if (candidate) {
+        parsed = candidate;
+        break;
+      }
     }
-    return null;
+    const key = todoDetailsKey(parsed);
+    if (key === fallbackRef.current.key) return fallbackRef.current.value;
+    fallbackRef.current = { key, value: parsed };
+    return parsed;
   }, [events]);
 
   const fallbackHistory = useMemo(() => synthesizeHistoryFromEvents(events), [events]);
@@ -99,7 +113,8 @@ export function useThreadTodo({
         window.piApi.conversationTodoHistory({ id: effectiveId, limit: HISTORY_PAGE_SIZE }).catch(() => null),
       ]);
       if (seq !== reqSeqRef.current) return;
-      setLiveCurrent(todoResult && todoResult.tasks.length > 0 ? todoResult : null);
+      const nextTodo = todoResult && todoResult.tasks.length > 0 ? todoResult : null;
+      setLiveCurrent((prev) => (todoDetailsKey(prev) === todoDetailsKey(nextTodo) ? prev : nextTodo));
       if (historyResult) {
         setDurableHistory(historyResult.items || []);
         setNextCursor(historyResult.nextCursor ?? null);
@@ -208,7 +223,11 @@ export function useThreadTodo({
   }, [effectiveId, refresh]);
 
   const current = liveCurrent || (isRunning ? fallbackCurrent : null);
-  const history = effectiveId ? durableHistory : fallbackHistory;
+  const rawHistory = effectiveId ? durableHistory : fallbackHistory;
+  const history = useMemo(
+    () => dedupeSupersededHistoryPlans(rawHistory, current),
+    [rawHistory, current],
+  );
   const badge = useMemo(() => summarizeThreadTodoBadge(current, history), [current, history]);
   const canDeleteHistory = Boolean(effectiveId && window.piApi?.conversationTodoHistoryDelete);
 

@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { indexBoards, reorderBoardIds, searchMatches, shortPath, sortGalleryBoards } from '../../web/src/shell/spatial/boards.ts';
 import { pushSpatialHistory, sameSpatialLocation, stepSpatialHistory } from '../../web/src/shell/spatial/spatial-types.ts';
-import { raceBranch, projectBoard, preparePlanApproval } from '../../web/src/features/team/board.ts';
+import { raceBranch, projectBoard, preparePlanApproval, stepDependencyLabel } from '../../web/src/features/team/board.ts';
 import { attentionChoices, submitAttentionChoice } from '../../web/src/features/team/attention-actions.ts';
 import { buildDecisionMicroDiagrams } from '../../electron/main/domains/team/team-decision-diagram.cjs';
 
@@ -58,7 +58,9 @@ test('edited approval keeps task metadata and annotations, excludes crossed-out 
 
 test('approval blocks orphaned dependencies and empty plans', () => {
   const { steps } = projectBoard(detail);
+  assert.equal(stepDependencyLabel(steps[1], steps), '依赖步骤 1');
   steps[0].struckOut = true;
+  assert.equal(stepDependencyLabel(steps[1], steps), '依赖步骤 1');
   assert.match(preparePlanApproval(steps).error, /依赖步骤 a/);
   steps[1].struckOut = true;
   assert.match(preparePlanApproval(steps).error, /至少保留/);

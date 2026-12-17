@@ -100,4 +100,79 @@ export async function checkProgress(page, output, scene, partial) {
   assert.deepEqual(await progress.locator('li').evaluateAll(nodes => nodes.map(n => n.dataset.state)), ['done', 'failed', 'stopped']);
   assert.equal(await progress.getAttribute('data-tone'), 'issue');
   await page.evaluate(() => document.documentElement.dataset.reducedMotion = 'true');
+  await checkCallLayout(page, output, progress);
+}
+
+const edit = 'test_stage2_members_and_admins.py';
+
+export function longCallHistory() {
+  const calls = Array.from({ length: 48 }, (_, i) => ({
+    id: String(i), kind: 'tool', status: 'done', name: 'bash',
+    summary: ['git status', 'rg notes', 'cat notes', 'pnpm test'][i % 4],
+  }));
+  for (const i of [10, 11, 12, 14, 15, 17, 18, 19, 25, 26, 30, 31, 32, 33, 35, 40, 45]) {
+    calls[i].name = 'edit';
+    calls[i].summary = '/private/work/' + (i === 33 ? 'test_stage2_todos_privacy.py' : edit);
+  }
+  calls[34].summary = 'rg members';
+  calls[36].summary = calls[37].summary = calls[46].summary = 'python run.py';
+  calls[46].status = 'running';
+  return calls;
+}
+
+async function checkCallLayout(page, output, progress) {
+  const calls = longCallHistory();
+  const show = async (n, active, preview = false, todos) => {
+    const steps = calls.slice(0, n).map((call, i) => i === active ? { ...call, status: 'running' } : call);
+    await page.evaluate(([steps, preview, todos]) => window.execution({ steps, todos }, true, preview), [steps, preview, todos]);
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  };
+  const shot = async (name, maxHeight) => {
+    await page.mouse.move(0, 0);
+    await progress.screenshot({ path: path.join(output, name + '.png'), animations: 'disabled' });
+    const height = (await progress.boundingBox()).height;
+    assert.ok(height <= maxHeight, name + ' height ' + height);
+    assert.ok(await progress.evaluate(el => {
+      const routes = el.querySelectorAll('.progress-ink');
+      return el.scrollWidth <= el.clientWidth && [...el.querySelectorAll('.progress-leaves li')].every((li, i) => {
+        const line = routes[i];
+        const end = line.getPointAtLength(line.getTotalLength());
+        const icon = li.querySelector('svg').getBoundingClientRect();
+        const text = li.querySelector('.progress-label').getBoundingClientRect();
+        return li.offsetHeight <= 30 && li.scrollWidth <= li.clientWidth
+          && Math.abs(icon.top + icon.height / 2 - text.top - text.height / 2) < 1
+          && Math.abs(end.x - li.offsetLeft - li.offsetWidth / 2) < 1 && Math.abs(end.y - li.offsetTop) < 1;
+      });
+    }), name + ': keep labels in one row and branches centered');
+  };
+  await page.setViewportSize({ width: 1110, height: 940 });
+  await page.evaluate(() => document.documentElement.dataset.theme = 'dark');
+  const actions = progress.locator('.progress-leaves button');
+  const toggle = progress.locator('.progress-root button[aria-expanded]');
+  await show(38, 37);
+  assert.equal(await actions.count(), 5);
+  assert.equal(await actions.nth(2).innerText(), '编辑文件');
+  assert.ok((await actions.nth(2).getAttribute('title')).includes(edit));
+  await shot('calls-recent', 110);
+  await actions.nth(2).click();
+  await progress.locator('.progress-inspect').getByText(edit).waitFor();
+  assert.match(await progress.locator('.progress-inspect').innerText(), /第 36 次调用/);
+  await shot('calls-selected', 145);
+  await toggle.click();
+  await show(48, 46);
+  assert.equal(await actions.count(), 48);
+  assert.equal(await actions.evaluateAll(nodes => new Set(nodes.map(n => n.getBoundingClientRect().left)).size), 8);
+  await shot('calls-expanded', 370);
+  await toggle.click();
+  await show(36, 35, true);
+  await page.setViewportSize({ width: 390, height: 500 });
+  await page.evaluate(() => document.documentElement.dataset.theme = 'light');
+  assert.equal(await progress.locator('h4 code').textContent(), edit);
+  await shot('calls-narrow', 216);
+  calls[35].summary = '/private/work/20261216_180000_9c8d7e6f5a4b_' + edit;
+  await show(36, 35, true, [{ title: '核验记录', status: 'in_progress' }]);
+  await progress.locator('.progress-switch').getByText(/次调用/).click();
+  await actions.last().press('Enter');
+  assert.doesNotMatch(await progress.innerText(), /private/);
+  await shot('calls-switch', 340);
 }

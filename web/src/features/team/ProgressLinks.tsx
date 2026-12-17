@@ -16,16 +16,17 @@ export function ProgressLinks({ steps, all, live }: { steps: ProgressStep[]; all
     const draw = () => {
       const x = root.offsetLeft + root.offsetWidth / 2;
       const y = root.offsetTop + root.offsetHeight;
+      const gap = leaves.length ? parseFloat(getComputedStyle(leaves[0].parentElement!).rowGap) : 0;
       let previousEnd = 0;
       let previousRail = 0;
       leaves.forEach((leaf, i) => {
         const end = leaf.offsetLeft + leaf.offsetWidth / 2;
-        const rail = leaf.offsetTop - 15;
+        const rail = leaf.offsetTop - gap / 2;
         // Split the trunk into segments so a pending sibling cannot paint a
         // grey dashed line over an already illuminated branch.
         const from = previousRail === rail ? `M${previousEnd - 7} ${rail}`
           : `M${x} ${previousRail ? previousRail - 7 : y}V${rail - 7}q0 7 7 7`;
-        const d = `${from}H${end - 7}q7 0 7 7v8`;
+        const d = `${from}H${end - 7}q7 0 7 7V${leaf.offsetTop}`;
         previousEnd = end;
         previousRail = rail;
         const track = el.children[i];

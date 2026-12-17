@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { FileCode2, RotateCcw } from 'lucide-react';
+import { ArrowRight, FileCode2, RotateCcw, ShieldAlert, StickyNote } from 'lucide-react';
 import { BoardProgressDiagram } from './BoardProgressDiagram';
 import { MarkdownAnswer } from './BoardAnswerPanels';
 import { BoardAnswerFiles, type BoardChanges } from './BoardAnswerFiles';
@@ -9,7 +9,7 @@ import { BoardHtmlCardFrame } from './BoardHtmlCardFrame';
 import { OpenUIReading } from './OpenUIReading';
 import { WhiteboardBlock } from './WhiteboardBlock';
 import type { BoardCardActionEvent, BoardCardState } from './board-v2';
-import type { BoardRound } from './board';
+import { stepDependencyLabel, type BoardModel, type BoardRound } from './board';
 import {
   extractPublicFinalText,
   isReadingDiagramPending,
@@ -216,6 +216,35 @@ function EvolutionBar({ threadId, answerId, refreshKey }: { threadId: string; an
   );
 }
 
+export type BoardReview = Pick<BoardModel, 'gate' | 'steps'>;
+
+function ReviewPreview({ review: { gate, steps }, onReview }: { review: BoardReview; onReview: () => void }) {
+  const plan = gate.kind === 'plan';
+  const skipped = steps.filter(step => step.struckOut).length;
+  return <section className="reading-review" aria-label={gate.title}>
+    <header>
+      <ShieldAlert size={19} aria-hidden="true" />
+      <strong>{gate.title}</strong>
+      {plan && <span>{steps.length} 步{skipped > 0 && ` · 跳过 ${skipped} 步`}</span>}
+      <button type="button" onClick={onReview}>
+        {plan ? '审阅计划' : gate.kind === 'permission' ? '查看权限' : '查看并回复'}<ArrowRight size={14} />
+      </button>
+    </header>
+    {steps.length ? <ol>{steps.map((step, index) => {
+      const meta = [step.planNode?.assigneeName, stepDependencyLabel(step, steps)].filter(Boolean).join(' · ');
+      return <li key={step.id} data-skipped={step.struckOut}>
+        <span className="reading-review-number">{index + 1}</span>
+        <div>
+          <strong>{step.struckOut ? <s>{step.title}</s> : step.title}</strong>
+          {step.description && step.description !== step.title && <p>{step.description}</p>}
+          {step.stickyNote && <small><StickyNote size={13} />{step.stickyNote}</small>}
+        </div>
+        <span>{step.struckOut ? '已划掉' : meta}</span>
+      </li>;
+    })}</ol> : <p>{plan ? '暂无可执行的步骤，请查看计划详情。' : gate.detail}</p>}
+  </section>;
+}
+
 export function BoardReading({
   threadId,
   round,
@@ -224,6 +253,8 @@ export function BoardReading({
   changes,
   images,
   plan,
+  review,
+  onReview,
   cardState,
   onSource,
   onOpenFile,
@@ -238,6 +269,8 @@ export function BoardReading({
   changes?: BoardChanges;
   images?: Record<string, string>;
   plan?: ReactNode;
+  review?: BoardReview;
+  onReview?: () => void;
   cardState?: BoardCardState;
   onSource?: Jump;
   onOpenFile?: (path: string) => void;
@@ -249,15 +282,14 @@ export function BoardReading({
   const image = picture && images?.[picture.assetId];
   const events = round.attempts || [];
   const event = events.at(-1);
-  const evidence = round.evidence || [];
+  const evidence = (round.evidence || []).filter(e => !review || e.id !== review.gate.eventId);
   const delivered = evidence.slice().reverse().find(e => e.payload.delivery);
   const edits = events.flatMap(readingEdits);
   const latestTools = event ? readingTools([event]) : [];
   const tools = events.length > 1 ? [...readingTools(events.slice(0, -1)), ...latestTools] : latestTools;
   const activeTool = live ? latestTools.slice().reverse().find(tool => tool.status === 'running') : undefined;
   const todos = Array.isArray(event?.payload.todos) ? event.payload.todos : undefined;
-  const activity = activeTool
-    ? [readingToolLabel(activeTool), activeTool.file].filter(Boolean).join(' · ') : phases[round.status];
+  const activity = activeTool ? readingToolLabel(activeTool) : phases[round.status];
   const work = live || Boolean(phases[round.status]);
   const recent = evidence.at(-1);
   const current = round.source || (live ? events.slice(0, -1).slice().reverse().find(e => e.content && e.payload.hasAnswer !== false)?.content : '');
@@ -303,12 +335,14 @@ export function BoardReading({
     <span>{observing ? drawingStatus : '正在绘制图解'}{blockCount ? ' · ' + blockCount + ' 个图块' : ''}</span>
   </> : undefined;
   return <article className="board-reading" data-preview={preview} data-round={round.id} data-live={live || undefined}>
+    {review && onReview && <ReviewPreview review={review} onReview={onReview} />}
     {delivered && <Result delivery={delivered.payload.delivery as Delivery} showFiles={Boolean(onSource)} />}
     {plan}
     {!plan && !delivered && <BoardProgressDiagram key={event?.id}
       todos={latestDiagram?.scene?.kind === 'openui' && latestDiagram.scene.hasTodos ? undefined : todos}
       tools={latestTools} live={live}
-      activity={observing && !latestDiagram ? drawingStatus : latestDiagram && diagramBrush && !activeTool
+      activityFile={observing && !latestDiagram ? undefined : activeTool?.file}
+      activity={review ? undefined : observing && !latestDiagram ? drawingStatus : latestDiagram && diagramBrush && !activeTool
         ? undefined : activity || (live ? '正在处理' : undefined)} />}
     {latestDiagram?.scene ? (
       preview ? (
@@ -369,7 +403,7 @@ export function BoardReading({
     {!preview && threadId && answer?.id && !live && (
       <EvolutionBar threadId={threadId} answerId={answer.id} refreshKey={revision} />
     )}
-    {!displayText && !latestDiagram && !work && !plan && !evidence.length && !pending && <p>本轮没有公开回答。</p>}
+    {!review && !displayText && !latestDiagram && !work && !plan && !evidence.length && !pending && <p>本轮没有公开回答。</p>}
     {events.length > 1 && !preview && <details className="reading-previous">
       <summary>此前 {events.length - 1} 次执行</summary>
       {events.slice(0, -1).map((a, i) => <section key={a.id}>

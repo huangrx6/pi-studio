@@ -1,7 +1,7 @@
 import { readingToolLabel, type ReadingToolActivity } from './board-reading.ts';
 
 type State = 'done' | 'running' | 'failed' | 'idle' | 'stopped';
-export type ProgressStep = { key: string; label: string; state: State; count: number; activeForm?: string };
+export type ProgressStep = { key: string; label: string; state: State; count: number; activeForm?: string; callIndex?: number };
 export type ProgressTodo = { id?: number; title: string; status: string; activeForm?: string };
 
 function stepState(status: string, live: boolean): State {
@@ -31,7 +31,7 @@ export function progressSteps(todos: readonly ProgressTodo[] | undefined, tools:
     // During execution every invocation has its own destination. Group only
     // once settled so a repeated call can't inherit a previous checkmark.
     if (!live && last?.label === label && last.state === state) last.count++;
-    else callSteps.push({ key: 'call:' + i, label, state, count: 1 });
+    else callSteps.push({ key: 'call:' + i, label, state, count: 1, callIndex: i });
   }
   return { taskSteps, callSteps };
 }

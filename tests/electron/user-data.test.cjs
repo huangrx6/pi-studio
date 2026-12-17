@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { execFileSync } = require('node:child_process');
 const {
   CHROMIUM_ENTRIES,
   STUDIO_DATA_ENTRIES,
@@ -14,7 +15,6 @@ const {
 const {
   STUDIO_DATA_DIRECTORY,
   STUDIO_DEV_DATA_DIRECTORY,
-  studioDataDirectory,
 } = require('../../electron/main/core/studio-paths.cjs');
 
 function sandbox() {
@@ -39,25 +39,58 @@ function seedLegacy(legacy) {
   fs.writeFileSync(path.join(legacy, 'SingletonLock'), 'lock');
 }
 
-test('默认数据目录是家目录下的 .weave，开发模式隔离到 .weave-dev，环境变量优先', () => {
-  const savedUserData = process.env.PI_STUDIO_USER_DATA;
-  const savedDev = process.env.PI_STUDIO_DEV;
-  try {
-    assert.equal(STUDIO_DATA_DIRECTORY, '.weave');
-    assert.equal(STUDIO_DEV_DATA_DIRECTORY, '.weave-dev');
-    delete process.env.PI_STUDIO_USER_DATA;
-    delete process.env.PI_STUDIO_DEV;
-    assert.equal(studioDataDirectory(), path.join(os.homedir(), STUDIO_DATA_DIRECTORY));
-    process.env.PI_STUDIO_DEV = '1';
-    assert.equal(studioDataDirectory(), path.join(os.homedir(), STUDIO_DEV_DATA_DIRECTORY));
-    process.env.PI_STUDIO_USER_DATA = '/tmp/qa-profile';
-    assert.equal(studioDataDirectory(), '/tmp/qa-profile');
-  } finally {
-    if (savedUserData === undefined) delete process.env.PI_STUDIO_USER_DATA;
-    else process.env.PI_STUDIO_USER_DATA = savedUserData;
-    if (savedDev === undefined) delete process.env.PI_STUDIO_DEV;
-    else process.env.PI_STUDIO_DEV = savedDev;
-  }
+function isolatedEnv(t) {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'weave-profile-guard-'));
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  const env = { ...process.env, HOME: home, USERPROFILE: home };
+  for (const key of ['NODE_TEST_CONTEXT', 'PI_STUDIO_USER_DATA', 'PI_STUDIO_DB', 'PI_STUDIO_DEV']) delete env[key];
+  return env;
+}
+
+test('默认数据目录是家目录下的 .weave，开发模式隔离到 .weave-dev，环境变量优先', t => {
+  const env = isolatedEnv(t);
+  const resolve = overrides => execFileSync(process.execPath, ['-e',
+    "process.stdout.write(require(process.argv[1]).studioDataDirectory())",
+    require.resolve('../../electron/main/core/studio-paths.cjs'),
+  ], { env: { ...env, ...overrides }, encoding: 'utf8' });
+  assert.equal(STUDIO_DATA_DIRECTORY, '.weave');
+  assert.equal(STUDIO_DEV_DATA_DIRECTORY, '.weave-dev');
+  assert.equal(resolve({}), path.join(env.HOME, STUDIO_DATA_DIRECTORY));
+  assert.equal(resolve({ PI_STUDIO_DEV: '1' }), path.join(env.HOME, STUDIO_DEV_DATA_DIRECTORY));
+  assert.equal(resolve({ PI_STUDIO_USER_DATA: env.HOME }), env.HOME);
+});
+
+test('单独运行测试时，默认路径、显式覆盖和目录链接都不能打开个人数据库', t => {
+  const env = isolatedEnv(t);
+  env.NODE_TEST_CONTEXT = 'child-v8';
+  execFileSync(process.execPath, ['-e', `
+    const assert = require('node:assert/strict');
+    const path = require('node:path');
+    const fs = require('node:fs');
+    const { getStudioDatabase, createStudioDatabase, databasePath } = require(process.argv[1]);
+    const { studioDataDirectory } = require(process.argv[2]);
+    for (const dev of ['0', '1']) {
+      process.env.PI_STUDIO_DEV = dev;
+      const root = path.join(process.env.HOME, dev === '1' ? '.weave-dev' : '.weave');
+      const file = path.join(root, 'weave.sqlite');
+      delete process.env.PI_STUDIO_USER_DATA;
+      delete process.env.PI_STUDIO_DB;
+      assert.throws(studioDataDirectory, /测试禁止/);
+      assert.throws(getStudioDatabase, /测试禁止/);
+      process.env.PI_STUDIO_USER_DATA = root;
+      assert.throws(databasePath, /测试禁止/);
+      process.env.PI_STUDIO_USER_DATA = path.join(process.env.HOME, 'safe');
+      process.env.PI_STUDIO_DB = file;
+      assert.throws(getStudioDatabase, /测试禁止/);
+      assert.throws(() => createStudioDatabase(file), /测试禁止/);
+      assert.ok(!fs.existsSync(root));
+      fs.mkdirSync(root);
+      const link = path.join(process.env.HOME, 'alias-' + dev);
+      fs.symlinkSync(root, link, 'junction');
+      assert.throws(() => createStudioDatabase(path.join(link, 'new', 'db')), /测试禁止/);
+      assert.deepEqual(fs.readdirSync(root), []);
+    }
+  `, require.resolve('../../electron/main/core/studio-db.cjs'), require.resolve('../../electron/main/core/studio-paths.cjs')], { env });
 });
 
 test('只搬 Studio 自己的条目，Chromium 文件留在原处', () => {

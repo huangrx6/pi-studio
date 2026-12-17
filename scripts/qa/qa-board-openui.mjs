@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { createServer } from 'vite';
 import { checkProgress } from './fixtures/board-progress.mjs';
+import { checkBoardReview } from './fixtures/board-review.mjs';
 import { checkComponents, checkInsights } from './fixtures/board-components.mjs';
 import { checkTabs } from './fixtures/board-tabs.mjs';
 import prompts from '../../electron/main/core/openui-prompt.cjs';
@@ -289,8 +290,9 @@ follow = FollowUpBlock([FollowUpItem("如何更新快照？"), FollowUpItem("服
       await shot('deepseek-' + name);
     }
   }
+  await checkBoardReview(page, output);
   assert.deepEqual(errors, []);
-  console.log('OpenUI passed: streaming, branches, comparisons, paged steps, keyboard, follow-up, sorting, filtering, paging, tabs, forms, notices, code, check reports, metrics, six chart views, narrow, detail, fullscreen.');
+  console.log('OpenUI passed: streaming, branches, comparisons, paged steps, keyboard, follow-up, sorting, filtering, paging, tabs, forms, notices, code, check reports, metrics, six chart views, narrow, detail, fullscreen, plan review.');
 } catch (error) {
   console.error(error);
   const page = browser?.contexts()[0]?.pages()[0];

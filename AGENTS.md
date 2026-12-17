@@ -15,7 +15,7 @@
 - `electron/main/services/`：仅保留跨领域桌面壳层与设置基础服务，聚合为 `window/`、`menu-bar/`、`tool-window/` 三个子目录与 `settings.cjs`。
 - `electron/main/ipc/`：仅保留主进程 IPC 汇总入口（`index.cjs`）、通用设置（`settings.cjs`）与系统操作（`system.cjs`）；所有业务领域 IPC 放在对应 `domains/<domain>/ipc*.cjs`。
 - `electron/preload/`：主窗口与菜单栏窗口的隔离桥接，不承载后端服务逻辑。
-- `web/src/shell/`：应用框架与导航容器，按职责聚合为 `layout/`、`sidebar/`、`settings/`、`session/`、`hooks/`、`right-panel/`、`styles/`。
+- `web/src/shell/`：应用框架与导航容器，按职责聚合为 `spatial/`、`layout/`、`sidebar/`、`settings/`、`session/`、`hooks/`、`right-panel/`、`styles/`。
 - `web/src/features/`：按业务领域垂直组织的功能目录（与 `electron/main/domains/` 对齐，含独立出的 `temporary-chat/`、`mobile/`、`plans/`、`plugins/`、`secrets/`、`shortcuts/`、`team/` 等）；其中 `features/conversation/` 进一步聚合为 `composer/`、`transcript/`、`outline/`、`tasks/`、`diff-and-trace/`、`actions/`、`hooks/`、`styles/`。
 - `web/src/shared/`：跨功能复用的基础层，聚合为 `ui/`、`settings/`、`markdown/`、`files/`、`lib/`、`styles/`。
 - `web/src/types/`：前端类型、渲染进程契约与 `window.piApi` 声明。
@@ -54,6 +54,29 @@
 - 凭据保留在主进程并由 `safeStorage` 保护，不得记录日志、投影到扩展数据或明文发送给渲染进程。
 - 全局、用户、工作区、项目和会话设置必须具有明确的作用域及优先级；不得从较窄作用域推导较宽作用域。
 - 工具、技能、MCP、Harness、子智能体和扩展资源的变化，必须在下一个安全请求边界热加载。
+- 样式与主题令牌必须单一来源：`web/src/` 中的颜色字面量与颜色计算仅允许写在 `web/src/styles/palette.css`，字号、字重与圆角统一使用共享设计令牌，所有浮层、菜单与弹窗背景统一使用 `--dialog-surface`；修改 CSS 后必须通过 `node --test tests/web/theme.test.mjs`。
+- 桌面端（`weave`）与官方插件市场（`weave-plugins`）分别独立维护、构建与发布，不得跨仓混用产物；涉及插件协议或展示能力改动时，各自完成校验并更新对应 `integrity.json`。
+- 禁止未经用户明确指令擅自执行 `git commit`、`git push` 或打发布 tag。触发版本发布时，必须先递增 `package.json` 的 `version`、新增对应 `.github/release-notes/vX.Y.Z.md` 并通过 `node scripts/release/validate-release-notes.mjs vX.Y.Z` 校验，确保 tag 与 `package.json` 版本严格一致。
+
+## 知识库与文档回流
+
+- **知识库根目录**：`/Users/huangrx6/Documents/workspace/notes/01 Projects/01 Weave`（总入口：`00-项目主页.md`）。`weave` 与 `weave-plugins` 共用这一份单一知识库；文档以现行代码和实测结果为准，旧原型与早期规划不得替代当前实现。
+- **目录归属**：
+  - `01-产品规划与竞品调研/`：产品功能总表（`01-Weave功能清单.xlsx`）与竞品对标。
+  - `02-总体架构与技术设计/`：总体架构、功能架构、领域归属表、仓库目录布局与能力依赖边界。
+  - `03-UI设计与交互原型/`：交互原型与 UI 对齐计划（需显式标明阶段）。
+  - `04-研发知识库与工程手册/`：按 21 个子系统维护的专题目录（总索引见 `00-子系统专题总览与阅读导航.md`，维护规范见 `01-专题维护模板.md`），每个专题按五件套组织：`README.md`、`01-架构设计.md`、`02-架构图.html`、`03-功能清单.md`、`04-实现与验证.md`、`05-开源方案对比图.html`。
+  - `05-接口契约与集成对接/`：扩展协议、声明式 UI、分发安装、插件原语、资源作用域与技能来源契约。
+  - `06-部署运维与验收测试/`：发版与回滚、Pi Durable 升级、日志治理、网络代理、额度监控与定时计划运维手册。
+  - `99-历史归档与备份/`：淘汰方案与历史材料归档，不与现行文档混放。
+- **必须回流的情形**：凡改动涉及以下任一内容，在代码验证通过后必须同步回流更新知识库对应文档：
+  1. 架构分层、目录/领域归属、能力依赖边界或数据存储路径/SQLite 迁移；
+  2. 扩展/插件/技能/MCP/IPC 等协议契约、权限与安全边界；
+  3. 子系统核心功能新增、重构、删除，或状态机、热加载、恢复与失败语义变化；
+  4. 发版、回滚、依赖升级、日志或运维排查流程调整。
+- **回流维护要求**：
+  - 按 `04-研发知识库与工程手册/01-专题维护模板.md` 同步更新对应专题文档，记录关键源码入口、变更后的行为边界、最小可复跑验证及对应版本；同步核查所有源码路径、跨专题相对链接与 HTML 架构图的离线可读性。
+  - 仅限纯局部样式微调或内部重构且未改变功能、边界与契约的改动可不回流；但阅读或更新过程中若发现知识库存在过时路径、失效链接或与现行实现冲突的描述（如旧目录 `.pi-studio/` 与现行 `.weave/` 不一致），应一并修正或归档至 `参考资料/` / `99-历史归档与备份/`。
 
 ## 验证
 

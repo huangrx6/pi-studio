@@ -210,6 +210,25 @@ async function executePlanAction(durable, api, args, applyMutation, context) {
           if (completed.length) receipt.completedTaskIds = completed.map(task => task.id);
         }
         if (!plan) {
+          const nextSubjects = visibleTaskSubjects(result.state.tasks);
+          if (scope === 'turn' && nextSubjects.length > 0 && index.count > 0) {
+            const deleted = deletedPlanSet(index);
+            let prevId = index.count;
+            while (prevId >= 1 && deleted.has(prevId)) prevId -= 1;
+            if (prevId >= 1) {
+              const prevPlan = await tx.doc(tokens.plans, conversationId, String(prevId), {});
+              if (
+                prevPlan
+                && prevPlan.scope === 'turn'
+                && prevPlan.turnId !== turnId
+                && !hasAnyCompletedTask(prevPlan.tasks)
+                && sameTaskSubjectList(visibleTaskSubjects(prevPlan.tasks), nextSubjects)
+              ) {
+                deleted.add(prevId);
+                index.deletedPlanIds = [...deleted].sort((a, b) => a - b);
+              }
+            }
+          }
           planId = index.count + 1;
           plan = await tx.doc(tokens.plans, conversationId, String(planId), {
             id: planId, scope, turnId, createdAt: now, ...(scope === 'goal' ? { goalId } : {}),
@@ -233,6 +252,21 @@ async function executePlanAction(durable, api, args, applyMutation, context) {
 }
 
 // tx.doc seeds are plain JSON, detached from the source document's mutable draft.
+function visibleTaskSubjects(tasks) {
+  return (Array.isArray(tasks) ? tasks : [])
+    .filter(task => task && task.status !== 'deleted' && !task.archivedAt)
+    .map(task => String(task.subject || '').trim().toLowerCase())
+    .filter(Boolean);
+}
+
+function sameTaskSubjectList(left, right) {
+  return left.length > 0 && left.length === right.length && left.every((value, idx) => value === right[idx]);
+}
+
+function hasAnyCompletedTask(tasks) {
+  return (Array.isArray(tasks) ? tasks : []).some(task => task && task.status === 'completed');
+}
+
 function planDetailsSeed(plan) {
   return { id: plan.id, scope: plan.scope, title: plan.title, tasks: plan.tasks.map(task => ({
     ...task, ...(task.blockedBy ? { blockedBy: [...task.blockedBy] } : {}),

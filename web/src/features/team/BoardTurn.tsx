@@ -5,7 +5,7 @@ import {
   Activity, BookOpenText, Copy, GitFork, Layers, Maximize2, MessageCircleQuestion,
   Paperclip, PencilLine, Play, Quote, Settings2, Sparkles, Square, Trash2,
 } from 'lucide-react';
-import { BoardReading } from './BoardReading';
+import { BoardReading, type BoardReview } from './BoardReading';
 import { isReadingDiagramPending, latestReadingDiagram } from './board-reading';
 import { EmptyDrawing } from './BoardDrawingPen';
 import { BoardTurnDetail } from './BoardTurnDetail';
@@ -299,6 +299,7 @@ export function BoardTurn({
   attentionLabel,
   onDelete,
   children,
+  review,
   planPreview,
   changes,
   footer,
@@ -328,6 +329,7 @@ export function BoardTurn({
   attentionLabel?: string;
   onDelete?: () => Promise<void>;
   children?: ReactNode;
+  review?: BoardReview;
   planPreview?: ReactNode;
   changes?: BoardChanges;
   footer?: ReactNode | ((close: () => void) => ReactNode);
@@ -434,7 +436,8 @@ export function BoardTurn({
   const readingPending = isReadingDiagramPending(round.attempts?.at(-1));
   const drawingBusy = regenerating || isGenerating || imagePending || readingPending;
   const busy = live || drawingBusy;
-  const showReading = !frame || preferOpenUI;
+  const showReading = !!review || !frame || preferOpenUI;
+  const reviewId = review?.gate.eventId;
   const readingStreamKey = showReading
     ? `${round.source.length}:${latestReading?.scene?.kind === 'openui' ? latestReading.scene.response.length : 0}`
     : '';
@@ -445,6 +448,10 @@ export function BoardTurn({
   useLayoutEffect(() => {
     const settled = previouslyBusy.current && !busy;
     previouslyBusy.current = busy;
+    if (reviewId) {
+      if (scrollRef.current && pinnedToBottomRef.current) scrollRef.current.scrollTop = 0;
+      return;
+    }
     if (!settled || !showReading || !pinnedToBottomRef.current) return;
     // Finish on the conclusion, without moving the canvas or a reader who
     // scrolled back. The diagram can sit under a scaled graph transform.
@@ -455,9 +462,9 @@ export function BoardTurn({
     if (!box.height) return;
     const delta = (result.getBoundingClientRect().top - box.top) * el.offsetHeight / box.height;
     if (delta < 10) el.scrollTop += delta - 10;
-  }, [busy, showReading]);
+  }, [busy, showReading, reviewId]);
   useEffect(() => {
-    if (!showReading || !busy || !pinnedToBottomRef.current) return;
+    if (reviewId || !showReading || !busy || !pinnedToBottomRef.current) return;
     const el = scrollRef.current;
     if (!el) return;
     const raf = window.requestAnimationFrame(() => {
@@ -466,7 +473,7 @@ export function BoardTurn({
       }
     });
     return () => window.cancelAnimationFrame(raf);
-  }, [showReading, busy, readingStreamKey]);
+  }, [showReading, busy, readingStreamKey, reviewId]);
   const allAssets = useMemo(() => {
     const list = [...(round.userImages || []), ...(round.drawing?.assets || [])];
     const seen = new Set<string>();
@@ -612,6 +619,7 @@ export function BoardTurn({
           }}
         >
           <BoardReading changes={changes} round={round} images={images} live={live} preview plan={planPreview}
+            review={review} onReview={() => setExpanded(true)}
             onSource={onSource} onOpenFile={onOpenFile} onCardAction={onCardAction} regenerating={regenerating}
             onRegenerate={round.turnId ? () => void regenerateDiagram() : undefined} cardState={round.drawing?.cardState} />
         </div>
@@ -663,7 +671,7 @@ export function BoardTurn({
     )}
     {attaching && <BoardAttachDialog threadId={threadId} round={round} cwd={cwd} close={() => setAttaching(false)} />}
     {expanded && (
-      <BoardTurnDetail changes={changes} title={singleLineTitle} plan={planPreview} round={round} turnEvent={turnEvent} threadId={threadId}
+      <BoardTurnDetail changes={changes} title={singleLineTitle} plan={planPreview} review={review} round={round} turnEvent={turnEvent} threadId={threadId}
         cwd={cwd} live={live} explicitFiles={explicitFiles} extractedPaths={extractedPaths} images={images}
         initialView={openBoard ? 'diagram' : resolveBoardDetailInitialView({
           needsAttention,

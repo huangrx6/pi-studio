@@ -545,11 +545,12 @@
 }
 
 .narrative-thought-md .markdown code {
-  padding: 1px 5px;
+  padding: 0 5px;
   border: 0;
   border-radius: var(--radius-tag);
   background: var(--narration-code-bg);
   color: var(--narration-code-fg);
+  line-height: 1;
 }
 
 .narrative-thought-md .markdown strong {

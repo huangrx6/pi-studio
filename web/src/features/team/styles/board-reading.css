@@ -32,6 +32,61 @@
 .board-detail-body[data-view="diagram"]:has(> .board-reading) { overflow-y: auto; }
 .board-detail-body > .board-reading { max-width: none; padding: 20px var(--board-detail-gutter, 24px) 48px; margin: 0; gap: 20px; }
 .board-reading > * { flex: none; min-width: 0; }
+.reading-review {
+  pointer-events: auto;
+  border: 1px solid var(--warning-border);
+  border-radius: var(--radius-card);
+  overflow: hidden;
+  background: var(--surface-subtle);
+}
+.reading-review > header {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 12px 16px;
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+.reading-review strong { font-size: var(--text-body); font-weight: var(--weight-semibold); }
+.reading-review > header > span { font-size: var(--text-label); }
+.reading-review > header button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-inline-start: auto;
+  padding: 6px 12px;
+  background: var(--control-bg);
+  border: 1px solid var(--warning-border);
+  border-radius: var(--radius-control);
+  color: var(--text);
+  font-size: var(--text-label);
+  font-weight: var(--weight-medium);
+  cursor: pointer;
+}
+.reading-review > header button:hover { background: var(--control-hover-bg); }
+.reading-review ol { list-style: none; margin: 0; padding: 0 16px; }
+.reading-review li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) fit-content(32%);
+  align-items: start;
+  gap: 10px;
+  padding: 13px 0;
+}
+.reading-review li + li { border-top: 1px solid var(--divider); }
+.reading-review li > span, .reading-review li p { font-size: var(--text-label); color: var(--muted); margin: 0; }
+.reading-review .reading-review-number {
+  min-width: 24px;
+  text-align: center;
+  line-height: 24px;
+  border-radius: var(--radius-round);
+  color: var(--text);
+  background: var(--surface-active);
+  font-variant-numeric: tabular-nums;
+}
+.reading-review small { display: flex; align-items: center; gap: 5px; font-size: var(--text-label); color: var(--warning); }
+.reading-review li[data-skipped="true"] { color: var(--muted); }
+.reading-review > p { padding: 12px 16px; margin: 0; white-space: pre-wrap; }
 .board-reading .turn-delivery { height: auto; padding: 0; grid-auto-rows: minmax(42px, auto); }
 .board-reading .turn-delivery-step { padding: 8px 12px; }
 .board-reading[data-preview="false"] .turn-delivery-step span { white-space: normal; }

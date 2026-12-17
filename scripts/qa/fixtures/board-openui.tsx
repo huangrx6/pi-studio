@@ -45,13 +45,41 @@ function show(scene: OpenUIBoard, preview = false, streaming = false, attachment
 Object.assign(window, { show, actions });
 
 // Keep the same mounted reading while individual Durable snapshots arrive.
-function execution(payload: TeamThreadEvent['payload'], live: boolean) {
+function execution(payload: TeamThreadEvent['payload'], live: boolean, preview = true) {
   const round = {
     id: 'motion', turnId: 'run', prompt: '校验检索逻辑', source: '', status: live ? 'working' : 'answered',
     attempts: [publicAttempt({ id: 'run', createdAt: 1, kind: 'agent_turn', content: '', resolved: !live, payload } as TeamThreadEvent)],
   } as BoardRound;
   root.render(<div className="spatial-shell" style={{ display: 'block', padding: 20, height: '100vh', overflow: 'auto' }}>
-    <BoardReading round={round} live={live} preview />
+    <BoardReading round={round} live={live} preview={preview} />
   </div>);
 }
 Object.assign(window, { execution });
+
+// Deliberately no user_message or agent_turn. Plans can arrive before the first answer.
+async function reviewPlan(withAnswer = false) {
+  const { BoardView } = await import('../../../web/src/features/team/BoardView');
+  const { ToastProvider } = await import('../../../web/src/shared/ui/Toast');
+  const title = '为接口添加缓存和过期检查';
+  const detail = {
+    thread: { id: 'review', title, displayState: 'needs_you', internalSubstate: 'awaiting_plan' },
+    children: [],
+    events: [
+      ...(withAnswer ? [
+        { id: 'q', kind: 'user_message', content: title, resolved: true, payload: {} },
+        { id: 'a', kind: 'agent_turn', content: '先实现缓存，再检查过期行为。', resolved: true, payload: { userEventId: 'q' } },
+      ] : []),
+      { id: 'proposal', kind: 'plan_proposal', content: '待确认', resolved: false, payload: { nodes: [
+        { key: 'store', title: '添加缓存层', description: '按请求地址保存响应和过期时间。' },
+        { key: 'checks', title: '验证过期策略', description: '检查过期前后两次读取的结果。', dependsOnKeys: ['store'] },
+      ] } },
+    ],
+  } as import('../../../web/src/types/team').TeamThreadDetail;
+  const unexpected = async () => { throw new Error('Unexpected execution'); };
+  root.render(<ToastProvider><div className="spatial-shell" style={{ display: 'flex', height: '100vh' }}>
+    <BoardView key={String(withAnswer)} detail={detail} busy={false} diff={null} modelPicker={null}
+      onApprovePlan={unexpected} onResolvePermission={unexpected} onRetry={unexpected} onSendFeedback={unexpected}
+      onOpenChat={unexpected} onOpenDiff={unexpected} onOpenChildThread={unexpected} onDecide={unexpected} />
+  </div></ToastProvider>);
+}
+Object.assign(window, { reviewPlan });

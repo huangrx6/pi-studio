@@ -18,18 +18,25 @@ function TurnTaskChecklistComponent({ details, live }: TurnTaskChecklistProps) {
   if (summary.tasks.length === 0) return null;
 
   // Live turns stay expanded so every step transition is visible in real time;
-  // settled all-done checklists tuck into a crisp one-line summary that expands on click.
-  const expanded = userExpanded ?? (live || !summary.allDone);
+  // settled and stopped turns tuck into a compact pill that expands on click.
+  const expanded = userExpanded ?? live;
   const headerLabel = live
     ? (summary.activeTask ? (summary.activeTask.activeForm || summary.activeTask.subject) : '执行计划')
-    : (summary.allDone ? `已完成全部 ${summary.total} 项任务` : `任务进度`);
+    : (summary.allDone
+      ? `已完成全部 ${summary.total} 项任务`
+      : (summary.done > 0 ? '任务未全部完成' : '任务未完成'));
+  const headerStatus = summary.allDone
+    ? 'completed'
+    : live
+      ? (summary.activeTask ? 'active' : 'pending')
+      : 'unfinished';
 
   return (
     <section
       className={`turn-todo-card${live ? ' is-live' : ''}${summary.allDone ? ' is-all-done' : ''}${expanded ? ' is-open' : ''}`}
       aria-label="当前执行清单"
     >
-      {summary.total > 0 && (
+      {expanded && summary.total > 0 && (
         <div className="turn-todo-rail" aria-hidden="true">
           <span className="turn-todo-rail-fill" style={{ width: `${summary.percent}%` }} />
         </div>
@@ -43,7 +50,7 @@ function TurnTaskChecklistComponent({ details, live }: TurnTaskChecklistProps) {
           aria-controls={listId}
           onClick={() => setUserExpanded(!expanded)}
         >
-          <TaskStatusIcon status={summary.allDone ? 'completed' : summary.activeTask ? 'active' : 'pending'} />
+          <TaskStatusIcon status={headerStatus} />
           <span className="turn-todo-toggle-title">{headerLabel}</span>
           {summary.total > 0 && (
             <span className="turn-todo-count" aria-label={`已完成 ${summary.done} 项，共 ${summary.total} 项`}>
@@ -59,9 +66,18 @@ function TurnTaskChecklistComponent({ details, live }: TurnTaskChecklistProps) {
           {summary.tasks.map((task) => {
             const complete = task.status === 'completed';
             const closed = Boolean(task.closedAt);
-            const active = task.status === 'in_progress' && !closed;
+            const interrupted = !live && task.status === 'in_progress' && !closed;
+            const active = live && task.status === 'in_progress' && !closed;
             const blocked = summary.blockedIds.has(task.id);
-            const status = complete ? 'completed' : closed ? 'unfinished' : blocked ? 'blocked' : active ? 'active' : 'pending';
+            const status = complete
+              ? 'completed'
+              : (closed || interrupted)
+                ? 'unfinished'
+                : blocked
+                  ? 'blocked'
+                  : active
+                    ? 'active'
+                    : 'pending';
             const text = active ? (task.activeForm || task.subject) : task.subject;
             return (
               <li
@@ -71,7 +87,8 @@ function TurnTaskChecklistComponent({ details, live }: TurnTaskChecklistProps) {
               >
                 <TaskStatusIcon status={status} />
                 <span className="turn-todo-text">{text}</span>
-                {blocked && !complete && !closed && <span className="turn-todo-badge">阻塞</span>}
+                {blocked && !complete && !closed && !interrupted && <span className="turn-todo-badge">阻塞</span>}
+                {interrupted && <span className="turn-todo-badge">已中断</span>}
                 {closed && !complete && <span className="turn-todo-badge">已结束</span>}
               </li>
             );
@@ -82,4 +99,31 @@ function TurnTaskChecklistComponent({ details, live }: TurnTaskChecklistProps) {
   );
 }
 
-export const TurnTaskChecklist = memo(TurnTaskChecklistComponent);
+function sameTodoDetails(a: TodoDetails, b: TodoDetails): boolean {
+  if (a === b) return true;
+  if (a.planId !== b.planId || a.tasks.length !== b.tasks.length) return false;
+  for (let i = 0; i < a.tasks.length; i += 1) {
+    const x = a.tasks[i];
+    const y = b.tasks[i];
+    if (
+      x.id !== y.id
+      || x.status !== y.status
+      || x.subject !== y.subject
+      || x.activeForm !== y.activeForm
+      || x.description !== y.description
+      || x.closedAt !== y.closedAt
+      || (x.blockedBy?.length || 0) !== (y.blockedBy?.length || 0)
+    ) return false;
+    if (x.blockedBy && y.blockedBy) {
+      for (let j = 0; j < x.blockedBy.length; j += 1) {
+        if (x.blockedBy[j] !== y.blockedBy[j]) return false;
+      }
+    }
+  }
+  return true;
+}
+
+export const TurnTaskChecklist = memo(
+  TurnTaskChecklistComponent,
+  (prev, next) => prev.live === next.live && sameTodoDetails(prev.details, next.details),
+);

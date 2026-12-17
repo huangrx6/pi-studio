@@ -6,6 +6,8 @@
   align-items: center;
   justify-content: center;
   flex: none;
+  contain: layout style;
+  transform: translateZ(0);
   color: var(--live-tone, color-mix(in srgb, var(--live) 76%, var(--text)));
 }
 

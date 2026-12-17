@@ -603,13 +603,18 @@ export function TeamThreadCanvas({
   const scrollFeedToBottom = useCallback((smooth = false) => {
     const el = feedRef.current;
     if (!el) return;
+    const targetTop = Math.max(0, el.scrollHeight - el.clientHeight);
+    if (!smooth && Math.abs(el.scrollTop - targetTop) <= 0.5) {
+      lastScrollTopRef.current = el.scrollTop;
+      return;
+    }
     programmaticScrollRef.current = true;
     const reduced = document.documentElement.dataset.reducedMotion === 'true'
       || matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (smooth && !reduced) {
-      el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
+      el.scrollTo({ top: targetTop, behavior: 'smooth' });
     } else {
-      el.scrollTop = el.scrollHeight;
+      el.scrollTop = targetTop;
     }
     lastScrollTopRef.current = el.scrollTop;
     window.requestAnimationFrame(() => {
@@ -1375,6 +1380,7 @@ export function TeamThreadCanvas({
               <div
                 className="t2-msg-error-card"
                 data-tone={isSoftStop || ((thread?.internalSubstate === 'interrupted' || thread?.internalSubstate === 'stopped') && isInlineFailure) ? 'warning' : 'error'}
+                data-compact={!isInlineFailure && !showErrorDetails ? 'true' : undefined}
                 role="alert"
                 id={isInlineFailure ? 'turn-error-' + ev.id : undefined}
               >

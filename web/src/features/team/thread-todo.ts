@@ -84,6 +84,39 @@ export function synthesizeHistoryFromEvents(events: TeamThreadEvent[]): TodoHist
   return plans;
 }
 
+function visibleSubjectSignature(tasks: readonly TodoTask[] | undefined): string {
+  if (!Array.isArray(tasks) || tasks.length === 0) return '';
+  const subjects = tasks
+    .filter((task) => task.status !== 'deleted' && !task.archivedAt)
+    .map((task) => task.subject.trim().toLowerCase())
+    .filter(Boolean);
+  return subjects.length > 0 ? subjects.join('\n') : '';
+}
+
+/**
+ * Hide older ended 0/N plans whose task list is identical to a newer plan (or active plan),
+ * e.g. when a stopped/aborted turn was retried with the exact same checklist.
+ */
+export function dedupeSupersededHistoryPlans(
+  plans: readonly TodoHistoryPlan[],
+  current?: TodoDetails | null,
+): TodoHistoryPlan[] {
+  const seenSignatures = new Set<string>();
+  const currentSig = visibleSubjectSignature(current?.tasks);
+  if (currentSig) seenSignatures.add(currentSig);
+
+  const result: TodoHistoryPlan[] = [];
+  for (const plan of plans) {
+    const sig = visibleSubjectSignature(plan.tasks);
+    const hasCompleted = plan.tasks.some((task) => task.status === 'completed');
+    const isSupersededAborted = Boolean(sig) && plan.lifecycle !== 'open' && !hasCompleted && seenSignatures.has(sig);
+    if (isSupersededAborted) continue;
+    if (sig) seenSignatures.add(sig);
+    result.push(plan);
+  }
+  return result;
+}
+
 export type ThreadTodoBadgeSummary = {
   total: number;
   done: number;

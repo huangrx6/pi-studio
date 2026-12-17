@@ -2015,6 +2015,10 @@
   flex: 1;
   min-height: 0;
   overflow-y: auto;
+  overscroll-behavior: contain;
+  overflow-anchor: none;
+  scroll-behavior: auto;
+  contain: layout paint;
   padding: 18px 24px 24px;
   display: flex;
   flex-direction: column;
@@ -2201,6 +2205,19 @@
 .t2-msg-error-card[data-tone="warning"] {
   border-color: var(--warning-border);
   background: color-mix(in srgb, var(--warning-soft) 48%, var(--spatial-card));
+}
+
+.t2-msg-error-card[data-compact="true"] {
+  width: fit-content;
+  max-width: 100%;
+  align-self: flex-start;
+  padding: 6px 11px;
+  border-radius: var(--radius-control);
+  font-size: var(--chat-text-detail);
+}
+
+.t2-msg-error-card[data-compact="true"] .t2-msg-error-summary {
+  font-size: var(--chat-text-detail);
 }
 
 .t2-msg-error-head {

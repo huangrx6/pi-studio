@@ -8,7 +8,7 @@ import {
 import { summarizeBoardError } from './thread-error';
 import type { TeamPlanNode, TeamThreadDetail, TeamThreadDiff, TeamPermissionDecision, TeamThreadEvent, TeamThreadMessage } from '../../types/team';
 import { readableComposerReferences } from '../conversation/composer/references';
-import { canDrawRound, collectBoardSubtreeIds, projectBoard, preparePlanApproval, roundAncestorIds, type BoardRound } from './board';
+import { canDrawRound, collectBoardSubtreeIds, projectBoard, preparePlanApproval, roundAncestorIds, stepDependencyLabel, type BoardRound } from './board';
 import { changeContextSelection, MAX_CUSTOM_CONTEXT_TURNS } from './board-context';
 import { BoardContextPicker } from './BoardContextPicker';
 import { BoardDock } from './BoardDock';
@@ -283,6 +283,7 @@ export function BoardView({
   };
 
   const approval = preparePlanApproval(board.steps);
+  const approvalBlocked = busy || !gate.eventId || !!approval.error || !!editingStickyId;
 
   const toggleStrike = (id: string) => {
     setStruckIds((prev) => {
@@ -332,15 +333,11 @@ export function BoardView({
       {steps.map((step, i) => {
         const { title, description } = step;
         const editing = editingStickyId === step.id;
-        const dependencies = step.planNode?.dependsOnKeys || (step.parents || []).map(id => steps.find(s => s.id === id)?.key).filter(Boolean);
-        const dependencyLabels = dependencies.map(key => {
-          const index = steps.findIndex(s => s.key === key);
-          return index < 0 ? key : '步骤 ' + (index + 1);
-        });
+        const dependency = stepDependencyLabel(step, steps);
         const StatusIcon = step.struckOut ? Strikethrough : statusIcons[step.status];
         return <section key={step.id} className="decision-step-row" data-status={step.status} data-struck={step.struckOut}>
           <div className="board-kicker"><span><StatusIcon />{i + 1} · {step.struckOut ? '已划掉' : status[step.status]}</span>
-            {!!dependencyLabels.length && <small>依赖{dependencyLabels.join('、')}</small>}
+            {dependency && <small>{dependency}</small>}
           <div className="board-tools">
             <button title="划掉或恢复步骤" aria-pressed={!!step.struckOut} disabled={busy} onClick={() => toggleStrike(step.id)}><Strikethrough /></button>
             <button title="添加或修改便签" disabled={busy} onClick={() => { setEditingStickyId(step.id); setStickyDraft(step.stickyNote || ''); }}><StickyNote /></button>
@@ -364,7 +361,7 @@ export function BoardView({
         </section>;
       })}
     </div>}
-    {hasAnnotations && gate.kind !== 'plan' && <button className="board-action" disabled={busy || !!editingStickyId}
+    {hasAnnotations && gate.kind !== 'plan' && <button className="spatial-secondary-btn" disabled={busy || !!editingStickyId}
       onClick={() => void onSendFeedback({ content: '请根据我的画板批注调整执行：\n' + buildAnnotationFeedback() })}>发送批注</button>}
   </>;
   const decisionPanel = <>
@@ -381,23 +378,25 @@ export function BoardView({
       </div>)}</div>
           <input aria-label="你的决定" placeholder="点选方案或输入你的决定" value={reply}
             onChange={e => setSelection({ id: pending.id, reply: e.target.value })} />
-          <button className="board-action" disabled={busy || !reply.trim()} onClick={() => void onDecide(pending.id, reply.trim())}>确认并继续</button>
+          <button className="spatial-primary-btn" disabled={busy || !reply.trim()} onClick={() => void onDecide(pending.id, reply.trim())}>确认并继续</button>
     </section> : gate.active && <section className="decision-gate-card" data-kind={gate.kind}>
-          <div className="board-kicker"><ShieldAlert />{gate.title}</div>
-          <p className="board-copy" data-scroll>{error ? summarizeBoardError(gate.detail) : gate.detail}</p>
-          {permissionContext && <code data-scroll>{permissionContext}</code>}
-          {permission?.payload?.canAllowOnce === false && <p>此引擎不支持单次授权，请在引擎中确认。</p>}
-          {gate.kind === 'plan' && approval.error && <p className="spatial-error" role="alert">{approval.error}</p>}
+          <div className="decision-gate-copy">
+            <div className="board-kicker"><ShieldAlert size={16} />{gate.title}</div>
+            <p className="board-copy" data-scroll>{error ? summarizeBoardError(gate.detail) : gate.detail}</p>
+            {permissionContext && <code data-scroll>{permissionContext}</code>}
+            {permission?.payload?.canAllowOnce === false && <p>此引擎不支持单次授权，请在引擎中确认。</p>}
+            {gate.kind === 'plan' && approval.error && <p className="spatial-error" role="alert">{approval.error}</p>}
+          </div>
           <div className="board-tools">
-            {gate.kind === 'plan' && <button className="board-action" disabled={busy || !!approval.error || !!editingStickyId}
-              onClick={() => void onApprovePlan(gate.eventId!, approval.nodes)}><Play />批准执行 {approval.nodes.length} 步</button>}
-            {error && <button className="board-action" disabled={busy} onClick={() => void onRetry()}><RefreshCw />{retryLabel || '重试'}</button>}
+            <button className="spatial-secondary-btn" onClick={gate.kind === 'plan' ? () => onOpenChat(taskOwner.turnId || taskOwner.id) : source}>查看详情<ArrowUpRight size={14} /></button>
+            {gate.kind === 'plan' && <button className="spatial-primary-btn" disabled={approvalBlocked}
+              onClick={() => void onApprovePlan(gate.eventId!, approval.nodes)}><Play size={14} />批准执行 {approval.nodes.length} 步</button>}
+            {error && <button className="spatial-primary-btn" disabled={busy} onClick={() => void onRetry()}><RefreshCw size={14} />{retryLabel || '重试'}</button>}
             {permission && <>
-              <button disabled={busy} onClick={() => void onResolvePermission(permission.id, 'deny')}>拒绝</button>
-              {permission.payload?.canAllowOnce !== false && permissionContext && <button className="board-action" disabled={busy}
+              <button className="spatial-secondary-btn" disabled={busy} onClick={() => void onResolvePermission(permission.id, 'deny')}>拒绝</button>
+              {permission.payload?.canAllowOnce !== false && permissionContext && <button className="spatial-primary-btn" disabled={busy}
                 onClick={() => void onResolvePermission(permission.id, 'allow_once')}>仅本次允许</button>}
             </>}
-            <button onClick={gate.kind === 'plan' ? () => onOpenChat(taskOwner.turnId || taskOwner.id) : source}>查看详情</button>
           </div>
     </section>}
   </>;
@@ -467,13 +466,15 @@ export function BoardView({
     }
 
     if (ev.action === 'approve' || ev.action === 'reject') {
+      const approvingPlan = ev.action === 'approve' && gate.active && gate.kind === 'plan' && r === taskOwner;
+      if (approvingPlan && approvalBlocked) return;
       persistState({
         decision: {
           status: ev.action === 'approve' ? 'approved' : 'rejected',
           at: Date.now(),
         },
       });
-      if (ev.action === 'approve' && gate.active && gate.kind === 'plan' && r === taskOwner && !approval.error && gate.eventId) {
+      if (approvingPlan && gate.eventId) {
         void onApprovePlan(gate.eventId, approval.nodes);
         return;
       }
@@ -586,6 +587,7 @@ export function BoardView({
           };
         })()}
         needsAttention={gate.active && (gate.kind === 'plan' ? r === taskOwner : current)}
+        review={roundAttentionLabel ? { gate, steps: gate.kind === 'plan' ? steps : [] } : undefined}
         planPreview={ownsTasks ? planPreview : undefined}
         blueprint={ownsTasks || historicalSteps.length > 0}
         selectedId={choice?.id === r.id && choice.revision === revision ? choice.elementId : undefined}

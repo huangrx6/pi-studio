@@ -8,6 +8,7 @@ import prompts from '../../electron/main/core/openui-prompt.cjs';
 import { resizeToolHost } from './fixtures/tool-panel.mjs';
 import { boardTopics } from './fixtures/board-tabs.mjs';
 import { reportExample, metricExample } from './fixtures/board-components.mjs';
+import { longCallHistory } from './fixtures/board-progress.mjs';
 
 const out = path.resolve('.qa/board-answers');
 await mkdir(out, { recursive: true });
@@ -77,6 +78,8 @@ try {
   }
   add('tabs', 10, '能力分类');
   turn('tabs', 1, '你都会什么', '```openui\n' + boardTopics + '\n```', 0);
+  add('history', 13, '批量检查记录', true);
+  turn('history', 1, '核对本次修改和测试结果', '', 0, { streaming: true, steps: longCallHistory() });
   for (const [key, number, title, sample] of [
     ['verification', 11, '离线验收', reportExample],
     ['metrics', 12, '版本指标', metricExample],
@@ -221,6 +224,19 @@ try {
   await page.locator('.progress-inspect').getByText('old.ts').waitFor();
   await expandCalls.click();
   assert.equal(await page.locator('.progress-inspect').count(), 0);
+  await open('批量检查记录', 'dark');
+  await page.locator('.turn-card .turn-heading').click();
+  await detail.locator('.progress-root button[aria-expanded]').click();
+  const history = detail.locator('.progress-leaves li');
+  assert.equal(await history.count(), 48);
+  await history.nth(35).getByRole('button').click();
+  await detail.locator('.progress-inspect').getByText('test_stage2_members_and_admins.py').waitFor();
+  await shot('calls-expanded');
+  await detail.getByRole('button', { name: '全屏', exact: true }).click();
+  await detail.getByRole('button', { name: '退出全屏' }).waitFor();
+  assert.ok(await history.evaluateAll(nodes => nodes.length === 48 && nodes.every(el => el.offsetHeight <= 30)));
+  await shot('calls-expanded-fullscreen');
+  await page.keyboard.press('Escape');
   await open('普通回答', 'dark');
   await page.locator('.answer-panel').nth(3).waitFor();
   await shot('markdown');
