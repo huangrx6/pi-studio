@@ -21,8 +21,13 @@ function confirmPluginInstall(event, review) {
   const [width, height] = parent.getContentSize();
   const appearance = resolveWindowAppearance(nativeTheme);
   const { theme } = appearance;
+  // On macOS, AppKit modal sheets always strip the titlebar when presented via beginSheet:.
+  // Creating a frameless modal window causes AppKit to subtract the 32px titlebar height from
+  // contentSize right on show(), clipping the bottom footer mid-animation before a late reflow.
+  // Keeping frame: true + useContentSize: true on macOS preserves a frameless sheet with an
+  // invariant content viewport from first paint through sheet presentation.
   const window = new BrowserWindow({
-    parent, modal: true, frame: false, show: false,
+    parent, modal: true, frame: process.platform === 'darwin', useContentSize: true, show: false,
     backgroundColor: themeBackground(theme, theme === 'dark'),
     width: Math.min(width, 660), height: Math.min(height, 560),
     movable: false, resizable: false, skipTaskbar: true,

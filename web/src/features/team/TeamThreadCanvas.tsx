@@ -8,16 +8,17 @@ import {
   AlertTriangle,
   Archive,
   ArrowLeft,
-  Check,
   CheckCircle2,
   Copy,
   FileCode2,
+  FileDiff,
   FileText,
   Folder,
   FolderGit2,
   GitBranch,
   GitFork,
   GitMerge,
+  GitPullRequest,
   ListTree,
   LoaderCircle,
   MoreHorizontal,
@@ -41,6 +42,8 @@ import {
   useCallback,
   useEffect,
   useLayoutEffect,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type MouseEvent as ReactMouseEvent,
   type ReactNode,
   useMemo,
   useRef,
@@ -56,6 +59,7 @@ import type {
   TeamMergeConflictReport,
   TeamPermissionDecision,
   TeamPlanNode,
+  TeamReviewProgress,
   TeamRoute,
   TeamThread,
   TeamThreadDetail,
@@ -94,7 +98,7 @@ import { TeamThreadInspector } from './TeamThreadInspector';
 import { TeamThreadTodoDrawer } from './TeamThreadTodoDrawer';
 import { TeamThreadTerminal } from './TeamThreadTerminal';
 import { ThreadModelPicker } from './ThreadModelPicker';
-import { todoDetailsFromPayload } from './thread-todo';
+import { progressTodosFromDetails, todoDetailsFromPayload } from './thread-todo';
 import { useThreadContextControl } from './useThreadContextControl';
 import { useThreadTodo } from './useThreadTodo';
 import { partitionRoomTraceSteps, resolveRoomLiveLabel, TeamWorkstreamBlock, type RoomToolCallItem, type RoomTraceStep } from './TeamTraceBlocks';
@@ -116,6 +120,9 @@ type TraceToolItem = {
   output?: string;
 };
 
+const USER_MESSAGE_COLLAPSE_MAX_HEIGHT = 136;
+const USER_MESSAGE_COLLAPSE_HYSTERESIS = 16;
+
 function ChatUserMessageBody({
   threadId,
   eventId,
@@ -134,6 +141,10 @@ function ChatUserMessageBody({
   onOpenFile?: (path: string) => void;
 }) {
   const [loadedImages, setLoadedImages] = useState<Array<{ src: string; alt: string }>>([]);
+  const [expanded, setExpanded] = useState(false);
+  const [overflow, setOverflow] = useState(false);
+  const bubbleRef = useRef<HTMLDivElement>(null);
+  const innerRef = useRef<HTMLDivElement>(null);
   const imageKey = imageAssets.map(a => `${a.ownerEventId || eventId}:${a.assetId}`).join(',');
 
   useEffect(() => {
@@ -156,6 +167,32 @@ function ChatUserMessageBody({
 
   const segments = useMemo(() => splitMessageText(text, { cwd }), [text, cwd]);
   const hasReferences = segments.some(seg => seg.kind === 'reference');
+  const maybeLong = text.length > 140 || text.includes('\n');
+
+  useLayoutEffect(() => {
+    setExpanded(false);
+    if (!maybeLong) {
+      setOverflow(false);
+      return;
+    }
+    const node = innerRef.current;
+    if (!node) return;
+    let raf = 0;
+    const measure = () => {
+      raf = 0;
+      const fullHeight = node.getBoundingClientRect().height;
+      setOverflow(fullHeight > USER_MESSAGE_COLLAPSE_MAX_HEIGHT + USER_MESSAGE_COLLAPSE_HYSTERESIS);
+    };
+    measure();
+    const observer = new ResizeObserver(() => {
+      if (!raf) raf = requestAnimationFrame(measure);
+    });
+    observer.observe(node);
+    return () => {
+      observer.disconnect();
+      if (raf) cancelAnimationFrame(raf);
+    };
+  }, [text, maybeLong]);
 
   const openFileRef = (file: BoardFileRef) => {
     if (file.isDirectory) {
@@ -171,40 +208,82 @@ function ChatUserMessageBody({
     }
   };
 
+  const toggleExpand = () => {
+    if (!overflow) return;
+    if (expanded && bubbleRef.current && bubbleRef.current.getBoundingClientRect().top < 0) {
+      bubbleRef.current.scrollIntoView({ block: 'start' });
+    }
+    setExpanded(prev => !prev);
+  };
+
+  const handleBubbleClick = (event: ReactMouseEvent<HTMLDivElement>) => {
+    if (!overflow) return;
+    const target = event.target as HTMLElement | null;
+    if (target?.closest('a, button, input, textarea, select, img, .t2-msg-user-files, .t2-msg-user-images')) return;
+    const selection = window.getSelection();
+    if (selection && !selection.isCollapsed && selection.toString().trim()) return;
+    toggleExpand();
+  };
+
+  const handleBubbleKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (!overflow || event.target !== event.currentTarget) return;
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault();
+      toggleExpand();
+    }
+  };
+
+  const collapsed = overflow && !expanded;
+
   return (
-    <div className="t2-msg-user-content">
-      {hasReferences ? (
-        <div className="t2-msg-user-rich">
-          {segments.map((seg, idx) => (
-            seg.kind === 'reference'
-              ? <ReferenceChip key={idx} reference={seg.reference} />
-              : <span key={idx}>{seg.text}</span>
-          ))}
+    <div
+      ref={bubbleRef}
+      className={`t2-msg-user-bubble${overflow ? ' is-collapsible' : ''}${collapsed ? ' is-collapsed' : ''}`}
+      role={overflow ? 'button' : undefined}
+      tabIndex={overflow ? 0 : undefined}
+      aria-expanded={overflow ? expanded : undefined}
+      title={collapsed ? '点击展开完整内容' : undefined}
+      onClick={overflow ? handleBubbleClick : undefined}
+      onKeyDown={overflow ? handleBubbleKeyDown : undefined}
+    >
+      <div className="t2-msg-user-content">
+        <div className={`t2-msg-user-text-viewport${collapsed ? ' is-collapsed' : ''}`}>
+          <div ref={innerRef} className="t2-msg-user-text-inner">
+            {hasReferences ? (
+              <div className="t2-msg-user-rich">
+                {segments.map((seg, idx) => (
+                  seg.kind === 'reference'
+                    ? <ReferenceChip key={idx} reference={seg.reference} />
+                    : <span key={idx}>{seg.text}</span>
+                ))}
+              </div>
+            ) : (
+              <Markdown>{text}</Markdown>
+            )}
+          </div>
         </div>
-      ) : (
-        <Markdown>{text}</Markdown>
-      )}
-      {referencedFiles.length > 0 && (
-        <div className="t2-msg-user-files" role="list" aria-label="附加文件">
-          {referencedFiles.map(file => (
-            <button
-              key={`${file.kind}:${file.path}`}
-              type="button"
-              className="t2-msg-user-file-chip"
-              title={file.path}
-              onClick={() => openFileRef(file)}
-            >
-              {file.isDirectory ? <Folder size={13} /> : file.kind === 'workspace' ? <FileCode2 size={13} /> : <FileText size={13} />}
-              <span>{file.isDirectory ? `${file.name}/` : file.name}</span>
-            </button>
-          ))}
-        </div>
-      )}
-      {loadedImages.length > 0 && (
-        <div className="t2-msg-user-images">
-          <ConversationImageGallery images={loadedImages} />
-        </div>
-      )}
+        {referencedFiles.length > 0 && (
+          <div className="t2-msg-user-files" role="list" aria-label="附加文件">
+            {referencedFiles.map(file => (
+              <button
+                key={`${file.kind}:${file.path}`}
+                type="button"
+                className="t2-msg-user-file-chip"
+                title={file.path}
+                onClick={() => openFileRef(file)}
+              >
+                {file.isDirectory ? <Folder size={13} /> : file.kind === 'workspace' ? <FileCode2 size={13} /> : <FileText size={13} />}
+                <span>{file.isDirectory ? `${file.name}/` : file.name}</span>
+              </button>
+            ))}
+          </div>
+        )}
+        {loadedImages.length > 0 && (
+          <div className="t2-msg-user-images">
+            <ConversationImageGallery images={loadedImages} />
+          </div>
+        )}
+      </div>
     </div>
   );
 }
@@ -244,7 +323,6 @@ export function TeamThreadCanvas({
   const [inspectorOpen, setInspectorOpen] = useState(false);
   const [todoOpen, setTodoOpen] = useState(false);
   const [workersOpen, setWorkersOpen] = useState(false);
-  const [deliveryMode, setDeliveryMode] = useState<TeamDeliveryMode>('merge');
   const [deliveryMenuOpen, setDeliveryMenuOpen] = useState(false);
   const [overflowOpen, setOverflowOpen] = useState(false);
   const [requestEventsOpen, setRequestEventsOpen] = useState(false);
@@ -253,6 +331,8 @@ export function TeamThreadCanvas({
   const [inputText, setInputText] = useState('');
   const [sending, setSending] = useState(false);
   const [busyAction, setBusyAction] = useState('');
+  const [reviewProgress, setReviewProgress] = useState<TeamReviewProgress | null>(null);
+  const [reviewResult, setReviewResult] = useState<{ verdict: string; summary: string; notesCount: number } | null>(null);
   const [escalationDrafts, setEscalationDrafts] = useState<Record<string, string>>({});
   const [conflictReport, setConflictReport] = useState<TeamMergeConflictReport | null>(null);
   const [traceOpenMap, setTraceOpenMap] = useState<Record<string, boolean>>({});
@@ -302,9 +382,6 @@ export function TeamThreadCanvas({
             ? { ...local, payload: { ...e.payload, ...local.payload, readingLog: e.payload.readingLog } } : e;
         }) };
       });
-      if (initial && next?.defaultDelivery) {
-        setDeliveryMode(next.defaultDelivery);
-      }
       if (next?.thread?.parentThreadId) {
         const parentDetail = await window.piApi.teamThreadGet(next.thread.parentThreadId).catch(() => null);
         if (version === detailVersion.current.applied) setParentThread(parentDetail?.thread || null);
@@ -383,6 +460,11 @@ export function TeamThreadCanvas({
     }
   }, [activeTab]);
 
+  useEffect(() => {
+    setReviewProgress(null);
+    setReviewResult(null);
+  }, [threadId]);
+
   // Live subscription to backend state changes
   useEffect(() => {
     const off = window.piApi?.onTeamStateChanged?.((event) => {
@@ -431,6 +513,10 @@ export function TeamThreadCanvas({
           };
           return { ...prev, events: nextEvents };
         });
+        return;
+      }
+      if (event?.id === threadId && event?.reviewProgress) {
+        setReviewProgress(event.reviewProgress.active ? event.reviewProgress : null);
         return;
       }
       if (event?.id === threadId && event?.drawingProgress?.answerEventId) {
@@ -879,13 +965,30 @@ export function TeamThreadCanvas({
   async function handleAutoReview() {
     if (!thread || busyAction) return;
     setBusyAction('review');
+    setReviewResult(null);
+    setReviewProgress({
+      active: true,
+      stage: 'preparing',
+      filesCount: diff?.files?.length || 0,
+      detail: '正在整理代码变更…',
+      startedAt: Date.now(),
+    });
     try {
-      await window.piApi.teamThreadReview(thread.id);
-      toast.success('AI 代码初审已完成');
+      const res = await window.piApi.teamThreadReview(thread.id);
+      const verdictText = res.verdict === 'approved' ? '审查通过' : res.verdict === 'changes_requested' ? '建议修改' : '已批注';
+      setReviewResult({ verdict: res.verdict, summary: res.summary, notesCount: res.notesCount });
+      if (res.notesCount > 0) {
+        toast.success(`AI 代码初审完成：${verdictText}（已写入 ${res.notesCount} 条批注）`);
+      } else if (res.verdict === 'approved') {
+        toast.success('AI 代码初审通过，未发现需要修改的问题');
+      } else {
+        toast.success(`AI 代码初审完成：${verdictText}`);
+      }
       await loadDetail(true);
     } catch (cause) {
       toast.error(errorText(cause));
     } finally {
+      setReviewProgress(null);
       setBusyAction('');
     }
   }
@@ -1239,6 +1342,11 @@ export function TeamThreadCanvas({
     drawerOpen: todoOpen,
   });
 
+  const liveBoardTodos = useMemo(
+    () => progressTodosFromDetails(threadTodo.current),
+    [threadTodo.current],
+  );
+
   function renderEvent(ev: TeamThreadEvent) {
     const payload = ev.payload || {};
 
@@ -1284,17 +1392,15 @@ export function TeamThreadCanvas({
               {focusText && <span>· {focusText}</span>}
             </button>
           )}
-          <div className="t2-msg-user-bubble">
-            <ChatUserMessageBody
-              threadId={threadId}
-              eventId={ev.id}
-              cwd={cwd}
-              text={ev.content}
-              referencedFiles={userReferencedFiles}
-              imageAssets={userImageAssets}
-              onOpenFile={onOpenFile}
-            />
-          </div>
+          <ChatUserMessageBody
+            threadId={threadId}
+            eventId={ev.id}
+            cwd={cwd}
+            text={ev.content}
+            referencedFiles={userReferencedFiles}
+            imageAssets={userImageAssets}
+            onOpenFile={onOpenFile}
+          />
           <MessageActions text={readableComposerReferences(ev.content)} time={ev.createdAt} label="复制消息" align="end" />
         </div>
       );
@@ -1967,10 +2073,10 @@ export function TeamThreadCanvas({
 
               <button
                 type="button"
-                className="t2-icon-btn t2-corner-btn"
+                className={`t2-icon-btn t2-corner-btn${busyAction === 'review' ? ' is-busy' : ''}`}
                 disabled={Boolean(busyAction) || isRunning}
                 aria-label={busyAction === 'review' ? '正在 AI 审查' : 'AI 审查'}
-                title={busyAction === 'review' ? '正在进行 AI 代码初审…' : 'AI 代码初审'}
+                title={busyAction === 'review' ? (reviewProgress?.detail || '正在进行 AI 代码初审…') : 'AI 代码初审'}
                 onClick={() => void handleAutoReview()}
               >
                 {busyAction === 'review' ? (
@@ -1987,7 +2093,7 @@ export function TeamThreadCanvas({
                     className={`t2-icon-btn t2-corner-btn is-deliver${deliveryMenuOpen ? ' is-active' : ''}`}
                     aria-label="交付变更"
                     aria-expanded={deliveryMenuOpen}
-                    title={busyAction === 'deliver' ? '正在交付变更…' : `交付变更（默认：${DELIVERY_LABEL[deliveryMode]}）`}
+                    title={busyAction === 'deliver' ? '正在交付变更…' : '交付变更'}
                     disabled={Boolean(busyAction) || isRunning}
                     onClick={() => setDeliveryMenuOpen((v) => !v)}
                   >
@@ -1999,19 +2105,20 @@ export function TeamThreadCanvas({
                   </button>
                   {deliveryMenuOpen && (
                     <div className="t2-popover t2-delivery-popover" role="menu" aria-label="交付方式">
-                      {(['merge', 'apply', 'pr'] as const).map((m) => (
+                      {([
+                        { mode: 'merge', Icon: GitMerge },
+                        { mode: 'apply', Icon: FileDiff },
+                        { mode: 'pr', Icon: GitPullRequest },
+                      ] as const).map(({ mode, Icon }) => (
                         <button
-                          key={m}
+                          key={mode}
                           type="button"
                           role="menuitem"
-                          className={`t2-pop-item${deliveryMode === m ? ' is-active' : ''}`}
-                          onClick={() => {
-                            setDeliveryMode(m);
-                            void handleDeliver(m);
-                          }}
+                          className="t2-pop-item"
+                          onClick={() => void handleDeliver(mode)}
                         >
-                          <span>{DELIVERY_LABEL[m]}</span>
-                          {deliveryMode === m && <Check size={12} />}
+                          <Icon size={13} aria-hidden="true" />
+                          <span>{DELIVERY_LABEL[mode]}</span>
                         </button>
                       ))}
                     </div>
@@ -2246,6 +2353,7 @@ export function TeamThreadCanvas({
                 modelPicker={modelPicker}
                 detail={detail}
                 busy={!!busyAction || sending}
+                liveTodos={liveBoardTodos}
                 diff={diff}
                 onOpenFile={onOpenFile}
                 onOpenDiff={path => { setSelectedDiffFile(path ?? ''); switchTab('diff'); }}
@@ -2352,6 +2460,9 @@ export function TeamThreadCanvas({
               thread={thread}
               diff={diff}
               loading={diffLoading}
+              reviewProgress={reviewProgress}
+              reviewResult={reviewResult}
+              onDismissReviewResult={() => setReviewResult(null)}
               selectedFilePath={selectedDiffFile}
               onSelectFilePath={setSelectedDiffFile}
               onRefreshDiff={() => loadDiff(true)}

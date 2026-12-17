@@ -42,6 +42,13 @@ function registerGitWorkspaceIpc() {
     checkWorkspace(cwd);
     return gitRead(cwd, { kind: 'branches', repository });
   });
+  const WORKSPACE_READ_KINDS = new Set(['history', 'detail', 'diff']);
+  ipcMain.handle('pi:git-workspace-read', (event, cwd, input) => {
+    assertMainWindow(event);
+    checkWorkspace(cwd);
+    if (!WORKSPACE_READ_KINDS.has(input?.kind)) throw new Error('不支持的工作区 Git 查询。');
+    return gitRead(cwd, input);
+  });
   const WORKSPACE_CHECKOUT_KINDS = new Set([
     'create',
     'switch',

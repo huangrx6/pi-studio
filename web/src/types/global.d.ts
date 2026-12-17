@@ -854,6 +854,7 @@ declare global {
       gitWorkspaceChanges(cwd: string, repository: string): Promise<import('./git-types').GitFile[]>;
       gitWorktree<K extends keyof WorktreeInputs>(cwd: string, input: { kind: K; repository?: string } & WorktreeInputs[K]): Promise<WorktreeResults[K]>;
       gitBranches(cwd: string, repository: string): Promise<GitBranches>;
+      gitWorkspaceRead<K extends 'history' | 'detail' | 'diff'>(cwd: string, input: { kind: K; repository?: string } & GitReadParams[K]): Promise<GitReadResult[K]>;
       gitCheckout(cwd: string, input: GitCheckout): Promise<void>;
       gitRead<K extends keyof GitReadResult>(id: string, input: { kind: K; repository?: string } & GitReadParams[K]): Promise<GitReadResult[K]>;
       gitWrite(id: string, input: GitAction & GitHead & { repository?: string }): Promise<void>;

@@ -50,7 +50,8 @@ test('plugin and extension installation require trusted consent before importing
       super();
       assert.equal(options.parent, main);
       assert.equal(options.modal, true);
-      assert.equal(options.frame, false);
+      assert.equal(options.frame, process.platform === 'darwin');
+      assert.equal(options.useContentSize, true);
       assert.equal(options.webPreferences.sandbox, true);
       assert.equal(options.webPreferences.contextIsolation, true);
       assert.equal(options.webPreferences.nodeIntegration, false);

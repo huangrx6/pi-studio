@@ -60,10 +60,14 @@ function nativeExtensionConsent(event, action) {
     const { theme } = appearance;
     const grant = action === 'settings' ? '信任扩展' : '安装并信任';
     const modalHeight = details.requiresPublisherTrust ? 480 : 436;
+    // On macOS, modal sheets strip the native titlebar on beginSheet:; using frame: true with
+    // useContentSize: true keeps the sheet frameless while preventing the 32px content-height
+    // shrink & bottom-footer clip during sheet presentation.
     const window = new BrowserWindow({
       parent,
       modal: true,
-      frame: false,
+      frame: process.platform === 'darwin',
+      useContentSize: true,
       show: false,
       backgroundColor: themeBackground(theme, theme === 'dark'),
       width: Math.min(width, 500),

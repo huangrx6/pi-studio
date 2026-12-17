@@ -92,6 +92,9 @@
 }
 .installed-skill-info .resource-state { flex-shrink: 0; max-width: 100%; }
 .installed-skill-actions { align-self: center; }
+.installed-skill-actions .icon-button:last-child {
+  margin-inline-end: calc((var(--icon-sm) - var(--icon-button)) / 2);
+}
 .installed-skill-actions:empty { display: none; }
 .installed-skill-actions .settings-text-button { white-space: nowrap; }
 .installed-skill-copy p {

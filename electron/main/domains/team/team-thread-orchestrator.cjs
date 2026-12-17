@@ -1995,88 +1995,154 @@ async function deleteThreadCascade(threadId) {
 async function triggerThreadAutoReview(threadId, { reviewerBotId = '', signal = new AbortController().signal } = {}, candidateCwd = '') {
   const thread = getThread(threadId);
   if (!thread) throw new Error('线程不存在');
-  const diff = await inspectThreadDiff(thread.id);
-  if (!diff.changed) throw new Error('当前线程暂无代码改动，无法发起 AI 审查');
+  const startedAt = Date.now();
+  const emitReviewProgress = (progress) => {
+    emitTeamChange({
+      workspace: thread.workspace,
+      kind: 'thread',
+      id: thread.id,
+      reviewProgress: { startedAt, ...progress },
+    });
+  };
 
-  const requestedId = reviewerBotId || getTeamSettings().defaultReviewerBotId;
-  const reviewer = requestedId
-    ? getTeamBot(requestedId)
-    : listTeamBots().find(b => b.roleKind === 'reviewer')
-      || { id: 'builtin-reviewer', name: '独立审阅官', engineId: 'pi-studio', roleKind: 'reviewer' };
-  if (!reviewer) throw new Error('审查智能体已不存在，请重新选择');
-  signal.throwIfAborted();
-
-  const reviewPrompt = [
-    ...rolePromptLines(reviewer),
-    ...(candidateCwd ? ['请仅审阅下方最终补丁，独立核对原始目标及测试覆盖，不要修改文件。只返回 JSON，无阻塞问题时 verdict 为 approved。', thread.description] : []),
-    `[独立只读代码审查 · 线程 #${thread.seqNo} ${thread.title}]`,
-    '请仅以只读方式审查以下 Diff，按 JSON 返回 `{"verdict":"approved|commented|changes_requested","summary":"...","notes":[{"filePath":"...","startLine":1,"severity":"must_fix|suggestion|question","body":"..."}]}`：',
-    '```diff',
-    String(diff.patch || '').slice(0, 24_000),
-    '```',
-  ].join('\n');
-
-  const runner = customExecutor || executeWithEngineAdapter;
-  const outcome = await runner({
-    task: { fileAccess: candidateCwd ? 'read-only' : undefined, id: `review-${thread.id}`, seqNo: thread.seqNo, workspace: thread.workspace, title: `审查 ${thread.title}`, ephemeral: true, resetSession: true },
-    bot: { ...reviewer, enableTeamMcp: false },
-    run: { id: `review-run-${Date.now()}`, runNo: 1, ephemeral: true },
-    worktreeInfo: { isolated: !!candidateCwd, cwd: candidateCwd || thread.workspace, worktreePath: candidateCwd || thread.workspace, branchName: '', baseBranch: '', port: 0 },
-    prompt: reviewPrompt,
-    signal,
-  });
-  signal.throwIfAborted();
-  if (outcome?.status && outcome.status !== 'completed') throw new Error(outcome.summary || '审查未完成');
-
-  const text = extractTurnStateFromTranscript(outcome?.transcript).text || outcome?.summary || '';
-  let parsed = null;
+  emitReviewProgress({ active: true, stage: 'preparing', detail: '正在整理代码变更…' });
   try {
-    const jsonMatch = text.match(/\{[\s\S]*\}/);
-    if (jsonMatch) parsed = JSON.parse(jsonMatch[0]);
-  } catch {
-    parsed = null;
-  }
+    const diff = await inspectThreadDiff(thread.id);
+    if (!diff.changed) throw new Error('当前线程暂无代码改动，无法发起 AI 审查');
+    const filesCount = Array.isArray(diff.files) ? diff.files.length : 0;
 
-  if (!text.trim()) throw new Error('审查智能体未返回结果');
-  const verdict = ['approved', 'commented', 'changes_requested'].includes(parsed?.verdict)
-    ? parsed.verdict
-    : 'commented';
-  // Limit stored annotations, never the set of blocking findings.
-  const notes = Array.isArray(parsed?.notes) ? parsed.notes : [];
-  const blocking = (!!candidateCwd && !Array.isArray(parsed?.notes)) ||
-    notes.some(n => n?.severity === 'must_fix' || (candidateCwd && !['suggestion', 'question'].includes(n?.severity)));
-  let savedCount = 0;
-  for (const n of notes.slice(0, 24)) {
-    if (!n?.body) continue;
+    const requestedId = reviewerBotId || getTeamSettings().defaultReviewerBotId;
+    const reviewer = requestedId
+      ? getTeamBot(requestedId)
+      : listTeamBots().find(b => b.roleKind === 'reviewer')
+        || { id: 'builtin-reviewer', name: '独立审阅官', engineId: 'pi-studio', roleKind: 'reviewer' };
+    if (!reviewer) throw new Error('审查智能体已不存在，请重新选择');
+    signal.throwIfAborted();
+
+    emitReviewProgress({
+      active: true,
+      stage: 'reviewing',
+      reviewerName: reviewer.name,
+      filesCount,
+      detail: '正在发送变更给审查模型…',
+    });
+
+    const reviewPrompt = [
+      ...rolePromptLines(reviewer),
+      ...(candidateCwd ? ['请仅审阅下方最终补丁，独立核对原始目标及测试覆盖，不要修改文件。只返回 JSON，无阻塞问题时 verdict 为 approved。', thread.description] : []),
+      `[独立只读代码审查 · 线程 #${thread.seqNo} ${thread.title}]`,
+      '请仅以只读方式审查以下 Diff，按 JSON 返回 `{"verdict":"approved|commented|changes_requested","summary":"...","notes":[{"filePath":"...","startLine":1,"severity":"must_fix|suggestion|question","body":"..."}]}`：',
+      '```diff',
+      String(diff.patch || '').slice(0, 24_000),
+      '```',
+    ].join('\n');
+
+    let lastProgressAt = 0;
+    let lastStage = 'reviewing';
+    const runner = customExecutor || executeWithEngineAdapter;
+    const outcome = await runner({
+      task: { fileAccess: candidateCwd ? 'read-only' : undefined, id: `review-${thread.id}`, seqNo: thread.seqNo, workspace: thread.workspace, title: `审查 ${thread.title}`, ephemeral: true, resetSession: true },
+      bot: { ...reviewer, enableTeamMcp: false },
+      run: { id: `review-run-${Date.now()}`, runNo: 1, ephemeral: true },
+      worktreeInfo: { isolated: !!candidateCwd, cwd: candidateCwd || thread.workspace, worktreePath: candidateCwd || thread.workspace, branchName: '', baseBranch: '', port: 0 },
+      prompt: reviewPrompt,
+      signal,
+      onTranscriptUpdate: (transcript) => {
+        const live = extractTurnStateFromTranscript(transcript);
+        const runningTool = [...(live.toolCalls || [])].reverse().find(t => t.status === 'running');
+        let stage = 'reviewing';
+        let detail = '正在分析代码变更…';
+        let chars = 0;
+        if (runningTool) {
+          stage = 'reading';
+          detail = '正在查阅相关代码…';
+        } else if (live.text && live.text.trim().length > 0) {
+          stage = 'writing';
+          detail = '正在生成审查意见与批注…';
+          chars = live.text.trim().length;
+        } else if (live.thinking && live.thinking.length > 0) {
+          stage = 'thinking';
+          detail = '正在分析变更风险与边界条件…';
+          chars = live.thinking.length;
+        }
+        const now = Date.now();
+        if (stage !== lastStage || now - lastProgressAt >= 350) {
+          lastStage = stage;
+          lastProgressAt = now;
+          emitReviewProgress({
+            active: true,
+            stage,
+            reviewerName: reviewer.name,
+            filesCount,
+            detail,
+            chars,
+          });
+        }
+      },
+    });
+    signal.throwIfAborted();
+    if (outcome?.status && outcome.status !== 'completed') throw new Error(outcome.summary || '审查未完成');
+
+    emitReviewProgress({
+      active: true,
+      stage: 'saving',
+      reviewerName: reviewer.name,
+      filesCount,
+      detail: '正在整理并写入行级批注…',
+    });
+
+    const text = extractTurnStateFromTranscript(outcome?.transcript).text || outcome?.summary || '';
+    let parsed = null;
     try {
-      saveReviewAnnotation({
-        scopeKind: 'team_thread',
-        scopeId: thread.id,
-        targetKind: 'diff_line',
-        filePath: String(n.filePath || ''),
-        startLine: Number(n.startLine || 1),
-        endLine: Number(n.endLine || n.startLine || 1),
-        severity: ['must_fix', 'suggestion', 'question'].includes(n.severity) ? n.severity : 'suggestion',
-        authorType: 'reviewer_bot',
-        authorId: reviewer.id,
-        body: String(n.body),
-      });
-      savedCount += 1;
+      const jsonMatch = text.match(/\{[\s\S]*\}/);
+      if (jsonMatch) parsed = JSON.parse(jsonMatch[0]);
     } catch {
-      // Skip invalid annotation entries.
+      parsed = null;
     }
-  }
 
-  const summary = String(parsed?.summary || text.slice(0, 500) || 'AI 审查已完成');
-  updateThread(thread.id, { reviewVerdict: verdict });
-  appendThreadEvent(thread.id, {
-    kind: 'system_notice',
-    content: `[AI 审查 · ${reviewer.name}] ${verdict === 'approved' ? '审查通过' : verdict === 'changes_requested' ? '建议修改' : '已批注'}（写入 ${savedCount} 条批注）：${summary}`,
-    payload: { reviewVerdict: verdict, notesCount: savedCount },
-    resolved: true,
-  });
-  emitTeamChange({ workspace: thread.workspace, kind: 'thread', id: thread.id });
-  return { ok: true, verdict, summary, blocking, notesCount: savedCount, thread: getThread(thread.id) };
+    if (!text.trim()) throw new Error('审查智能体未返回结果');
+    const verdict = ['approved', 'commented', 'changes_requested'].includes(parsed?.verdict)
+      ? parsed.verdict
+      : 'commented';
+    // Limit stored annotations, never the set of blocking findings.
+    const notes = Array.isArray(parsed?.notes) ? parsed.notes : [];
+    const blocking = (!!candidateCwd && !Array.isArray(parsed?.notes)) ||
+      notes.some(n => n?.severity === 'must_fix' || (candidateCwd && !['suggestion', 'question'].includes(n?.severity)));
+    let savedCount = 0;
+    for (const n of notes.slice(0, 24)) {
+      if (!n?.body) continue;
+      try {
+        saveReviewAnnotation({
+          scopeKind: 'team_thread',
+          scopeId: thread.id,
+          targetKind: 'diff_line',
+          filePath: String(n.filePath || ''),
+          startLine: Number(n.startLine || 1),
+          endLine: Number(n.endLine || n.startLine || 1),
+          severity: ['must_fix', 'suggestion', 'question'].includes(n.severity) ? n.severity : 'suggestion',
+          authorType: 'reviewer_bot',
+          authorId: reviewer.id,
+          body: String(n.body),
+        });
+        savedCount += 1;
+      } catch {
+        // Skip invalid annotation entries.
+      }
+    }
+
+    const summary = String(parsed?.summary || text.slice(0, 500) || 'AI 审查已完成');
+    updateThread(thread.id, { reviewVerdict: verdict });
+    appendThreadEvent(thread.id, {
+      kind: 'system_notice',
+      content: `[AI 审查 · ${reviewer.name}] ${verdict === 'approved' ? '审查通过' : verdict === 'changes_requested' ? '建议修改' : '已批注'}（写入 ${savedCount} 条批注）：${summary}`,
+      payload: { reviewVerdict: verdict, notesCount: savedCount },
+      resolved: true,
+    });
+    emitTeamChange({ workspace: thread.workspace, kind: 'thread', id: thread.id });
+    return { ok: true, verdict, summary, blocking, notesCount: savedCount, thread: getThread(thread.id) };
+  } finally {
+    emitReviewProgress({ active: false, stage: 'done' });
+  }
 }
 
 async function pumpThreadQueue() {

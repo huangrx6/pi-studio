@@ -8,6 +8,7 @@ import { HintButton } from '../../shared/ui/HintButton';
 import { useModalDialog } from '../../shared/ui/useModalDialog';
 import { TurnWhiteboard } from './TurnWhiteboard';
 import { BoardReading, ReadingOriginals, type BoardReview } from './BoardReading';
+import type { ProgressTodo } from './board-progress';
 import { formatDisambiguatedFilePills, isReadingDiagramPending, latestReadingDiagram } from './board-reading';
 import { BoardImages } from './BoardTools';
 import { BoardDiagramViewport } from './BoardDiagramViewport';
@@ -51,7 +52,7 @@ function timeLabel(ms?: number) {
 }
 
 export function BoardTurnDetail({
-  title, plan, review, round, changes, turnEvent, threadId, cwd, live, explicitFiles, extractedPaths, images, scene, fallback,
+  title, plan, review, round, changes, turnEvent, threadId, cwd, live, liveTodos, explicitFiles, extractedPaths, images, scene, fallback,
   selectedId, onSelect, onCardAction, onQuoteElement, onOpenFile, onRemoveFile, onRegenerate, regenerating = false, close, children, footer, initialView,
 }: {
   title: string;
@@ -63,6 +64,7 @@ export function BoardTurnDetail({
   threadId: string;
   cwd?: string;
   live: boolean;
+  liveTodos?: ProgressTodo[];
   explicitFiles: CardFileItem[];
   extractedPaths: string[];
   images: Record<string, string>;
@@ -231,6 +233,7 @@ export function BoardTurnDetail({
               images={images}
               round={round}
               live={live}
+              liveTodos={liveTodos}
               plan={plan}
               review={review}
               onReview={() => setView('full')}

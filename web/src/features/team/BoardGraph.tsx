@@ -332,9 +332,14 @@ export function BoardGraph({ items, label, navigation, live, comparison, turns }
       <div className="board-world" data-interacting={interacting ? 'true' : undefined} style={{ transform: 'translate(' + (camera.x - 24 * camera.scale) + 'px,' +
           (camera.y - 24 * camera.scale) + 'px) scale(' + camera.scale + ')' }}>
         <svg className="board-edges" aria-hidden="true" width={layout.width + 48} height={layout.height + 48}>
-          <defs><marker id={marker} viewBox="0 0 12 12" refX="9" refY="6" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto">
-            <path d="M1.5 2L10.5 6L1.5 10L3.8 6Z" fill="currentColor" />
-          </marker></defs>
+          <defs>
+            <marker id={`${marker}-active`} className="board-edge-marker" data-active="true" viewBox="0 0 10 10" refX="4" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto">
+              <path d="M0.8 1.6L7.6 5L0.8 8.4L2.6 5Z" fill="currentColor" />
+            </marker>
+            <marker id={`${marker}-idle`} className="board-edge-marker" data-active="false" viewBox="0 0 10 10" refX="4" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto">
+              <path d="M0.8 1.6L7.6 5L0.8 8.4L2.6 5Z" fill="currentColor" />
+            </marker>
+          </defs>
           <g transform="translate(24,24)">{layout.boxes.map(box => {
             if (!box.parents.length || (visible && !visible.has(box.id))) return null;
             return <g key={box.id}>{box.parents.map(parentId => {
@@ -343,9 +348,9 @@ export function BoardGraph({ items, label, navigation, live, comparison, turns }
               const active = turns?.includedIds
                 ? turns.includedIds.has(parentId) && turns.includedIds.has(box.id)
                 : activePath.has(box.id);
-              return <path key={parentId} className={turns ? 'turn-link' : undefined} data-active={active}
-                d={turnEdge(parent, box, layout.horizontal)} stroke="currentColor" strokeWidth={turns ? 2 : 1.65}
-                fill="none" markerEnd={'url(#' + marker + ')'} />;
+              return <path key={parentId} className={turns ? 'turn-link' : 'board-edge'} data-active={active}
+                d={turnEdge(parent, box, layout.horizontal)} stroke="currentColor" strokeWidth={turns ? 1.75 : 1.5}
+                strokeLinecap="round" fill="none" markerEnd={`url(#${marker}-${active ? 'active' : 'idle'})`} />;
             })}</g>;
           })}</g>
         </svg>

@@ -176,8 +176,12 @@
   pointer-events: none;
   position: absolute;
   overflow: visible;
-  color: color-mix(in srgb, var(--accent) 45%, var(--border-strong));
+  color: var(--text-3);
 }
+.board-edge-marker { color: var(--text-3); }
+.board-edge-marker[data-active="true"] { color: var(--spatial-accent); }
+.board-edge { color: var(--text-3); opacity: 0.55; }
+.board-edge[data-active="true"] { color: var(--spatial-accent); opacity: 0.9; }
 .board-node { position: absolute; cursor: auto; line-height: 1.55; overflow-wrap: anywhere; }
 .board-node > .sketch-box {
   padding: 15px 17px 17px;
@@ -497,8 +501,8 @@
 }
 .board-graph[data-turns="true"] .board-toolbar { padding-block: 7px; }
 .board-graph[data-turns="true"] .board-edges { max-width: none; }
-.turn-link { color: var(--border-strong); }
-.turn-link[data-active="true"] { color: var(--spatial-accent); }
+.turn-link { color: var(--text-3); opacity: 0.48; }
+.turn-link[data-active="true"] { color: var(--spatial-accent); opacity: 1; }
 .turn-count { padding-inline: 6px; white-space: nowrap; }
 .turn-card {
   content-visibility: auto;

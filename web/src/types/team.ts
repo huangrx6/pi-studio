@@ -517,6 +517,16 @@ export type TeamAttentionSnapshot = {
   counts: TeamAttentionCounts;
 };
 
+export type TeamReviewProgress = {
+  active: boolean;
+  stage: 'preparing' | 'reviewing' | 'reading' | 'thinking' | 'writing' | 'saving' | 'done';
+  reviewerName?: string;
+  filesCount?: number;
+  detail?: string;
+  chars?: number;
+  startedAt?: number;
+};
+
 export type TeamStateChangedEvent = {
   workspace?: string;
   kind?: 'thread' | 'blackboard' | 'bot' | 'template' | 'settings';
@@ -530,6 +540,7 @@ export type TeamStateChangedEvent = {
     payload: Record<string, unknown>;
   };
   drawingProgress?: BoardDrawingProgress;
+  reviewProgress?: TeamReviewProgress;
 };
 
 export type TeamThreadTerminalReplay = {

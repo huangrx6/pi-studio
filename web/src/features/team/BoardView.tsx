@@ -15,6 +15,7 @@ import { BoardDock } from './BoardDock';
 import { BoardDrawMenu, BoardDrawToggle } from './BoardDrawToggle';
 import { BoardGraph, type GraphItem } from './BoardGraph';
 import { BoardTurn } from './BoardTurn';
+import type { ProgressTodo } from './board-progress';
 import type { BoardCardActionEvent } from './board-v2';
 import type { TeamComposerSubmitPayload, TeamRichComposerHandle } from './TeamRichComposer';
 import { HintButton } from '../../shared/ui/HintButton';
@@ -116,6 +117,7 @@ type BoardViewProps = {
   modelPicker: ReactNode;
   onOpenChildThread: (childId: string) => void;
   busy: boolean;
+  liveTodos?: ProgressTodo[];
   onRetry: (target?: { userEventId?: string; answerEventId?: string }) => Promise<void>;
   retryLabel?: string;
   focusRequest?: { id: string; seq: number } | null;
@@ -134,6 +136,7 @@ type BoardViewProps = {
 export function BoardView({
   detail,
   busy,
+  liveTodos,
   diff,
   onOpenFile,
   onOpenDiff,
@@ -554,6 +557,7 @@ export function BoardView({
       : { answerEventId: r.turnId };
     return { id: r.id, parents: r.parentId ? [r.parentId] : [], title,
       body: <BoardTurn key={r.id} threadId={detail.thread.id} cwd={detail.thread.workspace} round={r} live={roundLive}
+        liveTodos={roundLive ? liveTodos : undefined}
         changes={current && diff?.threadId === detail.thread.id && diff.files.length ? { files: diff.files, open: onOpenDiff } : undefined}
         turnEvent={turnEvent}
         title={title} onOpenFile={onOpenFile} onSource={() => onOpenChat(r.turnId || r.id)}

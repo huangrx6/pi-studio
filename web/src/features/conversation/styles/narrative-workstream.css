@@ -544,13 +544,22 @@
   margin: 6px 0;
 }
 
-.narrative-thought-md .markdown code {
+.narrative-thought-md .markdown :not(pre) > code {
   padding: 0 5px;
   border: 0;
   border-radius: var(--radius-tag);
   background: var(--narration-code-bg);
   color: var(--narration-code-fg);
   line-height: 1;
+}
+
+.narrative-thought-md .markdown pre code,
+.narrative-thought-md .markdown a.md-path-link :is(code) {
+  padding: 0;
+  border-radius: 0;
+  background: var(--transparent);
+  color: inherit;
+  line-height: inherit;
 }
 
 .narrative-thought-md .markdown strong {

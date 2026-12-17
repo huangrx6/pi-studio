@@ -17,8 +17,7 @@
 }
 
 /* Keep Chromium from copying the block separators before the message controls. */
-.message.user > .message-actions,
-.user-text-toggle {
+.message.user > .message-actions {
   user-select: none;
 }
 
@@ -77,22 +76,12 @@
 }
 
 .user-text-disclosure { min-width: 0; white-space: normal; }
+.user-text-disclosure.is-collapsed { cursor: pointer; }
+.user-text-disclosure.is-collapsible:focus-visible { outline: 2px solid var(--focus-color); outline-offset: 3px; border-radius: var(--radius-control); }
 .message-edit .composer-editor { min-height: 84px; max-height: 320px; width: 100%; overflow-y: auto; outline: 0; }
 .user-text-viewport { overflow: hidden; }
 .user-text-disclosure.is-collapsed .user-text-viewport {
-  max-height: 5lh;
-  mask-image: linear-gradient(to bottom, var(--mask-opaque) 0%, var(--mask-opaque) 75%, transparent 115%);
+  max-height: 136px;
+  mask-image: linear-gradient(to bottom, var(--mask-opaque) 0%, var(--mask-opaque) 58%, transparent 100%);
+  -webkit-mask-image: linear-gradient(to bottom, var(--mask-opaque) 0%, var(--mask-opaque) 58%, transparent 100%);
 }
-.user-text-toggle {
-  display: flex; align-items: center; gap: 5px; margin-top: 8px;
-  padding: 3px 0; border: 0; background: transparent; color: var(--muted);
-  font-family: var(--font);
-  font-size: var(--chat-text-detail);
-  line-height: var(--leading-normal);
-  cursor: pointer;
-}
-.user-text-toggle:hover { color: var(--text); }
-.user-text-toggle:focus-visible { outline: 2px solid var(--focus-color); outline-offset: 3px; border-radius: var(--radius-control); }
-.user-text-toggle svg { width: var(--icon-xs); height: var(--icon-xs); transition: transform 160ms ease; }
-.user-text-toggle[aria-expanded="true"] svg { transform: rotate(180deg); }
-@media (prefers-reduced-motion: reduce) { .user-text-toggle svg { transition: none; } }

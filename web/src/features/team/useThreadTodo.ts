@@ -4,6 +4,7 @@ import type { TeamThreadEvent } from '../../types/team';
 import { errorText } from '../../shared/lib/error-text';
 import {
   dedupeSupersededHistoryPlans,
+  extractStreamingTurnTodo,
   summarizeThreadTodoBadge,
   synthesizeHistoryFromEvents,
   todoDetailsFromPayload,
@@ -54,18 +55,18 @@ export function useThreadTodo({
   const [error, setError] = useState('');
   const reqSeqRef = useRef(0);
 
-  const fallbackRef = useRef<{ key: string; value: TodoDetails | null }>({ key: '', value: null });
-  const fallbackCurrent = useMemo<TodoDetails | null>(() => {
-    let parsed: TodoDetails | null = null;
+  const streamingTurnId = useMemo(() => {
     for (let i = events.length - 1; i >= 0; i -= 1) {
       const ev = events[i];
       if (ev.kind !== 'agent_turn') continue;
-      const candidate = todoDetailsFromPayload(ev.payload?.todos);
-      if (candidate) {
-        parsed = candidate;
-        break;
-      }
+      return ev.payload?.streaming ? ev.id : '';
     }
+    return '';
+  }, [events]);
+
+  const fallbackRef = useRef<{ key: string; value: TodoDetails | null }>({ key: '', value: null });
+  const fallbackCurrent = useMemo<TodoDetails | null>(() => {
+    const parsed = extractStreamingTurnTodo(events);
     const key = todoDetailsKey(parsed);
     if (key === fallbackRef.current.key) return fallbackRef.current.value;
     fallbackRef.current = { key, value: parsed };
@@ -189,9 +190,15 @@ export function useThreadTodo({
   }, [effectiveId, refresh]);
 
   useEffect(() => {
+    if (streamingTurnId) {
+      setLiveCurrent((prev) => (prev?.scope === 'goal' ? prev : null));
+    }
+  }, [streamingTurnId]);
+
+  useEffect(() => {
     if (!effectiveId) return;
     void refresh();
-  }, [effectiveId, todoEventSig, isRunning, drawerOpen, refresh]);
+  }, [effectiveId, todoEventSig, isRunning, streamingTurnId, drawerOpen, refresh]);
 
   useEffect(() => {
     if (!effectiveId || !window.piApi?.onConversationEvent) return undefined;

@@ -1,6 +1,8 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { ArrowRight, FileCode2, RotateCcw, ShieldAlert, StickyNote } from 'lucide-react';
 import { BoardProgressDiagram } from './BoardProgressDiagram';
+import type { ProgressTodo } from './board-progress';
+import { resolveRoundProgressTodos } from './thread-todo';
 import { MarkdownAnswer } from './BoardAnswerPanels';
 import { BoardAnswerFiles, type BoardChanges } from './BoardAnswerFiles';
 import { Markdown } from '../../shared/markdown/Markdown';
@@ -249,6 +251,7 @@ export function BoardReading({
   threadId,
   round,
   live,
+  liveTodos,
   preview = false,
   changes,
   images,
@@ -265,6 +268,7 @@ export function BoardReading({
   threadId?: string;
   round: BoardRound;
   live: boolean;
+  liveTodos?: ProgressTodo[];
   preview?: boolean;
   changes?: BoardChanges;
   images?: Record<string, string>;
@@ -288,7 +292,12 @@ export function BoardReading({
   const latestTools = event ? readingTools([event]) : [];
   const tools = events.length > 1 ? [...readingTools(events.slice(0, -1)), ...latestTools] : latestTools;
   const activeTool = live ? latestTools.slice().reverse().find(tool => tool.status === 'running') : undefined;
-  const todos = Array.isArray(event?.payload.todos) ? event.payload.todos : undefined;
+  const todos = resolveRoundProgressTodos({
+    live,
+    status: round.status,
+    attempts: events,
+    liveTodos,
+  });
   const activity = activeTool ? readingToolLabel(activeTool) : phases[round.status];
   const work = live || Boolean(phases[round.status]);
   const recent = evidence.at(-1);

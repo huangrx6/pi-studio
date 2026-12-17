@@ -15,6 +15,7 @@ import {
   GitBranchPlus,
   GitMerge,
   GitPullRequestArrow,
+  History,
   Pencil,
   Plus,
   RefreshCw,
@@ -26,6 +27,7 @@ import type {
   GitBranches,
   GitCheckout,
   GitCheckoutAction,
+  GitCommit,
   GitWorkspaceStatus,
 } from '../../types/git-types';
 import { ActionMenu, type ActionMenuBounds, type MenuAction } from '../../shared/ui/ActionMenu';
@@ -41,10 +43,12 @@ import { gitChangedEvent } from './useGitTools';
 import { GitRepositoryPicker } from './GitRepositoryPicker';
 import { BranchIcon } from './git-icons';
 import { worktreeAvailability, worktreeName } from './worktree-label';
+import { StatusBarGitHistory } from './StatusBarGitHistory';
 import type { useWorkspaceRepositories } from './useWorkspaceRepositories';
 import './styles/statusbar-git-chip.css';
 
 const WorktreesDialog = lazy(() => import('./WorktreesDialog'));
+const GitCommitDiffDialog = lazy(() => import('./GitCommitDiffDialog'));
 
 type StatusBarGitChipProps = {
   cwd: string;
@@ -79,6 +83,12 @@ export function StatusBarGitChip({
 }: StatusBarGitChipProps) {
   const toast = useToast();
   const [open, setOpen] = useState(false);
+  const [activeTab, setActiveTab] = useState<'branches' | 'history'>('branches');
+  const [historyBranchFilter, setHistoryBranchFilter] = useState<string>('__current__');
+  const [selectedCommitHash, setSelectedCommitHash] = useState('');
+  const [historyRefreshSeq, setHistoryRefreshSeq] = useState(0);
+  const [loadingHistory, setLoadingHistory] = useState(false);
+  const [commitDiff, setCommitDiff] = useState<{ commit: GitCommit; filePath?: string } | null>(null);
   const [worktreesOpen, setWorktreesOpen] = useState(false);
   const [branchesData, setBranchesData] = useState<GitBranches | null>(null);
   const [loadingBranches, setLoadingBranches] = useState(false);
@@ -96,6 +106,10 @@ export function StatusBarGitChip({
   branchMenuRef.current = branchMenu;
   const promptRef = useRef<InlinePrompt | null>(null);
   promptRef.current = prompt;
+  const selectedCommitHashRef = useRef('');
+  selectedCommitHashRef.current = selectedCommitHash;
+  const commitDiffOpenRef = useRef(false);
+  commitDiffOpenRef.current = Boolean(commitDiff);
 
   const panelId = useId();
   const headingId = useId();
@@ -123,18 +137,25 @@ export function StatusBarGitChip({
 
   useEffect(() => {
     setBranchesData(null);
+    setSelectedCommitHash('');
+    setHistoryBranchFilter('__current__');
+    setCommitDiff(null);
   }, [cwd, repoId]);
 
   useEffect(() => {
     if (!open) {
       setBranchMenu(null);
       setPrompt(null);
+      setSelectedCommitHash('');
       return;
     }
     setQuery('');
     setPrompt(null);
     setBranchMenu(null);
     void loadBranches();
+    if (activeTab === 'history') {
+      setHistoryRefreshSeq((n) => n + 1);
+    }
   }, [open, loadBranches]);
 
   useLayoutEffect(() => {
@@ -162,19 +183,24 @@ export function StatusBarGitChip({
     if (!open) return;
     const raf = window.requestAnimationFrame(() => searchRef.current?.focus({ preventScroll: true }));
     const onOutside = (event: Event) => {
+      if (commitDiffOpenRef.current) return;
       const target = event.target as HTMLElement | null;
       if (hostRef.current?.contains(target)) return;
-      if (target?.closest?.('.git-action-menu, .action-menu')) return;
+      if (target?.closest?.('.git-action-menu, .action-menu, .detail-overlay')) return;
       setBranchMenu(null);
       setOpen(false);
     };
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape' && !event.isComposing) {
-        if (branchMenuRef.current) return;
+        if (commitDiffOpenRef.current || branchMenuRef.current) return;
         event.preventDefault();
         event.stopPropagation();
         if (promptRef.current) {
           setPrompt(null);
+          return;
+        }
+        if (selectedCommitHashRef.current) {
+          setSelectedCommitHash('');
           return;
         }
         setOpen(false);
@@ -347,9 +373,21 @@ export function StatusBarGitChip({
     }
 
     items.push({
+      label: '查看提交历史',
+      icon: History,
+      dividerBefore: true,
+      run: () => {
+        setBranchMenu(null);
+        setPrompt(null);
+        setSelectedCommitHash('');
+        setHistoryBranchFilter(branch.name);
+        setActiveTab('history');
+      },
+    });
+
+    items.push({
       label: '从此分支新建分支…',
       icon: GitBranchPlus,
-      dividerBefore: true,
       disabled: busy,
       run: () => {
         setBranchMenu(null);
@@ -562,7 +600,7 @@ export function StatusBarGitChip({
         <PopoverSurface
           ref={panelRef}
           id={panelId}
-          className={`statusbar-git-panel${placement.below ? ' is-below' : ''}`}
+          className={`statusbar-git-panel${placement.below ? ' is-below' : ''}${activeTab === 'history' ? ' is-history' : ''}`}
           style={{ maxHeight: placement.maxHeight }}
           role="dialog"
           aria-labelledby={headingId}
@@ -575,10 +613,17 @@ export function StatusBarGitChip({
               <button
                 type="button"
                 className="popover-close statusbar-git-refresh"
-                aria-label="刷新分支"
-                title="刷新分支"
-                disabled={loadingBranches}
-                onClick={() => { void onRefresh(); void loadBranches(); }}
+                aria-label={activeTab === 'history' ? '刷新提交历史' : '刷新分支'}
+                title={activeTab === 'history' ? '刷新提交历史' : '刷新分支'}
+                disabled={activeTab === 'history' ? loadingHistory : loadingBranches}
+                onClick={() => {
+                  void onRefresh();
+                  if (activeTab === 'history') {
+                    setHistoryRefreshSeq((n) => n + 1);
+                  } else {
+                    void loadBranches();
+                  }
+                }}
               >
                 <RefreshCw size={12} />
               </button>
@@ -597,7 +642,54 @@ export function StatusBarGitChip({
             </div>
           )}
 
-          <div className="statusbar-git-quick-actions" role="toolbar" aria-label="快捷 Git 操作">
+          <div className="statusbar-git-tabs" role="tablist" aria-label="Git 面板视图">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'branches'}
+              className={activeTab === 'branches' ? 'is-active' : undefined}
+              onClick={() => {
+                setBranchMenu(null);
+                setActiveTab('branches');
+              }}
+            >
+              <GitBranch size={12} aria-hidden="true" />
+              <span>分支</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'history'}
+              className={activeTab === 'history' ? 'is-active' : undefined}
+              onClick={() => {
+                setBranchMenu(null);
+                setPrompt(null);
+                setActiveTab('history');
+              }}
+            >
+              <History size={12} aria-hidden="true" />
+              <span>提交历史</span>
+            </button>
+          </div>
+
+          {activeTab === 'history' ? (
+            <StatusBarGitHistory
+              cwd={cwd}
+              repository={repoId}
+              branchFilter={historyBranchFilter}
+              refreshSeq={historyRefreshSeq}
+              selectedHash={selectedCommitHash}
+              onBranchFilterChange={(next) => {
+                setSelectedCommitHash('');
+                setHistoryBranchFilter(next);
+              }}
+              onSelectHash={setSelectedCommitHash}
+              onOpenCommitDiff={(commit, filePath) => setCommitDiff({ commit, filePath })}
+              onLoadingChange={setLoadingHistory}
+            />
+          ) : (
+            <>
+              <div className="statusbar-git-quick-actions" role="toolbar" aria-label="快捷 Git 操作">
             <button
               type="button"
               title="获取远程更新 (Fetch All)"
@@ -743,20 +835,22 @@ export function StatusBarGitChip({
             )}
           </div>
 
-          {dirtyCount > 0 && (
-            <div className="statusbar-git-dirty-bar">
-              <FilePenLine size={12} aria-hidden="true" />
-              <span>{status.groupedUntracked ? `至少 ${dirtyCount}` : dirtyCount} 项未提交修改</span>
-              <button
-                type="button"
-                className="statusbar-git-dirty-stash"
-                disabled={!branchesData || Boolean(busyAction) || loadingBranches}
-                onClick={() => setPrompt({ kind: 'stash', value: '' })}
-              >
-                <Archive size={12} aria-hidden="true" />
-                <span>Stash</span>
-              </button>
-            </div>
+              {dirtyCount > 0 && (
+                <div className="statusbar-git-dirty-bar">
+                  <FilePenLine size={12} aria-hidden="true" />
+                  <span>{status.groupedUntracked ? `至少 ${dirtyCount}` : dirtyCount} 项未提交修改</span>
+                  <button
+                    type="button"
+                    className="statusbar-git-dirty-stash"
+                    disabled={!branchesData || Boolean(busyAction) || loadingBranches}
+                    onClick={() => setPrompt({ kind: 'stash', value: '' })}
+                  >
+                    <Archive size={12} aria-hidden="true" />
+                    <span>Stash</span>
+                  </button>
+                </div>
+              )}
+            </>
           )}
 
           <footer className="statusbar-git-footer">
@@ -800,6 +894,18 @@ export function StatusBarGitChip({
           items={buildBranchMenuItems(branchMenu.branch)}
           onClose={() => setBranchMenu(null)}
         />
+      )}
+
+      {commitDiff && (
+        <Suspense fallback={null}>
+          <GitCommitDiffDialog
+            cwd={cwd}
+            repository={repoId}
+            commit={commitDiff.commit}
+            initialFilePath={commitDiff.filePath}
+            onClose={() => setCommitDiff(null)}
+          />
+        </Suspense>
       )}
 
       {worktreesOpen && (

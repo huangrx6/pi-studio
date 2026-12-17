@@ -2,6 +2,9 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   dedupeSupersededHistoryPlans,
+  extractStreamingTurnTodo,
+  progressTodosFromDetails,
+  resolveRoundProgressTodos,
   summarizeThreadTodoBadge,
   synthesizeHistoryFromEvents,
   todoDetailsFromPayload,
@@ -122,4 +125,125 @@ test('dedupeSupersededHistoryPlans hides older ended 0/N duplicate plans while p
 
   const deduped = dedupeSupersededHistoryPlans([completedPlan, abortedDuplicate, distinctAborted]);
   assert.deepEqual(deduped.map((p) => p.planId), [2, 0]);
+});
+
+test('extractStreamingTurnTodo never bleeds a previous finished turn checklist into a new streaming turn', () => {
+  const prevDoneTurn = {
+    id: 'a1',
+    threadId: 't1',
+    kind: 'agent_turn',
+    content: '已完成',
+    payload: {
+      todos: [
+        { id: 1, title: '上一轮任务 1', status: 'completed' },
+        { id: 2, title: '上一轮任务 2', status: 'completed' },
+      ],
+    },
+    resolved: true,
+    createdAt: 1000,
+  };
+  const newThinkingTurn = {
+    id: 'a2',
+    threadId: 't1',
+    kind: 'agent_turn',
+    content: '',
+    payload: {
+      streaming: true,
+      thinking: 'Let me analyze the third round review...',
+    },
+    resolved: false,
+    createdAt: 2000,
+  };
+
+  assert.equal(extractStreamingTurnTodo([prevDoneTurn, newThinkingTurn]), null);
+
+  const newTurnWithOwnTodo = {
+    ...newThinkingTurn,
+    payload: {
+      ...newThinkingTurn.payload,
+      todos: [{ id: 3, title: '本轮新任务', status: 'in_progress' }],
+    },
+  };
+  const active = extractStreamingTurnTodo([prevDoneTurn, newTurnWithOwnTodo]);
+  assert.ok(active);
+  assert.equal(active.tasks.length, 1);
+  assert.equal(active.tasks[0].subject, '本轮新任务');
+});
+
+test('resolveRoundProgressTodos preserves tasks across retried attempts and syncs live durable todos', () => {
+  const attempt1 = {
+    id: 'a1',
+    threadId: 't1',
+    kind: 'agent_turn',
+    content: '',
+    payload: {
+      error: true,
+      todos: [
+        { id: 1, title: '修复并发恢复原子模占', status: 'in_progress' },
+        { id: 2, title: 'P1-2 降级期间已移除用户仍有成员读取权', status: 'pending' },
+      ],
+    },
+    resolved: true,
+    createdAt: 1000,
+  };
+  const attempt2RetryStreaming = {
+    id: 'a2',
+    threadId: 't1',
+    kind: 'agent_turn',
+    content: '',
+    payload: { streaming: true },
+    resolved: false,
+    createdAt: 2000,
+  };
+
+  // Live retry prefers durable liveTodos when available.
+  const liveTodos = progressTodosFromDetails({
+    schemaVersion: 2,
+    nextId: 4,
+    tasks: [
+      { id: 1, subject: '修复并发恢复原子模占', status: 'completed' },
+      { id: 2, subject: 'P1-2 降级期间已移除用户仍有成员读取权', status: 'in_progress' },
+      { id: 3, subject: '删除项', status: 'deleted' },
+    ],
+  });
+  assert.equal(liveTodos?.length, 2);
+  const fromLive = resolveRoundProgressTodos({
+    live: true,
+    status: 'working',
+    attempts: [attempt1, attempt2RetryStreaming],
+    liveTodos,
+  });
+  assert.deepEqual(fromLive?.map((t) => [t.title, t.status]), [
+    ['修复并发恢复原子模占', 'completed'],
+    ['P1-2 降级期间已移除用户仍有成员读取权', 'in_progress'],
+  ]);
+
+  // Live retry falls back to prior attempt of the same round before durable state arrives.
+  const fromPriorWhileLive = resolveRoundProgressTodos({
+    live: true,
+    status: 'working',
+    attempts: [attempt1, attempt2RetryStreaming],
+  });
+  assert.equal(fromPriorWhileLive?.length, 2);
+  assert.equal(fromPriorWhileLive?.[0].title, '修复并发恢复原子模占');
+
+  // Failed retry keeps prior attempt's unfinished todos visible.
+  const attempt2Failed = { ...attempt2RetryStreaming, payload: { error: true }, resolved: true };
+  const fromPriorWhenFailed = resolveRoundProgressTodos({
+    live: false,
+    status: 'failed',
+    attempts: [attempt1, attempt2Failed],
+  });
+  assert.equal(fromPriorWhenFailed?.length, 2);
+
+  // Answered retry without new todos does not resurrect stale unfinished todos from a failed attempt.
+  const attempt2Answered = { ...attempt2RetryStreaming, content: '已修复完成', payload: { streaming: false }, resolved: true };
+  assert.equal(
+    resolveRoundProgressTodos({
+      live: false,
+      status: 'answered',
+      attempts: [attempt1, attempt2Answered],
+    }),
+    undefined,
+  );
 });

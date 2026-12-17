@@ -6,6 +6,7 @@ import {
   Paperclip, PencilLine, Play, Quote, Settings2, Sparkles, Square, Trash2,
 } from 'lucide-react';
 import { BoardReading, type BoardReview } from './BoardReading';
+import type { ProgressTodo } from './board-progress';
 import { isReadingDiagramPending, latestReadingDiagram } from './board-reading';
 import { EmptyDrawing } from './BoardDrawingPen';
 import { BoardTurnDetail } from './BoardTurnDetail';
@@ -281,6 +282,7 @@ export function BoardTurn({
   cwd,
   title,
   live,
+  liveTodos,
   turnEvent,
   selectedId,
   inContext,
@@ -311,6 +313,7 @@ export function BoardTurn({
   cwd?: string;
   title: string;
   live: boolean;
+  liveTodos?: ProgressTodo[];
   turnEvent?: TeamThreadEvent;
   selectedId?: string;
   inContext?: boolean;
@@ -618,7 +621,7 @@ export function BoardTurn({
             pinnedToBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight <= 48;
           }}
         >
-          <BoardReading changes={changes} round={round} images={images} live={live} preview plan={planPreview}
+          <BoardReading changes={changes} round={round} images={images} live={live} liveTodos={liveTodos} preview plan={planPreview}
             review={review} onReview={() => setExpanded(true)}
             onSource={onSource} onOpenFile={onOpenFile} onCardAction={onCardAction} regenerating={regenerating}
             onRegenerate={round.turnId ? () => void regenerateDiagram() : undefined} cardState={round.drawing?.cardState} />
@@ -672,7 +675,7 @@ export function BoardTurn({
     {attaching && <BoardAttachDialog threadId={threadId} round={round} cwd={cwd} close={() => setAttaching(false)} />}
     {expanded && (
       <BoardTurnDetail changes={changes} title={singleLineTitle} plan={planPreview} review={review} round={round} turnEvent={turnEvent} threadId={threadId}
-        cwd={cwd} live={live} explicitFiles={explicitFiles} extractedPaths={extractedPaths} images={images}
+        cwd={cwd} live={live} liveTodos={liveTodos} explicitFiles={explicitFiles} extractedPaths={extractedPaths} images={images}
         initialView={openBoard ? 'diagram' : resolveBoardDetailInitialView({
           needsAttention,
           blueprint: blueprint && !planPreview,

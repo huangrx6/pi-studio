@@ -1,13 +1,18 @@
 import {
+  CheckCircle2,
   FileCode2,
   GitBranch,
+  LoaderCircle,
   RefreshCw,
+  Sparkles,
+  X,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { TurnDiffFile } from '../../types/chat-types';
 import type {
   ReviewAnnotation,
   ReviewSeverity,
+  TeamReviewProgress,
   TeamThread,
   TeamThreadDiff,
 } from '../../types/team';
@@ -23,6 +28,9 @@ export function TeamThreadDiffView({
   thread,
   diff,
   loading,
+  reviewProgress,
+  reviewResult,
+  onDismissReviewResult,
   selectedFilePath,
   onSelectFilePath,
   onRefreshDiff,
@@ -31,6 +39,9 @@ export function TeamThreadDiffView({
   thread: TeamThread;
   diff: TeamThreadDiff | null;
   loading: boolean;
+  reviewProgress?: TeamReviewProgress | null;
+  reviewResult?: { verdict: string; summary: string; notesCount: number } | null;
+  onDismissReviewResult?: () => void;
   selectedFilePath?: string;
   onSelectFilePath?: (filePath: string) => void;
   onRefreshDiff: () => Promise<void> | void;
@@ -41,6 +52,19 @@ export function TeamThreadDiffView({
   const [fileFilter, setFileFilter] = useState<'all' | 'annotated'>('all');
   const [internalSelected, setInternalSelected] = useState('');
   const [submittingBatch, setSubmittingBatch] = useState(false);
+  const [reviewElapsedSec, setReviewElapsedSec] = useState(0);
+
+  useEffect(() => {
+    if (!reviewProgress?.active) {
+      setReviewElapsedSec(0);
+      return;
+    }
+    const startedAt = reviewProgress.startedAt || Date.now();
+    const update = () => setReviewElapsedSec(Math.max(0, Math.floor((Date.now() - startedAt) / 1000)));
+    update();
+    const timer = window.setInterval(update, 1000);
+    return () => window.clearInterval(timer);
+  }, [reviewProgress?.active, reviewProgress?.startedAt]);
 
   const loadAnnotations = useCallback(async () => {
     if (!window.piApi?.reviewListAnnotations) return;
@@ -233,8 +257,70 @@ export function TeamThreadDiffView({
     );
   }
 
+  const formatElapsed = (sec: number) => {
+    const m = Math.floor(sec / 60);
+    const s = sec % 60;
+    return m > 0 ? `${m}分 ${String(s).padStart(2, '0')}秒` : `${s}秒`;
+  };
+
+  const reviewVerdictLabel = reviewResult
+    ? (reviewResult.verdict === 'approved' ? '审查通过' : reviewResult.verdict === 'changes_requested' ? '建议修改' : '已批注')
+    : '';
+
   return (
     <div className="t2-diff-shell">
+      {reviewProgress?.active ? (
+        <div className="t2-diff-review-banner is-running" role="status" aria-live="polite">
+          <LoaderCircle size={13} className="t2-spin" aria-hidden="true" />
+          <span className="t2-diff-review-title">
+            AI 代码初审{reviewProgress.reviewerName ? ` · ${reviewProgress.reviewerName}` : ''}
+          </span>
+          <span className="t2-diff-review-detail">
+            {reviewProgress.detail || '正在分析代码变更…'}
+          </span>
+          <span className="t2-diff-review-meta">
+            {(reviewProgress.filesCount ?? files.length) > 0 && `${reviewProgress.filesCount ?? files.length} 个文件`}
+            {reviewProgress.chars && reviewProgress.chars > 0 ? ` · ${reviewProgress.chars.toLocaleString()} 字` : ''}
+            {` · ${formatElapsed(reviewElapsedSec)}`}
+          </span>
+        </div>
+      ) : reviewResult ? (
+        <div
+          className={`t2-diff-review-banner is-done${reviewResult.verdict === 'approved' ? ' is-approved' : ''}`}
+          role="status"
+        >
+          {reviewResult.verdict === 'approved'
+            ? <CheckCircle2 size={13} aria-hidden="true" />
+            : <Sparkles size={13} aria-hidden="true" />}
+          <span className="t2-diff-review-title">AI 代码初审 · {reviewVerdictLabel}</span>
+          <span className="t2-diff-review-detail" title={reviewResult.summary}>
+            {reviewResult.summary}
+          </span>
+          {reviewResult.notesCount > 0 && (
+            <button
+              type="button"
+              className="t2-diff-review-action"
+              onClick={() => {
+                setFileFilter('annotated');
+                const firstAnnotated = files.find((f) => (annotationsByFile.get(f.path)?.length || 0) > 0);
+                if (firstAnnotated) selectFile(firstAnnotated.path);
+              }}
+            >
+              查看批注 ({reviewResult.notesCount})
+            </button>
+          )}
+          {onDismissReviewResult && (
+            <button
+              type="button"
+              className="t2-diff-review-close"
+              aria-label="关闭初审提示"
+              onClick={onDismissReviewResult}
+            >
+              <X size={12} />
+            </button>
+          )}
+        </div>
+      ) : null}
       <div className="t2-diff-layout">
         <aside className="t2-diff-files" aria-label="变更文件列表">
           <div className="t2-diff-files-head">

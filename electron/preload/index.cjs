@@ -315,6 +315,7 @@ contextBridge.exposeInMainWorld('piApi', {
   gitWorkspaceChanges: (cwd, repository) => ipcRenderer.invoke('pi:git-workspace-changes', cwd, repository),
   gitWorktree: (cwd, input) => ipcRenderer.invoke('pi:git-worktree', cwd, input),
   gitBranches: (cwd, repository) => ipcRenderer.invoke('pi:git-branches', cwd, repository),
+  gitWorkspaceRead: (cwd, input) => ipcRenderer.invoke('pi:git-workspace-read', cwd, input),
   gitCheckout: (cwd, input) => ipcRenderer.invoke('pi:git-checkout', cwd, input),
   gitRead: (id, input) => ipcRenderer.invoke('pi:git-read', id, input),
   gitWrite: (id, input) => ipcRenderer.invoke('pi:git-write', id, input),

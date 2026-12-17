@@ -1,6 +1,7 @@
 import type { TodoDetails, TodoHistoryPlan, TodoTask } from '../../types/chat-types.ts';
 import type { TeamThreadEvent } from '../../types/team.ts';
 import { summarizeTurnTodo } from '../conversation/tasks/turn-todo.ts';
+import type { ProgressTodo } from './board-progress.ts';
 
 function normalizeStatus(value: unknown): TodoTask['status'] {
   if (value === 'done' || value === 'completed') return 'completed';
@@ -49,6 +50,20 @@ export function todoDetailsFromPayload(rawTodos: unknown): TodoDetails | undefin
     tasks,
     nextId: maxId + 1,
   };
+}
+
+/**
+ * Extract fallback todos strictly from the currently streaming turn.
+ * Never walk back into older completed/stopped turns when a new turn has not created todos yet.
+ */
+export function extractStreamingTurnTodo(events: readonly TeamThreadEvent[]): TodoDetails | null {
+  for (let i = events.length - 1; i >= 0; i -= 1) {
+    const ev = events[i];
+    if (ev.kind !== 'agent_turn') continue;
+    if (!ev.payload?.streaming) return null;
+    return todoDetailsFromPayload(ev.payload?.todos) ?? null;
+  }
+  return null;
 }
 
 /** Build fallback todo history plans from thread events when durable todo history is unavailable. */
@@ -154,4 +169,72 @@ export function summarizeThreadTodoBadge(
   }
 
   return { total, done, hasInProgress, historyCount, badgeText, title };
+}
+
+/** Convert durable `TodoDetails` into board `ProgressTodo[]` items. */
+export function progressTodosFromDetails(details: TodoDetails | null | undefined): ProgressTodo[] | undefined {
+  if (!details || !Array.isArray(details.tasks) || details.tasks.length === 0) return undefined;
+  const items: ProgressTodo[] = [];
+  for (const task of details.tasks) {
+    if (!task || task.status === 'deleted' || task.archivedAt) continue;
+    const title = task.subject.trim();
+    if (!title) continue;
+    items.push({
+      id: task.id,
+      title,
+      status: task.status,
+      ...(task.activeForm ? { activeForm: task.activeForm } : {}),
+    });
+  }
+  return items.length > 0 ? items : undefined;
+}
+
+function progressTodosFromPayload(rawTodos: unknown): ProgressTodo[] | undefined {
+  if (!Array.isArray(rawTodos) || rawTodos.length === 0) return undefined;
+  const items: ProgressTodo[] = [];
+  for (let i = 0; i < rawTodos.length; i += 1) {
+    const raw = rawTodos[i];
+    if (!raw || typeof raw !== 'object') continue;
+    const item = raw as Record<string, unknown>;
+    const status = typeof item.status === 'string' ? item.status : 'pending';
+    if (status === 'deleted') continue;
+    const title = String(item.title || item.subject || item.content || item.text || '').trim();
+    if (!title) continue;
+    const parsedId = Number(item.id);
+    items.push({
+      id: Number.isSafeInteger(parsedId) && parsedId > 0 ? parsedId : i + 1,
+      title,
+      status,
+      ...(typeof item.activeForm === 'string' && item.activeForm.trim() ? { activeForm: item.activeForm.trim() } : {}),
+    });
+  }
+  return items.length > 0 ? items : undefined;
+}
+
+/**
+ * Resolve board progress todos for a round:
+ * - While live, prefer durable live todos (keeps retried rounds synced with the active session checklist).
+ * - Otherwise use the latest attempt's todos, falling back to earlier attempts of the same round
+ *   while live or when the latest attempt has not settled as `answered`.
+ */
+export function resolveRoundProgressTodos(input: {
+  live: boolean;
+  status: string;
+  attempts?: readonly TeamThreadEvent[];
+  liveTodos?: readonly ProgressTodo[];
+}): ProgressTodo[] | undefined {
+  if (input.live && input.liveTodos && input.liveTodos.length > 0) {
+    return [...input.liveTodos];
+  }
+  const attempts = input.attempts || [];
+  const latest = attempts.at(-1);
+  const latestTodos = progressTodosFromPayload(latest?.payload?.todos);
+  if (latestTodos) return latestTodos;
+  if (input.live || input.status !== 'answered') {
+    for (let i = attempts.length - 2; i >= 0; i -= 1) {
+      const prior = progressTodosFromPayload(attempts[i]?.payload?.todos);
+      if (prior) return prior;
+    }
+  }
+  return undefined;
 }
