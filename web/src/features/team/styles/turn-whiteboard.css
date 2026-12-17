@@ -5,8 +5,8 @@
   position: relative;
   overflow: clip;
   isolation: isolate;
-  background: var(--wb-paper);
-  --wb-canvas: var(--studio-background);
+  background: var(--board-canvas);
+  --wb-canvas: var(--board-canvas);
   --wb-pen: var(--wb-ink);
 }
 .wb-viewport {
@@ -22,12 +22,13 @@
 }
 .wb-world { position: absolute; top: 0; left: 0; transform-origin: 0 0; }
 .wb-page { position: relative; isolation: isolate; }
-.wb-page .board-reading { gap: 20px; }
+.wb-page .board-reading { gap: 16px; }
 .wb-page .reading-answer {
-  padding: 26px 30px;
+  padding: 22px 26px;
   border-radius: var(--radius-card);
-  border: 1px solid var(--divider);
-  background: var(--surface-canvas);
+  border: 1px solid var(--board-border);
+  background: var(--board-surface);
+  box-shadow: var(--board-shadow);
 }
 .wb-page .reading-diagram-bar {
   display: none;

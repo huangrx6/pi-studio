@@ -1,8 +1,9 @@
 .answer-insight {
   container: insight / inline-size;
-  background: var(--answer-bg);
-  border: 1px solid var(--divider);
-  border-radius: var(--radius-panel);
+  background: var(--board-surface, var(--surface));
+  border: 1px solid var(--board-border, var(--divider));
+  border-radius: var(--radius-card);
+  box-shadow: var(--board-shadow);
   padding: 14px 16px;
   overflow-wrap: anywhere;
   font-variant-numeric: tabular-nums;
@@ -47,14 +48,15 @@
 }
 .answer-insight article {
   min-width: 0;
-  padding: 12px 14px;
-  border-radius: var(--radius-card);
-  background: var(--surface-subtle);
+  padding: 11px 13px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--divider);
+  background: var(--board-surface-subtle, var(--surface-subtle));
 }
 .answer-insight article:last-child:nth-child(odd) { grid-column: 1 / -1; }
 .answer-insight article > div { min-height: 24px; }
-.answer-insight article strong { font: var(--weight-semibold) var(--text-body)/1.5 var(--font); margin-right: auto; }
-.answer-insight article p { color: var(--text-2); font: var(--font-body); margin: 5px 0 0; }
+.answer-insight article strong { font: var(--weight-semibold) var(--text-body)/1.45 var(--font); color: var(--text); margin-right: auto; }
+.answer-insight article p { color: var(--text-2); font: var(--font-label); margin: 5px 0 0; line-height: 1.55; }
 .studio-openui[data-preview] .answer-insight article p { font-size: var(--text-label); }
 
 .answer-checks [data-state=passed] { --ink: var(--success); }
@@ -66,7 +68,8 @@
 .answer-check-track span { height: 5px; background: var(--ink); border-radius: var(--radius-round); }
 .answer-check-track span[data-dim] { opacity: .2; }
 .answer-checks article {
-  background: linear-gradient(115deg, color-mix(in srgb, var(--ink) 7%, transparent), transparent), var(--surface-subtle);
+  background: var(--board-surface-subtle, var(--surface-subtle));
+  border-left: 3px solid var(--ink);
 }
 .answer-checks article span { flex: none; color: var(--ink); font: var(--font-label); }
 .answer-checks article button { height: 26px; width: 26px; padding: 0; margin: -1px -5px; flex: none; }

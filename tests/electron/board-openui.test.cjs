@@ -22,11 +22,24 @@ test('inline and manual diagrams share evidence rules and numeric component sign
   }
 });
 
-test('OPENUI_PROMPT targets official openuiChatLibrary Card root', () => {
+test('OPENUI_PROMPT targets official openuiChatLibrary Card root and documents expanded dynamic components', () => {
   assert.match(OPENUI_PROMPT, /root = Card\(/);
   assert.match(OPENUI_PROMPT, /CardHeader/);
   assert.match(OPENUI_PROMPT, /FollowUpBlock/);
+  assert.match(OPENUI_PROMPT, /KpiStrip/);
+  assert.match(OPENUI_PROMPT, /ArchitectureFlow/);
+  assert.match(OPENUI_PROMPT, /Timeline/);
+  assert.match(OPENUI_PROMPT, /Stack\(/);
   assert.doesNotMatch(OPENUI_PROMPT, /root = Board\(/);
+});
+
+test('extractTitle falls back to ArchitectureFlow, Timeline, or CheckReport titles when no CardHeader exists', () => {
+  const flowOnly = [
+    'root = Stack([flow], "column", "m")',
+    'flow = ArchitectureFlow("核心请求拓扑", [FlowNode("a", "入口")])',
+  ].join('\n');
+  const scene = parseOpenUI(flowOnly);
+  assert.equal(scene.alt, '核心请求拓扑');
 });
 
 test('extracts fenced and raw official OpenUI programs during streaming and after completion', () => {

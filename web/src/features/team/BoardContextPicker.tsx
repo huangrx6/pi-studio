@@ -66,7 +66,7 @@ function ContextList({ rounds, completedRounds, pathRoundIds, customIds, disable
       </div>
     </div>
     <ul key={filter + ':' + term} className="board-context-list" aria-label="历史问答" data-scroll>
-      {visible.map(({ id, number, prompt, answer }) => (
+      {visible.map(({ id, number, prompt, answer, statusLabel, statusTone }) => (
         <li key={id} className="board-context-row" data-checked={selected.has(id)}>
           <button type="button" role="checkbox" aria-checked={selected.has(id)}
             disabled={disabled || (!selected.has(id) && selected.size >= MAX_CUSTOM_CONTEXT_TURNS)}
@@ -76,6 +76,7 @@ function ContextList({ rounds, completedRounds, pathRoundIds, customIds, disable
               <span className="board-context-question">
                 <span className="board-context-index">#{number}</span>
                 <span className="board-context-title">{excerpt(prompt, term)}</span>
+                {statusLabel && <span className={`board-context-status is-${statusTone || 'stopped'}`}>{statusLabel}</span>}
                 {path.has(id) && <GitFork size={13} aria-label="当前分支" />}
               </span>
               <span className="board-context-answer">{excerpt(answer, term)}</span>

@@ -8,7 +8,7 @@ const ROOT_RE = /^\s*root\s*=\s*(Card|Stack)\s*\(/m;
 const FENCED_OPENUI_RE = /(?:^|\n)[ \t]*(`{3,}|~{3,})[ \t]*(?:openui-lang|openui)\b[^\n]*\n([\s\S]*?)(?:\n[ \t]*\1[ \t]*(?=\n|$)|$)/i;
 
 function extractTitle(code) {
-  const header = code.match(/\b(?:CardHeader|InlineHeader)\s*\(\s*"((?:[^"\\]|\\.)*)"/);
+  const header = code.match(/\b(?:CardHeader|InlineHeader|ArchitectureFlow|Timeline|CheckReport|BranchMap)\s*\(\s*"((?:[^"\\]|\\.)*)"/);
   if (header) {
     try {
       const parsed = JSON.parse(`"${header[1]}"`);

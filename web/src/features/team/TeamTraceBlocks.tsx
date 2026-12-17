@@ -71,6 +71,45 @@ export function cleanToolCommandSummary(summary?: string): string {
   return inner.trim() || raw;
 }
 
+/**
+ * Strip repetitive shell prologue (export PATH=..., cd /worktree &&, set -euo pipefail)
+ * so the visible trace row leads with the actual command the user cares about.
+ */
+export function stripShellBoilerplate(command: string): string {
+  let text = command.replace(/\r?\n/g, ' ; ').replace(/\s+/g, ' ').trim();
+  let guard = 0;
+  while (guard < 6) {
+    guard += 1;
+    const next = text
+      .replace(/^export\s+[A-Za-z_][A-Za-z0-9_]*=(?:"[^"]*"|'[^']*'|[^\s;&]+)\s*(?:&&|;)?\s*/i, '')
+      .replace(/^(?:[A-Za-z_][A-Za-z0-9_]*=(?:"[^"]*"|'[^']*'|[^\s;&]+)\s+)+(?=[A-Za-z0-9_./-]+)/, '')
+      .replace(/^cd\s+(?:"[^"]*"|'[^']*'|[^\s;&]+)\s*(?:&&|;)\s*/i, '')
+      .replace(/^set\s+-[a-zA-Z]+(?:\s+-o\s+\w+)?\s*(?:&&|;)\s*/i, '')
+      .replace(/^source\s+(?:"[^"]*"|'[^']*'|[^\s;&]+)\s*(?:&&|;)\s*/i, '')
+      .trim();
+    if (!next || next === text) break;
+    text = next;
+  }
+  return text || command.trim();
+}
+
+function classifyShellIntent(cmd: string, isRunning: boolean): string {
+  const s = cmd.trim();
+  if (/(?:^|\s)(?:pytest|vitest|jest|mocha|cargo\s+test|go\s+test|pnpm\s+test|npm\s+test|node\s+--test)\b/i.test(s)) {
+    return isRunning ? '正在测试' : '运行测试';
+  }
+  if (/(?:^|\s)(?:tsc|vite\s+build|pnpm\s+(?:run\s+)?build|npm\s+run\s+build|ruff|eslint|mypy|cargo\s+check|cargo\s+build)\b/i.test(s)) {
+    return isRunning ? '正在检查' : '检查与构建';
+  }
+  if (/^git\s+(?:status|diff|log|show|branch|rev-parse|ls-files)\b/i.test(s)) {
+    return isRunning ? '正在查 Git' : 'Git 检查';
+  }
+  if (/^(?:rg|grep|ag|fd|find)\b/i.test(s)) {
+    return isRunning ? '正在检索' : '检索代码';
+  }
+  return '';
+}
+
 const SHELL_CMD_HEAD_RE = /^(?:git|find|ls|rg|grep|ag|fd|cat|head|tail|sed|awk|wc|sort|uniq|cut|tr|xargs|echo|printf|pwd|cd|mkdir|rm|cp|mv|chmod|chown|touch|ln|stat|file|which|whereis|env|export|ifconfig|ip|lsof|ps|kill|pkill|curl|wget|ssh|scp|rsync|tar|zip|unzip|open|pbcopy|pbpaste|defaults|xcodebuild|xcrun|swift|swiftc|pod|carthage|pnpm|npm|npx|yarn|bun|node|deno|tsx|tsc|vitest|jest|eslint|prettier|python|python3|pip|pip3|uv|pytest|poetry|ruff|mypy|go|cargo|rustc|make|cmake|docker|kubectl|gh|brew|sqlite3|psql|redis-cli|sh|bash|zsh)\b/i;
 
 function looksLikeShellCommand(text: string): boolean {
@@ -293,11 +332,13 @@ export function parseRoomToolDisplay(
   }
 
   if (icon === 'command') {
+    const cleanCmd = command ? stripShellBoilerplate(command) : '';
+    const intent = cleanCmd ? classifyShellIntent(cleanCmd, isRunning) : '';
     return {
       icon,
-      prefix: '',
+      prefix: intent,
       command: command || undefined,
-      detail: compactText(command || '执行命令', 78),
+      detail: compactText(cleanCmd || '执行命令', intent ? 66 : 78),
     };
   }
 
@@ -1094,9 +1135,80 @@ export function TeamWorkstreamBlock({
   const [expandedSteps, setExpandedSteps] = useState<Record<string, boolean>>({});
 
   const steps = useMemo(
-    () => normalizeTraceSteps(rawSteps, thinking, toolCalls, isStreaming, hasText),
+    () => normalizeTraceSteps(rawSteps, thinking, toolCalls, isStreaming, hasText)
+      .filter((step) => !(step.kind === 'tool' && step.name.trim().toLowerCase() === 'todo')),
     [rawSteps, thinking, toolCalls, isStreaming, hasText],
   );
+
+  type StepEntry = { step: Exclude<RoomTraceStep, { kind: 'text' }>; index: number };
+  type ClusteredItem =
+    | { kind: 'single'; entry: StepEntry }
+    | { kind: 'cluster'; key: string; entries: StepEntry[]; label: string };
+
+  const clusterStepEntries = (entries: StepEntry[]): ClusteredItem[] => {
+    const isReadOnlyTool = (entry: StepEntry): boolean => {
+      if (entry.step.kind !== 'tool') return false;
+      if (entry.step.status === 'running' || entry.step.status === 'failed') return false;
+      const d = parseRoomToolDisplay(entry.step, false, cwd);
+      return d.icon === 'read' || d.icon === 'search' || d.icon === 'web';
+    };
+    const out: ClusteredItem[] = [];
+    let i = 0;
+    while (i < entries.length) {
+      if (!isReadOnlyTool(entries[i])) {
+        out.push({ kind: 'single', entry: entries[i] });
+        i += 1;
+        continue;
+      }
+      // Gather consecutive read/search tools (absorbing short transitional thinking between them).
+      const run: StepEntry[] = [entries[i]];
+      let j = i + 1;
+      while (j < entries.length) {
+        const cand = entries[j];
+        if (isReadOnlyTool(cand)) {
+          run.push(cand);
+          j += 1;
+        } else if (
+          cand.step.kind === 'thinking'
+          && cand.index !== steps.length - 1
+          && j + 1 < entries.length
+          && isReadOnlyTool(entries[j + 1])
+        ) {
+          run.push(cand);
+          j += 1;
+        } else {
+          break;
+        }
+      }
+      const toolCount = run.filter(r => r.step.kind === 'tool').length;
+      if (toolCount >= 3) {
+        let reads = 0;
+        let searches = 0;
+        let webs = 0;
+        for (const r of run) {
+          if (r.step.kind !== 'tool') continue;
+          const d = parseRoomToolDisplay(r.step, false, cwd);
+          if (d.icon === 'read') reads += 1;
+          else if (d.icon === 'search') searches += 1;
+          else if (d.icon === 'web') webs += 1;
+        }
+        const parts: string[] = [];
+        if (reads > 0) parts.push(`查阅 ${reads} 个文件`);
+        if (searches > 0) parts.push(`检索 ${searches} 次`);
+        if (webs > 0) parts.push(`联网 ${webs} 次`);
+        out.push({
+          kind: 'cluster',
+          key: `cluster-${run[0].step.id}-${run.length}`,
+          entries: run,
+          label: parts.join(' · ') || `查阅 ${toolCount} 项`,
+        });
+      } else {
+        for (const r of run) out.push({ kind: 'single', entry: r });
+      }
+      i = j;
+    }
+    return out;
+  };
 
   const timelineGroups = useMemo<WorkstreamTimelineGroup[]>(() => {
     const groups: WorkstreamTimelineGroup[] = [];
@@ -1246,7 +1358,33 @@ export function TeamWorkstreamBlock({
                     </div>
                   ) : (
                     <ol className="narrative-step-list" key={group.key}>
-                      {group.steps.map(({ step, index }) => renderWorkStep(step, index))}
+                      {clusterStepEntries(group.steps).map((item) => {
+                        if (item.kind === 'single') {
+                          return renderWorkStep(item.entry.step, item.entry.index);
+                        }
+                        const clusterOpen = Boolean(expandedSteps[item.key]);
+                        return (
+                          <li key={item.key} className={`narrative-step narrative-tool-step${clusterOpen ? ' is-open' : ''}`}>
+                            <button
+                              type="button"
+                              className="narrative-step-trigger"
+                              aria-expanded={clusterOpen}
+                              onClick={() => toggleStep(item.key)}
+                            >
+                              <span className="narrative-icon is-search" aria-hidden="true">
+                                <StepGlyph kind="search" />
+                              </span>
+                              <span className="narrative-step-prefix">{item.label}</span>
+                              <ChevronDown className="narrative-chevron" aria-hidden="true" />
+                            </button>
+                            {clusterOpen && (
+                              <ol className="narrative-step-list narrative-cluster-list">
+                                {item.entries.map(({ step, index }) => renderWorkStep(step, index))}
+                              </ol>
+                            )}
+                          </li>
+                        );
+                      })}
                     </ol>
                   )
                 ))}

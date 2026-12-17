@@ -1,56 +1,55 @@
-/* Only numbered topics with descriptions. Leave image and title-only lists alone. */
+/* Clean editorial list instead of forcing every numbered list into heavy 2-column gradient boxes. */
 .studio-openui[data-preview] { --topic-description-size: var(--text-label); }
 .studio-openui .openui-list-block:not(.openui-list-block--small):has(.openui-list-item-indicator-number):has(.openui-list-item-subtitle) {
-  container: answer-topics / inline-size;
-  display: grid;
-  align-items: stretch;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
-  @container answer-topics (max-width: 539px) {
-    .openui-list-item-wrapper { grid-column: 1 / -1; }
-  }
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  background: var(--board-surface, var(--surface));
+  border: 1px solid var(--board-border, var(--divider));
+  border-radius: var(--radius-card);
+  overflow: hidden;
   .openui-list-item-wrapper {
     --ink: var(--answer-accent);
     min-width: 0;
     border: 0;
     padding: 0;
   }
-  .openui-list-item-wrapper:nth-child(4n + 2) { --ink: var(--badge-violet); }
-  .openui-list-item-wrapper:nth-child(4n + 3) { --ink: var(--badge-teal); }
-  .openui-list-item-wrapper:nth-child(4n) { --ink: var(--badge-amber); }
-  .openui-list-item-wrapper:last-child:nth-child(odd) { grid-column: 1 / -1; }
+  .openui-list-item-wrapper + .openui-list-item-wrapper {
+    border-top: 1px solid var(--divider);
+  }
   .openui-list-item {
     flex: 1;
     display: grid;
     grid-template-columns: auto minmax(0, 1fr);
-    align-items: center;
-    align-content: start;
-    gap: 6px 8px;
-    padding: 12px 14px;
-    background: linear-gradient(115deg, color-mix(in srgb, var(--ink) 6%, transparent), transparent 85%), var(--answer-bg);
-    border: 1px solid var(--divider);
-    border-radius: var(--radius-card);
+    align-items: start;
+    gap: 3px 10px;
+    padding: 11px 14px;
+    background: transparent;
+    border: 0;
+    border-radius: 0;
     overflow-wrap: anywhere;
   }
   .openui-list-item-clickable { grid-template-columns: auto minmax(0, 1fr) fit-content(42%); }
-  .openui-list-item-clickable:is(:hover, :focus-visible) { border-color: var(--ink); }
+  .openui-list-item-clickable:is(:hover, :focus-visible) { background: var(--surface-hover); }
   .openui-list-item-indicator {
-    margin: 0;
+    margin: 1px 0 0;
     width: 22px;
     height: 22px;
-    border-radius: var(--radius-control);
-    background: color-mix(in srgb, var(--ink) 13%, transparent);
+    border-radius: var(--radius-round);
+    background: var(--accent-soft);
   }
   .openui-list-item-indicator-number {
     color: var(--ink);
-    font: var(--font-label);
+    font-size: var(--text-caption);
+    font-weight: var(--weight-semibold);
     font-variant-numeric: tabular-nums;
   }
   .openui-list-item-content-wrapper, .openui-list-item-content { display: contents; }
-  .openui-list-item-title { font: var(--weight-semibold) var(--text-body)/1.5 var(--font); }
+  .openui-list-item-title { font: var(--weight-semibold) var(--text-body)/1.45 var(--font); color: var(--text); }
   .openui-list-item-subtitle {
-    grid-column: 1 / -1;
-    font: var(--weight-regular) var(--topic-description-size, var(--text-body))/1.6 var(--font);
+    grid-column: 2 / -1;
+    color: var(--text-2);
+    font: var(--weight-regular) var(--topic-description-size, var(--text-label))/1.6 var(--font);
   }
   .openui-list-item-action { grid-area: 1 / 3; }
   .openui-list-item-action-label { font: var(--font-label); color: var(--answer-accent); }
@@ -80,19 +79,21 @@
   grid-template-columns: minmax(0, 1fr);
   gap: 4px;
   border-radius: var(--radius-card);
+  border: 1px solid color-mix(in srgb, var(--ink) 20%, var(--board-border, var(--divider)));
+  border-left: 3px solid var(--ink);
   padding: 11px 14px;
-  background: color-mix(in srgb, var(--ink) 8%, var(--answer-bg));
-  color: var(--text-2);
+  background: color-mix(in srgb, var(--ink) 6%, var(--board-surface, var(--surface)));
+  color: var(--text);
   font: var(--font-body);
   overflow-wrap: anywhere;
 }
 .answer-notice[data-tone=warning] { --ink: var(--warning); }
 .answer-notice[data-tone=error] { --ink: var(--error); }
 .answer-notice[data-tone=success] { --ink: var(--success); }
-.answer-notice[data-tone=neutral] { --ink: var(--text-2); }
+.answer-notice[data-tone=neutral] { --ink: var(--muted); }
 .answer-notice > strong { display: flex; align-items: center; gap: 7px; color: var(--ink); font-weight: var(--weight-semibold); }
-.answer-notice > strong svg { flex: none; width: 16px; height: 16px; }
-.answer-notice .openui-markdown-renderer :is(p, li) { color: var(--text-2); }
+.answer-notice > strong svg { flex: none; width: 15px; height: 15px; }
+.answer-notice .openui-markdown-renderer :is(p, li) { color: var(--text); }
 
 .studio-openui .openui-inline-header-heading { font: var(--font-subtitle); }
 .studio-openui .openui-inline-header-description { font: var(--font-body); }

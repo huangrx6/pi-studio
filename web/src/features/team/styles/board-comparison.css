@@ -2,9 +2,10 @@
   --compare-a: var(--answer-accent);
   --compare-b: var(--badge-teal);
   overflow: hidden;
-  background: var(--answer-bg);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-panel);
+  background: var(--board-surface, var(--surface));
+  border: 1px solid var(--board-border, var(--border));
+  border-radius: var(--radius-card);
+  box-shadow: var(--board-shadow);
   overflow-wrap: anywhere;
 }
 .answer-compare[data-swapped] { --compare-a: var(--badge-teal); --compare-b: var(--answer-accent); }
@@ -12,20 +13,20 @@
   table-layout: fixed;
   width: 100%;
   border-collapse: collapse;
-  text-align: center;
-  color: var(--text-2);
+  text-align: left;
+  color: var(--text);
   font: var(--font-body);
 }
-.answer-compare th, .answer-compare td { padding: 12px 14px; vertical-align: middle; line-height: 1.6; }
-.answer-compare thead th { font: var(--font-subtitle); color: var(--text); }
+.answer-compare th, .answer-compare td { padding: 11px 14px; vertical-align: top; line-height: 1.55; }
+.answer-compare thead th { font: var(--font-subtitle); color: var(--text); vertical-align: middle; }
 .answer-compare thead th:first-child { --side: var(--compare-a); }
 .answer-compare thead th:last-child { --side: var(--compare-b); }
 .answer-compare thead th:not(:nth-child(2)) {
-  background: linear-gradient(0deg, transparent, color-mix(in srgb, var(--side) 12%, transparent));
+  background: var(--board-surface-subtle, var(--surface-subtle));
   box-shadow: inset 0 2px var(--side);
 }
-.answer-compare thead th:nth-child(2) { width: clamp(110px, 22%, 180px); }
-.answer-compare th:nth-child(2) { background: var(--surface-subtle); padding: 7px; }
+.answer-compare thead th:nth-child(2) { width: clamp(110px, 22%, 180px); text-align: center; }
+.answer-compare th:nth-child(2) { background: var(--board-surface-subtle, var(--surface-subtle)); padding: 7px; text-align: center; vertical-align: middle; }
 .answer-compare tbody tr, .answer-compare footer { border-top: 1px solid var(--divider); }
 .answer-compare tr[data-same] td { color: var(--muted); }
 .answer-compare tbody tr:is(:hover, :focus-within) { background: var(--surface-hover); }

@@ -406,7 +406,11 @@ export function BoardReading({
           )}
         </section>
       )
-    ) : !live && !plan && !delivered ? answerBlock : null}
+    ) : !live && !plan && !delivered ? (
+      answerBlock || (round.status === 'failed' && typeof event?.payload?.error === 'string' && event.payload.error.trim()
+        ? <div className="reading-terminal-error" role="alert">{event.payload.error.trim()}</div>
+        : null)
+    ) : null}
     {!plan && !delivered && <BoardAnswerFiles changes={changes} tools={latestTools} preview={preview} snapshot={round.diff} />}
 
     {!preview && threadId && answer?.id && !live && (

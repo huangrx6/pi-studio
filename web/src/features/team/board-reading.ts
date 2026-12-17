@@ -151,10 +151,24 @@ export function activitySummary(name?: string) {
   return (name && READING_ACTIONS[name]) || '执行中';
 }
 
+const SENTINEL_STOP_NOTICES = new Set([
+  '执行已手动停止',
+  '已停止执行',
+  '上次生成因应用重启而中断。',
+  '已完成本轮执行',
+]);
+
 export function extractPublicFinalText(event?: TeamThreadEvent, fallback = ''): string {
   const finalContent = typeof event?.payload?.finalContent === 'string' ? event.payload.finalContent.trim() : '';
   if (finalContent) return finalContent;
-  return fallback || event?.content || '';
+  if (fallback.trim()) return fallback;
+  if (event?.payload?.hasAnswer === false) return '';
+  const raw = String(event?.content || '').trim();
+  if (!raw) return '';
+  if ((event?.payload?.stopped || event?.payload?.interrupted || event?.payload?.cancelled) && SENTINEL_STOP_NOTICES.has(raw)) {
+    return '';
+  }
+  return raw;
 }
 
 /**

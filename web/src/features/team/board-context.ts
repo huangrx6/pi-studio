@@ -28,13 +28,55 @@ export function changeContextSelection(
     ? null : ordered;
 }
 
-export function contextEntries(rounds: readonly BoardRound[], completed: readonly BoardRound[]) {
+const STATUS_BADGE: Partial<Record<BoardRound['status'], { label: string; tone: 'stopped' | 'error' | 'running' }>> = {
+  stopped: { label: '已停止', tone: 'stopped' },
+  interrupted: { label: '已中断', tone: 'stopped' },
+  cancelled: { label: '已取消', tone: 'stopped' },
+  failed: { label: '失败', tone: 'error' },
+  empty: { label: '无正文', tone: 'stopped' },
+  preparing: { label: '准备中', tone: 'running' },
+  submitted: { label: '已提交', tone: 'running' },
+  thinking: { label: '思考中', tone: 'running' },
+  working: { label: '执行中', tone: 'running' },
+  writing: { label: '输出中', tone: 'running' },
+  running: { label: '运行中', tone: 'running' },
+};
+
+function summarizeIncompleteRound(round: BoardRound): string {
+  const parts: string[] = [];
+  const latest = round.attempts?.at(-1);
+  const rawTodos = Array.isArray(latest?.payload?.todos) ? latest.payload.todos : [];
+  if (rawTodos.length > 0) {
+    const visible = rawTodos.filter((t: Record<string, unknown>) => t && t.status !== 'deleted');
+    const done = visible.filter((t: Record<string, unknown>) => t.status === 'completed' || t.status === 'done').length;
+    if (visible.length > 0) parts.push(`任务 ${done}/${visible.length}`);
+  }
+  const activity = Array.isArray(latest?.payload?.activity) ? latest.payload.activity : [];
+  if (activity.length > 0) parts.push(`${activity.length} 次工具调用`);
+  if (round.diff) parts.push(round.diff);
+  const cleanSource = round.source.replace(/^[#>*\s-]+/, '').replace(/\*\*|`/g, '').replace(/\s+/g, ' ').trim();
+  if (cleanSource) parts.push(cleanSource);
+  if (parts.length > 0) return parts.join(' · ');
+  return STATUS_BADGE[round.status]?.label ? `${STATUS_BADGE[round.status]!.label}（可引用当前执行现场）` : '可引用当前执行现场';
+}
+
+export function contextEntries(rounds: readonly BoardRound[], referenceable: readonly BoardRound[]) {
   const numbers = new Map(rounds.map((r, i) => [r.id, i + 1]));
-  return completed.map(round => {
+  return referenceable.map(round => {
     const number = numbers.get(round.id)!;
     const prompt = readableComposerReferences(round.prompt).replace(/\s+/g, ' ').trim() || '第 ' + number + ' 轮';
-    const answer = round.source.replace(/^[#>*\s-]+/, '').replace(/\*\*|`/g, '').replace(/\s+/g, ' ').trim();
-    return { id: round.id, number, prompt, answer };
+    const badge = round.status === 'answered' ? undefined : STATUS_BADGE[round.status];
+    const cleanAnswer = round.source.replace(/^[#>*\s-]+/, '').replace(/\*\*|`/g, '').replace(/\s+/g, ' ').trim();
+    const answer = round.status === 'answered' && cleanAnswer ? cleanAnswer : summarizeIncompleteRound(round);
+    return {
+      id: round.id,
+      number,
+      prompt,
+      answer,
+      status: round.status,
+      statusLabel: badge?.label,
+      statusTone: badge?.tone,
+    };
   }).reverse();
 }
 

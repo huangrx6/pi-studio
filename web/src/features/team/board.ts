@@ -143,7 +143,12 @@ export function canDrawRound(round: BoardRound) {
   return round.status === 'answered' && Boolean(round.turnId && round.source.trim());
 }
 
-/** Walk `parentId` pointers from `targetRoundId` to the root, returning settled round IDs in root -> target order. */
+/** Any round that has started an agent turn (including stopped/interrupted/failed/running) can be cited in context. */
+export function canReferenceRound(round: BoardRound) {
+  return Boolean(round.turnId);
+}
+
+/** Walk `parentId` pointers from `targetRoundId` to the root, returning referenceable round IDs in root -> target order. */
 export function roundAncestorIds(rounds: readonly BoardRound[], targetRoundId?: string): string[] {
   if (!targetRoundId) return [];
   const byId = new Map(rounds.map(r => [r.id, r]));
@@ -154,7 +159,7 @@ export function roundAncestorIds(rounds: readonly BoardRound[], targetRoundId?: 
     visited.add(cursor);
     const round = byId.get(cursor);
     if (!round) break;
-    if (canDrawRound(round)) chain.push(round.id);
+    if (canReferenceRound(round)) chain.push(round.id);
     cursor = round.parentId;
   }
   return chain.reverse();
@@ -342,7 +347,7 @@ export function projectRounds(events: TeamThreadDetail['events']) {
       : data.continuation === 'exact'
         ? 'exact'
         : 'branch';
-    if (canDrawRound(round)) previous = round;
+    if (canReferenceRound(round)) previous = round;
   }
   return rounds;
 }

@@ -1256,6 +1256,35 @@
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 19px;
 }
 .board-context-question svg { color: var(--accent); flex: none; }
+.board-context-status {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: var(--radius-chip);
+  border: 1px solid var(--border);
+  background: var(--control-bg);
+  color: var(--muted);
+  font-size: var(--text-caption);
+  font-weight: var(--weight-medium);
+  line-height: 1;
+}
+.board-context-status.is-stopped {
+  border-color: var(--warning-border);
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+.board-context-status.is-error {
+  border-color: var(--error-border);
+  background: var(--error-soft);
+  color: var(--error);
+}
+.board-context-status.is-running {
+  border-color: var(--accent-soft-border);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
 .board-context-copy mark { background: var(--warning-soft); color: var(--text); font-weight: var(--weight-semibold); }
 .board-context-locate:hover, .board-context-search button:hover { background: var(--surface); color: var(--accent); }
 .board-context-empty {
@@ -1560,7 +1589,7 @@
 
 /* Spacious Node Detail Reading Modal */
 .board-modal.board-detail-modal {
-  --board-detail-gutter: 24px;
+  --board-detail-gutter: 16px;
   width: min(1240px, 94vw);
   height: min(90vh, 900px);
   max-width: 94vw;
@@ -1598,8 +1627,9 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 12px var(--board-detail-gutter);
+  gap: 10px;
+  min-height: 42px;
+  padding: 6px var(--board-detail-gutter);
   border-bottom: 1px solid var(--divider);
   background: var(--surface);
   flex-shrink: 0;
@@ -1607,9 +1637,9 @@
 .board-detail-title {
   min-width: 0;
   flex: 1 1 auto;
-  max-width: min(100%, 420px);
+  max-width: min(100%, 460px);
   margin-right: auto;
-  font-size: var(--text-subtitle);
+  font-size: var(--text-body);
   font-weight: var(--weight-semibold);
   color: var(--text);
   line-height: 1.35;
@@ -1628,15 +1658,15 @@
 .board-modal.board-detail-modal .board-detail-actions {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 3px;
   flex-shrink: 0;
 }
 .board-modal.board-detail-modal :is(.board-detail-icon-btn, .board-detail-close) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 30px;
-  height: 30px;
+  width: 28px;
+  height: 28px;
   padding: 0;
   border: 0;
   border-radius: var(--radius-control);
@@ -1770,10 +1800,10 @@
   cursor: default;
 }
 .board-modal.board-detail-modal .board-detail-header .turn-status-badge {
-  height: 30px;
-  padding: 0 11px;
+  height: 28px;
+  padding: 0 10px;
   border-radius: var(--radius-control);
-  font-size: var(--text-label);
+  font-size: var(--text-caption);
   box-sizing: border-box;
   flex-shrink: 0;
   white-space: nowrap;
@@ -1783,7 +1813,7 @@
   align-items: center;
   flex-shrink: 0;
   gap: 2px;
-  height: 30px;
+  height: 28px;
   padding: 2px;
   margin-right: 4px;
   box-sizing: border-box;
@@ -1796,13 +1826,13 @@
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  height: 24px;
-  padding: 0 11px;
+  height: 22px;
+  padding: 0 10px;
   border: 0;
   border-radius: var(--radius-inner);
   background: transparent;
   color: var(--muted);
-  font-size: var(--text-label);
+  font-size: var(--text-caption);
   font-weight: var(--weight-medium);
   white-space: nowrap;
   cursor: pointer;

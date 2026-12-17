@@ -75,6 +75,15 @@
   --add: #1f8a4c;
   --del: #c0392b;
 
+  /* 画板图解专用表面阶梯：亮色通透白卡配淡灰底，深色清朗冷灰层级 */
+  --board-canvas: #f5f7fa;
+  --board-surface: #ffffff;
+  --board-surface-elevated: #ffffff;
+  --board-surface-subtle: #f3f5f8;
+  --board-border: rgb(15 23 42 / 9%);
+  --board-border-strong: rgb(15 23 42 / 16%);
+  --board-shadow: 0 1px 2px rgb(15 23 42 / 4%), 0 4px 12px rgb(15 23 42 / 3%);
+
   --bg: var(--surface-canvas);
   --surface: var(--surface-raised);
   --sidebar-bg: var(--surface-chrome);
@@ -364,6 +373,15 @@
   --tint-neutral: var(--surface-subtle);
   --add: #6fcf97;
   --del: #eb7070;
+
+  /* 画板图解专用表面阶梯：深色清朗冷灰，避免暗沉发灰 */
+  --board-canvas: #13151a;
+  --board-surface: #1b1e25;
+  --board-surface-elevated: #222630;
+  --board-surface-subtle: #161920;
+  --board-border: rgb(255 255 255 / 9%);
+  --board-border-strong: rgb(255 255 255 / 16%);
+  --board-shadow: 0 1px 3px rgb(0 0 0 / 24%), 0 6px 18px rgb(0 0 0 / 18%);
 
   --bg: var(--surface-canvas);
   --surface: var(--surface-raised);

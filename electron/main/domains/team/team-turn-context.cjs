@@ -3,7 +3,7 @@
 const { getStudioDatabase } = require('../../core/studio-db.cjs');
 const { collectProfileMentions, readableRoleMentions } = require('../subagents/index.cjs');
 const {
-  appendThreadEvent, getThreadEvent, isFinishedAnswer, latestTurnEvent, listThreadEvents, messageByRequest, nativeAnswerSession,
+  appendThreadEvent, getThreadEvent, isFinishedAnswer, isReferenceableAnswer, latestTurnEvent, listThreadEvents, messageByRequest, nativeAnswerSession,
 } = require('./team-thread-store.cjs');
 
 function expandRoleMentionsForExternalEngine(text) {
@@ -90,8 +90,8 @@ function readAnchor(anchor) {
 
 function checkedSource(thread, anchor) {
   const answer = getThreadEvent(anchor.answerEventId);
-  if (!isFinishedAnswer(answer) || answer.threadId !== thread.id || answer.id !== anchor.answerEventId) {
-    throw new Error('找不到当前线程中已完成的回答');
+  if (!isReferenceableAnswer(answer) || answer.threadId !== thread.id || answer.id !== anchor.answerEventId) {
+    throw new Error('找不到当前线程中可引用的回答');
   }
   const question = questionFor(answer);
   if ((question && (question.kind !== 'user_message' || question.threadId !== thread.id))
@@ -113,8 +113,8 @@ function readContextAnswerIds(thread, rawIds) {
     const id = rawId.trim();
     if (seen.has(id)) continue;
     const answer = getThreadEvent(id);
-    if (!isFinishedAnswer(answer) || answer.threadId !== thread.id) {
-      throw new Error('所选上下文包含不存在或未完成的回答');
+    if (!isReferenceableAnswer(answer) || answer.threadId !== thread.id) {
+      throw new Error('所选上下文包含不存在的回答');
     }
     seen.add(id);
     resolved.push(answer);
@@ -125,7 +125,7 @@ function readContextAnswerIds(thread, rawIds) {
 
 /**
  * Walk `parentAnswerEventId` links from `targetAnswerId` back to the root,
- * returning finished answer IDs in chronological (root -> target) order.
+ * returning referenceable answer IDs in chronological (root -> target) order.
  */
 function ancestorAnswerChain(threadId, targetAnswerId) {
   if (!targetAnswerId) return [];
@@ -138,7 +138,7 @@ function ancestorAnswerChain(threadId, targetAnswerId) {
     visited.add(cursorId);
     const ev = getThreadEvent(cursorId);
     if (!ev || ev.threadId !== threadId || ev.kind !== 'agent_turn') break;
-    if (isFinishedAnswer(ev)) chain.push(ev.id);
+    if (isReferenceableAnswer(ev)) chain.push(ev.id);
     const parentId = ev.payload?.parentAnswerEventId;
     cursorId = typeof parentId === 'string' && parentId ? parentId : null;
   }
@@ -176,7 +176,7 @@ function eventsForAnswerChain(threadId, answerIds) {
   const list = [];
   for (const id of answerIds) {
     const answer = getThreadEvent(id);
-    if (!answer || answer.threadId !== threadId || !isFinishedAnswer(answer)) continue;
+    if (!answer || answer.threadId !== threadId || !isReferenceableAnswer(answer)) continue;
     const question = questionFor(answer);
     if (question && question.content) list.push(question);
     list.push(answer);
@@ -233,7 +233,7 @@ function prepareThreadMessage(thread, input, active) {
   const parentAnswerEventId = from?.answerEventId
     ?? (contextAnswerIds !== undefined
       ? (contextAnswerIds.length > 0 ? contextAnswerIds.at(-1) : null)
-      : (isFinishedAnswer(last) || last?.payload.streaming ? last.id : last?.payload.parentAnswerEventId || null));
+      : (isReferenceableAnswer(last) ? last.id : last?.payload.parentAnswerEventId || null));
   const event = appendThreadEvent(thread.id, {
     kind: 'user_message', content: text, resolved: true,
     payload: {
@@ -396,20 +396,110 @@ function executionTurn(thread, { userEventId, concurrent = false } = {}) {
   };
 }
 
+const SENTINEL_ANSWER_TEXTS = new Set([
+  '执行已手动停止',
+  '已停止执行',
+  '已完成本轮执行',
+  '上次生成因应用重启而中断。',
+]);
+
+function answerStateLabel(answer) {
+  const p = answer?.payload || {};
+  if (p.streaming || answer?.resolved === false) return '执行中（未结束）';
+  if (p.stopped) return '已手动停止';
+  if (p.interrupted) return '因应用重启中断';
+  if (p.cancelled) return '已取消';
+  if (p.error) return '执行失败';
+  if (p.hasAnswer === false) return '未输出完整回答';
+  return '已完成';
+}
+
+/**
+ * Build a compact, high-signal replay snapshot for an incomplete/stopped/failed/streaming
+ * turn so the model can answer follow-up questions about the exact execution scene.
+ */
+function formatIncompleteAnswerScene(answer) {
+  const p = answer?.payload || {};
+  const lines = [`[节点状态：${answerStateLabel(answer)}]`];
+  const rawContent = String(answer?.content || '').trim();
+  if (p.error && rawContent && !SENTINEL_ANSWER_TEXTS.has(rawContent)) {
+    lines.push(`错误/终止信息：${rawContent.slice(0, 600)}`);
+  } else if (p.hasAnswer !== false && rawContent && !SENTINEL_ANSWER_TEXTS.has(rawContent)) {
+    lines.push(`已输出部分内容：${rawContent.slice(0, 1_400)}`);
+  }
+
+  if (Array.isArray(p.todos) && p.todos.length > 0) {
+    const visible = p.todos.filter(t => t && t.status !== 'deleted');
+    if (visible.length > 0) {
+      const done = visible.filter(t => t.status === 'completed' || t.status === 'done').length;
+      const items = visible.slice(0, 10).map(t => {
+        const mark = t.status === 'completed' || t.status === 'done'
+          ? '✓'
+          : (t.status === 'in_progress' || t.status === 'active' ? '▶' : '○');
+        return `${mark} ${String(t.title || t.subject || '').trim()}`;
+      });
+      lines.push(`任务进度（${done}/${visible.length}）：${items.join(' | ')}`);
+    }
+  }
+
+  const toolSteps = Array.isArray(p.steps)
+    ? p.steps.filter(s => s && s.kind === 'tool')
+    : (Array.isArray(p.toolCalls) ? p.toolCalls : []);
+  if (toolSteps.length > 0) {
+    const edited = [];
+    const seenEdited = new Set();
+    const failedTools = [];
+    const recentTools = [];
+    for (const tool of toolSteps) {
+      const name = String(tool.name || '').toLowerCase();
+      const summary = String(tool.summary || tool.arguments?.path || tool.arguments?.file_path || tool.arguments?.command || '').replace(/\s+/g, ' ').trim();
+      if (['edit', 'write', 'patch'].includes(name) && summary && !seenEdited.has(summary)) {
+        seenEdited.add(summary);
+        edited.push(summary);
+      }
+      if (tool.status === 'failed' || tool.status === 'error') {
+        const out = String(tool.output || '').replace(/\s+/g, ' ').trim().slice(0, 220);
+        failedTools.push(`${name || 'tool'}(${summary.slice(0, 90)})${out ? ` => ${out}` : ''}`);
+      }
+      if (name !== 'todo' && summary) {
+        recentTools.push(`${name}: ${summary.slice(0, 90)} [${tool.status || 'done'}]`);
+      }
+    }
+    if (edited.length > 0) {
+      lines.push(`涉及修改文件（${edited.length}）：${edited.slice(0, 12).join(', ')}`);
+    }
+    if (failedTools.length > 0) {
+      lines.push(`失败的工具调用（共 ${failedTools.length} 次，最近 ${Math.min(3, failedTools.length)} 次）：\n- ${failedTools.slice(-3).join('\n- ')}`);
+    }
+    if (recentTools.length > 0) {
+      lines.push(`最近执行步骤（共 ${toolSteps.length} 次调用，末尾 ${Math.min(5, recentTools.length)} 步）：\n- ${recentTools.slice(-5).join('\n- ')}`);
+    }
+  }
+
+  const thinking = typeof p.thinking === 'string' ? p.thinking.trim() : '';
+  if (thinking && lines.length <= 3) {
+    lines.push(`末尾思考摘录：${thinking.slice(-450)}`);
+  }
+
+  return lines.join('\n').slice(0, MAX_REPLAY_ANSWER_CHARS);
+}
+
 function formatReplayContext(thread, answerIds) {
   if (!answerIds.length) {
     return '[上下文控制：纯净无历史提问]\n请忽略此前所有对话记录，仅基于本次新问题直接作答。';
   }
   const chunks = [
-    `[选定上下文 · 严格仅包含以下 ${answerIds.length} 轮历史问答；未列出的其他分支与历史轮次均不参与本次推理]`,
+    `[选定上下文 · 严格仅包含以下 ${answerIds.length} 轮历史问答/执行现场；未列出的其他分支与历史轮次均不参与本次推理]`,
   ];
   let budget = MAX_REPLAY_TOTAL_CHARS;
   answerIds.forEach((id, index) => {
     const answer = getThreadEvent(id);
-    if (!answer || answer.threadId !== thread.id || !isFinishedAnswer(answer)) return;
+    if (!answer || answer.threadId !== thread.id || !isReferenceableAnswer(answer)) return;
     const question = questionFor(answer);
     const qText = String(question?.content || '').trim().slice(0, MAX_REPLAY_QUESTION_CHARS);
-    const aText = String(answer.content || '').trim().slice(0, MAX_REPLAY_ANSWER_CHARS);
+    const aText = isFinishedAnswer(answer)
+      ? String(answer.content || '').trim().slice(0, MAX_REPLAY_ANSWER_CHARS)
+      : formatIncompleteAnswerScene(answer);
     const diff = answer.payload?.diffStats;
     const diffLine = diff?.changedFiles
       ? `\n（该轮文件改动：${diff.changedFiles} 个文件，+${diff.totalAdded || 0}/-${diff.totalRemoved || 0}）`
@@ -478,9 +568,12 @@ function turnNote(thread, turn, extraNote, skills) {
   }
   if (quoted) {
     const source = checkedSource(thread, quoted);
+    const answerBody = isFinishedAnswer(source.answer)
+      ? source.answer.content
+      : formatIncompleteAnswerScene(source.answer);
     parts.push('[引用原文，仅作为本次提问的参考材料]', JSON.stringify({
       question: source.question?.content || '',
-      answer: source.answer.content,
+      answer: answerBody,
     }));
   }
   if (focus) parts.push('[选中的图元]', focus);

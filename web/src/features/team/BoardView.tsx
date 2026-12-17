@@ -8,7 +8,7 @@ import {
 import { summarizeBoardError } from './thread-error';
 import type { TeamPlanNode, TeamThreadDetail, TeamThreadDiff, TeamPermissionDecision, TeamThreadEvent, TeamThreadMessage } from '../../types/team';
 import { readableComposerReferences } from '../conversation/composer/references';
-import { canDrawRound, collectBoardSubtreeIds, projectBoard, preparePlanApproval, roundAncestorIds, stepDependencyLabel, type BoardRound } from './board';
+import { canDrawRound, canReferenceRound, collectBoardSubtreeIds, projectBoard, preparePlanApproval, roundAncestorIds, stepDependencyLabel, type BoardRound } from './board';
 import { changeContextSelection, MAX_CUSTOM_CONTEXT_TURNS } from './board-context';
 import { BoardContextPicker } from './BoardContextPicker';
 import { BoardDock } from './BoardDock';
@@ -200,7 +200,7 @@ export function BoardView({
   const source = () => onOpenChat(round.turnId || round.id);
   const steps = board.steps;
   const taskOwner = rounds.find(r => r.id === board.taskRoundId) ?? round;
-  const completedRounds = useMemo(() => rounds.filter(r => canDrawRound(r)), [rounds]);
+  const completedRounds = useMemo(() => rounds.filter(r => canReferenceRound(r)), [rounds]);
   const pathRoundIds = useMemo(() => roundAncestorIds(rounds, origin?.id), [rounds, origin?.id]);
   const effectiveCustomIds = useMemo(() => {
     if (customContextIds === null) return null;
@@ -219,12 +219,12 @@ export function BoardView({
   const blocked = Boolean((target || effectiveCustomIds !== null) && (
     detail.thread.displayState === 'pending'
     || (gate.active && gate.kind !== 'error')
-    || (target && (!origin || origin.continuation === 'blocked'))
+    || (target && (!origin || !canReferenceRound(origin)))
   ));
   const staleFocus = Boolean(target?.focus && target.revision !== selectionRevision(origin));
   const cancel = () => { setTarget(undefined); setCustomContextIds(null); };
   const chooseSource = (r: BoardRound) => {
-    if (!r.turnId || r.continuation === 'blocked') return;
+    if (!r.turnId || !canReferenceRound(r)) return;
     const revision = selectionRevision(r);
     const selectedLabel = choice?.id === r.id && choice.revision === revision ? choice.label : undefined;
     setTarget({
@@ -596,7 +596,7 @@ export function BoardView({
         blueprint={ownsTasks || historicalSteps.length > 0}
         selectedId={choice?.id === r.id && choice.revision === revision ? choice.elementId : undefined}
         inContext={includedRoundIds?.has(r.id)}
-        onToggleContext={canDrawRound(r) ? () => toggleContextRound(r.id) : undefined}
+        onToggleContext={canReferenceRound(r) ? () => toggleContextRound(r.id) : undefined}
         onSelect={(id, label) => {
           const deselect = !id || (choice?.id === r.id && choice.elementId === id && choice.revision === revision);
           if (deselect) {
@@ -607,7 +607,7 @@ export function BoardView({
           setChoice({ id: r.id, elementId: id, label, revision });
         }}
         onQuoteElement={(id, label) => {
-          if (!r.turnId || r.continuation === 'blocked' || !label.trim()) return;
+          if (!r.turnId || !canReferenceRound(r) || !label.trim()) return;
           setChoice({ id: r.id, elementId: id, label, revision });
           setTarget({
             roundId: r.id,

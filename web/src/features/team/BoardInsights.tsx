@@ -91,7 +91,12 @@ export const MetricChange = defineComponent({
 
 export const MetricCompare = defineComponent({
   name: 'MetricCompare',
-  props: z.object({ beforeLabel: z.string(), afterLabel: z.string(), items: z.array(MetricChange.ref) }),
+  props: z.object({
+    beforeLabel: z.string(),
+    afterLabel: z.string(),
+    items: z.array(MetricChange.ref),
+    title: z.string().nullish(),
+  }),
   description: 'Compare numeric measures across two versions or periods with calculated differences.',
   component: ({ props }) => {
     const [relative, setRelative] = useState(false);
@@ -99,9 +104,10 @@ export const MetricCompare = defineComponent({
     const items = Array.isArray(props.items) ? props.items.map(item => item?.props)
       .filter(item => typeof item?.label === 'string' && item.label.trim() && (!streaming || typeof item.unit === 'string')) : [];
     if (!items.length) return null;
-    return <section className="answer-insight answer-metrics" aria-label="指标对比">
+    const heading = typeof props.title === 'string' && props.title.trim() ? props.title.trim() : '指标对比';
+    return <section className="answer-insight answer-metrics" aria-label={heading}>
       <header>
-        <h4><ChartNoAxesColumn aria-hidden="true" />指标对比<small>各项独立刻度</small></h4>
+        <h4><ChartNoAxesColumn aria-hidden="true" />{heading}<small>各项独立刻度</small></h4>
         <div role="group" aria-label="变化方式">
           <button type="button" aria-pressed={!relative} onClick={() => setRelative(false)}>差值</button>
           <button type="button" aria-pressed={relative} onClick={() => setRelative(true)}>变化率</button>
@@ -113,8 +119,11 @@ export const MetricCompare = defineComponent({
           const after = item.after != null && Number.isFinite(item.after) ? item.after : null;
           const unit = typeof item.unit === 'string' ? item.unit.trim() : '';
           const bars = metricBars(before, after);
+          const diffSign = before !== null && after !== null
+            ? (after > before ? 'pos' : after < before ? 'neg' : 'zero')
+            : undefined;
           return <article key={index}>
-            <div><strong>{item.label}</strong><b>{metricDifference(before, after, unit, relative)}</b></div>
+            <div><strong>{item.label}</strong><b data-sign={diffSign}>{metricDifference(before, after, unit, relative)}</b></div>
             <dl>{(['before', 'after'] as const).map(side => {
               const value = side === 'before' ? before : after;
               return <div key={side}>

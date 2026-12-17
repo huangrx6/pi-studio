@@ -13,7 +13,7 @@ import { BoardTurnDetail } from './BoardTurnDetail';
 import { resolveBoardDetailInitialView } from './board-detail-view';
 import { outlineScene } from './board-outline';
 import { useToast } from '../../shared/ui/Toast';
-import { canDrawRound, drawingNotice, type BoardRound } from './board';
+import { canDrawRound, canReferenceRound, drawingNotice, type BoardRound } from './board';
 import { localDrawing } from './board-local';
 import { attachPicture } from './board-attachments';
 import { BoardAttachDialog } from './BoardTools';
@@ -191,10 +191,12 @@ function BoardCardMenu({
         </button>
       )}
 
-      {!live && ready && onContinue && (
-        <button type="button" role="menuitem" className="board-card-menu-item" title="从此节点派生分支继续提问" onClick={() => { onClose(); onContinue(); }}>
+      {onContinue && (
+        <button type="button" role="menuitem" className="board-card-menu-item"
+          title={ready ? '从此节点派生分支继续提问' : '带着当前执行现场继续提问'}
+          onClick={() => { onClose(); onContinue(); }}>
           <GitFork size={13} />
-          <span>继续提问</span>
+          <span>{ready ? '继续提问' : '基于现场追问'}</span>
         </button>
       )}
 
@@ -215,7 +217,7 @@ function BoardCardMenu({
         </button>
       )}
 
-      {ready && onToggleContext && (
+      {onToggleContext && (
         <button type="button" role="menuitem" className="board-card-menu-item" title={inContext ? '下次提问不再携带本轮上下文' : '下次提问携带本轮上下文'} onClick={() => { onClose(); onToggleContext(); }}>
           <Layers size={13} />
           <span>{inContext ? '移出上下文' : '加入上下文'}</span>
@@ -350,6 +352,7 @@ export function BoardTurn({
   const scrollRef = useRef<HTMLDivElement>(null);
   const pinnedToBottomRef = useRef(true);
   const ready = canDrawRound(round);
+  const referenceable = canReferenceRound(round);
   const source = useDeferredValue(round.source);
   const savedScene = round.drawing?.scene;
   const needsOutline = Boolean(savedScene && ((savedScene.kind === 'widget' || savedScene.kind === 'html') && !round.drawing?.fallbackScene));
@@ -652,8 +655,8 @@ export function BoardTurn({
         inContext={inContext}
         hasAnswer={Boolean(round.source.trim())}
         onClose={() => setMenu(null)}
-        onQuoteElement={savedScene && round.continuation !== 'blocked' ? onQuoteElement : undefined}
-        onContinue={round.continuation !== 'blocked' ? onContinue : undefined}
+        onQuoteElement={savedScene && referenceable ? onQuoteElement : undefined}
+        onContinue={referenceable ? onContinue : undefined}
         onStop={onStop}
         onRetry={onRetry}
         retryLabel={retryLabel}

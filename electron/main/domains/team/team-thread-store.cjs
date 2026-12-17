@@ -154,6 +154,11 @@ function isFinishedAnswer(event) {
     payload?.hasAnswer !== false && Boolean(event.content?.trim());
 }
 
+/** Any agent_turn (finished, stopped, interrupted, failed, or streaming) can be cited in context. */
+function isReferenceableAnswer(event) {
+  return Boolean(event && event.kind === 'agent_turn');
+}
+
 // Pre-flag transcripts stored completion notices in the answer column.
 const legacyNotices = new Set(['执行已手动停止', '已停止执行', '已完成本轮执行']);
 
@@ -1094,6 +1099,7 @@ module.exports = {
   getThreadAttentionSnapshot,
   getThreadEvent,
   isFinishedAnswer,
+  isReferenceableAnswer,
   latestTurnEvent,
   listBlackboardEntries,
   listChildThreads,

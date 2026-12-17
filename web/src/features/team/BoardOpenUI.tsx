@@ -7,6 +7,7 @@ import type { ReadingProps } from './OpenUIReading';
 import { BoardFollowUps, BoardTable, BranchItem, BranchMap, ChartViews } from './BoardOpenUIBlocks';
 import { CheckItem, CheckReport, MetricChange, MetricCompare } from './BoardInsights';
 import { BoardCallout, BoardTextCallout, BoardCode } from './BoardOpenUIContent';
+import { ArchitectureFlow, FlowEdge, FlowNode, KpiItem, KpiStrip, Timeline, TimelineItem } from './BoardOpenUIVisuals';
 import { AnswerHeadline, AnswerPanels } from './BoardAnswerPanels';
 import { CompareRow, PairCompare } from './BoardComparison';
 import { ChartPreview } from './BoardTrend';
@@ -33,7 +34,19 @@ const darkChartTheme = {
 
 // Keep SDK schemas and nested actions. Register the diagram components in
 // Card.children, alongside the official components, without a second parser.
-const { Callout, TextCallout, CodeBlock, CardHeader, FollowUpBlock, SectionBlock, Steps, Table } = openuiChatLibrary.components;
+const {
+  Callout,
+  TextCallout,
+  CodeBlock,
+  CardHeader,
+  FollowUpBlock,
+  FollowUpItem,
+  SectionBlock,
+  SectionItem,
+  Steps,
+  Table,
+} = openuiChatLibrary.components;
+const { Stack } = openuiLibrary.components;
 const FoldableSections = SectionBlock.component;
 const StandardSteps = Steps.component;
 
@@ -75,37 +88,75 @@ function BoardSteps(input: ComponentRenderProps<{ items?: { props?: { title?: st
   return panels.length < 2 ? <StandardSteps {...input} /> : <AnswerPanels sequence panels={panels} />;
 }
 
-const chartOverrides = ['LineChart', 'AreaChart', 'BarChart', 'HorizontalBarChart', 'PieChart', 'RadialChart'].map(name => {
+const chartNames = [
+  'LineChart',
+  'AreaChart',
+  'BarChart',
+  'HorizontalBarChart',
+  'PieChart',
+  'RadialChart',
+  'RadarChart',
+  'SingleStackedBarChart',
+] as const;
+
+const chartOverrides = chartNames.map(name => {
   const definition = openuiChatLibrary.components[name];
   const Chart = definition.component;
   return { ...definition, component: (input: ComponentRenderProps) =>
     <ChartViews {...input} chartType={name}><Chart {...input} /></ChartViews> };
 });
 
+const sharedOverrides = [
+  ...chartOverrides,
+  { ...Callout, component: BoardCallout },
+  { ...TextCallout, component: BoardTextCallout },
+  { ...CodeBlock, component: BoardCode },
+  { ...CardHeader, component: BoardHeader },
+  { ...Steps, component: BoardSteps },
+  { ...Table, component: BoardTable },
+];
+
 const boardLibrary = openuiChatLibrary.extend({
   components: {
     add: [
+      { component: Stack, slots: ['Card.children'] },
       CheckItem, { component: CheckReport, slots: ['Card.children'] },
       MetricChange, { component: MetricCompare, slots: ['Card.children'] },
       BranchItem, { component: BranchMap, slots: ['Card.children'] },
       CompareRow, { component: PairCompare, slots: ['Card.children'] },
+      KpiItem, { component: KpiStrip, slots: ['Card.children'] },
+      TimelineItem, { component: Timeline, slots: ['Card.children'] },
+      FlowNode, FlowEdge, { component: ArchitectureFlow, slots: ['Card.children'] },
     ],
     override: [
-      ...chartOverrides,
-      { ...Callout, component: BoardCallout },
-      { ...TextCallout, component: BoardTextCallout },
-      { ...CodeBlock, component: BoardCode },
-      { ...CardHeader, component: BoardHeader },
+      ...sharedOverrides,
       { ...SectionBlock, component: BoardSections },
-      { ...Steps, component: BoardSteps },
-      { ...Table, component: BoardTable },
       { ...FollowUpBlock, component: BoardFollowUps },
     ],
   },
 });
 
+// Keep root = Stack(...) on the full Weave component & override registry so
+// multi-column or asymmetric layouts never downgrade to raw SDK defaults.
+const boardStackLibrary = openuiLibrary.extend({
+  components: {
+    add: [
+      SectionItem, { ...SectionBlock, component: BoardSections },
+      FollowUpItem, { ...FollowUpBlock, component: BoardFollowUps },
+      CheckItem, CheckReport,
+      MetricChange, MetricCompare,
+      BranchItem, BranchMap,
+      CompareRow, PairCompare,
+      KpiItem, KpiStrip,
+      TimelineItem, Timeline,
+      FlowNode, FlowEdge, ArchitectureFlow,
+    ],
+    override: sharedOverrides,
+  },
+});
+
 function resolveLibrary(response: string) {
-  return STACK_ROOT_RE.test(response) ? openuiLibrary : boardLibrary;
+  return STACK_ROOT_RE.test(response) ? boardStackLibrary : boardLibrary;
 }
 
 // OpenUI wraps form values in { componentType, value }. Keep the draft

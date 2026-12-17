@@ -1,5 +1,5 @@
 import { useId, useMemo, useState, type ReactNode } from 'react';
-import { ArrowRight, ChevronLeft, ChevronRight, CircleAlert, Files, FlaskConical, Layers3, List, Maximize2, Minimize2, Sparkles, Waypoints } from 'lucide-react';
+import { ArrowRight, ChevronLeft, ChevronRight, CircleAlert, Files, FlaskConical, Layers3, List, Maximize2, Minimize2, Waypoints } from 'lucide-react';
 import { Markdown } from '../../shared/markdown/Markdown';
 import { answerLayout } from './board-local';
 import './styles/board-answer.css';
@@ -8,12 +8,7 @@ type Panel = { title: string; body: ReactNode };
 
 export function AnswerHeadline({ children }: { children: ReactNode }) {
   return <header className="answer-heading">
-    <span className="answer-mark" aria-hidden="true"><Sparkles /></span>
     <div className="answer-lead">{children}</div>
-    <svg className="answer-traces" viewBox="0 0 118 60" fill="none" aria-hidden="true">
-      <path d="M0 30H18C41 30 28 9 51 9H118M0 30H48C71 30 58 51 81 51H118M0 30H118" />
-      <circle cx="58" cy="9" r="3" /><circle cx="79" cy="30" r="3" /><circle cx="98" cy="51" r="3" />
-    </svg>
   </header>;
 }
 
@@ -63,8 +58,8 @@ function StepPath({ panels, current, select, id }: {
 export function AnswerPanels({ panels, sequence = false }: { panels: Panel[]; sequence?: boolean }) {
   const id = useId();
   const [focus, setFocus] = useState<number>();
-  const [allSteps, showAllSteps] = useState(false);
-  const long = sequence && panels.length > 3;
+  const [allSteps, showAllSteps] = useState(true);
+  const long = sequence && panels.length > 4;
   const focused = long && allSteps ? undefined
     : focus !== undefined && focus < panels.length ? focus : long ? 0 : undefined;
   const comparison = panels.length === 2 && /^(之前|原来|旧版|改动前|修改前|调整前|before)$/i.test(panels[0].title)

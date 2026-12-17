@@ -574,3 +574,60 @@ test('late editor response cannot replace a correction or send execution traces'
   team.saveTeamSettings({ boardModelRef: 'local' });
   assert.equal((await generateReadingDiagramNow(thread.id, answer.id, () => {})).reason, 'local');
 });
+
+test('stopped and failed nodes remain citable in context and replay their execution scene snapshot', async t => {
+  const { cwd, cleanup } = fixture();
+  const team = require('../../electron/main/domains/team/index.cjs');
+  const store = require('../../electron/main/domains/team/team-thread-store.cjs');
+  t.after(async () => {
+    team.setThreadExecutorForTest(null);
+    await team.shutdownTeamOrchestrator();
+    await cleanup();
+  });
+
+  const prompts = [];
+  let attempt = 0;
+  team.setThreadExecutorForTest(async ({ prompt }) => {
+    prompts.push(prompt);
+    attempt += 1;
+    if (attempt === 1) {
+      return {
+        status: 'stopped',
+        summary: '',
+        transcript: [
+          {
+            role: 'assistant',
+            content: [
+              { type: 'thinking', thinking: 'Need to patch visibility.py and run pytest next.' },
+              { type: 'toolCall', id: 'tc1', name: 'edit', arguments: { path: 'services/access/visibility.py' }, status: 'completed' },
+              { type: 'toolCall', id: 'tc2', name: 'bash', arguments: { command: 'pytest -q tests/test_visibility.py' }, status: 'failed', output: 'AssertionError: tenant mismatch' },
+            ],
+          },
+          { role: 'toolResult', toolCallId: 'tc1', toolName: 'edit', content: [{ type: 'text', text: 'edited' }] },
+          { role: 'toolResult', toolCallId: 'tc2', toolName: 'bash', isError: true, content: [{ type: 'text', text: 'AssertionError: tenant mismatch' }] },
+        ],
+      };
+    }
+    return { status: 'completed', summary: '基于现场定位到 tenant mismatch 根因。' };
+  });
+
+  const { id } = await team.createAndStartThread(cwd, { engineId: 'codex', isolation: 'workspace', prompt: '请修复可见范围并跑测试' });
+  await team.waitForTeamExecutionsForTest();
+  const [q1, stoppedTurn] = store.listThreadEvents(id);
+  assert.equal(stoppedTurn.payload.stopped, true);
+  assert.equal(stoppedTurn.payload.hasAnswer, false);
+
+  // Follow-up citing the stopped turn via both `from` and explicit `contextAnswerIds` must succeed.
+  team.sendThreadMessage(id, {
+    requestId: 'followup-stopped-1',
+    from: { roundId: q1.id, answerEventId: stoppedTurn.id },
+    contextAnswerIds: [stoppedTurn.id],
+    content: '刚刚停在哪个测试失败上了？',
+  });
+  await team.waitForTeamExecutionsForTest();
+  assert.equal(prompts.length, 2);
+  assert.match(prompts[1], /节点状态：已手动停止/);
+  assert.match(prompts[1], /visibility\.py/);
+  assert.match(prompts[1], /AssertionError: tenant mismatch/);
+  assert.match(prompts[1], /刚刚停在哪个测试失败上了/);
+});

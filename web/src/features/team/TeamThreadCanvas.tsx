@@ -1417,15 +1417,22 @@ export function TeamThreadCanvas({
       const answer = isErrorTurn || (rawSteps?.some(s => s.kind === 'text' && !s.id) && !streaming)
         ? ev.content : trailingText;
       const rawToolCalls = Array.isArray(payload.toolCalls) ? (payload.toolCalls as TraceToolItem[]) : [];
-      const toolCalls: RoomToolCallItem[] = rawToolCalls.map((item) => ({
-        id: item.id,
-        name: item.name,
-        summary: item.summary,
-        arguments: item.arguments,
-        patch: item.patch,
-        output: item.output,
-        status: item.status === 'done' ? 'completed' : item.status === 'error' ? 'failed' : 'running',
-      }));
+      const toolCalls: RoomToolCallItem[] = rawToolCalls.map((item) => {
+        const rawStatus = String(item.status || '');
+        return {
+          id: item.id,
+          name: item.name,
+          summary: item.summary,
+          arguments: item.arguments,
+          patch: item.patch,
+          output: item.output,
+          status: rawStatus === 'done' || rawStatus === 'completed'
+            ? 'completed'
+            : rawStatus === 'error' || rawStatus === 'failed'
+              ? 'failed'
+              : 'running',
+        };
+      });
       const hasTrace = Boolean(thinking || toolCalls.length > 0 || (steps && steps.length > 0));
       const isInlineFailure = ev.id === inlineFailureTurnId;
       const rawErrorText = isInlineFailure ? (thread?.lastError || answer).trim() : answer.trim();
@@ -1858,10 +1865,62 @@ export function TeamThreadCanvas({
     }
 
     // system_notice
+    const reviewVerdict = typeof payload.reviewVerdict === 'string' ? payload.reviewVerdict : '';
+    if (reviewVerdict) {
+      const notesCount = typeof payload.notesCount === 'number' && Number.isFinite(payload.notesCount) ? payload.notesCount : 0;
+      const legacyMatch = ev.content.match(/^\[AI 审查(?:\s*·\s*([^\]]+))?\]\s*[^：:]*[：:]\s*([\s\S]*)$/);
+      const reviewerName = (typeof payload.reviewerName === 'string' && payload.reviewerName.trim())
+        || legacyMatch?.[1]?.trim()
+        || '';
+      const reviewBody = (typeof payload.summary === 'string' && payload.summary.trim())
+        || legacyMatch?.[2]?.trim()
+        || ev.content;
+      const verdictLabel = reviewVerdict === 'approved'
+        ? '审查通过'
+        : reviewVerdict === 'changes_requested'
+          ? '建议修改'
+          : '已批注';
+      const verdictTone = reviewVerdict === 'approved'
+        ? 'approved'
+        : reviewVerdict === 'changes_requested'
+          ? 'changes'
+          : 'commented';
+      return (
+        <div key={ev.id} className={`t2-review-notice is-${verdictTone}`}>
+          <div className="t2-review-notice-head">
+            <span className="t2-review-notice-title">
+              {reviewVerdict === 'approved'
+                ? <CheckCircle2 size={14} aria-hidden="true" />
+                : <Sparkles size={14} aria-hidden="true" />}
+              <strong>AI 代码初审</strong>
+              {reviewerName && <span className="t2-review-notice-reviewer">{reviewerName}</span>}
+            </span>
+            <span className={`t2-review-notice-badge is-${verdictTone}`}>{verdictLabel}</span>
+            {notesCount > 0 && (
+              <button
+                type="button"
+                className="t2-review-notice-link"
+                onClick={() => switchTab('diff')}
+              >
+                {notesCount} 条批注
+              </button>
+            )}
+            <time className="t2-review-notice-time">{formatRelativeTime(ev.createdAt)}</time>
+          </div>
+          {reviewBody && (
+            <div className="t2-review-notice-body">
+              <Markdown>{reviewBody}</Markdown>
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    const isLongNotice = ev.content.length > 120 || ev.content.includes('\n');
     return (
-      <div key={ev.id} className="t2-system-notice">
-        <span>{ev.content}</span>
-        <time>{formatRelativeTime(ev.createdAt)}</time>
+      <div key={ev.id} className={`t2-system-notice${isLongNotice ? ' is-multiline' : ''}`}>
+        <span className="t2-system-notice-text">{ev.content}</span>
+        <time className="t2-system-notice-time">{formatRelativeTime(ev.createdAt)}</time>
       </div>
     );
   }

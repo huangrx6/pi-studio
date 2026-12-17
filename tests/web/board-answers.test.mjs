@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { progressStart, progressSteps } from '../../web/src/features/team/board-progress.ts';
+import { progressStart, progressSteps, summarizeBoardTools } from '../../web/src/features/team/board-progress.ts';
+import { layoutArchitectureFlow } from '../../web/src/features/team/board-flow.ts';
 import { answerLayout } from '../../web/src/features/team/board-local.ts';
 import { orderedRows } from '../../web/src/features/team/board-table.ts';
 import { intervalChange, trendShape } from '../../web/src/features/team/board-trend.ts';
@@ -150,4 +151,45 @@ test('live task identity follows the task and a pending task never lights up on 
   const reversed = progressSteps(tasks.toReversed(), [], false).taskSteps;
   assert.equal(taskSteps[0].key, reversed[1].key);
   assert.deepEqual(reversed.map(step => step.state), ['idle', 'stopped']);
+});
+
+test('board tool summary filters todo noise, groups categories, and preserves failures', () => {
+  const summary = summarizeBoardTools([
+    { name: 'todo', label: '更新任务', status: 'done' },
+    { name: 'read', label: '读取文件', status: 'done', file: 'a.ts' },
+    { name: 'edit', label: '编辑文件', status: 'done', file: 'b.ts' },
+    { name: 'command', label: '运行测试', status: 'failed', file: 'pnpm test' },
+  ]);
+  assert.equal(summary.totalCalls, 3);
+  assert.equal(summary.failedCount, 1);
+  assert.equal(summary.editCount, 1);
+  assert.equal(summary.checkCount, 1);
+  assert.equal(summary.readCount, 1);
+  assert.equal(summary.failedItems.length, 1);
+  assert.match(summary.summaryLine, /修改 1 个文件/);
+  assert.match(summary.summaryLine, /执行命令 1 次/);
+});
+
+test('architecture flow lays out DAGs, groups, and cyclic feedback edges deterministically', () => {
+  const dag = layoutArchitectureFlow(
+    [
+      { id: 'api', label: 'API 网关', role: '入口', group: '接入层', tone: 'accent' },
+      { id: 'auth', label: '鉴权服务', group: '核心层' },
+      { id: 'db', label: 'SQL 存储', group: '数据层' },
+    ],
+    [
+      { from: 'api', to: 'auth', label: '校验' },
+      { from: 'auth', to: 'db', label: '查询' },
+      { from: 'db', to: 'api', label: '回流' },
+    ],
+    'LR',
+  );
+  assert.equal(dag.direction, 'LR');
+  assert.equal(dag.nodes.length, 3);
+  assert.equal(dag.edges.length, 3);
+  assert.equal(dag.groups.length, 3);
+  const [api, auth, db] = dag.nodes;
+  assert.ok(api.x < auth.x && auth.x < db.x);
+  assert.ok(dag.width > db.x + db.width);
+  assert.ok(dag.edges.every(e => e.path.startsWith('M ')));
 });

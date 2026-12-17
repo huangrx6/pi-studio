@@ -1021,6 +1021,7 @@ function launchThreadExecution(thread, { extraNote = '', trigger = 'dispatch', u
     let boardSeq = 0;
     const notifyReading = () => emitTeamChange({ workspace: thread.workspace, kind: 'thread', id: thread.id, meta: true });
     let streamPersister = null;
+    let worktreeInfo = null;
     try {
       if (thread.botPresetId && !bot.roleId) throw new Error('智能体已不存在，请重新选择');
       const latestThread = getThread(thread.id) || thread;
@@ -1030,7 +1031,7 @@ function launchThreadExecution(thread, { extraNote = '', trigger = 'dispatch', u
       const planningOnly = !!planning || (initial?.launchMode === 'plan' && bot.roleId && bot.engineId === 'pi-studio');
       const automatic = autoDelivery.automationForChild(latestThread);
       const remote = bot.executionHostId && bot.executionHostId !== 'local';
-      const worktreeInfo = remote
+      worktreeInfo = remote
         ? { isolated: false, cwd: latestThread.workspace }
         : await prepareThreadWorktree(latestThread);
       if (worktreeInfo.isolated && (worktreeInfo.worktreeId !== latestThread.worktreeId || worktreeInfo.branchName !== latestThread.branchName)) {
@@ -1371,6 +1372,20 @@ function launchThreadExecution(thread, { extraNote = '', trigger = 'dispatch', u
       const errMsg = error instanceof Error ? error.message : String(error);
       const durationMs = Math.max(0, Date.now() - startedAt);
       const completedTurn = getThreadEvent(placeholderEvent.id);
+      let catchDiffStats;
+      const hasOtherRuns = (threadRuns(thread.id)?.size || 0) > 1;
+      if (worktreeInfo?.isolated && worktreeInfo.worktreeId && !hasOtherRuns) {
+        const finalized = await finalizeThreadWorktree(thread.id, {
+          status: controller.signal.aborted ? 'stopped' : 'failed',
+        }).catch(() => null);
+        if (finalized) {
+          catchDiffStats = {
+            changedFiles: Number(finalized.changedFiles || 0),
+            totalAdded: Number(finalized.totalAdded || 0),
+            totalRemoved: Number(finalized.totalRemoved || 0),
+          };
+        }
+      }
       if (completedTurn?.resolved && completedTurn.content && !controller.signal.aborted) {
         appendThreadEvent(thread.id, { kind: 'system_notice', content: errMsg, resolved: true });
       } else updateThreadEvent(placeholderEvent.id, {
@@ -1385,6 +1400,7 @@ function launchThreadExecution(thread, { extraNote = '', trigger = 'dispatch', u
           startedAt,
           durationMs,
           engineId: bot.engineId,
+          ...(catchDiffStats?.changedFiles ? { diffStats: catchDiffStats } : {}),
         },
         resolved: true,
       });
@@ -2130,12 +2146,17 @@ async function triggerThreadAutoReview(threadId, { reviewerBotId = '', signal = 
       }
     }
 
-    const summary = String(parsed?.summary || text.slice(0, 500) || 'AI 审查已完成');
+    const summary = String(parsed?.summary || text.slice(0, 2000) || 'AI 审查已完成').trim();
     updateThread(thread.id, { reviewVerdict: verdict });
     appendThreadEvent(thread.id, {
       kind: 'system_notice',
-      content: `[AI 审查 · ${reviewer.name}] ${verdict === 'approved' ? '审查通过' : verdict === 'changes_requested' ? '建议修改' : '已批注'}（写入 ${savedCount} 条批注）：${summary}`,
-      payload: { reviewVerdict: verdict, notesCount: savedCount },
+      content: `[AI 审查 · ${reviewer.name}] ${verdict === 'approved' ? '审查通过' : verdict === 'changes_requested' ? '建议修改' : '已批注'}${savedCount > 0 ? `（写入 ${savedCount} 条批注）` : ''}：${summary}`,
+      payload: {
+        reviewVerdict: verdict,
+        notesCount: savedCount,
+        reviewerName: reviewer.name,
+        summary,
+      },
       resolved: true,
     });
     emitTeamChange({ workspace: thread.workspace, kind: 'thread', id: thread.id });

@@ -30,7 +30,19 @@
 .board-reading[data-preview="true"] .md-path-link .md-path-label { white-space: normal; }
 .board-reading[data-preview="true"] .md-path-link .md-path-icon { display: none; }
 .board-detail-body[data-view="diagram"]:has(> .board-reading) { overflow-y: auto; }
-.board-detail-body > .board-reading { max-width: none; padding: 20px var(--board-detail-gutter, 24px) 48px; margin: 0; gap: 20px; }
+.board-detail-body > .board-reading { max-width: none; padding: 14px var(--board-detail-gutter, 16px) 36px; margin: 0; gap: 16px; }
+.reading-terminal-error {
+  padding: 10px 14px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--error-border);
+  border-left: 3px solid var(--error);
+  background: var(--board-surface);
+  color: var(--text);
+  font-size: var(--text-label);
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
 .board-reading > * { flex: none; min-width: 0; }
 .reading-review {
   pointer-events: auto;
