@@ -45,7 +45,7 @@ async function fixture(t, managed = true) {
   studio.syncStudioExtensions(cwd);
   const db = getStudioDatabase();
   t.after(() => db.removeExtension(stableId));
-  const code = path.join(cwd, '.pi-studio', 'extensions', id);
+  const code = path.join(cwd, '.weave', 'extensions', id);
   const state = managed ? service.stateFile('project', cwd, id) : null;
   if (installed) fs.writeFileSync(path.join(installed.dataPath, 'keep.txt'), 'original data');
   return { root, cwd, id, stableId, service, db, installed, code, state };

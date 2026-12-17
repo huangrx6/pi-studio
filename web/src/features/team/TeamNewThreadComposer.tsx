@@ -51,10 +51,10 @@ const LAUNCH_MODES: Array<{
   hint: string;
   icon: typeof Zap;
 }> = [
-  { id: 'direct', label: '直接执行', hint: '立即开始执行任务，不先出计划', icon: Zap },
-  { id: 'plan', label: '先做计划', hint: '先拆解执行步骤，等你确认后再分工并行', icon: Workflow },
-  { id: 'autonomous', label: '自动交付', hint: '自动拆解并并行完成，测试与审查通过后合并到本地', icon: Workflow },
-  { id: 'race', label: '多方案对比', hint: '用多个引擎同时实现，完成后对比择优', icon: Swords },
+  { id: 'direct', label: '直接执行', hint: '立即开始执行，不先出计划', icon: Zap },
+  { id: 'plan', label: '先做计划', hint: '先拆解步骤，确认后再推进', icon: Workflow },
+  { id: 'autonomous', label: '自动交付', hint: '自动拆解并行，验收通过后合入', icon: Workflow },
+  { id: 'race', label: '多方案对比', hint: '并行生成多套方案，由你择优', icon: Swords },
 ];
 
 type ActorSelection =

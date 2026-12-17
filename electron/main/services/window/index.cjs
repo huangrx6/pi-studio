@@ -10,6 +10,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { DEV, getWindow, setWindow } = require('../../core/state.cjs');
+const { projectDataDirectoryName } = require('../../core/studio-paths.cjs');
 const { normalizeExternalHttpUrl } = require('../../core/external-url.cjs');
 const { allowExtensionSubframeNavigation } = require('../../domains/extensions/index.cjs');
 const {
@@ -42,8 +43,11 @@ const { isAllowedLocalHtmlUrl } = require('../../domains/browser/index.cjs');
 
 const configuredCspSessions = new WeakMap();
 const trustedWebContents = new WeakSet();
+const trafficLightPosition = { x: 16, y: 17 };
+const companionWindows = new Set();
 let awaitingFirstPaint;
 let lastAppliedIconKey = '';
+let dockIconTimer;
 
 function appIconPath(_visualStyle, dark) {
   const filename = dark ? 'icon.png' : 'icon-light.png';
@@ -62,14 +66,19 @@ function hasSystemAssetCatalogIcon() {
 function syncAppIcon(visualStyle = getVisualStyle(), dark = nativeTheme.shouldUseDarkColors) {
   const iconFile = appIconPath(visualStyle, dark);
   const iconKey = dark ? 'dark' : 'light';
+  const win = getWindow();
   if (app.dock) {
-    const keepSystemIcon = hasSystemAssetCatalogIcon();
-    if (!keepSystemIcon && lastAppliedIconKey !== iconKey && fs.existsSync(iconFile)) {
-      app.dock.setIcon(iconFile);
-      lastAppliedIconKey = iconKey;
+    clearTimeout(dockIconTimer);
+    if (!hasSystemAssetCatalogIcon() && lastAppliedIconKey !== iconKey && fs.existsSync(iconFile)) {
+      const updateIcon = () => {
+        app.dock.setIcon(iconFile);
+        lastAppliedIconKey = iconKey;
+      };
+      // setIcon 会同步阻塞 AppKit。启动时立即设置，换色时等窗口过渡结束再更新一次。
+      if (lastAppliedIconKey && win && !win.isDestroyed() && win.isVisible()) dockIconTimer = setTimeout(updateIcon, 350);
+      else updateIcon();
     }
   }
-  const win = getWindow();
   if (process.platform !== 'darwin' && win && !win.isDestroyed() && fs.existsSync(iconFile)) {
     win.setIcon(iconFile);
   }
@@ -337,11 +346,12 @@ function createWindow() {
     minHeight: MIN_WINDOW_SIZE.height,
     ...(process.platform === 'win32'
       ? { autoHideMenuBar: true }
-      : { titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 16, y: 17 } }),
+      : { titleBarStyle: 'hiddenInset', trafficLightPosition }),
     backgroundColor: themeBackground(preference, nativeTheme.shouldUseDarkColors),
     ...(process.platform === 'darwin' ? {} : { icon: appIconPath(getVisualStyle(), nativeTheme.shouldUseDarkColors) }),
     webPreferences: {
       preload: path.join(__dirname, '../../../preload/index.cjs'),
+      additionalArguments: [`--weave-project-dir=${projectDataDirectoryName()}`],
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
@@ -464,11 +474,10 @@ function applyAppearance(theme, palette, radiusStyle, visualStyle) {
   db.setSetting('studio.app.palette', nextPalette);
   db.setSetting('studio.app.radiusStyle', nextRadiusStyle);
   db.setSetting('studio.app.visualStyle', nextVisualStyle);
-  nativeTheme.themeSource = theme;
-  const dark = nativeTheme.shouldUseDarkColors;
-  syncAppIcon(nextVisualStyle, dark);
-  const win = getWindow();
-  if (win && !win.isDestroyed()) win.setBackgroundColor(themeBackground(theme, dark));
+  if (nativeTheme.themeSource !== theme) {
+    nativeTheme.themeSource = theme;
+    syncWindowAppearance();
+  } else syncAppIcon(nextVisualStyle);
   publishMenuBarEvent({
     type: 'appearance',
     theme,
@@ -478,18 +487,26 @@ function applyAppearance(theme, palette, radiusStyle, visualStyle) {
   });
 }
 
-/** Packaged macOS 26+ apps leave default sculpture icon appearance selection to the Dock and Finder unless pop3d is chosen. */
-function watchSystemTheme() {
-  function syncAppearance() {
-    const dark = nativeTheme.shouldUseDarkColors;
-    syncAppIcon(getVisualStyle(), dark);
-    const win = getWindow();
-    if (win && !win.isDestroyed()) {
-      win.setBackgroundColor(themeBackground(nativeTheme.themeSource, dark));
-    }
-  }
-  nativeTheme.on('updated', syncAppearance);
-  syncAppearance();
+function trackCompanionWindow(win) {
+  companionWindows.add(win);
+  win.once('closed', () => companionWindows.delete(win));
 }
 
-module.exports = { installRendererSecurity, isTrustedStudioWebContents, createWindow, showMainWindow, installMenu, applyAppearance, watchSystemTheme, windowState };
+function syncWindowAppearance() {
+  for (const win of [getWindow(), ...companionWindows]) {
+    if (!win || win.isDestroyed()) continue;
+    // AppKit 会在外观切换时重排红绿灯。必须在本轮绘制前恢复位置，不能等 updated。
+    if (process.platform === 'darwin' && !win.isFullScreen()) {
+      win.setWindowButtonPosition(trafficLightPosition);
+    }
+    win.setBackgroundColor(themeBackground(nativeTheme.themeSource, nativeTheme.shouldUseDarkColors));
+  }
+  syncAppIcon();
+}
+
+function watchSystemTheme() {
+  nativeTheme.on('updated', syncWindowAppearance);
+  syncWindowAppearance();
+}
+
+module.exports = { installRendererSecurity, isTrustedStudioWebContents, createWindow, showMainWindow, installMenu, applyAppearance, watchSystemTheme, windowState, trafficLightPosition, trackCompanionWindow };

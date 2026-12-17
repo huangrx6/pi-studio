@@ -9,7 +9,17 @@
  * 渲染进程需自行按 sessionId / requestId 过滤。本文件只声明类型，不产生运行时代码。
  */
 
-export {};
+export type SecretUsage = { kind: 'provider' | 'env' | 'headers'; id: string; field: string };
+export type CredentialMigrationPreview = {
+  revision: string;
+  items: Array<SecretUsage & { index: number; name: string; recommended: boolean; reuse: boolean }>;
+  skipped: number;
+};
+export type SecretSummary = {
+  name: string;
+  updatedAt: number;
+  uses?: SecretUsage[];
+};
 import type { BrowserBatchStatus, BrowserBatchTimelineSnapshot } from './browser-timeline';
 import type { FileContentResults, FileSearchOptions, PiWorkspace } from './workspace';
 import type { ProviderQuotaConfig, ProviderQuotaSnapshot, QuotaFieldSuggestion, QuotaMetric, QuotaPreviewInput } from './provider-quota';
@@ -199,7 +209,7 @@ export type SkillInstallPreview = {
   listingId: string;
   sourceName: string;
   sourceType: 'directory' | 'registry' | 'github';
-  /** user = Studio 应用目录，shared = ~/.agents/skills，project = 工作区 .pi-studio/skills。 */
+  /** user = Weave 应用目录，shared = ~/.agents/skills，project = 工作区 .weave/skills（开发模式 .weave-dev/skills）。 */
   scope: 'user' | 'shared' | 'project';
   requiresTrust: boolean;
   alreadyInstalled?: boolean;
@@ -579,7 +589,6 @@ type BrowserPreferences = {
   annotatedScreenshots: 'always' | 'never' | string;
   askDownloadPath: boolean;
   downloadDirectory: string;
-  historyAccess: 'allow' | 'ask' | 'deny' | string;
   evaluateEnabled: boolean;
   cdpEnabled: boolean;
   externalChromeEnabled: boolean;
@@ -645,7 +654,7 @@ declare global {
      * 所有 invoke 方法都是异步的；事件订阅方法返回取消订阅函数。
      */
     toolWindowApi: {
-      drag(gesture: import('./tool-window').ToolWindowDrag): Promise<void>;
+      finishHide(id: string): Promise<void>;
       stageAnchor(rect: { x: number; y: number; width: number; height: number }): Promise<void>;
       stageFrozen(): Promise<void>;
       onStageFreeze(listener: (dataUrl: string | null) => void): () => void;
@@ -662,7 +671,6 @@ declare global {
       setToolWindowAnchor(rect: { x: number; y: number; width: number; height: number }): Promise<void>;
       hideToolWindow(options?: { overlayOnly?: boolean }): Promise<void>;
       toggleToolWindow(): Promise<void>;
-      toggleToolWindowMaximize(): Promise<void>;
       setToolWindowShortcuts(shortcuts: Record<string, string>): Promise<void>;
       toolWindowVisible(): Promise<boolean>;
       onToolWindowVisibility(listener: (visible: boolean, overlayVisible: boolean) => void): () => void;
@@ -739,6 +747,7 @@ declare global {
       testNetworkConnection(settings: NetworkSettings): Promise<NetworkTestResult>;
       /** 主进程的平台标识（process.platform），渲染层不再靠 navigator 猜。 */
       readonly platform: 'darwin' | 'win32' | 'linux' | string;
+      readonly projectDataDir?: string;
       // ---- 主题、状态与会话 ----
       /** 切换原生窗口、应用图标、菜单栏与全局组件圆角。 */
       setAppearance(
@@ -878,6 +887,7 @@ declare global {
       conversationRequestTrace(id: string, requestId: string): Promise<RequestTrace | undefined>;
       /** 获取会话当前运行、压缩和任务快照。 */
       conversationTodoHistory(options: { id: string; cursor?: number; limit?: number }): Promise<import('./chat-types').TodoHistoryPage>;
+      conversationTodoHistoryDelete(options: { id: string; planId?: number }): Promise<{ deletedCount: number }>;
       conversationTodo(id: string): Promise<import('./chat-types').TodoDetails | undefined>;
       conversationSnapshot(id: string): Promise<ConversationSnapshot | undefined>;
       /** 订阅一条会话；返回与事件流同一一致性边界的初始快照。 */
@@ -1236,9 +1246,7 @@ declare global {
       browserPasswordsClearAll?(): Promise<{ ok: boolean; passwords?: unknown }>;
       browserPasswordsImportCsv?(payload?: { csv?: string }): Promise<{ ok: boolean; cancelled?: boolean; imported?: number; updated?: number; passwords?: unknown }>;
       browserPasswordReveal(payload: { id: string }): Promise<{ ok: boolean; password?: { id: string; origin: string; username: string; password: string } }>;
-      browserContacts(): Promise<{ ok: boolean; contacts: Array<{ id: string; name: string; phone?: string; email?: string; address?: string; updatedAt?: number }> }>;
-      browserContactUpsert(payload: { id?: string; name: string; phone?: string; email?: string; address?: string }): Promise<{ ok: boolean; contacts?: unknown }>;
-      browserContactRemove(payload: { id: string }): Promise<{ ok: boolean; contacts?: unknown }>;
+      browserPasswordAutofill?(payload: { id: string; tabId: string }): Promise<{ ok: boolean; username?: string; filledUsername?: boolean; filledPassword?: boolean }>;
       browserExtensions(): Promise<{ ok: boolean; supported?: boolean; extensions: Array<{ id: string; name: string; version?: string; path?: string; enabled?: boolean; loaded?: boolean }> }>;
       browserExtensionLoad(payload?: { path?: string }): Promise<{ ok: boolean; cancelled?: boolean; extensions?: unknown }>;
       browserExtensionToggle?(payload: { id?: string; path?: string; enabled: boolean }): Promise<{ ok: boolean; extensions?: unknown }>;
@@ -1517,7 +1525,7 @@ declare global {
       /** 读取请求事件筛选下拉选项（模型、会话、项目）。 */
       usageRequestEventFilters(payload?: { workspace?: string; conversationQuery?: string }): Promise<RequestEventFilterOptions>;
       /** 读取某轮回答关联的所有模型请求事件。 */
-      usageTurnRequests(payload: { conversationId: string; taskIds?: string[]; fromAt?: number; toAt?: number }): Promise<TurnRequestsResponse>;
+      usageTurnRequests(payload: { conversationId: string; boardEventId?: string; taskIds?: string[]; fromAt?: number; toAt?: number }): Promise<TurnRequestsResponse>;
       /** 读取当前会话的累计统计与实时吞吐摘要。 */
       usageSessionMetrics(payload: { conversationId: string }): Promise<import('./usage-types').ConversationMetricsSummary>;
       /** 按新配置单价重算指定模型的历史请求事件费用。 */
@@ -1540,7 +1548,7 @@ declare global {
       onProviderQuotaInvalidated(listener: (providerId: string) => void): () => void;
       providerQuotaFields(input: Pick<ProviderQuotaConfig, 'endpoint' | 'auth' | 'authName' | 'headers'> & { providerId: string; apiKey?: string }): Promise<QuotaFieldSuggestion[]>;
       previewQuotaMapping(input: QuotaPreviewInput): Promise<QuotaMetric[]>;
-      providerConfig(providerId: string): Promise<{ providerId: string; name: string; baseUrl: string; api: string; icon: string; modelsUrl: string; mediaModels?: { speech: string[]; image: string[] }; quota: ProviderQuotaConfig | null; billingMode?: BillingMode; pricingMultiplier?: number; pricingCurrency?: UsageCurrency | ''; allowInferredPricing?: boolean; builtin: boolean; enabled: boolean }>;
+      providerConfig(providerId: string): Promise<{ providerId: string; savedSecretName?: string; name: string; baseUrl: string; api: string; icon: string; modelsUrl: string; mediaModels?: { speech: string[]; image: string[] }; quota: ProviderQuotaConfig | null; billingMode?: BillingMode; pricingMultiplier?: number; pricingCurrency?: UsageCurrency | ''; allowInferredPricing?: boolean; builtin: boolean; enabled: boolean }>;
       /** 切换模型，返回新的选择快照。 */
       setModel(modelRef: string, cwd?: string): Promise<ModelSelection>;
       /** 设置 Studio 新对话的默认模型。 */
@@ -1654,17 +1662,20 @@ declare global {
       /** 保存某来源的 API Key。 */
       setKey(payload: { providerId: string; apiKey: string; cwd?: string }): Promise<CommittedProjection<ModelResourceSnapshot>>;
       /** 保存来源配置（baseUrl、API 类型、首个模型、可选 API Key）。 */
-      addProvider(payload: { providerId: string; name: string; baseUrl: string; api: string; apiKey?: string; icon?: string; modelsUrl?: string; mediaModels?: { speech: string[]; image: string[] }; quota?: ProviderQuotaConfig | null; billingMode?: BillingMode; pricingMultiplier?: number; pricingCurrency?: UsageCurrency | ''; allowInferredPricing?: boolean; editing?: boolean; cwd?: string }): Promise<CommittedProjection<ModelResourceSnapshot>>;
+      addProvider(payload: { providerId: string; name: string; baseUrl: string; api: string; apiKey?: string; savedSecretName?: string; unlinkSecret?: boolean; icon?: string; modelsUrl?: string; mediaModels?: { speech: string[]; image: string[] }; quota?: ProviderQuotaConfig | null; billingMode?: BillingMode; pricingMultiplier?: number; pricingCurrency?: UsageCurrency | ''; allowInferredPricing?: boolean; editing?: boolean; cwd?: string }): Promise<CommittedProjection<ModelResourceSnapshot>>;
       /** Retry runtime/catalog refresh without writing provider metadata or credentials. */
       refreshModels(cwd?: string, refreshCatalog?: boolean): Promise<ModelResourceSnapshot>;
       /** 启用或停用一个模型来源；停用后其模型不会进入新的模型目录。 */
       setProviderEnabled(payload: { providerId: string; enabled: boolean; cwd?: string }): Promise<CommittedProjection<ModelResourceSnapshot>>;
       /** 永久删除来源连接、模型配置和已保存凭据。 */
       removeProvider(payload: { providerId: string; cwd?: string }): Promise<CommittedProjection<ModelResourceSnapshot>>;
-      /** Renderer-visible names only; secret values never cross IPC. */
-      listSecrets(): Promise<Array<{ name: string; updatedAt: number }>>;
-      /** Store or replace one safeStorage-encrypted test credential. */
-      setSecret(payload: { name: string; value: string }): Promise<{ name: string; updatedAt: number }>;
+      /** Names only by default. The management page can request binding metadata. */
+      previewCredentialMigration(): Promise<CredentialMigrationPreview>;
+      migrateCredentials(input: { revision: string; indices: number[] }): Promise<{
+        migrated: number; created: number; reused: number; refreshFailed?: boolean;
+      }>;
+      listSecrets(options?: { includeUsage?: boolean }): Promise<SecretSummary[]>;
+      setSecret(payload: { name: string; value: string }): Promise<SecretSummary & { refreshFailed?: boolean }>;
       removeSecret(name: string): Promise<{ ok: boolean }>;
       /** 读取 MCP 服务器配置详情。 */
       mcpConfig(name: string): Promise<{

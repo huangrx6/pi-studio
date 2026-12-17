@@ -660,7 +660,7 @@ export function RemotePlacementsView({
           disabled={hosts.length === 0}
           onClick={handleCreate}
         >
-          <Plus aria-hidden="true" /> 新建任务
+          <Plus aria-hidden="true" />新建任务
         </button>
       </div>
 
@@ -674,7 +674,7 @@ export function RemotePlacementsView({
               className="settings-save"
               onClick={handleCreate}
             >
-              <Plus aria-hidden="true" /> 新建任务
+              <Plus aria-hidden="true" />新建任务
             </button>
           ) : undefined}
         />

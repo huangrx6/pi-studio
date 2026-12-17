@@ -14,7 +14,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { parse: parseYaml } = require('yaml');
 const { getStudioDatabase } = require('../../core/studio-db.cjs');
-const { studioDataDirectory } = require('../../core/studio-paths.cjs');
+const { projectDataDirectory, studioDataDirectory } = require('../../core/studio-paths.cjs');
 const { cleanupCommittedSkillDirectory, retryCommittedSkillCleanup } = require('./cleanup.cjs');
 const { finderAliasesInDirectory } = require('./finder-aliases.cjs');
 
@@ -40,7 +40,7 @@ function sharedUserSkillsDirectory() {
 }
 
 function projectSkillsDirectory(cwd) {
-  return path.join(path.resolve(cwd), '.pi-studio', 'skills');
+  return projectDataDirectory(cwd, 'skills');
 }
 
 function sharedProjectSkillsDirectory(cwd) {

@@ -6,7 +6,7 @@ import { PopoverSurface, popoverPortalTarget, scrollMovedAnchor } from './Popove
 import { isComposingKey, menuFocusIndex, restoreDismissedFocus } from '../lib/keyboard-navigation';
 export type MenuAction = {
   label: string; description?: string; run: () => void; icon?: LucideIcon; destructive?: boolean; disabled?: boolean; checked?: boolean;
-  id?: string; dividerBefore?: boolean; navigation?: 'forward' | 'back';
+  id?: string; dividerBefore?: boolean; sectionLabel?: string; navigation?: 'forward' | 'back';
   iconUrl?: string; shortcut?: string[];
 };
 export type MenuPosition =
@@ -110,11 +110,12 @@ export function ActionMenu({ x, y, items, align = 'start', anchor, placement, bo
       buttons[next]?.scrollIntoView({ block: 'nearest' });
     }
   }}>
-    {hint && <small aria-hidden="true" className="action-menu-hint">{hint}</small>}
+    {hint && <small aria-hidden="true" className="action-menu-hint" title={hint}>{hint}</small>}
     {items.map((item, index) => {
     const Icon = item.icon ?? (item.navigation === 'back' ? ChevronLeft : item.destructive ? Trash2 : null);
     return <Fragment key={item.id ?? item.label}>
       {item.dividerBefore && index > 0 && <div className="popover-divider" role="separator" />}
+      {item.sectionLabel && <span className="action-menu-section" aria-hidden="true">{item.sectionLabel}</span>}
       <button type="button" className={item.destructive ? 'is-danger' : undefined} tabIndex={-1}
       role={item.checked === undefined ? 'menuitem' : 'menuitemcheckbox'} aria-checked={item.checked} disabled={item.disabled}
       data-navigation={item.navigation} aria-haspopup={item.navigation === 'forward' ? 'menu' : undefined}

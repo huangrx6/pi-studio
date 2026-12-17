@@ -215,7 +215,7 @@ function SearchResults({ mode, route, workspaces, threads, onClose, onNavigate }
       {contextual && (
         <div className="spatial-drawer-footer">
           <button type="button" className="spatial-drawer-up" onClick={() => go(parent)}>
-            <ArrowLeft size={14} />{parent.level === 'project' ? '返回项目' : '返回桌面'}
+            <ArrowLeft size={14} />{parent.level === 'project' ? '返回项目' : '返回项目空间'}
           </button>
         </div>
       )}

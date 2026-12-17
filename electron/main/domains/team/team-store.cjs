@@ -403,6 +403,9 @@ function saveBinding(studio, role, input, existing) {
     if (!choices.has(value)) throw new Error(`无效的执行配置 ${key}`);
     return value;
   };
+  const engineReasoning = engineId === 'pi-studio'
+    ? 'default'
+    : pick('engineReasoning', ENGINE_REASONING_SET, 'default');
   const host = cleanSingleLine(input.executionHostId ?? (sameEngine ? existing.executionHostId : 'local'), '执行主机', 128);
   const now = Date.now();
   studio.db.prepare(`
@@ -419,7 +422,7 @@ function saveBinding(studio, role, input, existing) {
       created_at=excluded.created_at, updated_at=excluded.updated_at
   `).run(role.id, title, roleKind, pick('defaultIsolation', ISOLATION_MODES, getTeamSettings().defaultIsolation),
     (input.autoAcceptTasks ?? existing?.autoAcceptTasks ?? true) ? 1 : 0,
-    engineId, engineModel, pick('engineReasoning', ENGINE_REASONING_SET, 'default'),
+    engineId, engineModel, engineReasoning,
     pick('enginePermissionMode', ENGINE_PERMISSION_SET, 'cli_default'), pick('engineLaunchMode', ENGINE_LAUNCH_SET, 'chat'),
     host, pick('capabilityMode', CAPABILITY_MODE_SET, 'cli_native'), (input.enableTeamMcp ?? existing?.enableTeamMcp ?? true) ? 1 : 0,
     JSON.stringify(customEngine), existing?.createdAt || now, now);

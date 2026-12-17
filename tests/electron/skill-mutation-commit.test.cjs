@@ -103,7 +103,7 @@ test('trust result read and installation receipt read failures roll back their w
   const preview = await prepared('receipt-rollback'), db = getStudioDatabase();
   const readReceipt = db.getSkillInstallation; db.getSkillInstallation = () => { throw new Error('receipt read failed'); };
   assert.throws(() => skills.installPreparedSkill({ token: preview.token, cwd: workspace }), /receipt read failed/); db.getSkillInstallation = readReceipt;
-  const target = path.join(workspace, '.pi-studio', 'skills', 'receipt-rollback'); assert.equal(fs.existsSync(target), false); assert.equal(db.getSkillInstallation(target), undefined);
+  const target = path.join(workspace, '.weave', 'skills', 'receipt-rollback'); assert.equal(fs.existsSync(target), false); assert.equal(db.getSkillInstallation(target), undefined);
   const installed = skills.installPreparedSkill({ token: preview.token, cwd: workspace });
   const readTrust = db.getProjectResourceTrust; db.getProjectResourceTrust = (...args) => { const value = readTrust.apply(db, args); if (value?.trusted) throw new Error('trust read failed'); return value; };
   t.after(() => { db.getSkillInstallation = readReceipt; db.getProjectResourceTrust = readTrust; });
@@ -141,7 +141,7 @@ test('postcommit removal cleanup remains invisible to discovery and is retried o
 test('removal still rejects external paths and symlink skill roots without touching their targets', () => {
   const outside = path.join(temporary, 'outside-skill'); writeSkill(outside, 'outside-fixture');
   assert.throws(() => skills.removeSkill(path.join(outside, 'SKILL.md'), workspace), /不能删除这个位置/);
-  const link = path.join(workspace, '.pi-studio', 'skills', 'linked-removal'); fs.symlinkSync(outside, link, 'dir');
+  const link = path.join(workspace, '.weave', 'skills', 'linked-removal'); fs.symlinkSync(outside, link, 'dir');
   assert.throws(() => skills.removeSkill(path.join(link, 'SKILL.md'), workspace), /符号链接/);
   assert.ok(fs.existsSync(path.join(outside, 'SKILL.md'))); assert.ok(fs.lstatSync(link).isSymbolicLink());
 });

@@ -179,7 +179,7 @@ export function BrowserExtensionSettings({
           <div className="browser-chrome-import-row">
             <div>
               <strong>从本机 Chrome / Edge / Arc 导入扩展</strong>
-              <small>自动扫描所有配置文件（Default / Profile 1…）并复制到 Studio 托管目录，不受原浏览器更新影响</small>
+              <small>自动扫描所有配置文件（Default / Profile 1…）并复制到 Weave 托管目录，不受原浏览器更新影响</small>
             </div>
             <div className="browser-settings-manage-actions">
               <button

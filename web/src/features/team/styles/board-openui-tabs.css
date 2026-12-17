@@ -1,0 +1,71 @@
+/* Keep the SDK's tab navigation, overflow controls and streaming selection. */
+.studio-openui .openui-tabs {
+  container: answer-tabs / inline-size;
+  min-width: 0;
+  gap: 10px;
+}
+.studio-openui .openui-tabs-list-container::after,
+.studio-openui .openui-tabs-indicator { display: none; }
+.studio-openui .openui-tabs-list {
+  gap: 4px;
+  padding: 4px;
+  scroll-padding-inline: 36px;
+  border-radius: var(--radius-card);
+  background: var(--surface-subtle);
+}
+.studio-openui .openui-tabs .openui-tabs-trigger {
+  flex: 1 0 0;
+  min-width: min(100%, calc(5em + 20px));
+  min-height: 32px;
+  padding: 5px 10px;
+  border-radius: var(--radius-control);
+  font: var(--weight-medium) var(--text-body)/1.5 var(--font);
+  letter-spacing: normal;
+  color: var(--text-2);
+  box-shadow: none;
+}
+.studio-openui .openui-tabs-trigger-text {
+  max-width: 100%;
+  white-space: normal;
+  text-align: center;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+.studio-openui .openui-tabs .openui-tabs-trigger:not([data-state=active]):hover {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+.studio-openui .openui-tabs .openui-tabs-trigger[data-state=active] {
+  background: color-mix(in srgb, var(--answer-accent) 16%, var(--answer-bg));
+  color: color-mix(in srgb, var(--answer-accent) 75%, var(--text));
+  font-weight: var(--weight-semibold);
+}
+/* An outer focus ring gets clipped to two vertical strokes by the scrollport. */
+.studio-openui .openui-tabs .openui-tabs-trigger:focus-visible {
+  position: relative;
+  outline: 2px solid transparent;
+  outline-offset: -2px;
+}
+.studio-openui .openui-tabs-trigger:focus-visible::after {
+  content: '';
+  position: absolute;
+  bottom: 2px;
+  width: 2em;
+  height: 2px;
+  border-radius: var(--radius-round);
+  background: currentColor;
+}
+.studio-openui .openui-tabs-content { padding: 0; }
+@container answer-tabs (max-width: 440px) {
+  .studio-openui .openui-tabs .openui-tabs-trigger {
+    min-width: min(100%, calc(5em + 10px));
+    padding-inline: 5px;
+    font-size: var(--text-label);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-reduced-motion=true]) .studio-openui .openui-tabs-trigger {
+    transition: background-color 150ms, color 150ms;
+  }
+}

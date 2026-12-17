@@ -24,6 +24,7 @@ module.exports = defineLazyFacade({
   ]],
   [() => require('./request-events.cjs'), [
     'handleCompletedModelRequest',
+    'recordBoardDiagramRequest',
     'readUsageCurrencySettings',
     'recalculateModelCosts',
   ]],

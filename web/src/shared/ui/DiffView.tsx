@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent, type ReactNode } from 'react';
+import { getActivePreferences, subscribeActivePreferences } from '../lib/preferences';
 import { FileKindIcon } from '../files/FileKindIcon';
 import { Columns2, Rows3, FileCode2, Plus } from 'lucide-react';
 import type { TurnDiffFile } from '../../types/chat-types';
@@ -106,10 +107,13 @@ export function DiffView({
     setDraftRange(null);
   }, [file.path]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
+    const node = host.current;
+    if (!node) return;
     const breakpoint = responsive ? 580 : 760;
+    setWide(node.clientWidth >= breakpoint);
     const observer = new ResizeObserver(([entry]) => setWide(entry.contentRect.width >= breakpoint));
-    if (host.current) observer.observe(host.current);
+    observer.observe(node);
     return () => observer.disconnect();
   }, [responsive]);
 
@@ -130,12 +134,16 @@ export function DiffView({
     return map;
   }, [fileAnnotations]);
 
-  const defaultSplit = options ? options.layout === 'split' || (options.layout === 'auto' && wide) : !responsive || wide;
-  // When inline annotations or an active editor exist, unified layout keeps full-width thread cards crystal clear.
+  const preferredLayout = useSyncExternalStore(subscribeActivePreferences, () => getActivePreferences().gitDiffLayout);
+  const preferredWrap = useSyncExternalStore(subscribeActivePreferences, () => getActivePreferences().gitDiffWrap);
+  const layout = options?.layout ?? preferredLayout;
+  const wrap = options?.wrap ?? preferredWrap;
+  // In auto mode give existing annotation threads the full width of the viewer.
   const hasAnnotationInteraction = Boolean(onAddAnnotation);
-  const split = localSplit ?? (hasAnnotationInteraction && fileAnnotations.length > 0 && !options ? false : defaultSplit);
+  const autoSplit = wide && !(hasAnnotationInteraction && fileAnnotations.length);
+  const split = localSplit ?? (layout === 'auto' ? autoSplit : layout === 'split');
   const wordDiff = options?.wordDiff !== false;
-  const channels: Channel[] = split ? (options?.wrap ? [] : ['left', 'right']) : ['unified'];
+  const channels: Channel[] = split ? (wrap ? [] : ['left', 'right']) : ['unified'];
 
   useEffect(() => {
     if (!embedded) { setTracks({}); return; }
@@ -155,7 +163,7 @@ export function DiffView({
     const observer = new ResizeObserver(measure);
     for (const node of nodes) observer.observe(node);
     return () => observer.disconnect();
-  }, [embedded, rows, split, options?.wrap]);
+  }, [embedded, rows, split, wrap]);
 
   const mirror = (name: Channel) => { const node = scrollers.current[name], bar = mirrors.current[name]; if (node && bar && bar.scrollLeft !== node.scrollLeft) bar.scrollLeft = node.scrollLeft; };
   const drive = (name: Channel) => { const node = scrollers.current[name], bar = mirrors.current[name]; if (node && bar && node.scrollLeft !== bar.scrollLeft) node.scrollLeft = bar.scrollLeft; };
@@ -229,14 +237,14 @@ export function DiffView({
     );
   }
 
-  return <div ref={host} className={`diff-view ${embedded ? 'is-embedded' : ''} ${options?.wrap ? 'is-wrapped' : ''}`}>
+  return <div ref={host} className={`diff-view ${embedded ? 'is-embedded' : ''} ${wrap ? 'is-wrapped' : ''}`}>
     {!embedded && <div className="diff-view-head"><FileKindIcon path={file.path} /><strong title={file.path}>{file.label}</strong>
       {file.completeCounts !== false && <span className="diff-view-counts"><span>+{file.added}</span><span>−{file.removed}</span></span>}
       {actions}
       <button type="button" className="icon-button" aria-label={split ? '切换为单列差异' : '切换为左右对照'} title={split ? '单列差异' : '左右对照'} onClick={() => setSplit(!split)}>{split ? <Rows3 /> : <Columns2 />}</button>
     </div>}
     {rows.length ? <div className="diff-view-body">
-      {split && options?.wrap ? <div className="diff-paired"><div className="diff-pair"><div className="diff-column-title">修改前</div><div className="diff-column-title">修改后</div></div>{rows.map((row, i) => row.gap ? <div className="diff-gap" key={i}>{row.gap}</div> : <div key={i}><div className="diff-pair"><Line wordDiff={wordDiff} line={row.left} other={row.right} side="left" annotatable={hasAnnotationInteraction} selected={isLineInDraftRange(row.left, 'left')} onSelectLine={handleSelectLine} /><Line wordDiff={wordDiff} line={row.right} other={row.left} side="right" annotatable={hasAnnotationInteraction} selected={isLineInDraftRange(row.right, 'right')} onSelectLine={handleSelectLine} /></div>{renderSlot(row.left, 'left')}{renderSlot(row.right, 'right')}</div>)}</div> : split ? <div className="diff-columns">{(['left', 'right'] as const).map(side => <div className="diff-pane" key={side} ref={node => { scrollers.current[side] = node; }} onScroll={() => mirror(side)}>
+      {split && wrap ? <div className="diff-paired"><div className="diff-pair"><div className="diff-column-title">修改前</div><div className="diff-column-title">修改后</div></div>{rows.map((row, i) => row.gap ? <div className="diff-gap" key={i}>{row.gap}</div> : <div key={i}><div className="diff-pair"><Line wordDiff={wordDiff} line={row.left} other={row.right} side="left" annotatable={hasAnnotationInteraction} selected={isLineInDraftRange(row.left, 'left')} onSelectLine={handleSelectLine} /><Line wordDiff={wordDiff} line={row.right} other={row.left} side="right" annotatable={hasAnnotationInteraction} selected={isLineInDraftRange(row.right, 'right')} onSelectLine={handleSelectLine} /></div>{renderSlot(row.left, 'left')}{renderSlot(row.right, 'right')}</div>)}</div> : split ? <div className="diff-columns">{(['left', 'right'] as const).map(side => <div className="diff-pane" key={side} ref={node => { scrollers.current[side] = node; }} onScroll={() => mirror(side)}>
         <div className="diff-pane-inner">
           <div className="diff-column-title">{side === 'left' ? '修改前' : '修改后'}</div>
           {rows.map((row, i) => row.gap ? <div className="diff-gap" key={i}>{row.gap}</div> : <div key={i}><Line wordDiff={wordDiff} line={row[side]} other={row[side === 'left' ? 'right' : 'left']} side={side} annotatable={hasAnnotationInteraction} selected={isLineInDraftRange(row[side], side)} onSelectLine={handleSelectLine} />{renderSlot(row[side], side)}</div>)}
@@ -248,7 +256,7 @@ export function DiffView({
     </div> : file.toolOnly && file.patch && !/^@@ /m.test(file.patch)
       ? <pre className="diff-tool-output">{file.patch}</pre> : <div className="diff-empty"><FileCode2 /><strong>{file.binary ? '二进制文件' : '没有可展示的文本差异'}</strong>{!file.binary && <span>当前记录未提供补丁内容。</span>}</div>}
     {file.truncated && <p className="diff-note">补丁过大，仅显示部分内容。</p>}
-    {embedded && channels.some(name => tracks[name]) && (split && !options?.wrap
+    {embedded && channels.some(name => tracks[name]) && (split && !wrap
       ? <div className="diff-hscroll-row">{channels.map(name => <div className="diff-hscroll" key={name} ref={node => { mirrors.current[name] = node; }} onScroll={() => drive(name)} aria-hidden="true">{tracks[name] ? <div style={{ width: tracks[name] }} /> : null}</div>)}</div>
       : <div className="diff-hscroll" ref={node => { mirrors.current.unified = node; }} onScroll={() => drive('unified')} aria-hidden="true">{tracks.unified ? <div style={{ width: tracks.unified }} /> : null}</div>)}
   </div>;

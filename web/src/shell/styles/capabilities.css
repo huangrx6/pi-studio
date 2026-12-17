@@ -20,7 +20,7 @@
   min-width: 0;
   min-height: 0;
   overflow: hidden;
-  border: 1px solid var(--divider);
+  border: 1px solid var(--studio-panel-border);
   border-radius: var(--radius-panel);
   background: var(--spatial-paper);
   box-shadow: var(--shadow-float);
@@ -38,7 +38,7 @@
   background: var(--spatial-paper);
 }
 .spatial-settings-page .settings-page-frame { max-width: 820px; }
-.spatial-settings-page .settings-navigation {
+.spatial-settings-nav .settings-navigation {
   display: flex;
   flex-direction: column;
   padding: 0;
@@ -49,32 +49,36 @@
   overflow: hidden;
   background: transparent;
 }
-.spatial-settings-page .settings-search, .spatial-settings-page .settings-navigation > .spatial-icon-btn {
+.spatial-settings-nav .settings-search {
+  position: relative;
   flex: none;
   margin: 14px var(--rail-inset) 0;
   height: var(--settings-control-height);
-}
-.studio-sidebar[data-closed=true] .settings-navigation > .spatial-icon-btn {
-  margin: 10px var(--rail-inset) 0;
-}
-.spatial-settings-page .settings-navigation > .spatial-icon-btn { width: 36px; }
-.spatial-settings-page .settings-search {
+  overflow: hidden;
   padding-inline: 10px;
   border: 1px solid var(--border);
   border-radius: var(--radius-control);
   background: var(--surface-subtle);
   box-shadow: none;
 }
-.spatial-settings-page .settings-search:focus-within { border-color: var(--focus-color); }
-.spatial-subnav, .spatial-settings-page .settings-navigation-pages {
-  overflow-y: auto;
+.spatial-settings-nav .settings-search:focus-within { border-color: var(--focus-color); }
+.spatial-subnav, .spatial-settings-nav .settings-navigation-pages {
+  overflow: hidden auto;
+  /* Soften partial rows at the dock without dimming a scrolled-to selection. */
+  scroll-padding-block-end: 8px;
+  mask-image: linear-gradient(var(--mask-opaque) calc(100% - 8px), transparent);
   padding: 14px var(--rail-inset) 18px;
   gap: 14px;
   display: flex;
   flex-direction: column;
 }
-.spatial-subnav section, .spatial-settings-page .settings-nav-group { display: grid; grid-template-columns: minmax(0, 1fr); gap: 3px; margin: 0; flex: none; }
-.spatial-subnav h2, .spatial-settings-page .settings-nav-group > .nav-section-label {
+.spatial-subnav section, .spatial-settings-nav .settings-nav-group { display: grid; grid-template-columns: minmax(0, 1fr); gap: 3px; margin: 0; flex: none; }
+.spatial-subnav h2, .spatial-settings-nav .settings-nav-group > .nav-section-label {
+  /* Keep the line inside its animated grid track, including the first open frame. */
+  min-width: 0;
+  overflow: clip;
+  display: flex;
+  align-items: center;
   color: var(--muted);
   font: var(--font-description);
   padding: 0 10px;
@@ -82,7 +86,7 @@
   height: 20px;
   line-height: 20px;
 }
-.spatial-subnav button, .spatial-settings-page .settings-navigation .settings-nav-row {
+.spatial-subnav button, .spatial-settings-nav .settings-navigation .settings-nav-row {
   width: 100%;
   display: flex;
   align-items: center;
@@ -98,24 +102,34 @@
   background: transparent;
   color: var(--text);
 }
-.spatial-subnav button:hover, .spatial-settings-page .settings-navigation .settings-nav-row:hover { background: var(--surface-hover); }
-.spatial-subnav button[aria-current], .spatial-settings-page .settings-navigation .settings-nav-row.is-active {
+.spatial-subnav button:hover, .spatial-settings-nav .settings-navigation .settings-nav-row:hover { background: var(--surface-hover); }
+.spatial-subnav button[aria-current], .spatial-settings-nav .settings-navigation .settings-nav-row.is-active {
   background: var(--accent-soft);
   color: var(--spatial-accent);
   font-weight: var(--weight-medium);
   box-shadow: none;
 }
-.spatial-subnav button svg.lucide, .spatial-settings-page .settings-nav-row svg.lucide {
+.spatial-subnav button svg.lucide, .spatial-settings-nav .settings-nav-row svg.lucide {
   width: var(--icon-md);
   height: var(--icon-md);
   color: currentColor;
 }
-.studio-sidebar[data-closed=true] .settings-navigation-search { display: none; }
+.studio-sidebar[data-closed=true] .settings-navigation-search {
+  margin-top: 6px;
+  height: 35px;
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted);
+}
+.studio-sidebar[data-closed=true] .settings-navigation-search:has(:focus-visible) { border-color: var(--focus-color); }
+.studio-sidebar .settings-navigation-search:has(.settings-expand-search:hover) { background: var(--surface-hover); color: var(--text); }
+.studio-sidebar .settings-expand-search { position: absolute; inset: 0; }
 .studio-sidebar[data-closed=true] :is(.spatial-subnav h2,.nav-section-label) {
-  height: 0; margin: 0; overflow: hidden;
+  height: 0; margin: 0;
 }
 /* Keep the same space between groups as their headings fade out. */
-.studio-sidebar[data-closed=true] :is(.spatial-subnav,.settings-navigation-pages) { padding-block: 10px 8px; scrollbar-width: none; scrollbar-gutter: auto; }
+.studio-sidebar[data-closed=true] .spatial-subnav { padding-block: 6px 8px; }
+.studio-sidebar[data-closed=true] .settings-navigation-pages { padding-block: 0 8px; }
 .studio-sidebar[data-closed=true] :is(.spatial-subnav section,.settings-nav-group) { gap: 3px; }
 .studio-sidebar[data-closed=true] :is(.spatial-subnav button,.settings-navigation .settings-nav-row) {
   height: 35px; color: var(--muted);
@@ -133,7 +147,7 @@
   min-width: 0;
   min-height: 0;
   overflow: hidden;
-  border: 1px solid var(--divider);
+  border: 1px solid var(--studio-panel-border);
   border-radius: var(--radius-panel);
   background: var(--spatial-paper);
   box-shadow: var(--shadow-float);
@@ -197,21 +211,31 @@
 .spatial-cap-content :is(.primary-button,.settings-add-button,.secondary-button,.ps-cta-primary,.ps-cta-glass,.rh-cta-primary,.rh-cta-glass,.rc-web3-cta-primary,.settings-primary,.settings-outline) {
   min-height: var(--control);
   height: auto;
+  gap: var(--space-2);
   padding: 7px 13px;
   border-radius: var(--radius-control);
   font-size: var(--spatial-label);
+  line-height: 1;
   box-shadow: none;
 }
 .spatial-cap-content :is(.primary-button,.settings-add-button,.ps-cta-primary,.rh-cta-primary,.rc-web3-cta-primary,.settings-primary) {
   color: var(--on-button);
   background: var(--button-bg);
-  border-color: transparent;
+  border: 1px solid var(--button-bg);
 }
 .spatial-cap-content :is(.secondary-button,.ps-cta-glass,.rh-cta-glass,.settings-outline) {
-  background: var(--spatial-card); color: var(--text); border: 1px solid var(--border);
+  background: var(--control-bg); color: var(--text); border: 1px solid var(--border-strong);
 }
-.spatial-cap-content :is(.primary-button,.settings-add-button,.ps-cta-primary,.rh-cta-primary,.rc-web3-cta-primary,.settings-primary):enabled:hover { filter: brightness(1.08); }
-.spatial-cap-content :is(.secondary-button,.ps-cta-glass,.rh-cta-glass,.settings-outline):enabled:hover { background: var(--surface-hover); }
+.spatial-cap-content :is(.primary-button,.settings-add-button,.ps-cta-primary,.rh-cta-primary,.rc-web3-cta-primary,.settings-primary):enabled:hover {
+  background: var(--button-bg);
+  border-color: var(--button-bg);
+  color: var(--on-button);
+  filter: brightness(1.08);
+}
+.spatial-cap-content :is(.secondary-button,.ps-cta-glass,.rh-cta-glass,.settings-outline):enabled:hover {
+  background: var(--control-hover-bg);
+  border-color: var(--border-hover);
+}
 .spatial-cap-content :is(.team-section,.plugin-workspace-panel,.mcp-settings):has(.feature-empty) {
   display: flex;
   flex-direction: column;
@@ -229,20 +253,16 @@
   }
   .spatial-cap-content .rc-setup-panel { grid-area: 1 / 2 / 4 / 3; margin-top: 0; }
 }
-.spatial-cap-content :is(.tm-char-card,.rh-notch-card,.plans-metric-card,.plan-ticket-card,.rc-glass-panel,.rc-fleet-row,.plg-surface,.settings-card,.rh-surface,.mcp-server-card,.installed-extension-card) {
+.spatial-cap-content :is(.tm-char-card,.rh-notch-card,.plans-metric-card,.plan-ticket-card,.rc-glass-panel,.rc-fleet-row,.plg-surface,.settings-card,.rh-surface) {
   background: var(--spatial-card);
   border-radius: var(--radius-card);
   border: 1px solid var(--border);
   box-shadow: none;
   backdrop-filter: none;
 }
-.spatial-cap-content :is(.tm-char-grid,.mcp-server-list,.plugin-card-grid,.extension-library-items) {
+.spatial-cap-content .tm-char-grid {
   grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr));
   gap: 16px;
-}
-.spatial-cap-content :is(.installed-skill-list,.builtin-extension-section > .extension-library-items) {
-  grid-template-columns: repeat(auto-fill, minmax(min(276px, 100%), 1fr));
-  gap: 14px;
 }
 .spatial-cap-content .tm-char-card:hover { transform: none; border-color: var(--border-strong); }
 .spatial-cap-content .tm-char-stage { background: none; border: 0; height: 45px; padding: 0; }

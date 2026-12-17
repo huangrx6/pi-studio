@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  dayFromToday, heatmapDates, heatmapNavigation, modelKey, parseDay,
+  dayFromToday, heatmapDates, heatmapMonths, heatmapNavigation, modelKey, parseDay,
   shareLabel, shareOf, tokenParts, usageModelWindow,
 } from '../../web/src/features/usage/usage-presentation.ts';
 
@@ -39,6 +39,19 @@ test('heatmap starts on Monday, includes the end day, and does not invent future
   const dates = heatmapDates({ sinceDay: '2026-11-04', generatedAt: new Date(2026, 10, 6, 12).getTime() });
   assert.deepEqual(dates, ['2026-11-02', '2026-11-03', '2026-11-04', '2026-11-05', '2026-11-06']);
   assert.deepEqual(heatmapDates({ sinceDay: 'invalid', generatedAt: Date.now() }), []);
+});
+
+test('heatmap months align with week columns across a year boundary and partial weeks', () => {
+  const sinceDay = '2025-12-18';
+  const dates = heatmapDates({ sinceDay, generatedAt: new Date(2026, 1, 1, 12).getTime() });
+  assert.deepEqual(heatmapMonths(dates, sinceDay), [
+    { month: '2025-12', column: 1 },
+    { month: '2026-01', column: 3 },
+    { month: '2026-02', column: 7 },
+  ]);
+  const partial = heatmapDates({ sinceDay: '2025-12-31', generatedAt: new Date(2026, 0, 4, 12).getTime() });
+  assert.deepEqual(heatmapMonths(partial, '2025-12-31'), [{ month: '2026-01', column: 1 }]);
+  assert.deepEqual(heatmapMonths([], sinceDay), []);
 });
 
 test('column-major heatmap keys move by day/week and clamp at visible range boundaries', () => {

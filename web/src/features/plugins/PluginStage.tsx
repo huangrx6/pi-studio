@@ -12,17 +12,17 @@ const PLUGIN_SECTION_META: Record<
     description: '查找、安装和更新插件。',
   },
   mcp: {
-    title: 'MCP 工具',
-    description: '连接本机或网上的外部工具服务。',
+    title: 'MCP工具',
+    description: '连接本地或远程服务，选择 AI 可以使用的工具。',
   },
   skills: {
     title: '技能管理',
-    description: '让 AI 按指定的步骤处理常见任务。',
+    description: '让 AI 按预设步骤处理常见任务。',
     hint: '项目里的技能需要你确认信任。内容改动后需要再确认一次。',
   },
   extensions: {
     title: '扩展管理',
-    description: '管理 Weave 的内置功能和已安装的扩展。',
+    description: '管理扩展提供的工具、命令和面板。',
   },
 };
 

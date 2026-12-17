@@ -7,7 +7,7 @@
  *
  * Manifest: pi-studio.extension.json
  * User:     <userData>/extensions/<manifest-id>/
- * Project:  <workspace>/.pi-studio/extensions/<manifest-id>/
+ * Project:  <workspace>/.weave/extensions/<manifest-id>/ (or .weave-dev in dev)
  */
 
 const fs = require('node:fs');
@@ -40,6 +40,7 @@ const {
 const { normalizeExternalHttpUrl } = require('../../core/external-url.cjs');
 const {
   pluginDataDirectory,
+  projectDataDirectory,
   studioDataDirectory,
 } = require('../../core/studio-paths.cjs');
 const { readPluginIcon } = require('../plugins/index.cjs');
@@ -170,7 +171,7 @@ function userExtensionsDirectory() {
 }
 
 function projectExtensionsDirectory(cwd) {
-  return path.join(path.resolve(cwd), '.pi-studio', 'extensions');
+  return projectDataDirectory(cwd, 'extensions');
 }
 
 async function purgeProjectWorkspaceState(cwd, runtime) {
@@ -800,7 +801,8 @@ function providerCredentialCapability(row) {
       const db = getStudioDatabase();
       const provider = db.getProvider(id);
       if (!provider) throw new Error(`模型来源不存在：${id}`);
-      const credential = await db.readCredentialAsync(id);
+      const { resolveProviderCredential } = require('../secrets/index.cjs');
+      const credential = await resolveProviderCredential(await db.readCredentialAsync(id), db);
       options?.signal?.throwIfAborted();
       if (!credential || credential.type !== 'api_key' || typeof credential.key !== 'string') {
         return undefined;

@@ -39,15 +39,29 @@ function isDevDataRoot() {
   return process.env.PI_STUDIO_DEV === '1' || isUnpackagedElectron();
 }
 
+/** 当前环境对应的数据目录名（开发模式 `.weave-dev`，生产模式 `.weave`），同时用于本机、项目工作区与远程主机。 */
+function projectDataDirectoryName() {
+  return isDevDataRoot()
+    ? STUDIO_DEV_DATA_DIRECTORY
+    : STUDIO_DATA_DIRECTORY;
+}
+
+/** 项目工作区内托管目录（`<cwd>/.weave` 或开发模式 `<cwd>/.weave-dev`）。 */
+function projectDataDirectory(cwd, ...parts) {
+  return path.join(path.resolve(cwd), projectDataDirectoryName(), ...parts);
+}
+
+/** 远程主机运行目录（`$HOME/.weave` 或开发模式 `$HOME/.weave-dev`）。 */
+function remoteRunsBaseDir() {
+  return `$HOME/${projectDataDirectoryName()}`;
+}
+
 /** Studio 业务数据根目录。开发模式或未打包 Electron 默认隔离到 `~/.weave-dev`，保证每个数据根单写者。 */
 function studioDataDirectory() {
   if (process.env.PI_STUDIO_USER_DATA) {
     return path.resolve(process.env.PI_STUDIO_USER_DATA);
   }
-  const dirName = isDevDataRoot()
-    ? STUDIO_DEV_DATA_DIRECTORY
-    : STUDIO_DATA_DIRECTORY;
-  return path.join(os.homedir(), dirName);
+  return path.join(os.homedir(), projectDataDirectoryName());
 }
 
 function attachmentsDirectory(root = studioDataDirectory()) {
@@ -190,8 +204,11 @@ module.exports = {
   planIconsDirectory,
   plansDirectory,
   pluginDataDirectory,
+  projectDataDirectory,
+  projectDataDirectoryName,
   quarantineDirectory,
   remoteHostCoversDirectory,
+  remoteRunsBaseDir,
   speechDownloadsDirectory,
   speechModelsDirectory,
   studioDataDirectory,

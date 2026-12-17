@@ -3,6 +3,7 @@ const os = require('node:os');
 const { ipcMain, shell } = require('electron');
 const { DEFAULT_CWD } = require('../../core/state.cjs');
 const { normalizeExternalHttpUrl, normalizeSecureHttpUrl } = require('../../core/external-url.cjs');
+const { validateConnectionSecrets } = require('../secrets/index.cjs');
 const { getStudioDatabase } = require('../../core/studio-db.cjs');
 const {
   authorizeMcpServer,
@@ -140,6 +141,17 @@ function normalizeMcpInput(input = {}, current = {}) {
   };
 }
 
+// Only reproduce known public template forms. Other values (including
+// arbitrary prefixes/suffixes) keep the existing KEY= keep-value contract.
+function editableLines(map = {}) {
+  return Object.keys(map).sort().map(key => {
+    const value = map[key];
+    const reference = value.replace(/^(?:Bearer|Basic|Token)[ \t]+/i, '');
+    const visible = /^\{\{secret:[A-Z][A-Z0-9_]{0,63}\}\}$/.test(reference);
+    return `${key}=${visible ? value : ''}`;
+  }).join('\n');
+}
+
 function registerMcpIpc() {
   ipcMain.handle('pi:mcp-config', async (_event, name) => {
     const server = await getStudioDatabase().getMcpServerAsync(name, { includeSecrets: true });
@@ -152,8 +164,8 @@ function registerMcpIpc() {
       cwd: server.cwd,
       url: server.url,
       description: server.description,
-      env: Object.keys(server.env || {}).sort().map((key) => `${key}=`).join('\n'),
-      headers: Object.keys(server.headers || {}).sort().map((key) => `${key}=`).join('\n'),
+      env: editableLines(server.env),
+      headers: editableLines(server.headers),
       envKeys: Object.keys(server.env || {}).sort(),
       headerKeys: Object.keys(server.headers || {}).sort(),
       exposure: server.exposure,
@@ -215,6 +227,7 @@ function registerMcpIpc() {
       db.transaction(() => {
         const current = db.getMcpServer(input?.originalName || input?.name, { includeSecrets: true }) || {};
         const next = normalizeMcpInput(input, current);
+        validateConnectionSecrets(next, db);
         if (input?.originalName && input.originalName !== next.name && db.getMcpServer(next.name)) {
           throw new Error('目标 MCP 名称已被使用，请换一个名称。');
         }
@@ -234,6 +247,7 @@ function registerMcpIpc() {
     }
     const current = await db.getMcpServerAsync(input?.originalName || input?.name, { includeSecrets: true }) || {};
     const next = normalizeMcpInput(input, current);
+    validateConnectionSecrets(next, db);
     if (input?.originalName && input.originalName !== next.name && await db.getMcpServerAsync(next.name)) {
       throw new Error('目标 MCP 名称已被使用，请换一个名称。');
     }

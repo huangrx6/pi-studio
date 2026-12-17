@@ -1,3 +1,4 @@
+import { SecretPicker } from '../secrets/SecretPicker';
 import { Accordion } from '../../shared/ui/Accordion';
 import { useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { Search } from 'lucide-react';
@@ -27,6 +28,8 @@ export type ProviderEditorDraft = {
   baseUrl: string;
   api: string;
   apiKey: string;
+  savedSecretName?: string;
+  unlinkSecret?: boolean;
   icon: string;
   modelsUrl: string;
   quota: ProviderQuotaConfig;
@@ -80,6 +83,7 @@ export function ProviderEditorFields({
   quick?: boolean;
   settingsBusy?: boolean;
 }) {
+  const isReference = /^\{\{secret:[A-Z][A-Z0-9_]{0,63}\}\}$/.test(draft.apiKey);
   const configured = Boolean(draft.modelsUrl || draft.icon);
   const metered = draft.billingMode === 'auto';
   const modeLabel = BILLING_MODE_OPTIONS.find(option => option.value === draft.billingMode)?.label;
@@ -126,6 +130,7 @@ export function ProviderEditorFields({
     setDraft((current) => ({
       ...current,
       providerId: nextId,
+      apiKey: selectedPresetId === preset.id ? current.apiKey : '',
       name: preset.id === 'custom' ? '' : preset.name,
       api: primaryProtocol?.api || preset.defaultApi,
       baseUrl: primaryProtocol?.baseUrl || '',
@@ -319,20 +324,33 @@ export function ProviderEditorFields({
         <div className="settings-field field-wide">
           <span className="settings-field-heading">
             <label htmlFor="provider-api-key">API Key{isLocal ? '（本地服务可留空）' : ''}</label>
-            <InfoHint label="只填写密钥值。Studio 使用自己的加密凭据库，并把环境变量名、shell 命令等按普通文本处理。" />
+            <InfoHint label="可直接填写 API Key，或从密钥管理选择。保存引用后，更新密钥会同步影响此来源。请核对服务地址。" />
           </span>
-          <input
-            ref={apiKeyInputRef}
-            id="provider-api-key"
-            aria-describedby={editing ? 'provider-api-key-note' : undefined}
-            type="password"
-            autoComplete="new-password"
-            disabled={settingsBusy}
-            value={draft.apiKey}
-            onChange={event => update('apiKey', event.target.value)}
-            placeholder={editing ? '输入新 API Key（留空保持不变）' : isLocal ? '本地服务通常无需填写' : '粘贴 API Key'}
-          />
-          {editing && <small id="provider-api-key-note" className="provider-editor-note">留空保留已保存的 API Key，不会清除凭据。</small>}
+          <div className="secret-field-controls">
+            <input
+              ref={apiKeyInputRef}
+              id="provider-api-key"
+              aria-describedby={editing ? 'provider-api-key-note' : undefined}
+              type={isReference ? 'text' : 'password'}
+              className={isReference ? 'is-reference' : undefined}
+              autoComplete="new-password"
+              spellCheck={false}
+              disabled={settingsBusy || draft.unlinkSecret}
+              value={draft.apiKey}
+              onChange={event => update('apiKey', event.target.value)}
+              placeholder={editing ? '输入新 API Key（留空保持不变）' : isLocal ? '本地服务通常无需填写' : '粘贴 API Key'}
+            />
+            <SecretPicker disabled={settingsBusy || draft.unlinkSecret} onPick={value => update('apiKey', value)} />
+          </div>
+          {editing && <small id="provider-api-key-note" className="provider-editor-note">
+            {draft.savedSecretName && <>当前引用 <code>{draft.savedSecretName}</code>。 </>}
+            {!draft.unlinkSecret && '留空保留已保存的 API Key，不会清除凭据。'}
+          </small>}
+          {editing && draft.savedSecretName && <label className="secret-unlink">
+            <input type="checkbox" checked={Boolean(draft.unlinkSecret)} disabled={settingsBusy || Boolean(draft.apiKey)}
+              onChange={event => { const unlinkSecret = event.target.checked; setDraft(current => ({ ...current, unlinkSecret })); }} />
+            保存时解除引用，保留密钥
+          </label>}
         </div>
       </div>
     </section>

@@ -89,12 +89,23 @@ export function RoleThinkingField({ defaults, overrides, supportedThinking, onCh
   </div>;
 }
 
-export function RoleRuntimeFields({ defaults, overrides, onChange, harnessCustomized = false, children }: Props & {
-  harnessCustomized?: boolean; children?: ReactNode;
+export function RoleRuntimeFields({
+  defaults,
+  overrides,
+  onChange,
+  isBuiltinEngine = true,
+  customCount = 0,
+  children,
+}: Props & {
+  isBuiltinEngine?: boolean;
+  customCount?: number;
+  children?: ReactNode;
 }) {
   const toast = useSettingsToast();
-  const count = Object.keys(overrides).filter(key => key !== 'allowedTools' && key !== 'defaultThinking').length
-    + Number(harnessCustomized);
+  const runtimeOverrideCount = isBuiltinEngine
+    ? Object.keys(overrides).filter(key => key !== 'allowedTools' && key !== 'defaultThinking').length
+    : 0;
+  const count = runtimeOverrideCount + customCount;
   const background = overrides.backgroundEnabled ?? defaults.backgroundEnabled;
   const isolated = (overrides.worktreeIsolation ?? defaults.worktreeIsolation) !== 'off';
   function choice(key: ChoiceKey, label: string, values: Record<string, string>, disabled = false) {
@@ -126,43 +137,48 @@ export function RoleRuntimeFields({ defaults, overrides, onChange, harnessCustom
   function group(title: string, fields: ReactNode) {
     return <section className="role-runtime-group"><h4>{title}</h4><div className="role-runtime-fields">{fields}</div></section>;
   }
-  return <Accordion className="subagent-form-disclosure role-run-defaults" summary="更多运行设置"
-    description="思考上限、后台调度、工作树、预算与 Harness"
+  return <Accordion className="subagent-form-disclosure role-run-defaults" summary="高级设置"
+    description={isBuiltinEngine
+      ? '提示词与策略方案、推理上限及 # 子智能体委派参数'
+      : '提示词附加指令（外部引擎不消费 Weave 内部调度、预算与策略方案）'}
     badge={count ? count + ' 项自定义' : undefined}>
     <div className="role-runtime-content">
-      {group('推理限制', choice('maxThinking', '思考强度上限', { '': '不限制', ...thinking }))}
-      {group('后台与调度', <>
-        {choice('backgroundEnabled', '允许后台运行', yesNo)}
-        {choice('defaultMode', '默认运行模式', { foreground: '前台', background: '后台' }, !background)}
-        {choice('supervisorEnabled', '联系主智能体', yesNo, !background)}
-        {numeric('maxConcurrent', '最大后台并发', 1, 16, '个', !background)}
-        {numeric('maxSpawns', '最多创建', 1, 100, '个')}
-        {numeric('waitTimeoutMs', '默认等待时间', 1, 600, '秒', !background, 1000, '0.001')}
-        {numeric('taskTimeoutMs', '任务时限', 1, 86400, '秒', false, 1000)}
-        {numeric('supervisorTimeoutMs', '监督回复时限', 1, 86400, '秒', !background, 1000)}
-      </>)}
-      {group('工作树', <>
-        {choice('worktreeIsolation', '工作树隔离', { off: '共享工作区', background: '仅后台隔离', always: '始终隔离' })}
-        {numeric('worktreeLimit', '工作树保留上限', 1, 32, '个', !isolated)}
-        <div className="role-editor-row role-runtime-wide-field"><span>工作树位置</span><Select label="角色工作树位置" disabled={!isolated}
-          value={overrides.worktreeParent === undefined ? inherit : overrides.worktreeParent ? 'path' : 'studio'}
-          options={[{ value: inherit, label: '继承 · ' + (defaults.worktreeParent || 'Studio 数据目录') }, { value: 'studio', label: 'Studio 数据目录' },
-            ...(overrides.worktreeParent ? [{ value: 'path', label: overrides.worktreeParent }] : []), { value: 'pick', label: '选择文件夹…' }]}
-          onChange={async value => {
-            if (value === 'pick') {
-              try { const directory = await window.piApi.pickWorktreeParent(); if (directory) onChange('worktreeParent', directory); }
-              catch (cause) { toast(errorText(cause), 'error'); }
-            } else if (value !== 'path') onChange('worktreeParent', value === inherit ? undefined : '');
-          }} /></div>
-        <p>保留上限按整个 Git 仓库内的托管工作树计数。</p>
-      </>)}
-      {group('运行预算', <>
-        <p>角色额度与父会话总额度同时生效。填 0 关闭该角色的单项限制。</p>
-        {numeric('budgetTokens', 'Token 预算', 0, 100000000, 'tokens')}
-        {numeric('budgetCostUsd', '费用预算（估算）', 0, 100000, 'USD', false, 1, 'any')}
-        {choice('budgetAction', '达到预算后', { warn: '提醒', stop: '停止新请求' })}
-      </>)}
-      {children && group('运行环境', children)}
+      {children && group(isBuiltinEngine ? '提示词与策略方案' : '提示词方案', children)}
+      {isBuiltinEngine && <>
+        {group('推理限制', choice('maxThinking', '思考强度上限', { '': '不限制', ...thinking }))}
+        {group('子智能体委派 · 后台与调度', <>
+          <p>以下后台调度、工作树与预算仅在对话内通过 # 委派为子智能体时生效，不影响画板任务。</p>
+          {choice('backgroundEnabled', '允许后台运行', yesNo)}
+          {choice('defaultMode', '默认运行模式', { foreground: '前台', background: '后台' }, !background)}
+          {choice('supervisorEnabled', '联系主智能体', yesNo, !background)}
+          {numeric('maxConcurrent', '最大后台并发', 1, 16, '个', !background)}
+          {numeric('maxSpawns', '最多创建', 1, 100, '个')}
+          {numeric('waitTimeoutMs', '默认等待时间', 1, 600, '秒', !background, 1000, '0.001')}
+          {numeric('taskTimeoutMs', '任务时限', 1, 86400, '秒', false, 1000)}
+          {numeric('supervisorTimeoutMs', '监督回复时限', 1, 86400, '秒', !background, 1000)}
+        </>)}
+        {group('子智能体委派 · 工作树', <>
+          {choice('worktreeIsolation', '工作树隔离', { off: '共享工作区', background: '仅后台隔离', always: '始终隔离' })}
+          {numeric('worktreeLimit', '工作树保留上限', 1, 32, '个', !isolated)}
+          <div className="role-editor-row role-runtime-wide-field"><span>工作树位置</span><Select label="角色工作树位置" disabled={!isolated}
+            value={overrides.worktreeParent === undefined ? inherit : overrides.worktreeParent ? 'path' : 'studio'}
+            options={[{ value: inherit, label: '继承 · ' + (defaults.worktreeParent || 'Studio 数据目录') }, { value: 'studio', label: 'Studio 数据目录' },
+              ...(overrides.worktreeParent ? [{ value: 'path', label: overrides.worktreeParent }] : []), { value: 'pick', label: '选择文件夹…' }]}
+            onChange={async value => {
+              if (value === 'pick') {
+                try { const directory = await window.piApi.pickWorktreeParent(); if (directory) onChange('worktreeParent', directory); }
+                catch (cause) { toast(errorText(cause), 'error'); }
+              } else if (value !== 'path') onChange('worktreeParent', value === inherit ? undefined : '');
+            }} /></div>
+          <p>保留上限按整个 Git 仓库内的托管工作树计数。</p>
+        </>)}
+        {group('子智能体委派 · 运行预算', <>
+          <p>角色额度与父会话总额度同时生效。填 0 关闭该角色的单项限制。</p>
+          {numeric('budgetTokens', 'Token 预算', 0, 100000000, 'tokens')}
+          {numeric('budgetCostUsd', '费用预算（估算）', 0, 100000, 'USD', false, 1, 'any')}
+          {choice('budgetAction', '达到预算后', { warn: '提醒', stop: '停止新请求' })}
+        </>)}
+      </>}
     </div>
   </Accordion>;
 }

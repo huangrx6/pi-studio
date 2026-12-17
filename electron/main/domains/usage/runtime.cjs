@@ -1516,6 +1516,7 @@ module.exports = {
   compactFooterDuration,
   createMetricsRuntime,
   getActiveMetricsRuntime,
+  requestRate,
   setActiveMetricsRuntime,
   usageTotals,
 };

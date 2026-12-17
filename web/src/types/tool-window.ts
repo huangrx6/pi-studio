@@ -9,8 +9,8 @@ export type ToolWindowContext = {
 };
 
 export type ToolWindowRequest =
-  | { kind: 'browser'; tabId?: string; url?: string; library?: 'history' | 'downloads'; background?: boolean }
-  | { kind: 'terminal'; tabId?: string; remoteHostId?: string; title?: string }
+  | { kind: 'browser'; tabId?: string; url?: string; library?: 'history' | 'downloads'; background?: boolean; newTab?: boolean }
+  | { kind: 'terminal'; tabId?: string; reuse?: boolean; remoteHostId?: string; title?: string }
   | { kind: 'extension'; panelId: string; title?: string };
 
 export type ToolWindowAction =
@@ -47,7 +47,6 @@ export type ToolWindowGroup = {
   context: ToolWindowContext;
   tabs: ToolTab[];
   active: string;
-  lastManualActive?: string;
 };
 export type AgentStageMountState = 'slot' | 'parked' | 'window';
 export type AgentTabStatusKind = 'idle' | 'running' | 'paused' | 'needs_you' | 'done' | 'error';
@@ -72,8 +71,9 @@ export type ToolWindowState = {
   groups: ToolWindowGroup[];
   key: string;
   visible: boolean;
-  maximized: boolean;
+  closing?: string;
   detached: boolean;
+  detachedTitleBar?: 'inset' | 'fullscreen';
   alwaysOnTop?: boolean;
   globalPaused?: boolean;
   browserStage?: boolean;
@@ -81,14 +81,6 @@ export type ToolWindowState = {
   mountState?: AgentStageMountState;
   agentStageStates?: Record<string, AgentStageMountState>;
   agentTabStates?: Record<string, AgentTabStateProjection>;
-};
-
-export type ToolWindowDragHandle = 'move' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w' | 'nw';
-export type ToolWindowDrag = {
-  phase: 'start' | 'update' | 'end' | 'cancel';
-  handle: ToolWindowDragHandle;
-  x: number;
-  y: number;
 };
 
 export type ToolWindowCommand =
@@ -102,7 +94,7 @@ export type ToolWindowCommand =
   | { kind: 'status-detail'; panelId: string }
   | { kind: 'overlay'; open: boolean }
   | { kind: 'open-stage-window'; id: string }
-  | { kind: 'start' | 'hide' | 'maximize' | 'detach' | 'embed' | 'toggle-always-on-top' };
+  | { kind: 'start' | 'hide' | 'detach' | 'embed' | 'toggle-always-on-top' };
 
 export type QuitConfirmTerminalItem = {
   id: string;
@@ -133,7 +125,6 @@ export type FloatingWorkspaceLauncherPosition = 'statusbar' | 'floating' | 'both
 export type FloatingWorkspaceTerminalCwdPolicy = 'workspace-first' | 'always-default';
 export type FloatingWorkspaceEmptyPanelAction = 'picker' | 'terminal' | 'browser';
 export type FloatingWorkspaceWindowMode = 'embedded' | 'detached';
-export type FloatingWorkspaceSizePreset = 'compact' | 'standard' | 'large' | 'maximized';
 export type FloatingWorkspaceScopeMode = 'per-session' | 'global';
 export type FloatingWorkspaceQuitPolicy = 'ask' | 'keep' | 'clear';
 
@@ -144,7 +135,6 @@ export type FloatingWorkspacePreferences = {
   terminalCwdPolicy: FloatingWorkspaceTerminalCwdPolicy;
   emptyPanelAction: FloatingWorkspaceEmptyPanelAction;
   defaultWindowMode: FloatingWorkspaceWindowMode;
-  defaultSizePreset: FloatingWorkspaceSizePreset;
   rememberPlacement: boolean;
   alwaysOnTop: boolean;
   scopeMode: FloatingWorkspaceScopeMode;

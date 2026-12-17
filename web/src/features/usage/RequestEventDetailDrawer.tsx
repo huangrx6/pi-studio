@@ -52,6 +52,7 @@ function InlinePricingEditor({
   onSaved: (recalculatedCount: number) => void;
   onCancel: () => void;
 }) {
+  const editorRef = useRef<HTMLDivElement>(null);
   const [draft, setDraft] = useState<ModelPricingDraft | null>(null);
   const [source, setSource] = useState<{ billingMode: BillingMode; pricingMultiplier: number; unpriced: boolean }>();
   const [scaleFactor, setScaleFactor] = useState(1);
@@ -74,6 +75,11 @@ function InlinePricingEditor({
     }).catch(cause => { if (active) setError(errorText(cause)); });
     return () => { active = false; };
   }, [event.providerId, event.modelId, event.costCurrency]);
+
+  const ready = Boolean(draft || error);
+  useEffect(() => {
+    if (ready) editorRef.current?.scrollIntoView({ block: 'nearest' });
+  }, [ready]);
 
   function changeUnit(next: number) {
     if (!draft || scaleFactor === next) return;
@@ -104,10 +110,10 @@ function InlinePricingEditor({
   }
 
   return (
-    <div className="req-pricing-editor">
+    <div className="req-pricing-editor" ref={editorRef}>
       <div className="req-pricing-editor-head">
         <strong>配置模型计费 · {event.displayName}</strong>
-        <button type="button" className="icon-button" aria-label="取消配置单价" onClick={onCancel}><X /></button>
+        <button type="button" className="icon-button" disabled={saving} aria-label="取消配置单价" onClick={onCancel}><X /></button>
       </div>
       {!draft && !error && <LoadingState variant="section">正在读取当前计费设置…</LoadingState>}
       {draft && <>
@@ -127,6 +133,7 @@ function InlinePricingEditor({
         <span>历史记录处理</span>
         <Select
           label="历史记录处理方式"
+          disabled={saving || !draft}
           value={recalculate}
           onChange={(val) => setRecalculate(val as 'none' | 'unpriced' | 'all')}
           options={[
@@ -139,11 +146,81 @@ function InlinePricingEditor({
       {error && <p className="req-pricing-error" role="alert">{error}</p>}
       <div className="req-pricing-actions">
         <button type="button" className="settings-outline" disabled={saving} onClick={onCancel}>取消</button>
-        <button type="button" className="settings-primary" disabled={saving || !draft} onClick={() => void handleSave()}>
+        <button type="button" className="primary-button" disabled={saving || !draft} onClick={() => void handleSave()}>
           {saving ? '正在保存…' : '保存单价'}
         </button>
       </div>
     </div>
+  );
+}
+
+function TokenBreakdown({ event, totalTokens }: { event: RequestEventItem; totalTokens: number }) {
+  const share = (count: number) => (totalTokens > 0 ? (count / totalTokens) * 100 : 0);
+
+  const breakdown = event.costBreakdown;
+  const rates = breakdown?.rates;
+  const parts = breakdown?.parts;
+  const rateCurrency: UsageCurrency = breakdown?.currency || event.costCurrency || 'USD';
+
+  const tokenRows = [
+    { key: 'input', tone: 'input', label: '未命中输入', count: event.inputTokens },
+    { key: 'cacheRead', tone: 'cache-read', label: '缓存读取', count: event.cacheReadTokens },
+    { key: 'cacheWrite', tone: 'cache-write', label: '缓存写入', count: event.cacheWriteTokens },
+    { key: 'output', tone: 'output', label: '输出（含思考）', count: event.outputTokens },
+  ] as const;
+  const visibleRows = tokenRows.filter(row => row.key !== 'cacheWrite' || row.count > 0 || rates?.cacheWrite);
+  const showShare = !rates && !parts && totalTokens > 0;
+
+  return (
+    <>
+      {totalTokens > 0 && (
+        <div className="req-token-bar" aria-hidden="true">
+          {visibleRows.map(row => row.count > 0 && (
+            <i key={row.key} className={`is-${row.tone}`} style={{ width: `${share(row.count)}%` }} />
+          ))}
+        </div>
+      )}
+      <table className="req-cost-table">
+        <thead>
+          <tr>
+            <th scope="col">构成</th>
+            <th scope="col">Token</th>
+            {rates && <th scope="col" className="req-rate">单价 / 百万</th>}
+            {parts && <th scope="col">小计</th>}
+            {showShare && <th scope="col">占比</th>}
+          </tr>
+        </thead>
+        <tbody>
+          {visibleRows.map(({ key, tone, label, count }) => {
+            const rate = rates && `${currencySymbol(rateCurrency)}${rates[key]}`;
+            return (
+              <tr key={key}>
+                <th scope="row">
+                  <i className={`req-dot is-${tone}`} />{label}
+                  {key === 'cacheWrite' && event.cacheWrite1hTokens > 0 && (
+                    <small>含 1h {formatExactTokens(event.cacheWrite1hTokens)}</small>
+                  )}
+                  {rate && <small className="req-rate-inline">{rate} / 百万</small>}
+                </th>
+                <td>{formatExactTokens(count)}</td>
+                {rate && <td className="req-rate">{rate}</td>}
+                {parts && <td>{formatCurrencyAmount(parts[key], rateCurrency, true)}</td>}
+                {showShare && <td>{share(count).toLocaleString('zh-CN', { maximumFractionDigits: 2 })}%</td>}
+              </tr>
+            );
+          })}
+        </tbody>
+        <tfoot>
+          <tr>
+            <th scope="row">合计</th>
+            <td>{formatExactTokens(totalTokens)}</td>
+            {rates && <td className="req-rate" />}
+            {parts && <td>{formatCurrencyAmount(event.costNative, rateCurrency, true)}</td>}
+            {showShare && <td>100%</td>}
+          </tr>
+        </tfoot>
+      </table>
+    </>
   );
 }
 
@@ -171,14 +248,6 @@ export function RequestEventDetailBody({
   const tabId = useId();
 
   useEffect(() => {
-    setTab(initialTab);
-    setTrace(null);
-    setTraceUnavailable('');
-    setTraceError('');
-    setPricingOpen(false);
-  }, [event.requestId, initialTab]);
-
-  useEffect(() => {
     if (tab !== 'payload' || trace || traceUnavailable) return;
     let active = true;
     setTraceLoading(true);
@@ -191,7 +260,9 @@ export function RequestEventDetailBody({
         } else {
           const reason = res?.traceUnavailableReason;
           setTraceUnavailable(
-            reason === 'not_captured'
+            event.sourceKind === 'diagram'
+              ? '画板图解仅记录模型、耗时、用量和调用状态，不保存发送给模型的正文。'
+              : reason === 'not_captured'
               ? '此类型请求（如自动命名或后台任务）不保存完整发送载荷。'
               : '该请求的指标与费用记录完整保留，但脱敏发送载荷快照已超出最近 200 条存储配额自动清理或未记录。',
           );
@@ -204,24 +275,24 @@ export function RequestEventDetailBody({
         if (active) setTraceLoading(false);
       });
     return () => { active = false; };
-  }, [tab, event.requestId, trace, traceUnavailable, retryCount]);
+  }, [tab, event.requestId, event.sourceKind, trace, traceUnavailable, retryCount]);
 
   const cost = formatEventCost(event, displayCurrency, usdToCnyRate);
   const hit = formatCacheHitRate(event.cacheHitRatio);
   const diagnostics = buildEventDiagnostics(event);
+  const pricingNote = event.usageIncomplete ? '未收到完整用量，无法列出 Token 明细。'
+    : event.pricingStatus === 'plan' || event.pricingStatus === 'free' ? cost.title
+    : event.pricingStatus === 'unpriced' ? '未匹配到模型价格，可为此模型配置单价。'
+    : event.pricingStatus === 'provider_reported' ? '费用由供应商返回。'
+    : '按 Token 用量与单价估算，不含按次附加费。实际费用以供应商账单为准。';
 
   const totalDuration = Math.max(0, event.durationMs || 0);
   const ttft = event.ttftMs !== null && event.ttftMs >= 0 ? Math.min(event.ttftMs, totalDuration) : null;
-  const generationMs = ttft !== null ? Math.max(0, totalDuration - ttft) : totalDuration;
-  const ttftPercent = ttft !== null && totalDuration > 0 ? Math.max(2, Math.min(98, (ttft / totalDuration) * 100)) : 0;
+  const generationMs = ttft !== null ? totalDuration - ttft : null;
+  const ttftPercent = ttft !== null && totalDuration > 0 ? (ttft / totalDuration) * 100 : 0;
 
   const totalTokens = event.inputTokens + event.cacheReadTokens + event.cacheWriteTokens + event.outputTokens;
-  const share = (count: number) => (totalTokens > 0 ? (count / totalTokens) * 100 : 0);
-
-  const breakdown = event.costBreakdown;
-  const rates = breakdown?.rates;
-  const parts = breakdown?.parts;
-  const rateCurrency: UsageCurrency = breakdown?.currency || event.costCurrency || 'USD';
+  const tokenTotal = event.usageIncomplete ? '—' : formatExactTokens(totalTokens);
 
   async function copyError() {
     if (!event.errorMessage) return;
@@ -234,30 +305,26 @@ export function RequestEventDetailBody({
 
   return (
     <div className="req-detail-body">
-      <div className="req-detail-tabs" role="tablist" aria-label="请求详情视图">
-        <button
-          id={`${tabId}-overview`}
-          type="button"
-          role="tab"
-          aria-selected={tab === 'overview'}
-          onClick={() => setTab('overview')}
-        >
-          概览与计费
-        </button>
-        <button
-          id={`${tabId}-payload`}
-          type="button"
-          role="tab"
-          aria-selected={tab === 'payload'}
-          onClick={() => setTab('payload')}
-        >
-          发送载荷
-          {event.hasTrace && <span className="req-detail-tab-dot" aria-label="含快照" />}
-        </button>
+      <div className="req-detail-tabs" role="tablist" aria-label="请求详情视图"
+        onKeyDown={e => {
+          if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
+          e.preventDefault();
+          const next = e.key === 'Home' ? 'overview' : e.key === 'End' ? 'payload' : tab === 'overview' ? 'payload' : 'overview';
+          setTab(next);
+          document.getElementById(`${tabId}-${next}`)?.focus();
+        }}
+      >
+        {([['overview', '概览与计费'], ['payload', '发送载荷']] as const).map(([value, label]) => (
+          <button key={value} id={`${tabId}-${value}`} type="button" role="tab"
+            aria-selected={tab === value} aria-controls={`${tabId}-panel`} tabIndex={tab === value ? 0 : -1}
+            onClick={() => setTab(value)}>
+            {label}
+          </button>
+        ))}
       </div>
 
       {tab === 'overview' && (
-        <div className="req-detail-scroll" role="tabpanel" aria-labelledby={`${tabId}-overview`}>
+        <div className="req-detail-scroll" role="tabpanel" id={`${tabId}-panel`} tabIndex={0} aria-labelledby={`${tabId}-overview`}>
           {event.errorMessage && (
             <section className="req-detail-error-card" role="alert">
               <header>
@@ -281,132 +348,44 @@ export function RequestEventDetailBody({
             </div>
           )}
 
+          <dl className="req-metrics-grid">
+            <div><dt>总耗时</dt><dd>{formatLatency(totalDuration)}</dd></div>
+            <div><dt>生成速度</dt><dd>{formatSpeed(event.tps, event.outputTokens, event.usageIncomplete)}</dd></div>
+            <div><dt>Token 总量</dt><dd>{tokenTotal}</dd></div>
+            <div><dt>本次费用</dt><dd title={cost.title}>{cost.label}</dd></div>
+          </dl>
+
           <section className="req-detail-section">
-            <h4>耗时剖析</h4>
-            <div className="req-timing-waterfall" aria-label="请求耗时分布">
-              {ttft !== null && ttftPercent > 0 && (
-                <div
-                  className="req-timing-segment is-ttft"
-                  style={{ width: `${ttftPercent}%` }}
-                  title={`首字等待 TTFT：${formatLatency(ttft)}`}
-                />
-              )}
-              <div
-                className="req-timing-segment is-gen"
-                style={{ width: `${ttft !== null ? 100 - ttftPercent : 100}%` }}
-                title={`流式生成：${formatLatency(generationMs)}`}
-              />
-            </div>
-            <div className="req-timing-legend">
-              <span><i className="is-ttft" />首字等待 TTFT <strong>{formatLatency(ttft)}</strong></span>
-              <span><i className="is-gen" />生成阶段 <strong>{formatLatency(generationMs)}</strong></span>
-              <span>总耗时 <strong>{formatLatency(totalDuration)}</strong></span>
-            </div>
-            <dl className="req-metrics-grid">
-              <div><dt>生成速度</dt><dd>{formatSpeed(event.tps, event.outputTokens, event.usageIncomplete)}</dd></div>
-              <div><dt>缓存命中率</dt><dd className={`is-hit-${hit.tone}`}>{hit.label}</dd></div>
+            <h4>响应详情</h4>
+            {ttft !== null && totalDuration > 0 && (
+              <div className="req-timing-waterfall" aria-hidden="true">
+                <i className="is-ttft" style={{ width: `${ttftPercent}%` }} />
+                <i className="is-gen" style={{ width: `${100 - ttftPercent}%` }} />
+              </div>
+            )}
+            <dl className="req-timing-legend">
+              <div><dt><i className="req-dot is-ttft" />首字等待 (TTFT)</dt><dd>{formatLatency(ttft)}</dd></div>
+              <div><dt><i className="req-dot is-gen" />生成阶段</dt><dd>{formatLatency(generationMs)}</dd></div>
+              <div><dt>缓存命中率</dt><dd>{hit.label}</dd></div>
               <div><dt>结束原因</dt><dd>{event.stopReason || (event.status === 'failed' ? 'error' : '—')}</dd></div>
-              <div><dt>费用</dt><dd className={`is-cost-${cost.tone}`} title={cost.title}>{cost.label}</dd></div>
             </dl>
           </section>
 
           <section className="req-detail-section">
             <div className="req-detail-section-head">
-              <h4>Token 与计费构成</h4>
+              <h4>Token 与计费</h4>
               <span className={`req-pricing-badge is-${event.pricingStatus}`}>
                 {formatPricingStatus(event.pricingStatus)}
               </span>
-            </div>
-
-            {totalTokens > 0 && (
-              <div className="req-token-bar" aria-hidden="true">
-                {event.inputTokens > 0 && <i className="is-input" style={{ width: `${share(event.inputTokens)}%` }} />}
-                {event.cacheReadTokens > 0 && <i className="is-cache-read" style={{ width: `${share(event.cacheReadTokens)}%` }} />}
-                {event.cacheWriteTokens > 0 && <i className="is-cache-write" style={{ width: `${share(event.cacheWriteTokens)}%` }} />}
-                {event.outputTokens > 0 && <i className="is-output" style={{ width: `${share(event.outputTokens)}%` }} />}
-              </div>
-            )}
-
-            <table className="req-cost-table">
-              <thead>
-                <tr>
-                  <th>构成</th>
-                  <th className="is-num">Token</th>
-                  <th className="is-num">单价 (/1M)</th>
-                  <th className="is-num">小计</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr>
-                  <td><i className="req-dot is-input" />未命中输入</td>
-                  <td className="is-num">{event.usageIncomplete ? '—' : formatExactTokens(event.inputTokens)}</td>
-                  <td className="is-num">{rates ? `${currencySymbol(rateCurrency)}${rates.input}` : '—'}</td>
-                  <td className="is-num">{parts ? formatCurrencyAmount(parts.input, rateCurrency, true) : '—'}</td>
-                </tr>
-                <tr>
-                  <td><i className="req-dot is-cache-read" />缓存读取</td>
-                  <td className="is-num">{event.usageIncomplete ? '—' : formatExactTokens(event.cacheReadTokens)}</td>
-                  <td className="is-num">{rates ? `${currencySymbol(rateCurrency)}${rates.cacheRead}` : '—'}</td>
-                  <td className="is-num">{parts ? formatCurrencyAmount(parts.cacheRead, rateCurrency, true) : '—'}</td>
-                </tr>
-                {(event.cacheWriteTokens > 0 || (rates && rates.cacheWrite > 0)) && (
-                  <tr>
-                    <td>
-                      <i className="req-dot is-cache-write" />
-                      缓存写入{event.cacheWrite1hTokens > 0 ? `（含 1h ${formatExactTokens(event.cacheWrite1hTokens)}）` : ''}
-                    </td>
-                    <td className="is-num">{event.usageIncomplete ? '—' : formatExactTokens(event.cacheWriteTokens)}</td>
-                    <td className="is-num">{rates ? `${currencySymbol(rateCurrency)}${rates.cacheWrite}` : '—'}</td>
-                    <td className="is-num">{parts ? formatCurrencyAmount(parts.cacheWrite, rateCurrency, true) : '—'}</td>
-                  </tr>
-                )}
-                <tr>
-                  <td><i className="req-dot is-output" />输出（含思考）</td>
-                  <td className="is-num">{event.usageIncomplete ? '—' : formatExactTokens(event.outputTokens)}</td>
-                  <td className="is-num">{rates ? `${currencySymbol(rateCurrency)}${rates.output}` : '—'}</td>
-                  <td className="is-num">{parts ? formatCurrencyAmount(parts.output, rateCurrency, true) : '—'}</td>
-                </tr>
-              </tbody>
-              <tfoot>
-                <tr>
-                  <th>合计</th>
-                  <th className="is-num">{event.usageIncomplete ? '—' : formatExactTokens(totalTokens)}</th>
-                  <th className="is-num">
-                    {breakdown?.matchedRef ? `参考 ${breakdown.matchedRef}` : ''}
-                  </th>
-                  <th className="is-num" title={cost.title}>{cost.label}</th>
-                </tr>
-              </tfoot>
-            </table>
-
-            {event.pricingStatus === 'plan' && event.costBreakdown?.referenceCostUsd ? (
-              <p className="req-detail-note">
-                当前来源配置为套餐/订阅制，不计入按量总费用；等效市场参考价约{' '}
-                {formatCurrencyAmount(
-                  displayCurrency === 'CNY' ? event.costBreakdown.referenceCostUsd * usdToCnyRate : event.costBreakdown.referenceCostUsd,
-                  displayCurrency,
-                )}。
-              </p>
-            ) : (
-              <p className="req-detail-note">
-                费用基于 Token 用量与单价估算（不含服务端搜索等按次附加费）；实际扣费以供应商账单为准。
-              </p>
-            )}
-
-            {!pricingOpen ? (
-              <div className="req-pricing-trigger-row">
-                <button
-                  type="button"
-                  className="settings-outline"
-                  onClick={() => setPricingOpen(true)}
-                >
+              {!pricingOpen && (
+                <button type="button" className="text-button" onClick={() => setPricingOpen(true)}>
                   <SlidersHorizontal aria-hidden="true" />
-                  {event.pricingStatus === 'unpriced' ? '为此模型配置单价' : '调整此模型计费'}
+                  {event.pricingStatus === 'unpriced' ? '配置单价' : '调整计费'}
                 </button>
-              </div>
-            ) : (
+              )}
+            </div>
+            {pricingOpen && (
               <InlinePricingEditor
-                key={event.requestId}
                 event={event}
                 onCancel={() => setPricingOpen(false)}
                 onSaved={(count) => {
@@ -415,13 +394,18 @@ export function RequestEventDetailBody({
                 }}
               />
             )}
+            {!event.usageIncomplete && <TokenBreakdown event={event} totalTokens={totalTokens} />}
+            <p className="req-detail-note">
+              {pricingNote}
+              {event.costBreakdown?.matchedRef && <span>参考模型 · {event.costBreakdown.matchedRef}</span>}
+            </p>
           </section>
 
           <details
             className="req-detail-tech"
             onToggle={(e) => {
               if (e.currentTarget.open) {
-                e.currentTarget.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
+                e.currentTarget.scrollIntoView?.({ block: 'nearest', behavior: 'auto' });
               }
             }}
           >
@@ -444,7 +428,7 @@ export function RequestEventDetailBody({
       )}
 
       {tab === 'payload' && (
-        <div className="req-detail-payload" role="tabpanel" aria-labelledby={`${tabId}-payload`}>
+        <div className="req-detail-payload" role="tabpanel" id={`${tabId}-panel`} tabIndex={0} aria-labelledby={`${tabId}-payload`}>
           {traceLoading && <LoadingState variant="section">正在读取脱敏请求快照…</LoadingState>}
           {traceError && (
             <div className="req-detail-payload-empty" role="alert">
@@ -499,7 +483,7 @@ export function RequestEventDetailDrawer({
 
   useEffect(() => {
     closeRef.current?.focus({ preventScroll: true });
-  }, [event.requestId]);
+  }, []);
 
   return (
     <SideDrawer customHeader
@@ -512,12 +496,7 @@ export function RequestEventDetailDrawer({
         <>
           <header className="req-detail-header">
             <div className="req-detail-topbar" data-panel-bar>
-              <div className="req-detail-title-row">
-                <strong>{formatModelHeading(event)}</strong>
-                <span className={`req-outcome-pill is-${outcome.tone}`}>
-                  <i aria-hidden="true" />{outcome.label}
-                </span>
-              </div>
+              <strong title={formatModelHeading(event)}>{formatModelHeading(event)}</strong>
               <div className="req-detail-controls">
                 <DrawerTools />
                 <button
@@ -533,33 +512,38 @@ export function RequestEventDetailDrawer({
               </div>
             </div>
             <div className="req-detail-meta">
+              <span className={`req-outcome-pill is-${outcome.tone}`}>
+                <i aria-hidden="true" />{outcome.label}
+              </span>
               <span>{formatEventTime(event.startedAt)}</span>
-              <span>·</span>
-              <span>{formatSourceKind(event.sourceKind)}</span>
-              {event.conversationTitle && (
-                <>
-                  <span>·</span>
-                  {canJumpConversation ? (
-                    <button
-                      type="button"
-                      className="req-detail-jump"
-                      onClick={() => requestClose(() => onOpenConversation?.(event.conversationPublicId))}
-                      title={`跳转到会话「${event.conversationTitle}」`}
-                    >
-                      <span>{event.conversationTitle}</span>
-                      <ArrowUpRight aria-hidden="true" />
-                    </button>
-                  ) : (
-                    <span className="req-detail-conv-name" title={event.conversationTitle}>
-                      {event.conversationTitle}{!event.conversationExists && event.conversationPublicId ? '（已删除）' : ''}
-                    </span>
-                  )}
-                </>
-              )}
+              <span className="req-detail-source">
+                {formatSourceKind(event.sourceKind)}
+                {event.conversationTitle && (
+                  <>
+                    <span>·</span>
+                    {canJumpConversation ? (
+                      <button
+                        type="button"
+                        className="req-detail-jump"
+                        onClick={() => requestClose(() => onOpenConversation?.(event.conversationPublicId))}
+                        title={`跳转到会话「${event.conversationTitle}」`}
+                      >
+                        <span>{event.conversationTitle}</span>
+                        <ArrowUpRight aria-hidden="true" />
+                      </button>
+                    ) : (
+                      <span className="req-detail-conv-name" title={event.conversationTitle}>
+                        {event.conversationTitle}{!event.conversationExists && event.conversationPublicId ? '（已删除）' : ''}
+                      </span>
+                    )}
+                  </>
+                )}
+              </span>
             </div>
           </header>
 
           <RequestEventDetailBody
+            key={event.requestId}
             event={event}
             displayCurrency={displayCurrency}
             usdToCnyRate={usdToCnyRate}

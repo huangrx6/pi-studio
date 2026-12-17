@@ -8,7 +8,7 @@
 
 const { toolSchema } = require('../../tools/index.cjs');
 
-const { TODO_DOC_KIND, TODO_SCHEMA_VERSION, executePlanAction, readTodoDetails, readTodoHistory } = require('./plans.cjs');
+const { TODO_DOC_KIND, TODO_SCHEMA_VERSION, deleteTodoHistory, executePlanAction, readTodoDetails, readTodoHistory } = require('./plans.cjs');
 const MAX_TASKS = 100;
 const MAX_CREATE_ITEMS = 50;
 const MAX_BLOCKED_BY = 20;
@@ -835,6 +835,7 @@ function createStudioTodoExtension(durable) {
 
 module.exports = {
   TODO_DOC_KIND,
+  deleteTodoHistory,
   readTodoDetails,
   readTodoHistory,
   TODO_SCHEMA_VERSION,

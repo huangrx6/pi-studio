@@ -325,16 +325,12 @@
   transition:
     border-color var(--transition-fast),
     background-color var(--transition-fast),
-    transform var(--motion-press);
+    opacity var(--motion-press);
 }
 
 .project-launcher-primary-strip:hover {
   border-color: var(--border-hover);
   background: var(--surface-hover);
-}
-
-.project-launcher-primary-strip:active {
-  transform: scale(0.994);
 }
 
 .project-launcher-strip-glyph {
@@ -379,16 +375,16 @@
   height: var(--icon-button);
   padding: 0 var(--space-3);
   border-radius: var(--radius-chip);
-  background: var(--text);
-  color: var(--bg);
+  background: var(--button-bg);
+  color: var(--on-button);
   font-size: var(--text-caption);
   font-weight: var(--weight-medium);
   flex: none;
-  transition: opacity var(--transition-fast);
+  transition: filter var(--transition-fast);
 }
 
 .project-launcher-primary-strip:hover .project-launcher-strip-cta {
-  opacity: 0.9;
+  filter: brightness(1.08);
 }
 
 .project-launcher-strip-cta svg {
@@ -442,17 +438,17 @@
   padding: 0 var(--space-3);
   border: 0;
   border-radius: var(--radius-inner);
-  background: var(--text);
-  color: var(--bg);
+  background: var(--button-bg);
+  color: var(--on-button);
   font-size: var(--text-caption);
   font-weight: var(--weight-medium);
   cursor: pointer;
   flex: none;
-  transition: opacity var(--transition-fast);
+  transition: filter var(--transition-fast);
 }
 
 .project-launcher-path-submit:hover:not(:disabled) {
-  opacity: 0.88;
+  filter: brightness(1.08);
 }
 
 .project-launcher-path-submit:disabled {
@@ -483,22 +479,25 @@
 .project-launcher-quick-btn {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: var(--space-2);
+  box-sizing: border-box;
   height: var(--control-sm);
   padding: 0 var(--space-3);
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-strong);
   border-radius: var(--radius-control);
-  background: transparent;
-  color: var(--text-2);
+  background: var(--control-bg);
+  color: var(--text);
   font-size: var(--text-caption);
   font-weight: var(--weight-medium);
+  line-height: 1;
   cursor: pointer;
   transition: background-color var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast);
 }
 
 .project-launcher-quick-btn:hover {
   border-color: var(--border-hover);
-  background: var(--surface-hover);
+  background: var(--control-hover-bg);
   color: var(--text);
 }
 

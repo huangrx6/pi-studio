@@ -24,8 +24,14 @@ try {
   await page.reload({ waitUntil: 'domcontentloaded' });
   await page.locator('.launch-screen').waitFor({ state: 'hidden' });
   const menu = async name => {
-    await page.locator('.spatial-brand-btn').click();
-    await page.locator('.spatial-drawer-links').getByRole('button', { name, exact: true }).click();
+    const stripBtn = page.locator('.spatial-space-strip').getByRole('button', { name });
+    if (await stripBtn.count()) {
+      await stripBtn.click();
+    } else {
+      await page.getByRole('button', { name: /^切换空间/ }).click();
+      await page.locator('.studio-sidebar-menu').getByRole('menuitemradio', { name }).click();
+    }
+    await page.waitForFunction(() => !document.documentElement.dataset.pageTransition);
   };
   const shot = async (name, theme = 'dark') => {
     await page.evaluate(theme => { document.documentElement.dataset.theme = theme; }, theme);
@@ -38,7 +44,7 @@ try {
   assert.equal(await rows.count(), projects.length);
   await shot('projects');
   const search = page.getByRole('searchbox', { name: '搜索项目或路径' });
-  await search.fill(path.join('WORKSPACE', 'PI-STUDIO'));
+  await search.fill(path.join('WORKSPACE', 'WEAVE'));
   assert.equal(await rows.count(), 2);
   await search.fill('unmatched-branch');
   await page.locator('.spatial-desk-no-match').waitFor();
@@ -61,8 +67,10 @@ try {
   await shot('about-light', 'light');
   await menu('项目空间');
   await shot('projects-light', 'light');
-  assert.ok(await page.locator('.spatial-folder-path').evaluateAll(paths =>
-    paths.length && paths.every(p => p.clientHeight < 2 * parseFloat(getComputedStyle(p).lineHeight))));
+  assert.deepEqual((await page.locator('.spatial-folder-open').evaluateAll(buttons =>
+    buttons.map(button => button.title))).sort(), workspaces.map(ws => ws.cwd).sort());
+  assert.ok(await page.locator('.spatial-folder-title-row').evaluateAll(titles =>
+    titles.every(el => el.scrollWidth <= el.clientWidth + 1)));
   assert.deepEqual(errors, []);
 } finally {
   await app?.close();

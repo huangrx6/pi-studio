@@ -213,7 +213,7 @@ test('prepared project installs stay bound to the reviewed workspace', async () 
   fs.mkdirSync(cwd); fs.mkdirSync(other);
   const preview = await prepareSkillInstall({ sourceId: source.id, listingId: 'directory:bound-demo', scope: 'project', cwd });
   assert.throws(() => installPreparedSkill({ token: preview.token, cwd: other }), /预览不一致/);
-  assert.equal(fs.existsSync(path.join(other, '.pi-studio')), false);
+  assert.equal(fs.existsSync(path.join(other, '.weave')), false);
   assert.ok(installPreparedSkill({ token: preview.token }).baseDir.startsWith(cwd));
 });
 
@@ -428,7 +428,7 @@ test('project skill installation requires and uses an explicit workspace', async
   const installed = installPreparedSkill({ token: preview.token, cwd: workspace });
   assert.equal(
     installed.baseDir,
-    path.join(workspace, '.pi-studio', 'skills', 'project-demo'),
+    path.join(workspace, '.weave', 'skills', 'project-demo'),
   );
 });
 

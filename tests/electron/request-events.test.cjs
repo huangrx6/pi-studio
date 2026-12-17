@@ -11,6 +11,7 @@ const {
   queryRequestEventsPage,
   readConversationMetricsSummary,
   readRequestEventDetail,
+  recordBoardDiagramRequest,
   recalculateModelCosts,
   serializeRequestEventsExport,
 } = require('../../electron/main/domains/usage/request-events.cjs');
@@ -27,6 +28,40 @@ function createTempDb() {
     },
   };
 }
+
+test('late board redraw stays on its answer and branch, bills once and never borrows the next turn trace', () => {
+  const { db, cleanup } = createTempDb();
+  try {
+    const options = { database: db, broadcast: false, allCatalogs: [] };
+    const workspace = '/tmp/board-requests';
+    const thread = { id: 'draw', title: '测试图解', workspace };
+    const conv = db.insertConversation({ id: '42', publicId: 'team-task-draw-branch-old', workspace, kind: 'durable' });
+    const at = Date.now();
+    const common = { providerId: 'test', modelId: 'm', at, finishedAt: at + 400, durationMs: 400 };
+    db.saveRequestTrace(conv.publicId, { id: '2:1', requestId: '2:1', taskId: '2', attempt: 1,
+      conversationId: conv.publicId, createdAt: at, messages: [], stats: {}, tools: [] });
+    handleCompletedModelRequest({ ...common, requestId: 'next', conversationId: '42', taskId: '2', status: 'done' }, options);
+    const redraw = { ...common, conversationId: conv.publicId, answerId: 'old', thread, redrawId: 'first',
+      outcome: 'applied', usage: { input: 201, output: 90, cacheRead: 10, cacheWrite: 0 } };
+    assert.equal(recordBoardDiagramRequest(redraw, options).inserted, true);
+    assert.equal(recordBoardDiagramRequest(redraw, options).inserted, false);
+    assert.equal(db.usageTotals({ workspace }).requests, 2);
+    const filter = { conversationId: 'thread:draw' };
+    assert.equal(queryRequestEventsPage(filter, options).totalCount, 2);
+    const turn = { conversationId: conv.publicId, fromAt: at, toAt: at + 400 };
+    assert.deepEqual(listTurnRequests({ ...turn, boardEventId: 'next' }, options).items.map(i => i.requestId), ['next']);
+    assert.equal(listTurnRequests({ conversationId: '', boardEventId: '*' }, options).items.length, 0);
+    const [event] = listTurnRequests({ conversationId: 'team-task-draw-branch-new', boardEventId: 'old' }, options).items;
+    assert.equal(event.sourceKind, 'diagram');
+    assert.equal(event.conversationPublicId, conv.publicId);
+    assert.equal(event.requestId, queryRequestEventsPage({ ...filter, sourceKind: 'diagram' }, options).items[0].requestId);
+    const detail = readRequestEventDetail({ requestId: event.requestId, includeTrace: true }, options);
+    assert.equal(detail.trace, undefined);
+    assert.equal(detail.traceUnavailableReason, 'not_captured');
+  } finally {
+    cleanup();
+  }
+});
 
 test('request_events persists, correlates 1:1 with request traces, filters, paginates, and survives conversation deletion', () => {
   const { db, cleanup } = createTempDb();
@@ -381,6 +416,53 @@ test('readConversationMetricsSummary aggregates parallel thread branches and rep
     assert.equal(threadAgg.totalTokens, 5_500 + 9_000);
     assert.equal(threadAgg.peakTps, 140);
     assert.equal(threadAgg.primaryConversationId, 'team-task-t42');
+
+    // queryRequestEventsPage also accepts conversationId='thread:<threadId>'
+    // and returns events across main + parallel branches + child worker threads.
+    const otherConv = db.insertConversation({
+      id: '303',
+      publicId: 'team-task-t99',
+      workspace: '/tmp/proj',
+      kind: 'durable',
+      title: '[团队 #99] 无关线程',
+    });
+    handleCompletedModelRequest({
+      requestId: 'other-thread-1',
+      at: 1_760_000_120_000,
+      finishedAt: 1_760_000_121_000,
+      conversationId: String(otherConv.id),
+      status: 'failed',
+      stopReason: 'error',
+      errorMessage: 'unrelated error',
+      providerId: 'openai',
+      modelId: 'gpt-4o',
+      tps: 0,
+      durationMs: 1_000,
+      input: 100,
+      output: 0,
+      cacheRead: 0,
+      cacheWrite: 0,
+      cost: 0,
+    }, { database: db, allCatalogs: [], broadcast: false });
+
+    const threadPage = queryRequestEventsPage({ conversationId: 'thread:t42', limit: 20 }, { database: db });
+    assert.equal(threadPage.totalCount, 2);
+    assert.deepEqual(
+      threadPage.items.map((item) => item.requestId),
+      ['thread-branch-1', 'thread-main-1'],
+    );
+    assert.equal(threadPage.summary.totalRequests, 2);
+    assert.equal(
+      threadPage.summary.totalInputTokens
+        + threadPage.summary.totalCacheReadTokens
+        + threadPage.summary.totalCacheWriteTokens
+        + threadPage.summary.totalOutputTokens,
+      5_500 + 9_000,
+    );
+
+    const threadFailed = queryRequestEventsPage({ conversationId: 'thread:t42', outcome: 'failed' }, { database: db });
+    assert.equal(threadFailed.totalCount, 0);
+    assert.equal(threadFailed.items.length, 0);
   } finally {
     cleanup();
   }

@@ -4,6 +4,7 @@ const { DistributionSources } = require('./distribution-sources.cjs');
 const {
   extensionDataDirectory,
   extensionStateDirectory,
+  projectDataDirectoryName,
   quarantineDirectory,
 } = require('../../core/studio-paths.cjs');
 const {
@@ -128,7 +129,7 @@ class ExtensionDistributionService {
       throw distributionError('INVALID_WORKSPACE', '项目扩展需要绝对 cwd');
     }
     const workspace = fs.existsSync(cwd) ? fs.realpathSync(cwd) : path.resolve(cwd);
-    return path.join(workspace, '.pi-studio', 'extensions');
+    return path.join(workspace, projectDataDirectoryName(), 'extensions');
   }
 
   stateDirectory(scope, cwd, create = false) {

@@ -1,0 +1,54 @@
+.answer-compare {
+  --compare-a: var(--answer-accent);
+  --compare-b: var(--badge-teal);
+  overflow: hidden;
+  background: var(--answer-bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-panel);
+  overflow-wrap: anywhere;
+}
+.answer-compare[data-swapped] { --compare-a: var(--badge-teal); --compare-b: var(--answer-accent); }
+.answer-compare table {
+  table-layout: fixed;
+  width: 100%;
+  border-collapse: collapse;
+  text-align: center;
+  color: var(--text-2);
+  font: var(--font-body);
+}
+.answer-compare th, .answer-compare td { padding: 12px 14px; vertical-align: middle; line-height: 1.6; }
+.answer-compare thead th { font: var(--font-subtitle); color: var(--text); }
+.answer-compare thead th:first-child { --side: var(--compare-a); }
+.answer-compare thead th:last-child { --side: var(--compare-b); }
+.answer-compare thead th:not(:nth-child(2)) {
+  background: linear-gradient(0deg, transparent, color-mix(in srgb, var(--side) 12%, transparent));
+  box-shadow: inset 0 2px var(--side);
+}
+.answer-compare thead th:nth-child(2) { width: clamp(110px, 22%, 180px); }
+.answer-compare th:nth-child(2) { background: var(--surface-subtle); padding: 7px; }
+.answer-compare tbody tr, .answer-compare footer { border-top: 1px solid var(--divider); }
+.answer-compare tr[data-same] td { color: var(--muted); }
+.answer-compare tbody tr:is(:hover, :focus-within) { background: var(--surface-hover); }
+.answer-compare button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border-radius: var(--radius-control);
+  color: var(--text-2);
+  font: var(--font-label);
+  background: transparent;
+  max-width: 100%;
+}
+.answer-compare button svg { width: 14px; height: 14px; flex: none; color: var(--answer-accent); }
+.answer-compare thead svg { width: 17px; height: 17px; }
+.answer-compare button:enabled:hover { color: var(--answer-accent); background: var(--accent-soft); }
+.answer-compare footer { display: flex; gap: 8px; align-items: center; justify-content: space-between; padding: 7px 14px; color: var(--muted); font: var(--font-description); }
+.answer-compare footer button { font: inherit; }
+@container openui-board (max-width: 500px) {
+  .answer-compare thead th:nth-child(2) { width: 25%; }
+  .answer-compare :is(th, td), .answer-compare th:nth-child(2) { padding: 8px 6px; }
+  .answer-compare tbody button { flex-direction: column; padding: 4px; }
+  .answer-compare table { font: var(--font-label); }
+}

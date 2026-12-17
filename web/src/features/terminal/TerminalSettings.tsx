@@ -39,6 +39,7 @@ import {
   isBuiltinTerminalTheme,
   isTerminalTheme,
   normalizeHexColor,
+  resolveCssColorToHex,
   terminalThemeTone,
 } from './terminal-themes';
 import { parseImportedTerminalTheme } from './terminal-theme-import';
@@ -419,7 +420,10 @@ export function TerminalSettings({
     ? customThemes[activeThemeId]
     : undefined;
   const selectedThemeTone = terminalThemeTone(activeThemeId, customThemes);
-  const surfaceHex = normalizeHexColor(getComputedStyle(document.documentElement).getPropertyValue('--surface').trim());
+  const surfaceHex = resolveCssColorToHex(
+    'var(--studio-chrome)',
+    normalizeHexColor(getComputedStyle(document.documentElement).getPropertyValue('--surface').trim()),
+  );
 
   const terminalPreviewStyle: CSSProperties | undefined = (() => {
     const vars: Record<string, string> = {};
@@ -427,7 +431,7 @@ export function TerminalSettings({
       Object.assign(vars, customThemeCssVariables(selectedCustomObj));
     }
     if (terminalBackgroundMode === 'system') {
-      vars['--terminal-bg'] = 'var(--surface)';
+      vars['--terminal-bg'] = 'var(--studio-chrome)';
       if (selectedThemeTone && selectedThemeTone !== resolvedAppTone) {
         vars['--terminal-fg'] = 'var(--text)';
       }

@@ -8,7 +8,7 @@
 
 const { ipcMain } = require('electron');
 const { getStudioDatabase } = require('../../core/studio-db.cjs');
-const { encryptValueAsync } = require('../secrets/index.cjs');
+const { encryptValueAsync, providerCredential, resolveProviderCredential } = require('../secrets/index.cjs');
 const { getRuntimePolicy } = require('../../core/app-settings.cjs');
 const { autoCompactReserveTokens } = require('../harness/index.cjs');
 const {
@@ -131,6 +131,10 @@ function registerModelsIpc() {
   const quotaMonitor = createProviderQuotaMonitor({
     getProvider: id => getStudioDatabase().getProvider(id),
     readKey: resolveProviderApiKey,
+    async readReference(reference) {
+      const db = getStudioDatabase();
+      return (await resolveProviderCredential(providerCredential(reference, db), db)).key;
+    },
   });
   function invalidateQuota(id) {
     quotaMonitor.invalidate(id);
@@ -333,10 +337,13 @@ function registerModelsIpc() {
   });
 
   ipcMain.handle('pi:provider-config', async (_event, providerId) => {
-    const provider = getStudioDatabase().getProvider(providerId);
+    const db = getStudioDatabase();
+    const provider = db.getProvider(providerId);
     if (!provider) throw new Error('模型来源不存在');
+    const credential = await db.readCredentialAsync(providerId);
     return {
       providerId: provider.id,
+      savedSecretName: credential?.type === 'api_key' ? credential.secretName : undefined,
       name: provider.name,
       baseUrl: provider.baseUrl,
       api: provider.api,
@@ -365,40 +372,51 @@ function registerModelsIpc() {
     )) throw new Error('来源默认倍率须在 0.0001 到 1000 之间。');
     const turnOffQuota = input.quota?.enabled === false;
     const quota = input.quota === undefined || turnOffQuota ? undefined : normalizeProviderQuota(input.quota);
+    const credential = apiKey ? providerCredential(apiKey, db) : null;
     try {
-      const credential = apiKey ? { type: 'api_key', key: apiKey } : null;
       const syncWriter = Object.hasOwn(db, 'writeCredential');
       const encryptedCredential = credential && !syncWriter ? await encryptValueAsync(credential) : undefined;
-      await withProviderCredentialLock(id, () => db.transaction(() => {
-        const existing = db.getProvider(id);
-        const api = validModelApi(input.api) || validModelApi(existing?.api) || 'openai-completions';
-        const billing = normalizeProviderBillingConfig({
-          billingMode: input.billingMode ?? existing?.billingMode,
-          pricingMultiplier: input.pricingMultiplier ?? existing?.pricingMultiplier,
-          pricingCurrency: input.pricingCurrency ?? existing?.pricingCurrency,
-          allowInferredPricing: input.allowInferredPricing ?? existing?.allowInferredPricing,
-        });
-        db.upsertProvider({
-          id,
-          name: String(input.name || existing?.name || id).trim(),
-          baseUrl,
-          api,
-          icon: String(input.icon || existing?.icon || ''),
-          modelsUrl,
-          mediaModels,
-          quota: turnOffQuota ? (existing?.quota ? { ...existing.quota, enabled: false } : null) : quota,
-          ...billing,
-          builtin: existing?.builtin ?? false,
-          enabled: input.enabled ?? existing?.enabled ?? true,
-        });
-        // Both rows share one synchronous SQLite transaction. Encryption failure
-        // rolls back the provider too; empty input intentionally retains its key.
-        if (encryptedCredential) {
-          db.writeCredentialEnvelope(id, encryptedCredential, Date.now(), credential);
-        } else if (credential && syncWriter) {
-          db.writeCredential(id, credential);
+      await withProviderCredentialLock(id, async () => {
+        if (input.unlinkSecret === true) {
+          const saved = await db.readCredentialAsync(id);
+          if (credential || !saved?.secretName || saved.secretName !== input.savedSecretName) {
+            throw new Error('密钥引用已变更，请重新打开来源配置。');
+          }
         }
-      }));
+        db.transaction(() => {
+          if (credential?.secretName) providerCredential(apiKey, db);
+          const existing = db.getProvider(id);
+          const api = validModelApi(input.api) || validModelApi(existing?.api) || 'openai-completions';
+          const billing = normalizeProviderBillingConfig({
+            billingMode: input.billingMode ?? existing?.billingMode,
+            pricingMultiplier: input.pricingMultiplier ?? existing?.pricingMultiplier,
+            pricingCurrency: input.pricingCurrency ?? existing?.pricingCurrency,
+            allowInferredPricing: input.allowInferredPricing ?? existing?.allowInferredPricing,
+          });
+          db.upsertProvider({
+            id,
+            name: String(input.name || existing?.name || id).trim(),
+            baseUrl,
+            api,
+            icon: String(input.icon || existing?.icon || ''),
+            modelsUrl,
+            mediaModels,
+            quota: turnOffQuota ? (existing?.quota ? { ...existing.quota, enabled: false } : null) : quota,
+            ...billing,
+            builtin: existing?.builtin ?? false,
+            enabled: input.enabled ?? existing?.enabled ?? true,
+          });
+          // Both rows share one synchronous SQLite transaction. Encryption failure
+          // rolls back the provider too; empty input intentionally retains its key.
+          if (input.unlinkSecret === true) {
+            db.deleteCredential(id);
+          } else if (encryptedCredential) {
+            db.writeCredentialEnvelope(id, encryptedCredential, Date.now(), credential);
+          } else if (credential && syncWriter) {
+            db.writeCredential(id, credential);
+          }
+        });
+      });
     } catch (error) {
       throw new Error(error?.code === 'SECURE_STORAGE_UNAVAILABLE'
         ? '系统安全存储不可用，模型来源与凭据均未更改。'
@@ -618,9 +636,10 @@ function registerModelsIpc() {
     if (!getStudioDatabase().getProvider(id)) throw new Error('模型来源不存在');
     const value = typeof apiKey === 'string' ? apiKey.trim() : '';
     if (!value) throw new Error('API Key 不能为空');
+    const credential = providerCredential(value, getStudioDatabase());
     try {
       const runtime = await getStudioModelsRuntime();
-      await runtime.credentials.modify(id, () => ({ type: 'api_key', key: value }));
+      await runtime.credentials.modify(id, () => credential);
     } catch (error) {
       // Only fixed ownership errors may cross IPC. Storage/runtime causes can
       // contain credentials; neither failure has committed a credential change.

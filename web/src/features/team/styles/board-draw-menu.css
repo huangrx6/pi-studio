@@ -46,26 +46,20 @@
 }
 .board-draw-menu .action-menu-hint {
   position: sticky;
-  top: -6px;
+  top: -5px;
   background: var(--dialog-surface);
   color: var(--muted);
   font-size: var(--text-description);
   line-height: 1.6;
   padding: 6px 10px;
+  margin: 0;
+  border-bottom: 0;
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
 }
 .board-draw-menu > button > span { overflow-wrap: anywhere; }
 .board-draw-menu > button[aria-checked="true"]:enabled {
   color: color-mix(in srgb, var(--accent) 72%, var(--text));
   background: var(--accent-soft);
 }
-
-.board-draw-menu button:has(> .lucide-pen-tool),
-.board-draw-menu button:has(> .lucide-flag) {
-  font: var(--font-body);
-  font-weight: var(--weight-semibold);
-  min-height: 38px;
-}
-.board-draw-menu .lucide-pen-tool { color: var(--wb-blue); }
-.board-draw-menu .lucide-flag { color: var(--poster-accent); }
-.board-draw-menu button:has(> .lucide-pen-tool) > span { color: var(--wb-ink); font-family: var(--wb-hand); }
-.board-draw-menu button:has(> .lucide-flag) > span { color: var(--poster-type); font-style: italic; }

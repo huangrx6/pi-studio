@@ -24,6 +24,7 @@ const SOURCE_KIND_LABELS: Record<RequestEventSourceKind, string> = {
   plan: '计划任务',
   compaction: '自动压缩',
   title: '自动命名',
+  diagram: '画板图解',
   other: '其他',
 };
 

@@ -311,13 +311,21 @@ async function fetchProviderModelDiscovery({
       headers.Authorization = `Bearer ${apiKey}`;
     }
   }
-  const response = await fetcher(endpoint, {
-    method: 'GET',
-    headers,
-    redirect: 'follow',
-    signal: AbortSignal.timeout(timeoutMs),
-  });
-  const text = await readLimitedText(response);
+  let response, text;
+  try {
+    response = await fetcher(endpoint, {
+      method: 'GET',
+      headers,
+      redirect: apiKey ? 'error' : 'follow',
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    text = await readLimitedText(response);
+  } catch (error) {
+    if (apiKey && String(error?.message || error).includes(apiKey)) throw new Error('模型列表请求失败，请检查地址和凭据。');
+    throw error;
+  }
+  // Mask echoes before truncating the error detail, including partial prefixes.
+  if (apiKey) text = text.replaceAll(apiKey, '[redacted]');
   if (!response.ok) {
     const detail = text.replace(/\s+/g, ' ').trim().slice(0, 240);
     throw new Error(`模型列表请求失败（HTTP ${response.status}）${detail ? `：${detail}` : ''}`);
@@ -328,6 +336,7 @@ async function fetchProviderModelDiscovery({
   } catch {
     throw new Error('模型列表接口没有返回有效的 JSON');
   }
+  if (apiKey && JSON.stringify(payload).includes(apiKey)) throw new Error('模型列表响应包含凭据，已阻止显示。');
   const payloadError = payloadErrorMessage(payload);
   if (payloadError) throw new Error(`模型列表接口返回错误：${payloadError}`);
   const normalized = normalizeDiscoveredModels(payload);

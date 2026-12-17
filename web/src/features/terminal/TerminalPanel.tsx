@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useImperativeHandle, useRef, useState, type CSSProperties, type ReactNode, type Ref } from 'react';
+import { createPortal } from 'react-dom';
 import {
   ChevronDown,
   ChevronUp,
@@ -29,6 +30,7 @@ import type { RemoteHostFingerprintChallenge } from '../../types/remote-hosts';
 import { FingerprintConfirmDialog } from '../remote-hosts/FingerprintConfirmDialog';
 import { errorText } from '../../shared/lib/error-text';
 import { formatShortcut, resolvePlatform } from '../../shared/lib/shortcuts';
+import { shortenHomePath } from '../../shared/lib/workspace-path';
 import { ActionMenu, type MenuAction } from '../../shared/ui/ActionMenu';
 import { JumpToLatestButton } from '../../shared/ui/JumpToLatestButton';
 import { TerminalPasteDialog } from './TerminalPasteDialog';
@@ -81,6 +83,30 @@ const MAX_PENDING_EVENTS = 256;
 const MAX_PENDING_CHARS = 1_000_000;
 const MAX_FIT_RETRIES = 4;
 const MAX_PTY_WRITE_CHARS = 64 * 1024;
+
+function shortShellName(raw: string): string {
+  const clean = raw.trim();
+  if (!clean) return 'shell';
+  const normalized = clean.replace(/[\\/]+$/, '');
+  const parts = normalized.split(/[\\/]/);
+  const base = parts[parts.length - 1] || clean;
+  return base.replace(/\.exe$/i, '') || base;
+}
+
+function splitDisplayPath(raw: string): { prefix: string; leaf: string; full: string } {
+  const shortened = shortenHomePath(raw.trim());
+  if (!shortened || shortened === '/' || shortened === '~') {
+    return { prefix: '', leaf: shortened, full: shortened };
+  }
+  const trimmed = shortened.replace(/[\\/]+$/, '');
+  const sepIndex = Math.max(trimmed.lastIndexOf('/'), trimmed.lastIndexOf('\\'));
+  if (sepIndex < 0) return { prefix: '', leaf: trimmed, full: shortened };
+  return {
+    prefix: trimmed.slice(0, sepIndex + 1),
+    leaf: trimmed.slice(sepIndex + 1),
+    full: shortened,
+  };
+}
 
 function terminalFontFamily() {
   // Symbols precede the generic monospace fallback, which otherwise swallows
@@ -323,6 +349,8 @@ export function TerminalPanel({
   toolbarActions,
   statusLabel,
   className,
+  headerPortalTarget,
+  suppressInlineToolbar = false,
 }: {
   id: string;
   cwd: string;
@@ -348,6 +376,8 @@ export function TerminalPanel({
   toolbarActions?: ReactNode;
   statusLabel?: string;
   className?: string;
+  headerPortalTarget?: HTMLElement | null;
+  suppressInlineToolbar?: boolean;
 }) {
   const fontSize = appearance.fontSize;
   const hostRef = useRef<HTMLDivElement>(null);
@@ -369,6 +399,35 @@ export function TerminalPanel({
   const [exitCode, setExitCode] = useState<number | undefined>();
   const [shell, setShell] = useState('');
   const [workingDirectory, setWorkingDirectory] = useState(cwd);
+  const [copiedCwd, setCopiedCwd] = useState(false);
+  const copiedCwdTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>();
+  useEffect(() => () => {
+    if (copiedCwdTimerRef.current) clearTimeout(copiedCwdTimerRef.current);
+  }, []);
+  const copyWorkingDirectory = useCallback(() => {
+    const text = workingDirectory.trim();
+    if (!text) return;
+    const markCopied = () => {
+      setCopiedCwd(true);
+      if (copiedCwdTimerRef.current) clearTimeout(copiedCwdTimerRef.current);
+      copiedCwdTimerRef.current = setTimeout(() => setCopiedCwd(false), 1600);
+    };
+    if (navigator.clipboard?.writeText) {
+      void navigator.clipboard.writeText(text).then(markCopied).catch(() => {});
+      return;
+    }
+    try {
+      const area = document.createElement('textarea');
+      area.value = text;
+      area.style.position = 'fixed';
+      area.style.opacity = '0';
+      document.body.appendChild(area);
+      area.select();
+      document.execCommand('copy');
+      document.body.removeChild(area);
+      markCopied();
+    } catch { /* ignore */ }
+  }, [workingDirectory]);
   const [error, setError] = useState<string | null>(null);
   const [fingerprintChallenge, setFingerprintChallenge] = useState<RemoteHostFingerprintChallenge | null>(null);
   const [fontWarning, setFontWarning] = useState(false);
@@ -1469,6 +1528,89 @@ export function TerminalPanel({
     }
     return Object.keys(vars).length > 0 ? (vars as CSSProperties) : undefined;
   })();
+  const inStageHeader = Boolean(headerPortalTarget);
+  const shellDisplay = shortShellName(shell);
+  const displayPath = workingDirectory ? splitDisplayPath(workingDirectory) : null;
+  const liveTone = error ? 'is-error' : running ? 'is-running' : 'is-exited';
+  const toolbarNode = (
+    <header className={`terminal-toolbar${inStageHeader ? ' is-in-stage-header' : ''}`}>
+      <div className="terminal-toolbar-info">
+        <span className={`terminal-live-state ${liveTone}`}>
+          <i aria-hidden="true" />
+          {statusLabel || (connecting ? '连接中' : error ? '未连接' : running ? '运行中' : status === 'exited' ? `已退出${exitCode === undefined ? '' : ` · ${exitCode}`}` : '未连接')}
+        </span>
+        <span className="terminal-shell" title={shell ? `${shell} · ${workingDirectory}` : workingDirectory}>
+          {!inStageHeader && <TerminalIcon aria-hidden="true" />}
+          {shellDisplay}
+        </span>
+        {toolbarBadge}
+        {displayPath && (
+          <>
+            <span className="terminal-info-sep" aria-hidden="true" />
+            <button
+              type="button"
+              className={`terminal-cwd-copy${copiedCwd ? ' is-copied' : ''}`}
+              title={copiedCwd ? `已复制路径：${workingDirectory}` : `点击复制路径：${workingDirectory}`}
+              aria-label={copiedCwd ? `已复制路径 ${workingDirectory}` : `复制目录路径 ${workingDirectory}`}
+              onClick={copyWorkingDirectory}
+            >
+              <code className="terminal-cwd-text" title={workingDirectory}>
+                {displayPath.prefix && <span className="terminal-cwd-prefix">{displayPath.prefix}</span>}
+                <span className="terminal-cwd-leaf">{displayPath.leaf}</span>
+              </code>
+            </button>
+            {copiedCwd && <span className="terminal-cwd-copied-tag" role="status">已复制</span>}
+          </>
+        )}
+      </div>
+      <div className="terminal-toolbar-controls">
+        {failedCommands > 0 && <button
+          type="button"
+          className="terminal-failures"
+          aria-label={`${failedCommands} 条命令失败，跳到最近一条`}
+          title={`${failedCommands} 条命令失败，点击跳到最后一条`}
+          onClick={jumpToFailure}
+        ><TriangleAlert aria-hidden="true" />{failedCommands}</button>}
+        {failedCommands > 0 && onSendToChat && <button
+          type="button"
+          className="terminal-ai-diagnose"
+          aria-label="让 AI 排查最近失败命令"
+          title="截取最近一条失败命令的输出交给 AI 排查"
+          onClick={diagnoseLastFailedCommand}
+        ><Sparkles aria-hidden="true" /><span>排查</span></button>}
+        {fontWarning && <span className="terminal-font-warning" role="status" aria-label="图标字体加载失败，请重新连接终端" title="图标字体加载失败，请重新连接终端"><TriangleAlert aria-hidden /></span>}
+        <div className="terminal-toolbar-actions" role="group" aria-label="终端操作">
+          {allScripts.length > 0 && <button
+            ref={scriptsButtonRef}
+            type="button"
+            aria-label="运行快捷命令与项目脚本"
+            title={`运行快捷命令与项目脚本（${allScripts.length} 项）`}
+            disabled={!running}
+            onClick={() => {
+              const rect = scriptsButtonRef.current?.getBoundingClientRect();
+              if (rect) setScriptsMenu({ x: rect.right - 8, y: rect.bottom + 4 });
+            }}
+          ><Play /></button>}
+          <button type="button" aria-label="搜索终端输出" title={`搜索终端输出 ${formatShortcut('Mod+F')}`} disabled={connecting || Boolean(error)} onClick={openSearch}><Search /></button>
+          <button type="button" aria-label="清屏" title={`清屏 ${formatShortcut('Mod+K')}`} disabled={connecting || Boolean(error)} onClick={clearScreen}><Eraser /></button>
+          <button type="button" className="terminal-interrupt" aria-label="中断当前命令" title="中断当前命令（Ctrl+C）" disabled={connecting || status !== 'running' || Boolean(error)} onClick={interrupt}><Square /></button>
+          {onNewTerminal && <button type="button" aria-label="新建终端" title={`新建终端 ${formatShortcut(newTerminalShortcut)}`} onClick={onNewTerminal}><Plus /></button>}
+          <button type="button" aria-label={status === 'exited' ? '重启终端' : '重新连接终端'} title={status === 'exited' ? '重启终端' : '重新连接'} onClick={reconnect}><RotateCw /></button>
+          {toolbarActions}
+          <button
+            ref={moreButtonRef}
+            type="button"
+            aria-label="更多终端操作"
+            title="更多"
+            onClick={() => {
+              const rect = moreButtonRef.current?.getBoundingClientRect();
+              if (rect) setMoreMenu({ x: rect.right - 8, y: rect.bottom + 4 });
+            }}
+          ><MoreHorizontal /></button>
+        </div>
+      </div>
+    </header>
+  );
   return <section
     className={`terminal-panel ${usesPresetChrome || usesCustomBgChrome ? 'has-custom-theme' : ''}${className ? ` ${className}` : ''}`}
     aria-label="终端"
@@ -1476,57 +1618,7 @@ export function TerminalPanel({
     data-padding={appearance.padding ?? 'comfortable'}
     style={panelStyle}
   >
-    <header className="terminal-toolbar">
-      <span className={`terminal-live-state ${running ? 'is-running' : 'is-exited'}`}>
-        <i aria-hidden="true" />
-        {statusLabel || (connecting ? '连接中' : error ? '未连接' : running ? '运行中' : status === 'exited' ? `已退出${exitCode === undefined ? '' : ` · ${exitCode}`}` : '未连接')}
-      </span>
-      <span className="terminal-shell" title={`${shell || 'shell'} · ${workingDirectory}`}><TerminalIcon aria-hidden="true" />{shell || 'shell'}</span>
-      {toolbarBadge}
-      <code title={workingDirectory}>{workingDirectory}</code>
-      {failedCommands > 0 && <button
-        type="button"
-        className="terminal-failures"
-        aria-label={`${failedCommands} 条命令失败，跳到最近一条`}
-        title={`${failedCommands} 条命令失败，点击跳到最后一条`}
-        onClick={jumpToFailure}
-      ><TriangleAlert aria-hidden="true" />{failedCommands}</button>}
-      {failedCommands > 0 && onSendToChat && <button
-        type="button"
-        className="terminal-ai-diagnose"
-        aria-label="让 AI 排查最近失败命令"
-        title="截取最近一条失败命令的输出交给 AI 排查"
-        onClick={diagnoseLastFailedCommand}
-      ><Sparkles aria-hidden="true" /><span>排查</span></button>}
-      {fontWarning && <span className="terminal-font-warning" role="status" aria-label="图标字体加载失败，请重新连接终端" title="图标字体加载失败，请重新连接终端"><TriangleAlert aria-hidden /></span>}
-      {allScripts.length > 0 && <button
-        ref={scriptsButtonRef}
-        type="button"
-        aria-label="运行快捷命令与项目脚本"
-        title={`运行快捷命令与项目脚本（${allScripts.length} 项）`}
-        disabled={!running}
-        onClick={() => {
-          const rect = scriptsButtonRef.current?.getBoundingClientRect();
-          if (rect) setScriptsMenu({ x: rect.right - 8, y: rect.bottom + 4 });
-        }}
-      ><Play /></button>}
-      <button type="button" aria-label="搜索终端输出" title={`搜索终端输出 ${formatShortcut('Mod+F')}`} disabled={connecting || Boolean(error)} onClick={openSearch}><Search /></button>
-      <button type="button" aria-label="清屏" title={`清屏 ${formatShortcut('Mod+K')}`} disabled={connecting || Boolean(error)} onClick={clearScreen}><Eraser /></button>
-      <button type="button" className="terminal-interrupt" aria-label="中断当前命令" title="中断当前命令（Ctrl+C）" disabled={connecting || status !== 'running' || Boolean(error)} onClick={interrupt}><Square /></button>
-      {onNewTerminal && <button type="button" aria-label="新建终端" title={`新建终端 ${formatShortcut(newTerminalShortcut)}`} onClick={onNewTerminal}><Plus /></button>}
-      <button type="button" aria-label={status === 'exited' ? '重启终端' : '重新连接终端'} title={status === 'exited' ? '重启终端' : '重新连接'} onClick={reconnect}><RotateCw /></button>
-      {toolbarActions}
-      <button
-        ref={moreButtonRef}
-        type="button"
-        aria-label="更多终端操作"
-        title="更多"
-        onClick={() => {
-          const rect = moreButtonRef.current?.getBoundingClientRect();
-          if (rect) setMoreMenu({ x: rect.right - 8, y: rect.bottom + 4 });
-        }}
-      ><MoreHorizontal /></button>
-    </header>
+    {headerPortalTarget ? createPortal(toolbarNode, headerPortalTarget) : (suppressInlineToolbar ? null : toolbarNode)}
     {searchOpen && <div className="terminal-search" role="search">
       <Search aria-hidden="true" />
       <input

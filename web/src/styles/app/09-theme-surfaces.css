@@ -30,10 +30,10 @@ body { background: var(--bg); color: var(--text); }
 .settings-empty { background: var(--surface-soft); }
 .brand-name { color: var(--brand); }
 .send-button, .settings-save { background: var(--button-bg); color: var(--on-button); }
-.send-button:hover:not(:disabled), .settings-save:hover:not(:disabled) { background: var(--button-hover); color: var(--on-button); }
+.send-button:hover:not(:disabled), .settings-save:hover:not(:disabled) { background: var(--button-hover); color: var(--on-button); filter: brightness(1.08); }
 .send-button:disabled, .settings-save:disabled, .dialog-footer .settings-save:disabled { background: var(--surface-active); border-color: var(--border); color: var(--disabled-text); }
 .dialog-footer .settings-save { background: var(--button-bg); border-color: var(--button-bg); color: var(--on-button); }
-.dialog-footer .settings-save:hover:not(:disabled) { background: var(--button-hover); border-color: var(--button-hover); color: var(--on-button); }
+.dialog-footer .settings-save:hover:not(:disabled) { background: var(--button-hover); border-color: var(--button-hover); color: var(--on-button); filter: brightness(1.08); }
 .settings-outline, .settings-add-button { background: var(--surface); border-color: var(--border-strong); color: var(--muted); }
 .composer { background: var(--surface); border-color: var(--border-strong); }
 .composer:has(.composer-input textarea:focus) { border-color: var(--focus-color); box-shadow: none; }
@@ -391,14 +391,22 @@ body { background: var(--bg); color: var(--text); }
 .changes-loading { padding: 9px 14px; }
 .changes-notice { padding: 9px 14px; color: var(--muted); font: var(--text-description)/var(--leading-body) var(--font); border-bottom: 1px solid var(--border); }
 .changes-notice .text-button { margin-left: 8px; }
-.action-menu { position: fixed; z-index: 2000; display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 2px; width: 224px; max-width: calc(100vw - 16px); max-height: calc(100dvh - 16px); overflow-y: auto; overscroll-behavior: contain; padding: 6px; }
-.action-menu > button { width: 100%; display: flex; justify-content: flex-start; align-items: center; gap: 10px; text-align: left; padding: 9px 10px; border: 0; border-radius: var(--radius-control); background: var(--transparent); color: var(--text); font: var(--text-label)/var(--leading-normal) var(--font); cursor: pointer; }
+.action-menu { position: fixed; z-index: 2000; display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 1px; width: 232px; max-width: calc(100vw - 16px); max-height: calc(100dvh - 16px); overflow-y: auto; overscroll-behavior: contain; padding: 5px; }
+.action-menu-hint { display: block; padding: 6px 9px 7px; margin: 0 0 3px; border-bottom: 1px solid var(--divider); color: var(--muted); font-size: var(--text-caption); font-weight: var(--weight-regular); line-height: 1.35; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.action-menu-section { display: block; padding: 4px 9px 2px; color: var(--faint); font-size: var(--text-caption); font-weight: var(--weight-medium); line-height: 1.3; user-select: none; }
+.action-menu > .popover-divider { margin: 4px 6px; }
+.action-menu > button { width: 100%; display: flex; justify-content: flex-start; align-items: center; gap: 9px; text-align: left; padding: 7px 9px; border: 0; border-radius: var(--radius-control); background: var(--transparent); color: var(--text); font: var(--text-label)/var(--leading-normal) var(--font); cursor: pointer; transition: background-color var(--transition-fast), color var(--transition-fast); }
+.action-menu > button:has(.action-menu-copy) { align-items: flex-start; }
+.action-menu > button:has(.action-menu-copy) > svg { margin-top: 2px; }
 .action-menu > button > span { flex: 1 1 auto; min-width: 0; }
-.action-menu-copy { display: grid; gap: 2px; }
-.action-menu-desc { color: var(--muted); font-size: var(--text-caption); font-weight: var(--weight-regular); line-height: var(--leading-normal); }
+.action-menu-copy { display: grid; gap: 2px; min-width: 0; }
+.action-menu-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--weight-medium); }
+.action-menu-desc { color: var(--muted); font-size: var(--text-caption); font-weight: var(--weight-regular); line-height: 1.35; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .action-menu > button:hover, .action-menu > button:focus-visible { outline: none; background: var(--surface-hover); }
 .action-menu > button:disabled { color: var(--faint); cursor: default; background: var(--transparent); }
-.action-menu svg { width: var(--icon-sm); height: var(--icon-sm); flex: none; }
+.action-menu svg { width: var(--icon-sm); height: var(--icon-sm); flex: none; color: var(--muted); }
+.action-menu > button:is(:hover, :focus-visible):not(:disabled) svg { color: var(--text); }
+.action-menu > button.is-danger svg { color: inherit; }
 
 /* Shared menu density. Keep transient surfaces compact so they do not interrupt
    the reading flow with oversized click targets. */
@@ -410,8 +418,6 @@ body { background: var(--bg); color: var(--text); }
 .pi-select-menu.popover-surface { padding: 4px; }
 .popover-surface .pi-select-option { padding: 6px 8px; gap: 12px; }
 .popover-surface .pi-select-option small { font-size: var(--text-description); }
-.action-menu { padding: 4px; }
-.action-menu > button { padding: 7px 8px; font-size: var(--text-label); line-height: var(--leading-normal); }
 
 /* One shared title row and one shared toolbar row across the three columns. */
 .chat-header, .is-new-conversation .chat-header { height: var(--header-height); min-height: var(--header-height); max-height: var(--header-height); padding-top: 0; padding-bottom: 0; align-items: center; }

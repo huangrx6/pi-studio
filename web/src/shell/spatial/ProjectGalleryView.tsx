@@ -1,26 +1,30 @@
 import { PageLoading } from '../../shared/ui/PageLoading';
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from 'react';
-import { GripVertical, Layers, Trash2 } from 'lucide-react';
+import { useEffect, useMemo, useState, type CSSProperties } from 'react';
+import { ChevronLeft, GripVertical, Search, Trash2 } from 'lucide-react';
 import type { TeamBot, TeamEngineInfo, TeamThread, TeamThreadCreateInput, TeamThreadLaunchMode } from '../../types/team';
 import { BoardThumbnailSvg } from '../../shared/sketch/BoardThumbnailSvg';
-import { Select } from '../../shared/ui/Select';
+import { Select, type SelectOption } from '../../shared/ui/Select';
 import { useActionConfirmation } from '../../shared/ui/ConfirmDialog';
 import { useToast } from '../../shared/ui/Toast';
 import { errorText } from '../../shared/lib/error-text';
-import { ENGINE_META, TeamEngineIcon } from '../../features/team/TeamEngineBadge';
+import { ENGINE_META } from '../../features/team/TeamEngineBadge';
 import { formatRelativeTime } from '../../features/team/team-display';
-import { boardLabels, indexBoards, reorderBoardIds, sortGalleryBoards, type GallerySortDir, type GallerySortMode } from './boards';
+import { indexBoards, reorderBoardIds, sortGalleryBoards, type GallerySortDir, type GallerySortMode } from './boards';
+import { LiveIndicatorGlyph } from '../../shared/ui/LiveIndicatorGlyph';
 import { summarizeBoardError } from '../../features/team/thread-error';
 import { ThreadModelPicker, type Executor, type ExecutorChoice } from '../../features/team/ThreadModelPicker';
-import { BoardStyleProvider } from '../../features/team/BoardStyle';
-import type { BoardStyle } from '../../types/team';
 import { BoardDrawToggle } from '../../features/team/BoardDrawToggle';
-import { TeamRichComposer, type TeamComposerSubmitPayload, type TeamRichComposerHandle } from '../../features/team/TeamRichComposer';
+import { TeamRichComposer, type TeamComposerSubmitPayload } from '../../features/team/TeamRichComposer';
 import { BoardStatus } from './BoardStatus';
+import { ProjectCover } from './ProjectCover';
+import { boardCover } from './project-covers';
+import plates from './covers/boards.webp';
 
 type ProjectGalleryViewProps = {
   cwd: string;
   projectName: string;
+  cover?: number;
+  onBack: () => void;
   loadingBoards: boolean;
   threads: TeamThread[];
   bots: TeamBot[];
@@ -32,10 +36,10 @@ type ProjectGalleryViewProps = {
 };
 
 const modes: Array<{ value: TeamThreadLaunchMode; label: string; description: string; placeholder: string }> = [
-  { value: 'direct', label: '直接执行', description: '立即开始执行任务，不先出计划', placeholder: '描述要完成的任务…' },
-  { value: 'plan', label: '先做计划', description: '先拆解执行步骤，等你确认后再分工推进', placeholder: '描述目标，先生成可修改的执行计划…' },
-  { value: 'autonomous', label: '自动交付', description: '自动拆解并并行完成，测试与审查通过后合并到本地', placeholder: '描述需求和验收标准，系统会自动拆解并在本地交付…' },
-  { value: 'race', label: '对比两种方案', description: '同时生成两套实现，完成后由你择优', placeholder: '描述任务，两个方案将在独立副本中并行执行…' },
+  { value: 'direct', label: '直接执行', description: '立即开始执行，不先出计划', placeholder: '描述要完成的任务…' },
+  { value: 'plan', label: '先做计划', description: '先拆解步骤，确认后再推进', placeholder: '描述目标，先生成可修改的执行计划…' },
+  { value: 'autonomous', label: '自动交付', description: '自动拆解并行，验收通过后合入', placeholder: '描述需求和验收标准，系统会自动拆解并在本地交付…' },
+  { value: 'race', label: '对比两种方案', description: '并行生成两套方案，由你择优', placeholder: '描述任务，两个方案将在独立副本中并行执行…' },
 ];
 
 function GalleryEmptyArt() {
@@ -69,17 +73,13 @@ function QuickLaunch({
   drafts,
   focusComposer,
   onQuickCreate,
-  input,
-}: Pick<ProjectGalleryViewProps, 'cwd' | 'drafts' | 'bots' | 'focusComposer' | 'onQuickCreate'> & {
-  input: RefObject<TeamRichComposerHandle>;
-}) {
+}: Pick<ProjectGalleryViewProps, 'cwd' | 'drafts' | 'bots' | 'focusComposer' | 'onQuickCreate'>) {
   const [prompt, setPrompt] = useState(() => drafts.get(cwd) || '');
   const [mode, setMode] = useState<TeamThreadLaunchMode>('direct');
   const [engines, setEngines] = useState<TeamEngineInfo[]>([]);
   const [defaultEngineId, setDefaultEngineId] = useState('');
   const [actor, setActor] = useState<ExecutorChoice>({ actor: '', model: '' });
   const [pair, setPair] = useState<ExecutorChoice[]>([]);
-  const [boardStyle, setBoardStyle] = useState<BoardStyle>('sketch');
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState('');
 
@@ -124,7 +124,6 @@ function QuickLaunch({
     setError('');
     try {
       await onQuickCreate({
-        boardStyle,
         prompt: payload.text,
         launchMode: mode,
         autoStart: true,
@@ -136,7 +135,6 @@ function QuickLaunch({
         } : actorInput(actor)),
       });
       if (drafts.get(cwd) === prompt) drafts.delete(cwd);
-      setBoardStyle('sketch');
       setPrompt('');
       return true;
     } catch (cause) {
@@ -151,7 +149,6 @@ function QuickLaunch({
 
   return (
     <TeamRichComposer
-      ref={input}
       scope={`launch:${cwd}`}
       cwd={cwd}
       value={prompt}
@@ -160,6 +157,8 @@ function QuickLaunch({
         if (value) drafts.set(cwd, value);
         else drafts.delete(cwd);
       }}
+      collapsible={mode !== 'race' && mode !== 'autonomous' && !error}
+      collapsedPlaceholder="描述任务，新建画板…"
       placeholder={activePlaceholder}
       ariaLabel="新画板任务"
       disabled={creating}
@@ -180,9 +179,7 @@ function QuickLaunch({
                 if (leaders.length === 1) setActor({ actor: 'bot:' + leaders[0].id, model: '' });
               }
             }} />
-          <BoardStyleProvider style={boardStyle} select={setBoardStyle}>
-            <BoardDrawToggle disabled={creating} />
-          </BoardStyleProvider>
+          <BoardDrawToggle disabled={creating} />
         </>
       }
       footerExtra={
@@ -208,27 +205,35 @@ function QuickLaunch({
   );
 }
 
+// The four 957 × 266 artwork windows share one sheet, with uneven gutters.
+const platePositions = [6.10, 34.69, 62.70, 90.93];
+
 const filters = { all: '全部', needs_you: '待处理', running: '进行中', answered: '已回复', ready: '待审阅', pending: '待启动', settled: '已完成' };
 
-const SORT_OPTIONS: Array<{ value: GallerySortMode; label: string }> = [
-  { value: 'updated', label: '按更新时间' },
-  { value: 'created', label: '按创建时间' },
-  { value: 'name', label: '按名称' },
-  { value: 'status', label: '状态优先' },
-  { value: 'manual', label: '手动排序' },
-];
+type SortPreference = { mode: GallerySortMode; dir: GallerySortDir };
+const SORT_OPTIONS = [
+  { mode: 'updated', dir: 'desc', label: '最近更新' },
+  { mode: 'updated', dir: 'asc', label: '最早更新' },
+  { mode: 'created', dir: 'desc', label: '最近创建' },
+  { mode: 'created', dir: 'asc', label: '最早创建' },
+  { mode: 'name', dir: 'asc', label: '名称 A–Z' },
+  { mode: 'name', dir: 'desc', label: '名称 Z–A' },
+  { mode: 'status', dir: 'desc', label: '状态优先' },
+  { mode: 'manual', dir: 'desc', label: '手动排序' },
+] as const;
 
 const SORT_PREF_KEY = 'studio.gallery.sort.v1';
+const sortKey = ({ mode, dir }: SortPreference) => mode + '-' + dir;
+const sortOptions = SORT_OPTIONS.map(item => ({ value: sortKey(item), label: item.label }));
 
-function readSortPref(): { mode: GallerySortMode; dir: GallerySortDir } {
+function readSortPref(): SortPreference {
   try {
     const raw = JSON.parse(localStorage.getItem(SORT_PREF_KEY) || 'null');
-    const mode = SORT_OPTIONS.some(opt => opt.value === raw?.mode) ? raw.mode as GallerySortMode : 'updated';
-    const dir: GallerySortDir = raw?.dir === 'asc' ? 'asc' : 'desc';
-    return { mode, dir };
-  } catch {
-    return { mode: 'updated', dir: 'desc' };
-  }
+    const match = SORT_OPTIONS.find(item => item.mode === raw?.mode
+      && (item.mode === 'manual' || item.mode === 'status' || item.dir === raw?.dir));
+    if (match) return { mode: match.mode, dir: match.dir };
+  } catch { /* Ignore invalid local preferences. */ }
+  return { mode: 'updated', dir: 'desc' };
 }
 
 function readManualOrder(cwd: string): string[] {
@@ -240,11 +245,12 @@ function readManualOrder(cwd: string): string[] {
   }
 }
 
-export function ProjectGalleryView({ cwd, projectName, threads, onOpenBoard, onDeleteBoard, loadingBoards, ...launch }: ProjectGalleryViewProps) {
-  const input = useRef<TeamRichComposerHandle>(null);
+export function ProjectGalleryView({ cwd, projectName, onBack, threads, onOpenBoard, onDeleteBoard, loadingBoards, ...launch }: ProjectGalleryViewProps) {
   const confirmation = useActionConfirmation();
   const toast = useToast();
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [query, setQuery] = useState('');
+  const search = query.trim().toLocaleLowerCase();
   const [filter, setFilter] = useState<keyof typeof filters>('all');
   const [sortPref, setSortPref] = useState(readSortPref);
   const [manualOrder, setManualOrder] = useState<string[]>(() => readManualOrder(cwd));
@@ -253,17 +259,20 @@ export function ProjectGalleryView({ cwd, projectName, threads, onOpenBoard, onD
   const { projects, children } = useMemo(() => indexBoards(threads), [threads]);
   const roots = projects.get(cwd) || [];
   const stateOf = (t: TeamThread) => t.internalSubstate === 'answered' ? 'answered' : t.displayState;
+  const matches = useMemo(() => search ? roots.filter(t =>
+    [t.title, t.description, t.resultEnvelope?.summary, t.branchName, '#' + t.seqNo]
+      .some(text => text?.toLocaleLowerCase().includes(search))) : roots, [roots, search]);
   const visible = useMemo(
     () => sortGalleryBoards(
-      roots.filter(t => filter === 'all' ? true : stateOf(t) === filter),
+      matches.filter(t => filter === 'all' || stateOf(t) === filter),
       sortPref.mode,
       sortPref.dir,
       manualOrder,
     ),
-    [roots, filter, sortPref.mode, sortPref.dir, manualOrder],
+    [matches, filter, sortPref.mode, sortPref.dir, manualOrder],
   );
 
-  const updateSortPref = (next: { mode: GallerySortMode; dir: GallerySortDir }) => {
+  const updateSortPref = (next: SortPreference) => {
     setSortPref(next);
     try { localStorage.setItem(SORT_PREF_KEY, JSON.stringify(next)); } catch { /* ignore */ }
   };
@@ -274,7 +283,7 @@ export function ProjectGalleryView({ cwd, projectName, threads, onOpenBoard, onD
     setManualOrder(nextOrder);
     try { localStorage.setItem('studio.gallery.order:' + cwd, JSON.stringify(nextOrder)); } catch { /* ignore */ }
     if (sortPref.mode !== 'manual') {
-      updateSortPref({ mode: 'manual', dir: sortPref.dir });
+      updateSortPref({ mode: 'manual', dir: 'desc' });
     }
   };
 
@@ -302,6 +311,11 @@ export function ProjectGalleryView({ cwd, projectName, threads, onOpenBoard, onD
   function renderCard(thread: TeamThread, allowDrag = false, index = 0) {
     const workers = children.get(thread.id) || [];
     const engine = ENGINE_META[thread.engineId]?.shortName || thread.engineId;
+    const executor = launch.bots.find(bot => bot.id === thread.botPresetId)?.name || engine;
+    const summary = (thread.lastError && thread.displayState === 'needs_you' && summarizeBoardError(thread.lastError))
+      || thread.resultEnvelope?.summary || (thread.description !== thread.title && thread.description)
+      || thread.branchName || (executor + ' · #' + thread.seqNo);
+    const artwork = boardCover(thread.id, thread.title);
     const isDragging = dragId === thread.id;
     const isDropTarget = dropTargetId === thread.id && dragId !== null && dragId !== thread.id;
     return (
@@ -340,108 +354,140 @@ export function ProjectGalleryView({ cwd, projectName, threads, onOpenBoard, onD
         <button
           type="button"
           className="spatial-board-open"
-          title={thread.title}
+          title={`${thread.title} · #${thread.seqNo} · ${executor}\n${summary}`}
           aria-label={`打开画板 ${thread.title}`}
           onClick={() => { if (!dragId) onOpenBoard(thread.id); }}
         />
-        <span className="spatial-board-top">
+        <div className="gallery-preview">
+          {workers.length ? <>
+            <BoardThumbnailSvg data={{ state: thread.displayState, hasWinner: !!thread.winnerThreadId, childCount: workers.length }} />
+            <div className="gallery-workers">
+              {workers.slice(0, 3).map(worker => <span key={worker.id}>
+                <i className="spatial-state-dot" data-state={stateOf(worker)} />
+                <span>{worker.title}</span>
+                <small>{filters[stateOf(worker)]}</small>
+              </span>)}
+              {workers.length > 3 && <small>另有 {workers.length - 3} 个分支</small>}
+            </div>
+          </> : artwork.plate !== undefined
+            ? <span className="gallery-plate" aria-hidden="true" style={{
+                backgroundImage: `url("${plates}")`, backgroundPositionY: platePositions[artwork.plate] + '%',
+              }} />
+            : <ProjectCover value={artwork.cover} />}
+        </div>
+        <span className="gallery-actions">
+          {allowDrag && <GripVertical size={13} className="spatial-board-grip" aria-hidden="true" />}
+          {onDeleteBoard && (
+            <button
+              type="button"
+              className="spatial-card-delete spatial-board-delete"
+              aria-label={`删除画板 ${thread.title}`}
+              title="删除画板"
+              draggable={false}
+              disabled={deletingId === thread.id}
+              onMouseDown={(e) => e.stopPropagation()}
+              onClick={(e) => {
+                e.stopPropagation();
+                void handleDeleteBoard(thread);
+              }}
+            >
+              <Trash2 size={13} />
+            </button>
+          )}
+        </span>
+        <div className="gallery-caption">
+          <strong>{thread.title}</strong>
           <BoardStatus board={thread} />
-          <span className="spatial-board-top-right">
-            <time>{formatRelativeTime(thread.updatedAt)}</time>
-            {allowDrag && <GripVertical size={13} className="spatial-board-grip" aria-hidden="true" />}
-            {onDeleteBoard && (
-              <button
-                type="button"
-                className="spatial-card-delete spatial-board-delete"
-                aria-label={`删除画板 ${thread.title}`}
-                title="删除画板"
-                draggable={false}
-                disabled={deletingId === thread.id}
-                onMouseDown={(e) => e.stopPropagation()}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  void handleDeleteBoard(thread);
-                }}
-              >
-                <Trash2 size={13} />
-              </button>
-            )}
+          <span className="gallery-summary">
+            <span>{summary}</span>
+            {thread.changedFiles > 0 && <span className="spatial-diff-stat">
+              <span className="spatial-diff-add">+{thread.addedLines}</span>
+              <span className="spatial-diff-del">−{thread.removedLines}</span>
+            </span>}
           </span>
-        </span>
-        <span className="spatial-board-content">
-          <span className="spatial-board-copy">
-            <strong title={thread.title}>{thread.title}</strong>
-            {thread.lastError && thread.displayState === 'needs_you' ? <span>{summarizeBoardError(thread.lastError)}</span>
-              : <span>{thread.resultEnvelope?.summary || (thread.description !== thread.title && thread.description)
-                || thread.branchName || (thread.internalSubstate === 'answered' ? '已回复' : boardLabels[thread.displayState])}</span>}
-          </span>
-          {!!workers.length && <BoardThumbnailSvg data={{
-            state: thread.displayState, hasWinner: !!thread.winnerThreadId, childCount: workers.length,
-          }} />}
-        </span>
-        <span className="spatial-board-footer">
-          <TeamEngineIcon engineId={thread.engineId} size={15} />
-          <span>{launch.bots.find(bot => bot.id === thread.botPresetId)?.name || engine}</span>
-          {!!workers.length && <><Layers size={13} />{workers.length}</>}
-          {thread.changedFiles > 0 && <span className="spatial-diff-stat">
-            <span className="spatial-diff-add">+{thread.addedLines}</span>
-            <span className="spatial-diff-del">−{thread.removedLines}</span>
-          </span>}
-          <span className="spatial-board-number">#{thread.seqNo}</span>
-        </span>
+          <time dateTime={new Date(thread.updatedAt).toISOString()}>{formatRelativeTime(thread.updatedAt)}</time>
+        </div>
       </article>
     );
   }
-  const hasDirection = sortPref.mode === 'updated' || sortPref.mode === 'created' || sortPref.mode === 'name';
+  const statusOptions = (Object.keys(filters) as (keyof typeof filters)[]).flatMap<SelectOption>(key => {
+    if (key === 'all') return [{ value: key, label: '全部状态' }];
+    const count = matches.filter(t => stateOf(t) === key).length;
+    return count || filter === key ? [{ value: key, label: filters[key] + ' ' + count }] : [];
+  });
+  const activeSummary = useMemo(() => {
+    let running = 0;
+    let needsYou = 0;
+    for (const board of roots) {
+      if (board.displayState === 'running') running += 1;
+      else if (board.displayState === 'needs_you') needsYou += 1;
+    }
+    return { running, needsYou };
+  }, [roots]);
   return (
-    <div className="spatial-canvas-scroll" role="main" aria-label={projectName}>
-      <div className="spatial-container">
-        <QuickLaunch cwd={cwd} {...launch} input={input} />
-        {!!roots.length && <div className="spatial-section-bar">
-          <span className="spatial-section-label" title={cwd}>{!loadingBoards && roots.length + ' 张画板'}</span>
-          <div className="spatial-filters" role="group" aria-label="按状态筛选画板">
-            {(Object.keys(filters) as (keyof typeof filters)[]).map(key => {
-              const count = roots.filter(t => stateOf(t) === key).length;
-              return (count || key === 'all' || filter === key) ? (
-                <button key={key} type="button" aria-pressed={key === filter} onClick={() => setFilter(key)}>
-                  {filters[key]}{key !== 'all' && ' ' + count}
-                </button>
-              ) : null;
-            })}
-          </div>
-          <span className="spatial-action-divider" aria-hidden="true" />
-          <div className="spatial-sort-controls">
-            <Select
-              label="画板排序"
-              value={sortPref.mode}
-              options={SORT_OPTIONS}
-              onChange={(next) => {
-                const mode = next as GallerySortMode;
-                const dir: GallerySortDir = mode === 'name' ? 'asc' : 'desc';
-                updateSortPref({ mode, dir });
-              }}
-            />
-            {hasDirection && (
-              <button
-                type="button"
-                className="spatial-sort-dir"
-                aria-label={sortPref.dir === 'desc' ? '当前降序，点击切换为升序' : '当前升序，点击切换为降序'}
-                title={sortPref.dir === 'desc' ? '点击切换为升序' : '点击切换为降序'}
-                onClick={() => updateSortPref({ mode: sortPref.mode, dir: sortPref.dir === 'desc' ? 'asc' : 'desc' })}
-              >
-                {sortPref.mode === 'name'
-                  ? (sortPref.dir === 'asc' ? 'A–Z' : 'Z–A')
-                  : (sortPref.dir === 'desc' ? '最新' : '最早')}
-              </button>
+    <div className="project-gallery" role="main" aria-label={projectName}>
+      <div className="project-gallery-stage">
+        <header className="gallery-header">
+          <div className="gallery-identity">
+            <button className="gallery-back" type="button" aria-label="返回项目空间" title="返回项目空间" onClick={onBack}>
+              <ChevronLeft size={16} />
+            </button>
+            <div className="gallery-project-chip" title={cwd}>
+              <h1>{projectName}</h1>
+              {!loadingBoards && (
+                <>
+                  <span className="gallery-chip-sep" aria-hidden="true" />
+                  <span className="gallery-chip-count">
+                    {search || filter !== 'all' ? `${visible.length} / ${roots.length}` : roots.length}
+                  </span>
+                </>
+              )}
+            </div>
+            {activeSummary.needsYou > 0 && (
+              <span className="spatial-folder-pill" data-state="needs_you">
+                <i className="spatial-state-dot" data-state="needs_you" />待处理 · {activeSummary.needsYou}
+              </span>
+            )}
+            {activeSummary.running > 0 && (
+              <span className="spatial-folder-pill" data-state="running">
+                <LiveIndicatorGlyph />运行中 · {activeSummary.running}
+              </span>
             )}
           </div>
-        </div>}
-        {loadingBoards ? <PageLoading>正在读取画板…</PageLoading> : visible.length ? <div className="spatial-board-grid">{visible.map((t, i) => renderCard(t, true, i))}</div>
-          : roots.length ? (
+          {!!roots.length && (
+            <div className="gallery-list-actions">
+              <label className="gallery-search">
+                <Search size={14} aria-hidden="true" />
+                <input type="search" aria-label="搜索画板" placeholder="搜索画板" value={query}
+                  onChange={event => setQuery(event.target.value)} />
+              </label>
+              <div className="gallery-controls">
+                <Select label="筛选画板状态" value={filter} options={statusOptions}
+                  onChange={value => setFilter(value as keyof typeof filters)} />
+                <Select label="画板排序" value={sortKey(sortPref)} options={sortOptions}
+                  onChange={value => {
+                    const next = SORT_OPTIONS.find(item => sortKey(item) === value);
+                    if (next) updateSortPref({ mode: next.mode, dir: next.dir });
+                  }} />
+              </div>
+            </div>
+          )}
+        </header>
+
+        <div className="gallery-launch-wrap">
+          <QuickLaunch cwd={cwd} {...launch} />
+        </div>
+
+        <div className="gallery-scroll" key={filter + ':' + search}>
+          {loadingBoards ? <PageLoading>正在读取画板…</PageLoading> : visible.length ? (
+            <div className="spatial-board-grid">
+              {visible.map((t, i) => renderCard(t, true, i))}
+            </div>
+          ) : roots.length ? (
             <div className="spatial-empty-card spatial-filter-empty">
               <strong>没有符合条件的画板</strong>
               <span>当前筛选条件下暂无画板记录。</span>
-              <button type="button" className="spatial-secondary-btn" onClick={() => setFilter('all')}>显示全部</button>
+              <button type="button" className="spatial-secondary-btn" onClick={() => { setQuery(''); setFilter('all'); }}>显示全部</button>
             </div>
           ) : (
             <section className="spatial-gallery-empty" aria-label="空白画板">
@@ -449,6 +495,7 @@ export function ProjectGalleryView({ cwd, projectName, threads, onOpenBoard, onD
               <p className="spatial-gallery-empty-quote">空白是所有分支的起点</p>
             </section>
           )}
+        </div>
       </div>
       {confirmation.dialog}
     </div>

@@ -125,6 +125,7 @@
   display: flex;
   align-items: center;
   flex-wrap: wrap;
+  max-width: 100%;
   gap: var(--space-2);
 }
 
@@ -143,17 +144,15 @@
 
 .plg-workspace-actions > .settings-outline,
 .plg-workspace-actions > .icon-button {
-  border: 1px solid var(--border);
-  background: var(--card-floating-chip-bg);
-  color: var(--text-2);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
+  border: 1px solid var(--border-strong);
+  background: var(--control-bg);
+  color: var(--text);
 }
 
 .plg-workspace-actions > .settings-outline:hover:not(:disabled),
 .plg-workspace-actions > .icon-button:hover:not(:disabled) {
   border-color: var(--border-hover);
-  background: var(--surface-raised);
+  background: var(--control-hover-bg);
   color: var(--text);
 }
 
@@ -173,6 +172,10 @@
 }
 
 /* ---- Responsive Container Queries ---- */
+@container plugin-hub (max-width: 660px) {
+  .plg-workspace-actions > .settings-outline { width: var(--control); padding-inline: 0; }
+  .plg-workspace-actions > .settings-outline > span { display: none; }
+}
 @container plugin-hub (max-width: 560px) {
   .plg-workspace {
     padding: var(--space-5) var(--space-4);

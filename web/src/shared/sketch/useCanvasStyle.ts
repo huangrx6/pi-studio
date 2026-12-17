@@ -1,4 +1,4 @@
-import { createContext, useContext, useSyncExternalStore } from 'react';
+import { useSyncExternalStore } from 'react';
 import type { CanvasStyle } from '../lib/preferences';
 
 function readCanvasStyle(): CanvasStyle {
@@ -24,9 +24,6 @@ function subscribe(listener: () => void) {
   };
 }
 
-export const CanvasStyleContext = createContext<CanvasStyle | undefined>(undefined);
-
 export function useCanvasStyle(): CanvasStyle {
-  const fallback = useSyncExternalStore(subscribe, readCanvasStyle, readCanvasStyle);
-  return useContext(CanvasStyleContext) ?? fallback;
+  return useSyncExternalStore(subscribe, readCanvasStyle, readCanvasStyle);
 }

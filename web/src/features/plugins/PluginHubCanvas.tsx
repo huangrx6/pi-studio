@@ -125,6 +125,17 @@ function PluginHubCanvasComponent({
     toggleSkillTrust,
   } = state;
 
+  // These three drawers render in AppDialogs, outside the page that opened them.
+  // Leaving the page must also invalidate any in-flight reads owned by the drawer.
+  const closePageDetail = useStableCallback((owner: PluginWorkspaceSection) => {
+    if (owner === 'extensions') setExtensionDetail(null);
+    if (owner === 'mcp') state.closeMcpDetail();
+    if (owner === 'skills') state.closeSkillDetail();
+  });
+  useLayoutEffect(() => {
+    if (active) return () => closePageDetail(section);
+  }, [active, section, closePageDetail]);
+
   const refreshSnapshot = useStableCallback(async () => {
     const request = ++snapshotRequest.current;
     setRefreshingSnapshot(true);

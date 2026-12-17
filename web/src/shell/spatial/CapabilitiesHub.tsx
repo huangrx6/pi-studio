@@ -4,7 +4,6 @@ import type { ReactNode } from 'react';
 import { hostsMenu, mobileMenu, pluginMenu } from '../layout/app-shell-config';
 import type { CapabilitiesTab } from './spatial-types';
 import { changeStudioPage } from './pageTransition';
-import { StudioSidebar } from './StudioSidebar';
 import '../styles/capabilities.css';
 
 const capabilityGroups = [
@@ -53,6 +52,21 @@ export function capabilityNavigation(tab: CapabilitiesTab, pages: CapabilityPage
   });
 }
 
+export function CapabilitiesNavigation({ navigation }: { navigation: ReturnType<typeof capabilityNavigation> }) {
+  return <nav className="spatial-subnav" aria-label="能力中心">
+    {navigation.map(group => (
+      <section key={group.id} aria-label={group.label}>
+        <h2>{group.label}</h2>
+        {group.items.map(({ id, label, icon: Icon, active, select }) => (
+          <button key={id} type="button" aria-label={label} aria-current={active ? 'page' : undefined} onClick={select}>
+            <Icon size={16} aria-hidden="true" /><span>{label}</span>
+          </button>
+        ))}
+      </section>
+    ))}
+  </nav>;
+}
+
 export function CapabilitiesHub({ navigation, children }: {
   navigation: ReturnType<typeof capabilityNavigation>;
   children: ReactNode;
@@ -61,20 +75,6 @@ export function CapabilitiesHub({ navigation, children }: {
     .flatMap(group => group.items.filter(item => item.active).map(item => `${group.id}:${item.id}`))
     .join(',') || 'capabilities';
   return <div className="spatial-cap-shell">
-    <StudioSidebar name="capabilities" label="能力中心">
-      <nav className="spatial-subnav" aria-label="能力中心">
-        {navigation.map(group => (
-          <section key={group.id} aria-label={group.label}>
-            <h2>{group.label}</h2>
-            {group.items.map(({ id, label, icon: Icon, active, select }) => (
-              <button key={id} type="button" aria-label={label} aria-current={active ? 'page' : undefined} onClick={select}>
-                <Icon size={16} aria-hidden="true" /><span>{label}</span>
-              </button>
-            ))}
-          </section>
-        ))}
-      </nav>
-    </StudioSidebar>
     <div className="spatial-cap-content">
       <PageRegion>
         <div key={activeKey} className="spatial-cap-stage">{children}</div>

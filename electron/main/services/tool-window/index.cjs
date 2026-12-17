@@ -8,22 +8,20 @@ const { getStudioDatabase } = require('../../core/studio-db.cjs');
 const { resolveBrowserOpenUrl } = require('../../domains/browser/index.cjs');
 const { normalizeExternalHttpUrl } = require('../../core/external-url.cjs');
 const { isAllowedLocalHtmlUrl } = require('../../domains/browser/index.cjs');
-const { installRendererSecurity, showMainWindow } = require('../window/index.cjs');
+const { installRendererSecurity, showMainWindow, trafficLightPosition, trackCompanionWindow } = require('../window/index.cjs');
 const {
-  fitToolBounds, dragToolBounds, placementForBounds, detachedToolBounds, restoreDetachedToolBounds, MIN_WIDTH, MIN_HEIGHT,
+  embeddedToolBounds, detachedToolBounds, restoreDetachedToolBounds, MIN_WIDTH, MIN_HEIGHT,
 } = require('./bounds.cjs');
 const { TOOL_SHORTCUT_DEFAULTS, matchToolWindowShortcut, matchToolWindowTabAction, normalizeToolShortcuts } = require('./shortcuts.cjs');
 const {
-  clearSavedToolPlacement,
   getFloatingWorkspacePreferences,
-  loadSavedToolPlacement,
   loadDetachedToolBoundsForDisplay,
-  saveToolPlacement,
   saveDetachedToolBoundsForDisplay,
   setFloatingWorkspacePreferences,
 } = require('./settings.cjs');
 
 const groups = new Set();
+const detachedTitleBar = process.platform === 'darwin' ? { titleBarStyle: 'hiddenInset', trafficLightPosition } : null;
 let context = { key: 'studio', title: 'Weave' };
 let activeKey = context.key;
 let toolView;
@@ -45,30 +43,12 @@ let loading;
 let pendingReveal = false;
 const anchors = new WeakMap();
 let embedded = false;
-let maximized = false;
-let placement = { offsetX: 0, offsetY: 0 };
-let placementLoaded = false;
-let defaultMaximizedApplied = false;
-let drag;
+let pendingHide;
 let toolShortcuts = { ...TOOL_SHORTCUT_DEFAULTS };
 let pendingQuitConfirm = null;
 let browserControlUnsub = null;
 let systemLayoutSyncInstalled = false;
-const dragHandles = new Set(['move', 'n', 'ne', 'e', 'se', 's', 'sw', 'w', 'nw']);
 const visibilityEvents = ['show', 'hide', 'minimize', 'restore'];
-
-function ensurePlacementLoaded() {
-  if (placementLoaded) return;
-  placementLoaded = true;
-  const prefs = getFloatingWorkspacePreferences();
-  if (prefs.rememberPlacement) {
-    placement = loadSavedToolPlacement();
-  }
-  if (prefs.defaultSizePreset === 'maximized' && !defaultMaximizedApplied) {
-    maximized = true;
-    defaultMaximizedApplied = true;
-  }
-}
 
 function effectiveOwner(owner = context) {
   const prefs = getFloatingWorkspacePreferences();
@@ -92,12 +72,6 @@ function broadcastFloatingWorkspacePreferences(prefs) {
 }
 
 function resetToolWindowPlacement() {
-  drag = undefined;
-  maximized = false;
-  defaultMaximizedApplied = true;
-  placementLoaded = true;
-  placement = { offsetX: 0, offsetY: 0 };
-  clearSavedToolPlacement();
   saveDetachedToolBoundsForDisplay(null, null);
   if (detachedWindow && !detachedWindow.isDestroyed?.()) {
     if (detachedWindow.isMaximized?.()) detachedWindow.unmaximize();
@@ -105,8 +79,6 @@ function resetToolWindowPlacement() {
       detachedWindow.setBounds(defaultDetachedPlacement().bounds);
     }
   }
-  fitView();
-  if (toolView) publish();
 }
 
 function toolContents() {
@@ -231,9 +203,12 @@ function state() {
     groups: [...groups],
     key: activeKey,
     detached: Boolean(detachedWindow),
+    // Only a window created with native title text hidden can host the renderer wordmark.
+    detachedTitleBar: detachedWindow && detachedTitleBar
+      ? (detachedWindow.isFullScreen?.() ? 'fullscreen' : 'inset') : undefined,
     alwaysOnTop: Boolean(getFloatingWorkspacePreferences().alwaysOnTop),
     globalPaused: projectGlobalPaused(),
-    maximized,
+    closing: pendingHide?.id,
     visible: visible(),
     agentStageStates: projectAgentStageMountStates(),
     agentTabStates: projectAgentTabStates(),
@@ -374,6 +349,12 @@ function openTab(group, request, { agentOwnerKey, origin } = {}) {
   if (typeof request.tabId === 'string' && request.tabId) {
     tab = group.tabs.find(item => item.id === request.tabId);
   }
+  if (!tab && kind === 'terminal' && request.reuse && !request.remoteHostId) {
+    // A global panel may contain shells from other projects and remote hosts.
+    const local = item => item.kind === 'terminal' && !item.suspended && !item.remoteHostId
+      && item.originCwd === originMeta.originCwd;
+    tab = group.tabs.find(item => item.id === group.active && local(item)) || group.tabs.findLast(local);
+  }
   if (!tab && kind === 'extension') {
     if (typeof request.panelId !== 'string' || !request.panelId || request.panelId.length > 300) throw new Error('请选择插件');
     tab = group.tabs.find(item => item.kind === kind && item.panelId === request.panelId);
@@ -427,62 +408,51 @@ function openTab(group, request, { agentOwnerKey, origin } = {}) {
   return tab;
 }
 
-function viewArea() {
-  const [width, height] = host.getContentSize();
-  const zoom = host.webContents.getZoomFactor();
-  const anchor = anchors.get(host);
-  const x = Math.max(0, Math.min(width - 1, Math.round((anchor?.x ?? 0) * zoom)));
-  const y = Math.max(0, Math.min(height - 1, Math.round((anchor?.y ?? 0) * zoom)));
-  return { x, y, zoom,
-    width: Math.max(1, Math.min(width - x, Math.round((anchor?.width ?? width / zoom) * zoom))),
-    height: Math.max(1, Math.min(height - y, Math.round((anchor?.height ?? height / zoom) * zoom))),
-  };
-}
-
 function sameBounds(a, b) {
   return a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
 }
 
 function fitView() {
   if (!toolView || detachedWindow || !host || host.isDestroyed()) return;
-  ensurePlacementLoaded();
-  const area = viewArea();
-  if (drag && (drag.area.zoom !== area.zoom || !sameBounds(drag.area, area))) drag = undefined;
-  const prefs = getFloatingWorkspacePreferences();
-  const preset = prefs.defaultSizePreset === 'maximized' ? 'standard' : prefs.defaultSizePreset;
-  const bounds = fitToolBounds(area, placement, maximized, preset);
+  const bounds = embeddedToolBounds(host.getContentSize(), host.webContents.getZoomFactor(), anchors.get(host));
   if (!sameBounds(toolView.getBounds(), bounds)) toolView.setBounds(bounds);
   fitContentStage();
 }
 
-function dragView({ phase, handle, x, y }) {
-  if (!embedded || !dragHandles.has(handle) || !Number.isFinite(x) || !Number.isFinite(y)) return;
-  if (phase === 'start') {
-    if (!maximized || handle !== 'move') drag = { handle, x, y, area: viewArea(), bounds: toolView.getBounds(), placement, maximized };
+// Keep the native view at its final bounds while the renderer fades out. A
+// second toggle reverses the fade, so a late completion must not hide it.
+function cancelHide() {
+  if (!pendingHide) return;
+  clearTimeout(pendingHide.timer);
+  pendingHide = undefined;
+}
+
+function finishHide(id) {
+  if (pendingHide && pendingHide.id === id) hideTools();
+}
+
+function toggleTools() {
+  if (pendingHide) {
+    cancelHide();
+    publish();
     return;
   }
-  if (!drag || drag.handle !== handle) return;
-  const start = drag;
-  if (phase === 'end' || phase === 'cancel') drag = undefined;
-  if (phase !== 'update' && phase !== 'end') return;
-  // Use the original bounds so hitting a limit and reversing tracks the pointer.
-  const bounds = dragToolBounds(start.area, start.bounds, handle, Math.round(x - start.x), Math.round(y - start.y));
-  const atStart = sameBounds(bounds, start.bounds);
-  placement = atStart ? start.placement : placementForBounds(start.area, bounds, start.placement, handle);
-  const wasMaximized = maximized;
-  maximized = atStart && start.maximized;
-  if (!sameBounds(toolView.getBounds(), bounds)) toolView.setBounds(bounds);
-  fitContentStage();
-  if (phase === 'end' && getFloatingWorkspacePreferences().rememberPlacement) {
-    saveToolPlacement(placement);
-  }
-  if (maximized !== wasMaximized) publish();
+  return visible() || pendingReveal ? requestHide() : openTools();
+}
+
+function requestHide() {
+  if (pendingHide) return;
+  if (!embedded || !visible()) return hideTools();
+  const id = randomUUID();
+  // A stalled or terminated renderer must never trap the workspace behind it.
+  pendingHide = { id, timer: setTimeout(() => finishHide(id), 300) };
+  publish();
 }
 
 function hideTools({ overlayOnly = false } = {}) {
   if (overlayOnly && detachedWindow) return;
   pendingReveal = false;
-  drag = undefined;
+  cancelHide();
   if (detachedWindow) {
     detachedWindow.hide();
     return;
@@ -498,9 +468,7 @@ function hideTools({ overlayOnly = false } = {}) {
 function defaultDetachedPlacement() {
   const mainBounds = host.getBounds();
   const { workArea } = screen.getDisplayMatching(mainBounds);
-  const prefs = getFloatingWorkspacePreferences();
-  const panelBounds = fitToolBounds(viewArea(), placement, false, prefs.defaultSizePreset);
-  return { workArea, bounds: detachedToolBounds(workArea, mainBounds, panelBounds) };
+  return { workArea, bounds: detachedToolBounds(workArea, mainBounds) };
 }
 
 function recordDetachedPlacement(window) {
@@ -522,11 +490,15 @@ function createDetachedWindow(prefs) {
     ...(restored || initial.bounds),
     minWidth: Math.min(MIN_WIDTH, area.width),
     minHeight: Math.min(MIN_HEIGHT, area.height),
-    title: '浮动工作区 · Weave',
+    title: 'Weave',
+    ...detachedTitleBar,
     backgroundColor: host.getBackgroundColor(),
     autoHideMenuBar: true,
     show: false,
   });
+  trackCompanionWindow(window);
+  window.on('enter-full-screen', publish);
+  window.on('leave-full-screen', publish);
   if (typeof window.setAlwaysOnTop === 'function') {
     window.setAlwaysOnTop(Boolean(prefs.alwaysOnTop));
   }
@@ -562,7 +534,6 @@ function createDetachedWindow(prefs) {
     publishVisibility();
   });
   // Move the existing view so native browser guests and running terminals keep their owners.
-  drag = undefined;
   if (embedded) host.contentView.removeChildView(view);
   embedded = false;
   detachedWindow = window;
@@ -585,18 +556,6 @@ function closeDetachedWindow() {
 function changeWindowMode(mode) {
   windowModeOverride = mode;
   return reveal();
-}
-
-function toggleMaximized() {
-  if (detachedWindow) {
-    if (detachedWindow.isMaximized()) detachedWindow.unmaximize();
-    else detachedWindow.maximize();
-    return;
-  }
-  drag = undefined;
-  maximized = !maximized;
-  fitView();
-  publish();
 }
 
 function createToolView(browserStage = false) {
@@ -622,10 +581,12 @@ function attachToolShortcuts(contents) {
     if (action) {
       event.preventDefault();
       if (input.isAutoRepeat) return;
-      if (action === 'toggleToolWindow') return hideTools();
-      if (action === 'toggleToolWindowMaximize') return toggleMaximized();
+      if (action === 'toggleToolWindow') {
+        if (stageWinVisible && contents === visibleBrowserStage?.view.webContents) return browserStageWindow.hide();
+        return toggleTools();
+      }
       if (action === 'newToolTerminal' || action === 'openTerminal') {
-        openTab(groupFor(effectiveOwner(context)), { kind: 'terminal' }, { origin: context });
+        openTab(groupFor(effectiveOwner(context)), { kind: 'terminal', reuse: action === 'openTerminal' }, { origin: context });
         toolContents()?.focus();
         publish();
         return;
@@ -646,7 +607,7 @@ function attachToolShortcuts(contents) {
       if (group.active) {
         closeTabs(group, [group.active]);
       } else {
-        hideTools();
+        requestHide();
       }
       return;
     }
@@ -714,11 +675,7 @@ function loadView() {
     syncContentStage();
     windowModeOverride = undefined;
     pendingReveal = false;
-    maximized = false;
-    placement = { offsetX: 0, offsetY: 0 };
-    placementLoaded = false;
-    defaultMaximizedApplied = false;
-    drag = undefined;
+    cancelHide();
     for (const group of groups) {
       if (main.isDestroyed() || !group.tabs.some(tab => browserStages.has(tab.id))) groups.delete(group);
       else for (const tab of group.tabs) {
@@ -740,7 +697,8 @@ function browserStageState(stage) {
   const inPanel = mountState === 'slot';
   return {
     groups: [{ mountId: stage.tab.id, context, tabs: [stage.tab], active: stage.tab.id }],
-    key: context.key, browserStage: true, stageInPanel: inPanel, mountState, detached: true, maximized: false,
+    key: context.key, browserStage: true, stageInPanel: inPanel, mountState, detached: true,
+    closing: inPanel ? pendingHide?.id : undefined,
     visible: mountState !== 'parked',
   };
 }
@@ -835,10 +793,6 @@ async function setContentStageHidden(hidden) {
 }
 
 function activateToolTab(group, tab) {
-  const previousTab = group.tabs.find(item => item.id === group.active);
-  if (previousTab && !previousTab.agentOwnerKey && tab.agentOwnerKey) {
-    group.lastManualActive = previousTab.id;
-  }
   delete tab.suspended;
   delete tab.interrupted;
   group.active = tab.id;
@@ -982,7 +936,7 @@ async function browserStageCommand(stage, key, value) {
     if (presentation.mountState === 'window' && browserStageWindow && !browserStageWindow.isDestroyed?.()) {
       return browserStageWindow.hide();
     }
-    return hideTools();
+    return requestHide();
   }
   if (value.kind === 'close' && value.id === stage.tab.id) return closeTabs(stage.group, [stage.tab.id]);
   if (value.kind === 'action' && value.action?.kind === 'settings' && value.action.page === 'browser') {
@@ -1012,7 +966,7 @@ async function browserStageCommand(stage, key, value) {
 }
 
 async function reveal({ activate = true } = {}) {
-  ensurePlacementLoaded();
+  cancelHide();
   pendingReveal = true;
   await loadView();
   if (!pendingReveal || !toolContents() || host.isDestroyed()) return;
@@ -1032,7 +986,6 @@ async function reveal({ activate = true } = {}) {
       fitView();
       host.contentView.addChildView(toolView);
       embedded = true;
-      fitView();
     }
   }
   publishVisibility();
@@ -1174,8 +1127,7 @@ async function command(key, value) {
       require('../../domains/terminal/index.cjs').closeTerminalForOwner(toolView.webContents.id, tab.id);
       tab.id = randomUUID();
       group.active = tab.id;
-    } else if (value.kind === 'hide') { hideTools(); return; }
-    else if (value.kind === 'maximize') return toggleMaximized();
+    } else if (value.kind === 'hide') return requestHide();
     else if (value.kind === 'detach') return changeWindowMode('detached');
     else if (value.kind === 'embed') return changeWindowMode('embedded');
     else if (value.kind === 'toggle-always-on-top') {
@@ -1318,26 +1270,6 @@ function forgetToolWindowOwners(keys) {
     }
   }
   if (toolView) { groupFor(effectiveOwner(context)); publish(); }
-}
-
-async function toggleMaximizeTools() {
-  const prefs = getFloatingWorkspacePreferences();
-  if (!prefs.enabled) {
-    hideTools();
-    return;
-  }
-  if (detachedWindow || (!embedded && (windowModeOverride || prefs.defaultWindowMode) === 'detached')) {
-    if (!visible()) await openTools();
-    if (detachedWindow && visible()) toggleMaximized();
-    return;
-  }
-  if (!embedded) {
-    maximized = true;
-    defaultMaximizedApplied = true;
-    await openTools();
-    return;
-  }
-  toggleMaximized();
 }
 
 function detectChildCommandsByPpid(pids) {
@@ -1622,11 +1554,9 @@ function registerToolWindowIpc() {
     assertSender(event, getWindow()?.webContents);
     hideTools({ overlayOnly: options?.overlayOnly === true });
   });
-  ipcMain.handle('pi:tool-window-drag', (event, gesture) => {
-    const stage = browserStageFor(event.sender);
-    assertSender(event, stage?.view.webContents || toolContents());
-    if (stage) return;
-    if (gesture) dragView(gesture);
+  ipcMain.handle('pi:tool-window-finish-hide', (event, id) => {
+    assertSender(event, toolContents());
+    finishHide(id);
   });
   ipcMain.handle('pi:tool-window-toggle', event => {
     assertSender(event, getWindow()?.webContents);
@@ -1634,11 +1564,7 @@ function registerToolWindowIpc() {
       hideTools();
       return;
     }
-    return visible() || pendingReveal ? hideTools() : openTools();
-  });
-  ipcMain.handle('pi:tool-window-maximize', event => {
-    assertSender(event, getWindow()?.webContents);
-    return toggleMaximizeTools();
+    return toggleTools();
   });
   ipcMain.handle('pi:tool-window-shortcuts', (event, next) => {
     assertSender(event, getWindow()?.webContents);
@@ -1655,25 +1581,10 @@ function registerToolWindowIpc() {
     if (!next.enabled) {
       hideTools();
     }
-    if (patch && Object.prototype.hasOwnProperty.call(patch, 'defaultSizePreset')) {
-      if (next.defaultSizePreset === 'maximized') {
-        maximized = true;
-        defaultMaximizedApplied = true;
-      } else {
-        maximized = false;
-        defaultMaximizedApplied = true;
-        placement = { offsetX: placement.offsetX || 0, offsetY: placement.offsetY || 0 };
-        if (next.rememberPlacement) saveToolPlacement(placement);
-      }
-      fitView();
-      if (toolView) publish();
-    }
     if (patch && Object.prototype.hasOwnProperty.call(patch, 'rememberPlacement')) {
       if (!next.rememberPlacement) {
-        clearSavedToolPlacement();
         saveDetachedToolBoundsForDisplay(null, null);
       } else {
-        saveToolPlacement(placement);
         if (detachedWindow) recordDetachedPlacement(detachedWindow);
       }
     }

@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
-  trackMilestones, compose, sourcesFor, budgetAllows, projectReading,
+  compactReadingLog, compose, sourcesFor, budgetAllows, projectReading,
   extractAnswerText, diagramInputFor,
 } = require('../../electron/main/domains/team/board-observer.cjs');
 const { compileBoardHtmlDiagram } = require('../../electron/main/domains/team/board-html-card.cjs');
@@ -63,17 +63,24 @@ test('streaming official OpenUI parses incrementally and projects cleanly', () =
 });
 
 
-test('compact snapshots retain counts and only allow playback of unchanged prefixes', () => {
-  const track = trackMilestones();
-  const live = { steps: [{kind:'tool'}], text: '通过 3 项' };
-  assert.equal(track(live, 0).length, 1);
-  assert.equal(track(live, 1), undefined);
-  const records = track({ ...live, steps:Array(6).fill({kind:'tool'}), text:'通过 3 项，待检查' }, 300);
-  const project = content => projectReading({ content, payload:{ readingSnapshots: records } }).payload.readingSnapshots;
-  assert.deepEqual(project('通过 3 项，已结束').map(s=>s.available), [true,false]);
-  assert.deepEqual(project('通过 2 项').map(s=>s.available), [false,false]);
-  assert.equal(records.at(-1).tools,6);
-  assert.equal(JSON.stringify(records).includes('通过 3 项'),false);
+test('projectReading strips legacy readingSnapshots and compactReadingLog bounds history', () => {
+  const projected = projectReading({
+    content: '回答内容',
+    payload: {
+      readingSnapshots: [{ at: 1, tools: 6, chars: 0, hash: 'abc' }],
+      model: 'mock/fast',
+    },
+  });
+  assert.equal(Object.hasOwn(projected.payload, 'readingSnapshots'), false);
+  assert.equal(projected.payload.model, 'mock/fast');
+
+  const first = { id: '1', outcome: 'applied', openui: 'root = Card([h])\nh = CardHeader("A", "")' };
+  const second = { id: '2', outcome: 'applied', openui: 'root = Card([h])\nh = CardHeader("B", "")' };
+  const err = { id: '3', outcome: 'timeout' };
+  const err2 = { id: '4', outcome: 'cancelled' };
+  assert.deepEqual(compactReadingLog([first, err, second]), [second]);
+  assert.deepEqual(compactReadingLog([first, err, err2]), [first, err2]);
+  assert.deepEqual(compactReadingLog([err, err2]), [err2]);
 });
 
 test('extractAnswerText and diagramInputFor drop mid-run chatter, preserve markdown, neutralize schemes, and isolate branches', () => {
@@ -300,6 +307,9 @@ test('P1 full-lifecycle timeout during slow redaction, sync cancel during pendin
   assert.equal(cancelRes.ok, false);
   assert.equal(cancelRes.reason, 'cancelled');
   assert.equal(getThreadEvent(ansEv.id).payload.readingLog.at(-1).outcome, 'cancelled');
+  const { queryRequestEventsPage, listTurnRequests, readRequestEventDetail } = require('../../electron/main/domains/usage/request-events.cjs');
+  const records = () => queryRequestEventsPage({ sourceKind: 'diagram', conversationId: 'thread:' + thread.id }).items;
+  assert.equal(records().length, 0, 'preflight never reaches a provider');
 
   // 3. Invalid non-official OpenUI output logs structured failure without leaking secrets
   warnLogs.length = 0;
@@ -324,6 +334,51 @@ test('P1 full-lifecycle timeout during slow redaction, sync cancel during pendin
   assert.equal((await run({ timeoutMs: 0 })).reason, 'timeout');
   assert.equal(adapterCalls, calls);
   assert.equal(getThreadEvent(ansEv.id).payload.readingLog.at(-1).outcome, 'timeout');
+  assert.equal(records().length, 3);
+  assert.equal(records().filter(item => item.outcome === 'failed').length, 2);
+  assert.ok(records().every(item => item.usageIncomplete));
+  assert.doesNotMatch(JSON.stringify(records()), /QA_DEMO_VALUE_ONLY|PRIVATE_PROVIDER_CONTENT|保留正文/);
+
+  streamSimple = async function* () {
+    yield { type: 'thinking_delta', delta: 'private reasoning' };
+    yield { type: 'text_delta', delta: mockResponseText };
+    yield { type: 'done', message: {
+      stopReason: 'stop', responseId: 'diagram-test', content: [{ type: 'text', text: mockResponseText }],
+      usage: { input: 100, output: 59, cacheRead: 12, cacheWrite: 4 },
+    } };
+  };
+  assert.equal((await run()).outcome, 'applied');
+  assert.equal(records().length, 4, 'one record for a whole stream');
+  const success = records().find(item => item.providerResponseId === 'diagram-test');
+  assert.equal(success.sourceKind, 'diagram');
+  assert.equal(success.workspace, tempDir);
+  assert.equal(success.displayName, 'fast');
+  assert.equal(success.outcome, 'done');
+  assert.equal(success.usageIncomplete, false);
+  assert.ok(success.ttftMs >= 0);
+  assert.deepEqual([success.inputTokens, success.outputTokens, success.cacheReadTokens, success.cacheWriteTokens], [100, 59, 12, 4]);
+  assert.equal(queryRequestEventsPage({ sourceKind: 'other' }).items.length, 0);
+  const detail = readRequestEventDetail({ requestId: success.requestId, includeTrace: true });
+  assert.equal(detail.traceUnavailableReason, 'not_captured');
+  assert.equal(detail.trace, undefined);
+  assert.equal(listTurnRequests({ conversationId: '', boardEventId: ansEv.id, fromAt: 1, toAt: 2 }).items.length, 4);
+  assert.equal(listTurnRequests({ conversationId: success.conversationPublicId, boardEventId: 'next',
+    fromAt: success.startedAt, toAt: success.finishedAt }).items.length, 0);
+
+  streamSimple = async function* () {
+    freshObserver.cancelReading(thread.id, ansEv.id);
+    yield { type: 'text_delta', delta: 'aborted' };
+  };
+  assert.equal((await run()).reason, 'cancelled');
+  assert.equal(records().filter(item => item.outcome === 'aborted').length, 1);
+  streamSimple = async function* () { await new Promise(() => {}); };
+  assert.equal((await run({ timeoutMs: 80 })).reason, 'timeout');
+  assert.equal(records().filter(item => item.errorMessage === '图解请求超时').length, 1);
+  db.upsertExtension({ id: 'builtin:studio-metrics', name: 'metrics', enabled: false, version: '1', scope: 'builtin', source: 'builtin' });
+  providerFailure = '';
+  streamSimple = undefined;
+  assert.equal((await run()).outcome, 'applied');
+  assert.equal(records().length, 6, 'disabled collection must not meter redraws');
 });
 
 test('observer preserves facts after short secrets and masks escaped values before clipping', () => {
@@ -354,4 +409,48 @@ test('diagram input preserves public conclusions beyond the old character cutoff
   const answer = '公开内容'.repeat(8000) + '最终依据';
   const pack = diagramInputFor({ id: 'long', resolved: true, content: answer, payload: { thinking: 'PRIVATE' } });
   assert.equal(pack.answer, answer);
+});
+
+test('v61 migration strips legacy readingSnapshots from weave_team_thread_events', (t) => {
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const path = require('node:path');
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'weave-v61-migration-'));
+  const dbPath = path.join(tempDir, 'studio.sqlite');
+  const { createStudioDatabase, SCHEMA_VERSION } = require('../../electron/main/core/studio-db.cjs');
+  t.after(() => fs.rmSync(tempDir, { recursive: true, force: true }));
+
+  const initial = createStudioDatabase(dbPath);
+  const now = Date.now();
+  initial.db.prepare(
+    'INSERT INTO weave_workspaces (cwd, name, created_at, updated_at) VALUES (?, ?, ?, ?)',
+  ).run(tempDir, 'legacy', now, now);
+  initial.db.prepare(
+    'INSERT INTO weave_team_threads (id, seq_no, workspace, title, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)',
+  ).run('t1', 1, tempDir, 'legacy', now, now);
+  initial.db.prepare(
+    'INSERT INTO weave_team_thread_events (id, thread_id, turn_no, kind, content, payload_json, resolved, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+  ).run(
+    'e1',
+    't1',
+    1,
+    'agent_turn',
+    '回答',
+    JSON.stringify({ model: 'mock/fast', readingSnapshots: [{ at: 1, tools: 6, chars: 0, hash: 'x' }] }),
+    1,
+    now,
+  );
+  initial.db.exec('PRAGMA user_version = 60');
+  initial.close();
+
+  const migrated = createStudioDatabase(dbPath);
+  try {
+    assert.equal(Number(migrated.db.prepare('PRAGMA user_version').get().user_version), SCHEMA_VERSION);
+    const row = migrated.db.prepare('SELECT payload_json FROM weave_team_thread_events WHERE id = ?').get('e1');
+    const parsed = JSON.parse(row.payload_json);
+    assert.equal(Object.hasOwn(parsed, 'readingSnapshots'), false);
+    assert.equal(parsed.model, 'mock/fast');
+  } finally {
+    migrated.close();
+  }
 });

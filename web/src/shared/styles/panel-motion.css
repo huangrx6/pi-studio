@@ -7,14 +7,11 @@
   width: calc(min(var(--panel-width), 100% - 560px) + var(--spatial-gutter));
   pointer-events: none;
 }
-.studio-panel-slot[data-files] {
-  width: min(var(--panel-width), 100% - 480px);
-}
 .studio-panel-slot:is([data-floating], [data-closing]) { width: 0; }
 @media (width <= 1040px) {
   .studio-panel-slot { display: none; }
 }
-:is(.studio-panel-frame, .spatial-files) {
+.studio-panel-frame {
   --panel-travel: 20px;
   transition-property: translate, opacity;
   transition-duration: var(--studio-panel-duration);
@@ -23,19 +20,18 @@
 :is(.studio-panel-frame[data-floating], .studio-sheet:not([data-page], [data-expanded]) .studio-panel-frame) {
   --panel-travel: calc(100% + var(--spatial-gutter, 8px));
 }
-:is(.studio-panel-frame:not([data-floating]), .spatial-files)[data-closing] {
+.studio-panel-frame:not([data-floating])[data-closing] {
   z-index: 20;
 }
-:is(.studio-panel-frame, .spatial-files)[data-closing] {
+.studio-panel-frame[data-closing] {
   pointer-events: none;
   translate: var(--panel-travel) 0;
   opacity: 0;
 }
-:is(.studio-panel-frame, .spatial-files)[data-resizing]:not([data-closing]) {
+.studio-panel-frame[data-resizing]:not([data-closing]) {
   transition: none;
 }
-.studio-sheet[data-page] .studio-panel-frame,
-.spatial-files[data-maximized=true] { --panel-travel: 32px; }
+.studio-sheet[data-page] .studio-panel-frame { --panel-travel: 32px; }
 .studio-sheet[data-expanded] .studio-panel-frame {
   --panel-travel: 0px;
   transition-property: scale, opacity;
@@ -47,7 +43,7 @@
   opacity: 0;
 }
 @starting-style {
-  :is(.studio-panel-frame, .spatial-files):not([data-resizing]) {
+  .studio-panel-frame:not([data-resizing]) {
     translate: var(--panel-travel) 0;
     opacity: 0;
   }

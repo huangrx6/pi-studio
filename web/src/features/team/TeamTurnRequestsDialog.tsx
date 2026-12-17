@@ -11,6 +11,7 @@ import {
   formatExactTokens,
   formatLatency,
   formatModelHeading,
+  formatSourceKind,
 } from '../usage/request-events-presentation';
 
 export type TeamTurnRequestTarget = {
@@ -41,11 +42,17 @@ export function TeamTurnRequestsDrawer({
   const [reloadNonce, setReloadNonce] = useState(0);
 
   useEffect(() => {
+    if (!target?.eventId) return;
+    return window.piApi.onRequestEventRecorded(notice => {
+      if (notice.boardEventId === target.eventId) setReloadNonce(n => n + 1);
+    });
+  }, [target]);
+
+  useEffect(() => {
     if (!target) return;
     setError('');
     setItems([]);
-    setSelectedId('');
-    if (!target.conversationId) {
+    if (!target.conversationId && !target.eventId) {
       setLoading(false);
       return;
     }
@@ -54,6 +61,7 @@ export function TeamTurnRequestsDrawer({
     void window.piApi
       .usageTurnRequests({
         conversationId: target.conversationId,
+        boardEventId: target.eventId,
         fromAt: target.fromAt ? Math.max(0, target.fromAt - 5_000) : undefined,
         toAt: target.toAt ? target.toAt + 10_000 : undefined,
       })
@@ -63,7 +71,7 @@ export function TeamTurnRequestsDrawer({
         setItems(list);
         setCurrency(res?.displayCurrency || 'USD');
         setRate(res?.usdToCnyRate || 7.2);
-        setSelectedId(list[0]?.requestId || '');
+        setSelectedId(id => list.some(item => item.requestId === id) ? id : list[0]?.requestId || '');
       })
       .catch((cause) => {
         if (active) setError(errorText(cause));
@@ -81,8 +89,10 @@ export function TeamTurnRequestsDrawer({
   const hasList = items.length > 1;
   const subbar = (
     <div className="t2-turn-req-subbar">
-      <span>{items.length > 0 ? `共 ${items.length} 次模型请求` : (target.model || target.engineId || '本轮请求记录')}</span>
-      {target.conversationId && (
+      <span>{items.length === 1 && selected?.sourceKind === 'diagram'
+        ? <><span>{formatSourceKind(selected.sourceKind)}</span> · {formatModelHeading(selected)}</>
+        : items.length > 0 ? `共 ${items.length} 次模型请求` : (target.model || target.engineId || '本轮请求记录')}</span>
+      {(target.conversationId || target.eventId) && (
         <button
           type="button"
           className="t2-turn-req-refresh"
@@ -156,7 +166,7 @@ export function TeamTurnRequestsDrawer({
                           {ok ? <CheckCircle2 size={13} /> : <AlertCircle size={13} />}
                         </span>
                         <span className="t2-turn-req-main">
-                          <strong>#{idx + 1} · {formatModelHeading(item)}</strong>
+                          <strong>#{idx + 1} · {item.sourceKind === 'diagram' && formatSourceKind(item.sourceKind) + ' · '}{formatModelHeading(item)}</strong>
                           <small>
                             {formatEventTime(item.finishedAt)} · {formatLatency(item.durationMs)} · {formatExactTokens(totalTokens)} tok
                             {item.costUsd > 0 ? ` · ${formatEventCost(item, currency, rate).label}` : ''}
@@ -171,6 +181,7 @@ export function TeamTurnRequestsDrawer({
             {selected && (
               <div className="t2-turn-req-detail">
                 <RequestEventDetailBody
+                  key={selected.requestId}
                   event={selected}
                   displayCurrency={currency}
                   usdToCnyRate={rate}

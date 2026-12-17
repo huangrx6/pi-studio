@@ -32,6 +32,7 @@ secureValue.secureStorageAsyncAvailable = () => false;
 
 const { closeStudioDatabase, getStudioDatabase } = require('../../electron/main/core/studio-db.cjs');
 const {
+  autofillBrowserPassword,
   listBrowserPasswords,
   removeBrowserPassword,
   revealBrowserPassword,
@@ -91,4 +92,38 @@ test('a corrupt store is reported as locked instead of being replaced', async ()
     /无法解锁/,
   );
   assert.deepEqual(getStudioDatabase().getSetting(PASSWORD_KEY), { format: 'safeStorage-v1', data: 'bm90LWpzb24=' });
+});
+
+test('autofillBrowserPassword enforces exact origin match and never returns plaintext secret', async () => {
+  getStudioDatabase().setSetting(PASSWORD_KEY, null);
+  const created = await upsertBrowserPassword({ origin: 'https://login.example.com/auth', username: 'ada', password: 'top-secret-value' });
+  const id = created.password.id;
+
+  const wrongOriginGuest = {
+    isDestroyed: () => false,
+    getURL: () => 'https://evil.example.com/login',
+    executeJavaScript: async () => ({ filledUsername: true, filledPassword: true }),
+  };
+  await assert.rejects(
+    () => autofillBrowserPassword(id, wrongOriginGuest),
+    /来源与保存的密码不匹配/,
+  );
+
+  let executedScript = '';
+  const matchingGuest = {
+    isDestroyed: () => false,
+    getURL: () => 'https://login.example.com/signin?next=/home',
+    executeJavaScript: async (script) => {
+      executedScript = script;
+      return { filledUsername: true, filledPassword: true };
+    },
+  };
+  const result = await autofillBrowserPassword(id, matchingGuest);
+  assert.equal(result.ok, true);
+  assert.equal(result.username, 'ada');
+  assert.equal(result.filledUsername, true);
+  assert.equal(result.filledPassword, true);
+  assert.equal('password' in result, false);
+  assert.ok(executedScript.includes('ada'));
+  assert.ok(executedScript.includes('top-secret-value'));
 });

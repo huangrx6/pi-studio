@@ -251,9 +251,6 @@ function mergeCardStatePatch(prev, patch) {
     if (patch.checks && typeof patch.checks === 'object') {
       next.checks = { ...(base.checks || {}), ...patch.checks };
     }
-    if (patch.style === 'sketch' || patch.style === 'poster') {
-      next.style = patch.style;
-    }
   }
   return next;
 }
@@ -261,14 +258,12 @@ function mergeCardStatePatch(prev, patch) {
 function teamBoardUpdateCardState(threadId, { answerEventId, revisionId, patch } = {}) {
   const event = getAnswer(threadId, answerEventId);
   if (!event) throw new Error('无法更新该画板卡片的交互状态');
-  const stylePatch = patch && (patch.style === 'sketch' || patch.style === 'poster') ? { boardStyle: patch.style } : {};
   const updated = patchBoardArtifactState(threadId, event.id, revisionId, patch || {});
   if (updated) {
-    if (stylePatch.boardStyle) updateThreadEvent(event.id, { payload: stylePatch });
     return { ok: true, ...updated };
   }
   const merged = mergeCardStatePatch(event.payload?.readingCardState, patch || {});
-  updateThreadEvent(event.id, { payload: { ...stylePatch, readingCardState: merged } });
+  updateThreadEvent(event.id, { payload: { readingCardState: merged } });
   return { ok: true, revisionId: revisionId || 'reading', state: merged };
 }
 

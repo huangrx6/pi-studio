@@ -19,6 +19,7 @@ const { promisify } = require('node:util');
 const { getStudioDatabase } = require('../../core/studio-db.cjs');
 const { normalizeSecureHttpUrl } = require('../../core/external-url.cjs');
 const { raceWithAbort } = require('../../core/abortable.cjs');
+const { SECRET_REFERENCE, connectionSecretNames, createSecretRedactor, readNamedSecrets } = require('../secrets/index.cjs');
 const { runtimeOAuthProvider } = require('./oauth.cjs');
 
 const execFileAsync = promisify(execFile);
@@ -176,20 +177,27 @@ function expandHome(value) {
   return text;
 }
 
-function expandEnvironmentValue(value) {
-  return String(value).replace(/\$\{([A-Za-z_][A-Za-z0-9_]*)\}/g, (_match, name) => {
+// Resolve both syntaxes in one pass. Never interpret a value from the
+// environment or vault as another reference.
+const connectionReference = new RegExp(SECRET_REFERENCE.source + '|' + /\$\{([A-Za-z_][A-Za-z0-9_]*)\}/.source, 'g');
+function expandEnvironmentValue(value, secrets) {
+  return String(value).replace(connectionReference, (_match, secretName, name) => {
+    if (secretName) return secrets[secretName];
     const resolved = process.env[name];
     if (resolved === undefined) throw new Error(`MCP 引用的环境变量 ${name} 未设置`);
     return resolved;
   });
 }
 
-function expandEnvironmentMap(value, label) {
+function expandEnvironmentMap(value, label, secrets) {
   const source = sortedMap(value);
   const expanded = {};
   for (const [key, entry] of Object.entries(source)) {
     try {
-      expanded[key] = expandEnvironmentValue(entry);
+      expanded[key] = expandEnvironmentValue(entry, secrets);
+      if (expanded[key].includes('\0') || (label === 'Header' && /[\r\n]/.test(expanded[key]))) {
+        throw new Error('值中含有不允许的控制字符');
+      }
     } catch (error) {
       throw new Error(`${label} ${key}：${error instanceof Error ? error.message : String(error)}`);
     }
@@ -400,7 +408,7 @@ function mcpClientEnvironment(configured = {}) {
 function redactDiagnostic(value, secrets) {
   let text = String(value || '');
   for (const secret of secrets) {
-    if (secret.length >= 4) text = text.replaceAll(secret, '[redacted]');
+    if (secret.length) text = text.replaceAll(secret, '[redacted]');
   }
   return text;
 }
@@ -408,25 +416,35 @@ function redactDiagnostic(value, secrets) {
 function diagnosticTail(transport, server, secrets = []) {
   const text = typeof transport?.stderr === 'string' ? transport.stderr.trim() : '';
   if (!text) return '';
-  return redactDiagnostic(utf8Suffix(text, MAX_MCP_DIAGNOSTIC_BYTES), secrets);
+  return utf8Suffix(redactDiagnostic(text, secrets), MAX_MCP_DIAGNOSTIC_BYTES);
 }
 
 function failureWithDiagnostics(error, transport, server, secrets) {
-  const message = error instanceof Error ? error.message : String(error);
+  const message = redactDiagnostic(error instanceof Error ? error.message : String(error), secrets);
   const diagnostics = diagnosticTail(transport, server, secrets);
   return new Error(diagnostics ? `${message}\n\nstderr:\n${diagnostics}` : message);
 }
 
+async function connectionCredentials(server) {
+  const names = connectionSecretNames(server);
+  const values = names.length ? await readNamedSecrets(names, getStudioDatabase()) : {};
+  const configuredEnv = expandEnvironmentMap(server.env, '环境变量', values);
+  const headers = expandEnvironmentMap(server.headers, 'Header', values);
+  const connectionValues = [...Object.values(configuredEnv), ...Object.values(headers)];
+  const secrets = [...new Set([...Object.values(values), ...connectionValues.filter(value => value.length >= 4)])]
+    .sort((a, b) => b.length - a.length);
+  const redact = names.length ? createSecretRedactor(values).redact : (item) => item;
+  return { configuredEnv, headers, secrets, redact };
+}
+
 async function createClient(server, Mcp) {
   const timeoutMs = Math.max(1, Number(server.timeoutSeconds) || 60) * 1_000;
-  const configuredEnv = expandEnvironmentMap(server.env, '环境变量');
+  const { configuredEnv, headers, secrets, redact } = await connectionCredentials(server);
   const command = server.transport === 'http' ? '' : expandHome(server.command);
   const loginShellPath = server.transport === 'http' ? '' : await resolveLoginShellPath();
   const env = server.transport === 'http'
     ? mcpClientEnvironment(configuredEnv)
     : resolveMcpSpawnEnvironment(configuredEnv, { command, loginShellPath });
-  const headers = expandEnvironmentMap(server.headers, 'Header');
-  const secrets = [...Object.values(configuredEnv), ...Object.values(headers)];
   // MCP connections are application-scoped. A packaged Electron process's cwd
   // can be the app bundle, so the stable fallback is Studio's data directory.
   const cwd = expandHome(server.cwd || '') || path.dirname(getStudioDatabase().filename);
@@ -439,24 +457,25 @@ async function createClient(server, Mcp) {
   const oauth = server.transport === 'http'
     ? await import('@earendil-works/pi-mcp/oauth')
     : undefined;
-  const transport = server.transport === 'http'
-    ? new Mcp.StreamableHttpTransport({
-        url: server.url,
-        headers,
-        authProvider: oauth.adaptOAuthProvider(
-          await runtimeOAuthProvider(server.url),
-        ),
-      })
-    : new Mcp.StdioTransport({
-        command,
-        args: server.args.map(expandHome),
-        cwd,
-        env,
-        inheritEnv: false,
-        stderr: 'pipe',
-        closeTimeoutMs: MCP_STDIO_CLOSE_TIMEOUT_MS,
-      });
+  let transport;
   try {
+    transport = server.transport === 'http'
+      ? new Mcp.StreamableHttpTransport({
+          url: server.url,
+          headers,
+          authProvider: oauth.adaptOAuthProvider(
+            await runtimeOAuthProvider(server.url),
+          ),
+        })
+      : new Mcp.StdioTransport({
+          command,
+          args: server.args.map(expandHome),
+          cwd,
+          env,
+          inheritEnv: false,
+          stderr: 'pipe',
+          closeTimeoutMs: MCP_STDIO_CLOSE_TIMEOUT_MS,
+        });
     await withTimeout(
       client.connect(transport),
       `MCP「${server.name}」连接超时`,
@@ -471,6 +490,8 @@ async function createClient(server, Mcp) {
   return {
     client,
     transport,
+    redact,
+    failure: error => failureWithDiagnostics(error, transport, server, secrets),
     diagnostics: () => diagnosticTail(transport, server, secrets),
   };
 }
@@ -599,19 +620,20 @@ function mcpToolRegistration(entry, rawTool, registeredName, exposure, durable, 
     async execute(args, api, context) {
       entry.activeCalls += 1;
       try {
-        const result = await raceWithAbort(
+        const response = await raceWithAbort(
           () => entry.client.callTool(rawTool.name, args || {}, {
             signal: context.abortSignal,
             timeoutMs: Math.max(1, Number(server.timeoutSeconds) || 60) * 1_000,
             onProgress: (progress) => {
               const total = progress.total === undefined ? '' : `/${progress.total}`;
               const message = progress.message || `Progress ${progress.progress}${total}`;
-              if (typeof api.output === 'function') api.output(`${message}\n`);
+              if (typeof api.output === 'function') api.output(entry.redact ? entry.redact(`${message}\n`) : `${message}\n`);
             },
           }),
           context.abortSignal,
           `MCP 工具 ${server.name}/${rawTool.name} 已取消`,
         );
+        const result = entry.redact ? entry.redact(response) : response;
         const bounded = await boundedMcpOutput(Mcp.toLlmContent(result));
         return {
           output: bounded.content,
@@ -627,6 +649,9 @@ function mcpToolRegistration(entry, rawTool, registeredName, exposure, durable, 
           },
           ...(result.isError === true ? { isError: true } : {}),
         };
+      } catch (error) {
+        if (!entry.redact || context.abortSignal?.aborted) throw error;
+        throw new Error(entry.redact(error instanceof Error ? error.message : String(error)));
       } finally {
         entry.activeCalls -= 1;
         if (entry.retired && entry.activeCalls === 0) {
@@ -782,8 +807,9 @@ async function updateServerTools(runtime, serverName, client, listed) {
   const current = state;
   const entry = current?.runtime === runtime ? current.entries.get(serverName) : undefined;
   if (!entry || entry.client !== client || entry.closing) return;
-  entry.tools = Array.isArray(listed) ? listed : [];
-  entry.instructions = client.instructions?.trim() || entry.instructions;
+  const redact = entry.redact ?? (value => value);
+  entry.tools = Array.isArray(listed) ? redact(listed) : [];
+  entry.instructions = redact(client.instructions?.trim() || entry.instructions);
   const modules = await Promise.all([
     import('@earendil-works/pi-durable'),
     import('@earendil-works/pi-ai'),
@@ -859,14 +885,16 @@ function watchClient(current, runtime, serverName, client, Mcp) {
         .then((listed) => updateServerTools(runtime, serverName, client, listed))
         .catch((error) => {
           if (!isCurrentState(current) || !entryIsCurrent(current, serverName, client)) return;
-          setServerError(current, serverName, error instanceof Error ? error.message : String(error));
+          const message = error instanceof Error ? error.message : String(error);
+          setServerError(current, serverName, entry.redact ? entry.redact(message) : message);
         });
     }, 100);
     entry.refreshTimer.unref?.();
   });
   client.onError((error) => {
     if (!entryIsCurrent(current, serverName, client)) return;
-    setServerError(current, serverName, error.message);
+    const entry = current.entries.get(serverName);
+    setServerError(current, serverName, entry.redact ? entry.redact(error.message) : error.message);
   });
   client.onClose(() => {
     if (!entryIsCurrent(current, serverName, client) || current.closing) return;
@@ -900,7 +928,7 @@ async function connectServer(current, server, Mcp) {
   const {
     client,
     transport,
-    diagnostics,
+    diagnostics, redact, failure,
   } = await createClient(server, Mcp);
   try {
     const timeoutMs = Math.max(1, Number(server.timeoutSeconds) || 60) * 1_000;
@@ -912,8 +940,9 @@ async function connectServer(current, server, Mcp) {
       client,
       transport,
       diagnostics,
-      tools,
-      instructions: client.instructions?.trim() || '',
+      tools: redact(tools),
+      redact,
+      instructions: redact(client.instructions?.trim() || ''),
       signature: connectionSignature(server),
       registeredTools: [],
       activeCalls: 0,
@@ -927,11 +956,11 @@ async function connectServer(current, server, Mcp) {
     };
   } catch (error) {
     await closeClientResources(client, transport);
-    throw error;
+    throw failure(error);
   }
 }
 
-async function performReload(runtime) {
+async function performReload(runtime, changedSecret) {
   const [
     durable,
     piAi,
@@ -968,6 +997,7 @@ async function performReload(runtime) {
   const servers = [];
   for (const server of listed) {
     try {
+      connectionSecretNames(server);
       servers.push(server.transport === 'http'
         ? {
             ...server,
@@ -984,7 +1014,8 @@ async function performReload(runtime) {
 
   for (const [serverName, entry] of [...current.entries]) {
     const next = desired.get(serverName);
-    if (next && entry.signature === connectionSignature(next)) {
+    const rotated = changedSecret && next && connectionSecretNames(next).includes(changedSecret);
+    if (next && !rotated && entry.signature === connectionSignature(next)) {
       // Exposure, descriptions and per-tool overrides affect the registry but
       // do not require reconnecting the MCP client.
       entry.server = next;
@@ -1026,6 +1057,38 @@ async function performReload(runtime) {
   rebuildRegistry(current, durable, piAi, Mcp);
   current.refreshedAt = Date.now();
   return mcpSnapshot();
+}
+
+async function refreshMigratedMcp(names) {
+  if (!state || state.closing) return;
+  const current = state;
+  // The migration changes connection signatures. A single reload picks up
+  // every migrated server, leaving unchanged clients and active calls alone.
+  const task = reloadChain.then(async () => {
+    if (!isCurrentState(current) || !names.some(name => current.entries.has(name))) return;
+    const snapshot = await performReload(current.runtime);
+    if (snapshot.errors.some(error => names.includes(error.server))) throw new Error('MCP 重新连接失败');
+  });
+  reloadChain = task.catch(() => {});
+  return task;
+}
+
+async function refreshMcpForSecret(name) {
+  if (!state || state.closing) return;
+  const current = state;
+  const task = reloadChain.then(async () => {
+    if (!isCurrentState(current)) return;
+    const affected = (await getStudioDatabase().listMcpServersAsync({ includeSecrets: true }))
+      .filter(server => server.enabled && [...Object.values(server.env), ...Object.values(server.headers)]
+        .some(value => value.includes(`{{secret:${name}}}`)));
+    if (!affected.length) return;
+    const snapshot = await performReload(current.runtime, name);
+    if (snapshot.errors.some(error => affected.some(server => server.name === error.server))) {
+      throw new Error('MCP 重新连接失败');
+    }
+  });
+  reloadChain = task.catch(() => {});
+  return task;
 }
 
 function reloadMcpServers(runtime) {
@@ -1125,7 +1188,7 @@ async function testMcpConnection(server) {
       }
     : server;
   const startedAt = Date.now();
-  const { client, transport, diagnostics } = await createClient(tested, Mcp);
+  const { client, transport, diagnostics, redact, failure } = await createClient(tested, Mcp);
   try {
     const timeoutMs = Math.max(1, Number(tested.timeoutSeconds) || 60) * 1_000;
     const tools = client.serverCapabilities?.tools
@@ -1137,14 +1200,14 @@ async function testMcpConnection(server) {
     return {
       ok: true,
       durationMs: Date.now() - startedAt,
-      instructions: String(client.instructions || '').trim().slice(0, 2_000),
+      instructions: redact(String(client.instructions || '')).trim().slice(0, 2_000),
       capabilities: {
         tools: Boolean(client.serverCapabilities?.tools),
         resources: Boolean(client.serverCapabilities?.resources),
         // pi-mcp exposes tools and resources; prompts remain intentionally unintegrated.
         prompts: false,
       },
-      tools: tools.map(tool => ({
+      tools: redact(tools).map(tool => ({
         name: String(tool.name || '').slice(0, 200),
         title: String(tool.title || '').slice(0, 240),
         description: String(tool.description || '').slice(0, 1_000),
@@ -1152,7 +1215,7 @@ async function testMcpConnection(server) {
         requiredCount: Array.isArray(tool.inputSchema?.required) ? tool.inputSchema.required.length : 0,
         exposure: toolExposureFor(tested, tool.name),
       })),
-      resources: resources.map(resource => ({
+      resources: redact(resources).map(resource => ({
         uri: String(resource.uri || '').slice(0, 1_000),
         name: String(resource.name || '').slice(0, 240),
         mimeType: String(resource.mimeType || '').slice(0, 200),
@@ -1161,12 +1224,7 @@ async function testMcpConnection(server) {
       stderr: diagnostics(),
     };
   } catch (error) {
-    throw failureWithDiagnostics(
-      error,
-      transport,
-      tested,
-      [...Object.values(tested.env || {}), ...Object.values(tested.headers || {})],
-    );
+    throw failure(error);
   } finally {
     await closeClientResources(client, transport);
   }
@@ -1178,6 +1236,8 @@ module.exports = {
   invalidateMcpConnection,
   mcpSnapshot,
   reloadMcpServers,
+  refreshMcpForSecret,
+  refreshMigratedMcp,
   runtimeName,
   testMcpConnection,
   toolExposureFor,
@@ -1187,6 +1247,7 @@ module.exports = {
     closeClientResources,
     closeEntry,
     connectionSignature,
+    connectionCredentials,
     currentState: () => state,
     diagnosticTail,
     disposeMcpState,

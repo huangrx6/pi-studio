@@ -234,3 +234,16 @@ test('summarizeLiveBoardProgress classifies bash safely without leaking commands
     ['运行测试', '', 1, 'running'],
   ]);
 });
+
+test('an accepted manual redraw supersedes the inline answer without replacing it during a failed retry', () => {
+  const make = title => ({ kind: 'diagram', outcome: 'applied', scene: { kind: 'openui', response: 'root = Card([CardHeader("' + title + '")])' } });
+  const original = make('原图');
+  const manual = { ...make('重绘'), phase: 'manual' };
+  const event = { payload: { boardPresentation: original, readingLog: [manual, { phase: 'manual', outcome: 'invalid_openui' }] } };
+  assert.equal(latestReadingDiagram(event), manual);
+  const pending = { ...make('预览'), outcome: 'pending' };
+  event.payload.boardPresentation = pending;
+  assert.equal(latestReadingDiagram(event), pending);
+  event.payload.boardPresentation = null;
+  assert.equal(latestReadingDiagram(event), undefined);
+});

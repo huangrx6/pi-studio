@@ -84,13 +84,14 @@ try {
       const frames = [];
       const start = performance.now();
       const sample = () => {
-        const search = el.querySelector('.settings-navigation > :is(.spatial-icon-btn, .settings-navigation-search) > svg')?.getBoundingClientRect();
+        const search = el.querySelector('.settings-navigation-search > svg')?.getBoundingClientRect();
+        const icon = el.querySelector('.settings-nav-row svg')?.getBoundingClientRect();
         const divider = groups.some(group => {
           const rule = getComputedStyle(group, '::before');
           return rule.content !== 'none' && rule.height === '1px' && rule.display !== 'none';
         });
         frames.push({ time: Math.round(performance.now() - start), width: el.getBoundingClientRect().width,
-          divider, searchX: search && search.x + search.width / 2,
+          divider, searchX: search && search.x + search.width / 2, iconX: icon && icon.x + icon.width / 2,
           opacity: Number(getComputedStyle(label).opacity) });
       };
       sample();
@@ -105,7 +106,7 @@ try {
     await writeFile(path.join(output, name + (trace.closed ? '-collapse' : '-expand') + '.json'), JSON.stringify(trace));
     assert.ok(trace.frames.every(f => !f.divider), name + ' should group icons without flashing horizontal rules');
     if (name === 'settings') {
-      assert.ok(trace.frames.every(f => Math.abs(f.searchX - trace.frames[0].searchX) <= 1), 'settings search stays aligned while toggling');
+      assert.ok(trace.frames.every(f => Math.abs(f.searchX - f.iconX) <= 1), 'settings search stays aligned with the navigation icons while toggling');
     }
     if (!trace.reduced) {
       const widths = new Set(trace.frames.map(f => f.width));
@@ -372,9 +373,11 @@ try {
   await page.getByRole('option').filter({ hasText: '对比两种方案' }).click();
   await shot('07-race');
   await mode('先做计划');
-  await button('.spatial-filters','已完成 1').click();
+  await page.getByRole('button', { name: '筛选画板状态' }).click();
+  await page.getByRole('option', { name: /已完成/ }).click();
   await shot('08-filter');
-  await button('.spatial-filters','全部').click();
+  await page.getByRole('button', { name: '筛选画板状态' }).click();
+  await page.getByRole('option', { name: '全部状态' }).click();
   await page.locator('.spatial-board-card').filter({ hasText:'优化空间' }).click();
   await page.waitForSelector('.decision-step-row');
   await shot('09-board');

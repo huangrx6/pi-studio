@@ -481,3 +481,24 @@ test('syncing declared model efforts updates only the automatic capability field
     assert.deepEqual(row.thinkingLevels, ['minimal', 'medium', 'xhigh']);
   }
 });
+
+test('provider key references stay indirect, rotate on read, and can be unlinked without removing the secret', async t => {
+  const { call, db, credentials } = harness(t);
+  await assert.rejects(call('pi:add-provider', provider({ apiKey: '{{secret:KEY}}' })), /密钥不存在/);
+  assert.equal(db.getProvider('gateway'), undefined);
+  db.writeSecretValue('KEY', SECRET);
+  noSecrets(await call('pi:add-provider', provider({ apiKey: '{{secret:KEY}}' })));
+  assert.deepEqual(db.readCredential('gateway'), { type: 'api_key', secretName: 'KEY' });
+  const config = await call('pi:provider-config', 'gateway');
+  noSecrets(config);
+  assert.equal(config.savedSecretName, 'KEY');
+  assert.equal((await credentials.read('gateway')).key, SECRET);
+  db.writeSecretValue('KEY', SECRET + '-rotated');
+  assert.equal((await credentials.read('gateway')).key, SECRET + '-rotated');
+  await assert.rejects(call('pi:set-key', provider({ apiKey: 'prefix {{secret:KEY}}' })), /完整/);
+  await assert.rejects(call('pi:add-provider', provider({ unlinkSecret: true, savedSecretName: 'OTHER' })));
+  assert.equal(db.readCredential('gateway').secretName, 'KEY');
+  await call('pi:add-provider', provider({ unlinkSecret: true, savedSecretName: 'KEY' }));
+  assert.equal(db.readCredential('gateway'), undefined);
+  assert.equal(await db.readSecretValueAsync('KEY'), SECRET + '-rotated');
+});

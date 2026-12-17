@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
-import { Folder, RefreshCw } from 'lucide-react';
+import { ChevronRight, Folder, RefreshCw } from 'lucide-react';
 import { LoadingState } from '../../shared/ui/LoadingState';
 import { SettingsEmptyState } from '../../shared/settings/SettingsEmptyState';
 import type { UsageAnalyticsSnapshot, UsageCurrency, UsageProject, UsageTotals } from '../../types/usage-types';
@@ -9,7 +9,7 @@ import { InfoHint } from '../../shared/ui/InfoHint';
 import { Select } from '../../shared/ui/Select';
 import { SettingsPageHeader } from '../../shared/settings/SettingsPageHeader';
 import {
-  ALL_MODELS, dayFromToday, dayKey, heatLevel, heatmapDates, heatmapNavigation,
+  ALL_MODELS, dayFromToday, dayKey, heatLevel, heatmapDates, heatmapMonths, heatmapNavigation,
   modelKey, shareLabel, shareOf, tokenParts, usageModelWindow, type ModelRange,
 } from './usage-presentation';
 import { useUsageResource } from './use-usage-resource';
@@ -23,7 +23,8 @@ const MODEL_RANGES: { value: ModelRange; label: string }[] = [
   { value: '7', label: '7 天' }, { value: '30', label: '30 天' },
   { value: '90', label: '90 天' }, { value: '365', label: '1 年' }, { value: 'custom', label: '自定义' },
 ];
-const exactNumber = (value: number) => new Intl.NumberFormat('zh-CN').format(value || 0);
+const numberFormat = new Intl.NumberFormat('zh-CN');
+const exactNumber = (value: number) => numberFormat.format(value || 0);
 function tokenNumber(value: number): string {
   return new Intl.NumberFormat('zh-CN', { notation: value >= 10_000 ? 'compact' : 'standard', maximumFractionDigits: value >= 1_000_000 ? 2 : 1 }).format(value || 0);
 }
@@ -34,8 +35,9 @@ function costNumber(value: number, currency: UsageCurrency = 'USD', fxRate = 7.2
   if (scaled > 0 && scaled < .0001) return `<${symbol}0.0001`;
   return `${symbol}${scaled.toFixed(scaled < .01 ? 4 : 2)}`;
 }
+const dayFormat = new Intl.DateTimeFormat('zh-CN', { year: 'numeric', month: 'short', day: 'numeric', weekday: 'short' });
 function dateLabel(value: string): string {
-  return new Intl.DateTimeFormat('zh-CN', { year: 'numeric', month: 'short', day: 'numeric', weekday: 'short' }).format(new Date(`${value}T00:00:00`));
+  return dayFormat.format(new Date(`${value}T00:00:00`));
 }
 function TokenSplit({ totals }: { totals: UsageTotals }) {
   const parts = tokenParts(totals);
@@ -75,6 +77,7 @@ function UsageHeatmap({ snapshot, modelFilter, onModelFilterChange, onOpenDayEve
   ), [snapshot, effectiveFilter]);
   const dates = useMemo(() => heatmapDates(snapshot), [snapshot]);
   const activeDates = useMemo(() => dates.filter(date => date >= snapshot.sinceDay), [dates, snapshot.sinceDay]);
+  const months = useMemo(() => heatmapMonths(dates, snapshot.sinceDay), [dates, snapshot.sinceDay]);
   const lastDay = activeDates.at(-1) || '';
   const activeDay = selectedDay && activeDates.includes(selectedDay) ? selectedDay : lastDay;
   useLayoutEffect(() => {
@@ -87,9 +90,10 @@ function UsageHeatmap({ snapshot, modelFilter, onModelFilterChange, onOpenDayEve
       if (!width || (positioned.current.range === rangeKey && positioned.current.width === width)) return;
       positioned.current = { range: rangeKey, width };
       const viewport = scroller.getBoundingClientRect();
+      const left = scroller.querySelector('.usage-heatmap-days')?.getBoundingClientRect().right ?? viewport.left;
       const target = cell.getBoundingClientRect();
       if (target.right > viewport.right) scroller.scrollLeft += target.right - viewport.right;
-      else if (target.left < viewport.left) scroller.scrollLeft -= viewport.left - target.left;
+      else if (target.left < left) scroller.scrollLeft -= left - target.left;
     };
     revealDay();
     const observer = new ResizeObserver(revealDay);
@@ -98,7 +102,21 @@ function UsageHeatmap({ snapshot, modelFilter, onModelFilterChange, onOpenDayEve
   }, [snapshot.sinceDay, snapshot.days, lastDay, activeDay]);
   const detailDay = hoveredDay && activeDates.includes(hoveredDay) ? hoveredDay : activeDay;
   const selected = dailyByDate.get(detailDay);
-  const maximum = Math.max(0, ...[...dailyByDate.values()].map(item => item.totalTokens));
+  const requests = selected?.requests ?? 0;
+  const parts = [
+    { label: '输入', value: selected?.input ?? 0 },
+    { label: '输出', value: selected?.output ?? 0 },
+    { label: '缓存', value: (selected?.cacheRead ?? 0) + (selected?.cacheWrite ?? 0) },
+  ];
+  const maximum = useMemo(() => Math.max(0, ...[...dailyByDate.values()].map(item => item.totalTokens)), [dailyByDate]);
+  const cells = useMemo(() => dates.map(date => {
+    const item = dailyByDate.get(date);
+    const tokens = item?.totalTokens ?? 0;
+    return {
+      date, level: heatLevel(tokens, maximum),
+      description: `${dateLabel(date)}，${exactNumber(tokens)} tokens，${exactNumber(item?.requests ?? 0)} 次请求`,
+    };
+  }), [dates, dailyByDate, maximum]);
   function navigate(event: KeyboardEvent<HTMLButtonElement>, date: string) {
     const next = heatmapNavigation(activeDates, date, event.key);
     if (!next) return;
@@ -125,16 +143,21 @@ function UsageHeatmap({ snapshot, modelFilter, onModelFilterChange, onOpenDayEve
       />}
     </header>
     <div className={`usage-heatmap-layout is-days-${snapshot.days}`}>
-      <div className="usage-calendar">
+      <div ref={scrollRef} className="usage-heatmap-scroll">
         <div className="usage-heatmap-days" aria-hidden="true">{DAY_LABELS.map((label, index) => <span key={index}>{label}</span>)}</div>
-        <div ref={scrollRef} className="usage-heatmap-scroll">
-          <div ref={gridRef} className="usage-heatmap-grid" style={{ '--usage-weeks': Math.max(1, Math.ceil(dates.length / 7)) } as CSSProperties} role="group" aria-label={`${filterLabel}，${snapshot.days} 天 Token 使用量；上下键移动一天，左右键移动一周`} onMouseLeave={() => setHoveredDay(null)}>
-            {dates.map(date => {
-              const item = dailyByDate.get(date);
+        <div className="usage-heatmap-weeks" style={{ '--usage-weeks': Math.max(1, Math.ceil(dates.length / 7)) } as CSSProperties}>
+          <div className="usage-heatmap-months" aria-hidden="true">
+            {months.map(({ month, column }, index) => (
+              <div key={month} style={{ gridColumn: `${column} / ${months[index + 1]?.column ?? -1}` }}>
+                <span>{Number(month.slice(5))}月</span>
+              </div>
+            ))}
+          </div>
+          <div ref={gridRef} className="usage-heatmap-grid" role="group" aria-label={`${filterLabel}，${snapshot.days} 天 Token 使用量；上下键移动一天，左右键移动一周`} onMouseLeave={() => setHoveredDay(null)}>
+            {cells.map(({ date, level, description }) => {
               const inRange = date >= snapshot.sinceDay;
-              const description = `${dateLabel(date)}，${exactNumber(item?.totalTokens || 0)} tokens，${exactNumber(item?.requests || 0)} 次请求`;
               return <button type="button" key={date} data-date={date} title={description} aria-label={description} aria-pressed={activeDay === date} tabIndex={activeDay === date ? 0 : -1} disabled={!inRange}
-                className={`usage-heat-cell level-${heatLevel(item?.totalTokens || 0, maximum)} ${inRange ? '' : 'is-outside'} ${activeDay === date ? 'is-selected' : ''}`}
+                className={`usage-heat-cell level-${level} ${inRange ? '' : 'is-outside'} ${activeDay === date ? 'is-selected' : ''}`}
                 onFocus={() => { setSelectedDay(date); setHoveredDay(null); }} onMouseEnter={() => setHoveredDay(date)} onClick={() => setSelectedDay(date)} onKeyDown={event => navigate(event, date)} />;
             })}
           </div>
@@ -142,16 +165,24 @@ function UsageHeatmap({ snapshot, modelFilter, onModelFilterChange, onOpenDayEve
       </div>
       <div className="usage-legend"><span>每日最高 {tokenNumber(maximum)} tokens</span><span className="usage-legend-scale">少{[0, 1, 2, 3, 4].map(level => <i aria-hidden="true" className={`level-${level}`} key={level} />)}多</span></div>
     </div>
-    <div className="usage-day-detail" aria-live="polite">
+    <div className="usage-day-detail">
       {detailDay ? <>
-        <div><span>{dateLabel(detailDay)}</span><div className="usage-day-parts">
-          <span>输入 {tokenNumber(selected?.input || 0)}</span><span>输出 {tokenNumber(selected?.output || 0)}</span>
-          <span>缓存 {tokenNumber((selected?.cacheRead || 0) + (selected?.cacheWrite || 0))}</span>
-        </div></div>
-        <div className="usage-day-value"><strong title={exactNumber(selected?.totalTokens || 0)}>{tokenNumber(selected?.totalTokens || 0)} tokens</strong>
-          {onOpenDayEvents && (selected?.requests || 0) > 0
-            ? <button type="button" className="settings-text-button" onClick={() => onOpenDayEvents(detailDay)}>{exactNumber(selected?.requests || 0)} 次请求 →</button>
-            : <span>{exactNumber(selected?.requests || 0)} 次请求</span>}</div>
+        <div className="usage-day-total" aria-live="polite" aria-atomic="true">
+          <time dateTime={detailDay}>{dateLabel(detailDay)}</time>
+          <strong title={exactNumber(selected?.totalTokens ?? 0)}>{tokenNumber(selected?.totalTokens ?? 0)} <span>tokens</span></strong>
+        </div>
+        <dl className="usage-day-parts">
+          {parts.map(({ label, value }) => <div key={label}>
+            <dt>{label}</dt>
+            <dd title={exactNumber(value)}>{tokenNumber(value)}</dd>
+          </div>)}
+          <div><dt>请求</dt><dd title={exactNumber(requests)}>{exactNumber(requests)}</dd></div>
+        </dl>
+        {onOpenDayEvents && <button type="button" className="settings-outline usage-day-events"
+          disabled={!requests} aria-label={`查看${dateLabel(detailDay)}的调用记录，${exactNumber(requests)} 次请求`}
+          onClick={() => onOpenDayEvents(detailDay)}>
+          调用记录<ChevronRight aria-hidden="true" />
+        </button>}
       </> : <span>暂无每日数据</span>}
     </div>
   </section>;
@@ -295,7 +326,8 @@ export function UsageSettings({ active, includeRemoved, onIncludeRemovedChange, 
                 </div>
               </div>
               <p className="usage-cumulative">
-                <span>累计 {tokenNumber(snapshot.allTime.totalTokens)} tokens</span> · <span>{exactNumber(snapshot.allTime.requests)} 次请求</span> · <span>估算成本 {costNumber(snapshot.allTime.cost, displayCurrency, usdToCnyRate)}</span> · <span>当前连续 {snapshot.allTime.currentStreak} 天</span>，<span>最长 {snapshot.allTime.longestStreak} 天</span>
+                <span>累计 {tokenNumber(snapshot.allTime.totalTokens)} tokens · {exactNumber(snapshot.allTime.requests)} 次请求 · 估算成本 {costNumber(snapshot.allTime.cost, displayCurrency, usdToCnyRate)}</span>
+                <span>当前连续 {snapshot.allTime.currentStreak} 天 · 最长 {snapshot.allTime.longestStreak} 天</span>
               </p>
               <UsageHeatmap
                 snapshot={snapshot}
@@ -327,19 +359,20 @@ export function UsageSettings({ active, includeRemoved, onIncludeRemovedChange, 
         {mix && <>
           {mix.models.length ? <div className="usage-model-list">{mix.models.map(model => {
             const share = shareOf(model.totalTokens, mix.totals.totalTokens);
-            return <article
-              className={`usage-model-row${onOpenRequestEvents ? ' is-interactive' : ''}`}
-              key={modelKey(model.providerId, model.modelId)}
-              onClick={onOpenRequestEvents ? () => onOpenRequestEvents({
-                modelKey: modelKey(model.providerId, model.modelId),
-                workspace: project !== 'all' ? project : undefined,
-              }) : undefined}
-              title={onOpenRequestEvents ? '点击查看该模型的调用记录明细' : undefined}
-            >
-              <div className="usage-model-title"><strong>{model.displayName}</strong><span>{model.providerName} · {model.modelId}</span></div>
-              <div className="usage-model-numbers"><strong title={`${exactNumber(model.totalTokens)} tokens`}>{tokenNumber(model.totalTokens)} tokens</strong><span>{shareLabel(share)} · {exactNumber(model.requests)} 次请求{model.cost > 0 ? ` · ${costNumber(model.cost, displayCurrency, usdToCnyRate)}` : ''}</span></div>
-              <div className="usage-model-track" aria-hidden="true"><i style={{ width: `${share * 100}%` }} /></div>
-            </article>;
+            const key = modelKey(model.providerId, model.modelId);
+            const content = <>
+              <span className="usage-model-title"><strong>{model.displayName}</strong><span>{model.providerName} · {model.modelId}</span></span>
+              <span className="usage-model-numbers"><strong title={`${exactNumber(model.totalTokens)} tokens`}>{tokenNumber(model.totalTokens)} tokens</strong><span>{shareLabel(share)} · {exactNumber(model.requests)} 次请求{model.cost > 0 ? ` · ${costNumber(model.cost, displayCurrency, usdToCnyRate)}` : ''}</span></span>
+              {onOpenRequestEvents && <ChevronRight aria-hidden="true" />}
+              <span className="usage-model-track" aria-hidden="true"><i style={{ width: `${share * 100}%` }} /></span>
+            </>;
+            return onOpenRequestEvents
+              ? <button type="button" key={key} className="usage-model-row is-interactive"
+                  title="查看该模型的调用记录"
+                  onClick={() => onOpenRequestEvents({ modelKey: key, workspace: project !== 'all' ? project : undefined })}>
+                  {content}
+                </button>
+              : <article key={key} className="usage-model-row">{content}</article>;
           })}</div> : <p className="usage-empty">这个时间范围内没有模型请求。</p>}
         </>}
       </section>}

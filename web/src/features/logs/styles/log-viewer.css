@@ -103,23 +103,26 @@ dialog.log-viewer-dialog::backdrop {
 .log-viewer-tool-btn {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 5px;
+  box-sizing: border-box;
   height: var(--icon-button);
   padding: 0 var(--space-2);
-  border: 1px solid transparent;
+  border: 1px solid var(--border-strong);
   border-radius: var(--radius-control);
-  background: transparent;
-  color: var(--muted);
+  background: var(--control-bg);
+  color: var(--text);
   font-size: var(--text-caption);
   font-weight: var(--weight-medium);
+  line-height: 1;
   white-space: nowrap;
   cursor: pointer;
   transition: background-color var(--transition-fast), color var(--transition-fast), border-color var(--transition-fast);
 }
 
 .log-viewer-tool-btn:hover:not(:disabled) {
-  background: var(--surface-hover);
-  border-color: var(--divider);
+  background: var(--control-hover-bg);
+  border-color: var(--border-hover);
   color: var(--text);
 }
 

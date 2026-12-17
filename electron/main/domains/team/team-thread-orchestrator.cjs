@@ -28,7 +28,7 @@ const { createStreamUpdates } = require('./team-stream-updates.cjs');
 const { executionTurn, expandRoleMentionsForExternalEngine, extractWorkspaceMentions, formatReferencedFilesBlock, normalizeReferencedFiles, prepareThreadMessage, turnNote } = require('./team-turn-context.cjs');
 const { attachEventImages, readEventImages } = require('./board-images.cjs');
 const { projectBoardPresentation } = require('./board-evolution-service.cjs');
-const { trackMilestones, observeReading, cancelReading } = require('./board-observer.cjs');
+const { observeReading, cancelReading } = require('./board-observer.cjs');
 const { collectRoundSubtree } = require('./team-round-graph.cjs');
 const {
   getTeamBot,
@@ -710,7 +710,6 @@ async function createAndStartThread(workspace, input = {}) {
 
   if (mode === 'race') {
     return createRaceGroup(workspace, {
-      boardStyle: input.boardStyle,
       title: explicitTitle,
       prompt,
       isolation,
@@ -729,7 +728,6 @@ async function createAndStartThread(workspace, input = {}) {
   const automation = mode === 'autonomous' ? await autoDelivery.startAutomation(workspace, input) : null;
   const kind = mode === 'plan' || automation ? 'orchestrator' : (input.kind || 'standalone');
   const thread = createThread(workspace, {
-    boardStyle: input.boardStyle,
     kind,
     parentThreadId: input.parentThreadId || '',
     title,
@@ -781,7 +779,7 @@ async function createAndStartThread(workspace, input = {}) {
   return getThread(thread.id);
 }
 
-async function createRaceGroup(workspace, { boardStyle, title, prompt, isolation = 'worktree', variants = [] } = {}) {
+async function createRaceGroup(workspace, { title, prompt, isolation = 'worktree', variants = [] } = {}) {
   const cleanPrompt = String(prompt || '').trim();
   if (!cleanPrompt) throw new Error('请输入竞速需求内容');
   if (!Array.isArray(variants) || variants.length < 2) {
@@ -796,7 +794,6 @@ async function createRaceGroup(workspace, { boardStyle, title, prompt, isolation
   const groupTitle = explicitTitle || temporaryTitle(cleanPrompt) || '多方案竞速';
 
   const raceParent = createThread(workspace, {
-    boardStyle,
     kind: 'race_group',
     title: groupTitle,
     description: cleanPrompt,
@@ -818,7 +815,6 @@ async function createRaceGroup(workspace, { boardStyle, title, prompt, isolation
     const v = cappedVariants[i] || {};
     const label = String(v.label || `方案 ${String.fromCharCode(65 + i)}`).trim();
     const child = createThread(workspace, {
-      boardStyle,
       kind: 'worker',
       parentThreadId: raceParent.id,
       title: `${label} · ${groupTitle}`.slice(0, 120),
@@ -995,7 +991,6 @@ function launchThreadExecution(thread, { extraNote = '', trigger = 'dispatch', u
     payload: {
       ...turn.payload,
       readingVersion: 1,
-      boardStyle: thread.boardStyle === 'poster' ? 'poster' : 'sketch',
       respondsToUser: turn.includeInput,
       streaming: true,
       startedAt,
@@ -1024,7 +1019,6 @@ function launchThreadExecution(thread, { extraNote = '', trigger = 'dispatch', u
   entry.promise = (async () => {
     let runSettled = false;
     let boardSeq = 0;
-    const track = trackMilestones();
     const notifyReading = () => emitTeamChange({ workspace: thread.workspace, kind: 'thread', id: thread.id, meta: true });
     let streamPersister = null;
     try {
@@ -1069,9 +1063,7 @@ function launchThreadExecution(thread, { extraNote = '', trigger = 'dispatch', u
       let lastLiveKey = '';
       streamPersister = createStreamUpdates(STREAM_PERSIST_INTERVAL_MS, (live) => {
         if (!live || runSettled) return;
-        const snapshots = track(live);
         const payload = {
-          ...(snapshots ? { readingSnapshots: snapshots } : {}),
           streaming: true,
           startedAt,
           engineId: bot.engineId,

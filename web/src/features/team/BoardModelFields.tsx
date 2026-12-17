@@ -47,7 +47,7 @@ export function BoardModelFields({ settings, patch, disabled }: {
   const value = boardModelValue(settings);
   const options = useBoardModelOptions(value);
   return <PreferenceRow title="画板自动图解"
-    description="关闭时不消耗额外额度；开启后仅整理回答正文，每轮完成后自动生成一次图解，手动重绘会另行调用模型。"
+    description="开启后，对话模型可随回答生成图解。手动重绘会另行调用所选模型。"
     control={<Select label="图解模型" value={value} options={options || []} disabled={disabled || !options}
       onChange={next => patch(boardModelPatch(next))} />} />;
 }

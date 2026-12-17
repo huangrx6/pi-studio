@@ -9,6 +9,8 @@
 
 const path = require('node:path');
 const { getStudioDatabase } = require('../../core/studio-db.cjs');
+const { diagramRequestPrefix } = require('../../core/db/db-helpers.cjs');
+const { requestRate } = require('./runtime.cjs');
 const {
   getStudioModelsRuntimeSync,
   loadCachedModelsDevCatalog,
@@ -186,6 +188,14 @@ function broadcastRequestEventRecorded(payload) {
 function handleCompletedModelRequest(request, options = {}) {
   const db = options.database || getStudioDatabase();
   const attribution = resolveRequestAttribution(db, request);
+  if (request.board) {
+    // A manual redraw has no Durable task or message trace. A CLI thread
+    // may not even have a Studio conversation, but it still owns this call.
+    attribution.conversationPublicId ||= request.conversationId;
+    attribution.conversationTitle ||= request.board.title;
+    attribution.workspace ||= request.board.workspace;
+    attribution.traceConversationKey = '';
+  }
   const provider = db.getProvider(request.providerId);
   const modelRow = request.providerId && request.modelId
     ? db.getModel(request.providerId, request.modelId)
@@ -210,6 +220,7 @@ function handleCompletedModelRequest(request, options = {}) {
   const normalizedCost = settled.costUsd;
   const recordForLegacy = {
     ...request,
+    ...(request.board && { workspace: attribution.workspace }),
     cost: normalizedCost,
   };
   db.recordUsageRequest(recordForLegacy);
@@ -262,9 +273,43 @@ function handleCompletedModelRequest(request, options = {}) {
       finishedAt: request.finishedAt || Date.now(),
       status: request.status === 'failed' ? 'failed' : 'done',
       conversationPublicId: attribution.conversationPublicId,
+      ...(request.board && { boardEventId: request.board.answerId }),
     });
   }
   return { inserted, settled, attribution };
+}
+
+/** Only the separate redraw adapter enters here. Inline OpenUI is already
+ * part of a metered model turn. Never collect its prompts or response text. */
+function recordBoardDiagramRequest({ answerId, redrawId, thread, conversationId, usage, outcome, stopReason, ...metrics }, options = {}) {
+  const db = options.database || getStudioDatabase();
+  if (db.getExtension(METRICS_EXTENSION_ID)?.enabled === false) return;
+  const errors = {
+    timeout: '图解请求超时',
+    provider_error: '图解模型调用失败',
+    invalid_openui: '模型返回的图解未通过校验',
+  };
+  const cancelled = outcome === 'cancelled';
+  const failed = !cancelled && outcome !== 'applied' && stopReason !== 'length';
+  const request = {
+    ...metrics,
+    requestId: diagramRequestPrefix(answerId) + redrawId,
+    sourceKind: 'other',
+    conversationId: conversationId || 'team-task-' + thread.id,
+    board: { answerId, workspace: thread.workspace, title: thread.title },
+    status: failed ? 'failed' : 'done',
+    stopReason: cancelled ? 'aborted' : failed ? 'error' : stopReason || 'stop',
+    errorMessage: failed ? errors[outcome] || '图解请求失败' : '',
+    input: usage?.input ?? usage?.inputTokens,
+    output: usage?.output ?? usage?.outputTokens,
+    cacheRead: usage?.cacheRead,
+    cacheWrite: usage?.cacheWrite,
+    cacheWrite1h: usage?.cacheWrite1h,
+    cost: usage?.cost?.total,
+    usageIncomplete: !usage || (usage.input ?? usage.inputTokens) == null || (usage.output ?? usage.outputTokens) == null,
+  };
+  request.tps = requestRate(request);
+  return handleCompletedModelRequest(request, options);
 }
 
 function buildNamingLookup(db) {
@@ -397,11 +442,18 @@ function parseModelKeyFilter(modelKey) {
 function queryRequestEventsPage(payload = {}, options = {}) {
   const db = options.database || getStudioDatabase();
   const { providerId, modelId } = parseModelKeyFilter(payload.modelKey);
+  const rawConversationId = typeof payload.conversationId === 'string' && payload.conversationId !== '__all__'
+    ? payload.conversationId.trim()
+    : '';
+  const threadTargets = rawConversationId.startsWith('thread:') && rawConversationId.length > 'thread:'.length
+    ? resolveThreadConversationTargets(db, rawConversationId.slice('thread:'.length).trim())
+    : undefined;
   const result = db.queryRequestEvents({
     query: payload.query,
     providerId: payload.providerId || providerId,
     modelId: payload.modelId || modelId,
-    conversationId: payload.conversationId && payload.conversationId !== '__all__' ? payload.conversationId : undefined,
+    conversationId: threadTargets ? undefined : (rawConversationId || undefined),
+    threadTargets,
     workspace: payload.workspace && payload.workspace !== 'all' ? payload.workspace : undefined,
     sourceKind: payload.sourceKind && payload.sourceKind !== 'all' ? payload.sourceKind : undefined,
     outcome: payload.outcome && payload.outcome !== 'all' ? payload.outcome : undefined,
@@ -447,7 +499,7 @@ function readRequestEventDetail({ requestId, includeTrace = false } = {}, option
   }
   let traceUnavailableReason;
   if (!trace) {
-    if (event.sourceKind === 'title' || event.sourceKind === 'other') {
+    if (event.sourceKind === 'title' || event.sourceKind === 'other' || event.sourceKind === 'diagram') {
       traceUnavailableReason = 'not_captured';
     } else {
       traceUnavailableReason = 'pruned';
@@ -524,6 +576,7 @@ function listTurnRequests(payload = {}, options = {}) {
   const db = options.database || getStudioDatabase();
   const events = db.listTurnRequestEvents({
     conversationId: payload.conversationId,
+    boardEventId: payload.boardEventId,
     taskIds: payload.taskIds,
     fromAt: payload.fromAt,
     toAt: payload.toAt,
@@ -973,6 +1026,7 @@ module.exports = {
   USAGE_DISPLAY_CURRENCY_KEY,
   USAGE_USD_TO_CNY_RATE_KEY,
   handleCompletedModelRequest,
+  recordBoardDiagramRequest,
   listRequestEventFilterOptions,
   listTurnRequests,
   queryRequestEventsPage,

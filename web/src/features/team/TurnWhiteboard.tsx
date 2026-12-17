@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
-import { useBoardStyle } from './BoardStyle';
 import { BlockLayout } from './WhiteboardBlock';
 import { WhiteboardMarks } from './WhiteboardMarks';
 import { WhiteboardToolbar, type Tool } from './WhiteboardToolbar';
@@ -18,7 +17,7 @@ type Gesture = { pointer: number; start: Point; original: WhiteboardDocument; ne
   | { type: 'block'; id: string }
   | { type: 'erase' }
 );
-const interactive = 'button, a, input, textarea, select, summary, [role="button"], .oui-flow, .oui-table, pre';
+const interactive = 'button, a, input, textarea, select, summary, [role="button"], [role="slider"], [role="tab"], label, .answer-table, pre';
 
 function offsetBlock(doc: WhiteboardDocument, id: string, dx: number, dy: number) {
   const [x, y] = doc.offsets[id] || [0, 0];
@@ -34,7 +33,6 @@ export function TurnWhiteboard({ threadId, answerId, hasDiagram, generating, onR
   onRegenerate?: () => void;
   children: ReactNode;
 }) {
-  const style = useBoardStyle()?.style || 'sketch';
   const board = useWhiteboard(threadId, answerId);
   const { camera, setCamera, ref, pageWidth, home, fit, zoomBy, reveal } = useWhiteboardCamera(board.doc?.width, answerId);
   const gesture = useRef<Gesture>();
@@ -217,7 +215,7 @@ export function TurnWhiteboard({ threadId, answerId, hasDiagram, generating, onR
     e.stopPropagation();
   }
 
-  return <div className="turn-whiteboard" data-style={style} onKeyDown={keyDown}
+  return <div className="turn-whiteboard" onKeyDown={keyDown}
     onKeyUp={e => { if (e.key === ' ') setSpace(false); }}>
     <div className="wb-viewport" ref={ref} data-tool={active} data-pan={panning || undefined} tabIndex={0}
       aria-label="本轮白板" role="region"

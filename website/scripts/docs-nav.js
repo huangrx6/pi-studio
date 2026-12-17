@@ -87,7 +87,7 @@
       desc: "Pi Durable 运行时、数据作用域、安全边界与本地贡献指南",
       items: [
         { id: "runtime-architecture", title: "Pi Durable 运行时与进程边界", keywords: "架构 Durable 主进程 preload 渲染进程 唯一事实来源 IPC 请求周期" },
-        { id: "storage-scopes", title: "数据目录与 5 级作用域优先级", keywords: "SQLite ~/.weave ~/.weave-dev .pi-studio 作用域 全局 工作区 项目 会话" },
+        { id: "storage-scopes", title: "数据目录与 5 级作用域优先级", keywords: "SQLite ~/.weave ~/.weave-dev .weave .weave-dev 作用域 全局 工作区 项目 会话" },
         { id: "security-hotreload", title: "热加载与安全边界说明", keywords: "安全边界 sandbox 信任模型 Node 完整性摘要 签名 热加载 safeStorage 凭据" },
         { id: "contributing", title: "仓库目录、本地开发与 FAQ", keywords: "仓库结构 目录 pnpm dev test build qa:website 贡献 故障排查 常见问题" },
       ],

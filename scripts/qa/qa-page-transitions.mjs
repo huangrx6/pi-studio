@@ -52,14 +52,19 @@ try {
   await page.evaluate(() => {
     Object.assign(document.documentElement.dataset, { theme: 'dark', reducedMotion: 'false' });
     window.pageChanges = [];
-    document.addEventListener('animationstart', e => {
+    document.addEventListener('animationend', e => {
       if (e.animationName === 'studio-page-arrive') window.pageChanges.push(e.pseudoElement);
     });
   });
   const shot = name => page.screenshot({ path: path.join(output, name + '.png'), scale: 'css' });
   const menu = async name => {
-    await page.locator('.spatial-brand-btn').click();
-    await page.locator('.spatial-drawer').getByRole('button', { name, exact: true }).click();
+    const stripBtn = page.locator('.spatial-space-strip').getByRole('button', { name });
+    if (await stripBtn.count()) {
+      await stripBtn.click();
+    } else {
+      await page.getByRole('button', { name: /^切换空间/ }).click();
+      await page.locator('.studio-sidebar-menu').getByRole('menuitemradio', { name }).click();
+    }
   };
   const idle = () => page.waitForFunction(() => !document.documentElement.dataset.pageTransition);
   const sub = name => page.locator('.spatial-subnav').getByRole('button', { name, exact: true }).click();
@@ -70,7 +75,7 @@ try {
   await page.locator('.spatial-subnav').waitFor();
   await page.waitForTimeout(55);
   await shot('arrival');
-  await page.locator('.tm-workspace-shell').waitFor();
+  await page.locator('.plugin-settings-page').waitFor();
   await idle();
   console.log('main navigation', await page.evaluate(() => window.pageChanges));
   assert.ok(await page.evaluate(() => window.pageChanges.length >= 2));

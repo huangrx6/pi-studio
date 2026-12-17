@@ -145,7 +145,7 @@ function createStudioTeamExtension(durable) {
   const teamReadBlackboard = defineTool({
     name: 'team_read_blackboard',
     label: '按需拉取共享黑板或产物',
-    description: 'Pull-on-Demand：按 key 读取共享黑板完整条目，或按 ref 读取 .pi-studio/threads/<rootId>/artifacts/ 下的原始产物。',
+    description: 'Pull-on-Demand：按 key 读取共享黑板完整条目，或按 ref 读取 .weave/threads/<rootId>/artifacts/（开发模式 .weave-dev/）下的原始产物。',
     parameters: Type.Object({
       key: Type.Optional(Type.String({ description: '可选：指定黑板条目键名；留空返回全部键索引' })),
       artifactRef: Type.Optional(Type.String({ description: '可选：要按需读取的产物相对路径' })),

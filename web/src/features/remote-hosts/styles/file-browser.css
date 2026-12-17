@@ -150,11 +150,15 @@
   padding: 0 var(--space-2);
   border: 0;
   border-radius: var(--radius-control);
-  background: var(--text);
-  color: var(--bg);
+  background: var(--button-bg);
+  color: var(--on-button);
   font-size: var(--text-caption);
   font-weight: var(--weight-medium);
   cursor: pointer;
+  transition: filter var(--transition-fast);
+}
+.remote-ide-newfile-ok:hover:not(:disabled) {
+  filter: brightness(1.08);
 }
 
 .remote-ide-tree {
@@ -332,16 +336,16 @@
   padding: 0 var(--space-3);
   border: 0;
   border-radius: var(--radius-control);
-  background: var(--text);
-  color: var(--bg);
+  background: var(--button-bg);
+  color: var(--on-button);
   font-size: var(--text-caption);
   font-weight: var(--weight-medium);
   cursor: pointer;
-  transition: opacity var(--transition-fast);
+  transition: filter var(--transition-fast);
 }
 
 .remote-ide-save-btn:hover:not(:disabled) {
-  opacity: 0.88;
+  filter: brightness(1.08);
 }
 
 .remote-ide-save-btn:disabled {

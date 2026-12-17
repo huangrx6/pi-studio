@@ -108,15 +108,41 @@ function ResourceField({ title, description, mode, value, options, onMode, onCha
   </section>;
 }
 
-export function SubagentProfileEditor({ initial, cwd, onClose, onSave, children, executionDirty, confirmAutomatic, invalidBinding, resources: provided }: {
+export function SubagentProfileEditor({
+  initial,
+  cwd,
+  onClose,
+  onSave,
+  identityExtra,
+  engineSection,
+  externalModelSection,
+  executionOptionsSection,
+  capabilitySection,
+  isBuiltinEngine = true,
+  showMcpAndSkills = true,
+  mcpSkillsNote,
+  executionDirty,
+  confirmAutomatic,
+  invalidBinding,
+  validationError,
+  resources: provided,
+}: {
   initial: SubagentProfile;
   cwd: string;
   onClose: () => void;
   onSave: (profile: SubagentProfile) => Promise<void>;
-  children?: ReactNode;
+  identityExtra?: ReactNode;
+  engineSection?: ReactNode;
+  externalModelSection?: ReactNode;
+  executionOptionsSection?: ReactNode;
+  capabilitySection?: ReactNode;
+  isBuiltinEngine?: boolean;
+  showMcpAndSkills?: boolean;
+  mcpSkillsNote?: ReactNode;
   executionDirty?: boolean;
   confirmAutomatic?: boolean;
   invalidBinding?: boolean;
+  validationError?: string;
   resources?: SubagentProfileResources | null;
 }) {
   const showToast = useSettingsToast();
@@ -130,7 +156,7 @@ export function SubagentProfileEditor({ initial, cwd, onClose, onSave, children,
   const [busy, setBusy] = useState(false);
   const modelFields = useRef<HTMLElement>(null);
   const confirmation = useActionConfirmation('subagent-confirm');
-  const fileOnly = usesFileTools(draft.runtimeOverrides.allowedTools);
+  const fileOnly = isBuiltinEngine && usesFileTools(draft.runtimeOverrides.allowedTools);
   const profile = {
     ...draft,
     mcpServers: mcpMode === 'inherit' ? null : mcpMode === 'none' ? [] : draft.mcpServers,
@@ -138,6 +164,11 @@ export function SubagentProfileEditor({ initial, cwd, onClose, onSave, children,
   };
   const supportedThinking = resources?.models.find(model => model.id === (draft.model || resources.defaults.defaultModel))?.thinkingLevels;
   const defaultModel = resources?.models.find(model => model.id === resources.defaults.defaultModel)?.name || resources?.defaults.defaultModel;
+  const harnessMissing = Boolean(draft.harnessId && resources && !resources.harnesses.some(row => row.id === draft.harnessId));
+  const showToolProfiles = isBuiltinEngine && Boolean((resources?.toolProfiles?.length ?? 0) > 0 || draft.toolProfileId);
+  const showPermissionProfiles = isBuiltinEngine && Boolean((resources?.permissionProfiles?.length ?? 0) > 0 || draft.permissionProfileId);
+  const advancedCustomCount = Number(Boolean(draft.harnessId))
+    + (isBuiltinEngine ? Number(Boolean(draft.toolProfileId)) + Number(Boolean(draft.permissionProfileId)) : 0);
   const initialSignature = useMemo(() => profileSignature(initial), [initial]);
   const initialMcpMode = useMemo(() => selectionMode(initial.mcpServers), [initial]);
   const initialSkillMode = useMemo(() => selectionMode(initial.skills), [initial]);
@@ -175,11 +206,12 @@ export function SubagentProfileEditor({ initial, cwd, onClose, onSave, children,
   async function persist(dismiss: ModalDismiss) {
     if (busy) return;
     if (!(draft.name.trim() && draft.description.trim())) { showToast('请填写角色名称和职责描述。', 'error'); return; }
-    if (roleThinkingError(draft.runtimeOverrides, supportedThinking)) {
+    if (validationError) { showToast(validationError, 'error'); return; }
+    if (isBuiltinEngine && roleThinkingError(draft.runtimeOverrides, supportedThinking)) {
       modelFields.current?.querySelector<HTMLButtonElement>('.role-thinking-field .pi-select-trigger')?.focus();
       return;
     }
-    if ((mcpMode === 'picked' && !draft.mcpServers?.length) || (skillMode === 'picked' && !draft.skills?.length)) {
+    if (showMcpAndSkills && ((mcpMode === 'picked' && !draft.mcpServers?.length) || (skillMode === 'picked' && !draft.skills?.length))) {
       showToast('请勾选至少一个资源，或将范围设为“不使用”。', 'error'); return;
     }
     setBusy(true);
@@ -197,7 +229,7 @@ export function SubagentProfileEditor({ initial, cwd, onClose, onSave, children,
       title: '启用全自动权限？', description: `「${draft.name.trim()}」执行任务时将减少逐项授权。请核对工作区与可用工具。`,
       confirmLabel: '启用并保存',
     }} busy={busy}
-    loading={!resources && !loadError} unavailable={!resources || invalidBinding} error={resources ? null : loadError || null}
+    loading={!resources && !loadError} unavailable={!resources || (Boolean(invalidBinding) && !validationError)} error={resources ? null : loadError || null}
     onClose={onClose} onSubmit={dismiss => void persist(dismiss)}
     onRequestClose={async dismiss => {
       if (!dirty || await confirmation.confirm({ title: '放弃未保存的角色更改？', description: '这次编辑还没有保存。', confirmLabel: '放弃更改', tone: 'danger' })) void dismiss(onClose);
@@ -208,36 +240,90 @@ export function SubagentProfileEditor({ initial, cwd, onClose, onSave, children,
       <section className="role-identity-section" aria-label="身份与职责">
         <RoleIdentity value={draft.avatarId} name={draft.name} onChange={handleAvatarChange}
           onNameChange={handleNameChange} />
+        {identityExtra}
         <label className="role-field">职责描述<input required maxLength={500} value={draft.description} placeholder="描述适合交给这个角色的任务"
           onChange={event => update('description', event.target.value)} /></label>
         <label className="role-field">角色指令<textarea rows={3} maxLength={16000} value={draft.instructions} placeholder="说明工作方式和期望的输出"
           onChange={event => update('instructions', event.target.value)} /></label>
       </section>
-      <section ref={modelFields} className="role-model-fields" aria-label="模型与思考强度">
-        <div className="role-field"><span>模型</span><Select label="角色模型" value={draft.model}
-          options={selectOptions([{ id: 'parent', name: '跟随父智能体' }, ...resources.models], draft.model,
-            defaultModel ? '跟随运行默认值 · ' + defaultModel : '跟随运行默认值')} onChange={value => update('model', value)} /></div>
-        <RoleThinkingField overrides={draft.runtimeOverrides} defaults={resources.defaults} supportedThinking={supportedThinking} onChange={changeOverride} />
+
+      <section ref={modelFields} className="role-execution-section" aria-label="执行引擎与模型">
+        {engineSection}
+        {isBuiltinEngine ? (
+          <div className="role-model-row">
+            <div className="role-field"><span>模型</span><Select label="角色模型" value={draft.model}
+              options={selectOptions([{ id: 'parent', name: '跟随父智能体' }, ...resources.models], draft.model,
+                defaultModel ? '跟随运行默认值 · ' + defaultModel : '跟随运行默认值')} onChange={value => update('model', value)} /></div>
+            <RoleThinkingField overrides={draft.runtimeOverrides} defaults={resources.defaults} supportedThinking={supportedThinking} onChange={changeOverride} />
+          </div>
+        ) : (
+          <div className="role-external-model-wrap">
+            {externalModelSection}
+            <p className="role-scope-note">在对话内通过 # 委派为子智能体时，自动使用 Weave 默认模型与推理配置。</p>
+          </div>
+        )}
       </section>
-      <section className="role-resources" aria-label="权限与资源">
-        <RoleToolAccess access={draft.runtimeOverrides.allowedTools} common={resources.defaults.allowedTools} tools={resources.tools}
-          onChange={value => changeOverride('allowedTools', value)} />
-        <ResourceField title="MCP 服务" disabled={fileOnly} description={fileOnly ? '文件工具模式下暂停 MCP。' : undefined}
-          mode={mcpMode} value={draft.mcpServers} options={resources.mcpServers.map(name => ({ id: name, name }))}
-          onMode={setMcpMode} onChange={value => update('mcpServers', value)} />
-        <ResourceField title="技能"
-          mode={skillMode} value={draft.skills} options={resources.skills} onMode={setSkillMode} onChange={value => update('skills', value)} />
+
+      <section className="role-resources" aria-label="权限与能力">
+        {executionOptionsSection && <div className="role-resources-top">{executionOptionsSection}</div>}
+        {capabilitySection && <div className="role-resources-top">{capabilitySection}</div>}
+        {isBuiltinEngine && (
+          <RoleToolAccess access={draft.runtimeOverrides.allowedTools} common={resources.defaults.allowedTools} tools={resources.tools}
+            onChange={value => changeOverride('allowedTools', value)} />
+        )}
+        {showMcpAndSkills ? (
+          <>
+            <ResourceField title="MCP 服务" disabled={fileOnly} description={fileOnly ? '文件工具模式下暂停 MCP。' : undefined}
+              mode={mcpMode} value={draft.mcpServers} options={resources.mcpServers.map(name => ({ id: name, name }))}
+              onMode={setMcpMode} onChange={value => update('mcpServers', value)} />
+            <ResourceField title="技能"
+              mode={skillMode} value={draft.skills} options={resources.skills} onMode={setSkillMode} onChange={value => update('skills', value)} />
+          </>
+        ) : mcpSkillsNote ? (
+          <p className="role-resources-note">{mcpSkillsNote}</p>
+        ) : null}
       </section>
-      <RoleRuntimeFields overrides={draft.runtimeOverrides} defaults={resources.defaults} onChange={changeOverride}
-        harnessCustomized={Boolean(draft.harnessId)}>
-        <div className="role-editor-row role-runtime-wide-field"><span>提示词方案</span><Select label="角色提示词方案" value={draft.harnessId}
-          options={selectOptions(resources.harnesses, draft.harnessId, '跟随当前工作区')} onChange={value => update('harnessId', value)} /></div>
-        {resources.toolProfiles && <div className="role-editor-row role-runtime-wide-field"><span>工具方案</span><Select label="角色工具方案" value={draft.toolProfileId || ''}
-          options={selectOptions(resources.toolProfiles, draft.toolProfileId || '', '跟随父智能体')} onChange={value => update('toolProfileId', value || undefined)} /></div>}
-        {resources.permissionProfiles && <div className="role-editor-row role-runtime-wide-field"><span>权限方案</span><Select label="角色权限方案" value={draft.permissionProfileId || ''}
-          options={selectOptions(resources.permissionProfiles, draft.permissionProfileId || '', '跟随当前工作区')} onChange={value => update('permissionProfileId', value || undefined)} /></div>}
+
+      <RoleRuntimeFields
+        overrides={draft.runtimeOverrides}
+        defaults={resources.defaults}
+        onChange={changeOverride}
+        isBuiltinEngine={isBuiltinEngine}
+        customCount={advancedCustomCount}
+      >
+        <div className="role-editor-row role-runtime-wide-field">
+          <span>提示词方案</span>
+          <Select label="角色提示词方案" value={draft.harnessId}
+            options={selectOptions(resources.harnesses, draft.harnessId, '跟随当前工作区')}
+            onChange={value => update('harnessId', value)} />
+          {harnessMissing && (
+            <div className="role-missing-hint">
+              <span>原方案已不存在，建议切回默认。</span>
+              <button type="button" className="settings-text-button" onClick={() => update('harnessId', '')}>恢复跟随当前工作区</button>
+            </div>
+          )}
+          {!isBuiltinEngine && !harnessMissing && (
+            <p>外部引擎仅在所选方案包含「附加指令」时将其注入到任务提示词中。</p>
+          )}
+        </div>
+        {showToolProfiles && (
+          <div className="role-editor-row role-runtime-wide-field">
+            <span>工具方案（仅 Weave）</span>
+            <Select label="角色工具方案" value={draft.toolProfileId || ''}
+              options={selectOptions(resources.toolProfiles || [], draft.toolProfileId || '', '跟随父智能体')}
+              onChange={value => update('toolProfileId', value || undefined)} />
+          </div>
+        )}
+        {showPermissionProfiles && (
+          <div className="role-editor-row role-runtime-wide-field">
+            <span>权限方案（仅 Weave）</span>
+            <Select label="角色权限方案" value={draft.permissionProfileId || ''}
+              options={selectOptions(resources.permissionProfiles || [], draft.permissionProfileId || '', '跟随当前工作区')}
+              onChange={value => update('permissionProfileId', value || undefined)} />
+            <p>用于精细命令/工具策略；当上方权限预设为「全自动」时将优先自动放行。</p>
+          </div>
+        )}
       </RoleRuntimeFields>
-      {children}
     </div>}
   </SettingsDialog>{confirmation.dialog}</>;
 }

@@ -8,7 +8,7 @@ const MODES = [
   { value: 'system', label: '跟随系统' },
 ] as const;
 
-function WindowSample({ scheme }: { scheme: 'light' | 'dark' }) {
+export function WindowSample({ scheme }: { scheme: 'light' | 'dark' }) {
   return <span className="theme-sample-stage" data-scheme={scheme}>
     <span className="theme-sample-window">
       <span className="theme-sample-rail"><i /><i /><i /></span>

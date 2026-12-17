@@ -1,18 +1,19 @@
+import type { BoardChanges } from './BoardAnswerFiles';
 import { useEffect, useId, useMemo, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { ChevronRight, FileCode2, History, Maximize2, Minimize2, X } from 'lucide-react';
+import { FileCode2, History, Maximize2, Minimize2, X } from 'lucide-react';
 import { Markdown } from '../../shared/markdown/Markdown';
 import { Select } from '../../shared/ui/Select';
 import { HintButton } from '../../shared/ui/HintButton';
 import { useModalDialog } from '../../shared/ui/useModalDialog';
 import { TurnWhiteboard } from './TurnWhiteboard';
-import { BoardReading, ReadingHistory, ReadingOriginals } from './BoardReading';
+import { BoardReading, ReadingOriginals } from './BoardReading';
 import { formatDisambiguatedFilePills, isReadingDiagramPending, latestReadingDiagram } from './board-reading';
 import { BoardImages } from './BoardTools';
 import { BoardDiagramViewport } from './BoardDiagramViewport';
 import { partitionRoomTraceSteps, TeamWorkstreamBlock, type RoomToolCallItem, type RoomTraceStep } from './TeamTraceBlocks';
 import { BOARD_DETAIL_VIEW_ORDER, type BoardDetailView } from './board-detail-view';
-import { drawingNotice, type BoardRound } from './board';
+import type { BoardRound } from './board';
 import { layoutCardScene } from './board-card-layout';
 import type { BoardCanvasScene, BoardCardActionEvent, BoardHtmlCard, BoardWidget } from './board-v2';
 import type { BoardDrawingRecord, BoardFileRef, TeamThreadEvent } from '../../types/team';
@@ -35,7 +36,7 @@ const statusLabels: Record<BoardRound['status'], string> = {
   stopped: '已停止', interrupted: '已中断', cancelled: '已取消', empty: '本轮没有可绘制的回复',
 };
 
-const views: Record<BoardDetailView, string> = { diagram: '图解', trace: '绘图轨迹', full: '对话原文' };
+const views: Record<BoardDetailView, string> = { diagram: '图解', full: '对话原文' };
 type View = BoardDetailView;
 type Scene = BoardCanvasScene | BoardWidget | BoardHtmlCard;
 function modeName(scene?: Scene | null) {
@@ -49,143 +50,14 @@ function timeLabel(ms?: number) {
   }) : '';
 }
 
-function summarizeHtmlScene(html: string): { headings: string[]; hasSvg: boolean; bytes: number } {
-  const headings: string[] = [];
-  for (const match of html.matchAll(/<h[1-4]\b[^>]*>([\s\S]*?)<\/h[1-4]>/gi)) {
-    const clean = match[1].replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
-    if (clean && !headings.includes(clean)) headings.push(clean);
-  }
-  return {
-    headings: headings.slice(0, 8),
-    hasSvg: /<svg\b/i.test(html),
-    bytes: html.length,
-  };
-}
-
-function DrawingTranscript({ round, record, active, live }: {
-  round: BoardRound; record?: BoardDrawingRecord; active: boolean; live: boolean;
-}) {
-  const drawing = round.drawing;
-  const progress = active ? drawing?.drawingProgress : undefined;
-  const trace = record?.trace || (active ? drawing?.trace : undefined);
-  const scene = progress?.preview || record?.scene || drawing?.scene;
-  const notice = active ? drawingNotice(drawing) : '';
-  const busy = active && (live || drawing?.drawingStatus === 'generating');
-  const thinking = progress?.thinkingTail || (!busy && trace?.thinking) || '';
-  const output = progress?.textTail || (!busy && record?.output) || '';
-  const elements = scene?.kind === 'canvas' ? scene.elements : [];
-  const boxes = elements.filter(el => el.kind === 'box');
-  const arrows = elements.filter(el => el.kind === 'arrow');
-  const labels = new Map(boxes.map(el => [el.id, el.label]));
-  const htmlInfo = scene?.kind === 'html' ? summarizeHtmlScene(scene.html) : null;
-  const meta = [
-    scene && modeName(scene),
-    progress?.model || trace?.model,
-    !busy && formatTurnDuration(trace?.durationMs),
-    !busy && timeLabel(trace?.completedAt),
-  ].filter(Boolean);
-
-  return <div className="board-detail-reading drawing-transcript">
-    <div className="drawing-record-head">
-      <strong>{busy ? '正在生成图解' : notice || scene?.alt || '本轮没有保存绘图记录'}</strong>
-      {meta.length > 0 && (
-        <div className="drawing-record-meta">
-          {meta.map((item, i) => <span key={i}>{item}</span>)}
-        </div>
-      )}
-    </div>
-
-    {round.prompt && (
-      <section className="drawing-record-step">
-        <h3>主题</h3>
-        <p className="drawing-record-prompt">{round.prompt}</p>
-      </section>
-    )}
-
-    {scene?.kind === 'canvas' && scene.imageSlot && (
-      <section className="drawing-record-step">
-        <h3>插画提示词</h3>
-        <p>{scene.imageSlot.prompt}</p>
-      </section>
-    )}
-
-    {scene && (
-      <section className="drawing-record-step">
-        <h3>生成结果</h3>
-        {boxes.length > 0 ? (
-          <details open={boxes.length <= 6}>
-            <summary>
-              <ChevronRight aria-hidden size={14} />
-              <span>图解结构</span>
-              <small>{boxes.length} 个节点 · {arrows.length} 条连线</small>
-            </summary>
-            <ol>
-              {boxes.map(box => <li key={box.id}>
-                <strong>{box.label}</strong>{box.detail && <span>{box.detail}</span>}
-                {arrows.filter(a => a.fromId === box.id && a.toId && labels.has(a.toId)).map(a =>
-                  <small key={a.id}>{a.label} → {labels.get(a.toId!)}</small>)}
-              </li>)}
-            </ol>
-          </details>
-        ) : htmlInfo ? (
-          <div className="drawing-record-summary">
-            <div className="drawing-record-badges">
-              <span>{htmlInfo.hasSvg ? 'HTML + SVG 图解' : 'HTML 视觉图解'}</span>
-              <span>约 {(htmlInfo.bytes / 1024).toFixed(1)} KB</span>
-              {htmlInfo.headings.length > 0 && <span>{htmlInfo.headings.length} 个分区</span>}
-            </div>
-            {htmlInfo.headings.length > 0 && (
-              <ul className="drawing-record-sections">
-                {htmlInfo.headings.map((h, i) => <li key={i}>{h}</li>)}
-              </ul>
-            )}
-          </div>
-        ) : (
-          <p>{scene.alt}</p>
-        )}
-      </section>
-    )}
-
-    {thinking && (
-      <section className="drawing-record-step">
-        <details open={busy}>
-          <summary>
-            <ChevronRight aria-hidden size={14} />
-            <span>构图推理记录</span>
-            <small>{(progress?.thinkingChars || trace?.thinkingChars || thinking.length).toLocaleString()} 字</small>
-          </summary>
-          {(progress?.thinkingChars || trace?.thinkingChars || 0) > thinking.length && (
-            <small className="drawing-record-note">仅保留保存的末段推理内容</small>
-          )}
-          <pre className="drawing-record-log">{thinking}</pre>
-        </details>
-      </section>
-    )}
-
-    {output ? (
-      <section className="drawing-record-step">
-        <details open={busy}>
-          <summary>
-            <ChevronRight aria-hidden size={14} />
-            <span>{busy ? '最新生成片段' : '原始输出'}</span>
-            <small>{output.length.toLocaleString()} 字</small>
-          </summary>
-          <pre className="drawing-record-log">{output}</pre>
-        </details>
-      </section>
-    ) : !busy && !thinking && !scene && (
-      <p className="board-detail-empty">此版本未保存绘图过程记录。</p>
-    )}
-  </div>;
-}
-
 export function BoardTurnDetail({
-  title, plan, round, turnEvent, threadId, cwd, live, explicitFiles, extractedPaths, images, scene, fallback,
+  title, plan, round, changes, turnEvent, threadId, cwd, live, explicitFiles, extractedPaths, images, scene, fallback,
   selectedId, onSelect, onCardAction, onQuoteElement, onOpenFile, onRemoveFile, onRegenerate, regenerating = false, close, children, footer, initialView,
 }: {
   title: string;
   plan?: ReactNode;
   round: BoardRound;
+  changes?: BoardChanges;
   turnEvent?: TeamThreadEvent;
   threadId: string;
   cwd?: string;
@@ -352,6 +224,7 @@ export function BoardTurnDetail({
             onRegenerate={!live && !drawingActive ? onRegenerate : undefined}
           >
             <BoardReading
+              changes={changes && { files: changes.files, open: path => { close(); changes.open(path); } }}
               threadId={threadId}
               images={images}
               round={round}
@@ -387,11 +260,6 @@ export function BoardTurnDetail({
               onQuoteElement={active && onQuoteElement ? (elementId, label) => { close(); onQuoteElement(elementId, label); } : undefined}
             />
           </div>}
-        </div>
-        <div hidden={view !== 'trace'} role="tabpanel" id={id + 'trace-panel'} aria-labelledby={id + 'trace'}
-          className="board-detail-body" data-view="trace" key={selected}>
-          {view === 'trace' && ((!round.drawing?.scene || preferOpenUI) ? <ReadingHistory round={round} onSource={jump} />
-            : <DrawingTranscript round={round} record={record} active={active} live={live} />)}
         </div>
         <div hidden={view !== 'full'} role="tabpanel" id={id + 'full-panel'} aria-labelledby={id + 'full'}
           className="board-detail-body" data-view="full">

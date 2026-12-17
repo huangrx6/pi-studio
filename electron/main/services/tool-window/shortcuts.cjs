@@ -30,7 +30,6 @@ function keyFromCode(code) {
 
 const TOOL_SHORTCUT_DEFAULTS = Object.freeze({
   toggleToolWindow: 'Mod+Alt+\\',
-  toggleToolWindowMaximize: 'Mod+Shift+M',
   openTerminal: 'Mod+`',
   openBrowser: 'Mod+Shift+B',
   newToolTerminal: 'Mod+T',

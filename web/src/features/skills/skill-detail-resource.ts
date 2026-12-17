@@ -11,6 +11,14 @@ export function emptySkillDetailState(): SkillDetailResourceState {
   return { treePath: '', entries: [], treeBusy: true, treeError: null, filePath: '', file: null, fileBusy: false, fileError: null, externalError: null };
 }
 
+/** SKILL.md already shows its metadata in the header. Keep incomplete files readable. */
+export function skillInstructions(text: string) {
+  const header = /^\uFEFF?---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/.exec(text);
+  if (!header || !/^(?:name|description):/m.test(header[1])) return text;
+  const body = text.slice(header[0].length);
+  return body.trim() ? body : '此技能没有正文，可切换到源码查看配置。';
+}
+
 /** One dialog owns its reads. Disposal invalidates all late responses. */
 export function createSkillDetailResource({ baseDir, api, onChange }: {
   baseDir: string;

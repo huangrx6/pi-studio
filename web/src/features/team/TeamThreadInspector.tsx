@@ -169,7 +169,7 @@ export function TeamThreadInspector({
   }
 
   return (
-    <SideDrawer label="线程检查器" icon={GitPullRequest} expandWidth="wide" onClose={onClose} beforeClose={() => {
+    <SideDrawer label="线程检查器" icon={GitPullRequest} expandWidth="reading" onClose={onClose} beforeClose={() => {
       if (artifactPreview) { setArtifactPreview(null); return false; }
       return canLeaveEdit();
     }}>

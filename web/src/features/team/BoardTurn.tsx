@@ -1,3 +1,4 @@
+import type { BoardChanges } from './BoardAnswerFiles';
 import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import {
@@ -5,8 +6,7 @@ import {
   Paperclip, PencilLine, Play, Quote, Settings2, Sparkles, Square, Trash2,
 } from 'lucide-react';
 import { BoardReading } from './BoardReading';
-import { isReadingDiagramPending, latestReadingDiagram, resolveCardBoardStyle } from './board-reading';
-import { BoardStyleProvider, useBoardStyle } from './BoardStyle';
+import { isReadingDiagramPending, latestReadingDiagram } from './board-reading';
 import { EmptyDrawing } from './BoardDrawingPen';
 import { BoardTurnDetail } from './BoardTurnDetail';
 import { resolveBoardDetailInitialView } from './board-detail-view';
@@ -21,7 +21,7 @@ import { layoutCardScene } from './board-card-layout';
 import { BoardHtmlCardFrame } from './BoardHtmlCardFrame';
 import { BoardWidgetFrame } from './BoardWidgetFrame';
 import type { BoardCardActionEvent } from './board-v2';
-import type { BoardFileRef, BoardStyle, TeamThreadEvent } from '../../types/team';
+import type { BoardFileRef, TeamThreadEvent } from '../../types/team';
 
 type CardFileItem = BoardFileRef & { removable?: boolean };
 
@@ -300,6 +300,7 @@ export function BoardTurn({
   onDelete,
   children,
   planPreview,
+  changes,
   footer,
   blueprint,
   needsAttention,
@@ -328,6 +329,7 @@ export function BoardTurn({
   onDelete?: () => Promise<void>;
   children?: ReactNode;
   planPreview?: ReactNode;
+  changes?: BoardChanges;
   footer?: ReactNode | ((close: () => void) => ReactNode);
   blueprint?: boolean;
   needsAttention?: boolean;
@@ -379,35 +381,7 @@ export function BoardTurn({
       toast.error('复制失败');
     }
   };
-  const threadStyle = useBoardStyle();
   const latestAttempt = round.attempts?.at(-1);
-  const resolvedCardStyle = resolveCardBoardStyle(latestAttempt, threadStyle?.style || 'sketch');
-  const [optimisticCardStyle, setOptimisticCardStyle] = useState<{ id: string; style: BoardStyle }>();
-  const cardStyle = optimisticCardStyle && optimisticCardStyle.id === round.turnId
-    ? optimisticCardStyle.style
-    : resolvedCardStyle;
-  useEffect(() => {
-    setOptimisticCardStyle(current => (!current || current.id !== round.turnId || current.style === resolvedCardStyle ? undefined : current));
-  }, [round.turnId, resolvedCardStyle]);
-  const selectCardStyle = async (next: BoardStyle) => {
-    if (next === cardStyle) return;
-    if (!round.turnId || !window.piApi?.teamBoardUpdateCardState) {
-      threadStyle?.select(next);
-      return;
-    }
-    const req = { id: round.turnId, style: next };
-    setOptimisticCardStyle(req);
-    try {
-      await window.piApi.teamBoardUpdateCardState(threadId, {
-        answerEventId: round.turnId,
-        revisionId: round.drawing?.revisionId,
-        patch: { style: next },
-      });
-    } catch (err) {
-      setOptimisticCardStyle(current => current === req ? undefined : current);
-      toast.error(err);
-    }
-  };
   const latestReading = latestReadingDiagram(latestAttempt);
   const preferOpenUI = latestReading?.scene?.kind === 'openui';
   const hasDiagram = Boolean(savedScene || latestReading);
@@ -430,7 +404,7 @@ export function BoardTurn({
         toast.info('本次建议与当前画板冲突，已保留当前内容');
       } else if (result?.reason === 'incomplete') {
         toast.info(result.completedBlocks
-          ? '生成中断，已在「绘图轨迹」保存 ' + result.completedBlocks + ' 个完整图块'
+          ? '生成中断，已保留 ' + result.completedBlocks + ' 个完整图块'
           : '模型停止输出，未收到完整图块');
       } else if (result?.reason && !['skipped', 'stale', 'cancelled'].includes(result.reason)) {
         toast.error('图解生成未能完成，已保留当前内容');
@@ -467,6 +441,21 @@ export function BoardTurn({
   useEffect(() => {
     pinnedToBottomRef.current = true;
   }, [round.turnId]);
+  const previouslyBusy = useRef(false);
+  useLayoutEffect(() => {
+    const settled = previouslyBusy.current && !busy;
+    previouslyBusy.current = busy;
+    if (!settled || !showReading || !pinnedToBottomRef.current) return;
+    // Finish on the conclusion, without moving the canvas or a reader who
+    // scrolled back. The diagram can sit under a scaled graph transform.
+    const el = scrollRef.current;
+    const result = el?.querySelector<HTMLElement>('.reading-openui-preview, .reading-answer');
+    if (!el || !result || !el.scrollTop) return;
+    const box = el.getBoundingClientRect();
+    if (!box.height) return;
+    const delta = (result.getBoundingClientRect().top - box.top) * el.offsetHeight / box.height;
+    if (delta < 10) el.scrollTop += delta - 10;
+  }, [busy, showReading]);
   useEffect(() => {
     if (!showReading || !busy || !pinnedToBottomRef.current) return;
     const el = scrollRef.current;
@@ -521,7 +510,7 @@ export function BoardTurn({
     }
   };
 
-  return <BoardStyleProvider style={cardStyle} select={selectCardStyle}><div className="turn-surface" ref={surface}
+  return <div className="turn-surface" ref={surface}
     data-drawing={busy || undefined} aria-busy={busy} role="group" tabIndex={0}
     aria-label={singleLineTitle} aria-haspopup="menu" aria-keyshortcuts="Enter Shift+F10"
     onKeyDown={e => {
@@ -536,7 +525,11 @@ export function BoardTurn({
         setExpanded(true);
       }
     }}
-    onDoubleClick={e => { e.stopPropagation(); if (e.currentTarget.contains(e.target as Node)) setExpanded(true); }}
+    onDoubleClick={e => {
+      e.stopPropagation();
+      const target = e.target as Element;
+      if (e.currentTarget.contains(target) && !target.closest('button, input, textarea, select, label, a, summary, [role="button"], [role="tab"], [role="slider"]')) setExpanded(true);
+    }}
     onContextMenu={e => {
       if (!e.currentTarget.contains(e.target as Node) || (e.target as Element).closest('input,textarea')) return;
       e.preventDefault();
@@ -618,7 +611,7 @@ export function BoardTurn({
             pinnedToBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight <= 48;
           }}
         >
-          <BoardReading round={round} images={images} live={live} preview plan={planPreview}
+          <BoardReading changes={changes} round={round} images={images} live={live} preview plan={planPreview}
             onSource={onSource} onOpenFile={onOpenFile} onCardAction={onCardAction} regenerating={regenerating}
             onRegenerate={round.turnId ? () => void regenerateDiagram() : undefined} cardState={round.drawing?.cardState} />
         </div>
@@ -670,7 +663,7 @@ export function BoardTurn({
     )}
     {attaching && <BoardAttachDialog threadId={threadId} round={round} cwd={cwd} close={() => setAttaching(false)} />}
     {expanded && (
-      <BoardTurnDetail title={singleLineTitle} plan={planPreview} round={round} turnEvent={turnEvent} threadId={threadId}
+      <BoardTurnDetail changes={changes} title={singleLineTitle} plan={planPreview} round={round} turnEvent={turnEvent} threadId={threadId}
         cwd={cwd} live={live} explicitFiles={explicitFiles} extractedPaths={extractedPaths} images={images}
         initialView={openBoard ? 'diagram' : resolveBoardDetailInitialView({
           needsAttention,
@@ -688,5 +681,5 @@ export function BoardTurn({
         {children}
       </BoardTurnDetail>
     )}
-  </div></BoardStyleProvider>;
+  </div>;
 }

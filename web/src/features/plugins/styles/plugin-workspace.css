@@ -11,6 +11,11 @@
   overflow: hidden;
   background: var(--dialog-surface);
 }
+.plugin-review-page:not([data-theme]),
+.plugin-review-page:not([data-theme]) body,
+.plugin-review-page:not([data-theme]) #root {
+  background: transparent;
+}
 .plugin-review-page .settings-dialog.plugin-form-dialog,
 .plugin-review-page .native-dialog-motion[open]:not([data-modal-closing]).settings-dialog.plugin-form-dialog,
 .plugin-review-page .native-dialog-motion[open][data-modal-closing].settings-dialog.plugin-form-dialog {
@@ -90,13 +95,13 @@
   flex: none;
 }
 .settings-content .plugin-workspace-actions > .settings-outline {
-  border-color: transparent;
-  background: transparent;
-  color: var(--muted);
+  border-color: var(--border-strong);
+  background: var(--control-bg);
+  color: var(--text);
 }
 .settings-content .plugin-workspace-actions > .settings-outline:hover:not(:disabled) {
-  border-color: var(--divider);
-  background: var(--surface-hover);
+  border-color: var(--border-hover);
+  background: var(--control-hover-bg);
   color: var(--text);
 }
 .settings-content .plugin-workspace-actions > .settings-add-button {

@@ -1,6 +1,6 @@
 import { PanelOutlet, usePanelNavigation } from '../../shared/ui/PanelDock';
 import { FolderTree, MessageSquare, SquarePen } from 'lucide-react';
-import { Suspense, lazy, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react';
 import type { PiWorkspace } from '../layout/app-types';
 import { ToolPanelAnchor } from '../layout/ToolPanelLauncher';
 import type { TeamBot, TeamRoute, TeamThread, TeamThreadCreateInput } from '../../types/team';
@@ -26,11 +26,16 @@ import { shortPath } from './boards';
 import { changeStudioPage } from './pageTransition';
 import { invalidateSubagentProfiles } from '../../features/subagents/useSubagentProfiles';
 import { BoardViews, SpatialHeader } from './SpatialHeader';
+import { StudioSidebar } from './StudioSidebar';
+import { ScratchpadNavigation } from './Scratchpad';
+import { coverId } from './project-covers';
+import { useProjectCovers } from './ProjectCover';
 import { DesktopFoldersView } from './DesktopFoldersView';
 import { ProjectGalleryView } from './ProjectGalleryView';
 import { SpatialQuickDrawer, type LocationLink, type SwitchMode } from './SpatialQuickDrawer';
-import { CapabilitiesHub, capabilityNavigation, type CapabilityPages } from './CapabilitiesHub';
+import { CapabilitiesHub, CapabilitiesNavigation, capabilityNavigation, type CapabilityPages } from './CapabilitiesHub';
 import '../styles/spatial.css';
+import '../styles/project-gallery.css';
 import '../styles/page-transition.css';
 
 const ProjectFiles = lazy(() => import('./ProjectFiles'));
@@ -52,10 +57,12 @@ type SpatialStudioShellProps = {
   onSectionChange: (section: SidebarSection) => void;
   onTeamRoute: (route: TeamRoute) => void;
   onLocationChange?: (location: SpatialLocation) => void;
-  onCloseSettings: (options?: { restoreFocus?: boolean; navigate?: () => void }) => Promise<boolean>;
+  onCloseSettings: (options?: { restoreFocus?: boolean; navigate?: () => void; transition?: 'workspace' }) => Promise<boolean>;
   onCloseScratchpad: () => void;
   onNewScratchpad: () => void;
   settingsLinks: LocationLink[];
+  renderSettingsNavigation: (collapsed: boolean, toggle: (closed: boolean) => void) => ReactNode;
+  scratchHistoryList: ReactNode;
   scratchHistory: { active?: string | null; items: readonly { id: string; title?: string | null }[]; open: (id: string) => void };
   children: ReactNode;
   capabilityPages: CapabilityPages;
@@ -73,7 +80,7 @@ function pageSection(route: Page): SidebarSection {
 export function SpatialStudioShell({
   workspaces, loadingProjects, onAddProject, onRemoveProject, onReloadProjects, onOpenSettings, section, requestedProject, settingsOpen, shortcuts,
   onWorkspaceChange, onSectionChange, onTeamRoute, onLocationChange, onCloseSettings, onCloseScratchpad, onNewScratchpad,
-  settingsLinks, scratchHistory, capabilityPages, renderPluginsHub, renderPlans, renderHosts, renderMobile, children,
+  settingsLinks, renderSettingsNavigation, scratchHistory, scratchHistoryList, capabilityPages, renderPluginsHub, renderPlans, renderHosts, renderMobile, children,
 }: SpatialStudioShellProps) {
   const [route, setRoute] = useState<Page>(() => {
     const saved = readSpatialRoute();
@@ -83,18 +90,19 @@ export function SpatialStudioShell({
     const saved = readSpatialRoute();
     return saved.level === 'board' ? saved : readLastBoardRoute();
   });
+  const { covers, choose } = useProjectCovers(workspaces);
   const [loadingBoards, setLoadingBoards] = useState(true);
   const [threads, setThreads] = useState<TeamThread[]>([]);
   const [bots, setBots] = useState<TeamBot[]>([]);
   const [needsYouCount, setNeedsYouCount] = useState(0);
-  const [filesOpen, setFilesOpen] = useState<boolean | 'closing'>(false);
+  const [filesOpen, setFilesOpen] = useState(false);
   const [fileRequest, setFileRequest] = useState<{ cwd: string; path: string }>();
   const [switcher, setSwitcher] = useState<SwitchMode | null>(null);
   const { activate: activatePanel, activeLabel } = usePanelNavigation();
   const toggleFiles = useCallback(() => {
-    if (filesOpen !== true) setFilesOpen(true);
+    if (!filesOpen) setFilesOpen(true);
     else if (activeLabel !== '项目文件') activatePanel('项目文件');
-    else setFilesOpen('closing');
+    else setFilesOpen(false);
   }, [activatePanel, activeLabel, filesOpen]);
   const [needsYouOpen, setNeedsYouOpen] = useState(false);
   const [focusComposer, setFocusComposer] = useState(false);
@@ -365,9 +373,29 @@ export function SpatialStudioShell({
   }
   const fileTrigger = <button type="button" aria-label="项目文件" title={'项目文件 ' + formatShortcut(shortcuts.togglePanel)}
     className="spatial-icon-btn spatial-file-trigger" onClick={toggleFiles}
-    aria-pressed={filesOpen === true && activeLabel === '项目文件'} aria-controls="spatial-files">
+    aria-pressed={filesOpen && activeLabel === '项目文件'} aria-controls="spatial-files">
     <FolderTree size={16} />
   </button>;
+
+  function sidebarContent(): Pick<ComponentProps<typeof StudioSidebar>, 'name' | 'children'> | null {
+    switch (location.level) {
+      case 'board':
+        if (activeBoard?.kind === 'race_group') return null;
+        return { name: 'thread', children: <BoardViews route={location} board={activeBoard} onNavigate={navigate} /> };
+      case 'scratchpad':
+        return { name: 'scratch', children: <ScratchpadNavigation onNew={onNewScratchpad} history={scratchHistoryList} /> };
+      case 'capabilities':
+        return { name: 'capabilities', children: <CapabilitiesNavigation navigation={navigation} /> };
+      case 'settings':
+        return {
+          name: 'settings',
+          children: (closed, toggle) => <div className="spatial-settings-nav">{renderSettingsNavigation(closed, toggle)}</div>,
+        };
+      default:
+        return null;
+    }
+  }
+  const sidebar = sidebarContent();
 
   return (
     <div className="spatial-shell">
@@ -379,15 +407,23 @@ export function SpatialStudioShell({
         actions={location.level === 'project' ? fileTrigger : undefined} />
       <div className="spatial-workspace" data-page={location.level}>
         <ToolPanelAnchor />
+        {sidebar && <StudioSidebar {...sidebar} recentBoard={recentBoard} onNavigate={target => void visit(target)} onOpenSettings={visitSettings} />}
         {/* Preserve terminal, board and editor state while the content area shows another page. */}
         <div className="spatial-base" hidden={!!closePage}>
-          <BoardViews route={route} board={activeBoard} onNavigate={navigate} />
           <div className="spatial-body" data-page={route.level}>
             <PageRegion>
               {error && <div role="alert" className="spatial-error">{error}<button onClick={() => void refresh()}>重试</button></div>}
               {route.level === 'desktop' && (
-                <DesktopFoldersView workspaces={workspaces} threads={threads} loading={loadingProjects} loadingBoards={loadingBoards}
-                  onOpenProject={(cwd, compose) => { setFocusComposer(!!compose); void visit({ level: 'project', cwd }); }}
+                <DesktopFoldersView covers={covers} onChooseCover={choose} workspaces={workspaces} threads={threads} loading={loadingProjects} loadingBoards={loadingBoards}
+                  recentBoard={recentBoard}
+                  onOpenScratchpad={() => void visit({ level: 'scratchpad' })}
+                  onOpenCapabilities={() => void visit({ level: 'capabilities', tab: 'plugins' })}
+                  onOpenSettings={visitSettings}
+                  onOpenRecentBoard={recentBoard ? () => void visit(recentBoard.route) : undefined}
+                  onOpenProject={(cwd, compose) => {
+                    setFocusComposer(!!compose);
+                    void changeStudioPage('project', () => navigate({ level: 'project', cwd }));
+                  }}
                   onOpenBoard={t => void visit({ level: 'board', cwd: t.workspace, threadId: t.id, tab: 'board' })}
                   onAddProject={onAddProject}
                   onDeleteProject={onRemoveProject ? async (ws) => {
@@ -404,7 +440,8 @@ export function SpatialStudioShell({
                   } : undefined} />
               )}
               {route.level === 'project' && (
-                <ProjectGalleryView key={route.cwd} cwd={route.cwd} projectName={projectName || route.cwd}
+                <ProjectGalleryView key={route.cwd} cwd={route.cwd} projectName={projectName || shortPath(route.cwd)}
+                  cover={covers[coverId(route.cwd)]} onBack={() => void visit({ level: 'desktop' })}
                   threads={threads} bots={bots} loadingBoards={loadingBoards} drafts={drafts.current} focusComposer={focusComposer}
                   onOpenBoard={threadId => void visit({ level: 'board', cwd: route.cwd, threadId, tab: 'board' })}
                   onDeleteBoard={async (thread) => {
@@ -441,8 +478,8 @@ export function SpatialStudioShell({
             </PageRegion>
           </div>
           {filesOpen && 'cwd' in route && <Suspense fallback={null}>
-            <ProjectFiles visible={!closePage} key={route.cwd} cwd={route.cwd} request={fileRequest} consume={setFileRequest}
-              closing={filesOpen === 'closing'} onClose={() => setFilesOpen('closing')} onExited={() => setFilesOpen(false)} />
+            <ProjectFiles key={route.cwd} cwd={route.cwd} request={fileRequest} consume={setFileRequest}
+              onClose={() => setFilesOpen(false)} />
           </Suspense>}
         </div>
         {children}

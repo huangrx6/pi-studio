@@ -27,7 +27,10 @@
   overflow-x: auto;
   scrollbar-width: none;
 }
-.studio-statusbar [data-global-status] { order: 1; margin-inline-start: auto; }
+.studio-statusbar [data-global-status] { order: 1; }
+.studio-statusbar .extension-summaries > [data-global-status]:not([data-global-status] ~ [data-global-status]) {
+  margin-inline-start: auto;
+}
 .studio-statusbar :is(.extension-summary-item, .extension-status-chip, .runtime-status-trigger, .tools-window-entry):focus-visible { outline-offset: -2px; }
 
 .studio-statusbar :is(.extension-summary-item[data-global-status], .extension-status-chip, .runtime-status-trigger) {

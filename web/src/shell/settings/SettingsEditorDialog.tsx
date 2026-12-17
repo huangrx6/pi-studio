@@ -368,7 +368,7 @@ export function SettingsEditorDialog({
         <div className="skill-import-scope-copy">
           <span className="field-label-row">
             <span className="skill-import-label">生效范围</span>
-            <InfoHint label="全局技能写入 Studio 应用数据目录；项目技能写入所选工作区的 .pi-studio/skills。待导入目录必须直接包含 SKILL.md。" />
+            <InfoHint label={`全局技能写入 Weave 应用数据目录；项目技能写入所选工作区的 ${window.piApi.projectDataDir || '.weave'}/skills。待导入目录必须直接包含 SKILL.md。`} />
           </span>
           <p>{resourceScope === 'user' ? '所有工作区共享，安装后立即可用。' : '仅在所选工作区生效，安装后需信任。'}</p>
         </div>

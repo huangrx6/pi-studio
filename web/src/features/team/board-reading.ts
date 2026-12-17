@@ -1,4 +1,4 @@
-import type { BoardStyle, TeamThreadEvent } from '../../types/team';
+import type { TeamThreadEvent } from '../../types/team';
 import type { BoardHtmlCard } from './board-v2';
 
 
@@ -17,7 +17,6 @@ export type ReadingEdit = {
   metrics?: { outputTokens?: number; maxTokens?: number; completedBlocks?: number };
   ids: string[];
   kind?: 'diagram' | 'layout';
-  style?: BoardStyle;
   alt?: string;
   sourceHash?: string;
   texts?: string[];
@@ -109,10 +108,15 @@ function hasRenderedOpenUIContent(scene?: ReadingScene): boolean {
 export function latestReadingDiagram(event?: TeamThreadEvent): ReadingEdit | undefined {
   if (event?.payload?.boardPresentation === null) return undefined;
   const presentation = event?.payload?.boardPresentation as ReadingEdit | undefined;
-  if (presentation?.scene?.kind === 'openui' && hasRenderedOpenUIContent(presentation.scene)) return presentation;
+  const original = presentation?.scene?.kind === 'openui' && hasRenderedOpenUIContent(presentation.scene)
+    ? presentation : undefined;
+  if (original?.outcome === 'pending') return original;
+  // A successful manual redraw replaces the inline diagram for this answer.
+  // Failed/partial redraws leave the previous accepted version visible.
   const edits = readingEdits(event);
   for (let i = edits.length - 1; i >= 0; i--) {
     const edit = edits[i];
+    if (original && (edit.phase !== 'manual' || edit.outcome !== 'applied')) continue;
     if (
       edit.kind === 'diagram'
       && (edit.outcome === 'applied' || (edit.outcome === 'pending' && edit.scene?.kind === 'openui'))
@@ -122,21 +126,11 @@ export function latestReadingDiagram(event?: TeamThreadEvent): ReadingEdit | und
       return edit;
     }
   }
-  return undefined;
+  return original;
 }
 
 export function isReadingDiagramPending(event?: TeamThreadEvent): boolean {
   return readingEdits(event).some(edit => edit.outcome === 'pending');
-}
-
-export function resolveCardBoardStyle(event: TeamThreadEvent | undefined, fallback: BoardStyle = 'sketch'): BoardStyle {
-  const payloadStyle = event?.payload?.boardStyle;
-  if (payloadStyle === 'sketch' || payloadStyle === 'poster') return payloadStyle;
-  const readingCardStyle = (event?.payload?.readingCardState as { style?: unknown } | undefined)?.style;
-  if (readingCardStyle === 'sketch' || readingCardStyle === 'poster') return readingCardStyle;
-  const diagramStyle = latestReadingDiagram(event)?.style;
-  if (diagramStyle === 'sketch' || diagramStyle === 'poster') return diagramStyle;
-  return fallback;
 }
 
 export const READING_ACTIONS: Record<string, string> = {
@@ -315,12 +309,11 @@ export function publicAttempt(event: TeamThreadEvent): TeamThreadEvent {
   }
   return { ...event, payload: {
     stopped: p.stopped, interrupted: p.interrupted, error: p.error, hasAnswer: p.hasAnswer,
-    ...(p.boardStyle ? { boardStyle: p.boardStyle } : {}),
     // Preserve explicit null as well: undo must not revive a stale program.
     ...(p.boardPresentation !== undefined ? { boardPresentation: p.boardPresentation } : {}),
     ...(p.readingCardState ? { readingCardState: p.readingCardState } : {}),
     ...(finalContent ? { finalContent } : {}),
-    todos: p.todos, readingSnapshots: p.readingSnapshots, readingLog: p.readingLog, activity: readingTools([event]),
+    todos: p.todos, readingLog: p.readingLog, activity: readingTools([event]),
   } };
 }
 

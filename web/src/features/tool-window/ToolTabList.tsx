@@ -1,23 +1,13 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Blocks, Bot, Globe, Lock, SquareTerminal, X } from 'lucide-react';
+import { Bot, Globe, X } from 'lucide-react';
 import { ScrollableTabList } from '../../shared/ui/ScrollableTabList';
 import type { AgentTabStateProjection, ToolTab } from '../../types/tool-window';
-
-const icons = { browser: Globe, terminal: SquareTerminal, extension: Blocks };
 
 function originBadgeFor(tab: ToolTab, showOriginBadges: boolean, currentCwd?: string): string {
   if (tab.agentOwnerKey) {
     return tab.originWorkspaceName || tab.originTitle || '';
   }
-  if (tab.kind === 'extension') {
-    if (tab.contextLocked && tab.originWorkspaceName) return tab.originWorkspaceName;
-    return '';
-  }
-  if (tab.kind === 'terminal' && !tab.remoteHostId && showOriginBadges && tab.originWorkspaceName) {
-    const displayTitle = (tab.customTitle || tab.title).trim();
-    if (displayTitle !== tab.originWorkspaceName) return tab.originWorkspaceName;
-  }
-  if (tab.kind === 'browser' && showOriginBadges && tab.originWorkspaceName && currentCwd && tab.originCwd && tab.originCwd !== currentCwd) {
+  if (showOriginBadges && tab.originWorkspaceName && currentCwd && tab.originCwd && tab.originCwd !== currentCwd) {
     return tab.originWorkspaceName;
   }
   return '';
@@ -28,9 +18,7 @@ function originTooltipNote(tab: ToolTab): string {
   if (tab.agentOwnerKey && tab.originTitle) {
     parts.push(`来自会话「${tab.originTitle}」`);
   }
-  if (tab.contextLocked && tab.originWorkspaceName) {
-    parts.push(`已锁定项目：${tab.originWorkspaceName}`);
-  } else if (tab.originWorkspaceName) {
+  if (tab.originWorkspaceName) {
     parts.push(`项目：${tab.originWorkspaceName}`);
   }
   return parts.length > 0 ? ` · ${parts.join(' · ')}` : '';
@@ -87,11 +75,6 @@ export function ToolTabList({
 
   useEffect(() => {
     if (!editingId) return;
-    if (!tabs.some(tab => tab.id === editingId)) onCancelRename();
-  }, [editingId, tabs, onCancelRename]);
-
-  useEffect(() => {
-    if (!editingId) return;
     const target = tabs.find(tab => tab.id === editingId);
     if (!target) {
       onCancelRename();
@@ -117,9 +100,9 @@ export function ToolTabList({
     onCancelRename();
   }
 
-  return <ScrollableTabList activeId={active} visible={visible} className="tool-tab-list" role="navigation" label="工具标签页">
+  return <ScrollableTabList activeId={active} visible={visible} className="tool-tab-list" role="navigation" label="浏览器标签页">
     {tabs.map(tab => {
-      const Icon = tab.kind === 'browser' && tab.agentOwnerKey ? Bot : icons[tab.kind];
+      const Icon = tab.agentOwnerKey ? Bot : Globe;
       const current = active === tab.id;
       const editing = editingId === tab.id;
       const displayTitle = tab.customTitle || tab.title;
@@ -196,7 +179,6 @@ export function ToolTabList({
               {showInterrupted && <span className="tool-tab-interrupted">上次中断</span>}
               {originBadge && (
                 <span className="tool-tab-origin" aria-hidden="true">
-                  {tab.contextLocked && <Lock className="tool-tab-lock" />}
                   <span>{originBadge}</span>
                 </span>
               )}

@@ -9,6 +9,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
 const { getStudioDatabase } = require('../../core/studio-db.cjs');
+const { projectDataDirectory } = require('../../core/studio-paths.cjs');
 const { normalizeLanguage } = require('./catalog.cjs');
 
 const VALID_TRIGGER_MODES = new Set(['auto', 'hold', 'toggle']);
@@ -232,11 +233,11 @@ function listVocabulary({ workspacePath = '' } = {}, database) {
   return { global: globalRows, workspace: workspaceRows };
 }
 
-/** 读取项目共享词表 `.pi-studio/speech-vocabulary.json`（只读、可选）。 */
+/** 读取项目共享词表 `.weave/speech-vocabulary.json`（开发模式 `.weave-dev/`，只读、可选）。 */
 function readProjectSharedVocabulary(workspacePath) {
   const normalizedWorkspace = normalizeWorkspacePath(workspacePath);
   if (!normalizedWorkspace) return [];
-  const file = path.join(normalizedWorkspace, '.pi-studio', 'speech-vocabulary.json');
+  const file = projectDataDirectory(normalizedWorkspace, 'speech-vocabulary.json');
   try {
     const raw = fs.readFileSync(file, 'utf8');
     const parsed = JSON.parse(raw);
@@ -399,12 +400,12 @@ function deleteLocalModelRow(modelId, database) {
   return info.changes > 0;
 }
 
-/** 导出当前工作区词表到 `.pi-studio/speech-vocabulary.json`，方便团队随仓库共享。 */
+/** 导出当前工作区词表到 `.weave/speech-vocabulary.json`（开发模式 `.weave-dev/`），方便团队随仓库共享。 */
 function exportWorkspaceVocabularyToProject(workspacePath, database) {
   const normalizedWorkspace = normalizeWorkspacePath(workspacePath);
   if (!normalizedWorkspace) throw new Error('导出项目词表需要先打开一个工作区。');
   const { workspace } = listVocabulary({ workspacePath: normalizedWorkspace }, database);
-  const targetDir = path.join(normalizedWorkspace, '.pi-studio');
+  const targetDir = projectDataDirectory(normalizedWorkspace);
   const targetFile = path.join(targetDir, 'speech-vocabulary.json');
   fs.mkdirSync(targetDir, { recursive: true });
   const payload = {

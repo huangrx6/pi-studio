@@ -69,6 +69,7 @@ const SOURCE_OPTIONS: Array<{ value: RequestEventSourceKind | 'all'; label: stri
   { value: 'plan', label: '计划任务' },
   { value: 'compaction', label: '自动压缩' },
   { value: 'title', label: '自动命名' },
+  { value: 'diagram', label: '画板图解' },
   { value: 'other', label: '其他' },
 ];
 
@@ -193,9 +194,14 @@ export function RequestEventsSettings({
     if (!moreOpen && !currencyOpen && !exportOpen) return;
     const onPointer = (event: Event) => {
       const target = event.target as Node;
-      if (moreOpen && !moreRef.current?.contains(target)) setMoreOpen(false);
-      if (currencyOpen && !currencyRef.current?.contains(target)) setCurrencyOpen(false);
-      if (exportOpen && !exportRef.current?.contains(target)) setExportOpen(false);
+      // Select portals the listbox outside this panel. Its trigger still
+      // owns the list, so keep the panel mounted until option click fires.
+      const listId = target instanceof Element && target.closest('[role="listbox"]')?.id;
+      const inside = (panel: HTMLElement | null) => panel?.contains(target)
+        || (listId && panel?.querySelector(`[aria-controls="${CSS.escape(listId)}"]`));
+      if (moreOpen && !inside(moreRef.current)) setMoreOpen(false);
+      if (currencyOpen && !inside(currencyRef.current)) setCurrencyOpen(false);
+      if (exportOpen && !inside(exportRef.current)) setExportOpen(false);
     };
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
@@ -838,6 +844,7 @@ export function RequestEventsSettings({
                                 ? <span className={`req-cost-chip is-${cost.tone}`}>{cost.label}</span>
                                 : <span className="req-cost-value">{cost.label}</span>}
                             </span>
+                            <ChevronRight className="req-row-chevron" aria-hidden="true" />
                           </div>
                           <div className="req-event-secondary">
                             {event.usageIncomplete ? (
@@ -862,8 +869,6 @@ export function RequestEventsSettings({
                             )}
                           </div>
                         </div>
-
-                        <ChevronRight className="req-row-chevron" aria-hidden="true" />
                       </button>
                     );
                   })}
@@ -877,10 +882,11 @@ export function RequestEventsSettings({
                   const paginationTokens = buildPaginationItems(currentPage, totalPages);
                   return (
                     <footer className="request-events-footer">
-                      <div className="req-pagination-meta">
-                        <span>
-                          第 {formatExactTokens(rangeStart)}–{formatExactTokens(rangeEnd)} 条，共 {formatExactTokens(totalCount)} 条
-                        </span>
+                      <span className="req-pagination-summary">
+                        第 {formatExactTokens(rangeStart)}–{formatExactTokens(rangeEnd)} 条，共 {formatExactTokens(totalCount)} 条
+                      </span>
+
+                      <div className="req-pagination-controls">
                         <div className="req-page-size">
                           <Select
                             label="每页显示条数"
@@ -889,49 +895,49 @@ export function RequestEventsSettings({
                             onChange={(val) => changePageSize(Number(val))}
                           />
                         </div>
-                      </div>
 
-                      {totalPages > 1 && (
-                        <nav className="req-pagination-nav" aria-label="调用记录分页">
-                          <button
-                            type="button"
-                            className="req-page-btn"
-                            aria-label="上一页"
-                            title="上一页"
-                            disabled={loading || currentPage <= 1}
-                            onClick={() => goToPage(currentPage - 1)}
-                          >
-                            <ChevronLeft aria-hidden="true" />
-                          </button>
-                          {paginationTokens.map((token, idx) => (
-                            token === 'ellipsis' ? (
-                              <span key={`ellipsis-${idx}`} className="req-page-ellipsis" aria-hidden="true">…</span>
-                            ) : (
-                              <button
-                                key={token}
-                                type="button"
-                                className={`req-page-btn${token === currentPage ? ' is-active' : ''}`}
-                                aria-label={`第 ${token} 页`}
-                                aria-current={token === currentPage ? 'page' : undefined}
-                                disabled={loading}
-                                onClick={() => goToPage(token)}
-                              >
-                                {token}
-                              </button>
-                            )
-                          ))}
-                          <button
-                            type="button"
-                            className="req-page-btn"
-                            aria-label="下一页"
-                            title="下一页"
-                            disabled={loading || currentPage >= totalPages}
-                            onClick={() => goToPage(currentPage + 1)}
-                          >
-                            <ChevronRight aria-hidden="true" />
-                          </button>
-                        </nav>
-                      )}
+                        {totalPages > 1 && (
+                          <nav className="req-pagination-nav" aria-label="调用记录分页">
+                            <button
+                              type="button"
+                              className="req-page-btn"
+                              aria-label="上一页"
+                              title="上一页"
+                              disabled={loading || currentPage <= 1}
+                              onClick={() => goToPage(currentPage - 1)}
+                            >
+                              <ChevronLeft aria-hidden="true" />
+                            </button>
+                            {paginationTokens.map((token, idx) => (
+                              token === 'ellipsis' ? (
+                                <span key={`ellipsis-${idx}`} className="req-page-ellipsis" aria-hidden="true">…</span>
+                              ) : (
+                                <button
+                                  key={token}
+                                  type="button"
+                                  className={`req-page-btn${token === currentPage ? ' is-active' : ''}`}
+                                  aria-label={`第 ${token} 页`}
+                                  aria-current={token === currentPage ? 'page' : undefined}
+                                  disabled={loading}
+                                  onClick={() => goToPage(token)}
+                                >
+                                  {token}
+                                </button>
+                              )
+                            ))}
+                            <button
+                              type="button"
+                              className="req-page-btn"
+                              aria-label="下一页"
+                              title="下一页"
+                              disabled={loading || currentPage >= totalPages}
+                              onClick={() => goToPage(currentPage + 1)}
+                            >
+                              <ChevronRight aria-hidden="true" />
+                            </button>
+                          </nav>
+                        )}
+                      </div>
                     </footer>
                   );
                 })()}

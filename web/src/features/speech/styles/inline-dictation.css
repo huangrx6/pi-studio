@@ -222,15 +222,11 @@
   font-weight: var(--weight-semibold);
   cursor: pointer;
   white-space: nowrap;
-  transition: opacity 140ms ease, transform 120ms ease;
+  transition: opacity var(--motion-press);
 }
 
 .inline-dictation-bar .inline-dictation-commit:hover {
   opacity: .92;
-}
-
-.inline-dictation-bar .inline-dictation-commit:active {
-  transform: scale(.96);
 }
 
 .inline-dictation-bar .inline-dictation-ghost {

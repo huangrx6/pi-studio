@@ -10,6 +10,17 @@ const {
   parseOpenUIWithReason,
 } = require('../../electron/main/domains/team/board-openui.cjs');
 const { projectReading } = require('../../electron/main/domains/team/board-observer.cjs');
+const { OPENUI_REDRAW_PROMPT } = require('../../electron/main/core/openui-prompt.cjs');
+
+test('inline and manual diagrams share evidence rules and numeric component signatures', () => {
+  for (const prompt of [OPENUI_PROMPT, OPENUI_REDRAW_PROMPT]) {
+    assert.match(prompt, /CheckReport\(title: string, items: CheckItem\[\]\)/);
+    assert.match(prompt, /"passed" \| "failed" \| "untested" \| "blocked"/);
+    assert.match(prompt, /不能从计划、工具调用成功或未提及推断验证结果/);
+    assert.match(prompt, /MetricCompare\(beforeLabel: string, afterLabel: string, items: MetricChange\[\]\)/);
+    assert.match(prompt, /before: number \| null, after: number \| null/);
+  }
+});
 
 test('OPENUI_PROMPT targets official openuiChatLibrary Card root', () => {
   assert.match(OPENUI_PROMPT, /root = Card\(/);

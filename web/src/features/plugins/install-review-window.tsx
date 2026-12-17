@@ -1,8 +1,8 @@
+import '../../styles/app.css';
 import { createRoot } from 'react-dom/client';
 import { PluginInstallReview } from './PluginDetails';
 import { applyModalAppearance, useModalWindowReady, type ModalWindowAppearance } from '../../shared/lib/modal-window';
 import type { PluginInstallPreview } from '../../types/global';
-import '../../styles/app.css';
 import './styles/plugin-workspace.css';
 import './styles/plugin-settings.css';
 

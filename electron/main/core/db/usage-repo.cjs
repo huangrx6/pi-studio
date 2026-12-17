@@ -12,6 +12,8 @@ const {
   normalizeFxRate,
 } = require("../settings/pricing.cjs");
 const {
+  DIAGRAM_REQUEST_PREFIX,
+  diagramRequestPrefix,
   METRIC_REQUEST_HISTORY_LIMIT,
   PRICING_STATUS_SET,
   REQUEST_EVENTS_LIMIT,
@@ -273,7 +275,19 @@ class UsageRepo {
       clauses.push('e.model_id = ?');
       params.push(filter.modelId.trim());
     }
-    if (typeof filter.conversationId === 'string' && filter.conversationId.trim()) {
+    if (filter.threadTargets && typeof filter.threadTargets === 'object') {
+      const targetClauses = ['e.conversation_public_id = ?', 'e.conversation_public_id LIKE ?'];
+      params.push(filter.threadTargets.exactPrefix, filter.threadTargets.likePattern);
+      if (Array.isArray(filter.threadTargets.publicIds) && filter.threadTargets.publicIds.length > 0) {
+        targetClauses.push(`e.conversation_public_id IN (${filter.threadTargets.publicIds.map(() => '?').join(', ')})`);
+        params.push(...filter.threadTargets.publicIds);
+      }
+      if (Array.isArray(filter.threadTargets.durableIds) && filter.threadTargets.durableIds.length > 0) {
+        targetClauses.push(`e.conversation_id IN (${filter.threadTargets.durableIds.map(() => '?').join(', ')})`);
+        params.push(...filter.threadTargets.durableIds);
+      }
+      clauses.push(`(${targetClauses.join(' OR ')})`);
+    } else if (typeof filter.conversationId === 'string' && filter.conversationId.trim()) {
       const cid = filter.conversationId.trim();
       clauses.push('(e.conversation_public_id = ? OR e.conversation_id = ?)');
       params.push(cid, cid);
@@ -282,7 +296,10 @@ class UsageRepo {
       clauses.push('e.workspace = ?');
       params.push(filter.workspace);
     }
-    if (typeof filter.sourceKind === 'string' && REQUEST_EVENT_SOURCE_KINDS.has(filter.sourceKind)) {
+    if (filter.sourceKind === 'diagram' || filter.sourceKind === 'other') {
+      clauses.push(`e.source_kind = 'other' AND e.request_id ${filter.sourceKind === 'other' ? 'NOT ' : ''}GLOB ?`);
+      params.push(DIAGRAM_REQUEST_PREFIX + '*');
+    } else if (typeof filter.sourceKind === 'string' && REQUEST_EVENT_SOURCE_KINDS.has(filter.sourceKind)) {
       clauses.push('e.source_kind = ?');
       params.push(filter.sourceKind);
     }
@@ -489,56 +506,47 @@ class UsageRepo {
     return normalizeRequestEventRow(row);
   }
 
-  listTurnRequestEvents({ conversationId, taskIds = [], fromAt, toAt, limit = 32 } = {}) {
+  listTurnRequestEvents({ conversationId, boardEventId, taskIds = [], fromAt, toAt, limit = 32 } = {}) {
     const cid = typeof conversationId === 'string' ? conversationId.trim() : '';
-    if (!cid) return [];
+    const answer = typeof boardEventId === 'string' ? boardEventId.trim() : '';
+    if (!cid && !answer) return [];
     const safeLimit = Number.isSafeInteger(limit) ? Math.max(1, Math.min(100, limit)) : 32;
     const cleanTaskIds = Array.isArray(taskIds)
       ? [...new Set(taskIds.map((v) => String(v ?? '').trim()).filter(Boolean))]
       : [];
-    if (cleanTaskIds.length > 0) {
+    const select = (where, params, order = 'ASC') => this.db.prepare(`
+        SELECT
+          e.*,
+          c.title AS live_conversation_title,
+          (c.public_id IS NOT NULL) AS conversation_exists,
+          EXISTS (
+            SELECT 1 FROM weave_conversation_request_traces t
+            WHERE t.conversation_id = e.trace_conversation_key
+              AND t.request_id = e.trace_request_id
+          ) AS has_trace
+        FROM weave_request_events e
+        LEFT JOIN weave_conversations c ON c.public_id = e.conversation_public_id
+        WHERE ${where}
+        ORDER BY e.started_at ${order}, e.request_id ${order}
+        LIMIT ?
+      `).all(...params, safeLimit);
+    const scope = '(e.conversation_public_id = ? OR e.conversation_id = ?)';
+    let rows = [];
+    if (cid && cleanTaskIds.length > 0) {
       const placeholders = cleanTaskIds.map(() => '?').join(', ');
-      const byTask = this.db.prepare(`
-        SELECT
-          e.*,
-          c.title AS live_conversation_title,
-          (c.public_id IS NOT NULL) AS conversation_exists,
-          EXISTS (
-            SELECT 1 FROM weave_conversation_request_traces t
-            WHERE t.conversation_id = e.trace_conversation_key
-              AND t.request_id = e.trace_request_id
-          ) AS has_trace
-        FROM weave_request_events e
-        LEFT JOIN weave_conversations c ON c.public_id = e.conversation_public_id
-        WHERE (e.conversation_public_id = ? OR e.conversation_id = ?)
-          AND e.durable_task_id IN (${placeholders})
-        ORDER BY e.started_at ASC, e.request_id ASC
-        LIMIT ?
-      `).all(cid, cid, ...cleanTaskIds, safeLimit);
-      if (byTask.length > 0) return byTask.map(normalizeRequestEventRow);
+      rows = select(`${scope} AND e.durable_task_id IN (${placeholders})`, [cid, cid, ...cleanTaskIds]);
     }
-    if (Number.isFinite(Number(fromAt)) && Number.isFinite(Number(toAt))) {
-      const byWindow = this.db.prepare(`
-        SELECT
-          e.*,
-          c.title AS live_conversation_title,
-          (c.public_id IS NOT NULL) AS conversation_exists,
-          EXISTS (
-            SELECT 1 FROM weave_conversation_request_traces t
-            WHERE t.conversation_id = e.trace_conversation_key
-              AND t.request_id = e.trace_request_id
-          ) AS has_trace
-        FROM weave_request_events e
-        LEFT JOIN weave_conversations c ON c.public_id = e.conversation_public_id
-        WHERE (e.conversation_public_id = ? OR e.conversation_id = ?)
-          AND e.started_at >= ?
-          AND e.started_at <= ?
-        ORDER BY e.started_at ASC, e.request_id ASC
-        LIMIT ?
-      `).all(cid, cid, Number(fromAt) - 2_000, Number(toAt) + 5_000, safeLimit);
-      return byWindow.map(normalizeRequestEventRow);
+    if (cid && !rows.length && Number.isFinite(Number(fromAt)) && Number.isFinite(Number(toAt))) {
+      // A delayed redraw can overlap a different answer's time window.
+      rows = select(`${scope} AND e.started_at BETWEEN ? AND ? AND e.request_id NOT GLOB ?`,
+        [cid, cid, Number(fromAt) - 2_000, Number(toAt) + 5_000, DIAGRAM_REQUEST_PREFIX + '*']);
     }
-    return [];
+    if (answer) {
+      const redraws = select("e.source_kind = 'other' AND e.request_id GLOB ?", [diagramRequestPrefix(answer) + '*'], 'DESC');
+      rows.push(...redraws);
+      rows.sort((a, b) => a.started_at - b.started_at);
+    }
+    return rows.map(normalizeRequestEventRow);
   }
 
   listRequestEventConversations({ query = '', workspace, limit = 80 } = {}) {
@@ -666,7 +674,7 @@ class UsageRepo {
       `).run(requestId.slice(0, 320), at);
       if (Number(inserted.changes) === 0) return false;
       this.db.prepare(addDailyUsage).run(
-        usageWorkspace(this.db, input.conversationId),
+        input.workspace || usageWorkspace(this.db, input.conversationId),
         day,
         providerId,
         modelId,

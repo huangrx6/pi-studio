@@ -20,6 +20,7 @@ const {
   conversationSnapshot,
   conversationTodo,
   conversationTodoHistory,
+  conversationTodoHistoryDelete,
   conversationRequestTrace,
   createConversation,
   editConversation,
@@ -404,6 +405,7 @@ function registerConversationIpc() {
     conversationRequestTrace(id, requestId)
   ));
   ipcMain.handle('pi:conversation-todo-history', (_event, options) => conversationTodoHistory(options));
+  ipcMain.handle('pi:conversation-todo-history-delete', (_event, options) => conversationTodoHistoryDelete(options));
   ipcMain.handle('pi:conversation-todo', async (_event, id) => conversationTodo(id));
   ipcMain.handle('pi:conversation-snapshot', async (_event, id) => conversationSnapshot(id));
 

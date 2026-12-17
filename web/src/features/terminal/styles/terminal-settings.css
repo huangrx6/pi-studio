@@ -147,7 +147,7 @@
   margin: var(--space-2) 0 var(--space-4);
   border: 1px solid var(--divider);
   border-radius: var(--radius-control);
-  background: var(--terminal-bg, var(--surface));
+  background: var(--terminal-bg, var(--studio-chrome));
   color: var(--terminal-fg, var(--text));
   overflow: hidden;
 }
@@ -157,7 +157,7 @@
   gap: var(--space-2);
   padding: var(--space-2) var(--space-3);
   border-bottom: 1px solid color-mix(in srgb, var(--terminal-fg, var(--text)) 10%, transparent);
-  background: color-mix(in srgb, var(--terminal-fg, var(--text)) 4%, var(--terminal-bg, var(--surface)));
+  background: color-mix(in srgb, var(--terminal-fg, var(--text)) 4%, var(--terminal-bg, var(--studio-chrome)));
   color: color-mix(in srgb, var(--terminal-fg, var(--muted)) 72%, transparent);
   font: var(--font-description);
 }
@@ -230,7 +230,7 @@
   padding: 0 var(--space-1);
   border-radius: var(--radius-tag);
   background: var(--terminal-green, var(--terminal-ansi-green));
-  color: var(--terminal-bg, var(--surface));
+  color: var(--terminal-bg, var(--studio-chrome));
   font-weight: var(--weight-semibold);
 }
 
@@ -241,7 +241,7 @@
   height: 14px;
   flex: none;
   border-radius: var(--radius-tag);
-  background: var(--terminal-bg, var(--surface));
+  background: var(--terminal-bg, var(--studio-chrome));
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 20%, transparent);
 }
 .terminal-settings-swatch::after {
@@ -454,6 +454,7 @@
 
 /* 管理会话面板 */
 .terminal-sessions-box {
+  margin-bottom: calc(var(--settings-group-inset) - var(--space-1));
   border: 1px solid var(--divider);
   border-radius: var(--radius-control);
   background: var(--surface-subtle);

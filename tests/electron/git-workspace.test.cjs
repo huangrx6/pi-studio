@@ -53,6 +53,16 @@ test('Git workspace status reports branch, commit, dirty counts and worktree ide
   assert.equal(childStatus.worktree.path, child);
 });
 
+test('Git workspace status omits the placeholder HEAD before the first commit', async t => {
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'weave-git-initial-')));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  git(root, ['init', '-q', '-b', 'main']);
+  const status = await getGitWorkspaceStatus(root);
+  assert.equal(status.available, true);
+  assert.equal(status.branch, 'main');
+  assert.equal(status.commit, null);
+});
+
 test('Git workspace status degrades safely outside a repository', async () => {
   const directory = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'pi-studio-no-git-')));
   const status = await getGitWorkspaceStatus(directory);

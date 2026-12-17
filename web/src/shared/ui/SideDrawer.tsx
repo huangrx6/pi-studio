@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { Maximize2, Minimize2, Pin, PinOff, X, type LucideIcon } from 'lucide-react';
+import { Maximize2, Minimize2, X, type LucideIcon } from 'lucide-react';
 import { isComposingKey, restoreDismissedFocus } from '../lib/keyboard-navigation';
 import { usePanelWidth } from './usePanelWidth';
 import { RightPanelGrip } from './RightPanelGrip';
@@ -11,6 +11,7 @@ import '../styles/side-drawer.css';
 
 export type SideDrawerClose = (afterClose?: () => void) => void;
 export type SideDrawerProps = {
+  id?: string;
   label: string;
   icon?: LucideIcon;
   itemKey?: string;
@@ -20,7 +21,8 @@ export type SideDrawerProps = {
   customHeader?: boolean;
   onClose: () => void;
   beforeClose?: () => boolean | Promise<boolean>;
-  children: ReactNode | ((controls: { requestClose: SideDrawerClose }) => ReactNode);
+  beforeEscape?: (controls: { expanded: boolean; toggleSize: () => void }) => boolean;
+  children: ReactNode | ((controls: { requestClose: SideDrawerClose; expanded: boolean }) => ReactNode);
 };
 
 const Tools = createContext<ReactNode>(null);
@@ -43,21 +45,11 @@ function resolvePanelHighlightTarget(trigger: HTMLElement | null): HTMLElement |
   return trigger;
 }
 
-const FLOATING_PREF_KEY = 'studio.detail.floating';
-
-function readFloatingPreference(): boolean {
-  try {
-    return localStorage.getItem(FLOATING_PREF_KEY) === 'true';
-  } catch {
-    return false;
-  }
-}
-
 /** A single persistent portal target lets resizing switch presentation without remounting a form. */
-export function SideDrawer({ label, icon: Icon, itemKey, size = 'md', expandWidth, className = '', customHeader, onClose, beforeClose, children }: SideDrawerProps) {
+export function SideDrawer({ id, label, icon: Icon, itemKey, size = 'md', expandWidth, className = '', customHeader, onClose, beforeClose, beforeEscape, children }: SideDrawerProps) {
   const [container] = useState(() => document.createElement('div'));
   const [nested] = useState(() => !!document.activeElement?.closest('dialog:modal'));
-  const [floating, setFloating] = useState(readFloatingPreference);
+  const floating = false;
   const [expanded, setExpanded] = useState(false);
   const [narrow, setNarrow] = useState(() => window.innerWidth <= 1040);
   const [closing, setClosing] = useState(false);
@@ -71,8 +63,8 @@ export function SideDrawer({ label, icon: Icon, itemKey, size = 'md', expandWidt
   const origin = useRef<HTMLElement | null>(null);
   const width = usePanelWidth(true, 'studio.detail.' + size, size === 'lg' ? 480 : 420);
   const busy = useRef(false);
-  const latest = useRef({ onClose, beforeClose });
-  latest.current = { onClose, beforeClose };
+  const latest = useRef({ onClose, beforeClose, beforeEscape });
+  latest.current = { onClose, beforeClose, beforeEscape };
 
   const dismiss = useCallback(() => {
     if (busy.current) return;
@@ -147,45 +139,35 @@ export function SideDrawer({ label, icon: Icon, itemKey, size = 'md', expandWidt
     };
   }, [container, host, shown, blocking, label, itemKey]);
 
+  const rememberBounds = usePanelMotion(frameRef, expanded, closing, () => {
+    latest.current.onClose();
+    afterExit.current?.();
+  });
+  const toggleSize = useCallback(() => {
+    if (busy.current) return;
+    rememberBounds();
+    setExpanded(value => !value);
+  }, [rememberBounds]);
+
   useLayoutEffect(() => {
     if (!shown) return;
     const escape = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || event.defaultPrevented || isComposingKey(event)) return;
       if (document.querySelector('dialog:modal, [popover]:popover-open, [role="menu"], [data-status-popover="open"]')) return;
       event.preventDefault();
+      if (latest.current.beforeEscape?.({ expanded, toggleSize })) return;
       requestClose();
     };
     window.addEventListener('keydown', escape);
     return () => window.removeEventListener('keydown', escape);
-  }, [shown, requestClose]);
-
-  const rememberBounds = usePanelMotion(frameRef, expanded, closing, () => {
-    latest.current.onClose();
-    afterExit.current?.();
-  });
-  const toggleSize = () => {
-    if (busy.current) return;
-    rememberBounds();
-    setExpanded(value => !value);
-  };
-  const toggleFloating = () => {
-    setFloating(value => {
-      const next = !value;
-      try { localStorage.setItem(FLOATING_PREF_KEY, String(next)); } catch { /* ignore */ }
-      return next;
-    });
-  };
+  }, [shown, requestClose, expanded, toggleSize]);
   const panelStyle = { '--panel-width': width.panelWidth + 'px' } as CSSProperties;
   const toggle = expanded ? '还原面板' : '放大面板';
-  const pin = floating ? '固定到右侧' : '悬浮显示';
-  const tools = !page && <>
-    {!blocking && <button type="button" className="icon-button" title={pin} aria-label={pin} onClick={toggleFloating}>
-      {floating ? <Pin /> : <PinOff />}
-    </button>}
+  const tools = !page && (
     <button type="button" className="icon-button" title={toggle} aria-label={toggle} aria-pressed={expanded} onClick={toggleSize}>
       {expanded ? <Minimize2 /> : <Maximize2 />}
     </button>
-  </>;
+  );
 
   return <>
     <span hidden ref={marker} />
@@ -204,7 +186,7 @@ export function SideDrawer({ label, icon: Icon, itemKey, size = 'md', expandWidt
         data-closing={closing || undefined}
         style={panelStyle}>
         {!blocking && <RightPanelGrip label="调整详情宽度" {...width} />}
-        <aside role={blocking ? undefined : 'dialog'} tabIndex={-1} className={('pi-side-drawer ' + className).trim()}
+        <aside id={id} role={blocking ? undefined : 'dialog'} tabIndex={-1} className={('pi-side-drawer ' + className).trim()}
           data-page={expanded || page || undefined}
           data-expanded={expandedModal || undefined}
           aria-label={label} ref={panel}>
@@ -213,7 +195,7 @@ export function SideDrawer({ label, icon: Icon, itemKey, size = 'md', expandWidt
             <strong>{label}</strong>{tools}
             <button type="button" className="icon-button" aria-label="关闭详情" onClick={() => requestClose()}><X /></button>
           </header>}
-          {typeof children === 'function' ? children({ requestClose }) : children}
+          {typeof children === 'function' ? children({ requestClose, expanded }) : children}
         </aside>
       </div>
     </Tools.Provider>, container)}

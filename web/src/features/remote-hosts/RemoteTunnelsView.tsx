@@ -601,7 +601,7 @@ export function RemoteTunnelsView({
           disabled={hosts.length === 0}
           onClick={handleCreate}
         >
-          <Plus aria-hidden="true" /> 新建映射
+          <Plus aria-hidden="true" />新建映射
         </button>
       </div>
 
@@ -615,7 +615,7 @@ export function RemoteTunnelsView({
               className="settings-save"
               onClick={handleCreate}
             >
-              <Plus aria-hidden="true" /> 新建映射
+              <Plus aria-hidden="true" />新建映射
             </button>
           ) : undefined}
         />

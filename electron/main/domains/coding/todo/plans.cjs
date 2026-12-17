@@ -69,6 +69,10 @@ function planDetails(plan, conversationId, nextId, completedTaskIds) {
   };
 }
 
+function deletedPlanSet(index) {
+  return new Set(Array.isArray(index?.deletedPlanIds) ? index.deletedPlanIds : []);
+}
+
 async function readTodoDetails(durable, reader, conversationId, context) {
   const tokens = todoContracts(durable);
   const [index, live, goal] = await Promise.all([tokens.index, tokens.live, tokens.goal]
@@ -79,7 +83,7 @@ async function readTodoDetails(durable, reader, conversationId, context) {
   const goalPlan = matchingPlan(index, 'goal', goalOwner(goal));
   const selectedGoal = index.selection?.turnId === turnId && index.selection?.scope === 'goal';
   const id = !turnId || selectedGoal ? goalPlan : turnPlan;
-  if (!id) return undefined;
+  if (!id || deletedPlanSet(index).has(id)) return undefined;
   const plan = await reader.snapshot(tokens.plans, conversationId, String(id), context);
   return plan && planDetails(plan, conversationId, index.nextId);
 }
@@ -94,10 +98,12 @@ async function readTodoHistory(durable, reader, conversationId, options, context
     .map(token => reader.snapshot(token, conversationId, context)));
   const currentTurn = matchingPlan(index, 'turn', runTurnId(live));
   const currentGoal = matchingPlan(index, 'goal', goalOwner(goal));
+  const deleted = deletedPlanSet(index);
   const start = Math.min(cursor ?? Infinity, index?.count ?? 0);
-  const end = Math.max(0, start - limit);
   const items = [];
-  for (let id = start; id > end; id--) {
+  let id = start;
+  for (; id >= 1 && items.length < limit; id--) {
+    if (deleted.has(id)) continue;
     const plan = id === 1 && index.legacy ? index.legacy
       : await reader.snapshot(tokens.plans, conversationId, String(id), context);
     if (!plan) throw new Error('任务历史暂时无法读取，请重试');
@@ -106,7 +112,50 @@ async function readTodoHistory(durable, reader, conversationId, options, context
     const lifecycle = plan.scope === 'legacy' ? 'unknown' : id === currentOwner ? 'open' : 'ended';
     items.push({ ...planDetails(plan, conversationId, index.nextId), lifecycle });
   }
-  return { items, nextCursor: end || null };
+  let nextCursor = null;
+  for (; id >= 1; id--) {
+    if (!deleted.has(id)) {
+      nextCursor = id;
+      break;
+    }
+  }
+  return { items, nextCursor };
+}
+
+async function deleteTodoHistory(durable, committer, conversationId, options = {}, context) {
+  const { planId } = options;
+  if (planId !== undefined && (!Number.isSafeInteger(Number(planId)) || Number(planId) < 1)) {
+    throw new Error('任务清单编号无效');
+  }
+  const tokens = todoContracts(durable);
+  return committer.commit(async tx => {
+    const index = await tx.doc(tokens.index, conversationId);
+    const total = Number(index.count || 0);
+    const deleted = deletedPlanSet(index);
+    let deletedCount = 0;
+    if (planId !== undefined) {
+      const targetId = Number(planId);
+      if (targetId <= total && !deleted.has(targetId)) {
+        deleted.add(targetId);
+        deletedCount = 1;
+      }
+      if (index.turn?.id === targetId) delete index.turn;
+      if (index.goal?.id === targetId) delete index.goal;
+      if (targetId === 1 && index.legacy) delete index.legacy;
+    } else {
+      for (let id = 1; id <= total; id++) {
+        if (!deleted.has(id)) {
+          deleted.add(id);
+          deletedCount += 1;
+        }
+      }
+      delete index.turn;
+      delete index.goal;
+      delete index.legacy;
+    }
+    index.deletedPlanIds = [...deleted].sort((a, b) => a - b);
+    return { deletedCount };
+  }, context);
 }
 
 async function executePlanAction(durable, api, args, applyMutation, context) {
@@ -190,4 +239,4 @@ function planDetailsSeed(plan) {
   })) };
 }
 
-module.exports = { TODO_DOC_KIND, TODO_SCHEMA_VERSION, executePlanAction, readTodoDetails, readTodoHistory };
+module.exports = { TODO_DOC_KIND, TODO_SCHEMA_VERSION, deleteTodoHistory, executePlanAction, readTodoDetails, readTodoHistory };

@@ -115,7 +115,7 @@ export function GeneralSettings({
         </SettingRow>
         <SettingRow
           label={trayLabel}
-          description={windows ? '开启后，关闭主窗口会收起到托盘，后台任务可继续运行。' : '在菜单栏显示 Studio 图标，便于快速回到会话。'}
+          description={windows ? '开启后，关闭主窗口会收起到托盘，后台任务可继续运行。' : '在菜单栏显示 Weave 图标，便于快速回到会话。'}
         >
           <button
             type="button"

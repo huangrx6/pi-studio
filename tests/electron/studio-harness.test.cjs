@@ -366,9 +366,9 @@ test('global instructions lead project files from the nearest project root to cw
   const child = path.join(root, 'packages', 'app');
   fs.mkdirSync(child, { recursive: true });
   fs.writeFileSync(path.join(root, '.git'), 'gitdir: /fixture/worktree');
-  fs.mkdirSync(path.join(root, '.pi-studio'));
+  fs.mkdirSync(path.join(root, '.weave'));
   fs.writeFileSync(path.join(root, 'AGENTS.md'), 'root rule');
-  fs.writeFileSync(path.join(root, '.pi-studio', 'AGENTS.md'), 'root studio rule');
+  fs.writeFileSync(path.join(root, '.weave', 'AGENTS.md'), 'root studio rule');
   fs.writeFileSync(path.join(child, 'AGENTS.md'), 'child rule');
   const result = await projectContext(child);
   assert.equal(await projectRoot(child), root);
@@ -386,7 +386,7 @@ test('project instruction discovery stops at the nearest project boundary', asyn
   fs.mkdirSync(cwd, { recursive: true });
   fs.writeFileSync(path.join(outer, '.git'), 'gitdir: /fixture/outer');
   fs.writeFileSync(path.join(outer, 'AGENTS.md'), 'outer rule');
-  fs.mkdirSync(path.join(inner, '.pi-studio'));
+  fs.mkdirSync(path.join(inner, '.weave'));
   fs.writeFileSync(path.join(inner, 'AGENTS.md'), 'inner rule');
 
   const files = await projectInstructionFiles(cwd);

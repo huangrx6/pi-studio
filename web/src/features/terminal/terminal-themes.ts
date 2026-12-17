@@ -142,6 +142,11 @@ export function normalizeHexColor(value: unknown): string {
   return '';
 }
 
+function rgbChannelsToHex([r, g, b]: [number, number, number]): string {
+  const clamp = (value: number) => Math.min(255, Math.max(0, Math.round(value)));
+  return `#${[r, g, b].map((channel) => clamp(channel).toString(16).padStart(2, '0')).join('')}`;
+}
+
 function parseRgbChannels(value: string | undefined): [number, number, number] | null {
   if (!value) return null;
   const trimmed = value.trim();
@@ -153,9 +158,39 @@ function parseRgbChannels(value: string | undefined): [number, number, number] |
       parseInt(hex.slice(5, 7), 16),
     ];
   }
-  const rgb = /^rgba?\(\s*(\d{1,3})\s*[,\s]\s*(\d{1,3})\s*[,\s]\s*(\d{1,3})/i.exec(trimmed);
-  if (!rgb) return null;
-  return [Number(rgb[1]), Number(rgb[2]), Number(rgb[3])];
+  const rgb = /^rgba?\(\s*(\d{1,3}(?:\.\d+)?)\s*[,\s]\s*(\d{1,3}(?:\.\d+)?)\s*[,\s]\s*(\d{1,3}(?:\.\d+)?)/i.exec(trimmed);
+  if (rgb) {
+    return [Number(rgb[1]), Number(rgb[2]), Number(rgb[3])];
+  }
+  const srgb = /^color\(\s*srgb\s+([-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?)\s+([-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?)\s+([-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?)(?:\s*\/\s*[\d.]+%?)?\s*\)$/i.exec(trimmed);
+  if (srgb) {
+    return [
+      Math.round(Math.min(1, Math.max(0, Number(srgb[1]))) * 255),
+      Math.round(Math.min(1, Math.max(0, Number(srgb[2]))) * 255),
+      Math.round(Math.min(1, Math.max(0, Number(srgb[3]))) * 255),
+    ];
+  }
+  return null;
+}
+
+/**
+ * 把 CSS 颜色值或表达式（如 `var(--studio-chrome)` / `color-mix(...)`）解析为 `#rrggbb`，
+ * 避免直接传给 xterm 或 `<input type="color">` 时不被识别。
+ */
+export function resolveCssColorToHex(cssValue: string, fallback = ''): string {
+  const trimmed = cssValue.trim();
+  if (!trimmed) return fallback;
+  const direct = parseRgbChannels(trimmed);
+  if (direct) return rgbChannelsToHex(direct);
+  if (typeof document === 'undefined' || !document.body) return fallback;
+  const probe = document.createElement('div');
+  probe.style.cssText = 'position:absolute;left:-9999px;top:0;width:0;height:0;pointer-events:none;';
+  probe.style.backgroundColor = trimmed;
+  document.body.appendChild(probe);
+  const computed = getComputedStyle(probe).backgroundColor;
+  probe.remove();
+  const parsed = parseRgbChannels(computed);
+  return parsed ? rgbChannelsToHex(parsed) : fallback;
 }
 
 function relativeLuminance(channels: [number, number, number]): number {
@@ -289,11 +324,12 @@ export function composeTerminalColors({
 export function studioTerminalTheme(): ITheme {
   const rootStyle = getComputedStyle(document.documentElement);
   const token = (name: string) => rootStyle.getPropertyValue(name).trim();
+  const background = resolveCssColorToHex('var(--studio-chrome)', token('--surface'));
   return {
-    background: token('--surface'),
+    background,
     foreground: token('--text'),
     cursor: token('--accent'),
-    cursorAccent: token('--surface'),
+    cursorAccent: background,
     selectionBackground: token('--surface-active'),
     black: token('--terminal-ansi-black'),
     red: token('--terminal-ansi-red'),

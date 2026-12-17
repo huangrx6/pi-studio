@@ -263,13 +263,17 @@
 
 .pcal-spot-btn.is-primary {
   flex: 1;
-  border-color: var(--text);
-  background: var(--text);
-  color: var(--bg);
+  border-color: var(--button-bg);
+  background: var(--button-bg);
+  color: var(--on-button);
+  transition: filter var(--transition-fast);
 }
 
-.pcal-spot-btn.is-primary:hover {
-  opacity: 0.88;
+.pcal-spot-btn.is-primary:hover:not(:disabled) {
+  border-color: var(--button-bg);
+  background: var(--button-bg);
+  color: var(--on-button);
+  filter: brightness(1.08);
 }
 
 .pcal-spotlight-empty {

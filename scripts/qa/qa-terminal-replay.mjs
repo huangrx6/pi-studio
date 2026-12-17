@@ -67,7 +67,7 @@ try {
     result.stages.push({ name, ...state }); await page.screenshot({ path: path.join(output, `${name}.png`), animations: 'disabled' });
   };
   await capture('01-live');
-  const terminal = page.locator('.tool-tab:has(.lucide-square-terminal) button').first();
+  const terminal = page.locator('.tool-rail-btn:has(.lucide-square-terminal)').first();
   const selectOther = async () => {
     await page.getByRole('button', {name:'新建工具标签页', exact:true}).click();
     await page.getByRole('menuitem', {name:'打开起始页', exact:true}).click();

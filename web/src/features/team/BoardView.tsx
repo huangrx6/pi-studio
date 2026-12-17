@@ -435,7 +435,8 @@ export function BoardView({
       setChoice({ id: r.id, elementId: ev.actionId || ev.label, label: ev.label, revision: rev });
       setTarget({ roundId: r.id, answerEventId, quote: false, focus: ev.label.slice(0, 240), revision: rev });
       setCustomContextIds(null);
-      setFollowUpDraft(ev.prompt || `请围绕「${ev.label}」进一步展开说明`);
+      const prompt = ev.prompt || `请围绕「${ev.label}」进一步展开说明`;
+      setFollowUpDraft(draft => !draft.trim() ? prompt : draft.endsWith(prompt) ? draft : draft + '\n' + prompt);
       input.current?.focus();
       return;
     }
@@ -552,6 +553,7 @@ export function BoardView({
       : { answerEventId: r.turnId };
     return { id: r.id, parents: r.parentId ? [r.parentId] : [], title,
       body: <BoardTurn key={r.id} threadId={detail.thread.id} cwd={detail.thread.workspace} round={r} live={roundLive}
+        changes={current && diff?.threadId === detail.thread.id && diff.files.length ? { files: diff.files, open: onOpenDiff } : undefined}
         turnEvent={turnEvent}
         title={title} onOpenFile={onOpenFile} onSource={() => onOpenChat(r.turnId || r.id)}
         onInspectRequests={turnEvent && onInspectRequests ? () => onInspectRequests(turnEvent) : undefined}

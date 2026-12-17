@@ -229,10 +229,18 @@ try {
   await page.getByRole('option', { name: /小占比模型 B/ }).click();
   const todayCell = usage().locator('.usage-heat-cell').last(); await todayCell.focus();
   assert.match(await todayCell.getAttribute('aria-label'), /1 tokens|1 Token/);
+  const detail = usage().locator('.usage-day-detail');
+  const dayEvents = detail.getByRole('button', { name: /调用记录/ });
+  const detailHeight = await detail.evaluate(node => node.offsetHeight);
+  assert.ok(await dayEvents.isEnabled());
   const day = await todayCell.getAttribute('data-date'); await todayCell.press('ArrowUp');
   assert.notEqual(await page.evaluate(() => document.activeElement?.getAttribute('data-date')), day);
   assert.equal(await usage().locator('.usage-heat-cell[tabindex="0"]').count(), 1);
+  assert.ok(await dayEvents.isDisabled());
+  assert.equal(await detail.evaluate(node => node.offsetHeight), detailHeight, 'days without requests keep the same height');
   await page.keyboard.press('End'); assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('data-date')), day);
+  assert.ok(await dayEvents.isEnabled());
+  assert.equal(await detail.evaluate(node => node.offsetHeight), detailHeight);
   const chooseMixRange = async name => {
     await usage().getByRole('button', { name: '模型分布时间范围', exact: true }).click();
     await page.getByRole('option', { name, exact: true }).click();

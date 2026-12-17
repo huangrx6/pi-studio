@@ -693,7 +693,7 @@ test('live data sources require ui.data, a runtime entry and same-extension data
 test('project extensions are reported as untrusted by default', (t) => {
   const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'pi-studio-project-extensions-'));
   t.after(() => fs.rmSync(cwd, { recursive: true, force: true }));
-  const directory = path.join(cwd, '.pi-studio', 'extensions', 'demo.extension');
+  const directory = path.join(cwd, '.weave', 'extensions', 'demo.extension');
   fs.mkdirSync(directory, { recursive: true });
   fs.writeFileSync(
     path.join(directory, 'pi-studio.extension.json'),
@@ -712,7 +712,7 @@ test('settings report every skipped extension by its display name after the firs
   t.after(() => fs.rmSync(cwd, { recursive: true, force: true }));
   function addExtension(number) {
     const id = 'sample-' + String(number).padStart(3, '0');
-    const dir = path.join(cwd, '.pi-studio', 'extensions', id);
+    const dir = path.join(cwd, '.weave', 'extensions', id);
     fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(path.join(dir, 'pi-studio.extension.json'), JSON.stringify(manifest({ id, name: '测试扩展 ' + number })));
   }
@@ -756,7 +756,7 @@ test('an extension with only ui.settings contributes its own settings without a 
 test('project extension trust is invalidated when code changes without a version bump', (t) => {
   const { getStudioDatabase } = require('../../electron/main/core/studio-db.cjs');
   const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'pi-studio-project-trust-'));
-  const directory = path.join(cwd, '.pi-studio', 'extensions', 'trust-fingerprint');
+  const directory = path.join(cwd, '.weave', 'extensions', 'trust-fingerprint');
   const id = 'project:trust-fingerprint';
   fs.mkdirSync(directory, { recursive: true });
   fs.writeFileSync(
@@ -844,7 +844,7 @@ test('upgrading an installed side panel preserves its package digest and exposes
 test('submission-time integrity verification unloads changed project extensions and dependents once', async (t) => {
   const { getStudioDatabase } = require('../../electron/main/core/studio-db.cjs');
   const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'pi-studio-project-runtime-integrity-'));
-  const root = path.join(cwd, '.pi-studio', 'extensions');
+  const root = path.join(cwd, '.weave', 'extensions');
   const baseDirectory = path.join(root, 'runtime-base');
   const consumerDirectory = path.join(root, 'runtime-consumer');
   const baseId = 'project:runtime-base';
@@ -1259,7 +1259,7 @@ test('scan reports a manifest symlink escape instead of loading it', (t) => {
     fs.rmSync(cwd, { recursive: true, force: true });
     fs.rmSync(outside, { force: true });
   });
-  const directory = path.join(cwd, '.pi-studio', 'extensions', 'demo.extension');
+  const directory = path.join(cwd, '.weave', 'extensions', 'demo.extension');
   fs.mkdirSync(directory, { recursive: true });
   fs.writeFileSync(outside, JSON.stringify(manifest()));
   fs.symlinkSync(outside, path.join(directory, 'pi-studio.extension.json'));
@@ -1753,7 +1753,7 @@ test('reconcileStudioExtensionsForWorkspace skips reload between workspaces with
   const workspaceWithProjectExt = path.join(root, 'workspace-c');
   fs.mkdirSync(workspaceA, { recursive: true });
   fs.mkdirSync(workspaceB, { recursive: true });
-  const projectExtDir = path.join(workspaceWithProjectExt, '.pi-studio', 'extensions', 'local-ext');
+  const projectExtDir = path.join(workspaceWithProjectExt, '.weave', 'extensions', 'local-ext');
   fs.mkdirSync(projectExtDir, { recursive: true });
   fs.writeFileSync(path.join(projectExtDir, 'pi-studio.extension.json'), JSON.stringify(manifest({
     id: 'local-ext',
@@ -1802,7 +1802,7 @@ test('reconcileStudioExtensionsForWorkspace skips reload between workspaces with
 test('durable extension prompt sections coerce null and empty strings to undefined to preserve prompt caching', async (t) => {
   const { getStudioDatabase } = require('../../electron/main/core/studio-db.cjs');
   const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'studio-ext-sections-'));
-  const extDir = path.join(cwd, '.pi-studio', 'extensions', 'null-section-ext');
+  const extDir = path.join(cwd, '.weave', 'extensions', 'null-section-ext');
   const id = 'project:null-section-ext';
   fs.mkdirSync(extDir, { recursive: true });
   fs.writeFileSync(path.join(extDir, 'pi-studio.extension.json'), JSON.stringify(manifest({

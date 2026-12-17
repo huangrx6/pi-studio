@@ -1,3 +1,5 @@
+import { SecretPicker } from '../secrets/SecretPicker';
+import { insertMcpSecret } from './mcp-secret-input';
 import { Accordion } from '../../shared/ui/Accordion';
 import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { LoadingIndicator } from '../../shared/ui/LoadingState';
@@ -36,12 +38,24 @@ export function McpEditorFields({ draft, setDraft, editing, mcpTesting, settings
   testResult: McpConnectionTestResult | null;
   oauth?: McpEditorOAuth | null;
 }) {
+  const fieldRef = useRef<HTMLTextAreaElement>(null);
+  const [insertError, setInsertError] = useState('');
   const stdio = draft.transport === 'stdio';
   const configured = Boolean((stdio && draft.cwd) || draft.description || draft.toolExposure || (draft.timeoutSeconds && draft.timeoutSeconds !== '60'));
   const [advancedOpen, setAdvancedOpen] = useState(configured);
   const [oauthLocked, setOAuthLocked] = useState(false);
   const update = <K extends keyof McpEditorDraft>(key: K, value: McpEditorDraft[K]) => setDraft(current => ({ ...current, [key]: value }));
   const clearSecrets = stdio ? draft.clearEnv : draft.clearHeaders;
+  function insertReference(reference: string) {
+    const field = fieldRef.current;
+    if (!field || clearSecrets) return;
+    const result = insertMcpSecret(field.value, field.selectionStart, field.selectionEnd, reference, stdio);
+    setInsertError(result ? '' : '请把光标放到要引用密钥的值中，或另起一行填写字段名。');
+    field.focus();
+    if (!result) return;
+    update(stdio ? 'env' : 'headers', result.text);
+    requestAnimationFrame(() => field.setSelectionRange(result.caret, result.caret));
+  }
   const showOAuth = Boolean(editing && !stdio && oauth);
   return <div className="plugin-flat-form mcp-editor-fields">
     <section className="plugin-flat-section" aria-label="基本信息">
@@ -71,12 +85,17 @@ export function McpEditorFields({ draft, setDraft, editing, mcpTesting, settings
         <div className={`settings-field ${stdio ? 'mcp-connection-field' : 'field-wide'}`}>
           <span className="settings-field-heading"><label htmlFor={stdio ? 'mcp-env' : 'mcp-headers'}>{stdio ? '环境变量' : 'HTTP Headers'}</label>
             <InfoHint label={stdio
-              ? '每行 KEY=value；支持 ${ENV_VAR} 引用。Studio 只传入 PATH、HOME 等运行所需变量，不会自动透传 shell 密钥；编辑时 KEY= 可保留已保存值。值只保存在主进程的加密存储中。'
-              : '每行 Header=value；支持 ${ENV_VAR} 引用。页面只接收 Header 名称，已保存的值不会回显；编辑时 Header= 可保留已保存值。'} />
+              ? '每行 KEY=value，支持 ${ENV_VAR} 和 {{secret:NAME}}。编辑时 KEY= 保留原值。请仅向可信命令传入密钥。'
+              : '每行 Header=value，支持 ${ENV_VAR} 和 {{secret:NAME}}。编辑时 Header= 保留原值。请核对目标地址。'} />
           </span>
-          <textarea id={stdio ? 'mcp-env' : 'mcp-headers'} disabled={clearSecrets} value={stdio ? draft.env : draft.headers}
-            onChange={event => update(stdio ? 'env' : 'headers', event.target.value)} rows={3}
+          <textarea ref={fieldRef} spellCheck={false} id={stdio ? 'mcp-env' : 'mcp-headers'} disabled={clearSecrets} value={stdio ? draft.env : draft.headers}
+            onChange={event => { setInsertError(''); update(stdio ? 'env' : 'headers', event.target.value); }} rows={3}
             placeholder={stdio ? 'TOKEN=值\nBASE_URL=${BASE_URL}' : 'Authorization=Bearer ${TOKEN}\nX-API-Key=...'} />
+          <div className="secret-field-controls">
+            <SecretPicker disabled={clearSecrets || settingsBusy} onPick={insertReference} />
+            <small>在等号后插入引用，留空行可自动补全{stdio ? '变量名' : ' Authorization'}。</small>
+          </div>
+          {insertError && <small role="alert">{insertError}</small>}
           {editing && <>
             <label className="mcp-editor-secret-clear"><input type="checkbox" checked={clearSecrets} onChange={event => update(stdio ? 'clearEnv' : 'clearHeaders', event.target.checked)} />{stdio ? '清除全部已保存环境变量' : '清除全部已保存 Headers'}</label>
             {clearSecrets && <small className="mcp-editor-clear-note">保存或测试时将使用空{stdio ? '环境变量配置' : ' Headers 配置'}，上方输入不会生效。</small>}

@@ -1,6 +1,7 @@
 /**
- * Lightweight browser vault: site passwords (safeStorage) and contact profiles.
- * Passwords never leave main as plaintext except for explicit reveal/copy IPC.
+ * Lightweight browser password vault backed by OS safeStorage.
+ * Passwords never leave main as plaintext except for explicit reveal IPC
+ * or same-origin autofill directly into the guest webContents.
  */
 const { getStudioDatabase } = require('../../../core/studio-db.cjs');
 const {
@@ -13,7 +14,6 @@ const {
 } = require('../../secrets/index.cjs');
 
 const PASSWORDS_KEY = 'studio.browser.passwords';
-const CONTACTS_KEY = 'studio.browser.contacts';
 
 function nextId(prefix) {
   return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
@@ -38,17 +38,6 @@ function projectPassword(row, { includeSecret = false } = {}) {
     note: row.note || '',
     updatedAt: row.updatedAt || 0,
     ...(includeSecret ? { password: row.password || '' } : {}),
-  };
-}
-
-function projectContact(row) {
-  return {
-    id: row.id,
-    name: row.name || '',
-    phone: row.phone || '',
-    email: row.email || '',
-    address: row.address || '',
-    updatedAt: row.updatedAt || 0,
   };
 }
 
@@ -105,29 +94,6 @@ async function writePasswords(rows, db = getStudioDatabase()) {
     : encryptValue(normalized);
   db.setSetting(PASSWORDS_KEY, envelope);
   return normalized;
-}
-
-function readContacts(db = getStudioDatabase()) {
-  return db.getSettingWithRecovery(CONTACTS_KEY, [], (value) => {
-    if (!Array.isArray(value)) return [];
-    return value
-      .filter((row) => row && typeof row === 'object')
-      .map((row) => projectContact({
-        id: String(row.id || nextId('ct')),
-        name: String(row.name || '').slice(0, 120),
-        phone: String(row.phone || '').slice(0, 60),
-        email: String(row.email || '').slice(0, 200),
-        address: String(row.address || '').slice(0, 400),
-        updatedAt: Number(row.updatedAt) || Date.now(),
-      }))
-      .slice(0, 100);
-  });
-}
-
-function writeContacts(rows, db = getStudioDatabase()) {
-  const next = (Array.isArray(rows) ? rows : []).map(projectContact).slice(0, 100);
-  db.setSetting(CONTACTS_KEY, next);
-  return next;
 }
 
 async function listBrowserPasswords() {
@@ -332,44 +298,107 @@ async function revealBrowserPassword(id) {
   return { ok: true, password: projectPassword(row, { includeSecret: true }) };
 }
 
-function listBrowserContacts() {
-  return { ok: true, contacts: readContacts() };
-}
-
-function upsertBrowserContact(input = {}) {
-  const name = String(input.name || '').trim().slice(0, 120);
-  if (!name) throw new Error('需要联系人姓名');
-  const rows = readContacts();
-  const id = input.id ? String(input.id) : nextId('ct');
-  const nextRow = projectContact({
-    id,
-    name,
-    phone: String(input.phone || '').trim(),
-    email: String(input.email || '').trim(),
-    address: String(input.address || '').trim(),
-    updatedAt: Date.now(),
+function buildAutofillScript(credentials) {
+  const payload = JSON.stringify({
+    username: String(credentials.username || ''),
+    password: String(credentials.password || ''),
   });
-  const index = rows.findIndex((row) => row.id === id);
-  if (index >= 0) rows[index] = nextRow;
-  else rows.unshift(nextRow);
-  return { ok: true, contact: nextRow, contacts: writeContacts(rows) };
+  return `(() => {
+    const creds = ${payload};
+    const isVisible = (el) => {
+      if (!el || el.disabled || el.readOnly) return false;
+      const style = window.getComputedStyle(el);
+      if (style.display === 'none' || style.visibility === 'hidden' || Number(style.opacity) === 0) return false;
+      const rect = el.getBoundingClientRect();
+      return rect.width > 0 && rect.height > 0;
+    };
+    const setNativeValue = (el, val) => {
+      const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')?.set;
+      if (setter) setter.call(el, val);
+      else el.value = val;
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+      el.dispatchEvent(new Event('change', { bubbles: true }));
+    };
+    const allInputs = Array.from(document.querySelectorAll('input'));
+    const passwordInputs = allInputs.filter((el) => el.type === 'password' && isVisible(el));
+    const passwordInput = passwordInputs.find((el) => el === document.activeElement) || passwordInputs[0] || null;
+    const isUserCandidate = (el) => {
+      if (!isVisible(el)) return false;
+      const type = String(el.type || 'text').toLowerCase();
+      if (!['text', 'email', 'tel', ''].includes(type)) return false;
+      const hint = [el.name, el.id, el.autocomplete, el.placeholder, el.getAttribute('aria-label')].filter(Boolean).join(' ').toLowerCase();
+      if (/search|otp|code|captcha|verify|coupon/.test(hint)) return false;
+      return true;
+    };
+    let userInput = null;
+    if (passwordInput) {
+      const scope = passwordInput.form ? Array.from(passwordInput.form.querySelectorAll('input')) : allInputs;
+      const idx = scope.indexOf(passwordInput);
+      for (let i = idx - 1; i >= 0; i -= 1) {
+        if (isUserCandidate(scope[i])) {
+          userInput = scope[i];
+          break;
+        }
+      }
+    } else {
+      const candidates = allInputs.filter(isUserCandidate);
+      userInput = candidates.find((el) => {
+        const hint = [el.name, el.id, el.autocomplete, el.placeholder].filter(Boolean).join(' ').toLowerCase();
+        return /user|email|login|account|phone|mobile|id/.test(hint);
+      }) || null;
+    }
+    let filledUsername = false;
+    let filledPassword = false;
+    if (userInput && creds.username) {
+      userInput.focus();
+      setNativeValue(userInput, creds.username);
+      filledUsername = true;
+    }
+    if (passwordInput && creds.password) {
+      passwordInput.focus();
+      setNativeValue(passwordInput, creds.password);
+      filledPassword = true;
+    }
+    return { filledUsername, filledPassword };
+  })()`;
 }
 
-function removeBrowserContact(id) {
-  const rows = readContacts().filter((row) => row.id !== String(id || ''));
-  return { ok: true, contacts: writeContacts(rows) };
+async function autofillBrowserPassword(id, targetContents) {
+  if (!targetContents || targetContents.isDestroyed?.()) {
+    throw new Error('浏览器标签尚未就绪');
+  }
+  const currentUrl = typeof targetContents.getURL === 'function' ? targetContents.getURL() : '';
+  const currentOrigin = normalizeOrigin(currentUrl);
+  if (!currentOrigin || !/^https?:\/\//i.test(currentOrigin)) {
+    throw new Error('当前页面不支持密码填充');
+  }
+  await promptBiometricIfRequired('自动填充已保存的浏览器密码');
+  const rows = await readUnlockedPasswords();
+  const row = rows.find((item) => item.id === String(id || ''));
+  if (!row) throw new Error('找不到该密码');
+  if (row.origin !== currentOrigin) {
+    throw new Error('当前页面来源与保存的密码不匹配，已取消填充');
+  }
+  const result = await targetContents.executeJavaScript(buildAutofillScript(row), true);
+  if (!result || (!result.filledUsername && !result.filledPassword)) {
+    throw new Error('当前页面未检测到可填充的登录输入框');
+  }
+  return {
+    ok: true,
+    username: row.username,
+    filledUsername: Boolean(result.filledUsername),
+    filledPassword: Boolean(result.filledPassword),
+  };
 }
 
 module.exports = {
+  autofillBrowserPassword,
   clearAllBrowserPasswords,
   getBiometricStatus,
   importBrowserPasswordsCsv,
-  listBrowserContacts,
   listBrowserPasswords,
   parsePasswordsCsv,
-  removeBrowserContact,
   removeBrowserPassword,
   revealBrowserPassword,
-  upsertBrowserContact,
   upsertBrowserPassword,
 };

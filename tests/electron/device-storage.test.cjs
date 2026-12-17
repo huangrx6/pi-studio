@@ -45,7 +45,7 @@ test('counts application data by category, with nested client data, project sett
     file(studio, 'plugins/extension/tool', 5), file(studio, 'background-media/image.jpg', 9),
     file(studio, 'browser-downloads/report.pdf', 1), file(studio, 'shell/data', 2),
     file(sources.client, 'Local State', 19), file(sources.session, 'Cache/index', 23),
-    file(project, '.pi-studio/skills/SKILL.md', 29), file(project, 'source.ts', 500),
+    file(project, '.weave/skills/SKILL.md', 29), file(project, 'source.ts', 500),
     file(studio, 'plugin-data/extension/data/scene.json', 4),
   ]);
   await fs.link(files[3], path.join(studio, 'attachments', 'second-name'));
@@ -104,7 +104,7 @@ test('merged profiles keep browser data separate in the breakdown, and links and
   await file(legacy, 'placeholder', 100);
   const unsafeProject = path.join(base, 'unsafe-project');
   await fs.mkdir(unsafeProject);
-  await fs.symlink(legacy, path.join(unsafeProject, '.pi-studio'), 'junction');
+  await fs.symlink(legacy, path.join(unsafeProject, '.weave'), 'junction');
   sources.projects = [unsafeProject, legacy];
   sources.worktrees = [sources.home, sources.appData, path.parse(base).root];
   const result = await service.snapshot();
@@ -119,15 +119,15 @@ test('Windows profiles preserve native names, merge case variants and distinguis
   const home = p.join('C:\\', 'Users', '小林');
   const appData = p.join('Z:\\', 'Roaming 配置');
   const client = p.join(appData, 'Pi Studio');
-  const studio = p.join(home, '.pi-studio');
+  const studio = p.join(home, '.weave');
   const share = '\\\\nas\\studio share';
   const roots = [p.join(share, 'Pi-Studio-worktrees'), p.join('E:\\', 'Pi-Studio-worktrees')];
   const specs = storageLocations({ home, appData, studio, client, session: client.toUpperCase(),
     database: p.join('D:\\', '数据', 'studio.sqlite'), projects: [home, p.join('D:\\', '研发')], worktrees: roots }, p);
   assert.deepEqual(specs.map(({ kind, name, place }) => [kind, name, place]), [
-    ['studio', '.pi-studio', '个人文件夹'], ['client', 'Pi Studio', '应用数据文件夹'],
+    ['studio', '.weave', '个人文件夹'], ['client', 'Pi Studio', '应用数据文件夹'],
     ['worktrees', 'Pi-Studio-worktrees', '网络位置'], ['worktrees', 'Pi-Studio-worktrees', 'E:'],
-    ['project', '.pi-studio', '研发'], ['database', 'studio.sqlite', 'D:'],
+    ['project', '.weave', '研发'], ['database', 'studio.sqlite', 'D:'],
   ]);
   assert.equal(new Set(specs.map(row => row.id)).size, specs.length);
 });

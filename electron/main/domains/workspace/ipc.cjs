@@ -9,7 +9,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { getStudioDatabase } = require('../../core/studio-db.cjs');
 const { getWindow, DEFAULT_CWD } = require('../../core/state.cjs');
-const { studioDataDirectory } = require('../../core/studio-paths.cjs');
+const { projectDataDirectory, studioDataDirectory } = require('../../core/studio-paths.cjs');
 const {
   workspaceFile,
   searchWorkspaceFiles,
@@ -55,7 +55,7 @@ function containedByRoot(root, target) {
 
 /**
  * Installed skills live outside registered project workspaces (e.g. ~/.weave/skills,
- * ~/.agents/skills, ~/.weave/plugins/<id>/skills, or <workspace>/.pi-studio/skills).
+ * ~/.agents/skills, ~/.weave/plugins/<id>/skills, or <workspace>/.weave/skills).
  * Allow read-only inspection for skill directories inside those roots or
  * explicitly linked from the user's shared skill directory.
  */
@@ -83,7 +83,7 @@ function isRegisteredSkillDirectory(cwd) {
   }
   for (const ws of workspaces) {
     if (typeof ws !== 'string' || !path.isAbsolute(ws)) continue;
-    roots.push(path.join(ws, '.pi-studio', 'skills'));
+    roots.push(projectDataDirectory(ws, 'skills'));
     roots.push(path.join(ws, '.agents', 'skills'));
   }
   for (const root of roots) {

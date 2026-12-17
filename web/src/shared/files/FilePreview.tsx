@@ -53,6 +53,8 @@ export type FilePreviewProps = {
   sourceView?: SourceView;
   currentEdit?: () => FilePreviewProps['savedEdit'];
   sourceOnOpen?: boolean;
+  /** Format the rendered document without changing the source, clipboard or editor. */
+  markdownPreview?: (text: string) => string;
   onEdit?: () => void;
   savedEdit?: {base:FilePreviewResult;text:string};
   onDraftEdit?: (draft?:{base:FilePreviewResult;text:string})=>void;
@@ -247,6 +249,7 @@ export function FilePreview(props: FilePreviewProps) {
 function FilePreviewContent({
   toolbarHost,
   file: latestFile,
+  markdownPreview,
   loading = false,
   emptyTitle = '选择一个文件',
   emptyDescription = '',
@@ -350,7 +353,8 @@ function FilePreviewContent({
       {emptyDescription && <p>{emptyDescription}</p>}
     </div>;
   } else {
-    body = <PreviewBody file={file} format={format} mode={activeMode} text={draft} onOpenExternal={onOpenExternal}
+    body = <PreviewBody file={file} format={format} mode={activeMode} onOpenExternal={onOpenExternal}
+      text={format === 'markdown' && activeMode === 'preview' && markdownPreview ? markdownPreview(draft) : draft}
       source={value => <Suspense fallback={<LoadingState variant="panel">正在加载源码编辑器…</LoadingState>}>
         <SourceEditor path={file.path} label={`${file.name} 源码编辑器`} text={value} editing={editing && activeMode === 'source' && !saving}
           lineNumbers={showLineNumbers} view={activeMode === 'source' ? sourceView : undefined}

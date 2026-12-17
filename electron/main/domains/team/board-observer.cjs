@@ -5,12 +5,15 @@
 // official OpenUI Lang (@openuidev/react-ui) directly in a single pass.
 const { createHash, randomUUID } = require('node:crypto');
 const { getTeamSettings } = require('./team-store.cjs');
-const { getThread, getThreadEvent, listThreadEvents, updateThreadEvent } = require('./team-thread-store.cjs');
+const { getThread, getThreadEvent, listThreadEvents, nativeAnswerSession, updateThreadEvent } = require('./team-thread-store.cjs');
+const { METRICS_EXTENSION_ID, recordBoardDiagramRequest } = require('../usage/index.cjs');
+const { getStudioDatabase } = require('../../core/studio-db.cjs');
 const { redactToolSecrets } = require('../secrets/index.cjs');
 const { redactDrawingText } = require('./board-records.cjs');
 const { compileBoardHtmlDiagram, parseBoardHtmlCard, projectBoardHtmlCard } = require('./board-html-card.cjs');
-const { OPENUI_PROMPT, parseOpenUI, parseOpenUIWithReason, MAX_BYTES } = require('./board-openui.cjs');
-const { enabledRuntimeModel, getStudioModelsRuntime } = require('../models/index.cjs');
+const { OPENUI_REDRAW_PROMPT } = require('../../core/openui-prompt.cjs');
+const { parseOpenUI, parseOpenUIWithReason, MAX_BYTES } = require('./board-openui.cjs');
+const { enabledRuntimeModel, getStudioModelsRuntime, splitModelRef } = require('../models/index.cjs');
 const { projectBoardPresentation } = require('./board-evolution-service.cjs');
 const { extractAnswerText } = require('./board-answer.cjs');
 
@@ -35,29 +38,20 @@ function logObserverEvent(level, eventName, message, { model, meta }) {
   } catch { /* best effort */ }
 }
 
-function trackMilestones() {
-  let previous;
-  let checklist = '';
-  const records = [];
-  return (live, now = Date.now()) => {
-    const tools = live.steps.reduce((n, step) => n + Number(step.kind === 'tool'), 0);
-    const chars = live.text.length;
-    const list = JSON.stringify(live.todos || []);
-    const changed = live.todos && checklist !== list;
-    const due = !previous ? tools > 0 || chars >= 120 || changed
-      : changed || tools >= previous.tools + 5 || (chars >= previous.chars + 200 && now - previous.at > 15_000);
-    if (!due) return undefined;
-    if (live.todos) checklist = list;
-    previous = {
-      at: now,
-      tools,
-      chars,
-      hash: digest(live.text),
-      ...(live.todos ? { tasks: live.todos.length, done: live.todos.filter(t => ['completed', 'done'].includes(t.status)).length } : {}),
-    };
-    records.push(previous);
-    return records.slice();
-  };
+// Retain at most the latest applied diagram plus the latest attempt record so
+// repeated manual redraws never accumulate unbounded OpenUI blobs or noise.
+function compactReadingLog(entries) {
+  if (!Array.isArray(entries) || entries.length <= 1) return Array.isArray(entries) ? entries : [];
+  const last = entries[entries.length - 1];
+  if (last && last.outcome === 'applied') return [last];
+  let latestApplied = null;
+  for (let i = entries.length - 2; i >= 0; i--) {
+    if (entries[i]?.outcome === 'applied') {
+      latestApplied = entries[i];
+      break;
+    }
+  }
+  return latestApplied ? [latestApplied, last] : [last];
 }
 
 function compose(recipe, sources) {
@@ -141,6 +135,37 @@ function state(threadId, id) {
   return { key, event, events, log };
 }
 
+function beginRedrawRequest(threadId, answerId, record, model) {
+  try {
+    if (getStudioDatabase().getExtension(METRICS_EXTENSION_ID)?.enabled === false) return;
+    const thread = getThread(threadId);
+    if (!thread) return;
+    const ref = splitModelRef(record.model);
+    const conversationId = nativeAnswerSession(threadId, answerId);
+    const at = Date.now();
+    const started = performance.now();
+    let ttftMs;
+    let response;
+    return {
+      firstToken() { ttftMs ??= performance.now() - started; },
+      received(message) {
+        if (!message) return;
+        response = { usage: message.usage, stopReason: message.stopReason, providerResponseId: message.responseId };
+      },
+      finish(outcome, outputChars) {
+        const durationMs = performance.now() - started;
+        recordBoardDiagramRequest({
+          answerId, redrawId: record.id, thread, conversationId,
+          providerId: ref?.provider || model.provider, modelId: ref?.modelId || model.id, api: model.api,
+          at, finishedAt: at + durationMs, durationMs, ttftMs, outcome, outputChars, ...response,
+        });
+      },
+    };
+  } catch {
+    // A missing analytics store must not block generation.
+  }
+}
+
 async function generateManualOpenUI(threadId, id, notify, { timeoutMs = OBSERVER_TIMEOUT_MS } = {}) {
   const settings = getTeamSettings();
   if (!settings.boardAutoDraw || settings.boardModelRef === 'local') {
@@ -181,6 +206,7 @@ async function generateManualOpenUI(threadId, id, notify, { timeoutMs = OBSERVER
   };
 
   let record;
+  let request;
   let recordPersisted = false;
   let outcome = 'failed';
   let patch;
@@ -195,18 +221,12 @@ async function generateManualOpenUI(threadId, id, notify, { timeoutMs = OBSERVER
       return { ok: false, reason: 'no_model' };
     }
 
-    const threadStyle = getThread(threadId)?.boardStyle;
-    const cardStyle = event.payload?.boardStyle === 'poster' || event.payload?.boardStyle === 'sketch'
-      ? event.payload.boardStyle
-      : (threadStyle === 'poster' ? 'poster' : 'sketch');
-
     record = {
       at: Date.now(),
       id: randomUUID(),
       model: ref,
       phase: 'manual',
       kind: 'diagram',
-      style: cardStyle,
       ids: inputPack.ids,
       hashes: [inputPack.sourceHash],
       sourceHash: inputPack.sourceHash,
@@ -225,14 +245,14 @@ async function generateManualOpenUI(threadId, id, notify, { timeoutMs = OBSERVER
       return { ok: false, reason: 'skipped' };
     }
 
-    updateThreadEvent(id, { payload: { readingLog: [...(fresh.event.payload?.readingLog || []), record] } });
+    updateThreadEvent(id, { payload: { readingLog: compactReadingLog([...(fresh.event.payload?.readingLog || []), record]) } });
     recordPersisted = true;
     token.recordId = record.id;
     notify();
     throwIfAborted();
 
     const callContext = {
-      systemPrompt: OPENUI_PROMPT,
+      systemPrompt: OPENUI_REDRAW_PROMPT,
       messages: [{ role: 'user', content: JSON.stringify(safe), timestamp: Date.now() }],
     };
     const callOptions = {
@@ -243,6 +263,7 @@ async function generateManualOpenUI(threadId, id, notify, { timeoutMs = OBSERVER
     };
 
     if (typeof models.streamSimple === 'function') {
+      request = beginRedrawRequest(threadId, id, record, model);
       const stream = models.streamSimple(model, callContext, callOptions);
       let receivedBytes = 0;
       let lastPushAt = 0;
@@ -277,10 +298,16 @@ async function generateManualOpenUI(threadId, id, notify, { timeoutMs = OBSERVER
           throwIfAborted();
           if (step.done) break;
           const ev = step.value;
+          if (ev.type === 'error') {
+            request?.received(ev.error);
+            throw new Error('OpenUI provider failed');
+          }
           if (ev.type === 'thinking_delta') {
+            if (ev.delta) request?.firstToken();
             activity();
             if (!token.stage) { token.stage = 'thinking'; notify(); }
           } else if (ev.type === 'text_delta' && ev.delta) {
+            request?.firstToken();
             activity();
             if (token.stage !== 'drawing') { token.stage = 'drawing'; }
             receivedBytes += Buffer.byteLength(ev.delta, 'utf8');
@@ -291,6 +318,7 @@ async function generateManualOpenUI(threadId, id, notify, { timeoutMs = OBSERVER
             textBuf += ev.delta;
             publish();
           } else if (ev.type === 'done' && ev.message) {
+            request?.received(ev.message);
             const finalText = ev.message.content?.filter(b => b.type === 'text').map(b => b.text).join('') || '';
             if (finalText.length > textBuf.length) textBuf = finalText;
           }
@@ -299,8 +327,11 @@ async function generateManualOpenUI(threadId, id, notify, { timeoutMs = OBSERVER
         clearTrailing();
       }
     } else if (typeof models.completeSimple === 'function') {
+      request = beginRedrawRequest(threadId, id, record, model);
       const response = await Promise.race([aborted, models.completeSimple(model, callContext, callOptions)]);
+      request?.received(response);
       throwIfAborted();
+      if (response?.stopReason === 'error' || response?.stopReason === 'aborted') throw new Error('OpenUI provider failed');
       textBuf = response?.content?.filter(b => b.type === 'text').map(b => b.text).join('') || '';
     }
 
@@ -333,6 +364,13 @@ async function generateManualOpenUI(threadId, id, notify, { timeoutMs = OBSERVER
     return { ok: false, reason: outcome };
   } finally {
     clearTimeout(timer);
+    try {
+      request?.finish(outcome, textBuf.length);
+    } catch {
+      logObserverEvent('warn', 'team.board_usage_failed', 'Could not record diagram request', {
+        model: record?.model, meta: { threadId, eventId: id },
+      });
+    }
     if (jobs.get(key) === token) jobs.delete(key);
     const timedOut = controller.signal.aborted && controller.signal.reason === 'timeout';
     const userCancelled = controller.signal.aborted && controller.signal.reason === 'user_cancel';
@@ -345,7 +383,7 @@ async function generateManualOpenUI(threadId, id, notify, { timeoutMs = OBSERVER
         return { ...record, outcome, ...patch };
       });
       if (readingLog) {
-        updateThreadEvent(id, { payload: { readingLog } });
+        updateThreadEvent(id, { payload: { readingLog: compactReadingLog(readingLog) } });
         notify();
       }
     } else if (timedOut || userCancelled) {
@@ -365,7 +403,7 @@ async function generateManualOpenUI(threadId, id, notify, { timeoutMs = OBSERVER
           outcome: timedOut ? 'timeout' : 'cancelled',
         };
         updateThreadEvent(id, {
-          payload: { readingLog: [...(latest.payload?.readingLog || []), settledRecord] },
+          payload: { readingLog: compactReadingLog([...(latest.payload?.readingLog || []), settledRecord]) },
         });
         notify();
       }
@@ -392,14 +430,10 @@ function cancelReading(threadId, id) {
 
 function projectReading(event) {
   const log = event.payload?.readingLog;
-  const snapshots = event.payload?.readingSnapshots;
+  const hasLegacySnapshots = Boolean(event.payload && Object.hasOwn(event.payload, 'readingSnapshots'));
   const job = event.threadId ? jobs.get(event.threadId + '/' + (event.payload?.userEventId || event.id)) : undefined;
   const boardPresentation = projectBoardPresentation(event, job && event.id && job.id === event.id ? job.preview : null);
-  if (!log?.length && !snapshots?.length && boardPresentation === undefined) return event;
-  const readingSnapshots = snapshots?.map((r, i) => ({
-    ...r,
-    available: i >= snapshots.length - 8 && digest(event.content.slice(0, r.chars)) === r.hash,
-  }));
+  if (!log?.length && !hasLegacySnapshots && boardPresentation === undefined) return event;
   const readingLog = log?.map(r => {
     if (r.outcome === 'pending' && job?.recordId === r.id && job?.stage && !Object.hasOwn(r, 'openui') && !Object.hasOwn(r, 'spec')) {
       return { ...r, stage: job.stage };
@@ -420,11 +454,12 @@ function projectReading(event) {
     const card = compose(r, r.ids.map((id, i) => ({ id, text: r.texts[i] })));
     return { ...r, scene: card ? projectBoardHtmlCard(card) : null };
   });
-  return { ...event, payload: { ...event.payload, readingLog, readingSnapshots, boardPresentation } };
+  const { readingSnapshots: _droppedSnapshots, ...restPayload } = event.payload || {};
+  return { ...event, payload: { ...restPayload, ...(readingLog ? { readingLog } : {}), ...(boardPresentation !== undefined ? { boardPresentation } : {}) } };
 }
 
 module.exports = {
-  trackMilestones,
+  compactReadingLog,
   observeReading,
   generateReadingDiagramNow,
   cancelReading,

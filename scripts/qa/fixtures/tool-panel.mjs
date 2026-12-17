@@ -47,7 +47,9 @@ export async function resizeToolHost(app, mainPage, width, height) {
 }
 
 export async function openPluginCatalog(page) {
-  await page.locator('.spatial-brand-btn').click();
+  await page.locator('.spatial-shell').waitFor();
+  await page.locator('.launch-screen').waitFor({ state: 'hidden' });
+  await page.keyboard.press('ControlOrMeta+Backslash');
   await page.locator('.spatial-drawer-links').getByRole('button', { name: '能力中心', exact: true }).click();
   await page.locator('.spatial-subnav').getByRole('button', { name: '插件目录', exact: true }).click();
 }

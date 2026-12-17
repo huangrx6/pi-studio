@@ -22,6 +22,7 @@ const {
   __test,
   closeMcpRuntime,
   mcpSnapshot,
+  refreshMcpForSecret,
   reloadMcpServers,
   testMcpConnection,
   toolName,
@@ -54,7 +55,9 @@ input.on('line', (line) => {
         protocolVersion: message.params.protocolVersion,
         capabilities: { tools: { listChanged: true } },
         serverInfo: { name: 'reload-fixture', version: '1.0.0' },
-        instructions: 'MCP reload fixture.',
+        instructions: process.env.VAULT_TEST
+          ? (process.env.VAULT_TEST.startsWith('rotated') ? 'new ' : 'initial ') + process.env.VAULT_TEST
+          : 'MCP reload fixture.',
       },
     });
     return;
@@ -384,4 +387,48 @@ test('stdio MCP spawn environment merges login shell PATH, command dir and toolc
   } finally {
     fs.rmSync(fakeHome, { recursive: true, force: true });
   }
+});
+
+test('vault references expand once and rotated MCP connections mask server echoes', async () => {
+  const db = getStudioDatabase();
+  const ref = '{{secret:MCP_DEMO}}';
+  const first = 'synthetic-${MISSING_FIXTURE_VARIABLE}';
+  db.writeSecretValue('MCP_DEMO', first);
+  const fields = await __test.connectionCredentials({ headers: { Authorization: 'Bearer ' + ref } });
+  assert.equal(fields.headers.Authorization, 'Bearer ' + first);
+  assert.equal(fields.redact(fields.headers.Authorization), 'Bearer ' + ref);
+  await assert.rejects(__test.connectionCredentials({ env: { X: '{{secret:UNSET_TEST}}' } }), /UNSET_TEST/);
+  db.writeSecretValue('INVALID', 'test\r\nX: second');
+  await assert.rejects(__test.connectionCredentials({ headers: { X: '{{secret:INVALID}}' } }), /控制字符/);
+  const config = { name: 'vault', transport: 'stdio', command: process.execPath, args: [serverFile],
+    cwd: temporary, env: { VAULT_TEST: ref, TOKEN: ref }, headers: {}, enabled: true, timeoutSeconds: 5 };
+  const tested = await testMcpConnection(config);
+  assert.equal(tested.instructions, 'initial ' + ref);
+  assert.equal(JSON.stringify(tested).includes(first), false);
+  db.upsertMcpServer(config);
+  await reloadMcpServers({ registry: createRegistry() });
+  const server = () => mcpSnapshot().servers.find(item => item.name === 'vault');
+  assert.equal(server().instructions, 'initial ' + ref);
+  db.writeSecretValue('MCP_DEMO', 'rotated-private-value');
+  await refreshMcpForSecret('MCP_DEMO');
+  assert.equal(server().instructions, 'new ' + ref);
+  assert.doesNotMatch(JSON.stringify(mcpSnapshot()), /rotated-private-value/);
+});
+
+test('migrating a live MCP token rebinds the running server and protects subsequent server echoes', async () => {
+  const { previewCredentialMigration, commitCredentialMigration } = require('../../electron/main/domains/secrets/credential-migration.cjs');
+  const db = getStudioDatabase();
+  db.upsertMcpServer({ name: 'migrating', transport: 'stdio', command: process.execPath, args: [serverFile],
+    cwd: temporary, env: { VAULT_TEST: 'initial-fixture-token' }, headers: {}, enabled: true, timeoutSeconds: 5 });
+  await reloadMcpServers({ registry: createRegistry() });
+  const getServer = () => mcpSnapshot().servers.find(item => item.name === 'migrating');
+  assert.ok(getServer()?.connected);
+  const { revision, items } = await previewCredentialMigration(db);
+  const item = items.find(entry => entry.id === 'migrating');
+  const result = await commitCredentialMigration(db, { revision, indices: [item.index] });
+  assert.deepEqual(result, { migrated: 1, created: 1, reused: 0 });
+  assert.equal(getServer().instructions, 'initial {{secret:' + item.name + '}}');
+  db.writeSecretValue(item.name, 'rotated-fixture-token');
+  await refreshMcpForSecret(item.name);
+  assert.equal(getServer().instructions, 'new {{secret:' + item.name + '}}');
 });

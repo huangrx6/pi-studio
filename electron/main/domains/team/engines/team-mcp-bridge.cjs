@@ -68,7 +68,7 @@ const TEAM_BRIDGE_TOOLS = Object.freeze([
   },
   {
     name: 'team_read_blackboard',
-    description: '按需拉取（Pull-on-Demand）：按 key 读取共享黑板完整条目，或按 artifactRef 读取 .pi-studio/threads/<rootId>/artifacts/ 原始产物。',
+    description: '按需拉取（Pull-on-Demand）：按 key 读取共享黑板完整条目，或按 artifactRef 读取 .weave/threads/<rootId>/artifacts/（开发模式 .weave-dev/）原始产物。',
     inputSchema: {
       type: 'object',
       properties: {

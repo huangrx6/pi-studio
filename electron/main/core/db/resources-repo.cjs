@@ -308,11 +308,11 @@ class ResourcesRepo {
     });
   }
 
-  async listMcpServersAsync({ includeSecrets = false } = {}) {
+  async listMcpServersAsync({ includeSecrets = false, strict = false } = {}) {
     const rows = this.db.prepare('SELECT * FROM weave_mcp_servers ORDER BY name COLLATE NOCASE').all();
     return Promise.all(rows.map(async (row) => {
-      const env = await decodeSecretMapAsync(row.env);
-      const headers = await decodeSecretMapAsync(row.headers);
+      const env = await decodeSecretMapAsync(row.env, strict);
+      const headers = await decodeSecretMapAsync(row.headers, strict);
       return {
         name: row.name,
         transport: row.transport,

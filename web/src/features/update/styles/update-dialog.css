@@ -534,24 +534,19 @@
 }
 
 .update-dialog .update-footer > .settings-save {
-  border: 1px solid var(--text);
-  background: var(--text);
-  color: var(--bg);
+  border: 1px solid var(--button-bg);
+  background: var(--button-bg);
+  color: var(--on-button);
   box-shadow: none;
-  transition: opacity var(--transition-fast), transform var(--motion-press), background var(--transition-fast), border-color var(--transition-fast);
+  transition: filter var(--transition-fast), opacity var(--motion-press), background var(--transition-fast), border-color var(--transition-fast);
 }
 
 .update-dialog .update-footer > .settings-save:hover:not(:disabled) {
-  border-color: var(--text);
-  background: var(--text);
-  color: var(--bg);
+  border-color: var(--button-bg);
+  background: var(--button-bg);
+  color: var(--on-button);
   box-shadow: none;
-  opacity: 0.88;
-}
-
-.update-dialog .update-footer > .settings-save:active:not(:disabled) {
-  transform: scale(0.98);
-  opacity: 0.82;
+  filter: brightness(1.08);
 }
 
 .update-dialog .update-footer > .settings-save:disabled {

@@ -60,6 +60,10 @@ async function refreshSecretRedactionCache() {
   return getCachedSecretValues().length;
 }
 
+function cacheMigratedSecrets(entries) {
+  for (const [name, value] of entries) cachedSecrets.set(name, value);
+}
+
 function clearSecretRedactionCache() {
   cachedSecrets.clear();
   cacheWarmed = false;
@@ -77,7 +81,7 @@ async function writeSecret({ name, value } = {}) {
   if (!isValidSecretName(normalizedName)) {
     throw new Error('凭据名称必须以大写字母开头，只能包含大写字母、数字和下划线');
   }
-  if (!normalizedValue || Buffer.byteLength(normalizedValue, 'utf8') > 64 * 1024) {
+  if (!normalizedValue.trim() || Buffer.byteLength(normalizedValue, 'utf8') > 64 * 1024) {
     throw new Error('凭据值不能为空，且不能超过 64KB');
   }
   // Synchronously populate cache before the async write completes so concurrent
@@ -90,7 +94,9 @@ async function writeSecret({ name, value } = {}) {
   } catch (error) {
     if (hadPrevious) cachedSecrets.set(normalizedName, previous);
     else cachedSecrets.delete(normalizedName);
-    throw error;
+    throw new Error(error?.code === 'SECURE_STORAGE_UNAVAILABLE'
+      ? '系统安全存储不可用，请解锁后重试。'
+      : '密钥保存失败，请检查本机安全存储后重试。');
   }
 }
 
@@ -125,6 +131,7 @@ async function redactToolSecrets(value) {
 }
 
 module.exports = {
+  cacheMigratedSecrets,
   clearSecretRedactionCache,
   getCachedSecretValues,
   getLastSecretWarmupDurationMs,

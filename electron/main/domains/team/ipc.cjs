@@ -39,7 +39,6 @@ const {
   resolveRootThreadId,
   setThreadDependencies,
   updateThread,
-  updateThreadEvent,
   upsertBlackboardEntry,
 } = require('./team-thread-store.cjs');
 const {
@@ -165,22 +164,8 @@ function handleTeamThreadUpdate(threadId, patch) {
       }
     }
   }
-  let frozeCardStyles = false;
-  if (patch && (patch.boardStyle === 'sketch' || patch.boardStyle === 'poster')) {
-    const currentThread = getThread(threadId);
-    const prevStyle = currentThread?.boardStyle === 'poster' ? 'poster' : 'sketch';
-    if (currentThread && patch.boardStyle !== prevStyle) {
-      const events = listThreadEvents(threadId);
-      for (const ev of events) {
-        if (ev.kind === 'agent_turn' && !ev.payload?.boardStyle) {
-          updateThreadEvent(ev.id, { payload: { boardStyle: prevStyle } });
-          frozeCardStyles = true;
-        }
-      }
-    }
-  }
   const updated = updateThread(threadId, patch || {});
-  emitTeamChange({ workspace: updated.workspace, kind: 'thread', id: updated.id, ...(frozeCardStyles ? {} : { meta: true }) });
+  emitTeamChange({ workspace: updated.workspace, kind: 'thread', id: updated.id, meta: true });
   return updated;
 }
 

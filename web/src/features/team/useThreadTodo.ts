@@ -17,10 +17,14 @@ export type ThreadTodoState = {
   nextCursor: number | null;
   loading: boolean;
   loadingMore: boolean;
+  deleting: boolean;
+  canDeleteHistory: boolean;
   error: string;
   badge: ThreadTodoBadgeSummary;
   refresh: () => Promise<void>;
   loadMore: () => Promise<void>;
+  deleteHistoryPlan: (planId: number) => Promise<void>;
+  clearHistory: () => Promise<void>;
 };
 
 export function useThreadTodo({
@@ -40,6 +44,7 @@ export function useThreadTodo({
   const [nextCursor, setNextCursor] = useState<number | null>(null);
   const [loading, setLoading] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState('');
   const reqSeqRef = useRef(0);
 
@@ -132,6 +137,34 @@ export function useThreadTodo({
     }
   }, [effectiveId, nextCursor, loadingMore]);
 
+  const deleteHistoryPlan = useCallback(async (planId: number) => {
+    if (!effectiveId || deleting || !window.piApi?.conversationTodoHistoryDelete) return;
+    setDeleting(true);
+    setError('');
+    try {
+      await window.piApi.conversationTodoHistoryDelete({ id: effectiveId, planId });
+      await refresh();
+    } catch (cause) {
+      setError(errorText(cause));
+    } finally {
+      setDeleting(false);
+    }
+  }, [effectiveId, deleting, refresh]);
+
+  const clearHistory = useCallback(async () => {
+    if (!effectiveId || deleting || !window.piApi?.conversationTodoHistoryDelete) return;
+    setDeleting(true);
+    setError('');
+    try {
+      await window.piApi.conversationTodoHistoryDelete({ id: effectiveId });
+      await refresh();
+    } catch (cause) {
+      setError(errorText(cause));
+    } finally {
+      setDeleting(false);
+    }
+  }, [effectiveId, deleting, refresh]);
+
   useEffect(() => {
     setLiveCurrent(null);
     setDurableHistory([]);
@@ -175,18 +208,23 @@ export function useThreadTodo({
   }, [effectiveId, refresh]);
 
   const current = liveCurrent || (isRunning ? fallbackCurrent : null);
-  const history = durableHistory.length > 0 ? durableHistory : fallbackHistory;
+  const history = effectiveId ? durableHistory : fallbackHistory;
   const badge = useMemo(() => summarizeThreadTodoBadge(current, history), [current, history]);
+  const canDeleteHistory = Boolean(effectiveId && window.piApi?.conversationTodoHistoryDelete);
 
   return {
     current,
     history,
-    nextCursor: durableHistory.length > 0 ? nextCursor : null,
+    nextCursor: effectiveId ? nextCursor : null,
     loading,
     loadingMore,
+    deleting,
+    canDeleteHistory,
     error,
     badge,
     refresh,
     loadMore,
+    deleteHistoryPlan,
+    clearHistory,
   };
 }

@@ -17,7 +17,6 @@ const preferenceListeners = new Set();
 
 const OPEN_TARGETS = new Set(['workbench', 'system']);
 const ANNOTATED_MODES = new Set(['always', 'never']);
-const HISTORY_ACCESS = new Set(['allow', 'ask', 'deny']);
 const SEARCH_ENGINES = new Set(['google', 'bing', 'baidu', 'duckduckgo', 'off']);
 const ZOOM_LEVELS = [75, 80, 90, 100, 110, 125, 150];
 const APPEARANCE_MODES = new Set(['system', 'light', 'dark']);
@@ -93,8 +92,6 @@ const DEFAULT_PREFERENCES = Object.freeze({
   askDownloadPath: false,
   /** Optional custom download directory (empty = Studio default). */
   downloadDirectory: '',
-  /** Whether Agent tools may read in-app browsing history. */
-  historyAccess: 'ask',
   /** L4: page script evaluation (also needs site evaluate=allow). */
   evaluateEnabled: false,
   /** L4: full Chrome DevTools Protocol on guest tabs. */
@@ -120,11 +117,6 @@ function normalizeOpenTarget(value, fallback = 'workbench') {
 function normalizeAnnotated(value, fallback = 'always') {
   const next = String(value || '').trim().toLowerCase();
   return ANNOTATED_MODES.has(next) ? next : fallback;
-}
-
-function normalizeHistoryAccess(value, fallback = 'ask') {
-  const next = String(value || '').trim().toLowerCase();
-  return HISTORY_ACCESS.has(next) ? next : fallback;
 }
 
 function normalizeHomepage(value) {
@@ -272,7 +264,6 @@ function normalizePreferences(input, legacyEvaluate) {
     annotatedScreenshots: normalizeAnnotated(source.annotatedScreenshots, DEFAULT_PREFERENCES.annotatedScreenshots),
     askDownloadPath: normalizeBoolean(source.askDownloadPath, DEFAULT_PREFERENCES.askDownloadPath),
     downloadDirectory: normalizeDownloadDirectory(source.downloadDirectory),
-    historyAccess: normalizeHistoryAccess(source.historyAccess, DEFAULT_PREFERENCES.historyAccess),
     evaluateEnabled: normalizeBoolean(
       source.evaluateEnabled !== undefined ? source.evaluateEnabled : evaluateFallback,
       evaluateFallback,
@@ -475,21 +466,6 @@ function assertBrowserExternalChromeAllowed(db = getStudioDatabase()) {
   return preferences;
 }
 
-function assertBrowserHistoryAccess(db = getStudioDatabase()) {
-  const access = getBrowserPreferences(db).historyAccess;
-  if (access === 'deny') {
-    const error = new Error('已禁止 Agent 读取内嵌浏览器历史记录。');
-    error.code = 'history_denied';
-    throw error;
-  }
-  if (access === 'ask') {
-    const error = new Error('读取浏览历史需要你在设置 → 浏览器中将「历史记录」改为始终允许。');
-    error.code = 'history_ask';
-    throw error;
-  }
-  return access;
-}
-
 module.exports = {
   DEFAULT_MEDIA_PERMISSIONS,
   DEFAULT_PREFERENCES,
@@ -502,7 +478,6 @@ module.exports = {
   assertBrowserCdpAllowed,
   assertBrowserEvaluateAllowed,
   assertBrowserExternalChromeAllowed,
-  assertBrowserHistoryAccess,
   createBrowserProfile,
   getBrowserAdvancedSettings,
   getBrowserPreferences,

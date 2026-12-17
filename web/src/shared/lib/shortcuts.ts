@@ -40,10 +40,9 @@ export const SHORTCUT_ACTIONS = [
   { id: 'stopGeneration', label: '停止当前生成', default: 'Mod+.', group: 'general' as ShortcutGroupId },
   { id: 'speechDictation', label: '语音听写', default: 'Mod+E', group: 'general' as ShortcutGroupId },
   { id: 'toggleToolWindow', label: '打开 / 收起工具面板', default: 'Mod+Alt+\\', group: 'toolWindow' as ShortcutGroupId },
-  { id: 'toggleToolWindowMaximize', label: '放大 / 还原工具面板', default: 'Mod+Shift+M', group: 'toolWindow' as ShortcutGroupId },
-  { id: 'openTerminal', label: '在工具面板打开终端', default: 'Mod+`', group: 'toolWindow' as ShortcutGroupId },
-  { id: 'openBrowser', label: '在工具面板打开浏览器', default: 'Mod+Shift+B', group: 'toolWindow' as ShortcutGroupId },
-  { id: 'newToolTerminal', label: '工具面板新建终端标签页', default: 'Mod+T', group: 'toolWindow' as ShortcutGroupId },
+  { id: 'openTerminal', label: '打开终端（优先复用当前项目）', default: 'Mod+`', group: 'toolWindow' as ShortcutGroupId },
+  { id: 'openBrowser', label: '新建浏览器标签页', default: 'Mod+Shift+B', group: 'toolWindow' as ShortcutGroupId },
+  { id: 'newToolTerminal', label: '新建终端标签页', default: 'Mod+T', group: 'toolWindow' as ShortcutGroupId },
 ];
 
 export const SHORTCUT_IDS = SHORTCUT_ACTIONS.map((action) => action.id);

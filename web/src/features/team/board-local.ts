@@ -73,3 +73,55 @@ export function localDrawing({ source }: { source: string }) {
   }
   return { blocks, paths: [...paths] };
 }
+
+// Preserve the exact Markdown inside each section. Never split a code fence,
+// a nested list or a document with references spanning multiple sections.
+export function answerLayout(source: string) {
+  if (source.length > 64000 || !/(?:^|\n)(?:#{1,4} |\*\*|[-*+] |\d+[.)] )/.test(source)
+    || /<(?:think|thinking|analysis|skill)\b/i.test(source)) return;
+  let blocks: RootContent[];
+  try {
+    blocks = markdown.parse(source).children;
+  } catch {
+    return;
+  }
+  if (blocks.some(b => b.type === 'definition' || b.type === 'footnoteDefinition')) return;
+  const panels: { title: string; body: string }[] = [];
+  const last = blocks.at(-1);
+  const simpleTitle = (node?: Nodes) => {
+    if (node && 'children' in node && node.children.length === 1 && node.children[0].type === 'text') {
+      const label = node.children[0].value.trim().replace(/[：:]$/, '');
+      return label.length <= 48 ? label : '';
+    }
+    return '';
+  };
+  if (last?.type === 'list' && blocks.length <= 2 && (blocks.length === 1 || blocks[0].type === 'paragraph')) {
+    for (const item of last.children) {
+      const p = item.children[0];
+      if (item.checked != null || item.children.length !== 1 || p.type !== 'paragraph') return;
+      const first = p.children[0];
+      if (first?.type !== 'strong') return;
+      const title = simpleTitle(first);
+      const body = source.slice(first.position!.end.offset, p.position!.end.offset).replace(/^\s*[：:]?\s*/, '');
+      if (!title || !body) return;
+      panels.push({ title, body });
+    }
+    if (panels.length >= 2 && (last.ordered ? last.start === 1 : panels.length <= 8)) {
+      return { panels, sequence: last.ordered === true, intro: source.slice(0, last.position!.start.offset).trim() };
+    }
+    return;
+  }
+  const headings = blocks.filter(b => b.type === 'heading');
+  const depth = [1, 2, 3, 4].find(d => headings.filter(h => h.depth === d).length >= 2);
+  const starts = blocks.filter(b => depth ? b.type === 'heading' && b.depth === depth
+    : b.type === 'paragraph' && b.children.length === 1 && b.children[0].type === 'strong');
+  if (starts.length < 2 || starts.length > 8) return;
+  if (depth && headings.some(h => h.depth < depth && h.position!.start.offset! > starts[0].position!.start.offset!)) return;
+  for (const [i, block] of starts.entries()) {
+    const title = simpleTitle(block.type === 'paragraph' ? block.children[0] : block);
+    const body = source.slice(block.position!.end.offset, starts[i + 1]?.position!.start.offset).trim();
+    if (!title || !body) return;
+    panels.push({ title, body });
+  }
+  return { panels, sequence: false, intro: source.slice(0, starts[0].position!.start.offset).trim() };
+}

@@ -14,7 +14,6 @@ export type BoardCardState = {
   chosen?: { actionId?: string; value?: string; label?: string; at?: number };
   decision?: { status: 'approved' | 'rejected'; note?: string; at?: number };
   checks?: Record<string, boolean>;
-  style?: 'sketch' | 'poster';
 };
 export type BoardCardStatePatch = Partial<BoardCardState>;
 export type BoardCardActionEvent =

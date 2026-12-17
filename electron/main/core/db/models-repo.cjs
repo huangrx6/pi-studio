@@ -250,12 +250,13 @@ class ModelsRepo {
       .filter((row) => row.credential !== undefined);
   }
 
-  async listCredentialsAsync() {
+  async listCredentialsAsync({ strict = false } = {}) {
     const rows = this.db.prepare('SELECT provider_id, value FROM weave_credentials ORDER BY provider_id').all();
     const values = await Promise.all(rows.map(async (row) => ({
       providerId: row.provider_id,
       credential: await decryptValueForReadAsync(json(row.value, undefined)),
     })));
+    if (strict && values.some(row => !row.credential)) throw new Error('无法检查模型凭据，请检查系统安全存储。');
     return values.filter((row) => row.credential !== undefined);
   }
 

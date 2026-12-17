@@ -23,7 +23,7 @@
 .skill-hub-search button:hover { background: var(--surface-hover); color: var(--text); }
 .skill-hub-empty { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); padding: var(--settings-panel-padding); border: 1px solid var(--border); border-radius: var(--radius-card); background: var(--surface); }
 .skill-hub-empty svg { width: var(--icon-md); height: var(--icon-md); }
-.skill-hub-empty > div { min-width: 0; flex: 1 1 180px; }
+.skill-hub-empty > div { min-width: 0; flex: 1 1 180px; color: var(--muted); font: var(--font-label); }
 .skill-hub-empty strong { color: var(--text); font-size: var(--text-label); }
 .skill-hub-empty p { margin: var(--space-1) 0 0; color: var(--muted); font-size: var(--text-description); overflow-wrap: anywhere; }
 .skill-source-hint { display: block; color: var(--faint); font-size: var(--text-description); line-height: var(--leading-normal); }

@@ -117,12 +117,13 @@ export function SettingsNavigation({
 
   return (
     <nav ref={navigationRef} className="sidebar-secondary settings-nav settings-navigation" aria-label={ariaLabel} tabIndex={-1}>
-      {collapsed && <button type="button" className="spatial-icon-btn" aria-label="搜索设置"
-        onClick={() => { focusSearchOnExpand.current = true; onCollapsedChange(false); }}><Search /></button>}
-      <div hidden={collapsed} className="settings-search settings-navigation-search" role="search" aria-label="搜索设置">
+      <div className="settings-search settings-navigation-search" role="search" aria-label="搜索设置">
         <Search aria-hidden="true" />
+        {collapsed && <button type="button" className="settings-expand-search" aria-label="搜索设置"
+          onClick={() => { focusSearchOnExpand.current = true; onCollapsedChange(false); }} />}
         <input
           ref={searchRef}
+          disabled={collapsed}
           type="search"
           aria-label="搜索设置"
           aria-controls={navigationId}
@@ -144,7 +145,7 @@ export function SettingsNavigation({
             }
           }}
         />
-        {query && <button type="button" className="icon-button" aria-label="清除设置搜索" title="清除搜索" onClick={clearSearch}><X aria-hidden="true" /></button>}
+        {!collapsed && query && <button type="button" className="icon-button" aria-label="清除设置搜索" title="清除搜索" onClick={clearSearch}><X aria-hidden="true" /></button>}
       </div>
       <div ref={pagesRef} id={navigationId} className="settings-navigation-pages">
         {groups.map((group, groupIndex) => (

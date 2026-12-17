@@ -91,3 +91,13 @@ test('external open keeps original root and ignores errors after selection or di
   const current = resource.openExternal(second); resource.dispose(); const count = state.changes.length;
   calls[3].reject(new Error('closed')); await current; assert.equal(state.changes.length, count);
 });
+
+test('the skill preview hides only a complete metadata header and preserves the instruction body', () => {
+  const { skillInstructions } = module.exports;
+  const instructions = '# Instructions\n\n---\n\n    keep indent';
+  assert.equal(skillInstructions('---\nname: example\ndescription: >-\n  text\n---\n\n' + instructions), '\n' + instructions);
+  assert.equal(skillInstructions('\uFEFF---\r\nname: example\r\n---\r\n' + instructions), instructions);
+  for (const text of [instructions, '---\nname: incomplete', '---\nIntro\n---\nBody']) {
+    assert.equal(skillInstructions(text), text);
+  }
+});

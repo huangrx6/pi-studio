@@ -330,6 +330,10 @@ export function insertComposerToken(
   const safeEnd = Math.max(safeStart, Math.min(text.length, end));
   const before = text.slice(0, safeStart);
   const after = text.slice(safeEnd);
+  // Unlike mentions, a placeholder may sit inside quotes or next to '='.
+  if (token.startsWith('{{secret:')) {
+    return { text: before + token + after, caret: before.length + token.length };
+  }
   const leading = safeStart > 0 && !/\s$/u.test(before) ? ' ' : '';
   const isReference = !token.startsWith('/');
   const hasInlineSpace = /^[^\S\r\n\u2028\u2029]/u.test(after);

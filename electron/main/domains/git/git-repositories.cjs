@@ -4,7 +4,7 @@ const { runGit } = require('./git-workspace.cjs');
 const { SEARCH_IGNORED_DIRS } = require('../workspace/index.cjs');
 
 const scans = new Map();
-const skipDirectory = new Set([...SEARCH_IGNORED_DIRS, '.pi', '.pi-studio', '.hg', '.svn', '.idea', '.gradle', '__pycache__']);
+const skipDirectory = new Set([...SEARCH_IGNORED_DIRS, '.pi', '.pi-studio', '.weave', '.weave-dev', '.hg', '.svn', '.idea', '.gradle', '__pycache__']);
 
 async function rootAt(directory) {
   const { stdout, error } = await runGit(directory, ['rev-parse', '--show-toplevel']);

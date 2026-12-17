@@ -133,7 +133,8 @@ async function readGitWorkspaceStatus(resolvedCwd, summary) {
   const main = worktrees[0] || null;
   const { branch: parsedBranch, commit: parsedCommit, dirty, groupedUntracked, upstream } = parseStatus(statusResult.stdout);
   const branch = parsedBranch || selected?.branch || null;
-  const commit = parsedCommit || (selected?.head ? selected.head.slice(0, 7) : null);
+  // An unborn branch has an all-zero worktree HEAD, not a commit to display.
+  const commit = parsedCommit || (selected?.head && !/^0+$/.test(selected.head) ? selected.head.slice(0, 7) : null);
   const isWorktree = Boolean(selected && main && selected.path !== main.path);
 
   return {

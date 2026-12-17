@@ -26,7 +26,7 @@ import {
   ACTION_OPTIONS, APPEARANCE_OPTIONS, DECISION_OPTIONS, DEFAULT_MEDIA_PERMISSIONS, DEFAULT_PROFILES,
   LINK_TARGET_OPTIONS, MEDIA_PERMISSION_ITEMS, PROFILE_MODE_OPTIONS, ZOOM_OPTIONS,
   emptyPrefs, labelForAction, labelForDecision,
-  type BrowserMediaPermissions, type BrowserPreferences, type BrowserProfile, type ContactRow,
+  type BrowserMediaPermissions, type BrowserPreferences, type BrowserProfile,
   type CookieStats, type ExtensionRow, type ExternalTarget, type PasswordRow, type SitePolicy,
 } from './browser-settings-model';
 import './styles/browser-settings.css';
@@ -51,11 +51,10 @@ export function BrowserSettings({ onOpenBrowser }: { onOpenBrowser?: (url?: stri
   const [profileDialogOpen, setProfileDialogOpen] = useState(false);
   const [profileNameDraft, setProfileNameDraft] = useState('');
 
-  // Passwords & Contacts
+  // Passwords
   const [passwords, setPasswords] = useState<PasswordRow[]>([]);
   const [passwordAvailable, setPasswordAvailable] = useState(true);
   const [passwordLocked, setPasswordLocked] = useState(false);
-  const [contacts, setContacts] = useState<ContactRow[]>([]);
 
   // Extensions
   const [extensions, setExtensions] = useState<ExtensionRow[]>([]);
@@ -86,11 +85,10 @@ export function BrowserSettings({ onOpenBrowser }: { onOpenBrowser?: (url?: stri
     const id = ++generation.current;
     if (!cachedBrowserPrefs) setBusy('load');
     try {
-      const [settings, policyResult, passwordResult, contactResult, extensionResult] = await Promise.all([
+      const [settings, policyResult, passwordResult, extensionResult] = await Promise.all([
         window.piApi.browserAdvancedSettings(),
         window.piApi.browserSitePolicies(),
         window.piApi.browserPasswords().catch(() => ({ ok: false, passwords: [], available: false, locked: false })),
-        window.piApi.browserContacts().catch(() => ({ ok: false, contacts: [] })),
         window.piApi.browserExtensions().catch(() => ({ ok: false, extensions: [], supported: false })),
       ]);
       if (id !== generation.current) return;
@@ -110,7 +108,6 @@ export function BrowserSettings({ onOpenBrowser }: { onOpenBrowser?: (url?: stri
       setPasswords(Array.isArray(passwordResult?.passwords) ? passwordResult.passwords as PasswordRow[] : []);
       setPasswordAvailable(passwordResult?.available !== false);
       setPasswordLocked(passwordResult?.locked === true);
-      setContacts(Array.isArray(contactResult?.contacts) ? contactResult.contacts as ContactRow[] : []);
       setExtensions(Array.isArray(extensionResult?.extensions) ? extensionResult.extensions as ExtensionRow[] : []);
       setExtensionsSupported(extensionResult?.supported !== false);
       void refreshCookieStats(nextPrefs.profiles || DEFAULT_PROFILES);
@@ -601,7 +598,7 @@ export function BrowserSettings({ onOpenBrowser }: { onOpenBrowser?: (url?: stri
             )}
             <PreferenceRow
               title="网页外观"
-              description="为内置浏览器页面声明首选明暗色彩模式（color-scheme）"
+              description="控制内置浏览器页面的 prefers-color-scheme 与 color-scheme 明暗模式"
               control={(
                 <SegmentedControl
                   label="网页外观"
@@ -792,7 +789,7 @@ export function BrowserSettings({ onOpenBrowser }: { onOpenBrowser?: (url?: stri
           <BrowserAutofillSettings
             prefs={prefs} busy={busy} setBusy={setBusy} generation={generation} confirmation={confirmation} patch={patch}
             passwords={passwords} setPasswords={setPasswords} passwordAvailable={passwordAvailable}
-            passwordLocked={passwordLocked} contacts={contacts} setContacts={setContacts}
+            passwordLocked={passwordLocked}
           />
 
           <BrowserExtensionSettings
@@ -806,7 +803,7 @@ export function BrowserSettings({ onOpenBrowser }: { onOpenBrowser?: (url?: stri
               <h3>默认保存位置</h3>
               <div className="browser-download-path-row">
                 <code title={prefs.downloadDirectory || prefs.defaultDownloadDirectory || ''}>
-                  {prefs.downloadDirectory || prefs.defaultDownloadDirectory || 'Studio 托管的下载目录'}
+                  {prefs.downloadDirectory || prefs.defaultDownloadDirectory || 'Weave 托管的下载目录'}
                 </code>
                 <button type="button" className="settings-outline" disabled={disabled} onClick={() => void pickDownloadDir()}>
                   <Download aria-hidden="true" />更改
@@ -827,7 +824,7 @@ export function BrowserSettings({ onOpenBrowser }: { onOpenBrowser?: (url?: stri
           </PreferenceGroup>
 
           {/* 8. 智能体控制与站点权限策略 */}
-          <PreferenceGroup title="智能体控制与站点策略" description={`${policies.length ? `${policies.length} 条站点例外。` : '控制 AI 智能体对内置浏览器的操作、历史读取与站点例外规则。'}跨域 iframe 需要按框自身的来源分别允许读取和操作。`}>
+          <PreferenceGroup title="智能体控制与站点策略" description={`${policies.length ? `${policies.length} 条站点例外。` : '控制 AI 智能体对内置浏览器的操作、页面高亮与站点例外规则。'}跨域 iframe 需要按框自身的来源分别允许读取和操作。`}>
             <PreferenceRow
               title="允许智能体控制浏览器"
               description="开启后，智能体可打开页面、读取快照并执行点击、输入与截图操作"
@@ -840,35 +837,18 @@ export function BrowserSettings({ onOpenBrowser }: { onOpenBrowser?: (url?: stri
                 />
               )}
             />
-            <div className="browser-link-grid">
-              <div className="browser-link-tile">
-                <h3>历史记录访问</h3>
-                <Select
-                  value={prefs.historyAccess}
+            <PreferenceRow
+              title="页面操作高亮"
+              description="智能体点击、输入或标注元素时在网页上显示高亮与指示框"
+              control={(
+                <Toggle
+                  checked={prefs.annotatedScreenshots !== 'never'}
                   disabled={disabled}
-                  label="历史记录访问"
-                  options={[
-                    { value: 'ask', label: '始终询问' },
-                    { value: 'allow', label: '始终允许' },
-                    { value: 'deny', label: '拒绝' },
-                  ]}
-                  onChange={(value) => void patch({ historyAccess: value })}
+                  label="页面操作高亮"
+                  onChange={(checked) => void patch({ annotatedScreenshots: checked ? 'always' : 'never' })}
                 />
-              </div>
-              <div className="browser-link-tile">
-                <h3>批注截图</h3>
-                <Select
-                  value={prefs.annotatedScreenshots}
-                  disabled={disabled}
-                  label="批注截图"
-                  options={[
-                    { value: 'always', label: '始终包含' },
-                    { value: 'never', label: '关闭' },
-                  ]}
-                  onChange={(value) => void patch({ annotatedScreenshots: value })}
-                />
-              </div>
-            </div>
+              )}
+            />
             <div className="browser-settings-policy-block">
               <div className="browser-settings-policy-head">
                 <h3>网站例外</h3>

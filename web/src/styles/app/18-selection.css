@@ -36,8 +36,7 @@
     background-color 200ms cubic-bezier(.22, 1, .36, 1),
     box-shadow 220ms cubic-bezier(.22, 1, .36, 1),
     color 160ms ease,
-    opacity var(--transition),
-    transform 140ms cubic-bezier(.22, 1, .36, 1);
+    opacity var(--motion-press);
 }
 
 .shell-sidebar .session-row > svg,
@@ -50,11 +49,6 @@
 .shell-sidebar .sidebar-context .nav-row:enabled:not(.is-active):hover {
   background-color: var(--session-hover-surface);
   color: var(--text);
-}
-
-.shell-sidebar .session-row:enabled:active,
-.shell-sidebar .sidebar-context .nav-row:enabled:active {
-  transform: scale(0.988);
 }
 
 .app .shell-sidebar .session-row.is-active,
@@ -93,10 +87,6 @@
   .shell-sidebar .sidebar-context .nav-row {
     animation: none !important;
     transition: none !important;
-  }
-  .shell-sidebar .session-row:enabled:active,
-  .shell-sidebar .sidebar-context .nav-row:enabled:active {
-    transform: none;
   }
 }
 

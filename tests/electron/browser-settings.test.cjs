@@ -13,7 +13,6 @@ const {
   assertBrowserCdpAllowed,
   assertBrowserEvaluateAllowed,
   assertBrowserExternalChromeAllowed,
-  assertBrowserHistoryAccess,
   createBrowserProfile,
   getBrowserPreferences,
   isBrowserCdpEnabled,
@@ -27,13 +26,10 @@ const {
   subscribeBrowserPreferences,
 } = require('../../electron/main/domains/browser/service/settings.cjs');
 const {
-  listBrowserContacts,
   listBrowserPasswords,
   parsePasswordsCsv,
-  removeBrowserContact,
   removeBrowserPassword,
   revealBrowserPassword,
-  upsertBrowserContact,
   upsertBrowserPassword,
 } = require('../../electron/main/domains/browser/service/vault.cjs');
 const {
@@ -75,7 +71,6 @@ test('preferences bag defaults keep L4 off and agent control on', () => {
   assert.equal(preferences.agentControlEnabled, true);
   assert.equal(preferences.cdpEnabled, false);
   assert.equal(preferences.externalChromeEnabled, false);
-  assert.equal(preferences.historyAccess, 'ask');
   assert.equal(preferences.showFullUrl, false);
   assert.equal(preferences.linkOpenInstructAgent, true);
   assert.equal(preferences.linkOpenBlockExternal, true);
@@ -117,26 +112,13 @@ test('cdp and external chrome stay gated until enabled', () => {
   removeSitePolicy('example.com', 'cdp');
 });
 
-test('history access and agent master switch', () => {
-  setBrowserPreferences({ historyAccess: 'deny' });
-  assert.throws(
-    () => assertBrowserHistoryAccess(),
-    (error) => error && error.code === 'history_denied',
-  );
-  setBrowserPreferences({ historyAccess: 'ask' });
-  assert.throws(
-    () => assertBrowserHistoryAccess(),
-    (error) => error && error.code === 'history_ask',
-  );
-  setBrowserPreferences({ historyAccess: 'allow' });
-  assert.equal(assertBrowserHistoryAccess(), 'allow');
-
+test('agent master switch gates browser control', () => {
   setBrowserPreferences({ agentControlEnabled: false });
   assert.throws(
     () => assertBrowserAgentControlEnabled(),
     (error) => error && error.code === 'browser_agent_disabled',
   );
-  setBrowserPreferences({ agentControlEnabled: true, historyAccess: 'ask' });
+  setBrowserPreferences({ agentControlEnabled: true });
 });
 
 test('legacy evaluate key stays in sync with preferences', () => {
@@ -193,21 +175,6 @@ test('password vault stores and reveals without listing secrets', async () => {
   await removeBrowserPassword(row.id);
   const after = await listBrowserPasswords();
   assert.equal(after.passwords.some((item) => item.id === row.id), false);
-});
-
-test('contacts vault round-trip', () => {
-  const created = upsertBrowserContact({
-    name: 'Ada',
-    phone: '123',
-    email: 'ada@example.com',
-    address: 'Lab',
-  });
-  assert.equal(created.ok, true);
-  assert.equal(created.contact.name, 'Ada');
-  const listed = listBrowserContacts();
-  assert.ok(listed.contacts.some((row) => row.name === 'Ada'));
-  removeBrowserContact(created.contact.id);
-  assert.equal(listBrowserContacts().contacts.some((row) => row.id === created.contact.id), false);
 });
 
 test('extensions list reports support flag without throwing', () => {

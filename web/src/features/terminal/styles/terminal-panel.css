@@ -14,7 +14,7 @@
   min-width: 0;
   min-height: 0;
   flex-direction: column;
-  background: var(--terminal-bg, var(--surface));
+  background: var(--terminal-bg, var(--studio-background));
 }
 .terminal-toolbar {
   display: flex;
@@ -26,16 +26,91 @@
   background: var(--surface);
   border-bottom: 1px solid var(--divider);
 }
-.terminal-toolbar > code {
-  min-width: 0;
+.terminal-toolbar-info {
+  display: flex;
   flex: 1;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
   overflow: hidden;
-  color: var(--faint);
-  font: var(--text-code) var(--mono);
+}
+.terminal-toolbar-controls {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+  margin-left: auto;
+}
+.terminal-toolbar-actions {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+}
+.terminal-info-sep {
+  flex: none;
+  width: 1px;
+  height: 12px;
+  background: var(--border-strong);
+}
+.terminal-cwd-copy {
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: center;
+  min-width: 0;
+  max-width: clamp(160px, 34vw, 400px);
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: var(--text-caption);
+  cursor: pointer;
+  transition: color 140ms ease;
+}
+.terminal-cwd-copy:hover,
+.terminal-cwd-copy:focus-visible {
+  background: transparent;
+  color: var(--text);
+}
+.terminal-cwd-copy:hover .terminal-cwd-prefix {
+  color: var(--muted);
+}
+.terminal-cwd-copy.is-copied,
+.terminal-cwd-copy.is-copied .terminal-cwd-prefix,
+.terminal-cwd-copy.is-copied .terminal-cwd-leaf {
+  color: var(--accent);
+}
+.terminal-cwd-text {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  font-family: inherit;
+  font-size: inherit;
 }
-.terminal-toolbar > button {
+.terminal-cwd-prefix {
+  color: var(--faint);
+  transition: color 140ms ease;
+}
+.terminal-cwd-leaf {
+  color: var(--text);
+  font-weight: var(--weight-medium);
+  transition: color 140ms ease;
+}
+.terminal-cwd-copied-tag {
+  flex: none;
+  padding: 1px 6px;
+  border-radius: var(--radius-round);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: var(--text-caption);
+  font-weight: var(--weight-medium);
+  line-height: 1.4;
+}
+.terminal-toolbar-actions > button {
   display: grid;
   width: 28px;
   height: 28px;
@@ -44,17 +119,16 @@
   border-radius: var(--radius-control);
   color: var(--faint);
 }
-.terminal-toolbar > button:hover { background: var(--surface-hover); color: var(--text); }
-.terminal-toolbar > button.terminal-interrupt:not(:disabled) { color: var(--warning); }
-.terminal-toolbar > button.terminal-interrupt:not(:disabled):hover { background: var(--warning-soft); color: var(--warning); }
-.terminal-toolbar > button:disabled {
+.terminal-toolbar-actions > button:hover { background: var(--surface-hover); color: var(--text); }
+.terminal-toolbar-actions > button.terminal-interrupt:not(:disabled) { color: var(--warning); }
+.terminal-toolbar-actions > button.terminal-interrupt:not(:disabled):hover { background: var(--warning-soft); color: var(--warning); }
+.terminal-toolbar-actions > button:disabled {
   opacity: .42;
   cursor: default;
 }
-.terminal-toolbar > button svg { width: var(--icon-sm); height: var(--icon-sm); }
-/* 失败计数：只在有失败命令时出现，点一下跳到最近一条。
- * 需要压过 .terminal-toolbar > button 的 28px 固定方形。 */
-.terminal-toolbar > button.terminal-failures {
+.terminal-toolbar-actions > button svg { width: var(--icon-sm); height: var(--icon-sm); }
+/* 失败计数：只在有失败命令时出现，点一下跳到最近一条。 */
+.terminal-toolbar-controls > button.terminal-failures {
   display: inline-flex;
   width: auto;
   min-width: 0;
@@ -78,8 +152,8 @@
 .terminal-failures:hover { background: var(--error-soft); color: var(--error); }
 .terminal-failures svg { width: var(--icon-xs); height: var(--icon-xs); }
 /* 主题态下工具栏按钮会被统一改成低对比前景，失败徽章要保留自己的语义色。 */
-.terminal-panel.has-custom-theme .terminal-toolbar > button.terminal-failures,
-.terminal-panel.has-custom-theme .terminal-toolbar > button.terminal-failures:hover {
+.terminal-panel.has-custom-theme .terminal-toolbar-controls > button.terminal-failures,
+.terminal-panel.has-custom-theme .terminal-toolbar-controls > button.terminal-failures:hover {
   background: var(--error-soft);
   color: var(--error);
 }
@@ -88,10 +162,17 @@
 .terminal-live-state {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   flex: none;
-  color: var(--faint);
+  height: 22px;
+  padding: 0 8px;
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-round);
+  background: var(--surface-subtle);
+  color: var(--muted);
   font-size: var(--text-caption);
+  font-weight: var(--weight-medium);
+  line-height: 1;
 }
 .terminal-live-state i {
   width: 6px;
@@ -99,13 +180,29 @@
   border-radius: 50%;
   background: var(--disabled-text);
 }
-.terminal-live-state.is-running i { background: var(--success); }
+.terminal-live-state.is-running {
+  border-color: var(--accent-soft-border);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.terminal-live-state.is-running i {
+  background: var(--accent);
+}
+.terminal-live-state.is-error {
+  border-color: var(--error-border);
+  background: var(--error-soft);
+  color: var(--error);
+}
+.terminal-live-state.is-error i {
+  background: var(--error);
+}
 .terminal-shell {
   display: inline-flex;
   align-items: center;
   gap: 5px;
   flex: none;
-  color: var(--muted);
+  color: var(--faint);
+  font-family: var(--mono);
   font-size: var(--text-caption);
 }
 .terminal-shell svg { width: var(--icon-sm); height: var(--icon-sm); }
@@ -178,13 +275,19 @@
   border-bottom-color: color-mix(in srgb, var(--terminal-fg) 16%, transparent);
   background: transparent;
 }
-.terminal-panel.has-custom-theme .terminal-live-state,
+.terminal-panel.has-custom-theme .terminal-live-state:not(.is-running):not(.is-error),
 .terminal-panel.has-custom-theme .terminal-shell,
-.terminal-panel.has-custom-theme .terminal-toolbar > code,
-.terminal-panel.has-custom-theme .terminal-toolbar > button {
+.terminal-panel.has-custom-theme .terminal-cwd-prefix,
+.terminal-panel.has-custom-theme .terminal-toolbar-actions > button {
   color: color-mix(in srgb, var(--terminal-fg) 68%, transparent);
 }
-.terminal-panel.has-custom-theme .terminal-toolbar > button:hover {
+.terminal-panel.has-custom-theme .terminal-cwd-leaf {
+  color: var(--terminal-fg);
+}
+.terminal-panel.has-custom-theme .terminal-cwd-copy:hover .terminal-cwd-prefix {
+  color: var(--terminal-fg);
+}
+.terminal-panel.has-custom-theme .terminal-toolbar-actions > button:hover {
   background: color-mix(in srgb, var(--terminal-fg) 12%, transparent);
   color: var(--terminal-fg);
 }
@@ -205,7 +308,7 @@
   overflow: hidden;
   border: 1px solid var(--divider);
   border-radius: var(--radius-card);
-  background: var(--terminal-bg, var(--surface));
+  background: var(--terminal-bg, var(--studio-chrome));
 }
 .terminal-panel.has-custom-theme .terminal-stage { border-color: color-mix(in srgb, var(--terminal-fg) 16%, transparent); }
 .terminal-history-note {
@@ -240,7 +343,7 @@
  * 滚动条压住最后一列字符。 */
 .terminal-host .xterm .xterm-viewport {
   /* The last cell row can leave a fractional strip of the viewport exposed. */
-  background-color: var(--terminal-bg, var(--surface));
+  background-color: var(--terminal-bg, var(--studio-chrome));
   overflow-y: auto;
   scrollbar-width: none;
   -ms-overflow-style: none;
@@ -327,16 +430,17 @@
 }
 .terminal-error-actions button:hover { background: var(--surface-hover); }
 .terminal-error-actions button.is-primary {
-  border-color: var(--text);
-  background: var(--text);
-  color: var(--surface-canvas);
+  border-color: var(--button-bg);
+  background: var(--button-bg);
+  color: var(--on-button);
   font-weight: var(--weight-semibold);
 }
 .terminal-error-actions button.is-primary:hover {
-  opacity: 0.88;
+  background: var(--button-bg);
+  filter: brightness(1.08);
 }
 
-.terminal-toolbar > button.terminal-ai-diagnose {
+.terminal-toolbar-controls > button.terminal-ai-diagnose {
   display: inline-flex;
   width: auto;
   height: 22px;
@@ -350,17 +454,17 @@
   font-size: var(--text-caption);
   font-weight: var(--weight-medium);
 }
-.terminal-toolbar > button.terminal-ai-diagnose:hover {
+.terminal-toolbar-controls > button.terminal-ai-diagnose:hover {
   background: var(--accent-soft);
   color: var(--accent);
   opacity: 0.9;
 }
-.terminal-toolbar > button.terminal-ai-diagnose svg {
+.terminal-toolbar-controls > button.terminal-ai-diagnose svg {
   width: var(--icon-xs);
   height: var(--icon-xs);
 }
-.terminal-panel.has-custom-theme .terminal-toolbar > button.terminal-ai-diagnose,
-.terminal-panel.has-custom-theme .terminal-toolbar > button.terminal-ai-diagnose:hover {
+.terminal-panel.has-custom-theme .terminal-toolbar-controls > button.terminal-ai-diagnose,
+.terminal-panel.has-custom-theme .terminal-toolbar-controls > button.terminal-ai-diagnose:hover {
   background: var(--accent-soft);
   color: var(--accent);
 }
@@ -468,7 +572,7 @@
 .terminal-panel.is-embedded:not(.has-custom-theme) .terminal-search {
   background: var(--transparent);
 }
-.terminal-panel.is-embedded .terminal-toolbar > button.terminal-hibernate-btn {
+.terminal-panel.is-embedded .terminal-toolbar-actions > button.terminal-hibernate-btn {
   display: inline-flex;
   width: auto;
   height: 26px;
@@ -478,20 +582,21 @@
   font-size: var(--text-caption);
   font-weight: var(--weight-medium);
 }
-.terminal-panel.is-embedded .terminal-toolbar > button.terminal-hibernate-btn.is-wake {
+.terminal-panel.is-embedded .terminal-toolbar-actions > button.terminal-hibernate-btn.is-wake {
   background: var(--accent-soft);
   color: var(--accent);
 }
-.terminal-panel.is-embedded .terminal-toolbar > button.terminal-hibernate-btn svg {
+.terminal-panel.is-embedded .terminal-toolbar-actions > button.terminal-hibernate-btn svg {
   width: var(--icon-xs);
   height: var(--icon-xs);
 }
 
 /* 工具窗口较窄时先牺牲 cwd 和 shell 名，把宽度让给按钮。 */
 @container (max-width: 520px) {
-  .terminal-toolbar > code,
+  .terminal-info-sep,
+  .terminal-cwd-copy,
+  .terminal-cwd-copied-tag,
   .terminal-port-badge { display: none; }
-  .terminal-shell { margin-right: auto; }
 }
 
 @container (max-width: 400px) {
@@ -499,6 +604,5 @@
 }
 
 @media (max-width: 640px) {
-  .terminal-toolbar > code { display: none; }
-  .terminal-shell { margin-right: auto; }
+  .terminal-toolbar:not(.is-in-stage-header) .terminal-cwd-copy { display: none; }
 }

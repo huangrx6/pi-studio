@@ -29,7 +29,7 @@ const { replaceRolePortraits } = require('./replace-role-portraits.cjs');
 const { migrateManagedPaths } = require('./managed-path-migration.cjs');
 const { migrateTableNames, installSchemaComments } = require('./schema-comments.cjs');
 
-const SCHEMA_VERSION = 60;
+const SCHEMA_VERSION = 61;
 
 class MigrationsRepo {
   backupBeforeMigration(current) {
@@ -2171,6 +2171,19 @@ class MigrationsRepo {
           this.db.exec("ALTER TABLE weave_temporary_chats ADD COLUMN mounted_plugins_json TEXT NOT NULL DEFAULT '[]'");
         }
         installSchemaComments(this.db);
+      }
+      if (current < 61) {
+        const hasTeamEvents = Boolean(
+          this.db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'weave_team_thread_events'").get(),
+        );
+        if (hasTeamEvents) {
+          this.db.exec(`
+            UPDATE weave_team_thread_events
+            SET payload_json = json_remove(payload_json, '$.readingSnapshots')
+            WHERE payload_json LIKE '%"readingSnapshots"%'
+              AND json_valid(payload_json) = 1
+          `);
+        }
       }
       this.db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`);
       });

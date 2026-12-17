@@ -1,0 +1,235 @@
+.progress-diagram {
+  --tint: var(--badge-violet);
+  --lit: var(--badge-teal);
+  --wire: color-mix(in srgb, var(--tint) 74%, var(--border));
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  padding: 16px 20px;
+  border-radius: var(--radius-panel);
+  border: 1px solid color-mix(in srgb, var(--tint) 28%, var(--divider));
+  background: radial-gradient(ellipse 220px 160px at 0 0, color-mix(in srgb, var(--tint) 21%, transparent), transparent),
+    radial-gradient(ellipse 240px 180px at 100% 100%, color-mix(in srgb, var(--tint) 10%, transparent), transparent),
+    var(--spatial-card, var(--surface));
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--on-button) 6%, transparent);
+}
+.progress-diagram[data-tone=stopped] { --tint: var(--muted); }
+.progress-diagram[data-tone=complete] { --tint: var(--lit); }
+.progress-diagram[data-tone=work] { --tint: var(--wb-gold); }
+.progress-diagram[data-tone=idea] { --tint: var(--badge-amber); }
+.progress-diagram[data-tone=check] { --tint: var(--badge-teal); }
+.progress-diagram[data-tone=issue] { --tint: var(--error); }
+.progress-root { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; color: var(--muted); font: var(--font-description); }
+.progress-root h4 { flex: 1 1 160px; margin: 0 auto 0 0; font: var(--weight-semibold) var(--text-subtitle)/1.45 var(--font); color: var(--text); overflow-wrap: anywhere; }
+.progress-symbol {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  color: var(--on-button);
+  border-radius: 50%;
+  background: linear-gradient(145deg, color-mix(in srgb, var(--tint) 78%, var(--on-button)), color-mix(in srgb, var(--tint) 70%, var(--shadow-deep)));
+  box-shadow: inset 0 1px 2px color-mix(in srgb, var(--on-button) 60%, transparent), 0 2px 20px color-mix(in srgb, var(--tint) 38%, transparent);
+}
+.board-reading .progress-symbol svg.lucide { width: 22px; height: 22px; }
+.progress-symbol .progress-dial {
+  position: absolute;
+  inset: -5px;
+  width: calc(100% + 10px);
+  height: calc(100% + 10px);
+  fill: none;
+  stroke-width: 2.3;
+  stroke: color-mix(in srgb, var(--tint) 22%, transparent);
+  transform: rotate(-90deg);
+}
+.progress-symbol .progress-dial circle:last-child { stroke: var(--lit); stroke-linecap: round; }
+.progress-rails {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  fill: none;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+}
+.progress-track { stroke: var(--divider); }
+.progress-rails g[data-state=done] { color: var(--lit); }
+.progress-rails g[data-state=running] { color: var(--tint); }
+.progress-rails g[data-state=failed] { color: var(--error); }
+.progress-rails g[data-state=stopped] { color: var(--muted); }
+.progress-rails g[data-state=idle] { color: transparent; }
+.progress-rails g[data-state=idle] .progress-track { stroke-dasharray: 3 4; stroke: var(--border); }
+.progress-ink { stroke: currentColor; stroke-dasharray: 1; stroke-dashoffset: 0; }
+.progress-tip { offset-distance: 100%; offset-rotate: 0deg; opacity: 0; filter: drop-shadow(0 0 4px currentColor); }
+.progress-tip[data-active] { opacity: 1; }
+.progress-tip path { fill: currentColor; stroke: var(--spatial-card, var(--surface)); stroke-linejoin: round; }
+.progress-leaves {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 30px 10px;
+  margin: 30px 0 0 34px;
+  padding: 0;
+  list-style: none;
+}
+.progress-leaves > li { display: flex; min-width: 0; max-width: 100%; }
+.progress-diagram:not([data-single]) .progress-leaves > li { flex: 1 1 min(120px, 100%); }
+.progress-diagram:not([data-single]) .progress-leaves > li:only-child { flex: 0 1 auto; }
+.progress-leaves > li > button {
+  width: 100%;
+  min-width: 0;
+  justify-content: center;
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  min-height: 30px;
+  border-radius: var(--radius-round);
+  font: var(--weight-medium) var(--text-description)/1.5 var(--font);
+  color: var(--text-2);
+  background: color-mix(in srgb, var(--tint) 8%, var(--spatial-card, var(--surface)));
+  border: 1px solid color-mix(in srgb, var(--tint) 22%, var(--border));
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+.progress-leaves svg.lucide { width: 14px; height: 14px; flex: none; }
+.progress-leaves small { font-size: inherit; color: var(--muted); }
+.progress-leaves [data-state=done] > button {
+  background: color-mix(in srgb, var(--lit) 11%, var(--spatial-card, var(--surface)));
+  border-color: color-mix(in srgb, var(--lit) 25%, transparent);
+  color: var(--text);
+}
+.progress-leaves [data-state=done] svg { background: var(--lit); color: var(--spatial-card, var(--surface)); padding: 2px; border-radius: 50%; stroke-width: 3; }
+.progress-leaves [data-state=running] > button {
+  border-color: var(--tint);
+  color: var(--text);
+  background: color-mix(in srgb, var(--tint) 13%, var(--spatial-card, var(--surface)));
+  box-shadow: 0 0 16px color-mix(in srgb, var(--tint) 22%, transparent);
+}
+.progress-leaves [data-state=running] svg { color: var(--tint); }
+.progress-leaves [data-state=stopped] > button { color: var(--muted); border-color: var(--border); background: var(--surface-subtle); }
+.progress-leaves [data-state=failed] > button { color: var(--error); background: var(--error-soft); border-color: var(--error-border); }
+.progress-leaves [data-state=idle] > button { border-style: dashed; border-color: var(--border); background: transparent; color: var(--muted); }
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-reduced-motion=true]) .progress-leaves [data-state=running] svg { animation: progress-spin 1.6s linear infinite; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-reduced-motion=true]) .progress-diagram[data-live][data-tone=idea] .progress-symbol {
+    animation: progress-wait 2.2s ease-in-out infinite alternate;
+  }
+  :root:not([data-reduced-motion=true]) .progress-dial circle { transition: stroke-dashoffset .42s ease; }
+  :root:not([data-reduced-motion=true]) .progress-leaves > li > button { transition: background-color .22s, border-color .22s, box-shadow .22s; }
+  :root:not([data-reduced-motion=true]) .progress-diagram[data-live] .progress-leaves [data-state=done] svg path {
+    animation: progress-check .32s ease-out both;
+  }
+}
+@keyframes progress-check {
+  from { stroke-dasharray: 32; stroke-dashoffset: 32; }
+  to { stroke-dasharray: 32; stroke-dashoffset: 0; }
+}
+@keyframes progress-wait { to { box-shadow: 0 0 0 5px color-mix(in srgb, var(--tint) 9%, transparent), 0 0 20px color-mix(in srgb, var(--tint) 25%, transparent); } }
+@keyframes progress-spin { to { transform: rotate(360deg); } }
+.progress-root button { font: inherit; color: var(--spatial-accent, var(--accent)); }
+.progress-root button:hover { text-decoration: underline; }
+.progress-root > span:not(.progress-symbol) { white-space: nowrap; }
+.board-reading[data-preview=true] .progress-leaves .progress-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.board-reading[data-preview=true] .progress-diagram { padding: 14px 18px; }
+.board-reading[data-preview=true] .progress-symbol { width: 34px; height: 34px; }
+.board-reading[data-preview=true] .progress-leaves { margin-left: 28px; }
+.board-reading[data-preview=true] .progress-leaves > li > button { padding: 6px 10px; min-height: 30px; }
+
+.progress-leaves > li > button:is(:hover,[aria-expanded=true]) {
+  border-color: var(--wire);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--tint) 12%, transparent);
+  color: var(--text);
+}
+.progress-inspect {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  border-top: 1px solid var(--divider);
+  padding-top: 10px;
+  margin-top: 12px;
+  color: var(--muted);
+  font: var(--font-description);
+  overflow-wrap: anywhere;
+}
+.progress-inspect strong { color: var(--text); }
+
+/* One event needs just one row. Longer runs keep the branching rails. */
+.progress-diagram[data-single] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+}
+.progress-diagram[data-single] .progress-root { flex: 1 1 auto; }
+.progress-diagram[data-single] .progress-leaves { margin: 0; max-width: 100%; }
+.progress-diagram[data-single] .progress-inspect { width: 100%; margin: 0; }
+/* 完成后为结果留出空间，详情页仍保留完整路径。 */
+@container board-answer (min-width: 630px) {
+  .board-reading[data-preview=true] .progress-diagram[data-summary] {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 14px;
+    padding: 9px 14px;
+
+    & .progress-root { flex: none; gap: 10px; }
+    & .progress-root h4, & .progress-rails { display: none; }
+    & .progress-symbol { width: 24px; height: 24px; }
+    & .progress-symbol svg.lucide { width: 16px; height: 16px; }
+    & .progress-leaves { margin: 0; min-width: 0; flex: 1 1 0; gap: 14px; flex-wrap: nowrap; }
+    & .progress-leaves > li { position: relative; flex: 1 1 0; }
+    & .progress-leaves > li + li::before {
+      content: '';
+      position: absolute;
+      top: 50%;
+      left: -14px;
+      width: 14px;
+      border-top: 1px solid var(--wire);
+    }
+    & .progress-inspect { flex-basis: 100%; margin: 0; }
+  }
+}
+
+.progress-switch {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--radius-control);
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+}
+.progress-root .progress-switch button, .progress-root > button {
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+}
+.progress-root .progress-switch button {
+  color: var(--muted);
+  border-radius: var(--radius-control);
+  background: transparent;
+  font-variant-numeric: tabular-nums;
+  padding: 5px 9px;
+  text-decoration: none;
+}
+.progress-root .progress-switch button:hover { color: var(--text); }
+.progress-root .progress-switch button[aria-pressed=true] {
+  color: var(--text);
+  background: var(--spatial-card, var(--surface));
+  box-shadow: 0 1px 3px color-mix(in srgb, var(--shadow-deep) 25%, transparent);
+}
+.progress-root button :is(span, svg) { color: var(--error); }
+.progress-inspect code {
+  border-radius: var(--radius-control);
+  padding: 1px 6px;
+  background: var(--surface-subtle);
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}

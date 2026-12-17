@@ -54,18 +54,19 @@
   box-shadow: 0 0 0 1px var(--accent-soft-border);
 }
 
-/* Project QuickLaunch variant: spacious hero card */
+/* Keep enough room for the first row of boards in short windows. */
 .weave-composer--launch {
-  padding: 18px 20px 14px;
-  box-shadow: var(--shadow-float);
+  padding: 12px 16px 10px;
+  box-shadow: none;
 }
 
-.weave-composer.weave-composer--launch .composer-editor.weave-composer-editor {
-  min-height: 88px;
+.weave-composer.weave-composer--launch[data-expanded="true"] .composer-editor.weave-composer-editor {
+  min-height: clamp(38px, 5vh, 52px);
+  max-height: min(18vh, 160px);
 }
 
 .weave-composer--launch .weave-composer-footer {
-  padding-top: 12px;
+  padding-top: 8px;
 }
 
 /* One reversible transition drives the shell, editor and both tool rows. */
@@ -395,7 +396,7 @@
   height: 14px;
   width: 1px;
   margin-inline: 5px 2px;
-  background: var(--divider);
+  background: var(--border-strong);
 }
 
 .weave-composer-tools > .pi-select {
@@ -491,17 +492,13 @@
   color: var(--text-2);
   cursor: pointer;
   flex: none;
-  transition: background 140ms ease, border-color 140ms ease, color 140ms ease, transform 140ms ease;
+  transition: background 140ms ease, border-color 140ms ease, color 140ms ease, opacity var(--motion-press);
 }
 
 .weave-composer .weave-composer-voice-btn:hover:not(:disabled) {
   background: var(--surface-hover);
   border-color: var(--border);
   color: var(--text);
-}
-
-.weave-composer .weave-composer-voice-btn:active:not(:disabled) {
-  transform: scale(.94);
 }
 
 .weave-composer .weave-composer-voice-btn.is-recording {
@@ -525,7 +522,7 @@
   color: var(--error);
   cursor: pointer;
   flex: none;
-  transition: background 140ms ease, border-color 140ms ease, transform 140ms ease;
+  transition: background 140ms ease, border-color 140ms ease, opacity var(--motion-press);
 }
 
 .weave-composer .weave-composer-stop:hover:not(:disabled) {
@@ -548,7 +545,7 @@
   color: var(--on-button);
   cursor: pointer;
   flex: none;
-  transition: opacity 150ms ease, transform 140ms ease, background 140ms ease;
+  transition: opacity var(--motion-press), transform 140ms ease, background 140ms ease;
 }
 
 .weave-composer .weave-composer-send:disabled {
@@ -558,10 +555,6 @@
 
 .weave-composer .weave-composer-send:not(:disabled):hover {
   transform: translateY(-0.5px);
-}
-
-.weave-composer .weave-composer-send:not(:disabled):active {
-  transform: scale(.94);
 }
 
 .weave-composer .weave-composer-submit-labeled {
@@ -588,12 +581,7 @@
   cursor: default;
 }
 
-/* Keep ComposerSuggestions cleanly above composer (and below when near top in Project QuickLaunch) */
+/* Keep ComposerSuggestions above the composer. */
 .weave-composer > .composer-picker {
   z-index: 50;
-}
-
-.weave-composer--launch > .composer-picker {
-  bottom: auto;
-  top: calc(100% + 8px);
 }

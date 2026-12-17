@@ -485,7 +485,7 @@ export function useComposerCommands({
     if (menu.kind !== 'slash') {
       const mention = composerMentionOptions[index];
       if (!mention) return;
-      const token = 'path' in mention ? formatFileReference(mention.path + (mention.type === 'directory' ? '/' : ''))
+      const token = mention.type === 'secret' ? `{{secret:${mention.name}}}` : 'path' in mention ? formatFileReference(mention.path + (mention.type === 'directory' ? '/' : ''))
         : mention.type === 'agent' ? formatAgentReference(mention) : formatCapabilityReference(mention);
       insertOption(token);
       return;

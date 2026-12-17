@@ -8,6 +8,7 @@
  * pi-coding-agent.
  */
 
+const { resolveProviderCredential } = require('../secrets/index.cjs');
 const { getStudioDatabase } = require('../../core/studio-db.cjs');
 const { thinkingLevelMapForLevels } = require('./thinking-levels.cjs');
 const {
@@ -85,7 +86,7 @@ function createCredentialStore(db) {
   return {
     async read(providerId, options) {
       options?.signal?.throwIfAborted();
-      return readCredential(providerId);
+      return resolveProviderCredential(await readCredential(providerId), db);
     },
     async list(options) {
       options?.signal?.throwIfAborted();
@@ -294,8 +295,7 @@ function needsCustomProvider(provider, baseProvider, rows) {
 async function hasStudioApiKey(db, providerId) {
   const credential = await db.readCredentialAsync(providerId);
   return credential?.type === 'api_key'
-    && typeof credential.key === 'string'
-    && credential.key.trim().length > 0;
+    && (Boolean(credential.secretName) || (typeof credential.key === 'string' && credential.key.trim().length > 0));
 }
 
 function isPristineSeededProvider(provider, builtin, providerModels, credentialIds) {

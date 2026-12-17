@@ -3,6 +3,7 @@ import { Accordion } from '../../shared/ui/Accordion';
 import { Globe, Pencil, Plus, Terminal, Trash2 } from 'lucide-react';
 import { groupMcpServersByOwnership, type McpOwnershipFields } from './mcp-ownership';
 import { mcpConnectionStatus } from './mcp-status';
+import '../../shared/styles/resource-list.css';
 import './styles/mcp-settings.css';
 
 export type McpSettingsServer = McpOwnershipFields & {
@@ -37,66 +38,29 @@ function McpServerRow<T extends McpSettingsServer>({
   const status = mcpConnectionStatus(server);
   const pluginOwned = server.origin === 'plugin' && Boolean(server.ownerPluginId?.trim());
   const isStdio = server.transport === 'stdio';
+  const transportLabel = isStdio ? '本机命令' : '远程服务';
+  const tone = status.state === 'connected' ? 'ready' : status.state === 'waiting' ? 'pending' : status.state;
   return (
-    <li className="mcp-server-row" data-state={status.state} data-origin={server.origin || 'user'}>
-      <header className="mcp-node-head">
-        <span className="mcp-node-emblem" data-transport={isStdio ? 'stdio' : 'http'} aria-hidden="true">
-          {isStdio ? <Terminal /> : <Globe />}
-        </span>
-        <div className="mcp-node-identity">
-          <div className="mcp-server-headline">
-            <button
-              type="button"
-              className="mcp-server-open settings-row-link"
-              aria-label={`查看 MCP ${server.name} 详情`}
-              onClick={() => onOpen(server)}
-            >
-              <strong>{server.name}</strong>
-            </button>
-          </div>
-          <div className="mcp-node-status-row">
-            <span className="mcp-status-pill" data-state={status.state}>
-              <span className="mcp-status-dot" data-state={status.state} aria-hidden="true" />
-              <span className="mcp-server-state">{status.label}</span>
-            </span>
-            {pluginOwned && (
-              <span className="mcp-server-origin">
-                {server.managed ? '插件托管' : '插件附带'}{server.userOverride ? ' · 已改' : ''}
-              </span>
-            )}
-          </div>
-        </div>
-        <div className="mcp-node-switch-wrap">
+    <li className="mcp-server-row resource-item" data-state={status.state} data-origin={server.origin || 'user'}>
+      <div className="resource-row">
+        <div className="resource-heading">
+          <span className="resource-mark" data-transport={isStdio ? 'stdio' : 'http'} role="img" aria-label={transportLabel}>
+            {isStdio ? <Terminal /> : <Globe />}
+          </span>
           <button
             type="button"
-            className={`switch ${server.enabled ? 'is-on' : ''}`}
-            role="switch"
-            aria-checked={server.enabled}
-            disabled={busy || recoveryPending}
-            onClick={() => onToggle(server.name, !server.enabled)}
-            aria-label={`${server.name} ${server.enabled ? '禁用' : '启用'}`}
+            className="mcp-server-open resource-open resource-name"
+            aria-label={`查看 MCP ${server.name} 详情`}
+            aria-haspopup="dialog"
+            title={`${server.name} · ${transportLabel}`}
+            onClick={() => onOpen(server)}
           >
-            <span />
+            {server.name}
           </button>
+          {pluginOwned && <small>{server.managed ? '插件托管' : '插件附带'}{server.userOverride && ' · 已改'}</small>}
         </div>
-      </header>
-
-      <div className="mcp-node-signal">
-        <code className="mcp-server-target" title={server.target}>{server.target}</code>
-        {server.description && (
-          <p className="mcp-server-description" title={server.description}>{server.description}</p>
-        )}
-      </div>
-
-      {server.error.trim() && (
-        <Accordion className="mcp-server-error" compact summary={server.enabled ? '查看连接错误' : '查看上次连接错误'}>
-          <pre tabIndex={0}>{server.error}</pre>
-        </Accordion>
-      )}
-
-      <footer className="mcp-node-footer">
-        <span>{isStdio ? '本机命令' : '服务地址'}</span>
-        <div className="mcp-server-actions">
+        <span className="resource-state mcp-server-state" data-tone={tone}>{status.label}</span>
+        <div className="mcp-server-actions resource-actions">
           <button
             type="button"
             className="icon-button"
@@ -119,7 +83,26 @@ function McpServerRow<T extends McpSettingsServer>({
             <Trash2 />
           </button>
         </div>
-      </footer>
+        <button
+          type="button"
+          className={`switch ${server.enabled ? 'is-on' : ''}`}
+          role="switch"
+          aria-checked={server.enabled}
+          disabled={busy || recoveryPending}
+          onClick={() => onToggle(server.name, !server.enabled)}
+          aria-label={`${server.name} ${server.enabled ? '禁用' : '启用'}`}
+        >
+          <span />
+        </button>
+        {server.description.trim()
+          ? <p className="resource-description" title={server.description}>{server.description}</p>
+          : <code className="mcp-server-target resource-info" title={server.target}>{server.target}</code>}
+      </div>
+      {server.error.trim() && (
+        <Accordion className="mcp-server-error" compact summary={server.enabled ? '查看连接错误' : '查看上次连接错误'}>
+          <pre tabIndex={0}>{server.error}</pre>
+        </Accordion>
+      )}
     </li>
   );
 }
@@ -175,7 +158,7 @@ export function McpSettings<T extends McpSettingsServer>({
                     <span>{group.servers.length}</span>
                   </header>
                 )}
-                <ul className="mcp-server-list">
+                <ul className="mcp-server-list resource-list">
                   {group.servers.map((server) => (
                     <McpServerRow
                       key={server.name}

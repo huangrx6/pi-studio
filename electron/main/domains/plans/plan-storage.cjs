@@ -40,7 +40,7 @@ const DEFAULT_RETENTION_MAX_MB = 512;
 const MAX_ARTIFACTS = 100;
 const MAX_SCAN_DEPTH = 4;
 const MAX_SCAN_ENTRIES = 1_000;
-const SCAN_SKIP_DIRS = new Set(['.git', 'node_modules', '.pi-studio', '.pi', '.hg', '.svn']);
+const SCAN_SKIP_DIRS = new Set(['.git', 'node_modules', '.pi-studio', '.weave', '.weave-dev', '.pi', '.hg', '.svn']);
 
 function assertSafePlanEntityId(value, label = '标识') {
   if (typeof value !== 'string' || !SAFE_ENTITY_ID.test(value)) {

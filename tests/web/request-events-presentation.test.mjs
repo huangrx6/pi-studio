@@ -68,6 +68,9 @@ test('model heading, adaptive subline, and diagnostics', () => {
   const convEvent = { sourceKind: 'conversation', conversationTitle: '排查白屏', attempt: 1 };
   assert.equal(formatModelSubline(convEvent, false), '排查白屏');
   assert.equal(formatModelSubline(convEvent, true), '');
+  const redraw = { ...convEvent, sourceKind: 'diagram' };
+  assert.equal(formatModelSubline(redraw, false), '画板图解 · 排查白屏');
+  assert.equal(formatModelSubline(redraw, true), '画板图解');
 
   const subagentRetry = { sourceKind: 'subagent', conversationTitle: '代码审查', attempt: 2 };
   assert.equal(formatModelSubline(subagentRetry, false), '子智能体 · 代码审查 · 重试 #2');

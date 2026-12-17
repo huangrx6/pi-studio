@@ -3,7 +3,7 @@
 ## 产品与数据边界
 
 - Weave 是基于 Pi Durable 的独立 Electron 应用。不得读取或修改旧版 `~/.pi` 目录、Pi CLI 设置及其中的 `settings.json`、`auth.json`、`models.json`。
-- Weave 通过 SQLite 和 `~/.pi-studio` 下的托管目录保存自身数据（开发模式 `PI_STUDIO_DEV=1` 或未打包 Electron 默认隔离到 `~/.pi-studio-dev`）；该数据根目录与 Electron 的 `userData` 分离。新存储版本使用 `~/.weave` 与 `~/.weave-dev`，以当前版本路径模块为准。项目资源显式放在 `.pi-studio/`。测试和交互检查可使用 `PI_STUDIO_USER_DATA` 指定隔离目录。
+- Weave 通过 SQLite 和 `~/.weave` 下的托管目录保存自身数据（开发模式 `PI_STUDIO_DEV=1` 或未打包 Electron 默认隔离到 `~/.weave-dev`）；该数据根目录与 Electron 的 `userData` 分离。项目资源显式放在 `.weave/`（开发模式 `.weave-dev/`），远程主机运行目录使用 `$HOME/.weave`（开发模式 `$HOME/.weave-dev`），统一由 `electron/main/core/studio-paths.cjs` 提供。测试和交互检查可使用 `PI_STUDIO_USER_DATA` 指定隔离目录。
 - 扩展以明确受信任的 Node.js 代码在 Electron 主进程执行。完整性摘要和静态命令检查不属于操作系统级沙箱，不得据此描述隔离能力。
 
 ## 目录归属

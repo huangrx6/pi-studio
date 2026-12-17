@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { MenuBarPreference } from '../layout/app-types';
 import { errorText } from '../../shared/lib/error-text';
 import { useSettingsToast } from '../../shared/settings/SettingsToast';
@@ -11,6 +11,7 @@ import {
   type Preferences,
 } from '../../shared/lib/preferences';
 import { nativeAppearanceChange } from '../../shared/lib/appearance-sync';
+import { applyWindowTheme } from '../../shared/lib/theme-transition';
 
 export function useAppAppearance() {
   const showToast = useSettingsToast();
@@ -25,6 +26,15 @@ export function useAppAppearance() {
   const [menuBarBusy, setMenuBarBusy] = useState(false);
   const nativeAppearanceKeyRef = useRef('');
 
+  useLayoutEffect(() => {
+    applyWindowAppearance(preferences);
+    if (preferences.theme !== 'system') return;
+    const media = window.matchMedia('(prefers-color-scheme: dark)');
+    const onChange = () => applyWindowTheme(media.matches ? 'dark' : 'light');
+    media.addEventListener('change', onChange);
+    return () => media.removeEventListener('change', onChange);
+  }, [preferences]);
+
   useEffect(() => {
     const notice = preferenceNotice.current;
     preferenceNotice.current = undefined;
@@ -32,7 +42,6 @@ export function useAppAppearance() {
     if (notice) showToast(saved ? notice : '无法保存偏好，本次修改仅在当前窗口生效。', saved ? 'success' : 'error');
     setActivePreferences(preferences);
     const root = document.documentElement;
-    applyWindowAppearance(preferences, root);
     const nativeAppearance = nativeAppearanceChange(nativeAppearanceKeyRef.current, preferences);
     if (nativeAppearance.changed) {
       nativeAppearanceKeyRef.current = nativeAppearance.key;
@@ -55,11 +64,6 @@ export function useAppAppearance() {
     const zoomFactor = Math.min(1.5, Math.max(0.75, (preferences.uiZoom ?? 100) / 100));
     root.style.setProperty('--window-zoom', String(zoomFactor));
     void window.piApi.setWindowZoom?.(zoomFactor).catch(() => {});
-    if (preferences.theme !== 'system') return;
-    const media = window.matchMedia('(prefers-color-scheme: dark)');
-    const onChange = () => { root.dataset.theme = media.matches ? 'dark' : 'light'; };
-    media.addEventListener('change', onChange);
-    return () => media.removeEventListener('change', onChange);
   }, [preferences, showToast]);
 
   useEffect(() => {

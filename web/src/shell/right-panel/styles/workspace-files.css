@@ -6,24 +6,31 @@
 }
 .explorer-fields { margin-block: var(--space-3) var(--space-2); }
 
-/* In the project pane the scope and search field form a single toolbar. */
+/* In the project drawer the scope and search field form a single compact toolbar. */
 .spatial-files .workspace-files { --surface-soft: var(--surface-subtle); }
-.spatial-files .explorer-toolbar { margin-top: 0; padding-bottom: 0; border: 0; }
+.spatial-files .explorer-toolbar { margin-top: var(--space-3); padding-bottom: 0; border: 0; }
 .spatial-files .panel-view-switcher {
-  --segment-active-bg: var(--accent-soft);
+  --segment-active-bg: var(--surface-hover);
   --segment-active-shadow: none;
-  flex: none;
-  gap: var(--space-1);
-  padding: 0;
-  border: 0;
-  background: transparent;
+  width: 100%;
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-control);
+  background: var(--surface-soft);
 }
 .spatial-files .panel-view-switcher > button {
-  min-height: 28px;
-  padding-inline: var(--space-3);
-  border-radius: var(--radius-control);
+  flex: 1;
+  justify-content: center;
+  min-height: 26px;
+  padding-inline: var(--space-2);
+  border-radius: var(--radius-tag);
 }
-.spatial-files .panel-view-switcher > button[aria-pressed=true] { color: var(--spatial-accent); }
+.spatial-files .panel-view-switcher > button[aria-pressed=true] {
+  color: var(--text);
+  font-weight: var(--weight-medium);
+}
 .spatial-files .explorer-fields { margin-block-start: var(--space-2); }
 
 .explorer-search-row { display: flex; gap: var(--space-2); height: var(--control); }

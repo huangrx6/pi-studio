@@ -3,7 +3,10 @@ const test = require('node:test');
 const {
   analyzeTurnTodoStaleness,
   appendReminderToLastToolResult,
+  deleteTodoHistory,
   formatStaleTodoReminder,
+  readTodoDetails,
+  readTodoHistory,
   shouldEmitStaleTodoReminder,
 } = require('../../electron/main/domains/coding/todo/extension.cjs');
 
@@ -132,4 +135,61 @@ test('appendReminderToLastToolResult attaches to trailing toolResult without tou
     messages[1],
   ], '[任务进度同步提醒] 请同步 todo');
   assert.equal(noToolResult, undefined);
+});
+
+test('deleteTodoHistory removes a single plan or clears all plans while keeping pagination consistent', async () => {
+  const indexToken = { kind: 'studio.todo' };
+  const plansToken = { kind: 'studio.todo-plan' };
+  const liveToken = { kind: 'pi.live' };
+  const durable = {
+    defineDoc: (spec) => ({ kind: spec.kind }),
+    defineDocFamily: (spec) => ({ kind: spec.kind }),
+    LiveDoc: liveToken,
+  };
+  const indexDoc = {
+    count: 3,
+    nextId: 10,
+    turn: { owner: 'turn-3', id: 3 },
+    selection: { scope: 'turn', turnId: 'turn-3' },
+  };
+  const planDocs = new Map([
+    ['1', { id: 1, scope: 'turn', turnId: 'turn-1', title: '第一轮', tasks: [{ id: 1, subject: '任务1', status: 'completed' }] }],
+    ['2', { id: 2, scope: 'turn', turnId: 'turn-2', title: '第二轮', tasks: [{ id: 2, subject: '任务2', status: 'completed' }] }],
+    ['3', { id: 3, scope: 'turn', turnId: 'turn-3', title: '第三轮', tasks: [{ id: 3, subject: '任务3', status: 'in_progress' }] }],
+  ]);
+  const liveDoc = { run: { inputs: ['turn-3'] } };
+  const reader = {
+    async snapshot(token, _convId, key) {
+      if (token.kind === indexToken.kind) return indexDoc;
+      if (token.kind === plansToken.kind) return planDocs.get(String(key));
+      if (token.kind === liveToken.kind) return liveDoc;
+      return undefined;
+    },
+  };
+  const committer = {
+    async commit(fn) {
+      return fn({
+        async doc(token) {
+          if (token.kind === indexToken.kind) return indexDoc;
+          return {};
+        },
+      });
+    },
+  };
+
+  // Delete middle plan #2 -> page returns #3 and #1, nextCursor null.
+  const delOne = await deleteTodoHistory(durable, committer, 1, { planId: 2 });
+  assert.equal(delOne.deletedCount, 1);
+  const afterOne = await readTodoHistory(durable, reader, 1, { limit: 10 });
+  assert.deepEqual(afterOne.items.map((p) => p.planId), [3, 1]);
+  assert.equal(afterOne.nextCursor, null);
+  assert.equal((await readTodoDetails(durable, reader, 1))?.planId, 3);
+
+  // Clear all remaining plans -> both history and active details become empty.
+  const delAll = await deleteTodoHistory(durable, committer, 1, {});
+  assert.equal(delAll.deletedCount, 2);
+  const afterAll = await readTodoHistory(durable, reader, 1, { limit: 10 });
+  assert.deepEqual(afterAll.items, []);
+  assert.equal(afterAll.nextCursor, null);
+  assert.equal(await readTodoDetails(durable, reader, 1), undefined);
 });

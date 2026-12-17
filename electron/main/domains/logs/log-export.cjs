@@ -162,7 +162,7 @@ async function buildDiagnosticBundle({
 
 async function writeDiagnosticBundleFile(filePath, content) {
   const dir = path.dirname(filePath);
-  const tmpPath = path.join(dir, `.pi-studio-diag-${process.pid}-${Date.now()}.tmp`);
+  const tmpPath = path.join(dir, `.weave-diag-${process.pid}-${Date.now()}.tmp`);
   await fsp.writeFile(tmpPath, content, { encoding: 'utf8', mode: 0o600 });
   if (process.platform !== 'win32') {
     try { await fsp.chmod(tmpPath, 0o600); } catch { /* best effort */ }

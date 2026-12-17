@@ -4,6 +4,7 @@ import vm from 'node:vm';
 import test from 'node:test';
 import ts from 'typescript';
 import { formatShortcut } from '../../web/src/shared/lib/shortcuts.ts';
+import { shortenHomePath } from '../../web/src/shared/lib/workspace-path.ts';
 import { restoreTerminalReplay } from '../../web/src/features/terminal/terminal-replay.ts';
 import {
   CommandTracker,
@@ -154,6 +155,7 @@ function harness(platform = 'darwin') {
     requestAnimationFrame(fn) { frames.set(++frameId, fn); return frameId; }, cancelAnimationFrame(id) { frames.delete(id); },
     require(name) {
       if (name === 'react') return react;
+      if (name === 'react-dom') return { createPortal: (node) => node };
       if (name === 'react/jsx-runtime') return { jsx, jsxs: jsx };
       if (name === '@xterm/xterm') return { Terminal };
       if (name === '@xterm/addon-fit') return { FitAddon };
@@ -198,6 +200,7 @@ function harness(platform = 'darwin') {
         resolvePlatform: () => platform === 'darwin' ? 'mac' : 'other',
       };
       if (name.endsWith('error-text')) return { errorText: error => error.message };
+      if (name.endsWith('workspace-path')) return { shortenHomePath };
       if (name.endsWith('terminal-replay')) return { restoreTerminalReplay };
       return {};
     },

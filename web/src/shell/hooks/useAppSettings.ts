@@ -306,7 +306,9 @@ export function useAppSettingsController(deps: AppSettingsDependencies) {
     else select();
   }
 
-  async function closeSettings({ restoreFocus = true, navigate }: { restoreFocus?: boolean; navigate?: () => void } = {}) {
+  async function closeSettings({ restoreFocus = true, navigate, transition = 'workspace' }: {
+    restoreFocus?: boolean; navigate?: () => void; transition?: 'workspace';
+  } = {}) {
     if (!await canLeaveSettings()) return false;
     const close = () => {
       if (!restoreFocus) settingsReturnFocusRef.current = null;
@@ -324,7 +326,7 @@ export function useAppSettingsController(deps: AppSettingsDependencies) {
       setSettingsOpen(false);
       navigate?.();
     };
-    if (navigate) await changeStudioPage('workspace', close);
+    if (navigate) await changeStudioPage(transition, close);
     else close();
     return true;
   }

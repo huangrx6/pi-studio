@@ -7,6 +7,11 @@ const { DatabaseSync } = require('node:sqlite');
 const { moveLegacyDirectory, migrateDatabaseFilename } = require('../../electron/main/core/user-data.cjs');
 const { createStudioDatabase, DATABASE_NAME, SCHEMA_VERSION } = require('../../electron/main/core/studio-db.cjs');
 const { openDurableStorage } = require('../../electron/main/runtime/durable-storage.cjs');
+const {
+  projectDataDirectory,
+  projectDataDirectoryName,
+  remoteRunsBaseDir,
+} = require('../../electron/main/core/studio-paths.cjs');
 
 function fixture(t) {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'weave-storage-'));
@@ -102,4 +107,26 @@ test('a table name collision rolls back the rename without replacing either data
     assert.equal(reopened.prepare('PRAGMA user_version').get().user_version, 58);
     assert.equal(reopened.prepare("SELECT count(*) AS n FROM sqlite_schema WHERE type='table' AND name IN ('conversations','settings','weave_settings')").get().n, 3);
   } finally { reopened.close(); }
+});
+
+test('project and remote data directories isolate dev (.weave-dev) from prod (.weave)', () => {
+  const prevDev = process.env.PI_STUDIO_DEV;
+  const prevUserData = process.env.PI_STUDIO_USER_DATA;
+  try {
+    delete process.env.PI_STUDIO_USER_DATA;
+    delete process.env.PI_STUDIO_DEV;
+    assert.equal(projectDataDirectoryName(), '.weave');
+    assert.equal(projectDataDirectory('/tmp/demo', 'skills'), path.join(path.resolve('/tmp/demo'), '.weave', 'skills'));
+    assert.equal(remoteRunsBaseDir(), '$HOME/.weave');
+
+    process.env.PI_STUDIO_DEV = '1';
+    assert.equal(projectDataDirectoryName(), '.weave-dev');
+    assert.equal(projectDataDirectory('/tmp/demo', 'skills'), path.join(path.resolve('/tmp/demo'), '.weave-dev', 'skills'));
+    assert.equal(remoteRunsBaseDir(), '$HOME/.weave-dev');
+  } finally {
+    if (prevDev === undefined) delete process.env.PI_STUDIO_DEV;
+    else process.env.PI_STUDIO_DEV = prevDev;
+    if (prevUserData === undefined) delete process.env.PI_STUDIO_USER_DATA;
+    else process.env.PI_STUDIO_USER_DATA = prevUserData;
+  }
 });

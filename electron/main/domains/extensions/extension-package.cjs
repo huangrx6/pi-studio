@@ -21,6 +21,8 @@ const IGNORED_NAMES = new Set([
   '.hg',
   '.pi-studio',
   '.pi-studio-data',
+  '.weave',
+  '.weave-dev',
   '.data',
   'release',
   'SHA256SUMS',

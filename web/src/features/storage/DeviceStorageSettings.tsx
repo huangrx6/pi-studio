@@ -344,7 +344,7 @@ export function DeviceStorageSettings({
             </button>
           </div>} />
       </PreferenceGroup>
-      {snapshot && <PreferenceGroup title="存储位置" description="工作区内仅统计 .pi-studio 目录">
+      {snapshot && <PreferenceGroup title="存储位置" description={`工作区内仅统计 ${window.piApi.projectDataDir || '.weave'} 目录`}>
         <div className={`storage-locations${revealData ? ' settings-async-ready' : ''}`}>{snapshot.locations.map(location => <LocationRow key={location.id} location={location} />)}</div>
       </PreferenceGroup>}
       <PreferenceGroup title="数据管理">

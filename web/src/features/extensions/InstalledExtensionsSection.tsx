@@ -9,6 +9,7 @@ import type { ExtensionHostError, ExtensionHostItem, ExtensionUiItem } from '../
 import { moveConversationExtension } from '../conversation/actions/conversation-extension-order';
 import { ExtensionStatusIcon } from './ExtensionStatusIcon';
 import { InstalledExtensionCard } from './InstalledExtensionCard';
+import '../../shared/styles/resource-list.css';
 import './styles/extension-lists.css';
 
 type ExtensionDisplayOrderProps = {
@@ -67,7 +68,7 @@ export function InstalledExtensionsSection({ items, errors = [], displayOrder, p
     if (error.id) installedIds.add(error.id);
   }
   function collection(entries: ExtensionHostItem[]) {
-    return <div className="extension-library-items">
+    return <div className="extension-library-items resource-list">
       {entries.map(item => <InstalledExtensionCard key={`${item.scope}:${item.id}`} item={item} onOpenDetail={onOpenDetail} />)}
     </div>;
   }

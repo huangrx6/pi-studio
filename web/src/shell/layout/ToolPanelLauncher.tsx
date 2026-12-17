@@ -1,10 +1,10 @@
 import { PanelsTopLeft } from 'lucide-react';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { HintButton } from '../../shared/ui/HintButton';
 import { useSettingsToast } from '../../shared/settings/SettingsToast';
 import { errorText } from '../../shared/lib/error-text';
-import { getActivePreferences } from '../../shared/lib/preferences';
-import { formatShortcut, normalizeShortcuts } from '../../shared/lib/shortcuts';
+import { getActivePreferences, subscribeActivePreferences } from '../../shared/lib/preferences';
+import { formatShortcut } from '../../shared/lib/shortcuts';
 import type { FloatingWorkspacePreferences } from '../../types/tool-window';
 
 const DEFAULT_PREFS: FloatingWorkspacePreferences = {
@@ -14,7 +14,6 @@ const DEFAULT_PREFS: FloatingWorkspacePreferences = {
   terminalCwdPolicy: 'workspace-first',
   emptyPanelAction: 'picker',
   defaultWindowMode: 'embedded',
-  defaultSizePreset: 'standard',
   rememberPlacement: true,
   alwaysOnTop: false,
   scopeMode: 'global',
@@ -134,17 +133,21 @@ export function ToolPanelAnchor() {
   return <span ref={anchor} className="tool-panel-anchor" aria-hidden="true" />;
 }
 
+function useToolToggleHint() {
+  const binding = useSyncExternalStore(subscribeActivePreferences, () => getActivePreferences().shortcuts.toggleToolWindow);
+  return formatShortcut(binding);
+}
+
 export function ToolPanelLauncher() {
   const prefs = useFloatingWorkspacePrefs();
   const visibility = useToolWindowVisibility();
+  const toggleHint = useToolToggleHint();
   const toast = useSettingsToast();
 
   if (!prefs.enabled || (prefs.launcherPosition !== 'statusbar' && prefs.launcherPosition !== 'both')) {
     return null;
   }
 
-  const shortcuts = normalizeShortcuts(getActivePreferences().shortcuts);
-  const toggleHint = formatShortcut(shortcuts.toggleToolWindow);
   const visible = visibility === undefined ? undefined : visibility !== 'hidden';
   const label = toolWindowLabel(visibility);
   // The native tools view can cover the area above the status bar while open.
@@ -160,14 +163,13 @@ export function ToolPanelLauncher() {
 export function FloatingWorkspaceFab() {
   const prefs = useFloatingWorkspacePrefs();
   const visibility = useToolWindowVisibility();
+  const toggleHint = useToolToggleHint();
   const toast = useSettingsToast();
 
   if (!prefs.enabled || (prefs.launcherPosition !== 'floating' && prefs.launcherPosition !== 'both')) {
     return null;
   }
 
-  const shortcuts = normalizeShortcuts(getActivePreferences().shortcuts);
-  const toggleHint = formatShortcut(shortcuts.toggleToolWindow);
   const visible = visibility === undefined ? undefined : visibility !== 'hidden';
   const label = toolWindowLabel(visibility);
 

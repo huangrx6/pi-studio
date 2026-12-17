@@ -1,7 +1,7 @@
 /* The Windows title bar sits above the web content. Inset traffic lights
  * share the app's header only in a plain, windowed macOS layout. */
 html[data-platform='win32'] .app { border-radius: 0; }
-:root[data-platform="darwin"]:not([data-window-fullscreen="true"], .tool-panel-page) {
+:root[data-platform="darwin"]:not([data-window-fullscreen="true"]) {
   --traffic-light-gutter: calc(78px / var(--window-zoom, 1));
 }
 html:not([data-platform='win32']):not([data-window-fullscreen='true']) .app {
@@ -9,3 +9,60 @@ html:not([data-platform='win32']):not([data-window-fullscreen='true']) .app {
   & .brand > :is(.brand-mark, .brand-name) { display: none; }
 }
 html[data-window-fullscreen='true'] .brand { height: var(--header-height); }
+
+/* Shared by the main window and the detached tool panel. */
+.spatial-header, .spatial-header-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.spatial-header {
+  justify-content: space-between;
+  padding: 0 var(--space-3);
+  height: 46px;
+  flex: none;
+  user-select: none;
+  -webkit-app-region: drag;
+}
+/* Each divider sits one gap plus one label inset from the visible content. */
+.spatial-header-left { flex: 1; gap: var(--space-1); color: var(--muted); }
+/* Native buttons don't scale with the page. Translate the whole breadcrumb row together. */
+:root[data-platform="darwin"]:not([data-window-fullscreen="true"]) .spatial-header {
+  padding-top: 2px;
+}
+:root[data-platform="darwin"]:not([data-window-fullscreen="true"]) .spatial-header-left {
+  margin-right: var(--traffic-light-gutter);
+  transform: translateX(var(--traffic-light-gutter));
+}
+@media (prefers-reduced-motion: no-preference) {
+  /* Glide left smoothly when entering fullscreen (traffic lights already hidden);
+   * snap clear immediately when leaving fullscreen so Weave never crosses under the lights. */
+  :root[data-platform="darwin"][data-window-fullscreen="true"]:not([data-reduced-motion="true"]) .spatial-header-left {
+    transition: transform 140ms cubic-bezier(.22, 1, .36, 1);
+  }
+}
+.spatial-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0;
+  height: 28px;
+  padding-inline: var(--space-1) var(--space-2);
+  color: var(--text);
+  flex: none;
+  -webkit-app-region: drag;
+}
+.spatial-brand .studio-weave {
+  background-color: var(--accent);
+  width: 16px;
+  height: 16px;
+}
+.spatial-brand-tail {
+  font-family: 'Avenir Next', 'SF Pro Display', var(--font);
+  font-size: var(--text-body);
+  font-weight: var(--weight-semibold);
+  letter-spacing: -0.01em;
+  line-height: 1;
+  margin-inline-start: -0.5px;
+  transform: translateY(0.5px);
+}

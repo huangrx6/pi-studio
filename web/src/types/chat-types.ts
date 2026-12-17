@@ -336,6 +336,9 @@ export type ComposerCapability = {
 );
 
 export type ComposerMentionOption = ComposerFile | ComposerCapability | {
+  type: 'secret';
+  name: string;
+} | {
   type: 'agent'; id: string; name: string; avatarId: string; description: string;
 };
 

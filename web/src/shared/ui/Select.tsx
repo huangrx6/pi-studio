@@ -52,6 +52,8 @@ type SelectProps = {
   menuClassName?: string;
   /** 在紧凑面板中将菜单对齐到触发按钮的宽度。 */
   matchTriggerWidth?: boolean;
+  /** 菜单最小宽度（仅在 matchTriggerWidth 为 false 时生效）。 */
+  minMenuWidth?: number;
   /** 触发器前置图标；与文字同属一个点击区域。 */
   leadingIcon?: ReactNode;
 };
@@ -73,7 +75,7 @@ const MENU_GAP = 5;
  *
  * 按菜单实际高度选择展开方向，并在弹出方向的可用空间内滚动。
  */
-export function Select({ value, options, onChange, label, title, placeholder = '请选择', disabled = false, autoFocus = false, className = '', menuClassName = '', matchTriggerWidth = false, leadingIcon }: SelectProps) {
+export function Select({ value, options, onChange, label, title, placeholder = '请选择', disabled = false, autoFocus = false, className = '', menuClassName = '', matchTriggerWidth = false, minMenuWidth, leadingIcon }: SelectProps) {
   const [open, setOpen] = useState(false);
   const active = useSurfaceActive();
   useEffect(() => { if (!active) setOpen(false); }, [active]);
@@ -108,9 +110,22 @@ export function Select({ value, options, onChange, label, title, placeholder = '
       const roomBelow = Math.max(0, bottom - MENU_EDGE_INSET - rect.bottom - MENU_GAP);
       const roomAbove = Math.max(0, rect.top - MENU_GAP - top - MENU_EDGE_INSET);
       const hasDescriptions = options.some(option => option.description);
-      const preferredWidth = matchTriggerWidth ? rect.width : Math.max(rect.width, hasDescriptions ? 288 : 160);
-      const width = Math.min(rightBound - leftBound, preferredWidth);
-      menu.style.width = `${width}px`;
+      const availWidth = Math.max(0, rightBound - leftBound);
+      const floorWidth = matchTriggerWidth
+        ? rect.width
+        : Math.max(rect.width, minMenuWidth ?? (hasDescriptions ? 288 : 160));
+      if (matchTriggerWidth) {
+        menu.style.width = `${Math.min(availWidth, floorWidth)}px`;
+      } else {
+        const ceilWidth = Math.min(availWidth, Math.max(floorWidth, hasDescriptions ? 400 : 360));
+        menu.style.width = 'max-content';
+        menu.style.minWidth = `${Math.min(availWidth, floorWidth)}px`;
+        menu.style.maxWidth = `${ceilWidth}px`;
+        const naturalWidth = Math.ceil(menu.getBoundingClientRect().width);
+        menu.style.removeProperty('min-width');
+        menu.style.removeProperty('max-width');
+        menu.style.width = `${Math.min(availWidth, Math.max(floorWidth, naturalWidth))}px`;
+      }
       menu.style.removeProperty('max-height');
       const box = menu.getBoundingClientRect();
       const showAbove = box.height > roomBelow && roomAbove > roomBelow;
@@ -135,7 +150,7 @@ export function Select({ value, options, onChange, label, title, placeholder = '
       window.removeEventListener('resize', update);
       window.removeEventListener('scroll', onScroll, true);
     };
-  }, [open, options, matchTriggerWidth]);
+  }, [open, options, matchTriggerWidth, minMenuWidth]);
 
   usePopoverDismiss(open, setOpen, triggerRef, menuRef);
 

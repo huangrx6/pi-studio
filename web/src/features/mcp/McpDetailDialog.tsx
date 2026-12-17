@@ -1,7 +1,7 @@
 import { PathLabel } from '../../shared/files/PathLabel';
 import { Accordion } from '../../shared/ui/Accordion';
 import { useEffect, useRef, useState } from 'react';
-import { X } from 'lucide-react';
+import { Globe, Search, Terminal, X } from 'lucide-react';
 import type { SettingsSnapshot } from '../../types/global.d';
 import type { CommittedProjection } from '../../types/mutation-types';
 import { errorText } from '../../shared/lib/error-text';
@@ -28,6 +28,7 @@ type Props = {
   onRecovered?: (snapshot: SettingsSnapshot, cwd: string) => void;
 };
 type Operation = 'refresh' | 'method';
+const TOOL_LIST_LIMIT = 5;
 function exposureLabel(exposure: string) {
   return exposure === 'deferred' ? '按需加载' : exposure === 'direct' ? '直接加载' : '仅内部调用';
 }
@@ -49,7 +50,13 @@ function McpDetailScope({ server, workspace, onClose, onRefresh, onCommitted, on
   const recoveredSnapshot = useRef<SettingsSnapshot | null>(null);
   const [operation, setOperation] = useState<Operation | null>(null);
   const [refreshError, setRefreshError] = useState('');
-  const [toolsOpen, setToolsOpen] = useState(status.state === 'connected' && registeredTools.length > 0 && registeredTools.length <= 5);
+  const [toolsOpen, setToolsOpen] = useState(status.state === 'connected' && registeredTools.length > 0 && registeredTools.length <= TOOL_LIST_LIMIT);
+  const [toolSearch, setToolSearch] = useState('');
+  const searchable = registeredTools.length > TOOL_LIST_LIMIT;
+  const query = searchable ? toolSearch.trim().toLowerCase() : '';
+  const visibleTools = query ? registeredTools.filter(tool =>
+    [tool.originalName, tool.name, tool.description].join(' ').toLowerCase().includes(query),
+  ) : registeredTools;
   const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
   useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
 
@@ -115,59 +122,79 @@ function McpDetailScope({ server, workspace, onClose, onRefresh, onCommitted, on
 
   const busy = operation !== null;
   const writeDisabled = busy || Boolean(refreshError);
-  const envKeys = Array.isArray(server.envKeys) ? server.envKeys : [];
-  const headerKeys = Array.isArray(server.headerKeys) ? server.headerKeys : [];
+  const credentialNames = server.transport === 'stdio' ? server.envKeys : server.headerKeys;
   const stderr = server.stderr;
 
+  const connectionFacts = (
+    <dl className="mcp-detail-facts">
+      <div><dt>适用范围</dt><dd>所有工作区</dd></div>
+      {server.transport === 'stdio' && <div><dt>工作目录</dt><dd><PathLabel path={server.cwd || 'Weave 应用数据目录'} /></dd></div>}
+      <div><dt>调用方式</dt><dd>{server.exposure === 'deferred' ? '需要时查找' : server.exposure === 'direct' ? '始终可用' : '不提供给 AI'}</dd></div>
+      <div><dt>请求超时</dt><dd>{server.timeoutSeconds || 60} 秒</dd></div>
+      <div><dt>凭据名称</dt><dd>{Array.isArray(credentialNames) && credentialNames.length
+        ? <>{credentialNames.join('、')} <span>（值已隐藏）</span></> : '无'}</dd></div>
+      {server.transport === 'http' && <div><dt>OAuth</dt><dd>{server.oauthConnected ? '已授权' : '未授权'}</dd></div>}
+    </dl>
+  );
+
+  const renderMethods = () => registeredTools.length ? <>
+    {searchable && <label className="mcp-tool-search">
+      <Search aria-hidden="true" />
+      <input type="search" aria-label="搜索工具" placeholder="搜索工具名称或说明"
+        value={toolSearch} onChange={event => setToolSearch(event.target.value)} />
+      <span role="status">{visibleTools.length} / {registeredTools.length}</span>
+    </label>}
+    <p>开关会自动保存，下次请求时生效。</p>
+    {!visibleTools.length && <p>没有匹配的工具，请换个关键词。</p>}
+    <div className="mcp-detail-tools">
+      {visibleTools.map(tool => <div key={tool.name}>
+        <code>{tool.originalName}</code>
+        <small>{exposureLabel(tool.exposure)}</small>
+        {'enabled' in tool && <button type="button" role="switch" aria-label={`启用 MCP 方法 ${tool.originalName}`}
+          aria-checked={tool.enabled} className={`switch ${tool.enabled ? 'is-on' : ''}`} disabled={writeDisabled}
+          onClick={() => void changeMethod(tool.originalName, !tool.enabled)}><span /></button>}
+        {tool.description && <p>{tool.description}</p>}
+      </div>)}
+    </div>
+  </> : <p>{status.state === 'connected' ? '这个服务没有提供工具。' : '连接成功后，这里会显示可用的工具。'}</p>;
+
   return <DetailDialog side itemKey={server.name} label="外部工具详情" className="mcp-detail-dialog" onClose={close}>
-    {(_close, tools) => <>
-    <header className="detail-header">
-      <div className="detail-heading">
-        <div>
+    {(_close, tools, expanded) => <>
+      <header className="detail-header">
+        <div className="detail-heading">
           <div className="mcp-detail-title-line">
-            <h2>{server.name}</h2>
-            <span className="mcp-detail-status" data-state={status.state}>{status.label}</span>
+            {server.transport === 'stdio' ? <Terminal aria-hidden="true" /> : <Globe aria-hidden="true" />}
+            <h2 title={server.name}>{server.name}</h2>
           </div>
         </div>
+        <span className="mcp-detail-status" data-state={status.state}>{status.label}</span>
+        {tools}<button type="button" className="icon-button" aria-label="关闭 MCP 详情" onClick={close}><X /></button>
+      </header>
+      <div className="mcp-detail-body">
+        <div className="mcp-connection">
+          {expanded && <h3>服务信息</h3>}
+          {server.description && <p className="mcp-detail-description">{server.description}</p>}
+          <div className="mcp-detail-target"><span>{server.transport === 'stdio' ? '启动命令' : '连接地址'}</span><PathLabel path={server.target} /></div>
+          {refreshError && <SettingsToast tone="error" message={`${recoverySummary.current} 详情刷新失败。${refreshError}`}>
+            <button type="button" className="text-button" disabled={busy} onClick={() => void retryRefresh()}>{operation === 'refresh' ? '正在刷新…' : '重试刷新'}</button>
+          </SettingsToast>}
+          {server.error && <p className="mcp-detail-feedback is-error">{server.error}</p>}
+          {expanded ? <section className="mcp-detail-section">
+            <h3>连接参数</h3>
+            {connectionFacts}
+          </section> : <Accordion className="mcp-detail-section" summary="连接参数">{connectionFacts}</Accordion>}
+          {stderr && <Accordion className="mcp-detail-section" open={diagnosticsOpen} onToggle={event => setDiagnosticsOpen(event.currentTarget.open)} summary="诊断信息">
+            {diagnosticsOpen && <><p>凭据和已保存的 Header 值已脱敏。</p><pre className="mcp-stderr">{stderr}</pre></>}
+          </Accordion>}
+        </div>
+        {expanded ? <section className="mcp-detail-section mcp-tool-browser">
+          <h3>工具 <span>{registeredTools.length}</span></h3>
+          {renderMethods()}
+        </section> : <Accordion className="mcp-detail-section" open={toolsOpen}
+          onToggle={event => setToolsOpen(event.currentTarget.open)} summary="工具" badge={registeredTools.length}>
+          {toolsOpen && renderMethods()}
+        </Accordion>}
       </div>
-      {tools}<button type="button" className="icon-button" aria-label="关闭 MCP 详情" onClick={close}><X /></button>
-    </header>
-    <div className="mcp-detail-body">
-      <div className="mcp-detail-target"><span>{server.transport === 'stdio' ? '启动命令' : '连接地址'}</span><PathLabel path={server.target} /></div>
-      {server.description && <p className="mcp-detail-description">{server.description}</p>}
-      {refreshError && <SettingsToast tone="error" message={`${recoverySummary.current} 详情刷新失败。${refreshError}`}>
-        <button type="button" className="text-button" disabled={busy} onClick={() => void retryRefresh()}>{operation === 'refresh' ? '正在刷新…' : '重试刷新'}</button>
-      </SettingsToast>}
-      {server.error && <p className="mcp-detail-feedback is-error">{server.error}</p>}
-      <Accordion className="mcp-detail-section" summary="连接参数">
-        <dl className="mcp-detail-facts">
-          <div><dt>适用范围</dt><dd>所有工作区</dd></div>
-          {server.transport === 'stdio' && <div><dt>工作目录</dt><dd><PathLabel path={server.cwd || 'Studio 应用数据目录'} /></dd></div>}
-          <div><dt>AI 如何使用工具</dt><dd>{server.exposure === 'deferred' ? '需要时查找' : server.exposure === 'direct' ? '始终可用' : '不提供给 AI'}</dd></div>
-          <div><dt>请求超时</dt><dd>{server.timeoutSeconds || 60} 秒</dd></div>
-          <div><dt>凭据名称</dt><dd>{(server.transport === 'stdio' ? envKeys : headerKeys).join('、') || '无'} <span>值始终隐藏</span></dd></div>
-          {server.transport === 'http' && <div><dt>OAuth</dt><dd>{server.oauthConnected ? '已授权' : '未授权'}</dd></div>}
-        </dl>
-      </Accordion>
-      <Accordion className="mcp-detail-section" open={toolsOpen} onToggle={event => setToolsOpen(event.currentTarget.open)} summary="工具" badge={registeredTools.length}>
-        {toolsOpen && (registeredTools.length ? <>
-          <p>开关会自动保存，下次请求时生效。</p>
-          <div className="mcp-detail-tools">
-            {registeredTools.map(tool => <div key={tool.name}>
-              <div className="mcp-method-copy"><code>{tool.originalName}</code>
-                {tool.description && <p>{tool.description}</p>}
-                <small>{exposureLabel(tool.exposure)}</small></div>
-              {'enabled' in tool && <button type="button" role="switch" aria-label={`启用 MCP 方法 ${tool.originalName}`}
-                aria-checked={tool.enabled} className={`switch ${tool.enabled ? 'is-on' : ''}`} disabled={writeDisabled}
-                onClick={() => void changeMethod(tool.originalName, !tool.enabled)}><span /></button>}
-            </div>)}
-          </div>
-        </> : <p>{status.state === 'connected' ? '这个服务没有提供工具。' : '连接成功后，这里会显示可用的工具。'}</p>)}
-      </Accordion>
-      {stderr && <Accordion className="mcp-detail-section" open={diagnosticsOpen} onToggle={event => setDiagnosticsOpen(event.currentTarget.open)} summary="诊断信息">
-        {diagnosticsOpen && <><p>凭据和已保存的 Header 值已脱敏。</p><pre className="mcp-stderr">{stderr}</pre></>}
-      </Accordion>}
-    </div>
     </>}
   </DetailDialog>;
 }

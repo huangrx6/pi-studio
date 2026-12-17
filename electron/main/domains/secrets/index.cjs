@@ -4,6 +4,11 @@
 const { defineLazyFacade } = require('../../core/domain-facade.cjs');
 
 module.exports = defineLazyFacade({}, [
+  [() => require('./config-references.cjs'), [
+    'providerCredential', 'resolveProviderCredential', 'readNamedSecrets',
+    'connectionSecretNames', 'validateConnectionSecrets',
+  ]],
+  [() => require('./vault-store.cjs'), ['createSecretRedactor', 'SECRET_REFERENCE']],
   [() => require('./secret-vault.cjs'), [
     'getCachedSecretValues',
     'getLastSecretWarmupDurationMs',

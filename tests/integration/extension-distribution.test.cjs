@@ -923,7 +923,7 @@ test('project installs keep code in the workspace and state/data outside it', as
     acceptedPermissions: preview.permissions,
     trusted: false,
   });
-  assert.ok(installed.activeCodePath.startsWith(path.join(fs.realpathSync(workspace), '.pi-studio', 'extensions')));
+  assert.ok(installed.activeCodePath.startsWith(path.join(fs.realpathSync(workspace), '.weave', 'extensions')));
   assert.ok(installed.dataPath.startsWith(
     path.join(fs.realpathSync(path.join(root, 'user-data')), 'data', 'extension-data'),
   ));
@@ -935,9 +935,9 @@ test('project installs reject a managed extension root symlink that escapes the 
   const root = temporaryRoot(t);
   const workspace = path.join(root, 'workspace');
   const outside = path.join(root, 'outside');
-  fs.mkdirSync(path.join(workspace, '.pi-studio'), { recursive: true });
+  fs.mkdirSync(path.join(workspace, '.weave'), { recursive: true });
   fs.mkdirSync(outside);
-  if (!createDirectorySymlink(t, outside, path.join(workspace, '.pi-studio', 'extensions'))) return;
+  if (!createDirectorySymlink(t, outside, path.join(workspace, '.weave', 'extensions'))) return;
 
   const source = writeExtension(path.join(root, 'source')).root;
   const distribution = service(root);

@@ -169,6 +169,7 @@
 }
 
 :root[data-reduced-motion="true"] {
+  --motion-press: 0ms;
   --settings-page-enter: 0ms;
   --studio-enter-duration: 0ms;
   --studio-page-duration: 0ms;
@@ -177,6 +178,10 @@
   --studio-stagger-step: 0ms;
   --studio-panel-duration: 0ms;
   --studio-sheet-duration: 0ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root { --motion-press: 0ms; }
 }
 
 @media (max-width: 1200px) {

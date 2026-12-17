@@ -149,7 +149,7 @@ const cases = {
   host: <RemoteHostDrawer {...common} host={host} hosts={[host]} />,
   plan: <PlanDetailDrawer {...common} plan={{ ...run, readRoots: [longPath], retentionCount: 20, retentionDays: 30, retentionMaxMb: 512, schedule: { kind: 'interval', minutes: 60 }, nextAt: now + 3600000, status: 'active' }} index={0} total={2} />,
   report: <PlanRuns {...common} filter="" revision={1} />,
-  plugin: <SideDrawer label="插件" className="plugin-detail-drawer" customHeader onClose={noop}><PluginDetail {...common} inDrawer item={plugin} installed={plugin} /></SideDrawer>,
+  plugin: <SideDrawer label="插件" className="plugin-detail-drawer" customHeader onClose={noop}><PluginDetail {...common} item={plugin} installed={plugin} /></SideDrawer>,
   registry: <PluginSources {...common} />,
   downloads: <BrowserLibraryDialog {...common} view="downloads" />,
   history: <BrowserLibraryDialog {...common} view="history" />,

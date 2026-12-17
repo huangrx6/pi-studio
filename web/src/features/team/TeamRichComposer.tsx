@@ -178,6 +178,8 @@ export const TeamRichComposer = forwardRef<TeamRichComposerHandle, TeamRichCompo
   const dictationMode = isInlineDictating
     ? (dictation?.phase === 'transcribing' || dictation?.phase === 'cleaning' ? 'processing' : 'listening')
     : undefined;
+  // Project launch keeps the execution and model selectors accessible when compact.
+  const compactBoard = collapsible && variant !== 'launch';
   const expanded = !collapsible || focused || hasContent || Boolean(menu) || isInlineDictating;
 
   // Return focus smoothly to the editor once inline dictation finishes.
@@ -211,7 +213,9 @@ export const TeamRichComposer = forwardRef<TeamRichComposerHandle, TeamRichCompo
   // Close menus / collapse board composer on outside click
   useEffect(() => {
     if (!focused && !menu) return;
-    const onPointerDown = (event: PointerEvent) => {
+    // The launch form sits above the cards. Let a click land before moving its target.
+    const outsideEvent = variant === 'launch' ? 'click' : 'pointerdown';
+    const onOutside = (event: Event) => {
       const target = event.target as Element | null;
       if (!target) return;
       if (formRef.current?.contains(target)) return;
@@ -222,9 +226,9 @@ export const TeamRichComposer = forwardRef<TeamRichComposerHandle, TeamRichCompo
         editorRef.current?.element?.blur();
       }
     };
-    document.addEventListener('pointerdown', onPointerDown, true);
-    return () => document.removeEventListener('pointerdown', onPointerDown, true);
-  }, [focused, menu, collapsible]);
+    document.addEventListener(outsideEvent, onOutside, true);
+    return () => document.removeEventListener(outsideEvent, onOutside, true);
+  }, [focused, menu, collapsible, variant]);
 
   useImperativeHandle(forwardedRef, () => ({
     focus: () => {
@@ -379,7 +383,7 @@ export const TeamRichComposer = forwardRef<TeamRichComposerHandle, TeamRichCompo
     } else {
       const mention = suggestions.mentions[index];
       if (!mention) return;
-      token = 'path' in mention
+      token = mention.type === 'secret' ? `{{secret:${mention.name}}}` : 'path' in mention
         ? formatFileReference(mention.path + (mention.type === 'directory' ? '/' : ''))
         : mention.type === 'agent'
           ? formatAgentReference(mention)
@@ -586,6 +590,9 @@ export const TeamRichComposer = forwardRef<TeamRichComposerHandle, TeamRichCompo
               <ArrowUp size={15} />
             </button>
           </>
+        ) : variant === 'launch' && !expanded ? (
+          <button type="button" className="weave-composer-send" aria-label="新建画板"
+            onClick={() => editorRef.current?.focus()}><ArrowUp size={16} /></button>
         ) : showFusedVoice ? (
           <button
             type="button"
@@ -626,6 +633,7 @@ export const TeamRichComposer = forwardRef<TeamRichComposerHandle, TeamRichCompo
       onFocus={(e) => {
         if (!collapsible) return;
         if ((e.target as Element)?.closest?.('.weave-composer-collapsed-actions')) return;
+        if (variant === 'launch' && !(e.target as Element).closest('.composer-editor')) return;
         setFocused(true);
       }}
       onClick={(e) => {
@@ -740,7 +748,7 @@ export const TeamRichComposer = forwardRef<TeamRichComposerHandle, TeamRichCompo
           onKeyDown={handleKeyDown}
           onPaste={handlePaste}
         />
-        {collapsible && !expanded && (
+        {compactBoard && !expanded && (
           <div className="weave-composer-actions weave-composer-collapsed-actions">
             {running && onStop ? (
               <button
@@ -783,7 +791,7 @@ export const TeamRichComposer = forwardRef<TeamRichComposerHandle, TeamRichCompo
         )}
       </div>
 
-      {collapsible ? (
+      {compactBoard ? (
         <div className="weave-composer-tray weave-composer-tray--footer" aria-hidden={!expanded}>
           {footerContent}
         </div>

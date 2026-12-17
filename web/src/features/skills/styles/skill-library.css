@@ -26,23 +26,34 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
-  gap: var(--space-1);
+  gap: var(--space-2);
   margin-inline-start: auto;
 }
 .skill-library-action {
   display: inline-flex;
   align-items: center;
-  gap: var(--settings-field-gap);
+  justify-content: center;
+  gap: var(--space-2);
+  box-sizing: border-box;
+  height: var(--settings-control-height);
   min-height: var(--settings-control-height);
   padding: 0 var(--space-3);
+  border: 1px solid var(--border-strong);
   border-radius: var(--radius-control);
-  color: var(--muted);
+  background: var(--control-bg);
+  color: var(--text);
   font: var(--font-label);
+  font-weight: var(--weight-medium);
+  line-height: 1;
   white-space: nowrap;
-  transition: background-color var(--transition-fast), color var(--transition-fast);
+  transition: border-color var(--transition-fast), background-color var(--transition-fast), color var(--transition-fast);
 }
 .skill-library-action > svg { flex: none; width: var(--icon-sm); height: var(--icon-sm); }
-.skill-library-action:not(:disabled):hover { background: var(--surface-hover); color: var(--text); }
+.skill-library-action:not(:disabled):hover {
+  border-color: var(--border-hover);
+  background: var(--control-hover-bg);
+  color: var(--text);
+}
 .skill-library-action:focus-visible { outline: 2px solid var(--focus-color); outline-offset: 1px; }
 .skill-library-list {
   overflow: hidden;

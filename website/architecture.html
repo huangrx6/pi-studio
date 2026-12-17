@@ -95,7 +95,7 @@
               <li><strong>新存储版本的正式目录</strong>：<code>~/.weave/</code>（保存 Weave SQLite 投影、设置、加密凭据、插件数据、运行日志与产物；与 Electron <code>userData</code> 分离）。</li>
               <li><strong>新存储版本的开发目录</strong>：<code>PI_STUDIO_DEV=1</code> 或未打包启动时自动隔离至 <code>~/.weave-dev/</code>；测试和交互检查可通过环境变量 <code>PI_STUDIO_USER_DATA</code> 指定临时隔离目录。</li>
               <li><strong>升级前</strong>　旧存储版本默认使用 <code>~/.pi-studio/</code> 和 <code>~/.pi-studio-dev/</code>。以当前版本实际目录为准，升级前先退出应用并备份，勿手动混合两套数据。可用 <code>PI_STUDIO_USER_DATA</code> 指定独立的测试目录。</li>
-              <li><strong>项目级显式目录</strong>：代码仓库内的 <code>.pi-studio/</code>（存放项目技能、项目扩展等），并自动读取根目录 <code>AGENTS.md</code>。</li>
+              <li><strong>项目级显式目录</strong>：代码仓库内的 <code>.weave/</code>（开发模式为 <code>.weave-dev/</code>，存放项目技能、项目扩展等），并自动读取根目录 <code>AGENTS.md</code>。</li>
               <li><strong>5 级设置优先级</strong>（由窄到宽依次覆盖，绝不从较窄作用域反向推导较宽作用域）：<code>会话 &gt; 项目 &gt; 工作区 &gt; 用户 &gt; 全局默认</code>。</li>
             </ul>
           </div>

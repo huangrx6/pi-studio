@@ -173,3 +173,17 @@ test('model discovery reports API errors wrapped in a successful HTTP response',
     /模型列表接口返回错误：401 令牌已过期或验证不正确/,
   );
 });
+
+test('model discovery keeps keys out of errors and authenticated redirects', async () => {
+  const apiKey = 'synthetic-private-credential';
+  const input = { baseUrl: 'https://fixture.invalid/v1', apiKey };
+  const fetcher = async (_url, options) => {
+    assert.equal(options.redirect, 'error');
+    return new Response('x'.repeat(230) + apiKey, { status: 403 });
+  };
+  await assert.rejects(fetchProviderModelDiscovery({ ...input, fetcher }), error =>
+    error.message.includes('403') && !error.message.includes('synthetic'));
+  const result = await fetchProviderModelDiscovery({ ...input,
+    fetcher: async () => new Response(JSON.stringify({ data: [{ id: apiKey }] })) });
+  assert.equal(JSON.stringify(result).includes(apiKey), false);
+});

@@ -65,7 +65,6 @@ export type BrowserPreferences = {
   annotatedScreenshots: string;
   askDownloadPath: boolean;
   downloadDirectory: string;
-  historyAccess: string;
   evaluateEnabled: boolean;
   cdpEnabled: boolean;
   externalChromeEnabled: boolean;
@@ -124,15 +123,6 @@ export type PasswordRow = {
   origin: string;
   username: string;
   note?: string;
-  updatedAt?: number;
-};
-
-export type ContactRow = {
-  id: string;
-  name: string;
-  phone?: string;
-  email?: string;
-  address?: string;
   updatedAt?: number;
 };
 
@@ -203,7 +193,6 @@ export const emptyPrefs = (): BrowserPreferences => ({
   annotatedScreenshots: 'always',
   askDownloadPath: false,
   downloadDirectory: '',
-  historyAccess: 'ask',
   evaluateEnabled: false,
   cdpEnabled: false,
   externalChromeEnabled: false,

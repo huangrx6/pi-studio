@@ -270,6 +270,7 @@ export function SettingsOverlay({
                 )}
                 {tab === 'floating-workspace' && (
                   <FloatingWorkspaceSettings
+                    bindings={appearance.preferences.shortcuts}
                     onOpenToolPanel={() => {
                       void controller.closeSettings({ restoreFocus: false }).then((closed) => {
                         if (closed) void window.piApi.openToolWindow?.();

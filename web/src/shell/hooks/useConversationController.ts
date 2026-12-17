@@ -956,7 +956,6 @@ export function useConversationController(foundation: AppFoundation) {
     closePanel: foundation.closePanel,
     openPanel: foundation.openPanel,
     toggleToolWindow: foundation.toggleToolWindow,
-    toggleToolWindowMaximize: foundation.toggleToolWindowMaximize,
     openBrowserTab: foundation.openBrowserTab,
     openTerminalTab: foundation.openTerminalTab,
     stopFocusedGeneration,

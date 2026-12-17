@@ -11,21 +11,38 @@
 :root[data-page-transition]::view-transition-old(studio-content),
 :root[data-page-transition]::view-transition-new(studio-content) {
   mix-blend-mode: normal;
-  animation: studio-page-arrive var(--studio-page-duration) cubic-bezier(.2,.74,.22,1) both;
+  animation: studio-section-arrive var(--studio-page-duration) cubic-bezier(.2,.74,.22,1) both;
 }
 :root[data-page-transition]::view-transition-old(studio-content) {
-  animation-name: studio-page-leave;
+  animation-name: studio-section-leave;
 }
-@keyframes studio-page-leave {
+@keyframes studio-section-leave {
   0% { opacity: 1; transform: none; }
   100% { opacity: 0; transform: translateY(-4px); }
 }
-@keyframes studio-page-arrive {
+@keyframes studio-section-arrive {
   0% { opacity: 0; transform: translateY(6px); }
   85%, 100% { opacity: 1; transform: none; }
 }
+
+/* Keep shared edges, icons and the dock at full brightness and in place.
+   Only the changing pixels fade. Individual pages own their entrance motion. */
+:root[data-page-transition=workspace]::view-transition-old(studio-content),
+:root[data-page-transition=workspace]::view-transition-new(studio-content) {
+  mix-blend-mode: plus-lighter;
+  animation: studio-page-arrive 190ms cubic-bezier(.25,.65,.3,1) both;
+}
+:root[data-page-transition=workspace]::view-transition-old(studio-content) {
+  animation-name: studio-page-leave;
+}
+@keyframes studio-page-arrive { from { opacity: 0; } to { opacity: 1; } }
+@keyframes studio-page-leave { from { opacity: 1; } to { opacity: 0; } }
+
 @media (prefers-reduced-motion: reduce) {
   :root[data-page-transition]::view-transition-old(studio-content),
   :root[data-page-transition]::view-transition-new(studio-content) { animation: none; }
 }
 
+
+/* Project gallery transitions cleanly with the workspace surface. */
+:root[data-page-transition=project] .spatial-workspace { view-transition-name: studio-content; }

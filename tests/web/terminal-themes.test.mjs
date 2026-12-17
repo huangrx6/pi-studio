@@ -14,6 +14,7 @@ const {
   composeTerminalColors,
   isTerminalTheme,
   normalizeHexColor,
+  resolveCssColorToHex,
   terminalThemeTone,
 } = await import('../../web/src/features/terminal/terminal-themes.ts');
 
@@ -148,7 +149,13 @@ test('hex normalization, contrast ratio, and tone detection handle valid and inv
   assert.equal(colorTone('#18181b'), 'dark');
   assert.equal(colorTone('#f8fafc'), 'light');
   assert.equal(colorTone('rgb(255, 255, 255)'), 'light');
+  assert.equal(colorTone('color(srgb 0.110275 0.110275 0.112549)'), 'dark');
   assert.equal(colorTone('invalid'), null);
+
+  assert.equal(resolveCssColorToHex('#EFF0F3'), '#eff0f3');
+  assert.equal(resolveCssColorToHex('rgb(28, 28, 29)'), '#1c1c1d');
+  assert.equal(resolveCssColorToHex('color(srgb 0.110275 0.110275 0.112549)'), '#1c1c1d');
+  assert.equal(resolveCssColorToHex('var(--studio-chrome)', '#222223'), '#222223');
 
   const contrast = colorContrastRatio('#000000', '#ffffff');
   assert.ok(contrast !== null && contrast > 20.9);

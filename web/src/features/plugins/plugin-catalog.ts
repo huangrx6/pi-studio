@@ -67,11 +67,23 @@ export function pluginCatalogEntries(listings: readonly PluginMarketItem[], inst
   return [...byId.values()].sort((a, b) => a.item.name.localeCompare(b.item.name, 'zh-CN') || a.item.id.localeCompare(b.item.id));
 }
 
+const categoryLabels = new Map([
+  ['productivity', '效率工具'],
+  ['utilities', '实用工具'],
+  ['development', '开发工具'],
+  ['design', '设计'],
+  ['automation', '自动化'],
+]);
+
+export function pluginCategoryLabel(category: string) {
+  return categoryLabels.get(category?.toLowerCase()) ?? category;
+}
+
 export function matchesPluginQuery({ item, installed }: PluginCatalogEntry, query: string) {
   if (!query) return true;
   const listing = 'sourceId' in item ? item : undefined;
   return [
-    item.id, item.name, item.publisher, item.description, item.category,
+    item.id, item.name, item.publisher, item.description, item.category, pluginCategoryLabel(item.category),
     listing?.summary, listing?.sourceName, ...(listing?.keywords ?? []),
     ...(listing?.provides.mcpNames ?? []), ...(listing?.provides.skillNames ?? []), ...(listing?.provides.cliNames ?? []),
     installed?.name, installed?.publisher, installed?.description, installed?.category,

@@ -62,13 +62,13 @@ dialog.settings-dialog .dialog-footer {
   font-weight: var(--weight-medium);
 }
 .settings-dialog .dialog-footer > .settings-outline {
-  border: 1px solid var(--border);
-  background: transparent;
-  color: var(--text-2);
+  border: 1px solid var(--border-strong);
+  background: var(--control-bg);
+  color: var(--text);
 }
 .settings-dialog .dialog-footer > .settings-outline:hover:not(:disabled) {
   border-color: var(--border-hover);
-  background: var(--surface-hover);
+  background: var(--control-hover-bg);
   color: var(--text);
 }
 .settings-dialog .dialog-footer > .settings-save:where(:not(.danger-button)) {

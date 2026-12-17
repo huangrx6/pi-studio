@@ -68,7 +68,7 @@
   min-height: 0;
   overflow: hidden;
   outline: none;
-  border: 1px solid var(--divider);
+  border: 1px solid var(--studio-panel-border);
   border-radius: var(--radius-panel);
   color: var(--text);
   background: var(--studio-background);
@@ -182,7 +182,7 @@
   flex: 1 1 auto;
   height: auto;
   max-height: 100%;
-  border: 1px solid var(--border);
+  border: 1px solid var(--studio-panel-border);
   border-radius: var(--radius-panel);
   box-shadow: var(--shadow-dialog);
 }

@@ -214,9 +214,41 @@ function registerBrowserTab(input = {}) {
       if (liveContents && !liveContents.isDestroyed?.()) liveContents.setAudioMuted?.(muted);
     } catch { /* ignore */ }
   }
+  if (liveContents && !liveContents.isDestroyed?.()) {
+    applyBrowserAppearanceToWebContents(liveContents, id);
+  }
   if (!activeId || input.active === true) activeId = id;
   emit('tab', entry);
   return projectTab(entry);
+}
+
+function applyBrowserAppearanceToWebContents(contents, tabId, appearance) {
+  if (!contents || contents.isDestroyed?.()) return;
+  let mode = appearance;
+  if (!mode) {
+    try {
+      mode = require('./settings.cjs').getBrowserPreferences().browserAppearance || 'system';
+    } catch {
+      mode = 'system';
+    }
+  }
+  const desired = mode === 'light' || mode === 'dark' ? mode : '';
+  try {
+    const { getTabMediaEmulation, setTabMediaEmulation } = require('./cdp.cjs');
+    const current = getTabMediaEmulation(tabId);
+    if (!desired && !current.colorScheme) return;
+    if (desired && current.colorScheme === desired) return;
+    void setTabMediaEmulation(contents, tabId, { colorScheme: desired }).catch(() => {});
+  } catch {
+    // Ignore outside Electron or before CDP is ready.
+  }
+}
+
+function syncBrowserAppearanceToAllTabs(appearance) {
+  for (const entry of tabs.values()) {
+    const contents = getTabWebContents(entry);
+    if (contents) applyBrowserAppearanceToWebContents(contents, entry.id, appearance);
+  }
 }
 
 function updateBrowserTab(id, patch = {}) {
@@ -399,6 +431,7 @@ module.exports = {
   setActiveBrowserTab,
   setBrowserTabMuted,
   subscribeBrowserTabs,
+  syncBrowserAppearanceToAllTabs,
   unregisterBrowserTab,
   unregisterByWebContentsId,
   updateBrowserTab,

@@ -198,7 +198,7 @@ test('plugin and extension installation require trusted consent before importing
   assert.equal(consents.at(-1).executable, true);
 
   // A discovered project copy has its own identity and has never been imported.
-  const projectCode = path.join(root, '.pi-studio', 'extensions', manifest.id);
+  const projectCode = path.join(root, '.weave', 'extensions', manifest.id);
   fs.cpSync(source, projectCode, { recursive: true });
   const projectId = 'project:' + manifest.id;
   const request = { id: projectId, cwd: root, trusted: true, acceptedExecution: true, trustSource: 'install' };

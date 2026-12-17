@@ -33,7 +33,7 @@ function statusError(status) {
   return new QuotaError(`额度接口返回 HTTP ${status}。`, status >= 500);
 }
 
-function createProviderQuotaMonitor({ getProvider, readKey, isAvailable = () => true, fetcher = systemFetch, clock = Date.now }) {
+function createProviderQuotaMonitor({ getProvider, readKey, readReference, isAvailable = () => true, fetcher = systemFetch, clock = Date.now }) {
   const entries = new Map();
 
   function invalidate(id) {
@@ -89,12 +89,14 @@ function createProviderQuotaMonitor({ getProvider, readKey, isAvailable = () => 
     // Draft endpoints may use a freshly entered key. A saved credential can
     // only be probed on a destination already configured for this provider.
     const getKey = () => {
-      if (typeof draft.apiKey === 'string' && draft.apiKey.trim()) return draft.apiKey.trim();
+      const draftKey = typeof draft.apiKey === 'string' ? draft.apiKey.trim() : '';
+      if (draftKey && !/\{\{\s*secret\s*:/i.test(draftKey)) return draftKey;
       const origin = new URL(connection.endpoint).origin;
       const destinations = [provider?.baseUrl, provider?.quota?.auth !== 'none' && provider?.quota?.endpoint];
       if (!destinations.some(url => url && URL.canParse(url) && new URL(url).origin === origin)) {
         throw new QuotaError('使用已保存的密钥读取新域名时，请先保存额度接口，或在上方重新填写 API Key。');
       }
+      if (draftKey) return readReference(draftKey);
       return readKey(id);
     };
     return queryEndpoint(connection, new AbortController(), getKey, quotaFieldPaths);

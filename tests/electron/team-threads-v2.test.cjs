@@ -274,8 +274,8 @@ test('Shared Blackboard (Section 4.6): Scoped Push projection, artifact path-tra
   await waitForTeamExecutionsForTest();
   assert.match(observedPrompt, /\/v1\/orders\/paged/);
 
-  // Cascade delete cleans up blackboard entries AND .pi-studio/threads/<rootId>/artifacts/
-  const artifactDir = path.join(repo, '.pi-studio', 'threads', root.id, 'artifacts');
+  // Cascade delete cleans up blackboard entries AND .weave/threads/<rootId>/artifacts/
+  const artifactDir = path.join(repo, '.weave', 'threads', root.id, 'artifacts');
   assert.equal(fs.existsSync(artifactDir), true);
   await deleteThreadCascade(root.id);
   assert.equal(fs.existsSync(artifactDir), false);
@@ -315,7 +315,7 @@ test('stopping during a throttled burst retains partial prose, checklist and att
   await waitForTeamExecutionsForTest();
   const turns = readBoardDrawings(listThreadEvents(id)).filter(e=>e.kind==='agent_turn');
   assert.equal(turns.length,2);
-  assert.equal(turns[0].payload.readingSnapshots.at(-1).available,true);
+  assert.equal(turns[0].payload.readingSnapshots,undefined);
   assert.equal(turns[1].payload.userEventId,before.payload.userEventId);
   assert.equal(turns[1].content,'核对完成，只有 3 个文件。');
   assert.equal(turns[1].payload.readingLog,undefined);

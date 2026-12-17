@@ -43,9 +43,9 @@
   /* 存储分类和 Harness 图标使用的独立色。 */
   --scheme-lime: #00818a;
 
-  /* 两种结构底色：画布与壳层。卡片、浮层与下拉面板在亮色使用纯白，暗色保持抬升灰面，与画布和壳层保持明确层次。 */
+  /* 两种结构底色：画布与壳层。大画布与卡片内控件使用画布底（亮纯白/暗深黑），卡片背板使用壳层底（亮轻灰/暗碳灰），外框再独立拉开一档，滚动贴边与嵌套输入均层次分明。 */
   --surface-canvas: #ffffff;
-  --surface-chrome: #f5f6f8;
+  --surface-chrome: #f6f7f9;
   --surface-raised: var(--surface-chrome);
   --surface-floating: var(--studio-surface);
   --surface-inset: var(--surface-subtle);
@@ -55,15 +55,15 @@
   /* 亮色中性交互阶梯（按浅底感知单独校准，避免叠加过重发灰）：
      subtle（底槽/弹窗内嵌区块） < hover（悬停） < active/selected（选中） */
   --surface-subtle: color-mix(in srgb, var(--text-1) 2.2%, transparent);
-  --surface-hover: color-mix(in srgb, var(--text-1) 2.5%, var(--surface-chrome));
-  --surface-active: color-mix(in srgb, var(--text-1) 5%, var(--surface-chrome));
+  --surface-hover: color-mix(in srgb, var(--text-1) 3%, var(--surface-chrome));
+  --surface-active: color-mix(in srgb, var(--text-1) 6%, var(--surface-chrome));
   --nav-hover-bg: color-mix(in srgb, var(--text-1) 3.5%, transparent);
   --nav-selected-bg: color-mix(in srgb, var(--text-1) 6%, transparent);
   --nav-selected-hover-bg: color-mix(in srgb, var(--text-1) 8%, transparent);
   /* 全局次级控件与分段开关统一底色，亮色保持洁净白面配细描边，悬停自然加深。 */
   --control-bg: var(--surface-canvas);
   --control-hover-bg: var(--surface-hover);
-  --segment-track-bg: var(--surface-subtle);
+  --segment-track-bg: color-mix(in srgb, var(--text-1) 5.5%, var(--surface-chrome));
   --segment-active-bg: var(--surface-canvas);
   --segment-active-shadow: 0 1px 2px var(--shadow-color), inset 0 0 0 1px var(--border);
   --accent-soft: color-mix(in srgb, var(--theme-accent) 10%, var(--surface-canvas));
@@ -299,11 +299,12 @@
   --settings-switch-off: #d9d9d9;
   --settings-switch-thumb: #ffffff;
   --settings-chart-idle: #e3e3e3;
-  /* 空间桌面与手绘画板语义令牌（亮色：暖白绘图纸与碳黑墨水） */
-  --studio-chrome: #eff0f3;
-  --studio-background: #fafafc;
-  --studio-surface: var(--surface-canvas);
+  /* 空间桌面与手绘画板语义令牌（亮色：外框略沉冷灰，大画布纯白，卡片极轻灰白，避免滚动贴顶融合） */
+  --studio-chrome: #eceef2;
+  --studio-background: var(--surface-canvas);
+  --studio-surface: var(--surface-chrome);
   --studio-line: #e5e6eb;
+  --studio-panel-border: rgb(0 0 0 / 7%);
   --studio-muted: #626776;
   --sketch-canvas-bg: var(--studio-background);
   --sketch-dot-color: rgb(0 0 0 / 9%);
@@ -316,14 +317,6 @@
   --wb-marker: #fff3bf;
   --wb-tape: #e9ecef;
   --wb-dot: #d6dae2;
-  --poster-red: #e32a0a;
-  --poster-teal: #00d5b5;
-  --poster-orange: #ff7900;
-  --poster-blue: #3272df;
-  --poster-dark: #141520;
-  --poster-light: #ffffff;
-  --poster-type: #10111a;
-  --poster-accent: #d9280a;
   --sketch-ink: #262629;
   --sketch-ink-muted: #9898a0;
   --sketch-card-bg: #ffffff;
@@ -350,13 +343,13 @@
 
 
   --surface-canvas: #141414;
-  --surface-chrome: #222223;
+  --surface-chrome: #1e1e20;
   --surface-inset: color-mix(in srgb, var(--text-1) 4.5%, var(--surface-raised));
   --composer-highlight: rgb(255 255 255 / 6%);
   /* 暗色中性交互阶梯：与亮色保持相同的 3 级语义顺序，按深底感知独立校准。 */
   --surface-subtle: color-mix(in srgb, var(--text-1) 5%, transparent);
-  --surface-hover: #2d2d2f;
-  --surface-active: #343436;
+  --surface-hover: #27272a;
+  --surface-active: #303034;
   --nav-hover-bg: color-mix(in srgb, var(--text-1) 5.5%, transparent);
   --nav-selected-bg: color-mix(in srgb, var(--text-1) 9.5%, transparent);
   --nav-selected-hover-bg: color-mix(in srgb, var(--text-1) 12.5%, transparent);
@@ -440,11 +433,12 @@
   --cat-6: var(--badge-emerald);
   --cat-6-soft: var(--badge-emerald-soft);
   --cat-6-border: color-mix(in srgb, var(--badge-emerald) 30%, var(--border));
-  /* 空间桌面与手绘画板语义令牌（暗色：画布 < 外框 < 卡片 三级克制微阶） */
-  --studio-chrome: color-mix(in srgb, var(--surface-canvas) 42%, var(--surface-chrome));
+  /* 空间桌面与手绘画板语义令牌（暗色：画布深黑 < 外框石墨灰 < 卡片碳灰，滚动贴顶不融合） */
+  --studio-chrome: #181819;
   --studio-background: var(--surface-canvas);
   --studio-surface: var(--surface-chrome);
   --studio-line: color-mix(in srgb, var(--text-1) 12%, var(--studio-surface));
+  --studio-panel-border: rgb(255 255 255 / 8%);
   --studio-muted: var(--text-2);
   --sketch-canvas-bg: var(--studio-background);
   --sketch-dot-color: rgb(255 255 255 / 7%);
@@ -457,8 +451,6 @@
   --wb-marker: #4a3f1a;
   --wb-tape: #343844;
   --wb-dot: #2f333e;
-  --poster-type: #fafafd;
-  --poster-accent: #ff6646;
   --sketch-ink: #c8c8cf;
   --sketch-ink-muted: #5e5e66;
   --sketch-card-bg: #1b1b1d;

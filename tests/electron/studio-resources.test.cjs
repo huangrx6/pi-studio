@@ -89,7 +89,7 @@ test('project skills stay hidden until their complete directory fingerprint is t
   const workspace = path.join(temporary, 'workspace-trust');
   const skillFile = writeSkill(path.join(
     workspace,
-    '.pi-studio',
+    '.weave',
     'skills',
     'review-project',
   ), {
@@ -154,7 +154,7 @@ test('project skill roots take precedence over shared project and user skills', 
   fs.mkdirSync(workspace, { recursive: true });
   const nativeFile = writeSkill(path.join(
     workspace,
-    '.pi-studio',
+    '.weave',
     'skills',
     'precedence-chain',
   ), {
@@ -205,7 +205,7 @@ test('re-trusting an edited project skill updates routing metadata immediately',
   const workspace = path.join(temporary, 'workspace-skill-hot-reload');
   const skillFile = writeSkill(path.join(
     workspace,
-    '.pi-studio',
+    '.weave',
     'skills',
     'hot-reload',
   ), {
@@ -280,12 +280,12 @@ test('explicit skill commands work while automatic invocation remains disabled',
 test('project skill discovery rejects symlinks that escape the workspace', () => {
   const workspace = path.join(temporary, 'workspace-root-symlink');
   const external = path.join(temporary, 'external-skills');
-  fs.mkdirSync(path.join(workspace, '.pi-studio'), { recursive: true });
+  fs.mkdirSync(path.join(workspace, '.weave'), { recursive: true });
   writeSkill(path.join(external, 'escaped'), {
     name: 'escaped',
     description: 'Must not load.',
   });
-  fs.symlinkSync(external, path.join(workspace, '.pi-studio', 'skills'), 'dir');
+  fs.symlinkSync(external, path.join(workspace, '.weave', 'skills'), 'dir');
 
   const discovered = discoverSkills(workspace);
   assert.equal(discovered.skills.some((item) => item.name === 'escaped'), false);

@@ -11,6 +11,7 @@ const { BrowserWindow, dialog, shell } = require('electron');
 const { downloadsDirectory: defaultDownloadsDirectory } = require('../../../core/studio-paths.cjs');
 const { getBrowserSession } = require('./session.cjs');
 const { getBrowserPreferences } = require('./settings.cjs');
+const { resolveSiteAction } = require('./site-policy.cjs');
 
 const MAX_DOWNLOADS = 100;
 const RISKY_EXTENSIONS = new Set([
@@ -49,6 +50,23 @@ function extensionOf(filename) {
 
 function isRiskyFilename(filename) {
   return RISKY_EXTENSIONS.has(extensionOf(filename));
+}
+
+function checkDownloadSitePolicy(urls) {
+  const candidates = Array.isArray(urls) ? urls : [urls];
+  for (const candidate of candidates) {
+    const url = String(candidate || '').trim();
+    if (!url || !/^https?:/i.test(url)) continue;
+    try {
+      const resolved = resolveSiteAction(url, 'download');
+      if (resolved.source === 'policy' && resolved.decision === 'deny') {
+        return { allowed: false, origin: resolved.origin || url, policy: resolved.policy };
+      }
+    } catch {
+      // Ignore policy lookup errors during early boot.
+    }
+  }
+  return { allowed: true };
 }
 
 function uniqueSavePath(directory, filename) {
@@ -159,9 +177,38 @@ function installBrowserDownloads(partition) {
   const key = String(partition || 'persist:pi-browser');
   if (installedPartitions.has(key)) return browserSession;
   installedPartitions.add(key);
-  browserSession.on('will-download', (event, item) => {
+  browserSession.on('will-download', (event, item, webContents) => {
     const id = nextId();
     const filename = item.getFilename() || 'download';
+    const downloadUrl = item.getURL();
+    const chain = typeof item.getURLChain === 'function' ? item.getURLChain() : [];
+    const pageUrl = (() => {
+      try {
+        return webContents && !webContents.isDestroyed?.() ? webContents.getURL?.() : '';
+      } catch {
+        return '';
+      }
+    })();
+    const policyCheck = checkDownloadSitePolicy([pageUrl, ...(Array.isArray(chain) ? chain : []), downloadUrl]);
+    if (!policyCheck.allowed) {
+      try { item.cancel(); } catch { /* ignore */ }
+      remember({
+        id,
+        url: downloadUrl,
+        filename: path.basename(filename),
+        path: '',
+        state: 'cancelled',
+        receivedBytes: 0,
+        totalBytes: item.getTotalBytes() || 0,
+        mimeType: item.getMimeType() || '',
+        risky: isRiskyFilename(filename),
+        error: `站点策略禁止下载（${policyCheck.origin}）`,
+        startedAt: Date.now(),
+        endedAt: Date.now(),
+        item: null,
+      });
+      return;
+    }
     const preferences = (() => {
       try {
         return getBrowserPreferences();
@@ -325,6 +372,7 @@ function subscribeBrowserDownloads(listener) {
 
 module.exports = {
   cancelBrowserDownload,
+  checkDownloadSitePolicy,
   clearBrowserDownload,
   clearBrowserDownloads,
   downloadsDirectory,

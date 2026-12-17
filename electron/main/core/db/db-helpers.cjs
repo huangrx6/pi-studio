@@ -26,6 +26,13 @@ const METRIC_REQUEST_HISTORY_LIMIT = 8;
 const REQUEST_TRACE_HISTORY_LIMIT = 48;
 const REQUEST_EVENTS_LIMIT = 50_000;
 const REQUEST_EVENTS_PRUNE_BATCH = 256;
+// Non-Durable redraws use the existing "other" storage category. Their
+// request key identifies the originating answer even after another turn,
+// a session fork or pruning of the board's short reading history.
+const DIAGRAM_REQUEST_PREFIX = 'board-diagram:';
+function diagramRequestPrefix(answerId) {
+  return DIAGRAM_REQUEST_PREFIX + encodeURIComponent(answerId).replaceAll('*', '%2A') + ':';
+}
 const REQUEST_EVENT_SOURCE_KINDS = new Set([
   'conversation',
   'temporary',
@@ -141,8 +148,9 @@ function encodeSecretMap(value) {
   return encode(encryptValue(normalized));
 }
 
-async function decodeSecretMapAsync(value) {
-  const decoded = await decryptValueAsync(json(value, {}));
+async function decodeSecretMapAsync(value, strict = false) {
+  const decoded = await decryptValueAsync(json(value, strict ? null : {}));
+  if (strict && (!decoded || typeof decoded !== 'object' || Array.isArray(decoded))) throw new Error('无法检查 MCP 凭据，请检查系统安全存储。');
   if (!decoded || typeof decoded !== 'object' || Array.isArray(decoded)) return {};
   return Object.fromEntries(
     Object.entries(decoded)
@@ -292,7 +300,8 @@ function normalizeRequestEventRow(row) {
       ? Boolean(row.conversation_exists)
       : Boolean(row.conversation_public_id),
     workspace: row.workspace || '',
-    sourceKind: REQUEST_EVENT_SOURCE_KINDS.has(row.source_kind) ? row.source_kind : 'conversation',
+    sourceKind: row.source_kind === 'other' && row.request_id.startsWith(DIAGRAM_REQUEST_PREFIX)
+      ? 'diagram' : REQUEST_EVENT_SOURCE_KINDS.has(row.source_kind) ? row.source_kind : 'conversation',
     providerId: row.provider_id || 'unknown',
     modelId: row.model_id || 'unknown',
     api: row.api || '',
@@ -329,6 +338,8 @@ function normalizeRequestEventRow(row) {
 }
 
 module.exports = {
+  DIAGRAM_REQUEST_PREFIX,
+  diagramRequestPrefix,
   METRIC_REQUEST_HISTORY_LIMIT,
   PRICING_STATUS_SET,
   REQUEST_EVENTS_LIMIT,

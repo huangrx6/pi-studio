@@ -11,6 +11,7 @@
  */
 
 import { normalizeAppearanceOverrides, type AppearanceOverrides } from './extension-appearance.ts';
+import { applyWindowTheme } from './theme-transition.ts';
 
 /** 主题偏好；system 表示跟随 macOS 外观。 */
 export type ThemePreference = 'light' | 'dark' | 'system';
@@ -999,7 +1000,6 @@ export function requestPreferenceUpdate<K extends keyof Preferences>(key: K, val
 }
 
 export function applyWindowAppearance(preferences: Preferences, root = document.documentElement) {
-  root.dataset.theme = resolveTheme(preferences.theme);
   root.dataset.palette = preferences.palette;
   root.dataset.canvasStyle = preferences.canvasStyle;
   root.dataset.reducedMotion = preferences.reducedMotion ? 'true' : 'false';
@@ -1027,4 +1027,5 @@ export function applyWindowAppearance(preferences: Preferences, root = document.
   else root.style.removeProperty('--font');
   if (preferences.codeFontFamily) root.style.setProperty('--mono', buildCodeFontStack(preferences.codeFontFamily));
   else root.style.removeProperty('--mono');
+  applyWindowTheme(resolveTheme(preferences.theme), root);
 }

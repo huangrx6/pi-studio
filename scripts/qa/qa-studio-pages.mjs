@@ -79,11 +79,11 @@ try {
         assert.equal(await row.getAttribute('aria-current'), 'page', label);
         await shot(prefix + '-' + index + '-' + label);
         if (label === '浏览器') {
-          const group = page.getByRole('region', { name: '联系信息', exact: true });
+          const group = page.getByRole('region', { name: '密码与自动填充', exact: true });
           await group.getByRole('button', { name: '添加' }).click();
-          const dialog = page.getByRole('dialog', { name: '添加联系人' });
+          const dialog = page.getByRole('dialog', { name: '添加保存的密码' });
           await dialog.waitFor();
-          await shot('contact-dialog');
+          await shot('password-dialog');
           await page.keyboard.press('Escape');
           await dialog.waitFor({ state: 'hidden' });
           const extensions = page.getByRole('switch', { name: '启用浏览器扩展程序' });

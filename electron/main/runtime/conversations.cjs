@@ -256,6 +256,14 @@ async function conversationTodoHistory({ id, cursor, limit } = {}) {
   return { ...page, items: page.items.map(plan => ({ ...plan, conversationId: conversationKey(row) })) };
 }
 
+async function conversationTodoHistoryDelete({ id, planId } = {}) {
+  const row = await getConversationRow(id);
+  if (!row) throw new Error('会话不存在');
+  const runtime = await getDurableRuntime();
+  const { deleteTodoHistory } = require('../domains/coding/todo/index.cjs');
+  return deleteTodoHistory(runtime.durable, runtime.harness, Number(row.id), { planId }, runtime.context);
+}
+
 async function conversationSnapshot(id) {
   const row = await getConversationRow(id);
   const conversation = await getConversationHandle(id);
@@ -1722,6 +1730,7 @@ module.exports = {
   conversationSnapshot,
   conversationTodo,
   conversationTodoHistory,
+  conversationTodoHistoryDelete,
   createConversation,
   deriveContinueState,
   editConversation,

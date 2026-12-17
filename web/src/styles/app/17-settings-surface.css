@@ -9,8 +9,6 @@
   --selected-bg: var(--settings-selected-bg);
   --sidebar-bg: var(--settings-nav-bg);
   --border: var(--settings-border);
-  --border-strong: var(--settings-border);
-  --border-hover: var(--settings-muted);
   --divider: var(--settings-divider);
   --text: var(--settings-text);
   --muted: var(--settings-muted);
@@ -30,8 +28,8 @@
   --shadow-thumb: none;
 }
 
-/* 暗色下卡片、弹窗与侧滑抽屉本身已是 --surface-raised (#222223)，内部嵌块不再回落到
-   画布纯黑 (#141414)，统一改用浅一层、自然融合的全局 --surface-inset。 */
+/* 暗色下卡片、弹窗与侧滑抽屉本身已是抬升表面，内部嵌块不再回落到
+   画布纯黑，统一改用浅一层、自然融合的全局 --surface-inset。 */
 :root[data-theme="dark"] :is(.pi-side-drawer, .detail-dialog, .settings-dialog, .settings-card, .settings-preference-card) {
   --settings-page-bg: var(--surface-inset);
 }
@@ -144,6 +142,34 @@
   background: var(--surface);
 }
 
+.settings-content :is(.settings-preference-card, .settings-card, .settings-dialog, .detail-dialog, .pi-side-drawer) :is(
+  input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="color"], [type="hidden"]),
+  textarea,
+  select,
+  .pi-select-trigger,
+  .settings-stepper
+) {
+  border-color: var(--border);
+  background: var(--surface-canvas);
+}
+
+.settings-content :is(.settings-preference-card, .settings-card, .settings-dialog, .detail-dialog, .pi-side-drawer) .pi-select-trigger:hover:not(:disabled),
+.settings-content :is(.settings-preference-card, .settings-card, .settings-dialog, .detail-dialog, .pi-side-drawer) .pi-select-trigger.is-open,
+.settings-content :is(.settings-preference-card, .settings-card, .settings-dialog, .detail-dialog, .pi-side-drawer) .pi-select-trigger:focus-visible {
+  border-color: var(--focus-color);
+  background: var(--surface-canvas);
+}
+
+.settings-content :is(.settings-preference-card, .settings-card, .settings-dialog, .detail-dialog, .pi-side-drawer) :is(.settings-outline, .secondary-button) {
+  border-color: var(--border-strong);
+  background: var(--control-bg);
+}
+
+:root[data-theme="dark"] .settings-content :is(.settings-preference-card, .settings-card, .settings-dialog, .detail-dialog, .pi-side-drawer) :is(.settings-segments, .settings-tabs) {
+  border-color: var(--border);
+  background: var(--surface-canvas);
+}
+
 .settings-content .pi-select-trigger:hover:not(:disabled) {
   border-color: var(--focus-color);
   background: var(--surface);
@@ -165,12 +191,14 @@
 .settings-content :is(.settings-save, .primary-button, .settings-page-header .settings-add-button) {
   min-height: var(--control-sm);
   height: auto;
+  gap: var(--space-2);
   padding: var(--space-1) var(--space-3);
   border-width: 1px;
   border-style: solid;
   border-radius: var(--radius-button);
   font-size: var(--text-label);
   font-weight: var(--weight-medium);
+  line-height: 1;
   box-shadow: none;
 }
 
@@ -184,7 +212,7 @@
   border-color: var(--button-bg);
   background: var(--button-bg);
   color: var(--on-button);
-  opacity: 0.88;
+  filter: brightness(1.08);
 }
 
 .settings-content :is(.settings-save, .primary-button, .settings-page-header .settings-add-button):disabled {
@@ -194,23 +222,25 @@
   opacity: 1;
 }
 
-/* Secondary actions use crisp compact toolbar proportions and quiet hairline borders. */
+/* Secondary actions use crisp compact toolbar proportions with a subtle lifted fill so they balance next to solid primary buttons. */
 .settings-content :is(.settings-add-button, .settings-outline, .secondary-button, .settings-mini-button) {
   min-height: var(--control-sm);
   height: auto;
+  gap: var(--space-2);
   padding: var(--space-1) var(--space-3);
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-strong);
   border-radius: var(--radius-control);
-  background: transparent;
+  background: var(--control-bg);
   color: var(--text-2);
   font-size: var(--text-label);
   font-weight: var(--weight-medium);
+  line-height: 1;
   box-shadow: none;
 }
 
 .settings-content :is(.settings-outline, .secondary-button, .settings-mini-button):hover:not(:disabled) {
   border-color: var(--border-hover);
-  background: var(--surface-hover);
+  background: var(--control-hover-bg);
   color: var(--text);
 }
 
@@ -244,18 +274,7 @@
     background-color var(--transition-fast),
     border-color var(--transition-fast),
     color var(--transition-fast),
-    transform var(--motion-press);
-}
-
-.settings-content :is(
-  .settings-save,
-  .primary-button,
-  .settings-add-button,
-  .settings-outline,
-  .secondary-button,
-  .settings-mini-button
-):active:not(:disabled) {
-  transform: scale(.98);
+    opacity var(--motion-press);
 }
 
 .settings-overlay .switch {
@@ -281,14 +300,6 @@
 .settings-overlay .switch.is-on:active:not(:disabled) > span { transform: translateX(13px); }
 
 @media (prefers-reduced-motion: reduce) {
-  .settings-content :is(
-    .settings-save,
-    .primary-button,
-    .settings-add-button,
-    .settings-outline,
-    .secondary-button,
-    .settings-mini-button
-  ):active:not(:disabled) { transform: none; }
   .switch,
   .switch > span,
   .settings-overlay .switch,

@@ -14,13 +14,15 @@ const path = require('node:path');
 const { getHarnessProfile } = require('../../core/app-settings.cjs');
 const { OPENUI_PROMPT } = require('../../core/openui-prompt.cjs');
 const { CODING_RULES, PREAMBLE, TOOL_GUIDANCE } = require('../../core/settings/harness-prompts.cjs');
-const { globalInstructionFile } = require('../../core/studio-paths.cjs');
+const { globalInstructionFile, projectDataDirectoryName } = require('../../core/studio-paths.cjs');
 
 const MAX_INSTRUCTION_FILES = 8;
 const MAX_INSTRUCTION_BYTES = 256 * 1024;
 const MAX_INSTRUCTION_FILE_BYTES = 128 * 1024;
 const MAX_DOCUMENT_NAMES = 48;
-const PROJECT_MARKERS = ['.git', '.pi-studio'];
+function projectMarkers() {
+  return ['.git', projectDataDirectoryName()];
+}
 
 function profileFor(cwd) {
   return getHarnessProfile(cwd || '');
@@ -88,7 +90,7 @@ async function readableText(file, limit = MAX_INSTRUCTION_FILE_BYTES) {
 }
 
 async function hasProjectMarker(directory) {
-  for (const marker of PROJECT_MARKERS) {
+  for (const marker of projectMarkers()) {
     try {
       await fs.stat(path.join(directory, marker));
       return true;
@@ -114,13 +116,14 @@ async function projectRoot(cwd) {
 
 function projectInstructionCandidates(cwd, root) {
   const candidates = [];
+  const projectDir = projectDataDirectoryName();
   for (const directory of directoriesFromRoot(root, cwd)) {
     candidates.push({
       file: path.join(directory, 'AGENTS.md'),
       scope: 'project',
     });
     candidates.push({
-      file: path.join(directory, '.pi-studio', 'AGENTS.md'),
+      file: path.join(directory, projectDir, 'AGENTS.md'),
       scope: 'project',
     });
   }
@@ -210,7 +213,7 @@ async function repositoryDocs(cwd) {
   const rows = [];
   await listMarkdown(cwd, cwd, rows);
   await listMarkdown(path.join(cwd, 'docs'), cwd, rows);
-  await listMarkdown(path.join(cwd, '.pi-studio'), cwd, rows);
+  await listMarkdown(path.join(cwd, projectDataDirectoryName()), cwd, rows);
   if (rows.length === 0) return undefined;
   return [
     'Repository documentation is available. Read the relevant source instead of relying on memory or assumptions:',

@@ -149,19 +149,21 @@
 }
 
 .settings-dialog .dialog-body :is(.settings-outline, .secondary-button, .settings-mini-button) {
+  box-sizing: border-box;
   min-height: var(--control-sm);
   height: auto;
   padding: 0 var(--space-3);
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-strong);
   border-radius: var(--radius-button);
-  background: transparent;
-  color: var(--text-2);
+  background: var(--control-bg);
+  color: var(--text);
   font-size: var(--text-label);
   font-weight: var(--weight-medium);
+  line-height: 1;
 }
 .settings-dialog .dialog-body :is(.settings-outline, .secondary-button, .settings-mini-button):hover:not(:disabled) {
   border-color: var(--border-hover);
-  background: var(--surface-hover);
+  background: var(--control-hover-bg);
   color: var(--text);
 }
 

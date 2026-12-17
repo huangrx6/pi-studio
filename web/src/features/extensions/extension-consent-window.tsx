@@ -1,7 +1,7 @@
+import '../../styles/app.css';
 import { createRoot } from 'react-dom/client';
 import { ExtensionConsentDialog, type ExtensionConsentPayload } from './ExtensionConsentDialog';
 import { applyModalAppearance, useModalWindowReady } from '../../shared/lib/modal-window';
-import '../../styles/app.css';
 
 declare global {
   interface Window {

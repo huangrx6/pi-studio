@@ -4,10 +4,10 @@ const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
 const { getStudioDatabase, closeStudioDatabase } = require('../../electron/main/core/studio-db.cjs');
-const { createThread, getThread, updateThread, appendThreadEvent, getThreadEvent } = require('../../electron/main/domains/team/team-thread-store.cjs');
+const { createThread, getThread, appendThreadEvent, getThreadEvent } = require('../../electron/main/domains/team/team-thread-store.cjs');
 const { readWhiteboard, saveWhiteboard, toggleWhiteboardPin } = require('../../electron/main/domains/team/board-whiteboard.cjs');
 
-test('session style and per-answer whiteboard survive restart without altering the transcript', t => {
+test('per-answer whiteboard survives restart without altering the transcript', t => {
   const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'studio-whiteboard-'));
   const previous = process.env.PI_STUDIO_DB;
   process.env.PI_STUDIO_DB = path.join(cwd, 'test.sqlite');
@@ -18,12 +18,10 @@ test('session style and per-answer whiteboard survive restart without altering t
     fs.rmSync(cwd, { force: true, recursive: true });
   });
   getStudioDatabase().upsertWorkspace({ cwd });
-  const a = createThread(cwd, { boardStyle: 'poster' });
-  const b = createThread(cwd, { boardStyle: 'sketch' });
-  assert.equal(a.boardStyle, 'poster');
-  assert.throws(() => updateThread(a.id, { boardStyle: 'untrusted' }), /风格/);
-  updateThread(b.id, { boardStyle: 'poster' });
-  updateThread(a.id, { boardStyle: 'sketch' });
+  const a = createThread(cwd);
+  const b = createThread(cwd);
+  // Old installations may still store a style. Opening one must neither apply it nor rewrite history.
+  getStudioDatabase().db.prepare("UPDATE weave_team_threads SET board_style = 'poster' WHERE id = ?").run(a.id);
   const user = appendThreadEvent(a.id, { kind: 'user_message' });
   const answer = appendThreadEvent(a.id, { kind: 'agent_turn', content: 'Response' });
   const other = appendThreadEvent(a.id, { kind: 'agent_turn' });
@@ -42,8 +40,7 @@ test('session style and per-answer whiteboard survive restart without altering t
   assert.equal(saveWhiteboard(a.id, answer.id, 0, doc), 1);
   assert.throws(() => saveWhiteboard(a.id, answer.id, 0, doc), /其他窗口/);
   closeStudioDatabase();
-  assert.equal(getThread(a.id).boardStyle, 'sketch');
-  assert.equal(getThread(b.id).boardStyle, 'poster');
+  assert.equal('boardStyle' in getThread(a.id), false);
   assert.deepEqual(readWhiteboard(a.id, answer.id), { revision: 1, doc });
   assert.deepEqual(readWhiteboard(a.id, other.id), { revision: 0, doc: null });
   assert.deepEqual(getThreadEvent(answer.id), answer);

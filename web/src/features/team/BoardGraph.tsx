@@ -33,9 +33,12 @@ export function BoardGraph({ items, label, navigation, live, comparison, turns }
   const container = useRef<HTMLDivElement>(null);
   const marker = useId().replace(/[^a-z0-9]/gi, '');
   const [view, setView] = useState({ width: 960, height: 600 });
+  const [rightOcclusion, setRightOcclusion] = useState(0);
   const [heights, setHeights] = useState<Record<string, number>>({});
   const [direction, setDirection] = useState<Direction>(() => (turns ? 'vertical' : 'auto'));
   const [manual, setManual] = useState<Camera | null>(null);
+  const measuredViewRef = useRef<{ width: number; height: number } | null>(null);
+  const occlusionRef = useRef(0);
   const [interacting, setInteracting] = useState(false);
   const wheelIdleTimer = useRef<number>();
   const drag = useRef<{ id: number; x: number; y: number; startX: number; startY: number } | null>(null);
@@ -44,8 +47,12 @@ export function BoardGraph({ items, label, navigation, live, comparison, turns }
   const spec = JSON.stringify(items.map(({ id, parents, title, width }) => ({ id, parents, title, width })));
   const ids = JSON.stringify(items.map(item => item.id));
   const multi = Boolean(turns);
-  const layout = useMemo(() => multi ? layoutTurns(JSON.parse(spec), view, direction) : layoutBoard(JSON.parse(spec), heights, view,
-    direction === 'auto' && comparison ? 'vertical' : direction), [spec, view, heights, comparison, direction, multi]);
+  const effectiveView = useMemo(
+    () => ({ width: Math.max(240, view.width - rightOcclusion), height: view.height }),
+    [view.width, view.height, rightOcclusion],
+  );
+  const layout = useMemo(() => multi ? layoutTurns(JSON.parse(spec), effectiveView, direction) : layoutBoard(JSON.parse(spec), heights, effectiveView,
+    direction === 'auto' && comparison ? 'vertical' : direction), [spec, effectiveView, heights, comparison, direction, multi]);
   const byId = useMemo(() => new Map(layout.boxes.map(b => [b.id, b])), [layout]);
   const activePath = useMemo(() => {
     const path = new Set<string>();
@@ -60,10 +67,10 @@ export function BoardGraph({ items, label, navigation, live, comparison, turns }
   const [pinned, setPinned] = useState('');
   const focused = turns && !overview ? byId.get(pinned || turns.current) : undefined;
   const target = focused ?? layout;
-  const scale = fitScale(view, target, multi ? turnInset : undefined);
+  const scale = fitScale(effectiveView, target, multi ? turnInset : undefined);
   const camera = manual ?? {
-    x: (view.width - target.width * scale) / 2 - (focused?.x ?? 0) * scale,
-    y: (view.height - target.height * scale) / 2 - (focused?.y ?? 0) * scale,
+    x: (effectiveView.width - target.width * scale) / 2 - (focused?.x ?? 0) * scale,
+    y: (effectiveView.height - target.height * scale) / 2 - (focused?.y ?? 0) * scale,
     scale,
   };
   const focus = (id: string) => {
@@ -111,6 +118,11 @@ export function BoardGraph({ items, label, navigation, live, comparison, turns }
         if (!target.offsetHeight) continue;
         if (target === el) {
           const width = el.clientWidth, height = el.clientHeight;
+          const prev = measuredViewRef.current;
+          measuredViewRef.current = { width, height };
+          if (prev && (Math.abs(prev.width - width) >= 16 || Math.abs(prev.height - height) >= 16)) {
+            setManual(null);
+          }
           setView(old => old.width === width && old.height === height ? old : { width, height });
         } else measured[target.dataset.nodeId!] = target.offsetHeight;
       }
@@ -120,6 +132,65 @@ export function BoardGraph({ items, label, navigation, live, comparison, turns }
     if (!multi) el.querySelectorAll('[data-node-id]').forEach(node => observer.observe(node));
     return () => observer.disconnect();
   }, [ids, multi]);
+
+  useLayoutEffect(() => {
+    const el = container.current;
+    const workspace = el?.closest('.spatial-workspace');
+    if (!el || !workspace) return;
+    const observedPanels = new Set<HTMLElement>();
+    const panelResizeObserver = new ResizeObserver(() => syncOcclusion());
+
+    const syncOcclusion = () => {
+      const elRect = el.getBoundingClientRect();
+      let next = 0;
+      const activePanels = new Set<HTMLElement>();
+      if (elRect.width > 0 && elRect.height > 0) {
+        workspace.querySelectorAll<HTMLElement>('.studio-panel-frame[data-floating]:not([data-closing])').forEach((panel) => {
+          activePanels.add(panel);
+          const r = panel.getBoundingClientRect();
+          if (r.width <= 0 || r.height <= 0) return;
+          if (r.bottom <= elRect.top || r.top >= elRect.bottom) return;
+          const overlap = Math.max(0, elRect.right - r.left);
+          if (overlap > next && overlap < elRect.width - 200) next = overlap;
+        });
+      }
+      for (const panel of observedPanels) {
+        if (!activePanels.has(panel)) {
+          panelResizeObserver.unobserve(panel);
+          observedPanels.delete(panel);
+        }
+      }
+      for (const panel of activePanels) {
+        if (!observedPanels.has(panel)) {
+          panelResizeObserver.observe(panel);
+          observedPanels.add(panel);
+        }
+      }
+      const rounded = Math.round(next);
+      if (rounded !== occlusionRef.current) {
+        occlusionRef.current = rounded;
+        setRightOcclusion(rounded);
+        setManual(null);
+      }
+    };
+
+    syncOcclusion();
+    panelResizeObserver.observe(el);
+    const outlet = workspace.querySelector('.studio-panel-outlet') || workspace;
+    const mutationObserver = new MutationObserver(() => syncOcclusion());
+    mutationObserver.observe(outlet, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['data-floating', 'data-closing', 'style'],
+    });
+    window.addEventListener('resize', syncOcclusion);
+    return () => {
+      mutationObserver.disconnect();
+      panelResizeObserver.disconnect();
+      window.removeEventListener('resize', syncOcclusion);
+    };
+  }, []);
 
   useEffect(() => {
     const el = container.current!;
@@ -152,7 +223,7 @@ export function BoardGraph({ items, label, navigation, live, comparison, turns }
       if (wheelIdleTimer.current) window.clearTimeout(wheelIdleTimer.current);
     };
   }, []);
-  const zoom = (factor: number) => setManual(scaleAt(camera, factor, view.width / 2, view.height / 2));
+  const zoom = (factor: number) => setManual(scaleAt(camera, factor, effectiveView.width / 2, effectiveView.height / 2));
   const fit = () => { setPinned(''); setOverview(true); setManual(null); };
   const formatLayout = () => {
     const el = container.current;
@@ -167,7 +238,7 @@ export function BoardGraph({ items, label, navigation, live, comparison, turns }
   };
   const playLabel = !replay ? '重播图解' : replay.paused ? '继续图解' : '暂停图解';
   return <section className="board-graph" data-turns={multi} data-direction={layout.horizontal ? 'horizontal' : 'vertical'} data-live={Boolean(live)} aria-label={label}>
-    <header className="board-toolbar">
+    <header className="board-toolbar" style={rightOcclusion ? { right: rightOcclusion + 16 } : undefined}>
       <div className="board-nav"><strong><Workflow />{label}</strong>{navigation}</div>
       <div className="board-controls" role="toolbar" aria-label="画板控制">
         {turns?.controls && (
@@ -223,7 +294,7 @@ export function BoardGraph({ items, label, navigation, live, comparison, turns }
         if (!e.currentTarget.contains(target) || ![0, 1].includes(e.button) || !e.isPrimary) return;
         const thumbnail = target.closest('.turn-content');
         const scrollEl = target.closest('[data-scroll]');
-        if (e.button === 0 && (target.closest('button,input,a,textarea,summary,[role="tab"],[role="button"]') ||
+        if (e.button === 0 && (target.closest('button,input,a,textarea,summary,select,label,[role="slider"],[role="tab"],[role="button"]') ||
             (scrollEl && !scrollEl.classList.contains('turn-content-scroll')) ||
             (target.closest('[data-node-id]') && !thumbnail))) return;
         if (!thumbnail) {

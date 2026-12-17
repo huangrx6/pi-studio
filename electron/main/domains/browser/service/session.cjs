@@ -122,6 +122,15 @@ function isManagedBrowserSession(targetSession) {
   return false;
 }
 
+function listManagedBrowserSessions() {
+  const defaultSession = getBrowserSession(BROWSER_PARTITION);
+  const result = [defaultSession];
+  for (const managed of browserSessions.values()) {
+    if (managed && !result.includes(managed)) result.push(managed);
+  }
+  return result;
+}
+
 function clearLocalHtmlRoot(webContentsId) {
   localHtmlRoots.delete(Number(webContentsId));
 }
@@ -300,6 +309,7 @@ module.exports = {
   isAllowedRequest,
   isBrowserPermissionAllowed,
   isManagedBrowserSession,
+  listManagedBrowserSessions,
   normalizePartition,
   parseImportedCookies,
 };

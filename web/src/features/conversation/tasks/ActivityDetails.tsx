@@ -167,11 +167,7 @@ function ToolDiffPreview({ file }: { file: TurnDiffFile }) {
         )}
       </div>
       <div className="activity-diff-scroll">
-        <DiffView
-          file={file}
-          embedded
-          options={{ layout: 'unified', wrap: true, wordDiff: true, hideImports: false }}
-        />
+        <DiffView file={file} embedded responsive />
       </div>
     </div>
   );

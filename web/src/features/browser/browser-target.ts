@@ -72,3 +72,25 @@ export function resolveBrowserAddressInput(
   if (!engine || !engine.template) return '';
   return engine.template.replace('{q}', encodeURIComponent(text));
 }
+
+export function isLocalBrowserUrl(url: string): boolean {
+  const raw = String(url || '').trim();
+  if (!raw) return false;
+  try {
+    const parsed = new URL(raw);
+    return parsed.protocol === 'file:'
+      || parsed.hostname === 'localhost'
+      || parsed.hostname === '127.0.0.1'
+      || parsed.hostname === '[::1]'
+      || parsed.hostname.endsWith('.localhost');
+  } catch {
+    return raw.startsWith('file:')
+      || raw.startsWith('/')
+      || raw.startsWith('~/')
+      || raw.startsWith('./')
+      || raw.startsWith('../')
+      || /^[A-Za-z]:[\\/]/.test(raw)
+      || /^localhost(?::\d+)?(?:[/?#].*)?$/i.test(raw)
+      || /^127\.0\.0\.1(?::\d+)?(?:[/?#].*)?$/i.test(raw);
+  }
+}

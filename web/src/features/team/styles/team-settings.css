@@ -197,14 +197,16 @@
   align-items: center;
   justify-content: center;
   gap: 5px;
+  box-sizing: border-box;
   height: var(--control-sm);
   padding: 0 10px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-strong);
   border-radius: var(--radius-control);
-  background: transparent;
-  color: var(--muted);
+  background: var(--control-bg);
+  color: var(--text);
   font-size: var(--text-caption);
   font-weight: var(--weight-medium);
+  line-height: 1;
   white-space: nowrap;
   cursor: pointer;
   transition: background var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast);
@@ -212,7 +214,7 @@
 
 .team-engine-probe-btn:hover:not(:disabled),
 .team-engine-expand-btn:hover:not(:disabled) {
-  background: var(--surface-hover);
+  background: var(--control-hover-bg);
   border-color: var(--border-hover);
   color: var(--text);
 }
@@ -221,6 +223,8 @@
   width: var(--control-sm);
   padding: 0;
   border-color: transparent;
+  background: transparent;
+  color: var(--muted);
 }
 
 .team-engine-expand-btn svg {

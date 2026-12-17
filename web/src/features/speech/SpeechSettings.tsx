@@ -450,7 +450,8 @@ export function SpeechSettings({
     if (!workspace) return;
     try {
       const res = await window.piApi.speechVocabExport({ workspacePath: workspace });
-      showToast(`已导出 ${res.count} 条词表到 .pi-studio/speech-vocabulary.json`);
+      const projectDir = window.piApi.projectDataDir || '.weave';
+      showToast(`已导出 ${res.count} 条词表到 ${projectDir}/speech-vocabulary.json`);
     } catch (error) {
       showToast(errorText(error) || '导出词表失败。', 'error');
     }
@@ -952,7 +953,7 @@ export function SpeechSettings({
                   <button
                     type="button"
                     className="settings-outline speech-inline-btn"
-                    title="导出到 .pi-studio/speech-vocabulary.json 便于团队随仓库共享"
+                    title={`导出到 ${window.piApi.projectDataDir || '.weave'}/speech-vocabulary.json 便于团队随仓库共享`}
                     onClick={() => void handleExportVocab()}
                   >
                     <FolderUp size={13} aria-hidden="true" />

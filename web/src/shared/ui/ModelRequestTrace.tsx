@@ -305,11 +305,12 @@ export function RequestInspector({ trace, fillHeight = false }: { trace: Request
             <SystemSectionView key={sec.id} section={sec} defaultOpen={filteredSystem.length <= 2 && idx === 0} />
           ))
           : filteredContext.slice(start, start + PAGE_SIZE).map(({ message, seq }) => (
-            <RequestTraceMessageView key={`${message.index}-${message.role}`} message={message} sequenceNo={seq} />
+            <RequestTraceMessageView key={`${message.index}-${message.role}`} message={message} sequenceNo={seq}
+              defaultOpen={fillHeight && filteredContext.length === 1} />
           ))}
       {total === 0 && <p className="request-inspector-empty">{query ? '没有匹配的内容' : '此快照没有记录这类内容'}</p>}
     </div>
-    <div className="request-inspector-footer">
+    {(!fillHeight || pages > 1) && <div className="request-inspector-footer">
       <span>{total ? `${start + 1}–${Math.min(start + PAGE_SIZE, total)} / ${total}` : '0 条'}{tab === 'context' && currentPage === pages - 1 ? ' · 最近上下文' : ''}</span>
       {pages > 1 && <div className="request-inspector-pages">
         <button type="button" disabled={currentPage === 0} onClick={() => setPage(0)}>最早</button>
@@ -317,7 +318,7 @@ export function RequestInspector({ trace, fillHeight = false }: { trace: Request
         <button type="button" disabled={currentPage === pages - 1} onClick={() => setPage(currentPage + 1)}>下一页</button>
         <button type="button" disabled={currentPage === pages - 1} onClick={() => setPage(pages - 1)}>最近</button>
       </div>}
-    </div>
+    </div>}
   </div>;
 }
 

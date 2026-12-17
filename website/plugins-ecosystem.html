@@ -117,14 +117,14 @@
                   <tr><td><strong>Weave 应用技能</strong></td><td><code>应用数据目录下的 skills/</code></td><td>用户个人技能，默认信任。</td></tr>
                   <tr><td><strong>插件托管技能</strong></td><td>已安装插件包内的 <code>skills/</code></td><td>随插件安装/卸载自动托管。</td></tr>
                   <tr><td><strong>共享技能</strong></td><td><code>~/.agents/skills/</code> 等用户共享目录</td><td>跨工具复用的全局技能，默认可发现。</td></tr>
-                  <tr><td><strong>项目技能</strong></td><td>项目内 <code>.pi-studio/skills/</code></td><td><strong>需手动点击「信任」后才生效</strong>；文件内容变更后需重新核对信任。</td></tr>
+                  <tr><td><strong>项目技能</strong></td><td>项目内 <code>.weave/skills/</code>（开发模式 <code>.weave-dev/skills/</code>）</td><td><strong>需手动点击「信任」后才生效</strong>；文件内容变更后需重新核对信任。</td></tr>
                 </tbody>
               </table>
             </div>
 
             <h3>最小可运行的 <code>SKILL.md</code> 写法</h3>
             <div class="code-block">
-              <div class="code-head"><span>.pi-studio/skills/release-check/SKILL.md</span><button class="code-copy" type="button">复制</button></div>
+              <div class="code-head"><span>.weave/skills/release-check/SKILL.md</span><button class="code-copy" type="button">复制</button></div>
               <pre><code>---
 name: release-check
 description: 发版前自动检查版本号、发布说明格式、测试与构建产物。

@@ -7,6 +7,11 @@
   overflow: hidden;
   background: var(--dialog-surface);
 }
+.extension-consent-page:not([data-theme]),
+.extension-consent-page:not([data-theme]) body,
+.extension-consent-page:not([data-theme]) #root {
+  background: transparent;
+}
 
 .extension-consent-page dialog.confirm-native-dialog {
   position: fixed;

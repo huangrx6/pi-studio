@@ -896,7 +896,7 @@ function createBrowserTools(durable, { temporary = false } = {}) {
         return textResult('已清除页面标注', result);
       }
       if (getBrowserPreferences().annotatedScreenshots === 'never') {
-        return textResult('批注截图已在设置中关闭', { skipped: true });
+        return textResult('页面操作高亮已在设置中关闭', { skipped: true });
       }
       const result = await highlightBrowserRef(args.tabId, args.ref, { label: args.label });
       return textResult(`已高亮 ${args.ref}`, result);

@@ -5,7 +5,7 @@ import { errorText } from '../../../shared/lib/error-text';
 
 import type { ComposerMenuState } from './composer-menu';
 export type { ComposerMenuState } from './composer-menu';
-type Suggestions = { key: string; commandScope: string; commands: ComposerCommand[]; files: ComposerFile[]; capabilities: ComposerCapability[]; loading: boolean; error: string | null };
+type Suggestions = { secrets?: string[]; key: string; commandScope: string; commands: ComposerCommand[]; files: ComposerFile[]; capabilities: ComposerCapability[]; loading: boolean; error: string | null };
 const EMPTY_COMMANDS: ComposerCommand[] = [];
 const EMPTY_FILES: ComposerFile[] = [];
 
@@ -32,7 +32,10 @@ export function useComposerSuggestions(
     if (!loading) return () => { current = false; };
     const read = async () => {
       try {
-        if (temporary && kind === 'capability') {
+        if (kind === 'secret') {
+          const secrets = (await window.piApi.listSecrets()).map(item => item.name);
+          if (current) setResult(previous => ({ ...previous, key, secrets, loading: false, error: null }));
+        } else if (temporary && kind === 'capability') {
           const data = await window.piApi.temporaryComposerResources();
           if (current) setResult({ key, commandScope: scope, commands: [], files: [], capabilities: data.capabilities || [], loading: false, error: null });
         } else if (kind === 'slash' || kind === 'capability') {
@@ -65,6 +68,9 @@ export function useComposerSuggestions(
       .filter(role => (role.name + ' ' + role.description).toLocaleLowerCase().includes(needle))
       .map(({ id, name, avatarId, description }) => ({ type: 'agent', id, name, avatarId, description }));
     if (!matches || loading || error) return EMPTY_FILES;
+    if (kind === 'secret') return (result.secrets || [])
+      .filter(name => name.toLowerCase().includes(needle) || ('secret:' + name.toLowerCase()).startsWith(needle))
+      .map(name => ({ type: 'secret', name }));
     if (kind === 'file') return result.files;
     if (kind === 'capability') {
       const contains = (value: string) => value.toLocaleLowerCase().includes(needle);
@@ -83,7 +89,7 @@ export function useComposerSuggestions(
         && contains([item.name, item.description, item.source, item.type === 'plugin' ? '插件 ' + item.id : '技能'].join(' ')));
     }
     return EMPTY_FILES;
-  }, [kind, profiles.rows, commandQuery, matches, loading, error, result.files, result.capabilities, menu?.capabilityType, menu?.mcpServer]);
+  }, [kind, profiles.rows, commandQuery, matches, loading, error, result.secrets, result.files, result.capabilities, menu?.capabilityType, menu?.mcpServer]);
   return {
     commands,
     commandOptions,

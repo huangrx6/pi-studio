@@ -196,8 +196,8 @@ export function SidebarActions({ kind, id, name, pinned, archived, sessionCount,
   const workspaceSessions = Math.max(0, Number(sessionCount) || 0);
   const workspaceArchived = Math.min(workspaceSessions, Math.max(0, Number(archivedCount) || 0));
   const workspaceDescription = workspaceSessions > 0
-    ? `将永久删除此工作区下的 ${workspaceSessions} 个会话${workspaceArchived > 0 ? `，其中 ${workspaceArchived} 个已归档` : ''}，并清理关联子智能体、附件、画布、团队群聊、计划及其运行记录和 Studio 设置。磁盘中的项目文件夹会保留。`
-    : '这个工作区没有会话。将清理它的团队群聊、计划及其运行记录、Studio 设置、项目扩展状态和归档记录。磁盘中的项目文件夹会保留。';
+    ? `将永久删除此工作区下的 ${workspaceSessions} 个会话${workspaceArchived > 0 ? `，其中 ${workspaceArchived} 个已归档` : ''}，并清理关联子智能体、附件、画布、团队群聊、计划及其运行记录和 Weave 设置。磁盘中的项目文件夹会保留。`
+    : '这个工作区没有会话。将清理它的团队群聊、计划及其运行记录、Weave 设置、项目扩展状态和归档记录。磁盘中的项目文件夹会保留。';
   const confirmation = kind === 'workspace'
         ? { title: '永久删除这个工作区？', action: '永久删除', description: workspaceDescription }
         : { title: '永久删除这个会话？', action: '永久删除', description: '将停止并删除这个会话及其所有子智能体，同时清理消息、任务、附件、画布和会话设置。此操作无法恢复。' };

@@ -30,6 +30,7 @@ function fixture(t) {
   loadSettingsIpc('mcp', id => {
     if (id === 'electron') return { ipcMain: { handle: (name, callback) => handlers.set(name, callback) }, webContents: { getAllWebContents: () => [] } };
     if (id === 'core/external-url.cjs') return require('../../electron/main/core/external-url.cjs');
+    if (id === 'domains/secrets/index.cjs') return require('../../electron/main/domains/secrets/index.cjs');
     if (id === 'domains/mcp/index.cjs') return {
       authorizeMcpServer: async server => {
         if (fail.credential) throw new Error('private access_token=synthetic-secret');
@@ -172,3 +173,22 @@ for (const action of ['start', 'logout']) {
     assert.equal(h.invalidations.length, 0); assert.equal(h.oauthWrites.length, 0);
   });
 }
+
+test('MCP editor reveals only recognized references and keeps arbitrary value fragments private', async t => {
+  const h = fixture(t);
+  h.db.writeSecretValue('KEY', 'synthetic-secret');
+  await assert.rejects(h.invoke('pi:add-mcp', { ...input, env: 'TOKEN={{secret:MISSING}}' }), /密钥不存在/);
+  await assert.rejects(h.invoke('pi:add-mcp', { ...input, env: 'TOKEN={{secret:invalid}}' }), /格式无效/);
+  assert.equal(h.writes.length, 0);
+  await h.invoke('pi:add-mcp', { ...input, env: 'TOKEN={{secret:KEY}}\nOTHER=synthetic-secret-{{secret:KEY}}',
+    headers: 'Authorization=Bearer {{secret:KEY}}' });
+  const config = await h.invoke('pi:mcp-config', 'renamed');
+  assert.equal(config.env, 'OTHER=\nTOKEN={{secret:KEY}}');
+  assert.equal(config.headers, 'Authorization=Bearer {{secret:KEY}}');
+  assert.doesNotMatch(JSON.stringify(config), /synthetic-secret/);
+  const { configuredSecretUses } = require('../../electron/main/domains/secrets/config-references.cjs');
+  h.db.writeCredential('gateway', { type: 'api_key', secretName: 'KEY' });
+  const uses = await configuredSecretUses(h.db);
+  assert.deepEqual(uses.get('KEY').map(use => use.field).sort(), ['API Key', 'Authorization', 'OTHER', 'TOKEN']);
+  assert.doesNotMatch(JSON.stringify([...uses]), /synthetic-secret/);
+});

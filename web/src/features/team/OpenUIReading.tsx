@@ -46,6 +46,6 @@ class ReadingBoundary extends Component<
 export function OpenUIReading({ fallback, ...props }: ReadingProps & { fallback: ReactNode }) {
   const original = fallback || <span>{props.scene.alt}</span>;
   return <ReadingBoundary key={props.turnId || 'openui-reading'} responseKey={props.scene.response} fallback={original}>
-    <Suspense fallback={original}><BoardOpenUI {...props} /></Suspense>
+    <Suspense fallback={original}><BoardOpenUI {...props} fallback={original} /></Suspense>
   </ReadingBoundary>;
 }

@@ -303,7 +303,7 @@ async function writeRemoteFileCas(client, rootPath, relativePath, content, {
 
     const dir = path.posix.dirname(target);
     const nonce = crypto.randomBytes(6).toString('hex');
-    tmpPath = path.posix.join(dir, `.pi-studio-tmp-${nonce}`);
+    tmpPath = path.posix.join(dir, `.weave-tmp-${nonce}`);
     const fileMode = existingStats?.mode ? (existingStats.mode & 0o777) : 0o600;
     await writeSftpFileBuffer(sftp, tmpPath, nextBuf, fileMode);
 

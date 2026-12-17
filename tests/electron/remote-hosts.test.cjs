@@ -708,9 +708,10 @@ test('Read-only probe guarantees: zero remote writes, macOS missing boot_id -> n
   assert.ok(tmuxCmd.includes('tmux -V'), 'tmux must probe version with -V instead of --version');
   assert.ok(batchCmd.includes("'tmux:-V'"), 'batch probe must pass -V for tmux');
 
-  // Assert zero file-writing ops or ~/.pi-studio references in Pi Studio's own probe commands
+  // Assert zero file-writing ops or ~/.weave / ~/.pi-studio references in Weave's own probe commands
   for (const script of [sysCmd, cliCmd, tmuxCmd, batchCmd]) {
     assert.equal(script.includes('.pi-studio'), false);
+    assert.equal(script.includes('.weave'), false);
     assert.equal(/\b(mkdir|touch|tee|rm|mv|cp)\b/.test(script), false);
     assert.equal(script.includes('kern.boottime'), false);
   }
@@ -1198,7 +1199,7 @@ test('Remote workspaces SFTP CAS enforces path/symlink boundary, SHA256 conflict
     });
     assert.equal(writeOk.ok, true);
     assert.equal(fs.readFileSync(path.join(wsDir, 'README.md'), 'utf8'), 'hello v2\n');
-    assert.equal(fs.readdirSync(wsDir).some((n) => n.startsWith('.pi-studio-tmp-')), false);
+    assert.equal(fs.readdirSync(wsDir).some((n) => n.startsWith('.weave-tmp-')), false);
 
     // 5) External edit causes CAS_CONFLICT and does NOT overwrite external edit
     fs.writeFileSync(path.join(wsDir, 'README.md'), 'external edit v3\n', 'utf8');

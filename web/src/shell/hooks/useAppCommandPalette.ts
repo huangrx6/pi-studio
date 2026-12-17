@@ -8,7 +8,7 @@ import {
   conversationActions,
   type ConversationAction,
 } from '../../features/conversation/actions/conversation-actions';
-import { matchesShortcut, normalizeShortcuts, isTextEntry } from '../../shared/lib/shortcuts.ts';
+import { SHORTCUT_ACTIONS, matchesShortcut, normalizeShortcuts, isTextEntry } from '../../shared/lib/shortcuts.ts';
 
 type Setter<T> = Dispatch<SetStateAction<T>>;
 
@@ -37,9 +37,8 @@ type AppCommandPaletteDependencies = {
   closePanel: () => void;
   openPanel: () => void;
   toggleToolWindow: () => void;
-  toggleToolWindowMaximize: () => void;
   openBrowserTab: () => void;
-  openTerminalTab: () => void;
+  openTerminalTab: (reuse: boolean) => void;
   stopFocusedGeneration: () => void;
   focusConversation: () => void;
   openAgentOverview: () => void;
@@ -83,7 +82,6 @@ export function useAppCommandPalette({
   closePanel,
   openPanel,
   toggleToolWindow,
-  toggleToolWindowMaximize,
   openBrowserTab,
   openTerminalTab,
   stopFocusedGeneration,
@@ -140,15 +138,12 @@ export function useAppCommandPalette({
           case 'toggleToolWindow':
             toggleToolWindow();
             return;
-          case 'toggleToolWindowMaximize':
-            toggleToolWindowMaximize();
-            return;
           case 'openBrowser':
             openBrowserTab();
             return;
           case 'openTerminal':
           case 'newToolTerminal':
-            openTerminalTab();
+            openTerminalTab(id === 'openTerminal');
             return;
           case 'stopGeneration':
             stopFocusedGeneration();
@@ -166,8 +161,8 @@ export function useAppCommandPalette({
           default:
         }
       };
-      for (const id of Object.keys(shortcuts)) {
-        if (settingsOpen && id !== 'settings' && id !== 'toggleSidebar') continue;
+      for (const { id, group } of SHORTCUT_ACTIONS) {
+        if (settingsOpen && group !== 'toolWindow' && id !== 'settings' && id !== 'toggleSidebar') continue;
         if (matchesShortcut(event, shortcuts[id])) {
           // Bare typing never matches (bindings require a modifier), so only
           // text-entry shortcuts such as Mod+K need the guard.
@@ -179,7 +174,7 @@ export function useAppCommandPalette({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [shortcuts, settingsOpen, filesOpen, closePanel, openPanel, toggleToolWindow, toggleToolWindowMaximize, openBrowserTab, openTerminalTab, stopFocusedGeneration, shortcutSessions, session?.id]);
+  }, [shortcuts, settingsOpen, filesOpen, closePanel, openPanel, toggleToolWindow, openBrowserTab, openTerminalTab, stopFocusedGeneration, shortcutSessions, session?.id]);
 
   useEffect(() => { setActionPaletteOpen(false); }, [session?.id, workspace, settingsOpen]);
 

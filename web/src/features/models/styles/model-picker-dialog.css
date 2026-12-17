@@ -48,7 +48,21 @@
 .thread-picker-body :is(nav, .thread-picker-models) button[aria-pressed=true]:not(.spatial-primary-btn) { color: var(--accent); background: var(--accent-soft); }
 .thread-picker-models { display: flex; flex: 1; flex-direction: column; min-width: 0; padding: 12px 14px 14px; }
 .thread-picker-models > :is(h3, input) { flex: none; }
-.thread-picker-models > h3 { margin: 0 0 10px; padding-inline: 11px; }
+.thread-picker-models > h3 {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  height: 28px;
+  max-width: 100%;
+  margin: 0 0 10px;
+  padding: 0 10px;
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-control);
+  background: var(--surface-inset);
+  color: var(--text);
+  font-size: var(--text-caption);
+  font-weight: var(--weight-medium);
+}
 .thread-picker-models input { width: 100%; box-sizing: border-box; min-width: 0; margin: 0 0 10px; padding: 8px 10px; }
 .thread-picker-models > .model-list { overflow-y: auto; overflow-x: hidden; padding: 0 0 8px; scrollbar-gutter: auto; }
 .thread-picker-body .thread-picker-models button.thread-picker-follow-option {
@@ -172,31 +186,61 @@
   color: var(--accent);
 }
 
-.thread-picker-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 10px; padding-left: 11px; min-height: 26px; }
-.thread-picker-heading h3 { margin: 0 auto 0 0; }
-.thread-picker-heading-actions { display: inline-flex; align-items: center; gap: 2px; flex-shrink: 0; min-width: 0; max-width: 55%; }
+.thread-picker-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0 0 10px;
+  min-height: 28px;
+}
+.thread-picker-heading h3 {
+  display: inline-flex;
+  align-items: center;
+  height: 28px;
+  margin: 0 auto 0 0;
+  padding: 0 10px;
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-control);
+  background: var(--surface-inset);
+  color: var(--text);
+  font-size: var(--text-caption);
+  font-weight: var(--weight-medium);
+  max-width: 100%;
+}
+.thread-picker-heading-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  min-width: 0;
+  max-width: 55%;
+}
 .thread-picker-source-select { min-width: 0; flex-shrink: 1; }
 .thread-picker-source-select .pi-select { width: auto; max-width: 100%; }
 .thread-picker-source-select .pi-select-trigger {
-  min-height: 26px;
-  height: 26px;
-  padding: 0 8px;
-  gap: 4px;
-  border: 0;
-  background: transparent;
+  min-height: 28px;
+  height: 28px;
+  padding: 0 9px;
+  gap: 5px;
+  border: 1px solid var(--border);
+  background: var(--control-bg);
   box-shadow: none;
   border-radius: var(--radius-control);
-  color: var(--muted);
+  color: var(--text);
   font-size: var(--text-caption);
   font-weight: var(--weight-medium);
+  transition: background-color var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast);
 }
 .thread-picker-source-select .pi-select-trigger:hover:not(:disabled),
 .thread-picker-source-select .pi-select-trigger[aria-expanded="true"] {
-  background: var(--surface-hover);
+  background: var(--control-hover-bg);
+  border-color: var(--border-hover);
   color: var(--text);
 }
 .thread-picker-source-select[data-active="true"] .pi-select-trigger {
   background: var(--accent-soft);
+  border-color: var(--accent-soft-border);
   color: var(--accent);
 }
 .thread-picker-models .model-group-head small { font-size: var(--text-caption); }
@@ -207,7 +251,21 @@
 .thread-model-info dd { text-align: right; margin: 0; font-variant-numeric: tabular-nums; user-select: text; }
 .thread-model-info p { margin: 10px 0 0; font-size: var(--text-caption); line-height: 1.6; }
 .thread-picker .thread-picker-heading button.thread-picker-refresh {
-  flex: none; width: 26px; height: 26px; padding: 6px; color: var(--muted);
+  flex: none;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  justify-content: center;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--control-bg);
+  color: var(--muted);
+  transition: background-color var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast);
+}
+.thread-picker .thread-picker-heading button.thread-picker-refresh:hover:not(:disabled) {
+  border-color: var(--border-hover);
+  background: var(--control-hover-bg);
+  color: var(--text);
 }
 .thread-picker-refresh[aria-busy="true"] svg { animation: model-directory-refresh 1s linear infinite; }
 @keyframes model-directory-refresh { to { transform: rotate(1turn); } }

@@ -59,7 +59,7 @@ try {
   await page.waitForFunction(() => window.viOutput.includes('\u001b[?12$p'));
   await page.getByRole('button', { name: '新建工具标签页', exact:true }).click();
   await page.getByRole('menuitem', { name: '新浏览器标签页', exact:true }).click();
-  const terminalTab = page.locator('.tool-tab:has(.lucide-square-terminal) button').first();
+  const terminalTab = page.locator('.tool-rail-btn:has(.lucide-square-terminal)').first();
   await terminalTab.click();
   await page.waitForFunction(() => document.activeElement?.classList.contains('xterm-helper-textarea'));
   // Selecting an already-active tab used to leave all input on the tab header.

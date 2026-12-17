@@ -12,6 +12,7 @@ const {
   logsDirectory,
   modelCatalogsDirectory,
   PLUGIN_CATALOG_CACHE_DIR,
+  projectDataDirectoryName,
 } = require('../../core/studio-paths.cjs');
 const { CHROMIUM_ENTRIES, cleanLegacyChromiumData, pruneEmptyManagedDirectories } = require('../../core/user-data.cjs');
 const { listDatabaseBackups, pruneDatabaseBackups } = require('../../core/database-backups.cjs');
@@ -99,8 +100,9 @@ function storageLocations(sources, paths = path) {
   add('session', session);
   if (sources.updates) add('updates', sources.updates, '系统缓存');
   for (const root of worktrees) add('worktrees', root);
+  const projectDir = sources.projectDirName || projectDataDirectoryName();
   for (const cwd of projects) {
-    if (paths.isAbsolute(cwd)) add('project', paths.join(cwd, '.pi-studio'), paths.basename(cwd) || '工作区');
+    if (paths.isAbsolute(cwd)) add('project', paths.join(cwd, projectDir), paths.basename(cwd) || '工作区');
   }
   add('database', database);
   return [...rows.values()];
@@ -126,7 +128,7 @@ async function inspectLocation(row, sources, physicalBounds) {
     const identity = stat.ino ? stat.dev + '/' + stat.ino : undefined;
     return { ...result, physical, identity, status: 'ready', canOpen: true };
   } catch (error) {
-    // Most projects never create a .pi-studio directory.
+    // Most projects never create a project data directory (.weave / .weave-dev).
     return (row.kind === 'project' || row.kind === 'updates') && missing(error) ? undefined : result;
   }
 }

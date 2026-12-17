@@ -8,6 +8,7 @@ import {
   Globe,
   Hand,
   House,
+  KeyRound,
   Laptop,
   ListChecks,
   Minus,
@@ -374,12 +375,13 @@ export function BrowserPanel({
   const addressInput = useRef<HTMLInputElement>(null);
   const firstShow = useRef(true);
   const [nav, setNav] = useState({ back: false, forward: false });
-  const [menu, setMenu] = useState<'viewport' | 'history' | 'downloads' | 'more' | null>(null);
+  const [menu, setMenu] = useState<'viewport' | 'history' | 'downloads' | 'more' | 'autofill' | null>(null);
   const [viewportZoomMode, setViewportZoomMode] = useState<ViewportZoomMode>('fit');
   const [viewportDragging, setViewportDragging] = useState(false);
   const [customViewportW, setCustomViewportW] = useState('1280');
   const [customViewportH, setCustomViewportH] = useState('800');
   const actionsRef = useRef<HTMLDivElement>(null);
+  const autofillButtonRef = useRef<HTMLButtonElement>(null);
   const popoverRef = useRef<HTMLDivElement>(null);
   const frameDragRef = useRef<{
     axis: 'x' | 'y';
@@ -400,11 +402,16 @@ export function BrowserPanel({
   useEffect(() => {
     const reset = () => setHistory([]);
     const sync = () => setHistory(loadBrowserHistory());
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === null || event.key === 'pi.studio.browser.history.v1') sync();
+    };
     window.addEventListener(BROWSER_HISTORY_CLEARED, reset);
     window.addEventListener(BROWSER_HISTORY_UPDATED, sync);
+    window.addEventListener('storage', onStorage);
     return () => {
       window.removeEventListener(BROWSER_HISTORY_CLEARED, reset);
       window.removeEventListener(BROWSER_HISTORY_UPDATED, sync);
+      window.removeEventListener('storage', onStorage);
     };
   }, []);
   useEffect(() => {
@@ -425,7 +432,10 @@ export function BrowserPanel({
   const [partition, setPartition] = useState('persist:pi-browser');
   const [addressFocused, setAddressFocused] = useState(false);
   type ExternalSession = { sessionId: string; targetId: string; title: string; url: string; attachedAt?: number };
+  type SavedPasswordItem = { id: string; origin: string; username: string; note?: string };
   const [externalSessions, setExternalSessions] = useState<ExternalSession[]>([]);
+  const [savedPasswords, setSavedPasswords] = useState<SavedPasswordItem[]>([]);
+  const [autofillBusy, setAutofillBusy] = useState(false);
   const applyPreferences = useCallback((prefs?: {
     showFullUrl?: boolean;
     evaluateEnabled?: boolean;
@@ -480,6 +490,14 @@ export function BrowserPanel({
         setExternalSessions(result.sessions as ExternalSession[]);
       }
     }).catch(() => {});
+    const refreshPasswords = () => {
+      void window.piApi.browserPasswords?.().then((result) => {
+        if (!cancelled && Array.isArray(result?.passwords)) {
+          setSavedPasswords(result.passwords as SavedPasswordItem[]);
+        }
+      }).catch(() => {});
+    };
+    refreshPasswords();
     const off = window.piApi.onBrowserEvent?.((event) => {
       const payload = event as {
         type?: string;
@@ -491,6 +509,9 @@ export function BrowserPanel({
       }
       if (payload?.type === 'external' && Array.isArray(payload.sessions)) {
         setExternalSessions(payload.sessions);
+      }
+      if (payload?.type === 'passwords') {
+        refreshPasswords();
       }
     });
     return () => {
@@ -708,7 +729,7 @@ export function BrowserPanel({
     const onPointerDown = (event: PointerEvent) => {
       const target = event.target as Node | null;
       if (!target) return;
-      if (popoverRef.current?.contains(target) || actionsRef.current?.contains(target)) return;
+      if (popoverRef.current?.contains(target) || actionsRef.current?.contains(target) || autofillButtonRef.current?.contains(target)) return;
       setMenu(null);
     };
     const onBlur = () => setMenu(null);
@@ -917,6 +938,32 @@ export function BrowserPanel({
     }
   }
 
+  async function runPasswordAutofill(row: SavedPasswordItem) {
+    if (!contentsId || autofillBusy) return;
+    setActionError('');
+    setAutofillBusy(true);
+    setMenu(null);
+    try {
+      await window.piApi.browserPasswordAutofill?.({ id: row.id, tabId: id });
+    } catch (error) {
+      setActionError(errorText(error));
+    } finally {
+      setAutofillBusy(false);
+    }
+  }
+
+  const currentOrigin = (() => {
+    try {
+      const parsed = new URL(active?.url || '');
+      return parsed.protocol === 'http:' || parsed.protocol === 'https:' ? parsed.origin : '';
+    } catch {
+      return '';
+    }
+  })();
+  const matchingPasswords = currentOrigin
+    ? savedPasswords.filter((row) => row.origin === currentOrigin)
+    : [];
+
   const activeFailed = active?.failed || actionError;
   const agentOnThisTab = !agentPaused && (tabAgentState === 'running' || (agentActivity.active && agentActivity.tabId === id));
   const ViewportIcon = !viewportOverride
@@ -1051,6 +1098,25 @@ export function BrowserPanel({
           }}
           onBlur={() => setAddressFocused(false)}
         />
+        {matchingPasswords.length > 0 && contentsId && (
+          <button
+            ref={autofillButtonRef}
+            type="button"
+            className={`browser-autofill-chip${menu === 'autofill' ? ' is-active' : ''}`}
+            disabled={autofillBusy}
+            aria-label="填充已保存的密码"
+            title={matchingPasswords.length === 1
+              ? `一键填充账号 ${matchingPasswords[0].username}`
+              : `选择此站点的 ${matchingPasswords.length} 个已保存账号`}
+            onClick={() => {
+              if (matchingPasswords.length === 1) void runPasswordAutofill(matchingPasswords[0]);
+              else setMenu((current) => current === 'autofill' ? null : 'autofill');
+            }}
+          >
+            <KeyRound aria-hidden="true" />
+            <span>{matchingPasswords.length > 1 ? `填充 (${matchingPasswords.length})` : '填充'}</span>
+          </button>
+        )}
         {effectiveZoom !== 100 && (
           <button
             type="button"
@@ -1161,9 +1227,26 @@ export function BrowserPanel({
         menu === 'viewport' ? '视口尺寸'
             : menu === 'history' ? '历史记录'
               : menu === 'downloads' ? '下载'
-                : '浏览器菜单'
+                : menu === 'autofill' ? '自动填充账号'
+                  : '浏览器菜单'
       }
     >
+      {menu === 'autofill' && <>
+        <div className="browser-popover-head">
+          <strong>自动填充账号</strong>
+          {onOpenSettings && <button type="button" className="text-button" onClick={() => { setMenu(null); onOpenSettings(); }}>管理</button>}
+        </div>
+        <ul className="browser-popover-list">
+          {matchingPasswords.map((row) => (
+            <li key={row.id}>
+              <button type="button" disabled={autofillBusy} onClick={() => void runPasswordAutofill(row)}>
+                <span>{row.username}</span>
+                <small>{row.note || row.origin}</small>
+              </button>
+            </li>
+          ))}
+        </ul>
+      </>}
       {menu === 'viewport' && <>
         <div className="browser-popover-head">
           <strong>视口与设备模拟</strong>

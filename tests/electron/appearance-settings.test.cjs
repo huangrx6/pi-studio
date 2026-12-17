@@ -52,7 +52,7 @@ test('the Studio radius preset is persisted for native surfaces and menu-bar UI'
   });
 });
 
-test('Dock follows appearance changes and lets a native icon catalog take over on macOS 26+', t => {
+function mockWindowService(t) {
   const { EventEmitter } = require('node:events');
   const Module = require('node:module');
   const nativeTheme = new EventEmitter();
@@ -65,8 +65,14 @@ test('Dock follows appearance changes and lets a native icon catalog take over o
     if (request === 'electron' && parent?.filename === modulePath) return { app, nativeTheme };
     return originalLoad.call(this, request, parent, isMain);
   });
-  const { watchSystemTheme } = require(modulePath);
+  const service = require(modulePath);
+  t.after(() => { delete require.cache[modulePath]; });
   stub.mock.restore();
+  return { app, nativeTheme, received, ...service };
+}
+
+test('Dock follows appearance changes and lets a native icon catalog take over on macOS 26+', t => {
+  const { app, nativeTheme, received, watchSystemTheme } = mockWindowService(t);
 
   function switchThemes() {
     nativeTheme.removeAllListeners('updated');
@@ -91,4 +97,57 @@ test('Dock follows appearance changes and lets a native icon catalog take over o
   assert.deepEqual(switchThemes(), fallback);
   app.dock = undefined;
   assert.deepEqual(switchThemes(), []);
+});
+
+test('theme changes restore macOS buttons synchronously and coalesce pending Dock work', t => {
+  const { setWindow } = require('../../electron/main/core/state.cjs');
+  const { nativeTheme, received, watchSystemTheme, applyAppearance } = mockWindowService(t);
+  const positions = [];
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  setWindow({
+    isDestroyed: () => false,
+    isVisible: () => true,
+    isFullScreen: () => false,
+    setWindowButtonPosition: value => positions.push(value),
+    setBackgroundColor() {},
+    setIcon() {},
+  });
+  t.after(() => setWindow(null));
+  nativeTheme.themeSource = 'light';
+  watchSystemTheme();
+  positions.length = 0;
+  nativeTheme.shouldUseDarkColors = true;
+  applyAppearance('dark');
+  if (process.platform === 'darwin') assert.deepEqual(positions, [{ x: 16, y: 17 }]);
+  assert.deepEqual(received, ['icon-light.png']);
+  nativeTheme.shouldUseDarkColors = false;
+  applyAppearance('light');
+  t.mock.timers.runAll();
+  assert.deepEqual(received, ['icon-light.png']);
+  nativeTheme.shouldUseDarkColors = true;
+  nativeTheme.emit('updated');
+  t.mock.timers.runAll();
+  assert.deepEqual(received, ['icon-light.png', 'icon.png']);
+});
+
+test('detached tool chrome stays in sync until the window closes', t => {
+  const { EventEmitter } = require('node:events');
+  const { trackCompanionWindow, nativeTheme, watchSystemTheme } = mockWindowService(t);
+  const win = new EventEmitter();
+  const positions = [];
+  let backgrounds = 0;
+  Object.assign(win, {
+    isDestroyed: () => false,
+    isFullScreen: () => false,
+    setWindowButtonPosition: value => positions.push(value),
+    setBackgroundColor: () => backgrounds++,
+  });
+  trackCompanionWindow(win);
+  watchSystemTheme();
+  win.isFullScreen = () => true;
+  nativeTheme.emit('updated');
+  win.emit('closed');
+  nativeTheme.emit('updated');
+  assert.equal(backgrounds, 2);
+  if (process.platform === 'darwin') assert.deepEqual(positions, [{ x: 16, y: 17 }]);
 });

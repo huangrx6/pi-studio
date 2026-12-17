@@ -5,6 +5,7 @@ const net = require('node:net');
 const path = require('node:path');
 const { promisify } = require('node:util');
 const { getStudioDatabase } = require('../../core/studio-db.cjs');
+const { projectDataDirectoryName } = require('../../core/studio-paths.cjs');
 const {
   acquireManagedWorktree,
   applyManagedWorktree,
@@ -21,7 +22,9 @@ const execFileAsync = promisify(execFile);
 const { git, commitWorktreeChanges, GIT_TIMEOUT } = require('./team-git.cjs');
 const HOOK_TIMEOUT = 180_000;
 const MAX_CMD_OUTPUT = 16_000;
-const SETUP_REL_PATH = path.join('.pi-studio', 'worktree-setup.json');
+function worktreeSetupRelPath() {
+  return path.join(projectDataDirectoryName(), 'worktree-setup.json');
+}
 const TRUST_SETTING_KEY = 'studio.worktreeSetupTrust.v1';
 
 const allocatedPorts = new Map(); // taskId -> number
@@ -83,7 +86,7 @@ function normalizeRelativeCopyPath(relPath) {
 
 function readWorktreeSetupStatus(workspace, options = {}) {
   const resolvedWorkspace = path.resolve(workspace);
-  const filePath = path.join(resolvedWorkspace, SETUP_REL_PATH);
+  const filePath = path.join(resolvedWorkspace, worktreeSetupRelPath());
   if (!fs.existsSync(filePath) || !fs.statSync(filePath).isFile()) {
     return {
       exists: false,
@@ -155,7 +158,7 @@ function readWorktreeSetupStatus(workspace, options = {}) {
 
 function trustWorktreeSetupConfig(workspace, trusted = true, options = {}) {
   const status = readWorktreeSetupStatus(workspace, options);
-  if (!status.exists) throw new Error('当前项目不存在 .pi-studio/worktree-setup.json');
+  if (!status.exists) throw new Error(`当前项目不存在 ${projectDataDirectoryName()}/worktree-setup.json`);
   if (status.parseError) throw new Error(`worktree-setup.json 解析失败：${status.parseError}`);
   const database = options.database || getStudioDatabase();
   const resolvedWorkspace = path.resolve(workspace);
@@ -386,10 +389,10 @@ async function runThreadVerification(threadId, { command = '' } = {}, options = 
   let effectiveCommand = typeof command === 'string' ? command.trim() : '';
   if (!effectiveCommand) {
     if (!setupStatus.exists || !setupStatus.config.verifyCommand) {
-      throw new Error('未在 .pi-studio/worktree-setup.json 中配置 verifyCommand');
+      throw new Error(`未在 ${projectDataDirectoryName()}/worktree-setup.json 中配置 verifyCommand`);
     }
     if (!setupStatus.trusted) {
-      throw new Error('请先信任 .pi-studio/worktree-setup.json 后再执行自动验证命令');
+      throw new Error(`请先信任 ${projectDataDirectoryName()}/worktree-setup.json 后再执行自动验证命令`);
     }
     effectiveCommand = setupStatus.config.verifyCommand;
   }

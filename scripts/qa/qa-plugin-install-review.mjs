@@ -40,7 +40,7 @@ try {
   }, source);
 
   const install = async () => {
-    await main.getByRole('button', { name: '添加', exact: true }).click();
+    await main.getByRole('button', { name: '添加插件', exact: true }).click();
     await main.getByRole('menuitem', { name: '选择插件目录…', exact: true }).click();
   };
   const getPlugin = () => main.evaluate(async id => (await window.piApi.listPlugins()).find(item => item.id === id), id);
@@ -60,7 +60,10 @@ try {
   const closed = async ({ page, dialog }, action) => {
     await Promise.all([page.waitForEvent('close'), dialog.getByRole('button', { name: action, exact: true }).click()]);
   };
-  const closeDetail = async () => {
+  const inspectInstalled = async () => {
+    await main.getByRole('button', { name: '查看插件 ' + name, exact: true }).click();
+    await main.locator('.plugin-detail-drawer').getByRole('heading', { name, exact: true }).waitFor();
+    await main.screenshot({ path: path.join(output, 'after-plugin-detail.png'), animations: 'disabled', scale: 'css' });
     const close = main.getByRole('button', { name: '关闭插件详情', exact: true });
     await close.click();
     await close.waitFor({ state: 'detached' });
@@ -77,10 +80,7 @@ try {
   await dark.page.screenshot({ path: path.join(output, 'trust-dark.png'), animations: 'disabled', scale: 'css' });
   await closed(dark, '安装并信任');
   await main.waitForFunction(async id => (await window.piApi.listPlugins()).some(item => item.id === id), id);
-  const detail = main.getByRole('heading', { name, exact: true }).last();
-  await detail.waitFor();
-  await main.screenshot({ path: path.join(output, 'after-plugin-detail.png'), animations: 'disabled', scale: 'css' });
-  await closeDetail();
+  await inspectInstalled();
 
   await writePlugin('2.0.0');
   let extraReviews = 0;
@@ -91,7 +91,7 @@ try {
   await main.waitForFunction(async id => (await window.piApi.listPlugins()).some(item => item.id === id && item.version === '2.0.0'), id);
   app.off('window', count);
   assert.equal(extraReviews, 0, 'an identical extension with an existing trust grant skips the extra approval');
-  await closeDetail();
+  await inspectInstalled();
 
   await writePlugin('3.0.0');
   await writeCode('changed');

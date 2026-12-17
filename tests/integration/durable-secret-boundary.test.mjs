@@ -8,6 +8,7 @@ import { CodingTools } from '@earendil-works/pi-durable/tools';
 import { createToolSearchExtension } from '@earendil-works/pi-durable/tool-search';
 import * as piAi from '@earendil-works/pi-ai';
 import * as chordContext from '@earendil-works/chord/context';
+import { EventEmitter } from 'node:events';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
@@ -26,6 +27,19 @@ test('credentials never enter Durable intent, progress, nested calls or transcri
   const reference = '{{secret:TEST_CREDENTIAL}}';
   getStudioDatabase().writeSecretValue('TEST_CREDENTIAL', secret);
   setPermissionMode('full');
+  // Full access still requires a fresh decision for every explicit credential.
+  const { setWindow } = require('../../electron/main/core/state.cjs');
+  const { resolveConfirmation } = require('../../electron/main/domains/permissions/confirmations.cjs');
+  const requests = [];
+  const win = new EventEmitter();
+  win.isDestroyed = () => false;
+  win.webContents = { isDestroyed: () => false, send(channel, request) {
+    if (channel !== 'pi:confirm-request') return;
+    requests.push(request);
+    const accepted = requests.length > 1;
+    queueMicrotask(() => resolveConfirmation(request.id, { accepted, source: 'desktop' }));
+  } };
+  setWindow(win);
   const registry = createSecretAwareRegistry(durable.createRegistry());
   const builtins = createStudioBuiltins({ durable, piAi, chordContext, codingTools: CodingTools, toolSearch: createToolSearchExtension() });
   registry.install(builtins.get('builtin:studio-permissions'));
@@ -54,6 +68,7 @@ test('credentials never enter Durable intent, progress, nested calls or transcri
   const faux = piAi.fauxProvider({ provider: 'faux', models: [{ id: 'probe', name: 'Probe' }] });
   faux.setResponses([
     () => piAi.fauxAssistantMessage(piAi.fauxToolCall('probe', { token: reference }), { stopReason: 'toolUse' }),
+    () => piAi.fauxAssistantMessage(piAi.fauxToolCall('probe', { token: reference }), { stopReason: 'toolUse' }),
     () => piAi.fauxAssistantMessage('Done'),
   ]);
   const models = piAi.createModels();
@@ -76,10 +91,17 @@ test('credentials never enter Durable intent, progress, nested calls or transcri
     assert.equal((await submission.wait(context)).status, 'done');
     await watch.stop();
     assert.equal(executed, 1);
+    assert.deepEqual(requests.map(request => request.tool), ['probe', 'probe', 'inner']);
+    for (const request of requests) {
+      assert.equal(request.decision, 'ask');
+      assert.deepEqual(request.rememberScopes, []);
+      assert.ok(request.message.includes(reference));
+      assert.equal(JSON.stringify(request).includes(secret), false);
+    }
     assert.ok(writes.some((write) => write.includes(reference)));
     for (const serialized of [...writes, ...frames]) {
       assert.equal(serialized.includes(secret), false, 'plaintext must never cross the persistence boundary');
       assert.equal(serialized.includes(secret.slice(0, 16)), false, 'stream chunks must not leak credential prefixes');
     }
-  } finally { await harness.close(context); }
+  } finally { setWindow(undefined); await harness.close(context); }
 });

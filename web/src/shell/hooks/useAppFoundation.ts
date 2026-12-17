@@ -280,14 +280,11 @@ export function useAppFoundation() {
   const toggleToolWindow = useCallback(() => {
     void window.piApi.toggleToolWindow().catch(cause => setError(errorText(cause)));
   }, []);
-  const toggleToolWindowMaximize = useCallback(() => {
-    void window.piApi.toggleToolWindowMaximize?.().catch(cause => setError(errorText(cause)));
-  }, []);
-  const openTerminalTab = useCallback(() => {
-    void window.piApi.openToolWindow({kind: 'terminal'}).catch(cause => setError(errorText(cause)));
+  const openTerminalTab = useCallback((reuse: boolean) => {
+    void window.piApi.openToolWindow({ kind: 'terminal', reuse }).catch(cause => setError(errorText(cause)));
   }, []);
   const openBrowserTab = useCallback((url?: string, options?: { background?: boolean }) => {
-    void window.piApi.openToolWindow({ kind: 'browser', url, background: options?.background }).catch(cause => setError(errorText(cause)));
+    void window.piApi.openToolWindow({ kind: 'browser', url, newTab: !url, background: options?.background }).catch(cause => setError(errorText(cause)));
   }, []);
   const [models, setModels] = useState<ModelOption[]>([]);
   const showComposerFeedback = useCallback((message: string, tone: 'info' | 'warning' = 'warning') => {
@@ -482,7 +479,6 @@ export function useAppFoundation() {
     closePanel,
     openTemporaryChat,
     toggleToolWindow,
-    toggleToolWindowMaximize,
     openTerminalTab,
     openBrowserTab,
     openFilesTab,

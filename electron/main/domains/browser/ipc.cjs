@@ -8,6 +8,7 @@ const { dialog, ipcMain, shell, webContents } = require('electron');
 const { readBatchTimeline, subscribeBatchTimeline } = require('./service/batch-timeline.cjs');
 const { getBrowserTab, getTabWebContents } = require('./service/tabs.cjs');
 const {
+  autofillBrowserPassword,
   cancelBrowserDownload,
   clearAllBrowserPasswords,
   clearBrowserCookies,
@@ -23,7 +24,6 @@ const {
   importBrowserCookies,
   importBrowserPasswordsCsv,
   installChromeWebStoreExtension,
-  listBrowserContacts,
   listBrowserDownloads,
   listBrowserExtensions,
   listBrowserPasswords,
@@ -38,7 +38,6 @@ const {
   getBrowserAdvancedSettings,
   readSitePolicies,
   registerBrowserTab,
-  removeBrowserContact,
   removeBrowserExtension,
   removeBrowserPassword,
   removeBrowserProfile,
@@ -61,7 +60,6 @@ const {
   toggleBrowserExtension,
   unregisterBrowserTab,
   updateBrowserTab,
-  upsertBrowserContact,
   upsertBrowserPassword,
   upsertSitePolicy,
 } = require('./service/index.cjs');
@@ -291,15 +289,21 @@ function registerBrowserIpc() {
   });
   ipcMain.handle('pi:browser-password-upsert', async (event, payload = {}) => {
     assertBrowserHost(event);
-    return upsertBrowserPassword(payload);
+    const res = await upsertBrowserPassword(payload);
+    broadcast({ type: 'passwords' });
+    return res;
   });
   ipcMain.handle('pi:browser-password-remove', async (event, payload = {}) => {
     assertBrowserHost(event);
-    return removeBrowserPassword(payload.id);
+    const res = await removeBrowserPassword(payload.id);
+    broadcast({ type: 'passwords' });
+    return res;
   });
   ipcMain.handle('pi:browser-passwords-clear-all', async (event) => {
     assertBrowserHost(event);
-    return clearAllBrowserPasswords();
+    const res = await clearAllBrowserPasswords();
+    broadcast({ type: 'passwords' });
+    return res;
   });
   ipcMain.handle('pi:browser-passwords-import-csv', async (event, payload = {}) => {
     const win = assertBrowserHost(event);
@@ -316,23 +320,22 @@ function registerBrowserIpc() {
       if (picked.canceled || !picked.filePaths?.[0]) return { ok: false, cancelled: true };
       csvText = fs.readFileSync(picked.filePaths[0], 'utf8');
     }
-    return importBrowserPasswordsCsv(csvText);
+    const res = await importBrowserPasswordsCsv(csvText);
+    broadcast({ type: 'passwords' });
+    return res;
   });
   ipcMain.handle('pi:browser-password-reveal', async (event, payload = {}) => {
     assertBrowserHost(event);
     return revealBrowserPassword(payload.id);
   });
-  ipcMain.handle('pi:browser-contacts', (event) => {
+  ipcMain.handle('pi:browser-password-autofill', async (event, payload = {}) => {
     assertBrowserHost(event);
-    return listBrowserContacts();
-  });
-  ipcMain.handle('pi:browser-contact-upsert', (event, payload = {}) => {
-    assertBrowserHost(event);
-    return upsertBrowserContact(payload);
-  });
-  ipcMain.handle('pi:browser-contact-remove', (event, payload = {}) => {
-    assertBrowserHost(event);
-    return removeBrowserContact(payload.id);
+    const owner = assertToolTab(event, payload?.tabId, 'browser');
+    const entry = getBrowserTab(payload?.tabId);
+    if (!entry || entry.ownerKey !== owner.key) throw new Error('找不到目标浏览器标签');
+    const contents = getTabWebContents(entry);
+    if (!contents || contents.hostWebContents !== event.sender) throw new Error('浏览器标签来源无效');
+    return autofillBrowserPassword(payload?.id, contents);
   });
   ipcMain.handle('pi:browser-extensions', (event) => {
     assertBrowserHost(event);

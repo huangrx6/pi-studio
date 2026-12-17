@@ -32,33 +32,62 @@ export function applyModalAppearance(
 
 /**
  * Notify the Electron main process only after React has committed the dialog
- * (including `showModal()` in `useLayoutEffect`) and Chromium has painted a frame.
+ * (including `showModal()` in `useLayoutEffect`), fonts and inline images have
+ * settled, and Chromium has painted the complete layout.
  */
 export function useModalWindowReady(onReady?: () => Promise<void>) {
   useEffect(() => {
     if (!onReady) return;
+    let cancelled = false;
     let notified = false;
     let frame1 = 0;
     let frame2 = 0;
+    let fallbackTimer = 0;
+
     const notify = () => {
-      if (notified) return;
+      if (cancelled || notified) return;
       notified = true;
-      window.clearTimeout(fallbackTimer);
+      if (fallbackTimer) window.clearTimeout(fallbackTimer);
       if (frame1) cancelAnimationFrame(frame1);
       if (frame2) cancelAnimationFrame(frame2);
       void onReady().catch(() => {});
     };
-    const fallbackTimer = window.setTimeout(notify, 80);
-    frame1 = requestAnimationFrame(() => {
-      frame1 = 0;
-      frame2 = requestAnimationFrame(() => {
-        frame2 = 0;
-        notify();
+
+    const waitAssets = async () => {
+      const pending: Promise<unknown>[] = [];
+      if (document.fonts?.ready) {
+        pending.push(document.fonts.ready.catch(() => {}));
+      }
+      for (const img of document.querySelectorAll('img')) {
+        if (!img.complete && typeof img.decode === 'function') {
+          pending.push(img.decode().catch(() => {}));
+        }
+      }
+      if (!pending.length) return;
+      await Promise.race([
+        Promise.all(pending),
+        new Promise<void>(resolve => window.setTimeout(resolve, 150)),
+      ]);
+    };
+
+    void waitAssets().then(() => {
+      if (cancelled || notified) return;
+      // Flush layout before waiting for the compositor frames.
+      void document.documentElement.offsetHeight;
+      fallbackTimer = window.setTimeout(notify, 120);
+      frame1 = requestAnimationFrame(() => {
+        frame1 = 0;
+        frame2 = requestAnimationFrame(() => {
+          frame2 = 0;
+          notify();
+        });
       });
     });
+
     return () => {
+      cancelled = true;
       notified = true;
-      window.clearTimeout(fallbackTimer);
+      if (fallbackTimer) window.clearTimeout(fallbackTimer);
       if (frame1) cancelAnimationFrame(frame1);
       if (frame2) cancelAnimationFrame(frame2);
     };

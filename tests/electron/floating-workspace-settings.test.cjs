@@ -6,19 +6,15 @@ const { test } = require('node:test');
 
 const {
   DEFAULT_FLOATING_WORKSPACE_PREFERENCES,
-  clearSavedToolPlacement,
   expandHomePath,
   getFloatingWorkspacePreferences,
-  loadSavedToolPlacement,
   loadDetachedToolBounds,
   normalizeFloatingWorkspacePreferences,
   resolveTerminalStartCwd,
-  saveToolPlacement,
   saveDetachedToolBounds,
   setFloatingWorkspacePreferences,
   subscribeFloatingWorkspacePreferences,
 } = require('../../electron/main/services/tool-window/settings.cjs');
-const { fitToolBounds } = require('../../electron/main/services/tool-window/bounds.cjs');
 
 function createMockDb() {
   const store = new Map();
@@ -46,6 +42,7 @@ test('normalizeFloatingWorkspacePreferences applies defaults and rejects invalid
     terminalCwdPolicy: 'always-default',
     emptyPanelAction: 'terminal',
     defaultWindowMode: 'DETACHED',
+    // A retired size setting in an older profile must not reach the UI.
     defaultSizePreset: 'large',
     rememberPlacement: false,
     alwaysOnTop: true,
@@ -59,7 +56,6 @@ test('normalizeFloatingWorkspacePreferences applies defaults and rejects invalid
     terminalCwdPolicy: 'always-default',
     emptyPanelAction: 'terminal',
     defaultWindowMode: 'detached',
-    defaultSizePreset: 'large',
     rememberPlacement: false,
     alwaysOnTop: true,
     scopeMode: 'per-session',
@@ -73,7 +69,6 @@ test('normalizeFloatingWorkspacePreferences applies defaults and rejects invalid
     defaultWindowMode: 'outside',
     terminalCwdPolicy: 'bogus',
     emptyPanelAction: 'unknown',
-    defaultSizePreset: 'giant',
     scopeMode: 'multi',
     quitPolicy: 'panic',
   });
@@ -145,34 +140,13 @@ test('settings persistence, subscribers, and placement save/clear roundtrip', ()
     setFloatingWorkspacePreferences({ scopeMode: 'per-session' }, legacyDb);
     assert.equal(getFloatingWorkspacePreferences(legacyDb).scopeMode, 'per-session');
 
-    assert.deepEqual(loadSavedToolPlacement(db), { offsetX: 0, offsetY: 0 });
-    saveToolPlacement({ offsetX: 48, offsetY: -32, width: 920, height: 610 }, db);
-    assert.deepEqual(loadSavedToolPlacement(db), { offsetX: 48, offsetY: -32, width: 920, height: 610 });
-
     assert.equal(loadDetachedToolBounds(db), null);
     const detached = { x: -720, y: 70, width: 640, height: 440 };
     saveDetachedToolBounds(detached, db);
     assert.deepEqual(loadDetachedToolBounds(db), detached);
-
-    clearSavedToolPlacement(db);
-    assert.deepEqual(loadSavedToolPlacement(db), { offsetX: 0, offsetY: 0 });
-    assert.deepEqual(loadDetachedToolBounds(db), detached);
+    saveDetachedToolBounds(null, db);
+    assert.equal(loadDetachedToolBounds(db), null);
   } finally {
     off();
   }
-});
-
-test('fitToolBounds scales compact, standard, and large presets cleanly', () => {
-  const area = { x: 190, y: 44, width: 1400, height: 900, zoom: 1 };
-  const initial = { offsetX: 0, offsetY: 0 };
-  const compact = fitToolBounds(area, initial, false, 'compact');
-  const standard = fitToolBounds(area, initial, false, 'standard');
-  const large = fitToolBounds(area, initial, false, 'large');
-  const full = fitToolBounds(area, initial, true, 'compact');
-
-  assert.ok(compact.width < standard.width, 'compact should be narrower than standard');
-  assert.ok(standard.width < large.width, 'standard should be narrower than large');
-  assert.ok(compact.height < standard.height, 'compact should be shorter than standard');
-  assert.ok(standard.height < large.height, 'standard should be shorter than large');
-  assert.deepEqual(full, { x: 190, y: 44, width: 1400, height: 900 });
 });

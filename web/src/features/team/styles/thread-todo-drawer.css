@@ -12,7 +12,7 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
-  padding: 0 var(--drawer-gutter, var(--space-4));
+  padding: 0 var(--space-2) 0 var(--drawer-gutter, var(--space-4));
   border-bottom: 1px solid var(--divider);
   background: var(--studio-background);
   flex: none;
@@ -21,7 +21,7 @@
 .t2-todo-tabs {
   display: flex;
   align-items: center;
-  gap: var(--space-1);
+  gap: var(--space-5);
   min-width: 0;
 }
 
@@ -29,7 +29,8 @@
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
-  padding: var(--space-2) var(--space-3);
+  padding: var(--space-2) 0;
+  margin-bottom: -1px;
   border: 0;
   border-bottom: 2px solid transparent;
   background: transparent;
@@ -228,30 +229,53 @@
 }
 
 .t2-todo-empty {
+  flex: 1 1 auto;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: var(--space-2);
-  padding: var(--space-8) var(--space-4);
+  gap: var(--space-3);
+  padding: var(--space-10) var(--space-4);
   text-align: center;
   color: var(--muted);
 }
 
-.t2-todo-empty strong {
-  color: var(--text);
-  font: var(--font-label);
-  font-weight: var(--weight-medium);
+.t2-todo-empty-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-card);
+  background: var(--surface-soft);
+  color: var(--faint);
 }
 
-.t2-todo-empty p {
-  margin: 0;
-  max-width: 300px;
-  font: var(--font-description);
+.t2-todo-empty-label {
   color: var(--muted);
+  font: var(--font-description);
+}
+
+.t2-todo-empty-link {
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-chip);
+  background: transparent;
+  color: var(--text-2);
+  font-size: var(--text-caption);
+  cursor: pointer;
+  transition: background var(--transition-fast), color var(--transition-fast), border-color var(--transition-fast);
+}
+
+.t2-todo-empty-link:hover {
+  border-color: var(--border-hover);
+  background: var(--surface-hover);
+  color: var(--text);
 }
 
 .t2-todo-history {
+  flex: 1 1 auto;
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
@@ -287,10 +311,37 @@
   outline: none;
 }
 
+.t2-todo-filters-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
 .t2-todo-filters {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-1);
+}
+
+.t2-todo-clear-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  flex: none;
+  padding: var(--space-1) var(--space-2);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--muted);
+  font-size: var(--text-caption);
+  cursor: pointer;
+  transition: background var(--transition-fast), color var(--transition-fast);
+}
+
+.t2-todo-clear-btn:hover:not(:disabled) {
+  background: var(--error-soft);
+  color: var(--error);
 }
 
 .t2-todo-filter-chip {
@@ -381,6 +432,27 @@
 .t2-todo-lifecycle.is-open {
   background: var(--accent-soft);
   color: var(--accent);
+}
+
+.t2-todo-plan-delete {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--faint);
+  cursor: pointer;
+  transition: background var(--transition-fast), color var(--transition-fast);
+}
+
+.t2-todo-plan-delete:hover:not(:disabled) {
+  background: var(--error-soft);
+  color: var(--error);
 }
 
 .t2-todo-plan-meta {

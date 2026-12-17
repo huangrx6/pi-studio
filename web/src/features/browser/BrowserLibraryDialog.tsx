@@ -91,11 +91,16 @@ export function BrowserLibraryDialog({
       setHistory(loadBrowserHistory());
       const onCleared = () => setHistory([]);
       const onUpdated = () => setHistory(loadBrowserHistory());
+      const onStorage = (event: StorageEvent) => {
+        if (event.key === null || event.key === 'pi.studio.browser.history.v1') onUpdated();
+      };
       window.addEventListener(BROWSER_HISTORY_CLEARED, onCleared);
       window.addEventListener(BROWSER_HISTORY_UPDATED, onUpdated);
+      window.addEventListener('storage', onStorage);
       return () => {
         window.removeEventListener(BROWSER_HISTORY_CLEARED, onCleared);
         window.removeEventListener(BROWSER_HISTORY_UPDATED, onUpdated);
+        window.removeEventListener('storage', onStorage);
       };
     }
     void loadDownloads();

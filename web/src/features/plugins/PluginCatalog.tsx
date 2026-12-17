@@ -1,4 +1,4 @@
-import { ArrowUpCircle, ArrowUpRight, Search } from 'lucide-react';
+import { ArrowUpCircle, Search } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Accordion } from '../../shared/ui/Accordion';
 import { PageLoading } from '../../shared/ui/PageLoading';
@@ -7,7 +7,7 @@ import { SettingsEmptyState } from '../../shared/settings/SettingsEmptyState';
 import { PluginPreview, extractPluginCapabilityLabels } from './PluginPreview';
 import { Select } from '../../shared/ui/Select';
 import type { PluginMarketItem, PluginMarketSnapshot, StudioPluginSummary } from '../../types/global';
-import { getPluginVersionRelation, matchesPluginQuery, pluginCatalogEntries, type PluginCatalogEntry } from './plugin-catalog';
+import { getPluginVersionRelation, matchesPluginQuery, pluginCatalogEntries, pluginCategoryLabel, type PluginCatalogEntry } from './plugin-catalog';
 
 type InstallFilter = 'all' | 'installed' | 'updatable' | 'available';
 
@@ -42,37 +42,24 @@ function PluginPackageCard({
   const update = Boolean(listing && installed && versionRelation === 'update');
   const status = update ? '有新版本' : installed ? (installed.enabled ? '已启用' : '已停用') : '';
   const statusState = update ? 'update' : installed ? (installed.enabled ? 'enabled' : 'disabled') : 'available';
-  const versionText = installed?.version || listing?.latestVersion || '';
-  const versionDisplay = update && installed && listing
-    ? `${installed.version}→${listing.latestVersion}`
-    : versionText ? `v${versionText}` : '—';
-  const versionTitle = update && installed && listing
-    ? `当前 v${installed.version}，可更新至 v${listing.latestVersion}`
-    : versionDisplay;
-  const sourceText = item.publisher || listing?.sourceName || '本地安装';
-  const capabilities = extractPluginCapabilityLabels(item);
-  const capabilitySummary = capabilities.length ? capabilities.slice(0, 2).join(' · ') : '插件包';
+  const categoryLabel = pluginCategoryLabel(item.category);
+  const footerMeta = [categoryLabel || item.publisher || listing?.sourceName, status].filter(Boolean).join(' · ');
+  const meta = [status, item.publisher || listing?.sourceName, categoryLabel,
+    ...extractPluginCapabilityLabels(item)].filter(Boolean).join(' · ');
 
   let label = '查看能力';
-  let primaryCta = false;
-  let updateCta = false;
   let action = (_origin: HTMLButtonElement) => onOpen(entry, 'resources');
   if (!installed && listing) {
     label = '安装';
-    primaryCta = true;
     action = origin => onInstall(listing, origin);
   } else if (update && listing) {
     label = '更新';
-    primaryCta = true;
-    updateCta = true;
     action = origin => onInstall(listing, origin);
   } else if (installed && !installed.enabled) {
     label = '启用';
-    primaryCta = true;
     action = () => onToggle(installed);
   } else if (panel && onOpenApp) {
     label = '打开';
-    primaryCta = true;
     action = () => onOpenApp(panel);
   }
 
@@ -80,82 +67,49 @@ function PluginPackageCard({
     <li className="plugin-package-card" data-state={statusState}>
       <div className="plugin-card-stage">
         <PluginPreview item={item} />
-        <div className="plugin-card-stage-overlay" aria-hidden="true">
-          {item.category ? (
-            <span className="plugin-card-category-chip">{item.category}</span>
-          ) : <span />}
-          {status && (
-            <span className="plugin-card-status-chip" data-state={statusState}>
-              <i className="plugin-card-status-dot" />
-              <span>{status}</span>
-            </span>
-          )}
-        </div>
       </div>
 
       <div className="plugin-card-body">
-        <div className="plugin-card-title-row">
+        <div className="plugin-card-copy">
           <h2>
             <button
               type="button"
               className="plugin-card-open"
               aria-label={`查看插件 ${item.name}`}
+              aria-haspopup="dialog"
+              aria-description={meta}
+              title={[item.name, meta].filter(Boolean).join(' · ')}
               disabled={busy}
               onClick={() => onOpen(entry)}
             >
               {item.name}
             </button>
           </h2>
-          <span className="plugin-card-jump" aria-hidden="true">
-            <ArrowUpRight />
-          </span>
+          {description && <p className="plugin-card-description">{description}</p>}
         </div>
-        {description && <p className="plugin-card-description">{description}</p>}
-      </div>
-
-      <dl className="plugin-card-specs" aria-label="插件规格">
-        <div>
-          <dt>能力构成</dt>
-          <dd title={capabilities.join(' · ') || capabilitySummary}>{capabilitySummary}</dd>
-        </div>
-        <div>
-          <dt>版本</dt>
-          <dd className={`is-mono${update ? ' is-update' : ''}`} title={versionTitle}>{versionDisplay}</dd>
-        </div>
-        <div>
-          <dt>来源</dt>
-          <dd title={sourceText}>{sourceText}</dd>
-        </div>
-      </dl>
-
-      <div className="plugin-card-footer">
-        <small className="plugin-card-meta" data-state={statusState}>
-          <i className="plugin-card-status-dot" aria-hidden="true" />
-          <span>{status || (listing ? '可安装' : '本地插件')}</span>
-        </small>
-        <div className="plugin-card-footer-actions">
-          {update && panel && onOpenApp && (
+        <div className="plugin-card-footer">
+          <div className="plugin-card-meta">
+            {status && <span className={`plugin-card-dot is-${statusState}`} aria-hidden="true" />}
+            <span>{footerMeta || '插件'}</span>
+          </div>
+          <div className="plugin-card-actions">
+            {update && panel && onOpenApp && (
+              <button type="button" aria-label={`打开 ${item.name}`} disabled={busy} onClick={() => onOpenApp(panel)}>
+                打开
+              </button>
+            )}
             <button
               type="button"
-              className="settings-outline"
-              aria-label={`打开 ${item.name}`}
-              disabled={busy}
-              onClick={() => onOpenApp(panel)}
+              className={!installed || update ? 'is-primary' : undefined}
+              aria-label={`${label} ${item.name}`}
+              disabled={busy || ((!installed || update) && catalogUnavailable)}
+              aria-busy={preparing || undefined}
+              onClick={event => action(event.currentTarget)}
             >
-              打开
+              {preparing ? <LoadingIndicator /> : update ? <ArrowUpCircle aria-hidden="true" /> : null}
+              {label}
             </button>
-          )}
-          <button
-            type="button"
-            className={primaryCta ? `plugin-card-primary-btn${updateCta ? ' is-update' : ''}` : 'settings-outline'}
-            aria-label={`${label} ${item.name}`}
-            disabled={busy || ((!installed || updateCta) && catalogUnavailable)}
-            aria-busy={preparing || undefined}
-            onClick={event => action(event.currentTarget)}
-          >
-            {preparing ? <LoadingIndicator /> : updateCta ? <ArrowUpCircle aria-hidden="true" /> : null}
-            {label}
-          </button>
+          </div>
         </div>
       </div>
     </li>
@@ -236,7 +190,7 @@ export function PluginCatalog({ plugins, catalog, loading, error, showStatusFilt
             <input
               type="search"
               aria-label="搜索插件"
-              placeholder="搜索插件名称、能力或关键词…"
+              placeholder="搜索插件或能力…"
               value={query}
               onChange={event => setQuery(event.target.value)}
             />
@@ -245,7 +199,7 @@ export function PluginCatalog({ plugins, catalog, loading, error, showStatusFilt
             { value: '', label: '全部来源' }, ...sources.map(item => ({ value: item.id, label: item.name })),
           ]} onChange={value => { setSource(value); setCategory(''); }} />}
           {categories.length > 1 && <Select label="按分类筛选" value={selectedCategory} options={[
-            { value: '', label: '全部分类' }, ...categories.map(value => ({ value, label: value })),
+            { value: '', label: '全部分类' }, ...categories.map(value => ({ value, label: pluginCategoryLabel(value) })),
           ]} onChange={setCategory} />}
           {!showStatusFilter && entries.length > 0 && (
             <span className="plugin-catalog-count">

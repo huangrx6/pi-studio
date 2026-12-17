@@ -48,6 +48,7 @@ const {
   setActiveBrowserTab,
   setBrowserTabMuted,
   subscribeBrowserTabs,
+  syncBrowserAppearanceToAllTabs,
   unregisterBrowserTab,
   unregisterByWebContentsId,
   updateBrowserTab,
@@ -120,7 +121,6 @@ const {
   assertBrowserCdpAllowed,
   assertBrowserEvaluateAllowed,
   assertBrowserExternalChromeAllowed,
-  assertBrowserHistoryAccess,
   createBrowserProfile,
   getBrowserAdvancedSettings,
   getBrowserPreferences,
@@ -153,15 +153,13 @@ const {
   subscribeExternalChromeSessions,
 } = require('./external-chrome.cjs');
 const {
+  autofillBrowserPassword,
   clearAllBrowserPasswords,
   getBiometricStatus,
   importBrowserPasswordsCsv,
-  listBrowserContacts,
   listBrowserPasswords,
-  removeBrowserContact,
   removeBrowserPassword,
   revealBrowserPassword,
-  upsertBrowserContact,
   upsertBrowserPassword,
 } = require('./vault.cjs');
 const {
@@ -200,10 +198,13 @@ const {
   upsertSitePolicy,
 } = require('./site-policy.cjs');
 
+let browserAppearanceSubscribed = false;
+
 function ensureBrowserPartitionReady(partition) {
   const key = normalizePartition(partition);
   installBrowserSessionGuards(key);
   installBrowserDownloads(key);
+  void restoreBrowserExtensions({ partition: key }).catch(() => {});
   return getBrowserSession(key);
 }
 
@@ -220,6 +221,12 @@ function initializeBrowserService() {
     // Ignore early boot preference errors.
   }
   installBrowserTabWatchers(app);
+  if (!browserAppearanceSubscribed) {
+    browserAppearanceSubscribed = true;
+    subscribeBrowserPreferences((prefs) => {
+      syncBrowserAppearanceToAllTabs(prefs?.browserAppearance || 'system');
+    });
+  }
   void restoreBrowserExtensions().catch(() => {});
   return getBrowserSession();
 }
@@ -238,9 +245,9 @@ module.exports = {
   assertBrowserCdpAllowed,
   assertBrowserEvaluateAllowed,
   assertBrowserExternalChromeAllowed,
-  assertBrowserHistoryAccess,
   assertSiteActionAllowed,
   attachExternalChromeTarget,
+  autofillBrowserPassword,
   cancelBrowserDownload,
   captureBrowserScreenshot,
   captureBrowserSnapshot,
@@ -308,7 +315,6 @@ module.exports = {
   isBrowserEvaluateEnabled,
   isBrowserExternalChromeEnabled,
   listBrowserConsole,
-  listBrowserContacts,
   listBrowserDialogs,
   listBrowserDownloads,
   listBrowserExtensions,
@@ -330,7 +336,6 @@ module.exports = {
   pressBrowserKey,
   readSitePolicies,
   registerBrowserTab,
-  removeBrowserContact,
   removeBrowserExtension,
   removeBrowserPassword,
   removeBrowserProfile,
@@ -382,7 +387,6 @@ module.exports = {
   unregisterBrowserTab,
   unregisterByWebContentsId,
   updateBrowserTab,
-  upsertBrowserContact,
   upsertBrowserPassword,
   upsertSitePolicy,
   validateBatchSteps,

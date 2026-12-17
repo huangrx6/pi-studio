@@ -115,15 +115,19 @@
 .nf-ghost-btn {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-1);
+  justify-content: center;
+  gap: var(--space-2);
+  box-sizing: border-box;
+  height: var(--control-sm);
   min-height: var(--control-sm);
-  padding: 0 var(--space-2);
-  border: 1px solid transparent;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--border-strong);
   border-radius: var(--radius-control);
-  background: transparent;
-  color: var(--muted);
+  background: var(--control-bg);
+  color: var(--text);
   font-size: var(--text-label);
   font-weight: var(--weight-medium);
+  line-height: 1;
   white-space: nowrap;
   cursor: pointer;
   transition: background-color var(--transition-fast), color var(--transition-fast), border-color var(--transition-fast);
@@ -134,8 +138,8 @@
   flex: none;
 }
 .nf-ghost-btn:hover:not(:disabled) {
-  border-color: var(--divider);
-  background: var(--surface-hover);
+  border-color: var(--border-hover);
+  background: var(--control-hover-bg);
   color: var(--text);
 }
 .nf-ghost-btn.is-danger:hover:not(:disabled) {

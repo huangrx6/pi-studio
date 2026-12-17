@@ -141,6 +141,7 @@ export type RequestEventSourceKind =
   | 'plan'
   | 'compaction'
   | 'title'
+  | 'diagram'
   | 'other';
 
 export type RequestEventCostBreakdown = {
@@ -296,6 +297,7 @@ export type TurnRequestsResponse = {
 
 export type RequestEventRecordedNotice = {
   requestId: string;
+  boardEventId?: string;
   finishedAt: number;
   status: 'done' | 'failed';
   conversationPublicId: string;

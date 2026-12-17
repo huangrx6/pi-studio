@@ -34,7 +34,7 @@ import './styles/temporary-chat-canvas.css';
 
 const initialSelection = createEmptyModelSelection();
 const EMPTY_COMMANDS: ReadonlySet<string> = new Set();
-const TEMPORARY_MENU_KINDS = ['capability'] as const;
+const TEMPORARY_MENU_KINDS = ['capability', 'secret'] as const;
 
 export function TemporaryChat({ id, savedScroll, layoutReady, onScrollPosition, stepDisplay = 'standard', stepCollapse = 'after-answer' }: {
   id: string;
@@ -343,7 +343,7 @@ export function TemporaryChat({ id, savedScroll, layoutReady, onScrollPosition, 
     }
     const mention = suggestions.mentions[index];
     if (!mention || 'path' in mention || mention.type === 'agent') return;
-    const token = formatCapabilityReference(mention);
+    const token = mention.type === 'secret' ? `{{secret:${mention.name}}}` : formatCapabilityReference(mention);
     const editor = editorRef.current;
     const insertion = insertComposerToken(editor?.value ?? state.draft, menu.start, menu.end, token);
     if (editor) {

@@ -74,7 +74,7 @@ function createToolWindow({ zoom = 1, captureEmpty = false } = {}) {
       screen: { getDisplayMatching: () => ({ workArea: host.getBounds() }) },
       ipcMain: { handle: (name, fn) => handlers.set(name, fn) } };
     if (request === '../../core/state.cjs') return { getWindow: () => host };
-    if (request === '../window/index.cjs') return { showMainWindow: () => host, installRendererSecurity() {} };
+    if (request === '../window/index.cjs') return { showMainWindow: () => host, installRendererSecurity() {}, trackCompanionWindow() {} };
     return requireFromService(request);
   }, module, path.dirname(filename));
   const service = module.exports;
@@ -90,6 +90,7 @@ function createToolWindow({ zoom = 1, captureEmpty = false } = {}) {
     setOwner: next => invoke(host.webContents, 'context', next),
     setSettings: patch => handlers.get('pi:floating-workspace-set-settings')({ sender: host.webContents, senderFrame: host.webContents.mainFrame }, patch),
     toggle: () => invoke(host.webContents, 'toggle'),
+    finishHide: id => invoke(service.toolContents(), 'finish-hide', id),
     hide: () => invoke(host.webContents, 'hide'),
     state: () => structuredClone(invoke(service.toolContents(), 'state')),
     group: () => {
@@ -125,6 +126,47 @@ async function openPanelWithAgent(workbench, options = {}) {
   const agent = await workbench.openAgent();
   return { manual, agent, stage: workbench.views.at(-1) };
 }
+
+test('closing keeps the embedded view mounted until the current fade finishes, even after reversal', async t => {
+  isolateToolDatabase(t);
+  const workbench = createToolWindow();
+  await workbench.open({ kind: 'browser', url: 'https://example.test/manual' });
+  const view = workbench.views[0];
+  const bounds = view.getBounds();
+  await workbench.toggle();
+  const first = workbench.state().closing;
+  assert.ok(first);
+  assert.ok(mountedChildren(workbench).includes(view));
+  await workbench.toggle();
+  assert.equal(workbench.state().closing, undefined);
+  await workbench.command({ kind: 'hide' });
+  const second = workbench.state().closing;
+  assert.ok(second && second !== first);
+  await workbench.command({ kind: 'hide' });
+  workbench.finishHide(first);
+  assert.equal(workbench.state().closing, second);
+  assert.equal(workbench.state().visible, true);
+  workbench.finishHide(second);
+  assert.equal(workbench.state().visible, false);
+  assert.ok(!mountedChildren(workbench).includes(view));
+  await workbench.toggle();
+  assert.ok(mountedChildren(workbench).includes(view));
+  assert.equal(workbench.views.length, 1);
+  assert.deepEqual(view.getBounds(), bounds);
+});
+
+test('a missing fade acknowledgement cannot leave the workspace blocked', async t => {
+  isolateToolDatabase(t);
+  const workbench = createToolWindow();
+  await workbench.open();
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  await workbench.toggle();
+  assert.ok(workbench.state().closing);
+  t.mock.timers.tick(300);
+  assert.equal(workbench.state().visible, false);
+  assert.equal(workbench.state().closing, undefined);
+  assert.equal(mountedChildren(workbench).length, 0);
+});
 
 test('activating an agent tab mounts its stage over the panel content slot and unmounts it without reloading on leave', async t => {
   isolateToolDatabase(t);
@@ -475,4 +517,32 @@ test('Audit regression: in-panel agent stage settings command never crashes and 
   } finally {
     queue.releaseBrowserTabControl(id1);
   }
+});
+
+test('tool shortcuts reuse only a live local terminal in this project and can force a fresh browser tab', async t => {
+  isolateToolDatabase(t);
+  const workbench = createToolWindow();
+  workbench.setSettings({ scopeMode: 'global' });
+  const alpha = { key: 'draft:/alpha', cwd: '/alpha', title: 'alpha' };
+  const beta = { key: 'draft:/beta', cwd: '/beta', title: 'beta' };
+  const openTerminal = () => workbench.open({ kind: 'terminal', reuse: true });
+  workbench.setOwner(alpha);
+  const first = await openTerminal();
+  assert.equal(await openTerminal(), first);
+  const second = await workbench.open({ kind: 'terminal' });
+  assert.notEqual(second, first);
+  await workbench.command({ kind: 'activate', id: first });
+  assert.equal(await openTerminal(), first);
+  workbench.setOwner(beta);
+  const remote = await workbench.open({ kind: 'terminal', remoteHostId: 'qa-host' });
+  const local = await openTerminal();
+  assert.ok(![first, second, remote].includes(local));
+  const browser = await workbench.open({ kind: 'browser' });
+  assert.equal(await workbench.open({ kind: 'browser' }), browser);
+  assert.notEqual(await workbench.open({ kind: 'browser', newTab: true }), browser);
+  assert.equal(await openTerminal(), local);
+  assert.equal(workbench.group().active, local);
+  const restored = createToolWindow();
+  restored.setOwner(beta);
+  assert.notEqual(await restored.open({ kind: 'terminal', reuse: true }), local);
 });

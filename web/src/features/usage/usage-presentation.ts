@@ -37,6 +37,17 @@ export function heatmapDates(snapshot: Pick<UsageAnalyticsSnapshot, 'sinceDay' |
   for (const cursor = new Date(start); cursor <= end; cursor.setDate(cursor.getDate() + 1)) dates.push(dayKey(cursor));
   return dates;
 }
+/** Use the same Monday-based columns as the cells, including the partial first week. */
+export function heatmapMonths(dates: string[], sinceDay: string) {
+  const months: { month: string; column: number }[] = [];
+  dates.forEach((day, index) => {
+    if (day === sinceDay || (day > sinceDay && day.endsWith('-01'))) {
+      months.push({ month: day.slice(0, 7), column: Math.floor(index / 7) + 1 });
+    }
+  });
+  // A month may start halfway through the first week. Give that column to the new month.
+  return months.filter((item, index) => item.column !== months[index + 1]?.column);
+}
 export function heatLevel(value: number, maximum: number): number {
   if (value <= 0) return 0;
   const ratio = maximum > 0 ? value / maximum : 0;

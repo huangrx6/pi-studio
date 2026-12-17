@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ChevronDown, ListTodo, RefreshCw, Search, X } from 'lucide-react';
+import { ChevronDown, RefreshCw, Search, SquareCheck, Trash2, X } from 'lucide-react';
+import { useActionConfirmation } from '../../shared/ui/ConfirmDialog';
 import { SideDrawer } from '../../shared/ui/SideDrawer';
 import type { TodoDetails, TodoHistoryPlan } from '../../types/chat-types';
 import { TaskStatusIcon } from '../conversation/tasks/TaskStatusIcon';
@@ -55,7 +56,21 @@ export function TeamThreadTodoDrawer({
   todoState: ThreadTodoState;
   onClose: () => void;
 }) {
-  const { current, history, nextCursor, loading, loadingMore, error, refresh, loadMore } = todoState;
+  const {
+    current,
+    history,
+    nextCursor,
+    loading,
+    loadingMore,
+    deleting,
+    canDeleteHistory,
+    error,
+    refresh,
+    loadMore,
+    deleteHistoryPlan,
+    clearHistory,
+  } = todoState;
+  const confirmation = useActionConfirmation();
   const currentSummary = useMemo(() => (current ? summarizeTurnTodo(current) : null), [current]);
   const hasCurrent = Boolean(currentSummary && currentSummary.tasks.length > 0);
   const [tab, setTab] = useState<DrawerTab>(() => (hasCurrent ? 'current' : history.length > 0 ? 'history' : 'current'));
@@ -80,10 +95,23 @@ export function TeamThreadTodoDrawer({
     setTab(next);
   }
 
+  async function handleClearAllHistory() {
+    if (!canDeleteHistory || deleting || history.length === 0) return;
+    const accepted = await confirmation.confirm({
+      title: '清空本线程历史任务？',
+      description: `将清理当前线程中的全部 ${history.length} 份任务记录，不影响对话消息本身。`,
+      kind: 'delete',
+      tone: 'danger',
+      confirmLabel: '清空记录',
+    });
+    if (!accepted) return;
+    await clearHistory();
+  }
+
   return (
     <SideDrawer
       label="任务清单"
-      icon={ListTodo}
+      icon={SquareCheck}
       expandWidth="reading"
       className="t2-todo-drawer"
       onClose={onClose}
@@ -150,7 +178,7 @@ export function TeamThreadTodoDrawer({
                     <span className="t2-todo-scope-tag">{scopeLabel(current?.scope)}</span>
                   </div>
                   <span className="t2-todo-progress-text">
-                    已完成 {currentSummary.done}/{currentSummary.total}
+                    {currentSummary.done}/{currentSummary.total}
                   </span>
                 </header>
                 <ul className="t2-todo-items">
@@ -202,16 +230,17 @@ export function TeamThreadTodoDrawer({
               </section>
             ) : (
               <div className="t2-todo-empty">
-                <ListTodo size={20} aria-hidden="true" />
-                <strong>当前没有进行中的任务清单</strong>
-                <p>当智能体拆分多步骤计划并调用 todo 工具时，实时执行清单会显示在这里。</p>
+                <span className="t2-todo-empty-icon" aria-hidden="true">
+                  <SquareCheck size={16} />
+                </span>
+                <span className="t2-todo-empty-label">暂无进行中的任务</span>
                 {history.length > 0 && (
                   <button
                     type="button"
-                    className="t2-btn t2-btn-sm"
+                    className="t2-todo-empty-link"
                     onClick={() => selectTab('history')}
                   >
-                    查看 {history.length} 份历史任务记录
+                    查看历史 ({history.length})
                   </button>
                 )}
               </div>
@@ -225,7 +254,7 @@ export function TeamThreadTodoDrawer({
                     <input
                       type="text"
                       value={query}
-                      placeholder="搜索任务或清单标题…"
+                      placeholder="搜索任务…"
                       aria-label="搜索任务或清单标题"
                       onChange={(e) => setQuery(e.target.value)}
                     />
@@ -240,32 +269,49 @@ export function TeamThreadTodoDrawer({
                       </button>
                     )}
                   </label>
-                  <div className="t2-todo-filters" role="group" aria-label="按任务状态筛选">
-                    {FILTER_OPTIONS.map((opt) => (
+                  <div className="t2-todo-filters-row">
+                    <div className="t2-todo-filters" role="group" aria-label="按任务状态筛选">
+                      {FILTER_OPTIONS.map((opt) => (
+                        <button
+                          key={opt.value}
+                          type="button"
+                          className={`t2-todo-filter-chip${filter === opt.value ? ' is-active' : ''}`}
+                          aria-pressed={filter === opt.value}
+                          onClick={() => setFilter(opt.value)}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                    {canDeleteHistory && (
                       <button
-                        key={opt.value}
                         type="button"
-                        className={`t2-todo-filter-chip${filter === opt.value ? ' is-active' : ''}`}
-                        aria-pressed={filter === opt.value}
-                        onClick={() => setFilter(opt.value)}
+                        className="t2-todo-clear-btn"
+                        disabled={deleting}
+                        title="清空全部历史任务"
+                        onClick={() => void handleClearAllHistory()}
                       >
-                        {opt.label}
+                        <Trash2 size={12} aria-hidden="true" />
+                        <span>清空</span>
                       </button>
-                    ))}
+                    )}
                   </div>
                 </div>
               )}
 
               {history.length === 0 ? (
                 <div className="t2-todo-empty">
-                  <ListTodo size={20} aria-hidden="true" />
-                  <strong>本线程暂无历史任务记录</strong>
-                  <p>每次任务拆解与进度更新都会自动归档到这里，方便回溯每轮执行情况。</p>
+                  <span className="t2-todo-empty-icon" aria-hidden="true">
+                    <SquareCheck size={16} />
+                  </span>
+                  <span className="t2-todo-empty-label">暂无历史任务</span>
                 </div>
               ) : filteredHistory.length === 0 ? (
                 <div className="t2-todo-empty">
-                  <strong>没有匹配的任务</strong>
-                  <p>试试清空关键词或切换筛选状态。</p>
+                  <span className="t2-todo-empty-icon" aria-hidden="true">
+                    <Search size={16} />
+                  </span>
+                  <span className="t2-todo-empty-label">没有匹配的任务</span>
                 </div>
               ) : (
                 <div className="t2-todo-plan-list">
@@ -290,11 +336,27 @@ export function TeamThreadTodoDrawer({
                             <span className={`t2-todo-lifecycle is-${plan.lifecycle}`}>
                               {lifecycleLabel(plan.lifecycle)}
                             </span>
+                            {canDeleteHistory && (
+                              <button
+                                type="button"
+                                className="t2-todo-plan-delete"
+                                aria-label="删除此条历史任务"
+                                title="删除此条记录"
+                                disabled={deleting}
+                                onClick={(e) => {
+                                  e.preventDefault();
+                                  e.stopPropagation();
+                                  void deleteHistoryPlan(plan.planId);
+                                }}
+                              >
+                                <Trash2 size={12} aria-hidden="true" />
+                              </button>
+                            )}
                           </div>
                           <div className="t2-todo-plan-meta">
                             <span>{scopeLabel(plan.scope)}</span>
                             <span aria-hidden="true">·</span>
-                            <span>{counts.done}/{counts.total} 已完成</span>
+                            <span>{counts.done}/{counts.total}</span>
                             {timestamp && (
                               <>
                                 <span aria-hidden="true">·</span>
@@ -338,7 +400,7 @@ export function TeamThreadTodoDrawer({
                         disabled={loadingMore}
                         onClick={() => void loadMore()}
                       >
-                        {loadingMore ? '正在加载…' : '加载更早的任务记录'}
+                        {loadingMore ? '正在加载…' : '加载更早记录'}
                       </button>
                     </div>
                   )}
@@ -347,6 +409,7 @@ export function TeamThreadTodoDrawer({
             </div>
           )}
         </div>
+        {confirmation.dialog}
       </div>
     </SideDrawer>
   );

@@ -47,7 +47,7 @@ const { resolveTranscriptionEndpoint } = require('../../electron/main/domains/sp
 test('SQLite v49 migration creates speech tables and supports settings & scoped vocabulary CRUD', (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pi-speech-db-'));
   const wsDir = path.join(dir, 'agent-skills');
-  fs.mkdirSync(path.join(wsDir, '.pi-studio'), { recursive: true });
+  fs.mkdirSync(path.join(wsDir, '.weave'), { recursive: true });
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
 
   const dbPath = path.join(dir, 'studio.sqlite');
@@ -81,7 +81,7 @@ test('SQLite v49 migration creates speech tables and supports settings & scoped 
   assert.equal(saved.silenceTimeoutSec, 30);
   assert.equal(saved.aiCleanupStyle, 'structured');
 
-  // Vocabulary scoping: SQLite workspace > .pi-studio/speech-vocabulary.json > global
+  // Vocabulary scoping: SQLite workspace > .weave/speech-vocabulary.json > global
   const globalEntry = addVocabularyEntry({
     scopeType: 'global',
     term: 'Pi Durable',
@@ -90,7 +90,7 @@ test('SQLite v49 migration creates speech tables and supports settings & scoped 
   assert.deepEqual(globalEntry.misheard, ['皮肚肉', '派度']);
 
   fs.writeFileSync(
-    path.join(wsDir, '.pi-studio', 'speech-vocabulary.json'),
+    path.join(wsDir, '.weave', 'speech-vocabulary.json'),
     JSON.stringify({ entries: [{ term: 'Worktree', misheard: ['沃克翠'] }] }),
   );
 

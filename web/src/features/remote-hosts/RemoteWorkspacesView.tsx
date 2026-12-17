@@ -439,7 +439,7 @@ export function RemoteWorkspacesView({
           disabled={hosts.length === 0}
           onClick={handleCreate}
         >
-          <Plus aria-hidden="true" /> 添加文件夹
+          <Plus aria-hidden="true" />添加文件夹
         </button>
       </div>
 
@@ -453,7 +453,7 @@ export function RemoteWorkspacesView({
               className="settings-save"
               onClick={handleCreate}
             >
-              <Plus aria-hidden="true" /> 添加文件夹
+              <Plus aria-hidden="true" />添加文件夹
             </button>
           ) : undefined}
         />

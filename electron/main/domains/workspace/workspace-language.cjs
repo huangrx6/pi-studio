@@ -6,7 +6,7 @@ const ts = require('typescript');
 const libDir = path.dirname(require.resolve('typescript'));
 const legacyData = path.join(os.homedir(), '.pi');
 const sourcePattern = /\.[cm]?[jt]sx?$/i;
-const generated = ['node_modules', '.git', '.pi', '.pi-studio', '.pnpm-store', '.qa', 'dist', 'build', 'release', 'coverage', 'vendor'];
+const generated = ['node_modules', '.git', '.pi', '.pi-studio', '.weave', '.weave-dev', '.pnpm-store', '.qa', 'dist', 'build', 'release', 'coverage', 'vendor'];
 const projects = new Map();
 
 function inside(root, file) {

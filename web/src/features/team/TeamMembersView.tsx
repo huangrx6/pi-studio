@@ -5,7 +5,6 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import {
   BookmarkPlus,
   Check,
-  ChevronDown,
   Copy,
   Edit3,
   FolderGit2,
@@ -65,7 +64,7 @@ const PERMISSION_OPTIONS: { value: TeamEnginePermissionMode; label: string }[] =
 ];
 
 const BUILTIN_PERMISSION_OPTIONS: { value: TeamEnginePermissionMode; label: string }[] = [
-  { value: 'cli_default', label: '跟随 Studio 权限设置' },
+  { value: 'cli_default', label: '跟随系统权限设置' },
   { value: 'workspace_auto', label: '工作区自动放行' },
   { value: 'full_auto', label: '全自动（除系统安全边界外）' },
 ];
@@ -118,7 +117,9 @@ export function BotEditorDialog({
       ?? (initialResolvedEngineId !== 'pi-studio' ? (template?.engineModel || initialEnginePref?.defaultModel || '') : ''),
   );
   const [engineReasoning, setEngineReasoning] = useState<TeamEngineReasoning>(
-    bot?.engineReasoning || template?.engineReasoning || initialEnginePref?.defaultReasoning || 'default',
+    initialResolvedEngineId === 'pi-studio'
+      ? 'default'
+      : (bot?.engineReasoning || template?.engineReasoning || initialEnginePref?.defaultReasoning || 'default'),
   );
   const [enginePermissionMode, setEnginePermissionMode] = useState<TeamEnginePermissionMode>(
     bot?.enginePermissionMode || template?.enginePermissionMode || initialEnginePref?.defaultPermissionMode || 'cli_default',
@@ -187,7 +188,8 @@ export function BotEditorDialog({
 
   const binding = {
     engineId, engineModel: isBuiltinEngine ? '' : engineModel.trim(), roleKind, title: title.trim(),
-    engineReasoning, enginePermissionMode,
+    engineReasoning: isBuiltinEngine ? 'default' as const : engineReasoning,
+    enginePermissionMode,
     engineLaunchMode, executionHostId: isBuiltinEngine ? 'local' : executionHostId, defaultIsolation,
     capabilityMode: remote ? 'cli_native' as const : capabilityMode, enableTeamMcp: !remote && enableTeamMcp,
     customEngine: isCustomEngine
@@ -196,256 +198,288 @@ export function BotEditorDialog({
   };
   const initialBinding = useRef(JSON.stringify(binding));
   const changed = initialBinding.current !== JSON.stringify(binding);
-  const [reset, setReset] = useState(false);
-  const hasBinding = !reset && Boolean(bot?.hasExecutionBinding || template || !isBuiltinEngine || changed);
+  const hasBinding = Boolean(bot?.hasExecutionBinding || template || !isBuiltinEngine || changed);
+  const validationError = isCustomEngine && !customBinaryPath.trim()
+    ? '请填写自定义引擎的可执行命令路径。'
+    : remote && !supportsRemote
+      ? '当前引擎不支持远程 SSH 执行，请将执行位置切回本机。'
+      : remote && defaultIsolation !== 'workspace'
+        ? '远程执行不支持本地分支副本，请将代码修改方式设为「直接改远程目录」。'
+        : '';
+
+  const showMcpAndSkills = isBuiltinEngine || (!remote && capabilityMode === 'overlay_studio');
+
+  const identityExtra = (
+    <div className="role-identity-extra">
+      <div className="role-field">
+        <span>岗位类型</span>
+        <Select label="岗位类型" value={roleKind} options={ROLE_OPTIONS} onChange={value => setRoleKind(value as TeamBotRoleKind)} />
+      </div>
+      <label className="role-field">
+        <span>岗位头衔</span>
+        <input value={title} maxLength={60} placeholder="可选，例如：后端架构师" onChange={event => setTitle(event.target.value)} />
+      </label>
+    </div>
+  );
+
+  const engineSection = (
+    <div className="role-engine-block team-bot-form">
+      <div className="role-section-head">
+        <h3>执行引擎</h3>
+        <span>切换引擎后，下方模型与权限能力会自动适配</span>
+      </div>
+      <div className="tm-engine-picker-grid" role="radiogroup" aria-label="选择执行引擎">
+        {engines.map((engine) => {
+          const meta = ENGINE_META[engine.id];
+          const selected = engineId === engine.id;
+          const custom = engine.group === 'custom';
+          const ready = custom ? (selected && Boolean(customBinaryPath.trim())) : engine.available;
+          return (
+            <button
+              key={engine.id}
+              type="button"
+              role="radio"
+              aria-checked={selected}
+              className={'tm-engine-option' + (selected ? ' is-selected' : '')}
+              onClick={() => {
+                const prevEngineId = engineId;
+                setEngineId(engine.id);
+                setCopiedHint(false);
+                if (engine.id !== prevEngineId) {
+                  setExecutionHostId('local');
+                  const nextPref = teamSettings?.engines?.[engine.id];
+                  if (engine.id === 'pi-studio') {
+                    setEngineModel('');
+                    setEngineReasoning('default');
+                    setEnginePermissionMode('cli_default');
+                  } else {
+                    setEngineModel(nextPref?.defaultModel || '');
+                    setEngineReasoning(nextPref?.defaultReasoning || 'default');
+                    setEnginePermissionMode(nextPref?.defaultPermissionMode || 'cli_default');
+                  }
+                }
+                if (!engine.supportsChat && engine.supportsTerminal) {
+                  setEngineLaunchMode('terminal');
+                } else if (engine.supportsChat) {
+                  setEngineLaunchMode('chat');
+                }
+              }}
+            >
+              <div className="tm-engine-option-top">
+                <span className="tm-engine-pill">
+                  <TeamEngineIcon engineId={engine.id} size={12} />
+                  <span>{meta?.shortName || engine.name}</span>
+                </span>
+                <span
+                  className={`tm-engine-dot ${ready ? 'is-online' : 'is-missing'}`}
+                  title={custom
+                    ? (ready ? '已配置命令路径' : '需填写可执行命令路径')
+                    : (engine.available ? '本机已就绪' : '本机未检测到命令')}
+                />
+              </div>
+              <span className="tm-engine-option-sub">
+                {custom
+                  ? (meta?.badge || '自定义')
+                  : engine.acpAvailable
+                    ? 'ACP 就绪'
+                    : engine.available
+                      ? (engine.version || meta?.badge || engine.vendor)
+                      : (meta?.badge || engine.vendor)}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+      {selectedEngine && (
+        <div className="tm-engine-banner">
+          {isCustomEngine ? (
+            <span>
+              {customBinaryPath.trim()
+                ? `自定义命令 · ${customBinaryPath.trim()}`
+                : `自定义 ${selectedEngine.name} · 请在下方填写本地可执行命令路径`}
+            </span>
+          ) : selectedEngine.available ? (
+            <span>
+              已就绪 · {selectedEngine.name}
+              {selectedEngine.version ? ` (${selectedEngine.version})` : ''}
+              {selectedEngine.acpAvailable ? ' · ACP 长连接' : ` · ${selectedEngine.protocol}`}
+            </span>
+          ) : selectedInstallAction.kind === 'command' ? (
+            <span className="tm-engine-install-row">
+              <span>未在本机 PATH 检测到 {selectedEngine.name}，安装命令：</span>
+              <code>{selectedInstallAction.command}</code>
+              <button
+                type="button"
+                className={`tm-engine-copy-btn${copiedHint ? ' is-copied' : ''}`}
+                onClick={() => void handleCopyInstallCommand(selectedInstallAction.command)}
+              >
+                {copiedHint ? <Check size={12} aria-hidden="true" /> : <Copy size={12} aria-hidden="true" />}
+                <span>{copiedHint ? '已复制' : '复制命令'}</span>
+              </button>
+            </span>
+          ) : (
+            <span className="tm-engine-install-row">
+              <span>
+                未在本机 PATH 检测到 {selectedEngine.name}
+                {selectedInstallAction.kind === 'note'
+                  ? `，${/^(通过|在|请)/.test(selectedInstallAction.hint) ? `请${selectedInstallAction.hint.replace(/^请/, '')}` : `安装参考：${selectedInstallAction.hint}`}`
+                  : ''}
+              </span>
+            </span>
+          )}
+          <span>支持：{selectedEngine.locationSupport.includes('remote_ssh') ? '本机 + 远程 SSH' : '仅本机'}</span>
+        </div>
+      )}
+      {isCustomEngine && (
+        <div className="team-form-grid">
+          <label className="settings-field">
+            <span>可执行命令路径 *</span>
+            <input
+              required
+              value={customBinaryPath}
+              placeholder="/usr/local/bin/my-agent-cli"
+              onChange={(e) => setCustomBinaryPath(e.target.value)}
+            />
+          </label>
+          <label className="settings-field">
+            <span>附加启动参数（空格分隔）</span>
+            <input
+              value={customArgsText}
+              placeholder="例如：--acp 或 run"
+              onChange={(e) => setCustomArgsText(e.target.value)}
+            />
+          </label>
+        </div>
+      )}
+    </div>
+  );
+
+  const externalModelSection = !isBuiltinEngine ? (
+    <div className="role-field">
+      <span>模型与思考强度（{selectedEngine?.name || engineId}）</span>
+      <ThreadModelPicker locked cwd={cwd} label="绑定模型"
+        executors={[{ value: engineId, engineId, label: selectedEngine?.name || engineId,
+          remote: executionHostId !== 'local' }]}
+        value={{ actor: engineId, model: engineModel, reasoning: engineReasoning }}
+        onChange={next => { setEngineModel(next.model); setEngineReasoning(next.reasoning ?? 'default'); }} />
+    </div>
+  ) : null;
+
+  const executionOptionsSection = (
+    <div className={isBuiltinEngine ? 'role-exec-grid-2' : 'role-exec-grid-3'}>
+      <div className="role-field">
+        <span>权限预设</span>
+        <Select
+          label="权限预设"
+          value={enginePermissionMode}
+          options={isBuiltinEngine ? BUILTIN_PERMISSION_OPTIONS : PERMISSION_OPTIONS}
+          onChange={(value) => setEnginePermissionMode(value as TeamEnginePermissionMode)}
+        />
+      </div>
+      {!isBuiltinEngine && (
+        <div className="role-field">
+          <span>执行位置</span>
+          <Select
+            label="执行位置"
+            disabled={!supportsRemote && !remote}
+            value={binding.executionHostId}
+            options={hostOptions}
+            onChange={(nextHost) => {
+              setExecutionHostId(nextHost);
+              if (nextHost !== 'local') {
+                setDefaultIsolation('workspace');
+              }
+            }}
+          />
+        </div>
+      )}
+      <div className="role-field">
+        <span>代码修改方式</span>
+        <Select
+          label="代码修改方式"
+          value={defaultIsolation}
+          options={[
+            { value: 'worktree', label: remote ? '独立分支副本（仅本机可用）' : '独立分支副本（推荐）', disabled: remote },
+            { value: 'workspace', label: remote ? '直接改远程目录' : '直接改当前目录' },
+          ]}
+          onChange={(value) => setDefaultIsolation(value as TeamIsolationMode)}
+        />
+      </div>
+    </div>
+  );
+
+  const capabilitySection = !isBuiltinEngine ? (
+    <div className="team-bot-form role-capability-block">
+      {remote ? (
+        <p className={supportsRemote && defaultIsolation === 'workspace' ? 'role-scope-note' : 'role-field-error'}>
+          {!supportsRemote
+            ? '当前引擎不支持远程执行，请将执行位置切回本机。'
+            : '远程执行直接在远端主机工作目录运行，使用远端 CLI 自身配置，不挂载本机技能与 MCP。'}
+        </p>
+      ) : (
+        <>
+          <div className="tm-engine-banner">
+            <div className="tm-segmented" role="radiogroup" aria-label="能力托管模式">
+              <button
+                type="button"
+                role="radio"
+                aria-checked={capabilityMode === 'cli_native'}
+                className={capabilityMode === 'cli_native' ? 'is-active' : ''}
+                onClick={() => setCapabilityMode('cli_native')}
+              >
+                使用工具自身配置
+              </button>
+              <button
+                type="button"
+                role="radio"
+                aria-checked={capabilityMode === 'overlay_studio'}
+                className={capabilityMode === 'overlay_studio' ? 'is-active' : ''}
+                onClick={() => setCapabilityMode('overlay_studio')}
+              >
+                启用 Weave 扩展能力
+              </button>
+            </div>
+            <span>
+              {capabilityMode === 'cli_native'
+                ? '沿用该命令行工具自带的技能、MCP 与登录状态'
+                : '将下方勾选的 Weave 技能与 MCP 服务注入该外部引擎'}
+            </span>
+          </div>
+          <label className="team-checkbox-row">
+            <input
+              type="checkbox"
+              checked={enableTeamMcp}
+              onChange={(e) => setEnableTeamMcp(e.target.checked)}
+            />
+            <span>允许跨角色协作（支持拆解任务、求助与交接结果）</span>
+          </label>
+        </>
+      )}
+    </div>
+  ) : null;
 
   return (
-    <SubagentProfileEditor initial={initialRole} cwd={cwd} onClose={onClose} resources={resources}
-      executionDirty={changed || reset}
-      invalidBinding={!reset && ((isCustomEngine && !customBinaryPath.trim())
-        || (remote && (!supportsRemote || defaultIsolation !== 'workspace')))}
+    <SubagentProfileEditor
+      initial={initialRole}
+      cwd={cwd}
+      onClose={onClose}
+      resources={resources}
+      identityExtra={identityExtra}
+      engineSection={engineSection}
+      externalModelSection={externalModelSection}
+      executionOptionsSection={executionOptionsSection}
+      capabilitySection={capabilitySection}
+      isBuiltinEngine={isBuiltinEngine}
+      showMcpAndSkills={showMcpAndSkills}
+      mcpSkillsNote={!isBuiltinEngine && !remote && capabilityMode === 'cli_native'
+        ? '当前使用外部工具自身配置，如需由 Weave 注入 MCP 或技能，请切换为「启用 Weave 扩展能力」。'
+        : undefined}
+      executionDirty={changed}
+      invalidBinding={Boolean(validationError)}
+      validationError={validationError}
       confirmAutomatic={hasBinding && enginePermissionMode === 'full_auto' && bot?.enginePermissionMode !== 'full_auto'}
-      onSave={profile => onSave({ ...profile, ...binding, hasExecutionBinding: hasBinding })}>
-      <details className="tm-bot-advanced team-bot-form">
-        <summary className="tm-bot-advanced-trigger">
-          <span className="tm-bot-advanced-lead">
-            <SlidersHorizontal size={14} className="tm-bot-advanced-icon" aria-hidden="true" />
-            <span className="tm-bot-advanced-title">执行方式</span>
-            <span className="tm-bot-advanced-hint">{hasBinding
-              ? [isBuiltinEngine ? 'Weave' : selectedEngine?.name || engineId, binding.executionHostId === 'local' ? '本机' : '远程'].join(' · ')
-              : '默认使用 Weave'}</span>
-          </span>
-          <ChevronDown size={15} className="tm-bot-advanced-chevron" aria-hidden="true" />
-        </summary>
-        <div className="tm-bot-advanced-body studio-form-sections">
-          <section className="studio-form-section">
-            <div className="studio-form-section-head">
-              <span>只影响选择此智能体执行任务时的运行环境。# 引用使用上方的角色配置。</span>
-              {(hasBinding || reset) && <button type="button" className="settings-text-button" onClick={() => setReset(value => !value)}>
-                {reset ? '撤销重置' : '恢复默认'}
-              </button>}
-            </div>
-            {!reset && <div className="team-form-grid">
-              <div className="settings-field">
-                <span>岗位类型</span>
-                <Select label="岗位类型" value={roleKind} options={ROLE_OPTIONS} onChange={value => setRoleKind(value as TeamBotRoleKind)} />
-              </div>
-              <label className="settings-field">
-                <span>岗位头衔</span>
-                <input value={title} maxLength={60} placeholder="可选" onChange={event => setTitle(event.target.value)} />
-              </label>
-            </div>}
-          </section>
-          {!reset && <>
-            <section className="studio-form-section">
-              <div className="studio-form-section-head">
-                <h3>执行引擎与权限</h3>
-                <span>优先保持常驻连接（响应更快），不可用时自动切换普通模式</span>
-              </div>
-              <div className="settings-field">
-                <div className="tm-engine-picker-grid" role="radiogroup" aria-label="选择官方 CLI 引擎">
-                  {engines.map((engine) => {
-                    const meta = ENGINE_META[engine.id];
-                    const selected = engineId === engine.id;
-                    return (
-                      <button
-                        key={engine.id}
-                        type="button"
-                        role="radio"
-                        aria-checked={selected}
-                        className={'tm-engine-option' + (selected ? ' is-selected' : '')}
-                        onClick={() => {
-                          const prevEngineId = engineId;
-                          setEngineId(engine.id);
-                          setCopiedHint(false);
-                          if (engine.id !== prevEngineId) {
-                            setExecutionHostId('local');
-                            const nextPref = teamSettings?.engines?.[engine.id];
-                            if (engine.id === 'pi-studio') {
-                              setEngineModel('');
-                              setEngineReasoning('default');
-                              setEnginePermissionMode('cli_default');
-                            } else {
-                              setEngineModel(nextPref?.defaultModel || '');
-                              setEngineReasoning(nextPref?.defaultReasoning || 'default');
-                              setEnginePermissionMode(nextPref?.defaultPermissionMode || 'cli_default');
-                            }
-                          }
-                          if (!engine.supportsChat && engine.supportsTerminal) {
-                            setEngineLaunchMode('terminal');
-                          } else if (engine.supportsChat) {
-                            setEngineLaunchMode('chat');
-                          }
-                        }}
-                      >
-                        <div className="tm-engine-option-top">
-                          <span className="tm-engine-pill">
-                            <TeamEngineIcon engineId={engine.id} size={12} />
-                            <span>{meta?.shortName || engine.name}</span>
-                          </span>
-                          <span
-                            className={`tm-engine-dot ${engine.available ? 'is-online' : 'is-missing'}`}
-                            title={engine.available ? '本机已就绪' : '本机未检测到命令'}
-                          />
-                        </div>
-                        <span className="tm-engine-option-sub">
-                          {engine.acpAvailable
-                            ? 'ACP 就绪'
-                            : engine.available
-                              ? (engine.version || meta?.badge || engine.vendor)
-                              : (meta?.badge || engine.vendor)}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-                {selectedEngine && (
-                  <div className="tm-engine-banner">
-                    {selectedEngine.available ? (
-                      <span>
-                        已就绪 · {selectedEngine.name}
-                        {selectedEngine.version ? ` (${selectedEngine.version})` : ''}
-                        {selectedEngine.acpAvailable ? ' · ACP 长连接' : ` · ${selectedEngine.protocol}`}
-                      </span>
-                    ) : selectedInstallAction.kind === 'command' ? (
-                      <span className="tm-engine-install-row">
-                        <span>未在本机 PATH 检测到 {selectedEngine.name}，安装命令：</span>
-                        <code>{selectedInstallAction.command}</code>
-                        <button
-                          type="button"
-                          className={`tm-engine-copy-btn${copiedHint ? ' is-copied' : ''}`}
-                          onClick={() => void handleCopyInstallCommand(selectedInstallAction.command)}
-                        >
-                          {copiedHint ? <Check size={12} aria-hidden="true" /> : <Copy size={12} aria-hidden="true" />}
-                          <span>{copiedHint ? '已复制' : '复制命令'}</span>
-                        </button>
-                      </span>
-                    ) : (
-                      <span className="tm-engine-install-row">
-                        <span>
-                          未在本机 PATH 检测到 {selectedEngine.name}
-                          {selectedInstallAction.kind === 'note'
-                            ? `，${/^(通过|在|请)/.test(selectedInstallAction.hint) ? `请${selectedInstallAction.hint.replace(/^请/, '')}` : `安装参考：${selectedInstallAction.hint}`}`
-                            : ''}
-                        </span>
-                      </span>
-                    )}
-                    <span>支持：{selectedEngine.locationSupport.includes('remote_ssh') ? '本机 + 远程 SSH' : '仅本机'}</span>
-                  </div>
-                )}
-              </div>
-
-              {isCustomEngine && (
-                <div className="team-form-grid">
-                  <label className="settings-field">
-                    <span>可执行命令路径 *</span>
-                    <input
-                      value={customBinaryPath}
-                      placeholder="/usr/local/bin/my-agent-cli"
-                      onChange={(e) => setCustomBinaryPath(e.target.value)}
-                    />
-                  </label>
-                  <label className="settings-field">
-                    <span>附加启动参数（空格分隔）</span>
-                    <input
-                      value={customArgsText}
-                      placeholder="例如：--acp 或 run"
-                      onChange={(e) => setCustomArgsText(e.target.value)}
-                    />
-                  </label>
-                </div>
-              )}
-
-              {!isBuiltinEngine && <div className="settings-field">
-                <span>外部模型与思考强度</span>
-                <ThreadModelPicker locked cwd={cwd} label="绑定模型"
-                  executors={[{ value: engineId, engineId, label: selectedEngine?.name || engineId,
-                    remote: executionHostId !== 'local' }]}
-                  value={{ actor: engineId, model: engineModel, reasoning: engineReasoning }}
-                  onChange={next => { setEngineModel(next.model); setEngineReasoning(next.reasoning ?? 'default'); }} />
-              </div>}
-              <div className="settings-field">
-                <span>权限预设</span>
-                <Select
-                  label="权限预设"
-                  value={enginePermissionMode}
-                  options={isBuiltinEngine ? BUILTIN_PERMISSION_OPTIONS : PERMISSION_OPTIONS}
-                  onChange={(value) => setEnginePermissionMode(value as TeamEnginePermissionMode)}
-                />
-              </div>
-            </section>
-
-            <section className="studio-form-section">
-              <div className="team-form-grid">
-                <div className="settings-field">
-                  <span>执行位置（本机 / 远程 SSH）</span>
-                  <Select
-                    label="执行位置" disabled={!supportsRemote && !remote}
-                    value={binding.executionHostId}
-                    options={hostOptions}
-                    onChange={setExecutionHostId}
-                  />
-                </div>
-                <div className="settings-field">
-                  <span>代码修改方式</span>
-                  <Select
-                    label="代码修改方式"
-                    value={defaultIsolation}
-                    options={[
-                      { value: 'worktree', label: '独立分支副本（推荐）' },
-                      { value: 'workspace', label: remote ? '直接改远程目录' : '直接改当前目录' },
-                    ]}
-                    onChange={(value) => setDefaultIsolation(value as TeamIsolationMode)}
-                  />
-                </div>
-              </div>
-            </section>
-            {remote && <p className="settings-hint">
-              {!supportsRemote ? '当前引擎不支持远程执行，请选择本机。'
-                : '请选用共享远程工作目录。任务在主机默认目录或唯一工作区运行，使用远端 CLI 配置，不挂载本机技能及 MCP。'}
-            </p>}
-            {!isBuiltinEngine && !remote && <section className="studio-form-section">
-              <div className="tm-engine-banner">
-                <div className="tm-segmented" role="radiogroup" aria-label="能力托管模式">
-                  <button
-                    type="button"
-                    role="radio"
-                    aria-checked={capabilityMode === 'cli_native'}
-                    className={capabilityMode === 'cli_native' ? 'is-active' : ''}
-                    onClick={() => setCapabilityMode('cli_native')}
-                  >
-                    使用工具自身配置
-                  </button>
-                  <button
-                    type="button"
-                    role="radio"
-                    aria-checked={capabilityMode === 'overlay_studio'}
-                    className={capabilityMode === 'overlay_studio' ? 'is-active' : ''}
-                    onClick={() => setCapabilityMode('overlay_studio')}
-                  >
-                    启用 Weave 扩展能力
-                  </button>
-                </div>
-                <span>
-                  {capabilityMode === 'cli_native'
-                    ? '沿用该命令行工具自带的技能、插件和登录状态'
-                    : '把这里勾选的技能与工具接入当前任务。'}
-                </span>
-              </div>
-
-              <label className="team-checkbox-row">
-                <input
-                  type="checkbox"
-                  checked={enableTeamMcp}
-                  onChange={(e) => setEnableTeamMcp(e.target.checked)}
-                />
-                <span>允许跨角色协作（支持拆解任务、求助与交接结果）</span>
-              </label>
-            </section>}
-          </>}
-        </div>
-      </details>
-    </SubagentProfileEditor>
+      onSave={profile => onSave({ ...profile, ...binding, hasExecutionBinding: hasBinding })}
+    />
   );
 }
 

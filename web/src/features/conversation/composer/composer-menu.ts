@@ -3,7 +3,7 @@ import type { ComposerCapability } from '../../../types/chat-types';
 type CapabilityType = Exclude<ComposerCapability['type'], 'mcp-server'>;
 
 export type ComposerMenuState = {
-  kind: 'slash' | 'file' | 'agent' | 'capability';
+  kind: 'slash' | 'secret' | 'file' | 'agent' | 'capability';
   query: string;
   start: number;
   end: number;
@@ -28,6 +28,11 @@ export function composerMenuAt(
   const allowed = options?.kinds;
   const allows = (kind: ComposerMenuState['kind']) => !allowed || allowed.includes(kind);
   const before = value.slice(0, caret);
+  const secret = allows('secret') ? before.match(/(?<![\\{])\{\{(?:secret:)?([A-Z][A-Z0-9_]{0,63})?$/iu) : null;
+  if (secret) {
+    const closing = value.slice(caret).match(/^[A-Z0-9_]*\}\}/iu)?.[0] ?? '';
+    return { kind: 'secret', query: secret[1] || '', start: caret - secret[0].length, end: caret + closing.length };
+  }
   const slash = allows('slash') ? before.match(/(?:^|\s)\/([^\s/]*)$/u) : null;
   if (slash) return { kind: 'slash', query: slash[1], start: caret - slash[1].length - 1, end: caret };
   const match = before.match(/(?:^|[^A-Za-z0-9_@"#$\\/\x60])([@#$])([^\s@#$"'()[\]{}\x60]*)$/u);

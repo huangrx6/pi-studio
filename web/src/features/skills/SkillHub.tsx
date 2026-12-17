@@ -14,7 +14,6 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { SettingsEmptyState } from '../../shared/settings/SettingsEmptyState';
 import { useActionConfirmation } from '../../shared/ui/ConfirmDialog';
 import { LoadingIndicator, LoadingState } from '../../shared/ui/LoadingState';
 import type {
@@ -164,16 +163,10 @@ function SkillHubScope({
           <RefreshCw />重新加载
         </button>
       </div>
-      : !snapshot?.sources.length ? <SettingsEmptyState
-        className="skill-hub-empty-stage"
-        heading="h3"
-        title="连接技能源"
-        description="添加 GitHub 仓库、本地目录或清单，浏览并安装技能。"
-        scene="git"
-        actions={
-          <button type="button" className="settings-outline" onClick={() => setManagerOpen(true)}><Plus aria-hidden="true" />添加技能源</button>
-        }
-      />
+      : !snapshot?.sources.length ? <div className="skill-hub-empty">
+        <div>添加 GitHub 仓库、本地目录或清单，浏览并安装技能。</div>
+        <button type="button" className="settings-outline" onClick={() => setManagerOpen(true)}><Plus aria-hidden="true" />添加技能源</button>
+      </div>
       : <div className="skill-library-list skill-hub-overview" role="group" aria-label="技能源列表">
         {sourceRows.map(({ source, count }) => <button
           type="button"
@@ -388,7 +381,7 @@ function SkillSourceManager({
 /**
  * Installation is two-phase: the preview token stages and validates files, and
  * only the confirm action writes to the selected scope. Project-scoped installs
- * target cwd/.pi-studio/skills; user-scoped installs live under Electron userData.
+ * target cwd/.weave/skills (or .weave-dev/skills in dev); user-scoped installs live under Weave data directory.
  */
 function SkillInstallPreviewDialog({
   item,
@@ -552,10 +545,10 @@ function SkillInstallPreviewDialog({
             <div className="skill-install-scope-row">
               <div className="skill-install-scope-heading">
                 <h3>安装范围</h3>
-                <InfoHint label="全局技能写入 Studio 应用数据目录。共享技能写入 ~/.agents/skills，与其他 Agent 工具共用。项目技能写入所选工作区的 .pi-studio/skills，只对该工作区生效。" />
+                <InfoHint label={`全局技能写入 Weave 应用数据目录。共享技能写入 ~/.agents/skills，与其他 Agent 工具共用。项目技能写入所选工作区的 ${window.piApi.projectDataDir || '.weave'}/skills，只对该工作区生效。`} />
               </div>
               <div className="settings-segments skill-install-scope-options" role="group" aria-label="安装范围">
-                <button type="button" disabled={installing || committed} aria-pressed={scope === 'user'} onClick={() => changeScope('user')} title="Studio 应用数据目录，只对本应用生效">全局</button>
+                <button type="button" disabled={installing || committed} aria-pressed={scope === 'user'} onClick={() => changeScope('user')} title="Weave 应用数据目录，只对本应用生效">全局</button>
                 <button type="button" disabled={installing || committed} aria-pressed={scope === 'shared'} onClick={() => changeScope('shared')} title="~/.agents/skills，与其他 Agent 工具共用">共享</button>
                 <button type="button" disabled={installing || committed || !workspaces.length} aria-pressed={scope === 'project'} onClick={() => changeScope('project')}>项目</button>
               </div>

@@ -114,17 +114,8 @@
 }
 
 /* 快捷键概览条 */
-.fw-shortcuts-control {
-  max-width: 100%;
-}
-.fw-shortcuts-strip {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-}
 .fw-shortcut-chips {
+  margin-top: var(--space-2);
   display: flex;
   align-items: center;
   flex-wrap: wrap;

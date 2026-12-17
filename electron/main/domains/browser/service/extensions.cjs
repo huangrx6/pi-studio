@@ -8,7 +8,10 @@ const path = require('node:path');
 const zlib = require('node:zlib');
 const { getStudioDatabase } = require('../../../core/studio-db.cjs');
 const { managedDataSubdirectory, studioDataDirectory } = require('../../../core/studio-paths.cjs');
-const { getBrowserSession } = require('./session.cjs');
+const {
+  getBrowserSession,
+  listManagedBrowserSessions,
+} = require('./session.cjs');
 
 const SETTING_KEY = 'studio.browser.extensions';
 const EXTENSION_ID_PATTERN = /^[a-p]{32}$/;
@@ -513,11 +516,69 @@ function projectExtension(ext, entry = {}) {
   };
 }
 
-function listLoadedExtensions() {
+function listLoadedExtensions(targetSession) {
   try {
-    return getBrowserSession().extensions?.getAllExtensions() ?? [];
+    const sess = targetSession || getBrowserSession();
+    return sess.extensions?.getAllExtensions() ?? [];
   } catch {
     return [];
+  }
+}
+
+function targetExtensionSessions(partition) {
+  if (partition) {
+    try {
+      return [getBrowserSession(partition)];
+    } catch {
+      return [];
+    }
+  }
+  try {
+    return listManagedBrowserSessions();
+  } catch {
+    try {
+      return [getBrowserSession()];
+    } catch {
+      return [];
+    }
+  }
+}
+
+async function loadExtensionIntoSessions(targetDir, sessions) {
+  let primaryExt = null;
+  for (const sess of sessions) {
+    const extApi = sess?.extensions;
+    if (typeof extApi?.loadExtension !== 'function') continue;
+    const loaded = listLoadedExtensions(sess);
+    const existing = loaded.find((ext) => ext.path === targetDir);
+    if (existing) {
+      if (!primaryExt) primaryExt = existing;
+      continue;
+    }
+    try {
+      const ext = await extApi.loadExtension(targetDir, { allowFileAccess: false });
+      if (!primaryExt) primaryExt = ext;
+    } catch (error) {
+      if (!primaryExt && sess === sessions[0]) throw error;
+    }
+  }
+  return primaryExt;
+}
+
+function removeExtensionFromSessions(idOrPath, match, sessions) {
+  for (const sess of sessions) {
+    const extApi = sess?.extensions;
+    if (typeof extApi?.removeExtension !== 'function') continue;
+    const loaded = listLoadedExtensions(sess).find((ext) => (
+      (idOrPath && (ext.id === idOrPath || ext.path === idOrPath))
+      || (match && ((match.id && ext.id === match.id) || (match.path && ext.path === match.path)))
+    ));
+    if (!loaded) continue;
+    try {
+      extApi.removeExtension(loaded.id);
+    } catch {
+      // Best effort.
+    }
   }
 }
 
@@ -589,7 +650,8 @@ async function loadBrowserExtension(extensionPath) {
     // Let Electron validate manifest.json.
   }
   const ext = areExtensionsGloballyEnabled()
-    ? await extensions.loadExtension(target, { allowFileAccess: false })
+    ? (await loadExtensionIntoSessions(target, targetExtensionSessions()))
+      || { id: '', name: manifestName, version: manifestVersion, path: target }
     : { id: '', name: manifestName, version: manifestVersion, path: target };
   const entries = readExtensionEntries().filter((row) => row.path !== target && (!ext.id || row.id !== ext.id));
   entries.unshift({
@@ -639,26 +701,23 @@ async function installChromeWebStoreExtension(input) {
 async function toggleBrowserExtension(idOrPath, enabled) {
   const key = String(idOrPath || '');
   const want = Boolean(enabled);
-  const extensions = getBrowserSession().extensions;
   const entries = readExtensionEntries();
   const match = entries.find((row) => row.id === key || row.path === key);
   if (!match) throw new Error('找不到该扩展');
   match.enabled = want;
   match.updatedAt = Date.now();
-  const loaded = listLoadedExtensions().find((ext) => ext.id === match.id || ext.path === match.path);
+  const sessions = targetExtensionSessions();
   if (want && areExtensionsGloballyEnabled()) {
-    if (!loaded && match.path && fs.existsSync(match.path) && typeof extensions?.loadExtension === 'function') {
-      const ext = await extensions.loadExtension(match.path, { allowFileAccess: false });
-      match.id = ext.id || match.id;
-      match.name = ext.name || match.name;
-      match.version = ext.version || match.version;
+    if (match.path && fs.existsSync(match.path)) {
+      const ext = await loadExtensionIntoSessions(match.path, sessions);
+      if (ext) {
+        match.id = ext.id || match.id;
+        match.name = ext.name || match.name;
+        match.version = ext.version || match.version;
+      }
     }
-  } else if (loaded && typeof extensions?.removeExtension === 'function') {
-    try {
-      extensions.removeExtension(loaded.id);
-    } catch {
-      // Best effort.
-    }
+  } else {
+    removeExtensionFromSessions(key, match, sessions);
   }
   writeExtensionEntries(entries);
   return { ok: true, ...listBrowserExtensions() };
@@ -666,13 +725,15 @@ async function toggleBrowserExtension(idOrPath, enabled) {
 
 async function setBrowserExtensionsEnabled(enabled) {
   const want = Boolean(enabled);
-  const extensions = getBrowserSession().extensions;
   if (!want) {
-    for (const loaded of listLoadedExtensions()) {
-      try {
-        extensions?.removeExtension?.(loaded.id);
-      } catch {
-        // Best effort.
+    for (const sess of targetExtensionSessions()) {
+      const extApi = sess?.extensions;
+      for (const loaded of listLoadedExtensions(sess)) {
+        try {
+          extApi?.removeExtension?.(loaded.id);
+        } catch {
+          // Best effort.
+        }
       }
     }
     return { ok: true, ...listBrowserExtensions() };
@@ -683,17 +744,9 @@ async function setBrowserExtensionsEnabled(enabled) {
 
 function removeBrowserExtension(idOrPath) {
   const key = String(idOrPath || '');
-  const extensions = getBrowserSession().extensions;
   const entries = readExtensionEntries();
   const match = entries.find((row) => row.id === key || row.path === key);
-  const loaded = listLoadedExtensions().find((ext) => ext.id === key || ext.path === key || (match && (ext.id === match.id || ext.path === match.path)));
-  if (loaded && typeof extensions?.removeExtension === 'function') {
-    try {
-      extensions.removeExtension(loaded.id);
-    } catch {
-      // Best effort.
-    }
-  }
+  removeExtensionFromSessions(key, match, targetExtensionSessions());
   const next = entries.filter((row) => {
     if (key && (row.id === key || row.path === key)) return false;
     if (match) {
@@ -706,28 +759,33 @@ function removeBrowserExtension(idOrPath) {
   return { ok: true, ...listBrowserExtensions() };
 }
 
-async function restoreBrowserExtensions({ forceEnabled = false } = {}) {
+async function restoreBrowserExtensions({ forceEnabled = false, partition } = {}) {
   if (!forceEnabled && !areExtensionsGloballyEnabled()) return { ok: true, restored: 0 };
   const allEntries = readExtensionEntries();
-  const extensions = getBrowserSession().extensions;
-  if (typeof extensions?.loadExtension !== 'function') return { ok: true, restored: 0 };
+  const sessions = targetExtensionSessions(partition);
+  if (sessions.length === 0) return { ok: true, restored: 0 };
   let restored = 0;
+  let dirty = false;
   for (const entry of allEntries) {
     if (entry.enabled === false) continue;
     if (!entry.path || !fs.existsSync(entry.path)) continue;
-    try {
-      const already = listLoadedExtensions().some((ext) => ext.path === entry.path || (entry.id && ext.id === entry.id));
-      if (already) continue;
-      const ext = await extensions.loadExtension(entry.path, { allowFileAccess: false });
-      entry.id = ext.id || entry.id;
-      entry.name = ext.name || entry.name;
-      entry.version = ext.version || entry.version;
-      restored += 1;
-    } catch {
-      // Skip broken paths; keep entry for the user to remove.
+    for (const sess of sessions) {
+      const extApi = sess?.extensions;
+      if (typeof extApi?.loadExtension !== 'function') continue;
+      try {
+        const already = listLoadedExtensions(sess).some((ext) => ext.path === entry.path || (entry.id && ext.id === entry.id));
+        if (already) continue;
+        const ext = await extApi.loadExtension(entry.path, { allowFileAccess: false });
+        if (ext.id && ext.id !== entry.id) { entry.id = ext.id; dirty = true; }
+        if (ext.name && ext.name !== entry.name) { entry.name = ext.name; dirty = true; }
+        if (ext.version && ext.version !== entry.version) { entry.version = ext.version; dirty = true; }
+        restored += 1;
+      } catch {
+        // Skip broken paths; keep entry for the user to remove.
+      }
     }
   }
-  writeExtensionEntries(allEntries);
+  if (dirty) writeExtensionEntries(allEntries);
   return { ok: true, restored };
 }
 

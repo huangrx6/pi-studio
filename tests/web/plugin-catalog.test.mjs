@@ -79,3 +79,10 @@ test('version comparison classifies upgrades, equal versions, ahead local versio
   assert.equal(getPluginVersionRelation('2.2.0', '2.1.3'), 'ahead');
   assert.equal(getPluginVersionRelation(undefined, '2.1.3'), 'none');
 });
+
+test('plugin search accepts localized labels and original category IDs', () => {
+  const item = { ...official, category: 'productivity' };
+  assert.equal(matchesPluginQuery({ item }, '效率工具'), true);
+  assert.equal(matchesPluginQuery({ item }, 'productivity'), true);
+  assert.equal(matchesPluginQuery({ item: { ...item, category: 'custom' } }, 'custom'), true);
+});

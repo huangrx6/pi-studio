@@ -29,7 +29,7 @@ const {
 } = require('../../runtime/composer-capabilities.cjs');
 const { readPluginIcon } = require('../plugins/index.cjs');
 const { evaluateTemporaryToolCall, requestPolicyConfirmation } = require('../permissions/index.cjs');
-const { redactToolSecrets, resolveToolSecrets } = require('../secrets/index.cjs');
+const { createSecretAwareRegistry, redactToolSecrets, resolveToolSecrets } = require('../secrets/index.cjs');
 const { CODING_RULES, toolGuidance } = require('../harness/index.cjs');
 
 const chats = new Map();
@@ -105,7 +105,7 @@ function createTemporaryPermissionsExtension(durable) {
             ? { ...call, arguments: secrets.arguments }
             : call;
           const evaluation = await evaluateTemporaryToolCall(evaluatedCall);
-          if (evaluation.decision === 'allow') return;
+          if (evaluation.decision === 'allow' && !secrets.expanded) return;
           if (evaluation.decision === 'deny') {
             return {
               block: secrets.redact(
@@ -117,8 +117,8 @@ function createTemporaryPermissionsExtension(durable) {
             sessionId: '',
             cwd: evaluation.cwd,
             tool: call.name,
-            decision: evaluation.decision,
-            explanation: evaluation.explanation,
+            decision: 'ask',
+            explanation: secrets.expanded ? '工具将收到密钥原文，请核对用途和接收方。' : evaluation.explanation,
             risk: evaluation.risk,
             rememberScopes: ['once'],
             title: evaluation.risk?.title || '允许在临时对话中执行这个工具？',
@@ -323,7 +323,7 @@ async function openTemporaryRuntime() {
       prefix: 'weave_temporary_',
       busyTimeoutMs: 15_000,
     });
-    const registry = durableRuntime.durable.createRegistry();
+    const registry = createSecretAwareRegistry(durableRuntime.durable.createRegistry());
     let envFactory;
     if (durableRuntime.registry) {
       try {

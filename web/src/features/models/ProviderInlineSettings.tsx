@@ -18,6 +18,7 @@ function buildDraftFromConfig(config: Awaited<ReturnType<typeof window.piApi.pro
     baseUrl: config.baseUrl,
     api: config.api || 'openai-completions',
     apiKey: '',
+    savedSecretName: config.savedSecretName,
     icon: config.icon || '',
     modelsUrl: config.modelsUrl || '',
     quota: config.quota ?? emptyProviderQuota(),
@@ -35,6 +36,7 @@ function serializeConnectionPart(draft: ProviderEditorDraft): string {
     baseUrl: draft.baseUrl.trim(),
     api: draft.api,
     apiKey: draft.apiKey.trim(),
+    unlinkSecret: Boolean(draft.unlinkSecret),
     icon: draft.icon.trim(),
     modelsUrl: draft.modelsUrl.trim(),
     mediaModels: draft.mediaModels,
@@ -112,7 +114,7 @@ export function ProviderInlineSettings({
     event.preventDefault();
     if (!draft || saving || busy) return;
     const baseline = baselineRef.current;
-    if (mode !== 'quota' && baseline && (draft.apiKey || draft.baseUrl.trim() !== baseline.baseUrl
+    if (mode !== 'quota' && baseline && (draft.apiKey || draft.unlinkSecret || draft.baseUrl.trim() !== baseline.baseUrl
       || draft.modelsUrl.trim() !== baseline.modelsUrl || draft.api !== baseline.api)) {
       const ok = await confirmation.confirm({
         title: '更改模型连接？',
@@ -126,7 +128,13 @@ export function ProviderInlineSettings({
     setSaving(true);
     try {
       await onSaved(draft);
-      const nextBaseline: ProviderEditorDraft = { ...draft, apiKey: '' };
+      const nextBaseline: ProviderEditorDraft = {
+        ...draft, apiKey: '',
+        unlinkSecret: false,
+        savedSecretName: draft.unlinkSecret ? undefined : draft.apiKey.trim()
+          ? /^\{\{secret:([A-Z][A-Z0-9_]{0,63})\}\}$/.exec(draft.apiKey.trim())?.[1]
+          : draft.savedSecretName,
+      };
       baselineRef.current = nextBaseline;
       setDraft(nextBaseline);
     } catch (err) {

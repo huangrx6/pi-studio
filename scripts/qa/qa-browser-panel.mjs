@@ -516,7 +516,7 @@ async function runBrowserPanelQa() {
   await page.getByRole('button', {name:'新建工具标签页'}).click();
   await page.getByRole('menuitem', {name:'新终端', exact:true}).click();
   await page.locator('.terminal-panel').waitFor();
-  await page.getByRole('button', {name:/^Pi Browser QA/}).first().click();
+  await page.locator('.is-browser-group .tool-rail-btn').click();
   await loaded(origin + '/first');
   assert.equal(await page.locator('webview').evaluate(view => view.getWebContentsId()), guestId);
   result.checks.push('terminal and sandboxed browser tabs share an embedded floating panel and reuse the same guest');
@@ -526,7 +526,7 @@ async function runBrowserPanelQa() {
   });
   await main.evaluate(() => window.piApi.setToolWindowContext({key:'temporary:browser-qa', title:'QA 临时对话'}));
   await page.getByRole('button', {name:'新终端', exact:true}).waitFor();
-  assert.equal(await page.locator('.tool-group:visible .tool-tab').count(), 0);
+  assert.equal(await page.locator('.tool-group:visible .tool-rail-btn').count(), 0);
   await main.evaluate(initial => window.piApi.setToolWindowContext(initial), initialOwner);
   await page.locator('webview').waitFor();
   assert.equal(await page.locator('webview').evaluate(view => view.getWebContentsId()), guestId);
@@ -590,7 +590,7 @@ async function runBrowserPanelQa() {
   page = await openToolPanel(app, main);
   const visibleGroup = page.locator('.tool-group:visible');
   await visibleGroup.getByRole('button', { name: '打开此标签页', exact: true }).waitFor();
-  assert.equal(await visibleGroup.locator('.tool-tab').count(), 2);
+  assert.equal(await visibleGroup.locator('.tool-rail-btn').count(), 2);
   const restoredGroup = await page.evaluate(async () => {
     const { groups, key } = await window.toolWindowApi.state();
     return groups.find(item => item.context.key === key);

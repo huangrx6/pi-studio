@@ -48,7 +48,7 @@ test('secret placeholders expand only in tool arguments and redact exact values'
 test('missing placeholders fail closed without exposing sibling secrets', () => {
   assert.throws(
     () => expandSecretReferences({ command: '{{secret:MISSING}}' }, {}),
-    /未找到测试凭据：MISSING/,
+    /未找到密钥：MISSING/,
   );
 });
 
@@ -78,4 +78,51 @@ test('Studio database encrypts secret values and OAuth state at rest', () => {
   } finally {
     database.close();
   }
+});
+
+test('vault IPC checks stored usage again before deletion and keeps failed reconnects separate from writes', async t => {
+  const { loadSettingsIpc } = require('./helpers/settings-ipc.cjs');
+  const db = createStudioDatabase(path.join(temporary, 'vault-usage.sqlite'));
+  t.after(() => db.close());
+  const handlers = new Map();
+  const value = 'private-fixture-value';
+  const call = (name, arg) => handlers.get(name)({}, arg);
+  let writes = 0;
+  loadSettingsIpc('secrets', id => {
+    if (id === 'electron') return { ipcMain: { handle: (name, fn) => handlers.set(name, fn) } };
+    if (id === 'core/studio-db.cjs') return { getStudioDatabase: () => db };
+    if (id === 'domains/secrets/config-references.cjs') return require('../../electron/main/domains/secrets/config-references.cjs');
+    if (id === 'domains/secrets/secret-vault.cjs') return {
+      listSecrets: () => db.listSecretNames(),
+      removeSecret: name => db.deleteSecretValue(name),
+      writeSecret: input => { writes++; return db.writeSecretValueAsync(input.name, input.value); },
+    };
+    if (id === 'domains/mcp/index.cjs') return { refreshMcpForSecret: async () => { throw new Error(value); } };
+    throw new Error(id);
+  }).registerSecretsIpc();
+  const saved = await call('pi:secret-set', { name: 'KEY', value });
+  assert.equal(writes, 1);
+  assert.equal(saved.refreshFailed, true);
+  assert.equal(JSON.stringify(saved).includes(value), false);
+  db.writeCredential('gateway', { type: 'api_key', secretName: 'KEY' });
+  assert.equal((await call('pi:secrets-list'))[0].uses, undefined);
+  const linked = await call('pi:secrets-list', { includeUsage: true });
+  assert.equal(linked[0].uses[0].id, 'gateway');
+  assert.equal(JSON.stringify(linked).includes(value), false);
+  await assert.rejects(call('pi:secret-remove', 'KEY'), /仍关联/);
+  assert.equal(await db.readSecretValueAsync('KEY'), value);
+  db.deleteCredential('gateway');
+  await call('pi:secret-remove', 'KEY');
+  assert.equal(await db.readSecretValueAsync('KEY'), undefined);
+});
+
+test('temporary registry reusing protected tools expands a credential exactly once', async () => {
+  const { createSecretAwareRegistry } = require('../../electron/main/domains/secrets/secret-tool-runtime.cjs');
+  const read = async () => ({ ONE: '{{secret:TWO}}', TWO: 'second-value' });
+  let extension, received;
+  const registry = () => createSecretAwareRegistry({ install(next) { extension = next; } }, read);
+  registry().install({ name: 'test', tools: [{ async execute(input) { received = input; } }] });
+  registry().install(extension);
+  await extension.tools[0].execute({ token: '{{secret:ONE}}' }, {});
+  assert.equal(received.token, '{{secret:TWO}}');
 });

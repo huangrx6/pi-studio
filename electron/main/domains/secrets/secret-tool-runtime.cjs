@@ -5,8 +5,11 @@
 const { getStudioDatabase } = require('../../core/studio-db.cjs');
 const { createSecretRedactor, expandSecretReferences } = require('./vault-store.cjs');
 
+// Temporary chat may re-install tools from a protected runtime snapshot.
+const protectedExecutors = new WeakSet();
 function protectTool(tool, readSecrets) {
-  return {
+  if (protectedExecutors.has(tool.execute)) return tool;
+  const wrapped = {
     ...tool,
     async execute(args, api, context) {
       const secrets = await readSecrets();
@@ -36,6 +39,8 @@ function protectTool(tool, readSecrets) {
       }
     },
   };
+  protectedExecutors.add(wrapped.execute);
+  return wrapped;
 }
 
 function createSecretAwareRegistry(registry, readSecrets = () => getStudioDatabase().readSecretValuesAsync()) {

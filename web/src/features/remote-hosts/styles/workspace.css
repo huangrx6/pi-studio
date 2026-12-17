@@ -40,17 +40,20 @@
   min-height: 40px;
   padding: 0 var(--space-5);
   border-radius: var(--radius-button);
-  border: 1px solid var(--text);
-  background: var(--text);
-  color: var(--surface-canvas);
+  border: 1px solid var(--button-bg);
+  background: var(--button-bg);
+  color: var(--on-button);
   font-size: var(--text-body);
   font-weight: var(--weight-semibold);
   box-shadow: var(--shadow-float);
   cursor: pointer;
+  transition: filter var(--transition-fast), background-color var(--transition-fast), border-color var(--transition-fast);
 }
 .rh-cta-primary:hover:not(:disabled) {
-  background: var(--text-2);
-  border-color: var(--text-2);
+  background: var(--button-bg);
+  border-color: var(--button-bg);
+  color: var(--on-button);
+  filter: brightness(1.08);
 }
 .rh-cta-primary:disabled {
   opacity: 0.45;
@@ -66,20 +69,21 @@
   align-items: center;
   justify-content: center;
   gap: var(--space-2);
+  box-sizing: border-box;
   min-height: 40px;
   padding: 0 var(--space-4);
   border-radius: var(--radius-button);
   border: 1px solid var(--border-strong);
-  background: var(--surface-raised);
-  backdrop-filter: blur(18px);
-  color: var(--text-2);
+  background: var(--control-bg);
+  color: var(--text);
   font-size: var(--text-label);
   font-weight: var(--weight-medium);
+  line-height: 1;
   cursor: pointer;
 }
 .rh-cta-glass:hover:not(:disabled) {
   border-color: var(--border-hover);
-  background: var(--surface-hover);
+  background: var(--control-hover-bg);
   color: var(--text);
 }
 .rh-cta-glass:disabled {

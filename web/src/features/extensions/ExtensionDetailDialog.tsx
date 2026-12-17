@@ -1,6 +1,6 @@
 import { PathLabel } from '../../shared/files/PathLabel';
 import { Accordion } from '../../shared/ui/Accordion';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import {
   AlertTriangle,
   Info,
@@ -52,6 +52,22 @@ function dateText(timestamp: number | undefined) {
     dateStyle: 'medium',
     timeStyle: 'short',
   }).format(new Date(timestamp));
+}
+
+function CapabilityDisclosure({ expanded, summary, children }: {
+  expanded?: boolean;
+  summary: string;
+  children: ReactNode;
+}) {
+  const [choice, setChoice] = useState<boolean>();
+  const open = choice ?? Boolean(expanded);
+  return <Accordion className="extension-detail-capabilities" summary="提供的能力" badge={summary}
+    compact open={open} onToggle={event => {
+      // Only an explicit toggle should override the default for each panel size.
+      if (event.currentTarget.open !== open) setChoice(event.currentTarget.open);
+    }}>
+    {children}
+  </Accordion>;
 }
 
 export function ExtensionDetailDialog({
@@ -118,7 +134,7 @@ export function ExtensionDetailDialog({
   const versionHash = installation?.sha256?.trim();
 
   return <DetailDialog side itemKey={item.id} label="扩展详情" className="extension-detail-dialog" onClose={onClose}>
-    {(close, tools) => <>
+    {(close, tools, expanded) => <>
     <header className="detail-header extension-detail-topbar">
       <div className="extension-detail-topbar-meta">
         <span className="extension-detail-topbar-label">扩展详情</span>
@@ -136,28 +152,21 @@ export function ExtensionDetailDialog({
     </SettingsToast>}
     <div className="detail-body extension-detail-body">
       <div className="extension-detail-hero">
-        <div className="extension-detail-identity">
-          <span className="detail-icon" aria-hidden="true"><PackageIcon source={item.iconDataUrl} /></span>
-          <div className="extension-detail-title">
-            <div className="extension-detail-heading-row">
-              <h2>{item.name}</h2>
-              <span className="extension-detail-version">v{item.version}</span>
-            </div>
-            {publisher && <div className="extension-detail-sub">{[publisher, extensionScopeLabel(item.scope)].filter(Boolean).join(' · ')}</div>}
+        <div className="extension-enable-row">
+          <div className="extension-detail-heading-row">
+            <span className="detail-icon" aria-hidden="true"><PackageIcon source={item.iconDataUrl} /></span>
+            <h2 title={item.name}>{item.name}</h2>
+          </div>
+          <div className="extension-enable-controls">
+            <span className={`extension-detail-state is-${stateTone}`}>{extensionStateLabel(item)}</span>
+            <button type="button" className={`switch ${item.enabled ? 'is-on' : ''}`} role="switch" aria-checked={item.enabled}
+              aria-label={`${item.enabled ? '停用' : '启用'} ${item.name}`} disabled={busy || disableBlocked}
+              title={disableBlocked ? item.disableBlockedReason : undefined} onClick={() => onToggle(item, !item.enabled)}><span /></button>
           </div>
         </div>
+        <div className="extension-detail-sub">{[publisher, 'v' + item.version, extensionScopeLabel(item.scope)].filter(Boolean).join(' · ')}</div>
         {item.manifest?.description && <p className="extension-detail-desc">{item.manifest.description}</p>}
-      </div>
-      <div className="extension-enable-row">
-        <div><strong>启用扩展</strong>
-          {disableBlocked && item.disableBlockedReason && <p className="extension-detail-action-note">{item.disableBlockedReason}</p>}
-        </div>
-        <div className="extension-enable-controls">
-          <span className={`extension-detail-state is-${stateTone}`}>{extensionStateLabel(item)}</span>
-          <button type="button" className={`switch ${item.enabled ? 'is-on' : ''}`} role="switch" aria-checked={item.enabled}
-            aria-label={`${item.enabled ? '停用' : '启用'} ${item.name}`} disabled={busy || disableBlocked}
-            title={disableBlocked ? item.disableBlockedReason : undefined} onClick={() => onToggle(item, !item.enabled)}><span /></button>
-        </div>
+        {disableBlocked && item.disableBlockedReason && <p className="extension-detail-action-note">{item.disableBlockedReason}</p>}
       </div>
       {item.blockedReason && <div className="extension-detail-notice is-error" role="status">
         <AlertTriangle aria-hidden="true" /><span>{item.blockedReason}</span>
@@ -168,13 +177,7 @@ export function ExtensionDetailDialog({
       </section>}
       {displaySettings}
       <div className="extension-detail-disclosures">
-        {hasCapabilities && <Accordion
-          className="extension-detail-capabilities"
-          summary="提供的能力"
-          badge={capabilitySummaryParts.join(' · ')}
-          compact
-          defaultOpen
-        >
+        {hasCapabilities && <CapabilityDisclosure key={item.id} expanded={expanded} summary={capabilitySummaryParts.join(' · ')}>
           <div className="extension-detail-disclosure-body">
             {(contributedPanels.length > 0 || contributedCommands.length > 0 || contributedComposer.length > 0) && (
               <section className="extension-detail-subsection">
@@ -214,7 +217,7 @@ export function ExtensionDetailDialog({
             {contributedTools.length > 0 && (
               <section className="extension-detail-subsection">
                 <h4>扩展工具 <span>{contributedTools.length} 项</span></h4>
-                <ul className="extension-capability-list is-scrollable">
+                <ul className="extension-capability-list">
                   {contributedTools.map((tool) => (
                     <li key={tool.name}>
                       <div className="extension-capability-head">
@@ -243,7 +246,7 @@ export function ExtensionDetailDialog({
               </section>
             )}
           </div>
-        </Accordion>}
+        </CapabilityDisclosure>}
         <Accordion className="extension-detail-source" summary="来源与权限" badge={`${trustStatus} · ${permissionSummary}`}
           compact defaultOpen={!item.trusted}>
           <div className="extension-detail-disclosure-body">

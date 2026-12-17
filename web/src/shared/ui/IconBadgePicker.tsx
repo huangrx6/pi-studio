@@ -496,12 +496,42 @@ export const IconBadgePicker = memo(function IconBadgePicker({
         </div>
       )}
 
-      {/* Tab 2: Built-in Generated 3D Theme Icons */}
+      {/* Tab 2: Built-in Generated 3D Theme Icons or Single Package Default */}
       {tab === 'preset' && presets.length > 0 && (
         <div className="ibp-panel" role="tabpanel">
-          <div className="ibp-preset-grid" role="radiogroup" aria-label="选择内置主题图标">
+          <div
+            className={`ibp-preset-grid${presets.length === 1 ? ' is-single' : ''}`}
+            role="radiogroup"
+            aria-label="选择内置主题图标"
+          >
             {presets.map((preset) => {
               const selected = value?.kind === 'preset' && value.id === preset.id;
+              if (presets.length === 1) {
+                return (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={selected}
+                    className={`ibp-preset-tile is-single${selected ? ' is-selected' : ''}`}
+                    onClick={() => onChange({ kind: 'preset', id: preset.id })}
+                  >
+                    <span className="ibp-preset-thumb">
+                      <img src={preset.src} alt="" draggable={false} decoding="async" />
+                    </span>
+                    <span className="ibp-preset-copy">
+                      <strong className="ibp-preset-label">{preset.label}</strong>
+                      <small>使用插件自带的原始图标与配色</small>
+                    </span>
+                    {selected && (
+                      <span className="ibp-preset-selected-pill" aria-hidden="true">
+                        <Check size={12} />
+                        <span>已使用</span>
+                      </span>
+                    )}
+                  </button>
+                );
+              }
               return (
                 <button
                   key={preset.id}

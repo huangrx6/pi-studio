@@ -50,10 +50,11 @@ if (process.isMainFrame) {
     browserControlState: 'control-state',
     browserControlPause: 'control-pause', browserSitePolicies: 'site-policies',
     browserSitePolicyUpsert: 'site-policy-upsert', browserSitePolicyRemove: 'site-policy-remove',
+    browserPasswords: 'passwords', browserPasswordAutofill: 'password-autofill',
   })) api[name] = invoke('pi:browser-' + channel);
   contextBridge.exposeInMainWorld('piApi', api);
   contextBridge.exposeInMainWorld('toolWindowApi', {
-    drag: invoke('pi:tool-window-drag'),
+    finishHide: invoke('pi:tool-window-finish-hide'),
     stageAnchor: invoke('pi:tool-window-stage-anchor'),
     stageFrozen: invoke('pi:tool-window-stage-frozen'),
     onStageFreeze: subscribe('pi:tool-window-stage-freeze'),

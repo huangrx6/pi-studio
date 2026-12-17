@@ -10,7 +10,7 @@ type DetailProps = {
   itemKey?: string;
   page?: boolean;
   expandWidth?: 'reading' | 'wide';
-  children: ReactNode | ((close: () => void, tools?: ReactNode) => ReactNode);
+  children: ReactNode | ((close: () => void, tools?: ReactNode, expanded?: boolean) => ReactNode);
   onClose: () => void;
   className?: string;
   label?: string;
@@ -21,8 +21,8 @@ export function DetailDialog(props: DetailProps) {
   const { side, className, label, children, onClose, dismissable, expandWidth } = props;
   if (!side) return <ModalDetail {...props} />;
   return <SideDrawer customHeader itemKey={props.itemKey} expandWidth={expandWidth} label={label || '详情'} onClose={onClose} beforeClose={() => dismissable !== false}>
-    {({ requestClose }) => <div className={`detail-dialog ${className ?? ''}`}>
-      {typeof children === 'function' ? children(() => requestClose(), <DrawerTools />) : children}
+    {({ requestClose, expanded }) => <div className={`detail-dialog ${className ?? ''}`}>
+      {typeof children === 'function' ? children(() => requestClose(), <DrawerTools />, expanded) : children}
     </div>}
   </SideDrawer>;
 }

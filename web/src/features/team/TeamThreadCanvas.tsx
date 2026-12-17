@@ -1,4 +1,5 @@
 import { PageLoading } from '../../shared/ui/PageLoading';
+import { isLocalBrowserUrl } from '../browser/browser-target';
 import { gitChangedEvent } from '../git/useGitTools';
 import { splitOpenUIAnswer } from './board-reading';
 import { summarizeBoardError } from './thread-error';
@@ -17,7 +18,6 @@ import {
   GitBranch,
   GitFork,
   GitMerge,
-  ListTodo,
   ListTree,
   LoaderCircle,
   MoreHorizontal,
@@ -30,6 +30,7 @@ import {
   ShieldAlert,
   Sparkles,
   Square,
+  SquareCheck,
   Trash2,
   Undo2,
   Workflow,
@@ -79,11 +80,11 @@ import { NarrativeLiveStatus } from '../conversation/transcript/NarrativeWorkstr
 import { TurnTaskChecklist } from '../conversation/tasks/TurnTaskChecklist';
 import { BoardView } from './BoardView';
 import { branchLineageForEvent, summarizeThreadHeaderState } from './board';
-import { ThreadBoardStyle } from './BoardStyle';
 import { BoardDrawToggle } from './BoardDrawToggle';
 import { TeamRichComposer, type TeamComposerSubmitPayload, type TeamRichComposerHandle } from './TeamRichComposer';
 import { MessageActions } from '../conversation/transcript/MessageActions';
 import { TeamTurnRequestsDrawer, type TeamTurnRequestTarget } from './TeamTurnRequestsDialog';
+import { ThreadRequestEventsDrawer } from '../usage/ThreadRequestEventsDrawer';
 import { TeamBotAvatar } from './TeamBotAvatar';
 import { ENGINE_META, TeamEngineIcon } from './TeamEngineBadge';
 import { TeamMergeConflictModal } from './TeamMergeConflictModal';
@@ -246,6 +247,7 @@ export function TeamThreadCanvas({
   const [deliveryMode, setDeliveryMode] = useState<TeamDeliveryMode>('merge');
   const [deliveryMenuOpen, setDeliveryMenuOpen] = useState(false);
   const [overflowOpen, setOverflowOpen] = useState(false);
+  const [requestEventsOpen, setRequestEventsOpen] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const [renameDraft, setRenameDraft] = useState('');
   const [inputText, setInputText] = useState('');
@@ -363,6 +365,7 @@ export function TeamThreadCanvas({
     setChatBranchTargetId('');
     setWorkersOpen(false);
     setTodoOpen(false);
+    setRequestEventsOpen(false);
     pinnedToBottomRef.current = true;
     setPinnedToBottom(true);
     void loadDetail(false);
@@ -525,9 +528,9 @@ export function TeamThreadCanvas({
     const stage = stageRef.current;
     if (!loaded || !stage) return;
     const docks = () => {
-      const inspector = !!stage.parentElement?.querySelector('.t2-inspector');
-      const files = !!stage.closest('.spatial-workspace')?.querySelector('.spatial-files');
-      return inspector + ':' + files;
+      const workspace = stage.closest('.spatial-workspace');
+      const slot = !!workspace?.querySelector('.studio-panel-slot:not([data-floating]):not([data-closing])');
+      return String(slot);
     };
     let previous = docks();
     let width = stage.clientWidth;
@@ -541,7 +544,7 @@ export function TeamThreadCanvas({
       slides.forEach(animation => animation.cancel());
       if (!offset || document.documentElement.dataset.reducedMotion === 'true'
         || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-      const content = stage.querySelectorAll('.board-panel:not([hidden]) :is(.board-viewport, .board-composer, .weave-composer--board), .t2-chat-shell');
+      const content = stage.querySelectorAll('.t2-chat-shell');
       slides = Array.from(content, node => node.animate([{ translate: offset + 'px' }, { translate: '0px' }],
         { duration: 195, easing: 'cubic-bezier(.2,.78,.28,1)' }));
     });
@@ -1807,7 +1810,6 @@ export function TeamThreadCanvas({
     </div>
   ) : modelPickerControl;
   return (
-    <ThreadBoardStyle thread={thread}>
     <div className="t2-thread-page">
       <header className="t2-thread-header">
         <div className="t2-thread-header-left">
@@ -2033,7 +2035,7 @@ export function TeamThreadCanvas({
 
           <button
             type="button"
-            className={`t2-icon-btn t2-corner-btn${todoOpen ? ' is-active' : ''}${threadTodo.badge.hasInProgress ? ' is-running' : ''}`}
+            className={`t2-icon-btn t2-corner-btn${todoOpen ? ' is-active' : ''}`}
             title={threadTodo.badge.title}
             aria-label="任务清单"
             aria-expanded={todoOpen}
@@ -2046,12 +2048,7 @@ export function TeamThreadCanvas({
               });
             }}
           >
-            <ListTodo size={14} />
-            {threadTodo.badge.badgeText && (
-              <span className="t2-corner-badge" aria-hidden="true">
-                {threadTodo.badge.badgeText}
-              </span>
-            )}
+            <SquareCheck size={14} />
           </button>
 
           <button
@@ -2107,6 +2104,17 @@ export function TeamThreadCanvas({
                 >
                   {busyAction === 'auto-title' ? <LoaderCircle size={13} className="t2-spin" /> : <Sparkles size={13} />}
                   <span>AI 生成名称</span>
+                </button>
+                <button
+                  type="button"
+                  className="t2-pop-item"
+                  onClick={() => {
+                    setOverflowOpen(false);
+                    setRequestEventsOpen(true);
+                  }}
+                >
+                  <Activity size={13} />
+                  <span>调用记录</span>
                 </button>
                 {isRunning && (
                   <button type="button" className="t2-pop-item" onClick={() => { setOverflowOpen(false); void handleStop(); }}>
@@ -2297,7 +2305,30 @@ export function TeamThreadCanvas({
               thread={thread}
               worktreeSetup={worktreeSetup}
               onOpenFile={onOpenFile}
-              onOpenUrl={(url) => { void window.piApi.openExternal?.(url); }}
+              onOpenUrl={(url) => {
+                void (async () => {
+                  const raw = String(url || '').trim();
+                  if (!raw) return;
+                  try {
+                    const settings = await window.piApi.browserAdvancedSettings?.();
+                    const local = isLocalBrowserUrl(raw);
+                    const target = (local ? settings?.localLinkOpenTarget : settings?.webLinkOpenTarget) === 'system'
+                      ? 'system'
+                      : 'workbench';
+                    if (target === 'system') {
+                      await (window.piApi.openLink?.(raw, 'external') ?? window.piApi.openExternal?.(raw));
+                      return;
+                    }
+                    await window.piApi.openToolWindow?.({
+                      kind: 'browser',
+                      url: raw,
+                      background: Boolean(settings?.openLinksInBackground),
+                    });
+                  } catch {
+                    await window.piApi.openExternal?.(raw);
+                  }
+                })();
+              }}
               onSendToChat={(text, submit) => {
                 switchTab('chat');
                 if (submit) {
@@ -2478,8 +2509,19 @@ export function TeamThreadCanvas({
         onClose={() => setRequestTarget(null)}
       />
 
+      {requestEventsOpen && (
+        <ThreadRequestEventsDrawer
+          threadId={thread.id}
+          threadTitle={thread.title}
+          onClose={() => setRequestEventsOpen(false)}
+          onOpenSettings={onOpenSettings ? () => {
+            setRequestEventsOpen(false);
+            onOpenSettings('request-events');
+          } : undefined}
+        />
+      )}
+
       {confirmation.dialog}
     </div>
-    </ThreadBoardStyle>
   );
 }

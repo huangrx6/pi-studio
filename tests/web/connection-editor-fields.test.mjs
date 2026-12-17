@@ -129,3 +129,16 @@ test('MCP test failures stay failures and long result bodies mount only after ex
   assert.match(h.text(), /very long tool description/); assert.match(h.text(), /diagnostic stderr/); assert.equal(h.all(node => node.type === 'pre').length, 1);
   h.render({ result: { ...result, ok: true } }); assert.match(h.text(), /连接成功/); assert.ok(h.find(node => node.props?.role === 'status'));
 });
+
+test('MCP picker preserves masked lines, adds sensible defaults and never appends to an existing credential', async () => {
+  const { insertMcpSecret } = await import('../../web/src/features/mcp/mcp-secret-input.ts');
+  const ref = '{{secret:DEMO}}';
+  assert.equal(insertMcpSecret('', 0, 0, ref, true).text, 'DEMO=' + ref);
+  assert.equal(insertMcpSecret('', 0, 0, ref, false).text, 'Authorization=Bearer ' + ref);
+  assert.equal(insertMcpSecret('K=\nTOKEN=', 9, 9, ref, true).text, 'K=\nTOKEN=' + ref);
+  assert.equal(insertMcpSecret('Authorization=Basic {{secret:OLD}}', 16, 16, ref, false).text, 'Authorization=Basic ' + ref);
+  assert.equal(insertMcpSecret('K=old', 5, 5, ref, true), null);
+  assert.equal(insertMcpSecret('K=old', 2, 5, ref, true).text, 'K=' + ref);
+  assert.equal(insertMcpSecret('DEMO=\n', 6, 6, ref, true), null);
+  assert.equal(insertMcpSecret('K={{secret:OLD}}', 4, 4, ref, true).text, 'K=' + ref);
+});

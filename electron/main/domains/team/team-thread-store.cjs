@@ -12,6 +12,7 @@ const { randomUUID } = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const { getStudioDatabase } = require('../../core/studio-db.cjs');
+const { projectDataDirectory, projectDataDirectoryName } = require('../../core/studio-paths.cjs');
 const { collectRoundSubtree } = require('./team-round-graph.cjs');
 const {
   ENGINE_PERMISSION_MODES,
@@ -126,7 +127,6 @@ function mapThreadRow(row, depMap = null) {
     inputKeys: parseJson(row.input_keys_json, []),
     resultEnvelope: parseJson(row.result_envelope_json, null),
     boardNodes: parseJson(row.board_nodes_json, []),
-    boardStyle: row.board_style || undefined,
     boardThumbnailSvg: typeof row.board_thumbnail_svg === 'string' ? row.board_thumbnail_svg : '',
     verifyStatus: VERIFY_STATUSES.has(row.verify_status) ? row.verify_status : 'none',
     verifySummary: parseJson(row.verify_summary_json, {}),
@@ -280,12 +280,6 @@ function executionForPreset(input) {
   return { botPresetId: botPreset?.id || null, ...execution };
 }
 
-function boardStyle(value) {
-  if (value === 'sketch' || value === 'poster') return value;
-  if (value == null || value === '') return '';
-  throw new Error('未知的绘图风格');
-}
-
 function createThread(workspace, input = {}) {
   const studio = getStudioDatabase();
   return studio.transaction(() => {
@@ -321,13 +315,13 @@ function createThread(workspace, input = {}) {
       INSERT INTO weave_team_threads (
         id, seq_no, workspace, kind, parent_thread_id, title, description, acceptance_criteria,
         display_state, internal_substate, bot_preset_id, engine_id, model, reasoning,
-        permission_mode, isolation, execution_host_id, input_keys_json, auto_advance, board_style,
+        permission_mode, isolation, execution_host_id, input_keys_json, auto_advance,
         created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       id, seqNo, resolvedWorkspace, kind, parentThreadId, title, description, acceptanceCriteria,
       displayState, internalSubstate, botPresetId, engineId, model, reasoning,
-      permissionMode, isolation, executionHostId, JSON.stringify(inputKeys), autoAdvance, boardStyle(input.boardStyle),
+      permissionMode, isolation, executionHostId, JSON.stringify(inputKeys), autoAdvance,
       now, now,
     );
 
@@ -392,7 +386,6 @@ function updateThread(id, patch = {}) {
     if (patch.durableConversationId !== undefined) assign('durable_conversation_id', String(patch.durableConversationId || ''));
     if (patch.inputKeys !== undefined) assign('input_keys_json', JSON.stringify(cleanInputKeys(patch.inputKeys)));
     if (patch.resultEnvelope !== undefined) assign('result_envelope_json', JSON.stringify(patch.resultEnvelope ?? null));
-    if (patch.boardStyle !== undefined) assign('board_style', boardStyle(patch.boardStyle));
     if (patch.boardNodes !== undefined) {
       const serialized = JSON.stringify(Array.isArray(patch.boardNodes) ? patch.boardNodes.slice(0, 120) : []);
       assign('board_nodes_json', serialized.slice(0, 256_000));
@@ -730,7 +723,7 @@ function resolveRootThreadId(threadId) {
 function threadArtifactsDir(workspace, rootThreadId) {
   const safeRoot = String(rootThreadId || '').replace(/[^a-zA-Z0-9_-]+/g, '');
   if (!safeRoot) throw new Error('无效的统筹线程 ID');
-  return path.join(path.resolve(workspace), '.pi-studio', 'threads', safeRoot, 'artifacts');
+  return projectDataDirectory(workspace, 'threads', safeRoot, 'artifacts');
 }
 
 function writeThreadArtifact(workspace, rootThreadId, filename, content) {
@@ -753,9 +746,10 @@ function readThreadArtifact(workspace, rootThreadId, ref) {
   const cleanRef = String(ref || '').trim();
   if (!cleanRef) throw new Error('请指定产物路径');
   if (cleanRef.includes('\0')) throw new Error('产物路径非法');
+  const projectDir = projectDataDirectoryName();
   const candidate = path.isAbsolute(cleanRef)
     ? path.resolve(cleanRef)
-    : cleanRef.startsWith('.pi-studio/') || cleanRef.startsWith('.pi-studio\\')
+    : cleanRef.startsWith(`${projectDir}/`) || cleanRef.startsWith(`${projectDir}\\`)
       ? path.resolve(resolvedWorkspace, cleanRef)
       : path.resolve(baseDir, cleanRef);
   if (!candidate.startsWith(baseDir + path.sep) && candidate !== baseDir) {
@@ -777,7 +771,7 @@ function cleanupThreadArtifacts(workspace, rootThreadId) {
     if (!workspace || !rootThreadId) return;
     const safeRoot = String(rootThreadId).replace(/[^a-zA-Z0-9_-]+/g, '');
     if (!safeRoot) return;
-    const rootDir = path.join(path.resolve(workspace), '.pi-studio', 'threads', safeRoot);
+    const rootDir = projectDataDirectory(workspace, 'threads', safeRoot);
     if (fs.existsSync(rootDir)) {
       fs.rmSync(rootDir, { recursive: true, force: true });
     }

@@ -229,7 +229,8 @@ function createPermissionsExtension(durable, { getDatabase = getStudioDatabase }
               return blockAndAudit(pathBlocked.block, { recordPolicyBlock: true });
             }
           }
-          const reason = await reviewReason(durable, protocol, call, child, api, context);
+          const reason = await reviewReason(durable, protocol, call, child, api, context)
+            || (secrets.expanded ? '工具将收到密钥原文，请核对用途和接收方。' : '');
           if (reason || evaluation.decision !== 'allow') {
             const targetSessionId = child?.parentConversationId ? String(child.parentConversationId) : sessionId;
             if (activePlanRun?.trigger === 'scheduled') {

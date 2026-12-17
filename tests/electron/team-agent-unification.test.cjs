@@ -313,8 +313,10 @@ test('an engine switch resets inherited CLI permissions, reasoning and host with
   assert.equal(local.engineReasoning, 'default');
   assert.equal(local.executionHostId, 'local');
   assert.equal(local.engineModel, 'vendor/local');
-  const cleared = saveTeamBot({ ...local, model: '' });
+  const cleared = saveTeamBot({ ...local, model: '', engineReasoning: 'high', runtimeOverrides: { defaultThinking: 'low' } });
   assert.equal(cleared.engineModel, '');
+  assert.equal(cleared.engineReasoning, 'default');
+  assert.equal(cleared.runtimeOverrides.defaultThinking, 'low');
   assert.equal(roles.findSubagentProfile(bound.id).model, '');
 });
 

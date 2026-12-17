@@ -76,22 +76,38 @@
   display: inline-flex;
   justify-content: center;
   align-items: center;
-  gap: 7px;
+  gap: var(--space-2);
+  box-sizing: border-box;
+  height: 36px;
+  min-height: 36px;
+  padding: 0 var(--space-4);
   border-radius: var(--radius-control);
-  min-height: 35px;
-  padding: 7px 13px;
   font: var(--font-label);
   font-weight: var(--weight-medium);
+  line-height: 1;
   white-space: nowrap;
   box-shadow: none;
+  transition:
+    background-color var(--transition-fast),
+    border-color var(--transition-fast),
+    color var(--transition-fast),
+    filter var(--transition-fast);
 }
-.feature-empty .feature-empty-actions > button > svg.lucide { width: var(--icon-md); height: var(--icon-md); }
+.feature-empty .feature-empty-actions > button > svg.lucide {
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+  flex: none;
+}
 .feature-empty .feature-empty-actions > button[data-secondary] {
-  background: transparent;
-  border: 1px solid transparent;
-  color: var(--muted);
+  background: var(--control-bg);
+  border: 1px solid var(--border-strong);
+  color: var(--text);
 }
-.feature-empty .feature-empty-actions > button[data-secondary]:hover { background: var(--surface-hover); color: var(--text); }
+.feature-empty .feature-empty-actions > button[data-secondary]:hover:not(:disabled) {
+  background: var(--control-hover-bg);
+  border-color: var(--border-hover);
+  color: var(--text);
+}
 @container capability (max-width: 640px) {
   .feature-empty { flex-direction: column; text-align: center; gap: 12px; }
   .feature-empty-actions { justify-content: center; }

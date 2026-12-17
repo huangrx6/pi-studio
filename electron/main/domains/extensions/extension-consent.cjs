@@ -119,20 +119,49 @@ function nativeExtensionConsent(event, action) {
     return new Promise((resolve, reject) => {
       let decision;
       let shown = false;
+      let showing = false;
       let readyToShow = false;
       let contentReady = false;
       let showFallbackTimer;
+      let captureGuardTimer;
       let forceDestroyTimer;
       const clearShowFallback = () => {
-        if (!showFallbackTimer) return;
-        clearTimeout(showFallbackTimer);
-        showFallbackTimer = undefined;
+        if (showFallbackTimer) {
+          clearTimeout(showFallbackTimer);
+          showFallbackTimer = undefined;
+        }
+        if (captureGuardTimer) {
+          clearTimeout(captureGuardTimer);
+          captureGuardTimer = undefined;
+        }
       };
       const showWindowOnce = () => {
-        if (shown || decision !== undefined || window.isDestroyed()) return;
-        shown = true;
+        if (shown || showing || decision !== undefined || window.isDestroyed()) return;
         clearShowFallback();
-        window.show?.();
+        const reveal = () => {
+          showing = false;
+          if (shown || decision !== undefined || window.isDestroyed()) return;
+          shown = true;
+          window.show?.();
+        };
+        if (typeof contents.capturePage !== 'function') {
+          reveal();
+          return;
+        }
+        showing = true;
+        let settled = false;
+        const done = () => {
+          if (settled) return;
+          settled = true;
+          if (captureGuardTimer) {
+            clearTimeout(captureGuardTimer);
+            captureGuardTimer = undefined;
+          }
+          reveal();
+        };
+        captureGuardTimer = setTimeout(done, 250);
+        captureGuardTimer.unref?.();
+        Promise.resolve(contents.capturePage()).then(done, done);
       };
       const scheduleFallbackShow = delayMs => {
         if (shown || decision !== undefined || showFallbackTimer || window.isDestroyed()) return;

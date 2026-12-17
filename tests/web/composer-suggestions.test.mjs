@@ -171,3 +171,24 @@ test('temporary mode restricts menu sigils to $ and reads capabilities from temp
   assert.deepEqual(Array.from(h.render({ ...base, capabilityType: 'mcp', query: 'search' }, '', undefined, { temporary: true }).mentions, item => item.id), ['m1']);
   h.unmount();
 });
+
+test('double brace completion only requests names, keeps quotes in place and filters locally', async () => {
+  const { insertComposerToken } = await import('../../web/src/features/conversation/composer/references.ts');
+  const text = 'TOKEN="{{secret:gi}}"';
+  const menu = composerMenuAt(text, text.indexOf('}}'));
+  assert.deepEqual(menu, { kind: 'secret', start: 7, end: text.length - 1, query: 'gi' });
+  assert.equal(composerMenuAt('{{', 2).kind, 'secret');
+  assert.equal(composerMenuAt('\\{{', 3), null);
+  assert.equal(composerMenuAt('{{{', 3), null);
+  assert.equal(insertComposerToken(text, menu.start, menu.end, '{{secret:GIT}}').text, 'TOKEN="{{secret:GIT}}"');
+  let calls = 0;
+  const ui = harness({ listSecrets: async () => {
+    calls++;
+    return [{ name: 'GIT', updatedAt: 1 }, { name: 'OTHER', updatedAt: 2 }];
+  } });
+  ui.render(menu); ui.commit(); await flush();
+  assert.deepEqual(JSON.parse(JSON.stringify(ui.render(menu).mentions)), [{ type: 'secret', name: 'GIT' }]);
+  assert.equal(ui.render({ ...menu, query: 'oth' }).mentions[0].name, 'OTHER');
+  ui.commit();
+  assert.equal(calls, 1);
+});

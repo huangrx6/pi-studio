@@ -1,42 +1,39 @@
-import { useRef, type PointerEvent, type ReactNode } from 'react';
-import { errorText } from '../../shared/lib/error-text';
-import { useSettingsToast } from '../../shared/settings/SettingsToast';
-import type { ToolWindowDrag, ToolWindowDragHandle } from '../../types/tool-window';
+import { useLayoutEffect, useRef, type ReactNode } from 'react';
+import { WindowBrand } from '../../shared/ui/WindowBrand';
 
-const edges = ['n', 'ne', 'e', 'se', 's', 'sw', 'w', 'nw'] as const;
+type ToolWindowFrameProps = {
+  detached: boolean;
+  visible: boolean;
+  closing?: string;
+  bare?: boolean;
+  titlebar?: boolean;
+  titlebarActions?: ReactNode;
+  children: ReactNode;
+};
 
-export function ToolWindowFrame({ detached, maximized, bare = false, children }: { detached: boolean; maximized: boolean; bare?: boolean; children: ReactNode }) {
-  const active = useRef<{ id: number; handle: ToolWindowDragHandle }>();
-  const toast = useSettingsToast();
-  function send(phase: ToolWindowDrag['phase'], handle: ToolWindowDragHandle, event: PointerEvent) {
-    void window.toolWindowApi.drag({ phase, handle, x: event.screenX, y: event.screenY })
-      .catch(error => toast(errorText(error), 'error'));
-  }
-  function start(event: PointerEvent) {
-    const target = event.target as HTMLElement;
-    const grip = target.closest<HTMLElement>('[data-tool-drag]');
-    if (detached || !grip || active.current || event.button !== 0 || !event.isPrimary || target.closest('button, .tool-tab')) return;
-    const handle = grip.dataset.toolDrag as ToolWindowDragHandle;
-    event.preventDefault();
-    grip.setPointerCapture(event.pointerId);
-    active.current = { id: event.pointerId, handle };
-    event.currentTarget.setAttribute('data-dragging', '');
-    send('start', handle, event);
-  }
-  function update(phase: 'update' | 'end' | 'cancel', event: PointerEvent) {
-    const current = active.current;
-    if (!current || event.pointerId !== current.id) return;
-    if (phase !== 'update') {
-      active.current = undefined;
-      event.currentTarget.removeAttribute('data-dragging');
-    }
-    send(phase, current.handle, event);
-  }
-  return <div className="tool-window-frame" data-detached={detached || undefined} data-bare={bare || undefined}
-    data-maximized={!detached && maximized ? 'true' : undefined} onPointerDown={start}
-    onPointerMove={event => update('update', event)} onPointerUp={event => update('end', event)}
-    onPointerCancel={event => update('cancel', event)} onLostPointerCapture={event => update('cancel', event)}>
+export function ToolWindowFrame({ detached, visible, closing, bare, titlebar, titlebarActions, children }: ToolWindowFrameProps) {
+  const frame = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (!closing || detached) return;
+    // Wait for the actual transition, including shortened reversals. Reduced
+    // motion produces no transition, so the native view can leave immediately.
+    const fade = frame.current?.getAnimations().find(animation =>
+      animation instanceof CSSTransition && animation.transitionProperty === 'opacity');
+    let cancelled = false;
+    const finish = () => {
+      if (!cancelled) void window.toolWindowApi.finishHide(closing).catch(() => {});
+    };
+    if (fade) void fade.finished.then(finish, finish);
+    else finish();
+    return () => { cancelled = true; };
+  }, [closing, detached]);
+
+  return <div ref={frame} className="tool-window-frame" data-detached={detached || undefined} data-bare={bare || undefined}
+    data-open={visible && !closing || undefined}>
+    {titlebar && <header className="spatial-header">
+      <div className="spatial-header-left"><WindowBrand /></div>
+      {titlebarActions && <div className="spatial-header-right">{titlebarActions}</div>}
+    </header>}
     <main className="tool-window" aria-label="工具面板">{children}</main>
-    {!detached && !bare && edges.map(edge => <div key={edge} className="tool-resize-handle" data-tool-drag={edge} aria-hidden="true" />)}
   </div>;
 }

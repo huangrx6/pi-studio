@@ -189,10 +189,7 @@ export type TeamBlackboardEntry = {
   updatedAt: number;
 };
 
-export type BoardStyle = 'sketch' | 'poster';
-
 export type TeamThread = {
-  boardStyle?: BoardStyle;
   readingActivity?: { id: string; seq?: number; tools: number; name?: string; chars: number };
   id: string;
   seqNo: number;
@@ -359,7 +356,6 @@ export type TeamRaceVariantInput = {
 };
 
 export type TeamThreadCreateInput = {
-  boardStyle?: BoardStyle;
   launchMode?: TeamThreadLaunchMode;
   kind?: TeamThreadKind;
   parentThreadId?: string;

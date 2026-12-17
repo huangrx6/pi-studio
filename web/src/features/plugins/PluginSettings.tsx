@@ -6,6 +6,7 @@ import { useActionConfirmation } from '../../shared/ui/ConfirmDialog';
 import { SideDrawer } from '../../shared/ui/SideDrawer';
 import { useSettingsToast } from '../../shared/settings/SettingsToast';
 import { errorText } from '../../shared/lib/error-text';
+import { useSurfaceActive } from '../../shared/lib/surface-visibility';
 import type { ModalDismiss } from '../../shared/ui/useModalDialog';
 import type { PluginInstallPreview, PluginMarketItem, SettingsSnapshot, StudioPluginSummary } from '../../types/global';
 import { PluginDetail, PluginInstallReview, type OpenPluginResource, type PluginSection } from './PluginDetails';
@@ -52,6 +53,7 @@ export function PluginSettings({
   const [preparingId, setPreparingId] = useState('');
   const lock = useRef<Operation | undefined>(undefined);
   const active = useRef(false);
+  const visible = useSurfaceActive();
   const reviewToken = useRef('');
   const reviewOrigin = useRef<HTMLButtonElement>();
   const reviewSource = useRef<string>();
@@ -82,6 +84,13 @@ export function PluginSettings({
     void loadPluginMarket();
     setDetail(undefined);
   }, [catalogVisit]);
+
+  useEffect(() => {
+    if (!visible) {
+      setDetail(undefined);
+      setLocalMenu(undefined);
+    }
+  }, [visible]);
 
   const refreshCatalog = () => { void loadPluginMarket(true); };
 
@@ -222,8 +231,8 @@ export function PluginSettings({
           : '插件已安装';
       onChanged(result.settings, doneMessage);
       const finishReview = () => {
+        reviewSource.current = undefined;
         setReview(undefined);
-        setDetail({ id: result.plugin.id, sourceId: reviewSource.current });
       };
       if (dismiss) await dismiss(finishReview);
       else if (active.current) finishReview();
@@ -271,10 +280,10 @@ export function PluginSettings({
 
   return <div className="plugin-settings-page" ref={pageRef}>
     {toolbar && createPortal(<>
-      <button type="button" className="icon-button" aria-label="刷新插件与目录" title="刷新插件与目录" disabled={refreshing || locked}
-        onClick={() => { refreshCatalog(); void onRefreshInstalled?.(); }}><RotateCw className={refreshing ? 'spin' : undefined} aria-hidden="true" /></button>
+      <PluginWorkspaceAction label="刷新目录" ariaLabel="刷新插件与目录" icon={<RotateCw className={refreshing ? 'spin' : undefined} aria-hidden="true" />}
+        disabled={refreshing || locked} onClick={() => { refreshCatalog(); void onRefreshInstalled?.(); }} />
       {!showStatusFilter && <PluginWorkspaceAction label="管理插件源" icon={<Settings2 aria-hidden="true" />} disabled={locked} onClick={() => setSourcesOpen(true)} />}
-      <PluginWorkspaceAction label={showStatusFilter ? "添加" : "本地安装"} icon={showStatusFilter ? <Plus /> : <FolderOpen />} primary disabled={locked}
+      <PluginWorkspaceAction label={showStatusFilter ? "添加插件" : "本地安装"} icon={showStatusFilter ? <Plus /> : <FolderOpen />} primary disabled={locked}
         aria-haspopup="menu" aria-expanded={Boolean(localMenu)} onClick={event => setLocalMenu(localMenu ? undefined : event.currentTarget)} />
     </>, toolbar)}
     <PluginCatalog
@@ -299,8 +308,9 @@ export function PluginSettings({
       { label: '选择插件包…', run: () => prepareLocal('package', localMenu) },
       ...(showStatusFilter ? [{ label: '管理插件源', icon: Settings2, dividerBefore: true, run: () => setSourcesOpen(true) }] : []),
     ]} />}
-    {detailItem && (
+    {visible && detailItem && (
       <SideDrawer customHeader
+        itemKey={detailItem.id}
         label={`插件 ${detailItem.name}`}
         size="lg"
         className="plugin-detail-drawer"
@@ -310,7 +320,6 @@ export function PluginSettings({
         {({ requestClose }) => (
           <PluginDetail
             key={detailItem.id}
-            inDrawer
             initialSection={detail?.section}
             onToggle={toggle}
             item={detailItem}

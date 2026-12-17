@@ -35,8 +35,6 @@ import { useGitWorkspaceStatus } from './shell/hooks/useGitWorkspaceStatus';
 import { GitRepositoryContext, useWorkspaceRepositories } from './features/git/useWorkspaceRepositories';
 import { StatusBarGitChip } from './features/git/StatusBarGitChip';
 import { SettingsNavigation } from './shell/settings/SettingsNavigation';
-import { StudioSidebar } from './shell/spatial/StudioSidebar';
-import { Scratchpad } from './shell/spatial/Scratchpad';
 import { TemporaryHistoryList } from './features/temporary-chat/TemporaryHistoryList';
 import { SpatialStudioShell } from './shell/spatial/SpatialStudioShell';
 import type { SpatialLocation } from './shell/spatial/spatial-types';
@@ -564,12 +562,14 @@ export function App() {
   });
   const previousTree = useRef<{ cwd: string; owner: string }>();
   useEffect(() => {
-    if (!navigationReady || !workbench.ready || !workbench.shared) return;
+    // Refreshing Git can discover a new repository or branch. Restore its session
+    // after leaving settings so the refresh cannot navigate away from the page.
+    if (settingsOpen || !navigationReady || !workbench.ready || !workbench.shared) return;
     const last = previousTree.current;
     previousTree.current = { cwd: workbench.cwd, owner: workbench.layoutOwner };
     if (last?.cwd !== workbench.cwd || last.owner === workbench.layoutOwner) return;
     void tabNavigation.current.openWorktree(workbench.cwd);
-  }, [navigationReady, workbench.ready, workbench.shared, workbench.cwd, workbench.layoutOwner]);
+  }, [settingsOpen, navigationReady, workbench.ready, workbench.shared, workbench.cwd, workbench.layoutOwner]);
   const handleInsertDictationToConversation = useCallback(async (text: string): Promise<boolean> => {
     const cleaned = text.trim();
     if (!cleaned) return false;
@@ -646,6 +646,13 @@ export function App() {
         onCloseScratchpad={closeScratchpad}
         onNewScratchpad={openTemporaryChat}
         scratchHistory={{ active: temporaryId, items: temporaryHistory, open: openTemporaryHistory }}
+        scratchHistoryList={<TemporaryHistoryList scratchpad
+          activeId={temporaryId} history={temporaryHistory} archivedHistory={archivedTemporaryHistory}
+          loading={temporaryHistoryLoading} error={temporaryHistoryError} onRetry={refreshTemporaryHistory}
+          onOpen={openTemporaryHistory} onRename={renameTemporaryHistory}
+          onArchive={archiveTemporaryHistory} onDelete={deleteTemporaryHistory}
+        />}
+        renderSettingsNavigation={renderSettingsNavigation}
         settingsLinks={settingsOpen ? settingsPages.map(({ id, label, group, icon }) => ({
           id, label, group, icon, active: settingsTab === id, select: () => void settingsWorkspace.controller.selectSettingsTab(id),
         })) : []}
@@ -656,7 +663,7 @@ export function App() {
           mobile: { value: mobileView, select: setMobileView },
         }}
         renderPluginsHub={() => (
-          <SurfaceActiveContext.Provider value={!settingsOpen}>
+          <SurfaceActiveContext.Provider value={!settingsOpen && section !== 'temporary'}>
             <PluginHubCanvas
               section={settingsWorkspace.state.pluginSection}
               onSectionChange={handleSelectPluginSection}
@@ -706,25 +713,16 @@ export function App() {
         </>)}
       >
         {section === 'temporary' && !settingsOpen && (
-          <Scratchpad onNew={openTemporaryChat}
-            history={<TemporaryHistoryList scratchpad
-              activeId={temporaryId} history={temporaryHistory} archivedHistory={archivedTemporaryHistory}
-              loading={temporaryHistoryLoading} error={temporaryHistoryError} onRetry={refreshTemporaryHistory}
-              onOpen={openTemporaryHistory} onRename={renameTemporaryHistory}
-              onArchive={archiveTemporaryHistory} onDelete={deleteTemporaryHistory}
-            />}>
+          <section className="spatial-scratch" aria-label="草稿纸">
             <Suspense fallback={<main className="main shell-canvas temporary-main-canvas"><PageLoading>正在打开草稿纸…</PageLoading></main>}>
               <TemporaryChatCanvas id={temporaryId} layout={workbench} stepDisplay={preferences.stepDisplay}
                 stepCollapse={preferences.stepCollapse} />
             </Suspense>
-          </Scratchpad>
+          </section>
         )}
 
         {settingsOpen && (
           <div className="spatial-settings-page">
-            <StudioSidebar name="settings" label="设置">
-              {(closed, toggle) => <div className="spatial-settings-nav">{renderSettingsNavigation(closed, toggle)}</div>}
-            </StudioSidebar>
             <Suspense fallback={
               <section className="settings-overlay" aria-busy="true">
                 <div className="content-region">

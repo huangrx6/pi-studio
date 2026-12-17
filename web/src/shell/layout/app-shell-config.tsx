@@ -25,7 +25,7 @@ export const hostsMenu = [
 
 export const pluginMenu = [
   { id: 'plugins', label: '插件目录', icon: Package },
-  { id: 'mcp', label: 'MCP 工具', icon: Plug },
+  { id: 'mcp', label: 'MCP工具', icon: Plug },
   { id: 'skills', label: '技能管理', icon: FileCode2 },
   { id: 'extensions', label: '扩展管理', icon: Layers3 },
 ] as const;

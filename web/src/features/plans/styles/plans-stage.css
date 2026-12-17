@@ -40,12 +40,14 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 7px;
+  gap: var(--space-2);
+  box-sizing: border-box;
   height: 36px;
   padding: 0 var(--space-4);
   border-radius: var(--radius-button);
   font-size: var(--text-description);
   font-weight: var(--weight-medium);
+  line-height: 1;
   white-space: nowrap;
   cursor: pointer;
   transition: opacity var(--transition-fast), background-color var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast);
@@ -58,24 +60,28 @@
 }
 
 .ps-cta-primary {
-  border: 1px solid var(--text);
-  background: var(--text);
-  color: var(--bg);
+  border: 1px solid var(--button-bg);
+  background: var(--button-bg);
+  color: var(--on-button);
+  transition: filter var(--transition-fast);
 }
 
 .ps-cta-primary:hover:not(:disabled) {
-  opacity: 0.88;
+  border-color: var(--button-bg);
+  background: var(--button-bg);
+  color: var(--on-button);
+  filter: brightness(1.08);
 }
 
 .ps-cta-glass {
-  border: 1px solid var(--border);
-  background: var(--surface-raised);
+  border: 1px solid var(--border-strong);
+  background: var(--control-bg);
   color: var(--text);
 }
 
 .ps-cta-glass:hover:not(:disabled) {
   border-color: var(--border-hover);
-  background: var(--surface-hover);
+  background: var(--control-hover-bg);
 }
 
 .ps-cta-primary svg,

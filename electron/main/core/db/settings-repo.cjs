@@ -2,6 +2,8 @@
  * 全局设置、密钥加密存储与 MCP OAuth 状态仓库（从 studio-db.cjs 拆分）。
  */
 
+const { createHmac, randomBytes } = require('node:crypto');
+const migrationKey = randomBytes(32);
 const {
   encryptValue,
   encryptValueAsync,
@@ -70,6 +72,39 @@ class SettingsRepo {
     return Object.fromEntries(rows.map((row) => [row.key, json(row.value, null)]));
   }
 
+  // A preview is valid only for this exact set of encrypted inputs. Include
+  // connection changes even when the stored authentication fields did not change.
+  credentialMigrationSource() {
+    const providers = this.db.prepare(`
+      SELECT c.provider_id AS id, c.value, c.updated_at, p.base_url, p.models_url, p.updated_at AS provider_updated_at
+      FROM weave_credentials c JOIN weave_model_providers p ON c.provider_id = p.id ORDER BY c.provider_id
+    `).all();
+    const servers = this.db.prepare('SELECT name, transport, command, args, url, env, headers, updated_at FROM weave_mcp_servers ORDER BY name').all();
+    const secrets = this.db.prepare('SELECT name, value FROM weave_secret_values ORDER BY name').all();
+    const revision = createHmac('sha256', migrationKey)
+      .update(JSON.stringify(['credential-migration-v1', providers, servers, secrets])).digest('hex');
+    return { revision, providers, servers, secrets };
+  }
+
+  // All encryption finishes before the SQLite write lock is taken.
+  commitCredentialMigration({ revision, secrets, providers, servers }) {
+    return this.transaction(() => {
+      if (this.credentialMigrationSource().revision !== revision) return false;
+      const at = Date.now();
+      const insert = this.db.prepare('INSERT INTO weave_secret_values(name, value, updated_at) VALUES (?, ?, ?)');
+      for (const [name, envelope] of secrets) insert.run(name, encode(envelope), at);
+      for (const [id, envelope] of providers) this.writeCredentialEnvelope(id, envelope, at);
+      const update = this.db.prepare(`
+        UPDATE weave_mcp_servers SET env = COALESCE(?, env), headers = COALESCE(?, headers), updated_at = ?
+        WHERE name = ?
+      `);
+      for (const [name, fields] of servers) {
+        update.run(fields.env ? encode(fields.env) : null, fields.headers ? encode(fields.headers) : null, at, name);
+      }
+      return true;
+    });
+  }
+
   listSecretNames() {
     return this.db.prepare('SELECT name, updated_at FROM weave_secret_values ORDER BY name')
       .all()
@@ -82,6 +117,11 @@ class SettingsRepo {
       const value = decryptValueForRead(json(row.value, undefined));
       return typeof value === 'string' ? [[row.name, value]] : [];
     }));
+  }
+
+  async readSecretValueAsync(name) {
+    const row = this.db.prepare('SELECT value FROM weave_secret_values WHERE name = ?').get(name);
+    return row ? decryptValueForReadAsync(json(row.value, undefined)) : undefined;
   }
 
   async readSecretValuesAsync() {

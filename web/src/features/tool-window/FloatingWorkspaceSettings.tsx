@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ChevronRight, FolderOpen, Keyboard, PanelsTopLeft, RotateCcw } from 'lucide-react';
 import { SettingsPageHeader } from '../../shared/settings/SettingsPageHeader';
 import { PreferenceGroup, PreferenceRow } from '../../shared/settings/PreferenceGroup';
@@ -8,7 +8,7 @@ import { useSettingsToast } from '../../shared/settings/SettingsToast';
 import { PageLoading } from '../../shared/ui/PageLoading';
 import { useDeferredEnter } from '../../shared/ui/useDeferredEnter';
 import { errorText } from '../../shared/lib/error-text';
-import { getActivePreferences } from '../../shared/lib/preferences';
+import type { Preferences } from '../../shared/lib/preferences';
 import { formatShortcut, normalizeShortcuts } from '../../shared/lib/shortcuts';
 import type {
   FloatingWorkspaceEmptyPanelAction,
@@ -16,7 +16,6 @@ import type {
   FloatingWorkspacePreferences,
   FloatingWorkspaceQuitPolicy,
   FloatingWorkspaceScopeMode,
-  FloatingWorkspaceSizePreset,
   FloatingWorkspaceTerminalCwdPolicy,
   FloatingWorkspaceWindowMode,
 } from '../../types/tool-window';
@@ -50,13 +49,6 @@ const SCOPE_OPTIONS: ReadonlyArray<{ value: FloatingWorkspaceScopeMode; label: s
   { value: 'per-session', label: '按会话独立' },
 ];
 
-const SIZE_PRESET_OPTIONS: ReadonlyArray<{ value: FloatingWorkspaceSizePreset; label: string }> = [
-  { value: 'compact', label: '紧凑' },
-  { value: 'standard', label: '标准' },
-  { value: 'large', label: '宽屏' },
-  { value: 'maximized', label: '铺满内容区' },
-];
-
 const QUIT_POLICY_OPTIONS: ReadonlyArray<{ value: FloatingWorkspaceQuitPolicy; label: string }> = [
   { value: 'ask', label: '弹窗确认' },
   { value: 'keep', label: '直接保留' },
@@ -75,11 +67,13 @@ function launcherSummary(position: FloatingWorkspaceLauncherPosition): string {
 let cachedFloatingWorkspacePrefs: FloatingWorkspacePreferences | null = null;
 
 export function FloatingWorkspaceSettings({
+  bindings,
   onOpenToolPanel,
   onOpenShortcuts,
   onOpenTerminalSettings,
   onOpenBrowserSettings,
 }: {
+  bindings: Preferences['shortcuts'];
   onOpenToolPanel?: () => void;
   onOpenShortcuts?: () => void;
   onOpenTerminalSettings?: () => void;
@@ -180,7 +174,7 @@ export function FloatingWorkspaceSettings({
     setBusy('reset');
     try {
       await window.piApi.floatingWorkspaceResetPlacement();
-      if (id === generation.current) showToast('已重置两个窗口模式的位置与尺寸');
+      if (id === generation.current) showToast('已重置独立窗口的位置与尺寸');
     } catch (cause) {
       if (id === generation.current) showToast(errorText(cause), 'error');
     } finally {
@@ -188,14 +182,13 @@ export function FloatingWorkspaceSettings({
     }
   }
 
-  const shortcuts = useMemo(() => {
-    const active = normalizeShortcuts(getActivePreferences().shortcuts);
-    return [
-      { label: '打开 / 收起', keys: formatShortcut(active.toggleToolWindow) },
-      { label: '放大 / 还原', keys: formatShortcut(active.toggleToolWindowMaximize) },
-      { label: '新建终端', keys: formatShortcut(active.newToolTerminal) },
-    ];
-  }, []);
+  const active = normalizeShortcuts(bindings);
+  const shortcuts = [
+    { label: '打开 / 收起', keys: formatShortcut(active.toggleToolWindow) },
+    { label: '打开终端', keys: formatShortcut(active.openTerminal) },
+    { label: '新建终端', keys: formatShortcut(active.newToolTerminal) },
+    { label: '新建浏览器标签页', keys: formatShortcut(active.openBrowser) },
+  ];
 
   const disabled = Boolean(busy);
   const groupsReveal = useDeferredEnter(Boolean(prefs));
@@ -241,7 +234,7 @@ export function FloatingWorkspaceSettings({
                 onClick={() => void resetPlacement()}
               >
                 <RotateCcw aria-hidden="true" />
-                重置窗口位置
+                重置独立窗口位置
               </button>
               {onOpenToolPanel && (
                 <button
@@ -261,7 +254,7 @@ export function FloatingWorkspaceSettings({
           <PreferenceGroup title="默认打开">
             <PreferenceRow
               title="默认窗口方式"
-              description="新建面板的默认形态，使用中可随时切换。"
+              description="主窗口内铺满工作区，也可以随时弹出为独立窗口。"
               control={(
                 <SegmentedControl
                   label="默认窗口方式"
@@ -314,26 +307,22 @@ export function FloatingWorkspaceSettings({
               )}
             />
             <PreferenceRow
-              title="快捷呼出"
-              description="键盘快速开关或新建标签。"
-              controlClassName="fw-shortcuts-control"
-              control={(
-                <div className="fw-shortcuts-strip">
-                  <div className="fw-shortcut-chips" aria-label="当前快捷键">
-                    {shortcuts.map((item) => (
-                      <span key={item.label} className="fw-shortcut-chip">
-                        <span className="fw-shortcut-name">{item.label}</span>
-                        <kbd className="fw-shortcut-kbd">{item.keys}</kbd>
-                      </span>
-                    ))}
-                  </div>
-                  {onOpenShortcuts && (
-                    <button type="button" className="settings-outline fw-shortcut-btn" onClick={onOpenShortcuts}>
-                      <Keyboard aria-hidden="true" />
-                      自定义
-                    </button>
-                  )}
-                </div>
+              title="工具快捷键"
+              description={(
+                <span className="fw-shortcut-chips" aria-label="当前快捷键">
+                  {shortcuts.map(item => (
+                    <span key={item.label} className="fw-shortcut-chip">
+                      <span className="fw-shortcut-name">{item.label}</span>
+                      <kbd className="fw-shortcut-kbd">{item.keys}</kbd>
+                    </span>
+                  ))}
+                </span>
+              )}
+              control={onOpenShortcuts && (
+                <button type="button" className="settings-outline fw-shortcut-btn" onClick={onOpenShortcuts}>
+                  <Keyboard aria-hidden="true" />
+                  自定义
+                </button>
               )}
             />
           </PreferenceGroup>
@@ -419,26 +408,13 @@ export function FloatingWorkspaceSettings({
               )}
             />
             <PreferenceRow
-              title="主窗口内默认尺寸"
-              description="面板嵌入主窗口时的初始大小。"
-              control={(
-                <SegmentedControl
-                  label="主窗口内默认尺寸"
-                  value={prefs.defaultSizePreset}
-                  options={SIZE_PRESET_OPTIONS}
-                  disabled={disabled}
-                  onChange={(value) => void patch({ defaultSizePreset: value })}
-                />
-              )}
-            />
-            <PreferenceRow
-              title="记住位置与尺寸"
-              description="重启后恢复上次的窗口位置与大小。"
+              title="记住独立窗口位置与尺寸"
+              description="按显示器记住独立窗口的位置和大小。"
               control={(
                 <Toggle
                   checked={prefs.rememberPlacement}
                   disabled={disabled}
-                  label="记住位置与尺寸"
+                  label="记住独立窗口位置与尺寸"
                   onChange={(checked) => void patch({ rememberPlacement: checked })}
                 />
               )}

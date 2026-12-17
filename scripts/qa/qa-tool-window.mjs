@@ -6,7 +6,7 @@ import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { launchTestDesktop } from './fixtures/isolated-desktop.mjs';
-import { openToolPanel } from './fixtures/tool-panel.mjs';
+import { hideToolPanel, openToolPanel } from './fixtures/tool-panel.mjs';
 
 const output = fileURLToPath(new URL('../../.qa/tool-window/', import.meta.url));
 await mkdir(output, { recursive: true });
@@ -14,10 +14,11 @@ const fixture = await realpath(await mkdtemp(path.join(tmpdir(), 'pi-tool-window
 const profile = path.join(fixture, 'profile');
 const screenshot = (page, name) => page.screenshot({ path: path.join(output, name), animations: 'disabled', scale: 'css' });
 async function openSettings(page) {
-  await page.locator('.spatial-brand-btn').click();
+  await page.locator('.spatial-shell').waitFor();
+  await page.keyboard.press('ControlOrMeta+Backslash');
   await page.locator('.spatial-drawer-links').getByRole('button', { name: '系统设置', exact: true }).click();
 }
-const floatingSettings = page => page.locator('.settings-nav').getByRole('button', { name: '浮动工作区', exact: true });
+const floatingSettings = page => page.locator('.settings-nav-row').filter({ hasText: '工具面板' });
 let app;
 try {
   const workspace = path.join(fixture, 'workspace');
@@ -32,7 +33,21 @@ try {
   await openSettings(main);
   await floatingSettings(main).click();
   await main.getByRole('group', { name: '默认窗口方式' }).getByRole('button', { name: '主窗口内', pressed: true }).waitFor();
+  assert.equal(await main.locator('.fw-shortcut-chip').count(), 4);
+  assert.equal(await main.getByText('主窗口内默认尺寸', { exact: true }).count(), 0);
+  await main.getByText('记住独立窗口位置与尺寸', { exact: true }).waitFor();
   await screenshot(main, '01-default-settings.png');
+  await main.locator('.fw-shortcut-btn').click();
+  const binding = main.locator('[data-shortcut-id="openTerminal"]');
+  await binding.click();
+  await main.keyboard.press('ControlOrMeta+Shift+U');
+  await main.locator('[data-shortcut-id="openTerminal"].is-custom').waitFor();
+  assert.equal(await main.evaluate(() => window.piApi.toolWindowVisible()), false);
+  await main.keyboard.press('ControlOrMeta+Alt+Backslash');
+  await main.waitForFunction(() => window.piApi.toolWindowVisible());
+  await main.evaluate(() => window.piApi.hideToolWindow());
+  await floatingSettings(main).click();
+  assert.match(await main.locator('.fw-shortcut-chip').filter({ hasText: '打开终端' }).innerText(), /U/);
   const cwdInput = main.getByRole('textbox', { name: '默认终端目录' });
   await cwdInput.fill('relative/path');
   await cwdInput.press('Enter');
@@ -56,6 +71,8 @@ try {
 
   const tools = await openToolPanel(app, main);
   await tools.getByRole('button', { name: /^新终端/ }).waitFor();
+  await tools.locator('.tool-sidebar').waitFor();
+  assert.equal(await tools.locator('.tool-window-controls button').count(), 2);
   await screenshot(tools, '02-tool-picker.png');
   await tools.getByRole('button', { name: /^新终端/ }).click();
   await tools.locator('.terminal-panel').waitFor();
@@ -85,6 +102,61 @@ try {
   assert.equal(await tools.getByRole('textbox', { name: '浏览器地址' }).inputValue(), '');
   const getGuestId = () => guest.evaluate(view => view.getWebContentsId());
   const guestId = await getGuestId();
+  await tools.emulateMedia({ reducedMotion: 'no-preference' });
+  await tools.evaluate(() => {
+    window.toolTransitions = [];
+    document.addEventListener('animationstart', event => {
+      if (event.animationName === 'tool-content-enter') window.toolTransitions.push(event.pseudoElement);
+    });
+  });
+  const switchTab = async (action, target, animated = true) => {
+    await tools.waitForFunction(() => !document.querySelector(':active-view-transition'));
+    await tools.evaluate(() => { window.toolTransitions.length = 0; });
+    await action();
+    await target.waitFor({ state: 'visible' });
+    await tools.waitForFunction(() => !document.querySelector(':active-view-transition'));
+    assert.deepEqual(await tools.evaluate(() => window.toolTransitions),
+      animated ? ['::view-transition-new(tool-content)'] : []);
+  };
+  const terminal = tools.locator('.terminal-panel');
+  const rail = label => () => tools.locator('.tool-rail-btn').filter({ hasText: label }).click();
+  await switchTab(() => tools.keyboard.press('ControlOrMeta+Shift+U'), terminal);
+  await switchTab(rail('浏览器'), guest);
+  await switchTab(rail('终端'), terminal);
+  await switchTab(rail('浏览器'), guest);
+  assert.equal(await tools.locator('.spatial-header').count(), 0);
+  await tools.evaluate(() => {
+    const frame = document.querySelector('.tool-window-frame');
+    const body = document.querySelector('.tool-stage-body');
+    window.panelFades = [];
+    window.panelSizes = [];
+    frame.addEventListener('transitionrun', event => {
+      if (event.target === frame && event.propertyName === 'opacity') window.panelFades.push(frame.hasAttribute('data-open'));
+    });
+    window.panelResize = new ResizeObserver(() => window.panelSizes.push([body.clientWidth, body.clientHeight]));
+    window.panelResize.observe(body);
+  });
+  await hideToolPanel(main, tools);
+  await main.evaluate(() => window.piApi.toggleToolWindow());
+  await tools.waitForFunction(() => {
+    const frame = document.querySelector('.tool-window-frame[data-open]');
+    return frame && getComputedStyle(frame).opacity === '1';
+  });
+  const { fades, sizes } = await tools.evaluate(() => {
+    window.panelResize.disconnect();
+    return { fades: window.panelFades, sizes: window.panelSizes };
+  });
+  assert.deepEqual(fades, [false, true]);
+  assert.equal(sizes.length, 1, 'the content keeps the same layout throughout both fades');
+  assert.equal(await getGuestId(), guestId);
+  assert.deepEqual(await getTerminals(), terminals);
+  console.log('Panel fades out and back in at a fixed content size', sizes[0]);
+  await tools.emulateMedia({ reducedMotion: 'reduce' });
+  await hideToolPanel(main, tools);
+  await main.evaluate(() => window.piApi.toggleToolWindow());
+  await tools.locator('.tool-window-frame[data-open]').waitFor();
+  assert.deepEqual(await tools.evaluate(() => window.panelFades), fades, 'reduced motion skips both fades');
+  await tools.emulateMedia({ reducedMotion: 'no-preference' });
   const detach = tools.getByRole('button', { name: '弹出为独立窗口', exact: true });
   const reattach = tools.getByRole('button', { name: '移回主窗口', exact: true });
   await detach.click();
@@ -94,12 +166,28 @@ try {
     const main = BrowserWindow.getAllWindows().find(win => win.webContents?.getURL() === mainUrl);
     const detached = BaseWindow.getAllWindows().find(win => win !== main && getTools(win));
     if (!detached || getTools(main) || detached.getParentWindow() || detached.isAlwaysOnTop()) return null;
+    if (process.platform === 'darwin') {
+      if (detached.getBounds().height !== detached.getContentBounds().height) throw new Error('Duplicate native title bar');
+      if (detached.getWindowButtonPosition()?.y !== main.getWindowButtonPosition()?.y) throw new Error('Misaligned traffic lights');
+    }
     detached.setContentSize(720, 480);
     return detached.id;
   }, main.url());
   assert.ok(detachedId, 'the original tools view belongs to an independent native window');
   await tools.waitForFunction(() => window.innerWidth === 720 && window.innerHeight === 480);
+  await switchTab(rail('终端'), terminal);
+  await switchTab(rail('浏览器'), guest);
+  await tools.emulateMedia({ reducedMotion: 'reduce' });
+  await switchTab(rail('终端'), terminal, false);
+  await switchTab(rail('浏览器'), guest, false);
+  await tools.emulateMedia({ reducedMotion: 'no-preference' });
   await screenshot(tools, '04-detached-browser.png');
+  if (process.platform === 'darwin') {
+    const brand = tools.locator('.spatial-header .spatial-brand');
+    assert.equal(await brand.innerText(), 'eave');
+    assert.deepEqual(await brand.boundingBox(), await main.locator('.spatial-header .spatial-brand').boundingBox());
+    assert.equal(await tools.locator('.tool-sidebar').evaluate(nav => innerHeight - nav.getBoundingClientRect().bottom), 6);
+  }
 
   await openSettings(main);
   await main.locator('.settings-overlay').waitFor();
@@ -128,6 +216,7 @@ try {
   await reattach.click();
   assert.equal(await openToolPanel(app, main), tools);
   await detach.waitFor();
+  assert.equal(await tools.locator('.spatial-header').count(), 0);
   assert.equal(await getGuestId(), guestId);
   assert.deepEqual(await getTerminals(), terminals);
   console.log('Detached window remains available during main-window settings and minimize. Resize, close/reopen, and reattach preserve the browser guest and PTY.');

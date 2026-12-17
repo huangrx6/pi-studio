@@ -9,7 +9,6 @@ const path = require('node:path');
 const { getStudioDatabase } = require('../../core/studio-db.cjs');
 
 const PREFERENCES_KEY = 'studio.floatingWorkspace.preferences';
-const PLACEMENT_KEY = 'studio.floatingWorkspace.placement';
 const DETACHED_BOUNDS_KEY = 'studio.floatingWorkspace.detachedBounds';
 const DETACHED_BOUNDS_BY_DISPLAY_KEY = 'studio.floatingWorkspace.detachedBoundsByDisplay';
 const SCOPE_DEFAULT_MIGRATION_KEY = 'studio.floatingWorkspace.scopeDefaultV2Migrated';
@@ -18,7 +17,6 @@ const LAUNCHER_POSITIONS = new Set(['statusbar', 'floating', 'both', 'hidden']);
 const TERMINAL_CWD_POLICIES = new Set(['workspace-first', 'always-default']);
 const EMPTY_PANEL_ACTIONS = new Set(['picker', 'terminal', 'browser']);
 const WINDOW_MODES = new Set(['embedded', 'detached']);
-const SIZE_PRESETS = new Set(['compact', 'standard', 'large', 'maximized']);
 const SCOPE_MODES = new Set(['per-session', 'global']);
 const QUIT_POLICIES = new Set(['ask', 'keep', 'clear']);
 
@@ -34,9 +32,7 @@ const DEFAULT_FLOATING_WORKSPACE_PREFERENCES = Object.freeze({
   /** What opens when toggling an empty panel with no tabs yet. */
   emptyPanelAction: 'picker',
   defaultWindowMode: 'embedded',
-  /** Default panel size preset when not manually resized. */
-  defaultSizePreset: 'standard',
-  /** Remember dragged position and custom dimensions across app restarts. */
+  /** Remember independent window bounds per display. */
   rememberPlacement: true,
   /** Optional always-on-top toggle for the detached floating window (default off). */
   alwaysOnTop: false,
@@ -82,7 +78,6 @@ function normalizeFloatingWorkspacePreferences(input) {
     terminalCwdPolicy: normalizeChoice(source.terminalCwdPolicy, TERMINAL_CWD_POLICIES, DEFAULT_FLOATING_WORKSPACE_PREFERENCES.terminalCwdPolicy),
     emptyPanelAction: normalizeChoice(source.emptyPanelAction, EMPTY_PANEL_ACTIONS, DEFAULT_FLOATING_WORKSPACE_PREFERENCES.emptyPanelAction),
     defaultWindowMode: normalizeChoice(source.defaultWindowMode, WINDOW_MODES, DEFAULT_FLOATING_WORKSPACE_PREFERENCES.defaultWindowMode),
-    defaultSizePreset: normalizeChoice(source.defaultSizePreset, SIZE_PRESETS, DEFAULT_FLOATING_WORKSPACE_PREFERENCES.defaultSizePreset),
     rememberPlacement: normalizeBoolean(source.rememberPlacement, DEFAULT_FLOATING_WORKSPACE_PREFERENCES.rememberPlacement),
     alwaysOnTop: normalizeBoolean(source.alwaysOnTop, DEFAULT_FLOATING_WORKSPACE_PREFERENCES.alwaysOnTop),
     scopeMode: normalizeChoice(source.scopeMode, SCOPE_MODES, DEFAULT_FLOATING_WORKSPACE_PREFERENCES.scopeMode),
@@ -159,42 +154,6 @@ function subscribeFloatingWorkspacePreferences(listener) {
   if (typeof listener !== 'function') return () => {};
   listeners.add(listener);
   return () => listeners.delete(listener);
-}
-
-function normalizePlacement(input) {
-  const source = input && typeof input === 'object' ? input : {};
-  const offsetX = Number.isFinite(source.offsetX) ? source.offsetX : 0;
-  const offsetY = Number.isFinite(source.offsetY) ? source.offsetY : 0;
-  const width = Number.isFinite(source.width) && source.width > 0 ? source.width : undefined;
-  const height = Number.isFinite(source.height) && source.height > 0 ? source.height : undefined;
-  return {
-    offsetX,
-    offsetY,
-    ...(width !== undefined ? { width } : {}),
-    ...(height !== undefined ? { height } : {}),
-  };
-}
-
-function loadSavedToolPlacement(db = getStudioDatabase()) {
-  try {
-    return db.getSettingWithRecovery(PLACEMENT_KEY, null, (value) => normalizePlacement(value));
-  } catch {
-    return { offsetX: 0, offsetY: 0 };
-  }
-}
-
-function saveToolPlacement(next, db = getStudioDatabase()) {
-  const normalized = normalizePlacement(next);
-  try {
-    db.setSetting(PLACEMENT_KEY, normalized);
-  } catch {
-    // Ignore storage errors during shutdown.
-  }
-  return normalized;
-}
-
-function clearSavedToolPlacement(db = getStudioDatabase()) {
-  return saveToolPlacement({ offsetX: 0, offsetY: 0 }, db);
 }
 
 function isValidDetachedBounds(value) {
@@ -275,18 +234,14 @@ function saveDetachedToolBoundsForDisplay(display, bounds, db = getStudioDatabas
 module.exports = {
   DEFAULT_FLOATING_WORKSPACE_PREFERENCES,
   DETACHED_BOUNDS_BY_DISPLAY_KEY,
-  PLACEMENT_KEY,
   PREFERENCES_KEY,
-  clearSavedToolPlacement,
   displayBoundsKey,
   expandHomePath,
   getFloatingWorkspacePreferences,
-  loadSavedToolPlacement,
   loadDetachedToolBounds,
   loadDetachedToolBoundsForDisplay,
   normalizeFloatingWorkspacePreferences,
   resolveTerminalStartCwd,
-  saveToolPlacement,
   saveDetachedToolBounds,
   saveDetachedToolBoundsForDisplay,
   setFloatingWorkspacePreferences,

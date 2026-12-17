@@ -1,12 +1,13 @@
 import { useContext, useEffect, useRef, useState } from 'react';
-import { ChevronDown, Copy, FileDiff, Folder, FolderOpen, GitCommitHorizontal, PanelRightOpen, RotateCw } from 'lucide-react';
+import { ChevronDown, Copy, FileCode2, FileDiff, Folder, FolderGit2, GitCommitHorizontal, PanelRightOpen, RotateCw } from 'lucide-react';
 import { BranchIcon } from './git-icons';
 import { HintButton } from '../../shared/ui/HintButton';
 import { LoadingState } from '../../shared/ui/LoadingState';
 import { PreferenceGroup, PreferenceRow } from '../../shared/settings/PreferenceGroup';
 import { Select } from '../../shared/ui/Select';
 import { compactWorkspaceParent, shortenHomePath } from '../../shared/lib/workspace-path';
-import { SettingsEmptyState } from '../../shared/settings/SettingsEmptyState';
+import { DiffView } from '../../shared/ui/DiffView';
+import type { TurnDiffFile } from '../../types/chat-types';
 import { SettingsPageHeader } from '../../shared/settings/SettingsPageHeader';
 import { useSettingsToast } from '../../shared/settings/SettingsToast';
 import { errorText } from '../../shared/lib/error-text';
@@ -21,15 +22,64 @@ import { GitRepositoryContext, useWorkspaceRepositories } from './useWorkspaceRe
 import './styles/git-settings.css';
 
 const layouts = [
-  { value: 'auto', label: '自适应' }, { value: 'unified', label: '单列' }, { value: 'split', label: '左右对照' },
+  { value: 'auto', label: '自适应', description: '宽面板左右对照，窄面板合并为单列。' },
+  { value: 'unified', label: '单列', description: '在同一列中依次显示删除和新增的代码。' },
+  { value: 'split', label: '左右对照', description: '左侧显示修改前的代码，右侧显示修改后的代码。' },
 ] as const;
 
-const unavailable: Record<string, { title: string; description: string }> = {
-  'no-workspace': { title: '尚未打开工作区', description: '打开包含 Git 仓库的工作区后，即可管理工作树与查看分支状态。' },
-  'invalid-workspace': { title: '工作区目录不可用', description: '找不到工作区目录，请检查目录位置。' },
-  'git-unavailable': { title: '未检测到 Git', description: '无法运行 Git，请检查本机的 Git 安装。' },
-  'not-a-repository': { title: '当前目录不是 Git 仓库', description: '这个工作区没有 Git 仓库。' },
+const previewFile: TurnDiffFile = {
+  path: 'editor.ts', label: 'editor.ts', status: 'modified', added: 1, removed: 1,
+  patch: `@@ -1,5 +1,5 @@
+ export const editor = {
+   fontSize: 14,
+-  theme: "light",
++  theme: "dark",
+   fontFamily: "JetBrains Mono, SFMono-Regular, Menlo, monospace",
+ };`,
 };
+
+const unavailable: Record<string, string> = {
+  'no-workspace': '打开工作区后可查看分支、变更和工作树。',
+  'invalid-workspace': '找不到工作区目录，请检查目录位置。',
+  'git-unavailable': '无法运行 Git，请检查本机的 Git 安装。',
+  'not-a-repository': '未检测到 Git 仓库',
+};
+
+type DiffSettingsProps = {
+  preferences: GitDiffPreferences;
+  onChange: <K extends keyof GitDiffPreferences>(key: K, value: Preferences[K]) => void;
+};
+
+function DiffSettings({ preferences, onChange }: DiffSettingsProps) {
+  const { gitDiffLayout: layout, gitDiffWrap: wrap } = preferences;
+  return <PreferenceGroup
+    title="差异显示"
+    className="git-diff-settings"
+    description={layouts.find(item => item.value === layout)?.description}
+    actions={
+      <div className="settings-segments" role="group" aria-label="默认差异布局">
+        {layouts.map(({ value, label }) => (
+          <button type="button" key={value} aria-pressed={layout === value}
+            onClick={() => onChange('gitDiffLayout', value)}>{label}</button>
+        ))}
+      </div>
+    }
+  >
+    <figure className="git-diff-preview">
+      <figcaption>
+        <FileCode2 aria-hidden="true" />
+        <span>{previewFile.label}</span>
+        <span className="diff-view-counts"><span>+{previewFile.added}</span><span>−{previewFile.removed}</span></span>
+        <span>预览</span>
+      </figcaption>
+      <DiffView file={previewFile} embedded responsive options={{ layout, wrap, wordDiff: true, hideImports: false }} />
+    </figure>
+    <PreferenceRow title="长行自动换行" control={
+      <button type="button" role="switch" aria-label="长行自动换行" aria-checked={wrap}
+        className={'switch' + (wrap ? ' is-on' : '')} onClick={() => onChange('gitDiffWrap', !wrap)}><span /></button>
+    } />
+  </PreferenceGroup>;
+}
 
 function upstreamStatus(status: GitWorkspaceStatus) {
   if (status.statusReadFailed) return { label: '未能读取', detail: '请刷新仓库状态', tone: 'muted' as const };
@@ -80,25 +130,34 @@ function ChangedFiles({ cwd, repository, revision }: { cwd: string; repository: 
   </GitSettingsList>;
 }
 
-function RepositoryOverview({ cwd, repository, revision, status }: {
-  cwd: string; repository: string; revision: number; status: GitWorkspaceStatus;
-}) {
+function RepositoryPath({ path }: { path: string }) {
   const showToast = useSettingsToast();
-  const [filesOpen, setFilesOpen] = useState(false);
   const copyRequest = useRef(0);
   const mounted = useRef(true);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
 
-  async function copyRootPath(target: string) {
+  async function copyRootPath() {
     const request = ++copyRequest.current;
     try {
-      await navigator.clipboard.writeText(target);
+      await navigator.clipboard.writeText(path);
       if (mounted.current && request === copyRequest.current) showToast('已复制仓库路径');
     } catch {
       if (mounted.current && request === copyRequest.current) showToast('无法复制仓库路径。', 'error');
     }
   }
 
+  return <div className="git-repo-path-bar">
+    <GitDirectory path={path} />
+    <HintButton className="icon-button" aria-label="复制仓库路径" hint="复制路径" onClick={copyRootPath}>
+      <Copy aria-hidden="true" />
+    </HintButton>
+  </div>;
+}
+
+function RepositoryOverview({ cwd, repository, revision, status }: {
+  cwd: string; repository: string; revision: number; status: GitWorkspaceStatus;
+}) {
+  const [filesOpen, setFilesOpen] = useState(false);
   const { dirty } = status;
   const upstream = upstreamStatus(status);
   const dirtySummary = status.statusReadFailed
@@ -150,21 +209,6 @@ function RepositoryOverview({ cwd, repository, revision, status }: {
         </div>
       </div>
 
-      {status.repositoryRoot && (
-        <div className="git-repo-path-bar">
-          <span className="git-repo-path-label">仓库目录</span>
-          <GitDirectory path={status.repositoryRoot} />
-          <HintButton
-            className="icon-button"
-            aria-label="复制仓库路径"
-            hint="复制路径"
-            onClick={() => void copyRootPath(status.repositoryRoot!)}
-          >
-            <Copy aria-hidden="true" />
-          </HintButton>
-        </div>
-      )}
-
       {!status.statusReadFailed && dirty.total > 0 && (
         <details
           className="git-changes-disclosure"
@@ -193,10 +237,9 @@ type StatusRead = { key: string; revision: number; status?: GitWorkspaceStatus; 
 const cachedGitReads = new Map<string, StatusRead>();
 
 export function GitSettings({ cwd, workspaces, preferences, onChange, onOpenWorktree, onChooseWorkspace, onOpenChanges }: {
-  cwd: string; workspaces: PiWorkspace[]; preferences: GitDiffPreferences;
+  cwd: string; workspaces: PiWorkspace[];
   onOpenWorktree: (path: string) => Promise<void>; onChooseWorkspace: () => void; onOpenChanges?: () => void;
-  onChange: <K extends keyof GitDiffPreferences>(key: K, value: Preferences[K]) => void;
-}) {
+} & DiffSettingsProps) {
   const [picked, setPicked] = useState('');
   const allWorkspaces = cwd && !workspaces.some(w => w.cwd === cwd)
     ? [...workspaces, { cwd, name: cwd.split(/[\\/]/).filter(Boolean).at(-1) || cwd }]
@@ -242,109 +285,70 @@ export function GitSettings({ cwd, workspaces, preferences, onChange, onOpenWork
     window.dispatchEvent(new Event(gitChangedEvent));
   }
 
+  const hasRepo = !error && status?.available && !!repository;
+  const reading = loading && !current && !error;
+  const message = !target ? unavailable['no-workspace']
+    : reading ? '正在读取仓库状态…'
+    : unavailable[status?.reason || 'not-a-repository'] || '无法读取仓库，请检查目录权限。';
+
   return <div className="settings-preference-page git-settings">
     <SettingsPageHeader
       iconPosition="end"
       iconName="git"
       title="Git"
-      meta="管理仓库状态、工作树与代码差异。"
+      meta="设置所有工作区的差异显示方式，管理当前仓库与工作树。"
     />
     <div className="settings-preference-groups">
+      <DiffSettings preferences={preferences} onChange={onChange} />
       <GitRepositoryContext.Provider value={repositories}>
-        {!target ? (
-          <SettingsEmptyState
-            className="git-empty-state settings-preference-card"
-            heading="h2"
-            title={unavailable['no-workspace'].title}
-            description={unavailable['no-workspace'].description}
-            scene="git"
-            actions={
-              <button type="button" className="settings-save" onClick={onChooseWorkspace}>
-                <FolderOpen aria-hidden="true" />打开工作区
-              </button>
-            }
-          />
-        ) : (
-          <>
-            <section className="settings-preference-card git-workspace-card" aria-label="当前工作区与仓库">
-              <header className="git-workspace-toolbar" role="group" aria-label="工作区和仓库">
+        <section className="settings-preference-card git-workspace-card" aria-label="当前工作区与仓库">
+          <header className="git-workspace-toolbar">
+            <div className="git-workspace-info">
+              {options.length <= 1 && (hasRepo ? <FolderGit2 aria-hidden="true" /> : <Folder aria-hidden="true" />)}
+              <div className="git-workspace-summary">
                 <div className="git-workspace-pickers">
                   {options.length > 1 ? (
                     <Select label="工作区" leadingIcon={<Folder />} value={target} options={options} onChange={setPicked} />
                   ) : (
-                    <span className="git-workspace-chip" title={target}>
-                      <Folder aria-hidden="true" />
-                      <strong>{selected?.label}</strong>
-                    </span>
+                    <h2 title={target}>{selected?.label || '尚未打开工作区'}</h2>
                   )}
                   <GitRepositoryPicker label="设置中的项目仓库" />
                 </div>
-                <div className="git-workspace-actions">
-                  {status?.available && conversation?.cwd === target && onOpenChanges && (
-                    <button type="button" className="settings-outline git-open-panel-btn" onClick={onOpenChanges}>
-                      <PanelRightOpen aria-hidden="true" />打开 Git 面板
-                    </button>
-                  )}
-                  <HintButton
-                    className="icon-button"
-                    aria-label="刷新 Git 状态"
-                    hint="刷新状态"
-                    disabled={loading}
-                    onClick={refresh}
-                  >
-                    <RotateCw className={loading ? 'spin' : ''} aria-hidden="true" />
-                  </HintButton>
-                </div>
-              </header>
-
-              {error ? (
-                <div className="git-workspace-feedback">
-                  <p role="alert" className="settings-error">{error}</p>
-                  <button type="button" className="settings-outline" onClick={refresh}>重试</button>
-                </div>
-              ) : loading && !current ? (
-                <div className="git-workspace-loading">
-                  <LoadingState variant="section">正在读取仓库状态…</LoadingState>
-                </div>
-              ) : status?.available && repository ? (
-                <RepositoryOverview key={'status:' + key} cwd={target} repository={repository.id} revision={revision} status={status} />
-              ) : (() => {
-                const info = unavailable[status?.reason || 'not-a-repository']
-                  || { title: '无法读取当前仓库', description: '请检查工作区目录权限或切换其他工作区。' };
-                return (
-                  <div className="git-workspace-unavailable">
-                    <SettingsEmptyState
-                      className="git-embedded-empty"
-                      heading="h2"
-                      title={info.title}
-                      description={info.description}
-                      scene="git"
-                      actions={
-                        <button type="button" className="settings-outline" onClick={onChooseWorkspace}>
-                          <FolderOpen aria-hidden="true" />打开其他工作区
-                        </button>
-                      }
-                    />
-                  </div>
-                );
-              })()}
-            </section>
-
-            {!error && status?.available && repository && (
-              <WorktreeSettings key={key} cwd={target} repository={repository.id} activeCwd={cwd} status={status} onOpen={onOpenWorktree} />
-            )}
-          </>
+                {hasRepo && status.repositoryRoot && <RepositoryPath key={key} path={status.repositoryRoot} />}
+                {error ? <p className="settings-error" role="alert">{error}</p>
+                  : !hasRepo && <p role="status">{message}</p>}
+              </div>
+            </div>
+            <div className="git-workspace-actions">
+              {hasRepo && conversation?.cwd === target && onOpenChanges && (
+                <button type="button" className="settings-outline git-open-panel-btn" onClick={onOpenChanges}>
+                  <PanelRightOpen aria-hidden="true" />打开 Git 面板
+                </button>
+              )}
+              {!hasRepo && !reading && (
+                <button type="button" className="settings-outline" onClick={onChooseWorkspace}>
+                  {target ? '打开其他工作区' : '打开工作区'}
+                </button>
+              )}
+              {target && <HintButton
+                className="icon-button"
+                aria-label="刷新 Git 状态"
+                hint={error ? '重试' : '刷新状态'}
+                disabled={loading}
+                onClick={refresh}
+              >
+                <RotateCw className={loading ? 'spin' : ''} aria-hidden="true" />
+              </HintButton>}
+            </div>
+          </header>
+          {hasRepo && (
+            <RepositoryOverview key={'status:' + key} cwd={target} repository={repository.id} revision={revision} status={status} />
+          )}
+        </section>
+        {hasRepo && (
+          <WorktreeSettings key={key} cwd={target} repository={repository.id} activeCwd={cwd} status={status} onOpen={onOpenWorktree} />
         )}
       </GitRepositoryContext.Provider>
-
-      <PreferenceGroup title="差异显示" description="适用于所有工作区。">
-        <PreferenceRow title="默认布局" description="自适应会随面板宽度切换布局。" control={<div className="settings-segments" role="group" aria-label="默认差异布局">
-          {layouts.map(({ value, label }) => <button type="button" key={value} aria-pressed={preferences.gitDiffLayout === value}
-            onClick={() => onChange('gitDiffLayout', value)}>{label}</button>)}
-        </div>} />
-        <PreferenceRow title="长行自动换行" description="超出面板宽度的长代码行自动折行显示。" control={<button type="button" role="switch" aria-label="长行自动换行" aria-checked={preferences.gitDiffWrap}
-          className={'switch' + (preferences.gitDiffWrap ? ' is-on' : '')} onClick={() => onChange('gitDiffWrap', !preferences.gitDiffWrap)}><span /></button>} />
-      </PreferenceGroup>
     </div>
   </div>;
 }

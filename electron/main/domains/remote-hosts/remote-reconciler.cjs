@@ -15,6 +15,7 @@
 
 const crypto = require('node:crypto');
 const os = require('node:os');
+const { remoteRunsBaseDir } = require('../../core/studio-paths.cjs');
 const { execBounded, redactErrorText } = require('./ssh-client.cjs');
 const {
   assertMutateFence,
@@ -69,7 +70,7 @@ function buildClaimOwnerCommand({
   homeInstanceId,
   hostname = os.hostname(),
   forceTakeover = false,
-  runsBaseDir = '$HOME/.pi-studio',
+  runsBaseDir = remoteRunsBaseDir(),
 } = {}) {
   const nonce = crypto.randomBytes(6).toString('hex');
   const nowSec = Math.floor(Date.now() / 1000);
@@ -125,7 +126,7 @@ function buildWrapperLaunchCommand({
   consumerGeneration,
   workdir = '',
   command,
-  runsBaseDir = '$HOME/.pi-studio',
+  runsBaseDir = remoteRunsBaseDir(),
 } = {}) {
   assertSafeRequestKey(requestKey);
   const nonce = crypto.randomBytes(6).toString('hex');
@@ -201,7 +202,7 @@ function buildInspectAndReconcileCommand({
   expectedOwnerGen,
   attemptCancelIfNoMeta = false,
   homeInstanceId = '',
-  runsBaseDir = '$HOME/.pi-studio',
+  runsBaseDir = remoteRunsBaseDir(),
 } = {}) {
   assertSafeRequestKey(requestKey);
   const nonce = crypto.randomBytes(6).toString('hex');
@@ -271,7 +272,7 @@ function buildInspectAndReconcileCommand({
 function buildStopProcessCommand({
   pid,
   expectedOwnerGen,
-  runsBaseDir = '$HOME/.pi-studio',
+  runsBaseDir = remoteRunsBaseDir(),
 } = {}) {
   const numericPid = Number(pid);
   if (!Number.isInteger(numericPid) || numericPid <= 0) {
@@ -306,7 +307,7 @@ function buildWorktreeStaleCheckCommand(workdir) {
 function buildReadPlacementLogsCommand({
   requestKey,
   tmuxSession = '',
-  runsBaseDir = '$HOME/.pi-studio',
+  runsBaseDir = remoteRunsBaseDir(),
 } = {}) {
   assertSafeRequestKey(requestKey);
   const safeTmux = tmuxSession && /^[A-Za-z0-9._-]{1,64}$/.test(tmuxSession) ? tmuxSession : '';
@@ -327,7 +328,7 @@ function buildReadPlacementLogsCommand({
 function buildGcPlacementCommand({
   requestKey,
   expectedOwnerGen,
-  runsBaseDir = '$HOME/.pi-studio',
+  runsBaseDir = remoteRunsBaseDir(),
 } = {}) {
   assertSafeRequestKey(requestKey);
   return [
@@ -349,7 +350,7 @@ function buildDeliverInboxCommand({
   payloadJson,
   expectedOwnerGen,
   tmuxSession = '',
-  runsBaseDir = '$HOME/.pi-studio',
+  runsBaseDir = remoteRunsBaseDir(),
 } = {}) {
   assertSafeRequestKey(requestKey);
   const paddedSeq = String(Number(seq)).padStart(4, '0');
@@ -403,7 +404,7 @@ function createRemotePlacementsService({
   execFn = execBounded,
   onFingerprintMismatch,
   homeInstanceId,
-  runsBaseDir = '$HOME/.pi-studio',
+  runsBaseDir = remoteRunsBaseDir(),
 } = {}) {
   const placementStore = createPlacementStore({ database, homeInstanceId });
 

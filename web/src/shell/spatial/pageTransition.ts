@@ -1,6 +1,6 @@
 import { flushSync } from 'react-dom';
 
-type Region = 'workspace' | 'capabilities' | 'settings';
+type Region = 'project' | 'workspace' | 'capabilities' | 'settings';
 let active: ViewTransition | undefined;
 
 /**
